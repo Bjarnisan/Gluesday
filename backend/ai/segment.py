@@ -71,6 +71,7 @@ class GroundingDino(Managed):
     priority = 40
     weights_gb = 0.5
     ram_gb = 0.95
+    idle_park_s = 180.0  # text prompts are occasional; 0.9 GB (fp32) is better spent on the browser
 
     def __init__(self) -> None:
         super().__init__()
@@ -102,6 +103,7 @@ class Sam3Text(Managed):
     priority = 30
     weights_gb = 1.8
     ram_gb = 3.5
+    idle_park_s = 180.0
 
     def __init__(self) -> None:
         super().__init__()
@@ -384,7 +386,7 @@ def segment(image_id: str, points=None, labels=None, box=None, text: str | None 
     logits, scores = _sam2_decode(e, points, labels, box, multimask)
     full = _to_full(logits, e.height, e.width)
     masks = _masks_to_u8(full, pos_pts, clean)
-    return {"masks": masks, "scores": scores, "ms": round((time.time() - t0) * 1000)}
+    return {"masks": masks, "scores": scores, "ms": round((time.time() - t0) * 1000), "union": False}
 
 
 def _segment_text(e: Entry, text, points, labels, box, pos_pts, clean, t0) -> dict:
@@ -394,7 +396,9 @@ def _segment_text(e: Entry, text, points, labels, box, pos_pts, clean, t0) -> di
             inst = _sam3_text(e, _images.get(e.image_id), text)
             if box is not None:
                 inst = [(m, s) for (m, s) in inst if _overlaps_mask(m, box)]
-            return _combine(e, [m for m, _ in inst], [s for _, s in inst], pos_pts, clean, t0, backend)
+            res = _combine(e, [m for m, _ in inst], [s for _, s in inst], pos_pts, clean, t0, backend)
+            res.pop("order", None)
+            return res
         except Exception as ex:  # noqa: BLE001
             log.warning("SAM 3 text segmentation failed (%s); falling back to Grounding DINO", ex)
             backend = "gdino"
@@ -405,7 +409,7 @@ def _segment_text(e: Entry, text, points, labels, box, pos_pts, clean, t0) -> di
         dets = [d for d in dets if _box_iou_or_inside(d[0], box)]
     if not dets:
         return {"masks": [], "scores": [], "boxes": [], "labels": [], "ms": round((time.time() - t0) * 1000),
-                "backend": backend}
+                "backend": backend, "union": False, "instances": 0}
     full_list, scores = [], []
     for b, s, _lab in dets:
         # points inside this box refine it (positive and negative)
@@ -418,24 +422,29 @@ def _segment_text(e: Entry, text, points, labels, box, pos_pts, clean, t0) -> di
         full_list.append(_to_full(logits[:1], e.height, e.width)[0])
         scores.append(float(s) * 0.5 + float(sc[0]) * 0.5)
     res = _combine(e, full_list, scores, pos_pts, clean, t0, backend)
-    res["boxes"] = [[round(v, 1) for v in d[0]] for d in dets]
-    res["labels"] = [d[2] for d in dets]
+    order = res.pop("order", list(range(len(dets))))  # instance masks are sorted by score: same order here
+    res["boxes"] = [[round(v, 1) for v in dets[i][0]] for i in order]
+    res["labels"] = [dets[i][2] for i in order]
     return res
 
 
 def _combine(e: Entry, logits_list, scores, pos_pts, clean, t0, backend) -> dict:
-    """masks[0] = union of all instances (what "cut out the dogs" means); then each instance, best first."""
+    """masks[0] = union of all instances (what "cut out the dogs" means); then each instance, best first.
+    `union` tells whether masks[0] is that union (more than one instance), `instances` how many follow."""
     if not logits_list:
-        return {"masks": [], "scores": [], "ms": round((time.time() - t0) * 1000), "backend": backend}
+        return {"masks": [], "scores": [], "ms": round((time.time() - t0) * 1000), "backend": backend,
+                "union": False, "instances": 0}
     order = sorted(range(len(scores)), key=lambda i: -scores[i])
     stack = torch.stack([logits_list[i] for i in order])
     sc = [scores[i] for i in order]
-    if len(order) > 1:
+    many = len(order) > 1
+    if many:
         union = stack.max(dim=0, keepdim=True).values
         stack = torch.cat([union, stack])
         sc = [max(sc)] + sc
     masks = _masks_to_u8(stack, pos_pts, clean)
-    return {"masks": masks, "scores": sc, "ms": round((time.time() - t0) * 1000), "backend": backend}
+    return {"masks": masks, "scores": sc, "ms": round((time.time() - t0) * 1000), "backend": backend,
+            "union": many, "instances": len(order), "order": order}
 
 
 def _box_iou_or_inside(b, box) -> bool:

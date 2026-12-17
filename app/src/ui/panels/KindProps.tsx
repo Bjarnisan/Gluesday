@@ -4,23 +4,27 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Draft } from 'immer';
-import type { GlueLayer, ImageLayer, Layer, Project, ShapeKind, ShapeLayer, TapeKind, TapeLayer, TextColorMode, TextLayer } from '../../model/types';
+import type { GlueLayer, ImageLayer, Layer, Project, ShapeKind, ShapeLayer, TapeKind, TapeLayer, TextLayer } from '../../model/types';
 import { useStore } from '../../state/store';
 import { Button, ChoiceChips, ColorSwatch, Slider, TextArea, CHRISTMAS_SWATCHES } from '../kit';
 import { FONTS, getFont, type CutoutFont } from '../../fonts/registry';
 import { renderFontPreview } from '../../fonts/preview';
 import { getStyle } from '../../model/styles';
 import { getGlueType } from '../../model/glues';
+import { getCutTool } from '../../model/cutTools';
+import { getPaperType } from '../../model/papers';
+import { isOverridden } from '../../model/look';
+import { letteringName } from '../../model/factory';
 import { mmToPx, pxToMm } from '../../model/units';
 import { openCuttingMat } from '../ai/actions';
 import { getAssetMeta } from '../../assets/assetStore';
 import { NumField, Row, Section } from './controls';
-import { editLayers } from './layerOps';
+import { editLayers, effectiveLook, fontOverride } from './layerOps';
 import { PAINTABLE_GLUES, TAPE_KINDS, tapeKindDef, useToolPrefs } from './toolPrefs';
 import { SHAPE_NAMES, SHAPE_TOOL_KINDS, ShapeGlyph } from './shapeIcons';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
-import { mulberry32 } from '../../util/random';
+import { LetterColors } from './LetterColors';
 
 function edit<L extends Layer>(layer: L, recipe: (l: Draft<L>) => void, label: string, coalesce?: string) {
   editLayers([layer.id], (l) => recipe(l as Draft<L>), label, coalesce);
@@ -76,18 +80,34 @@ function FontPreview(props: { font: CutoutFont; colors: string[] }) {
   return url ? <img className="pp-font-img" src={url} alt="" draggable={false} /> : <span className="pp-font-ph">Noel</span>;
 }
 
-function FontPicker(props: { layer: TextLayer }) {
-  const { layer } = props;
+function FontPicker(props: { project: Project; layer: TextLayer }) {
+  const { project, layer } = props;
   const pick = (f: CutoutFont) => {
-    // one undo step: font + the font's suggested defaults (the user can reset them to the style)
+    const prev = getFont(layer.fontId);
+    // what the style + the new font's look give for tool / paper without the layer's own overrides
+    const bare = (sec: 'cut' | 'paper', key: string): TextLayer => {
+      const s = { ...((layer.look[sec] as Record<string, unknown> | undefined) ?? {}) };
+      delete s[key];
+      return { ...layer, fontId: f.id, look: { ...layer.look, [sec]: s } };
+    };
+    const tool = fontOverride(layer.look.cut?.tool, prev.defaults?.cutTool, f.defaults?.cutTool, effectiveLook(project, bare('cut', 'tool')).cut.tool);
+    const paper = fontOverride(layer.look.paper?.type, prev.defaults?.paper, f.defaults?.paper, effectiveLook(project, bare('paper', 'type')).paper.type);
+    // one undo step: font + only the suggestions that change something (Reset to style undoes them)
     edit(
       layer,
       (l) => {
         l.fontId = f.id;
         if (f.defaults?.jitter !== undefined) l.jitter = f.defaults.jitter;
         if (f.defaults?.backing) l.backing = 'font';
-        if (f.defaults?.cutTool) l.look.cut = { ...(l.look.cut ?? {}), tool: f.defaults.cutTool };
-        if (f.defaults?.paper) l.look.paper = { ...(l.look.paper ?? {}), type: f.defaults.paper };
+        const setOvr = (sec: 'cut' | 'paper', key: string, v: unknown) => {
+          const cur = { ...((l.look[sec] as Record<string, unknown> | undefined) ?? {}) };
+          if (v === undefined) delete cur[key];
+          else cur[key] = v;
+          if (Object.keys(cur).length) (l.look as Record<string, unknown>)[sec] = cur;
+          else delete (l.look as Record<string, unknown>)[sec];
+        };
+        setOvr('cut', 'tool', tool);
+        setOvr('paper', 'type', paper);
       },
       'Change font',
     );
@@ -105,43 +125,45 @@ function FontPicker(props: { layer: TextLayer }) {
   );
 }
 
-function letterDefault(layer: TextLayer, i: number): string {
-  const pal = layer.palette.length ? layer.palette : ['#b3202a'];
-  if (layer.colorMode === 'single') return pal[0];
-  if (layer.colorMode === 'palette-random') {
-    const r = mulberry32((layer.seed ^ (i * 2654435761)) >>> 0)();
-    return pal[Math.floor(r * pal.length) % pal.length];
-  }
-  return pal[i % pal.length];
+/** "This lettering uses its own tool / paper" note with Reset to style (shown under the font picker). */
+function LetteringOverrides(props: { project: Project; layer: TextLayer }) {
+  const { project, layer } = props;
+  const look = effectiveLook(project, layer);
+  const parts: string[] = [];
+  if (isOverridden(layer, 'cut', 'tool')) parts.push(`cut with ${getCutTool(look.cut.tool).name.toLowerCase()}`);
+  if (isOverridden(layer, 'paper', 'type')) parts.push(`on ${getPaperType(look.paper.type).name.toLowerCase()}`);
+  if (!parts.length) return null;
+  const style = getStyle(project.styleId);
+  return (
+    <div className="pp-ovr-note">
+      <span>
+        Letters {parts.join(', ')} — not from the <b>{style.name}</b> style.
+      </span>
+      <Button
+        size="sm"
+        variant="plain"
+        onClick={() =>
+          // one undo step for both (cut tool + paper type)
+          edit(
+            layer,
+            (l) => {
+              for (const [sec, key] of [['cut', 'tool'], ['paper', 'type']] as const) {
+                const cur = { ...((l.look[sec] as Record<string, unknown> | undefined) ?? {}) };
+                delete cur[key];
+                if (Object.keys(cur).length) (l.look as Record<string, unknown>)[sec] = cur;
+                else delete (l.look as Record<string, unknown>)[sec];
+              }
+            },
+            'Lettering tool & paper to style',
+          )
+        }
+        title="Use the style's cut tool and paper for these letters again"
+      >
+        ↺ Reset to style
+      </Button>
+    </div>
+  );
 }
-
-type LetterToken = { kind: 'word'; start: number; chars: string[] } | { kind: 'space'; start: number } | { kind: 'break'; start: number };
-
-/** Splits the text (as code points) into words, spaces and line breaks, keeping string indices. */
-function letterTokens(chars: string[]): LetterToken[] {
-  const out: LetterToken[] = [];
-  let word: { kind: 'word'; start: number; chars: string[] } | null = null;
-  chars.forEach((ch, i) => {
-    if (ch === '\n' || !ch.trim()) {
-      word = null;
-      out.push({ kind: ch === '\n' ? 'break' : 'space', start: i });
-    } else {
-      if (!word) {
-        word = { kind: 'word', start: i, chars: [] };
-        out.push(word);
-      }
-      word.chars.push(ch);
-    }
-  });
-  return out;
-}
-
-const COLOR_MODES: { value: TextColorMode; label: string; hint: string }[] = [
-  { value: 'single', label: 'Single', hint: 'Every letter from the same paper' },
-  { value: 'alternate', label: 'Alternate', hint: 'Cycle through the palette' },
-  { value: 'palette-random', label: 'Random', hint: 'Random picks from the palette' },
-  { value: 'custom', label: 'Per letter', hint: 'Pick a colour for each letter below' },
-];
 
 export function TextProps(props: { project: Project; layer: TextLayer }) {
   const { project, layer } = props;
@@ -165,49 +187,17 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
     edit(
       layer,
       (l) => {
-        const autoName = !l.name || l.name === (l.text.split('\n')[0].slice(0, 24) || 'Lettering');
-        l.letterColors = remapLetterColors(l.text, v, l.letterColors);
+        const old = l.text;
+        const autoName = !l.name || l.name === letteringName(old) || l.name === (old.split('\n')[0].slice(0, 24) || 'Lettering');
+        l.letterColors = remapLetterColors(old, v, l.letterColors);
         l.text = v;
-        if (autoName) l.name = v.split('\n')[0].slice(0, 24) || 'Lettering';
+        if (autoName) l.name = letteringName(v);
       },
       'Edit text',
       'text',
     );
 
-  const chars = [...layer.text];
-  const setLetter = (i: number, c: string) =>
-    edit(
-      layer,
-      (l) => {
-        const arr = [...l.letterColors];
-        while (arr.length < chars.length) arr.push(null);
-        arr[i] = c;
-        l.letterColors = arr;
-        l.colorMode = 'custom';
-      },
-      'Letter colour',
-    );
-  const shuffle = () =>
-    edit(
-      layer,
-      (l) => {
-        const pal = l.palette.length ? l.palette : style.palette;
-        const rnd = mulberry32((Date.now() ^ l.seed) >>> 0);
-        let prev = -1;
-        l.letterColors = chars.map((ch) => {
-          if (!ch.trim()) return null;
-          let k = Math.floor(rnd() * pal.length);
-          if (k === prev && pal.length > 1) k = (k + 1) % pal.length;
-          prev = k;
-          return pal[k];
-        });
-        l.colorMode = 'custom';
-      },
-      'Shuffle letter colours',
-    );
-  const palette = layer.palette;
   const swatches = [...new Set([...style.palette, ...CHRISTMAS_SWATCHES])];
-  const letterSwatches = palette.length ? [...new Set([...palette, ...swatches])] : swatches;
   const font = getFont(layer.fontId);
 
   return (
@@ -217,7 +207,8 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
           <TextArea value={layer.text} rows={Math.min(5, Math.max(2, layer.text.split('\n').length + 1))} placeholder="Type your text…" onChange={setText} />
         </div>
         <div className="pp-sub">Font — {font.name}</div>
-        <FontPicker layer={layer} />
+        <FontPicker project={project} layer={layer} />
+        <LetteringOverrides project={project} layer={layer} />
         <Slider label="Letter height" value={layer.sizeMm} min={3} max={80} step={0.5} format={(v) => `${v.toFixed(1)} mm`} hint="Cap height of the letters on the card" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Letter size', 'size')} />
         <Slider label="Letter spacing" value={layer.letterSpacing} min={-0.3} max={1} step={0.01} format={(v) => `${v.toFixed(2)} em`} onChange={(v) => edit(layer, (l) => void (l.letterSpacing = v), 'Letter spacing', 'spacing')} />
         {layer.text.includes('\n') && (
@@ -237,80 +228,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
         <Slider label="Wonkiness" value={layer.jitter} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} hint="Random rotation, baseline and size per letter" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
       </Section>
 
-      <Section title="Letter colours" id="text-colors" collapsible className="pp-text-colors">
-        <ChoiceChips<TextColorMode> value={layer.colorMode} columns={4} options={COLOR_MODES} onChange={(v) => edit(layer, (l) => void (l.colorMode = v), 'Colour mode')} />
-        <div className="pp-sub">Palette</div>
-        <div className="pp-palette">
-          {palette.map((c, i) => (
-            <span key={i} className="pp-pal-item">
-              <ColorSwatch color={c} swatches={swatches} label={`Palette colour ${i + 1}`} onChange={(nc) => edit(layer, (l) => void (l.palette[i] = nc), 'Palette colour', `pal${i}`)} />
-              {palette.length > 1 && (
-                <button type="button" className="pp-pal-x" title="Remove colour" onClick={() => edit(layer, (l) => void l.palette.splice(i, 1), 'Remove colour')}>
-                  ×
-                </button>
-              )}
-            </span>
-          ))}
-          {palette.length < 10 && (
-            <Button
-              size="sm"
-              icon="plus"
-              title="Add a colour"
-              onClick={() => edit(layer, (l) => void l.palette.push(style.palette.find((c) => !l.palette.includes(c)) ?? '#ffffff'), 'Add colour')}
-            />
-          )}
-          <Button size="sm" variant="plain" title="Use the project style's palette" onClick={() => edit(layer, (l) => void (l.palette = style.palette.slice(0, 4)), 'Style palette')}>
-            style colours
-          </Button>
-        </div>
-        <div className="pp-sub">Each letter {layer.colorMode !== 'custom' && <em className="pp-soft">(click one to colour it yourself)</em>}</div>
-        <div className="pp-letters">
-          {letterTokens(chars).map((tok) =>
-            tok.kind === 'break' ? (
-              <span key={tok.start} className="pp-letter-break" />
-            ) : tok.kind === 'space' ? (
-              <span key={tok.start} className="pp-letter-space" />
-            ) : (
-              // a word's chips stay together on one line
-              <span key={tok.start} className={`pp-letter-word ${tok.chars.length > 9 ? 'is-long' : ''}`}>
-                {tok.chars.map((ch, k) => {
-                  const i = tok.start + k;
-                  return (
-                    <span key={i} className={`pp-letter ${layer.letterColors[i] ? 'is-set' : ''}`} title={layer.letterColors[i] ? `“${ch}” has its own colour` : `“${ch}”: click to pick its colour`}>
-                      <ColorSwatch color={layer.letterColors[i] ?? letterDefault(layer, i)} swatches={letterSwatches} label={`Colour of “${ch}”`} onChange={(c) => setLetter(i, c)} />
-                      <span className="pp-letter-ch" aria-hidden>
-                        {ch}
-                      </span>
-                    </span>
-                  );
-                })}
-              </span>
-            ),
-          )}
-        </div>
-        <div className="pp-actions">
-          <Button size="sm" icon="sparkle" onClick={shuffle} title="Give every letter a random colour from the palette">
-            Shuffle
-          </Button>
-          <Button
-            size="sm"
-            variant="plain"
-            disabled={!layer.letterColors.some((c) => c)}
-            onClick={() =>
-              edit(
-                layer,
-                (l) => {
-                  l.letterColors = [];
-                  if (l.colorMode === 'custom') l.colorMode = 'alternate';
-                },
-                'Clear letter colours',
-              )
-            }
-          >
-            Clear letter colours
-          </Button>
-        </div>
-      </Section>
+      <LetterColors project={project} layer={layer} />
 
       <Section title="Backing" id="text-backing" collapsible className="pp-text-backing">
         <ChoiceChips<TextLayer['backing']>

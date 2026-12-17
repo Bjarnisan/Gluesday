@@ -4,11 +4,13 @@
  */
 import type { Draft } from 'immer';
 import { useStore } from '../../state/store';
-import type { CutParams, GlueParams, ID, Layer, LookOverrides, PaperParams, Project } from '../../model/types';
+import type { CutParams, GlueParams, ID, Layer, LookOverrides, PaperParams, PieceLook, Project } from '../../model/types';
 import { newId, randomSeed } from '../../util/random';
 import { mmToPx } from '../../model/units';
-import { createTextLayer } from '../../model/factory';
+import { createTextLayer, fitLetteringSize } from '../../model/factory';
 import { getStyle } from '../../model/styles';
+import { resolveLook } from '../../model/look';
+import { getFont } from '../../fonts/registry';
 import { requestTextFocus, useToolPrefs } from './toolPrefs';
 
 type Section = keyof LookOverrides;
@@ -123,17 +125,8 @@ export function moveLayerRelative(id: ID, targetId: ID, above: boolean): void {
   st().moveLayer(id, to);
 }
 
-/**
- * A letter size (mm) at which `text` comfortably fits across the card. Cut-out fonts are wide
- * (≈1 em per letter), so a long line at the default 14 mm would run off a small card.
- */
-export function fitLetteringSize(p: Project, text: string, letterSpacing = 0.08, maxMm = 14, frac = 0.86): number {
-  const cardMm = (p.canvas.widthPx / p.canvas.dpi) * 25.4;
-  const longest = Math.max(1, ...text.split('\n').map((l) => l.trim().length));
-  const perLetterEm = 1.0 + letterSpacing; // measured: the demo fonts average ≈1 em per capital incl. backing
-  const fit = (cardMm * frac) / (longest * perLetterEm);
-  return Math.max(4, Math.min(maxMm, Math.round(fit * 2) / 2));
-}
+/** (moved to model/factory.ts so every createTextLayer caller gets a fitting size) */
+export { fitLetteringSize };
 
 /** Relative luminance 0..1 of '#rrggbb'. */
 export function luminance(hex: string): number {
@@ -167,10 +160,10 @@ export function nextPaperColor(): string {
  * Adds new cut-out lettering (sized to fit the card) centred at `at` (canvas px; default: upper
  * third of the card), selects it and asks the text properties to focus their text box.
  */
-export function addLettering(at?: [number, number], text = 'Merry Christmas'): ID {
+export function addLettering(at?: [number, number], text?: string): ID {
   const s = st();
+  // (sized to fit the card by the factory; without text: two balanced lines of the default title)
   const l = createTextLayer(s.project, text);
-  l.sizeMm = fitLetteringSize(s.project, l.text, l.letterSpacing);
   l.transform = { ...l.transform, x: at ? at[0] : s.project.canvas.widthPx / 2, y: at ? at[1] : s.project.canvas.heightPx * 0.3 };
   s.addLayer(l);
   s.setUi({ rightTab: 'layers', tool: 'select', status: 'Type your text in the panel on the right' });
@@ -198,6 +191,40 @@ export function nudgeSelection(dx: number, dy: number): void {
     },
     { label: 'Nudge', coalesce: `nudge:${nudgeSeq}:${ids.join(',')}` },
   );
+}
+
+/**
+ * The look the builder really uses for a layer: style -> style per kind -> (lettering: the font's
+ * look defaults, see fonts/registry `look`) -> the layer's own overrides. The panels show this, so
+ * e.g. ransom lettering shows "Scissors" even when the style cuts with a knife.
+ */
+export function effectiveLook(project: Pick<Project, 'styleId'>, layer: Layer): PieceLook {
+  const look = resolveLook(project, layer);
+  if (layer.kind !== 'text') return look;
+  const fl = getFont(layer.fontId).look;
+  if (!fl) return look;
+  const out: PieceLook = { cut: { ...look.cut }, paper: { ...look.paper }, glue: { ...look.glue } };
+  for (const sec of ['cut', 'paper', 'glue'] as const) {
+    const d = fl[sec] as Record<string, unknown> | undefined;
+    if (!d) continue;
+    const lo = (layer.look[sec] ?? {}) as Record<string, unknown>;
+    const o = out[sec] as unknown as Record<string, unknown>;
+    for (const k of Object.keys(d)) if (lo[k] === undefined && d[k] !== undefined) o[k] = d[k];
+  }
+  return out;
+}
+
+/**
+ * Decides what picking a font does to one look override (cut tool or paper type) of lettering:
+ * the font's suggestion is written only where it differs from what the style (+ the font's own
+ * look defaults) already gives; an override the previous font had suggested is replaced or
+ * dropped; an override the user picked by hand is kept. Returns the new override value
+ * (undefined = no override, i.e. follow the style).
+ */
+export function fontOverride<T>(current: T | undefined, prevSuggestion: T | undefined, nextSuggestion: T | undefined, natural: T): T | undefined {
+  if (current !== undefined && current !== prevSuggestion) return current; // picked by hand: keep
+  if (nextSuggestion === undefined || nextSuggestion === natural) return undefined;
+  return nextSuggestion;
 }
 
 /** Writes look overrides for every given layer. `patch` keys with value undefined clear that override. */

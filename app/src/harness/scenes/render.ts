@@ -2,6 +2,8 @@
  * Renderer test scenes. OWNER: renderer agent.
  *   papers       every paper type: printed photo cut-out + solid shape + letter
  *   print-modes  every print model on the same photo (use scale=1 to see dots/grain)
+ *   silhouette   plain-paper silhouettes: black on cream, black stacked on black, white on black
+ *   posterize    posterized photos (construction paper / cardstock) next to the photo print
  *   edges        every cut tool, close-up (scale=1)
  *   depth        layered diorama vs flat styles
  *   lighting     light direction / elevation / softness / warmth variants
@@ -216,6 +218,80 @@ export const scenes: Record<string, SceneFn> = {
       setLook(img, { cut: { tool: 'knife', skill: 0.9, marginMm: 0, roughness: 0 }, paper: { type: pr.paper, printMode: pr.mode, halftoneLpi: num(params, 'lpi', 65), wrinkle: 0, aging: 0 }, glue: { type: 'glue-stick', amount: 0.5, mess: 0, lift: 0 } });
       p.layers.push(img);
       out.push({ label: `${pr.mode} on ${getPaperType(pr.paper).name}`, project: applyCommon(p, params) });
+    }
+    return out;
+  },
+
+  /**
+   * Silhouette print (Scherenschnitt): plain paper cut to the subject's outline. Black on cream,
+   * black stacked on black (the cut lips must keep overlapping pieces readable), white on black.
+   */
+  async silhouette(params) {
+    const out: { label: string; project: Project }[] = [];
+    const variants: [string, string, string, number][] = [
+      ['black on cream', '#141312', '#efe6d2', 0],
+      ['black on black, stacked', '#141312', '#1b1a19', 1],
+      ['white on black', '#f4f1ea', '#161616', 0],
+      ['red on green, stacked', '#b3202a', '#1f4a33', 1],
+    ];
+    const tree = await treePhoto();
+    const orn = await ornamentPhoto();
+    for (const [label, paperCol, cardCol, stacked] of variants) {
+      const p = smallProject(num(params, 'size', 60), num(params, 'size', 60), 'silhouette');
+      p.id = `scene_silhouette_${label}`;
+      p.background = { ...p.background, color: cardCol, paper: { ...p.background.paper, type: 'cardstock', tint: null } };
+      p.finish = { mode: 'clean', vignette: 0, grain: 0, showSurface: false };
+      const n = stacked ? 3 : 1;
+      for (let i = 0; i < n; i++) {
+        const src = i % 2 ? orn : tree;
+        p.assets[src.image.id] = src.image;
+        p.assets[src.mask.id] = src.mask;
+        const img = createImageLayer(p, { sourceAssetId: src.image.id, maskAssetId: src.mask.id, crop: { x: 0, y: 0, w: 900, h: 900 }, fitFraction: stacked ? 0.6 : 0.85 });
+        img.transform = { ...img.transform, x: p.canvas.widthPx * (stacked ? 0.36 + 0.14 * i : 0.5), y: p.canvas.heightPx * (stacked ? 0.42 + 0.08 * i : 0.45), rotation: stacked ? (i - 1) * 0.25 : 0 };
+        img.elevationMm = 0.2 + 0.3 * i;
+        img.seed = 7 + i;
+        setLook(img, { cut: { tool: 'knife', skill: 0.9, marginMm: 0, roughness: 0.1 }, paper: { type: 'construction', tint: paperCol, printMode: 'silhouette', wrinkle: 0.03, aging: 0 }, glue: { type: 'glue-stick', amount: 0.5, mess: 0, lift: 0.15 } });
+        p.layers.push(img);
+      }
+      out.push({ label, project: applyCommon(p, params) });
+    }
+    return out;
+  },
+
+  /**
+   * Posterize print (construction-paper cartoon): the same photos posterized, on construction
+   * paper and on cardstock, plus the original photo print for comparison.
+   */
+  async posterize(params) {
+    const out: { label: string; project: Project }[] = [];
+    const c = await corgi();
+    const tree = await treePhoto();
+    const orn = await ornamentPhoto();
+    const subjects: [string, AssetMeta, AssetMeta | null, { x: number; y: number; w: number; h: number }][] = [
+      ['corgi', c.image, null, { x: Math.round(c.w * 0.22), y: Math.round(c.h * 0.18), w: Math.round(c.w * 0.5), h: Math.round(c.w * 0.5) }],
+      ['ornament', orn.image, orn.mask, { x: 0, y: 0, w: 900, h: 900 }],
+      ['tree', tree.image, tree.mask, { x: 0, y: 0, w: 900, h: 900 }],
+    ];
+    const modes: [string, PrintModeId, PaperTypeId][] = [
+      ['posterize, construction', 'posterize', 'construction'],
+      ['posterize, cardstock', 'posterize', 'cardstock'],
+      ['photo print', 'photo', 'glossy-photo'],
+    ];
+    for (const [sname, image, mask, crop] of subjects) {
+      for (const [mlabel, mode, paper] of modes) {
+        const size = num(params, 'size', 46);
+        const p = smallProject(size, size, 'cartoon');
+        p.id = `scene_posterize_${sname}_${mode}_${paper}`;
+        p.background = { ...p.background, color: '#e9e3d6' };
+        p.finish = { mode: 'clean', vignette: 0, grain: 0, showSurface: false };
+        p.assets[image.id] = image;
+        if (mask) p.assets[mask.id] = mask;
+        const img = createImageLayer(p, { sourceAssetId: image.id, maskAssetId: mask ? mask.id : null, crop, fitFraction: 0.86 });
+        img.transform = { ...img.transform, x: p.canvas.widthPx / 2, y: p.canvas.heightPx / 2, rotation: 0.02 };
+        setLook(img, { cut: { tool: 'scissors', skill: 0.8, marginMm: 0, roughness: 0.1 }, paper: { type: paper, printMode: mode, halftoneLpi: num(params, 'lpi', 85), wrinkle: 0.03, aging: 0 }, glue: { type: 'glue-stick', amount: 0.5, mess: 0, lift: 0.1 } });
+        p.layers.push(img);
+        out.push({ label: `${sname}: ${mlabel}`, project: applyCommon(p, params) });
+      }
     }
     return out;
   },

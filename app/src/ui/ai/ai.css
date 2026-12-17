@@ -176,6 +176,29 @@
 .cm-cand-row {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
+}
+/* several things found by a text prompt: "All" + one small print per instance */
+.cm-cand-row.is-instances {
+  gap: 6px;
+}
+.cm-cand-row.is-instances .cm-cand:first-child {
+  background: var(--ui-note, #fff6a8);
+}
+.cm-cand-label {
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12px var(--ui-font);
+  padding: 0 2px;
+}
+.cm-cand.is-picked {
+  outline: 3px solid var(--ui-accent);
+  outline-offset: 1px;
+}
+.cm-cand.is-dimmed canvas {
+  opacity: 0.55;
 }
 .cm-cand {
   border: none;
@@ -762,11 +785,28 @@
 }
 
 /* ---------------------------------------------------------------- assets panel */
+/* Two equal columns that never wrap, whatever the theme's font (labels ellipsize instead). */
 .as-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
-  flex-wrap: wrap;
   margin-bottom: 8px;
+}
+.as-actions > .pk-btn {
+  min-width: 0;
+  justify-content: center;
+  white-space: nowrap;
+}
+.as-actions .pk-btn-label,
+.as-btns .pk-btn-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.as-actions .pk-btn svg,
+.as-btns .pk-btn svg {
+  flex: none;
 }
 .as-grid {
   display: grid;
@@ -826,6 +866,16 @@
   display: flex;
   justify-content: space-between;
   gap: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.as-meta > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.as-meta .is-used {
+  color: #1f6b3a;
 }
 .as-kind {
   position: absolute;
@@ -839,8 +889,11 @@
 .as-btns {
   display: flex;
   gap: 4px;
-  flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
+}
+.as-btns > .pk-btn {
+  min-width: 0;
 }
 .as-icons {
   position: absolute;
@@ -866,6 +919,12 @@
   font: 13px var(--ui-font);
   background: var(--ui-note);
   padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.as-item > .as-confirm {
+  padding: 3px 4px;
 }
 .as-empty {
   font: 15px var(--ui-font);
@@ -883,4 +942,11 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+.as-status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

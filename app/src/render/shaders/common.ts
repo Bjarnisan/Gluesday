@@ -1,7 +1,16 @@
 /**
  * Shared GLSL chunks: header, colour, noise, voronoi. OWNER: renderer agent.
  * All shaders work in canvas px / mm (resolution independent) and fade sub-pixel detail.
+ *
+ * COMPILE COST (ANGLE -> D3D11/FXC): every function call is inlined and constant loops are unrolled,
+ * and FXC's time grows much faster than linearly with the size of main(). Keep the number of call
+ * sites of the heavier helpers (voronoiB, fbm*, vnoise4) low; share call sites between modes by
+ * selecting parameters instead of calling twice; never use loops with a non-constant trip count
+ * (FXC spends tens of seconds on those).
  */
+
+/** Cells per tile of the baked crumple texture (shaders/finish.ts CRUMPLE_BAKE_FS, paper.ts crumple()). */
+export const CRUMPLE_CELLS = 8;
 
 export const HEADER = /* glsl */ `#version 300 es
 precision highp float;
@@ -66,11 +75,6 @@ float fbm3(vec2 p) {
   s += 0.125 * vnoise(p);
   return s / 0.875;
 }
-float fbm5(vec2 p) {
-  float s = 0.0, a = 0.5, n = 0.0;
-  for (int i = 0; i < 5; i++) { s += a * vnoise(p); n += a; p = ROT_OCT * p * 2.02 + vec2(13.7, 7.3); a *= 0.5; }
-  return s / n;
-}
 /** fbm whose octaves fade out when their wavelength gets below ~2 target px. pix = pixel size in p units. */
 float fbmLod(vec2 p, float pix, int oct) {
   float s = 0.0, a = 0.5, n = 0.0, w = 1.0;
@@ -89,34 +93,27 @@ float fbmLod(vec2 p, float pix, int oct) {
 
 /** Voronoi helpers (need NOISE). */
 export const VORONOI = /* glsl */ `
-/** x in cell units. Returns (F1, distance to nearest border, cell id hash, neighbour-edge hash). Also outputs cell & neighbour ids. */
+/**
+ * x in cell units. Single 3x3 pass tracking the two nearest sites. Returns (F1, distance to the
+ * bisector with the second nearest site ~ distance to the nearest border, cell id hash, edge hash).
+ * cellA = nearest cell, cellB = the neighbour across that border.
+ */
 vec4 voronoiB(vec2 x, out vec2 cellA, out vec2 cellB) {
   vec2 n = floor(x), f = fract(x);
-  vec2 mg = vec2(0.0), mr = vec2(0.0);
-  float md = 8.0;
+  float d1 = 8.0, d2 = 8.0;
+  vec2 r1 = vec2(0.0), r2 = vec2(1.0), g1 = vec2(0.0), g2 = vec2(1.0);
   for (int j = -1; j <= 1; j++)
     for (int i = -1; i <= 1; i++) {
       vec2 g = vec2(float(i), float(j));
-      vec2 o = hash22(n + g) * 0.85 + 0.075;
-      vec2 r = g + o - f;
+      vec2 r = g + hash22(n + g) * 0.85 + 0.075 - f;
       float d = dot(r, r);
-      if (d < md) { md = d; mr = r; mg = g; }
+      if (d < d1) { d2 = d1; r2 = r1; g2 = g1; d1 = d; r1 = r; g1 = g; }
+      else if (d < d2) { d2 = d; r2 = r; g2 = g; }
     }
-  float med = 8.0;
-  vec2 nb = mg;
-  for (int j = -1; j <= 1; j++)
-    for (int i = -1; i <= 1; i++) {
-      vec2 g = mg + vec2(float(i), float(j));
-      vec2 o = hash22(n + g) * 0.85 + 0.075;
-      vec2 r = g + o - f;
-      vec2 dd = r - mr;
-      if (dot(dd, dd) > 1e-5) {
-        float ed = dot(0.5 * (mr + r), normalize(dd));
-        if (ed < med) { med = ed; nb = g; }
-      }
-    }
-  cellA = n + mg;
-  cellB = n + nb;
-  return vec4(sqrt(md), med, hash12(cellA + 0.5), hash12(cellA + cellB + 0.37));
+  vec2 dd = r2 - r1;
+  float ed = dot(0.5 * (r1 + r2), dd) / max(length(dd), 1e-5);
+  cellA = n + g1;
+  cellB = n + g2;
+  return vec4(sqrt(d1), max(ed, 0.0), hash12(cellA + 0.5), hash12(cellA + cellB + 0.37));
 }
 `;

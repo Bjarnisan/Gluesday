@@ -142,7 +142,7 @@ export function NotepadMenu(props: {
               data-sub={hasSub ? it.id : undefined}
               className={`pk-menu-item ${it.description && !compact ? 'has-desc' : ''} ${sub === it.id ? 'is-open' : ''}`}
               disabled={it.disabled}
-              title={it.hint ?? (compact ? it.description : undefined)}
+              title={it.hint ?? (compact || props.wide ? it.description : undefined)}
               onClick={(e) => {
                 if (hasSub) {
                   setSub(sub === it.id ? null : it.id);

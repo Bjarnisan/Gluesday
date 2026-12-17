@@ -44,11 +44,15 @@ export function knifeParams(skill: number, rough: number, mm: number, marginMm: 
       filletProb: lerp(0.08, 0, sk),
       filletPx: [0.2 * mm, 0.6 * mm],
     },
+    // references/02 skill table: undercut tears frequent for novices (0.5-1 mm), occasional for
+    // intermediates (0.2-0.5 mm), rare for experts
+    undercut: { prob: 0.3 * (1 - sk) * (1 - sk), lenPx: [lerp(0.5, 0.2, sk) * mm, lerp(2, 0.5, sk) * mm], fibrePx: lerp(0.12, 0.05, sk) * mm },
     slitWidthPx: lerp(0.06, 0.035, sk) * mm,
     cornerWindowPx: Math.max(2.2 * Math.max(marginMm, 0.2) + 0.6, 1.2) * mm,
     cornerThreshold: (28 * Math.PI) / 180,
     miterProb: lerp(0.8, 1, sk),
     miterLimitPx: (2 * Math.max(marginMm, 0.2) + 1.5) * mm,
+    miterArcMaxPx: (1.6 * Math.max(marginMm, 0) + 0.5) * mm,
   };
 }
 

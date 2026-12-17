@@ -42,8 +42,25 @@ export const PRINT_ID: Record<Exclude<PrintModeId, 'auto'>, number> = {
   photocopy: 5,
   riso: 6,
   posterize: 7,
-  silhouette: 8, // TODO(render): shader branch; until then the piece shows unprinted paper only if handled
+  silhouette: 8, // nothing printed: plain paper (colour, texture, edges) cut to the outline
 };
+
+/**
+ * The flat colour the rasterizer fills a piece's margin (outside the subject mask) with, sRGB 0..1,
+ * or null when the margin shows the source picture itself. Mirrors build/rasterize.ts buildAlbedo +
+ * whiteFor (keep in sync): the albedo there is margin + (picture - margin) * mask, which lets the
+ * posterize print un-mix the margin out of its blurred picture samples.
+ */
+export function marginFillRgb(
+  marginFill: 'source' | 'white' | 'paper' | undefined,
+  paperColor: string,
+  paper: { coreColor: string; dyedThrough?: boolean },
+): [number, number, number] | null {
+  if (marginFill === 'paper') return hexToRgb(paperColor);
+  if (marginFill !== 'white') return null;
+  const c = hexToRgb(paper.dyedThrough ? '#f7f5ef' : paper.coreColor);
+  return (c[0] + c[1] + c[2]) / 3 < 200 / 255 ? [247 / 255, 245 / 255, 239 / 255] : c;
+}
 
 /** Small deterministic hash -> [0,1). */
 export function hash01(...parts: (number | string)[]): number {

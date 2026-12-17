@@ -1,16 +1,17 @@
 /**
- * CUT / PAPER / GLUE property sections. Values shown = resolveLook(project, firstLayer);
- * edits write layer.look overrides on every selected piece. OWNER: panels/viewport agent.
+ * CUT / PAPER / GLUE property sections. Values shown = effectiveLook(project, firstLayer) (style,
+ * per-kind defaults, a lettering font's look, layer overrides); edits write layer.look overrides
+ * on every selected piece. OWNER: panels/viewport agent.
  */
 import type { CutParams, CutToolId, GlueParams, GlueTypeId, Layer, PaperParams, PaperTypeId, PrintModeId, Project } from '../../model/types';
-import { resolveLook, isOverridden } from '../../model/look';
+import { isOverridden } from '../../model/look';
 import { CUT_TOOLS, getCutTool } from '../../model/cutTools';
 import { PAPER_TYPES, getPaperType } from '../../model/papers';
 import { GLUE_TYPES, getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
 import { Button, ChoiceChips, ColorSwatch, Select, Slider, type IconName } from '../kit';
 import { OvrLabel, Section, Stops } from './controls';
-import { recutLayers, resetLook, setLook } from './layerOps';
+import { effectiveLook, recutLayers, resetLook, setLook } from './layerOps';
 import { glueSwatch, paperSwatch } from './swatches';
 
 const CUT_ICON: Record<CutToolId, IconName> = {
@@ -76,7 +77,8 @@ export const PRINT_MODES: { value: PrintModeId; label: string; hint: string }[] 
   { value: 'photocopy', label: 'Photocopy', hint: 'High-contrast toner grit' },
   { value: 'riso', label: 'Risograph', hint: 'Limited inks, grain and misregistration' },
   { value: 'posterize', label: 'Flat colours', hint: 'Posterised flat colour areas (construction-paper cartoon)' },
-  { value: 'none', label: 'Unprinted', hint: 'Plain paper colour only' },
+  { value: 'silhouette', label: 'Plain paper — not printed', hint: 'Silhouette: the picture is not printed; the piece is plain paper (its own colour and texture) cut to the outline' },
+  { value: 'none', label: 'As-is (no print effect)', hint: 'Colours and pictures shown exactly as they are; colour fills look like dyed paper' },
 ];
 
 export const GLUE_SHORT: Record<GlueTypeId, string> = {
@@ -106,7 +108,7 @@ function useSection<S extends 'cut' | 'paper' | 'glue'>(props: Props, section: S
 
 export function CutSection(props: Props) {
   const { project, layers } = props;
-  const look = resolveLook(project, layers[0]).cut;
+  const look = effectiveLook(project, layers[0]).cut;
   const { ids, ovr, any } = useSection(props, 'cut');
   const set = (patch: Partial<CutParams>, key?: string) => setLook(ids, 'cut', patch, key);
   const reset = (f: keyof CutParams) => () => setLook(ids, 'cut', { [f]: undefined } as Partial<CutParams>);
@@ -190,7 +192,7 @@ export function CutSection(props: Props) {
 
 export function PaperSection(props: Props) {
   const { project, layers } = props;
-  const look = resolveLook(project, layers[0]).paper;
+  const look = effectiveLook(project, layers[0]).paper;
   const { ids, ovr, any } = useSection(props, 'paper');
   const set = (patch: Partial<PaperParams>, key?: string) => setLook(ids, 'paper', patch, key);
   const reset = (f: keyof PaperParams) => () => setLook(ids, 'paper', { [f]: undefined } as Partial<PaperParams>);
@@ -219,7 +221,11 @@ export function PaperSection(props: Props) {
       <Select<PrintModeId>
         label={L('Print', 'printMode')}
         value={look.printMode}
-        options={PRINT_MODES.map((m) => ({ ...m, label: m.value === 'auto' ? `Paper default (${PRINT_MODES.find((x) => x.value === pt.defaultPrint)?.label ?? pt.defaultPrint})` : m.label }))}
+        options={PRINT_MODES.map((m) => ({
+          ...m,
+          // "Paper default (As-is)", not "Paper default (As-is (no print effect))"
+          label: m.value === 'auto' ? `Paper default (${(PRINT_MODES.find((x) => x.value === pt.defaultPrint)?.label ?? pt.defaultPrint).replace(/\s*\(.*\)$/, '')})` : m.label,
+        }))}
         onChange={(v) => set({ printMode: v })}
         hint={hasPrint ? 'How the picture is printed on the paper' : 'How the paper is printed (letters and shapes are usually unprinted coloured paper)'}
       />
@@ -243,7 +249,7 @@ export function PaperSection(props: Props) {
 
 export function GlueSection(props: Props) {
   const { project, layers } = props;
-  const look = resolveLook(project, layers[0]).glue;
+  const look = effectiveLook(project, layers[0]).glue;
   const { ids, ovr, any } = useSection(props, 'glue');
   const set = (patch: Partial<GlueParams>, key?: string) => setLook(ids, 'glue', patch, key);
   const reset = (f: keyof GlueParams) => () => setLook(ids, 'glue', { [f]: undefined } as Partial<GlueParams>);

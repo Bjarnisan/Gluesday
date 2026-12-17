@@ -5,9 +5,12 @@
  * Conventions: positions in mm anchored to the paper ("pmm"), colours in LINEAR rgb inside the
  * shading, pixMm = size of one target pixel in mm (for anti-aliasing and LOD fading).
  */
+import { CRUMPLE_CELLS } from './common';
 
 export const PAPER_UNIFORMS = /* glsl */ `
 uniform sampler2D u_paperTex;   // 1024^2 tileable: R tooth, G fibres, B flecks, A cold-press cells (mipmapped)
+uniform sampler2D u_crumple;    // 1024^2 tileable crumple network (slope.xy, crease line), CRUMPLE_CELLS per tile
+const float CRUMPLE_CELLS = ${CRUMPLE_CELLS.toFixed(1)};
 uniform vec3 u_base;            // paper surface colour (sRGB)
 uniform vec3 u_coreC;           // core colour revealed at cuts (sRGB)
 uniform vec3 u_backC;           // back side colour (sRGB)
@@ -69,59 +72,67 @@ PSurf paperSurf(vec2 pmm, float pixMm) {
   return s;
 }
 
-/** Crumple facets (Voronoi crease network). Returns (slope.xy, crease line: + ridge / - valley). */
-vec3 crumple(vec2 pmm, float cellMm, float amt, float pixMm) {
-  vec2 q = pmm / cellMm;
-  q += (vnoise4(q * 0.55 + 11.0).xy - 0.5) * 0.9;
-  vec2 ca, cb;
-  vec4 v = voronoiB(q, ca, cb);
-  vec2 tA = hash22(ca + 7.0) * 2.0 - 1.0;
-  vec2 tB = hash22(cb + 7.0) * 2.0 - 1.0;
-  float bw = pixMm / cellMm;
-  float b = smoothstep(0.0, max(0.025, bw * 1.2), v.y);
-  vec2 slope = mix(0.5 * (tA + tB), tA, b) * amt;
+/**
+ * Crumple facets from the baked tileable crease network (u_crumple, CRUMPLE_CELLS cells per tile,
+ * see shaders/finish.ts CRUMPLE_BAKE_FS), rotated by ang so octaves don't align; mipmapping fades
+ * facets/creases smaller than a pixel. Returns (slope.xy, crease line: + ridge / - valley).
+ */
+vec3 crumple(vec2 pmm, float cellMm, float amt, float pixMm, float ang) {
+  float cs = cos(ang), sn = sin(ang);
+  mat2 R = mat2(cs, sn, -sn, cs);
+  float s = 1.0 / (cellMm * CRUMPLE_CELLS);
+  vec2 uv = R * pmm * s;
+  vec4 t = textureGrad(u_crumple, uv, R * vec2(pixMm * s, 0.0), R * vec2(0.0, pixMm * s));
+  vec2 slope = transpose(R) * (t.xy * 2.0 - 1.0) * amt;
   // gentle undulation between creases (foil keeps crisp planar facets instead: soft undulation in
   // a mirror reads as camouflage blotches)
-  slope += (vnoised(pmm / (cellMm * 1.7) + 3.3).yz) * amt * 0.6 * (1.0 - 0.85 * u_metal);
-  float line = (1.0 - smoothstep(0.0, max(0.012, bw * 1.2), v.y)) * (v.w > 0.5 ? 1.0 : -1.0);
-  line *= 1.0 - smoothstep(0.5, 1.5, bw * 20.0);
-  return vec3(slope, line);
+  slope += vnoised(pmm / (cellMm * 1.7) + 3.3).yz * amt * 0.6 * (1.0 - 0.85 * u_metal);
+  return vec3(slope, t.z * 2.0 - 1.0);
+}
+
+/** d/dx smoothstep(a, b, x). */
+float dsmooth(float a, float b, float x) {
+  float t = clamp((x - a) / (b - a), 0.0, 1.0);
+  return 6.0 * t * (1.0 - t) / (b - a);
 }
 
 /**
- * Glue cockle height field (about -0.5..0.5): domain-warped, elongated along the paper grain (x),
- * buckles of 5-50 mm; very wet thin paper also gets a few short sharp ridges (3-8 mm apart).
+ * Glue cockle height field (about -0.5..0.5) and its gradient (per mm) in one evaluation (analytic
+ * noise derivatives; the slow domain warp's own derivative is ignored): domain-warped, elongated
+ * along the paper grain (x), buckles of 5-50 mm; very wet thin paper also gets a few short sharp
+ * ridges (3-8 mm apart).
  */
-float cockleH(vec2 pmm, float wet) {
+vec3 cockleHD(vec2 pmm, float wet) {
   vec2 w = (vnoise4(pmm / 23.0 + 5.0).xy - 0.5) * 1.4;
-  vec2 q = pmm / vec2(15.0, 6.5) + w;
-  float h = vnoise(q + 3.7) * 0.6 + vnoise(q * 2.3 + 1.3) * 0.28 + vnoise(q * 5.1 + 8.1) * 0.12 - 0.5;
+  vec2 sc = 1.0 / vec2(15.0, 6.5);
+  vec2 q = pmm * sc + w;
+  vec3 a = vnoised(q + 3.7);
+  vec3 b = vnoised(q * 2.3 + 1.3);
+  vec3 c = vnoised(q * 5.1 + 8.1);
+  float h = a.x * 0.6 + b.x * 0.28 + c.x * 0.12 - 0.5;
+  vec2 g = (a.yz * 0.6 + b.yz * (0.28 * 2.3) + c.yz * (0.12 * 5.1)) * sc;
   // short ridges (ridged noise), only for wet glue on thin paper
   float rk = smoothstep(0.25, 0.6, wet);
   if (rk > 0.0) {
-    vec2 r = pmm / vec2(9.0, 3.2) + w * 0.6 + 17.0;
-    float rid = 1.0 - abs(vnoise(r) * 2.0 - 1.0);
-    h += (smoothstep(0.82, 0.98, rid) - 0.1) * 0.35 * rk * smoothstep(0.45, 0.7, vnoise(pmm / 12.0 + 4.0));
+    vec2 rs = 1.0 / vec2(9.0, 3.2);
+    vec3 r = vnoised(pmm * rs + w * 0.6 + 17.0);
+    float sg = r.x * 2.0 - 1.0;
+    float rid = 1.0 - abs(sg);
+    vec2 drid = -sign(sg) * 2.0 * r.yz * rs;
+    float m = smoothstep(0.45, 0.7, a.x * 0.5 + c.x * 0.5) * 0.35 * rk;
+    h += (smoothstep(0.82, 0.98, rid) - 0.1) * m;
+    g += dsmooth(0.82, 0.98, rid) * drid * m;
   }
-  return h;
+  return vec3(h, g);
 }
 
-/** Brown age spots. */
+/** Brown age spots (sparse, irregular, 0.3-2 mm): thresholded warped noise, no loops. */
 float foxing(vec2 pmm) {
-  vec2 q = pmm / 6.0;
-  vec2 n = floor(q), f = fract(q);
-  float s = 0.0;
-  for (int j = -1; j <= 1; j++)
-    for (int i = -1; i <= 1; i++) {
-      vec2 g = vec2(float(i), float(j));
-      vec4 h = hash42(n + g + 101.0);
-      if (h.w > 0.22) continue;
-      vec2 c = (g + h.xy - f) * 6.0;
-      float r = 0.2 + 1.0 * h.z * h.z;
-      float d = length(c + (vnoise4(pmm * 1.3 + h.zw * 50.0).xy - 0.5) * r * 0.8);
-      s = max(s, (1.0 - smoothstep(r * 0.2, r, d)) * (0.35 + 0.65 * h.x));
-    }
-  return s;
+  vec4 w = vnoise4(pmm / 1.7 + 101.0);
+  float n = vnoise(pmm / 2.1 + (w.xy - 0.5) * 0.9 + 37.0);
+  float dens = smoothstep(0.35, 0.8, w.z * 0.5 + vnoise(pmm / 17.0 + 3.0) * 0.5);
+  float s = smoothstep(0.78 - 0.1 * dens, 0.86 - 0.08 * dens, n * (0.75 + 0.35 * w.w));
+  return s * (0.45 + 0.55 * w.z);
 }
 
 vec3 applyAging(vec3 col, vec2 pmm, float e, float aging) {
@@ -209,18 +220,39 @@ float htScreen(vec2 pmm, float cellMm, float ang, float a, float pixMm) {
   float fade = smoothstep(0.28, 0.5, pixMm / cellMm);
   return mix(cov, a, fade);
 }
-vec3 halftoneT(vec3 linC, vec3 linM, vec3 linY, vec3 linK, vec2 pmm, float cellMm, float gain, float dull, float pixMm) {
-  float c = lin2cmyk(linC).x, m = lin2cmyk(linM).y, y = lin2cmyk(linY).z, k = lin2cmyk(linK).w;
-  vec4 v = vec4(c, m, y, k);
-  v = clamp(v + gain * v * (1.0 - v), 0.0, 1.0);
-  // ragged dot edges
-  float rag = (vnoise(pmm / max(0.03, pixMm)) - 0.5) * 0.12 * (1.0 - smoothstep(0.03, 0.08, pixMm));
-  vec4 cov;
-  cov.x = htScreen(pmm, cellMm, 0.2618, clamp(v.x + rag, 0.0, 1.0), pixMm);
-  cov.y = htScreen(pmm, cellMm, 1.309, clamp(v.y - rag, 0.0, 1.0), pixMm);
-  cov.z = htScreen(pmm, cellMm, 0.0, clamp(v.z + rag, 0.0, 1.0), pixMm);
-  cov.w = htScreen(pmm, cellMm, 0.7854, clamp(v.w - rag, 0.0, 1.0), pixMm);
-  return inkT(cov, dull);
+const vec3 RISO_A = vec3(1.0, 0.07, 0.33);  // fluorescent pink
+const vec3 RISO_B = vec3(0.0, 0.20, 0.52);  // medium blue
+const vec3 RISO_C = vec3(1.0, 0.80, 0.0);   // yellow
+/**
+ * Screened prints share ONE set of four screens (compile cost):
+ *  riso = false: offset CMYK (halftone / newsprint). i1..i3 = misregistered C, M, Y plate samples.
+ *  riso = true : risograph, soy inks on a stencil drum: pink from i1, blue from i2, yellow from img;
+ *                tints are a coarse 55 lpi screen, solids mottled with tiny white skips.
+ */
+vec3 screenT(bool riso, vec3 i1, vec3 i2, vec3 i3, vec3 img, vec2 pmm, float cellMm, float gain, float dull, float pixMm) {
+  vec4 d;
+  vec4 ang = vec4(0.2618, 1.309, 0.0, 0.7854);
+  if (riso) {
+    d = clamp(vec4(1.0 - pow(i1.g, 0.7) * 1.05, 1.0 - pow(i2.r, 0.7) * 1.05, 1.0 - pow(img.b, 0.7) * 1.02, 0.0), 0.0, 1.0);
+    d = clamp((d - 0.06) * 1.12, 0.0, 1.0);
+    ang = vec4(0.2618, 1.309, 0.7854, 0.0);
+    cellMm = 25.4 / 55.0;
+  } else {
+    d = vec4(lin2cmyk(i1).x, lin2cmyk(i2).y, lin2cmyk(i3).z, lin2cmyk(img).w);
+    d = clamp(d + gain * d * (1.0 - d), 0.0, 1.0);
+    // ragged dot edges
+    float rag = (vnoise(pmm / max(0.03, pixMm)) - 0.5) * 0.12 * (1.0 - smoothstep(0.03, 0.08, pixMm));
+    d = clamp(d + rag * vec4(1.0, -1.0, 1.0, -1.0), 0.0, 1.0);
+  }
+  vec4 cov = vec4(htScreen(pmm, cellMm, ang.x, d.x, pixMm), htScreen(pmm, cellMm, ang.y, d.y, pixMm),
+                  htScreen(pmm, cellMm, ang.z, d.z, pixMm), htScreen(pmm, cellMm, ang.w, d.w, pixMm));
+  if (!riso) return inkT(cov, dull);
+  // ink mottle + white speckle skips (grain), faded out when sub-pixel; one noise channel per ink
+  float detail = 1.0 - smoothstep(0.05, 0.14, pixMm);
+  vec3 mot = vnoise4(pmm / 0.35 + 3.0).rgb * 0.6 + vnoise4(pmm / 1.4 + 6.0).rgb * 0.4;
+  vec3 skip = smoothstep(0.78, 0.9, vnoise4(pmm / max(0.07, pixMm) + 9.0).rgb) * detail;
+  vec3 c = cov.xyz * (0.82 + 0.18 * mot) * (1.0 - skip * 0.7);
+  return mix(vec3(1.0), RISO_A, c.x) * mix(vec3(1.0), RISO_B, c.y) * mix(vec3(1.0), RISO_C, c.z);
 }
 vec3 inkjetT(vec3 lin, vec2 pmm, float tooth, float absorb, float pixMm) {
   float dmin = 0.022 + 0.06 * absorb;
@@ -248,41 +280,41 @@ vec3 photocopyT(vec3 lin, vec2 pmm, float pixMm) {
   toner = max(toner, 0.035 + 0.03 * vnoise(pmm / 5.0) + drum);
   return mix(vec3(1.0), vec3(0.045, 0.045, 0.05), toner);
 }
-const vec3 RISO_A = vec3(1.0, 0.07, 0.33);  // fluorescent pink
-const vec3 RISO_B = vec3(0.0, 0.20, 0.52);  // medium blue
-const vec3 RISO_C = vec3(1.0, 0.80, 0.0);   // yellow
-/** Soy ink on a stencil drum: solids are mottled with tiny skips, tints are a coarse dot screen. */
-float risoInk(float d, vec2 pmm, float ang, float seed, float pixMm) {
-  d = clamp((d - 0.06) * 1.12, 0.0, 1.0);
-  // tints: coarse halftone; near-solids stay solid
-  float cov = htScreen(pmm, 25.4 / 55.0, ang, d, pixMm);
-  // ink mottle + white speckle skips (grain), faded out when sub-pixel
-  float detail = 1.0 - smoothstep(0.05, 0.14, pixMm);
-  float mot = vnoise(pmm / 0.35 + seed) * 0.6 + vnoise(pmm / 1.4 + seed * 2.0) * 0.4;
-  float skip = smoothstep(0.78, 0.9, vnoise(pmm / max(0.07, pixMm) + seed * 3.0)) * detail;
-  cov *= 0.82 + 0.18 * mot;
-  cov *= 1.0 - skip * 0.7;
-  return cov;
+vec3 linToOklab(vec3 c) {
+  vec3 lms = mat3(0.4122214708, 0.2119034982, 0.0883024619, 0.5363325363, 0.6806995451, 0.2817188376, 0.0514459929, 0.1073969566, 0.6299787005) * max(c, vec3(0.0));
+  lms = pow(lms + 1e-9, vec3(1.0 / 3.0));
+  return mat3(0.2104542553, 1.9779984951, 0.0259040371, 0.7936177850, -2.4285922050, 0.7827717662, -0.0040720468, 0.4505937099, -0.8086757660) * lms;
 }
-vec3 risoT(vec3 la, vec3 lb, vec3 lc, vec2 pmm, float pixMm) {
-  float dA = clamp(1.0 - pow(la.g, 0.7) * 1.05, 0.0, 1.0);
-  float dB = clamp(1.0 - pow(lb.r, 0.7) * 1.05, 0.0, 1.0);
-  float dC = clamp(1.0 - pow(lc.b, 0.7) * 1.02, 0.0, 1.0);
-  float cA = risoInk(dA, pmm, 0.2618, 3.0, pixMm);
-  float cB = risoInk(dB, pmm, 1.309, 11.0, pixMm);
-  float cC = risoInk(dC, pmm, 0.7854, 23.0, pixMm);
-  return mix(vec3(1.0), RISO_A, cA) * mix(vec3(1.0), RISO_B, cB) * mix(vec3(1.0), RISO_C, cC);
+vec3 oklabToLin(vec3 lab) {
+  vec3 lms = mat3(1.0, 1.0, 1.0, 0.3963377774, -0.1055613458, -0.0894841775, 0.2158037573, -0.0638541728, -1.2914855480) * lab;
+  lms = lms * lms * lms;
+  return mat3(4.0767416621, -1.2684380046, -0.0041960863, -3.3077115913, 2.6097574011, -0.7034186147, 0.2309699292, -0.3413193965, 1.7076147010) * lms;
 }
-vec3 posterizeC(vec3 srgb) {
-  vec3 c = satur(srgb, 1.18);
-  float L = 4.0;
-  vec3 x = c * L;
-  vec3 fl = floor(x);
-  vec3 s = smoothstep(0.42, 0.58, x - fl);
-  vec3 q = (fl + s) / L;
-  // keep very dark areas from going pure black (it's dyed paper, not ink)
-  q = mix(vec3(0.07), vec3(1.0), q);
-  return toLin(q);
+/** Soft round-to-nearest-integer (a short smooth ramp instead of a hard step: no aliasing / speckle). */
+float softRound(float x, float w) { return floor(x) + smoothstep(0.5 - w, 0.5 + w, fract(x)); }
+/**
+ * A picture rebuilt from flat construction-paper colours, quantised in OKLab: lightness in 5 levels
+ * (from linL: a lightly blurred picture, keeps the features), chroma in 4 (grey, muted, colour,
+ * vivid) and hue in 18 sectors (from linC: a more blurred picture, so colour areas are big and flat).
+ * Returns the linear colour; xL = continuous lightness level coordinate (for the cut-paper step lines).
+ */
+vec3 posterizeC(vec3 linL, vec3 linC, out float xL) {
+  vec3 labL = linToOklab(linL);
+  vec3 lab = linToOklab(linC);
+  float L = labL.x;
+  // small, vivid details (berries, lights) keep their own colour instead of the blurred surroundings'
+  vec2 ab = mix(lab.yz, labL.yz, smoothstep(0.02, 0.06, length(labL.yz) - length(lab.yz)));
+  float C = length(ab) * 1.15;
+  float h = atan(ab.y, ab.x);
+  xL = clamp((L - 0.16) / 0.78, 0.0, 1.0) * 4.0;
+  float Lq = mix(0.27, 0.95, softRound(xL, 0.07) / 4.0);
+  float Cq = min(softRound(C / 0.06, 0.12), 3.2) * 0.06;
+  // darkest and lightest papers are less colourful (black / white / cream card)
+  Cq *= mix(0.55, 1.0, smoothstep(0.27, 0.45, Lq)) * mix(1.0, 0.6, smoothstep(0.85, 0.95, Lq));
+  float sec = 6.2831853 / 18.0;
+  float hq = softRound(h / sec, 0.1) * sec;
+  vec3 c = oklabToLin(vec3(Lq, Cq * cos(hq), Cq * sin(hq)));
+  return clamp(c, vec3(0.004), vec3(1.0));
 }
 `;
 
@@ -304,15 +336,19 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
   float bevW = clamp(u_thick * 1.3, 0.07, 0.35);
   if (tool == 2) {
     // ---- TORN: wide fibrous white core band, feathered thin margin
-    float nT = fbm3(pmm / 2.4 + 5.0);
+    // (noise taps shared through the 4 independent channels of vnoise4: compile cost)
+    vec4 nA = vnoise4(pmm / 2.4 + 5.0);
+    vec4 nB = vnoise4(pmm / 0.9 + 7.0);
+    vec4 nC = vnoise4(pmm / 0.26);
+    float nT = nA.r * 0.68 + nB.g * 0.32;
     float nT2 = vnoise(pmm / 11.0 + 1.0);
     float fz = tooth - 0.5;
-    float eF = e + fz * 0.08 + (vnoise(pmm / 0.22) - 0.5) * 0.07;
+    float eF = e + fz * 0.08 + (nC.r - 0.5) * 0.07;
     alpha = clamp(eF / pixMm + 0.5, 0.0, 1.0);
     float bw = u_tearCore * (0.12 + 1.3 * nT * nT) * (0.25 + 0.75 * smoothstep(0.12, 0.5, nT2));
     // ragged inner boundary of the core band: fine jitter fades out before it would alias
     float jVis = 1.0 - smoothstep(0.05, 0.13, pixMm);
-    float jit = ((vnoise(pmm / 0.3 + 3.0) - 0.5) * jVis + (vnoise(pmm / 0.9 + 7.0) - 0.5) * 0.6) * 0.45 * u_tearCore * (0.5 + nT)
+    float jit = ((nC.g - 0.5) * jVis + (nB.r - 0.5) * 0.6) * 0.45 * u_tearCore * (0.5 + nT)
               + fz * 0.3 * u_tearCore * jVis;
     float ej = e + jit;
     float band = 1.0 - smoothstep(bw - 0.04 - aaW, bw + 0.04 + aaW, ej);
@@ -330,8 +366,14 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
   }
   if (tool == 3) {
     // ---- BURNED: ash rim -> char -> brown scorch gradient (2-8 mm), curled
-    float nA = fbm3(pmm / 6.5 + 1.7);
-    float nB = fbmLod(pmm / 1.4 + 8.1, pixMm / 1.4, 3);
+    // (noise taps shared through the 4 channels of vnoise4: compile cost)
+    vec4 n65 = vnoise4(pmm / 6.5 + 1.7);
+    vec4 n14 = vnoise4(pmm / 1.4 + 8.1);
+    vec4 n05 = vnoise4(pmm / 0.5 + 3.0);
+    vec4 nPx = vnoise4(pmm / max(0.08, pixMm) + 9.0);
+    float detail = 1.0 - smoothstep(0.05, 0.15, pixMm);
+    float nA = n65.r * 0.7 + n14.b * 0.3;
+    float nB = n14.r * 0.62 + mix(0.5, n05.g, 1.0 - smoothstep(0.12, 0.25, pixMm)) * 0.38;
     float eW = e + (nB - 0.5) * (0.35 + 0.7 * sk);
     float ashW = 0.06 + 0.16 * nB;
     float charW = ashW + (0.2 + 1.0 * nA * nA) * (0.45 + 0.9 * sk) * (0.7 + 0.6 * u_cutRough);
@@ -342,21 +384,21 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
     scorch = mix(scorch, vec3(0.40, 0.19, 0.06), smoothstep(0.3, 0.75, s));
     scorch = mix(scorch, vec3(0.10, 0.05, 0.025), smoothstep(0.75, 1.0, s));
     // the scorch is mottled (uneven heating of fibres)
-    scorch = mix(scorch, scorch * scorch, (vnoise(pmm / 0.6 + 3.0) - 0.4) * 0.5 * smoothstep(0.1, 0.6, s));
+    scorch = mix(scorch, scorch * scorch, (n05.r - 0.4) * 0.5 * smoothstep(0.1, 0.6, s));
     col *= scorch;
     float charM = 1.0 - smoothstep(charW - 0.12 - aaW, charW + 0.05 + aaW, eW);
     // char: dark grey-brown, grainy, with lighter ash flecks (not pure black)
-    float grain = vnoise(pmm / max(0.09, pixMm)) * 0.6 + vnoise(pmm / 0.45 + 2.0) * 0.4;
+    float grain = mix(0.5, nPx.r, detail) * 0.6 + n05.b * 0.4;
     vec3 charC = mix(vec3(0.030, 0.022, 0.017), vec3(0.075, 0.060, 0.050), grain);
-    float fleck = smoothstep(0.82, 0.95, vnoise(pmm / max(0.07, pixMm) + 9.0)) * (1.0 - smoothstep(0.05, 0.15, pixMm));
+    float fleck = smoothstep(0.82, 0.95, nPx.g) * detail;
     charC = mix(charC, vec3(0.22, 0.21, 0.2), fleck * 0.6);
     col = mix(col, charC, charM);
     // silvery ash rim right at the edge, patchy
     float ashM = 1.0 - smoothstep(ashW - 0.03 - aaW, ashW + 0.03 + aaW, eW);
-    vec3 ashC = vec3(0.30, 0.29, 0.28) * (0.6 + 0.8 * mix(vnoise(pmm / max(0.11, pixMm) + 4.0), 0.5, smoothstep(0.1, 0.3, pixMm)));
-    col = mix(col, ashC, ashM * smoothstep(0.3, 0.6, nB + 0.2 * vnoise(pmm / 0.5)));
+    vec3 ashC = vec3(0.30, 0.29, 0.28) * (0.6 + 0.8 * mix(nPx.b, 0.5, smoothstep(0.1, 0.3, pixMm)));
+    col = mix(col, ashC, ashM * smoothstep(0.3, 0.6, nB + 0.2 * n05.a));
     sheen = charM * 0.5;
-    float eR = e + (vnoise(pmm / 0.28) - 0.5) * 0.14 * (0.5 + sk);
+    float eR = e + (nPx.a * 0.5 + n05.a * 0.5 - 0.5) * 0.14 * (0.5 + sk);
     alpha = clamp(eR / pixMm + 0.5, 0.0, 1.0) * mix(0.7, 1.0, smoothstep(0.0, 0.2 + aaW, e));
     // curl upward toward the edge
     float curlW = 2.0 + 3.0 * nA;
@@ -407,15 +449,23 @@ float tornFibres(float e, vec2 pmm, vec2 nOut, float pixMm) {
   vec2 c = pmm + nOut * min(e, 0.0);
   float fw = max(0.035, pixMm);
   vec2 tng = vec2(-nOut.y, nOut.x);
-  c += tng * (vnoise(pmm / 0.25) - 0.5) * 0.06;
-  float fn = vnoise(c / fw * 0.75 + 17.0);
-  float fn2 = vnoise(c / (fw * 2.3) + 41.0);
+  vec4 j = vnoise4(pmm / 0.25);
+  c += tng * (j.r - 0.5) * 0.06;
+  vec4 a = vnoise4(c / fw * 0.75 + 17.0);
+  float fn = a.r;
+  float fn2 = a.g;
+  // fibre length: most are short, a few long ones
   float fl = u_tearFiber * (0.08 + 0.92 * pow(vnoise(c / 0.15 + 5.0), 2.5));
   float dens = max(smoothstep(0.62, 0.8, fn), smoothstep(0.7, 0.85, fn2) * 0.6);
-  dens *= 1.0 - smoothstep(fl * 0.4, fl, -e);
+  float out_ = max(-e, 0.0);
+  dens *= 1.0 - smoothstep(fl * 0.4, fl, out_);
+  // when the fibres are sub-pixel they average to a LOW, quickly decaying coverage (a fine light
+  // fuzz hugging the edge), not a wide semi-transparent fringe that would read as blur
+  float sub = min(1.0, 0.06 / fw);
+  dens *= mix(exp(-out_ / max(0.12, 0.3 * u_tearFiber)), 1.0, sub);
   // fuzz haze right at the edge
-  float haze = (1.0 - smoothstep(0.0, 0.06 + u_tearFiber * 0.1, -e)) * 0.25;
-  return clamp(max(dens * 0.9 * min(1.0, 0.06 / fw), haze * smoothstep(0.0, 0.05, -e + 0.05)), 0.0, 1.0);
+  float haze = (1.0 - smoothstep(0.0, 0.04 + u_tearFiber * 0.05, out_)) * 0.18;
+  return clamp(max(dens * 0.9 * sub, haze * smoothstep(0.0, 0.05, -e + 0.05)), 0.0, 1.0);
 }
 `;
 
@@ -436,6 +486,10 @@ vec3 envMap(vec3 R, float rough) {
   // light spill around the lamp (walls/ceiling it illuminates): a broad glow
   float glow = exp(-(1.0 - c) * mix(9.0, 4.0, u_soft)) * 0.45;
   return u_Lcol * (box * (4.5 / (1.0 + rough * 5.0)) + glow) * u_int + room;
+}
+/** Diffuse-only lighting of an upward-facing matte surface (cheap: loose fibres, haze). */
+vec3 diffuseFlat(vec3 alb) {
+  return alb * (u_Acol * u_amb + u_Lcol * u_int * max(u_L.z, 0.0)) * u_lnorm;
 }
 /** Lit colour (linear). alb linear, N unit normal, P position mm. */
 vec3 shade(vec3 alb, vec3 N, vec3 P, float gloss, float rough, float metal) {

@@ -31,7 +31,13 @@ export function paperSwatch(id: PaperTypeId): string {
     case 'vellum':
       return `linear-gradient(160deg, rgba(255,255,255,.7), rgba(200,210,205,.6))`;
     case 'wrapping':
-      return `repeating-linear-gradient(45deg, #b3202a 0 3px, ${base} 3px 7px)`;
+      // printed gift wrap: a shine, gold polka dots and little white stars on bold red-and-green candy stripes
+      return [
+        'linear-gradient(115deg, transparent 30%, rgba(255,255,255,.4) 42%, transparent 54%)',
+        `radial-gradient(circle, #f3cf55 0 1.6px, rgba(120,80,0,.35) 1.9px, transparent 2.3px) 0 0 / 9px 9px`,
+        `radial-gradient(circle, ${base} 0 1px, transparent 1.4px) 4.5px 4.5px / 9px 9px`,
+        'repeating-linear-gradient(135deg, #c21f2e 0 5px, #1d6b3c 5px 7px, #c21f2e 7px 12px, #f4efe2 12px 14px)',
+      ].join(', ');
     case 'watercolor':
       return `radial-gradient(circle at 40% 40%, rgba(0,0,0,.06) 0 2px, transparent 3px) 0 0 / 5px 5px, ${base}`;
     case 'parchment':

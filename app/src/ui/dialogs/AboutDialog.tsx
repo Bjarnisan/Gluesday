@@ -28,6 +28,8 @@ const KEYS: [string, string][] = [
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
   ['Ctrl+0 / Ctrl+1', 'Fit card / actual pixels'],
   ['Ctrl++ / Ctrl+−', 'Zoom in / out'],
+  ['Alt while dragging', 'Move freely (no snapping to the card edges, centre or other pieces)'],
+  ['Alt-drag', 'Drag a copy of the piece'],
   ['Alt / F10', 'Open the menus with the keyboard'],
 ];
 

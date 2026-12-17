@@ -120,6 +120,29 @@ const BLOCK_DEFS: Record<string, GlyphDef> = {
   '&': { w: 0.7, s: ['M0.7 1 L0.18 0.36 L0.22 0.06 L0.42 0.02 L0.5 0.24 L0.06 0.66 L0.14 0.96 L0.44 0.98 L0.66 0.6'] },
 };
 
+/**
+ * Alternates for folded paper strips (folded-ribbon): a strip can only change direction at a
+ * fold, two folds need about a strip width between them, and a fold of less than ~50 degrees
+ * makes a long pointed flap. Bowls are therefore pointed (one 90 degree fold at the tip, the
+ * 45 degree bends are cut, not folded), S / 2 / 3 / 5 / & are angular with few folds.
+ */
+const RIBBON_DEFS: Record<string, GlyphDef> = {
+  B: { w: 0.58, s: ['M0 1 L0 0 L0.3 0 L0.54 0.245 L0.3 0.49 L0 0.49', 'M0 0.49 L0.32 0.49 L0.58 0.745 L0.32 1 L0 1'] },
+  P: { w: 0.56, s: ['M0 1 L0 0 L0.3 0 L0.56 0.26 L0.3 0.52 L0 0.52'] },
+  R: { w: 0.6, s: ['M0 1 L0 0 L0.3 0 L0.56 0.26 L0.3 0.52 L0 0.52', 'M0.24 0.52 L0.6 1'] },
+  // top cap, one diagonal spine, bottom cap: two folds
+  S: { w: 0.62, s: ['M0.62 0.07 L0.3 0 L0 0.2 L0.62 0.8 L0.32 1 L0 0.93'] },
+  '6': { w: 0.6, s: ['M0.52 0 L0 0.6 L0.3 1 L0.6 0.72 L0.3 0.44 L0.04 0.66'] },
+  // one strip folded into two diamonds, crossing itself in the middle
+  '8': { w: 0.6, s: ['M0.56 0.24 L0.3 0 L0.04 0.24 L0.56 0.76 L0.3 1 L0.04 0.76 Z'] },
+  '9': { w: 0.6, s: ['M0.08 1 L0.6 0.4 L0.3 0 L0 0.28 L0.3 0.56 L0.56 0.34'] },
+  '2': { w: 0.62, s: ['M0 0.2 L0.18 0 L0.44 0 L0.62 0.24 L0 1 L0.62 1'] },
+  '3': { w: 0.6, s: ['M0 0 L0.4 0 L0.6 0.22 L0.34 0.48 L0.6 0.74 L0.4 1 L0 1'] },
+  '5': { w: 0.6, s: ['M0.58 0 L0.04 0 L0.02 0.46 L0.38 0.46 L0.6 0.73 L0.4 1 L0 1'] },
+  '&': { w: 0.66, s: ['M0.66 1 L0.1 0.34 L0.3 0 L0.5 0.3 L0 0.76 L0.22 1 L0.66 0.56'] },
+  '?': { w: 0.58, s: ['M0 0.2 L0.18 0 L0.42 0 L0.58 0.24 L0.3 0.5 L0.3 0.7'], d: [[0.3, 1]] },
+};
+
 type Accent = 'acute' | 'grave' | 'diaeresis' | 'ring' | 'circumflex' | 'tilde' | 'caron' | 'cedilla' | 'macron';
 
 /** Composed letters: base + accent (uppercase; lowercase handled by small caps). */
@@ -166,7 +189,9 @@ function parseStroke(src: string): SkelStroke {
 
 const PARSED = new Map<string, SkelGlyph>();
 
-export type SkelVariant = 'default' | 'block';
+export type SkelVariant = 'default' | 'block' | 'ribbon';
+
+const VARIANT_DEFS: Record<SkelVariant, Record<string, GlyphDef> | undefined> = { default: undefined, block: BLOCK_DEFS, ribbon: RIBBON_DEFS };
 
 function shapeFill(kind: 'heart' | 'star', w: number): Vec2[] {
   const pts: Vec2[] = [];
@@ -208,7 +233,7 @@ function baseGlyph(ch: string, variant: SkelVariant = 'default'): SkelGlyph | nu
   const k = variant + ':' + ch;
   const hit = PARSED.get(k);
   if (hit) return hit;
-  const d = (variant === 'block' ? BLOCK_DEFS[ch] : undefined) ?? DEFS[ch];
+  const d = VARIANT_DEFS[variant]?.[ch] ?? DEFS[ch];
   if (!d) return null;
   const g: SkelGlyph = {
     width: d.w,
@@ -263,6 +288,12 @@ function transformStroke(st: SkelStroke, sx: number, sy: number, dx: number, dy:
 
 /** Small-caps scale for lowercase letters. */
 export const SMALL_CAPS = 0.76;
+
+/** Height of a character relative to the caps: lower case letters are drawn as small caps. */
+export function smallCapsScale(ch: string): number {
+  const up = ch.toUpperCase();
+  return ch !== up && up.length === 1 ? SMALL_CAPS : 1;
+}
 
 export function hasSkeleton(ch: string): boolean {
   return getSkeleton(ch, 0.2) !== null;

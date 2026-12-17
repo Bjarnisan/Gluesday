@@ -1,5 +1,7 @@
 /* Shell layout only. Look & feel lives in ui/theme. */
 html, body, #root { margin: 0; height: 100%; overflow: hidden; }
+/* right panel width: toasts (ui/project/project.css) keep clear of it */
+:root { --rp-width: 340px; }
 body { background: var(--ui-bg); color: var(--ui-ink); font-family: var(--ui-font); }
 .app { display: flex; flex-direction: column; height: 100vh; }
 .menubar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; flex: none; position: relative; z-index: 20; }
@@ -7,5 +9,5 @@ body { background: var(--ui-bg); color: var(--ui-ink); font-family: var(--ui-fon
 .toolbar { flex: none; width: 56px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; z-index: 10; }
 .viewport { flex: 1; position: relative; overflow: hidden; background: var(--ui-desk); touch-action: none; }
 .viewport-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.rightpanel { flex: none; width: 340px; overflow-y: auto; overflow-x: hidden; z-index: 10; }
+.rightpanel { flex: none; width: var(--rp-width); overflow-y: auto; overflow-x: hidden; z-index: 10; }
 .statusbar { flex: none; display: flex; justify-content: space-between; padding: 3px 12px; font-size: 14px; }

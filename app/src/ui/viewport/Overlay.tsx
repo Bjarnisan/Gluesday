@@ -8,6 +8,7 @@ import type { ID, Project, ShapeKind, Vec2 } from '../../model/types';
 import { mat3Apply } from '../../render/glkit';
 import { cornersBox, layerFrame, layerOutlineLocal, ringsToPath, svgMatrix, type Frame, type LocalOutline } from './geometry';
 import { SHAPE_ICONS } from '../panels/shapeIcons';
+import type { SnapGuide } from './snap';
 
 export type Preview =
   | { kind: 'marquee'; a: Vec2; b: Vec2 }
@@ -31,8 +32,8 @@ export interface OverlayProps {
   showHandles: boolean;
   /** Bumped by the engine after every frame so freshly built outlines appear. */
   tick: number;
-  /** Snap guides (canvas px) shown while dragging: a vertical line at x, a horizontal one at y. */
-  guides?: { x?: number; y?: number } | null;
+  /** Snap guides (canvas px) shown while dragging (see viewport/snap.ts). */
+  guides?: SnapGuide[] | null;
 }
 
 export const HANDLE_ROTATE_OFFSET = 30;
@@ -207,13 +208,38 @@ function OverlayImpl(props: OverlayProps) {
   }
 
   let guides: ReactNode = null;
-  if (props.guides && (props.guides.x !== undefined || props.guides.y !== undefined)) {
-    const { widthPx: W, heightPx: H } = project.canvas;
-    const g = props.guides;
+  if (props.guides?.length) {
+    // pencil lines ruled across the card (red: the card's own lines, blue: lined up with a piece),
+    // with a light halo, small cross ticks where things line up and a paper tag naming card lines
     guides = (
       <g className="vp-guides">
-        {g.x !== undefined && <line className="vp-guide" x1={S([g.x, 0])[0]} y1={S([0, -12 / zoom])[1]} x2={S([g.x, 0])[0]} y2={S([0, H + 12 / zoom])[1]} />}
-        {g.y !== undefined && <line className="vp-guide" x1={S([-12 / zoom, 0])[0]} y1={S([0, g.y])[1]} x2={S([W + 12 / zoom, 0])[0]} y2={S([0, g.y])[1]} />}
+        {props.guides.map((g, i) => {
+          const card = g.kind === 'edge' || g.kind === 'margin' || g.kind === 'centre';
+          const over = 14 / zoom; // run a little past the things it lines up
+          const a: Vec2 = g.axis === 'x' ? [g.at, g.from - over] : [g.from - over, g.at];
+          const b: Vec2 = g.axis === 'x' ? [g.at, g.to + over] : [g.to + over, g.at];
+          const A = S(a);
+          const B = S(b);
+          const ticks = g.marks.map((m) => S(g.axis === 'x' ? [g.at, m] : [m, g.at]));
+          const tag = card && g.label ? S(g.axis === 'x' ? [g.at, g.from - over] : [g.from - over, g.at]) : null;
+          return (
+            <g key={`${g.axis}${i}`} className={`vp-guide-g ${card ? 'is-card' : 'is-piece'} is-${g.kind}`}>
+              <line className="vp-guide-halo" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
+              <line className="vp-guide" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
+              {ticks.map(([x, y], k) => (
+                <path key={k} className="vp-guide-tick" d={`M${x - 4} ${y - 4}L${x + 4} ${y + 4}M${x + 4} ${y - 4}L${x - 4} ${y + 4}`} />
+              ))}
+              {tag && (
+                <g transform={`translate(${tag[0] + (g.axis === 'x' ? 0 : -4)} ${tag[1] + (g.axis === 'x' ? -4 : 0)}) rotate(${g.axis === 'x' ? -3 : -90})`}>
+                  <rect className="vp-guide-tag" x={g.axis === 'x' ? -22 : -2} y={-15} width={g.label!.length * 6.4 + 12} height={15} rx={1} />
+                  <text className="vp-guide-text" x={g.axis === 'x' ? -16 : 4} y={-4}>
+                    {g.label}
+                  </text>
+                </g>
+              )}
+            </g>
+          );
+        })}
       </g>
     );
   }

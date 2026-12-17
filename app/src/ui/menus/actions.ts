@@ -4,11 +4,8 @@
  * that is broken or mid-edit can never take the menu bar down; every call is wrapped in try/catch
  * and reports to the status bar.
  */
-import type { Draft } from 'immer';
 import { useStore } from '../../state/store';
-import type { Project } from '../../model/types';
-import { applyStyle } from '../../model/factory';
-import { getStyle } from '../../model/styles';
+import { applyProjectStyle as sharedApplyProjectStyle } from '../../project/styleSwitch';
 import { useMenuUi } from './menuStore';
 import { getUiTheme } from '../theme/themes';
 // light modules (store-only dependencies), shared with the keyboard shortcuts and panels
@@ -130,23 +127,19 @@ export function exportImage() {
 /** Undo with a status-bar note of what was undone (the store's undo itself is silent). */
 export function undo() {
   const s = st();
-  const e = s.past[s.past.length - 1];
-  if (!e) {
+  if (!s.past.length) {
     setStatus('Nothing to undo');
     return;
   }
-  s.undo();
-  setStatus(`Undone: ${e.label}`);
+  s.undo(); // (the store writes "Undid: <label>" to the status bar)
 }
 export function redo() {
   const s = st();
-  const e = s.future[0];
-  if (!e) {
+  if (!s.future.length) {
     setStatus('Nothing to redo');
     return;
   }
   s.redo();
-  setStatus(`Redone: ${e.label}`);
 }
 
 /** Same operations as the keyboard shortcuts / layer list (panels module). */
@@ -169,20 +162,9 @@ export function selectAll() {
 // ---------------------------------------------------------------------------
 // Style / theme
 // ---------------------------------------------------------------------------
+/** (shared with the style panel: project/styleSwitch.ts — one undo step, lettering follows) */
 export function applyProjectStyle(id: string) {
-  const current = st().project;
-  if (current.styleId === id) return;
-  st().updateProject(
-    (d) => {
-      const n: Project = applyStyle(current, id);
-      d.styleId = n.styleId;
-      d.background = n.background as Draft<Project>['background'];
-      d.lighting = n.lighting;
-      d.finish = n.finish;
-    },
-    { label: `Style: ${getStyle(id).name}` },
-  );
-  setStatus(`Style changed to ${getStyle(id).name} — every piece follows the new style unless you changed it yourself`);
+  sharedApplyProjectStyle(id);
 }
 
 export function setTheme(id: string) {

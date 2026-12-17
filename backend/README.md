@@ -25,7 +25,8 @@ Environment variables:
 |---|---|---|
 | `CCC_PORT` / `CCC_HOST` | `8765` / `127.0.0.1` | Address the server listens on |
 | `CCC_PRELOAD` | `matting` | What to load at start. `fast` / `quality` / `all` also load the generators into RAM (first generation is faster; costs about 7 GB of RAM each) |
-| `CCC_VRAM_RESERVE_GB` | `1.0` | VRAM left to the desktop and browser. PyTorch is capped at total minus this |
+| `CCC_VRAM_RESERVE_GB` | `1.5` | VRAM left to the desktop and browser. PyTorch is capped at total minus this |
+| `CCC_GEN_IDLE_S` | `120` | Seconds an idle generator stays on the GPU before it is parked in RAM (moving it back takes 1-2.5 s) |
 | `CCC_PROJECTS_DIR` | `<repo>\projects` | Where projects are stored |
 | `CCC_ALLOW_DOWNLOAD` | off | Let the server download missing models itself |
 
@@ -53,8 +54,12 @@ plus SAM 2.1 (`text_backend: "gdino"`).
 
 The contract is in `docs/ARCHITECTURE.md`. Notes and extra fields:
 
-- `GET /api/health` returns `{ok, device, gpu, models:{segment|matting|generate:{available, loaded, name, note, ...}}, vram, uptime_s}`.
+- `GET /api/health` returns `{ok, device, gpu, warmup, models:{segment|matting|generate:{available, loaded, name, note, ...}}, vram, uptime_s}`.
   It never waits for the GPU (answers in < 50 ms even during a generation).
+  - `warmup` is `{segment, matting, done, seconds}`: SAM 2.1 and BiRefNet are loaded and run once at start
+    (~6 s). `segment.warming` / `matting.warming` are true while the first request would still wait for a
+    load (warm-up running, model dropped or being moved); `ready` means on the GPU. The app says "warming up"
+    instead of looking stuck.
   - `segment.text` and `segment.text_backend` (`sam3` | `gdino` | `none`) say whether text prompts work.
   - `generate.qualities.fast|quality` gives `{available, loaded, loading, error, name}`. `loading` is true while
     the model is being read from disk (first request: 10-40 s); `error` is the last load failure, if any.
@@ -67,24 +72,28 @@ The contract is in `docs/ARCHITECTURE.md`. Notes and extra fields:
 - `POST /api/segment` returns `{masks:[b64 PNG, L mode, full size], scores, ms, backend, boxes?, labels?}`, best first.
   - Points are full-resolution pixels; `labels` are 1 (add) or 0 (remove).
   - `multimask` defaults to true for a single click (3 candidates).
-  - Text: `masks[0]` is the union of all detected instances, followed by each instance.
+  - Text: `masks[0]` is the union of all detected instances, followed by each instance (`union: true`,
+    `instances: n`, `boxes` / `labels` in instance order). Click / box prompts return `union: false`
+    (alternative outlines). The cutting mat offers the instances separately: one, several or all.
   - Masks have a ~1 px anti-aliased edge; specks and pin-holes are removed.
   - **404 means the image_id is no longer cached: call prepare again.**
 - `POST /api/matting` (multipart `image`; optional form fields `soft`, `clean`, `use_alpha`) returns `{mask, source, ms}`.
   - If the upload is a PNG with a real alpha channel and `use_alpha` is true (default), that alpha is returned
     (`source:"alpha"`).
-- `POST /api/generate` returns `{images:[{image, mask?, seed}], quality, model, prompt_used, width, height, steps,
-  seconds, per_image_seconds, queue_seconds}`.
+- `POST /api/generate` returns `{images:[{image, mask?, seed, bbox?, coverage?, touches_edge?}], quality, model,
+  prompt_used, width, height, steps, seconds, per_image_seconds, queue_seconds}`.
   - Sizes are clamped to 512..1536. `count` is 1..6. Images use seeds `seed+i`.
   - `negative` is ignored: both models are guidance-distilled.
+  - The prompt may come in parts: `subject`, `style`, `extra` (with `prompt` empty or the joined text for
+    older helpers). Then the cut-out phrase goes right after the subject, see "Generator prompt lab".
   - `cutout:true`:
     - adds an "isolated on plain white" prompt template;
     - in fast mode, also starts from a noise latent nudged towards white in a smooth bowl shape (0 in the
-      centre, rising towards the edges). SDXL-Lightning ignores "white background" otherwise. The bowl strength
-      (0.06) was tuned on 12 Christmas subjects × 7 styles: weaker lets a quarter of the subjects touch the
-      frame, stronger (or an elliptical surround) paints round "medallion" backdrops, a uniform nudge washes
-      the colours out;
-    - returns a BiRefNet `mask`.
+      centre, rising towards the edges). SDXL-Lightning ignores "white background" otherwise;
+    - returns a BiRefNet `mask` plus the subject's `bbox` [x0, y0, x1, y1] (px, exclusive), `coverage`
+      (fraction of the picture) and `touches_edge`. The app trims the picture to bbox + margin before the
+      cutting mat, so the subject fills the mat.
+  - `lab` (testing only): `{template, shape, bias, width, power}` overrides, used by `tests/prompt_lab.py`.
   - Generations run one at a time; concurrent requests queue (`queue_seconds` says how long this one waited).
 - Projects:
   - `GET /api/projects` returns `[{name, updatedAt (ms), size}]`.
@@ -94,17 +103,24 @@ The contract is in `docs/ARCHITECTURE.md`. Notes and extra fields:
     keeps the previous version in `projects/.backups/`. DELETE moves the file to `projects/.trash/`, which keeps
     the newest 40 entries for 30 days.
   - Names are 1-120 characters; Windows-reserved names and path characters are rejected.
-- `GET /api/references` returns `{categories:[{slug, title, notes_md, images:[{file, url, title, description,
-  license, author, source_page, subtopic}]}]}`, read from `references/*/manifest.json` and `NOTES.md`.
+- `GET /api/references` returns `{categories:[{slug, title, notes_md, images:[{file, url, thumb, width, height,
+  bytes, title, description, license, author, source_page, subtopic}]}], thumb_widths}`, read from
+  `references/*/manifest.json` and `NOTES.md`.
+  - Folders starting with `_` or `.` (e.g. `references/_thumbs`) are not categories; 0-byte files are skipped.
+  - The listing (~1.1 MB JSON) is cached and sent gzip-compressed (~0.34 MB) when the browser accepts it.
   - `url` is `/api/references/files/<cat>/<file>`, which works through the Vite `/api` proxy.
   - `/references/<cat>/<file>` serves the same files.
+  - `?w=<px>` on either route returns a resized JPEG (width rounded up to 160/320/520/1024/1600), made once
+    with Pillow and cached under `references/_thumbs/` (520 px is shared with the static gallery's
+    thumbnails); `thumb` is the 320 px one. A 4 MB photo becomes ~15 KB at 320 px.
 - `POST /api/models/unload` drops every model from VRAM and RAM.
 
 ## VRAM / RAM strategy (RTX 3080 10 GB, 32 GB RAM)
 
 - On Windows the driver silently spills to shared memory when VRAM runs out, which is 10 to 50 times slower.
   To prevent that:
-  - PyTorch is capped at 9 GB, so it raises OOM (HTTP 503) instead of spilling.
+  - PyTorch is capped at total minus `CCC_VRAM_RESERVE_GB` (8.5 GB of 10), so it raises OOM (HTTP 503)
+    instead of spilling.
   - `ai/vram.py` budgets ahead of time with `torch.cuda.mem_get_info`.
 - Models load lazily. They are parked on the CPU by priority and least-recent use: generators first,
   SAM 2.1 last.
@@ -123,6 +139,47 @@ The contract is in `docs/ARCHITECTURE.md`. Notes and extra fields:
   instead of 0.6 s, bit-identical embeddings), so SAM and BiRefNet are not evicted for it.
 - RAM budget is 55 % of system RAM, and generators are dropped when free system RAM falls below
   max(3 GB, 10 %). SDXL-Lightning takes about 7 GB of RAM and FLUX.2 klein about 7.2 GB.
+- Room for the browser (its WebGL card renderer shares the 10 GB): a housekeeping thread (every 4 s, only
+  when nothing is running) parks generators idle for `CCC_GEN_IDLE_S` (120 s) and Grounding DINO idle for
+  180 s to RAM (free, CPU shadow copies; ~1 s to move back), and returns PyTorch's cached-but-unused blocks
+  to the driver. The VRAM reserve kept free for others is `CCC_VRAM_RESERVE_GB` (default 1.5). Idle after
+  warm-up the helper holds ~0.9 GB (was 2.9-3.4 GB reserved, ~2 GB of it allocator cache).
+
+## Generator prompt lab
+
+`tests/prompt_lab.py` (backend running) makes 7 Christmas subjects (snowman, robin, holly, reindeer,
+gingerbread man, santa, bauble; the app's quick-pick phrases) × the app's style phrases (parsed from
+`app/src/ui/ai/prompts.ts`) in fast mode with fixed seeds, and scores each picture on a 256² copy:
+clean white border (outer 2.5 % band ≥ 97 % white), backdrop (non-white area that is not the subject),
+medallion (a backdrop that surrounds the subject without touching the frame: a round vignette / disc / panel
+that would be cut out with the subject) and whether the subject mask touches the edge. Contact sheets and
+`results.json` go to `--out`. `--rescore <dir>` recomputes the metrics; `--summary <results.json>` prints
+them.
+
+```
+python tests/prompt_lab.py --out <dir> --variants A,Z --cutout-phrases
+```
+
+84 pictures each (7 subjects × 12 styles), SDXL-Lightning 4 steps, 1024²:
+
+| | clean border | backdrop | medallion | touches edge | coverage (median) | s / image |
+|---|---|---|---|---|---|---|
+| before: template at the end, bowl bias 0.06 | 100 % | 19.0 % | 13.1 % | 6.0 % | 0.31 | 1.54 |
+| after: "isolated on a plain white background" right after the subject, positive words only, bowl 0.06 | 100 % | 14.3 % | 10.7 % | 11.9 % | 0.30 | 1.64 |
+
+Variants tried on 35 pictures (5 styles) each:
+
+- no white bias: clean border 0 %, backdrop 97 %: the bias is what keeps the margins white.
+- border-only bias (lifts only the outer frame, meant to avoid round hints): backdrop 60-71 %, medallion or
+  panel 57-71 %: SDXL paints a rectangular card inside the lifted frame. Squircle / corner fields and 0.04 /
+  0.08 strengths: within noise of the bowl.
+- "no frame, no border, no background scenery" in the prompt: more frames and scenery (CLIP has no
+  negation, and Lightning runs without CFG, so the negative prompt can't remove them).
+- The remaining round backdrops come from the style words: vintage 33 %, victorian 43 %, watercolour 20 %
+  vs 3 % for no style and cartoon (robin and santa are the most affected subjects). Replacing "christmas
+  card illustration" / "die-cut paper scrap" in those styles did not help (victorian got worse);
+  watercolour without "on textured paper" helped a little and is used for cut-outs (`cutoutPhrase`).
+- "Touches edge" after the change is mostly hanging threads of ornaments (bauble, felt), not cut-off subjects.
 
 ## Measured (RTX 3080 10 GB, desktop and browser on the same GPU)
 

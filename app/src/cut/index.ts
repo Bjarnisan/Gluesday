@@ -15,8 +15,9 @@ import type { CutToolId } from '../model/types';
 import { getPaperType } from '../model/papers';
 import { hashSeed, Rng } from '../util/random';
 import { bounds, signedArea, type Ring } from '../geometry/polygon';
-import { clamp01, idealRegion, regionParams } from './region';
-import { skillTable } from './context';
+import { clamp01, idealRegion, regionParams, subjectBounds, subjectFeatureMm } from './region';
+import { bladeScale } from './decorative';
+import { cutTimings, lap, now, skillTable } from './context';
 import { scissorsCut } from './scissors';
 import { knifeCut } from './knife';
 import { tornCut } from './torn';
@@ -38,26 +39,39 @@ export function cutSeed(src: PieceSource, tool: CutToolId): number {
 }
 
 /** Step timings (ms) of the last cutPiece call (debug / perf tests). */
-export const lastCutTimings: Record<string, number> = {};
-const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+export const lastCutTimings: Record<string, number> = cutTimings;
 
 export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
+  for (const k of Object.keys(cutTimings)) delete cutTimings[k];
   const t0 = now();
   const cut = src.look.cut;
   const tool: CutToolId = cut.tool;
   const skill = clamp01(Number.isFinite(cut.skill) ? cut.skill : 0.5);
   const rough = clamp01(Number.isFinite(cut.roughness) ? cut.roughness : 0);
   let marginMm = Math.max(-2, src.marginMm ?? cut.marginMm ?? 0);
+  let tt = t0;
+  const sb = subjectBounds(src);
+  tt = lap(tt, 'bounds');
+  const featureMm = subjectFeatureMm(src, pxPerMm, sb);
+  lap(tt, 'feature');
   // Decorative blades can't cut on the line: the teeth / scallops would eat the subject, so a
-  // crafter lets the inner points of the pattern touch the line instead.
-  if (tool === 'pinking') marginMm = Math.max(marginMm, 1.2);
-  else if (tool === 'deckle') marginMm = Math.max(marginMm, 0.9);
+  // crafter lets the inner points of the pattern touch the line instead (on small things with
+  // small craft shears: the pattern scales with the stroke width, see decorative.ts).
+  // On lettering-size strokes the inner points may bite a little into the stroke instead: a full
+  // pattern-depth margin would fill the narrow notches of an E or M (margin ~ blade^2).
+  const blade = bladeScale(featureMm);
+  if (tool === 'pinking') marginMm = Math.max(marginMm, 1.2 * blade * blade);
+  else if (tool === 'deckle') marginMm = Math.max(marginMm, 0.9 * blade * blade);
   const seed = cutSeed(src, tool);
-  const rp = regionParams(tool, skill, rough, marginMm, cut.fillHoles);
-  const region = idealRegion(src, pxPerMm, { marginMm, seed, params: rp });
+  const rp = regionParams(tool, skill, rough, marginMm, cut.fillHoles, featureMm);
+  const region = idealRegion(src, pxPerMm, { marginMm, seed, params: rp, bounds: sb });
   const t1 = now();
   lastCutTimings.region = t1 - t0;
   if (!region.rings.length) return emptyCut();
+  // grain: along one side of the sheet (portrait or landscape print), a few degrees off;
+  // a property of the sheet, so it stays when the piece is re-cut
+  const grng = new Rng(hashSeed(src.seed >>> 0, 'grain'));
+  const grainAngle = (grng.chance(0.5) ? 0 : Math.PI / 2) + grng.range(-0.06, 0.06);
   const ctx: ToolContext = {
     pxPerMm,
     skill,
@@ -67,6 +81,8 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
     rng: new Rng(seed),
     paper: getPaperType(src.look.paper.type),
     look: src.look,
+    featureMm,
+    grainAngle,
   };
   let res: CutResult;
   switch (tool) {

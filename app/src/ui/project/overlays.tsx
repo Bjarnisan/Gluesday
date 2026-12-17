@@ -8,6 +8,8 @@ import { useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { create } from 'zustand';
 import { Button, Dialog, TextInput } from '../kit';
+import { useStore } from '../../state/store';
+import { useMenuUi } from '../menus/menuStore';
 import { NOTEPAD, PRINT_PAPER, PrintSheet } from './paper';
 import './project.css';
 
@@ -114,7 +116,7 @@ function OverlayHost() {
     <>
       {top?.kind === 'prompt' && <PromptBox key={top.id} o={top} />}
       {top?.kind === 'confirm' && <ConfirmBox key={top.id} o={top} />}
-      {restore && <RestoreNote key={restore.id} o={restore} />}
+      {restore && <RestoreNote key={restore.id} o={restore} covered={!!top} />}
       {toasts.length > 0 && (
         <div className="pp-toasts" role="status" aria-live="polite">
           {toasts.map((t, i) => (
@@ -214,11 +216,15 @@ function ConfirmBox({ o }: { o: ConfirmOverlay }) {
   );
 }
 
-function RestoreNote({ o }: { o: RestoreOverlay }) {
+function RestoreNote({ o, covered }: { o: RestoreOverlay; covered: boolean }) {
+  // the note waits (hidden) while any dialog is open: it must never float over a modal sheet
+  const appDialog = useStore((s) => s.ui.dialog);
+  const menuDialog = useMenuUi((s) => s.local);
   const finish = (v: RestoreChoice) => {
     remove(o.id);
     o.resolve(v);
   };
+  if (covered || appDialog || menuDialog) return null;
   return (
     <div className="pp-restore pp-sheeted" role="alertdialog" aria-label="Restore unsaved work">
       <PrintSheet seed="restore-note" color="var(--ui-note)" edges={NOTEPAD} tape="corners" curl />

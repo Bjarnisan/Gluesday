@@ -134,6 +134,9 @@ function TopMenu(props: { id: string; label: string; open: boolean; onOpen: (id:
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.preventDefault();
+          // a menu opened with the mouse: no keyboard focus ring left on another menu title
+          const a = document.activeElement as HTMLElement | null;
+          if (a && a !== e.currentTarget && a.classList.contains('pk-topmenu-btn')) a.blur();
           props.onOpen(props.open ? null : props.id);
         }}
         onPointerEnter={() => props.onOpen(props.id, false /* only switches when a menu is already open */)}
@@ -244,6 +247,8 @@ export function MenuBar() {
   const [altHeld, setAltHeld] = useState(false);
   useEffect(() => {
     let armed = false;
+    // buttons held down: Alt pressed while dragging (e.g. to move a piece without snapping) must not open File
+    const held = new Set<number>();
     const modal = () => useStore.getState().ui.dialog != null || useMenuUi.getState().local != null;
     const openKb = (id: string) => {
       const ui = useMenuUi.getState();
@@ -253,6 +258,10 @@ export function MenuBar() {
     };
     const down = (e: KeyboardEvent) => {
       if (e.key === 'Alt') {
+        if (held.size) {
+          armed = false;
+          return;
+        }
         armed = !e.repeat && !e.ctrlKey && !e.shiftKey && !e.metaKey;
         if (!e.ctrlKey && !e.metaKey && !modal()) setAltHeld(true);
         return;
@@ -276,7 +285,7 @@ export function MenuBar() {
     const up = (e: KeyboardEvent) => {
       if (e.key !== 'Alt') return;
       setAltHeld(false);
-      if (armed && !modal()) {
+      if (armed && !modal() && !held.size) {
         e.preventDefault();
         openKb(useMenuUi.getState().openMenu ?? 'file');
       }
@@ -286,15 +295,28 @@ export function MenuBar() {
       armed = false;
       setAltHeld(false);
     };
+    const pDown = (e: PointerEvent) => {
+      held.add(e.pointerId);
+      cancel();
+    };
+    const pUp = (e: PointerEvent) => void held.delete(e.pointerId);
+    const blur = () => {
+      held.clear();
+      cancel();
+    };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
-    window.addEventListener('pointerdown', cancel, true);
-    window.addEventListener('blur', cancel);
+    window.addEventListener('pointerdown', pDown, true);
+    window.addEventListener('pointerup', pUp, true);
+    window.addEventListener('pointercancel', pUp, true);
+    window.addEventListener('blur', blur);
     return () => {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
-      window.removeEventListener('pointerdown', cancel, true);
-      window.removeEventListener('blur', cancel);
+      window.removeEventListener('pointerdown', pDown, true);
+      window.removeEventListener('pointerup', pUp, true);
+      window.removeEventListener('pointercancel', pUp, true);
+      window.removeEventListener('blur', blur);
     };
   }, []);
 

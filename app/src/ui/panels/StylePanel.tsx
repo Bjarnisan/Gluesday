@@ -6,9 +6,11 @@ import type { Draft } from 'immer';
 import type { Background, CutToolId, Finish, Lighting, PaperTypeId, Project, SurfaceKind } from '../../model/types';
 import { useStore } from '../../state/store';
 import { STYLES, getStyle } from '../../model/styles';
-import { applyStyle, DEFAULT_FINISH, DEFAULT_LIGHTING } from '../../model/factory';
+import { DEFAULT_FINISH, DEFAULT_LIGHTING, styleBackground } from '../../model/factory';
 import { PAPER_TYPES, getPaperType } from '../../model/papers';
 import { CUT_TOOLS } from '../../model/cutTools';
+import { applyProjectStyle } from '../../project/styleSwitch';
+import { setCardBackground } from '../ai/assetActions';
 import { UI_THEMES } from '../theme/themes';
 import { Button, ChoiceChips, ColorSwatch, Select, Slider, Toggle, CHRISTMAS_SWATCHES } from '../kit';
 import { Section } from './controls';
@@ -20,20 +22,8 @@ function edit(recipe: (d: Draft<Project>) => void, label: string, coalesce?: str
   st().updateProject(recipe, { label, coalesce });
 }
 
-export function applyProjectStyle(id: string): void {
-  const s = st();
-  const next = applyStyle(s.project, id);
-  s.updateProject(
-    (d) => {
-      d.styleId = next.styleId;
-      d.background = next.background as Draft<Background>;
-      d.lighting = next.lighting;
-      d.finish = next.finish;
-    },
-    { label: `Style: ${getStyle(id).name}` },
-  );
-  s.setUi({ status: `Style “${getStyle(id).name}” applied — pieces you changed by hand keep their changes` });
-}
+/** (shared implementation: project/styleSwitch.ts) */
+export { applyProjectStyle };
 
 const SURFACES: { value: SurfaceKind; label: string }[] = [
   { value: 'none', label: 'Nothing (just the card)' },
@@ -105,13 +95,17 @@ function BackgroundSection(props: { project: Project }) {
       title="The card"
       id="style-bg"
       collapsible
-      onReset={() => edit((d) => void (d.background = { ...d.background, ...(style.background as Draft<Background>), imageAssetId: d.background.imageAssetId }), 'Card to style')}
+      onReset={() =>
+        // (a printed picture stays on printable card; the old card's picture-swap memory is dropped)
+        edit((d) => void (d.background = styleBackground(st().project.background, d.styleId) as Draft<Background>), 'Card to style')
+      }
       canReset
     >
       <div className="pp-frow pp-tint">
         <span className="pp-sub">Card colour</span>
         <ColorSwatch
-          color={bg.color}
+          // (with a picture the renderer prints on the paper's own tint / colour, not background.color)
+          color={bg.imageAssetId ? (bg.paper.tint ?? getPaperType(bg.paper.type).baseColor) : bg.color}
           swatches={swatches}
           label="Card colour"
           onChange={(c) =>
@@ -144,7 +138,8 @@ function BackgroundSection(props: { project: Project }) {
         label="Picture printed on the card"
         value={bg.imageAssetId ?? ''}
         options={[{ value: '', label: images.length ? 'None' : 'None (import or generate a picture first)' }, ...images.map((a) => ({ value: a.id, label: a.name }))]}
-        onChange={(v) => set((b) => void (b.imageAssetId = v || null), 'Card picture')}
+        onChange={(v) => void setCardBackground(v || null)}
+        hint="A picture printed full-bleed on the card itself (dark or coloured card is swapped for white card so the print shows)"
       />
       <Select<CutToolId | 'clean'>
         label="Card edge"

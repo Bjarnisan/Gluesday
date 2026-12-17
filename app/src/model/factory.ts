@@ -47,16 +47,55 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
   };
 }
 
+/** Dyed-through papers nobody would run through a printer for a full-bleed picture. */
+const UNPRINTABLE_CARD = new Set(['construction', 'tissue', 'wrapping', 'glitter', 'foil']);
+
+function hexLightness(hex: string): number {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);
+  if (!m) return 1;
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16) / 255);
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+
+/**
+ * Card paper a picture can be printed on: a picture printed on dark or dyed card comes out nearly
+ * black (ink multiplies with the paper), so such card becomes plain white card (as in
+ * ui/ai/assetActions.ts setCardBackground).
+ */
+export function printableCardPaper(paper: Background['paper']): Background['paper'] {
+  const swapType = UNPRINTABLE_CARD.has(paper.type);
+  const dark = !!paper.tint && hexLightness(paper.tint) < 0.72;
+  if (!swapType && !dark) return paper;
+  return { ...paper, tint: null, type: swapType ? 'cardstock' : paper.type };
+}
+
+/**
+ * The card of style `styleId` for a project whose card is `current`: the style's paper / colour /
+ * edge / surface, keeping the printed picture (on printable card, see printableCardPaper).
+ * ui/ai/assetActions.ts remembers in `paperBeforePicture` which card a picture replaced; that
+ * memory belongs to the OLD card, so it is dropped here. setCardBackground(null) then falls back
+ * to the (new) style's own card paper (paperSwapOf), so clearing the picture after a style switch
+ * gives the new style's card instead of the old style's (or keeping white card).
+ */
+export function styleBackground(current: Background, styleId: string): Background {
+  const style = getStyle(styleId);
+  const background: Background & { paperBeforePicture?: unknown } = { ...current, ...style.background, imageAssetId: current.imageAssetId };
+  delete background.paperBeforePicture;
+  if (background.imageAssetId) background.paper = printableCardPaper(background.paper);
+  return background;
+}
+
 /**
  * Applies a project style: swaps styleId and adopts the style's background/lighting/finish.
  * Layer overrides are kept; everything else follows the new style automatically.
  */
 export function applyStyle(p: Project, styleId: string): Project {
   const style = getStyle(styleId);
+  const background = styleBackground(p.background, style.id);
   return {
     ...p,
     styleId: style.id,
-    background: { ...p.background, ...style.background, imageAssetId: p.background.imageAssetId },
+    background,
     lighting: { ...p.lighting, ...style.lighting },
     finish: { ...p.finish, ...style.finish },
     updatedAt: Date.now(),
@@ -99,16 +138,81 @@ export function createImageLayer(
   };
 }
 
-export function createTextLayer(p: Project, text = 'Merry Christmas'): TextLayer {
+/** Text of new lettering when the caller gives none: two short lines read well on a small card. */
+export const DEFAULT_LETTERING = 'Merry\nChristmas';
+
+/**
+ * A cap height (mm) at which `text` comfortably fits across the card. Cut-out fonts are wide
+ * (about 1 em per capital including tracking and chips), so a long line at a fixed size would run
+ * off a small card. The ceiling scales with the card: ~12 mm on a 5x7" card (10-12 mm caps read
+ * well at arm's length), ~20 mm on A4. Several lines also have to fit in half the card's height.
+ */
+export function fitLetteringSize(p: Pick<Project, 'canvas'>, text: string, letterSpacing = 0.08, maxMm?: number, frac = 0.86, lineSpacing = 1.35): number {
+  const cardW = (p.canvas.widthPx / p.canvas.dpi) * 25.4;
+  const cardH = (p.canvas.heightPx / p.canvas.dpi) * 25.4;
+  const cap = maxMm ?? Math.max(8, Math.min(40, Math.min(cardW, cardH) * 0.094));
+  const lines = text.split('\n');
+  const longest = Math.max(1, ...lines.map((l) => [...l.trim()].length));
+  const perLetterEm = 1.0 + letterSpacing; // measured: the demo fonts average ≈1 em per capital incl. backing
+  let fit = (cardW * frac) / (longest * perLetterEm);
+  // the block (lines × line advance) must not take more than half the card's height
+  const blockCaps = 1 + (lines.length - 1) * Math.max(0.8, lineSpacing);
+  fit = Math.min(fit, (cardH * 0.5) / blockCaps);
+  // (rounded to half millimetres after clamping, so short words get a tidy 12 mm, not 11.94)
+  return Math.round(Math.max(4, Math.min(cap, fit)) * 2) / 2;
+}
+
+/**
+ * Breaks a long single-line title into two balanced lines (at the space nearest the middle) when
+ * one line would have to be set much smaller than two. Text that already has line breaks, or a
+ * single word, is returned unchanged.
+ */
+export function balanceTitle(p: Pick<Project, 'canvas'>, text: string, letterSpacing = 0.08): string {
+  if (text.includes('\n')) return text;
+  const t = text.trim();
+  const chars = [...t];
+  if (chars.length < 11 || !/\s/.test(t)) return text;
+  const one = fitLetteringSize(p, t, letterSpacing);
+  let best = -1;
+  let bestD = Infinity;
+  chars.forEach((c, i) => {
+    if (!/\s/.test(c)) return;
+    const d = Math.abs(i - chars.length / 2);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  });
+  if (best < 0) return text;
+  const two = `${chars.slice(0, best).join('').trimEnd()}\n${chars.slice(best + 1).join('').trimStart()}`;
+  return fitLetteringSize(p, two, letterSpacing) >= one * 1.25 ? two : text;
+}
+
+/** Layer-list name of lettering: its lines joined with spaces, shortened. */
+export function letteringName(text: string): string {
+  const s = text.split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
+  return (s.length > 24 ? `${s.slice(0, 23).trimEnd()}…` : s) || 'Lettering';
+}
+
+/**
+ * New cut-out lettering in the project style's font and colours, sized to fit the card
+ * (fitLetteringSize). Without `text` it gets DEFAULT_LETTERING; `opts.balance` (default: only for
+ * the default text) splits a long one-line title into two lines.
+ */
+export function createTextLayer(p: Project, text?: string, opts: { balance?: boolean } = {}): TextLayer {
   const style = getStyle(p.styleId);
+  const letterSpacing = 0.08;
+  const lineSpacing = 1.35;
+  let t = text ?? DEFAULT_LETTERING;
+  if (opts.balance ?? text === undefined) t = balanceTitle(p, t, letterSpacing);
   return {
-    ...base(p, 'text', text.split('\n')[0].slice(0, 24) || 'Lettering'),
+    ...base(p, 'text', letteringName(t)),
     kind: 'text',
-    text,
+    text: t,
     fontId: style.fontId,
-    sizeMm: 14,
-    letterSpacing: 0.08,
-    lineSpacing: 1.35,
+    sizeMm: t.trim() ? fitLetteringSize(p, t, letterSpacing, undefined, 0.86, lineSpacing) : 12,
+    letterSpacing,
+    lineSpacing,
     align: 'center',
     colorMode: 'alternate',
     palette: style.palette.slice(0, 3),

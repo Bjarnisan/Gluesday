@@ -9,9 +9,10 @@ import { useStore } from '../../state/store';
 import { Button, Panel, Spinner, Tape } from '../kit';
 import { PrintSheet } from '../project/paper';
 import { getAssetUrl } from '../../assets/assetStore';
-import { addFilesToMoodBoard, removeFromMoodBoard, type RefAssetMeta } from '../../project/moodboard';
+import { addFilesToMoodBoard, removeFromMoodBoard } from '../../project/moodboard';
+import type { AssetMeta } from '../../model/types';
 import { openCuttingMat } from '../ai/actions';
-import { useLibrary } from './library';
+import { sizedUrls, useLibrary } from './library';
 import { FallbackImg, Lightbox, type LightboxItem } from './Lightbox';
 import { Credit, OfflineNote, openReferenceLibrary } from './ReferenceLibrary';
 import '../project/project.css';
@@ -23,7 +24,7 @@ function tilt(i: number): string {
 export function ReferencesPanel() {
   const ids = useStore((s) => s.project.referenceAssetIds);
   const assets = useStore((s) => s.project.assets);
-  const metas = useMemo(() => ids.map((id) => assets[id] as RefAssetMeta).filter(Boolean), [ids, assets]);
+  const metas = useMemo(() => ids.map((id) => assets[id] as AssetMeta | undefined).filter((m): m is AssetMeta => !!m), [ids, assets]);
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -139,7 +140,7 @@ export function ReferencesPanel() {
                   <PrintSheet seed={c.slug} color="var(--ui-chip)" amp={2} />
                   <span className="pp-cat-thumbs">
                     {c.images.slice(0, 3).map((im) => (
-                      <FallbackImg key={im.file} urls={im.thumbUrls} alt="" lazy />
+                      <FallbackImg key={im.file} urls={sizedUrls(im.urls, 160)} alt="" lazy />
                     ))}
                   </span>
                   <span className="pp-cat-title">{c.title}</span>

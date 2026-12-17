@@ -243,10 +243,17 @@ export const STYLES: ProjectStyle[] = [
     description: 'Black paper cut with a fine knife (Scherenschnitt / shadow-puppet look): every photo cut-out becomes a crisp silhouette on cream card.',
     look: {
       cut: { tool: 'knife', skill: 0.97, marginMm: 0, marginFill: 'paper', fillHoles: false, roughness: 0.02, seed: 1 },
-      // printed (inkjet) onto near-black paper: the picture all but vanishes, the outline remains.
-      // (printMode 'none' would NOT help: for photos the renderer then shows the plain photo.)
-      paper: { type: 'construction', tint: '#141312', printMode: 'inkjet', halftoneLpi: 85, wrinkle: 0.02, aging: 0 },
+      // 'silhouette' print mode: the picture is not printed at all; the piece is the plain black
+      // paper cut to the subject's outline. (printMode 'none' would NOT do: for photos the renderer
+      // then shows the plain photo.)
+      paper: { type: 'construction', tint: '#141312', printMode: 'silhouette', halftoneLpi: 85, wrinkle: 0.02, aging: 0 },
       glue: { type: 'pva', amount: 0.6, mess: 0, lift: 0.03 },
+    },
+    lookByKind: {
+      // lettering and shapes are cut from paper of their own colour (near-black by default, see the
+      // palette), so a red letter or a gold star still comes out red / gold
+      text: { paper: { printMode: 'none' } },
+      shape: { paper: { printMode: 'none' } },
     },
     depthScale: 0.25,
     defaultElevationMm: 0.15,

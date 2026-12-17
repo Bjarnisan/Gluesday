@@ -1,7 +1,6 @@
 /**
  * Fonts built on the bundled webfonts' vector outlines (fonts/ttf.ts):
  *   headline      condensed bold headline letters printed on newsprint, cut tight with a thin rim
- *   stencil-cut   knife-cut stencil letters (bridges keep the counters attached)
  *   puffy-layered rounded bubble letters raised on foam over a welded contrasting outline layer
  *   burnt-serif   heavy old-style serif printed on parchment, cut with a margin and burned
  */
@@ -18,6 +17,9 @@ import {
   pieceFromMask,
   pieceFromRings,
   pieceLook,
+  silhouetteLook,
+  silhouetteMarginMm,
+  silhouettePrint,
   unionMask,
 } from './common';
 import { face, loadFaces, type FaceKey } from './fontFiles';
@@ -142,6 +144,10 @@ function makeHeadline(): FontImpl {
     letterPolys: (g) => placedRings(g),
     build(glyphs, env) {
       const out: PieceSource[] = [];
+      // silhouette print: newsprint printed onto black paper is a black blob with a black rim -
+      // the letters are cut close from plain paper of their colour instead
+      const sil = silhouettePrint(env);
+      const look = sil ? silhouetteLook(env, pieceLook(env)) : pieceLook(env);
       for (const g of glyphs) {
         const rings = placedRings(g);
         const u = unionMask(rings);
@@ -149,17 +155,18 @@ function makeHeadline(): FontImpl {
         const rng = new Rng(hashSeed(env.layer.seed, 'hl-paper', g.word));
         const paper = paperFor(g.color, NEWSPRINT, rng);
         const local = translateRings(rings, -u.ox, -u.oy);
-        const fill: FillSpec = {
-          kind: 'printed',
-          paperColor: paper,
-          draw: (c) => {
-            c.fillStyle = g.color;
-            tracePath(c, local);
-            c.fill('nonzero');
-          },
-        };
-        const look = pieceLook(env);
-        const p = pieceFromMask(`g${g.index}`, u.mask, u.ox, u.oy, fill, look, { seed: g.cutSeed, marginMm: 0.5 });
+        const fill: FillSpec = sil
+          ? { kind: 'color', color: g.color }
+          : {
+              kind: 'printed',
+              paperColor: paper,
+              draw: (c) => {
+                c.fillStyle = g.color;
+                tracePath(c, local);
+                c.fill('nonzero');
+              },
+            };
+        const p = pieceFromMask(`g${g.index}`, u.mask, u.ox, u.oy, fill, look, { seed: g.cutSeed, marginMm: sil ? silhouetteMarginMm(look) : 0.5 });
         if (p) out.push(p);
       }
       return out;
@@ -167,35 +174,7 @@ function makeHeadline(): FontImpl {
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Stencil
-// ---------------------------------------------------------------------------------------------
-
-function makeStencil(): FontImpl {
-  const key: FaceKey = 'stardos-stencil-700';
-  return {
-    id: 'stencil-cut',
-    spaceWidth: 0.32,
-    jitter: { rot: 0.5 },
-    async prepare() {
-      await loadFaces([key]);
-    },
-    glyph: (ch) => ttBox(key, ch, 1, 0.05),
-    kern: (a, b) => ttKern(a, b),
-    defaultBacking: 'none',
-    letterPolys: (g) => placedRings(g),
-    build(glyphs, env) {
-      const out: PieceSource[] = [];
-      for (const g of glyphs) {
-        const u = unionMask(placedRings(g));
-        if (!u) continue;
-        const p = pieceFromMask(`g${g.index}`, u.mask, u.ox, u.oy, { kind: 'color', color: g.color }, pieceLook(env), { seed: g.cutSeed, marginMm: 0 });
-        if (p) out.push(p);
-      }
-      return out;
-    },
-  };
-}
+// (stencil-cut lives in fonts/stencil.ts: knife-cut skeleton letters with stencil bridges)
 
 // ---------------------------------------------------------------------------------------------
 // Puffy layered
@@ -285,9 +264,12 @@ function makePuffy(): FontImpl {
 const BURNT_KEY: FaceKey = 'playfair-900';
 const PARCHMENT = ['#efe0bf', '#ead8b1', '#f2e5c8'];
 
-/** Burnt serif 'chip' mode: each letter printed on its own parchment tile, burned all round. */
+/**
+ * Burnt serif 'chip' mode: each letter printed on its own parchment tile, burned all round
+ * (silhouette print: no tiles, the letters themselves are cut out).
+ */
 function burntTiles(env: LetterEnv): boolean {
-  return (env.layer.backing === 'font' ? 'chip' : env.layer.backing) === 'chip';
+  return (env.layer.backing === 'font' ? 'chip' : env.layer.backing) === 'chip' && !silhouettePrint(env);
 }
 
 /** Tile around a letter (glyph space): even height for the whole word, ragged by hand. */
@@ -343,7 +325,7 @@ function makeBurnt(): FontImpl {
         const rng = new Rng(hashSeed(env.layer.seed, 'parch', g.index));
         const paper = paperFor(g.color, PARCHMENT, rng, '#3a2a1c');
         // printer ink on parchment: a little deeper than the swatch so it holds up next to the char
-        const ink = mix(g.color, '#140c06', 0.22);
+        const ink = luminance(paper) > 0.3 ? mix(g.color, '#140c06', 0.12) : g.color;
         const printInk = (c: OffscreenCanvasRenderingContext2D, local: Ring[]) => {
           // letterpress: a soft ink spread under crisp ink
           c.save();
@@ -370,8 +352,12 @@ function makeBurnt(): FontImpl {
         const u = unionMask(rings);
         if (!u) continue;
         const local = translateRings(rings, -u.ox, -u.oy);
-        const fill: FillSpec = { kind: 'printed', paperColor: paper, draw: (c) => printInk(c, local) };
-        const p = pieceFromMask(`g${g.index}`, u.mask, u.ox, u.oy, fill, look, { seed: g.cutSeed, marginMm: 1.2 });
+        // silhouette print: the letter cut close from plain paper of its colour (a wide margin
+        // blurs it into a blob)
+        const sil = silhouettePrint(env);
+        const fill: FillSpec = sil ? { kind: 'color', color: g.color } : { kind: 'printed', paperColor: paper, draw: (c) => printInk(c, local) };
+        const sLook = sil ? silhouetteLook(env, look) : look;
+        const p = pieceFromMask(`g${g.index}`, u.mask, u.ox, u.oy, fill, sLook, { seed: g.cutSeed, marginMm: sil ? silhouetteMarginMm(sLook) : 1.2 });
         if (p) out.push(p);
       }
       return out;
@@ -379,4 +365,4 @@ function makeBurnt(): FontImpl {
   };
 }
 
-export const PRINT_FONTS: FontImpl[] = [makeHeadline(), makeStencil(), makePuffy(), makeBurnt()];
+export const PRINT_FONTS: FontImpl[] = [makeHeadline(), makePuffy(), makeBurnt()];

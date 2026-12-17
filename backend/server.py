@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import logging.handlers
+import mimetypes
 import os
 import sys
 import threading
@@ -59,6 +60,17 @@ try:
     df_logging.disable_progress_bar()  # "Loading pipeline components" bars would flood console.err.log
 except Exception:  # noqa: BLE001
     pass
+
+# Windows takes MIME types from the registry, which often lacks (or gets wrong) the web ones: fonts and source
+# maps would be served as text/plain, and some machines map .js to text/plain (module scripts then refuse to
+# load). Pin them for the production build in app/dist.
+for _ext, _mt in {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html",
+                  ".json": "application/json", ".map": "application/json", ".wasm": "application/wasm",
+                  ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf",
+                  ".otf": "font/otf", ".webp": "image/webp", ".avif": "image/avif", ".png": "image/png",
+                  ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ico": "image/x-icon",
+                  ".webmanifest": "application/manifest+json", ".md": "text/markdown"}.items():
+    mimetypes.add_type(_mt, _ext)
 
 STARTED = time.time()
 app = FastAPI(title="Cut & Paste Christmas backend", version="1.0")
@@ -130,10 +142,17 @@ def _health_models() -> dict:
     )
     if not torch.cuda.is_available():
         gen_note = "Image generation needs a CUDA GPU. " + gen_note
+    sam_av = hub.is_downloaded("sam2")
+    mat_av = hub.is_downloaded("birefnet")
     return {
         "segment": {
-            "available": hub.is_downloaded("sam2"),
+            "available": sam_av,
             "loaded": segment.sam2.loaded,
+            # warming: the first click would wait for the model to load (start-up warm-up still running, or
+            # the model was dropped from memory); ready: on the GPU, clicks answer in ~0.1 s
+            "warming": sam_av and (not WARMUP["segment"] or segment.sam2.loading
+                                   or segment.sam2.state == "moving"),
+            "ready": sam_av and segment.sam2.on_gpu,
             "name": "SAM 2.1 Hiera-L" + (" + SAM 3" if sam3_present else " + Grounding DINO (text)"),
             "note": " ".join(seg_note_parts),
             "text": text_backend != "none",
@@ -141,8 +160,11 @@ def _health_models() -> dict:
             "error": segment.sam2.error,
         },
         "matting": {
-            "available": hub.is_downloaded("birefnet"),
+            "available": mat_av,
             "loaded": matting.birefnet.loaded,
+            "warming": mat_av and (not WARMUP["matting"] or matting.birefnet.loading
+                                   or matting.birefnet.state == "moving"),
+            "ready": mat_av and matting.birefnet.on_gpu,
             "name": "BiRefNet (general)",
             "note": "Automatic subject cut-out; returns an anti-aliased mask (soft=true for a soft matte).",
             "error": matting.birefnet.error,
@@ -173,6 +195,7 @@ def health():
         "gpu": _gpu_name(),
         "models": _health_models(),
         "vram": manager.stats(),
+        "warmup": dict(WARMUP),
         "uptime_s": round(time.time() - STARTED),
         "version": app.version,
     }
@@ -267,7 +290,11 @@ def matting_run(image: UploadFile = File(...), soft: bool = Form(False), clean: 
 # generation
 # ------------------------------------------------------------------------------------------------
 class GenerateReq(BaseModel):
-    prompt: str
+    prompt: str = ""
+    # optional prompt parts: the cut-out template goes between subject and style (see ai/generate.py)
+    subject: str | None = None
+    style: str | None = None
+    extra: str | None = None
     negative: str | None = None
     width: int | None = 1024
     height: int | None = 1024
@@ -276,6 +303,7 @@ class GenerateReq(BaseModel):
     quality: str | None = "fast"
     count: int | None = 1
     cutout: bool | None = False
+    lab: dict | None = None  # testing knobs (backend/tests/prompt_lab.py), not for the app
 
 
 @app.post("/api/generate")
@@ -286,12 +314,16 @@ def generate_run(req: GenerateReq):
         res = gen.generate(
             req.prompt, width=req.width or 1024, height=req.height or 1024, steps=req.steps, seed=req.seed,
             quality_mode=req.quality or "fast", count=req.count or 1, cutout=bool(req.cutout), negative=req.negative,
+            subject=req.subject, style=req.style, extra=req.extra, lab=req.lab,
         )
         imgs = []
         for it in res.pop("images"):
             d = {"image": imageutil.pil_png_b64(it["pil"]), "seed": it["seed"]}
             if "mask" in it:
                 d["mask"] = imageutil.png_b64(it["mask"])
+                d["bbox"] = it.get("bbox")  # [x0, y0, x1, y1] of the subject (mask >= 128), or null
+                d["coverage"] = it.get("coverage")
+                d["touches_edge"] = it.get("touches_edge")
             imgs.append(d)
         res["images"] = imgs
         return res
@@ -369,11 +401,25 @@ def projects_thumb(name: str):
 # references
 # ------------------------------------------------------------------------------------------------
 @app.get("/api/references")
-def references_list():
-    return references.list_references()
+def references_list(request: Request):
+    # ~1 MB of notes + captions: gzip it (6x smaller) when the client accepts that
+    raw, gz = references.list_references_json()
+    headers = {"Cache-Control": "no-cache", "Vary": "Accept-Encoding"}
+    if "gzip" in request.headers.get("accept-encoding", "").lower():
+        return Response(gz, media_type="application/json", headers={**headers, "Content-Encoding": "gzip"})
+    return Response(raw, media_type="application/json", headers=headers)
 
 
-def _ref_file(category: str, file: str):
+def _ref_file(category: str, file: str, w: int | None = None):
+    if w:
+        try:
+            t = references.thumbnail(category, file, w)
+        except Exception as ex:  # noqa: BLE001  (unreadable image: fall back to the file itself)
+            log.warning("thumbnail %s/%s failed: %s", category, file, ex)
+            t = None
+        if t is not None:
+            return FileResponse(t, media_type="image/jpeg" if t.suffix.lower() in (".jpg", ".jpeg") else None,
+                                headers={"Cache-Control": "public, max-age=86400"})
     p = references.file_path(category, file)
     if p is None:
         raise HTTPException(404, "no such reference file")
@@ -381,13 +427,14 @@ def _ref_file(category: str, file: str):
 
 
 @app.get("/api/references/files/{category}/{file}")
-def references_file_api(category: str, file: str):
-    return _ref_file(category, file)
+def references_file_api(category: str, file: str, w: int | None = None):
+    """?w=<px>: a resized JPEG preview (cached under references/_thumbs), else the original file."""
+    return _ref_file(category, file, w)
 
 
 @app.get("/references/{category}/{file}")
-def references_file(category: str, file: str):
-    return _ref_file(category, file)
+def references_file(category: str, file: str, w: int | None = None):
+    return _ref_file(category, file, w)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -423,13 +470,18 @@ def spa(full_path: str):
 # ------------------------------------------------------------------------------------------------
 # startup
 # ------------------------------------------------------------------------------------------------
+WARMUP = {"segment": False, "matting": False, "done": False, "seconds": None}
+
+
 def _warmup() -> None:
     """Loads SAM 2.1 in the background so the first click on the cutting mat is instant."""
+    t0 = time.time()
     try:
         if hub.is_downloaded("sam2"):
             with vram.interactive():  # same stream as real requests -> its cuBLAS/cuDNN handles get created now
                 manager.ensure_gpu(segment.sam2, 0.2)
                 segment.warmup()
+        WARMUP["segment"] = True
         pre = os.environ.get("CCC_PRELOAD", "matting")
         if ("matting" in pre or "all" in pre) and hub.is_downloaded("birefnet"):
             from PIL import Image
@@ -438,21 +490,28 @@ def _warmup() -> None:
 
             with vram.interactive():
                 matting.matte(Image.new("RGB", (640, 480), (200, 40, 40)))
+        WARMUP["matting"] = True
         # optional: load generators into RAM ahead of time (first generation then skips the disk load)
         from ai import generate as gen
 
         for q in ("fast", "quality"):
             if (q in pre or "all" in pre) and gen.available(q):
                 manager.ensure_loaded(gen.fast if q == "fast" else gen.quality)
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()  # warm-up activations: ~2 GB of cache the browser can use instead
         log.info("warm-up done: %s", manager.stats())
     except Exception as e:  # noqa: BLE001
         segment.sam2.error = f"{type(e).__name__}: {e}"
         log.exception("warm-up failed")
+    finally:
+        WARMUP.update(segment=True, matting=True, done=True, seconds=round(time.time() - t0, 1))
 
 
 def _startup() -> None:
     projects.ensure_dirs()
-    vram.cap_process_memory(float(os.environ.get("CCC_VRAM_RESERVE_GB", "1.0")))
+    # Leave room for the desktop + the app's own WebGL canvas (Edge: ~0.4-1.5 GB depending on the card size).
+    vram.cap_process_memory(float(os.environ.get("CCC_VRAM_RESERVE_GB", "1.5")))
+    manager.start_housekeeping()
     log.info("backend on http://%s:%d  device=%s gpu=%s", HOST, PORT,
              "cuda" if torch.cuda.is_available() else "cpu", _gpu_name())
     log.info("models: %s", {k: hub.is_downloaded(k) for k in MODELS})

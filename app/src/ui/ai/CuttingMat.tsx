@@ -23,18 +23,19 @@ import {
   isAbort,
   matting,
   modelAvailable,
+  modelWarming,
   segmentImage,
   segmentPrepare,
   segmentSupportsText,
   type AiError,
 } from '../../ai/client';
-import { refreshAiStatus } from '../../ai/status';
+import { getAiStatus, refreshAiStatus } from '../../ai/status';
+import { magicWandAsync, primeWand, releaseWand } from '../../ai/wand';
 import {
   fillHoles,
   fillPolygon,
   growMask,
   invertMask,
-  magicWand,
   maskBBox,
   pickCandidate,
   removeSpecks,
@@ -93,6 +94,12 @@ const MAT_TOOLS: { id: MatTool; icon: IconName; label: string; key: string }[] =
   { id: 'wand', icon: 'sparkle', label: 'Magic wand: select by colour (W)', key: 'w' },
   { id: 'pan', icon: 'pan', label: 'Move the photo (H, or hold Space)', key: 'h' },
 ];
+
+/** Most instances of a text prompt offered separately ("the baubles" → all / each one). */
+const MAX_INSTANCES = 8;
+const WARMING_MSG = 'Warming up the AI — the first selection after starting takes a few seconds…';
+const WARMING_SLOW_MSG = 'Still warming up the AI (loading it onto the graphics card) — only the first time…';
+const BUSY_SLOW_MSG = 'The AI is busy (another job is using the graphics card) — your selection is queued…';
 
 const HINTS: Record<MatTool, string> = {
   ai: 'Click the thing you want • right-click / Alt-click = “not this bit” • drag = box • Shift-click adds another object • Ctrl-click removes one',
@@ -212,11 +219,12 @@ export function CuttingMat() {
     };
   }, []);
 
-  // pick a sensible default tool once we know whether AI is up
+  // pick a sensible default tool once we know whether AI is up — and switch back to the AI tool when
+  // the helper comes up later (e.g. the mat was opened while it was still starting), unless the user
+  // picked a tool themselves
   useEffect(() => {
     if (toolChosen.current || ai.state === 'unknown' || ai.state === 'checking') return;
-    toolChosen.current = true;
-    if (!segOk) setTool('lasso');
+    setTool(segOk ? 'ai' : 'lasso');
   }, [ai.state, segOk]);
 
   const chooseTool = (t: MatTool) => {
@@ -278,6 +286,15 @@ export function CuttingMat() {
   }, [doc, segOk]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+  /** The picture on the mat now (async results for an older one are dropped). */
+  const docRef = useRef<MatDoc | null>(null);
+  docRef.current = doc;
+  useEffect(
+    () => () => {
+      docRef.current = null;
+    },
+    [],
+  );
   useEffect(() => {
     debugHandles.doc = doc;
     debugHandles.canvas = canvasRef;
@@ -333,7 +350,12 @@ export function CuttingMat() {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    setAiBusy(prepState === 'ready' ? 'Selecting…' : 'The AI is looking at your photo…');
+    const cold = modelWarming(getAiStatus().health, 'segment');
+    setAiBusy(cold ? WARMING_MSG : s.text ? `Looking for “${s.text}”…` : prepState === 'ready' ? 'Selecting…' : 'The AI is looking at your photo…');
+    // a click normally answers in ~0.1-0.3 s: if it doesn't, say why instead of looking stuck
+    const slow = setTimeout(() => {
+      if (abortRef.current === ctrl) setAiBusy(cold || modelWarming(getAiStatus().health, 'segment') ? WARMING_SLOW_MSG : BUSY_SLOW_MSG);
+    }, 2500);
     setAiError(null);
     try {
       const single = s.points.length === 1 && !s.box && !s.text;
@@ -357,29 +379,35 @@ export function CuttingMat() {
       );
       setPrepState('ready');
       if (ctrl.signal.aborted || doc.session !== s) return;
-      if (!r.masks.length) throw new Error('The AI found nothing there. Try clicking somewhere else or drag a box.');
-      const masks = await Promise.all(r.masks.slice(0, 3).map((b) => b64PngToMask(b, doc.W, doc.H)));
+      if (!r.masks.length) throw new Error(s.text ? `The AI found no “${s.text}” in this picture. Try other words, or click it.` : 'The AI found nothing there. Try clicking somewhere else or drag a box.');
+      // text prompt with several hits: [all of them, each one...] (pick one, several or all);
+      // click/box prompts: up to 3 alternative outlines (pick one)
+      const isUnion = r.union && r.masks.length > 2;
+      const limit = isUnion ? 1 + MAX_INSTANCES : 3;
+      const masks = await Promise.all(r.masks.slice(0, limit).map((b) => b64PngToMask(b, doc.W, doc.H)));
       if (ctrl.signal.aborted || doc.session !== s) return;
       const cands = masks.map((m) => m.data);
-      const scores = r.scores.slice(0, 3);
+      const scores = r.scores.slice(0, limit);
       let chosen = 0;
-      if (single && cands.length > 1) {
+      if (single && cands.length > 1 && !isUnion) {
         // don't hold the selection up for long if the matte is slow (first load)
         const prior = wantPrior ? await Promise.race([priorP, new Promise<null>((res) => setTimeout(() => res(null), 4000))]) : null;
         if (ctrl.signal.aborted || doc.session !== s) return;
         chosen = pickCandidate(cands, scores, prior, doc.W, doc.H, s.points[0].x, s.points[0].y);
       }
-      doc.setCandidates(cands, scores, chosen);
+      doc.setCandidates(cands, scores, chosen, { union: isUnion, labels: r.labels });
     } catch (e) {
       if (isAbort(e)) return;
       setAiError(errorMessage(e));
       if (doc.session === s) doc.revertCheckpoint();
       if ((e as AiError).kind === 'offline') void refreshAiStatus();
     } finally {
+      clearTimeout(slow);
       if (abortRef.current === ctrl) {
         abortRef.current = null;
         setAiBusy(null);
       }
+      if (cold) void refreshAiStatus(); // the chip leaves its "warming up" state
     }
   }, [doc, prepState, mattingOk]);
 
@@ -447,7 +475,7 @@ export function CuttingMat() {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    setAiBusy('Finding the main subject…');
+    setAiBusy(modelWarming(getAiStatus().health, 'matting') ? WARMING_MSG : 'Finding the main subject…');
     setAiError(null);
     try {
       const data = await untilAborted(doc.subjectPrior(() => fetchSubjectMatte(doc)), ctrl.signal);
@@ -495,11 +523,32 @@ export function CuttingMat() {
     else doc.dropCheckpoint();
   };
 
+  // The wand fills in a worker (a 2048² flood fill no longer blocks the page); clicks apply in order.
+  const wandBusy = useRef(0);
   const onWand = (x: number, y: number, mods: Mods) => {
     if (!doc) return;
-    const sel = magicWand(doc.rgba(), doc.W, doc.H, x, y, wandTol, wandContiguous);
-    doc.applySelection(sel.data, doc.isEmpty() && modeFor(mods) !== 'subtract' ? 'replace' : modeFor(mods), 'Magic wand');
+    const mode = modeFor(mods);
+    const t0 = performance.now();
+    wandBusy.current++;
+    const slow = setTimeout(() => setNote('Selecting by colour…'), 250);
+    void magicWandAsync(doc.rgba(), doc.W, doc.H, x, y, wandTol, wandContiguous)
+      .then((r) => {
+        if (docRef.current !== doc) return; // the mat closed or shows another picture
+        const m = doc.isEmpty() && mode !== 'subtract' ? 'replace' : mode;
+        doc.applySelection(r.data, m, 'Magic wand', m === 'replace' ? undefined : r.bbox);
+        debugHandles.wandMs = { fill: Math.round(r.ms), total: Math.round(performance.now() - t0), where: r.where };
+      })
+      .catch((e) => setAiError(`Magic wand failed: ${errorMessage(e)}`))
+      .finally(() => {
+        clearTimeout(slow);
+        if (--wandBusy.current === 0) setNote((n) => (n === 'Selecting by colour…' ? null : n));
+      });
   };
+  // hand the picture to the wand worker before the first click
+  useEffect(() => {
+    if (doc && tool === 'wand') primeWand(doc.rgba(), doc.W, doc.H);
+  }, [doc, tool]);
+  useEffect(() => () => releaseWand(), []);
 
   /** working px per mm on the card (as placed) */
   const workPxPerMm = placement && doc ? (ppm / placement.printScale) * doc.k : 4;
@@ -721,7 +770,7 @@ export function CuttingMat() {
 
             {/* floating status chips on the mat */}
             <div className="cm-float cm-float-top">
-              <AiChip state={ai.state} message={ai.message} prep={prepState} segOk={segOk} />
+              <AiChip state={ai.state} message={ai.message} prep={prepState} segOk={segOk} warming={modelWarming(ai.health, 'segment')} />
               {aiBusy && (
                 <span className="cm-chip cm-chip-busy">
                   <Spinner label={aiBusy} />
@@ -812,7 +861,37 @@ export function CuttingMat() {
                     { value: 'replace', label: 'Replace', hint: 'New selections replace the old one' },
                   ]}
                 />
-                {session && session.candidates.length > 1 && (
+                {session && session.candidates.length > 1 && session.union && (
+                  <div className="cm-cands">
+                    <div className="cm-label">
+                      Found {session.candidates.length - 1} — pick one, several or all:
+                    </div>
+                    <div className="cm-cand-row is-instances" role="group" aria-label="Things the AI found">
+                      {session.candidates.map((c, i) => {
+                        const picked = doc.isPicked(i);
+                        const all = !(session.picked?.length);
+                        // labels only help when the AI found different kinds of things
+                        const lbl = session.labels?.[i - 1];
+                        const mixed = new Set(session.labels ?? []).size > 1;
+                        return (
+                          <CandidateThumb
+                            key={i}
+                            doc={doc}
+                            mask={c}
+                            zoom={i > 0}
+                            active={i === 0 ? all : !all && picked}
+                            dimmed={i > 0 && !picked}
+                            label={i === 0 ? `All ${session.candidates.length - 1}` : mixed && lbl ? `${i} · ${lbl}` : `${i}`}
+                            score={i > 0 ? session.scores[i] : undefined}
+                            title={i === 0 ? 'Cut out all of them' : picked && !all ? 'Click to leave this one out' : all ? 'Click to take only this one' : 'Click to add this one'}
+                            onClick={() => doc.toggleInstance(i)}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                {session && session.candidates.length > 1 && !session.union && (
                   <div className="cm-cands">
                     <div className="cm-label">The AI has a few ideas — pick one:</div>
                     <div className="cm-cand-row">
@@ -1010,7 +1089,7 @@ function isStyleDefault(m: MatLook, s: ReturnType<typeof styleImageLook>): boole
   return m.tool === s.cut.tool && Math.abs(m.skill - s.cut.skill) < 1e-6 && Math.abs(m.marginMm - s.cut.marginMm) < 1e-6 && m.paper === s.paper.type;
 }
 
-function AiChip(props: { state: string; message: string; prep: string; segOk: boolean }) {
+function AiChip(props: { state: string; message: string; prep: string; segOk: boolean; warming?: boolean }) {
   const { state, prep, segOk } = props;
   let cls = 'is-off', text = 'AI helper offline';
   if (state === 'unknown' || state === 'checking') {
@@ -1021,7 +1100,16 @@ function AiChip(props: { state: string; message: string; prep: string; segOk: bo
     text = 'AI selection not installed';
   } else if (state === 'online') {
     cls = prep === 'ready' ? 'is-on' : 'is-wait';
-    text = prep === 'preparing' ? 'AI is studying the photo…' : prep === 'ready' ? 'AI ready — click the subject' : 'AI helper running';
+    text =
+      prep === 'preparing'
+        ? props.warming
+          ? 'Warming up the AI (first time after start)…'
+          : 'AI is studying the photo…'
+        : prep === 'ready'
+          ? 'AI ready — click the subject'
+          : props.warming
+            ? 'AI is warming up…'
+            : 'AI helper running';
   }
   return (
     <span className={`cm-chip cm-ai ${cls}`} title={props.message}>
@@ -1036,37 +1124,70 @@ function SmallThumb(props: { id: string }) {
   return <div className="cm-thumb">{url ? <img src={url} alt="" /> : <Spinner />}</div>;
 }
 
-function CandidateThumb(props: { doc: MatDoc; mask: Uint8Array; active: boolean; score?: number; onClick: () => void }) {
+function CandidateThumb(props: {
+  doc: MatDoc;
+  mask: Uint8Array;
+  active: boolean;
+  dimmed?: boolean;
+  label?: string;
+  title?: string;
+  score?: number;
+  /** Show a square around the selected part (instances: each one is small in the whole picture). */
+  zoom?: boolean;
+  onClick: () => void;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
     const { doc, mask } = props;
-    const s = Math.min(84 / doc.W, 64 / doc.H);
-    const w = Math.max(1, Math.round(doc.W * s)), h = Math.max(1, Math.round(doc.H * s));
+    // source region (working px): the whole picture, or a padded square around the selection
+    let rx = 0, ry = 0, rw = doc.W, rh = doc.H;
+    const b = props.zoom ? maskBBox({ width: doc.W, height: doc.H, data: mask }) : null;
+    if (b) {
+      const side = Math.min(Math.max(doc.W, doc.H), Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1.5 + 16);
+      rw = Math.min(doc.W, side);
+      rh = Math.min(doc.H, side);
+      rx = Math.max(0, Math.min(doc.W - rw, (b.x0 + b.x1) / 2 - rw / 2));
+      ry = Math.max(0, Math.min(doc.H - rh, (b.y0 + b.y1) / 2 - rh / 2));
+    }
+    const s = props.zoom ? Math.min(64 / rw, 64 / rh) : Math.min(84 / rw, 64 / rh);
+    const w = Math.max(1, Math.round(rw * s)), h = Math.max(1, Math.round(rh * s));
     c.width = w;
     c.height = h;
     const g = c.getContext('2d')!;
-    g.drawImage(doc.bitmap, 0, 0, w, h);
-    // dim unselected
-    const sm = new OffscreenCanvas(doc.W, doc.H);
+    const k = doc.bitmap.width / doc.W; // bitmap px per working px
+    g.drawImage(doc.bitmap, rx * k, ry * k, rw * k, rh * k, 0, 0, w, h);
+    // dim what is not selected (sampled straight at thumbnail size: up to 9 thumbs of a 2048 px mask)
+    const sm = new OffscreenCanvas(w, h);
     const sg = sm.getContext('2d')!;
-    const id = sg.createImageData(doc.W, doc.H);
-    for (let i = 0, j = 0; i < mask.length; i++, j += 4) {
-      id.data[j] = 10;
-      id.data[j + 1] = 30;
-      id.data[j + 2] = 20;
-      id.data[j + 3] = 255 - mask[i];
+    const id = sg.createImageData(w, h);
+    const sx = rw / w, sy = rh / h;
+    for (let y = 0, j = 0; y < h; y++) {
+      const row = Math.min(doc.H - 1, Math.floor(ry + (y + 0.5) * sy)) * doc.W;
+      for (let x = 0; x < w; x++, j += 4) {
+        id.data[j] = 10;
+        id.data[j + 1] = 30;
+        id.data[j + 2] = 20;
+        id.data[j + 3] = 255 - mask[row + Math.min(doc.W - 1, Math.floor(rx + (x + 0.5) * sx))];
+      }
     }
     sg.putImageData(id, 0, 0);
     g.globalAlpha = 0.78;
-    g.drawImage(sm, 0, 0, w, h);
+    g.drawImage(sm, 0, 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.mask]);
+  }, [props.mask, props.zoom]);
+  const conf = props.score != null ? `AI confidence ${(props.score * 100).toFixed(0)}%` : '';
   return (
-    <button type="button" className={`cm-cand ${props.active ? 'is-active' : ''}`} onClick={props.onClick} title={props.score != null ? `AI confidence ${(props.score * 100).toFixed(0)}%` : undefined}>
+    <button
+      type="button"
+      className={`cm-cand ${props.active ? 'is-active' : ''} ${props.dimmed ? 'is-dimmed' : ''}`}
+      onClick={props.onClick}
+      title={[props.title, conf].filter(Boolean).join(' · ') || undefined}
+      aria-pressed={props.active}
+    >
       <canvas ref={ref} />
-      {props.score != null && <span>{Math.round(props.score * 100)}%</span>}
+      {props.label ? <span className="cm-cand-label">{props.label}</span> : props.score != null && <span>{Math.round(props.score * 100)}%</span>}
     </button>
   );
 }

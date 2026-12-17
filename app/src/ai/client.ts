@@ -35,6 +35,8 @@ export interface Health {
   ok: boolean;
   device: string;
   gpu: string | null;
+  /** Start-up warm-up progress (newer helpers). */
+  warmup?: { segment?: boolean; matting?: boolean; done?: boolean; seconds?: number | null };
   models: {
     segment?: ModelStatus;
     matting?: ModelStatus;
@@ -194,6 +196,16 @@ export function modelAvailable(h: Health | null | undefined, key: ModelKey): boo
   return !!h?.models?.[key]?.available;
 }
 
+/**
+ * Whether the first request to a model will have to wait for it to load (helper just started and
+ * still warming up, or the model was dropped from memory): the UI says so instead of looking stuck.
+ */
+export function modelWarming(h: Health | null | undefined, key: ModelKey): boolean {
+  const m = h?.models?.[key];
+  if (!m || !m.available) return false;
+  return m.warming === true || m.loaded === false;
+}
+
 /** Whether the segmentation model accepts text prompts ("the red bauble"). */
 export function segmentSupportsText(h: Health | null | undefined): boolean {
   const m = h?.models?.segment;
@@ -265,13 +277,30 @@ export interface SegmentResult {
   /** Base64 PNGs (single channel, full prepared-image size), best first. */
   masks: string[];
   scores: number[];
+  /**
+   * Text prompts that found several things ("the dogs"): masks[0] is the union of all of them and
+   * masks[1..] are the single instances (best first). False for click/box prompts (alternatives).
+   */
+  union: boolean;
+  /** Labels / boxes of the instances (text prompts via Grounding DINO), in instance order. */
+  labels?: string[];
+  boxes?: [number, number, number, number][];
 }
 
 export async function segment(req: SegmentRequest, opts: CallOptions = {}): Promise<SegmentResult> {
   const body: SegmentRequest = { ...req, points: req.points ?? [], labels: req.labels ?? [] };
-  const r = await call<SegmentResult>('AI selection', '/segment', jsonInit(body), { timeoutMs: opts.timeoutMs ?? 120_000, signal: opts.signal });
+  const r = await call<Partial<SegmentResult> & { masks?: string[] }>('AI selection', '/segment', jsonInit(body), { timeoutMs: opts.timeoutMs ?? 120_000, signal: opts.signal });
   if (!r || !Array.isArray(r.masks)) throw new AiError('bad-response', 'AI selection: no masks in the answer.');
-  return { masks: r.masks, scores: Array.isArray(r.scores) ? r.scores : r.masks.map(() => 0) };
+  const masks = r.masks;
+  // older helpers don't send `union`: a text answer with several masks has always been union-first
+  const union = typeof r.union === 'boolean' ? r.union : !!req.text && masks.length > 2;
+  return {
+    masks,
+    scores: Array.isArray(r.scores) ? r.scores : masks.map(() => 0),
+    union,
+    labels: Array.isArray(r.labels) ? r.labels.map(String) : undefined,
+    boxes: Array.isArray(r.boxes) ? (r.boxes as [number, number, number, number][]) : undefined,
+  };
 }
 
 /**
@@ -319,6 +348,13 @@ export async function matting(blob: Blob, opts: CallOptions = {}): Promise<strin
 
 export interface GenerateRequest {
   prompt: string;
+  /**
+   * Optional prompt parts (the helper puts its "isolated on white" phrase right after the subject,
+   * inside the first 77-token CLIP window). `prompt` should still hold the joined text for old helpers.
+   */
+  subject?: string;
+  style?: string;
+  extra?: string;
   negative?: string;
   width?: number;
   height?: number;
@@ -334,11 +370,22 @@ export interface GeneratedImage {
   image: Blob;
   mask: Blob | null;
   seed: number;
+  /** Subject bounding box in image px [x0, y0, x1, y1] (exclusive), when the helper reports it. */
+  bbox?: [number, number, number, number] | null;
+  /** Fraction of the picture the subject mask covers. */
+  coverage?: number;
 }
 
-export async function generate(req: GenerateRequest, opts: CallOptions = {}): Promise<{ images: GeneratedImage[]; ms: number }> {
+export interface GenerateResult {
+  images: GeneratedImage[];
+  ms: number;
+  /** The prompt the helper actually used (with its cut-out template). */
+  promptUsed?: string;
+}
+
+export async function generate(req: GenerateRequest, opts: CallOptions = {}): Promise<GenerateResult> {
   const t0 = performance.now();
-  const r = await call<{ images: { image: string; mask?: string | null; seed: number }[] }>('Generating', '/generate', jsonInit(req), {
+  const r = await call<{ images: { image: string; mask?: string | null; seed: number; bbox?: number[] | null; coverage?: number }[]; prompt_used?: string }>('Generating', '/generate', jsonInit(req), {
     timeoutMs: opts.timeoutMs ?? 900_000,
     signal: opts.signal,
   });
@@ -347,8 +394,10 @@ export async function generate(req: GenerateRequest, opts: CallOptions = {}): Pr
     image: b64ToBlob(im.image),
     mask: im.mask ? b64ToBlob(im.mask) : null,
     seed: typeof im.seed === 'number' ? im.seed : req.seed ?? 0,
+    bbox: Array.isArray(im.bbox) && im.bbox.length === 4 ? (im.bbox as [number, number, number, number]) : null,
+    coverage: typeof im.coverage === 'number' ? im.coverage : undefined,
   }));
-  return { images, ms: performance.now() - t0 };
+  return { images, ms: performance.now() - t0, promptUsed: typeof r.prompt_used === 'string' ? r.prompt_used : undefined };
 }
 
 // ---------------------------------------------------------------------------

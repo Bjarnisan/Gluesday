@@ -261,6 +261,11 @@ if (typeof location !== 'undefined') {
   const params = new URLSearchParams(location.search);
   // dev server only (or a production build opened with &aidebug)
   const allowed = import.meta.env.DEV || params.has('aidebug');
+  if (allowed) {
+    // production-build smoke tests drive save / reopen and the mood board through the real modules
+    debugHandles.projectIO = () => import('../../project/io');
+    debugHandles.moodboard = () => import('../../project/moodboard');
+  }
   if (allowed && (params.has('mat') || params.has('gen') || params.has('assets'))) {
     // let the app mount first
     setTimeout(() => void run(params).catch((e) => console.error('ai debug', e)), 300);

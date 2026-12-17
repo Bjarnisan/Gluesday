@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore, type AppState } from '../../state/store';
 import { engine, layerMatrix } from '../../engine/Engine';
 import { mat3Apply, mat3Invert } from '../../render/glkit';
+import type { ViewState } from '../../render/Renderer';
 import type { GlueLayer, GlueTypeId, ID, Layer, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { getGlueType } from '../../model/glues';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
@@ -19,11 +20,13 @@ import { mmToPx, pxToMm } from '../../model/units';
 import { importPhotos } from '../../project/io';
 import { openCuttingMat } from '../ai/actions';
 import { Overlay, selectionFrame, type Preview } from './Overlay';
-import { hitTestAll, layerFrame, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
+import { hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
 import { registerViewportElement, zoomBy, zoomToFit } from './viewActions';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
 import { ViewControls } from './ViewControls';
+import { EngineStatusOverlay } from './EngineStatus';
+import { cardTargets, pieceTargets, snapMove, type SnapGuide, type SnapTarget } from './snap';
 import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { requestTextFocus, tapeKindDef, useToolPrefs } from '../panels/toolPrefs';
 import { addLettering, duplicateSelection, nextPaperColor } from '../panels/layerOps';
@@ -45,8 +48,14 @@ type Gesture =
       additive: boolean;
       sx: number;
       sy: number;
-      /** World box of the moved pieces at the start (for snapping to the card's centre lines). */
+      /** World box of the moved pieces at the start (for snapping). */
       box0: Box | null;
+      /** Lines to snap to (card edges/margins/centre + the other pieces), collected at the start. */
+      targets: SnapTarget[];
+      /** Alt was held when the drag started (Alt-drag duplicates): Alt only disables snapping once released and pressed again. */
+      altAtStart: boolean;
+      /** Last pointer position (re-applied when a modifier key changes mid-drag). */
+      last?: { p: Vec2; sx: number; sy: number; shift: boolean; alt: boolean; ctrl: boolean };
     }
   | { kind: 'scale'; ids: ID[]; c: Vec2; start: Vec2; t0: Map<ID, Snapshot>; key: string; single: boolean }
   | { kind: 'rotate'; ids: ID[]; c: Vec2; a0: number; t0: Map<ID, Snapshot>; key: string; single: boolean }
@@ -72,8 +81,10 @@ function snapshot(l: Layer): Snapshot {
 
 const nextShapeColor = nextPaperColor;
 
-/** Snap distance in screen px for the card centre lines while moving pieces. */
+/** Snap distance in screen px while moving pieces. */
 const SNAP_PX = 7;
+/** Card margin guides (mm from the edge). */
+const SNAP_MARGIN_MM = 5;
 
 export async function importAndCut(files: File[]): Promise<void> {
   if (!files.length) return;
@@ -109,7 +120,7 @@ export function Viewport() {
   const [active, setActive] = useState<Gesture['kind'] | null>(null);
   const [hud, setHud] = useState<{ x: number; y: number; text: string } | null>(null);
   const [dropHint, setDropHint] = useState(false);
-  const [guides, setGuides] = useState<{ x?: number; y?: number } | null>(null);
+  const [guides, setGuides] = useState<SnapGuide[] | null>(null);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const spaceRef = useRef(false);
@@ -157,6 +168,13 @@ export function Viewport() {
 
   useEffect(() => engine.setProject(project), [project]);
   useEffect(() => engine.setView({ zoom, panX, panY }), [zoom, panX, panY]);
+  // the table around the card follows the UI theme (render reads ViewState.desk when the card's own
+  // surface is not shown; an older renderer ignores it and keeps the cutting mat)
+  const themeId = useStore((s) => s.ui.theme);
+  useEffect(() => {
+    const v: Partial<ViewState> & { desk?: string } = { desk: viewportDesk(themeId) };
+    engine.setView(v);
+  }, [themeId]);
 
   // Fit the card when a project is loaded / created or the card size changes.
   const { widthPx, heightPx } = project.canvas;
@@ -307,7 +325,18 @@ export function Viewport() {
         const proj = st().project;
         const layers = proj.layers.filter((l) => sel.includes(l.id) && !l.locked);
         if (!layers.length) return;
-        const corners = layers.flatMap((l) => (l.visible ? layerFrame(proj, l)?.corners ?? [] : []));
+        // world boxes of what is visible (rotated pieces: of their cut outlines, not the turned frame)
+        const corners = layers.flatMap((l) => {
+          const b = l.visible ? layerWorldBox(proj, l) : null;
+          return b ? ([[b.x0, b.y0], [b.x1, b.y1]] as Vec2[]) : [];
+        });
+        // snap targets: the card's edges, margins and centre lines + the boxes of the other pieces
+        const moving = new Set(layers.map((l) => l.id));
+        const others = proj.layers
+          .filter((l) => l.visible && !moving.has(l.id) && l.kind !== 'glue')
+          .map((l) => layerWorldBox(proj, l))
+          .filter((b): b is NonNullable<typeof b> => !!b);
+        const targets = [...cardTargets(proj.canvas.widthPx, proj.canvas.heightPx, mmToPx(SNAP_MARGIN_MM, proj.canvas.dpi)), ...pieceTargets(others)];
         begin({
           kind: 'move',
           ids: layers.map((l) => l.id),
@@ -320,6 +349,8 @@ export function Viewport() {
           sx,
           sy,
           box0: corners.length ? cornersBox(corners) : null,
+          targets,
+          altAtStart: e.altKey,
         });
         return;
       }
@@ -376,6 +407,71 @@ export function Viewport() {
     begin({ kind: 'glue', layerId: l.id, key, last: p });
   };
 
+  /**
+   * Moves the dragged pieces to pointer `m.p`. Shift keeps the drag horizontal / vertical; pieces
+   * snap to the card's edges, 5 mm margins, centre lines and the other pieces (hold Alt — or Ctrl —
+   * to move freely; an Alt held from the start of an Alt-drag duplicate does not count).
+   */
+  const applyMove = (g: Extract<Gesture, { kind: 'move' }>, m: NonNullable<Extract<Gesture, { kind: 'move' }>['last']>) => {
+    const s = st();
+    g.last = m;
+    if (g.altAtStart && !m.alt) g.altAtStart = false;
+    let dx = m.p[0] - g.start[0];
+    let dy = m.p[1] - g.start[1];
+    let lockX = false;
+    let lockY = false;
+    if (m.shift) {
+      if (Math.abs(dx) > Math.abs(dy)) {
+        dy = 0;
+        lockY = true;
+      } else {
+        dx = 0;
+        lockX = true;
+      }
+    }
+    const free = m.ctrl || (m.alt && !g.altAtStart);
+    let next: SnapGuide[] | null = null;
+    if (g.box0 && !free) {
+      const r = snapMove(g.box0, dx, dy, g.targets, SNAP_PX / s.ui.zoom, { x: lockX, y: lockY });
+      dx = r.dx;
+      dy = r.dy;
+      if (r.guides.length) next = r.guides;
+    }
+    setGuides((prev) => (sameGuides(prev, next) ? prev : next));
+    s.updateProject(
+      (d) => {
+        for (const l of d.layers) {
+          const t = g.t0.get(l.id);
+          if (!t) continue;
+          l.transform.x = t.x + dx;
+          l.transform.y = t.y + dy;
+        }
+      },
+      { label: 'Move', coalesce: g.key },
+    );
+    const mm = (v: number) => pxToMm(v, s.project.canvas.dpi).toFixed(1);
+    setHud({ x: m.sx, y: m.sy, text: `${mm(dx)}, ${mm(dy)} mm${free && g.box0 ? ' · no snap' : ''}` });
+  };
+
+  // a modifier pressed / released mid-drag takes effect at once (and Alt never opens the menus)
+  useEffect(() => {
+    if (active !== 'move') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Alt' && e.key !== 'Control' && e.key !== 'Shift' && e.key !== 'Meta') return;
+      if (e.key === 'Alt') e.preventDefault();
+      const g = gesture.current;
+      if (g?.kind !== 'move' || !g.moved || !g.last) return;
+      applyMove(g, { ...g.last, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKey, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const s = st();
     const p = toCanvas(e);
@@ -396,48 +492,12 @@ export function Viewport() {
         s.setUi({ panX: g.panX + sx - g.sx, panY: g.panY + sy - g.sy });
         return;
       case 'move': {
-        let dx = p[0] - g.start[0];
-        let dy = p[1] - g.start[1];
         if (!g.moved) {
           if (Math.hypot(sx - g.sx, sy - g.sy) < 3) return;
           g.moved = true;
           engine.setInteracting(true);
         }
-        if (e.shiftKey) {
-          if (Math.abs(dx) > Math.abs(dy)) dy = 0;
-          else dx = 0;
-        }
-        // snap the moved pieces' centre to the card's centre lines (hold Ctrl to move freely)
-        let gx: number | undefined;
-        let gy: number | undefined;
-        if (g.box0 && !(e.ctrlKey || e.metaKey)) {
-          const { widthPx: W, heightPx: H } = s.project.canvas;
-          const tol = SNAP_PX / s.ui.zoom;
-          const cx = (g.box0.x0 + g.box0.x1) / 2 + dx;
-          const cy = (g.box0.y0 + g.box0.y1) / 2 + dy;
-          if (Math.abs(cx - W / 2) < tol && !(e.shiftKey && dx === 0)) {
-            dx += W / 2 - cx;
-            gx = W / 2;
-          }
-          if (Math.abs(cy - H / 2) < tol && !(e.shiftKey && dy === 0)) {
-            dy += H / 2 - cy;
-            gy = H / 2;
-          }
-        }
-        setGuides((prev) => (prev?.x === gx && prev?.y === gy ? prev : gx === undefined && gy === undefined ? null : { x: gx, y: gy }));
-        s.updateProject(
-          (d) => {
-            for (const l of d.layers) {
-              const t = g.t0.get(l.id);
-              if (!t) continue;
-              l.transform.x = t.x + dx;
-              l.transform.y = t.y + dy;
-            }
-          },
-          { label: 'Move', coalesce: g.key },
-        );
-        const mm = (v: number) => pxToMm(v, s.project.canvas.dpi).toFixed(1);
-        setHud({ x: sx, y: sy, text: `${mm(dx)}, ${mm(dy)} mm` });
+        applyMove(g, { p, sx, sy, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });
         return;
       }
       case 'scale': {
@@ -762,8 +822,9 @@ export function Viewport() {
           {hud.text}
         </div>
       )}
-      {project.layers.length === 0 && !active && !menu && <EmptyState />}
+      {project.layers.length === 0 && !project.background.imageAssetId && !active && !menu && <EmptyState />}
       <ViewControls />
+      <EngineStatusOverlay />
       {menu && <ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />}
       {dropHint && (
         <div className="vp-drop">
@@ -772,6 +833,28 @@ export function Viewport() {
       )}
     </div>
   );
+}
+
+/**
+ * Table drawn around the card in the viewport, per UI theme (a render SurfaceKind; the theme's own
+ * CSS desk texture is used around the panels). Kraft and construction keep the green cutting mat.
+ */
+const VIEWPORT_DESK: Record<string, string> = {
+  kraft: 'cutting-mat',
+  construction: 'cutting-mat',
+  newsprint: 'none',
+  holiday: 'linen',
+  midnight: 'felt',
+  corkboard: 'kraft-desk',
+};
+function viewportDesk(themeId: string): string {
+  return VIEWPORT_DESK[themeId] ?? 'cutting-mat';
+}
+
+function sameGuides(a: SnapGuide[] | null, b: SnapGuide[] | null): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((g, i) => g.axis === b[i].axis && g.at === b[i].at && Math.abs(g.from - b[i].from) < 0.5 && Math.abs(g.to - b[i].to) < 0.5 && g.marks.length === b[i].marks.length && g.marks.every((m, k) => Math.abs(m - b[i].marks[k]) < 0.5));
 }
 
 function glueName(id: GlueTypeId): string {

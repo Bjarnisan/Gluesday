@@ -9,10 +9,13 @@ export interface RefImage {
   /** Candidate URLs of the full-size photo, tried in order (dev proxy / backend layouts differ). */
   urls: string[];
   /**
-   * URLs for small previews (grids, panel rows): the 520 px thumbnail made by
-   * scripts/build-reference-gallery.mjs when it exists, then the full-size candidates.
+   * URLs for grid previews (~320 px): the backend's resized copy (`?w=`, cached on disk under
+   * references/_thumbs), then the full-size candidates (an old backend ignores `?w`).
    */
   thumbUrls: string[];
+  /** Pixel size of the original (0 when the backend does not report it). */
+  width: number;
+  height: number;
   title: string;
   /** Group inside the category (manifest "subtopic", else the file-name prefix). */
   subtopic: string;
@@ -69,32 +72,26 @@ function imageUrls(slug: string, file: string, url: string): string[] {
   return [...new Set(out)];
 }
 
-/** Folder of generated thumbnails (references/_thumbs/<category>__<file>.jpg), listed by the backend like a category. */
-export const THUMB_DIR = '_thumbs';
-export const thumbName = (slug: string, file: string) => `${slug}__${file}.jpg`;
-
-/** Folders that are not reference categories (thumbnails, hidden folders). */
+/** Folders that are not reference categories (references/_thumbs previews, hidden folders). */
 const isHiddenCategory = (slug: string) => slug.startsWith('_') || slug.startsWith('.');
 
-function imageFileOf(im: unknown): string {
-  if (!im || typeof im !== 'object') return '';
-  const r = im as Record<string, unknown>;
-  return s(r.file) || s(r.filename) || decodeURIComponent(s(r.url).split('/').pop() || '');
+/** Grid preview width (px) and the large width used by the lightbox. */
+export const THUMB_W = 320;
+export const LARGE_W = 1600;
+
+/**
+ * Candidate URLs of a resized copy (`?w=<px>`, the backend rounds up to 160/320/520/1024/1600 and
+ * caches it), followed by the full-size candidates. Data/blob URLs are returned as they are.
+ */
+export function sizedUrls(urls: string[], w: number): string[] {
+  const api = urls.find((u) => u.startsWith('/api/references/files/')) ?? urls.find((u) => u.startsWith('/references/'));
+  if (!api) return urls;
+  return [...new Set([`${api}${api.includes('?') ? '&' : '?'}w=${Math.round(w)}`, ...urls])];
 }
 
 export function normalizeLibrary(json: unknown): RefCategory[] {
   const root = json as Record<string, unknown> | unknown[] | null;
   const cats: unknown[] = Array.isArray(root) ? root : Array.isArray((root as Record<string, unknown>)?.categories) ? ((root as Record<string, unknown>).categories as unknown[]) : [];
-  // thumbnails that exist (the backend lists references/_thumbs like any other folder)
-  const thumbs = new Set<string>();
-  for (const c of cats) {
-    const o = c as Record<string, unknown> | null;
-    if (!o || typeof o !== 'object' || (s(o.slug) || s(o.id) || s(o.name)) !== THUMB_DIR || !Array.isArray(o.images)) continue;
-    for (const im of o.images) {
-      const f = imageFileOf(im);
-      if (f) thumbs.add(f);
-    }
-  }
   const out: RefCategory[] = [];
   for (const c of cats) {
     if (!c || typeof c !== 'object') continue;
@@ -114,11 +111,12 @@ export function normalizeLibrary(json: unknown): RefCategory[] {
       if (!title || title === f) title = titleFromFile(f);
       else title = title.replace(/\.(jpe?g|png|webp|gif|tiff?)$/i, '').replace(/_/g, ' ');
       const urls = imageUrls(slug, f, url);
-      const tn = thumbName(slug, f);
       images.push({
         file: f,
         urls,
-        thumbUrls: thumbs.has(tn) ? [`/api/references/files/${THUMB_DIR}/${encodeURIComponent(tn)}`, ...urls] : urls,
+        thumbUrls: sizedUrls(urls, THUMB_W),
+        width: typeof r.width === 'number' ? r.width : 0,
+        height: typeof r.height === 'number' ? r.height : 0,
         title,
         subtopic: prettyGroup(s(r.subtopic) || s(r.topic) || s(r.group) || (f.includes('__') ? f.split('__')[0] : '')),
         description: s(r.description) || s(r.caption) || s(r.notes) || s(r.why),

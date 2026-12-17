@@ -165,6 +165,35 @@ void main() {
   o = vec4(v.r, T, 0.0, 1.0);
 }`;
 
+/**
+ * Bending stiffness ACROSS the tape: the cone field sags between supports that hold only part of
+ * the width (a branch tip under one edge), which made a dark valley ("sausage") run along the
+ * middle of the tape. A strip of tape cannot sag across its own width like that: every cell is
+ * raised to max over the footprint rows of the same column of T - u_drop * row distance (a much
+ * smaller slope than along the length). Output like TENT_FINAL: (surface h, T, 0, 1).
+ */
+export const TENT_STIFF_FS = /* glsl */ `${G_HEADER}
+uniform sampler2D u_src;
+uniform vec3 u_grid;       // x0, y0 (tape mm of texel corner 0,0), cell mm
+uniform vec2 u_half;       // supported footprint half extents (mm)
+uniform float u_drop;      // height drop per row (across slope * cell)
+uniform ivec2 u_n;         // grid size
+out vec4 o;
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  vec4 v = texelFetch(u_src, c, 0);
+  float T = v.g;
+  int j0 = max(0, int(ceil((-u_half.y - u_grid.y) / u_grid.z - 0.5)));
+  int j1 = min(u_n.y - 1, int(floor((u_half.y - u_grid.y) / u_grid.z - 0.5)));
+  for (int k = 0; k < 512; k++) {
+    int j = j0 + k;
+    if (j > j1) break;
+    float t = texelFetch(u_src, ivec2(c.x, j), 0).g;
+    if (t > -999.0) T = max(T, t - u_drop * abs(float(j - c.y)));
+  }
+  o = vec4(v.r, T, 0.0, 1.0);
+}`;
+
 // ---------------------------------------------------------------------------
 // Glue surface
 // ---------------------------------------------------------------------------
@@ -235,20 +264,52 @@ float castShadow(vec2 t, float h0, vec3 Lt) {
 #endif
 
 #if GT == 5
-/** Glitter flakes: returns linear rgb (premultiplied) and coverage. */
-vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V) {
+/**
+ * Glitter flakes in the gel (references 06 glitter-glue: dense fine sparkle in a binder, mostly one
+ * colour). Flakes are ~0.1-0.2 mm hexagons with normals scattered in a cone around the gel surface
+ * normal N; a flake glints only when its mirror reflection hits the lamp (a few % of them, moving
+ * with the light direction), the rest show the dim metallic base colour. Holographic glitter is
+ * silver with a rare coloured (rainbow) glint. Returns linear rgb (premultiplied) and coverage.
+ */
+vec3 flakeColor(vec3 base, vec3 nf, vec3 V, float hz, out float glint) {
+  vec3 Rf = reflect(-V, nf);
+  float rad = mix(0.07, 0.26, u_soft);
+  float c = dot(Rf, u_L);
+  glint = ss(cos(rad + 0.025), cos(rad), c);
+  vec3 b = base;
+  if (u_holo > 0.5) {
+    b = vec3(0.78, 0.79, 0.82);
+    // ~1 in 8 glints coloured, the hue depending on the flake's tilt
+    if (hz < 0.13) b = toLin(0.6 + 0.4 * cos(6.2831 * (fract(hz * 7.7 + dot(nf.xy, vec2(2.1, 1.3))) + vec3(0.0, 0.33, 0.67))));
+  }
+  // dim metallic body (it mirrors the dark room around the camera) + the lamp when it glints
+  vec3 body = b * (diffuseL(nf) * 0.24 + roomL(Rf) * 0.75 + specL(Rf, 0.35, 0.5));
+  vec3 g = mix(b, vec3(1.0), 0.45) * u_Lcol * u_int * 7.0 * glint;
+  return body + g;
+}
+vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V, vec3 N) {
   if (dens < 0.004) return vec4(0.0);
-  float cs = 0.3;
+  float cs = 0.2;
   vec3 base = toLin(u_glitter);
-  if (cs * tpmm < 2.2) {
-    // flakes below ~2 px: average colour plus statistically placed sparkles
-    float cover = dens * 0.85;
-    vec2 fp = floor(gl_FragCoord.xy);
-    float tw = h12(fp + floor(u_seed * 13.0));
-    vec3 nf = normalize(vec3((h22(fp * 1.3 + 7.0) - 0.5) * 1.4, 1.0));
-    vec3 sp = base * envL(reflect(-V, nf), 0.05, 6.0);
-    vec3 c = base * diffuseL(vec3(0.0, 0.0, 1.0)) * 0.35 + sp * step(0.45, tw) * 0.8;
-    if (u_holo > 0.5) c = mix(c, vec3(luma(c)), 0.4);
+  if (u_holo > 0.5) base = vec3(0.78, 0.79, 0.82);
+  // frame around the gel normal to scatter the flake normals in
+  vec3 T1 = normalize(cross(abs(N.z) < 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), N));
+  vec3 T2 = cross(N, T1);
+  if (cs * tpmm < 2.0) {
+    // flakes below ~2 px: the average body colour plus statistically placed glints. One
+    // representative flake per pixel, hashed in mm space (stable when panning), decides whether
+    // the pixel glints: its probability then follows the light direction like the real flakes.
+    float cover = clamp(dens, 0.0, 1.0) * 0.8;
+    vec2 pq = floor(pmm * tpmm);
+    vec4 h = h42(pq + 17.0);
+    vec2 tilt = (h.xy - 0.5) * 0.9;
+    vec3 nf = normalize(N + T1 * tilt.x + T2 * tilt.y);
+    float gl;
+    vec3 c = flakeColor(base, nf, V, h.z, gl);
+    // a pixel holds several flakes: only part of its area glints
+    float area = clamp(cs * cs * tpmm * tpmm * 0.7, 0.15, 1.0);
+    vec3 body = base * (diffuseL(N) * 0.24 + roomL(reflect(-V, N)) * 0.75 + specL(reflect(-V, N), 0.35, 0.5));
+    c = body + (c - body) * area * step(h.w, dens);
     return vec4(c * cover, cover);
   }
   vec2 q = pmm / cs;
@@ -258,23 +319,20 @@ vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V) {
     for (int i = -1; i <= 1; i++) {
       vec2 cell = ci + vec2(float(i), float(j));
       vec4 h = h42(cell + 31.7);
-      if (h.x > dens * 0.95) continue;
+      if (h.x > dens * 0.9) continue;
       vec2 c = (cell + 0.2 + 0.6 * h.yz) * cs;
       vec2 d = pmm - c;
       float a = h.w * 6.2831;
       vec2 r = mat2(cos(a), sin(a), -sin(a), cos(a)) * d;
-      float size = cs * (0.34 + 0.18 * fract(h.y * 7.31));
+      float size = cs * (0.3 + 0.16 * fract(h.y * 7.31));
       float hex = max(abs(r.x), max(abs(0.5 * r.x + 0.866 * r.y), abs(0.5 * r.x - 0.866 * r.y)));
       float cov = clamp((size - hex) * tpmm + 0.5, 0.0, 1.0);
       if (cov <= 0.0) continue;
-      vec2 tilt = (h22(cell * 1.7 + 3.1) - 0.5) * 1.4;
-      vec3 nf = normalize(vec3(u_rot * tilt, 1.0));
-      vec3 b = base;
-      // holographic: silver flakes whose reflection shifts hue with the tilt
-      if (u_holo > 0.5) b = mix(base, toLin(0.55 + 0.45 * cos(6.2831 * (fract(h.z * 3.1 + dot(tilt, vec2(1.3, 0.7))) + vec3(0.0, 0.33, 0.67)))), 0.55);
-      // metallic flake: coloured reflection of the room/lamp, little diffuse
-      vec3 refl = b * envL(reflect(-V, nf), 0.05, 6.0);
-      vec3 c3 = b * diffuseL(nf) * 0.25 + refl;
+      vec4 h2 = h42(cell * 1.7 + 3.1);
+      vec2 tilt = (h2.xy - 0.5) * 0.9;
+      vec3 nf = normalize(N + T1 * tilt.x + T2 * tilt.y);
+      float gl;
+      vec3 c3 = flakeColor(base, nf, V, h2.z, gl);
       acc = acc * (1.0 - cov) + vec4(c3 * cov, cov);
     }
   return acc;
@@ -287,9 +345,9 @@ vec2 speckles(vec2 pmm, float dens, float tpmm, vec3 V) {
   if (dens < 0.004) return vec2(0.0);
   float cs = 0.16;
   if (cs * tpmm < 1.6) {
-    vec2 fp = floor(gl_FragCoord.xy);
-    float tw = h12(fp * 1.7 + 3.0);
-    return vec2(dens * 0.07, step(1.0 - dens * 0.006, tw) * 0.5);
+    // droplets below ~1.6 px: a faint average plus the odd glint (hashed in mm space: stable)
+    float tw = h12(floor(pmm * tpmm) * 1.7 + 3.0);
+    return vec2(dens * 0.05, step(1.0 - dens * dens * 0.003, tw) * 0.5);
   }
   vec2 q = pmm / cs;
   vec2 ci = floor(q);
@@ -299,7 +357,7 @@ vec2 speckles(vec2 pmm, float dens, float tpmm, vec3 V) {
     for (int i = -1; i <= 1; i++) {
       vec2 cell = ci + vec2(float(i), float(j));
       vec4 h = h42(cell + 7.3);
-      if (h.x > dens * 0.6) continue;
+      if (h.x > dens * 0.35) continue;
       vec2 c = (cell + 0.15 + 0.7 * h.yz) * cs;
       float r = mix(0.018, 0.07, h.w * h.w);
       vec2 d = pmm - c;
@@ -365,15 +423,17 @@ void main() {
   float bc = ss(0.0, 0.05, bead);
   vec2 off = u_t2t * (-nt.xy * h0 * 0.33 / u_mmPerTexel);
   vec3 Cr = toLin(texture(u_backdrop, (fc + off) / u_targetSize).rgb);
-  float wet = film * u_porosity;
-  col = satur(Cr, 1.0 + 0.3 * wet) * (1.0 - 0.14 * wet);
+  // the film soaks into / sits on the card like varnish: the card under it looks darker and richer
+  // (the main cue of dried clear glue on coloured or dark card)
+  float wet = film * (0.35 + 0.65 * u_porosity);
+  col = satur(Cr, 1.0 + 0.45 * wet) * (1.0 - 0.2 * wet);
   col *= mix(vec3(1.0), vec3(0.97, 0.93, 0.80), clamp(h0 / 0.8, 0.0, 1.0) * (0.25 + 0.9 * u_aging));
 #if GT == 2
   // dried school glue is clear: only thick beads (> ~0.3 mm) stay faintly milky; A marks white
   // wisps where it was smeared thin (strokes). Scattering adds light whatever the card colour,
   // so keep it small: on dark card even 10 % reads as a grey blob.
-  float wisp = m.a * (0.6 + 0.4 * vn(pmm * vec2(0.9, 3.0)));
-  float haze = 0.05 * ss(0.3, 0.9, h0) + 0.16 * wisp;
+  float wisp = m.a * (0.55 + 0.45 * vn(pmm * vec2(0.9, 3.0)));
+  float haze = 0.04 * ss(0.3, 0.9, h0) + 0.11 * wisp;
   col = mix(col, toLin(vec3(0.86, 0.86, 0.83)) * diffuseL(N), haze);
 #endif
 #if GT == 5
@@ -385,15 +445,21 @@ void main() {
   float caus = bc * ss(0.05, 0.6, dot(-nt.xy / max(length(nt.xy), 1e-4), ldir)) * ss(0.02, 0.3, 1.0 - nt.z);
   col += Cr * caus * 0.5 * u_int;
 #if GT == 5
-  vec4 gf = glitterFlakes(pmm, m.a, tpmm, V);
+  vec4 gf = glitterFlakes(pmm, m.a, tpmm, V, N);
   col = col * (1.0 - gf.a) + gf.rgb;
 #endif
   float F = fres(nv, 0.045);
   // beads: sharp, small highlights; flat film: a broader, weaker sheen. Seen from above, a flat
   // glossy patch mirrors the dim region around the camera, not the bright ceiling: tone the room
   // reflection down where the surface faces the camera, so smears don't turn uniformly grey.
+  // Thin brushed films (< ~0.3 mm) get their gloss from the brush ridges: a broad lamp lobe that
+  // the ridge normals swing in and out of (streaky reflections) over a dark mirror image of the
+  // room; tilted parts (the raised meniscus rim) get the sharp lamp highlight: a thin bright line.
   float tilt = ss(0.004, 0.08, 1.0 - nt.z);
+  float thick = max(ss(0.25, 0.6, h0), ss(0.05, 0.25, 1.0 - nt.z));
   vec3 envB = specL(R, 0.03, 14.0) + roomL(R) * mix(0.35, 1.0, tilt);
+  vec3 envT = specL(R, 0.2, 2.2) + specL(R, 0.03, 10.0) * tilt + roomL(R) * mix(0.12, 0.7, tilt);
+  envB = mix(envT, envB, thick);
   vec3 envF = envL(R, 0.25, 1.0) - roomL(R) * mix(0.6, 0.2, tilt);
   float gF = film * (1.0 - 0.5 * u_porosity) * (1.0 - bc);
   col = col * (1.0 - F * max(bc, gF)) + F * (envB * bc + envF * gF);
@@ -412,12 +478,24 @@ void main() {
   col += fres(nv, 0.04) * (specL(R, 0.15, 4.0) + roomL(R)) * crumb;
   col *= 1.0 - 0.4 * sh;
 #elif GT == 4
-  // ---------------- spray adhesive: faint tacky sheen + fine droplet speckle
+  // ---------------- spray adhesive: overspray mist + tacky sheen + fine droplet speckle
+  // Dried spray mount is a web of tiny tacky droplets: on white card it reads as a faint greyish
+  // wet mottle, on dark card as a dull whitish bloom with a satin sheen (it scatters a little light
+  // and is glossier than the card), plus the odd glinting droplet.
+  float fm = film * (0.7 + 0.6 * fbm3(pmm * 0.45 + 3.1));
   vec2 sp = speckles(pmm, film, tpmm, V);
-  col = C * (1.0 - sp.x * (0.12 + 0.3 * u_porosity));
-  col *= 1.0 - film * 0.03 * u_porosity;
-  col += u_Lcol * u_int * sp.y * 0.35;
-  col += fres(nv, 0.04) * envL(R, 0.6, 0.6) * film * 0.15;
+  vec3 mist = toLin(vec3(0.83, 0.83, 0.81)) * diffuseL(vec3(0.0, 0.0, 1.0));
+  // bloom: lighter on dark grounds, a slight grey/wet darkening on white (porous) card
+  col = mix(C, mist, 0.032 * fm);
+  col *= 1.0 - fm * (0.03 + 0.05 * u_porosity);
+  // droplets: little clear domes, barely milky, with a glint
+  col = mix(col, mix(C * 0.92, mist, 0.1), sp.x * 0.5);
+  col += u_Lcol * u_int * sp.y * 0.2;
+  // tacky satin sheen: orange-peel micro relief catching the lamp / window
+  vec2 mn = (vec2(vn(pmm * 2.6), vn(pmm * 2.6 + 17.3)) - 0.5) * 0.22 * mix(0.4, 1.0, mv);
+  vec3 Nm = normalize(N + vec3(u_rot * mn, 0.0));
+  vec3 Rm = reflect(-V, Nm);
+  col += fres(dot(Nm, V), 0.04) * (specL(Rm, 0.3, 1.2) + roomL(Rm) * 0.14) * fm * 0.8;
   float bc = ss(0.0, 0.08, bead);
   col += fres(nv, 0.04) * envL(R, 0.03, 4.0) * bc;
   col *= mix(1.0, 0.7, ss(0.1, 0.6, 1.0 - nt.z) * bc);
@@ -439,10 +517,60 @@ void main() {
   col = col * (1.0 - F * bc) + F * (specL(R, 0.02, 18.0) + roomL(R)) * bc;
   col *= 1.0 - 0.3 * sh;
 #elif GT == 7
-  // ---------------- foam pad poking out from under the piece
+  // ---------------- foam pad poking out from under the piece (references 07 foam tape / pads):
+  // closed-cell PE foam: a fine honeycomb of ~0.25 mm cells (shallow dimples, slightly darker
+  // walls), crushed and rougher on the cut sides; the exposed top is the adhesive face: a faint
+  // tacky sheen with a little dust and maybe a fibre stuck to it.
   float fcv = ss(0.05, 0.35, film);
-  vec3 foamA = toLin(vec3(0.95, 0.95, 0.93)) * (0.92 + 0.08 * mix(0.5, vn(pmm * 5.0), mv));
+  vec2 vq = pmm / 0.26;
+  vec2 vi = floor(vq);
+  float f1 = 9.0, f2 = 9.0;
+  for (int j = -1; j <= 1; j++)
+    for (int i = -1; i <= 1; i++) {
+      vec2 cc = vi + vec2(float(i), float(j));
+      vec2 pc = cc + 0.15 + 0.7 * h22(cc + 5.1);
+      float d = length(vq - pc);
+      if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+    }
+  float wall = 1.0 - ss(0.0, 0.16, f2 - f1);
+  float pore = ss(0.1, 0.65, f1);
+  float side = ss(0.12, 0.5, 1.0 - nt.z);
+  float cells = mv * (0.09 * pore + 0.06 * wall) * (1.0 + 0.8 * side);
+  float rough = 1.0 - 0.08 * side * (0.6 + 0.4 * vn(pmm * vec2(7.0, 2.0)));
+  vec3 foamA = toLin(vec3(0.95, 0.95, 0.93)) * (1.0 - cells) * rough * (0.97 + 0.03 * vn(pmm * 1.3));
   col = mix(C, foamA * diffuseL(N), fcv);
+  float top = fcv * (1.0 - side);
+  vec2 mn = (vec2(vn(pmm * 4.0), vn(pmm * 4.0 + 9.1)) - 0.5) * 0.14;
+  vec3 Nm = normalize(N + vec3(u_rot * mn, 0.0));
+  vec3 Rm = reflect(-V, Nm);
+  col += fres(dot(Nm, V), 0.04) * (specL(Rm, 0.3, 1.2) + roomL(Rm) * 0.4) * top * 0.6;
+  // dust specks and lint on the tacky face
+  vec2 dq = pmm / 0.8;
+  vec2 di = floor(dq);
+  vec4 dh = h42(di + 77.0 + floor(u_seed));
+  float dust = 0.0;
+  if (dh.x < 0.09) {
+    vec2 dc = (di + 0.2 + 0.6 * dh.yz) * 0.8;
+    float r = 0.02 + 0.035 * dh.w;
+    dust = clamp((r - length(pmm - dc)) * tpmm + 0.5, 0.0, 1.0) * min(1.0, r * tpmm * 1.5);
+  }
+  vec2 fq = pmm / 6.0;
+  vec2 fi = floor(fq);
+  vec4 fh = h42(fi + 191.0 + floor(u_seed));
+  if (fh.x < 0.22) {
+    vec2 a0 = (fi + 0.25 + 0.5 * fh.yz) * 6.0;
+    float ang = fh.w * 6.2831;
+    vec2 dir = vec2(cos(ang), sin(ang));
+    vec2 rel = pmm - a0;
+    float u = dot(rel, dir);
+    float v = dot(rel, vec2(-dir.y, dir.x)) - 0.25 * sin(u * 1.7 + fh.y * 6.0);
+    float L = 0.8 + 1.6 * fh.z;
+    float w = 0.012;
+    float wpx = max(w, 0.45 / tpmm);
+    float fib = ss(wpx + 0.5 / tpmm, wpx, abs(v)) * step(abs(u), L) * (w / wpx);
+    dust = max(dust, fib * 0.8);
+  }
+  col = mix(col, toLin(vec3(0.38, 0.36, 0.33)) * diffuseL(N), dust * top * 0.75);
   col *= 1.0 - 0.55 * sh;
 #endif
   col = mix(C, col, clamp(u_opacity, 0.0, 1.0));
@@ -657,7 +785,8 @@ void main() {
       float ray = hU + t * tanE;
       float pen = 0.04 + t * (0.1 + 0.3 * u_soft);
       float oc = clamp((Tq - ray) / pen, 0.0, 1.0) * ss(0.04, 0.2, air);
-      if (oc > 0.0) oc *= covAt(q, aa + t * 0.12 * (0.3 + u_soft));
+      // penumbra: the lamp's angular size blurs the tent's shadow edge by ~t * lamp radius
+      if (oc > 0.0) oc *= covAt(q, aa + t * (0.05 + 0.3 * u_soft));
       occ = max(occ, oc);
       t = t * 1.75 + 0.1;
     }
@@ -669,6 +798,9 @@ void main() {
     float sc = covAt(ps, soft);
     shadow = sc * shOp * (1.0 - 0.4 * u_soft) * ss(0.0, 0.12, hc);
   }
+#if TAPE_DEBUG == 5
+  shadow = 0.0;
+#endif
   float tot = clamp(cov + fib, 0.0, 1.0);
   if (tot < 0.002 && shadow < 0.002) discard;
 
@@ -809,8 +941,13 @@ void main() {
   // translucent crepe: 15-30 % of what is below shows through, multiplicatively (newspaper text
   // stays readable through it); relative to white paper, so the colour picked is the colour on white
   vec3 Wp = vec3(0.86) * diffuseL(vec3(0.0, 0.0, 1.0));
-  // (over an air gap the card below is further away and dimmer: a bit less of it reads through)
-  float trans = (0.23 + 0.08 * (blotch - 0.5)) * (1.0 - 0.35 * ss(0.1, 1.0, gapAll)) + 0.35 * fib * (1.0 - cov);
+  // (over an air gap the card below is further away and dimmer: a bit less of it reads through;
+  // a tape tented several mm over a raised piece only passes a dim, very diffuse glow, so the
+  // shadowed card under the tent must not print through as a sharp dark "window")
+  float trans = (0.23 + 0.08 * (blotch - 0.5)) * (1.0 - 0.35 * ss(0.1, 1.0, gapAll)) * (1.0 - 0.6 * ss(0.8, 6.0, gapAll)) + 0.35 * fib * (1.0 - cov);
+#if TAPE_DEBUG == 6
+  trans = 0.0;
+#endif
   col *= mix(vec3(1.0), clamp(Cs / max(Wp, vec3(1e-3)), 0.0, 1.1), clamp(trans, 0.0, 0.8));
   col += fres(dot(Nm, V), 0.03) * envL(reflect(-V, Nm), 0.8, 0.4) * 0.3;
   col *= 1.0 - 0.06 * creaseLine;
@@ -837,7 +974,7 @@ void main() {
   // translucent: ~45-50 % of what is below reads through the plain paper, less through the ink
   // (references 07 washi-tape__translucent-teal-strip-overlap: wood grain shows through)
   vec3 Wp = vec3(0.86) * diffuseL(vec3(0.0, 0.0, 1.0));
-  float trans = mix(0.47, 0.24, ink) * (1.0 - 0.3 * ss(0.1, 1.0, gapAll)) * (1.0 - 0.07 * fibA) + 0.3 * fib * (1.0 - cov);
+  float trans = mix(0.47, 0.24, ink) * (1.0 - 0.3 * ss(0.1, 1.0, gapAll)) * (1.0 - 0.5 * ss(0.8, 6.0, gapAll)) * (1.0 - 0.07 * fibA) + 0.3 * fib * (1.0 - cov);
   col = lit * mix(vec3(1.0), clamp(Cs / max(Wp, vec3(1e-3)), 0.0, 1.1), clamp(trans, 0.0, 0.85));
   col += fres(dot(Nm, V), 0.035) * envL(reflect(-V, Nm), 0.6, 0.5) * 0.4;
 #elif TK == 3
@@ -890,6 +1027,15 @@ void main() {
   o = vec4(fract(tentAt(p).y * 2.0), fract(hU * 2.0), tentAt(p).x / 10.0, 1.0);
 #elif TAPE_DEBUG == 4
   o = vec4(tentAt(p).y / 10.0, hU / 10.0, texture(u_tent, clamp((p - u_tentGrid.xy) / u_tentGrid.z, vec2(0.5), u_tentN - 0.5) / u_tentTex).g / 10.0, 1.0);
+#elif TAPE_DEBUG == 10
+  // grey views (the style's output grade shifts saturated debug colours; read these as numbers):
+  // 10 gap / 4 mm, 11 shadow, 12 (tent - surface) / 4 mm. 5: normal look without the tape's own
+  // shadow, 6 (masking): without the card showing through
+  o = vec4(vec3(clamp(gapAll / 4.0, 0.0, 1.0)), 1.0);
+#elif TAPE_DEBUG == 11
+  o = vec4(vec3(shadow), 1.0);
+#elif TAPE_DEBUG == 12
+  o = vec4(vec3(clamp((tentAt(p).y - hU) / 4.0, 0.0, 1.0)), 1.0);
 #endif
 }`;
 }

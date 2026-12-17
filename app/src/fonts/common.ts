@@ -86,6 +86,57 @@ export function pieceLook(env: LetterEnv, extra?: LookOverrides): PieceLook {
   return l;
 }
 
+/**
+ * The layer's paper is cut as a plain silhouette (print mode 'silhouette': nothing printed, the
+ * piece is plain paper cut to the subject's outline). Fonts that print letters on chips or tiles
+ * then cut the letter shape itself, from plain paper of the letter colour, instead - on the
+ * style's black silhouette paper a printed chip is a black rectangle hiding its letter. Checks
+ * the style / layer look (a font's own print-mode default must not switch it off), and a
+ * near-black paper tint (the Silhouette style gives lettering black paper with print mode 'none').
+ */
+export function silhouettePrint(env: LetterEnv): boolean {
+  if (!env.ctx?.look) return false;
+  const base = env.ctx.look.paper;
+  if ((base.printMode as string) === 'silhouette' || (pieceLook(env).paper.printMode as string) === 'silhouette') return true;
+  const tint = env.layer.look.paper?.tint ?? base.tint;
+  return !!tint && luminance(tint) < 0.12;
+}
+
+/**
+ * Look of a letter cut from plain paper of its own colour in silhouette print (silhouettePrint).
+ * The colour IS the paper: print mode 'none' (a printed mode would print the colour onto the
+ * style's near-black paper and every red / gold letter came out black; an explicit 'silhouette'
+ * print mode is kept: the piece is then plain paper of the paper's own colour). The margin shows
+ * that paper, and counters are cut out like the rest of a papercut (except by fire and tearing,
+ * which can't follow them). A font's scissors / fire default (made for snipping chips from print,
+ * burning parchment tiles) gives way to the style's precise knife / laser: they close the counters
+ * and gaps of 10 mm letter shapes (a scissor-cut 'e' came out as a block, a burned 'm' as a
+ * charred bar). Fields the layer overrides are never changed.
+ */
+export function silhouetteLook(env: LetterEnv, look: PieceLook): PieceLook {
+  const lo = env.layer.look;
+  const pm = look.paper.printMode as string;
+  const keepPrint = lo.paper?.printMode !== undefined || pm === 'silhouette';
+  const styleTool = env.ctx.look.cut.tool;
+  const loose = look.cut.tool === 'scissors' || look.cut.tool === 'burned';
+  const tool = lo.cut?.tool === undefined && loose && (styleTool === 'knife' || styleTool === 'laser') ? styleTool : look.cut.tool;
+  const keepHoles = lo.cut?.fillHoles !== undefined || tool === 'burned' || tool === 'torn';
+  return {
+    ...look,
+    cut: { ...look.cut, tool, marginFill: 'source', fillHoles: keepHoles ? look.cut.fillHoles : false },
+    paper: { ...look.paper, printMode: keepPrint ? look.paper.printMode : 'none' },
+  };
+}
+
+/**
+ * Margin of a letter cut from plain paper in silhouette print: on the outline (a margin fills
+ * the narrow notches of heavy 7-10 mm letters: 0.3 mm turned a Bowlby 'E' into a block), except
+ * for fire and tearing, which need a little paper to eat into.
+ */
+export function silhouetteMarginMm(look: PieceLook): number {
+  return look.cut.tool === 'burned' || look.cut.tool === 'torn' ? 0.3 : 0;
+}
+
 export function paperThicknessMm(look: PieceLook): number {
   return look.paper.thicknessMm ?? getPaperType(look.paper.type).thicknessMm;
 }
@@ -93,10 +144,6 @@ export function paperThicknessMm(look: PieceLook): number {
 /** Px of empty border kept around every mask. */
 export const MASK_PAD = 3;
 
-/**
- * Plain coloured paper is coloured all the way through: wherever the cut strays outside the
- * subject the margin must show the same colour, never a white/paper sliver.
- */
 /**
  * Glue for the small pieces of letters built from many narrow strips, folded segments or punched
  * dots. Foam pads only work under pieces wide enough to hide them: these pieces are glued to each
@@ -113,8 +160,14 @@ export function smallPieceGlue(look: PieceLook, widthMm: number): PieceLook {
   return { ...look, glue: { ...g, amount: Math.min(g.amount, 0.25), mess: g.mess * 0.15 } };
 }
 
+/**
+ * Plain coloured paper (and the sheets lettering prints on: `printed` fills, whose paperColor IS
+ * the paper) continues past the subject: the margin and the anti-aliased rim must show that
+ * paper, never the project paper's default colour (which put red fringes round origami letters
+ * on construction paper) nor a white border.
+ */
 export function lookForFill(look: PieceLook, fill: FillSpec): PieceLook {
-  if (fill.kind !== 'color' || look.cut.marginFill === 'source') return look;
+  if (fill.kind === 'image' || look.cut.marginFill === 'source') return look;
   return { ...look, cut: { ...look.cut, marginFill: 'source' } };
 }
 

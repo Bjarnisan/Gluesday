@@ -8,6 +8,7 @@ import { hashSeed, Rng } from '../util/random';
 import type { GlyphBox, InkProfile, LetterEnv, PlacedGlyph } from './common';
 import { colorDistance } from './common';
 import { matMul, matRotate, matScale, matTranslate, type Mat } from './geom';
+import { hasSkeleton } from './skeleton';
 
 /** One em in cap units (letterSpacing is given in em). */
 export const EM = 1.4;
@@ -86,15 +87,60 @@ export function profileKern(a: GlyphBox, b: GlyphBox, gap: number): number {
   return Math.max(-0.32, Math.min(0, k));
 }
 
+/** Whether a character can be drawn (`occurrence` = n-th time it appears in the text). */
+export type CanDraw = (ch: string, occurrence: number) => boolean;
+
+/**
+ * Code points that never get a glyph nor an advance: combining marks, variation selectors (the
+ * U+FE0F after '❤'), zero-width joiners / spaces, emoji tag characters.
+ */
+export function isZeroWidth(ch: string): boolean {
+  if (/^[\p{M}​-‏⁠-⁤﻿]$/u.test(ch)) return true;
+  const cp = ch.codePointAt(0) ?? 0;
+  return (cp >= 0xe0000 && cp <= 0xe007f) || (cp >= 0x1f3fb && cp <= 0x1f3ff);
+}
+
+/**
+ * Font-independent guess of what a cut-out font can draw: anything but emoji / pictographs,
+ * control and private-use characters (the paper hearts and stars of the skeleton alphabet count
+ * as drawable). Fonts answer exactly via fonts/lettering.ts fontCanDraw.
+ */
+export function likelyDrawable(ch: string): boolean {
+  if (isZeroWidth(ch) || /\s/.test(ch)) return false;
+  if (hasSkeleton(ch)) return true;
+  return !/[\p{Extended_Pictographic}\p{Cc}\p{Cf}\p{Co}\p{Cs}]/u.test(ch);
+}
+
+let canDrawProvider: ((layer: TextLayer) => CanDraw) | null = null;
+
+/**
+ * Registers the exact per-font answer for resolveLetterColors' default (fonts/lettering.ts does
+ * this when it loads; layout.ts can't import it without an import cycle).
+ */
+export function setCanDrawProvider(fn: ((layer: TextLayer) => CanDraw) | null): void {
+  canDrawProvider = fn;
+}
+
 /**
  * The colour each character of `layer.text` is rendered in, by code-point index (the indexing of
- * `[...layer.text]` and of `letterColors`); null for spaces and line breaks. UIs should use this
- * for per-letter swatches so they match the canvas, and to materialise the current colours into
- * `letterColors` when switching to 'custom' (so the other letters don't jump). Characters a font
- * can't draw still get a colour here (the layout treats them as spaces, which only matters for
- * 'alternate' cycling after such a character).
+ * `[...layer.text]` and of `letterColors`); null for spaces, line breaks and characters the font
+ * can't draw (emoji, symbols a dot font has no pattern for...), which the layout skips, so colours
+ * never shift after such a character. UIs should use this for per-letter swatches so they match
+ * the canvas, and to materialise the current colours into `letterColors` when switching to
+ * 'custom' (so the other letters don't jump). Without `canDraw` it asks the layer's font exactly
+ * (once fonts/lettering.ts is loaded, as it is in the app), else falls back to a font-independent
+ * guess (emoji and pictographs are skipped).
  */
-export function resolveLetterColors(layer: TextLayer): (RGB | null)[] {
+export function resolveLetterColors(layer: TextLayer, canDraw?: CanDraw): (RGB | null)[] {
+  if (!canDraw) {
+    let exact: CanDraw | undefined;
+    try {
+      exact = canDrawProvider?.(layer);
+    } catch {
+      exact = undefined;
+    }
+    canDraw = exact ?? ((ch) => likelyDrawable(ch));
+  }
   const out: (RGB | null)[] = [];
   const occ = new Map<string, number>();
   let letter = 0;
@@ -102,12 +148,16 @@ export function resolveLetterColors(layer: TextLayer): (RGB | null)[] {
   let index = 0;
   for (const ch of layer.text) {
     const i = index++;
-    if (ch === '\r' || ch === '\n' || /\s/.test(ch)) {
+    if (ch === '\r' || ch === '\n' || /\s/.test(ch) || isZeroWidth(ch)) {
       out.push(null);
       continue;
     }
     const o = occ.get(ch) ?? 0;
     occ.set(ch, o + 1);
+    if (!canDraw(ch, o)) {
+      out.push(null);
+      continue;
+    }
     const c = letterColor(layer, i, letter++, ch, o, prev);
     prev = c;
     out.push(c);
@@ -171,6 +221,8 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
       inWord = false;
       continue;
     }
+    // variation selectors, joiners, combining marks: no glyph and no gap
+    if (isZeroWidth(ch)) continue;
     const line = lines[lines.length - 1];
     if (/\s/.test(ch)) {
       if (inWord) word++;

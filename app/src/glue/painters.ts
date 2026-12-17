@@ -2,11 +2,16 @@
  * Per-glue-type generators painting into a GlueField (all coordinates in mm over the piece rect).
  * Channels: under (R: bond under the paper), surf (G: visible glue on the surface below),
  * height (B: bead / blob height, normalised per glue type), glit (A: glitter density).
+ *
+ * Discrete mess features (crumbs, lumps, drops, smudges, fingerprints, strings, pads sticking out)
+ * are counted per piece in proportion to the piece's size (PaintArgs.count): a word cut from 80
+ * letters gets about as much mess as one piece of the same total size, not 80x as much.
+ * Pure functions over typed arrays (no DOM): safe in a Web Worker.
  */
 import type { PaperType } from '../model/types';
 import { Rng } from '../util/random';
 import type { GlueField } from './field';
-import { clamp01, fbm2, lerp, noise1, noise2, smoothstep } from './noise';
+import { clamp01, lerp, noise1, noise2, smoothstep } from './noise';
 import { edt } from './sdf';
 
 export interface PaintArgs {
@@ -14,6 +19,34 @@ export interface PaintArgs {
   mess: number;
   seed: number;
   paper: PaperType;
+  /**
+   * Count scale for discrete mess features of this piece (see messCountScale): 1 for a piece of
+   * MESS_REF_AREA_MM2, proportional to the area for smaller pieces. Default 1.
+   */
+  count?: number;
+  /** Linear size factor 0.25..1 (messSizeScale): small pieces get shorter smears. Default 1. */
+  size?: number;
+}
+
+/** Reference piece area (mm^2) for mess counts: a ~35 x 35 mm piece. */
+export const MESS_REF_AREA_MM2 = 1200;
+
+/** Count scale for discrete mess features: area / ref for small pieces, sqrt(area / ref) for big ones. */
+export function messCountScale(areaMm2: number): number {
+  const r = Math.max(0, areaMm2) / MESS_REF_AREA_MM2;
+  return r <= 1 ? r : Math.sqrt(r);
+}
+
+/** Linear size factor (0.25..1) for extents of smears / squeeze-out on small pieces. */
+export function messSizeScale(areaMm2: number): number {
+  return Math.max(0.25, Math.min(1, Math.sqrt(Math.max(0, areaMm2) / MESS_REF_AREA_MM2)));
+}
+
+/** Stochastic rounding of an expected count (seeded). */
+export function countOf(rng: Rng, expected: number): number {
+  if (!(expected > 0)) return 0;
+  const n = Math.floor(expected);
+  return n + (rng.float() < expected - n ? 1 : 0);
 }
 
 /** Indices of outside cells hugging the edge (sd in (-1.2 cells, 0)). */
@@ -47,6 +80,50 @@ function pointOutside(f: GlueField, rng: Rng, edges: number[], d0: number, d1: n
   return [x + nx * d, y + ny * d, nx, ny];
 }
 
+/**
+ * Crumbs / pellets right at the piece edge (references 06: glue-stick "boogers" and rubbed-off
+ * rubber cement sit along the glue band edges, mostly half hidden under the piece). Only edge cells
+ * whose nearest inside cell has adhesive (`under` > 0.35) are used, so crumbs never appear where no
+ * glue reached the edge; the centre is placed `dMin..dMax` mm outside the edge (negative = under).
+ */
+function edgeCrumbs(
+  f: GlueField,
+  rng: Rng,
+  edges: number[],
+  n: number,
+  o: { dMin: number; dMax: number; rMin: number; rMax: number; elong: [number, number]; h: [number, number]; big?: number; glit?: number },
+): void {
+  if (!edges.length || n <= 0) return;
+  for (let i = 0, placed = 0; i < n * 25 && placed < n; i++) {
+    const k = edges[rng.int(0, edges.length - 1)];
+    const ni = f.nearestInside[k];
+    if (ni < 0 || f.under[ni] < 0.35) continue;
+    placed++;
+    const [x, y] = cellXY(f, k);
+    const [nx, ny] = outward(f, x, y);
+    // most crumbs sit right at the edge; a few a little further out (never more than dMax)
+    const t = rng.float();
+    const d = lerp(o.dMin, o.dMax, t * t);
+    let r = lerp(o.rMin, o.rMax, rng.float() ** 2);
+    if (o.big && rng.chance(o.big)) r *= 1.6;
+    // elongated along the edge (rolled / dragged along it); stamped at full resolution
+    const ang = Math.atan2(ny, nx) + Math.PI / 2 + rng.gauss() * 0.5;
+    f.stamps.push({
+      kind: 'blob',
+      cx: x + nx * d,
+      cy: y + ny * d,
+      rx: r * rng.range(o.elong[0], o.elong[1]),
+      ry: r,
+      angle: ang,
+      h: rng.range(o.h[0], o.h[1]),
+      surf: 1,
+      glit: o.glit ?? 0,
+      irr: 0.3,
+      seed: rng.int(0, 1 << 30),
+    });
+  }
+}
+
 /** Restrict an "inside" adhesive pattern P to the shape (R channel). */
 function writeUnder(f: GlueField, P: Float32Array, strength = 1): void {
   for (let k = 0; k < P.length; k++) {
@@ -60,11 +137,20 @@ function writeUnder(f: GlueField, P: Float32Array, strength = 1): void {
  * Squeeze-out bead hugging the outside of the edge, fed by the adhesive at the nearest edge point.
  * width(mm) = P_edge * widthMm * (0.4 .. 1.6 along the edge); height normalised to `hNorm` at full width.
  */
-function squeezeBead(f: GlueField, P: Float32Array, widthMm: number, opts: { seed: number; hNorm: number; surf?: number; glit?: number; lumpy?: number; minW?: number }): void {
+function squeezeBead(
+  f: GlueField,
+  P: Float32Array,
+  widthMm: number,
+  opts: { seed: number; hNorm: number; surf?: number; glit?: number; lumpy?: number; minW?: number; gate?: number },
+): void {
   if (widthMm <= 0.02) return;
   const maxW = widthMm * 1.8 + f.mm;
   const lumpy = opts.lumpy ?? 0.6;
   const minW = opts.minW ?? 0.12;
+  // gate < 1: only about that fraction of the perimeter oozes (segments of a few mm that taper
+  // out), whatever the glue under it; references 06: squeeze-out shows on 30-70 % of the edge
+  const gate = opts.gate ?? 1;
+  const gth = lerp(0.66, 0.34, clamp01(gate));
   for (let k = 0; k < f.sd.length; k++) {
     const sd = f.sd[k];
     if (sd >= 0 || sd < -maxW) continue;
@@ -75,7 +161,8 @@ function squeezeBead(f: GlueField, P: Float32Array, widthMm: number, opts: { see
     const [nx, ny] = cellXY(f, ni);
     const var1 = noise2(nx * 0.22, ny * 0.22, opts.seed);
     const var2 = noise2(nx * 0.9, ny * 0.9, opts.seed + 3);
-    const bw = pe * widthMm * (0.35 + 1.25 * var1 * (1 - lumpy * 0.5) + lumpy * 0.45 * var2);
+    let bw = pe * widthMm * (0.35 + 1.25 * var1 * (1 - lumpy * 0.5) + lumpy * 0.45 * var2);
+    if (gate < 1) bw *= smoothstep(gth - 0.07, gth + 0.07, noise2(nx * 0.14 + 31, ny * 0.14 - 17, opts.seed + 11));
     if (bw < minW) continue;
     const t = -sd / bw;
     if (t >= 1) continue;
@@ -109,34 +196,46 @@ function edgeLine(f: GlueField, P: Float32Array, strength: number, widthMm: numb
 export function paintGlueStick(f: GlueField, a: PaintArgs): void {
   const rng = new Rng(a.seed);
   const A = a.amount, M = a.mess;
+  const cnt = a.count ?? 1, sz = a.size ?? 1;
   const theta = f.axis + (rng.chance(0.25) ? Math.PI / 2 : 0) + rng.gauss() * 0.18;
   const c = Math.cos(theta), s = Math.sin(theta);
   // extent of the shape in the stroke frame
   let vmin = Infinity, vmax = -Infinity;
   const binMm = 1;
-  const inside: number[] = [];
-  for (let k = 0; k < f.inside.length; k++) if (f.inside[k]) inside.push(k);
-  if (!inside.length) return;
-  for (const k of inside) {
-    const [x, y] = cellXY(f, k);
-    const v = -x * s + y * c;
-    if (v < vmin) vmin = v;
-    if (v > vmax) vmax = v;
+  let nIn = 0;
+  for (let j = 0, k = 0; j < f.h; j++) {
+    const y = f.Y(j);
+    for (let i = 0; i < f.w; i++, k++) {
+      if (!f.inside[k]) continue;
+      nIn++;
+      const v = -f.X(i) * s + y * c;
+      if (v < vmin) vmin = v;
+      if (v > vmax) vmax = v;
+    }
   }
+  if (!nIn) return;
   const nb = Math.ceil((vmax - vmin) / binMm) + 1;
   const umin = new Float32Array(nb).fill(Infinity);
   const umax = new Float32Array(nb).fill(-Infinity);
-  for (const k of inside) {
-    const [x, y] = cellXY(f, k);
-    const u = x * c + y * s;
-    const b = Math.floor((-x * s + y * c - vmin) / binMm);
-    if (u < umin[b]) umin[b] = u;
-    if (u > umax[b]) umax[b] = u;
+  for (let j = 0, k = 0; j < f.h; j++) {
+    const y = f.Y(j);
+    for (let i = 0; i < f.w; i++, k++) {
+      if (!f.inside[k]) continue;
+      const x = f.X(i);
+      const u = x * c + y * s;
+      const b = Math.floor((-x * s + y * c - vmin) / binMm);
+      if (u < umin[b]) umin[b] = u;
+      if (u > umax[b]) umax[b] = u;
+    }
   }
-  const Ws = rng.range(15, 20);
+  // a narrow piece (a letter, a ribbon) gets a dab with the edge of the stick, not a full 15-20 mm
+  // swath that paints a wide band of card on both sides of it
+  const across = vmax - vmin;
+  const Ws = Math.min(rng.range(15, 20), Math.max(5, across * 1.05 + 1 + M * 5 * sz));
   const spacing = Ws * lerp(1.02, 0.58, A);
   // how far the outermost swaths reach past (or fall short of) the piece's sides
-  const reach = () => -(1 - A) * rng.range(0, 6) + M * rng.range(0, 9);
+  // (scaled with the piece: a letter gets a dab, not a 9 mm overshoot)
+  const reach = () => (-(1 - A) * rng.range(0, 6) + M * rng.range(0, 9)) * sz;
   const reachLo = reach();
   const reachHi = reach();
   const vStart = vmin - reachLo + Ws / 2;
@@ -166,11 +265,16 @@ export function paintGlueStick(f: GlueField, a: PaintArgs): void {
       if (umax[b] > hi) hi = umax[b];
     }
     if (!isFinite(lo)) continue;
-    const over = () => lerp(-6, 2.5, A) * rng.range(0.3, 1) + M * rng.range(0, 16);
+    const over = () => (lerp(-6, 2.5, A) * rng.range(0.3, 1) + M * rng.range(0, 16)) * sz;
     const o0 = over();
     const o1 = over();
     let u0 = lo - o0, u1 = hi + o1;
-    if (u1 - u0 < 3) continue;
+    if (u1 - u0 < 3) {
+      // tiny piece: one short dab over its middle
+      const mid = (lo + hi) / 2;
+      u0 = mid - 1.6;
+      u1 = mid + 1.6;
+    }
     const forward = rng.chance(0.5);
     if (!forward) [u0, u1] = [u1, u0];
     const th = theta + rng.gauss() * 0.035;
@@ -183,73 +287,127 @@ export function paintGlueStick(f: GlueField, a: PaintArgs): void {
       len: Math.abs(u1 - u0),
       half: Ws / 2,
       bow: rng.gauss() * 1.4,
-      tail: rng.range(3, 9),
+      tail: Math.min(Math.abs(u1 - u0) * 0.5, rng.range(3, 9)),
       seed: rng.int(0, 1 << 30),
       press: rng.range(0.75, 1),
     });
   }
   const dep = new Float32Array(f.sd.length);
   const dryness = (1 - A) * 0.22;
-  for (const L of lanes) {
-    // bbox of the lane
-    const ex = L.ox + L.dx * L.len, ey = L.oy + L.dy * L.len;
-    const r = L.half + 2;
-    const x0 = Math.min(L.ox, ex) - r, x1 = Math.max(L.ox, ex) + r;
-    const y0 = Math.min(L.oy, ey) - r, y1 = Math.max(L.oy, ey) + r;
-    f.box(x0, y0, x1, y1, (k, x, y) => {
-      const px = x - L.ox, py = y - L.oy;
-      const lu = px * L.dx + py * L.dy;
-      if (lu < -0.5 || lu > L.len + 0.5) return;
-      const tt = lu / L.len;
-      const lv = px * L.nx + py * L.ny - L.bow * 4 * tt * (1 - tt);
-      const half = L.half * (1 + 0.025 * (noise1(lu * 0.35, L.seed) - 0.5));
-      const av = Math.abs(lv);
-      if (av > half + 0.3) return;
-      // round leading edge of the stick, ragged trailing edge
-      const arc = (L.half - Math.sqrt(Math.max(0, L.half * L.half - lv * lv))) * 0.3;
-      if (lu < arc) return;
-      const e = smoothstep(half, half - 0.45, av);
-      const ridge = Math.exp(-(((half - 0.7 - av) / 0.45) ** 2)) * 0.35;
-      const st = 0.62 * noise2(lv * 1.5 + 11, lu * 0.035, L.seed) + 0.38 * noise2(lv * 4.2 - 7, lu * 0.07, L.seed + 1);
-      let d = 0.78 * L.press * e * (0.3 + 0.85 * smoothstep(0.22 + dryness, 0.62 + dryness, st)) * (1 + ridge);
-      // heavier deposit where the stick lands
-      d *= 1 + 0.55 * Math.exp(-(lu - arc) / 1.6);
-      // tail: thins out and breaks into streaks
-      const tStart = L.len - L.tail;
-      if (lu > tStart) {
-        const q = (lu - tStart) / L.tail;
-        d *= smoothstep(1.05, 0.55, q);
-        if (st < q * 0.85) d *= 0.12;
-      }
-      dep[k] = 1 - (1 - dep[k]) * (1 - clamp01(d));
-    });
-  }
+  for (const L of lanes) rasterLane(f, L, dep, dryness);
   // bond under the piece
   for (let k = 0; k < dep.length; k++) if (f.inside[k]) f.under[k] = smoothstep(0.1, 0.42, dep[k]);
   // visible smears on the card: only when the glue was swiped on the card itself (mess)
-  const vis = smoothstep(0, 0.35, M) * lerp(0.6, 1, A);
-  if (vis > 0) for (let k = 0; k < dep.length; k++) if (!f.inside[k]) f.surf[k] = Math.max(f.surf[k], dep[k] * vis);
+  const vis = smoothstep(0, 0.35, M) * lerp(0.6, 1, A) * lerp(0.55, 1, sz);
+  if (vis > 0) for (let k = 0; k < dep.length; k++) if (!f.inside[k] && dep[k] > 0) f.surf[k] = Math.max(f.surf[k], dep[k] * vis);
   // a slight line of glue pushed out from under the edge
   edgeLine(f, f.under, 0.18 + 0.3 * M, 0.25);
-  // lumps / crumbs ("glue boogers") at stroke starts and along smear edges
+  // crumbs ("glue boogers"): small pellets that rolled off the stick where a swath crossed the
+  // piece edge. They sit at the edge (centre <= ~1.2 mm out, often half under the paper), are
+  // small (0.4-1.2 mm, rarely ~2 mm) and rare; never loose on the card far from the piece.
   const edges = edgeCells(f);
-  const nLumps = Math.round(M * rng.range(3, 10) + A * rng.range(0, 2));
-  for (let i = 0; i < nLumps; i++) {
-    let x: number, y: number;
-    if (lanes.length && rng.chance(0.6)) {
-      const L = lanes[rng.int(0, lanes.length - 1)];
-      const lu = rng.chance(0.6) ? rng.range(0, 3) : L.len - rng.range(0, L.tail);
-      const lv = rng.range(-L.half, L.half);
-      x = L.ox + L.dx * lu + L.nx * lv;
-      y = L.oy + L.dy * lu + L.ny * lv;
-    } else {
-      const p = pointOutside(f, rng, edges, 0.2, 3);
-      if (!p) continue;
-      [x, y] = p;
+  edgeCrumbs(f, rng, edges, countOf(rng, M * (2.2 + 0.5 * A) * cnt), {
+    dMin: -0.25,
+    dMax: 1.15,
+    rMin: 0.2,
+    rMax: 0.55,
+    elong: [1, 1.6],
+    h: [0.5, 0.95],
+    big: 0.1,
+  });
+}
+
+/** Deposit of one glue-stick swath (scanline over its rotated rectangle). */
+function rasterLane(
+  f: GlueField,
+  L: { ox: number; oy: number; dx: number; dy: number; nx: number; ny: number; len: number; half: number; bow: number; tail: number; seed: number; press: number },
+  dep: Float32Array,
+  dryness: number,
+): void {
+  const mm = f.mm;
+  const R = L.half + 0.35 + Math.abs(L.bow);
+  // streak noise st(lv, lu) on a lattice (lv 0.2 mm, lu 2 mm): it varies slowly along the swath
+  const luStep = 2, lvStep = 0.2;
+  const lu0 = -1, lv0 = -R - 0.2;
+  const nLu = Math.ceil((L.len + 2) / luStep) + 2;
+  const nLv = Math.ceil((2 * R + 0.4) / lvStep) + 2;
+  const st = new Float32Array(nLu * nLv);
+  for (let u = 0; u < nLu; u++) {
+    const lu = lu0 + u * luStep;
+    for (let v = 0; v < nLv; v++) {
+      const lv = lv0 + v * lvStep;
+      st[u * nLv + v] = 0.62 * noise2(lv * 1.5 + 11, lu * 0.035, L.seed) + 0.38 * noise2(lv * 4.2 - 7, lu * 0.07, L.seed + 1);
     }
-    if (f.sdAt(x, y) > -0.1) continue;
-    const r = rng.range(0.2, 0.65);
-    f.dome(x, y, r * rng.range(1, 1.8), r, rng.range(0, Math.PI), rng.range(0.5, 1), 1, 0, 0.3, rng.int(0, 1e6));
+  }
+  // half-width wobble along the swath (0.5 mm lattice)
+  const nH = Math.ceil((L.len + 2) / 0.5) + 2;
+  const hw = new Float32Array(nH);
+  for (let i = 0; i < nH; i++) hw[i] = L.half * (1 + 0.025 * (noise1((-1 + i * 0.5) * 0.35, L.seed) - 0.5));
+  const ex = L.ox + L.dx * L.len, ey = L.oy + L.dy * L.len;
+  const j0 = Math.max(0, Math.floor((Math.min(L.oy, ey) - R - 1) / mm - 0.5));
+  const j1 = Math.min(f.h - 1, Math.ceil((Math.max(L.oy, ey) + R + 1) / mm - 0.5));
+  const tStart = L.len - L.tail;
+  for (let j = j0; j <= j1; j++) {
+    const py = (j + 0.5) * mm - L.oy;
+    // x range (relative to ox) of the slab |lv| <= R and the lane -0.5 <= lu <= len + 0.5
+    let xa = -Infinity, xb = Infinity;
+    if (Math.abs(L.nx) > 1e-9) {
+      const c1 = (-R - py * L.ny) / L.nx, c2 = (R - py * L.ny) / L.nx;
+      xa = Math.max(xa, Math.min(c1, c2));
+      xb = Math.min(xb, Math.max(c1, c2));
+    } else if (Math.abs(py * L.ny) > R) continue;
+    if (Math.abs(L.dx) > 1e-9) {
+      const c1 = (-0.5 - py * L.dy) / L.dx, c2 = (L.len + 0.5 - py * L.dy) / L.dx;
+      xa = Math.max(xa, Math.min(c1, c2));
+      xb = Math.min(xb, Math.max(c1, c2));
+    } else {
+      const lu = py * L.dy;
+      if (lu < -0.5 || lu > L.len + 0.5) continue;
+    }
+    if (!(xa <= xb)) continue;
+    const i0 = Math.max(0, Math.floor((xa + L.ox) / mm - 0.5));
+    const i1 = Math.min(f.w - 1, Math.ceil((xb + L.ox) / mm - 0.5));
+    const row = j * f.w;
+    for (let i = i0; i <= i1; i++) {
+      const px = (i + 0.5) * mm - L.ox;
+      const lu = px * L.dx + py * L.dy;
+      if (lu < -0.5 || lu > L.len + 0.5) continue;
+      const tt = lu / L.len;
+      const lv = px * L.nx + py * L.ny - L.bow * 4 * tt * (1 - tt);
+      const av = lv < 0 ? -lv : lv;
+      // half-width (lattice lookup)
+      const hf = (lu + 1) / 0.5;
+      const hi = Math.max(0, Math.min(nH - 2, Math.floor(hf)));
+      const half = hw[hi] + (hw[hi + 1] - hw[hi]) * Math.min(1, Math.max(0, hf - hi));
+      if (av > half + 0.3) continue;
+      // round leading edge of the stick, ragged trailing edge
+      let arc = 0;
+      if (lu < L.half * 0.31) arc = (L.half - Math.sqrt(Math.max(0, L.half * L.half - lv * lv))) * 0.3;
+      if (lu < arc) continue;
+      const e = smoothstep(half, half - 0.45, av);
+      const rd = (half - 0.7 - av) / 0.45;
+      const ridge = rd * rd < 9 ? Math.exp(-rd * rd) * 0.35 : 0;
+      // streak noise (bilinear lattice lookup)
+      const fu = (lu - lu0) / luStep, fv = (lv - lv0) / lvStep;
+      const ui = Math.max(0, Math.min(nLu - 2, Math.floor(fu))), vi = Math.max(0, Math.min(nLv - 2, Math.floor(fv)));
+      const tu = Math.min(1, Math.max(0, fu - ui)), tv = Math.min(1, Math.max(0, fv - vi));
+      const q = ui * nLv + vi;
+      const sa = st[q] + (st[q + 1] - st[q]) * tv;
+      const sb = st[q + nLv] + (st[q + nLv + 1] - st[q + nLv]) * tv;
+      const stv = sa + (sb - sa) * tu;
+      let d = 0.78 * L.press * e * (0.3 + 0.85 * smoothstep(0.22 + dryness, 0.62 + dryness, stv)) * (1 + ridge);
+      // heavier deposit where the stick lands
+      const la = (lu - arc) / 1.6;
+      if (la < 7) d *= 1 + 0.55 * Math.exp(-la);
+      // tail: thins out and breaks into streaks
+      if (lu > tStart && L.tail > 0) {
+        const qq = (lu - tStart) / L.tail;
+        d *= smoothstep(1.05, 0.55, qq);
+        if (stv < qq * 0.85) d *= 0.12;
+      }
+      const k = row + i;
+      dep[k] = 1 - (1 - dep[k]) * (1 - clamp01(d));
+    }
   }
 }
 
@@ -327,52 +485,77 @@ function wetPatches(f: GlueField, rng: Rng, A: number, M: number, pattern: PvaPa
     }
   } else {
     // puddle spread with a finger/brush over most of the back
+    const N1 = f.lowNoise(0.08, seed, 3);
+    const N2 = f.lowNoise(0.3, seed + 1, 1);
     for (let k = 0; k < P.length; k++) {
       const sd = f.sd[k];
       if (sd < -3) continue;
-      const [x, y] = cellXY(f, k);
-      const margin = lerp(4, -0.8, M) * (0.4 + 1.2 * fbm2(x * 0.08, y * 0.08, seed, 3)) - 0.5 + (1 - A) * 3;
-      const v = smoothstep(margin - 0.7, margin + 0.7, sd) * (0.75 + 0.25 * noise2(x * 0.3, y * 0.3, seed + 1));
+      const margin = lerp(4, -0.8, M) * (0.4 + 1.2 * N1[k]) - 0.5 + (1 - A) * 3;
+      const v = smoothstep(margin - 0.7, margin + 0.7, sd) * (0.75 + 0.25 * N2[k]);
       if (v > P[k]) P[k] = v;
     }
   }
   return P;
 }
 
+const DISC_NT = 64;
+
 function paintDisc(f: GlueField, P: Float32Array, cx: number, cy: number, r: number, soft: number, irr: number, seed: number): void {
   const R = r * (1 + irr) + soft;
+  const rin = r * (1 - irr) - soft * 0.5;
+  const R2 = R * R, rin2 = rin > 0 ? rin * rin : -1;
+  // irregular outline radius by angle (table: the outline noise is smooth in the angle)
+  const tab = new Float32Array(DISC_NT + 1);
+  for (let i = 0; i <= DISC_NT; i++) {
+    const a = (i / DISC_NT) * 2 * Math.PI - Math.PI;
+    tab[i] = r * (1 + irr * (noise2(Math.cos(a) * 1.6 + 4, Math.sin(a) * 1.6 + 4, seed) * 2 - 1));
+  }
+  const s0 = soft * 0.5;
+  const kA = DISC_NT / (2 * Math.PI);
   f.box(cx - R, cy - R, cx + R, cy + R, (k, x, y) => {
     const dx = x - cx, dy = y - cy;
-    const d = Math.hypot(dx, dy);
-    const ang = Math.atan2(dy, dx);
-    const rr = r * (1 + irr * (noise2(Math.cos(ang) * 1.6 + 4, Math.sin(ang) * 1.6 + 4, seed) * 2 - 1));
-    const v = smoothstep(rr + soft * 0.5, rr - soft * 0.5, d);
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= R2) return;
+    let v: number;
+    if (d2 <= rin2) v = 1;
+    else {
+      const t = (Math.atan2(dy, dx) + Math.PI) * kA;
+      const ti = Math.min(DISC_NT - 1, t | 0);
+      const rr = tab[ti] + (tab[ti + 1] - tab[ti]) * (t - ti);
+      v = smoothstep(rr + s0, rr - s0, Math.sqrt(d2));
+    }
     if (v > P[k]) P[k] = v;
   });
 }
 
 function paintCapsule(f: GlueField, P: Float32Array, ax: number, ay: number, bx: number, by: number, r: number, soft: number): void {
   const R = r + soft;
+  const R2 = R * R;
   const vx = bx - ax, vy = by - ay;
   const L2 = vx * vx + vy * vy || 1e-9;
+  const s0 = soft * 0.5;
+  const in2 = r - s0 > 0 ? (r - s0) * (r - s0) : -1;
   f.box(Math.min(ax, bx) - R, Math.min(ay, by) - R, Math.max(ax, bx) + R, Math.max(ay, by) + R, (k, x, y) => {
+    if (P[k] >= 1) return;
     let t = ((x - ax) * vx + (y - ay) * vy) / L2;
     t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const d = Math.hypot(x - ax - vx * t, y - ay - vy * t);
-    const v = smoothstep(r + soft * 0.5, r - soft * 0.5, d);
+    const dx = x - ax - vx * t, dy = y - ay - vy * t;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= R2) return;
+    const v = d2 <= in2 ? 1 : smoothstep(r + s0, r - s0, Math.sqrt(d2));
     if (v > P[k]) P[k] = v;
   });
 }
 
 /** Smudges: thin wiped films with drag streaks near the edge. */
-function smudges(f: GlueField, rng: Rng, edges: number[], count: number, strength: number): void {
+function smudges(f: GlueField, rng: Rng, edges: number[], count: number, strength: number, sz: number): void {
   for (let i = 0; i < count; i++) {
-    const p = pointOutside(f, rng, edges, -1, 4);
+    const p = pointOutside(f, rng, edges, -1, 4 * sz);
     if (!p) continue;
     const [x, y, nx, ny] = p;
     // wiped along the edge tangent mostly
     const ang = Math.atan2(ny, nx) + Math.PI / 2 + rng.gauss() * 0.5;
-    const rx = rng.range(4, 12), ry = rng.range(1.5, 4);
+    const rx = rng.range(4, 12) * lerp(0.5, 1, sz), ry = rng.range(1.5, 4) * lerp(0.6, 1, sz);
     const ca = Math.cos(ang), sa = Math.sin(ang);
     const seed = rng.int(0, 1 << 30);
     const st = strength * rng.range(0.5, 1);
@@ -402,9 +585,9 @@ function fingerprints(f: GlueField, rng: Rng, edges: number[], count: number, st
   }
 }
 
-function drops(f: GlueField, rng: Rng, edges: number[], count: number, r0: number, r1: number, h: number, glit = 0): void {
+function drops(f: GlueField, rng: Rng, edges: number[], count: number, r0: number, r1: number, h: number, glit = 0, dMax = 9): void {
   for (let i = 0; i < count; i++) {
-    const p = pointOutside(f, rng, edges, r1 * 0.6, 9);
+    const p = pointOutside(f, rng, edges, r1 * 0.6, Math.max(r1 * 0.6 + 0.2, dMax));
     if (!p) continue;
     const r = rng.range(r0, r1);
     f.dome(p[0], p[1], r * rng.range(1, 1.5), r, rng.range(0, Math.PI), h * rng.range(0.6, 1), 1, glit, 0.18, rng.int(0, 1 << 30));
@@ -423,13 +606,16 @@ export function spreadPatches(f: GlueField, P: Float32Array, radiusMm: number, s
   for (let k = 0; k < n; k++) if (P[k] > 0.5) { feat[k] = 1; any = true; }
   if (!any) return P;
   const { dist2 } = edt(feat, f.w, f.h);
+  const N = f.lowNoise(0.09, seed, 3);
+  const maxR = radiusMm * 1.55;
+  const maxD2 = (maxR / f.mm) ** 2;
   const out = new Float32Array(n);
   for (let k = 0; k < n; k++) {
     let v = P[k];
-    if (v < 1 && dist2[k] > 0) {
-      const d = Math.sqrt(dist2[k]) * f.mm;
-      const [x, y] = cellXY(f, k);
-      const rad = radiusMm * (0.45 + 1.1 * fbm2(x * 0.09, y * 0.09, seed, 3));
+    const d2 = dist2[k];
+    if (v < 1 && d2 > 0 && d2 < maxD2) {
+      const d = Math.sqrt(d2) * f.mm;
+      const rad = radiusMm * (0.45 + 1.1 * N[k]);
       v = Math.max(v, 0.8 * smoothstep(rad, rad * 0.55, d));
     }
     out[k] = v;
@@ -440,21 +626,23 @@ export function spreadPatches(f: GlueField, P: Float32Array, radiusMm: number, s
 export function paintPva(f: GlueField, a: PaintArgs): void {
   const rng = new Rng(a.seed);
   const A = a.amount, M = a.mess;
+  const cnt = a.count ?? 1, sz = a.size ?? 1;
   const r = rng.float();
   const pattern: PvaPattern = r < 0.4 ? 'dots' : r < 0.65 ? 'zigzag' : r < 0.85 ? 'outline' : 'puddle';
-  const P0 = wetPatches(f, rng, A, M, pattern);
+  const P0 = wetPatches(f, rng, A, M, pattern, lerp(0.45, 1, sz));
   // more glue (and a heavier press) spreads further towards the edges
-  const P = spreadPatches(f, P0, lerp(0.8, 4.5, A) * lerp(0.6, 1.5, M), rng.int(0, 1 << 30));
+  const P = spreadPatches(f, P0, lerp(0.8, 4.5, A) * lerp(0.6, 1.5, M) * lerp(0.6, 1, sz), rng.int(0, 1 << 30));
   writeUnder(f, P);
   const porous = a.paper.inkAbsorption;
   // squeeze-out bead: glue pushed out where the spread patch meets the edge
-  const bw = lerp(0.18, 2.3, M) * lerp(0.7, 1.2, A) * (1 - 0.35 * porous);
+  // (a small piece gets a small dot of glue: a narrower bead)
+  const bw = lerp(0.18, 2.3, M) * lerp(0.7, 1.2, A) * (1 - 0.35 * porous) * lerp(0.55, 1, sz);
   squeezeBead(f, P, bw, { seed: rng.int(0, 1 << 30), hNorm: lerp(0.35, 1, M), lumpy: 0.3, minW: 0.12 });
   edgeLine(f, P, 0.25 * (0.3 + M), 0.2);
   const edges = edgeCells(f);
-  smudges(f, rng, edges, Math.round(M * rng.range(0.5, 3.5)), 0.45);
-  if (M > 0.4) fingerprints(f, rng, edges, rng.int(0, Math.round(M * 2.4)), 0.5);
-  drops(f, rng, edges, Math.round(M * rng.range(0, 4)), 0.5, 1.6, 0.7);
+  smudges(f, rng, edges, countOf(rng, M * rng.range(0.5, 3.5) * cnt), 0.45, sz);
+  if (M > 0.4) fingerprints(f, rng, edges, countOf(rng, rng.float() * M * 2.4 * cnt), 0.5);
+  drops(f, rng, edges, countOf(rng, M * rng.range(0, 4) * cnt), 0.5, 1.6, 0.7, 0, lerp(2.5, 9, sz));
 }
 
 // ---------------------------------------------------------------------------
@@ -464,46 +652,49 @@ export function paintPva(f: GlueField, a: PaintArgs): void {
 export function paintRubberCement(f: GlueField, a: PaintArgs): void {
   const rng = new Rng(a.seed);
   const A = a.amount, M = a.mess;
+  const cnt = a.count ?? 1, sz = a.size ?? 1;
   const seed = rng.int(0, 1 << 30);
   // brushed-on even coat; low amounts leave brushy patches
   const bang = rng.range(0, Math.PI);
   const bc = Math.cos(bang), bs = Math.sin(bang);
+  const N1 = f.lowNoise(0.06, seed + 1, 3);
   for (let k = 0; k < f.sd.length; k++) {
     if (!f.inside[k]) continue;
     const [x, y] = cellXY(f, k);
     const brush = noise2((-x * bs + y * bc) * 0.18, (x * bc + y * bs) * 0.03, seed);
-    const v = fbm2(x * 0.06, y * 0.06, seed + 1, 3) * 0.5 + brush * 0.5 + A * 0.9 - 0.25;
+    const v = N1[k] * 0.5 + brush * 0.5 + A * 0.9 - 0.25;
     f.under[k] = smoothstep(0.15, 0.4, v);
   }
   // excess film around the edge (amber, rubbery), irregular outline
   const filmVis = smoothstep(0, 0.3, M);
   if (filmVis > 0) {
-    const maxW = M * 6 + 1;
+    const maxW = (M * 6 + 1) * lerp(0.5, 1, sz);
+    const N2 = f.lowNoise(0.1, seed + 2, 3);
+    const N4 = f.lowNoise(0.5, seed + 4, 2);
     for (let k = 0; k < f.sd.length; k++) {
       const sd = f.sd[k];
       if (sd >= 0 || sd < -maxW) continue;
       const ni = f.nearestInside[k];
       if (ni < 0) continue;
-      const [nx, ny] = cellXY(f, ni);
-      const bandW = M * (0.6 + 5 * fbm2(nx * 0.1, ny * 0.1, seed + 2, 3) ** 1.5);
+      const bandW = M * (0.6 + 5 * N2[ni] ** 1.5) * lerp(0.5, 1, sz);
       const d = -sd;
       if (d > bandW) continue;
       const [x, y] = cellXY(f, k);
       const streak = noise2((-x * bs + y * bc) * 1.4, (x * bc + y * bs) * 0.1, seed + 3);
-      const v = filmVis * f.under[ni] * (0.45 + 0.35 * fbm2(x * 0.5, y * 0.5, seed + 4, 2) + 0.2 * streak) * smoothstep(bandW, bandW - 0.5, d);
+      const v = filmVis * f.under[ni] * (0.45 + 0.35 * N4[k] + 0.2 * streak) * smoothstep(bandW, bandW - 0.5, d);
       if (v > f.surf[k]) f.surf[k] = v;
     }
   }
-  // rolled crumbs where excess was rubbed off
+  // rolled crumbs where excess was rubbed off: small, along the film band, close to the edge
   const edges = edgeCells(f);
-  const n = Math.round(M * rng.range(10, 28) + (M > 0.08 ? 2 : 0));
-  for (let i = 0; i < n; i++) {
-    const p = pointOutside(f, rng, edges, 0.2, lerp(2, 8, M));
-    if (!p) continue;
-    const len = rng.range(0.35, 1.4);
-    const wid = rng.range(0.16, 0.36);
-    f.dome(p[0], p[1], len, wid, rng.range(0, Math.PI), rng.range(0.55, 1), 1, 0, 0.25, rng.int(0, 1 << 30));
-  }
+  edgeCrumbs(f, rng, edges, countOf(rng, (M * 9 + (M > 0.08 ? 1 : 0)) * cnt), {
+    dMin: 0.1,
+    dMax: lerp(1.2, 3, M) * lerp(0.6, 1, sz),
+    rMin: 0.13,
+    rMax: 0.3,
+    elong: [1.8, 3.6],
+    h: [0.55, 1],
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -513,35 +704,41 @@ export function paintRubberCement(f: GlueField, a: PaintArgs): void {
 export function paintSpray(f: GlueField, a: PaintArgs): void {
   const rng = new Rng(a.seed);
   const A = a.amount, M = a.mess;
+  const cnt = a.count ?? 1;
   const seed = rng.int(0, 1 << 30);
-  for (let k = 0; k < f.sd.length; k++) {
-    if (!f.inside[k]) continue;
-    const [x, y] = cellXY(f, k);
-    f.under[k] = smoothstep(0.05, 0.35, A + (fbm2(x * 0.04, y * 0.04, seed, 3) - 0.5) * 0.6);
+  // a full coat unless very little was sprayed: skip the noise when it cannot matter
+  if (A - 0.3 >= 0.35) {
+    for (let k = 0; k < f.sd.length; k++) if (f.inside[k]) f.under[k] = 1;
+  } else {
+    const N = f.lowNoise(0.04, seed, 3);
+    for (let k = 0; k < f.sd.length; k++) if (f.inside[k]) f.under[k] = smoothstep(0.05, 0.35, A + (N[k] - 0.5) * 0.6);
   }
   const dens = smoothstep(0, 0.25, M) * lerp(0.55, 1, A);
   if (dens <= 0) return;
   const lambda = 2 + 9 * M;
   const phi = rng.range(0, Math.PI * 2);
   const bias = rng.range(0.4, 0.85);
+  const N = f.lowNoise(0.14, seed + 1, 3);
+  // beyond ~6 decay lengths the density is < 0.3 %
+  const far = lambda * (1 + bias) * 6;
   for (let k = 0; k < f.sd.length; k++) {
     const sd = f.sd[k];
-    if (sd >= 0) continue;
+    if (sd >= 0 || sd < -far) continue;
     const [x, y] = cellXY(f, k);
     const ang = Math.atan2(y - f.cy, x - f.cx);
     const dir = 1 + bias * Math.cos(ang - phi);
     const d = -sd / (lambda * dir * 0.5 + lambda * 0.5);
-    const v = dens * Math.exp(-d) * (0.7 + 0.6 * fbm2(x * 0.14, y * 0.14, seed + 1, 3)) * smoothstep(0, 0.25, -sd);
+    const v = dens * Math.exp(-d) * (0.7 + 0.6 * N[k]) * smoothstep(0, 0.25, -sd);
     if (v > f.surf[k]) f.surf[k] = clamp01(v);
   }
   // occasional spitting droplets
   const edges = edgeCells(f);
-  const n = Math.round(M * rng.range(2, 9));
+  const n = countOf(rng, M * rng.range(2, 9) * cnt);
   for (let i = 0; i < n; i++) {
     const p = pointOutside(f, rng, edges, 0.5, lambda * 1.5);
     if (!p) continue;
     const r = rng.range(0.12, 0.4);
-    f.dome(p[0], p[1], r, r, 0, rng.range(0.4, 0.8), 1, 0);
+    f.stamps.push({ kind: 'blob', cx: p[0], cy: p[1], rx: r, ry: r * rng.range(0.8, 1), angle: rng.range(0, Math.PI), h: rng.range(0.4, 0.8), surf: 1, glit: 0, irr: 0.15, seed: rng.int(0, 1 << 30) });
   }
 }
 
@@ -552,23 +749,33 @@ export function paintSpray(f: GlueField, a: PaintArgs): void {
 export function paintGlitterGlue(f: GlueField, a: PaintArgs): void {
   const rng = new Rng(a.seed);
   const A = a.amount, M = a.mess;
+  const cnt = a.count ?? 1, sz = a.size ?? 1;
   const pattern: PvaPattern = rng.chance(0.55) ? 'zigzag' : 'dots';
-  const P0 = wetPatches(f, rng, A, M, pattern, 0.7);
-  const P = spreadPatches(f, P0, lerp(0.5, 3, A) * lerp(0.6, 1.4, M), rng.int(0, 1 << 30));
+  // narrow pieces (letter strokes, ribbons): the glue spread from a line down the middle reaches both
+  // edges everywhere, which outlined every letter in a thick continuous glitter rim. Less spread and
+  // a thinner bead where the piece is narrow.
+  const nar = Math.min(1, Math.max(0.35, f.maxInsideSd / 5));
+  const P0 = wetPatches(f, rng, A, M, pattern, 0.7 * lerp(0.5, 1, sz));
+  const P = spreadPatches(f, P0, lerp(0.5, 3, A) * lerp(0.6, 1.4, M) * lerp(0.6, 1, sz) * lerp(0.5, 1, nar), rng.int(0, 1 << 30));
   writeUnder(f, P);
-  const bw = lerp(0.1, 2.6, M) * lerp(0.7, 1.15, A);
-  squeezeBead(f, P, bw, { seed: rng.int(0, 1 << 30), hNorm: lerp(0.4, 1, M), glit: 1, lumpy: 0.8, minW: 0.25 });
+  const bw = lerp(0.1, 2.6, M) * lerp(0.7, 1.15, A) * lerp(0.55, 1, sz) * nar;
+  // narrow pieces: the bead breaks up into segments on part of the outline (a word must not come
+  // out with every letter outlined in a continuous glitter rim)
+  const gate = nar >= 1 ? 1 : lerp(0.4, 1, (nar - 0.35) / 0.65);
+  squeezeBead(f, P, bw, { seed: rng.int(0, 1 << 30), hNorm: lerp(0.4, 1, M), glit: 1, lumpy: 0.8, minW: 0.25, gate });
   const edges = edgeCells(f);
-  drops(f, rng, edges, Math.round(M * rng.range(1, 5)), 0.6, 1.8, 0.9, 1);
-  // stray glitter flakes everywhere nearby (glitter gets everywhere)
-  const stray = M * 0.22;
-  if (stray > 0.01) {
+  // a few gel blobs that stayed attached to the bead (not loose dots on the card: those read as confetti)
+  drops(f, rng, edges, countOf(rng, M * rng.range(0.5, 2.5) * cnt), 0.45, 1.1, 0.85, 1, lerp(0.8, 2.2, M) * lerp(0.6, 1, sz) + bw * 0.6);
+  // stray flakes: glitter gets everywhere, but as sparse single specks fading out within a few mm
+  const stray = M * 0.14 * Math.min(1, Math.sqrt(cnt));
+  if (stray > 0.008) {
     const seed = rng.int(0, 1 << 30);
+    const N = f.lowNoise(0.12, seed, 3);
+    const reachMm = lerp(2, 4.5, M) * lerp(0.6, 1, sz);
     for (let k = 0; k < f.sd.length; k++) {
       const sd = f.sd[k];
-      if (sd >= 0 || sd < -12) continue;
-      const [x, y] = cellXY(f, k);
-      const v = stray * Math.exp(sd / 5) * smoothstep(0.45, 0.8, fbm2(x * 0.12, y * 0.12, seed, 3));
+      if (sd >= 0 || sd < -reachMm * 4) continue;
+      const v = stray * Math.exp(sd / reachMm) * smoothstep(0.3, 0.7, N[k]);
       if (v > f.glit[k]) f.glit[k] = v;
     }
   }
@@ -581,6 +788,7 @@ export function paintGlitterGlue(f: GlueField, a: PaintArgs): void {
 export function paintHotGlue(f: GlueField, a: PaintArgs): void {
   const rng = new Rng(a.seed);
   const A = a.amount, M = a.mess;
+  const cnt = a.count ?? 1, sz = a.size ?? 1;
   const P = new Float32Array(f.sd.length);
   const seed = rng.int(0, 1 << 30);
   const nBlobs = Math.max(1, Math.min(8, Math.round((f.area / 700) * lerp(0.6, 1.4, A) + rng.range(0.5, 1.5))));
@@ -588,7 +796,7 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
   for (let tries = 0; placed.length < nBlobs && tries < nBlobs * 30; tries++) {
     const x = lerp(f.minX, f.maxX, rng.float());
     const y = lerp(f.minY, f.maxY, rng.float());
-    const r = rng.range(3.5, 7) * lerp(0.75, 1.2, A);
+    const r = rng.range(3.5, 7) * lerp(0.75, 1.2, A) * lerp(0.45, 1, sz);
     const sd = f.sdAt(x, y);
     if (sd < r * lerp(0.9, -0.15, M)) continue;
     if (placed.some(([px, py]) => Math.hypot(px - x, py - y) < r * 1.6)) continue;
@@ -600,19 +808,20 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
     paintDisc(f, P, f.cx, f.cy, Math.max(1.5, Math.min(5, f.maxInsideSd)), 0.5, 0.25, seed);
   }
   writeUnder(f, P);
-  const bw = lerp(0.3, 3, M) * lerp(0.75, 1.2, A);
+  const bw = lerp(0.3, 3, M) * lerp(0.75, 1.2, A) * lerp(0.55, 1, sz);
   squeezeBead(f, P, bw, { seed: seed + 1, hNorm: 1, lumpy: 1, minW: 0.35 });
   const edges = edgeCells(f);
-  drops(f, rng, edges, Math.round(M * rng.range(0.5, 3.5)), 0.8, 2.2, 1);
+  drops(f, rng, edges, countOf(rng, M * rng.range(0.5, 3.5) * cnt), 0.8, 2.2, 1, 0, lerp(3, 9, sz));
   // cobweb strings
-  const nStr = Math.round(M * rng.range(1, 6)) + (M > 0.15 ? 1 : 0);
+  const nStr = countOf(rng, (M * rng.range(1, 6) + (M > 0.15 ? 1 : 0)) * cnt);
   for (let i = 0; i < nStr; i++) {
     const p = pointOutside(f, rng, edges, 0.1, 1.5);
     if (!p) continue;
-    let [x, y, nx, ny] = p;
+    let [x, y] = p;
+    const [, , nx, ny] = p;
     let ang = Math.atan2(ny, nx) + rng.gauss() * 0.7;
     let curv = rng.gauss() * 0.06;
-    const len = rng.range(8, 38);
+    const len = rng.range(8, 38) * lerp(0.5, 1, sz);
     const pts: [number, number][] = [[x, y]];
     const step = 0.6;
     for (let t = 0; t < len; t += step) {
@@ -633,9 +842,62 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
 // Foam pads
 // ---------------------------------------------------------------------------
 
+/**
+ * Stamp one foam pad (square of foam tape) into the field: R under the piece, G/B where it sticks
+ * out. Die-cut pads have rounded corners; hand-cut ones (snipped off a foam strip with scissors) are
+ * a little skewed with sharper corners. Cut edges are slightly ragged (crushed foam cells).
+ */
+export function stampFoamPad(
+  f: GlueField,
+  x: number,
+  y: number,
+  size: number,
+  ang: number,
+  o: { handCut: boolean; seed: number; aspect?: number; skew?: number; onlyOutside?: boolean },
+): void {
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  const hx = (size / 2) * (o.aspect ?? 1), hy = size / 2 / (o.aspect ?? 1);
+  const skew = o.skew ?? 0;
+  const rc = o.handCut ? 0.25 : Math.min(1.1, size * 0.14);
+  const R = Math.max(hx, hy) * 1.5 + 0.5;
+  const sd = o.seed;
+  f.box(x - R, y - R, x + R, y + R, (k, X, Y) => {
+    const dx = X - x, dy = Y - y;
+    let u = dx * ca + dy * sa;
+    const v = -dx * sa + dy * ca;
+    u -= v * skew;
+    const au = Math.abs(u), av = Math.abs(v);
+    // rounded rectangle distance
+    const qx = Math.max(au - hx + rc, 0), qy = Math.max(av - hy + rc, 0);
+    let d = Math.hypot(qx, qy) + Math.min(Math.max(au - hx + rc, av - hy + rc), 0) - rc;
+    if (d > 0.6) return;
+    // ragged cut: crushed cells and scissor nicks
+    d += (noise2(X * 2.6, Y * 2.6, sd) - 0.5) * 0.12 + (o.handCut ? (noise2(X * 0.7, Y * 0.7, sd + 1) - 0.5) * 0.12 : 0);
+    const cov = smoothstep(0.1, -0.1, d);
+    if (cov <= 0) return;
+    if (f.inside[k] && !o.onlyOutside) {
+      if (cov > f.under[k]) f.under[k] = cov;
+    } else if (!f.inside[k]) {
+      // the part of a pad sticking out from under the piece: flat top, slightly rounded cut edge
+      if (cov > f.surf[k]) f.surf[k] = cov;
+      const h = smoothstep(0.18, -0.4, d);
+      if (h > f.height[k]) f.height[k] = h;
+    }
+  });
+}
+
 export function paintFoamPads(f: GlueField, a: PaintArgs): void {
   const rng = new Rng(a.seed);
-  const A = a.amount, M = a.mess;
+  const A = a.amount;
+  const cnt = a.count ?? 1;
+  // Only a sloppy crafter lets pads stick out, and on small pieces (letters) it is rarer still:
+  // a word should not show a white pad under every letter. The chance is proportional to the area
+  // (count scale): a sloppy letter's pads stick out further than a big piece's (a standard pad is
+  // wider than a letter stroke), so a word of N letters should get about one sloppy piece, like a
+  // single piece of the same total area (with cnt * 2.5 a word showed 3-4x the pads).
+  const sloppy = rng.chance(Math.min(1, a.mess * 1.6 * Math.min(1, cnt)));
+  const M = sloppy ? a.mess : a.mess * 0.1;
+  const handCut = rng.chance(0.45);
   const big = Math.max(f.maxX - f.minX, f.maxY - f.minY);
   // a careful crafter cuts the pads down to fit a thin strip (ribbon, trunk); a messy one doesn't bother
   const r = f.maxInsideSd;
@@ -681,26 +943,11 @@ export function paintFoamPads(f: GlueField, a: PaintArgs): void {
     pads.push([x, y, theta]);
   }
   for (const [x, y, ang] of pads) {
-    const sz = size * rng.range(0.92, 1.08);
-    const ca = Math.cos(ang), sa = Math.sin(ang);
-    const R = sz;
-    f.box(x - R, y - R, x + R, y + R, (k, X, Y) => {
-      const dx = X - x, dy = Y - y;
-      const u = Math.abs(dx * ca + dy * sa);
-      const v = Math.abs(-dx * sa + dy * ca);
-      // rounded square
-      const qx = Math.max(u - sz / 2 + 0.6, 0), qy = Math.max(v - sz / 2 + 0.6, 0);
-      const d = Math.hypot(qx, qy) + Math.min(Math.max(u - sz / 2 + 0.6, v - sz / 2 + 0.6), 0) - 0.6;
-      const cov = smoothstep(0.12, -0.12, d);
-      if (cov <= 0) return;
-      if (f.inside[k]) {
-        if (cov > f.under[k]) f.under[k] = cov;
-      } else {
-        // the part of a pad sticking out from under the piece
-        if (cov > f.surf[k]) f.surf[k] = cov;
-        const h = smoothstep(0.25, -0.35, d);
-        if (h > f.height[k]) f.height[k] = h;
-      }
+    stampFoamPad(f, x, y, size * rng.range(0.92, 1.08), ang, {
+      handCut,
+      seed: rng.int(0, 1 << 30),
+      aspect: handCut ? rng.range(0.88, 1.12) : 1,
+      skew: handCut ? rng.gauss() * 0.06 : 0,
     });
   }
 }

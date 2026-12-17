@@ -6,10 +6,14 @@
  *   tape-corners automatic tape corners in every style (clear / masking / washi)
  *   glue-brush   painted glue layers (GlueLayer strokes) of every glue type
  *   glue-card    a small composed card mixing glues and tapes
+ *   glue-demo    replica of the editor's demo card (ui/panels/demo.ts); &tseed=<n> fixes the tape,
+ *                &tdebug=<n> tape debug views, &across=<slope> tape stiffness across the width
+ *   glue-perf    GPU cost of a busy card; &warm=1 runs Renderer.warmUp() (glue programs) first
+ *   glue-word    multi-piece lettering vs one piece of the same size (mess scaling)
  * Common params: scale, bg (construction|printer|kraft|cardstock), bgc (#hex), style.
  */
 import type { SceneFn } from '../main';
-import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
+import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, fitLetteringSize } from '../../model/factory';
 import { getPaperType } from '../../model/papers';
 import type { GlueTypeId, Layer, LookOverrides, PaperTypeId, Project, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { ornamentPhoto, treePhoto } from '../testImages';
@@ -31,8 +35,10 @@ function num(params: URLSearchParams, k: string, d: number): number {
 }
 
 function card(params: URLSearchParams, wMm: number, hMm: number, id: string): Project {
-  // &tdebug=1..4: tape height-model debug views (see tapeFS TAPE_DEBUG)
+  // &tdebug=1..12: tape height-model debug views (see the end of tapeFS, TAPE_DEBUG)
   (globalThis as { __glueTapeDebug?: number }).__glueTapeDebug = num(params, 'tdebug', 0);
+  // &across=<slope>: tape tent stiffness across the width (debug; 10 = no stiffness)
+  (globalThis as { __glueTentAcross?: number }).__glueTentAcross = params.get('across') ? num(params, 'across', 0.06) : undefined;
   const p = createProject({ styleId: params.get('style') ?? 'kindergarten' });
   p.canvas = { widthPx: mm(wMm), heightPx: mm(hMm), dpi: DPI, presetId: 'custom' };
   p.id = `scene_glue_${id}`;
@@ -117,6 +123,24 @@ export const scenes: Record<string, SceneFn> = {
         p.layers.push(t);
         out.push({ label: `${k} ${c}${c === 2 ? ' (over raised piece)' : ''}`, project: p });
       }
+      if (params.get('along')) {
+        // tape laid lengthwise along the top edge of a raised piece (&along=<elevation mm>): half on
+        // the piece, half pressed down onto the card
+        const p = card(params, 64, 44, `tape_${k}_along`);
+        const base = shapePiece(p, 'rect', COLORS[ki % COLORS.length], 30, 32, 28, 0, 977 + ki);
+        base.width = mm(40);
+        setLook(base, { glue: { type: 'glue-stick', amount: 0.6, mess: 0, lift: 0.1 } });
+        base.elevationMm = num(params, 'along', 2);
+        p.layers.push(base);
+        const t = createTapeLayer(p, mm(32), mm(13), 0);
+        t.tape = k;
+        t.lengthMm = 36;
+        t.widthMm = k === 'washi' ? 15 : 19;
+        t.color = colors[k][0];
+        t.seed = 950 + ki;
+        p.layers.push(t);
+        out.push({ label: `${k} along a raised edge (${base.elevationMm} mm)`, project: p });
+      }
     });
     return out;
   },
@@ -142,19 +166,24 @@ export const scenes: Record<string, SceneFn> = {
     return out;
   },
 
+  /** &glue=<type,...> only these glues; &mess=<m,...> one row per mess level (the brush layer's look). */
   'glue-brush'(params) {
-    const glues: GlueTypeId[] = ['glue-stick', 'pva', 'rubber-cement', 'spray', 'glitter-glue', 'hot-glue', 'foam-pads'];
+    const all: GlueTypeId[] = ['glue-stick', 'pva', 'rubber-cement', 'spray', 'glitter-glue', 'hot-glue', 'foam-pads'];
+    const glues = params.get('glue') ? (params.get('glue')!.split(',') as GlueTypeId[]) : all;
+    const messes = params.get('mess') ? params.get('mess')!.split(',').map(Number) : [NaN];
     const out: { label: string; project: Project }[] = [];
-    for (const g of glues) {
-      const p = card(params, 80, 36, `brush_${g}`);
-      const l = createGlueLayer(p);
-      l.glue = g;
-      l.seed = 40 + glues.indexOf(g);
-      const w = g === 'glue-stick' ? 16 : g === 'spray' ? 12 : g === 'foam-pads' ? 8 : 4;
-      l.strokes = [{ points: strokePts(10, 18, 70, 18, 5), widthMm: w }];
-      p.layers.push(l);
-      out.push({ label: g, project: p });
-    }
+    for (const mess of messes)
+      for (const g of glues) {
+        const p = card(params, 80, 36, `brush_${g}`);
+        const l = createGlueLayer(p);
+        l.glue = g;
+        l.seed = 40 + all.indexOf(g);
+        if (Number.isFinite(mess)) l.look = { ...l.look, glue: { ...l.look.glue, mess } };
+        const w = g === 'glue-stick' ? 16 : g === 'spray' ? 12 : g === 'foam-pads' ? 8 : 4;
+        l.strokes = [{ points: strokePts(10, 18, 70, 18, 5), widthMm: w }];
+        p.layers.push(l);
+        out.push({ label: Number.isFinite(mess) ? `${g}, mess ${mess}` : g, project: p });
+      }
     return out;
   },
 
@@ -195,6 +224,15 @@ export const scenes: Record<string, SceneFn> = {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: true })!;
     const kit = new GLKit(gl);
     const r = new Renderer(kit, createGluePass(kit));
+    // &warm=1: Renderer.warmUp() first (glue programs compiled in parallel + primed), as the editor does
+    let warmMs = -1;
+    if (num(params, 'warm', 0)) {
+      const tw = performance.now();
+      await r.warmUp();
+      warmMs = performance.now() - tw;
+      const err = gl.getError();
+      console.log(`PERF warmUp ${warmMs.toFixed(0)} ms, gl error 0x${err.toString(16)}, glue ${JSON.stringify(Object.fromEntries(Object.entries(glueTimings).map(([k, v]) => [k, Math.round(v)])))}`);
+    }
     const sync = (tex: WebGLTexture) => {
       const fb = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
@@ -216,7 +254,7 @@ export const scenes: Record<string, SceneFn> = {
       times.push(performance.now() - t0);
     }
     times.sort((a, b) => a - b);
-    const label = `glue perf @ scale ${scale}: first ${first.toFixed(0)} ms (upload+compile+maps), median ${times[times.length >> 1].toFixed(1)} ms, min ${times[0].toFixed(1)} ms`;
+    const label = `glue perf @ scale ${scale}: ${warmMs >= 0 ? `warmUp ${warmMs.toFixed(0)} ms, ` : ''}first ${first.toFixed(0)} ms (upload+${warmMs >= 0 ? '' : 'compile+'}maps), median ${times[times.length >> 1].toFixed(1)} ms, min ${times[0].toFixed(1)} ms`;
     console.log('PERF ' + label);
     r.dispose();
     return [{ label, project: p }];
@@ -228,11 +266,16 @@ export const scenes: Record<string, SceneFn> = {
    */
   async 'glue-demo'(params) {
     (globalThis as { __glueTapeDebug?: number }).__glueTapeDebug = num(params, 'tdebug', 0);
+    // &across=<slope>: override the tape tent's stiffness across the width (debug)
+    (globalThis as { __glueTentAcross?: number }).__glueTentAcross = params.get('across') ? num(params, 'across', 0.14) : undefined;
     const p = createProject({ styleId: params.get('style') ?? 'diorama', name: 'Demo card' });
     p.id = 'scene_glue_demo';
     const W = p.canvas.widthPx, H = p.canvas.heightPx;
     const [orn, tree] = await Promise.all([ornamentPhoto(), treePhoto()]);
     for (const a of [orn.image, orn.mask, tree.image, tree.mask]) p.assets[a.id] = a;
+    const moon = createShapeLayer(p, 'moon', '#f4d35e');
+    moon.transform = { ...moon.transform, x: W * 0.22, y: H * 0.13, scale: 0.45, rotation: -0.25 };
+    p.layers.push(moon);
     const star = createShapeLayer(p, 'star', '#e8b23a');
     star.transform = { ...star.transform, x: W * 0.74, y: H * 0.17, scale: 0.55 };
     p.layers.push(star);
@@ -249,12 +292,42 @@ export const scenes: Record<string, SceneFn> = {
     tape.widthMm = 16;
     tape.seed = num(params, 'tseed', tape.seed);
     p.layers.push(tape);
+    const txt = createTextLayer(p, 'MERRY XMAS');
+    txt.sizeMm = fitLetteringSize(p, txt.text, txt.letterSpacing, 14, 0.9);
+    txt.transform = { ...txt.transform, x: W / 2, y: H * 0.87 };
+    p.layers.push(txt);
     const glue = createGlueLayer(p);
     glue.glue = (params.get('glue') as GlueTypeId | null) ?? 'pva';
     const gx = W * 0.2, gy = H * 0.78;
     glue.strokes = [{ widthMm: num(params, 'gw', 9), points: [[gx, gy], [gx + mm(6), gy - mm(3)], [gx + mm(14), gy - mm(2)], [gx + mm(20), gy - mm(6)]] }];
-    p.layers.splice(1, 0, glue);
+    p.layers.splice(2, 0, glue);
     return p;
+  },
+
+  /**
+   * Multi-piece mess scaling: lettering (one piece per letter + backing) next to a single piece of
+   * about the same total size, per glue type. &glue=<type>, &mess=<m> (default 0.8).
+   */
+  'glue-word'(params) {
+    const only = params.get('glue');
+    const glues = only ? (only.split(',') as GlueTypeId[]) : (['glue-stick', 'rubber-cement', 'glitter-glue', 'hot-glue', 'foam-pads', 'pva'] as GlueTypeId[]);
+    const mess = num(params, 'mess', 0.8);
+    const out: { label: string; project: Project }[] = [];
+    for (const g of glues) {
+      const p = card(params, 150, 60, `word_${g}`);
+      const txt = createTextLayer(p, params.get('text') ?? 'NOEL');
+      txt.sizeMm = num(params, 'tsize', 22);
+      txt.transform = { ...txt.transform, x: mm(48), y: mm(30) };
+      setLook(txt, { glue: { type: g, amount: 0.7, mess, lift: 0.3 } });
+      p.layers.push(txt);
+      const s = shapePiece(p, 'rect', '#c8302c', 30, 118, 30, 0.04, 4242);
+      s.width = mm(54);
+      s.height = mm(24);
+      setLook(s, { glue: { type: g, amount: 0.7, mess, lift: 0.3 } });
+      p.layers.push(s);
+      out.push({ label: `${g}, mess ${mess}: lettering vs one piece`, project: p });
+    }
+    return out;
   },
 
   async 'glue-card'(params) {

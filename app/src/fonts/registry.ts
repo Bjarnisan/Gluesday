@@ -60,7 +60,7 @@ export const FONTS: CutoutFont[] = [
   {
     id: 'torn-strip',
     name: 'Torn Strips',
-    description: 'Every stroke a hand-torn strip of printed paper (curves torn as curved pieces), overlapping at the joints, with a white torn rim. Letters over ~24 mm use the full torn-edge simulation.',
+    description: 'Every stroke a hand-torn strip of printed paper (curves torn as curved pieces), overlapping at the joints, with a white torn rim. Letters over ~27 mm use the full torn-edge simulation.',
     kind: 'built',
     sample: 'Torn',
     // print mode is chosen per paper (printed on white paper, plain on dyed paper): fonts/paperFonts.ts tornLook
@@ -83,8 +83,8 @@ export const FONTS: CutoutFont[] = [
   {
     id: 'stencil-cut',
     name: 'Stencil Cut',
-    description: 'Military stencil letters cut out of card with a craft knife; bridges keep the counters in place.',
-    kind: 'printed',
+    description: 'Block stencil letters hand-knifed out of plain card: straight knife facets, slightly uneven counters and bridges that keep the counters in place.',
+    kind: 'built',
     sample: 'Stencil',
     defaults: { backing: 'none', cutTool: 'knife', paper: 'cardstock', jitter: 0.15 },
     look: { cut: { tool: 'knife', marginMm: 0, fillHoles: false }, paper: { printMode: 'none' } },
@@ -141,13 +141,14 @@ export const FONTS: CutoutFont[] = [
   {
     id: 'punch-dots',
     name: 'Hole-Punch Dots',
-    description: 'Letters laid out with confetti dots from a paper hole punch (dot size grows with the letter size).',
+    description: 'Letters laid out dot by dot with confetti from a paper hole punch on a pencilled 5 x 5 grid (dot size grows with the letter size).',
     kind: 'built',
     sample: 'Dots',
     defaults: { backing: 'none', cutTool: 'laser', paper: 'cardstock', jitter: 0.1 },
     look: { cut: { tool: 'laser', marginMm: 0, fillHoles: false }, paper: { printMode: 'none' } },
     palette: ['#e63946', '#2a9d3c', '#f4d35e', '#ffffff'],
-    piecesPerLetter: 1.5,
+    // one piece per dot below ~8.7 mm caps (~12 per letter), far-apart dots share pieces above (~4)
+    piecesPerLetter: 6,
   },
   {
     id: 'origami-facet',

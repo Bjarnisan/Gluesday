@@ -18,7 +18,7 @@
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';
-import { buildGlueMap, glueOutsetMm } from '../glue/glueMap';
+import { buildGlueMap, glueOutsetMm, type GlueMapArgs } from '../glue/glueMap';
 import { bounds, pointInRing } from '../geometry/polygon';
 import { rasterizeInside, boxBlur } from '../geometry/raster';
 import { propagateClosestPoints } from '../geometry/edt';
@@ -39,10 +39,17 @@ export function piecePad(sizePx: number, pxPerMm: number): number {
   return Math.ceil(padMm * pxPerMm);
 }
 
-export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number): BuiltPiece {
-  const paper = getPaperType(src.look.paper.type);
+/** Texture rect of a piece in its mask px (pixel (0,0) at (ox, oy)), incl. padding. */
+export interface PieceRect {
+  ox: number;
+  oy: number;
+  w: number;
+  h: number;
+  pad: number;
+}
+
+export function pieceRect(src: PieceSource, cut: CutResult, pxPerMm: number): PieceRect {
   const mm = pxPerMm;
-  // ---- rect
   const b = bounds(cut.rings);
   bounds(cut.flaps, b);
   for (const s of cut.slits) bounds([s.points], b);
@@ -58,6 +65,22 @@ export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number
   const oy = Math.floor(b.minY) - pad;
   const w = Math.ceil(b.maxX) + pad - ox;
   const h = Math.ceil(b.maxY) + pad - oy;
+  return { ox, oy, w, h, pad };
+}
+
+/** Worker transfer hooks (build/pieceJobs.ts). Nothing here changes pixels. */
+export interface RasterizeOptions {
+  /** The fill already drawn over the piece rect (drawFillBase output, drawn on the main thread for 'printed' fills). */
+  albedoBase?: Uint8ClampedArray;
+  /** Cut rings of every piece of the layer, in this piece's mask px (GlueMapArgs.groupRings). */
+  groupRings?: Ring[][];
+}
+
+export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number, opts: RasterizeOptions = {}): BuiltPiece {
+  const paper = getPaperType(src.look.paper.type);
+  const mm = pxPerMm;
+  // ---- rect
+  const { ox, oy, w, h, pad } = pieceRect(src, cut, pxPerMm);
   const n = w * h;
   const T = lastRasterTimings;
   let t = now();
@@ -84,13 +107,15 @@ export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number
   lap('details');
 
   // ---- glue map + lift (A)
-  const glue = buildGlueMap({ cut, rectX: ox, rectY: oy, width: w, height: h, look: src.look, paper, pxPerMm: mm, seed: src.seed });
+  const glueArgs: GlueMapArgs & { groupRings?: Ring[][] } = { cut, rectX: ox, rectY: oy, width: w, height: h, look: src.look, paper, pxPerMm: mm, seed: src.seed };
+  if (opts.groupRings) glueArgs.groupRings = opts.groupRings;
+  const glue = buildGlueMap(glueArgs);
   lap('glue');
   computeLift(fields, glue, w, h, ox, oy, mm, src.look, paper, src.seed, cut);
   lap('lift');
 
   // ---- albedo
-  const albedo = buildAlbedo(src, paper, w, h, ox, oy);
+  const albedo = buildAlbedo(src, paper, w, h, ox, oy, opts.albedoBase);
   lap('albedo');
 
   const rings: Ring[] = cut.rings.map((r) => r.map(([x, y]) => [x + src.originX, y + src.originY] as Vec2));
@@ -548,9 +573,38 @@ function hexRgb(hex: string): [number, number, number] {
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
 }
 
-function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number): Uint8ClampedArray {
+function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, base?: Uint8ClampedArray): Uint8ClampedArray {
   const look = src.look;
   const paperColor = look.paper.tint ?? paper.baseColor;
+  const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
+  // margin fill + alpha = subject mask
+  const mode = look.cut.marginFill;
+  const mcol = mode === 'white' ? whiteFor(paper) : mode === 'paper' ? hexRgb(paperColor) : null;
+  const { width: mw, height: mh, data: md } = src.mask;
+  const mr = mcol ? mcol[0] : 0, mg = mcol ? mcol[1] : 0, mb = mcol ? mcol[2] : 0;
+  for (let y = 0; y < h; y++) {
+    const my = y + oy;
+    const inRow = my >= 0 && my < mh;
+    const mrow = my * mw;
+    let k = y * w * 4;
+    for (let x = 0; x < w; x++, k += 4) {
+      const mx = x + ox;
+      const a = inRow && mx >= 0 && mx < mw ? md[mrow + mx] : 0;
+      if (mcol && a < 255) {
+        const t = a / 255;
+        data[k] = mr + (data[k] - mr) * t;
+        data[k + 1] = mg + (data[k + 1] - mg) * t;
+        data[k + 2] = mb + (data[k + 2] - mb) * t;
+      }
+      data[k + 3] = a;
+    }
+  }
+  return data;
+}
+
+/** The piece's fill (picture / colour / printed) drawn over its texture rect, RGBA, before margin fill + alpha. */
+export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number): Uint8ClampedArray {
+  const paperColor = src.look.paper.tint ?? paper.baseColor;
   let data: Uint8ClampedArray;
   const f = src.fill;
   if (typeof OffscreenCanvas !== 'undefined') {
@@ -579,28 +633,6 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
       data[i * 4] = r;
       data[i * 4 + 1] = g;
       data[i * 4 + 2] = b;
-    }
-  }
-  // margin fill + alpha = subject mask
-  const mode = look.cut.marginFill;
-  const mcol = mode === 'white' ? whiteFor(paper) : mode === 'paper' ? hexRgb(paperColor) : null;
-  const { width: mw, height: mh, data: md } = src.mask;
-  const mr = mcol ? mcol[0] : 0, mg = mcol ? mcol[1] : 0, mb = mcol ? mcol[2] : 0;
-  for (let y = 0; y < h; y++) {
-    const my = y + oy;
-    const inRow = my >= 0 && my < mh;
-    const mrow = my * mw;
-    let k = y * w * 4;
-    for (let x = 0; x < w; x++, k += 4) {
-      const mx = x + ox;
-      const a = inRow && mx >= 0 && mx < mw ? md[mrow + mx] : 0;
-      if (mcol && a < 255) {
-        const t = a / 255;
-        data[k] = mr + (data[k] - mr) * t;
-        data[k + 1] = mg + (data[k + 1] - mg) * t;
-        data[k + 2] = mb + (data[k + 2] - mb) * t;
-      }
-      data[k + 3] = a;
     }
   }
   return data;

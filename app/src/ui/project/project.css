@@ -32,9 +32,10 @@
 #project-overlays .pk-dialog-backdrop { z-index: 1000; }
 
 /* ---------- restore note (taped to the top of the screen) ---------- */
+/* below modal dialogs (kit dialogs z 100) and menus; it also hides itself while a dialog is open */
 .pp-restore {
   position: fixed;
-  z-index: 900;
+  z-index: 90;
   top: 62px;
   left: 50%;
   transform: translateX(-50%) rotate(-0.8deg);
@@ -58,9 +59,10 @@
 }
 
 /* ---------- toasts (little paper labels, bottom right) ---------- */
-.pp-toasts { position: fixed; z-index: 1100; right: 22px; bottom: 38px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
+/* over the viewport, left of the right panel (340 px) and above the zoom bar: never over the panel's controls */
+.pp-toasts { position: fixed; z-index: 1100; right: calc(var(--rp-width, 340px) + 20px); bottom: 98px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
 .pp-toast {
-  max-width: 440px;
+  max-width: min(440px, calc(100vw - var(--rp-width, 340px) - 120px));
   padding: 8px 16px 9px 18px;
   font: 16px var(--ui-font);
   line-height: 1.3;

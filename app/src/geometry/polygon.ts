@@ -190,8 +190,13 @@ export function convexHull(points: readonly Vec2[]): Ring {
 
 /** Ramer-Douglas-Peucker simplification (iterative). For closed rings the two farthest-apart anchor points are kept. */
 export function rdp(pts: readonly Vec2[], eps: number, closed = true): Ring {
+  return rdpIndices(pts, eps, closed).map((i) => [pts[i][0], pts[i][1]] as Vec2);
+}
+
+/** Indices (increasing) of the vertices RDP keeps. */
+export function rdpIndices(pts: readonly Vec2[], eps: number, closed = true): number[] {
   const n = pts.length;
-  if (n < 3) return pts.map((p) => [p[0], p[1]] as Vec2);
+  if (n < 3) return pts.map((_p, i) => i);
   const keep = new Uint8Array(n);
   const eps2 = eps * eps;
   const run = (i0: number, i1: number) => {
@@ -227,8 +232,8 @@ export function rdp(pts: readonly Vec2[], eps: number, closed = true): Ring {
     run(0, far);
     run(far, n);
   }
-  const out: Ring = [];
-  for (let i = 0; i < n; i++) if (keep[i]) out.push([pts[i][0], pts[i][1]]);
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) if (keep[i]) out.push(i);
   return out;
 }
 
@@ -433,6 +438,36 @@ export function smoothRing(pts: readonly Vec2[], sigma: number, spacing: number,
       y /= ws;
     }
     out[i] = [x, y];
+  }
+  return out;
+}
+
+/**
+ * Gaussian smoothing of a closed ring with a per-vertex sigma (same units as the coordinates).
+ * Computed as a blend of a few fixed-sigma smoothings (sigma halving per level), interpolated per
+ * vertex: cheap, and smooth as long as the sigmas vary slowly along the ring.
+ */
+export function smoothRingVar(pts: readonly Vec2[], sigmas: ArrayLike<number>, spacing: number): Ring {
+  const n = pts.length;
+  let sMax = 0;
+  for (let i = 0; i < n; i++) if (sigmas[i] > sMax) sMax = sigmas[i];
+  if (n < 5 || sMax < 0.3 * spacing) return pts.map((p) => [p[0], p[1]] as Vec2);
+  // levels: sMax, sMax/2, ... down to ~0.3 spacing, then 0 (= the input)
+  const lv: number[] = [];
+  for (let s = sMax; s >= 0.3 * spacing && lv.length < 8; s /= 2) lv.push(s);
+  lv.push(0);
+  const rings: (readonly Vec2[])[] = lv.map((s) => (s > 0 ? smoothRing(pts, s, spacing) : pts));
+  const out: Ring = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = Math.max(0, Math.min(sMax, sigmas[i]));
+    let k = 0;
+    while (k + 1 < lv.length && lv[k + 1] > s) k++;
+    // lv[k] >= s > lv[k+1] (or k = last)
+    const k1 = Math.min(lv.length - 1, k + 1);
+    const a = lv[k], b = lv[k1];
+    const t = a > b ? (a - s) / (a - b) : 0;
+    const A = rings[k][i], B = rings[k1][i];
+    out[i] = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
   }
   return out;
 }

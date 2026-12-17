@@ -71,8 +71,11 @@ export function scissorsParams(skill: number, rough: number, mm: number, marginM
     slitWidthPx: T([0.14, 0.12, 0.1, 0.08, 0.07]) * mm,
     cornerWindowPx: Math.max(2.2 * Math.max(marginMm, 0.3) + 1.0, 1.8) * mm,
     cornerThreshold: (lerp(30, 34, sk) * Math.PI) / 180,
-    miterProb: T([0.3, 0.45, 0.65, 0.9, 1]),
-    miterLimitPx: (1.8 * Math.max(marginMm, 0.3) + 2.5) * mm,
+    miterProb: T([0.3, 0.45, 0.65, 0.95, 1]),
+    // pros (skill >= 0.8) cut star tips etc. as crisp points: two straight cuts that meet, even
+    // when the mitre point lies far out (a 36 deg tip at 2.5 mm margin: ~7.7 mm)
+    miterLimitPx: (lerp(1.8, 3.8, Math.min(1, Math.max(0, (sk - 0.65) / 0.2))) * Math.max(marginMm, 0.3) + 2.5) * mm,
+    miterArcMaxPx: (1.6 * Math.max(marginMm, 0) + 0.5) * mm,
   };
 }
 

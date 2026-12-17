@@ -12,9 +12,37 @@ export interface ToolContext {
   rng: Rng;
   paper: PaperType;
   look: PieceLook;
+  /** Typical stroke width of the subject (mm, 2A/P); Infinity if unknown. */
+  featureMm?: number;
+  /**
+   * Paper grain direction (radians, mask px space): the machine direction of the sheet the piece
+   * was printed on (along one side of the sheet, a few degrees off). Tears run straighter and
+   * folds crisper along it.
+   */
+  grainAngle?: number;
+}
+
+/**
+ * Grain factor for an edge running at angle `edgeAngle`: ~`along` when the edge follows the
+ * grain, ~1.15 across it (references/03: half the wander along the grain, newsprint ~0.4).
+ */
+export function grainFactor(edgeAngle: number, grainAngle: number | undefined, along: number): number {
+  if (grainAngle === undefined) return 1;
+  const s = Math.abs(Math.sin(edgeAngle - grainAngle));
+  return along + (1.15 - along) * s;
 }
 
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Step timings (ms) of the last cutPiece call (debug / perf tests). Cleared by cutPiece. */
+export const cutTimings: Record<string, number> = {};
+export const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+/** Adds the time since t0 to cutTimings[key]; returns the current time (chain laps). */
+export function lap(t0: number, key: string): number {
+  const t = now();
+  cutTimings[key] = (cutTimings[key] ?? 0) + (t - t0);
+  return t;
+}
 
 /** Piecewise-linear lookup of a value given at skill 0, .25, .5, .75 and 1 (reference tables). */
 export function skillTable(sk: number, v: readonly [number, number, number, number, number]): number {

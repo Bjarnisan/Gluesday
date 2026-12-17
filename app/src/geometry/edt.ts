@@ -5,27 +5,39 @@
 
 const INF = 1e20;
 
-/** In-place 1D squared EDT of grid[offset + q*stride], q < length. f, v, z are scratch buffers. */
+/**
+ * In-place 1D squared EDT of grid[offset + q*stride], q < length. f, v, z are scratch buffers.
+ * Samples >= INF add no parabola (same result, much faster on sparse lines); a line without any
+ * finite sample is left as it is.
+ */
 function edt1d(grid: Float64Array | Float32Array, offset: number, stride: number, length: number, f: Float64Array, v: Int32Array, z: Float64Array): void {
-  v[0] = 0;
-  z[0] = -INF;
-  z[1] = INF;
-  f[0] = grid[offset];
-  for (let q = 1, k = 0, s = 0; q < length; q++) {
-    f[q] = grid[offset + q * stride];
+  let k = -1;
+  for (let q = 0; q < length; q++) {
+    const fq = grid[offset + q * stride];
+    f[q] = fq;
+    if (fq >= INF) continue;
+    if (k < 0) {
+      k = 0;
+      v[0] = q;
+      z[0] = -INF;
+      z[1] = INF;
+      continue;
+    }
     const q2 = q * q;
+    let s = 0;
     do {
       const r = v[k];
-      s = (f[q] - f[r] + q2 - r * r) / (q - r) / 2;
+      s = (fq - f[r] + q2 - r * r) / (q - r) / 2;
     } while (s <= z[k] && --k > -1);
     k++;
     v[k] = q;
     z[k] = s;
     z[k + 1] = INF;
   }
-  for (let q = 0, k = 0; q < length; q++) {
-    while (z[k + 1] < q) k++;
-    const r = v[k];
+  if (k < 0) return;
+  for (let q = 0, j = 0; q < length; q++) {
+    while (z[j + 1] < q) j++;
+    const r = v[j];
     const qr = q - r;
     grid[offset + q * stride] = f[r] + qr * qr;
   }
@@ -33,7 +45,8 @@ function edt1d(grid: Float64Array | Float32Array, offset: number, stride: number
 
 /**
  * In-place 2D squared EDT of a sampled function (0 at seeds, >= INF elsewhere, or any
- * non-negative initial squared offsets).
+ * non-negative initial squared offsets). (A transposed column pass and float32 grids were tried
+ * and measured no faster in V8.)
  */
 export function edt2dSquared(grid: Float64Array | Float32Array, w: number, h: number): void {
   const m = Math.max(w, h);

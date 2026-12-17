@@ -11,7 +11,7 @@ import { create } from 'zustand';
 import { useStore } from '../../state/store';
 import { Button, PaperSheet, Spinner, StickyNote, Tape, TextInput } from '../kit';
 import { CUT, PrintSheet, TORN_BOTTOM } from '../project/paper';
-import { useLibrary, type RefCategory, type RefImage } from './library';
+import { LARGE_W, sizedUrls, useLibrary, type RefCategory, type RefImage } from './library';
 import { Markdown } from './Markdown';
 import { FallbackImg, Lightbox, type LightboxItem } from './Lightbox';
 import { addLibraryImageToMoodBoard, findOnMoodBoard, removeFromMoodBoard } from '../../project/moodboard';
@@ -69,7 +69,9 @@ function PinButton({ cat, img, size = 'sm' }: { cat: RefCategory; img: RefImage;
       onClick={async () => {
         setBusy(true);
         try {
-          await addLibraryImageToMoodBoard(img.urls, img.title, { category: cat.slug, file: img.file, pageUrl: img.sourcePage, author: img.author, license: img.license, description: img.description });
+          // a 1600 px copy is plenty for a mood board and keeps the saved card small (originals: up to ~4 MB);
+          // the remembered source is the original file, not the resized copy that was downloaded
+          await addLibraryImageToMoodBoard(sizedUrls(img.urls, LARGE_W), img.title, { category: cat.slug, file: img.file, url: img.urls[0], pageUrl: img.sourcePage, author: img.author, license: img.license, description: img.description });
         } finally {
           setBusy(false);
         }
@@ -126,7 +128,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
     () =>
       ordered.map((im) => ({
         key: im.file,
-        urls: im.urls,
+        urls: sizedUrls(im.urls, LARGE_W),
         title: im.title,
         caption: (
           <>
@@ -206,7 +208,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
                         {i % 3 === 0 && <Tape seed={i * 13 + 5} angle={(i % 5) - 2} length={62} style={{ left: '50%', top: 0 }} />}
                         <PinnedBadge cat={cat} img={im} />
                         <button type="button" className="pp-ref-img" onClick={() => setLightbox(i)} title="Enlarge">
-                          <FallbackImg urls={im.thumbUrls} alt={im.title} lazy />
+                          <FallbackImg urls={im.thumbUrls} alt={im.title} lazy style={im.width && im.height ? { aspectRatio: `${im.width} / ${im.height}` } : undefined} />
                         </button>
                         <figcaption className="pp-ref-cap">
                           {tags && im.subtopic && <span className="pp-ref-tag">{im.subtopic}</span>}
