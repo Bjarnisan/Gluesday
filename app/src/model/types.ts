@@ -68,7 +68,8 @@ export type PrintModeId =
   | 'photocopy' // high-contrast toner grit
   | 'riso' // risograph: limited inks, grain, misregistration
   | 'posterize' // flat colour areas (construction-paper cartoon look)
-  | 'none'; // unprinted paper (solid paper colour only)
+  | 'silhouette' // picture NOT printed: the piece is plain paper cut to the subject's outline
+  | 'none'; // no print simulation: fill colours/pictures shown as-is (dyed paper for colour fills)
 
 export interface CutParams {
   tool: CutToolId;
@@ -316,6 +317,18 @@ export interface AssetMeta {
   prompt?: string;
   /** e.g. the source image a mask belongs to. */
   parentId?: ID;
+  /** Where a reference / mood-board picture came from (reference library pins). */
+  source?: AssetSource;
+}
+
+export interface AssetSource {
+  category?: string;
+  file?: string;
+  url?: string;
+  pageUrl?: string;
+  author?: string;
+  license?: string;
+  description?: string;
 }
 
 export interface CanvasSpec {
