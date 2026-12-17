@@ -2,6 +2,7 @@
 import type { SceneFn } from '../main';
 import { createImageLayer, createProject, createShapeLayer, createTextLayer } from '../../model/factory';
 import { ornamentPhoto, treePhoto } from '../testImages';
+import { STYLES } from '../../model/styles';
 import type { CutToolId, PaperTypeId, GlueTypeId, Project } from '../../model/types';
 
 /** Applies common URL overrides (tool, skill, paper, glue, style) to every piece layer. */
@@ -48,7 +49,7 @@ export const scenes: Record<string, SceneFn> = {
 
   /** Every project style applied to the same content. */
   async styles(params) {
-    const ids = ['diorama', 'cartoon', 'kindergarten', 'zine', 'scrapbook', 'victorian', 'rustic'];
+    const ids = params.get('styles')?.split(',') ?? STYLES.map((s) => s.id);
     const out = [];
     for (const id of ids) {
       const p = (await scenes.smoke(new URLSearchParams({ style: id }))) as Project;

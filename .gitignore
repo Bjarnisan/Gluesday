@@ -8,6 +8,11 @@ backend/**/__pycache__/
 backend/pip-install.log
 *.log
 projects/*.xmascard
+projects/.trash/
+projects/.backups/
+projects/*.part
+backend/logs/
+references/_thumbs/
 # reference photos are large binaries; notes/manifests are tracked
 references/**/*.jpg
 references/**/*.jpeg

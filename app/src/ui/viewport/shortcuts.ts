@@ -1,0 +1,252 @@
+/**
+ * Editing keyboard shortcuts (tools, delete, nudge, duplicate, restack, deselect, select all,
+ * copy/paste pieces, paste photos, view zoom). Ctrl+N/O/S/Z/Y/E belong to the menus.
+ * Every handler checks `e.defaultPrevented` first, and marks keys it handles, so menus that
+ * also listen on window don't double-handle. OWNER: panels/viewport agent.
+ */
+import { useStore, type ToolId } from '../../state/store';
+import type { Layer } from '../../model/types';
+import { cloneLayer, deleteSelection, duplicateSelection, nudgeSelection, restackSelection } from '../panels/layerOps';
+import { requestTextFocus } from '../panels/toolPrefs';
+import { zoom100, zoomBy, zoomToFit } from './viewActions';
+
+const TOOL_KEYS: Record<string, ToolId> = { v: 'select', h: 'pan', t: 'text', s: 'shape', l: 'lasso', p: 'tape', g: 'glue' };
+
+export const TOOL_HINTS: Record<ToolId, string> = {
+  select: 'Select: click a piece, drag to move, corner chips scale, the brass pin rotates (Shift = 15° steps). Alt-drag copies.',
+  pan: 'Pan: drag to slide the card around. Wheel zooms. (Hold Space for this anywhere.)',
+  text: 'Letters: click on the card to place cut-out lettering, then type in the panel on the right.',
+  shape: 'Shape: drag to cut a paper shape (Shift keeps it square). Pick the shape in the flyout.',
+  lasso: 'Freehand: draw a loop around — it is cut out of coloured paper along your line.',
+  tape: 'Tape: drag from one end of the strip to the other.',
+  glue: 'Glue brush: paint glue smears. Brush size and glue type are in the flyout.',
+};
+
+/** Typing into a text field: no single-key shortcuts. */
+export function isTypingTarget(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el || !el.tagName) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName;
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (tag === 'INPUT') {
+    const type = (el as HTMLInputElement).type;
+    return !['range', 'checkbox', 'radio', 'button', 'submit', 'color', 'file'].includes(type);
+  }
+  return false;
+}
+
+/** Any form control (sliders use arrows, so arrows/Delete are left alone there). */
+function isFormControl(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el || !el.tagName) return false;
+  return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
+}
+
+/** Internal clipboard for copy/paste of pieces. */
+let clipboard: Layer[] = [];
+
+export function setTool(tool: ToolId): void {
+  useStore.getState().setUi({ tool, status: TOOL_HINTS[tool] });
+}
+
+export interface ShortcutHooks {
+  setSpace(on: boolean): void;
+  /** Returns true if a gesture was cancelled (Esc). */
+  cancelGesture(): boolean;
+  pasteFiles(files: File[]): void;
+}
+
+export function installShortcuts(h: ShortcutHooks): () => void {
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented) return;
+    const s = useStore.getState();
+    if (s.ui.dialog) return;
+    const typing = isTypingTarget(e.target);
+    const ctrl = e.ctrlKey || e.metaKey;
+
+    if (e.code === 'Space' && !typing) {
+      // stop buttons / sliders from reacting to space, and the page from scrolling
+      e.preventDefault();
+      if (!e.repeat) h.setSpace(true);
+      return;
+    }
+    if (typing) return;
+
+    if (e.key === 'Escape') {
+      if (h.cancelGesture()) {
+        e.preventDefault();
+        return;
+      }
+      if (s.selection.length) {
+        s.select([]);
+        e.preventDefault();
+      }
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      return;
+    }
+
+    if (ctrl && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === 'd') {
+        e.preventDefault();
+        duplicateSelection();
+      } else if (k === 'a') {
+        e.preventDefault();
+        s.select(s.project.layers.filter((l) => l.visible && !l.locked).map((l) => l.id));
+      } else if (k === 'c' || k === 'x') {
+        if (!s.selection.length || window.getSelection()?.toString()) return;
+        e.preventDefault();
+        copySelection(k === 'x');
+      } else if (k === '0') {
+        e.preventDefault();
+        zoomToFit();
+      } else if (k === '1') {
+        e.preventDefault();
+        zoom100();
+      } else if (k === '=' || k === '+') {
+        e.preventDefault();
+        zoomBy(1.25);
+      } else if (k === '-' || k === '_') {
+        e.preventDefault();
+        zoomBy(0.8);
+      } else if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+        e.preventDefault();
+        restackSelection(e.code === 'BracketRight' ? 'top' : 'bottom');
+      }
+      return;
+    }
+    if (e.altKey) return;
+
+    if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+      e.preventDefault();
+      const up = e.code === 'BracketRight';
+      restackSelection(e.shiftKey ? (up ? 'top' : 'bottom') : up ? 1 : -1);
+      return;
+    }
+
+    const formCtl = isFormControl(e.target);
+    if (!formCtl && (e.key === 'Delete' || e.key === 'Backspace')) {
+      if (s.selection.length) {
+        e.preventDefault();
+        deleteSelection();
+      }
+      return;
+    }
+    if (!formCtl && e.key.startsWith('Arrow')) {
+      if (!s.selection.length) return;
+      e.preventDefault();
+      const step = Math.max(1, Math.round(1 / s.ui.zoom)) * (e.shiftKey ? 10 : 1);
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+      nudgeSelection(dx, dy);
+      return;
+    }
+    if (!formCtl && e.key === 'Enter' && s.selection.length === 1) {
+      const l = s.project.layers.find((x) => x.id === s.selection[0]);
+      if (l?.kind === 'text') {
+        e.preventDefault();
+        s.setUi({ rightTab: 'layers' });
+        requestTextFocus();
+      }
+      return;
+    }
+    if (e.shiftKey) return;
+    const tool = TOOL_KEYS[e.key.toLowerCase()];
+    if (tool) {
+      e.preventDefault();
+      setTool(tool);
+    }
+  };
+
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (e.code === 'Space') {
+      h.setSpace(false);
+      if (!isTypingTarget(e.target)) e.preventDefault();
+    }
+  };
+  const onBlur = () => h.setSpace(false);
+
+  const onPaste = (e: ClipboardEvent) => {
+    if (e.defaultPrevented || isTypingTarget(e.target) || useStore.getState().ui.dialog) return;
+    const files: File[] = [];
+    const dt = e.clipboardData;
+    if (dt) {
+      for (const f of Array.from(dt.files)) if (f.type.startsWith('image/')) files.push(f);
+      if (!files.length)
+        for (const it of Array.from(dt.items)) {
+          if (it.kind === 'file' && it.type.startsWith('image/')) {
+            const f = it.getAsFile();
+            if (f) files.push(f);
+          }
+        }
+    }
+    if (files.length) {
+      e.preventDefault();
+      h.pasteFiles(files);
+      return;
+    }
+    if (clipboard.length) {
+      e.preventDefault();
+      pastePieces();
+    }
+  };
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onBlur);
+  window.addEventListener('paste', onPaste);
+  return () => {
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('blur', onBlur);
+    window.removeEventListener('paste', onPaste);
+  };
+}
+
+/** Copies (or cuts) the selected pieces to the internal clipboard. */
+export function copySelection(cut = false): void {
+  const s = useStore.getState();
+  if (!s.selection.length) return;
+  clipboard = s.project.layers.filter((l) => s.selection.includes(l.id)).map((l) => structuredClone(l) as Layer);
+  if (cut) deleteSelection();
+  s.setUi({ status: `${cut ? 'Cut' : 'Copied'} ${clipboard.length} piece${clipboard.length > 1 ? 's' : ''}` });
+}
+
+export function hasClipboard(): boolean {
+  return clipboard.length > 0;
+}
+
+/** Rough centre of a layer in canvas px (glue layers: the middle of their strokes). */
+function layerCentre(l: Layer): [number, number] {
+  if (l.kind === 'glue') {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const s of l.strokes)
+      for (const [x, y] of s.points) {
+        x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+      }
+    if (isFinite(x0)) return [l.transform.x + (x0 + x1) / 2, l.transform.y + (y0 + y1) / 2];
+  }
+  return [l.transform.x, l.transform.y];
+}
+
+/**
+ * Pastes the internally copied pieces on top, slightly offset, and selects them.
+ * With `at` (canvas px) the pasted group is centred there instead.
+ */
+export function pastePieces(at?: [number, number]): void {
+  const s = useStore.getState();
+  if (!clipboard.length) return;
+  let copies = clipboard.map((l) => cloneLayer(s.project, l, at ? 0 : 6));
+  if (at) {
+    const centres = copies.map(layerCentre);
+    const cx = centres.reduce((a, c) => a + c[0], 0) / centres.length;
+    const cy = centres.reduce((a, c) => a + c[1], 0) / centres.length;
+    copies = copies.map((l) => ({ ...l, transform: { ...l.transform, x: l.transform.x + at[0] - cx, y: l.transform.y + at[1] - cy } }) as Layer);
+  }
+  s.updateProject((d) => void d.layers.push(...(copies as never[])), { label: 'Paste' });
+  s.select(copies.map((l) => l.id));
+  // the next paste lands a bit further along
+  clipboard = copies.map((l) => structuredClone(l) as Layer);
+  s.setUi({ status: `Pasted ${copies.length} piece${copies.length > 1 ? 's' : ''}` });
+}

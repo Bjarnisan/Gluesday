@@ -1,0 +1,470 @@
+/**
+ * GlueField: a low-resolution (~0.25 mm/cell) float workspace over a piece rect in which the
+ * glue generators paint, plus "fine stamps" (fingerprints, hot-glue strings) that are applied
+ * at full resolution after upsampling. Coordinates of all painting primitives are in mm,
+ * relative to the rect's top-left corner.
+ */
+import type { Ring } from '../build/types';
+import { rasterizeRings, signedDistance } from './sdf';
+import { clamp01, noise2 } from './noise';
+
+export type Channel = 'under' | 'surf' | 'height' | 'glit';
+
+export interface FingerprintStamp {
+  kind: 'fingerprint';
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  angle: number;
+  strength: number;
+  seed: number;
+}
+
+export interface StringStamp {
+  kind: 'string';
+  /** Polyline in mm. */
+  pts: [number, number][];
+  widthMm: number;
+  surf: number;
+  height: number;
+}
+
+export type FineStamp = FingerprintStamp | StringStamp;
+
+export interface FieldOptions {
+  /** Full-resolution size (px). */
+  width: number;
+  height: number;
+  pxPerMm: number;
+  /** Max cells (performance budget). */
+  maxCells?: number;
+  /** Desired cell size in mm (default 0.25). */
+  cellMm?: number;
+}
+
+export class GlueField {
+  readonly fullW: number;
+  readonly fullH: number;
+  readonly pxPerMm: number;
+  /** Full-res px per cell. */
+  readonly cell: number;
+  /** mm per cell. */
+  readonly mm: number;
+  readonly w: number;
+  readonly h: number;
+  /** Rect size in mm. */
+  readonly widthMm: number;
+  readonly heightMm: number;
+  inside: Uint8Array;
+  /** Signed distance to the cut edge in mm (+ inside). */
+  sd: Float32Array;
+  nearestInside: Int32Array;
+  readonly under: Float32Array;
+  readonly surf: Float32Array;
+  readonly height: Float32Array;
+  readonly glit: Float32Array;
+  readonly stamps: FineStamp[] = [];
+  /** Inside-shape statistics (mm). */
+  area = 0;
+  cx = 0;
+  cy = 0;
+  /** Principal axis angle (radians) of the shape. */
+  axis = 0;
+  minX = 0;
+  minY = 0;
+  maxX = 0;
+  maxY = 0;
+  maxInsideSd = 0;
+
+  constructor(o: FieldOptions) {
+    this.fullW = o.width;
+    this.fullH = o.height;
+    this.pxPerMm = o.pxPerMm;
+    const want = Math.max(1, (o.cellMm ?? 0.25) * o.pxPerMm);
+    const budget = o.maxCells ?? 700_000;
+    const minCell = Math.sqrt((o.width * o.height) / budget);
+    this.cell = Math.max(1, want, minCell);
+    this.mm = this.cell / o.pxPerMm;
+    this.w = Math.max(1, Math.ceil(o.width / this.cell));
+    this.h = Math.max(1, Math.ceil(o.height / this.cell));
+    this.widthMm = o.width / o.pxPerMm;
+    this.heightMm = o.height / o.pxPerMm;
+    const n = this.w * this.h;
+    this.inside = new Uint8Array(n);
+    this.sd = new Float32Array(n);
+    this.nearestInside = new Int32Array(n);
+    this.under = new Float32Array(n);
+    this.surf = new Float32Array(n);
+    this.height = new Float32Array(n);
+    this.glit = new Float32Array(n);
+  }
+
+  /** Rasterise the cut rings (given in ring coords whose rect origin is (ox, oy) px). */
+  setShape(rings: Ring[], ox: number, oy: number): void {
+    this.inside = rasterizeRings(rings, ox, oy, this.cell, this.w, this.h);
+    const { sd, nearestInside } = signedDistance(this.inside, this.w, this.h);
+    for (let i = 0; i < sd.length; i++) sd[i] *= this.mm;
+    this.sd = sd;
+    this.nearestInside = nearestInside;
+    // statistics
+    let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, maxSd = 0;
+    for (let j = 0; j < this.h; j++) {
+      const y = this.Y(j);
+      for (let i = 0; i < this.w; i++) {
+        const k = j * this.w + i;
+        if (!this.inside[k]) continue;
+        const x = this.X(i);
+        n++;
+        sx += x;
+        sy += y;
+        sxx += x * x;
+        syy += y * y;
+        sxy += x * y;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (sd[k] > maxSd) maxSd = sd[k];
+      }
+    }
+    this.area = n * this.mm * this.mm;
+    if (n) {
+      this.cx = sx / n;
+      this.cy = sy / n;
+      const cxx = sxx / n - this.cx * this.cx;
+      const cyy = syy / n - this.cy * this.cy;
+      const cxy = sxy / n - this.cx * this.cy;
+      this.axis = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+      this.minX = minX;
+      this.minY = minY;
+      this.maxX = maxX;
+      this.maxY = maxY;
+    }
+    this.maxInsideSd = maxSd;
+  }
+
+  /** Cell centre in mm. */
+  X(i: number): number {
+    return (i + 0.5) * this.mm;
+  }
+  Y(j: number): number {
+    return (j + 0.5) * this.mm;
+  }
+
+  ch(c: Channel): Float32Array {
+    return this[c];
+  }
+
+  /** Bilinear sample of the signed distance (mm) at a mm position. */
+  sdAt(x: number, y: number): number {
+    const fx = x / this.mm - 0.5;
+    const fy = y / this.mm - 0.5;
+    const i0 = Math.max(0, Math.min(this.w - 1, Math.floor(fx)));
+    const j0 = Math.max(0, Math.min(this.h - 1, Math.floor(fy)));
+    const i1 = Math.min(this.w - 1, i0 + 1);
+    const j1 = Math.min(this.h - 1, j0 + 1);
+    const tx = Math.max(0, Math.min(1, fx - i0));
+    const ty = Math.max(0, Math.min(1, fy - j0));
+    const s = this.sd;
+    const a = s[j0 * this.w + i0] + (s[j0 * this.w + i1] - s[j0 * this.w + i0]) * tx;
+    const b = s[j1 * this.w + i0] + (s[j1 * this.w + i1] - s[j1 * this.w + i0]) * tx;
+    return a + (b - a) * ty;
+  }
+
+  /** Iterate cells whose centres fall inside the mm box. */
+  box(x0: number, y0: number, x1: number, y1: number, fn: (k: number, x: number, y: number) => void): void {
+    const i0 = Math.max(0, Math.floor(x0 / this.mm - 0.5));
+    const i1 = Math.min(this.w - 1, Math.ceil(x1 / this.mm - 0.5));
+    const j0 = Math.max(0, Math.floor(y0 / this.mm - 0.5));
+    const j1 = Math.min(this.h - 1, Math.ceil(y1 / this.mm - 0.5));
+    for (let j = j0; j <= j1; j++) {
+      const y = this.Y(j);
+      for (let i = i0; i <= i1; i++) fn(j * this.w + i, this.X(i), y);
+    }
+  }
+
+  /** Iterate all cells. */
+  all(fn: (k: number, x: number, y: number) => void): void {
+    for (let j = 0; j < this.h; j++) {
+      const y = this.Y(j);
+      for (let i = 0; i < this.w; i++) fn(j * this.w + i, this.X(i), y);
+    }
+  }
+
+  /**
+   * Soft irregular disc. value at centre = v, edge softness `soft` mm; irregular outline via noise
+   * (irr = relative radius variation). mode 'max' or 'add'.
+   */
+  disc(c: Channel, cx: number, cy: number, r: number, v: number, soft = 0.3, irr = 0, seed = 0, mode: 'max' | 'add' = 'max'): void {
+    const a = this.ch(c);
+    const R = r * (1 + irr) + soft;
+    this.box(cx - R, cy - R, cx + R, cy + R, (k, x, y) => {
+      const dx = x - cx;
+      const dy = y - cy;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      let rr = r;
+      if (irr > 0) {
+        const ang = Math.atan2(dy, dx);
+        rr = r * (1 + irr * (noise2(Math.cos(ang) * 1.7 + 5, Math.sin(ang) * 1.7 + 5, seed) * 2 - 1));
+      }
+      const t = clamp01((rr - d) / soft + 0.5);
+      if (t <= 0) return;
+      const val = v * t * t * (3 - 2 * t);
+      if (mode === 'max') {
+        if (val > a[k]) a[k] = val;
+      } else a[k] += val;
+    });
+  }
+
+  /** Elliptical dome (height profile sqrt(1 - r^2)) written with max into `height`, coverage into `surf`. */
+  dome(cx: number, cy: number, rx: number, ry: number, ang: number, h: number, surf = 1, glit = 0, irr = 0, seed = 0): void {
+    const R = Math.max(rx, ry) * (1 + irr) + this.mm;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    this.box(cx - R, cy - R, cx + R, cy + R, (k, x, y) => {
+      const dx = x - cx;
+      const dy = y - cy;
+      const u = (dx * ca + dy * sa) / rx;
+      const v = (-dx * sa + dy * ca) / ry;
+      let d2 = u * u + v * v;
+      if (irr > 0) {
+        const ang2 = Math.atan2(v, u);
+        const f = 1 + irr * (noise2(Math.cos(ang2) * 1.5 + 3, Math.sin(ang2) * 1.5 + 3, seed) * 2 - 1);
+        d2 /= f * f;
+      }
+      const edge = this.mm / Math.min(rx, ry);
+      if (d2 >= (1 + edge) * (1 + edge)) return;
+      const prof = Math.sqrt(Math.max(0, 1 - Math.min(1, d2)));
+      const cov = clamp01((1 + edge - Math.sqrt(d2)) / (2 * edge));
+      if (h * prof > this.height[k]) this.height[k] = h * prof;
+      if (surf * cov > this.surf[k]) this.surf[k] = surf * cov;
+      if (glit * cov > this.glit[k]) this.glit[k] = glit * cov;
+    });
+  }
+
+  /** Capsule (segment with radius) written with max; `prof` 'flat' or 'round' (dome profile into height). */
+  capsule(ax: number, ay: number, bx: number, by: number, r: number, opts: { surf?: number; height?: number; glit?: number; under?: number; soft?: number }): void {
+    const soft = opts.soft ?? Math.max(this.mm, r * 0.25);
+    const R = r + soft;
+    const x0 = Math.min(ax, bx) - R, x1 = Math.max(ax, bx) + R;
+    const y0 = Math.min(ay, by) - R, y1 = Math.max(ay, by) + R;
+    const vx = bx - ax, vy = by - ay;
+    const L2 = vx * vx + vy * vy || 1e-9;
+    this.box(x0, y0, x1, y1, (k, x, y) => {
+      let t = ((x - ax) * vx + (y - ay) * vy) / L2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const dx = x - (ax + vx * t);
+      const dy = y - (ay + vy * t);
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d >= R) return;
+      const cov = clamp01((r - d) / soft + 0.5);
+      const prof = Math.sqrt(Math.max(0, 1 - (d / r) * (d / r)));
+      if (opts.surf !== undefined && opts.surf * cov > this.surf[k]) this.surf[k] = opts.surf * cov;
+      if (opts.under !== undefined && opts.under * cov > this.under[k]) this.under[k] = opts.under * cov;
+      if (opts.glit !== undefined && opts.glit * cov > this.glit[k]) this.glit[k] = opts.glit * cov;
+      if (opts.height !== undefined && opts.height * prof > this.height[k]) this.height[k] = opts.height * prof;
+    });
+  }
+
+  /** Zero `surf`, `height`, `glit` near the rect border so nothing ends in a hard rectangular cut. */
+  fadeBorder(mm = 2.5): void {
+    for (let j = 0; j < this.h; j++) {
+      const y = this.Y(j);
+      const dy = Math.min(y, this.heightMm - y);
+      for (let i = 0; i < this.w; i++) {
+        const x = this.X(i);
+        const d = Math.min(dy, x, this.widthMm - x);
+        if (d >= mm) continue;
+        const t = clamp01((d - this.mm) / (mm - this.mm));
+        const f = t * t * (3 - 2 * t);
+        const k = j * this.w + i;
+        this.surf[k] *= f;
+        this.height[k] *= f;
+        this.glit[k] *= f;
+      }
+    }
+  }
+
+  /**
+   * Upsample to full resolution RGBA8: R=under, G=surf, B=height, A=glit. Returns null when empty.
+   * `under` is forced to 0 outside the shape (within one cell) and `surf` is kept as painted.
+   */
+  toRGBA(): Uint8ClampedArray | null {
+    const { w, h, fullW, fullH, cell } = this;
+    const chans = [this.under, this.surf, this.height, this.glit];
+    let any = false;
+    for (const c of chans) {
+      for (let i = 0; i < c.length; i++) {
+        if (c[i] > 0.002) {
+          any = true;
+          break;
+        }
+      }
+      if (any) break;
+    }
+    if (!any && !this.stamps.length) return null;
+    // interleave + quantise low-res to 0..255 floats
+    const lo = new Float32Array(w * h * 4);
+    for (let k = 0; k < w * h; k++) {
+      lo[k * 4] = clamp01(this.under[k]) * 255;
+      lo[k * 4 + 1] = clamp01(this.surf[k]) * 255;
+      lo[k * 4 + 2] = clamp01(this.height[k]) * 255;
+      lo[k * 4 + 3] = clamp01(this.glit[k]) * 255;
+    }
+    const out = new Uint8ClampedArray(fullW * fullH * 4);
+    if (any) {
+      const xi0 = new Int32Array(fullW);
+      const xi1 = new Int32Array(fullW);
+      const xw = new Float32Array(fullW);
+      for (let x = 0; x < fullW; x++) {
+        const fx = (x + 0.5) / cell - 0.5;
+        let i0 = Math.floor(fx);
+        let t = fx - i0;
+        if (i0 < 0) { i0 = 0; t = 0; }
+        if (i0 >= w - 1) { i0 = w - 1; t = 0; }
+        xi0[x] = i0 * 4;
+        xi1[x] = Math.min(w - 1, i0 + 1) * 4;
+        xw[x] = t;
+      }
+      const row = new Float32Array(w * 4);
+      for (let y = 0; y < fullH; y++) {
+        const fy = (y + 0.5) / cell - 0.5;
+        let j0 = Math.floor(fy);
+        let ty = fy - j0;
+        if (j0 < 0) { j0 = 0; ty = 0; }
+        if (j0 >= h - 1) { j0 = h - 1; ty = 0; }
+        const j1 = Math.min(h - 1, j0 + 1);
+        const b0 = j0 * w * 4;
+        const b1 = j1 * w * 4;
+        let rowAny = false;
+        for (let k = 0; k < w * 4; k++) {
+          const v = lo[b0 + k] + (lo[b1 + k] - lo[b0 + k]) * ty;
+          row[k] = v;
+          if (v > 0.5) rowAny = true;
+        }
+        if (!rowAny) continue;
+        let o = y * fullW * 4;
+        for (let x = 0; x < fullW; x++, o += 4) {
+          const a = xi0[x];
+          const b = xi1[x];
+          const t = xw[x];
+          const r0 = row[a], g0 = row[a + 1], bb0 = row[a + 2], a0 = row[a + 3];
+          if (r0 + g0 + bb0 + a0 + row[b] + row[b + 1] + row[b + 2] + row[b + 3] < 0.5) continue;
+          out[o] = r0 + (row[b] - r0) * t;
+          out[o + 1] = g0 + (row[b + 1] - g0) * t;
+          out[o + 2] = bb0 + (row[b + 2] - bb0) * t;
+          out[o + 3] = a0 + (row[b + 3] - a0) * t;
+        }
+      }
+    }
+    for (const s of this.stamps) {
+      if (s.kind === 'fingerprint') applyFingerprint(out, fullW, fullH, this.pxPerMm, s);
+      else applyString(out, fullW, fullH, this.pxPerMm, s);
+    }
+    return out;
+  }
+
+  /** Low-resolution RGBA8 (one texel per cell), stamps applied at cell resolution. */
+  toRGBALow(): Uint8ClampedArray {
+    const n = this.w * this.h;
+    const out = new Uint8ClampedArray(n * 4);
+    for (let k = 0; k < n; k++) {
+      out[k * 4] = clamp01(this.under[k]) * 255;
+      out[k * 4 + 1] = clamp01(this.surf[k]) * 255;
+      out[k * 4 + 2] = clamp01(this.height[k]) * 255;
+      out[k * 4 + 3] = clamp01(this.glit[k]) * 255;
+    }
+    for (const s of this.stamps) {
+      if (s.kind === 'fingerprint') applyFingerprint(out, this.w, this.h, 1 / this.mm, s);
+      else applyString(out, this.w, this.h, 1 / this.mm, s);
+    }
+    return out;
+  }
+
+  /** No paper shape (free glue strokes): everything is "outside". */
+  setNoShape(): void {
+    this.inside.fill(0);
+    this.sd.fill(-1e6);
+    this.nearestInside.fill(-1);
+    this.area = 0;
+  }
+}
+
+/** Fingerprint: elliptical whorl/loop ridges (~0.45 mm pitch) printed in glue film (G), partial. */
+function applyFingerprint(out: Uint8ClampedArray, W: number, H: number, ppm: number, s: FingerprintStamp): void {
+  const R = Math.max(s.rx, s.ry) * 1.1;
+  const x0 = Math.max(0, Math.floor((s.cx - R) * ppm));
+  const x1 = Math.min(W - 1, Math.ceil((s.cx + R) * ppm));
+  const y0 = Math.max(0, Math.floor((s.cy - R) * ppm));
+  const y1 = Math.min(H - 1, Math.ceil((s.cy + R) * ppm));
+  const ca = Math.cos(s.angle);
+  const sa = Math.sin(s.angle);
+  const pitch = 0.46;
+  // AA: fade ridges when a ridge period is < 3 px
+  const ridgeVis = clamp01((pitch * ppm - 2) / 2);
+  for (let y = y0; y <= y1; y++) {
+    const my = (y + 0.5) / ppm;
+    for (let x = x0; x <= x1; x++) {
+      const mx = (x + 0.5) / ppm;
+      const dx = mx - s.cx;
+      const dy = my - s.cy;
+      const u = (dx * ca + dy * sa) / s.rx;
+      const v = (-dx * sa + dy * ca) / s.ry;
+      const r2 = u * u + v * v;
+      if (r2 >= 1) continue;
+      // ridge coordinate: distance-like value of a loop pattern (core offset downwards)
+      const ru = u * s.rx;
+      const rv = (v + 0.25) * s.ry;
+      const core = Math.sqrt(ru * ru * 1.15 + rv * rv * 0.85) + 0.35 * Math.atan2(rv, ru) / Math.PI;
+      const warp = (noise2(mx * 0.6, my * 0.6, s.seed) - 0.5) * 0.5;
+      const ridge = 0.5 + 0.5 * Math.cos(((core + warp) / pitch) * Math.PI * 2);
+      const env = (1 - r2) * (1 - r2);
+      // partial print: pressure varies, broken ridges
+      const press = clamp01((noise2(mx * 0.35, my * 0.35, s.seed + 7) - 0.3) * 2.2);
+      const broken = noise2(mx * 2.2, my * 2.2, s.seed + 13) > 0.25 ? 1 : 0.35;
+      const val = s.strength * env * press * (ridgeVis * ridge * broken + (1 - ridgeVis) * 0.5);
+      const o = (y * W + x) * 4;
+      const add = val * 255;
+      out[o + 1] = Math.max(out[o + 1], add);
+      // a hint of height so ridges catch the light
+      out[o + 2] = Math.max(out[o + 2], add * 0.08);
+    }
+  }
+}
+
+/** Thin AA polyline (hot-glue strings): G = surf, B = height (round profile). */
+function applyString(out: Uint8ClampedArray, W: number, H: number, ppm: number, s: StringStamp): void {
+  const r = Math.max(0.5 / ppm, (s.widthMm * 0.5));
+  const rPx = r * ppm;
+  // AA width at least ~0.7px: thinner strings fade instead of aliasing
+  const effR = Math.max(rPx, 0.7);
+  const vis = Math.min(1, rPx / 0.7);
+  for (let k = 0; k + 1 < s.pts.length; k++) {
+    const ax = s.pts[k][0] * ppm, ay = s.pts[k][1] * ppm;
+    const bx = s.pts[k + 1][0] * ppm, by = s.pts[k + 1][1] * ppm;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - effR - 1));
+    const x1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx) + effR + 1));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by) - effR - 1));
+    const y1 = Math.min(H - 1, Math.ceil(Math.max(ay, by) + effR + 1));
+    const vx = bx - ax, vy = by - ay;
+    const L2 = vx * vx + vy * vy || 1e-9;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const px = x + 0.5, py = y + 0.5;
+        let t = ((px - ax) * vx + (py - ay) * vy) / L2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const dx = px - (ax + vx * t);
+        const dy = py - (ay + vy * t);
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > effR + 0.5) continue;
+        const cov = clamp01(effR + 0.5 - d) * vis;
+        const prof = Math.sqrt(Math.max(0, 1 - (d / (effR + 0.5)) ** 2));
+        const o = (y * W + x) * 4;
+        out[o + 1] = Math.max(out[o + 1], s.surf * cov * 255);
+        out[o + 2] = Math.max(out[o + 2], s.height * prof * cov * 255);
+      }
+    }
+  }
+}

@@ -1,9 +1,30 @@
 /**
  * Project save/load (zip with project.json + assets), backend storage, autosave, photo import.
- * OWNER: project/IO agent. PLACEHOLDER — the function names/signatures below are the agreed API
- * (menus, dialogs and drag&drop call them). Implement them; keep the signatures.
+ * OWNER: project/IO agent. The function names/signatures of the original placeholder are the
+ * agreed API (menus, dialogs and drag&drop call them).
+ *
+ *   saveProject()               Ctrl+S — backend under savedName (asks for a name the first time)
+ *   saveProjectAs(name)         backend under a new name (non-interactive)
+ *   saveProjectAsInteractive()  Ctrl+Shift+S — asks for a name, then saveProjectAs
+ *   downloadProjectFile()       browser download of <name>.xmascard
+ *   openProjectFile(file)       open a .xmascard (or project.json) the user picked/dropped
+ *   pickAndOpenProjectFile()    shows the OS file picker, then openProjectFile
+ *   listBackendProjects() / listBackendProjectsDetailed() / loadProjectFromBackend(name) / deleteBackendProject(name)
+ *   importPhotos(files)         adds photos as 'source' assets (routes .xmascard files to openProjectFile)
+ *   startAutosave() / restoreAutosaveIfAny()   (implemented in ./autosave)
+ *
+ * When the backend (FastAPI on :8765) is not running, saving falls back to a browser download.
  */
-import type { AssetMeta } from '../model/types';
+import type { AssetMeta, ID, Project } from '../model/types';
+import { useStore } from '../state/store';
+import { clearAssets, getAssetBlob, getAssetMeta, putAsset, registerAsset } from '../assets/assetStore';
+import { formatBytes, nameFromFileName, packProject, PROJECT_EXT, ProjectFileError, referencedAssetIds, sanitizeProjectName, unpackProject, type PackedAsset } from './zip';
+import { isHeic, isImageFile, isProjectFile, photoName, preparePhoto } from './photos';
+import { markAutosaveClean } from './autosave';
+import { askText, confirmBox, toast } from '../ui/project/overlays';
+
+export { startAutosave, restoreAutosaveIfAny, autosaveNow } from './autosave';
+export { formatBytes, sanitizeProjectName } from './zip';
 
 export interface SavedProjectInfo {
   name: string;
@@ -11,54 +32,432 @@ export interface SavedProjectInfo {
   size: number;
 }
 
+// ---------------------------------------------------------------------------
+// Backend helpers
+// ---------------------------------------------------------------------------
+
+const API = '/api/projects';
+
+export class BackendUnavailableError extends Error {
+  constructor(message = 'The local backend is not running.') {
+    super(message);
+    this.name = 'BackendUnavailableError';
+  }
+}
+
+async function backendFetch(url: string, init?: RequestInit): Promise<Response> {
+  let r: Response;
+  try {
+    r = await fetch(url, init);
+  } catch {
+    throw new BackendUnavailableError();
+  }
+  if (r.ok) return r;
+  // Vite's proxy answers 500 with an empty body (or 502-504) when the backend is down.
+  const text = await r.text().catch(() => '');
+  if (r.status === 502 || r.status === 503 || r.status === 504 || (r.status === 500 && !text.trim())) throw new BackendUnavailableError();
+  // A missing route means the backend predates /api/projects: treat as unavailable for listing.
+  if (r.status === 404 && url === API) throw new BackendUnavailableError('The backend has no project storage.');
+  let detail = text;
+  try {
+    const j = JSON.parse(text);
+    detail = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail ?? j);
+  } catch {
+    /* plain text */
+  }
+  throw new Error(`Backend error ${r.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`);
+}
+
+const projectUrl = (name: string) => `${API}/${encodeURIComponent(name)}`;
+export const projectThumbnailUrl = (name: string, bust?: number) => `${projectUrl(name)}/thumbnail${bust ? `?t=${bust}` : ''}`;
+
+function toInfo(x: unknown): SavedProjectInfo | null {
+  if (!x || typeof x !== 'object') return null;
+  const o = x as Record<string, unknown>;
+  const name = typeof o.name === 'string' ? o.name : null;
+  if (!name) return null;
+  let t = o.updatedAt ?? o.updated_at ?? o.mtime;
+  if (typeof t === 'string') t = Date.parse(t);
+  let updatedAt = typeof t === 'number' && Number.isFinite(t) ? t : 0;
+  if (updatedAt > 0 && updatedAt < 1e11) updatedAt *= 1000; // seconds -> ms
+  const size = typeof o.size === 'number' ? o.size : 0;
+  return { name: name.replace(/\.xmascard$/i, ''), updatedAt, size };
+}
+
+export interface BackendListing {
+  available: boolean;
+  projects: SavedProjectInfo[];
+  error?: string;
+}
+
+/** Saved projects on the backend, newest first, plus whether the backend is reachable. */
+export async function listBackendProjectsDetailed(): Promise<BackendListing> {
+  try {
+    const r = await backendFetch(API);
+    const j = await r.json();
+    const arr: unknown[] = Array.isArray(j) ? j : Array.isArray(j?.projects) ? j.projects : [];
+    const projects = arr.map(toInfo).filter((x): x is SavedProjectInfo => !!x);
+    projects.sort((a, b) => b.updatedAt - a.updatedAt);
+    return { available: true, projects };
+  } catch (e) {
+    return { available: !(e instanceof BackendUnavailableError), projects: [], error: (e as Error).message };
+  }
+}
+
+export async function listBackendProjects(): Promise<SavedProjectInfo[]> {
+  return (await listBackendProjectsDetailed()).projects;
+}
+
+export async function deleteBackendProject(name: string): Promise<void> {
+  await backendFetch(projectUrl(name), { method: 'DELETE' });
+  const st = useStore.getState();
+  if (st.savedName === name) useStore.setState({ savedName: null, dirty: true });
+}
+
+// ---------------------------------------------------------------------------
+// Building the file
+// ---------------------------------------------------------------------------
+
+const busyStack: string[] = [];
+function busy(msg: string | null): void {
+  if (msg) busyStack.push(msg);
+  else busyStack.pop();
+  useStore.getState().setUi({ busy: busyStack.length ? busyStack[busyStack.length - 1] : null });
+}
+function status(msg: string): void {
+  useStore.getState().setUi({ status: msg });
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+}
+
+/** Small PNG preview of the card (long side ≈ 400 px). Null when the engine can't render (headless / no GL). */
+export async function makeThumbnail(project: Project): Promise<Uint8Array | null> {
+  let engineRef: { getProject(): Project | null; setProject(p: Project): void } | null = null;
+  try {
+    // dynamic: saving must keep working even if the render engine fails to load
+    const { engine } = await import('../engine/Engine');
+    engineRef = engine;
+    if (engine.getProject() !== project) engine.setProject(project);
+    const long = Math.max(project.canvas.widthPx, project.canvas.heightPx);
+    const scale = Math.min(0.25, 400 / long);
+    // the first render after opening a card builds every piece (masks, SDFs, fonts) and can take
+    // a while on a busy GPU; a save without a thumbnail is still a good save
+    const blob = await withTimeout(engine.exportPng(scale), 25_000);
+    if (!blob) {
+      console.warn('thumbnail: render timed out, saving without a preview');
+      return null;
+    }
+    return new Uint8Array(await blob.arrayBuffer());
+  } catch (e) {
+    console.warn('thumbnail: render failed, saving without a preview', e);
+    return null;
+  } finally {
+    // The viewport only pushes the project into the engine when it changes: if the user kept
+    // editing while the preview rendered, hand the engine the live document again (otherwise the
+    // viewport would show the saved snapshot until the next edit).
+    const live = useStore.getState().project;
+    if (engineRef && engineRef.getProject() !== live && engineRef.getProject() === project) engineRef.setProject(live);
+  }
+}
+
+/**
+ * Serialises a project + its asset blobs into .xmascard bytes. Assets the layers reference but
+ * whose meta was never added to project.assets are added from the asset store (robustness).
+ */
+export async function buildProjectZip(project: Project, opts: { thumbnail?: boolean } = {}): Promise<{ bytes: Uint8Array; missing: string[] }> {
+  const assets: Record<ID, AssetMeta> = { ...project.assets };
+  for (const id of referencedAssetIds(project)) {
+    if (!assets[id]) {
+      const m = getAssetMeta(id);
+      if (m) assets[id] = m;
+    }
+  }
+  const missing: string[] = [];
+  const packed: PackedAsset[] = [];
+  for (const [id, meta] of Object.entries(assets)) {
+    const blob = getAssetBlob(id);
+    if (!blob) {
+      missing.push(meta.name || id);
+      continue;
+    }
+    const mime = meta.mime && meta.mime !== 'application/octet-stream' ? meta.mime : blob.type || 'application/octet-stream';
+    packed.push({ id, mime, bytes: new Uint8Array(await blob.arrayBuffer()) });
+  }
+  const doc: Project = assets === project.assets ? project : { ...project, assets };
+  const thumb = opts.thumbnail === false ? null : await makeThumbnail(project);
+  return { bytes: packProject(doc, packed, thumb), missing };
+}
+
+function triggerDownload(bytes: Uint8Array, fileName: string): void {
+  const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/zip' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** After a successful save of `snapshot`: clear dirty unless the user kept editing meanwhile. */
+function finishSaved(snapshot: Project, savedName: string | null): void {
+  const st = useStore.getState();
+  if (savedName) st.markSaved(savedName);
+  else useStore.setState({ dirty: false });
+  if (useStore.getState().project !== snapshot) useStore.setState({ dirty: true });
+  void markAutosaveClean(snapshot);
+}
+
+function renameProject(name: string): Project {
+  const st = useStore.getState();
+  if (st.project.name !== name) st.updateProject((d) => void (d.name = name), { noHistory: true });
+  return useStore.getState().project;
+}
+
+// ---------------------------------------------------------------------------
+// Saving
+// ---------------------------------------------------------------------------
+
+let inflight: Promise<void> | null = null;
+function once(fn: () => Promise<void>): Promise<void> {
+  if (inflight) return inflight;
+  inflight = fn().finally(() => {
+    inflight = null;
+  });
+  return inflight;
+}
+
+/** Ask for a project name (with an overwrite warning for existing backend projects). */
+export function askProjectName(title = 'Save card', initial?: string): Promise<string | null> {
+  const st = useStore.getState();
+  return askText({
+    title,
+    label: 'Name your card',
+    initial: sanitizeProjectName(initial ?? st.savedName ?? st.project.name) || 'Christmas card',
+    confirmLabel: 'Save',
+    hint: 'Saved cards keep all photos, masks, generated pictures and your mood-board references.',
+    existing: async () => (await listBackendProjects()).map((p) => p.name),
+    validate: (v) => (sanitizeProjectName(v) ? null : 'Please type a name with some letters or numbers.'),
+  }).then((v) => (v == null ? null : sanitizeProjectName(v) || null));
+}
+
+async function saveUnder(name: string): Promise<void> {
+  const clean = sanitizeProjectName(name);
+  if (!clean) throw new Error('Invalid project name');
+  const snapshot = renameProject(clean);
+  busy('Saving…');
+  try {
+    const { bytes, missing } = await buildProjectZip(snapshot);
+    try {
+      await backendFetch(projectUrl(clean), { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: bytes as Uint8Array<ArrayBuffer> });
+      finishSaved(snapshot, clean);
+      status(`Saved “${clean}” (${formatBytes(bytes.length)})`);
+      toast(missing.length ? `Saved “${clean}” — ${missing.length} missing picture(s) skipped` : `Saved “${clean}”`, missing.length ? 'warn' : 'ok');
+    } catch (e) {
+      if (!(e instanceof BackendUnavailableError)) throw e;
+      triggerDownload(bytes, `${clean}${PROJECT_EXT}`);
+      finishSaved(snapshot, null);
+      status(`Backend offline — downloaded ${clean}${PROJECT_EXT} instead`);
+      toast(`The local backend isn't running, so “${clean}${PROJECT_EXT}” was downloaded instead. Open it again with Open ▸ Open file…`, 'warn', 9000);
+    }
+  } catch (e) {
+    status(`Save failed: ${(e as Error).message}`);
+    toast(`Save failed: ${(e as Error).message}`, 'error');
+    throw e;
+  } finally {
+    busy(null);
+  }
+}
+
 /** Save to the backend under the project's current saved name (asks for a name the first time). */
-export async function saveProject(): Promise<void> {
-  throw new Error('saveProject not implemented yet');
+export function saveProject(): Promise<void> {
+  return once(async () => {
+    let name = useStore.getState().savedName;
+    if (!name) {
+      name = await askProjectName('Save card');
+      if (!name) return;
+    }
+    await saveUnder(name).catch(() => {});
+  });
 }
 
 /** Save under a new name (backend). */
-export async function saveProjectAs(name: string): Promise<void> {
-  void name;
-  throw new Error('saveProjectAs not implemented yet');
+export function saveProjectAs(name: string): Promise<void> {
+  return once(() => saveUnder(name));
+}
+
+/** Asks for a new name, then saves under it. */
+export function saveProjectAsInteractive(): Promise<void> {
+  return once(async () => {
+    const name = await askProjectName('Save card as…');
+    if (name) await saveUnder(name).catch(() => {});
+  });
 }
 
 /** Download the current project as a .xmascard file (browser download). */
 export async function downloadProjectFile(): Promise<void> {
-  throw new Error('downloadProjectFile not implemented yet');
+  const st = useStore.getState();
+  const snapshot = st.project;
+  const name = sanitizeProjectName(st.savedName ?? snapshot.name) || 'Christmas card';
+  busy('Packing card file…');
+  try {
+    const { bytes, missing } = await buildProjectZip(snapshot);
+    triggerDownload(bytes, `${name}${PROJECT_EXT}`);
+    finishSaved(snapshot, st.savedName);
+    status(`Downloaded ${name}${PROJECT_EXT} (${formatBytes(bytes.length)})`);
+    if (missing.length) toast(`${missing.length} missing picture(s) were skipped`, 'warn');
+  } catch (e) {
+    status(`Download failed: ${(e as Error).message}`);
+    toast(`Download failed: ${(e as Error).message}`, 'error');
+  } finally {
+    busy(null);
+  }
 }
 
-/** Open a .xmascard file chosen by the user. */
-export async function openProjectFile(file: File): Promise<void> {
-  void file;
-  throw new Error('openProjectFile not implemented yet');
+// ---------------------------------------------------------------------------
+// Opening
+// ---------------------------------------------------------------------------
+
+/** If the current card has unsaved changes, asks whether to throw them away. */
+export async function confirmDiscardChanges(action = 'open another card'): Promise<boolean> {
+  const st = useStore.getState();
+  if (!st.dirty || (st.project.layers.length === 0 && Object.keys(st.project.assets).length === 0)) return true;
+  return confirmBox({
+    title: 'Unsaved changes',
+    message: `“${st.project.name}” has changes that are not saved. Do you want to ${action} anyway? (The last autosave is kept until you save.)`,
+    confirmLabel: 'Discard changes',
+    cancelLabel: 'Keep working',
+    danger: true,
+  });
 }
 
-export async function listBackendProjects(): Promise<SavedProjectInfo[]> {
-  return [];
+/** Fits the whole card into the viewport (after opening a card of another size). */
+export function fitCardInView(): void {
+  const el = typeof document !== 'undefined' ? (document.querySelector('.viewport') as HTMLElement | null) : null;
+  const st = useStore.getState();
+  if (!el || el.clientWidth < 50) return;
+  const { widthPx, heightPx } = st.project.canvas;
+  const z = Math.min((el.clientWidth - 80) / widthPx, (el.clientHeight - 80) / heightPx);
+  if (!(z > 0)) return;
+  st.setUi({ zoom: z, panX: (el.clientWidth - widthPx * z) / 2, panY: (el.clientHeight - heightPx * z) / 2 });
 }
 
-export async function loadProjectFromBackend(name: string): Promise<void> {
-  void name;
-  throw new Error('loadProjectFromBackend not implemented yet');
+/** Opens .xmascard bytes: validates, replaces the asset store and the document. */
+export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: string | null; fileName?: string }): Promise<Project> {
+  const up = unpackProject(bytes);
+  if (opts.fileName && up.project.name === 'Christmas card') up.project.name = nameFromFileName(opts.fileName);
+  clearAssets();
+  for (const [id, a] of up.assets) registerAsset(up.project.assets[id], new Blob([a.bytes as Uint8Array<ArrayBuffer>], { type: a.mime }));
+  const st = useStore.getState();
+  st.setProject(up.project, { savedName: opts.savedName });
+  st.closeDialog();
+  fitCardInView();
+  const msg = `Opened “${up.project.name}” — ${up.project.layers.length} piece(s)`;
+  status(up.warnings.length ? `${msg}; ${up.warnings.length} problem(s): ${up.warnings[0]}` : msg);
+  if (up.warnings.length) toast(`Opened with ${up.warnings.length} problem(s): ${up.warnings.slice(0, 2).join(' ')}`, 'warn', 9000);
+  return up.project;
 }
 
-export async function deleteBackendProject(name: string): Promise<void> {
-  void name;
+/** Open a .xmascard file chosen by the user. Asks first if the current card has unsaved changes. */
+export async function openProjectFile(file: File, opts: { skipConfirm?: boolean } = {}): Promise<void> {
+  if (!opts.skipConfirm && !(await confirmDiscardChanges())) return;
+  busy('Opening card…');
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    await openProjectBytes(bytes, { savedName: null, fileName: file.name });
+  } catch (e) {
+    const msg = e instanceof ProjectFileError ? e.message : `Could not open ${file.name}: ${(e as Error).message}`;
+    status(msg);
+    toast(msg, 'error', 9000);
+    throw e;
+  } finally {
+    busy(null);
+  }
 }
+
+/** Shows the OS file picker for a .xmascard file and opens it. */
+export function pickAndOpenProjectFile(): Promise<void> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = `${PROJECT_EXT},.zip,application/zip,application/json`;
+    input.onchange = () => {
+      const f = input.files?.[0];
+      if (f) openProjectFile(f).then(resolve, () => resolve());
+      else resolve();
+    };
+    input.click();
+  });
+}
+
+export async function loadProjectFromBackend(name: string, opts: { skipConfirm?: boolean } = {}): Promise<void> {
+  if (!opts.skipConfirm && !(await confirmDiscardChanges())) return;
+  busy(`Opening “${name}”…`);
+  try {
+    const r = await backendFetch(projectUrl(name));
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    await openProjectBytes(bytes, { savedName: name });
+  } catch (e) {
+    const msg = e instanceof BackendUnavailableError ? 'The local backend is not running — use Open file… instead.' : `Could not open “${name}”: ${(e as Error).message}`;
+    status(msg);
+    toast(msg, 'error', 9000);
+    throw e;
+  } finally {
+    busy(null);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Photos
+// ---------------------------------------------------------------------------
 
 /**
  * Import photos (files from a picker, drag&drop or paste) as source assets of the project.
  * Returns their metas. Callers usually open the cutting mat on the first one.
+ * A dropped .xmascard file is opened as a project instead.
  */
 export async function importPhotos(files: File[]): Promise<AssetMeta[]> {
-  void files;
-  return [];
-}
-
-/** Starts periodic autosave (IndexedDB) of the current project. Idempotent. */
-export function startAutosave(): void {}
-
-/** If an autosave newer than the last explicit save exists, offers/performs restore. */
-export async function restoreAutosaveIfAny(): Promise<boolean> {
-  return false;
+  const list = [...files];
+  const proj = list.find(isProjectFile);
+  if (proj) {
+    await openProjectFile(proj).catch(() => {});
+    return [];
+  }
+  const out: AssetMeta[] = [];
+  const problems: string[] = [];
+  const images = list.filter((f) => isImageFile(f) || isHeic(f));
+  const skipped = list.length - images.length;
+  if (!images.length) {
+    if (skipped) toast(`Nothing to import — ${skipped === 1 ? 'that file is' : 'those files are'} not a picture.`, 'warn');
+    return out;
+  }
+  busy(images.length > 1 ? `Importing ${images.length} photos…` : 'Importing photo…');
+  try {
+    for (const f of images) {
+      try {
+        const blob = await preparePhoto(f);
+        out.push(await putAsset(blob, 'source', photoName(f.name)));
+      } catch (e) {
+        problems.push(`${f.name || 'pasted image'}: ${(e as Error).message}`);
+      }
+    }
+  } finally {
+    busy(null);
+  }
+  if (out.length) {
+    useStore.getState().updateProject(
+      (d) => {
+        for (const m of out) d.assets[m.id] = m;
+      },
+      { label: out.length > 1 ? `Import ${out.length} photos` : 'Import photo' },
+    );
+    status(out.length > 1 ? `Imported ${out.length} photos` : `Imported “${out[0].name}” (${out[0].width}×${out[0].height})`);
+  }
+  if (problems.length) toast(problems.join(' · '), 'error', 9000);
+  if (skipped) toast(`${skipped} file(s) skipped (not pictures).`, 'warn');
+  return out;
 }

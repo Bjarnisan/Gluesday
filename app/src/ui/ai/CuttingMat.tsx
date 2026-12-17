@@ -1,12 +1,1118 @@
-/** Cutting mat: AI selection + cut preview for a photo. OWNER: AI frontend agent. PLACEHOLDER. */
+/**
+ * Cutting mat: pick a picture, select what to cut out (AI points/box/text/auto subject, or
+ * brush/lasso/magic wand), preview the cut the chosen tool + skill would make, then cut it out
+ * and place it on the card. OWNER: AI frontend agent.
+ *
+ * dialogArgs: { assetId?: string; layerId?: string; maskAssetId?: string }
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { Dialog } from '../kit';
+import { Button, ChoiceChips, Dialog, IconButton, Panel, Select, Slider, Spinner, TextInput, Toggle, type IconName } from '../kit';
+import type { CutToolId, ImageLayer, PaperTypeId, PieceLook } from '../../model/types';
+import { CUT_TOOLS, getCutTool } from '../../model/cutTools';
+import { PAPER_TYPES, getPaperType } from '../../model/papers';
+import { resolveLook } from '../../model/look';
+import { pxPerMm } from '../../model/units';
+import { randomSeed } from '../../util/random';
+import { getAssetMeta } from '../../assets/assetStore';
+import {
+  AI_OFFLINE_MESSAGE,
+  AiError as AiErrorClass,
+  b64PngToMask,
+  errorMessage,
+  isAbort,
+  matting,
+  modelAvailable,
+  segmentImage,
+  segmentPrepare,
+  segmentSupportsText,
+  type AiError,
+} from '../../ai/client';
+import { refreshAiStatus } from '../../ai/status';
+import {
+  fillHoles,
+  fillPolygon,
+  growMask,
+  invertMask,
+  magicWand,
+  maskBBox,
+  pickCandidate,
+  removeSpecks,
+  smoothMask,
+  subjectFromPlainBackground,
+  type CombineMode,
+  type Pt,
+} from '../../ai/maskOps';
+import { MatDoc } from './mat/MatDoc';
+import { MatCanvas, type MatCanvasHandle, type MatTool, type Mods, type TintId } from './mat/MatCanvas';
+import { MatBackdrop } from './mat/MatBackdrop';
+import { computeCutPreview, type CutPreview } from './mat/cutPreview';
+import { planPlacement } from './mat/placement';
+import { commitCutout, effectiveLook, matLookFrom, mergeOverrides, styleImageLook, type MatLook } from './mat/place';
+import { useAiStatus } from './useAiStatus';
+import { filesFromDataTransfer, importImages, pickImageFiles, pictureAssets, picturesFromClipboard, useThumb } from './sources';
+import { openGenerate } from './actions';
+import './ai.css';
+import { debugHandles } from './debug';
+
+interface MatArgs {
+  assetId?: string;
+  layerId?: string;
+  maskAssetId?: string;
+  /** Where "Cancel" goes back to (the generator opened us). */
+  returnTo?: 'generate';
+}
+
+const TOOL_ICONS: Record<CutToolId, IconName> = {
+  scissors: 'scissors',
+  knife: 'knife',
+  torn: 'torn',
+  burned: 'flame',
+  folded: 'fold',
+  pinking: 'pinking',
+  deckle: 'deckle',
+  laser: 'laser',
+};
+
+const SHORT_TOOL: Record<CutToolId, string> = {
+  scissors: 'Scissors',
+  knife: 'Knife',
+  torn: 'Torn',
+  burned: 'Burned',
+  folded: 'Folded',
+  pinking: 'Pinking',
+  deckle: 'Deckle',
+  laser: 'Laser',
+};
+
+const MAT_TOOLS: { id: MatTool; icon: IconName; label: string; key: string }[] = [
+  { id: 'ai', icon: 'magic', label: 'AI select: click the thing, drag a box (A)', key: 'a' },
+  { id: 'brush', icon: 'brush', label: 'Brush: paint the selection on (B)', key: 'b' },
+  { id: 'eraser', icon: 'eraser', label: 'Eraser: paint the selection off (E)', key: 'e' },
+  { id: 'lasso', icon: 'lasso', label: 'Lasso: draw around an area (L)', key: 'l' },
+  { id: 'wand', icon: 'sparkle', label: 'Magic wand: select by colour (W)', key: 'w' },
+  { id: 'pan', icon: 'pan', label: 'Move the photo (H, or hold Space)', key: 'h' },
+];
+
+const HINTS: Record<MatTool, string> = {
+  ai: 'Click the thing you want • right-click / Alt-click = “not this bit” • drag = box • Shift-click adds another object • Ctrl-click removes one',
+  brush: 'Paint to add to the selection • Alt = erase • [ ] = brush size',
+  eraser: 'Paint to remove from the selection • Alt = add • [ ] = brush size',
+  lasso: 'Draw around an area • Shift = add • Alt = subtract',
+  wand: 'Click a colour to select it • Shift = add • Alt = subtract',
+  pan: 'Drag to move the photo • mouse wheel zooms',
+};
+
+function useDocTick(doc: MatDoc | null): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!doc) return;
+    let raf = 0;
+    const off = doc.subscribe(() => {
+      if (!raf)
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          setTick((t) => t + 1);
+        });
+    });
+    return () => {
+      off();
+      cancelAnimationFrame(raf);
+    };
+  }, [doc]);
+  return tick;
+}
 
 export function CuttingMat() {
-  const close = useStore((s) => s.closeDialog);
+  const args = useStore((s) => s.ui.dialogArgs) as MatArgs;
+  const closeStore = useStore((s) => s.closeDialog);
+  /** Leave without cutting (back to the generator if it sent us here). */
+  const closeDialog = useCallback(() => (args.returnTo === 'generate' ? openGenerate() : closeStore()), [args.returnTo, closeStore]);
+  const project = useStore((s) => s.project);
+  const editLayer = useMemo(
+    () => (args.layerId ? (project.layers.find((l) => l.id === args.layerId && l.kind === 'image') as ImageLayer | undefined) : undefined),
+    // only resolve once per open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [args.layerId],
+  );
+
+  const [sourceId, setSourceId] = useState<string | null>(editLayer?.sourceAssetId ?? args.assetId ?? null);
+  const [doc, setDoc] = useState<MatDoc | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const tick = useDocTick(doc);
+  const hasDocRef = useRef(false);
+  hasDocRef.current = !!doc;
+
+  // --- look controls -------------------------------------------------------------
+  const [seed, setSeed] = useState<number>(() => (editLayer ? editLayer.look.cut?.seed ?? editLayer.seed : randomSeed()));
+  const baseOverrides = useMemo(() => editLayer?.look ?? {}, [editLayer]);
+  const [mat, setMat] = useState<MatLook>(() => matLookFrom(editLayer ? resolveLook(project, editLayer) : styleImageLook(project.styleId, seed)));
+  const marginTouched = useRef(!!editLayer?.look.cut?.marginMm);
+  const styleLook = useMemo(() => styleImageLook(project.styleId, seed), [project.styleId, seed]);
+  const look = useMemo(() => effectiveLook(project.styleId, mergeOverrides(baseOverrides, mat, styleLook), seed), [project.styleId, baseOverrides, mat, styleLook, seed]);
+
+  // --- tools ---------------------------------------------------------------------
+  const ai = useAiStatus();
+  const segOk = ai.state === 'online' && modelAvailable(ai.health, 'segment');
+  const mattingOk = ai.state === 'online' && modelAvailable(ai.health, 'matting');
+  const textOk = segOk && segmentSupportsText(ai.health);
+  const [tool, setTool] = useState<MatTool>('ai');
+  const toolChosen = useRef(false);
+  const [mode, setMode] = useState<CombineMode>('add');
+  const [brushPx, setBrushPx] = useState(24);
+  const [wandTol, setWandTol] = useState(22);
+  const [wandContiguous, setWandContiguous] = useState(true);
+  const [growMm, setGrowMm] = useState(1);
+  const [smoothAmt, setSmoothAmt] = useState(3);
+  const [tint, setTint] = useState<TintId>('blue');
+  const [showAnts, setShowAnts] = useState(true);
+  const [showPreview, setShowPreview] = useState(true);
+  const [zoomPct, setZoomPct] = useState(100);
+  const [aiBusy, setAiBusy] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [prepState, setPrepState] = useState<'idle' | 'preparing' | 'ready' | 'error'>('idle');
+  const [findText, setFindText] = useState('');
+  const [note, setNote] = useState<string | null>(null);
+  const [committing, setCommitting] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const canvasRef = useRef<MatCanvasHandle>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  /** Height of the bottom cut bar (it wraps on narrow screens / big UI fonts). */
+  const [barH, setBarH] = useState(112);
+  const [rootH, setRootH] = useState(800);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    let bar: HTMLElement | null = null;
+    const ro = new ResizeObserver(() => {
+      const rr = root.getBoundingClientRect();
+      setRootH((old) => (Math.abs(old - rr.height) > 1 ? Math.round(rr.height) : old));
+      if (!bar || !bar.isConnected) return;
+      const r = bar.getBoundingClientRect();
+      const h = Math.max(60, Math.round(rr.bottom - r.top));
+      setBarH((old) => (Math.abs(old - h) > 1 ? h : old));
+    });
+    ro.observe(root);
+    const attach = () => {
+      const b = root.querySelector<HTMLElement>('.cm-cutbar');
+      if (b === bar) return;
+      if (bar) ro.unobserve(bar);
+      bar = b;
+      if (bar) ro.observe(bar);
+    };
+    attach();
+    const mo = new MutationObserver(attach);
+    mo.observe(root, { childList: true, subtree: false });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, []);
+
+  // pick a sensible default tool once we know whether AI is up
+  useEffect(() => {
+    if (toolChosen.current || ai.state === 'unknown' || ai.state === 'checking') return;
+    toolChosen.current = true;
+    if (!segOk) setTool('lasso');
+  }, [ai.state, segOk]);
+
+  const chooseTool = (t: MatTool) => {
+    toolChosen.current = true;
+    setTool(t);
+  };
+
+  // --- load the picture ------------------------------------------------------------
+  useEffect(() => {
+    if (!sourceId) {
+      setDoc(null);
+      return;
+    }
+    let live = true;
+    setLoading(true);
+    setLoadError(null);
+    const isEditSource = editLayer && editLayer.sourceAssetId === sourceId;
+    MatDoc.load(sourceId, {
+      maskAssetId: isEditSource ? editLayer!.maskAssetId : sourceId === args.assetId ? args.maskAssetId ?? null : null,
+      crop: isEditSource ? editLayer!.crop : null,
+    })
+      .then((d) => {
+        if (!live) return;
+        setDoc(d);
+        setPrepState('idle');
+        setAiError(null);
+        if (d.initialFromAlpha) setNote('This picture already has a transparent background, so it is selected for you.');
+        else if (sourceId === args.assetId && args.maskAssetId) setNote('The AI made a cut-out mask for this picture. Check it, touch it up, then cut it out.');
+        else setNote(null);
+      })
+      .catch((e) => live && setLoadError(errorMessage(e)))
+      .finally(() => live && setLoading(false));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceId]);
+
+  // warm up the AI on this picture (encodes embeddings so the first click is quick)
+  useEffect(() => {
+    if (!doc || !segOk) return;
+    let live = true;
+    setPrepState('preparing');
+    doc
+      .workingBlob()
+      .then((b) => segmentPrepare(b, { cacheKey: doc.aiCacheKey }))
+      .then(
+        () => live && setPrepState('ready'),
+        (e) => {
+          if (!live) return;
+          setPrepState('error');
+          if ((e as AiError).kind === 'offline') void refreshAiStatus();
+          else setAiError(errorMessage(e));
+        },
+      );
+    return () => {
+      live = false;
+    };
+  }, [doc, segOk]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    debugHandles.doc = doc;
+    debugHandles.canvas = canvasRef;
+    return () => {
+      if (debugHandles.doc === doc) debugHandles.doc = null;
+    };
+  }, [doc]);
+
+  // --- placement + cut preview ----------------------------------------------------------
+  const ppm = pxPerMm(project.canvas.dpi);
+  const bbox = useMemo(() => (doc ? maskBBox(doc.mask) : null), [doc, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const placement = useMemo(() => (doc ? planPlacement(project, doc, bbox, mat.marginMm, editLayer) : null), [doc, bbox, mat.marginMm, project, editLayer]);
+  const [preview, setPreview] = useState<CutPreview | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  debugHandles.preview = preview;
+  useEffect(() => {
+    if (!doc || !placement || !showPreview) return;
+    if (!bbox) {
+      setPreview(null);
+      return;
+    }
+    const key = `${doc.version}:${JSON.stringify(look.cut)}:${look.paper.type}:${placement.printScale.toFixed(4)}`;
+    let live = true;
+    const t = setTimeout(() => {
+      computeCutPreview(doc, look, placement, ppm, key).then(
+        (pv) => {
+          if (!live) return;
+          setPreview(pv);
+          setPreviewError(null);
+        },
+        (e) => {
+          if (!live) return;
+          console.warn('cut preview failed', e);
+          setPreviewError(errorMessage(e));
+        },
+      );
+    }, preview ? 160 : 0);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, tick, look, placement, showPreview, ppm]);
+
+  // --- AI actions ----------------------------------------------------------------------
+  const aiUnavailableMsg = () =>
+    ai.state === 'online' ? `AI selection isn't available: ${ai.health?.models?.segment?.note ?? 'the segmentation model is not installed.'}` : AI_OFFLINE_MESSAGE;
+
+  const runSegment = useCallback(async () => {
+    if (!doc) return;
+    const s = doc.session;
+    if (!s) return;
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setAiBusy(prepState === 'ready' ? 'Selecting…' : 'The AI is looking at your photo…');
+    setAiError(null);
+    try {
+      const single = s.points.length === 1 && !s.box && !s.text;
+      // For a lone "this one" click, also fetch the salient-subject matte (once per photo) so the
+      // whole object can win over SAM's favourite small part.
+      const wantPrior = single && s.points[0].label === 1 && mattingOk;
+      const priorP = wantPrior ? doc.subjectPrior(() => fetchSubjectMatte(doc)).catch(() => null) : Promise.resolve(null);
+      const r = await segmentImage(
+        { cacheKey: doc.aiCacheKey, blob: () => doc.workingBlob() },
+        (prep) => {
+          const fx = prep.width / doc.W, fy = prep.height / doc.H;
+          return {
+            points: s.points.map((p) => [p.x * fx, p.y * fy] as [number, number]),
+            labels: s.points.map((p) => p.label),
+            box: s.box ? [s.box[0] * fx, s.box[1] * fy, s.box[2] * fx, s.box[3] * fy] : undefined,
+            text: s.text ?? undefined,
+            multimask: single,
+          };
+        },
+        { signal: ctrl.signal },
+      );
+      setPrepState('ready');
+      if (ctrl.signal.aborted || doc.session !== s) return;
+      if (!r.masks.length) throw new Error('The AI found nothing there. Try clicking somewhere else or drag a box.');
+      const masks = await Promise.all(r.masks.slice(0, 3).map((b) => b64PngToMask(b, doc.W, doc.H)));
+      if (ctrl.signal.aborted || doc.session !== s) return;
+      const cands = masks.map((m) => m.data);
+      const scores = r.scores.slice(0, 3);
+      let chosen = 0;
+      if (single && cands.length > 1) {
+        // don't hold the selection up for long if the matte is slow (first load)
+        const prior = wantPrior ? await Promise.race([priorP, new Promise<null>((res) => setTimeout(() => res(null), 4000))]) : null;
+        if (ctrl.signal.aborted || doc.session !== s) return;
+        chosen = pickCandidate(cands, scores, prior, doc.W, doc.H, s.points[0].x, s.points[0].y);
+      }
+      doc.setCandidates(cands, scores, chosen);
+    } catch (e) {
+      if (isAbort(e)) return;
+      setAiError(errorMessage(e));
+      if (doc.session === s) doc.revertCheckpoint();
+      if ((e as AiError).kind === 'offline') void refreshAiStatus();
+    } finally {
+      if (abortRef.current === ctrl) {
+        abortRef.current = null;
+        setAiBusy(null);
+      }
+    }
+  }, [doc, prepState, mattingOk]);
+
+  const onAiPoint = useCallback(
+    (p: { x: number; y: number; label: 0 | 1 }, mods: Mods) => {
+      if (!doc) return;
+      if (!segOk) {
+        setAiError(aiUnavailableMsg());
+        return;
+      }
+      let s = doc.session;
+      doc.checkpoint(p.label ? 'AI point' : 'AI “not this” point');
+      const newObject = mods.shift || mods.ctrl;
+      if (!s || newObject || s.text) {
+        let m: CombineMode = mods.shift ? 'add' : mods.ctrl ? 'subtract' : doc.isEmpty() ? 'replace' : mode;
+        if (s?.text && !newObject) m = p.label ? 'add' : 'subtract';
+        if (!s && !newObject && p.label === 0) {
+          // right-click on a fresh selection: "remove this object"
+          m = 'subtract';
+          p = { ...p, label: 1 };
+        }
+        s = doc.startSession(m);
+      }
+      s.points.push(p);
+      doc.changed(null);
+      void runSegment();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [doc, segOk, mode, runSegment],
+  );
+
+  const onAiBox = useCallback(
+    (box: [number, number, number, number], mods: Mods) => {
+      if (!doc) return;
+      if (!segOk) {
+        setAiError(aiUnavailableMsg());
+        return;
+      }
+      doc.checkpoint('AI box');
+      let s = doc.session;
+      if (!s || mods.shift || mods.ctrl || s.text) s = doc.startSession(mods.shift ? 'add' : mods.ctrl ? 'subtract' : doc.isEmpty() ? 'replace' : mode);
+      s.box = box;
+      doc.changed(null);
+      void runSegment();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [doc, segOk, mode, runSegment],
+  );
+
+  const onFind = () => {
+    if (!doc || !findText.trim()) return;
+    doc.checkpoint(`Find “${findText.trim()}”`);
+    const s = doc.startSession(doc.isEmpty() ? 'replace' : mode);
+    s.text = findText.trim();
+    doc.changed(null);
+    void runSegment();
+  };
+
+  const autoSubject = async () => {
+    if (!doc) return;
+    if (!mattingOk) {
+      plainBackground();
+      return;
+    }
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setAiBusy('Finding the main subject…');
+    setAiError(null);
+    try {
+      const data = await untilAborted(doc.subjectPrior(() => fetchSubjectMatte(doc)), ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      doc.applySelection(data, doc.isEmpty() ? 'replace' : mode, 'Auto subject');
+    } catch (e) {
+      if (isAbort(e)) return;
+      setAiError(errorMessage(e));
+      if ((e as AiError).kind === 'offline') void refreshAiStatus();
+    } finally {
+      if (abortRef.current === ctrl) {
+        abortRef.current = null;
+        setAiBusy(null);
+      }
+    }
+  };
+
+  const plainBackground = () => {
+    if (!doc) return;
+    const sel = subjectFromPlainBackground(doc.rgba(), doc.W, doc.H, Math.max(10, wandTol));
+    if (!sel) {
+      setAiError('The background isn’t one plain colour, so the picture can’t be cut out automatically without the AI. Use the lasso, magic wand or brush.');
+      return;
+    }
+    setAiError(null);
+    doc.applySelection(sel.data, doc.isEmpty() ? 'replace' : mode, 'Select subject (plain background)');
+  };
+
+  const cancelAi = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setAiBusy(null);
+  };
+
+  // --- manual tools ------------------------------------------------------------------
+  const modeFor = (mods: Mods): CombineMode => (mods.alt ? 'subtract' : mods.shift ? 'add' : mode);
+
+  const onLasso = (pts: Pt[], mods: Mods) => {
+    if (!doc) return;
+    doc.checkpoint('Lasso');
+    doc.session = null;
+    const m = modeFor(mods);
+    const r = fillPolygon(doc.mask, pts, doc.isEmpty() && m !== 'subtract' ? 'add' : m);
+    if (r) doc.changed(r);
+    else doc.dropCheckpoint();
+  };
+
+  const onWand = (x: number, y: number, mods: Mods) => {
+    if (!doc) return;
+    const sel = magicWand(doc.rgba(), doc.W, doc.H, x, y, wandTol, wandContiguous);
+    doc.applySelection(sel.data, doc.isEmpty() && modeFor(mods) !== 'subtract' ? 'replace' : modeFor(mods), 'Magic wand');
+  };
+
+  /** working px per mm on the card (as placed) */
+  const workPxPerMm = placement && doc ? (ppm / placement.printScale) * doc.k : 4;
+
+  const op = (label: string, fn: (d: MatDoc) => void) => {
+    if (!doc) return;
+    doc.checkpoint(label);
+    doc.session = null;
+    fn(doc);
+    doc.changed('all');
+  };
+
+  const undo = () => {
+    cancelAi();
+    doc?.undo();
+  };
+  const redo = () => {
+    cancelAi();
+    doc?.redo();
+  };
+
+  // --- commit ----------------------------------------------------------------------------
+  const canCommit = !!doc && !committing;
+  const commit = async () => {
+    if (!doc) return;
+    setCommitting(true);
+    try {
+      cancelAi();
+      const id = await commitCutout({ doc, layerId: editLayer?.id ?? null, mat, seed });
+      const st = useStore.getState();
+      st.closeDialog();
+      st.select([id]);
+      st.setUi({ status: editLayer ? 'Cut-out updated.' : `Cut out “${doc.name.replace(/\.[a-z0-9]{2,5}$/i, '')}” — drag it into place on the card.` });
+    } catch (e) {
+      setAiError(errorMessage(e));
+      setCommitting(false);
+    }
+  };
+
+  const requestClose = useCallback(() => {
+    if (doc?.edited && !committing) setConfirmClose(true);
+    else closeDialog();
+  }, [doc, committing, closeDialog]);
+
+  // --- keyboard ----------------------------------------------------------------------------
+  const keyState = useRef({ undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview });
+  keyState.current = { undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview };
+  useEffect(() => {
+    const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    const onKey = (e: KeyboardEvent) => {
+      const k = keyState.current;
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && (e.key === 'z' || e.key === 'Z')) {
+        if (isTyping(e.target)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.shiftKey) k.redo();
+        else k.undo();
+        return;
+      }
+      if (ctrl && (e.key === 'y' || e.key === 'Y')) {
+        if (isTyping(e.target)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        k.redo();
+        return;
+      }
+      if (isTyping(e.target)) return;
+      if (ctrl && (e.key === 'd' || e.key === 'D')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        k.op('Clear selection', (d) => d.mask.data.fill(0));
+        return;
+      }
+      if (ctrl && (e.key === 'i' || e.key === 'I')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        k.op('Invert', (d) => invertMask(d.mask));
+        return;
+      }
+      if (ctrl || e.altKey) return;
+      const t = MAT_TOOLS.find((x) => x.key === e.key.toLowerCase());
+      if (t) {
+        k.chooseTool(t.id);
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (e.key === '[') k.setBrushPx((b) => Math.max(2, Math.round(b / 1.2)));
+      else if (e.key === ']') k.setBrushPx((b) => Math.min(400, Math.round(b * 1.2 + 1)));
+      else if (e.key === 'f' || e.key === 'F') canvasRef.current?.fit();
+      else if (e.key === 'p' || e.key === 'P') k.setShowPreview((v) => !v);
+      else return;
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  // paste a picture straight onto the mat
+  useEffect(() => {
+    const onPaste = async (e: ClipboardEvent) => {
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      const { files, note } = picturesFromClipboard(e.clipboardData);
+      if (!files.length) {
+        if (note) {
+          e.preventDefault();
+          if (hasDocRef.current) setAiError(note);
+          else setLoadError(note);
+        }
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const { metas, errors } = await importImages(files);
+      if (errors.length) setAiError(errors.join(' '));
+      if (metas[0]) setSourceId(metas[0].id);
+    };
+    window.addEventListener('paste', onPaste, true);
+    return () => window.removeEventListener('paste', onPaste, true);
+  }, []);
+
+  const onDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    const files = filesFromDataTransfer(e.dataTransfer);
+    if (!files.length) return;
+    const { metas, errors } = await importImages(files);
+    if (errors.length) setAiError(errors.join(' '));
+    if (metas[0]) setSourceId(metas[0].id);
+  };
+
+  const importFromDisk = async () => {
+    const files = await pickImageFiles(true);
+    if (!files.length) return;
+    const { metas, errors } = await importImages(files);
+    if (errors.length) setAiError(errors.join(' '));
+    if (metas[0]) setSourceId(metas[0].id);
+  };
+
+  // --- render ----------------------------------------------------------------------------
+  const session = doc?.session ?? null;
+  const empty = !bbox;
+  const title = editLayer ? `Cutting mat — re-cut “${editLayer.name}”` : 'Cutting mat';
+  const cutTool = getCutTool(mat.tool);
+  // free height above the cut bar for the left tool strip
+  const stripRoom = rootH - barH - 20;
+  const compact = stripRoom < 640;
+  const veryCompact = stripRoom < 470;
+
   return (
-    <Dialog title="Cutting mat" onClose={close} width="90vw">
-      <p>Coming soon: open a photo, click to select with AI, choose your scissors, cut it out.</p>
+    <Dialog title={title} onClose={requestClose} width="95vw" className="cm-dialog">
+      <div
+        ref={rootRef}
+        className={`cm-root ${dragOver ? 'is-drop' : ''}`}
+        style={{ ['--cm-bar-h' as string]: `${barH}px` } as React.CSSProperties}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes('Files')) {
+            e.preventDefault();
+            setDragOver(true);
+          }
+        }}
+        onDragLeave={(e) => e.currentTarget === e.target && setDragOver(false)}
+        onDrop={onDrop}
+      >
+        {doc ? (
+          <MatCanvas
+            ref={canvasRef}
+            doc={doc}
+            tool={tool}
+            brushRadius={brushPx}
+            tint={tint}
+            showAnts={showAnts}
+            showPreview={showPreview}
+            preview={showPreview ? preview : null}
+            paperColor={look.paper.tint ?? getPaperType(look.paper.type).baseColor}
+            marginColor={marginColorFor(look)}
+            aiBusy={!!aiBusy}
+            insets={{ left: 76, right: 356, top: 30, bottom: barH + 6 }}
+            onAiPoint={onAiPoint}
+            onAiBox={onAiBox}
+            onWand={onWand}
+            onLasso={onLasso}
+            onStroke={() => undefined}
+            onZoom={setZoomPct}
+          />
+        ) : (
+          <MatBackdrop />
+        )}
+
+        {!doc && (
+          <SourcePicker
+            loading={loading}
+            error={loadError}
+            onPick={(id) => setSourceId(id)}
+            onImport={importFromDisk}
+            onGenerate={() => openGenerate()}
+          />
+        )}
+
+        {doc && (
+          <>
+            {/* left tool strip */}
+            <Panel className={`cm-tools ${compact ? 'is-compact' : ''}`} seed="mat-tools" tape="none">
+              <div className="cm-tools-col" role="toolbar" aria-label="Selection tools">
+                {MAT_TOOLS.map((t) => (
+                  <IconButton key={t.id} icon={t.icon} label={t.label} active={tool === t.id} size={compact ? 'sm' : undefined} onClick={() => chooseTool(t.id)} />
+                ))}
+                <div className="cm-tools-sep" />
+                <IconButton icon="undo" label={doc.undoLabel ? `Undo ${doc.undoLabel} (Ctrl+Z)` : 'Undo'} disabled={!doc.canUndo} size={compact ? 'sm' : undefined} onClick={undo} />
+                <IconButton icon="redo" label={doc.redoLabel ? `Redo ${doc.redoLabel} (Ctrl+Shift+Z)` : 'Redo'} disabled={!doc.canRedo} size={compact ? 'sm' : undefined} onClick={redo} />
+                <div className="cm-tools-sep" />
+                {!veryCompact && <IconButton icon="zoom-in" label="Zoom in (mouse wheel)" size="sm" onClick={() => canvasRef.current?.zoomBy(1.25)} />}
+                {!veryCompact && <IconButton icon="zoom-out" label="Zoom out (mouse wheel)" size="sm" onClick={() => canvasRef.current?.zoomBy(0.8)} />}
+                <IconButton icon="fit" label="Fit photo (F)" size="sm" onClick={() => canvasRef.current?.fit()} />
+                <span className="cm-zoom">{zoomPct}%</span>
+              </div>
+            </Panel>
+
+            {/* floating status chips on the mat */}
+            <div className="cm-float cm-float-top">
+              <AiChip state={ai.state} message={ai.message} prep={prepState} segOk={segOk} />
+              {aiBusy && (
+                <span className="cm-chip cm-chip-busy">
+                  <Spinner label={aiBusy} />
+                  <button type="button" className="cm-chip-x" onClick={cancelAi} title="Cancel">
+                    ×
+                  </button>
+                </span>
+              )}
+            </div>
+            {(aiError || note) && (
+              <div className={`cm-note ${aiError ? 'is-error' : ''}`} role={aiError ? 'alert' : 'status'}>
+                <span>{aiError ?? note}</span>
+                <button type="button" className="cm-chip-x" onClick={() => (aiError ? setAiError(null) : setNote(null))} aria-label="Dismiss">
+                  ×
+                </button>
+              </div>
+            )}
+            <div className="cm-hint">{HINTS[tool]}</div>
+
+            {/* right side: paper notes */}
+            <div className="cm-side">
+              <Panel
+                title="Picture"
+                className="cm-sec"
+                actions={
+                  !editLayer && (
+                    <Button size="sm" variant="plain" icon="image" onClick={() => setSourceId(null)} title="Choose another picture">
+                      Change
+                    </Button>
+                  )
+                }
+              >
+                <div className="cm-pic">
+                  <SmallThumb id={doc.assetId} />
+                  <div className="cm-pic-meta">
+                    <div className="cm-pic-name" title={doc.name}>
+                      {doc.name}
+                    </div>
+                    <div className="cm-muted">
+                      {doc.srcW} × {doc.srcH} px
+                    </div>
+                    {placement && (
+                      <div className="cm-muted" title="Printed size of the piece on the card (you can resize it later)">
+                        ≈ {(placement.widthMm / 10).toFixed(1)} × {(placement.heightMm / 10).toFixed(1)} cm on the card
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </Panel>
+
+              <Panel title="AI selection" className="cm-sec" tone="alt">
+                {!segOk && (
+                  <div className="cm-offline">
+                    {ai.state === 'online' ? aiUnavailableMsg() : AI_OFFLINE_MESSAGE}
+                    <div className="cm-muted">Meanwhile, the lasso, magic wand, brush and “plain background” work without it.</div>
+                    <Button size="sm" icon="refresh" onClick={() => void refreshAiStatus()}>
+                      Check again
+                    </Button>
+                  </div>
+                )}
+                <div className="cm-row">
+                  <Button size="sm" icon="magic" variant="primary" onClick={() => void autoSubject()} disabled={!!aiBusy} title={mattingOk ? 'Let the AI find the main subject' : 'No AI: selects everything that is not the plain background colour'}>
+                    {mattingOk ? 'Auto subject' : 'Auto subject (plain bg)'}
+                  </Button>
+                  <Button size="sm" onClick={plainBackground} title="Select everything that differs from the plain background colour along the edges (works without AI)">
+                    Plain background
+                  </Button>
+                </div>
+                {textOk && (
+                  <div className="cm-row cm-find">
+                    <TextInput value={findText} onChange={setFindText} placeholder="Describe it: “the red bauble”" onEnter={onFind} />
+                    <Button size="sm" onClick={onFind} disabled={!findText.trim() || !!aiBusy}>
+                      Find
+                    </Button>
+                  </div>
+                )}
+                <div className="cm-label">New selections</div>
+                <ChoiceChips<CombineMode>
+                  value={mode}
+                  onChange={(m) => {
+                    setMode(m);
+                    if (doc.session) doc.setSessionMode(m);
+                  }}
+                  columns={3}
+                  options={[
+                    { value: 'add', label: 'Add', hint: 'New selections are added (Shift)' },
+                    { value: 'subtract', label: 'Subtract', hint: 'New selections are cut away (Alt / Ctrl-click)' },
+                    { value: 'replace', label: 'Replace', hint: 'New selections replace the old one' },
+                  ]}
+                />
+                {session && session.candidates.length > 1 && (
+                  <div className="cm-cands">
+                    <div className="cm-label">The AI has a few ideas — pick one:</div>
+                    <div className="cm-cand-row">
+                      {session.candidates.map((c, i) => (
+                        <CandidateThumb key={i} doc={doc} mask={c} active={session.chosen === i} score={session.scores[i]} onClick={() => doc.choose(i)} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {session && (session.points.length > 0 || session.box) && (
+                  <div className="cm-row cm-muted">
+                    {session.points.filter((p) => p.label).length} in · {session.points.filter((p) => !p.label).length} out{session.box ? ' · box' : ''}
+                    <Button size="sm" variant="plain" onClick={() => doc.endSession()} title="Keep this selection and start a fresh AI selection">
+                      Done
+                    </Button>
+                  </div>
+                )}
+              </Panel>
+
+              <Panel title="Touch up" className="cm-sec">
+                {(tool === 'brush' || tool === 'eraser') && <Slider label="Brush size" value={brushPx} min={2} max={300} step={1} onChange={setBrushPx} format={(v) => `${Math.round(v)} px`} />}
+                {tool === 'wand' && (
+                  <>
+                    <Slider label="Wand tolerance" value={wandTol} min={1} max={100} step={1} onChange={setWandTol} format={(v) => `${Math.round(v)}`} />
+                    <Toggle label="Only touching pixels" checked={wandContiguous} onChange={setWandContiguous} />
+                  </>
+                )}
+                <div className="cm-row">
+                  <Slider label="Grow / shrink by" value={growMm} min={0.2} max={8} step={0.1} onChange={setGrowMm} format={(v) => `${v.toFixed(1)} mm`} />
+                </div>
+                <div className="cm-row">
+                  <Button size="sm" disabled={empty} onClick={() => op(`Grow ${growMm.toFixed(1)} mm`, (d) => growMask(d.mask, growMm * workPxPerMm))}>
+                    Grow
+                  </Button>
+                  <Button size="sm" disabled={empty} onClick={() => op(`Shrink ${growMm.toFixed(1)} mm`, (d) => growMask(d.mask, -growMm * workPxPerMm))}>
+                    Shrink
+                  </Button>
+                  <Button size="sm" disabled={empty} onClick={() => op('Fill holes', (d) => fillHoles(d.mask))} title="Fill gaps inside the selection">
+                    Fill holes
+                  </Button>
+                </div>
+                <Slider label="Feather / smooth outline" value={smoothAmt} min={1} max={12} step={0.5} onChange={setSmoothAmt} format={(v) => v.toFixed(1)} hint="Rounds off jaggies and AI noise in the outline" />
+                <div className="cm-row">
+                  <Button size="sm" disabled={empty} onClick={() => op('Smooth', (d) => smoothMask(d.mask, smoothAmt * Math.max(1, d.W / 900)))}>
+                    Smooth
+                  </Button>
+                  <Button size="sm" disabled={empty} onClick={() => op('Clean specks', (d) => removeSpecks(d.mask, Math.round(d.W * d.H * 0.0004)))} title="Remove stray islands and pinholes">
+                    Clean specks
+                  </Button>
+                </div>
+                <div className="cm-row">
+                  <Button size="sm" onClick={() => op('Invert', (d) => invertMask(d.mask))} title="Ctrl+I">
+                    Invert
+                  </Button>
+                  <Button size="sm" onClick={() => op('Select all', (d) => d.mask.data.fill(255))}>
+                    All
+                  </Button>
+                  <Button size="sm" variant="danger" disabled={empty} onClick={() => op('Clear selection', (d) => d.mask.data.fill(0))} title="Ctrl+D">
+                    Clear
+                  </Button>
+                </div>
+                <div className="cm-row cm-view">
+                  <span className="cm-label">Show</span>
+                  {(['blue', 'magenta', 'yellow', 'dim'] as TintId[]).map((t) => (
+                    <button key={t} type="button" className={`cm-tint cm-tint-${t} ${tint === t ? 'is-active' : ''}`} onClick={() => setTint(t)} title={t === 'dim' ? 'Darken what is not selected' : `Tint the selection ${t}`} />
+                  ))}
+                  <Toggle label="Ants" checked={showAnts} onChange={setShowAnts} />
+                </div>
+              </Panel>
+
+            </div>
+
+            {/* bottom strip: how it gets cut + commit */}
+            <Panel className="cm-cutbar" seed="mat-cutbar" tape="none">
+              <div className="cm-cutbar-tools">
+                <span className="cm-cutbar-title">Cut with</span>
+                <ChoiceChips<CutToolId>
+                  value={mat.tool}
+                  columns={8}
+                  onChange={(t) => {
+                    setMat((m) => ({ ...m, tool: t, marginMm: marginTouched.current ? m.marginMm : getCutTool(t).defaultMarginMm }));
+                  }}
+                  options={CUT_TOOLS.map((t) => ({ value: t.id, label: SHORT_TOOL[t.id], hint: t.description, icon: TOOL_ICONS[t.id] }))}
+                />
+              </div>
+              <div className="cm-cutbar-sliders">
+                <Slider label="Skill" value={mat.skill} min={0} max={1} step={0.01} ends={['Toddler', 'Pro']} onChange={(v) => setMat((m) => ({ ...m, skill: v }))} format={(v) => skillName(v)} />
+                <Slider
+                  label="Margin"
+                  value={mat.marginMm}
+                  min={0}
+                  max={12}
+                  step={0.1}
+                  onChange={(v) => {
+                    marginTouched.current = true;
+                    setMat((m) => ({ ...m, marginMm: v }));
+                  }}
+                  format={(v) => `${v.toFixed(1)} mm`}
+                  hint={`${cutTool.name}: people usually leave about ${cutTool.defaultMarginMm} mm around the subject`}
+                />
+              </div>
+              <div className="cm-cutbar-paper">
+                <Select<PaperTypeId> label="Printed on" value={mat.paper} onChange={(v) => setMat((m) => ({ ...m, paper: v }))} options={PAPER_TYPES.map((p) => ({ value: p.id, label: p.name, hint: p.description }))} />
+                <div className="cm-row">
+                  <Toggle label="Cut line" checked={showPreview} onChange={setShowPreview} hint="Show where the paper will be cut (P)" />
+                  <Button size="sm" icon="refresh" onClick={() => setSeed(randomSeed())} title="Cut it again: same tool, a different wobble">
+                    Re-cut
+                  </Button>
+                </div>
+              </div>
+              <div className="cm-cutbar-go">
+                {confirmClose ? (
+                  <div className="cm-confirm">
+                    <span>Throw away this selection?</span>
+                    <Button size="sm" onClick={() => setConfirmClose(false)}>
+                      Keep cutting
+                    </Button>
+                    <Button size="sm" variant="danger" onClick={closeDialog}>
+                      Discard
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <Button variant="primary" size="lg" icon="scissors" disabled={!canCommit} onClick={() => void commit()}>
+                      {committing ? 'Cutting…' : editLayer ? 'Re-cut it' : empty ? 'Cut out the whole photo' : 'Cut it out & place on card'}
+                    </Button>
+                    <div className="cm-cutbar-sub">
+                      {previewError ? `Cut preview unavailable: ${previewError}` : isStyleDefault(mat, styleLook) ? 'Following the project style' : 'Custom for this piece'}
+                      <button type="button" className="cm-link" onClick={requestClose}>
+                        {args.returnTo === 'generate' ? 'Back to the AI pictures' : 'Cancel'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </Panel>
+          </>
+        )}
+        {dragOver && <div className="cm-dropzone">Drop the picture on the mat</div>}
+      </div>
     </Dialog>
+  );
+}
+
+/**
+ * The colour the cut margin round the subject will have on the card (mirrors build/rasterize):
+ * null when the margin shows the photo itself.
+ */
+function marginColorFor(look: PieceLook): string | null {
+  const mode = look.cut.marginFill;
+  if (mode === 'source' || look.cut.marginMm <= 0) return null;
+  const paper = getPaperType(look.paper.type);
+  if (mode === 'paper') return look.paper.tint ?? paper.baseColor;
+  const white = paper.dyedThrough ? '#f7f5ef' : paper.coreColor;
+  const n = parseInt(white.slice(1), 16);
+  const lum = (((n >> 16) & 255) + ((n >> 8) & 255) + (n & 255)) / 3;
+  return lum < 200 ? '#f7f5ef' : white;
+}
+
+/** The AI helper's automatic subject matte for the working image (one byte per working px). */
+async function fetchSubjectMatte(doc: MatDoc): Promise<Uint8Array> {
+  const b64 = await matting(await doc.workingBlob());
+  return (await b64PngToMask(b64, doc.W, doc.H)).data;
+}
+
+/** Resolves like `p`, but rejects with an 'aborted' AiError as soon as `signal` fires (p keeps running). */
+function untilAborted<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(new AiErrorClass('aborted', 'Cancelled'));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new AiErrorClass('aborted', 'Cancelled'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(
+      (v) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(v);
+      },
+      (e) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(e);
+      },
+    );
+  });
+}
+
+function skillName(v: number): string {
+  if (v < 0.15) return 'toddler';
+  if (v < 0.35) return 'kid';
+  if (v < 0.55) return 'wobbly';
+  if (v < 0.75) return 'handy';
+  if (v < 0.92) return 'neat';
+  return 'pro';
+}
+
+function isStyleDefault(m: MatLook, s: ReturnType<typeof styleImageLook>): boolean {
+  return m.tool === s.cut.tool && Math.abs(m.skill - s.cut.skill) < 1e-6 && Math.abs(m.marginMm - s.cut.marginMm) < 1e-6 && m.paper === s.paper.type;
+}
+
+function AiChip(props: { state: string; message: string; prep: string; segOk: boolean }) {
+  const { state, prep, segOk } = props;
+  let cls = 'is-off', text = 'AI helper offline';
+  if (state === 'unknown' || state === 'checking') {
+    cls = 'is-wait';
+    text = 'Looking for the AI helper…';
+  } else if (state === 'online' && !segOk) {
+    cls = 'is-warn';
+    text = 'AI selection not installed';
+  } else if (state === 'online') {
+    cls = prep === 'ready' ? 'is-on' : 'is-wait';
+    text = prep === 'preparing' ? 'AI is studying the photo…' : prep === 'ready' ? 'AI ready — click the subject' : 'AI helper running';
+  }
+  return (
+    <span className={`cm-chip cm-ai ${cls}`} title={props.message}>
+      <span className="cm-dot" />
+      {text}
+    </span>
+  );
+}
+
+function SmallThumb(props: { id: string }) {
+  const url = useThumb(props.id, 160);
+  return <div className="cm-thumb">{url ? <img src={url} alt="" /> : <Spinner />}</div>;
+}
+
+function CandidateThumb(props: { doc: MatDoc; mask: Uint8Array; active: boolean; score?: number; onClick: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const { doc, mask } = props;
+    const s = Math.min(84 / doc.W, 64 / doc.H);
+    const w = Math.max(1, Math.round(doc.W * s)), h = Math.max(1, Math.round(doc.H * s));
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d')!;
+    g.drawImage(doc.bitmap, 0, 0, w, h);
+    // dim unselected
+    const sm = new OffscreenCanvas(doc.W, doc.H);
+    const sg = sm.getContext('2d')!;
+    const id = sg.createImageData(doc.W, doc.H);
+    for (let i = 0, j = 0; i < mask.length; i++, j += 4) {
+      id.data[j] = 10;
+      id.data[j + 1] = 30;
+      id.data[j + 2] = 20;
+      id.data[j + 3] = 255 - mask[i];
+    }
+    sg.putImageData(id, 0, 0);
+    g.globalAlpha = 0.78;
+    g.drawImage(sm, 0, 0, w, h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.mask]);
+  return (
+    <button type="button" className={`cm-cand ${props.active ? 'is-active' : ''}`} onClick={props.onClick} title={props.score != null ? `AI confidence ${(props.score * 100).toFixed(0)}%` : undefined}>
+      <canvas ref={ref} />
+      {props.score != null && <span>{Math.round(props.score * 100)}%</span>}
+    </button>
+  );
+}
+
+function SourcePicker(props: { loading: boolean; error: string | null; onPick: (id: string) => void; onImport: () => void; onGenerate: () => void }) {
+  const project = useStore((s) => s.project);
+  const pics = pictureAssets(project);
+  return (
+    <div className="cm-picker">
+      <Panel title="What are we cutting out?" className="cm-picker-panel">
+        {props.loading && <Spinner label="Laying the picture on the mat…" />}
+        {props.error && <div className="cm-note is-error cm-note-inline">{props.error}</div>}
+        <div className="cm-row">
+          <Button variant="primary" icon="open" onClick={props.onImport}>
+            Import photos…
+          </Button>
+          <Button icon="sparkle" onClick={props.onGenerate}>
+            Make one with AI
+          </Button>
+        </div>
+        <div className="cm-muted">…or paste a picture (Ctrl+V), or drop photo files onto the mat.</div>
+        {pics.length > 0 && (
+          <>
+            <div className="cm-label">Pictures in this project</div>
+            <div className="cm-picker-grid">
+              {pics.map((a) => (
+                <PickerItem key={a.id} id={a.id} name={a.name} kind={a.kind} onPick={props.onPick} />
+              ))}
+            </div>
+          </>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function PickerItem(props: { id: string; name: string; kind: string; onPick: (id: string) => void }) {
+  const url = useThumb(props.id, 200);
+  const missing = !getAssetMeta(props.id);
+  return (
+    <button type="button" className="cm-print" onClick={() => props.onPick(props.id)} disabled={missing} title={missing ? 'File not loaded' : `Cut out ${props.name}`}>
+      <span className="cm-print-img">{url ? <img src={url} alt="" /> : <Spinner />}</span>
+      <span className="cm-print-name">
+        {props.kind === 'generated' ? '✦ ' : ''}
+        {props.name}
+      </span>
+    </button>
   );
 }

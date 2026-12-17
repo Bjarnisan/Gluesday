@@ -1,17 +1,709 @@
 /**
- * GPU passes for glue underlays, tape strips and painted glue. OWNER: glue/tape agent.
- * PLACEHOLDER: draws nothing.
+ * GPU passes for glue underlays, piece overlays (auto tape, glitter/hot-glue over the edge),
+ * tape strips and painted glue. OWNER: glue/tape agent.
+ *
+ * Every draw first copies the affected region of the accumulation target into a scratch
+ * texture ("backdrop"), then shades in linear light (refraction through beads, wet darkening,
+ * tinted film...) and writes the final colour with alpha 1 (or discards). Blend contract on exit:
+ * BLEND enabled, blendFunc(ONE, ONE_MINUS_SRC_ALPHA), target bound with drawBuffers [true,false].
  */
-import type { GluePassApi } from '../render/contracts';
-import type { GLKit } from '../render/glkit';
+import type { GluePassApi, PassContext, PieceGpu, RenderLayer } from '../render/contracts';
+import { type GLKit, type Mat3, type Program, mat3Apply, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
+import type { BuiltPiece } from '../build/types';
+import type { GlueLayer, GlueTypeId, TapeLayer } from '../model/types';
+import { getPaperType } from '../model/papers';
+import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
+import { hashSeed } from '../util/random';
+import { GLUE_HEIGHT_MM } from './glueMap';
+import { buildOverlayMap } from './overlay';
+import { buildStrokeMap } from './strokes';
+import { planTapeStrips, type TapeStrip } from './tapePlan';
+import { TAPE_KIND_ID, cornerTapeFor, tapeProfile, tapeSpec, type TapeSpec } from './tapeLook';
+import { COPY_FS, COPY_VS, GLUE_VS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, glueFS, tapeFS } from './shaders';
+
+/** Size of the (reused) tent field textures. */
+const TENT_TEX = 512;
+/** How steeply tape drapes down from a raised support (rise / run). */
+const TENT_SLOPE = 0.6;
+/** Tent reach (mm) for tape layers: the surface below is unknown on the CPU (2.5D stacks can be 10+ mm high). */
+const TENT_REACH_LAYER = Infinity;
+
+const GLUE_TYPE_ID: Partial<Record<GlueTypeId, number>> = {
+  'glue-stick': 1,
+  pva: 2,
+  'rubber-cement': 3,
+  spray: 4,
+  'glitter-glue': 5,
+  'hot-glue': 6,
+  'foam-pads': 7,
+};
+
+/** Film thickness (mm) represented by G = 1, per type (only affects normals/refraction). */
+const GLUE_FILM_MM: Partial<Record<GlueTypeId, number>> = {
+  'glue-stick': 0.03,
+  pva: 0.05,
+  'rubber-cement': 0.04,
+  spray: 0,
+  'glitter-glue': 0.05,
+  'hot-glue': 0.12,
+  'foam-pads': 0,
+};
+
+/** Christmas-weighted glitter colours (gold and silver most common). */
+const GLITTER_COLORS: { c: string; holo: number }[] = [
+  { c: '#d9b04a', holo: 0 }, // gold
+  { c: '#cfd3da', holo: 0 }, // silver
+  { c: '#c8283c', holo: 0 }, // red
+  { c: '#e0b850', holo: 0 }, // gold
+  { c: '#d6d9df', holo: 0 }, // silver
+  { c: '#2f9e55', holo: 0 }, // green
+  { c: '#e8e8f0', holo: 1 }, // holographic
+  { c: '#b8202e', holo: 0 }, // red
+  { c: '#3a6fd8', holo: 0 }, // blue
+];
+
+/**
+ * Accumulated CPU time (ms) of the lazily built GPU resources, by kind (program compiles,
+ * overlay / stroke / tape-profile builds). Calls slower than 60 ms are logged with console.debug.
+ */
+export const glueTimings: Record<string, number> = {};
+
+function timed<T>(label: string, fn: () => T): T {
+  const t0 = performance.now();
+  const r = fn();
+  const dt = performance.now() - t0;
+  const key = label.replace(/-\d+$/, '');
+  glueTimings[key] = (glueTimings[key] ?? 0) + dt;
+  if (dt > 60) console.debug(`[glue] ${label} took ${dt.toFixed(0)} ms`);
+  return r;
+}
+
+export function glitterColorFor(seed: number): { c: string; holo: number } {
+  return GLITTER_COLORS[hashSeed(seed, 'glitter') % GLITTER_COLORS.length];
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const h = (hex || '#000000').replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h.slice(0, 6), 16);
+  if (!isFinite(n)) return [0, 0, 0];
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+/** Column-major mat2 helpers. */
+function lin(m: Mat3): Float32Array {
+  return new Float32Array([m[0], m[1], m[3], m[4]]);
+}
+function mul2(a: Float32Array, b: Float32Array): Float32Array {
+  return new Float32Array([a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3]]);
+}
+function det2(a: Float32Array): number {
+  return a[0] * a[3] - a[2] * a[1];
+}
+function normRot(a: Float32Array): Float32Array {
+  const s = Math.sqrt(Math.abs(det2(a))) || 1;
+  return new Float32Array([a[0] / s, a[1] / s, a[2] / s, a[3] / s]);
+}
+
+interface TexEntry {
+  tex: WebGLTexture;
+  w: number;
+  h: number;
+  used: number;
+}
+interface StrokeEntry extends TexEntry {
+  cell: number;
+  x0: number;
+  y0: number;
+}
 
 export function createGluePass(kit: GLKit): GluePassApi {
-  void kit;
+  const gl = kit.gl;
+  let scratch: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number } | null = null;
+  let scratchH: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number } | null = null;
+  let dummyHeight: WebGLTexture | null = null;
+  const overlays = new Map<string, TexEntry | null>();
+  const strips = new Map<string, TapeStrip[]>();
+  /** BuiltLayer.version -> piece key -> the tape-corners assembly the piece belongs to. */
+  const assemblies = new Map<string, Map<string, BuiltPiece[]>>();
+  const strokes = new Map<string, StrokeEntry | null>();
+  const profiles = new Map<string, TexEntry & { halfH: number }>();
+  let tentTex: { tex: WebGLTexture; fbo: WebGLFramebuffer }[] | null = null;
+  let serial = 0;
+  /**
+   * The renderer may enable a scissor (to the card rect) for glue passes. Copies into our own
+   * scratch textures must not be clipped by it, the final draw must be.
+   */
+  let scissorOn = false;
+  function enter() {
+    scissorOn = gl.isEnabled(gl.SCISSOR_TEST);
+  }
+  function noScissor() {
+    if (scissorOn) gl.disable(gl.SCISSOR_TEST);
+  }
+  function withScissor() {
+    if (scissorOn) gl.enable(gl.SCISSOR_TEST);
+  }
+  function leave(ctx: PassContext) {
+    restore(ctx);
+    withScissor();
+    scissorOn = false;
+  }
+
+  function ensureScratch(w: number, h: number) {
+    if (scratch && scratch.w === w && scratch.h === h) return scratch;
+    if (scratch) {
+      gl.deleteFramebuffer(scratch.fbo);
+      gl.deleteTexture(scratch.tex);
+    }
+    const useFloat = kit.colorBufferFloat;
+    const tex = kit.texture({
+      width: w,
+      height: h,
+      internalFormat: useFloat ? gl.RGBA16F : gl.RGBA8,
+      format: gl.RGBA,
+      type: useFloat ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE,
+      filter: gl.LINEAR,
+    });
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    scratch = { tex, fbo, w, h };
+    return scratch;
+  }
+
+  function dummy(): WebGLTexture {
+    if (!dummyHeight) dummyHeight = kit.texture({ width: 1, height: 1, internalFormat: gl.R8, format: gl.RED, type: gl.UNSIGNED_BYTE, data: new Uint8Array([0]) });
+    return dummyHeight;
+  }
+
+  /**
+   * Height buffer for reading. Sampling a texture that is attached to the bound framebuffer is a
+   * feedback loop in WebGL (even with that draw buffer set to NONE), so when ctx.heightTex is the
+   * target's own attachment, the needed region is copied into a scratch texture first.
+   */
+  function heightFor(ctx: PassContext, box: [number, number, number, number]): { tex: WebGLTexture; has: number } {
+    if (!ctx.heightTex) return { tex: dummy(), has: 0 };
+    if (!ctx.target.textures.includes(ctx.heightTex)) return { tex: ctx.heightTex, has: 1 };
+    if (!kit.colorBufferFloat) return { tex: dummy(), has: 0 };
+    const [W, H] = ctx.targetSize;
+    if (!scratchH || scratchH.w !== W || scratchH.h !== H) {
+      if (scratchH) {
+        gl.deleteFramebuffer(scratchH.fbo);
+        gl.deleteTexture(scratchH.tex);
+      }
+      const tex = kit.texture({ width: W, height: H, internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR });
+      const fbo = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      scratchH = { tex, fbo, w: W, h: H };
+    }
+    noScissor();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, scratchH.fbo);
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.BLEND);
+    const p = kit.program('glue-copy', COPY_VS, COPY_FS);
+    p.use()
+      .f('u_rect', (box[0] / W) * 2 - 1, (box[1] / H) * 2 - 1, (box[2] / W) * 2 - 1, (box[3] / H) * 2 - 1)
+      .tex('u_src', ctx.heightTex);
+    kit.drawQuad();
+    restore(ctx);
+    withScissor();
+    return { tex: scratchH.tex, has: 1 };
+  }
+
+  function ensureTent() {
+    if (tentTex) return tentTex;
+    tentTex = [0, 1].map(() => {
+      const tex = kit.texture({ width: TENT_TEX, height: TENT_TEX, internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR });
+      const fbo = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      return { tex, fbo };
+    });
+    return tentTex;
+  }
+
+  /**
+   * Tent field for a tape strip (see shaders.ts TENT_*): tape-aligned grid over the strip's quad
+   * [x0,x1]x[y0,y1] (tape mm), supports = the strip's footprint, jump-flooded out to `reach` mm.
+   */
+  function buildTent(
+    ctx: PassContext,
+    height: WebGLTexture,
+    m: Mat3,
+    q: [number, number, number, number],
+    spec: TapeSpec,
+    reach: number,
+    tpmm: number,
+  ): { tex: WebGLTexture; grid: [number, number, number]; n: [number, number] } | null {
+    if (!kit.colorBufferFloat) return null;
+    const [x0, y0, x1, y1] = q;
+    const qw = x1 - x0, qh = y1 - y0;
+    const cell = Math.max(0.2, 0.7 / Math.max(tpmm, 1e-3), Math.max(qw, qh) / (TENT_TEX - 4));
+    const nx = Math.min(TENT_TEX, Math.ceil(qw / cell));
+    const ny = Math.min(TENT_TEX, Math.ceil(qh / cell));
+    const tt = ensureTent();
+    const [W, H] = ctx.targetSize;
+    const toPx = mat3Mul(mat3Translate(W / 2, H / 2), mat3Scale(W / 2, H / 2));
+    const mm2t = mat3Mul(mat3Mul(toPx, ctx.view), m);
+    noScissor();
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, tt[0].fbo);
+    gl.viewport(0, 0, nx, ny);
+    timed('program glue-tent-init', () => kit.program('glue-tent-init', COPY_VS, TENT_INIT_FS))
+      .use()
+      .f('u_rect', -1, -1, 1, 1)
+      .tex('u_height', height)
+      .mat3('u_mm2t', mm2t)
+      .f('u_targetSize', W, H)
+      .f('u_grid', x0, y0, cell)
+      .f('u_half', Math.max(0.5, spec.lengthMm / 2 - 0.6), Math.max(0.3, spec.widthMm / 2 - 0.25));
+    kit.drawQuad();
+    const jfa = timed('program glue-tent-jfa', () => kit.program('glue-tent-jfa', COPY_VS, TENT_JFA_FS));
+    // jump flooding reaches (2k - 1) cells per axis: start at the power of two covering `reach`
+    let k = 1;
+    while (k * 2 - 1 < Math.min(reach / cell, Math.max(nx, ny))) k *= 2;
+    const steps: number[] = [];
+    for (; k >= 1; k >>= 1) steps.push(k);
+    steps.push(1);
+    let cur = 0;
+    for (const s of steps) {
+      const dst = 1 - cur;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, tt[dst].fbo);
+      gl.viewport(0, 0, nx, ny);
+      jfa.use().f('u_rect', -1, -1, 1, 1).tex('u_src', tt[cur].tex).i('u_k', s).f('u_drop', TENT_SLOPE * cell);
+      const ln = jfa.loc('u_n');
+      if (ln) gl.uniform2i(ln, nx, ny);
+      kit.drawQuad();
+      cur = dst;
+    }
+    {
+      const dst = 1 - cur;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, tt[dst].fbo);
+      gl.viewport(0, 0, nx, ny);
+      timed('program glue-tent-final', () => kit.program('glue-tent-final', COPY_VS, TENT_FINAL_FS))
+        .use()
+        .f('u_rect', -1, -1, 1, 1)
+        .tex('u_src', tt[cur].tex)
+        .f('u_drop', TENT_SLOPE * cell);
+      kit.drawQuad();
+      cur = dst;
+    }
+    restore(ctx);
+    withScissor();
+    return { tex: tt[cur].tex, grid: [x0, y0, cell], n: [nx, ny] };
+  }
+
+  /** Bounding box (target px) of a quad given by 4 canvas points, padded. */
+  function targetBox(ctx: PassContext, pts: [number, number][], pad: number): [number, number, number, number] | null {
+    const [W, H] = ctx.targetSize;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [cx, cy] of pts) {
+      const [vx, vy] = mat3Apply(ctx.view, cx, cy);
+      const px = (vx * 0.5 + 0.5) * W;
+      const py = (vy * 0.5 + 0.5) * H;
+      x0 = Math.min(x0, px); x1 = Math.max(x1, px);
+      y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+    }
+    x0 = Math.max(0, Math.floor(x0 - pad));
+    y0 = Math.max(0, Math.floor(y0 - pad));
+    x1 = Math.min(W, Math.ceil(x1 + pad));
+    y1 = Math.min(H, Math.ceil(y1 + pad));
+    if (x1 <= x0 || y1 <= y0) return null;
+    return [x0, y0, x1, y1];
+  }
+
+  /** Copy a region of the accumulation colour into the scratch backdrop. */
+  function grab(ctx: PassContext, box: [number, number, number, number]) {
+    const [W, H] = ctx.targetSize;
+    const s = ensureScratch(W, H);
+    noScissor();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, s.fbo);
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.BLEND);
+    const p = kit.program('glue-copy', COPY_VS, COPY_FS);
+    p.use()
+      .f('u_rect', (box[0] / W) * 2 - 1, (box[1] / H) * 2 - 1, (box[2] / W) * 2 - 1, (box[3] / H) * 2 - 1)
+      .tex('u_src', ctx.target.textures[0]);
+    kit.drawQuad();
+    restore(ctx);
+    withScissor();
+  }
+
+  function restore(ctx: PassContext) {
+    ctx.target.bindDrawBuffers([true, false]);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  /** Same camera as render/Renderer.ts: above the card centre at 1.4x the card diagonal. */
+  function camera(ctx: PassContext): [number, number, number] {
+    const { widthPx, heightPx } = ctx.project.canvas;
+    return [widthPx / 2 / ctx.pxPerMm, heightPx / 2 / ctx.pxPerMm, (1.4 * Math.hypot(widthPx, heightPx)) / ctx.pxPerMm];
+  }
+
+  function setLight(p: Program, ctx: PassContext) {
+    const li = ctx.light;
+    const ac = ambientColor(effectiveLighting(ctx.project).warmth);
+    p.f('u_L', li.dir[0], li.dir[1], li.dir[2])
+      .f('u_Lcol', li.color[0], li.color[1], li.color[2])
+      .f('u_Acol', ac[0], ac[1], ac[2])
+      .f('u_amb', li.ambient)
+      .f('u_int', li.intensity)
+      .f('u_soft', li.softness)
+      .f('u_lnorm', lightNorm(li));
+    const c = camera(ctx);
+    p.f('u_cam', c[0], c[1], c[2]);
+  }
+
+  function setMat2(p: Program, name: string, m: Float32Array) {
+    const l = p.loc(name);
+    if (l) gl.uniformMatrix2fv(l, false, m);
+  }
+
+  function viewToTarget(ctx: PassContext): Float32Array {
+    const v = lin(ctx.view);
+    const [W, H] = ctx.targetSize;
+    return new Float32Array([v[0] * W * 0.5, v[1] * H * 0.5, v[2] * W * 0.5, v[3] * H * 0.5]);
+  }
+
+  function surfacePorosity(ctx: PassContext): number {
+    return getPaperType(ctx.project.background.paper.type).inkAbsorption;
+  }
+
+  /** Draw a glue texture (G/B/A) whose texel (0..w, 0..h) maps to canvas by `m`. */
+  function drawGlueTex(
+    ctx: PassContext,
+    tex: WebGLTexture,
+    w: number,
+    h: number,
+    m: Mat3,
+    type: GlueTypeId,
+    o: { seed: number; aging: number; opacity?: number; glitSeed?: number },
+  ) {
+    const tid = GLUE_TYPE_ID[type];
+    if (!tid) return;
+    const corners: [number, number][] = [mat3Apply(m, 0, 0), mat3Apply(m, w, 0), mat3Apply(m, 0, h), mat3Apply(m, w, h)];
+    const box = targetBox(ctx, corners, 3);
+    if (!box) return;
+    grab(ctx, box);
+    const m2 = lin(m);
+    const t2t = mul2(viewToTarget(ctx), m2);
+    const k = Math.sqrt(Math.abs(det2(m2))) || 1; // canvas px per texel
+    const glit = glitterColorFor(o.glitSeed ?? o.seed);
+    const gc = hexToRgb(glit.c);
+    const p = timed(`program glue-surface-${tid}`, () => kit.program(`glue-surface-${tid}`, GLUE_VS, glueFS(tid)));
+    p.use()
+      .mat3('u_view', ctx.view)
+      .mat3('u_mat', m)
+      .f('u_size', w, h)
+      .tex('u_map', tex)
+      .tex('u_backdrop', scratch!.tex)
+      .f('u_targetSize', ctx.targetSize[0], ctx.targetSize[1])
+      .f('u_mmPerTexel', k / ctx.pxPerMm)
+      .f('u_tpx', Math.sqrt(Math.abs(det2(t2t))))
+      .f('u_pxPerMm', ctx.pxPerMm)
+      .f('u_hmm', GLUE_HEIGHT_MM[type] ?? 0)
+      .f('u_film', GLUE_FILM_MM[type] ?? 0)
+      .f('u_porosity', surfacePorosity(ctx))
+      .f('u_seed', (o.seed % 1000) + 0.37)
+      .f('u_aging', o.aging)
+      .f('u_glitter', gc[0], gc[1], gc[2])
+      .f('u_holo', glit.holo)
+      .f('u_opacity', o.opacity ?? 1);
+    setMat2(p, 'u_rot', normRot(m2));
+    setMat2(p, 'u_t2t', t2t);
+    setLight(p, ctx);
+    kit.drawQuad();
+  }
+
+  /**
+   * Draw one tape strip; `m` maps tape mm (centre origin, x along the length) to canvas px.
+   * `reach` (mm) > 0 drapes the tape over big height steps with the tent field (costs ~8 tiny
+   * passes); 0 uses a cheap local ring (fine for tape over flat-glued paper).
+   */
+  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0) {
+    // room for the shadow of tape spanning a step (offset ~ step height / tan(light elevation))
+    const margin = 3.2 + (reach > 0 ? Math.min(5, reach * TENT_SLOPE * 0.8) : 0);
+    const x0 = -spec.lengthMm / 2 - margin, x1 = spec.lengthMm / 2 + margin;
+    const y0 = -spec.widthMm / 2 - margin, y1 = spec.widthMm / 2 + margin;
+    const corners: [number, number][] = [mat3Apply(m, x0, y0), mat3Apply(m, x1, y0), mat3Apply(m, x0, y1), mat3Apply(m, x1, y1)];
+    const box = targetBox(ctx, corners, 2);
+    if (!box) return;
+    const m2 = lin(m);
+    const m2t = mul2(viewToTarget(ctx), m2);
+    const tpmm = Math.sqrt(Math.abs(det2(m2t)));
+    // the tape shader reads heights up to ~1.3 mm around each fragment
+    const hp = Math.ceil(1.6 * tpmm) + 2;
+    const [W, H] = ctx.targetSize;
+    const ht = heightFor(ctx, [Math.max(0, box[0] - hp), Math.max(0, box[1] - hp), Math.min(W, box[2] + hp), Math.min(H, box[3] + hp)]);
+    const tent = ht.has && reach > 0 ? buildTent(ctx, ht.tex, m, [x0, y0, x1, y1], spec, reach, tpmm) : null;
+    grab(ctx, box);
+    const col = hexToRgb(spec.color);
+    const col2 = hexToRgb(spec.color2);
+    const creases = new Float32Array(8);
+    spec.creases.slice(0, 2).forEach((c, i) => creases.set(c, i * 4));
+    const bubbles = new Float32Array(12);
+    spec.bubbles.slice(0, 3).forEach((b, i) => bubbles.set(b, i * 4));
+    const kid = TAPE_KIND_ID[spec.kind] ?? 0;
+    const prof = profileFor(spec);
+    // debug views of the tape height model (harness: &tdebug=1 gap/height/shadow, 2 slope)
+    const dbg = ((globalThis as { __glueTapeDebug?: number }).__glueTapeDebug ?? 0) | 0;
+    const p = timed(`program glue-tape-${kid}`, () => kit.program(`glue-tape-${kid}${dbg ? `-d${dbg}` : ''}`, TAPE_VS, tapeFS(kid, dbg)));
+    p.use()
+      .mat3('u_view', ctx.view)
+      .mat3('u_mat', m)
+      .f('u_quad', x0, y0, x1, y1)
+      .tex('u_backdrop', scratch!.tex)
+      .tex('u_height', ht.tex)
+      .tex('u_prof', prof.tex)
+      .f('u_profH', prof.halfH)
+      .f('u_hasHeight', ht.has)
+      .f('u_targetSize', ctx.targetSize[0], ctx.targetSize[1])
+      .f('u_tpmm', tpmm)
+      .f('u_pxPerMm', ctx.pxPerMm)
+      .f('u_len', spec.lengthMm)
+      .f('u_wid', spec.widthMm)
+      .f('u_seed', spec.seed)
+      .f('u_col', col[0], col[1], col[2])
+      .f('u_col2', col2[0], col2[1], col2[2])
+      .i('u_pattern', Math.max(0, Math.floor(spec.pattern)))
+      .f('u_lift', spec.lift[0], spec.lift[1], spec.lift[2], spec.lift[3])
+      .f('u_matte', spec.matte)
+      .f('u_porosity', surfacePorosity(ctx))
+      .f('u_aging', 0)
+      .f('u_opacity', opacity)
+      .tex('u_tent', tent ? tent.tex : dummy())
+      .f('u_tentOn', tent ? 1 : 0)
+      .f('u_tentGrid', ...(tent ? tent.grid : [0, 0, 1]))
+      .f('u_tentN', ...(tent ? tent.n : [1, 1]))
+      .f('u_tentTex', TENT_TEX);
+    const lc = p.loc('u_crease');
+    if (lc) gl.uniform4fv(lc, creases);
+    const lb = p.loc('u_bubble');
+    if (lb) gl.uniform4fv(lb, bubbles);
+    setMat2(p, 'u_rot', normRot(m2));
+    setMat2(p, 'u_m2t', m2t);
+    setLight(p, ctx);
+    kit.drawQuad();
+  }
+
+  function profileFor(spec: TapeSpec): { tex: WebGLTexture; halfH: number } {
+    const key = `${spec.kind}|${spec.seed}|${spec.widthMm}|${spec.ends.join(',')}|${spec.endAngles.join(',')}`;
+    let e = profiles.get(key);
+    if (e) {
+      e.used = ++serial;
+      return e;
+    }
+    const pr = timed('tape profile', () => tapeProfile(spec));
+    const tex = kit.texture({ width: pr.n, height: 1, internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: pr.data, filter: gl.LINEAR });
+    e = { tex, w: pr.n, h: 1, used: ++serial, halfH: pr.halfH };
+    profiles.set(key, e);
+    evict(profiles, 256);
+    return e;
+  }
+
+  function uploadRGBA(data: Uint8ClampedArray, w: number, h: number): WebGLTexture {
+    return kit.texture({ width: w, height: h, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), filter: gl.LINEAR });
+  }
+
+  function evict<T extends TexEntry>(map: Map<string, T | null>, max: number) {
+    if (map.size <= max) return;
+    const entries = [...map.entries()].sort((a, b) => (a[1]?.used ?? 0) - (b[1]?.used ?? 0));
+    for (const [k, v] of entries.slice(0, map.size - max)) {
+      if (v) gl.deleteTexture(v.tex);
+      map.delete(k);
+    }
+  }
+
+  function overlayFor(piece: BuiltPiece, pxPerMm: number): TexEntry | null {
+    const g = piece.look.glue;
+    const key = `${piece.version}|${g.type}|${g.amount}|${g.mess}|${pxPerMm}`;
+    if (overlays.has(key)) {
+      const e = overlays.get(key)!;
+      if (e) e.used = ++serial;
+      return e;
+    }
+    const om = timed('overlay map', () => buildOverlayMap(piece, pxPerMm));
+    const e = om ? { tex: uploadRGBA(om.data, om.w, om.h), w: om.w, h: om.h, used: ++serial, cell: om.cell } : null;
+    overlays.set(key, e as TexEntry | null);
+    evict(overlays, 96);
+    return e;
+  }
+
+  /**
+   * Multi-piece shapes (gift = box + lid + ribbon + bow): pieces whose rects overlap form an
+   * assembly that a crafter glues together first and then tapes down as a whole. Returns the
+   * tape-corners pieces of `piece`'s assembly in draw order (just [piece] when it stands alone).
+   */
+  function assemblyOf(piece: BuiltPiece, layer: RenderLayer): BuiltPiece[] {
+    const built = layer.built;
+    if (!built || built.pieces.length < 2) return [piece];
+    const gk = `${built.layerId}|${built.version}`;
+    let g = assemblies.get(gk);
+    if (!g) {
+      const ps = built.pieces.filter((q) => q.look.glue.type === 'tape-corners');
+      const parent = ps.map((_, i) => i);
+      const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+      const r = ps.map((q) => [q.x + q.pad, q.y + q.pad, q.x + q.width - q.pad, q.y + q.height - q.pad]);
+      for (let i = 0; i < ps.length; i++)
+        for (let j = i + 1; j < ps.length; j++)
+          if (r[i][0] < r[j][2] && r[j][0] < r[i][2] && r[i][1] < r[j][3] && r[j][1] < r[i][3]) parent[find(i)] = find(j);
+      g = new Map();
+      const byRoot = new Map<number, BuiltPiece[]>();
+      ps.forEach((q, i) => {
+        const k = find(i);
+        const list = byRoot.get(k) ?? [];
+        list.push(q);
+        byRoot.set(k, list);
+      });
+      for (const list of byRoot.values()) for (const q of list) g.set(q.key, list);
+      assemblies.set(gk, g);
+      if (assemblies.size > 64) assemblies.delete(assemblies.keys().next().value as string);
+    }
+    return g.get(piece.key) ?? [piece];
+  }
+
+  /** Tape strips for an assembly (in `piece`'s texel coords), planned on the union of its outlines. */
+  function stripsFor(group: BuiltPiece[], piece: BuiltPiece, pxPerMm: number): TapeStrip[] {
+    const key = `${group.map((q) => q.version).join(',')}|${piece.key}|${pxPerMm}`;
+    let s = strips.get(key);
+    if (!s) {
+      const rings = group.flatMap((q) => q.rings.map((r) => r.map(([x, y]) => [x - piece.x, y - piece.y] as [number, number])));
+      s = timed('tape plan', () => planTapeStrips(rings, pxPerMm, group[0].seed));
+      strips.set(key, s);
+      if (strips.size > 512) strips.delete(strips.keys().next().value as string);
+    }
+    return s;
+  }
+
   return {
-    drawGlueUnderlay() {},
-    drawPieceOverlay() {},
-    drawTapeLayer() {},
-    drawGlueLayer() {},
-    dispose() {},
+    drawGlueUnderlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer) {
+      if (!gpu.glue) return;
+      const type = piece.look.glue.type;
+      if (!GLUE_TYPE_ID[type]) return;
+      enter();
+      try {
+        drawGlueTex(ctx, gpu.glue, gpu.width, gpu.height, gpu.matrix, type, { seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed });
+      } finally {
+        leave(ctx);
+      }
+    },
+
+    drawPieceOverlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer) {
+      const type = piece.look.glue.type;
+      if (type !== 'tape-corners' && type !== 'glitter-glue' && type !== 'hot-glue') return;
+      enter();
+      try {
+        if (type === 'tape-corners') {
+          // an assembly of overlapping pieces is taped as a whole, over its top-most piece (drawn
+          // last, so no other piece of it covers the tape)
+          const group = assemblyOf(piece, layer);
+          const list = group[group.length - 1] === piece ? stripsFor(group, piece, ctx.pxPerMm) : [];
+          // one roll per layer: all strips of a multi-piece shape use the same tape
+          const feel = cornerTapeFor(ctx.style, layer.layer.seed);
+          // a piece held up in the air (2.5D elevation) makes the tape drape down to the card
+          const elev = Math.max(...group.map((q) => q.elevationMm));
+          const step = layer.elevationMm + elev + (piece.look.paper.thicknessMm ?? piece.paper.thicknessMm);
+          const reach = step > 0.7 ? step / TENT_SLOPE + 1.5 : 0;
+          for (const s of list) {
+            const spec = tapeSpec(feel.kind, s.lengthMm, s.widthMm, feel.color, feel.pattern, s.seed, piece.look.glue.lift);
+            let m = mat3Mul(gpu.matrix, mat3Translate(s.cx, s.cy));
+            m = mat3Mul(m, mat3Rotate(s.angle));
+            m = mat3Mul(m, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
+            drawTape(ctx, spec, m, layer.layer.opacity, reach);
+          }
+        } else {
+          const ov = overlayFor(piece, ctx.pxPerMm);
+          if (ov) {
+            const cell = (ov as TexEntry & { cell: number }).cell;
+            const m = mat3Mul(gpu.matrix, mat3Scale(cell, cell));
+            drawGlueTex(ctx, ov.tex, ov.w, ov.h, m, type, { seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed });
+          }
+        }
+      } finally {
+        leave(ctx);
+      }
+    },
+
+    drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer) {
+      enter();
+      try {
+        const lift = layer.look.glue?.lift ?? 0.3;
+        const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift);
+        const m = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
+        drawTape(ctx, spec, m, layer.opacity, TENT_REACH_LAYER);
+      } finally {
+        leave(ctx);
+      }
+    },
+
+    drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer) {
+      if (!GLUE_TYPE_ID[layer.glue] || !layer.strokes.length) return;
+      enter();
+      try {
+        layer.strokes.forEach((st, i) => {
+          const key = `${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${ctx.pxPerMm}|${hashPoints(st.points)}`;
+          let e = strokes.get(key);
+          if (e === undefined) {
+            const sm = timed('stroke map', () => buildStrokeMap(layer.glue, st, ctx.pxPerMm, hashSeed(layer.seed, i)));
+            e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0 } : null;
+            strokes.set(key, e);
+          }
+          if (!e) return;
+          e.used = ++serial;
+          let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
+          m = mat3Mul(m, mat3Scale(e.cell, e.cell));
+          drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { seed: hashSeed(layer.seed, i), aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
+        });
+        evict(strokes, 256);
+      } finally {
+        leave(ctx);
+      }
+    },
+
+    dispose() {
+      for (const e of overlays.values()) if (e) gl.deleteTexture(e.tex);
+      for (const e of strokes.values()) if (e) gl.deleteTexture(e.tex);
+      for (const e of profiles.values()) gl.deleteTexture(e.tex);
+      profiles.clear();
+      overlays.clear();
+      strokes.clear();
+      strips.clear();
+      assemblies.clear();
+      if (scratch) {
+        gl.deleteFramebuffer(scratch.fbo);
+        gl.deleteTexture(scratch.tex);
+        scratch = null;
+      }
+      if (scratchH) {
+        gl.deleteFramebuffer(scratchH.fbo);
+        gl.deleteTexture(scratchH.tex);
+        scratchH = null;
+      }
+      if (dummyHeight) gl.deleteTexture(dummyHeight);
+      dummyHeight = null;
+      if (tentTex) {
+        for (const t of tentTex) {
+          gl.deleteFramebuffer(t.fbo);
+          gl.deleteTexture(t.tex);
+        }
+        tentTex = null;
+      }
+    },
   };
+}
+
+function hashPoints(pts: [number, number][]): string {
+  let h = 2166136261 >>> 0;
+  for (const [x, y] of pts) {
+    h ^= Math.round(x * 16);
+    h = Math.imul(h, 16777619) >>> 0;
+    h ^= Math.round(y * 16);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return `${pts.length}:${h.toString(36)}`;
 }

@@ -1,0 +1,299 @@
+/**
+ * Glue & tape test scenes (real renderer). OWNER: glue agent.
+ *   glue         glue types x mess levels (default construction paper; &bg=printer for white)
+ *                &glue=pva to show one type only, &mess=0,0.5,1 to choose levels, &amount=0.7
+ *   tape         every tape kind (3 colours each) over pieces and across a raised piece's edge
+ *   tape-corners automatic tape corners in every style (clear / masking / washi)
+ *   glue-brush   painted glue layers (GlueLayer strokes) of every glue type
+ *   glue-card    a small composed card mixing glues and tapes
+ * Common params: scale, bg (construction|printer|kraft|cardstock), bgc (#hex), style.
+ */
+import type { SceneFn } from '../main';
+import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
+import { getPaperType } from '../../model/papers';
+import type { GlueTypeId, Layer, LookOverrides, PaperTypeId, Project, ShapeKind, TapeKind, Vec2 } from '../../model/types';
+import { ornamentPhoto, treePhoto } from '../testImages';
+
+const DPI = 300;
+const mm = (v: number) => Math.round((v * DPI) / 25.4);
+
+const GLUES: GlueTypeId[] = ['glue-stick', 'pva', 'rubber-cement', 'spray', 'glitter-glue', 'hot-glue', 'foam-pads', 'tape-corners'];
+const SHAPES: ShapeKind[] = ['star', 'tree', 'heart', 'rect', 'circle', 'ornament', 'gift', 'bell'];
+const COLORS = ['#c8302c', '#e8b23a', '#2a4d8f', '#f4efe2', '#1f6b3a', '#7a1c22'];
+
+function setLook(l: Layer, o: LookOverrides): void {
+  l.look = { cut: { ...l.look.cut, ...o.cut }, paper: { ...l.look.paper, ...o.paper }, glue: { ...l.look.glue, ...o.glue } };
+}
+
+function num(params: URLSearchParams, k: string, d: number): number {
+  const v = params.get(k);
+  return v === null ? d : parseFloat(v);
+}
+
+function card(params: URLSearchParams, wMm: number, hMm: number, id: string): Project {
+  // &tdebug=1..4: tape height-model debug views (see tapeFS TAPE_DEBUG)
+  (globalThis as { __glueTapeDebug?: number }).__glueTapeDebug = num(params, 'tdebug', 0);
+  const p = createProject({ styleId: params.get('style') ?? 'kindergarten' });
+  p.canvas = { widthPx: mm(wMm), heightPx: mm(hMm), dpi: DPI, presetId: 'custom' };
+  p.id = `scene_glue_${id}`;
+  const bg = (params.get('bg') ?? 'construction') as PaperTypeId;
+  const defaultColor = bg === 'construction' ? '#2f6d3f' : getPaperType(bg).baseColor;
+  p.background = { ...p.background, color: params.get('bgc') ?? defaultColor, imageAssetId: null, paper: { ...p.background.paper, type: bg, tint: null } };
+  // &surface=1 shows the table around the card (glue and tape must stay clipped to the card)
+  p.finish = { mode: 'clean', vignette: 0, grain: 0, showSurface: params.get('surface') === '1' };
+  p.lighting = { ...p.lighting, azimuthDeg: num(params, 'az', 125), elevationDeg: num(params, 'el', 50), softness: num(params, 'soft', 0.5), ambient: 0.4, intensity: 1 };
+  return p;
+}
+
+function shapePiece(p: Project, shape: ShapeKind, color: string, sizeMm: number, x: number, y: number, rot: number, seed: number) {
+  const s = createShapeLayer(p, shape, color);
+  s.width = s.height = mm(sizeMm);
+  s.transform = { ...s.transform, x: mm(x), y: mm(y), rotation: rot };
+  s.seed = seed;
+  setLook(s, { cut: { tool: 'scissors', skill: 0.6, marginMm: 0 }, paper: { type: 'construction', printMode: 'auto', wrinkle: 0.05, aging: 0 } });
+  return s;
+}
+
+function strokePts(x0: number, y0: number, x1: number, y1: number, wav: number, n = 40): Vec2[] {
+  const pts: Vec2[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    pts.push([mm(x0 + (x1 - x0) * t), mm(y0 + (y1 - y0) * t + Math.sin(t * 6.3) * wav)]);
+  }
+  return pts;
+}
+
+export const scenes: Record<string, SceneFn> = {
+  glue(params) {
+    const only = params.get('glue');
+    const glues = only ? (only.split(',') as GlueTypeId[]) : GLUES;
+    const messes = (params.get('mess') ?? '0,0.5,1').split(',').map(parseFloat);
+    const amount = num(params, 'amount', 0.7);
+    const size = num(params, 'size', 46);
+    const out: { label: string; project: Project }[] = [];
+    glues.forEach((g, gi) => {
+      messes.forEach((m, mi) => {
+        const p = card(params, size, size, `${g}_${m}`);
+        // &gi=<n> reproduces a cell of the full grid when only one glue type is selected
+        const gix = only ? num(params, 'gi', gi) : gi;
+        const seed = 500 + gix * 31 + mi * 7;
+        const shape = (params.get('shape') as (typeof SHAPES)[number] | null) ?? SHAPES[(gix + mi) % SHAPES.length];
+        const s = shapePiece(p, shape, COLORS[(gi + mi) % COLORS.length], size * 0.55, size / 2, size / 2, (mi - 1) * 0.08, seed);
+        setLook(s, { glue: { type: g, amount, mess: m, lift: num(params, 'lift', 0.3) } });
+        s.elevationMm = 0;
+        p.layers.push(s);
+        out.push({ label: `${g}, mess ${m}`, project: p });
+      });
+    });
+    return out;
+  },
+
+  tape(params) {
+    const kinds: TapeKind[] = params.get('kinds') ? (params.get('kinds')!.split(',') as TapeKind[]) : ['clear', 'masking', 'washi', 'duct', 'electrical'];
+    const colors: Record<TapeKind, string[]> = {
+      clear: ['#f4f1e6', '#f4f1e6', '#f4f1e6'],
+      masking: ['#e6d9b3', '#ddcfa6', '#efe4c4'],
+      washi: ['#f2b8c0', '#b9dcc8', '#a9c4ea'],
+      duct: ['#a7abb0', '#c0392b', '#2b2b2e'],
+      electrical: ['#1c1c1e', '#c0392b', '#2a5fbf'],
+    };
+    const out: { label: string; project: Project }[] = [];
+    kinds.forEach((k, ki) => {
+      for (let c = 0; c < 3; c++) {
+        const p = card(params, 64, 44, `tape_${k}_${c}`);
+        const seed = 900 + ki * 13 + c * 5;
+        const base = shapePiece(p, c === 1 ? 'circle' : 'rect', COLORS[(ki + c) % COLORS.length], 30, 26, 24, -0.06 + 0.05 * c, seed);
+        setLook(base, { glue: { type: 'glue-stick', amount: 0.6, mess: 0, lift: 0.1 } });
+        // the right-hand piece is on foam: the tape has to bridge a real step
+        if (c === 2) base.elevationMm = 1.5;
+        p.layers.push(base);
+        const t = createTapeLayer(p, mm(38), mm(18), -0.35 + c * 0.3);
+        t.tape = k;
+        t.lengthMm = 44;
+        t.widthMm = k === 'washi' ? 15 : k === 'duct' ? 24 : k === 'electrical' ? 19 : 19;
+        t.color = colors[k][c];
+        t.pattern = c + ki;
+        t.seed = seed;
+        p.layers.push(t);
+        out.push({ label: `${k} ${c}${c === 2 ? ' (over raised piece)' : ''}`, project: p });
+      }
+    });
+    return out;
+  },
+
+  'tape-corners'(params) {
+    const styles = (params.get('styles') ?? 'kindergarten,zine,scrapbook,rustic').split(',');
+    const out: { label: string; project: Project }[] = [];
+    styles.forEach((st, si) => {
+      for (let i = 0; i < 2; i++) {
+        const q = new URLSearchParams(params);
+        q.set('style', st);
+        const p = card(q, 80, 70, `corners_${st}_${i}`);
+        const s = shapePiece(p, i ? 'rect' : 'star', COLORS[(si + i) % COLORS.length], i ? 46 : 40, 40, 35, 0.05 - 0.1 * i, 700 + si * 9 + i);
+        if (i) {
+          s.width = mm(52);
+          s.height = mm(38);
+        }
+        setLook(s, { glue: { type: 'tape-corners', amount: 0.6, mess: 0.3, lift: num(params, 'lift', 0.4) } });
+        p.layers.push(s);
+        out.push({ label: `${st} ${i ? 'rect' : 'star'}`, project: p });
+      }
+    });
+    return out;
+  },
+
+  'glue-brush'(params) {
+    const glues: GlueTypeId[] = ['glue-stick', 'pva', 'rubber-cement', 'spray', 'glitter-glue', 'hot-glue', 'foam-pads'];
+    const out: { label: string; project: Project }[] = [];
+    for (const g of glues) {
+      const p = card(params, 80, 36, `brush_${g}`);
+      const l = createGlueLayer(p);
+      l.glue = g;
+      l.seed = 40 + glues.indexOf(g);
+      const w = g === 'glue-stick' ? 16 : g === 'spray' ? 12 : g === 'foam-pads' ? 8 : 4;
+      l.strokes = [{ points: strokePts(10, 18, 70, 18, 5), widthMm: w }];
+      p.layers.push(l);
+      out.push({ label: g, project: p });
+    }
+    return out;
+  },
+
+  /** 30 pieces with every glue type + 6 tapes + 3 brush layers on a 5x7 card; label shows GPU ms per frame. */
+  async 'glue-perf'(params) {
+    const p = card(params, 127, 178, 'perf');
+    for (let i = 0; i < 30; i++) {
+      const g = GLUES[i % GLUES.length];
+      const s = shapePiece(p, SHAPES[i % SHAPES.length], COLORS[i % COLORS.length], 16 + (i % 4) * 4, 14 + (i % 5) * 25, 16 + Math.floor(i / 5) * 28, (i % 7) * 0.1 - 0.3, 3000 + i);
+      setLook(s, { glue: { type: g, amount: 0.7, mess: 0.4 + 0.1 * (i % 5), lift: 0.3 } });
+      p.layers.push(s);
+    }
+    const kinds: TapeKind[] = ['clear', 'masking', 'washi', 'duct', 'electrical', 'clear'];
+    kinds.forEach((k, i) => {
+      const t = createTapeLayer(p, mm(20 + (i % 3) * 40), mm(30 + Math.floor(i / 3) * 90), 0.3 * i - 0.6);
+      t.tape = k;
+      t.seed = 70 + i;
+      t.color = k === 'washi' ? '#f2b8c0' : k === 'duct' ? '#a7abb0' : k === 'electrical' ? '#1c1c1e' : k === 'masking' ? '#e6d9b3' : '#f4f1e6';
+      p.layers.push(t);
+    });
+    for (let i = 0; i < 3; i++) {
+      const l = createGlueLayer(p);
+      l.glue = (['pva', 'glitter-glue', 'hot-glue'] as GlueTypeId[])[i];
+      l.seed = 90 + i;
+      l.strokes = [{ points: strokePts(15, 60 + i * 40, 110, 62 + i * 40, 4), widthMm: 4 }];
+      p.layers.push(l);
+    }
+    const { engine } = await import('../../engine/Engine');
+    const { GLKit } = await import('../../render/glkit');
+    const { Renderer } = await import('../../render/Renderer');
+    const { createGluePass, glueTimings } = await import('../../glue/gluePass');
+    engine.setProject(p);
+    await engine.whenIdle();
+    const input = engine.renderInput(p);
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 16;
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: true })!;
+    const kit = new GLKit(gl);
+    const r = new Renderer(kit, createGluePass(kit));
+    const sync = (tex: WebGLTexture) => {
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(fb);
+    };
+    const scale = num(params, 'pscale', 1);
+    let t0 = performance.now();
+    sync(r.render(input, scale).texture);
+    const first = performance.now() - t0;
+    console.log('PERF glue timings ' + JSON.stringify(Object.fromEntries(Object.entries(glueTimings).map(([k, v]) => [k, Math.round(v)]))));
+    const times: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      r.invalidate();
+      t0 = performance.now();
+      sync(r.render(input, scale).texture);
+      times.push(performance.now() - t0);
+    }
+    times.sort((a, b) => a - b);
+    const label = `glue perf @ scale ${scale}: first ${first.toFixed(0)} ms (upload+compile+maps), median ${times[times.length >> 1].toFixed(1)} ms, min ${times[0].toFixed(1)} ms`;
+    console.log('PERF ' + label);
+    r.dispose();
+    return [{ label, project: p }];
+  },
+
+  /**
+   * Replica of the editor's demo card (ui/panels/demo.ts, diorama style): masking tape bridging a
+   * raised tree, a PVA brush smear on dark card. &style=<id> to re-skin, &crop=1 for a close-up grid.
+   */
+  async 'glue-demo'(params) {
+    (globalThis as { __glueTapeDebug?: number }).__glueTapeDebug = num(params, 'tdebug', 0);
+    const p = createProject({ styleId: params.get('style') ?? 'diorama', name: 'Demo card' });
+    p.id = 'scene_glue_demo';
+    const W = p.canvas.widthPx, H = p.canvas.heightPx;
+    const [orn, tree] = await Promise.all([ornamentPhoto(), treePhoto()]);
+    for (const a of [orn.image, orn.mask, tree.image, tree.mask]) p.assets[a.id] = a;
+    const star = createShapeLayer(p, 'star', '#e8b23a');
+    star.transform = { ...star.transform, x: W * 0.74, y: H * 0.17, scale: 0.55 };
+    p.layers.push(star);
+    const t = createImageLayer(p, { sourceAssetId: tree.image.id, maskAssetId: tree.mask.id, crop: { x: 0, y: 0, w: 900, h: 900 }, fitFraction: 0.68, name: 'Christmas tree' });
+    t.transform = { ...t.transform, x: W * 0.44, y: H * 0.53 };
+    p.layers.push(t);
+    const o = createImageLayer(p, { sourceAssetId: orn.image.id, maskAssetId: orn.mask.id, crop: { x: 0, y: 0, w: 900, h: 900 }, fitFraction: 0.34, name: 'Bauble' });
+    o.transform = { ...o.transform, x: W * 0.72, y: H * 0.66, rotation: 0.2 };
+    p.layers.push(o);
+    const tape = createTapeLayer(p, W * 0.72, H * 0.51, -0.35);
+    tape.tape = (params.get('tape') as TapeKind | null) ?? 'masking';
+    tape.color = params.get('tapec') ?? '#e6d3a3';
+    tape.lengthMm = 34;
+    tape.widthMm = 16;
+    tape.seed = num(params, 'tseed', tape.seed);
+    p.layers.push(tape);
+    const glue = createGlueLayer(p);
+    glue.glue = (params.get('glue') as GlueTypeId | null) ?? 'pva';
+    const gx = W * 0.2, gy = H * 0.78;
+    glue.strokes = [{ widthMm: num(params, 'gw', 9), points: [[gx, gy], [gx + mm(6), gy - mm(3)], [gx + mm(14), gy - mm(2)], [gx + mm(20), gy - mm(6)]] }];
+    p.layers.splice(1, 0, glue);
+    return p;
+  },
+
+  async 'glue-card'(params) {
+    const p = card(params, 127, 178, 'card');
+    p.background = { ...p.background, color: params.get('bgc') ?? '#24533a' };
+    const tree = await treePhoto();
+    p.assets[tree.image.id] = tree.image;
+    p.assets[tree.mask.id] = tree.mask;
+    const orn = await ornamentPhoto();
+    p.assets[orn.image.id] = orn.image;
+    p.assets[orn.mask.id] = orn.mask;
+    const W = p.canvas.widthPx, H = p.canvas.heightPx;
+    const t = createImageLayer(p, { sourceAssetId: tree.image.id, maskAssetId: tree.mask.id, crop: { x: 0, y: 0, w: 900, h: 900 }, fitFraction: 0.75 });
+    t.transform = { ...t.transform, x: W * 0.5, y: H * 0.45, rotation: -0.03 };
+    setLook(t, { cut: { tool: 'scissors', skill: 0.5, marginMm: 2, marginFill: 'paper' }, paper: { type: 'printer', printMode: 'inkjet' }, glue: { type: 'pva', amount: 0.75, mess: 0.7, lift: 0.3 } });
+    p.layers.push(t);
+    const o = createImageLayer(p, { sourceAssetId: orn.image.id, maskAssetId: orn.mask.id, crop: { x: 0, y: 0, w: 800, h: 800 }, fitFraction: 0.3 });
+    o.transform = { ...o.transform, x: W * 0.27, y: H * 0.8, rotation: 0.2 };
+    setLook(o, { cut: { tool: 'scissors', skill: 0.4, marginMm: 1.5, marginFill: 'paper' }, paper: { type: 'printer', printMode: 'inkjet' }, glue: { type: 'hot-glue', amount: 0.7, mess: 0.8, lift: 0.2 } });
+    o.elevationMm = 0.8;
+    p.layers.push(o);
+    const star = shapePiece(p, 'star', '#e8b23a', 30, 100, 30, 0.2, 77);
+    setLook(star, { glue: { type: 'glitter-glue', amount: 0.7, mess: 0.8, lift: 0.2 } });
+    p.layers.push(star);
+    const gift = shapePiece(p, 'gift', '#c8302c', 30, 96, 150, -0.1, 78);
+    setLook(gift, { glue: { type: 'tape-corners', amount: 0.6, mess: 0.3, lift: 0.4 } });
+    p.layers.push(gift);
+    const tp = createTapeLayer(p, mm(64), mm(12), -0.08);
+    tp.tape = 'washi';
+    tp.color = '#f2b8c0';
+    tp.lengthMm = 70;
+    tp.widthMm = 15;
+    tp.seed = 4;
+    p.layers.push(tp);
+    const gl = createGlueLayer(p);
+    gl.glue = 'glue-stick';
+    gl.seed = 9;
+    gl.strokes = [{ points: strokePts(14, 160, 60, 172, 2), widthMm: 16 }];
+    p.layers.splice(0, 0, gl);
+    return p;
+  },
+};

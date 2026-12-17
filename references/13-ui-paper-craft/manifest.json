@@ -1,0 +1,452 @@
+[
+  {
+    "file": "craft-desk__coloured-craft-card-sheets__commons.jpg",
+    "subtopic": "craft-desk",
+    "title": "Coloured, textured craft card",
+    "description": "Fan of 12 sheets of mottled/marbled craft card (yellow, green, brown, blue, cream, red, light blue, orange-red, black, golden yellow) on black. Palette and subtle cloudy mottling (low-frequency blotches, roughly 1-3 cm, +-5-8% luminance) for 'construction paper' UI chips and paper pickers; the fanned edges show how stacked sheets read as thin 1-2 px colour bands with almost no visible thickness at this scale.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Coloured,_textured_craft_card.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/Coloured%2C_textured_craft_card.jpg/1280px-Coloured%2C_textured_craft_card.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "MichaelMaggs"
+  },
+  {
+    "file": "craft-desk__cutting-mat-closeup__commons.jpg",
+    "subtopic": "craft-desk",
+    "title": "Cutting mat",
+    "description": "Teal-green self-healing cutting mat (12 x 18 in) with pale cyan 1 in grid, tick rulers on the edges, rounded mat corners and printed brand text; a cream fabric piece lies on top. Reference for the default workspace background behind the card (grid lines are thin, about 1/60 of a cell, and slightly brighter than the mat).",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Cutting_mat.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Cutting_mat.jpg/1280px-Cutting_mat.jpg",
+    "license": "CC BY 2.0",
+    "author": "Lenore Edman"
+  },
+  {
+    "file": "craft-desk__kraft-paper-tileable__commons.png",
+    "subtopic": "craft-desk",
+    "title": "Kraft tileable 1024x1024",
+    "description": "Seamless tileable kraft paper texture (shown 2x2 tiled) with fine vertical laid lines (about 3-4 px pitch at 1280 px) and soft mottling. Directly usable as a low-contrast panel/background texture; public domain. Note the tiling repeat is visible at 2x2 - randomise offset/rotation per panel.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Kraft_tileable_1024x1024.png",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Kraft_tileable_1024x1024.png/1280px-Kraft_tileable_1024x1024.png",
+    "license": "Public domain",
+    "author": "Coyau"
+  },
+  {
+    "file": "craft-desk__rotary-mat-ruler-cutters__commons.jpg",
+    "subtopic": "craft-desk",
+    "title": "Rotary Mat, Ruler and Cutters",
+    "description": "Worn green cutting mat with 1 in grid, 45 degree diagonals and many short white scuff/cut marks (mostly parallel to the grid), two rotary cutters (orange/grey and yellow) and a clear quilting ruler with yellow markings. Shows how mats look after use and the ruler overlay idea for a measuring tool.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Rotary_Mat,_Ruler_and_Cutters.JPG",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Rotary_Mat%2C_Ruler_and_Cutters.JPG/1280px-Rotary_Mat%2C_Ruler_and_Cutters.JPG",
+    "license": "CC BY-SA 3.0",
+    "author": "CWalley"
+  },
+  {
+    "file": "craft-desk__spiral-binding-punched-holes__commons.jpg",
+    "subtopic": "craft-desk",
+    "title": "Coil binding",
+    "description": "Macro of a black wire coil through punched round holes in a white notebook page. The punched holes are not clean circles: their rims are slightly torn/feathered with a lighter fibrous edge and tiny paper flaps. Reference for a spiral-notebook panel header and for 'punched hole' UI details (hole diameter about 0.6x the hole pitch).",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Coil_binding.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Coil_binding.jpg/1280px-Coil_binding.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "User:Limoca"
+  },
+  {
+    "file": "craft-desk__brass-paper-fasteners__commons.jpg",
+    "subtopic": "craft-desk",
+    "title": "35 mm 1980s brass paper fasteners (SHF)",
+    "description": "Brass split-pin paper fasteners (brads) in front of their green printed card box. Two UI-relevant details: the domed brass head (specular highlight, warm gold) for scrapbook/brad buttons, and the box's torn tuck-flap where the green print has torn away to show the white/grey fibrous card core (about 1-2 mm wide band, ragged).",
+    "source_page": "https://commons.wikimedia.org/wiki/File:35_mm_1980s_brass_paper_fasteners_by_Swedish_company_SHF_Svenska_Haeftstiftsfabriken.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/35_mm_1980s_brass_paper_fasteners_by_Swedish_company_SHF_Svenska_Haeftstiftsfabriken.jpg/1280px-35_mm_1980s_brass_paper_fasteners_by_Swedish_company_SHF_Svenska_Haeftstiftsfabriken.jpg",
+    "license": "CC BY 4.0",
+    "author": "R. Henrik Nilsson"
+  },
+  {
+    "file": "css-svg__technique-swatches__own-render.png",
+    "subtopic": "css-svg",
+    "title": "CSS/SVG paper technique swatch sheet (own render)",
+    "description": "Our own 1600x1000 render (headless Edge) of 12 CSS/SVG recipes on a cutting-mat background: torn edge with white core, scissor-jitter clip-path, washi tape with pinked ends, masking tape with anisotropic torn ends, Dymo embossed label, sticky note, kraft tag with specks, typewriter strip, feTurbulence+feDiffuseLighting paper grain, kid cut with uneven white margin, 2.5D layer stack, burned edge. Audit note: compared with the photos, the torn-edge white core is too uniform and too wide, and the burned edge lacks the dark char line - see NOTES section 4.",
+    "source_page": "local: scratchpad demo css-svg-techniques.html (own work, see NOTES.md section 1c)",
+    "image_url": "local render",
+    "license": "Own work (project internal)",
+    "author": "ChristmasCardCreator research agent"
+  },
+  {
+    "file": "holiday__paper-snowflakes-white-gold__commons.jpg",
+    "subtopic": "holiday",
+    "title": "Paper snowflakes",
+    "description": "About 30 neatly hand-cut folded paper snowflakes (white printer paper plus gold and silver foil paper) on black. Shows 6-fold radial symmetry from folding, visible radial fold creases, slightly wavy arms where the paper did not lie flat, and foil paper's crinkled specular look. Template for Holiday-theme decorations and a 'fold + cut' tool preview.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Paper_snowflakes.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Paper_snowflakes.jpg/1280px-Paper_snowflakes.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Annatsach"
+  },
+  {
+    "file": "holiday__hand-cut-snowflakes-amateur__commons.jpg",
+    "subtopic": "holiday",
+    "title": "Paper snowflakes example (scan)",
+    "description": "Flat-bed scan of four amateur hand-cut snowflakes on blue card. Excellent low-skill reference: strip widths vary 2-3x along one arm, cuts wobble, curves are faceted, small nicks and over-cuts where scissors restarted, fold creases leave pale lines and the paper is slightly crumpled so edges catch light. Scan lighting = almost no shadow, showing how flat-glued pieces look.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:PaperSnowflakesExample.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/PaperSnowflakesExample.jpg/1280px-PaperSnowflakesExample.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "IlexSythe"
+  },
+  {
+    "file": "holiday__paper-doily-lace-edge__commons.jpg",
+    "subtopic": "holiday",
+    "title": "Cookies on a doily",
+    "description": "White embossed paper doily under cookies on a crochet tablecloth. Shows the die-cut lace pattern (rings of small holes), the scalloped outer edge (about 16-20 scallops per circle) and the raised embossed relief inside. Reference for doily corners/panel trims in the Holiday and Vintage UI themes.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Cookies_on_a_doily.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Cookies_on_a_doily.jpg/1280px-Cookies_on_a_doily.jpg",
+    "license": "CC0",
+    "author": "Unknown author (CC0 on Wikimedia Commons)"
+  },
+  {
+    "file": "icon__box-cutter-white-bg__commons.jpg",
+    "subtopic": "icon",
+    "title": "Box-cutter",
+    "description": "Pink snap-off utility knife isolated on white: chunky handle, ribbed slider, segmented blade with diagonal score lines. Silhouette reference for a 'utility knife' tool icon.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Box-cutter.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Box-cutter.jpg/1920px-Box-cutter.jpg",
+    "license": "Public domain",
+    "author": "Evan-Amos"
+  },
+  {
+    "file": "icon__craft-knife-olfa__commons.jpg",
+    "subtopic": "icon",
+    "title": "Craft Knife - OLFA",
+    "description": "Two OLFA craft knives on red wood: one brushed stainless-steel handle and one black handle, each with a slotted body, brass knurled thumbscrew and a long, single-bevel angled blade. Alternative silhouette for the precision-knife tool icon (flat handle + brass screw reads well at 24-32 px). Drop the brand text when drawing.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Craft_Knife_-_OLFA.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Craft_Knife_-_OLFA.jpg/1920px-Craft_Knife_-_OLFA.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Quercus acuta"
+  },
+  {
+    "file": "icon__glue-stick-in-action__commons.jpg",
+    "subtopic": "icon",
+    "title": "Elmer's Office Glue Stick in action",
+    "description": "Glue stick being applied to a pale green card that is already glued on white paper; a faint wet sheen is visible just around the stick tip and a few tiny glue crumbs lie on the card. The glued card sits perfectly flat with a hairline contact shadow only. Reference for the glue-stick tool icon and the glue-coverage effect.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Elmer%27s_Office_Glue_Stick_in_action.JPG",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Elmer%27s_Office_Glue_Stick_in_action.JPG/1920px-Elmer%27s_Office_Glue_Stick_in_action.JPG",
+    "license": "CC BY-SA 3.0",
+    "author": "Mk2010"
+  },
+  {
+    "file": "icon__hole-punch-blue__commons.jpg",
+    "subtopic": "icon",
+    "title": "Blue punch 1",
+    "description": "Blue two-hole desk punch, front view: U-shaped lever over a grey base plate. Icon silhouette reference for a hole-punch tool.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Blue_punch_1.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Blue_punch_1.jpg/1920px-Blue_punch_1.jpg",
+    "license": "CC0",
+    "author": "Douglaspperkins"
+  },
+  {
+    "file": "icon__kids-safety-scissors__commons.jpg",
+    "subtopic": "icon",
+    "title": "Pair of scissors on white background",
+    "description": "Children's scissors with big red loop handles and short blunt blue blades, isolated on white. Ideal icon reference for the kindergarten cutter skill level.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Pair_of_scissors_on_white_background.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Pair_of_scissors_on_white_background.jpg/1920px-Pair_of_scissors_on_white_background.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Help e choose"
+  },
+  {
+    "file": "icon__match-striking__commons.jpg",
+    "subtopic": "icon",
+    "title": "Matches lighting",
+    "description": "Three matches on black: unlit red head, igniting head with flame and sparks, burnt-out charred black porous head with smoke. Burn-progression colour reference (pale wood -> dark brown -> black char, char line sharp within about 1 mm) and the burn-tool icon.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Matches_lighting.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/Matches_lighting.jpg/1280px-Matches_lighting.jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "Emilio Kuffer (Emilio Küffer)"
+  },
+  {
+    "file": "icon__pinking-shears-zigzag-edge__commons.jpg",
+    "subtopic": "icon",
+    "title": "William Whiteley & Sons Pinking Shears",
+    "description": "Polished pinking shears lying on striped cloth whose cut edges show the pinked zigzag (teeth about 3-5 mm pitch, roughly 90 degree points). Icon for a 'pinking/decorative edge' cutter and a reference for zigzag edge proportions. Drop the engraved brand when drawing.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:William_Whiteley_%26_Sons_Pinking_Shears.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/William_Whiteley_%26_Sons_Pinking_Shears.jpg/1280px-William_Whiteley_%26_Sons_Pinking_Shears.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Williamwhiteley1760"
+  },
+  {
+    "file": "icon__pva-glue-in-use__commons.jpg",
+    "subtopic": "icon",
+    "title": "Using glue PVA",
+    "description": "Ransom-note style collage in progress: letters cut from newspapers in mixed sizes/colours glued on white paper, PVA bottle with cone nozzle, a glossy blob of PVA on a grey card palette with a brush, scissors and loose cut letters. Key reference for the 'Newsprint Zine' theme and ransom-note cut-out fonts (each letter a loose rectangle with 1-3 mm margin of source-page colour).",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Using_glue_PVA.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Using_glue_PVA.jpg/1280px-Using_glue_PVA.jpg",
+    "license": "Public domain",
+    "author": "Yanachka"
+  },
+  {
+    "file": "icon__school-glue-bottle__commons.jpg",
+    "subtopic": "icon",
+    "title": "School glue",
+    "description": "White school glue bottle with yellow cone nozzle (dried glue crust on the tip), on dark background. Icon silhouette for the liquid-glue tool (drop brand text when drawing the icon).",
+    "source_page": "https://commons.wikimedia.org/wiki/File:School_glue.JPG",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5d/School_glue.JPG/1280px-School_glue.JPG",
+    "license": "CC BY-SA 3.0",
+    "author": "Mk2010"
+  },
+  {
+    "file": "icon__scissors-small-blue__commons.jpg",
+    "subtopic": "icon",
+    "title": "Small pair of blue scissors",
+    "description": "Small craft scissors with asymmetric blue handles (one round loop, one long oval loop), cream pivot rivet and rounded-tip blades. Icon reference for the regular scissors tool.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Small_pair_of_blue_scissors.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Small_pair_of_blue_scissors.jpg/1920px-Small_pair_of_blue_scissors.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "ZooFari"
+  },
+  {
+    "file": "icon__tape-clear-rolls__commons.jpg",
+    "subtopic": "icon",
+    "title": "Adhesive tapes clear",
+    "description": "Clear office tape roll in a snail-shaped transparent dispenser with a serrated metal cutter; the roll itself looks milky/frosted. Icon reference for the clear-tape tool.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Adhesive_tapes_clear.JPG",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Adhesive_tapes_clear.JPG/1920px-Adhesive_tapes_clear.JPG",
+    "license": "Public domain",
+    "author": "BarberJP"
+  },
+  {
+    "file": "icon__tape-rolls-assorted__commons.jpg",
+    "subtopic": "icon",
+    "title": "Differenty types of tape",
+    "description": "Assorted tape rolls on a speckled floor: blue painter's tape with a torn, slightly angled end, brown kraft paper tape unrolled, crinkled aluminium foil tape. Shows matte crepe vs glossy/foil surfaces and torn tape ends.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Differenty_types_of_tape.JPG",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/Differenty_types_of_tape.JPG/1920px-Differenty_types_of_tape.JPG",
+    "license": "CC BY-SA 3.0",
+    "author": "Jstapko"
+  },
+  {
+    "file": "icon__xacto-knife-white-bg__commons.jpg",
+    "subtopic": "icon",
+    "title": "X-Acto-knife",
+    "description": "Classic X-Acto knife isolated on white: round aluminium barrel, knurled collar, #11-style pointed blade, plus a loose spare blade. Primary icon reference for the precision-knife tool.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:X-Acto-knife.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/X-Acto-knife.jpg/1920px-X-Acto-knife.jpg",
+    "license": "Public domain",
+    "author": "Evan-Amos"
+  },
+  {
+    "file": "label__dymo-tape-message__commons.jpg",
+    "subtopic": "label",
+    "title": "Dymo tape message",
+    "description": "Four aged clear/smoky embossed labels on a dark panel ('NEW PROCEDURE', 'INSERT CARD', 'OR', 'PRESS PAY INSIDE'): stress-whitened raised capitals (letters about 55-65% of tape height), uneven letter spacing and baseline, slightly curled and scuffed tape with square-cut ends and long leading blank. Best real reference for embossed-label text rendering.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Dymo_tape_message.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Dymo_tape_message.jpg/1280px-Dymo_tape_message.jpg",
+    "license": "CC BY 2.0",
+    "author": "Nate Grigg"
+  },
+  {
+    "file": "label__embossing-labeler-vintage__commons.jpg",
+    "subtopic": "label",
+    "title": "Schriftpraeger1 (Rotex Hobby embossing label maker)",
+    "description": "Vintage Rotex Hobby hand embosser with character wheel (A-Z, umlauts, 0-9, scissors symbol), 3/8 in = 9.5 mm tape width marked, blue tape emerging. Confirms label width and the per-character wheel mechanism (source of uneven spacing).",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Schriftpr%C3%A4ger1.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/Schriftpr%C3%A4ger1.jpg/1280px-Schriftpr%C3%A4ger1.jpg",
+    "license": "Public domain",
+    "author": "Gmhofmann at German Wikipedia"
+  },
+  {
+    "file": "label__hole-reinforcement-rings__commons.jpg",
+    "subtopic": "label",
+    "title": "Lochverstaerkungsringe gummiert",
+    "description": "Vintage green/kraft striped box of gummed kraft hole-reinforcement rings, torn open: the tear through the printed green card shows a ragged grey-white fibrous core 1-3 mm wide with loose fibres; loose curled rings in front. Reference for tab/tag ring details and for torn printed-card edges.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Lochverst%C3%A4rkungsringe_gummiert.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Lochverst%C3%A4rkungsringe_gummiert.jpg/1280px-Lochverst%C3%A4rkungsringe_gummiert.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Datenralfi"
+  },
+  {
+    "file": "label__japanese-paper-tags__commons.jpg",
+    "subtopic": "label",
+    "title": "Nifuda - paper tags (6882913383)",
+    "description": "Manila shipping tags with 45 degree clipped top corners (clip about 12-15% of tag width) and kraft reinforcement rings around the string hole (ring outer diameter about 2.3x the hole), a bundle tied with pink/grey twisted string and a handwritten price sticker. Template for tooltip/tag UI elements.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:%E8%8D%B7%E6%9C%AD_-_paper_tags_(6882913383).jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e0/%E8%8D%B7%E6%9C%AD_-_paper_tags_%286882913383%29.jpg/1280px-%E8%8D%B7%E6%9C%AD_-_paper_tags_%286882913383%29.jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "karitsu"
+  },
+  {
+    "file": "paper-proto__hand-cut-game-tokens__commons.jpg",
+    "subtopic": "paper-proto",
+    "title": "Diamond Trust of London - Paper Prototype zoom",
+    "description": "Close-up of a board-game paper prototype: small scissor-cut paper tokens (green squares, pink pentagons with printed numbers) lying on a printed cream map sheet, with Go stones and chickpeas as pieces. The tokens show slightly skewed hand-cut corners, thin dark edge lines where the cut paper's side catches shadow, and corners lifting off the sheet. Real-world example of a game UI prototyped in cut paper (cf. Tearaway's paper-prototyped menu).",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Diamond_Trust_of_London_-_Paper_Prototype_zoom.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Diamond_Trust_of_London_-_Paper_Prototype_zoom.jpg/1920px-Diamond_Trust_of_London_-_Paper_Prototype_zoom.jpg",
+    "license": "Public domain",
+    "author": "Jason Rohrer"
+  },
+  {
+    "file": "paper-proto__sticky-note-ui-mockup__commons.jpg",
+    "subtopic": "paper-proto",
+    "title": "2018WDSprint paper (paper prototype of an editing UI)",
+    "description": "A software UI paper prototype built from overlapping yellow and orange sticky notes on a white sheet: a title 'button', form rows, a dropdown drawn on a note, Save/Exit notes, a pink index tab. Shows how layered paper panels read as UI (each overlap gives a hairline shadow; notes are skewed 0.5-2 deg; colour, not shadow, separates levels). Direct model for our layer panel / dialog look.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:2018WDSprint_paper.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/2018WDSprint_paper.jpg/1920px-2018WDSprint_paper.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Jan Dittrich (WMDE)"
+  },
+  {
+    "file": "scrapbook__page-layered__commons.jpg",
+    "subtopic": "scrapbook",
+    "title": "AL Scrapbook Page",
+    "description": "Modern scrapbook page: photo on a red scallop-edged mat (scallops about 6-8 mm pitch), die-cut chipboard letters (light aqua 'a' and 'L', flocked brown '&'), metal brads, blue grosgrain ribbon with buckle, stamped handwritten date on green distressed pattern paper. Shows die-cut letters (cut-out font idea), scallop punch edge and layering order.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:AL_Scrapbook_Page.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/AL_Scrapbook_Page.jpg/1280px-AL_Scrapbook_Page.jpg",
+    "license": "CC BY 2.0",
+    "author": "Alanna George from Munith, USA"
+  },
+  {
+    "file": "scrapbook__valentine-makers-cut-paper__met.jpg",
+    "subtopic": "scrapbook",
+    "title": "Valentine makers' scrapbook (Met 894304)",
+    "description": "Mid-19th-century British valentine makers' scrapbook page: hand-cut printed scraps and receipt slips with chamfered corners, cut with scissors in straight segments (facets 5-20 mm), mounted on a pale blue-green page. Brown glue stains bleed through several slips, and pale torn paper residue remains where pieces were pulled off. Authentic hand-cut-and-glued look for the Vintage Scrapbook theme and glue-stain effect.",
+    "source_page": "https://www.metmuseum.org/art/collection/search/894304",
+    "image_url": "https://images.metmuseum.org/CRDImages/dp/original/DP-27079-001.jpg",
+    "license": "CC0 (Met Open Access, public domain)",
+    "author": "Anonymous, British, 19th century"
+  },
+  {
+    "file": "scrapbook__victorian-ephemera-album-spread__met.jpg",
+    "subtopic": "scrapbook",
+    "title": "Scrapbook (Met 16418)",
+    "description": "Album spread (ca. 1874-80) with sketches and small papers mounted on aged tan pages; page-edge wear, darkened page block edges, very soft mount shadows (papers glued flat) and varied paper tones from white to cream to grey. Palette source for album tan and sepia.",
+    "source_page": "https://www.metmuseum.org/art/collection/search/16418",
+    "image_url": "https://images.metmuseum.org/CRDImages/ad/original/DP-36640-001_spread.jpg",
+    "license": "CC0 (Met Open Access, public domain)",
+    "author": "John Singer Sargent"
+  },
+  {
+    "file": "sticky__message-wall-many-colours__commons.jpg",
+    "subtopic": "sticky",
+    "title": "Sticky Notes 2",
+    "description": "Wall densely covered with hundreds of handwritten sticky notes (pink, yellow, orange, green, blue, white) at random small rotations (mostly within +-10 deg), overlapping, some lower corners lifted. Reference for density, colour mix and random rotation ranges.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Sticky_Notes_2.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/Sticky_Notes_2.jpg/1280px-Sticky_Notes_2.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "ProjectManhattan"
+  },
+  {
+    "file": "sticky__note-hung-with-washi-tape__commons.jpg",
+    "subtopic": "sticky",
+    "title": "Post-it note hung with washi tape (Wikimania 2019 hackathon)",
+    "description": "Single orange sticky note with marker capitals, hung on a white wall by a strip of dark green geometric washi tape (torn, slightly angled top end); the note's lower part stands off the wall and casts a soft shadow offset down-left, while the taped top has none. Clean reference for a 'taped note' tooltip or callout.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Structured_Data_on_Commons_data_modelling_session_at_the_Wikimania_2019_Hackathon_-_post_it_notes_01.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/Structured_Data_on_Commons_data_modelling_session_at_the_Wikimania_2019_Hackathon_-_post_it_notes_01.jpg/1280px-Structured_Data_on_Commons_data_modelling_session_at_the_Wikimania_2019_Hackathon_-_post_it_notes_01.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Sandra Fauconnier"
+  },
+  {
+    "file": "sticky__stack-of-four__commons.jpg",
+    "subtopic": "sticky",
+    "title": "Stack of four sticky notes",
+    "description": "Cube of pastel sticky notes (yellow, blue, pink, green bands) on a wood desk; the stack fans slightly at the bottom. Pastel palette and edge-stack look for a 'paper pad' layer or swatch UI.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Stack_of_four_sticky_notes.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Stack_of_four_sticky_notes.jpg/1280px-Stack_of_four_sticky_notes.jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "J.P. C."
+  },
+  {
+    "file": "tape-deco__masking-tape-crepe-roll__commons.jpg",
+    "subtopic": "tape-deco",
+    "title": "Malerkrepp (masking/painter's crepe tape)",
+    "description": "Pale yellow masking tape roll on floor tiles with a short unrolled tab. The crepe texture is clearly visible: fine wavy ridges running ACROSS the tape width, roughly 0.5-1 mm apart, irregular in spacing; the cut end is straight with slightly ragged corners. Reference for the masking-tape normal map (anisotropic noise stretched along the width).",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Malerkrepp.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Malerkrepp.jpg/1920px-Malerkrepp.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Neitram"
+  },
+  {
+    "file": "tape-deco__masking-tape-peeling-lift__commons.jpg",
+    "subtopic": "tape-deco",
+    "title": "Masking tape on canvas",
+    "description": "Masking tape being peeled off a painted canvas: the lifted strip curls back with a soft rounded bend, its underside paler; torn tape ends overlap in several places; paint has bled slightly under the tape edges. Translucency is visible where paint colour shows through the tape. Reference for a 'peel' hover animation and for overlapping torn tape ends.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Masking_tape_on_canvas.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Masking_tape_on_canvas.jpg/1920px-Masking_tape_on_canvas.jpg",
+    "license": "CC BY 2.0",
+    "author": "Ann"
+  },
+  {
+    "file": "tape-deco__washi-taped-badge__commons.jpg",
+    "subtopic": "tape-deco",
+    "title": "Wiki washi tape on a conference badge",
+    "description": "Patterned washi tape stuck diagonally over a printed badge, plus the roll: the yellow print of the badge shows clearly through the white tape, lightened by roughly 40-60% (washi behaves like a semi-opaque white film, not an alpha-blended colour), the strip's long edges are dead straight and it has a faint gloss. Shows washi translucency over print.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Wiki_washi_tape_on_a_conference_badge.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/Wiki_washi_tape_on_a_conference_badge.jpg/1920px-Wiki_washi_tape_on_a_conference_badge.jpg",
+    "license": "CC BY 4.0",
+    "author": "DrThneed"
+  },
+  {
+    "file": "tape-deco__washi-tape-presentation__commons.jpg",
+    "subtopic": "tape-deco",
+    "title": "Presentation Washi Tape",
+    "description": "About twelve washi tape rolls (stripes, chevrons, asanoha, triangles, solids, glitter). Pattern library and roll-width reference (rolls about 15 mm wide) for a tape picker UI; glitter rolls show dense sparkle specks.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Pr%C3%A9sentation_Washi_Tape.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/da/Pr%C3%A9sentation_Washi_Tape.jpg/1920px-Pr%C3%A9sentation_Washi_Tape.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Emile contributor"
+  },
+  {
+    "file": "texture__cardboard-edge-stack__commons.jpg",
+    "subtopic": "texture",
+    "title": "Cardboard All Flutes",
+    "description": "Fanned stack of corrugated board samples of every flute size (white, kraft and black liners). The cut edges show the wavy flute core between two liners, so board thickness is readable as a striped edge band from about 1 mm (F/E flute) to 7 mm (double wall). Reference for 2.5D layer edge thickness and for 'too many layers looks too thick'.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Cardboard_All_Flutes.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fb/Cardboard_All_Flutes.jpg/1280px-Cardboard_All_Flutes.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Hohum (Wikimedia Commons uploader)"
+  },
+  {
+    "file": "texture__corrugated-cardboard-torn__commons.jpg",
+    "subtopic": "texture",
+    "title": "Corrugated Cardboard",
+    "description": "Macro of torn corrugated cardboard: the brown outer liner has been ripped off to reveal the paler, ridged flute layer (ridges about 3-4 mm apart), and the torn edges show fibrous delaminated plies; a cut edge on the right shows the open flutes. Reference for a 'torn cardboard' panel style (Yoshi's Crafted World look) and for layered fibrous tear edges.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Corrugated_Cardboard.JPG",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/Corrugated_Cardboard.JPG/1280px-Corrugated_Cardboard.JPG",
+    "license": "CC BY-SA 3.0",
+    "author": "Richard Wheeler (Zephyris)"
+  },
+  {
+    "file": "texture__felt-board-staples-scraps__commons.jpg",
+    "subtopic": "texture",
+    "title": "Close-up of bulletin board with many staples",
+    "description": "Top-down close-up of a green felt notice board split by a wooden rail, peppered with hundreds of leftover staples (some bent, some at angles) and tiny torn paper scraps still held under staples. Felt shows fine fuzzy high-frequency noise with almost no large-scale variation. Reference for the 'Midnight Felt' desk texture and for zine/notice-board details (staples, torn residue).",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Close-up_of_bulletin_board_with_many_staples_(--wiki70).jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Close-up_of_bulletin_board_with_many_staples_%28--wiki70%29.jpg/1280px-Close-up_of_bulletin_board_with_many_staples_%28--wiki70%29.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Easysayg"
+  },
+  {
+    "file": "texture__torn-poster-layers__commons.jpg",
+    "subtopic": "texture",
+    "title": "Barcelona - Torn Posters by the Sea",
+    "description": "Doorway covered with many layers of pasted and torn posters. Each tear exposes the white paper back/core and older posters underneath, giving irregular white-rimmed holes and peeling flaps; layers are 3-6 deep. Reference for the punk 'Newsprint Zine' UI background and a 'torn layer reveal' effect (white core band 1-5 mm at poster scale).",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Barcelona_-_Torn_Posters_by_the_Sea.jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/Barcelona_-_Torn_Posters_by_the_Sea.jpg/1920px-Barcelona_-_Torn_Posters_by_the_Sea.jpg",
+    "license": "CC0",
+    "author": "Whythealgarve"
+  },
+  {
+    "file": "texture__torn-wrinkled-paper__commons.jpg",
+    "subtopic": "texture",
+    "title": "Torn Ripped Wrinkled Damaged Paper texture (8077074905)",
+    "description": "Crumpled white paper with a hand-torn hole over dark wood: torn flaps curl up and outward, edges show a thin fibrous white rim, and lifted flaps cast hard shadows several cm long under the low side light. Crumple facets are 1-4 cm. Reference for torn-edge relief and lifted-flap shadows.",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Torn_Ripped_Wrinkled_Damaged_Paper_Free_High_Resolution_Texture_Creative_Commons_(8077074905).jpg",
+    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Torn_Ripped_Wrinkled_Damaged_Paper_Free_High_Resolution_Texture_Creative_Commons_%288077074905%29.jpg/1280px-Torn_Ripped_Wrinkled_Damaged_Paper_Free_High_Resolution_Texture_Creative_Commons_%288077074905%29.jpg",
+    "license": "CC BY 2.0",
+    "author": "Pink Sherbet Photography from Utah, USA"
+  },
+  {
+    "file": "ui-theme__six-theme-concept-boards__own-render.png",
+    "subtopic": "ui-theme",
+    "title": "Six UI theme concept boards (own render)",
+    "description": "Our own 1600x1000 render (headless Edge, fonts loaded from @fontsource via jsDelivr) of the six proposed UI themes from NOTES.md section 7: Kraft & Tape, Paper Kids, Newsprint Zine, Holiday Craft, Midnight Felt, Vintage Scrapbook. Each shows a layer panel, button, label, note, palette chips and font names.",
+    "source_page": "local: scratchpad demo ui-themes.html (own work, see NOTES.md section 7)",
+    "image_url": "local render",
+    "license": "Own work (project internal)",
+    "author": "ChristmasCardCreator research agent"
+  }
+]

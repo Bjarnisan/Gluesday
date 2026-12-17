@@ -1,0 +1,252 @@
+/**
+ * Small self-contained overlays used by project IO (name prompt, confirm box, autosave-restore
+ * note, toasts). They live in their own React root (mounted on first use) so saving/restoring
+ * works from anywhere (menus, shortcuts, startup) without a slot in App.tsx. Styling comes from
+ * the UI kit + theme CSS variables (themes set them on the document root).
+ */
+import { useEffect, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { create } from 'zustand';
+import { Button, Dialog, TextInput } from '../kit';
+import { NOTEPAD, PRINT_PAPER, PrintSheet } from './paper';
+import './project.css';
+
+type PromptOverlay = {
+  id: number;
+  kind: 'prompt';
+  title: string;
+  label: string;
+  initial: string;
+  confirmLabel: string;
+  hint?: string;
+  /** Names that already exist (shows an "overwrite" warning). */
+  existing?: () => Promise<string[]>;
+  validate?: (v: string) => string | null;
+  resolve: (v: string | null) => void;
+};
+type ConfirmOverlay = {
+  id: number;
+  kind: 'confirm';
+  title: string;
+  message: React.ReactNode;
+  confirmLabel: string;
+  cancelLabel: string;
+  danger?: boolean;
+  resolve: (v: boolean) => void;
+};
+export type RestoreChoice = 'restore' | 'discard' | 'later';
+type RestoreOverlay = {
+  id: number;
+  kind: 'restore';
+  name: string;
+  savedAt: number;
+  layers: number;
+  resolve: (v: RestoreChoice) => void;
+};
+type ToastOverlay = { id: number; kind: 'toast'; text: string; tone: 'ok' | 'warn' | 'error' };
+type Overlay = PromptOverlay | ConfirmOverlay | RestoreOverlay | ToastOverlay;
+type NewOverlay = Overlay extends infer O ? (O extends Overlay ? Omit<O, 'id'> : never) : never;
+
+const useOverlays = create<{ list: Overlay[] }>(() => ({ list: [] }));
+let nextId = 1;
+let root: Root | null = null;
+
+function ensureHost(): void {
+  if (root || typeof document === 'undefined') return;
+  const el = document.createElement('div');
+  el.id = 'project-overlays';
+  document.body.appendChild(el);
+  root = createRoot(el);
+  root.render(<OverlayHost />);
+}
+
+function push(o: NewOverlay): number {
+  ensureHost();
+  const id = nextId++;
+  useOverlays.setState((s) => ({ list: [...s.list, { ...o, id } as Overlay] }));
+  return id;
+}
+function remove(id: number): void {
+  useOverlays.setState((s) => ({ list: s.list.filter((o) => o.id !== id) }));
+}
+
+/** Asks for a (project) name. Resolves null when cancelled. */
+export function askText(opts: {
+  title: string;
+  label: string;
+  initial?: string;
+  confirmLabel?: string;
+  hint?: string;
+  existing?: () => Promise<string[]>;
+  validate?: (v: string) => string | null;
+}): Promise<string | null> {
+  return new Promise((resolve) => {
+    push({ kind: 'prompt', title: opts.title, label: opts.label, initial: opts.initial ?? '', confirmLabel: opts.confirmLabel ?? 'OK', hint: opts.hint, existing: opts.existing, validate: opts.validate, resolve });
+  });
+}
+
+export function confirmBox(opts: { title: string; message: React.ReactNode; confirmLabel?: string; cancelLabel?: string; danger?: boolean }): Promise<boolean> {
+  return new Promise((resolve) => {
+    push({ kind: 'confirm', title: opts.title, message: opts.message, confirmLabel: opts.confirmLabel ?? 'OK', cancelLabel: opts.cancelLabel ?? 'Cancel', danger: opts.danger, resolve });
+  });
+}
+
+export function showRestoreNote(info: { name: string; savedAt: number; layers: number }): Promise<RestoreChoice> {
+  return new Promise((resolve) => {
+    push({ kind: 'restore', ...info, resolve });
+  });
+}
+
+export function toast(text: string, tone: 'ok' | 'warn' | 'error' = 'ok', ms = tone === 'ok' ? 2600 : 6000): void {
+  const id = push({ kind: 'toast', text, tone });
+  setTimeout(() => remove(id), ms);
+}
+
+// ---------------------------------------------------------------------------
+
+function OverlayHost() {
+  const list = useOverlays((s) => s.list);
+  const modal = list.filter((o) => o.kind === 'prompt' || o.kind === 'confirm');
+  const top = modal[modal.length - 1];
+  const restore = list.find((o) => o.kind === 'restore') as RestoreOverlay | undefined;
+  const toasts = list.filter((o) => o.kind === 'toast') as ToastOverlay[];
+  return (
+    <>
+      {top?.kind === 'prompt' && <PromptBox key={top.id} o={top} />}
+      {top?.kind === 'confirm' && <ConfirmBox key={top.id} o={top} />}
+      {restore && <RestoreNote key={restore.id} o={restore} />}
+      {toasts.length > 0 && (
+        <div className="pp-toasts" role="status" aria-live="polite">
+          {toasts.map((t, i) => (
+            <div key={t.id} className={`pp-toast pp-sheeted pp-toast-${t.tone}`} style={{ ['--r' as string]: `${(((t.id * 37) % 5) - 2) * 0.6}deg`, ['--i' as string]: i } as React.CSSProperties}>
+              <PrintSheet seed={`toast-${t.id}`} color={t.tone === 'warn' ? 'var(--ui-note)' : t.tone === 'error' ? '#f4d6cf' : PRINT_PAPER} />
+              {t.text}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function PromptBox({ o }: { o: PromptOverlay }) {
+  const [value, setValue] = useState(o.initial);
+  const [existing, setExisting] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    o.existing?.().then((n) => alive && setExisting(n), () => {});
+    return () => {
+      alive = false;
+    };
+  }, [o]);
+  const error = o.validate?.(value) ?? null;
+  const clash = !error && existing.some((n) => n.toLowerCase() === value.trim().toLowerCase());
+  const finish = (v: string | null) => {
+    remove(o.id);
+    o.resolve(v);
+  };
+  const ok = () => {
+    if (!error && value.trim()) finish(value.trim());
+  };
+  return (
+    <Dialog
+      title={o.title}
+      onClose={() => finish(null)}
+      width={440}
+      className="pp-prompt"
+      footer={
+        <>
+          <Button variant="plain" onClick={() => finish(null)}>
+            Cancel
+          </Button>
+          <Button variant={clash ? 'danger' : 'primary'} icon="save" onClick={ok} disabled={!!error || !value.trim()}>
+            {clash ? 'Replace' : o.confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <label className="pp-prompt-label">
+        <span>{o.label}</span>
+        <TextInput value={value} onChange={setValue} onEnter={ok} autoFocus />
+      </label>
+      {o.hint && <p className="pp-hint">{o.hint}</p>}
+      {error && value.trim() && <p className="pp-warn">{error}</p>}
+      {clash && <p className="pp-warn">A saved card called “{value.trim()}” already exists — saving will replace it.</p>}
+    </Dialog>
+  );
+}
+
+function ConfirmBox({ o }: { o: ConfirmOverlay }) {
+  const finish = (v: boolean) => {
+    remove(o.id);
+    o.resolve(v);
+  };
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        finish(true);
+      }
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <Dialog
+      title={o.title}
+      onClose={() => finish(false)}
+      width={440}
+      className="pp-confirm"
+      footer={
+        <>
+          <Button variant="plain" onClick={() => finish(false)}>
+            {o.cancelLabel}
+          </Button>
+          <Button variant={o.danger ? 'danger' : 'primary'} onClick={() => finish(true)}>
+            {o.confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <div className="pp-confirm-msg">{o.message}</div>
+    </Dialog>
+  );
+}
+
+function RestoreNote({ o }: { o: RestoreOverlay }) {
+  const finish = (v: RestoreChoice) => {
+    remove(o.id);
+    o.resolve(v);
+  };
+  return (
+    <div className="pp-restore pp-sheeted" role="alertdialog" aria-label="Restore unsaved work">
+      <PrintSheet seed="restore-note" color="var(--ui-note)" edges={NOTEPAD} tape="corners" curl />
+      <div className="pp-restore-text">
+        <strong>Unsaved work found!</strong>
+        <span>
+          “{o.name}” — {o.layers} {o.layers === 1 ? 'piece' : 'pieces'}, autosaved {timeAgo(o.savedAt)}.
+        </span>
+      </div>
+      <div className="pp-restore-actions">
+        <Button variant="primary" icon="refresh" onClick={() => finish('restore')}>
+          Restore
+        </Button>
+        <Button variant="plain" onClick={() => finish('discard')} title="Throw the autosave away">
+          Discard
+        </Button>
+        <button type="button" className="pp-x" aria-label="Decide later" title="Decide later" onClick={() => finish('later')}>
+          ×
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function timeAgo(t: number): string {
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 50) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400 && new Date(t).getDate() === new Date().getDate()) return `today ${new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  return new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}

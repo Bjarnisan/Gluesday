@@ -1,0 +1,895 @@
+/**
+ * GLSL for glue surfaces (underlay / overlay / brush strokes) and tape strips. OWNER: glue agent.
+ *
+ * Colour convention (matches the renderer): the accumulation target holds sRGB-encoded colour;
+ * shading is done in LINEAR rgb (toLin on read, toSrgb on write). The lighting model mirrors
+ * render/shaders/paper.ts (normalised diffuse + lamp/ceiling/window environment reflection), so
+ * glue and tape sit in the same light as the paper.
+ *
+ * Both programs read a copy of the target ("backdrop") and write the final colour with alpha 1
+ * (or discard), so they work with the standard blendFunc(ONE, ONE_MINUS_SRC_ALPHA).
+ *
+ * Programs are compiled per glue type / tape kind (#define GT / TK) so each variant only contains
+ * the code it needs: ANGLE/D3D compiles of the all-in-one shaders took seconds.
+ */
+
+export const G_HEADER = /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+`;
+
+export const G_COMMON = /* glsl */ `
+uint g_uh(uvec2 v) {
+  uint h = v.x * 0x8da6b343u ^ v.y * 0xd8163841u;
+  h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
+  return h;
+}
+uvec2 g_cu(vec2 p) { return uvec2(ivec2(floor(p)) + ivec2(1048576)); }
+float h12(vec2 p) { return float(g_uh(g_cu(p))) * 2.3283064e-10; }
+vec2 h22(vec2 p) { uint h = g_uh(g_cu(p)); return vec2(float(h & 0xffffu), float(h >> 16)) * (1.0 / 65535.0); }
+vec4 h42(vec2 p) {
+  uint h = g_uh(g_cu(p));
+  uint g = h * 0x9e3779b9u + 0x7f4a7c15u; g ^= g >> 15; g *= 0x2c1b3c6du; g ^= g >> 12; g *= 0x297a2d39u; g ^= g >> 15;
+  return vec4(float(h & 0xffffu), float(h >> 16), float(g & 0xffffu), float(g >> 16)) * (1.0 / 65535.0);
+}
+float vn(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h12(i), h12(i + vec2(1.0, 0.0)), u.x), mix(h12(i + vec2(0.0, 1.0)), h12(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm3(vec2 p) {
+  float s = 0.5 * vn(p);
+  p = mat2(0.8, 0.6, -0.6, 0.8) * p * 2.03 + vec2(13.7, 7.3);
+  s += 0.25 * vn(p);
+  p = mat2(0.8, 0.6, -0.6, 0.8) * p * 2.01 + vec2(3.1, 17.9);
+  s += 0.125 * vn(p);
+  return s / 0.875;
+}
+/** smoothstep that also accepts reversed edges (GLSL smoothstep is undefined for e0 >= e1). */
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+vec3 toLin(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
+vec3 toSrgb(vec3 c) { return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+vec3 satur(vec3 c, float s) { float l = luma(c); return max(mix(vec3(l), c, s), vec3(0.0)); }
+float fres(float nv, float f0) { return f0 + (1.0 - f0) * pow(1.0 - clamp(nv, 0.0, 1.0), 5.0); }
+`;
+
+export const G_LIGHT = /* glsl */ `
+uniform vec3 u_L;        // towards the light (canvas: x right, y down, z up)
+uniform vec3 u_Lcol;     // key light colour (linear)
+uniform vec3 u_Acol;     // ambient colour (linear)
+uniform float u_amb, u_int, u_soft, u_lnorm;
+uniform vec3 u_cam;      // camera position (canvas mm x,y; height mm)
+vec3 diffuseL(vec3 N) {
+  return (u_Acol * u_amb * (0.55 + 0.45 * N.z) + u_Lcol * u_int * max(dot(N, u_L), 0.0)) * u_lnorm;
+}
+/** Environment seen in a reflection: the lamp (a soft box), the ceiling, a window. lamp = lamp luminance factor. */
+vec3 envL(vec3 R, float rough, float lamp) {
+  float c = dot(R, u_L);
+  float rad = mix(0.08, 0.30, u_soft);
+  float blur = 0.03 + rough * 0.45;
+  float box = ss(cos(rad + blur), cos(max(rad - blur, 0.0)), c);
+  float ceil = ss(-0.25, 1.0, R.z);
+  vec3 W = normalize(vec3(-u_L.y, u_L.x, 0.9));
+  float win = ss(cos(0.5 + blur), cos(max(0.5 - blur, 0.0)), dot(R, W));
+  return u_Lcol * box * u_int * (4.5 * lamp / (1.0 + rough * 5.0)) + u_Acol * (ceil * (0.22 + 0.5 * u_amb) + win * 0.35 * u_amb);
+}
+/** Smooth highlight lobe of the lamp (for curved glossy beads, where a hard-edged box looks like paint). */
+vec3 specL(vec3 R, float rough, float lamp) {
+  float a = mix(0.06, 0.22, u_soft);
+  float k = 0.5 * a * a + rough * rough;
+  float lobe = exp(-(1.0 - dot(R, u_L)) / k);
+  return u_Lcol * u_int * lobe * lamp;
+}
+/** Room reflection without the lamp. */
+vec3 roomL(vec3 R) {
+  float ceil = ss(-0.25, 1.0, R.z);
+  return u_Acol * ceil * (0.22 + 0.5 * u_amb);
+}
+`;
+
+export const COPY_VS = /* glsl */ `${G_HEADER}
+layout(location=0) in vec2 a_unit;
+uniform vec4 u_rect; // clip x0,y0,x1,y1
+void main() { gl_Position = vec4(mix(u_rect.xy, u_rect.zw, a_unit), 0.0, 1.0); }`;
+
+export const COPY_FS = /* glsl */ `${G_HEADER}
+uniform sampler2D u_src;
+out vec4 o;
+void main() { o = texelFetch(u_src, ivec2(gl_FragCoord.xy), 0); }`;
+
+// ---------------------------------------------------------------------------
+// Tape tent field: where tape spans a height step (a piece raised on foam, a 2.5D layer), it is
+// held by its supports and drapes down at a limited slope. T(q) = max over supported points s of
+// h(s) - slope * |q - s| (an additively weighted distance field of the surface under the tape
+// footprint), computed on a small tape-aligned grid by jump flooding that propagates the best
+// SOURCE point (so the cone distance is exact: no faceting). Passes:
+//   init: rgba = (surface h, seed h or -1000, seed cell x, seed cell y)
+//   jfa:  keeps the neighbour seed maximising seed h - slope * distance
+//   final: rgba = (surface h, tape T, 0, 1)
+// ---------------------------------------------------------------------------
+
+export const TENT_INIT_FS = /* glsl */ `${G_HEADER}
+uniform sampler2D u_height;
+uniform mat3 u_mm2t;       // tape mm -> target px
+uniform vec2 u_targetSize;
+uniform vec3 u_grid;       // x0, y0 (tape mm of texel corner 0,0), cell mm
+uniform vec2 u_half;       // supported footprint half extents (mm)
+out vec4 o;
+void main() {
+  vec2 q = u_grid.xy + gl_FragCoord.xy * u_grid.z;
+  float h = 0.0;
+  for (int j = 0; j < 2; j++)
+    for (int i = 0; i < 2; i++) {
+      vec2 s = q + (vec2(float(i), float(j)) - 0.5) * 0.5 * u_grid.z;
+      vec2 tp = (u_mm2t * vec3(s, 1.0)).xy;
+      h = max(h, texture(u_height, tp / u_targetSize).r);
+    }
+  bool sup = abs(q.x) < u_half.x && abs(q.y) < u_half.y;
+  o = vec4(h, sup ? h : -1000.0, gl_FragCoord.xy);
+}`;
+
+export const TENT_JFA_FS = /* glsl */ `${G_HEADER}
+uniform sampler2D u_src;
+uniform int u_k;           // jump (cells)
+uniform float u_drop;      // height drop per cell of distance (slope * cell)
+uniform ivec2 u_n;         // grid size
+out vec4 o;
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  vec2 pc = gl_FragCoord.xy;
+  vec4 v = texelFetch(u_src, c, 0);
+  vec3 best = v.gba;
+  float bs = v.g > -999.0 ? v.g - u_drop * length(pc - v.ba) : -1.0e4;
+  for (int j = -1; j <= 1; j++)
+    for (int i = -1; i <= 1; i++) {
+      if (i == 0 && j == 0) continue;
+      ivec2 q = c + ivec2(i, j) * u_k;
+      if (q.x < 0 || q.y < 0 || q.x >= u_n.x || q.y >= u_n.y) continue;
+      vec4 w = texelFetch(u_src, q, 0);
+      if (w.g < -999.0) continue;
+      float s = w.g - u_drop * length(pc - w.ba);
+      if (s > bs) { bs = s; best = w.gba; }
+    }
+  o = vec4(v.r, best);
+}`;
+
+export const TENT_FINAL_FS = /* glsl */ `${G_HEADER}
+uniform sampler2D u_src;
+uniform float u_drop;
+out vec4 o;
+void main() {
+  vec4 v = texelFetch(u_src, ivec2(gl_FragCoord.xy), 0);
+  float T = v.g > -999.0 ? v.g - u_drop * length(gl_FragCoord.xy - v.ba) : -1000.0;
+  o = vec4(v.r, T, 0.0, 1.0);
+}`;
+
+// ---------------------------------------------------------------------------
+// Glue surface
+// ---------------------------------------------------------------------------
+
+export const GLUE_VS = /* glsl */ `${G_HEADER}
+layout(location=0) in vec2 a_unit;
+uniform mat3 u_view;  // canvas px -> clip
+uniform mat3 u_mat;   // texel -> canvas px
+uniform vec2 u_size;  // texels
+out vec2 v_tex;
+out vec2 v_canvas;
+void main() {
+  vec2 t = a_unit * u_size;
+  vec3 c = u_mat * vec3(t, 1.0);
+  v_tex = t;
+  v_canvas = c.xy;
+  gl_Position = vec4((u_view * vec3(c.xy, 1.0)).xy, 0.0, 1.0);
+}`;
+
+/** Glue surface fragment shader for one glue type (1 stick 2 pva 3 rubber 4 spray 5 glitter 6 hot 7 foam). */
+export function glueFS(type: number): string {
+  return /* glsl */ `${G_HEADER}
+#define GT ${type | 0}
+in vec2 v_tex;
+in vec2 v_canvas;
+uniform sampler2D u_map;       // G visible glue, B height, A glitter
+uniform sampler2D u_backdrop;  // copy of the target (sRGB)
+uniform vec2 u_targetSize;
+uniform vec2 u_size;
+uniform mat2 u_rot;            // texel frame -> canvas frame (rotation, maybe mirrored)
+uniform mat2 u_t2t;            // texel offset -> target px offset
+uniform float u_mmPerTexel;
+uniform float u_tpx;           // target px per texel
+uniform float u_pxPerMm;       // canvas px per mm
+uniform float u_hmm;           // mm for B = 1
+uniform float u_film;          // mm for G = 1
+uniform float u_porosity;      // of the surface below 0..1
+uniform float u_seed;
+uniform float u_aging;
+uniform vec3 u_glitter;        // sRGB
+uniform float u_holo;
+uniform float u_opacity;
+out vec4 o;
+${G_COMMON}
+${G_LIGHT}
+
+vec4 mapAt(vec2 t) { return texture(u_map, t / u_size); }
+float hAt(vec2 t) { vec4 m = mapAt(t); return m.b * u_hmm + m.g * u_film; }
+
+#if GT == 2 || GT == 3 || GT == 5 || GT == 6 || GT == 7
+/** Shadow cast by tall glue (beads, blobs, pads) onto the surface, by marching towards the light. */
+float castShadow(vec2 t, float h0, vec3 Lt) {
+  float lxy = length(Lt.xy);
+  if (lxy < 1e-3) return 0.0;
+  vec2 d = Lt.xy / lxy;
+  float tanE = Lt.z / lxy;
+  float maxLen = clamp(u_hmm / max(tanE, 0.15), 0.2, 8.0);
+  float occ = 0.0;
+  for (int i = 1; i <= 6; i++) {
+    float s = maxLen * float(i) / 6.0;
+    float hq = hAt(t + d * s / u_mmPerTexel);
+    float ray = h0 + s * tanE;
+    float pen = 0.05 + 0.12 * s * (0.3 + u_soft);
+    occ = max(occ, clamp((hq - ray) / pen, 0.0, 1.0));
+  }
+  return occ;
+}
+#endif
+
+#if GT == 5
+/** Glitter flakes: returns linear rgb (premultiplied) and coverage. */
+vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V) {
+  if (dens < 0.004) return vec4(0.0);
+  float cs = 0.3;
+  vec3 base = toLin(u_glitter);
+  if (cs * tpmm < 2.2) {
+    // flakes below ~2 px: average colour plus statistically placed sparkles
+    float cover = dens * 0.85;
+    vec2 fp = floor(gl_FragCoord.xy);
+    float tw = h12(fp + floor(u_seed * 13.0));
+    vec3 nf = normalize(vec3((h22(fp * 1.3 + 7.0) - 0.5) * 1.4, 1.0));
+    vec3 sp = base * envL(reflect(-V, nf), 0.05, 6.0);
+    vec3 c = base * diffuseL(vec3(0.0, 0.0, 1.0)) * 0.35 + sp * step(0.45, tw) * 0.8;
+    if (u_holo > 0.5) c = mix(c, vec3(luma(c)), 0.4);
+    return vec4(c * cover, cover);
+  }
+  vec2 q = pmm / cs;
+  vec2 ci = floor(q);
+  vec4 acc = vec4(0.0);
+  for (int j = -1; j <= 1; j++)
+    for (int i = -1; i <= 1; i++) {
+      vec2 cell = ci + vec2(float(i), float(j));
+      vec4 h = h42(cell + 31.7);
+      if (h.x > dens * 0.95) continue;
+      vec2 c = (cell + 0.2 + 0.6 * h.yz) * cs;
+      vec2 d = pmm - c;
+      float a = h.w * 6.2831;
+      vec2 r = mat2(cos(a), sin(a), -sin(a), cos(a)) * d;
+      float size = cs * (0.34 + 0.18 * fract(h.y * 7.31));
+      float hex = max(abs(r.x), max(abs(0.5 * r.x + 0.866 * r.y), abs(0.5 * r.x - 0.866 * r.y)));
+      float cov = clamp((size - hex) * tpmm + 0.5, 0.0, 1.0);
+      if (cov <= 0.0) continue;
+      vec2 tilt = (h22(cell * 1.7 + 3.1) - 0.5) * 1.4;
+      vec3 nf = normalize(vec3(u_rot * tilt, 1.0));
+      vec3 b = base;
+      // holographic: silver flakes whose reflection shifts hue with the tilt
+      if (u_holo > 0.5) b = mix(base, toLin(0.55 + 0.45 * cos(6.2831 * (fract(h.z * 3.1 + dot(tilt, vec2(1.3, 0.7))) + vec3(0.0, 0.33, 0.67)))), 0.55);
+      // metallic flake: coloured reflection of the room/lamp, little diffuse
+      vec3 refl = b * envL(reflect(-V, nf), 0.05, 6.0);
+      vec3 c3 = b * diffuseL(nf) * 0.25 + refl;
+      acc = acc * (1.0 - cov) + vec4(c3 * cov, cov);
+    }
+  return acc;
+}
+#endif
+
+#if GT == 4
+/** Spray overspray droplets: x = droplet coverage, y = glint. */
+vec2 speckles(vec2 pmm, float dens, float tpmm, vec3 V) {
+  if (dens < 0.004) return vec2(0.0);
+  float cs = 0.16;
+  if (cs * tpmm < 1.6) {
+    vec2 fp = floor(gl_FragCoord.xy);
+    float tw = h12(fp * 1.7 + 3.0);
+    return vec2(dens * 0.07, step(1.0 - dens * 0.006, tw) * 0.5);
+  }
+  vec2 q = pmm / cs;
+  vec2 ci = floor(q);
+  float cov = 0.0, gl = 0.0;
+  vec3 H = normalize(u_L + V);
+  for (int j = -1; j <= 1; j++)
+    for (int i = -1; i <= 1; i++) {
+      vec2 cell = ci + vec2(float(i), float(j));
+      vec4 h = h42(cell + 7.3);
+      if (h.x > dens * 0.6) continue;
+      vec2 c = (cell + 0.15 + 0.7 * h.yz) * cs;
+      float r = mix(0.018, 0.07, h.w * h.w);
+      vec2 d = pmm - c;
+      float dl = length(d);
+      float k = clamp((r - dl) * tpmm + 0.5, 0.0, 1.0) * min(1.0, r * tpmm * 1.5);
+      if (k <= 0.0) continue;
+      vec2 qd = d / r;
+      vec3 nd = normalize(vec3(u_rot * qd, sqrt(max(0.0, 1.0 - dot(qd, qd)))));
+      cov = max(cov, k);
+      gl = max(gl, k * pow(max(dot(nd, H), 0.0), 60.0));
+    }
+  return vec2(cov, gl);
+}
+#endif
+
+void main() {
+  vec4 m = mapAt(v_tex);
+  float tpmm = u_tpx / u_mmPerTexel;
+  vec3 Lt = vec3(transpose(u_rot) * u_L.xy, u_L.z);
+  float h0 = m.b * u_hmm + m.g * u_film;
+#if GT == 2 || GT == 3 || GT == 5 || GT == 6 || GT == 7
+  float sh = castShadow(v_tex, h0, Lt);
+#else
+  float sh = 0.0;
+#endif
+  if (m.g < 0.004 && m.b < 0.004 && m.a < 0.004 && sh < 0.004) discard;
+  // central differences over >= ~0.2 mm: the maps are generated at ~0.25 mm and bilinearly
+  // upsampled, finer differences would show the cell facets in the highlights
+  float e = max(max(1.0, 0.8 / u_tpx), 0.2 / u_mmPerTexel);
+  float hl = hAt(v_tex - vec2(e, 0.0)), hr = hAt(v_tex + vec2(e, 0.0));
+  float hu = hAt(v_tex - vec2(0.0, e)), hd = hAt(v_tex + vec2(0.0, e));
+  vec2 g = vec2(hr - hl, hd - hu) / (2.0 * e * u_mmPerTexel);
+  vec3 nt = normalize(vec3(-g, 1.0));
+  vec3 N = normalize(vec3(u_rot * nt.xy, nt.z));
+  vec2 pmm = v_tex * u_mmPerTexel + vec2(u_seed * 3.7, u_seed * 1.9);
+  vec3 P = vec3(v_canvas / u_pxPerMm, h0);
+  vec3 V = normalize(u_cam - P);
+  float nv = clamp(dot(N, V), 0.0, 1.0);
+  vec3 R = reflect(-V, N);
+  vec2 fc = gl_FragCoord.xy;
+  vec3 C = toLin(texture(u_backdrop, fc / u_targetSize).rgb);
+  vec3 col = C;
+  float film = m.g, bead = m.b;
+  float mv = ss(3.0, 9.0, tpmm);   // micro detail visibility
+  vec2 ldir = normalize(Lt.xy + vec2(1e-5));
+
+#if GT == 1
+  // ---------------- glue stick: damp, darker, blotchy smear with a faint satin sheen
+  float blot = 0.55 + 0.9 * fbm3(pmm * 0.7);
+  float wet = film * (0.35 + 0.65 * u_porosity) * blot;
+  col = satur(C, 1.0 + 0.3 * wet) * (1.0 - 0.2 * wet);
+  col *= mix(vec3(1.0), vec3(1.0, 0.99, 0.95), film * 0.6);
+  vec2 mn = (vec2(vn(pmm * 2.2), vn(pmm * 2.2 + 17.3)) - 0.5) * 0.5 * mv;
+  vec3 Nm = normalize(N + vec3(u_rot * mn, 0.0));
+  float gloss = film * (1.0 - 0.6 * u_porosity);
+  col += fres(dot(Nm, V), 0.04) * envL(reflect(-V, Nm), 0.45, 0.8) * gloss * 0.7;
+  // waxy crumbs and lumps
+  float lump = ss(0.08, 0.5, bead);
+  col = mix(col, toLin(vec3(0.9, 0.89, 0.86)) * diffuseL(N), 0.55 * lump);
+  col += fres(nv, 0.04) * envL(R, 0.2, 1.5) * lump;
+#elif GT == 2 || GT == 5
+  // ---------------- PVA (dried clear, glossy) / glitter gel
+  float bc = ss(0.0, 0.05, bead);
+  vec2 off = u_t2t * (-nt.xy * h0 * 0.33 / u_mmPerTexel);
+  vec3 Cr = toLin(texture(u_backdrop, (fc + off) / u_targetSize).rgb);
+  float wet = film * u_porosity;
+  col = satur(Cr, 1.0 + 0.3 * wet) * (1.0 - 0.14 * wet);
+  col *= mix(vec3(1.0), vec3(0.97, 0.93, 0.80), clamp(h0 / 0.8, 0.0, 1.0) * (0.25 + 0.9 * u_aging));
+#if GT == 2
+  // dried school glue is clear: only thick beads (> ~0.3 mm) stay faintly milky; A marks white
+  // wisps where it was smeared thin (strokes). Scattering adds light whatever the card colour,
+  // so keep it small: on dark card even 10 % reads as a grey blob.
+  float wisp = m.a * (0.6 + 0.4 * vn(pmm * vec2(0.9, 3.0)));
+  float haze = 0.05 * ss(0.3, 0.9, h0) + 0.16 * wisp;
+  col = mix(col, toLin(vec3(0.86, 0.86, 0.83)) * diffuseL(N), haze);
+#endif
+#if GT == 5
+  col *= mix(vec3(1.0), mix(vec3(1.0), toLin(u_glitter), 0.5), bc * 0.7);
+#endif
+  // steep bead flanks: darker refraction rim; a bright caustic on the side away from the lamp
+  float steep = ss(0.08, 0.55, 1.0 - nt.z);
+  col *= mix(1.0, 0.55, steep * bc);
+  float caus = bc * ss(0.05, 0.6, dot(-nt.xy / max(length(nt.xy), 1e-4), ldir)) * ss(0.02, 0.3, 1.0 - nt.z);
+  col += Cr * caus * 0.5 * u_int;
+#if GT == 5
+  vec4 gf = glitterFlakes(pmm, m.a, tpmm, V);
+  col = col * (1.0 - gf.a) + gf.rgb;
+#endif
+  float F = fres(nv, 0.045);
+  // beads: sharp, small highlights; flat film: a broader, weaker sheen. Seen from above, a flat
+  // glossy patch mirrors the dim region around the camera, not the bright ceiling: tone the room
+  // reflection down where the surface faces the camera, so smears don't turn uniformly grey.
+  float tilt = ss(0.004, 0.08, 1.0 - nt.z);
+  vec3 envB = specL(R, 0.03, 14.0) + roomL(R) * mix(0.35, 1.0, tilt);
+  vec3 envF = envL(R, 0.25, 1.0) - roomL(R) * mix(0.6, 0.2, tilt);
+  float gF = film * (1.0 - 0.5 * u_porosity) * (1.0 - bc);
+  col = col * (1.0 - F * max(bc, gF)) + F * (envB * bc + envF * gF);
+  col *= 1.0 - 0.25 * sh;
+#elif GT == 3
+  // ---------------- rubber cement: honey-coloured rubbery film + rolled crumbs
+  float crumb = ss(0.05, 0.3, bead);
+  vec3 amber = mix(vec3(0.97, 0.88, 0.66), vec3(0.84, 0.66, 0.38), clamp(u_aging, 0.0, 1.0));
+  float fl = film * (0.7 + 0.3 * vn(pmm * 1.3));
+  col = C * mix(vec3(1.0), amber, fl * 0.5);
+  col = mix(col, toLin(vec3(0.88, 0.83, 0.70)) * diffuseL(N), fl * 0.05);
+  col += fres(nv, 0.04) * envL(R, 0.5, 0.8) * fl * 0.6;
+  // crumbs: pale, slightly translucent rolled rubber
+  vec3 cA = toLin(mix(vec3(0.88, 0.83, 0.70), vec3(0.76, 0.69, 0.55), vn(pmm * 3.1)));
+  col = mix(col, cA * diffuseL(N), crumb * 0.72);
+  col += fres(nv, 0.04) * (specL(R, 0.15, 4.0) + roomL(R)) * crumb;
+  col *= 1.0 - 0.4 * sh;
+#elif GT == 4
+  // ---------------- spray adhesive: faint tacky sheen + fine droplet speckle
+  vec2 sp = speckles(pmm, film, tpmm, V);
+  col = C * (1.0 - sp.x * (0.12 + 0.3 * u_porosity));
+  col *= 1.0 - film * 0.03 * u_porosity;
+  col += u_Lcol * u_int * sp.y * 0.35;
+  col += fres(nv, 0.04) * envL(R, 0.6, 0.6) * film * 0.15;
+  float bc = ss(0.0, 0.08, bead);
+  col += fres(nv, 0.04) * envL(R, 0.03, 4.0) * bc;
+  col *= mix(1.0, 0.7, ss(0.1, 0.6, 1.0 - nt.z) * bc);
+#elif GT == 6
+  // ---------------- hot glue: thick, clear-to-milky blobs and strings, strong highlights
+  float bc = ss(0.0, 0.04, bead + film * 0.4);
+  vec2 off = u_t2t * (-nt.xy * h0 * 0.45 / u_mmPerTexel);
+  vec3 Cr = toLin(texture(u_backdrop, (fc + off) / u_targetSize).rgb);
+  float milk = clamp(h0 / 2.5, 0.0, 1.0) * 0.1 + 0.03 * bc;
+  col = mix(Cr * 0.98, toLin(vec3(0.88, 0.88, 0.84)) * diffuseL(N), milk);
+  col *= mix(vec3(1.0), vec3(0.99, 0.975, 0.92), clamp(h0, 0.0, 1.0));
+  float steep = ss(0.1, 0.65, 1.0 - nt.z);
+  col *= mix(1.0, 0.45, steep * bc);
+  // the rim of a blob refracts the bright surroundings: a thin light ring at the very edge
+  col += toLin(vec3(0.85)) * diffuseL(vec3(0.0, 0.0, 1.0)) * ss(0.75, 0.98, steep) * bc * 0.35;
+  float caus = bc * ss(0.05, 0.6, dot(-nt.xy / max(length(nt.xy), 1e-4), ldir)) * ss(0.02, 0.3, 1.0 - nt.z);
+  col += Cr * caus * 0.5 * u_int;
+  float F = fres(nv, 0.045);
+  col = col * (1.0 - F * bc) + F * (specL(R, 0.02, 18.0) + roomL(R)) * bc;
+  col *= 1.0 - 0.3 * sh;
+#elif GT == 7
+  // ---------------- foam pad poking out from under the piece
+  float fcv = ss(0.05, 0.35, film);
+  vec3 foamA = toLin(vec3(0.95, 0.95, 0.93)) * (0.92 + 0.08 * mix(0.5, vn(pmm * 5.0), mv));
+  col = mix(C, foamA * diffuseL(N), fcv);
+  col *= 1.0 - 0.55 * sh;
+#endif
+  col = mix(C, col, clamp(u_opacity, 0.0, 1.0));
+  o = vec4(toSrgb(col), 1.0);
+}`;
+}
+
+// ---------------------------------------------------------------------------
+// Tape
+// ---------------------------------------------------------------------------
+
+export const TAPE_VS = /* glsl */ `${G_HEADER}
+layout(location=0) in vec2 a_unit;
+uniform mat3 u_view;  // canvas px -> clip
+uniform mat3 u_mat;   // tape mm -> canvas px
+uniform vec4 u_quad;  // tape mm rect x0,y0,x1,y1
+out vec2 v_mm;
+out vec2 v_canvas;
+void main() {
+  vec2 p = mix(u_quad.xy, u_quad.zw, a_unit);
+  v_mm = p;
+  vec3 c = u_mat * vec3(p, 1.0);
+  v_canvas = c.xy;
+  gl_Position = vec4((u_view * vec3(c.xy, 1.0)).xy, 0.0, 1.0);
+}`;
+
+/** Tape fragment shader for one kind (0 clear 1 masking 2 washi 3 duct 4 electrical). */
+export function tapeFS(kind: number, debug = 0): string {
+  return /* glsl */ `${G_HEADER}
+#define TK ${kind | 0}
+#define TAPE_DEBUG ${debug | 0}
+in vec2 v_mm;
+in vec2 v_canvas;
+uniform sampler2D u_backdrop;
+uniform sampler2D u_height;
+uniform sampler2D u_prof;    // end profiles + fibre lengths across the width (see tapeLook.tapeProfile)
+uniform vec2 u_targetSize;
+uniform mat2 u_m2t;          // tape mm offset -> target px offset
+uniform mat2 u_rot;          // tape frame -> canvas frame
+uniform float u_tpmm;        // target px per mm
+uniform float u_pxPerMm;
+uniform float u_len, u_wid, u_seed, u_profH;
+uniform vec3 u_col, u_col2;  // sRGB
+uniform int u_pattern;
+uniform vec4 u_lift;         // lift0 mm, len0 mm, lift1 mm, len1 mm
+uniform float u_matte;
+uniform vec4 u_crease[2];
+uniform vec4 u_bubble[3];
+uniform float u_porosity, u_aging, u_hasHeight, u_opacity;
+uniform sampler2D u_tent;    // tent field (see TENT_*): r = surface mm, g = tape mm
+uniform float u_tentOn;      // 1 = use the tent field, 0 = small local ring (flat pieces)
+uniform vec3 u_tentGrid;     // x0, y0 (mm), cell (mm)
+uniform vec2 u_tentN;        // grid size (cells)
+uniform float u_tentTex;     // tent texture size (texels)
+out vec4 o;
+${G_COMMON}
+${G_LIGHT}
+
+vec4 prof(float y) { return texture(u_prof, vec2((y + u_profH) / (2.0 * u_profH), 0.5)); }
+
+/** Tent field at tape mm q: x = supporting surface height, y = tape height (>= surface). */
+vec2 tentAt(vec2 q) {
+  vec2 c = clamp((q - u_tentGrid.xy) / u_tentGrid.z, vec2(0.5), u_tentN - 0.5);
+  vec2 t = texture(u_tent, c / u_tentTex).rg;
+  return vec2(t.r, max(t.r, t.g));
+}
+
+float halfW(float x) {
+  float hw = u_wid * 0.5;
+#if TK == 1 || TK == 2
+  hw += (vn(vec2(x * 1.7, u_seed)) - 0.5) * 0.07;
+#endif
+  return hw;
+}
+
+float covAt(vec2 p, float aa) {
+  vec4 pr = prof(p.y);
+  float hw = halfW(p.x);
+  float e0 = -u_len * 0.5 + pr.r, e1 = u_len * 0.5 - pr.g;
+  return ss(hw + aa, hw - aa, abs(p.y)) * ss(e0 - aa, e0 + aa, p.x) * ss(e1 + aa, e1 - aa, p.x);
+}
+
+float liftAt(float x) {
+  float l0 = u_lift.x * ss(-u_len * 0.5 + u_lift.y, -u_len * 0.5, x);
+  float l1 = u_lift.z * ss(u_len * 0.5 - u_lift.w, u_len * 0.5, x);
+  return l0 * l0 / max(u_lift.x, 1e-4) + l1 * l1 / max(u_lift.z, 1e-4);
+}
+
+#if TK == 2
+/** Washi print: returns ink coverage. */
+float washiInk(vec2 p, float aa) {
+  int pat = u_pattern - (u_pattern / 5) * 5;
+  if (pat == 0) {          // polka dots
+    vec2 cell = vec2(4.6, 4.0);
+    vec2 q = p / cell;
+    q.x += 0.5 * mod(floor(q.y), 2.0);
+    vec2 f = (fract(q) - 0.5) * cell;
+    return ss(1.05 + aa, 1.05 - aa, length(f));
+  } else if (pat == 1) {   // diagonal stripes
+    float t = abs(fract((p.x + p.y) / 3.4) - 0.5) * 3.4;
+    return ss(0.85 + aa, 0.85 - aa, t);
+  } else if (pat == 2) {   // little stars
+    vec2 cell = vec2(6.0, 5.2);
+    vec2 q = p / cell;
+    q.x += 0.5 * mod(floor(q.y), 2.0);
+    vec2 f = (fract(q) - 0.5) * cell;
+    float a = atan(f.y, f.x) + 1.5708;
+    float r = length(f);
+    float k = cos(5.0 * a) * 0.5 + 0.5;
+    float rad = mix(0.55, 1.35, k);
+    return ss(rad + aa, rad - aa, r);
+  } else if (pat == 3) {   // plaid
+    float bx = abs(fract(p.x / 6.0) - 0.5) * 6.0;
+    float by = abs(p.y);
+    float a1 = ss(1.0 + aa, 1.0 - aa, bx) * 0.55;
+    float a2 = ss(1.2 + aa, 1.2 - aa, by) * 0.55;
+    float thin = ss(0.18 + aa, 0.18 - aa, abs(fract(p.x / 6.0 + 0.5) - 0.5) * 6.0) * 0.7;
+    return clamp(a1 + a2 + thin, 0.0, 0.95);
+  }
+  // snowflake-ish crosses
+  vec2 cell = vec2(5.5, 5.5);
+  vec2 f = (fract(p / cell) - 0.5) * cell;
+  float a = min(abs(f.x), abs(f.y));
+  float b = min(abs(f.x - f.y), abs(f.x + f.y)) * 0.7071;
+  float arm = min(a, b);
+  return ss(0.18 + aa, 0.18 - aa, arm) * ss(1.5 + aa, 1.5 - aa, length(f));
+}
+#endif
+
+float segDist(vec2 p, vec2 a, vec2 b) {
+  vec2 ab = b - a;
+  float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+  return length(p - a - ab * t);
+}
+
+void main() {
+  vec2 p = v_mm;
+  float aa = 0.6 / u_tpmm;
+  vec3 Lt = normalize(vec3(transpose(u_rot) * u_L.xy, u_L.z));
+  vec4 pr = prof(p.y);
+  float hw = halfW(p.x);
+  float e0 = -u_len * 0.5 + pr.r, e1 = u_len * 0.5 - pr.g;
+  float cov = ss(hw + aa, hw - aa, abs(p.y)) * ss(e0 - aa, e0 + aa, p.x) * ss(e1 + aa, e1 - aa, p.x);
+  float fib = 0.0;
+#if TK == 1 || TK == 2 || TK == 3
+  // fibres / scrim threads beyond torn ends
+  {
+    float b0 = e0 - p.x, b1 = p.x - e1;
+    float L = b0 > 0.0 ? pr.b : pr.a;
+    float b = max(b0, b1);
+    if (b > 0.0 && L > 0.0 && abs(p.y) < hw) fib = ss(L + aa, max(L - aa, 0.0), b) * ss(0.0, 2.0 * aa, L) * min(1.0, 0.3 * u_tpmm);
+  }
+#endif
+  float lift = liftAt(p.x);
+  vec2 uvT = gl_FragCoord.xy / u_targetSize;
+
+  // ---- surface below (height buffer): the tape bridges steps instead of hugging them
+  float hU = 0.0, gap = 0.0;
+  vec2 grad = vec2(0.0);
+  bool tent = u_hasHeight > 0.5 && u_tentOn > 0.5;
+  if (u_hasHeight > 0.5) {
+    hU = texture(u_height, uvT).r;
+    if (tent) {
+      // tape height from the tent field (smooth, drapes over big steps at a limited slope)
+      float T = max(tentAt(p).y, hU);
+      gap = T - hU;
+      // tape has some bending stiffness: the bend over a step edge is rounded (~0.4 mm), which also
+      // keeps glossy tapes from showing a jagged pixel-thin highlight along the crest
+      float e = max(1.5 * u_tentGrid.z, 0.4);
+      grad = vec2(tentAt(p + vec2(e, 0.0)).y - tentAt(p - vec2(e, 0.0)).y, tentAt(p + vec2(0.0, e)).y - tentAt(p - vec2(0.0, e)).y) / (2.0 * e);
+    } else {
+      float r = 1.3;
+      float hs = hU, hmax = hU;
+      vec2 gs = vec2(0.0);
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7853982;
+        vec2 d = vec2(cos(a), sin(a));
+        float h = texture(u_height, uvT + (u_m2t * (d * r)) / u_targetSize).r;
+        hs += h;
+        hmax = max(hmax, h);
+        gs += d * h;
+      }
+      float hb = hs / 9.0;
+      float hT = max(hU, mix(hb, hmax, 0.5));
+      gap = hT - hU;
+      grad = gs / (4.0 * r);
+    }
+  }
+  float gapAll = gap + lift;
+
+  // ---- shadow of the tape (thin, but lifted ends and tented bits cast a real shadow)
+  float lxy = length(Lt.xy);
+  float tanE = Lt.z / max(lxy, 1e-3);
+  vec2 ldir = Lt.xy / max(lxy, 1e-4);
+#if TK == 0
+  float shOp = 0.2;
+#elif TK == 2
+  float shOp = 0.4;
+#else
+  float shOp = 0.6;
+#endif
+  float shadow;
+  if (tent) {
+    // march towards the light: is there tape in the air (above its own support) between us and the lamp?
+    float occ = 0.0;
+    float t = 0.12;
+    for (int k = 0; k < 7; k++) {
+      vec2 q = p + ldir * t;
+      vec2 tq = tentAt(q);
+      float Tq = tq.y + liftAt(q.x) + 0.05;
+      float air = Tq - tq.x;
+      float ray = hU + t * tanE;
+      float pen = 0.04 + t * (0.1 + 0.3 * u_soft);
+      float oc = clamp((Tq - ray) / pen, 0.0, 1.0) * ss(0.04, 0.2, air);
+      if (oc > 0.0) oc *= covAt(q, aa + t * 0.12 * (0.3 + u_soft));
+      occ = max(occ, oc);
+      t = t * 1.75 + 0.1;
+    }
+    shadow = occ * shOp * (1.0 - 0.4 * u_soft);
+  } else {
+    float hc = 0.05 + gapAll;
+    float soft = hc * (0.25 + 0.6 * u_soft) + aa;
+    vec2 ps = p + ldir * hc / max(tanE, 0.2);
+    float sc = covAt(ps, soft);
+    shadow = sc * shOp * (1.0 - 0.4 * u_soft) * ss(0.0, 0.12, hc);
+  }
+  float tot = clamp(cov + fib, 0.0, 1.0);
+  if (tot < 0.002 && shadow < 0.002) discard;
+
+  vec3 C = toLin(texture(u_backdrop, uvT).rgb);
+  vec3 Cs = C * (1.0 - shadow);
+
+  // ---- tape surface normal (tape frame)
+  vec3 n = vec3(-grad * 0.85, 1.0);
+  float dl = (liftAt(p.x + 0.15) - liftAt(p.x - 0.15)) / 0.3;
+  n.x -= dl;
+  float mv = ss(3.0, 9.0, u_tpmm);
+  // a few irregular wrinkles where the tape tents over a step
+  // (a long ramp over a big step is pulled taut: wrinkles only near the contact lines)
+  float wr = ss(0.03, 0.3, gap) * ss(3.0, 0.9, gap);
+  if (wr > 0.0 && dot(grad, grad) > 1e-6) {
+    vec2 gd = normalize(grad);
+    vec2 tg = vec2(-gd.y, gd.x);
+    float along = dot(p, tg);
+    float present = ss(0.5, 0.8, vn(vec2(along * 0.45, u_seed * 3.0)));
+    float ph = along * 6.2831 / 1.4 + 3.0 * vn(p * 0.5 + u_seed);
+#if TK == 3
+    float wamp = 0.12;
+#elif TK == 4
+    // stretchy vinyl conforms over a step instead of wrinkling (and its gloss turned wrinkles into
+    // a dotted highlight)
+    float wamp = 0.04;
+#else
+    float wamp = 0.22;
+#endif
+    n.xy += tg * sin(ph) * wamp * wr * present;
+  }
+  float creaseLine = 0.0;
+  for (int k = 0; k < 2; k++) {
+    vec4 c = u_crease[k];
+    if (c.w <= 0.0) continue;
+    vec2 cd = vec2(cos(c.z), sin(c.z));
+    vec2 nd = vec2(-cd.y, cd.x);
+    float d = dot(p - c.xy, nd);
+    float along = dot(p - c.xy, cd);
+    float fade = ss(u_wid * 0.9, u_wid * 0.2, abs(along)) * (0.6 + 0.4 * vn(vec2(along * 0.8, c.x)));
+    float w = 0.22;
+    n.xy += nd * (d / w) * exp(-(d / w) * (d / w)) * c.w * 1.0 * fade;
+    creaseLine = max(creaseLine, exp(-pow(d / max(0.05, aa), 2.0)) * c.w * fade);
+  }
+  // bubbles (raised, air underneath)
+  float bubble = 0.0, bubbleRim = 0.0;
+  for (int k = 0; k < 3; k++) {
+    vec4 b = u_bubble[k];
+    if (b.z <= 0.0) continue;
+    vec2 q = (p - b.xy) / b.zw;
+    float r = length(q);
+    if (r > 1.3) continue;
+    float inside = ss(1.0, 0.8, r);
+    bubble = max(bubble, inside);
+    bubbleRim = max(bubbleRim, exp(-pow((r - 1.0) * b.w / max(0.06, aa), 2.0)));
+    n.xy += q * inside * 0.08;
+  }
+  n = normalize(n);
+  vec3 N = normalize(vec3(u_rot * n.xy, n.z));
+  vec3 P = vec3(v_canvas / u_pxPerMm, hU + gapAll + 0.05);
+  vec3 V = normalize(u_cam - P);
+  vec3 R = reflect(-V, N);
+  vec3 col;
+  float de = hw - abs(p.y);
+
+#if TK == 0
+  // ---------------- clear (cellophane) tape: nearly invisible where stuck; edges, sheen, air gaps
+  vec3 under = Cs;
+  float stuck = 1.0 - ss(0.0, 0.08, gapAll);
+  float wetK = 0.05 * u_porosity * stuck;
+  under = satur(under, 1.0 + 0.6 * wetK) * (1.0 - wetK);
+  under *= mix(vec3(1.0), vec3(0.985, 0.975, 0.92), 0.4 + 0.8 * u_aging);
+  // unwetted adhesive over an air gap scatters: silvery-grey
+  // (only a faint haze: a tape bridging a foam-pad step is still clear, it is not frosted)
+  float gapF = max(ss(0.03, 0.5, gapAll) * (0.55 + 0.45 * vn(p * 0.6 + u_seed)), bubble * 0.6);
+  vec3 silver = toLin(vec3(0.84, 0.86, 0.88)) * diffuseL(vec3(0.0, 0.0, 1.0));
+  under = mix(under, silver, 0.12 * gapF);
+  under = mix(under, toLin(vec3(0.9)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.14 * u_matte);
+  // cut edges of the film: thin line (refraction)
+  float edgeLine = exp(-pow(de / max(0.04, aa * 1.1), 2.0));
+  float endD = min(abs(p.x - e0), abs(p.x - e1));
+  float endLine = exp(-pow(endD / max(0.04, aa * 1.1), 2.0)) * step(abs(p.y), hw);
+  under *= 1.0 - 0.14 * max(edgeLine, endLine) - 0.22 * bubbleRim;
+  // dust and lint trapped under the tape
+  vec2 dc = floor(p / 1.1);
+  vec4 dh = h42(dc + u_seed * 13.0);
+  float dust = 0.0;
+  if (dh.x < 0.05) {
+    vec2 c = (dc + 0.15 + 0.7 * dh.yz) * 1.1;
+    float r = 0.03 + 0.05 * dh.w;
+    dust = clamp((r - length(p - c)) * u_tpmm + 0.5, 0.0, 1.0) * min(1.0, r * u_tpmm * 1.5);
+  }
+  // sometimes a hair / fibre
+  vec4 fh = h42(vec2(u_seed * 7.0, 3.0));
+  if (fh.x < 0.4) {
+    vec2 a = vec2((fh.y - 0.5) * u_len * 0.7, (fh.z - 0.5) * u_wid * 0.6);
+    vec2 dir = vec2(cos(fh.w * 6.28), sin(fh.w * 6.28));
+    float L = 3.0 + 6.0 * fh.y;
+    vec2 b = a + dir * L * 0.5 + vec2(-dir.y, dir.x) * (fh.z - 0.5) * 1.5;
+    vec2 c2 = a + dir * L;
+    float md = min(segDist(p, a, b), segDist(p, b, c2));
+    float w = 0.018;
+    dust = max(dust, clamp((w - md) * u_tpmm + 0.5, 0.0, 1.0) * min(1.0, w * u_tpmm * 2.5) * 0.7);
+  }
+  under = mix(under, toLin(fh.x < 0.2 ? vec3(0.2, 0.18, 0.16) : vec3(0.5, 0.48, 0.46)), dust * 0.8);
+  // surface: smooth film with gentle waviness and stretch streaks along the length
+  vec3 nw = n + vec3((vn(p * vec2(0.09, 0.55) + u_seed) - 0.5) * 0.06, (vn(p * vec2(0.09, 0.55) + u_seed + 5.0) - 0.5) * 0.1, 0.0);
+  vec3 Nw = normalize(vec3(u_rot * nw.xy, nw.z));
+  float streak = 0.82 + 0.36 * vn(vec2(p.y * 0.9, p.x * 0.05 + u_seed));
+  float F = fres(dot(Nw, V), 0.04) * 0.75;
+  vec3 refl = envL(reflect(-V, Nw), mix(0.04, 0.4, u_matte), 1.6) * streak;
+  col = under * (1.0 - F) + F * refl;
+  // edges catch the light a little
+  col += u_Lcol * u_int * max(edgeLine, endLine) * 0.035;
+  col += F * envL(R, 0.05, 3.0) * creaseLine * 0.8;
+#elif TK == 1
+  // ---------------- masking tape: cream crepe paper, matte, translucent
+  // crepe (references 07 masking-tape__crepe-roll-texture): short, wavy, broken crinkles running
+  // ACROSS the tape, 0.3-0.6 mm apart, not a regular corduroy. Ridges are indexed along the tape;
+  // each ridge wanders in x, has its own spacing, and is present only in short runs across.
+  float crepeVis = ss(1.5, 4.0, u_tpmm * 0.36);
+  float xw = p.x + 0.22 * (vn(vec2(p.y * 1.7, p.x * 0.9) + u_seed) - 0.5) + 0.5 * (vn(vec2(p.y * 0.35, p.x * 0.2) + u_seed + 4.0) - 0.5);
+  float ph = xw / 0.42;
+  float ri = floor(ph);
+  float fr = fract(ph) - 0.5;
+  float run = ss(0.3, 0.62, vn(vec2(ri * 0.61 + u_seed, p.y * 0.85 + ri * 3.7)));
+  float camp = run * (0.55 + 0.45 * h12(vec2(ri, u_seed)));
+  // ridge profile: sharp crest, wider trough (crepe is pleated, not sinusoidal)
+  float slope = fr * exp(-fr * fr * 18.0) * 6.0;
+  vec3 nm = n;
+  nm.x += slope * 0.32 * camp * crepeVis;
+  nm.xy += (vec2(vn(p * 3.0 + 9.0), vn(p * 3.0 + 21.0)) - 0.5) * 0.12 * mv;
+  vec3 Nm = normalize(vec3(u_rot * nm.xy, nm.z));
+  float fibN = mix(0.5, fbm3(p * vec2(2.5, 5.0) + u_seed), mv);
+  float blotch = vn(p * 0.35 + u_seed * 2.0);
+  vec3 alb = toLin(u_col) * (0.95 + 0.1 * fibN) * (0.97 + 0.06 * blotch) * (1.0 - 0.05 * exp(-fr * fr * 30.0) * camp * crepeVis);
+  col = alb * diffuseL(Nm);
+  // translucent crepe: 15-30 % of what is below shows through, multiplicatively (newspaper text
+  // stays readable through it); relative to white paper, so the colour picked is the colour on white
+  vec3 Wp = vec3(0.86) * diffuseL(vec3(0.0, 0.0, 1.0));
+  // (over an air gap the card below is further away and dimmer: a bit less of it reads through)
+  float trans = (0.23 + 0.08 * (blotch - 0.5)) * (1.0 - 0.35 * ss(0.1, 1.0, gapAll)) + 0.35 * fib * (1.0 - cov);
+  col *= mix(vec3(1.0), clamp(Cs / max(Wp, vec3(1e-3)), 0.0, 1.1), clamp(trans, 0.0, 0.8));
+  col += fres(dot(Nm, V), 0.03) * envL(reflect(-V, Nm), 0.8, 0.4) * 0.3;
+  col *= 1.0 - 0.06 * creaseLine;
+#elif TK == 2
+  // ---------------- washi: thin translucent printed paper
+  // print: screen-printed on soft paper, so not vector-crisp: a slight wobble/misregistration,
+  // softer ragged ink edges and uneven ink density
+  vec2 mis = (vec2(vn(p * 0.31 + u_seed), vn(p * 0.31 + u_seed + 11.0)) - 0.5) * 0.14;
+  float ink = washiInk(p + mis, aa + 0.06 * vn(p * 4.0 + u_seed)) * (0.8 + 0.2 * fbm3(p * 1.7 + u_seed));
+  // kozo fibres: long, wavy, low contrast (not a crosshatch)
+  float fibA = 0.0;
+  if (mv > 0.0) {
+    for (int k = 0; k < 3; k++) {
+      float a = float(k) * 2.1 + u_seed;
+      vec2 rp = mat2(cos(a), sin(a), -sin(a), cos(a)) * p;
+      rp.y += 1.1 * vn(rp * 0.55 + float(k) * 5.0);
+      fibA = max(fibA, ss(0.8, 0.94, vn(rp * vec2(0.5, 4.2) + float(k) * 7.0)) * vn(rp * 0.7 + float(k) * 3.0));
+    }
+    fibA *= mv;
+  }
+  vec3 alb = mix(toLin(u_col), toLin(u_col2), ink) * (1.0 + 0.035 * fibA) * (0.97 + 0.06 * fbm3(p * 0.6 + u_seed * 3.0));
+  vec3 Nm = normalize(vec3(u_rot * (n.xy + (vec2(vn(p * 2.5), vn(p * 2.5 + 7.0)) - 0.5) * 0.08 * mv), n.z));
+  vec3 lit = alb * diffuseL(Nm);
+  // translucent: ~45-50 % of what is below reads through the plain paper, less through the ink
+  // (references 07 washi-tape__translucent-teal-strip-overlap: wood grain shows through)
+  vec3 Wp = vec3(0.86) * diffuseL(vec3(0.0, 0.0, 1.0));
+  float trans = mix(0.47, 0.24, ink) * (1.0 - 0.3 * ss(0.1, 1.0, gapAll)) * (1.0 - 0.07 * fibA) + 0.3 * fib * (1.0 - cov);
+  col = lit * mix(vec3(1.0), clamp(Cs / max(Wp, vec3(1e-3)), 0.0, 1.1), clamp(trans, 0.0, 0.85));
+  col += fres(dot(Nm, V), 0.035) * envL(reflect(-V, Nm), 0.6, 0.5) * 0.4;
+#elif TK == 3
+  // ---------------- duct tape: glossy plastic over a woven scrim
+  // the woven scrim shows through the plastic as a fine grid (only once it is a few px big)
+  float wv = ss(2.5, 6.0, u_tpmm * 0.62);
+  vec3 nm = n;
+  nm.x += cos(p.x * 6.2831 / 0.95 + 1.3 * vn(p * 0.4)) * 0.05 * wv;
+  nm.y += cos(p.y * 6.2831 / 0.62) * 0.06 * wv;
+  // a few soft lengthwise undulations from unrolling
+  float und = (vn(vec2(p.y * 0.35, p.x * 0.03 + u_seed)) - 0.5) * 0.12;
+  nm.y += und;
+  vec3 Nm = normalize(vec3(u_rot * nm.xy, nm.z));
+  // the sheen follows the macro shape only (scrim + box lamp gave a dotted moire on tents)
+  vec3 Ns = normalize(vec3(u_rot * (n.xy + vec2(0.0, und)), n.z));
+  vec3 alb = toLin(u_col);
+  float aniso = 0.9 + 0.2 * vn(vec2(p.y * 0.8, p.x * 0.05 + u_seed));
+  col = alb * diffuseL(Nm) * 0.7;
+  vec3 F0 = mix(vec3(0.05), alb, 0.45);
+  vec3 Fv = F0 + (1.0 - F0) * pow(1.0 - clamp(dot(Ns, V), 0.0, 1.0), 5.0);
+  vec3 Rs = reflect(-V, Ns);
+  col += Fv * (specL(Rs, 0.34, 1.3) + roomL(Rs)) * aniso;
+  // the scrim threads at a torn end are greyish cotton
+  col = mix(col, toLin(vec3(0.62, 0.61, 0.58)) * diffuseL(vec3(0.0, 0.0, 1.0)), fib * (1.0 - cov));
+  col *= 1.0 - 0.12 * creaseLine;
+  col += 0.25 * envL(R, 0.1, 2.0) * creaseLine * Fv;
+#else
+  // ---------------- electrical tape: glossy vinyl
+  vec3 nm = n + vec3(0.0, (vn(vec2(p.y * 1.5, p.x * 0.05 + u_seed)) - 0.5) * 0.06, 0.0);
+  // the slit edges are slightly rounded: they catch the light
+  nm.y += sign(p.y) * ss(0.25, 0.0, de) * 0.6;
+  vec3 Nm = normalize(vec3(u_rot * nm.xy, nm.z));
+  vec3 alb = toLin(u_col);
+  col = alb * diffuseL(Nm);
+  float F = fres(dot(Nm, V), 0.05);
+  col = col * (1.0 - F) + F * envL(reflect(-V, Nm), 0.08, 2.5);
+#endif
+#if TK != 0
+  // lifted, unstuck parts are a touch lighter (no contact shadowing)
+  col = mix(col, col * 1.04 + 0.01, ss(0.05, 0.4, lift));
+#endif
+  vec3 outc = mix(Cs, col, tot);
+  outc = mix(C, outc, clamp(u_opacity, 0.0, 1.0));
+  o = vec4(toSrgb(outc), 1.0);
+#if TAPE_DEBUG == 1
+  o = vec4(gap / 3.0, fract(hU), shadow, 1.0);
+#elif TAPE_DEBUG == 2
+  o = vec4(0.5 + grad * 0.5, tot, 1.0);
+#elif TAPE_DEBUG == 3
+  o = vec4(fract(tentAt(p).y * 2.0), fract(hU * 2.0), tentAt(p).x / 10.0, 1.0);
+#elif TAPE_DEBUG == 4
+  o = vec4(tentAt(p).y / 10.0, hU / 10.0, texture(u_tent, clamp((p - u_tentGrid.xy) / u_tentGrid.z, vec2(0.5), u_tentN - 0.5) / u_tentTex).g / 10.0, 1.0);
+#endif
+}`;
+}

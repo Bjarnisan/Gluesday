@@ -1,12 +1,102 @@
-/** About / help. OWNER: UI theme agent. PLACEHOLDER. */
+/** About / how-to. OWNER: UI theme agent. */
 import { useStore } from '../../state/store';
-import { Dialog } from '../kit';
+import { Button, CutoutTitle, Dialog, Icon, Kbd, StickyNote, type IconName } from '../kit';
+import { STYLES } from '../../model/styles';
+import './dialogs.css';
+
+const styleList = (() => {
+  const names = STYLES.map((s) => s.name);
+  return names.length > 5 ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} more` : names.join(', ');
+})();
+
+const STEPS: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'palette', title: 'Pick a style', text: `File → New card, or the Style menu at any time: ${styleList}.` },
+  { icon: 'scissors', title: 'Cut out a photo', text: 'AI → Cut out a photo. Click what you want, the AI selects it, then choose the tool: scissors, craft knife, torn, burned, folded, pinking…' },
+  { icon: 'text', title: 'Add letters & shapes', text: 'Use the tool strip on the left for cut-out lettering (every letter its own colour), paper shapes, freehand cuts, tape and glue smears.' },
+  { icon: 'glue', title: 'Make it messy', text: 'Turn the skill slider down for wobbly kid cuts, add more glue for smears and lifted corners, pick the paper: cardstock, glossy, magazine, newspaper…' },
+  { icon: 'magic', title: 'Need more bits?', text: 'AI → Generate asset makes stars, ornaments or anything else on this computer, ready to print and cut.' },
+  { icon: 'export', title: 'Save & export', text: 'Ctrl+S keeps the project (with all photos and reference pictures). Ctrl+E exports a print-ready image.' },
+];
+
+const KEYS: [string, string][] = [
+  ['Ctrl+Alt+N', 'New card'],
+  ['Ctrl+O', 'Open a saved card'],
+  ['Ctrl+S', 'Save'],
+  ['Ctrl+Shift+S', 'Save as'],
+  ['Ctrl+I', 'Import photos'],
+  ['Ctrl+E', 'Export image'],
+  ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
+  ['Ctrl+0 / Ctrl+1', 'Fit card / actual pixels'],
+  ['Ctrl++ / Ctrl+−', 'Zoom in / out'],
+  ['Alt / F10', 'Open the menus with the keyboard'],
+];
 
 export function AboutDialog() {
   const close = useStore((s) => s.closeDialog);
   return (
-    <Dialog title="Cut & Paste Christmas" onClose={close}>
-      <p>Make Christmas cards that look printed, cut out by hand and glued together.</p>
+    <Dialog
+      title="How to make a card"
+      icon="help"
+      onClose={close}
+      width={820}
+      footer={
+        <>
+          <Button
+            icon="book"
+            onClick={() => {
+              useStore.getState().setUi({ rightTab: 'references' });
+              close();
+            }}
+          >
+            Reference library
+          </Button>
+          <Button variant="primary" onClick={close}>
+            Let’s cut!
+          </Button>
+        </>
+      }
+    >
+      <div className="pk-about-hero">
+        <CutoutTitle text="Cut & Paste Christmas" size={34} />
+        <p>Christmas cards that look printed, cut out by hand and glued together — on purpose imperfect.</p>
+      </div>
+      <ol className="pk-about-steps">
+        {STEPS.map((s, i) => (
+          <li key={s.title} className="pk-about-step" style={{ ['--i' as string]: i } as React.CSSProperties}>
+            <span className="pk-about-num">{i + 1}</span>
+            <Icon name={s.icon} className="pk-about-icon" />
+            <div>
+              <div className="pk-about-title">{s.title}</div>
+              <div className="pk-about-text">{s.text}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="pk-about-bottom">
+        <div className="pk-about-keys">
+          <div className="pk-field-label">Keyboard</div>
+          <table>
+            <tbody>
+              {KEYS.map(([k, v]) => (
+                <tr key={k}>
+                  <td className="pk-about-kbd">
+                    {k.split(' / ').map((part, i) => (
+                      <span key={part}>
+                        {i > 0 && ' / '}
+                        <Kbd>{part}</Kbd>
+                      </span>
+                    ))}
+                  </td>
+                  <td>{v}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <StickyNote seed="about-credits">
+          Runs entirely on this computer — the AI models too. Fonts are open-licensed (OFL). Reference photos live in the <b>references</b> folder of the project, with their sources and licences.
+        </StickyNote>
+      </div>
     </Dialog>
   );
 }

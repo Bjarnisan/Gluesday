@@ -1,0 +1,135 @@
+/**
+ * GPU resources owned by the renderer: shared noise texture, baked paper micro-structure,
+ * per-piece texture cache (by BuiltPiece.version). OWNER: renderer agent.
+ */
+import type { BuiltPiece } from '../build/types';
+import type { GLKit } from './glkit';
+import { mulberry32 } from '../util/random';
+import { BAKE_FS, FULLSCREEN_VS } from './shaders/finish';
+
+export interface PieceTextures {
+  albedo: WebGLTexture;
+  fields: WebGLTexture;
+  glue: WebGLTexture | null;
+  /** RG8 mipmapped: R = coverage, G = lift (for soft shadows). Size (width + 2 covPad) x (height + 2 covPad). */
+  cov: WebGLTexture;
+  /** Empty border (texels) around the piece rect in `cov`. */
+  covPad: number;
+  width: number;
+  height: number;
+  bytes: number;
+}
+
+/** 256x256 RGBA white noise, REPEAT + LINEAR (the shared PassContext.noiseTex). */
+export function createNoiseTexture(kit: GLKit): WebGLTexture {
+  const gl = kit.gl;
+  const rnd = mulberry32(0x5eed1234);
+  const data = new Uint8Array(256 * 256 * 4);
+  for (let i = 0; i < data.length; i++) data[i] = Math.floor(rnd() * 256);
+  return kit.texture({ width: 256, height: 256, data, wrap: gl.REPEAT, filter: gl.LINEAR });
+}
+
+/** Bakes the tileable 1024^2 paper texture (R tooth, G fibres, B flecks, A cells) with mipmaps. */
+export function bakePaperTexture(kit: GLKit, noise: WebGLTexture): WebGLTexture {
+  const gl = kit.gl;
+  const res = 1024;
+  const tex = kit.texture({ width: res, height: res, wrap: gl.REPEAT, filter: gl.LINEAR });
+  const fbo = gl.createFramebuffer()!;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+  gl.viewport(0, 0, res, res);
+  gl.disable(gl.BLEND);
+  const p = kit.program('render-paper-bake', FULLSCREEN_VS, BAKE_FS);
+  p.use().f('u_res', res).tex('u_noise', noise);
+  kit.drawQuad();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.deleteFramebuffer(fbo);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+  if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  return tex;
+}
+
+function setMips(gl: WebGL2RenderingContext, tex: WebGLTexture): void {
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+}
+
+export class PieceCache {
+  private map = new Map<string, PieceTextures>();
+  private dummy: WebGLTexture | null = null;
+  constructor(private kit: GLKit) {}
+
+  /** 1x1 black texture bound where a piece has no glue map. */
+  dummyTex(): WebGLTexture {
+    if (!this.dummy) this.dummy = this.kit.texture({ width: 1, height: 1, data: new Uint8Array([0, 0, 0, 0]) });
+    return this.dummy;
+  }
+
+  /** covPad: empty border (texels) added around the shadow coverage texture (fixed per piece version). */
+  get(p: BuiltPiece, covPad = 0): PieceTextures {
+    let t = this.map.get(p.version);
+    if (t) return t;
+    const kit = this.kit;
+    const gl = kit.gl;
+    const w = p.width;
+    const h = p.height;
+    const a = p.albedo.data;
+    const albedo = kit.texture({ width: w, height: h, data: new Uint8Array(a.buffer, a.byteOffset, a.byteLength) });
+    setMips(gl, albedo);
+    const fields = kit.texture({ width: w, height: h, internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: p.fields });
+    if (kit.colorBufferFloat) setMips(gl, fields);
+    let glue: WebGLTexture | null = null;
+    if (p.glue) {
+      glue = kit.texture({ width: w, height: h, data: new Uint8Array(p.glue.buffer, p.glue.byteOffset, p.glue.byteLength) });
+      setMips(gl, glue);
+    }
+    // coverage + lift for shadows, with an extra empty border of covPad texels so that the
+    // high mip levels used for wide penumbrae never hit the texture edge (no clipped/ghosted shadows)
+    const n = w * h;
+    const E = Math.max(0, Math.round(covPad));
+    const cw = w + 2 * E;
+    const ch = h + 2 * E;
+    const cov = new Uint8Array(cw * ch * 2);
+    const f = p.fields;
+    for (let y = 0; y < h; y++) {
+      let o = ((y + E) * cw + E) * 2;
+      let i = y * w * 4;
+      for (let x = 0; x < w; x++, o += 2, i += 4) {
+        const d = f[i] + 0.5;
+        cov[o] = d <= 0 ? 0 : d >= 1 ? 255 : (d * 255) | 0;
+        const l = f[i + 3];
+        cov[o + 1] = l <= 0 ? 0 : l >= 1 ? 255 : (l * 255) | 0;
+      }
+    }
+    const covTex = kit.texture({ width: cw, height: ch, internalFormat: gl.RG8, format: gl.RG, type: gl.UNSIGNED_BYTE, data: cov });
+    setMips(gl, covTex);
+    t = { albedo, fields, glue, cov: covTex, covPad: E, width: w, height: h, bytes: n * (4 + 8 + (glue ? 4 : 0)) + cw * ch * 2 };
+    this.map.set(p.version, t);
+    return t;
+  }
+
+  gc(keep: Set<string>): void {
+    const gl = this.kit.gl;
+    for (const [v, t] of this.map) {
+      if (keep.has(v)) continue;
+      gl.deleteTexture(t.albedo);
+      gl.deleteTexture(t.fields);
+      gl.deleteTexture(t.cov);
+      if (t.glue) gl.deleteTexture(t.glue);
+      this.map.delete(v);
+    }
+  }
+
+  dispose(): void {
+    this.gc(new Set());
+    if (this.dummy) this.kit.gl.deleteTexture(this.dummy);
+    this.dummy = null;
+  }
+}

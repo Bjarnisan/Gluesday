@@ -1,0 +1,475 @@
+"""Cut & Paste Christmas - local backend (FastAPI on 127.0.0.1:8765).
+
+AI: segmentation (SAM 2.1 + text prompts), matting (BiRefNet), image generation (SDXL-Lightning / FLUX.2 klein).
+Storage: projects (.xmascard zips) and the reference photo library. Serves app/dist in production.
+
+Run:  backend\\.venv\\Scripts\\python.exe backend\\server.py      (or start.ps1 at the repo root)
+API:  see docs/ARCHITECTURE.md "Backend API" and backend/README.md.
+"""
+from __future__ import annotations
+
+import contextlib
+import logging
+import logging.handlers
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from ai import config  # noqa: E402  (must be first: sets HF_HOME)
+from ai.config import BACKEND_DIR, DIST_DIR, HOST, MODELS, PORT, REFERENCES_DIR  # noqa: E402
+
+LOG_DIR = BACKEND_DIR / "logs"
+LOG_DIR.mkdir(exist_ok=True)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+                    datefmt="%H:%M:%S")
+_fh = logging.handlers.RotatingFileHandler(LOG_DIR / "server.log", maxBytes=2_000_000, backupCount=2,
+                                           encoding="utf-8")
+_fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
+logging.getLogger().addHandler(_fh)
+for noisy in ("httpx", "httpcore", "urllib3", "huggingface_hub", "diffusers", "transformers", "accelerate"):
+    logging.getLogger(noisy).setLevel(logging.WARNING)
+log = logging.getLogger("ccc.server")
+
+import torch  # noqa: E402
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse  # noqa: E402
+from pydantic import BaseModel, Field  # noqa: E402
+
+import projects  # noqa: E402
+import references  # noqa: E402
+from ai import hub, imageutil, segment, vram  # noqa: E402
+from ai.vram import manager  # noqa: E402
+
+try:
+    from transformers.utils import logging as hf_logging
+
+    hf_logging.set_verbosity_error()
+    hf_logging.disable_progress_bar()
+except Exception:  # noqa: BLE001
+    pass
+try:
+    from diffusers.utils import logging as df_logging
+
+    df_logging.set_verbosity_error()
+    df_logging.disable_progress_bar()  # "Loading pipeline components" bars would flood console.err.log
+except Exception:  # noqa: BLE001
+    pass
+
+STARTED = time.time()
+app = FastAPI(title="Cut & Paste Christmas backend", version="1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173",
+                   "http://127.0.0.1:4173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# ------------------------------------------------------------------------------------------------
+# errors
+# ------------------------------------------------------------------------------------------------
+def _fail(e: Exception):
+    """Maps internal exceptions to HTTP errors with a helpful message."""
+    if isinstance(e, HTTPException):
+        raise e
+    if isinstance(e, (imageutil.BadImage, ValueError, projects.BadName, projects.BadProject)):
+        raise HTTPException(400, str(e))
+    if isinstance(e, (hub.ModelMissing, hub.ModelGated, hub.Unavailable)):
+        raise HTTPException(503, str(e))
+    if isinstance(e, torch.cuda.OutOfMemoryError):
+        log.error("CUDA OOM: %s", e)
+        torch.cuda.empty_cache()
+        raise HTTPException(503, "GPU out of memory - close other GPU-heavy apps or try a smaller size")
+    log.exception("request failed")
+    raise HTTPException(500, f"{type(e).__name__}: {e}")
+
+
+# ------------------------------------------------------------------------------------------------
+# health
+# ------------------------------------------------------------------------------------------------
+def _gpu_name() -> str | None:
+    try:
+        return torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _health_models() -> dict:
+    from ai import generate as gen
+    from ai import matting
+
+    text_backend = segment.text_backend()
+    sam3_present = hub.is_downloaded("sam3")
+    seg_note_parts = []
+    if text_backend == "sam3":
+        seg_note_parts.append("Text prompts by SAM 3 (gated model, downloaded with your HF account).")
+    elif text_backend == "gdino":
+        seg_note_parts.append(
+            "Text prompts via Grounding DINO boxes + SAM 2.1. SAM 3 (better text prompts) is gated on "
+            "Hugging Face (facebook/sam3, manual approval + login token) and is not installed: request access, "
+            "run `hf auth login`, then `python backend/download_models.py --with-sam3`."
+        )
+    else:
+        seg_note_parts.append("Text prompts unavailable (Grounding DINO not downloaded).")
+    seg_note_parts.append("Click/box prompts by SAM 2.1; embeddings cached per image_id (LRU %d)." % segment.CACHE_SIZE)
+
+    fast_av, q_av = gen.available("fast"), gen.available("quality")
+    gen_note = (
+        "fast = SDXL-Lightning 4-step (~1.5-2 s per 1024px image once loaded); quality = FLUX.2 [klein] 4B "
+        "(4 steps, ~4.5 s per image, much better prompt following). The first request of a mode loads it "
+        "(fast ~15 s, quality ~35 s; `loading` is true meanwhile). Switching modes costs ~1 s. Both are "
+        "guidance-distilled, so `negative` is ignored. cutout:true adds an 'isolated on plain white' template "
+        "(+ a start latent nudged towards white at the edges in fast mode) and returns a BiRefNet mask. One "
+        "generation runs at a time; others queue (`busy`, `queued`)."
+    )
+    if not torch.cuda.is_available():
+        gen_note = "Image generation needs a CUDA GPU. " + gen_note
+    return {
+        "segment": {
+            "available": hub.is_downloaded("sam2"),
+            "loaded": segment.sam2.loaded,
+            "name": "SAM 2.1 Hiera-L" + (" + SAM 3" if sam3_present else " + Grounding DINO (text)"),
+            "note": " ".join(seg_note_parts),
+            "text": text_backend != "none",
+            "text_backend": text_backend,
+            "error": segment.sam2.error,
+        },
+        "matting": {
+            "available": hub.is_downloaded("birefnet"),
+            "loaded": matting.birefnet.loaded,
+            "name": "BiRefNet (general)",
+            "note": "Automatic subject cut-out; returns an anti-aliased mask (soft=true for a soft matte).",
+            "error": matting.birefnet.error,
+        },
+        "generate": {
+            "available": fast_av or q_av,
+            "loaded": gen.fast.loaded or gen.quality.loaded,
+            "loading": gen.fast.loading or gen.quality.loading,
+            "busy": gen.busy(),
+            "queued": gen.queued(),
+            "name": "SDXL-Lightning (fast) / FLUX.2 klein 4B (quality)",
+            "note": gen_note,
+            "qualities": {
+                "fast": {"available": fast_av, "loaded": gen.fast.loaded, "loading": gen.fast.loading,
+                         "name": gen.fast.title, "error": gen.fast.error},
+                "quality": {"available": q_av, "loaded": gen.quality.loaded, "loading": gen.quality.loading,
+                            "name": gen.quality.title, "error": gen.quality.error},
+            },
+        },
+    }
+
+
+@app.get("/api/health")
+def health():
+    return {
+        "ok": True,
+        "device": "cuda" if torch.cuda.is_available() else "cpu",
+        "gpu": _gpu_name(),
+        "models": _health_models(),
+        "vram": manager.stats(),
+        "uptime_s": round(time.time() - STARTED),
+        "version": app.version,
+    }
+
+
+@app.post("/api/models/unload")
+def unload_models():
+    """Frees all model memory (VRAM + RAM). Models reload lazily on next use."""
+    manager.unload_all()
+    return {"ok": True, "vram": manager.stats()}
+
+
+# ------------------------------------------------------------------------------------------------
+# segmentation
+# ------------------------------------------------------------------------------------------------
+@app.post("/api/segment/prepare")
+def segment_prepare(image: UploadFile = File(...)):
+    t0 = time.time()
+    try:
+        data = image.file.read()
+        image_id = segment.image_id_for(data)
+        e = segment.cache.get(image_id)
+        cached = e is not None
+        if e is None:
+            im = imageutil.decode_image(data)
+            with vram.interactive():
+                e = segment.prepare(im, image_id)
+            segment.remember_image(image_id, im)
+        return {"image_id": image_id, "width": e.width, "height": e.height, "cached": cached,
+                "ms": round((time.time() - t0) * 1000)}
+    except Exception as ex:  # noqa: BLE001
+        _fail(ex)
+
+
+class SegmentReq(BaseModel):
+    image_id: str
+    points: list[list[float]] = Field(default_factory=list)
+    labels: list[int] = Field(default_factory=list)
+    box: list[float] | None = None
+    text: str | None = None
+    multimask: bool | None = None
+    clean: bool = True
+
+
+@app.post("/api/segment")
+def segment_run(req: SegmentReq):
+    try:
+        if req.box is not None and len(req.box) != 4:
+            raise ValueError("box must be [x0, y0, x1, y1]")
+        box = None
+        if req.box is not None:
+            x0, y0, x1, y1 = req.box
+            box = [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]
+        try:
+            with vram.interactive():
+                res = segment.segment(req.image_id, req.points, req.labels or None, box, req.text, req.multimask,
+                                      req.clean)
+        except KeyError:
+            raise HTTPException(404, "unknown image_id (evicted from cache?) - POST /api/segment/prepare again")
+        res["masks"] = [imageutil.png_b64(m) for m in res["masks"]]
+        return res
+    except Exception as ex:  # noqa: BLE001
+        _fail(ex)
+
+
+# ------------------------------------------------------------------------------------------------
+# matting
+# ------------------------------------------------------------------------------------------------
+@app.post("/api/matting")
+def matting_run(image: UploadFile = File(...), soft: bool = Form(False), clean: bool = Form(True),
+                use_alpha: bool = Form(True)):
+    from ai import matting
+
+    t0 = time.time()
+    try:
+        data = image.file.read()
+        if use_alpha:
+            a = imageutil.alpha_of(data)
+            if a is not None:  # already a cut-out (transparent PNG): its own alpha is the truth
+                return {"mask": imageutil.png_b64(a), "width": a.shape[1], "height": a.shape[0],
+                        "source": "alpha", "ms": round((time.time() - t0) * 1000)}
+        im = imageutil.decode_image(data)
+        with vram.interactive():
+            mask, tm = matting.matte(im, crisp=not soft, clean=clean)
+        return {"mask": imageutil.png_b64(mask), "width": im.width, "height": im.height, "source": "birefnet",
+                "ms": round((time.time() - t0) * 1000), **tm}
+    except Exception as ex:  # noqa: BLE001
+        _fail(ex)
+
+
+# ------------------------------------------------------------------------------------------------
+# generation
+# ------------------------------------------------------------------------------------------------
+class GenerateReq(BaseModel):
+    prompt: str
+    negative: str | None = None
+    width: int | None = 1024
+    height: int | None = 1024
+    steps: int | None = None
+    seed: int | None = None
+    quality: str | None = "fast"
+    count: int | None = 1
+    cutout: bool | None = False
+
+
+@app.post("/api/generate")
+def generate_run(req: GenerateReq):
+    from ai import generate as gen
+
+    try:
+        res = gen.generate(
+            req.prompt, width=req.width or 1024, height=req.height or 1024, steps=req.steps, seed=req.seed,
+            quality_mode=req.quality or "fast", count=req.count or 1, cutout=bool(req.cutout), negative=req.negative,
+        )
+        imgs = []
+        for it in res.pop("images"):
+            d = {"image": imageutil.pil_png_b64(it["pil"]), "seed": it["seed"]}
+            if "mask" in it:
+                d["mask"] = imageutil.png_b64(it["mask"])
+            imgs.append(d)
+        res["images"] = imgs
+        return res
+    except Exception as ex:  # noqa: BLE001
+        _fail(ex)
+
+
+# ------------------------------------------------------------------------------------------------
+# projects
+# ------------------------------------------------------------------------------------------------
+@app.get("/api/projects")
+def projects_list():
+    return projects.list_projects()
+
+
+@app.get("/api/projects/{name}")
+def projects_get(name: str):
+    try:
+        p = projects.path_for(name)
+    except Exception as ex:  # noqa: BLE001
+        _fail(ex)
+    if not p.exists():
+        raise HTTPException(404, "no such project")
+    return FileResponse(p, media_type="application/zip", filename=p.name,
+                        headers={"Cache-Control": "no-store"})
+
+
+@app.put("/api/projects/{name}")
+async def projects_put(name: str, request: Request):
+    import anyio
+
+    try:
+        f, tmp = projects.begin_upload(name)  # validates the name before reading the body
+    except Exception as ex:  # noqa: BLE001
+        _fail(ex)
+    total = 0
+    try:
+        with f:
+            async for c in request.stream():
+                total += len(c)
+                if total > projects.MAX_BYTES:
+                    raise projects.BadProject("project larger than 2 GB")
+                f.write(c)
+        return await anyio.to_thread.run_sync(projects.commit_upload, name, tmp, total)
+    except Exception as ex:  # noqa: BLE001
+        projects.abort_upload(tmp)
+        _fail(ex)
+
+
+@app.delete("/api/projects/{name}")
+def projects_delete(name: str):
+    try:
+        ok = projects.delete(name)
+    except Exception as ex:  # noqa: BLE001
+        _fail(ex)
+    if not ok:
+        raise HTTPException(404, "no such project")
+    return {"ok": True, "note": "moved to projects/.trash"}
+
+
+@app.get("/api/projects/{name}/thumbnail")
+def projects_thumb(name: str):
+    try:
+        t = projects.thumbnail(name)
+    except FileNotFoundError:
+        raise HTTPException(404, "no such project")
+    except Exception as ex:  # noqa: BLE001
+        _fail(ex)
+    if t is None:
+        raise HTTPException(404, "project has no thumbnail")
+    return Response(t[0], media_type=t[1], headers={"Cache-Control": "no-cache"})
+
+
+# ------------------------------------------------------------------------------------------------
+# references
+# ------------------------------------------------------------------------------------------------
+@app.get("/api/references")
+def references_list():
+    return references.list_references()
+
+
+def _ref_file(category: str, file: str):
+    p = references.file_path(category, file)
+    if p is None:
+        raise HTTPException(404, "no such reference file")
+    return FileResponse(p, headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/api/references/files/{category}/{file}")
+def references_file_api(category: str, file: str):
+    return _ref_file(category, file)
+
+
+@app.get("/references/{category}/{file}")
+def references_file(category: str, file: str):
+    return _ref_file(category, file)
+
+
+# ------------------------------------------------------------------------------------------------
+# frontend (production build) with SPA fallback
+# ------------------------------------------------------------------------------------------------
+_NO_DIST = """<!doctype html><meta charset="utf-8"><title>Cut &amp; Paste Christmas</title>
+<body style="font-family:sans-serif;background:#f3ead8;padding:2em">
+<h1>Backend is running</h1><p>The frontend is not built yet (<code>app/dist</code> missing).
+Run <code>start.ps1</code> (builds it) or use the dev server at <a href="http://localhost:5173/">http://localhost:5173/</a>.</p>"""
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def spa(full_path: str):
+    if full_path.startswith("api/"):
+        raise HTTPException(404, "unknown API route")
+    if not DIST_DIR.exists():
+        return HTMLResponse(_NO_DIST)
+    root = DIST_DIR.resolve()
+    if full_path:
+        p = (root / full_path).resolve()
+        try:
+            p.relative_to(root)
+        except ValueError:
+            raise HTTPException(404)
+        if p.is_file():
+            cache = "public, max-age=31536000, immutable" if full_path.startswith("assets/") else "no-cache"
+            return FileResponse(p, headers={"Cache-Control": cache})
+        if "." in Path(full_path).name:  # missing static file -> real 404, not index.html
+            raise HTTPException(404)
+    return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+# ------------------------------------------------------------------------------------------------
+# startup
+# ------------------------------------------------------------------------------------------------
+def _warmup() -> None:
+    """Loads SAM 2.1 in the background so the first click on the cutting mat is instant."""
+    try:
+        if hub.is_downloaded("sam2"):
+            with vram.interactive():  # same stream as real requests -> its cuBLAS/cuDNN handles get created now
+                manager.ensure_gpu(segment.sam2, 0.2)
+                segment.warmup()
+        pre = os.environ.get("CCC_PRELOAD", "matting")
+        if ("matting" in pre or "all" in pre) and hub.is_downloaded("birefnet"):
+            from PIL import Image
+
+            from ai import matting
+
+            with vram.interactive():
+                matting.matte(Image.new("RGB", (640, 480), (200, 40, 40)))
+        # optional: load generators into RAM ahead of time (first generation then skips the disk load)
+        from ai import generate as gen
+
+        for q in ("fast", "quality"):
+            if (q in pre or "all" in pre) and gen.available(q):
+                manager.ensure_loaded(gen.fast if q == "fast" else gen.quality)
+        log.info("warm-up done: %s", manager.stats())
+    except Exception as e:  # noqa: BLE001
+        segment.sam2.error = f"{type(e).__name__}: {e}"
+        log.exception("warm-up failed")
+
+
+def _startup() -> None:
+    projects.ensure_dirs()
+    vram.cap_process_memory(float(os.environ.get("CCC_VRAM_RESERVE_GB", "1.0")))
+    log.info("backend on http://%s:%d  device=%s gpu=%s", HOST, PORT,
+             "cuda" if torch.cuda.is_available() else "cpu", _gpu_name())
+    log.info("models: %s", {k: hub.is_downloaded(k) for k in MODELS})
+    log.info("references: %s  dist: %s", REFERENCES_DIR, DIST_DIR if DIST_DIR.exists() else "(not built)")
+    threading.Thread(target=_warmup, name="warmup", daemon=True).start()
+
+
+@contextlib.asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    _startup()
+    yield
+
+
+app.router.lifespan_context = _lifespan
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host=HOST, port=PORT, log_level="warning", access_log=False)

@@ -1,0 +1,419 @@
+/**
+ * Generic "blade stroke" cutter shared by scissors, craft knife, pinking shears and deckle
+ * scissors. A hand cut is modelled on two levels:
+ *
+ *  - AIM FACETS: the hand aims the blade along a straight-ish chord of the intended path and
+ *    re-aims (a kink) when the path has turned too far. Clumsy cutters make long straight facets
+ *    (curves become 8-14-gons), skilled ones steer continuously (facets vanish).
+ *  - BLADE SNIPS: one scissor closure / one knife drag. At every restart the blade re-enters a
+ *    little off the previous cut: a step, sometimes a small V-notch or a hangnail (a sliver of
+ *    paper still attached, bent outwards).
+ *
+ * Without facet parameters a facet == a snip (one chord per stroke). Corners get their own
+ * treatment (mitred, chamfered, spiked, overcut, notched, filleted).
+ */
+import type { Vec2 } from '../model/types';
+import { dedupe, removeSelfIntersections, resample, signedArea, type Ring } from '../geometry/polygon';
+import { LoopNoise } from '../geometry/noise';
+import type { Rng } from '../util/random';
+import {
+  analyze,
+  arcAt,
+  endDir,
+  findCorners,
+  miterCorners,
+  N,
+  P,
+  planStrokes,
+  polyLength,
+  rotateToStraight,
+  startDir,
+  trimHead,
+  trimTail,
+  unit,
+  type Corner,
+  type PathInfo,
+  type Slit,
+} from './path';
+
+export type Range = [number, number];
+
+export interface StrokeParams {
+  spacingPx: number;
+  /** Snip (blade stroke) lengths (px) and the max turning within one stroke (rad). */
+  lenMin: number;
+  lenMax: number;
+  maxTurn: number;
+  /** Hard cap (blade length of decorative scissors). */
+  maxLen?: number;
+  /**
+   * Aim facet lengths (px). When given, facets (kinks, chords) are planned independently of the
+   * snips (steps); otherwise every snip is its own facet.
+   */
+  facetMin?: number;
+  facetMax?: number;
+  /** 0 = facet is a straight chord, 1 = follows the path exactly. */
+  steer: number;
+  /** Std-dev of the facet endpoint error normal to the path (px), AR(1) correlation. */
+  endErrPx: number;
+  endErrRho: number;
+  /** Systematic bias of the endpoint error (px, + = into the waste, i.e. bigger piece). */
+  endErrBiasPx?: number;
+  /** Junction step (blade re-entry offset) and how much of it persists to the end of the snip. */
+  stepPx: number;
+  stepProb: number;
+  stepPersist?: number;
+  /** Std-dev of the bow (sagitta) of a facet (px). */
+  bowPx: number;
+  /** Continuous hand wobble along the path (knife drag). */
+  wobblePx?: number;
+  wobbleWavelengthPx?: number;
+  /** Bites into the subject (low skill): probability per facet end and depth range (px). */
+  biteProb: number;
+  biteDepthPx: Range;
+  /** Tiny outward burrs at junctions (blades didn't meet). */
+  jagProb: number;
+  jagHeightPx: Range;
+  /** Hangnails at restarts: an attached sliver of paper bent outwards. */
+  hangnail?: { prob: number; lenPx: Range; widthPx: Range };
+  /** Small V-notch where the blade re-entered (restarts that are not corners). */
+  restartNotch?: { prob: number; depthPx: Range };
+  /** Accidental slits into the piece (rate per px of outline) and their lengths. */
+  accidental?: { perPx: number; lenPx: Range };
+  /** Overshoot slit at smooth junctions that turn concave. */
+  overshootProb: number;
+  overshootLenPx: Range;
+  convex: { chamferProb: number; chamferPx: Range; spikeProb: number; spikePx: Range };
+  concave: { slitInProb: number; slitOutProb: number; slitLenPx: Range; notchProb: number; notchPx: Range; filletProb: number; filletPx: Range };
+  slitWidthPx: number;
+  /** Corner detection on the ideal path. */
+  cornerWindowPx: number;
+  cornerThreshold: number;
+  /** Probability that a rounded convex offset arc is cut as a sharp mitre, and the mitre limit. */
+  miterProb: number;
+  miterLimitPx: number;
+  /** Optional tooth / scallop profile along each snip: offset (px, + = outwards) at arc u of snip j. */
+  profile?: (j: number, u: number, strokeLen: number) => number;
+  /** Resample spacing for profiled strokes (px). */
+  profileSpacingPx?: number;
+}
+
+export interface StrokeCutResult {
+  ring: Ring;
+  slits: Slit[];
+  /** Optional score lines (e.g. knife ruler slips). */
+  creases?: { a: Vec2; b: Vec2; strength: number }[];
+}
+
+const pick = (rng: Rng, r: Range) => rng.range(r[0], r[1]);
+
+interface Boundary {
+  k: number; // unwrapped vertex index
+  corner: Corner | null;
+  /** The hand re-aimed here (facet kink). */
+  facet: boolean;
+}
+
+const capR = (r: Range, m: number): Range => [Math.min(r[0], m * 0.5), Math.min(r[1], m)];
+
+/**
+ * Scale the clumsy details to the shape: a 6 mm stroke of a cut-out letter can't take a 20 mm
+ * aim facet or a 6 mm snip slit and stay legible (kids slow down on small things). The feature
+ * width ~ 2 * area / perimeter (stroke width of thin shapes, radius of round ones); on ordinary
+ * pieces (trees, ornaments: 12-30 mm) the caps don't bite.
+ */
+export function fitToFeatures(p: StrokeParams, ring: Ring): StrokeParams {
+  let per = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    per += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  if (!(per > 0)) return p;
+  const fw = (2 * Math.abs(signedArea(ring))) / per;
+  const q: StrokeParams = { ...p, convex: { ...p.convex }, concave: { ...p.concave } };
+  if (q.facetMax !== undefined) {
+    q.facetMax = Math.min(q.facetMax, 2.2 * fw);
+    q.facetMin = Math.min(q.facetMin ?? q.facetMax, 1.3 * fw, q.facetMax);
+  }
+  q.endErrPx = Math.min(q.endErrPx, 0.08 * fw);
+  q.stepPx = Math.min(q.stepPx, 0.08 * fw);
+  q.bowPx = Math.min(q.bowPx, 0.06 * fw);
+  q.biteDepthPx = capR(q.biteDepthPx, 0.25 * fw);
+  q.overshootLenPx = capR(q.overshootLenPx, 0.3 * fw);
+  q.concave.slitLenPx = capR(q.concave.slitLenPx, 0.4 * fw);
+  q.concave.notchPx = capR(q.concave.notchPx, 0.2 * fw);
+  q.concave.filletPx = capR(q.concave.filletPx, 0.3 * fw);
+  q.convex.chamferPx = capR(q.convex.chamferPx, 0.35 * fw);
+  if (q.hangnail) q.hangnail = { ...q.hangnail, lenPx: capR(q.hangnail.lenPx, 0.35 * fw) };
+  if (q.restartNotch) q.restartNotch = { ...q.restartNotch, depthPx: capR(q.restartNotch.depthPx, 0.15 * fw) };
+  if (q.accidental) q.accidental = { ...q.accidental, lenPx: capR(q.accidental.lenPx, 0.4 * fw) };
+  return q;
+}
+
+/** Cuts one ring (outer or hole) with blade strokes. */
+export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number): StrokeCutResult {
+  const slits: Slit[] = [];
+  const isHole = signedArea(ring) < 0;
+  const p = fitToFeatures(p0, ring);
+  // 1. analyse the ideal path, mitre rounded convex offset arcs
+  let info = analyze(ring, p.spacingPx);
+  if (info.n < 8) return { ring: ring.slice(), slits };
+  info = rotateToStraight(info, p.cornerWindowPx);
+  const c0 = findCorners(info, p.cornerWindowPx, p.cornerThreshold);
+  const toMiter = c0.filter((c) => c.convex && rng.chance(p.miterProb));
+  if (toMiter.length) {
+    const mitred = miterCorners(info, toMiter, p.miterLimitPx);
+    info = rotateToStraight(analyze(mitred, p.spacingPx, 28), p.cornerWindowPx);
+  }
+  // sharp corners now: detect with a tighter window
+  const corners = findCorners(info, Math.max(3 * p.spacingPx, p.cornerWindowPx * 0.5), p.cornerThreshold);
+  const n = info.n;
+  const wrap = (k: number) => ((k % n) + n) % n;
+  const cornerAt = new Map<number, Corner>();
+  for (const c of corners) cornerAt.set(c.i, c);
+  const cornerIdx = corners.map((c) => c.i);
+
+  // 2. aim facets: the line the hand steers along
+  const twoLevel = p.facetMin !== undefined && p.facetMax !== undefined;
+  const fb = planStrokes(info, cornerIdx, rng, twoLevel ? (p.facetMin as number) : p.lenMin, twoLevel ? (p.facetMax as number) : p.lenMax, p.maxTurn, p.maxLen);
+  const nf = fb.length - 1;
+  const facetSet = new Set<number>();
+  for (let j = 0; j < nf; j++) facetSet.add(wrap(fb[j]));
+
+  // facet endpoint errors (normal offsets), AR(1), smaller at corners (people aim at corners)
+  const eF = new Float64Array(nf + 1);
+  {
+    let prev = 0;
+    const bias = p.endErrBiasPx ?? 0;
+    for (let j = 0; j < nf; j++) {
+      const isCorner = cornerAt.has(wrap(fb[j]));
+      let e = p.endErrRho * prev + Math.sqrt(1 - p.endErrRho * p.endErrRho) * p.endErrPx * rng.gauss();
+      prev = e;
+      if (isCorner) e *= 0.45;
+      e += bias;
+      if (!isCorner && rng.chance(p.biteProb)) e = -pick(rng, p.biteDepthPx);
+      eF[j] = e;
+    }
+    eF[nf] = eF[0];
+  }
+  // base path (one point per vertex, closed): chord bent towards the path + errors + bow
+  const base: Vec2[] = new Array(n);
+  for (let j = 0; j < nf; j++) {
+    const ka = fb[j], kb = fb[j + 1];
+    const sa = arcAt(info, ka), sb = arcAt(info, kb);
+    const span = Math.max(1e-6, sb - sa);
+    const A = P(info, ka), B = P(info, kb);
+    const na = N(info, ka), nbv = N(info, kb);
+    const Ea: Vec2 = [na[0] * eF[j], na[1] * eF[j]];
+    const Eb: Vec2 = [nbv[0] * eF[j + 1], nbv[1] * eF[j + 1]];
+    const ch = unit(B[0] - A[0], B[1] - A[1]);
+    const nc: Vec2 = [ch[1], -ch[0]];
+    const bow = p.bowPx * rng.gauss();
+    const w = 1 - p.steer;
+    for (let k = ka; k < kb; k++) {
+      const t = (arcAt(info, k) - sa) / span;
+      const Q = P(info, k);
+      const Cx = A[0] + (B[0] - A[0]) * t, Cy = A[1] + (B[1] - A[1]) * t;
+      const bw = bow * 4 * t * (1 - t);
+      base[wrap(k)] = [
+        Q[0] + (Cx - Q[0]) * w + Ea[0] + (Eb[0] - Ea[0]) * t + nc[0] * bw,
+        Q[1] + (Cy - Q[1]) * w + Ea[1] + (Eb[1] - Ea[1]) * t + nc[1] * bw,
+      ];
+    }
+  }
+
+  // 3. blade snips. Clumsy cutters (long facets) restart where they re-aim; skilled ones steer
+  //    within a snip, so snips run across facet kinks.
+  let sbk: number[];
+  if (!twoLevel) sbk = fb;
+  else {
+    const align = (p.facetMax as number) >= p.lenMin * 1.2;
+    sbk = planStrokes(info, align ? Array.from(facetSet) : cornerIdx, rng, p.lenMin, p.lenMax, Infinity, p.maxLen);
+  }
+  const bounds: Boundary[] = sbk.map((k) => ({ k, corner: cornerAt.get(wrap(k)) ?? null, facet: facetSet.has(wrap(k)) }));
+  const nb = bounds.length - 1; // number of snips (last boundary == first + n)
+
+  // snip offsets: a step at the re-entry that the hand partly corrects during the snip
+  const sOut = new Float64Array(nb + 1);
+  const sIn = new Float64Array(nb + 1);
+  const persist = p.stepPersist ?? 0;
+  for (let j = 0; j < nb; j++) {
+    let step = 0;
+    if (!bounds[j].corner && rng.chance(p.stepProb)) step = p.stepPx * Math.abs(rng.gauss()) * (rng.chance(0.5) ? 1 : -1);
+    sOut[j] = sIn[j] + step;
+    sIn[j + 1] = sOut[j] * persist;
+  }
+  // close the loop: the last snip ends where the first began (no step there unless chosen above)
+  sIn[nb] = sIn[0];
+
+  const wob = p.wobblePx && p.wobblePx > 0 ? new LoopNoise(seed ^ 0x5bd1e995, info.L, p.wobbleWavelengthPx ?? 8 * p.spacingPx) : null;
+
+  // 4. build the snips (raw = before the blade profile; used for directions at the junctions)
+  const strokes: Vec2[][] = [];
+  const raw: Vec2[][] = [];
+  for (let j = 0; j < nb; j++) {
+    const ka = bounds[j].k, kb = bounds[j + 1].k;
+    const sa = arcAt(info, ka), sb = arcAt(info, kb);
+    const span = Math.max(1e-6, sb - sa);
+    const pts: Vec2[] = [];
+    for (let k = ka; k <= kb; k++) {
+      const s = arcAt(info, k);
+      const t = (s - sa) / span;
+      const b = base[wrap(k)];
+      const nn = N(info, k);
+      let off = sOut[j] + (sIn[j + 1] - sOut[j]) * t;
+      if (wob) off += wob.at(s) * (p.wobblePx as number);
+      pts.push([b[0] + nn[0] * off, b[1] + nn[1] * off]);
+    }
+    raw.push(pts);
+    let poly = pts;
+    if (p.profile) {
+      const sp = p.profileSpacingPx ?? p.spacingPx;
+      poly = resample(poly, sp, false);
+      const len = polyLength(poly);
+      const out: Vec2[] = [];
+      let u = 0;
+      for (let i = 0; i < poly.length; i++) {
+        if (i > 0) u += Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][1] - poly[i - 1][1]);
+        const a = poly[Math.max(0, i - 2)], b = poly[Math.min(poly.length - 1, i + 2)];
+        const tn = unit(b[0] - a[0], b[1] - a[1]);
+        const off = p.profile(j, u, len);
+        out.push([poly[i][0] + tn[1] * off, poly[i][1] - tn[0] * off]);
+      }
+      poly = out;
+    }
+    strokes.push(poly);
+  }
+
+  // 5. junctions: decorate the join between snip j-1 and snip j
+  const extra: Vec2[][] = new Array(nb).fill(null).map(() => []); // inserted before snip j
+  const dirLen = 6 * p.spacingPx;
+  for (let j = 0; j < nb; j++) {
+    const jp = (j - 1 + nb) % nb;
+    let a = strokes[jp], b = strokes[j];
+    const la = polyLength(a), lb = polyLength(b);
+    if (la < 1e-6 || lb < 1e-6) continue;
+    // directions from the un-profiled snips (teeth / scallops would give random directions)
+    const ra = raw[jp], rb = raw[j];
+    const dIn = endDir(ra, Math.min(polyLength(ra) * 0.5, dirLen));
+    const dOut = startDir(rb, Math.min(polyLength(rb) * 0.5, dirLen));
+    const J = a[a.length - 1];
+    const cross = dIn[0] * dOut[1] - dIn[1] * dOut[0];
+    const c = bounds[j].corner;
+    const nOut = N(info, bounds[j].k);
+    const into: Vec2 = [-nOut[0], -nOut[1]];
+    const maxTrim = Math.min(la, lb) * 0.4;
+    if (c && c.convex) {
+      if (rng.chance(p.convex.chamferProb)) {
+        const t = Math.min(maxTrim, pick(rng, p.convex.chamferPx));
+        a = trimTail(a, t * rng.range(0.6, 1.4));
+        b = trimHead(b, t * rng.range(0.6, 1.4));
+      } else if (rng.chance(p.convex.spikeProb)) {
+        // the second cut started past the corner: a sliver of paper sticks out along the first edge
+        const h = pick(rng, p.convex.spikePx);
+        const apex: Vec2 = [J[0] + dIn[0] * h, J[1] + dIn[1] * h];
+        const back = Math.min(maxTrim, h * rng.range(0.15, 0.35));
+        b = trimHead(b, back);
+        extra[j].push(apex);
+      }
+    } else if (c && !c.convex) {
+      if (rng.chance(p.concave.filletProb)) {
+        const t = Math.min(maxTrim, pick(rng, p.concave.filletPx));
+        a = trimTail(a, t);
+        b = trimHead(b, t * rng.range(0.7, 1.3));
+      } else if (rng.chance(p.concave.notchProb)) {
+        const d = pick(rng, p.concave.notchPx);
+        const half = Math.min(maxTrim, d * rng.range(0.4, 0.8));
+        a = trimTail(a, half);
+        b = trimHead(b, half);
+        extra[j].push([J[0] + into[0] * d, J[1] + into[1] * d]);
+      }
+      // overcuts continuing the edge lines into the paper
+      if (rng.chance(p.concave.slitInProb)) slits.push(slitLine(J, dIn, pick(rng, p.concave.slitLenPx), p.slitWidthPx, rng));
+      if (rng.chance(p.concave.slitOutProb)) slits.push(slitLine(b[0], [-dOut[0], -dOut[1]], pick(rng, p.concave.slitLenPx), p.slitWidthPx, rng));
+    } else {
+      // smooth junction (facet kink and/or blade restart)
+      if (bounds[j].facet && cross < -0.07 && rng.chance(p.overshootProb)) {
+        // the blade kept going straight into the paper where the hand turned (concave kink)
+        slits.push(slitLine(J, dIn, pick(rng, p.overshootLenPx), p.slitWidthPx, rng));
+      }
+      if (p.hangnail && rng.chance(p.hangnail.prob)) {
+        // The new snip started inside the old cut line and a little before its end: the strip in
+        // between stays attached at its root and is bent outwards.
+        const len = pick(rng, p.hangnail.lenPx);
+        const wdt = pick(rng, p.hangnail.widthPx);
+        const back = Math.min(maxTrim, len * rng.range(0.45, 0.85));
+        a = trimTail(a, back);
+        const B0 = a[a.length - 1];
+        const ang = rng.range(0.08, 0.4);
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        extra[j].push(
+          [B0[0] + (dIn[0] * ca + nOut[0] * sa) * len, B0[1] + (dIn[1] * ca + nOut[1] * sa) * len],
+          [B0[0] + into[0] * wdt, B0[1] + into[1] * wdt],
+        );
+        b = trimHead(b, Math.min(maxTrim, wdt * rng.range(0.5, 1.5)));
+      } else if (p.restartNotch && rng.chance(p.restartNotch.prob)) {
+        const d = pick(rng, p.restartNotch.depthPx);
+        a = trimTail(a, Math.min(maxTrim, d * rng.range(0.3, 0.7)));
+        b = trimHead(b, Math.min(maxTrim, d * rng.range(0.4, 0.9)));
+        extra[j].push([J[0] + into[0] * d + dIn[0] * d * rng.range(-0.3, 0.3), J[1] + into[1] * d + dIn[1] * d * rng.range(-0.3, 0.3)]);
+      } else if (rng.chance(p.jagProb)) {
+        const h = pick(rng, p.jagHeightPx);
+        const wdt = Math.min(maxTrim, h * rng.range(0.25, 0.6));
+        b = trimHead(b, wdt);
+        // burr leaning along the cut direction
+        extra[j].push([J[0] + nOut[0] * h + dIn[0] * h * 0.35, J[1] + nOut[1] * h + dIn[1] * h * 0.35]);
+      }
+    }
+    strokes[jp] = a;
+    strokes[j] = b;
+  }
+
+  // 6. accidental slits into the piece (clumsy cutters snip into the subject now and then)
+  if (p.accidental && p.accidental.perPx > 0 && !isHole) {
+    const count = Math.floor(info.L * p.accidental.perPx + rng.float());
+    for (let i = 0; i < count; i++) {
+      const j = Math.floor(rng.float() * nb);
+      const r = raw[j];
+      if (r.length < 4) continue;
+      const q = r[Math.floor(r.length * rng.range(0.25, 0.75))];
+      const k = bounds[j].k + Math.floor((bounds[j + 1].k - bounds[j].k) * 0.5);
+      const nn = N(info, k);
+      const t: Vec2 = [-nn[1], nn[0]];
+      const ang = rng.range(-0.45, 0.45);
+      const d = unit(-nn[0] * Math.cos(ang) + t[0] * Math.sin(ang), -nn[1] * Math.cos(ang) + t[1] * Math.sin(ang));
+      // start a hair outside the edge so the slit opens onto it
+      const s0: Vec2 = [q[0] + nn[0] * 0.5 * p.spacingPx, q[1] + nn[1] * 0.5 * p.spacingPx];
+      slits.push(slitLine(s0, d, pick(rng, p.accidental.lenPx), p.slitWidthPx * 1.2, rng));
+    }
+  }
+
+  // 7. assemble
+  const out: Vec2[] = [];
+  for (let j = 0; j < nb; j++) {
+    for (const q of extra[j]) out.push(q);
+    for (const q of strokes[j]) out.push(q);
+  }
+  let res = dedupe(out, 1e-4);
+  if (res.length >= 4) res = removeSelfIntersections(res);
+  // keep orientation of the source ring (outer +, hole -)
+  const sa = signedArea(res);
+  if (isHole ? sa > 0 : sa < 0) res.reverse();
+  return { ring: res, slits };
+}
+
+/** A slightly wavering short slit from p along dir. */
+function slitLine(p: Vec2, dir: Vec2, len: number, width: number, rng: Rng): Slit {
+  const bend = rng.range(-0.08, 0.08);
+  const nx = dir[1], ny = -dir[0];
+  const pts: Vec2[] = [];
+  const steps = 4;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const off = bend * len * t * t;
+    pts.push([p[0] + dir[0] * len * t + nx * off, p[1] + dir[1] * len * t + ny * off]);
+  }
+  return { points: pts, widthPx: width * rng.range(0.8, 1.2) };
+}
+
+export type { PathInfo };

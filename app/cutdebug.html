@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="data:," />
+    <title>Cut debug</title>
+    <style>
+      html, body { margin: 0; background: #3a3a3a; color: #eee; font: 12px sans-serif; }
+      #grid { display: grid; gap: 8px; padding: 8px; align-items: start; justify-content: start; }
+      figure { margin: 0; }
+      figcaption { padding: 2px 0 4px; white-space: pre; }
+      canvas { display: block; }
+      #log { padding: 8px; white-space: pre; font: 11px monospace; }
+    </style>
+  </head>
+  <body>
+    <div id="grid"></div>
+    <div id="log"></div>
+    <script type="module" src="/src/harness/cutDebug.ts"></script>
+  </body>
+</html>

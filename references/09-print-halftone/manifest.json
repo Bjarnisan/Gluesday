@@ -1,0 +1,472 @@
+[
+    {
+        "file":  "bw-halftone__1950s-print-scan-visible-45deg-screen__flickr-ross.jpg",
+        "subtopic":  "bw-halftone",
+        "title":  "Brownie Hunk",
+        "description":  "Scan of a 1950s printed photo where the black halftone screen is clearly visible across skin, jacket and background; dot gain merges dots into a checker/chain pattern in midtones and the light background shows a regular fine dot lattice. Reference for black-only newspaper/magazine reproduction and for how a screen reads at roughly 1:1.",
+        "source_page":  "https://www.flickr.com/photos/13757887@N00/276882153/",
+        "image_url":  "https://live.staticflickr.com/103/276882153_7f02b2d20c_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "Ross"
+    },
+    {
+        "file":  "bw-halftone__coarse-black-dots-shadow-inversion__flickr-scuddr.jpg",
+        "subtopic":  "bw-halftone",
+        "title":  "Halftones",
+        "description":  "Very coarse black AM halftone on a 0/90 deg (axis-aligned) grid with ROUND dots: isolated small round dots in highlights, circles that grow until they touch at about 78 percent coverage, then the remaining white holes are concave 4-point stars (not round holes) in the shadows. This is the round-dot spot function (overlapping circles), which differs from the Euclidean checkerboard transition; a halftone shader should offer both. Dot edges are clean (coated stock).",
+        "source_page":  "https://www.flickr.com/photos/11105112@N00/2389770869/",
+        "image_url":  "https://live.staticflickr.com/3164/2389770869_e679938441_b.jpg",
+        "license":  "CC BY-NC 2.0",
+        "author":  "Scuddr"
+    },
+    {
+        "file":  "bw-halftone__screenprint-coarse-black-halftone-over-spot-colors__flickr-phineasx.jpg",
+        "subtopic":  "bw-halftone",
+        "title":  "(untitled extreme closeup of an old print)",
+        "description":  "Extreme close-up of a screen print: a coarse black halftone photo layer (dots plainly visible, ~0.3-0.5 mm pitch) printed over flat teal and pink spot colors with crisp ornamental shapes. Black dots merge into solid in shadows and break into isolated dots in highlights; ink is slightly glossy/raised. Reference for a pop-art/poster \u0027black halftone over flat color\u0027 print mode.",
+        "source_page":  "https://www.flickr.com/photos/35029562@N00/5230022354/",
+        "image_url":  "https://live.staticflickr.com/5164/5230022354_76fabdd3aa_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "Phineas Jones (PhineasX)"
+    },
+    {
+        "file":  "cmyk-rosette__am-vs-fm-raster-comparison__commons.jpg",
+        "subtopic":  "cmyk-rosette",
+        "title":  "File:Vergleich druckraster.jpg",
+        "description":  "Macro comparison with 1 mm scale bar: top half FM/stochastic screening (random micro dots about 20-30 um, no rosette, grain-like), bottom half conventional AM screening with CMYK rosettes (about 6-7 cells per mm, i.e. about 150-175 lpi). Same author and scan setup as the Postscript-Druckraster image, but the FM half is unique. Lets you measure dot pitch and compare the two textures.",
+        "source_page":  "https://commons.wikimedia.org/wiki/File:Vergleich_druckraster.jpg",
+        "image_url":  "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/56/Vergleich_druckraster.jpg/1920px-Vergleich_druckraster.jpg",
+        "license":  "Copyrighted free use",
+        "author":  "Nico Hähnlein"
+    },
+    {
+        "file":  "cmyk-rosette__cmyk-macro__flickr-hilfiker.jpg",
+        "subtopic":  "cmyk-rosette",
+        "title":  "c m y k",
+        "description":  "Shallow-depth-of-field macro of a CMYK offset print: cyan, magenta, yellow and black dots overlapping into rosettes; dot edges are soft and ragged rather than perfect circles, and overlap zones go dark blue (C+M) or near-black. Saturated magenta and cyan look much brighter here than on newsprint.",
+        "source_page":  "https://www.flickr.com/photos/14318462@N00/325432457/",
+        "image_url":  "https://live.staticflickr.com/140/325432457_a216bfd588_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "Phil Hilfiker"
+    },
+    {
+        "file":  "cmyk-rosette__halftone-and__flickr-roventine.jpg",
+        "subtopic":  "cmyk-rosette",
+        "title":  "Halftone \u0026",
+        "description":  "Magnified ampersand printed in process tints: dark brown letter built from M+Y+K, surrounded by a yellow/red outline 2-4 screen cells wide (a printed outline/trap), on a pale blue-gray tint made of fine C+K dots. Rosette visible in all tint areas, dot gain at solid edges, slightly fuzzy type edges. Good for how process color looks inside letterforms.",
+        "source_page":  "https://www.flickr.com/photos/64419960@N00/2223975449/",
+        "image_url":  "https://live.staticflickr.com/2155/2223975449_2b707dd00e_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "Mykl Roventine"
+    },
+    {
+        "file":  "cmyk-rosette__knockout-text-on-blue-tint__flickr-cooper.jpg",
+        "subtopic":  "cmyk-rosette",
+        "title":  "Fennoscandia (extract)",
+        "description":  "Extract from a printed map: white knock-out serif lettering inside a cyan+magenta tint; rosette clearly visible as a hexagonal-ish lattice of cyan dots with magenta dots in the gaps; thin type edges slightly eroded and stair-stepped by the screen, a hairline of cyan fringe along some letter edges. Shows how fine text interacts with a halftone tint.",
+        "source_page":  "https://www.flickr.com/photos/92899351@N08/20131774381/",
+        "image_url":  "https://live.staticflickr.com/3740/20131774381_4b8173e736_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "Martin Cooper"
+    },
+    {
+        "file":  "cmyk-rosette__postscript-druckraster-macro__commons.jpg",
+        "subtopic":  "cmyk-rosette",
+        "title":  "File:Postscript-Druckraster.jpg",
+        "description":  "Macro of a PostScript AM CMYK screen across a light-to-mid gradient with 1 mm scale bar (150 px = 1 mm in the 1920 px file). Measured: about 6.5 cyan dots per mm (about 165 lpi), midtone dot diameter about 0.10-0.13 mm, smallest black dots about 30 um. Dot outlines are feathered/cauliflower-like over 10-20 um, C+M overlaps go dark violet-blue and C+Y overlaps go green. Shows rosette structure and dot growth from highlight to shadow.",
+        "source_page":  "https://commons.wikimedia.org/wiki/File:Postscript-Druckraster.jpg",
+        "image_url":  "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/73/Postscript-Druckraster.jpg/1920px-Postscript-Druckraster.jpg",
+        "license":  "Copyrighted free use",
+        "author":  "Nico Hähnlein"
+    },
+    {
+        "file":  "cmyk-rosette__screenprint-4color-halftone-lips-open-rosette__flickr-simonson.jpg",
+        "subtopic":  "cmyk-rosette",
+        "title":  "Screenprinting four-colour halftone",
+        "description":  "Macro of a four-colour screen-printed halftone (lips/skin). The open (clear-centred) rosette is extremely clear: rings of magenta and yellow dots around small white centres, black dots only in shadows, and a coarse screen of roughly 25-45 lpi. Skin tones come from M+Y dots with paper showing through. Ideal for a stylized \u0027big dot\u0027 rosette mode.",
+        "source_page":  "https://www.flickr.com/photos/45877650@N00/5556619413/",
+        "image_url":  "https://live.staticflickr.com/5109/5556619413_669f12fb04_b.jpg",
+        "license":  "CC BY-SA 2.0",
+        "author":  "Dale Simonson"
+    },
+    {
+        "file":  "inkjet__gray-letter-s-cmy-droplet-scatter-1mm-scale__commons.jpg",
+        "subtopic":  "inkjet",
+        "title":  "File:Inkjet s.jpg",
+        "description":  "Microscope image (with 1 mm scale bar) of a small gray letter printed by an inkjet printer: the \u0027gray\u0027 is not gray ink but a scatter of separate cyan, magenta/orange and yellow droplets, each roughly 50-80 um across, with stray satellite droplets outside the glyph and visible per-color offsets. Direct reference for the stochastic (no rosette) inkjet dither and droplet size.",
+        "source_page":  "https://commons.wikimedia.org/wiki/File:Inkjet_s.jpg",
+        "image_url":  "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2c/Inkjet_s.jpg/500px-Inkjet_s.jpg",
+        "license":  "Public domain",
+        "author":  "Ulfbastel (Wikimedia Commons user)"
+    },
+    {
+        "file":  "inkjet__horizontal-banding-color-patches-ruler__flickr-schreiber.jpg",
+        "subtopic":  "inkjet",
+        "title":  "What\u0027s wrong with my printer?",
+        "description":  "Inkjet print with a clogged/misaligned head next to a ruler. Measured against the cm scale (about 44 px per cm in the 696 px file): light bands repeat about every 5 mm (one head pass), each light band about 1.5-2 mm tall; banding is obvious in cyan, green, blue and magenta patches and almost invisible in yellow. Primary reference for inkjet banding.",
+        "source_page":  "https://www.flickr.com/photos/37996608105@N01/28496604/",
+        "image_url":  "https://live.staticflickr.com/21/28496604_75d9f903ae_b.jpg",
+        "license":  "CC BY-NC 2.0",
+        "author":  "Paul Schreiber"
+    },
+    {
+        "file":  "inkjet__magenta-ink-soaked-into-plain-paper-fibers-microscope__flickr-speciousreasons.jpg",
+        "subtopic":  "inkjet",
+        "title":  "pencil and ink on paper",
+        "description":  "Microscope view of plain paper with HB pencil graphite (dark, glittery flakes sitting ON the fibers) and magenta inkjet ink (soaked INTO the fibers as soft pink blotches with no defined dot outline). Shows the key inkjet-on-plain-paper trait: dye ink wicks along fibers, dots become amorphous, tinted blotches follow fiber direction. Also a good contrast between a surface-sitting medium and an absorbed one.",
+        "source_page":  "https://www.flickr.com/photos/28594931@N03/12807634614/",
+        "image_url":  "https://live.staticflickr.com/7320/12807634614_2c76ccf95a_b.jpg",
+        "license":  "CC BY-NC 2.0",
+        "author":  "Specious Reasons"
+    },
+    {
+        "file":  "inkjet__rain-soaked-flyer-dye-ink-runs-cmy-separation__flickr-hugovk.jpg",
+        "subtopic":  "inkjet",
+        "title":  "Analogue glitching: three-ink smudged paper",
+        "description":  "Home-printed inkjet flyer taped to a pole after rain (cropped by us to remove a private phone number). Water made the dye inks run downward in vertical streaks; the inks separate chromatographically into cyan, magenta and yellow bands, text goes soft and doubled, and the paper wrinkles around the pole. Reference for \u0027wet glue / water on inkjet print\u0027 (dye bleed, color separation, direction of flow).",
+        "source_page":  "https://www.flickr.com/photos/44124404848@N01/26554556206/",
+        "image_url":  "https://live.staticflickr.com/1451/26554556206_5f3b00a823_b.jpg",
+        "license":  "CC BY-NC-SA 2.0 (cropped)",
+        "author":  "hugovk"
+    },
+    {
+        "file":  "inkjet__test-page-solid-bands-mottle-plain-paper__flickr-waldopepper.jpg",
+        "subtopic":  "inkjet",
+        "title":  "Printer engineer test page - I kinda like it!",
+        "description":  "Printer engineering test page on plain paper: large black and dark-cyan solid stripes show mottle (blotchy density variation at roughly 1-3 mm scale) and slight streaking; colors are dull and the black is a warm dark brown-black rather than neutral, typical of plain-paper inkjet.",
+        "source_page":  "https://www.flickr.com/photos/53799989@N00/5577875197/",
+        "image_url":  "https://live.staticflickr.com/5260/5577875197_6d10059bb0_b.jpg",
+        "license":  "CC BY-NC 2.0",
+        "author":  "waldopepper"
+    },
+    {
+        "file":  "ink-smudge__inky-fingerprint-smudge-ridges-on-lined-paper__flickr-domiriel.jpg",
+        "subtopic":  "ink-smudge",
+        "title":  "Smudge!",
+        "description":  "Dark ink/graphite fingerprint smudges on lined notebook paper: partial ridge pattern (ridge spacing about 0.4-0.5 mm), heavy blob where the finger pressed hardest, dragged streaks trailing off at the edges, and fine speckle where the ridges only touched the paper\u0027s high points. Template for fingerprint-smudge stamps on cut-outs.",
+        "source_page":  "https://www.flickr.com/photos/17274350@N00/5474342199/",
+        "image_url":  "https://live.staticflickr.com/5058/5474342199_af54b52c84_b.jpg",
+        "license":  "CC BY-NC 2.0",
+        "author":  "Domiriel"
+    },
+    {
+        "file":  "ink-smudge__newsprint-ink-transferred-mirrored-onto-palm__flickr-glenn.jpg",
+        "subtopic":  "ink-smudge",
+        "title":  "Newsprint",
+        "description":  "Newspaper ink that rubbed off onto a palm, leaving mirrored, blurred, partial text. Shows that newsprint ink never fully dries (rub-off) - reference for smudged/rubbed newsprint and mirrored offset transfer.",
+        "source_page":  "https://www.flickr.com/photos/50396819@N00/408109036/",
+        "image_url":  "https://live.staticflickr.com/140/408109036_751e370c8d_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "Glenn"
+    },
+    {
+        "file":  "ink-smudge__wet-finger-smear-test-gray-halo__flickr-redspotted.jpg",
+        "subtopic":  "ink-smudge",
+        "title":  "Noodler\u0027s Ink smearing vs time",
+        "description":  "Ink smear test on grid paper: a licked finger was dragged along lines written 1, 5, 10 and 20 minutes earlier. Fresh ink leaves a broad, soft gray halo (about 5-10 mm wide, roughly 5-15 percent density) dragged in one direction; older lines smear less. Shows the low-density, wide, directional character of a smear compared with the sharp source strokes.",
+        "source_page":  "https://www.flickr.com/photos/44124393840@N01/4429290414/",
+        "image_url":  "https://live.staticflickr.com/4039/4429290414_f4b493703c_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "redspotted"
+    },
+    {
+        "file":  "laser-print__crisp-toner-text-on-manila-macro__flickr-kramme.jpg",
+        "subtopic":  "laser-print",
+        "title":  "laser",
+        "description":  "Close-up of laser-printed sans-serif text on manila/yellow paper, from a laser-vs-inkjet sharpness demo. At this magnification the toner strokes are crisp and solid black with only slight edge granularity, and the paper\u0027s fine tooth is visible. Counterpoint to the microscope view (laser-print__toner-letter-a...): at normal macro range laser text looks sharp, unlike newsprint or plain-paper inkjet.",
+        "source_page":  "https://www.flickr.com/photos/81464167@N00/385256985/",
+        "image_url":  "https://live.staticflickr.com/136/385256985_4895881abf_c.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "Bill Kramme"
+    },
+    {
+        "file":  "laser-print__toner-letter-a-microscope-scatter__flickr-popeye.jpg",
+        "subtopic":  "laser-print",
+        "title":  "micro-macro a",
+        "description":  "Microscope view of a toner-printed letter \u0027a\u0027 with a 0.1 mm reticle: rough, grainy stroke edges and satellite toner particles scattered around the glyph. Primary reference for laser/photocopy edge roughness.",
+        "source_page":  "https://www.flickr.com/photos/35903261@N00/5466284315/",
+        "image_url":  "https://live.staticflickr.com/5211/5466284315_57774d61d7_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "_pop-eye"
+    },
+    {
+        "file":  "misregistration__flag-macro-magenta-fringe-halftone__flickr-walschus.jpg",
+        "subtopic":  "misregistration",
+        "title":  "IMG_20240807_205129",
+        "description":  "Macro of a printed flag: CMYK halftone where the magenta plate is shifted by about one dot pitch, so a row of magenta dots and a white gap appear along one edge of the yellow cross while the opposite edge gets a cyan/green fringe. Shows misregistration at dot level.",
+        "source_page":  "https://www.flickr.com/photos/201089748@N05/53908874544/",
+        "image_url":  "https://live.staticflickr.com/65535/53908874544_299f433e16_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "Uwe Walschus"
+    },
+    {
+        "file":  "misregistration__packaging-yellow-green-plate-offset__flickr-sheeshoo.jpg",
+        "subtopic":  "misregistration",
+        "title":  "since 1889",
+        "description":  "Printed carton (coated board with embossed texture): the yellow outline plate is offset from the green and red plates by roughly 0.3-0.5 mm, leaving a yellow halo on one side of shapes and a white gap on the other; fine line-screen shading in the green area. Classic cheap-packaging misregistration.",
+        "source_page":  "https://www.flickr.com/photos/55362243@N00/2734788483/",
+        "image_url":  "https://live.staticflickr.com/3110/2734788483_a9c7bbdbb3_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "sheeshoo"
+    },
+    {
+        "file":  "misregistration__saturday-headline-yellow-offset-waterdrop__flickr-harris.jpg",
+        "subtopic":  "misregistration",
+        "title":  "SA[TURD]AY",
+        "description":  "Printed plastic wrapper of a Saturday newspaper (flexo print on film, per the photographer), covered in water drops; the big drop acts as a lens on the headline. The magenta halftone letters have a yellow plate offset upward, leaving a thin yellow outline (roughly 0.3-0.5 mm) along the top edges of every letter. Also shows how a water drop magnifies dots - nice for wet-glue lens effects.",
+        "source_page":  "https://www.flickr.com/photos/36604011@N08/5647824695/",
+        "image_url":  "https://live.staticflickr.com/5027/5647824695_86e1b644f8_b.jpg",
+        "license":  "CC BY-ND 2.0",
+        "author":  "Nick Harris"
+    },
+    {
+        "file":  "moire__rescanned-halftone-moire__commons.png",
+        "subtopic":  "moire",
+        "title":  "File:Moireraster.png",
+        "description":  "Four versions of the same halftoned portrait re-screened at different angles/frequencies: clear moire beat patterns (wavy bands, checker interference) appear when a halftone is rescreened. Reference for the moire you get when a printed photo is scanned/re-printed.",
+        "source_page":  "https://commons.wikimedia.org/wiki/File:Moireraster.png",
+        "image_url":  "https://upload.wikimedia.org/wikipedia/commons/5/54/Moireraster.png",
+        "license":  "CC BY-SA 3.0",
+        "author":  "Credited on Commons as Nadar (original 1864 photograph); halftone derivative by a Wikipedia contributor - see source page"
+    },
+    {
+        "file":  "moire__scanned-engraving-color-moire-rainbow__commons.png",
+        "subtopic":  "moire",
+        "title":  "File:Bentham head - moire.png",
+        "description":  "Scan of an engraved portrait whose fine line pattern beats against the scanner sampling grid: colored (rainbow) moire waves of roughly 3-8 px period appear on the forehead and cheeks while the background stays clean. Real-world example of the colored scan moire you get when re-photographing or re-scanning a printed image; good target for an optional \u0027re-scanned print\u0027 effect and a warning case for the renderer.",
+        "source_page":  "https://commons.wikimedia.org/wiki/File:Bentham_head_-_moire.png",
+        "image_url":  "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8e/Bentham_head_-_moire.png/500px-Bentham_head_-_moire.png",
+        "license":  "Public domain",
+        "author":  "After H. W. Pickersgill (engraved portrait); scan by a Wikimedia Commons contributor"
+    },
+    {
+        "file":  "newspaper-halftone__balloons-coarse-cmyk-dots-on-newsprint__flickr-jigpu.jpg",
+        "subtopic":  "newspaper-halftone",
+        "title":  "Halftoning 1",
+        "description":  "Macro of a color newspaper photo (balloons over a crowd). Coarse AM screen visible over the whole frame; colors are desaturated and slightly gray because the cyan/magenta dots sit on gray-beige newsprint; flat \u0027blue\u0027 balloons are clearly built from cyan+magenta dots with white paper showing between them; shallow depth of field shows the dot texture is uniform across tones. Small photographer signature bottom-left (not a stock watermark). Target look for the \u0027newspaper photo\u0027 print mode.",
+        "source_page":  "https://www.flickr.com/photos/82805519@N00/407076240/",
+        "image_url":  "https://live.staticflickr.com/173/407076240_0af8b0847e_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "jigpu (Jason Gerecke)"
+    },
+    {
+        "file":  "newspaper-halftone__coarse-cmyk-face-on-newsprint__flickr-joshi.jpg",
+        "subtopic":  "newspaper-halftone",
+        "title":  "Newspaper, Beauty and \u0027Macro\u0027",
+        "description":  "Macro of a newspaper color photo (face): coarse CMYK dots on gray-beige newsprint with visible fibers, heavy dot gain, and cyan fringing from registration error.",
+        "source_page":  "https://www.flickr.com/photos/47794683@N05/4822684269/",
+        "image_url":  "https://live.staticflickr.com/4120/4822684269_52cdd84cd1_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "Jatinder Joshi"
+    },
+    {
+        "file":  "newspaper-halftone__folded-newsprint-bw-photo-screen-raking-light__flickr-lennymontana.jpg",
+        "subtopic":  "newspaper-halftone",
+        "title":  "The Independent - In Macro",
+        "description":  "Folded broadsheet newspaper in warm raking light: black-only halftone photo (lower right) with its screen visible as a fine diagonal texture, serif headline type, page-edge stack showing cream/yellowish newsprint edges and many thin sheets. Useful for newsprint color under warm light, how thin newsprint curls/rolls, and how a halftone photo reads at arm\u0027s length.",
+        "source_page":  "https://www.flickr.com/photos/27857804@N00/2680973882/",
+        "image_url":  "https://live.staticflickr.com/3052/2680973882_98713a3084_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "Théo (Lenny Montana)"
+    },
+    {
+        "file":  "newspaper-text__column-text-on-newsprint-fibers__flickr-joshi.jpg",
+        "subtopic":  "newspaper-text",
+        "title":  "Newsprint.....",
+        "description":  "Close-up of newspaper body text: ink spreads into the fibrous gray paper, letters have soft, uneven edges and density varies stroke to stroke.",
+        "source_page":  "https://www.flickr.com/photos/47794683@N05/4823300282/",
+        "image_url":  "https://live.staticflickr.com/4075/4823300282_1b8a66e76c_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "Jatinder Joshi"
+    },
+    {
+        "file":  "newspaper-text__crumpled-japanese-newsprint__flickr-pepperberryfarm.jpg",
+        "subtopic":  "newspaper-text",
+        "title":  "newsprint",
+        "description":  "Crumpled Japanese newspaper with vertical text: shows crease shading, gray newsprint tone and how dense CJK type reads at normal viewing distance.",
+        "source_page":  "https://www.flickr.com/photos/133285589@N05/51404059672/",
+        "image_url":  "https://live.staticflickr.com/65535/51404059672_9871cd19d8_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "pepperberryfarm"
+    },
+    {
+        "file":  "newspaper-text__ink-edge-fuzz-extreme-macro__flickr-mdv.jpg",
+        "subtopic":  "newspaper-text",
+        "title":  "Newspaper up-close",
+        "description":  "Extreme macro of newsprint letters (underexposed): ink wicked into fibers producing fuzzy, hairy edges and uneven fill, plus isolated dark specks on the paper. Use for close-zoom text shader detail.",
+        "source_page":  "https://www.flickr.com/photos/31044643@N00/3896082151/",
+        "image_url":  "https://live.staticflickr.com/3558/3896082151_4d4316219c_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "MDV"
+    },
+    {
+        "file":  "newspaper-text__newsprint-5x-city-fibers-specks__flickr-lodder.jpg",
+        "subtopic":  "newspaper-text",
+        "title":  "newsprint, 5x",
+        "description":  "5x macro of newsprint: gray recycled paper with visible fibers and blue/brown recycled specks, fuzzy-edged black type. Excellent texture reference for a newsprint paper material.",
+        "source_page":  "https://www.flickr.com/photos/45040421@N06/48513802606/",
+        "image_url":  "https://live.staticflickr.com/65535/48513802606_030fc23362_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "John Lodder"
+    },
+    {
+        "file":  "newspaper-text__nyt-body-text-letter-a-1-5mm-microscope__flickr-tolkarover.jpg",
+        "subtopic":  "newspaper-text",
+        "title":  "New York Times Body Text",
+        "description":  "Microscope view of New York Times body text; the letter \u0027a\u0027 is a little over 1.5 mm tall (about 2.3 um per pixel at 1024 px). Stroke width ~0.3 mm; edges are ragged and fuzzy over ~30-60 um; the ink fill is mottled (lighter fibers cross through the strokes) and the ink is a warm brown-black, not neutral black. Off-white paper with visible fibers. Best quantitative reference for the newsprint text shader.",
+        "source_page":  "https://www.flickr.com/photos/35034364763@N01/8649948541/",
+        "image_url":  "https://live.staticflickr.com/8239/8649948541_d38f62c67c_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "Tolka Rover"
+    },
+    {
+        "file":  "newspaper-text__serrated-press-cut-edge-and-type__flickr-imai.jpg",
+        "subtopic":  "newspaper-text",
+        "title":  "Newspaper",
+        "description":  "Corner of a Japanese newspaper showing the serrated (zig-zag) cut edge from the web press cutter, off-white newsprint tone, a black section tab with knockout type and page/edition text.",
+        "source_page":  "https://www.flickr.com/photos/12173213@N00/39184191634/",
+        "image_url":  "https://live.staticflickr.com/4657/39184191634_458e39fbbd_b.jpg",
+        "license":  "CC BY-SA 2.0",
+        "author":  "Toshiyuki IMAI"
+    },
+    {
+        "file":  "photocopy__early-color-copier-art-saturated__flickr-szczelkun.jpg",
+        "subtopic":  "photocopy",
+        "title":  "Early photocopy art",
+        "description":  "Early color photocopier art: oversaturated, posterized colors, coarse toner texture and banding typical of 1970s-80s color copiers.",
+        "source_page":  "https://www.flickr.com/photos/57976131@N00/7232496854/",
+        "image_url":  "https://live.staticflickr.com/7225/7232496854_cf4d06c6f5_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "StefanSzczelkun"
+    },
+    {
+        "file":  "photocopy__gray-toner-background-specks-dark-corners__flickr-paree.jpg",
+        "subtopic":  "photocopy",
+        "title":  "* Photocopy *",
+        "description":  "Gray photocopy of an (almost) blank sheet, shared as a texture: toner background haze, sparse black specks of 0.1-1 mm, darker blotchy corners/edges (especially top-left) and low-frequency mottling - the classic bad photocopy background. Usable as a direct overlay texture reference.",
+        "source_page":  "https://www.flickr.com/photos/8078381@N03/3591228515/",
+        "image_url":  "https://live.staticflickr.com/2421/3591228515_80e20f16e9_b.jpg",
+        "license":  "CC BY-NC 2.0",
+        "author":  "Parée"
+    },
+    {
+        "file":  "photocopy__high-contrast-xerox-zine-covers__flickr-ilhu.jpg",
+        "subtopic":  "photocopy",
+        "title":  "LOW",
+        "description":  "Xeroxed zine covers: high-contrast black/white, lost midtones, filled-in shadows, toner streaks and dust specks.",
+        "source_page":  "https://www.flickr.com/photos/95721612@N00/5619315178/",
+        "image_url":  "https://live.staticflickr.com/5021/5619315178_a96dafdda6_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "ilhu industries"
+    },
+    {
+        "file":  "photocopy__line-art-dropout-toner-speckle__flickr-stephen.jpg",
+        "subtopic":  "photocopy",
+        "title":  "Texture 15 - Photocopy Floral",
+        "description":  "Photocopied floral line art: thin lines break up (dropout) while toner speckle and gray noise fill the background - texture overlay reference.",
+        "source_page":  "https://www.flickr.com/photos/34651674@N07/6756455219/",
+        "image_url":  "https://live.staticflickr.com/7013/6756455219_a449b92413_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "Stephen"
+    },
+    {
+        "file":  "photocopy__zine-cover-black-toner-on-yellow-paper__flickr-kollagekid.jpg",
+        "subtopic":  "photocopy",
+        "title":  "Squint",
+        "description":  "Collage zine cover photocopied in black toner on yellow paper: solid blacks slightly uneven, edges crunchy, paper color shows through.",
+        "source_page":  "https://www.flickr.com/photos/21133841@N03/7001501362/",
+        "image_url":  "https://live.staticflickr.com/7179/7001501362_062d4bf4e8_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "Kollage Kid"
+    },
+    {
+        "file":  "risograph__3color-overprint-grain-offregister__flickr-sturgill.jpg",
+        "subtopic":  "risograph",
+        "title":  "Detail of 3 color #risograph done today with @taryncowart! #howdyprinter #givecraft",
+        "description":  "Riso detail: blue and yellow overprint making green, visible grain/dither, slight off-register between drums.",
+        "source_page":  "https://www.flickr.com/photos/94528619@N00/10092084335/",
+        "image_url":  "https://live.staticflickr.com/2806/10092084335_f2c6264b0d_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "Jason Sturgill"
+    },
+    {
+        "file":  "risograph__coarse-halftone-yellow-burgundy-black__flickr-sturgill.jpg",
+        "subtopic":  "risograph",
+        "title":  "Detail #risograph",
+        "description":  "Riso detail with coarse halftone in yellow, burgundy and black; translucent inks overlapping and grainy solids.",
+        "source_page":  "https://www.flickr.com/photos/94528619@N00/9361254621/",
+        "image_url":  "https://live.staticflickr.com/2828/9361254621_e3c3037408_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "Jason Sturgill"
+    },
+    {
+        "file":  "risograph__fluoro-pink-yellow-halo-grain__flickr-crawford.jpg",
+        "subtopic":  "risograph",
+        "title":  "Detail: “Beach Toys” a risograph print currently hanging at @thebrownbuilding in the “POOR MATERIALS” show curated by @sketchbook.definition and open Saturday and Sunday evening this weekend. I’m so proud. As we were driving home from the show and after-s",
+        "description":  "Risograph Beach Toys detail: fluorescent pink and yellow drums; a yellow halo of about 0.5-1.5 mm appears along one side of every orange/red shape where the layers misregister, grain/dither visible in tints and the gray shadow area, and a field of thin parallel yellow lines at lower left (drum/roller marks).",
+        "source_page":  "https://www.flickr.com/photos/37996599088@N01/52510386149/",
+        "image_url":  "https://live.staticflickr.com/65535/52510386149_a1c54d1a02_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "Joe Crawford"
+    },
+    {
+        "file":  "risograph__fluoro-travel-poster-reprint__flickr-daedal.jpg",
+        "subtopic":  "risograph",
+        "title":  "Risograph",
+        "description":  "Riso reprint of a vintage travel poster in fluorescent pink/orange, purple and blue: limited spot-ink palette, uneven solids, translucent overprints.",
+        "source_page":  "https://www.flickr.com/photos/53326337@N00/53494970799/",
+        "image_url":  "https://live.staticflickr.com/65535/53494970799_3609da9368_b.jpg",
+        "license":  "CC BY-SA 2.0",
+        "author":  "Quinn Daedal"
+    },
+    {
+        "file":  "risograph__two-color-pink-black-grainy-tint__commons.jpg",
+        "subtopic":  "risograph",
+        "title":  "File:Impressão em risografia em dua cores, 2014.jpg",
+        "description":  "Two-color (fluorescent pink + black) risograph print held up: pink background tints are visibly grainy/mottled, black solids slightly uneven, small registration shifts between colors.",
+        "source_page":  "https://commons.wikimedia.org/wiki/File:Impress%C3%A3o_em_risografia_em_dua_cores,_2014.jpg",
+        "image_url":  "https://upload.wikimedia.org/wikipedia/commons/c/c2/Impress%C3%A3o_em_risografia_em_dua_cores%2C_2014.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "Mario Felipe"
+    },
+    {
+        "file":  "show-through__law-dictionary-thin-paper-reverse-text-ghost__flickr-thought107.jpg",
+        "subtopic":  "show-through",
+        "title":  "Article IV Section 4 of the U. S. Constitution",
+        "description":  "Page of a thick law dictionary on thin, bright paper. Between the printed lines the reverse page\u0027s text is visible as mirrored, low-contrast gray lines (roughly 8-15 percent of the front text contrast), slightly blurred, offset by half a line from the front text. Best printed-text (not handwriting) example of show-through in the folder.",
+        "source_page":  "https://www.flickr.com/photos/27415633@N06/31466953255/",
+        "image_url":  "https://live.staticflickr.com/5482/31466953255_c202c3a03a_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "Michael Young (thought107)"
+    },
+    {
+        "file":  "show-through__mirrored-reverse-writing-thin-paper__flickr-mpclemens.jpg",
+        "subtopic":  "show-through",
+        "title":  "Show-through on the paper of a Rhodia web notebook (\\\"webbie\\\")",
+        "description":  "Thin notebook paper where writing on the reverse shows through mirrored and faint. Model for show-through: mirrored, blurred, low-contrast copy of the back side.",
+        "source_page":  "https://www.flickr.com/photos/24364103@N04/4866503212/",
+        "image_url":  "https://live.staticflickr.com/4120/4866503212_51795dba7b_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "mpclemens"
+    },
+    {
+        "file":  "show-through__thin-dictionary-paper-ghost-text__flickr-mackenzie.jpg",
+        "subtopic":  "show-through",
+        "title":  "misprint?",
+        "description":  "Thin dictionary/bible-type paper where text from the next page/reverse appears faintly between lines (ghost text).",
+        "source_page":  "https://www.flickr.com/photos/87463936@N00/197092346/",
+        "image_url":  "https://live.staticflickr.com/70/197092346_ebf7bb23f5_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "Stephen Mackenzie"
+    },
+    {
+        "file":  "show-through__wet-printed-paper-goes-translucent__flickr-cheeseborough.jpg",
+        "subtopic":  "show-through",
+        "title":  "Wet print",
+        "description":  "Wet printed paper (B/W): where it is soaked the paper turns translucent and darker, revealing layers beneath; water droplets bead on top. Reference for a \u0027wet/glue-soaked paper\u0027 effect on thin stock.",
+        "source_page":  "https://www.flickr.com/photos/145827234@N06/42648923945/",
+        "image_url":  "https://live.staticflickr.com/833/42648923945_a5c9df6a54_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "Twila Cheeseborough"
+    }
+]

@@ -1,26 +1,157 @@
 /**
  * Cut tools entry point. OWNER: geometry/cut agent.
- * PLACEHOLDER implementation: returns the subject's bounding rectangle. Replace with real tools.
+ *
+ *   cutPiece(source, pxPerMm) -> CutResult (mask px)
+ *
+ * 1. region.ts: subject -> margin offset with skill-dependent unevenness, closing, islands/holes
+ *    (field based, never self-intersecting): the line the hand is *trying* to follow.
+ * 2. a tool turns that ideal line into what the tool + hand actually produce:
+ *    scissors / knife (blade strokes), torn (fractal), burned (bites + crumbs + holes),
+ *    folded (straight folds + dog-ears), pinking / deckle (blade profiles), laser (exact).
+ * Deterministic: all randomness derives from (source seed, cut seed, tool).
  */
 import type { CutResult, PieceSource } from '../build/types';
+import type { CutToolId } from '../model/types';
+import { getPaperType } from '../model/papers';
+import { hashSeed, Rng } from '../util/random';
+import { bounds, signedArea, type Ring } from '../geometry/polygon';
+import { clamp01, idealRegion, regionParams } from './region';
+import { skillTable } from './context';
+import { scissorsCut } from './scissors';
+import { knifeCut } from './knife';
+import { tornCut } from './torn';
+import { burnedCut } from './burned';
+import { foldedCut } from './folded';
+import { pinkingCut, deckleCut } from './decorative';
+import { laserCut } from './laser';
+import type { ToolContext } from './context';
+
+export type { ToolContext } from './context';
+
+export function emptyCut(): CutResult {
+  return { rings: [], slits: [], creases: [], flaps: [] };
+}
+
+/** Seed used for a piece's cut (exposed for tests / debug tools). */
+export function cutSeed(src: PieceSource, tool: CutToolId): number {
+  return hashSeed(src.seed >>> 0, src.look.cut.seed >>> 0, tool, src.key);
+}
+
+/** Step timings (ms) of the last cutPiece call (debug / perf tests). */
+export const lastCutTimings: Record<string, number> = {};
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
-  const { width, height, data } = src.mask;
-  let x0 = width, y0 = height, x1 = -1, y1 = -1;
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++)
-      if (data[y * width + x] > 127) {
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
-      }
-  if (x1 < 0) return { rings: [], slits: [], creases: [], flaps: [] };
-  const m = (src.marginMm ?? src.look.cut.marginMm) * pxPerMm;
-  return {
-    rings: [[[x0 - m, y0 - m], [x1 + 1 + m, y0 - m], [x1 + 1 + m, y1 + 1 + m], [x0 - m, y1 + 1 + m]]],
-    slits: [],
-    creases: [],
-    flaps: [],
+  const t0 = now();
+  const cut = src.look.cut;
+  const tool: CutToolId = cut.tool;
+  const skill = clamp01(Number.isFinite(cut.skill) ? cut.skill : 0.5);
+  const rough = clamp01(Number.isFinite(cut.roughness) ? cut.roughness : 0);
+  let marginMm = Math.max(-2, src.marginMm ?? cut.marginMm ?? 0);
+  // Decorative blades can't cut on the line: the teeth / scallops would eat the subject, so a
+  // crafter lets the inner points of the pattern touch the line instead.
+  if (tool === 'pinking') marginMm = Math.max(marginMm, 1.2);
+  else if (tool === 'deckle') marginMm = Math.max(marginMm, 0.9);
+  const seed = cutSeed(src, tool);
+  const rp = regionParams(tool, skill, rough, marginMm, cut.fillHoles);
+  const region = idealRegion(src, pxPerMm, { marginMm, seed, params: rp });
+  const t1 = now();
+  lastCutTimings.region = t1 - t0;
+  if (!region.rings.length) return emptyCut();
+  const ctx: ToolContext = {
+    pxPerMm,
+    skill,
+    rough,
+    marginMm,
+    seed,
+    rng: new Rng(seed),
+    paper: getPaperType(src.look.paper.type),
+    look: src.look,
   };
+  let res: CutResult;
+  switch (tool) {
+    case 'knife':
+      res = perRing(region.rings, ctx, knifeCut);
+      break;
+    case 'torn':
+      res = tornCut(region.rings, ctx);
+      break;
+    case 'burned':
+      res = burnedCut(region.rings, ctx);
+      break;
+    case 'folded':
+      res = foldedCut(region.rings, ctx);
+      break;
+    case 'pinking':
+      res = perRing(region.rings, ctx, pinkingCut);
+      break;
+    case 'deckle':
+      res = perRing(region.rings, ctx, deckleCut);
+      break;
+    case 'laser':
+      res = laserCut(region.rings, ctx);
+      break;
+    case 'scissors':
+    default:
+      res = perRing(region.rings, ctx, (r, c) => scissorsCut(r, c.skill, c.rough, c.pxPerMm, c.marginMm, c.rng, hashSeed(c.seed, 'ring', signedArea(r) | 0)));
+  }
+  res.rings = res.rings.filter((r) => r.length >= 3);
+  if (tool === 'scissors' || tool === 'pinking' || tool === 'deckle') handlingCreases(res, ctx);
+  res.meta = { skill, seed: seed % 100000, ...(res.meta ?? {}) };
+  lastCutTimings.tool = now() - t1;
+  return res;
+}
+
+/**
+ * Handling marks (references/01-scissors-cuts NOTES 1b + table): small hands bend the piece while
+ * steering it through the blades -> 1-3 soft creases per piece at age 3-4, 1-2 at 4-5, 0-1 at
+ * school age, none for adults. Mostly across a corner or a protruding part, sometimes right
+ * across the piece; soft (a bend, not a sharp fold), so low strength.
+ */
+function handlingCreases(res: CutResult, ctx: ToolContext): void {
+  const sk = ctx.skill;
+  if (sk >= 0.55 || !res.rings.length) return;
+  const mm = ctx.pxPerMm;
+  const outer = res.rings.reduce((m, r) => (Math.abs(signedArea(r)) > Math.abs(signedArea(m)) ? r : m));
+  const b = bounds([outer]);
+  const size = Math.min(b.maxX - b.minX, b.maxY - b.minY);
+  if (size < 15 * mm) return;
+  const rng = new Rng(hashSeed(ctx.seed, 'handling'));
+  const mean = skillTable(sk, [2, 1.5, 0.5, 0, 0]) * (0.7 + 0.6 * ctx.rough);
+  const count = Math.floor(mean + rng.float());
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  for (let c = 0; c < count; c++) {
+    // pick an outline vertex far from the centre (corner / tip) and crease across it
+    let best = outer[0], bd = -1;
+    for (let t = 0; t < 6; t++) {
+      const v = outer[Math.floor(rng.float() * outer.length)];
+      const d = Math.hypot(v[0] - cx, v[1] - cy);
+      if (d > bd) {
+        bd = d;
+        best = v;
+      }
+    }
+    const toC = Math.atan2(cy - best[1], cx - best[0]);
+    const across = rng.chance(0.25);
+    // crease line: perpendicular-ish to the direction towards the centre, some way in from the tip
+    const inset = across ? bd * rng.range(0.7, 1.1) : bd * rng.range(0.2, 0.45);
+    const mx = best[0] + Math.cos(toC) * inset, my = best[1] + Math.sin(toC) * inset;
+    const ang = toC + Math.PI / 2 + rng.range(-0.5, 0.5);
+    const half = (across ? size * rng.range(0.45, 0.7) : bd * rng.range(0.35, 0.7)) * 0.5 + 3 * mm;
+    const dx = Math.cos(ang) * half, dy = Math.sin(ang) * half;
+    res.creases.push({ a: [mx - dx, my - dy], b: [mx + dx, my + dy], strength: rng.range(0.12, 0.28) });
+  }
+}
+
+type RingTool = (ring: Ring, ctx: ToolContext) => { ring: Ring; slits: CutResult['slits']; creases?: CutResult['creases'] };
+
+function perRing(rings: Ring[], ctx: ToolContext, fn: RingTool): CutResult {
+  const out = emptyCut();
+  for (const r of rings) {
+    const { ring, slits, creases } = fn(r, ctx);
+    if (ring.length >= 3) out.rings.push(ring);
+    out.slits.push(...slits);
+    if (creases) out.creases.push(...creases);
+  }
+  return out;
 }

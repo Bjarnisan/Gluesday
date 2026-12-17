@@ -1,15 +1,199 @@
 /**
  * UI kit: the ONLY building blocks panels/dialogs should use, so the paper-craft themes apply
  * everywhere. OWNER: UI theme agent (may restyle and extend; must keep these props working).
+ *
+ * Paper-craft rendering conventions:
+ *  - big surfaces (Panel, Dialog, menus) draw a <PaperSheet/> behind their content: a measured,
+ *    deterministic cut/torn outline (clip-path) with a paper core band, texture and soft shadow.
+ *  - chips/buttons draw their paper in a ::before (size-agnostic hand-cut polygon, slight seeded
+ *    rotation) so the label text itself is never rotated, clipped or filtered.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { chipPolygon, sheetOutline, strHash, tapePolygon, hash32, type EdgeKind, type EdgeSet } from './paperGeometry';
+import { Icon, type IconName } from './icons';
+import { useUiTheme } from '../theme/useUiTheme';
 import './kit.css';
+
+export { Icon, ICON_NAMES } from './icons';
+export type { IconName } from './icons';
+export type { EdgeKind, EdgeSet } from './paperGeometry';
 
 type Children = { children?: React.ReactNode };
 
-export function Panel(props: Children & { title?: React.ReactNode; className?: string; tone?: 'default' | 'alt' | 'note'; actions?: React.ReactNode; style?: React.CSSProperties }) {
+/** Stable numeric seed from a string/number, falling back to the React id of the instance. */
+function useSeed(key?: string | number | null): number {
+  const id = useId();
+  return useMemo(() => (key != null && key !== '' ? (typeof key === 'number' ? key >>> 0 : strHash(String(key))) : strHash(id)), [key, id]);
+}
+
+function textOf(node: React.ReactNode): string {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join('');
+  return '';
+}
+
+/** CSS vars for a hand-cut chip (paper polygon + slight rotation). */
+function chipVars(seed: number, amp: number, maxRotDeg = 0.9): React.CSSProperties {
+  return {
+    ['--chip-clip' as string]: chipPolygon(seed, amp),
+    ['--chip-rot' as string]: `${((hash32(seed, 99) - 0.5) * 2 * maxRotDeg).toFixed(2)}deg`,
+  } as React.CSSProperties;
+}
+
+// ---------------------------------------------------------------------------
+// Paper sheet + tape (decorative building blocks)
+// ---------------------------------------------------------------------------
+
+export type TapeMode = 'auto' | 'none' | 'top' | 'corners' | 'corners-4' | 'side';
+
+/** Edges a theme would cut a sheet with (deterministic per seed). */
+export function themedEdges(main: EdgeKind, tornChance: number, seed: number): EdgeSet {
+  const e = [0, 1, 2, 3].map((i) => (hash32(seed, 400 + i) < tornChance ? 'torn' : main)) as EdgeSet;
+  return e;
+}
+
+/**
+ * A sheet of paper filling its (position: relative) parent, drawn behind the content.
+ * Measures itself so the cut/torn outline is pixel-exact and stable while resizing.
+ */
+export function PaperSheet(props: {
+  seed?: string | number;
+  edges?: EdgeSet | 'auto';
+  /** Paper colour (default: theme panel paper picked by seed). */
+  color?: string;
+  texture?: 'paper' | 'chip' | 'notepad' | 'none';
+  tape?: TapeMode;
+  amp?: number;
+  className?: string;
+  /** Draw the lifted-corner shading. */
+  curl?: boolean;
+  shadow?: boolean;
+}) {
+  const theme = useUiTheme();
+  const seed = useSeed(props.seed);
+  const ref = useRef<HTMLSpanElement>(null);
+  const [size, setSize] = useState<[number, number] | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      setSize((s) => (s && s[0] === w && s[1] === h ? s : [w, h]));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const edges: EdgeSet = props.edges && props.edges !== 'auto' ? props.edges : themedEdges(theme.edges.main, theme.edges.tornChance, seed);
+  const outline = size ? sheetOutline(size[0], size[1], seed, edges, props.amp ?? theme.edges.amp, theme.edges.skew) : null;
+  const color = props.color ?? theme.panelPapers[seed % theme.panelPapers.length];
+  const tex = props.texture ?? 'paper';
+  const tape = props.tape ?? 'none';
+
   return (
-    <section className={`pk-panel pk-tone-${props.tone ?? 'default'} ${props.className ?? ''}`} style={props.style}>
+    <span ref={ref} className={`pk-sheet ${props.shadow === false ? 'no-shadow' : ''} ${props.className ?? ''}`} aria-hidden style={{ ['--sheet-color' as string]: color } as React.CSSProperties}>
+      {outline && (
+        <span className="pk-sheet-paper">
+          {outline.core && <span className="pk-sheet-core" style={{ clipPath: outline.core }} />}
+          <span className={`pk-sheet-face pk-tex-${tex} ${props.curl ? 'has-curl' : ''}`} style={{ clipPath: outline.face }} />
+        </span>
+      )}
+      {tape !== 'none' && <SheetTapes mode={tape} seed={seed} />}
+    </span>
+  );
+}
+
+function SheetTapes(props: { mode: TapeMode; seed: number }) {
+  const theme = useUiTheme();
+  if (theme.tape === 'none' || props.mode === 'none') return null;
+  const s = props.seed;
+  const r = (i: number) => hash32(s, 700 + i);
+  const strips: { x: string; y: string; rot: number; len: number }[] = [];
+  let mode = props.mode;
+  if (mode === 'auto') mode = r(0) < 0.6 ? 'top' : 'corners';
+  if (theme.tape === 'pin') {
+    // push pins go through the paper, a little inside the edge
+    const j = (i: number, k = 5) => ((r(i) - 0.5) * k).toFixed(1);
+    if (mode === 'top') strips.push({ x: `${40 + r(1) * 20}%`, y: `${11 + r(2) * 3}px`, rot: 0, len: 0 });
+    if (mode === 'side') strips.push({ x: '12px', y: `${30 + r(1) * 30}%`, rot: 0, len: 0 });
+    if (mode === 'corners' || mode === 'corners-4') {
+      strips.push({ x: `${13 + +j(4)}px`, y: `${13 + +j(5)}px`, rot: 0, len: 0 });
+      strips.push({ x: `calc(100% - ${13 + +j(6)}px)`, y: `${13 + +j(7)}px`, rot: 0, len: 0 });
+      if (mode === 'corners-4') {
+        strips.push({ x: `${13 + +j(8)}px`, y: `calc(100% - ${13 + +j(9)}px)`, rot: 0, len: 0 });
+        strips.push({ x: `calc(100% - ${13 + +j(10)}px)`, y: `calc(100% - ${13 + +j(11)}px)`, rot: 0, len: 0 });
+      }
+    }
+  } else {
+    if (mode === 'top') strips.push({ x: `${38 + r(1) * 24}%`, y: '1px', rot: (r(2) - 0.5) * 9, len: 64 + r(3) * 22 });
+    if (mode === 'side') strips.push({ x: '0px', y: `${30 + r(1) * 30}%`, rot: 90 + (r(2) - 0.5) * 10, len: 56 + r(3) * 20 });
+    if (mode === 'corners' || mode === 'corners-4') {
+      strips.push({ x: '6px', y: '7px', rot: -38 - r(4) * 10, len: 62 + r(5) * 16 });
+      strips.push({ x: 'calc(100% - 6px)', y: '7px', rot: 38 + r(6) * 10, len: 62 + r(7) * 16 });
+      if (mode === 'corners-4') {
+        strips.push({ x: '6px', y: 'calc(100% - 7px)', rot: 38 + r(8) * 10, len: 58 + r(9) * 16 });
+        strips.push({ x: 'calc(100% - 6px)', y: 'calc(100% - 7px)', rot: -38 - r(10) * 10, len: 58 + r(11) * 16 });
+      }
+    }
+  }
+  return (
+    <>
+      {strips.map((t, i) => (
+        <Tape key={i} seed={s + i * 17} style={{ left: t.x, top: t.y }} angle={t.rot} length={t.len} />
+      ))}
+    </>
+  );
+}
+
+const PIN_COLORS = ['#b3262e', '#2f6b47', '#d4a62a', '#2f5d8f', '#c23b6a', '#b3262e', '#3a3a3a'];
+
+/**
+ * A strip of tape (style follows the theme: masking, clear, washi, silver) or, for the corkboard
+ * theme, a push pin. Absolutely positioned at its centre.
+ */
+export function Tape(props: { seed?: number; angle?: number; length?: number; width?: number; style?: React.CSSProperties; kind?: 'masking' | 'clear' | 'washi' | 'silver' | 'pin' }) {
+  const theme = useUiTheme();
+  const kind = props.kind ?? (theme.tape === 'none' ? 'clear' : theme.tape);
+  const seed = props.seed ?? 1;
+  if (kind === 'pin') {
+    return <span className="pk-pin" aria-hidden style={{ ['--pin' as string]: PIN_COLORS[seed % PIN_COLORS.length], ...props.style } as React.CSSProperties} />;
+  }
+  return (
+    <span
+      className={`pk-tape pk-tape-${kind}`}
+      aria-hidden
+      style={{
+        width: props.length ?? 70,
+        height: props.width ?? 19,
+        ['--tape-rot' as string]: `${props.angle ?? 0}deg`,
+        ...props.style,
+      }}
+    >
+      <span className="pk-tape-face" style={{ clipPath: tapePolygon(seed, 4 + (seed % 3)), backgroundPosition: `${(seed * 37) % 96}px 0` }} />
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Panel
+// ---------------------------------------------------------------------------
+export function Panel(props: Children & { title?: React.ReactNode; className?: string; tone?: 'default' | 'alt' | 'note'; actions?: React.ReactNode; style?: React.CSSProperties; seed?: string | number; tape?: TapeMode }) {
+  const theme = useUiTheme();
+  const tone = props.tone ?? 'default';
+  const seedKey = props.seed ?? (textOf(props.title) || undefined);
+  const seed = useSeed(seedKey);
+  const color = tone === 'alt' ? theme.colors.panelAlt : tone === 'note' ? theme.colors.note : undefined;
+  const edges: EdgeSet | 'auto' = tone === 'note' ? ['straight', 'cut', 'cut', 'cut'] : 'auto';
+  const tape: TapeMode = props.tape ?? (tone === 'note' ? 'none' : hash32(seed, 5) < 0.55 ? 'top' : 'none');
+  return (
+    <section className={`pk-panel pk-tone-${tone} ${props.className ?? ''}`} style={props.style}>
+      <PaperSheet seed={seed} color={color} edges={edges} tape={tape} curl={tone === 'note'} />
       {props.title != null && (
         <header className="pk-panel-head">
           <h3 className="pk-panel-title">{props.title}</h3>
@@ -21,6 +205,9 @@ export function Panel(props: Children & { title?: React.ReactNode; className?: s
   );
 }
 
+// ---------------------------------------------------------------------------
+// Buttons
+// ---------------------------------------------------------------------------
 export function Button(
   props: Children & {
     onClick?: (e: React.MouseEvent) => void;
@@ -32,16 +219,25 @@ export function Button(
     size?: 'sm' | 'md' | 'lg';
     className?: string;
     type?: 'button' | 'submit';
+    /** Seed for the paper shape (defaults to the label text). */
+    seed?: string | number;
+    style?: React.CSSProperties;
   },
 ) {
+  const theme = useUiTheme();
+  const label = textOf(props.children);
+  const seed = useSeed(props.seed ?? (label || props.title || props.icon || undefined));
+  const variant = props.variant ?? 'chip';
+  const vars = variant === 'tape' ? ({ ['--tape-clip' as string]: tapePolygon(seed, 3), ['--chip-rot' as string]: `${((hash32(seed, 9) - 0.5) * 3).toFixed(2)}deg` } as React.CSSProperties) : chipVars(seed, theme.edges.chipAmp);
   return (
     <button
       type={props.type ?? 'button'}
-      className={`pk-btn pk-btn-${props.variant ?? 'chip'} pk-size-${props.size ?? 'md'} ${props.active ? 'is-active' : ''} ${props.className ?? ''}`}
+      className={`pk-btn pk-btn-${variant} pk-size-${props.size ?? 'md'} ${props.active ? 'is-active' : ''} ${props.className ?? ''}`}
       onClick={props.onClick}
       disabled={props.disabled}
       title={props.title}
       aria-pressed={props.active}
+      style={{ ...vars, ...props.style }}
     >
       {props.icon && <Icon name={props.icon} />}
       {props.children != null && <span className="pk-btn-label">{props.children}</span>}
@@ -49,14 +245,28 @@ export function Button(
   );
 }
 
-export function IconButton(props: { icon: IconName; label: string; active?: boolean; disabled?: boolean; onClick?: () => void; size?: 'sm' | 'md' | 'lg' }) {
+export function IconButton(props: { icon: IconName; label: string; active?: boolean; disabled?: boolean; onClick?: () => void; size?: 'sm' | 'md' | 'lg'; className?: string; variant?: 'chip' | 'plain' }) {
+  const theme = useUiTheme();
+  const seed = useSeed(props.label + props.icon);
   return (
-    <button type="button" className={`pk-iconbtn pk-size-${props.size ?? 'md'} ${props.active ? 'is-active' : ''}`} onClick={props.onClick} disabled={props.disabled} title={props.label} aria-label={props.label} aria-pressed={props.active}>
+    <button
+      type="button"
+      className={`pk-iconbtn pk-iconbtn-${props.variant ?? 'chip'} pk-size-${props.size ?? 'md'} ${props.active ? 'is-active' : ''} ${props.className ?? ''}`}
+      onClick={props.onClick}
+      disabled={props.disabled}
+      title={props.label}
+      aria-label={props.label}
+      aria-pressed={props.active}
+      style={chipVars(seed, theme.edges.chipAmp, 2.2)}
+    >
       <Icon name={props.icon} />
     </button>
   );
 }
 
+// ---------------------------------------------------------------------------
+// Form controls
+// ---------------------------------------------------------------------------
 export function Field(props: Children & { label: React.ReactNode; hint?: string; inline?: boolean }) {
   return (
     <label className={`pk-field ${props.inline ? 'is-inline' : ''}`} title={props.hint}>
@@ -79,24 +289,36 @@ export function Slider(props: {
   hint?: string;
   /** Labels shown under the ends of the track, e.g. ['Toddler', 'Pro']. */
   ends?: [string, string];
+  disabled?: boolean;
 }) {
   const fmt = props.format ?? ((v: number) => (Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2)));
+  const span = props.max - props.min;
+  const pct = span > 0 ? Math.min(1, Math.max(0, (props.value - props.min) / span)) : 0;
+  const seed = useSeed(textOf(props.label) || undefined);
   return (
-    <div className="pk-slider" title={props.hint}>
+    <div className={`pk-slider ${props.disabled ? 'is-disabled' : ''}`} title={props.hint}>
       <div className="pk-slider-top">
         <span className="pk-field-label">{props.label}</span>
         <span className="pk-slider-value">{fmt(props.value)}</span>
       </div>
-      <input
-        type="range"
-        min={props.min}
-        max={props.max}
-        step={props.step ?? (props.max - props.min) / 100}
-        value={props.value}
-        onChange={(e) => props.onChange(parseFloat(e.target.value))}
-        onPointerUp={(e) => props.onCommit?.(parseFloat((e.target as HTMLInputElement).value))}
-        onKeyUp={(e) => props.onCommit?.(parseFloat((e.target as HTMLInputElement).value))}
-      />
+      <div className="pk-range" style={{ ['--pct' as string]: pct, ['--strip-clip' as string]: chipPolygon(seed, 1.6, false), ['--fill-clip' as string]: chipPolygon(seed + 1, 1.2, false) } as React.CSSProperties}>
+        <span className="pk-range-paper" aria-hidden>
+          <span className="pk-range-strip" />
+          <span className="pk-range-fill" />
+        </span>
+        <input
+          type="range"
+          min={props.min}
+          max={props.max}
+          step={props.step ?? span / 100}
+          value={props.value}
+          disabled={props.disabled}
+          aria-label={textOf(props.label) || undefined}
+          onChange={(e) => props.onChange(parseFloat(e.target.value))}
+          onPointerUp={(e) => props.onCommit?.(parseFloat((e.target as HTMLInputElement).value))}
+          onKeyUp={(e) => props.onCommit?.(parseFloat((e.target as HTMLInputElement).value))}
+        />
+      </div>
       {props.ends && (
         <div className="pk-slider-ends">
           <span>{props.ends[0]}</span>
@@ -113,67 +335,105 @@ export interface Option<T extends string> {
   hint?: string;
 }
 
-export function Select<T extends string>(props: { label?: React.ReactNode; value: T; options: Option<T>[]; onChange: (v: T) => void; hint?: string }) {
+export function Select<T extends string>(props: { label?: React.ReactNode; value: T; options: Option<T>[]; onChange: (v: T) => void; hint?: string; disabled?: boolean }) {
+  const theme = useUiTheme();
+  const seed = useSeed(textOf(props.label) || undefined);
   const sel = (
-    <select className="pk-select" value={props.value} onChange={(e) => props.onChange(e.target.value as T)} title={props.hint}>
-      {props.options.map((o) => (
-        <option key={o.value} value={o.value} title={o.hint}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+    <span className="pk-select-wrap" style={chipVars(seed, theme.edges.chipAmp * 0.7, 0)}>
+      <select className="pk-select" value={props.value} onChange={(e) => props.onChange(e.target.value as T)} title={props.hint} disabled={props.disabled}>
+        {props.options.map((o) => (
+          <option key={o.value} value={o.value} title={o.hint}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <Icon name="chevron-down" className="pk-select-arrow" />
+    </span>
   );
   return props.label ? <Field label={props.label}>{sel}</Field> : sel;
 }
 
 /** A row of chunky choice chips (good for tools, paper types...). */
 export function ChoiceChips<T extends string>(props: { value: T; options: (Option<T> & { icon?: IconName; swatch?: string })[]; onChange: (v: T) => void; columns?: number }) {
+  const theme = useUiTheme();
   return (
-    <div className="pk-chips" style={{ gridTemplateColumns: `repeat(${props.columns ?? 3}, minmax(0,1fr))` }}>
-      {props.options.map((o, i) => (
-        <button
-          key={o.value}
-          type="button"
-          className={`pk-chip ${o.value === props.value ? 'is-active' : ''}`}
-          style={{ ['--i' as string]: i } as React.CSSProperties}
-          title={o.hint}
-          onClick={() => props.onChange(o.value)}
-          aria-pressed={o.value === props.value}
-        >
-          {o.swatch && <span className="pk-chip-swatch" style={{ background: o.swatch }} />}
-          {o.icon && <Icon name={o.icon} />}
-          <span>{o.label}</span>
-        </button>
-      ))}
+    <div className="pk-chips" role="radiogroup" style={{ gridTemplateColumns: `repeat(${props.columns ?? 3}, minmax(0,1fr))` }}>
+      {props.options.map((o, i) => {
+        const seed = strHash(o.value + ':' + i);
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={o.value === props.value}
+            className={`pk-chip ${o.value === props.value ? 'is-active' : ''}`}
+            style={{ ['--i' as string]: i, ...chipVars(seed, theme.edges.chipAmp, 1.4) } as React.CSSProperties}
+            title={o.hint}
+            onClick={() => props.onChange(o.value)}
+          >
+            {o.swatch && <span className="pk-chip-swatch" style={{ background: o.swatch, ['--sw-clip' as string]: chipPolygon(seed + 3, 1.2, false) } as React.CSSProperties} />}
+            {o.icon && <Icon name={o.icon} />}
+            <span className="pk-chip-label">{o.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-export function Toggle(props: { label: React.ReactNode; checked: boolean; onChange: (v: boolean) => void; hint?: string }) {
+export function Toggle(props: { label: React.ReactNode; checked: boolean; onChange: (v: boolean) => void; hint?: string; disabled?: boolean }) {
+  const seed = useSeed(textOf(props.label) || undefined);
+  const r = (i: number) => (hash32(seed, i) - 0.5) * 1.6;
+  // a wobbly hand-drawn box and tick
+  const box = `M${3 + r(1)} ${3.4 + r(2)} C ${8 + r(3)} ${2.6 + r(4)}, ${14 + r(5)} ${3.2 + r(6)}, ${19.2 + r(7)} ${2.8 + r(8)} C ${19.6 + r(9)} ${8 + r(10)}, ${19 + r(11)} ${14 + r(12)}, ${19.4 + r(13)} ${19.3 + r(14)} C ${14 + r(15)} ${19.8 + r(16)}, ${8 + r(17)} ${19 + r(18)}, ${3.1 + r(19)} ${19.5 + r(20)} C ${2.6 + r(21)} ${14 + r(22)}, ${3.4 + r(23)} ${8 + r(24)}, ${2.8 + r(25)} ${3.8 + r(26)}`;
+  const tick = `M${5 + r(30)} ${11.5 + r(31)} L ${9.4 + r(32)} ${16.4 + r(33)} L ${21.5 + r(34)} ${1.6 + r(35)}`;
   return (
-    <label className="pk-toggle" title={props.hint}>
-      <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
-      <span className="pk-toggle-box" />
-      <span>{props.label}</span>
+    <label className={`pk-toggle ${props.checked ? 'is-checked' : ''} ${props.disabled ? 'is-disabled' : ''}`} title={props.hint}>
+      <input type="checkbox" checked={props.checked} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} />
+      <span className="pk-toggle-box" aria-hidden>
+        <svg viewBox="0 0 24 22" width="22" height="20">
+          <path className="pk-toggle-paper" d={box} />
+          <path className="pk-toggle-frame" d={box} />
+          <path className="pk-toggle-tick" d={tick} pathLength={1} />
+        </svg>
+      </span>
+      <span className="pk-toggle-label">{props.label}</span>
     </label>
   );
 }
 
-export function TextInput(props: { value: string; onChange: (v: string) => void; placeholder?: string; onEnter?: () => void; autoFocus?: boolean }) {
+export function TextInput(props: { value: string; onChange: (v: string) => void; placeholder?: string; onEnter?: () => void; autoFocus?: boolean; onBlur?: () => void; className?: string; maxLength?: number; ariaLabel?: string }) {
+  const theme = useUiTheme();
+  const seed = useSeed(props.placeholder || undefined);
   return (
     <input
-      className="pk-input"
+      className={`pk-input ${props.className ?? ''}`}
       value={props.value}
       placeholder={props.placeholder}
       autoFocus={props.autoFocus}
+      maxLength={props.maxLength}
+      aria-label={props.ariaLabel}
+      style={chipVars(seed, theme.edges.chipAmp * 0.6, 0)}
       onChange={(e) => props.onChange(e.target.value)}
+      onBlur={props.onBlur}
       onKeyDown={(e) => e.key === 'Enter' && props.onEnter?.()}
     />
   );
 }
 
 export function TextArea(props: { value: string; onChange: (v: string) => void; rows?: number; placeholder?: string }) {
-  return <textarea className="pk-input pk-textarea" rows={props.rows ?? 3} value={props.value} placeholder={props.placeholder} onChange={(e) => props.onChange(e.target.value)} />;
+  const theme = useUiTheme();
+  const seed = useSeed(props.placeholder || undefined);
+  return (
+    <textarea
+      className="pk-input pk-textarea"
+      rows={props.rows ?? 3}
+      value={props.value}
+      placeholder={props.placeholder}
+      style={chipVars(seed, theme.edges.chipAmp * 0.6, 0)}
+      onChange={(e) => props.onChange(e.target.value)}
+    />
+  );
 }
 
 export const CHRISTMAS_SWATCHES = ['#b3202a', '#d62828', '#7a1c22', '#1f6b3a', '#2a9d3c', '#0f4a22', '#e8b23a', '#c9a227', '#f4efe2', '#ffffff', '#111111', '#2a4d8f', '#7fb3d5', '#ff70a6', '#8d5524', '#5b3a29'];
@@ -181,75 +441,169 @@ export const CHRISTMAS_SWATCHES = ['#b3202a', '#d62828', '#7a1c22', '#1f6b3a', '
 export function ColorSwatch(props: { color: string; onChange: (c: string) => void; swatches?: string[]; label?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const seed = useSeed(props.label || undefined);
+  useLayoutEffect(() => {
+    if (!open || !ref.current) return;
+    const r = ref.current.getBoundingClientRect();
+    const pw = 8 * 24 + 7 * 6 + 28;
+    const ph = 150;
+    let left = r.left;
+    let top = r.bottom + 6;
+    if (left + pw > window.innerWidth - 8) left = Math.max(8, window.innerWidth - 8 - pw);
+    if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
+    setPos({ left, top });
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const off = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (ref.current?.contains(t) || popRef.current?.contains(t)) return;
+      setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
     };
     window.addEventListener('pointerdown', off);
-    return () => window.removeEventListener('pointerdown', off);
+    window.addEventListener('keydown', esc, true);
+    return () => {
+      window.removeEventListener('pointerdown', off);
+      window.removeEventListener('keydown', esc, true);
+    };
   }, [open]);
   return (
     <div className="pk-color" ref={ref}>
-      <button type="button" className="pk-color-btn" style={{ background: props.color }} title={props.label ?? props.color} onClick={() => setOpen(!open)} aria-label={props.label ?? 'Colour'} />
-      {open && (
-        <div className="pk-color-pop">
+      <button
+        type="button"
+        className="pk-color-btn"
+        style={{ ['--swatch' as string]: props.color, ...chipVars(seed, 1.6, 3) } as React.CSSProperties}
+        title={props.label ?? props.color}
+        onClick={() => setOpen(!open)}
+        aria-label={props.label ?? 'Colour'}
+        aria-expanded={open}
+      />
+      {open &&
+        pos &&
+        createPortal(
+        <div className="pk-color-pop" ref={popRef} style={{ left: pos.left, top: pos.top }}>
+          <PaperSheet seed={seed + 5} texture="chip" color="var(--ui-chip)" edges={['cut', 'cut', 'cut', 'cut']} />
           <div className="pk-color-grid">
-            {(props.swatches ?? CHRISTMAS_SWATCHES).map((c) => (
+            {(props.swatches ?? CHRISTMAS_SWATCHES).map((c, i) => (
               <button
                 type="button"
-                key={c}
-                className="pk-color-cell"
-                style={{ background: c }}
+                key={c + i}
+                className={`pk-color-cell ${c.toLowerCase() === props.color.toLowerCase() ? 'is-active' : ''}`}
+                style={{ ['--swatch' as string]: c, ['--chip-clip' as string]: chipPolygon(strHash(c) + i, 1.4, false) } as React.CSSProperties}
                 onClick={() => {
                   props.onChange(c);
                   setOpen(false);
                 }}
                 aria-label={c}
+                title={c}
               />
             ))}
           </div>
-          <input type="color" value={props.color} onChange={(e) => props.onChange(e.target.value)} />
-        </div>
-      )}
+          <label className="pk-color-custom">
+            <span>Mix your own</span>
+            <input type="color" value={props.color} onChange={(e) => props.onChange(e.target.value)} />
+          </label>
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }
 
+/** Relative luminance of a #rgb / #rrggbb colour (null for anything else). */
+function hexLuminance(c: string): number | null {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim());
+  if (!m) return null;
+  const h = m[1].length === 3 ? m[1].replace(/./g, (x) => x + x) : m[1];
+  const ch = [0, 2, 4].map((k) => {
+    const v = parseInt(h.slice(k, k + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+
+/** True when two colours are too close to tell apart (WCAG contrast below `min`). */
+function lowContrast(a: string, b: string, min = 1.6): boolean {
+  const la = hexLuminance(a);
+  const lb = hexLuminance(b);
+  if (la === null || lb === null) return false;
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05) < min;
+}
+
+/** Index-card flags: each tab is a little paper flag; the active one is pulled up and coloured. */
 export function Tabs<T extends string>(props: { tabs: { id: T; label: string; icon?: IconName }[]; active: T; onChange: (id: T) => void }) {
+  const theme = useUiTheme();
   return (
     <div className="pk-tabs" role="tablist">
-      {props.tabs.map((t, i) => (
-        <button
-          key={t.id}
-          role="tab"
-          type="button"
-          aria-selected={t.id === props.active}
-          className={`pk-tab ${t.id === props.active ? 'is-active' : ''}`}
-          style={{ ['--i' as string]: i } as React.CSSProperties}
-          onClick={() => props.onChange(t.id)}
-        >
-          {t.icon && <Icon name={t.icon} />}
-          <span>{t.label}</span>
-        </button>
-      ))}
+      {props.tabs.map((t, i) => {
+        const seed = strHash('tab:' + t.id);
+        let paper = theme.letterPapers[(i + 1) % theme.letterPapers.length];
+        // tabs stick out over the desk: a flag the colour of the desk (black on toner) would vanish
+        if (lowContrast(paper.bg, theme.colors.desk)) {
+          paper = lowContrast(theme.colors.accent, theme.colors.desk) ? { bg: theme.colors.chip, ink: theme.colors.chipInk } : { bg: theme.colors.accent, ink: theme.colors.accentInk };
+        }
+        return (
+          <button
+            key={t.id}
+            role="tab"
+            type="button"
+            aria-selected={t.id === props.active}
+            className={`pk-tab ${t.id === props.active ? 'is-active' : ''}`}
+            style={{ ['--i' as string]: i, ['--tab-paper' as string]: paper.bg, ['--tab-ink' as string]: paper.ink, ...chipVars(seed, theme.edges.chipAmp, 1.6) } as React.CSSProperties}
+            onClick={() => props.onChange(t.id)}
+          >
+            {t.icon && <Icon name={t.icon} />}
+            <span>{t.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-export function Dialog(props: Children & { title: React.ReactNode; onClose: () => void; width?: number | string; footer?: React.ReactNode; className?: string }) {
+// ---------------------------------------------------------------------------
+// Dialog: a sheet taped to the desk
+// ---------------------------------------------------------------------------
+export function Dialog(props: Children & { title: React.ReactNode; onClose: () => void; width?: number | string; footer?: React.ReactNode; className?: string; seed?: string | number; icon?: IconName }) {
+  const theme = useUiTheme();
+  const seedKey = props.seed ?? (textOf(props.title) || undefined);
+  const seed = useSeed(seedKey);
+  const closeRef = useRef(props.onClose);
+  closeRef.current = props.onClose;
+  const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) closeRef.current();
+    };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [props.onClose]);
+  }, []);
+  useEffect(() => {
+    // move focus into the sheet (unless something inside already autofocused)
+    const el = boxRef.current;
+    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+  }, []);
+  const titleText = textOf(props.title);
+  const edges: EdgeSet | 'auto' = theme.edges.main === 'deckle' ? ['deckle', 'deckle', 'deckle', 'deckle'] : 'auto';
   return (
     <div className="pk-dialog-backdrop" onPointerDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div className={`pk-dialog ${props.className ?? ''}`} style={{ width: props.width ?? 560 }} role="dialog" aria-modal="true">
+      <div ref={boxRef} tabIndex={-1} className={`pk-dialog ${props.className ?? ''}`} style={{ width: props.width ?? 560 }} role="dialog" aria-modal="true" aria-label={titleText || undefined}>
+        <PaperSheet seed={seed} edges={edges} color={theme.colors.panelAlt} tape="corners" amp={theme.edges.amp + 1} />
         <header className="pk-dialog-head">
-          <h2 className="pk-dialog-title">{props.title}</h2>
-          <button type="button" className="pk-dialog-close" onClick={props.onClose} aria-label="Close">
-            ×
+          <h2 className="pk-dialog-title">
+            {props.icon && <Icon name={props.icon} />}
+            {typeof props.title === 'string' ? <CutoutTitle text={props.title} variant="strip" /> : props.title}
+          </h2>
+          <button type="button" className="pk-dialog-close" onClick={props.onClose} aria-label="Close" title="Close (Esc)">
+            <Icon name="close" />
           </button>
         </header>
         <div className="pk-dialog-body">{props.children}</div>
@@ -259,19 +613,64 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
   );
 }
 
-/** Heading made of individually cut letters (ransom-note style, themed). */
-export function CutoutTitle(props: { text: string; size?: number; className?: string }) {
+// ---------------------------------------------------------------------------
+// Headings
+// ---------------------------------------------------------------------------
+/**
+ * Heading made of individually cut letters (ransom-note style, themed).
+ * variant 'letters' (default): every letter its own paper chip; 'strip': one cut paper label.
+ */
+export function CutoutTitle(props: { text: string; size?: number; className?: string; variant?: 'letters' | 'strip'; seed?: number }) {
+  const theme = useUiTheme();
+  const base = props.seed ?? strHash(props.text);
+  if (props.variant === 'strip') {
+    const paper = theme.letterPapers[base % theme.letterPapers.length];
+    return (
+      <span
+        className={`pk-cutout-strip ${props.className ?? ''}`}
+        style={{ fontSize: props.size, ['--strip-paper' as string]: 'var(--ui-chip)', ['--strip-ink' as string]: 'var(--ui-chip-ink)', ...chipVars(base, theme.edges.chipAmp + 0.6, 1.2) } as React.CSSProperties}
+        data-paper={paper.bg}
+      >
+        {props.text}
+      </span>
+    );
+  }
+  let li = 0;
   return (
-    <span className={`pk-cutout-title ${props.className ?? ''}`} style={{ fontSize: props.size }} aria-label={props.text}>
-      {[...props.text].map((ch, i) =>
-        ch === ' ' ? (
-          <span key={i} className="pk-cutout-space" />
-        ) : (
-          <span key={i} className="pk-cutout-letter" style={{ ['--i' as string]: i } as React.CSSProperties} aria-hidden>
-            {ch}
-          </span>
-        ),
-      )}
+    <span className={`pk-cutout-title ${props.className ?? ''}`} style={{ fontSize: props.size }} aria-label={props.text} role="img">
+      {props.text.split(' ').map((word, wi) => (
+        <span key={wi} className="pk-cutout-word">
+          {[...word].map((ch) => {
+            const i = li++;
+            const s = hash32(base, i * 3 + 1);
+            const paper = theme.letterPapers[Math.floor(hash32(base, i * 3 + 2) * theme.letterPapers.length)];
+            const font = theme.letterFonts[Math.floor(hash32(base, i * 3 + 3) * theme.letterFonts.length)];
+            const rotDeg = (s - 0.5) * 11;
+            const dy = (hash32(base, i * 7 + 5) - 0.5) * 0.12;
+            const scale = 0.9 + hash32(base, i * 5 + 4) * 0.22;
+            return (
+              <span
+                key={i}
+                className="pk-cutout-letter"
+                aria-hidden
+                style={
+                  {
+                    ['--rot' as string]: `${rotDeg.toFixed(1)}deg`,
+                    ['--dy' as string]: `${dy.toFixed(3)}em`,
+                    ['--lp' as string]: paper.bg,
+                    ['--li' as string]: paper.ink,
+                    ['--chip-clip' as string]: chipPolygon(strHash(props.text) + i * 13, 2.2),
+                    fontFamily: `'${font}', var(--ui-font-title)`,
+                    fontSize: `${scale.toFixed(2)}em`,
+                  } as React.CSSProperties
+                }
+              >
+                {ch}
+              </span>
+            );
+          })}
+        </span>
+      ))}
     </span>
   );
 }
@@ -279,70 +678,33 @@ export function CutoutTitle(props: { text: string; size?: number; className?: st
 export function Spinner(props: { label?: string }) {
   return (
     <span className="pk-spinner" role="status">
-      <span className="pk-spinner-dot" />
+      <Icon name="snowflake" className="pk-spinner-flake" />
       {props.label && <span>{props.label}</span>}
     </span>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Icons (placeholder glyphs; theme agent replaces with cut-paper SVG icons)
+// Small extras (theme agent additions)
 // ---------------------------------------------------------------------------
-export type IconName =
-  | 'select'
-  | 'pan'
-  | 'text'
-  | 'shape'
-  | 'lasso'
-  | 'tape'
-  | 'glue'
-  | 'scissors'
-  | 'knife'
-  | 'torn'
-  | 'flame'
-  | 'fold'
-  | 'pinking'
-  | 'deckle'
-  | 'laser'
-  | 'magic'
-  | 'image'
-  | 'layers'
-  | 'eye'
-  | 'eye-off'
-  | 'lock'
-  | 'unlock'
-  | 'trash'
-  | 'up'
-  | 'down'
-  | 'plus'
-  | 'save'
-  | 'open'
-  | 'export'
-  | 'undo'
-  | 'redo'
-  | 'sparkle'
-  | 'palette'
-  | 'refresh'
-  | 'duplicate'
-  | 'brush'
-  | 'eraser'
-  | 'box'
-  | 'zoom-in'
-  | 'zoom-out'
-  | 'light'
-  | 'book';
 
-const GLYPHS: Record<IconName, string> = {
-  select: '↖', pan: '✋', text: 'A', shape: '★', lasso: '➰', tape: '▭', glue: '💧', scissors: '✂', knife: '🔪', torn: '≈', flame: '🔥',
-  fold: '◩', pinking: '⩘', deckle: '⌇', laser: '⌁', magic: '✨', image: '🖼', layers: '☰', eye: '👁', 'eye-off': '◌', lock: '🔒', unlock: '🔓',
-  trash: '🗑', up: '▲', down: '▼', plus: '+', save: '💾', open: '📂', export: '⇪', undo: '↶', redo: '↷', sparkle: '✦', palette: '🎨',
-  refresh: '↻', duplicate: '⧉', brush: '🖌', eraser: '⌫', box: '▢', 'zoom-in': '+', 'zoom-out': '−', light: '☀', book: '📖',
-};
-
-export function Icon(props: { name: IconName; size?: number }) {
+/** A sticky note block (inline), e.g. for hints inside panels and dialogs. */
+export function StickyNote(props: Children & { className?: string; color?: string; seed?: string | number }) {
+  const seed = useSeed(props.seed ?? (textOf(props.children).slice(0, 40) || undefined));
   return (
-    <span className={`pk-icon pk-icon-${props.name}`} style={{ fontSize: props.size }} aria-hidden>
-      {GLYPHS[props.name]}
-    </span>
+    <div className={`pk-sticky ${props.className ?? ''}`} style={{ ['--note' as string]: props.color ?? 'var(--ui-note)', ['--chip-rot' as string]: `${((hash32(seed, 2) - 0.5) * 2.4).toFixed(2)}deg` } as React.CSSProperties}>
+      <span className="pk-sticky-paper" aria-hidden />
+      <div className="pk-sticky-body">{props.children}</div>
+    </div>
   );
+}
+
+/** Keyboard shortcut label, e.g. <Kbd>Ctrl+S</Kbd>. */
+export function Kbd(props: Children) {
+  return <kbd className="pk-kbd">{props.children}</kbd>;
+}
+
+/** A torn-paper divider line. */
+export function Divider(props: { className?: string }) {
+  return <hr className={`pk-divider ${props.className ?? ''}`} />;
 }
