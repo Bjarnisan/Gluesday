@@ -103,5 +103,7 @@ export interface GluePassApi {
   drawPieceOverlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer): void;
   drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer): void;
   drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer): void;
+  /** Compile/prime the glue programs ahead of the first frame (Renderer.warmUp awaits it). */
+  warmUp?(): Promise<void>;
   dispose(): void;
 }

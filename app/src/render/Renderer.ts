@@ -16,7 +16,7 @@
 import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, RenderLayer } from './contracts';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
-import type { CutToolId, PaperParams, PaperType, PrintModeId, Project } from '../model/types';
+import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, SurfaceKind } from '../model/types';
 import { getPaperSurface, getPaperType } from '../model/papers';
 import { PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { ambientColor, computeLight, effectiveLighting, lightColor, lightNorm } from './light';
@@ -56,6 +56,8 @@ export interface ViewState {
   viewportW: number; // CSS px
   viewportH: number;
   dpr: number;
+  /** Table drawn around the card in the viewport when the project's own table is not shown (follows the UI theme). */
+  desk?: SurfaceKind;
 }
 
 export interface RenderResult {
@@ -174,7 +176,7 @@ export class Renderer {
         (e: unknown) => console.error(`[renderer] ${e instanceof Error ? e.message.split('\n')[0] : e}`, e),
       ),
     );
-    const glueWarm = (this.glue as GluePassApi & { warmUp?: () => Promise<void> }).warmUp?.();
+    const glueWarm = this.glue.warmUp?.();
     if (glueWarm)
       jobs.push(
         glueWarm.then(
@@ -353,7 +355,7 @@ export class Renderer {
       .f('u_vp', W, H)
       .f('u_cardSize', widthPx, heightPx)
       .f('u_pxPerMm', dpi / 25.4)
-      .i('u_desk', showTable ? SURFACE_ID[project.background.surface] ?? 1 : 2)
+      .i('u_desk', showTable ? SURFACE_ID[project.background.surface] ?? 1 : SURFACE_ID[view.desk ?? 'cutting-mat'] ?? 2)
       .f('u_deskDim', showTable ? 0.8 : 0.82)
       .f('u_cardShadow', showTable ? 0 : 1)
       .f('u_shadowDir', -L[0] / ll, -L[1] / ll);

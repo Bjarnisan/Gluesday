@@ -7,7 +7,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Coloured,_textured_craft_card.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/Coloured%2C_textured_craft_card.jpg/1280px-Coloured%2C_textured_craft_card.jpg",
     "license": "CC BY-SA 3.0",
-    "author": "MichaelMaggs"
+    "author": "MichaelMaggs",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Studio photo of fanned real card sheets on black; at 100% the mottling, fibre grain and soft edge shadows are physical."
   },
   {
     "file": "craft-desk__cutting-mat-closeup__commons.jpg",
@@ -17,7 +20,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Cutting_mat.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Cutting_mat.jpg/1280px-Cutting_mat.jpg",
     "license": "CC BY 2.0",
-    "author": "Lenore Edman"
+    "author": "Lenore Edman",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Flickr camera photo of a real mat with fabric piece, loose threads, uneven light and slight perspective."
   },
   {
     "file": "craft-desk__kraft-paper-tileable__commons.png",
@@ -27,7 +33,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Kraft_tileable_1024x1024.png",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Kraft_tileable_1024x1024.png/1280px-Kraft_tileable_1024x1024.png",
     "license": "Public domain",
-    "author": "Coyau"
+    "author": "Coyau",
+    "capture": "scan",
+    "realism_use": "mood-only",
+    "capture_note": "Seamless texture 'own work, created with GIMP' (no capture source stated); micro-detail (ribbing, rare specks) looks like real scanned kraft, but it was edited to tile and repeats every 384 px, so it is not reliable ground truth."
   },
   {
     "file": "craft-desk__rotary-mat-ruler-cutters__commons.jpg",
@@ -37,7 +46,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Rotary_Mat,_Ruler_and_Cutters.JPG",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Rotary_Mat%2C_Ruler_and_Cutters.JPG/1280px-Rotary_Mat%2C_Ruler_and_Cutters.JPG",
     "license": "CC BY-SA 3.0",
-    "author": "CWalley"
+    "author": "CWalley",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Snapshot of real worn mat, Fiskars/Olfa cutters and quilting ruler with real scuffs, perspective and uneven light."
   },
   {
     "file": "craft-desk__spiral-binding-punched-holes__commons.jpg",
@@ -47,7 +59,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Coil_binding.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Coil_binding.jpg/1280px-Coil_binding.jpg",
     "license": "CC BY-SA 3.0",
-    "author": "User:Limoca"
+    "author": "User:Limoca",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Phone macro of a real notebook coil with shallow depth of field, handwriting and feathered punched holes."
   },
   {
     "file": "craft-desk__brass-paper-fasteners__commons.jpg",
@@ -57,7 +72,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:35_mm_1980s_brass_paper_fasteners_by_Swedish_company_SHF_Svenska_Haeftstiftsfabriken.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/35_mm_1980s_brass_paper_fasteners_by_Swedish_company_SHF_Svenska_Haeftstiftsfabriken.jpg/1280px-35_mm_1980s_brass_paper_fasteners_by_Swedish_company_SHF_Svenska_Haeftstiftsfabriken.jpg",
     "license": "CC BY 4.0",
-    "author": "R. Henrik Nilsson"
+    "author": "R. Henrik Nilsson",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Outdoor photo of a real box and brads on stone with sunlight, bokeh foliage and a torn fibrous flap."
   },
   {
     "file": "css-svg__technique-swatches__own-render.png",
@@ -67,7 +85,10 @@
     "source_page": "local: scratchpad demo css-svg-techniques.html (own work, see NOTES.md section 1c)",
     "image_url": "local render",
     "license": "Own work (project internal)",
-    "author": "ChristmasCardCreator research agent"
+    "author": "ChristmasCardCreator research agent",
+    "capture": "render",
+    "realism_use": "mood-only",
+    "capture_note": "Project's own headless-Edge render of CSS/SVG paper effects (filter-generated edges, monospace captions); synthetic, not real paper."
   },
   {
     "file": "holiday__paper-snowflakes-white-gold__commons.jpg",
@@ -77,7 +98,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Paper_snowflakes.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Paper_snowflakes.jpg/1280px-Paper_snowflakes.jpg",
     "license": "CC BY-SA 4.0",
-    "author": "Annatsach"
+    "author": "Annatsach",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Overhead camera photo of real cut snowflakes on black with fold creases, crinkled foil and small contact shadows at 100%."
   },
   {
     "file": "holiday__hand-cut-snowflakes-amateur__commons.jpg",
@@ -87,7 +111,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:PaperSnowflakesExample.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/PaperSnowflakesExample.jpg/1280px-PaperSnowflakesExample.jpg",
     "license": "CC BY-SA 3.0",
-    "author": "IlexSythe"
+    "author": "IlexSythe",
+    "capture": "scan",
+    "realism_use": "ground-truth",
+    "capture_note": "Flatbed scan (titled as such): flat shadowless light, scanner colour cast and grain, real wobbly cuts and creases."
   },
   {
     "file": "holiday__paper-doily-lace-edge__commons.jpg",
@@ -97,7 +124,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Cookies_on_a_doily.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Cookies_on_a_doily.jpg/1280px-Cookies_on_a_doily.jpg",
     "license": "CC0",
-    "author": "Unknown author (CC0 on Wikimedia Commons)"
+    "author": "Unknown author (CC0 on Wikimedia Commons)",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of cookies on a real paper doily over crochet cloth, with natural light and embossed relief."
   },
   {
     "file": "icon__box-cutter-white-bg__commons.jpg",
@@ -107,7 +137,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Box-cutter.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Box-cutter.jpg/1920px-Box-cutter.jpg",
     "license": "Public domain",
-    "author": "Evan-Amos"
+    "author": "Evan-Amos",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Evan-Amos studio product photo on white; at 100% shows scratches, mould marks and real specular reflections."
   },
   {
     "file": "icon__craft-knife-olfa__commons.jpg",
@@ -117,7 +150,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Craft_Knife_-_OLFA.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Craft_Knife_-_OLFA.jpg/1920px-Craft_Knife_-_OLFA.jpg",
     "license": "CC BY-SA 4.0",
-    "author": "Quercus acuta"
+    "author": "Quercus acuta",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of two real knives on wood grain with natural reflections and wear."
   },
   {
     "file": "icon__glue-stick-in-action__commons.jpg",
@@ -127,7 +163,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Elmer%27s_Office_Glue_Stick_in_action.JPG",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Elmer%27s_Office_Glue_Stick_in_action.JPG/1920px-Elmer%27s_Office_Glue_Stick_in_action.JPG",
     "license": "CC BY-SA 3.0",
-    "author": "Mk2010"
+    "author": "Mk2010",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of a glue stick in use on real card with wet sheen and crumbs."
   },
   {
     "file": "icon__hole-punch-blue__commons.jpg",
@@ -137,7 +176,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Blue_punch_1.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Blue_punch_1.jpg/1920px-Blue_punch_1.jpg",
     "license": "CC0",
-    "author": "Douglaspperkins"
+    "author": "Douglaspperkins",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of a real desk punch on a grey background with soft real shadows and paint texture."
   },
   {
     "file": "icon__kids-safety-scissors__commons.jpg",
@@ -147,7 +189,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Pair_of_scissors_on_white_background.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Pair_of_scissors_on_white_background.jpg/1920px-Pair_of_scissors_on_white_background.jpg",
     "license": "CC BY-SA 4.0",
-    "author": "Help e choose"
+    "author": "Help e choose",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Phone photo of real scissors on a white surface with noise, uneven light and dust specks."
   },
   {
     "file": "icon__match-striking__commons.jpg",
@@ -157,7 +202,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Matches_lighting.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/Matches_lighting.jpg/1280px-Matches_lighting.jpg",
     "license": "CC BY-SA 2.0",
-    "author": "Emilio Kuffer (Emilio Küffer)"
+    "author": "Emilio Kuffer (Emilio Küffer)",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Flickr macro photo (Nikon D90, two flashes, Lightroom per Commons EXIF) of real burning matches; no composite indicated."
   },
   {
     "file": "icon__pinking-shears-zigzag-edge__commons.jpg",
@@ -167,7 +215,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:William_Whiteley_%26_Sons_Pinking_Shears.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/William_Whiteley_%26_Sons_Pinking_Shears.jpg/1280px-William_Whiteley_%26_Sons_Pinking_Shears.jpg",
     "license": "CC BY-SA 4.0",
-    "author": "Williamwhiteley1760"
+    "author": "Williamwhiteley1760",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Maker's product shot, but at 100% the woven cloth fibres, depth of field and environment reflections in the steel are photographic."
   },
   {
     "file": "icon__pva-glue-in-use__commons.jpg",
@@ -177,7 +228,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Using_glue_PVA.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Using_glue_PVA.jpg/1280px-Using_glue_PVA.jpg",
     "license": "Public domain",
-    "author": "Yanachka"
+    "author": "Yanachka",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of a real collage in progress on newspapers with glue, brush and scissors."
   },
   {
     "file": "icon__school-glue-bottle__commons.jpg",
@@ -187,7 +241,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:School_glue.JPG",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5d/School_glue.JPG/1280px-School_glue.JPG",
     "license": "CC BY-SA 3.0",
-    "author": "Mk2010"
+    "author": "Mk2010",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of a real glue bottle with a crusted nozzle and a bookshelf in the dark background."
   },
   {
     "file": "icon__scissors-small-blue__commons.jpg",
@@ -197,7 +254,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Small_pair_of_blue_scissors.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Small_pair_of_blue_scissors.jpg/1920px-Small_pair_of_blue_scissors.jpg",
     "license": "CC BY-SA 3.0",
-    "author": "ZooFari"
+    "author": "ZooFari",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Photo on white backdrop; at 100% shows moulding marks, scuffs and a real soft shadow (slightly soft/upscaled)."
   },
   {
     "file": "icon__tape-clear-rolls__commons.jpg",
@@ -207,7 +267,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Adhesive_tapes_clear.JPG",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Adhesive_tapes_clear.JPG/1920px-Adhesive_tapes_clear.JPG",
     "license": "Public domain",
-    "author": "BarberJP"
+    "author": "BarberJP",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of a real dispenser with real refraction, dust and a soft shadow on grey."
   },
   {
     "file": "icon__tape-rolls-assorted__commons.jpg",
@@ -217,7 +280,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Differenty_types_of_tape.JPG",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/Differenty_types_of_tape.JPG/1920px-Differenty_types_of_tape.JPG",
     "license": "CC BY-SA 3.0",
-    "author": "Jstapko"
+    "author": "Jstapko",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Snapshot of real tape rolls on a speckled floor under flash/indoor light."
   },
   {
     "file": "icon__xacto-knife-white-bg__commons.jpg",
@@ -227,7 +293,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:X-Acto-knife.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/X-Acto-knife.jpg/1920px-X-Acto-knife.jpg",
     "license": "Public domain",
-    "author": "Evan-Amos"
+    "author": "Evan-Amos",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Evan-Amos studio product photo; at 100% the knurling, stamped blade text and reflections are real, background cleaned to white."
   },
   {
     "file": "label__dymo-tape-message__commons.jpg",
@@ -237,7 +306,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Dymo_tape_message.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Dymo_tape_message.jpg/1280px-Dymo_tape_message.jpg",
     "license": "CC BY 2.0",
-    "author": "Nate Grigg"
+    "author": "Nate Grigg",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Flickr photo of real aged embossed labels on a gas-pump panel with dirt and scuffs."
   },
   {
     "file": "label__embossing-labeler-vintage__commons.jpg",
@@ -247,7 +319,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Schriftpr%C3%A4ger1.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/Schriftpr%C3%A4ger1.jpg/1280px-Schriftpr%C3%A4ger1.jpg",
     "license": "Public domain",
-    "author": "Gmhofmann at German Wikipedia"
+    "author": "Gmhofmann at German Wikipedia",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of a real vintage embosser with natural window light and soft shadows."
   },
   {
     "file": "label__hole-reinforcement-rings__commons.jpg",
@@ -257,7 +332,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Lochverst%C3%A4rkungsringe_gummiert.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Lochverst%C3%A4rkungsringe_gummiert.jpg/1280px-Lochverst%C3%A4rkungsringe_gummiert.jpg",
     "license": "CC BY-SA 4.0",
-    "author": "Datenralfi"
+    "author": "Datenralfi",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Phone photo of a real torn vintage box with fibrous card core and curled rings."
   },
   {
     "file": "label__japanese-paper-tags__commons.jpg",
@@ -267,7 +345,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:%E8%8D%B7%E6%9C%AD_-_paper_tags_(6882913383).jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e0/%E8%8D%B7%E6%9C%AD_-_paper_tags_%286882913383%29.jpg/1280px-%E8%8D%B7%E6%9C%AD_-_paper_tags_%286882913383%29.jpg",
     "license": "CC BY-SA 2.0",
-    "author": "karitsu"
+    "author": "karitsu",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Flickr phone photo of real manila tags with string, handwritten sticker and uneven light."
   },
   {
     "file": "paper-proto__hand-cut-game-tokens__commons.jpg",
@@ -277,7 +358,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Diamond_Trust_of_London_-_Paper_Prototype_zoom.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Diamond_Trust_of_London_-_Paper_Prototype_zoom.jpg/1920px-Diamond_Trust_of_London_-_Paper_Prototype_zoom.jpg",
     "license": "Public domain",
-    "author": "Jason Rohrer"
+    "author": "Jason Rohrer",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Low-angle camera photo with shallow depth of field, chickpeas, Go stones and real cut tokens."
   },
   {
     "file": "paper-proto__sticky-note-ui-mockup__commons.jpg",
@@ -287,7 +371,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:2018WDSprint_paper.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/2018WDSprint_paper.jpg/1920px-2018WDSprint_paper.jpg",
     "license": "CC BY-SA 4.0",
-    "author": "Jan Dittrich (WMDE)"
+    "author": "Jan Dittrich (WMDE)",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Overhead camera photo of real sticky notes on paper on a desk with a pen and a laptop edge."
   },
   {
     "file": "scrapbook__page-layered__commons.jpg",
@@ -297,7 +384,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:AL_Scrapbook_Page.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/AL_Scrapbook_Page.jpg/1280px-AL_Scrapbook_Page.jpg",
     "license": "CC BY 2.0",
-    "author": "Alanna George from Munith, USA"
+    "author": "Alanna George from Munith, USA",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Commons EXIF: Nikon D80 photo (Photoshop edit) of a physical page made for a 2009 Hampton Arts catalog; real flocking, grosgrain and paper grain at 100%."
   },
   {
     "file": "scrapbook__valentine-makers-cut-paper__met.jpg",
@@ -307,7 +397,10 @@
     "source_page": "https://www.metmuseum.org/art/collection/search/894304",
     "image_url": "https://images.metmuseum.org/CRDImages/dp/original/DP-27079-001.jpg",
     "license": "CC0 (Met Open Access, public domain)",
-    "author": "Anonymous, British, 19th century"
+    "author": "Anonymous, British, 19th century",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Met museum copy-stand photograph (flat, scan-like light; page block and edges visible) of a real 19th-c. page with fibres and glue stains."
   },
   {
     "file": "scrapbook__victorian-ephemera-album-spread__met.jpg",
@@ -317,7 +410,10 @@
     "source_page": "https://www.metmuseum.org/art/collection/search/16418",
     "image_url": "https://images.metmuseum.org/CRDImages/ad/original/DP-36640-001_spread.jpg",
     "license": "CC0 (Met Open Access, public domain)",
-    "author": "John Singer Sargent"
+    "author": "John Singer Sargent",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Met museum photograph of a real open album on grey; aged paper, pencil sketches and page-edge wear at 100%."
   },
   {
     "file": "sticky__message-wall-many-colours__commons.jpg",
@@ -327,7 +423,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Sticky_Notes_2.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/Sticky_Notes_2.jpg/1280px-Sticky_Notes_2.jpg",
     "license": "CC BY-SA 3.0",
-    "author": "ProjectManhattan"
+    "author": "ProjectManhattan",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of a real wall of handwritten notes with noise and uneven light."
   },
   {
     "file": "sticky__note-hung-with-washi-tape__commons.jpg",
@@ -337,7 +436,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Structured_Data_on_Commons_data_modelling_session_at_the_Wikimania_2019_Hackathon_-_post_it_notes_01.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/Structured_Data_on_Commons_data_modelling_session_at_the_Wikimania_2019_Hackathon_-_post_it_notes_01.jpg/1280px-Structured_Data_on_Commons_data_modelling_session_at_the_Wikimania_2019_Hackathon_-_post_it_notes_01.jpg",
     "license": "CC BY-SA 4.0",
-    "author": "Sandra Fauconnier"
+    "author": "Sandra Fauconnier",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of a real note taped to a textured wall, with a natural soft shadow."
   },
   {
     "file": "sticky__stack-of-four__commons.jpg",
@@ -347,7 +449,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Stack_of_four_sticky_notes.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Stack_of_four_sticky_notes.jpg/1280px-Stack_of_four_sticky_notes.jpg",
     "license": "CC BY-SA 2.0",
-    "author": "J.P. C."
+    "author": "J.P. C.",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Flash snapshot of a real note cube on a wood desk with sensor noise and real edge stacking."
   },
   {
     "file": "tape-deco__masking-tape-crepe-roll__commons.jpg",
@@ -357,7 +462,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Malerkrepp.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Malerkrepp.jpg/1920px-Malerkrepp.jpg",
     "license": "CC BY-SA 3.0",
-    "author": "Neitram"
+    "author": "Neitram",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of a real tape roll on floor tiles with visible crepe texture and a natural shadow."
   },
   {
     "file": "tape-deco__masking-tape-peeling-lift__commons.jpg",
@@ -367,7 +475,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Masking_tape_on_canvas.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Masking_tape_on_canvas.jpg/1920px-Masking_tape_on_canvas.jpg",
     "license": "CC BY 2.0",
-    "author": "Ann"
+    "author": "Ann",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of a hand peeling real tape off a painted canvas (canvas weave, paint bleed)."
   },
   {
     "file": "tape-deco__washi-taped-badge__commons.jpg",
@@ -377,7 +488,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Wiki_washi_tape_on_a_conference_badge.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/Wiki_washi_tape_on_a_conference_badge.jpg/1920px-Wiki_washi_tape_on_a_conference_badge.jpg",
     "license": "CC BY 4.0",
-    "author": "DrThneed"
+    "author": "DrThneed",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Phone photo of a real badge and washi roll on a speckled desk; real translucency and gloss at 100%."
   },
   {
     "file": "tape-deco__washi-tape-presentation__commons.jpg",
@@ -387,7 +501,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Pr%C3%A9sentation_Washi_Tape.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/da/Pr%C3%A9sentation_Washi_Tape.jpg/1920px-Pr%C3%A9sentation_Washi_Tape.jpg",
     "license": "CC BY-SA 4.0",
-    "author": "Emile contributor"
+    "author": "Emile contributor",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Clean product-style photo on white, but at 100% the glitter, paper fibres and soft depth of field are photographic."
   },
   {
     "file": "texture__cardboard-edge-stack__commons.jpg",
@@ -397,7 +514,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Cardboard_All_Flutes.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fb/Cardboard_All_Flutes.jpg/1280px-Cardboard_All_Flutes.jpg",
     "license": "CC BY-SA 3.0",
-    "author": "Hohum (Wikimedia Commons uploader)"
+    "author": "Hohum (Wikimedia Commons uploader)",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Studio photo of real board samples on a grey seamless with real flute edges and shadows."
   },
   {
     "file": "texture__corrugated-cardboard-torn__commons.jpg",
@@ -407,7 +527,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Corrugated_Cardboard.JPG",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/Corrugated_Cardboard.JPG/1280px-Corrugated_Cardboard.JPG",
     "license": "CC BY-SA 3.0",
-    "author": "Richard Wheeler (Zephyris)"
+    "author": "Richard Wheeler (Zephyris)",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Macro camera photo of real torn cardboard with fibrous plies and natural light falloff."
   },
   {
     "file": "texture__felt-board-staples-scraps__commons.jpg",
@@ -417,7 +540,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Close-up_of_bulletin_board_with_many_staples_(--wiki70).jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Close-up_of_bulletin_board_with_many_staples_%28--wiki70%29.jpg/1280px-Close-up_of_bulletin_board_with_many_staples_%28--wiki70%29.jpg",
     "license": "CC BY-SA 4.0",
-    "author": "Easysayg"
+    "author": "Easysayg",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Top-down photo of a real felt board with staples and paper scraps casting small real shadows (contrast and saturation look boosted)."
   },
   {
     "file": "texture__torn-poster-layers__commons.jpg",
@@ -427,7 +553,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Barcelona_-_Torn_Posters_by_the_Sea.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/Barcelona_-_Torn_Posters_by_the_Sea.jpg/1920px-Barcelona_-_Torn_Posters_by_the_Sea.jpg",
     "license": "CC0",
-    "author": "Whythealgarve"
+    "author": "Whythealgarve",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Canon PowerShot G6 street photo (2005) re-edited in GIMP; real torn layers, but heavy sharpening and saturation exaggerate micro-texture and colour."
   },
   {
     "file": "texture__torn-wrinkled-paper__commons.jpg",
@@ -437,7 +566,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Torn_Ripped_Wrinkled_Damaged_Paper_Free_High_Resolution_Texture_Creative_Commons_(8077074905).jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Torn_Ripped_Wrinkled_Damaged_Paper_Free_High_Resolution_Texture_Creative_Commons_%288077074905%29.jpg/1280px-Torn_Ripped_Wrinkled_Damaged_Paper_Free_High_Resolution_Texture_Creative_Commons_%288077074905%29.jpg",
     "license": "CC BY 2.0",
-    "author": "Pink Sherbet Photography from Utah, USA"
+    "author": "Pink Sherbet Photography from Utah, USA",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of real crumpled torn paper over wood, with hard side-light shadows and fibrous rims at 100%."
   },
   {
     "file": "ui-theme__six-theme-concept-boards__own-render.png",
@@ -447,6 +579,9 @@
     "source_page": "local: scratchpad demo ui-themes.html (own work, see NOTES.md section 7)",
     "image_url": "local render",
     "license": "Own work (project internal)",
-    "author": "ChristmasCardCreator research agent"
+    "author": "ChristmasCardCreator research agent",
+    "capture": "screenshot",
+    "realism_use": "mood-only",
+    "capture_note": "Project's own headless-Edge capture of an HTML/CSS UI concept page (web fonts, CSS shapes); synthetic UI mockup, not a photo."
   }
 ]
