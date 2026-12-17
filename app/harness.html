@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Render harness</title>
+    <style>
+      html, body { margin: 0; background: #444; }
+      #out { display: block; }
+      #log { position: fixed; bottom: 0; left: 0; right: 0; color: #fff; font: 12px monospace; white-space: pre; max-height: 30vh; overflow: auto; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="log"></div>
+    <script type="module" src="/src/harness/main.ts"></script>
+  </body>
+</html>
