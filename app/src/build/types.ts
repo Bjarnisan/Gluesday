@@ -1,0 +1,135 @@
+/**
+ * CONTRACTS between the piece builder (CPU) and the renderer (GPU).
+ *
+ * Pipeline per layer:
+ *   layer --(sources: image mask / lettering / shapes)--> PieceSource[]
+ *         --(cut: tool + skill)--> CutResult
+ *         --(rasterize: SDF fields + albedo + glue map)--> BuiltPiece
+ *   BuiltLayer = all pieces of a layer --> Renderer
+ *
+ * COORDINATES: "build px" = canvas px at the layer's build scale (1 build px == 1 canvas px
+ * on the card when transform.scale == buildScale). Piece rects are relative to the layer
+ * centre, in build px. Physical sizes convert with pxPerMm (canvas px per mm) directly,
+ * because a 2 mm margin is 2 mm on the card no matter how large the photo was printed.
+ */
+import type { ID, Layer, PaperType, PieceLook, Project, ProjectStyle, RGB, Vec2 } from '../model/types';
+
+/** Single channel 8-bit raster (0..255). */
+export interface Raster {
+  width: number;
+  height: number;
+  data: Uint8Array;
+}
+
+/** RGBA 8-bit image (same layout as ImageData). */
+export interface RGBAImage {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+}
+
+/** Closed polygon ring, no repeated closing point. Fill rule for ring sets is even-odd. */
+export type Ring = Vec2[];
+
+export type FillSpec =
+  /** A picture printed on the paper; drawn with ctx.drawImage(image, sx,sy,sw,sh, dx,dy,dw,dh) in mask px. */
+  | { kind: 'image'; image: CanvasImageSource; sx: number; sy: number; sw: number; sh: number; dx: number; dy: number; dw: number; dh: number }
+  /** Unprinted coloured paper. */
+  | { kind: 'color'; color: RGB }
+  /** Paper with something printed on it, drawn procedurally (ransom-note letters, newspaper text...). */
+  | { kind: 'printed'; paperColor: RGB; draw: (ctx: OffscreenCanvasRenderingContext2D, width: number, height: number) => void };
+
+/** Something to be cut out, before cutting. */
+export interface PieceSource {
+  /** Stable identity within the layer ('main', 'g3', 'chip3'...). */
+  key: string;
+  /** Subject mask in mask px (= build px). 255 = subject. The cut adds margin around it. */
+  mask: Raster;
+  /** Exact outline of the subject in mask px, if known (glyphs, shapes). Lets cut tools skip contour tracing. */
+  outline?: Ring[];
+  /** Layer-local build px of mask pixel (0,0). */
+  originX: number;
+  originY: number;
+  fill: FillSpec;
+  look: PieceLook;
+  /** Extra elevation relative to the layer (e.g. a letter raised above its backing chip). mm. */
+  elevationMm: number;
+  /** Override of look.cut.marginMm (e.g. lettering usually 0). */
+  marginMm?: number;
+  seed: number;
+}
+
+/** Output of a cut tool, in the same mask px coordinates as the source (may extend outside the mask bounds). */
+export interface CutResult {
+  /** Paper that remains, as even-odd rings (outer boundaries + holes). */
+  rings: Ring[];
+  /** Thin slits cut into the paper (knife overcuts, scissor snips): polylines with width. */
+  slits: { points: Vec2[]; widthPx: number }[];
+  /** Fold creases (folded tool / dog-ears): segments with strength 0..1. */
+  creases: { a: Vec2; b: Vec2; strength: number }[];
+  /** Folded-over flaps showing the back side of the paper (already mirrored into place). */
+  flaps: Ring[];
+  /** Optional per-tool data for the rasterizer (e.g. burn char width noise seed). */
+  meta?: Record<string, number>;
+}
+
+/** GPU-ready piece. */
+export interface BuiltPiece {
+  key: string;
+  /** Texture rect, layer-local build px (top-left), including padding. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Padding (px) around the cut outline inside the rect, for shadows / fibres / glue. */
+  pad: number;
+  /**
+   * RGBA8 printed surface. rgb = print content incl. margin fill (unprinted paper = paper colour),
+   * a = 255 inside the original subject, 0 in the margin and outside (lets shaders treat margins).
+   */
+  albedo: RGBAImage;
+  /**
+   * Float32 RGBA per pixel:
+   *  R = signed distance to the cut edge in px (+ inside paper, - outside), clamped to +/- pad
+   *  G = flap mask 0..1 (back side of the paper is showing: dog-ears / folded flaps)
+   *  B = crease / slit darkness 0..1 (fold lines, overcut slits)
+   *  A = lift 0..1 (how far this part of the paper is lifted off the surface: unglued corners, curl)
+   */
+  fields: Float32Array;
+  /**
+   * RGBA8 glue map or null (same size as the rect):
+   *  R = adhesive under the piece, G = visible glue on the surface below (smear/overspray),
+   *  B = bead / blob height, A = glitter / sparkle mask.
+   */
+  glue: Uint8ClampedArray | null;
+  look: PieceLook;
+  paper: PaperType;
+  /** Elevation relative to the layer (mm). */
+  elevationMm: number;
+  /** Cut outline in layer-local build px (hit testing, outline overlay). */
+  rings: Ring[];
+  seed: number;
+  /** Changes whenever any pixel content changes (texture cache key). */
+  version: string;
+}
+
+export interface BuiltLayer {
+  layerId: ID;
+  /** transform.scale the pieces were rasterised at. Renderer scales by transform.scale / buildScale. */
+  buildScale: number;
+  pieces: BuiltPiece[];
+  version: string;
+}
+
+/** Context handed to source generators (lettering, shapes, image masks). */
+export interface SourceContext {
+  project: Project;
+  style: ProjectStyle;
+  /** Canvas px per mm. */
+  pxPerMm: number;
+  /** Build scale (layer transform.scale at build time). */
+  buildScale: number;
+  look: PieceLook;
+}
+
+export type SourceGenerator<L extends Layer> = (layer: L, ctx: SourceContext) => Promise<PieceSource[]> | PieceSource[];

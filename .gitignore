@@ -1,0 +1,16 @@
+node_modules/
+app/dist/
+tools/
+backend/.venv/
+backend/models/
+backend/__pycache__/
+backend/**/__pycache__/
+backend/pip-install.log
+*.log
+projects/*.xmascard
+# reference photos are large binaries; notes/manifests are tracked
+references/**/*.jpg
+references/**/*.jpeg
+references/**/*.png
+references/**/*.webp
+references/**/*.gif
