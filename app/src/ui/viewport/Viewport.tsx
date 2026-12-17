@@ -13,7 +13,7 @@ import { useStore, type AppState } from '../../state/store';
 import { engine, layerMatrix } from '../../engine/Engine';
 import { mat3Apply, mat3Invert } from '../../render/glkit';
 import type { ViewState } from '../../render/Renderer';
-import type { GlueLayer, GlueTypeId, ID, Layer, ShapeKind, TapeKind, Vec2 } from '../../model/types';
+import type { GlueLayer, GlueTypeId, ID, Layer, ShapeKind, SurfaceKind, TapeKind, Vec2 } from '../../model/types';
 import { getGlueType } from '../../model/glues';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
 import { mmToPx, pxToMm } from '../../model/units';
@@ -169,12 +169,9 @@ export function Viewport() {
   useEffect(() => engine.setProject(project), [project]);
   useEffect(() => engine.setView({ zoom, panX, panY }), [zoom, panX, panY]);
   // the table around the card follows the UI theme (render reads ViewState.desk when the card's own
-  // surface is not shown; an older renderer ignores it and keeps the cutting mat)
+  // surface is not shown)
   const themeId = useStore((s) => s.ui.theme);
-  useEffect(() => {
-    const v: Partial<ViewState> & { desk?: string } = { desk: viewportDesk(themeId) };
-    engine.setView(v);
-  }, [themeId]);
+  useEffect(() => engine.setView({ desk: viewportDesk(themeId) }), [themeId]);
 
   // Fit the card when a project is loaded / created or the card size changes.
   const { widthPx, heightPx } = project.canvas;
@@ -839,7 +836,7 @@ export function Viewport() {
  * Table drawn around the card in the viewport, per UI theme (a render SurfaceKind; the theme's own
  * CSS desk texture is used around the panels). Kraft and construction keep the green cutting mat.
  */
-const VIEWPORT_DESK: Record<string, string> = {
+const VIEWPORT_DESK: Record<string, SurfaceKind> = {
   kraft: 'cutting-mat',
   construction: 'cutting-mat',
   newsprint: 'none',
@@ -847,7 +844,7 @@ const VIEWPORT_DESK: Record<string, string> = {
   midnight: 'felt',
   corkboard: 'kraft-desk',
 };
-function viewportDesk(themeId: string): string {
+function viewportDesk(themeId: string): SurfaceKind {
   return VIEWPORT_DESK[themeId] ?? 'cutting-mat';
 }
 

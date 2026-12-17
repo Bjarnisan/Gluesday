@@ -4,6 +4,7 @@
  * OWNER: panels/viewport agent.
  */
 import { engine, layerMatrix } from '../../engine/Engine';
+import { tapeLocalBox } from '../../engine/layerGeometry';
 import { isPieceLayer } from '../../build/builder';
 import { mat3Apply, mat3Invert, type Mat3 } from '../../render/glkit';
 import type { BuiltLayer } from '../../build/types';
@@ -33,11 +34,9 @@ export interface Box {
 const apply = (m: Mat3, p: Vec2): Vec2 => mat3Apply(m, p[0], p[1]);
 
 function tapeLocal(p: Project, l: TapeLayer): { box: Box; m: Mat3 } {
-  const k = pxPerMm(p.canvas.dpi);
-  const s = l.transform.scale || 1;
-  const hw = (l.lengthMm * k) / 2 / s;
-  const hh = (l.widthMm * k) / 2 / s;
-  return { box: { x0: -hw, y0: -hh, x1: hw, y1: hh }, m: layerMatrix(l, null) };
+  // layerMatrix already applies transform.scale: the local box is the tape's unscaled size,
+  // the same as Engine.hitTest/layerBounds and the renderer (engine/layerGeometry.ts)
+  return { box: tapeLocalBox(l, pxPerMm(p.canvas.dpi)), m: layerMatrix(l, null) };
 }
 
 function glueLocal(p: Project, l: GlueLayer): { box: Box; m: Mat3 } | null {

@@ -7,7 +7,10 @@
     "source_page": "https://www.flickr.com/photos/19779889@N00/55694426110/",
     "image_url": "https://live.staticflickr.com/65535/55694426110_aa05a65cae_b.jpg",
     "license": "CC BY-NC-SA 4.0",
-    "author": "arbyreed"
+    "author": "arbyreed",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera macro with shallow depth of field, frayed lurex threads, real mesh translucency and sensor noise."
   },
   {
     "file": "card__collage-strip-trees__flickr.jpg",
@@ -17,7 +20,10 @@
     "source_page": "https://www.flickr.com/photos/laurenmanning/3193813697/",
     "image_url": "https://live.staticflickr.com/3124/3193813697_6e482db52a_b.jpg",
     "license": "CC BY 2.0",
-    "author": "Lauren Manning"
+    "author": "Lauren Manning",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Raking-sunlight camera shot with shallow DOF and real cast shadows (white surround blown out in editing). The triangles are acrylic over paper, not paper."
   },
   {
     "file": "card__homemade-christmas-cards__commons.jpg",
@@ -27,7 +33,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Homemade_christmas_cards.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/Homemade_christmas_cards.jpg/1920px-Homemade_christmas_cards.jpg",
     "license": "CC BY 4.0",
-    "author": "DrThneed"
+    "author": "DrThneed",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Phone photo of about 20 real cards on a wood table, with perspective, room background and uneven light."
   },
   {
     "file": "card__striped-christmas-card__flickr.jpg",
@@ -37,7 +46,10 @@
     "source_page": "https://www.flickr.com/photos/divadea/2778485013/",
     "image_url": "https://live.staticflickr.com/3272/2778485013_0031c604be_b.jpg",
     "license": "CC BY-NC-SA 2.0",
-    "author": "divadea"
+    "author": "divadea",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Frontal, flat-lit capture of the maker's real handmade card (paper tooth, emboss sparkle, edge shadows). No EXIF on Flickr; it may be a flatbed scan, so only the capture method is uncertain."
   },
   {
     "file": "card__tarjetas-navidad__flickr.jpg",
@@ -47,7 +59,10 @@
     "source_page": "https://www.flickr.com/photos/miniaturasdelola/4177718844/",
     "image_url": "https://live.staticflickr.com/2651/4177718844_8153ab682f_b.jpg",
     "license": "CC BY-NC-ND 2.0",
-    "author": "dmmalva"
+    "author": "dmmalva",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Angled camera shot of two real cards on star paper, with soft DOF, gloss on the die-cuts and real shadows in the punched holes."
   },
   {
     "file": "chain__construction-paper-uneven__flickr.jpg",
@@ -57,7 +72,10 @@
     "source_page": "https://www.flickr.com/photos/amayzing/11671190884/",
     "image_url": "https://live.staticflickr.com/3828/11671190884_12a0e85124_b.jpg",
     "license": "CC BY-NC-SA 2.0",
-    "author": "tommaync"
+    "author": "tommaync",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Shallow-DOF camera shot on a lit tree, with bokeh, real fibre fuzz and backlit glow (warm colour grade)."
   },
   {
     "file": "chain__glossy-stapled-links__commons.jpg",
@@ -67,7 +85,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Guirlandpapier.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Guirlandpapier.jpg/1920px-Guirlandpapier.jpg",
     "license": "Public domain",
-    "author": "Sand~commonswiki"
+    "author": "Sand~commonswiki",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Flash snapshot with motion blur, staple slots and white cores on glossy links, on dark fabric."
   },
   {
     "file": "chain__macro-printed-link__flickr.jpg",
@@ -77,7 +98,10 @@
     "source_page": "https://www.flickr.com/photos/stevensnodgrass/5168453034/",
     "image_url": "https://live.staticflickr.com/4148/5168453034_8344bbf71b_b.jpg",
     "license": "CC BY 2.0",
-    "author": "Steve Snodgrass"
+    "author": "Steve Snodgrass",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Macro with real shallow DOF; print grain and worn-type voids are visible."
   },
   {
     "file": "chain__printed-links-glued-overlap__flickr.jpg",
@@ -87,7 +111,10 @@
     "source_page": "https://www.flickr.com/photos/the_amanda/31474364590/",
     "image_url": "https://live.staticflickr.com/393/31474364590_c091dc7a57_b.jpg",
     "license": "CC BY-NC-SA 2.0",
-    "author": "the_amanda"
+    "author": "the_amanda",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Shallow-DOF camera shot of hanging printed links indoors (warm cast)."
   },
   {
     "file": "chain__tree-with-paper-chains__commons.jpg",
@@ -97,7 +124,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Christmas_tree_with_paper_chains.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Christmas_tree_with_paper_chains.jpg/1920px-Christmas_tree_with_paper_chains.jpg",
     "license": "CC BY 2.0",
-    "author": "Rebecca Wilson"
+    "author": "Rebecca Wilson",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Phone photo of real chains on a real tree with string lights, noise and mixed lighting."
   },
   {
     "file": "collage__disderi-jambes-opera-mosaic__commons.jpg",
@@ -107,7 +137,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:1862_circa,_Andr%C3%A9_Adolphe-Eug%C3%A8ne_Disd%C3%A9ri,_Les_Jambes_de_l%27opera,_Mosa%C3%AFque,_Brevet%C3%A9_s.d.g.d.,_Album_of_French_Actors,_Actresses,_and_Dancers,_Getty_Images.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6a/1862_circa%2C_Andr%C3%A9_Adolphe-Eug%C3%A8ne_Disd%C3%A9ri%2C_Les_Jambes_de_l%27opera%2C_Mosa%C3%AFque%2C_Brevet%C3%A9_s.d.g.d.%2C_Album_of_French_Actors%2C_Actresses%2C_and_Dancers%2C_Getty_Images.jpg/1920px-thumbnail.jpg",
     "license": "Public domain",
-    "author": "Andre Adolphe-Eugene Disderi"
+    "author": "Andre Adolphe-Eugene Disderi",
+    "capture": "scan",
+    "realism_use": "ground-truth",
+    "capture_note": "Flat, evenly lit museum digitization (Getty) of a real 1860s carte de visite. The mosaic is an analogue re-photograph, so the cut edges appear inside the print; the mount wear and foxing are physical."
   },
   {
     "file": "collage__imperial-court-mosaic__commons.jpg",
@@ -117,7 +150,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:The_Imperial_Court_of_Napoleon_III_MET_DP257727.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/The_Imperial_Court_of_Napoleon_III_MET_DP257727.jpg/1920px-The_Imperial_Court_of_Napoleon_III_MET_DP257727.jpg",
     "license": "CC0",
-    "author": "Andre Adolphe-Eugene Disderi (Metropolitan Museum of Art)"
+    "author": "Andre Adolphe-Eugene Disderi (Metropolitan Museum of Art)",
+    "capture": "scan",
+    "realism_use": "ground-truth",
+    "capture_note": "Flat Met Museum digitization (DP257727) of a real re-photographed Disderi mosaic card. The cut-out halos are photographic, not physical edges."
   },
   {
     "file": "froebel__embossed-white-star__flickr.jpg",
@@ -127,7 +163,10 @@
     "source_page": "https://www.flickr.com/photos/evaekeblad/8214820728/",
     "image_url": "https://live.staticflickr.com/8350/8214820728_1ba5820171_b.jpg",
     "license": "CC BY-NC-SA 2.0",
-    "author": "Eva the Weaver"
+    "author": "Eva the Weaver",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Real star under a harsh lamp, with a long blue cast shadow, dust on the table and a slightly torn strip end."
   },
   {
     "file": "froebel__map-paper-stars__flickr.jpg",
@@ -137,7 +176,10 @@
     "source_page": "https://www.flickr.com/photos/tusnelda/8207473097/",
     "image_url": "https://live.staticflickr.com/8068/8207473097_296517eed3_b.jpg",
     "license": "CC BY 2.0",
-    "author": "storebukkebruse"
+    "author": "storebukkebruse",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Snapshot on a windowsill with a vase, stones and an outdoor view; the map stars are physical."
   },
   {
     "file": "froebel__patterned-paper-star__flickr.jpg",
@@ -147,7 +189,10 @@
     "source_page": "https://www.flickr.com/photos/ebygomm/5254950484/",
     "image_url": "https://live.staticflickr.com/5242/5254950484_c1b1759dc9_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "ebygomm"
+    "author": "ebygomm",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Top-down camera shot on a wood-grain table, with soft shadow, a slight blur and paper-edge wear."
   },
   {
     "file": "froebel__red-foil-star__flickr.jpg",
@@ -157,7 +202,10 @@
     "source_page": "https://www.flickr.com/photos/amyescher/5276143099/",
     "image_url": "https://live.staticflickr.com/5249/5276143099_4491b834ec_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "theotheramy"
+    "author": "theotheramy",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Low-light still life with shallow DOF and real reflections on foil and glass."
   },
   {
     "file": "garland__cardstock-stars-twine__flickr.jpg",
@@ -167,7 +215,10 @@
     "source_page": "https://www.flickr.com/photos/diskant/38323406882/",
     "image_url": "https://live.staticflickr.com/4563/38323406882_21f5c7e688_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "marceline (asking for trouble)"
+    "author": "marceline (asking for trouble)",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Very clean blog flat-lay, but at 100% the metal clothespin springs, twine fibres, textured board and thin contact shadows are real; not a mockup."
   },
   {
     "file": "giftwrap__button-gift-wrap__flickr.jpg",
@@ -177,7 +228,10 @@
     "source_page": "https://www.flickr.com/photos/kiwikewlio/5331818694/",
     "image_url": "https://live.staticflickr.com/5245/5331818694_85352ebd4b_b.jpg",
     "license": "CC BY-NC-SA 2.0",
-    "author": "kiwikewlio"
+    "author": "kiwikewlio",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Real parcels on carpet with DOF, kraft texture and twine; a bushel basket is in the background."
   },
   {
     "file": "giftwrap__gold-bow-angel-card__commons.jpg",
@@ -187,7 +241,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Christmas_wrap.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Christmas_wrap.jpg/1920px-Christmas_wrap.jpg",
     "license": "CC BY 2.0",
-    "author": "Iwona Erskine-Kellie"
+    "author": "Iwona Erskine-Kellie",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Shallow-DOF indoor photo with real metallic reflections and wrap wrinkles. The angel on the tag is a printed illustration."
   },
   {
     "file": "giftwrap__kraft-beeba__flickr.jpg",
@@ -197,7 +254,10 @@
     "source_page": "https://www.flickr.com/photos/44423800@N04/7210042606/",
     "image_url": "https://live.staticflickr.com/7238/7210042606_de0d4e3c48_b.jpg",
     "license": "CC BY-NC-ND 2.0",
-    "author": "beeba528"
+    "author": "beeba528",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Product-style top-down shot on white seamless, but at 100% the kraft fibre speckle, stamp ink voids, burlap weave and soft real shadow are clear."
   },
   {
     "file": "giftwrap__vintage-wrapping-paper__flickr.jpg",
@@ -207,7 +267,10 @@
     "source_page": "https://www.flickr.com/photos/191815555@N02/53114735804/",
     "image_url": "https://live.staticflickr.com/65535/53114735804_14b26049b2_b.jpg",
     "license": "Public Domain Mark 1.0",
-    "author": "paratextarchive"
+    "author": "paratextarchive",
+    "capture": "scan",
+    "realism_use": "ground-truth",
+    "capture_note": "Flat, evenly lit archive scan of real mid-century paper with fold creases and misregistration. The printed pattern itself is flat graphic art."
   },
   {
     "file": "julehjerte__hca-copy-yellow-green__commons.jpg",
@@ -217,7 +280,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Kopi_af_HCA_julehjerte.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/Kopi_af_HCA_julehjerte.jpg/1920px-Kopi_af_HCA_julehjerte.jpg",
     "license": "CC BY-SA 4.0",
-    "author": "IbenIVA"
+    "author": "IbenIVA",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Phone photo with real glare streaks on the glossy red backing, nicked strip ends and slight perspective."
   },
   {
     "file": "julehjerte__munch-children-1877__commons.jpg",
@@ -227,7 +293,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Juletrepynt,_juletrekurv_-_NF.1952-0899_-_Norsk_Folkemuseum.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Juletrepynt%2C_juletrekurv_-_NF.1952-0899_-_Norsk_Folkemuseum.jpg/1920px-Juletrepynt%2C_juletrekurv_-_NF.1952-0899_-_Norsk_Folkemuseum.jpg",
     "license": "CC BY-SA 4.0",
-    "author": "Anne-Lise Reinsfelt / Norwegian Museum of Cultural History"
+    "author": "Anne-Lise Reinsfelt / Norwegian Museum of Cultural History",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Museum studio photo (Norsk Folkemuseum) of a real aged heart with directional light, soft shadows and fibre texture."
   },
   {
     "file": "julehjerte__red-green-construction-paper__flickr.jpg",
@@ -237,7 +306,10 @@
     "source_page": "https://www.flickr.com/photos/ebygomm/3041314479/",
     "image_url": "https://live.staticflickr.com/3228/3041314479_de4956e254_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "ebygomm"
+    "author": "ebygomm",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Angled snapshot on carpet showing real paper thickness and flash-like lighting."
   },
   {
     "file": "julehjerte__textured-red-silver__flickr.jpg",
@@ -247,7 +319,10 @@
     "source_page": "https://www.flickr.com/photos/ebygomm/3034664964/",
     "image_url": "https://live.staticflickr.com/3247/3034664964_fcdcb08c09_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "ebygomm"
+    "author": "ebygomm",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera shot on a pine table with real emboss texture and specular glints."
   },
   {
     "file": "kids__cp-snowflakes-fringe-ornaments__flickr.jpg",
@@ -257,7 +332,10 @@
     "source_page": "https://www.flickr.com/photos/patrick_q/3102606260/",
     "image_url": "https://live.staticflickr.com/3206/3102606260_42388c49f5_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "Patrick Q"
+    "author": "Patrick Q",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Early phone snapshot of real child-made ornaments on a lit tree, with noise and blown highlights."
   },
   {
     "file": "kids__cp-tree-hat-candycane__flickr.jpg",
@@ -267,7 +345,10 @@
     "source_page": "https://www.flickr.com/photos/patrick_q/3101770163/",
     "image_url": "https://live.staticflickr.com/3262/3101770163_02770890f1_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "Patrick Q"
+    "author": "Patrick Q",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Early phone snapshot on a lit tree with wobbly real cuts and baubles."
   },
   {
     "file": "kids__layered-cp-tree-ornament__flickr.jpg",
@@ -277,7 +358,10 @@
     "source_page": "https://www.flickr.com/photos/patrick_q/3101757643/",
     "image_url": "https://live.staticflickr.com/3058/3101757643_bfd1345ffb_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "Patrick Q"
+    "author": "Patrick Q",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Phone snapshot; the photographer is reflected in the bauble and fishing line hangs from the punched hole."
   },
   {
     "file": "kids__snowflake-on-scalloped-backing__flickr.jpg",
@@ -287,7 +371,10 @@
     "source_page": "https://www.flickr.com/photos/patrick_q/3102591986/",
     "image_url": "https://live.staticflickr.com/3021/3102591986_fb91762d38_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "Patrick Q"
+    "author": "Patrick Q",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Phone snapshot on a lit tree with real crease and glue wrinkles."
   },
   {
     "file": "kids__traced-handprint-reindeer-kraft__flickr.jpg",
@@ -297,7 +384,10 @@
     "source_page": "https://www.flickr.com/photos/patrick_q/3101758817/",
     "image_url": "https://live.staticflickr.com/3041/3101758817_ea9d719cfc_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "Patrick Q"
+    "author": "Patrick Q",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Phone snapshot on a lit tree; the marker trace lines and kraft texture are real."
   },
   {
     "file": "moravian__herrnhuter-stern-half-done__commons.jpg",
@@ -307,7 +397,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Herrnhuter_Stern_Set.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Herrnhuter_Stern_Set.jpg/1920px-Herrnhuter_Stern_Set.jpg",
     "license": "CC BY-SA 3.0",
-    "author": "Gohnarch"
+    "author": "Gohnarch",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo with a real cast shadow on the wall, brass split pins, layered flange edges and DOF."
   },
   {
     "file": "papercut__glitter-snowflakes-card__flickr.jpg",
@@ -317,7 +410,10 @@
     "source_page": "https://www.flickr.com/photos/katy_bird/11064257793/",
     "image_url": "https://live.staticflickr.com/3806/11064257793_7e3bf488b3_b.jpg",
     "license": "CC BY-NC-SA 2.0",
-    "author": "katybird"
+    "author": "katybird",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Phone photo of a real card against magnolia wallpaper on a chest, with bumpy glitter glue."
   },
   {
     "file": "papercut__snowman-card__flickr.jpg",
@@ -327,7 +423,10 @@
     "source_page": "https://www.flickr.com/photos/diskant/31681400350/",
     "image_url": "https://live.staticflickr.com/654/31681400350_2dd9f9b484_c.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "marceline (asking for trouble)"
+    "author": "marceline (asking for trouble)",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Machine-cut card that looks very clean, but it is photographed on a real paint-stained table, in perspective, with stacked copies, real edge shadows and glitter-ink dots."
   },
   {
     "file": "popup__christmas-card-jo__flickr.jpg",
@@ -337,7 +436,10 @@
     "source_page": "https://www.flickr.com/photos/joeyz51/49337403657/",
     "image_url": "https://live.staticflickr.com/65535/49337403657_a7d554d749_b.jpg",
     "license": "CC BY-NC-ND 2.0",
-    "author": "Jo Zimny Photos"
+    "author": "Jo Zimny Photos",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Studio photo of a real commercial pop-up on grey; planes, die-cut edges and glitter are physical, but the printed artwork is an illustration."
   },
   {
     "file": "popup__xmas-card-development__flickr.jpg",
@@ -347,7 +449,10 @@
     "source_page": "https://www.flickr.com/photos/popupology/5203891413/",
     "image_url": "https://live.staticflickr.com/4144/5203891413_6130205e85_b.jpg",
     "license": "CC BY-NC-SA 2.0",
-    "author": "elod beregszaszi"
+    "author": "elod beregszaszi",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "A 2x2 grid of four real studio photos. At 100% the card-core thickness, slightly uneven cut corners and soft real shadows show; the only edit is the grid layout."
   },
   {
     "file": "snowflake__8fold-creases-overcuts__flickr.jpg",
@@ -357,7 +462,10 @@
     "source_page": "https://www.flickr.com/photos/tinker-tailor/8319890048/",
     "image_url": "https://live.staticflickr.com/8491/8319890048_f7ddc0514a_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "dollyhaul"
+    "author": "dollyhaul",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera shot on grey card with a real shadow and crease relief. Converted to monochrome, so colour is unusable."
   },
   {
     "file": "snowflake__assorted-snowflakes__commons.jpg",
@@ -367,7 +475,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Paper_snowflakes.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Paper_snowflakes.jpg/1920px-Paper_snowflakes.jpg",
     "license": "CC BY-SA 4.0",
-    "author": "Annatsach"
+    "author": "Annatsach",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Overhead flat-lay photo on textured black paper, with real foil crinkle and creases."
   },
   {
     "file": "snowflake__faceted-straight-cuts__flickr.jpg",
@@ -377,7 +488,10 @@
     "source_page": "https://www.flickr.com/photos/josquin/8273244153/",
     "image_url": "https://live.staticflickr.com/8485/8273244153_b980b72a57_b.jpg",
     "license": "CC BY-NC-SA 2.0",
-    "author": "josquin2000"
+    "author": "josquin2000",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Shallow-DOF camera shot on a wood table with real shadows."
   },
   {
     "file": "snowflake__giant-paper-snowflake__commons.jpg",
@@ -387,7 +501,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Giant_paper_snowflake_(11470902713).jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/Giant_paper_snowflake_%2811470902713%29.jpg/1920px-Giant_paper_snowflake_%2811470902713%29.jpg",
     "license": "CC BY 2.0",
-    "author": "Ruth Hartnup"
+    "author": "Ruth Hartnup",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Photo of a real 3D snowflake hanging in a window, with houses outside and translucency."
   },
   {
     "file": "snowflake__ragged-kid-cut__flickr.jpg",
@@ -397,7 +514,10 @@
     "source_page": "https://www.flickr.com/photos/melissambwilkins/901155002/",
     "image_url": "https://live.staticflickr.com/1342/901155002_a2694f19d2_c.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "melissambwilkins"
+    "author": "melissambwilkins",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Old digital-camera shot on black with noise and an uneven black field; chewed real cuts and creases."
   },
   {
     "file": "tag__handmade-present-tags__flickr.jpg",
@@ -407,7 +527,10 @@
     "source_page": "https://www.flickr.com/photos/matins/6606059469/",
     "image_url": "https://live.staticflickr.com/7153/6606059469_cb74cc0c42_b.jpg",
     "license": "CC BY-NC-ND 2.0",
-    "author": "mmatins"
+    "author": "mmatins",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Overhead snapshot of real parcels on a rug and wood floor, with curling ribbon."
   },
   {
     "file": "tag__primitive-gift-tags__flickr.jpg",
@@ -417,7 +540,10 @@
     "source_page": "https://www.flickr.com/photos/scrapstampsew/2111135290/",
     "image_url": "https://live.staticflickr.com/2264/2111135290_9d67701db6_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "LilyWhitesParty"
+    "author": "LilyWhitesParty",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Snapshot on black fabric with real ribbons, fraying gingham and wrinkles."
   },
   {
     "file": "vintage__angel-sisters-scrap__flickr.jpg",
@@ -427,7 +553,10 @@
     "source_page": "https://www.flickr.com/photos/ihanna/29524243/",
     "image_url": "https://live.staticflickr.com/23/29524243_0a45be9003_b.jpg",
     "license": "Public Domain Mark 1.0",
-    "author": "iHanna"
+    "author": "iHanna",
+    "capture": "scan",
+    "realism_use": "ground-truth",
+    "capture_note": "Flatbed scan of a real scrap sheet on white, with small scanner shadows from the embossing. The motifs are printed chromolitho illustrations; use it for paper, gloss and tab bridges."
   },
   {
     "file": "vintage__scrap-reliefs-children__flickr.jpg",
@@ -437,7 +566,10 @@
     "source_page": "https://www.flickr.com/photos/slovensko/49121479512/",
     "image_url": "https://live.staticflickr.com/65535/49121479512_2511e8c7df_b.jpg",
     "license": "CC BY-NC-SA 2.0",
-    "author": "Vintage Printery"
+    "author": "Vintage Printery",
+    "capture": "scan",
+    "realism_use": "ground-truth",
+    "capture_note": "Flat, evenly lit scan of a real modern scrap sheet on a pale backing; the tab bridges and slight edge shadows are physical."
   },
   {
     "file": "vintage__scrap-sheet-garland-pzb__flickr.jpg",
@@ -447,7 +579,10 @@
     "source_page": "https://www.flickr.com/photos/191815555@N02/52511750593/",
     "image_url": "https://live.staticflickr.com/65535/52511750593_6f11f7a7eb_b.jpg",
     "license": "CC0 1.0",
-    "author": "paratextarchive"
+    "author": "paratextarchive",
+    "capture": "scan",
+    "realism_use": "ground-truth",
+    "capture_note": "Flatbed archive scan on white of a real PZB sheet with tab bridges and labels. The motifs are printed illustration."
   },
   {
     "file": "bow__white-silk-ribbon-wrapping__commons.jpg",
@@ -457,7 +592,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Gift_wrapping_with_long_white_silk_ribbon.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f0/Gift_wrapping_with_long_white_silk_ribbon.jpg/1920px-Gift_wrapping_with_long_white_silk_ribbon.jpg",
     "license": "CC BY 4.0",
-    "author": "W.carter"
+    "author": "W.carter",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Studio still life; at 100% the satin twill weave, the laid ribs of the paper and the natural light falloff and contact shadows are real."
   },
   {
     "file": "collage__madame-b-album-photocollage__commons.jpg",
@@ -467,7 +605,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Marie-Blanche-Hennelle_Fournier_The_Madame_B_Album,_1870s.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/86/Marie-Blanche-Hennelle_Fournier_The_Madame_B_Album%2C_1870s.jpg/960px-Marie-Blanche-Hennelle_Fournier_The_Madame_B_Album%2C_1870s.jpg",
     "license": "Public domain",
-    "author": "Marie-Blanche-Hennelle Fournier"
+    "author": "Marie-Blanche-Hennelle Fournier",
+    "capture": "scan",
+    "realism_use": "ground-truth",
+    "capture_note": "Flat reproduction of a real 1870s album page (hand watercolour plus pasted albumen photos, with foxing stains). Only 960 px and soft, so use it for tone and composition."
   },
   {
     "file": "vintage__oblaten-album-c1890__commons.jpg",
@@ -477,7 +618,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Oblaten-Album_c1890.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Oblaten-Album_c1890.jpg/960px-Oblaten-Album_c1890.jpg",
     "license": "Public domain",
-    "author": "Unknown (album of Hanchen Weise)"
+    "author": "Unknown (album of Hanchen Weise)",
+    "capture": "scan",
+    "realism_use": "ground-truth",
+    "capture_note": "Flat auction-house reproduction (Galerie Bassenge per Commons) of a real 1890 album page with stains and die-cut margins. The local 960 px file is upscaled about 2% from the 940 px original."
   },
   {
     "file": "vintage__glanzbilder-album-1914__commons.jpg",
@@ -487,7 +631,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Glanzbilder_um_1914.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Glanzbilder_um_1914.jpg/1920px-Glanzbilder_um_1914.jpg",
     "license": "CC BY-SA 3.0",
-    "author": "Oxfordian Kissuth"
+    "author": "Oxfordian Kissuth",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Photo of a real album in a museum display case, with labels, glass and real lifted, torn scraps."
   },
   {
     "file": "popup__2013-xmas-card__commons.jpg",
@@ -497,7 +644,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:2013_Xmas_card.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/2013_Xmas_card.jpg/1920px-2013_Xmas_card.jpg",
     "license": "CC BY-SA 4.0",
-    "author": "PLBechly"
+    "author": "PLBechly",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Low-light phone photo, noisy, with a window grille behind; the planes and foil of the real laser-cut card are visible."
   },
   {
     "file": "popup__victorian-standup-valentine-honeycomb__commons.jpg",
@@ -507,7 +657,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Valentines_Card_Wellcome_L0043881.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Valentines_Card_Wellcome_L0043881.jpg/1920px-Valentines_Card_Wellcome_L0043881.jpg",
     "license": "CC BY 4.0",
-    "author": "Wellcome Collection"
+    "author": "Wellcome Collection",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Wellcome studio photo of a real 3D stand-up card with a cast shadow, embossing and a tissue honeycomb."
   },
   {
     "file": "papercut__vintage-diecut-window-valentine__commons.jpg",
@@ -517,7 +670,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Valentines_Card_Wellcome_L0043886.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/Valentines_Card_Wellcome_L0043886.jpg/1920px-Valentines_Card_Wellcome_L0043886.jpg",
     "license": "CC BY 4.0",
-    "author": "Wellcome Collection"
+    "author": "Wellcome Collection",
+    "capture": "scan",
+    "realism_use": "ground-truth",
+    "capture_note": "Flat, evenly lit Wellcome copy-stand digitization of a real card; real card-core lines and a small shadow inside the windows."
   },
   {
     "file": "papercut__nativity-silhouette-scherenschnitt__commons.jpg",
@@ -527,7 +683,10 @@
     "source_page": "https://commons.wikimedia.org/wiki/File:Walter_Nicolai_0502_Ereignisse,_Weihnachten,_Scherenschnitt,_19x28cm.jpg",
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Walter_Nicolai_0502_Ereignisse%2C_Weihnachten%2C_Scherenschnitt%2C_19x28cm.jpg/1920px-Walter_Nicolai_0502_Ereignisse%2C_Weihnachten%2C_Scherenschnitt%2C_19x28cm.jpg",
     "license": "Public domain",
-    "author": "Walter Nicolai"
+    "author": "Walter Nicolai",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Overhead phone photo (light falloff, slight vignetting), not a flatbed scan. At 100% the scuffs, glossy glue smears and white-core edges are real."
   },
   {
     "file": "garland__punched-circles-folded-stars__flickr.jpg",
@@ -537,7 +696,10 @@
     "source_page": "https://www.flickr.com/photos/paperelle/3140333080/",
     "image_url": "https://live.staticflickr.com/3248/3140333080_09bc1dc3ee_b.jpg",
     "license": "CC BY-NC-SA 2.0",
-    "author": "roserevolution"
+    "author": "roserevolution",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Snapshot of real garlands and string lights on a curtain, with light glow and noise."
   },
   {
     "file": "garland__linked-cardstock-wire-hooks__flickr.jpg",
@@ -547,7 +709,10 @@
     "source_page": "https://www.flickr.com/photos/maisonbisson/6414741083/",
     "image_url": "https://live.staticflickr.com/7155/6414741083_9a518bdba1_b.jpg",
     "license": "CC BY-NC-SA 2.0",
-    "author": "misterbisson"
+    "author": "misterbisson",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Backlit macro with shallow DOF, real linen-embossed card texture and window bokeh."
   },
   {
     "file": "garland__book-page-bunting-pennants__flickr.jpg",
@@ -557,7 +722,10 @@
     "source_page": "https://www.flickr.com/photos/ciaramcdonnell/6580205717/",
     "image_url": "https://live.staticflickr.com/7002/6580205717_67c40dc6de_b.jpg",
     "license": "CC BY 2.0",
-    "author": "workshoppe"
+    "author": "workshoppe",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Real tabletop scene with DOF, seed pods and a book. Heavy desaturated grade, so geometry and texture are reliable but colour is not."
   },
   {
     "file": "tag__distressed-stamped-tags-inked-edges__flickr.jpg",
@@ -567,7 +735,10 @@
     "source_page": "https://www.flickr.com/photos/stampinmom/5119570672/",
     "image_url": "https://live.staticflickr.com/1213/5119570672_eba3cd5376_b.jpg",
     "license": "CC BY 2.0",
-    "author": "GlitterandFrills"
+    "author": "GlitterandFrills",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Angled shot with DOF; real cotton twine, crumpled tags and glitter emboss."
   },
   {
     "file": "tag__crumpled-inked-reindeer-tags__flickr.jpg",
@@ -577,7 +748,10 @@
     "source_page": "https://www.flickr.com/photos/stampinmom/5119200252/",
     "image_url": "https://live.staticflickr.com/4062/5119200252_c4d67ca100_b.jpg",
     "license": "CC BY 2.0",
-    "author": "GlitterandFrills"
+    "author": "GlitterandFrills",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Angled close-up with DOF, real crumple network, mica flakes and glitter."
   },
   {
     "file": "giftwrap__crumpled-kraft-twine__flickr.jpg",
@@ -587,7 +761,10 @@
     "source_page": "https://www.flickr.com/photos/chiotsrun/6499141803/",
     "image_url": "https://live.staticflickr.com/7160/6499141803_bce48b3a90_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "Chiot's Run"
+    "author": "Chiot's Run",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Low warm light, real crumple facets and twine fuzz, on a knitted blanket."
   },
   {
     "file": "papercut__wycinanki-folded-cuts-on-backing__flickr.jpg",
@@ -597,7 +774,10 @@
     "source_page": "https://www.flickr.com/photos/kightp/232886502/",
     "image_url": "https://live.staticflickr.com/83/232886502_34cabb3c61_b.jpg",
     "license": "CC BY-NC 2.0",
-    "author": "kightp"
+    "author": "kightp",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Outdoor snapshot on a wooden table with a person's arm and grass visible; glare on the plastic sleeves."
   },
   {
     "file": "papercut__wycinanki-layered-multicolour__flickr.jpg",
@@ -607,7 +787,10 @@
     "source_page": "https://www.flickr.com/photos/zormasa/504086927/",
     "image_url": "https://live.staticflickr.com/226/504086927_144928ddbf_c.jpg",
     "license": "CC BY-NC-SA 2.0",
-    "author": "Zormasa"
+    "author": "Zormasa",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Camera photo of a framed piece through glass, with glare and real fibre mottle."
   },
   {
     "file": "honeycomb__tissue-honeycomb-ball-macro__flickr.jpg",
@@ -617,7 +800,10 @@
     "source_page": "https://www.flickr.com/photos/myklroventine/1807481890/",
     "image_url": "https://live.staticflickr.com/2001/1807481890_6ec7a8da68_b.jpg",
     "license": "CC BY-NC-SA 2.0",
-    "author": "Mykl Roventine"
+    "author": "Mykl Roventine",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Close camera shot of a real tissue ball on a grey stipple wall; fibre cloudiness is visible. The orange channel is partly clipped."
   },
   {
     "file": "kids__slit-paper-lanterns__flickr.jpg",
@@ -627,6 +813,9 @@
     "source_page": "https://www.flickr.com/photos/tomronworldwide/49164714203/",
     "image_url": "https://live.staticflickr.com/65535/49164714203_accef5d1d1_b.jpg",
     "license": "CC BY 2.0",
-    "author": "Ronald Douglas Frazier"
+    "author": "Ronald Douglas Frazier",
+    "capture": "photo",
+    "realism_use": "ground-truth",
+    "capture_note": "Modern phone photo in a living room (stool, armchair, cushion) with real perspective."
   }
 ]
