@@ -1,7 +1,8 @@
 /** Project-level asset actions shared by the generator and the assets panel. OWNER: AI frontend agent. */
 import { getAssetMeta, putAsset } from '../../assets/assetStore';
-import type { AssetMeta, ID, PaperTypeId, RGB } from '../../model/types';
+import type { AssetMeta, Background, ID, PaperTypeId, RGB } from '../../model/types';
 import { getPaperType } from '../../model/papers';
+import { getStyle } from '../../model/styles';
 import { useStore } from '../../state/store';
 import type { GeneratedImage } from '../../ai/client';
 import { layersUsing } from './sources';
@@ -20,6 +21,22 @@ export async function addGeneratedAsset(img: GeneratedImage, name: string, promp
   return { image, mask };
 }
 
+/**
+ * The cut-out mask the generator made for an AI picture (the oldest mask stored with it; later ones
+ * are the masks of pieces cut from it), so "Cut out" in the Assets panel starts from the AI's
+ * selection instead of an empty mat. Null for photos (they get cut in different ways each time).
+ */
+export function aiMaskOf(project: { assets: Record<ID, AssetMeta> }, assetId: ID): ID | null {
+  const a = project.assets[assetId];
+  if (!a || a.kind !== 'generated') return null;
+  let best: AssetMeta | null = null;
+  for (const m of Object.values(project.assets)) {
+    if (m.kind !== 'mask' || m.parentId !== assetId) continue;
+    if (!best || (m.createdAt ?? 0) < (best.createdAt ?? 0)) best = m;
+  }
+  return best?.id ?? null;
+}
+
 /** Coloured, dyed-through papers nobody would run through a printer for a full-bleed picture. */
 const UNPRINTABLE: ReadonlySet<PaperTypeId> = new Set<PaperTypeId>(['construction', 'tissue', 'wrapping', 'glitter', 'foil']);
 
@@ -30,16 +47,69 @@ function lightness(hex: RGB): number {
   return 0.299 * r + 0.587 * g + 0.114 * b;
 }
 
-/** What the card paper was before a picture made us switch it to printable card (per project, this session). */
-const swappedPaper = new Map<ID, { from: { type: PaperTypeId; tint: RGB | null }; to: { type: PaperTypeId; tint: RGB | null } }>();
+interface PaperRef {
+  type: PaperTypeId;
+  tint: RGB | null;
+}
+/** The card paper before a background picture made us switch it to printable white card. */
+export interface PaperSwap {
+  from: PaperRef;
+  to: PaperRef;
+}
+
+/**
+ * The swap is remembered IN the project (`background.paperBeforePicture`), so it follows undo/redo
+ * and survives save + reopen (the project loader keeps unknown keys). Not in model/types.ts yet:
+ * typed locally until the model owner adds `paperBeforePicture?: PaperSwap | null` to Background.
+ */
+type BackgroundWithSwap = Background & { paperBeforePicture?: PaperSwap | null };
+
+const samePaper = (a: PaperRef, b: PaperRef): boolean => a.type === b.type && (a.tint ?? null) === (b.tint ?? null);
+
+function validSwap(v: unknown): PaperSwap | null {
+  const s = v as PaperSwap | null | undefined;
+  const ok = (p: PaperRef | undefined) => !!p && typeof p.type === 'string' && (p.tint === null || typeof p.tint === 'string');
+  return s && ok(s.from) && ok(s.to) ? { from: { type: s.from.type, tint: s.from.tint ?? null }, to: { type: s.to.type, tint: s.to.tint ?? null } } : null;
+}
+
+/** Whether a picture printed on this paper would come out too dark (and which way we'd fix it). */
+function needsSwap(paper: PaperRef): { swapType: boolean; darkTint: boolean } {
+  return { swapType: UNPRINTABLE.has(paper.type), darkTint: !!paper.tint && lightness(paper.tint) < 0.72 };
+}
+
+/** The paper the swap would turn `paper` into. */
+function swappedTo(paper: PaperRef): PaperRef {
+  return { type: UNPRINTABLE.has(paper.type) ? 'cardstock' : paper.type, tint: null };
+}
+
+/**
+ * Remembered swap for this background — or, for projects from before it was remembered, the
+ * style's own card paper when that is exactly what a swap would have replaced with the current one.
+ */
+export function paperSwapOf(bg: Background, styleId?: string): PaperSwap | null {
+  const memo = (bg as BackgroundWithSwap).paperBeforePicture;
+  // null = known: the picture went on the card's own paper (nothing to put back)
+  if (memo !== undefined) return validSwap(memo);
+  if (!styleId || !bg.imageAssetId) return null;
+  try {
+    const sp = getStyle(styleId).background?.paper;
+    if (!sp) return null;
+    const from = { type: sp.type, tint: sp.tint ?? null };
+    const n = needsSwap(from);
+    if ((n.swapType || n.darkTint) && samePaper(swappedTo(from), bg.paper)) return { from, to: swappedTo(from) };
+  } catch {
+    /* unknown style */
+  }
+  return null;
+}
 
 /** Puts back the card paper a background picture made us replace (if nobody changed it since). */
-function restoreSwappedPaper(paper: { type: PaperTypeId; tint: RGB | null }, projectId: ID): boolean {
-  const s = swappedPaper.get(projectId);
-  swappedPaper.delete(projectId);
-  if (!s || paper.type !== s.to.type || paper.tint !== s.to.tint) return false;
-  paper.type = s.from.type;
-  paper.tint = s.from.tint;
+function restoreSwappedPaper(bg: BackgroundWithSwap, styleId: string | undefined): boolean {
+  const s = paperSwapOf(bg, styleId); // before imageAssetId is cleared (the style fallback needs it)
+  delete bg.paperBeforePicture;
+  if (!s || !samePaper(bg.paper, s.to)) return false;
+  bg.paper.type = s.from.type;
+  bg.paper.tint = s.from.tint;
   return true;
 }
 
@@ -58,21 +128,27 @@ export function setCardBackground(assetId: ID | null): string | null {
   let note: string | null = null;
   st.updateProject(
     (d) => {
-      d.background.imageAssetId = assetId;
-      const paper = d.background.paper;
+      const bg = d.background as BackgroundWithSwap;
+      const paper = bg.paper;
       if (assetId) {
-        const swapType = UNPRINTABLE.has(paper.type);
-        const darkTint = !!paper.tint && lightness(paper.tint) < 0.72;
+        const { swapType, darkTint } = needsSwap(paper);
         if (swapType || darkTint) {
-          const prev = swappedPaper.get(p.id);
-          const from = prev && prev.to.type === paper.type && prev.to.tint === paper.tint ? prev.from : { type: bp.type, tint: bp.tint };
-          paper.tint = null;
-          if (swapType) paper.type = 'cardstock';
-          swappedPaper.set(p.id, { from, to: { type: paper.type, tint: null } });
+          const from = { type: bp.type, tint: bp.tint ?? null };
+          const to = swappedTo(from);
+          paper.tint = to.tint;
+          paper.type = to.type;
+          bg.paperBeforePicture = { from, to };
           note = `Printed on white ${getPaperType(paper.type).name.toLowerCase()} — a picture on ${swapType ? getPaperType(bp.type).name.toLowerCase() : 'dark card'} would come out nearly black.`;
+        } else {
+          // another picture on the already-swapped card keeps the memory; on any other paper
+          // (the card's own, or one the user picked since) there is nothing to put back later
+          const prev = bg.imageAssetId ? paperSwapOf(bg, d.styleId) : null;
+          bg.paperBeforePicture = prev && samePaper(prev.to, paper) ? prev : null;
         }
-      } else if (restoreSwappedPaper(paper, p.id)) {
-        note = 'The card is back to its own colour.';
+        bg.imageAssetId = assetId;
+      } else {
+        if (restoreSwappedPaper(bg, d.styleId)) note = 'The card is back to its own colour.';
+        bg.imageAssetId = null;
       }
     },
     { label: assetId ? 'Picture as card background' : 'Remove card background picture' },
@@ -95,8 +171,8 @@ export function removePictureAsset(assetId: ID, withLayers: boolean): void {
       if (withLayers) d.layers = d.layers.filter((l) => !using.includes(l.id));
       for (const [id, a] of Object.entries(d.assets)) if (id === assetId || a.parentId === assetId) delete d.assets[id];
       if (d.background.imageAssetId === assetId) {
+        restoreSwappedPaper(d.background as BackgroundWithSwap, d.styleId);
         d.background.imageAssetId = null;
-        restoreSwappedPaper(d.background.paper, d.id);
       }
       d.referenceAssetIds = d.referenceAssetIds.filter((x) => x !== assetId);
     },

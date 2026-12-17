@@ -13,6 +13,7 @@ import { hasAsset } from '../../assets/assetStore';
 import { useAiStatus } from './useAiStatus';
 import { QUICK_PICKS, STYLE_MODS, buildPrompt, nameFor, sizeFor, type Aspect, type QuickPick } from './prompts';
 import { addGeneratedAsset, setCardBackground } from './assetActions';
+import { cropGeneratedToSubject } from './genCrop';
 import { openCuttingMat } from './actions';
 import { MatBackdrop } from './mat/MatBackdrop';
 import './ai.css';
@@ -25,8 +26,12 @@ interface Result {
   url: string;
   cutoutUrl: string | null;
   seed: number;
+  /** The whole picture in the project (card background / kept). */
   assetId?: string;
   maskAssetId?: string | null;
+  /** The picture trimmed to its subject (cut-outs: the subject fills the cutting mat). */
+  cutAssetId?: string;
+  cutMaskAssetId?: string | null;
   usedAs?: string;
 }
 
@@ -179,7 +184,10 @@ export function GenerateDialog() {
     const wasFirstLoad = firstLoad;
     try {
       const { width, height } = sizeFor(aspect, quality);
-      const r = await generate({ prompt: built.prompt, negative: built.negative, seed: useSeed, quality, count, cutout, width, height }, { signal: ctrl.signal });
+      const r = await generate(
+        { prompt: built.prompt, subject: built.subject, style: built.style, extra: built.extra, negative: built.negative, seed: useSeed, quality, count, cutout, width, height },
+        { signal: ctrl.signal },
+      );
       if (!r.images.length) throw new Error('The AI helper returned no pictures.');
       // a run that had to load the model first says nothing about the per-picture time
       if (!wasFirstLoad) saveTiming(quality, r.ms / r.images.length);
@@ -194,7 +202,7 @@ export function GenerateDialog() {
           seed: img.seed,
         })),
       );
-      const batch: Batch = { id: ++batchCounter, name, prompt: built.prompt, quality, ms: r.ms, results };
+      const batch: Batch = { id: ++batchCounter, name, prompt: r.promptUsed || built.prompt, quality, ms: r.ms, results };
       setBatches((b) => [batch, ...b].slice(0, 4));
     } catch (e) {
       if (isAbort(e)) setStatus('Cancelled.');
@@ -221,8 +229,21 @@ export function GenerateDialog() {
     return { image: image.id, mask: mask?.id ?? null };
   };
 
+  /** The picture trimmed to its subject for cutting out (falls back to the whole picture). */
+  const ensureCutAsset = async (b: Batch, r: Result): Promise<{ image: string; mask: string | null }> => {
+    const proj = useStore.getState().project;
+    if (r.cutAssetId && proj.assets[r.cutAssetId] && hasAsset(r.cutAssetId)) return { image: r.cutAssetId, mask: r.cutMaskAssetId && proj.assets[r.cutMaskAssetId] ? r.cutMaskAssetId : null };
+    const trimmed = await cropGeneratedToSubject(r.img);
+    if (!trimmed.cropped) return ensureAsset(b, r);
+    const { image, mask } = await addGeneratedAsset(trimmed, b.name, b.prompt);
+    r.cutAssetId = image.id;
+    r.cutMaskAssetId = mask?.id ?? null;
+    setBatches((x) => [...x]);
+    return { image: image.id, mask: mask?.id ?? null };
+  };
+
   const useAsCutout = async (b: Batch, r: Result) => {
-    const a = await ensureAsset(b, r);
+    const a = await ensureCutAsset(b, r);
     openCuttingMat({ assetId: a.image, maskAssetId: a.mask ?? undefined, returnTo: 'generate' });
   };
   const useAsBackground = async (b: Batch, r: Result) => {

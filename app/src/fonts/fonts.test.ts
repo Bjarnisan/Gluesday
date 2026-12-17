@@ -3,8 +3,9 @@ import { describe, expect, it, beforeAll } from 'vitest';
 import { setFontBytesLoader, loadFace } from './fontFiles';
 import { flattenGlyph } from './ttf';
 import { rasterizeRings, traceMask, signedArea, offsetMask, padMask, rectRing, circleRing } from './geom';
-import { letteringLayout, letteringSources } from './lettering';
+import { letteringLayout, letteringSources, resolveLayerLetterColors } from './lettering';
 import { resolveLetterColors } from './layout';
+import { colorDistance } from './common';
 import { FONTS } from './registry';
 import { SKELETON_CHARS, getSkeleton } from './skeleton';
 import type { SourceContext } from '../build/types';
@@ -214,6 +215,87 @@ describe('lettering layout', () => {
   });
 });
 
+describe('letter colours', () => {
+  it('skips characters the font cannot draw (emoji) without shifting the colours after them', async () => {
+    const ctx = fakeCtx();
+    const text = 'A🎄B❤️C';
+    for (const id of ['snip-block', 'headline', 'ransom']) {
+      const layer = textLayer(text, id, { palette: ['#000001', '#000002'] });
+      const L = await letteringLayout(layer, ctx);
+      expect(L.glyphs.map((g) => g.ch), id).toEqual(['A', 'B', '❤', 'C']);
+      expect(L.glyphs.map((g) => g.color), id).toEqual(['#000001', '#000002', '#000001', '#000002']);
+      for (const res of [resolveLetterColors(layer), resolveLayerLetterColors(layer)]) {
+        for (const g of L.glyphs) expect(res[g.index], `${id} ${g.ch}`).toBe(g.color);
+        const chars = [...text];
+        chars.forEach((ch, i) => {
+          if (ch === '🎄' || ch === '️') expect(res[i]).toBeNull();
+        });
+      }
+    }
+  });
+  it('resolveLetterColors asks the font by default (symbols a dot font cannot punch)', async () => {
+    const ctx = fakeCtx();
+    // '@' is an ordinary character (likelyDrawable) but Hole-Punch Dots has no pattern for it
+    const layer = textLayer('A@B', 'punch-dots', { palette: ['#000001', '#000002'] });
+    const L = await letteringLayout(layer, ctx);
+    expect(L.glyphs.map((g) => g.ch)).toEqual(['A', 'B']);
+    const res = resolveLetterColors(layer);
+    expect(res).toEqual(['#000001', null, '#000002']);
+  });
+  it('every font honours single, alternate, random and per-letter colours', async () => {
+    const ctx = fakeCtx();
+    const custom = ['#1d6fb8', '#f2c14e', '#d62828', '#2a9d3c'];
+    for (const f of FONTS) {
+      for (const m of [
+        { colorMode: 'single' as const, palette: ['#123456'] },
+        { colorMode: 'alternate' as const, palette: ['#123456', '#a51c30'] },
+        { colorMode: 'custom' as const, letterColors: custom },
+      ]) {
+        const layer = textLayer('NOEL', f.id, { ...m, jitter: 0 });
+        const L = await letteringLayout(layer, ctx);
+        const pieces = await letteringSources(layer, ctx);
+        for (const g of L.glyphs) {
+          const mine = pieces.filter((p) => p.key === `g${g.index}` || p.key.startsWith(`g${g.index}.`));
+          expect(mine.length, `${f.id} ${m.colorMode} ${g.ch}`).toBeGreaterThan(0);
+          const used = new Set<string>();
+          for (const p of mine) {
+            if (p.fill.kind === 'color') used.add(p.fill.color.toLowerCase());
+            else if (p.fill.kind === 'printed') {
+              used.add(p.fill.paperColor.toLowerCase());
+              for (const c of recordFills(p.fill.draw, p.mask.width, p.mask.height)) used.add(c.toLowerCase());
+            }
+          }
+          // printed ink may be a shade deeper (letterpress) or facet-shaded (origami)
+          const near = [...used].some((c) => /^#[0-9a-f]{6}$/.test(c) && colorDistance(c, g.color) < 0.12);
+          expect(near, `${f.id} ${m.colorMode} ${g.ch} ${g.color} in ${[...used].join(',')}`).toBe(true);
+        }
+      }
+    }
+  });
+});
+
+/** Runs a printed fill against a recording 2D context; returns the colours used by fill(). */
+function recordFills(draw: (c: OffscreenCanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number): string[] {
+  const used: string[] = [];
+  const state = { fillStyle: '#000000' as unknown };
+  const noop = () => {};
+  const grad = { addColorStop: noop };
+  const c = new Proxy(state as Record<string, unknown>, {
+    get(t, k) {
+      if (k === 'fill' || k === 'fillRect') return () => typeof t.fillStyle === 'string' && used.push(t.fillStyle);
+      if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => grad;
+      if (k in t) return t[k as string];
+      return noop;
+    },
+    set(t, k, v) {
+      t[k as string] = v;
+      return true;
+    },
+  }) as unknown as OffscreenCanvasRenderingContext2D;
+  draw(c, w, h);
+  return used;
+}
+
 describe('paper fonts', () => {
   it('torn strips and folded ribbon are deterministic and cover every stroke', async () => {
     const ctx = fakeCtx();
@@ -236,6 +318,109 @@ describe('paper fonts', () => {
     }
     const big = await letteringSources(textLayer('SOGB', 'torn-strip', { sizeMm: 30 }), ctx);
     for (const p of big) expect(p.look.cut.tool).toBe('torn');
+  });
+  it('stencil letters are split by knife bridges and have no holes', async () => {
+    const ctx = fakeCtx();
+    const pieces = await letteringSources(textLayer('OI', 'stencil-cut', { jitter: 0 }), ctx);
+    const o = pieces.find((p) => p.key === 'g0')!;
+    const i = pieces.find((p) => p.key === 'g1')!;
+    // the O falls apart into two halves held by the bridges: two outer rings, no counter hole
+    expect(o.outline!.length).toBe(2);
+    expect(new Set(o.outline!.map((r) => Math.sign(signedArea(r)))).size).toBe(1);
+    expect(i.outline!.length).toBe(1);
+    expect(o.look.cut.tool).toBe('knife');
+  });
+  it('punch dots: one piece per dot when small, far-apart dots share pieces when big', async () => {
+    const ctx = fakeCtx();
+    const px = ctx.pxPerMm;
+    const centre = (r: number[][]) => [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
+    // M on the 5 x 5 grid has 13 dots
+    const small = await letteringSources(textLayer('M', 'punch-dots', { sizeMm: 6.5, colorMode: 'single' }), ctx);
+    expect(small.length).toBe(13);
+    for (const p of small) expect(p.outline!.length).toBe(1);
+    const big = await letteringSources(textLayer('M', 'punch-dots', { sizeMm: 20, colorMode: 'single' }), ctx);
+    expect(big.length).toBeLessThan(13);
+    expect(big.reduce((s, p) => s + p.outline!.length, 0)).toBe(13);
+    for (const p of big) {
+      const cs = p.outline!.map((r) => centre(r));
+      const rad = Math.max(...p.outline![0].map((q) => Math.hypot(q[0] - cs[0][0], q[1] - cs[0][1])));
+      for (let a = 0; a < cs.length; a++)
+        for (let b = a + 1; b < cs.length; b++) {
+          // dots in one piece keep >= 0.8 mm of air (cut tools bridge narrower gaps)
+          expect(Math.hypot(cs[a][0] - cs[b][0], cs[a][1] - cs[b][1]) - 2 * rad).toBeGreaterThan(0.79 * px);
+        }
+    }
+  });
+  it('no font throws on tiny letters in a quick low-res build', async () => {
+    const ctx = { ...fakeCtx(), pxPerMm: 1.5, buildScale: 0.13 };
+    for (const f of FONTS) {
+      for (const sizeMm of [1.5, 3]) {
+        const pieces = await letteringSources(textLayer('Hi. B,8!', f.id, { sizeMm }), ctx);
+        expect(Array.isArray(pieces), `${f.id} ${sizeMm}`).toBe(true);
+      }
+    }
+  });
+  it('punch dots: ß uses its own pattern (not an S with a dot over it)', async () => {
+    const ctx = fakeCtx();
+    // 6.5 mm: one piece per dot; the ß pattern has 12 dots (S = 13, + 1 "accent" before the fix)
+    const pieces = await letteringSources(textLayer('ß', 'punch-dots', { sizeMm: 6.5, colorMode: 'single' }), ctx);
+    expect(pieces.length).toBe(12);
+  });
+  it('folded ribbon folds only at sharp turns: S is one strip with two folds', async () => {
+    const ctx = fakeCtx();
+    const pieces = await letteringSources(textLayer('S', 'folded-ribbon', { jitter: 0 }), ctx);
+    expect(pieces.length).toBe(3);
+  });
+  it('small pinked letters keep their counters open', async () => {
+    const ctx = fakeCtx();
+    for (const sizeMm of [6.5, 12]) {
+      const pieces = await letteringSources(textLayer('RA', 'pinked-block', { sizeMm, jitter: 0 }), ctx);
+      for (const p of pieces) expect(p.outline!.length, `${sizeMm} ${p.key}`).toBeGreaterThanOrEqual(2);
+    }
+  });
+  it('stencil: lower case (small caps) picks the stroke weight by its own drawn height', async () => {
+    // 'p' at 10 mm is drawn 7.6 mm tall, so it must use the lighter small-letter strokes (the
+    // heavy ones closed its bowl under the knife in zine / kindergarten / rustic)
+    const ctx = fakeCtx();
+    // ink area relative to the letter size: the stroke weight
+    const weight = async (sizeMm: number) => {
+      const [p] = await letteringSources(textLayer('p', 'stencil-cut', { sizeMm, jitter: 0 }), ctx);
+      return Math.abs(p.outline!.reduce((s, r) => s + signedArea(r), 0)) / sizeMm ** 2;
+    };
+    const small = await weight(7);
+    const big = await weight(14);
+    const at10 = await weight(10);
+    expect(big / small, `${small} ${at10} ${big}`).toBeGreaterThan(1.05);
+    expect(Math.abs(at10 - small), `${small} ${at10} ${big}`).toBeLessThan(Math.abs(at10 - big));
+  });
+  it('silhouette print: chip fonts cut the letters themselves from plain coloured paper', async () => {
+    const ctx = fakeCtx();
+    ctx.look = { ...ctx.look, paper: { ...ctx.look.paper, tint: '#141312', printMode: 'none' } };
+    for (const id of ['ransom', 'burnt-serif', 'headline']) {
+      const pieces = await letteringSources(textLayer('NOEL', id), ctx);
+      expect(pieces.length, id).toBe(4);
+      for (const p of pieces) expect(p.fill.kind, `${id} ${p.key}`).toBe('color');
+    }
+  });
+  it('silhouette print: every font shows the letter colour, not the black paper', async () => {
+    // the renderer prints any print mode but 'none' ONTO the paper tint (black): the letter
+    // colour must be the paper itself
+    const ctx = fakeCtx();
+    ctx.look = { ...ctx.look, paper: { ...ctx.look.paper, tint: '#141312', printMode: 'none' } };
+    for (const f of FONTS) {
+      const layer = textLayer('NOEL', f.id, { colorMode: 'single', palette: ['#c9a227'], jitter: 0 });
+      const pieces = await letteringSources(layer, ctx);
+      expect(pieces.length, f.id).toBeGreaterThan(0);
+      for (const p of pieces) {
+        if (!p.key.startsWith('g')) continue; // backings
+        expect(p.look.paper.printMode, `${f.id} ${p.key}`).toBe('none');
+      }
+    }
+    // an explicit layer print mode is the user's choice (ctx.look is resolved with the layer's
+    // overrides by the builder)
+    const ctx2 = { ...ctx, look: { ...ctx.look, paper: { ...ctx.look.paper, printMode: 'photocopy' as const } } };
+    const own = await letteringSources(textLayer('NOEL', 'ransom', { look: { paper: { printMode: 'photocopy' } } }), ctx2);
+    for (const p of own) expect(p.look.paper.printMode).toBe('photocopy');
   });
 });
 

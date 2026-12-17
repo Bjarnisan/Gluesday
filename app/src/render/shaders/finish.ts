@@ -2,7 +2,7 @@
  * Finish pass (clean / flatbed scan / photo of the card), presenter, and the one-off paper
  * texture bake. OWNER: renderer agent.
  */
-import { COLOR, HEADER, NOISE, VORONOI } from './common';
+import { COLOR, CRUMPLE_CELLS, HEADER, NOISE, VORONOI } from './common';
 import { SURFACES } from './surface';
 
 export const FULLSCREEN_VS = /* glsl */ `${HEADER}
@@ -204,6 +204,66 @@ void main() {
 export const PRESENT_VS = /* glsl */ `${HEADER}
 layout(location=0) in vec2 a_unit;
 void main() { gl_Position = vec4(a_unit * 2.0 - 1.0, 0.0, 1.0); }`;
+
+/**
+ * One-off bake of a tileable crumple network: CRUMPLE_CELLS x CRUMPLE_CELLS domain-warped Voronoi
+ * facets per tile. R,G = facet slope (x0.5+0.5, unit amplitude; mixed with the neighbour's slope right
+ * at the border so creases are a short bend, not a step), B = crease line (+ ridge / - valley, x0.5+0.5).
+ * Sampling it (mipmapped) replaces three per-pixel Voronoi searches in the piece shader.
+ */
+export const CRUMPLE_BAKE_FS = /* glsl */ `${HEADER}
+out vec4 o;
+uniform float u_res;
+const float P = ${CRUMPLE_CELLS.toFixed(1)};
+uint uhash2(uvec2 v) {
+  uint h = v.x * 0x8da6b343u ^ v.y * 0xd8163841u;
+  h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
+  return h;
+}
+uvec2 cellU(vec2 p) { return uvec2(ivec2(floor(p)) + ivec2(1048576)); }
+float hash12(vec2 p) { return float(uhash2(cellU(p))) * 2.3283064e-10; }
+vec2 hash22(vec2 p) { uint h = uhash2(cellU(p)); return vec2(float(h & 0xffffu), float(h >> 16)) * (1.0 / 65535.0); }
+float pnoise(vec2 p, float per, float seed) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash12(mod(i, per) + seed), b = hash12(mod(i + vec2(1.0, 0.0), per) + seed);
+  float c = hash12(mod(i + vec2(0.0, 1.0), per) + seed), d = hash12(mod(i + vec2(1.0, 1.0), per) + seed);
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+void main() {
+  vec2 t = gl_FragCoord.xy / u_res;
+  vec2 q = t * P;
+  // periodic domain warp: the creases wander a little instead of being exact Voronoi bisectors
+  // (but stay nearly straight: a fold is a straight line; strong warp gives curved arcs)
+  vec2 w = vec2(pnoise(t * 4.0, 4.0, 11.0), pnoise(t * 4.0, 4.0, 57.0)) - 0.5;
+  w += (vec2(pnoise(t * 32.0, 32.0, 23.0), pnoise(t * 32.0, 32.0, 91.0)) - 0.5) * 0.12;
+  q += w * 0.7;
+  vec2 n = floor(q), f = fract(q);
+  float d1 = 8.0, d2 = 8.0;
+  vec2 r1 = vec2(0.0), r2 = vec2(1.0), g1 = vec2(0.0), g2 = vec2(1.0);
+  for (int j = -1; j <= 1; j++)
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 r = g + hash22(mod(n + g, P)) * 0.85 + 0.075 - f;
+      float d = dot(r, r);
+      if (d < d1) { d2 = d1; r2 = r1; g2 = g1; d1 = d; r1 = r; g1 = g; }
+      else if (d < d2) { d2 = d; r2 = r; g2 = g; }
+    }
+  vec2 dd = r2 - r1;
+  float ed = max(dot(0.5 * (r1 + r2), dd) / max(length(dd), 1e-5), 0.0);
+  vec2 cA = mod(n + g1, P), cB = mod(n + g2, P);
+  vec2 tA = hash22(cA + 7.0) * 2.0 - 1.0;
+  vec2 tB = hash22(cB + 7.0) * 2.0 - 1.0;
+  // every border is a fold of its own strength: sharp creases, soft bends, a few that barely show
+  // (the border between two cells is shared, so hash the unordered pair)
+  vec2 pk = min(cA, cB) * 1.31 + max(cA, cB) * 2.17;
+  float es = hash12(pk + 11.0);
+  float sharp = smoothstep(0.15, 0.75, es);
+  float b = smoothstep(0.0, mix(0.12, 0.025, sharp), ed);
+  vec2 slope = mix(0.5 * (tA + tB), tA, b);
+  float line = (1.0 - smoothstep(0.0, 0.018, ed)) * sharp * (hash12(pk + 0.37) > 0.45 ? 1.0 : -1.0);
+  o = vec4(slope * 0.5 + 0.5, line * 0.5 + 0.5, 1.0);
+}`;
 
 /** One-off bake of the tileable paper micro-structure texture. */
 export const BAKE_FS = /* glsl */ `${HEADER}

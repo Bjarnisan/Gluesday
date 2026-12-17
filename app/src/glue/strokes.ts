@@ -6,6 +6,8 @@ import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
 import { clamp01, fbm2, lerp, noise1, noise2, smoothstep } from './noise';
+import { stampFoamPad } from './painters';
+import { edt } from './sdf';
 
 export interface StrokeMap {
   data: Uint8ClampedArray;
@@ -79,7 +81,8 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
     if (cov <= 0) continue;
     // brushed film: bristle tracks along the stroke, a meniscus rim, a dry-brush tail that breaks up
     const streak = 0.6 * noise2(lv * 1.6 + 11, s * 0.04, sd) + 0.4 * noise2(lv * 4.1 - 7, s * 0.09, sd + 1);
-    let hFilm = 0.1 + 0.08 * streak + 0.24 * Math.exp(-(((w - 0.38 - av) / 0.3) ** 2));
+    // (brush ridges ~0.1 mm high: their slopes swing the reflection of the lamp in and out: streaky gloss)
+    let hFilm = 0.09 + 0.14 * streak + 0.24 * Math.exp(-(((w - 0.38 - av) / 0.3) ** 2));
     let sFilm = 0.6 + 0.4 * streak;
     const q = (s - (total - tail)) / tail;
     if (q > 0 && beadness < 1) {
@@ -126,14 +129,49 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
   }
 }
 
-export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: number, seed: number): StrokeMap | null {
+/**
+ * Distances (best / S / T) beyond `near` mm of the polyline from an exact distance transform of
+ * the near band: outside the band (the polyline swept by a disc of radius `near`) the distance to
+ * the polyline is the distance to the band plus the band's own distance at the nearest band cell
+ * (exact up to the cell size). The side sign of T and the arc length S come from that cell.
+ */
+function farField(f: GlueField, best: Float32Array, S: Float32Array, T: Float32Array, near: number): void {
+  const n = best.length;
+  const feat = new Uint8Array(n);
+  let any = false;
+  for (let k = 0; k < n; k++)
+    if (best[k] <= near) {
+      feat[k] = 1;
+      any = true;
+    }
+  if (!any) return;
+  const { dist2, nearest } = edt(feat, f.w, f.h);
+  for (let k = 0; k < n; k++) {
+    if (feat[k]) continue;
+    const q = nearest[k];
+    if (q < 0) continue;
+    const d = best[q] + Math.sqrt(dist2[k]) * f.mm;
+    best[k] = d;
+    S[k] = S[q];
+    T[k] = T[q] >= 0 ? d : -d;
+  }
+}
+
+/**
+ * @param mess 0..1 (the layer's resolved look.glue.mess; default 0.5): lumps / crumbs / overspray
+ *   mist around the stroke. Include it in any cache key.
+ */
+export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: number, seed: number, mess = 0.5): StrokeMap | null {
   if (type === 'none' || type === 'tape-corners' || !stroke.points.length) return null;
+  const M = Math.max(0, Math.min(1, Number.isFinite(mess) ? mess : 0.5));
   const rng = new Rng(hashSeed(seed, 'glue-stroke', type));
   const halfW = Math.max(0.3, stroke.widthMm / 2);
   // stroke polyline in mm (layer px / pxPerMm); single points become a tiny dab
   let ptsMm = stroke.points.map(([x, y]) => [x / pxPerMm, y / pxPerMm] as [number, number]);
   if (ptsMm.length === 1) ptsMm = [ptsMm[0], [ptsMm[0][0] + 0.01, ptsMm[0][1]]];
-  const margin = halfW + (type === 'hot-glue' ? 20 : type === 'spray' ? 6 : 4);
+  // spray: the mist reaches a few mm past the wet band (more when sprayed sloppily)
+  const mistMm = type === 'spray' ? lerp(2, 7, M) : 0;
+  const margin = halfW + (type === 'hot-glue' ? 20 : type === 'spray' ? Math.max(6, halfW * 1.2 + mistMm * 3) : 4);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const [x, y] of ptsMm) {
     minX = Math.min(minX, x); minY = Math.min(minY, y);
@@ -142,7 +180,9 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   minX -= margin; minY -= margin; maxX += margin; maxY += margin;
   const wPx = Math.ceil((maxX - minX) * pxPerMm);
   const hPx = Math.ceil((maxY - minY) * pxPerMm);
-  const f = new GlueField({ width: wPx, height: hPx, pxPerMm, maxCells: 600_000, cellMm: 0.22 });
+  // (spray is all soft gradients, its fine droplets are drawn on the GPU: a coarser grid suffices
+  // for its wide mist margin)
+  const f = new GlueField({ width: wPx, height: hPx, pxPerMm, maxCells: 600_000, cellMm: type === 'spray' ? 0.33 : 0.22 });
   f.setNoShape();
   const pts = resample(ptsMm.map(([x, y]) => [x - minX, y - minY] as [number, number]), 0.8);
   const n = f.w * f.h;
@@ -150,6 +190,9 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   const best = new Float32Array(n).fill(1e9);
   const S = new Float32Array(n);
   const T = new Float32Array(n);
+  // exact nearest-segment search only near the stroke (each resampled 0.8 mm segment scans a box of
+  // +-reach): the spray mist further out is filled in by farField (a box of +-margin per segment
+  // made spray strokes ~10x slower: 0.1-1.2 s on the main thread per stroke)
   const reach = halfW + 2.5;
   let cum = 0;
   for (let i = 1; i < pts.length; i++) {
@@ -175,6 +218,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
     cum += L;
   }
   const total = Math.max(cum, 0.01);
+  if (type === 'spray') farField(f, best, S, T, reach);
   const sd = rng.int(0, 1 << 30);
   switch (type) {
     case 'glue-stick': {
@@ -197,12 +241,16 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
         }
         f.surf[k] = clamp01(d);
       }
-      // a few lumps
-      for (let i = 0, nL = rng.int(1, 4); i < nL; i++) {
+      // the odd small crumb ("glue booger") rolled off the stick, left at the side of the swath or
+      // where it lifted off; small (0.4-1 mm) and rare, always attached to the smear
+      const nL = Math.floor(M * (0.4 + total / 45) + rng.float());
+      for (let i = 0, placed = 0; i < nL * 30 && placed < nL; i++) {
         const k = Math.floor(rng.float() * n);
-        if (best[k] > halfW) continue;
-        const r = rng.range(0.2, 0.6);
-        f.dome(f.X(k % f.w), f.Y(Math.floor(k / f.w)), r * 1.5, r, rng.range(0, 3), rng.range(0.5, 1), 1);
+        const atEnd = S[k] > total - 1.5;
+        if (best[k] > halfW + 0.2 || (!atEnd && best[k] < halfW - 0.6) || f.surf[k] < 0.1) continue;
+        placed++;
+        const r = rng.range(0.2, 0.45);
+        f.stamps.push({ kind: 'blob', cx: f.X(k % f.w), cy: f.Y(Math.floor(k / f.w)), rx: r * rng.range(1, 1.6), ry: r, angle: rng.range(0, Math.PI), h: rng.range(0.5, 0.9), surf: 1, glit: 0, irr: 0.3, seed: rng.int(0, 1 << 30) });
       }
       break;
     }
@@ -267,24 +315,52 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
         const streak = noise2(lv * 1.4, s * 0.1, sd + 3);
         f.surf[k] = e * (0.45 + 0.35 * fbm2(x * 0.5, y * 0.5, sd + 4, 2) + 0.2 * streak);
       }
-      for (let i = 0, nC = Math.round(total * 0.25 + 2); i < nC; i++) {
+      // rolled crumbs along the band edges (rubbed-off excess), more when messy
+      for (let i = 0, nC = Math.floor((total * 0.12 + 1) * (0.25 + 1.2 * M) + rng.float()); i < nC * 8 && nC > 0; i++) {
         const k = Math.floor(rng.float() * n);
-        if (best[k] > halfW + 2 || best[k] < halfW * 0.6) continue;
-        f.dome(f.X(k % f.w), f.Y(Math.floor(k / f.w)), rng.range(0.35, 1.3), rng.range(0.16, 0.34), rng.range(0, Math.PI), rng.range(0.55, 1), 1);
+        if (best[k] > halfW + 1.2 || best[k] < halfW * 0.7) continue;
+        nC--;
+        const r = rng.range(0.13, 0.3);
+        f.stamps.push({ kind: 'blob', cx: f.X(k % f.w), cy: f.Y(Math.floor(k / f.w)), rx: r * rng.range(1.8, 3.6), ry: r, angle: rng.range(0, Math.PI), h: rng.range(0.55, 1), surf: 1, glit: 0, irr: 0.25, seed: rng.int(0, 1 << 30) });
       }
       break;
     }
     case 'spray': {
+      // wet band (soft-edged, mottled) + overspray mist decaying over `mistMm`, a little lopsided
+      // drift: the mist carries further downwind (direction phi). Uses the direction away from the
+      // stroke (distance gradient), which is continuous around the stroke's end caps (the side of
+      // the stroke, sign(T), flips along the line extending the stroke: a seam in the mist)
+      const phi = rng.range(0, Math.PI * 2);
+      const wx = Math.cos(phi), wy = Math.sin(phi);
+      // mottling is low-frequency: coarse lattice (same values as fbm2 per cell, a fraction of the cost)
+      const MOT = f.lowNoise(0.18, sd, 3);
+      const mist0 = 0.18 + 0.32 * M;
+      const W = f.w;
       for (let k = 0; k < n; k++) {
-        if (best[k] > halfW * 2.2) continue;
-        const x = f.X(k % f.w), y = f.Y(Math.floor(k / f.w));
+        if (best[k] > margin) continue;
         const q = best[k] / halfW;
-        f.surf[k] = Math.exp(-q * q * 1.6) * (0.6 + 0.5 * fbm2(x * 0.18, y * 0.18, sd, 3));
+        const mott = 0.6 + 0.5 * MOT[k];
+        const core = Math.exp(-q * q * 1.6) * mott;
+        const d = Math.max(0, best[k] - halfW * 0.6);
+        const i = k % W, j = (k - i) / W;
+        const gx = best[i < W - 1 ? k + 1 : k] - best[i > 0 ? k - 1 : k];
+        const gy = best[j < f.h - 1 ? k + W : k] - best[j > 0 ? k - W : k];
+        const gl = Math.hypot(gx, gy);
+        const side = 1 + 0.35 * (gl > 1e-6 ? (gx * wx + gy * wy) / gl : 0);
+        const env = mist0 * Math.exp(-d / (mistMm * side));
+        // (the fine mist noise only matters where the mist can beat the wet band)
+        let v = core;
+        if (env * (0.55 + 0.9 * mott) > core) {
+          const x = f.X(k % f.w), y = f.Y(Math.floor(k / f.w));
+          v = Math.max(core, env * (0.55 + 0.9 * fbm2(x * 0.5 + 9, y * 0.5, sd + 2, 2) * mott));
+        }
+        f.surf[k] = clamp01(v);
       }
       break;
     }
     case 'foam-pads': {
       const size = Math.max(4, Math.min(12, stroke.widthMm));
+      const handCut = rng.chance(0.45);
       for (let s = size / 2; s < total; s += size * 1.7) {
         // position at arc length s
         let acc = 0;
@@ -301,15 +377,11 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
           acc += L;
         }
         ang += rng.gauss() * 0.12;
-        const ca = Math.cos(ang), sa = Math.sin(ang);
-        f.box(px - size, py - size, px + size, py + size, (k, X, Y) => {
-          const dx = X - px, dy = Y - py;
-          const u = Math.abs(dx * ca + dy * sa), v = Math.abs(-dx * sa + dy * ca);
-          const d = Math.max(u, v) - size / 2;
-          const cov = smoothstep(0.12, -0.12, d);
-          if (cov > f.surf[k]) f.surf[k] = cov;
-          const hh = smoothstep(0.25, -0.35, d);
-          if (hh > f.height[k]) f.height[k] = hh;
+        stampFoamPad(f, px, py, size * rng.range(0.94, 1.06), ang, {
+          handCut,
+          seed: rng.int(0, 1 << 30),
+          aspect: handCut ? rng.range(0.9, 1.1) : 1,
+          skew: handCut ? rng.gauss() * 0.05 : 0,
         });
       }
       break;

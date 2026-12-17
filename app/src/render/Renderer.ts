@@ -18,14 +18,34 @@ import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project } from '../model/types';
 import { getPaperSurface, getPaperType } from '../model/papers';
-import { PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, matRot, matScale } from './util';
+import { PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { ambientColor, computeLight, effectiveLighting, lightColor, lightNorm } from './light';
-import { PIECE_VS, pieceFS } from './shaders/piece';
+import { HEIGHT_FS, PIECE_FS, PIECE_VS } from './shaders/piece';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
 import { TABLE_FS, TABLE_VS } from './shaders/surface';
-import { FINISH_FS, FULLSCREEN_VS, PRESENT_FS, PRESENT_VS } from './shaders/finish';
-import { PieceCache, bakePaperTexture, createNoiseTexture } from './resources';
+import { BAKE_FS, CRUMPLE_BAKE_FS, FINISH_FS, FULLSCREEN_VS, PRESENT_FS, PRESENT_VS } from './shaders/finish';
+import { PieceCache, bakeCrumpleTexture, bakePaperTexture, createNoiseTexture } from './resources';
 import { glueCockleFactor } from '../glue/glueMap';
+
+/** Every program the renderer uses: [name, vertex, fragment]. Biggest first (warmUp starts them in this order). */
+export const RENDER_PROGRAMS: readonly [string, string, string][] = [
+  ['render-piece', PIECE_VS, PIECE_FS],
+  ['render-table', TABLE_VS, TABLE_FS],
+  ['render-present', PRESENT_VS, PRESENT_FS],
+  ['render-finish', FULLSCREEN_VS, FINISH_FS],
+  ['render-shadow', SHADOW_VS, SHADOW_FS],
+  ['render-height', PIECE_VS, HEIGHT_FS],
+  ['render-paper-bake', FULLSCREEN_VS, BAKE_FS],
+  ['render-crumple-bake', FULLSCREEN_VS, CRUMPLE_BAKE_FS],
+];
+const PROG: Record<string, [string, string, string]> = Object.fromEntries(RENDER_PROGRAMS.map((p) => [p[0], p]));
+
+/** Camera (mm, canvas mm x/y, height z) above the card centre at 1.4x the card diagonal. */
+export function cameraFor(project: Project): [number, number, number] {
+  const { widthPx: W, heightPx: H, dpi } = project.canvas;
+  const pxPerMm = dpi / 25.4;
+  return [W / 2 / pxPerMm, H / 2 / pxPerMm, (1.4 * Math.hypot(W, H)) / pxPerMm];
+}
 
 export { hexToRgb };
 
@@ -50,6 +70,8 @@ interface Frame {
   w: number;
   h: number;
   acc: RenderTarget;
+  /** Framebuffer with acc's height texture as its only attachment (HEIGHT_FS draws). */
+  hw: WebGLFramebuffer;
   hread: RenderTarget;
   out: RenderTarget;
   /** Read copy of the colour attachment (translucent papers), created on demand. */
@@ -96,7 +118,17 @@ export class Renderer {
   readonly kit: GLKit;
   private cache: PieceCache;
   private noise: WebGLTexture;
-  private paperTex: WebGLTexture;
+  /** Baked paper micro-structure (lazily: its program compiles during warmUp or on first use). */
+  private paperTexture: WebGLTexture | null = null;
+  /** Baked tileable crumple crease network (same lifecycle as paperTexture). */
+  private crumpleTexture: WebGLTexture | null = null;
+  /** Pending warmUp() (null: never started). */
+  private warming: Promise<void> | null = null;
+  private warmDone = false;
+  /** Duration of the last warmUp() in ms (for diagnostics). */
+  warmUpMs = 0;
+  /** ms after warmUp() started at which each program (and the glue passes) was ready (diagnostics). */
+  warmTimes: Record<string, number> = {};
   private frames: Frame[] = [];
   private bg: { bmp: ImageBitmap; tex: WebGLTexture; w: number; h: number } | null = null;
   private frameCounter = 0;
@@ -115,8 +147,103 @@ export class Renderer {
     this.kit = kit;
     this.cache = new PieceCache(kit);
     this.noise = createNoiseTexture(kit);
-    this.paperTex = bakePaperTexture(kit, this.noise);
     this.floatTargets = kit.colorBufferFloat;
+  }
+
+  // ------------------------------------------------------------------ programs
+  /**
+   * Compiles every shader program (the renderer's and the glue/tape passes') without blocking the
+   * main thread: all programs are handed to the driver at once and compile in parallel on its
+   * worker threads (KHR_parallel_shader_compile; completion is polled, never waited for). Without
+   * the extension they are finished one per tick. Resolves when everything is ready (compile errors
+   * are logged, not thrown: the next render() reports them). While it runs, render() returns a plain
+   * placeholder instead of blocking on a half-compiled program.
+   */
+  warmUp(): Promise<void> {
+    if (this.warming) return this.warming;
+    const t0 = performance.now();
+    const kit = this.kit;
+    const times: Record<string, number> = (this.warmTimes = {});
+    const jobs = RENDER_PROGRAMS.map(([n, vs, fs]) =>
+      kit.programAsync(n, vs, fs).then(
+        () => {
+          times[n] = Math.round(performance.now() - t0);
+          if (n === 'render-paper-bake') this.paper();
+          if (n === 'render-crumple-bake') this.crumple();
+        },
+        (e: unknown) => console.error(`[renderer] ${e instanceof Error ? e.message.split('\n')[0] : e}`, e),
+      ),
+    );
+    const glueWarm = (this.glue as GluePassApi & { warmUp?: () => Promise<void> }).warmUp?.();
+    if (glueWarm)
+      jobs.push(
+        glueWarm.then(
+          () => void (times.glue = Math.round(performance.now() - t0)),
+          (e: unknown) => console.error('[renderer] glue warmUp failed', e),
+        ),
+      );
+    this.warming = Promise.all(jobs)
+      .then(() => {
+        times.compiled = Math.round(performance.now() - t0);
+        this.prime();
+        // let the driver finish whatever it defers to a program's first draw, off the main thread
+        return kit.gpuIdle();
+      })
+      .catch((e: unknown) => console.error('[renderer] warm-up priming failed', e))
+      .then(() => {
+        this.warmDone = true;
+        this.warmUpMs = performance.now() - t0;
+        times.idle = Math.round(this.warmUpMs);
+        this.lastKey = null;
+        console.info(`[renderer] shaders ready in ${Math.round(this.warmUpMs)} ms`, JSON.stringify(times));
+      });
+    return this.warming;
+  }
+
+  /** One 1x1 draw with every compiled renderer program (first-draw driver work happens now). */
+  private prime(): void {
+    const kit = this.kit;
+    const gl = kit.gl;
+    const tex = kit.texture({ width: 1, height: 1 });
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    gl.viewport(0, 0, 1, 1);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.cache.dummyTex());
+    for (const [n, vs, fs] of RENDER_PROGRAMS) {
+      if (!kit.isReady(n, vs, fs)) continue;
+      gl.useProgram(kit.program(n, vs, fs).program);
+      kit.drawQuad();
+    }
+    gl.useProgram(null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fbo);
+    gl.deleteTexture(tex);
+  }
+
+  /** True when no warmUp is running (render() draws the real image). */
+  get ready(): boolean {
+    return !this.warming || this.warmDone;
+  }
+
+  private prog(name: string): Program {
+    const [n, vs, fs] = PROG[name];
+    return this.kit.program(n, vs, fs);
+  }
+
+  private paper(): WebGLTexture {
+    if (!this.paperTexture) this.paperTexture = bakePaperTexture(this.kit, this.noise);
+    return this.paperTexture;
+  }
+
+  private crumple(): WebGLTexture {
+    if (!this.crumpleTexture) this.crumpleTexture = bakeCrumpleTexture(this.kit, this.noise);
+    return this.crumpleTexture;
   }
 
   // ------------------------------------------------------------------ targets
@@ -128,7 +255,12 @@ export class Renderer {
     const acc = this.kit.target(w, h, [cf, cf]);
     const hread = this.kit.target(w, h, [cf]);
     const out = this.kit.target(w, h, [{ internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE }]);
-    return { w, h, acc, hread, out, used: 0 };
+    const hw = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, hw);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, acc.textures[1], 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { w, h, acc, hw, hread, out, used: 0 };
   }
 
   private frameFor(w: number, h: number): Frame {
@@ -146,6 +278,7 @@ export class Renderer {
   }
 
   private disposeFrame(f: Frame): void {
+    this.kit.gl.deleteFramebuffer(f.hw);
     f.acc.dispose();
     f.hread.dispose();
     f.out.dispose();
@@ -164,8 +297,19 @@ export class Renderer {
     const fullW = Math.max(1, Math.round((rect[2] - rect[0]) * sq));
     const fullH = Math.max(1, Math.round((rect[3] - rect[1]) * sq));
     const f = this.frameFor(fullW, fullH);
-    this.drawScene(input, { cx0: rect[0], cy0: rect[1], cx1: rect[2], cy1: rect[3], w: fullW, h: fullH, scale: fullW / (rect[2] - rect[0]), tileX: 0, tileY: 0, fullW, fullH }, f);
     const gl = this.kit.gl;
+    if (!this.ready) {
+      // still warming up (glue/tape programs included): a plain card of the background colour,
+      // redrawn for real once every program is ready -- never block on a half-compiled program
+      f.out.bind();
+      const c = hexToRgb(input.project.background.color);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.colorMask(true, true, true, true);
+      gl.clearColor(c[0], c[1], c[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    } else {
+      this.drawScene(input, { cx0: rect[0], cy0: rect[1], cx1: rect[2], cy1: rect[3], w: fullW, h: fullH, scale: fullW / (rect[2] - rect[0]), tileX: 0, tileY: 0, fullW, fullH }, f);
+    }
     const tex = f.out.textures[0];
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -173,7 +317,7 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.lastResult = { texture: tex, width: fullW, height: fullH, rect };
-    this.lastKey = key;
+    this.lastKey = this.ready ? key : null;
     this.lastRenderMs = performance.now() - t0;
     return this.lastResult;
   }
@@ -193,7 +337,12 @@ export class Renderer {
     const showTable = project.finish.showSurface;
     const L = computeLight(project).dir;
     const ll = Math.hypot(L[0], L[1]) || 1;
-    const p = this.kit.program('render-present', PRESENT_VS, PRESENT_FS);
+    if (!this.ready && !this.kit.isReady('render-present', PRESENT_VS, PRESENT_FS)) {
+      gl.clearColor(0.24, 0.22, 0.2, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      return;
+    }
+    const p = this.prog('render-present');
     p.use()
       .tex('u_tex', result.texture)
       .tex('u_noise', this.noise)
@@ -271,7 +420,10 @@ export class Renderer {
     if (this.bg) gl.deleteTexture(this.bg.tex);
     this.bg = null;
     gl.deleteTexture(this.noise);
-    gl.deleteTexture(this.paperTex);
+    if (this.paperTexture) gl.deleteTexture(this.paperTexture);
+    if (this.crumpleTexture) gl.deleteTexture(this.crumpleTexture);
+    this.paperTexture = null;
+    this.crumpleTexture = null;
     this.lastResult = null;
     this.glue.dispose();
   }
@@ -363,7 +515,7 @@ export class Renderer {
     const pxPerMm = project.canvas.dpi / 25.4;
     const light = computeLight(project);
     const showTable = project.finish.showSurface;
-    const cam: [number, number, number] = [W / 2 / pxPerMm, H / 2 / pxPerMm, (1.4 * Math.hypot(W, H)) / pxPerMm];
+    const cam = cameraFor(project);
     const cw = reg.cx1 - reg.cx0;
     const ch = reg.cy1 - reg.cy0;
     const view: Mat3 = mat3Mul(mat3Mul(mat3Translate(-1, -1), mat3Scale(2 / cw, 2 / ch)), mat3Translate(-reg.cx0, -reg.cy0));
@@ -376,6 +528,9 @@ export class Renderer {
     this.ambient = amb;
     const lz = light.intensity * light.dir[2];
     const tint: [number, number, number] = [0, 1, 2].map((i) => (light.color[i] * lz) / Math.max(1e-3, amb[i] * light.ambient + light.color[i] * lz)) as [number, number, number];
+    // one-off bakes (they bind their own program / framebuffer): before any pass state is set up
+    this.paper();
+    this.crumple();
 
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.SCISSOR_TEST);
@@ -385,11 +540,26 @@ export class Renderer {
     f.acc.bindDrawBuffers([true, true]);
     const bgc = hexToRgb(bgp.color);
     gl.clearBufferfv(gl.COLOR, 0, [bgc[0], bgc[1], bgc[2], 1]);
-    gl.clearBufferfv(gl.COLOR, 1, [cardThick, 0, 0, 1]);
+    // height: the table is 0, the card its thickness (a clear: every program here has ONE output,
+    // see shaders/piece.ts HEIGHT_FS)
+    const cardBox = [
+      clamp(Math.floor((0 - reg.cx0) * scale), 0, reg.w),
+      clamp(Math.floor((0 - reg.cy0) * scale), 0, reg.h),
+      clamp(Math.ceil((W - reg.cx0) * scale), 0, reg.w),
+      clamp(Math.ceil((H - reg.cy0) * scale), 0, reg.h),
+    ];
+    gl.clearBufferfv(gl.COLOR, 1, [showTable ? 0 : cardThick, 0, 0, 1]);
+    if (showTable && cardBox[2] > cardBox[0] && cardBox[3] > cardBox[1]) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(cardBox[0], cardBox[1], cardBox[2] - cardBox[0], cardBox[3] - cardBox[1]);
+      gl.clearBufferfv(gl.COLOR, 1, [cardThick, 0, 0, 1]);
+      gl.disable(gl.SCISSOR_TEST);
+    }
+    f.acc.bindDrawBuffers([true, false]);
 
     // ---- table
     if (showTable) {
-      const tp = kit.program('render-table', TABLE_VS, TABLE_FS);
+      const tp = this.prog('render-table');
       tp.use()
         .tex('u_noise', this.noise)
         .mat3('u_view', view)
@@ -405,11 +575,12 @@ export class Renderer {
       kit.drawQuad();
     }
 
-    // ---- background card
+    // ---- background card (the piece program with u_card = 1)
+    const pieceProg = this.prog('render-piece');
     {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      const cp = kit.program('render-card', PIECE_VS, pieceFS(true));
+      const cp = pieceProg;
       const img = this.bgTexture(input.backgroundImage);
       let print = resolvePrintMode(bgp.paper, cardPaper);
       if (!img) print = 'none';
@@ -423,10 +594,22 @@ export class Renderer {
       }
       const edge = showTable ? bgp.edge : 'clean';
       this.clip = [W, H, showTable ? 1 : 0, TOOL_ID[edge] ?? 8];
+      const dummy = this.cache.dummyTex();
       cp.use()
         .tex('u_noise', this.noise)
-        .tex('u_paperTex', this.paperTex)
-        .tex('u_img', img ? img.tex : this.cache.dummyTex())
+        .tex('u_paperTex', this.paper())
+        .tex('u_crumple', this.crumple())
+        .tex('u_albedo', img ? img.tex : dummy)
+        .tex('u_fields', dummy)
+        .tex('u_glue', dummy)
+        .tex('u_below', dummy)
+        .tex('u_hread', dummy)
+        .f('u_card', 1)
+        .f('u_frost', 0)
+        .f('u_hasGlue', 0)
+        .f('u_wet', 0)
+        .f('u_targetSize', reg.w, reg.h)
+        .f('u_frostMax', FROST_MAX_MM)
         .mat3('u_view', view)
         .mat3('u_piece', mat3Translate(0, 0))
         .f('u_texSize', W, H)
@@ -442,7 +625,8 @@ export class Renderer {
         .f('u_opacity', 1)
         .f('u_hasImg', img ? 1 : 0)
         .f('u_imgMap', imgMap[0], imgMap[1], imgMap[2], imgMap[3])
-        .f('u_edgeOn', showTable ? 1 : 0);
+        .f('u_marginC', 0, 0, 0, 0)
+        .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
       this.setLight(cp, light, cam);
       const base = img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc;
       this.setPaper(cp, cardPaper, bgp.paper, { tool: edge, skill: 0.7, roughness: 0.2 }, base, print);
@@ -463,24 +647,24 @@ export class Renderer {
       style,
       project,
       noiseTex: this.noise,
+      camera: cam,
     };
 
-    const shadowProg = kit.program('render-shadow', SHADOW_VS, SHADOW_FS);
-    const pieceProg = kit.program('render-piece', PIECE_VS, pieceFS(false));
-    const restore = (drawHeight: boolean) => {
+    const shadowProg = this.prog('render-shadow');
+    // Every draw into acc enables ONLY the colour attachment (the height has its own framebuffer,
+    // f.hw): a draw with both enabled makes ANGLE/D3D11 recompile that program's pixel shader
+    // synchronously (seconds for the big ones).
+    const restore = () => {
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.SCISSOR_TEST);
       gl.disable(gl.CULL_FACE);
       gl.colorMask(true, true, true, true);
-      f.acc.bindDrawBuffers([true, drawHeight]);
+      f.acc.bindDrawBuffers([true, false]);
     };
 
     // glue never ends up on the table: scissor glue passes to the card when the table is shown
     {
-      const sx0 = clamp(Math.floor((0 - reg.cx0) * scale), 0, reg.w);
-      const sy0 = clamp(Math.floor((0 - reg.cy0) * scale), 0, reg.h);
-      const sx1 = clamp(Math.ceil((W - reg.cx0) * scale), 0, reg.w);
-      const sy1 = clamp(Math.ceil((H - reg.cy0) * scale), 0, reg.h);
+      const [sx0, sy0, sx1, sy1] = cardBox;
       this.cardScissor = showTable
         ? () => {
             gl.enable(gl.SCISSOR_TEST);
@@ -493,7 +677,7 @@ export class Renderer {
       const layer = rl.layer;
       if (layer.kind === 'tape' || layer.kind === 'glue') {
         try {
-          restore(false);
+          restore();
           if (layer.kind === 'tape') this.glue.drawTapeLayer(ctx, layer, rl);
           else {
             this.cardScissor();
@@ -502,7 +686,7 @@ export class Renderer {
         } catch (e) {
           console.error('glue pass failed', e);
         }
-        restore(true);
+        restore();
         this.copyHeight(f, null);
         continue;
       }
@@ -517,7 +701,7 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
     f.out.bind();
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-    const fp = kit.program('render-finish', FULLSCREEN_VS, FINISH_FS);
+    const fp = this.prog('render-finish');
     const mode = project.finish.mode === 'photo' ? 2 : project.finish.mode === 'scan' ? 1 : 0;
     const lc = lightColor(warmth);
     const wbK = mode === 2 ? 0.6 : 0;
@@ -556,7 +740,7 @@ export class Renderer {
     cam: [number, number, number],
     cardThick: number,
     tint: [number, number, number],
-    restore: (h: boolean) => void,
+    restore: () => void,
   ): void {
     const kit = this.kit;
     const gl = kit.gl;
@@ -579,7 +763,7 @@ export class Renderer {
 
     // 1. glue on the surface below
     try {
-      restore(false);
+      restore();
       this.cardScissor();
       this.glue.drawGlueUnderlay(ctx, piece, gpu, rl);
     } catch (e) {
@@ -606,7 +790,7 @@ export class Renderer {
       const qy0 = Math.min(by0, by0 + offT[1]) - pen;
       const qx1 = Math.max(bx1, bx1 + offT[0]) + pen;
       const qy1 = Math.max(by1, by1 + offT[1]) + pen;
-      restore(false);
+      restore();
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.DST_COLOR, gl.ZERO);
       shadowProg
@@ -657,8 +841,8 @@ export class Renderer {
       const b = tbox(Math.ceil(FROST_MAX_MM * pxPerMm * reg.scale) + 2);
       if (b[2] > b[0] && b[3] > b[1]) this.copyColor(f, b);
     }
-    const prog = frost ? this.kit.program('render-piece-frost', PIECE_VS, pieceFS(false, true)) : pieceProg;
-    restore(true);
+    const prog = pieceProg;
+    restore();
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const print = resolvePrintMode(look.paper, paper);
@@ -666,20 +850,24 @@ export class Renderer {
     const reachMm = (tool === 'torn' ? paper.tearFiberMm + 0.3 : 0) + 0.6;
     const r = reachMm / mmPerTex + 2;
     const base = hexToRgb(look.paper.tint ?? paper.baseColor);
-    prog.use();
-    if (frost) {
-      prog
-        .tex('u_below', this.colorRead(f).textures[0])
-        .tex('u_hread', f.hread.textures[0])
-        .f('u_targetSize', reg.w, reg.h)
-        .f('u_frostMax', FROST_MAX_MM);
-    }
+    const dummy = this.cache.dummyTex();
     prog
+      .use()
+      .tex('u_below', frost ? this.colorRead(f).textures[0] : dummy)
+      .tex('u_hread', f.hread.textures[0])
+      .f('u_frost', frost ? 1 : 0)
+      .f('u_targetSize', reg.w, reg.h)
+      .f('u_frostMax', FROST_MAX_MM)
+      .f('u_card', 0)
+      .f('u_hasImg', 1)
+      .f('u_imgMap', 0, 0, 1 / piece.width, 1 / piece.height)
+      .f('u_marginC', ...marginUniform(look.cut.marginFill, look.paper.tint ?? paper.baseColor, paper))
       .tex('u_noise', this.noise)
-      .tex('u_paperTex', this.paperTex)
+      .tex('u_paperTex', this.paper())
+      .tex('u_crumple', this.crumple())
       .tex('u_albedo', tex.albedo)
       .tex('u_fields', tex.fields)
-      .tex('u_glue', tex.glue ?? this.cache.dummyTex())
+      .tex('u_glue', tex.glue ?? dummy)
       .f('u_hasGlue', tex.glue ? 1 : 0)
       .f('u_wet', tex.glue ? clamp(glueCockleFactor(look, paper), 0, 1.5) : 0)
       .mat3('u_view', ctx.view)
@@ -700,13 +888,33 @@ export class Renderer {
     this.setPaper(prog, paper, look.paper, look.cut, base, print);
     kit.drawQuad();
 
+    // 3b. its height (own single-attachment framebuffer on the height texture; same blend)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
+    gl.viewport(0, 0, f.w, f.h);
+    this.prog('render-height')
+      .use()
+      .tex('u_fields', tex.fields)
+      .mat3('u_view', ctx.view)
+      .mat3('u_piece', m)
+      .f('u_texSize', piece.width, piece.height)
+      .f('u_quadMin', Math.max(0, bx0 - 2), Math.max(0, by0 - 2))
+      .f('u_quadMax', Math.min(piece.width, bx1 + 2), Math.min(piece.height, by1 + 2))
+      .f('u_pieceScale', ps)
+      .f('u_pxPerMm', pxPerMm)
+      .f('u_scale', ctx.scale)
+      .f('u_baseH', underside)
+      .f('u_liftMm', LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)))
+      .f('u_thick', thick)
+      .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
+    kit.drawQuad();
+
     // 4. height copy for the next shadows
     const hb = tbox(0);
     if (hb[2] > hb[0] && hb[3] > hb[1]) this.copyHeight(f, hb);
 
     // 5. overlay (tape corners, glitter beads, hot glue over the edge)
     try {
-      restore(false);
+      restore();
       this.cardScissor();
       this.glue.drawPieceOverlay(ctx, piece, gpu, rl);
     } catch (e) {
@@ -738,7 +946,7 @@ export class Renderer {
     gl.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-    f.acc.bindDrawBuffers([true, true]);
+    f.acc.bindDrawBuffers([true, false]);
   }
 
   private copyHeight(f: Frame, box: [number, number, number, number] | null): void {
@@ -752,8 +960,18 @@ export class Renderer {
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-    f.acc.bindDrawBuffers([true, true]);
+    f.acc.bindDrawBuffers([true, false]);
   }
+}
+
+/** u_marginC: the albedo's flat margin fill (rgb, w = 1) or (0,0,0,0) when the margin shows the photo. */
+function marginUniform(
+  fill: 'source' | 'white' | 'paper' | undefined,
+  paperColor: string,
+  paper: PaperType,
+): [number, number, number, number] {
+  const m = marginFillRgb(fill, paperColor, paper);
+  return m ? [m[0], m[1], m[2], 1] : [0, 0, 0, 0];
 }
 
 function sameKey(a: unknown[], b: unknown[]): boolean {

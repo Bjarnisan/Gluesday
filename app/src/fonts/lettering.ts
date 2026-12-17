@@ -8,17 +8,19 @@
  * their place/colour when other letters change), cut details from look.cut.seed ("re-cut").
  */
 import type { PieceSource, SourceContext } from '../build/types';
-import type { TextLayer, Vec2 } from '../model/types';
+import type { RGB, TextLayer, Vec2 } from '../model/types';
+import { hashSeed } from '../util/random';
 import { genericBackings, raiseOverBacking } from './backings';
 import type { LetterEnv } from './common';
-import { layoutText, type FontImpl, type LayoutResult } from './layout';
+import { isZeroWidth, layoutText, likelyDrawable, resolveLetterColors, setCanDrawProvider, type CanDraw, type FontImpl, type LayoutResult } from './layout';
 import { PAPER_FONTS } from './paperFonts';
 import { PRINT_FONTS } from './printFonts';
 import { makeRansom } from './ransom';
 import { getFont } from './registry';
+import { makeStencilFont } from './stencil';
 
 const IMPLS = new Map<string, FontImpl>();
-for (const f of [makeRansom(), ...PAPER_FONTS, ...PRINT_FONTS]) IMPLS.set(f.id, f);
+for (const f of [makeRansom(), ...PAPER_FONTS, ...PRINT_FONTS, makeStencilFont()]) IMPLS.set(f.id, f);
 
 export function getFontImpl(id: string): FontImpl {
   return IMPLS.get(id) ?? IMPLS.get(getFont(id).id) ?? IMPLS.get('snip-block')!;
@@ -39,6 +41,42 @@ export function makeLetterEnv(layer: TextLayer, ctx: SourceContext): LetterEnv {
     lightDir,
   };
 }
+
+/**
+ * Exactly what `layer`'s font draws (the layout turns anything else into a gap): asks the font
+ * for the glyph with the same seed the layout uses. Fonts whose files are not loaded yet fall
+ * back to a font-independent guess (emoji and pictographs are not drawn).
+ */
+export function fontCanDraw(layer: TextLayer): CanDraw {
+  const impl = getFontImpl(layer.fontId);
+  const env = {
+    layer,
+    ctx: undefined as unknown as SourceContext,
+    capPx: 100,
+    pxPerMm: 300 / 25.4,
+    fontLook: getFont(layer.fontId).look ?? {},
+    lightDir: [0, -1] as Vec2,
+  } satisfies LetterEnv;
+  return (ch, occurrence) => {
+    if (isZeroWidth(ch) || /\s/.test(ch)) return false;
+    try {
+      return impl.glyph(ch, env, hashSeed(layer.seed, ch, occurrence), { word: 0, line: 0, index: 0 }) !== null;
+    } catch {
+      return likelyDrawable(ch);
+    }
+  };
+}
+
+/**
+ * Per-character colours of a lettering layer exactly as they appear on the card (see
+ * layout.ts resolveLetterColors): null for spaces, line breaks and characters the font can't draw.
+ */
+export function resolveLayerLetterColors(layer: TextLayer): (RGB | null)[] {
+  return resolveLetterColors(layer, fontCanDraw(layer));
+}
+
+// resolveLetterColors(layer) without a canDraw (the panels' swatches) asks the font exactly
+setCanDrawProvider(fontCanDraw);
 
 /** Layout only (no pieces) - for hit boxes, UI and tests. */
 export async function letteringLayout(layer: TextLayer, ctx: SourceContext): Promise<LayoutResult> {

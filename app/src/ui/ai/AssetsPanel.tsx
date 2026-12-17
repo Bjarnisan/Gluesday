@@ -9,7 +9,7 @@ import { hasAsset } from '../../assets/assetStore';
 import type { AssetMeta } from '../../model/types';
 import { openCuttingMat, openGenerate } from './actions';
 import { filesFromDataTransfer, importImages, layersUsing, pickImageFiles, pictureAssets, useThumb } from './sources';
-import { removePictureAsset, setCardBackground } from './assetActions';
+import { aiMaskOf, removePictureAsset, setCardBackground } from './assetActions';
 import { useAiStatus } from './useAiStatus';
 import './ai.css';
 
@@ -55,12 +55,13 @@ export function AssetsPanel() {
           void doImport(filesFromDataTransfer(e.dataTransfer));
         }}
       >
+        {/* two equal columns that never wrap: short labels, full text in the tooltip */}
         <div className="as-actions">
-          <Button size="sm" variant="primary" icon="open" onClick={async () => void doImport(await pickImageFiles(true))}>
-            Import photos
+          <Button size="sm" variant="primary" icon="open" onClick={async () => void doImport(await pickImageFiles(true))} title="Import photos from your computer (or drop them on this panel)">
+            Import
           </Button>
-          <Button size="sm" icon="sparkle" onClick={() => openGenerate()}>
-            Generate with AI
+          <Button size="sm" icon="sparkle" onClick={() => openGenerate()} title="Make a picture with the local AI (to cut out or as card background)">
+            AI picture
           </Button>
         </div>
         {msg && <div className="as-confirm">{msg}</div>}
@@ -75,11 +76,13 @@ export function AssetsPanel() {
             ))}
           </div>
         )}
-        <div className="as-status" title={ai.message}>
+        <div className="as-status" title={ai.state === 'offline' ? `${ai.message} — importing and cutting by hand still work.` : ai.message}>
           <span className={`cm-ai ${ai.state === 'online' ? 'is-on' : ai.state === 'offline' ? 'is-off' : 'is-wait'}`} style={{ display: 'inline-flex' }}>
             <span className="cm-dot" />
           </span>
-          {ai.state === 'online' ? ai.message : ai.state === 'offline' ? "AI helper not running (start.bat) — import & cut still work" : 'Checking the AI helper…'}
+          <span className="as-status-text">
+            {ai.state === 'online' ? `AI ready${ai.health?.gpu ? ` · ${ai.health.gpu.replace(/^NVIDIA\s+(GeForce\s+)?/i, '')}` : ''}` : ai.state === 'offline' ? 'AI helper off (start.bat)' : 'Checking the AI helper…'}
+          </span>
         </div>
       </div>
     </Panel>
@@ -91,23 +94,42 @@ function AssetItem(props: { meta: AssetMeta; usedBy: number; isBackground: boole
   const url = useThumb(meta.id, 260);
   const [confirm, setConfirm] = useState(false);
   const loaded = hasAsset(meta.id);
+  // an AI picture kept for later opens with the cut-out mask the generator made for it
+  const openMat = () => {
+    if (!loaded) return;
+    const mask = aiMaskOf(useStore.getState().project, meta.id);
+    openCuttingMat({ assetId: meta.id, maskAssetId: mask ?? undefined });
+  };
   return (
     <div className="as-item" title={meta.prompt ? `AI prompt: ${meta.prompt}` : meta.name}>
-      <button type="button" className="as-img" onClick={() => loaded && openCuttingMat({ assetId: meta.id })} disabled={!loaded} aria-label={`Cut out ${meta.name}`}>
+      <button type="button" className="as-img" onClick={openMat} disabled={!loaded} aria-label={`Cut out ${meta.name}`}>
         {url ? <img src={url} alt="" draggable={false} /> : loaded ? <Spinner /> : <span className="as-empty">missing</span>}
       </button>
       <span className="as-kind">{meta.kind === 'generated' ? '✦ AI' : 'photo'}</span>
-      <div className="as-name">{meta.name.replace(/\.(png|jpe?g|webp)$/i, '')}</div>
-      <div className="as-meta">
+      <div className="as-name" title={meta.name}>
+        {meta.name.replace(/\.(png|jpe?g|webp)$/i, '')}
+      </div>
+      <div className="as-meta" title={`${meta.width} × ${meta.height} px`}>
         <span>
           {meta.width}×{meta.height}
         </span>
-        <span>{isBackground ? 'background' : usedBy ? `${usedBy} cut-out${usedBy > 1 ? 's' : ''}` : 'unused'}</span>
+        <span className={isBackground || usedBy ? 'is-used' : ''}>{isBackground ? 'background' : usedBy ? `${usedBy} on card` : 'unused'}</span>
       </div>
+      {/* picture-level actions sit on the print itself, so the card needs one button row only */}
+      <span className="as-icons">
+        <IconButton
+          icon={isBackground ? 'close' : 'image'}
+          size="sm"
+          active={isBackground}
+          label={isBackground ? 'Stop printing it as the card background' : 'Print it full-bleed as the card background'}
+          onClick={() => setCardBackground(isBackground ? null : meta.id)}
+        />
+        <IconButton icon="trash" size="sm" variant="plain" label="Remove from the project" onClick={() => setConfirm(true)} />
+      </span>
       {confirm ? (
         <div className="as-confirm">
-          {usedBy ? `Also deletes ${usedBy} cut-out${usedBy > 1 ? 's' : ''} on the card.` : 'Remove this picture?'}
-          <div className="as-btns">
+          <span>{usedBy ? `Also deletes ${usedBy} cut-out${usedBy > 1 ? 's' : ''}.` : 'Remove it?'}</span>
+          <div className="as-btns as-btns-2">
             <Button size="sm" variant="danger" onClick={() => removePictureAsset(meta.id, true)}>
               Remove
             </Button>
@@ -118,19 +140,9 @@ function AssetItem(props: { meta: AssetMeta; usedBy: number; isBackground: boole
         </div>
       ) : (
         <div className="as-btns">
-          <Button size="sm" variant="primary" icon="scissors" onClick={() => openCuttingMat({ assetId: meta.id })} disabled={!loaded}>
+          <Button size="sm" variant="primary" icon="scissors" onClick={openMat} disabled={!loaded} title="Open it on the cutting mat">
             Cut out
           </Button>
-          <span className="as-icons">
-            <IconButton
-              icon={isBackground ? 'close' : 'image'}
-              size="sm"
-              active={isBackground}
-              label={isBackground ? 'Stop printing it as the card background' : 'Print it full-bleed as the card background'}
-              onClick={() => setCardBackground(isBackground ? null : meta.id)}
-            />
-            <IconButton icon="trash" size="sm" variant="plain" label="Remove from the project" onClick={() => setConfirm(true)} />
-          </span>
         </div>
       )}
     </div>

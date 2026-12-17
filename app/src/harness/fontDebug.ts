@@ -3,9 +3,14 @@
  * renderer): http://localhost:5173/fontdebug.html?text=MERRY%20XMAS&size=90&outlines=1
  *   fonts=a,b  text=...  size=<cap px>  outlines=1  backing=none|chip|outline  colors=#..,#..
  *   mode=fonts (default) | glyphs (every skeleton glyph) | shapes
+ *   capmm=<physical cap height, default 14>  style=<project style>  tool=<cut tool> skill=<0..1>
+ *   cut=1 (run the cut tool)  lseed=<layer seed>
  * Sets window.__harnessDone when finished (scripts/shot.mjs compatible).
  */
 import '../fonts/loadFonts';
+import { cutPiece } from '../cut';
+import type { CutResult, PieceSource } from '../build/types';
+import type { CutToolId } from '../model/types';
 import { FONTS } from '../fonts/registry';
 import { drawPiecesFlat, pieceRings, previewLayer, previewPieces } from '../fonts/preview';
 import { boundsOf } from '../fonts/geom';
@@ -35,13 +40,45 @@ function row(label: string): HTMLDivElement {
   return r;
 }
 
+/**
+ * cut=1: runs the real cut tool (cut/index.ts) on every piece and draws what is left of the
+ * paper, plus slits in dark red: shows tool artefacts (seams, pills, closed counters) without the
+ * GPU renderer.
+ */
+function applyCut(pieces: PieceSource[], pxPerMm: number): PieceSource[] {
+  return pieces.map((p) => {
+    const r = cutPiece(p, pxPerMm);
+    return { ...p, outline: r.rings, marginMm: 0, slits: r.slits } as PieceSource & { slits: CutResult['slits'] };
+  });
+}
+
+function drawSlits(g: CanvasRenderingContext2D, pieces: PieceSource[]) {
+  g.save();
+  g.strokeStyle = 'rgba(120,0,0,0.9)';
+  for (const p of pieces) {
+    for (const s of (p as PieceSource & { slits?: CutResult['slits'] }).slits ?? []) {
+      g.lineWidth = Math.max(1, s.widthPx);
+      g.beginPath();
+      s.points.forEach(([x, y], i) => (i ? g.lineTo(x + p.originX, y + p.originY) : g.moveTo(x + p.originX, y + p.originY)));
+      g.stroke();
+    }
+  }
+  g.restore();
+}
+
 async function renderText(fontId: string, text: string, cap: number, outlines: boolean, backing: string | null, colors: string[] | undefined) {
   const layer = previewLayer(fontId, text, colors, (backing as never) ?? 'font');
   if (q.get('jitter')) layer.jitter = parseFloat(q.get('jitter')!);
   if (q.get('mode2') === 'random') layer.colorMode = 'palette-random';
+  if (q.get('lseed')) layer.seed = parseInt(q.get('lseed')!, 10);
+  // physical cap height (mm): the fonts switch construction by size in mm (punch dots, tears...)
+  if (q.get('capmm')) layer.sizeMm = parseFloat(q.get('capmm')!);
+  if (q.get('tool') || q.get('skill'))
+    layer.look = { cut: { ...(q.get('tool') ? { tool: q.get('tool') as CutToolId } : {}), ...(q.get('skill') ? { skill: parseFloat(q.get('skill')!) } : {}) } };
   const t0 = performance.now();
-  const { pieces, pxPerMm } = await previewPieces(layer, cap);
+  let { pieces, pxPerMm } = await previewPieces(layer, cap, q.get('style') ?? undefined);
   const ms = performance.now() - t0;
+  if (q.get('cut') === '1') pieces = applyCut(pieces, pxPerMm);
   const rings = pieces.flatMap(pieceRings);
   const b = boundsOf(rings);
   const pad = cap * 0.25;
@@ -51,6 +88,7 @@ async function renderText(fontId: string, text: string, cap: number, outlines: b
   const g = c.getContext('2d')!;
   g.translate(pad - b.x0, pad - b.y0);
   drawPiecesFlat(g, pieces, pxPerMm, { outlines, scale: cap / 60 });
+  if (q.get('cut') === '1') drawSlits(g, pieces);
   return { canvas: c, info: `${pieces.length} pcs, ${ms.toFixed(0)} ms` };
 }
 
@@ -110,12 +148,13 @@ async function main() {
         pxPerMm: pxmm,
         buildScale: 1,
         look: {
-          cut: { tool: 'scissors', skill: parseFloat(q.get('skill') ?? '0.7'), marginMm: 0, marginFill: 'paper', fillHoles: false, roughness: 0.2, seed: 7 },
+          cut: { tool: (q.get('tool') ?? 'scissors') as CutToolId, skill: parseFloat(q.get('skill') ?? '0.7'), marginMm: 0, marginFill: 'paper', fillHoles: false, roughness: 0.2, seed: 7 },
           paper: { type: 'construction', tint: null, printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0 },
           glue: { type: 'glue-stick', amount: 0.5, mess: 0, lift: 0 },
         },
       } as SourceContext;
-      const pieces = await shapeSources(layer, ctx);
+      let pieces = await shapeSources(layer, ctx);
+      if (q.get('cut') === '1') pieces = applyCut(pieces, pxmm);
       const rings = pieces.flatMap(pieceRings);
       const b = boundsOf(rings);
       const c = document.createElement('canvas');
@@ -125,6 +164,7 @@ async function main() {
       const g = c.getContext('2d')!;
       g.translate(pad - b.x0, pad - b.y0);
       drawPiecesFlat(g, pieces, ctx.pxPerMm, { outlines, scale: 1 });
+      if (q.get('cut') === '1') drawSlits(g, pieces);
       const fig = document.createElement('div');
       fig.style.cssText = 'display:flex;flex-direction:column;align-items:center';
       fig.appendChild(c);

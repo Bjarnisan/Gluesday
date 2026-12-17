@@ -119,6 +119,11 @@ export interface BuiltLayer {
   buildScale: number;
   pieces: BuiltPiece[];
   version: string;
+  /**
+   * True for a quick low-resolution build (half build scale) shown while the layer is being edited
+   * in quick succession (slider drags); the full build replaces it when the edits pause.
+   */
+  preview?: boolean;
 }
 
 /** Context handed to source generators (lettering, shapes, image masks). */

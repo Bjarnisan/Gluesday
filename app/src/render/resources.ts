@@ -5,7 +5,7 @@
 import type { BuiltPiece } from '../build/types';
 import type { GLKit } from './glkit';
 import { mulberry32 } from '../util/random';
-import { BAKE_FS, FULLSCREEN_VS } from './shaders/finish';
+import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS } from './shaders/finish';
 
 export interface PieceTextures {
   albedo: WebGLTexture;
@@ -31,6 +31,15 @@ export function createNoiseTexture(kit: GLKit): WebGLTexture {
 
 /** Bakes the tileable 1024^2 paper texture (R tooth, G fibres, B flecks, A cells) with mipmaps. */
 export function bakePaperTexture(kit: GLKit, noise: WebGLTexture): WebGLTexture {
+  return bakeTileable(kit, 'render-paper-bake', BAKE_FS, noise);
+}
+
+/** Bakes the tileable 1024^2 crumple network (slope.xy, crease line) with mipmaps. */
+export function bakeCrumpleTexture(kit: GLKit, noise: WebGLTexture): WebGLTexture {
+  return bakeTileable(kit, 'render-crumple-bake', CRUMPLE_BAKE_FS, noise);
+}
+
+function bakeTileable(kit: GLKit, name: string, fs: string, noise: WebGLTexture): WebGLTexture {
   const gl = kit.gl;
   const res = 1024;
   const tex = kit.texture({ width: res, height: res, wrap: gl.REPEAT, filter: gl.LINEAR });
@@ -40,7 +49,8 @@ export function bakePaperTexture(kit: GLKit, noise: WebGLTexture): WebGLTexture 
   gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
   gl.viewport(0, 0, res, res);
   gl.disable(gl.BLEND);
-  const p = kit.program('render-paper-bake', FULLSCREEN_VS, BAKE_FS);
+  gl.disable(gl.SCISSOR_TEST);
+  const p = kit.program(name, FULLSCREEN_VS, fs);
   p.use().f('u_res', res).tex('u_noise', noise);
   kit.drawQuad();
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -48,7 +58,8 @@ export function bakePaperTexture(kit: GLKit, noise: WebGLTexture): WebGLTexture 
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+  // (GLKit enabled the extension up front: enabling it now would stall on the compiles in flight)
+  const aniso = kit.aniso === undefined ? gl.getExtension('EXT_texture_filter_anisotropic') : kit.aniso;
   if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
   gl.bindTexture(gl.TEXTURE_2D, null);
   return tex;

@@ -7,10 +7,13 @@
  * A scene file exports `scenes: Record<string, SceneFn>`. A SceneFn gets the URL params and
  * returns either a Project, or an array of { label, project } rendered as a labelled grid.
  * When done the page sets window.__harnessDone = true (and window.__harnessError on failure).
+ * `workers=0` builds pieces on the main thread instead of the piece workers (A/B checks: the
+ * images must be identical); `workers=N` sets the worker pool size.
  * Use `npm run shot -- "scene=foo&scale=0.5" out.png` to screenshot it.
  */
 import '../fonts/loadFonts';
 import { engine } from '../engine/Engine';
+import { getPiecePool, setPieceWorkers } from '../build/worker/pool';
 import type { Project } from '../model/types';
 
 export type SceneResult = Project | { label: string; project: Project }[];
@@ -47,13 +50,23 @@ async function main() {
   }
   const scale = parseFloat(params.get('scale') ?? '0.5');
   const cols = parseInt(params.get('cols') ?? '4', 10);
+  // workers=0 builds on the main thread (A/B checks: results must be identical), workers=N sets the pool size
+  const workers = params.get('workers');
+  if (workers !== null) {
+    const n = Math.max(0, parseInt(workers, 10) || 0);
+    setPieceWorkers(n);
+    engine.builder.setWorkers(n > 0);
+  }
   const glCanvas = document.createElement('canvas');
   glCanvas.width = 16;
   glCanvas.height = 16;
   glCanvas.style.cssText = 'position:absolute;left:-10000px;width:16px;height:16px';
   document.body.appendChild(glCanvas);
+  const tw = performance.now();
   engine.attach(glCanvas);
   await document.fonts.ready;
+  await engine.whenWarm();
+  const warmMs = Math.round(performance.now() - tw);
 
   const t0 = performance.now();
   const res = await ALL[name](params);
@@ -80,7 +93,11 @@ async function main() {
     }
     grid.appendChild(fig);
   }
-  log(`scene ${name}: ${items.length} render(s) in ${Math.round(performance.now() - t0)} ms`);
+  const pool = getPiecePool()?.getStats();
+  log(
+    `scene ${name}: ${items.length} render(s) in ${Math.round(performance.now() - t0)} ms` +
+      ` (warm-up ${warmMs} ms; ${pool ? `${pool.size} piece workers, ${pool.jobs} jobs, ${pool.workerMs} ms worker time` : 'main-thread builds'})`,
+  );
   window.__harnessDone = true;
 }
 

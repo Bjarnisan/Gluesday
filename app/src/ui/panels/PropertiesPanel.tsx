@@ -35,7 +35,9 @@ function strokesCentre(l: GlueLayer): [number, number] {
 // ---------------------------------------------------------------------------------------------
 
 function sameLooks(a: Layer[], b: Layer[]): boolean {
-  return a.length === b.length && a.every((l, i) => l.id === b[i].id && l.kind === b[i].kind && l.look === b[i].look && l.seed === b[i].seed);
+  // (lettering: the font's look defaults are part of the shown look)
+  const font = (l: Layer) => (l.kind === 'text' ? l.fontId : '');
+  return a.length === b.length && a.every((l, i) => l.id === b[i].id && l.kind === b[i].kind && l.look === b[i].look && l.seed === b[i].seed && font(l) === font(b[i]));
 }
 
 type LookProps = { project: Project; layers: Layer[] };

@@ -31,16 +31,36 @@
  *  A  GLITTER density (glitter glue), 0..1. Individual flakes are generated in the shader.
  *
  * Everything is seeded (seed + glue type) and deterministic. Features outside the piece fade to
- * zero before the rect border. Generation runs at ~0.25 mm/cell and is upsampled (fast: a full
- * card photo piece takes ~40-90 ms); fine detail (fingerprint ridges, hot-glue strings) is
- * stamped at full resolution, micro detail (speckles, glitter flakes) is done on the GPU.
+ * zero before the rect border. Generation runs on a coarse grid (0.25 mm cells for normal pieces,
+ * coarser for very big rects: at most GLUE_MAP_MAX_CELLS cells, ~0.45 mm for a full-card photo)
+ * and is bilinearly upsampled; glue features are mm-scale. Fine detail (fingerprint ridges,
+ * hot-glue strings) is stamped at full resolution, micro detail (speckles, glitter flakes, foam
+ * cells) is done on the GPU. A 2200 x 2100 px rect takes ~60-90 ms.
+ *
+ * WORKER SAFE: buildGlueMap is a pure function of its (structured-cloneable) arguments over typed
+ * arrays: no DOM, no canvas, no globals. The result can be transferred (result.buffer).
  */
-import type { CutResult } from '../build/types';
+import type { CutResult, Ring } from '../build/types';
 import type { GlueParams, GlueTypeId, PaperType, PieceLook } from '../model/types';
 import { hashSeed } from '../util/random';
 import { GlueField } from './field';
-import { paintFoamPads, paintGlitterGlue, paintGlueStick, paintHotGlue, paintPva, paintRubberCement, paintSpray, type PaintArgs } from './painters';
-import { planTapeStrips } from './tapePlan';
+import {
+  messCountScale,
+  messSizeScale,
+  paintFoamPads,
+  paintGlitterGlue,
+  paintGlueStick,
+  paintHotGlue,
+  paintPva,
+  paintRubberCement,
+  paintSpray,
+  type PaintArgs,
+} from './painters';
+import { rasterizeRings } from './sdf';
+import { assemblySeed, planTapeStrips } from './tapePlan';
+
+/** Cell budget of the glue generation grid (bigger rects get coarser cells, never finer than 0.25 mm). */
+export const GLUE_MAP_MAX_CELLS = 170_000;
 
 export interface GlueMapArgs {
   cut: CutResult;
@@ -53,7 +73,21 @@ export interface GlueMapArgs {
   paper: PaperType;
   pxPerMm: number;
   seed: number;
+  /**
+   * 'tape-corners' only (optional): the cut rings of EVERY piece of the same layer, one entry per
+   * piece, in stacking order (= BuiltLayer.pieces order, this piece included), each translated
+   * into THIS piece's cut coordinates (build/worker/protocol.ts groupRingsFor).
+   * Pieces whose ring bounds overlap form an assembly that is taped down as a whole (same rule as
+   * gluePass.assemblyOf), so the held-down map of every sub-piece matches the tape strips that are
+   * drawn over the assembly (planned on the union, seeded by tapePlan.assemblySeed). Without it
+   * each piece plans its own strips (fine for single-piece layers).
+   */
+  groupRings?: Ring[][];
 }
+
+/** Step timings (ms) of the last buildGlueMap call (debug / perf tests). */
+export const glueMapTimings: Record<string, number> = {};
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /** How wet (water content) each adhesive is: drives paper cockle. */
 export const GLUE_WETNESS: Record<GlueTypeId, number> = {
@@ -124,15 +158,25 @@ export function buildGlueMap(args: GlueMapArgs): Uint8ClampedArray | null {
   const glue = args.look.glue;
   const type = glue.type;
   if (type === 'none' || args.width <= 0 || args.height <= 0) return null;
+  const T = glueMapTimings;
+  let t = now();
+  const lap = (k: string) => {
+    const t2 = now();
+    T[k] = t2 - t;
+    t = t2;
+  };
   const seed = hashSeed(args.seed, 'glue', type);
-  const f = new GlueField({ width: args.width, height: args.height, pxPerMm: args.pxPerMm });
+  const f = new GlueField({ width: args.width, height: args.height, pxPerMm: args.pxPerMm, maxCells: GLUE_MAP_MAX_CELLS });
   f.setShape(args.cut.rings, args.rectX, args.rectY);
+  lap('shape');
   if (f.area <= 0) return null;
   const pa: PaintArgs = {
     amount: clamp(glue.amount),
     mess: clamp(glue.mess),
     seed,
     paper: args.paper,
+    count: messCountScale(f.area),
+    size: messSizeScale(f.area),
   };
   switch (type) {
     case 'glue-stick':
@@ -160,22 +204,93 @@ export function buildGlueMap(args: GlueMapArgs): Uint8ClampedArray | null {
       paintTapeFootprint(f, args);
       break;
   }
+  lap('paint');
   // visible glue lives outside the paper: clear it under the piece (one cell of slack for AA)
+  const lim = f.mm * 1.5;
   for (let k = 0; k < f.sd.length; k++) {
-    if (f.sd[k] > f.mm * 1.5) {
+    if (f.sd[k] > lim) {
       f.surf[k] = 0;
       f.height[k] = 0;
       f.glit[k] = 0;
     }
   }
   f.fadeBorder(2.5);
-  return f.toRGBA();
+  lap('clear');
+  const out = f.toRGBA();
+  lap('upsample');
+  T.cells = f.w * f.h;
+  T.cellMm = f.mm;
+  return out;
 }
 
-/** Tape-corners: the piece is held only where the tape strips cover it. */
+function ringBounds(rings: Ring[]): [number, number, number, number] {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const r of rings)
+    for (const [x, y] of r) {
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  // the same integer rect the rasterizer derives (BuiltPiece x + pad .. x + width - pad)
+  return [Math.floor(x0), Math.floor(y0), Math.ceil(x1), Math.ceil(y1)];
+}
+
+function sameRings(a: Ring[], b: Ring[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i], q = b[i];
+    if (p.length !== q.length) return false;
+    const step = Math.max(1, Math.floor(p.length / 8));
+    for (let j = 0; j < p.length; j += step) if (Math.abs(p[j][0] - q[j][0]) > 1e-3 || Math.abs(p[j][1] - q[j][1]) > 1e-3) return false;
+  }
+  return true;
+}
+
+/**
+ * The tape-corners assembly this piece belongs to (pieces whose ring bounds overlap, like
+ * gluePass.assemblyOf): returns the rings to plan the strips on, the plan seed, and the rings of
+ * assembly pieces under this one (built earlier: this piece is glued onto them).
+ */
+export function tapeAssembly(args: GlueMapArgs): { planRings: Ring[]; planSeed: number; below: Ring[] } {
+  const own = args.cut.rings;
+  const g = args.groupRings;
+  if (!g || g.length < 2) return { planRings: own, planSeed: args.seed, below: [] };
+  let self = g.findIndex((r) => sameRings(r, own));
+  const list = self >= 0 ? g : [...g, own];
+  if (self < 0) self = list.length - 1;
+  const r = list.map(ringBounds);
+  const parent = list.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let i = 0; i < list.length; i++)
+    for (let j = i + 1; j < list.length; j++)
+      if (r[i][0] < r[j][2] && r[j][0] < r[i][2] && r[i][1] < r[j][3] && r[j][1] < r[i][3]) parent[find(i)] = find(j);
+  const root = find(self);
+  const comp: number[] = [];
+  for (let i = 0; i < list.length; i++) if (find(i) === root) comp.push(i);
+  if (comp.length < 2) return { planRings: own, planSeed: args.seed, below: [] };
+  const planRings = comp.flatMap((i) => list[i]);
+  return {
+    planRings,
+    planSeed: assemblySeed(planRings, args.pxPerMm),
+    below: comp.filter((i) => i < self).flatMap((i) => list[i]),
+  };
+}
+
+/**
+ * Tape-corners: the piece is held only where the tape strips cover it (strips planned on its
+ * whole assembly, as drawn by gluePass), and where it lies on an earlier piece of its assembly
+ * (a crafter glues the parts of a gift / bauble together, then tapes the whole thing down).
+ */
 function paintTapeFootprint(f: GlueField, args: GlueMapArgs): void {
-  const rings = args.cut.rings.map((r) => r.map(([x, y]) => [x - args.rectX, y - args.rectY] as [number, number]));
-  const strips = planTapeStrips(rings, args.pxPerMm, args.seed);
+  const { planRings, planSeed, below } = tapeAssembly(args);
+  const rings = planRings.map((r) => r.map(([x, y]) => [x - args.rectX, y - args.rectY] as [number, number]));
+  const strips = planTapeStrips(rings, args.pxPerMm, planSeed);
+  if (below.length) {
+    const m = rasterizeRings(below, args.rectX, args.rectY, f.cell, f.w, f.h);
+    for (let k = 0; k < m.length; k++) if (m[k] && f.inside[k]) f.under[k] = Math.max(f.under[k], 0.92);
+  }
   for (const s of strips) {
     const cx = s.cx / args.pxPerMm;
     const cy = s.cy / args.pxPerMm;

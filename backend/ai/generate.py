@@ -8,15 +8,22 @@ quality : FLUX.2 [klein] 4B (Black Forest Labs, Apache-2.0), 4-step distilled. M
           only moved to the GPU while encoding a new prompt (prompt embeddings are cached).
 
 Prompt templating: with cutout=True the subject is asked to be isolated on plain white so it can be cut out;
-the result is then matted with BiRefNet to produce the mask. In fast mode the start latent is additionally
-biased towards white (smooth bowl-shaped field), because SDXL-Lightning ignores that part of the prompt.
-SDXL prompts longer than one CLIP window (77 tokens) are encoded in chunks instead of being truncated.
+the result is then matted with BiRefNet to produce the mask. The short "isolated on a plain white background"
+phrase goes right after the subject (inside the first 77-token CLIP window, which also feeds SDXL's pooled
+embedding), the longer rest of the template goes last. In fast mode the start latent is additionally biased
+towards white along the picture's border only (see SdxlLightning._isolating_latents), because SDXL-Lightning
+largely ignores the prompt's "on white" part. SDXL prompts longer than one CLIP window are encoded in chunks
+instead of being truncated.
+
+The request may give the prompt as parts (subject / style / extra) so the template can be placed between
+them; a plain `prompt` still works.
 """
 from __future__ import annotations
 
 import gc
 import itertools
 import logging
+import os
 import random
 import re
 import threading
@@ -33,6 +40,14 @@ from .vram import Managed, cuda_ok, manager
 
 log = logging.getLogger("ccc.generate")
 
+# SDXL: short phrase right after the subject (first CLIP window) + the rest at the end
+CUTOUT_EARLY = "isolated on a plain white background"
+# Positive words only: CLIP has no negation, "no frame, no border, no scenery" adds frames, borders and scenery
+# (and SDXL-Lightning runs without CFG, so the negative prompt can't take them out again).
+CUTOUT_LATE = "the entire subject fully visible and centered with generous empty white margin on all sides"
+CUTOUT_LATE_NEG = ("the whole subject fully visible and centered, empty white space around it, "
+                   "no background scenery, no cast shadow, no frame, no border, no text")  # prompt lab only
+# previous template (suffix only), kept for the prompt lab's before/after comparison
 CUTOUT_SUFFIX = (
     "isolated subject on a plain pure white background, the entire subject fully visible and centered "
     "with generous empty white margin on all sides, no cast shadow, no floor, no frame, no text"
@@ -41,27 +56,66 @@ CUTOUT_SUFFIX_FLUX = (
     "The subject is shown on its own, isolated on a plain, pure white background, entirely visible and "
     "centered with generous empty white space around it on all sides. No cast shadow, no floor, no frame, no text."
 )
-# Strength of the white start-latent bias in fast mode (see SdxlLightning._isolating_latents). Measured on 20
-# frontend-style prompts: 0.04 lets ~1/4 of subjects touch the frame, 0.06 keeps them inside with full colour,
-# >= 0.08 brings back round "medallion" backdrops, a *uniform* bias of 0.035+ washes colours out to line art.
+# White start-latent bias in fast mode (see SdxlLightning._isolating_latents): strength and shape.
+# Prompt lab (backend/tests/prompt_lab.py, fast mode, 7 Christmas subjects x styles; numbers in
+# backend/README.md "Generator prompt lab"):
+#  - without the bias SDXL-Lightning almost never leaves a white border (clean border 0 %, backdrop 97 %);
+#  - a border-only field (the suspected cure for round "medallion" backdrops) made it worse: SDXL paints a
+#    rectangular card / panel inside the lifted frame (medallion-or-panel 57-71 % vs 17 % for the bowl);
+#  - squircle / corner fields and 0.04-0.08 strengths are all within noise of the bowl at 0.06;
+#  - negated words in the prompt ("no frame, no border, no scenery") ADD frames and scenery (CLIP has no
+#    negation, and Lightning runs without CFG so the negative prompt can't remove them).
+# The round backdrops that remain come from the style words (vintage / victorian / watercolour: 20-43 %
+# vs 3 % for no style / cartoon), not from the bias shape.
 WHITE_BIAS = 0.06
+BIAS_SHAPE = "bowl"
+BORDER_WIDTH = 0.4     # border field: 1 at the frame, 0 from this fraction of the half-side inwards
+# Generators are parked in RAM (free: CPU shadow copy) after this many idle seconds, so the 4-5 GB they hold
+# go back to the browser; the next generation moves them in again (~1 s).
+GEN_IDLE_S = float(os.environ.get("CCC_GEN_IDLE_S", "120"))
 CLIP_CHUNK = 75        # CLIP text tokens per 77-token window (BOS + 75 + EOS)
 CLIP_MAX_CHUNKS = 4    # long prompts: up to 300 tokens are encoded (A1111-style chunk concatenation)
 _STYLE_WORDS = re.compile(
     r"\b(photo|photograph|illustration|drawing|painting|painted|watercolou?r|vintage|retro|sketch|cartoon|"
     r"render|3d|print|engraving|lithograph|etching|woodcut|clipart|clip art|poster|collage|scrap|pixel|anime|"
-    r"comic|crayon|pencil|ink|gouache|oil)\b",
+    r"comic|crayon|pencil|ink|gouache|oil|linocut|felt|craft)\b",
     re.I,
 )
 
 
-def build_prompt(prompt: str, cutout: bool, flux: bool) -> str:
-    p = prompt.strip().rstrip(".")
+def _join(*parts: str | None, sep: str = ", ") -> str:
+    return sep.join(p.strip().strip(",").strip() for p in parts if p and p.strip().strip(","))
+
+
+def build_prompt(prompt: str, cutout: bool, flux: bool, subject: str | None = None, style: str | None = None,
+                 extra: str | None = None, template: str = "early") -> str:
+    """Final prompt. `subject`/`style`/`extra` (optional parts) let the cut-out phrase sit right after the
+    subject; without them the whole `prompt` counts as the subject. template='suffix' = the old layout."""
+    if subject and subject.strip():
+        subj, sty, ext = subject.strip().rstrip("."), (style or "").strip(), (extra or "").strip()
+    else:
+        subj, sty, ext = prompt.strip().rstrip("."), "", ""
     if not cutout:
-        return p
-    if not _STYLE_WORDS.search(p):
-        p = ("A high quality studio photograph of " + p) if flux else (p + ", high quality studio photograph")
-    return (p + ". " + CUTOUT_SUFFIX_FLUX) if flux else (p + ", " + CUTOUT_SUFFIX)
+        return _join(subj, sty, ext) if subject else prompt.strip()
+    if not _STYLE_WORDS.search(_join(subj, sty)):
+        if flux:
+            subj = "A high quality studio photograph of " + subj
+        else:
+            sty = _join(sty, "high quality studio photograph")
+    if flux:  # FLUX reads 512 tokens and follows sentences: style first, template sentence at the end
+        return _join(_join(subj, sty, ext) + ".", CUTOUT_SUFFIX_FLUX, sep=" ")
+    if template == "suffix":
+        return _join(subj, sty, ext, CUTOUT_SUFFIX)
+    if template == "suffix_pos":  # prompt lab: old position, positive words only
+        return _join(subj, sty, ext, "isolated subject on a plain pure white background", CUTOUT_LATE)
+    late = CUTOUT_LATE_NEG if template == "early_neg" else CUTOUT_LATE
+    if template == "early_short":
+        late = ""
+    # A long subject (typed by hand, or a whole free-form prompt) would push the phrase out of the first
+    # 77-token window (~45-50 words; also what SDXL pools): then it goes first.
+    if len(subj.split()) > 30:
+        return _join(CUTOUT_EARLY + ":", subj, sty, ext, late).replace(":,", ":")
+    return _join(subj, CUTOUT_EARLY, sty, ext, late)
 
 
 class _PromptCache:
@@ -101,6 +155,7 @@ class SdxlLightning(Managed):
     shadowed = True
     weights_gb = 5.3
     ram_gb = 7.0
+    idle_park_s = GEN_IDLE_S
 
     def __init__(self) -> None:
         super().__init__()
@@ -200,24 +255,44 @@ class SdxlLightning(Managed):
             self._white = wl.float().mean((2, 3), keepdim=True)
         return self._white
 
-    def _isolating_latents(self, width: int, height: int, g: torch.Generator) -> torch.Tensor:
-        """Start noise nudged towards white, more so towards the edges. SDXL-Lightning (guidance 0) largely
+    def _isolating_latents(self, width: int, height: int, g: torch.Generator, bias: float = WHITE_BIAS,
+                           shape: str = BIAS_SHAPE, border_width: float = BORDER_WIDTH,
+                           power: float = 2.0) -> torch.Tensor:
+        """Start noise nudged towards white near the picture's border. SDXL-Lightning (guidance 0) largely
         ignores 'isolated on white' in the prompt (full scenes / grey studio backdrops), but the low frequencies
-        of the start latent steer its composition strongly. The bias field is a smooth bowl (r^2, 0 at the
-        centre, no visible boundary): an earlier ellipse-shaped surround made SDXL paint round 'medallion'
-        backdrops behind 3 of 4 subjects (which the matting then kept as part of the subject)."""
+        of the start latent steer its composition strongly.
+
+        shape 'border' (default): 1 at the frame, falling smoothly to 0 at BORDER_WIDTH of the side - the middle
+        of the picture gets plain noise, so nothing round is suggested. 'bowl' (the previous field, r^2 from the
+        centre) is round: SDXL tends to answer it with a round 'medallion' backdrop behind the subject (which
+        the matting then keeps as part of the subject)."""
         h, w = height // 8, width // 8
         noise = torch.randn((1, 4, h, w), generator=g, device="cuda", dtype=torch.float32)
-        yy, xx = torch.meshgrid(torch.linspace(-1, 1, h, device="cuda"), torch.linspace(-1, 1, w, device="cuda"),
-                                indexing="ij")
-        bowl = (xx ** 2 + yy ** 2).clamp(0, 1.5)[None, None]
-        return (noise + WHITE_BIAS * bowl * self._white_latent()).to(torch.float16)
+        if shape == "none" or bias <= 0:
+            return noise.to(torch.float16)
+        yy, xx = torch.meshgrid(torch.linspace(-1, 1, h, device="cuda"),
+                                torch.linspace(-1, 1, w, device="cuda"), indexing="ij")
+        if shape == "bowl":
+            field = (xx ** 2 + yy ** 2).clamp(0, 1.5)
+        elif shape == "squircle":  # like the bowl but with square iso-lines: max(|x|, |y|)^power
+            field = torch.maximum(xx.abs(), yy.abs()) ** power
+        elif shape == "corners":  # only the four corners
+            field = ((xx.abs() * yy.abs()) ** (power / 2)).clamp(0, 1)
+        else:  # "border": 1 at the frame, smoothly 0 from border_width (fraction of the half-side) inwards
+            d = 1 - torch.maximum(xx.abs(), yy.abs())  # 0 at the frame, 1 in the middle
+            t = (1 - d / max(1e-3, border_width)).clamp(0, 1)
+            field = t * t * (3 - 2 * t)
+        return (noise + bias * field[None, None] * self._white_latent()).to(torch.float16)
 
     def run(self, prompt: str, width: int, height: int, seed: int, steps: int = 4,
-            isolate: bool = False) -> Image.Image:
+            isolate: bool = False, lab: dict | None = None) -> Image.Image:
         pe, ppe = self.encode(prompt)
         g = torch.Generator("cuda").manual_seed(seed)
-        latents = self._isolating_latents(width, height, g) if isolate else None
+        lab = lab or {}
+        latents = (self._isolating_latents(width, height, g, float(lab.get("bias", WHITE_BIAS)),
+                                           str(lab.get("shape", BIAS_SHAPE)),
+                                           float(lab.get("width", BORDER_WIDTH)), float(lab.get("power", 2.0)))
+                   if isolate else None)
         lat = self.pipe(
             prompt_embeds=pe, pooled_prompt_embeds=ppe, guidance_scale=0.0, num_inference_steps=4,
             width=width, height=height, generator=g, latents=latents, output_type="latent",
@@ -250,6 +325,7 @@ class Flux2Klein(Managed):
     shadowed = True
     weights_gb = 4.0
     ram_gb = 7.5
+    idle_park_s = GEN_IDLE_S
 
     def __init__(self) -> None:
         super().__init__()
@@ -358,7 +434,7 @@ class Flux2Klein(Managed):
         return pe
 
     def run(self, prompt: str, width: int, height: int, seed: int, steps: int = 4,
-            isolate: bool = False) -> Image.Image:
+            isolate: bool = False, lab: dict | None = None) -> Image.Image:
         pe = self.encode(prompt)  # FLUX follows the 'isolated on white' prompt by itself
         g = torch.Generator("cuda").manual_seed(seed)
         lat = self.pipe(
@@ -404,10 +480,31 @@ def _round(v: int, m: int) -> int:
     return max(m, int(round(v / m)) * m)
 
 
+def mask_stats(mask: np.ndarray, thr: int = 128) -> dict:
+    """bbox [x0, y0, x1, y1] (exclusive) of mask >= thr, coverage (fraction of the picture) and whether the
+    subject touches the picture's edge."""
+    m = mask >= thr
+    H, W = m.shape
+    rows, cols = np.flatnonzero(m.any(axis=1)), np.flatnonzero(m.any(axis=0))
+    if not len(rows):
+        return {"bbox": None, "coverage": 0.0, "touches_edge": False}
+    x0, x1, y0, y1 = int(cols[0]), int(cols[-1]) + 1, int(rows[0]), int(rows[-1]) + 1
+    edge = max(2, round(0.004 * max(W, H)))
+    return {"bbox": [x0, y0, x1, y1], "coverage": round(float(m.mean()), 4),
+            "touches_edge": x0 < edge or y0 < edge or x1 > W - edge or y1 > H - edge}
+
+
 def generate(prompt: str, width: int = 1024, height: int = 1024, steps: int | None = None, seed: int | None = None,
-             quality_mode: str = "fast", count: int = 1, cutout: bool = False, negative: str | None = None) -> dict:
+             quality_mode: str = "fast", count: int = 1, cutout: bool = False, negative: str | None = None,
+             subject: str | None = None, style: str | None = None, extra: str | None = None,
+             lab: dict | None = None) -> dict:
+    """`lab` (testing only, see backend/tests/prompt_lab.py): {"bias": float, "shape": "border"|"bowl"|"none",
+    "template": "early"|"suffix"} overrides the fast-mode isolation settings."""
+    if (not prompt or not prompt.strip()) and subject and subject.strip():
+        prompt = _join(subject, style, extra)
     if not prompt or not prompt.strip():
         raise ValueError("empty prompt")
+    lab = dict(lab or {})
     q = "quality" if quality_mode == "quality" else "fast"
     if not available(q):
         alt = "fast" if q == "quality" else "quality"
@@ -425,7 +522,7 @@ def generate(prompt: str, width: int = 1024, height: int = 1024, steps: int | No
     steps = 4 if not flux else max(1, min(12, int(steps or 4)))
     if seed is None or seed < 0:
         seed = random.randint(0, 2**31 - 2)
-    full_prompt = build_prompt(prompt, cutout, flux)
+    full_prompt = build_prompt(prompt, cutout, flux, subject, style, extra, str(lab.get("template", "early")))
     t0 = time.time()
     images = []
     timings = []
@@ -443,7 +540,7 @@ def generate(prompt: str, width: int = 1024, height: int = 1024, steps: int | No
                 for i in range(count):
                     t1 = time.time()
                     s = (seed + i) % (2**31 - 1)
-                    img = gen.run(full_prompt, width, height, s, steps, isolate=cutout)
+                    img = gen.run(full_prompt, width, height, s, steps, isolate=cutout, lab=lab)
                     images.append({"pil": img, "seed": s})
                     timings.append(round(time.time() - t1, 3))
                 torch.cuda.empty_cache()  # hand cached blocks back (the browser's WebGL canvas shares this GPU)
@@ -457,6 +554,7 @@ def generate(prompt: str, width: int = 1024, height: int = 1024, steps: int | No
         for it in images:
             mask, _ = matte(it["pil"])
             it["mask"] = mask
+            it.update(mask_stats(mask))
     return {
         "images": images,
         "quality": q,

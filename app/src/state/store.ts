@@ -86,6 +86,14 @@ export interface AppState {
 const MAX_HISTORY = 150;
 let lastCoalesce: { key: string; t: number } | null = null;
 
+/** Selection without ids that no longer exist (after undo/redo); same array if nothing changed. */
+function keepExisting(sel: ID[], p: Project): ID[] {
+  if (!sel.length) return sel;
+  const ids = new Set(p.layers.map((l) => l.id));
+  const next = sel.filter((id) => ids.has(id));
+  return next.length === sel.length ? sel : next;
+}
+
 const initialTheme = (typeof localStorage !== 'undefined' && localStorage.getItem('ui-theme')) || 'kraft';
 
 export const useStore = create<AppState>((set, get) => ({
@@ -204,18 +212,32 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   undo() {
-    const { past, future, project } = get();
+    const { past, future, project, ui } = get();
     const e = past[past.length - 1];
     if (!e) return;
     lastCoalesce = null;
-    set({ project: e.project, past: past.slice(0, -1), future: [{ project, label: e.label }, ...future], dirty: true });
+    set({
+      project: e.project,
+      past: past.slice(0, -1),
+      future: [{ project, label: e.label }, ...future],
+      dirty: true,
+      selection: keepExisting(get().selection, e.project),
+      ui: { ...ui, status: `Undid: ${e.label}` },
+    });
   },
   redo() {
-    const { past, future, project } = get();
+    const { past, future, project, ui } = get();
     const e = future[0];
     if (!e) return;
     lastCoalesce = null;
-    set({ project: e.project, future: future.slice(1), past: [...past, { project, label: e.label }], dirty: true });
+    set({
+      project: e.project,
+      future: future.slice(1),
+      past: [...past, { project, label: e.label }],
+      dirty: true,
+      selection: keepExisting(get().selection, e.project),
+      ui: { ...ui, status: `Redid: ${e.label}` },
+    });
   },
 
   markSaved(name) {

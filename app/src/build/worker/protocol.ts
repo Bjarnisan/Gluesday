@@ -1,0 +1,192 @@
+/**
+ * Message protocol between the main thread (build/pieceJobs.ts + build/worker/pool.ts) and the
+ * piece workers (build/worker/pieceWorker.ts), plus small pure helpers shared by both sides so
+ * that the worker path and the main-thread fallback compute bit-identical pieces.
+ *
+ * Per piece the worker runs cutPiece + rasterizePiece (SDF / fields / glue map / albedo). Source
+ * generation stays on the main thread (fonts, Canvas2D, FillSpec.printed closures):
+ *  - 'build'  one round trip: cut + rasterize (colour and picture fills).
+ *  - 'cut' -> 'raster'  two round trips, the worker keeps the cut in between:
+ *      needed when the main thread must draw a 'printed' fill at the exact texture rect (known only
+ *      after the cut), or when the glue map needs the cut rings of every piece of the layer
+ *      (tape-corners: GlueMapArgs.groupRings).
+ * Large arrays travel as transferables (zero copy); ring sets are packed into Float64Arrays
+ * (lossless, so both paths see exactly the same coordinates).
+ */
+import type { BuiltPiece, PieceSource, Raster, Ring } from '../types';
+import type { PieceLook, RGB, Vec2 } from '../../model/types';
+import type { PieceRect } from '../rasterize';
+import type { MaskCrop } from '../maskResample';
+
+export interface PackedRings {
+  /** Vertex count of each ring. */
+  counts: Int32Array;
+  /** x0, y0, x1, y1... of all rings. */
+  coords: Float64Array;
+}
+
+export function packRings(rings: readonly Ring[]): PackedRings {
+  let n = 0;
+  for (const r of rings) n += r.length;
+  const counts = new Int32Array(rings.length);
+  const coords = new Float64Array(n * 2);
+  let k = 0;
+  rings.forEach((r, i) => {
+    counts[i] = r.length;
+    for (const p of r) {
+      coords[k++] = p[0];
+      coords[k++] = p[1];
+    }
+  });
+  return { counts, coords };
+}
+
+export function unpackRings(p: PackedRings): Ring[] {
+  const out: Ring[] = [];
+  let k = 0;
+  for (let i = 0; i < p.counts.length; i++) {
+    const m = p.counts[i];
+    const r: Vec2[] = new Array(m);
+    for (let j = 0; j < m; j++, k += 2) r[j] = [p.coords[k], p.coords[k + 1]];
+    out.push(r);
+  }
+  return out;
+}
+
+/**
+ * GlueMapArgs.groupRings for piece `i` of a layer: the cut rings (mask px) of every piece of the
+ * layer that has paper left (stacking order, including piece i itself), translated into piece i's
+ * mask px frame (the frame of its own cut.rings / glue rect). Entries for empty cuts are skipped.
+ */
+export function groupRingsFor(i: number, cuts: readonly (readonly Ring[] | null)[], origins: readonly (readonly [number, number])[]): Ring[][] {
+  const [ox, oy] = origins[i];
+  const out: Ring[][] = [];
+  for (let j = 0; j < cuts.length; j++) {
+    const rings = cuts[j];
+    if (!rings || !rings.length) continue;
+    const dx = origins[j][0] - ox;
+    const dy = origins[j][1] - oy;
+    out.push(translateRings(rings, dx, dy));
+  }
+  return out;
+}
+
+/** Copy of a ring set moved by (dx, dy) (exact copy when the offset is 0). */
+export function translateRings(rings: readonly Ring[], dx: number, dy: number): Ring[] {
+  if (dx === 0 && dy === 0) return rings.map((r) => r.map(([x, y]) => [x, y] as Vec2));
+  return rings.map((r) => r.map(([x, y]) => [x + dx, y + dy] as Vec2));
+}
+
+/** Fill as sent to a worker (FillSpec without closures / DOM objects). */
+export type WireFill =
+  | { kind: 'color'; color: RGB }
+  /** Picture fill: the bitmap was sent before (message 'image') and is cached by id in the worker. */
+  | { kind: 'image'; imageId: number; sx: number; sy: number; sw: number; sh: number; dx: number; dy: number; dw: number; dh: number }
+  /** 'printed' fill: drawn on the main thread after the cut and sent with 'raster' as albedoBase. */
+  | { kind: 'base'; paperColor: RGB };
+
+export interface WireSource {
+  key: string;
+  /** Mask pixels; empty (data.length 0) when `maskSpec` is set. */
+  mask: Raster;
+  /** Image layers: the worker resamples the mask itself (maskResample.ts) from a cached 'mask' resource. */
+  maskSpec?: { maskId: number; crop: MaskCrop };
+  outline?: Ring[];
+  originX: number;
+  originY: number;
+  fill: WireFill;
+  look: PieceLook;
+  elevationMm: number;
+  marginMm?: number;
+  seed: number;
+}
+
+/** BuiltPiece without the objects the main thread re-attaches (look, paper) and with packed rings. */
+export interface WirePiece {
+  key: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  pad: number;
+  albedo: Uint8ClampedArray;
+  fields: Float32Array;
+  glue: Uint8ClampedArray | null;
+  elevationMm: number;
+  rings: PackedRings;
+  seed: number;
+  version: string;
+}
+
+export type ToWorker =
+  /**
+   * A picture for 'image' fills. Preferably the encoded file (`blob`), decoded in the worker with
+   * createImageBitmap(blob) exactly like assets/assetStore does on the main thread: a bitmap decoded
+   * from the file and one copied from it filter differently ('high' quality upscaling differs by 1
+   * in a few texels), so only the blob keeps the worker and main-thread pieces bit-identical.
+   */
+  | { type: 'image'; imageId: number; bitmap?: ImageBitmap; blob?: Blob }
+  /** A decoded mask asset (one byte per pixel) for WireSource.maskSpec. */
+  | { type: 'mask'; maskId: number; width: number; height: number; data: Uint8Array }
+  /** Drop a cached picture / mask (ids share one space). */
+  | { type: 'forget'; id: number }
+  /** Cut + rasterize. selfGroup: pass [own cut rings] as groupRings (single-piece tape-corners layers). */
+  | { type: 'build'; id: number; src: WireSource; pxPerMm: number; selfGroup: boolean }
+  /** Phase 1: cut, keep the result under `id`, reply with the rings + texture rect. */
+  | { type: 'cut'; id: number; src: WireSource; pxPerMm: number }
+  /** Phase 2 for the cut kept by job `cutId`. group[j] = rings of piece j with its offset into this piece's frame. */
+  | { type: 'raster'; id: number; cutId: number; albedoBase?: Uint8ClampedArray; group?: { rings: PackedRings; dx: number; dy: number }[] }
+  /** Forget a kept cut (the build was cancelled between the phases). No reply. */
+  | { type: 'drop'; cutId: number };
+
+export type FromWorker =
+  | { type: 'ready' }
+  | { type: 'piece'; id: number; piece: WirePiece | null; ms: number }
+  | { type: 'cut'; id: number; rings: PackedRings | null; rect: PieceRect | null; ms: number }
+  | { type: 'error'; id: number; message: string };
+
+export function pieceToWire(p: BuiltPiece): WirePiece {
+  return {
+    key: p.key,
+    x: p.x,
+    y: p.y,
+    width: p.width,
+    height: p.height,
+    pad: p.pad,
+    albedo: p.albedo.data,
+    fields: p.fields,
+    glue: p.glue,
+    elevationMm: p.elevationMm,
+    rings: packRings(p.rings),
+    seed: p.seed,
+    version: p.version,
+  };
+}
+
+/** Transfer list for a wire piece (deduplicated buffers). */
+export function pieceTransfer(p: WirePiece): Transferable[] {
+  const set = new Set<ArrayBufferLike>([p.albedo.buffer, p.fields.buffer, p.rings.counts.buffer, p.rings.coords.buffer]);
+  if (p.glue) set.add(p.glue.buffer);
+  return [...set].filter((b): b is ArrayBuffer => b instanceof ArrayBuffer && b.byteLength > 0);
+}
+
+/** Main thread: wire piece + the source it was built from -> BuiltPiece. */
+export function wireToPiece(w: WirePiece, src: PieceSource, paper: BuiltPiece['paper']): BuiltPiece {
+  return {
+    key: w.key,
+    x: w.x,
+    y: w.y,
+    width: w.width,
+    height: w.height,
+    pad: w.pad,
+    albedo: { width: w.width, height: w.height, data: w.albedo },
+    fields: w.fields,
+    glue: w.glue,
+    look: src.look,
+    paper,
+    elevationMm: w.elevationMm,
+    rings: unpackRings(w.rings),
+    seed: w.seed,
+    version: w.version,
+  };
+}

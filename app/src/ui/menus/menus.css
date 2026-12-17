@@ -9,7 +9,7 @@
   color: var(--ui-ink);
   font-family: var(--ui-font);
 }
-/* an open drop-down must sit above floating notes (e.g. the "Unsaved work found" note, z 900),
+/* an open drop-down must sit above floating notes (e.g. the "Unsaved work found" note, z 90),
    but stay under modal dialogs (project overlays 1000), toasts (1100) and tooltips (2000) */
 .pk-menubar:has(.pk-topmenu.is-open) {
   z-index: 950;
@@ -71,6 +71,12 @@
   display: flex;
   gap: 5px;
   align-items: center;
+  /* never squeezed: in a narrow window the card name shrinks (ellipsis) instead of sliding over undo */
+  flex: none;
+}
+.pk-logo,
+.pk-topmenus {
+  flex-shrink: 0;
 }
 
 /* project name: a gift tag */
@@ -79,6 +85,17 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex: 0 1 auto;
+}
+.pk-projname > .pk-projname-tag {
+  min-width: 48px;
+  flex: 0 1 auto;
+}
+/* a narrow window: the cut-out logo (≈320 px) gives way so menus, card name and undo/redo fit */
+@media (max-width: 1149px) {
+  .pk-logo {
+    display: none;
+  }
 }
 .pk-projname-tag {
   position: relative;
@@ -152,6 +169,7 @@
   padding: 1px 6px;
   white-space: nowrap;
   user-select: none;
+  flex: none;
 }
 .pk-unsaved {
   color: var(--ic-red);
@@ -208,9 +226,26 @@ html[data-theme='midnight'] .pk-unsaved {
 .pk-menu.is-wide > .pk-menu-row.is-full {
   grid-column: 1 / -1;
 }
-@media (max-width: 760px) {
+/* below ~900 px the two columns (860 px) no longer fit next to the window edge: one column of
+   styles (descriptions on one line, in full on hover), the small app-look rows still two-up, so
+   the sheet stays shorter than the window (the paper sheet cannot scroll) */
+@media (max-width: 900px) {
   .pk-menu.is-wide {
-    grid-template-columns: 1fr;
+    width: min(460px, calc(100vw - 24px));
+  }
+  .pk-menu.is-wide > .pk-menu-row:not(.is-compact) {
+    grid-column: 1 / -1;
+  }
+  .pk-menu.is-wide .pk-menu-desc {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 900px) and (max-height: 760px) {
+  .pk-menu.is-wide .pk-menu-desc {
+    display: none;
   }
 }
 .pk-menu-rules {

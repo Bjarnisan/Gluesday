@@ -12,10 +12,11 @@
  *
  * Thumbnails: references/_thumbs/<category>__<file>.jpg (520 px wide, ~40 KB) are made with
  * Pillow from the backend's Python venv when it exists (incremental: only new/changed photos;
- * thumbnails of deleted photos are removed). The gallery page and the in-app reference library
- * (GET /api/references lists _thumbs like a category; the app hides it) show those instead of the
- * multi-MB originals and fall back to the original when a thumbnail is missing. Without Python
- * the gallery simply uses the originals.
+ * thumbnails of deleted photos are removed). The gallery page shows those instead of the multi-MB
+ * originals and falls back to the original when a thumbnail is missing. Without Python the gallery
+ * simply uses the originals. The backend shares the folder: GET /api/references/files/<cat>/<file>?w=520
+ * serves the same file, other widths are cached in _thumbs/w<px>/ (left alone here); /api/references
+ * does not list _thumbs (or any '_' / '.' folder) as a category.
  */
 import { readdirSync, readFileSync, statSync, writeFileSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { join, resolve, dirname, extname, basename, relative } from 'node:path';

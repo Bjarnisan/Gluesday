@@ -438,22 +438,47 @@ export function TextArea(props: { value: string; onChange: (v: string) => void; 
 
 export const CHRISTMAS_SWATCHES = ['#b3202a', '#d62828', '#7a1c22', '#1f6b3a', '#2a9d3c', '#0f4a22', '#e8b23a', '#c9a227', '#f4efe2', '#ffffff', '#111111', '#2a4d8f', '#7fb3d5', '#ff70a6', '#8d5524', '#5b3a29'];
 
-export function ColorSwatch(props: { color: string; onChange: (c: string) => void; swatches?: string[]; label?: string }) {
+export interface SwatchGroup {
+  label: string;
+  colors: string[];
+}
+
+/**
+ * A colour chip that opens a popover of paper swatches (+ "mix your own").
+ * Optional: `groups` (labelled rows, e.g. "This lettering" / "More papers") instead of a flat
+ * `swatches` list, `children` drawn on the chip (e.g. a letter), `className` / `title` for the chip,
+ * and `footer` rendered under the swatches (extra actions; call `close` to dismiss).
+ */
+export function ColorSwatch(props: {
+  color: string;
+  onChange: (c: string) => void;
+  swatches?: string[];
+  label?: string;
+  groups?: SwatchGroup[];
+  children?: React.ReactNode;
+  className?: string;
+  title?: string;
+  footer?: (close: () => void) => React.ReactNode;
+  style?: React.CSSProperties;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const seed = useSeed(props.label || undefined);
+  const groups: SwatchGroup[] = props.groups?.filter((g) => g.colors.length) ?? [{ label: '', colors: props.swatches ?? CHRISTMAS_SWATCHES }];
   useLayoutEffect(() => {
     if (!open || !ref.current) return;
     const r = ref.current.getBoundingClientRect();
     const pw = 8 * 24 + 7 * 6 + 28;
-    const ph = 150;
+    const rows = groups.reduce((n, g) => n + Math.ceil(g.colors.length / 8), 0);
+    const ph = 64 + rows * 30 + groups.filter((g) => g.label).length * 22 + (props.footer ? 40 : 0);
     let left = r.left;
     let top = r.bottom + 6;
     if (left + pw > window.innerWidth - 8) left = Math.max(8, window.innerWidth - 8 - pw);
     if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
     setPos({ left, top });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -476,42 +501,50 @@ export function ColorSwatch(props: { color: string; onChange: (c: string) => voi
     };
   }, [open]);
   return (
-    <div className="pk-color" ref={ref}>
+    <div className={`pk-color ${open ? 'is-open' : ''}`} ref={ref}>
       <button
         type="button"
-        className="pk-color-btn"
-        style={{ ['--swatch' as string]: props.color, ...chipVars(seed, 1.6, 3) } as React.CSSProperties}
-        title={props.label ?? props.color}
+        className={`pk-color-btn ${props.className ?? ''}`}
+        style={{ ['--swatch' as string]: props.color, ...chipVars(seed, 1.6, 3), ...props.style } as React.CSSProperties}
+        title={props.title ?? props.label ?? props.color}
         onClick={() => setOpen(!open)}
         aria-label={props.label ?? 'Colour'}
         aria-expanded={open}
-      />
+      >
+        {props.children}
+      </button>
       {open &&
         pos &&
         createPortal(
-        <div className="pk-color-pop" ref={popRef} style={{ left: pos.left, top: pos.top }}>
-          <PaperSheet seed={seed + 5} texture="chip" color="var(--ui-chip)" edges={['cut', 'cut', 'cut', 'cut']} />
-          <div className="pk-color-grid">
-            {(props.swatches ?? CHRISTMAS_SWATCHES).map((c, i) => (
-              <button
-                type="button"
-                key={c + i}
-                className={`pk-color-cell ${c.toLowerCase() === props.color.toLowerCase() ? 'is-active' : ''}`}
-                style={{ ['--swatch' as string]: c, ['--chip-clip' as string]: chipPolygon(strHash(c) + i, 1.4, false) } as React.CSSProperties}
-                onClick={() => {
-                  props.onChange(c);
-                  setOpen(false);
-                }}
-                aria-label={c}
-                title={c}
-              />
+          <div className="pk-color-pop" ref={popRef} style={{ left: pos.left, top: pos.top }}>
+            <PaperSheet seed={seed + 5} texture="chip" color="var(--ui-chip)" edges={['cut', 'cut', 'cut', 'cut']} />
+            {groups.map((g, gi) => (
+              <React.Fragment key={g.label + gi}>
+                {g.label && <div className="pk-color-group">{g.label}</div>}
+                <div className="pk-color-grid">
+                  {g.colors.map((c, i) => (
+                    <button
+                      type="button"
+                      key={c + i}
+                      className={`pk-color-cell ${c.toLowerCase() === props.color.toLowerCase() ? 'is-active' : ''}`}
+                      style={{ ['--swatch' as string]: c, ['--chip-clip' as string]: chipPolygon(strHash(c) + i + gi * 31, 1.4, false) } as React.CSSProperties}
+                      onClick={() => {
+                        props.onChange(c);
+                        setOpen(false);
+                      }}
+                      aria-label={c}
+                      title={c}
+                    />
+                  ))}
+                </div>
+              </React.Fragment>
             ))}
-          </div>
-          <label className="pk-color-custom">
-            <span>Mix your own</span>
-            <input type="color" value={props.color} onChange={(e) => props.onChange(e.target.value)} />
-          </label>
-        </div>,
+            <label className="pk-color-custom">
+              <span>Mix your own</span>
+              <input type="color" value={/^#[0-9a-f]{6}$/i.test(props.color) ? props.color : '#b3202a'} onChange={(e) => props.onChange(e.target.value)} />
+            </label>
+            {props.footer && <div className="pk-color-footer">{props.footer(() => setOpen(false))}</div>}
+          </div>,
           document.body,
         )}
     </div>

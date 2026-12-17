@@ -1,0 +1,126 @@
+/**
+ * The piece worker's message handler (worker side of protocol.ts), separate from the worker entry
+ * (pieceWorker.ts) so tests can run it in-process behind a fake Worker.
+ * Runs exactly the same cutPiece / rasterizePiece code as the main-thread fallback. Messages are
+ * handled strictly in order (pictures decode asynchronously before the jobs that use them).
+ */
+import type { CutResult, FillSpec, PieceSource } from '../types';
+import { cutPiece } from '../../cut';
+import { pieceRect, rasterizePiece } from '../rasterize';
+import { resampleMask, type MaskBytes } from '../maskResample';
+import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, type FromWorker, type ToWorker, type WireSource } from './protocol';
+
+/** Cuts kept between the 'cut' and 'raster' phases (oldest dropped beyond this). */
+const MAX_HELD = 256;
+
+export type PostFn = (msg: FromWorker, transfer?: Transferable[]) => void;
+
+/** Returns the onmessage handler of one worker instance (its own caches). */
+export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
+  const images = new Map<number, Promise<ImageBitmap>>();
+  const masks = new Map<number, MaskBytes>();
+  const held = new Map<number, { src: PieceSource; cut: CutResult; pxPerMm: number }>();
+  const now = () => performance.now();
+
+  async function toSource(w: WireSource): Promise<PieceSource> {
+    let fill: FillSpec;
+    const f = w.fill;
+    if (f.kind === 'image') {
+      const p = images.get(f.imageId);
+      if (!p) throw new Error(`piece worker: image ${f.imageId} was not sent`);
+      const image = await p;
+      fill = { kind: 'image', image, sx: f.sx, sy: f.sy, sw: f.sw, sh: f.sh, dx: f.dx, dy: f.dy, dw: f.dw, dh: f.dh };
+    } else if (f.kind === 'base') {
+      // drawn by the main thread; this placeholder is never drawn (rasterizePiece gets albedoBase)
+      fill = { kind: 'color', color: f.paperColor };
+    } else fill = { kind: 'color', color: f.color };
+    let mask = w.mask;
+    if (w.maskSpec) {
+      const m = masks.get(w.maskSpec.maskId);
+      if (!m) throw new Error(`piece worker: mask ${w.maskSpec.maskId} was not sent`);
+      mask = { width: w.mask.width, height: w.mask.height, data: resampleMask(m, w.maskSpec.crop, w.mask.width, w.mask.height) };
+    }
+    return {
+      key: w.key,
+      mask,
+      outline: w.outline,
+      originX: w.originX,
+      originY: w.originY,
+      fill,
+      look: w.look,
+      elevationMm: w.elevationMm,
+      marginMm: w.marginMm,
+      seed: w.seed,
+    };
+  }
+
+  async function handle(m: ToWorker): Promise<void> {
+    switch (m.type) {
+      case 'image': {
+        const p = m.blob ? createImageBitmap(m.blob) : m.bitmap ? Promise.resolve(m.bitmap) : Promise.reject(new Error('empty image message'));
+        p.catch(() => {});
+        images.set(m.imageId, p);
+        return;
+      }
+      case 'mask':
+        masks.set(m.maskId, { width: m.width, height: m.height, data: m.data });
+        return;
+      case 'forget': {
+        const p = images.get(m.id);
+        images.delete(m.id);
+        masks.delete(m.id);
+        p?.then((b) => b.close(), () => {});
+        return;
+      }
+      case 'drop':
+        held.delete(m.cutId);
+        return;
+      case 'build': {
+        const t0 = now();
+        const src = await toSource(m.src);
+        const cut = cutPiece(src, m.pxPerMm);
+        if (!cut.rings.length) {
+          post({ type: 'piece', id: m.id, piece: null, ms: now() - t0 });
+          return;
+        }
+        const piece = pieceToWire(rasterizePiece(src, cut, m.pxPerMm, m.selfGroup ? { groupRings: [translateRings(cut.rings, 0, 0)] } : {}));
+        post({ type: 'piece', id: m.id, piece, ms: now() - t0 }, pieceTransfer(piece));
+        return;
+      }
+      case 'cut': {
+        const t0 = now();
+        const src = await toSource(m.src);
+        const cut = cutPiece(src, m.pxPerMm);
+        if (!cut.rings.length) {
+          post({ type: 'cut', id: m.id, rings: null, rect: null, ms: now() - t0 });
+          return;
+        }
+        held.set(m.id, { src, cut, pxPerMm: m.pxPerMm });
+        if (held.size > MAX_HELD) held.delete(held.keys().next().value!);
+        const rings = packRings(cut.rings);
+        post({ type: 'cut', id: m.id, rings, rect: pieceRect(src, cut, m.pxPerMm), ms: now() - t0 }, [rings.counts.buffer, rings.coords.buffer]);
+        return;
+      }
+      case 'raster': {
+        const t0 = now();
+        const h = held.get(m.cutId);
+        if (!h) throw new Error(`piece worker: no cut kept for job ${m.cutId}`);
+        held.delete(m.cutId);
+        const groupRings = m.group?.map((g) => translateRings(unpackRings(g.rings), g.dx, g.dy));
+        const piece = pieceToWire(rasterizePiece(h.src, h.cut, h.pxPerMm, { albedoBase: m.albedoBase, groupRings }));
+        post({ type: 'piece', id: m.id, piece, ms: now() - t0 }, pieceTransfer(piece));
+        return;
+      }
+    }
+  }
+
+  let chain: Promise<void> = Promise.resolve();
+  return (m: ToWorker) => {
+    chain = chain.then(() =>
+      handle(m).catch((e) => {
+        const id = m.type === 'build' || m.type === 'cut' || m.type === 'raster' ? m.id : -1;
+        post({ type: 'error', id, message: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) });
+      }),
+    );
+  };
+}

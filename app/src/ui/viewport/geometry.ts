@@ -112,6 +112,34 @@ export function layerFrame(p: Project, l: Layer): Frame | null {
   };
 }
 
+/**
+ * Axis-aligned world box of what is visible of a layer (for snapping). Unrotated layers: the
+ * frame's box. Rotated pieces: the box of their cut outlines turned into world space (the box of
+ * the rotated frame would stick out past the paper by millimetres; long outlines are sampled).
+ */
+export function layerWorldBox(p: Project, l: Layer): Box | null {
+  const f = layerFrame(p, l);
+  if (!f) return null;
+  const turned = Math.abs(Math.sin(l.transform.rotation * 2)) > 1e-3; // 90° steps keep the box exact
+  if (!turned || !isPieceLayer(l)) return cornersBox(f.corners);
+  const built = engine.builder.latest(l.id);
+  if (!built) return cornersBox(f.corners);
+  const m = layerMatrix(l, built);
+  const pts: Vec2[] = [];
+  for (const pc of built.pieces) {
+    if (!pc.rings.length) {
+      const a = pc.pad;
+      pts.push(apply(m, [pc.x + a, pc.y + a]), apply(m, [pc.x + pc.width - a, pc.y + a]), apply(m, [pc.x + pc.width - a, pc.y + pc.height - a]), apply(m, [pc.x + a, pc.y + pc.height - a]));
+      continue;
+    }
+    for (const r of pc.rings) {
+      const step = Math.max(1, Math.floor(r.length / 600));
+      for (let i = 0; i < r.length; i += step) pts.push(apply(m, r[i] as Vec2));
+    }
+  }
+  return pts.length ? cornersBox(pts) : cornersBox(f.corners);
+}
+
 export function cornersBox(pts: Vec2[]): Box {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const [x, y] of pts) {

@@ -50,7 +50,15 @@ export function refreshAiStatus(): Promise<AiStatus> {
   return inflight;
 }
 
+/** True while the helper is still loading its interactive models after a start. */
+export function isWarming(h: Health | null | undefined): boolean {
+  if (!h) return false;
+  if (h.warmup && h.warmup.done === false) return true;
+  return !!(h.models?.segment?.warming || h.models?.matting?.warming);
+}
+
 function describe(h: Health): string {
+  if (isWarming(h)) return `AI helper warming up${h.gpu ? ` on ${h.gpu}` : ''}…`;
   const dev = h.gpu ? h.gpu : h.device;
   return `AI helper running${dev ? ` on ${dev}` : ''}`;
 }
@@ -59,8 +67,9 @@ function schedule() {
   if (timer) clearTimeout(timer);
   timer = 0;
   if (watchers <= 0) return;
-  // Poll more often while the helper is down (so it lights up soon after start.bat).
-  const ms = status.state === 'online' ? 30_000 : 5_000;
+  // Poll more often while the helper is down (so it lights up soon after start.bat) and while it is
+  // still warming its models up (so "warming up" disappears as soon as it is ready).
+  const ms = status.state === 'online' ? (isWarming(status.health) ? 2_000 : 30_000) : 5_000;
   timer = setTimeout(() => {
     timer = 0;
     void refreshAiStatus();

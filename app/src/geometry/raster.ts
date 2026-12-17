@@ -208,14 +208,33 @@ export function boxDownsample(mask: Uint8Array, mw: number, mh: number, f: numbe
     }
     return out;
   }
-  const rowAcc = new Float32Array(gw);
+  const rowAcc = new Float64Array(gw);
+  // cells [iA, iB) lie fully inside the mask horizontally (no bounds tests)
+  const iA = Math.min(gw, Math.max(0, Math.ceil(-gx0 / f)));
+  const iB = Math.max(iA, Math.min(gw, Math.floor((mw - gx0) / f)));
   for (let j = 0; j < gh; j++) {
     rowAcc.fill(0);
     for (let dy = 0; dy < f; dy++) {
       const my = gy0 + j * f + dy;
       if (my < 0 || my >= mh) continue;
       const mrow = my * mw;
-      for (let i = 0; i < gw; i++) {
+      for (let i = 0; i < iA; i++) {
+        const mx0 = gx0 + i * f;
+        let s = 0;
+        for (let dx = 0; dx < f; dx++) {
+          const mx = mx0 + dx;
+          if (mx >= 0 && mx < mw) s += mask[mrow + mx];
+        }
+        rowAcc[i] += s;
+      }
+      let p = mrow + gx0 + iA * f;
+      for (let i = iA; i < iB; i++) {
+        let s = 0;
+        const pe = p + f;
+        for (; p < pe; p++) s += mask[p];
+        rowAcc[i] += s;
+      }
+      for (let i = iB; i < gw; i++) {
         const mx0 = gx0 + i * f;
         let s = 0;
         for (let dx = 0; dx < f; dx++) {

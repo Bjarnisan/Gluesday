@@ -52,8 +52,35 @@ export function isEmpty(m: Mask, thr = 128): boolean {
 }
 
 /** Bounding box of pixels >= thr, or null if empty. */
+/** maskBBox at threshold 128, four pixels at a time (a byte is >= 128 exactly when its top bit is set). */
+function maskBBoxWords(data: Uint8Array, W: number, H: number): Rect | null {
+  const u = new Uint32Array(data.buffer, data.byteOffset, (W * H) >> 2);
+  const wpr = W >> 2;
+  const HI = 0x80808080;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) {
+    const base = y * wpr;
+    let k = 0;
+    while (k < wpr && (u[base + k] & HI) === 0) k++;
+    if (k === wpr) continue;
+    let first = k * 4;
+    while (data[y * W + first] < 128) first++;
+    let j = wpr - 1;
+    while ((u[base + j] & HI) === 0) j--;
+    let last = j * 4 + 3;
+    while (data[y * W + last] < 128) last--;
+    if (first < x0) x0 = first;
+    if (last > x1) x1 = last;
+    if (y < y0) y0 = y;
+    y1 = y;
+  }
+  if (x1 < 0) return null;
+  return { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+}
+
 export function maskBBox(m: Mask, thr = 128): Rect | null {
   const { width: W, height: H, data } = m;
+  if (thr === 128 && W % 4 === 0 && data.byteOffset % 4 === 0 && W * H >= 4096) return maskBBoxWords(data, W, H);
   let x0 = W, y0 = H, x1 = -1, y1 = -1;
   for (let y = 0; y < H; y++) {
     const row = y * W;
@@ -587,38 +614,63 @@ export function magicWand(rgba: Uint8ClampedArray, W: number, H: number, sx: num
   const y0 = Math.max(0, Math.min(H - 1, Math.floor(sy)));
   const [cr, cg, cb] = averageAround(rgba, W, H, x0, y0, 1);
   const thr = toleranceToDistance(tolerance);
-  const near = (i: number) => colourDistance(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], cr, cg, cb) <= thr;
+  // same metric as colourDistance(), squared and inlined (this runs millions of times per click)
+  const thr2 = thr * thr;
+  const near = (i: number): boolean => {
+    const p = i << 2;
+    const r = rgba[p], g = rgba[p + 1], b = rgba[p + 2];
+    const rm = (r + cr) * 0.5;
+    const dr = r - cr, dg = g - cg, db = b - cb;
+    return (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db <= thr2;
+  };
   const d = out.data;
+  const N = W * H;
   if (!contiguous) {
-    for (let i = 0; i < W * H; i++) if (near(i)) d[i] = 255;
+    for (let i = 0; i < N; i++) if (near(i)) d[i] = 255;
     return out;
   }
-  const N = W * H;
-  const stack = new Int32Array(N);
+  // Scanline flood fill; every pixel's colour is tested at most once.
+  // d: 0 = untested, 1 = similar (waiting to be filled), 2 = not similar, 255 = selected
+  let stk = new Int32Array(Math.max(1024, Math.min(N, 1 << 18)));
   let sp = 0;
-  const s = y0 * W + x0;
-  d[s] = 255;
-  stack[sp++] = s;
+  const s0 = y0 * W + x0;
+  d[s0] = 1;
+  stk[sp++] = s0;
+  const test = (j: number): number => {
+    let v = d[j];
+    if (v === 0) d[j] = v = near(j) ? 1 : 2;
+    return v;
+  };
   while (sp) {
-    const i = stack[--sp];
-    const x = i % W;
-    if (x > 0 && !d[i - 1] && near(i - 1)) {
-      d[i - 1] = 255;
-      stack[sp++] = i - 1;
-    }
-    if (x < W - 1 && !d[i + 1] && near(i + 1)) {
-      d[i + 1] = 255;
-      stack[sp++] = i + 1;
-    }
-    if (i >= W && !d[i - W] && near(i - W)) {
-      d[i - W] = 255;
-      stack[sp++] = i - W;
-    }
-    if (i < N - W && !d[i + W] && near(i + W)) {
-      d[i + W] = 255;
-      stack[sp++] = i + W;
+    const i = stk[--sp];
+    if (d[i] === 255) continue; // filled meanwhile through another run
+    const row = i - (i % W);
+    d[i] = 255;
+    // extend the run left and right
+    let l = i, r = i;
+    while (l > row && test(l - 1) === 1) d[--l] = 255;
+    while (r < row + W - 1 && test(r + 1) === 1) d[++r] = 255;
+    // seed the rows above and below: one seed per run of similar pixels
+    for (let pass = 0; pass < 2; pass++) {
+      const off = pass === 0 ? -W : W;
+      if (row + off < 0 || row + off >= N) continue;
+      let inRun = false;
+      for (let j = l + off, e = r + off; j <= e; j++) {
+        if (test(j) === 1) {
+          if (!inRun) {
+            if (sp >= stk.length) {
+              const bigger = new Int32Array(stk.length * 2);
+              bigger.set(stk);
+              stk = bigger;
+            }
+            stk[sp++] = j;
+            inRun = true;
+          }
+        } else inRun = false;
+      }
     }
   }
+  for (let i = 0; i < N; i++) if (d[i] !== 255) d[i] = 0;
   return out;
 }
 

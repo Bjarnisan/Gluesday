@@ -2,17 +2,33 @@
  * Builds layers into GPU-ready pieces, with caching. Rebuilds only when something that
  * affects the pixels changes (not on move/rotate). Scale changes are bucketed so dragging a
  * scale handle doesn't rebuild every frame; the renderer stretches the stale build meanwhile.
+ *
+ * Responsiveness:
+ *  - Sources (fonts, shapes, Canvas2D fills) are generated on the main thread; cut + rasterize +
+ *    glue map (and the resampling of image-layer masks) run in a pool of piece workers
+ *    (build/pieceJobs.ts, build/worker/*), with a main-thread fallback (tests, no Worker support,
+ *    worker failure). Both give bit-identical pieces.
+ *  - Per layer at most one full build runs; newer requests coalesce (latest wins). A superseded
+ *    full build is cancelled (its queued worker jobs never start).
+ *  - While a heavy layer (last full build >= previewMinMs) is edited in quick succession by the user
+ *    (slider / handle drags, typing; setGesture, fed by the Engine), it is rebuilt at half
+ *    build scale ("preview", BuiltLayer.preview) and rebuilt at full scale once the edits pause for
+ *    idleMs or the pointer is released. Programmatic bursts (style switch + lettering restyle) build
+ *    the final state at full scale directly. A single edit of a heavy layer runs a preview next to
+ *    the full build (first look sooner). The last build stays on screen until the next is ready.
+ *  - ensure() / Engine.whenIdle() resolve on FULL builds only (export and the harness never see a preview).
  */
-import type { BuiltLayer, BuiltPiece, PieceSource, SourceContext } from './types';
+import type { BuiltLayer, PieceSource, SourceContext } from './types';
 import type { Layer, Project } from '../model/types';
 import { resolveLook } from '../model/look';
 import { getStyle } from '../model/styles';
 import { pxPerMm } from '../model/units';
-import { cutPiece } from '../cut';
-import { rasterizePiece } from './rasterize';
 import { imageBuildScaleCap, imageSources } from './imageSources';
 import { letteringSources } from '../fonts/lettering';
 import { shapeSources } from './shapes';
+import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
+import { getPiecePool, registerImageBlob } from './worker/pool';
+import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 
 export function isPieceLayer(l: Layer): boolean {
   return l.kind === 'image' || l.kind === 'text' || l.kind === 'shape';
@@ -30,100 +46,513 @@ export function buildScaleFor(layer: Layer): number {
   return s;
 }
 
+/**
+ * The part of the lighting that changes built pixels: origami-facet lettering prints its facet
+ * shading from the lamp azimuth, quantised to 15 degree steps (same as fonts/lettering.ts
+ * makeLetterEnv) so small light tweaks don't rebuild lettering.
+ */
+export function lightKey(project: Project): number {
+  return Math.round((project.lighting?.azimuthDeg ?? 120) / 15) * 15;
+}
+
 /** Everything that changes pixels of the built pieces. */
 export function buildKey(project: Project, layer: Layer): string {
   const look = resolveLook(project, layer);
   const { transform, name, visible, locked, opacity, elevationMm, ...rest } = layer;
-  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId]);
+  const light = layer.kind === 'text' ? lightKey(project) : null;
+  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light]);
 }
+
+/** Edits closer together than this (ms) form a burst (slider drag). */
+export const RAPID_MS = 400;
+/** A burst ends (full rebuild) when the layer was not edited for this long (ms). */
+export const IDLE_MS = 220;
+/** Layers whose last full build took at least this long (ms) get previews while edited in bursts. */
+export const PREVIEW_MIN_MS = 140;
+/** Build scale of previews relative to the full build. */
+export const PREVIEW_FACTOR = 0.5;
 
 type Listener = (layerId: string, built: BuiltLayer) => void;
 
+interface Done {
+  key: string;
+  built: BuiltLayer;
+  gen: number;
+  preview: boolean;
+}
+
+/** A requested (full) build and whoever waits for it. */
+interface Want {
+  key: string;
+  project: Project;
+  layer: Layer;
+  promise: Promise<BuiltLayer | null>;
+  resolve: (b: BuiltLayer | null) => void;
+}
+
+interface Running {
+  key: string;
+  preview: boolean;
+  gen: number;
+  ctl: AbortController;
+  /** Waiters of a full build (null for previews: the want stays queued). */
+  want: Want | null;
+  started: number;
+}
+
+interface LayerState {
+  /** Latest requested key: what the layer should look like. */
+  target: string | null;
+  want: Want | null;
+  running: Running | null;
+  /** A preview running next to the full build of the same state (quick first look at a single edit). */
+  side: Running | null;
+  lastReq: number;
+  burst: number;
+  /** Duration of the last full build (ms, 0 = unknown). */
+  fullMs: number;
+  timer: ReturnType<typeof setTimeout> | 0;
+  /** Key whose build last failed (not retried for RETRY_FAILED_MS, e.g. while the pointer moves). */
+  failedKey: string | null;
+  failedAt: number;
+}
+
+const RETRY_FAILED_MS = 2000;
+
+/** Debug timeline of one layer build (LayerBuilder.timings). */
+export interface BuildTiming {
+  layerId: string;
+  preview: boolean;
+  /** 'worker' | 'main' | 'main-fallback' | 'cancelled' | 'failed' */
+  path: string;
+  /** performance.now() when the build started. */
+  start: number;
+  /** Source generation on the main thread (ms). */
+  sourcesMs: number;
+  /** Cut + rasterize wall time (ms). */
+  piecesMs: number;
+  /** Sum of worker job times (ms). */
+  workerMs: number;
+  totalMs: number;
+  pieces: number;
+}
+
+export interface BuilderStatus {
+  /** Layers waiting for (or running) a build. */
+  building: number;
+  /** Duration of the last finished full layer build (ms). */
+  lastBuildMs?: number;
+}
+
+export interface BuilderOptions {
+  /** Build in the piece workers when available (default true). */
+  workers?: boolean;
+  /** Overrides of RAPID_MS / IDLE_MS / PREVIEW_MIN_MS (tests). */
+  rapidMs?: number;
+  idleMs?: number;
+  previewMinMs?: number;
+}
+
+const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+function makeWant(key: string, project: Project, layer: Layer): Want {
+  let resolve!: (b: BuiltLayer | null) => void;
+  const promise = new Promise<BuiltLayer | null>((r) => (resolve = r));
+  return { key, project, layer, promise, resolve };
+}
+
+/** `from`'s waiters get whatever `into` resolves with. */
+function chain(from: Want, into: Want): void {
+  if (from === into) return;
+  void into.promise.then(from.resolve);
+}
+
 export class LayerBuilder {
-  private done = new Map<string, { key: string; built: BuiltLayer; gen: number }>();
-  private pending = new Map<string, { key: string; promise: Promise<BuiltLayer | null> }>();
+  private done = new Map<string, Done>();
+  private states = new Map<string, LayerState>();
   private listeners = new Set<Listener>();
+  private statusListeners = new Set<(s: BuilderStatus) => void>();
   private generation = 0;
+  private lastBuildMs: number | undefined;
+  private lastEmitted = -1;
+  private useWorkers: boolean;
+  /** Debug: timelines of the most recent builds (newest last). */
+  readonly timings: BuildTiming[] = [];
+  private rapidMs: number;
+  private idleMs: number;
+  private previewMinMs: number;
+  /**
+   * Active user input (Engine: true while a pointer is down, e.g. a slider or handle drag, and
+   * shortly after a key press, e.g. typing lettering). Burst previews only run then: programmatic
+   * bursts (a style switch followed by the lettering restyle and its width fit, 2-3 states within
+   * ~100 ms) must build the final state at full scale right away instead of previewing intermediate
+   * states. null = unknown (tests, no DOM): bursts alone decide.
+   */
+  private gesture: boolean | null = null;
+
+  constructor(opts: BuilderOptions = {}) {
+    this.useWorkers = opts.workers ?? true;
+    this.rapidMs = opts.rapidMs ?? RAPID_MS;
+    this.idleMs = opts.idleMs ?? IDLE_MS;
+    this.previewMinMs = opts.previewMinMs ?? PREVIEW_MIN_MS;
+  }
+
+  /**
+   * User input started (true) / ended (false) / unknown (null). On release, layers showing a preview
+   * of their latest state get their full build now instead of after the idle delay.
+   */
+  setGesture(on: boolean | null): void {
+    if (on === this.gesture) return;
+    this.gesture = on;
+    if (on !== false) return;
+    for (const [id, st] of this.states) {
+      if (!st.timer) continue;
+      clearTimeout(st.timer);
+      st.timer = 0;
+      this.pump(id);
+    }
+  }
 
   onBuilt(fn: Listener): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
 
-  /** Latest finished build for a layer (may be stale relative to the current layer state). */
+  /** Called whenever the number of layers waiting for a build changes. */
+  onStatus(fn: (s: BuilderStatus) => void): () => void {
+    this.statusListeners.add(fn);
+    return () => this.statusListeners.delete(fn);
+  }
+
+  getStatus(): BuilderStatus {
+    return { building: this.pendingCount(), lastBuildMs: this.lastBuildMs };
+  }
+
+  /** Use the piece workers (true) or build on the main thread (false). */
+  setWorkers(on: boolean): void {
+    this.useWorkers = on;
+  }
+
+  /** Starts the piece workers early (their modules take a moment to load). */
+  warm(): void {
+    if (this.useWorkers) getPiecePool()?.warm();
+  }
+
+  /** Latest finished build for a layer (may be stale, or a preview, relative to the current layer state). */
   latest(layerId: string): BuiltLayer | undefined {
     return this.done.get(layerId)?.built;
   }
 
   isUpToDate(project: Project, layer: Layer): boolean {
-    return this.done.get(layer.id)?.key === buildKey(project, layer);
-  }
-
-  /** Ensures a build for the current state is done or underway. Resolves with the result. */
-  ensure(project: Project, layer: Layer): Promise<BuiltLayer | null> {
-    if (!isPieceLayer(layer)) return Promise.resolve(null);
-    const key = buildKey(project, layer);
     const d = this.done.get(layer.id);
-    if (d && d.key === key) return Promise.resolve(d.built);
-    const p = this.pending.get(layer.id);
-    if (p && p.key === key) return p.promise;
-    const gen = ++this.generation;
-    const promise = this.build(project, layer, key)
-      .then((built) => {
-        const cur = this.pending.get(layer.id);
-        if (cur && cur.key === key) this.pending.delete(layer.id);
-        if (built) {
-          const prevDone = this.done.get(layer.id);
-          // Only replace if no newer build finished meanwhile.
-          if (!prevDone || prevDone.gen < gen) {
-            this.done.set(layer.id, { key, built, gen });
-            this.listeners.forEach((f) => f(layer.id, built));
-          }
-        }
-        return built;
-      })
-      .catch((err) => {
-        console.error('build failed', layer.id, err);
-        const cur = this.pending.get(layer.id);
-        if (cur && cur.key === key) this.pending.delete(layer.id);
-        return null;
-      });
-    this.pending.set(layer.id, { key, promise });
-    return promise;
+    return !!d && !d.preview && d.key === buildKey(project, layer);
   }
 
-  /** Drop cache entries for layers that no longer exist. */
-  prune(layerIds: Set<string>): void {
-    for (const id of [...this.done.keys()]) if (!layerIds.has(id)) this.done.delete(id);
-  }
-
-  clear(): void {
-    this.done.clear();
-    this.pending.clear();
+  /** Number of layers waiting for a build (queued, building, or showing only a preview). */
+  pendingCount(): number {
+    let n = 0;
+    for (const st of this.states.values()) if (st.want || st.running) n++;
+    return n;
   }
 
   isBusy(): boolean {
-    return this.pending.size > 0;
+    return this.pendingCount() > 0;
   }
 
-  private async build(project: Project, layer: Layer, key: string): Promise<BuiltLayer | null> {
+  /**
+   * Ensures a full build for the current state is done or underway. Resolves with that build
+   * (or a newer one if the layer changed again meanwhile; null if the build failed).
+   */
+  ensure(project: Project, layer: Layer): Promise<BuiltLayer | null> {
+    if (!isPieceLayer(layer)) return Promise.resolve(null);
+    const key = buildKey(project, layer);
+    const st = this.stateOf(layer.id);
+    if (st.target !== key) {
+      const t = nowMs();
+      st.burst = st.target !== null && t - st.lastReq < this.rapidMs ? st.burst + 1 : 1;
+      st.lastReq = t;
+      st.target = key;
+      // a side preview of a state that is no longer wanted would only hold up a worker
+      if (st.side && st.side.key !== key) {
+        st.side.ctl.abort();
+        st.side = null;
+      }
+    }
+    const d = this.done.get(layer.id);
+    if (d && d.key === key && !d.preview) {
+      // already built (e.g. undo back to it): anything queued for another state is obsolete
+      if (st.want) {
+        const w = st.want;
+        st.want = null;
+        w.resolve(d.built);
+      }
+      if (st.running && st.running.key !== key) this.abort(st);
+      this.emitStatus();
+      return Promise.resolve(d.built);
+    }
+    if (st.failedKey === key && nowMs() - st.failedAt < RETRY_FAILED_MS) return Promise.resolve(null);
+    if (st.want && st.want.key === key) return st.want.promise;
+    const r = st.running;
+    if (r && !r.preview && r.key === key && r.want) {
+      // back to the state that is being built: a queued newer state is obsolete
+      if (st.want) {
+        const w = st.want;
+        st.want = null;
+        chain(w, r.want);
+      }
+      if (st.timer) {
+        clearTimeout(st.timer);
+        st.timer = 0;
+      }
+      this.emitStatus();
+      return r.want.promise;
+    }
+    const want = makeWant(key, project, layer);
+    if (st.want) chain(st.want, want);
+    st.want = want;
+    if (st.running && st.running.key !== key) this.supersede(st);
+    this.pump(layer.id);
+    this.emitStatus();
+    return want.promise;
+  }
+
+  /** Drop cache entries (and cancel builds) of layers that no longer exist. */
+  prune(layerIds: Set<string>): void {
+    for (const id of [...this.done.keys()]) if (!layerIds.has(id)) this.done.delete(id);
+    for (const [id, st] of [...this.states]) {
+      if (layerIds.has(id)) continue;
+      this.abort(st);
+      st.side?.ctl.abort();
+      st.side = null;
+      if (st.want) st.want.resolve(null);
+      if (st.timer) clearTimeout(st.timer);
+      this.states.delete(id);
+    }
+    this.emitStatus();
+  }
+
+  clear(): void {
+    for (const st of this.states.values()) {
+      this.abort(st);
+      st.side?.ctl.abort();
+      st.side = null;
+      if (st.want) st.want.resolve(null);
+      if (st.timer) clearTimeout(st.timer);
+    }
+    this.states.clear();
+    this.done.clear();
+    this.emitStatus();
+  }
+
+  // -------------------------------------------------------------------------------------------
+
+  private stateOf(id: string): LayerState {
+    let st = this.states.get(id);
+    if (!st) {
+      st = { target: null, want: null, running: null, side: null, lastReq: 0, burst: 0, fullMs: 0, timer: 0, failedKey: null, failedAt: 0 };
+      this.states.set(id, st);
+    }
+    return st;
+  }
+
+  /** A newer state was requested while a build runs. */
+  private supersede(st: LayerState): void {
+    const r = st.running;
+    if (!r) return;
+    // previews are cheap: let them finish (latest wins afterwards)
+    if (r.preview) return;
+    // light layers edited in a burst: coalesce instead of cancelling (no starvation)
+    if (st.burst >= 2 && st.fullMs < this.previewMinMs) return;
+    this.abort(st);
+  }
+
+  /** Cancels the running build (its waiters move to the current want). */
+  private abort(st: LayerState): void {
+    const r = st.running;
+    if (!r) return;
+    r.ctl.abort();
+    st.running = null;
+    if (r.want) {
+      if (st.want) chain(r.want, st.want);
+      else {
+        const d = this.done.get(this.idOf(st));
+        r.want.resolve(d?.built ?? null);
+      }
+    }
+  }
+
+  private idOf(st: LayerState): string {
+    for (const [id, s] of this.states) if (s === st) return id;
+    return '';
+  }
+
+  /** Starts the next build of a layer if nothing runs. */
+  private pump(id: string): void {
+    const st = this.states.get(id);
+    if (!st || st.running || !st.want) return;
+    if (st.timer) {
+      clearTimeout(st.timer);
+      st.timer = 0;
+    }
+    const w = st.want;
+    const d = this.done.get(id);
+    if (d && d.key === w.key && !d.preview) {
+      st.want = null;
+      w.resolve(d.built);
+      this.emitStatus();
+      return;
+    }
+    const t = nowMs();
+    const heavy = st.fullMs > 0 && st.fullMs >= this.previewMinMs;
+    const sinceReq = t - st.lastReq;
+    // a burst of edits by the user (slider / handle drag, typing); see `gesture`
+    const dragging = st.burst >= 2 && sinceReq < this.rapidMs && this.gesture !== false;
+    if (d && heavy && dragging && !(d.preview && d.key === w.key)) {
+      this.start(id, st, w, true);
+      return;
+    }
+    if (d && heavy && d.preview && sinceReq < this.idleMs && this.gesture !== false) {
+      // the newest state is on screen as a preview: full build once the edits pause (or the input ends)
+      st.timer = setTimeout(() => {
+        st.timer = 0;
+        this.pump(id);
+      }, this.idleMs - sinceReq + 1);
+      return;
+    }
+    st.want = null;
+    this.start(id, st, w, false);
+    // A single edit of a heavy layer (not a mass rebuild like a style switch): a half-scale preview
+    // runs next to the full build (in another worker, first in the queue) for a quick first look.
+    // Decided in a microtask: Engine.setProject ensures every layer synchronously, so only then
+    // does pendingCount() tell a lone edit from the first layer of a mass rebuild.
+    // (not when a preview is on screen already, e.g. the full build after a slider drag)
+    if (d && heavy && !d.preview && !st.side && this.useWorkers && (getPiecePool()?.size ?? 0) >= 2) {
+      const run = st.running;
+      queueMicrotask(() => {
+        if (this.states.get(id) !== st || st.running !== run || st.side || this.pendingCount() > 1) return;
+        this.start(id, st, w, true, true);
+      });
+    }
+  }
+
+  private start(id: string, st: LayerState, w: Want, preview: boolean, side = false): void {
+    const gen = ++this.generation;
+    const ctl = new AbortController();
+    const run: Running = { key: w.key, preview, gen, ctl, want: preview ? null : w, started: nowMs() };
+    if (side) st.side = run;
+    else st.running = run;
+    this.build(id, w.project, w.layer, w.key, preview, ctl.signal).then(
+      (built) => this.finish(id, st, run, built, null),
+      (err) => this.finish(id, st, run, null, err),
+    );
+  }
+
+  private finish(id: string, st: LayerState, run: Running, built: BuiltLayer | null, err: unknown): void {
+    if (st.side === run) st.side = null;
+    const current = this.states.get(id) === st && st.running === run;
+    if (current) st.running = null;
+    const cancelled = err instanceof BuildCancelledError || run.ctl.signal.aborted;
+    if (built && !cancelled && this.states.get(id) === st) {
+      const d = this.done.get(id);
+      const isTarget = run.key === st.target;
+      // a full build of the target always wins; a preview never replaces a full build of the same
+      // state; a stale build is shown only if what's on screen is older still (intermediate states
+      // of a drag)
+      const install = isTarget ? !(run.preview && d && !d.preview && d.key === run.key) : !d || (d.key !== st.target && d.gen < run.gen);
+      if (install) {
+        this.done.set(id, { key: run.key, built, gen: run.gen, preview: run.preview });
+        this.listeners.forEach((f) => f(id, built));
+      }
+      if (!run.preview) {
+        const ms = nowMs() - run.started;
+        st.fullMs = ms;
+        this.lastBuildMs = ms;
+        st.failedKey = null;
+      }
+    } else if (err && !cancelled) {
+      console.error('build failed', id, err);
+      if (!run.preview) {
+        st.failedKey = run.key;
+        st.failedAt = nowMs();
+      } else st.fullMs = 0; // no more previews for this layer until a full build succeeds
+    }
+    if (run.want && !cancelled) {
+      // full build finished (or failed): its waiters get it, or a newer build if one is queued
+      if (built) run.want.resolve(built);
+      else if (st.want && st.want.key !== run.key) chain(run.want, st.want);
+      else run.want.resolve(null);
+    }
+    if (st.want && st.failedKey === st.want.key) {
+      const w = st.want;
+      st.want = null;
+      w.resolve(null);
+    }
+    if (current) this.pump(id);
+    this.emitStatus();
+  }
+
+  private emitStatus(): void {
+    const n = this.pendingCount();
+    if (n === this.lastEmitted) return;
+    this.lastEmitted = n;
+    const s = this.getStatus();
+    this.statusListeners.forEach((f) => f(s));
+  }
+
+  private async build(id: string, project: Project, layer: Layer, key: string, preview: boolean, signal: AbortSignal): Promise<BuiltLayer> {
+    const t0 = nowMs();
+    const timing: BuildTiming = { layerId: id, preview, path: 'cancelled', start: t0, sourcesMs: 0, piecesMs: 0, workerMs: 0, totalMs: 0, pieces: 0 };
+    this.timings.push(timing);
+    if (this.timings.length > 64) this.timings.shift();
+    // one layer per task: source generation (fonts, masks) of many layers must not add up to one long task
+    await yieldToMain();
+    if (signal.aborted) throw new BuildCancelledError();
+    const t1 = nowMs();
     const style = getStyle(project.styleId);
     const look = resolveLook(project, layer, style);
-    const buildScale = buildScaleFor(layer);
-    const ctx: SourceContext = { project, style, pxPerMm: pxPerMm(project.canvas.dpi), buildScale, look };
+    const full = buildScaleFor(layer);
+    const buildScale = preview ? full * PREVIEW_FACTOR : full;
+    const canvasPxPerMm = pxPerMm(project.canvas.dpi);
+    const ctx: SourceContext = { project, style, pxPerMm: canvasPxPerMm, buildScale, look };
     let sources: PieceSource[] = [];
     if (layer.kind === 'image') sources = await imageSources(layer, ctx);
     else if (layer.kind === 'text') sources = await letteringSources(layer, ctx);
     else if (layer.kind === 'shape') sources = await shapeSources(layer, ctx);
-    const pieces: BuiltPiece[] = [];
-    for (const src of sources) {
-      const cut = cutPiece(src, ctx.pxPerMm);
-      if (!cut.rings.length) continue;
-      pieces.push(rasterizePiece(src, cut, ctx.pxPerMm));
-      // keep the UI responsive between pieces
-      await new Promise((r) => setTimeout(r, 0));
-    }
-    return { layerId: layer.id, buildScale, pieces, version: `${layer.id}:${hashString(key)}` };
+    if (signal.aborted) throw new BuildCancelledError();
+    const pool = this.useWorkers ? getPiecePool() : null;
+    if (pool) await registerLayerImages(layer);
+    const t2 = nowMs();
+    timing.sourcesMs = t2 - t1;
+    const stats: BuildPiecesStats = { path: '', workerMs: 0 };
+    const pieces = await buildPieces(
+      sources,
+      {
+        // physical sizes in build px: a preview has half as many build px per mm
+        pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm,
+        group: sources.some((s) => s.look.glue.type === 'tape-corners'),
+        signal,
+        pool,
+        priority: preview ? 1 : 0,
+      },
+      stats,
+    );
+    const t3 = nowMs();
+    Object.assign(timing, { path: stats.path, piecesMs: t3 - t2, workerMs: stats.workerMs, totalMs: t3 - t0, pieces: pieces.length });
+    return { layerId: layer.id, buildScale, pieces, version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
+  }
+}
+
+/**
+ * Picture fills come from asset bitmaps (getAssetBitmap is cached per asset, so the fill's image
+ * IS that bitmap): tell the worker pool which file each was decoded from.
+ */
+async function registerLayerImages(layer: Layer): Promise<void> {
+  const id = layer.kind === 'image' ? layer.sourceAssetId : layer.kind === 'shape' && layer.fill.kind === 'image' ? layer.fill.assetId : null;
+  if (!id) return;
+  try {
+    registerImageBlob(await getAssetBitmap(id), getAssetBlob(id));
+  } catch {
+    /* missing asset: the source generator reports it */
   }
 }
 

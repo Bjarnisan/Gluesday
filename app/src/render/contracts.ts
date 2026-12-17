@@ -73,6 +73,12 @@ export interface PassContext {
   project: Project;
   /** Shared 256x256 RGBA noise texture (repeat wrap): r,g,b,a independent value noise. */
   noiseTex: WebGLTexture;
+  /**
+   * Camera position in mm (canvas mm x, y; height z above the table) used for specular / view
+   * vectors (the `u_cam` of the paper shaders). Filled by the renderer; passes should use it
+   * instead of re-deriving it.
+   */
+  camera?: [number, number, number];
 }
 
 /** Textures of a piece, uploaded by the renderer. */

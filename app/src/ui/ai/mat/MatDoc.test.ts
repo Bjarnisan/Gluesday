@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { MatDoc } from './MatDoc';
+
+/** A MatDoc without a real picture (only its size matters for the selection logic). */
+function doc(W = 64, H = 48): MatDoc {
+  const Ctor = MatDoc as unknown as new (id: string, name: string, bmp: { width: number; height: number }) => MatDoc;
+  return new Ctor('a_test', 'test.png', { width: W, height: H });
+}
+
+function rect(d: MatDoc, x0: number, y0: number, x1: number, y1: number): Uint8Array {
+  const s = new Uint8Array(d.W * d.H);
+  for (let y = y0; y < y1; y++) s.fill(255, y * d.W + x0, y * d.W + x1);
+  return s;
+}
+
+const count = (m: Uint8Array) => m.reduce((n, v) => n + (v >= 128 ? 1 : 0), 0);
+
+describe('MatDoc selections', () => {
+  it('adds / subtracts with a local dirty rect and undoes / redoes them', () => {
+    const d = doc();
+    const seen: unknown[] = [];
+    d.subscribe((r) => seen.push(r));
+    d.applySelection(rect(d, 2, 2, 10, 10), 'add', 'Magic wand', { x0: 2, y0: 2, x1: 10, y1: 10 });
+    expect(count(d.mask.data)).toBe(64);
+    expect(seen.at(-1)).toEqual({ x0: 2, y0: 2, x1: 10, y1: 10 });
+    d.applySelection(rect(d, 4, 4, 6, 6), 'subtract', 'Magic wand', { x0: 4, y0: 4, x1: 6, y1: 6 });
+    expect(count(d.mask.data)).toBe(60);
+    expect(d.undo()).toBe(true);
+    expect(count(d.mask.data)).toBe(64);
+    expect(d.redo()).toBe(true);
+    expect(count(d.mask.data)).toBe(60);
+  });
+
+  it('an empty wand result changes nothing: no undo step, redo history and AI session kept', () => {
+    const d = doc();
+    d.applySelection(rect(d, 2, 2, 10, 10), 'add', 'Magic wand', { x0: 2, y0: 2, x1: 10, y1: 10 });
+    d.undo();
+    expect(d.canRedo).toBe(true);
+    const s = d.startSession('add');
+    d.applySelection(new Uint8Array(d.W * d.H), 'add', 'Magic wand', null);
+    expect(d.canUndo).toBe(false);
+    expect(d.canRedo).toBe(true);
+    expect(d.session).toBe(s);
+  });
+
+  it('picks text-prompt instances one, several or all', () => {
+    const d = doc();
+    d.startSession('add');
+    const a = rect(d, 0, 0, 4, 4), b = rect(d, 10, 10, 12, 12);
+    const union = a.map((v, i) => Math.max(v, b[i]));
+    d.setCandidates([union, a, b], [0.9, 0.9, 0.8], 0, { union: true, labels: ['gift', 'gift'] });
+    expect(count(d.mask.data)).toBe(20);
+    d.toggleInstance(2);
+    expect(count(d.mask.data)).toBe(4);
+    expect(d.isPicked(2) && !d.isPicked(1) && !d.isPicked(0)).toBe(true);
+    d.toggleInstance(1); // both picked = all of them
+    expect(d.session?.picked).toEqual([]);
+    expect(d.isPicked(0)).toBe(true);
+    expect(count(d.mask.data)).toBe(20);
+  });
+});

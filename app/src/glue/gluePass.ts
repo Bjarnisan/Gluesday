@@ -12,19 +12,27 @@ import { type GLKit, type Mat3, type Program, mat3Apply, mat3Mul, mat3Rotate, ma
 import type { BuiltPiece } from '../build/types';
 import type { GlueLayer, GlueTypeId, TapeLayer } from '../model/types';
 import { getPaperType } from '../model/papers';
+import { resolveLook } from '../model/look';
 import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
 import { hashSeed } from '../util/random';
 import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
 import { buildStrokeMap } from './strokes';
-import { planTapeStrips, type TapeStrip } from './tapePlan';
+import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { TAPE_KIND_ID, cornerTapeFor, tapeProfile, tapeSpec, type TapeSpec } from './tapeLook';
-import { COPY_FS, COPY_VS, GLUE_VS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, glueFS, tapeFS } from './shaders';
+import { COPY_FS, COPY_VS, GLUE_VS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
 
 /** Size of the (reused) tent field textures. */
 const TENT_TEX = 512;
 /** How steeply tape drapes down from a raised support (rise / run). */
 const TENT_SLOPE = 0.6;
+/**
+ * Largest sag slope ACROSS the tape width (a strip is stiff across: no valley along its middle).
+ * Low enough that a bridging strip is nearly a ruled surface: with 0.14 the cones from one high
+ * point (a branch tip or a bauble hanger under one edge) still bent the cross-section into a ridge,
+ * which read as a dark inset "window" with a light frame on tape over dark card at low zoom.
+ */
+const TENT_ACROSS_SLOPE = 0.06;
 /** Tent reach (mm) for tape layers: the surface below is unknown on the CPU (2.5D stacks can be 10+ mm high). */
 const TENT_REACH_LAYER = Infinity;
 
@@ -78,6 +86,27 @@ function timed<T>(label: string, fn: () => T): T {
   return r;
 }
 
+/**
+ * Every program the glue/tape passes use: [name, vs, fs, render target layout] (layout 2: the
+ * renderer's accumulation target, 2 colour attachments with drawBuffers [true, false]; 1: a
+ * single-attachment scratch / tent target). Names match the ones used at draw time.
+ */
+export function glueProgramList(): [string, string, string, 1 | 2][] {
+  const list: [string, string, string, 1 | 2][] = [];
+  for (const tid of [...new Set(Object.values(GLUE_TYPE_ID))] as number[]) list.push([`glue-surface-${tid}`, GLUE_VS, glueFS(tid), 2]);
+  for (const kid of [...new Set(Object.values(TAPE_KIND_ID))] as number[]) list.push([`glue-tape-${kid}`, TAPE_VS, tapeFS(kid, 0), 2]);
+  list.push(
+    ['glue-copy', COPY_VS, COPY_FS, 1],
+    ['glue-tent-init', COPY_VS, TENT_INIT_FS, 1],
+    ['glue-tent-jfa', COPY_VS, TENT_JFA_FS, 1],
+    ['glue-tent-final', COPY_VS, TENT_FINAL_FS, 1],
+    ['glue-tent-stiff', COPY_VS, TENT_STIFF_FS, 1],
+  );
+  return list;
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 export function glitterColorFor(seed: number): { c: string; holo: number } {
   return GLITTER_COLORS[hashSeed(seed, 'glitter') % GLITTER_COLORS.length];
 }
@@ -116,7 +145,10 @@ interface StrokeEntry extends TexEntry {
   y0: number;
 }
 
-export function createGluePass(kit: GLKit): GluePassApi {
+/** GluePassApi plus warmUp (the renderer calls it as an optional member). */
+export type GluePass = GluePassApi & { warmUp(): Promise<void> };
+
+export function createGluePass(kit: GLKit): GluePass {
   const gl = kit.gl;
   let scratch: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number } | null = null;
   let scratchH: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number } | null = null;
@@ -126,6 +158,8 @@ export function createGluePass(kit: GLKit): GluePassApi {
   /** BuiltLayer.version -> piece key -> the tape-corners assembly the piece belongs to. */
   const assemblies = new Map<string, Map<string, BuiltPiece[]>>();
   const strokes = new Map<string, StrokeEntry | null>();
+  /** Glue-layer stroke slot (`layer id|stroke index`) -> its current key in `strokes`. */
+  const strokeSlots = new Map<string, string>();
   const profiles = new Map<string, TexEntry & { halfH: number }>();
   let tentTex: { tex: WebGLTexture; fbo: WebGLFramebuffer }[] | null = null;
   let serial = 0;
@@ -292,6 +326,23 @@ export function createGluePass(kit: GLKit): GluePassApi {
       kit.drawQuad();
       cur = dst;
     }
+    {
+      // stiffness across the width (no sag valley along the middle of the strip)
+      const dst = 1 - cur;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, tt[dst].fbo);
+      gl.viewport(0, 0, nx, ny);
+      const st = timed('program glue-tent-stiff', () => kit.program('glue-tent-stiff', COPY_VS, TENT_STIFF_FS));
+      st.use()
+        .f('u_rect', -1, -1, 1, 1)
+        .tex('u_src', tt[cur].tex)
+        .f('u_grid', x0, y0, cell)
+        .f('u_half', Math.max(0.5, spec.lengthMm / 2 - 0.6), Math.max(0.3, spec.widthMm / 2 - 0.25))
+        .f('u_drop', ((globalThis as { __glueTentAcross?: number }).__glueTentAcross ?? TENT_ACROSS_SLOPE) * cell);
+      const ln = st.loc('u_n');
+      if (ln) gl.uniform2i(ln, nx, ny);
+      kit.drawQuad();
+      cur = dst;
+    }
     restore(ctx);
     withScissor();
     return { tex: tt[cur].tex, grid: [x0, y0, cell], n: [nx, ny] };
@@ -355,7 +406,7 @@ export function createGluePass(kit: GLKit): GluePassApi {
       .f('u_int', li.intensity)
       .f('u_soft', li.softness)
       .f('u_lnorm', lightNorm(li));
-    const c = camera(ctx);
+    const c = ctx.camera ?? camera(ctx);
     p.f('u_cam', c[0], c[1], c[2]);
   }
 
@@ -450,7 +501,8 @@ export function createGluePass(kit: GLKit): GluePassApi {
     spec.bubbles.slice(0, 3).forEach((b, i) => bubbles.set(b, i * 4));
     const kid = TAPE_KIND_ID[spec.kind] ?? 0;
     const prof = profileFor(spec);
-    // debug views of the tape height model (harness: &tdebug=1 gap/height/shadow, 2 slope)
+    // debug views of the tape height model (harness: &tdebug=1 gap/height/shadow, 2 slope,
+    // 10-12 grey gap/shadow/tent height; see the end of tapeFS)
     const dbg = ((globalThis as { __glueTapeDebug?: number }).__glueTapeDebug ?? 0) | 0;
     const p = timed(`program glue-tape-${kid}`, () => kit.program(`glue-tape-${kid}${dbg ? `-d${dbg}` : ''}`, TAPE_VS, tapeFS(kid, dbg)));
     p.use()
@@ -535,9 +587,13 @@ export function createGluePass(kit: GLKit): GluePassApi {
   }
 
   /**
-   * Multi-piece shapes (gift = box + lid + ribbon + bow): pieces whose rects overlap form an
-   * assembly that a crafter glues together first and then tapes down as a whole. Returns the
-   * tape-corners pieces of `piece`'s assembly in draw order (just [piece] when it stands alone).
+   * Multi-piece shapes (gift = box + lid + ribbon + bow): pieces whose outlines' bounds overlap
+   * form an assembly that a crafter glues together first and then tapes down as a whole. Returns
+   * the pieces of `piece`'s assembly in draw order (just [piece] when it stands alone).
+   * Must match glueMap.tapeAssembly exactly (it plans the held-down areas of every sub-piece from
+   * GlueMapArgs.groupRings): ALL pieces of the layer take part, whatever their own glue type (a
+   * puffy lettering layer mixes foam-padded letters with taped backings), and bounds are the
+   * integer bounds of the cut rings (not the padded texture rect, which also covers flaps).
    */
   function assemblyOf(piece: BuiltPiece, layer: RenderLayer): BuiltPiece[] {
     const built = layer.built;
@@ -545,10 +601,10 @@ export function createGluePass(kit: GLKit): GluePassApi {
     const gk = `${built.layerId}|${built.version}`;
     let g = assemblies.get(gk);
     if (!g) {
-      const ps = built.pieces.filter((q) => q.look.glue.type === 'tape-corners');
+      const ps = built.pieces;
       const parent = ps.map((_, i) => i);
       const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
-      const r = ps.map((q) => [q.x + q.pad, q.y + q.pad, q.x + q.width - q.pad, q.y + q.height - q.pad]);
+      const r = ps.map((q) => ringBoundsPx(q.rings));
       for (let i = 0; i < ps.length; i++)
         for (let j = i + 1; j < ps.length; j++)
           if (r[i][0] < r[j][2] && r[j][0] < r[i][2] && r[i][1] < r[j][3] && r[j][1] < r[i][3]) parent[find(i)] = find(j);
@@ -573,14 +629,100 @@ export function createGluePass(kit: GLKit): GluePassApi {
     let s = strips.get(key);
     if (!s) {
       const rings = group.flatMap((q) => q.rings.map((r) => r.map(([x, y]) => [x - piece.x, y - piece.y] as [number, number])));
-      s = timed('tape plan', () => planTapeStrips(rings, pxPerMm, group[0].seed));
+      // multi-piece assemblies: geometry-derived seed, the same one every sub-piece's glue map uses
+      // (glueMap.tapeAssembly), so the drawn strips and the held-down areas agree
+      const seed = group.length > 1 ? assemblySeed(rings, pxPerMm) : group[0].seed;
+      s = timed('tape plan', () => planTapeStrips(rings, pxPerMm, seed));
       strips.set(key, s);
       if (strips.size > 512) strips.delete(strips.keys().next().value as string);
     }
     return s;
   }
 
+  /**
+   * One tiny draw with every program into targets of the same layout as at draw time, then wait
+   * (polling a fence, never blocking) until the GPU has run them: ANGLE/D3D11 compiles the final
+   * pixel shader for a render-target layout lazily at the first draw, which otherwise stalls the
+   * first real frame that shows glue or tape.
+   */
+  async function prime(list: [string, string, string, 1 | 2][]): Promise<void> {
+    if (gl.isContextLost()) return;
+    const cf = kit.colorBufferFloat
+      ? { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT }
+      : { internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE };
+    let t1: ReturnType<GLKit['target']> | null = null;
+    let t2: ReturnType<GLKit['target']> | null = null;
+    try {
+      t1 = kit.target(4, 4, [cf]);
+      t2 = kit.target(4, 4, [cf, cf]);
+      const dum = dummy();
+      const id = mat3Scale(1, 1);
+      const blend = gl.isEnabled(gl.BLEND);
+      gl.disable(gl.BLEND);
+      for (const [name, vs, fs, layout] of list) {
+        if (!kit.isReady(name, vs, fs)) continue;
+        const p = kit.program(name, vs, fs);
+        if (layout === 2) t2.bindDrawBuffers([true, false]);
+        else t1.bind();
+        p.use().mat3('u_view', id).mat3('u_mat', id).f('u_size', 1, 1).f('u_quad', 0, 0, 1, 1).f('u_rect', -1, -1, 1, 1);
+        for (let u = 0; u < 8; u++) {
+          gl.activeTexture(gl.TEXTURE0 + u);
+          gl.bindTexture(gl.TEXTURE_2D, dum);
+        }
+        gl.activeTexture(gl.TEXTURE0);
+        kit.drawQuad();
+      }
+      if (blend) gl.enable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      if (sync) {
+        const t0 = performance.now();
+        while (!gl.isContextLost() && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - t0 < 15000) await sleep(16);
+        gl.deleteSync(sync);
+      }
+    } finally {
+      if (!gl.isContextLost()) {
+        t1?.dispose();
+        t2?.dispose();
+      }
+    }
+  }
+
   return {
+    /**
+     * Compiles every glue/tape program without blocking (GLKit.programAsync: in parallel on the
+     * driver's threads with KHR_parallel_shader_compile, else one per tick), then primes them with
+     * a tiny draw each. Errors are logged; the draw-time kit.program() calls report them again.
+     */
+    async warmUp(): Promise<void> {
+      const t0 = performance.now();
+      const list = glueProgramList();
+      const k = kit as GLKit & { programAsync?: GLKit['programAsync'] };
+      if (typeof k.programAsync === 'function') {
+        await Promise.all(
+          list.map(([n, vs, fs]) =>
+            k.programAsync(n, vs, fs).then(
+              () => undefined,
+              (e: unknown) => console.error(`[glue] ${e instanceof Error ? e.message.split('\n')[0] : e}`),
+            ),
+          ),
+        );
+      } else {
+        for (const [n, vs, fs] of list) {
+          await sleep(0);
+          try {
+            kit.program(n, vs, fs);
+          } catch (e) {
+            console.error(`[glue] ${e instanceof Error ? e.message.split('\n')[0] : e}`);
+          }
+        }
+      }
+      glueTimings['warmUp compile'] = performance.now() - t0;
+      await prime(list);
+      glueTimings['warmUp total'] = performance.now() - t0;
+    },
+
     drawGlueUnderlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer) {
       if (!gpu.glue) return;
       const type = piece.look.glue.type;
@@ -599,10 +741,12 @@ export function createGluePass(kit: GLKit): GluePassApi {
       enter();
       try {
         if (type === 'tape-corners') {
-          // an assembly of overlapping pieces is taped as a whole, over its top-most piece (drawn
-          // last, so no other piece of it covers the tape)
+          // an assembly of overlapping pieces is taped as a whole, over its top-most taped piece
+          // (drawn last, so no other taped piece of it covers the tape)
           const group = assemblyOf(piece, layer);
-          const list = group[group.length - 1] === piece ? stripsFor(group, piece, ctx.pxPerMm) : [];
+          let top: BuiltPiece | undefined;
+          for (const q of group) if (q.look.glue.type === 'tape-corners') top = q;
+          const list = top === piece ? stripsFor(group, piece, ctx.pxPerMm) : [];
           // one roll per layer: all strips of a multi-piece shape use the same tape
           const feel = cornerTapeFor(ctx.style, layer.layer.seed);
           // a piece held up in the air (2.5D elevation) makes the tape drape down to the card
@@ -645,11 +789,23 @@ export function createGluePass(kit: GLKit): GluePassApi {
       if (!GLUE_TYPE_ID[layer.glue] || !layer.strokes.length) return;
       enter();
       try {
+        const mess = glueLayerMess(ctx, layer);
         layer.strokes.forEach((st, i) => {
-          const key = `${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${ctx.pxPerMm}|${hashPoints(st.points)}`;
+          const key = `${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${ctx.pxPerMm}|${mess}|${hashPoints(st.points)}`;
           let e = strokes.get(key);
           if (e === undefined) {
-            const sm = timed('stroke map', () => buildStrokeMap(layer.glue, st, ctx.pxPerMm, hashSeed(layer.seed, i)));
+            // the stroke changed (mess slider, edit): free its previous map now instead of keeping up
+            // to 256 stale (multi-MB) textures around until LRU eviction
+            const slot = `${layer.id}|${i}`;
+            const prev = strokeSlots.get(slot);
+            if (prev !== undefined && prev !== key) {
+              const old = strokes.get(prev);
+              if (old) gl.deleteTexture(old.tex);
+              strokes.delete(prev);
+            }
+            strokeSlots.set(slot, key);
+            if (strokeSlots.size > 1024) strokeSlots.delete(strokeSlots.keys().next().value as string);
+            const sm = timed('stroke map', () => buildStrokeMap(layer.glue, st, ctx.pxPerMm, hashSeed(layer.seed, i), mess));
             e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0 } : null;
             strokes.set(key, e);
           }
@@ -672,6 +828,7 @@ export function createGluePass(kit: GLKit): GluePassApi {
       profiles.clear();
       overlays.clear();
       strokes.clear();
+      strokeSlots.clear();
       strips.clear();
       assemblies.clear();
       if (scratch) {
@@ -695,6 +852,32 @@ export function createGluePass(kit: GLKit): GluePassApi {
       }
     },
   };
+}
+
+/**
+ * Mess of a glue brush layer: its look override, else the project style's (0.5 if unknown).
+ * Quantised to 0.05: dragging the mess slider rebuilds each stroke map at most 20 times.
+ */
+function glueLayerMess(ctx: PassContext, layer: GlueLayer): number {
+  try {
+    const m = resolveLook(ctx.project, layer, ctx.style)?.glue?.mess;
+    return typeof m === 'number' && Number.isFinite(m) ? Math.round(Math.max(0, Math.min(1, m)) * 20) / 20 : 0.5;
+  } catch {
+    return 0.5;
+  }
+}
+
+/** Integer bounds [floor x0, floor y0, ceil x1, ceil y1] of a ring set (glueMap.ringBounds rule). */
+function ringBoundsPx(rings: readonly (readonly [number, number])[][]): [number, number, number, number] {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const r of rings)
+    for (const [x, y] of r) {
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  return [Math.floor(x0), Math.floor(y0), Math.ceil(x1), Math.ceil(y1)];
 }
 
 function hashPoints(pts: [number, number][]): string {

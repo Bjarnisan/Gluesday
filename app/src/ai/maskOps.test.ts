@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  colourDistance,
   combine,
   countOn,
   createMask,
@@ -15,6 +16,7 @@ import {
   resampleMask,
   smoothMask,
   subjectFromPlainBackground,
+  toleranceToDistance,
   traceContours,
 } from './maskOps';
 
@@ -153,6 +155,83 @@ describe('maskOps', () => {
       }
     const sel = magicWand(rgba, W, H, 5, 5, 20);
     expect(countOn(sel)).toBe(20 * 20);
+  });
+
+  it('maskBBox word-at-a-time path matches a plain scan', () => {
+    let seed = 3;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    for (let t = 0; t < 20; t++) {
+      const W = 64 + 4 * Math.floor(rnd() * 40), H = 64 + Math.floor(rnd() * 90);
+      const m = createMask(W, H);
+      const n = t % 5 === 0 ? 0 : 1 + Math.floor(rnd() * 6);
+      for (let k = 0; k < n; k++) {
+        const x = Math.floor(rnd() * W), y = Math.floor(rnd() * H);
+        m.data[y * W + x] = 128 + Math.floor(rnd() * 128);
+        if (k % 2) m.data[Math.floor(rnd() * W * H)] = 127; // below the threshold: ignored
+      }
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++)
+          if (m.data[y * W + x] >= 128) {
+            x0 = Math.min(x0, x);
+            x1 = Math.max(x1, x);
+            y0 = Math.min(y0, y);
+            y1 = Math.max(y1, y);
+          }
+      expect(maskBBox(m)).toEqual(x1 < 0 ? null : { x0, y0, x1: x1 + 1, y1: y1 + 1 });
+    }
+  });
+
+  it('magic wand scanline fill matches a plain 4-neighbour flood fill (mazes, holes, edges)', () => {
+    // reference: the straightforward (old) algorithm
+    const reference = (rgba: Uint8ClampedArray, W: number, H: number, sx: number, sy: number, tol: number) => {
+      const avg = [0, 0, 0];
+      let n = 0;
+      for (let y = Math.max(0, sy - 1); y <= Math.min(H - 1, sy + 1); y++)
+        for (let x = Math.max(0, sx - 1); x <= Math.min(W - 1, sx + 1); x++) {
+          const i = (y * W + x) * 4;
+          avg[0] += rgba[i];
+          avg[1] += rgba[i + 1];
+          avg[2] += rgba[i + 2];
+          n++;
+        }
+      const [cr, cg, cb] = avg.map((v) => v / n);
+      const thr = toleranceToDistance(tol);
+      const near = (i: number) => colourDistance(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], cr, cg, cb) <= thr;
+      const d = new Uint8Array(W * H);
+      const st = [sy * W + sx];
+      d[st[0]] = 255;
+      while (st.length) {
+        const i = st.pop()!;
+        const x = i % W;
+        for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
+          if (j < 0 || j >= W * H || d[j] || !near(j)) continue;
+          d[j] = 255;
+          st.push(j);
+        }
+      }
+      return d;
+    };
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    for (let t = 0; t < 12; t++) {
+      const W = 23 + t * 7, H = 17 + t * 5;
+      const rgba = new Uint8ClampedArray(W * H * 4);
+      // random blobs of two colours (a maze-like pattern with holes and diagonal-only contacts)
+      for (let i = 0; i < W * H; i++) {
+        const on = rnd() < 0.42 + (t % 3) * 0.08;
+        rgba[i * 4] = on ? 30 + rnd() * 20 : 220;
+        rgba[i * 4 + 1] = on ? 120 : 200 + rnd() * 30;
+        rgba[i * 4 + 2] = on ? 40 : 190;
+        rgba[i * 4 + 3] = 255;
+      }
+      const sx = Math.floor(rnd() * W), sy = Math.floor(rnd() * H);
+      for (const tol of [5, 25, 60]) {
+        const got = magicWand(rgba, W, H, sx, sy, tol).data;
+        const want = reference(rgba, W, H, sx, sy, tol);
+        expect(Array.from(got)).toEqual(Array.from(want));
+      }
+    }
   });
 
   it('plain background subject extraction', () => {

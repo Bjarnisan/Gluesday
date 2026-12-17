@@ -156,13 +156,16 @@ export function findCorners(info: PathInfo, windowPx: number, thresholdRad: numb
         best = k;
       }
     }
-    // region of significant curvature around the peak (curvature averaged over 5 vertices so
-    // sub-pixel noise on a rounded offset arc doesn't end the region early)
+    // region of significant curvature around the peak. The curvature is averaged over a few
+    // px of outline (at least 5 vertices): the contour of a distance field carries a sub-pixel
+    // ripple (+-4 deg turns with a period of ~10 px) that would end the region early on a
+    // rounded offset arc.
     let a = best, b = best;
+    const cw = Math.max(2, Math.round(Math.max(h / 4, 5 / info.spacing)));
     const curv = (k: number) => {
       let s = 0;
-      for (let d = -2; d <= 2; d++) s += info.turn[(((k + d) % n) + n) % n];
-      return (s * sign) / (5 * info.spacing);
+      for (let d = -cw; d <= cw; d++) s += info.turn[(((k + d) % n) + n) % n];
+      return (s * sign) / ((2 * cw + 1) * info.spacing);
     };
     while (a - 1 >= 0 && best - (a - 1) <= h * 2 && curv(a - 1) > kMin) a--;
     while (b + 1 < n && b + 1 - best <= h * 2 && curv(b + 1) > kMin) b++;
@@ -171,10 +174,12 @@ export function findCorners(info: PathInfo, windowPx: number, thresholdRad: numb
     if (Math.abs(tot) > thresholdRad * 0.7 && a > 0 && b < n - 1) {
       const prev = out[out.length - 1];
       if (prev && a <= prev.b) {
-        // merge overlapping corners of the same sign
+        // merge overlapping corners of the same sign (total turning over the union)
         if (prev.convex === tot > 0) {
           prev.b = Math.max(prev.b, b);
-          prev.turn += tot;
+          let t2 = 0;
+          for (let k = prev.a; k <= prev.b; k++) t2 += info.turn[k];
+          prev.turn = t2;
         }
       } else out.push({ i: best, a, b, turn: tot, convex: tot > 0 });
     }
@@ -189,7 +194,7 @@ export function findCorners(info: PathInfo, windowPx: number, thresholdRad: numb
  * Only the given corners are mitred (the caller decides, e.g. by skill). `limitPx` caps how far
  * the mitre point may lie from the arc ends (very acute tips stay rounded / chamfered).
  */
-export function miterCorners(info: PathInfo, corners: Corner[], limitPx: number): Vec2[] {
+export function miterCorners(info: PathInfo, corners: Corner[], limitPx: number, maxArcRadiusPx = Infinity): Vec2[] {
   if (!corners.length) return info.pts.slice();
   const out: Vec2[] = [];
   let ci = 0;
@@ -199,7 +204,24 @@ export function miterCorners(info: PathInfo, corners: Corner[], limitPx: number)
     const c = corners[ci];
     if (c && k === c.a) {
       ci++;
-      const ok = c.convex && c.turn > 0.3 && c.turn < 2.75 && c.b - c.a >= 1;
+      // A mitre restores a corner that the margin offset rounded: straight edges running into a
+      // circular arc. When the edges leading in are themselves curved (the bowl of an S, a C's
+      // terminal at margin 0), their tangents meet far out across the curve in a horn.
+      let ok = c.convex && c.turn > 0.3 && c.turn < 2.75 && c.b - c.a >= 1;
+      // the margin offset rounds a corner with (about) the margin as radius; a corner region
+      // that is much rounder is a curve of the subject itself (the bowl of a letter cut on the
+      // line), which the cutter follows
+      if (ok && ((c.b - c.a) * info.spacing) / c.turn > maxArcRadiusPx) ok = false;
+      if (ok) {
+        let ta0 = 0, tb0 = 0;
+        for (let j = c.a - q + 1; j <= c.a - 1; j++) ta0 += info.turn[((j % info.n) + info.n) % info.n];
+        for (let j = c.b + 1; j <= c.b + q - 1; j++) tb0 += info.turn[j % info.n];
+        // (absolute, and relative to the turning rate of the corner region: a letter bowl at
+        // margin 0 is one long arc, its "corner" turns no faster than the curve leading in)
+        const rateC = Math.abs(c.turn) / Math.max(1, c.b - c.a);
+        const rateA = Math.max(Math.abs(ta0), Math.abs(tb0)) / Math.max(1, q - 1);
+        if (Math.abs(ta0) > 0.2 || Math.abs(tb0) > 0.2 || rateA > 0.35 * rateC) ok = false;
+      }
       if (ok) {
         const pa = info.pts[c.a], pb = info.pts[c.b];
         const pa0 = P(info, c.a - q), pb1 = P(info, c.b + q);
@@ -207,7 +229,11 @@ export function miterCorners(info: PathInfo, corners: Corner[], limitPx: number)
         const db: Vec2 = [pb1[0] - pb[0], pb1[1] - pb[1]];
         const hit = lineIntersection(pa, da, pb, db);
         const la = Math.hypot(da[0], da[1]), lb = Math.hypot(db[0], db[1]);
-        if (hit && hit.t > 0 && hit.u < 0) {
+        // an arc of turn th between pa and pb has its mitre point chord / (2 cos(th / 2)) from
+        // either end; much farther means the region is not an arc
+        const th = Math.acos(Math.max(-1, Math.min(1, (da[0] * db[0] + da[1] * db[1]) / Math.max(1e-9, la * lb))));
+        const tExp = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) / (2 * Math.max(0.2, Math.cos(th / 2)));
+        if (hit && hit.t > 0 && hit.u < 0 && hit.t * la < 1.6 * tExp + 2 * info.spacing && -hit.u * lb < 1.6 * tExp + 2 * info.spacing) {
           const ta = hit.t * la, tb = -hit.u * lb;
           if (ta < limitPx && tb < limitPx) {
             out.push(pa, [hit.x, hit.y], pb);

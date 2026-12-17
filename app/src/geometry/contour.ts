@@ -27,45 +27,58 @@ export function marchingSquares(field: ArrayLike<number>, w: number, h: number, 
   const outside = iso - 1;
   const val = (I: number, J: number): number => (I >= 1 && J >= 1 && I <= w && J <= h ? field[(J - 1) * w + (I - 1)] : outside);
   const NH = W2 * H2;
-  const next = new Int32Array(2 * NH).fill(-1);
   // edge ids: horizontal (I,J)->(I+1,J): J*W2+I ; vertical (I,J)->(I,J+1): NH + J*W2 + I
-  const T = (I: number, J: number) => J * W2 + I;
-  const B = (I: number, J: number) => (J + 1) * W2 + I;
-  const L = (I: number, J: number) => NH + J * W2 + I;
-  const R = (I: number, J: number) => NH + J * W2 + I + 1;
+  // `next` is only meaningful for edges in `used` (no 2*NH fill / scan: big grids are mostly
+  // empty or full)
+  const next = new Int32Array(2 * NH);
+  const has = new Uint8Array(2 * NH);
+  const used: number[] = [];
+  const link = (from: number, to: number) => {
+    next[from] = to;
+    has[from] = 1;
+    used.push(from);
+  };
+  // inside flags of the padded grid (border = outside)
+  const ins = new Uint8Array(NH);
+  for (let J = 1; J <= h; J++) {
+    const row = (J - 1) * w, prow = J * W2 + 1;
+    for (let I = 0; I < w; I++) ins[prow + I] = field[row + I] > iso ? 1 : 0;
+  }
 
-  // Row caches of inside flags for speed.
   for (let J = 0; J < H2 - 1; J++) {
+    const rowT = J * W2, rowB = rowT + W2;
     for (let I = 0; I < W2 - 1; I++) {
-      const vtl = val(I, J), vtr = val(I + 1, J), vbr = val(I + 1, J + 1), vbl = val(I, J + 1);
-      const c = (vtl > iso ? 8 : 0) | (vtr > iso ? 4 : 0) | (vbr > iso ? 2 : 0) | (vbl > iso ? 1 : 0);
+      const a = ins[rowT + I], bq = ins[rowT + I + 1], cq = ins[rowB + I + 1], dq = ins[rowB + I];
+      const c = (a << 3) | (bq << 2) | (cq << 1) | dq;
       if (c === 0 || c === 15) continue;
-      const t = T(I, J), r = R(I, J), b = B(I, J), l = L(I, J);
+      const t = rowT + I, b = rowB + I, l = NH + rowT + I, r = l + 1;
       switch (c) {
-        case 1: next[l] = b; break;
-        case 2: next[b] = r; break;
-        case 3: next[l] = r; break;
-        case 4: next[r] = t; break;
-        case 6: next[b] = t; break;
-        case 7: next[l] = t; break;
-        case 8: next[t] = l; break;
-        case 9: next[t] = b; break;
-        case 11: next[t] = r; break;
-        case 12: next[r] = l; break;
-        case 13: next[r] = b; break;
-        case 14: next[b] = l; break;
+        case 1: link(l, b); break;
+        case 2: link(b, r); break;
+        case 3: link(l, r); break;
+        case 4: link(r, t); break;
+        case 6: link(b, t); break;
+        case 7: link(l, t); break;
+        case 8: link(t, l); break;
+        case 9: link(t, b); break;
+        case 11: link(t, r); break;
+        case 12: link(r, l); break;
+        case 13: link(r, b); break;
+        case 14: link(b, l); break;
         case 5: {
           // tr + bl inside
+          const vtl = val(I, J), vtr = val(I + 1, J), vbr = val(I + 1, J + 1), vbl = val(I, J + 1);
           const centre = (vtl + vtr + vbr + vbl) / 4 > iso;
-          if (centre) { next[r] = b; next[l] = t; }
-          else { next[r] = t; next[l] = b; }
+          if (centre) { link(r, b); link(l, t); }
+          else { link(r, t); link(l, b); }
           break;
         }
         case 10: {
           // tl + br inside
+          const vtl = val(I, J), vtr = val(I + 1, J), vbr = val(I + 1, J + 1), vbl = val(I, J + 1);
           const centre = (vtl + vtr + vbr + vbl) / 4 > iso;
-          if (centre) { next[t] = r; next[b] = l; }
-          else { next[t] = l; next[b] = r; }
+          if (centre) { link(t, r); link(b, l); }
+          else { link(t, l); link(b, r); }
           break;
         }
       }
@@ -94,16 +107,19 @@ export function marchingSquares(field: ArrayLike<number>, w: number, h: number, 
   };
 
   const rings: Ring[] = [];
-  for (let e0 = 0; e0 < next.length; e0++) {
-    if (next[e0] < 0) continue;
+  // start edges in increasing id order (same rings, same start points as a full scan)
+  const starts = Int32Array.from(used).sort();
+  for (let si = 0; si < starts.length; si++) {
+    const e0 = starts[si];
+    if (!has[e0]) continue;
     const ring: Ring = [];
     let e = e0;
     let guard = 0;
-    while (e >= 0 && guard++ < next.length) {
+    while (guard++ < used.length + 1) {
+      if (!has[e]) break;
       const nx = next[e];
-      if (nx < 0) break;
       ring.push(point(e));
-      next[e] = -1;
+      has[e] = 0;
       e = nx;
       if (e === e0) break;
     }

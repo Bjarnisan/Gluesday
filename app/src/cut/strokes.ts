@@ -80,6 +80,12 @@ export interface StrokeParams {
   restartNotch?: { prob: number; depthPx: Range };
   /** Accidental slits into the piece (rate per px of outline) and their lengths. */
   accidental?: { perPx: number; lenPx: Range };
+  /**
+   * Undercut corners (knife): the two cuts stopped short of each other and the piece was torn
+   * free, leaving a small fibrous torn bridge. Probability per corner, bridge length (px) and
+   * the size of the fibrous raggedness (px).
+   */
+  undercut?: { prob: number; lenPx: Range; fibrePx: number };
   /** Overshoot slit at smooth junctions that turn concave. */
   overshootProb: number;
   overshootLenPx: Range;
@@ -92,6 +98,11 @@ export interface StrokeParams {
   /** Probability that a rounded convex offset arc is cut as a sharp mitre, and the mitre limit. */
   miterProb: number;
   miterLimitPx: number;
+  /**
+   * Largest radius (px) of a rounded corner that is mitred: about the margin (the offset arcs).
+   * Rounder corners are curves of the subject (letter bowls at margin 0) and are followed.
+   */
+  miterArcMaxPx?: number;
   /** Optional tooth / scallop profile along each snip: offset (px, + = outwards) at arc u of snip j. */
   profile?: (j: number, u: number, strokeLen: number) => number;
   /** Resample spacing for profiled strokes (px). */
@@ -147,6 +158,7 @@ export function fitToFeatures(p: StrokeParams, ring: Ring): StrokeParams {
   if (q.hangnail) q.hangnail = { ...q.hangnail, lenPx: capR(q.hangnail.lenPx, 0.35 * fw) };
   if (q.restartNotch) q.restartNotch = { ...q.restartNotch, depthPx: capR(q.restartNotch.depthPx, 0.15 * fw) };
   if (q.accidental) q.accidental = { ...q.accidental, lenPx: capR(q.accidental.lenPx, 0.4 * fw) };
+  if (q.undercut) q.undercut = { ...q.undercut, lenPx: capR(q.undercut.lenPx, 0.3 * fw), fibrePx: Math.min(q.undercut.fibrePx, 0.05 * fw) };
   return q;
 }
 
@@ -162,7 +174,7 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
   const c0 = findCorners(info, p.cornerWindowPx, p.cornerThreshold);
   const toMiter = c0.filter((c) => c.convex && rng.chance(p.miterProb));
   if (toMiter.length) {
-    const mitred = miterCorners(info, toMiter, p.miterLimitPx);
+    const mitred = miterCorners(info, toMiter, p.miterLimitPx, p.miterArcMaxPx);
     info = rotateToStraight(analyze(mitred, p.spacingPx, 28), p.cornerWindowPx);
   }
   // sharp corners now: detect with a tighter window
@@ -303,7 +315,13 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
     const nOut = N(info, bounds[j].k);
     const into: Vec2 = [-nOut[0], -nOut[1]];
     const maxTrim = Math.min(la, lb) * 0.4;
-    if (c && c.convex) {
+    if (c && p.undercut && rng.chance(p.undercut.prob)) {
+      // the cuts stopped short of the corner; pulling the piece out tore the uncut bridge
+      const g = pick(rng, p.undercut.lenPx);
+      a = trimTail(a, Math.min(maxTrim, g * rng.range(0.4, 0.8)));
+      b = trimHead(b, Math.min(maxTrim, g * rng.range(0.4, 0.8)));
+      for (const q of tornBridge(a[a.length - 1], b[0], J, c.convex, p.undercut.fibrePx, rng)) extra[j].push(q);
+    } else if (c && c.convex) {
       if (rng.chance(p.convex.chamferProb)) {
         const t = Math.min(maxTrim, pick(rng, p.convex.chamferPx));
         a = trimTail(a, t * rng.range(0.6, 1.4));
@@ -400,6 +418,37 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
   const sa = signedArea(res);
   if (isHole ? sa > 0 : sa < 0) res.reverse();
   return { ring: res, slits };
+}
+
+/**
+ * A short torn path from A to B across an uncut corner bridge (J = the corner). At a concave
+ * corner the tear leaves part of the waste wedge on the piece (a fibrous nub towards J); at a
+ * convex corner it runs across the tip (a ragged chamfer, sometimes keeping a bit of the tip).
+ * Interior points only (A and B are the ends of the neighbouring cuts).
+ */
+function tornBridge(A: Vec2, B: Vec2, J: Vec2, convex: boolean, fibre: number, rng: Rng): Vec2[] {
+  const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2;
+  const t = convex ? rng.range(-0.15, 0.55) : rng.range(0.2, 0.85);
+  const M: Vec2 = [mx + (J[0] - mx) * t, my + (J[1] - my) * t];
+  const len = Math.hypot(B[0] - A[0], B[1] - A[1]) + Math.hypot(M[0] - mx, M[1] - my);
+  const steps = Math.max(3, Math.min(40, Math.ceil(len / Math.max(0.3, 1.6 * fibre))));
+  const out: Vec2[] = [];
+  const d = unit(B[0] - A[0], B[1] - A[1]);
+  // outward normal of the chord (ring orientation: (t.y, -t.x) points away from the paper)
+  const nx = d[1], ny = -d[0];
+  for (let i = 1; i < steps; i++) {
+    const u = i / steps;
+    // quadratic Bezier A -> M -> B (M as the control point pulls the tear towards J)
+    const w0 = (1 - u) * (1 - u), w1 = 2 * u * (1 - u), w2 = u * u;
+    const Cx = 2 * M[0] - 0.5 * (A[0] + B[0]), Cy = 2 * M[1] - 0.5 * (A[1] + B[1]);
+    const x = w0 * A[0] + w1 * Cx + w2 * B[0], y = w0 * A[1] + w1 * Cy + w2 * B[1];
+    // fibrous raggedness, calm at the cut ends; now and then a fibre sticks out
+    const env = Math.sin(Math.PI * u);
+    let j = rng.range(-1, 1) * fibre * env;
+    if (rng.chance(0.15)) j += fibre * rng.range(1, 2.5) * env;
+    out.push([x + nx * j, y + ny * j]);
+  }
+  return out;
 }
 
 /** A slightly wavering short slit from p along dir. */

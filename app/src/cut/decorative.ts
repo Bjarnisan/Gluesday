@@ -36,8 +36,20 @@ function baseParams(sk: number, rf: number, mm: number, marginMm: number, bladeM
     cornerThreshold: (35 * Math.PI) / 180,
     miterProb: lerp(0.5, 0.95, sk),
     miterLimitPx: (1.8 * Math.max(marginMm, 0.5) + 3) * mm,
+    miterArcMaxPx: (1.6 * Math.max(marginMm, 0) + 0.5) * mm,
     profileSpacingPx: Math.max(0.4, 0.06 * mm),
   };
+}
+
+/**
+ * Size of the decorative blade pattern relative to the standard ~5 mm pinking / 8 mm scallop
+ * shears, from the subject's stroke width (mm). Letters and thin strips are trimmed with small
+ * craft shears (teeth down to ~1/3 size) or the pattern would swallow the strokes; pieces with
+ * strokes over ~6 mm use the full-size blade.
+ */
+export function bladeScale(featureMm: number | undefined): number {
+  if (featureMm === undefined || !Number.isFinite(featureMm)) return 1;
+  return Math.min(1, Math.max(0.35, featureMm / 6));
 }
 
 /** Triangle wave in [-1, 1] with period 1, peak at 0.25. */
@@ -51,10 +63,11 @@ export function pinkingCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
   const sk = ctx.skill;
   const rf = 0.6 + 0.8 * ctx.rough;
   const rng = new Rng(hashSeed(ctx.seed, 'pink', ring.length));
-  const blade = 75;
+  const bs = bladeScale(ctx.featureMm);
+  const blade = 75 * Math.sqrt(bs);
   const p = baseParams(sk, rf, mm, ctx.marginMm, blade);
-  const period = 4.6 * mm;
-  const amp = 1.1 * mm;
+  const period = 4.6 * bs * mm;
+  const amp = 1.1 * bs * mm;
   const toothJit = lerp(0.22, 0.02, sk) * rf;
   // per-stroke phase offsets (misalignment when the blade re-enters) and per-tooth jitter
   const phase: number[] = [];
@@ -98,12 +111,13 @@ export function deckleCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
     const wig = Math.sin((v * 2 + sub[i]) * Math.PI * 2) * 0.18 * irregular;
     return (hump - 0.55 + wig) * amps[i] * 1.25;
   };
-  const p = baseParams(sk, rf, mm, ctx.marginMm, bladeMm);
+  const bs = bladeScale(ctx.featureMm);
+  const p = baseParams(sk, rf, mm, ctx.marginMm, bladeMm * bs);
   const phase: number[] = [];
   p.profile = (j, u) => {
     while (phase.length <= j) phase.push(Math.max(0, rng.gauss() * lerp(2.2, 0.4, sk) * rf + lerp(1.5, 0.3, sk)));
-    const um = u / mm + phase[j];
-    return profileMm(um % bladeMm) * mm * lerp(0.85, 1, sk);
+    const um = u / (mm * bs) + phase[j];
+    return profileMm(um % bladeMm) * mm * bs * lerp(0.85, 1, sk);
   };
   return strokeCut(ring, p, rng, hashSeed(ctx.seed, 'decklew'));
 }

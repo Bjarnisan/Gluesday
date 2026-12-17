@@ -3,18 +3,40 @@
  * Keep this small and dependency-free.
  */
 
+interface PendingProgram {
+  name: string;
+  vs: string;
+  fs: string;
+  program: WebGLProgram;
+  shaders: [WebGLShader, WebGLShader];
+  promise: Promise<Program>;
+  resolve: (p: Program) => void;
+  reject: (e: Error) => void;
+}
+
 export class GLKit {
   readonly gl: WebGL2RenderingContext;
   private programs = new Map<string, Program>();
+  private pending = new Map<string, PendingProgram>();
+  private pollTimer = 0;
   readonly quadVao: WebGLVertexArrayObject;
   readonly floatLinear: boolean;
   readonly colorBufferFloat: boolean;
+  /** KHR_parallel_shader_compile (compiles/links on driver worker threads; poll instead of blocking). */
+  readonly parallelCompile: { COMPLETION_STATUS_KHR: number } | null;
+  /** EXT_texture_filter_anisotropic (or null). */
+  readonly aniso: { TEXTURE_MAX_ANISOTROPY_EXT: number } | null;
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
+    // Every extension is enabled HERE, before any shader is compiled: enabling one later makes
+    // ANGLE rebuild its shader compiler, which waits for every compile in flight (a >1 s stall of
+    // the page at start-up while programAsync compiles run).
     this.colorBufferFloat = !!gl.getExtension('EXT_color_buffer_float');
     this.floatLinear = !!gl.getExtension('OES_texture_float_linear');
+    this.parallelCompile = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null;
     gl.getExtension('EXT_color_buffer_half_float');
+    this.aniso = gl.getExtension('EXT_texture_filter_anisotropic') as { TEXTURE_MAX_ANISOTROPY_EXT: number } | null;
     // Unit quad (0,0)-(1,1) as two triangles, attribute location 0.
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
@@ -27,14 +49,166 @@ export class GLKit {
     this.quadVao = vao;
   }
 
-  /** Compile (and cache by name) a program. Vertex shaders get `in vec2 a_unit;` at location 0. */
+  /**
+   * Compile (and cache by name) a program. Vertex shaders get `in vec2 a_unit;` at location 0.
+   * If the same program is still compiling asynchronously (programAsync), this waits for it
+   * (blocking) instead of compiling it a second time.
+   */
   program(name: string, vs: string, fs: string): Program {
     let p = this.programs.get(name);
     if (p && p.vs === vs && p.fs === fs) return p;
+    const pend = this.pending.get(name);
+    if (pend && pend.vs === vs && pend.fs === fs) return this.finishPending(pend);
+    if (pend) this.dropPending(pend);
     if (p) p.dispose();
     p = new Program(this.gl, name, vs, fs);
     this.programs.set(name, p);
     return p;
+  }
+
+  /** True when the program is compiled and linked with exactly these sources (program() won't block). */
+  isReady(name: string, vs?: string, fs?: string): boolean {
+    const p = this.programs.get(name);
+    return !!p && (vs === undefined || p.vs === vs) && (fs === undefined || p.fs === fs);
+  }
+
+  /** Number of programs still compiling asynchronously. */
+  get pendingCount(): number {
+    return this.pending.size;
+  }
+
+  /**
+   * Starts compiling + linking a program without blocking the main thread and resolves when it is
+   * ready (rejects with the compile/link log on failure). With KHR_parallel_shader_compile the
+   * driver compiles on worker threads (several programs in parallel) and completion is polled
+   * (COMPLETION_STATUS_KHR, non-blocking) every ~16 ms; without it, one pending program is
+   * finished per poll tick so the page stays responsive between programs.
+   */
+  programAsync(name: string, vs: string, fs: string): Promise<Program> {
+    const ready = this.programs.get(name);
+    if (ready && ready.vs === vs && ready.fs === fs) return Promise.resolve(ready);
+    const pend = this.pending.get(name);
+    if (pend && pend.vs === vs && pend.fs === fs) return pend.promise;
+    if (pend) this.dropPending(pend);
+    const gl = this.gl;
+    const v = gl.createShader(gl.VERTEX_SHADER)!;
+    gl.shaderSource(v, vs);
+    gl.compileShader(v);
+    const f = gl.createShader(gl.FRAGMENT_SHADER)!;
+    gl.shaderSource(f, fs);
+    gl.compileShader(f);
+    const prog = gl.createProgram()!;
+    gl.attachShader(prog, v);
+    gl.attachShader(prog, f);
+    gl.bindAttribLocation(prog, 0, 'a_unit');
+    gl.linkProgram(prog);
+    let resolve!: (p: Program) => void;
+    let reject!: (e: Error) => void;
+    const promise = new Promise<Program>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    // nobody may be listening (program() can finish it synchronously): avoid unhandled rejections
+    promise.catch(() => {});
+    this.pending.set(name, { name, vs, fs, program: prog, shaders: [v, f], promise, resolve, reject });
+    this.schedulePoll();
+    return promise;
+  }
+
+  private schedulePoll(): void {
+    if (this.pollTimer || this.pending.size === 0) return;
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = 0;
+      this.poll();
+    }, 16) as unknown as number;
+  }
+
+  private poll(): void {
+    const ext = this.parallelCompile;
+    const gl = this.gl;
+    if (gl.isContextLost()) {
+      // the programs died with the context: settle every waiter (warmUp must not hang forever)
+      for (const p of [...this.pending.values()]) {
+        this.pending.delete(p.name);
+        p.reject(new Error(`program ${p.name}: WebGL context lost while compiling`));
+      }
+      return;
+    }
+    if (ext) {
+      for (const p of [...this.pending.values()]) {
+        if (gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) this.tryFinish(p);
+      }
+    } else {
+      const first = this.pending.values().next().value;
+      if (first) this.tryFinish(first);
+    }
+    this.schedulePoll();
+  }
+
+  private tryFinish(p: PendingProgram): void {
+    try {
+      this.finishPending(p);
+    } catch {
+      // rejected inside finishPending
+    }
+  }
+
+  /** Completes a pending program (blocks if the driver is still compiling it). */
+  private finishPending(p: PendingProgram): Program {
+    const gl = this.gl;
+    this.pending.delete(p.name);
+    const [v, f] = p.shaders;
+    if (!gl.getProgramParameter(p.program, gl.LINK_STATUS)) {
+      let msg = `link ${p.name}: ${gl.getProgramInfoLog(p.program)}`;
+      for (const [s, src, kind] of [[v, p.vs, 'vs'], [f, p.fs, 'fs']] as const) {
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) msg = compileError(gl.getShaderInfoLog(s) ?? '', src, p.name, kind);
+      }
+      gl.deleteShader(v);
+      gl.deleteShader(f);
+      gl.deleteProgram(p.program);
+      const err = new Error(msg);
+      p.reject(err);
+      throw err;
+    }
+    gl.deleteShader(v);
+    gl.deleteShader(f);
+    const old = this.programs.get(p.name);
+    if (old) old.dispose();
+    const prog = new Program(gl, p.name, p.vs, p.fs, p.program);
+    this.programs.set(p.name, prog);
+    p.resolve(prog);
+    return prog;
+  }
+
+  private dropPending(p: PendingProgram): void {
+    const gl = this.gl;
+    this.pending.delete(p.name);
+    gl.deleteShader(p.shaders[0]);
+    gl.deleteShader(p.shaders[1]);
+    gl.deleteProgram(p.program);
+    p.reject(new Error(`program ${p.name} replaced while compiling`));
+  }
+
+  /**
+   * Resolves once the GPU has finished every command issued so far, without blocking the main
+   * thread (fence polled each ~16 ms; WebGL only updates sync status between tasks). Use it to let
+   * lazy driver work (first-draw shader specialisation, uploads) finish off the critical path.
+   */
+  gpuIdle(timeoutMs = 20000): Promise<void> {
+    const gl = this.gl;
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    if (!sync) return Promise.resolve();
+    const t0 = performance.now();
+    return new Promise((res) => {
+      const tick = () => {
+        if (gl.isContextLost() || performance.now() - t0 > timeoutMs || gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED) {
+          if (!gl.isContextLost()) gl.deleteSync(sync);
+          res();
+        } else setTimeout(tick, 16);
+      };
+      setTimeout(tick, 0);
+    });
   }
 
   drawQuad(): void {
@@ -100,10 +274,30 @@ export class GLKit {
       textures.push(t);
     });
     gl.drawBuffers(attachments.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
-    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    // checkFramebufferStatus is a synchronous round trip to the GPU process: while shaders compile
+    // (warm-up) that process can be busy for a long time and the page froze 0.05-0.6 s here (glue
+    // pass priming its targets). Every attachment has the same size, so the framebuffer is complete
+    // by construction when every format is colour-renderable: only ask the driver otherwise.
+    if (!attachments.every((a) => this.colorRenderable(a.internalFormat))) {
+      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+      if (status !== gl.FRAMEBUFFER_COMPLETE) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.deleteFramebuffer(fbo);
+        textures.forEach((t) => gl.deleteTexture(t));
+        throw new Error(`framebuffer incomplete: 0x${status.toString(16)}`);
+      }
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (status !== gl.FRAMEBUFFER_COMPLETE) throw new Error(`framebuffer incomplete: 0x${status.toString(16)}`);
     return new RenderTarget(gl, fbo, textures, width, height);
+  }
+
+  /** True if the sized internal format is colour-renderable here (WebGL2 core + enabled extensions). */
+  colorRenderable(internalFormat: number): boolean {
+    const gl = this.gl;
+    const core: number[] = [gl.RGBA8, gl.RGB8, gl.RG8, gl.R8, gl.SRGB8_ALPHA8, gl.RGBA4, gl.RGB5_A1, gl.RGB565, gl.RGB10_A2];
+    if (core.includes(internalFormat)) return true;
+    const float: number[] = [gl.RGBA16F, gl.RG16F, gl.R16F, gl.RGBA32F, gl.RG32F, gl.R32F, gl.R11F_G11F_B10F];
+    return this.colorBufferFloat && float.includes(internalFormat);
   }
 }
 
@@ -143,7 +337,13 @@ export class Program {
     readonly name: string,
     readonly vs: string,
     readonly fs: string,
+    /** An already linked program for these sources (GLKit.programAsync). */
+    linked?: WebGLProgram,
   ) {
+    if (linked) {
+      this.program = linked;
+      return;
+    }
     const v = compile(gl, gl.VERTEX_SHADER, vs, name);
     const f = compile(gl, gl.FRAGMENT_SHADER, fs, name);
     const p = gl.createProgram()!;
@@ -216,11 +416,14 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string, name: st
   gl.shaderSource(s, src);
   gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(s) ?? '';
-    const lines = src.split('\n').map((l, i) => `${String(i + 1).padStart(4)}: ${l}`).join('\n');
-    throw new Error(`compile ${name} (${type === gl.VERTEX_SHADER ? 'vs' : 'fs'}): ${log}\n${lines}`);
+    throw new Error(compileError(gl.getShaderInfoLog(s) ?? '', src, name, type === gl.VERTEX_SHADER ? 'vs' : 'fs'));
   }
   return s;
+}
+
+function compileError(log: string, src: string, name: string, kind: 'vs' | 'fs'): string {
+  const lines = src.split('\n').map((l, i) => `${String(i + 1).padStart(4)}: ${l}`).join('\n');
+  return `compile ${name} (${kind}): ${log}\n${lines}`;
 }
 
 // ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@
  * Project mood board: reference pictures saved with the project (project.referenceAssetIds,
  * assets of kind 'reference'). Pictures come from the research library or the user's own files.
  */
-import type { AssetMeta, ID } from '../model/types';
+import type { AssetMeta, AssetSource, ID } from '../model/types';
 import { useStore } from '../state/store';
 import { putAsset } from '../assets/assetStore';
 import { preparePhoto, isImageFile, photoName } from './photos';
@@ -11,26 +11,17 @@ import { toast } from '../ui/project/overlays';
 /** Long side of reference pictures kept in the project (they are for looking at, not printing). */
 const REF_MAX_SIDE = 2400;
 
-export interface RefSource {
-  /** Library category slug, when it came from the research library. */
-  category?: string;
-  file?: string;
-  url?: string;
-  pageUrl?: string;
-  author?: string;
-  license?: string;
-  description?: string;
-}
+/** @deprecated AssetMeta.source (model/types.ts AssetSource) now carries this; kept as an alias for old imports. */
+export type RefSource = AssetSource;
+/** @deprecated mood-board pictures are plain AssetMeta now (with the optional `source`); alias for old imports. */
+export type RefAssetMeta = AssetMeta;
 
-/** AssetMeta of a mood-board picture. `source` is an extra (optional) JSON field kept in project.json. */
-export type RefAssetMeta = AssetMeta & { source?: RefSource };
-
-export function moodBoardMetas(): RefAssetMeta[] {
+export function moodBoardMetas(): AssetMeta[] {
   const p = useStore.getState().project;
-  return p.referenceAssetIds.map((id) => p.assets[id] as RefAssetMeta).filter(Boolean);
+  return p.referenceAssetIds.map((id) => p.assets[id]).filter(Boolean);
 }
 
-function addMetas(metas: RefAssetMeta[], label: string): void {
+function addMetas(metas: AssetMeta[], label: string): void {
   useStore.getState().updateProject(
     (d) => {
       for (const m of metas) {
@@ -49,10 +40,10 @@ export function findOnMoodBoard(category: string, file: string): ID | null {
 }
 
 /** Downloads a library picture and pins it to the mood board. `urls` are tried in order. */
-export async function addLibraryImageToMoodBoard(urls: string[], title: string, source: RefSource): Promise<RefAssetMeta | null> {
+export async function addLibraryImageToMoodBoard(urls: string[], title: string, source: AssetSource): Promise<AssetMeta | null> {
   if (source.category && source.file) {
     const existing = findOnMoodBoard(source.category, source.file);
-    if (existing) return useStore.getState().project.assets[existing] as RefAssetMeta;
+    if (existing) return useStore.getState().project.assets[existing];
   }
   let blob: Blob | null = null;
   for (const u of urls) {
@@ -73,20 +64,20 @@ export async function addLibraryImageToMoodBoard(urls: string[], title: string, 
     return null;
   }
   const prepared = await preparePhoto(Object.assign(blob, { name: source.file }), REF_MAX_SIDE);
-  const meta = (await putAsset(prepared, 'reference', title || source.file || 'Reference')) as RefAssetMeta;
-  const full: RefAssetMeta = { ...meta, source: { ...source, url: source.url ?? urls[0] } };
+  const meta = await putAsset(prepared, 'reference', title || source.file || 'Reference');
+  const full: AssetMeta = { ...meta, source: { ...source, url: source.url ?? urls[0] } };
   addMetas([full], 'Pin reference');
   useStore.getState().setUi({ status: `Pinned “${full.name}” to the mood board` });
   return full;
 }
 
 /** Adds the user's own pictures to the mood board. */
-export async function addFilesToMoodBoard(files: File[]): Promise<RefAssetMeta[]> {
-  const out: RefAssetMeta[] = [];
+export async function addFilesToMoodBoard(files: File[]): Promise<AssetMeta[]> {
+  const out: AssetMeta[] = [];
   for (const f of files.filter(isImageFile)) {
     try {
       const b = await preparePhoto(f, REF_MAX_SIDE);
-      out.push((await putAsset(b, 'reference', photoName(f.name, 'Reference'))) as RefAssetMeta);
+      out.push(await putAsset(b, 'reference', photoName(f.name, 'Reference')));
     } catch (e) {
       toast(`${f.name}: ${(e as Error).message}`, 'error');
     }

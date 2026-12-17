@@ -29,29 +29,35 @@ void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out f
     float warp = (fbm3(g * vec2(0.0016, 0.0055) + bh.zw * 9.0) - 0.5) * 150.0
                + (fbm3(g * vec2(0.009, 0.03) + 3.0) - 0.5) * 9.0
                + (vnoise(g * vec2(0.05, 0.2) + 5.0) - 0.5) * 0.8;
-    float spacing = 1.3 + 1.7 * bh.z;
+    float spacing = 1.5 + 1.9 * bh.z;
     float rc = (g.y + warp) / spacing;
+    // growth rings are not evenly spaced: wide and narrow years come in runs
+    rc += (fbm3(vec2(g.x * 0.0015 + bh.w * 7.0, rc * 0.11)) - 0.5) * 2.2;
     float rf = fract(rc);
     float ringId = floor(rc);
     vec2 rh = hash22(vec2(ringId, plank * 7.0 + joint));
-    float rw = 0.22 + 0.2 * rh.x;
-    // latewood: gradual darkening through the ring, sharp end at the ring boundary
-    float lw = smoothstep(1.0 - rw, 1.0 - rw * 0.35, rf) * (1.0 - smoothstep(0.955, 1.0, rf));
-    lw *= 0.45 + 0.55 * rh.y;
+    float rw = 0.2 + 0.25 * rh.x;
+    // latewood: gradual darkening through the ring, soft end at the ring boundary; most rings
+    // faint, a few strong
+    float lw = smoothstep(1.0 - rw, 1.0 - rw * 0.3, rf) * (1.0 - smoothstep(0.93, 1.0, rf));
+    lw *= 0.2 + 0.8 * rh.y * rh.y;
     float rVis = 1.0 - smoothstep(0.2, 0.55, pixMm / spacing);
-    lw = mix(rw * 0.4, lw, rVis);
+    lw = mix(rw * 0.3, lw, rVis);
     // fine streaks along the grain (follow the warped rings)
     vec2 gs = vec2(g.x * 0.03, (g.y + warp) * 1.6);
     float streak = fbmLod(gs, pixMm * 1.6, 4);
+    // broad soft bands a few rings wide (what reads from afar), fading in and out along the board
+    float band = fbm3(vec2(g.x * 0.0035 + 2.0, rc * 0.22 + bh.x * 5.0));
     // open pores: short dark dashes along the grain, mostly in the earlywood
     float poreN = vnoise(vec2(g.x * 0.55, (g.y + warp) * 9.0) + 11.0);
     float pores = mix(0.05, smoothstep(0.76, 0.9, poreN) * (1.0 - 0.6 * lw), 1.0 - smoothstep(0.035, 0.1, pixMm));
     float figure = fbm3(g * vec2(0.003, 0.012) + 7.0);
-    vec3 earlyC = vec3(0.80, 0.645, 0.46);
-    vec3 lateC = vec3(0.62, 0.46, 0.30);
-    vec3 c = mix(earlyC, lateC, clamp(lw * 0.75 + (streak - 0.5) * 0.35, 0.0, 1.0));
+    // pale lacquered oak: a muted honey-beige, not orange
+    vec3 earlyC = vec3(0.79, 0.68, 0.53);
+    vec3 lateC = vec3(0.63, 0.51, 0.38);
+    vec3 c = mix(earlyC, lateC, clamp(lw * 0.6 + (streak - 0.5) * 0.3 + (band - 0.5) * 0.55, 0.0, 1.0));
     c *= 1.0 - pores * 0.12;
-    c *= 0.93 + 0.14 * figure;
+    c *= 0.94 + 0.12 * figure;
     // boards differ a little in tone
     c *= vec3(1.0) + (ph.w - 0.5) * vec3(0.08, 0.09, 0.12) + (bh.w - 0.5) * 0.05;
     // seams between boards and butt joints (tight, slightly darkened, eased edges)
@@ -106,16 +112,19 @@ void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out f
     float pt = pixMm / th;                                   // pixel size in threads
     float visW = 1.0 - smoothstep(0.12, 0.3, pt);            // weave crossings
     float visT = 1.0 - smoothstep(0.35, 0.9, pt);            // individual thread tones
-    // warp (vertical threads, index qi.x) and weft (horizontal, qi.y): tone per thread + slubs
-    float warpT = hash12(vec2(qi.x, 7.0)) - 0.5;
-    float weftT = hash12(vec2(qi.y, 19.0)) - 0.5;
-    float slubW = smoothstep(0.7, 0.92, vnoise(vec2(qi.x * 0.91 + 0.5, pmm.y / 6.0)));
-    float slubF = smoothstep(0.7, 0.92, vnoise(vec2(pmm.x / 6.0, qi.y * 0.87 + 40.5)));
-    warpT += slubW * 0.9;
-    weftT += slubF * 0.9;
-    // what survives sub-thread: band-limited 1D streak noise per direction (several scales)
-    float sx = fbmLod(vec2(pmm.x / (th * 2.0), 3.0), pt * 0.5, 4) - 0.5;
-    float sy = fbmLod(vec2(7.0, pmm.y / (th * 2.0)), pt * 0.5, 4) - 0.5;
+    // warp (vertical threads, index qi.x) and weft (horizontal, qi.y): each thread's tone drifts
+    // along its length (no thread runs one tone across the whole table: that reads as plaid),
+    // plus short slubs (thick sections, a few mm long)
+    float hW = hash12(vec2(qi.x, 7.0)), hF = hash12(vec2(qi.y, 19.0));
+    float warpT = vnoise(vec2(pmm.y / 22.0, hW * 97.0)) - 0.5;
+    float weftT = vnoise(vec2(pmm.x / 22.0, hF * 97.0 + 3.0)) - 0.5;
+    float slubW = smoothstep(0.72, 0.92, vnoise(vec2(pmm.y / 3.5, hW * 61.0 + 0.5)));
+    float slubF = smoothstep(0.72, 0.92, vnoise(vec2(pmm.x / 3.5, hF * 61.0 + 40.5)));
+    warpT += slubW * 0.6;
+    weftT += slubF * 0.6;
+    // what survives sub-thread: band-limited streak noise per direction, fading along the streak
+    float sx = fbmLod(vec2(pmm.x / (th * 2.0), pmm.y / 30.0), pt * 0.5, 4) - 0.5;
+    float sy = fbmLod(vec2(pmm.x / 30.0 + 7.0, pmm.y / (th * 2.0)), pt * 0.5, 4) - 0.5;
     float over = mod(qi.x + qi.y, 2.0);
     float wx = 1.0 - smoothstep(0.18, 0.5, abs(f.y));
     float wy = 1.0 - smoothstep(0.18, 0.5, abs(f.x));
@@ -124,7 +133,7 @@ void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out f
     float avgTone = 0.5 * (warpT + weftT);
     vec3 c = vec3(0.71, 0.655, 0.55);
     c *= 1.0 + 0.08 * (fbm3(pmm / 45.0) - 0.5);
-    c *= 1.0 + 0.16 * mix(0.0, mix(avgTone, tone, visW), visT) + 0.11 * (sx + sy) * (1.0 - visT * 0.6);
+    c *= 1.0 + 0.14 * mix(0.0, mix(avgTone, tone, visW), visT) + 0.07 * (sx + sy) * (1.0 - visT * 0.6);
     c *= mix(1.0, 0.82 + 0.26 * weave, visW);
     // flax: a few darker fleck-like slubs
     c *= 1.0 - 0.12 * smoothstep(0.86, 0.95, vnoise(pmm * vec2(0.4, 2.5) + 3.0)) * visT;
@@ -188,8 +197,8 @@ void main() {
 
 export const TABLE_FS = /* glsl */ `${HEADER}
 in vec2 v_canvas;
+// (single output: the table's height, 0, is a clear; see piece.ts HEIGHT_FS for why no MRT)
 layout(location=0) out vec4 o_color;
-layout(location=1) out vec4 o_height;
 uniform int u_surface;
 uniform vec2 u_cardSize;    // canvas px
 uniform float u_pxPerMm;
@@ -226,5 +235,4 @@ void main() {
   f *= 1.0 - ao * 0.3 * u_shadowStr;
   lit *= f;
   o_color = vec4(toSrgb(lit), 1.0);
-  o_height = vec4(0.0, 0.0, 0.0, 1.0);
 }`;

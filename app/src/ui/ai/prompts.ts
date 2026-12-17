@@ -52,16 +52,37 @@ export interface StyleMod {
   id: string;
   label: string;
   phrase: string;
+  /**
+   * Phrase used instead when the picture is made to be cut out. Words like "christmas card",
+   * "die-cut paper scrap" or "on textured paper" make the generator paint a whole card: a round
+   * vignette or backing disc behind the subject, which then gets cut out with it
+   * (prompt lab, backend/tests/prompt_lab.py).
+   */
+  cutoutPhrase?: string;
   /** Extra negative terms for this style. */
   negative?: string;
 }
 
 export const STYLE_MODS: StyleMod[] = [
   { id: 'none', label: 'No style', phrase: '' },
-  { id: 'vintage', label: 'Vintage illustration', phrase: 'vintage 1950s christmas card illustration, gouache painting, muted warm colours, slightly faded print' },
-  { id: 'victorian', label: 'Victorian scrap', phrase: 'victorian chromolithograph scrap, embossed die-cut paper scrap, 1890s, rich reds and gold, glossy print' },
+  {
+    id: 'vintage',
+    label: 'Vintage illustration',
+    phrase: 'vintage 1950s christmas card illustration, gouache painting, muted warm colours, slightly faded print',
+  },
+  {
+    id: 'victorian',
+    label: 'Victorian scrap',
+    // (tried "victorian chromolithograph illustration" for cut-outs: more round backdrops, not fewer)
+    phrase: 'victorian chromolithograph scrap, embossed die-cut paper scrap, 1890s, rich reds and gold, glossy print',
+  },
   { id: 'photo', label: 'Photo', phrase: 'studio product photograph, soft window light, sharp focus, high detail, realistic' , negative: 'illustration, drawing, painting, cartoon' },
-  { id: 'watercolour', label: 'Watercolour', phrase: 'watercolour painting on textured paper, loose wet brushstrokes, soft bleeding edges' },
+  {
+    id: 'watercolour',
+    label: 'Watercolour',
+    phrase: 'watercolour painting on textured paper, loose wet brushstrokes, soft bleeding edges',
+    cutoutPhrase: 'watercolour illustration, loose wet brushstrokes, soft bleeding edges',
+  },
   { id: 'cartoon', label: 'Cartoon', phrase: 'flat cartoon illustration, bold black outlines, simple shapes, bright flat colours' },
   { id: 'crayon', label: "Kid's crayon", phrase: "child's wax crayon drawing, naive and wobbly, scribbled colouring, on white paper" },
   { id: 'linocut', label: 'Linocut', phrase: 'linocut print, bold carved lines, two colour ink, rough block print texture' },
@@ -75,17 +96,31 @@ export const BASE_NEGATIVE = 'text, letters, words, watermark, signature, logo, 
 export const CUTOUT_PHRASE = 'single object, isolated on a plain white background, centered, the whole object in frame, nothing cut off';
 export const CUTOUT_NEGATIVE = 'busy background, scenery, cropped, cut off, multiple objects, cast shadow';
 
+export interface BuiltPrompt {
+  /** The whole prompt (what older helpers use; the helper's cut-out template is added to it). */
+  prompt: string;
+  negative: string;
+  /**
+   * The parts, so a newer helper can put its "isolated on white" phrase right after the subject
+   * (inside the first 77-token CLIP window that SDXL also pools) instead of after the style.
+   */
+  subject: string;
+  style: string;
+  extra: string;
+}
+
 /**
  * @param backendAddsCutoutTemplate the backend adds its own "isolated on plain white" template when
  * `cutout: true` (the contract says it should); then we don't repeat it.
  */
-export function buildPrompt(subject: string, styleId: string, cutout: boolean, extraNegative = '', backendAddsCutoutTemplate = true): { prompt: string; negative: string } {
+export function buildPrompt(subject: string, styleId: string, cutout: boolean, extraNegative = '', backendAddsCutoutTemplate = true): BuiltPrompt {
   const style = STYLE_MODS.find((s) => s.id === styleId) ?? STYLE_MODS[0];
+  const phrase = cutout && style.cutoutPhrase ? style.cutoutPhrase : style.phrase;
   const subj = subject.trim();
   const xmas = /christmas|xmas|santa|festive|yule/i.test(subj) ? '' : 'christmas';
-  const parts = [subj, style.phrase, cutout && !backendAddsCutoutTemplate ? CUTOUT_PHRASE : '', xmas].filter(Boolean);
+  const parts = [subj, phrase, cutout && !backendAddsCutoutTemplate ? CUTOUT_PHRASE : '', xmas].filter(Boolean);
   const neg = [BASE_NEGATIVE, cutout ? CUTOUT_NEGATIVE : '', style.negative ?? '', extraNegative.trim()].filter(Boolean);
-  return { prompt: parts.join(', '), negative: neg.join(', ') };
+  return { prompt: parts.join(', '), negative: neg.join(', '), subject: subj, style: phrase, extra: xmas };
 }
 
 export type Aspect = 'square' | 'tall' | 'wide';

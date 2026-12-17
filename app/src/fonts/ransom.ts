@@ -20,6 +20,9 @@ import {
   pieceFromRings,
   pieceLook,
   shade,
+  silhouetteLook,
+  silhouetteMarginMm,
+  silhouettePrint,
   unionMask,
 } from './common';
 import { face, loadFaces, type FaceKey } from './fontFiles';
@@ -119,6 +122,8 @@ interface RansomColors {
   ink: RGB;
   accent: RGB;
   paper: PaperTypeId;
+  /** Where the letter's colour went: the printed letter, or the page it was snipped from. */
+  role: 'ink' | 'chip';
 }
 
 function pickWeighted<T extends { w: number }>(arr: T[], r: Rng): T {
@@ -131,10 +136,10 @@ function pickWeighted<T extends { w: number }>(arr: T[], r: Rng): T {
   return arr[arr.length - 1];
 }
 
-function chooseBg(ink: RGB, r: Rng, forced: RGB | null): { page: PageColor; color: RGB } {
+function chooseBg(ink: RGB, r: Rng, forced: RGB | null, pages: PageColor[] = PAGES): { page: PageColor; color: RGB } {
   if (forced) return { page: { c: forced, w: 1 }, color: forced };
   for (let t = 0; t < 10; t++) {
-    const p = pickWeighted(PAGES, r);
+    const p = pickWeighted(pages, r);
     const avg = p.c2 ? mix(p.c, p.c2, 0.5) : p.c;
     if (contrastRatio(ink, avg) >= 2.6 && (!p.c2 || (contrastRatio(ink, p.c) >= 2 && contrastRatio(ink, p.c2) >= 2))) return { page: p, color: p.c };
   }
@@ -211,17 +216,66 @@ function ransomGlyph(ch: string, seed: number): GlyphBox | null {
   };
 }
 
-/** Colours for a placed letter (ink = letter colour; page chosen to contrast). */
+/** Neutral pages (white, cream, newsprint, black): the letter's own colour stands out on them. */
+const NEUTRAL_PAGES: PageColor[] = PAGES.filter((p) => !p.c2 && colorfulness(p.c) < 0.12);
+
+function colorfulness(c: RGB): number {
+  const [r, g, b] = [c.slice(1, 3), c.slice(3, 5), c.slice(5, 7)].map((h) => parseInt(h, 16) / 255);
+  return Math.max(r, g, b) - Math.min(r, g, b);
+}
+
+/** Black or white print, whichever reads better on `page`. */
+function printOn(page: RGB): RGB {
+  return contrastRatio('#151413', page) >= contrastRatio('#f7f5ef', page) ? '#151413' : '#f7f5ef';
+}
+
+/** Share of letters whose colour is the page they were cut from (the rest: the printed letter). */
+const CHIP_ROLE_SHARE = 0.4;
+
+/**
+ * Colours for a placed letter. The letter's colour (palette / per-letter colour) always shows
+ * up big: either as the ink of the letter, printed on a page chosen to contrast (mostly plain
+ * white / newsprint / black pages so the colour reads), or as the page itself, the letter then
+ * printed in black or white on it. backingColor forces every page colour (the colour is the ink).
+ * The tight cut (backing 'none') only shows a sliver of page, so there the colour is the ink.
+ */
 function resolveColors(g: PlacedGlyph, env: LetterEnv): RansomColors {
   const d = g.box.data as RansomData;
   const r = new Rng(hashSeed(g.seed, 'ransom-col'));
-  const ink = g.color;
-  const { page, color } = chooseBg(ink, r, env.layer.backingColor);
+  const c = g.color;
+  const forced = env.layer.backingColor;
+  const mode = env.layer.backing === 'font' ? 'chip' : env.layer.backing;
+  const roll = r.float();
+  // near-white as a page would just look like plain paper: keep it as ink on a darker page
+  const role: RansomColors['role'] = !forced && mode !== 'none' && roll < CHIP_ROLE_SHARE && luminance(c) < 0.75 ? 'chip' : 'ink';
+  let page: PageColor;
+  let color: RGB;
+  let ink: RGB;
+  if (role === 'chip') {
+    page = { c, w: 1 };
+    color = c;
+    ink = printOn(c);
+  } else {
+    ink = c;
+    const pick = forced ? chooseBg(ink, r, forced) : chooseBg(ink, r, null, r.chance(0.75) ? NEUTRAL_PAGES : PAGES);
+    page = pick.page;
+    color = pick.color;
+  }
   let paper = d.paper;
   // newspaper is greyish: bright page colours come from magazines
   if (paper === 'newspaper' && luminance(color) < 0.55 && luminance(color) > 0.08) paper = 'magazine';
-  const accent = luminance(ink) > 0.5 ? shade(ink, 0.35) : luminance(color) < 0.3 ? '#f7f5ef' : '#111111';
-  return { bg: page, bgColor: color, ink, accent, paper };
+  if (paper === 'newspaper' && colorfulness(color) > 0.25) paper = 'magazine';
+  const accent =
+    role === 'chip'
+      ? luminance(c) > 0.2
+        ? shade(c, 0.5)
+        : mix(c, '#ffffff', 0.45)
+      : luminance(ink) > 0.5
+        ? shade(ink, 0.35)
+        : luminance(color) < 0.3
+          ? '#f7f5ef'
+          : '#111111';
+  return { bg: page, bgColor: color, ink, accent, paper, role };
 }
 
 function glyphRings(tt: TTData, capPx: number): Ring[] {
@@ -327,13 +381,15 @@ function drawRansom(c: Ctx2D, d: RansomData, col: RansomColors, capPx: number): 
   }
 
   const glyph = glyphRings(d.tt, capPx);
+  // a bar behind the letter only when the letter keeps its colour on it
+  const style: InkStyle = d.inkStyle === 'bar' && (col.role === 'chip' || contrastRatio(col.ink, col.accent) < 2.2) ? 'plain' : d.inkStyle;
   c.save();
   c.translate(d.dx, 0);
-  if (d.inkStyle === 'bar' && gl) {
+  if (style === 'bar' && gl) {
     c.fillStyle = col.accent;
     c.fillRect(gl.xMin * sc - 0.06, gy0 - 0.05, (gl.xMax - gl.xMin) * sc + 0.12, gy1 - gy0 + 0.1);
   }
-  if (d.inkStyle === 'shadow') {
+  if (style === 'shadow') {
     c.save();
     c.translate(0.035 * d.size, 0.035 * d.size);
     c.fillStyle = col.accent;
@@ -341,10 +397,10 @@ function drawRansom(c: Ctx2D, d: RansomData, col: RansomColors, capPx: number): 
     c.fill('nonzero');
     c.restore();
   }
-  c.fillStyle = d.inkStyle === 'bar' ? (contrastRatio(col.ink, col.accent) > 2 ? col.ink : col.bgColor) : col.ink;
+  c.fillStyle = col.ink;
   tracePath(c, glyph);
   c.fill('nonzero');
-  if (d.inkStyle === 'outline') {
+  if (style === 'outline') {
     c.lineWidth = 0.025 * d.size;
     c.lineJoin = 'round';
     c.strokeStyle = col.accent;
@@ -391,7 +447,9 @@ export function makeRansom(): FontImpl {
     ownBacking: ['chip', 'outline'],
     letterPolys: (g) => [mapRingPts(g.mat, (g.box.data as RansomData).chip)],
     build(glyphs, env) {
-      const mode = env.layer.backing === 'font' ? 'chip' : env.layer.backing;
+      // silhouette print: a chip would be a plain black rectangle - cut the letters out instead
+      const silhouette = silhouettePrint(env);
+      const mode = silhouette ? 'none' : env.layer.backing === 'font' ? 'chip' : env.layer.backing;
       const out: PieceSource[] = [];
       const under: PieceSource[] = [];
       // collage order: mostly left to right, with a few swaps
@@ -399,14 +457,17 @@ export function makeRansom(): FontImpl {
       order.forEach(({ g }, zi) => {
         const d = g.box.data as RansomData;
         const col = resolveColors(g, env);
-        const look = pieceLook(env, { paper: { type: col.paper } });
+        // (silhouette: plain paper of the style / layer, not a magazine page)
+        const look = silhouette ? silhouetteLook(env, pieceLook(env)) : pieceLook(env, { paper: { type: col.paper } });
         const th = paperThicknessMm(look);
         if (mode === 'none') {
           // cut tightly around the printed letter instead of a chip
           const rings = mapRings(glyphRings(d.tt, g.capPx), matShift(g.mat, d.dx));
           const u = unionMask(rings);
           if (!u) return;
-          const p = pieceFromMask(`g${g.index}`, u.mask, u.ox, u.oy, makeFill(g, d, col, u.ox, u.oy), look, { seed: g.cutSeed, marginMm: 0.7 });
+          // (silhouette: the letter cut from plain paper of its colour, close round the shape)
+          const fill: FillSpec = silhouette ? { kind: 'color', color: g.color } : makeFill(g, d, col, u.ox, u.oy);
+          const p = pieceFromMask(`g${g.index}`, u.mask, u.ox, u.oy, fill, look, { seed: g.cutSeed, marginMm: silhouette ? silhouetteMarginMm(look) : 0.7 });
           if (p) out.push(p);
           return;
         }

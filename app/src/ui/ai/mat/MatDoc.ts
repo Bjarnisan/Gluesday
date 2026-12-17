@@ -29,11 +29,65 @@ export interface AiSession {
   candidates: Uint8Array[];
   scores: number[];
   chosen: number;
+  /**
+   * Text prompt that found several things: candidates[0] is the union ("all of them") and
+   * candidates[1..] the single instances, which can be picked one, several or all.
+   */
+  union?: boolean;
+  /** Picked instance indices (into candidates, >= 1); empty = all (the union). */
+  picked?: number[];
+  /** Instance labels (same order as candidates[1..]). */
+  labels?: string[];
+}
+
+/**
+ * A mask kept for undo: a plain copy at first (cheap, so a click is not held up by compression),
+ * deflated a moment later when the page is idle (60 steps of a 2048² mask would be 240 MB raw).
+ */
+interface Packed {
+  raw: Uint8Array | null;
+  z: Uint8Array | null;
+}
+
+const packQueue: Packed[] = [];
+let packScheduled = false;
+
+function schedulePacking(): void {
+  if (packScheduled) return;
+  packScheduled = true;
+  const idle = (globalThis as { requestIdleCallback?: (cb: (d: { timeRemaining(): number }) => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  const run = (deadline?: { timeRemaining(): number }) => {
+    packScheduled = false;
+    // a few per slice (each ~10-25 ms for 2048²): stop when the idle period is used up
+    let n = 0;
+    while (packQueue.length && (n === 0 || (deadline ? deadline.timeRemaining() > 12 : n < 2))) {
+      const p = packQueue.shift()!;
+      if (p.raw) {
+        p.z = deflateSync(p.raw, { level: 1 });
+        p.raw = null;
+      }
+      n++;
+    }
+    if (packQueue.length) schedulePacking();
+  };
+  if (idle) idle(run, { timeout: 1500 });
+  else setTimeout(() => run(), 250);
+}
+
+function pack(data: Uint8Array): Packed {
+  const p: Packed = { raw: data.slice(), z: null };
+  packQueue.push(p);
+  schedulePacking();
+  return p;
+}
+
+function unpack(p: Packed): Uint8Array {
+  return p.raw ?? inflateSync(p.z!);
 }
 
 interface SessionSnap {
   mode: CombineMode;
-  base: Uint8Array; // deflated
+  base: Packed;
   points: AiPoint[];
   box: [number, number, number, number] | null;
   text: string | null;
@@ -41,7 +95,7 @@ interface SessionSnap {
 
 interface Step {
   label: string;
-  mask: Uint8Array; // deflated
+  mask: Packed;
   session: SessionSnap | null;
 }
 
@@ -195,15 +249,15 @@ export class MatDoc {
     const s = this.session;
     return {
       label,
-      mask: deflateSync(this.mask.data, { level: 1 }),
-      session: s ? { mode: s.mode, base: deflateSync(s.base, { level: 1 }), points: s.points.map((p) => ({ ...p })), box: s.box ? [...s.box] : null, text: s.text } : null,
+      mask: pack(this.mask.data),
+      session: s ? { mode: s.mode, base: pack(s.base), points: s.points.map((p) => ({ ...p })), box: s.box ? [...s.box] : null, text: s.text } : null,
     };
   }
 
   private restore(step: Step): void {
-    this.mask.data.set(inflateSync(step.mask));
+    this.mask.data.set(unpack(step.mask));
     const s = step.session;
-    this.session = s ? { mode: s.mode, base: inflateSync(s.base), points: s.points, box: s.box, text: s.text, candidates: [], scores: [], chosen: 0 } : null;
+    this.session = s ? { mode: s.mode, base: unpack(s.base).slice(), points: s.points, box: s.box, text: s.text, candidates: [], scores: [], chosen: 0 } : null;
     this.changed('all');
   }
 
@@ -270,13 +324,43 @@ export class MatDoc {
     }
   }
 
-  setCandidates(cands: Uint8Array[], scores: number[], chosen = 0): void {
+  setCandidates(cands: Uint8Array[], scores: number[], chosen = 0, opts: { union?: boolean; labels?: string[] } = {}): void {
     const s = this.session;
     if (!s) return;
     s.candidates = cands;
     s.scores = scores;
     s.chosen = Math.max(0, Math.min(cands.length - 1, chosen));
+    s.union = !!opts.union && cands.length > 2;
+    s.picked = [];
+    s.labels = opts.labels;
     this.recomposite();
+  }
+
+  /**
+   * Instance picking for a union session: from "all", a click picks just that one; further clicks
+   * add / remove instances; removing the last one (or `i` = 0) goes back to all of them.
+   */
+  toggleInstance(i: number): void {
+    const s = this.session;
+    if (!s || !s.union || !s.candidates[i]) return;
+    if (i === 0) s.picked = [];
+    else {
+      const p = new Set(s.picked ?? []);
+      if (p.has(i)) p.delete(i);
+      else p.add(i);
+      // every instance picked = all of them
+      s.picked = p.size >= s.candidates.length - 1 ? [] : [...p].sort((a, b) => a - b);
+    }
+    s.chosen = 0;
+    this.recomposite();
+  }
+
+  /** Whether instance `i` is part of the current selection (union sessions). */
+  isPicked(i: number): boolean {
+    const s = this.session;
+    if (!s?.union) return s?.chosen === i;
+    const p = s.picked ?? [];
+    return i === 0 ? p.length === 0 : p.length === 0 || p.includes(i);
   }
 
   // -------------------------------------------------------------------------
@@ -314,17 +398,34 @@ export class MatDoc {
   private recomposite(): void {
     const s = this.session;
     if (!s) return;
-    const sel = s.candidates[s.chosen];
+    let sel = s.candidates[s.chosen];
+    if (s.union && s.picked?.length) {
+      // union of the picked instances
+      sel = new Uint8Array(s.candidates[0].length);
+      for (const i of s.picked) {
+        const c = s.candidates[i];
+        if (!c) continue;
+        for (let k = 0; k < sel.length; k++) if (c[k] > sel[k]) sel[k] = c[k];
+      }
+    }
     if (sel) combine(this.mask.data, s.base, sel, s.mode);
     else this.mask.data.set(s.base);
     this.changed('all');
   }
 
-  /** Applies a whole-image selection (matting, wand...) with a combine mode, as one undo step. */
-  applySelection(sel: Uint8Array, mode: CombineMode, label: string): void {
+  /**
+   * Applies a whole-image selection (matting, wand...) with a combine mode, as one undo step.
+   * @param selBox bounding box of `sel` (pixels >= 128) if known: adding / subtracting only touches
+   * that area, so only it is redrawn (a wand click on a 2048² picture no longer repaints the whole
+   * overlay); null = nothing selected, which then changes nothing (no undo step, the redo history
+   * and a running AI session are kept).
+   */
+  applySelection(sel: Uint8Array, mode: CombineMode, label: string, selBox?: Rect | null): void {
+    const local = selBox !== undefined && (mode === 'add' || mode === 'subtract');
+    if (local && !selBox) return;
     this.checkpoint(label);
     this.session = null;
     combine(this.mask.data, this.mask.data, sel, mode);
-    this.changed('all');
+    this.changed(local ? selBox! : 'all');
   }
 }

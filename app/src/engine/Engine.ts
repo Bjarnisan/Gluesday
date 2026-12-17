@@ -1,10 +1,13 @@
 /**
  * Engine: glue between the store (document), the layer builder (CPU) and the renderer (GPU).
- *  - watches the project, (re)builds changed layers in the background
+ *  - watches the project, (re)builds changed layers in the background (piece workers)
  *  - renders the card on demand and presents it in the viewport canvas
  *  - hit testing, export
+ *  - status (getStatus / onStatus): `warming` from attach until the renderer has compiled its
+ *    shader programs (Renderer.warmUp, non-blocking), `building` = layers waiting for a build.
+ *    While warming no frames are rendered (a render would force a blocking compile).
  */
-import type { Layer, Project } from '../model/types';
+import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isPieceLayer } from '../build/builder';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
@@ -15,6 +18,8 @@ import { getStyle } from '../model/styles';
 import { resolveLook } from '../model/look';
 import { getAssetBitmap } from '../assets/assetStore';
 import { getPaperType } from '../model/papers';
+import { pxPerMm } from '../model/units';
+import { glueLocalBox, hitGlueStrokes, strokeOutline, tapeLocalBox, type LocalBox } from './layerGeometry';
 
 export function layerMatrix(layer: Layer, built: BuiltLayer | null | undefined): Mat3 {
   const t = layer.transform;
@@ -44,6 +49,24 @@ interface Box {
   y1: number;
 }
 
+export interface EngineStatus {
+  /** The renderer is compiling its shaders (first start); nothing is rendered meanwhile. */
+  warming: boolean;
+  /** Layers waiting for a (re)build. */
+  building: number;
+  /** Duration of the last finished layer build (ms). */
+  lastBuildMs?: number;
+}
+
+/** Glue strokes are hit within half their (scaled) width + this (canvas mm). */
+const GLUE_HIT_TOL_MM = 1;
+/** Rendering starts anyway if the renderer's warm-up takes longer than this. */
+const WARM_TIMEOUT_MS = 90_000;
+/** A key press counts as active editing (builder burst previews) for this long (ms; > key repeat interval). */
+const KEY_INPUT_MS = 500;
+
+type WarmableRenderer = Renderer & { warmUp?: () => Promise<void> };
+
 export class Engine {
   readonly builder = new LayerBuilder();
   private canvas: HTMLCanvasElement | null = null;
@@ -57,6 +80,14 @@ export class Engine {
   private lastResult: RenderResult | null = null;
   private interacting = false;
   private listeners = new Set<() => void>();
+  private statusListeners = new Set<(s: EngineStatus) => void>();
+  private warming = false;
+  private warmPromise: Promise<void> | null = null;
+  private warmToken = 0;
+  private lastStatus: EngineStatus = { warming: false, building: 0 };
+  /** Pointers currently down anywhere in the window (slider / handle drags: builder burst previews; see listenPointers). */
+  private pointersDown = new Set<number>();
+  private unlistenPointers: (() => void) | null = null;
   /** Called after every frame (overlays redraw). */
   onFrame(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -65,6 +96,7 @@ export class Engine {
 
   constructor() {
     this.builder.onBuilt(() => this.requestRender());
+    this.builder.onStatus(() => this.emitStatus());
   }
 
   attach(canvas: HTMLCanvasElement): void {
@@ -76,16 +108,144 @@ export class Engine {
     this.gl = gl;
     this.kit = new GLKit(gl);
     this.renderer = new Renderer(this.kit, createGluePass(this.kit));
+    // piece workers load their modules while the shaders compile
+    this.builder.warm();
+    this.listenPointers();
+    this.startWarmUp(this.renderer as WarmableRenderer);
     this.requestRender();
   }
 
+  /**
+   * Tells the builder when the user is actively editing: a pointer is down anywhere (panel sliders,
+   * viewport handles) or a key was pressed within the last KEY_INPUT_MS (typing lettering, arrow keys
+   * on a slider, repeated undo). Only then does a burst of edits get quick half-scale previews;
+   * programmatic bursts (a style switch and the lettering restyle + width fit that follow it) build
+   * the final state at full scale directly.
+   */
+  private listenPointers(): void {
+    if (this.unlistenPointers || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    let lastKey = -Infinity;
+    let keyTimer: ReturnType<typeof setTimeout> | 0 = 0;
+    const sync = () => this.builder.setGesture(this.pointersDown.size > 0 || performance.now() - lastKey < KEY_INPUT_MS);
+    const down = (e: PointerEvent) => {
+      this.pointersDown.add(e.pointerId);
+      sync();
+    };
+    const up = (e: PointerEvent) => {
+      this.pointersDown.delete(e.pointerId);
+      sync();
+    };
+    const move = (e: PointerEvent) => {
+      // released outside the window (no pointerup arrived)
+      if (e.buttons === 0 && this.pointersDown.delete(e.pointerId)) sync();
+    };
+    const key = () => {
+      lastKey = performance.now();
+      sync();
+      if (keyTimer) clearTimeout(keyTimer);
+      keyTimer = setTimeout(() => {
+        keyTimer = 0;
+        sync();
+      }, KEY_INPUT_MS + 5);
+    };
+    const reset = () => {
+      this.pointersDown.clear();
+      lastKey = -Infinity;
+      sync();
+    };
+    const opts = { capture: true, passive: true } as const;
+    window.addEventListener('pointerdown', down, opts);
+    window.addEventListener('pointerup', up, opts);
+    window.addEventListener('pointercancel', up, opts);
+    window.addEventListener('pointermove', move, opts);
+    window.addEventListener('keydown', key, opts);
+    window.addEventListener('blur', reset);
+    this.unlistenPointers = () => {
+      window.removeEventListener('pointerdown', down, opts);
+      window.removeEventListener('pointerup', up, opts);
+      window.removeEventListener('pointercancel', up, opts);
+      window.removeEventListener('pointermove', move, opts);
+      window.removeEventListener('keydown', key, opts);
+      window.removeEventListener('blur', reset);
+      if (keyTimer) clearTimeout(keyTimer);
+    };
+    sync();
+  }
+
   detach(): void {
+    this.unlistenPointers?.();
+    this.unlistenPointers = null;
+    this.pointersDown.clear();
+    this.builder.setGesture(null);
+    this.warmToken++;
+    if (this.warming) {
+      this.warming = false;
+      this.emitStatus();
+    }
+    this.warmPromise = null;
     this.renderer?.dispose();
     this.renderer = null;
     this.kit = null;
     this.gl = null;
     this.canvas = null;
   }
+
+  // ---- status ----------------------------------------------------------------------------------
+
+  getStatus(): EngineStatus {
+    const b = this.builder.getStatus();
+    return { warming: this.warming, building: b.building, lastBuildMs: b.lastBuildMs };
+  }
+
+  onStatus(cb: (s: EngineStatus) => void): () => void {
+    this.statusListeners.add(cb);
+    return () => this.statusListeners.delete(cb);
+  }
+
+  /** Resolves once the renderer finished warming up (immediately if it doesn't need to). */
+  whenWarm(): Promise<void> {
+    return this.warmPromise ?? Promise.resolve();
+  }
+
+  private emitStatus(): void {
+    const s = this.getStatus();
+    const l = this.lastStatus;
+    if (s.warming === l.warming && s.building === l.building && s.lastBuildMs === l.lastBuildMs) return;
+    this.lastStatus = s;
+    this.statusListeners.forEach((f) => f(s));
+  }
+
+  private startWarmUp(r: WarmableRenderer): void {
+    if (typeof r.warmUp !== 'function') {
+      this.warmPromise = null;
+      return;
+    }
+    const token = ++this.warmToken;
+    this.warming = true;
+    this.emitStatus();
+    let timer: ReturnType<typeof setTimeout> | 0 = 0;
+    const timeout = new Promise<void>((res) => {
+      timer = setTimeout(() => {
+        console.warn(`renderer warm-up still running after ${WARM_TIMEOUT_MS / 1000} s; rendering anyway`);
+        res();
+      }, WARM_TIMEOUT_MS);
+    });
+    let warm: Promise<void>;
+    try {
+      warm = Promise.resolve(r.warmUp());
+    } catch (e) {
+      warm = Promise.reject(e);
+    }
+    this.warmPromise = Promise.race([warm.catch((e) => console.warn('renderer warm-up failed', e)), timeout]).then(() => {
+      if (timer) clearTimeout(timer);
+      if (token !== this.warmToken) return;
+      this.warming = false;
+      this.emitStatus();
+      this.requestRender();
+    });
+  }
+
+  // ---- view / project --------------------------------------------------------------------------
 
   setView(v: Partial<ViewState>): void {
     this.view = { ...this.view, ...v };
@@ -151,6 +311,8 @@ export class Engine {
 
   private frame(): void {
     if (!this.renderer || !this.project || !this.canvas) return;
+    // rendering now would compile the remaining shader programs synchronously (frozen UI)
+    if (this.warming) return;
     const c = this.canvas;
     const dpr = window.devicePixelRatio || 1;
     const W = Math.round(c.clientWidth * dpr);
@@ -180,18 +342,27 @@ export class Engine {
     this.listeners.forEach((f) => f());
   }
 
-  /** Top-most visible, unlocked layer whose cut outline contains the canvas point. */
+  // ---- hit testing / geometry ------------------------------------------------------------------
+
+  /** Top-most visible, unlocked layer under the canvas point (piece cut outlines, tape strips, glue strokes). */
   hitTest(x: number, y: number, opts: { includeLocked?: boolean } = {}): string | null {
     const p = this.project;
     if (!p) return null;
+    const pxmm = pxPerMm(p.canvas.dpi);
     for (let i = p.layers.length - 1; i >= 0; i--) {
       const l = p.layers[i];
       if (!l.visible || (l.locked && !opts.includeLocked)) continue;
       if (l.kind === 'tape') {
-        const inv = mat3Invert(layerMatrix(l, null));
-        const [lx, ly] = mat3Apply(inv, x, y);
-        const pxmm = p.canvas.dpi / 25.4;
-        if (Math.abs(lx) <= (l.lengthMm * pxmm) / 2 && Math.abs(ly) <= (l.widthMm * pxmm) / 2) return l.id;
+        const [lx, ly] = mat3Apply(mat3Invert(layerMatrix(l, null)), x, y);
+        const b = tapeLocalBox(l, pxmm);
+        if (lx >= b.x0 && lx <= b.x1 && ly >= b.y0 && ly <= b.y1) return l.id;
+        continue;
+      }
+      if (l.kind === 'glue') {
+        if (!l.strokes.length) continue;
+        const [lx, ly] = mat3Apply(mat3Invert(layerMatrix(l, null)), x, y);
+        // stroke widths scale with the layer; the extra tolerance is in canvas mm
+        if (hitGlueStrokes(l.strokes, lx, ly, pxmm, GLUE_HIT_TOL_MM / Math.max(1e-3, Math.abs(l.transform.scale)))) return l.id;
         continue;
       }
       const built = this.builder.latest(l.id);
@@ -203,12 +374,26 @@ export class Engine {
     return null;
   }
 
-  /** World-space (canvas px) outline rings of a layer's pieces, for selection overlays. */
+  /**
+   * World-space (canvas px) outline rings of a layer, for selection overlays: cut outlines of the
+   * pieces, the tape strip's rectangle, or the outline around each glue stroke.
+   */
   outlines(layerId: string): [number, number][][] {
     const p = this.project;
     const l = p?.layers.find((x) => x.id === layerId);
-    const built = l ? this.builder.latest(l.id) : undefined;
-    if (!l || !built) return [];
+    if (!p || !l) return [];
+    if (l.kind === 'tape') {
+      const b = tapeLocalBox(l, pxPerMm(p.canvas.dpi));
+      const m = layerMatrix(l, null);
+      return [boxCorners(b).map(([x, y]) => mat3Apply(m, x, y))];
+    }
+    if (l.kind === 'glue') {
+      const m = layerMatrix(l, null);
+      const k = pxPerMm(p.canvas.dpi);
+      return l.strokes.map((s) => strokeOutline(s.points, (s.widthMm * k) / 2).map(([x, y]) => mat3Apply(m, x, y))).filter((r) => r.length > 2);
+    }
+    const built = this.builder.latest(l.id);
+    if (!built) return [];
     const m = layerMatrix(l, built);
     return built.pieces.flatMap((pc) => pc.rings.map((r) => r.map(([x, y]) => mat3Apply(m, x, y))));
   }
@@ -217,31 +402,34 @@ export class Engine {
   layerBounds(layerId: string): Box | null {
     const p = this.project;
     const l = p?.layers.find((x) => x.id === layerId);
-    if (!l) return null;
-    if (l.kind === 'tape') {
-      const pxmm = p!.canvas.dpi / 25.4;
-      const hw = (l.lengthMm * pxmm) / 2;
-      const hh = (l.widthMm * pxmm) / 2;
+    if (!p || !l) return null;
+    if (l.kind === 'tape' || l.kind === 'glue') {
+      const b = localBoxOf(p, l);
+      if (!b) return null;
       const m = layerMatrix(l, null);
-      const pts = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([a, b]) => mat3Apply(m, a / l.transform.scale, b / l.transform.scale));
-      return ptsBox(pts);
+      return ptsBox(boxCorners(b).map(([x, y]) => mat3Apply(m, x, y)));
     }
     const built = this.builder.latest(l.id);
     if (!built) return null;
     return worldBox(built, layerMatrix(l, built));
   }
 
-  /** Waits until all visible layers are built for the current project. */
+  /** Waits until all visible layers have a full (non-preview) build of the current project state. */
   async whenIdle(): Promise<void> {
-    const p = this.project;
-    if (!p) return;
-    await Promise.all(p.layers.filter((l) => l.visible).map((l) => this.builder.ensure(p, l)));
+    for (let guard = 0; guard < 100; guard++) {
+      const p = this.project;
+      if (!p) return;
+      await Promise.all(p.layers.filter((l) => l.visible).map((l) => this.builder.ensure(p, l)));
+      if (this.project === p) return;
+    }
   }
 
   /** Renders the card at `scale` × canvas resolution and returns a PNG blob. */
   async exportPng(scale = 1): Promise<Blob> {
     if (!this.renderer || !this.project) throw new Error('engine not attached');
+    await this.whenWarm();
     await this.whenIdle();
+    if (!this.renderer || !this.project) throw new Error('engine not attached');
     const px = this.renderer.renderToPixels(this.renderInput(this.project), scale);
     const c = new OffscreenCanvas(px.width, px.height);
     const ctx = c.getContext('2d')!;
@@ -255,6 +443,20 @@ export class Engine {
   getView(): ViewState {
     return this.view;
   }
+}
+
+function localBoxOf(p: Project, l: TapeLayer | GlueLayer): LocalBox | null {
+  const k = pxPerMm(p.canvas.dpi);
+  return l.kind === 'tape' ? tapeLocalBox(l, k) : glueLocalBox(l.strokes, k);
+}
+
+function boxCorners(b: LocalBox): [number, number][] {
+  return [
+    [b.x0, b.y0],
+    [b.x1, b.y0],
+    [b.x1, b.y1],
+    [b.x0, b.y1],
+  ];
 }
 
 function worldBox(built: BuiltLayer, m: Mat3): Box {

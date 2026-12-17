@@ -69,6 +69,9 @@ class Managed:
     ram_gb = 1.0          # CPU RAM taken when parked on CPU
     gpu_capable = True
     shadowed = False      # True if a RAM copy is kept while on the GPU (generators)
+    # Park on the CPU after this many idle seconds (None = stay). The browser's WebGL canvas shares the GPU:
+    # a 5 GB generator idling on it pushes the app's textures into slow shared memory.
+    idle_park_s: float | None = None
 
     def __init__(self) -> None:
         self.lock = threading.RLock()      # inference lock
@@ -124,6 +127,7 @@ class VramManager:
                 ram_budget_gb = 12.0
         self.ram_budget_gb = ram_budget_gb
         self.cap_bytes = 0
+        self._hk_floor = 0  # memory_reserved() right after housekeeping's last empty_cache()
 
     def register(self, m: Managed) -> Managed:
         self.models[m.name] = m
@@ -421,6 +425,53 @@ class VramManager:
                     self._drop(m)
             if cuda_ok():
                 torch.cuda.empty_cache()
+
+    # --- housekeeping -----------------------------------------------------------------------------
+    def housekeeping(self) -> dict:
+        """Gives VRAM back to the rest of the system while the backend is idle:
+        - parks models that have been idle longer than their `idle_park_s` (generators, Grounding DINO);
+        - releases PyTorch's cached-but-unused blocks (empty_cache) when more than 256 MB are cached.
+        Only when no model is in use (pinned / moving). Returns what it did (for logs / tests)."""
+        did: dict = {"parked": [], "released_gb": 0.0}
+        if not cuda_ok():
+            return did
+        if not self.lock.acquire(timeout=0.5):
+            return did
+        try:
+            if any(m.pins > 0 or m.state == "moving" or m.loading for m in self.models.values()):
+                return did
+            now = time.time()
+            for m in self.models.values():
+                if m.on_gpu and m.idle_park_s is not None and now - m.last_used > m.idle_park_s:
+                    self._park(m)
+                    did["parked"].append(m.name)
+            reserved = torch.cuda.memory_reserved()
+            slack = reserved - torch.cuda.memory_allocated()
+            # Cache that empty_cache() could not return last time (segments that still hold a live tensor,
+            # e.g. cached SAM embeddings) stays reserved: only retry once something new was reserved,
+            # instead of a futile (device-synchronising) call every few seconds.
+            if (slack > 256 * 1024 ** 2 and reserved > self._hk_floor + 64 * 1024 ** 2) or did["parked"]:
+                torch.cuda.empty_cache()
+                self._hk_floor = torch.cuda.memory_reserved()
+                did["released_gb"] = round((slack - (self._hk_floor - torch.cuda.memory_allocated())) / GB, 2)
+            elif reserved < self._hk_floor:
+                self._hk_floor = reserved
+        finally:
+            self.lock.release()
+        if did["parked"] or did["released_gb"] >= 0.25:
+            log.info("idle: parked %s, released %.2f GB cache", did["parked"] or "nothing", did["released_gb"])
+        return did
+
+    def start_housekeeping(self, every_s: float = 4.0) -> None:
+        def loop() -> None:
+            while True:
+                time.sleep(every_s)
+                try:
+                    self.housekeeping()
+                except Exception:  # noqa: BLE001
+                    log.exception("vram housekeeping failed")
+
+        threading.Thread(target=loop, name="vram-housekeeping", daemon=True).start()
 
 
 manager = VramManager()

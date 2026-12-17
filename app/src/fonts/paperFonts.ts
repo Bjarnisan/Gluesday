@@ -5,7 +5,7 @@
  *   torn-strip    every stroke is a separate hand-torn strip, overlapping at the joints
  *   kinder-wobble thick, wobbly, uneven kid-cut letters (one piece each)
  *   folded-ribbon one paper strip per stroke, folded flat at every corner (front/back alternate)
- *   punch-dots    punched confetti dots along the strokes
+ *   punch-dots    punched confetti dots on a 5 x 5 grid (fonts/punch.ts)
  *   origami-facets folded strips with a centre crease: light and dark planes
  */
 import type { FillSpec, PieceSource, Ring } from '../build/types';
@@ -23,6 +23,8 @@ import {
   pieceFromMask,
   pieceLook,
   shade,
+  silhouetteLook,
+  silhouettePrint,
   unionMask,
 } from './common';
 import {
@@ -42,15 +44,16 @@ import {
 } from './geom';
 import { profileFromPoints, type FontImpl } from './layout';
 import { getSkeleton, pointAt, polylineLength, sampleStroke, type Polyline, type SkelGlyph, type SkelVariant } from './skeleton';
+import { makePunchFont } from './punch';
 
-interface SkelData {
+export interface SkelData {
   skel: SkelGlyph;
   sw: number;
   k: number;
   sb: number;
 }
 
-interface SkelSpec {
+export interface SkelSpec {
   /** Stroke width in skeleton units. */
   sw: number;
   /** Side bearing in skeleton units. */
@@ -84,12 +87,12 @@ function densify(pl: Polyline, step: number): Vec2[] {
 }
 
 /** Expands a fill shape (centre-line units) so it spans the painted extent like stroked letters. */
-function fillToPainted(f: Vec2[], sw: number, width: number): Vec2[] {
+export function fillToPainted(f: Vec2[], sw: number, width: number): Vec2[] {
   const sx = (width + sw) / Math.max(1e-6, width);
   return f.map(([x, y]) => [x * sx - sw / 2, -sw / 2 + y * (1 + sw)] as Vec2);
 }
 
-function skelGlyphFn(spec: SkelSpec) {
+export function skelGlyphFn(spec: SkelSpec) {
   const xs = spec.xScale ?? 1;
   return (ch: string): GlyphBox | null => {
     const skel = getSkeleton(ch, spec.sw, spec.variant);
@@ -123,7 +126,7 @@ function skelGlyphFn(spec: SkelSpec) {
 }
 
 /** Per-letter skeleton transform: horizontal stretch + smooth hand-drawn distortion field. */
-function distorter(spec: SkelSpec, seed: number, ampMul = 1): (p: Vec2) => Vec2 {
+export function distorter(spec: SkelSpec, seed: number, ampMul = 1): (p: Vec2) => Vec2 {
   const a = spec.distort * ampMul;
   const xs = spec.xScale ?? 1;
   if (a <= 0) return ([x, y]) => [x * xs, y];
@@ -132,25 +135,25 @@ function distorter(spec: SkelSpec, seed: number, ampMul = 1): (p: Vec2) => Vec2 
 }
 
 /** Matrix skeleton -> layer px for a placed glyph. */
-function placeMat(g: PlacedGlyph): Mat {
+export function placeMat(g: PlacedGlyph): Mat {
   return matMul(g.mat, skelMat(g.box.data as SkelData));
 }
 
-function mapRing(m: Mat, r: Ring): Ring {
+export function mapRing(m: Mat, r: Ring): Ring {
   return r.map((p) => applyMat(m, p));
 }
 
-function scaleOf(m: Mat): number {
+export function scaleOf(m: Mat): number {
   return Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
 }
 
 /** Circle with a vertex count suited to its size in px. */
-function circlePx(c: Vec2, r: number, pxScale: number): Ring {
+export function circlePx(c: Vec2, r: number, pxScale: number): Ring {
   const rp = r * pxScale;
   return circleRing(c[0], c[1], r, Math.max(10, Math.min(96, Math.ceil(Math.sqrt(rp) * 7))));
 }
 
-function dir(a: Vec2, b: Vec2): Vec2 {
+export function dir(a: Vec2, b: Vec2): Vec2 {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const l = Math.hypot(dx, dy) || 1e-9;
@@ -158,11 +161,11 @@ function dir(a: Vec2, b: Vec2): Vec2 {
 }
 
 /** Left normal in y-down screen space. */
-function leftN(d: Vec2): Vec2 {
+export function leftN(d: Vec2): Vec2 {
   return [d[1], -d[0]];
 }
 
-function add(a: Vec2, b: Vec2, s = 1): Vec2 {
+export function add(a: Vec2, b: Vec2, s = 1): Vec2 {
   return [a[0] + b[0] * s, a[1] + b[1] * s];
 }
 
@@ -170,7 +173,7 @@ function add(a: Vec2, b: Vec2, s = 1): Vec2 {
 // Block letters (snip-block / pinked-block)
 // ---------------------------------------------------------------------------------------------
 
-function blockStroke(pts: Vec2[], closed: boolean, hw: number, miterLimit: number): Ring[] {
+export function blockStroke(pts: Vec2[], closed: boolean, hw: number, miterLimit: number): Ring[] {
   const out: Ring[] = [];
   const n = pts.length;
   if (n < 2) return out;
@@ -203,7 +206,7 @@ function blockStroke(pts: Vec2[], closed: boolean, hw: number, miterLimit: numbe
   return out;
 }
 
-function clipBand(r: Ring, y0: number, y1: number): Ring {
+export function clipBand(r: Ring, y0: number, y1: number): Ring {
   return clipHalfPlane(clipHalfPlane(r, 0, 1, -y0), 0, -1, y1);
 }
 
@@ -254,8 +257,21 @@ function pinkRing(r: Ring, P: number, depth: number, rng: Rng): Ring {
   return out;
 }
 
+/** Below this cap height (mm) pinked letters use thinner strokes so their counters stay open. */
+const PINKED_SMALL_CAP_MM = 8.5;
+
+function ringPerimeter(r: Ring): number {
+  let L = 0;
+  for (let i = 0; i < r.length; i++) L += Math.hypot(r[(i + 1) % r.length][0] - r[i][0], r[(i + 1) % r.length][1] - r[i][1]);
+  return L;
+}
+
 function makeBlockFont(id: string, spec: SkelSpec, pinked = false): FontImpl {
-  const glyph = skelGlyphFn(spec);
+  const bigGlyph = skelGlyphFn(spec);
+  // fat strokes plus the teeth eating in from both sides close the counters of small pinked
+  // letters (R, A, B at 6-8 mm): a crafter cutting that small draws the letters lighter
+  const smallGlyph = pinked ? skelGlyphFn({ ...spec, sw: spec.sw * 0.72 }) : bigGlyph;
+  const glyph = (ch: string, env: LetterEnv) => (env.capPx / env.pxPerMm < PINKED_SMALL_CAP_MM ? smallGlyph : bigGlyph)(ch);
   const polysFor = (g: PlacedGlyph): Ring[] => {
     const d = g.box.data as SkelData;
     const hw = d.sw / 2;
@@ -305,11 +321,22 @@ function makeBlockFont(id: string, spec: SkelSpec, pinked = false): FontImpl {
           const u = unionMask(polysFor(g));
           if (!u) continue;
           const outline = traceMask(u.mask, 127.5, 0.3).map((r) => r.map(([x, y]) => [x + u.ox, y + u.oy] as Vec2));
+          // (sub-pixel strokes of tiny letters in a quick low-res build trace to nothing)
+          if (!outline.length) continue;
           // real pinking shears have a fixed tooth size, so small letters get relatively big
           // teeth; below ~12 mm the crafter reaches for the mini (1 mm) pinking scissors
           const P = Math.min(4.5 * env.pxPerMm, Math.max(1.1 * env.pxPerMm, 0.13 * g.capPx));
           const rng = new Rng(hashSeed(g.cutSeed, 'pink'));
-          const zig = outline.map((r) => pinkRing(r, P, P * 0.38, rng));
+          const outerSign = Math.sign(signedArea(outline.reduce((a, b) => (Math.abs(signedArea(b)) > Math.abs(signedArea(a)) ? b : a))));
+          const zig = outline.map((r) => {
+            if (Math.sign(signedArea(r)) === outerSign) return pinkRing(r, P, P * 0.38, rng);
+            // counters: the teeth must not close them - smaller, shallower teeth in small
+            // counters, a plain cut in tiny ones
+            const inr = (2 * Math.abs(signedArea(r))) / Math.max(1e-6, ringPerimeter(r));
+            if (inr < 0.35 * env.pxPerMm) return r;
+            const Ph = Math.min(P, Math.max(0.6 * env.pxPerMm, inr * 1.6));
+            return pinkRing(r, Ph, Math.min(Ph * 0.38, inr * 0.32), rng);
+          });
           const z = unionMask(zig);
           if (!z) continue;
           const p = pieceFromMask(`g${g.index}`, z.mask, z.ox, z.oy, fill, look, { seed: g.cutSeed, marginMm: 0 });
@@ -590,6 +617,9 @@ function tornStrips(g: PlacedGlyph, spec: SkelSpec): { ring: Ring; kind: 'strip'
  */
 function tornLook(env: LetterEnv): PieceLook {
   const look = pieceLook(env);
+  // silhouette print: strips torn from plain paper of the letter colour (a photo print on the
+  // style's black paper turned every strip black)
+  if (silhouettePrint(env)) return silhouetteLook(env, look);
   const lo = env.layer.look.paper ?? {};
   const paper = { ...look.paper };
   if (lo.type === undefined && paper.type === 'construction') paper.type = 'matte-photo';
@@ -599,10 +629,15 @@ function tornLook(env: LetterEnv): PieceLook {
 
 /**
  * Strips narrower than this (mm) are torn by the font itself: the torn cut tool works at a
- * fixed millimetre scale (rounding, wander, minimum island size) that turns narrower strips
- * into pills and blobs, or drops them. Wider strips (letters over ~24 mm) use the torn tool.
+ * fixed millimetre scale (rounding, pulls, wander) that rounds the square ends of narrower
+ * strips into pills. Wider strips (letters over ~27 mm) use the torn tool.
  */
-const MINI_TEAR_STRIP_MM = 9;
+const MINI_TEAR_STRIP_MM = 6.5;
+
+/** Real width (mm) of a strip of a skeleton font: stroke width sw in skeleton units scaled by k. */
+function skelStrokeMm(spec: SkelSpec, env: LetterEnv): number {
+  return (spec.sw / (1 + spec.sw)) * (env.capPx / env.pxPerMm);
+}
 
 /**
  * Small-scale hand tear of a strip (layer px): the outline resampled every ~0.25 mm and pushed
@@ -663,7 +698,7 @@ function makeTornFont(spec: SkelSpec): FontImpl {
     letterPolys: (g) => tornStrips(g, spec).map((s) => s.ring),
     build(glyphs, env) {
       const out: PieceSource[] = [];
-      const stripMm = (spec.sw * env.capPx) / env.pxPerMm;
+      const stripMm = skelStrokeMm(spec, env);
       const look = smallPieceGlue(tornLook(env), stripMm);
       const th = paperThicknessMm(look);
       // small letters: the font tears the strips itself and a knife follows that edge exactly
@@ -800,15 +835,24 @@ function enforceMinSegments(pts: Vec2[], closed: boolean, minLen: number): Vec2[
   return cur;
 }
 
+/** Turns of at least this much (radians, ~49 degrees) are folded; gentler bends are cut. */
+const RIBBON_FOLD_MIN = 0.85;
+
 /**
- * Segments of a strip folded flat at every vertex. Each fold line runs through the vertex in the
- * direction (d_in + d_out); both neighbours end on it. Returns quads in path order, each with the
- * fold edges it ends on (for crease shading).
+ * The pieces of one paper strip laid along a centre polyline. At a turn of RIBBON_FOLD_MIN or
+ * more the strip is folded flat: the fold line runs through the vertex in direction
+ * (d_in + d_out), both neighbours end on it, and the strip shows its other side from there on.
+ * Gentler bends can't be folded (the flap would be a long sliver): the crafter cuts the strip
+ * to that bend instead, so the run between two folds is ONE piece with mitred bends. Returns
+ * the runs in path order, each with the fold edges it ends on (for crease shading).
  */
 function ribbonSegments(pts: Vec2[], closed: boolean, hw: number, endExt: number): { ring: Ring; folds: [Vec2, Vec2][] }[] {
   const n = pts.length;
-  const segs = closed ? n : n - 1;
-  const out: { ring: Ring; folds: [Vec2, Vec2][] }[] = [];
+  if (n < 2) return [];
+  const turns = pts.map((_, i) => turnAt(pts, i, closed));
+  const isFold = turns.map((t, i) => (closed || (i > 0 && i < n - 1)) && t >= RIBBON_FOLD_MIN);
+  // a closed strip needs at least one join: fold where it turns most
+  if (closed && !isFold.some(Boolean)) isFold[turns.indexOf(Math.max(...turns))] = true;
   const foldDir = (i: number): Vec2 => {
     const d1 = dir(pts[(i - 1 + n) % n], pts[i]);
     const d2 = dir(pts[i], pts[(i + 1) % n]);
@@ -817,51 +861,78 @@ function ribbonSegments(pts: Vec2[], closed: boolean, hw: number, endExt: number
     if (l < 1e-3) return leftN(d1);
     return [s[0] / l, s[1] / l];
   };
-  for (let i = 0; i < segs; i++) {
-    const a = pts[i];
-    const b = pts[(i + 1) % n];
-    const d = dir(a, b);
-    const nn = leftN(d);
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const edgeL: [Vec2, Vec2] = [add(a, nn, hw), d];
-    const edgeR: [Vec2, Vec2] = [add(a, nn, -hw), d];
-    const startFold = closed || i > 0;
-    const endFold = closed || i < segs - 1;
-    const cut = (P: Vec2, line: Vec2, edge: [Vec2, Vec2], fallback: Vec2): Vec2 => {
-      const X = lineIntersection(edge[0], edge[1], P, line);
-      if (!X) return fallback;
-      // very sharp folds make long pointed flaps: a crafter would trim those square
-      const t = (X[0] - P[0]) * d[0] + (X[1] - P[1]) * d[1];
-      if (Math.abs(t) > Math.min(hw * 1.9, len * 0.7)) return fallback;
-      return X;
-    };
-    // fallback for trimmed folds: square end running past the vertex so the corner stays covered
-    const sP = add(a, d, -(startFold ? hw : endExt));
-    const eP = add(b, d, endFold ? hw : endExt);
-    let sL = add(sP, nn, hw);
-    let sR = add(sP, nn, -hw);
-    let eL = add(eP, nn, hw);
-    let eR = add(eP, nn, -hw);
+  // runs of vertex indices from fold to fold (or open end)
+  const runs: number[][] = [];
+  if (closed) {
+    const f0 = isFold.indexOf(true);
+    let cur = [f0];
+    for (let k = 1; k <= n; k++) {
+      const i = (f0 + k) % n;
+      cur.push(i);
+      if (isFold[i]) {
+        runs.push(cur);
+        cur = [i];
+      }
+    }
+  } else {
+    let cur = [0];
+    for (let i = 1; i < n; i++) {
+      cur.push(i);
+      if (isFold[i] || i === n - 1) {
+        runs.push(cur);
+        cur = [i];
+      }
+    }
+  }
+  const out: { ring: Ring; folds: [Vec2, Vec2][] }[] = [];
+  for (const run of runs) {
+    const m = run.length;
+    const P = run.map((i) => pts[i]);
+    const left: Vec2[] = [];
+    const right: Vec2[] = [];
     const folds: [Vec2, Vec2][] = [];
-    if (startFold) {
-      const fl = cut(a, foldDir(i), edgeL, sL);
-      const fr = cut(a, foldDir(i), edgeR, sR);
-      if (fl !== sL && fr !== sR) {
-        sL = fl;
-        sR = fr;
-      }
-      folds.push([sL, sR]);
+    // end of the run at vertex index k (0 = start, m - 1 = end) on a fold line or a square end
+    const endAt = (k: number): [Vec2, Vec2] => {
+      const atStart = k === 0;
+      const a = atStart ? P[0] : P[m - 2];
+      const b = atStart ? P[1] : P[m - 1];
+      const d = dir(a, b);
+      const nn = leftN(d);
+      const V = atStart ? a : b;
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const vi = run[k];
+      const folded = isFold[vi];
+      // square end (open end, or a fold too sharp to fold neatly: trimmed square past the corner)
+      const sq = add(V, d, (atStart ? -1 : 1) * (folded ? hw : endExt));
+      const square: [Vec2, Vec2] = [add(sq, nn, hw), add(sq, nn, -hw)];
+      if (!folded) return square;
+      const fd = foldDir(vi);
+      const XL = lineIntersection(add(a, nn, hw), d, V, fd);
+      const XR = lineIntersection(add(a, nn, -hw), d, V, fd);
+      const lim = Math.min(hw * 1.9, len * 0.7);
+      const ok = (X: Vec2 | null) => X && Math.abs((X[0] - V[0]) * d[0] + (X[1] - V[1]) * d[1]) <= lim;
+      const e: [Vec2, Vec2] = ok(XL) && ok(XR) ? [XL!, XR!] : square;
+      folds.push(e);
+      return e;
+    };
+    const [sL, sR] = endAt(0);
+    left.push(sL);
+    right.push(sR);
+    // mitred bends inside the run
+    for (let k = 1; k < m - 1; k++) {
+      const d1 = dir(P[k - 1], P[k]);
+      const d2 = dir(P[k], P[k + 1]);
+      const n1 = leftN(d1);
+      const n2 = leftN(d2);
+      const dn = 1 + n1[0] * n2[0] + n1[1] * n2[1];
+      const mv: Vec2 = dn < 1e-3 ? n1 : [((n1[0] + n2[0]) / dn) * hw, ((n1[1] + n2[1]) / dn) * hw];
+      left.push(add(P[k], mv));
+      right.push(add(P[k], mv, -1));
     }
-    if (endFold) {
-      const fl = cut(b, foldDir((i + 1) % n), edgeL, eL);
-      const fr = cut(b, foldDir((i + 1) % n), edgeR, eR);
-      if (fl !== eL && fr !== eR) {
-        eL = fl;
-        eR = fr;
-      }
-      folds.push([eL, eR]);
-    }
-    out.push({ ring: orientCW([sL, eL, eR, sR]), folds });
+    const [eL, eR] = endAt(m - 1);
+    left.push(eL);
+    right.push(eR);
+    out.push({ ring: orientCW([...left, ...right.reverse()]), folds });
   }
   return out;
 }
@@ -881,7 +952,7 @@ function ribbonParts(g: PlacedGlyph, spec: SkelSpec): RibbonPart[] {
   const out: RibbonPart[] = [];
   for (const st of d.skel.strokes) {
     const pl = sampleStroke(st, { arcStepDeg: 60, even: true });
-    const pts = enforceMinSegments(dropShallowTurns(pl.pts.map(dist), pl.closed, 0.22), pl.closed, hw * 2.3);
+    const pts = enforceMinSegments(dropShallowTurns(pl.pts.map(dist), pl.closed, 0.22), pl.closed, hw * 2.05);
     if (pts.length < 2) continue;
     ribbonSegments(pts, pl.closed, hw, hw * 0.15).forEach((s, i) => out.push({ ring: s.ring, folds: s.folds, back: i % 2 === 1, z: i }));
   }
@@ -979,7 +1050,7 @@ function makeRibbonFont(spec: SkelSpec): FontImpl {
     letterPolys: (g) => ribbonParts(g, spec).map((p) => p.ring),
     build(glyphs, env) {
       const out: PieceSource[] = [];
-      const look = smallPieceGlue(pieceLook(env), (spec.sw * env.capPx) / env.pxPerMm);
+      const look = smallPieceGlue(pieceLook(env), skelStrokeMm(spec, env));
       const th = paperThicknessMm(look);
       for (const g of glyphs) {
         const back = ribbonBackColor(g.color, env);
@@ -1002,145 +1073,6 @@ function makeRibbonFont(spec: SkelSpec): FontImpl {
           }
           out.push(p);
         });
-      }
-      return out;
-    },
-  };
-}
-
-// ---------------------------------------------------------------------------------------------
-// Hole-punch dots
-// ---------------------------------------------------------------------------------------------
-
-function punchDots(g: PlacedGlyph, spec: SkelSpec): { centers: Vec2[]; r: number; M: Mat } {
-  const d = g.box.data as SkelData;
-  const dia = d.sw;
-  // a little air between the dots, like confetti dots placed one by one with tweezers
-  const spacing = dia * 1.25;
-  const dist = distorter(spec, g.seed);
-  const rng = new Rng(hashSeed(g.cutSeed, 'punch'));
-  const centers: Vec2[] = [];
-  const tryAdd = (p: Vec2, minD = dia * 0.9) => {
-    for (const c of centers) if (Math.hypot(c[0] - p[0], c[1] - p[1]) < minD) return;
-    centers.push(p);
-  };
-  // dots: '.', '!' etc first so strokes avoid them
-  for (const p of d.skel.dots) tryAdd(dist(p));
-  for (const st of d.skel.strokes) {
-    const pl0 = sampleStroke(st, { arcStepDeg: 5 });
-    const pl: Polyline = { pts: pl0.pts.map(dist), closed: pl0.closed };
-    const L = polylineLength(pl);
-    if (L < dia * 0.3) {
-      tryAdd(pl.pts[0]);
-      continue;
-    }
-    const nSeg = Math.max(1, Math.round(L / spacing));
-    const count = pl.closed ? nSeg : nSeg + 1;
-    for (let i = 0; i < count; i++) {
-      const { p } = pointAt(pl, (i / nSeg) * L);
-      tryAdd([p[0] + rng.range(-0.09, 0.09) * dia, p[1] + rng.range(-0.09, 0.09) * dia]);
-    }
-  }
-  for (const f of d.skel.fills) {
-    // outline ring of dots, then fill the inside on a hex grid
-    const poly = fillToPainted(f, d.sw, d.skel.width);
-    const b = boundsOf([poly]);
-    const inset = (p: Vec2) => p;
-    const pl: Polyline = { pts: poly.map(inset), closed: true };
-    // shrink outline towards the centroid by half a dot
-    const cx = (b.x0 + b.x1) / 2;
-    const cy = (b.y0 + b.y1) / 2;
-    const sx = 1 - dia / Math.max(1e-6, b.x1 - b.x0);
-    const sy = 1 - dia / Math.max(1e-6, b.y1 - b.y0);
-    const shrunk: Polyline = { pts: pl.pts.map(([x, y]) => [cx + (x - cx) * sx, cy + (y - cy) * sy] as Vec2), closed: true };
-    const L = polylineLength(shrunk);
-    const n = Math.max(3, Math.round(L / spacing));
-    for (let i = 0; i < n; i++) tryAdd(pointAt(shrunk, (i / n) * L).p);
-    const hx = spacing;
-    const hy = spacing * 0.866;
-    for (let row = 0, y = b.y0; y <= b.y1; y += hy, row++) {
-      for (let x = b.x0 + (row % 2 ? hx / 2 : 0); x <= b.x1; x += hx) {
-        const p: Vec2 = [x, y];
-        if (inside(p, shrunk.pts)) tryAdd(p, dia * 1.02);
-      }
-    }
-  }
-  return { centers, r: dia / 2, M: placeMat(g) };
-}
-
-function inside(p: Vec2, poly: Vec2[]): boolean {
-  let ins = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i];
-    const [xj, yj] = poly[j];
-    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) ins = !ins;
-  }
-  return ins;
-}
-
-/** Groups dots so dots inside one piece never touch (touching dots go to a raised group). */
-function groupDots(centers: Vec2[], r: number): Vec2[][] {
-  const groups: Vec2[][] = [];
-  for (const c of centers) {
-    let placed = false;
-    for (const gr of groups) {
-      if (gr.every((o) => Math.hypot(o[0] - c[0], o[1] - c[1]) > 2 * r * 1.04)) {
-        gr.push(c);
-        placed = true;
-        break;
-      }
-    }
-    if (!placed) groups.push([c]);
-  }
-  return groups;
-}
-
-function makePunchFont(spec: SkelSpec): FontImpl {
-  return {
-    id: 'punch-dots',
-    spaceWidth: 0.42,
-    opticalGap: 0.1,
-    glyph: skelGlyphFn(spec),
-    defaultBacking: 'none',
-    letterPolys: (g) => {
-      const { centers, r, M } = punchDots(g, spec);
-      const px = scaleOf(M);
-      return centers.map((c) => mapRing(M, circlePx(c, r, px)));
-    },
-    build(glyphs, env) {
-      const out: PieceSource[] = [];
-      const layer = env.layer;
-      // multi-colour modes: a few stray dots from the confetti bag in another colour
-      const mixed = (layer.colorMode === 'alternate' || layer.colorMode === 'palette-random') && layer.palette.length > 1;
-      for (const g of glyphs) {
-        const { centers, r, M } = punchDots(g, spec);
-        const px = scaleOf(M);
-        const look = smallPieceGlue(pieceLook(env), (2 * r * px) / env.pxPerMm);
-        const th = paperThicknessMm(look);
-        const rng = new Rng(hashSeed(g.seed, 'stray'));
-        const byColor = new Map<string, Vec2[]>();
-        for (const c of centers) {
-          let col = g.color;
-          if (mixed && rng.chance(0.08)) {
-            const others = layer.palette.filter((x) => x !== g.color);
-            if (others.length) col = rng.pick(others);
-          }
-          if (!byColor.has(col)) byColor.set(col, []);
-          byColor.get(col)!.push(c);
-        }
-        let ci = 0;
-        for (const [col, cs] of byColor) {
-          const tag = col === g.color ? '' : `s${ci++}.`;
-          groupDots(cs, r).forEach((gr, gi) => {
-            const rings = gr.map((c) => mapRing(M, circlePx(c, r, px)));
-            const p = pieceFromRings(`g${g.index}.${tag}${gi}`, rings, { kind: 'color', color: col }, look, {
-              seed: hashSeed(g.cutSeed, tag, gi),
-              elevationMm: gi * th,
-              marginMm: 0,
-            });
-            if (p) out.push(p);
-          });
-        }
       }
       return out;
     },
@@ -1271,6 +1203,8 @@ function makeOrigamiFont(spec: SkelSpec): FontImpl {
     letterPolys: (g) => origamiFacets(g, spec).map((f) => f.ring),
     build(glyphs, env) {
       const out: PieceSource[] = [];
+      // folded strips are narrow: foam pads would stick out from under them
+      const look = smallPieceGlue(pieceLook(env), (spec.sw / (1 + spec.sw)) * (env.capPx / env.pxPerMm));
       for (const g of glyphs) {
         const facets = origamiFacets(g, spec);
         const u = unionMask(facets.map((f) => f.ring));
@@ -1317,7 +1251,7 @@ function makeOrigamiFont(spec: SkelSpec): FontImpl {
             c.restore();
           },
         };
-        const p = pieceFromMask(`g${g.index}`, u.mask, ox, oy, fill, pieceLook(env), { seed: g.cutSeed, marginMm: 0 });
+        const p = pieceFromMask(`g${g.index}`, u.mask, ox, oy, fill, look, { seed: g.cutSeed, marginMm: 0 });
         if (p) out.push(p);
       }
       return out;
@@ -1329,10 +1263,9 @@ function makeOrigamiFont(spec: SkelSpec): FontImpl {
 
 export const SNIP_SPEC: SkelSpec = { sw: 0.34, sb: 0.07, distort: 0.018, distortFreq: 2.2, xScale: 1.1, variant: 'block' };
 export const PINKED_SPEC: SkelSpec = { sw: 0.36, sb: 0.1, distort: 0.012, distortFreq: 2.2, xScale: 1.2, variant: 'block' };
-export const TORN_SPEC: SkelSpec = { sw: 0.38, sb: 0.09, distort: 0.012, distortFreq: 2, xScale: 1.1, variant: 'block' };
+export const TORN_SPEC: SkelSpec = { sw: 0.31, sb: 0.09, distort: 0.012, distortFreq: 2, xScale: 1.14, variant: 'block' };
 export const KINDER_SPEC: SkelSpec = { sw: 0.28, sb: 0.07, distort: 0.075, distortFreq: 1.5 };
-export const RIBBON_SPEC: SkelSpec = { sw: 0.22, sb: 0.08, distort: 0.008, distortFreq: 2 };
-export const PUNCH_SPEC: SkelSpec = { sw: 0.2, sb: 0.08, distort: 0.0, distortFreq: 2 };
+export const RIBBON_SPEC: SkelSpec = { sw: 0.24, sb: 0.08, distort: 0.008, distortFreq: 2, variant: 'ribbon' };
 export const ORIGAMI_SPEC: SkelSpec = { sw: 0.3, sb: 0.07, distort: 0.006, distortFreq: 2 };
 
 export const PAPER_FONTS: FontImpl[] = [
@@ -1341,6 +1274,6 @@ export const PAPER_FONTS: FontImpl[] = [
   makeTornFont(TORN_SPEC),
   makeKinderFont(KINDER_SPEC),
   makeRibbonFont(RIBBON_SPEC),
-  makePunchFont(PUNCH_SPEC),
+  makePunchFont(),
   makeOrigamiFont(ORIGAMI_SPEC),
 ];

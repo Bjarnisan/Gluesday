@@ -11,6 +11,7 @@ import { boundsOf, translateRings } from './geom';
 import { letteringSources } from './lettering';
 import { getFont } from './registry';
 import { getPaperType } from '../model/papers';
+import { resolveLook } from '../model/look';
 
 export interface PreviewOptions {
   height: number;
@@ -122,6 +123,11 @@ const DEFAULT_LOOK: PieceLook = {
   glue: { type: 'glue-stick', amount: 0.5, mess: 0, lift: 0 },
 };
 
+function mergeLayerLook(base: PieceLook, o: TextLayer['look']): PieceLook {
+  const pick = <T extends object>(v: T | undefined): Partial<T> => Object.fromEntries(Object.entries(v ?? {}).filter(([, x]) => x !== undefined)) as Partial<T>;
+  return { cut: { ...base.cut, ...pick(o.cut) }, paper: { ...base.paper, ...pick(o.paper) }, glue: { ...base.glue, ...pick(o.glue) } };
+}
+
 function previewProject(): Project {
   return {
     format: 'xmascard',
@@ -170,15 +176,21 @@ export function previewLayer(fontId: string, text: string, colors?: string[], ba
   };
 }
 
-/** Pieces of a text in a font at a given cap height in px (flat preview coordinates). */
-export async function previewPieces(layer: TextLayer, capPx: number): Promise<{ pieces: PieceSource[]; pxPerMm: number }> {
+/**
+ * Pieces of a text in a font at a given cap height in px (flat preview coordinates). The look is
+ * the preview default (or the project style `styleId`'s) with the layer's own overrides on top.
+ */
+export async function previewPieces(layer: TextLayer, capPx: number, styleId?: string): Promise<{ pieces: PieceSource[]; pxPerMm: number }> {
   const pxPerMm = capPx / layer.sizeMm;
+  const project = previewProject();
+  if (styleId) project.styleId = styleId;
+  const look = styleId ? resolveLook(project, layer) : mergeLayerLook(DEFAULT_LOOK, layer.look);
   const ctx: SourceContext = {
-    project: previewProject(),
+    project,
     style: undefined as unknown as SourceContext['style'],
     pxPerMm,
     buildScale: 1,
-    look: DEFAULT_LOOK,
+    look,
   };
   const pieces = await letteringSources(layer, ctx);
   return { pieces, pxPerMm };

@@ -1,0 +1,168 @@
+/** LayerBuilder: build keys, coalescing, previews during bursts, ensure() semantics (main-thread path, node). */
+import { describe, expect, it } from 'vitest';
+import { LayerBuilder, buildKey, hashString, lightKey } from '../builder';
+import { createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
+import type { BuiltLayer } from '../types';
+import type { Project, ShapeLayer } from '../../model/types';
+
+function setup(): { p: Project; shape: ShapeLayer } {
+  // low dpi: small pieces, fast builds
+  const p = createProject({ dpi: 60 });
+  const shape = createShapeLayer(p, 'star');
+  p.layers = [shape];
+  return { p, shape };
+}
+
+const withSkill = (l: ShapeLayer, skill: number): ShapeLayer => ({ ...l, look: { ...l.look, cut: { ...(l.look.cut ?? {}), skill } } });
+
+describe('buildKey', () => {
+  it('depends on the light azimuth for lettering only, quantised to 15 degrees', () => {
+    const p = createProject({ dpi: 60 });
+    const text = createTextLayer(p, 'NOEL');
+    const shape = createShapeLayer(p, 'heart');
+    const lit = (az: number): Project => ({ ...p, lighting: { ...p.lighting, azimuthDeg: az } });
+    expect(lightKey(lit(121))).toBe(120);
+    expect(lightKey(lit(128))).toBe(135);
+    expect(buildKey(lit(120), text)).toBe(buildKey(lit(124), text));
+    expect(buildKey(lit(120), text)).not.toBe(buildKey(lit(150), text));
+    expect(buildKey(lit(120), shape)).toBe(buildKey(lit(300), shape));
+    // other light parameters never rebuild
+    expect(buildKey({ ...p, lighting: { ...p.lighting, elevationDeg: 10, intensity: 0.2 } }, text)).toBe(buildKey(p, text));
+  });
+
+  it('ignores placement but not scale buckets', () => {
+    const { p, shape } = setup();
+    const moved = { ...shape, transform: { ...shape.transform, x: 5, y: -3, rotation: 1 }, name: 'x', opacity: 0.5 };
+    expect(buildKey(p, moved)).toBe(buildKey(p, shape));
+    expect(buildKey(p, { ...shape, transform: { ...shape.transform, scale: 2 } })).not.toBe(buildKey(p, shape));
+  });
+});
+
+describe('LayerBuilder', () => {
+  it('builds once per state and reports status', async () => {
+    const { p, shape } = setup();
+    const b = new LayerBuilder({ workers: false });
+    const built: BuiltLayer[] = [];
+    b.onBuilt((_, x) => built.push(x));
+    const statuses: number[] = [];
+    b.onStatus((s) => statuses.push(s.building));
+    const r = await b.ensure(p, shape);
+    expect(r?.pieces.length).toBeGreaterThan(0);
+    expect(r?.preview).toBeFalsy();
+    expect(b.isUpToDate(p, shape)).toBe(true);
+    expect(await b.ensure(p, { ...shape, transform: { ...shape.transform, x: 99 } })).toBe(r);
+    expect(built.length).toBe(1);
+    expect(statuses).toEqual([1, 0]);
+    expect(b.getStatus().lastBuildMs).toBeGreaterThan(0);
+    expect(await b.ensure(p, createTapeLayer(p, 0, 0))).toBeNull();
+  });
+
+  it('coalesces rapid changes: the latest state wins, intermediate ones are skipped', async () => {
+    const { p, shape } = setup();
+    const b = new LayerBuilder({ workers: false });
+    const built: BuiltLayer[] = [];
+    b.onBuilt((_, x) => built.push(x));
+    const s1 = withSkill(shape, 0.1), s2 = withSkill(shape, 0.5), s3 = withSkill(shape, 0.9);
+    const p1 = b.ensure(p, s1);
+    const p2 = b.ensure(p, s2);
+    const p3 = b.ensure(p, s3);
+    const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
+    expect(r2).toBe(r3);
+    expect(b.isUpToDate(p, s3)).toBe(true);
+    expect(b.latest(shape.id)).toBe(r3);
+    // s2 was never built (s3 may show a preview first if s1's build was slow)
+    const v2 = `${shape.id}:${hashString(buildKey(p, s2))}`;
+    expect(built.some((x) => x.version.startsWith(v2))).toBe(false);
+    expect(built.filter((x) => !x.preview).length).toBe(2);
+    expect(r1).not.toBeNull();
+    expect(b.pendingCount()).toBe(0);
+  });
+
+  it('shows half-scale previews while a heavy layer is edited in a burst, then the full build', async () => {
+    const { p, shape } = setup();
+    const b = new LayerBuilder({ workers: false, previewMinMs: 0, rapidMs: 60_000, idleMs: 30 });
+    const full = await b.ensure(p, withSkill(shape, 0.2));
+    const built: BuiltLayer[] = [];
+    b.onBuilt((_, x) => built.push(x));
+    b.ensure(p, withSkill(shape, 0.4));
+    b.ensure(p, withSkill(shape, 0.6));
+    const last = withSkill(shape, 0.8);
+    const r = await b.ensure(p, last);
+    const previews = built.filter((x) => x.preview);
+    expect(previews.length).toBeGreaterThan(0);
+    for (const pv of previews) {
+      expect(pv.buildScale).toBeCloseTo(full!.buildScale * 0.5, 9);
+      expect(pv.version.endsWith(':lo')).toBe(true);
+    }
+    // ensure() resolves with the full build of the final state only
+    expect(r?.preview).toBeFalsy();
+    expect(r?.buildScale).toBe(full!.buildScale);
+    expect(b.isUpToDate(p, last)).toBe(true);
+    expect(b.latest(shape.id)).toBe(r);
+    expect(built[built.length - 1]).toBe(r);
+  });
+
+  it('builds programmatic bursts (no pointer gesture, e.g. a style switch + lettering restyle) at full scale only', async () => {
+    const { p, shape } = setup();
+    const b = new LayerBuilder({ workers: false, previewMinMs: 0, rapidMs: 60_000, idleMs: 30 });
+    b.setGesture(false);
+    await b.ensure(p, withSkill(shape, 0.2));
+    const built: BuiltLayer[] = [];
+    b.onBuilt((_, x) => built.push(x));
+    b.ensure(p, withSkill(shape, 0.4));
+    b.ensure(p, withSkill(shape, 0.6));
+    const last = withSkill(shape, 0.8);
+    const r = await b.ensure(p, last);
+    expect(built.filter((x) => x.preview)).toHaveLength(0);
+    // superseded heavy builds are cancelled: only the final state is built
+    expect(built).toEqual([r]);
+    expect(b.isUpToDate(p, last)).toBe(true);
+  });
+
+  it('builds the full version as soon as the pointer is released (no idle wait)', async () => {
+    const { p, shape } = setup();
+    // idleMs 60 s: only the release can start the full build within the test timeout
+    const b = new LayerBuilder({ workers: false, previewMinMs: 0, rapidMs: 60_000, idleMs: 60_000 });
+    b.setGesture(true);
+    await b.ensure(p, withSkill(shape, 0.2));
+    const last = withSkill(shape, 0.6);
+    const lastPreview = `${shape.id}:${hashString(buildKey(p, last))}:lo`;
+    const previewShown = new Promise<void>((resolve) => b.onBuilt((_, x) => x.version === lastPreview && resolve()));
+    void b.ensure(p, withSkill(shape, 0.4));
+    const done = b.ensure(p, last);
+    await previewShown;
+    expect(b.latest(shape.id)?.preview).toBe(true);
+    expect(b.pendingCount()).toBe(1);
+    b.setGesture(false);
+    const r = await done;
+    expect(r?.preview).toBeFalsy();
+    expect(b.isUpToDate(p, last)).toBe(true);
+    expect(b.pendingCount()).toBe(0);
+  });
+
+  it('resolves pending requests with null when the layer is removed', async () => {
+    const { p, shape } = setup();
+    const b = new LayerBuilder({ workers: false });
+    const pending = b.ensure(p, shape);
+    b.prune(new Set());
+    expect(await pending).toBeNull();
+    expect(b.pendingCount()).toBe(0);
+    expect(b.latest(shape.id)).toBeUndefined();
+  });
+
+  it('returns to an already built state without rebuilding', async () => {
+    const { p, shape } = setup();
+    // rapidMs 0: separate edits, never a burst (no previews however slow the machine)
+    const b = new LayerBuilder({ workers: false, rapidMs: 0 });
+    const a = withSkill(shape, 0.3);
+    const ra = await b.ensure(p, a);
+    await b.ensure(p, withSkill(shape, 0.7));
+    let n = 0;
+    b.onBuilt(() => n++);
+    // undo back to `a`: rebuilt once (the cache keeps the latest build only), then cached
+    const again = await b.ensure(p, a);
+    expect(again?.version).toBe(ra?.version);
+    expect(await b.ensure(p, a)).toBe(again);
+    expect(n).toBe(1);
+  });
+});

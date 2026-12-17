@@ -19,6 +19,25 @@ export interface TapeStrip {
 
 type P = [number, number];
 
+/**
+ * Plan seed of a multi-piece tape-corners assembly. It must be the same for every piece of the
+ * assembly in whatever frame its rings are given (the CPU glue map of each sub-piece and the GPU
+ * overlay of the top piece plan the same strips), so it is derived from translation-invariant
+ * geometry only: ring count, point counts and the union size (0.5 mm units).
+ */
+export function assemblySeed(rings: Ring[], pxPerMm: number): number {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const r of rings)
+    for (const [x, y] of r) {
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  const q = 2 / pxPerMm;
+  return hashSeed('tape-assembly', rings.length, rings.map((r) => r.length).join(','), Math.round((x1 - x0) * q), Math.round((y1 - y0) * q));
+}
+
 function convexHull(pts: P[]): P[] {
   if (pts.length < 3) return pts.slice();
   const s = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);

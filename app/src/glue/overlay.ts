@@ -7,6 +7,7 @@ import type { BuiltPiece } from '../build/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
 import { lerp, noise1 } from './noise';
+import { countOf, messCountScale } from './painters';
 
 export interface OverlayMap {
   data: Uint8ClampedArray;
@@ -68,6 +69,13 @@ export function buildOverlayMap(piece: BuiltPiece, pxPerMm: number): OverlayMap 
     perimeterPx += Math.hypot(b[0] - a[0], b[1] - a[1]);
   }
   const perimMm = perimeterPx / pxPerMm;
+  // discrete mess scales with the piece size (a word of 80 letters ~ one piece of the same size)
+  let area2 = 0;
+  for (const r of rings) for (let i = 0; i < r.length; i++) {
+    const a = r[i], b = r[(i + 1) % r.length];
+    area2 += a[0] * b[1] - b[0] * a[1];
+  }
+  const cnt = messCountScale(Math.abs(area2) / 2 / (pxPerMm * pxPerMm));
   const pick = () => {
     // ring weighted by vertex count, then a random start vertex
     let k = rng.int(0, total - 1);
@@ -80,7 +88,7 @@ export function buildOverlayMap(piece: BuiltPiece, pxPerMm: number): OverlayMap 
   let painted = false;
   if (type === 'glitter-glue') {
     // decorative / squeezed beads over the edge: none for a careful gluer
-    const nSeg = Math.round((perimMm / 120) * lerp(0, 2.5, M) + rng.range(0, 1.5) * M);
+    const nSeg = countOf(rng, ((perimMm / 120) * lerp(0, 2.5, M) + rng.range(0, 1.5) * M) * Math.min(1, cnt * 1.5));
     for (let s = 0; s < nSeg; s++) {
       const { ring, start } = pick();
       const len = Math.min(perimMm * 0.5, rng.range(6, 30) * lerp(0.6, 1.4, A)) * pxPerMm;
@@ -104,7 +112,7 @@ export function buildOverlayMap(piece: BuiltPiece, pxPerMm: number): OverlayMap 
       }
     }
   } else {
-    const nBlobs = Math.round(M * rng.range(1, 5) + (M > 0.3 ? 1 : 0));
+    const nBlobs = countOf(rng, (M * rng.range(1, 5) + (M > 0.3 ? 1 : 0)) * cnt);
     for (let b = 0; b < nBlobs; b++) {
       const { ring, start } = pick();
       const [x, y] = ring[start];
