@@ -88,7 +88,13 @@ export interface PieceGpu {
 
 /** Implemented by glue/gluePass.ts. */
 export interface GluePassApi {
+  /** Before the piece's shadow and paper: glue on the surface below (smears, beads, overspray). */
   drawGlueUnderlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer): void;
+  /**
+   * After the piece's paper pass: things on top of / straddling the piece edge
+   * (auto tape pieces for 'tape-corners', glitter-glue beads, hot-glue blobs over the edge).
+   */
+  drawPieceOverlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer): void;
   drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer): void;
   drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer): void;
   dispose(): void;
