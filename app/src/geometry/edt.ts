@@ -1,0 +1,292 @@
+/**
+ * Exact Euclidean distance transforms (Felzenszwalb & Huttenlocher 2012, "Distance Transforms
+ * of Sampled Functions"). All grids are row-major, pixel centres at integer + 0.5.
+ */
+
+const INF = 1e20;
+
+/** In-place 1D squared EDT of grid[offset + q*stride], q < length. f, v, z are scratch buffers. */
+function edt1d(grid: Float64Array | Float32Array, offset: number, stride: number, length: number, f: Float64Array, v: Int32Array, z: Float64Array): void {
+  v[0] = 0;
+  z[0] = -INF;
+  z[1] = INF;
+  f[0] = grid[offset];
+  for (let q = 1, k = 0, s = 0; q < length; q++) {
+    f[q] = grid[offset + q * stride];
+    const q2 = q * q;
+    do {
+      const r = v[k];
+      s = (f[q] - f[r] + q2 - r * r) / (q - r) / 2;
+    } while (s <= z[k] && --k > -1);
+    k++;
+    v[k] = q;
+    z[k] = s;
+    z[k + 1] = INF;
+  }
+  for (let q = 0, k = 0; q < length; q++) {
+    while (z[k + 1] < q) k++;
+    const r = v[k];
+    const qr = q - r;
+    grid[offset + q * stride] = f[r] + qr * qr;
+  }
+}
+
+/**
+ * In-place 2D squared EDT of a sampled function (0 at seeds, >= INF elsewhere, or any
+ * non-negative initial squared offsets).
+ */
+export function edt2dSquared(grid: Float64Array | Float32Array, w: number, h: number): void {
+  const m = Math.max(w, h);
+  const f = new Float64Array(m);
+  const v = new Int32Array(m);
+  const z = new Float64Array(m + 1);
+  for (let x = 0; x < w; x++) edt1d(grid, x, w, h, f, v, z);
+  for (let y = 0; y < h; y++) edt1d(grid, y * w, 1, w, f, v, z);
+}
+
+/** Unsigned distance (px) to the nearest pixel where `seed[i] != 0`. */
+export function distanceToSeeds(seed: Uint8Array, w: number, h: number): Float32Array {
+  const g = new Float64Array(w * h);
+  for (let i = 0; i < g.length; i++) g[i] = seed[i] ? 0 : INF;
+  edt2dSquared(g, w, h);
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < g.length; i++) out[i] = Math.sqrt(g[i]);
+  return out;
+}
+
+/**
+ * Signed distance field (px, + inside) from antialiased coverage 0..1. Partially covered pixels
+ * seed the transforms with their subpixel offset (0.5 - a), which gives subpixel accurate
+ * iso-lines (same approach as Mapbox TinySDF).
+ */
+export function sdfFromCoverage(cov: Float32Array | Uint8Array, w: number, h: number, scale = cov instanceof Uint8Array ? 1 / 255 : 1, mode: 'both' | 'outside' | 'inside' = 'both'): Float32Array {
+  const n = w * h;
+  if (mode !== 'both') return sdfOneSided(cov, w, h, scale, mode);
+  const outer = new Float64Array(n);
+  const inner = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = cov[i] * scale;
+    if (a <= 1e-4) {
+      outer[i] = INF;
+      inner[i] = 0;
+    } else if (a >= 1 - 1e-4) {
+      outer[i] = 0;
+      inner[i] = INF;
+    } else {
+      const d = 0.5 - a;
+      outer[i] = d > 0 ? d * d : 0;
+      inner[i] = d < 0 ? d * d : 0;
+    }
+  }
+  edt2dSquared(outer, w, h);
+  edt2dSquared(inner, w, h);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = Math.sqrt(inner[i]) - Math.sqrt(outer[i]);
+  return out;
+}
+
+/**
+ * Half of the signed field (one EDT instead of two). 'outside': exact negative distances outside,
+ * pixels at/inside the edge get the local estimate (a - 0.5) clamped to >= 0 plus BIG for fully
+ * covered ones. 'inside' is the mirror. Only use when the iso-level of interest lies more than
+ * ~1.5 px away from the coverage edge on the computed side.
+ */
+function sdfOneSided(cov: Float32Array | Uint8Array, w: number, h: number, scale: number, mode: 'outside' | 'inside'): Float32Array {
+  const n = w * h;
+  const g = new Float64Array(n);
+  const BIG = 1e6;
+  for (let i = 0; i < n; i++) {
+    let a = cov[i] * scale;
+    if (mode === 'inside') a = 1 - a;
+    // distance field of "covered" seeds, measured on the uncovered side
+    if (a <= 1e-4) g[i] = INF;
+    else if (a >= 1 - 1e-4) g[i] = 0;
+    else {
+      const d = 0.5 - a;
+      g[i] = d > 0 ? d * d : 0;
+    }
+  }
+  edt2dSquared(g, w, h);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let a = cov[i] * scale;
+    if (mode === 'inside') a = 1 - a;
+    let v: number;
+    if (a >= 1 - 1e-4) v = BIG;
+    else if (a > 0.5) v = a - 0.5;
+    else v = -Math.sqrt(g[i]);
+    out[i] = mode === 'inside' ? -v : v;
+  }
+  return out;
+}
+
+/**
+ * Closest-point propagation ("dead reckoning", Grevera 2004) on a grid of cells of size `cell`
+ * (cell (i, j) has its centre at ((i + .5) * cell, (j + .5) * cell)). `slot[c]` is -1 or the index
+ * of a known closest point (qx[s], qy[s]) for cell c. Two raster passes over 8-neighbours copy a
+ * neighbour's point whenever it is closer to this cell's centre (comparing TRUE distances to the
+ * points, so it does not suffer from the pixel-centre bias of a seed-pixel Voronoi). Fills `slot`
+ * in place and returns it.
+ */
+export function propagateClosestPoints(slot: Int32Array, qx: Float32Array, qy: Float32Array, w: number, h: number, cell = 1): Int32Array {
+  const d2 = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) {
+    const cy = (j + 0.5) * cell;
+    for (let i = 0; i < w; i++) {
+      const c = j * w + i;
+      const s = slot[c];
+      if (s < 0) d2[c] = Infinity;
+      else {
+        const dx = (i + 0.5) * cell - qx[s], dy = cy - qy[s];
+        d2[c] = dx * dx + dy * dy;
+      }
+    }
+  }
+  // (hand-inlined neighbour tests: this runs over millions of cells)
+  let s = 0, dx = 0, dy = 0, e = 0, best = 0, bs = 0;
+  for (let j = 0; j < h; j++) {
+    const py = (j + 0.5) * cell;
+    const row = j * w;
+    for (let i = 0; i < w; i++) {
+      const c = row + i;
+      const px = (i + 0.5) * cell;
+      best = d2[c];
+      bs = slot[c];
+      if (j > 0) {
+        const up = c - w;
+        if (i > 0) {
+          s = slot[up - 1];
+          if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+        }
+        s = slot[up];
+        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+        if (i < w - 1) {
+          s = slot[up + 1];
+          if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+        }
+      }
+      if (i > 0) {
+        s = slot[c - 1];
+        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+      }
+      d2[c] = best;
+      slot[c] = bs;
+    }
+    // right-to-left sweep of the same row (helps along horizontal features)
+    for (let i = w - 2; i >= 0; i--) {
+      const c = row + i;
+      s = slot[c + 1];
+      if (s < 0) continue;
+      dx = (i + 0.5) * cell - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy;
+      if (e < d2[c]) { d2[c] = e; slot[c] = s; }
+    }
+  }
+  for (let j = h - 1; j >= 0; j--) {
+    const py = (j + 0.5) * cell;
+    const row = j * w;
+    for (let i = w - 1; i >= 0; i--) {
+      const c = row + i;
+      const px = (i + 0.5) * cell;
+      best = d2[c];
+      bs = slot[c];
+      if (j < h - 1) {
+        const dn = c + w;
+        if (i < w - 1) {
+          s = slot[dn + 1];
+          if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+        }
+        s = slot[dn];
+        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+        if (i > 0) {
+          s = slot[dn - 1];
+          if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+        }
+      }
+      if (i < w - 1) {
+        s = slot[c + 1];
+        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+      }
+      d2[c] = best;
+      slot[c] = bs;
+    }
+    for (let i = 1; i < w; i++) {
+      const c = row + i;
+      s = slot[c - 1];
+      if (s < 0) continue;
+      dx = (i + 0.5) * cell - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy;
+      if (e < d2[c]) { d2[c] = e; slot[c] = s; }
+    }
+  }
+  return slot;
+}
+
+/**
+ * Nearest-seed transform: for every pixel, the index of the nearest seed pixel (exact Euclidean
+ * between pixel centres), or -1 if there are no seeds. Column scans + F&H lower envelope per row,
+ * all passes in row-major order (cache friendly). Used to propagate exact closest-edge points.
+ */
+export function nearestSeed(seed: Uint8Array, w: number, h: number): Int32Array {
+  const n = w * h;
+  const g = new Float32Array(n); // squared vertical distance to the nearest seed in the column (exact integers)
+  const sy = new Int32Array(n); // row of that seed
+  const last = new Int32Array(w).fill(-1);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      if (seed[row + x]) last[x] = y;
+      const l = last[x];
+      if (l >= 0) {
+        g[row + x] = (y - l) * (y - l);
+        sy[row + x] = l;
+      } else {
+        g[row + x] = INF;
+        sy[row + x] = -1;
+      }
+    }
+  }
+  last.fill(-1);
+  for (let y = h - 1; y >= 0; y--) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      if (seed[row + x]) last[x] = y;
+      const l = last[x];
+      if (l >= 0) {
+        const d = (l - y) * (l - y);
+        if (d < g[row + x]) {
+          g[row + x] = d;
+          sy[row + x] = l;
+        }
+      }
+    }
+  }
+  const out = new Int32Array(n).fill(-1);
+  const v = new Int32Array(w);
+  const z = new Float64Array(w + 1);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    // lower envelope of parabolas over columns that have a seed
+    let k = -1;
+    for (let q = 0; q < w; q++) {
+      const fq = g[row + q];
+      if (fq >= INF) continue;
+      let s = -INF;
+      while (k >= 0) {
+        const r = v[k];
+        s = (fq - g[row + r] + q * q - r * r) / (q - r) / 2;
+        if (s <= z[k]) k--;
+        else break;
+      }
+      k++;
+      v[k] = q;
+      z[k] = k === 0 ? -INF : s;
+      z[k + 1] = INF;
+    }
+    if (k < 0) continue;
+    for (let q = 0, j = 0; q < w; q++) {
+      while (z[j + 1] < q) j++;
+      const r = v[j];
+      out[row + q] = sy[row + r] * w + r;
+    }
+  }
+  return out;
+}

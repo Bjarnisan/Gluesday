@@ -1,12 +1,458 @@
-/** Local AI asset generation. OWNER: AI frontend agent. PLACEHOLDER. */
+/**
+ * Local AI asset generation: prompt + Christmas quick-picks + style modifiers → pictures printed
+ * as "prints" on the mat → use as cut-out (opens the cutting mat with the AI mask), as card
+ * background, or keep in the project's assets. OWNER: AI frontend agent.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { Dialog } from '../kit';
+import { Button, ChoiceChips, Dialog, Panel, Slider, Spinner, TextArea, TextInput, Toggle } from '../kit';
+import { AI_OFFLINE_MESSAGE, errorMessage, generate, isAbort, modelAvailable, type AiError, type GeneratedImage } from '../../ai/client';
+import { refreshAiStatus } from '../../ai/status';
+import { randomSeed } from '../../util/random';
+import { hasAsset } from '../../assets/assetStore';
+import { useAiStatus } from './useAiStatus';
+import { QUICK_PICKS, STYLE_MODS, buildPrompt, nameFor, sizeFor, type Aspect, type QuickPick } from './prompts';
+import { addGeneratedAsset, setCardBackground } from './assetActions';
+import { openCuttingMat } from './actions';
+import { MatBackdrop } from './mat/MatBackdrop';
+import './ai.css';
+
+type Quality = 'fast' | 'quality';
+
+interface Result {
+  key: string;
+  img: GeneratedImage;
+  url: string;
+  cutoutUrl: string | null;
+  seed: number;
+  assetId?: string;
+  maskAssetId?: string | null;
+  usedAs?: string;
+}
+
+interface Batch {
+  id: number;
+  name: string;
+  prompt: string;
+  quality: Quality;
+  ms: number;
+  results: Result[];
+}
+
+/** Remembered between openings (session only). */
+const memory = {
+  subject: '',
+  pickId: null as string | null,
+  styleId: 'vintage',
+  cutout: true,
+  count: 2,
+  seed: randomSeed() % 1_000_000,
+  newSeedEachTime: true,
+  quality: 'fast' as Quality,
+  aspect: 'square' as Aspect,
+  negative: '',
+  batches: [] as Batch[],
+};
+let batchCounter = 0;
+
+const TIMING_KEY = 'ai-gen-ms-per-image';
+function loadTiming(): Record<Quality, number> {
+  try {
+    const t = JSON.parse(localStorage.getItem(TIMING_KEY) ?? '{}');
+    return { fast: t.fast ?? 2500, quality: t.quality ?? 9000 };
+  } catch {
+    return { fast: 2500, quality: 9000 };
+  }
+}
+function saveTiming(q: Quality, msPerImage: number) {
+  const t = loadTiming();
+  t[q] = Math.round(t[q] * 0.5 + msPerImage * 0.5);
+  try {
+    localStorage.setItem(TIMING_KEY, JSON.stringify(t));
+  } catch {
+    /* ignore */
+  }
+}
+
+async function cutoutPreview(img: Blob, mask: Blob): Promise<string> {
+  const [a, m] = await Promise.all([createImageBitmap(img), createImageBitmap(mask)]);
+  const c = new OffscreenCanvas(a.width, a.height);
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(m, 0, 0, a.width, a.height);
+  const md = g.getImageData(0, 0, a.width, a.height);
+  g.clearRect(0, 0, a.width, a.height);
+  g.drawImage(a, 0, 0);
+  const id = g.getImageData(0, 0, a.width, a.height);
+  let hasAlpha = false;
+  for (let i = 3; i < md.data.length; i += 4)
+    if (md.data[i] < 250) {
+      hasAlpha = true;
+      break;
+    }
+  for (let i = 0; i < id.data.length; i += 4) id.data[i + 3] = hasAlpha ? md.data[i + 3] : md.data[i];
+  g.putImageData(id, 0, 0);
+  a.close();
+  m.close();
+  return URL.createObjectURL(await c.convertToBlob({ type: 'image/png' }));
+}
 
 export function GenerateDialog() {
   const close = useStore((s) => s.closeDialog);
+  const args = useStore((s) => s.ui.dialogArgs) as { prompt?: string };
+  const ai = useAiStatus();
+  const genModel = ai.health?.models?.generate;
+  const genOk = ai.state === 'online' && modelAvailable(ai.health, 'generate');
+
+  const [subject, setSubject] = useState(args.prompt ?? memory.subject);
+  const [pickId, setPickId] = useState<string | null>(args.prompt ? null : memory.pickId);
+  const [styleId, setStyleId] = useState(memory.styleId);
+  const [cutout, setCutout] = useState(memory.cutout);
+  const [count, setCount] = useState(memory.count);
+  const [seed, setSeed] = useState(memory.seed);
+  const [newSeedEachTime, setNewSeedEachTime] = useState(memory.newSeedEachTime);
+  const [quality, setQuality] = useState<Quality>(memory.quality);
+  const [aspect, setAspect] = useState<Aspect>(memory.aspect);
+  const [negative, setNegative] = useState(memory.negative);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [batches, setBatches] = useState<Batch[]>(memory.batches);
+  const [busy, setBusy] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const ctrlRef = useRef<AbortController | null>(null);
+  const startRef = useRef(0);
+
+  // remember settings
+  useEffect(() => {
+    Object.assign(memory, { subject, pickId, styleId, cutout, count, seed, newSeedEachTime, quality, aspect, negative, batches });
+  }, [subject, pickId, styleId, cutout, count, seed, newSeedEachTime, quality, aspect, negative, batches]);
+
+  useEffect(() => () => ctrlRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (!busy) return;
+    const t = setInterval(() => setElapsed(performance.now() - startRef.current), 200);
+    return () => clearInterval(t);
+  }, [busy]);
+
+  const pick = QUICK_PICKS.find((p) => p.id === pickId) ?? null;
+  const negIgnored = /negative[^.]{0,40}ignored/i.test(genModel?.note ?? '');
+  const qualities = genModel?.qualities as Record<string, { available?: boolean; loaded?: boolean; name?: string }> | undefined;
+  const built = useMemo(() => buildPrompt(subject || pick?.subject || '', styleId, cutout, negIgnored ? '' : negative), [subject, pick, styleId, cutout, negative, negIgnored]);
+  const timing = loadTiming();
+  // per-quality "loaded" if the helper reports it, else the generator as a whole
+  const qLoaded = qualities?.[quality]?.loaded ?? genModel?.loaded;
+  const firstLoad = !!(genOk && genModel && qLoaded === false);
+  const estimate = timing[quality] * count + (firstLoad ? (quality === 'fast' ? 12000 : 40000) : 0);
+
+  const choosePick = (p: QuickPick) => {
+    setPickId(p.id);
+    setSubject(p.subject);
+  };
+
+  const run = async () => {
+    const subj = subject.trim();
+    if (!subj) {
+      setError('Tell the AI what to make — type something or pick one of the Christmas ideas.');
+      return;
+    }
+    if (!genOk) {
+      const s = await refreshAiStatus();
+      if (s.state !== 'online') {
+        setError(AI_OFFLINE_MESSAGE);
+        return;
+      }
+      if (!modelAvailable(s.health, 'generate')) {
+        setError(`Picture generation isn't available: ${s.health?.models?.generate?.note ?? 'no generator model is installed.'}`);
+        return;
+      }
+    }
+    const useSeed = newSeedEachTime ? randomSeed() % 1_000_000 : seed;
+    if (newSeedEachTime) setSeed(useSeed);
+    const ctrl = new AbortController();
+    ctrlRef.current = ctrl;
+    setBusy(true);
+    setError(null);
+    setStatus(null);
+    startRef.current = performance.now();
+    setElapsed(0);
+    const wasFirstLoad = firstLoad;
+    try {
+      const { width, height } = sizeFor(aspect, quality);
+      const r = await generate({ prompt: built.prompt, negative: built.negative, seed: useSeed, quality, count, cutout, width, height }, { signal: ctrl.signal });
+      if (!r.images.length) throw new Error('The AI helper returned no pictures.');
+      // a run that had to load the model first says nothing about the per-picture time
+      if (!wasFirstLoad) saveTiming(quality, r.ms / r.images.length);
+      void refreshAiStatus();
+      const name = nameFor(subj, pick && pick.subject === subj ? pick : null);
+      const results: Result[] = await Promise.all(
+        r.images.map(async (img, i) => ({
+          key: `${batchCounter}-${i}`,
+          img,
+          url: URL.createObjectURL(img.image),
+          cutoutUrl: img.mask ? await cutoutPreview(img.image, img.mask).catch(() => null) : null,
+          seed: img.seed,
+        })),
+      );
+      const batch: Batch = { id: ++batchCounter, name, prompt: built.prompt, quality, ms: r.ms, results };
+      setBatches((b) => [batch, ...b].slice(0, 4));
+    } catch (e) {
+      if (isAbort(e)) setStatus('Cancelled.');
+      else {
+        setError(errorMessage(e));
+        if ((e as AiError).kind === 'offline') void refreshAiStatus();
+      }
+    } finally {
+      if (ctrlRef.current === ctrl) ctrlRef.current = null;
+      setBusy(false);
+    }
+  };
+
+  const cancel = () => ctrlRef.current?.abort();
+
+  const ensureAsset = async (b: Batch, r: Result): Promise<{ image: string; mask: string | null }> => {
+    // still in this project? (results survive a New/Open project; the asset may be gone since)
+    const proj = useStore.getState().project;
+    if (r.assetId && proj.assets[r.assetId] && hasAsset(r.assetId)) return { image: r.assetId, mask: r.maskAssetId && proj.assets[r.maskAssetId] ? r.maskAssetId : null };
+    const { image, mask } = await addGeneratedAsset(r.img, b.name, b.prompt);
+    r.assetId = image.id;
+    r.maskAssetId = mask?.id ?? null;
+    setBatches((x) => [...x]);
+    return { image: image.id, mask: mask?.id ?? null };
+  };
+
+  const useAsCutout = async (b: Batch, r: Result) => {
+    const a = await ensureAsset(b, r);
+    openCuttingMat({ assetId: a.image, maskAssetId: a.mask ?? undefined, returnTo: 'generate' });
+  };
+  const useAsBackground = async (b: Batch, r: Result) => {
+    const a = await ensureAsset(b, r);
+    const note = setCardBackground(a.image);
+    r.usedAs = 'card background';
+    setBatches((x) => [...x]);
+    setStatus(`“${b.name}” is now the card background.${note ? ' ' + note : ''}`);
+  };
+  const keep = async (b: Batch, r: Result) => {
+    await ensureAsset(b, r);
+    r.usedAs = 'kept in Assets';
+    setBatches((x) => [...x]);
+  };
+
+  const pct = Math.min(96, (elapsed / Math.max(1000, estimate)) * 100);
+
   return (
-    <Dialog title="Make an asset with AI" onClose={close}>
-      <p>Coming soon.</p>
+    <Dialog title="Make a picture with AI" onClose={close} width="95vw" className="gen-dialog">
+      <div className="gen-root">
+        <MatBackdrop seed={77} />
+        <div className="gen-left">
+          <div className="gen-left-scroll">
+          <Panel title="What should it make?">
+            <TextArea
+              value={subject}
+              onChange={(v) => {
+                setSubject(v);
+                if (pick && v !== pick.subject) setPickId(null);
+              }}
+              rows={3}
+              placeholder="e.g. a snowman with a red scarf"
+            />
+            <div className="cm-label">Christmas ideas</div>
+            <div className="gen-picks">
+              {QUICK_PICKS.map((p) => (
+                <button key={p.id} type="button" className={`gen-pick ${pickId === p.id ? 'is-active' : ''}`} onClick={() => choosePick(p)} title={p.subject}>
+                  <span className="gen-pick-emoji" aria-hidden>
+                    {p.emoji}
+                  </span>
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </Panel>
+          <Panel title="Style" tone="alt">
+            <div className="gen-styles">
+              <ChoiceChips value={styleId} onChange={setStyleId} columns={3} options={STYLE_MODS.map((s) => ({ value: s.id, label: s.label, hint: s.phrase || 'Just the subject' }))} />
+            </div>
+          </Panel>
+          <Panel title="Options" tone="note">
+            <Toggle label="Ready to cut out (plain background + mask)" checked={cutout} onChange={setCutout} hint="Asks for a single object on a plain background and returns a cut-out mask" />
+            <div className="cm-label">Shape</div>
+            <ChoiceChips<Aspect>
+              value={aspect}
+              onChange={setAspect}
+              columns={3}
+              options={[
+                { value: 'square', label: 'Square' },
+                { value: 'tall', label: 'Tall' },
+                { value: 'wide', label: 'Wide' },
+              ]}
+            />
+            <div className="cm-row gen-seed">
+              <span className="cm-label">Seed</span>
+              <TextInput value={String(seed)} onChange={(v) => setSeed(Math.max(0, parseInt(v.replace(/\D/g, '') || '0', 10)))} />
+              <Button size="sm" icon="refresh" onClick={() => setSeed(randomSeed() % 1_000_000)} title="Roll a new seed">
+                Roll
+              </Button>
+            </div>
+            <Toggle label="New seed every time" checked={newSeedEachTime} onChange={setNewSeedEachTime} hint="Off = the same seed gives the same picture again" />
+            <Button size="sm" variant="plain" onClick={() => setShowAdvanced((v) => !v)}>
+              {showAdvanced ? '▾ Hide extras' : '▸ Extras (avoid…, full prompt)'}
+            </Button>
+            {showAdvanced && (
+              <>
+                {!negIgnored && (
+                  <>
+                    <div className="cm-label">Things to avoid</div>
+                    <TextInput value={negative} onChange={setNegative} placeholder="e.g. people, snow" />
+                  </>
+                )}
+                <div className="cm-label">What the AI is told{cutout ? ' (+ “isolated on plain white”)' : ''}</div>
+                <div className="cm-muted" style={{ userSelect: 'text' }}>
+                  {built.prompt}
+                </div>
+              </>
+            )}
+          </Panel>
+          </div>
+          <Panel className="gen-go" seed="gen-go" tape="none">
+            <div className="gen-go-row">
+              <ChoiceChips<Quality>
+                value={quality}
+                onChange={setQuality}
+                columns={2}
+                options={[
+                  { value: 'fast', label: 'Fast', hint: qualities?.fast?.name ? `${qualities.fast.name} — a second or two per picture` : 'A few seconds per picture' },
+                  { value: 'quality', label: 'Best', hint: qualities?.quality?.name ? `${qualities.quality.name} — slower, follows the prompt better` : 'Slower, more detail' },
+                ]}
+              />
+              <Slider label="How many" value={count} min={1} max={4} step={1} onChange={(v) => setCount(Math.round(v))} format={(v) => String(Math.round(v))} />
+            </div>
+            <div className="gen-go-row">
+              <Button variant="primary" size="lg" icon="sparkle" onClick={() => void run()} disabled={busy || !genOk}>
+                {busy ? 'Making…' : count > 1 ? `Make ${count} pictures` : 'Make it'}
+              </Button>
+              {!busy && genOk && <span className="cm-muted">≈ {Math.max(1, Math.round(estimate / 1000))} s</span>}
+            </div>
+          </Panel>
+        </div>
+
+        <div className="gen-right">
+          <div className="cm-row">
+            <GenChip state={ai.state} genOk={genOk} name={genModel?.name} note={genModel?.note} loaded={genModel?.loaded} />
+          </div>
+          {!genOk && ai.state !== 'checking' && ai.state !== 'unknown' && (
+            <div className="gen-progress">
+              {ai.state === 'online' ? `Picture generation isn't available: ${genModel?.note ?? 'no generator model is installed in the AI helper.'}` : AI_OFFLINE_MESSAGE}
+              <div className="cm-row">
+                <Button size="sm" icon="refresh" onClick={() => void refreshAiStatus()}>
+                  Check again
+                </Button>
+              </div>
+            </div>
+          )}
+          {busy && (
+            <div className="gen-progress" role="status">
+              <Spinner label={`Making ${count > 1 ? `${count} pictures` : 'your picture'}… ${(elapsed / 1000).toFixed(1)} s`} />
+              {firstLoad && <div className="cm-muted">First time: the AI helper is loading the picture model (can take a minute).</div>}
+              <div className="gen-bar">
+                <span style={{ width: `${pct}%` }} />
+              </div>
+              <div className="cm-row">
+                <Button size="sm" variant="plain" onClick={cancel}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+          {error && (
+            <div className="cm-note is-error cm-note-inline" role="alert">
+              <span>{error}</span>
+              <button type="button" className="cm-chip-x" onClick={() => setError(null)} aria-label="Dismiss">
+                ×
+              </button>
+            </div>
+          )}
+          {status && !error && <div className="cm-chip">{status}</div>}
+          {!batches.length && !busy && (
+            <div className="gen-empty">
+              <h3>Fresh prints appear here</h3>
+              Pick a Christmas idea and a style, then press “Make it”. Every picture can be printed on paper, cut out with scissors and glued onto the card — or used as the card background.
+            </div>
+          )}
+          {batches.map((b) => (
+            <div key={b.id}>
+              <div className="cm-row" style={{ color: '#e8fcec', textShadow: '0 1px 2px rgba(0,0,0,.6)' }}>
+                <strong>{b.name}</strong>
+                <span className="cm-muted" style={{ color: 'inherit' }}>
+                  {b.quality === 'fast' ? 'fast' : 'quality'} · {(b.ms / 1000).toFixed(1)} s
+                </span>
+              </div>
+              <div className="gen-results">
+                {b.results.map((r) => (
+                  <ResultCard key={r.key} r={r} onCut={() => void useAsCutout(b, r)} onBackground={() => void useAsBackground(b, r)} onKeep={() => void keep(b, r)} onSeed={() => {
+                    setSeed(r.seed);
+                    setNewSeedEachTime(false);
+                  }} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </Dialog>
+  );
+}
+
+function ResultCard(props: { r: Result; onCut: () => void; onBackground: () => void; onKeep: () => void; onSeed: () => void }) {
+  const { r } = props;
+  const [showCut, setShowCut] = useState(!!r.cutoutUrl);
+  return (
+    <div className="gen-card">
+      <div className="gen-card-img" onClick={() => r.cutoutUrl && setShowCut((v) => !v)} title={r.cutoutUrl ? 'Click to toggle the cut-out preview' : undefined}>
+        <img src={showCut && r.cutoutUrl ? r.cutoutUrl : r.url} alt="" />
+        {r.cutoutUrl && <span className="gen-badge">{showCut ? '✂ cut-out mask' : 'original'}</span>}
+      </div>
+      <div className="gen-card-meta">
+        <button type="button" className="cm-chip-x" style={{ fontSize: 13 }} onClick={props.onSeed} title="Use this seed again">
+          seed {r.seed}
+        </button>
+        {r.usedAs ? (
+          <span>✓ {r.usedAs}</span>
+        ) : r.assetId ? (
+          <span>✓ kept</span>
+        ) : (
+          <button type="button" className="cm-chip-x gen-keep" onClick={props.onKeep} title="Keep this picture in the project's pictures, to use later">
+            + keep for later
+          </button>
+        )}
+      </div>
+      <div className="gen-card-actions">
+        <Button size="sm" variant="primary" icon="scissors" onClick={props.onCut}>
+          Cut out
+        </Button>
+        <Button size="sm" icon="image" onClick={props.onBackground}>
+          Card background
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function GenChip(props: { state: string; genOk: boolean; name?: string; note?: string; loaded?: boolean }) {
+  let cls = 'is-off', text = 'AI helper offline';
+  if (props.state === 'unknown' || props.state === 'checking') {
+    cls = 'is-wait';
+    text = 'Looking for the AI helper…';
+  } else if (props.state === 'online' && !props.genOk) {
+    cls = 'is-warn';
+    text = 'No picture model installed';
+  } else if (props.state === 'online') {
+    cls = 'is-on';
+    text = `Ready${props.name ? ` — ${props.name}` : ''}${props.loaded === false ? ' (loads on first use)' : ''}`;
+  }
+  return (
+    <span className={`cm-chip cm-ai ${cls}`} title={props.note}>
+      <span className="cm-dot" />
+      {text}
+    </span>
   );
 }

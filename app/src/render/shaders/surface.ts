@@ -1,0 +1,230 @@
+/**
+ * Procedural table surfaces (wood, cutting mat, linen, kraft desk, felt) + the table pass
+ * (surface lit by the lamp, with the card's own shadow). OWNER: renderer agent.
+ */
+import { COLOR, HEADER, NOISE, VORONOI } from './common';
+import { LIGHTING, LIGHT_UNIFORMS } from './paper';
+
+/** Needs NOISE, COLOR. kind: 0 none (studio paper), 1 wood, 2 cutting-mat, 3 linen, 4 kraft-desk, 5 felt. */
+export const SURFACES = /* glsl */ `
+void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float gloss, out float rough) {
+  grad = vec2(0.0);
+  gloss = 0.0;
+  rough = 0.8;
+  if (kind == 1) {
+    // ---- lacquered oak/beech table top (cf. references 12/card__homemade-christmas-cards): pale
+    //      honey colour, many fine low-contrast growth lines flowing along the board, occasional
+    //      cathedral arches, open pores, wide boards with tight seams
+    float pw = 150.0;
+    float plank = floor(pmm.y / pw);
+    float py = pmm.y - plank * pw;
+    vec4 ph = hash42(vec2(plank, 3.0));
+    float jl = 1100.0 + 700.0 * ph.z;
+    float jo = ph.x * 2000.0;
+    float joint = floor((pmm.x + jo) / jl);
+    float jx = pmm.x + jo - joint * jl;
+    vec4 bh = hash42(vec2(plank, joint + 17.0));
+    vec2 g = vec2(pmm.x + bh.x * 3000.0, py + bh.y * 400.0);
+    // ring coordinate: a slow, large warp makes the lines flow and close into cathedral arches
+    float warp = (fbm3(g * vec2(0.0016, 0.0055) + bh.zw * 9.0) - 0.5) * 150.0
+               + (fbm3(g * vec2(0.009, 0.03) + 3.0) - 0.5) * 9.0
+               + (vnoise(g * vec2(0.05, 0.2) + 5.0) - 0.5) * 0.8;
+    float spacing = 1.3 + 1.7 * bh.z;
+    float rc = (g.y + warp) / spacing;
+    float rf = fract(rc);
+    float ringId = floor(rc);
+    vec2 rh = hash22(vec2(ringId, plank * 7.0 + joint));
+    float rw = 0.22 + 0.2 * rh.x;
+    // latewood: gradual darkening through the ring, sharp end at the ring boundary
+    float lw = smoothstep(1.0 - rw, 1.0 - rw * 0.35, rf) * (1.0 - smoothstep(0.955, 1.0, rf));
+    lw *= 0.45 + 0.55 * rh.y;
+    float rVis = 1.0 - smoothstep(0.2, 0.55, pixMm / spacing);
+    lw = mix(rw * 0.4, lw, rVis);
+    // fine streaks along the grain (follow the warped rings)
+    vec2 gs = vec2(g.x * 0.03, (g.y + warp) * 1.6);
+    float streak = fbmLod(gs, pixMm * 1.6, 4);
+    // open pores: short dark dashes along the grain, mostly in the earlywood
+    float poreN = vnoise(vec2(g.x * 0.55, (g.y + warp) * 9.0) + 11.0);
+    float pores = mix(0.05, smoothstep(0.76, 0.9, poreN) * (1.0 - 0.6 * lw), 1.0 - smoothstep(0.035, 0.1, pixMm));
+    float figure = fbm3(g * vec2(0.003, 0.012) + 7.0);
+    vec3 earlyC = vec3(0.80, 0.645, 0.46);
+    vec3 lateC = vec3(0.62, 0.46, 0.30);
+    vec3 c = mix(earlyC, lateC, clamp(lw * 0.75 + (streak - 0.5) * 0.35, 0.0, 1.0));
+    c *= 1.0 - pores * 0.12;
+    c *= 0.93 + 0.14 * figure;
+    // boards differ a little in tone
+    c *= vec3(1.0) + (ph.w - 0.5) * vec3(0.08, 0.09, 0.12) + (bh.w - 0.5) * 0.05;
+    // seams between boards and butt joints (tight, slightly darkened, eased edges)
+    float sw = 0.18;
+    float seam = smoothstep(0.0, sw + pixMm, py) * smoothstep(0.0, sw + pixMm, pw - py);
+    seam *= smoothstep(0.0, sw + pixMm, jx) * smoothstep(0.0, sw + pixMm, jl - jx);
+    float ease = (1.0 - smoothstep(0.0, 0.9 + pixMm, min(py, pw - py))) * 0.12;
+    c *= mix(0.35, 1.0, seam) * (1.0 - ease);
+    alb = toLin(c);
+    float bev = (1.0 - smoothstep(0.0, 0.9, py)) - (1.0 - smoothstep(0.0, 0.9, pw - py));
+    // raised grain (latewood stands a hair proud of the lacquer)
+    grad = vec2(0.0, (streak - 0.5) * 0.02 - bev * 0.07 + (lw - 0.3) * 0.012 * rVis);
+    gloss = 0.32;
+    rough = 0.28 + 0.12 * figure;
+  } else if (kind == 2) {
+    // ---- self-healing cutting mat: green with 10 mm grid, 50 mm bold lines, diagonals, knife scars
+    vec3 c = vec3(0.17, 0.33, 0.28) * (0.94 + 0.12 * fbmLod(pmm / 18.0, pixMm / 18.0, 3));
+    float lw = 0.22;
+    vec2 m10 = abs(mod(pmm + 5.0, 10.0) - 5.0);
+    vec2 m50 = abs(mod(pmm + 25.0, 50.0) - 25.0);
+    float aa = max(pixMm, 0.05);
+    float l10 = max(1.0 - smoothstep(lw - aa, lw + aa, m10.x), 1.0 - smoothstep(lw - aa, lw + aa, m10.y));
+    float l50 = max(1.0 - smoothstep(0.45 - aa, 0.45 + aa, m50.x), 1.0 - smoothstep(0.45 - aa, 0.45 + aa, m50.y));
+    float fadeGrid = min(1.0, (lw * 2.0) / aa);
+    vec3 lineC = vec3(0.62, 0.72, 0.52);
+    c = mix(c, lineC, max(l10 * 0.55 * fadeGrid, l50 * 0.8));
+    float diag = abs(mod(pmm.x - pmm.y + 50.0, 100.0) - 50.0) * 0.7071;
+    c = mix(c, lineC, (1.0 - smoothstep(0.15 - aa, 0.15 + aa, diag)) * 0.35);
+    // knife scars
+    float sc = 0.0;
+    for (int k = 0; k < 3; k++) {
+      float a = float(k) * 1.7 + 0.4;
+      vec2 r = mat2(cos(a), sin(a), -sin(a), cos(a)) * pmm;
+      float id = floor(r.y / 7.0);
+      float h = hash12(vec2(id, float(k)));
+      float seg = step(0.65, vnoise(vec2(r.x / 40.0, id * 3.0 + float(k))));
+      float ly = abs(r.y - id * 7.0 - h * 7.0);
+      sc = max(sc, (1.0 - smoothstep(0.0, max(0.06, pixMm), ly)) * seg * step(0.5, h) * min(1.0, 0.08 / aa));
+    }
+    c = mix(c, c * 1.35, sc * 0.6);
+    alb = toLin(c);
+    gloss = 0.12;
+    rough = 0.7;
+  } else if (kind == 3) {
+    // ---- linen: plain weave of uneven flax threads. Each thread has its own tone and thick/thin
+    //      sections (slubs), so from afar it reads as fine irregular streaks along warp AND weft
+    //      (not a regular plaid); the weave itself only shows close up.
+    float th = 0.55;
+    vec2 q = pmm / th;
+    vec2 qi = floor(q);
+    vec2 f = fract(q) - 0.5;
+    float pt = pixMm / th;                                   // pixel size in threads
+    float visW = 1.0 - smoothstep(0.12, 0.3, pt);            // weave crossings
+    float visT = 1.0 - smoothstep(0.35, 0.9, pt);            // individual thread tones
+    // warp (vertical threads, index qi.x) and weft (horizontal, qi.y): tone per thread + slubs
+    float warpT = hash12(vec2(qi.x, 7.0)) - 0.5;
+    float weftT = hash12(vec2(qi.y, 19.0)) - 0.5;
+    float slubW = smoothstep(0.7, 0.92, vnoise(vec2(qi.x * 0.91 + 0.5, pmm.y / 6.0)));
+    float slubF = smoothstep(0.7, 0.92, vnoise(vec2(pmm.x / 6.0, qi.y * 0.87 + 40.5)));
+    warpT += slubW * 0.9;
+    weftT += slubF * 0.9;
+    // what survives sub-thread: band-limited 1D streak noise per direction (several scales)
+    float sx = fbmLod(vec2(pmm.x / (th * 2.0), 3.0), pt * 0.5, 4) - 0.5;
+    float sy = fbmLod(vec2(7.0, pmm.y / (th * 2.0)), pt * 0.5, 4) - 0.5;
+    float over = mod(qi.x + qi.y, 2.0);
+    float wx = 1.0 - smoothstep(0.18, 0.5, abs(f.y));
+    float wy = 1.0 - smoothstep(0.18, 0.5, abs(f.x));
+    float weave = over > 0.5 ? wx : wy;
+    float tone = over > 0.5 ? weftT : warpT;
+    float avgTone = 0.5 * (warpT + weftT);
+    vec3 c = vec3(0.71, 0.655, 0.55);
+    c *= 1.0 + 0.08 * (fbm3(pmm / 45.0) - 0.5);
+    c *= 1.0 + 0.16 * mix(0.0, mix(avgTone, tone, visW), visT) + 0.11 * (sx + sy) * (1.0 - visT * 0.6);
+    c *= mix(1.0, 0.82 + 0.26 * weave, visW);
+    // flax: a few darker fleck-like slubs
+    c *= 1.0 - 0.12 * smoothstep(0.86, 0.95, vnoise(pmm * vec2(0.4, 2.5) + 3.0)) * visT;
+    alb = toLin(c);
+    grad = visW * (over > 0.5 ? vec2(0.0, -f.y) : vec2(-f.x, 0.0)) * 0.45;
+    rough = 0.95;
+  } else if (kind == 4) {
+    // ---- kraft paper spread on the desk: once crumpled, flattened again -> planar facets with
+    //      soft creases, long fibres, darker blotches
+    vec3 c = vec3(0.66, 0.50, 0.33) * (0.92 + 0.16 * fbmLod(pmm / 7.0, pixMm / 7.0, 4));
+    c *= 1.0 - 0.06 * smoothstep(0.55, 0.8, fbm3(pmm / 30.0 + 4.0));
+    float fibVis = 1.0 - smoothstep(0.05, 0.15, pixMm);
+    float fib = vnoise(vec2(pmm.x / 1.6, pmm.y / 0.07));
+    float fib2 = smoothstep(0.75, 0.9, vnoise(vec2(pmm.x / 3.0, pmm.y / 0.05) + 9.0));
+    c *= mix(1.0, (0.93 + 0.14 * fib) * (1.0 - 0.12 * fib2), fibVis);
+    vec2 ca, cb;
+    vec2 qk = pmm / 28.0;
+    qk += (vnoise4(qk * 0.6 + 2.0).xy - 0.5) * 0.9;
+    vec4 v = voronoiB(qk, ca, cb);
+    vec2 tA = hash22(ca + 3.0) - 0.5, tB = hash22(cb + 3.0) - 0.5;
+    float bnd = smoothstep(0.0, 0.05 + pixMm / 28.0, v.y);
+    grad = mix(0.5 * (tA + tB), tA, bnd) * 0.16 + (vnoise4(pmm / 9.0).xy - 0.5) * 0.04;
+    // creases: thin light/dark lines where facets meet
+    float cl = (1.0 - smoothstep(0.0, 0.012 + pixMm / 28.0, v.y)) * (v.w > 0.5 ? 1.0 : -1.0);
+    c *= 1.0 + cl * 0.035 * smoothstep(0.3, 0.7, vnoise(pmm / 14.0 + 6.0));
+    alb = toLin(c);
+    rough = 0.8;
+  } else if (kind == 5) {
+    // ---- felt: matted fuzzy fibres (deep red), cloudy density, stray light fibres
+    float n = fbmLod(pmm / 0.35, pixMm / 0.35, 4);
+    float n2 = fbmLod(pmm / 3.0 + 3.0, pixMm / 3.0, 4);
+    float n3 = fbm3(pmm / 25.0 + 9.0);
+    vec2 r1 = mat2(0.8, 0.6, -0.6, 0.8) * pmm;
+    vec2 r2 = mat2(0.28, -0.96, 0.96, 0.28) * pmm;
+    float fibre = max(smoothstep(0.8, 0.9, vnoise(r1 * vec2(0.7, 9.0))), smoothstep(0.8, 0.9, vnoise(r2 * vec2(0.7, 9.0) + 4.0)));
+    fibre *= 1.0 - smoothstep(0.04, 0.12, pixMm);
+    vec3 c = vec3(0.36, 0.06, 0.07) * (0.72 + 0.42 * n + 0.22 * (n2 - 0.5) + 0.12 * (n3 - 0.5));
+    c = mix(c, c * 1.6, fibre * 0.6);
+    alb = toLin(c);
+    grad = (vec2(vnoise(pmm / 0.5), vnoise(pmm / 0.5 + 9.0)) - 0.5) * 0.25 * (1.0 - smoothstep(0.1, 0.4, pixMm));
+    rough = 1.0;
+  } else {
+    // ---- studio backdrop: plain warm grey paper
+    vec3 c = vec3(0.56, 0.55, 0.53) * (0.97 + 0.06 * fbmLod(pmm / 20.0, pixMm / 20.0, 3));
+    alb = toLin(c);
+    rough = 0.9;
+  }
+}
+`;
+
+export const TABLE_VS = /* glsl */ `${HEADER}
+layout(location=0) in vec2 a_unit;
+uniform vec4 u_rect;  // canvas px rect x0,y0,x1,y1 covered
+uniform mat3 u_view;
+out vec2 v_canvas;
+void main() {
+  vec2 c = mix(u_rect.xy, u_rect.zw, a_unit);
+  v_canvas = c;
+  gl_Position = vec4((u_view * vec3(c, 1.0)).xy, 0.0, 1.0);
+}`;
+
+export const TABLE_FS = /* glsl */ `${HEADER}
+in vec2 v_canvas;
+layout(location=0) out vec4 o_color;
+layout(location=1) out vec4 o_height;
+uniform int u_surface;
+uniform vec2 u_cardSize;    // canvas px
+uniform float u_pxPerMm;
+uniform float u_scale;
+uniform float u_cardH;      // mm: height of the card's shadow caster (thickness + curl)
+uniform float u_shadowStr;
+uniform vec3 u_tint;
+${COLOR}
+${NOISE}
+${VORONOI}
+${LIGHT_UNIFORMS}
+${LIGHTING}
+${SURFACES}
+float boxSd(vec2 pmm) {
+  vec2 hm = u_cardSize * 0.5 / u_pxPerMm;
+  vec2 d = abs(pmm - hm) - hm;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); // + outside
+}
+void main() {
+  vec2 pmm = v_canvas / u_pxPerMm;
+  float pixMm = 1.0 / (u_scale * u_pxPerMm);
+  vec3 alb; vec2 grad; float gloss, rough;
+  surface(u_surface, pmm, pixMm, alb, grad, gloss, rough);
+  vec3 N = normalize(vec3(-grad, 1.0));
+  vec3 P = vec3(pmm, 0.0);
+  vec3 lit = shade(alb, N, P, gloss, rough, 0.0);
+  // card shadow (the card is never perfectly flat: it lifts a little)
+  vec2 dir = u_L.xy / max(u_L.z, 0.12);
+  vec2 q = pmm + dir * u_cardH;
+  float pen = 0.5 + u_cardH * mix(0.2, 0.6, u_soft);
+  float s = 1.0 - smoothstep(-pen, pen, boxSd(q));
+  float ao = 1.0 - smoothstep(0.0, 1.2 + u_cardH * 0.8, boxSd(pmm));
+  vec3 f = vec3(1.0) - u_tint * s * u_shadowStr;
+  f *= 1.0 - ao * 0.3 * u_shadowStr;
+  lit *= f;
+  o_color = vec4(toSrgb(lit), 1.0);
+  o_height = vec4(0.0, 0.0, 0.0, 1.0);
+}`;

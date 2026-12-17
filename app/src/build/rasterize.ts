@@ -1,57 +1,102 @@
 /**
  * Rasterises a cut into GPU-ready textures. OWNER: geometry/cut agent.
- * PLACEHOLDER: crude fields (no real distance transform). Replace with the real implementation
- * (antialiased polygon raster + exact signed EDT + flaps/creases/slits/lift + albedo + glue map).
+ *
+ *  rect    = bounds(rings, flaps, slits) + pad (room for shadows, fibres, glue smears; at least
+ *            glueOutsetMm(look.glue) so glue smears aren't clipped, capped at 22 mm).
+ *  fields  R = exact signed distance to the cut edge in px (+ inside), clamped to +/- pad.
+ *              Pixel-centre inside test (scanline) + exact point-segment distances in a 1.5 px
+ *              band, propagated with a nearest-seed Euclidean transform (closest edge POINTS are
+ *              propagated, so the far field is exact to ~0.1 px). Slits are subtracted (CSG).
+ *          G = flap mask (back side showing), antialiased; flaps are unioned into R.
+ *          B = crease / slit darkness (Gaussian profile across creases 0.3-0.8 mm wide).
+ *          A = lift 0..1: unglued edges and corners (stiff paper lifts corners as planes, thin
+ *              paper curls along edges), modulated by the glue map's adhesive channel (R).
+ *              Dog-ear flaps rise towards their tip.
+ *  albedo  = FillSpec + margin fill (source / white / paper colour); alpha = subject mask.
+ *  version = deterministic content hash.
  */
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
+import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';
-import { buildGlueMap } from '../glue/glueMap';
+import { buildGlueMap, glueOutsetMm } from '../glue/glueMap';
+import { bounds, pointInRing } from '../geometry/polygon';
+import { rasterizeInside, boxBlur } from '../geometry/raster';
+import { propagateClosestPoints } from '../geometry/edt';
+import { fbm2D } from '../geometry/noise';
+import { hashSeed } from '../util/random';
+
+/** Exact point-segment distances are computed within this many px of the outline. */
+const BAND = 2.5;
+
+/** Step timings (ms) of the last rasterizePiece call (debug / perf tests). */
+export const lastRasterTimings: Record<string, number> = {};
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+/** Padding (px) around the cut outline for a piece of the given size (before glue overspray). */
+export function piecePad(sizePx: number, pxPerMm: number): number {
+  const sizeMm = sizePx / pxPerMm;
+  const padMm = Math.min(13, Math.max(8, 7 + 0.05 * sizeMm));
+  return Math.ceil(padMm * pxPerMm);
+}
 
 export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number): BuiltPiece {
   const paper = getPaperType(src.look.paper.type);
-  const pad = Math.ceil(12 * pxPerMm);
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const r of cut.rings) for (const [x, y] of r) {
-    minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+  const mm = pxPerMm;
+  // ---- rect
+  const b = bounds(cut.rings);
+  bounds(cut.flaps, b);
+  for (const s of cut.slits) bounds([s.points], b);
+  if (!isFinite(b.minX)) {
+    b.minX = 0;
+    b.minY = 0;
+    b.maxX = 1;
+    b.maxY = 1;
   }
-  if (!isFinite(minX)) { minX = 0; minY = 0; maxX = 1; maxY = 1; }
-  const ox = Math.floor(minX) - pad;
-  const oy = Math.floor(minY) - pad;
-  const w = Math.ceil(maxX) - ox + pad;
-  const h = Math.ceil(maxY) - oy + pad;
+  const glueOut = Math.min(22, glueOutsetMm(src.look.glue) + 1) * mm;
+  const pad = Math.max(piecePad(Math.max(b.maxX - b.minX, b.maxY - b.minY), mm), Math.ceil(glueOut));
+  const ox = Math.floor(b.minX) - pad;
+  const oy = Math.floor(b.minY) - pad;
+  const w = Math.ceil(b.maxX) + pad - ox;
+  const h = Math.ceil(b.maxY) + pad - oy;
+  const n = w * h;
+  const T = lastRasterTimings;
+  let t = now();
+  const lap = (k: string) => {
+    const t2 = now();
+    T[k] = t2 - t;
+    t = t2;
+  };
 
-  const c = new OffscreenCanvas(w, h);
-  const ctx = c.getContext('2d', { willReadFrequently: true })!;
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  for (const r of cut.rings) {
-    r.forEach(([x, y], i) => (i ? ctx.lineTo(x - ox, y - oy) : ctx.moveTo(x - ox, y - oy)));
-    ctx.closePath();
-  }
-  ctx.fill('evenodd');
-  const cov = ctx.getImageData(0, 0, w, h).data;
-  const fields = new Float32Array(w * h * 4);
-  for (let i = 0; i < w * h; i++) fields[i * 4] = cov[i * 4 + 3] > 127 ? 4 : -4;
+  // All passes write straight into the interleaved RGBA float fields (no extra full-size copies).
+  const fields = new Float32Array(n * 4);
 
-  // albedo
-  const a = new OffscreenCanvas(w, h);
-  const actx = a.getContext('2d', { willReadFrequently: true })!;
-  actx.fillStyle = src.look.paper.tint ?? paper.baseColor;
-  actx.fillRect(0, 0, w, h);
-  const f = src.fill;
-  if (f.kind === 'color') { actx.fillStyle = f.color; actx.fillRect(0, 0, w, h); }
-  else if (f.kind === 'image') actx.drawImage(f.image, f.sx, f.sy, f.sw, f.sh, f.dx - ox, f.dy - oy, f.dw, f.dh);
-  else { actx.fillStyle = f.paperColor; actx.fillRect(0, 0, w, h); actx.save(); actx.translate(-ox, -oy); f.draw(actx, src.mask.width, src.mask.height); actx.restore(); }
-  const albedo = actx.getImageData(0, 0, w, h);
-  // alpha = subject mask
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const mx = x + ox, my = y + oy;
-    const inside = mx >= 0 && my >= 0 && mx < src.mask.width && my < src.mask.height ? src.mask.data[my * src.mask.width + mx] : 0;
-    albedo.data[(y * w + x) * 4 + 3] = inside;
-  }
+  // ---- signed distance (R)
+  signedDistance(cut.rings, w, h, ox, oy, pad, fields, 4);
+  lap('sdf');
 
-  const rings: Ring[] = cut.rings.map((r) => r.map(([x, y]) => [x + src.originX, y + src.originY]));
-  const glue = buildGlueMap({ cut, rectX: ox, rectY: oy, width: w, height: h, look: src.look, paper, pxPerMm, seed: src.seed });
+  // ---- slits: subtract thin capsules, darken (B)
+  for (const s of cut.slits) stampSlit(s.points, s.widthPx, fields, w, h, ox, oy, mm);
+  // ---- flaps (G) unioned into R
+  for (const f of cut.flaps) stampFlap(f, fields, w, h, ox, oy);
+  // ---- creases (B)
+  const creaseW = Math.min(0.8, Math.max(0.3, 0.3 + paper.thicknessMm * 1.2)) * mm;
+  for (const c of cut.creases) stampCrease(c.a, c.b, c.strength, creaseW, fields, w, h, ox, oy);
+  lap('details');
+
+  // ---- glue map + lift (A)
+  const glue = buildGlueMap({ cut, rectX: ox, rectY: oy, width: w, height: h, look: src.look, paper, pxPerMm: mm, seed: src.seed });
+  lap('glue');
+  computeLift(fields, glue, w, h, ox, oy, mm, src.look, paper, src.seed, cut);
+  lap('lift');
+
+  // ---- albedo
+  const albedo = buildAlbedo(src, paper, w, h, ox, oy);
+  lap('albedo');
+
+  const rings: Ring[] = cut.rings.map((r) => r.map(([x, y]) => [x + src.originX, y + src.originY] as Vec2));
+  const version = contentVersion(src, cut, w, h, ox, oy, pad, albedo, glue);
+  lap('hash');
+  void n;
   return {
     key: src.key,
     x: ox + src.originX,
@@ -59,7 +104,7 @@ export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number
     width: w,
     height: h,
     pad,
-    albedo: { width: w, height: h, data: albedo.data },
+    albedo: { width: w, height: h, data: albedo },
     fields,
     glue,
     look: src.look,
@@ -67,6 +112,540 @@ export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number
     elevationMm: src.elevationMm,
     rings,
     seed: src.seed,
-    version: `${src.key}:${src.seed}:${w}x${h}:${Math.random().toString(36).slice(2, 8)}`,
+    version,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Signed distance
+// ---------------------------------------------------------------------------
+
+/**
+ * Exact signed distance (px, + inside) of the ring set on a w x h grid whose pixel (0,0) is at
+ * (ox, oy) in ring coordinates. Written to out[k * stride] (a new array if not given).
+ */
+export function signedDistance(rings: readonly Ring[], w: number, h: number, ox: number, oy: number, clampPx: number, out?: Float32Array, stride = 1): Float32Array {
+  const n = w * h;
+  const res = out ?? new Float32Array(n * stride);
+  if (!rings.length) {
+    for (let k = 0; k < n; k++) res[k * stride] = -clampPx;
+    return res;
+  }
+  let tt0 = now();
+  const sub = (k: string) => {
+    const t2 = now();
+    lastRasterTimings[k] = t2 - tt0;
+    tt0 = t2;
+  };
+  const inside = rasterizeInside(rings as Ring[], w, h, ox, oy);
+  sub('sdf.inside');
+  // exact distances in a band around every segment; band pixels get a compact slot
+  const B2 = BAND * BAND;
+  const slot = new Int32Array(n).fill(-1);
+  let cap = 1 << 14;
+  let cnt = 0;
+  let best = new Float32Array(cap), qx = new Float32Array(cap), qy = new Float32Array(cap), pix = new Int32Array(cap);
+  const grow = () => {
+    cap *= 2;
+    const nb = new Float32Array(cap), nx = new Float32Array(cap), ny = new Float32Array(cap), np = new Int32Array(cap);
+    nb.set(best);
+    nx.set(qx);
+    ny.set(qy);
+    np.set(pix);
+    best = nb;
+    qx = nx;
+    qy = ny;
+    pix = np;
+  };
+  for (const r of rings) {
+    const m = r.length;
+    for (let i = 0; i < m; i++) {
+      const A = r[i], B = r[(i + 1) % m];
+      const ax = A[0] - ox, ay = A[1] - oy, bx = B[0] - ox, by = B[1] - oy;
+      const dx = bx - ax, dy = by - ay;
+      const l2 = dx * dx + dy * dy;
+      const il2 = l2 > 1e-12 ? 1 / l2 : 0;
+      const parts = Math.max(1, Math.ceil(Math.sqrt(l2) / 3));
+      for (let p = 0; p < parts; p++) {
+        const t0 = p / parts, t1 = (p + 1) / parts;
+        const sx = ax + dx * t0, sy = ay + dy * t0, ex = ax + dx * t1, ey = ay + dy * t1;
+        const x0 = Math.max(0, Math.floor((sx < ex ? sx : ex) - BAND - 0.5));
+        const x1 = Math.min(w - 1, Math.ceil((sx > ex ? sx : ex) + BAND - 0.5));
+        const y0 = Math.max(0, Math.floor((sy < ey ? sy : ey) - BAND - 0.5));
+        const y1 = Math.min(h - 1, Math.ceil((sy > ey ? sy : ey) + BAND - 0.5));
+        for (let y = y0; y <= y1; y++) {
+          const cy = y + 0.5;
+          const row = y * w;
+          for (let x = x0; x <= x1; x++) {
+            const cx = x + 0.5;
+            let tt = ((cx - ax) * dx + (cy - ay) * dy) * il2;
+            tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+            const px = ax + tt * dx, py = ay + tt * dy;
+            const d2 = (cx - px) * (cx - px) + (cy - py) * (cy - py);
+            if (d2 >= B2) continue;
+            const k = row + x;
+            let sl = slot[k];
+            if (sl < 0) {
+              if (cnt === cap) grow();
+              sl = slot[k] = cnt++;
+              best[sl] = d2;
+              qx[sl] = px;
+              qy[sl] = py;
+              pix[sl] = k;
+            } else if (d2 < best[sl]) {
+              best[sl] = d2;
+              qx[sl] = px;
+              qy[sl] = py;
+            }
+          }
+        }
+      }
+    }
+  }
+  sub('sdf.band');
+  // Propagate closest edge points (dead reckoning, true point distances) on a (possibly 2x coarser)
+  // grid: every pixel then measures its exact distance to its cell's closest edge point.
+  const f = n > 300_000 ? 2 : 1;
+  const cw = Math.ceil(w / f), ch = Math.ceil(h / f);
+  const cslot = new Int32Array(cw * ch).fill(-1);
+  const cbest = new Float32Array(cw * ch).fill(Infinity);
+  for (let s = 0; s < cnt; s++) {
+    const k = pix[s];
+    const y = (k / w) | 0, x = k - y * w;
+    const cx = (x / f) | 0, cy = (y / f) | 0;
+    const c = cy * cw + cx;
+    const ccx = (cx + 0.5) * f, ccy = (cy + 0.5) * f;
+    const d2 = (ccx - qx[s]) * (ccx - qx[s]) + (ccy - qy[s]) * (ccy - qy[s]);
+    if (d2 < cbest[c]) {
+      cbest[c] = d2;
+      cslot[c] = s;
+    }
+  }
+  propagateClosestPoints(cslot, qx, qy, cw, ch, f);
+  sub('sdf.prop');
+  const NEAR2 = 16 * 16;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    const cy = y + 0.5;
+    const gy = (y / f) | 0;
+    const crow = gy * cw;
+    // with a coarse grid also try the neighbouring cells on this pixel's side of its cell (fixes
+    // the medial-axis error of using the cell centre's closest point)
+    const ey = f > 1 ? (y - gy * f >= f / 2 ? (gy + 1 < ch ? cw : 0) : gy > 0 ? -cw : 0) : 0;
+    for (let x = 0; x < w; x++) {
+      const k = row + x;
+      let d: number;
+      const sl = slot[k];
+      if (sl >= 0) d = Math.sqrt(best[sl]);
+      else {
+        const gx = (x / f) | 0;
+        const c = crow + gx;
+        const s = cslot[c];
+        if (s < 0) d = clampPx;
+        else {
+          const cx = x + 0.5;
+          let ddx = cx - qx[s], ddy = cy - qy[s];
+          let e = ddx * ddx + ddy * ddy;
+          // far from the edge the cell's closest point is within ~1 px of exact: skip the fix-up
+          if (f > 1 && e < NEAR2) {
+            const ex = x - gx * f >= f / 2 ? (gx + 1 < cw ? 1 : 0) : gx > 0 ? -1 : 0;
+            if (ex !== 0) {
+              const s2 = cslot[c + ex];
+              if (s2 >= 0 && s2 !== s) {
+                ddx = cx - qx[s2];
+                ddy = cy - qy[s2];
+                const e2 = ddx * ddx + ddy * ddy;
+                if (e2 < e) e = e2;
+              }
+            }
+            if (ey !== 0) {
+              const s3 = cslot[c + ey];
+              if (s3 >= 0 && s3 !== s) {
+                ddx = cx - qx[s3];
+                ddy = cy - qy[s3];
+                const e3 = ddx * ddx + ddy * ddy;
+                if (e3 < e) e = e3;
+              }
+              if (ex !== 0) {
+                const s4 = cslot[c + ey + ex];
+                if (s4 >= 0 && s4 !== s) {
+                  ddx = cx - qx[s4];
+                  ddy = cy - qy[s4];
+                  const e4 = ddx * ddx + ddy * ddy;
+                  if (e4 < e) e = e4;
+                }
+              }
+            }
+          }
+          d = Math.sqrt(e);
+        }
+      }
+      if (d > clampPx) d = clampPx;
+      res[k * stride] = inside[k] ? d : -d;
+    }
+  }
+  sub('sdf.final');
+  return res;
+}
+
+// ---------------------------------------------------------------------------
+// Slits, flaps, creases (fields: R = k*4, G = k*4+1, B = k*4+2, A = k*4+3)
+// ---------------------------------------------------------------------------
+
+const SLIT_STEEP = 3.5;
+
+function stampSlit(pts: Vec2[], widthPx: number, F: Float32Array, w: number, h: number, ox: number, oy: number, mm: number): void {
+  const half = Math.max(0.05, widthPx / 2);
+  const sig = Math.max(0.7, widthPx * 1.2, 0.05 * mm);
+  const reach = half + 3 * sig + 1;
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  let acc = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const ax = pts[i][0] - ox, ay = pts[i][1] - oy, bx = pts[i + 1][0] - ox, by = pts[i + 1][1] - oy;
+    const dx = bx - ax, dy = by - ay;
+    const l2 = dx * dx + dy * dy;
+    const segL = Math.sqrt(l2);
+    const il2 = l2 > 1e-12 ? 1 / l2 : 0;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - reach)), x1 = Math.min(w - 1, Math.ceil(Math.max(ax, bx) + reach));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by) - reach)), y1 = Math.min(h - 1, Math.ceil(Math.max(ay, by) + reach));
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const cx = x + 0.5, cy = y + 0.5;
+        let tt = ((cx - ax) * dx + (cy - ay) * dy) * il2;
+        tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+        const px = ax + tt * dx - cx, py = ay + tt * dy - cy;
+        const ds = Math.sqrt(px * px + py * py);
+        const along = total > 0 ? (acc + tt * segL) / total : 0;
+        // the slit closes up towards its tip
+        const hw = half * (1 - 0.7 * along);
+        const k = (y * w + x) * 4;
+        // A slit's lips lie against each other: it should read as a hairline gap with a dark
+        // groove (B), not as two full cut edges (bright core bevels a few px wide on each side).
+        // The steep distance keeps the renderer's edge bands to ~1/SLIT_STEEP of their width.
+        const cut = (ds - hw) * SLIT_STEEP;
+        if (F[k] > 0 && cut < F[k]) F[k] = cut;
+        const g = Math.exp(-(ds * ds) / (2 * sig * sig)) * (1 - 0.5 * along);
+        if (g > F[k + 2]) F[k + 2] = g;
+      }
+    acc += segL;
+  }
+}
+
+function stampFlap(ring: Ring, F: Float32Array, w: number, h: number, ox: number, oy: number): void {
+  const b = bounds([ring]);
+  const x0 = Math.max(0, Math.floor(b.minX - ox - 2)), x1 = Math.min(w - 1, Math.ceil(b.maxX - ox + 2));
+  const y0 = Math.max(0, Math.floor(b.minY - oy - 2)), y1 = Math.min(h - 1, Math.ceil(b.maxY - oy + 2));
+  const m = ring.length;
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const px = x + 0.5 + ox, py = y + 0.5 + oy;
+      let d2 = Infinity;
+      for (let i = 0; i < m; i++) {
+        const A = ring[i], B = ring[(i + 1) % m];
+        const dx = B[0] - A[0], dy = B[1] - A[1];
+        const l2 = dx * dx + dy * dy;
+        let tt = l2 > 0 ? ((px - A[0]) * dx + (py - A[1]) * dy) / l2 : 0;
+        tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+        const ex = A[0] + tt * dx - px, ey = A[1] + tt * dy - py;
+        const e2 = ex * ex + ey * ey;
+        if (e2 < d2) d2 = e2;
+      }
+      const d = pointInRing(px, py, ring) ? Math.sqrt(d2) : -Math.sqrt(d2);
+      const k = (y * w + x) * 4;
+      const g = Math.min(1, Math.max(0, d + 0.5));
+      if (g > F[k + 1]) F[k + 1] = g;
+      if (d > F[k]) F[k] = d;
+    }
+}
+
+function stampCrease(a: Vec2, b: Vec2, strength: number, widthPx: number, F: Float32Array, w: number, h: number, ox: number, oy: number): void {
+  const sig = widthPx / 2.355;
+  const reach = 3 * sig + 1;
+  const ax = a[0] - ox, ay = a[1] - oy, bx = b[0] - ox, by = b[1] - oy;
+  const dx = bx - ax, dy = by - ay;
+  const l2 = dx * dx + dy * dy;
+  const il2 = l2 > 1e-12 ? 1 / l2 : 0;
+  const inv = 1 / (2 * sig * sig);
+  const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - reach)), x1 = Math.min(w - 1, Math.ceil(Math.max(ax, bx) + reach));
+  const y0 = Math.max(0, Math.floor(Math.min(ay, by) - reach)), y1 = Math.min(h - 1, Math.ceil(Math.max(ay, by) + reach));
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const k = (y * w + x) * 4;
+      if (F[k] < -1) continue;
+      const cx = x + 0.5, cy = y + 0.5;
+      let tt = ((cx - ax) * dx + (cy - ay) * dy) * il2;
+      tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+      const px = ax + tt * dx - cx, py = ay + tt * dy - cy;
+      const g = strength * Math.exp(-(px * px + py * py) * inv);
+      if (g > F[k + 2]) F[k + 2] = g;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lift
+// ---------------------------------------------------------------------------
+
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Heuristic adhesive coverage (0..1) at depth dMm inside the piece when no glue map exists. */
+function heuristicAdhesive(type: GlueTypeId, amount: number, dMm: number, open: number, nz: number): number {
+  const a = Math.min(1, Math.max(0, amount));
+  switch (type) {
+    case 'none':
+      return 0;
+    case 'foam-pads':
+      return 1;
+    case 'glue-stick': {
+      const gap = (0.6 + 4.5 * (1 - a)) * (0.6 + 0.8 * (nz * 0.5 + 0.5));
+      return smoothstep(gap, gap + 2, dMm);
+    }
+    case 'pva':
+    case 'glitter-glue': {
+      const gap = (0.5 + 3 * (1 - a)) * (0.5 + nz * 0.5 + 0.5);
+      return smoothstep(gap, gap + 3, dMm);
+    }
+    case 'hot-glue':
+      return smoothstep(6, 12, dMm) * (0.6 + 0.4 * nz);
+    case 'tape-corners':
+      // held only where tape goes over the corners
+      return smoothstep(0.62, 0.72, open) * smoothstep(-1, 1, dMm);
+    case 'rubber-cement':
+    case 'spray':
+    default:
+      return smoothstep(0.2 + (1 - a), 1 + 2 * (1 - a), dMm);
+  }
+}
+
+function computeLift(
+  F: Float32Array,
+  glue: Uint8ClampedArray | null,
+  w: number,
+  h: number,
+  ox: number,
+  oy: number,
+  mm: number,
+  look: PieceLook,
+  paper: PaperType,
+  seed: number,
+  cut: CutResult,
+): void {
+  const L = Math.min(1, Math.max(0, look.glue.lift));
+  const type = look.glue.type;
+  const hasFlaps = cut.flaps.length > 0;
+  const stiff = Math.min(1, Math.max(0, paper.stiffness));
+  if (L > 0.001 && type !== 'foam-pads') {
+    // coarse grid (~0.4 mm)
+    const c = Math.max(2, Math.round(0.4 * mm));
+    const cw = Math.ceil(w / c), ch = Math.ceil(h / c);
+    const cn = cw * ch;
+    const cov = new Float32Array(cn);
+    const dmm = new Float32Array(cn);
+    const adh = new Float32Array(cn);
+    for (let j = 0; j < ch; j++)
+      for (let i = 0; i < cw; i++) {
+        const x = Math.min(w - 1, i * c + (c >> 1)), y = Math.min(h - 1, j * c + (c >> 1));
+        const k = y * w + x;
+        const d = F[k * 4];
+        cov[j * cw + i] = d > 0 ? 1 : 0;
+        dmm[j * cw + i] = d / mm;
+        if (glue) adh[j * cw + i] = glue[k * 4] / 255;
+      }
+    const zoneMm = 2.5 + 8 * stiff;
+    const open = boxBlur(cov, cw, ch, Math.max(1, Math.round((zoneMm * mm) / c / 2)));
+    const ns = hashSeed(seed, 'lift');
+    if (!glue) {
+      for (let j = 0; j < ch; j++)
+        for (let i = 0; i < cw; i++) {
+          const k = j * cw + i;
+          if (dmm[k] < -1) continue;
+          const px = ox + (i + 0.5) * c, py = oy + (j + 0.5) * c;
+          const nz = fbm2D(px, py, ns ^ 0x51ed27, 18 * mm, 2);
+          adh[k] = heuristicAdhesive(type, look.glue.amount, dmm[k], 1 - open[k], nz);
+        }
+    }
+    // distance from glue: blur the adhesive
+    const freeR = Math.max(1, Math.round((zoneMm * 0.4 * mm) / c));
+    const adhB = boxBlur(adh, cw, ch, freeR);
+    const coarse = new Float32Array(cn);
+    for (let j = 0; j < ch; j++)
+      for (let i = 0; i < cw; i++) {
+        const k = j * cw + i;
+        const d = Math.max(0, dmm[k]);
+        if (d >= zoneMm) continue;
+        const op = 1 - open[k];
+        const edge = 1 - d / zoneMm;
+        const shape = stiff > 0.5 ? edge : edge * edge;
+        const cornerBoost = 0.3 + smoothstep(0.45, 0.85, op) * 0.9;
+        const boost = cornerBoost + (1 - stiff) * 0.35;
+        const px = ox + (i + 0.5) * c, py = oy + (j + 0.5) * c;
+        const nz = 0.35 + 0.65 * (fbm2D(px, py, ns, 30 * mm, 2) * 0.5 + 0.5);
+        const free = 1 - Math.min(1, adhB[k] * 1.15);
+        coarse[k] = Math.min(1, L * 1.6 * shape * boost * nz * free);
+      }
+    // bilinear upsample (separable index tables)
+    const xi0 = new Int32Array(w), xi1 = new Int32Array(w), xf = new Float32Array(w);
+    for (let x = 0; x < w; x++) {
+      const gx = (x + 0.5) / c - 0.5;
+      const i0 = Math.max(0, Math.min(cw - 1, Math.floor(gx)));
+      xi0[x] = i0;
+      xi1[x] = Math.min(cw - 1, i0 + 1);
+      xf[x] = Math.min(1, Math.max(0, gx - i0));
+    }
+    for (let y = 0; y < h; y++) {
+      const gy = (y + 0.5) / c - 0.5;
+      const j0 = Math.max(0, Math.min(ch - 1, Math.floor(gy))), j1 = Math.min(ch - 1, j0 + 1);
+      const fy = Math.min(1, Math.max(0, gy - j0));
+      const r0 = j0 * cw, r1 = j1 * cw;
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        const a = coarse[r0 + xi0[x]], b = coarse[r0 + xi1[x]], cc = coarse[r1 + xi0[x]], d = coarse[r1 + xi1[x]];
+        if (a === 0 && b === 0 && cc === 0 && d === 0) continue;
+        const fx = xf[x];
+        const top = a + (b - a) * fx, bot = cc + (d - cc) * fx;
+        F[(row + x) * 4 + 3] = top + (bot - top) * fy;
+      }
+    }
+  }
+  // dog-ear flaps never lie flat: they rise towards their tip
+  if (hasFlaps) {
+    for (const f of cut.flaps) {
+      if (f.length < 3) continue;
+      // flap ring = [P1, tip, P2]: fold line P1-P2
+      const P1 = f[0], P2 = f[f.length - 1];
+      const ux = P2[0] - P1[0], uy = P2[1] - P1[1];
+      const ul = Math.hypot(ux, uy) || 1;
+      let maxD = 0;
+      for (const q of f) maxD = Math.max(maxD, Math.abs(((q[0] - P1[0]) * uy - (q[1] - P1[1]) * ux) / ul));
+      const fb = bounds([f]);
+      const x0 = Math.max(0, Math.floor(fb.minX - ox)), x1 = Math.min(w - 1, Math.ceil(fb.maxX - ox));
+      const y0 = Math.max(0, Math.floor(fb.minY - oy)), y1 = Math.min(h - 1, Math.ceil(fb.maxY - oy));
+      const rise = 0.25 + 0.35 * (1 - stiff * 0.5);
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= x1; x++) {
+          const k = (y * w + x) * 4;
+          const fl = F[k + 1];
+          if (fl <= 0) continue;
+          const px = x + 0.5 + ox, py = y + 0.5 + oy;
+          const dist = Math.abs(((px - P1[0]) * uy - (py - P1[1]) * ux) / ul) / Math.max(1e-6, maxD);
+          const v = rise * dist * fl;
+          if (v > F[k + 3]) F[k + 3] = v;
+        }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Albedo
+// ---------------------------------------------------------------------------
+
+function hexRgb(hex: string): [number, number, number] {
+  const s = hex.replace('#', '');
+  const v = parseInt(s.length === 3 ? s.split('').map((c) => c + c).join('') : s.slice(0, 6), 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+
+function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number): Uint8ClampedArray {
+  const look = src.look;
+  const paperColor = look.paper.tint ?? paper.baseColor;
+  let data: Uint8ClampedArray;
+  const f = src.fill;
+  if (typeof OffscreenCanvas !== 'undefined') {
+    const cv = new OffscreenCanvas(w, h);
+    const ctx = cv.getContext('2d', { willReadFrequently: true })!;
+    ctx.fillStyle = f.kind === 'printed' ? f.paperColor : paperColor;
+    ctx.fillRect(0, 0, w, h);
+    if (f.kind === 'color') {
+      ctx.fillStyle = f.color;
+      ctx.fillRect(0, 0, w, h);
+    } else if (f.kind === 'image') {
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(f.image, f.sx, f.sy, f.sw, f.sh, f.dx - ox, f.dy - oy, f.dw, f.dh);
+    } else {
+      ctx.save();
+      ctx.translate(-ox, -oy);
+      f.draw(ctx, src.mask.width, src.mask.height);
+      ctx.restore();
+    }
+    data = ctx.getImageData(0, 0, w, h).data;
+  } else {
+    // headless (tests): flat colour
+    data = new Uint8ClampedArray(w * h * 4);
+    const [r, g, b] = hexRgb(f.kind === 'color' ? f.color : f.kind === 'printed' ? f.paperColor : paperColor);
+    for (let i = 0; i < w * h; i++) {
+      data[i * 4] = r;
+      data[i * 4 + 1] = g;
+      data[i * 4 + 2] = b;
+    }
+  }
+  // margin fill + alpha = subject mask
+  const mode = look.cut.marginFill;
+  const mcol = mode === 'white' ? whiteFor(paper) : mode === 'paper' ? hexRgb(paperColor) : null;
+  const { width: mw, height: mh, data: md } = src.mask;
+  const mr = mcol ? mcol[0] : 0, mg = mcol ? mcol[1] : 0, mb = mcol ? mcol[2] : 0;
+  for (let y = 0; y < h; y++) {
+    const my = y + oy;
+    const inRow = my >= 0 && my < mh;
+    const mrow = my * mw;
+    let k = y * w * 4;
+    for (let x = 0; x < w; x++, k += 4) {
+      const mx = x + ox;
+      const a = inRow && mx >= 0 && mx < mw ? md[mrow + mx] : 0;
+      if (mcol && a < 255) {
+        const t = a / 255;
+        data[k] = mr + (data[k] - mr) * t;
+        data[k + 1] = mg + (data[k + 1] - mg) * t;
+        data[k + 2] = mb + (data[k + 2] - mb) * t;
+      }
+      data[k + 3] = a;
+    }
+  }
+  return data;
+}
+
+/** "White" margin: the paper's own white (warm/cool tinted) rather than pure #fff. */
+function whiteFor(paper: PaperType): [number, number, number] {
+  const [r, g, b] = hexRgb(paper.dyedThrough ? '#f7f5ef' : paper.coreColor);
+  const lum = (r + g + b) / 3;
+  if (lum < 200) return [247, 245, 239];
+  return [r, g, b];
+}
+
+// ---------------------------------------------------------------------------
+// Version hash
+// ---------------------------------------------------------------------------
+
+function contentVersion(src: PieceSource, cut: CutResult, w: number, h: number, ox: number, oy: number, pad: number, albedo: Uint8ClampedArray, glue: Uint8ClampedArray | null): string {
+  let hh = 0x811c9dc5 | 0;
+  const words: number[] = [w, h, ox, oy, pad, src.seed | 0];
+  const str = src.key + JSON.stringify(src.look) + src.elevationMm;
+  for (let i = 0; i < str.length; i++) words.push(str.charCodeAt(i));
+  const q = (v: number) => Math.round(v * 64) | 0;
+  for (const r of cut.rings) {
+    words.push(r.length);
+    for (const p of r) words.push(q(p[0]), q(p[1]));
+  }
+  for (const s of cut.slits) for (const p of s.points) words.push(q(p[0]), q(p[1]), q(s.widthPx));
+  for (const c of cut.creases) words.push(q(c.a[0]), q(c.a[1]), q(c.b[0]), q(c.b[1]), q(c.strength));
+  for (const f of cut.flaps) for (const p of f) words.push(q(p[0]), q(p[1]));
+  for (let i = 0; i < words.length; i++) hh = Math.imul(hh ^ words[i], 16777619);
+  hh = hashWords(albedo, hh, 1);
+  if (glue) hh = hashWords(glue, hh, 5);
+  return `${src.key}:${w}x${h}:${(hh >>> 0).toString(36)}`;
+}
+
+function hashWords(bytes: Uint8ClampedArray, seed: number, stride: number): number {
+  const a32 = new Int32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >> 2);
+  let h1 = seed | 0, h2 = (seed ^ 0x5bd1e995) | 0;
+  const n = a32.length;
+  let i = 0;
+  for (; i + stride < n; i += 2 * stride) {
+    h1 = Math.imul(h1 ^ a32[i], 16777619);
+    h2 = Math.imul(h2 ^ a32[i + stride], 0x01000193);
+  }
+  for (; i < n; i += stride) h1 = Math.imul(h1 ^ a32[i], 16777619);
+  return (h1 ^ Math.imul(h2, 0x9e3779b1)) | 0;
 }

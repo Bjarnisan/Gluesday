@@ -1,0 +1,313 @@
+/**
+ * Full-screen reference library: research reference photos by category (NOTES.md + captioned
+ * photo grid with licence/author/source), lightbox with prev/next, "Pin to mood board".
+ * Rendered by App.tsx for ui.dialog === 'references' (dialogArgs.category selects a category),
+ * or directly by the References panel.
+ */
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { createRoot, type Root } from 'react-dom/client';
+import { create } from 'zustand';
+import { useStore } from '../../state/store';
+import { Button, PaperSheet, Spinner, StickyNote, Tape, TextInput } from '../kit';
+import { CUT, PrintSheet, TORN_BOTTOM } from '../project/paper';
+import { useLibrary, type RefCategory, type RefImage } from './library';
+import { Markdown } from './Markdown';
+import { FallbackImg, Lightbox, type LightboxItem } from './Lightbox';
+import { addLibraryImageToMoodBoard, findOnMoodBoard, removeFromMoodBoard } from '../../project/moodboard';
+import '../project/project.css';
+
+function tilt(i: number): string {
+  return `${(((i * 53) % 9) - 4) * 0.35}deg`;
+}
+
+export function Credit({ img }: { img: Pick<RefImage, 'author' | 'license' | 'sourcePage'> }) {
+  const bits: React.ReactNode[] = [];
+  if (img.author) bits.push(<span key="a">{img.author}</span>);
+  if (img.license) bits.push(<span key="l">{img.license}</span>);
+  if (img.sourcePage)
+    bits.push(
+      <a key="s" href={img.sourcePage} target="_blank" rel="noopener noreferrer">
+        source
+      </a>,
+    );
+  if (!bits.length) return null;
+  return (
+    <div className="pp-ref-credit">
+      {bits.map((b, i) => (
+        <React.Fragment key={i}>
+          {i > 0 && ' · '}
+          {b}
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
+
+function PinButton({ cat, img, size = 'sm' }: { cat: RefCategory; img: RefImage; size?: 'sm' | 'md' }) {
+  const pinned = useStore((s) => {
+    for (const id of s.project.referenceAssetIds) {
+      const m = s.project.assets[id] as { source?: { category?: string; file?: string } } | undefined;
+      if (m?.source?.category === cat.slug && m.source.file === img.file) return id;
+    }
+    return null;
+  });
+  const [busy, setBusy] = useState(false);
+  if (pinned)
+    return (
+      <Button size={size} variant="plain" icon="trash" title="Remove from this card's mood board" onClick={() => removeFromMoodBoard(pinned)}>
+        Unpin
+      </Button>
+    );
+  return (
+    <Button
+      size={size}
+      variant="tape"
+      icon="plus"
+      disabled={busy}
+      title="Keep this picture with the card (saved in the project)"
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await addLibraryImageToMoodBoard(img.urls, img.title, { category: cat.slug, file: img.file, pageUrl: img.sourcePage, author: img.author, license: img.license, description: img.description });
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {busy ? 'Pinning…' : 'Pin to mood board'}
+    </Button>
+  );
+}
+
+export function ReferenceLibraryView(props: { onClose: () => void; initialCategory?: string }) {
+  const [lib, reload] = useLibrary();
+  const [slug, setSlug] = useState<string | undefined>(props.initialCategory);
+  const [lightbox, setLightbox] = useState<number | null>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [filter, setFilter] = useState('');
+
+  const cats = lib.status === 'ok' ? lib.categories : [];
+  const cat = cats.find((c) => c.slug === slug) ?? cats[0];
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && lightbox == null) props.onClose();
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [lightbox, props]);
+  useEffect(() => {
+    setLightbox(null);
+    setNotesOpen(false);
+  }, [cat?.slug]);
+
+  // display order: grouped by subtopic (first appearance), optionally filtered
+  const { ordered, groups, tags } = useMemo(() => {
+    const f = filter.trim().toLowerCase();
+    const imgs = (cat?.images ?? []).filter((im) => !f || `${im.title} ${im.description} ${im.author} ${im.license} ${im.subtopic} ${im.file}`.toLowerCase().includes(f));
+    const map = new Map<string, RefImage[]>();
+    for (const im of imgs) {
+      const g = im.subtopic || '';
+      if (!map.has(g)) map.set(g, []);
+      map.get(g)!.push(im);
+    }
+    const ordered = [...map.values()].flat();
+    // headings only when they help (a few real groups), else one grid with small group tags
+    const useHeadings = map.size > 1 && map.size <= 14 && imgs.length / map.size >= 2.5;
+    let n = 0;
+    const groups = useHeadings
+      ? [...map.entries()].map(([g, list]) => ({ title: g || 'Other', items: list.map((im) => ({ im, i: n++ })) }))
+      : [{ title: '', items: ordered.map((im) => ({ im, i: n++ })) }];
+    return { ordered, groups, tags: !useHeadings && map.size > 1 };
+  }, [cat, filter]);
+
+  const items: LightboxItem[] = useMemo(
+    () =>
+      ordered.map((im) => ({
+        key: im.file,
+        urls: im.urls,
+        title: im.title,
+        caption: (
+          <>
+            {im.subtopic && <div className="pp-muted">{im.subtopic}</div>}
+            {im.description && <div>{im.description}</div>}
+            <Credit img={im} />
+          </>
+        ),
+      })),
+    [ordered],
+  );
+  const resolve = (u: string) => (/^(https?:|\/)/.test(u) || !cat ? u : `/api/references/files/${encodeURIComponent(cat.slug)}/${u.replace(/^\.\//, '')}`);
+  const totalImages = cats.reduce((n, c) => n + c.images.length, 0);
+
+  return (
+    <div className="pp-lib-backdrop" onPointerDown={(e) => e.target === e.currentTarget && props.onClose()}>
+      <div className="pp-lib" role="dialog" aria-modal="true" aria-label="Reference library">
+        <header className="pp-lib-head pp-sheeted">
+          <PaperSheet seed="lib-head" color="var(--ui-panel)" edges={TORN_BOTTOM} amp={3} />
+          <h2>Reference library</h2>
+          {lib.status === 'ok' && (
+            <span className="pp-muted">
+              {cats.length} categories · {totalImages} photos
+            </span>
+          )}
+          <span className="pp-spacer" />
+          {lib.status === 'ok' && <TextInput value={filter} onChange={setFilter} placeholder="Filter this category…" className="pp-lib-filter" ariaLabel="Filter photos" />}
+          <Button variant="plain" icon="refresh" onClick={reload} title="Reload (research may still be adding photos)">
+            Reload
+          </Button>
+          <Button variant="primary" onClick={props.onClose}>
+            Done
+          </Button>
+        </header>
+        <nav className="pp-lib-side" aria-label="Categories">
+          {cats.map((c, i) => (
+            <button key={c.slug} type="button" className={`pp-lib-tab pp-sheeted ${c === cat ? 'is-active' : ''}`} style={{ ['--r' as string]: tilt(i) } as React.CSSProperties} onClick={() => setSlug(c.slug)}>
+              <PaperSheet seed={`tab-${c.slug}`} color={c === cat ? 'var(--ui-accent)' : 'var(--ui-chip)'} edges={CUT} amp={2} />
+              <span>{c.title}</span>
+              <span className="pp-count">{c.images.length}</span>
+            </button>
+          ))}
+        </nav>
+        <main className="pp-lib-main">
+          {lib.status === 'loading' && <Spinner label="Fetching the reference library…" />}
+          {(lib.status === 'offline' || lib.status === 'error') && <OfflineNote message={lib.message} onRetry={reload} />}
+          {lib.status === 'ok' && cats.length === 0 && <StickyNote className="pp-offline" seed="lib-empty">The reference library is empty so far — the research is still collecting photos.</StickyNote>}
+          {cat && (
+            <>
+              {cat.notesMd.trim() && (
+                <section className="pp-lib-section pp-sheeted">
+                  <PaperSheet seed={`notes-${cat.slug}`} color="var(--ui-panel)" />
+                  <div className="pp-row">
+                    <h3>Research notes</h3>
+                    <span className="pp-spacer" />
+                    <Button size="sm" variant="plain" onClick={() => setNotesOpen(!notesOpen)}>
+                      {notesOpen ? 'Fold up' : 'Read all'}
+                    </Button>
+                  </div>
+                  <Markdown source={cat.notesMd} resolve={resolve} collapsed={!notesOpen} />
+                </section>
+              )}
+              {cat.images.length === 0 && <StickyNote className="pp-offline" seed="cat-empty">No photos in this category yet.</StickyNote>}
+              {cat.images.length > 0 && ordered.length === 0 && <p className="pp-lib-empty">No photo matches “{filter}”.</p>}
+              {groups.map((g) => (
+                <div key={g.title || '_'} className="pp-ref-group">
+                  {g.title && (
+                    <h4 className="pp-ref-sub pp-sheeted">
+                      <PaperSheet seed={`sub-${g.title}`} color="var(--ui-note)" edges={CUT} amp={2} />
+                      {g.title} <span className="pp-count">{g.items.length}</span>
+                    </h4>
+                  )}
+                  <div className="pp-ref-grid">
+                    {g.items.map(({ im, i }) => (
+                      <figure key={im.file} className="pp-ref pp-sheeted" style={{ ['--r' as string]: tilt(i) } as React.CSSProperties}>
+                        <PrintSheet seed={`${cat.slug}/${im.file}`} />
+                        {i % 3 === 0 && <Tape seed={i * 13 + 5} angle={(i % 5) - 2} length={62} style={{ left: '50%', top: 0 }} />}
+                        <PinnedBadge cat={cat} img={im} />
+                        <button type="button" className="pp-ref-img" onClick={() => setLightbox(i)} title="Enlarge">
+                          <FallbackImg urls={im.thumbUrls} alt={im.title} lazy />
+                        </button>
+                        <figcaption className="pp-ref-cap">
+                          {tags && im.subtopic && <span className="pp-ref-tag">{im.subtopic}</span>}
+                          <strong>{im.title}</strong>
+                          {im.description && <span className="pp-ref-desc">{im.description}</span>}
+                          <Credit img={im} />
+                          <div className="pp-ref-actions">
+                            <PinButton cat={cat} img={im} />
+                          </div>
+                        </figcaption>
+                      </figure>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+        </main>
+      </div>
+      {lightbox != null && cat && (
+        <Lightbox
+          items={items}
+          index={lightbox}
+          onIndex={setLightbox}
+          onClose={() => setLightbox(null)}
+          actions={(_, i) => (
+            <>
+              <PinButton cat={cat} img={ordered[i]} size="md" />
+              {ordered[i].sourcePage && (
+                <Button variant="plain" onClick={() => window.open(ordered[i].sourcePage, '_blank', 'noopener')}>
+                  Source page ↗
+                </Button>
+              )}
+            </>
+          )}
+        />
+      )}
+    </div>
+  );
+}
+
+function PinnedBadge({ cat, img }: { cat: RefCategory; img: RefImage }) {
+  const pinned = useStore((s) => (s.project.referenceAssetIds.length ? !!findOnMoodBoard(cat.slug, img.file) : false));
+  return pinned ? <span className="pp-pinned">on mood board</span> : null;
+}
+
+export function OfflineNote(props: { message: string; onRetry?: () => void }) {
+  return (
+    <StickyNote className="pp-offline" seed="ref-offline">
+      <b>Reference library unavailable.</b> {props.message} Start the backend (<code>start.bat</code>) to browse the research photos here. You can always look at them
+      without the app: open <code>references\index.html</code> in the project folder.
+      {props.onRetry && (
+        <div style={{ marginTop: 6 }}>
+          <Button size="sm" icon="refresh" onClick={props.onRetry}>
+            Try again
+          </Button>
+        </div>
+      )}
+    </StickyNote>
+  );
+}
+
+// Only one instance renders even if both App.tsx and the fallback host mount it.
+const useHosts = create<{ ids: number[] }>(() => ({ ids: [] }));
+let hostSeq = 0;
+
+/** The library as an App-level dialog (render it for ui.dialog === 'references'). */
+export function ReferenceLibraryDialog() {
+  const [me] = useState(() => ++hostSeq);
+  const first = useHosts((s) => s.ids[0]);
+  useEffect(() => {
+    useHosts.setState((s) => ({ ids: [...s.ids, me] }));
+    return () => useHosts.setState((s) => ({ ids: s.ids.filter((x) => x !== me) }));
+  }, [me]);
+  const close = useStore((s) => s.closeDialog);
+  const category = useStore((s) => s.ui.dialogArgs.category as string | undefined);
+  if (first !== me) return null;
+  return createPortal(<ReferenceLibraryView onClose={close} initialCategory={category} />, document.body);
+}
+
+function LibraryHost() {
+  const open = useStore((s) => s.ui.dialog === 'references');
+  return open ? <ReferenceLibraryDialog /> : null;
+}
+
+let hostRoot: Root | null = null;
+/**
+ * Mounts a tiny React root that shows the library whenever ui.dialog === 'references', so it
+ * works even if App.tsx has no case for it. Idempotent (called by useProjectLifecycle).
+ */
+export function mountReferenceLibraryHost(): void {
+  if (hostRoot || typeof document === 'undefined') return;
+  const el = document.createElement('div');
+  el.id = 'reference-library-host';
+  document.body.appendChild(el);
+  hostRoot = createRoot(el);
+  hostRoot.render(<LibraryHost />);
+}
+
+/** Opens the full-screen library (optionally at a category). */
+export function openReferenceLibrary(category?: string): void {
+  mountReferenceLibraryHost();
+  useStore.getState().openDialog('references', category ? { category } : {});
+}

@@ -1,0 +1,327 @@
+/**
+ * Glue brush strokes (GlueLayer): each stroke is rasterised on the CPU into a small low-res
+ * glue texture (G = visible glue, B = bead height, A = glitter) covering the stroke's bbox.
+ */
+import type { GlueStroke, GlueTypeId } from '../model/types';
+import { Rng, hashSeed } from '../util/random';
+import { GlueField } from './field';
+import { clamp01, fbm2, lerp, noise1, noise2, smoothstep } from './noise';
+
+export interface StrokeMap {
+  data: Uint8ClampedArray;
+  w: number;
+  h: number;
+  /** Layer px per cell. */
+  cell: number;
+  /** Layer-local px of the texture's top-left corner. */
+  x0: number;
+  y0: number;
+}
+
+function resample(pts: [number, number][], step: number): [number, number][] {
+  if (pts.length < 2) return pts.slice();
+  const out: [number, number][] = [pts[0]];
+  let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1];
+    const [bx, by] = pts[i];
+    const L = Math.hypot(bx - ax, by - ay);
+    if (L < 1e-9) continue;
+    let t = step - carry;
+    while (t <= L) {
+      out.push([ax + ((bx - ax) * t) / L, ay + ((by - ay) * t) / L]);
+      t += step;
+    }
+    carry = L - (t - step);
+  }
+  const last = pts[pts.length - 1];
+  const pl = out[out.length - 1];
+  if (Math.hypot(last[0] - pl[0], last[1] - pl[1]) > step * 0.2) out.push([last[0], last[1]]);
+  return out;
+}
+
+interface StrokeParam {
+  pts: [number, number][];
+  /** Distance (mm) to the polyline, arc length s and signed offset t of the nearest point, per cell. */
+  best: Float32Array;
+  S: Float32Array;
+  T: Float32Array;
+  n: number;
+  halfW: number;
+  total: number;
+  sd: number;
+}
+
+/**
+ * White school glue (PVA) brushed or squeezed on. References (06-glue-adhesives, clear-glue__dried-
+ * film-microbubbles-white-smears): dried PVA is almost invisible: the card shows through slightly
+ * darker/saturated where it soaked in, a raised meniscus rim along the edge carries a thin
+ * continuous highlight, brush tracks give a streaky sheen, microbubbles 0.3-1.5 mm, and a few
+ * white hazy wisps where it was smeared thin (A channel; the PVA shader reads A as haze).
+ * Narrow strokes (<= ~4 mm) are squeeze-bottle lines: a round bead instead of a flat film.
+ */
+function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
+  const { best, S, T, n, halfW, total, sd } = P;
+  const beadness = smoothstep(6, 3.5, halfW * 2);
+  const tail = Math.min(total * 0.35, rng.range(4, 8));
+  for (let k = 0; k < n; k++) {
+    if (best[k] > halfW * 1.35 + 1) continue;
+    const s = S[k], lv = T[k];
+    // bottle line: lumpy width, a blob where the nozzle touched down, thinner tail
+    const startBlob = 1 + 0.35 * Math.exp(-s / 1.5) * beadness;
+    const tailT = clamp01((total - s) / Math.min(4, total * 0.3));
+    const wob = 2 * (noise1(s * 0.22, sd) - 0.5) * lerp(0.1, 0.25, beadness) + 2 * (noise1(s * 0.9, sd + 7) - 0.5) * 0.04 * (1 - beadness);
+    const w = halfW * (1 + wob) * startBlob * lerp(1, 0.5 + 0.5 * tailT, beadness);
+    const av = Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3);
+    if (av > w + 0.2) continue;
+    // coverage edge in mm (not relative to the width): a wide smear still has a crisp edge
+    let cov = smoothstep(w + 0.12, w - 0.28, av);
+    if (cov <= 0) continue;
+    // brushed film: bristle tracks along the stroke, a meniscus rim, a dry-brush tail that breaks up
+    const streak = 0.6 * noise2(lv * 1.6 + 11, s * 0.04, sd) + 0.4 * noise2(lv * 4.1 - 7, s * 0.09, sd + 1);
+    let hFilm = 0.1 + 0.08 * streak + 0.24 * Math.exp(-(((w - 0.38 - av) / 0.3) ** 2));
+    let sFilm = 0.6 + 0.4 * streak;
+    const q = (s - (total - tail)) / tail;
+    if (q > 0 && beadness < 1) {
+      const drop = smoothstep(0.25, 0.75, streak) < q * 0.95 ? 0.12 : 1;
+      hFilm *= (1 - 0.55 * q) * drop;
+      sFilm *= drop;
+    }
+    const t = Math.min(1, av / Math.max(w, 1e-3));
+    const hBead = Math.sqrt(1 - t * t) * Math.min(1, w / 1.5 + 0.25);
+    const h = lerp(hFilm, hBead, beadness) * cov;
+    cov *= lerp(sFilm, 1, beadness);
+    if (cov > f.surf[k]) f.surf[k] = cov;
+    if (h > f.height[k]) f.height[k] = h;
+    if (beadness < 1) {
+      // white wisps where the glue was smeared thin (A = haze for PVA)
+      // short feathery streaks (a few mm) dragged along the stroke, sparse
+      const wx = lv * 1.7 + 0.8 * noise1(s * 0.4, sd + 11);
+      const wisp = smoothstep(0.62, 0.88, noise2(wx + 3, s * 0.22, sd + 9)) * smoothstep(0.55, 0.8, noise2(lv * 0.3, s * 0.12, sd + 10));
+      const v = wisp * cov * (1 - beadness) * (0.6 + 0.4 * noise2(lv * 6, s * 0.8, sd + 12));
+      if (v > f.glit[k]) f.glit[k] = v;
+    }
+  }
+  // microbubbles trapped in the film: little domes on top of it
+  const area = total * halfW * 2;
+  const nB = Math.min(80, Math.round(area / lerp(22, 60, beadness)));
+  for (let i = 0, placed = 0; i < nB * 6 && placed < nB; i++) {
+    const k0 = Math.floor(rng.float() * n);
+    if (best[k0] > halfW * 0.8 || f.surf[k0] < 0.3) continue;
+    placed++;
+    const cx = f.X(k0 % f.w), cy = f.Y(Math.floor(k0 / f.w));
+    // bubbles come in little clusters
+    const m = rng.float() < 0.3 ? rng.int(2, 4) : 1;
+    for (let j = 0; j < m; j++) {
+      const bx = cx + (j ? rng.gauss() * 0.9 : 0), by = cy + (j ? rng.gauss() * 0.9 : 0);
+      const r = rng.range(0.25, 0.6) * (j ? 0.7 : 1);
+      // a bubble is close to a hemisphere: height ~ radius (normalised by PVA's 0.7 mm)
+      const bh = (r / 0.7) * rng.range(0.35, 0.6);
+      f.box(bx - r - 0.2, by - r - 0.2, bx + r + 0.2, by + r + 0.2, (k, x, y) => {
+        const d = Math.hypot(x - bx, y - by) / r;
+        if (d >= 1 || f.surf[k] < 0.2) return;
+        f.height[k] += bh * Math.sqrt(1 - d * d);
+      });
+    }
+  }
+}
+
+export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: number, seed: number): StrokeMap | null {
+  if (type === 'none' || type === 'tape-corners' || !stroke.points.length) return null;
+  const rng = new Rng(hashSeed(seed, 'glue-stroke', type));
+  const halfW = Math.max(0.3, stroke.widthMm / 2);
+  // stroke polyline in mm (layer px / pxPerMm); single points become a tiny dab
+  let ptsMm = stroke.points.map(([x, y]) => [x / pxPerMm, y / pxPerMm] as [number, number]);
+  if (ptsMm.length === 1) ptsMm = [ptsMm[0], [ptsMm[0][0] + 0.01, ptsMm[0][1]]];
+  const margin = halfW + (type === 'hot-glue' ? 20 : type === 'spray' ? 6 : 4);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y] of ptsMm) {
+    minX = Math.min(minX, x); minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+  }
+  minX -= margin; minY -= margin; maxX += margin; maxY += margin;
+  const wPx = Math.ceil((maxX - minX) * pxPerMm);
+  const hPx = Math.ceil((maxY - minY) * pxPerMm);
+  const f = new GlueField({ width: wPx, height: hPx, pxPerMm, maxCells: 600_000, cellMm: 0.22 });
+  f.setNoShape();
+  const pts = resample(ptsMm.map(([x, y]) => [x - minX, y - minY] as [number, number]), 0.8);
+  const n = f.w * f.h;
+  // nearest-point parametrisation: s (arc length mm), t (signed offset mm)
+  const best = new Float32Array(n).fill(1e9);
+  const S = new Float32Array(n);
+  const T = new Float32Array(n);
+  const reach = halfW + 2.5;
+  let cum = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1];
+    const [bx, by] = pts[i];
+    const vx = bx - ax, vy = by - ay;
+    const L = Math.hypot(vx, vy) || 1e-9;
+    const ux = vx / L, uy = vy / L;
+    const c0 = cum;
+    f.box(Math.min(ax, bx) - reach, Math.min(ay, by) - reach, Math.max(ax, bx) + reach, Math.max(ay, by) + reach, (k, x, y) => {
+      const px = x - ax, py = y - ay;
+      let t = px * ux + py * uy;
+      t = t < 0 ? 0 : t > L ? L : t;
+      const dx = px - ux * t, dy = py - uy * t;
+      const d = Math.hypot(dx, dy);
+      if (d < best[k]) {
+        best[k] = d;
+        S[k] = c0 + t;
+        // signed Euclidean distance: beyond the end points this gives round caps
+        T[k] = dx * -uy + dy * ux >= 0 ? d : -d;
+      }
+    });
+    cum += L;
+  }
+  const total = Math.max(cum, 0.01);
+  const sd = rng.int(0, 1 << 30);
+  switch (type) {
+    case 'glue-stick': {
+      const tail = Math.min(total * 0.4, rng.range(3, 8));
+      for (let k = 0; k < n; k++) {
+        if (best[k] > halfW + 0.5) continue;
+        const s = S[k], lv = T[k];
+        const av = Math.abs(lv);
+        const half = halfW * (1 + 0.03 * (noise1(s * 0.35, sd) - 0.5));
+        const e = smoothstep(half, half - Math.min(0.45, half * 0.3), av);
+        if (e <= 0) continue;
+        const ridge = Math.exp(-(((half - 0.7 - av) / 0.45) ** 2)) * 0.35;
+        const st = 0.62 * noise2(lv * 1.5 + 11, s * 0.035, sd) + 0.38 * noise2(lv * 4.2 - 7, s * 0.07, sd + 1);
+        let d = 0.8 * e * (0.3 + 0.85 * smoothstep(0.22, 0.62, st)) * (1 + ridge);
+        d *= 1 + 0.5 * Math.exp(-s / 1.6);
+        const q = (s - (total - tail)) / tail;
+        if (q > 0) {
+          d *= smoothstep(1.05, 0.55, q);
+          if (st < q * 0.85) d *= 0.12;
+        }
+        f.surf[k] = clamp01(d);
+      }
+      // a few lumps
+      for (let i = 0, nL = rng.int(1, 4); i < nL; i++) {
+        const k = Math.floor(rng.float() * n);
+        if (best[k] > halfW) continue;
+        const r = rng.range(0.2, 0.6);
+        f.dome(f.X(k % f.w), f.Y(Math.floor(k / f.w)), r * 1.5, r, rng.range(0, 3), rng.range(0.5, 1), 1);
+      }
+      break;
+    }
+    case 'pva': {
+      paintPvaStroke(f, rng, { pts, best, S, T, n, halfW, total, sd });
+      break;
+    }
+    case 'glitter-glue':
+    case 'hot-glue': {
+      const glit = type === 'glitter-glue' ? 1 : 0;
+      const lumpy = type === 'hot-glue' ? 0.45 : 0.3;
+      const film = 0;
+      for (let k = 0; k < n; k++) {
+        if (best[k] > halfW * 1.6 + 1.6) continue;
+        const s = S[k], lv = T[k];
+        // a blob where the nozzle first touched down, a thinner tail where it lifted off
+        const startBlob = 1 + 0.35 * Math.exp(-s / 1.5);
+        const tailT = clamp01((total - s) / Math.min(4, total * 0.3));
+        const w = halfW * (1 - lumpy + 2 * lumpy * noise1(s * 0.22, sd)) * startBlob * (0.5 + 0.5 * tailT);
+        const av = Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3);
+        if (av < w) {
+          const t = av / w;
+          const prof = Math.sqrt(1 - t * t);
+          const cov = smoothstep(1, 0.85, t);
+          f.surf[k] = Math.max(f.surf[k], cov);
+          f.height[k] = Math.max(f.height[k], prof * Math.min(1, w / 1.5 + 0.25));
+          if (glit) f.glit[k] = Math.max(f.glit[k], cov);
+        } else if (film > 0 && av < w + 1.6) {
+          const v = film * smoothstep(w + 1.6, w, av) * (0.5 + 0.5 * noise2(lv * 2, s * 0.2, sd + 5));
+          f.surf[k] = Math.max(f.surf[k], v);
+        }
+      }
+      if (type === 'hot-glue') {
+        // a string or two trailing from the end of the stroke
+        const nStr = rng.int(0, 2);
+        for (let i = 0; i < nStr; i++) {
+          let [x, y] = pts[pts.length - 1];
+          let ang = rng.range(0, Math.PI * 2);
+          let curv = rng.gauss() * 0.05;
+          const line: [number, number][] = [[x, y]];
+          const len = rng.range(6, 18);
+          for (let tt = 0; tt < len; tt += 0.6) {
+            curv += rng.gauss() * 0.02;
+            ang += curv;
+            x += Math.cos(ang) * 0.6;
+            y += Math.sin(ang) * 0.6;
+            if (x < 1 || y < 1 || x > f.widthMm - 1 || y > f.heightMm - 1) break;
+            line.push([x, y]);
+          }
+          if (line.length > 3) f.stamps.push({ kind: 'string', pts: line, widthMm: rng.range(0.06, 0.18), surf: 0.8, height: 0.08 });
+        }
+      }
+      break;
+    }
+    case 'rubber-cement': {
+      for (let k = 0; k < n; k++) {
+        if (best[k] > halfW + 1) continue;
+        const s = S[k], lv = T[k];
+        const half = halfW * (0.85 + 0.3 * noise1(s * 0.15, sd));
+        const e = smoothstep(half + 0.4, half - 0.4, Math.abs(lv));
+        const x = f.X(k % f.w), y = f.Y(Math.floor(k / f.w));
+        const streak = noise2(lv * 1.4, s * 0.1, sd + 3);
+        f.surf[k] = e * (0.45 + 0.35 * fbm2(x * 0.5, y * 0.5, sd + 4, 2) + 0.2 * streak);
+      }
+      for (let i = 0, nC = Math.round(total * 0.25 + 2); i < nC; i++) {
+        const k = Math.floor(rng.float() * n);
+        if (best[k] > halfW + 2 || best[k] < halfW * 0.6) continue;
+        f.dome(f.X(k % f.w), f.Y(Math.floor(k / f.w)), rng.range(0.35, 1.3), rng.range(0.16, 0.34), rng.range(0, Math.PI), rng.range(0.55, 1), 1);
+      }
+      break;
+    }
+    case 'spray': {
+      for (let k = 0; k < n; k++) {
+        if (best[k] > halfW * 2.2) continue;
+        const x = f.X(k % f.w), y = f.Y(Math.floor(k / f.w));
+        const q = best[k] / halfW;
+        f.surf[k] = Math.exp(-q * q * 1.6) * (0.6 + 0.5 * fbm2(x * 0.18, y * 0.18, sd, 3));
+      }
+      break;
+    }
+    case 'foam-pads': {
+      const size = Math.max(4, Math.min(12, stroke.widthMm));
+      for (let s = size / 2; s < total; s += size * 1.7) {
+        // position at arc length s
+        let acc = 0;
+        let px = pts[0][0], py = pts[0][1], ang = 0;
+        for (let i = 1; i < pts.length; i++) {
+          const L = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+          if (acc + L >= s) {
+            const t = (s - acc) / (L || 1);
+            px = lerp(pts[i - 1][0], pts[i][0], t);
+            py = lerp(pts[i - 1][1], pts[i][1], t);
+            ang = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]);
+            break;
+          }
+          acc += L;
+        }
+        ang += rng.gauss() * 0.12;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        f.box(px - size, py - size, px + size, py + size, (k, X, Y) => {
+          const dx = X - px, dy = Y - py;
+          const u = Math.abs(dx * ca + dy * sa), v = Math.abs(-dx * sa + dy * ca);
+          const d = Math.max(u, v) - size / 2;
+          const cov = smoothstep(0.12, -0.12, d);
+          if (cov > f.surf[k]) f.surf[k] = cov;
+          const hh = smoothstep(0.25, -0.35, d);
+          if (hh > f.height[k]) f.height[k] = hh;
+        });
+      }
+      break;
+    }
+  }
+  f.fadeBorder(1);
+  return {
+    data: f.toRGBALow(),
+    w: f.w,
+    h: f.h,
+    cell: f.cell,
+    x0: minX * pxPerMm,
+    y0: minY * pxPerMm,
+  };
+}

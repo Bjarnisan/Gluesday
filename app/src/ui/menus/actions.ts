@@ -1,0 +1,312 @@
+/**
+ * Menu / accelerator actions. OWNER: UI theme agent.
+ * Other modules' entry points (project io, AI actions, engine) are imported dynamically so a module
+ * that is broken or mid-edit can never take the menu bar down; every call is wrapped in try/catch
+ * and reports to the status bar.
+ */
+import type { Draft } from 'immer';
+import { useStore } from '../../state/store';
+import type { Project } from '../../model/types';
+import { applyStyle } from '../../model/factory';
+import { getStyle } from '../../model/styles';
+import { useMenuUi } from './menuStore';
+import { getUiTheme } from '../theme/themes';
+// light modules (store-only dependencies), shared with the keyboard shortcuts and panels
+import * as layerOps from '../panels/layerOps';
+import * as view from '../viewport/viewActions';
+
+const st = () => useStore.getState();
+
+function errMsg(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  return String(e);
+}
+
+export function setStatus(msg: string) {
+  st().setUi({ status: msg });
+}
+
+/** Run an async action with a busy message; errors go to the status bar. */
+export async function run<T>(busy: string | null, label: string, fn: () => Promise<T>): Promise<T | undefined> {
+  if (busy) st().setUi({ busy });
+  try {
+    return await fn();
+  } catch (e) {
+    console.error(label, e);
+    setStatus(`${label} failed: ${errMsg(e)}`);
+    return undefined;
+  } finally {
+    if (busy) st().setUi({ busy: null });
+  }
+}
+
+/** Opens the OS file picker. Resolves with [] if the user cancels (where the browser reports it). */
+export function pickFiles(accept: string, multiple: boolean): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.multiple = multiple;
+    input.style.display = 'none';
+    let done = false;
+    const finish = (files: File[]) => {
+      if (done) return;
+      done = true;
+      input.remove();
+      resolve(files);
+    };
+    input.addEventListener('change', () => finish(Array.from(input.files ?? [])));
+    input.addEventListener('cancel', () => finish([]));
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// File
+// ---------------------------------------------------------------------------
+export function newProject() {
+  st().openDialog('new-project');
+}
+
+export function openProjectDialog() {
+  st().openDialog('open-project');
+}
+
+/** Save (the project module asks for a name the first time and reports progress itself). */
+export async function save() {
+  await run(null, 'Save', async () => {
+    const io = await import('../../project/io');
+    await io.saveProject();
+  });
+}
+
+/** Save under a new name (the project module's name prompt, with its overwrite warning). */
+export async function saveAs() {
+  await run(null, 'Save as', async () => {
+    const io = await import('../../project/io');
+    await io.saveProjectAsInteractive();
+  });
+}
+
+export async function downloadProject() {
+  await run('Packing the project file…', 'Download', async () => {
+    const io = await import('../../project/io');
+    await io.downloadProjectFile();
+    setStatus('Project file downloaded');
+  });
+}
+
+export async function openProjectFromFile() {
+  await run(null, 'Open', async () => {
+    const io = await import('../../project/io');
+    await io.pickAndOpenProjectFile();
+  });
+}
+
+export async function importPhotos() {
+  const files = await pickFiles('image/*', true);
+  if (!files.length) return;
+  await run(`Importing ${files.length} photo${files.length > 1 ? 's' : ''}…`, 'Import', async () => {
+    const io = await import('../../project/io');
+    const metas = await io.importPhotos(files);
+    if (!metas.length) {
+      setStatus('No photos were imported');
+      return;
+    }
+    setStatus(`Imported ${metas.length} photo${metas.length > 1 ? 's' : ''} — cut one out on the cutting mat`);
+    const ai = await import('../ai/actions');
+    ai.openCuttingMat({ assetId: metas[0].id });
+  });
+}
+
+export function exportImage() {
+  st().openDialog('export');
+}
+
+// ---------------------------------------------------------------------------
+// Edit
+// ---------------------------------------------------------------------------
+/** Undo with a status-bar note of what was undone (the store's undo itself is silent). */
+export function undo() {
+  const s = st();
+  const e = s.past[s.past.length - 1];
+  if (!e) {
+    setStatus('Nothing to undo');
+    return;
+  }
+  s.undo();
+  setStatus(`Undone: ${e.label}`);
+}
+export function redo() {
+  const s = st();
+  const e = s.future[0];
+  if (!e) {
+    setStatus('Nothing to redo');
+    return;
+  }
+  s.redo();
+  setStatus(`Redone: ${e.label}`);
+}
+
+/** Same operations as the keyboard shortcuts / layer list (panels module). */
+export function duplicateSelection() {
+  layerOps.duplicateSelection();
+}
+
+export function deleteSelection() {
+  layerOps.deleteSelection();
+}
+
+export function selectNone() {
+  st().select([]);
+}
+
+export function selectAll() {
+  st().select(st().project.layers.filter((l) => l.visible && !l.locked).map((l) => l.id));
+}
+
+// ---------------------------------------------------------------------------
+// Style / theme
+// ---------------------------------------------------------------------------
+export function applyProjectStyle(id: string) {
+  const current = st().project;
+  if (current.styleId === id) return;
+  st().updateProject(
+    (d) => {
+      const n: Project = applyStyle(current, id);
+      d.styleId = n.styleId;
+      d.background = n.background as Draft<Project>['background'];
+      d.lighting = n.lighting;
+      d.finish = n.finish;
+    },
+    { label: `Style: ${getStyle(id).name}` },
+  );
+  setStatus(`Style changed to ${getStyle(id).name} — every piece follows the new style unless you changed it yourself`);
+}
+
+export function setTheme(id: string) {
+  st().setUi({ theme: getUiTheme(id).id });
+  setStatus(`UI theme: ${getUiTheme(id).name}`);
+}
+
+// ---------------------------------------------------------------------------
+// View
+// ---------------------------------------------------------------------------
+// (the viewport module's view actions, so menus, status bar, shortcuts and on-canvas controls agree)
+export function zoomTo(nz: number) {
+  view.zoomAt(nz);
+}
+
+export function zoomBy(f: number) {
+  view.zoomBy(f);
+}
+
+export function zoomFit() {
+  view.zoomToFit();
+}
+
+export function zoomActual() {
+  view.zoom100();
+}
+
+/** Roughly the printed size on a typical 96 dpi screen. */
+export function zoomPrintSize() {
+  view.zoomActualSize();
+}
+
+export function toggleCutLines() {
+  st().setUi({ showCutLines: !st().ui.showCutLines });
+}
+
+// ---------------------------------------------------------------------------
+// AI / Help
+// ---------------------------------------------------------------------------
+export async function cutOutPhoto() {
+  await run(null, 'Cutting mat', async () => {
+    const ai = await import('../ai/actions');
+    ai.openCuttingMat({});
+  });
+}
+
+export async function generateAsset() {
+  await run(null, 'Generate', async () => {
+    const ai = await import('../ai/actions');
+    ai.openGenerate({});
+  });
+}
+
+export function aiStatus() {
+  useMenuUi.getState().setLocal('ai-status');
+}
+
+export function openReferences() {
+  st().setUi({ rightTab: 'references' });
+}
+
+export function about() {
+  st().openDialog('about');
+}
+
+// ---------------------------------------------------------------------------
+// Accelerators (Ctrl combos only; single-key tool shortcuts belong to the panels module)
+// ---------------------------------------------------------------------------
+function isTextTarget(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el || !el.tagName) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+}
+
+/**
+ * Ctrl+S, Ctrl+Shift+S and Ctrl+O are installed by the project module (project/lifecycle.ts), and
+ * Ctrl+D / Ctrl+A / Delete by the viewport shortcuts, so they are only *labelled* in the menus here.
+ * New card is Ctrl+Alt+N: browsers keep plain Ctrl+N (new window) for themselves in a normal tab, so
+ * it is only a bonus that works in app windows.
+ */
+export function handleAccelerator(e: KeyboardEvent): boolean {
+  if (e.defaultPrevented) return false;
+  if (!(e.ctrlKey || e.metaKey)) return false;
+  if (e.altKey && e.code !== 'KeyN') return false;
+  const modal = st().ui.dialog != null || useMenuUi.getState().local != null;
+  if (modal) return false;
+  const k = e.key.toLowerCase();
+  const text = isTextTarget(e.target);
+  const act = (fn: () => void) => {
+    e.preventDefault();
+    fn();
+    return true;
+  };
+  if (e.altKey) return e.shiftKey ? false : act(newProject); // Ctrl+Alt+N (by key position)
+  switch (k) {
+    case 'n':
+      if (e.shiftKey) return false;
+      return act(newProject);
+    case 'o':
+      if (!e.shiftKey) return false; // plain Ctrl+O: project/lifecycle.ts
+      return act(() => void openProjectFromFile());
+    case 'e':
+      return act(exportImage);
+    case 'i':
+      if (e.shiftKey) return false;
+      return act(() => void importPhotos());
+    case 'z':
+      if (text) return false;
+      return act(e.shiftKey ? redo : undo);
+    case 'y':
+      if (text) return false;
+      return act(redo);
+    case '=':
+    case '+':
+      return act(() => zoomBy(1.25));
+    case '-':
+    case '_':
+      return act(() => zoomBy(0.8));
+    case '0':
+      return act(zoomFit);
+    case '1':
+      return act(zoomActual);
+    default:
+      return false;
+  }
+}

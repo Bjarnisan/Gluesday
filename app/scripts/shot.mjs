@@ -26,7 +26,12 @@ const height = parseInt(opt('height', '1200'), 10);
 const timeout = parseInt(opt('timeout', '180000'), 10);
 const base = opt('base', 'http://localhost:5173');
 const fullPage = opt('full', '1') === '1';
-const [query, out = 'shot.png'] = args;
+const waitMs = parseInt(opt('wait', '3000'), 10);
+// Positionals: "<query> <out>" for harness scenes, or "<out>" with --url (a dummy query before
+// the output path is still accepted for older scripts: --url <u> x out.png).
+const pos = args.filter((a) => !a.startsWith('--'));
+const query = url0 ? null : pos[0];
+const out = (url0 ? pos[pos.length - 1] : pos[1]) ?? 'shot.png';
 const url = url0 ?? `${base}/harness.html?${query ?? ''}`;
 
 const browser = await chromium.launch({
@@ -52,7 +57,7 @@ try {
       failed = true;
     }
   } else {
-    await page.waitForTimeout(parseInt(opt('wait', '3000'), 10));
+    await page.waitForTimeout(waitMs);
   }
   await page.screenshot({ path: out, fullPage });
   console.log(`saved ${out}`);

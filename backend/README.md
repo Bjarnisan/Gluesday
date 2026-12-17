@@ -1,0 +1,152 @@
+# Christmas Card Creator: local AI backend
+
+FastAPI server on `http://127.0.0.1:8765`. It provides AI selection (SAM 2.1 plus Grounding DINO), automatic
+cut-out (BiRefNet), image generation (SDXL-Lightning for fast mode, FLUX.2 klein 4B for quality mode),
+project storage, and the reference-photo library. In production it also serves `app/dist`.
+
+Everything runs locally. No network is used at runtime unless `CCC_ALLOW_DOWNLOAD=1` is set.
+
+## Run
+
+| What | Command |
+|---|---|
+| Whole app (build `app/dist` if missing, start the backend detached, open Edge in app mode) | `start.bat` or `powershell -File start.ps1 [-Rebuild] [-Restart] [-NoBrowser]` |
+| Backend only, in the foreground (for frontend work; Vite on :5173 proxies `/api`) | `powershell -File backend\dev.ps1 [-Restart]` |
+| One-time setup | `py -3.12 -m venv backend\.venv` then `backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt` |
+| Models (~25 GB, official repos, pinned revisions, stored in `backend\models`) | `backend\.venv\Scripts\python.exe backend\download_models.py` (`--check` only reports) |
+| Smoke test (server must be running): every endpoint on every `app/public/samples/*.jpg`, checks mask content, writes overlays to `<dir>` | `backend\.venv\Scripts\python.exe backend\tests\smoke.py --out <dir> [--no-gen] [--no-quality]` |
+| Concurrency stress test: clicks, matting, health and prepares hammered while fast/quality generations swap models; fails on any error, wrong mask, health > 2 s or click p95 > 3 s | `backend\.venv\Scripts\python.exe backend\tests\stress.py [--rounds 4] [--no-quality]` |
+
+Logs are written to `backend\logs\server.log` (rotating) and `console.*.log`.
+
+Environment variables:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CCC_PORT` / `CCC_HOST` | `8765` / `127.0.0.1` | Address the server listens on |
+| `CCC_PRELOAD` | `matting` | What to load at start. `fast` / `quality` / `all` also load the generators into RAM (first generation is faster; costs about 7 GB of RAM each) |
+| `CCC_VRAM_RESERVE_GB` | `1.0` | VRAM left to the desktop and browser. PyTorch is capped at total minus this |
+| `CCC_PROJECTS_DIR` | `<repo>\projects` | Where projects are stored |
+| `CCC_ALLOW_DOWNLOAD` | off | Let the server download missing models itself |
+
+## Models
+
+| Feature | Model (Hugging Face repo @ revision) | Licence | Notes |
+|---|---|---|---|
+| Click / box selection | `facebook/sam2.1-hiera-large` @ `665f8e2` | Apache-2.0 | transformers `Sam2Model`, bf16. Image embeddings are cached per `image_id` (LRU of 12) |
+| Text selection ("the dog") | `IDEA-Research/grounding-dino-base` @ `12bdfa3`, then SAM 2.1 | Apache-2.0 | Boxes from text, then a SAM mask per box |
+| Text selection, preferred | `facebook/sam3` | SAM licence, **gated** | See "SAM 3 gating" below. Used automatically if present |
+| Cut-out / matting | `ZhengPeng7/BiRefNet` @ `e2bf8e4` | MIT | `trust_remote_code`, pinned to a reviewed revision (pure torch/timm/kornia/einops code). fp16 at 1024², then a guided-filter edge refine at full resolution. Its `deform_conv2d` is swapped for a pure-PyTorch DCNv2 when running on the interactive CUDA stream (see below) |
+| Generate, fast | `ByteDance/SDXL-Lightning` 4-step UNet @ `c9a24f4` on `stabilityai/stable-diffusion-xl-base-1.0` @ `4621659` | CreativeML OpenRAIL++-M | fp16 UNet, bf16 VAE (fp16 gives NaNs), tiled decode. Prompts over 75 CLIP tokens are encoded in 75-token chunks (A1111-style, up to 300 tokens) instead of being cut off |
+| Generate, quality | `black-forest-labs/FLUX.2-klein-4B` @ `e7b7dc2` | Apache-2.0 | Transformer and Qwen3 text encoder are stored in fp8 and compute in bf16. The text encoder is cut to the 28 layers FLUX reads, and streamed through the GPU layer by layer when VRAM is short |
+
+**SAM 3 gating.** `facebook/sam3` needs manual approval on Hugging Face plus a login token. It is not
+downloaded by default and nothing here works around the gate. To use it:
+1. Request access on huggingface.co.
+2. Run `hf auth login`.
+3. Run `download_models.py --with-sam3`.
+
+`/api/health` explains this in `models.segment.note`. Text prompts work without SAM 3, through Grounding DINO
+plus SAM 2.1 (`text_backend: "gdino"`).
+
+## API
+
+The contract is in `docs/ARCHITECTURE.md`. Notes and extra fields:
+
+- `GET /api/health` returns `{ok, device, gpu, models:{segment|matting|generate:{available, loaded, name, note, ...}}, vram, uptime_s}`.
+  It never waits for the GPU (answers in < 50 ms even during a generation).
+  - `segment.text` and `segment.text_backend` (`sam3` | `gdino` | `none`) say whether text prompts work.
+  - `generate.qualities.fast|quality` gives `{available, loaded, loading, error, name}`. `loading` is true while
+    the model is being read from disk (first request: 10-40 s); `error` is the last load failure, if any.
+  - `generate.loading` (any generator loading), `generate.busy` (a generation is running) and
+    `generate.queued` (requests waiting behind it) are there for "warming up" / "queued" messages.
+- Errors: 400 for bad input (not an image, empty prompt, bad names), 404 for an unknown image_id or project,
+  503 when a feature is unavailable (no CUDA GPU, model missing) or VRAM ran out. The body is `{detail}`.
+- `POST /api/segment/prepare` (multipart `image`) returns `{image_id, width, height, cached, ms}`. The image_id is
+  the content hash, so preparing the same photo again is instant (~3 ms).
+- `POST /api/segment` returns `{masks:[b64 PNG, L mode, full size], scores, ms, backend, boxes?, labels?}`, best first.
+  - Points are full-resolution pixels; `labels` are 1 (add) or 0 (remove).
+  - `multimask` defaults to true for a single click (3 candidates).
+  - Text: `masks[0]` is the union of all detected instances, followed by each instance.
+  - Masks have a ~1 px anti-aliased edge; specks and pin-holes are removed.
+  - **404 means the image_id is no longer cached: call prepare again.**
+- `POST /api/matting` (multipart `image`; optional form fields `soft`, `clean`, `use_alpha`) returns `{mask, source, ms}`.
+  - If the upload is a PNG with a real alpha channel and `use_alpha` is true (default), that alpha is returned
+    (`source:"alpha"`).
+- `POST /api/generate` returns `{images:[{image, mask?, seed}], quality, model, prompt_used, width, height, steps,
+  seconds, per_image_seconds, queue_seconds}`.
+  - Sizes are clamped to 512..1536. `count` is 1..6. Images use seeds `seed+i`.
+  - `negative` is ignored: both models are guidance-distilled.
+  - `cutout:true`:
+    - adds an "isolated on plain white" prompt template;
+    - in fast mode, also starts from a noise latent nudged towards white in a smooth bowl shape (0 in the
+      centre, rising towards the edges). SDXL-Lightning ignores "white background" otherwise. The bowl strength
+      (0.06) was tuned on 12 Christmas subjects × 7 styles: weaker lets a quarter of the subjects touch the
+      frame, stronger (or an elliptical surround) paints round "medallion" backdrops, a uniform nudge washes
+      the colours out;
+    - returns a BiRefNet `mask`.
+  - Generations run one at a time; concurrent requests queue (`queue_seconds` says how long this one waited).
+- Projects:
+  - `GET /api/projects` returns `[{name, updatedAt (ms), size}]`.
+  - `GET|PUT|DELETE /api/projects/{name}`. The body is the `.xmascard` zip.
+  - `GET /api/projects/{name}/thumbnail` reads `assets/thumbnail.png`.
+  - PUT streams to a temporary file, checks that it is a zip containing `project.json` with no unsafe paths, and
+    keeps the previous version in `projects/.backups/`. DELETE moves the file to `projects/.trash/`, which keeps
+    the newest 40 entries for 30 days.
+  - Names are 1-120 characters; Windows-reserved names and path characters are rejected.
+- `GET /api/references` returns `{categories:[{slug, title, notes_md, images:[{file, url, title, description,
+  license, author, source_page, subtopic}]}]}`, read from `references/*/manifest.json` and `NOTES.md`.
+  - `url` is `/api/references/files/<cat>/<file>`, which works through the Vite `/api` proxy.
+  - `/references/<cat>/<file>` serves the same files.
+- `POST /api/models/unload` drops every model from VRAM and RAM.
+
+## VRAM / RAM strategy (RTX 3080 10 GB, 32 GB RAM)
+
+- On Windows the driver silently spills to shared memory when VRAM runs out, which is 10 to 50 times slower.
+  To prevent that:
+  - PyTorch is capped at 9 GB, so it raises OOM (HTTP 503) instead of spilling.
+  - `ai/vram.py` budgets ahead of time with `torch.cuda.mem_get_info`.
+- Models load lazily. They are parked on the CPU by priority and least-recent use: generators first,
+  SAM 2.1 last.
+- SAM 2.1 (0.4 GB) and BiRefNet (0.43 GB) stay resident and are warmed up at start.
+- Generators keep a CPU "shadow" copy (`ai/offload.py`), so parking them is free and loading them back is a
+  single copy.
+- A request whose model does not fit waits, up to 90 s, for other requests' models to finish rather than
+  overcommitting. Loading a model into RAM does not block other requests, and neither does copying a model
+  to the GPU (state `moving`: its VRAM is reserved up front, the copy runs outside the manager lock).
+- Clicks, prepares and matting run on a high-priority CUDA stream (`vram.interactive()`), so their kernels
+  overtake a running generation's instead of queueing behind ~2-5 s of denoising work. torchvision's
+  `deform_conv2d` CUDA kernel ignores the current stream (it gave NaN mattes there), so BiRefNet uses a
+  pure-PyTorch DCNv2 on that stream (max error vs torchvision 1e-5 fp32; mattes identical to ±0.04/255).
+- FLUX's 3.6 GB text encoder needs the GPU only for prompts that are not cached. If it does not fit next to
+  the transformer it is streamed one decoder layer at a time (peak +1.0 GB instead of +3.6 GB, encode 1.0 s
+  instead of 0.6 s, bit-identical embeddings), so SAM and BiRefNet are not evicted for it.
+- RAM budget is 55 % of system RAM, and generators are dropped when free system RAM falls below
+  max(3 GB, 10 %). SDXL-Lightning takes about 7 GB of RAM and FLUX.2 klein about 7.2 GB.
+
+## Measured (RTX 3080 10 GB, desktop and browser on the same GPU)
+
+All times were measured through HTTP, including PNG encoding. Photos are 1.2-2.7 MP.
+
+| Step | Time |
+|---|---|
+| prepare (SAM 2.1 embedding) | 130-480 ms (cached: 1-25 ms) |
+| click (3 candidate masks) | 75-95 ms; follow-up clicks with a negative point: 25-55 ms |
+| box | 30-55 ms |
+| text (Grounding DINO + SAM) | 280-330 ms (first ever: ~2 s, includes loading Grounding DINO) |
+| matting (BiRefNet + refine) | 175-220 ms total, 110-120 ms inference |
+| generate fast 1024² | 1.5-1.8 s per image (cut-out mask included); count=2: 3.1 s; first request ~7 s (RAM preloaded) to ~15 s (from disk) |
+| generate quality 1024² | 4.3-4.5 s per image; count=2: 8.2 s; first request ~33 s while loading |
+
+While generations alternate fast/quality (`stress.py --rounds 3`, warm): click median 213 ms, p95 771 ms,
+max 1.0 s; matting median 1.6 s, max 2.6 s; health median 3 ms; no errors. Before the interactive stream and
+the streamed text encoder: click p95 4.5 s, max 9 s.
+
+VRAM (allocated by PyTorch):
+
+| State | VRAM |
+|---|---|
+| Idle | 0.9 GB |
+| Fast mode active | 5.9 GB, peak 7.4 GB |
+| Quality mode active | 3.9 GB, peak 7.9 GB |
+| Cap | 9.0 GB |

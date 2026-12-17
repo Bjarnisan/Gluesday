@@ -1,20 +1,363 @@
-/** Top menu bar (File / Edit / Style / AI / View / Help). OWNER: UI theme agent. PLACEHOLDER. */
+/**
+ * Top menu bar (File / Edit / Style / AI / View / Help): a strip of paper across the top with the
+ * cut-out logo, handwritten menu labels that open notepad drop-downs, the editable project name
+ * (name tag + unsaved marker) and quick buttons. Also installs the Ctrl accelerators.
+ * OWNER: UI theme agent.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from '../../state/store';
-import { Button, CutoutTitle } from '../kit';
+import { CutoutTitle, IconButton, PaperSheet } from '../kit';
+import { STYLES } from '../../model/styles';
+import { UI_THEMES } from '../theme/themes';
+import { useUiTheme } from '../theme/useUiTheme';
+import { NotepadMenu, type MenuItem } from './NotepadMenu';
+import { useMenuUi } from './menuStore';
+import * as A from './actions';
+import { AiStatusDialog } from '../dialogs/AiStatusDialog';
+import './menus.css';
+
+/** Top menus; `code` is the Alt+letter mnemonic (by key position, so it works on any layout). */
+const MENUS = [
+  { id: 'file', label: 'File', code: 'KeyF' },
+  { id: 'edit', label: 'Edit', code: 'KeyE' },
+  { id: 'style', label: 'Style', code: 'KeyS' },
+  { id: 'ai', label: 'AI', code: 'KeyA' },
+  { id: 'view', label: 'View', code: 'KeyV' },
+  { id: 'help', label: 'Help', code: 'KeyH' },
+] as const;
+
+function useMenuItems(id: string): MenuItem[] {
+  const canUndo = useStore((s) => s.past.length > 0);
+  const canRedo = useStore((s) => s.future.length > 0);
+  const undoLabel = useStore((s) => s.past[s.past.length - 1]?.label);
+  const redoLabel = useStore((s) => s.future[0]?.label);
+  const selCount = useStore((s) => s.selection.length);
+  const layerCount = useStore((s) => s.project.layers.length);
+  const styleId = useStore((s) => s.project.styleId);
+  const themeId = useStore((s) => s.ui.theme);
+  const cutLines = useStore((s) => s.ui.showCutLines);
+  switch (id) {
+    case 'file':
+      return [
+        { id: 'new', label: 'New card…', icon: 'file', accel: 'Ctrl+Alt+N', action: A.newProject },
+        { id: 'open', label: 'Open…', icon: 'open', accel: 'Ctrl+O', action: A.openProjectDialog, hint: 'Open a card saved in the projects folder' },
+        { id: 'sep1', label: '', separator: true },
+        { id: 'save', label: 'Save', icon: 'save', accel: 'Ctrl+S', action: () => void A.save(), hint: 'Keeps the card with all photos, cut-outs and references' },
+        { id: 'saveas', label: 'Save as…', icon: 'duplicate', accel: 'Ctrl+Shift+S', action: A.saveAs },
+        { id: 'sep2', label: '', separator: true },
+        { id: 'download', label: 'Download project file', icon: 'download', action: () => void A.downloadProject(), hint: 'Save a .xmascard file (project + photos + references) anywhere you like' },
+        { id: 'openfile', label: 'Open project file…', icon: 'upload', accel: 'Ctrl+Shift+O', action: () => void A.openProjectFromFile(), hint: 'Open a .xmascard file from your computer' },
+        { id: 'sep3', label: '', separator: true },
+        { id: 'import', label: 'Import photos…', icon: 'image', accel: 'Ctrl+I', action: () => void A.importPhotos() },
+        { id: 'export', label: 'Export image…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage },
+      ];
+    case 'edit':
+      return [
+        { id: 'undo', label: canUndo && undoLabel ? `Undo ${undoLabel.toLowerCase()}` : 'Undo', icon: 'undo', accel: 'Ctrl+Z', action: A.undo, disabled: !canUndo },
+        { id: 'redo', label: canRedo && redoLabel ? `Redo ${redoLabel.toLowerCase()}` : 'Redo', icon: 'redo', accel: 'Ctrl+Y', action: A.redo, disabled: !canRedo },
+        { id: 'sep1', label: '', separator: true },
+        // (these keys are handled by the viewport shortcuts; the menu only labels them)
+        { id: 'dup', label: 'Duplicate', icon: 'duplicate', accel: 'Ctrl+D', action: A.duplicateSelection, disabled: selCount === 0 },
+        { id: 'del', label: 'Delete', icon: 'trash', accel: 'Del', action: A.deleteSelection, disabled: selCount === 0 },
+        { id: 'sep2', label: '', separator: true },
+        { id: 'all', label: 'Select all', icon: 'select', accel: 'Ctrl+A', action: A.selectAll, disabled: layerCount === 0 },
+        { id: 'none', label: 'Select none', icon: 'close', accel: 'Esc', action: A.selectNone, disabled: selCount === 0 },
+      ];
+    case 'style':
+      return [
+        { id: 'h', label: 'Card style — switch any time', heading: true },
+        ...STYLES.map(
+          (s): MenuItem => ({
+            id: `style-${s.id}`,
+            label: s.name,
+            description: s.description,
+            checked: s.id === styleId,
+            radio: true,
+            swatches: s.palette,
+            action: () => A.applyProjectStyle(s.id),
+          }),
+        ),
+        { id: 'sep', label: '', separator: true },
+        // the app's own look, inline (a submenu off a full-width row has nowhere good to open)
+        { id: 'h2', label: 'App look (UI theme) — menus & panels only', heading: true },
+        ...UI_THEMES.map(
+          (t): MenuItem => ({
+            id: `theme-${t.id}`,
+            label: t.name,
+            description: t.description,
+            compact: true,
+            checked: t.id === themeId,
+            radio: true,
+            swatches: [t.colors.panel, t.colors.accent, t.colors.accent2, t.colors.desk],
+            action: () => A.setTheme(t.id),
+          }),
+        ),
+      ];
+    case 'ai':
+      return [
+        { id: 'cut', label: 'Cut out a photo…', icon: 'scissors', description: 'AI selection on the cutting mat', action: () => void A.cutOutPhoto() },
+        { id: 'gen', label: 'Generate asset…', icon: 'magic', description: 'Make a new picture with the local AI', action: () => void A.generateAsset() },
+        { id: 'sep', label: '', separator: true },
+        { id: 'status', label: 'AI server status', icon: 'gear', action: A.aiStatus },
+      ];
+    case 'view':
+      return [
+        { id: 'zin', label: 'Zoom in', icon: 'zoom-in', accel: 'Ctrl++', action: () => A.zoomBy(1.25) },
+        { id: 'zout', label: 'Zoom out', icon: 'zoom-out', accel: 'Ctrl+−', action: () => A.zoomBy(0.8) },
+        { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: A.zoomFit },
+        { id: 'z100', label: 'Actual pixels (100%)', icon: 'image', accel: 'Ctrl+1', action: A.zoomActual },
+        { id: 'zprint', label: 'Print size', icon: 'file', action: A.zoomPrintSize, hint: 'About the size the card will be printed' },
+        { id: 'sep', label: '', separator: true },
+        { id: 'cutlines', label: 'Show cut lines', checked: cutLines, action: A.toggleCutLines },
+      ];
+    case 'help':
+      return [
+        { id: 'refs', label: 'Reference library', icon: 'book', action: A.openReferences, description: 'Photos of real cuts, glue and paper' },
+        { id: 'about', label: 'How to & about', icon: 'help', action: A.about },
+      ];
+  }
+  return [];
+}
+
+function TopMenu(props: { id: string; label: string; open: boolean; onOpen: (id: string | null, kb?: boolean) => void; kb: boolean; onSideways: (d: -1 | 1) => void }) {
+  const items = useMenuItems(props.id);
+  return (
+    <div className={`pk-topmenu ${props.open ? 'is-open' : ''}`}>
+      <button
+        type="button"
+        className="pk-topmenu-btn"
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={props.open}
+        data-menu={props.id}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          props.onOpen(props.open ? null : props.id);
+        }}
+        onPointerEnter={() => props.onOpen(props.id, false /* only switches when a menu is already open */)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            props.onOpen(props.id, true);
+          } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            e.preventDefault();
+            props.onSideways(e.key === 'ArrowRight' ? 1 : -1);
+          }
+        }}
+      >
+        <span className="pk-mn">{props.label[0]}</span>
+        {props.label.slice(1)}
+      </button>
+      {props.open && <NotepadMenu items={items} seed={props.id} onClose={() => props.onOpen(null)} autoFocus={props.kb} onSideways={props.onSideways} className="pk-dropdown" wide={props.id === 'style'} />}
+    </div>
+  );
+}
+
+function ProjectName() {
+  const name = useStore((s) => s.project.name);
+  const dirty = useStore((s) => s.dirty);
+  const savedName = useStore((s) => s.savedName);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (editing) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [editing]);
+  const commit = () => {
+    const v = draft.trim();
+    setEditing(false);
+    if (v && v !== name) useStore.getState().updateProject((d) => void (d.name = v), { label: 'Rename card' });
+  };
+  return (
+    <div className="pk-projname">
+      {editing ? (
+        <input
+          ref={inputRef}
+          className="pk-projname-input"
+          value={draft}
+          maxLength={80}
+          aria-label="Card name"
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit();
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              setEditing(false);
+            }
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          className="pk-projname-tag"
+          title={`Click to rename${savedName ? `\nSaved as “${savedName}”` : '\nNot saved yet'}`}
+          onClick={() => {
+            setDraft(name);
+            setEditing(true);
+          }}
+        >
+          <span className="pk-projname-hole" aria-hidden />
+          <span className="pk-projname-text">{name}</span>
+        </button>
+      )}
+      {dirty ? (
+        <span className="pk-unsaved" title="Unsaved changes — Ctrl+S to save">
+          unsaved
+        </span>
+      ) : savedName ? (
+        <span className="pk-saved" title={`Saved as “${savedName}”`}>
+          saved
+        </span>
+      ) : null}
+    </div>
+  );
+}
 
 export function MenuBar() {
-  const openDialog = useStore((s) => s.openDialog);
-  const undo = useStore((s) => s.undo);
-  const redo = useStore((s) => s.redo);
+  const theme = useUiTheme();
+  const openMenu = useMenuUi((s) => s.openMenu);
+  const setOpenMenu = useMenuUi((s) => s.setOpenMenu);
+  const local = useMenuUi((s) => s.local);
+  const [kb, setKb] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  const canUndo = useStore((s) => s.past.length > 0);
+  const canRedo = useStore((s) => s.future.length > 0);
+
+  // accelerators
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      A.handleAccelerator(e);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // keyboard entry to the menus (as in desktop apps): F10 or tapping Alt alone opens File (again:
+  // closes), Alt+F / E / S / A / V / H opens that menu. Mnemonics are underlined while Alt is held.
+  const [altHeld, setAltHeld] = useState(false);
+  useEffect(() => {
+    let armed = false;
+    const modal = () => useStore.getState().ui.dialog != null || useMenuUi.getState().local != null;
+    const openKb = (id: string) => {
+      const ui = useMenuUi.getState();
+      setKb(true);
+      ui.setOpenMenu(ui.openMenu === id ? null : id);
+      if (ui.openMenu === id) (barRef.current?.querySelector(`[data-menu="${id}"]`) as HTMLElement | null)?.focus();
+    };
+    const down = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') {
+        armed = !e.repeat && !e.ctrlKey && !e.shiftKey && !e.metaKey;
+        if (!e.ctrlKey && !e.metaKey && !modal()) setAltHeld(true);
+        return;
+      }
+      armed = false;
+      if (e.defaultPrevented || modal() || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key === 'F10' && !e.altKey) {
+        e.preventDefault();
+        openKb(useMenuUi.getState().openMenu ?? 'file');
+        return;
+      }
+      if (e.altKey) {
+        const m = MENUS.find((x) => x.code === e.code);
+        if (m) {
+          e.preventDefault();
+          setAltHeld(false);
+          openKb(m.id);
+        }
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key !== 'Alt') return;
+      setAltHeld(false);
+      if (armed && !modal()) {
+        e.preventDefault();
+        openKb(useMenuUi.getState().openMenu ?? 'file');
+      }
+      armed = false;
+    };
+    const cancel = () => {
+      armed = false;
+      setAltHeld(false);
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('pointerdown', cancel, true);
+    window.addEventListener('blur', cancel);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('pointerdown', cancel, true);
+      window.removeEventListener('blur', cancel);
+    };
+  }, []);
+
+  // close menus on outside click / blur
+  useEffect(() => {
+    if (!openMenu) return;
+    const off = (e: PointerEvent) => {
+      if (barRef.current && !barRef.current.contains(e.target as Node)) setOpenMenu(null);
+    };
+    const blur = () => setOpenMenu(null);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenMenu(null);
+        (barRef.current?.querySelector(`[data-menu="${openMenu}"]`) as HTMLElement | null)?.focus();
+      }
+    };
+    window.addEventListener('pointerdown', off, true);
+    window.addEventListener('blur', blur);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('pointerdown', off, true);
+      window.removeEventListener('blur', blur);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [openMenu, setOpenMenu]);
+
+  const onOpen = (id: string | null, keyboard?: boolean) => {
+    if (keyboard === false) {
+      // hover: only switch between menus while one is open
+      if (openMenu && id && id !== openMenu) setOpenMenu(id);
+      return;
+    }
+    setKb(!!keyboard);
+    setOpenMenu(id);
+  };
+  const sideways = (d: -1 | 1) => {
+    const i = MENUS.findIndex((m) => m.id === openMenu);
+    const next = MENUS[(i + d + MENUS.length) % MENUS.length].id;
+    setKb(true);
+    setOpenMenu(next);
+    (barRef.current?.querySelector(`[data-menu="${next}"]`) as HTMLElement | null)?.focus();
+  };
+
   return (
-    <div className="menubar">
-      <CutoutTitle text="Cut & Paste Christmas" size={22} />
-      <Button onClick={() => openDialog('new-project')}>New</Button>
-      <Button onClick={() => openDialog('cutting-mat')}>Cut out a photo</Button>
-      <Button onClick={() => openDialog('generate')}>AI asset</Button>
-      <Button onClick={undo}>Undo</Button>
-      <Button onClick={redo}>Redo</Button>
-      <Button onClick={() => openDialog('export')}>Export</Button>
+    <div className={`menubar pk-menubar ${altHeld ? 'show-mn' : ''}`} ref={barRef}>
+      <PaperSheet seed="menubar-strip" edges={['straight', 'straight', 'torn', 'straight']} color={theme.colors.panel} amp={3} shadow />
+      <div className="pk-logo" title="Cut & Paste Christmas">
+        <CutoutTitle text="Cut & Paste Christmas" size={19} />
+      </div>
+      <nav className="pk-topmenus" role="menubar" aria-label="Main menu">
+        {MENUS.map((m) => (
+          <TopMenu key={m.id} id={m.id} label={m.label} open={openMenu === m.id} onOpen={onOpen} kb={kb} onSideways={sideways} />
+        ))}
+      </nav>
+      <div className="pk-menubar-spacer" />
+      <ProjectName />
+      <div className="pk-quick">
+        <IconButton icon="undo" label="Undo (Ctrl+Z)" size="sm" onClick={A.undo} disabled={!canUndo} />
+        <IconButton icon="redo" label="Redo (Ctrl+Y)" size="sm" onClick={A.redo} disabled={!canRedo} />
+        <IconButton icon="save" label="Save (Ctrl+S)" size="sm" onClick={() => void A.save()} />
+        <IconButton icon="export" label="Export image (Ctrl+E)" size="sm" onClick={A.exportImage} />
+      </div>
+      {local === 'ai-status' && createPortal(<AiStatusDialog />, document.body)}
     </div>
   );
 }

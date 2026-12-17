@@ -1,0 +1,462 @@
+[
+    {
+        "file":  "ransom-note__magazine-alphabet-chips-on-white__flickr.jpg",
+        "subtopic":  "ransom-note",
+        "title":  "Free Alphabet Collage Sheet",
+        "description":  "Scanned sheet of A-Z letters cut from magazines, glued on white. Chips are mostly rectangles/trapezoids (4 straight scissor cuts), sides rarely parallel (1-6 deg off), corners sharp. Margin around the glyph varies a lot (0.5 mm up to 15+ mm), the chip often carries a photo/colour field (see Q on food photo, V on glass photo). Chip aspect follows the glyph (tall J chip). Halftone and paper grain visible on chips; flat scan = no shadows. Good template for chip-shape generator and margin distribution.",
+        "source_page":  "https://www.flickr.com/photos/heathergreen/51854311028/",
+        "image_url":  "https://live.staticflickr.com/65535/51854311028_74384822d2_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "Heather Green Designs"
+    },
+    {
+        "file":  "ransom-note__alphabet-chips-varied-fonts__commons.jpg",
+        "subtopic":  "ransom-note",
+        "title":  "Alphabet ransom note style.jpg",
+        "description":  "Photographed magazine-letter alphabet. Every letter a different face/weight/case (outline A, slab h, stencil-ish D, halftone-dotted W, distressed Y). Chip backgrounds: solid ink colours, white page, halftone tints, watercolour images. Chips slightly rotated (+-3..8 deg), vertical jitter of baselines, chip sizes 0.6x-1.6x of average. Thin chips glued flat: almost no shadow, just a hairline darker edge. Excellent reference for per-letter colour/font randomisation rules.",
+        "source_page":  "https://commons.wikimedia.org/wiki/File:Alphabet_ransom_note_style.jpg",
+        "image_url":  "https://upload.wikimedia.org/wikipedia/commons/9/90/Alphabet_ransom_note_style.jpg?utm_source=commons.wikimedia.org\u0026utm_campaign=imageinfo\u0026utm_content=thumbnail_unscaled",
+        "license":  "CC BY-SA 4.0",
+        "author":  "Mushushu"
+    },
+    {
+        "file":  "ransom-note__newspaper-letters-cut-and-torn-chips__flickr.jpg",
+        "subtopic":  "ransom-note",
+        "title":  "Strike fear into the hearts of men",
+        "description":  "Physical ransom note made of newsprint headline letters on white card hanging from a clothes peg. Mix of scissor-cut and roughly torn chips; torn chips show a soft fibrous white edge and irregular outline, cut chips straight. Chips overlap each other (stacking order visible), some lift at corners and cast tiny shadows. Newsprint is grey/yellowish with show-through of type from the reverse side. Red/blue spot-colour headline letters mixed with black.",
+        "source_page":  "https://www.flickr.com/photos/quinnanya/5788263815/",
+        "image_url":  "https://live.staticflickr.com/2367/5788263815_3168dea56d_b.jpg",
+        "license":  "CC BY-SA 2.0",
+        "author":  "quinn.anya"
+    },
+    {
+        "file":  "ransom-note__magazine-collage-card-silhouette-chips__flickr.jpg",
+        "subtopic":  "ransom-note",
+        "title":  "Dear Nina",
+        "description":  "Greeting-card collage message cut from glossy magazines on black. Shows the full range of chip strategies: tight silhouette cut around a glyph (A, N), rectangular chips with the glyph\u0027s background, rotated chips (+-20 deg), whole logos/badges cut as circles, and letters cut along an outline with 1-2 mm halo. Glossy chips show specular highlights; chip edges show a thin white paper core line where cut through printed coated stock.",
+        "source_page":  "https://www.flickr.com/photos/crateva/2541192938/",
+        "image_url":  "https://live.staticflickr.com/3186/2541192938_3c6f83b862_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "crateva"
+    },
+    {
+        "file":  "ransom-note__tiny-book-letter-chips-journal-page__flickr.jpg",
+        "subtopic":  "ransom-note",
+        "title":  "Letters",
+        "description":  "Art-journal page with small single-letter chips cut from book pages (cream stock, black serif), scattered at random rotations (+-30 deg, some upside down) plus one big Y chip. Chips are 6-15 mm, margins 1-3 mm, edges slightly wavy. Very light contact shadows (glued flat). Good for \u0027scattered letters\u0027 layout and scale of small chips vs. page.",
+        "source_page":  "https://www.flickr.com/photos/byzantiumbooks/52910536269/",
+        "image_url":  "https://live.staticflickr.com/65535/52910536269_06175d9e3d_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "byzantiumbooks"
+    },
+    {
+        "file":  "ransom-note__zine-photocopied-word-strips__flickr.jpg",
+        "subtopic":  "ransom-note",
+        "title":  "i just don\u0027t think I\u0027ll ever get over you",
+        "description":  "Photocopied punk/zine page: word strips cut from printed text pasted over a photocopied envelope image. Photocopy artefacts: chip outlines show as faint grey lines/shadows, toner speckle, blown-out whites, crushed blacks, text slightly ragged. Strips are long rectangles with uneven heights (word-level cutting rather than letter-level). Reference for a \u0027punk zine\u0027 post-process (1-bit-ish threshold + noise + edge lines).",
+        "source_page":  "https://www.flickr.com/photos/edna_million/13313680083/",
+        "image_url":  "https://live.staticflickr.com/3690/13313680083_57bd836109_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "Rust Belt Jessie"
+    },
+    {
+        "file":  "ransom-note__1616-title-page-pasted-letters-glue-halos__flickr.jpg",
+        "subtopic":  "ransom-note",
+        "title":  "Title page made from separate letters and portions of words pasted to a blank leaf",
+        "description":  "Historic (1616) title page reconstructed from individually pasted printed letters and word fragments. Each chip has a visible rectangular glue stain halo (yellow-brown, 1-4 mm larger than the chip) from aged paste; chip edges slightly lifted, baselines wander. Shows how ageing/glue discolouration reveals chip boundaries even when chips are white-on-white.",
+        "source_page":  "https://www.flickr.com/photos/58558794@N07/6630904507/",
+        "image_url":  "https://live.staticflickr.com/7034/6630904507_75414d9a1c_b.jpg",
+        "license":  "CC0 1.0",
+        "author":  "Provenance Online Project"
+    },
+    {
+        "file":  "ransom-note__1616-verso-glue-rectangles-showthrough__flickr.jpg",
+        "subtopic":  "ransom-note",
+        "title":  "Verso of a title page made from printed letters and portions of words pasted to a blank leaf",
+        "description":  "Reverse side of the same leaf: the pasted chips show through as darker/translucent rectangles (glue makes paper translucent), arranged in lines. Great reference for glue show-through and translucency maps on thin paper.",
+        "source_page":  "https://www.flickr.com/photos/58558794@N07/6630906879/",
+        "image_url":  "https://live.staticflickr.com/7144/6630906879_f70e74c872_b.jpg",
+        "license":  "CC0 1.0",
+        "author":  "Provenance Online Project"
+    },
+    {
+        "file":  "ransom-note__big-letters-cut-from-magazine-photos__flickr.jpg",
+        "subtopic":  "ransom-note",
+        "title":  "2010 July DIY Fest Magazine Cut-Out Letters",
+        "description":  "DIY FEST: big letters cut freehand out of magazine photographs (lizard skin, forest, diamonds, purple field), so the \u0027fill\u0027 of each letter is a photo texture. Hand-cut outlines: straight segments with small kinks, rounded S cut as polygon with visible facets, D counter cut out with slightly uneven width. Letter strokes vary 10-20% in width along their length. Scanned flat.",
+        "source_page":  "https://www.flickr.com/photos/annarborfreeskool/5100003621/",
+        "image_url":  "https://live.staticflickr.com/1205/5100003621_6b24539560_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "Ann Arbor Free Skool"
+    },
+    {
+        "file":  "hand-cut__freehand-scissor-letters-orange-paper__flickr.jpg",
+        "subtopic":  "hand-cut-construction-paper",
+        "title":  "Name in paper",
+        "description":  "\u0027ARTNOOSE\u0027 cut freehand with scissors from orange paper (no drawing). Low-skill look: O\u0027s are faceted polygons (8-12 straight snips), stroke widths vary 30-50%, letters lean in different directions, R built from separate pieces, serration at the bottom of the N from short repeated snips. Letters lie loose (not glued) on stool and chair: slight curl, soft shadows. Perfect reference for \u0027kid/beginner\u0027 skill level.",
+        "source_page":  "https://www.flickr.com/photos/artnoose/28704409672/",
+        "image_url":  "https://live.staticflickr.com/8826/28704409672_6200e39133_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "artnoose"
+    },
+    {
+        "file":  "hand-cut__letter-o-from-scissor-cut-teardrops__flickr.jpg",
+        "subtopic":  "hand-cut-construction-paper",
+        "title":  "color_paper_font_O",
+        "description":  "Letter O built from 14 scissor-cut teardrop shapes in blue/pink/yellow coloured construction paper. Shows the visible felt/fibre texture of construction paper, the slight colour variation, smooth but not perfect curves, and tiny white burr on some cut edges. Idea: a \u0027confetti/shape-built\u0027 cut-out font.",
+        "source_page":  "https://www.flickr.com/photos/chankdiesel/11205940486/",
+        "image_url":  "https://live.staticflickr.com/3777/11205940486_2d95651a33_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "chankdiesel"
+    },
+    {
+        "file":  "hand-cut__printed-letters-cut-out-xmas-card__flickr.jpg",
+        "subtopic":  "hand-cut-construction-paper",
+        "title":  "2010 Christmas Card Front",
+        "description":  "Christmas card: letters printed on brown ovals, cut out with scissors leaving a white paper rim (0.5-2 mm, uneven) and glued along a drawn string like a garland. Shows the typical \u0027printed then cut\u0027 artefact: white margin of the printing paper around the coloured shape, irregular because the scissors drift. Christmas context, garland arrangement with rotation following the string sag.",
+        "source_page":  "https://www.flickr.com/photos/frikitiki/5284082294/",
+        "image_url":  "https://live.staticflickr.com/5007/5284082294_276b7ac1d3_b.jpg",
+        "license":  "CC BY-ND 2.0",
+        "author":  "coconut wireless"
+    },
+    {
+        "file":  "hand-cut__merry-cut-from-patterned-paper-card__flickr.jpg",
+        "subtopic":  "hand-cut-construction-paper",
+        "title":  "Have yourself a Merry Christmas",
+        "description":  "Handmade Christmas card: \u0027MERRY\u0027 cut from red/white word-patterned paper, overlapping each other and a red grosgrain ribbon, held with brads. Letters slightly mis-sized and rotated, Y overlaps R. Shows per-letter overlap/stacking and how a printed pattern continues across letters cut from the same sheet. \u0027christmas\u0027 printed on vellum-like strip below.",
+        "source_page":  "https://www.flickr.com/photos/laurenmanning/1263263489/",
+        "image_url":  "https://live.staticflickr.com/1193/1263263489_944d586a5a_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "Lauren Manning"
+    },
+    {
+        "file":  "die-cut__patterned-sticker-letters-per-letter-color__flickr.jpg",
+        "subtopic":  "die-cut",
+        "title":  "alphabet fun",
+        "description":  "\u0027scrumDilly do\u0027 spelled with commercial die-cut patterned letters (gingham, dots, stripes, florals) in mixed colours and mixed upper/lower case on lined school paper. Direct reference for per-letter colour/pattern assignment and bouncy baseline (+-3 mm). Slight thickness, thin white core visible at edges.",
+        "source_page":  "https://www.flickr.com/photos/jek-a-go-go/3347644636/",
+        "image_url":  "https://live.staticflickr.com/3567/3347644636_c25d4c4f48_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "jessica wilson {jek in the box}"
+    },
+    {
+        "file":  "die-cut__bulletin-board-laminated-letters__flickr.jpg",
+        "subtopic":  "die-cut",
+        "title":  "Dog-Gone Good Reads",
+        "description":  "Classroom bulletin-board letters cut with an Ellison-type die from green paper and laminated: perfectly consistent rounded sans letterforms, then trimmed around by scissors leaving a 1-3 mm clear laminate border that catches specular highlights. Glossy reflections vary per letter because sheets are not flat.",
+        "source_page":  "https://www.flickr.com/photos/vblibrary/4460605526/",
+        "image_url":  "https://live.staticflickr.com/4010/4460605526_e269ec1ff0_c.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "Enokson"
+    },
+    {
+        "file":  "die-cut__bulletin-letters-cut-with-outline-margin__flickr.jpg",
+        "subtopic":  "die-cut",
+        "title":  "Bulletin Board (retro):  Quench Your Thirst for Knowledge_",
+        "description":  "\u0027QUENCH YOUR THIRST FOR KNOWLEDGE\u0027 printed outline letters cut out with a contoured offset margin (white keyline + orange outer band, 3-8 mm) - the classic \u0027sticker cut\u0027 or \u0027cut around with a border\u0027 look. Laminate glare, slight waviness/curl of the big laminated strips, pieces overlapping.",
+        "source_page":  "https://www.flickr.com/photos/vblibrary/4427820302/",
+        "image_url":  "https://live.staticflickr.com/2766/4427820302_7d19579bac_c.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "Enokson"
+    },
+    {
+        "file":  "banner__pennant-bunting-glitter-letters__flickr.jpg",
+        "subtopic":  "banner-bunting",
+        "title":  "Pennant Banner",
+        "description":  "Handmade pennant banner \u0027LORELEI\u0027: triangles of patterned papers with rick-rack/pom-pom trims, silver glitter cardstock letters glued on, threaded on ribbon. Triangles hang at different angles following the catenary of the ribbon (tilt +-10-15 deg), letters centred in upper half. Reference for a MERRY CHRISTMAS garland layout tool.",
+        "source_page":  "https://www.flickr.com/photos/alannageorge/2628986528/",
+        "image_url":  "https://live.staticflickr.com/3279/2628986528_36bba93448_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "Alanna George"
+    },
+    {
+        "file":  "stencil-knife__laser-cut-letter-stencil-bridges__flickr.jpg",
+        "subtopic":  "stencil-die-cut",
+        "title":  "laser cut letter finished",
+        "description":  "Laser-cut letter in yellow paper on blue: all words are connected to the frame (stencil logic: counters and baseline bridged), joined via bars along the baseline (the whole text is one connected sheet). Shows which counters drop out and how bridges/ties keep islands attached. Slight scorch line on edges; offcut letter strip visible top-left.",
+        "source_page":  "https://www.flickr.com/photos/pdinnen/5093351303/",
+        "image_url":  "https://live.staticflickr.com/4085/5093351303_2671b0d0dc_b.jpg",
+        "license":  "CC BY-SA 2.0",
+        "author":  "pdinnen"
+    },
+    {
+        "file":  "stencil-knife__laser-cut-letter-closeup-scorched-edge__flickr.jpg",
+        "subtopic":  "stencil-die-cut",
+        "title":  "laser cut letter close-up",
+        "description":  "Close-up of the laser-cut letter: thin brown scorched rim (~0.1-0.3 mm) on every edge of the yellow paper, tiny tabs/nicks where the cut started, shallow shadow on blue backing because the paper floats ~1 mm above. Use for \u0027laser/plotter\u0027 cut style (perfect geometry + dark rim).",
+        "source_page":  "https://www.flickr.com/photos/pdinnen/5093954974/",
+        "image_url":  "https://live.staticflickr.com/4147/5093954974_c7976b9daf_b.jpg",
+        "license":  "CC BY-SA 2.0",
+        "author":  "pdinnen"
+    },
+    {
+        "file":  "stencil-knife__plastic-lettering-stencil-bridges__flickr.jpg",
+        "subtopic":  "stencil-die-cut",
+        "title":  "stencil alphabet",
+        "description":  "Plastic lettering stencils (yellow over blue): typical stencil letterforms with bridges in A, B, D, O, P, Q, R, 0, 8; bridges cut straight across the thinnest part of the stroke, width ~ 1/4-1/3 of stroke width. Reference for an auto-bridging \u0027stencil\u0027 font mode.",
+        "source_page":  "https://www.flickr.com/photos/ke4/325388823/",
+        "image_url":  "https://live.staticflickr.com/140/325388823_d6e92073f0_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "stupid is the new clever"
+    },
+    {
+        "file":  "stencil-knife__hand-knife-cut-card-backlit__flickr.jpg",
+        "subtopic":  "stencil-die-cut",
+        "title":  "Flash Flash, Car Crash",
+        "description":  "Hand knife-cut letters through thick black card/board, backlit (lantern). Shows hand-cut imperfections in negative (window) letters: corners overcut or rounded, straight strokes slightly bowed, S as polygon, visible wall thickness of the board when viewed off-axis, light falloff on the cut walls.",
+        "source_page":  "https://www.flickr.com/photos/hiimniko/3930485150/",
+        "image_url":  "https://live.staticflickr.com/3443/3930485150_b6cb0724f3_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "hiimniko"
+    },
+    {
+        "file":  "popup-3d__make-things-cut-and-fold-letters__flickr.jpg",
+        "subtopic":  "3d-folded-layered",
+        "title":  "Make things",
+        "description":  "\u0027MAKE THINGS\u0027 knife-cut on grid paper and folded up 90 deg along the baseline so letters stand; the holes they leave expose the dark green cutting mat. Long cast shadows, crisp knife edges, letters slightly bent. Reference for pop-up/cut-and-fold letters (negative hole + standing positive).",
+        "source_page":  "https://www.flickr.com/photos/mysight/4341233539/",
+        "image_url":  "https://live.staticflickr.com/2715/4341233539_d91fac09cd_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "Inkysloth"
+    },
+    {
+        "file":  "popup-3d__future-pop-up-letters-long-shadows__flickr.jpg",
+        "subtopic":  "3d-folded-layered",
+        "title":  "The Future",
+        "description":  "\u0027FUTURE\u0027 cut from white card and folded up from the sheet (hinged at the base): strong directional shadows on the sheet, the cut-out slots visible at each letter base, white card edges catch light. Shows paper thickness at the edges and slight warping of tall strokes.",
+        "source_page":  "https://www.flickr.com/photos/bjornmeansbear/723987842/",
+        "image_url":  "https://live.staticflickr.com/1100/723987842_c8599d2e98_b.jpg",
+        "license":  "CC BY-SA 2.0",
+        "author":  "bjornmeansbear"
+    },
+    {
+        "file":  "popup-3d__young-vic-popup-card-stepped-layers__flickr.jpg",
+        "subtopic":  "3d-folded-layered",
+        "title":  "Young Vic Card",
+        "description":  "Pop-up card: stepped concentric layers (6-7 parallel folds) plus a pop-up \u0027N\u0027 and cut-out letters Y,O,U,V,I,C punched through the card. Shows layered step shading (each step 3-4 mm), negative letters cut through card showing the background, slight edge roughness.",
+        "source_page":  "https://www.flickr.com/photos/popupology/5899758905/",
+        "image_url":  "https://live.staticflickr.com/6033/5899758905_3b9cb425c3_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "elod beregszaszi"
+    },
+    {
+        "file":  "folded__typefold-a-cut-and-fold-letter__flickr.jpg",
+        "subtopic":  "3d-folded-layered",
+        "title":  "typefold-a",
+        "description":  "Letter \u0027a\u0027 made by cutting and folding a single small white card (kirigami): bowl formed by 3 concentric folded bands stepping back. Shows the soft shadow gradients inside the folds, slightly fuzzy blade edges, and card thickness ~0.3 mm.",
+        "source_page":  "https://www.flickr.com/photos/popupology/5317299050/",
+        "image_url":  "https://live.staticflickr.com/5283/5317299050_67ae804ce3_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "elod beregszaszi"
+    },
+    {
+        "file":  "folded__kirigami-four-as-with-shadows__flickr.jpg",
+        "subtopic":  "3d-folded-layered",
+        "title":  "Four A\u0027s - paper",
+        "description":  "Four \u0027A\u0027s cut out of lime paper and folded outward so a dark textured backing shows through the holes; the folded letters stand off the surface and cast offset shadows. Excellent 2.5D reference: hole + flap + shadow + backing texture.",
+        "source_page":  "https://www.flickr.com/photos/sharonpazner/2052830316/",
+        "image_url":  "https://live.staticflickr.com/2044/2052830316_5c491d31dd_b.jpg",
+        "license":  "CC BY-NC 2.0",
+        "author":  "Sharon Pazner"
+    },
+    {
+        "file":  "folded__flap-folded-letters-typocraft__flickr.jpg",
+        "subtopic":  "3d-folded-layered",
+        "title":  "Typocraft #paper #typography",
+        "description":  "Lettering made from grey-blue paper rectangles whose corners are folded up into triangular flaps, so the letter is read from the flap/shadow pattern. Low resolution (612 px) but a nice idea for a \u0027folded\u0027 font: each glyph = rectangle + folded triangles with dark shadow wedges.",
+        "source_page":  "https://www.flickr.com/photos/loveleft/8643576160/",
+        "image_url":  "https://live.staticflickr.com/8260/8643576160_113891d669_z.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "yeswekern"
+    },
+    {
+        "file":  "folded__kraft-paper-z-folded-torn-edges__flickr.jpg",
+        "subtopic":  "3d-folded-layered",
+        "title":  "Briarwood_Z",
+        "description":  "Letter Z made from a single kraft-paper strip folded twice (2 creases) with torn ends: shows rounded crease highlight, torn edge with lighter fibrous rim, gentle curl of the planes.",
+        "source_page":  "https://www.flickr.com/photos/chankdiesel/6507008831/",
+        "image_url":  "https://live.staticflickr.com/7027/6507008831_0c3505734b_b.jpg",
+        "license":  "CC BY-NC 2.0",
+        "author":  "chankdiesel"
+    },
+    {
+        "file":  "folded__kraft-paper-folded-alphabet__flickr.jpg",
+        "subtopic":  "3d-folded-layered",
+        "title":  "Briarwood_Alphabet",
+        "description":  "Complete A-Z made of folded, bent, crumpled and torn kraft paper (Briarwood alphabet): strips bent into C/D/Q loops, box-folded E/G/S, crumpled ball O with torn hole. A whole \u0027folded paper\u0027 alphabet idea in one image - every glyph uses a different paper manipulation.",
+        "source_page":  "https://www.flickr.com/photos/chankdiesel/6507061177/",
+        "image_url":  "https://live.staticflickr.com/7001/6507061177_583056f3e9_b.jpg",
+        "license":  "CC BY-NC 2.0",
+        "author":  "chankdiesel"
+    },
+    {
+        "file":  "folded__white-paper-w-accordion-fold__flickr.jpg",
+        "subtopic":  "3d-folded-layered",
+        "title":  "whiteonwhite_W",
+        "description":  "\u0027W\u0027 made from one white strip accordion-folded (3 creases). Shows how sharp creases create alternating light/shadow facets, warm bounce light inside valleys and the cast shadow offset on the wall.",
+        "source_page":  "https://www.flickr.com/photos/chankdiesel/11205895854/",
+        "image_url":  "https://live.staticflickr.com/5543/11205895854_15ee124248_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "chankdiesel"
+    },
+    {
+        "file":  "3d-papercraft__patterned-box-letters-closeup__flickr.jpg",
+        "subtopic":  "3d-folded-layered",
+        "title":  "Paper alphabet. 3d letters to cut out and make. Available to download from the Brother International Creative Center (link in the profile) #papertoy #papercraft #download #fromTheArchives",
+        "description":  "Close-up of 3D box letters built from printed patterned card (papercraft templates): visible seam/fold lines, tiny white edges where the print is cut, slightly rounded corners where card is folded, side walls darker. Each letter different colour + pattern - matches per-letter colour feature.",
+        "source_page":  "https://www.flickr.com/photos/robives/46966826672/",
+        "image_url":  "https://live.staticflickr.com/7838/46966826672_6068461227_z.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "robives"
+    },
+    {
+        "file":  "paper-strip__ampersand-folded-strip__flickr.jpg",
+        "subtopic":  "origami-paper-strip",
+        "title":  "Ampersand (CLU)",
+        "description":  "Ampersand formed from one narrow cream paper strip, folded/twisted with a few creases, lying on white. Shows strip edge thickness, soft shadow under raised loops, and how a ribbon-like strip renders a script letter. Reference for a \u0027paper strip\u0027 font.",
+        "source_page":  "https://www.flickr.com/photos/kosmulski_origami/53201672006/",
+        "image_url":  "https://live.staticflickr.com/65535/53201672006_4139e90670_b.jpg",
+        "license":  "CC BY-NC 2.0",
+        "author":  "Michał Kosmulski"
+    },
+    {
+        "file":  "torn__torn-poster-strip-lost-my__flickr.jpg",
+        "subtopic":  "torn-paper-letters",
+        "title":  "I lost my __ (and don’t know where to find it)",
+        "description":  "Torn poster strip with \u0027I LOST MY\u0027 on a pole: top and bottom are ragged hand tears with a white fibrous band (1-3 mm) and fringe, paper wrinkles, tape layer. Shows typical torn word-strip used in collage/punk lettering.",
+        "source_page":  "https://www.flickr.com/photos/designwallah/52168821056/",
+        "image_url":  "https://live.staticflickr.com/65535/52168821056_af4bc5a065_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "designwallah"
+    },
+    {
+        "file":  "torn__torn-poster-letters-macro-fibres__flickr.jpg",
+        "subtopic":  "torn-paper-letters",
+        "title":  "מ - ח",
+        "description":  "Macro of layered torn posters with large black letters; torn edges cut through letters leaving partial glyphs; white feathered tear zones 1-5 mm with protruding fibres, halftone dots visible, layers peeling. Great for torn chip edges through printed letters.",
+        "source_page":  "https://www.flickr.com/photos/naama/21859324/",
+        "image_url":  "https://live.staticflickr.com/17/21859324_c53dfb625b_c.jpg",
+        "license":  "CC BY-SA 2.0",
+        "author":  "naama"
+    },
+    {
+        "file":  "torn__torn-billboard-letters-nc__flickr.jpg",
+        "subtopic":  "torn-paper-letters",
+        "title":  "torn billboard letters",
+        "description":  "Torn billboard: white letters \u0027N C\u0027 partially torn away - letter outlines are half crisp printed edge, half ragged tear with grey paper core showing; a peeled strip reveals red/yellow layer beneath. Shows how a printed letter looks when torn (mixed crisp + rough contour).",
+        "source_page":  "https://www.flickr.com/photos/healthserviceglasses/3337305225/",
+        "image_url":  "https://live.staticflickr.com/3565/3337305225_f7ed5c0d77_b.jpg",
+        "license":  "CC BY-SA 2.0",
+        "author":  "healthserviceglasses"
+    },
+    {
+        "file":  "torn__macro-torn-edge-through-printed-r__flickr.jpg",
+        "subtopic":  "torn-paper-letters",
+        "title":  "Still Life with Woodpecker paperback cover macro - torn",
+        "description":  "Macro of a torn paperback cover next to a printed \u0027R\u0027: the tear exposes a wide (2-5 mm) cream fibrous core band, fibres stick out ~0.5 mm, a few delaminated layers. Halftone rosettes visible in the letter. Ideal for shader parameters of torn letter chips.",
+        "source_page":  "https://www.flickr.com/photos/dominicotine/15905080951/",
+        "image_url":  "https://live.staticflickr.com/8674/15905080951_efe0ab44c5_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "Dominick Guzzo"
+    },
+    {
+        "file":  "hole-punch__confetti-dot-letters-create__flickr.jpg",
+        "subtopic":  "hole-punch-confetti",
+        "title":  "Create",
+        "description":  "\u0027CREATE.\u0027 spelled with hole-punch confetti dots (~6 mm, standard punch) on black: dots of mixed colour paper, some printed (text fragments visible on dots), spacing irregular (gaps 1-6 mm), slightly oval dots where punch was misaligned. Direct reference for a dot/confetti font.",
+        "source_page":  "https://www.flickr.com/photos/aforgrave/8511355189/",
+        "image_url":  "https://live.staticflickr.com/8092/8511355189_4e8922ef56_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "aforgrave"
+    },
+    {
+        "file":  "inventive__cross-stitched-pierced-letters-bookmark__flickr.jpg",
+        "subtopic":  "inventive",
+        "title":  "Lindsay\u0027s bookmark",
+        "description":  "Bookmark of teal cardstock with \u0027wishin\u0027\u0027 cross-stitched through pierced holes on a pixel grid, plus a stitched paper star. Reference for a \u0027stitched/pierced\u0027 lettering style: grid of small holes, thread crosses, slight thread fuzz.",
+        "source_page":  "https://www.flickr.com/photos/tizzie/13680377474/",
+        "image_url":  "https://live.staticflickr.com/7368/13680377474_bd372b306d_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "tizzie"
+    },
+    {
+        "file":  "die-cut__joy-chipboard-letters-oblique-thickness__flickr.jpg",
+        "subtopic":  "die-cut",
+        "title":  "joy",
+        "description":  "Oblique close-up of a handmade Christmas card: \"joy\" in painted chipboard letters (about 1.5-2 mm thick) on red embossed-texture cardstock with inked, torn card edges. Side walls show the pale grey-beige chipboard core as a continuous light band; painted faces are distressed with fine random scratches (sanding) that expose the light core as white hairlines, densest near the edges. Each letter casts a crisp dark offset shadow roughly 1-2x the board thickness wide under raking sun. Burlap triangles with frayed thread ends above. Replaces the earlier straight-on photo of the same card because the oblique view shows thickness and wall shading.",
+        "source_page":  "https://www.flickr.com/photos/laurenmanning/3708681460/",
+        "image_url":  "https://live.staticflickr.com/2430/3708681460_c8188fa019_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "Lauren Manning"
+    },
+    {
+        "file":  "hand-cut__kindergarten-alphabet-wall-construction-paper__flickr.jpg",
+        "subtopic":  "hand-cut-construction-paper",
+        "title":  "alphabet crafts so far",
+        "description":  "A wall of preschool \"letter of the week\" crafts: one big letter per sheet, drawn by an adult, cut from construction paper, painted or watercolour paper and glued onto a different-coloured construction-paper sheet (purple, orange, yellow, green, brown), then decorated by the child (crayon scribbles, sequins, pipe cleaners, hand prints, feathers). Letters are chunky block or ball-and-stick forms with stroke width about 15-25 % of letter height; many have a dark marker outline 1-2 mm wide around the cut edge. Backing sheets are slightly wavy and pinned to the wall at different heights. Direct reference for the \"kindergarten art time\" project style and per-letter colour.",
+        "source_page":  "https://www.flickr.com/photos/mindfulone/5247835037/",
+        "image_url":  "https://live.staticflickr.com/5204/5247835037_b4d3584cdb_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "Mindful One"
+    },
+    {
+        "file":  "hand-cut__kid-letter-k-painted-paper-glue-shine__flickr.jpg",
+        "subtopic":  "hand-cut-construction-paper",
+        "title":  "letter of the week, small k",
+        "description":  "Close-up of a preschool letter K: the stroke pieces are cut from child-painted watercolour paper (yellow, red, orange, purple smears), outlined with a dark-blue marker line about 1-1.5 mm wide, and glued onto periwinkle construction paper together with yarn and frayed fibres. Wet white glue is visible as glossy, transparent puddles with sharp specular highlights, and it darkens and saturates the construction paper around the yarn. The cut edges are straight scissor strokes; the marker line wanders slightly on and off the cut edge, so in places a white sliver of paper shows outside the line. Construction paper shows a fine mottled fibre texture.",
+        "source_page":  "https://www.flickr.com/photos/mindfulone/4454999890/",
+        "image_url":  "https://live.staticflickr.com/2684/4454999890_c7c03eefb7_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "Mindful One"
+    },
+    {
+        "file":  "hand-cut__punk-collage-black-cut-letters-marker__flickr.jpg",
+        "subtopic":  "hand-cut-construction-paper",
+        "title":  "Cutted letters on paper 2010",
+        "description":  "Scanned black-and-white collage: big chunky letters cut freehand with straight scissor strokes from black printed paper, glued overlapping on white paper, then overdrawn with black marker scribbles. Curves are cut as polygons (6-10 facets on a bowl), stroke ends are blunt, inner corners overshoot slightly, and the black paper shows a faint white edge line and toner speckle where it was cut. Strong reference for a punk / zine cut-letter font and for heavy overlap ordering.",
+        "source_page":  "https://www.flickr.com/photos/130413646@N05/16551004315/",
+        "image_url":  "https://live.staticflickr.com/7355/16551004315_a470de47c3_b.jpg",
+        "license":  "CC BY-NC-SA 2.0",
+        "author":  "bdungeon76"
+    },
+    {
+        "file":  "hand-cut__traced-letter-b-cut-from-cardstock__flickr.jpg",
+        "subtopic":  "banner-bunting",
+        "title":  "birthday banner - letters",
+        "description":  "Making a birthday banner: a bubble-letter B is first drawn with a black marker on green patterned paper (outline about 1.5 mm wide, wobbly), and a second B has been cut out of pink cardstock with scissors, counters included. Shows the traced-then-cut workflow, scissors, and how the cut edge of the pink B rounds corners and drifts slightly from the drawn shape. 640 px, but the only reference for the drawn-outline stage.",
+        "source_page":  "https://www.flickr.com/photos/evelynishere/2847769442/",
+        "image_url":  "https://live.staticflickr.com/3154/2847769442_7268350ba3_z.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "EvelynGiggles"
+    },
+    {
+        "file":  "stencil-knife__backlit-knife-cut-letters-overcuts__flickr.jpg",
+        "subtopic":  "stencil-die-cut",
+        "title":  "Papercut",
+        "description":  "The word CUT knife-cut out of red paper and backlit, so the cut-out letters glow white with an orange-red bloom. At most inside corners the blade ran past the corner and left a thin overcut slit about 1-3 % of the cap height long (est. 0.3-0.8 mm), visible as tiny bright spikes. Outside corners are slightly rounded or chipped; long straight edges stay very straight. Best reference in the set for X-Acto overcuts.",
+        "source_page":  "https://www.flickr.com/photos/pkristian/23428224536/",
+        "image_url":  "https://live.staticflickr.com/679/23428224536_9b1fc21253_b.jpg",
+        "license":  "CC BY-NC-ND 2.0",
+        "author":  "pkristian"
+    },
+    {
+        "file":  "torn__torn-billboard-layers-through-lettering__flickr.jpg",
+        "subtopic":  "torn-paper-letters",
+        "title":  "Nordrhein (torn billboard)",
+        "description":  "Torn billboard: several layers of printed poster paper (gold, red, white with green lettering, blue) torn in roughly parallel diagonal strips. Every torn edge of a coloured layer shows a thin white fibrous core band (about 1-3 mm on poster paper, est.) on the edge facing the viewer, with small jagged teeth every few mm. The green letters are cut through by the tear, so the glyph tops are missing. Good for torn word strips and stacked torn layers.",
+        "source_page":  "https://www.flickr.com/photos/wwwuppertal/6791631333/",
+        "image_url":  "https://live.staticflickr.com/7011/6791631333_f67c6feabe_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "wwwuppertal"
+    },
+    {
+        "file":  "hole-punch__punched-confetti-dots-macro__flickr.jpg",
+        "subtopic":  "hole-punch-confetti",
+        "title":  "circles, circles everywhere",
+        "description":  "Heap of hole-punched paper dots from mixed printed and painted papers. Dots are slightly cupped from the punch, so they catch light on one side; printed dots show a thin white paper core ring on their edge; some dots are slightly oval or carry stripes, text fragments or paint. Complements the dot-letter photo, which is blurry: use this one for dot appearance and shading.",
+        "source_page":  "https://www.flickr.com/photos/chrysti/2312059607/",
+        "image_url":  "https://live.staticflickr.com/2241/2312059607_254d2c72f9_b.jpg",
+        "license":  "CC BY-NC 2.0",
+        "author":  "ArtByChrysti"
+    }
+]

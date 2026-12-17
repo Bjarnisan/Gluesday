@@ -16,7 +16,15 @@ import { AboutDialog } from './dialogs/AboutDialog';
 import { CuttingMat } from './ai/CuttingMat';
 import { GenerateDialog } from './ai/GenerateDialog';
 import { OpenProjectDialog } from './project/OpenProjectDialog';
+import { ReferenceLibraryDialog } from './references/ReferenceLibrary';
+import { useProjectLifecycle } from '../project/lifecycle';
 import './app.css';
+
+/** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
+function ProjectLifecycle() {
+  useProjectLifecycle();
+  return null;
+}
 
 function Dialogs() {
   const dialog = useStore((s) => s.ui.dialog);
@@ -33,6 +41,8 @@ function Dialogs() {
       return <GenerateDialog />;
     case 'open-project':
       return <OpenProjectDialog />;
+    case 'references':
+      return <ReferenceLibraryDialog />;
     default:
       return null;
   }
@@ -41,6 +51,7 @@ function Dialogs() {
 export function App() {
   return (
     <ThemeProvider>
+      <ProjectLifecycle />
       <div className="app">
         <MenuBar />
         <div className="app-main">

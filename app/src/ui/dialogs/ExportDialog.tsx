@@ -1,25 +1,171 @@
-/** Export to PNG/JPEG. OWNER: UI theme agent. PLACEHOLDER. */
+/** Export the card to PNG/JPEG (1× = card DPI, 2× = double). OWNER: UI theme agent. */
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { Button, Dialog } from '../kit';
-import { engine } from '../../engine/Engine';
+import { Button, ChoiceChips, Dialog, Field, Slider, Spinner, StickyNote, TextInput } from '../kit';
+import './dialogs.css';
+
+type Fmt = 'png' | 'jpeg';
+type Scale = '1' | '2';
+
+function safeName(s: string): string {
+  return s.trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ') || 'christmas-card';
+}
+
+async function toJpeg(png: Blob, quality: number): Promise<Blob> {
+  const bmp = await createImageBitmap(png);
+  const c = new OffscreenCanvas(bmp.width, bmp.height);
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, bmp.width, bmp.height);
+  ctx.drawImage(bmp, 0, 0);
+  bmp.close();
+  return c.convertToBlob({ type: 'image/jpeg', quality });
+}
+
+function fmtBytes(n: number): string {
+  if (n > 1e6) return `${(n / 1e6).toFixed(1)} MB`;
+  return `${Math.round(n / 1e3)} kB`;
+}
 
 export function ExportDialog() {
   const close = useStore((s) => s.closeDialog);
-  const name = useStore((s) => s.project.name);
+  const project = useStore((s) => s.project);
+  const [name, setName] = useState(safeName(project.name));
+  const [fmt, setFmt] = useState<Fmt>('png');
+  const [scale, setScale] = useState<Scale>('1');
+  const [quality, setQuality] = useState(0.92);
+  const [stage, setStage] = useState<string | null>(null);
+  const [result, setResult] = useState<{ url: string; file: string; size: number; w: number; h: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const urls = useRef<string[]>([]);
+
+  const { widthPx, heightPx, dpi } = project.canvas;
+  const k = scale === '2' ? 2 : 1;
+  const outW = Math.round(widthPx * k);
+  const outH = Math.round(heightPx * k);
+  const inches = `${(widthPx / dpi).toFixed(1)} × ${(heightPx / dpi).toFixed(1)} in`;
+
+  // small preview of what will be exported
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const { engine } = await import('../../engine/Engine');
+        const blob = await engine.exportPng(Math.min(1, 420 / Math.max(widthPx, heightPx)));
+        if (!alive) return;
+        const u = URL.createObjectURL(blob);
+        urls.current.push(u);
+        setPreview(u);
+      } catch {
+        if (alive) setPreview('');
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [widthPx, heightPx]);
+
+  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+
+  const doExport = async () => {
+    setError(null);
+    setResult(null);
+    try {
+      setStage('Gluing everything down…');
+      const { engine } = await import('../../engine/Engine');
+      await new Promise((r) => setTimeout(r, 30));
+      let blob = await engine.exportPng(k);
+      if (fmt === 'jpeg') {
+        setStage('Pressing it into a JPEG…');
+        blob = await toJpeg(blob, quality);
+      }
+      setStage('Handing it over…');
+      const file = `${safeName(name)}.${fmt === 'jpeg' ? 'jpg' : 'png'}`;
+      const url = URL.createObjectURL(blob);
+      urls.current.push(url);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setResult({ url, file, size: blob.size, w: outW, h: outH });
+      useStore.getState().setUi({ status: `Exported ${file} (${outW}×${outH}, ${fmtBytes(blob.size)})` });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setError(msg);
+      useStore.getState().setUi({ status: `Export failed: ${msg}` });
+    } finally {
+      setStage(null);
+    }
+  };
+
   return (
-    <Dialog title="Export" onClose={close}>
-      <Button
-        variant="primary"
-        onClick={async () => {
-          const blob = await engine.exportPng(1);
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = `${name}.png`;
-          a.click();
-        }}
-      >
-        Save PNG (300 dpi)
-      </Button>
+    <Dialog
+      title="Export image"
+      icon="export"
+      onClose={close}
+      width={760}
+      footer={
+        <>
+          {stage && <Spinner label={stage} />}
+          <Button variant="plain" onClick={close}>
+            {result ? 'Done' : 'Cancel'}
+          </Button>
+          <Button variant="primary" icon="download" size="lg" onClick={() => void doExport()} disabled={!!stage}>
+            {result ? 'Export again' : `Export ${fmt.toUpperCase()}`}
+          </Button>
+        </>
+      }
+    >
+      <div className="pk-export">
+        <div className="pk-export-preview">
+          <div className="pk-export-photo">
+            {preview ? <img src={preview} alt="Card preview" /> : preview === '' ? <span className="pk-dlg-hint">Preview not available</span> : <Spinner label="Developing preview…" />}
+          </div>
+        </div>
+        <div className="pk-export-form">
+          <Field label="File name">
+            <TextInput value={name} onChange={setName} onEnter={() => void doExport()} maxLength={100} />
+          </Field>
+          <div className="pk-field-label pk-np-label">Format</div>
+          <ChoiceChips<Fmt>
+            value={fmt}
+            onChange={setFmt}
+            columns={2}
+            options={[
+              { value: 'png', label: 'PNG · lossless', icon: 'image', hint: 'Best quality, larger file — good for printing' },
+              { value: 'jpeg', label: 'JPEG · small', icon: 'camera', hint: 'Smaller file — good for sending by message or e-mail' },
+            ]}
+          />
+          <p className="pk-dlg-hint">{fmt === 'png' ? 'Best quality, keeps every paper fibre — use this for printing.' : 'Much smaller file — good for sending by message or e-mail.'}</p>
+          {fmt === 'jpeg' && <Slider label="JPEG quality" value={quality} min={0.6} max={1} step={0.01} onChange={setQuality} format={(v) => `${Math.round(v * 100)}%`} ends={['smaller', 'sharper']} />}
+          <div className="pk-field-label pk-np-label">Size</div>
+          <ChoiceChips<Scale>
+            value={scale}
+            onChange={setScale}
+            columns={2}
+            options={[
+              { value: '1', label: `1× · ${dpi} dpi`, hint: `${widthPx} × ${heightPx} px` },
+              { value: '2', label: `2× · ${dpi * 2} dpi`, hint: `${widthPx * 2} × ${heightPx * 2} px — extra crisp, slower` },
+            ]}
+          />
+          <p className="pk-dlg-hint">
+            {outW} × {outH} px · prints at {inches}
+            {scale === '2' ? ' — extra crisp, takes a little longer' : ''}
+          </p>
+          {result && (
+            <StickyNote seed="export-done" color="#d9f2c4">
+              Saved <b>{result.file}</b> ({fmtBytes(result.size)}) to your downloads.{' '}
+              <a href={result.url} download={result.file}>
+                Download again
+              </a>
+            </StickyNote>
+          )}
+          {error && <p className="pk-dlg-error">Export failed: {error}</p>}
+        </div>
+      </div>
     </Dialog>
   );
 }

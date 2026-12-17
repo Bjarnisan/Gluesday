@@ -1,0 +1,53 @@
+/**
+ * Small UI-only preferences shared by the toolbar flyouts, the viewport tools and the properties
+ * panel (things that don't belong in the project document or the global UiState contract).
+ * OWNER: panels/viewport agent.
+ */
+import { create } from 'zustand';
+import type { GlueTypeId, RGB, TapeKind } from '../../model/types';
+
+export interface ToolPrefs {
+  /** Glue type painted by the glue brush (new glue layers). */
+  glueType: GlueTypeId;
+  /** Colour for new shapes / lasso pieces. null = cycle through the project style palette. */
+  shapeColor: RGB | null;
+  /** Colour for new tape (null = the tape kind's natural colour). */
+  tapeColor: RGB | null;
+  /** Incremented to ask the text properties to focus (and select) their text field. */
+  focusTextReq: number;
+  /** Layer currently being renamed in the layer list (double-click). */
+  renamingId: string | null;
+  set(patch: Partial<Omit<ToolPrefs, 'set'>>): void;
+}
+
+export const useToolPrefs = create<ToolPrefs>((set) => ({
+  glueType: 'glue-stick',
+  shapeColor: null,
+  tapeColor: null,
+  focusTextReq: 0,
+  renamingId: null,
+  set(patch) {
+    set(patch);
+  },
+}));
+
+export function requestTextFocus(): void {
+  const s = useToolPrefs.getState();
+  s.set({ focusTextReq: s.focusTextReq + 1 });
+}
+
+/** Natural colours / widths of the tape kinds (used when placing new tape). */
+export const TAPE_KINDS: { id: TapeKind; name: string; color: RGB; widthMm: number; hint: string }[] = [
+  { id: 'clear', name: 'Clear', color: '#f2ead0', widthMm: 19, hint: 'Clear sticky tape: shiny, slightly yellowed, edges catch the light.' },
+  { id: 'masking', name: 'Masking', color: '#e6d3a3', widthMm: 18, hint: 'Beige crepe masking tape with torn ends.' },
+  { id: 'washi', name: 'Washi', color: '#e8a0a8', widthMm: 15, hint: 'Thin translucent Japanese paper tape with a pattern.' },
+  { id: 'duct', name: 'Duct', color: '#9b9b98', widthMm: 48, hint: 'Silver cloth duct tape with a woven texture and ragged torn ends.' },
+  { id: 'electrical', name: 'Electrical', color: '#1d1d1f', widthMm: 19, hint: 'Glossy black vinyl tape.' },
+];
+
+export function tapeKindDef(id: string) {
+  return TAPE_KINDS.find((t) => t.id === id) ?? TAPE_KINDS[0];
+}
+
+/** Glue types that make sense for the free glue brush. */
+export const PAINTABLE_GLUES: GlueTypeId[] = ['glue-stick', 'pva', 'rubber-cement', 'spray', 'glitter-glue', 'hot-glue'];

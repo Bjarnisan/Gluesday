@@ -1,0 +1,82 @@
+/**
+ * CSS backgrounds that hint at each paper / glue / tape material in choice chips.
+ * OWNER: panels/viewport agent.
+ */
+import type { GlueTypeId, PaperTypeId } from '../../model/types';
+import { getPaperType } from '../../model/papers';
+
+const dots = (ink: string, size = 4) => `radial-gradient(circle, ${ink} 28%, transparent 32%) 0 0 / ${size}px ${size}px`;
+
+export function paperSwatch(id: PaperTypeId): string {
+  const base = getPaperType(id).baseColor;
+  switch (id) {
+    case 'glossy-photo':
+      return `linear-gradient(115deg, transparent 35%, rgba(255,255,255,.95) 45%, transparent 55%), linear-gradient(135deg, #3d6fa8, #d8523b 55%, #f1c24b)`;
+    case 'matte-photo':
+      return `linear-gradient(135deg, #5d7f9c, #c96a54 55%, #e8c070)`;
+    case 'magazine':
+      return `${dots('rgba(0,160,220,.85)', 4)}, ${dots('rgba(230,0,120,.7)', 5)}, ${base}`;
+    case 'newspaper':
+      return `${dots('rgba(30,30,30,.55)', 4)}, ${base}`;
+    case 'cardboard':
+      return `repeating-linear-gradient(90deg, rgba(0,0,0,.14) 0 2px, transparent 2px 5px), ${base}`;
+    case 'kraft':
+      return `repeating-linear-gradient(80deg, rgba(60,30,0,.12) 0 1px, transparent 1px 4px), ${base}`;
+    case 'foil':
+      return `linear-gradient(120deg, #8a6a24, #f7e08a 35%, #b8902f 50%, #fff2b8 65%, #9a7426)`;
+    case 'glitter':
+      return `radial-gradient(circle at 30% 40%, #fff 0 1px, transparent 2px) 0 0 / 6px 6px, radial-gradient(circle at 70% 70%, #ffd5d5 0 1px, transparent 2px) 0 0 / 5px 5px, ${base}`;
+    case 'tissue':
+      return `linear-gradient(160deg, rgba(255,255,255,.35), transparent 60%), ${base}`;
+    case 'vellum':
+      return `linear-gradient(160deg, rgba(255,255,255,.7), rgba(200,210,205,.6))`;
+    case 'wrapping':
+      return `repeating-linear-gradient(45deg, #b3202a 0 3px, ${base} 3px 7px)`;
+    case 'watercolor':
+      return `radial-gradient(circle at 40% 40%, rgba(0,0,0,.06) 0 2px, transparent 3px) 0 0 / 5px 5px, ${base}`;
+    case 'parchment':
+      return `radial-gradient(circle at 30% 30%, #f3e3c0, ${base} 60%, #d9bf8a)`;
+    case 'construction':
+      return `repeating-linear-gradient(20deg, rgba(0,0,0,.08) 0 1px, transparent 1px 3px), ${base}`;
+    default:
+      return base;
+  }
+}
+
+export function glueSwatch(id: GlueTypeId): string {
+  switch (id) {
+    case 'none':
+      return 'repeating-linear-gradient(45deg, rgba(0,0,0,.12) 0 2px, transparent 2px 6px)';
+    case 'glue-stick':
+      return 'linear-gradient(100deg, transparent 10%, rgba(255,255,255,.95) 20%, rgba(255,255,255,.4) 60%, transparent 85%), #d9cfbf';
+    case 'pva':
+      return 'radial-gradient(ellipse at 45% 50%, #ffffff 0 38%, rgba(255,255,255,.6) 45%, transparent 55%), #cfc5b4';
+    case 'rubber-cement':
+      return 'radial-gradient(ellipse at 50% 50%, rgba(214,160,60,.85) 0 40%, transparent 60%), #d9cfbf';
+    case 'spray':
+      return 'radial-gradient(circle, rgba(255,255,255,.95) 30%, transparent 40%) 0 0 / 4px 4px, #cfc5b4';
+    case 'glitter-glue':
+      return 'radial-gradient(circle, #fff6b0 25%, transparent 35%) 0 0 / 4px 4px, linear-gradient(90deg, #c0392b, #e8b23a)';
+    case 'hot-glue':
+      return 'radial-gradient(circle at 40% 40%, #fff 0 15%, rgba(240,240,230,.75) 25% 45%, transparent 55%), #c7bda9';
+    case 'foam-pads':
+      return 'linear-gradient(#fff, #fff) 3px 2px / 8px 8px no-repeat, linear-gradient(#fff, #fff) 15px 2px / 8px 8px no-repeat, #9a8f7c';
+    case 'tape-corners':
+      return 'linear-gradient(135deg, transparent 30%, rgba(242,234,208,.95) 30% 70%, transparent 70%), #cfc5b4';
+  }
+}
+
+export function tapeSwatch(id: string, color: string): string {
+  switch (id) {
+    case 'clear':
+      return `linear-gradient(115deg, transparent 30%, rgba(255,255,255,.9) 45%, transparent 60%), rgba(242,234,208,.6)`;
+    case 'masking':
+      return `repeating-linear-gradient(0deg, rgba(0,0,0,.06) 0 1px, transparent 1px 3px), ${color}`;
+    case 'washi':
+      return `radial-gradient(circle, #fff 22%, transparent 28%) 0 0 / 7px 7px, ${color}`;
+    case 'duct':
+      return `repeating-linear-gradient(90deg, rgba(0,0,0,.12) 0 1px, transparent 1px 3px), repeating-linear-gradient(0deg, rgba(255,255,255,.15) 0 1px, transparent 1px 3px), ${color}`;
+    default:
+      return `linear-gradient(110deg, transparent 40%, rgba(255,255,255,.35) 50%, transparent 60%), ${color}`;
+  }
+}

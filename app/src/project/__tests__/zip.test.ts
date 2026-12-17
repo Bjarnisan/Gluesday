@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+import { strToU8, zipSync, unzipSync } from 'fflate';
+import { createProject, createImageLayer, createTextLayer, createShapeLayer, createTapeLayer, createGlueLayer } from '../../model/factory';
+import type { AssetMeta, Project } from '../../model/types';
+import {
+  assetPath,
+  extForMime,
+  formatBytes,
+  mimeForExt,
+  nameFromFileName,
+  normalizeProject,
+  packProject,
+  ProjectFileError,
+  referencedAssetIds,
+  sanitizeProjectName,
+  THUMBNAIL_PATH,
+  unpackProject,
+} from '../zip';
+
+function meta(id: string, kind: AssetMeta['kind'], mime: string, w = 10, h = 10): AssetMeta {
+  return { id, kind, name: `${kind} ${id}`, mime, width: w, height: h, createdAt: 1 };
+}
+
+function bytes(n: number, seed = 1): Uint8Array {
+  const b = new Uint8Array(n);
+  let s = seed;
+  for (let i = 0; i < n; i++) {
+    s = (s * 1103515245 + 12345) >>> 0;
+    b[i] = s >>> 24;
+  }
+  return b;
+}
+
+function sampleProject(): Project {
+  const p = createProject({ name: 'Test card', styleId: 'zine' });
+  p.assets.a_src = meta('a_src', 'source', 'image/jpeg', 800, 600);
+  p.assets.a_mask = meta('a_mask', 'mask', 'image/png', 800, 600);
+  p.assets.a_ref = { ...meta('a_ref', 'reference', 'image/webp'), source: { category: '03-torn-edges', file: 'x.jpg', license: 'CC0' } } as AssetMeta;
+  p.referenceAssetIds = ['a_ref'];
+  const img = createImageLayer(p, { sourceAssetId: 'a_src', maskAssetId: 'a_mask', crop: { x: 0, y: 0, w: 800, h: 600 } });
+  img.look = { cut: { tool: 'torn', skill: 0.3 }, glue: { type: 'pva', mess: 0.8 } };
+  const txt = createTextLayer(p, 'MERRY\nXMAS');
+  txt.colorMode = 'custom';
+  txt.letterColors = ['#ff0000', null, '#00ff00'];
+  const shp = createShapeLayer(p, 'star', '#e8b23a');
+  const tape = createTapeLayer(p, 100, 200, 0.3);
+  const glue = createGlueLayer(p);
+  glue.strokes = [{ points: [[1, 2], [3, 4], [5.5, 6.25]], widthMm: 12 }];
+  p.layers.push(img, txt, shp, tape, glue);
+  return p;
+}
+
+describe('project zip', () => {
+  it('round-trips project.json and every asset byte-for-byte', () => {
+    const p = sampleProject();
+    const assets = [
+      { id: 'a_src', mime: 'image/jpeg', bytes: bytes(5000, 1) },
+      { id: 'a_mask', mime: 'image/png', bytes: bytes(3000, 2) },
+      { id: 'a_ref', mime: 'image/webp', bytes: bytes(100, 3) },
+    ];
+    const thumb = bytes(77, 4);
+    const zip = packProject(p, assets, thumb);
+    const up = unpackProject(zip);
+    expect(up.project).toEqual(p);
+    expect(up.warnings).toEqual([]);
+    expect(up.thumbnail).toEqual(thumb);
+    for (const a of assets) {
+      const got = up.assets.get(a.id)!;
+      expect(got.mime).toBe(a.mime);
+      expect(got.bytes).toEqual(a.bytes);
+    }
+    // extra JSON fields on asset metas (mood-board source info) survive
+    expect((up.project.assets.a_ref as AssetMeta & { source?: { license?: string } }).source?.license).toBe('CC0');
+  });
+
+  it('uses the documented layout', () => {
+    const p = sampleProject();
+    const zip = packProject(p, [{ id: 'a_src', mime: 'image/jpeg', bytes: bytes(10) }], bytes(5));
+    const files = unzipSync(zip);
+    expect(Object.keys(files).sort()).toEqual(['assets/a_src.jpg', THUMBNAIL_PATH, 'project.json'].sort());
+    expect(assetPath('x', 'image/png')).toBe('assets/x.png');
+  });
+
+  it('reports missing asset files but still opens', () => {
+    const p = sampleProject();
+    const zip = packProject(p, [{ id: 'a_src', mime: 'image/jpeg', bytes: bytes(10) }]);
+    const up = unpackProject(zip);
+    expect(up.assets.size).toBe(1);
+    expect(up.warnings.length).toBe(2);
+    expect(up.thumbnail).toBeNull();
+  });
+
+  it('accepts a zip with everything inside one folder, and a bare project.json', () => {
+    const p = sampleProject();
+    const nested = zipSync({ 'My card/project.json': strToU8(JSON.stringify(p)), 'My card/assets/a_src.jpg': bytes(9) });
+    const up = unpackProject(nested);
+    expect(up.project.name).toBe('Test card');
+    expect(up.assets.get('a_src')?.bytes.length).toBe(9);
+    const bare = unpackProject(strToU8(JSON.stringify(p)));
+    expect(bare.project.layers.length).toBe(5);
+  });
+
+  it('rejects junk, wrong formats and newer versions with a friendly error', () => {
+    expect(() => unpackProject(strToU8('hello'))).toThrow(ProjectFileError);
+    expect(() => unpackProject(zipSync({ 'readme.txt': strToU8('x') }))).toThrow(/no project.json/);
+    expect(() => unpackProject(zipSync({ 'project.json': strToU8('{bad json') }))).toThrow(/not valid JSON/);
+    expect(() => normalizeProject({ format: 'psd', version: 1 })).toThrow(/Unknown file format/);
+    expect(() => normalizeProject({ format: 'xmascard', version: 99, layers: [] })).toThrow(/newer version/);
+    expect(() => normalizeProject([1, 2])).toThrow(ProjectFileError);
+  });
+
+  it('fills gaps in partial/old project files', () => {
+    const warnings: string[] = [];
+    const p = normalizeProject(
+      {
+        format: 'xmascard',
+        version: 1,
+        name: 'Old',
+        canvas: { widthPx: 1000 },
+        lighting: { azimuthDeg: 33, intensity: 'bright' },
+        layers: [
+          { kind: 'text', text: 'Hi', id: 'l1' },
+          { kind: 'text', text: 'dup id', id: 'l1' },
+          { kind: 'hologram', id: 'l2' },
+          { kind: 'image', name: 'no source' },
+          { kind: 'tape', transform: { x: 5 } },
+        ],
+        assets: { a1: { kind: 'source', mime: 'image/png' }, junk: 5 },
+        referenceAssetIds: ['a1', 'nope', 7],
+      },
+      warnings,
+    );
+    expect(p.canvas.widthPx).toBe(1000);
+    expect(p.canvas.heightPx).toBeGreaterThan(0);
+    expect(p.lighting.azimuthDeg).toBe(33);
+    expect(typeof p.lighting.intensity).toBe('number'); // wrong type ignored
+    expect(p.layers.map((l) => l.kind)).toEqual(['text', 'text', 'tape']);
+    expect(new Set(p.layers.map((l) => l.id)).size).toBe(3);
+    const t = p.layers[0];
+    expect(t.kind === 'text' && Array.isArray(t.palette) && typeof t.fontId === 'string').toBe(true);
+    expect(p.layers[2].transform).toMatchObject({ x: 5, rotation: 0, scale: 1 });
+    expect(p.layers[2].look).toEqual({});
+    expect(p.assets.a1.name).toBe('a1');
+    expect(p.referenceAssetIds).toEqual(['a1']);
+    expect(warnings.length).toBe(2);
+  });
+
+  it('collects referenced asset ids', () => {
+    const p = sampleProject();
+    p.background.imageAssetId = 'bg';
+    expect([...referencedAssetIds(p)].sort()).toEqual(['a_mask', 'a_ref', 'a_src', 'bg']);
+  });
+});
+
+describe('names and mimes', () => {
+  it('sanitizes project names for file systems', () => {
+    expect(sanitizeProjectName('  Grandma <2026>: "best"?  ')).toBe('Grandma 2026 best');
+    expect(sanitizeProjectName('a/b\\c')).toBe('a b c');
+    expect(sanitizeProjectName('My card.xmascard')).toBe('My card');
+    expect(sanitizeProjectName('...')).toBe('');
+    expect(sanitizeProjectName('con')).toBe('con card');
+    expect(sanitizeProjectName('x'.repeat(200)).length).toBe(80);
+    expect(sanitizeProjectName('Jul 🎄 kort')).toBe('Jul 🎄 kort');
+    expect(nameFromFileName('C:\\x\\Family 2026.xmascard')).toBe('Family 2026');
+  });
+
+  it('maps mimes and extensions', () => {
+    expect(extForMime('image/jpeg')).toBe('jpg');
+    expect(extForMime('image/png; charset=binary')).toBe('png');
+    expect(extForMime('weird/thing')).toBe('bin');
+    expect(mimeForExt('JPEG')).toBe('image/jpeg');
+    expect(mimeForExt('webp')).toBe('image/webp');
+    expect(mimeForExt('zzz')).toBe('application/octet-stream');
+    expect(formatBytes(1536)).toBe('1.5 KB');
+    expect(formatBytes(25 * 1024 * 1024)).toBe('25 MB');
+  });
+});

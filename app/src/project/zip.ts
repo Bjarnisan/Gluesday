@@ -1,0 +1,348 @@
+/**
+ * Pure (DOM-free) project file logic: the .xmascard zip layout, validation/migration of
+ * project.json, file-name helpers. Unit-tested in node (src/project/__tests__/zip.test.ts).
+ *
+ * Layout of a .xmascard file (a plain zip):
+ *   project.json             the Project document (model/types.ts)
+ *   assets/<assetId>.<ext>   one file per entry in project.assets (originals, masks, generated, references)
+ *   assets/thumbnail.png     small rendered preview (optional; not listed in project.assets)
+ */
+import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import type { AssetMeta, ID, Layer, Project } from '../model/types';
+import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../model/factory';
+import { newId } from '../util/random';
+
+export const PROJECT_EXT = '.xmascard';
+export const PROJECT_JSON = 'project.json';
+export const THUMBNAIL_PATH = 'assets/thumbnail.png';
+export const CURRENT_VERSION = 1;
+
+export class ProjectFileError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ProjectFileError';
+  }
+}
+
+const MIME_EXT: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/avif': 'avif',
+  'image/bmp': 'bmp',
+  'image/svg+xml': 'svg',
+  'application/json': 'json',
+  'text/plain': 'txt',
+};
+
+export function extForMime(mime: string | undefined): string {
+  if (!mime) return 'bin';
+  return MIME_EXT[mime.toLowerCase().split(';')[0].trim()] ?? 'bin';
+}
+
+export function mimeForExt(ext: string): string {
+  const e = ext.toLowerCase().replace(/^\./, '');
+  if (e === 'jpeg') return 'image/jpeg';
+  for (const [m, x] of Object.entries(MIME_EXT)) if (x === e) return m;
+  return 'application/octet-stream';
+}
+
+/** Already-compressed formats are stored, everything else deflated. */
+function levelFor(ext: string): 0 | 6 {
+  return ['png', 'jpg', 'webp', 'gif', 'avif'].includes(ext) ? 0 : 6;
+}
+
+export interface PackedAsset {
+  id: ID;
+  mime: string;
+  bytes: Uint8Array;
+}
+
+export function assetPath(id: ID, mime: string): string {
+  return `assets/${id}.${extForMime(mime)}`;
+}
+
+/** Builds the zip bytes. `assets` should contain one entry per project.assets id (missing ones are skipped). */
+export function packProject(project: Project, assets: PackedAsset[], thumbnail?: Uint8Array | null): Uint8Array {
+  const files: Zippable = {};
+  files[PROJECT_JSON] = [strToU8(JSON.stringify(project)), { level: 6 }];
+  for (const a of assets) {
+    const ext = extForMime(a.mime);
+    files[`assets/${a.id}.${ext}`] = [a.bytes, { level: levelFor(ext) }];
+  }
+  if (thumbnail && thumbnail.length) files[THUMBNAIL_PATH] = [thumbnail, { level: 0 }];
+  return zipSync(files);
+}
+
+export interface UnpackedProject {
+  project: Project;
+  /** Asset bytes by asset id (mime taken from the asset meta, else from the extension). */
+  assets: Map<ID, { mime: string; bytes: Uint8Array }>;
+  thumbnail: Uint8Array | null;
+  /** Human-readable problems that did not prevent opening (missing assets...). */
+  warnings: string[];
+}
+
+function isZip(bytes: Uint8Array): boolean {
+  return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 3 || bytes[2] === 5) && (bytes[3] === 4 || bytes[3] === 6);
+}
+
+/** Parses a .xmascard file (zip) — or a bare project.json — into a validated project + asset bytes. */
+export function unpackProject(bytes: Uint8Array): UnpackedProject {
+  let files: Record<string, Uint8Array>;
+  if (isZip(bytes)) {
+    try {
+      files = unzipSync(bytes);
+    } catch (e) {
+      throw new ProjectFileError(`The file is damaged (could not unzip: ${(e as Error).message}).`);
+    }
+  } else if (bytes.length && (bytes[0] === 0x7b || (bytes[0] === 0xef && bytes[3] === 0x7b))) {
+    // a bare project.json ("{")
+    files = { [PROJECT_JSON]: bytes };
+  } else {
+    throw new ProjectFileError('This is not a Cut & Paste Christmas card file (.xmascard).');
+  }
+  // Tolerate zips that wrap everything in one folder (e.g. re-zipped by hand).
+  let prefix = '';
+  if (!files[PROJECT_JSON]) {
+    const pj = Object.keys(files).find((k) => k.endsWith('/' + PROJECT_JSON));
+    if (!pj) throw new ProjectFileError('The file has no project.json — it is not a card file.');
+    prefix = pj.slice(0, -PROJECT_JSON.length);
+  }
+  let json: unknown;
+  try {
+    let text = strFromU8(files[prefix + PROJECT_JSON]);
+    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+    json = JSON.parse(text);
+  } catch (e) {
+    throw new ProjectFileError(`project.json is not valid JSON (${(e as Error).message}).`);
+  }
+  const warnings: string[] = [];
+  const project = normalizeProject(json, warnings);
+
+  // index asset files by id
+  const byId = new Map<string, { path: string; ext: string }>();
+  for (const path of Object.keys(files)) {
+    if (!path.startsWith(prefix + 'assets/') || path.endsWith('/')) continue;
+    const base = path.slice((prefix + 'assets/').length);
+    const dot = base.lastIndexOf('.');
+    const id = dot > 0 ? base.slice(0, dot) : base;
+    byId.set(id, { path, ext: dot > 0 ? base.slice(dot + 1) : '' });
+  }
+  const assets = new Map<ID, { mime: string; bytes: Uint8Array }>();
+  for (const [id, meta] of Object.entries(project.assets)) {
+    const f = byId.get(id);
+    if (!f) {
+      warnings.push(`Missing picture "${meta.name || id}" (${id}).`);
+      continue;
+    }
+    const mime = meta.mime && meta.mime !== 'application/octet-stream' ? meta.mime : mimeForExt(f.ext);
+    assets.set(id, { mime, bytes: files[f.path] });
+  }
+  const thumb = files[prefix + THUMBNAIL_PATH] ?? null;
+  return { project, assets, thumbnail: thumb, warnings };
+}
+
+// ---------------------------------------------------------------------------
+// Validation / migration
+// ---------------------------------------------------------------------------
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
+
+const LAYER_KINDS = new Set(['image', 'text', 'shape', 'tape', 'glue']);
+
+/**
+ * Validates an untrusted project.json value and fills anything missing with defaults, so
+ * older/partial files still open. Throws ProjectFileError if it is not a card project at all
+ * or comes from a newer, incompatible version.
+ */
+export function normalizeProject(json: unknown, warnings: string[] = []): Project {
+  if (!isObj(json)) throw new ProjectFileError('project.json does not contain a card project.');
+  if (json.format !== undefined && json.format !== 'xmascard') throw new ProjectFileError(`Unknown file format "${String(json.format)}".`);
+  const version = num(json.version, 1);
+  if (version > CURRENT_VERSION) {
+    throw new ProjectFileError(`This card was saved by a newer version of Cut & Paste Christmas (file version ${version}, this app reads up to ${CURRENT_VERSION}).`);
+  }
+  if (json.format === undefined && !Array.isArray(json.layers)) throw new ProjectFileError('project.json does not contain a card project.');
+
+  const def = createProject({ styleId: str(json.styleId, 'diorama') });
+  const canvas = isObj(json.canvas) ? json.canvas : {};
+  const p: Project = {
+    ...def,
+    format: 'xmascard',
+    version: 1,
+    id: str(json.id, def.id),
+    name: str(json.name, def.name),
+    createdAt: num(json.createdAt, def.createdAt),
+    updatedAt: num(json.updatedAt, def.updatedAt),
+    styleId: str(json.styleId, def.styleId),
+    canvas: {
+      widthPx: Math.max(16, num(canvas.widthPx, def.canvas.widthPx)),
+      heightPx: Math.max(16, num(canvas.heightPx, def.canvas.heightPx)),
+      dpi: Math.max(30, num(canvas.dpi, def.canvas.dpi)),
+      presetId: str(canvas.presetId, def.canvas.presetId),
+    },
+    background: mergeObj(def.background, json.background) as Project['background'],
+    lighting: mergeObj(def.lighting, json.lighting) as Project['lighting'],
+    finish: mergeObj(def.finish, json.finish) as Project['finish'],
+    layers: [],
+    assets: {},
+    referenceAssetIds: [],
+  };
+  if (isObj(json.background) && isObj(json.background.paper)) {
+    p.background.paper = { ...def.background.paper, ...(json.background.paper as object) };
+  }
+
+  if (isObj(json.assets)) {
+    for (const [id, m] of Object.entries(json.assets)) {
+      if (!isObj(m)) continue;
+      const meta: AssetMeta = {
+        ...(m as object),
+        id,
+        kind: (str(m.kind, 'source') as AssetMeta['kind']),
+        name: str(m.name, id),
+        mime: str(m.mime, 'application/octet-stream'),
+        width: num(m.width, 0),
+        height: num(m.height, 0),
+        createdAt: num(m.createdAt, p.createdAt),
+      };
+      p.assets[id] = meta;
+    }
+  }
+
+  const layers = Array.isArray(json.layers) ? json.layers : [];
+  const seen = new Set<string>();
+  for (const raw of layers) {
+    if (!isObj(raw) || !LAYER_KINDS.has(raw.kind as string)) {
+      warnings.push(`Skipped an unknown layer${isObj(raw) && raw.kind ? ` of kind "${String(raw.kind)}"` : ''}.`);
+      continue;
+    }
+    if (raw.kind === 'image' && typeof raw.sourceAssetId !== 'string') {
+      warnings.push(`Skipped picture layer "${str(raw.name, '?')}" without a source picture.`);
+      continue;
+    }
+    let id = str(raw.id, '');
+    if (!id || seen.has(id)) id = newId('l_');
+    seen.add(id);
+    const t = isObj(raw.transform) ? raw.transform : {};
+    const layer = {
+      ...kindDefaults(def, raw),
+      ...raw,
+      id,
+      name: str(raw.name, String(raw.kind)),
+      visible: raw.visible !== false,
+      locked: raw.locked === true,
+      transform: {
+        x: num(t.x, p.canvas.widthPx / 2),
+        y: num(t.y, p.canvas.heightPx / 2),
+        rotation: num(t.rotation, 0),
+        scale: num(t.scale, 1),
+        flipX: t.flipX === true,
+      },
+      elevationMm: num(raw.elevationMm, 0),
+      opacity: num(raw.opacity, 1),
+      look: isObj(raw.look) ? raw.look : {},
+      seed: num(raw.seed, 1) >>> 0,
+    } as unknown as Layer;
+    p.layers.push(layer);
+  }
+
+  if (Array.isArray(json.referenceAssetIds)) {
+    p.referenceAssetIds = (json.referenceAssetIds as unknown[]).filter((x): x is string => typeof x === 'string' && x in p.assets);
+  }
+  return p;
+}
+
+/** Kind-specific fields a layer of this kind needs (used to fill gaps in old/partial files). */
+function kindDefaults(p: Project, raw: Record<string, unknown>): Record<string, unknown> {
+  switch (raw.kind) {
+    case 'text': {
+      const { id: _i, name: _n, transform: _t, look: _l, seed: _s, ...rest } = createTextLayer(p, '');
+      return rest;
+    }
+    case 'shape': {
+      const { id: _i, name: _n, transform: _t, look: _l, seed: _s, ...rest } = createShapeLayer(p, 'star');
+      return rest;
+    }
+    case 'tape': {
+      const { id: _i, name: _n, transform: _t, look: _l, seed: _s, ...rest } = createTapeLayer(p, 0, 0);
+      return rest;
+    }
+    case 'glue': {
+      const { id: _i, name: _n, transform: _t, look: _l, seed: _s, ...rest } = createGlueLayer(p);
+      return rest;
+    }
+    case 'image': {
+      const meta = p.assets[raw.sourceAssetId as string];
+      return { maskAssetId: null, crop: { x: 0, y: 0, w: meta?.width || 1000, h: meta?.height || 1000 }, sourceScale: 1 };
+    }
+    default:
+      return {};
+  }
+}
+
+function mergeObj<T extends object>(def: T, v: unknown): T {
+  if (!isObj(v)) return { ...def };
+  const out: Record<string, unknown> = { ...(def as Record<string, unknown>) };
+  for (const [k, val] of Object.entries(v)) {
+    if (val === undefined) continue;
+    const d = (def as Record<string, unknown>)[k];
+    // keep types sane: don't let a string replace a number etc.
+    if (d !== undefined && d !== null && val !== null && typeof d !== typeof val) continue;
+    out[k] = val;
+  }
+  return out as T;
+}
+
+/** Asset ids the project's layers/background/mood board reference. */
+export function referencedAssetIds(p: Project): Set<ID> {
+  const ids = new Set<ID>();
+  for (const l of p.layers) {
+    if (l.kind === 'image') {
+      ids.add(l.sourceAssetId);
+      if (l.maskAssetId) ids.add(l.maskAssetId);
+    } else if (l.kind === 'shape' && l.fill.kind === 'image') ids.add(l.fill.assetId);
+  }
+  if (p.background.imageAssetId) ids.add(p.background.imageAssetId);
+  for (const r of p.referenceAssetIds) ids.add(r);
+  return ids;
+}
+
+// ---------------------------------------------------------------------------
+// Names
+// ---------------------------------------------------------------------------
+
+/**
+ * Makes a project name safe as a file name on Windows/backends: removes path separators and
+ * reserved characters, trims dots/spaces, limits length. Returns '' if nothing usable is left.
+ */
+export function sanitizeProjectName(name: string): string {
+  let s = (name ?? '')
+    .normalize('NFC')
+    .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (s.toLowerCase().endsWith(PROJECT_EXT)) s = s.slice(0, -PROJECT_EXT.length).trim();
+  s = s.replace(/^[.\s]+|[.\s]+$/g, '');
+  if (s.length > 80) s = s.slice(0, 80).trim();
+  if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s)) s = `${s} card`;
+  return s;
+}
+
+/** A project name derived from a file name ("My card.xmascard" -> "My card"). */
+export function nameFromFileName(fileName: string): string {
+  const base = fileName.replace(/^.*[\\/]/, '');
+  const dot = base.lastIndexOf('.');
+  return sanitizeProjectName(dot > 0 ? base.slice(0, dot) : base) || 'Christmas card';
+}
+
+export function formatBytes(n: number): string {
+  if (!Number.isFinite(n) || n < 0) return '?';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}

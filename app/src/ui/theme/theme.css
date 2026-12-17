@@ -1,0 +1,127 @@
+/*
+ * Theme-level decoration: the desk, icon paper colours, scrollbars, selection.
+ * Component styles live in ui/kit/kit.css; colours come from ThemeProvider CSS variables.
+ * OWNER: UI theme agent.
+ */
+
+/* the desk under everything */
+html[data-theme] body {
+  background-color: var(--ui-bg);
+  background-image: radial-gradient(ellipse 120% 90% at 45% 35%, rgba(255, 240, 210, 0.07), rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.32) 100%), var(--tex-desk);
+  background-size: 100% 100%, var(--tex-desk-size, 512px 512px);
+  color: var(--ui-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  -webkit-font-smoothing: antialiased;
+}
+html[data-theme='midnight'] body {
+  background-image: radial-gradient(ellipse 120% 90% at 45% 35%, rgba(120, 150, 220, 0.08), rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.4) 100%), var(--tex-desk);
+}
+
+::selection {
+  background: var(--ui-highlight);
+  color: inherit;
+}
+
+/* pencil-thin scrollbars everywhere */
+html[data-theme] * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ui-desk-ink) 45%, transparent) transparent;
+}
+html[data-theme] .pk-dialog *,
+html[data-theme] .pk-panel * {
+  scrollbar-color: color-mix(in srgb, var(--ui-ink) 35%, transparent) transparent;
+}
+
+/* ---------------------------------------------------------------- icon paper colours */
+:root {
+  --ic-red: #c23a2e;
+  --ic-green: #2f7d4a;
+  --ic-gold: #ebb83e;
+  --ic-paper: #efe2c4;
+  --ic-white: #fcf9f1;
+  --ic-ink: #2a2018;
+  --ic-dark: #2d241c;
+  --ic-metal: #b4bcc6;
+  --ic-blue: #3b78bd;
+  --ic-brown: #a77a4c;
+  --ic-orange: #e8772e;
+  --ic-pink: #f29bb5;
+  --ic-tape: #e8d9a8;
+  --ic-sky: #8fc6ea;
+  --ic-skin: #f1c497;
+  --ic-edge: rgba(45, 28, 12, 0.6);
+}
+html[data-theme='construction'] {
+  --ic-red: #e0283f;
+  --ic-green: #1f9e6e;
+  --ic-gold: #ffc914;
+  --ic-blue: #3a86ff;
+  --ic-sky: #7cc8f5;
+  --ic-orange: #ff8c2a;
+  --ic-pink: #ff70a6;
+  --ic-brown: #b07a45;
+  --ic-edge: rgba(20, 15, 10, 0.55);
+}
+html[data-theme='newsprint'] {
+  --ic-red: #d0101e;
+  --ic-green: #2a2a2a;
+  --ic-gold: #ffd400;
+  --ic-paper: #e8e4d8;
+  --ic-white: #fbfaf6;
+  --ic-metal: #b9b9b5;
+  --ic-blue: #3a3a3a;
+  --ic-brown: #8e8a80;
+  --ic-orange: #d0101e;
+  --ic-pink: #f2a1a8;
+  --ic-tape: #e4e0d2;
+  --ic-sky: #cfcdc6;
+  --ic-skin: #e8d7c3;
+  --ic-dark: #141414;
+  --ic-ink: #141414;
+  --ic-edge: rgba(0, 0, 0, 0.62);
+}
+html[data-theme='holiday'] {
+  --ic-red: #b3202a;
+  --ic-green: #1f6b3a;
+  --ic-gold: #d4ab2f;
+  --ic-blue: #2a5a8f;
+  --ic-sky: #a8cfe0;
+  --ic-brown: #94673e;
+  --ic-edge: rgba(50, 20, 10, 0.55);
+}
+html[data-theme='corkboard'] {
+  --ic-red: #9a2c34;
+  --ic-green: #3d6648;
+  --ic-gold: #cc9f3c;
+  --ic-paper: #efe3c8;
+  --ic-white: #fbf6ea;
+  --ic-blue: #3f6a8f;
+  --ic-sky: #a9c4d4;
+  --ic-brown: #8c6239;
+  --ic-orange: #c86b2e;
+  --ic-pink: #d98b9b;
+  --ic-tape: #e4d6b0;
+  --ic-edge: rgba(60, 32, 12, 0.6);
+}
+html[data-theme='corkboard'] body {
+  background-image: radial-gradient(ellipse 120% 90% at 45% 35%, rgba(255, 230, 190, 0.08), rgba(0, 0, 0, 0) 55%, rgba(40, 18, 0, 0.38) 100%), var(--tex-desk);
+}
+html[data-theme='midnight'] {
+  --ic-red: #e2707a;
+  --ic-green: #5cbf8c;
+  --ic-gold: #ecd17e;
+  --ic-paper: #c9d3e6;
+  --ic-white: #edf1f9;
+  --ic-ink: #0e1322;
+  --ic-dark: #10172a;
+  --ic-metal: #c0c9d8;
+  --ic-blue: #77a6e6;
+  --ic-brown: #a68566;
+  --ic-orange: #f0955a;
+  --ic-pink: #f2a6c0;
+  --ic-tape: #c4cedf;
+  --ic-sky: #a7cbf3;
+  --ic-skin: #e6c3a3;
+  --ic-edge: rgba(5, 8, 20, 0.7);
+}
