@@ -9,6 +9,7 @@ export function createGluePass(kit: GLKit): GluePassApi {
   void kit;
   return {
     drawGlueUnderlay() {},
+    drawPieceOverlay() {},
     drawTapeLayer() {},
     drawGlueLayer() {},
     dispose() {},
