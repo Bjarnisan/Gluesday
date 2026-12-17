@@ -42,6 +42,7 @@ export const PRINT_ID: Record<Exclude<PrintModeId, 'auto'>, number> = {
   photocopy: 5,
   riso: 6,
   posterize: 7,
+  silhouette: 8, // TODO(render): shader branch; until then the piece shows unprinted paper only if handled
 };
 
 /** Small deterministic hash -> [0,1). */
