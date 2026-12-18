@@ -1,20 +1,30 @@
 /**
  * Right-click menu on the card: a notepad strip (the same NotepadMenu the menu bar uses) with the
- * piece operations — duplicate, copy, restack, flip, lock, hide, delete, new wobble, edit text / cut-out —
+ * piece operations — duplicate, copy, restack, group, flip, lock, hide, delete, new wobble, edit text / cut-out —
  * or, on empty card, paste / add lettering / cut a shape / select all / fit.
+ *
+ * Layer groups (docs/LAYER_GROUPS.md sections 5 and 8, amendment G5): Group and Ungroup, `Pick just this piece` / `Pick the whole
+ * group`, `Take out of “Snowman”`, `Flip group`; for a piece locked or hidden only by its group the Lock and Hide items read
+ * `Unlock “Snowman”` / `Show “Snowman”` and act on the group. The item lists are the pure functions `pieceItems` and
+ * `cardItems` (a function of the project, the pick and the piece under the pointer), so each state is tested as plain data.
+ * Menus never follow the Simple / All level (docs/SIMPLE_INTERFACE.md section 10).
  * OWNER: panels/viewport agent.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import type { Layer, ShapeKind, Vec2 } from '../../model/types';
+import type { ID, Layer, Project, ShapeKind, Vec2 } from '../../model/types';
 import { isPieceLayer } from '../../build/builder';
 import { createShapeLayer } from '../../model/factory';
+import { deepMembers, groupIndex, selectionUnits, ungroupTargets, type GroupIndex } from '../../model/groups';
+import { flipPicked, groupSelection, labelName, setUnitsLocked, setUnitsVisible, takeOutOfGroup, ungroupSelection } from '../../state/groupOps';
 import { NotepadMenu, type MenuItem } from '../menus/NotepadMenu';
 import { openCuttingMat } from '../ai/actions';
 import { addLettering, deleteSelection, duplicateSelection, editLayers, KIND_LABEL, nextPaperColor, recutLayers, restackSelection } from '../panels/layerOps';
+import { pickedBoxCentre } from '../panels/groupBox';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { SHAPE_NAMES } from '../panels/shapeIcons';
 import { copySelection, hasClipboard, pastePieces, setTool } from './shortcuts';
+import { hitTestAll } from './geometry';
 import { zoomToFit } from './viewActions';
 import { renderViewMenuItem } from '../menus/actions';
 
@@ -34,14 +44,82 @@ const st = () => useStore.getState();
 const PIECE_MENU_NAME = 'Piece menu';
 const CARD_MENU_NAME = 'Card menu';
 
-function pieceItems(layers: Layer[]): MenuItem[] {
+/** The words the groups add to the menus (docs/LAYER_GROUPS.md section 8, exact). */
+export const GROUP_MENU = {
+  group: 'Group',
+  groupHint: 'Keep the picked pieces together so they move as one',
+  ungroup: 'Ungroup',
+  ungroupHint: 'Let the pieces in this group go their own ways again',
+  pickJust: 'Pick just this piece',
+  pickWhole: 'Pick the whole group',
+  flipGroup: 'Flip group',
+  takeOut: (name: string): string => `Take out of “${labelName(name)}”`,
+  unlock: (name: string): string => `Unlock “${labelName(name)}”`,
+  show: (name: string): string => `Show “${labelName(name)}”`,
+} as const;
+
+/** The groups above a piece or group (nearest first) whose own flag blocks it: locked ones, or hidden ones. */
+function blockingGroups(gi: GroupIndex, id: ID, flag: 'locked' | 'visible'): ID[] {
+  return gi.ancestors(id).filter((a) => {
+    const g = gi.group(a);
+    return !!g && (flag === 'locked' ? g.locked : !g.visible);
+  });
+}
+
+const unique = <T,>(a: readonly T[]): T[] => [...new Set(a)];
+
+/**
+ * A piece's OWN eye or lock, on purpose: the Lock and Hide items must know which own flags hold a pick so that undoing it
+ * clears them (what a piece is effectively, through its groups, is `groupIndex(project).visible(l)` / `.locked(l)`).
+ */
+const ownFlag = (l: Layer, flag: 'locked' | 'visible'): boolean => l[flag];
+
+/**
+ * What the Lock item or the Hide item of a pick does. `units` are the picked units (a group, or a loose piece). The pick is
+ * "all on" when every unit is effectively locked (hidden), by its own flag or through a group above it; the item then undoes
+ * it: it clears every own flag that holds the unit (so a piece locked only by its group names the group, and acts on it).
+ */
+function flagPlan(units: readonly ID[], gi: GroupIndex, layerOf: (id: ID) => Layer | undefined, flag: 'locked' | 'visible') {
+  const own = (u: ID): boolean => {
+    const g = gi.group(u);
+    if (g) return flag === 'locked' ? g.locked : !g.visible;
+    const l = layerOf(u);
+    return !!l && (flag === 'locked' ? ownFlag(l, 'locked') : !ownFlag(l, 'visible'));
+  };
+  const effective = (u: ID): boolean => own(u) || blockingGroups(gi, u, flag).length > 0;
+  const allOn = units.length > 0 && units.every(effective);
+  // what to clear: the unit's own flag and every group above it that holds it
+  const clear = unique(units.flatMap((u) => [...(own(u) ? [u] : []), ...blockingGroups(gi, u, flag)]));
+  // what to set: the units that are not on yet (a group sets its own flag, a piece its own)
+  const set = units.filter((u) => !effective(u));
+  const groupsCleared = clear.filter((id) => gi.group(id) !== undefined);
+  const justOneGroup = groupsCleared.length === 1 && clear.length === 1;
+  return { allOn, clear, set, name: justOneGroup ? gi.group(groupsCleared[0])!.name : null };
+}
+
+/** The items of the right-click menu of a pick. `hit` is the piece under the pointer (only asked on a card with groups). */
+export function pieceItems(project: Project, selection: readonly ID[], hit: ID | null = null): MenuItem[] {
+  const picked = new Set(selection);
+  const layers = project.layers.filter((l) => picked.has(l.id));
   const ids = layers.map((l) => l.id);
+  const gi = groupIndex(project);
+  const units = selectionUnits(project, ids);
+  const layerById = new Map(layers.map((l) => [l.id, l] as const));
   const single = layers.length === 1 ? layers[0] : null;
+  const pickedGroup = units.length === 1 ? gi.group(units[0]) : undefined;
+  const groupPicked = units.some((u) => gi.group(u) !== undefined);
   const pieces = layers.filter(isPieceLayer);
-  const allLocked = layers.every((l) => l.locked);
-  const unlocked = layers.filter((l) => !l.locked);
+  const unlocked = layers.filter((l) => !gi.locked(l));
   const items: MenuItem[] = [
-    { id: 'head', heading: true, label: single ? `${single.name || KIND_LABEL[single.kind]}` : `${layers.length} pieces` },
+    {
+      id: 'head',
+      heading: true,
+      label: pickedGroup
+        ? `${labelName(pickedGroup.name)} · ${layers.length} ${layers.length === 1 ? 'piece' : 'pieces'}`
+        : single
+          ? `${single.name || KIND_LABEL[single.kind]}`
+          : `${layers.length} pieces`,
+    },
   ];
   if (single?.kind === 'text') {
     items.push({
@@ -84,48 +162,97 @@ function pieceItems(layers: Layer[]): MenuItem[] {
     { id: 'bottom', label: 'Send to back', icon: 'down', accel: 'Shift+[', action: () => restackSelection('bottom') },
     { id: 's3', label: '', separator: true },
   );
-  const flippable = layers.filter((l) => l.kind !== 'glue' && !l.locked);
-  if (flippable.length) {
+
+  // --- groups: Group / Ungroup, take out, the two picks (nothing here on a flat card with one piece picked) ---------------
+  const groupItems: MenuItem[] = [];
+  if (units.length >= 2) {
+    groupItems.push({ id: 'group', label: GROUP_MENU.group, accel: 'Ctrl+G', hint: GROUP_MENU.groupHint, action: () => void groupSelection() });
+  }
+  if (ungroupTargets(project, ids).length) {
+    groupItems.push({ id: 'ungroup', label: GROUP_MENU.ungroup, accel: 'Ctrl+Shift+G', hint: GROUP_MENU.ungroupHint, action: () => void ungroupSelection() });
+  }
+  // the units that sit in a group: "Take out" leaves the one the topmost of them is in (what Alt+Shift+Left does)
+  const inGroup = units.filter((u) => gi.parentOf(u) !== undefined);
+  if (inGroup.length) {
+    const holder = gi.group(gi.parentOf(inGroup[inGroup.length - 1])!);
+    if (holder) groupItems.push({ id: 'take-out', label: GROUP_MENU.takeOut(holder.name), action: () => void takeOutOfGroup() });
+  }
+  if (groupPicked && hit !== null && picked.has(hit)) {
+    groupItems.push({ id: 'pick-piece', label: GROUP_MENU.pickJust, action: () => st().select([hit]) });
+  }
+  const partial = unique(units.filter((u) => gi.group(u) === undefined).flatMap((u) => (gi.parentOf(u) !== undefined ? [gi.parentOf(u)!] : [])));
+  if (partial.length === 1) {
+    groupItems.push({ id: 'pick-group', label: GROUP_MENU.pickWhole, action: () => st().select(deepMembers(st().project, partial[0])) });
+  }
+  if (groupItems.length) items.push(...groupItems, { id: 'sg', label: '', separator: true });
+
+  // --- flip ------------------------------------------------------------------------------------------------------------
+  if (groupPicked) {
+    // a picked group flips about the middle of its box, as one; Straighten is not offered (amendment G5)
     items.push({
       id: 'flip',
-      label: 'Flip (mirror)',
-      action: () => editLayers(flippable.map((l) => l.id), (d) => void (d.transform.flipX = !d.transform.flipX), 'Flip'),
+      label: units.length === 1 ? GROUP_MENU.flipGroup : 'Flip (mirror)',
+      disabled: !unlocked.length,
+      action: () => void flipPicked(pickedBoxCentre(st().project, st().selection)?.[0] ?? null),
     });
-    items.push({
-      id: 'straight',
-      label: 'Straighten',
-      description: 'Rotation 0°',
-      compact: true,
-      action: () => editLayers(flippable.map((l) => l.id), (d) => void (d.transform.rotation = 0), 'Straighten'),
-    });
+  } else {
+    const flippable = layers.filter((l) => l.kind !== 'glue' && !gi.locked(l));
+    if (flippable.length) {
+      items.push({
+        id: 'flip',
+        label: 'Flip (mirror)',
+        action: () => editLayers(flippable.map((l) => l.id), (d) => void (d.transform.flipX = !d.transform.flipX), 'Flip'),
+      });
+      items.push({
+        id: 'straight',
+        label: 'Straighten',
+        description: 'Rotation 0°',
+        compact: true,
+        action: () => editLayers(flippable.map((l) => l.id), (d) => void (d.transform.rotation = 0), 'Straighten'),
+      });
+    }
   }
+
+  // --- lock and hide: a piece held only by its group reads `Unlock “Snowman”` / `Show “Snowman”` and acts on the group -----
+  const lockP = flagPlan(units, gi, (id) => layerById.get(id), 'locked');
+  const hideP = flagPlan(units, gi, (id) => layerById.get(id), 'visible');
   items.push(
     {
       id: 'lock',
-      label: allLocked ? 'Unlock' : 'Lock in place',
-      icon: allLocked ? 'unlock' : 'lock',
-      action: () => editLayers(ids, (d) => void (d.locked = !allLocked), allLocked ? 'Unlock' : 'Lock'),
+      label: lockP.allOn ? (lockP.name !== null ? GROUP_MENU.unlock(lockP.name) : 'Unlock') : 'Lock in place',
+      icon: lockP.allOn ? 'unlock' : 'lock',
+      action: () => void setUnitsLocked(lockP.allOn ? lockP.clear : lockP.set, !lockP.allOn),
     },
-    {
-      id: 'hide',
-      label: 'Hide',
-      icon: 'eye-off',
-      action: () => {
-        editLayers(ids, (d) => void (d.visible = false), 'Hide');
-        st().select([]);
-      },
-    },
+    hideP.allOn
+      ? {
+          id: 'hide',
+          label: hideP.name !== null ? GROUP_MENU.show(hideP.name) : 'Show',
+          icon: 'eye',
+          action: () => void setUnitsVisible(hideP.clear, true),
+        }
+      : {
+          id: 'hide',
+          label: 'Hide',
+          icon: 'eye-off',
+          action: () => {
+            setUnitsVisible(hideP.set, false);
+            st().select([]);
+          },
+        },
     { id: 's4', label: '', separator: true },
     { id: 'del', label: 'Delete', icon: 'trash', accel: 'Del', disabled: !unlocked.length, action: () => deleteSelection() },
   );
   return items;
 }
 
-function cardItems(at: Vec2): MenuItem[] {
+/** The items of the right-click menu of the empty card. */
+export function cardItems(project: Project, at: Vec2): MenuItem[] {
   const s = st();
+  const gi = groupIndex(project);
   const shape = (s.ui.shapeKind as ShapeKind) || 'star';
   const items: MenuItem[] = [{ id: 'head', heading: true, label: 'The card' }];
   if (hasClipboard()) items.push({ id: 'paste', label: 'Paste here', icon: 'duplicate', accel: 'Ctrl+V', action: () => pastePieces(at) });
+  const pickable = (l: Layer) => gi.visible(l) && !gi.locked(l);
   items.push(
     { id: 'text', label: 'Add lettering here', icon: 'text', action: () => void addLettering(at) },
     {
@@ -146,23 +273,41 @@ function cardItems(at: Vec2): MenuItem[] {
       id: 'all',
       label: 'Select all',
       accel: 'Ctrl+A',
-      disabled: !s.project.layers.some((l) => l.visible && !l.locked),
-      action: () => st().select(st().project.layers.filter((l) => l.visible && !l.locked).map((l) => l.id)),
+      disabled: !project.layers.some(pickable),
+      action: () => {
+        const p = st().project;
+        const g = groupIndex(p);
+        st().select(p.layers.filter((l) => g.visible(l) && !g.locked(l)).map((l) => l.id));
+      },
     },
     { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: () => zoomToFit() },
     { id: 'cutlines', label: 'Show cut lines', checked: s.ui.showCutLines, action: () => st().setUi({ showCutLines: !st().ui.showCutLines }) },
     renderViewMenuItem(s.ui.renderOn),
   );
-  const hidden = s.project.layers.filter((l) => !l.visible);
+  // pieces that are not on the card: hidden by their own eye or by a group above them. One step shows them all: the pieces'
+  // own eyes and the eyes of the groups that hide them (a group's eye never touches what was hidden by hand)
+  const hidden = project.layers.filter((l) => !gi.visible(l));
   if (hidden.length) {
+    const groupEyes = (project.groups?.list ?? []).filter((g) => !g.visible).map((g) => g.id);
+    const pieceEyes = project.layers.filter((l) => !ownFlag(l, 'visible')).map((l) => l.id);
     items.push({
       id: 'unhide',
       label: `Show hidden pieces (${hidden.length})`,
       icon: 'eye',
-      action: () => editLayers(hidden.map((l) => l.id), (d) => void (d.visible = true), 'Show all'),
+      action: () => void setUnitsVisible([...groupEyes, ...pieceEyes], true, 'Show all'),
     });
   }
   return items;
+}
+
+/** The piece under the pointer, asked only on a card with groups (it is what "Pick just this piece" picks). */
+function pieceUnder(project: Project, at: Vec2, zoom: number): ID | null {
+  if (groupIndex(project).empty) return null;
+  try {
+    return hitTestAll(project, at[0], at[1], { includeLocked: true, tolPx: 3 / (zoom || 1) });
+  } catch {
+    return null;
+  }
 }
 
 export function ContextMenu(props: { state: ContextMenuState; onClose: () => void }) {
@@ -173,7 +318,9 @@ export function ContextMenu(props: { state: ContextMenuState; onClose: () => voi
   const [{ items, name }] = useState<{ items: MenuItem[]; name: string }>(() => {
     const s = st();
     const layers = s.project.layers.filter((l) => s.selection.includes(l.id));
-    return layers.length ? { items: pieceItems(layers), name: PIECE_MENU_NAME } : { items: cardItems(state.at), name: CARD_MENU_NAME };
+    return layers.length
+      ? { items: pieceItems(s.project, s.selection, pieceUnder(s.project, state.at, s.ui.zoom)), name: PIECE_MENU_NAME }
+      : { items: cardItems(s.project, state.at), name: CARD_MENU_NAME };
   });
 
   // keep the sheet inside the viewport (open up / left near the edges)

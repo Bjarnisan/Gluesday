@@ -7,6 +7,8 @@
  */
 import { useStore, type ToolId } from '../../state/store';
 import type { Layer } from '../../model/types';
+import { groupIndex, selectionUnits } from '../../model/groups';
+import { copyPicked, groupSelection, pasteClipboard, putInGroupAbove, takeOutOfGroup, ungroupSelection, type Clipboard } from '../../state/groupOps';
 import { cloneLayer, deleteSelection, duplicateSelection, nudgeSelection, restackSelection } from '../panels/layerOps';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { zoom100, zoomBy, zoomToFit } from './viewActions';
@@ -47,8 +49,8 @@ function isFormControl(t: EventTarget | null): boolean {
   return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
 }
 
-/** Internal clipboard for copy/paste of pieces. */
-let clipboard: Layer[] = [];
+/** Internal clipboard for copy/paste of pieces: the pieces and the groups whose pieces were ALL copied (state/groupOps `copyPicked`). */
+let clipboard: Clipboard | null = null;
 
 export function setTool(tool: ToolId): void {
   useStore.getState().setUi({ tool, status: TOOL_HINTS[tool] });
@@ -118,7 +120,13 @@ export function installShortcuts(h: ShortcutHooks): () => void {
         duplicateSelection();
       } else if (k === 'a') {
         e.preventDefault();
-        s.select(s.project.layers.filter((l) => l.visible && !l.locked).map((l) => l.id));
+        const gi = groupIndex(s.project);
+        s.select(s.project.layers.filter((l) => gi.visible(l) && !gi.locked(l)).map((l) => l.id));
+      } else if (k === 'g') {
+        // Group / Ungroup (they are the browser's find-next and find-previous: taken here, never while typing: the return above)
+        e.preventDefault();
+        if (e.shiftKey) ungroupSelection();
+        else groupSelection();
       } else if (k === 'c' || k === 'x') {
         if (!s.selection.length || window.getSelection()?.toString()) return;
         e.preventDefault();
@@ -139,6 +147,13 @@ export function installShortcuts(h: ShortcutHooks): () => void {
         e.preventDefault();
         restackSelection(e.code === 'BracketRight' ? 'top' : 'bottom');
       }
+      return;
+    }
+    // Alt+Shift+Right puts the pick in the group just above it, Alt+Shift+Left takes it out (the keys of dragging in the list)
+    if (e.altKey && e.shiftKey && !ctrl && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !isFormControl(e.target)) {
+      e.preventDefault();
+      if (e.key === 'ArrowRight') putInGroupAbove();
+      else takeOutOfGroup();
       return;
     }
     if (e.altKey) return;
@@ -180,9 +195,12 @@ export function installShortcuts(h: ShortcutHooks): () => void {
     }
     if (e.shiftKey) return;
     // F2: rename the selected piece in the Layers list (the list's own rows start the same rename, on the row that has
-    // the focus: both set toolPrefs.renamingId, which the row turns into its name box)
+    // the focus: both set toolPrefs.renamingId, which the row turns into its name box). With exactly one UNIT picked and
+    // that unit a group, the group is renamed (its id goes to renamingId).
     if (e.key === 'F2') {
-      const id = s.selection.length === 1 ? s.selection[0] : null;
+      const units = selectionUnits(s.project, s.selection);
+      const gid = units.length === 1 && groupIndex(s.project).group(units[0]) !== undefined ? units[0] : null;
+      const id = gid ?? (s.selection.length === 1 ? s.selection[0] : null);
       if (id) {
         e.preventDefault();
         s.setUi({ rightTab: 'layers' });
@@ -242,7 +260,7 @@ export function installShortcuts(h: ShortcutHooks): () => void {
       h.pasteFiles(files);
       return;
     }
-    if (clipboard.length) {
+    if (hasClipboard()) {
       e.preventDefault();
       pastePieces();
     }
@@ -260,17 +278,17 @@ export function installShortcuts(h: ShortcutHooks): () => void {
   };
 }
 
-/** Copies (or cuts) the selected pieces to the internal clipboard. */
+/**
+ * Copies (or cuts) the selected pieces to the internal clipboard: the pieces and the groups whose pieces are ALL copied (a
+ * partly copied group pastes as loose pieces). A cut deletes with the delete rules (locked pieces stay) in one step.
+ */
 export function copySelection(cut = false): void {
-  const s = useStore.getState();
-  if (!s.selection.length) return;
-  clipboard = s.project.layers.filter((l) => s.selection.includes(l.id)).map((l) => structuredClone(l) as Layer);
-  if (cut) deleteSelection();
-  s.setUi({ status: `${cut ? 'Cut' : 'Copied'} ${clipboard.length} piece${clipboard.length > 1 ? 's' : ''}` });
+  const r = copyPicked(cut);
+  if (r.clipboard) clipboard = r.clipboard;
 }
 
 export function hasClipboard(): boolean {
-  return clipboard.length > 0;
+  return clipboard !== null && clipboard.layers.length > 0;
 }
 
 /** Rough centre of a layer in canvas px (glue layers: the middle of their strokes). */
@@ -292,17 +310,20 @@ function layerCentre(l: Layer): [number, number] {
  */
 export function pastePieces(at?: [number, number]): void {
   const s = useStore.getState();
-  if (!clipboard.length) return;
-  let copies = clipboard.map((l) => cloneLayer(s.project, l, at ? 0 : 6));
-  if (at) {
-    const centres = copies.map(layerCentre);
-    const cx = centres.reduce((a, c) => a + c[0], 0) / centres.length;
-    const cy = centres.reduce((a, c) => a + c[1], 0) / centres.length;
-    copies = copies.map((l) => ({ ...l, transform: { ...l.transform, x: l.transform.x + at[0] - cx, y: l.transform.y + at[1] - cy } }) as Layer);
-  }
-  s.updateProject((d) => void d.layers.push(...(copies as never[])), { label: 'Paste' });
-  s.select(copies.map((l) => l.id));
+  if (!clipboard || !clipboard.layers.length) return;
+  // (whole groups come back as new groups, "X copy"; the copies get fresh ids and seeds from `cloneLayer`, outside the recipe)
+  const r = pasteClipboard(
+    clipboard,
+    (l) => cloneLayer(s.project, l, at ? 0 : 6),
+    at
+      ? (copies) => {
+          const centres = copies.map(layerCentre);
+          const cx = centres.reduce((a, c) => a + c[0], 0) / centres.length;
+          const cy = centres.reduce((a, c) => a + c[1], 0) / centres.length;
+          return copies.map((l) => ({ ...l, transform: { ...l.transform, x: l.transform.x + at[0] - cx, y: l.transform.y + at[1] - cy } }) as Layer);
+        }
+      : undefined,
+  );
   // the next paste lands a bit further along
-  clipboard = copies.map((l) => structuredClone(l) as Layer);
-  s.setUi({ status: `Pasted ${copies.length} piece${copies.length > 1 ? 's' : ''}` });
+  if (r.clipboard) clipboard = r.clipboard;
 }

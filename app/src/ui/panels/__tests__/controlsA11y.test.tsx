@@ -4,7 +4,7 @@
  * - a collapsible section's caret is a real button with aria-expanded; `defaultCollapsed` folds it until the user
  *   clicks the caret (the stored choice wins);
  * - the override mark (↺) is in the Tab order and named; a NumField is named "X (mm)";
- * - the layer list is a listbox with one tabbable row; the Card row is a button;
+ * - the layer list is a tree (flat treeitem rows with levels) with one tabbable row; the Card row is a button outside it;
  * - the toolbar's "?" is a button; a capture control with a `disabled` reason is greyed out with the reason as hint.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,7 +43,10 @@ import { useStore } from '../../../state/store';
 import { createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../../model/factory';
 import { Slider } from '../../kit';
 import { NumField, OvrLabel, Section, numFieldName, storedCollapse } from '../controls';
-import { LayersPanel, rowKeyAction } from '../LayersPanel';
+import { LayersPanel } from '../LayersPanel';
+import { groupUnits } from '../../../state/groupOps';
+import { setGroupClosed } from '../../../state/groupUi';
+import { LevelOverride } from '../../level/useInterfaceLevel';
 import { Toolbar } from '../Toolbar';
 import { CaptureControl, disabledReason } from '../scene/CaptureControls';
 import type { CameraLayout, CapControl } from '../scene/captureUi';
@@ -144,82 +147,244 @@ describe('override mark and NumField (P20, P21)', () => {
   });
 });
 
-describe('Layers list (P39, P40, P42)', () => {
-  it('a listbox with exactly one tabbable row; the Card row is a button', () => {
+/** The opening tags of the tree's rows, and one attribute of a tag. */
+const rowTags = (h: string): string[] => h.match(/<div[^>]*role="treeitem"[^>]*>/g) ?? [];
+const attr = (tag: string, name: string): string | null => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? null;
+
+describe('Layers tree (P39, P40, P42; LAYER_GROUPS 6.1)', () => {
+  const flatCard = () => {
     const p = createProject();
     const layers = [createShapeLayer(p, 'star'), createTextLayer(p, 'NOEL'), createTapeLayer(p, 200, 200)];
     useStore.getState().setProject({ ...p, layers }, { resetHistory: true });
+    return layers;
+  };
+
+  it('a tree of treeitem rows with exactly one tabbable row; the Card row is a button outside it', () => {
+    const layers = flatCard();
     useStore.getState().select([layers[1].id]);
     const h = html(<LayersPanel />);
-    expect(h).toContain('role="listbox"');
+    expect(h).toContain('role="tree"');
+    expect(h).not.toContain('role="listbox"');
+    expect(h).not.toContain('role="option"');
+    expect(h).toContain('aria-label="Pieces and groups on the card"');
     expect(h).toContain('aria-multiselectable="true"');
-    expect(h.match(/role="option"/g)).toHaveLength(3);
-    expect(h.match(/role="option"[^>]*tabindex="0"|tabindex="0"[^>]*role="option"/g)).toHaveLength(1);
-    // the tabbable row is the selected one
-    expect(new RegExp(`aria-selected="true" tabindex="0"[^>]*data-layer-id="${layers[1].id}"`).test(h)).toBe(true);
-    expect(h).toMatch(/class="lp-card-row" role="button" tabindex="0"/);
-    // the card row is not inside the listbox
-    expect(h.indexOf('lp-card-row')).toBeGreaterThan(h.lastIndexOf('role="option"'));
-    // the ▲ / ▼ buttons are out of the Tab order; one shortcut style
+    const rows = rowTags(h);
+    expect(rows).toHaveLength(3);
+    expect(rows.filter((t) => attr(t, 'tabindex') === '0')).toHaveLength(1);
+    // the tabbable row is the picked one
+    const tab = rows.find((t) => attr(t, 'tabindex') === '0')!;
+    expect(attr(tab, 'data-layer-id')).toBe(layers[1].id);
+    expect(attr(tab, 'aria-selected')).toBe('true');
+    expect(h).toMatch(/class="lp-card-row[^"]*" role="button" tabindex="0"/);
+    // the card row is not inside the tree
+    expect(h.indexOf('lp-card-row')).toBeGreaterThan(h.lastIndexOf('role="treeitem"'));
+    expect(h).toContain('title="The card itself: open the Style tab"');
+  });
+
+  it('a flat card: one level, positions in the set, no aria-expanded, no caret column', () => {
+    flatCard();
+    useStore.getState().select([]);
+    const h = html(<LayersPanel />);
+    const rows = rowTags(h);
+    rows.forEach((t, i) => {
+      expect(attr(t, 'aria-level')).toBe('1');
+      expect(attr(t, 'aria-posinset')).toBe(String(i + 1));
+      expect(attr(t, 'aria-setsize')).toBe('3');
+      expect(t).not.toContain('aria-expanded');
+      expect(attr(t, 'data-group-id')).toBeNull();
+    });
+    expect(h).not.toContain('lp-cell-caret');
+    expect(h).not.toContain('has-groups');
+    // (a flat card is as it was: the header counts the pieces)
+    expect(h).toContain('Layers (3)');
+  });
+
+  it('every row is named by what it is: name, kind, and what is on or off', () => {
+    const layers = flatCard();
+    layers[2].visible = false;
+    layers[0].locked = true;
+    useStore.getState().setProject({ ...useStore.getState().project, layers }, { resetHistory: true });
+    useStore.getState().select([]);
+    const names = rowTags(html(<LayersPanel />)).map((t) => attr(t, 'aria-label'));
+    // top of the stack first: tape, lettering, star
+    expect(names[0]).toMatch(/, tape, hidden$/);
+    expect(names[1]).toMatch(/, lettering$/i);
+    expect(names[2]).toMatch(/, locked$/);
+  });
+
+  it('the eye and the lock are named by the ACTION, out of the Tab order, and carry no aria-pressed', () => {
+    const layers = flatCard();
+    useStore.getState().select([layers[1].id]);
+    const h = html(<LayersPanel />);
+    const eyes = h.match(/<button[^>]*aria-label="(?:Hide|Show) [^"]+"[^>]*>/g) ?? [];
+    const locks = h.match(/<button[^>]*aria-label="(?:Lock|Unlock) [^"]+"[^>]*>/g) ?? [];
+    expect(eyes).toHaveLength(3);
+    expect(locks).toHaveLength(3);
+    for (const b of [...eyes, ...locks]) {
+      expect(b).toContain('tabindex="-1"');
+      expect(b).not.toContain('aria-pressed');
+    }
+    // the tooltip keeps the plain words of before (and the old names are gone)
+    expect(h).toContain('title="Hide"');
+    expect(h).toContain('title="Lock (stops accidental moves)"');
+    expect(h).not.toMatch(/aria-label="(?:Hide|Show|Unlock|Lock \(stops accidental moves\))"/);
+    // the ▲ / ▼ buttons are out of the Tab order; one shortcut style; the panel's own action buttons stay in it
     expect(h).toContain('tabindex="-1" aria-label="Raise piece"');
     expect(h).toContain('aria-label="Duplicate (Ctrl+D)"');
     expect(h).toContain('aria-label="Bring forward (])"');
-    // the eye and lock buttons of the rows are out of the Tab order too (the row is the one stop); the panel's own
-    // action buttons stay in it
-    expect(h.match(/aria-label="(?:Hide|Show|Lock \(stops accidental moves\)|Unlock)"[^>]*tabindex="-1"/g)).toHaveLength(6);
     expect(h).not.toMatch(/aria-label="Duplicate \(Ctrl\+D\)"[^>]*tabindex/);
   });
 
-  describe('rowKeyAction: whose key is it', () => {
-    it('Tab into the list: Up / Down move between rows, Enter / Space pick', () => {
-      const ring = { byMouse: false, kind: 'shape' } as const;
-      expect(rowKeyAction('ArrowUp', ring)).toBe('prev');
-      expect(rowKeyAction('ArrowDown', ring)).toBe('next');
-      expect(rowKeyAction('Enter', ring)).toBe('pick');
-      expect(rowKeyAction(' ', ring)).toBe('pick');
-    });
+  it('nothing picked: the top row is the tabbable one', () => {
+    const layers = flatCard();
+    useStore.getState().select([]);
+    const rows = rowTags(html(<LayersPanel />));
+    const tab = rows.filter((t) => attr(t, 'tabindex') === '0');
+    expect(tab).toHaveLength(1);
+    expect(attr(tab[0], 'data-layer-id')).toBe(layers[layers.length - 1].id);
+  });
 
-    it('a row focused by a mouse click: arrows and Enter go on to the card (nudge, edit lettering)', () => {
-      const click = { byMouse: true, kind: 'text' } as const;
-      for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' ']) expect(rowKeyAction(key, click), key).toBeNull();
-    });
+  describe('a card with a group', () => {
+    const grouped = () => {
+      const p = createProject();
+      const layers = [createShapeLayer(p, 'star'), createTextLayer(p, 'NOEL'), createShapeLayer(p, 'moon'), createShapeLayer(p, 'heart')];
+      useStore.getState().setProject({ ...p, layers }, { resetHistory: true });
+      const r = groupUnits([layers[1].id, layers[2].id]);
+      expect(r.ok && r.changed).toBe(true);
+      useStore.getState().select([]);
+      return { layers, groupId: r.groupId! };
+    };
 
-    it('F2 renames and + / - change the height whichever way the row got the focus; tape and glue have no height', () => {
-      for (const byMouse of [true, false]) {
-        const o = { byMouse, kind: 'image' } as const;
-        expect(rowKeyAction('F2', o)).toBe('rename');
-        expect(rowKeyAction('+', o)).toBe('raise');
-        expect(rowKeyAction('=', o)).toBe('raise');
-        expect(rowKeyAction('-', o)).toBe('lower');
-        expect(rowKeyAction('a', o)).toBeNull();
+    it('the group row is a treeitem with aria-expanded; its pieces sit one level in with their own positions', () => {
+      const { layers, groupId } = grouped();
+      const h = html(<LayersPanel />);
+      const rows = rowTags(h);
+      expect(rows).toHaveLength(5);
+      const g = rows.find((t) => attr(t, 'data-group-id') === groupId)!;
+      expect(attr(g, 'aria-level')).toBe('1');
+      expect(attr(g, 'aria-expanded')).toBe('true');
+      expect(attr(g, 'aria-label')).toMatch(/^Group 1, group of 2 pieces/);
+      expect(attr(g, 'data-layer-id')).toBeNull();
+      // the top level holds three nodes: the group and the two loose pieces
+      for (const t of rows.filter((x) => attr(x, 'aria-level') === '1')) expect(attr(t, 'aria-setsize')).toBe('3');
+      const kids = rows.filter((t) => attr(t, 'aria-level') === '2');
+      expect(kids).toHaveLength(2);
+      expect(kids.map((t) => attr(t, 'aria-posinset'))).toEqual(['1', '2']);
+      for (const t of kids) {
+        expect(attr(t, 'aria-setsize')).toBe('2');
+        expect(attr(t, 'data-parent-id')).toBe(groupId);
+        expect(t).not.toContain('aria-expanded');
       }
-      expect(rowKeyAction('+', { byMouse: false, kind: 'tape' })).toBeNull();
-      expect(rowKeyAction('-', { byMouse: false, kind: 'glue' })).toBeNull();
-      expect(rowKeyAction('F2', { byMouse: false, kind: 'tape' })).toBe('rename');
+      // pieces only have aria-expanded on groups
+      expect(rows.filter((t) => t.includes('aria-expanded'))).toHaveLength(1);
+      // the header counts pieces, not rows
+      expect(h).toContain(`Layers (${layers.length})`);
+      // the card has a group, so the pieces keep a caret column and the names line up
+      expect(h).toContain('has-groups');
     });
 
-    it('H hides and L locks the row (the eye and lock buttons are out of the Tab order), but never with Ctrl, Alt or Cmd', () => {
-      for (const byMouse of [true, false]) {
-        for (const kind of ['image', 'tape'] as const) {
-          const o = { byMouse, kind };
-          expect(rowKeyAction('h', o)).toBe('hide');
-          expect(rowKeyAction('H', o)).toBe('hide');
-          expect(rowKeyAction('l', o)).toBe('lock');
-          expect(rowKeyAction('L', o)).toBe('lock');
-          expect(rowKeyAction('h', { ...o, mod: true })).toBeNull();
-          expect(rowKeyAction('l', { ...o, mod: true })).toBeNull();
-        }
+    it('a closed group hides its pieces from the tree and says so', () => {
+      const { groupId } = grouped();
+      setGroupClosed(groupId, true);
+      try {
+        const rows = rowTags(html(<LayersPanel />));
+        expect(rows).toHaveLength(3);
+        expect(attr(rows.find((t) => attr(t, 'data-group-id') === groupId)!, 'aria-expanded')).toBe('false');
+        expect(rows.some((t) => attr(t, 'aria-level') === '2')).toBe(false);
+      } finally {
+        setGroupClosed(groupId, false);
+      }
+    });
+
+    it('the group row has a caret, an eye and a lock (named by the action, out of the Tab order) and no height stepper', () => {
+      const { groupId } = grouped();
+      const h = html(<LayersPanel />);
+      const start = h.indexOf(`data-group-id="${groupId}"`);
+      const row = h.slice(start, h.indexOf('role="treeitem"', start + 10));
+      expect(row).toMatch(/<button[^>]*aria-label="Close “Group 1”"[^>]*tabindex="-1"/);
+      expect(row).toMatch(/<button[^>]*aria-label="Hide Group 1"[^>]*tabindex="-1"/);
+      expect(row).toMatch(/<button[^>]*aria-label="Lock Group 1"[^>]*tabindex="-1"/);
+      expect(row).not.toContain('Raise piece');
+      expect(row).not.toContain('lp-kind');
+      expect(row).toContain('Group of 2 pieces');
+    });
+
+    it('picking the group: its row is picked, its pieces are inside it, and the group row is the one Tab stop', () => {
+      const { layers, groupId } = grouped();
+      useStore.getState().select([layers[1].id, layers[2].id]);
+      const rows = rowTags(html(<LayersPanel />));
+      const g = rows.find((t) => attr(t, 'data-group-id') === groupId)!;
+      expect(attr(g, 'aria-selected')).toBe('true');
+      expect(g).toContain('is-selected');
+      expect(g).toContain('tabindex="0"');
+      const kids = rows.filter((t) => attr(t, 'aria-level') === '2');
+      for (const t of kids) {
+        expect(attr(t, 'aria-selected')).toBe('true');
+        expect(t).toContain('is-inside');
+        expect(t).not.toContain('is-selected');
+        expect(attr(t, 'tabindex')).toBe('-1');
+      }
+      expect(rows.filter((t) => attr(t, 'tabindex') === '0')).toHaveLength(1);
+    });
+
+    it('one piece of the group picked: the piece is the row, the group row only says "some inside" when it is closed', () => {
+      const { layers, groupId } = grouped();
+      useStore.getState().select([layers[2].id]);
+      let rows = rowTags(html(<LayersPanel />));
+      const open = rows.find((t) => attr(t, 'data-group-id') === groupId)!;
+      expect(attr(open, 'aria-selected')).toBe('false');
+      expect(open).not.toContain('has-pick-inside');
+      expect(attr(rows.find((t) => attr(t, 'data-layer-id') === layers[2].id)!, 'tabindex')).toBe('0');
+      setGroupClosed(groupId, true);
+      try {
+        // (the card opens a group around a picked piece; here the list is read as it stands, before that effect runs)
+        rows = rowTags(html(<LayersPanel />));
+        const closed = rows.find((t) => attr(t, 'data-group-id') === groupId)!;
+        expect(closed).toContain('has-pick-inside');
+        expect(attr(closed, 'aria-selected')).toBe('false');
+        expect(attr(closed, 'tabindex')).toBe('0');
+      } finally {
+        setGroupClosed(groupId, false);
       }
     });
   });
+});
 
-  it('nothing selected: the top row is the tabbable one', () => {
+describe('Layers tree levels (UI-92)', () => {
+  const grouped = () => {
     const p = createProject();
-    const layers = [createShapeLayer(p, 'star'), createTextLayer(p, 'NOEL')];
+    const layers = [createShapeLayer(p, 'star'), createTextLayer(p, 'NOEL'), createShapeLayer(p, 'moon')];
     useStore.getState().setProject({ ...p, layers }, { resetHistory: true });
+    groupUnits([layers[0].id, layers[1].id]);
     useStore.getState().select([]);
-    const h = html(<LayersPanel />);
-    expect(new RegExp(`tabindex="0"[^>]*data-layer-id="${layers[1].id}"`).test(h)).toBe(true);
+  };
+
+  it('the caret, eye and lock of a group row are basic: each sits in a Setting that shows at Simple and at All, and the columns stay', () => {
+    grouped();
+    for (const level of ['simple', 'all'] as const) {
+      const h = html(
+        <LevelOverride level={level}>
+          <LayersPanel />
+        </LevelOverride>,
+      );
+      expect(h, level).toContain('aria-label="Close “Group 1”"');
+      expect(h, level).toContain('aria-label="Hide Group 1"');
+      expect(h, level).toContain('aria-label="Lock Group 1"');
+      // one level wrapper for each of the three controls of the one group row
+      expect(h.match(/class="lv-setting"/g) ?? [], level).toHaveLength(3);
+      // the fixed columns are always there, whatever a Setting does
+      for (const col of ['lp-cell-caret', 'lp-cell-eye', 'lp-cell-lock']) expect(h, `${level} ${col}`).toContain(col);
+    }
+  });
+
+  it('the tree is one quiet scope (no "more settings" chip on a list)', () => {
+    grouped();
+    const h = html(
+      <LevelOverride level="simple">
+        <LayersPanel />
+      </LevelOverride>,
+    );
+    expect(h).not.toMatch(/lv-more|more settings/i);
   });
 });
 

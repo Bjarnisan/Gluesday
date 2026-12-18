@@ -4,6 +4,8 @@
  */
 import type { Draft } from 'immer';
 import { useStore } from '../../state/store';
+import { deletePicked, duplicatePicked, lockedStayedMessage, moveRelative, restackWithinParent } from '../../state/groupOps';
+import { groupIndex } from '../../model/groups';
 import type { CutParams, GlueParams, ID, Layer, LookOverrides, PaperParams, PieceLook, Project } from '../../model/types';
 import { newId, randomSeed } from '../../util/random';
 import { mmToPx } from '../../model/units';
@@ -42,87 +44,42 @@ export function cloneLayer(p: Project, l: Layer, offsetMm = 4): Layer {
   return c;
 }
 
-/** Duplicates the selected layers (each copy directly above its original) and selects the copies. */
+/**
+ * Duplicates the selected layers (each copy directly above its original) and selects the copies. Group-aware (state/groupOps):
+ * a picked group is copied as a new group, a loose copy of a member joins the member's group. A card without groups gives the
+ * same pieces, order, ids and undo step ('Duplicate') as ever.
+ */
 export function duplicateSelection(offsetMm = 4): ID[] {
   const { project, selection } = st();
   if (!selection.length) return [];
-  // clone from the frozen originals (structuredClone can't copy immer drafts)
-  const clones = new Map<ID, Layer>();
-  for (const l of project.layers) if (selection.includes(l.id)) clones.set(l.id, cloneLayer(project, l, offsetMm));
-  const newIds = [...clones.values()].map((c) => c.id);
-  st().updateProject(
-    (d) => {
-      // walk top -> bottom so indices stay valid while inserting
-      for (let i = d.layers.length - 1; i >= 0; i--) {
-        const c = clones.get(d.layers[i].id);
-        if (c) d.layers.splice(i + 1, 0, c as Draft<Layer>);
-      }
-    },
-    { label: 'Duplicate' },
-  );
-  st().select(newIds);
-  st().setUi({ status: `Duplicated ${newIds.length} piece${newIds.length > 1 ? 's' : ''}` });
-  return newIds;
+  // (the cloner clones from the committed, frozen originals: structuredClone can't copy immer drafts)
+  return duplicatePicked((l) => cloneLayer(project, l, offsetMm)).clones;
 }
 
+/**
+ * Deletes the selection in one undo step. Group-aware (state/groupOps): a picked group goes with its unlocked pieces, locked
+ * pieces stay. A card without groups: the same undo step ('Delete') and the same status lines as ever.
+ */
 export function deleteSelection(): void {
-  const { project, selection } = st();
-  const ids = selection.filter((id) => !layerById(project, id)?.locked);
-  if (!ids.length) {
-    if (selection.length) st().setUi({ status: 'Locked pieces cannot be deleted (unlock them first)' });
-    return;
-  }
-  st().removeLayers(ids);
-  st().setUi({ status: `Deleted ${ids.length} piece${ids.length > 1 ? 's' : ''}` });
+  deletePicked();
 }
 
-/** Moves the selected layers one step up (+1) or down (-1) in the stack, or to the top/bottom. */
+/**
+ * Moves the selected layers one step up (+1) or down (-1) in the stack, or to the top/bottom. Group-aware: a member moves among
+ * the pieces of its own group (state/groupOps `restackWithinParent`), so the group stays in one piece; a card without groups
+ * restacks exactly as ever. A move that changes nothing makes no undo step.
+ */
 export function restackSelection(dir: 1 | -1 | 'top' | 'bottom'): void {
-  const { selection } = st();
-  if (!selection.length) return;
-  st().updateProject(
-    (d) => {
-      const n = d.layers.length;
-      const sel = (l: { id: string }) => selection.includes(l.id);
-      if (dir === 'top' || dir === 'bottom') {
-        const picked = d.layers.filter(sel);
-        const rest = d.layers.filter((l) => !sel(l));
-        d.layers = dir === 'top' ? [...rest, ...picked] : [...picked, ...rest];
-        return;
-      }
-      if (dir === 1) {
-        for (let i = n - 2; i >= 0; i--) {
-          if (sel(d.layers[i]) && !sel(d.layers[i + 1])) {
-            const t = d.layers[i];
-            d.layers[i] = d.layers[i + 1];
-            d.layers[i + 1] = t;
-          }
-        }
-      } else {
-        for (let i = 1; i < n; i++) {
-          if (sel(d.layers[i]) && !sel(d.layers[i - 1])) {
-            const t = d.layers[i];
-            d.layers[i] = d.layers[i - 1];
-            d.layers[i - 1] = t;
-          }
-        }
-      }
-    },
-    { label: dir === 1 || dir === 'top' ? 'Bring forward' : 'Send backward' },
-  );
+  restackWithinParent(st().selection, dir);
 }
 
-/** Moves layer `id` so it sits directly above (`above` = true) or below the layer `targetId`. */
+/**
+ * Moves layer `id` so it sits directly above (`above` = true) or below the node `targetId` (a piece, or a group row: then it
+ * lands outside the group). Group-aware: next to a member it joins that member's group (state/groupOps `moveRelative`); a card
+ * without groups reorders exactly as ever (one 'Reorder' step, nothing when it is already there).
+ */
 export function moveLayerRelative(id: ID, targetId: ID, above: boolean): void {
-  const { project } = st();
-  const f = project.layers.findIndex((l) => l.id === id);
-  const t = project.layers.findIndex((l) => l.id === targetId);
-  if (f < 0 || t < 0 || f === t) return;
-  let to: number;
-  if (above) to = f < t ? t : t + 1;
-  else to = f < t ? t - 1 : t;
-  if (to === f) return;
-  st().moveLayer(id, to);
+  moveRelative([id], targetId, above ? 'above' : 'below');
 }
 
 /** (moved to model/factory.ts so every createTextLayer caller gets a fitting size) */
@@ -178,10 +135,19 @@ export function addLettering(at?: [number, number], text?: string): ID {
 
 let nudgeSeq = 0;
 let lastNudgeT = 0;
-/** Moves the selected (unlocked) layers by dx/dy canvas px. Rapid nudges merge into one undo step. */
+/**
+ * Moves the selected (unlocked) layers by dx/dy canvas px. Rapid nudges merge into one undo step. A piece in a locked group
+ * counts as locked; on a card with groups the locked ones that stayed are reported ("2 locked pieces stayed").
+ */
 export function nudgeSelection(dx: number, dy: number): void {
   const { project, selection } = st();
-  const ids = selection.filter((id) => !layerById(project, id)?.locked);
+  const gi = groupIndex(project);
+  const stayed = selection.filter((id) => {
+    const l = layerById(project, id);
+    return l !== undefined && gi.locked(l);
+  });
+  const ids = selection.filter((id) => !stayed.includes(id));
+  if (!gi.empty && stayed.length) st().setUi({ status: lockedStayedMessage(stayed.length) });
   if (!ids.length) return;
   const now = performance.now();
   if (now - lastNudgeT > 1000) nudgeSeq++;

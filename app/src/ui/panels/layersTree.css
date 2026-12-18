@@ -1,0 +1,122 @@
+/* The Layers tree (docs/LAYER_GROUPS.md section 6): pieces and groups as one flat list of 50 px rows.
+   Everything is scoped to `.lp-tree`, so the light rows of the Scene tab (they reuse `.lp-row` from panels.css) stay as they are.
+   Rules of this file: every colour is a theme token (works in all six looks), no blur anywhere (hard shadows only: blur 0),
+   every button has a hit box of at least 44 x 48 px (the glyph stays 26 px, the rest is transparent slop), text is 13 px or more. */
+
+/* ---------------------------------------------------------------- rows */
+/* (the widths add up: 306 px of row = 2 pad + 8 grip + 24 caret + 40 thumb + 16 kind + name + 28 height + 88 buttons + gaps of 3;
+   the name keeps about 109 px on a flat card, 82 at the top level of a card with groups and 72 inside a group) */
+.lp-tree { gap: 3px; }
+.lp-tree .lp-row {
+  height: 50px; min-height: 50px; box-sizing: border-box; gap: 3px; flex: none;
+  /* a group's pieces sit 10 px further in per level (the one place the depth is turned into pixels) */
+  padding: 0 0 0 calc(2px + var(--lp-depth, 0) * 10px);
+}
+.lp-tree .lp-row.is-selected { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.12), 0 2px 0 rgba(0, 0, 0, 0.1); }
+.lp-tree .lp-grip { flex: none; }
+.lp-tree .lp-name { flex: 1 1 0; min-width: 0; font-size: 15px; }
+.lp-tree .lp-name-text { font-size: 15px; }
+.lp-tree .lp-height { width: 28px; }
+.lp-tree .lp-h-val { font-size: 13px; }
+.lp-tree .lp-btns { gap: 0; }
+
+/* the two fixed button columns (and the caret's): a button that hides never moves the name */
+.lp-tree .lp-cell { position: relative; flex: none; height: 48px; display: flex; align-items: center; justify-content: center; }
+.lp-tree .lp-cell-eye, .lp-tree .lp-cell-lock { width: 44px; }
+.lp-tree .lp-cell-caret { width: 24px; }
+.lp-tree .lp-cell .pk-iconbtn { width: 26px; height: 26px; font-size: 13px; position: relative; }
+.lp-tree .lp-cell-caret .pk-iconbtn { width: 24px; height: 24px; }
+/* the transparent slop that makes the hit box 44 x 48 around the 26 px glyph (24 px for the caret) */
+.lp-tree .lp-cell .pk-iconbtn::after { content: ''; position: absolute; inset: -11px -9px; background: transparent; }
+/* (the caret's slop leans left, over the grip and the gap, because the thumb on its right is painted after it: 24 + 14 + 6 = 44 wide) */
+.lp-tree .lp-cell-caret { z-index: 1; }
+.lp-tree .lp-cell-caret .pk-iconbtn::after { inset: -12px -6px -12px -14px; }
+.lp-tree .lp-cell .pk-iconbtn:focus-visible { outline: 2px dashed var(--ui-focus, #c33); outline-offset: 1px; }
+/* a state the row inherits from a group above: the glyph is drawn at half strength */
+.lp-tree .lp-row .lp-btns .pk-iconbtn.is-inherited { opacity: 0.5 !important; }
+
+/* the caret: a folded paper wedge; it points right (closed) and turns down when the group is open. It is written in the look's
+   ink (the icon kit's fixed near-black would vanish on a dark look), and in the note's ink on a picked (yellow) row */
+.lp-tree .lp-cell-caret { --ic-dark: var(--ui-ink, #2b2119); --ic-edge: transparent; }
+.lp-tree .lp-row.is-selected .lp-cell-caret, .lp-tree .lp-row.is-inside .lp-cell-caret { --ic-dark: var(--ui-note-ink, #2b2119); }
+.lp-tree .lp-cell-caret .pk-icon, .lp-tree .lp-cell-caret svg { transition: transform 0.12s steps(3); }
+.lp-tree .lp-row.is-open .lp-cell-caret svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) {
+  .lp-tree .lp-cell-caret .pk-icon, .lp-tree .lp-cell-caret svg { transition: none; }
+}
+
+/* the group icon where a piece has its thumbnail */
+.lp-tree .lp-thumb-group { background: var(--ui-panel-alt, #d9c6a3); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); }
+
+/* "1/2": some of the pieces inside are hidden (or locked), the group itself is not */
+.lp-tree .lp-nick {
+  position: absolute; right: -2px; top: 1px; padding: 0 3px; font: 700 13px/15px var(--ui-font-mono, monospace);
+  color: var(--ui-note-ink, #2b2119); background: var(--ui-note, #fff6a8); box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.3);
+  transform: rotate(-4deg); pointer-events: none; z-index: 1;
+}
+
+/* ---------------------------------------------------------------- row states */
+/* hidden by itself, or by a group above */
+.lp-tree .lp-row.is-hidden .lp-thumb, .lp-tree .lp-row.is-hidden .lp-name-text,
+.lp-tree .lp-row.is-hidden-by-group .lp-thumb, .lp-tree .lp-row.is-hidden-by-group .lp-name-text { opacity: 0.4; }
+/* locked by a group above: the name is set in italics, so it is not mistaken for a lock of its own */
+.lp-tree .lp-row.is-locked-by-group .lp-name-text { font-style: italic; }
+
+/* inside a picked group: a 40 % note tint and no red tab (the group row carries those) */
+.lp-tree .lp-row.is-inside {
+  background: color-mix(in srgb, var(--ui-note, #fff6a8) 40%, rgba(255, 255, 255, 0.35));
+  color: var(--ui-note-ink, #2b2119);
+}
+/* a closed group with picked pieces inside: a 3 px accent tick on its edge */
+.lp-tree .lp-row.has-pick-inside { box-shadow: inset 3px 0 0 var(--ui-accent, #b3202a), 0 1px 0 rgba(0, 0, 0, 0.08); }
+
+/* the open group is a sheet: its pieces sit on slightly darker paper with a 4 px rail down the left edge (pseudo-elements of
+   the rows themselves: the rows stay a flat list of siblings, no wrapper) */
+.lp-tree .lp-row.is-child {
+  /* (a layer of black, so the sheet is darker on a dark look too) */
+  background: linear-gradient(rgba(0, 0, 0, 0.09), rgba(0, 0, 0, 0.09)), rgba(255, 255, 255, 0.35);
+}
+.lp-tree .lp-row.is-child:hover { background: linear-gradient(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.06)), rgba(255, 255, 255, 0.6); }
+.lp-tree .lp-row.is-child.is-selected { background: var(--ui-note, #fff6a8); }
+.lp-tree .lp-row.is-child.is-inside { background: color-mix(in srgb, var(--ui-note, #fff6a8) 40%, rgba(255, 255, 255, 0.35)); }
+.lp-tree .lp-row.is-child::after {
+  content: ''; position: absolute; left: 0; width: 4px; top: -3px; bottom: 0; pointer-events: none;
+  background: color-mix(in srgb, var(--ui-accent, #b3202a) 60%, transparent);
+}
+/* the first row of the sheet starts the rail at the group row's lower edge */
+.lp-tree .lp-row.is-group.is-open + .lp-row.is-child::after { top: 0; }
+
+/* the old drop shadows of panels.css are replaced by the drop line below */
+.lp-tree .lp-row.drop-above, .lp-tree .lp-row.drop-below { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08); }
+
+/* ---------------------------------------------------------------- focus */
+.lp-tree .lp-row:focus { outline: none; }
+.lp-tree .lp-row:focus-visible { outline: 2px dashed var(--ui-focus, #c33); outline-offset: -2px; }
+
+/* ---------------------------------------------------------------- dragging */
+/* between two rows: a 3 px line in the accent colour with a 9 px bead at its start, indented to the level the drop lands on */
+.lp-dropline {
+  position: absolute; left: calc(2px + var(--lp-line-depth, 0) * 10px); right: 4px; height: 3px; z-index: 2;
+  background: var(--ui-accent, #b3202a); pointer-events: none;
+}
+.lp-dropline::before {
+  content: ''; position: absolute; left: -4px; top: -3px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--ui-accent, #b3202a);
+}
+.lp-dropline.is-above { top: -3px; }
+.lp-dropline.is-below { bottom: -3px; }
+/* onto a group: a dashed outline round the whole row (the piece goes inside) */
+.lp-tree .lp-row.drop-into { outline: 2px dashed var(--ui-accent, #b3202a); outline-offset: -2px; background: color-mix(in srgb, var(--ui-accent, #b3202a) 12%, rgba(255, 255, 255, 0.35)); }
+/* a drop that is refused: the cursor says so, the status line says why */
+.lp-tree .lp-row.drop-refused, .lp-tree .lp-row.drop-refused * { cursor: not-allowed; }
+/* the chip: what dropping here does, on a paper slip */
+.lp-chip {
+  position: absolute; right: 8px; top: 50%; z-index: 3; max-width: 70%; padding: 1px 7px; box-sizing: border-box;
+  font: 13px/18px var(--ui-font, sans-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--ui-note-ink, #2b2119); background: var(--ui-note, #fff6a8); box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3);
+  transform: translateY(-50%) rotate(-2deg); pointer-events: none;
+}
+/* the Card row: dropping a row here sends it behind everything */
+.lp-card-row { position: relative; min-height: 44px; box-sizing: border-box; }
+.lp-card-row.drop-card { outline: 2px dashed var(--ui-accent, #b3202a); outline-offset: -2px; opacity: 1; color: var(--ui-ink, #2b2119); }
+.lp-card-row .lp-dropline.is-above { top: -2px; }
