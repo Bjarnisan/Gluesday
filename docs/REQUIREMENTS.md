@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 75 | 30 | 4 | 1 | 20 | 0 | 1 | 3 | 134 | 29 | 105 |
 | TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
-| DOC | 43 | 20 | 0 | 173 | 2 | 0 | 0 | 1 | 239 | 29 | 210 |
+| DOC | 43 | 26 | 0 | 167 | 2 | 0 | 0 | 1 | 239 | 29 | 210 |
 | UI | 15 | 10 | 4 | 54 | 0 | 0 | 8 | 7 | 98 | 16 | 82 |
 | REF | 35 | 0 | 1 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
 | NFR | 53 | 12 | 0 | 43 | 3 | 1 | 30 | 4 | 146 | 16 | 130 |
-| **Total** | **321** | **159** | **13** | **487** | **81** | **2** | **49** | **31** | **1143** | **187** | **956** |
+| **Total** | **321** | **165** | **13** | **481** | **81** | **2** | **49** | **31** | **1143** | **187** | **956** |
 
 ### Gaps (Not started)
 
@@ -4871,7 +4871,7 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 
 ## Document and editing (DOC)
 
-Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 239 requirements (43 met, 20 partly met, 173 designed, 2 planned, 1 superseded).
+Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 239 requirements (43 met, 26 partly met, 167 designed, 2 planned, 1 superseded).
 
 **DOC-001 · Layers** — *Met* · user
 
@@ -6469,19 +6469,19 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Headless walk-through (first-use scenario S13): pick two pieces, Ctrl+G, move, rename, collapse, hide, ungroup, undo each step.
 - Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
 
-**DOC-213 · A group is an organising device, never a new kind of paper** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-213 · A group is an organising device, never a new kind of paper** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - A group is not cut, printed, shaded, glued, built or given Height, and has no transform or opacity. The same pieces render the same pixels grouped or ungrouped, with the same visibility. Groups are not a layer kind (LAYER_KINDS and CARD_LAYER_KINDS stay equal).
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-03, GRP-22: pixel and export identity; source scan finds no groups in build, render, cut, glue, fonts.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built and tested on 18 Dec (commits 37aa548 and d594393): `app/src/model/groups.ts`, `groupsHeal.ts`, `groupsOps.ts` with 153 group tests including an invariant fuzz of 3000 runs of 40 steps at depth 1 and 3; the engine reads group visibility and locks only through the memoised `groupIndex` (build, draw, hit test, idle builds; `app/src/engine/__tests__/groupsEngine.test.ts`, 7 of its 10 tests fail with the reads reverted), so a hidden or locked group is honoured by export and the working view too. Missing: the source scan that finds no group in build, render, cut, glue or fonts (GRP-22), and a pixel comparison of a grouped and an ungrouped card.
 
-**DOC-214 · Groups are stored beside the flat layer list** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-214 · Groups are stored beside the flat layer list** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - Project.groups is optional: { v: 1, list of { id, name, visible, locked }, parent map child to group }. Project.layers stays the only z-order, and the members of a group are always next to each other in it. The field is absent when there are no groups.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-01, GRP-02, GRP-06: types, byte-identical round trip of a card without groups, invariant fuzz.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built and tested on 18 Dec (commits 37aa548 and d594393): `app/src/model/groups.ts`, `groupsHeal.ts`, `groupsOps.ts` with 153 group tests including an invariant fuzz of 3000 runs of 40 steps at depth 1 and 3. `Project.groups` is optional in `types.ts`, written to the file only when it has groups (never an empty set), and a card without groups loads without the key (`zip.test.ts`). Missing: the byte-identical round trip of every fixture and demo card (GRP-02).
 
 **DOC-215 · Grouping and ungrouping change no render** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -6497,19 +6497,19 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Scenario S1: each path makes exactly one undo step labelled Group 3 pieces; the keys swallow the browser find-next.
 - Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
 
-**DOC-217 · Nesting, groups of one and empty groups** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-217 · Nesting, groups of one and empty groups** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - First release: a group holds pieces, one level deep (one constant; nested groups up to 3 levels come in a second step). A group left with one piece stays, but a single piece cannot be grouped ("Pick two or more pieces to group them"). A group with no pieces never exists: the last piece leaving or being deleted removes it in the same step. A file with deeper nesting than the limit is flattened to it on opening.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-19: refusal at the limit, loader hoist, last-piece removal, one-piece refusal.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built and tested on 18 Dec (commits 37aa548 and d594393): `app/src/model/groups.ts`, `groupsHeal.ts`, `groupsOps.ts` with 153 group tests including an invariant fuzz of 3000 runs of 40 steps at depth 1 and 3. The heal repairs empty groups, cycles, over-depth and non-contiguous members and is idempotent (same object when valid). Missing: nesting beyond one level is not exposed in the interface yet (first release is one level).
 
-**DOC-218 · Hide and lock on a group are inherited** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-218 · Hide and lock on a group are inherited** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - A group has its own eye and lock. A piece is hidden when it or any group above it is hidden, and locked when it or any group above it is locked. Showing a group again never reveals a piece the person hid by hand. Ungroup and taking a piece out bake the group's state into the pieces so nothing changes look or becomes movable by surprise.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-03, GRP-09: depth-3 engine reads, hide then show restores flags, ungroup of a hidden or locked group.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built and tested on 18 Dec (commits 37aa548 and d594393): `app/src/model/groups.ts`, `groupsHeal.ts`, `groupsOps.ts` with 153 group tests including an invariant fuzz of 3000 runs of 40 steps at depth 1 and 3. Effective hidden and locked flags come from `groupIndex` and are honoured by the engine (`groupsEngine.test.ts`: hidden and locked groups, `includeLocked`). Missing: the eye and lock controls on group rows, the baking on ungroup in the interface (the model operation is tested).
 
 **DOC-219 · Moving, turning, scaling and flipping a group** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -6588,12 +6588,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: GRP-26: dirty, past and project unchanged; survives reload.
 - Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
 
-**DOC-230 · Cards with groups save, reopen and repair** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-230 · Cards with groups save, reopen and repair** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - project.json gains the optional groups field with its own version v 1; project version stays 1. Opening normalises it: stale ids, empty groups, cycles, over-deep nesting, non-contiguous members, duplicate or odd ids are repaired without failing; a newer groups version opens ungrouped with a warning; old files open unchanged.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-08, GRP-21: fuzz and fixture round trips.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Saving and opening are built and tested on 18 Dec (commit d594393): `zip.ts` runs `normalizeGroups` on every load, so damaged or hostile groups (wrong types, duplicate ids, cycles, stale keys, a piece id used as a group id, an own `__proto__` key, a newer version) load repaired with one warning and never throw; undo and redo carry groups (`groupsStore.test.ts`); `setProject` repairs a recovered autosave. Missing: the headless file round trip with the real interface (scenario S9) and the saved history check (GRP-11).
 
 **DOC-231 · Group steps are in saved history, autosave and crash restore** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -6637,12 +6637,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: GRP-34: strings test.
 - Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
 
-**DOC-237 · Group ids never disturb seeded ids** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-237 · Group ids never disturb seeded ids** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - A new group gets the next free "g_<n>" id from a counter, outside any recipe, so layer ids and seeds never shift: a ?ids=fixed run is identical with or without a group elsewhere, and the operations stay replay-safe.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: Test that an ungrouped project is bit-identical under ?ids=fixed after a group was added and removed.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: The deterministic counter is built and tested on 18 Dec (`newGroupId` in `model/groups.ts`: the smallest unused "g_N" that is not a layer id, minted outside the recipe). Missing: the `?ids=fixed` pixel comparison of a card with and without a group elsewhere.
 
 **DOC-238 · Glued pieces move as one inside a group** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
