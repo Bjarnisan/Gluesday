@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 18 Dec 2026. Totals: 1139 requirements, 184 user and 955 deduced.
+Snapshot: 18 Dec 2026. Totals: 1140 requirements, 185 user and 955 deduced.
 
 ### Status words
 
@@ -53,10 +53,10 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | TXT | 12 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
 | DOC | 40 | 18 | 5 | 173 | 2 | 0 | 0 | 1 | 239 | 29 | 210 |
-| UI | 16 | 8 | 7 | 53 | 0 | 0 | 8 | 2 | 94 | 13 | 81 |
+| UI | 16 | 8 | 8 | 53 | 0 | 0 | 8 | 2 | 95 | 14 | 81 |
 | REF | 35 | 0 | 1 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
 | NFR | 53 | 12 | 0 | 43 | 3 | 1 | 30 | 4 | 146 | 16 | 130 |
-| **Total** | **320** | **155** | **21** | **486** | **81** | **2** | **49** | **25** | **1139** | **184** | **955** |
+| **Total** | **320** | **155** | **22** | **486** | **81** | **2** | **49** | **25** | **1140** | **185** | **955** |
 
 ### Gaps (Not started)
 
@@ -6661,7 +6661,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 94 requirements (16 met, 8 partly met, 7 in progress, 53 designed, 8 standing rules, 2 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 95 requirements (16 met, 8 partly met, 8 in progress, 53 designed, 8 standing rules, 2 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -7339,6 +7339,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: U060, 18 Dec. "can you check the background of the side bars. It has to be a different texture from the work surfice".
 - Check: Headless screenshots of all six app looks with the demo card: the bar and panel textures differ clearly from the mat and the table; a test that lists each theme's panel texture and the work surface texture and fails when they are the same.
 - Evidence: Seen on 18 Dec in headless screenshots of all six app looks: in Construction Paper the right panel background and the left tool strip are the same green grid mat as the work surface; Corkboard (cork on both) and Holiday (green felt beside a linen surface) are close relatives; Kraft, Midnight and Newsprint already differ. The fix is designed together with the finite mat on a table (RND-133), so the bars and the table never share a texture. The design job is running.
+
+**UI-95 · The side bars sit clearly on a different level from the work surface** — *In progress* (owner: zoom, mat and table design job) · user
+
+- The left tool strip and the right panel read as separate paper layers lying above the work surface, in every app look: a visible edge and a cast shadow onto the surface (the same light direction as the rest of the app), so the bars and the work surface are visually separated at a glance. Nothing about the layout, the 44 px targets or the work surface width changes.
+- Source: U063, 18 Dec. "the side bars also need to be clearly on a different level from the rest of the background so they are visually seperated".
+- Check: Headless screenshots in all six app looks at 1440x900 and 1024x700 (looked at); a measured luminance or shadow step along the bar edge; reduced-motion and contrast checks; every existing UI test still passes.
+- Evidence: No evidence yet (the design job is running).
 
 ## References, research and explainer (REF)
 
@@ -9300,3 +9307,9 @@ Carried by: RND-132, RND-134.
 > the cutting board background should be a limited size and be on a table so it's more realistic
 
 Carried by: RND-133, RND-134.
+
+### U063 · 18 Dec 2026, evening (time not recorded) · sent while work was running
+
+> the side bars also need to be clearly on a different level from the rest of the background so they are visually seperated
+
+Carried by: UI-95 (and UI-94).
