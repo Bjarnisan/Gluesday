@@ -1,8 +1,11 @@
 /**
  * Status bar: a paper strip along the bottom with the status message / busy spinner, the card
- * style, the AI server indicator and zoom. The AI indicator reads the shared, polled AI status
+ * style and the AI helper indicator. The AI indicator reads the shared, polled AI status
  * (ai/status.ts via useAiStatus: fast polling while the helper is down or warming its models up,
- * slow once it is ready) and says "AI warming up" while the models load. OWNER: UI theme agent.
+ * slow once it is ready) and says "AI warming up" while the models load. Zoom lives in the
+ * viewport's own view controls only (one zoom control, Tdialogs-22). Only the message is a live
+ * region, so the piece count and chips are not announced on every change (T-scene-27).
+ * OWNER: UI theme agent.
  */
 import { useStore } from '../../state/store';
 import { getStyle } from '../../model/styles';
@@ -10,6 +13,7 @@ import { isWarming } from '../../ai/status';
 import { useAiStatus } from '../ai/useAiStatus';
 import { Icon, PaperSheet, Spinner } from '../kit';
 import { useUiTheme } from '../theme/useUiTheme';
+import { AI_PART_NAMES } from '../dialogs/AiStatusDialog';
 import { aiSummary, listModels, useMenuUi } from './menuStore';
 import * as A from './actions';
 import './menus.css';
@@ -18,7 +22,6 @@ export function StatusBar() {
   const theme = useUiTheme();
   const status = useStore((s) => s.ui.status);
   const busy = useStore((s) => s.ui.busy);
-  const zoom = useStore((s) => s.ui.zoom);
   const styleId = useStore((s) => s.project.styleId);
   const layers = useStore((s) => s.project.layers.length);
   const sel = useStore((s) => s.selection.length);
@@ -30,22 +33,23 @@ export function StatusBar() {
   const style = getStyle(styleId);
 
   const models = listModels(health);
+  // plain words, no model names (Tdialogs-6): the raw names are in the AI dialog's Details
   const aiTip =
     health === undefined
-      ? 'Checking the local AI server…'
+      ? 'Checking the AI helper…'
       : health === null
-        ? 'The local AI server is not running.\nStart it with start.bat — click for details.'
+        ? "The AI helper isn't running.\nRestart Gluesday to start it. Click for details."
         : [
-            ...(warming ? ['The AI helper is loading its models (cut-out and matting): ready in a moment'] : []),
-            `Device: ${health.gpu ?? health.device}`,
-            ...models.map(([k, m]) => `${k}: ${m.available ? (m.loaded ? 'loaded' : 'ready') : 'not available'} (${m.name})`),
+            ...(warming ? ['The AI helper is getting ready (cut-out and edge cleaner): a moment'] : []),
+            `Running on the ${health.gpu ? 'graphics card' : 'processor'}`,
+            ...models.map(([k, m]) => `${AI_PART_NAMES[k] ?? k}: ${m.available ? (m.loaded ? 'loaded' : 'ready') : 'not installed'}`),
             'Click for details',
           ].join('\n');
 
   return (
-    <div className="statusbar pk-statusbar" role="status" aria-live="polite">
+    <div className="statusbar pk-statusbar">
       <PaperSheet seed="statusbar-strip" edges={['torn', 'straight', 'straight', 'straight']} color={theme.colors.panel} amp={2.6} />
-      <div className="pk-status-msg">
+      <div className="pk-status-msg" role="status" aria-live="polite">
         {busy ? (
           <Spinner label={busy} />
         ) : (
@@ -71,17 +75,6 @@ export function StatusBar() {
         <span className="pk-ai-dot" aria-hidden />
         {ai.text}
       </button>
-      <span className="pk-status-zoom">
-        <button type="button" className="pk-zoom-btn" onClick={() => A.zoomBy(0.8)} title="Zoom out (Ctrl+−)" aria-label="Zoom out">
-          <Icon name="minus" />
-        </button>
-        <button type="button" className="pk-zoom-val" onClick={A.zoomFit} title="Fit the card (Ctrl+0)">
-          {Math.round(zoom * 100)}%
-        </button>
-        <button type="button" className="pk-zoom-btn" onClick={() => A.zoomBy(1.25)} title="Zoom in (Ctrl++)" aria-label="Zoom in">
-          <Icon name="plus" />
-        </button>
-      </span>
     </div>
   );
 }

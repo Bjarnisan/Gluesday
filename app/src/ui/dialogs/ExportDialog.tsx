@@ -40,6 +40,8 @@ export function ExportDialog() {
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const urls = useRef<string[]>([]);
+  // a changed setting makes the last "Saved …" note stale: drop it, so the button says "Export …" again (Tdialogs-8)
+  useEffect(() => setResult(null), [fmt, scale, quality, name]);
 
   const { widthPx, heightPx, dpi } = project.canvas;
   const k = scale === '2' ? 2 : 1;
@@ -131,7 +133,7 @@ export function ExportDialog() {
         </div>
         <div className="pk-export-form">
           <Field label="File name">
-            <TextInput value={name} onChange={setName} onEnter={() => void doExport()} maxLength={100} />
+            <TextInput value={name} onChange={setName} onEnter={() => void doExport()} maxLength={100} autoFocus ariaLabel="File name" />
           </Field>
           <div className="pk-field-label pk-np-label">Format</div>
           <ChoiceChips<Fmt>
@@ -144,7 +146,7 @@ export function ExportDialog() {
             ]}
           />
           <p className="pk-dlg-hint">{fmt === 'png' ? 'Best quality, keeps every paper fibre — use this for printing.' : 'Much smaller file — good for sending by message or e-mail.'}</p>
-          {fmt === 'jpeg' && <Slider label="JPEG quality" value={quality} min={0.6} max={1} step={0.01} onChange={setQuality} format={(v) => `${Math.round(v * 100)}%`} ends={['smaller', 'sharper']} />}
+          {fmt === 'jpeg' && <Slider label="JPEG quality" value={quality} min={0.6} max={1} step={0.01} onChange={setQuality} format={(v) => `${Math.round(v * 100)}%`} ends={['Smaller file', 'Sharper']} />}
           <div className="pk-field-label pk-np-label">Size</div>
           <ChoiceChips<Scale>
             value={scale}

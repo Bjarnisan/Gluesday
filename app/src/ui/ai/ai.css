@@ -581,7 +581,8 @@
 .gen-left {
   position: relative;
   z-index: 1;
-  width: 430px;
+  /* wider on big windows, so Options stays above the fold (Tdialogs-14) */
+  width: clamp(430px, 40%, 560px);
   flex: none;
   display: flex;
   flex-direction: column;
@@ -622,8 +623,11 @@
   gap: 14px;
   align-items: center;
 }
-.gen-go-row > .pk-chips {
+.gen-go-row > .gen-quality {
   flex: 0 0 170px;
+}
+.gen-quality > .cm-label {
+  margin: 0 0 2px;
 }
 .gen-go-row > .pk-slider {
   flex: 1;
@@ -643,6 +647,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  /* a long idea list scrolls on its own, so Options stays above the fold (Tdialogs-14);
+     about four rows, with the top of the fifth peeking out to show there is more */
+  max-height: 136px;
+  overflow-y: auto;
+  padding: 2px 2px 4px;
+  scrollbar-width: thin;
 }
 .gen-pick {
   border: none;
@@ -671,7 +681,7 @@
   margin-right: 4px;
 }
 .gen-styles .pk-chip {
-  min-height: 34px;
+  min-height: 30px;
 }
 .gen-seed {
   display: flex;

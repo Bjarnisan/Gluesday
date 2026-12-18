@@ -10,13 +10,36 @@ import { STYLES, getStyle } from '../../model/styles';
 import { styleBackground } from '../../model/factory';
 import { PAPER_TYPES, getPaperType } from '../../model/papers';
 import { CUT_TOOLS } from '../../model/cutTools';
+import { captureSurround } from '../../model/captureLayout';
+import { resolveCapture } from '../../model/capture';
 import { applyProjectStyle } from '../../project/styleSwitch';
 import { setCardBackground } from '../ai/assetActions';
 import { UI_THEMES } from '../theme/themes';
 import { Button, ColorSwatch, Select, Slider, CHRISTMAS_SWATCHES } from '../kit';
 import { Section } from './controls';
+import { pct, pctFlip, pctFlipText, pctText } from './format';
 
 const st = () => useStore.getState();
+
+/** Deep equality that ignores key order (a stored background may list its keys in another order). */
+const sortKeys = (v: unknown): unknown =>
+  Array.isArray(v)
+    ? v.map(sortKeys)
+    : v && typeof v === 'object'
+      ? Object.fromEntries(
+          Object.keys(v)
+            .sort()
+            .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+            .map((k) => [k, sortKeys((v as Record<string, unknown>)[k])]),
+        )
+      : v;
+export const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
+
+/** Does the card differ from what its style gives? ("Reset to style" is enabled only then, Tlook-33.) */
+export function cardDiffersFromStyle(project: Project): boolean {
+  const bg = project.background;
+  return !sameJson({ ...styleBackground(bg, project.styleId), surface: bg.surface }, bg);
+}
 
 function edit(recipe: (d: Draft<Project>) => void, label: string, coalesce?: string) {
   st().updateProject(recipe, { label, coalesce });
@@ -50,6 +73,10 @@ function StyleCards(props: { project: Project }) {
           </Button>
         ))}
       </div>
+      {/* the cards clamp their text to two lines: the picked style's description in full (Tlook-22) */}
+      <p className="pp-desc sp-active-desc">
+        <b>{style.name}:</b> {style.description}
+      </p>
       <div className="pp-actions">
         <Button
           size="sm"
@@ -81,6 +108,9 @@ function BackgroundSection(props: { project: Project }) {
   const set = (recipe: (b: Draft<Background>) => void, label: string, key?: string) => edit((d) => recipe(d.background), label, key ? `bg-${key}` : undefined);
   const images = Object.values(project.assets).filter((a) => a.kind === 'source' || a.kind === 'generated');
   const swatches = [...new Set([...style.palette, '#1d3557', '#7fb3d5', '#2f6d3f', '#e3ddcf', '#b58a5a', '#ecd9b0', '#111111', ...CHRISTMAS_SWATCHES])];
+  // the card's edge only shows when something lies around the card (the table, the scanner bed, a backdrop) (Tlook-2)
+  const edgeShows = captureSurround(project.finish, resolveCapture(project.finish)) !== 'none';
+  // order: measured impact (plan 1.11): colour, picture, paper, age, wrinkles; the edge last (it often cannot show)
   return (
     <Section
       title="The card"
@@ -95,7 +125,7 @@ function BackgroundSection(props: { project: Project }) {
         }, 'Card to style')
       }
       resetHint="Use the style's card colour, paper, edge, wrinkles and age again"
-      canReset
+      canReset={cardDiffersFromStyle(project)}
     >
       <div className="pp-frow pp-tint">
         <span className="pp-sub">Card colour</span>
@@ -116,6 +146,13 @@ function BackgroundSection(props: { project: Project }) {
           }
         />
       </div>
+      <Select
+        label="Picture printed on the card"
+        value={bg.imageAssetId ?? ''}
+        options={[{ value: '', label: images.length ? 'None' : 'None (import or generate a picture first)' }, ...images.map((a) => ({ value: a.id, label: a.name }))]}
+        onChange={(v) => void setCardBackground(v || null)}
+        hint="A picture printed full-bleed on the card itself (dark or coloured card is swapped for white card so the print shows)"
+      />
       <Select<PaperTypeId>
         label="Card paper"
         value={bg.paper.type}
@@ -130,22 +167,18 @@ function BackgroundSection(props: { project: Project }) {
           )
         }
       />
-      <Select
-        label="Picture printed on the card"
-        value={bg.imageAssetId ?? ''}
-        options={[{ value: '', label: images.length ? 'None' : 'None (import or generate a picture first)' }, ...images.map((a) => ({ value: a.id, label: a.name }))]}
-        onChange={(v) => void setCardBackground(v || null)}
-        hint="A picture printed full-bleed on the card itself (dark or coloured card is swapped for white card so the print shows)"
-      />
+      {/* Age is a plain amount (more to the right) */}
+      <Slider label="Age" value={bg.paper.aging} min={0} max={1} step={0.01} ends={['New', 'Old']} format={pct} valueText={pctText} hint="Yellowing, fading and wear" onChange={(v) => set((b) => void (b.paper.aging = v), 'Card age', 'aging')} />
+      {/* messy left, neat right (like Skill): the thumb sits at 1 - wrinkle, the number shown is the wrinkles */}
+      <Slider label="Wrinkles" value={1 - bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Crumpled', 'Flat']} format={pctFlip} valueText={pctFlipText} hint="Crumples and handling creases" onChange={(v) => set((b) => void (b.paper.wrinkle = 1 - v), 'Card wrinkles', 'wrinkle')} />
       <Select<CutToolId | 'clean'>
         label="Card edge"
         value={bg.edge}
         options={[{ value: 'clean', label: 'Clean (straight trimmed)' }, ...CUT_TOOLS.map((t) => ({ value: t.id, label: t.name, hint: t.description }))]}
         onChange={(v) => set((b) => void (b.edge = v), 'Card edge')}
+        hint={edgeShows ? 'How the card itself was cut' : 'Shows only when the card lies on the table or the scanner bed (Render tab › Camera)'}
       />
-      {/* messy left, neat right (like Skill): the thumb sits at 1 - wrinkle, the number shown is the wrinkles */}
-      <Slider label="Wrinkles" value={1 - bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Crumpled', 'Flat']} format={(v) => (1 - v).toFixed(2)} valueText={(v) => `${Math.round((1 - v) * 100)} percent`} onChange={(v) => set((b) => void (b.paper.wrinkle = 1 - v), 'Card wrinkles', 'wrinkle')} />
-      <Slider label="Age" value={bg.paper.aging} min={0} max={1} step={0.01} onChange={(v) => set((b) => void (b.paper.aging = v), 'Card age', 'aging')} />
+      {!edgeShows && bg.edge !== 'clean' && <p className="pp-desc sp-edge-note">Not visible now: the picture is just the card. Turn on the table in the Render tab to see the edge.</p>}
     </Section>
   );
 }

@@ -5,8 +5,9 @@
  * nearer / further; press on the empty disc to move the selected light there (Shift: 15 degree steps).
  * A drag is ONE undo step (sceneOps.lightGesture), store updates are rAF-throttled and the engine
  * renders at low resolution while dragging (engine.setInteracting).
- * Keyboard on the focused puck: Left/Right direction (Shift 15 deg), Up/Down distance, PageUp/PageDown
- * height, Space on/off and Delete remove (extra lights). Mouse wheel on the focused pad: distance.
+ * Keyboard on the focused puck: Left/Right turn it round the card (anticlockwise / clockwise, Shift 15 deg), Up/Down
+ * distance, PageUp/PageDown height, Space on/off and Delete remove (extra lights). Mouse wheel on the focused pad:
+ * distance.
  */
 import { memo, useEffect, useRef } from 'react';
 import { engine } from '../../../engine/Engine';
@@ -35,9 +36,15 @@ export function distanceText(mm: number): string {
   return mm >= 1e6 ? 'far away' : `${(mm / 1000).toFixed(mm < 1000 ? 2 : 1)} m`;
 }
 
-/** Spoken name of a puck. */
-export function puckLabel(l: SceneLightView): string {
-  return `${lightName(l)}, ${l.main ? 'main light' : 'extra light'}, from ${directionWord(l.azimuthDeg)}, ${isFar(l) ? 'far away' : `${(l.distanceMm / 1000).toFixed(1)} metres away`}, ${Math.round(l.elevationDeg)} degrees high, ${Math.round(l.kelvin / 50) * 50} kelvin${l.on ? '' : ', off'}`;
+/** "Window", "Window 2": numbers repeated kinds so two lights never share a name (T-scene-10). */
+export function lightLabel(l: Pick<SceneLightView, 'id' | 'kind'>, lights: readonly Pick<SceneLightView, 'id' | 'kind'>[]): string {
+  const same = lights.filter((x) => x.kind === l.kind);
+  return same.length > 1 ? `${lightName(l)} ${same.findIndex((x) => x.id === l.id) + 1}` : lightName(l);
+}
+
+/** Spoken name of a puck (with `lights`, a repeated kind gets its number). */
+export function puckLabel(l: SceneLightView, lights: readonly SceneLightView[] = [l]): string {
+  return `${lightLabel(l, lights)}, ${l.main ? 'main light' : 'extra light'}, from ${directionWord(l.azimuthDeg)}, ${isFar(l) ? 'far away' : `${(l.distanceMm / 1000).toFixed(1)} metres away`}, ${Math.round(l.elevationDeg)} degrees high, ${Math.round(l.kelvin / 50) * 50} kelvin${l.on ? '' : ', off'}, arrow keys turn it round the card, Page Up and Page Down set its height`;
 }
 
 export const LightPad = memo(function LightPad(props: {
@@ -123,8 +130,9 @@ export const LightPad = memo(function LightPad(props: {
     const k = 'Move light';
     const key = lightKey(l.id, 'pos');
     let done = true;
-    if (e.key === 'ArrowLeft') setLight(l.id, { azimuthDeg: l.azimuthDeg - step }, k, key);
-    else if (e.key === 'ArrowRight') setLight(l.id, { azimuthDeg: l.azimuthDeg + step }, k, key);
+    // the light turns the way the key points (T-scene-13): azimuth grows anticlockwise on screen (0 = right, 90 = top)
+    if (e.key === 'ArrowLeft') setLight(l.id, { azimuthDeg: l.azimuthDeg + step }, k, key);
+    else if (e.key === 'ArrowRight') setLight(l.id, { azimuthDeg: l.azimuthDeg - step }, k, key);
     else if (e.key === 'ArrowUp' && !isFar(l)) setLight(l.id, { distanceMm: l.distanceMm / 1.12 }, k, key);
     else if (e.key === 'ArrowDown' && !isFar(l)) setLight(l.id, { distanceMm: l.distanceMm * 1.12 }, k, key);
     else if (e.key === 'PageUp') setLight(l.id, { elevationDeg: l.elevationDeg + 5 }, k, key);
@@ -225,11 +233,11 @@ export const LightPad = memo(function LightPad(props: {
             role="button"
             tabIndex={selected && !props.disabled ? 0 : -1}
             aria-pressed={selected}
-            aria-label={puckLabel(l)}
+            aria-label={puckLabel(l, props.lights)}
             onKeyDown={(e) => onKey(l, e)}
             onFocus={() => !selected && props.onSelect(l.id)}
           >
-            <title>{puckLabel(l)}</title>
+            <title>{puckLabel(l, props.lights)}</title>
             <circle r={16} className="sc-puck-hit" />
             {selected && <circle r={r + 4} className="sc-puck-ring" />}
             {l.main && <circle r={r + 1.8} className="sc-puck-main" />}

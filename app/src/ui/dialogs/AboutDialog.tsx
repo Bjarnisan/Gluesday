@@ -2,6 +2,7 @@
 import { useStore } from '../../state/store';
 import { APP_LOGO_SEED, APP_NAME, Button, CutoutTitle, Dialog, Icon, Kbd, StickyNote, type IconName } from '../kit';
 import { STYLES } from '../../model/styles';
+import { openReferenceLibrary } from '../references/ReferenceLibrary';
 import './dialogs.css';
 
 const styleList = (() => {
@@ -13,8 +14,8 @@ const STEPS: { icon: IconName; title: string; text: string }[] = [
   { icon: 'palette', title: 'Pick a style', text: `File → New card, or the Style menu at any time: ${styleList}.` },
   { icon: 'scissors', title: 'Cut out a photo', text: 'AI → Cut out a photo. Click what you want, the AI selects it, then choose the tool: scissors, craft knife, torn, burned, folded, pinking…' },
   { icon: 'text', title: 'Add letters & shapes', text: 'Use the tool strip on the left for cut-out lettering (every letter its own colour), paper shapes, freehand cuts, tape and glue smears.' },
-  { icon: 'glue', title: 'Make it messy', text: 'Turn the skill slider down for wobbly kid cuts, add more glue for smears and lifted corners, pick the paper: cardstock, glossy, magazine, newspaper…' },
-  { icon: 'magic', title: 'Need more bits?', text: 'AI → Generate asset makes stars, ornaments or anything else on this computer, ready to print and cut.' },
+  { icon: 'glue', title: 'Make it messy', text: 'Turn the skill slider down for wobbly early-years cuts, add more glue for smears and lifted corners, pick the paper: cardstock, glossy, magazine, newspaper…' },
+  { icon: 'magic', title: 'Need more bits?', text: 'AI → Make a picture with AI… makes stars, ornaments or anything else on this computer, ready to print and cut.' },
   { icon: 'export', title: 'Save & export', text: 'Ctrl+S keeps the project (with all photos and reference pictures). Ctrl+E exports a print-ready image.' },
 ];
 
@@ -28,8 +29,8 @@ const KEYS: [string, string][] = [
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
   ['Ctrl+0 / Ctrl+1', 'Fit card / actual pixels'],
   ['Ctrl++ / Ctrl+−', 'Zoom in / out'],
-  ['Alt while dragging', 'Move freely (no snapping to the card edges, centre or other pieces)'],
-  ['Alt-drag', 'Drag a copy of the piece'],
+  ['Press Alt during a drag', 'No snapping to the card edges, centre or other pieces'],
+  ['Hold Alt, then drag', 'Drag a copy of the piece'],
   ['Alt / F10', 'Open the menus with the keyboard'],
 ];
 
@@ -46,8 +47,9 @@ export function AboutDialog() {
           <Button
             icon="book"
             onClick={() => {
-              useStore.getState().setUi({ rightTab: 'references' });
+              // the button says "Reference library": open the library itself, not only the side tab (Tdialogs-12)
               close();
+              openReferenceLibrary();
             }}
           >
             Reference library

@@ -29,6 +29,9 @@ export interface MenuItem {
   compact?: boolean;
 }
 
+/** The focus before the first of a run of top-level menus opened (switching File → Edit keeps it). */
+let lastOpener: HTMLElement | null = null;
+
 export function NotepadMenu(props: {
   items: MenuItem[];
   onClose: () => void;
@@ -41,6 +44,8 @@ export function NotepadMenu(props: {
   wide?: boolean;
   /** Submenus are placed by their SubMenu wrapper. */
   nested?: boolean;
+  /** Accessible name of the menu (e.g. the title of its menu-bar button). */
+  ariaLabel?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [sub, setSub] = useState<string | null>(null);
@@ -48,10 +53,49 @@ export function NotepadMenu(props: {
   const [subKb, setSubKb] = useState(false);
   const [shiftX, setShiftX] = useState(0);
   const subTimer = useRef(0);
+  /** Where the focus was before this menu opened (top-level menus only): it goes back there. */
+  const opener = useRef<HTMLElement | null>(null);
 
+  useLayoutEffect(() => {
+    if (props.nested) return;
+    const a = document.activeElement as HTMLElement | null;
+    // switching menus by hover: the focus is on the old menu (or already gone): keep the first opener
+    opener.current = a && a !== document.body && !a.closest('.pk-menu') ? a : lastOpener;
+    lastOpener = opener.current;
+    return () => {
+      // closed by clicking an item or outside: the focus fell to the page, give it back to where it
+      // was (an action that moved the focus itself, or a dialog that opens, keeps its own)
+      const back = opener.current;
+      requestAnimationFrame(() => {
+        if (document.querySelector('.pk-menu')) return; // switched to another menu: it keeps the opener
+        lastOpener = null;
+        const now = document.activeElement;
+        if ((!now || now === document.body) && back?.isConnected) back.focus({ preventScroll: true });
+      });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A menu takes the focus when it opens, so the arrow keys never reach the piece behind it
+  // (T-scene-1): the first item when opened from the keyboard, else the sheet itself. A menu that
+  // mounts hidden while it measures itself (context menu, submenus) cannot take the focus at once,
+  // so it tries again two frames later.
   useEffect(() => {
-    if (props.autoFocus) focusItem(ref.current, 0);
-  }, [props.autoFocus]);
+    if (props.nested && !props.autoFocus) return;
+    const grab = () => {
+      const el = ref.current;
+      if (!el || el.contains(document.activeElement)) return;
+      if (props.autoFocus) focusItem(el, 0);
+      else el.focus({ preventScroll: true });
+    };
+    grab();
+    let r2 = 0;
+    const r1 = requestAnimationFrame(() => (r2 = requestAnimationFrame(grab)));
+    return () => {
+      cancelAnimationFrame(r1);
+      cancelAnimationFrame(r2);
+    };
+  }, [props.autoFocus, props.nested]);
 
   useEffect(() => () => window.clearTimeout(subTimer.current), []);
 
@@ -73,11 +117,12 @@ export function NotepadMenu(props: {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       e.stopPropagation();
-      items[(idx + 1 + items.length) % items.length]?.focus();
+      items[idx < 0 ? 0 : (idx + 1) % items.length]?.focus();
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       e.stopPropagation();
-      items[(idx - 1 + items.length) % items.length]?.focus();
+      // from the sheet itself (opened with the mouse): Up goes to the last item
+      items[idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length]?.focus();
     } else if (e.key === 'ArrowRight') {
       const cur = document.activeElement as HTMLElement | null;
       const id = cur?.dataset.sub;
@@ -94,7 +139,10 @@ export function NotepadMenu(props: {
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
+      // the focus goes back to the menu's title in the menu bar, else to where it was before (Tcross-12)
+      const back = ref.current?.closest('.pk-topmenu')?.querySelector<HTMLElement>('.pk-topmenu-btn') ?? (props.nested ? null : opener.current);
       props.onClose();
+      if (back) requestAnimationFrame(() => back.isConnected && back.focus({ preventScroll: true }));
     } else if (e.key === 'Home') {
       e.preventDefault();
       items[0]?.focus();
@@ -109,6 +157,8 @@ export function NotepadMenu(props: {
       ref={ref}
       className={`pk-menu ${props.wide ? 'is-wide' : ''} ${props.className ?? ''}`}
       role="menu"
+      tabIndex={-1}
+      aria-label={props.ariaLabel}
       style={shiftX ? { ...props.style, marginLeft: shiftX } : props.style}
       onKeyDown={onKey}
     >

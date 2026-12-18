@@ -24,7 +24,12 @@
 .tb-help {
   width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: help;
   font: 16px var(--ui-font-title, sans-serif); color: var(--ui-ink, #2b2119); background: var(--ui-panel, #e9dcc3); box-shadow: var(--ui-shadow); margin-bottom: 4px;
+  /* (a real button now: no browser border or padding) */
+  border: 0; padding: 0; flex: none;
 }
+/* "mix it up": the swatch shows several of the colours new pieces get */
+.tb-swatch-mix { position: relative; }
+.tb-mix { position: absolute; inset: 3px; border-radius: inherit; pointer-events: none; }
 
 /* ---------------------------------------------------------------- right panel */
 .rp { display: flex; flex-direction: column; overflow: hidden !important; }
@@ -35,7 +40,8 @@
 .rp-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 24px; scrollbar-width: thin; }
 .rp-body[data-tab='layers'] { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
 .rp-layers { flex: none; }
-.rp-layers .lp-list { max-height: var(--lp-list-h, min(34vh, 330px)); }
+/* (Tcross-1) a shorter default list leaves the selected piece's first settings on screen; a height the user dragged wins */
+.rp-layers .lp-list { max-height: var(--lp-list-h, min(24vh, 220px)); }
 /* fold line between the layer list and the properties: drag to resize */
 .rp-split {
   flex: none; position: relative; z-index: 3; height: 12px; margin: -7px 0 -5px; cursor: row-resize; touch-action: none;
@@ -86,7 +92,7 @@
 .lp-name { flex: 1; min-width: 0; font-size: 15px; line-height: 1.1; }
 .lp-name-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lp-rename .pk-input { padding: 1px 4px; font-size: 15px; }
-.lp-height { flex: none; display: flex; flex-direction: column; align-items: center; width: 26px; line-height: 1; }
+.lp-height { flex: none; display: flex; flex-direction: column; align-items: center; width: 28px; line-height: 1; }
 .lp-h-btn { border: none; background: none; padding: 0 2px; font-size: 8px; line-height: 9px; cursor: pointer; color: var(--ui-ink-soft, #6b5a48); }
 .lp-h-btn:hover { color: var(--ui-accent, #b3202a); }
 .lp-h-btn:disabled { opacity: 0.25; cursor: default; }
@@ -95,7 +101,13 @@
 .lp-btns .pk-iconbtn { width: 26px; height: 26px; font-size: 13px; }
 .lp-row:not(:hover):not(.is-selected) .lp-btns .pk-iconbtn:not(.is-active) { opacity: 0.55; }
 .lp-empty { margin: 4px 2px; font-size: 15px; color: var(--ui-ink-soft, #6b5a48); }
-.lp-card-row { display: flex; align-items: center; gap: 8px; padding: 2px 4px 0 14px; font-size: 14px; color: var(--ui-ink-soft, #6b5a48); opacity: 0.8; }
+.lp-card-row { display: flex; align-items: center; gap: 8px; padding: 4px 4px 0 16px; font-size: 14px; color: var(--ui-ink-soft, #6b5a48); opacity: 0.8; cursor: pointer; }
+.lp-card-row:hover { opacity: 1; color: var(--ui-ink, #2b2119); }
+/* keyboard focus on the rows, the card row, the override dots and the help mark */
+.lp-card-row:focus-visible, .pp-ovr-dot:focus-visible, .tb-help:focus-visible { outline: 2px dashed var(--ui-focus, #c33); outline-offset: 1px; }
+.lp-row:focus { outline: none; }
+/* (inside the row: the list clips anything outside it) */
+.lp-row:focus-visible { outline: 2px dashed var(--ui-focus, #c33); outline-offset: -2px; }
 
 /* ---------------------------------------------------------------- properties */
 .pp { display: block; }
@@ -106,11 +118,19 @@
 .pp-multi { margin: 4px 12px 0; font-size: 15px; padding: 4px 8px; background: var(--ui-note, #fff6a8); box-shadow: var(--ui-shadow); transform: rotate(-0.5deg); }
 .pp-section .pk-panel-body { padding-top: 2px; }
 .pp-section.is-collapsed .pk-panel-body { display: none; }
-.pp-sec-toggle { cursor: pointer; user-select: none; display: inline-flex; align-items: center; gap: 4px; }
+.pp-sec-toggle {
+  cursor: pointer; user-select: none; display: inline-flex; align-items: center; gap: 4px;
+  /* a real button (Tcross-11): reset the browser look, keep the title's */
+  border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; letter-spacing: inherit; text-transform: inherit;
+}
+.pp-sec-toggle:focus-visible { outline: 2px dashed var(--ui-focus, #c33); outline-offset: 2px; }
 .pp-caret { display: inline-block; font-size: 13px; transition: transform 0.15s; opacity: 0.7; }
 .pp-caret.is-collapsed { transform: rotate(-90deg); }
 .pp-lbl { display: inline-flex; align-items: center; gap: 4px; }
 .pp-lbl.is-ovr { color: var(--ui-ink, #2b2119); font-weight: 600; }
+/* ovrLabel(): plain text + the mark straight inside the kit label (so the range input keeps its name) */
+.pk-field-label:has(> .pp-ovr-dot), .pp-sub:has(> .pp-ovr-dot) { color: var(--ui-ink, #2b2119); font-weight: 600; }
+.pk-field-label > .pp-ovr-dot, .pp-sub > .pp-ovr-dot { margin-left: 4px; vertical-align: 1px; }
 .pp-ovr-dot {
   display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; font: 700 12px/1 sans-serif; cursor: pointer;
   color: var(--ui-accent-ink, #fff); background: var(--ui-accent, #b3202a); border-radius: 50%; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
@@ -123,8 +143,12 @@
 .pp-tint { justify-content: flex-start; margin: 6px 0; }
 .pp-tint .pp-sub { margin: 0; min-width: 92px; }
 .pp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.pp-stops { display: flex; flex-wrap: wrap; gap: 3px; margin: -2px 0 6px; }
-.pp-stops .pk-btn { padding: 1px 6px; font-size: 13px; }
+/* the five skill levels with their full names: 3 on top, 2 below, read left to right (God-like ends bottom right) */
+.pp-stops { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; margin: -2px 0 6px; }
+.pp-stops .pk-btn { padding: 1px 4px; font-size: 13px; white-space: nowrap; min-width: 0; justify-content: center; }
+.pp-stops .pk-btn:nth-child(-n + 3) { grid-column: span 2; }
+.pp-stops .pk-btn:nth-child(n + 4) { grid-column: span 3; }
+.pp-stops .pk-btn .pk-btn-label { overflow: hidden; text-overflow: ellipsis; }
 .pp-num .pk-field { margin: 3px 0; }
 .pp-num .pk-field.is-inline { justify-content: flex-start; gap: 6px; }
 .pp-num .pk-field-label { min-width: 14px; }
@@ -136,6 +160,10 @@
 .pp-paper .pk-chip, .pp-cut-tools .pk-chip { font-size: 14px; padding-left: 3px; padding-right: 3px; }
 .pp-cut-tools .pk-chip .pk-icon { font-size: 20px; }
 .pp-kind-note { margin: 2px 14px; font-size: 12px; text-align: right; color: var(--ui-ink-soft, #6b5a48); opacity: 0.6; }
+/* photo cut-out: the button and the print resolution on one row (Tcross-1) */
+.pp-image-row { align-items: center; justify-content: flex-start; gap: 8px; }
+.pp-image-dpi { font-size: 13px; line-height: 1.2; min-width: 0; }
+.pp-image-dpi.is-warn { color: var(--ui-warn, #a33); opacity: 1; }
 
 /* lettering */
 .pp-textbox .pk-textarea { font-size: 18px; min-height: 52px; }
@@ -157,6 +185,9 @@
   font-size: 11px; line-height: 15px; color: #fff; background: rgba(40, 30, 20, 0.75); display: none;
 }
 .pp-pal-item:hover .pp-pal-x { display: block; }
+/* (Tlook-17) the remove mark also shows for the keyboard and on touch screens */
+.pp-pal-item:focus-within .pp-pal-x { display: block; }
+@media (hover: none) { .pp-pal-x { display: block; } }
 /* per-letter colours: every letter is a little paper chip of its colour with the letter on it */
 .pp-letters {
   display: flex; flex-wrap: wrap; gap: 5px 2px; align-items: flex-end; padding: 6px 6px 8px; margin: 2px 0 0;
@@ -184,8 +215,8 @@
 .pk-color-btn.pp-onecolour::after { inset: 7px auto 9px 8px; width: 16px; }
 .pp-onecolour-label { white-space: nowrap; }
 .pp-text-colors .pk-chips { margin-bottom: 2px; }
-.pp-letter-actions { margin-top: 2px; }
-.pp-presets { display: flex; flex-wrap: wrap; gap: 6px 7px; margin-top: 8px; }
+.pp-letter-actions { margin-top: 8px; }
+.pp-presets { display: flex; flex-wrap: wrap; gap: 6px 7px; margin: 2px 0 8px; }
 .pp-preset {
   display: inline-flex; gap: 0; padding: 3px; border: 0; cursor: pointer; background: rgba(255, 255, 255, 0.45);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transform: rotate(-1deg); transition: transform 0.1s;

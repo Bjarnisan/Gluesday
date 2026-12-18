@@ -1,5 +1,5 @@
 /**
- * Local AI asset generation: prompt + Christmas quick-picks + style modifiers → pictures printed
+ * Local AI asset generation: prompt + quick-pick ideas + style modifiers → pictures printed
  * as "prints" on the mat → use as cut-out (opens the cutting mat with the AI mask), as card
  * background, or keep in the project's assets. OWNER: AI frontend agent.
  */
@@ -57,6 +57,8 @@ const memory = {
   aspect: 'square' as Aspect,
   negative: '',
   batches: [] as Batch[],
+  /** Qualities that made a picture this session: their model is loaded (Tdialogs-13). */
+  warm: new Set<Quality>(),
 };
 let batchCounter = 0;
 
@@ -71,6 +73,8 @@ function loadTiming(): Record<Quality, number> {
 }
 function saveTiming(q: Quality, msPerImage: number) {
   const t = loadTiming();
+  // a sample far above the learned time is a model load or a hiccup, not the per-picture time
+  if (msPerImage > t[q] * 4) return;
   t[q] = Math.round(t[q] * 0.5 + msPerImage * 0.5);
   try {
     localStorage.setItem(TIMING_KEY, JSON.stringify(t));
@@ -145,9 +149,10 @@ export function GenerateDialog() {
   const qualities = genModel?.qualities as Record<string, { available?: boolean; loaded?: boolean; name?: string }> | undefined;
   const built = useMemo(() => buildPrompt(subject || pick?.subject || '', styleId, cutout, negIgnored ? '' : negative), [subject, pick, styleId, cutout, negative, negIgnored]);
   const timing = loadTiming();
-  // per-quality "loaded" if the helper reports it, else the generator as a whole
-  const qLoaded = qualities?.[quality]?.loaded ?? genModel?.loaded;
-  const firstLoad = !!(genOk && genModel && qLoaded === false);
+  // per-quality "loaded" if the helper reports it, else the generator as a whole; unknown counts as
+  // not loaded, unless this quality already made a picture this session (Tdialogs-13)
+  const qLoaded = qualities ? qualities[quality]?.loaded === true : genModel?.loaded === true;
+  const firstLoad = !!(genOk && genModel && !qLoaded && !memory.warm.has(quality));
   const estimate = timing[quality] * count + (firstLoad ? (quality === 'fast' ? 12000 : 40000) : 0);
 
   const choosePick = (p: QuickPick) => {
@@ -158,7 +163,7 @@ export function GenerateDialog() {
   const run = async () => {
     const subj = subject.trim();
     if (!subj) {
-      setError('Tell the AI what to make — type something or pick one of the Christmas ideas.');
+      setError('Tell the AI what to make: type something or pick one of the ideas.');
       return;
     }
     if (!genOk) {
@@ -191,6 +196,7 @@ export function GenerateDialog() {
       if (!r.images.length) throw new Error('The AI helper returned no pictures.');
       // a run that had to load the model first says nothing about the per-picture time
       if (!wasFirstLoad) saveTiming(quality, r.ms / r.images.length);
+      memory.warm.add(quality);
       void refreshAiStatus();
       const name = nameFor(subj, pick && pick.subject === subj ? pick : null);
       const results: Result[] = await Promise.all(
@@ -262,7 +268,7 @@ export function GenerateDialog() {
   const pct = Math.min(96, (elapsed / Math.max(1000, estimate)) * 100);
 
   return (
-    <Dialog title="Make a picture with AI" onClose={close} width="95vw" className="gen-dialog">
+    <Dialog title="Make a picture with AI" icon="sparkle" onClose={close} width="95vw" className="gen-dialog">
       <div className="gen-root">
         <MatBackdrop seed={77} />
         <div className="gen-left">
@@ -277,7 +283,7 @@ export function GenerateDialog() {
               rows={3}
               placeholder="e.g. a snowman with a red scarf"
             />
-            <div className="cm-label">Christmas ideas</div>
+            <div className="cm-label">Ideas</div>
             <div className="gen-picks">
               {QUICK_PICKS.map((p) => (
                 <button key={p.id} type="button" className={`gen-pick ${pickId === p.id ? 'is-active' : ''}`} onClick={() => choosePick(p)} title={p.subject}>
@@ -309,7 +315,7 @@ export function GenerateDialog() {
             />
             <div className="cm-row gen-seed">
               <span className="cm-label">Seed</span>
-              <TextInput value={String(seed)} onChange={(v) => setSeed(Math.max(0, parseInt(v.replace(/\D/g, '') || '0', 10)))} />
+              <TextInput value={String(seed)} onChange={(v) => setSeed(Math.max(0, parseInt(v.replace(/\D/g, '') || '0', 10)))} ariaLabel="Seed (number for the random pattern)" />
               <Button size="sm" icon="refresh" onClick={() => setSeed(randomSeed() % 1_000_000)} title="Roll a new seed">
                 Roll
               </Button>
@@ -336,15 +342,18 @@ export function GenerateDialog() {
           </div>
           <Panel className="gen-go" seed="gen-go" tape="none">
             <div className="gen-go-row">
-              <ChoiceChips<Quality>
-                value={quality}
-                onChange={setQuality}
-                columns={2}
-                options={[
-                  { value: 'fast', label: 'Fast', hint: qualities?.fast?.name ? `${qualities.fast.name} — a second or two per picture` : 'A few seconds per picture' },
-                  { value: 'quality', label: 'Best', hint: qualities?.quality?.name ? `${qualities.quality.name} — slower, follows the prompt better` : 'Slower, more detail' },
-                ]}
-              />
+              <div className="gen-quality">
+                <div className="cm-label">Quality</div>
+                <ChoiceChips<Quality>
+                  value={quality}
+                  onChange={setQuality}
+                  columns={2}
+                  options={[
+                    { value: 'fast', label: 'Fast', hint: 'A second or two per picture' },
+                    { value: 'quality', label: 'Best', hint: 'Slower, follows your words better' },
+                  ]}
+                />
+              </div>
               <Slider label="How many" value={count} min={1} max={4} step={1} onChange={(v) => setCount(Math.round(v))} format={(v) => String(Math.round(v))} />
             </div>
             <div className="gen-go-row">
@@ -358,7 +367,7 @@ export function GenerateDialog() {
 
         <div className="gen-right">
           <div className="cm-row">
-            <GenChip state={ai.state} genOk={genOk} name={genModel?.name} note={genModel?.note} loaded={genModel?.loaded} />
+            <GenChip state={ai.state} genOk={genOk} loaded={genModel?.loaded} />
           </div>
           {!genOk && ai.state !== 'checking' && ai.state !== 'unknown' && (
             <div className="gen-progress">
@@ -396,7 +405,7 @@ export function GenerateDialog() {
           {!batches.length && !busy && (
             <div className="gen-empty">
               <h3>Fresh prints appear here</h3>
-              Pick a Christmas idea and a style, then press “Make it”. Every picture can be printed on paper, cut out with scissors and glued onto the card — or used as the card background.
+              Pick an idea and a style, then press the Make button. Every picture can be printed on paper, cut out with scissors and glued onto the card, or used as the card background.
             </div>
           )}
           {batches.map((b) => (
@@ -458,7 +467,7 @@ function ResultCard(props: { r: Result; onCut: () => void; onBackground: () => v
   );
 }
 
-function GenChip(props: { state: string; genOk: boolean; name?: string; note?: string; loaded?: boolean }) {
+function GenChip(props: { state: string; genOk: boolean; loaded?: boolean }) {
   let cls = 'is-off', text = 'AI helper offline';
   if (props.state === 'unknown' || props.state === 'checking') {
     cls = 'is-wait';
@@ -468,10 +477,10 @@ function GenChip(props: { state: string; genOk: boolean; name?: string; note?: s
     text = 'No picture model installed';
   } else if (props.state === 'online') {
     cls = 'is-on';
-    text = `Ready${props.name ? ` — ${props.name}` : ''}${props.loaded === false ? ' (loads on first use)' : ''}`;
+    text = `Ready${props.loaded === false ? ' (loads on first use)' : ''}`;
   }
   return (
-    <span className={`cm-chip cm-ai ${cls}`} title={props.note}>
+    <span className={`cm-chip cm-ai ${cls}`} title="The picture maker on this computer">
       <span className="cm-dot" />
       {text}
     </span>

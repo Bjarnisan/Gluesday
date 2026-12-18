@@ -377,3 +377,25 @@ html[data-theme='newsprint'] .pk-size-card {
   background: #ead0c8;
   color: #6d1b12;
 }
+/* raw model names and device, folded away (Tdialogs-6) */
+.pk-ai-details {
+  margin: 4px 0 6px;
+  font-size: 14px;
+  color: var(--ui-ink-soft);
+}
+.pk-ai-details > summary {
+  cursor: pointer;
+  width: max-content;
+}
+.pk-ai-details > summary:focus-visible {
+  outline: 2px dashed var(--ui-focus, #c33);
+  outline-offset: 2px;
+}
+.pk-ai-details ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  user-select: text;
+}
+.pk-ai-details code {
+  font-size: 13px;
+}

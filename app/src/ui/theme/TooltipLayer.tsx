@@ -28,8 +28,12 @@ function findTipTarget(el: EventTarget | null): HTMLElement | null {
   return null;
 }
 
+function tipText(el: HTMLElement): string {
+  return el.getAttribute('data-tip') ?? el.getAttribute('title') ?? el.getAttribute('data-pk-title') ?? '';
+}
+
 function park(el: HTMLElement): string {
-  const t = el.getAttribute('data-tip') ?? el.getAttribute('title') ?? el.getAttribute('data-pk-title') ?? '';
+  const t = tipText(el);
   if (el.hasAttribute('title')) {
     el.setAttribute('data-pk-title', el.getAttribute('title') ?? '');
     el.removeAttribute('title');
@@ -59,15 +63,20 @@ export function TooltipLayer() {
       cur.current = null;
       setTip(null);
     };
-    const over = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') return;
-      const t = findTipTarget(e.target);
-      if (t === cur.current) return;
+    /**
+     * Show the note for `t` after the delay. Hover parks the native title at once, so the browser
+     * tooltip never starts its own timer. Keyboard focus leaves the title in place: browsers show
+     * no title tooltip on focus, and a screen reader may be reading it as the name right now.
+     */
+    const showFor = (t: HTMLElement | null, viaFocus: boolean) => {
+      if (t === cur.current) {
+        if (t && !viaFocus) park(t); // the mouse came over a note shown for focus
+        return;
+      }
       hide();
       if (!t) return;
       cur.current = t;
-      // park the native title immediately so the browser tooltip never starts its own timer
-      const text = park(t);
+      const text = viaFocus ? tipText(t) : park(t);
       if (!text.trim()) return;
       timer.current = window.setTimeout(() => {
         if (cur.current !== t || !t.isConnected) return;
@@ -78,21 +87,48 @@ export function TooltipLayer() {
         setTip({ text, x: r.left + r.width / 2, y: below ? r.bottom + 8 : r.top - 8, below, rot: ((Math.abs(seed) % 7) - 3) * 0.45 });
       }, DELAY);
     };
+    const over = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      showFor(findTipTarget(e.target), false);
+    };
     const leaveWindow = (e: PointerEvent) => {
       if (!e.relatedTarget) hide();
     };
+    // hints also show on keyboard focus (Tcross-23); a click that focuses a text box shows none
+    let keyboard = false;
+    const down = () => {
+      keyboard = false;
+      hide();
+    };
+    const focusIn = (e: FocusEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (keyboard && t?.matches?.(':focus-visible')) showFor(findTipTarget(t), true);
+    };
+    const focusOut = (e: FocusEvent) => {
+      const c = cur.current;
+      if (c && (e.target === c || c.contains(e.target as Node))) hide();
+    };
+    // Tab and Shift move to the next note (focusin); any other key hides it
+    const keyHide = (e: KeyboardEvent) => {
+      keyboard = true;
+      if (e.key !== 'Tab' && e.key !== 'Shift') hide();
+    };
     document.addEventListener('pointerover', over, true);
     document.addEventListener('pointerout', leaveWindow, true);
-    document.addEventListener('pointerdown', hide, true);
-    document.addEventListener('keydown', hide, true);
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('keydown', keyHide, true);
+    document.addEventListener('focusin', focusIn, true);
+    document.addEventListener('focusout', focusOut, true);
     document.addEventListener('wheel', hide, { capture: true, passive: true });
     window.addEventListener('blur', hide);
     return () => {
       hide();
       document.removeEventListener('pointerover', over, true);
       document.removeEventListener('pointerout', leaveWindow, true);
-      document.removeEventListener('pointerdown', hide, true);
-      document.removeEventListener('keydown', hide, true);
+      document.removeEventListener('pointerdown', down, true);
+      document.removeEventListener('keydown', keyHide, true);
+      document.removeEventListener('focusin', focusIn, true);
+      document.removeEventListener('focusout', focusOut, true);
       document.removeEventListener('wheel', hide, true);
       window.removeEventListener('blur', hide);
     };
