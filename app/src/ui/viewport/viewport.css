@@ -43,8 +43,10 @@
 .vp-frame { fill: none; stroke: rgba(42, 38, 34, 0.55); stroke-width: 1; stroke-dasharray: 1.5 3.5; }
 .vp-handles.is-locked .vp-frame { stroke-dasharray: 1 6; }
 .vp-hit { fill: transparent; stroke: none; }
-.vp-corner-chip { fill: #fffdf6; stroke: #2a2622; stroke-width: 1.3; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.45)); }
-.vp-corner:hover .vp-corner-chip { fill: var(--ui-note, #fff6a8); }
+.vp-corner-chip, .vp-edge-chip { fill: #fffdf6; stroke: #2a2622; stroke-width: 1.3; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.45)); }
+.vp-corner:hover .vp-corner-chip, .vp-edge:hover .vp-edge-chip { fill: var(--ui-note, #fff6a8); }
+/* edge chips (width / height) are the corner chips stretched along their side; the resize cursor is set per handle
+   (inline, it follows the frame's turn) */
 .vp-corner[data-handle='corner0'], .vp-corner[data-handle='corner2'] { cursor: nwse-resize; }
 .vp-corner[data-handle='corner1'], .vp-corner[data-handle='corner3'] { cursor: nesw-resize; }
 .vp-rot { cursor: grab; }

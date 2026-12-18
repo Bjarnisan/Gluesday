@@ -136,8 +136,16 @@ export interface Transform {
   y: number;
   /** Radians, clockwise in screen space. */
   rotation: number;
-  /** Uniform scale relative to the layer's natural size. */
+  /** Uniform scale relative to the layer's natural size (the layer's vertical factor). */
   scale: number;
+  /**
+   * Width / height stretch (edge handles, Width and Height fields). Absent = 1 (no stretch, and a project without it is
+   * byte-identical to one written before it existed). The layer's own horizontal factor is `scale * aspect`, its vertical
+   * factor `scale`, applied in the layer's own axes before `rotation` (flipX still mirrors horizontally). Limits 0.05..20
+   * (engine/layerGeometry.ts ASPECT_MIN / ASPECT_MAX). The layer matrix honours it for every kind, but nothing sets it on tape
+   * strips (their edge handles change lengthMm / widthMm) or glue smears (no size).
+   */
+  aspect?: number;
   flipX: boolean;
 }
 

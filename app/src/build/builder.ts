@@ -40,8 +40,15 @@ export function bucketScale(s: number): number {
   return Math.pow(2, Math.round(Math.log2(Math.max(1e-3, s)) * step) / step);
 }
 
+/**
+ * Scale the pieces are rasterised at. A stretched layer (Transform.aspect) is built at its LARGER axis factor,
+ * scale * max(1, aspect), so neither axis is ever magnified by the renderer (sharp at any stretch); the renderer
+ * then shrinks the other axis (layerMatrix: scale * aspect / buildScale horizontally, scale / buildScale vertically).
+ * Without aspect (or aspect <= 1) this is the old bucketScale(scale), so existing builds and keys do not change.
+ */
 export function buildScaleFor(layer: Layer): number {
-  let s = bucketScale(layer.transform.scale);
+  const t = layer.transform;
+  let s = bucketScale(t.aspect !== undefined && t.aspect > 1 ? t.scale * t.aspect : t.scale);
   if (layer.kind === 'image') s = Math.min(s, imageBuildScaleCap(layer));
   return s;
 }

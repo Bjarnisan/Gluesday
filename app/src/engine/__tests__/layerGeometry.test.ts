@@ -1,9 +1,69 @@
 /** Tape / glue layer geometry: hit testing, outlines and bounds (pure helpers + Engine, node). */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { glueLocalBox, glueStrokeDistance, hitGlueStrokes, strokeOutline, tapeLocalBox } from '../layerGeometry';
+import { ASPECT_MAX, ASPECT_MIN, glueLocalBox, glueStrokeDistance, hitGlueStrokes, layerScaleXY, strokeOutline, tapeLocalBox } from '../layerGeometry';
 import type { GlueStroke, Vec2 } from '../../model/types';
 
 const K = 300 / 25.4; // px per mm at 300 dpi
+
+describe('layerScaleXY (Transform.aspect)', () => {
+  it('without aspect it is exactly the old uniform factor, built or not', () => {
+    for (const s of [0.02, 0.37, 1, 1.5, 2.2, 7.77, 20]) {
+      expect(layerScaleXY({ scale: s })).toEqual([s, s]);
+      expect(layerScaleXY({ scale: s, aspect: undefined }, 1)).toEqual([s, s]);
+      for (const bs of [0.25, 0.5, 1, 1.0905077326652577, 3]) expect(layerScaleXY({ scale: s }, bs)).toEqual([s / bs, s / bs]);
+    }
+  });
+
+  it('the horizontal factor is scale * aspect, the vertical one scale (over the build scale)', () => {
+    expect(layerScaleXY({ scale: 2, aspect: 1.5 })).toEqual([3, 2]);
+    expect(layerScaleXY({ scale: 2, aspect: 0.5 }, 2)).toEqual([0.5, 1]);
+    expect(ASPECT_MIN).toBe(0.05);
+    expect(ASPECT_MAX).toBe(20);
+  });
+});
+
+describe('layerMatrix with aspect (Engine)', () => {
+  it('equals the old matrix bit for bit without aspect; stretches the layer\'s own x axis with it', async () => {
+    const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number };
+    if (!g.requestAnimationFrame) g.requestAnimationFrame = () => 0;
+    const { layerMatrix } = await import('../Engine');
+    const { createProject, createShapeLayer } = await import('../../model/factory');
+    const { mat3Mul, mat3Rotate, mat3Scale, mat3Translate, mat3Apply } = await import('../../render/glkit');
+    const p = createProject({ dpi: 300 });
+    const l = createShapeLayer(p, 'star');
+    const old = (t: typeof l.transform, bs?: number) => {
+      const k = bs ? t.scale / bs : t.scale;
+      let m = mat3Translate(t.x, t.y);
+      m = mat3Mul(m, mat3Rotate(t.rotation));
+      return mat3Mul(m, mat3Scale(t.flipX ? -k : k, k));
+    };
+    for (const t of [
+      { x: 10, y: 20, rotation: 0, scale: 1, flipX: false },
+      { x: 1234.5, y: -80.25, rotation: 0.7, scale: 0.37, flipX: true },
+      { x: 5, y: 6, rotation: -2.1, scale: 7.5, flipX: false },
+    ]) {
+      const lay = { ...l, transform: t };
+      expect(Array.from(layerMatrix(lay, null))).toEqual(Array.from(old(t)));
+      const built = { layerId: l.id, buildScale: 1.0905077326652577, pieces: [], version: 'v' };
+      expect(Array.from(layerMatrix(lay, built))).toEqual(Array.from(old(t, built.buildScale)));
+    }
+    // aspect 2 at scale 1.5 turned by 90 degrees: the layer's own +x (stretched 3x) points along world +y, its +y (1.5x) along -x
+    const st = { ...l, transform: { x: 100, y: 200, rotation: Math.PI / 2, scale: 1.5, aspect: 2, flipX: false } };
+    const m = layerMatrix(st, null);
+    const a = mat3Apply(m, 1, 0);
+    const b = mat3Apply(m, 0, 1);
+    expect(a[0]).toBeCloseTo(100, 9);
+    expect(a[1]).toBeCloseTo(203, 9);
+    expect(b[0]).toBeCloseTo(100 - 1.5, 9);
+    expect(b[1]).toBeCloseTo(200, 9);
+    // the same with the pieces built at the larger factor (3): x is not scaled, y is halved
+    const m2 = layerMatrix(st, { layerId: l.id, buildScale: 3, pieces: [], version: 'v' });
+    const a2 = mat3Apply(m2, 1, 0);
+    const b2 = mat3Apply(m2, 0, 1);
+    expect(a2[1]).toBeCloseTo(201, 9);
+    expect(b2[0]).toBeCloseTo(100 - 0.5, 9);
+  });
+});
 
 describe('tapeLocalBox', () => {
   it('is lengthMm x widthMm around the origin, independent of the layer scale', () => {
@@ -140,5 +200,26 @@ describe('Engine hit testing of tape and glue layers', () => {
     e.setProject({ ...p });
     expect(e.hitTest(600, 800)).toBeNull();
     expect(e.hitTest(600, 800, { includeLocked: true })).toBe(tape.id);
+  });
+
+  it('a stretched layer (aspect) is hit, outlined and bounded with its own axes', async () => {
+    const { Engine } = await import('../Engine');
+    const { createProject, createTapeLayer } = await import('../../model/factory');
+    const p = createProject({ dpi: 300 });
+    const k = 300 / 25.4;
+    // (a tape strip is the one layer kind that needs no build: 40 x 19 mm; aspect 2 at scale 1 -> 80 mm along its own x)
+    const tape = createTapeLayer(p, 600, 800, 0);
+    tape.transform = { ...tape.transform, aspect: 2, rotation: Math.PI / 2 };
+    p.layers = [tape];
+    const e = new Engine();
+    e.setProject(p);
+    // turned by 90 degrees: 80 mm tall, 19 mm wide
+    const b = e.layerBounds(tape.id)!;
+    expect(b.y1 - b.y0).toBeCloseTo(80 * k, 3);
+    expect(b.x1 - b.x0).toBeCloseTo(19 * k, 3);
+    expect(e.hitTest(600, 800 + 39 * k)).toBe(tape.id);
+    expect(e.hitTest(600, 800 + 41 * k)).toBeNull();
+    expect(e.hitTest(600 + 9 * k, 800)).toBe(tape.id);
+    expect(e.hitTest(600 + 10 * k, 800)).toBeNull();
   });
 });

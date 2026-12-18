@@ -93,7 +93,25 @@ function drawBuilt(built: BuiltLayer, dpr: number, wide: boolean): HTMLCanvasEle
   return out;
 }
 
-function PieceThumb(props: { layerId: string; wide?: boolean }) {
+/**
+ * A stretched piece (Transform.aspect: its width is `aspect` times its height factor): the thumbnail shows the unstretched
+ * build squashed along x by the aspect, then shrunk uniformly to stay inside the square (cheap: the cached build image is
+ * only redrawn with another transform while a handle is dragged).
+ */
+function drawStretched(g: CanvasRenderingContext2D, src: HTMLCanvasElement, aspect: number): void {
+  if (!(aspect > 0) || Math.abs(aspect - 1) < 1e-6) {
+    g.drawImage(src, 0, 0);
+    return;
+  }
+  const u = 1 / Math.max(1, aspect);
+  g.save();
+  g.translate(src.width / 2, src.height / 2);
+  g.scale(aspect * u, u);
+  g.drawImage(src, -src.width / 2, -src.height / 2);
+  g.restore();
+}
+
+function PieceThumb(props: { layerId: string; wide?: boolean; aspect?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [version, setVersion] = useState(() => engine.builder.latest(props.layerId)?.version ?? '');
   useEffect(() => {
@@ -115,13 +133,13 @@ function PieceThumb(props: { layerId: string; wide?: boolean }) {
     // let the frame settle before the CPU work
     const t = setTimeout(() => {
       try {
-        g.drawImage(drawBuilt(built, dpr, !!props.wide), 0, 0);
+        drawStretched(g, drawBuilt(built, dpr, !!props.wide), props.aspect ?? 1);
       } catch {
         /* ignore */
       }
     }, 0);
     return () => clearTimeout(t);
-  }, [version, props.layerId, props.wide]);
+  }, [version, props.layerId, props.wide, props.aspect]);
   return <canvas ref={ref} className="lp-thumb-canvas" style={{ width: SIZE, height: SIZE }} />;
 }
 
@@ -191,7 +209,7 @@ function ThumbImpl(props: { layer: Layer; dpi: number }) {
   if (l.kind === 'glue') return <GlueThumb layer={l} dpi={props.dpi} />;
   return (
     <span className="lp-thumb">
-      <PieceThumb layerId={l.id} wide={l.kind === 'text'} />
+      <PieceThumb layerId={l.id} wide={l.kind === 'text'} aspect={l.transform.aspect} />
       {l.kind === 'shape' && !engine.builder.latest(l.id) && <ShapeGlyph kind={l.shape} size={26} color={l.fill.kind === 'color' ? l.fill.color : undefined} />}
     </span>
   );

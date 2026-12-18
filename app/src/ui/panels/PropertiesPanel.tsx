@@ -2,11 +2,13 @@
  * Properties of the selected piece(s): transform, height, cut, paper, glue, and the kind-specific
  * sections. Multi-selection edits apply to all selected pieces. OWNER: panels/viewport agent.
  */
-import { memo, useLayoutEffect, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GlueLayer, Layer, Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { isPieceLayer } from '../../build/builder';
-import { effectiveElevationMm } from '../../engine/Engine';
+import { effectiveElevationMm, engine } from '../../engine/Engine';
+import { layerFrame } from '../viewport/geometry';
+import { edgeGeometry, stretchSingle } from '../viewport/stretch';
 import { getStyle } from '../../model/styles';
 import { mmToPx, pxToMm } from '../../model/units';
 import { Button, Panel, Slider, Toggle } from '../kit';
@@ -61,13 +63,86 @@ function kindEqual<L extends Layer>(a: KindP<L>, b: KindP<L>): boolean {
 }
 const TextPropsM = memo(TextProps, kindEqual);
 // (shape sizes are shown as on the card, i.e. × scale)
-const ShapePropsM = memo(ShapeProps, (a, b) => kindEqual(a, b) && a.layer.transform.scale === b.layer.transform.scale);
+const ShapePropsM = memo(ShapeProps, (a, b) => kindEqual(a, b) && a.layer.transform.scale === b.layer.transform.scale && a.layer.transform.aspect === b.layer.transform.aspect);
 const TapePropsM = memo(TapeProps, (a, b) => sameLayerExceptTransform(a.layer, b.layer));
 const GluePropsM = memo(GlueProps, (a, b) => sameLayerExceptTransform(a.layer, b.layer));
 const ImagePropsM = memo(
   ImageProps,
-  (a, b) => kindEqual(a, b) && a.layer.transform.scale === b.layer.transform.scale && a.project.assets === b.project.assets,
+  (a, b) =>
+    kindEqual(a, b) && a.layer.transform.scale === b.layer.transform.scale && a.layer.transform.aspect === b.layer.transform.aspect && a.project.assets === b.project.assets,
 );
+
+/** "Keep proportions" of the Width / Height fields: a session preference (on at the start), shared by every piece. */
+let keepProportionsPref = true;
+
+/** Re-renders when the layer finishes a (re)build: its frame (and so its size in mm) comes from the built pieces. */
+function useBuildTick(layerId: string): void {
+  const [, setN] = useState(0);
+  useEffect(
+    () =>
+      engine.builder.onBuilt((id) => {
+        if (id === layerId) setN((n) => n + 1);
+      }),
+    [layerId],
+  );
+}
+
+/**
+ * Width and Height of a photo / lettering / paper shape in mm, as drawn on the card (the size of its selection frame, the
+ * same one the edge handles show while dragging). "Keep proportions" (on at the start): editing one scales the whole
+ * piece, otherwise only that dimension changes, exactly as the edge handles do (scale / aspect, see viewport/stretch.ts).
+ * The piece's centre stays where it is.
+ */
+function SizeFields(props: { project: Project; layer: Layer }) {
+  const { project, layer } = props;
+  const dpi = project.canvas.dpi;
+  const [keep, setKeepState] = useState(keepProportionsPref);
+  useBuildTick(layer.id);
+  const frame = layerFrame(project, layer);
+  // right edge = the width, bottom edge = the height (stretchSingle works from one edge of the frame)
+  const gw = frame ? edgeGeometry(frame.corners, 1) : null;
+  const gh = frame ? edgeGeometry(frame.corners, 2) : null;
+  if (!gw || !gh) return null;
+  const t = layer.transform;
+  const resize = (axis: 'w' | 'h', mmValue: number) => {
+    const g = axis === 'w' ? gw : gh;
+    const cur = axis === 'w' ? gw.w : gh.h;
+    if (!(cur > 1e-6)) return;
+    // Alt = about the centre: the edge travels half the change
+    const r = stretchSingle({ x: t.x, y: t.y, rotation: t.rotation, scale: t.scale, aspect: t.aspect ?? 1 }, g, (mmToPx(mmValue, dpi) - cur) / 2, { shift: keep, alt: true });
+    editLayers(
+      [layer.id],
+      (l) => {
+        l.transform.x = r.x;
+        l.transform.y = r.y;
+        l.transform.scale = r.scale;
+        if (r.aspect === undefined) delete l.transform.aspect;
+        else l.transform.aspect = r.aspect;
+      },
+      'Resize',
+      'xf-size',
+    );
+  };
+  return (
+    <>
+      {/* level: basic (Width, Height and Keep proportions: what a beginner reaches for next to Size) */}
+      <Row>
+        <NumField label="Width" suffix="mm" value={pxToMm(gw.w, dpi)} min={1} step={1} onChange={(v) => resize('w', v)} hint="Width of the piece on the card (or drag the chips on its left and right sides)" />
+        <NumField label="Height" suffix="mm" value={pxToMm(gh.h, dpi)} min={1} step={1} onChange={(v) => resize('h', v)} hint="Height of the piece on the card (or drag the chips on its top and bottom sides)" />
+      </Row>
+      <div className="pp-frow">
+        <Toggle
+          label="Keep proportions"
+          checked={keep}
+          onChange={(v) => {
+            keepProportionsPref = v;
+            setKeepState(v);
+          }}
+        />
+      </div>
+    </>
+  );
+}
 
 function TransformSection(props: { project: Project; layer: Layer }) {
   const { project, layer } = props;
@@ -95,6 +170,7 @@ function TransformSection(props: { project: Project; layer: Layer }) {
           onChange={(v) => set((l) => void (l.transform.scale = Math.max(0.02, v / 100)), 'Scale', 'scale')}
         />
       )}
+      {isPieceLayer(layer) && <SizeFields project={project} layer={layer} />}
       <Row>
         <NumField
           label="X"
@@ -131,14 +207,17 @@ function TransformSection(props: { project: Project; layer: Layer }) {
           <Button
             size="sm"
             variant="plain"
-            disabled={t.rotation === 0 && (tape || t.scale === 1)}
+            disabled={t.rotation === 0 && (tape || (t.scale === 1 && t.aspect === undefined))}
             onClick={() =>
               editLayers(ids, (l) => {
                 l.transform.rotation = 0;
-                if (l.kind !== 'tape') l.transform.scale = 1;
+                if (l.kind !== 'tape') {
+                  l.transform.scale = 1;
+                  delete l.transform.aspect;
+                }
               }, 'Straighten')
             }
-            title="Rotation 0°, size 100%"
+            title="Rotation 0°, size 100%, no stretch"
           >
             Straighten
           </Button>

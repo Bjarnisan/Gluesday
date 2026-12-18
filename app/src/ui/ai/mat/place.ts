@@ -97,7 +97,7 @@ export async function commitCutout({ doc, layerId, mat, seed }: CommitArgs): Pro
         // keep the subject where it was: the layer centre is the crop centre
         const oc = { x: l.crop.x + l.crop.w / 2, y: l.crop.y + l.crop.h / 2 };
         const nc = { x: placement.crop.x + placement.crop.w / 2, y: placement.crop.y + placement.crop.h / 2 };
-        let dx = (nc.x - oc.x) * l.sourceScale * l.transform.scale;
+        let dx = (nc.x - oc.x) * l.sourceScale * l.transform.scale * (l.transform.aspect ?? 1); // (the width carries the stretch)
         const dy = (nc.y - oc.y) * l.sourceScale * l.transform.scale;
         if (l.transform.flipX) dx = -dx;
         const c = Math.cos(l.transform.rotation), s = Math.sin(l.transform.rotation);

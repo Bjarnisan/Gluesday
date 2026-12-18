@@ -1,6 +1,6 @@
 /** LayerBuilder: build keys, coalescing, previews during bursts, ensure() semantics (main-thread path, node). */
 import { describe, expect, it } from 'vitest';
-import { LayerBuilder, buildKey, hashString, lightKey } from '../builder';
+import { LayerBuilder, bucketScale, buildKey, buildScaleFor, hashString, lightKey } from '../builder';
 import { createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
 import { captureFor, withCapture } from '../../model/capture';
 import type { BuiltLayer } from '../types';
@@ -57,6 +57,26 @@ describe('buildKey', () => {
     const moved = { ...shape, transform: { ...shape.transform, x: 5, y: -3, rotation: 1 }, name: 'x', opacity: 0.5 };
     expect(buildKey(p, moved)).toBe(buildKey(p, shape));
     expect(buildKey(p, { ...shape, transform: { ...shape.transform, scale: 2 } })).not.toBe(buildKey(p, shape));
+  });
+
+  it('a stretched layer is built at its larger axis factor: scale * max(1, aspect), never magnified', () => {
+    const { p, shape } = setup();
+    const at = (scale: number, aspect?: number): ShapeLayer => ({ ...shape, transform: { ...shape.transform, scale, ...(aspect === undefined ? {} : { aspect }) } });
+    // no aspect, or aspect <= 1: the bucket (and so the key and the built pieces) are the old ones
+    expect(buildScaleFor(at(1.3))).toBe(bucketScale(1.3));
+    expect(buildScaleFor(at(1.3, 1))).toBe(bucketScale(1.3));
+    expect(buildScaleFor(at(1.3, 0.4))).toBe(bucketScale(1.3));
+    expect(buildKey(p, at(1.3, 0.4))).toBe(buildKey(p, at(1.3)));
+    expect(buildKey(p, at(1.3, 1))).toBe(buildKey(p, at(1.3)));
+    // aspect > 1: the horizontal factor scale * aspect is the build scale
+    expect(buildScaleFor(at(1, 3))).toBe(bucketScale(3));
+    expect(buildScaleFor(at(0.5, 4))).toBe(bucketScale(2));
+    expect(buildKey(p, at(1, 3))).not.toBe(buildKey(p, at(1)));
+    // within one 1/8-octave bucket the key stays (no rebuild per pixel of a drag)
+    expect(buildKey(p, at(1, 3))).toBe(buildKey(p, at(1, 3.02)));
+    expect(buildKey(p, at(1, 3))).not.toBe(buildKey(p, at(1, 3.5)));
+    // the same width through a different scale / aspect mix needs the same build when the larger factor matches
+    expect(buildScaleFor(at(2, 1.5))).toBe(buildScaleFor(at(3, 1)));
   });
 });
 

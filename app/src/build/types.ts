@@ -127,7 +127,11 @@ export interface BuiltPiece {
 
 export interface BuiltLayer {
   layerId: ID;
-  /** transform.scale the pieces were rasterised at. Renderer scales by transform.scale / buildScale. */
+  /**
+   * Scale the pieces were rasterised at (builder.buildScaleFor: scale * max(1, aspect), bucketed). The renderer scales
+   * x by scale * aspect / buildScale and y by scale / buildScale (engine layerMatrix), so a stretched layer is
+   * minified along its smaller axis, never magnified.
+   */
   buildScale: number;
   pieces: BuiltPiece[];
   version: string;

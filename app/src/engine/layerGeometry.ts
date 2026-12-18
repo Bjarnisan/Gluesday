@@ -3,10 +3,28 @@
  * hit testing, outlines and boxes. Pure functions (tested in engine/__tests__).
  *
  * Tape and glue layers are drawn through the full layer matrix (layerMatrix(layer, null), which
- * includes transform.scale): a tape strip is lengthMm x widthMm canvas mm at scale 1 and grows
- * with transform.scale, like every other layer.
+ * includes transform.scale and transform.aspect, see layerScaleXY): a tape strip is lengthMm x widthMm
+ * canvas mm at scale 1 and grows with transform.scale, like every other layer (the edge handles change
+ * lengthMm / widthMm instead and leave scale and aspect alone).
  */
-import type { GlueStroke, TapeLayer, Vec2 } from '../model/types';
+import type { GlueStroke, TapeLayer, Transform, Vec2 } from '../model/types';
+
+/** Limits of Transform.scale (the vertical factor, and the horizontal one = scale * aspect). */
+export const SCALE_MIN = 0.02;
+export const SCALE_MAX = 20;
+/** Limits of Transform.aspect (width : height stretch). */
+export const ASPECT_MIN = 0.05;
+export const ASPECT_MAX = 20;
+
+/**
+ * Horizontal and vertical factor of a layer's matrix: `scale * aspect` and `scale`, divided by the build scale the
+ * pieces were rasterised at (`buildScale`, omitted = 1). Without aspect this is exactly the old uniform factor
+ * (x * 1 === x), so every unstretched layer keeps its old matrix bit for bit.
+ */
+export function layerScaleXY(t: Pick<Transform, 'scale' | 'aspect'>, buildScale = 1): [number, number] {
+  const a = t.aspect ?? 1;
+  return [(t.scale * a) / buildScale, t.scale / buildScale];
+}
 
 export interface LocalBox {
   x0: number;
