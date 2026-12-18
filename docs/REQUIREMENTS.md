@@ -53,10 +53,10 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
 | DOC | 43 | 20 | 0 | 173 | 2 | 0 | 0 | 1 | 239 | 29 | 210 |
-| UI | 12 | 8 | 10 | 53 | 0 | 0 | 8 | 7 | 98 | 16 | 82 |
+| UI | 15 | 10 | 5 | 53 | 0 | 0 | 8 | 7 | 98 | 16 | 82 |
 | REF | 35 | 0 | 1 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
 | NFR | 53 | 12 | 0 | 43 | 3 | 1 | 30 | 4 | 146 | 16 | 130 |
-| **Total** | **318** | **157** | **19** | **486** | **81** | **2** | **49** | **31** | **1143** | **187** | **956** |
+| **Total** | **321** | **159** | **14** | **486** | **81** | **2** | **49** | **31** | **1143** | **187** | **956** |
 
 ### Gaps (Not started)
 
@@ -6660,7 +6660,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 98 requirements (12 met, 8 partly met, 10 in progress, 53 designed, 8 standing rules, 7 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 98 requirements (15 met, 10 partly met, 5 in progress, 53 designed, 8 standing rules, 7 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -7171,20 +7171,21 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Evidence: `app/src/ui/viewport/wheelZoom.ts`, `viewActions.ts` (`zoomSmoothBy`), the wheel handler in `Viewport.tsx`, `MatCanvas.tsx`; tests `wheelZoom.test.ts` (8) and a 13-check headless run (glide only moves one way, 10.5% per notch, no drift of the point under the pointer, five notches add up, limits 0.03 and 8, Fit during a glide, sideways and Shift pan, drag pan, no console errors); commit 163f34d.
 - Note: Before the change: 16% per notch, no easing, no drift, no frame cost and no visible pop, and no sideways handling. OPEN_QUESTIONS UI-A4 asks what felt odd if it still does.
 
-**UI-76 · A Simple / All settings switch** — *In progress* (owner: Simple interface job, phase S1) · user
+**UI-76 · A Simple / All settings switch** — *Met* · user
 
 - A switch labelled "All settings" sits in the menu bar, next to undo, redo, save and export. Off shows Simple (the main settings only); on shows every setting. The same choice is in the View menu.
 - Source: U055, 18 Dec. "You should also make a simplified UI option so it's not so overwhelming with all the configuration options to start with" (U055).
 - Check: Headless: the switch is in the bar at 900, 1024, 1179 and 1440 px in all six themes, role=switch, name "All settings", at least 44 px high, keyboard usable.
-- Evidence: No evidence yet (the job is running).
-- Note: Words users see: "Simple" and "All settings"; the word "level" is never shown.
+- Evidence: `app/src/ui/level/LevelSwitch.tsx` mounted first in `.pk-quick` of `ui/menus/MenuBar.tsx`, the View menu item `levelMenuItem` in `ui/menus/actions.ts`; kit Switch has a 44 px `lg` size. The bar stays one row at 900, 1024, 1179 and 1440 px in all six looks, with a short and a 69-character card name. The off switch was faint (tab against slot 1.05 to 1.37:1), so the slot is now deeper when off (`ui/kit/switch.css`): 3.6 to 4.4:1 in all six looks (measured, screenshots looked at). Checked 18 Dec: `app/tests/ui/level.mjs` in headless Edge (87 passed, 0 failed, 14 skipped for gates that wait for the surfaces); tsc clean; vitest of `src/ui` passes (527 tests); crash and round-trip scripts pass.
+- Note: Words users see: "Simple" and "All settings"; the word "level" is never shown. The panels do not hide anything yet (UI-79, UI-80); until the surfaces declare levels the switch only changes its own state.
 
-**UI-77 · Simple is the first-run default and belongs to the user, not the card** — *In progress* (owner: Simple interface job, phase S1) · deduced
+**UI-77 · Simple is the first-run default and belongs to the user, not the card** — *Met* · deduced
 
 - A new user starts in Simple. The choice is remembered on this computer like the app look, is never saved in a card, autosave or undo, never marks the card as changed, has a version field, and survives blocked storage.
 - Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md).
 - Check: Headless: fresh profile is Simple; reload keeps the choice; undo, History, dirty and the saved file are unchanged by toggling; storage that throws still loads.
-- Evidence: No evidence yet (the job is running).
+- Evidence: `ui/level/levelPrefs.ts` (`gluesday.ui.level`, versioned, `?level=simple|all` per session, never read from `?ids=fixed`), `levelStore.ts`. A fresh profile starts in Simple and writes nothing; reload keeps All; garbage or blocked storage falls back to Simple without console errors; seven toggles left past, future, dirty, selection, theme and the project object unchanged. Checked 18 Dec: `app/tests/ui/level.mjs` in headless Edge (87 passed, 0 failed, 14 skipped for gates that wait for the surfaces); tsc clean; vitest of `src/ui` passes (527 tests); crash and round-trip scripts pass.
+- Note: If every localStorage call throws, the whole app stops at module load in `state/store.ts` (before this work); only the level key being blocked is handled.
 
 **UI-78 · Hidden settings keep their values; the picture never changes** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
 
@@ -7193,12 +7194,12 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Capture the card before and after toggling with a hidden setting changed: pixel-identical; a value set in All still reaches Generate, Export and the cut after switching to Simple.
 - Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
 
-**UI-79 · Every control declares what Simple does with it** — *In progress* (owner: Simple interface job, phase S1) · deduced
+**UI-79 · Every control declares what Simple does with it** — *In progress* (owner: Simple interface job, phase S2 (surface sweep)) · deduced
 
 - Every setting and section declares one of three values: simple (always shown), more (hidden until its section chip is opened) or all (only in All settings). Once every surface is done the declaration is required: a missing one fails the type check and a coverage test names the control.
 - Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 3 and 4.
 - Check: Unit tests of the tier table and the components; the coverage test renders every surface at both levels.
-- Evidence: The kit (levels, Setting, LevelScope, chip, footnote) is being built in phase S1; the declaration starts optional and becomes required in one commit after the last surface.
+- Evidence: The kit is built and tested (`ui/level/`: tier table `levels.ts`, `Setting`, `LevelScope`, `LevelRoot`, `MoreSettings` chip, footnote, `PeekLink`, budgets; 11 baseline cases prove an undeclared Section renders byte-identical markup). No surface declares levels yet, so the coverage test warns "no fixture yet" for all 31 surfaces and runs in warn mode. Missing: the declarations (phase S2) and the switch from warn to fail.
 
 **UI-80 · A "more settings" chip in every section that hides settings** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
 
@@ -7257,12 +7258,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Coverage test; unit tests that hidden values reach the Generate request and the export.
 - Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
 
-**UI-88 · M switches between Simple and All settings** — *In progress* (owner: Simple interface job, phase S1) · deduced
+**UI-88 · M switches between Simple and All settings** — *Met* · deduced
 
 - The key M flips the choice (not while typing, with Ctrl, Alt or Meta, or while any dialog, the AI status dialog, the log viewer or the lightbox is open). It is listed in the keyboard help and announced to screen readers ("Simple: showing the main settings.").
 - Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 2 and amendment A8.
 - Check: Unit tests of both modal paths; headless live-region text.
-- Evidence: No evidence yet (the job is running).
+- Evidence: `ui/viewport/shortcuts.ts` (M ignored while typing, with Ctrl, Alt, Meta or Shift, on a held key, when `ui.dialog` or `useMenuUi.local` is open), `ui/level/wording.ts` (one source for the key, the menu label and the hint); M and the View item write "Simple: showing the main settings." or "All settings: showing every setting." to the status line; focus never falls to the body. Also fixed a latent bug: with a piece selected, Esc in the AI status dialog deselected the piece and Delete, R and tool keys reached the card behind the dialog. Checked 18 Dec: `app/tests/ui/level.mjs` in headless Edge (87 passed, 0 failed, 14 skipped for gates that wait for the surfaces); tsc clean; vitest of `src/ui` passes (527 tests); crash and round-trip scripts pass.
+- Note: The About keyboard list does not have the M row yet (another lane can import `LEVEL_KEY` and `LEVEL_KEY_HELP`).
 
 **UI-89 · The first card can be made in Simple without the switch** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
 
@@ -7278,12 +7280,12 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: A test that the Simple set is identical for the five names and that the level store never imports the skill model.
 - Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
 
-**UI-91 · The switch and chip are cut paper in every theme and accessible** — *In progress* (owner: Simple interface job, phase S1) · deduced
+**UI-91 · The switch and chip are cut paper in every theme and accessible** — *Partly met* (owner: Simple interface job, phase S2 (surface sweep)) · deduced
 
 - The switch and the chip use only the theme colours and hand-cut outlines, work in all six themes and with less motion, are at least 44 px high with text of at least 13 px, have names that start with their visible words, a visible focus ring, text contrast of at least 4.5:1, and focus never falls to the page when the thing under it disappears.
 - Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 11 and amendments A7, A15.
 - Check: Headless: one screenshot per theme (looked at), contrast computed from styles, focus checks.
-- Evidence: No evidence yet (the job is running).
+- Evidence: The switch: 14 px label, ink against panel 7.4 to 14.7:1, a 2 px dashed focus ring, Space and Enter, tab reaches it in 8 presses, tab against slot at least 3.6:1 off and 3.4:1 on, screenshots of on and off in all six looks looked at. The chip, footnote and peek link: 48 of 48 checks in a headless harness page (44 px chip, text at least 13 px, contrast above 4.5:1 in six looks, focus repair, scroll kept within 2 px). Missing: the chip has not been seen in the live panels yet (no surface declares levels), and the harness is not in the repo.
 
 **UI-92 · Every new control declares its Simple level** — *Standing rule* (owner: every wave) · deduced
 
@@ -7292,12 +7294,12 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Type check and the coverage test; every later wave brief carries the sentence.
 - Evidence: Section 13 of docs/SIMPLE_INTERFACE.md has the wording for the briefs.
 
-**UI-93 · The audit and e2e scripts keep testing every setting** — *In progress* (owner: Simple interface job, phase S1) · deduced
+**UI-93 · The audit and e2e scripts keep testing every setting** — *Partly met* (owner: Simple interface job, phase S2 (surface sweep)) · deduced
 
 - The existing headless scripts and audits still see the full interface (they pass the documented ?level=all parameter or an init script), new scripts run in Simple and All settings, and product code never reads ?ids=fixed to decide the level.
 - Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), amendment A6.
 - Check: level.mjs plus crash.mjs and roundtrip.mjs pass.
-- Evidence: No evidence yet (the job is running).
+- Evidence: `app/tests/ui/level.mjs` (new, permanent): gates G1, G7, G10, G11, G12 and G15 run for real, 87 checks pass; the other gates are named functions that print SKIP with a reason (G2, G3, G4, G6, G8, G9, G13, G14, G17, G18, G19 and the panel parts of G10 to G12). The existing scripts open at All settings: `crash.mjs`, `roundtrip.mjs`, `screens.mjs`, `blurgate.mjs` and `scripts/cut-usability.mjs` pass `level=all`; the audit kit's launch takes a level option (default All). A real regression was fixed in `blurgate.mjs`: the menu bar switch is now the first role=switch, so its Render-view selectors use `.vp-render-switch`. Missing: the skipped gates become real as each surface lands; the level.mjs probe counts every `[data-level]` element and so counts the unrelated `data-level` attribute of the light-evenness note in the Render tab; the audit kit's own smoke test has 2 stale expectations (the old Wrinkles direction, the Room fold).
 
 **UI-94 · Side bars and the work surface use different textures** — *In progress* (owner: zoom, mat and table design job) · user
 
