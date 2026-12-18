@@ -200,7 +200,7 @@ describe('desk program: structure contract', () => {
 
   it('defines every function it calls (the noiseH chunks it uses carry their own dependencies)', () => {
     const have = new Set(definedFunctions(src));
-    for (const f of ['bandFbm4', 'specks', 'sdDigit', 'sdRBox', 'vnH', 'vis', 'hash42', 'hash12', 'toLin', 'toSrgb', 'deskShadow', 'deskRectSd', 'scars', 'printInk', 'gridCov4', 'lightSurf']) {
+    for (const f of ['bandFbm4', 'specks', 'sdDigit', 'sdRBox', 'vis', 'hash42', 'hash12', 'toLin', 'toSrgb', 'deskShadow', 'deskRectSd', 'scars', 'printInk', 'gridCov4', 'lightSurf']) {
       expect(have.has(f), f).toBe(true);
     }
   });
