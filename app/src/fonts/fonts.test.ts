@@ -10,6 +10,7 @@ import { FONTS } from './registry';
 import { SKELETON_CHARS, getSkeleton } from './skeleton';
 import type { SourceContext } from '../build/types';
 import type { Project, TextLayer } from '../model/types';
+import { captureFinish, captureFor } from '../model/capture';
 
 // node:fs without @types/node (the app tsconfig is browser-only)
 interface NodeFs {
@@ -54,7 +55,7 @@ function fakeCtx(): SourceContext {
     canvas: { widthPx: 1500, heightPx: 2100, dpi: 300, presetId: '5x7-portrait' },
     background: {} as Project['background'],
     lighting: { azimuthDeg: 120, elevationDeg: 50, intensity: 1, ambient: 0.4, warmth: 0, softness: 0.5 },
-    finish: { mode: 'clean', vignette: 0, grain: 0, showSurface: false },
+    finish: captureFinish(captureFor('clean'), false),
     layers: [],
     assets: {},
     referenceAssetIds: [],
@@ -330,25 +331,27 @@ describe('paper fonts', () => {
     expect(i.outline!.length).toBe(1);
     expect(o.look.cut.tool).toBe('knife');
   });
-  it('punch dots: one piece per dot when small, far-apart dots share pieces when big', async () => {
+  it('punch dots: one piece per dot when tiny, far-apart dots share pieces from ~0.7 mm dots', async () => {
     const ctx = fakeCtx();
     const px = ctx.pxPerMm;
     const centre = (r: number[][]) => [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
-    // M on the 5 x 5 grid has 13 dots
-    const small = await letteringSources(textLayer('M', 'punch-dots', { sizeMm: 6.5, colorMode: 'single' }), ctx);
+    // M on the 5 x 5 grid has 13 dots; 4 mm caps: 0.6 mm dots
+    const small = await letteringSources(textLayer('M', 'punch-dots', { sizeMm: 4, colorMode: 'single' }), ctx);
     expect(small.length).toBe(13);
     for (const p of small) expect(p.outline!.length).toBe(1);
-    const big = await letteringSources(textLayer('M', 'punch-dots', { sizeMm: 20, colorMode: 'single' }), ctx);
-    expect(big.length).toBeLessThan(13);
-    expect(big.reduce((s, p) => s + p.outline!.length, 0)).toBe(13);
-    for (const p of big) {
-      const cs = p.outline!.map((r) => centre(r));
-      const rad = Math.max(...p.outline![0].map((q) => Math.hypot(q[0] - cs[0][0], q[1] - cs[0][1])));
-      for (let a = 0; a < cs.length; a++)
-        for (let b = a + 1; b < cs.length; b++) {
-          // dots in one piece keep >= 0.8 mm of air (cut tools bridge narrower gaps)
-          expect(Math.hypot(cs[a][0] - cs[b][0], cs[a][1] - cs[b][1]) - 2 * rad).toBeGreaterThan(0.79 * px);
-        }
+    for (const sizeMm of [6.5, 20]) {
+      const big = await letteringSources(textLayer('M', 'punch-dots', { sizeMm, colorMode: 'single' }), ctx);
+      expect(big.length).toBeLessThan(13);
+      expect(big.reduce((s, p) => s + p.outline!.length, 0)).toBe(13);
+      for (const p of big) {
+        const cs = p.outline!.map((r) => centre(r));
+        const rad = Math.max(...p.outline![0].map((q) => Math.hypot(q[0] - cs[0][0], q[1] - cs[0][1])));
+        for (let a = 0; a < cs.length; a++)
+          for (let b = a + 1; b < cs.length; b++) {
+            // dots in one piece keep >= 0.8 mm of air (cut tools bridge narrower gaps)
+            expect(Math.hypot(cs[a][0] - cs[b][0], cs[a][1] - cs[b][1]) - 2 * rad).toBeGreaterThan(0.79 * px);
+          }
+      }
     }
   });
   it('no font throws on tiny letters in a quick low-res build', async () => {
@@ -362,9 +365,9 @@ describe('paper fonts', () => {
   });
   it('punch dots: ß uses its own pattern (not an S with a dot over it)', async () => {
     const ctx = fakeCtx();
-    // 6.5 mm: one piece per dot; the ß pattern has 12 dots (S = 13, + 1 "accent" before the fix)
+    // the ß pattern has 12 dots (S = 13, + 1 "accent" before the fix)
     const pieces = await letteringSources(textLayer('ß', 'punch-dots', { sizeMm: 6.5, colorMode: 'single' }), ctx);
-    expect(pieces.length).toBe(12);
+    expect(pieces.reduce((s, p) => s + p.outline!.length, 0)).toBe(12);
   });
   it('folded ribbon folds only at sharp turns: S is one strip with two folds', async () => {
     const ctx = fakeCtx();

@@ -1,12 +1,31 @@
 /** Deterministic utilities. All procedural randomness must be seeded so a project re-renders identically. */
 
+/** Harness / test override of the id and seed source (null: crypto, the only source the app uses). */
+let seededSource: (() => number) | null = null;
+
+/**
+ * Harness and tests only: newId() and randomSeed() draw from a seeded PRNG instead of crypto until
+ * this is called with null, so a scene built twice gets the same ids, seeds and seed-derived placement.
+ * The app never calls it: its ids stay random.
+ */
+export function setSeededRandom(seed: number | null): void {
+  seededSource = seed === null ? null : mulberry32(seed);
+}
+
+function randomU32(n: number): Uint32Array {
+  const r = new Uint32Array(n);
+  if (!seededSource) return crypto.getRandomValues(r);
+  for (let i = 0; i < n; i++) r[i] = Math.floor(seededSource() * 4294967296) >>> 0;
+  return r;
+}
+
 export function newId(prefix = ''): string {
-  const r = crypto.getRandomValues(new Uint32Array(2));
+  const r = randomU32(2);
   return prefix + r[0].toString(36) + r[1].toString(36);
 }
 
 export function randomSeed(): number {
-  return crypto.getRandomValues(new Uint32Array(1))[0] >>> 0;
+  return randomU32(1)[0] >>> 0;
 }
 
 /** Mulberry32 PRNG. Returns a function producing floats in [0,1). */

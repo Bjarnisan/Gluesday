@@ -57,7 +57,21 @@ export interface ShortcutHooks {
   pasteFiles(files: File[]): void;
 }
 
+/** A focused control that Space presses (button, chip, switch, check box): keyboard users expect Space to work there. */
+export function isSpaceActivated(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el || !el.tagName) return false;
+  if (el.tagName === 'BUTTON' || el.tagName === 'SUMMARY') return true;
+  if (el.tagName === 'INPUT') return ['checkbox', 'radio', 'button', 'submit'].includes((el as HTMLInputElement).type);
+  const role = el.getAttribute?.('role');
+  return role === 'button' || role === 'radio' || role === 'switch' || role === 'checkbox' || role === 'tab' || role === 'menuitem';
+}
+
+const overViewport = () => typeof document !== 'undefined' && !!document.querySelector('.viewport:hover');
+
 export function installShortcuts(h: ShortcutHooks): () => void {
+  /** Space went to panning (not to the focused control): its keyup is swallowed too. */
+  let spacePan = false;
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented) return;
     const s = useStore.getState();
@@ -66,8 +80,11 @@ export function installShortcuts(h: ShortcutHooks): () => void {
     const ctrl = e.ctrlKey || e.metaKey;
 
     if (e.code === 'Space' && !typing) {
+      // (UI-L4) Space presses a focused button / chip / switch unless the pointer is over the card (then it pans)
+      if (!spacePan && isSpaceActivated(e.target) && !overViewport()) return;
       // stop buttons / sliders from reacting to space, and the page from scrolling
       e.preventDefault();
+      spacePan = true;
       if (!e.repeat) h.setSpace(true);
       return;
     }
@@ -162,10 +179,14 @@ export function installShortcuts(h: ShortcutHooks): () => void {
   const onKeyUp = (e: KeyboardEvent) => {
     if (e.code === 'Space') {
       h.setSpace(false);
-      if (!isTypingTarget(e.target)) e.preventDefault();
+      if (spacePan && !isTypingTarget(e.target)) e.preventDefault();
+      spacePan = false;
     }
   };
-  const onBlur = () => h.setSpace(false);
+  const onBlur = () => {
+    spacePan = false;
+    h.setSpace(false);
+  };
 
   const onPaste = (e: ClipboardEvent) => {
     if (e.defaultPrevented || isTypingTarget(e.target) || useStore.getState().ui.dialog) return;

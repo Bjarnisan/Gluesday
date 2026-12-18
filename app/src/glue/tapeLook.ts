@@ -165,6 +165,31 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
   return { data, n, halfH };
 }
 
+/**
+ * Mip chain of a profile (box filter, pairs of samples; level 0 = the profile itself, down to 1 sample).
+ * The tape shader reads the level of its pixel footprint across the tape: a hand-torn end wiggles and
+ * sheds fibres on a scale far finer than a pixel at export scale, and point-sampling the full-resolution
+ * profile drew the end as a binary staircase with stray pixels (critic paper-J). Averaged over the
+ * footprint, the end's position is pre-filtered and the fibre lengths become their mean (a faint fuzz).
+ */
+export function profileMips(data: Float32Array, n: number): Float32Array[] {
+  const levels: Float32Array[] = [data];
+  let prev = data;
+  let w = n;
+  while (w > 1) {
+    const nw = Math.max(1, w >> 1);
+    const out = new Float32Array(nw * 4);
+    for (let i = 0; i < nw; i++) {
+      const a = 2 * i, b = Math.min(w - 1, 2 * i + 1);
+      for (let c = 0; c < 4; c++) out[i * 4 + c] = 0.5 * (prev[a * 4 + c] + prev[b * 4 + c]);
+    }
+    levels.push(out);
+    prev = out;
+    w = nw;
+  }
+  return levels;
+}
+
 function hashUnit(i: number, s: number): number {
   let h = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(s, 0xc2b2ae35);
   h ^= h >>> 13;

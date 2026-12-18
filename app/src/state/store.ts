@@ -86,6 +86,14 @@ export interface AppState {
 const MAX_HISTORY = 150;
 let lastCoalesce: { key: string; t: number } | null = null;
 
+/**
+ * Ends the current coalescing run: the next coalescing edit starts a new undo step even within 1.2 s (UI-L5: a
+ * slider drag ends on pointerup, so two quick drags are two undo steps; key repeats still merge by time).
+ */
+export function endCoalesce(): void {
+  lastCoalesce = null;
+}
+
 /** Selection without ids that no longer exist (after undo/redo); same array if nothing changed. */
 function keepExisting(sel: ID[], p: Project): ID[] {
   if (!sel.length) return sel;

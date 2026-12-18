@@ -203,7 +203,10 @@ export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
   cardstock:      SURF({ formMm: 4, albedo: [0.2, 0.12, 0.25, 0], toothAlbedo: 0.17, whiteFormation: 0.02, glossMottle: 0.05, bump: [0.08, 0.012, 0.004, 0], fibreTint: [1, 1, 0.98], fleckTint: [0.55, 0.53, 0.5], sss: SSS(0.04, 0.1, 0.1, 0.12) }),
   construction:   SURF({ formMm: 4, tone: 1.006, albedo: [0.25, 0.045, 0.45, 0.02], toothAlbedo: 0.32, whiteFormation: 0, bump: [0.12, 0.025, 0.01, 0], fleckTint: [0.45, 0.42, 0.4], sss: SSS(0.08, 0.1, 0.15, 0.12) }),
   printer:        SURF({ formMm: 3, albedo: [0.15, 0.18, 0.08, 0], toothAlbedo: 0.23, whiteFormation: 0.09, bump: [0.055, 0.01, 0, 0], sss: SSS(0.14, 0.07, 0.12, 0.06) }),
-  'glossy-photo': SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, peel: 0.015, bump: [0.008, 0, 0, 0], sss: SSS(0.02, 0.03, 0.03, 0.03) }),
+  // (formMm 2: the coating's orange peel is a 0.5-2 mm ripple in the reflection, critic paper-K. At formMm 3
+  // the 2-6 mm part (SD 2.4 levels in the studio key's highlight) read as soft blotches; now 1.3, while the
+  // 0.5-2 mm ripple stays at SD ~3.4 from export scale 0.5 to 1.5 and fades into roughness below)
+  'glossy-photo': SURF({ formMm: 2, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, peel: 0.015, bump: [0.008, 0, 0, 0], sss: SSS(0.02, 0.03, 0.03, 0.03) }),
   'matte-photo':  SURF({ formMm: 1, albedo: [0.02, 0, 0, 0], toothAlbedo: 0.07, whiteFormation: 0.03, glossMottle: 0.08, peel: 0.02, bump: [0.04, 0.003, 0, 0], sss: SSS(0.03, 0.05, 0.08, 0.06) }),
   magazine:       SURF({ formMm: 3, albedo: [0.06, 0, 0.03, 0], toothAlbedo: 0.04, whiteFormation: 0.01, glossMottle: 0.2, peel: 0.01, bump: [0.015, 0, 0, 0], backPrint: 2, sss: SSS(0.15, 0.04, 0.06, 0.03) }),
   newspaper:      SURF({ formMm: 4, tone: 0.997, albedo: [0.38, 0.2, 0.5, 0.02], toothAlbedo: 0.27, whiteFormation: 0, bump: [0.08, 0.015, 0.005, 0], fibreTint: [1, 1, 0.98], fleckTint: [0.5, 0.48, 0.46], backPrint: 1, sss: SSS(0.2, 0.07, 0.15, 0.04) }),

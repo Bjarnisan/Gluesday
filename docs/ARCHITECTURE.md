@@ -69,7 +69,7 @@ anti-alias/fade high-frequency detail (halftone dots, fibres) when rendering at 
 
 | Area | Files | Owner |
 |---|---|---|
-| Core model/store/engine/builder/harness/glkit/contracts, App.tsx | `model/types.ts units.ts look.ts factory.ts cutTools.ts glues.ts`, `state/`, `engine/`, `build/builder.ts build/types.ts build/imageSources.ts`, `render/glkit.ts render/contracts.ts`, `harness/main.ts`, `ui/App.tsx ui/app.css`, `main.tsx` | lead |
+| Core model/store/engine/builder/harness/glkit/contracts, App.tsx | `model/types.ts units.ts look.ts factory.ts cutTools.ts glues.ts capture.ts captureLayout.ts`, `state/`, `engine/`, `build/builder.ts build/types.ts build/imageSources.ts`, `render/glkit.ts render/contracts.ts`, `harness/main.ts harness/determinism.ts`, `ui/App.tsx ui/app.css`, `main.tsx` | lead |
 | Geometry & cut tools & rasterizer | `src/geometry/**`, `src/cut/**`, `build/rasterize.ts`, `harness/scenes/cuts.ts`, tests | cut agent |
 | Renderer, paper & print shaders, finish, presenter, paper registry | `src/render/**` except glkit/contracts, `model/papers.ts`, `harness/scenes/render.ts` | render agent |
 | Glue & tape | `src/glue/**`, `harness/scenes/glue.ts` | glue agent |
@@ -78,7 +78,7 @@ anti-alias/fade high-frequency detail (halftone dots, fibres) when rendering at 
 | Panels & viewport interaction | `src/ui/panels/**`, `src/ui/viewport/**` | panels agent |
 | AI frontend (cutting mat, generate, assets panel, API client) | `src/ai/**`, `src/ui/ai/**` | ai-frontend agent |
 | AI/project backend (FastAPI) | `backend/**`, `start.ps1`, `start.bat` | backend agent |
-| Project save/load, autosave, styles content, references browser | `src/project/**`, `src/ui/project/**`, `src/ui/references/**`, `model/styles.ts` | project agent |
+| Project save/load, autosave, styles content, references browser | `src/project/**`, `src/ui/project/**`, `src/ui/references/**`, `model/styles.ts`, `model/captureStyles.ts` (style data; its compare logic: lead) | project agent |
 
 ## Backend API (FastAPI on 127.0.0.1:8765; Vite proxies /api in dev; in production it also serves app/dist)
 
@@ -108,6 +108,18 @@ ids (constants in `src/project/zip.ts`: `PROJECT_EXT`, `PROJECT_EXTS`, `PROJECT_
 `<name>.gluesday`, else `<name>.xmascard`; saving moves an old same-name `.xmascard` into `projects\.backups\`.
 Kept on purpose (renaming them would lose user data): the IndexedDB autosave database `cut-paste-christmas`
 (`src/project/idb.ts`) and the localStorage keys.
+
+Capture modes (`finish.capture`, `model/capture.ts`): files from before capture modes have no `capture` block and keep
+none (`migrateFinish` in `src/project/zip.ts`; the capture is derived from the legacy `mode` / `vignette` / `grain`). A
+new build writes the block plus the legacy fields as its mirror (`withCapture`), so an older build still opens the file;
+an older build's edit of the legacy fields wins on reload. Nothing outside the capture model reads the legacy fields
+directly (guard: `src/__tests__/legacyFinishReads.test.ts`). The renderer gets what the derived capture cannot carry
+(the scan vignette, a photo grain above 1 / noisePerGrain) through `legacyLook(finish)`, which is null as soon as a
+capture block exists; such capture-less files also keep the old scan levels, depth blur and no dither (gate P).
+
+Layer stacking (`engine/stacking.ts`): a layer rests on an earlier layer only where their outlines overlap (tested on
+the decimated outline rings, not the bounding boxes), so a piece never floats above a neighbour it merely shares a
+bounding box with. Harness `stack=box` restores the box test for A/B against older baseline images.
 
 ## Quality bar
 

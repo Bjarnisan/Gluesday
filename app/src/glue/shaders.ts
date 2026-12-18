@@ -629,7 +629,22 @@ out vec4 o;
 ${G_COMMON}
 ${G_LIGHT}
 
-vec4 prof(float y) { return texture(u_prof, vec2((y + u_profH) / (2.0 * u_profH), 0.5)); }
+// The profile has a box-filtered mip chain (tapeLook.profileMips): read at the pixel footprint, a torn
+// end's sub-pixel wiggle is averaged out instead of point-sampled into a staircase (critic paper-J).
+// (filtered over ~2 px: a box over exactly 1 px still lets wiggles at the pixel's own scale alias)
+float profLod() { return max(0.0, log2(float(textureSize(u_prof, 0).x) / (2.0 * u_profH * u_tpmm)) + 1.0); }
+vec4 prof(float y) { return textureLod(u_prof, vec2((y + u_profH) / (2.0 * u_profH), 0.5), profLod()); }
+// fibre length cap (tapeLook.tapeProfile) and width (mm): paper fibres ~25 um, duct scrim threads ~0.1 mm
+#if TK == 1
+#define FIB_MAX 0.65
+#define FIB_W 0.025
+#elif TK == 2
+#define FIB_MAX 1.5
+#define FIB_W 0.025
+#else
+#define FIB_MAX 1.3
+#define FIB_W 0.1
+#endif
 
 /** Tent field at tape mm q: x = supporting surface height, y = tape height (>= surface). */
 vec2 tentAt(vec2 q) {
@@ -713,15 +728,37 @@ void main() {
   vec4 pr = prof(p.y);
   float hw = halfW(p.x);
   float e0 = -u_len * 0.5 + pr.r, e1 = u_len * 0.5 - pr.g;
-  float cov = ss(hw + aa, hw - aa, abs(p.y)) * ss(e0 - aa, e0 + aa, p.x) * ss(e1 + aa, e1 - aa, p.x);
+  // ends: pixel-footprint coverage. Each end's distance over its screen gradient is the distance in px
+  // across the (pre-filtered) end line, so a slanted or wavy torn end is anti-aliased across itself,
+  // not only along the tape (a square end: the same +-0.6 px ramp as before)
+  float d0 = p.x - e0, d1 = e1 - p.x;
+  float g0 = clamp(length(vec2(dFdx(d0), dFdy(d0))) * u_tpmm, 0.5, 4.0);
+  float g1 = clamp(length(vec2(dFdx(d1), dFdy(d1))) * u_tpmm, 0.5, 4.0);
+  float c0 = ss(-0.6, 0.6, d0 * u_tpmm / g0), c1 = ss(-0.6, 0.6, d1 * u_tpmm / g1);
+  float cov = ss(hw + aa, hw - aa, abs(p.y)) * c0 * c1;
   float fib = 0.0;
 #if TK == 1 || TK == 2 || TK == 3
-  // fibres / scrim threads beyond torn ends
+  // fibres / scrim threads beyond torn ends. Each profile sample is one fibre (lengths FIB_P * u^2 *
+  // FIB_MAX, tapeLook.tapeProfile). Up to a few per px they are drawn one by one; once a pixel spans
+  // many, it sees their mean coverage at its distance b beyond the end, P(L > b) = 3 Lm / FIB_MAX *
+  // (1 - sqrt(b / FIB_MAX)) from the footprint's mean length Lm (the mip): a soft fuzz that thins
+  // outwards, like the paper tears' fibres, instead of stray single pixels.
   {
     float b0 = e0 - p.x, b1 = p.x - e1;
-    float L = b0 > 0.0 ? pr.b : pr.a;
+    bool left = b0 > b1;
     float b = max(b0, b1);
-    if (b > 0.0 && L > 0.0 && abs(p.y) < hw) fib = ss(L + aa, max(L - aa, 0.0), b) * ss(0.0, 2.0 * aa, L) * min(1.0, 0.3 * u_tpmm);
+    if (b > -aa && abs(p.y) < hw + aa) {
+      float lod = profLod();
+      float Lm = left ? pr.b : pr.a;
+      vec4 pr0 = textureLod(u_prof, vec2((p.y + u_profH) / (2.0 * u_profH), 0.5), 0.0);
+      float L1 = left ? pr0.b : pr0.a;
+      // (a fibre thinner than a px is a faint line, not a full stray pixel; the mean only stands for the
+      // lengths once a pixel spans several fibres)
+      float fw = min(1.0, FIB_W * u_tpmm);
+      float one = ss(L1 + aa, max(L1 - aa, 0.0), b) * ss(0.0, 2.0 * aa, L1) * fw;
+      float many = clamp(3.0 * Lm / FIB_MAX, 0.0, 1.0) * max(0.0, 1.0 - sqrt(max(b, 0.0) / FIB_MAX));
+      fib = mix(one, many, ss(2.0, 4.0, lod)) * (1.0 - (left ? c0 : c1)) * ss(hw + aa, hw - aa, abs(p.y));
+    }
   }
 #endif
   float lift = liftAt(p.x);

@@ -45,7 +45,7 @@ export function applyProjectStyle(id: string): boolean {
   // lamp counts only when it was edited (an untouched one follows the style), and their paper look
   // (no handling marks) is not worth a mention.
   const classic = !cur.lighting.rig;
-  const kept = changedSections(projectScene(cur), styleScene(cur.styleId)).filter((sec) => {
+  const kept = changedSections(projectScene(cur), styleScene(cur.styleId), cur.styleId).filter((sec) => {
     if (classic && (sec === 'lights' || sec === 'room' || sec === 'mood')) return next.lighting.rig === undefined;
     return !(classic && sec === 'paper');
   });

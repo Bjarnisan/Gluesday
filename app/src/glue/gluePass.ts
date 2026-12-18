@@ -19,7 +19,7 @@ import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
 import { buildStrokeMap } from './strokes';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
-import { TAPE_KIND_ID, cornerTapeFor, tapeProfile, tapeSpec, type TapeSpec } from './tapeLook';
+import { TAPE_KIND_ID, cornerTapeFor, profileMips, tapeProfile, tapeSpec, type TapeSpec } from './tapeLook';
 import { COPY_FS, COPY_VS, GLUE_VS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
 
 /** Size of the (reused) tent field textures. */
@@ -552,6 +552,13 @@ export function createGluePass(kit: GLKit): GluePass {
     }
     const pr = timed('tape profile', () => tapeProfile(spec));
     const tex = kit.texture({ width: pr.n, height: 1, internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: pr.data, filter: gl.LINEAR });
+    // box-filtered mip chain (tapeLook.profileMips; uploaded from the CPU: generateMipmap would need a
+    // colour-renderable RGBA16F): the shader reads the level of its pixel footprint
+    const mips = profileMips(pr.data, pr.n);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (let k = 1; k < mips.length; k++) gl.texImage2D(gl.TEXTURE_2D, k, gl.RGBA16F, mips[k].length / 4, 1, 0, gl.RGBA, gl.FLOAT, mips[k]);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     e = { tex, w: pr.n, h: 1, used: ++serial, halfH: pr.halfH };
     profiles.set(key, e);
     evict(profiles, 256);

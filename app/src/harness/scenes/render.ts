@@ -7,7 +7,7 @@
  *   edges        every cut tool, close-up (scale=1)
  *   depth        layered diorama vs flat styles
  *   lighting     light direction / elevation / softness / warmth variants
- *   finish       clean / scan / photo, table surfaces
+ *   finish       clean / scan / photo, table surfaces (capture=legacy: capture-less files, the gate P set)
  *   aging        aging + wrinkle + gloss variants
  *   perf         30-piece 5x7 card timing (label shows ms per frame)
  *   flat         a bare 5x7 card (bg=<hex>, finish=clean|photo|scan, style; vignette and grain 0): lightNorm / unevenness checks;
@@ -19,24 +19,55 @@
  *                    scene set them (lead decision 6: presets never change camera/table): add finish=scan etc.
  *   env=<id>, grade=<n>, uneven=<n>, refl=<n>, ev=<n>   patch p.lighting.rig (created via rigFromLegacy if absent)
  *   handling=<n>, ptex=<n>                               patch p.finish (handling, paperTexture)
- *   ids=fixed        project.id 'p0', layer ids 'l0', 'l1'.., layer seeds 0, 1.. in order (bit-exact runs)
+ *   ids=fixed        project.id 'p0', layer ids 'l0', 'l1'.., layer seeds 0, 1.. in order. Without it every
+ *                    scene is still deterministic (harness/determinism.ts); harness main applies ids=fixed
+ *                    to every scene too
  *   sss=0            Renderer.debugFlags.noSss: sheet optics off (no transmission, diffusion, wrap, edge glow)
+ * Capture params (CAPTURE CONTRACT, brief section 6; any harness scene):
+ *   tile=<px>        force the export tile size (Renderer.debugFlags.maxTile): seam checks against the default
+ *   export=<k>       `tiles` scene: render through renderToPixels at that scale (alias of escale)
+ *   capmask=1       the gate P masks instead of the picture: r highlight (acc > 1), g scanner depth > 0.25 mm,
+ *                    b frame radius > 0.85
+ *   stack=box        Engine.debugFlags.boxStacking: the pre-R2 layer stacking by bounding boxes (A/B vs old images)
+ *   capture-edit     scene: capture-only edits on a cached scene; label = draw counters + capture-only ms
+ *                    (mode=camera|clean|scanner, dof, glow, style, pscale, n, bed=1, lid=open|closed)
  */
 import type { SceneFn } from '../main';
 import { createImageLayer, createProject, createShapeLayer, createTextLayer } from '../../model/factory';
 import { ornamentPhoto, samplePhoto, treePhoto } from '../testImages';
 import { maskToPngBlob, putAsset } from '../../assets/assetStore';
-import type { AssetMeta, CutToolId, EnvironmentId, GlueTypeId, ImageLayer, Layer, LookOverrides, PaperTypeId, PrintModeId, Project, SceneRig, SurfaceKind } from '../../model/types';
+import type {
+  AssetMeta, CameraBody, CaptureMode, CaptureSettings, CutToolId, EnvironmentId, FillLight, FilmStock, GlueTypeId, ImageLayer, Layer, LookOverrides,
+  PaperTypeId, PrintModeId, Project, ScannerCapture, SceneRig, SurfaceKind,
+} from '../../model/types';
+import { CAPTURE_MODES } from '../../model/types';
+import {
+  CAMERA_BODY_PRESETS, DEFAULT_CAPTURE, FILM_STOCK_PRESETS, captureFromLegacy, normalizeCapture, resolveCapture, whiteBalancePatch, withCapture,
+  type WhiteBalanceChoice,
+} from '../../model/capture';
 import { ENVIRONMENTS } from '../../model/sceneData';
 import { isScenePresetId, legacyWarmth, presetLighting, rigFromLegacy } from '../../model/scene';
 import { PAPER_TYPES, getPaperType } from '../../model/papers';
-import { engine } from '../../engine/Engine';
+import { Engine, engine } from '../../engine/Engine';
 import { GLKit } from '../../render/glkit';
 import { Renderer } from '../../render/Renderer';
+import { SHIPPED_FEATURES, exportSize, renderedCapture } from '../../render/capture/caps';
+import type { CaptureFeature } from '../../model/capture';
 import { createGluePass } from '../../glue/gluePass';
 
 const DPI = 300;
 const mm = (v: number) => Math.round((v * DPI) / 25.4);
+
+// tile=<px>: every harness scene's exports use that tile size (harness main imports the scene modules eagerly);
+// capmask=1: the gate P masks (Renderer.debugFlags)
+if (typeof location !== 'undefined' && typeof location.search === 'string') {
+  const q = new URLSearchParams(location.search);
+  const t = parseInt(q.get('tile') ?? '', 10);
+  if (t > 0) Renderer.debugFlags.maxTile = t;
+  Renderer.debugFlags.captureMask = q.get('capmask') === '1';
+  // stack=box: the pre-R2 layer stacking (world bounding boxes), for A/B renders against older images
+  Engine.debugFlags.boxStacking = q.get('stack') === 'box';
+}
 
 function smallProject(wMm: number, hMm: number, styleId = 'diorama'): Project {
   const p = createProject({ styleId });
@@ -103,6 +134,13 @@ const PRINTS: { mode: PrintModeId; paper: PaperTypeId }[] = [
 ];
 
 const TOOLS: CutToolId[] = ['scissors', 'knife', 'torn', 'burned', 'folded', 'pinking', 'deckle', 'laser'];
+
+/** [A10] Every mode / sub-type look of phases A-C (`capture` scene); the scene keeps those this build ships. */
+const SHIPPED_LOOKS = [
+  'clean', 'camera.dslr', 'camera.compact', 'phone',
+  'film.colour', 'film.tungsten', 'film.bw', 'film.highspeed', 'film.disposable', 'film.instant',
+  'scanner.colour', 'scanner.photocopy-bw', 'scanner.photocopy-colour',
+];
 
 function flatLight(p: Project): void {
   p.finish = { mode: 'clean', vignette: 0, grain: 0, showSurface: false };
@@ -174,7 +212,12 @@ function applyCommon(p: Project, params: URLSearchParams): Project {
     if (print) setLook(l, { paper: { printMode: print } });
   }
   const finish = params.get('finish') as Project['finish']['mode'] | null;
-  if (finish) p.finish = { ...p.finish, mode: finish };
+  if (finish) {
+    // [A10] legacy finish=photo|scan|clean: a file with a capture block gets captureFromLegacy (a capture-less one
+    // resolves the same way through resolveCapture)
+    const f = { ...p.finish, mode: finish };
+    p.finish = f.capture ? withCapture(f, captureFromLegacy(f)) : f;
+  }
   if (params.get('surface')) p.finish = { ...p.finish, showSurface: params.get('surface') !== 'none' };
   if (params.get('surface') && params.get('surface') !== 'none') p.background = { ...p.background, surface: params.get('surface') as SurfaceKind };
   applySceneParams(p, params);
@@ -187,6 +230,69 @@ function numParam(params: URLSearchParams, k: string): number | null {
   if (v === null || v === '') return null;
   const n = parseFloat(v);
   return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * A capture look by name: '<mode>' or '<mode>.<sub-type>' (film stock / camera body / scanner kind, with that
+ * chip's preset, as the UI applies it). Starts from the project's current capture (seed, white balance kept).
+ */
+function captureLook(cur: CaptureSettings, look: string): CaptureSettings {
+  const [mode, sub] = look.split('.') as [CaptureMode, string | undefined];
+  if (!CAPTURE_MODES.includes(mode)) {
+    console.warn(`harness: unknown capture "${look}" ignored`);
+    return cur;
+  }
+  let c: CaptureSettings = { ...cur, mode };
+  if (mode === 'film' && sub) c = { ...c, film: { ...c.film, ...FILM_STOCK_PRESETS[sub as FilmStock], stock: sub as FilmStock } };
+  if (mode === 'camera' && sub) c = { ...c, camera: { ...c.camera, ...CAMERA_BODY_PRESETS[sub as CameraBody], body: sub as CameraBody } };
+  if (mode === 'scanner' && sub) {
+    // [A10] 'photocopy-bw' / 'photocopy-colour': the copier chip too
+    const [kind, copier] = sub.split('-') as [ScannerCapture['kind'], ScannerCapture['copier'] | undefined];
+    c = { ...c, scanner: { ...c.scanner, kind, ...(copier ? { copier } : {}) } };
+  }
+  return normalizeCapture(c, DEFAULT_CAPTURE);
+}
+
+/**
+ * Capture params (any scene; applied after the scene's own finish):
+ *   capture=<mode>[.<sub>]   the capture look (not 'legacy': the finish scene's own switch)
+ *   c.<block>.<field>=<v>    one capture field (number, true / false, or text), e.g. c.film.grain=1
+ *   wb=mood|device|manual    the Mood white-balance choice (capture.whiteBalance + rig.autoWhiteBalance)
+ *   cseed=<n>                capture.seed
+ */
+function applyCaptureParams(p: Project, params: URLSearchParams): void {
+  const look = params.get('capture');
+  const fields = [...params.keys()].filter((k) => k.startsWith('c.'));
+  const wb = params.get('wb') as WhiteBalanceChoice | null;
+  const cseed = numParam(params, 'cseed');
+  const framing = params.get('framing');
+  if ((!look || look === 'legacy') && !fields.length && !wb && cseed === null && !framing) return;
+  let c = resolveCapture(p.finish);
+  if (look && look !== 'legacy') c = captureLook(c, look);
+  if (framing) {
+    // [A10] framing=card|frame: the active mode's framing (VHS, CRT, 90s art; phase A modes always frame the card)
+    const b = (c as unknown as Record<string, unknown>)[c.mode];
+    if (b && typeof b === 'object' && 'framing' in b) c = normalizeCapture({ ...c, [c.mode]: { ...(b as object), framing } }, DEFAULT_CAPTURE);
+    else console.warn(`harness: framing= has no effect on capture mode "${c.mode}"`);
+  }
+  for (const k of fields) {
+    const [, block, field] = k.split('.');
+    const raw = params.get(k)!;
+    const b = (c as unknown as Record<string, unknown>)[block];
+    // (a text field stays text: film format '120')
+    const cur = b && typeof b === 'object' && field ? (b as Record<string, unknown>)[field] : undefined;
+    const v: unknown = typeof cur === 'string' ? raw : raw === 'true' ? true : raw === 'false' ? false : raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : raw;
+    if (b && typeof b === 'object' && field) c = normalizeCapture({ ...c, [block]: { ...(b as object), [field]: v } }, DEFAULT_CAPTURE);
+    else console.warn(`harness: unknown capture field "${k}" ignored`);
+  }
+  if (cseed !== null) c = { ...c, seed: cseed };
+  if (wb) {
+    const w = whiteBalancePatch(wb);
+    c = { ...c, whiteBalance: w.captureWhiteBalance };
+    const r0 = p.lighting.rig;
+    if (r0) p.lighting = { ...p.lighting, rig: { ...r0, autoWhiteBalance: w.autoWhiteBalance } };
+  }
+  p.finish = withCapture(p.finish, c);
 }
 
 /** Render environment + paper look + determinism params (CONTRACT v1 section 5). */
@@ -219,6 +325,29 @@ function applySceneParams(p: Project, params: URLSearchParams): void {
     const { rig: _rig, ...classic } = p.lighting;
     p.lighting = classic;
   }
+  // kelvin=<K>: every rig light at K (key + fills). With env=plain the ambient dome is NOT at K (light.ts: the sky
+  // complement of the key, ~10 000 K for a 3200 K key): add amb=0 for a one-colour room (no ambient light at all)
+  const kelvin = numParam(params, 'kelvin');
+  if (kelvin !== null) {
+    const r0 = p.lighting.rig ?? rigFromLegacy(p.lighting);
+    const rig: SceneRig = { ...r0, key: { ...r0.key, kelvin }, fills: r0.fills.map((f) => ({ ...f, kelvin })) };
+    p.lighting = { ...p.lighting, rig };
+  }
+  const amb = numParam(params, 'amb');
+  if (amb !== null) p.lighting = { ...p.lighting, ambient: amb };
+  // fill4=1: the rig gets 3 fills (4 lights: the RIG_N bound; a capture flash then replaces the dimmest fill)
+  if (params.get('fill4') === '1') {
+    const r0 = p.lighting.rig ?? rigFromLegacy(p.lighting);
+    const extra: FillLight[] = [
+      { id: 'f_h1', kind: 'lamp', on: true, kelvin: 2900, intensity: 0.3, softness: 0.6, azimuthDeg: 320, elevationDeg: 40, distanceMm: 2200 },
+      { id: 'f_h2', kind: 'window', on: true, kelvin: 6500, intensity: 0.18, softness: 0.9, azimuthDeg: 220, elevationDeg: 30, distanceMm: 3000 },
+      { id: 'f_h3', kind: 'candle', on: true, kelvin: 1850, intensity: 0.08, softness: 0.35, azimuthDeg: 40, elevationDeg: 25, distanceMm: 900 },
+    ];
+    const fills = [...r0.fills.filter((f) => f.on)];
+    for (const f of extra) if (fills.length < 3) fills.push(f);
+    p.lighting = { ...p.lighting, rig: { ...r0, fills } };
+  }
+  applyCaptureParams(p, params);
   const handling = numParam(params, 'handling');
   if (handling !== null) p.finish = { ...p.finish, handling };
   const ptex = numParam(params, 'ptex');
@@ -420,13 +549,69 @@ export const scenes: Record<string, SceneFn> = {
       ['photo on felt', { mode: 'photo', vignette: 0.3, grain: 0.2, showSurface: true }, 'felt'],
     ];
     const only = params.get('only');
+    // capture=legacy: no capture block (a file saved before capture modes: gate P); default: the style's capture
+    // block with the variant's legacy fields written over it (a legacy slider edit)
+    const legacy = params.get('capture') === 'legacy';
     const out: { label: string; project: Project }[] = [];
     for (const [label, f, surf] of variants) {
       if (only && !label.includes(only)) continue;
       const p = await layeredCard(params.get('style') ?? 'diorama');
+      if (legacy) {
+        const { capture: _c, ...rest } = p.finish;
+        void _c;
+        p.finish = rest;
+      }
       p.finish = { ...p.finish, ...f };
       if (surf) p.background = { ...p.background, surface: surf, edge: (params.get('edge') as CutToolId) ?? p.background.edge };
       applySceneParams(p, params);
+      out.push({ label, project: p });
+    }
+    return out;
+  },
+
+  /**
+   * [A4-A6] Capture looks side by side. looks=<list of capture=... values> (default: every phase-A optical look);
+   * card=layered (default, the layered diorama card) | steps (8 flat grey bands, encoded 0.06..0.94: grain / noise
+   * vs luma; add ptex=0 to take the paper texture out). Every capture param (wb=, c.*=, cseed=) applies to each.
+   */
+  async capture(params) {
+    // [A10] one tile per shipped mode and sub-type (labels 'film/highspeed', 'scanner/photocopy-colour'); only=<label
+    // substrings, comma-separated>; capture=<look> renders just that look (with any c.* / wb / cseed params)
+    const all = SHIPPED_LOOKS.filter((l) => SHIPPED_FEATURES.has(l.replace(/-.*/, '') as CaptureFeature) || SHIPPED_FEATURES.has(l as CaptureFeature));
+    const one = params.get('capture');
+    const looks = (params.get('looks') ?? (one && one !== 'legacy' ? one : all.join(','))).split(',');
+    const only = params.get('only')?.split(',') ?? null;
+    const out: { label: string; project: Project }[] = [];
+    for (const look of looks) {
+      const label = look.replace('.', '/');
+      if (only && !only.some((s) => label.includes(s))) continue;
+      let p: Project;
+      if (params.get('card') === 'steps') {
+        p = smallProject(127, 178, params.get('style') ?? 'cartoon');
+        p.id = 'scene_capture_steps';
+        p.background = { ...p.background, color: '#808080', paper: { ...p.background.paper, type: 'cardstock', tint: null } };
+        const W = p.canvas.widthPx;
+        const H = p.canvas.heightPx;
+        for (let i = 0; i < 8; i++) {
+          const e = 0.06 + (0.88 * i) / 7;
+          const hex = '#' + Math.round(e * 255).toString(16).padStart(2, '0').repeat(3);
+          const band = createShapeLayer(p, 'rect', hex);
+          band.width = W;
+          band.height = Math.ceil(H / 8) + 2;
+          band.transform = { ...band.transform, x: W / 2, y: (H * (i + 0.5)) / 8, rotation: 0, scale: 1 };
+          band.elevationMm = 0;
+          setLook(band, { cut: { tool: 'knife', skill: 1, marginMm: 0, roughness: 0 }, paper: { type: 'cardstock', printMode: 'auto', wrinkle: 0, aging: 0 }, glue: { type: 'glue-stick', amount: 0.5, mess: 0, lift: 0 } });
+          p.layers.push(band);
+        }
+        p.finish = { ...p.finish, showSurface: false };
+      } else {
+        p = await layeredCard(params.get('style') ?? 'diorama');
+      }
+      const q = new URLSearchParams(params);
+      // look 'style': the style's own new-card capture (STYLE_CAPTURE; e.g. style=zine -> colour photocopy)
+      if (look === 'style') q.delete('capture');
+      else q.set('capture', look);
+      applySceneParams(p, q);
       out.push({ label, project: p });
     }
     return out;
@@ -454,7 +639,8 @@ export const scenes: Record<string, SceneFn> = {
   async flat(params) {
     const p = smallProject(num(params, 'w', 127), num(params, 'h', 178), params.get('style') ?? 'cartoon');
     p.id = 'scene_flat';
-    p.background = { ...p.background, color: params.get('bg') ?? '#e0e0e0', paper: { ...p.background.paper, type: 'cardstock', tint: null } };
+    // paper=<PaperTypeId>: the card's paper (default cardstock)
+    p.background = { ...p.background, color: params.get('bg') ?? '#e0e0e0', paper: { ...p.background.paper, type: (params.get('paper') as PaperTypeId) ?? 'cardstock', tint: null } };
     p.finish = { ...p.finish, mode: (params.get('finish') as Project['finish']['mode']) ?? 'clean', vignette: 0, grain: 0, showSurface: false };
     // piece=<mm>: one raised square (elev=<mm>, default 6) of plain cardstock at the centre: shadow colour checks
     const pieceMm = num(params, 'piece', 0);
@@ -493,6 +679,8 @@ export const scenes: Record<string, SceneFn> = {
       gl.deleteFramebuffer(fb);
     };
     const scale = num(params, 'pscale', 1);
+    // [A10] the capture's idle programs (native raster, marks) compiled up front: the frames below draw them
+    if (params.get('capture')) r.compileIdleNow();
     let t0 = performance.now();
     sync(r.render(input, scale).texture);
     const first = performance.now() - t0;
@@ -507,9 +695,265 @@ export const scenes: Record<string, SceneFn> = {
     const med = times[times.length >> 1];
     const label = `${pieces} pieces @ scale ${scale}: first ${first.toFixed(0)} ms (upload+compile), median ${med.toFixed(1)} ms, min ${times[0].toFixed(1)} ms`;
     console.log('PERF ' + label);
-    (window as unknown as { __perf?: string }).__perf = label;
+    // [A10] capture-only: 12 frames re-running only the capture passes (GPU-synced), the scene kept
+    const rc = renderedCapture(p);
+    const sub = rc.mode === 'camera' ? `/${rc.camera.body}` : rc.mode === 'film' ? `/${rc.film.stock}` : rc.mode === 'scanner' ? `/${rc.scanner.kind}` : '';
+    if (r.settle()) sync(r.render(input, scale).texture);
+    const ct: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      r.invalidateCapture();
+      t0 = performance.now();
+      sync(r.render(input, scale).texture);
+      ct.push(performance.now() - t0);
+    }
+    ct.sort((a, b) => a - b);
+    const cmed = ct[ct.length >> 1];
+    const capLine = `CAPTURE ${rc.mode}${sub} median ${cmed.toFixed(2)} ms (min ${ct[0].toFixed(2)} ms, native VRAM ${(r.nativeBytes() / 1048576).toFixed(1)} MB)`;
+    console.log(capLine);
+    (window as unknown as { __perf?: string }).__perf = `${label} | ${capLine}`;
     r.dispose();
+    return [{ label: `${label} | ${capLine}`, project: p }];
+  },
+
+  /**
+   * [A8] Native raster checks (G8, C8, G5): the layered card with capture= (default camera.compact), then in ONE label
+   *   VP     the settled viewport frame at scale 1 vs the k = 1 export: differing px / max channel delta
+   *   DET    a second Renderer's export vs the first: differing px
+   *   TILE   the export at tile=1000 vs the default tiling: differing px
+   *   BLOCK  JPEG grid phase on the native image: mean |luma step| across columns / rows at x % 8 == 0 over the mean
+   *          elsewhere (> 1 = blocks on the native grid's origin), and the best phase 0..7 (0 = aligned)
+   * Params: style, capture, c.*, k (export scale, default 1).
+   */
+  async 'native-check'(params) {
+    const p = await layeredCard(params.get('style') ?? 'diorama');
+    const q = new URLSearchParams(params);
+    if (!q.get('capture')) q.set('capture', 'camera.compact');
+    applySceneParams(p, q);
+    engine.setProject(p);
+    await engine.whenIdle();
+    const input = engine.renderInput(p);
+    const make = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 16;
+      const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: true })!;
+      const kit = new GLKit(gl);
+      return { gl, r: new Renderer(kit, createGluePass(kit)) };
+    };
+    const diff = (a: Uint8Array, b: Uint8Array) => {
+      let n = 0;
+      let mx = 0;
+      for (let i = 0; i < a.length; i++) {
+        const d = Math.abs(a[i] - b[i]);
+        if (d) {
+          if ((i & 3) !== 3) n++;
+          if (d > mx) mx = d;
+        }
+      }
+      return `${n} px max ${mx}`;
+    };
+    const A = make();
+    A.r.compileIdleNow();
+    // viewport: the draft, then the settled full-supersample frame
+    let res = A.r.render(input, 1);
+    if (A.r.settle()) res = A.r.render(input, 1);
+    const k = num(params, 'k', 1);
+    const ex = A.r.renderToPixels(input, k);
+    let vp = 'n/a';
+    if (k === 1) {
+      const gl = A.gl;
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, res.texture, 0);
+      const px = new Uint8Array(ex.width * ex.height * 4);
+      gl.readPixels(0, 0, ex.width, ex.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(fb);
+      vp = `${res.width}x${res.height} frame vs ${ex.width}x${ex.height}: ${diff(px, ex.data)}`;
+    }
+    // JPEG grid phase on the native image
+    let block = 'n/a';
+    const nat = A.r.readNative();
+    if (nat) {
+      const { width: w, height: h, data } = nat;
+      const Y = (x: number, y: number) => {
+        const i = (y * w + x) * 4;
+        return 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      };
+      // chroma (B - Y): 16 x 16 px blocks of the half-res plane
+      const C = (x: number, y: number) => data[(y * w + x) * 4 + 2] - Y(x, y);
+      const colE = new Float64Array(8);
+      const rowE = new Float64Array(8);
+      const cE = new Float64Array(16);
+      for (let y = 1; y < h; y++) for (let x = 1; x < w; x++) {
+        colE[x & 7] += Math.abs(Y(x, y) - Y(x - 1, y));
+        rowE[y & 7] += Math.abs(Y(x, y) - Y(x, y - 1));
+        cE[x & 15] += Math.abs(C(x, y) - C(x - 1, y));
+      }
+      const ratio = (e: Float64Array) => {
+        let best = 0;
+        for (let i = 1; i < e.length; i++) if (e[i] > e[best]) best = i;
+        const others = (e.reduce((s, v) => s + v, 0) - e[0]) / (e.length - 1);
+        return `${(e[0] / others).toFixed(2)} (best phase ${best})`;
+      };
+      block = `${w}x${h} luma cols ${ratio(colE)} rows ${ratio(rowE)}; chroma cols /16 ${ratio(cE)}`;
+    }
+    const B = make();
+    const ex2 = B.r.renderToPixels(input, k);
+    const det = diff(ex.data, ex2.data);
+    Renderer.debugFlags.maxTile = 1000;
+    let tile = '';
+    try {
+      const ex3 = B.r.renderToPixels(input, k);
+      tile = `${B.r.lastExport?.tiles.length ?? '?'} tiles: ${diff(ex.data, ex3.data)}`;
+    } finally {
+      Renderer.debugFlags.maxTile = 0;
+    }
+    const label = `VP ${vp} | DET ${det} | TILE ${tile} | BLOCK ${block} | native VRAM ${(A.r.nativeBytes() / 1048576).toFixed(1)} MB`;
+    console.log('NATIVE ' + label);
+    A.r.dispose();
+    B.r.dispose();
     return [{ label, project: p }];
+  },
+
+  /**
+   * [A3] Capture-only edits re-run only the capture passes: renders the layered card once, then `n` capture edits
+   * (vignette steps) through the same project object chain the store produces (withCapture). Label: the draw
+   * counters before / after (scene renders and piece draws must not move) and the median GPU-synced ms of one
+   * capture-only re-render. Params: mode=camera|clean|scanner, dof, glow, style, pscale (viewport scale), n.
+   */
+  async 'capture-edit'(params) {
+    const mode = (params.get('mode') ?? 'camera') as 'camera' | 'clean' | 'scanner';
+    const p = await layeredCard(params.get('style') ?? 'diorama');
+    applySceneParams(p, params);
+    // capture=<look> (+ wb=, c.*=): that capture instead of mode=; edit=stock: the edits switch the film stock
+    // (colour / tungsten / B&W / lots of grain, with their presets) instead of a vignette step
+    const editStock = params.get('edit') === 'stock';
+    const look = params.get('capture');
+    const base = look && look !== 'legacy' ? { ...resolveCapture(p.finish) } : ({ ...DEFAULT_CAPTURE, mode } as CaptureSettings);
+    if (!look) {
+      if (mode === 'camera') base.camera = { ...base.camera, depthOfField: num(params, 'dof', 0.3), glow: num(params, 'glow', 0.35) };
+      if (mode === 'clean') base.clean = { vignette: 0.1, grain: 0.05 };
+      // bed=1 [lid=open|closed]: the scanner bed surround (lid / void around the card)
+      if (mode === 'scanner' && params.get('bed') === '1') base.scanner = { ...base.scanner, showBed: true, lid: params.get('lid') === 'open' ? 'open' : 'closed' };
+    }
+    p.finish = withCapture(p.finish, base);
+    engine.setProject(p);
+    await engine.whenIdle();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 16;
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: true })!;
+    // GPU time of each capture-only edit, when the browser exposes timer queries (asked before any compile)
+    const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
+    const kit = new GLKit(gl);
+    const r = new Renderer(kit, createGluePass(kit));
+    const sync = (tex: WebGLTexture) => {
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      const px = new Uint8Array(4);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(fb);
+    };
+    const scale = num(params, 'pscale', 1);
+    let proj = p;
+    sync(r.render(engine.renderInput(proj), scale).texture);
+    // warm the capture path once (first-draw driver work), then count
+    const STOCKS: FilmStock[] = ['colour', 'tungsten', 'bw', 'highspeed'];
+    const vig = (k: number) => {
+      const c = resolveCapture(proj.finish);
+      const v = 0.1 + 0.02 * (k % 10);
+      let next: CaptureSettings;
+      if (editStock) {
+        const s = STOCKS[k % STOCKS.length];
+        next = { ...c, mode: 'film', film: { ...c.film, ...FILM_STOCK_PRESETS[s], stock: s } };
+      } else if (c.mode === 'camera') next = { ...c, camera: { ...c.camera, vignette: v } };
+      else if (c.mode === 'clean') next = { ...c, clean: { ...c.clean, vignette: v } };
+      else if (c.mode === 'film') next = { ...c, film: { ...c.film, vignette: v } };
+      else if (c.mode === 'phone') next = { ...c, phone: { ...c.phone, vignette: v } };
+      else next = { ...c, scanner: { ...c.scanner, noise: v } };
+      proj = { ...proj, finish: withCapture(proj.finish, next), updatedAt: proj.updatedAt + 1 };
+    };
+    // (10 uncounted edits: first-draw driver work, GPU clocks up)
+    for (let i = 0; i < 10; i++) {
+      vig(90 + i);
+      sync(r.render(engine.renderInput(proj), scale).texture);
+    }
+    const before = { ...r.stats };
+    const n = num(params, 'n', 12);
+    const times: number[] = [];
+    const cpu: number[] = [];
+    const queries: WebGLQuery[] = [];
+    for (let i = 0; i < n; i++) {
+      vig(i);
+      const input = engine.renderInput(proj);
+      const q = tq ? gl.createQuery() : null;
+      if (q && tq) gl.beginQuery(tq.TIME_ELAPSED_EXT, q);
+      const t0 = performance.now();
+      const tex = r.render(input, scale).texture;
+      cpu.push(performance.now() - t0);
+      if (q && tq) {
+        gl.endQuery(tq.TIME_ELAPSED_EXT);
+        queries.push(q);
+      }
+      sync(tex);
+      times.push(performance.now() - t0);
+    }
+    cpu.sort((a, b) => a - b);
+    // query results become available only after control returns to the event loop
+    const gpu: number[] = [];
+    if (tq && queries.length) {
+      for (let k = 0; k < 40 && !gl.getQueryParameter(queries[queries.length - 1], gl.QUERY_RESULT_AVAILABLE); k++) await new Promise((res) => setTimeout(res, 25));
+      const disjoint = gl.getParameter(tq.GPU_DISJOINT_EXT);
+      for (const q of queries) {
+        if (!disjoint && gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) gpu.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+        gl.deleteQuery(q);
+      }
+      gpu.sort((a, b) => a - b);
+    }
+    const after = { ...r.stats };
+    // the sync round trip alone (nothing changed: render() returns the cached frame)
+    const noop: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const input = engine.renderInput(proj);
+      const t0 = performance.now();
+      sync(r.render(input, scale).texture);
+      noop.push(performance.now() - t0);
+    }
+    noop.sort((a, b) => a - b);
+    // throughput: n edits back to back, ONE sync at the end (no per-edit round trip): ms per edit
+    const tb = performance.now();
+    let last: WebGLTexture | null = null;
+    for (let i = 0; i < n; i++) {
+      vig(i + 20);
+      last = r.render(engine.renderInput(proj), scale).texture;
+    }
+    sync(last!);
+    const perEdit = (performance.now() - tb - noop[noop.length >> 1]) / n;
+    // the same edit with the scene invalidated: what a capture edit would cost without the split
+    const full: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      vig(i + 50);
+      r.invalidate();
+      const input = engine.renderInput(proj);
+      const t0 = performance.now();
+      sync(r.render(input, scale).texture);
+      full.push(performance.now() - t0);
+    }
+    r.dispose();
+    times.sort((a, b) => a - b);
+    full.sort((a, b) => a - b);
+    const d = (k: 'sceneRenders' | 'pieceDraws' | 'capturePasses' | 'captureDraws') => after[k] - before[k];
+    const label =
+      `CAPEDIT ${look && look !== 'legacy' ? look : mode}${editStock ? ' (stock switches)' : ''} wb ${resolveCapture(proj.finish).whiteBalance} @ ${scale}: ${n} edits -> sceneRenders +${d('sceneRenders')} pieceDraws +${d('pieceDraws')} capturePasses +${d('capturePasses')} ` +
+      `captureDraws +${d('captureDraws')}; capture-only median ${times[times.length >> 1].toFixed(2)} ms (min ${times[0].toFixed(2)}; ` +
+      `render() call ${cpu[cpu.length >> 1].toFixed(2)} ms of it), ` +
+      `GPU ${gpu.length ? `median ${gpu[gpu.length >> 1].toFixed(3)} ms (max ${gpu[gpu.length - 1].toFixed(3)}, ${gpu.length} queries)` : tq ? 'no results' : 'n/a (no timer query)'}, ` +
+      `no-change sync median ${noop[noop.length >> 1].toFixed(2)} ms, batched ${perEdit.toFixed(2)} ms per edit, ` +
+      `with scene re-render median ${full[full.length >> 1].toFixed(1)} ms`;
+    console.log(label);
+    (window as unknown as { __perf?: string }).__perf = label;
+    return [{ label, project: proj }];
   },
 
   /**
@@ -519,7 +963,9 @@ export const scenes: Record<string, SceneFn> = {
    */
   async tiles(params) {
     const p = await layeredCard(params.get('style') ?? 'diorama');
-    p.finish = { ...p.finish, mode: (params.get('finish') as Project['finish']['mode']) ?? 'photo', vignette: 0.35, grain: 0.2 };
+    // [A10] the legacy look through captureFromLegacy (default photo); capture= / c.*= apply on top (applyCommon)
+    const lf = { ...p.finish, mode: (params.get('finish') as Project['finish']['mode']) ?? 'photo', vignette: 0.35, grain: 0.2 };
+    p.finish = lf.capture ? withCapture(lf, captureFromLegacy(lf)) : lf;
     applyCommon(p, params);
     engine.setProject(p);
     await engine.whenIdle();
@@ -529,16 +975,16 @@ export const scenes: Record<string, SceneFn> = {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: true })!;
     const kit = new GLKit(gl);
     const r = new Renderer(kit, createGluePass(kit));
-    const es = num(params, 'escale', 2.4);
+    const es = num(params, 'export', num(params, 'escale', 2.4));
     const t0 = performance.now();
     const px = r.renderToPixels(input, es);
     const ms = performance.now() - t0;
+    const ex = r.lastExport!;
     r.dispose();
-    // same tiling arithmetic as Renderer.renderToPixels
-    const sx = es;
-    const apron = Math.min(256, Math.ceil(3.5 * (p.canvas.dpi / 25.4) * sx) + 8);
-    const tile = Math.min(4096, Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, 8192)) - 2 * apron;
-    const tiled = px.width * px.height > 4096 * 4096 || px.width > 4096 || px.height > 4096;
+    // the tile grid Renderer.renderToPixels used (render/capture/plan.ts tileGrid)
+    const apron = ex.apronPx;
+    const tiled = ex.tiles.length > 1;
+    const tile = ex.tiles.find((t) => t.x > 0)?.x ?? ex.tiles.find((t) => t.y > 0)?.y ?? px.width;
     const c = num(params, 'crop', 360);
     const stage = document.getElementById('stage')!;
     const row = document.createElement('div');
@@ -570,7 +1016,13 @@ export const scenes: Record<string, SceneFn> = {
       fig.appendChild(cap);
       row.appendChild(fig);
     }
-    const label = `TILES ${px.width}x${px.height} tiled=${tiled} tile=${tile} apron=${apron} in ${ms.toFixed(0)} ms`;
+    const rendered = ex.tiles.reduce((n, t) => n + t.rw * t.rh, 0);
+    // [A3] the export is exactly captureLayout's outputSize (what the Export dialog shows)
+    const os = exportSize(p, es);
+    const osOk = os.w === px.width && os.h === px.height;
+    const label =
+      `TILES ${px.width}x${px.height} tiles=${ex.tiles.length} step=${tile} apron=${apron} overdraw=${(rendered / (px.width * px.height)).toFixed(2)} in ${ms.toFixed(0)} ms; ` +
+      `outputSize ${os.w}x${os.h} ${osOk ? 'match' : 'MISMATCH'}`;
     console.log(label);
     const cap = document.createElement('div');
     cap.style.cssText = 'color:#fff;font:13px sans-serif;padding:0 10px';

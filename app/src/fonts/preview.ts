@@ -12,6 +12,7 @@ import { letteringSources } from './lettering';
 import { getFont } from './registry';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
+import { captureFinish, captureFor } from '../model/capture';
 
 export interface PreviewOptions {
   height: number;
@@ -140,7 +141,7 @@ function previewProject(): Project {
     canvas: { widthPx: 1500, heightPx: 2100, dpi: 300, presetId: '5x7-portrait' },
     background: { paper: DEFAULT_LOOK.paper, color: '#f4efe2', imageAssetId: null, edge: 'clean', surface: 'none' },
     lighting: { azimuthDeg: 120, elevationDeg: 50, intensity: 1, ambient: 0.4, warmth: 0, softness: 0.6 },
-    finish: { mode: 'clean', vignette: 0, grain: 0, showSurface: false },
+    finish: captureFinish(captureFor('clean'), false),
     layers: [],
     assets: {},
     referenceAssetIds: [],

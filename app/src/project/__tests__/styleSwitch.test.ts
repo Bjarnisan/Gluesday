@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { useStore } from '../../state/store';
 import { createProject, createTextLayer } from '../../model/factory';
 import { applyProjectStyle } from '../styleSwitch';
-import { getStyle } from '../../model/styles';
+import { STYLES, STYLE_CAPTURE, getStyle, legacyStyleFinish } from '../../model/styles';
 import { setCardBackground } from '../../ui/ai/assetActions';
 
 describe('applyProjectStyle', () => {
@@ -54,6 +54,23 @@ describe('applyProjectStyle', () => {
     setCardBackground(null);
     const di = getStyle('diorama').background!.paper!;
     expect(paper()).toEqual({ type: di.type, tint: di.tint });
+  });
+
+  it('[RV3] an untouched old card (legacy camera, no capture) follows every style switch and nothing is reported kept', () => {
+    for (const from of STYLES)
+      for (const to of [STYLES[(STYLES.indexOf(from) + 1) % STYLES.length], STYLES[(STYLES.indexOf(from) + 5) % STYLES.length]]) {
+        const p = createProject({ styleId: from.id });
+        const { capture: _c, ...rest } = p.finish;
+        void _c;
+        p.finish = { ...rest, ...legacyStyleFinish(from.id) };
+        useStore.getState().setProject(p, { resetHistory: true });
+        applyProjectStyle(to.id);
+        const s = useStore.getState();
+        expect(s.project.finish.capture, `${from.id}->${to.id}`).toEqual(STYLE_CAPTURE[to.id as keyof typeof STYLE_CAPTURE]);
+        expect(s.ui.status, `${from.id}->${to.id}`).not.toMatch(/kept/);
+        s.undo();
+        expect(useStore.getState().project.finish, `${from.id}->${to.id} undo`).toEqual(p.finish);
+      }
   });
 
   it('undo drops selected pieces that no longer exist', () => {

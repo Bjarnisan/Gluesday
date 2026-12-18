@@ -2,6 +2,10 @@ import type { Finish, Lighting, ProjectStyle } from './types';
 import { STYLE_FINISH_EXTRA, STYLE_SCENES } from './sceneData';
 import { presetLighting } from './scene';
 
+// The styles' captures (CAPTURE CONTRACT PART 5) live in model/captureStyles.ts (model/scene.ts needs them and this
+// file imports model/scene.ts); re-exported here so style data is found in one place.
+export { LEGACY_STYLE_FINISH, STYLE_CAPTURE, cameraSectionValue, isCameraFromStyle, legacyStyleFinish, styleCapture, type StyleId } from './captureStyles';
+
 /**
  * A style's render environment (the "Render" tab): its scene preset (model/sceneData STYLE_SCENES)
  * with the style's own main light (the lamp it had before scenes existed, so shadows look as
@@ -12,7 +16,11 @@ function styleLighting(id: string): Lighting {
   return presetLighting(s.preset, { azimuthDeg: s.az, elevationDeg: s.el, intensity: s.int, softness: s.soft, ambient: s.amb, grade: s.grade, unevenness: s.unevenness });
 }
 
-/** A style's camera (finish) plus its paper look: paper texture strength and handling marks. */
+/**
+ * A style's LEGACY camera (finish fields as before capture modes; equal to LEGACY_STYLE_FINISH, checked in
+ * model/__tests__/capture.test.ts) plus its paper look: paper texture strength and handling marks. New cards get
+ * the style's capture on top (model/factory.ts createProject: finishFor(styleCapture(id))).
+ */
 function styleFinish(id: string, f: Pick<Finish, 'mode' | 'vignette' | 'grain' | 'showSurface'>): Partial<Finish> {
   const [paperTexture, handling] = STYLE_FINISH_EXTRA[id];
   return { ...f, paperTexture, handling };

@@ -9,12 +9,17 @@
  * When done the page sets window.__harnessDone = true (and window.__harnessError on failure).
  * `workers=0` builds pieces on the main thread instead of the piece workers (A/B checks: the
  * images must be identical); `workers=N` sets the worker pool size.
+ * Every scene is deterministic (harness/determinism.ts): ids and seeds come from a PRNG seeded by
+ * the scene name, and factory-made project / layer ids are replaced by `h_<scene>_<k>` / `l<i>`.
+ * `ids=fixed` (any scene): project 'p0', layers 'l0', 'l1'.., seeds 0, 1..
  * Use `npm run shot -- "scene=foo&scale=0.5" out.png` to screenshot it.
  */
 import '../fonts/loadFonts';
 import { engine } from '../engine/Engine';
 import { getPiecePool, setPieceWorkers } from '../build/worker/pool';
 import type { Project } from '../model/types';
+import { setSeededRandom } from '../util/random';
+import { harnessSeed, stableIds } from './determinism';
 
 export type SceneResult = Project | { label: string; project: Project }[];
 export type SceneFn = (params: URLSearchParams) => Promise<SceneResult> | SceneResult;
@@ -69,8 +74,10 @@ async function main() {
   const warmMs = Math.round(performance.now() - tw);
 
   const t0 = performance.now();
+  // deterministic ids, seeds and seed-derived placement while the scene builds (harness/determinism.ts)
+  setSeededRandom(harnessSeed(name));
   const res = await ALL[name](params);
-  const items = Array.isArray(res) ? res : [{ label: '', project: res }];
+  const items = stableIds(Array.isArray(res) ? res : [{ label: '', project: res }], name, params.get('ids') === 'fixed');
   const grid = document.createElement('div');
   grid.style.cssText = `display:grid;grid-template-columns:repeat(${Math.min(cols, items.length)},auto);gap:10px;padding:10px;align-items:start;justify-content:start`;
   stage.appendChild(grid);
