@@ -154,7 +154,7 @@ export function Row(props: { children: ReactNode; className?: string }) {
 }
 
 /** Small row of named stop buttons under a slider (e.g. skill levels). */
-export function Stops(props: { stops: { label: string; value: number }[]; value: number; onPick: (v: number) => void }) {
+export function Stops(props: { stops: { label: string; value: number; hint?: string }[]; value: number; onPick: (v: number) => void }) {
   let nearest = 0;
   props.stops.forEach((s, i) => {
     if (Math.abs(s.value - props.value) < Math.abs(props.stops[nearest].value - props.value)) nearest = i;
@@ -162,7 +162,7 @@ export function Stops(props: { stops: { label: string; value: number }[]; value:
   return (
     <div className="pp-stops">
       {props.stops.map((s, i) => (
-        <Button key={s.label} size="sm" variant={i === nearest ? 'chip' : 'plain'} active={i === nearest && Math.abs(s.value - props.value) < 0.04} onClick={() => props.onPick(s.value)}>
+        <Button key={s.label} size="sm" variant={i === nearest ? 'chip' : 'plain'} active={i === nearest && Math.abs(s.value - props.value) < 0.04} onClick={() => props.onPick(s.value)} title={s.hint}>
           {s.label}
         </Button>
       ))}

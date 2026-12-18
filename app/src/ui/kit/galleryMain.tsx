@@ -88,7 +88,7 @@ function FakeShell() {
                 { value: 'burned', label: 'Burned', icon: 'flame' },
               ]}
             />
-            <Slider label="Skill" value={skill} min={0} max={1} onChange={setSkill} ends={['Toddler', 'Pro']} />
+            <Slider label="Skill" value={skill} min={0} max={1} onChange={setSkill} ends={['Daycare', 'God-like']} />
             <Toggle label="Lift corners" checked={lift} onChange={setLift} />
           </Panel>
         </div>

@@ -9,6 +9,7 @@ import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, ma
 import { PAPER_TYPES, getPaperType } from '../../model/papers';
 import { GLUE_TYPES, getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
+import { formatSkill, SKILL_CHIPS, SKILL_LADDER } from '../../model/skill';
 import { Button, ChoiceChips, ColorSwatch, Select, Slider, type IconName } from '../kit';
 import { OvrLabel, Section, Stops } from './controls';
 import { effectiveLook, recutLayers, resetLook, setLook } from './layerOps';
@@ -35,19 +36,6 @@ const CUT_SHORT: Record<CutToolId, string> = {
   laser: 'Laser',
 };
 
-export const SKILL_STOPS = [
-  { label: 'Toddler', value: 0.05 },
-  { label: 'Kid', value: 0.25 },
-  { label: 'Grown-up', value: 0.55 },
-  { label: 'Crafter', value: 0.8 },
-  { label: 'Pro', value: 1 },
-];
-
-export function skillName(v: number): string {
-  let best = SKILL_STOPS[0];
-  for (const s of SKILL_STOPS) if (Math.abs(s.value - v) < Math.abs(best.value - v)) best = s;
-  return best.label;
-}
 
 const PAPER_SHORT: Record<PaperTypeId, string> = {
   cardstock: 'Cardstock',
@@ -138,12 +126,13 @@ export function CutSection(props: Props) {
         min={0}
         max={1}
         step={0.01}
-        ends={['Toddler', 'Pro']}
-        format={(v) => `${skillName(v)} · ${Math.round(v * 100)}`}
-        hint="How carefully it was cut: low skill = wobbly, chunky facets, notches, uneven margins"
+        ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]}
+        format={formatSkill}
+        valueText={formatSkill}
+        hint="Who cut it: Daycare = wobbly, chunky, notched, uneven margins; God-like = no mistakes at all, slightly better than the tool physically allows"
         onChange={(v) => set({ skill: v }, 'skill')}
       />
-      <Stops stops={SKILL_STOPS} value={look.skill} onPick={(v) => set({ skill: v })} />
+      <Stops stops={SKILL_CHIPS} value={look.skill} onPick={(v) => set({ skill: v })} />
       <Slider
         label={L('Margin around the subject', 'marginMm')}
         value={look.marginMm}

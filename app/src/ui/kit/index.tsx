@@ -287,7 +287,7 @@ export function Slider(props: {
   onCommit?: (v: number) => void;
   format?: (v: number) => string;
   hint?: string;
-  /** Labels shown under the ends of the track, e.g. ['Toddler', 'Pro']. */
+  /** Labels shown under the ends of the track, e.g. ['Daycare', 'God-like']. */
   ends?: [string, string];
   disabled?: boolean;
   /** Spoken value (aria-valuetext), e.g. "2800 kelvin, tungsten" for a slider whose raw value means little. */

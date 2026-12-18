@@ -63,7 +63,7 @@ export function KitGallery() {
               { value: 'laser', label: 'Laser', icon: 'laser' },
             ]}
           />
-          <Slider label="Skill" value={skill} min={0} max={1} onChange={setSkill} ends={['Toddler', 'Pro']} hint="How carefully the piece is cut" />
+          <Slider label="Skill" value={skill} min={0} max={1} onChange={setSkill} ends={['Daycare', 'God-like']} hint="How carefully the piece is cut" />
           <Slider label="Margin (mm)" value={2.5} min={0} max={10} onChange={() => {}} />
           <Toggle label="Fill holes" checked={on} onChange={setOn} />
           <Toggle label="Show cut lines" checked={off} onChange={setOff} hint="Outline the cut paths" />

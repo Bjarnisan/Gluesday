@@ -10,6 +10,7 @@ import { useStore } from '../../state/store';
 import { Button, ChoiceChips, Dialog, IconButton, Panel, Select, Slider, Spinner, TextInput, Toggle, type IconName } from '../kit';
 import type { CutToolId, ImageLayer, PaperTypeId, PieceLook } from '../../model/types';
 import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
+import { formatSkill, SKILL_LADDER, skillLabel } from '../../model/skill';
 import { PAPER_TYPES, getPaperType } from '../../model/papers';
 import { resolveLook } from '../../model/look';
 import { pxPerMm } from '../../model/units';
@@ -978,7 +979,7 @@ export function CuttingMat() {
                 />
               </div>
               <div className="cm-cutbar-sliders">
-                <Slider label="Skill" value={mat.skill} min={0} max={1} step={0.01} ends={['Toddler', 'Pro']} onChange={(v) => setMat((m) => ({ ...m, skill: v }))} format={(v) => skillName(v)} />
+                <Slider label="Skill" value={mat.skill} min={0} max={1} step={0.01} ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]} onChange={(v) => setMat((m) => ({ ...m, skill: v }))} format={skillLabel} valueText={formatSkill} />
                 <Slider
                   label="Margin"
                   value={mat.marginMm}
@@ -1076,15 +1077,6 @@ function untilAborted<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
       },
     );
   });
-}
-
-function skillName(v: number): string {
-  if (v < 0.15) return 'toddler';
-  if (v < 0.35) return 'kid';
-  if (v < 0.55) return 'wobbly';
-  if (v < 0.75) return 'handy';
-  if (v < 0.92) return 'neat';
-  return 'pro';
 }
 
 function isStyleDefault(m: MatLook, s: ReturnType<typeof styleImageLook>): boolean {
