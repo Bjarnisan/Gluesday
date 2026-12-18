@@ -7,7 +7,7 @@ export const GLUE_TYPES: GlueTypeDef[] = [
   { id: 'rubber-cement', name: 'Rubber cement', description: 'Amber rubbery residue and rolled crumbs around the edges.' },
   { id: 'spray', name: 'Spray adhesive', description: 'Flat and even, with a fine speckled overspray halo.' },
   { id: 'glitter-glue', name: 'Glitter glue', description: 'Sparkly gel beads around the piece.' },
-  { id: 'hot-glue', name: 'Hot glue', description: 'Raised blobs and stringy hairs; piece sits a bit high.' },
+  { id: 'hot-glue', name: 'Hot glue', description: 'Clear, glossy domed blobs and fine hairs squeezed out at the edge; the piece sits a bit high.' },
   { id: 'foam-pads', name: 'Foam pads', description: 'Raised on foam squares for a 2.5D pop-up look.' },
   { id: 'tape-corners', name: 'Tape', description: 'Held down with bits of tape across the edges.' },
 ];

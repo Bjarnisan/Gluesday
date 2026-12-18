@@ -5,6 +5,7 @@
 import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
+import { hotStrings, paintHotStroke } from './hotGlue';
 import { clamp01, fbm2, lerp, noise1, noise2, smoothstep } from './noise';
 import { stampFoamPad } from './painters';
 import { edt } from './sdf';
@@ -193,7 +194,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   // exact nearest-segment search only near the stroke (each resampled 0.8 mm segment scans a box of
   // +-reach): the spray mist further out is filled in by farField (a box of +-margin per segment
   // made spray strokes ~10x slower: 0.1-1.2 s on the main thread per stroke)
-  const reach = halfW + 2.5;
+  const reach = halfW * (type === 'hot-glue' ? 1.9 : 1) + 2.5;
   let cum = 0;
   for (let i = 1; i < pts.length; i++) {
     const [ax, ay] = pts[i - 1];
@@ -258,10 +259,20 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
       paintPvaStroke(f, rng, { pts, best, S, T, n, halfW, total, sd });
       break;
     }
-    case 'glitter-glue':
     case 'hot-glue': {
-      const glit = type === 'glitter-glue' ? 1 : 0;
-      const lumpy = type === 'hot-glue' ? 0.45 : 0.3;
+      // a smooth rope with a nozzle blob at the start and a pointed tail (hotGlue.ts), and a hair or
+      // two trailing from the end
+      paintHotStroke(f, { best, S, total, halfW, seed: sd });
+      const nStr = rng.int(0, 2);
+      const [ex, ey] = pts[pts.length - 1];
+      const starts: [number, number, number][] = [];
+      for (let i = 0; i < nStr; i++) starts.push([ex, ey, rng.range(0, Math.PI * 2)]);
+      hotStrings(f, rng, { count: nStr, starts, lenScale: 0.6, margin: 1 });
+      break;
+    }
+    case 'glitter-glue': {
+      const glit = 1;
+      const lumpy = 0.3;
       const film = 0;
       for (let k = 0; k < n; k++) {
         if (best[k] > halfW * 1.6 + 1.6) continue;
@@ -281,26 +292,6 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
         } else if (film > 0 && av < w + 1.6) {
           const v = film * smoothstep(w + 1.6, w, av) * (0.5 + 0.5 * noise2(lv * 2, s * 0.2, sd + 5));
           f.surf[k] = Math.max(f.surf[k], v);
-        }
-      }
-      if (type === 'hot-glue') {
-        // a string or two trailing from the end of the stroke
-        const nStr = rng.int(0, 2);
-        for (let i = 0; i < nStr; i++) {
-          let [x, y] = pts[pts.length - 1];
-          let ang = rng.range(0, Math.PI * 2);
-          let curv = rng.gauss() * 0.05;
-          const line: [number, number][] = [[x, y]];
-          const len = rng.range(6, 18);
-          for (let tt = 0; tt < len; tt += 0.6) {
-            curv += rng.gauss() * 0.02;
-            ang += curv;
-            x += Math.cos(ang) * 0.6;
-            y += Math.sin(ang) * 0.6;
-            if (x < 1 || y < 1 || x > f.widthMm - 1 || y > f.heightMm - 1) break;
-            line.push([x, y]);
-          }
-          if (line.length > 3) f.stamps.push({ kind: 'string', pts: line, widthMm: rng.range(0.06, 0.18), surf: 0.8, height: 0.08 });
         }
       }
       break;
@@ -387,7 +378,8 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
       break;
     }
   }
-  f.fadeBorder(1);
+  // (hot glue codes a distance in G: it keeps clear of the border itself, see hotGlue.finishHot)
+  if (type !== 'hot-glue') f.fadeBorder(1);
   return {
     data: f.toRGBALow(),
     w: f.w,

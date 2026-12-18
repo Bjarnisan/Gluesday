@@ -25,10 +25,12 @@
  *       pva: squeeze-out bead hugging the edge, smudges, fingerprints, drips (film thickness);
  *       rubber-cement: amber rubbery film band around the edge;
  *       spray: overspray DROPLET DENSITY (speckles are generated in the shader);
- *       glitter-glue / hot-glue: gel beads, blobs, strings;
- *       foam-pads: part of a foam pad sticking out from under the piece (opaque white foam).
+ *       glitter-glue: gel beads, blobs;
+ *       foam-pads: part of a foam pad sticking out from under the piece (opaque white foam);
+ *       hot-glue: NOT a coverage: the signed distance to the glue outline (hotGlueCodec.ts).
  *  B  BEAD / BLOB HEIGHT, 0..1, scaled per glue type by glueHeightMm(type) (normals/specular).
  *  A  GLITTER density (glitter glue), 0..1. Individual flakes are generated in the shader.
+ *     Hot glue: the distance code of the thin strings (angel hair).
  *
  * Everything is seeded (seed + glue type) and deterministic. Features outside the piece fade to
  * zero before the rect border. Generation runs on a coarse grid (0.25 mm cells for normal pieces,
@@ -44,6 +46,7 @@ import type { CutResult, Ring } from '../build/types';
 import type { GlueParams, GlueTypeId, PaperType, PieceLook } from '../model/types';
 import { hashSeed } from '../util/random';
 import { GlueField } from './field';
+import { HOT_HEIGHT_MM } from './hotGlueCodec';
 import {
   messCountScale,
   messSizeScale,
@@ -110,7 +113,7 @@ export const GLUE_HEIGHT_MM: Record<GlueTypeId, number> = {
   'rubber-cement': 0.35,
   spray: 0.12,
   'glitter-glue': 1.1,
-  'hot-glue': 1.8,
+  'hot-glue': HOT_HEIGHT_MM,
   'foam-pads': 2,
   'tape-corners': 0,
 };
@@ -205,16 +208,20 @@ export function buildGlueMap(args: GlueMapArgs): Uint8ClampedArray | null {
       break;
   }
   lap('paint');
-  // visible glue lives outside the paper: clear it under the piece (one cell of slack for AA)
-  const lim = f.mm * 1.5;
-  for (let k = 0; k < f.sd.length; k++) {
-    if (f.sd[k] > lim) {
-      f.surf[k] = 0;
-      f.height[k] = 0;
-      f.glit[k] = 0;
+  // visible glue lives outside the paper: clear it under the piece (one cell of slack for AA).
+  // Hot glue codes a distance in G (hotGlueCodec.ts): it ends itself 0.5 mm under the edge and
+  // before the rect border (hotGlue.ts finishHot), so these generic steps must not touch it.
+  if (type !== 'hot-glue') {
+    const lim = f.mm * 1.5;
+    for (let k = 0; k < f.sd.length; k++) {
+      if (f.sd[k] > lim) {
+        f.surf[k] = 0;
+        f.height[k] = 0;
+        f.glit[k] = 0;
+      }
     }
+    f.fadeBorder(2.5);
   }
-  f.fadeBorder(2.5);
   lap('clear');
   const out = f.toRGBA();
   lap('upsample');

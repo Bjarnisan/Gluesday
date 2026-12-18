@@ -1,0 +1,153 @@
+/**
+ * GLSL main() of the hot-glue surface program (glueFS(6) in shaders.ts; included there).
+ *
+ * Hot glue is a thick, nearly clear gel: a thin transparent lens on the paper. The map (see
+ * hotGlueCodec.ts) gives a signed distance D to the outline (G) and the thickness H (B), plus the
+ * distance to thin strings (A), so the shader has a sub-texel accurate outline and a smooth height:
+ *   - the paper shows through, shifted by refraction (a lens magnifies: the point seen under a
+ *     pixel lies uphill of it), tinted by a Beer-law amber where the glue is thick, with a faint
+ *     milky veil that grows with thickness,
+ *   - broad soft and sharp specular lobes of the lamp, Fresnel weighted,
+ *   - a thin bright rim just inside the outline on the lit side (refracted light entering the flank);
+ *     the side away from the lamp only gets a faint darker refracted line, never an outline all round,
+ *   - a soft contact shadow cast by the thickness (marched towards the lamp) and a little ambient
+ *     occlusion hugging the outline,
+ *   - tiny air bubbles trapped in thick glue, and the fine strings as pale glinting hairs.
+ * It uses the helpers and uniforms declared by glueFS (mapAt, hAt, G_COMMON, G_LIGHT).
+ */
+import { HOT_DR, HOT_STR_TEXELS } from './hotGlueCodec';
+
+export const HOT_GLUE_MAIN = /* glsl */ `
+const float HG_DR = ${HOT_DR.toFixed(4)};      // mm range of the distance code (G)
+const float HG_SR = ${HOT_STR_TEXELS.toFixed(4)};   // texel range of the string distance code (A)
+const float HG_BCELL = 1.6;                    // bubble cell (mm)
+
+/** Shadow of the glue's own thickness onto the card, by marching towards the lamp. */
+float hgShadow(vec2 t, float h0, vec3 Lt) {
+  float lxy = length(Lt.xy);
+  if (lxy < 1e-3) return 0.0;
+  vec2 d = Lt.xy / lxy;
+  float tanE = max(Lt.z / lxy, 0.2);
+  float reach = clamp(u_hmm / tanE, 0.4, 5.0);
+  float occ = 0.0;
+  for (int i = 1; i <= 7; i++) {
+    float s = reach * float(i) / 7.0;
+    float hq = hAt(t + d * s / u_mmPerTexel);
+    float ray = h0 + s * tanE;
+    float pen = 0.05 + 0.2 * s * (0.3 + u_soft);
+    // thin film casts next to no shadow, a thick blob a soft one
+    occ = max(occ, clamp((hq - ray) / pen, 0.0, 1.0) * (0.35 + 0.65 * ss(0.15, 1.1, hq)));
+  }
+  return occ;
+}
+
+void main() {
+  vec4 m = mapAt(v_tex);
+  float tpmm = u_tpx / u_mmPerTexel;                 // target px per mm
+  float D = (m.g - 0.5) * (2.0 * HG_DR);             // mm, positive inside the glue
+  float H = m.b * u_hmm;                             // mm thick
+  vec3 Lt = vec3(transpose(u_rot) * u_L.xy, u_L.z);
+  float sh = hgShadow(v_tex, H, Lt);
+  if (m.g < 0.004 && m.a < 0.004 && sh < 0.004) discard;
+
+  // surface slope: central differences over >= ~0.2 mm (the 8-bit height has ~0.01 mm steps)
+  float e = max(0.2 / u_mmPerTexel, 0.9 / u_tpx);
+  float hl = hAt(v_tex - vec2(e, 0.0)), hr = hAt(v_tex + vec2(e, 0.0));
+  float hu = hAt(v_tex - vec2(0.0, e)), hd = hAt(v_tex + vec2(0.0, e));
+  vec2 g = vec2(hr - hl, hd - hu) / (2.0 * e * u_mmPerTexel);   // uphill gradient, texel frame
+  float gl = length(g);
+  vec2 gdir = g / max(gl, 1e-4);
+  vec3 N = normalize(vec3(u_rot * (-g), 1.0));
+  vec2 pmm = v_tex * u_mmPerTexel + vec2(u_seed * 3.7, u_seed * 1.9);
+  vec3 P = vec3(v_canvas / u_pxPerMm, H);
+  vec3 V = normalize(u_cam - P);
+  float nv = clamp(dot(N, V), 0.0, 1.0);
+  vec3 R = reflect(-V, N);
+  vec2 fc = gl_FragCoord.xy;
+  vec3 C = toLin(texture(u_backdrop, fc / u_targetSize).rgb);
+  vec2 ldir = normalize(Lt.xy + vec2(1e-5));
+
+  // ---- the glue body: the card seen through the lens
+  float aa = 0.5 / tpmm;
+  float cov = clamp(D / (2.0 * aa) + 0.5, 0.0, 1.0);
+  cov = cov * cov * (3.0 - 2.0 * cov);
+  vec2 off = u_t2t * (g * (0.33 * H / u_mmPerTexel));
+  vec3 Cr = toLin(texture(u_backdrop, (fc + off) / u_targetSize).rgb);
+  // clear amber: the blue goes first (round trip through the glue)
+  vec3 absorb = exp(-vec3(0.016, 0.06, 0.2) * (2.0 * H * (1.0 + 0.5 * gl)));
+  // glue wets the fibres: the card looks a touch deeper under it
+  vec3 body = satur(Cr, 1.0 + 0.12 * u_porosity) * (1.0 - 0.05 * u_porosity) * absorb;
+  // milky veil: light scattered inside the gel
+  float veil = 0.035 + 0.10 * (1.0 - exp(-H / 1.1));
+  vec3 scat = toLin(vec3(0.93, 0.91, 0.85)) * (0.65 * diffuseL(vec3(0.0, 0.0, 1.0)) + 0.35 * diffuseL(N));
+  body = mix(body, scat, veil);
+  // light focused through the dome lands on the side away from the lamp
+  float away = ss(0.1, 0.7, dot(gdir, ldir)) * ss(0.08, 0.45, gl);
+  body += Cr * absorb * away * 0.14;
+
+  // ---- reflections: a sharp glint and a broad soft lobe of the lamp, and the dim room
+  float F = fres(nv, 0.045);
+  vec3 spec = specL(R, 0.018, 12.0) + specL(R, 0.075, 4.5) + roomL(R) * 0.55;
+  vec3 gcol = body * (1.0 - F) + F * spec;
+
+  // ---- rim: refracted light entering the steep flank, bright on the lit side (not an outline all round)
+  // (band edges at least ~1.5 px soft: a sharper band would alias into stair steps on a diagonal outline)
+  float pxm = 1.0 / tpmm;
+  float rimBand = ss(-0.5 * pxm, 0.04 + 0.8 * pxm, D) * (1.0 - ss(0.05 + 1.0 * pxm, 0.22 + 2.0 * pxm, D));
+  float rimW = rimBand * (0.55 + 0.45 * ss(0.05, 0.4, gl));
+  vec3 Nh = normalize(vec3(u_rot * (-gdir) * 0.85, 0.55));
+  vec3 rimTone = toLin(vec3(0.94)) * diffuseL(Nh) * 1.1;
+  gcol = mix(gcol, rimTone, 0.5 * rimW);
+
+  // ---- air bubbles trapped in thick glue
+  float bw = ss(0.45, 0.85, H) * ss(4.0, 8.0, tpmm);
+  if (bw > 0.0) {
+    vec2 bi = floor(pmm / HG_BCELL);
+    vec4 bh = h42(bi + 41.0 + floor(u_seed));
+    if (bh.x < 0.09) {
+      float r = 0.1 + 0.17 * bh.y * bh.y;
+      vec2 c = (bi + (r + (HG_BCELL - 2.0 * r) * bh.zw) / HG_BCELL) * HG_BCELL;
+      vec2 d = pmm - c;
+      float dl = length(d);
+      float px = 0.5 / tpmm;
+      float rq = (dl - r * 0.86) / (0.16 * r + px);
+      float ring = exp(-rq * rq) * smoothstep(0.0, 1.0, r * tpmm / 2.5);
+      float inner = ss(r + px, r - px, dl);
+      vec2 sp = pmm - (c + ldir * 0.38 * r);
+      float spot = exp(-dot(sp, sp) / (0.035 * r * r + 1e-6)) * smoothstep(0.0, 1.0, r * tpmm / 2.5);
+      gcol = mix(gcol, scat * 1.1, 0.4 * ring * bw);
+      gcol *= 1.0 - 0.06 * inner * bw;
+      gcol += u_Lcol * u_int * spot * 0.3 * bw;
+    }
+  }
+
+  // ---- strings: very thin pale hairs lying on the card (A = distance code to the hair)
+  vec3 strC = vec3(0.0);
+  float sc = 0.0;
+  if (m.a > 0.003) {
+    // The code is a distance ramp over HG_SR texels. Bilinear filtering of a V shaped ramp reads up to
+    // half a texel too far from the line, so the hair is drawn 1.4 texels wide (never thinner than a
+    // pixel): a steady thread, not dashes. Everything here is in texels, so it holds at any map resolution.
+    float ds = (1.0 - m.a) * HG_SR;                  // texels from the hair's centre line
+    float hw = max(0.5 / u_tpx, 0.7);
+    float thin = min(1.0, 0.1 / (2.0 * hw * u_mmPerTexel));   // a hair wider than ~0.1 mm gets fainter (same energy)
+    float hi = clamp((hw - ds) * u_tpx + 0.5, 0.0, 1.0) * thin * min(1.0, 0.06 * tpmm / 0.9);
+    float lo = min(1.0, m.a * 0.9) * thin;           // zoomed out the code is a mip average
+    float q = 1.0 / (u_tpx * 2.0 * HG_SR);           // pixel footprint over the code's ramp
+    sc = mix(hi, lo * 0.5, ss(0.5, 1.2, q));
+    // a thread is a thin glass fibre: it scatters the room light all along (pale, steady) and glints here and there
+    float glint = ss(0.4, 0.85, fbm3(pmm * vec2(1.7, 1.7) + 9.0));
+    strC = toLin(vec3(0.97, 0.96, 0.92)) * diffuseL(vec3(0.0, 0.0, 1.0)) * 1.05 + u_Lcol * u_int * (0.08 + 0.2 * glint);
+  }
+
+  // ---- shadow and ambient occlusion on the card, a little of it through the glue itself
+  float ao = 0.1 * exp(-max(-D, 0.0) / 0.28);
+  vec3 Cbg = C * (1.0 - 0.32 * sh - ao);
+  gcol *= 1.0 - 0.12 * sh;
+  vec3 col = mix(Cbg, gcol, cov);
+  // the faintest thin edge line where the gel meets the card (meniscus), never a heavy outline
+  float sg = 0.025 + 0.4 / tpmm;
+  col *= 1.0 - 0.05 * exp(-(D * D) / (2.0 * sg * sg));
+  col = mix(col, strC, sc * 0.8);
+  col = mix(C, col, clamp(u_opacity, 0.0, 1.0));
+  o = vec4(toSrgb(col), 1.0);}`;

@@ -19,7 +19,7 @@ import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
 import { buildStrokeMap } from './strokes';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
-import { TAPE_KIND_ID, cornerTapeFor, profileMips, tapeProfile, tapeSpec, type TapeSpec } from './tapeLook';
+import { DUCT_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeProfile, tapeSpec, type TapeSpec } from './tapeLook';
 import { COPY_FS, COPY_VS, GLUE_VS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
 
 /** Size of the (reused) tent field textures. */
@@ -53,7 +53,7 @@ const GLUE_FILM_MM: Partial<Record<GlueTypeId, number>> = {
   'rubber-cement': 0.04,
   spray: 0,
   'glitter-glue': 0.05,
-  'hot-glue': 0.12,
+  'hot-glue': 0, // hot glue codes the outline distance in G (hotGlueCodec.ts), not a film
   'foam-pads': 0,
 };
 
@@ -479,7 +479,9 @@ export function createGluePass(kit: GLKit): GluePass {
   function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0) {
     // room for the shadow of tape spanning a step (offset ~ step height / tan(light elevation))
     const margin = 3.2 + (reach > 0 ? Math.min(5, reach * TENT_SLOPE * 0.8) : 0);
-    const x0 = -spec.lengthMm / 2 - margin, x1 = spec.lengthMm / 2 + margin;
+    // a scrim tear (duct tape) steps up to 2 weft threads out of line and leaves threads up to DUCT_FIB_MAX poking out
+    const endReach = spec.ends[0] === 4 || spec.ends[1] === 4 ? DUCT_FIB_MAX + 2 * DUCT_WEFT_MM + 1 : 0;
+    const x0 = -spec.lengthMm / 2 - margin - endReach, x1 = spec.lengthMm / 2 + margin + endReach;
     const y0 = -spec.widthMm / 2 - margin, y1 = spec.widthMm / 2 + margin;
     const corners: [number, number][] = [mat3Apply(m, x0, y0), mat3Apply(m, x1, y0), mat3Apply(m, x0, y1), mat3Apply(m, x1, y1)];
     const box = targetBox(ctx, corners, 2);
