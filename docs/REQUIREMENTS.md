@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 18 Dec 2026. Totals: 1159 requirements, 187 user and 972 deduced.
+Snapshot: 18 Dec 2026. Totals: 1169 requirements, 190 user and 979 deduced.
 
 ### Status words
 
@@ -45,18 +45,18 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | CUT | 42 | 51 | 0 | 47 | 25 | 0 | 0 | 6 | 171 | 36 | 135 |
-| SKL | 7 | 5 | 0 | 38 | 9 | 0 | 1 | 8 | 68 | 13 | 55 |
+| SKL | 7 | 5 | 0 | 39 | 9 | 0 | 1 | 8 | 69 | 13 | 56 |
 | PAP | 20 | 13 | 0 | 4 | 17 | 0 | 0 | 1 | 55 | 7 | 48 |
 | GLU | 8 | 16 | 0 | 92 | 5 | 0 | 0 | 0 | 121 | 21 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 75 | 30 | 0 | 20 | 20 | 0 | 1 | 3 | 149 | 29 | 120 |
+| RND | 75 | 30 | 0 | 20 | 21 | 0 | 1 | 3 | 150 | 29 | 121 |
 | TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
-| DOC | 43 | 26 | 0 | 167 | 2 | 0 | 0 | 1 | 239 | 29 | 210 |
-| UI | 17 | 10 | 2 | 54 | 0 | 0 | 8 | 7 | 98 | 16 | 82 |
+| DOC | 43 | 26 | 0 | 171 | 2 | 0 | 0 | 1 | 243 | 29 | 214 |
+| UI | 17 | 10 | 3 | 57 | 0 | 0 | 8 | 7 | 102 | 19 | 83 |
 | REF | 35 | 1 | 0 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
 | NFR | 53 | 12 | 0 | 44 | 3 | 1 | 30 | 4 | 147 | 16 | 131 |
-| **Total** | **325** | **168** | **2** | **501** | **81** | **2** | **49** | **31** | **1159** | **187** | **972** |
+| **Total** | **325** | **168** | **3** | **509** | **82** | **2** | **49** | **31** | **1169** | **190** | **979** |
 
 ### Gaps (Not started)
 
@@ -1619,7 +1619,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 ## Skill (SKL)
 
-The skill ladder (five named levels, no gating), the master and per-category skill mixer, material quality, and how skill shows in the cursor and the UI. 68 requirements (7 met, 5 partly met, 38 designed, 9 planned, 1 standing rule, 8 superseded).
+The skill ladder (five named levels, no gating), the master and per-category skill mixer, material quality, and how skill shows in the cursor and the UI. 69 requirements (7 met, 5 partly met, 39 designed, 9 planned, 1 standing rule, 8 superseded).
 
 **SKL-01 · Overall card-maker skill** — *Designed* (owner: build order) · user
 
@@ -2074,6 +2074,13 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - **SKL-39 · Ten-level research mapping** (deduced) — superseded by SKL-38. Was: Ladder values map to research skill as .24 to .25, .36 to .5, .6 to .75 and .9 to 1. Source: work log 8 §2 (contact design ladderToResearch). Note: Superseded by the five-level ladder (U050): `skill.ts` maps research 0 to Daycare, .25 to Kindergarten, .75 to Weekend crafter, 1 to Master paper artist.
 - **SKL-43 · God-like halves a master's mistakes** (deduced) — superseded by SKL-42. Was: God-like equals research skill 1 with gross mistakes halved (×0.5). Source: work log 7 §5 (contact design); contact design §6.1 (D22); contact design open questions O15. Note: Superseded by U048 (no mistakes, slightly better than physically possible): `skill.ts` beyondHumanScale to 0 and beyondPhysicsScale 0.75 at God-like. Superseded by U048: God-like has no mistakes and is slightly better than physically possible.
 - **SKL-53 · No card open uses Paper engineer** (deduced) — superseded by SKL-52. Was: With no card open, the UI uses the Paper engineer level (0.80). Source: work log 7 §3 (contact O12). Note: Superseded: Paper engineer is no longer a level after U050; a new no-card default from the five-level ladder is needed. Contact design §7 still names the removed 'Paper engineer 0.80' level as the fallback.
+
+**SKL-69 · The default skill in the Style tab is the card-maker mixer's overall skill when the mixer lands** — *Designed* (owner: piece defaults build job) · deduced
+
+- The project default skill and the mixer's master fader are the same quantity: when the mixer is built, the master reads and writes it (the attachment type stays a default of its own, because skill never swaps the chosen type), and a piece's Custom skill is what replaces its Cutting channel.
+- Source: Deduced from U065 and U014 (18 Dec): one overall skill, not two.
+- Check: The model-mixer brief carries the note; after that job, one overall skill control exists and the Follow or Custom rows still work.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
 
 ## Paper (PAP)
 
@@ -3643,7 +3650,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 
 ## Rendering (RND)
 
-Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 149 requirements (75 met, 30 partly met, 20 designed, 20 planned, 1 standing rule, 3 superseded).
+Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 150 requirements (75 met, 30 partly met, 20 designed, 21 planned, 1 standing rule, 3 superseded).
 
 **RND-001 · Hand-crafted look through shaders** — *Partly met* (owner: build order) · user
 
@@ -4741,6 +4748,13 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: No brightness step > 2 % along the frame margin at zoom 0.25 and 1; exports with Table off unchanged.
 - Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
 
+**RND-150 · The card picture can be moved and zoomed on the card** — *Planned* (owner: piece defaults build job) · deduced
+
+- Today the card picture fills the card as a centred crop. A picture of another shape needs a zoom and two offsets (Fit row) so the owner can choose which part shows.
+- Source: Deduced from U066 (18 Dec): a custom photo rarely has the card's proportions.
+- Check: Headless: a 3:2 picture on a 5x7 card, zoom and move change the crop; the export matches the view; undo restores. Needs a few lines in the renderer (the zoom job owns that file).
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
+
 ## Lettering (TXT)
 
 Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 15 requirements (11 met, 3 partly met, 1 superseded).
@@ -4976,7 +4990,7 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 
 ## Document and editing (DOC)
 
-Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 239 requirements (43 met, 26 partly met, 167 designed, 2 planned, 1 superseded).
+Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 243 requirements (43 met, 26 partly met, 171 designed, 2 planned, 1 superseded).
 
 **DOC-001 · Layers** — *Met* · user
 
@@ -6763,9 +6777,37 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Headless: rotated member hides the side handles; 20-member drag re-cuts nothing until release.
 - Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
 
+**DOC-240 · Project piece defaults are saved, undoable and checked on load** — *Designed* (owner: piece defaults build job) · deduced
+
+- Project.pieceDefaults (skill, attachment type) is optional and never written empty; on load skill is clamped to 0..1 and an unknown attachment id is dropped; every change is one undo step, a slider drag coalesces into one.
+- Source: Deduced from U065 (18 Dec): the project file must keep the owner's choice; no reader for older shapes is needed (no users yet).
+- Check: zip round trip; garbage values repaired; a second pass of the normaliser returns the same object; an old project without the field is byte-identical after a save.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
+
+**DOC-241 · A piece's look resolves: own value, then project default, then font, then style per kind, then style** — *Designed* (owner: piece defaults build job) · deduced
+
+- The project default beats the style's per-kind values (a default of foam pads also reaches shapes in a style that uses another glue for shapes) and the font's suggestion; the panel and the builder use one shared rule, so the panel never shows what the builder does not use. With no defaults every look is unchanged.
+- Source: Deduced from U065 (18 Dec): "default" must mean the same for every piece.
+- Check: Parity fixture for every style x kind x overrides deep-equals the old look with no defaults; a precedence table test; a source scan finds no caller that passes only a style id without the project (or lists it on a commented allow-list).
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
+
+**DOC-242 · Follow or custom is the piece's own stored value and nothing else** — *Designed* (owner: piece defaults build job) · deduced
+
+- Custom means the piece stores the value; follow means it stores nothing. No new layer field, so every saved project keeps its meaning. A style switch and a change of default keep custom pieces; new pieces store no look and follow.
+- Source: Deduced from U065 (18 Dec).
+- Check: A unit test over the follow state of one, several and mixed selections; a new piece's look is empty.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
+
+**DOC-243 · Changing a default rebuilds only the pieces that follow it** — *Designed* (owner: piece defaults build job) · deduced
+
+- A piece's build key comes from its resolved look, so a changed default rebuilds the following pieces and leaves custom pieces and tape alone.
+- Source: Deduced from U065 (18 Dec): dragging the default skill slider must stay responsive.
+- Check: Headless on the demo card: build keys before and after; a render crop of a following piece differs, of a custom piece does not.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
+
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 98 requirements (17 met, 10 partly met, 2 in progress, 54 designed, 8 standing rules, 7 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 102 requirements (17 met, 10 partly met, 3 in progress, 57 designed, 8 standing rules, 7 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -7426,21 +7468,49 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Every slider runs from less to more of what its title names: the thumb sits at the stored amount (no 1 minus amount), the number and the spoken value are that same amount, and the end labels read low to high of the title. Wonkiness: Neat to Ransom note; Roughness: Clean to Ragged; Wrinkles: Flat to Crumpled; Mess: Neat to Messy; Lifted edges: Flat to Curling up; Handling marks: Pristine to Well-loved; Age: New to Old. Skill-type sliders already agree (more skill to the right) and their titles name the skill. Names stay (Wonkiness and so on). Every new control follows the rule.
 - Source: U064, 18 Dec. "I was wrong about the direction for the sliders. They need to match what the title says." This withdraws the neat-on-the-right rule of U042 (UI-48, UI-51 to UI-54, TXT-14, now superseded); U043 (keep the names) still stands.
 - Check: A source scan of every slider (in the slider knob tests) finds no `1 -` value except the four sliders whose title names the inverse of the stored field (Evenness, JPEG quality, Depth of field, Colour sensitivity), and every slider's end labels read low to high of its title; the headless direction script drives Wonkiness, Roughness, Wrinkles, Mess, Lifted edges and Handling marks to both ends and checks the stored amount rises to the right; screenshots of the sliders in all six looks.
-- Evidence: Done on 18 Dec for the six obvious sliders: Wonkiness (`ui/panels/KindProps.tsx`), Roughness, Wrinkles, Mess and Lifted edges (`ui/panels/LookSections.tsx`), card Wrinkles (`ui/panels/StylePanel.tsx`) and Handling marks (`ui/panels/scene/ScenePanel.tsx`); `pctFlip` and `pctFlipText` removed from `ui/panels/format.ts`; tests updated (`styleOrder`, `uiTextPanels`). Evenness and JPEG quality already read like their titles (right = more even, right = better quality) and are kept. A headless Edge check (18 Dec, 16 checks, all pass) confirms end labels low to high, the thumb equals the stored amount, and dragging right raises it. Missing: the full audit of every other slider (for example Dot size, whose right end is finer dots, and the scene, capture and mat sliders) is part of the slider design job; the source-scan test is not written yet.
+- Evidence: Done on 18 Dec for the six obvious sliders: Wonkiness (`ui/panels/KindProps.tsx`), Roughness, Wrinkles, Mess and Lifted edges (`ui/panels/LookSections.tsx`), card Wrinkles (`ui/panels/StylePanel.tsx`) and Handling marks (`ui/panels/scene/ScenePanel.tsx`); `pctFlip` and `pctFlipText` removed from `ui/panels/format.ts`; tests updated (`styleOrder`, `uiTextPanels`). Evenness and JPEG quality already read like their titles (right = more even, right = better quality) and are kept. A headless Edge check (18 Dec, 16 checks, all pass) confirms end labels low to high, the thumb equals the stored amount, and dragging right raises it. Missing: the full audit of every other slider (for example Dot size, whose right end is finer dots, and the scene, capture and mat sliders) is part of the slider design job. The `1 -` source scan is written (18 Dec, `ui/kit/thumbFx.test.tsx`: the four mirrored sliders are one array, MIRRORED_SLIDERS; it also reads the capture sliders in `captureUi.ts`).
 
-**UI-97 · The slider button shows the effect it controls** — *Designed* (owner: slider knob build job) · user
+**UI-97 · The slider button shows the effect it controls** — *In progress* (owner: slider knob build job) · user
 
 - The slider's button (the thumb or knob) is itself changed by the setting as it moves, live: a Wonkiness button tilts and jitters more, a Roughness button gets a more ragged edge, a Wrinkles button crumples, a Mess button smears glue, a Lifted edges button curls, a Blur button blurs, a Warmth or colour button takes the colour, an Age button yellows, a Shadow button casts a longer shadow, and so on. It never changes the button's hit box (44 px target), the layout, or the keyboard focus ring.
 - Source: U064, 18 Dec. "It would also be great if the effect the slider controls is applied to the slider button itself as it's moved."
 - Check: Screenshots of the button at minimum, middle and maximum for every slider (the three differ measurably); the effect follows the pointer on every frame without layout work; Less motion setting respected; works in all six app looks and at every App look (wobble) level.
-- Evidence: Designed and prototyped on 18 Dec (`docs/SLIDERS.md`): a custom `.pk-knob` paper chip with a gold brad over a transparent native thumb, 18 effect kinds for about 40 slider meanings, contact sheets in all six looks looked at, a real drag, keyboard and focus check, layout identical (0 differences over 15 sliders), about +1.3 ms per frame for the dragged knob at 60 fps. Missing: it is not built in the repo yet (the build job is running).
+- Evidence: Designed and prototyped on 18 Dec (`docs/SLIDERS.md`): a custom `.pk-knob` paper chip with a gold brad over a transparent native thumb, 18 effect kinds for about 40 slider meanings, contact sheets in all six looks looked at, a real drag, keyboard and focus check, layout identical (0 differences over 15 sliders), about +1.3 ms per frame for the dragged knob at 60 fps. Kit built on 18 Dec (lane K): `ui/kit/thumbFx.ts` (18 kinds, 42 meanings in `THUMB_FX`), `ui/kit/thumbFx.css`, the Slider's required `fx` prop and its `.pk-knob` after the input, the old native thumb paint deleted from `kit.css` (the thumb is transparent and still 22 by 22), the Warmth track declared once as `--k-track` in `scene.css`, a "Slider knobs" block in the kit gallery (every key at 0, 0.5 and 1). Checked in headless Edge: a real drag, a click on the track, Home, End, arrows and page keys, an upright round focus ring on a torn knob, hover and press, disabled, Less motion (transition off), forced colours, no console errors; every effect looked at at minimum, middle and maximum in kraft and midnight (and the other four looks); slider and input rectangles and the panel scroll heights identical before and after (0 differences over 41 sliders, Style, Render and Properties); drag cost 0.24 ms per frame on average and 0.6 ms at worst over the 42 meanings, 60 fps. Missing: the production sliders do not name their `fx` yet (45 call sites fail the compiler and the source scan until the call-site lane lands), so in the app they draw the plain chip.
 
 **UI-98 · Every slider has a button effect or a stated reason for none** — *Standing rule* (owner: every wave) · deduced
 
 - Each slider is registered with the effect its button shows, or with a one-line reason that none fits (for example a slider whose value has no visible meaning). A test fails when a slider has neither, so new sliders cannot skip it.
 - Source: Deduced from U064 (18 Dec): "the effect the slider controls is applied to the slider button itself".
 - Check: A registry test lists every Slider id and its effect or reason; a new slider without one fails the test.
-- Evidence: Designed on 18 Dec (`docs/SLIDERS.md`): a required `fx` prop on Slider (a key of the `THUMB_FX` registry), a registry-versus-CSS test, a markup test, and a source scan of every `<Slider` that fails one without a valid `fx` (run against the repo today it reported 48 of 48 sliders). Missing: not built in the repo yet (the build job is running).
+- Evidence: Designed on 18 Dec (`docs/SLIDERS.md`): a required `fx` prop on Slider (a key of the `THUMB_FX` registry), a registry-versus-CSS test, a markup test, and a source scan of every `<Slider` that fails one without a valid `fx` (run against the repo today it reported 48 of 48 sliders). Built on 18 Dec (lane K) in `ui/kit/thumbFx.test.tsx`: the registry-versus-CSS test (every kind and mode has CSS, every kind is used), the polygon test, the markup test (the knob after one input, `aria-hidden`), the native-thumb test, and the source scan, which fails today on the 45 production call sites that have no `fx` yet (the call-site lane fixes them). Missing: the call sites.
+
+**UI-99 · The Style tab sets the default skill level and attachment type for every piece** — *Designed* (owner: piece defaults build job) · user
+
+- The Style tab has a section for the defaults of every piece: the skill level (the five-level ladder) and the attachment type (what the piece is stuck down with: glue stick, white glue, hot glue, foam pads, tape...). Every piece follows them unless it has its own value. A style switch keeps them.
+- Source: U065, 18 Dec. "in the style section I want to be able to set default attachment type and skill level and for each of the layer I can choose between following the default setting or a custom one".
+- Check: Headless: set the default skill and the default attachment in the Style tab; pieces that follow change, pieces with their own value and tape do not; undo restores; the section exists in all six app looks at 1440x900 and 1024x700.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
+
+**UI-100 · Each piece chooses between following the default and a custom value** — *Designed* (owner: piece defaults build job) · user
+
+- For skill and for attachment type, every piece has an explicit choice: Follow default or Custom. A custom value stays when the default changes (also when it equals the default today); Follow puts the default back. Several selected pieces show the common state, or none when they differ.
+- Source: U065, 18 Dec. "in the style section I want to be able to set default attachment type and skill level and for each of the layer I can choose between following the default setting or a custom one".
+- Check: Chips named and in the Tab order; touching the control while following switches to Custom in one undo step; Follow clears the stored value; mixed selection shows no chip; the line under the chip names the default and its value.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
+
+**UI-101 · The card can use a custom picture chosen from the computer** — *Designed* (owner: piece defaults build job) · user
+
+- In the Style tab, "The card" has a Choose a picture button that opens the file picker; the chosen file is added to the project and printed on the card (undoable), with a thumbnail and name, Choose again and Remove.
+- Source: U066, 18 Dec. "for the card, I want to be able to choose a custom picture as an option".
+- Check: Headless with a real generated PNG: the picture appears on the card and in the library, undo removes the print, a non-picture file shows a message, cancelling changes nothing, the saved project contains the file and reloads with it.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
+
+**UI-102 · The Style tab shows how many pieces have their own value and can make them follow** — *Designed* (owner: piece defaults build job) · deduced
+
+- Under each default the Style tab says how many pieces have their own value ("3 pieces have their own skill") and offers "make them follow", which clears that one field on every piece in one undo step; the line is absent when no piece has its own value.
+- Source: Deduced from U065 (18 Dec): without it a changed default seems to do nothing for pieces with their own values, and there is no bulk way back.
+- Check: Headless: counts equal the demo card's own values; the button changes only that field; undo restores.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
 
 ## References, research and explainer (REF)
 
@@ -9421,3 +9491,15 @@ Carried by: UI-95 (and UI-94).
 > also, I was wrong about the direction for the sliders. They need to match what the title says. It would also be great if the effect the slider controls is applied to the slider button itself as it's moved
 
 Carried by: UI-96, UI-97, UI-98.
+
+### U065 · 18 Dec 2026, evening (time not recorded) · sent while work was running
+
+> in the style section I want to be able to set default attachment type and skill level and for each of the layer I can choose between following the default setting or a custom one
+
+Carried by: UI-99, UI-100, UI-102, DOC-240 to DOC-243, SKL-69.
+
+### U066 · 18 Dec 2026, evening (time not recorded) · sent while work was running
+
+> for the card, I want to be able to choose a custom picture as an option
+
+Carried by: UI-101, RND-150.
