@@ -12,11 +12,13 @@ import type {
   TextLayer,
 } from './types';
 import { canvasFromPreset } from './units';
-import { getStyle } from './styles';
+import { getStyle, letteringPalette } from './styles';
 import { LEGACY_STYLE_LIGHTING } from './sceneData';
 import { restyleScene, type SceneState } from './scene';
 import { finishFor } from './capture';
-import { styleCapture } from './captureStyles';
+import { styleCaptureFor } from './captureStyles';
+import { defaultsSkill } from './defaultsSkill';
+import { DEFAULT_STYLE_ID } from './styleIds';
 import { newId, randomSeed } from '../util/random';
 
 /** Classic single lamp, deliberately WITHOUT a rig (a style's lighting may bring one). */
@@ -28,12 +30,13 @@ export const DEFAULT_LIGHTING: Lighting = { azimuthDeg: 120, elevationDeg: 50, i
 export const DEFAULT_FINISH: Finish = { mode: 'photo', vignette: 0.25, grain: 0.15, showSurface: false, paperTexture: 1, handling: 0.35 };
 
 /**
- * A style's finish for a NEW card / the style's scene: the style's table flag and paper look, its capture
- * (STYLE_CAPTURE, a fresh copy: projects never share it) and that capture's legacy mirror.
+ * A style's finish for a NEW card / the style's scene: the style's table flag and paper look, its capture at ladder
+ * skill `skill` (styleCaptureFor; default: the defaults seam, model/defaultsSkill.ts; a fresh copy: projects never
+ * share it) and that capture's legacy mirror.
  */
-function styleFinishFor(styleId: string): Finish {
+function styleFinishFor(styleId: string, skill: number = defaultsSkill({ styleId })): Finish {
   const s = getStyle(styleId);
-  return { ...DEFAULT_FINISH, ...s.finish, ...finishFor(structuredClone(styleCapture(s.id))) };
+  return { ...DEFAULT_FINISH, ...s.finish, ...finishFor(structuredClone(styleCaptureFor(s.id, skill))) };
 }
 
 /** project.json `format` id written by Gluesday (files from before the rename say 'xmascard'; both are read). */
@@ -42,7 +45,7 @@ export const PROJECT_FORMAT = 'gluesday' as const;
 export const DEFAULT_PROJECT_NAME = 'My card';
 
 export function createProject(opts: { name?: string; styleId?: string; presetId?: string; dpi?: number } = {}): Project {
-  const style = getStyle(opts.styleId ?? 'diorama');
+  const style = getStyle(opts.styleId ?? DEFAULT_STYLE_ID);
   const now = Date.now();
   const background: Background = {
     paper: { type: 'cardstock', tint: null, printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0 },
@@ -64,7 +67,8 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
     background,
     // deep copy: the style's rig must never be shared (immer would freeze the STYLES data)
     lighting: structuredClone({ ...DEFAULT_LIGHTING, ...style.lighting }),
-    finish: styleFinishFor(style.id),
+    // the skill seam (one of its three read sites): the camera made for the new card's skill
+    finish: styleFinishFor(style.id, defaultsSkill({ styleId: style.id })),
     layers: [],
     assets: {},
     referenceAssetIds: [],
@@ -110,16 +114,17 @@ export function styleBackground(current: Background, styleId: string): Backgroun
 }
 
 /**
- * A style's own render environment (the Render tab): its lighting with rig, its camera (the style's capture,
- * STYLE_CAPTURE) / paper finish and its table. Fresh deep copies. Compare a camera with the style's through
- * isCameraFromStyle (model/captureStyles.ts), never through this scene: an untouched OLD card has the style's
- * legacy camera, not this one.
+ * A style's own render environment (the Render tab): its lighting with rig, its camera (the style's capture at
+ * ladder skill `skill`, default: the defaults seam) / paper finish and its table. Fresh deep copies. Compare a camera
+ * with the style's through isCameraFromStyle (model/captureStyles.ts), never through this scene: an untouched OLD
+ * card has the style's legacy camera, not this one. "Camera to style" / "Scene to style" (resetScene) call it with
+ * the default skill.
  */
-export function styleScene(styleId: string): SceneState {
+export function styleScene(styleId: string, skill: number = defaultsSkill({ styleId })): SceneState {
   const s = getStyle(styleId);
   return {
     lighting: structuredClone({ ...DEFAULT_LIGHTING, ...s.lighting }),
-    finish: styleFinishFor(s.id),
+    finish: styleFinishFor(s.id, skill),
     surface: s.background.surface ?? 'wood',
   };
 }
@@ -138,7 +143,11 @@ export function projectScene(p: Pick<Project, 'lighting' | 'finish' | 'backgroun
 export function applyStyle(p: Project, styleId: string): Project {
   const style = getStyle(styleId);
   const background = styleBackground(p.background, style.id);
-  const scene = restyleScene(projectScene(p), styleScene(p.styleId), styleScene(style.id), LEGACY_STYLE_LIGHTING[p.styleId], p.styleId);
+  // the skill seam: the old style's scene at the project's skill, the new style's at the skill the switch gives
+  // (a camera follows only while it is the old style's at the project's skill: restyleScene -> isCameraFromStyle)
+  const fromSkill = defaultsSkill(p);
+  const toSkill = defaultsSkill({ ...p, styleId: style.id });
+  const scene = restyleScene(projectScene(p), styleScene(p.styleId, fromSkill), styleScene(style.id, toSkill), LEGACY_STYLE_LIGHTING[p.styleId], p.styleId, fromSkill);
   return {
     ...p,
     styleId: style.id,
@@ -262,7 +271,8 @@ export function createTextLayer(p: Project, text?: string, opts: { balance?: boo
     lineSpacing,
     align: 'center',
     colorMode: 'alternate',
-    palette: style.palette.slice(0, 3),
+    // colours that read on the style's card (letteringPalette), not simply the first three
+    palette: letteringPalette(style),
     letterColors: [],
     jitter: 0.4,
     backing: 'font',

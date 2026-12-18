@@ -15,7 +15,11 @@
  *    the paper grain, which folds crisper);
  *  - some convex corners are dog-eared OVER to the front: the corner triangle is mirrored across
  *    the fold line into a flap showing the back of the paper (CutResult.flaps + crease). Legs of
- *    10-40 mm on a page-size piece (references/05), proportionally smaller on small pieces.
+ *    3-8 mm x (size / 100)^.6, messy at the low end (leg CV >= .5), regular at the top.
+ *
+ * Scissors v2 (design section 9): crooked folds 5-15 deg off, bowed 1-3 mm, torn relief notches at the low end;
+ * Master paper artist: creases <= .1 mm from straight, polygon within .25 mm of the fold plan, dog-ear leg CV <= .2;
+ * God-like: straight creases, the exact fold plan, regular dog-ears (hand terms x beyondHumanScale).
  *
  * Edges are folded UNDER (crease along each fold edge, meta.foldedEdges = 1 so the renderer
  * draws rounded folds, no cut core).
@@ -26,6 +30,20 @@ import { area, hasSelfIntersections, lineIntersection, orient, rdpIndices, remov
 import { noise1D } from '../geometry/noise';
 import { hashSeed, Rng } from '../util/random';
 import { grainFactor, lerp, type ToolContext } from './context';
+import { grossAmplitudeScale, grossHalfBandMm, hashU01, TOOL_FACTOR, type Level7 } from './scale';
+import { grossPool, row, toolSkill } from './toolRegion';
+
+/** Folded tables by level (LEVELS 0 .. .75). */
+export const FOLD = {
+  angleDeg: [13, 10.5, 8, 4.5, 2.2, 1.0, 0.35] as Level7, // J (fold angle error, sigma)
+  offsetMm: [2.2, 1.8, 1.4, 0.8, 0.4, 0.22, 0.12] as Level7, // J (fold placement, |sigma|)
+  bowMm: [2, 1.6, 1.2, 0.6, 0.25, 0.1, 0.06] as Level7, // J (bowed folds)
+  legMm: [6.2, 6.2, 6, 5.5, 5, 5, 5] as Level7, // F (dog-ear legs at 100 mm)
+  legCv: [0.6, 0.55, 0.5, 0.35, 0.25, 0.18, 0.15] as Level7, // J
+  dogWobMm: [0.6, 0.5, 0.4, 0.25, 0.18, 0.15, 0.15] as Level7, // J
+  tearMm: [0.45, 0.4, 0.35, 0.28, 0.24, 0.21, 0.2] as Level7, // J (torn spans; floor x physics)
+  reliefK: [1.6, 1.45, 1.3, 1.05, 0.85, 0.75, 0.7] as Level7, // J (relief notch depth factor; floor x physics)
+};
 import { unit } from './path';
 
 /** Reduces a convex polygon to at most k edges by extending neighbours (minimum added area). */
@@ -225,9 +243,14 @@ function foldPolygon(r: Vec2[], eps: number, fp: FoldParams, rng: Rng): FoldPoly
 
 export function foldedCut(rings: Ring[], ctx: ToolContext): CutResult {
   const mm = ctx.pxPerMm;
-  const sk = ctx.skill;
+  const ks = toolSkill(ctx);
+  const sk = ks.r;
   const rf = 0.6 + 0.8 * ctx.rough;
+  const J = (v: Level7) => row(ks, 'J', v) * rf;
   const out: CutResult = { rings: [], slits: [], creases: [], flaps: [] };
+  const size = ctx.sizeMm ?? 100;
+  // gross placement errors (one pool per piece): a whole fold set way off the line
+  const gross = grossPool(rings, mm, hashSeed(ctx.seed, 'fold-gross'), ks, grossHalfBandMm('folded', ks.r), size, TOOL_FACTOR.folded.kGross);
   const mainArea = rings.reduce((a, r) => Math.max(a, signedArea(r)), 0);
   const pieceMm = Math.sqrt(Math.max(0, mainArea)) / mm;
   rings.forEach((ring, ri) => {
@@ -276,13 +299,31 @@ export function foldedCut(rings: Ring[], ctx: ToolContext): CutResult {
     }
 
     // hand imprecision (less along the grain)
-    const sigT = (lerp(5.5, 0.8, sk) * rf * Math.min(1, 0.5 + sf) * Math.PI) / 180;
-    const sigO = lerp(1.6, 0.2, sk) * rf * Math.min(1, sf * 1.5) * mm;
-    const jit = lines.map((l) => ({ th: rng.gauss(), off: Math.abs(rng.gauss()), gf: grainFactor(Math.atan2(l.d[1], l.d[0]), ctx.grainAngle, 0.7) }));
+    const sigT = (J(FOLD.angleDeg) * Math.min(1, 0.5 + sf) * Math.PI) / 180;
+    const sigO = J(FOLD.offsetMm) * Math.min(1, sf * 1.5) * mm;
+    const jit = lines.map((l) => ({ th: rng.gauss(), off: Math.abs(rng.gauss()), gf: grainFactor(Math.atan2(l.d[1], l.d[0]), ctx.grainAngle, 0.7), extra: 0 }));
+    // gross events of this ring: the nearest fold edge sits that much off
+    for (const g of gross) {
+      if (g.ring !== ri || !lines.length) continue;
+      let bi = 0, bd = Infinity;
+      lines.forEach((l, i) => {
+        const d = Math.hypot(l.p[0] - g.x, l.p[1] - g.y);
+        if (d < bd) {
+          bd = d;
+          bi = i;
+        }
+      });
+      jit[bi].extra += (g.kind === 'in' ? -1 : 1) * Math.min(g.ampMm * mm, 0.15 * lines[bi].len);
+      ctx.debug?.events.push({ kind: 'gross', x: lines[bi].p[0], y: lines[bi].p[1], spanMm: lines[bi].len / mm } as { kind: string; x: number; y: number });
+    }
     const tornSeed = hashSeed(ctx.seed, 'foldtear', ri);
-    const tearAmp = lerp(0.45, 0.2, sk) * rf * Math.min(1, Math.max(0.3, sf * 2)) * mm;
+    const tearAmp = Math.max(J(FOLD.tearMm), 0.1 * ks.ps) * Math.min(1, Math.max(0.3, sf * 2)) * mm;
     const pDog = isHole ? 0 : lerp(0.5, 0.28, sk) * (0.7 + 0.6 * ctx.rough);
-    const dogScale = Math.min(1.1, Math.max(0.12, pieceMm / 230));
+    // dog-ear legs: 3-8 mm x (size / 100)^.6, messy (CV >= .5) at the low end, regular at the top
+    const legBase = row(ks, 'F', FOLD.legMm) * Math.pow(Math.max(10, size) / 100, 0.6) * mm;
+    const legCv = J(FOLD.legCv) / rf;
+    const bowAmp = J(FOLD.bowMm) * Math.min(1, sf * 1.5) * mm;
+    const bowSeed = hashSeed(ctx.seed, 'foldbow', ri);
     // corners of the unjittered fold lines (null: near-parallel neighbours or a far-out point,
     // those corners get the midpoint of the two projections instead)
     const hit0: (Vec2 | null)[] = [];
@@ -326,7 +367,7 @@ export function foldedCut(rings: Ring[], ctx: ToolContext): CutResult {
         const c = Math.cos(th), s = Math.sin(th);
         const d: Vec2 = [l.d[0] * c - l.d[1] * s, l.d[0] * s + l.d[1] * c];
         const no: Vec2 = [l.d[1], -l.d[0]];
-        const o = j.off * Math.min(sigO * j.gf, 0.15 * l.len) * damp;
+        const o = (j.off * Math.min(sigO * j.gf, 0.15 * l.len) + j.extra) * damp;
         return { p: [l.p[0] + no[0] * o, l.p[1] + no[1] * o] as Vec2, d };
       });
       const project = (q: Vec2, l: { p: Vec2; d: Vec2 }): Vec2 => {
@@ -409,11 +450,13 @@ export function foldedCut(rings: Ring[], ctx: ToolContext): CutResult {
           const dOut = unit(next[0] - C[0], next[1] - C[1]);
           const turn = Math.atan2(dIn[0] * dOut[1] - dIn[1] * dOut[0], dIn[0] * dOut[0] + dIn[1] * dOut[1]);
           const lIn = dist(prev, C), lOut = dist(C, next);
-          const legs = lrng.range(10, 40) * dogScale * mm;
+          const legs = legBase;
           const doDog = lrng.chance(pDog);
           if (turn > 0.6 && doDog && lIn > 2.2 * legs && lOut > 2.2 * legs && dogs < Math.max(1, M / 3)) {
-            const d1 = Math.min(lIn * 0.35, legs * lrng.range(0.75, 1.3));
-            const d2 = Math.min(lOut * 0.35, legs * lrng.range(0.75, 1.3));
+            const z = () => (2 * lrng.float() - 1) * Math.sqrt(3);
+            const lk = Math.max(0.3, 1 + legCv * z());
+            const d1 = Math.min(lIn * 0.35, legs * lk * Math.max(0.5, 1 + 0.5 * legCv * z()));
+            const d2 = Math.min(lOut * 0.35, legs * lk * Math.max(0.5, 1 + 0.5 * legCv * z()));
             const P1: Vec2 = [C[0] - dIn[0] * d1, C[1] - dIn[1] * d1];
             const P2: Vec2 = [C[0] + dOut[0] * d2, C[1] + dOut[1] * d2];
             // reflect C across P1P2; the fold isn't perfectly flat: the tip lands slightly off
@@ -422,7 +465,8 @@ export function foldedCut(rings: Ring[], ctx: ToolContext): CutResult {
             const t = ((C[0] - P1[0]) * ux + (C[1] - P1[1]) * uy) / ul;
             const fx = P1[0] + ux * t, fy = P1[1] + uy * t;
             const Cr: Vec2 = [2 * fx - C[0], 2 * fy - C[1]];
-            const wob = lrng.gauss() * lerp(0.6, 0.15, sk) * Math.min(1, sf) * mm;
+            const wob = lrng.gauss() * J(FOLD.dogWobMm) * Math.min(1, sf) * mm;
+            ctx.debug?.events.push({ kind: 'dogear', x: C[0], y: C[1] });
             Cr[0] += (-uy / Math.sqrt(ul)) * wob;
             Cr[1] += (ux / Math.sqrt(ul)) * wob;
             pushPt(P1, false);
@@ -434,7 +478,8 @@ export function foldedCut(rings: Ring[], ctx: ToolContext): CutResult {
           }
           if (turn < -0.35 && lrng.chance(lerp(0.95, 0.6, sk))) {
             // relief tear at a reflex fold corner (needed to fold both sides under)
-            const depth = Math.min(lrng.range(0.5, 1.5) * lerp(1.6, 0.7, sk) * Math.max(0.35, Math.min(1, sf * 2)) * mm, 0.2 * Math.min(lIn, lOut));
+            const depth = Math.min(lrng.range(0.5, 1.5) * Math.max(J(FOLD.reliefK) / rf, 0.5 * ks.ps) * Math.max(0.35, Math.min(1, sf * 2)) * mm, 0.2 * Math.min(lIn, lOut));
+            ctx.debug?.events.push({ kind: 'relief', x: C[0], y: C[1] });
             const w = depth * lrng.range(0.25, 0.5);
             const bis = unit(dOut[0] - dIn[0], dOut[1] - dIn[1]); // into the paper at a reflex corner
             const into: Vec2 = cross3(prev, C, next) < 0 ? [-bis[0], -bis[1]] : bis;
@@ -465,6 +510,28 @@ export function foldedCut(rings: Ring[], ctx: ToolContext): CutResult {
           const nz = (noise1D(s / 2.5, tornSeed) * 0.6 + noise1D(s / 0.7, tornSeed + 7) * 0.3 + noise1D(s / 0.25, tornSeed + 13) * 0.15) * tearAmp * env;
           pushPt([q[0] + dA[0] + (dB[0] - dA[0]) * u + t[1] * nz, q[1] + dA[1] + (dB[1] - dA[1]) * u - t[0] * nz], false);
         }
+      }
+      // bowed folds (low end): the fold line sags between its ends
+      if (bowAmp > 0.02 * mm) {
+        const bp: Vec2[] = [], bf: boolean[] = [];
+        for (let j = 0; j < pts.length; j++) {
+          bp.push(pts[j]);
+          bf.push(fold[j]);
+          if (!fold[j]) continue;
+          const a = pts[j], b = pts[(j + 1) % pts.length];
+          const len = dist(a, b);
+          if (len < 4 * mm) continue;
+          const z = (hashU01(bowSeed, j) + hashU01(bowSeed, j + 7777) + hashU01(bowSeed, j + 15551) - 1.5) * 2;
+          const bw = Math.min(bowAmp * z, 0.04 * len) * damp;
+          const d = unit(b[0] - a[0], b[1] - a[1]);
+          for (let q = 1; q < 6; q++) {
+            const u = q / 6;
+            const o = bw * Math.sin(Math.PI * u);
+            bp.push([a[0] + (b[0] - a[0]) * u + d[1] * o, a[1] + (b[1] - a[1]) * u - d[0] * o]);
+            bf.push(true);
+          }
+        }
+        return { pts: bp, fold: bf, flaps, dogCreases };
       }
       return { pts, fold, flaps, dogCreases };
     };

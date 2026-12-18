@@ -11,7 +11,7 @@ import { isZeroWidth } from '../../fonts/layout';
 import { resolveLayerLetterColors } from '../../fonts/lettering';
 import { LETTER_PRESETS, materializedLetterColors, remapToPalette, sameColor, shuffledLetterColors, withLetterColor } from './letterColorOps';
 import { getFont } from '../../fonts/registry';
-import { getStyle } from '../../model/styles';
+import { LETTERING_PRESET_COLOURS, getStyle, letteringPalette } from '../../model/styles';
 import { Button, ChoiceChips, ColorSwatch, CHRISTMAS_SWATCHES, type SwatchGroup } from '../kit';
 import { Section } from './controls';
 import { editLayers, luminance } from './layerOps';
@@ -133,7 +133,8 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
   };
 
   const presets = [
-    { id: 'style', name: `Style: ${style.name}`, colors: style.palette.slice(0, 4) },
+    // the style's colours that read on its card first (letteringPalette, as new lettering): follows a style switch
+    { id: 'style', name: `Style: ${style.name}`, colors: letteringPalette(style, LETTERING_PRESET_COLOURS) },
     ...(font.palette?.length ? [{ id: 'font', name: `Font: ${font.name}`, colors: font.palette.slice(0, 5) }] : []),
     ...LETTER_PRESETS,
   ];
@@ -204,6 +205,36 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
         {!chars.some((c) => c.trim()) && <span className="pp-soft">Type some text first.</span>}
       </div>
       <p className="pp-desc pp-letters-hint">Click a letter to pick its paper.</p>
+      {/* order (plan 1.7, Tlook-27): the palette (presets, then its colours), how letters get their colour, then the
+          one-off actions */}
+      <div className="pp-sub">Palette</div>
+      <div className="pp-presets" role="group" aria-label="Palette presets">
+        {presets.map((p) => (
+          <PresetStrip key={p.id} name={p.name} colors={p.colors} active={activePreset === p.id} onPick={() => setPalette(p.colors, `Palette: ${p.name}`)} />
+        ))}
+      </div>
+      <div className="pp-palette">
+        {palette.map((c, i) => (
+          <span key={i} className="pp-pal-item">
+            <ColorSwatch color={c} groups={[{ label: '', colors: [...new Set([...style.palette, ...CHRISTMAS_SWATCHES])] }]} label={`Palette colour ${i + 1}`} onChange={(nc) => setPaletteColor(i, nc)} />
+            {palette.length > 1 && (
+              <button type="button" className="pp-pal-x" title="Remove colour" aria-label={`Remove palette colour ${i + 1}`} onClick={() => edit(layer, (l) => void l.palette.splice(i, 1), 'Remove colour')}>
+                ×
+              </button>
+            )}
+          </span>
+        ))}
+        {palette.length < 10 && (
+          <Button
+            size="sm"
+            icon="plus"
+            title="Add a colour"
+            onClick={() => edit(layer, (l) => void l.palette.push([...style.palette, ...CHRISTMAS_SWATCHES].find((c) => !l.palette.some((p) => same(p, c))) ?? '#ffffff'), 'Add colour')}
+          />
+        )}
+      </div>
+      <div className="pp-sub">How letters get their colour</div>
+      <ChoiceChips<TextColorMode> value={layer.colorMode} columns={2} options={COLOR_MODES} onChange={(v) => edit(layer, (l) => void (l.colorMode = v), 'Colour mode')} />
       <div className="pp-actions pp-letter-actions">
         <Button size="sm" icon="sparkle" onClick={shuffle} title="Give every letter a random colour from the palette">
           Shuffle
@@ -247,34 +278,6 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
         >
           Clear
         </Button>
-      </div>
-      <div className="pp-sub">How letters get their colour</div>
-      <ChoiceChips<TextColorMode> value={layer.colorMode} columns={2} options={COLOR_MODES} onChange={(v) => edit(layer, (l) => void (l.colorMode = v), 'Colour mode')} />
-      <div className="pp-sub">Palette</div>
-      <div className="pp-palette">
-        {palette.map((c, i) => (
-          <span key={i} className="pp-pal-item">
-            <ColorSwatch color={c} groups={[{ label: '', colors: [...new Set([...style.palette, ...CHRISTMAS_SWATCHES])] }]} label={`Palette colour ${i + 1}`} onChange={(nc) => setPaletteColor(i, nc)} />
-            {palette.length > 1 && (
-              <button type="button" className="pp-pal-x" title="Remove colour" onClick={() => edit(layer, (l) => void l.palette.splice(i, 1), 'Remove colour')}>
-                ×
-              </button>
-            )}
-          </span>
-        ))}
-        {palette.length < 10 && (
-          <Button
-            size="sm"
-            icon="plus"
-            title="Add a colour"
-            onClick={() => edit(layer, (l) => void l.palette.push([...style.palette, ...CHRISTMAS_SWATCHES].find((c) => !l.palette.some((p) => same(p, c))) ?? '#ffffff'), 'Add colour')}
-          />
-        )}
-      </div>
-      <div className="pp-presets" role="group" aria-label="Palette presets">
-        {presets.map((p) => (
-          <PresetStrip key={p.id} name={p.name} colors={p.colors} active={activePreset === p.id} onPick={() => setPalette(p.colors, `Palette: ${p.name}`)} />
-        ))}
       </div>
     </Section>
   );

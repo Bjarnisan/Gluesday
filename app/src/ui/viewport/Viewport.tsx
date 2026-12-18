@@ -168,6 +168,10 @@ export function Viewport() {
 
   useEffect(() => engine.setProject(project), [project]);
   useEffect(() => engine.setView({ zoom, panX, panY }), [zoom, panX, panY]);
+  // Render view on / off (session UI state): only what the viewport draws changes. Fit (fitKey / zoomToFit below)
+  // stays on the full project, so toggling never refits: zoom and pan are kept and the card does not move.
+  const renderOn = useStore((s) => s.ui.renderOn);
+  useEffect(() => engine.setRenderOn(renderOn), [renderOn]);
   // the table around the card follows the UI theme (render reads ViewState.desk when the card's own
   // surface is not shown)
   const themeId = useStore((s) => s.ui.theme);

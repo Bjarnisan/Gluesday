@@ -20,8 +20,8 @@
  * What a tool's edge IS stays recognisable (a torn edge still shows fibres, a burned one char): impossibly
  * precise, never a vector outline.
  *
- * Source: the contact design's contract section 3 (scratchpad contactdesign/final/contract.ts), with God-like
- * changed from "x0.5, never zero" to "as perfect as possible".
+ * Source: the contact design's contract section 3 (contact design notes, not in repo), with God-like
+ * changed to "no mistakes at all, slightly better than physically possible".
  */
 
 export type SkillStopId = 'daycare' | 'kindergarten' | 'weekend' | 'master' | 'god';
@@ -41,7 +41,7 @@ export interface SkillStop {
 export const SKILL_LADDER: readonly SkillStop[] = [
   { id: 'daycare', name: 'Daycare', value: 0, chip: 'Daycare', description: 'A toddler: chops and tears more than cuts, cheap thin paper, a streaky print, glue everywhere.' },
   { id: 'kindergarten', name: 'Kindergarten', value: 0.25, chip: 'Kindergarten', description: 'Age 5: follows a thick line with big wobbles, uneven burns and folds, whatever paper is at hand, far too much glue.' },
-  { id: 'weekend', name: 'Weekend crafter', value: 0.5, chip: 'Crafter', description: 'An ordinary adult with decent supplies: neat enough, the odd slip and lifted corner.' },
+  { id: 'weekend', name: 'Weekend crafter', value: 0.5, chip: 'Weekend', description: 'An ordinary adult with decent supplies: neat enough, the odd slip and lifted corner.' },
   { id: 'master', name: 'Master paper artist', value: 0.75, chip: 'Master', description: 'The best real hands with the best materials: fine detail, invisible seams, almost perfect.' },
   { id: 'god', name: 'God-like', value: 1, chip: 'God-like', description: 'No mistakes at all: slightly better than the tool and materials physically allow, yet still visibly paper and glue.' },
 ];
@@ -67,7 +67,7 @@ function piecewise(knots: readonly (readonly [number, number])[], x: number): nu
 }
 
 /**
- * Research anchors placed by WHO is cutting (scratchpad mechresearch/verify-hand-precision/report.md):
+ * Research anchors placed by WHO is cutting (hand-precision research notes, not in repo):
  * research 0 = toddler = Daycare; 0.25 = age 5 = Kindergarten; 0.75 = ordinary adult = Weekend crafter;
  * 1 = expert = Master paper artist. God-like keeps research 1 plus beyondHumanScale / beyondPhysicsScale.
  */

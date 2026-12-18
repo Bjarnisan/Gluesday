@@ -39,6 +39,7 @@ import { CaptureGallery } from './CaptureGallery';
 import { CaptureControls, SegChips } from './CaptureControls';
 import { deviceWhiteBalanceDrawn, useCaptureCaps, type UiCaptureCaps } from './captureCaps';
 import { cameraLayout, type CapturePatch } from './captureUi';
+import { setRenderView } from '../../menus/actions';
 import {
   addLight,
   applyScenePreset,
@@ -566,6 +567,22 @@ function PaperSection(props: { scene: SceneState; changed: boolean }) {
 
 // ------------------------------------------------------------------------------------------ panel
 
+/**
+ * While the Render view is off (the viewport shows the card in plain work light): a slim note at the top of the tab.
+ * Every control stays visible and usable; an edit here turns the Render view back on (sceneOps.editScene), except the
+ * Paper section, whose texture and handling marks show in the work light too.
+ */
+function RenderOffNote() {
+  return (
+    <StickyNote className="sc-render-off" seed="render-off-note">
+      <span className="sc-render-off-text">Render view is off: the card shows in plain work light. Exports always use the full render.</span>
+      <Button size="sm" onClick={() => setRenderView(true)} title="Show the card with these lights, room, mood and camera again (R)">
+        Turn render view on
+      </Button>
+    </StickyNote>
+  );
+}
+
 /** The gallery tiles' features: the panel re-checks them while one is still "Preparing…". */
 const CAPTURE_MODE_FEATURES: CaptureFeature[] = ['clean', 'camera', 'phone', 'film', 'vhs', 'crt', 'scanner', 'render', 'retro', 'antique'];
 
@@ -594,6 +611,7 @@ export function ScenePanel() {
   const lamp = lampInfo(view);
   const flash = !!captureLighting(view).cameraFlash;
   const styleName = getStyle(styleId).name;
+  const renderOn = useStore((s) => s.ui.renderOn);
   return (
     <div
       className="sc"
@@ -613,6 +631,7 @@ export function ScenePanel() {
           ↺ Style's scene
         </Button>
       </div>
+      {!renderOn && <RenderOffNote />}
       <PresetsSection scene={scene} def={def} shipped={caps.shipped} />
       <LightsSection scene={scene} changed={changed.lights} sel={sel} setSel={setSel} aspect={canvas.widthPx / canvas.heightPx} lamp={lamp} shipped={caps.shipped} flash={flash} unevenness={unevenness} />
       <RoomSection scene={scene} changed={changed.room} lamp={lamp} shipped={caps.shipped} />

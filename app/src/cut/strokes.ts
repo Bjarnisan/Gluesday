@@ -13,9 +13,11 @@
  * treatment (mitred, chamfered, spiked, overcut, notched, filleted).
  */
 import type { Vec2 } from '../model/types';
-import { dedupe, removeSelfIntersections, resample, signedArea, type Ring } from '../geometry/polygon';
+import { dedupe, pointInRing, removeSelfIntersections, resample, signedArea, type Ring } from '../geometry/polygon';
 import { LoopNoise } from '../geometry/noise';
 import type { Rng } from '../util/random';
+import { hash32 } from './scale';
+import { ArcDrift, bumpProfile, nearestVertex, softCap } from './toolRegion';
 import {
   analyze,
   arcAt,
@@ -130,6 +132,53 @@ export interface StrokeParams {
    * pattern kept): the teeth of a thin serif stay smaller than those of the stem.
    */
   profileAmpPx?: number;
+  /**
+   * Scissors v2 hand model (knife, pinking, deckle; opt-in so the legacy scissors path is unchanged): OU drift,
+   * smooth wobble, gross excursions, small-work caps, consistent mitres, stabs, drag tags, rounded corners,
+   * hanging tabs and debug events. See StrokeHand.
+   */
+  hand?: StrokeHand;
+}
+
+/** The scissors v2 hand of a blade tool (all lengths px). */
+export interface StrokeHand {
+  /** Mean-reverting (OU) lateral drift: stationary sd and correlation length. */
+  driftPx: number;
+  driftEllPx: number;
+  /** Smooth hand wobble: RMS and wavelength. */
+  wobbleRmsPx: number;
+  wobbleWlPx: number;
+  /** Fine tremor (RMS, wavelength): what keeps a Master's edge from looking computer-cut. */
+  tremorRmsPx?: number;
+  tremorWlPx?: number;
+  /**
+   * Blotchiness 0..1: the wobble / tremor amplitude varies along the edge (a kid rushes one stretch and goes slowly
+   * on the next), log-normal over ~12 mm. 0 = an even hand.
+   */
+  blotch?: number;
+  /** Gross excursions anchored to points of the region ring (sign + = into the waste). */
+  gross: { x: number; y: number; ampPx: number; lenPx: number; sign: number; lurch?: boolean }[];
+  /** Small-work caps: lateral error <= capFrac x stroke (2 x local half width), every event <= eventFrac x stroke. */
+  capFrac: number;
+  eventFrac: number;
+  /** Outward limit (px) of the soft lateral cap (small pieces: the hand slows down). */
+  leashOutPx: number;
+  /** Final hard leash (px) after the details; default leashOutPx + largest gross + tab / tag height. */
+  hardLeashPx?: number;
+  /** Every convex corner of the piece gets the same treatment (mitre, or flat beyond the limit). */
+  miterAll: boolean;
+  /** Stabs: a short slit into the paper where a stroke starts. */
+  stab?: { prob: number; lenPx: Range };
+  /** Blade-drag torn tags (dull blade): rate per px of outline, height and width; grain(tx, ty) multiplies the rate. */
+  tags?: { perPx: number; heightPx: Range; widthPx: Range; grain?: (tx: number, ty: number) => number };
+  /** Rounded convex corners (the blade swung round instead of stopping): probability and size. */
+  round?: { prob: number; sizePx: Range };
+  /** Hanging tabs: the cuts did not meet mid-edge and the piece was torn free (count on this ring). */
+  tabs?: { count: number; heightPx: Range; lenPx: Range; fibrePx: number };
+  /** Debug sink (ctx.debug.events) and px per mm for span annotations. */
+  events?: { kind: string; x: number; y: number; spanMm?: number }[];
+  pxPerMm: number;
+  seed: number;
 }
 
 export interface StrokeCutResult {
@@ -204,14 +253,16 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
   if (info.n < 8) return { ring: ring.slice(), slits };
   info = rotateToStraight(info, p.cornerWindowPx);
   const c0 = findCorners(info, p.cornerWindowPx, p.cornerThreshold);
-  const toMiter = c0.filter((c) => c.convex && rng.chance(p.miterProb));
+  const hand = p.hand;
+  // v2: one rule for every convex corner of the piece (no random mitre-or-round)
+  const toMiter = hand?.miterAll ? c0.filter((c) => c.convex) : c0.filter((c) => c.convex && rng.chance(p.miterProb));
   if (toMiter.length) {
     // a mitre point may stick out ~0.4 of the piece's feature width past the rounded corner: a
     // star tip keeps its point, a 2 mm strip's slanted end is bevelled instead of growing a
     // 1.5 mm pencil point
     const fw = featureWidthPx(ring);
     const tipOut = p.miterTipRadiusPx !== undefined && fw > 0 ? 0.4 * fw : Infinity;
-    const mitred = miterCorners(info, toMiter, p.miterLimitPx, p.miterArcMaxPx, p.miterTipRadiusPx, tipOut);
+    const mitred = miterCorners(info, toMiter, p.miterLimitPx, p.miterArcMaxPx, p.miterTipRadiusPx, tipOut, !!hand?.miterAll);
     info = rotateToStraight(analyze(mitred, p.spacingPx, 28), p.cornerWindowPx);
   }
   // sharp corners now: detect with a tighter window
@@ -286,9 +337,16 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
   const sOut = new Float64Array(nb + 1);
   const sIn = new Float64Array(nb + 1);
   const persist = p.stepPersist ?? 0;
+  // v2 hand: local stroke (2 x half width) per vertex for the small-work caps, drift / wobble / gross per vertex
+  const hm = hand ? handModel(info, p, hand) : null;
+  const ev = (kind: string, q: Vec2, spanMm?: number) => {
+    if (hand?.events) hand.events.push(spanMm === undefined ? { kind, x: q[0], y: q[1] } : { kind, x: q[0], y: q[1], spanMm });
+  };
+  const evCap = (k: number, len: number): number => (hm ? Math.min(len, hand!.eventFrac * hm.stroke(k)) : len);
   for (let j = 0; j < nb; j++) {
     let step = 0;
     if (!bounds[j].corner && rng.chance(p.stepProb)) step = p.stepPx * Math.abs(rng.gauss()) * (rng.chance(0.5) ? 1 : -1);
+    if (hm && step) step = Math.sign(step) * evCap(bounds[j].k, Math.abs(step));
     sOut[j] = sIn[j] + step;
     sIn[j + 1] = sOut[j] * persist;
   }
@@ -296,6 +354,7 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
   sIn[nb] = sIn[0];
 
   const wob = p.wobblePx && p.wobblePx > 0 ? new LoopNoise(seed ^ 0x5bd1e995, info.L, p.wobbleWavelengthPx ?? 8 * p.spacingPx) : null;
+  if (hm) for (const g of hm.grossAt) ev('gross', g.q, g.spanMm);
 
   // 4. build the snips (raw = before the blade profile; used for directions at the junctions)
   const strokes: Vec2[][] = [];
@@ -312,6 +371,15 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
       const nn = N(info, k);
       let off = sOut[j] + (sIn[j + 1] - sOut[j]) * t;
       if (wob) off += wob.at(s) * (p.wobblePx as number);
+      if (hm) {
+        // total lateral error from the aimed path, softly capped by the local stroke (small work)
+        const Q = P(info, k);
+        const dx = b[0] - Q[0], dy = b[1] - Q[1];
+        const en = dx * nn[0] + dy * nn[1];
+        const e = hm.cap(wrap(k), en + off + hm.offset[wrap(k)]);
+        pts.push([Q[0] + dx - nn[0] * en + nn[0] * e, Q[1] + dy - nn[1] * en + nn[1] * e]);
+        continue;
+      }
       pts.push([b[0] + nn[0] * off, b[1] + nn[1] * off]);
     }
     raw.push(pts);
@@ -359,11 +427,34 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
     const hw = p.halfWidthAt(q[0], q[1], nn[0], nn[1], len / 0.8 + p.spacingPx);
     return Math.min(len, 0.8 * hw);
   };
+  // hanging tabs (v2): junctions on smooth stretches where the two cuts did not meet
+  const tabAt = new Set<number>();
+  if (hand?.tabs && hand.tabs.count > 0 && !isHole) {
+    const cand: number[] = [];
+    for (let j = 0; j < nb; j++) if (!bounds[j].corner && polyLength(strokes[j]) > hand.tabs.lenPx[0] && polyLength(strokes[(j - 1 + nb) % nb]) > hand.tabs.lenPx[0]) cand.push(j);
+    for (let c = 0; c < hand.tabs.count && cand.length; c++) tabAt.add(cand.splice(Math.floor(rng.float() * cand.length), 1)[0]);
+  }
   for (let j = 0; j < nb; j++) {
     const jp = (j - 1 + nb) % nb;
     let a = strokes[jp], b = strokes[j];
     const la = polyLength(a), lb = polyLength(b);
     if (la < 1e-6 || lb < 1e-6) continue;
+    if (hand && tabAt.has(j)) {
+      // the cuts stopped short of each other mid-edge; pulling the piece out tore the bridge, leaving a tab of
+      // waste paper hanging on the edge
+      const J0 = a[a.length - 1];
+      const tb = hand.tabs!;
+      const L = Math.min(pick(rng, tb.lenPx), 0.8 * Math.min(la, lb));
+      const hgt = evCap(bounds[j].k, pick(rng, tb.heightPx));
+      a = trimTail(a, L * rng.range(0.4, 0.6));
+      b = trimHead(b, L * rng.range(0.4, 0.6));
+      const nO = N(info, bounds[j].k);
+      for (const q of tornTab(a[a.length - 1], b[0], nO, hgt, tb.fibrePx, rng)) extra[j].push(q);
+      ev('tab', J0);
+      strokes[jp] = a;
+      strokes[j] = b;
+      continue;
+    }
     // directions from the un-profiled snips (teeth / scallops would give random directions)
     const ra = raw[jp], rb = raw[j];
     const dIn = endDir(ra, Math.min(polyLength(ra) * 0.5, dirLen));
@@ -380,18 +471,32 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
       a = trimTail(a, Math.min(maxTrim, g * rng.range(0.4, 0.8)));
       b = trimHead(b, Math.min(maxTrim, g * rng.range(0.4, 0.8)));
       for (const q of tornBridge(a[a.length - 1], b[0], J, c.convex, p.undercut.fibrePx, rng)) extra[j].push(q);
+      ev('bridge', J);
     } else if (c && c.convex) {
       if (rng.chance(p.convex.chamferProb)) {
-        const t = Math.min(maxTrim, pick(rng, p.convex.chamferPx));
+        const t = Math.min(maxTrim, evCap(bounds[j].k, pick(rng, p.convex.chamferPx)));
         a = trimTail(a, t * rng.range(0.6, 1.4));
         b = trimHead(b, t * rng.range(0.6, 1.4));
+        ev('chop', J);
+      } else if (hand?.round && rng.chance(hand.round.prob)) {
+        // the blade swung round the corner instead of stopping and turning: a rounded corner
+        const t = Math.min(maxTrim, evCap(bounds[j].k, pick(rng, hand.round.sizePx)));
+        a = trimTail(a, t * rng.range(0.7, 1.3));
+        b = trimHead(b, t * rng.range(0.7, 1.3));
+        const A = a[a.length - 1], B = b[0];
+        for (let i = 1; i < 6; i++) {
+          const u = i / 6, w0 = (1 - u) * (1 - u), w1 = 2 * u * (1 - u), w2 = u * u;
+          extra[j].push([w0 * A[0] + w1 * J[0] + w2 * B[0], w0 * A[1] + w1 * J[1] + w2 * B[1]]);
+        }
+        ev('round', J);
       } else if (rng.chance(p.convex.spikeProb)) {
         // the second cut started past the corner: a sliver of paper sticks out along the first edge
-        const h = widthCap(bounds[j].k, pick(rng, p.convex.spikePx));
+        const h = evCap(bounds[j].k, widthCap(bounds[j].k, pick(rng, p.convex.spikePx)));
         const apex: Vec2 = [J[0] + dIn[0] * h, J[1] + dIn[1] * h];
         const back = Math.min(maxTrim, h * rng.range(0.15, 0.35));
         b = trimHead(b, back);
         extra[j].push(apex);
+        ev('spike', apex);
       }
     } else if (c && !c.convex) {
       if (rng.chance(p.concave.filletProb)) {
@@ -406,13 +511,27 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
         extra[j].push([J[0] + into[0] * d, J[1] + into[1] * d]);
       }
       // overcuts continuing the edge lines into the paper
-      if (rng.chance(p.concave.slitInProb)) slits.push(slitLine(J, dIn, widthCap(bounds[j].k, pick(rng, p.concave.slitLenPx)), p.slitWidthPx, rng));
-      if (rng.chance(p.concave.slitOutProb)) slits.push(slitLine(b[0], [-dOut[0], -dOut[1]], widthCap(bounds[j].k, pick(rng, p.concave.slitLenPx)), p.slitWidthPx, rng));
+      if (rng.chance(p.concave.slitInProb)) {
+        slits.push(slitLine(J, dIn, evCap(bounds[j].k, widthCap(bounds[j].k, pick(rng, p.concave.slitLenPx))), p.slitWidthPx, rng));
+        ev('overcut', J);
+      }
+      if (rng.chance(p.concave.slitOutProb)) {
+        slits.push(slitLine(b[0], [-dOut[0], -dOut[1]], evCap(bounds[j].k, widthCap(bounds[j].k, pick(rng, p.concave.slitLenPx))), p.slitWidthPx, rng));
+        ev('overcut', b[0]);
+      }
     } else {
       // smooth junction (facet kink and/or blade restart)
       if (bounds[j].facet && cross < -0.07 && rng.chance(p.overshootProb)) {
         // the blade kept going straight into the paper where the hand turned (concave kink)
-        slits.push(slitLine(J, dIn, widthCap(bounds[j].k, pick(rng, p.overshootLenPx)), p.slitWidthPx, rng));
+        slits.push(slitLine(J, dIn, evCap(bounds[j].k, widthCap(bounds[j].k, pick(rng, p.overshootLenPx))), p.slitWidthPx, rng));
+        ev('overcut', J);
+      }
+      if (hand?.stab && rng.chance(hand.stab.prob)) {
+        // the blade went in a little off the line where this stroke started: a short stab into the paper
+        const ang = rng.range(0.12, 0.45);
+        const d = unit(dOut[0] * Math.cos(ang) + into[0] * Math.sin(ang), dOut[1] * Math.cos(ang) + into[1] * Math.sin(ang));
+        slits.push(slitLine(J, d, evCap(bounds[j].k, widthCap(bounds[j].k, pick(rng, hand.stab.lenPx))), p.slitWidthPx, rng));
+        ev('stab', J);
       }
       if (p.hangnail && rng.chance(p.hangnail.prob)) {
         // The new snip started inside the old cut line and a little before its end: the strip in
@@ -429,21 +548,45 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
           [B0[0] + into[0] * wdt, B0[1] + into[1] * wdt],
         );
         b = trimHead(b, Math.min(maxTrim, wdt * rng.range(0.5, 1.5)));
+        ev('hangnail', J);
       } else if (p.restartNotch && rng.chance(p.restartNotch.prob)) {
-        const d = pick(rng, p.restartNotch.depthPx);
+        const d = evCap(bounds[j].k, pick(rng, p.restartNotch.depthPx));
         a = trimTail(a, Math.min(maxTrim, d * rng.range(0.3, 0.7)));
         b = trimHead(b, Math.min(maxTrim, d * rng.range(0.4, 0.9)));
         extra[j].push([J[0] + into[0] * d + dIn[0] * d * rng.range(-0.3, 0.3), J[1] + into[1] * d + dIn[1] * d * rng.range(-0.3, 0.3)]);
+        ev('notch', J);
       } else if (rng.chance(p.jagProb)) {
-        const h = pick(rng, p.jagHeightPx);
+        const h = evCap(bounds[j].k, pick(rng, p.jagHeightPx));
         const wdt = Math.min(maxTrim, h * rng.range(0.25, 0.6));
         b = trimHead(b, wdt);
         // burr leaning along the cut direction
         extra[j].push([J[0] + nOut[0] * h + dIn[0] * h * 0.35, J[1] + nOut[1] * h + dIn[1] * h * 0.35]);
+        ev('jag', J);
       }
     }
     strokes[jp] = a;
     strokes[j] = b;
+  }
+  // blade-drag torn tags (v2, dull blade): fibres dragged out of the edge along the snips
+  if (hand?.tags && hand.tags.perPx > 0) {
+    for (let j = 0; j < nb; j++) {
+      const s0 = strokes[j];
+      const len = polyLength(s0);
+      if (len < 4 * p.spacingPx) continue;
+      const a0 = s0[0], a1 = s0[s0.length - 1];
+      const g = hand.tags.grain ? hand.tags.grain(a1[0] - a0[0], a1[1] - a0[1]) : 1;
+      const cnt = Math.floor(len * hand.tags.perPx * g + rng.float());
+      for (let c = 0; c < cnt; c++) {
+        const k = Math.round(bounds[j].k + (bounds[j + 1].k - bounds[j].k) * rng.range(0.15, 0.85));
+        const hgt = evCap(k, pick(rng, hand.tags.heightPx));
+        const wdt = pick(rng, hand.tags.widthPx);
+        const r = addTag(strokes[j], rng.range(0.15, 0.85), hgt, wdt, rng);
+        if (r) {
+          strokes[j] = r.poly;
+          ev('tag', r.at);
+        }
+      }
+    }
   }
 
   // 6. accidental slits into the piece (clumsy cutters snip into the subject now and then)
@@ -461,7 +604,8 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
       const d = unit(-nn[0] * Math.cos(ang) + t[0] * Math.sin(ang), -nn[1] * Math.cos(ang) + t[1] * Math.sin(ang));
       // start a hair outside the edge so the slit opens onto it
       const s0: Vec2 = [q[0] + nn[0] * 0.5 * p.spacingPx, q[1] + nn[1] * 0.5 * p.spacingPx];
-      slits.push(slitLine(s0, d, widthCap(k, pick(rng, p.accidental.lenPx)), p.slitWidthPx * 1.2, rng));
+      slits.push(slitLine(s0, d, evCap(k, widthCap(k, pick(rng, p.accidental.lenPx))), p.slitWidthPx * 1.2, rng));
+      ev('slit', s0);
     }
   }
 
@@ -471,13 +615,47 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
     for (const q of extra[j]) out.push(q);
     for (const q of strokes[j]) out.push(q);
   }
-  if (p.maxOutPx !== undefined && Number.isFinite(p.maxOutPx)) leash(out, info, Math.max(p.maxOutPx, p.spacingPx));
+  // v2: the hard leash leaves room for the gross excursions and the hanging tabs / drag tags on top of the soft cap
+  const decoPx = hand ? Math.max(tabAt.size ? hand.tabs!.heightPx[1] : 0, hand.tags && hand.tags.perPx > 0 ? hand.tags.heightPx[1] : 0) : 0;
+  const leashPx = hand ? (hand.hardLeashPx ?? Math.max(hand.leashOutPx + (hm?.grossMaxPx ?? 0), p.maxOutPx ?? 0) + decoPx) : p.maxOutPx;
+  if (leashPx !== undefined && Number.isFinite(leashPx)) leash(out, info, Math.max(leashPx, p.spacingPx));
   let res = dedupe(out, 1e-4);
   if (res.length >= 4) res = removeSelfIntersections(res);
   // keep orientation of the source ring (outer +, hole -)
   const sa = signedArea(res);
   if (isHole ? sa > 0 : sa < 0) res.reverse();
-  return { ring: res, slits };
+  // v2: a slit is a cut into the paper; on a wobbly low-end edge a straight slit can run out again: keep the part
+  // inside the paper
+  return { ring: res, slits: hand ? clipSlitsToPaper(slits, res, 0.3 * hand.pxPerMm) : slits };
+}
+
+/**
+ * Keeps every slit only up to where it leaves the paper of `ring` again (outer ring: inside it; hole: outside it).
+ * The first point may lie on / just outside the edge. Slits shorter than minLen afterwards are dropped.
+ */
+export function clipSlitsToPaper(slits: Slit[], ring: Ring, minLen: number): Slit[] {
+  if (ring.length < 3) return slits;
+  const hole = signedArea(ring) < 0;
+  const inPaper = (q: Vec2) => pointInRing(q[0], q[1], ring) !== hole;
+  const out: Slit[] = [];
+  for (const s of slits) {
+    const pts = s.points;
+    if (pts.length < 2) continue;
+    // first point inside the paper (the slit may start a hair outside the edge)
+    let i0 = 0;
+    while (i0 < pts.length && !inPaper(pts[i0])) i0++;
+    if (i0 >= pts.length) continue;
+    if (i0 > 1) continue; // starts well outside: not a slit into this ring
+    let i1 = i0;
+    while (i1 + 1 < pts.length && inPaper(pts[i1 + 1])) i1++;
+    if (i1 === pts.length - 1) {
+      out.push(s);
+      continue;
+    }
+    const kept = pts.slice(0, i1 + 1);
+    if (polyLength(kept) >= minLen) out.push({ ...s, points: kept });
+  }
+  return out;
 }
 
 /**
@@ -509,6 +687,161 @@ function tornBridge(A: Vec2, B: Vec2, J: Vec2, convex: boolean, fibre: number, r
     out.push([x + nx * j, y + ny * j]);
   }
   return out;
+}
+
+/** LoopNoise RMS (uniform knots in [-1, 1], Catmull-Rom): wobble amplitudes are given as RMS. */
+const LOOP_NOISE_RMS = 0.5;
+
+interface HandModel {
+  /** Local stroke width (2 x half width, px) at vertex k (Infinity when unknown / not needed). */
+  stroke(k: number): number;
+  /** Softly capped lateral error at vertex k (px, + = into the waste). */
+  cap(k: number, e: number): number;
+  /** Drift + wobble + gross offset per vertex (px). */
+  offset: Float64Array;
+  grossAt: { q: Vec2; spanMm: number }[];
+  grossMaxPx: number;
+}
+
+/** v2 hand of a blade tool along the aimed path (see StrokeHand). */
+function handModel(info: PathInfo, p: StrokeParams, hand: StrokeHand): HandModel {
+  const n = info.n, L = info.L, sp = info.spacing;
+  const offset = new Float64Array(n);
+  const drift = hand.driftPx > 0 ? new ArcDrift(hash32(hand.seed, 0x64726674), L, hand.driftPx, hand.driftEllPx, Math.max(sp, hand.driftEllPx / 4)) : null;
+  // LoopNoise knots every half wavelength (Catmull-Rom between random knots: the wavelength is ~2 knot spacings)
+  const wob = hand.wobbleRmsPx > 0 ? new LoopNoise(hash32(hand.seed, 0x776f62) >>> 0, L, Math.max(2 * sp, hand.wobbleWlPx / 2)) : null;
+  const trem = hand.tremorRmsPx && hand.tremorRmsPx > 0 ? new LoopNoise(hash32(hand.seed, 0x74726d) >>> 0, L, Math.max(2 * sp, (hand.tremorWlPx ?? 1.6 * hand.pxPerMm) / 2)) : null;
+  const bl = hand.blotch && hand.blotch > 0 ? new LoopNoise(hash32(hand.seed, 0x626c74) >>> 0, L, 6 * hand.pxPerMm) : null;
+  const ba = 1.1 * (hand.blotch ?? 0);
+  for (let k = 0; k < n; k++) {
+    const s = info.s[k];
+    let o = 0;
+    if (drift) o += drift.at(s);
+    let fine = 0;
+    if (wob) fine += (wob.at(s) * hand.wobbleRmsPx) / LOOP_NOISE_RMS;
+    if (trem) fine += (trem.at(s) * (hand.tremorRmsPx as number)) / LOOP_NOISE_RMS;
+    // log-normal amplitude envelope, RMS-preserving on average
+    if (bl) fine *= Math.exp(ba * (bl.at(s) / LOOP_NOISE_RMS) - ba * ba);
+    offset[k] = o + fine;
+  }
+  const grossAt: { q: Vec2; spanMm: number }[] = [];
+  let grossMaxPx = 0;
+  for (const g of hand.gross) {
+    if (!(g.ampPx > 0) || !(g.lenPx > 0)) continue;
+    const k0 = nearestVertex(info.pts, g.x, g.y);
+    const s0 = info.s[k0];
+    const half = g.lenPx / 2;
+    for (let k = 0; k < n; k++) {
+      let d = info.s[k] - s0;
+      if (d > L / 2) d -= L;
+      else if (d < -L / 2) d += L;
+      if (Math.abs(d) >= half) continue;
+      const w = g.lurch ? 1 - Math.abs(d) / half : bumpProfile(d, g.lenPx);
+      offset[k] += g.sign * g.ampPx * w;
+    }
+    if (g.sign > 0) grossMaxPx = Math.max(grossMaxPx, g.ampPx);
+    grossAt.push({ q: info.pts[k0], spanMm: g.lenPx / hand.pxPerMm });
+  }
+  // local stroke width, only where the errors could matter
+  let sdo = 0;
+  for (let k = 0; k < n; k++) sdo = Math.max(sdo, Math.abs(offset[k]));
+  const potential = sdo + 3 * (p.endErrPx + p.stepPx + p.bowPx) + (p.wobblePx ?? 0);
+  let hw: Float64Array | null = null;
+  if (p.halfWidthAt && potential > 0.3 * sp) {
+    const mm = hand.pxPerMm;
+    const stride = Math.max(1, Math.round(mm / sp));
+    const maxPx = Math.min(potential / (2 * Math.min(hand.capFrac, hand.eventFrac)) + sp, 12 * mm);
+    const idx: number[] = [];
+    for (let k = 0; k < n; k += stride) idx.push(k);
+    const vals = idx.map((k) => p.halfWidthAt!(info.pts[k][0], info.pts[k][1], info.nrm[k][0], info.nrm[k][1], maxPx));
+    // conservative: minimum of the neighbouring samples (+-1 mm)
+    const m = idx.length;
+    const mn = vals.map((_, i) => Math.min(vals[i], vals[(i + 1) % m], vals[(i - 1 + m) % m]));
+    hw = new Float64Array(n);
+    for (let i = 0; i < m; i++) {
+      const k0 = idx[i], k1 = i + 1 < m ? idx[i + 1] : n;
+      const v0 = mn[i], v1 = mn[(i + 1) % m];
+      for (let k = k0; k < k1; k++) hw[k] = v0 + ((v1 - v0) * (k - k0)) / Math.max(1, k1 - k0);
+    }
+  }
+  const wrapK = (k: number) => ((k % n) + n) % n;
+  return {
+    stroke: (k) => (hw ? 2 * hw[wrapK(k)] : Infinity),
+    cap: (k, e) => {
+      const sc = hw ? hand.capFrac * 2 * hw[wrapK(k)] : Infinity;
+      const c = e > 0 ? Math.min(sc, hand.leashOutPx + grossMaxPx) : sc;
+      return softCap(e, c);
+    },
+    offset,
+    grossAt,
+    grossMaxPx,
+  };
+}
+
+/**
+ * A hanging tab between A and B: waste paper still attached where the cuts did not meet, torn free with a fibrous
+ * edge, sticking out along the outward normal nO by about h. Interior points only.
+ */
+function tornTab(A: Vec2, B: Vec2, nO: Vec2, h: number, fibre: number, rng: Rng): Vec2[] {
+  const dx = B[0] - A[0], dy = B[1] - A[1];
+  const h1 = h * rng.range(0.6, 1), h2 = h * rng.range(0.6, 1);
+  const ctrl: Vec2[] = [A, [A[0] + nO[0] * h1 + dx * 0.18, A[1] + nO[1] * h1 + dy * 0.18], [B[0] + nO[0] * h2 - dx * 0.18, B[1] + nO[1] * h2 - dy * 0.18], B];
+  const out: Vec2[] = [];
+  for (let s = 0; s < 3; s++) {
+    const P0 = ctrl[s], P1 = ctrl[s + 1];
+    const l = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]);
+    const steps = Math.max(2, Math.min(16, Math.ceil(l / Math.max(0.3, 1.6 * fibre))));
+    const t = unit(P1[0] - P0[0], P1[1] - P0[1]);
+    for (let i = s === 0 ? 1 : 0; i < steps; i++) {
+      const u = i / steps;
+      // the torn sides and top are fibrous; the attached root is not
+      const j = (s === 1 ? 1 : 0.6) * fibre * rng.range(-1, 1) + (rng.chance(0.15) ? fibre * rng.range(0.5, 1.5) : 0);
+      out.push([P0[0] + (P1[0] - P0[0]) * u + t[1] * j, P0[1] + (P1[1] - P0[1]) * u - t[0] * j]);
+    }
+  }
+  return out;
+}
+
+/** Point at arc length a along an open polyline. */
+function polyAt(poly: readonly Vec2[], a: number): { q: Vec2; i: number; t: Vec2 } {
+  let acc = 0;
+  for (let i = 0; i + 1 < poly.length; i++) {
+    const p = poly[i], q = poly[i + 1];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (acc + l >= a || i + 2 === poly.length) {
+      const u = l > 0 ? Math.min(1, Math.max(0, (a - acc) / l)) : 0;
+      return { q: [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u], i, t: unit(q[0] - p[0], q[1] - p[1]) };
+    }
+    acc += l;
+  }
+  return { q: poly[0], i: 0, t: [1, 0] };
+}
+
+/**
+ * A blade-drag tag on a snip: a few torn fibres dragged out of the edge (height h outwards, width w) at fraction u
+ * of the snip. Returns the new polyline, or null when the snip is too short.
+ */
+function addTag(poly: Vec2[], u: number, h: number, w: number, rng: Rng): { poly: Vec2[]; at: Vec2 } | null {
+  const len = polyLength(poly);
+  if (len < 2 * w || !(h > 0)) return null;
+  const a0 = Math.max(0, u * len - w / 2), a1 = Math.min(len, a0 + w);
+  const A = polyAt(poly, a0), B = polyAt(poly, a1);
+  const out: Vec2[] = poly.slice(0, A.i + 1);
+  out.push(A.q);
+  const m = 5;
+  let apex: Vec2 = A.q;
+  for (let i = 1; i < m; i++) {
+    const t = i / m;
+    const b = polyAt(poly, a0 + (a1 - a0) * t);
+    // outward normal of the ring orientation: (t.y, -t.x)
+    const off = h * Math.pow(Math.sin(Math.PI * t), 0.6) * rng.range(0.55, 1) + h * 0.15 * rng.range(-1, 1);
+    const q: Vec2 = [b.q[0] + b.t[1] * off + b.t[0] * w * 0.15 * rng.range(-1, 1), b.q[1] - b.t[0] * off + b.t[1] * w * 0.15 * rng.range(-1, 1)];
+    if (i === Math.floor(m / 2)) apex = q;
+    out.push(q);
+  }
+  out.push(B.q);
+  for (let i = B.i + 1; i < poly.length; i++) out.push(poly[i]);
+  return { poly: out, at: apex };
 }
 
 /**

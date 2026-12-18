@@ -48,15 +48,37 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 export const SECTION_NAME: Record<SceneSection, string> = { lights: 'Lights', room: 'Room', mood: 'Mood', camera: 'Camera', paper: 'Paper' };
 
-/** One scene edit (lighting + finish + table) through the store, with an undo label / coalesce key. */
-export function editScene(recipe: (d: SceneState) => void, opts: { label: string; coalesce?: string; noHistory?: boolean }): void {
+export const RENDER_VIEW_AUTO_ON_STATUS = 'Render view turned on to show your change';
+/** Appended to an op's own status when its edit turned the Render view back on (the op's status replaces the above). */
+export const RENDER_VIEW_AUTO_ON_SUFFIX = ' — render view turned on to show it';
+
+/**
+ * One scene edit (lighting + finish + table) through the store, with an undo label / coalesce key.
+ *
+ * Render view: an edit that changes the card while the Render view is off (ui.renderOn false) turns it back on, so the
+ * change shows (lights, room, mood, camera, table, presets, resets). Paper edits (`paper: true`: setPaperLook,
+ * resetScene('paper')) already show in the plain work light and leave it off. The switch is session UI state: no undo
+ * step of its own, so Ctrl+Z undoes the edit and the view stays on.
+ *
+ * Returns true when this edit turned the Render view on: an op that writes its own status afterwards appends
+ * RENDER_VIEW_AUTO_ON_SUFFIX, so the user still sees why the switch flipped.
+ */
+export function editScene(recipe: (d: SceneState) => void, opts: { label: string; coalesce?: string; noHistory?: boolean; paper?: boolean }): boolean {
+  const { paper, ...upd } = opts;
+  const before = st().project;
   st().updateProject((p) => {
     const d: SceneState = { lighting: p.lighting, finish: p.finish, surface: p.background.surface };
     recipe(d);
     p.lighting = d.lighting;
     p.finish = d.finish;
     p.background.surface = d.surface;
-  }, opts);
+  }, upd);
+  // (immer keeps unchanged parts by identity; the project itself always changes: updatedAt)
+  const after = st().project;
+  const changed = after.lighting !== before.lighting || after.finish !== before.finish || after.background.surface !== before.background.surface;
+  if (paper || !changed || st().ui.renderOn) return false;
+  st().setUi({ renderOn: true, status: RENDER_VIEW_AUTO_ON_STATUS });
+  return true;
 }
 
 /** The current scene of the open card. */
@@ -72,7 +94,7 @@ export const currentScene = (): SceneState => projectScene(st().project);
  */
 export function applyScenePreset(id: string): void {
   const pre = getPreset(id);
-  editScene(
+  const autoOn = editScene(
     (d) => {
       d.lighting = structuredClone(pre.lighting);
       // [RV3] a preset sets the Mood, and the white-balance choice is the Mood's: back to "Keep my mood"
@@ -82,11 +104,10 @@ export function applyScenePreset(id: string): void {
   );
   // the scan check reads the capture (resolveCapture), never the legacy finish.mode
   const own = captureLighting(resolveCapture(st().project.finish)).replaceWith;
-  st().setUi({
-    status: own
-      ? `Scene “${pre.name}” set — the ${resolveCapture(st().project.finish).mode === 'scanner' ? 'Scanner' : 'Camera'} still lights the card with its own lamp; pick a camera in the Camera section to see it (Ctrl+Z to go back)`
-      : `Scene “${pre.name}” (Ctrl+Z to go back)`,
-  });
+  const status = own
+    ? `Scene “${pre.name}” set — the ${resolveCapture(st().project.finish).mode === 'scanner' ? 'Scanner' : 'Camera'} still lights the card with its own lamp; pick a camera in the Camera section to see it (Ctrl+Z to go back)`
+    : `Scene “${pre.name}” (Ctrl+Z to go back)`;
+  st().setUi({ status: autoOn ? status + RENDER_VIEW_AUTO_ON_SUFFIX : status });
 }
 
 /** Back to the style's scene: one section, or everything ('all', which also restores the preset id). */
@@ -98,7 +119,7 @@ export function resetScene(sec: SceneSection | 'all'): void {
       for (const x of secs) copySection(d, s, x);
       if (sec === 'all' && d.lighting.rig) d.lighting.rig.presetId = s.lighting.rig?.presetId ?? null;
     },
-    { label: sec === 'all' ? 'Scene to style' : `${SECTION_NAME[sec]} to style` },
+    { label: sec === 'all' ? 'Scene to style' : `${SECTION_NAME[sec]} to style`, paper: sec === 'paper' },
   );
 }
 
@@ -332,6 +353,6 @@ export function setPaperLook(patch: { paperTexture?: number; handling?: number }
       if (patch.paperTexture != null) d.finish.paperTexture = clamp(patch.paperTexture, 0, 2);
       if (patch.handling != null) d.finish.handling = clamp(patch.handling, 0, 1);
     },
-    { label, coalesce },
+    { label, coalesce, paper: true },
   );
 }

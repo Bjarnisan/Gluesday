@@ -209,11 +209,14 @@ export function findCorners(info: PathInfo, windowPx: number, thresholdRad: numb
  * point may stick out past the rounded corner (the caller scales it with the piece: a big star
  * keeps its sharp tips, the acute end of a narrow strip is bevelled).
  */
-export function miterCorners(info: PathInfo, corners: Corner[], limitPx: number, maxArcRadiusPx = Infinity, tipRadiusPx = Infinity, maxOutPx = Infinity): Vec2[] {
+export function miterCorners(info: PathInfo, corners: Corner[], limitPx: number, maxArcRadiusPx = Infinity, tipRadiusPx = Infinity, maxOutPx = Infinity, consistent = false): Vec2[] {
   if (!corners.length) return info.pts.slice();
   const out: Vec2[] = [];
   let ci = 0;
   const q = Math.max(2, Math.round(Math.min(limitPx * 0.3, 8 * info.spacing) / info.spacing));
+  // consistent mode (scissors v2, other tools): EVERY convex corner arc of the piece gets the same rule, mitre or
+  // flat beyond the limit; curved lead-ins use the tangents at the arc ends instead of leaving a round arc
+  const qShort = Math.max(2, Math.min(q, 3));
   for (let k = 0; k < info.n; k++) {
     while (ci < corners.length && corners[ci].a < k) ci++;
     const c = corners[ci];
@@ -227,6 +230,7 @@ export function miterCorners(info: PathInfo, corners: Corner[], limitPx: number,
       // that is much rounder is a curve of the subject itself (the bowl of a letter cut on the
       // line), which the cutter follows
       if (ok && ((c.b - c.a) * info.spacing) / c.turn > maxArcRadiusPx) ok = false;
+      let qq = q;
       if (ok) {
         let ta0 = 0, tb0 = 0;
         for (let j = c.a - q + 1; j <= c.a - 1; j++) ta0 += info.turn[((j % info.n) + info.n) % info.n];
@@ -235,11 +239,15 @@ export function miterCorners(info: PathInfo, corners: Corner[], limitPx: number,
         // margin 0 is one long arc, its "corner" turns no faster than the curve leading in)
         const rateC = Math.abs(c.turn) / Math.max(1, c.b - c.a);
         const rateA = Math.max(Math.abs(ta0), Math.abs(tb0)) / Math.max(1, q - 1);
-        if (Math.abs(ta0) > 0.2 || Math.abs(tb0) > 0.2 || rateA > 0.35 * rateC) ok = false;
+        if (Math.abs(ta0) > 0.2 || Math.abs(tb0) > 0.2 || rateA > 0.35 * rateC) {
+          // curved lead-ins: the tangents right at the arc ends (consistent mode), never a long chord
+          if (consistent && rateA <= 0.6 * rateC) qq = qShort;
+          else ok = false;
+        }
       }
       if (ok) {
         const pa = info.pts[c.a], pb = info.pts[c.b];
-        const pa0 = P(info, c.a - q), pb1 = P(info, c.b + q);
+        const pa0 = P(info, c.a - qq), pb1 = P(info, c.b + qq);
         const da: Vec2 = [pa[0] - pa0[0], pa[1] - pa0[1]];
         const db: Vec2 = [pb1[0] - pb[0], pb1[1] - pb[1]];
         const hit = lineIntersection(pa, da, pb, db);

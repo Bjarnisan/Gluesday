@@ -41,14 +41,14 @@ export interface ModeMeta {
 }
 
 export const MODE_META: Record<CaptureMode, ModeMeta> = {
-  camera: { name: 'Digital camera', group: 'cameras', seeded: true, description: 'A photo with a digital camera: a modern camera with soft focus and a little glare, or an early-2000s pocket camera with flash and blocky pictures' },
+  camera: { name: 'Digital camera', group: 'cameras', seeded: true, description: 'A photo with a digital camera: a modern camera, sharp all over with natural colour, or an early-2000s pocket camera with flash and blocky pictures' },
   phone: { name: 'Phone camera', group: 'cameras', seeded: true, description: 'A phone photo: smoothed paper, crisp outlines with halos, a slightly cool colour, optional flash' },
   film: { name: 'Film', group: 'cameras', seeded: true, description: 'A film photo: real film grain, a glow around lights, colour, tungsten, black-and-white, flash snapshots and instant prints' },
   antique: { name: 'Old photo', group: 'cameras', seeded: true, description: 'An old photograph: sepia print, cyanotype or tintype, with the marks of age' },
   vhs: { name: 'VHS tape', group: 'screens', seeded: true, description: 'A frame of home video: colour bleed, tape noise, a tracking band and the camcorder date' },
   crt: { name: 'CRT screen', group: 'screens', seeded: false, description: 'A photo of the card on an old tube screen: scan lines, glowing phosphor dots, curved glass and room reflections' },
   retro: { name: '90s computer art', group: 'screens', seeded: false, description: 'The card redrawn as 1990s computer graphics: big pixels, few colours, dithering' },
-  scanner: { name: 'Scanner', group: 'copies', seeded: true, description: 'A flatbed scan (even light, raised pieces go soft, dust) or a photocopy (harsh toner, specks and streaks)' },
+  scanner: { name: 'Scanner', group: 'copies', seeded: true, description: 'A flatbed scan (even light, crisp, a little dust) or a photocopy (harsh toner, specks and streaks)' },
   render: { name: 'Digital render', group: 'copies', seeded: false, description: 'A clean computer render: studio light, soft shadows, a seamless backdrop; or grey clay, or a 90s ray-trace' },
   clean: { name: 'Clean', group: 'copies', seeded: true, description: 'The card exactly as designed, with your lights and no camera look' },
 };
@@ -229,7 +229,7 @@ function typeRowFor(c: CaptureSettings): ChipsCtl | null {
   switch (c.mode) {
     case 'camera':
       return chips(c, 'camera', 'body', 'Type', 'Which digital camera takes the picture', [
-        { value: 'dslr', label: 'Modern camera', hint: 'A modern camera: sharp, with soft focus on raised pieces, a little glare and noise', feature: 'camera.dslr' },
+        { value: 'dslr', label: 'Modern camera', hint: 'A modern camera: sharp all over, natural colour, a little noise', feature: 'camera.dslr' },
         { value: 'compact', label: '2000s digicam', hint: 'An early-2000s pocket camera: built-in flash, few pixels, blocky compression, clipped highlights', feature: 'camera.compact' },
       ], { columns: 2, undo: 'Type', patch: (v) => P({ camera: { ...CAMERA_BODY_PRESETS[v as 'dslr' | 'compact'], body: v } }) });
     case 'film':
@@ -244,7 +244,7 @@ function typeRowFor(c: CaptureSettings): ChipsCtl | null {
       ], { columns: 3, maxRows: 2, undo: 'Film', patch: (v) => P({ film: { ...FILM_STOCK_PRESETS[v as keyof typeof FILM_STOCK_PRESETS], stock: v } }) });
     case 'scanner':
       return chips(c, 'scanner', 'kind', 'Type', 'A flatbed colour scan or a toner photocopy', [
-        { value: 'colour', label: 'Colour scan', hint: 'A flatbed scanner: flat even light, raised pieces go soft, a little dust', feature: 'scanner.colour' },
+        { value: 'colour', label: 'Colour scan', hint: 'A flatbed scanner: flat even light, crisp, a little dust', feature: 'scanner.colour' },
         { value: 'photocopy', label: 'Photocopy', hint: 'A toner photocopy: harsh black and white or loud colour, specks and streaks', feature: 'scanner.photocopy' },
       ], { columns: 2, undo: 'Type' });
     case 'crt':
@@ -336,7 +336,7 @@ function controlsFor(c: CaptureSettings): { primary: CapControl[]; more: CapCont
           chips(c, 'camera', 'focus', 'Focus', 'Where the lens is focused', [
             { value: 'front', label: 'Front', hint: 'On the nearest, highest pieces' },
             { value: 'middle', label: 'Middle', hint: 'Half-way: the top and the card both a little soft' },
-            { value: 'card', label: 'Whole card', hint: 'On the card itself: raised pieces go soft' },
+            { value: 'card', label: 'Whole card', hint: 'On the card itself (with depth of field, raised pieces go soft)' },
           ], { columns: 3 }),
           lens,
         ],

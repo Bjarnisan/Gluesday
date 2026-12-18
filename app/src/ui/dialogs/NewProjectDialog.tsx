@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useStore } from '../../state/store';
 import { Button, Dialog, Field, StickyNote, TextInput, Toggle } from '../kit';
-import { STYLES } from '../../model/styles';
+import { DEFAULT_STYLE_ID, STYLES } from '../../model/styles';
 import { CANVAS_PRESETS } from '../../model/units';
 import { createProject, DEFAULT_PROJECT_NAME } from '../../model/factory';
 import { getUiTheme } from '../theme/themes';
@@ -31,7 +31,7 @@ export function NewProjectDialog() {
   const dirty = useStore((s) => s.dirty);
   const currentTheme = useStore((s) => s.ui.theme);
   const [name, setName] = useState(DEFAULT_PROJECT_NAME);
-  const [style, setStyle] = useState(STYLES[0]?.id ?? 'diorama');
+  const [style, setStyle] = useState(STYLES[0]?.id ?? DEFAULT_STYLE_ID);
   const [preset, setPreset] = useState('5x7-portrait');
   const [matchTheme, setMatchTheme] = useState(false);
   const chosen = STYLES.find((s) => s.id === style) ?? STYLES[0];

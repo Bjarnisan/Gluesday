@@ -16,6 +16,7 @@ import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { SHAPE_NAMES } from '../panels/shapeIcons';
 import { copySelection, hasClipboard, pastePieces, setTool } from './shortcuts';
 import { zoomToFit } from './viewActions';
+import { renderViewMenuItem } from '../menus/actions';
 
 export interface ContextMenuState {
   /** Viewport px where the menu opens. */
@@ -146,6 +147,7 @@ function cardItems(at: Vec2): MenuItem[] {
     },
     { id: 'fit', label: 'Fit card in view', icon: 'fit', accel: 'Ctrl+0', action: () => zoomToFit() },
     { id: 'cutlines', label: 'Show cut lines', checked: s.ui.showCutLines, action: () => st().setUi({ showCutLines: !st().ui.showCutLines }) },
+    renderViewMenuItem(s.ui.renderOn),
   );
   const hidden = s.project.layers.filter((l) => !l.visible);
   if (hidden.length) {

@@ -5,7 +5,25 @@ import type { Rng } from '../util/random';
 export interface ToolContext {
   /** Mask px per mm. */
   pxPerMm: number;
+  /**
+   * RESEARCH skill index r = ladderToResearch(look.cut.skill) (0 = toddler .. 1 = expert; the research-calibrated
+   * tables take it). The ladder value itself is `ladder`.
+   */
   skill: number;
+  /** Ladder skill s (0 = Daycare .. .75 = Master paper artist .. 1 = God-like), as stored in look.cut.skill. */
+  ladder?: number;
+  /** beyondHumanScale(ladder): mistakes and hand jitter times this (1 up to Master paper artist, 0 at God-like). */
+  human?: number;
+  /** beyondPhysicsScale(ladder): the tool's physical limits times this (1 up to Master paper artist, .75 at God-like). */
+  physics?: number;
+  /** Grain anisotropy strength of the paper, 0..1 (scale.ts PAPER_ANISOTROPY; feed grainAlong(anisotropy) to grainFactor). */
+  anisotropy?: number;
+  /** Max Feret diameter of the piece's largest outer ring, mm (gross amplitudes scale with size^.6). */
+  sizeMm?: number;
+  /** Blade sharpness 0..1 (scale.ts bladeSharpnessFor; the future Materials channel overrides it in cut/index.ts). */
+  bladeSharpness?: number;
+  /** Debug sink (set by cut/index.ts while setCutDebug(true)): positions of discrete cut events, mask px. */
+  debug?: { events: { kind: string; x: number; y: number }[] };
   rough: number;
   marginMm: number;
   seed: number;
@@ -50,7 +68,10 @@ export function lap(t0: number, key: string): number {
   return t;
 }
 
-/** Piecewise-linear lookup of a value given at skill 0, .25, .5, .75 and 1 (reference tables). */
+/**
+ * Piecewise-linear lookup of a value given at RESEARCH skill 0, .25, .5, .75 and 1 (reference tables; pass ctx.skill,
+ * the research index). Tables by ladder level use scale.ts atLevel / skillRow instead.
+ */
 export function skillTable(sk: number, v: readonly [number, number, number, number, number]): number {
   const x = Math.min(1, Math.max(0, sk)) * 4;
   const i = Math.min(3, Math.floor(x));

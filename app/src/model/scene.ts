@@ -563,11 +563,13 @@ export function copySection(d: SceneState, src: SceneState, sec: SceneSection): 
 /**
  * [RV3] Whether the camera section of `cur` is its style's: the capture through isCameraFromStyle (the frozen
  * legacy finish, the new STYLE_CAPTURE, or the legacy derivation), the table (background.surface) as before.
- * Without a style id: the generic compare with `def`.
+ * Without a style id: the generic compare with `def`. `skill`: the ladder skill the style's camera is made for
+ * (default: the defaults seam, model/defaultsSkill.ts).
  */
-export function cameraIsStyles(cur: SceneState, def: SceneState, styleId?: string): boolean {
+export function cameraIsStyles(cur: SceneState, def: SceneState, styleId?: string, skill?: number): boolean {
   if (styleId === undefined) return sectionEquals(cur, def, 'camera');
-  return isCameraFromStyle(cur.finish, styleId) && cur.surface === def.surface;
+  // (an undefined skill takes isCameraFromStyle's default)
+  return isCameraFromStyle(cur.finish, styleId, skill) && cur.surface === def.surface;
 }
 
 const LEGACY_KEYS = ['azimuthDeg', 'elevationDeg', 'intensity', 'ambient', 'warmth', 'softness'] as const;
@@ -583,10 +585,11 @@ function sameLegacyLamp(a: Lighting, b: Omit<Lighting, 'rig'>): boolean {
  * (`legacyFrom`: the style lamps as they were before scenes existed) follows completely; an edited
  * classic lamp is kept exactly, without a rig. Camera and paper follow the same per-section rule; the camera
  * is compared with the old style through isCameraFromStyle when `fromStyleId` is given [RV3] (an untouched old
- * card has the old style's LEGACY camera, which `from` = styleScene() no longer carries).
+ * card has the old style's LEGACY camera, which `from` = styleScene() no longer carries), at `fromSkill` (the skill
+ * `from` was made for; default: the defaults seam).
  * Returns a new scene; `cur` is not modified.
  */
-export function restyleScene(cur: SceneState, from: SceneState, to: SceneState, legacyFrom?: Omit<Lighting, 'rig'>, fromStyleId?: string): SceneState {
+export function restyleScene(cur: SceneState, from: SceneState, to: SceneState, legacyFrom?: Omit<Lighting, 'rig'>, fromStyleId?: string, fromSkill?: number): SceneState {
   const out: SceneState = { lighting: structuredClone(cur.lighting), finish: { ...cur.finish }, surface: cur.surface };
   if (!cur.lighting.rig) {
     if ((legacyFrom && sameLegacyLamp(cur.lighting, legacyFrom)) || sameLegacyLamp(cur.lighting, from.lighting)) out.lighting = structuredClone(to.lighting);
@@ -606,7 +609,7 @@ export function restyleScene(cur: SceneState, from: SceneState, to: SceneState, 
       r.presetId = matchingPreset(out)?.id ?? (follows.lights && follows.room ? toId : !follows.lights && !follows.room ? curId : null);
     }
   }
-  if (cameraIsStyles(cur, from, fromStyleId)) copySection(out, to, 'camera');
+  if (cameraIsStyles(cur, from, fromStyleId, fromSkill)) copySection(out, to, 'camera');
   if (sectionEquals(cur, from, 'paper')) copySection(out, to, 'paper');
   return out;
 }

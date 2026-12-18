@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_HANDLING, IMPERF_OFF, imperfections, type ImperfInput } from '../imperfections';
 import { getPaperType } from '../../model/papers';
 import type { PaperParams, PaperTypeId } from '../../model/types';
+import { STYLE_IDS, STYLE_SKILL } from '../../model/styleIds';
 
 function input(over: Partial<ImperfInput> = {}, paper: PaperTypeId = 'construction'): ImperfInput {
   const pp: PaperParams = { type: paper, tint: null, printMode: 'auto', halftoneLpi: 85, wrinkle: 0, aging: 0 };
@@ -93,19 +94,33 @@ describe('imperfections', () => {
     }
   });
 
-  it('trace line only for dyed shapes / text cut at skill < 0.5', () => {
-    const count = (over: Partial<ImperfInput>) => {
-      let t = 0;
-      for (let k = 0; k < 200; k++) t += imperfections(input({ handling: 0.8, pieceKey: `${k}:t`, ...over })).imp2[3];
-      return t;
-    };
-    expect(count({ skill: 0.1, kind: 'shape' })).toBeGreaterThan(50);
-    expect(count({ skill: 0.1, kind: 'text' })).toBeGreaterThan(50);
-    expect(count({ skill: 0.5, kind: 'shape' })).toBe(0);
-    expect(count({ skill: 0.9, kind: 'text' })).toBe(0);
-    expect(count({ skill: 0.1, kind: 'image' })).toBe(0);
-    expect(count({ skill: 0.1, kind: 'shape', print: 'photo' })).toBe(0);
-    expect(count({ skill: 0.1, kind: 'shape', print: 'halftone' })).toBe(0);
+  const traces = (over: Partial<ImperfInput>) => {
+    let t = 0;
+    for (let k = 0; k < 200; k++) t += imperfections(input({ handling: 0.8, pieceKey: `${k}:t`, ...over })).imp2[3];
+    return t;
+  };
+
+  it('trace line only for dyed shapes / text cut below ladder .375 (research .5)', () => {
+    expect(traces({ skill: 0.1, kind: 'shape' })).toBeGreaterThan(50);
+    expect(traces({ skill: 0.1, kind: 'text' })).toBeGreaterThan(50);
+    expect(traces({ skill: 0.5, kind: 'shape' })).toBe(0);
+    expect(traces({ skill: 0.9, kind: 'text' })).toBe(0);
+    expect(traces({ skill: 0.1, kind: 'image' })).toBe(0);
+    expect(traces({ skill: 0.1, kind: 'shape', print: 'photo' })).toBe(0);
+    expect(traces({ skill: 0.1, kind: 'shape', print: 'halftone' })).toBe(0);
+  });
+
+  it('skill is a LADDER value: traces follow skill, not style (PAP-17/18)', () => {
+    // Kindergarten (.25 = research .25) traces; the threshold sits at ladder .375 (research .5)
+    expect(traces({ skill: STYLE_SKILL.kindergarten, kind: 'shape' })).toBeGreaterThan(20);
+    expect(traces({ skill: 0.36, kind: 'text' })).toBeGreaterThan(0);
+    expect(traces({ skill: 0.38, kind: 'text' })).toBe(0);
+    // Cut & Glue (Weekend crafter .5 = research .75) and every style at or above it: none. Styles between
+    // .375 and .5 (zine .40, rustic .425, cartoon/tissue .475) had none at HEAD (research .55-.7) and still have none
+    for (const id of STYLE_IDS) {
+      const s = STYLE_SKILL[id];
+      if (s >= 0.375) for (const kind of ['shape', 'text'] as const) expect(traces({ skill: s, kind }), `${id} ${kind}`).toBe(0);
+    }
   });
 
   it('scan finish: bow x0.3, no handling bend', () => {

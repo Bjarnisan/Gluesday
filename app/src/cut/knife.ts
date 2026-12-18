@@ -1,96 +1,267 @@
 /**
- * Craft knife (X-Acto) on a cutting mat. Reference: references/02-knife-cuts.
- * Precise and close to the subject, long straight drags, crisp mitred corners. At concave
- * corners the blade overruns: hair-thin slits continue both edge lines past the corner
- * (0.3-1 mm for pros, up to ~3 mm for beginners). Beginners cut curves as polygons, wobble
- * slightly and sometimes cut twice next to the first cut, leaving a hair-thin sliver line.
+ * Craft knife (X-Acto) on a cutting mat. Reference: references/02-knife-cuts; scissors v2 design section 9 (knife).
+ *
+ * Across the skill ladder (tables by level, scale.ts LEVELS; mistakes and jitter x human, limits x physics):
+ *  - Daycare / Kindergarten: short stop-start strokes (3-8 mm) with steps (.3-1.5 mm) where the blade went in again,
+ *    a wobbly hand (.4-.8 mm RMS at 3-8 mm) on a mean-reverting drift, gross wanders in a +-3 / +-2 mm band, stabs
+ *    where strokes start, blade-drag torn tags (dull blade, more across the grain), double passes (slivers, steps),
+ *    at least one hanging tab (a torn bridge) on pieces of 40 mm and more, overcuts at most concave corners
+ *    (1.5-4 mm, sometimes into the subject), chopped / rounded corners, ruler slips, hacked holes.
+ *  - Master paper artist: long clean drags, dev mean <= .08 / p95 <= .2 mm, rare short overcuts (<= .35 mm), no
+ *    slivers / slips / torn bridges; a faint hand trace stays (high-pass RMS >= .02 mm).
+ *  - God-like: exact mitred corners, no overcuts, no mistakes (beyondHumanScale = 0).
+ * Every convex corner of a piece gets the same treatment (mitre, flat beyond the limit). Small work: lateral error
+ * <= .35 x stroke, every event <= .4 x stroke.
  */
 import type { Vec2 } from '../model/types';
-import type { Ring } from '../geometry/polygon';
+import type { CutResult } from '../build/types';
+import { perimeter, signedArea, type Ring } from '../geometry/polygon';
 import { analyze } from './path';
-import { strokeCut, type StrokeParams, type StrokeCutResult } from './strokes';
-import { lerp, type ToolContext } from './context';
-import { hashSeed } from '../util/random';
+import { clipSlitsToPaper, strokeCut, type StrokeHand, type StrokeParams, type StrokeCutResult } from './strokes';
+import { grainFactor, type ToolContext } from './context';
+import { hashSeed, Rng } from '../util/random';
+import { dullness, grainAlong, grossAmplitudeScale, grossHalfBandMm, TOOL_FACTOR, type Level7 } from './scale';
+import { EVENT_CAP_FRAC, grossPool, LATERAL_CAP_FRAC, row, toolSkill, type GrossEvent, type ToolSkill } from './toolRegion';
 
-export function knifeParams(skill: number, rough: number, mm: number, marginMm: number): StrokeParams {
-  const sk = skill;
+const D2R = Math.PI / 180;
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Blade micro-chatter floor (mm RMS, x physics): a God-like cut is exact on the line, not computer-perfect. */
+export const KNIFE_FLOOR_MM = 0.008;
+
+/** Knife tables by level (LEVELS 0 .. .75; God-like follows from the row kind). */
+export const KNIFE = {
+  lenMinMm: [3, 4, 6, 9, 12, 14, 15] as Level7, // F
+  lenMaxMm: [8, 10, 14, 20, 26, 30, 32] as Level7, // F
+  maxTurnDeg: [26, 23, 19, 15, 12, 10, 9] as Level7, // F
+  steer: [0.45, 0.55, 0.65, 0.8, 0.92, 0.97, 0.985] as Level7, // Q
+  endErrMm: [0.14, 0.11, 0.08, 0.04, 0.02, 0.012, 0.008] as Level7, // J
+  stepMm: [0.9, 0.7, 0.5, 0.2, 0.08, 0.04, 0.025] as Level7, // J
+  stepProb: [0.6, 0.55, 0.45, 0.3, 0.2, 0.14, 0.1] as Level7, // M
+  bowMm: [0.07, 0.055, 0.04, 0.02, 0.01, 0.006, 0.004] as Level7, // J
+  driftMm: [1, 0.78, 0.55, 0.33, 0.15, 0.085, 0.05] as Level7, // J (x size scale)
+  driftEllMm: [10, 12, 14, 18, 22, 26, 30] as Level7, // F
+  wobbleMm: [0.65, 0.55, 0.42, 0.22, 0.1, 0.06, 0.04] as Level7, // J (RMS)
+  blotch: [0.8, 0.7, 0.6, 0.4, 0.2, 0.1, 0.05] as Level7, // J (uneven hand along the edge)
+  tremorMm: [0.05, 0.045, 0.04, 0.03, 0.025, 0.023, 0.022] as Level7, // J (RMS at ~1.6 mm: physiological tremor during the drag)
+  wobbleWlMm: [5, 5, 5, 5, 4.5, 4, 4] as Level7, // F
+  stabPer100: [3, 2.5, 1.8, 0.8, 0.3, 0.1, 0] as Level7, // M
+  stabMaxMm: [3, 2.6, 2.2, 1.4, 0.9, 0.6, 0.5] as Level7, // J
+  tagLevel: [1, 1, 1, 0.7, 0.4, 0.15, 0] as Level7, // M (x dullness)
+  tagHMm: [0.9, 0.8, 0.7, 0.5, 0.35, 0.3, 0.3] as Level7, // J
+  doublePass: [0.45, 0.4, 0.35, 0.2, 0.08, 0.02, 0] as Level7, // M per straight run
+  tabsPer100: [0.6, 0.5, 0.4, 0.15, 0.05, 0, 0] as Level7, // M
+  slipsPer350: [1.2, 0.9, 0.6, 0.25, 0.08, 0, 0] as Level7, // M
+  overcutP: [0.75, 0.68, 0.6, 0.4, 0.25, 0.16, 0.12] as Level7, // M
+  overcutMinMm: [1.5, 1.2, 0.9, 0.5, 0.3, 0.2, 0.12] as Level7, // J
+  overcutMaxMm: [4, 3.4, 2.6, 1.4, 0.7, 0.45, 0.35] as Level7, // J
+  chop: [0.3, 0.25, 0.18, 0.08, 0.03, 0.01, 0] as Level7, // M
+  chopMm: [2.5, 2.2, 1.8, 1.2, 0.7, 0.5, 0.4] as Level7, // J
+  round: [0.25, 0.2, 0.15, 0.06, 0.02, 0, 0] as Level7, // M
+  roundMm: [2.5, 2.2, 1.8, 1.2, 0.8, 0.6, 0.5] as Level7, // J
+  spike: [0.2, 0.16, 0.12, 0.07, 0.04, 0.02, 0.01] as Level7, // M
+  spikeMm: [0.5, 0.45, 0.4, 0.33, 0.28, 0.25, 0.25] as Level7, // J
+  undercut: [0.3, 0.22, 0.15, 0.06, 0.02, 0, 0] as Level7, // M
+  undercutMm: [2, 1.6, 1.2, 0.8, 0.5, 0.4, 0.3] as Level7, // J
+  jag: [0.08, 0.06, 0.04, 0.02, 0.01, 0, 0] as Level7, // M
+  holeHack: [1, 1, 0.8, 0.4, 0.1, 0, 0] as Level7, // M
+};
+
+/** Legacy-compatible parameters (research index r; kept for callers that only know r). */
+export function knifeParams(skill: number, rough: number, mm: number, marginMm: number, k: ToolSkill = toolSkill({ skill })): StrokeParams {
   const rf = 0.6 + 0.8 * rough;
+  const J = (v: Level7) => row(k, 'J', v) * rf;
+  const M = (v: Level7) => Math.min(1, row(k, 'M', v));
+  const F = (v: Level7) => row(k, 'F', v);
+  const oMin = J(KNIFE.overcutMinMm), oMax = Math.max(oMin, J(KNIFE.overcutMaxMm));
+  const pOver = M(KNIFE.overcutP);
   return {
     spacingPx: Math.max(0.5, 0.08 * mm),
-    lenMin: lerp(3, 14, sk) * mm,
-    lenMax: lerp(7, 30, sk) * mm,
-    maxTurn: (lerp(26, 9, sk) * Math.PI) / 180,
-    steer: lerp(0.45, 0.985, Math.pow(sk, 0.7)),
-    endErrPx: lerp(0.14, 0.008, sk) * rf * mm,
+    lenMin: F(KNIFE.lenMinMm) * mm,
+    lenMax: F(KNIFE.lenMaxMm) * mm,
+    maxTurn: F(KNIFE.maxTurnDeg) * D2R,
+    steer: row(k, 'Q', KNIFE.steer, 1),
+    endErrPx: J(KNIFE.endErrMm) * mm,
     endErrRho: 0.5,
-    stepPx: lerp(0.22, 0.025, sk) * rf * mm,
-    stepProb: lerp(0.55, 0.12, sk),
-    bowPx: lerp(0.07, 0.004, sk) * rf * mm,
-    wobblePx: lerp(0.3, 0.01, Math.pow(sk, 0.8)) * rf * mm,
-    wobbleWavelengthPx: lerp(10, 26, sk) * mm,
+    stepPx: J(KNIFE.stepMm) * mm,
+    stepProb: M(KNIFE.stepProb),
+    stepPersist: 0.3,
+    bowPx: J(KNIFE.bowMm) * mm,
     biteProb: 0,
     biteDepthPx: [0, 0],
-    jagProb: lerp(0.08, 0, sk),
+    jagProb: M(KNIFE.jag),
     jagHeightPx: [0.05 * mm, 0.2 * mm],
-    overshootProb: lerp(0.6, 0.2, sk),
-    overshootLenPx: [lerp(0.3, 0.1, sk) * mm, lerp(1.4, 0.4, sk) * mm],
-    convex: { chamferProb: lerp(0.06, 0, sk), chamferPx: [0.1 * mm, 0.4 * mm], spikeProb: lerp(0.22, 0.03, sk), spikePx: [0.1 * mm, lerp(0.5, 0.25, sk) * mm] },
+    // overshoot at concave facet kinks: the same blade overrun as at corners
+    overshootProb: pOver * 0.6,
+    overshootLenPx: [oMin * 0.6 * mm, oMax * 0.6 * mm],
+    convex: { chamferProb: M(KNIFE.chop), chamferPx: [0.3 * J(KNIFE.chopMm) * mm, J(KNIFE.chopMm) * mm], spikeProb: M(KNIFE.spike), spikePx: [0.1 * mm, Math.max(0.1, J(KNIFE.spikeMm)) * mm] },
     concave: {
-      slitInProb: 0.04 + 0.76 * Math.pow(1 - sk, 1.3),
-      slitOutProb: 0.03 + 0.55 * Math.pow(1 - sk, 1.3),
-      slitLenPx: [lerp(1.0, 0.15, sk) * mm, lerp(5.0, 0.5, sk) * mm],
+      // >= 60 % of concave corners overcut at the low end: P(in or out) = 1 - (1 - p)(1 - .3 p)
+      slitInProb: pOver,
+      slitOutProb: 0.3 * pOver,
+      slitLenPx: [oMin * mm, oMax * mm],
       notchProb: 0,
       notchPx: [0, 0],
-      filletProb: lerp(0.08, 0, sk),
+      filletProb: M(KNIFE.chop) * 0.3,
       filletPx: [0.2 * mm, 0.6 * mm],
     },
-    // references/02 skill table: undercut tears frequent for novices (0.5-1 mm), occasional for
-    // intermediates (0.2-0.5 mm), rare for experts
-    undercut: { prob: 0.3 * (1 - sk) * (1 - sk), lenPx: [lerp(0.5, 0.2, sk) * mm, lerp(2, 0.5, sk) * mm], fibrePx: lerp(0.12, 0.05, sk) * mm },
-    slitWidthPx: lerp(0.06, 0.035, sk) * mm,
+    undercut: { prob: M(KNIFE.undercut), lenPx: [0.3 * J(KNIFE.undercutMm) * mm, J(KNIFE.undercutMm) * mm], fibrePx: (0.05 + 0.07 * k.h * (1 - Math.min(1, k.s / 0.75))) * mm },
+    slitWidthPx: (0.035 + 0.025 * k.h * (1 - Math.min(1, k.s / 0.75))) * mm,
     cornerWindowPx: Math.max(2.2 * Math.max(marginMm, 0.2) + 0.6, 1.2) * mm,
-    cornerThreshold: (28 * Math.PI) / 180,
-    miterProb: lerp(0.8, 1, sk),
+    cornerThreshold: 28 * D2R,
+    miterProb: 1,
     miterLimitPx: (2 * Math.max(marginMm, 0.2) + 1.5) * mm,
     miterArcMaxPx: (1.6 * Math.max(marginMm, 0) + 0.5) * mm,
     miterTipRadiusPx: (Math.max(marginMm, 0) + 0.25) * mm,
-    // a knife follows the line closely at every skill: nothing ends up more than ~0.75 mm outside
-    // the aimed path (wobble, steps, spikes and undercut nubs all fit well inside that)
+    // a knife follows the line closely: small work never ends up more than ~0.75 mm outside the aimed path
     maxOutPx: 0.75 * mm,
   };
 }
 
+/** Size of the ring (mm): bounding-box diagonal. */
+function ringSizeMm(ring: Ring, mm: number): number {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of ring) {
+    if (q[0] < x0) x0 = q[0];
+    if (q[1] < y0) y0 = q[1];
+    if (q[0] > x1) x1 = q[0];
+    if (q[1] > y1) y1 = q[1];
+  }
+  return Math.hypot(x1 - x0, y1 - y0) / mm;
+}
+
+/** The knife's hand for one ring (gross events: the piece's pool, filtered to this ring). */
+function knifeHand(ring: Ring, ctx: ToolContext, k: ToolSkill, gross: GrossEvent[], seed: number): StrokeHand {
+  const mm = ctx.pxPerMm;
+  const rf = 0.6 + 0.8 * ctx.rough;
+  const size = ctx.sizeMm ?? ringSizeMm(ring, mm);
+  const ringSize = ringSizeMm(ring, mm);
+  // the low-frequency hand drift scales with the piece like the gross band (small things are cut slowly)
+  const driftScale = Math.min(1, Math.max(0.25, grossAmplitudeScale(size)));
+  const drift = row(k, 'J', KNIFE.driftMm) * rf * driftScale;
+  const wob = row(k, 'J', KNIFE.wobbleMm) * rf * Math.min(1, Math.max(0.4, grossAmplitudeScale(size)));
+  // (the tremor term carries the physical floor, x physics, that stays at God-like: blade micro-chatter, ~.01 mm)
+  const avgLen = 0.5 * (row(k, 'F', KNIFE.lenMinMm) + row(k, 'F', KNIFE.lenMaxMm));
+  const stabP = Math.min(0.9, (row(k, 'M', KNIFE.stabPer100) * avgLen) / 100);
+  const stabMax = row(k, 'J', KNIFE.stabMaxMm);
+  const dull = dullness(ctx.bladeSharpness ?? 0.9, ctx.look?.paper?.type);
+  const tagPer100 = 2.6 * dull * row(k, 'M', KNIFE.tagLevel);
+  const along = grainAlong(ctx.anisotropy ?? 0.5);
+  const tagH = row(k, 'J', KNIFE.tagHMm);
+  const big = ringSize >= 40 && signedArea(ring) > 0;
+  const L = perimeter(ring) / mm;
+  let tabs = 0;
+  if (big) {
+    const rate = row(k, 'M', KNIFE.tabsPer100);
+    const u = new Rng(hashSeed(seed, 'tabs')).float();
+    tabs = Math.floor((rate * L) / 100 + u);
+    if (k.s <= 0.25 && k.h > 0) tabs = Math.max(1, tabs);
+  }
+  // small work: the hand slows down (no drift beyond the knife's usual .75 mm leash)
+  const smallW = smoothstep(25, 80, size);
+  const leashOut = (0.75 + smallW * 3 * Math.hypot(drift, wob)) * mm;
+  const ringGross = gross.filter((g) => g.ring >= 0);
+  return {
+    driftPx: drift * mm,
+    driftEllPx: row(k, 'F', KNIFE.driftEllMm) * mm,
+    wobbleRmsPx: wob * mm,
+    wobbleWlPx: row(k, 'F', KNIFE.wobbleWlMm) * mm,
+    tremorRmsPx: Math.max(row(k, 'J', KNIFE.tremorMm) * rf, KNIFE_FLOOR_MM * k.ps) * mm,
+    tremorWlPx: 1.6 * mm,
+    blotch: row(k, 'J', KNIFE.blotch),
+    gross: ringGross.map((g) => ({ x: g.x, y: g.y, ampPx: g.ampMm * mm, lenPx: g.lenMm * mm, sign: g.kind === 'in' ? -1 : 1, lurch: g.kind === 'lurch' })),
+    capFrac: LATERAL_CAP_FRAC,
+    eventFrac: EVENT_CAP_FRAC,
+    leashOutPx: leashOut,
+    hardLeashPx: smallW > 0 ? undefined : 0.75 * mm,
+    miterAll: true,
+    stab: stabP > 0 ? { prob: stabP, lenPx: [Math.min(1, stabMax) * 0.5 * mm, stabMax * mm] } : undefined,
+    tags: tagPer100 > 0 ? { perPx: tagPer100 / (100 * mm), heightPx: [0.3 * tagH * mm, tagH * mm], widthPx: [0.4 * mm, 1.2 * mm], grain: (tx, ty) => grainFactor(Math.atan2(ty, tx), ctx.grainAngle, along) / 0.8 } : undefined,
+    round: row(k, 'M', KNIFE.round) > 0 ? { prob: Math.min(1, row(k, 'M', KNIFE.round)), sizePx: [0.4 * row(k, 'J', KNIFE.roundMm) * mm, row(k, 'J', KNIFE.roundMm) * mm] } : undefined,
+    tabs: tabs > 0 ? { count: tabs, heightPx: [0.6 * mm, (0.6 + 1.2 * k.h) * mm], lenPx: [1.5 * mm, 4 * mm], fibrePx: 0.12 * mm } : undefined,
+    events: ctx.debug?.events,
+    pxPerMm: mm,
+    seed,
+  };
+}
+
+/** Gross pools per piece, keyed by the context of the cut (knifeCut is called ring by ring). */
+const POOLS = new WeakMap<ToolContext, { rings: Ring[]; events: GrossEvent[] }>();
+
+/**
+ * The piece's gross-excursion pool (one per piece, design section 5.5). Called ring by ring, the pool is built from
+ * the rings seen so far... so knifeCutPiece (all rings at once) is preferred; knifeCut(ring) falls back to a pool of
+ * the ring alone.
+ */
+function poolFor(rings: Ring[], ctx: ToolContext, k: ToolSkill): GrossEvent[] {
+  const mm = ctx.pxPerMm;
+  return grossPool(rings, mm, ctx.seed, k, grossHalfBandMm('knife', k.r), ctx.sizeMm ?? ringSizeMm(rings[0], mm), TOOL_FACTOR.knife.kGross);
+}
+
+/** Cuts every ring of a piece (one gross pool for the whole piece). */
+export function knifeCutPiece(rings: Ring[], ctx: ToolContext): CutResult {
+  const k = toolSkill(ctx);
+  POOLS.set(ctx, { rings, events: poolFor(rings, ctx, k) });
+  const out: CutResult = { rings: [], slits: [], creases: [], flaps: [] };
+  for (const r of rings) {
+    const res = knifeCut(r, ctx);
+    if (res.ring.length >= 3) out.rings.push(res.ring);
+    out.slits.push(...res.slits);
+    if (res.creases) out.creases.push(...res.creases);
+  }
+  POOLS.delete(ctx);
+  return out;
+}
+
 export function knifeCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
   const mm = ctx.pxPerMm;
+  const k = toolSkill(ctx);
   const seed = hashSeed(ctx.seed, 'knife', ring.length);
-  const res = strokeCut(ring, { ...knifeParams(ctx.skill, ctx.rough, mm, ctx.marginMm), halfWidthAt: ctx.halfWidthAt }, ctx.rng, seed);
-  // double-cut slivers: a second pass of the blade right next to the first one
+  // gross events of this ring from the piece's pool (or a pool of this ring alone)
+  const pool = POOLS.get(ctx);
+  let gross: GrossEvent[];
+  if (pool) {
+    const idx = pool.rings.indexOf(ring);
+    gross = pool.events.filter((g) => g.ring === idx).map((g) => ({ ...g, ring: 0 }));
+  } else gross = poolFor([ring], ctx, k).map((g) => ({ ...g, ring: 0 }));
+  const params: StrokeParams = { ...knifeParams(ctx.skill, ctx.rough, mm, ctx.marginMm, k), halfWidthAt: ctx.halfWidthAt, hand: knifeHand(ring, ctx, k, gross, seed) };
+  const res = strokeCut(ring, params, ctx.rng, seed);
   const rng = ctx.rng;
-  const p = lerp(0.3, 0.015, ctx.skill) * (0.6 + 0.8 * ctx.rough);
+  const rf = 0.6 + 0.8 * ctx.rough;
   const info = analyze(res.ring, 0.25 * mm);
-  const count = Math.floor((info.L / (60 * mm)) * p * 1.5 + rng.float() * p * 2);
-  for (let c = 0; c < count; c++) {
-    const len = rng.range(3, 12) * mm;
-    const steps = Math.max(4, Math.round(len / info.spacing));
-    const k0 = Math.floor(rng.float() * info.n);
-    const h = rng.range(0.08, 0.3) * mm;
-    const pts: Vec2[] = [];
-    for (let s = 0; s <= steps; s++) {
-      const t = s / steps;
-      const k = (k0 + s) % info.n;
-      const q = info.pts[k], nn = info.nrm[k];
-      const off = h * Math.pow(Math.sin(Math.PI * t), 0.6);
-      pts.push([q[0] - nn[0] * off, q[1] - nn[1] * off]);
+  const ev = (kind: string, q: Vec2) => ctx.debug?.events.push({ kind, x: q[0], y: q[1] });
+  const hw = (q: Vec2, nn: Vec2, max: number) => (ctx.halfWidthAt ? ctx.halfWidthAt(q[0], q[1], nn[0], nn[1], max) : max);
+  // double passes: a second drag right next to the first one on a straight run leaves a hair-thin sliver line
+  const pDouble = Math.min(1, row(k, 'M', KNIFE.doublePass) * rf);
+  if (pDouble > 0 && info.n > 8) {
+    const runs = Math.max(1, Math.round(info.L / (25 * mm)));
+    for (let c = 0; c < runs; c++) {
+      if (!rng.chance(pDouble)) continue;
+      const len = rng.range(3, 12) * mm;
+      const steps = Math.max(4, Math.round(len / info.spacing));
+      const k0 = Math.floor(rng.float() * info.n);
+      const q0 = info.pts[k0], n0 = info.nrm[k0];
+      const h = Math.min(rng.range(0.08, 0.3) * mm, EVENT_CAP_FRAC * 2 * hw(q0, n0, 1 * mm));
+      const pts: Vec2[] = [];
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const kk = (k0 + s) % info.n;
+        const q = info.pts[kk], nn = info.nrm[kk];
+        const off = h * Math.pow(Math.sin(Math.PI * t), 0.6);
+        pts.push([q[0] - nn[0] * off, q[1] - nn[1] * off]);
+      }
+      res.slits.push({ points: pts, widthPx: 0.03 * mm });
+      ev('sliver', q0);
     }
-    res.slits.push({ points: pts, widthPx: 0.03 * mm });
   }
-  // ruler slips (beginners): the blade jumps off the ruler and scores a straight line into the
-  // piece at a shallow angle, not through the paper -> a faint crease-like groove
-  const sk = ctx.skill;
-  if (sk < 0.6) {
-    const pr = Math.pow(1 - sk / 0.6, 1.5) * (0.6 + 0.8 * ctx.rough);
-    // NOTES: about 1 slip per 10-20 straight cuts for a novice (a tree has ~15)
-    const slips = Math.floor((info.L / (350 * mm)) * pr + rng.float() * pr * 0.9);
+  // ruler slips (beginners): the blade jumps off the ruler and scores a straight line into the piece at a shallow
+  // angle, not through the paper -> a faint crease-like groove
+  const pr = row(k, 'M', KNIFE.slipsPer350) * rf;
+  if (pr > 0 && info.n > 8) {
+    const slips = Math.floor((info.L / (350 * mm)) * pr + rng.float() * Math.min(1, pr));
     for (let c = 0; c < slips; c++) {
       // pick a fairly straight stretch
       let k0 = Math.floor(rng.float() * info.n);
@@ -114,7 +285,28 @@ export function knifeCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
       const dx = t[0] * Math.cos(ang) - nn[0] * Math.sin(ang), dy = t[1] * Math.cos(ang) - nn[1] * Math.sin(ang);
       const a: Vec2 = [q[0] - nn[0] * 0.15 * mm, q[1] - nn[1] * 0.15 * mm];
       (res.creases ??= []).push({ a, b: [a[0] + dx * len, a[1] + dy * len], strength: rng.range(0.25, 0.45) });
+      ev('slip', q);
     }
   }
+  // hacked holes (low end): the kid stabbed into the hole to start and hacked it out, crossing stabs into the paper
+  const hack = row(k, 'M', KNIFE.holeHack);
+  if (hack > 0 && signedArea(res.ring) < 0 && info.n > 8 && rng.chance(Math.min(1, hack))) {
+    const cnt = 2 + Math.floor(rng.float() * 3);
+    for (let c = 0; c < cnt; c++) {
+      const kk = Math.floor(rng.float() * info.n);
+      const q = info.pts[kk], nn = info.nrm[kk];
+      // nrm points away from the paper (into the hole): the stab crosses the edge into the paper
+      const ang = rng.range(-0.8, 0.8);
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const d: Vec2 = [-(nn[0] * ca - nn[1] * sa), -(nn[0] * sa + nn[1] * ca)];
+      const len = Math.min(rng.range(1, 3) * mm, EVENT_CAP_FRAC * 2 * hw(q, nn, 4 * mm));
+      const s0: Vec2 = [q[0] + nn[0] * 0.2 * len, q[1] + nn[1] * 0.2 * len];
+      const pts: Vec2[] = [];
+      for (let i = 0; i <= 4; i++) pts.push([s0[0] + d[0] * len * 1.2 * (i / 4), s0[1] + d[1] * len * 1.2 * (i / 4)]);
+      res.slits.push({ points: pts, widthPx: 0.05 * mm });
+      ev('stab', q);
+    }
+  }
+  res.slits = clipSlitsToPaper(res.slits, res.ring, 0.3 * mm);
   return res;
 }

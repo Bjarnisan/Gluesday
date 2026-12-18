@@ -88,17 +88,18 @@
 .sc-grad .pk-range-strip { background: linear-gradient(90deg, #9ec4f2 0%, #f4efe2 33%, #f3c27a 70%, #e98a3a 100%) !important; height: 10px; top: 7px; }
 .sc-kelvin .pk-range-fill, .sc-grad .pk-range-fill { display: none; }
 .sc-kelvin .pk-slider { margin-bottom: 2px; }
-.sc-kelvin-ruler { position: relative; height: 32px; margin: 0 0 4px; container-type: inline-size; }
+/* (T-scene-30) the named stops are click targets: 22 px tall, two staggered rows */
+.sc-kelvin-ruler { position: relative; height: 44px; margin: 0 0 4px; container-type: inline-size; }
 .sc-kelvin-stop {
   position: absolute; top: 0; left: calc(var(--t) * (100% - 22px) + 11px); transform: translateX(-50%);
-  border: 0; background: none; padding: 1px 2px 0; cursor: pointer; line-height: 13px;
+  border: 0; background: none; padding: 4px 3px 3px; cursor: pointer; line-height: 15px;
   font: 11.5px var(--ui-font, sans-serif); letter-spacing: -0.01em; color: var(--ui-ink-soft, #6b5a48); white-space: nowrap;
 }
 /* stops near the ends: aligned to the ruler's edge, the tick still marks the exact value */
 .sc-kelvin-stop.is-start { left: 0; transform: none; padding-left: 0; }
 .sc-kelvin-stop.is-end { transform: translateX(calc(-100% + 11px)); }
-.sc-kelvin-stop.is-b { top: 16px; }
-.sc-kelvin-stop::before { content: ''; position: absolute; left: 50%; top: -3px; width: 1px; height: 4px; background: currentColor; opacity: 0.5; }
+.sc-kelvin-stop.is-b { top: 22px; }
+.sc-kelvin-stop::before { content: ''; position: absolute; left: 50%; top: 0; width: 1px; height: 4px; background: currentColor; opacity: 0.5; }
 .sc-kelvin-stop.is-start::before { left: calc(var(--t) * (100cqw - 22px) + 11px); }
 .sc-kelvin-stop.is-end::before { left: auto; right: 11px; }
 .sc-kelvin-stop:hover { color: var(--ui-ink); }
@@ -190,3 +191,9 @@
 @media (prefers-reduced-motion: reduce) {
   .sc-puck, .sc-preset { transition: none; }
 }
+
+/* Render view off: a slim note at the top of the tab (every control below stays usable) */
+.sc-render-off { margin: 8px 10px 2px 12px; padding: 7px 10px 8px; }
+.sc-render-off .pk-sticky-body { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.sc-render-off-text { flex: 1 1 180px; min-width: 0; font-size: 13.5px; line-height: 1.25; }
+.sc-render-off .pk-btn { flex: none; }

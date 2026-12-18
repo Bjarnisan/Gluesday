@@ -18,6 +18,7 @@ import './kit.css';
 export { Icon, ICON_NAMES } from './icons';
 export type { IconName } from './icons';
 export type { EdgeKind, EdgeSet } from './paperGeometry';
+export { Switch, type SwitchProps } from './Switch';
 
 type Children = { children?: React.ReactNode };
 

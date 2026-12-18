@@ -47,6 +47,12 @@ export interface UiState {
   status: string; // status-bar message
   busy: string | null; // global busy message (AI running, saving...)
   showCutLines: boolean; // debug/assist: outline cut paths
+  /**
+   * Render view: the viewport shows the card photographed with the Render tab's lights, room, mood and camera
+   * (true), or the card as made under plain work light (false). Session-only: never stored (every start shows the
+   * render), never part of the project, never in the undo history. Exports always use the full render.
+   */
+  renderOn: boolean;
 }
 
 export interface HistoryEntry {
@@ -104,6 +110,15 @@ function keepExisting(sel: ID[], p: Project): ID[] {
 
 const initialTheme = (typeof localStorage !== 'undefined' && localStorage.getItem('ui-theme')) || 'kraft';
 
+/**
+ * The Render view at start: `?render=0` starts with it off, `?render=1` (or no parameter) on (tests, screenshots).
+ * Read once when the store is created; never read from or written to storage.
+ */
+export function initialRenderOn(search: string | null = typeof location !== 'undefined' ? location.search : null): boolean {
+  if (!search) return true;
+  return new URLSearchParams(search).get('render') !== '0';
+}
+
 export const useStore = create<AppState>((set, get) => ({
   project: createProject(),
   savedName: null,
@@ -125,6 +140,7 @@ export const useStore = create<AppState>((set, get) => ({
     status: 'Ready',
     busy: null,
     showCutLines: false,
+    renderOn: initialRenderOn(),
   },
   past: [],
   future: [],

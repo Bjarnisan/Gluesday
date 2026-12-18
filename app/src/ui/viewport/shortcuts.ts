@@ -1,6 +1,6 @@
 /**
  * Editing keyboard shortcuts (tools, delete, nudge, duplicate, restack, deselect, select all,
- * copy/paste pieces, paste photos, view zoom). Ctrl+N/O/S/Z/Y/E belong to the menus.
+ * copy/paste pieces, paste photos, view zoom, R = Render view). Ctrl+N/O/S/Z/Y/E belong to the menus.
  * Every handler checks `e.defaultPrevented` first, and marks keys it handles, so menus that
  * also listen on window don't double-handle. OWNER: panels/viewport agent.
  */
@@ -9,6 +9,7 @@ import type { Layer } from '../../model/types';
 import { cloneLayer, deleteSelection, duplicateSelection, nudgeSelection, restackSelection } from '../panels/layerOps';
 import { requestTextFocus } from '../panels/toolPrefs';
 import { zoom100, zoomBy, zoomToFit } from './viewActions';
+import { toggleRenderView } from '../menus/actions';
 
 const TOOL_KEYS: Record<string, ToolId> = { v: 'select', h: 'pan', t: 'text', s: 'shape', l: 'lasso', p: 'tape', g: 'glue' };
 
@@ -67,7 +68,8 @@ export function isSpaceActivated(t: EventTarget | null): boolean {
   return role === 'button' || role === 'radio' || role === 'switch' || role === 'checkbox' || role === 'tab' || role === 'menuitem';
 }
 
-const overViewport = () => typeof document !== 'undefined' && !!document.querySelector('.viewport:hover');
+/** The pointer is over the card area (not over its floating controls: the view switch / zoom bar, the menus). */
+const overViewport = () => typeof document !== 'undefined' && !!document.querySelector('.viewport:hover') && !document.querySelector('.viewport .vp-ui:hover');
 
 export function installShortcuts(h: ShortcutHooks): () => void {
   /** Space went to panning (not to the focused control): its keyup is swallowed too. */
@@ -159,7 +161,9 @@ export function installShortcuts(h: ShortcutHooks): () => void {
       nudgeSelection(dx, dy);
       return;
     }
-    if (!formCtl && e.key === 'Enter' && s.selection.length === 1) {
+    // Enter on a focused button / chip / switch presses it (its native activation; e.g. the Render switch with a
+    // lettering piece selected). Delete / Backspace keep deleting there: no button uses them
+    if (!formCtl && e.key === 'Enter' && s.selection.length === 1 && !isSpaceActivated(e.target)) {
       const l = s.project.layers.find((x) => x.id === s.selection[0]);
       if (l?.kind === 'text') {
         e.preventDefault();
@@ -169,6 +173,12 @@ export function installShortcuts(h: ShortcutHooks): () => void {
       return;
     }
     if (e.shiftKey) return;
+    // R: Render view on / off (not while typing, with a dialog open or with Ctrl / Alt / Shift: the returns above)
+    if (e.key.toLowerCase() === 'r' && !e.repeat) {
+      e.preventDefault();
+      toggleRenderView();
+      return;
+    }
     const tool = TOOL_KEYS[e.key.toLowerCase()];
     if (tool) {
       e.preventDefault();

@@ -11,6 +11,7 @@ import { getUiTheme } from '../theme/themes';
 // light modules (store-only dependencies), shared with the keyboard shortcuts and panels
 import * as layerOps from '../panels/layerOps';
 import * as view from '../viewport/viewActions';
+import type { MenuItem } from './NotepadMenu';
 
 const st = () => useStore.getState();
 
@@ -199,6 +200,30 @@ export function zoomPrintSize() {
 
 export function toggleCutLines() {
   st().setUi({ showCutLines: !st().ui.showCutLines });
+}
+
+export const RENDER_VIEW_OFF_STATUS = 'Render view off: plain work light (R turns it back on)';
+export const RENDER_VIEW_ON_STATUS = 'Render view on';
+
+/**
+ * Render view on / off (the viewport Switch, View menu, right-click menu and the R key). Only the viewport changes:
+ * session state (ui.renderOn), no undo step, the project is untouched, and exports always use the full render.
+ */
+export function toggleRenderView() {
+  setRenderView(!st().ui.renderOn);
+}
+
+/** Render view on or off (no-op when it already is). */
+export function setRenderView(on: boolean) {
+  if (st().ui.renderOn === on) return;
+  st().setUi({ renderOn: on, status: on ? RENDER_VIEW_ON_STATUS : RENDER_VIEW_OFF_STATUS });
+}
+
+export const RENDER_VIEW_MENU_HINT = "The card with the Render tab's lights, room and camera. Off: plain work light. Exports always use the full render.";
+
+/** The "Render view" item of the View menu and of the card's right-click menu: checked follows ui.renderOn. */
+export function renderViewMenuItem(renderOn: boolean): MenuItem {
+  return { id: 'render', label: 'Render view', checked: renderOn, accel: 'R', action: toggleRenderView, hint: RENDER_VIEW_MENU_HINT };
 }
 
 // ---------------------------------------------------------------------------

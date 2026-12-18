@@ -119,7 +119,8 @@ export function drawPiecesFlat(
 }
 
 const DEFAULT_LOOK: PieceLook = {
-  cut: { tool: 'scissors', skill: 0.7, marginMm: 0, marginFill: 'paper', fillHoles: false, roughness: 0.2, seed: 7 },
+  // skill is a ladder value (model/skill.ts): .475 = research .7, the pre-ladder preview look
+  cut: { tool: 'scissors', skill: 0.475, marginMm: 0, marginFill: 'paper', fillHoles: false, roughness: 0.2, seed: 7 },
   paper: { type: 'cardstock', tint: null, printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0 },
   glue: { type: 'glue-stick', amount: 0.5, mess: 0, lift: 0 },
 };
