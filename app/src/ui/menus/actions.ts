@@ -230,6 +230,30 @@ export function about() {
   st().openDialog('about');
 }
 
+/** Help → Crash log…: the log viewer (ui/diag). */
+export async function crashLog() {
+  await run(null, 'Crash log', async () => {
+    const diag = await import('../diag');
+    diag.openLogViewer();
+  });
+}
+
+/** Help → Open log folder: the backend opens the folder with the log files (Windows). */
+export async function openLogFolder() {
+  await run(null, 'Open log folder', async () => {
+    const src = await import('../../diag/logSource');
+    const r = await src.openLogFile('folder');
+    if (r.ok) {
+      setStatus('Opened the log folder');
+      return;
+    }
+    const msg = r.message ?? "The log folder couldn't be opened.";
+    setStatus(msg);
+    const [overlays, diag] = await Promise.all([import('../project/overlays'), import('../diag')]);
+    overlays.toast(msg, 'warn', 9000, { label: 'Crash log', onClick: () => diag.openLogViewer() });
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Accelerators (Ctrl combos only; single-key tool shortcuts belong to the panels module)
 // ---------------------------------------------------------------------------

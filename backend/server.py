@@ -2,6 +2,8 @@
 
 AI: segmentation (SAM 2.1 + text prompts), matting (BiRefNet), image generation (SDXL-Lightning / FLUX.2 klein).
 Storage: projects (.gluesday zips; older .xmascard files are still read) and the reference photo library.
+Logs: backend/logs (server.log; app.log, the frontend's log via /api/log; crash.log from faulthandler) and the
+unclean-shutdown marker backend.running, see applog.py.
 Serves app/dist in production.
 
 Run:  backend\\.venv\\Scripts\\python.exe backend\\server.py      (or start.ps1 at the repo root)
@@ -24,8 +26,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ai import config  # noqa: E402  (must be first: sets HF_HOME)
 from ai.config import BACKEND_DIR, DIST_DIR, HOST, MODELS, PORT, REFERENCES_DIR  # noqa: E402
 
-LOG_DIR = BACKEND_DIR / "logs"
-LOG_DIR.mkdir(exist_ok=True)
+LOG_DIR = Path(os.environ.get("CCC_LOG_DIR") or (BACKEND_DIR / "logs"))
+LOG_DIR.mkdir(parents=True, exist_ok=True)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
                     datefmt="%H:%M:%S")
 _fh = logging.handlers.RotatingFileHandler(LOG_DIR / "server.log", maxBytes=2_000_000, backupCount=2,
@@ -35,6 +37,12 @@ logging.getLogger().addHandler(_fh)
 for noisy in ("httpx", "httpcore", "urllib3", "huggingface_hub", "diffusers", "transformers", "accelerate"):
     logging.getLogger(noisy).setLevel(logging.WARNING)
 log = logging.getLogger("ccc.server")
+
+# Before torch & co: a native crash (torch/CUDA segfault, access violation) then leaves a Python traceback of
+# every thread in logs/crash.log, and uncaught exceptions are logged as CRITICAL.
+import applog  # noqa: E402
+
+applog.install_crash_handlers(LOG_DIR)
 
 import torch  # noqa: E402
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile  # noqa: E402
@@ -74,14 +82,19 @@ for _ext, _mt in {".js": "text/javascript", ".mjs": "text/javascript", ".css": "
     mimetypes.add_type(_mt, _ext)
 
 STARTED = time.time()
+CORS_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173", "http://127.0.0.1:4173"]
 app = FastAPI(title="Gluesday backend", version="1.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173",
-                   "http://127.0.0.1:4173"],
+    allow_origins=CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# the app's log file: POST/GET /api/log, POST /api/log/open (registered before the SPA fallback route).
+# Requests that carry an Origin must come from the app itself or the dev server.
+applog.configure(LOG_DIR, CORS_ORIGINS + [f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"])
+app.include_router(applog.router)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -189,7 +202,7 @@ def _health_models() -> dict:
 
 
 @app.get("/api/health")
-def health():
+def health(request: Request):
     return {
         "ok": True,
         "device": "cuda" if torch.cuda.is_available() else "cpu",
@@ -199,6 +212,9 @@ def health():
         "warmup": dict(WARMUP),
         "uptime_s": round(time.time() - STARTED),
         "version": app.version,
+        # the backend that ran before this one stopped without a clean shutdown: {at (ms), at_text, started,
+        # pid, reason, crash_log_tail}, else null. The crash.log tail only for the app itself (not another site)
+        "previous_crash": applog.previous_crash_for(request),
     }
 
 
@@ -522,8 +538,10 @@ def _startup() -> None:
 
 @contextlib.asynccontextmanager
 async def _lifespan(_app: FastAPI):
+    applog.startup()  # first: reports a previous backend that crashed, writes logs/backend.running
     _startup()
     yield
+    applog.shutdown()  # clean shutdown only (not on a crash or a kill): removes logs/backend.running
 
 
 app.router.lifespan_context = _lifespan

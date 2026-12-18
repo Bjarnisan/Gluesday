@@ -2,8 +2,11 @@
  * App shell layout. Regions are owned by different modules; keep this file thin.
  *   MenuBar (ui/menus)  |  Toolbar (ui/panels) | Viewport (ui/viewport) | RightPanel (ui/panels)  |  StatusBar
  *   Dialogs switch on ui.dialog.
+ * Each region sits in its own error boundary (ui/diag/RegionBoundary): a region that crashes shows a
+ * "came unglued" patch while the rest keeps working. The whole app is under the top-level boundary
+ * in main.tsx.
  */
-import { useStore } from '../state/store';
+import { useStore, type DialogId } from '../state/store';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { MenuBar } from './menus/MenuBar';
 import { StatusBar } from './menus/StatusBar';
@@ -17,7 +20,9 @@ import { CuttingMat } from './ai/CuttingMat';
 import { GenerateDialog } from './ai/GenerateDialog';
 import { OpenProjectDialog } from './project/OpenProjectDialog';
 import { ReferenceLibraryDialog } from './references/ReferenceLibrary';
+import { RegionBoundary } from './diag/RegionBoundary';
 import { useProjectLifecycle } from '../project/lifecycle';
+import { CrashProbe } from '../diag/crashProbe';
 import './app.css';
 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
@@ -26,8 +31,7 @@ function ProjectLifecycle() {
   return null;
 }
 
-function Dialogs() {
-  const dialog = useStore((s) => s.ui.dialog);
+function DialogSwitch({ dialog }: { dialog: DialogId }) {
   switch (dialog) {
     case 'new-project':
       return <NewProjectDialog />;
@@ -48,6 +52,15 @@ function Dialogs() {
   }
 }
 
+function Dialogs() {
+  const dialog = useStore((s) => s.ui.dialog);
+  return (
+    <RegionBoundary region={`dialog (${dialog ?? 'none'})`} kind="dialog" resetKey={dialog} onClose={() => useStore.getState().closeDialog()}>
+      <DialogSwitch dialog={dialog} />
+    </RegionBoundary>
+  );
+}
+
 export function App() {
   return (
     <ThemeProvider>
@@ -55,9 +68,17 @@ export function App() {
       <div className="app">
         <MenuBar />
         <div className="app-main">
-          <Toolbar />
-          <Viewport />
-          <RightPanel />
+          <RegionBoundary region="toolbar" kind="toolbar">
+            <Toolbar />
+          </RegionBoundary>
+          <RegionBoundary region="card view" kind="viewport">
+            <Viewport />
+          </RegionBoundary>
+          <RegionBoundary region="right panel" kind="panel">
+            <RightPanel />
+            {/* DEV crash test: __gluesdayDiag.crash('region') (never armed in production) */}
+            <CrashProbe kind="region" />
+          </RegionBoundary>
         </div>
         <StatusBar />
         <Dialogs />

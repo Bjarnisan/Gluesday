@@ -47,6 +47,9 @@
   font: 16px var(--ui-font);
   max-width: min(760px, 92vw);
   animation: pp-drop-in 0.35s cubic-bezier(0.2, 1.4, 0.5, 1) both;
+  /* note paper is light in every theme: keep plain buttons ([Discard]) dark in the dark themes */
+  --ui-ink: var(--ui-note-ink);
+  --ui-ink-soft: color-mix(in srgb, var(--ui-note-ink) 74%, var(--ui-note));
 }
 .pp-restore-text { display: flex; flex-direction: column; line-height: 1.25; }
 .pp-restore-text strong { font: 20px var(--ui-font-title); }
@@ -74,6 +77,11 @@
 .pp-toast::before { content: ''; position: absolute; left: 7px; top: 9px; bottom: 9px; width: 4px; background: var(--pp-toast-mark, #1f6b3a); opacity: 0.85; }
 .pp-toast-warn { --pp-toast-mark: #c98a12; }
 .pp-toast-error { --pp-toast-mark: #8a1c1c; }
+/* a toast with a button ([View log]): text and button side by side */
+.pp-toast-has-action { display: flex; align-items: center; gap: 14px; padding-right: 10px; }
+.pp-toast-has-action .pp-toast-text { flex: 1; min-width: 0; }
+/* the toast is light paper in every theme: a light chip too (dark themes have dark chips) */
+.pp-toast-action { flex: none; --ui-chip: #f1e6cc; }
 @keyframes pp-toast-in { from { opacity: 0; transform: translateY(14px) rotate(var(--r, 0deg)); } }
 
 /* ---------- open project dialog ---------- */

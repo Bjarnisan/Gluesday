@@ -12,6 +12,7 @@
  */
 import { putAsset, type MaskData } from '../assets/assetStore';
 import type { AssetMeta, ID } from '../model/types';
+import { log } from '../diag/log';
 
 export const API_BASE = '/api';
 export const AI_OFFLINE_MESSAGE = "The AI helper isn't running — start it with start.bat";
@@ -88,6 +89,22 @@ export interface CallOptions {
 // Transport
 // ---------------------------------------------------------------------------
 
+/** AI request failures go to the log (not cancellations; not the polled health check). */
+function logFailure(what: string, path: string, e: unknown): void {
+  try {
+    if (path === '/health') return;
+    if (!(e instanceof AiError)) {
+      log.warn('ai', `${what} failed: ${errorMessage(e)}`, { path });
+      return;
+    }
+    if (e.kind === 'aborted') return;
+    const quiet = e.kind === 'offline' || e.kind === 'unavailable' || e.kind === 'bad-request';
+    (quiet ? log.info : log.warn)('ai', `${what} failed (${e.kind}${e.status ? ` ${e.status}` : ''}): ${e.message}`, { path, detail: e.detail ? e.detail.slice(0, 300) : undefined });
+  } catch {
+    /* logging never changes the outcome */
+  }
+}
+
 function formatDetail(raw: string): string {
   if (!raw) return '';
   try {
@@ -151,6 +168,9 @@ async function call<T>(what: string, path: string, init: RequestInit, opts: Call
       if (timedOut || ext?.aborted) return fail(e);
       throw new AiError('bad-response', `${what}: the AI helper sent an unexpected answer.`);
     }
+  } catch (e) {
+    logFailure(what, path, e);
+    throw e;
   } finally {
     if (timer) clearTimeout(timer);
     ext?.removeEventListener('abort', onAbort);

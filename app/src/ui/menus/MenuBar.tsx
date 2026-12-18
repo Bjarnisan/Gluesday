@@ -115,6 +115,9 @@ function useMenuItems(id: string): MenuItem[] {
       return [
         { id: 'refs', label: 'Reference library', icon: 'book', action: A.openReferences, description: 'Photos of real cuts, glue and paper' },
         { id: 'about', label: 'How to & about', icon: 'help', action: A.about },
+        { id: 'sep', label: '', separator: true },
+        { id: 'crashlog', label: 'Crash log…', icon: 'file', action: () => void A.crashLog(), description: 'What happened, so a crash can be fixed' },
+        { id: 'logfolder', label: 'Open log folder', icon: 'open', action: () => void A.openLogFolder(), hint: 'Shows the log files on this computer' },
       ];
   }
   return [];

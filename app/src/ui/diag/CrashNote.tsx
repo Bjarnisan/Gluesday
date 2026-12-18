@@ -1,0 +1,292 @@
+/**
+ * The crash note on the next start (crash-safe autosave brief, section D), hosted by DiagHost:
+ *
+ *   step 1  "Gluesday closed unexpectedly": restore the card / the earlier copy / start fresh
+ *           (keeps the autosave) / throw the autosave away (confirmed) / open the saved card again;
+ *           the crash-loop version when it closed again soon after restoring.
+ *   step 2  "Do you want to view the log file? It shows what happened, so the crash can be fixed."
+ *           (+ the AI helper's crash, when it stopped too); alone in a corner when only the AI
+ *           helper crashed.
+ *
+ * A torn notepad sheet with tape, centred on a scrim (role="alertdialog"); focus starts on the
+ * primary button and stays inside; Esc = the safe choice ("Start fresh" keeps the autosave /
+ * "Not now").
+ */
+import { useEffect, useId, useRef, useState } from 'react';
+import { Button, CutoutTitle, Icon } from '../kit';
+import { PrintSheet } from '../project/paper';
+import type { EdgeSet } from '../kit';
+import { ASK_LOG_QUESTION, ASK_LOG_WHERE, ASK_LOG_WHERE_SERVER, ASK_LOG_WHY, BACKEND_CRASH_TEXT, crashNoteCopy, quoted } from './text';
+import type { AskViewLogOptions, CrashNoteChoice, CrashNoteInfo, ViewLogChoice } from './types';
+import { useDiagEscape } from './escape';
+
+/** Perforated top (torn off a notepad), a torn bottom. */
+const NOTE_EDGES: EdgeSet = ['perforated', 'cut', 'torn', 'cut'];
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * The paper card + scrim. `modal`: centred on a scrim, takes the focus and keeps it inside (Tab
+ * wraps); else a corner note that leaves the focus alone. Esc calls onEscape when `escape` is on.
+ */
+function NoteFrame(props: {
+  modal: boolean;
+  seed: string;
+  labelledBy: string;
+  describedBy?: string;
+  escape: boolean;
+  onEscape: () => void;
+  className?: string;
+  testId: string;
+  children: React.ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (props.modal) {
+      const first = el?.querySelector<HTMLElement>('.pk-btn-primary') ?? el?.querySelector<HTMLElement>(FOCUSABLE);
+      first?.focus({ preventScroll: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useDiagEscape(() => {
+    if (!props.escape) return false;
+    // a corner note only answers Esc when it has the focus (it must not eat the app's Esc)
+    if (!props.modal && !box.current?.contains(document.activeElement)) return false;
+    props.onEscape();
+    return true;
+  });
+  const trap = (e: React.KeyboardEvent) => {
+    if (!props.modal || e.key !== 'Tab') return;
+    const items = [...(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((x) => x.offsetParent !== null);
+    if (!items.length) return;
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (e.shiftKey && i <= 0) {
+      e.preventDefault();
+      items[items.length - 1].focus();
+    } else if (!e.shiftKey && i === items.length - 1) {
+      e.preventDefault();
+      items[0].focus();
+    }
+  };
+  const card = (
+    <div
+      ref={box}
+      className={`dg-note pp-sheeted ${props.className ?? ''}`}
+      role="alertdialog"
+      aria-modal={props.modal}
+      aria-labelledby={props.labelledBy}
+      aria-describedby={props.describedBy}
+      data-testid={props.testId}
+      onKeyDown={trap}
+    >
+      <PrintSheet seed={props.seed} color="var(--ui-note)" edges={NOTE_EDGES} tape="corners" curl />
+      {props.children}
+    </div>
+  );
+  return props.modal ? <div className="dg-scrim">{card}</div> : <div className="dg-corner">{card}</div>;
+}
+
+// ---------------------------------------------------------------------------
+// Step 1
+// ---------------------------------------------------------------------------
+
+export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashNoteChoice) => void }) {
+  const { info } = props;
+  const uid = useId();
+  // "Throw the autosave away?" is asked inside the note (focus and Esc stay with the note)
+  const [confirming, setConfirming] = useState(false);
+  const discardLink = useRef<HTMLButtonElement>(null);
+  const keepBtn = useRef<HTMLSpanElement>(null);
+  const copy = crashNoteCopy(info);
+  const busy = confirming;
+  const done = (c: CrashNoteChoice) => !busy && props.onAnswer(c);
+  const keep = () => {
+    setConfirming(false);
+    // back to where the user was
+    requestAnimationFrame(() => discardLink.current?.focus({ preventScroll: true }));
+  };
+  useEffect(() => {
+    if (confirming) keepBtn.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  }, [confirming]);
+  if (confirming) {
+    return (
+      <NoteFrame modal seed={`crash-note-${copy.variant}`} labelledBy={`${uid}-ct`} describedBy={`${uid}-cd`} escape onEscape={keep} className={`dg-crash dg-crash-${copy.variant} dg-crash-confirm`} testId="crash-note">
+        <div className="dg-note-head">
+          <Icon name="warning" className="dg-note-icon" />
+          <h2 id={`${uid}-ct`} className="dg-note-question">
+            Throw the autosave away?
+          </h2>
+        </div>
+        <p id={`${uid}-cd`} className="dg-note-text">
+          The autosaved {quoted(info.card?.name ?? info.earlier?.name ?? 'card')}
+          {info.card && info.earlier ? ' and its earlier copy' : ''} will be deleted. This can't be undone.
+        </p>
+        <div className="dg-note-actions">
+          <span ref={keepBtn} className="dg-keep">
+            <Button variant="primary" onClick={keep}>
+              Keep it
+            </Button>
+          </span>
+          <Button variant="danger" onClick={() => props.onAnswer('discard')}>
+            Throw it away
+          </Button>
+        </div>
+      </NoteFrame>
+    );
+  }
+
+  let actions: React.ReactNode;
+  switch (copy.variant) {
+    case 'loop':
+      actions = (
+        <>
+          <Button variant="primary" icon="refresh" onClick={() => done('restore')} disabled={busy}>
+            Restore anyway
+          </Button>
+          {info.earlier && (
+            <Button icon="undo" onClick={() => done('restore-earlier')} disabled={busy} title={copy.earlierLabel}>
+              Restore the earlier copy
+            </Button>
+          )}
+          <Button variant="plain" onClick={() => done('fresh')} disabled={busy}>
+            Start fresh (keep the autosave)
+          </Button>
+        </>
+      );
+      break;
+    case 'card':
+      actions = (
+        <>
+          <Button variant="primary" icon="refresh" onClick={() => done('restore')} disabled={busy}>
+            Restore my card
+          </Button>
+          <Button variant="plain" onClick={() => done('fresh')} disabled={busy} title="Your autosave is kept: you can still restore it next time">
+            Start fresh
+          </Button>
+        </>
+      );
+      break;
+    case 'saved':
+      actions = (
+        <>
+          <Button variant="primary" icon="open" onClick={() => done('reopen-saved')} disabled={busy}>
+            Open {quoted(info.savedCard ?? 'card')} again
+          </Button>
+          <Button variant="plain" onClick={() => done('fresh')} disabled={busy}>
+            Start fresh
+          </Button>
+        </>
+      );
+      break;
+    default:
+      actions = (
+        <>
+          <Button variant="primary" icon="refresh" onClick={() => done('restore-earlier')} disabled={busy}>
+            {copy.earlierLabel || 'Restore the earlier copy'}
+          </Button>
+          <Button variant="plain" onClick={() => done('fresh')} disabled={busy}>
+            Start fresh
+          </Button>
+        </>
+      );
+  }
+  const showEarlierLink = copy.variant === 'card' && !!info.earlier;
+  const canDiscard = !!info.card || (copy.variant === 'earlier' && !!info.earlier);
+  return (
+    <NoteFrame modal seed={`crash-note-${copy.variant}`} labelledBy={`${uid}-t`} describedBy={`${uid}-d`} escape={!busy} onEscape={() => done('fresh')} className={`dg-crash dg-crash-${copy.variant}`} testId="crash-note">
+      <div className="dg-note-head">
+        <Icon name="torn" className="dg-note-icon" />
+        <h2 id={`${uid}-t`} className="dg-note-title" aria-label={copy.title}>
+          <CutoutTitle text={copy.title} variant="strip" seed={copy.variant === 'loop' ? 7 : 3} />
+        </h2>
+      </div>
+      <p id={`${uid}-d`} className="dg-note-text">
+        {copy.text}
+      </p>
+      <div className="dg-note-actions">{actions}</div>
+      {(showEarlierLink || canDiscard) && (
+        <div className="dg-note-links">
+          {showEarlierLink && (
+            <button type="button" className="dg-link" onClick={() => done('restore-earlier')} disabled={busy}>
+              {copy.earlierLabel}
+            </button>
+          )}
+          {canDiscard && (
+            <button ref={discardLink} type="button" className="dg-link dg-link-quiet" onClick={() => setConfirming(true)}>
+              Throw the autosave away
+            </button>
+          )}
+        </div>
+      )}
+    </NoteFrame>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Step 2 (and the AI helper's crash)
+// ---------------------------------------------------------------------------
+
+export function AskLogCard(props: { opts: AskViewLogOptions; onAnswer: (c: ViewLogChoice) => void }) {
+  const { opts } = props;
+  const uid = useId();
+  const app = opts.appCrash;
+  const backend = !!opts.backendCrash;
+  return (
+    <NoteFrame
+      modal={app}
+      seed={app ? 'ask-log-note' : 'ai-helper-note'}
+      labelledBy={`${uid}-t`}
+      describedBy={`${uid}-d`}
+      escape
+      onEscape={() => props.onAnswer(null)}
+      className={app ? 'dg-ask' : 'dg-ask dg-ask-corner'}
+      testId={app ? 'ask-log' : 'ai-helper-crash'}
+    >
+      {app ? (
+        <>
+          <div className="dg-note-head">
+            <Icon name="file" className="dg-note-icon" />
+            <h2 id={`${uid}-t`} className="dg-note-question">
+              {ASK_LOG_QUESTION}
+            </h2>
+          </div>
+          <p id={`${uid}-d`} className="dg-note-text">
+            {ASK_LOG_WHY}
+          </p>
+          {backend && (
+            <p className="dg-note-text dg-note-also">
+              <Icon name="warning" /> {BACKEND_CRASH_TEXT}
+            </p>
+          )}
+        </>
+      ) : (
+        <div className="dg-note-head">
+          <Icon name="warning" className="dg-note-icon" />
+          <p id={`${uid}-t`} className="dg-note-text dg-note-strong">
+            {BACKEND_CRASH_TEXT}
+          </p>
+          <span id={`${uid}-d`} hidden>
+            {ASK_LOG_WHY}
+          </span>
+        </div>
+      )}
+      <div className="dg-note-actions">
+        {app && (
+          <Button variant="primary" icon="file" onClick={() => props.onAnswer('app')}>
+            View log
+          </Button>
+        )}
+        {backend && (
+          <Button variant={app ? 'chip' : 'primary'} icon={app ? undefined : 'file'} onClick={() => props.onAnswer('server')}>
+            View its log
+          </Button>
+        )}
+        <Button variant="plain" onClick={() => props.onAnswer(null)}>
+          Not now
+        </Button>
+      </div>
+      <p className="dg-note-small">{app ? ASK_LOG_WHERE : ASK_LOG_WHERE_SERVER}</p>
+    </NoteFrame>
+  );
+}
