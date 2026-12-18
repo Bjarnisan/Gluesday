@@ -8,6 +8,7 @@ import { paintLine, traceContours, unionRect, type Pt, type Rect } from '../../.
 import type { DirtyRect, MatDoc } from './MatDoc';
 import type { CutPreview } from './cutPreview';
 import { drawCuttingMat } from './matBackground';
+import { wheelPixels, wheelZoomFactor } from '../../viewport/wheelZoom';
 
 export type MatTool = 'ai' | 'brush' | 'eraser' | 'lasso' | 'wand' | 'pan';
 export type TintId = 'blue' | 'magenta' | 'yellow' | 'dim';
@@ -565,7 +566,7 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const [sx, sy] = local(e);
-      if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) zoomAt(Math.pow(1.0018, -e.deltaY * (e.deltaMode === 1 ? 30 : 1)), sx, sy);
+      if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) zoomAt(wheelZoomFactor(wheelPixels(e).dy, e.ctrlKey), sx, sy);
       else {
         autoFit.current = false;
         view.current.ox -= e.deltaX;

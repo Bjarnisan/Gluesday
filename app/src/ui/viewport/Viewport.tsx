@@ -21,7 +21,8 @@ import { importPhotos } from '../../project/io';
 import { openCuttingMat } from '../ai/actions';
 import { Overlay, selectionFrame, type Preview } from './Overlay';
 import { hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
-import { fitKey, registerViewportElement, zoomBy, zoomToFit } from './viewActions';
+import { cancelSmoothZoom, fitKey, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
+import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
 import { ViewControls } from './ViewControls';
@@ -192,11 +193,14 @@ export function Viewport() {
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      let dy = e.deltaY;
-      if (e.deltaMode === 1) dy *= 16;
-      else if (e.deltaMode === 2) dy *= 400;
-      dy = Math.max(-300, Math.min(300, dy));
-      zoomBy(Math.pow(1.0015, -dy * (e.ctrlKey ? 3 : 1)), e.clientX - r.left, e.clientY - r.top);
+      const { dx, dy } = wheelPixels(e);
+      if (isSidewaysWheel(dx, dy)) {
+        // a sideways wheel (or Shift + wheel) pans
+        const u = st().ui;
+        st().setUi({ panX: u.panX - dx });
+        return;
+      }
+      zoomSmoothBy(wheelZoomFactor(dy, e.ctrlKey), e.clientX - r.left, e.clientY - r.top);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -257,6 +261,7 @@ export function Viewport() {
 
   // ---- gestures ----------------------------------------------------------------------------
   const begin = (g: Gesture) => {
+    if (g.kind === 'pan') cancelSmoothZoom(); // dragging the view takes over from a wheel glide
     gesture.current = g;
     setActive(g.kind);
   };

@@ -95,10 +95,10 @@ export function isLogViewerOpen(): boolean {
 
 /**
  * "Something went wrong (it's in the log)." with [View log] (a project toast). The caller rate-limits
- * it (diag/install: at most one per 60 s). The technical message is the toast's tooltip.
+ * it (diag/install: at most one per 60 s). The technical message sits under it, in a smaller line, and in the tooltip.
  */
 export function showErrorToast(opts: { message: string }): void {
-  toast(ERROR_TOAST_TEXT, 'error', 12_000, { label: 'View log', onClick: () => openLogViewer({}) }, { title: opts.message });
+  toast(ERROR_TOAST_TEXT, 'error', 12_000, { label: 'View log', onClick: () => openLogViewer({}) }, { title: opts.message, detail: opts.message });
 }
 
 // ---------------------------------------------------------------------------

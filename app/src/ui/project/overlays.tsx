@@ -50,7 +50,7 @@ export interface ToastAction {
   label: string;
   onClick: () => void;
 }
-type ToastOverlay = { id: number; kind: 'toast'; text: string; tone: 'ok' | 'warn' | 'error'; ms: number; action?: ToastAction; title?: string };
+type ToastOverlay = { id: number; kind: 'toast'; text: string; tone: 'ok' | 'warn' | 'error'; ms: number; action?: ToastAction; title?: string; detail?: string };
 type Overlay = PromptOverlay | ConfirmOverlay | RestoreOverlay | ToastOverlay;
 type NewOverlay = Overlay extends infer O ? (O extends Overlay ? Omit<O, 'id'> : never) : never;
 
@@ -106,10 +106,11 @@ export function showRestoreNote(info: { name: string; savedAt: number; layers: n
 
 /**
  * A little paper label, bottom right. `action` adds a button (e.g. [View log]); a toast stays while
- * the pointer or the keyboard focus is on it. Returns a function that takes it away early.
+ * the pointer or the keyboard focus is on it. detail is a second, smaller line that is always shown (an error's own text).
+ * Returns a function that takes it away early.
  */
-export function toast(text: string, tone: 'ok' | 'warn' | 'error' = 'ok', ms = tone === 'ok' ? 2600 : 6000, action?: ToastAction, opts: { title?: string } = {}): () => void {
-  const id = push({ kind: 'toast', text, tone, ms, action, title: opts.title });
+export function toast(text: string, tone: 'ok' | 'warn' | 'error' = 'ok', ms = tone === 'ok' ? 2600 : 6000, action?: ToastAction, opts: { title?: string; detail?: string } = {}): () => void {
+  const id = push({ kind: 'toast', text, tone, ms, action, title: opts.title, detail: opts.detail });
   return () => remove(id);
 }
 
@@ -171,7 +172,10 @@ function ToastItem({ t, i }: { t: ToastOverlay; i: number }) {
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && hold(false)}
     >
       <PrintSheet seed={`toast-${t.id}`} color={t.tone === 'warn' ? 'var(--ui-note)' : t.tone === 'error' ? '#f4d6cf' : PRINT_PAPER} />
-      <span className="pp-toast-text">{t.text}</span>
+      <span className="pp-toast-text">
+        {t.text}
+        {t.detail && <span className="pp-toast-detail">{t.detail}</span>}
+      </span>
       {t.action && (
         <Button
           size="sm"
