@@ -143,7 +143,8 @@ function BackgroundSection(props: { project: Project }) {
         options={[{ value: 'clean', label: 'Clean (straight trimmed)' }, ...CUT_TOOLS.map((t) => ({ value: t.id, label: t.name, hint: t.description }))]}
         onChange={(v) => set((b) => void (b.edge = v), 'Card edge')}
       />
-      <Slider label="Wrinkles" value={bg.paper.wrinkle} min={0} max={1} step={0.01} onChange={(v) => set((b) => void (b.paper.wrinkle = v), 'Card wrinkles', 'wrinkle')} />
+      {/* messy left, neat right (like Skill): shows 1 - wrinkle */}
+      <Slider label="Flatness" value={1 - bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Crumpled', 'Flat']} hint="Crumples and handling creases in the card: Flat has none" onChange={(v) => set((b) => void (b.paper.wrinkle = 1 - v), 'Card flatness', 'wrinkle')} />
       <Slider label="Age" value={bg.paper.aging} min={0} max={1} step={0.01} onChange={(v) => set((b) => void (b.paper.aging = v), 'Card age', 'aging')} />
     </Section>
   );
