@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "title": "Scissors v2 calibration targets and baselines (all tools, Daycare .. God-like)",
+  "created": "2026-12-18",
+  "design": "scissors v2 final design, sections 3, 7, 9, 10 (design notes, not in repo)",
+  "sources": {
+    "M": "measured on real (ground-truth) plain-paper cut photos and scans with the refs scripts (margin.py, events.py, cutlib.py); never on renders",
+    "N": "research notes (references/01-scissors-cuts/NOTES.md and the hand-precision verification report)",
+    "C": "contact-design contract value (cut/scale.ts mirrors: grossCount, grossHalfBandMm, minFeatureMm, overcutSpec)",
+    "E": "estimate, no data; revisit when real references exist",
+    "P": "printadjust laser workstream value"
+  },
+  "ladder": {
+    "points": [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1],
+    "names": ["Daycare", ".125", "Kindergarten", ".375", "Weekend crafter", ".625", "Master paper artist", ".875", "God-like"],
+    "conversion": "r = ladderToResearch(s) (knots 0:0, .25:.25, .5:.75, .75:1, 1:1); h = beyondHumanScale(s) (1 up to Master, 0 at God-like); ps = beyondPhysicsScale(s) (1 up to Master, .75 at God-like). model/skill.ts.",
+    "measuredOn": "ornament 60 mm at m 2.5 (6 seeds) unless a row names another fixture; fixtures in app/src/cut/__tests__/gateFixtures.ts"
+  },
+  "sharedCurve": {
+    "note": "precision of the same person at each level; scissors = reference (k = 1). Deviation from the tool's intended line, excluding discrete mistakes and gross spans. Gross per 100 mm on a 350 mm outline (grossCount x h).",
+    "columns": ["ladder", "devRmsMm", "devP95Mm", "grossPer100", "scissorsMinRadiusMm", "scissorsDAutoMm", "mitredShare"],
+    "rows": [
+      [0, 1.45, 3.5, 5, 13.5, null, [0.15, 0.35]],
+      [0.125, 1.15, 2.8, 3.9, 11.5, null, [0.2, 0.4]],
+      [0.25, 0.9, 2.2, 2.75, 9.5, 20, [0.25, 0.45]],
+      [0.375, 0.45, 1.0, 0.5, 5.5, 12, [0.5, 0.7]],
+      [0.5, 0.21, 0.45, 0.2, 3.9, 8, [0.8, 1]],
+      [0.625, 0.13, 0.27, 0.11, 3.1, 6, [0.9, 1]],
+      [0.75, 0.076, 0.16, 0.02, 2.25, 4, [0.97, 1]],
+      [0.875, 0.038, 0.08, 0.01, 2.0, 3.5, [1, 1]],
+      [1, 0.02, 0.05, 0, 1.69, 3, [1, 1]]
+    ],
+    "anchors": {
+      "Weekend crafter": "[M] adult margins sd .17-.28 mm on printed letters; adult straight cuts median about .1 mm RMS (range .034-.31)",
+      "Master": "[M] expert high-pass residual .043 mm",
+      "low end": "[N] tables and the report's half-bands [C/E]"
+    }
+  },
+  "toolFactors": {
+    "scissors": { "kDev": 1, "kGross": 1, "against": "plan rings", "source": "reference" },
+    "knife": { "kDev": 0.8, "kGross": 1, "against": "region rings", "source": "E; contract knife band .67-.8x scissors at r <= .5 [C]; experts cut a 1 mm tunnel [M]" },
+    "pinking": { "kDev": 1.3, "kGross": 1, "against": "low-pass tooth-tip envelope", "source": "E" },
+    "deckle": { "kDev": 1.3, "kGross": 1, "against": "low-pass tooth-tip envelope", "source": "E" },
+    "folded": { "kDev": 2, "kGross": 0.7, "against": "fold plan polygon", "source": "E" },
+    "burned": { "kDev": 3, "kGross": 1.5, "against": "low-pass (sigma .5 mm) edge", "source": "E" },
+    "torn": { "kDev": 4, "kGross": 1.5, "against": "low-pass (sigma .5 mm) edge", "source": "E" },
+    "laser": { "kDev": null, "kGross": 0, "against": "subject + m - kerf/2", "source": "P (setup table)" },
+    "gate": "G14: dev RMS / k_dev within [.65, 1.5] x curve at Daycare, Kindergarten, Weekend crafter, Master; gross / k_gross within the curve's Poisson 95 % band (6 seeds)",
+    "evenness": "local roughness p95 (5 mm windows of the sigma 1 mm high-pass RMS) and blotchiness (CV): Daycare >= 2.5x Master, Kindergarten >= 2x Master, God-like <= .5x Master (torn, burned <= .8x)"
+  },
+  "scissorsReference": {
+    "note": "design section 10.2 (G10). [lo, hi] per ladder point; null = not gated. Six seeds.",
+    "rows": {
+      "devRmsMm": { "bands": [[0.9, 2.2], [0.75, 1.8], [0.6, 1.4], [0.3, 0.7], [0.15, 0.33], [0.09, 0.2], [0.05, 0.12], [0.025, 0.07], [0, 0.02]], "source": "shared curve" },
+      "p95OverRms": { "bands": [[1.6, 2.8], [1.6, 2.8], [1.6, 2.8], [1.6, 2.8], [1.6, 2.8], [1.6, 2.8], [1.6, 2.8], [1.6, 2.8], null], "source": "consistency" },
+      "highPassMm": { "bands": [null, null, null, null, [0.05, 0.2], [0.03, 0.12], [0.025, 0.07], [0.012, 0.04], [0, 0.012]], "source": "M expert .043" },
+      "marginCv": { "bands": [[0.35, 1.2], [0.3, 1.0], [0.2, 0.7], [0.1, 0.3], [0.05, 0.15], [0.03, 0.1], [0.015, 0.06], [0.008, 0.035], [0, 0.01]], "source": "E from the curve; M adult sd" },
+      "marginAcfHalfMm": { "bands": [[6, 25], [5, 22], [5, 18], [3.5, 12], [2.3, 7.4], [2.5, 8], [3, 10], null, null], "source": "M adult 2.3-7.4" },
+      "tightThirdRatio": { "fixture": "ellipse 60 x 30 mm, m 0", "bands": [null, null, null, [1.2, 4], [1.3, 3.6], [1.2, 3], [1.1, 2.5], null, null], "source": "M 1.5-3.6" },
+      "notchFollow": { "fixture": "tree 80 mm, m 1.5", "bands": [[0, 0.35], [0, 0.4], [0, 0.5], [0.5, 0.85], [0.85, 1], [0.9, 1], [0.95, 1], [0.96, 1], [0.97, 1]], "source": "N" },
+      "discFacetsPerCircle": { "fixture": "disc R20, m 0", "bands": [[8, 13], [8, 15], [9, 17], [13, 30], null, null, null, null, null], "source": "M 8-13" },
+      "discFacetOverR": { "fixture": "disc R20, m 0", "bands": [[0.48, 0.87], [0.42, 0.8], [0.36, 0.7], null, null, null, null, null, null], "source": "M .52-.86" },
+      "discSagittaOverLen": { "fixture": "disc R20, m 0", "bands": [[0.02, 0.08], [0.02, 0.075], [0.015, 0.07], null, null, null, null, null, null], "source": "M .03-.07" },
+      "jointTurnP90Deg": { "bands": [[25, 50], [22, 46], [20, 42], [10, 28], [4, 14], [3, 12], [2, 10], null, null], "source": "E (theta_turn + join sigma)" },
+      "kinksPer100": { "bands": [[5, 14], [4, 13], [4, 12], [2, 7], [0.5, 3], [0.4, 2.8], [0.3, 2.5], [0, 1.3], [0, 0]], "source": "M expert 1.4" },
+      "tagsPer100": { "bands": [[1.5, 4.5], [1.2, 3.5], [0.8, 2.5], [0.25, 0.9], [0.05, 0.7], [0, 0.35], [0, 0.15], [0, 0.08], [0, 0]], "source": "M older kid .6, adult .1-.7" },
+      "bitesPer100": { "bands": [[2, 7], [1.6, 6], [1.2, 4.5], [0.3, 1.2], [0.2, 1.2], [0, 0.6], [0, 0.15], [0, 0.08], [0, 0]], "source": "M older kid .8, adult 1.0-1.1 (with chews, printer paper)" },
+      "chopShare": { "fixture": "40 mm squares", "bands": [[0.25, 0.5], [0.2, 0.42], [0.15, 0.35], [0.08, 0.25], [0, 0.1], [0, 0.05], [0, 0.03], [0, 0.015], [0, 0]], "source": "M .25" },
+      "chopChordMm": { "bands": [[2, 4], [1.8, 3.5], [1.4, 3], [0.9, 2.1], [0.4, 1.3], null, null, null, null], "source": "M 1.6-2.7" },
+      "chopAsymDeg": { "bands": [[15, 28], [15, 28], [15, 28], [8, 20], [4, 12], null, null, null, null], "source": "M 17-26" },
+      "concaveOvercutShare": { "bands": [[0.45, 0.75], [0.4, 0.68], [0.35, 0.6], [0.22, 0.5], [0.1, 0.3], [0.06, 0.2], [0, 0.1], [0, 0.05], [0, 0]], "source": "M .5 / .2-.25" },
+      "overcutLengthMm": { "bands": [[2, 8], [2, 7], [2, 6], [0.8, 3], [0.2, 1.2], [0, 0.8], [0, 0.5], [0, 0.5], "none"], "source": "N" },
+      "accidentalSlitsPerM": { "bands": [[3, 5], [2.5, 4], [2, 3.5], [0.4, 1.2], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], "source": "N" },
+      "grossPer100At350mm": { "bands": [[3, 10], [2.5, 8], [1.5, 6], [0.2, 1.2], [0.05, 0.5], [0, 0.3], [0, 0.1], [0, 0.05], [0, 0]], "source": "C (>= .5 h_b, 6-seed aggregate)" },
+      "mitredShareConvex": { "bands": [[0.15, 0.35], [0.2, 0.4], [0.25, 0.45], [0.5, 0.7], [0.8, 1], [0.9, 1], [0.97, 1], [1, 1], [1, 1]], "source": "E" },
+      "smoothRoundArcShare": { "bands": [[0, 0.1], [0, 0.1], [0, 0.1], [0, 0.05], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], "source": "machine tell" },
+      "chewPer100Printer": { "bands": [[1, null], [0.7, null], [0.4, null], null, [0, 0.3], null, [0, 0.05], null, [0, 0]], "source": "E (section 2.2)" }
+    },
+    "lowLevel": {
+      "discR20MedianMarginMm": { "levels": [0, 0.125, 0.25], "band": [0, 1.2] },
+      "discR20MarginP05Mm": { "levels": [0, 0.125, 0.25], "band": [-1.8, null] },
+      "tree80BridgedFlapsMm": { "levels": [0, 0.125, 0.25], "bands": [[5, 15], [4, 14], [3, 12]], "source": "N 5-15" }
+    }
+  },
+  "holes": {
+    "card": "120 x 80 mm, circular holes D = 2.5, 3.5, 4.6, 6.9, 9.2, 13.8, 23, 32 mm; designed (exact outline) and traced (mask)",
+    "smallestCut": {
+      "columns": ["ladder", "auto designed", "auto traced (x1.3)", "Cut out traced"],
+      "rows": [[0, null, null, 6.9], [0.125, null, null, 6.9], [0.25, 23, 32, 4.6], [0.375, 13.8, 23, 3.5], [0.5, 9.2, 13.8, 0], [0.625, 6.9, 9.2, 0], [0.75, 4.6, 6.9, 0], [1, 3.5, 4.6, 0]]
+    },
+    "DAutoMm": { "values": [null, null, 20, 12, 8, 6, 4, 3], "levels": [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 1], "source": "C holeMm x ps; traced needs 1.3x" },
+    "techniqueShares": { "columns": ["pierce", "slit", "fold"], "levels": [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 1], "rows": [[0, 0.9, 0.1], [0, 0.9, 0.1], [0, 0.8, 0.2], [0.25, 0.45, 0.3], [0.8, 0.05, 0.15], [0.9, 0, 0.1], [0.97, 0, 0.03], [1, 0, 0]], "tolerance": 0.15, "minHoles": 40, "source": "E" },
+    "other": ["'Cut out' on the designed card cuts every hole at every level; 'Leave' cuts none", "every slit hole has an access slit with both ends within .1 mm of the executed rings; every fold hole has a crease", "hole facet-length CV >= .2 on holes with D < 2 Rmin", "holes keep >= 60 % of their planned area (>= 85 % at Weekend crafter and above)", "cut.test R25 disc with a 24 mm hole at ladder .8 'auto': 1 hole"]
+  },
+  "lettering": {
+    "scope": "fonts whose default cut is 'Cut out' (snip-block, kinder-wobble, ...); not ransom ('auto'), not the burned and torn fonts",
+    "subjects": ["MERRY XMAS", "ABDOPQR"],
+    "capMm": [8, 12, 16, 20],
+    "required": ["every counter open", "counter area >= 60 % (>= 85 % at Weekend crafter and above)", "counters >= 5 facets", "no piece lost or welded", "max slit, step, tag or overcut <= .5 x local stroke", "no ring-ring overlap", "access slits hairline", "8 mm E notches open at Weekend crafter and above", "letter bowls within .35 mm at Master and God-like", "Kindergarten L grows < .45 x stroke"]
+  },
+  "otherTools": {
+    "knife": { "godLike": { "devMeanMm": 0.02, "devP95Mm": 0.05 }, "master": { "devMeanMm": 0.08, "devP95Mm": 0.2, "highPassMinMm": 0.02, "overcutP": 0.15, "overcutMaxMm": 0.35 }, "source": "E/C" },
+    "torn": { "godLike": { "devMeanMm": 0.1, "devP95Mm": 0.25 }, "master": { "devMeanMm": 0.3, "devP95Mm": 0.8 }, "source": "E" },
+    "burned": { "godLike": { "devMeanMm": 0.08, "devP95Mm": 0.2, "blotchinessVsMaster": 0.8 }, "master": { "devMeanMm": 0.25, "devP95Mm": 0.6, "bitesPer100Max": 0.2 }, "source": "E" },
+    "folded": { "godLike": { "polygonWithinMm": 0.1, "creaseStraightMm": 0.02, "dogEarLegCv": 0.1 }, "master": { "polygonWithinMm": 0.25, "creaseStraightMm": 0.1, "dogEarLegCv": 0.2 }, "source": "E" },
+    "pinkingDeckle": { "godLike": { "periodCv": 0.01, "phaseErrorPeriods": 0.05, "envelopeMarginCv": 0.02 }, "master": { "periodCv": 0.03, "phaseErrorPeriods": 0.1, "envelopeMarginCv": 0.05 }, "source": "N skilled users within .2-.5 mm" },
+    "laser": {
+      "columns": ["ladder", "kerfMm", "registrationMm", "incompletePer100", "secondPassShare", "webMinMm"],
+      "rows": [[0, 0.42, 2.5, 1.5, 0.6, 0.5], [0.125, 0.386, 1.8, 1.15, 0.46, 0.463], [0.25, 0.352, 1.23, 0.84, 0.34, 0.425], [0.375, 0.285, 0.47, 0.38, 0.15, 0.35], [0.5, 0.217, 0.107, 0.09, 0.04, 0.275], [0.625, 0.184, 0.044, 0.02, 0.01, 0.238], [0.75, 0.15, 0.03, 0, 0, 0.2], [0.875, 0.131, 0.026, 0, 0, 0.175], [1, 0.112, 0.022, 0, 0, 0.15]],
+      "godLike": { "devMeanMm": 0.03, "devMaxMm": 0.1 },
+      "source": "P"
+    }
+  },
+  "blindRealSet": {
+    "note": "real plain-paper hand cuts for the blind geometry test (scripts/cut-blind.mjs). Only manifest entries with realism_use ground-truth and capture photo or scan are used (the script re-checks). px/mm from the research measurements (refs scripts); polarity = piece darker or brighter than the background (auto = from the border). Add crops here to reach 20-30 real tiles.",
+    "items": [
+      { "file": "11-cutout-lettering/hand-cut__freehand-scissor-letters-orange-paper__flickr.jpg", "roi": [570, 320, 735, 510], "pxPerMm": 1.5, "polarity": "auto", "who": "adult", "tool": "scissors", "maxPieces": 1 },
+      { "file": "01-scissors-cuts/2026-12-holes-and-outlines/folded-cut__four-snowflakes-example__commons.jpg", "pxPerMm": 5.4, "polarity": "auto", "who": "adult", "tool": "scissors", "maxPieces": 4 },
+      { "file": "01-scissors-cuts/2026-12-holes-and-outlines/silhouette__andersen-fantasy-cut-melchior__commons.jpg", "pxPerMm": 3.2, "polarity": "auto", "who": "expert", "tool": "scissors", "maxPieces": 2 },
+      { "file": "01-scissors-cuts/2026-12-holes-and-outlines/expert-holes__duttenhofer-rabenteller__commons.jpg", "pxPerMm": 22.8, "polarity": "dark", "who": "expert", "tool": "scissors", "maxPieces": 1 },
+      { "file": "01-scissors-cuts/silhouette__edouart-children-dog-bird__met.jpg", "pxPerMm": 12.0, "polarity": "dark", "who": "expert", "tool": "scissors", "maxPieces": 3 },
+      { "file": "12-christmas-paper-crafts/snowflake__ragged-kid-cut__flickr.jpg", "pxPerMm": 3.3, "polarity": "bright", "who": "young child", "tool": "scissors", "maxPieces": 1 },
+      { "file": "01-scissors-cuts/skilled-cut__matisse-nudo-blu-iii__commons.jpg", "pxPerMm": 2.1, "polarity": "auto", "who": "expert", "tool": "scissors", "maxPieces": 5 },
+      { "file": "01-scissors-cuts/2026-12-holes-and-outlines/silhouette__andersen-oriental-palace-holes__commons.jpg", "pxPerMm": 7.2, "polarity": "bright", "who": "expert", "tool": "scissors", "maxPieces": 1 },
+      { "file": "01-scissors-cuts/kid-cut__preschool-cutting-img4488__flickr.jpg", "pxPerMm": 4, "polarity": "auto", "who": "young child", "tool": "scissors", "maxPieces": 6 }
+    ]
+  },
+  "performance": {
+    "gates": {
+      "tree170ScissorsMs": "<= 1.3 x old (old research .05 = 50 ms, research 1 = 91 ms; node, perf.test tree)",
+      "planStageMs": 4,
+      "holeDetectionMs": 2,
+      "localHoleGridMsPerHole": 0.2,
+      "merryXmas20mmMs": 120,
+      "lowResPreviewMs": 400,
+      "photoSnowflakeCutOutMs": "<= 1.3 x old at Kindergarten and Master"
+    },
+    "baselines": {
+      "note": "verify step 0, 2026-12-18, on the code as it was before any Scissors v2 change (a frozen copy taken 4:15 PM; the browser numbers marked 2:35 PM were taken by the research phase on the dev server before any change). The machine was shared with other agents, so node numbers vary by up to 2x between runs: compare like with like.",
+      "nodeTree170ScissorsMs": {
+        "researchSkill": { "0.05": [48, 50, 92], "0.5": [67], "0.75": [63, 88], "1": [74, 91, 104] },
+        "runs": "best of 3 (4:15 PM), perf.test run (2:35 PM), median of 5 under load (4:29 PM)"
+      },
+      "nodeTree170AllToolsMs4pm": {
+        "scissors": { "0.05": 48, "0.75": 63, "1": 74 },
+        "knife": { "0.05": 105, "0.75": 87, "1": 91 },
+        "torn": { "0.05": 73, "0.75": 80, "1": 88 },
+        "burned": { "0.05": 138, "0.75": 133, "1": 124 },
+        "folded": { "0.05": 43, "0.75": 52, "1": 66 },
+        "pinking": { "0.05": 83, "0.75": 73, "1": 84 },
+        "deckle": { "0.05": 204, "0.75": 158, "1": 151 },
+        "laser": { "0.05": 110, "0.75": 163, "1": 120 }
+      },
+      "nodeCutOutMs": {
+        "note": "median of 5, scissors, ladder converted to the research value the old code took",
+        "photoSnowflake": { "Kindergarten": 25.1, "Master": 37.9 },
+        "holeCardTraced": { "Kindergarten": 30.9, "Master": 41.9 },
+        "holeCardDesigned": { "Kindergarten": 26.0, "Master": 34.8 }
+      },
+      "nodeMerryXmasSnipBlockMs": { "note": "9 letters, all cut, Weekend crafter (research .75)", "8": 13.2, "12": 18.1, "16": 24.6, "20": 33.4 },
+      "browserMs2pm35": {
+        "note": "Edge headless, dev server, median of 7, research skills, m 2.5 (letters m 0)",
+        "tree": { "0.05": 20.3, "0.5": 27.9, "1": 71.1 },
+        "ornament": { "0.05": 23, "0.5": 25.7, "1": 32.4 },
+        "photo": { "0.05": 29.1, "0.5": 37, "1": 58.6 },
+        "star": { "0.05": 17.2, "0.5": 20.9, "1": 21.8 },
+        "snowflake": { "0.05": 23.8, "0.5": 29.9, "1": 48.7 },
+        "merryXmas8": { "0.05": 12, "0.5": 10.4, "1": 25.6 },
+        "merryXmas12": { "0.05": 13.4, "0.5": 14.5, "1": 46 },
+        "merryXmas16": { "0.05": 18.4, "0.5": 20.6, "1": 66 },
+        "merryXmas20": { "0.05": 23.5, "0.5": 29.6, "1": 91.9 }
+      },
+      "browserCutOutMs4pm": {
+        "note": "Edge headless, frozen copy served on a second port, median of 7, LADDER values converted to research for the old code",
+        "photoSnowflakeCutOut": { "0.05": 35, "0.25": 24, "0.5": 39.3, "0.75": 38.7, "1": 38.1 },
+        "holeCardTracedCutOut": { "0.05": 30.3, "0.25": 32.6, "0.5": 52.9, "0.75": 41.3, "1": 42.6 },
+        "holeCardDesignedCutOut": { "0.05": 27.7, "0.25": 29.8, "0.5": 46, "0.75": 45.3, "1": 45 },
+        "holeCardTracedAuto": { "0.05": 29.3, "0.25": 50.8, "0.5": 59, "0.75": 55, "1": 54.8 },
+        "ornament60": { "0.05": 11.2, "0.25": 11.1, "0.5": 17.7, "0.75": 45.1, "1": 46 },
+        "tree80": { "0.05": 16.4, "0.25": 16.1, "0.5": 28.3, "0.75": 27.6, "1": 26.6 }
+      }
+    }
+  }
+}

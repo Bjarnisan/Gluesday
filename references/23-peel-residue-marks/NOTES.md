@@ -47,7 +47,7 @@ Sources and licences (only CC0, CC BY, CC BY-SA and public domain were accepted;
     - each Commons licence, author and categories were read from the API;
     - there are no duplicates by URL, photo id or hash in any other folder, 01-22.
   - **Licences:** every licence matched its source. One author and licence label was corrected: `stamp-hinge__hinge-remnant-on-stamp-back` is a PD-ineligible scan by Stan Shebs, not an anonymous release.
-  - **Removed (3), now in the session scratchpad `markdesign/refs-verify/removed/`:**
+  - **Removed (3), now kept outside the repo:**
     - `photo-corner-ghost__album-mount-corner-outlines-and-dents`: the corner lines are through-cut corner slits of a slit mount, with pencil guide marks, not pressure dents. The holder records the sheet as a page of notes, so it shows no removal mark.
     - `sticker-tear__damaged-street-sticker-face-torn`: the main subject is a third party's character artwork, which the photo licence cannot cover. The photo is also blurry and repeats another image here.
     - `glue-dots__clear-glue-dot-domes-on-chipboard`: it carries a visible watermark for a website other than the uploader's own. It also shows no mark.

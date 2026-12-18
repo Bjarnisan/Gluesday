@@ -2,7 +2,7 @@
 
 Strand B synthesis (role synth-render), 2026-12-18. This builds on `RENDERING.md` and does not repeat it. Where this file
 disagrees with `RENDERING.md`, this file wins; section 2 lists every correction. The companion implementation spec is
-`scratchpad/mechresearch/final/insights_render.md` (REQ ids R-01 ... R-25 match section 5 here).
+the render insights notes (outside the repo) (REQ ids R-01 ... R-25 match section 5 here).
 
 Critic review, 2026-12-18: citations and derived numbers were spot-checked against the sources and re-derived. Fixes are
 marked "critic" in the text (R-01 umbra formula, R-07 tap, R-10 double count, falloff azimuth, Ukishima unit, gate
