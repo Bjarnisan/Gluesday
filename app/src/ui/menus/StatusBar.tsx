@@ -1,17 +1,18 @@
 /**
  * Status bar: a paper strip along the bottom with the status message / busy spinner, the card
- * style, the AI server indicator (polls /api/health every 10 s) and zoom. OWNER: UI theme agent.
+ * style, the AI server indicator and zoom. The AI indicator reads the shared, polled AI status
+ * (ai/status.ts via useAiStatus: fast polling while the helper is down or warming its models up,
+ * slow once it is ready) and says "AI warming up" while the models load. OWNER: UI theme agent.
  */
-import { useEffect } from 'react';
 import { useStore } from '../../state/store';
 import { getStyle } from '../../model/styles';
+import { isWarming } from '../../ai/status';
+import { useAiStatus } from '../ai/useAiStatus';
 import { Icon, PaperSheet, Spinner } from '../kit';
 import { useUiTheme } from '../theme/useUiTheme';
-import { aiSummary, listModels, useAiHealth, useMenuUi } from './menuStore';
+import { aiSummary, listModels, useMenuUi } from './menuStore';
 import * as A from './actions';
 import './menus.css';
-
-const POLL_MS = 10_000;
 
 export function StatusBar() {
   const theme = useUiTheme();
@@ -21,22 +22,12 @@ export function StatusBar() {
   const styleId = useStore((s) => s.project.styleId);
   const layers = useStore((s) => s.project.layers.length);
   const sel = useStore((s) => s.selection.length);
-  const health = useAiHealth((s) => s.health);
-  const ai = aiSummary(health);
+  const aiStatus = useAiStatus();
+  // undefined = not known yet, null = offline (the shapes aiSummary / the tooltip expect)
+  const health = aiStatus.state === 'online' ? aiStatus.health : aiStatus.state === 'offline' ? null : undefined;
+  const warming = isWarming(health);
+  const ai = warming ? { level: 'partial' as const, text: 'AI warming up…' } : aiSummary(health);
   const style = getStyle(styleId);
-
-  useEffect(() => {
-    const refresh = () => {
-      if (document.visibilityState === 'visible') void useAiHealth.getState().refresh();
-    };
-    refresh();
-    const t = window.setInterval(refresh, POLL_MS);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      window.clearInterval(t);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-  }, []);
 
   const models = listModels(health);
   const aiTip =
@@ -44,7 +35,12 @@ export function StatusBar() {
       ? 'Checking the local AI server…'
       : health === null
         ? 'The local AI server is not running.\nStart it with start.bat — click for details.'
-        : [`Device: ${health.gpu ?? health.device}`, ...models.map(([k, m]) => `${k}: ${m.available ? (m.loaded ? 'loaded' : 'ready') : 'not available'} (${m.name})`), 'Click for details'].join('\n');
+        : [
+            ...(warming ? ['The AI helper is loading its models (cut-out and matting): ready in a moment'] : []),
+            `Device: ${health.gpu ?? health.device}`,
+            ...models.map(([k, m]) => `${k}: ${m.available ? (m.loaded ? 'loaded' : 'ready') : 'not available'} (${m.name})`),
+            'Click for details',
+          ].join('\n');
 
   return (
     <div className="statusbar pk-statusbar" role="status" aria-live="polite">

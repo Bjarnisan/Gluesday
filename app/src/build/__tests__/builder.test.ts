@@ -30,6 +30,27 @@ describe('buildKey', () => {
     expect(buildKey({ ...p, lighting: { ...p.lighting, elevationDeg: 10, intensity: 0.2 } }, text)).toBe(buildKey(p, text));
   });
 
+  it('the render environment (extra lights, room, mood, paper look) never rebuilds pieces: only the main azimuth bucket counts', () => {
+    const p = createProject({ dpi: 60 }); // the default style has a rig with extra lights
+    const text = createTextLayer(p, 'NOEL');
+    const shape = createShapeLayer(p, 'star');
+    const rig = p.lighting.rig!;
+    expect(rig).toBeDefined();
+    const changed: Project = {
+      ...p,
+      lighting: {
+        ...p.lighting,
+        warmth: -0.4,
+        ambient: 0.9,
+        rig: { ...rig, fills: rig.fills.map((f) => ({ ...f, azimuthDeg: (f.azimuthDeg + 90) % 360, kelvin: 7000, on: !f.on })), environmentId: 'snowy-daylight', grade: -0.3, exposureEv: 0.5, unevenness: 1, key: { ...rig.key, kelvin: 6000, distanceMm: 500 } },
+      },
+      finish: { ...p.finish, paperTexture: 2, handling: 1, mode: 'scan' },
+    };
+    for (const l of [text, shape]) expect(buildKey(changed, l)).toBe(buildKey(p, l));
+    // no rig at all (old card) gives the same keys too
+    expect(buildKey({ ...p, lighting: { ...p.lighting, rig: undefined } }, text)).toBe(buildKey(p, text));
+  });
+
   it('ignores placement but not scale buckets', () => {
     const { p, shape } = setup();
     const moved = { ...shape, transform: { ...shape.transform, x: 5, y: -3, rotation: 1 }, name: 'x', opacity: 0.5 };

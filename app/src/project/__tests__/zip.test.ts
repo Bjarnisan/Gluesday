@@ -177,6 +177,40 @@ describe('project zip', () => {
     expect(warnings.length).toBe(2);
   });
 
+  it('render environment: old files stay classic, new files keep their rig, junk rigs are repaired', () => {
+    // (a) a file from before scenes (no rig, no handling / paper texture) with a style that has a rig
+    const old = sampleProject() as unknown as Record<string, unknown>;
+    old.styleId = 'diorama';
+    old.lighting = { azimuthDeg: 125, elevationDeg: 45, intensity: 1, ambient: 0.35, warmth: 0.15, softness: 0.5 };
+    old.finish = { mode: 'photo', vignette: 0.3, grain: 0.12, showSurface: false };
+    const a = unpackProject(zipSync({ 'project.json': strToU8(JSON.stringify(old)) })).project;
+    expect(a.lighting.rig).toBeUndefined();
+    expect(a.lighting).toEqual(old.lighting);
+    expect(a.finish.handling).toBe(0);
+    expect(a.finish.paperTexture).toBe(1);
+
+    // (b) a round trip keeps an edited rig exactly
+    const p = sampleProject();
+    expect(p.lighting.rig).toBeDefined();
+    p.lighting.rig!.environmentId = 'snowy-daylight';
+    p.lighting.rig!.fills[0].kelvin = 3100;
+    p.lighting.rig!.grade = 0.35;
+    p.finish = { ...p.finish, handling: 0.7, paperTexture: 1.6 };
+    const b = unpackProject(packProject(p, []));
+    expect(b.project.lighting).toEqual(p.lighting);
+    expect(b.project.finish).toEqual(p.finish);
+
+    // junk inside a stored rig: clamped / replaced, with warnings
+    const junk = JSON.parse(JSON.stringify(p));
+    junk.lighting.rig.environmentId = 'moon';
+    junk.lighting.rig.grade = 40;
+    const warnings: string[] = [];
+    const c = normalizeProject(junk, warnings);
+    expect(c.lighting.rig!.environmentId).toBe('plain');
+    expect(c.lighting.rig!.grade).toBe(1);
+    expect(warnings.some((w) => /room/i.test(w))).toBe(true);
+  });
+
   it('collects referenced asset ids', () => {
     const p = sampleProject();
     p.background.imageAssetId = 'bg';

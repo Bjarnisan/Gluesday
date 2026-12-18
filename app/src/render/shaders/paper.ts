@@ -9,15 +9,25 @@ import { CRUMPLE_CELLS } from './common';
 
 export const PAPER_UNIFORMS = /* glsl */ `
 uniform sampler2D u_paperTex;   // 1024^2 tileable: R tooth, G fibres, B flecks, A cold-press cells (mipmapped)
-uniform sampler2D u_crumple;    // 1024^2 tileable crumple network (slope.xy, crease line), CRUMPLE_CELLS per tile
+uniform sampler2D u_crumple;    // 1024^2 tileable crumple network (slope.xy, crease line), CRUMPLE_CELLS per tile;
+                                // A: the back-side text page (BP_TILE mm per tile, backPrintT)
 const float CRUMPLE_CELLS = ${CRUMPLE_CELLS.toFixed(1)};
 uniform vec3 u_base;            // paper surface colour (sRGB)
 uniform vec3 u_coreC;           // core colour revealed at cuts (sRGB)
 uniform vec3 u_backC;           // back side colour (sRGB)
-uniform float u_thick, u_gloss, u_rough, u_fibScale, u_transl, u_showThr, u_inkAbs;
+uniform float u_thick, u_gloss, u_rough, u_fibScale, u_showThr, u_inkAbs;
+uniform float u_Tw, u_dyeP, u_sssMm, u_sssWrap, u_edgeGlow, u_glueT;   // sheet optics (Renderer sheetOptics, LIGHTS)
 uniform float u_tearFiber, u_tearCore, u_cockle, u_stiff, u_metal, u_sparkle;
 uniform vec4 u_surfH;           // bump amplitudes (mm): tooth, fibres, flecks, cells
-uniform vec4 u_surfA;           // albedo: formation, fibre contrast, fleck darkness, large mottle
+uniform vec4 u_surfHd;          // relief seen by DIFFUSE light: u_surfH x the sheet's lateral-diffusion MTF
+uniform vec4 u_surfA;           // albedo: formation density (KM), light inclusions, dark inclusions, large mottle (x strength)
+uniform vec4 u_surfA2;          // tooth density (KM, x strength), white formation (x strength), gloss mottle, peel slope RMS
+uniform sampler2D u_paperTex2;  // 1024^2 tileable formation: R flocs, G mottle, BA coating peel slope (mipmapped)
+uniform float u_formMm;         // floc size (mm); u_paperTex2 tile = 8 x u_formMm
+uniform vec2 u_grainV;          // machine (grain) direction in piece mm space (unit)
+uniform vec3 u_pattern;         // sheet pattern: id (0 none, 1 laid, 2 ribbed, 3 linen, 4 wire), pitch mm, slope RMS
+uniform vec4 u_patShape;        // its ridge sets (util.ts PATTERN_SHAPE): amplitude x, y; frequency x, y (x 2 pi / pitch)
+uniform vec4 u_patWarp;         // ridge wobble: amplitude x, y (rad); frequency (1/mm) along y / along x
 uniform vec3 u_fibTint;         // linear multiplier of fibre colour
 uniform vec3 u_fleckTint;       // linear multiplier of flecks
 uniform float u_crinkle;        // small facet crinkle (foil, tissue)
@@ -38,19 +48,31 @@ uniform vec3 u_cam;      // camera position in mm (canvas mm x,y; height z)
 
 /** Needs NOISE, COLOR, PAPER_UNIFORMS. */
 export const PAPER_SURFACE = /* glsl */ `
-struct PSurf { vec2 g; float h; float fib; float fleck; float tooth; float cell; };
+// means of the baked inclusion fields as paperSurf reads them (max of two taps). Re-measure after
+// changing BAKE_FS (measured E[max(a, 0.85 b)] at mip 0-3: G 0.059-0.056, B 0.015; ~1.8 x the means)
+const float FIBL_MEAN = 0.058;
+const float FIBD_MEAN = 0.015;
 
-float surfH(vec4 t) {
-  return dot(t - vec4(0.5, 0.0, 0.0, 0.5), u_surfH);
-}
+// g: relief slope (specular + diffuse), gd: relief slope that diffuse light sees (lateral transport
+// low-pass), h: height, fibL / fibD: light / dark inclusions, tooth: felted fibre bundles 0..1,
+// cell: cold-press cells, q: grain-space mm (x along the machine direction)
+struct PSurf { vec2 g; vec2 gd; float h; float fibL; float fibD; float tooth; float cell; vec2 q; };
+
+float surfH(vec4 t) { return dot(t - vec4(0.5, 0.0, 0.0, 0.5), u_surfH); }
+float surfHd(vec4 t) { return dot(t - vec4(0.5, 0.0, 0.0, 0.5), u_surfHd); }
+/** Piece mm -> grain space (x along the machine direction u_grainV), and grain-space vectors back. */
+vec2 grainQ(vec2 v) { return vec2(dot(v, u_grainV), dot(v, vec2(-u_grainV.y, u_grainV.x))); }
+vec2 grainToPmm(vec2 v) { return v.x * u_grainV + v.y * vec2(-u_grainV.y, u_grainV.x); }
 
 PSurf paperSurf(vec2 pmm, float pixMm) {
   PSurf s;
+  vec2 q = grainQ(pmm);
+  s.q = q;
   float tile = u_fibScale * 48.0;
   float tile2 = tile * 0.77;
-  mat2 R2 = mat2(0.7986, 0.6018, -0.6018, 0.7986);
-  vec2 uv1 = pmm / tile;
-  vec2 uv2 = R2 * pmm / tile2 + vec2(0.31, 0.57);
+  mat2 R2 = mat2(0.9945, 0.1045, -0.1045, 0.9945);   // 6 deg: both taps keep the fibres along the grain
+  vec2 uv1 = q / tile;
+  vec2 uv2 = R2 * q / tile2 + vec2(0.31, 0.57);
   float d = max(pixMm, tile / 1024.0);
   vec2 g1 = vec2(pixMm / tile, 0.0), g1y = vec2(0.0, pixMm / tile);
   vec2 g2 = vec2(pixMm / tile2, 0.0), g2y = vec2(0.0, pixMm / tile2);
@@ -64,12 +86,74 @@ PSurf paperSurf(vec2 pmm, float pixMm) {
   float hx = surfH(ax) + surfH(bx) * 0.8;
   float hy = surfH(ay) + surfH(by) * 0.8;
   s.h = h0;
-  s.g = vec2(hx - h0, hy - h0) / d;
-  s.fib = clamp(max(a0.g, b0.g * 0.85), 0.0, 1.0);
-  s.fleck = max(a0.b, b0.b);
+  s.g = grainToPmm(vec2(hx - h0, hy - h0) / d);
+  float d0 = surfHd(a0) + surfHd(b0) * 0.8;          // same 6 taps: 6 extra dot4, no new taps
+  float dx = surfHd(ax) + surfHd(bx) * 0.8;
+  float dy = surfHd(ay) + surfHd(by) * 0.8;
+  s.gd = grainToPmm(vec2(dx - d0, dy - d0) / d);     // relief that diffuse light sees (lateral transport low-pass)
+  s.fibL = clamp(max(a0.g, b0.g * 0.85), 0.0, 1.0);
+  s.fibD = clamp(max(a0.b, b0.b * 0.85), 0.0, 1.0);
   s.tooth = clamp((a0.r + b0.r - 1.0) * 1.4 + 0.5, 0.0, 1.0);
   s.cell = 0.5 * (a0.a + b0.a);
   return s;
+}
+
+/**
+ * Formation / mottle / coating peel from u_paperTex2 (tile 8 x u_formMm), two taps: the second
+ * smaller (0.61) and turned 6 deg so the tiles never line up; the first is domain-warped by a third,
+ * coarse tap (3.7 x the tile) so its lattice does not repeat either. q = grain-space mm.
+ * f: formation 0..1 (mean 0.5, SD ~0.18; high = floc), m: mottle 0..1 (raw),
+ * peel: coating slope (unit RMS per component, piece-mm frame), peelVis: resolved fraction of the peel.
+ */
+struct PForm { float f; float m; vec2 peel; float peelVis; };
+PForm paperForm(vec2 q, float pixMm) {
+  PForm r;
+  float tile = u_formMm * 8.0;
+  float tile2 = tile * 0.61;
+  mat2 R6 = mat2(0.9945, 0.1045, -0.1045, 0.9945);
+  vec4 B = textureGrad(u_paperTex2, R6 * q / tile2 + vec2(0.43, 0.19), vec2(pixMm / tile2, 0.0), vec2(0.0, pixMm / tile2));
+  // the main tap is domain-warped by the same texture 3.7x larger (flocs ~15 mm apart, displaced
+  // ~+-3 mm): its 8 x formMm lattice no longer repeats across a card (critic paper-H)
+  float gw = max(pixMm, u_formMm) / (tile * 3.7);   // (a floc of the warp field: smooth)
+  vec2 wq = textureGrad(u_paperTex2, q / (tile * 3.7) + vec2(0.31, 0.77), vec2(gw, 0.0), vec2(0.0, gw)).rg;
+  vec4 A = textureGrad(u_paperTex2, q / tile + (wq - 0.5) * 0.55, vec2(pixMm / tile, 0.0), vec2(0.0, pixMm / tile));
+  // two independent fields: re-normalise the blend to the baked contrast
+  r.f = 0.5 + ((A.r - 0.5) * 0.62 + (B.r - 0.5) * 0.38) * 1.375;
+  r.m = A.g * 0.65 + B.g * 0.35;
+  vec2 pq = (A.ba + B.ba - 1.0) * 5.657;      // (v-0.5)*8 per tap, /sqrt(2): unit RMS
+  r.peel = grainToPmm(pq);
+  // the finest peel wavelength (formMm/4) is gone below ~2 px: its slope variance moves to roughness
+  r.peelVis = 1.0 - smoothstep(0.06, 0.25, pixMm / u_formMm);
+  return r;
+}
+
+/** Kubelka-Munk: reflectance after scaling the sheet's K/S by k (more dye / fibre per area). Stable form. */
+vec3 kmScale(vec3 R, float k) {
+  R = clamp(R, 1e-3, 0.999);
+  vec3 ks = (1.0 - R) * (1.0 - R) / (2.0 * R) * k;
+  return 1.0 / (1.0 + ks + sqrt(ks * ks + 2.0 * ks));
+}
+
+/**
+ * Analytic sheet patterns in grain space q (mm), unit RMS slope (scaled by u_pattern.z): 1 laid
+ * (laid lines across the grain + chain lines along it every 25 mm), 2 ribbed (ribs along the grain),
+ * 3 linen (two crossed, wavering rib sets), 4 wire (twill diamond of the forming wire).
+ * Fades out before the pitch aliases (< ~3 px). Returns (h mm per unit slope, dh/dq.x, dh/dq.y).
+ */
+vec3 paperPattern(vec2 q, float pixMm) {
+  // every kind is two cosine ridge sets, across q.x and q.y, described by uniforms (one short code
+  // path compiles much faster than four branches; util.ts PATTERN_SHAPE). Laid adds chain lines
+  // along the grain every 25 mm.
+  float P = u_pattern.y;
+  float w = 6.2831853 / P;
+  float A = 1.41421 / w;                      // sine amplitude (mm) for unit RMS slope
+  vec2 fr = w * u_patShape.zw;
+  vec2 ph = fr * q + u_patWarp.xy * sin(vec2(u_patWarp.z * q.y, u_patWarp.w * q.x + 2.1));
+  vec3 r = vec3(A * dot(u_patShape.xy, cos(ph)), -A * u_patShape.xy * fr * sin(ph)) * smoothstep(2.0, 4.0, P / pixMm);
+  float cy = (fract(q.y / 25.0 + 0.5) - 0.5) * 25.0;        // mm from the chain line
+  float cw = 0.35;
+  float g = exp(-cy * cy / (cw * cw)) * smoothstep(1.0, 2.5, cw / pixMm) * step(u_pattern.x, 1.5);
+  return r + vec3(-0.5 * cw * g, 0.0, cy / cw * g);
 }
 
 /**
@@ -84,9 +168,10 @@ vec3 crumple(vec2 pmm, float cellMm, float amt, float pixMm, float ang) {
   vec2 uv = R * pmm * s;
   vec4 t = textureGrad(u_crumple, uv, R * vec2(pixMm * s, 0.0), R * vec2(0.0, pixMm * s));
   vec2 slope = transpose(R) * (t.xy * 2.0 - 1.0) * amt;
-  // gentle undulation between creases (foil keeps crisp planar facets instead: soft undulation in
-  // a mirror reads as camouflage blotches)
-  slope += vnoised(pmm / (cellMm * 1.7) + 3.3).yz * amt * 0.6 * (1.0 - 0.85 * u_metal);
+  // gentle undulation between creases. Foil facets are flatter, but not mirror-flat: each one sweeps
+  // across part of the room, so dark facets are gradients, not one flat value (critic paper-M:
+  // nearly planar facets left a flat dark plateau over ~45 % of a foil piece)
+  slope += vnoised(pmm / (cellMm * 1.7) + 3.3).yz * amt * 0.6 * (1.0 - 0.5 * u_metal);
   return vec3(slope, t.z * 2.0 - 1.0);
 }
 
@@ -120,8 +205,9 @@ vec3 cockleHD(vec2 pmm, float wet) {
     float rid = 1.0 - abs(sg);
     vec2 drid = -sign(sg) * 2.0 * r.yz * rs;
     float m = smoothstep(0.45, 0.7, a.x * 0.5 + c.x * 0.5) * 0.35 * rk;
-    h += (smoothstep(0.82, 0.98, rid) - 0.1) * m;
-    g += dsmooth(0.82, 0.98, rid) * drid * m;
+    // (a broad crest, not a crease line: critic regress-F3)
+    h += (smoothstep(0.6, 0.98, rid) - 0.1) * m;
+    g += dsmooth(0.6, 0.98, rid) * drid * m;
   }
   return vec3(h, g);
 }
@@ -135,9 +221,9 @@ float foxing(vec2 pmm) {
   return s * (0.45 + 0.55 * w.z);
 }
 
-vec3 applyAging(vec3 col, vec2 pmm, float e, float aging) {
+/** n: slow 0..1 noise (~10 mm; the caller passes the formation mottle pf.m: no extra noise taps). */
+vec3 applyAging(vec3 col, vec2 pmm, float e, float aging, float n) {
   if (aging <= 0.001) return col;
-  float n = fbm3(pmm / 11.0 + 2.3);
   float edgeAge = exp(-max(e, 0.0) / (2.0 + 6.0 * n));
   float yel = aging * (0.3 + 0.7 * edgeAge) * (0.55 + 0.9 * n);
   col = mix(col, col * vec3(1.0, 0.78, 0.48), clamp(yel * 0.85, 0.0, 0.92));
@@ -150,36 +236,30 @@ vec3 applyAging(vec3 col, vec2 pmm, float e, float aging) {
   return col;
 }
 
-/** What's printed on the back side, as transmittance (linear). kind 1 = text columns, 2 = magazine page. */
+/**
+ * What's printed on the back side, as transmittance (linear). kind 1 = text columns, 2 = magazine page.
+ * The text is a baked page of glyph-like letters (words, gaps, ragged paragraph ends, a headline per
+ * column; shaders/finish.ts CRUMPLE_BAKE_FS writes it into the crumple texture's alpha, BP_TILE mm per
+ * tile), seen mirrored from the back; pixMm also carries the scatter blur of the sheet (mip filtered).
+ * One texture tap instead of the old procedural bars (critic paper-D; much cheaper to compile).
+ */
+const float BP_TILE = 96.0;
 vec3 backPrintT(vec2 pmm, float pixMm, int kind) {
   vec2 p = mat2(0.9986, 0.0523, -0.0523, 0.9986) * vec2(-pmm.x, pmm.y) + vec2(37.0, 11.0);
-  float colW = kind == 2 ? 52.0 : 44.0, gut = 4.0;
-  float cx = mod(p.x, colW + gut);
-  float colIdx = floor(p.x / (colW + gut));
-  float soft = max(0.28, pixMm);
-  float inCol = smoothstep(0.0, soft, cx) * (1.0 - smoothstep(colW - soft, colW, cx));
-  float lineH = kind == 2 ? 3.6 : 3.2;
-  float row = floor(p.y / lineH);
-  float fy = p.y - row * lineH;
-  float band = smoothstep(0.75, 0.75 + soft, fy) * (1.0 - smoothstep(2.15, 2.15 + soft, fy));
-  float wn = vnoise(vec2(p.x / 2.4, row * 7.3 + colIdx * 13.0));
-  float word = smoothstep(0.28, 0.34, wn);
-  float rowLen = hash12(vec2(row, colIdx + 3.0));
-  word *= 1.0 - step(0.86, rowLen) * step(colW * (0.25 + 0.6 * fract(rowLen * 7.0)), cx);
-  float strokes = mix(0.5 + 0.5 * sin(p.x * 14.96 + 3.0 * vnoise(vec2(p.x * 2.0, row))), 0.62, smoothstep(0.06, 0.14, pixMm));
-  // headline blocks
-  float blockRow = floor(p.y / 70.0);
-  float head = step(0.7, hash12(vec2(colIdx, blockRow + 5.0))) * (1.0 - step(9.0, p.y - blockRow * 70.0));
-  float txt = inCol * band * word * strokes * (1.0 - head);
-  float hb = inCol * head * smoothstep(1.5, 2.5, p.y - blockRow * 70.0) * (1.0 - smoothstep(7.0, 8.0, p.y - blockRow * 70.0)) * word;
-  vec3 T = vec3(1.0 - 0.9 * max(txt, hb));
+  float ts = BP_TILE * (kind == 2 ? 1.12 : 1.0);
+  float g = pixMm / ts;
+  float ink = textureGrad(u_crumple, p / ts, vec2(g, 0.0), vec2(0.0, g)).a;
+  vec3 T = vec3(1.0 - 0.9 * ink);
   if (kind == 2) {
+    // picture blocks: a colour per picture, its light and shade from the (smooth) crumple slopes of
+    // the same texture at a large scale (no noise evaluation: compile cost)
     vec2 bq = (p + vec2(13.0, 7.0)) / vec2(58.0, 44.0);
-    float blk = step(0.45, hash12(floor(bq) + 9.0));
+    vec2 bi = floor(bq);
+    float blk = step(0.45, hash12(bi + 9.0));
     vec2 fb = fract(bq);
     float inBlk = blk * smoothstep(0.02, 0.04, fb.x) * smoothstep(0.02, 0.04, fb.y) * (1.0 - smoothstep(0.96, 0.98, fb.x)) * (1.0 - smoothstep(0.96, 0.98, fb.y));
-    vec3 pic = toLin(vnoise4(p / 7.0 + floor(bq) * 3.0).rgb * 0.9 + 0.05);
-    pic *= 0.6 + 0.4 * vnoise(p / 2.0);
+    vec2 sl = textureGrad(u_crumple, p / 41.0 + bi * 0.37, vec2(g * 2.3, 0.0), vec2(0.0, g * 2.3)).rg;
+    vec3 pic = toLin(clamp((0.2 + 0.7 * vec3(hash22(bi + 3.0), hash12(bi + 5.0))) * (0.55 + 0.9 * sl.x * sl.y), 0.0, 1.0));
     T = mix(T, pic, inBlk);
   }
   return T;
@@ -324,9 +404,11 @@ float bandAA(float e, float w, float pix) { return clamp((w - e) / pix + 0.5, 0.
 
 /**
  * e: signed distance to the cut (mm, + inside). nOut: outward edge normal (paper space).
+ * bandMax: widest torn core band / burned char allowed here (mm; ~0.25 x the local half-width of the
+ * piece, huge for wide pieces) so narrow pieces and letter strokes never turn entirely white / black.
  * Modifies colour (linear), coverage alpha, height gradient/height; returns bevel (outward normal tilt) and sheen.
  */
-void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, vec3 coreLin,
+void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, vec3 coreLin, float bandMax,
              inout vec3 col, inout float alpha, inout vec2 grad, inout float hgt, out float bevel, out float sheen) {
   float sk = 1.0 - u_skill;
   float aaW = pixMm * 0.5;
@@ -345,7 +427,7 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
     float fz = tooth - 0.5;
     float eF = e + fz * 0.08 + (nC.r - 0.5) * 0.07;
     alpha = clamp(eF / pixMm + 0.5, 0.0, 1.0);
-    float bw = u_tearCore * (0.12 + 1.3 * nT * nT) * (0.25 + 0.75 * smoothstep(0.12, 0.5, nT2));
+    float bw = min(u_tearCore * (0.12 + 1.3 * nT * nT) * (0.25 + 0.75 * smoothstep(0.12, 0.5, nT2)), bandMax);
     // ragged inner boundary of the core band: fine jitter fades out before it would alias
     float jVis = 1.0 - smoothstep(0.05, 0.13, pixMm);
     float jit = ((nC.g - 0.5) * jVis + (nB.r - 0.5) * 0.6) * 0.45 * u_tearCore * (0.5 + nT)
@@ -375,8 +457,8 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
     float nA = n65.r * 0.7 + n14.b * 0.3;
     float nB = n14.r * 0.62 + mix(0.5, n05.g, 1.0 - smoothstep(0.12, 0.25, pixMm)) * 0.38;
     float eW = e + (nB - 0.5) * (0.35 + 0.7 * sk);
-    float ashW = 0.06 + 0.16 * nB;
-    float charW = ashW + (0.2 + 1.0 * nA * nA) * (0.45 + 0.9 * sk) * (0.7 + 0.6 * u_cutRough);
+    float charW = min(0.06 + 0.16 * nB + (0.2 + 1.0 * nA * nA) * (0.45 + 0.9 * sk) * (0.7 + 0.6 * u_cutRough), bandMax);
+    float ashW = min(0.06 + 0.16 * nB, charW);
     float scW = (1.0 + 6.0 * nA) * (0.55 + 0.8 * sk);
     float s = 1.0 - smoothstep(0.0, scW, eW - charW);
     s = s * s;
@@ -469,39 +551,21 @@ float tornFibres(float e, vec2 pmm, vec2 nOut, float pixMm) {
 }
 `;
 
-/** Lighting. Needs COLOR, LIGHT_UNIFORMS. */
-export const LIGHTING = /* glsl */ `
-vec3 envMap(vec3 R, float rough) {
-  float c = dot(R, u_L);
-  float rad = mix(0.10, 0.40, u_soft);
-  float blur = 0.03 + rough * 0.45;
-  float box = smoothstep(cos(rad + blur), cos(max(rad - blur, 0.0)), c);
-  // room: brighter ceiling than walls, the camera + photographer right overhead (dark)
-  float ceil = smoothstep(-0.25, 1.0, R.z);
-  float cam = smoothstep(cos(0.32 + blur), cos(max(0.32 - blur, 0.0) * 0.6), R.z);
-  // a window-ish secondary panel opposite-ish to the key light
-  vec3 W = normalize(vec3(-u_L.y, u_L.x, 0.9));
-  float win = smoothstep(cos(0.5 + blur), cos(max(0.5 - blur, 0.0)), dot(R, W));
-  vec3 room = u_Acol * (ceil * (0.22 + 0.5 * u_amb) * (1.0 - 0.5 * cam) + win * 0.35 * u_amb);
-  // light spill around the lamp (walls/ceiling it illuminates): a broad glow
-  float glow = exp(-(1.0 - c) * mix(9.0, 4.0, u_soft)) * 0.45;
-  return u_Lcol * (box * (4.5 / (1.0 + rough * 5.0)) + glow) * u_int + room;
+/**
+ * Sheet optics (Kubelka-Munk), PIECE_FS only, after RIG. kmT: diffuse transmittance of the sheet + print
+ * (u_Tw at the paper's white, falling with the dye as base^u_dyeP; ink filters it as sqrt(inkT));
+ * kmR0: the sheet's reflectance over black given its reflectance over white-ish C and its transmittance T.
+ */
+export const SHEET_OPTICS = /* glsl */ `
+const float KM_W = 0.88;
+vec3 kmT(vec3 C, vec3 paperLin, vec3 inkT, bool dyed) {
+  vec3 base = dyed ? C : paperLin;
+  vec3 T = u_Tw * pow(clamp(base / 0.9, 0.0, 1.0), vec3(u_dyeP));
+  return dyed ? T : T * sqrt(clamp(inkT, 0.0, 1.0));
 }
-/** Diffuse-only lighting of an upward-facing matte surface (cheap: loose fibres, haze). */
-vec3 diffuseFlat(vec3 alb) {
-  return alb * (u_Acol * u_amb + u_Lcol * u_int * max(u_L.z, 0.0)) * u_lnorm;
-}
-/** Lit colour (linear). alb linear, N unit normal, P position mm. */
-vec3 shade(vec3 alb, vec3 N, vec3 P, float gloss, float rough, float metal) {
-  float ndl = max(dot(N, u_L), 0.0);
-  vec3 diff = (u_Acol * u_amb * (0.55 + 0.45 * N.z) + u_Lcol * u_int * ndl) * u_lnorm;
-  vec3 V = normalize(u_cam - P);
-  vec3 R = reflect(-V, N);
-  float nv = clamp(dot(N, V), 0.0, 1.0);
-  vec3 F0 = mix(vec3(0.04), alb, metal);
-  vec3 F = F0 + (1.0 - F0) * pow(1.0 - nv, 5.0);
-  vec3 env = envMap(R, rough);
-  vec3 spec = F * env * gloss;
-  return alb * diff * (1.0 - metal * 0.88) * (1.0 - 0.04 * gloss) + spec;
+vec3 kmR0(vec3 C, vec3 T) {
+  vec3 b = 1.0 + C * KM_W;
+  vec3 disc = max(b * b - 4.0 * KM_W * (C - T * T * KM_W), 0.0);
+  return clamp((b - sqrt(disc)) / (2.0 * KM_W), 0.0, 1.0);
 }
 `;

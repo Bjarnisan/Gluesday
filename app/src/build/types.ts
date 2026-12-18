@@ -57,6 +57,18 @@ export interface PieceSource {
   /** Override of look.cut.marginMm (e.g. lettering usually 0). */
   marginMm?: number;
   seed: number;
+  /**
+   * Seed of the paper SHEET the piece was printed on: grain direction and the paper texture
+   * offset (BuiltPiece.seed). Stays when the piece is re-cut (look.cut.seed changes); defaults to
+   * `seed`. Image layers set it from the layer id because their `seed` is the cut seed.
+   */
+  paperSeed?: number;
+  /**
+   * Machine (grain) direction of that sheet in mask px space (radians), if the source knows it
+   * (image layers: the same per-layer grain the renderer shades with). Otherwise the cut derives
+   * one from paperSeed / seed.
+   */
+  grainAngle?: number;
 }
 
 /** Output of a cut tool, in the same mask px coordinates as the source (may extend outside the mask bounds). */

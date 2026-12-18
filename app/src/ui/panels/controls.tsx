@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Field, Panel, TextInput } from '../kit';
 
 /** Label that marks a value overridden on this layer (vs. following the project style). */
-export function OvrLabel(props: { text: ReactNode; overridden?: boolean; onReset?: () => void }) {
+export function OvrLabel(props: { text: ReactNode; overridden?: boolean; onReset?: () => void; hint?: string }) {
   if (!props.overridden) return <span className="pp-lbl">{props.text}</span>;
   return (
     <span className="pp-lbl is-ovr">
@@ -15,7 +15,7 @@ export function OvrLabel(props: { text: ReactNode; overridden?: boolean; onReset
         className="pp-ovr-dot"
         role="button"
         tabIndex={-1}
-        title="Changed on this piece (not from the style) — click to follow the style again"
+        title={props.hint ?? 'Changed on this piece (not from the style) — click to follow the style again'}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.preventDefault();
@@ -100,6 +100,10 @@ export function Section(props: {
   className?: string;
   collapsible?: boolean;
   id?: string;
+  /** Tooltip of the reset button (default: about this piece). */
+  resetHint?: string;
+  /** Label of the reset button (default "↺ Reset to style"). */
+  resetLabel?: string;
 }) {
   const key = `pp-collapsed:${props.id ?? String(props.title)}`;
   const [collapsed, setCollapsed] = useState(() => {
@@ -133,8 +137,8 @@ export function Section(props: {
       className={`pp-section ${props.className ?? ''} ${collapsed ? 'is-collapsed' : ''}`}
       actions={
         props.onReset && !collapsed ? (
-          <Button size="sm" variant="plain" disabled={!props.canReset} onClick={props.onReset} title="Forget the changes made on this piece and follow the project style again">
-            ↺ Reset to style
+          <Button size="sm" variant="plain" disabled={!props.canReset} onClick={props.onReset} title={props.resetHint ?? 'Forget the changes made on this piece and follow the project style again'}>
+            {props.resetLabel ?? '↺ Reset to style'}
           </Button>
         ) : undefined
       }

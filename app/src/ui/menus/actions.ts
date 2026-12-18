@@ -237,6 +237,9 @@ function isTextTarget(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
   if (!el || !el.tagName) return false;
   const tag = el.tagName;
+  // sliders, tick boxes and radio buttons have no text undo of their own: Ctrl+Z after dragging a
+  // slider undoes the drag (the Render tab is mostly sliders)
+  if (tag === 'INPUT' && ['range', 'checkbox', 'radio', 'button'].includes((el as HTMLInputElement).type)) return false;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
 }
 

@@ -14,6 +14,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { AssetMeta, ID, Layer, Project } from '../model/types';
 import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
+import { normalizeRig, rigFromLegacy } from '../model/scene';
 import { newId } from '../util/random';
 
 /** Extension of the project files Gluesday writes. */
@@ -233,6 +234,13 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
   };
   if (isObj(json.background) && isObj(json.background.paper)) {
     p.background.paper = { ...def.background.paper, ...(json.background.paper as object) };
+  }
+  // Render environment migration (CONTRACT v1 section 4; CURRENT_VERSION stays 1).
+  if (isObj(json.lighting) && !isObj(json.lighting.rig)) delete p.lighting.rig; // pre-scene file: stay classic
+  else if (p.lighting.rig) p.lighting.rig = normalizeRig(p.lighting.rig, def.lighting.rig ?? rigFromLegacy(p.lighting), warnings);
+  if (isObj(json.finish)) {
+    if (typeof json.finish.handling !== 'number') p.finish.handling = 0; // old file: no handling marks
+    if (typeof json.finish.paperTexture !== 'number') p.finish.paperTexture = 1; // old file: calibrated texture
   }
 
   if (isObj(json.assets)) {

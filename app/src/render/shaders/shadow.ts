@@ -1,10 +1,14 @@
 /**
- * Height-aware soft shadow of one piece onto everything drawn so far (multiplicative). OWNER: renderer agent.
+ * Height-aware soft shadow of one piece onto everything drawn so far (multiplicative). OWNER: renderer agent
+ * (shadow slots / caster transmittance: LIGHTS).
  *
- * For each receiver pixel p (height hr from the height buffer) the caster point is
- * q = p + L.xy/L.z * (hc - hr): the piece coverage around q, blurred by a penumbra that grows with
- * the height difference, gives the shadow. Lifted parts (fields.A) cast from higher up.
- * A tight contact shadow / ambient occlusion hugs the outline.
+ * One shadow slot per draw (the key light; the renderer draws the one fill that casts a shadow as a
+ * second multiplicative pass, Renderer.drawPiece). For each receiver pixel p (height hr from the height
+ * buffer) the caster point is q = p + L.xy/L.z * (hc - hr), with a per-pixel direction for finite
+ * lights: the piece coverage around q, blurred by a penumbra that grows with the height difference,
+ * removes that light's share per channel (u_sTint: coloured shadows). Translucent casters let their
+ * filtered light through (casterT). Lifted parts (fields.A) cast from higher up. A tight contact
+ * shadow / ambient occlusion hugs the outline (first pass only).
  */
 import { HEADER } from './common';
 
@@ -34,12 +38,16 @@ uniform float u_pieceScale;   // canvas px per texel
 uniform float u_pxPerMm;
 uniform float u_casterH;      // mm, top of the (unlifted) piece
 uniform float u_liftMm;
-uniform vec3 u_L;
-uniform float u_soft;         // 0..1 light softness
-uniform float u_strength;     // style shadow strength * (1 - translucency)
+uniform vec4 u_sPos[1];       // this pass's shadow slot: light position mm (w 1) or direction (w 0)
+uniform vec4 u_sPar[1];       // x: penumbra slope (0.06 + 0.26 softness)
+uniform vec3 u_sTint[1];      // per-channel fraction of that light a full shadow removes
+uniform float u_strength;     // style shadow strength * opacity
 uniform float u_softMul;      // style shadow softness
-uniform vec3 u_tint;          // per-channel fraction of light removed by full shadow
 uniform float u_aoStrength;
+uniform sampler2D u_albedo;   // piece albedo (mipmapped): colour of the light passing through it
+uniform vec4 u_imgMap;        // texel -> albedo uv
+uniform float u_Tw, u_dyeP, u_dyed, u_transmit, u_thick;
+uniform vec3 u_paperLin;
 
 uniform vec3 u_clip;          // card w, h (canvas px), on: overhangs are trimmed flush with the card
 uniform float u_covPad;       // empty border (texels) around the piece rect in u_cov
@@ -74,32 +82,58 @@ float liftAt(vec2 canvasP) {
   return textureLod(u_cov, covUv(t), 2.0).g;
 }
 
+/** Canvas-px shift of the caster point per mm of height gap, towards light k, for a receiver at (pmm, hr). */
+vec2 sDir(int k, vec2 pmm, float hr) {
+  vec4 lp = u_sPos[k];
+  vec3 d = lp.xyz - vec3(pmm, hr) * lp.w;       // finite lights: per-pixel direction (shadows fan out)
+  return d.xy / max(d.z, 0.12 * length(d)) * u_pxPerMm;
+}
+float clipFade(vec2 q, float pen) {
+  if (u_clip.z < 0.5) return 1.0;
+  vec2 bd = abs(q - u_clip.xy * 0.5) - u_clip.xy * 0.5;
+  return 1.0 - smoothstep(-pen, pen, max(bd.x, bd.y));
+}
+/** Diffuse transmittance of the caster at texel t (= paper.ts kmT; coarse LOD: the shadow is soft). */
+vec3 casterT(vec2 t, float lod) {
+  vec3 a = pow(textureLod(u_albedo, (t - u_imgMap.xy) * u_imgMap.zw, lod).rgb, vec3(2.2));
+  vec3 base = u_dyed > 0.5 ? a : u_paperLin;
+  vec3 T = u_Tw * pow(clamp(base / 0.9, 0.0, 1.0), vec3(u_dyeP));
+  return u_dyed > 0.5 ? T : T * sqrt(clamp(a / max(u_paperLin, vec3(1e-3)), 0.0, 1.0));
+}
+
 void main() {
   vec4 hb = texture(u_height, gl_FragCoord.xy / u_targetSize);
   float hr = hb.r / max(hb.a, 1e-3);
   float dh = u_casterH - hr;
   if (dh <= 0.005) discard;
-  vec2 dir = u_L.xy / max(u_L.z, 0.12);
-  vec2 q = v_canvas + dir * dh * u_pxPerMm;
-  float lift = u_liftMm > 0.0 ? liftAt(q) * u_liftMm : 0.0;
+  vec2 pmm = v_canvas / u_pxPerMm;
+  // one shadow slot per draw (slot 0; the renderer draws a 2nd slot as a 2nd multiplicative pass
+  // with its light in slot 0 and no AO: one call site of the 13-tap filter, compile cost)
+  vec2 d = sDir(0, pmm, hr);
+  float lift = u_liftMm > 0.0 ? liftAt(v_canvas + d * dh) * u_liftMm : 0.0;
   float dh2 = dh + lift;
-  q = v_canvas + dir * dh2 * u_pxPerMm;
-  float pen = (0.12 + dh2 * mix(0.06, 0.32, u_soft) * u_softMul) * u_pxPerMm;
-  float s = covAt(q, pen);
-  if (u_clip.z > 0.5) {
-    vec2 bd = abs(q - u_clip.xy * 0.5) - u_clip.xy * 0.5;
-    s *= 1.0 - smoothstep(-pen, pen, max(bd.x, bd.y));
+  vec2 q = v_canvas + d * dh2;
+  float pen = (0.12 + dh2 * u_sPar[0].x * u_softMul) * u_pxPerMm;
+  float s = covAt(q, pen) * clipFade(q, pen);
+  vec3 Tq = vec3(0.0);                                   // light through the caster (translucent sheets)
+  if (u_Tw > 0.005 && s > 0.002) {
+    vec2 tq = (u_toTex * vec3(q, 1.0)).xy;
+    Tq = casterT(tq, clamp(log2(max(pen / u_pieceScale, 1.0)), 0.0, 10.0));
   }
-  // long shadows get filled in by ambient/bounce light
-  float str = u_strength * mix(1.0, 0.62, 1.0 - exp(-dh2 / 14.0));
-  // contact shadow + ambient occlusion around the outline
+  // contact shadow + ambient occlusion around the outline (first pass only: u_aoStrength 0 after)
   float aoR = (0.12 + dh * 0.45) * u_pxPerMm;
   float ao = covAt(v_canvas, aoR) * (1.0 - exp(-dh / 0.35)) * u_aoStrength;
-  if (u_clip.z > 0.5) {
-    vec2 bd = abs(v_canvas - u_clip.xy * 0.5) - u_clip.xy * 0.5;
-    ao *= 1.0 - step(0.0, max(bd.x, bd.y));
+  if (u_clip.z > 0.5) { vec2 bd = abs(v_canvas - u_clip.xy * 0.5) - u_clip.xy * 0.5; ao *= 1.0 - step(0.0, max(bd.x, bd.y)); }
+  if (u_transmit > 0.5) {                                // a sheet lying on its backing filters light, it casts no own shadow there
+    vec2 t0 = (u_toTex * vec3(v_canvas, 1.0)).xy;
+    vec2 c0 = textureLod(u_cov, covUv(t0), 0.0).rg;
+    float gapR = max(dh - u_thick, 0.0) + c0.y * u_liftMm;
+    float own = c0.x * (1.0 - smoothstep(0.1, 1.2, gapR));
+    s *= 1.0 - own; ao *= 1.0 - own;
   }
-  vec3 f = vec3(1.0) - u_tint * (s * str);
+  // long shadows get filled in by ambient / bounce light
+  vec3 rem = u_sTint[0] * (s * u_strength * mix(1.0, 0.62, 1.0 - exp(-dh2 / 14.0)));
+  vec3 f = vec3(1.0) - rem * (1.0 - Tq);
   f *= 1.0 - ao * mix(0.32, 0.22, 1.0 - exp(-dh / 6.0));
   f = clamp(f, 0.0, 1.0);
   if (min(f.r, min(f.g, f.b)) > 0.999) discard;

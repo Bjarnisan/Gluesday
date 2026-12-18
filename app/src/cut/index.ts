@@ -26,6 +26,7 @@ import { foldedCut } from './folded';
 import { pinkingCut, deckleCut } from './decorative';
 import { laserCut } from './laser';
 import type { ToolContext } from './context';
+import { halfWidthAt, insideField, sampleInside, type InsideField } from './width';
 
 export type { ToolContext } from './context';
 
@@ -69,9 +70,10 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   lastCutTimings.region = t1 - t0;
   if (!region.rings.length) return emptyCut();
   // grain: along one side of the sheet (portrait or landscape print), a few degrees off;
-  // a property of the sheet, so it stays when the piece is re-cut
-  const grng = new Rng(hashSeed(src.seed >>> 0, 'grain'));
-  const grainAngle = (grng.chance(0.5) ? 0 : Math.PI / 2) + grng.range(-0.06, 0.06);
+  // a property of the sheet, so it stays when the piece is re-cut (paperSeed: image layers,
+  // whose `seed` is the cut seed)
+  const grng = new Rng(hashSeed((src.paperSeed ?? src.seed) >>> 0, 'grain'));
+  const grainAngle = Number.isFinite(src.grainAngle) ? (src.grainAngle as number) : (grng.chance(0.5) ? 0 : Math.PI / 2) + grng.range(-0.06, 0.06);
   const ctx: ToolContext = {
     pxPerMm,
     skill,
@@ -83,6 +85,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
     look: src.look,
     featureMm,
     grainAngle,
+    halfWidthAt: lazyHalfWidth(region.rings, pxPerMm),
   };
   let res: CutResult;
   switch (tool) {
@@ -109,7 +112,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
       break;
     case 'scissors':
     default:
-      res = perRing(region.rings, ctx, (r, c) => scissorsCut(r, c.skill, c.rough, c.pxPerMm, c.marginMm, c.rng, hashSeed(c.seed, 'ring', signedArea(r) | 0)));
+      res = perRing(region.rings, ctx, (r, c) => scissorsCut(r, c.skill, c.rough, c.pxPerMm, c.marginMm, c.rng, hashSeed(c.seed, 'ring', signedArea(r) | 0), c.halfWidthAt));
   }
   res.rings = res.rings.filter((r) => r.length >= 3);
   if (tool === 'scissors' || tool === 'pinking' || tool === 'deckle') handlingCreases(res, ctx);
@@ -157,6 +160,25 @@ function handlingCreases(res: CutResult, ctx: ToolContext): void {
     const dx = Math.cos(ang) * half, dy = Math.sin(ang) * half;
     res.creases.push({ a: [mx - dx, my - dy], b: [mx + dx, my + dy], strength: rng.range(0.12, 0.28) });
   }
+}
+
+/**
+ * ToolContext.halfWidthAt over the ideal region (all rings, so a letter's counter counts). The
+ * inside distance field is built on the first query only (most pieces of skilled cutters never
+ * ask). A query point outside the paper (a mitred tip) first steps inwards along the normal.
+ */
+function lazyHalfWidth(rings: Ring[], pxPerMm: number): NonNullable<ToolContext['halfWidthAt']> {
+  let field: InsideField | null | undefined;
+  return (x, y, nx, ny, maxPx) => {
+    if (field === undefined) field = insideField(rings, pxPerMm);
+    if (!field) return maxPx;
+    const step = Math.max(0.5, 0.5 * field.cell);
+    let t = 0;
+    const reach = Math.min(maxPx, 3 * pxPerMm) + field.cell;
+    while (t < reach && sampleInside(field, x - nx * t, y - ny * t) <= 0) t += step;
+    if (t >= reach) return Math.max(0.5 * field.cell, 0);
+    return halfWidthAt(field, x - nx * t, y - ny * t, nx, ny, maxPx);
+  };
 }
 
 type RingTool = (ring: Ring, ctx: ToolContext) => { ring: Ring; slits: CutResult['slits']; creases?: CutResult['creases'] };

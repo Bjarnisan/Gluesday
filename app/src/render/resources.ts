@@ -5,7 +5,8 @@
 import type { BuiltPiece } from '../build/types';
 import type { GLKit } from './glkit';
 import { mulberry32 } from '../util/random';
-import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS } from './shaders/finish';
+import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS } from './shaders/finish';
+import { WEAR_BAKE_FS } from './shaders/imperfections';
 
 export interface PieceTextures {
   albedo: WebGLTexture;
@@ -32,6 +33,16 @@ export function createNoiseTexture(kit: GLKit): WebGLTexture {
 /** Bakes the tileable 1024^2 paper texture (R tooth, G fibres, B flecks, A cells) with mipmaps. */
 export function bakePaperTexture(kit: GLKit, noise: WebGLTexture): WebGLTexture {
   return bakeTileable(kit, 'render-paper-bake', BAKE_FS, noise);
+}
+
+/** Bakes the tileable 1024^2 formation texture (R flocs, G mottle, BA coating peel slope) with mipmaps. */
+export function bakeFormationTexture(kit: GLKit, noise: WebGLTexture): WebGLTexture {
+  return bakeTileable(kit, 'render-paper2-bake', PAPER2_BAKE_FS, noise);
+}
+
+/** Bakes the tileable 1024^2 wear texture (specks, micro-scratches, dent slopes) with mipmaps. */
+export function bakeWearTexture(kit: GLKit, noise: WebGLTexture): WebGLTexture {
+  return bakeTileable(kit, 'render-wear-bake', WEAR_BAKE_FS, noise);
 }
 
 /** Bakes the tileable 1024^2 crumple network (slope.xy, crease line) with mipmaps. */

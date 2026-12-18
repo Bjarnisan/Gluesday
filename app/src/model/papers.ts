@@ -126,52 +126,133 @@ export function getPaperType(id: PaperTypeId): PaperType {
   return PAPER_TYPES.find((p) => p.id === id) ?? PAPER_TYPES[0];
 }
 
+/** Analytic sheet patterns drawn by the piece shader (render/shaders/paper.ts paperPattern). */
+export type PaperPatternKind = 'laid' | 'ribbed' | 'linen' | 'wire';
+
+/** Light transport inside the sheet (render only; data for the light rig's sheet optics). */
+export interface PaperSss {
+  /** Diffuse transmittance of the unprinted sheet (white light) at its default thickness. >= 0.1: shows what is below. */
+  T: number;
+  /** Lateral diffusion length (mm): diffuse shading of relief finer than ~2*pi*ell is smoothed. */
+  ellMm: number;
+  /** Terminator wrap (N.L units; scaled per channel by the dye). */
+  wrap: number;
+  /** Cut-wall glow (fraction of direct light along edges facing the lamp). */
+  edgeGlow: number;
+}
+
 /**
- * Render-only surface character of each paper (micro-structure the shaders draw).
- * bump: height amplitudes as multiples of fiberScaleMm for [tooth, fibres, flecks, cold-press cells].
- * albedo: [formation cloudiness, fibre contrast, fleck strength, large mottle].
- * fibreTint / fleckTint: linear colour multipliers of visible fibres / flecks (>1 = lighter).
+ * Render-only surface character of each paper (micro-structure the shaders draw). Texture
+ * amplitudes are multiplied by the project's paper-texture strength (Finish.paperTexture) in the
+ * renderer; relief follows it at 70 %. Calibrated on real photos / scans only (luma SD of flat
+ * patches: construction ~3.7, kraft ~6.5, newsprint ~3.7, printer ~2).
  */
 export interface PaperSurface {
+  /** Height amplitudes as multiples of fiberScaleMm: [tooth, fibres, flecks, cold-press cells]. */
   bump: [number, number, number, number];
+  /** [formation density (Kubelka-Munk, x (F-0.5)*2), light inclusions, dark inclusions, large mottle]. */
   albedo: [number, number, number, number];
+  /** Floc size (mm): formation scale (u_paperTex2 tile = 8 x formMm; mottle ~2.7x; coating peel formMm..formMm/4). */
+  formMm: number;
+  /** Kubelka-Munk density modulation by the felted tooth: the fine 0.2-1 mm salt-and-pepper. */
+  toothAlbedo: number;
+  /** Achromatic formation for white / undyed sheets (relative, x (F-0.5)*2). */
+  whiteFormation: number;
+  /** Relative gloss variation with formation (coated stock). */
+  glossMottle: number;
+  /** Coating orange-peel / pebble: RMS slope of the specular normal. */
+  peel: number;
+  /** Analytic sheet pattern; slope = RMS slope. */
+  pattern?: { kind: PaperPatternKind; pitchMm: number; slope: number };
+  /** Multiplier of the light-inclusion colour mix(paper, white, 0.45). */
   fibreTint: [number, number, number];
+  /** Linear multiplier of dark inclusions (dye-dense fibres, shives). */
   fleckTint: [number, number, number];
   /** Small facet crinkle (foil, tissue) 0..1. */
   crinkle: number;
   /** Printed back side: 0 blank, 1 text columns (newspaper), 2 magazine page. */
   backPrint: 0 | 1 | 2;
+  /** Light transport inside the sheet (read by the light rig, not by the texture). */
+  sss: PaperSss;
+  /**
+   * Average tone of the textured sheet relative to its flat colour (sRGB factor, x texture strength;
+   * default 1). The texture itself is mean-preserving; this keeps the look projects had before it
+   * (step-0 render: kraft read darker, construction a touch lighter) so old projects keep their colour.
+   */
+  tone?: number;
 }
 
 const SURF = (s: Partial<PaperSurface>): PaperSurface => ({
   bump: [0.1, 0.05, 0, 0],
-  albedo: [0.04, 0.05, 0, 0],
-  fibreTint: [0.94, 0.93, 0.9],
+  albedo: [0.15, 0.1, 0.2, 0],
+  formMm: 4,
+  toothAlbedo: 0.1,
+  whiteFormation: 0.02,
+  glossMottle: 0,
+  peel: 0,
+  fibreTint: [1, 1, 1],
   fleckTint: [0.6, 0.58, 0.55],
   crinkle: 0,
   backPrint: 0,
+  sss: { T: 0.04, ellMm: 0.08, wrap: 0.1, edgeGlow: 0.08 },
   ...s,
 });
+const SSS = (T: number, ellMm: number, wrap: number, edgeGlow: number): PaperSss => ({ T, ellMm, wrap, edgeGlow });
 
 export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
-  cardstock: SURF({ bump: [0.07, 0.012, 0, 0], albedo: [0.035, 0.06, 0, 0], fibreTint: [0.95, 0.94, 0.91] }),
-  construction: SURF({ bump: [0.1, 0.025, 0.01, 0], albedo: [0.09, 0.5, 0.7, 0.03], fibreTint: [1.35, 1.3, 1.25], fleckTint: [0.45, 0.42, 0.4] }),
-  printer: SURF({ bump: [0.05, 0.01, 0, 0], albedo: [0.03, 0.04, 0, 0] }),
-  'glossy-photo': SURF({ bump: [0.008, 0, 0, 0], albedo: [0, 0, 0, 0] }),
-  'matte-photo': SURF({ bump: [0.04, 0.003, 0, 0], albedo: [0.01, 0.01, 0, 0] }),
-  magazine: SURF({ bump: [0.015, 0, 0, 0], albedo: [0.015, 0, 0, 0], backPrint: 2 }),
-  newspaper: SURF({ bump: [0.07, 0.015, 0.005, 0], albedo: [0.08, 0.3, 0.6, 0.02], fibreTint: [0.86, 0.84, 0.8], fleckTint: [0.5, 0.48, 0.46], backPrint: 1 }),
-  kraft: SURF({ bump: [0.07, 0.02, 0.01, 0], albedo: [0.1, 0.55, 0.7, 0.04], fibreTint: [0.66, 0.58, 0.48], fleckTint: [0.5, 0.42, 0.32] }),
-  cardboard: SURF({ bump: [0.08, 0.02, 0.01, 0], albedo: [0.12, 0.45, 0.7, 0.05], fibreTint: [0.72, 0.62, 0.5], fleckTint: [0.5, 0.42, 0.32] }),
-  tissue: SURF({ bump: [0.04, 0.015, 0, 0], albedo: [0.1, 0.25, 0, 0], fibreTint: [1.18, 1.12, 1.12], crinkle: 0.7 }),
-  watercolor: SURF({ bump: [0.04, 0.005, 0, 0.085], albedo: [0.04, 0.06, 0.05, 0], fibreTint: [0.96, 0.95, 0.93] }),
-  foil: SURF({ bump: [0.004, 0, 0, 0], albedo: [0, 0, 0, 0], crinkle: 0.4 }),
-  glitter: SURF({ bump: [0, 0, 0, 0], albedo: [0, 0, 0, 0] }),
-  vellum: SURF({ bump: [0.02, 0, 0, 0], albedo: [0.05, 0, 0, 0] }),
-  wrapping: SURF({ bump: [0.02, 0, 0, 0], albedo: [0.01, 0, 0, 0], crinkle: 0.1 }),
-  parchment: SURF({ bump: [0.05, 0.012, 0.005, 0], albedo: [0.12, 0.2, 0.5, 0.1], fibreTint: [0.9, 0.85, 0.75], fleckTint: [0.6, 0.5, 0.38] }),
+  cardstock:      SURF({ formMm: 4, albedo: [0.2, 0.12, 0.25, 0], toothAlbedo: 0.17, whiteFormation: 0.02, glossMottle: 0.05, bump: [0.08, 0.012, 0.004, 0], fibreTint: [1, 1, 0.98], fleckTint: [0.55, 0.53, 0.5], sss: SSS(0.04, 0.1, 0.1, 0.12) }),
+  construction:   SURF({ formMm: 4, tone: 1.006, albedo: [0.25, 0.045, 0.45, 0.02], toothAlbedo: 0.32, whiteFormation: 0, bump: [0.12, 0.025, 0.01, 0], fleckTint: [0.45, 0.42, 0.4], sss: SSS(0.08, 0.1, 0.15, 0.12) }),
+  printer:        SURF({ formMm: 3, albedo: [0.15, 0.18, 0.08, 0], toothAlbedo: 0.23, whiteFormation: 0.09, bump: [0.055, 0.01, 0, 0], sss: SSS(0.14, 0.07, 0.12, 0.06) }),
+  'glossy-photo': SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, peel: 0.015, bump: [0.008, 0, 0, 0], sss: SSS(0.02, 0.03, 0.03, 0.03) }),
+  'matte-photo':  SURF({ formMm: 1, albedo: [0.02, 0, 0, 0], toothAlbedo: 0.07, whiteFormation: 0.03, glossMottle: 0.08, peel: 0.02, bump: [0.04, 0.003, 0, 0], sss: SSS(0.03, 0.05, 0.08, 0.06) }),
+  magazine:       SURF({ formMm: 3, albedo: [0.06, 0, 0.03, 0], toothAlbedo: 0.04, whiteFormation: 0.01, glossMottle: 0.2, peel: 0.01, bump: [0.015, 0, 0, 0], backPrint: 2, sss: SSS(0.15, 0.04, 0.06, 0.03) }),
+  newspaper:      SURF({ formMm: 4, tone: 0.997, albedo: [0.38, 0.2, 0.5, 0.02], toothAlbedo: 0.27, whiteFormation: 0, bump: [0.08, 0.015, 0.005, 0], fibreTint: [1, 1, 0.98], fleckTint: [0.5, 0.48, 0.46], backPrint: 1, sss: SSS(0.2, 0.07, 0.15, 0.04) }),
+  kraft:          SURF({ formMm: 5, tone: 0.989, albedo: [0.17, 0.2, 0.3, 0.04], toothAlbedo: 0.34, whiteFormation: 0, bump: [0.14, 0.015, 0.01, 0], fibreTint: [0.97, 0.93, 0.86], fleckTint: [0.42, 0.33, 0.24], sss: SSS(0.06, 0.1, 0.12, 0.08) }),
+  // (corrugated flutes as a ribbed pattern, pitch 8 mm, is an open question: not drawn)
+  cardboard:      SURF({ formMm: 6, albedo: [0.25, 0.18, 0.5, 0.05], toothAlbedo: 0.3, whiteFormation: 0, bump: [0.09, 0.02, 0.01, 0], fibreTint: [0.97, 0.92, 0.84], fleckTint: [0.45, 0.36, 0.26], sss: SSS(0, 0.15, 0.1, 0.06) }),
+  tissue:         SURF({ formMm: 3, albedo: [0.35, 0.15, 0.1, 0], toothAlbedo: 0.1, whiteFormation: 0.02, bump: [0.04, 0.015, 0, 0], crinkle: 0.7, sss: SSS(0.6, 0.05, 0.35, 0) }),
+  watercolor:     SURF({ formMm: 6, albedo: [0.15, 0.06, 0.06, 0], toothAlbedo: 0.9, whiteFormation: 0.03, bump: [0.14, 0.005, 0, 0.08], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.18, 0.14) }),
+  foil:           SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, bump: [0.004, 0, 0, 0], crinkle: 0.4, sss: SSS(0, 0, 0, 0) }),
+  glitter:        SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, bump: [0, 0, 0, 0], sss: SSS(0, 0, 0, 0) }),
+  vellum:         SURF({ formMm: 8, albedo: [0.08, 0, 0.02, 0], toothAlbedo: 0.02, whiteFormation: 0.04, glossMottle: 0.1, peel: 0.01, bump: [0.02, 0, 0, 0], sss: SSS(0.55, 0.03, 0.15, 0.02) }),
+  wrapping:       SURF({ formMm: 3, albedo: [0.05, 0, 0.02, 0], toothAlbedo: 0.03, whiteFormation: 0.01, glossMottle: 0.15, peel: 0.012, bump: [0.02, 0, 0, 0], crinkle: 0.1, sss: SSS(0.12, 0.04, 0.06, 0.03) }),
+  parchment:      SURF({ formMm: 6, albedo: [1.0, 0.15, 0.5, 0.22], toothAlbedo: 0.5, whiteFormation: 0, glossMottle: 0.05, bump: [0.05, 0.012, 0.005, 0], fibreTint: [1, 0.98, 0.92], fleckTint: [0.6, 0.5, 0.38], pattern: { kind: 'laid', pitchMm: 1, slope: 0.012 }, sss: SSS(0.2, 0.08, 0.15, 0.08) }),
 };
 
 export function getPaperSurface(id: PaperTypeId): PaperSurface {
   return PAPER_SURFACES[id] ?? PAPER_SURFACES.cardstock;
+}
+
+/** Render-only susceptibility to handling marks (render/imperfections.ts), multiplied by Finish.handling. */
+export interface PaperImperf {
+  /** whole-piece bow (1 = curls like photo paper) */ bow: number;
+  /** micro-scratches in the specular (coated / metallic surfaces) */ scratch: number;
+  /** fingerprint visibility */ finger: number;
+  /** dimples / fingernail dents (smooth papers show them) */ dent: number;
+  /** dust & lint pick-up */ dust: number;
+  /** rubbed patches (dark dyed paper) */ scuff: number;
+  /** ink chipped along printed cut edges */ edge: number;
+}
+const IMP = (bow: number, scratch: number, finger: number, dent: number, dust: number, scuff: number, edge: number): PaperImperf =>
+  ({ bow, scratch, finger, dent, dust, scuff, edge });
+export const PAPER_IMPERFECTIONS: Record<PaperTypeId, PaperImperf> = {
+  cardstock:      IMP(0.25, 0.1, 0.3, 0.4, 1.0, 0.5, 0.5),
+  construction:   IMP(0.5,  0,   0.4, 0.5, 1.0, 1.0, 0.3),
+  printer:        IMP(0.4,  0,   0.3, 0.6, 1.0, 0.3, 0.7),
+  'glossy-photo': IMP(0.8,  1.0, 1.0, 0.7, 1.2, 0.2, 0.6),
+  'matte-photo':  IMP(0.6,  0.3, 0.5, 0.6, 1.0, 0.4, 0.6),
+  magazine:       IMP(0.3,  0.5, 0.7, 0.8, 1.0, 0.3, 1.0),
+  newspaper:      IMP(0.3,  0,   0.4, 0.8, 1.0, 0.3, 0.8),
+  kraft:          IMP(0.4,  0,   0.4, 0.5, 1.0, 0.7, 0.5),
+  cardboard:      IMP(0.1,  0,   0.2, 0.3, 1.0, 0.5, 0.4),
+  tissue:         IMP(0,    0,   0.1, 0,   0.6, 0,   0.2),
+  watercolor:     IMP(0.2,  0,   0.2, 0.3, 1.0, 0.4, 0.4),
+  foil:           IMP(0.4,  1.0, 1.0, 1.0, 1.2, 0,   0.3),
+  glitter:        IMP(0.2,  0,   0,   0.2, 0.5, 0,   0.3),
+  vellum:         IMP(0.3,  0.4, 0.6, 0.4, 1.0, 0.2, 0.5),
+  wrapping:       IMP(0.3,  0.6, 0.7, 0.9, 1.0, 0.2, 0.8),
+  parchment:      IMP(0.4,  0,   0.4, 0.4, 1.0, 0.5, 0.5),
+};
+export function getPaperImperf(id: PaperTypeId): PaperImperf {
+  return PAPER_IMPERFECTIONS[id] ?? PAPER_IMPERFECTIONS.cardstock;
 }

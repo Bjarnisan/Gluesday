@@ -12,9 +12,11 @@ import { getAssetUrl } from '../../assets/assetStore';
 import { addFilesToMoodBoard, removeFromMoodBoard } from '../../project/moodboard';
 import type { AssetMeta } from '../../model/types';
 import { openCuttingMat } from '../ai/actions';
-import { sizedUrls, useLibrary } from './library';
+import { captureCounts, filterReal, hasCaptureInfo, sizedUrls, useLibrary, useRefFilter, type RefImage } from './library';
 import { FallbackImg, Lightbox, type LightboxItem } from './Lightbox';
 import { Credit, OfflineNote, openReferenceLibrary } from './ReferenceLibrary';
+import { CaptureBadge, CaptureNote } from './CaptureBadge';
+import { RealOnlyToggle } from './RealOnlyToggle';
 import '../project/project.css';
 
 function tilt(i: number): string {
@@ -30,6 +32,16 @@ export function ReferencesPanel() {
   const [dropping, setDropping] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [lib, reload] = useLibrary();
+  const cats = useMemo(() => (lib.status === 'ok' ? lib.categories : []), [lib]);
+  const labelled = hasCaptureInfo(cats);
+  const realOnly = useRefFilter((s) => s.realOnly) && labelled;
+  const allCounts = useMemo(() => captureCounts(cats.flatMap((c) => c.images)), [cats]);
+  // pinned library pictures get their real/rendered badge from the library (the mood board keeps only category + file)
+  const libImage = useMemo(() => {
+    const m = new Map<string, RefImage>();
+    for (const c of cats) for (const im of c.images) m.set(`${c.slug}/${im.file}`, im);
+    return (meta: AssetMeta): RefImage | undefined => (meta.source?.category && meta.source.file ? m.get(`${meta.source.category}/${meta.source.file}`) : undefined);
+  }, [cats]);
 
   const add = async (files: File[]) => {
     if (!files.length) return;
@@ -43,14 +55,17 @@ export function ReferencesPanel() {
 
   const items: LightboxItem[] = metas.map((m) => {
     const url = getAssetUrl(m.id);
+    const li = labelled ? libImage(m) : undefined;
     return {
       key: m.id,
       urls: url ? [url] : [],
       title: m.name,
       caption: m.source ? (
         <>
+          {li && <CaptureBadge img={li} inline />}
           {m.source.description && <div>{m.source.description}</div>}
           <Credit img={{ author: m.source.author ?? '', license: m.source.license ?? '', sourcePage: m.source.pageUrl ?? '' }} />
+          {li && <CaptureNote img={li} open />}
         </>
       ) : (
         <span className="pp-muted">Your own picture{m.width ? ` · ${m.width}×${m.height}` : ''}</span>
@@ -103,18 +118,22 @@ export function ReferencesPanel() {
         )}
         {metas.length > 0 && (
           <div className="pp-mood-grid">
-            {metas.map((m, i) => (
+            {metas.map((m, i) => {
+              const li = labelled ? libImage(m) : undefined;
+              return (
               <div key={m.id} className="pp-mood-item pp-sheeted" style={{ ['--r' as string]: tilt(i) } as React.CSSProperties}>
                 <PrintSheet seed={m.id} />
                 <Tape seed={i * 11 + 2} angle={((i * 17) % 11) - 5} length={34} width={12} style={{ left: '50%', top: 1 }} />
                 <button type="button" className="pp-mood-open" onClick={() => setLightbox(i)} title={m.name}>
                   <FallbackImg urls={items[i].urls} alt={m.name} />
                 </button>
+                {li && <CaptureBadge img={li} size="sm" />}
                 <button type="button" className="pp-mood-x" onClick={() => removeFromMoodBoard(m.id)} aria-label={`Unpin ${m.name}`} title="Unpin">
                   ✕
                 </button>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Panel>
@@ -132,21 +151,49 @@ export function ReferencesPanel() {
         {lib.status === 'ok' && (
           <>
             <p className="pp-hint" style={{ margin: '0 0 6px' }}>
-              Real photos of cut, torn, burned and glued paper collected as references for the look.
+              Pictures of cut, torn, burned and glued paper collected as references for the look.{' '}
+              {labelled ? 'Badges tell real photos and scans from renders and other pictures: calibrate only on the real ones.' : ''}
             </p>
+            <div className="rf-panel-tools">
+              <RealOnlyToggle labelled={labelled} count={{ real: allCounts.real, total: allCounts.total }} />
+              {labelled ? (
+                <span className="rf-split">
+                  <span className="rf-real-n">{allCounts.real} real photos &amp; scans</span> · <span className="rf-other-n">{allCounts.other} renders &amp; other</span>
+                  {allCounts.none > 0 && (
+                    <>
+                      {' '}
+                      · <span className="rf-none-n">{allCounts.none} unlabelled</span>
+                    </>
+                  )}
+                </span>
+              ) : (
+                <span className="rf-old-backend">Real / rendered labels need the updated backend (restart start.bat).</span>
+              )}
+            </div>
             <div className="pp-cat-list">
-              {lib.categories.map((c, i) => (
-                <button key={c.slug} type="button" className="pp-cat-row pp-sheeted" style={{ ['--r' as string]: `${((i * 7) % 5 - 2) * 0.3}deg` } as React.CSSProperties} onClick={() => openReferenceLibrary(c.slug)} title={`Browse ${c.title}`}>
-                  <PrintSheet seed={c.slug} color="var(--ui-chip)" amp={2} />
-                  <span className="pp-cat-thumbs">
-                    {c.images.slice(0, 3).map((im) => (
-                      <FallbackImg key={im.file} urls={sizedUrls(im.urls, 160)} alt="" lazy />
-                    ))}
-                  </span>
-                  <span className="pp-cat-title">{c.title}</span>
-                  <span className="pp-count">{c.images.length}</span>
-                </button>
-              ))}
+              {lib.categories.map((c, i) => {
+                const shown = filterReal(c.images, realOnly, labelled);
+                const n = captureCounts(c.images);
+                return (
+                  <button
+                    key={c.slug}
+                    type="button"
+                    className="pp-cat-row pp-sheeted"
+                    style={{ ['--r' as string]: `${((i * 7) % 5 - 2) * 0.3}deg` } as React.CSSProperties}
+                    onClick={() => openReferenceLibrary(c.slug)}
+                    title={labelled ? `Browse ${c.title}: ${n.real} real photos & scans, ${n.other} other${n.none ? `, ${n.none} unlabelled` : ''}` : `Browse ${c.title}`}
+                  >
+                    <PrintSheet seed={c.slug} color="var(--ui-chip)" amp={2} />
+                    <span className="pp-cat-thumbs">
+                      {shown.slice(0, 3).map((im) => (
+                        <FallbackImg key={im.file} urls={sizedUrls(im.urls, 160)} alt="" lazy />
+                      ))}
+                    </span>
+                    <span className="pp-cat-title">{c.title}</span>
+                    <span className="pp-count">{realOnly ? `${shown.length}/${c.images.length}` : c.images.length}</span>
+                  </button>
+                );
+              })}
               {lib.categories.length === 0 && <p className="pp-hint">No reference categories yet.</p>}
             </div>
           </>

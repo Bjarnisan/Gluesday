@@ -69,7 +69,12 @@ export type IconName =
   | 'gear'
   | 'camera'
   | 'minus'
-  | 'star';
+  | 'star'
+  // render environment (Render tab light kinds)
+  | 'sun'
+  | 'window'
+  | 'candle'
+  | 'fairy-lights';
 
 /** Paper colours (resolved through CSS variables --ic-<name>). */
 type C = 'red' | 'green' | 'gold' | 'paper' | 'white' | 'ink' | 'metal' | 'blue' | 'brown' | 'orange' | 'pink' | 'tape' | 'sky' | 'skin' | 'dark';
@@ -491,6 +496,41 @@ function build(): Record<IconName, Part[]> {
       { d: circle(12, 13.2, 4.6, 16), c: 'metal' },
       { d: circle(12, 13.2, 3, 14), c: 'sky' },
       { d: circle(18.4, 9.8, 0.9, 7), c: 'gold', noEdge: true },
+    ],
+    // (added last: the jitter of the icons above stays exactly as it was)
+    sun: [
+      {
+        d: [0, 1, 2, 3, 4, 5, 6, 7]
+          .map((k) => {
+            const a = (k * Math.PI) / 4 + 0.2;
+            return line([[12 + Math.cos(a) * 7.6, 12 + Math.sin(a) * 7.6], [12 + Math.cos(a) * 10.6, 12 + Math.sin(a) * 10.6]]);
+          })
+          .join(''),
+        c: 'gold',
+        line: 1.7,
+      },
+      { d: circle(12, 12, 5.4, 16), c: 'gold' },
+      { d: circle(13.2, 10.8, 1.6, 9), c: 'white', o: 0.45, noEdge: true },
+    ],
+    window: [
+      { d: poly(rect(3.4, 2.6, 17.2, 19)), c: 'brown' },
+      { d: poly(rect(5.3, 4.5, 5.8, 6.8), 0.05) + poly(rect(12.9, 4.5, 5.8, 6.8), 0.05) + poly(rect(5.3, 12.9, 5.8, 6.9), 0.05) + poly(rect(12.9, 12.9, 5.8, 6.9), 0.05), c: 'sky' },
+      { d: poly([[6.2, 9.6], [9.6, 5.6], [10.4, 6.3], [7, 10.3]], 0.03) + poly([[13.8, 18], [17.2, 14], [18, 14.7], [14.6, 18.7]], 0.03), c: 'white', o: 0.75, noEdge: true },
+    ],
+    candle: [
+      { d: poly([[8.5, 10.4], [15.5, 10.1], [15.7, 21.5], [8.3, 21.7]]), c: 'red' },
+      { d: poly([[13.2, 10.2], [15.5, 10.1], [15.6, 14.6], [14.4, 13.8], [13.4, 12.2]], 0.04), c: 'white', o: 0.55 },
+      { d: line([[12, 10.3], [12, 8.2]]), c: 'dark', line: 0.8, noEdge: true },
+      { d: 'M12 1.9C13.7 4.4 14.8 5.9 14.8 7.4C14.8 9 13.5 10 12 10C10.5 10 9.2 9 9.2 7.4C9.2 5.9 10.3 4.4 12 1.9Z', c: 'orange' },
+      { d: 'M12 4.9C12.8 6.1 13.3 6.9 13.3 7.7C13.3 8.5 12.7 9 12 9C11.3 9 10.7 8.5 10.7 7.7C10.7 6.9 11.2 6.1 12 4.9Z', c: 'gold', noEdge: true },
+    ],
+    'fairy-lights': [
+      { d: 'M1.2 6.6Q7 14 12 8.6T22.8 8.4', c: 'dark', line: 0.9, noEdge: true },
+      { d: circle(4.4, 12.4, 2.1, 10), c: 'red' },
+      { d: circle(9.6, 13.6, 2.1, 10), c: 'gold' },
+      { d: circle(15.2, 9.9, 2.1, 10), c: 'green' },
+      { d: circle(20.4, 11.6, 2.1, 10), c: 'blue' },
+      { d: poly(rect(3.7, 9.2, 1.4, 1.4), 0.02) + poly(rect(8.9, 10.4, 1.4, 1.4), 0.02) + poly(rect(14.5, 6.7, 1.4, 1.4), 0.02) + poly(rect(19.7, 8.4, 1.4, 1.4), 0.02), c: 'metal', noEdge: true },
     ],
   };
 }

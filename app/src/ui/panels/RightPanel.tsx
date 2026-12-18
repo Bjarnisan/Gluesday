@@ -1,5 +1,9 @@
-/** Right side: tabs for Layers (+ properties), Style, Assets (AI), References. OWNER: panels/viewport agent. */
-import { useRef, useState } from 'react';
+/**
+ * Right side: tabs for Layers (+ properties), Style, Render (render environment: lights, room,
+ * mood, camera), Assets (AI), Refs (reference photos). `?tab=<id>` opens a tab (read once on mount).
+ * OWNER: panels/viewport agent.
+ */
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { Tabs } from '../kit';
 import { AssetsPanel } from '../ai/AssetsPanel';
@@ -7,9 +11,11 @@ import { ReferencesPanel } from '../references/ReferencesPanel';
 import { LayersPanel } from './LayersPanel';
 import { PropertiesPanel } from './PropertiesPanel';
 import { StylePanel } from './StylePanel';
+import { ScenePanel } from './scene/ScenePanel';
 import './panels.css';
 
-type TabId = 'layers' | 'style' | 'assets' | 'references';
+type TabId = 'layers' | 'style' | 'scene' | 'assets' | 'references';
+const TAB_IDS: TabId[] = ['layers', 'style', 'scene', 'assets', 'references'];
 
 const LIST_H_KEY = 'rp-list-h';
 
@@ -95,15 +101,27 @@ export function RightPanel() {
   const setUi = useStore((s) => s.setUi);
   const [listH, setListH] = useState<number | null>(loadListH);
   const body = useRef<HTMLDivElement>(null);
+  // dev / link parameter ?tab=scene (also accepts 'render' and 'refs'), read once
+  useEffect(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      const id = t === 'render' ? 'scene' : t === 'refs' ? 'references' : t;
+      if (id && (TAB_IDS as string[]).includes(id)) setUi({ rightTab: id });
+    } catch {
+      /* ignore */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <div className="rightpanel rp">
       <div className="rp-tabs">
         <Tabs<TabId>
           tabs={[
-            { id: 'layers', label: 'Layers', icon: 'layers' },
-            { id: 'style', label: 'Style', icon: 'palette' },
-            { id: 'assets', label: 'Assets', icon: 'image' },
-            { id: 'references', label: 'References', icon: 'book' },
+            { id: 'layers', label: 'Layers', icon: 'layers', title: 'Layers and the selected piece' },
+            { id: 'style', label: 'Style', icon: 'palette', title: 'Project style and the card' },
+            { id: 'scene', label: 'Render', icon: 'light', title: 'Render environment: lights, room, mood, camera and table' },
+            { id: 'assets', label: 'Assets', icon: 'image', title: 'Pictures: import and AI' },
+            { id: 'references', label: 'Refs', icon: 'book', title: 'Reference photos of real paper' },
           ]}
           active={tab}
           onChange={(id) => setUi({ rightTab: id })}
@@ -128,6 +146,7 @@ export function RightPanel() {
           </>
         )}
         {tab === 'style' && <StylePanel />}
+        {tab === 'scene' && <ScenePanel />}
         {tab === 'assets' && <AssetsPanel />}
         {tab === 'references' && <ReferencesPanel />}
       </div>

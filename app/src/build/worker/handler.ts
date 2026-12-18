@@ -51,6 +51,8 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       elevationMm: w.elevationMm,
       marginMm: w.marginMm,
       seed: w.seed,
+      paperSeed: w.paperSeed,
+      grainAngle: w.grainAngle,
     };
   }
 

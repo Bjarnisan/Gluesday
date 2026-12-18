@@ -290,6 +290,10 @@ export function Slider(props: {
   /** Labels shown under the ends of the track, e.g. ['Toddler', 'Pro']. */
   ends?: [string, string];
   disabled?: boolean;
+  /** Spoken value (aria-valuetext), e.g. "2800 kelvin, tungsten" for a slider whose raw value means little. */
+  valueText?: (v: number) => string;
+  /** Called when a pointer gesture on the slider starts / ends (e.g. for a low-res live preview). */
+  onGesture?: (active: boolean) => void;
 }) {
   const fmt = props.format ?? ((v: number) => (Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2)));
   const span = props.max - props.min;
@@ -314,8 +318,15 @@ export function Slider(props: {
           value={props.value}
           disabled={props.disabled}
           aria-label={textOf(props.label) || undefined}
+          aria-valuetext={props.valueText ? props.valueText(props.value) : undefined}
           onChange={(e) => props.onChange(parseFloat(e.target.value))}
-          onPointerUp={(e) => props.onCommit?.(parseFloat((e.target as HTMLInputElement).value))}
+          onPointerDown={props.onGesture ? () => props.onGesture?.(true) : undefined}
+          onPointerUp={(e) => {
+            props.onGesture?.(false);
+            props.onCommit?.(parseFloat((e.target as HTMLInputElement).value));
+          }}
+          onPointerCancel={props.onGesture ? () => props.onGesture?.(false) : undefined}
+          onLostPointerCapture={props.onGesture ? () => props.onGesture?.(false) : undefined}
           onKeyUp={(e) => props.onCommit?.(parseFloat((e.target as HTMLInputElement).value))}
         />
       </div>
@@ -571,11 +582,25 @@ function lowContrast(a: string, b: string, min = 1.6): boolean {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05) < min;
 }
 
-/** Index-card flags: each tab is a little paper flag; the active one is pulled up and coloured. */
-export function Tabs<T extends string>(props: { tabs: { id: T; label: string; icon?: IconName }[]; active: T; onChange: (id: T) => void }) {
+/**
+ * Index-card flags: each tab is a little paper flag; the active one is pulled up and coloured.
+ * Keyboard: roving tabindex (only the active flag is tabbable), Left/Right/Home/End switch tabs.
+ */
+export function Tabs<T extends string>(props: { tabs: { id: T; label: string; icon?: IconName; title?: string }[]; active: T; onChange: (id: T) => void }) {
   const theme = useUiTheme();
+  const ref = useRef<HTMLDivElement>(null);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const n = props.tabs.length;
+    const cur = Math.max(0, props.tabs.findIndex((t) => t.id === props.active));
+    const next = e.key === 'ArrowRight' ? (cur + 1) % n : e.key === 'ArrowLeft' ? (cur + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+    if (next < 0 || !n) return;
+    e.preventDefault();
+    props.onChange(props.tabs[next].id);
+    const btn = ref.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next];
+    btn?.focus();
+  };
   return (
-    <div className="pk-tabs" role="tablist">
+    <div className="pk-tabs" role="tablist" ref={ref} onKeyDown={onKeyDown}>
       {props.tabs.map((t, i) => {
         const seed = strHash('tab:' + t.id);
         let paper = theme.letterPapers[(i + 1) % theme.letterPapers.length];
@@ -589,6 +614,8 @@ export function Tabs<T extends string>(props: { tabs: { id: T; label: string; ic
             role="tab"
             type="button"
             aria-selected={t.id === props.active}
+            tabIndex={t.id === props.active || (i === 0 && !props.tabs.some((x) => x.id === props.active)) ? 0 : -1}
+            title={t.title}
             className={`pk-tab ${t.id === props.active ? 'is-active' : ''}`}
             style={{ ['--i' as string]: i, ['--tab-paper' as string]: paper.bg, ['--tab-ink' as string]: paper.ink, ...chipVars(seed, theme.edges.chipAmp, 1.6) } as React.CSSProperties}
             onClick={() => props.onChange(t.id)}

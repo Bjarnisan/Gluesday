@@ -3,6 +3,8 @@ import type { PieceSource, Raster, SourceContext } from './types';
 import type { ImageLayer } from '../model/types';
 import { getAssetBitmap, getMaskData } from '../assets/assetStore';
 import { DeferredMask, resampleMask } from './maskResample';
+import { hashSeed } from '../util/random';
+import { hash01 } from '../render/util';
 
 /** Largest piece dimension we rasterise (build px). The builder lowers buildScale to respect it. */
 export const MAX_IMAGE_BUILD_DIM = 3200;
@@ -35,7 +37,25 @@ export async function imageSources(layer: ImageLayer, ctx: SourceContext): Promi
       fill: { kind: 'image', image: bmp, sx: 0, sy: 0, sw: bmp.width, sh: bmp.height, dx: -crop.x * k, dy: -crop.y * k, dw: bmp.width * k, dh: bmp.height * k },
       look: ctx.look,
       elevationMm: 0,
+      // the cut path (and glue / lift) follow the cut seed: "re-cut" gives a new outline
       seed: ctx.look.cut.seed,
+      // ...but the sheet the photo was printed on stays: grain direction and paper texture
+      paperSeed: imagePaperSeed(layer),
+      grainAngle: layerGrainAngle(layer.id, 'main'),
     },
   ];
+}
+
+/** Stable per-layer seed of the printed sheet (paper texture offset); independent of the cut seed. */
+export function imagePaperSeed(layer: Pick<ImageLayer, 'id'>): number {
+  return hashSeed(layer.id, 'sheet');
+}
+
+/**
+ * Grain direction (mask / texel px space) of a layer's sheet: the same per-layer machine direction
+ * (0 or 90 degrees, tiny per-piece wobble) the renderer shades the paper texture with
+ * (render/Renderer.ts), so torn edges run straighter along the fibres the viewer sees.
+ */
+export function layerGrainAngle(layerId: string, pieceKey: string): number {
+  return (hash01(layerId, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(layerId, pieceKey, 'gw') - 0.5) * 0.07;
 }

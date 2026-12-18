@@ -390,6 +390,18 @@ export class Program {
     if (l) this.gl.uniform1fv(l, v);
     return this;
   }
+  /** vec3 array uniform (`u_x[n]`): v holds 3n floats. */
+  f3v(name: string, v: Float32Array | number[]): this {
+    const l = this.loc(name);
+    if (l) this.gl.uniform3fv(l, v);
+    return this;
+  }
+  /** vec4 array uniform (`u_x[n]`): v holds 4n floats. */
+  f4v(name: string, v: Float32Array | number[]): this {
+    const l = this.loc(name);
+    if (l) this.gl.uniform4fv(l, v);
+    return this;
+  }
   mat3(name: string, m: Float32Array | number[]): this {
     const l = this.loc(name);
     if (l) this.gl.uniformMatrix3fv(l, false, m);

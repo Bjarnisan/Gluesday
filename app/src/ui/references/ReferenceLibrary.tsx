@@ -11,9 +11,11 @@ import { create } from 'zustand';
 import { useStore } from '../../state/store';
 import { Button, PaperSheet, Spinner, StickyNote, Tape, TextInput } from '../kit';
 import { CUT, PrintSheet, TORN_BOTTOM } from '../project/paper';
-import { LARGE_W, sizedUrls, useLibrary, type RefCategory, type RefImage } from './library';
+import { LARGE_W, captureCounts, filterReal, hasCaptureInfo, sizedUrls, useLibrary, useRefFilter, type RefCategory, type RefImage } from './library';
 import { Markdown } from './Markdown';
 import { FallbackImg, Lightbox, type LightboxItem } from './Lightbox';
+import { CaptureBadge, CaptureNote, CaptureSummary } from './CaptureBadge';
+import { RealOnlyToggle } from './RealOnlyToggle';
 import { addLibraryImageToMoodBoard, findOnMoodBoard, removeFromMoodBoard } from '../../project/moodboard';
 import '../project/project.css';
 
@@ -91,6 +93,10 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
 
   const cats = lib.status === 'ok' ? lib.categories : [];
   const cat = cats.find((c) => c.slug === slug) ?? cats[0];
+  const labelled = hasCaptureInfo(cats);
+  const realOnly = useRefFilter((s) => s.realOnly) && labelled;
+  const allCounts = useMemo(() => captureCounts(cats.flatMap((c) => c.images)), [cats]);
+  const catCounts = useMemo(() => (cat ? captureCounts(cat.images) : null), [cat]);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -107,7 +113,9 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
   // display order: grouped by subtopic (first appearance), optionally filtered
   const { ordered, groups, tags } = useMemo(() => {
     const f = filter.trim().toLowerCase();
-    const imgs = (cat?.images ?? []).filter((im) => !f || `${im.title} ${im.description} ${im.author} ${im.license} ${im.subtopic} ${im.file}`.toLowerCase().includes(f));
+    const imgs = filterReal(cat?.images ?? [], realOnly, labelled).filter(
+      (im) => !f || `${im.title} ${im.description} ${im.author} ${im.license} ${im.subtopic} ${im.file} ${im.capture.replace(/-/g, ' ')} ${im.captureNote}${im.captureDisputed ? ' disputed' : ''}${im.realismUse === 'mood-only' ? ' mood only' : ''}`.toLowerCase().includes(f),
+    );
     const map = new Map<string, RefImage[]>();
     for (const im of imgs) {
       const g = im.subtopic || '';
@@ -122,7 +130,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
       ? [...map.entries()].map(([g, list]) => ({ title: g || 'Other', items: list.map((im) => ({ im, i: n++ })) }))
       : [{ title: '', items: ordered.map((im) => ({ im, i: n++ })) }];
     return { ordered, groups, tags: !useHeadings && map.size > 1 };
-  }, [cat, filter]);
+  }, [cat, filter, realOnly, labelled]);
 
   const items: LightboxItem[] = useMemo(
     () =>
@@ -132,13 +140,15 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
         title: im.title,
         caption: (
           <>
+            {labelled && <CaptureBadge img={im} inline />}
             {im.subtopic && <div className="pp-muted">{im.subtopic}</div>}
             {im.description && <div>{im.description}</div>}
             <Credit img={im} />
+            {labelled && <CaptureNote img={im} open />}
           </>
         ),
       })),
-    [ordered],
+    [ordered, labelled],
   );
   const resolve = (u: string) => (/^(https?:|\/)/.test(u) || !cat ? u : `/api/references/files/${encodeURIComponent(cat.slug)}/${u.replace(/^\.\//, '')}`);
   const totalImages = cats.reduce((n, c) => n + c.images.length, 0);
@@ -150,12 +160,19 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
           <PaperSheet seed="lib-head" color="var(--ui-panel)" edges={TORN_BOTTOM} amp={3} />
           <h2>Reference library</h2>
           {lib.status === 'ok' && (
-            <span className="pp-muted">
-              {cats.length} categories · {totalImages} photos
+            <span className="pp-muted" title={labelled ? `${allCounts.real} real photos and scans, ${allCounts.other} renders and other pictures${allCounts.none ? `, ${allCounts.none} unlabelled` : ''}` : undefined}>
+              {cats.length} categories · {totalImages} pictures
+              {labelled && (
+                <>
+                  {' '}
+                  ({allCounts.real} real, {allCounts.other + allCounts.none} other)
+                </>
+              )}
             </span>
           )}
           <span className="pp-spacer" />
-          {lib.status === 'ok' && <TextInput value={filter} onChange={setFilter} placeholder="Filter this category…" className="pp-lib-filter" ariaLabel="Filter photos" />}
+          {lib.status === 'ok' && <RealOnlyToggle labelled={labelled} />}
+          {lib.status === 'ok' && <TextInput value={filter} onChange={setFilter} placeholder="Filter this category…" className="pp-lib-filter" ariaLabel="Filter pictures" />}
           <Button variant="plain" icon="refresh" onClick={reload} title="Reload (research may still be adding photos)">
             Reload
           </Button>
@@ -164,13 +181,23 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
           </Button>
         </header>
         <nav className="pp-lib-side" aria-label="Categories">
-          {cats.map((c, i) => (
-            <button key={c.slug} type="button" className={`pp-lib-tab pp-sheeted ${c === cat ? 'is-active' : ''}`} style={{ ['--r' as string]: tilt(i) } as React.CSSProperties} onClick={() => setSlug(c.slug)}>
-              <PaperSheet seed={`tab-${c.slug}`} color={c === cat ? 'var(--ui-accent)' : 'var(--ui-chip)'} edges={CUT} amp={2} />
-              <span>{c.title}</span>
-              <span className="pp-count">{c.images.length}</span>
-            </button>
-          ))}
+          {cats.map((c, i) => {
+            const shown = realOnly ? filterReal(c.images, true).length : c.images.length;
+            return (
+              <button
+                key={c.slug}
+                type="button"
+                className={`pp-lib-tab pp-sheeted ${c === cat ? 'is-active' : ''}`}
+                style={{ ['--r' as string]: tilt(i) } as React.CSSProperties}
+                onClick={() => setSlug(c.slug)}
+                title={realOnly ? `${shown} of ${c.images.length} pictures are real photos or scans` : undefined}
+              >
+                <PaperSheet seed={`tab-${c.slug}`} color={c === cat ? 'var(--ui-accent)' : 'var(--ui-chip)'} edges={CUT} amp={2} />
+                <span>{c.title}</span>
+                <span className="pp-count">{realOnly ? `${shown}/${c.images.length}` : c.images.length}</span>
+              </button>
+            );
+          })}
         </nav>
         <main className="pp-lib-main">
           {lib.status === 'loading' && <Spinner label="Fetching the reference library…" />}
@@ -191,8 +218,22 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
                   <Markdown source={cat.notesMd} resolve={resolve} collapsed={!notesOpen} />
                 </section>
               )}
-              {cat.images.length === 0 && <StickyNote className="pp-offline" seed="cat-empty">No photos in this category yet.</StickyNote>}
-              {cat.images.length > 0 && ordered.length === 0 && <p className="pp-lib-empty">No photo matches “{filter}”.</p>}
+              {labelled && catCounts && catCounts.total > 0 && (
+                <div className="rf-kinds pp-sheeted">
+                  <PaperSheet seed={`kinds-${cat.slug}`} color="var(--ui-panel)" edges={CUT} amp={2} />
+                  <CaptureSummary counts={catCounts} />
+                </div>
+              )}
+              {!labelled && cat.images.length > 0 && (
+                <div className="rf-kinds pp-sheeted">
+                  <PaperSheet seed={`kinds-${cat.slug}`} color="var(--ui-panel)" edges={CUT} amp={2} />
+                  <span className="rf-old-backend">The running backend does not say yet which pictures are real photos and which are renders: restart it (start.bat) to see the badges.</span>
+                </div>
+              )}
+              {cat.images.length === 0 && <StickyNote className="pp-offline" seed="cat-empty">No pictures in this category yet.</StickyNote>}
+              {cat.images.length > 0 && ordered.length === 0 && (
+                <p className="pp-lib-empty">{filter.trim() ? `No ${realOnly ? 'real ' : ''}picture matches “${filter}”.` : 'No real photos or scans in this category: switch off “Real photos only” to see the others.'}</p>
+              )}
               {groups.map((g) => (
                 <div key={g.title || '_'} className="pp-ref-group">
                   {g.title && (
@@ -207,6 +248,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
                         <PrintSheet seed={`${cat.slug}/${im.file}`} />
                         {i % 3 === 0 && <Tape seed={i * 13 + 5} angle={(i % 5) - 2} length={62} style={{ left: '50%', top: 0 }} />}
                         <PinnedBadge cat={cat} img={im} />
+                        {labelled && <CaptureBadge img={im} />}
                         <button type="button" className="pp-ref-img" onClick={() => setLightbox(i)} title="Enlarge">
                           <FallbackImg urls={im.thumbUrls} alt={im.title} lazy style={im.width && im.height ? { aspectRatio: `${im.width} / ${im.height}` } : undefined} />
                         </button>
@@ -215,6 +257,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
                           <strong>{im.title}</strong>
                           {im.description && <span className="pp-ref-desc">{im.description}</span>}
                           <Credit img={im} />
+                          {labelled && <CaptureNote img={im} />}
                           <div className="pp-ref-actions">
                             <PinButton cat={cat} img={im} />
                           </div>

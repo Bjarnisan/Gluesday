@@ -281,17 +281,121 @@ export interface Background {
   surface: SurfaceKind;
 }
 
-export interface Lighting {
-  /** Direction the light comes FROM, degrees, 0 = from the right, 90 = from the top (screen up). */
-  azimuthDeg: number;
-  /** Height of the light above the table, degrees (90 = straight down). */
-  elevationDeg: number;
+// ---------------------------------------------------------------------------
+// Render environment ("Render" tab): lights, room, mood. Every field below is
+// optional on disk; a project without Lighting.rig renders exactly as before
+// (the classic single lamp). Data tables live in model/sceneData.ts.
+// ---------------------------------------------------------------------------
+
+/** Emitter kind. Drives: UI icon/name/defaults, renderer highlight shape, seeded colour jitter, shadow permission. */
+export type LightKind = 'lamp' | 'softbox' | 'window' | 'sun' | 'candle' | 'fairy' | 'fire';
+
+/**
+ * Room around the card: colour and direction of the ambient light (SH9), and everything gloss/foil/glitter reflects.
+ * 'plain' = the classic analytic grey room: no environment texture, no bake.
+ */
+export type EnvironmentId =
+  | 'plain'
+  | 'studio'
+  | 'daylight-window'
+  | 'christmas-evening'
+  | 'fireside'
+  | 'kitchen-morning'
+  | 'snowy-daylight'
+  | 'candles'
+  | 'scanner';
+
+export type FairyPalette = 'warm' | 'multi' | 'cool';
+
+/** Preset ids (data in model/sceneData.ts). Stored as string in SceneRig.presetId; unknown ids load as null. */
+export type ScenePresetId =
+  | 'christmas-evening'
+  | 'cosy-fireside'
+  | 'candlelight'
+  | 'daylight-window'
+  | 'snowy-day'
+  | 'kitchen-table'
+  | 'studio'
+  | 'scanner';
+
+/** An extra (fill) light. Direction conventions as Lighting. */
+export interface FillLight {
+  /** 'f_...', unique within the rig. Seeds the colour/intensity jitter; React key; undo coalescing key. */
+  id: ID;
+  kind: LightKind;
+  on: boolean;
+  /** Colour temperature, K, 1800..10000. */
+  kelvin: number;
+  /** 0..1: its direct light on a flat card relative to the main light. Rendered intensity = this x lighting.intensity. */
   intensity: number;
+  /** 0 hard .. 1 very soft = apparent source size. Penumbra slope 0.06+0.26*s; highlight radius mix(0.10,0.40,s) rad. */
+  softness: number;
+  /** Light comes FROM: 0 = right, 90 = top of the screen. 0..360. */
+  azimuthDeg: number;
+  /** 5..90 */
+  elevationDeg: number;
+  /** Emitter to card centre, mm, 300..8000. >= 1e6 means infinitely far (no falloff), stored as 1e9 (FAR_MM). */
+  distanceMm: number;
+  /** Casts a real piece shadow (2nd shadow slot). At most ONE fill per rig may be true. Never for kind 'fairy'. */
+  shadows?: boolean;
+}
+
+/** Render environment v2. Absent = classic single lamp, rendered exactly as before. */
+export interface SceneRig {
+  /** Preset it was made from (UI shows "changed" when it no longer matches). null = custom. */
+  presetId: string | null;
+  /** Main-light extras. Its direction, strength and softness stay in the Lighting fields. */
+  key: { kind: LightKind; kelvin: number; distanceMm: number };
+  /** 0..3 fills. MAX_FILLS 3, so at most 4 lights (the shader loop bound RIG_N = 4). */
+  fills: FillLight[];
+  /** 0 perfectly even .. 1 natural. Card-wide flat-white luminance range <= 12 % x unevenness. */
+  unevenness: number;
+  environmentId: EnvironmentId;
+  /** Room yaw, degrees. null = follow the main light: yaw = key azimuth - 120 (rooms are authored for key az 120). */
+  envRotationDeg: number | null;
+  /** 0..1.5 strength of room reflections on gloss / foil / glitter. 1 = natural. */
+  reflection: number;
+  /** 0..1.5 brightness of the room's fairy-light strings (reflections only; rooms with hasFairy). 1 = natural. */
+  fairyLights: number;
+  fairyPalette: FairyPalette;
+  /** Photo finish only: the photographer shades the near (bottom) edge by 2-3.5 % (inside the cap) and shows in reflections. */
+  photographer: boolean;
+  /** true: the paper at the card centre shows exactly the picked colours (before the grade). */
+  autoWhiteBalance: boolean;
+  /** Camera white balance, K, 2000..10000. Used when autoWhiteBalance is false. */
+  whiteBalanceK: number;
+  /**
+   * -0.5 frosty .. 0 neutral .. 0.5 "Christmas warm" .. 1 very warm.
+   * Luminance-preserving tint; colour = blackbody 6500/(1+0.45*grade) K relative to 6500 K.
+   */
+  grade: number;
+  /** -1..+1 stops. Presets: 0. */
+  exposureEv: number;
+  /** Re-roll of the seeded jitter. Absent = 0. */
+  seed?: number;
+}
+
+export interface Lighting {
+  /**
+   * MAIN light (casts the key shadow). Direction the light comes FROM, degrees,
+   * 0 = from the right, 90 = from the top (screen up).
+   */
+  azimuthDeg: number;
+  /** Height of the main light above the table, degrees (90 = straight down). */
+  elevationDeg: number;
+  /** Main light strength 0.2..2: relief and shadow strength. A flat card always shows its albedo. */
+  intensity: number;
+  /** "Room light" 0..1: magnitude of the ambient. With a rig its colour and direction come from the environment. */
   ambient: number;
-  /** -1 cool/blue .. +1 warm/tungsten. */
+  /**
+   * Legacy main-light colour, -1 cool/blue .. +1 warm/tungsten. With a rig it is DERIVED
+   * (model/scene.ts legacyWarmth) and kept for old readers only.
+   */
   warmth: number;
   /** 0 = hard sun, 1 = very soft overcast/window light. */
   softness: number;
+  /** Render environment v2. Absent = classic single lamp, rendered exactly as before. */
+  rig?: SceneRig;
 }
 
 export interface Finish {
@@ -301,6 +405,10 @@ export interface Finish {
   grain: number;
   /** Show the table surface around the card (photo mode). */
   showSurface: boolean;
+  /** 0..2 paper texture strength. 1 = calibrated on real paper. Absent = 1. */
+  paperTexture?: number;
+  /** 0..1 handling marks (dust, fingerprints, dents, bows, dye-lot drift, kids' trace lines). Absent = 0, bit-exact off. */
+  handling?: number;
 }
 
 export type AssetKind = 'source' | 'mask' | 'generated' | 'reference' | 'texture' | 'thumbnail';
@@ -435,7 +543,9 @@ export interface ProjectStyle {
   /** Max random rotation (radians) applied when placing new pieces (crooked kid placement). */
   placementJitter: number;
   background: Partial<Background>;
+  /** May carry `rig` (the style's render environment). */
   lighting: Partial<Lighting>;
+  /** May carry paperTexture and handling. */
   finish: Partial<Finish>;
   /** Default lettering font for new text layers. */
   fontId: string;

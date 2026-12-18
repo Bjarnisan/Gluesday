@@ -1,6 +1,7 @@
 /** Small helpers shared by the render passes. OWNER: renderer agent. */
 import type { Mat3 } from './glkit';
-import type { CutToolId, PrintModeId } from '../model/types';
+import type { CutToolId, GlueTypeId, PrintModeId } from '../model/types';
+import type { PaperPatternKind } from '../model/papers';
 
 export function hexToRgb(hex: string): [number, number, number] {
   const h = (hex || '#000000').replace('#', '');
@@ -43,6 +44,39 @@ export const PRINT_ID: Record<Exclude<PrintModeId, 'auto'>, number> = {
   riso: 6,
   posterize: 7,
   silhouette: 8, // nothing printed: plain paper (colour, texture, edges) cut to the outline
+};
+
+/**
+ * How much a wet glue film raises the sheet's transmittance where it soaked in (u_glueT; x amount, x ink
+ * absorption in the renderer). Only visible on transmitting sheets (T >= 0.18).
+ */
+export const GLUE_TRANSLUCENCY: Record<GlueTypeId, number> = {
+  none: 0,
+  'glue-stick': 0.25,
+  pva: 0.6,
+  'rubber-cement': 0.35,
+  spray: 0.1,
+  'glitter-glue': 0.5,
+  'hot-glue': 0,
+  'foam-pads': 0,
+  'tape-corners': 0,
+};
+
+/** Analytic sheet patterns (shaders/paper.ts paperPattern, u_pattern.x). */
+export const PATTERN_ID: Record<PaperPatternKind, number> = { laid: 1, ribbed: 2, linen: 3, wire: 4 };
+
+/**
+ * paperPattern's per-kind parameters: every kind is two cosine ridge sets across grain x / y.
+ * shape: ridge amplitude x, y; frequency multiplier x, y (of 2 pi / pitch). warp: phase wobble
+ * amplitude (rad) of the x / y set, and its frequency (1/mm) along y / along x.
+ *  laid: ridges across the grain (+ chain lines, shader); ribbed: along it, wavering;
+ *  linen: two crossed wavering sets; wire: cos(a) cos(b) twill = two sets at sqrt(2).
+ */
+export const PATTERN_SHAPE: Record<PaperPatternKind, { shape: [number, number, number, number]; warp: [number, number, number, number] }> = {
+  laid: { shape: [1, 0, 1, 1], warp: [0, 0, 0, 0] },
+  ribbed: { shape: [0, 1, 1, 1], warp: [0, 0.12 * 2 * Math.PI, 0, 0.21] },
+  linen: { shape: [Math.SQRT1_2, Math.SQRT1_2, 1, 1.07], warp: [1.3, 1.3, 0.37, 0.29] },
+  wire: { shape: [0.5, 0.5, Math.SQRT2, Math.SQRT2], warp: [0, 0, 0, 0] },
 };
 
 /**

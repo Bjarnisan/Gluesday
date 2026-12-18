@@ -20,6 +20,12 @@ export interface ToolContext {
    * folds crisper along it.
    */
   grainAngle?: number;
+  /**
+   * Local half width (px) of the ideal region at an outline point (x, y) with outward normal
+   * (nx, ny), up to maxPx (the inside distance field of all rings, outers and holes, built on
+   * first use). Lets stroke tools keep spikes / slits below a fraction of the local stroke width.
+   */
+  halfWidthAt?: (x: number, y: number, nx: number, ny: number, maxPx: number) => number;
 }
 
 /**

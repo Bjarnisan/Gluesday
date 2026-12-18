@@ -1,9 +1,10 @@
 /**
  * Procedural table surfaces (wood, cutting mat, linen, kraft desk, felt) + the table pass
- * (surface lit by the lamp, with the card's own shadow). OWNER: renderer agent.
+ * (surface lit by the light rig, with the card's own coloured shadows). OWNER: renderer agent (lighting: LIGHTS).
  */
 import { COLOR, HEADER, NOISE, VORONOI } from './common';
-import { LIGHTING, LIGHT_UNIFORMS } from './paper';
+import { LIGHT_UNIFORMS } from './paper';
+import { RIG } from './rig';
 
 /** Needs NOISE, COLOR. kind: 0 none (studio paper), 1 wood, 2 cutting-mat, 3 linen, 4 kraft-desk, 5 felt. */
 export const SURFACES = /* glsl */ `
@@ -205,12 +206,15 @@ uniform float u_pxPerMm;
 uniform float u_scale;
 uniform float u_cardH;      // mm: height of the card's shadow caster (thickness + curl)
 uniform float u_shadowStr;
-uniform vec3 u_tint;
+uniform int u_nS;           // shadow slots (key + one fill), Renderer.setShadowSlots
+uniform vec4 u_sPos[2];     // light position mm (w 1) or direction (w 0)
+uniform vec4 u_sPar[2];     // x: penumbra slope
+uniform vec3 u_sTint[2];    // per-channel fraction of the light a full shadow of that slot removes
 ${COLOR}
 ${NOISE}
 ${VORONOI}
 ${LIGHT_UNIFORMS}
-${LIGHTING}
+${RIG}
 ${SURFACES}
 float boxSd(vec2 pmm) {
   vec2 hm = u_cardSize * 0.5 / u_pxPerMm;
@@ -224,14 +228,20 @@ void main() {
   surface(u_surface, pmm, pixMm, alb, grad, gloss, rough);
   vec3 N = normalize(vec3(-grad, 1.0));
   vec3 P = vec3(pmm, 0.0);
-  vec3 lit = shade(alb, N, P, gloss, rough, 0.0);
-  // card shadow (the card is never perfectly flat: it lifts a little)
-  vec2 dir = u_L.xy / max(u_L.z, 0.12);
-  vec2 q = pmm + dir * u_cardH;
-  float pen = 0.5 + u_cardH * mix(0.2, 0.6, u_soft);
-  float s = 1.0 - smoothstep(-pen, pen, boxSd(q));
+  Rig rg;
+  vec3 lit = shadePaper(alb, N, N, N, P, gloss, rough, 0.0, 0.0, vec3(0.0), 0.0, vec2(0.0), 0.0, rg);
+  // card shadows, one per shadow slot (the card is never perfectly flat: it lifts a little)
+  vec3 f = vec3(1.0);
+  for (int k = 0; k < 2; k++) {
+    if (k >= u_nS) break;
+    vec4 lp = u_sPos[k];
+    vec3 d = lp.xyz - vec3(pmm, 0.0) * lp.w;
+    vec2 dir = d.xy / max(d.z, 0.12 * length(d));
+    float pen = 0.5 + u_cardH * (0.1077 + 1.538 * u_sPar[k].x);   // == classic mix(0.2,0.6,soft)
+    float s = 1.0 - smoothstep(-pen, pen, boxSd(pmm + dir * u_cardH));
+    f -= u_sTint[k] * (s * u_shadowStr);
+  }
   float ao = 1.0 - smoothstep(0.0, 1.2 + u_cardH * 0.8, boxSd(pmm));
-  vec3 f = vec3(1.0) - u_tint * s * u_shadowStr;
   f *= 1.0 - ao * 0.3 * u_shadowStr;
   lit *= f;
   o_color = vec4(toSrgb(lit), 1.0);

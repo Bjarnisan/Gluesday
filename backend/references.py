@@ -4,6 +4,15 @@ manifest.json is a list of entries (or {"images": [...]}) with keys like
 file, title, description, license, author, source_page, subtopic, image_url. Images that exist in the folder
 but are missing from the manifest are listed too (without metadata) so nothing is hidden from review.
 
+Real versus rendered: every image also carries how it was captured, so the app can tell real photos from
+renders (the owner's rule: calibrate realism only on real photos and scans):
+  capture           "photo" | "scan" | "photo-composite" | "render" | "digital-illustration" | "ai-generated" |
+                    "screenshot", or "" when the manifest does not say (unlabelled; images missing from the
+                    manifest are always unlabelled). Normalised to lower case with "-" (a few synonyms mapped).
+  realism_use       "ground-truth" | "mood-only" | "" (unlabelled)
+  capture_note      why it was classified that way ("" if none)
+  capture_disputed  False, True, or the reason as a string when the manifest gives one
+
 Folders starting with "_" or "." are not categories (references/_thumbs holds generated previews).
 
 Resized previews: GET /api/references/files/<category>/<file>?w=<px> serves a JPEG no wider than the next
@@ -70,6 +79,56 @@ def _first(e: dict, *keys, default=""):
         if v not in (None, ""):
             return v
     return default
+
+
+# capture kinds the manifests use, plus a few spellings a hand-edited manifest might use
+CAPTURE_KINDS = ("photo", "scan", "photo-composite", "render", "digital-illustration", "ai-generated", "screenshot")
+REAL_CAPTURES = ("photo", "scan")
+_CAPTURE_ALIASES = {
+    "photograph": "photo", "real-photo": "photo", "camera": "photo",
+    "scanned": "scan", "flatbed-scan": "scan",
+    "composite": "photo-composite", "photocomposite": "photo-composite", "photo-montage": "photo-composite",
+    "3d-render": "render", "cgi": "render", "cg": "render", "rendered": "render",
+    "illustration": "digital-illustration", "digital": "digital-illustration", "digital-art": "digital-illustration",
+    "ai": "ai-generated", "ai-image": "ai-generated", "generated": "ai-generated",
+    "screen-capture": "screenshot", "screengrab": "screenshot",
+}
+_REALISM_ALIASES = {"ground-truth": "ground-truth", "groundtruth": "ground-truth", "calibration": "ground-truth",
+                    "mood-only": "mood-only", "mood": "mood-only"}
+
+
+def _slugish(v) -> str:
+    return re.sub(r"[\s_]+", "-", str(v).strip().lower()) if isinstance(v, str) else ""
+
+
+def normalize_capture(v) -> str:
+    """Manifest "capture" -> one of CAPTURE_KINDS, any other non-empty label as-is (slugified), or ""."""
+    s = _slugish(v)
+    return _CAPTURE_ALIASES.get(s, s)
+
+
+def normalize_realism(v) -> str:
+    s = _slugish(v)
+    return _REALISM_ALIASES.get(s, s)
+
+
+def _disputed(v):
+    """capture_disputed: a non-empty string keeps its text (the reason), anything else becomes a bool."""
+    if isinstance(v, str):
+        t = v.strip()
+        return t if t and t.lower() not in ("false", "no", "0") else False
+    return bool(v)
+
+
+def capture_fields(e: dict | None) -> dict:
+    e = e or {}
+    note = e.get("capture_note")
+    return {
+        "capture": normalize_capture(e.get("capture")),
+        "realism_use": normalize_realism(e.get("realism_use")),
+        "capture_note": note.strip() if isinstance(note, str) else "",
+        "capture_disputed": _disputed(e.get("capture_disputed")),
+    }
 
 
 def _title_from_notes(notes: str, slug: str) -> str:
@@ -160,6 +219,7 @@ def list_references() -> dict:
                     "source_page": str(_first(e, "source_page", "source", "page", "url")),
                     "subtopic": str(_first(e, "subtopic", "topic", "group",
                                            default=f.split("__")[0] if "__" in f else "")),
+                    **capture_fields(e),
                 }
 
             man_p = d / "manifest.json"

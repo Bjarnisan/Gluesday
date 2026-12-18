@@ -7,7 +7,8 @@
  */
 import type { Draft } from 'immer';
 import type { Project, RGB, TextColorMode, TextLayer } from '../../model/types';
-import { isZeroWidth, resolveLetterColors } from '../../fonts/layout';
+import { isZeroWidth } from '../../fonts/layout';
+import { resolveLayerLetterColors } from '../../fonts/lettering';
 import { LETTER_PRESETS, materializedLetterColors, remapToPalette, sameColor, shuffledLetterColors, withLetterColor } from './letterColorOps';
 import { getFont } from '../../fonts/registry';
 import { getStyle } from '../../model/styles';
@@ -66,7 +67,8 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
   const style = getStyle(project.styleId);
   const font = getFont(layer.fontId);
   const chars = [...layer.text];
-  const colors = resolveLetterColors(layer);
+  // the colours exactly as on the card: the layer's own font says which characters it can cut
+  const colors = resolveLayerLetterColors(layer);
   const palette = layer.palette;
 
   const setLetters = (idx: number[], c: RGB, label = 'Letter colour') =>

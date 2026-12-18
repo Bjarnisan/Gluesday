@@ -1,8 +1,96 @@
 /**
  * Research reference library client: GET /api/references (see docs/ARCHITECTURE.md), normalised
  * and cached. Image files are served by the backend at /references/<category>/<file>.
+ *
+ * Real versus rendered: each picture carries how it was captured (manifest "capture", passed through
+ * by backend/references.py): real photos and scans may be used to calibrate realism, composites,
+ * renders, illustrations, AI images and screenshots are not. A backend from before this field
+ * existed sends none: `RefCategory.hasCaptureInfo` is then false and the UI hides the badges.
  */
 import { useEffect, useState } from 'react';
+import { create } from 'zustand';
+
+/** Known capture kinds (manifest "capture"), in legend order. */
+export const CAPTURE_KINDS = {
+  photo: { label: 'Real photo', short: 'Photo', real: true, hint: 'A real photograph of real paper' },
+  scan: { label: 'Scan', short: 'Scan', real: true, hint: 'A flatbed or copy-stand scan of a real object' },
+  'photo-composite': { label: 'Photo composite', short: 'Comp.', real: false, hint: 'Real photos, but combined, heavily filtered or retouched: not a straight capture' },
+  render: { label: 'Render', short: 'Render', real: false, hint: 'Computer-rendered (3D or the app itself), not a photo' },
+  'digital-illustration': { label: 'Digital illustration', short: 'Illus.', real: false, hint: 'Drawn or designed on a computer, no physical paper' },
+  'ai-generated': { label: 'AI generated', short: 'AI', real: false, hint: 'Made by an image generator, not a photo' },
+  screenshot: { label: 'Screenshot', short: 'Screen', real: false, hint: 'A screen capture of software' },
+} as const;
+export type CaptureKind = keyof typeof CAPTURE_KINDS;
+/** 'real' = photo or scan, 'other' = labelled but not a real capture, 'none' = unlabelled. */
+export type CaptureGroup = 'real' | 'other' | 'none';
+
+const CAPTURE_ALIASES: Record<string, string> = {
+  photograph: 'photo', 'real-photo': 'photo', camera: 'photo', scanned: 'scan', 'flatbed-scan': 'scan',
+  composite: 'photo-composite', photocomposite: 'photo-composite', 'photo-montage': 'photo-composite',
+  '3d-render': 'render', cgi: 'render', cg: 'render', rendered: 'render',
+  illustration: 'digital-illustration', digital: 'digital-illustration', 'digital-art': 'digital-illustration',
+  ai: 'ai-generated', 'ai-image': 'ai-generated', generated: 'ai-generated',
+  'screen-capture': 'screenshot', screengrab: 'screenshot',
+};
+const REALISM_ALIASES: Record<string, string> = { groundtruth: 'ground-truth', calibration: 'ground-truth', mood: 'mood-only' };
+const slugish = (v: unknown) => (typeof v === 'string' ? v.trim().toLowerCase().replace(/[\s_]+/g, '-') : '');
+/** Same normalisation as backend/references.py (lower case, "-", a few synonyms). */
+export const normalizeCapture = (v: unknown): string => CAPTURE_ALIASES[slugish(v)] ?? slugish(v);
+export const normalizeRealism = (v: unknown): string => REALISM_ALIASES[slugish(v)] ?? slugish(v);
+
+export const isKnownCapture = (k: string): k is CaptureKind => Object.prototype.hasOwnProperty.call(CAPTURE_KINDS, k);
+export function captureGroup(k: string): CaptureGroup {
+  return !k ? 'none' : isKnownCapture(k) && CAPTURE_KINDS[k].real ? 'real' : 'other';
+}
+export function captureLabel(k: string, short = false): string {
+  if (!k) return short ? '?' : 'Unlabelled';
+  if (isKnownCapture(k)) return short ? CAPTURE_KINDS[k].short : CAPTURE_KINDS[k].label;
+  const t = k.replace(/-/g, ' ');
+  return t[0].toUpperCase() + t.slice(1);
+}
+export function captureHint(k: string): string {
+  if (!k) return 'No capture label in the manifest yet: not verified as a real photo';
+  return isKnownCapture(k) ? CAPTURE_KINDS[k].hint : 'Labelled, but not a real photo or scan';
+}
+/** A real capture (photo or scan): the "Real only" filter keeps these. */
+export const isRealCapture = (img: Pick<RefImage, 'capture'>) => captureGroup(img.capture) === 'real';
+/** Real and not marked mood only: the only pictures to calibrate realism on. */
+export const isCalibration = (img: Pick<RefImage, 'capture' | 'realismUse'>) => isRealCapture(img) && img.realismUse !== 'mood-only';
+
+/** One sentence on what the picture may be used for. */
+export function realismText(img: Pick<RefImage, 'capture' | 'realismUse'>): string {
+  const real = isRealCapture(img);
+  if (img.realismUse === 'mood-only') return 'Mood only: do not calibrate realism on this picture.';
+  if (img.realismUse === 'ground-truth') return real ? 'Ground truth: OK to calibrate realism on this picture.' : 'Ground truth for its own look only (it is not a real photo of paper).';
+  return real ? 'Realism use not labelled.' : '';
+}
+
+export interface CaptureCounts {
+  total: number;
+  real: number;
+  other: number;
+  none: number;
+  calib: number;
+  mood: number;
+  disputed: number;
+  /** count per capture kind ('' = unlabelled), legend order */
+  kinds: { kind: string; n: number }[];
+}
+
+export function captureCounts(images: readonly RefImage[]): CaptureCounts {
+  const c: CaptureCounts = { total: images.length, real: 0, other: 0, none: 0, calib: 0, mood: 0, disputed: 0, kinds: [] };
+  const by = new Map<string, number>();
+  for (const im of images) {
+    c[captureGroup(im.capture)]++;
+    if (isCalibration(im)) c.calib++;
+    if (im.realismUse === 'mood-only') c.mood++;
+    if (im.captureDisputed) c.disputed++;
+    by.set(im.capture, (by.get(im.capture) ?? 0) + 1);
+  }
+  const order = [...(Object.keys(CAPTURE_KINDS) as string[]).filter((k) => by.has(k)), ...[...by.keys()].filter((k) => k && !isKnownCapture(k)).sort(), ...(by.has('') ? [''] : [])];
+  c.kinds = order.map((kind) => ({ kind, n: by.get(kind)! }));
+  return c;
+}
 
 export interface RefImage {
   file: string;
@@ -23,6 +111,16 @@ export interface RefImage {
   license: string;
   author: string;
   sourcePage: string;
+  /** How it was made: a CaptureKind, another label, or '' (unlabelled). */
+  capture: string;
+  /** 'ground-truth' | 'mood-only' | '' */
+  realismUse: string;
+  /** Why it was classified that way ('' if none). */
+  captureNote: string;
+  /** The auditors disagreed about the classification. */
+  captureDisputed: boolean;
+  /** The reason, when the manifest gives one as text. */
+  disputedNote: string;
 }
 
 export interface RefCategory {
@@ -30,6 +128,8 @@ export interface RefCategory {
   title: string;
   notesMd: string;
   images: RefImage[];
+  /** false when the backend sends no capture fields at all (an old backend): hide the badges. */
+  hasCaptureInfo: boolean;
 }
 
 export type LibraryState =
@@ -100,9 +200,13 @@ export function normalizeLibrary(json: unknown): RefCategory[] {
     if (!slug || isHiddenCategory(slug)) continue;
     const imgsRaw = Array.isArray(o.images) ? o.images : [];
     const images: RefImage[] = [];
+    let hasCaptureInfo = false;
     for (const im of imgsRaw) {
       if (!im || typeof im !== 'object') continue;
       const r = im as Record<string, unknown>;
+      if ('capture' in r || 'realism_use' in r || 'realismUse' in r) hasCaptureInfo = true;
+      const disputedRaw = r.capture_disputed ?? r.captureDisputed;
+      const disputedNote = typeof disputedRaw === 'string' && !/^(|false|no|0)$/i.test(disputedRaw.trim()) ? disputedRaw.trim() : '';
       const file = s(r.file) || s(r.filename) || s(r.local_file) || s(r.path);
       const url = s(r.url);
       if (!file && !url) continue;
@@ -123,9 +227,14 @@ export function normalizeLibrary(json: unknown): RefCategory[] {
         license: s(r.license) || s(r.licence),
         author: s(r.author) || s(r.creator) || s(r.artist) || s(r.credit),
         sourcePage: s(r.source_page) || s(r.sourcePage) || s(r.page_url) || s(r.source_url) || s(r.source),
+        capture: normalizeCapture(r.capture),
+        realismUse: normalizeRealism(r.realism_use ?? r.realismUse),
+        captureNote: (s(r.capture_note) || s(r.captureNote)).trim(),
+        captureDisputed: disputedNote ? true : typeof disputedRaw === 'boolean' ? disputedRaw : typeof disputedRaw === 'number' ? disputedRaw !== 0 : false,
+        disputedNote,
       });
     }
-    out.push({ slug, title: s(o.title) || titleFromSlug(slug), notesMd: s(o.notes_md) || s(o.notesMd) || s(o.notes), images });
+    out.push({ slug, title: s(o.title) || titleFromSlug(slug), notesMd: s(o.notes_md) || s(o.notesMd) || s(o.notes), images, hasCaptureInfo });
   }
   out.sort((a, b) => a.slug.localeCompare(b.slug));
   return out;
@@ -183,6 +292,36 @@ export function useLibrary(): [LibraryState, () => void] {
       void loadLibrary(true);
     },
   ];
+}
+
+/** True when the backend labels pictures as real or rendered (an old backend does not). */
+export const hasCaptureInfo = (cats: readonly RefCategory[]) => cats.some((c) => c.hasCaptureInfo);
+
+// ---------------------------------------------------------------------------
+// "Real only" filter (shared by the References tab and the full-screen library, remembered)
+// ---------------------------------------------------------------------------
+const REAL_ONLY_KEY = 'gluesday-refs-real-only';
+function loadRealOnly(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(REAL_ONLY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+export const useRefFilter = create<{ realOnly: boolean; setRealOnly: (v: boolean) => void }>((set) => ({
+  realOnly: loadRealOnly(),
+  setRealOnly: (realOnly) => {
+    set({ realOnly });
+    try {
+      localStorage.setItem(REAL_ONLY_KEY, realOnly ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  },
+}));
+/** The pictures to show: all, or only real photos and scans (never filters when the backend has no labels). */
+export function filterReal<T extends Pick<RefImage, 'capture'>>(images: readonly T[], realOnly: boolean, labelled = true): T[] {
+  return realOnly && labelled ? images.filter(isRealCapture) : [...images];
 }
 
 /** Absolute path of the static gallery (generated by scripts/build-reference-gallery.mjs). */

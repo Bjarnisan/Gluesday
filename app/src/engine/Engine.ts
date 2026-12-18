@@ -61,7 +61,7 @@ export interface EngineStatus {
 /** Glue strokes are hit within half their (scaled) width + this (canvas mm). */
 const GLUE_HIT_TOL_MM = 1;
 /** Rendering starts anyway if the renderer's warm-up takes longer than this. */
-const WARM_TIMEOUT_MS = 90_000;
+export const WARM_TIMEOUT_MS = 90_000;
 /** A key press counts as active editing (builder burst previews) for this long (ms; > key repeat interval). */
 const KEY_INPUT_MS = 500;
 
@@ -224,8 +224,10 @@ export class Engine {
     this.warming = true;
     this.emitStatus();
     let timer: ReturnType<typeof setTimeout> | 0 = 0;
+    let timedOut = false;
     const timeout = new Promise<void>((res) => {
       timer = setTimeout(() => {
+        timedOut = true;
         console.warn(`renderer warm-up still running after ${WARM_TIMEOUT_MS / 1000} s; rendering anyway`);
         res();
       }, WARM_TIMEOUT_MS);
@@ -236,12 +238,18 @@ export class Engine {
     } catch (e) {
       warm = Promise.reject(e);
     }
-    this.warmPromise = Promise.race([warm.catch((e) => console.warn('renderer warm-up failed', e)), timeout]).then(() => {
+    const settled = warm.catch((e) => console.warn('renderer warm-up failed', e));
+    this.warmPromise = Promise.race([settled, timeout]).then(() => {
       if (timer) clearTimeout(timer);
       if (token !== this.warmToken) return;
       this.warming = false;
       this.emitStatus();
       this.requestRender();
+    });
+    // A warm-up that finishes after the timeout (frames were already rendered meanwhile): render
+    // once more so the canvas shows what the now-ready programs draw.
+    void settled.then(() => {
+      if (timedOut && token === this.warmToken) this.requestRender();
     });
   }
 

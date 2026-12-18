@@ -1,0 +1,71 @@
+/*
+ * Reference library: "real versus rendered" badges (OWNER: references agent).
+ * Fixed colours on purpose: the badges sit on photos and on white print paper, and their white rim
+ * and shadow keep them readable on every UI theme's panels (kraft, construction, newsprint, holiday,
+ * midnight, corkboard). Real captures = solid square stamp with a tick; everything else = hatched
+ * pill with a dashed rim; unlabelled = grey dotted pill.
+ */
+.rf-badges { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 3px; cursor: help; line-height: 1.3; }
+.rf-badges.is-inline { flex-direction: row; flex-wrap: wrap; align-items: center; }
+/* on a picture: top-right corner of the photo */
+.pp-ref > .rf-badges, .pp-mood-item > .rf-badges { position: absolute; z-index: 3; }
+.pp-ref > .rf-badges { top: 13px; right: 13px; max-width: calc(100% - 26px); }
+.pp-mood-item > .rf-badges { left: 5px; bottom: 5px; }
+
+.rf-cb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 12px/1.3 'Segoe UI', sans-serif;
+  letter-spacing: 0.02em;
+  color: #fff;
+  padding: 1px 7px;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  margin: 0;
+}
+.rf-cb i { font-style: normal; font-weight: 700; }
+.rf-cb b { font: 11.5px Consolas, 'Courier New', monospace; opacity: 0.92; margin-left: 2px; }
+.rf-cb.rf-g-real { background: #17613a; border: 1.5px solid #fff; border-radius: 2px; }
+.rf-cb.rf-k-scan { background: #155a80; }
+.rf-cb.rf-g-other {
+  border: 1.5px dashed #fff;
+  border-radius: 9px;
+  background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.2) 0 4px, transparent 4px 9px);
+}
+.rf-cb.rf-k-photo-composite { background-color: #8f4a0c; }
+.rf-cb.rf-k-render { background-color: #64309a; }
+.rf-cb.rf-k-digital-illustration { background-color: #a11f69; }
+.rf-cb.rf-k-ai-generated { background-color: #b0221a; }
+.rf-cb.rf-k-screenshot { background-color: #3b4b5e; }
+.rf-cb.rf-k-unknown { background-color: #5a5a5a; }
+.rf-cb.rf-g-none { background: #ece8de; color: #3d3a35; border: 1.5px dotted #6d675c; border-radius: 9px; text-shadow: none; }
+button.rf-cb { cursor: pointer; }
+.rf-cb.is-on { outline: 2.5px solid var(--ui-focus, #111); outline-offset: 1px; }
+.rf-size-sm .rf-cb { font-size: 10.5px; padding: 0 5px; }
+
+.rf-cbx { font: 600 11px/1.3 'Segoe UI', sans-serif; padding: 0 6px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); white-space: nowrap; }
+.rf-cbx.rf-mood { background: #fff4c9; color: #5b4300; border: 1px solid #b8901d; }
+.rf-cbx.rf-disp { background: #fff; color: #9a1b1b; border: 1.5px dashed #9a1b1b; }
+
+/* capture note under a picture (white print paper: fixed ink) */
+.rf-capnote { font: 12.5px/1.35 var(--ui-font, 'Segoe UI'), sans-serif; color: #4d4033; margin-top: 3px; }
+.rf-capnote summary { cursor: pointer; color: #6b5a48; }
+.rf-capnote.is-disp summary { color: #9a1b1b; }
+.rf-capnote span { display: block; margin-top: 2px; }
+.rf-capnote .rf-rt { font-weight: 600; }
+.pp-lightbox-cap .rf-badges { margin: 2px 0 4px; }
+
+/* per-kind counts (on themed panel paper: themed ink) */
+.rf-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.rf-split { font: 14px var(--ui-font); color: var(--ui-ink-soft, #6b5a48); margin-left: 2px; }
+.rf-real-n, .rf-other-n, .rf-none-n { font-weight: 700; color: var(--ui-ink, #2b2119); }
+.rf-kinds { margin: 0 0 14px; padding: 8px 14px 9px; color: var(--ui-ink); max-width: 1060px; }
+.rf-kinds-title { font: 15px var(--ui-font); color: var(--ui-ink-soft); margin-right: 4px; }
+
+.rf-realonly { display: inline-flex; align-items: center; }
+.rf-realonly .pk-toggle { margin: 0; }
+.rf-panel-tools { display: flex; flex-direction: column; gap: 4px; margin: 0 0 6px; }
+.rf-panel-tools .rf-split { font-size: 13px; }
+.rf-old-backend { font: 13px var(--ui-font); color: var(--ui-ink-soft); }

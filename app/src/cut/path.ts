@@ -109,6 +109,12 @@ export function rotateToStraight(info: PathInfo, windowPx: number): PathInfo {
   return analyzeRaw(pts, info.spacing);
 }
 
+/**
+ * Sharpest turn (rad, between the straight edges leading in and out) that is still mitred: a 30
+ * degree tip. Sharper turns are stroke ends / U-turns whose side edges meet far out (pencil points).
+ */
+export const MITER_MAX_TURN = (150 * Math.PI) / 180;
+
 export interface Corner {
   /** Peak vertex. */
   i: number;
@@ -193,8 +199,17 @@ export function findCorners(info: PathInfo, windowPx: number, thresholdRad: numb
  * around a star tip with a margin cuts two straight lines that meet, not a circular arc.
  * Only the given corners are mitred (the caller decides, e.g. by skill). `limitPx` caps how far
  * the mitre point may lie from the arc ends (very acute tips stay rounded / chamfered).
+ *
+ * `tipRadiusPx` is the radius the margin offset rounds corners with (about the margin): a mitre
+ * restoring such an arc sticks out R (1 / cos(turn / 2) - 1) past it. A mitre that would stick out
+ * much further is not restoring a rounded corner: it is the end of a narrow stroke (two corners
+ * close together whose side edges meet far out) and would turn it into a pencil point. Such tips
+ * are bevelled at the expected distance, or left as they are. Turns sharper than ~150 degrees
+ * (U-turns: stroke ends, slanted strip ends) are never mitred. `maxOutPx` caps how far any mitre
+ * point may stick out past the rounded corner (the caller scales it with the piece: a big star
+ * keeps its sharp tips, the acute end of a narrow strip is bevelled).
  */
-export function miterCorners(info: PathInfo, corners: Corner[], limitPx: number, maxArcRadiusPx = Infinity): Vec2[] {
+export function miterCorners(info: PathInfo, corners: Corner[], limitPx: number, maxArcRadiusPx = Infinity, tipRadiusPx = Infinity, maxOutPx = Infinity): Vec2[] {
   if (!corners.length) return info.pts.slice();
   const out: Vec2[] = [];
   let ci = 0;
@@ -235,17 +250,38 @@ export function miterCorners(info: PathInfo, corners: Corner[], limitPx: number,
         const tExp = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) / (2 * Math.max(0.2, Math.cos(th / 2)));
         if (hit && hit.t > 0 && hit.u < 0 && hit.t * la < 1.6 * tExp + 2 * info.spacing && -hit.u * lb < 1.6 * tExp + 2 * info.spacing) {
           const ta = hit.t * la, tb = -hit.u * lb;
-          if (ta < limitPx && tb < limitPx) {
-            out.push(pa, [hit.x, hit.y], pb);
+          const M: Vec2 = [hit.x, hit.y];
+          // how far along pa -> M / pb -> M the cut may go before the tip sticks out too far
+          let lamCap = 1;
+          if (th > MITER_MAX_TURN) lamCap = 0;
+          else if (Number.isFinite(tipRadiusPx) || Number.isFinite(maxOutPx)) {
+            const bis = unit(da[0] / la - db[0] / lb, da[1] / la - db[1] / lb);
+            let E = -Infinity;
+            for (let j = c.a; j <= c.b; j++) {
+              const p = info.pts[j % info.n];
+              E = Math.max(E, p[0] * bis[0] + p[1] * bis[1]);
+            }
+            const byTip = Number.isFinite(tipRadiusPx) ? 1.3 * tipRadiusPx * (1 / Math.cos(th / 2) - 1) : Infinity;
+            const allowed = Math.min(byTip, maxOutPx) + 0.5 * info.spacing;
+            const Mb = M[0] * bis[0] + M[1] * bis[1];
+            if (Mb - E > allowed) {
+              const pab = pa[0] * bis[0] + pa[1] * bis[1], pbb = pb[0] * bis[0] + pb[1] * bis[1];
+              const capA = Mb - pab > 1e-9 ? (E + allowed - pab) / (Mb - pab) : 1;
+              const capB = Mb - pbb > 1e-9 ? (E + allowed - pbb) / (Mb - pbb) : 1;
+              lamCap = Math.max(0, Math.min(capA, capB));
+            }
+          }
+          if (lamCap >= 1 && ta < limitPx && tb < limitPx) {
+            out.push(pa, M, pb);
             k = c.b;
             continue;
           }
-          // too long a point: two straight cuts plus one across the tip (a chamfer), as long as
-          // the chamfer stays outside the original rounded corner
-          const M: Vec2 = [hit.x, hit.y];
+          // too long a point: two straight cuts plus one across the tip (a chamfer, a bevel), as
+          // long as the chamfer stays outside the original rounded corner
           let done = false;
-          const l0 = Math.min(0.92, limitPx / Math.max(ta, tb));
-          for (const lam of [l0, (l0 + 1) / 2 - 0.04]) {
+          const l0 = Math.min(0.92, limitPx / Math.max(ta, tb), lamCap);
+          const lams = lamCap >= 1 ? [l0, (l0 + 1) / 2 - 0.04] : [l0];
+          for (const lam of lams) {
             if (lam <= 0.05) continue;
             const qa: Vec2 = [pa[0] + (M[0] - pa[0]) * lam, pa[1] + (M[1] - pa[1]) * lam];
             const qb: Vec2 = [pb[0] + (M[0] - pb[0]) * lam, pb[1] + (M[1] - pb[1]) * lam];

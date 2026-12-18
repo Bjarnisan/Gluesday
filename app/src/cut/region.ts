@@ -374,8 +374,12 @@ export function idealRegion(src: PieceSource, pxPerMm: number, o: RegionOptions)
   tt = lap(tt, 'r.close');
   const raw = contourGrid(F, g, 0);
   tt = lap(tt, 'r.contour');
-  // an island is a speck when its subject content is tiny: compare with a 0.6 mm dot plus margin
-  const mr = Math.max(0, o.marginMm) + 0.6;
+  // an island is a speck when its subject content is tiny: compare with a 0.6 mm dot plus margin.
+  // An exact outline (glyphs, punched dots, shapes) has no specks: every island in it is meant
+  // (the dots of a hole-punch letter, an i's dot), so only crumbs go: a 0.25 mm radius dot
+  // (0.2 mm^2 as traced: a 0.6 mm punched dot of 0.28 mm^2 survives the field's rounding).
+  const dotMm = src.outline && src.outline.length ? 0.25 : 0.6;
+  const mr = Math.max(0, o.marginMm) + dotMm;
   const kept = filterRings(raw, pxPerMm, p.minIslandMm2, p.keepHoleRadiusMm, 0.4, Math.PI * mr * mr);
   tt = lap(tt, 'r.filter');
   // The EDT of the coverage grid has sub-cell staircase errors (+-0.3 cells along diagonals),
