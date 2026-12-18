@@ -16,6 +16,7 @@ import { NumField, Row, Section } from './controls';
 import { CutSection, GlueSection, PaperSection } from './LookSections';
 import { GlueProps, ImageProps, ShapeProps, TapeProps, TextProps } from './KindProps';
 import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
+import { GroupCard, GroupPosition } from './GroupCard';
 import { deg as fmtDeg, mm } from './format';
 
 const r2d = (r: number) => (r * 180) / Math.PI;
@@ -275,6 +276,7 @@ export function PropertiesPanel() {
         <Panel tone="note" className="pp-none" seed="pp-none">
           <p>Click a piece on the card (or in the list) to change how it is cut, printed and glued.</p>
           <p className="pp-soft">Shift-click picks several — changes then apply to all of them. Drag on empty card to lasso-select. Right-click a piece for more.</p>
+          <GroupCard project={project} selection={selection} />
         </Panel>
       </>
     );
@@ -284,11 +286,7 @@ export function PropertiesPanel() {
   return (
     <div className="pp" key={single?.id ?? 'multi'}>
       {marker}
-      {!single && (
-        <div className="pp-multi">
-          {layers.length} pieces selected — {pieces.length ? 'paper, cut and glue changes apply to all of them' : 'drag them on the card to move them together'}.
-        </div>
-      )}
+      <GroupCard project={project} selection={selection} />
       {/* the kind's own section first: the beginner's primary input (the text box, the shape, the photo) */}
       {single?.kind === 'text' && <TextPropsM project={project} layer={single} />}
       {single?.kind === 'image' && <ImagePropsM project={project} layer={single} />}
@@ -301,7 +299,7 @@ export function PropertiesPanel() {
         ) : s === 'cut' ? (
           pieces.length > 0 && <CutSectionM key={s} project={project} layers={pieces} />
         ) : s === 'position' ? (
-          single && <TransformSection key={s} project={project} layer={single} />
+          single ? <TransformSection key={s} project={project} layer={single} /> : <GroupPosition key={s} project={project} selection={selection} />
         ) : s === 'glue' ? (
           pieces.length > 0 && <GlueSectionM key={s} project={project} layers={pieces} />
         ) : (

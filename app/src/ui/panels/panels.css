@@ -115,7 +115,7 @@
 .pp-none p { margin: 0 0 6px; font-size: 16px; line-height: 1.3; }
 .pp-none p:last-child { margin-bottom: 0; }
 .pp-soft { color: var(--ui-ink-soft, #6b5a48); font-style: normal; opacity: 0.85; }
-.pp-multi { margin: 4px 12px 0; font-size: 15px; padding: 4px 8px; background: var(--ui-note, #fff6a8); box-shadow: var(--ui-shadow); transform: rotate(-0.5deg); }
+.pp-multi { margin: 4px 12px 0; font-size: 15px; padding: 4px 8px; background: var(--ui-note, #fff6a8); color: var(--ui-note-ink, #2b2119); box-shadow: var(--ui-shadow); transform: rotate(-0.5deg); }
 .pp-section .pk-panel-body { padding-top: 2px; }
 .pp-section.is-collapsed .pk-panel-body { display: none; }
 .pp-sec-toggle {

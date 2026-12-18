@@ -1,0 +1,48 @@
+/* The Properties card of layer groups (ui/panels/GroupCard.tsx). Colours are theme tokens (all six looks); no blur, no motion;
+   hit boxes at least 44 px, text at least 13 px. */
+
+.pp-group-hint { margin: 6px 0 0; font-size: 14px; line-height: 1.3; }
+
+/* the note card of a picked group: heading, what is in it, the name box and Ungroup */
+.pp-group-card { margin: 4px 12px 0; }
+.pp-group-card .pk-panel-title { font-size: 17px; line-height: 1.2; overflow-wrap: anywhere; }
+.pp-group-comp { margin: 0 0 6px; font-size: 14px; line-height: 1.25; color: var(--ui-ink-soft, #6b5a48); }
+.pp-group-name-row { display: flex; align-items: flex-end; gap: 8px; }
+.pp-group-name-row .pk-field { flex: 1; min-width: 0; }
+.pp-group-name-row .pk-input { min-height: 44px; font-size: 15px; }
+/* the name box is a field written on the note: the note's own ink on a paler note (the dark looks make the kit's field dark, which
+   would put the note's dark ink on a dark field) */
+.pp-group-card .pk-input {
+  --ui-input: color-mix(in srgb, var(--ui-note, #fff6a8) 45%, white);
+  color: var(--ui-note-ink, #2b2119);
+  border: 1px solid color-mix(in srgb, var(--ui-note-ink, #2b2119) 45%, transparent);
+}
+
+/* the group buttons: 44 px high (the kit's md chip is shorter) */
+.pp-group-btn.pk-btn { min-height: 44px; font-size: 15px; }
+.pp-group-turns { gap: 8px; }
+.pp-group-turns .lv-setting { flex: 1; min-width: 0; }
+.pp-group-pos .pp-frow { margin-top: 6px; }
+
+/* "Changes below apply to all 4 pieces in “Snowman”, including the 1 hidden." */
+.pp-group-applies { margin: 8px 0 0; font-size: 13px; line-height: 1.3; color: var(--ui-ink, #2b2119); }
+
+/* "Group them" under the several-pieces note */
+.pp-group-them { margin: 6px 12px 0; }
+.pp-group-them .pk-btn { width: 100%; }
+
+/* one piece of a group: "In “Snowman” — Pick the whole group", a note strip like the several-pieces note (ink on the note, every look) */
+.pp-ingroup { display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; margin: 4px 12px 0; padding: 0 8px; min-height: 44px; font-size: 15px; line-height: 1.25; background: var(--ui-note, #fff6a8); color: var(--ui-note-ink, #2b2119); }
+.pp-ingroup-link {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.pp-ingroup-link:focus-visible { outline: 2px dashed var(--ui-focus, #1d4ed8); outline-offset: 1px; }

@@ -271,6 +271,48 @@ moves); `endCoalesce()` on pointer-up makes two quick drags two steps. `noHistor
 gesture, for example) change the card without a step. Feature modules add helpers that call the store; they do not
 add actions to `store.ts`. Undo history in saved files and the autosave is in [section 8](#8-project-files-history-and-compatibility).
 
+### Layer groups
+
+The design is `docs/LAYER_GROUPS.md` (its "Amendments after review" win over the text below them). A group is an
+organising folder, not paper: a name, an eye and a lock. It never changes how a piece is built, cut, printed, shaded,
+glued or stacked; the only thing it can change in a picture is visibility. The first release is one level deep (one
+constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fuzz tests handle any depth).
+
+- **Storage is a sidecar.** `Project.layers` stays the one flat bottom-to-top list of pieces. The optional
+  `Project.groups` holds `{ v, list: [{ id, name, visible, locked }], parent: { childId: groupId } }`; it is absent
+  when there are no groups, so a card without groups packs byte for byte as before. Group ids are `g_1`, `g_2`, ... from
+  a counter (`newGroupId`, minted outside the recipe, never a random draw, so `?ids=fixed` runs do not shift).
+- **Invariant.** The deep members of every group occupy one interval of `layers`. `healGroups` (`model/groupsHeal.ts`)
+  restores it, moving as little as it can; it runs after every `updateProject` and in `setProject` (so an autosave
+  recovery is healed too) and on every file load (`normalizeGroups` in `project/zip.ts`, one warning, never throws).
+- **Selection stays a list of piece ids.** A group is picked when all its pieces are picked (`selectionUnits`,
+  `unitFor`, `deepMembers`). Eye and lock on a group are the group's own flags and are inherited (`groupIndex`
+  gives `visible(layer)` and `locked(layer)`); the pieces keep their own flags, and ungroup bakes the group's state
+  into them. The engine has four reads of this (setProject, renderInput, hitTest, whenIdle); no other module reads
+  `layer.visible` or `layer.locked` for a decision (the scan test of GRP-10 is G3's).
+- **Operations** are pure mutators in `model/groupsOps.ts` and the store-facing functions in `state/groupOps.ts`
+  (group, ungroup, move in and out, restack, rename, hide, lock, delete, duplicate, copy, paste, flip). Each rehearses
+  its mutator on the committed project, then makes exactly one `updateProject` call (one undo step with a plain
+  label); a refusal or a no-op makes none and sets the status line. `state/groupTurn.ts` turns a picked group by 15
+  degrees (the same baked rotate as a multi-selection).
+- **Open or closed** is a view setting in `state/groupUi.ts` (`localStorage` key `lp-closed:<project.id>`): never in
+  the file, never an undo step, never "unsaved changes"; ids of groups that are gone are pruned.
+- **The Layers list** (`ui/panels/LayersPanel.tsx`, `GroupRow.tsx`, `treeCells.tsx`) is a flat-DOM `role="tree"` of
+  treeitem rows, built from `visibleRows` (`state/groupUi.ts`); the pure parts are `treeKeys.ts` (keys),
+  `dropPlan.ts` (drag and drop, which rehearses the model's own move so the list never promises a refused move) and
+  `treeWords.ts` (every row string). The Properties group card is `GroupCard.tsx`; the canvas menu and the keys
+  (`ContextMenu.tsx`, `shortcuts.ts`) call the same `state/groupOps.ts`.
+- **Simple and All.** Every group control declares its level through `ui/panels/groupLevels.ts` (the table of section
+  10 of the design); the first release's controls are all `basic`.
+- **Tests.** vitest for the model (a fuzz of 3000 runs of 40 steps), the operations, the words, the keys and the
+  drop plan; `app/tests/ui/groups.mjs` (headless Edge on the dev server: group and ungroup by list, button, menu and
+  keys, caret and reload, drag and drop, a keyboard-only run, hide and lock cascade, delete, duplicate, paste, file
+  round trip with an old flat file and damaged groups blocks, crash restore, hit boxes and text sizes in six looks at
+  1440x900 and 1024x700, reduced motion, the flat-card gate, Simple and All; `--shots <dir>` also writes the
+  six-look screenshots).
+- **Next (G3):** group transforms and drawing on the canvas (`Viewport`, `Overlay`, `geometry`), the Edit menu and the
+  status bar; deferred items are listed in the "G2 status" paragraph of the design.
+
 ---
 
 ## 5. The skill ladder
@@ -513,6 +555,10 @@ creates the rig in that same step. Opening the tab starts compiling the idle cap
   assets/<assetId>.<ext>    one file per entry in project.assets: originals, masks, generated pictures, references
   assets/thumbnail.png      a small rendered preview (optional; not in project.assets)
 ```
+
+`project.json` has a `groups` key only when the card has groups (never an empty one); see
+[Layer groups](#layer-groups). A damaged `groups` block (and one from a newer version) is repaired or dropped on
+open with one warning; the card always opens.
 
 Pictures are stored, everything else is deflated (`app/src/project/zip.ts`). Reading accepts a zip that wraps
 everything in one folder and a bare `project.json`; a missing asset is a warning, not a failure.

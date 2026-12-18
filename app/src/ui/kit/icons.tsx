@@ -74,7 +74,11 @@ export type IconName =
   | 'sun'
   | 'window'
   | 'candle'
-  | 'fairy-lights';
+  | 'fairy-lights'
+  // layer groups (Layers tree)
+  | 'group'
+  | 'ungroup'
+  | 'caret';
 
 /** Paper colours (resolved through CSS variables --ic-<name>). */
 type C = 'red' | 'green' | 'gold' | 'paper' | 'white' | 'ink' | 'metal' | 'blue' | 'brown' | 'orange' | 'pink' | 'tape' | 'sky' | 'skin' | 'dark';
@@ -531,6 +535,25 @@ function build(): Record<IconName, Part[]> {
       { d: circle(15.2, 9.9, 2.1, 10), c: 'green' },
       { d: circle(20.4, 11.6, 2.1, 10), c: 'blue' },
       { d: poly(rect(3.7, 9.2, 1.4, 1.4), 0.02) + poly(rect(8.9, 10.4, 1.4, 1.4), 0.02) + poly(rect(14.5, 6.7, 1.4, 1.4), 0.02) + poly(rect(19.7, 8.4, 1.4, 1.4), 0.02), c: 'metal', noEdge: true },
+    ],
+    // layer groups (added last: the jitter of the icons above stays exactly as it was)
+    // group: three scraps held together by one strip of tape
+    group: [
+      { d: poly([[3.2, 9.6], [12.4, 8.8], [13, 18.4], [3.8, 19]]), c: 'red' },
+      { d: poly([[9.6, 4.2], [19, 5], [18.4, 13.4], [9, 12.8]]), c: 'gold' },
+      { d: poly([[10.4, 11.6], [20.6, 12.4], [19.8, 21], [9.8, 20.2]]), c: 'green' },
+      { d: poly(rot(rect(5.4, 11.2, 13.2, 3.2), 12, 12.8, -12), 0.08), c: 'tape', o: 0.92 },
+    ],
+    // ungroup: the same scraps moved apart, without the strip
+    ungroup: [
+      { d: poly([[1.6, 11.4], [8.8, 10.6], [9.4, 17.6], [2.2, 18.2]]), c: 'red' },
+      { d: poly([[8.6, 2.6], [16.4, 3.2], [15.8, 9.6], [8, 9]]), c: 'gold' },
+      { d: poly([[14.8, 13.4], [22.4, 14], [21.8, 21.6], [14.2, 21]]), c: 'green' },
+    ],
+    // caret: a paper wedge with a folded dog-ear; it points right (closed) and the row turns it down (open)
+    caret: [
+      { d: poly([[7.2, 4.2], [18.6, 12], [7.2, 19.8]], 0.1), c: 'dark' },
+      { d: poly([[7.2, 4.2], [11.6, 7.2], [7.2, 9.6]], 0.04), c: 'white', o: 0.5, noEdge: true },
     ],
   };
 }

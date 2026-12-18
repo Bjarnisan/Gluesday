@@ -5,6 +5,8 @@
  * same URL renders the same pixels every time (render keys hash the project and layer ids).
  */
 import { useStore } from '../../state/store';
+import { newGroupId, nextGroupName } from '../../model/groups';
+import type { Project } from '../../model/types';
 import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
 import { DEFAULT_STYLE_ID } from '../../model/styleIds';
 import { ornamentPhoto, treePhoto } from '../../harness/testImages';
@@ -13,7 +15,29 @@ import { engine } from '../../engine/Engine';
 import { hashSeed, setSeededRandom } from '../../util/random';
 import { fitLetteringSize } from './layerOps';
 
-export async function loadDemoProject(styleId?: string, opts: { fixedIds?: boolean } = {}): Promise<void> {
+/**
+ * `?groups=1` (headless tests of layer groups): the tree and the bauble go into one group, "Group 1" (they are neighbours in the
+ * stack, so the card is the same picture). The group id is the model's counter (`g_1`), never a random draw, so `&ids=fixed`
+ * stays identical. Does nothing when a piece is missing.
+ */
+export function wrapDemoInGroup(p: Project): void {
+  const tree = p.layers.find((l) => l.name === 'Christmas tree');
+  const bauble = p.layers.find((l) => l.name === 'Bauble');
+  if (!tree || !bauble) return;
+  const id = newGroupId(p);
+  p.groups = { v: 1, list: [{ id, name: nextGroupName(p), visible: true, locked: false }], parent: { [tree.id]: id, [bauble.id]: id } };
+}
+
+/** `?groups=1` of the page address, false where there is no address (tests, workers). */
+function groupsRequested(): boolean {
+  try {
+    return typeof location !== 'undefined' && new URLSearchParams(location.search).get('groups') === '1';
+  } catch {
+    return false;
+  }
+}
+
+export async function loadDemoProject(styleId?: string, opts: { fixedIds?: boolean; groups?: boolean } = {}): Promise<void> {
   const s = useStore.getState();
   s.setUi({ busy: 'Laying out the demo card…' });
   if (opts.fixedIds) setSeededRandom(hashSeed('demo', styleId ?? DEFAULT_STYLE_ID));
@@ -69,6 +93,7 @@ export async function loadDemoProject(styleId?: string, opts: { fixedIds?: boole
       p.id = 'p_demo';
       p.layers.forEach((l, i) => (l.id = `l${i}`));
     }
+    if (opts.groups ?? groupsRequested()) wrapDemoInGroup(p);
 
     s.setProject(p, { savedName: null });
     s.select([]);
