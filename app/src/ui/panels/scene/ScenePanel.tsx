@@ -245,6 +245,7 @@ function LightEditor(props: { l: SceneLightView; lights: SceneLightView[]; wb: W
       <KelvinSlider label="Colour" hint={props.wb === 'mood' ? KELVIN_HINT_MOOD : KELVIN_HINT} kelvin={l.kelvin} onChange={(v) => setLight(l.id, { kelvin: v }, 'Light colour', k('kelvin'))} />
       <Slider
         label="Distance"
+        fx="distance"
         value={far ? 1 : distT(l.distanceMm)}
         min={0}
         max={1}
@@ -272,6 +273,7 @@ function LightEditor(props: { l: SceneLightView; lights: SceneLightView[]; wb: W
       />
       <Slider
         label="Strength"
+        fx="strength"
         value={l.intensity}
         min={l.main ? 0.2 : 0}
         max={l.main ? 2 : 1}
@@ -280,7 +282,7 @@ function LightEditor(props: { l: SceneLightView; lights: SceneLightView[]; wb: W
         format={l.main ? (v) => `${v.toFixed(2)}×` : pct}
         onChange={(v) => setLight(l.id, { intensity: v }, 'Light strength', k('int'))}
       />
-      <Slider label="Softness" value={l.softness} min={0} max={1} step={0.01} ends={['Hard, crisp', 'Soft, like a window']} format={pct} onChange={(v) => setLight(l.id, { softness: v }, 'Light softness', k('soft'))} />
+      <Slider label="Softness" fx="softness" value={l.softness} min={0} max={1} step={0.01} ends={['Hard, crisp', 'Soft, like a window']} format={pct} onChange={(v) => setLight(l.id, { softness: v }, 'Light softness', k('soft'))} />
       {!l.main && (
         <>
           <Toggle label="On" checked={l.on} onChange={() => toggleLight(l.id)} />
@@ -347,6 +349,7 @@ function LightsSection(props: { scene: SceneState; changed: boolean; sel: string
         {/* the title names the even end: the thumb sits at 1 - the stored unevenness (how far the light may drift across the card), so right = more even */}
         <Slider
           label="Evenness"
+          fx="evenness"
           value={1 - r.unevenness}
           min={0}
           max={1}
@@ -442,8 +445,8 @@ function RoomSection(props: { scene: SceneState; changed: boolean; lamp: LampInf
             </Button>
           ))}
         </div>
-        <Slider label="Room light" value={L.ambient} min={0} max={1} step={0.01} ends={['Deep shadows', 'Light shadows']} format={pct} hint="Light bouncing around the room" onChange={(v) => setRoom({ ambient: v }, 'Room light', 'scene:room:amb')} />
-        <Slider label="Reflections" value={r.reflection} min={0} max={1.5} step={0.01} ends={['Matte', 'Mirror-like']} format={(v) => (Math.abs(v - 1) < 0.005 ? 'natural' : pct(v))} hint="How strongly shiny papers (foil, glitter, gloss) mirror the room" onChange={(v) => setRoom({ reflection: v }, 'Reflections', 'scene:room:refl')} />
+        <Slider label="Room light" fx="roomLight" value={L.ambient} min={0} max={1} step={0.01} ends={['Deep shadows', 'Light shadows']} format={pct} hint="Light bouncing around the room" onChange={(v) => setRoom({ ambient: v }, 'Room light', 'scene:room:amb')} />
+        <Slider label="Reflections" fx="reflections" value={r.reflection} min={0} max={1.5} step={0.01} ends={['Matte', 'Mirror-like']} format={(v) => (Math.abs(v - 1) < 0.005 ? 'natural' : pct(v))} hint="How strongly shiny papers (foil, glitter, gloss) mirror the room" onChange={(v) => setRoom({ reflection: v }, 'Reflections', 'scene:room:refl')} />
         {/* (UI-M1) the photographer is part of the room: stored in the rig, set by presets, marked and reset with the
             Room (lead decisions 6 and 8). Shown only for hand-held captures (camera, phone, film): the others have none. */}
         {handheld && (
@@ -464,10 +467,10 @@ function RoomSection(props: { scene: SceneState; changed: boolean; lamp: LampInf
           </summary>
           <div className="sc-more">
             <Toggle label="Room turns with the main light" checked={follow} hint="Keeps the room's bright side behind the main light" onChange={(v) => setRoom({ envRotationDeg: v ? null : wrap360(L.azimuthDeg - AUTHOR_KEY_AZ) }, v ? 'Room follows light' : 'Room fixed')} />
-            {!follow && <Slider label="Room rotation" value={r.envRotationDeg ?? 0} min={0} max={359} step={1} format={(v) => `${Math.round(v)}°`} onChange={(v) => setRoom({ envRotationDeg: v }, 'Room rotation', 'scene:room:rot')} />}
+            {!follow && <Slider label="Room rotation" fx="rotation" value={r.envRotationDeg ?? 0} min={0} max={359} step={1} format={(v) => `${Math.round(v)}°`} onChange={(v) => setRoom({ envRotationDeg: v }, 'Room rotation', 'scene:room:rot')} />}
             {env.hasFairy && (
               <>
-                <Slider label="Tree lights in the room" value={r.fairyLights} min={0} max={1.5} step={0.01} ends={['Off', 'Bright']} format={pct} hint="Shows only in shiny pieces (foil, glitter)" onChange={(v) => setRoom({ fairyLights: v }, 'Tree lights', 'scene:room:fairy')} />
+                <Slider label="Tree lights in the room" fx="treeLights" value={r.fairyLights} min={0} max={1.5} step={0.01} ends={['Off', 'Bright']} format={pct} hint="Shows only in shiny pieces (foil, glitter)" onChange={(v) => setRoom({ fairyLights: v }, 'Tree lights', 'scene:room:fairy')} />
                 <ChoiceChips<FairyPalette> value={r.fairyPalette} columns={3} options={PALETTES} onChange={(v) => setRoom({ fairyPalette: v }, 'Tree light colours')} />
               </>
             )}
@@ -541,7 +544,7 @@ function MoodSection(props: { scene: SceneState; changed: boolean; deviceDrawn: 
   return (
     <Section title={sectionTitle('Mood', 'mood', props.changed)} id="scene-mood" collapsible className="sc-sec sc-mood" onReset={() => resetScene('mood')} canReset={props.changed} resetHint="Use the style's mood again">
       {/* Exposure changes the picture most, so it comes first (the device does not switch it off) */}
-      <Slider label="Exposure" value={r.exposureEv} min={-1} max={1} step={0.05} ends={['Darker', 'Brighter']} format={(v) => `${v >= 0 ? '+' : ''}${Math.round((2 ** v - 1) * 100)}%`} hint="Brighter or darker picture" onChange={(v) => setMood({ exposureEv: v }, 'Exposure', 'scene:mood:ev')} />
+      <Slider label="Exposure" fx="exposure" value={r.exposureEv} min={-1} max={1} step={0.05} ends={['Darker', 'Brighter']} format={(v) => `${v >= 0 ? '+' : ''}${Math.round((2 ** v - 1) * 100)}%`} hint="Brighter or darker picture" onChange={(v) => setMood({ exposureEv: v }, 'Exposure', 'scene:mood:ev')} />
       {/* [RV4] under "Like the real device" the grade is not applied: Warmth and its chips are off */}
       <fieldset className="sc-fieldset sc-mood-grade" disabled={device} title={device ? 'The device decides the colour' : undefined}>
         <ChoiceChips<string> value={chip} columns={2} options={chips.map((c) => ({ value: c.label, label: c.label, hint: c.hint ?? `Colour grade ${signedPct(c.grade)}` }))} onChange={(v) => {
@@ -551,6 +554,7 @@ function MoodSection(props: { scene: SceneState; changed: boolean; deviceDrawn: 
         <div className="sc-grad">
           <Slider
             label="Warmth"
+            fx="warmth"
             value={r.grade}
             min={GRADE_MIN}
             max={GRADE_MAX}
@@ -602,8 +606,8 @@ function PaperSection(props: { scene: SceneState; changed: boolean }) {
   const hand = F.handling ?? 0;
   return (
     <Section title={sectionTitle('Paper', 'paper', props.changed)} id="scene-paper" collapsible className="sc-sec" onReset={() => resetScene('paper')} canReset={props.changed} resetHint="Use the style's paper look again">
-      <Slider label="Paper texture" value={tex} min={0} max={2} step={0.05} ends={['Smooth', 'Coarse']} format={(v) => `${textureWord(v)} ${v.toFixed(2)}×`} hint="How strongly every paper shows its fibres and grain (1 = like the real paper)" onChange={(v) => setPaperLook({ paperTexture: v }, 'Paper texture', 'scene:paper:tex')} />
-      <Slider label="Handling marks" value={hand} min={0} max={1} step={0.05} ends={['Pristine', 'Well-loved']} format={(v) => `${handlingWord(v)} ${pct(v)}`} valueText={(v) => `${handlingWord(v)}, ${pct(v)}`} hint="Small dents, smudges and slightly lifted corners, as on a card made by hand" onChange={(v) => setPaperLook({ handling: v }, 'Handling marks', 'scene:paper:hand')} />
+      <Slider label="Paper texture" fx="paperTexture" value={tex} min={0} max={2} step={0.05} ends={['Smooth', 'Coarse']} format={(v) => `${textureWord(v)} ${v.toFixed(2)}×`} hint="How strongly every paper shows its fibres and grain (1 = like the real paper)" onChange={(v) => setPaperLook({ paperTexture: v }, 'Paper texture', 'scene:paper:tex')} />
+      <Slider label="Handling marks" fx="handling" value={hand} min={0} max={1} step={0.05} ends={['Pristine', 'Well-loved']} format={(v) => `${handlingWord(v)} ${pct(v)}`} valueText={(v) => `${handlingWord(v)}, ${pct(v)}`} hint="Small dents, smudges and slightly lifted corners, as on a card made by hand" onChange={(v) => setPaperLook({ handling: v }, 'Handling marks', 'scene:paper:hand')} />
     </Section>
   );
 }

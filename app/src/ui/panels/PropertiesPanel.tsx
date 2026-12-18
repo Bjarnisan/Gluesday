@@ -162,6 +162,7 @@ function TransformSection(props: { project: Project; layer: Layer }) {
       {!glue && !tape && (
         <Slider
           label="Size"
+          fx="size"
           value={Math.round(t.scale * 1000) / 10}
           min={5}
           max={300}
@@ -193,6 +194,7 @@ function TransformSection(props: { project: Project; layer: Layer }) {
       {!glue && (
         <Slider
           label="Rotation"
+          fx="rotation"
           value={deg}
           min={-180}
           max={180}
@@ -238,6 +240,7 @@ function HeightSection(props: { project: Project; layers: Layer[] }) {
     <Section title="Height" id="height" collapsible defaultCollapsed={style.depthScale < 0.5} className="pp-height">
       <Slider
         label="Raised above the card"
+        fx="raised"
         value={first.elevationMm}
         min={0}
         max={10}

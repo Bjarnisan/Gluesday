@@ -90,7 +90,7 @@ export function SegChips(props: { value: string; options: SegOption[]; onChange:
 // ------------------------------------------------------------------------------------------ one control
 
 /**
- * Why a control cannot be used right now (e.g. "Turn up Depth of field first"), or undefined. captureUi may set
+ * Why a control cannot be used right now (e.g. "Make Depth of field shallower first"), or undefined. captureUi may set
  * `disabled` (the reason) on any control; the control is then shown greyed out with the reason as its tooltip.
  */
 export function disabledReason(ctl: unknown): string | undefined {
@@ -194,6 +194,7 @@ export function CaptureControl(props: { L: CameraLayout; ctl: CapControl }) {
       return (
         <Slider
           label={ctl.label}
+          fx={ctl.fx}
           value={ctl.value}
           min={ctl.min}
           max={ctl.max}

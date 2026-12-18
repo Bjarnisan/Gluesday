@@ -134,7 +134,7 @@ describe('override mark and NumField (P20, P21)', () => {
   });
 
   it('a slider labelled with an OvrLabel element is named by its text, with or without the mark', () => {
-    const slider = (label: ReactElement) => html(<Slider label={label} value={0.5} min={0} max={1} onChange={noop} />);
+    const slider = (label: ReactElement) => html(<Slider label={label} fx="skill" value={0.5} min={0} max={1} onChange={noop} />);
     expect(slider(<OvrLabel text="Skill" overridden onReset={noop} />)).toContain('aria-label="Skill"');
     expect(slider(<OvrLabel text="Skill" />)).toContain('aria-label="Skill"');
   });
@@ -401,16 +401,16 @@ describe('capture controls with a reason to be off (P49)', () => {
   const slider = { kind: 'slider', id: 'focus', label: 'Focus', value: 0.5, min: 0, max: 1, step: 0.01, hint: 'Where it is sharp', patch: () => ({}) };
 
   it('disabledReason reads a non-empty string only', () => {
-    expect(disabledReason({ disabled: 'Turn up Depth of field first' })).toBe('Turn up Depth of field first');
+    expect(disabledReason({ disabled: 'Make Depth of field shallower first' })).toBe('Make Depth of field shallower first');
     expect(disabledReason({ disabled: '' })).toBeUndefined();
     expect(disabledReason({ disabled: true })).toBeUndefined();
     expect(disabledReason({})).toBeUndefined();
   });
 
   it('a slider with a reason is disabled and says why; without one it is as before', () => {
-    const off = html(<CaptureControl L={L} ctl={{ ...slider, disabled: 'Turn up Depth of field first' } as unknown as CapControl} />);
+    const off = html(<CaptureControl L={L} ctl={{ ...slider, disabled: 'Make Depth of field shallower first' } as unknown as CapControl} />);
     expect(off).toContain('is-disabled');
-    expect(off).toContain('title="Turn up Depth of field first"');
+    expect(off).toContain('title="Make Depth of field shallower first"');
     expect(off).toMatch(/<input type="range"[^>]*disabled=""/);
     const on = html(<CaptureControl L={L} ctl={slider as unknown as CapControl} />);
     expect(on).not.toContain('is-disabled');

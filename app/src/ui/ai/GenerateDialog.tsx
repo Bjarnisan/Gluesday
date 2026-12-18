@@ -354,7 +354,7 @@ export function GenerateDialog() {
                   ]}
                 />
               </div>
-              <Slider label="How many" value={count} min={1} max={4} step={1} onChange={(v) => setCount(Math.round(v))} format={(v) => String(Math.round(v))} />
+              <Slider label="How many" fx="count" value={count} min={1} max={4} step={1} onChange={(v) => setCount(Math.round(v))} format={(v) => String(Math.round(v))} />
             </div>
             <div className="gen-go-row">
               <Button variant="primary" size="lg" icon="sparkle" onClick={() => void run()} disabled={busy || !genOk}>

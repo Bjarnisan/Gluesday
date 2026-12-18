@@ -3,6 +3,7 @@
  * per-kind defaults, a lettering font's look, layer overrides); edits write layer.look overrides
  * on every selected piece. OWNER: panels/viewport agent.
  */
+import { useRef } from 'react';
 import type { CutParams, CutToolId, GlueParams, GlueTypeId, Layer, PaperParams, PaperTypeId, PrintModeId, Project } from '../../model/types';
 import { isOverridden } from '../../model/look';
 import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
@@ -14,7 +15,7 @@ import { Button, ChoiceChips, ColorSwatch, Select, Slider, type IconName } from 
 import { ovrLabel, Section, Stops } from './controls';
 import { effectiveLook, recutLayers, resetLook, setLook } from './layerOps';
 import { glueSwatch, paperSwatch } from './swatches';
-import { pct, pctText } from './format';
+import { DOT_PITCH_MAX_MM, DOT_PITCH_MIN_MM, DOT_STEP_MM, dotLpiForPitch, dotPitchText, dotSliderValue, pct, pctText } from './format';
 
 /** The skill ladder's stops under the Skill slider: the full level names (never the short chip text). */
 export const SKILL_STOPS = SKILL_LADDER.map((s) => ({ label: s.name, value: s.value, hint: `${s.name}: ${s.description}` }));
@@ -133,7 +134,7 @@ function useSection<S extends 'cut' | 'paper' | 'glue'>(props: Props, section: S
   const mixed = mixedFields(props.project, props.layers, section);
   /** A slider's readout and spoken value: "mixed" while the pieces differ. */
   const fmt = (f: string, format: (v: number) => string, text?: (v: number) => string) =>
-    mixed(f) ? { format: () => MIXED, valueText: mixedText } : { format, valueText: text };
+    mixed(f) ? { format: () => MIXED, valueText: mixedText, mixed: true } : { format, valueText: text };
   return { ids, ovr, any, mixed, fmt };
 }
 
@@ -158,6 +159,7 @@ export function CutSection(props: Props) {
         <>
           <Slider
             label={L('Margin around the subject', 'marginMm')}
+            fx="margin"
             value={look.marginMm}
             min={MARGIN_MIN_MM}
             max={MARGIN_MAX_MM}
@@ -193,6 +195,7 @@ export function CutSection(props: Props) {
       <p className="pp-desc">{mixed('tool') ? 'The selected pieces are cut with different tools: pick one for all of them.' : tool.description}</p>
       <Slider
         label={L('Skill', 'skill')}
+        fx="skill"
         value={look.skill}
         min={0}
         max={1}
@@ -206,6 +209,7 @@ export function CutSection(props: Props) {
       {/* every slider reads like its title: more to the right (Roughness: Clean to Ragged) */}
       <Slider
         label={L('Roughness', 'roughness')}
+        fx="roughness"
         value={look.roughness}
         min={0}
         max={1}
@@ -247,6 +251,8 @@ export function PaperSection(props: Props) {
   const reset = (f: keyof PaperParams) => () => setLook(ids, 'paper', { [f]: undefined } as Partial<PaperParams>);
   const L = (text: string, f: keyof PaperParams) => ovrLabel(text, ovr(f), reset(f));
   const pt = getPaperType(look.type);
+  /** A pointer is on the Dot size slider (a drag or a click): without one the change came from a key (see dotLpiForPitch). */
+  const pointerDown = useRef(false);
   const effPrint = look.printMode === 'auto' ? pt.defaultPrint : look.printMode;
   const halftone = effPrint === 'halftone' || effPrint === 'newsprint';
   // the paper colour shows only under a printed photo: letters and shapes take their colour from the lettering
@@ -267,17 +273,22 @@ export function PaperSection(props: Props) {
         hint={hasPrint ? 'How the picture is printed on the paper' : 'How the paper is printed (letters and shapes are usually unprinted coloured paper)'}
       />
       {halftone && (
-        // finer (neater) dots on the right
+        // right = bigger dots (UI-96): the slider shows the dot pitch in mm (25.4 / lines per inch), the model keeps lines per inch
         <Slider
           label={L('Dot size', 'halftoneLpi')}
-          value={look.halftoneLpi}
-          min={20}
-          max={150}
-          step={1}
-          ends={['Big dots', 'Fine dots']}
-          {...fmt('halftoneLpi', (v) => `${Math.round(v)} per inch`)}
-          hint="How fine the printed dots are: to the left the dots get bigger and easier to see"
-          onChange={(v) => set({ halftoneLpi: v }, 'lpi')}
+          fx="dots"
+          value={dotSliderValue(look.halftoneLpi)}
+          min={DOT_PITCH_MIN_MM}
+          max={DOT_PITCH_MAX_MM}
+          step={DOT_STEP_MM}
+          ends={['Fine dots', 'Big dots']}
+          {...fmt('halftoneLpi', dotPitchText)}
+          hint="How big the printed dots are: to the right the dots get bigger and easier to see"
+          onGesture={(on) => void (pointerDown.current = on)}
+          onChange={(v) => {
+            const lpi = dotLpiForPitch(v, look.halftoneLpi, !pointerDown.current);
+            if (lpi !== look.halftoneLpi) set({ halftoneLpi: lpi }, 'lpi');
+          }}
         />
       )}
       {hasPrint && (
@@ -297,8 +308,8 @@ export function PaperSection(props: Props) {
         onChange={(v) => set({ type: v })}
       />
       <p className="pp-desc">{mixed('type') ? 'The selected pieces are on different papers: pick one for all of them.' : pt.description}</p>
-      <Slider label={L('Age', 'aging')} value={look.aging} min={0} max={1} step={0.01} ends={['New', 'Old']} {...fmt('aging', pct, pctText)} hint="Yellowing, fading and wear" onChange={(v) => set({ aging: v }, 'aging')} />
-      <Slider label={L('Wrinkles', 'wrinkle')} value={look.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} {...fmt('wrinkle', pct, pctText)} hint="Crumples and handling creases" onChange={(v) => set({ wrinkle: v }, 'wrinkle')} />
+      <Slider label={L('Age', 'aging')} fx="age" value={look.aging} min={0} max={1} step={0.01} ends={['New', 'Old']} {...fmt('aging', pct, pctText)} hint="Yellowing, fading and wear" onChange={(v) => set({ aging: v }, 'aging')} />
+      <Slider label={L('Wrinkles', 'wrinkle')} fx="wrinkles" value={look.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} {...fmt('wrinkle', pct, pctText)} hint="Crumples and handling creases" onChange={(v) => set({ wrinkle: v }, 'wrinkle')} />
     </Section>
   );
 }
@@ -328,6 +339,7 @@ export function GlueSection(props: Props) {
       {!loose && (
         <Slider
           label={L('Mess', 'mess')}
+          fx="mess"
           value={look.mess}
           min={0}
           max={1}
@@ -340,6 +352,7 @@ export function GlueSection(props: Props) {
       )}
       <Slider
         label={L('Lifted edges', 'lift')}
+        fx="liftedEdges"
         value={look.lift}
         min={0}
         max={1}
@@ -351,7 +364,7 @@ export function GlueSection(props: Props) {
       />
       {/* a plain amount: more to the right */}
       {!loose && (
-        <Slider label={L('Amount', 'amount')} value={look.amount} min={0} max={1} step={0.01} ends={['A dab', 'Lots']} {...fmt('amount', pct, pctText)} hint="How much adhesive is under the piece (shows with Mess)" onChange={(v) => set({ amount: v }, 'amount')} />
+        <Slider label={L('Amount', 'amount')} fx="glueAmount" value={look.amount} min={0} max={1} step={0.01} ends={['A dab', 'Lots']} {...fmt('amount', pct, pctText)} hint="How much adhesive is under the piece (shows with Mess)" onChange={(v) => set({ amount: v }, 'amount')} />
       )}
     </Section>
   );

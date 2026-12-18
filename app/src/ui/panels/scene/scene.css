@@ -85,7 +85,9 @@
 
 /* colour-temperature and warmth tracks */
 .sc-kelvin .pk-range-strip { background: var(--k-track) !important; height: 10px; top: 7px; }
-.sc-grad .pk-range-strip { background: linear-gradient(90deg, #9ec4f2 0%, #f4efe2 33%, #f3c27a 70%, #e98a3a 100%) !important; height: 10px; top: 7px; }
+/* the Warmth track is declared once as --k-track (like .sc-kelvin's): the knob samples it too (kit/thumbFx.css, tint grad) */
+.sc-grad { --k-track: linear-gradient(90deg, #9ec4f2 0%, #f4efe2 33%, #f3c27a 70%, #e98a3a 100%); }
+.sc-grad .pk-range-strip { background: var(--k-track) !important; height: 10px; top: 7px; }
 .sc-kelvin .pk-range-fill, .sc-grad .pk-range-fill { display: none; }
 .sc-kelvin .pk-slider { margin-bottom: 2px; }
 /* the named stops are click targets: 22 px tall, two staggered rows */

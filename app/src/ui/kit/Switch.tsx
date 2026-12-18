@@ -7,7 +7,7 @@
  *  - Built on the kit Toggle's tokens (--ui-input paper, --ui-ink frame, --ui-accent when on, --ui-focus ring) and the
  *    chip paper (--ui-chip, --tex-chip, --ui-chip-shadow), so the themes and the paper restyle apply. Styles in
  *    switch.css (kit.css is not touched).
- *  - Not a messy-to-neat control: on is to the right, as on any switch.
+ *  - Not a slider: on is to the right, as on any switch (the same right = more, see docs/SLIDERS.md).
  *
  * Imports only ./paperGeometry and ./icons (never ./index), so the kit index can re-export it.
  */

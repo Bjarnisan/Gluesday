@@ -168,9 +168,9 @@ function BackgroundSection(props: { project: Project }) {
         }
       />
       {/* Age is a plain amount (more to the right) */}
-      <Slider label="Age" value={bg.paper.aging} min={0} max={1} step={0.01} ends={['New', 'Old']} format={pct} valueText={pctText} hint="Yellowing, fading and wear" onChange={(v) => set((b) => void (b.paper.aging = v), 'Card age', 'aging')} />
-      {/* messy left, neat right (like Skill): the thumb sits at 1 - wrinkle, the number shown is the wrinkles */}
-      <Slider label="Wrinkles" value={bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} format={pct} valueText={pctText} hint="Crumples and handling creases" onChange={(v) => set((b) => void (b.paper.wrinkle = v), 'Card wrinkles', 'wrinkle')} />
+      <Slider label="Age" fx="age" value={bg.paper.aging} min={0} max={1} step={0.01} ends={['New', 'Old']} format={pct} valueText={pctText} hint="Yellowing, fading and wear" onChange={(v) => set((b) => void (b.paper.aging = v), 'Card age', 'aging')} />
+      {/* right = more crumpled, like the title says (UI-96) */}
+      <Slider label="Wrinkles" fx="wrinkles" value={bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} format={pct} valueText={pctText} hint="Crumples and handling creases" onChange={(v) => set((b) => void (b.paper.wrinkle = v), 'Card wrinkles', 'wrinkle')} />
       <Select<CutToolId | 'clean'>
         label="Card edge"
         value={bg.edge}

@@ -26,21 +26,21 @@ export const surface: SurfaceFixture = {
           <Select label="Print" value="a" options={[{ value: 'a', label: 'Photo' }, { value: 'b', label: 'Halftone' }]} onChange={noop} />
         </Setting>
         <Setting level="simple">
-          <Slider label="Paper colour" value={0.5} min={0} max={1} onChange={noop} />
+          <Slider label="Paper colour" fx="age" value={0.5} min={0} max={1} onChange={noop} />
         </Setting>
         <Setting level="more">
-          <Slider label="Age" value={0.1} min={0} max={1} onChange={noop} />
+          <Slider label="Age" fx="age" value={0.1} min={0} max={1} onChange={noop} />
         </Setting>
         <Setting level="more">
-          <Slider label="Wrinkles" value={0.2} min={0} max={1} onChange={noop} />
+          <Slider label="Wrinkles" fx="wrinkles" value={0.2} min={0} max={1} onChange={noop} />
         </Setting>
         <Setting level="all">
-          <Slider label="Dust" value={0.3} min={0} max={1} onChange={noop} />
+          <Slider label="Dust" fx="noise" value={0.3} min={0} max={1} onChange={noop} />
         </Setting>
       </Section>
       <Section title="Height" id="height" level="all">
         <Setting level="all">
-          <Slider label="Raise" value={0.3} min={0} max={1} onChange={noop} />
+          <Slider label="Raise" fx="raised" value={0.3} min={0} max={1} onChange={noop} />
         </Setting>
       </Section>
     </LevelRoot>

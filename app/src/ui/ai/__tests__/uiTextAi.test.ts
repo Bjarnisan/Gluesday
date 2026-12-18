@@ -3,7 +3,7 @@
  * - the generator adds nothing seasonal to a prompt (Gluesday is not Christmas-only);
  * - the generator dialog: "Ideas", a Quality caption, a named Seed box, an icon, no model names;
  * - the cutting mat: the cut bar matches the Cut section (Margin first, full skill readout), plain
- *   names (Colour match, Dotted outline, New wobble), one brush maximum, keys work after a slider,
+ *   names (Colour range, Dotted outline, New wobble), one brush maximum, keys work after a slider,
  *   whole-selection actions above the fine smoothing, an honest AI chip when preparing failed;
  * - no "start.bat" in the Assets panel.
  * Source checks read the files with fs (the components need a browser to render).
@@ -85,8 +85,10 @@ describe('CuttingMat (R1-R9)', () => {
     expect(m).not.toMatch(/Wand tolerance/);
     expect(m).not.toMatch(/Make one with AI/);
     expect(m).not.toMatch(/>\s*Re-cut\s*</);
-    expect(m).toMatch(/label="Colour match"/);
-    expect(m).toMatch(/ends=\{\['Exact colour', 'Similar colours'\]\}/);
+    // the wand's title has no direction of its own, so it is "Colour range": right = a wider range of colours (UI-96, docs/SLIDERS.md)
+    expect(m).not.toMatch(/label="Colour match"/);
+    expect(m).toMatch(/label="Colour range"/);
+    expect(m).toMatch(/ends=\{\['Exact', 'Similar colours'\]\}/);
     expect(m).toMatch(/label="Dotted outline"/);
     expect(m).toMatch(/>\s*New wobble\s*</);
     expect(m).toMatch(/Make a picture with AI…/);

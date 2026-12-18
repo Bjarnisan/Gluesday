@@ -132,7 +132,7 @@ function GlueFlyout() {
         options={PAINTABLE_GLUES.map((g) => ({ value: g, label: GLUE_SHORT[g], swatch: glueSwatch(g), hint: getGlueType(g).description }))}
         onChange={(v) => set({ glueType: v })}
       />
-      <Slider label="Brush size" value={brush} min={2} max={40} step={0.5} format={mm} hint="Size of the glue brush" onChange={(v) => setUi({ glueBrushMm: v })} />
+      <Slider label="Brush size" fx="brush" value={brush} min={2} max={40} step={0.5} format={mm} hint="Size of the glue brush" onChange={(v) => setUi({ glueBrushMm: v })} />
       <p className="tb-hint">Paint smears on the card. A new glue layer starts for each glue type.</p>
     </>
   );

@@ -44,22 +44,22 @@ function Panel() {
           </p>
         </Setting>
         <Setting level="simple">
-          <Slider label="Paper colour" value={0.5} min={0} max={1} onChange={noop} />
+          <Slider label="Paper colour" fx="age" value={0.5} min={0} max={1} onChange={noop} />
         </Setting>
         <Setting level="more">
-          <Slider label="Age" value={0.1} min={0} max={1} onChange={noop} />
+          <Slider label="Age" fx="age" value={0.1} min={0} max={1} onChange={noop} />
         </Setting>
         <Setting level="more" changed>
-          <Slider label="Wrinkles" value={wrinkles} min={0} max={1} onChange={setWrinkles} />
+          <Slider label="Wrinkles" fx="wrinkles" value={wrinkles} min={0} max={1} onChange={setWrinkles} />
         </Setting>
         <Setting level="more">
-          <Slider label="Grain" value={0.2} min={0} max={1} onChange={noop} />
+          <Slider label="Grain" fx="paperTexture" value={0.2} min={0} max={1} onChange={noop} />
         </Setting>
         <Setting level="all" changed>
-          <Slider label="Dust" value={dust} min={0} max={1} onChange={setDust} />
+          <Slider label="Dust" fx="noise" value={dust} min={0} max={1} onChange={setDust} />
         </Setting>
         <Setting level="all">
-          <Slider label="Fibres" value={0.2} min={0} max={1} onChange={noop} />
+          <Slider label="Fibres" fx="paperTexture" value={0.2} min={0} max={1} onChange={noop} />
         </Setting>
       </Section>
       <Section title="Cut" id="dev:cut" level="simple" collapsible>
@@ -67,32 +67,32 @@ function Panel() {
           <Select label="Cut with" value="a" options={[{ value: 'a', label: 'Scissors' }, { value: 'b', label: 'Knife' }]} onChange={noop} />
         </Setting>
         <Setting level="simple">
-          <Slider label="Skill" value={0.5} min={0} max={1} onChange={noop} />
+          <Slider label="Skill" fx="skill" value={0.5} min={0} max={1} onChange={noop} />
         </Setting>
         <Setting level="more">
-          <Slider label="Roughness" value={0.2} min={0} max={1} onChange={noop} />
+          <Slider label="Roughness" fx="roughness" value={0.2} min={0} max={1} onChange={noop} />
         </Setting>
       </Section>
       <Section title="Lights" id="dev:lights" level="simple" collapsible>
         <Setting level="more">
-          <Slider label="Direction" value={0.5} min={0} max={1} onChange={noop} />
+          <Slider label="Direction" fx="rotation" value={0.5} min={0} max={1} onChange={noop} />
         </Setting>
         <Setting level="more">
-          <Slider label="Height" value={0.5} min={0} max={1} onChange={noop} />
+          <Slider label="Height" fx="raised" value={0.5} min={0} max={1} onChange={noop} />
         </Setting>
         <Setting level="more">
-          <Slider label="Distance" value={0.5} min={0} max={1} onChange={noop} />
+          <Slider label="Distance" fx="distance" value={0.5} min={0} max={1} onChange={noop} />
         </Setting>
       </Section>
       <Section title="Position" id="dev:position" level="simple" noun="tools" contains="X, Y, flipped" recap="X and Y at their centre values" sectionChanged>
         <Setting level="simple">
-          <Slider label="Size" value={0.5} min={0} max={1} onChange={noop} />
+          <Slider label="Size" fx="size" value={0.5} min={0} max={1} onChange={noop} />
         </Setting>
         <Setting level="more">
-          <Slider label="X" value={0.5} min={0} max={1} onChange={noop} />
+          <Slider label="X" fx="length" value={0.5} min={0} max={1} onChange={noop} />
         </Setting>
         <Setting level="more">
-          <Slider label="Y" value={0.5} min={0} max={1} onChange={noop} />
+          <Slider label="Y" fx="width" value={0.5} min={0} max={1} onChange={noop} />
         </Setting>
       </Section>
       <Section title="Glue" id="dev:glue" level="simple" collapsible defaultCollapsed>
@@ -100,20 +100,20 @@ function Panel() {
           <Select label="Stuck down with" value="a" options={[{ value: 'a', label: 'Glue stick' }, { value: 'b', label: 'Tape' }]} onChange={noop} />
         </Setting>
         <Setting level="more">
-          <Slider label="Mess" value={0.5} min={0} max={1} onChange={noop} />
+          <Slider label="Mess" fx="mess" value={0.5} min={0} max={1} onChange={noop} />
         </Setting>
         <Setting level="more">
-          <Slider label="Amount" value={0.5} min={0} max={1} onChange={noop} />
+          <Slider label="Amount" fx="glueAmount" value={0.5} min={0} max={1} onChange={noop} />
         </Setting>
       </Section>
       <Section title="Mistake" id="dev:mistake" level="simple">
         <Setting level="all">
-          <Slider label="Only in All" value={0.5} min={0} max={1} onChange={noop} />
+          <Slider label="Only in All" fx="size" value={0.5} min={0} max={1} onChange={noop} />
         </Setting>
       </Section>
       <Section title="Height" id="dev:height" level="all" sectionChanged>
         <Setting level="all">
-          <Slider label="Raise" value={0.5} min={0} max={1} onChange={noop} />
+          <Slider label="Raise" fx="raised" value={0.5} min={0} max={1} onChange={noop} />
         </Setting>
       </Section>
       <LevelScope id="dev:rows" title="Layer rows" level="simple" chip="none">

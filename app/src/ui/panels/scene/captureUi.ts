@@ -26,6 +26,7 @@ import {
   type WhiteBalanceChoice,
 } from '../../../model/capture';
 import { captureShowsTable } from '../../../model/captureLayout';
+import type { ThumbFxKey } from '../../kit/thumbFx';
 
 export type CapturePatch = DeepPartial<CaptureSettings>;
 
@@ -120,11 +121,13 @@ interface CtlBase {
   undo?: string;
   /** Shown only when the renderer ships this feature. */
   feature?: CaptureFeature;
-  /** Why the control cannot be used right now ("Turn up Depth of field first"); CaptureControls greys it out and shows this as its tooltip. */
+  /** Why the control cannot be used right now ("Make Depth of field shallower first"); CaptureControls greys it out and shows this as its tooltip. */
   disabled?: string;
 }
 export interface SliderCtl extends CtlBase {
   kind: 'slider';
+  /** What the knob shows (a key of THUMB_FX): set by slider() from CAPTURE_FX, so a capture look never draws a knob of its own. */
+  fx: ThumbFxKey;
   value: number;
   min: number;
   max: number;
@@ -181,9 +184,62 @@ const P = (o: object) => o as CapturePatch;
 
 type BlockKey = Exclude<keyof CaptureSettings, 'mode' | 'seed' | 'whiteBalance'>;
 
+/**
+ * What the knob of every capture slider shows, by control id (`<block>.<field>`): a key of THUMB_FX (kit/thumbFx.ts). Several
+ * fields share a meaning (Vignette, Noise, Glow, Reflections look the same in every look). The right end of every slider is MORE
+ * of what its title says; the four mirrored sliders (see below) have their own keys. captureUi.test.ts walks every layout and
+ * fails a slider with no entry here, so a new capture slider cannot ship without its knob.
+ */
+export const CAPTURE_FX = {
+  'clean.vignette': 'vignette',
+  'clean.grain': 'noise',
+  'camera.vignette': 'vignette',
+  'camera.noise': 'noise',
+  'camera.lens': 'lens',
+  'camera.jpeg': 'jpeg',
+  'camera.depthOfField': 'depthOfField',
+  'camera.glow': 'glow',
+  'phone.vignette': 'vignette',
+  'phone.lowLight': 'lowLight',
+  'phone.processing': 'processing',
+  'film.grain': 'noise',
+  'film.halation': 'halation',
+  'film.fade': 'fade',
+  'film.vignette': 'vignette',
+  'film.lightLeak': 'lightLeak',
+  'film.crossProcess': 'crossProcess',
+  'scanner.sharpening': 'sharpening',
+  'scanner.noise': 'noise',
+  'scanner.dust': 'noise',
+  'scanner.depthBlur': 'depth',
+  'scanner.toner': 'darkness',
+  'scanner.grit': 'noise',
+  'vhs.wear': 'noise',
+  'vhs.colourBleed': 'colourBleed',
+  'vhs.tracking': 'tracking',
+  'vhs.sharpening': 'sharpening',
+  'crt.scanlines': 'scanLines',
+  'crt.mask': 'dots',
+  'crt.curvature': 'curvature',
+  'crt.reflections': 'reflections',
+  'crt.glow': 'glow',
+  'retro.ditherAmount': 'dots',
+  'render.shininess': 'shininess',
+  'render.occlusion': 'occlusion',
+  'render.cleanliness': 'cleanliness',
+  'render.depthOfField': 'depthOfField',
+  'antique.toning': 'toning',
+  'antique.age': 'age',
+  'antique.marks': 'handling',
+  'antique.vignette': 'vignette',
+  'antique.sensitivity': 'sensitivity',
+} as const satisfies Record<string, ThumbFxKey>;
+
 function slider(c: CaptureSettings, block: BlockKey, field: string, label: string, hint: string, o: { ends?: [string, string]; format?: (v: number) => string; undo?: string } = {}): SliderCtl {
   const value = (c[block] as unknown as Record<string, number>)[field];
-  return { kind: 'slider', id: `${block}.${field}`, label, hint, value, min: 0, max: 1, step: 0.01, format: o.format ?? pct, ends: o.ends, undo: o.undo, patch: (v) => P({ [block]: { [field]: v } }) };
+  const id = `${block}.${field}`;
+  // a field missing from CAPTURE_FX draws the plain chip (never a crash) and fails the layout test
+  return { kind: 'slider', id, fx: (CAPTURE_FX as Record<string, ThumbFxKey>)[id], label, hint, value, min: 0, max: 1, step: 0.01, format: o.format ?? pct, ends: o.ends, undo: o.undo, patch: (v) => P({ [block]: { [field]: v } }) };
 }
 function toggle(c: CaptureSettings, block: BlockKey, field: string, label: string, hint: string, o: { feature?: CaptureFeature; undo?: string } = {}): ToggleCtl {
   const value = (c[block] as unknown as Record<string, boolean>)[field];
@@ -236,6 +292,27 @@ const jpegWord = (blockiness: number) => (blockiness < 0.15 ? 'best' : blockines
 function jpegQuality(c: CaptureSettings): SliderCtl {
   const s = slider(c, 'camera', 'jpeg', 'JPEG quality', 'Picture compression: low quality shows 8 x 8 blocks and ringing around edges', { ends: ['Blocky', 'Best'], format: (quality) => jpegWord(1 - quality) });
   return { ...s, value: Math.round((1 - c.camera.jpeg) * 100) / 100, patch: (quality) => P({ camera: { jpeg: Math.round((1 - quality) * 100) / 100 } }) };
+}
+
+const round2 = (v: number) => Math.round(v * 100) / 100;
+/**
+ * Depth of field: the title names the good end, so the slider runs Shallow … All sharp (right = more depth of field, more of the
+ * picture in focus). The model stores the blur (`depthOfField`, 0 = all sharp), so the slider shows 1 - it and writes it back
+ * the same way. One of the four mirrored sliders (UI-96, docs/SLIDERS.md).
+ */
+function depthOfField(c: CaptureSettings, block: 'camera' | 'render', hint: string): SliderCtl {
+  const s = slider(c, block, 'depthOfField', 'Depth of field', hint, { ends: ['Shallow', 'All sharp'] });
+  return { ...s, value: round2(1 - c[block].depthOfField), patch: (depth) => P({ [block]: { depthOfField: round2(1 - depth) } }) };
+}
+
+/**
+ * Colour sensitivity (tintype): right = more sensitive = every colour registers; left = authentic, only blue light does (reds and
+ * yellows turn black). The model stores the authenticity (`sensitivity`, 1 = blue only), so the slider shows 1 - it and writes it
+ * back the same way. One of the four mirrored sliders.
+ */
+function colourSensitivity(c: CaptureSettings): SliderCtl {
+  const s = slider(c, 'antique', 'sensitivity', 'Colour sensitivity', 'How many colours the plate sees. To the left it is authentic: only blue light registers, so reds and yellows turn black', { ends: ['Blue only', 'Full colour'] });
+  return { ...s, value: round2(1 - c.antique.sensitivity), patch: (sensitivity) => P({ antique: { sensitivity: round2(1 - sensitivity) } }) };
 }
 
 /** The type (sub-type) chip row of a mode, before the shipped filter. */
@@ -336,20 +413,20 @@ function controlsFor(c: CaptureSettings): { primary: CapControl[]; more: CapCont
           more: [noise, lens],
         };
       }
-      // Focus has nothing to act on while Depth of field is 0: it stays in More (the primary budget is 4), switched off
+      // Focus has nothing to act on while everything is sharp (the stored blur is 0, the slider at All sharp): it stays in More (the primary budget is 4), switched off
       const focus: ChipsCtl = {
         ...chips(c, 'camera', 'focus', 'Focus', 'Where the lens is focused', [
           { value: 'front', label: 'Front', hint: 'On the nearest, highest pieces' },
           { value: 'middle', label: 'Middle', hint: 'Half-way: the top and the card both a little soft' },
-          { value: 'card', label: 'Whole card', hint: 'On the card itself (with depth of field, raised pieces go soft)' },
+          { value: 'card', label: 'Whole card', hint: 'On the card itself (with a shallow depth of field, raised pieces go soft)' },
         ], { columns: 3 }),
-        disabled: c.camera.depthOfField <= 0 ? 'Turn up Depth of field first' : undefined,
+        disabled: c.camera.depthOfField <= 0 ? 'Make Depth of field shallower first' : undefined,
       };
       return {
         primary: [
           vig,
           noise,
-          slider(c, 'camera', 'depthOfField', 'Depth of field', 'Raised pieces and the far edges go soft, like a lens focused close up', { ends: ['All sharp', 'Shallow'] }),
+          depthOfField(c, 'camera', 'How much of the picture is in focus. To the left, raised pieces and the far edges go soft, like a lens focused close up'),
           slider(c, 'camera', 'glow', 'Glow', 'A soft haze around bright areas, foil and glitter (lens glare)', { ends: ['None', 'Hazy'] }),
         ],
         more: [focus, lens],
@@ -567,7 +644,7 @@ function controlsFor(c: CaptureSettings): { primary: CapControl[]; more: CapCont
           slider(c, 'render', 'cleanliness', 'Cleanliness', 'From real paper to computer-clean surfaces', { ends: ['Real paper', 'Computer-clean'] }),
         ],
         more: [
-          slider(c, 'render', 'depthOfField', 'Depth of field', 'Soft focus on raised pieces', { ends: ['All sharp', 'Shallow'] }),
+          depthOfField(c, 'render', 'How much is in focus. To the left, raised pieces go soft'),
           chips(c, 'render', 'focus', 'Focus', 'Where the virtual lens is focused', [
             { value: 'front', label: 'Front', hint: 'On the nearest pieces' },
             { value: 'card', label: 'Whole card', hint: 'On the card itself' },
@@ -578,7 +655,7 @@ function controlsFor(c: CaptureSettings): { primary: CapControl[]; more: CapCont
     }
     case 'antique': {
       const more: CapControl[] = [vignette(c, 'antique')];
-      if (c.antique.process === 'tintype') more.push(slider(c, 'antique', 'sensitivity', 'Colour sensitivity', 'Authentic: only blue light registers, so reds and yellows turn black', { ends: ['Modern', 'Authentic'] }));
+      if (c.antique.process === 'tintype') more.push(colourSensitivity(c));
       return {
         primary: [
           slider(c, 'antique', 'toning', 'Toning', c.antique.process === 'cyanotype' ? 'Classic blue, tea-toned or tannin-toned' : 'How strong the colour of the print is'),

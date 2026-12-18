@@ -48,7 +48,7 @@ describe('spokenValue', () => {
 });
 
 describe('Slider names and spoken values', () => {
-  const base = { value: 0.4, min: 0, max: 1, onChange: noop };
+  const base = { value: 0.4, min: 0, max: 1, onChange: noop, fx: 'skill' } as const;
   it('an element label still names the range input', () => {
     expect(html(<Slider {...base} label={<Named text="Skill" />} />)).toContain('aria-label="Skill"');
     expect(html(<Slider {...base} label={['Skill', <b key="x" aria-hidden>↺</b>]} />)).toContain('aria-label="Skill"');
