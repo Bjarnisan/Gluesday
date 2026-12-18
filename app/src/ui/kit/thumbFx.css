@@ -1,0 +1,424 @@
+/* ===================================================================================================================
+   Slider knob: a 22 px paper chip with a brad that shows what its slider does. Replaces the native thumb's PAINT only:
+   the <input type=range> stays on top (kit.css: its thumb is transparent, still 22 by 22), so pointer, touch, keyboard and screen
+   readers behave exactly as before. Every effect follows --v (0..1, the slider's value as a fraction of its range; right = more).
+   The registry that says which effect a slider wears is thumbFx.ts; the knob markup is in the Slider (index.tsx).
+   ================================================================================================================== */
+
+/* --v is declared on the same element as the inline --fx-a / --fx-b polygons that read it (a var() in a custom property resolves where it is declared) */
+.pk-range {
+  --v: var(--pct);
+  --e: calc(var(--v) * (2 - var(--v))); /* the value eased out: effects that must read early (a curl, a tear) use it */
+}
+.pk-knob {
+  --fx-sh: drop-shadow(0 1px 0.6px rgb(0 0 0 / 0.4)) drop-shadow(0 3px 3px rgb(0 0 0 / 0.22));
+  position: absolute;
+  left: calc(var(--pct) * (100% - 22px));
+  top: 1px;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+  transition: scale 0.1s;
+}
+.pk-range input:not(:disabled):hover ~ .pk-knob {
+  scale: 1.08;
+}
+.pk-range input:not(:disabled):active ~ .pk-knob {
+  scale: 0.96;
+}
+/* the focus ring is its own element: never tilted, blurred, clipped or scaled by an effect */
+.pk-knob-ring {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--ui-chip), 0 0 0 4px var(--ui-focus);
+  opacity: 0;
+}
+.pk-range input:focus-visible ~ .pk-knob .pk-knob-ring {
+  opacity: 1;
+}
+
+.pk-knob-body {
+  position: absolute;
+  inset: 0;
+  filter: var(--fx-sh);
+}
+.pk-knob-body > * {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+.pk-knob-core {
+  display: none;
+}
+.pk-knob-face {
+  background: radial-gradient(circle at 36% 30%, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 58%), var(--ui-chip);
+  box-shadow: inset 0 -1px 2px rgb(0 0 0 / 0.16), inset 0 1px 1px rgb(255 255 255 / 0.4);
+}
+/* (DOM order: core, face, over, brad: the brad is a metal fastener, it always sits on top of whatever happens to the paper) */
+.pk-knob-brad {
+  inset: 5.5px;
+  background: radial-gradient(circle at 40% 36%, rgb(255 255 255 / 0.9) 0 0.9px, rgb(255 255 255 / 0) 1.7px), radial-gradient(circle, var(--ui-gold) 0 4px, rgb(0 0 0 / 0.35) 4.4px, rgb(0 0 0 / 0) 5.2px);
+}
+.pk-knob-over {
+  pointer-events: none;
+}
+.pk-knob-over::before,
+.pk-knob-over::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+/* ------------------------------------------------------------------------------------------------ tilt */
+/* Wonkiness: a ransom-note tile, cut out crooked: the more wonky the squarer, the more tilted, a second tile peeks out, the brad drifts off centre */
+.pk-knob[data-fx='tilt'][data-m='jitter'] .pk-knob-core {
+  display: block;
+  border-radius: calc(50% - var(--v) * 22%);
+  background: color-mix(in srgb, var(--ui-chip) 62%, var(--ui-ink));
+  transform: translate(calc(var(--v) * -2.2px), calc(var(--v) * 1.6px)) rotate(calc(var(--v) * -20deg));
+}
+.pk-knob[data-fx='tilt'][data-m='jitter'] .pk-knob-face {
+  border-radius: calc(50% - var(--v) * 20%);
+  transform: rotate(calc(var(--v) * 11deg)) scale(calc(1 - var(--v) * 0.05));
+}
+.pk-knob[data-fx='tilt'][data-m='jitter'] .pk-knob-brad {
+  transform: translate(calc(var(--v) * 2.6px), calc(var(--v) * -2.2px));
+}
+/* Rotation: a squarish chip with a pencil tick, turned by the real angle (-180 to 180) */
+.pk-knob[data-fx='tilt'][data-m='turn'] .pk-knob-face,
+.pk-knob[data-fx='tilt'][data-m='turn'] .pk-knob-over {
+  border-radius: 30%;
+  transform: rotate(calc((var(--v) - 0.5) * 360deg));
+}
+.pk-knob[data-fx='tilt'][data-m='turn'] .pk-knob-over::before {
+  inset: 2px auto auto 50%;
+  width: 2.2px;
+  height: 6px;
+  margin-left: -1.1px;
+  border-radius: 1px;
+  background: var(--ui-ink);
+}
+
+/* ------------------------------------------------------------------------------------------------ ragged (Roughness) */
+.pk-knob[data-fx='ragged'] .pk-knob-core {
+  display: block;
+  clip-path: var(--fx-b);
+  background: color-mix(in srgb, var(--ui-chip) 30%, #fffdf4);
+  border-radius: 0;
+}
+.pk-knob[data-fx='ragged'] .pk-knob-face {
+  clip-path: var(--fx-a);
+  border-radius: 0;
+}
+
+/* ------------------------------------------------------------------------------------------------ cut (Skill: clumsy to perfect) */
+.pk-knob[data-fx='cut'] .pk-knob-core {
+  display: block;
+  inset: -0.5px;
+  background: none;
+  border: 1.2px dashed color-mix(in srgb, var(--ui-ink) 65%, transparent);
+  opacity: calc(1 - var(--v));
+}
+.pk-knob[data-fx='cut'] .pk-knob-face {
+  clip-path: var(--fx-a);
+  border-radius: 0;
+}
+
+/* ------------------------------------------------------------------------------------------------ crumple (Wrinkles) */
+.pk-knob[data-fx='crumple'][data-m=''] .pk-knob-face {
+  clip-path: var(--fx-a);
+  border-radius: 0;
+}
+.pk-knob[data-fx='crumple'][data-m=''] .pk-knob-over {
+  clip-path: var(--fx-a);
+  border-radius: 0;
+  background:
+    conic-gradient(from 20deg at 36% 64%, rgb(255 255 255 / calc(var(--e) * 0.6)) 0 50deg, rgb(0 0 0 / calc(var(--e) * 0.26)) 50deg 112deg, rgb(255 255 255 / 0) 112deg 170deg, rgb(255 255 255 / calc(var(--e) * 0.45)) 170deg 224deg, rgb(0 0 0 / calc(var(--e) * 0.34)) 224deg 296deg, rgb(255 255 255 / 0) 296deg),
+    linear-gradient(63deg, rgb(0 0 0 / 0) 46%, rgb(0 0 0 / calc(var(--e) * 0.55)) 48% 50%, rgb(0 0 0 / 0) 52%),
+    linear-gradient(-28deg, rgb(0 0 0 / 0) 58%, rgb(0 0 0 / calc(var(--e) * 0.45)) 60% 61.5%, rgb(0 0 0 / 0) 64%);
+}
+.pk-knob[data-fx='crumple'][data-m=''] .pk-knob-body {
+  scale: calc(1 - var(--e) * 0.06);
+}
+/* Handling marks: a thumbprint, a crease and a scuff, no change of shape */
+.pk-knob[data-fx='crumple'][data-m='handled'] .pk-knob-over {
+  background:
+    linear-gradient(63deg, rgb(0 0 0 / 0) 47%, rgb(0 0 0 / calc(var(--e) * 0.5)) 48.5% 50%, rgb(0 0 0 / 0) 51.5%),
+    radial-gradient(circle at 76% 24%, rgb(90 70 50 / calc(var(--e) * 0.3)) 0, rgb(90 70 50 / 0) 5px);
+}
+.pk-knob[data-fx='crumple'][data-m='handled'] .pk-knob-over::before {
+  background: repeating-radial-gradient(ellipse 4px 6px at 34% 60%, rgb(70 45 25 / 0.55) 0 0.55px, rgb(70 45 25 / 0) 0.6px 1.4px);
+  mask-image: radial-gradient(ellipse 7px 9px at 34% 60%, #000 35%, transparent 100%);
+  opacity: calc(var(--e) * 0.95);
+}
+
+/* ------------------------------------------------------------------------------------------------ curl (Lifted edges) */
+.pk-knob[data-fx='curl'] .pk-knob-face {
+  clip-path: var(--fx-a);
+  border-radius: 0;
+}
+.pk-knob[data-fx='curl'] .pk-knob-over {
+  border-radius: 0;
+  filter: drop-shadow(-0.7px -0.7px 0.8px rgb(0 0 0 / calc(var(--e) * 0.45)));
+}
+.pk-knob[data-fx='curl'] .pk-knob-over::before {
+  border-radius: 0;
+  clip-path: var(--fx-b);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ui-chip) 55%, #fff) 0%, color-mix(in srgb, var(--ui-chip) 85%, #fff) 45%, color-mix(in srgb, var(--ui-chip) 60%, #000) 100%);
+}
+
+/* ------------------------------------------------------------------------------------------------ smear (Mess: glue squeezed out) */
+.pk-knob[data-fx='smear'] .pk-knob-core {
+  display: block;
+  inset: -7px; /* the puddle is wider than the chip (backgrounds paint inside their box only) */
+  clip-path: var(--fx-a);
+  border-radius: 0;
+  background:
+    radial-gradient(circle at 72% 70%, rgb(255 255 255 / 0.95) 0 1.2px, rgb(255 255 255 / 0) 2.6px),
+    radial-gradient(circle at 24% 28%, rgb(255 255 255 / 0.7) 0 1px, rgb(255 255 255 / 0) 2.2px),
+    radial-gradient(circle, rgb(255 252 232 / 0.55) 0 45%, rgb(255 244 200 / 0.95) 68%, rgb(190 168 108 / 0.9) 100%);
+  opacity: min(1, calc(var(--v) * 6));
+}
+.pk-knob[data-fx='smear'] .pk-knob-face {
+  /* the chip is a little shiny where the glue seeps under it */
+  background: linear-gradient(150deg, rgb(255 255 255 / calc(var(--e) * 0.35)) 20%, rgb(255 255 255 / 0) 60%), radial-gradient(circle at 36% 30%, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 58%), var(--ui-chip);
+}
+
+/* ------------------------------------------------------------------------------------------------ age */
+.pk-knob[data-fx='age'] .pk-knob-face {
+  background:
+    radial-gradient(circle at 26% 64%, rgb(120 62 18 / calc(var(--v) * 0.9)) 0 1px, rgb(120 62 18 / 0) 1.9px),
+    radial-gradient(circle at 70% 24%, rgb(120 62 18 / calc(var(--v) * 0.85)) 0 1.3px, rgb(120 62 18 / 0) 2.3px),
+    radial-gradient(circle at 78% 70%, rgb(120 62 18 / calc(var(--v) * 0.8)) 0 0.8px, rgb(120 62 18 / 0) 1.6px),
+    radial-gradient(circle at 44% 18%, rgb(120 62 18 / calc(var(--v) * 0.7)) 0 0.7px, rgb(120 62 18 / 0) 1.4px),
+    radial-gradient(circle at 18% 40%, rgb(150 85 25 / calc(var(--v) * 0.5)) 0 2px, rgb(150 85 25 / 0) 4px),
+    radial-gradient(circle at 36% 30%, rgb(255 255 255 / calc(0.5 - var(--v) * 0.3)), rgb(255 255 255 / 0) 58%),
+    color-mix(in srgb, var(--ui-chip), #c98a2c calc(var(--v) * 58%));
+  box-shadow: inset 0 -1px 2px rgb(0 0 0 / 0.16), inset 0 0 calc(var(--v) * 5px) rgb(112 62 14 / calc(var(--v) * 0.85));
+}
+
+/* ------------------------------------------------------------------------------------------------ tint (Warmth, Colour) */
+.pk-knob[data-fx='tint'][data-m=''] .pk-knob-over::before {
+  background: var(--fx-ca);
+  opacity: calc(max(0, 1 - var(--v) * var(--fx-ka)) * 0.85);
+}
+.pk-knob[data-fx='tint'][data-m=''] .pk-knob-over::after {
+  background: var(--fx-cb);
+  opacity: calc(max(0, (var(--v) - var(--fx-n)) * var(--fx-kb)) * 0.85);
+}
+/* a gradient knob samples the track's own gradient at its own position: the chip takes the colour it sits on */
+.pk-knob[data-fx='tint'][data-m='grad'] .pk-knob-over {
+  background: var(--fx-grad);
+  background-size: 2300% 100%;
+  background-position: calc(var(--v) * 100%) 0;
+  opacity: 0.88;
+}
+
+/* Colour match: one colour at "exact", a spread of neighbouring hues at "similar" */
+.pk-knob[data-fx='tint'][data-m='tolerance'] .pk-knob-over {
+  background: linear-gradient(100deg, hsl(calc(8 - var(--v) * 20) 72% 52%), hsl(calc(8 + var(--v) * 190) 72% 52%));
+  opacity: 0.9;
+}
+
+/* ------------------------------------------------------------------------------------------------ bright (Exposure, Room light) */
+.pk-knob[data-fx='bright'] .pk-knob-face,
+.pk-knob[data-fx='bright'] .pk-knob-brad {
+  filter: brightness(calc(0.55 + var(--v) * 0.95)) contrast(calc(1.1 - var(--v) * 0.2));
+}
+.pk-knob[data-fx='bright'] .pk-knob-over {
+  /* blown-out highlights at the top end; a pale rim at the dark end so the chip never sinks into a dark panel */
+  background: radial-gradient(circle, rgb(255 255 255 / calc(var(--v) * var(--v) * 0.7)) 0, rgb(255 255 255 / 0) 80%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / calc((1 - var(--v)) * 0.42));
+}
+
+/* ------------------------------------------------------------------------------------------------ blur (Depth blur, Depth of field, Feather) */
+.pk-knob[data-fx='blur'][data-m=''] .pk-knob-body {
+  filter: blur(calc(var(--v) * 2px)) var(--fx-sh);
+}
+/* Depth of field: the title names the sharp end (more depth of field = more of the picture in focus), so the chip is soft on the left and crisp on the right */
+.pk-knob[data-fx='blur'][data-m='sharp'] .pk-knob-body {
+  filter: blur(calc((1 - var(--v)) * 2px)) var(--fx-sh);
+}
+.pk-knob[data-fx='blur'][data-m='feather'] .pk-knob-face {
+  mask-image: radial-gradient(circle closest-side, #000 calc(96% - var(--v) * 56%), transparent 100%);
+}
+
+/* ------------------------------------------------------------------------------------------------ glow */
+.pk-knob[data-fx='glow'] .pk-knob-body {
+  filter: brightness(calc(1 + var(--v) * 0.22)) drop-shadow(0 0 calc(var(--v) * 3px) rgb(255 244 210 / calc(var(--v) * 0.95))) drop-shadow(0 0 calc(var(--v) * 9px) var(--fx-c, #ffd27a)) var(--fx-sh);
+}
+
+/* ------------------------------------------------------------------------------------------------ shadow */
+.pk-knob[data-fx='shadow'][data-m='len'] .pk-knob-body {
+  filter: drop-shadow(calc(var(--v) * 5px) calc(var(--v) * 8px) 0.6px rgb(0 0 0 / 0.45)) drop-shadow(0 1px 0.6px rgb(0 0 0 / 0.3));
+  translate: calc(var(--v) * -1.2px) calc(var(--v) * -1.8px);
+}
+.pk-knob[data-fx='shadow'][data-m='dark'] .pk-knob-body {
+  filter: drop-shadow(calc(0.5px + var(--v) * 2px) calc(1px + var(--v) * 3.5px) calc(0.8px + var(--v) * 1.4px) rgb(0 0 0 / calc(0.06 + var(--v) * 0.8)));
+}
+.pk-knob[data-fx='shadow'][data-m='soft'] .pk-knob-body {
+  filter: drop-shadow(1.5px 4px calc(0.2px + var(--v) * 6.5px) rgb(0 0 0 / calc(0.7 - var(--v) * 0.35))) drop-shadow(0 0.5px 0.4px rgb(0 0 0 / 0.25));
+}
+
+/* ------------------------------------------------------------------------------------------------ grain (Paper texture, Noise) */
+.pk-knob[data-fx='grain'] .pk-knob-over {
+  background-image: var(--fx-tex);
+  opacity: calc(var(--v) * 0.95);
+  background-size: calc(34px + var(--v) * 46px);
+}
+/* Cleanliness: the same paper tooth, but the cleaner the slider, the less of it shows (right = a computer-clean chip) */
+.pk-knob[data-fx='grain'][data-m='clean'] .pk-knob-over {
+  opacity: calc((1 - var(--v)) * 0.95);
+  background-size: calc(34px + (1 - var(--v)) * 46px);
+}
+.pk-knob[data-fx='grain'][data-m='tooth'],
+.pk-knob[data-fx='grain'][data-m='clean'] {
+  --fx-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .22 0 0 0 0 .12 2.6 0 0 0 -.95'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.pk-knob[data-fx='grain'][data-m='noise'] {
+  --fx-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.4' numOctaves='1' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .1 3.4 0 0 0 -1.2'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ------------------------------------------------------------------------------------------------ halftone (Dot size, Brush size, JPEG quality) */
+.pk-knob[data-fx='halftone'][data-m='dots'] .pk-knob-over {
+  background:
+    radial-gradient(circle at 50% 50%, var(--ui-ink) calc(var(--v) * 1.9px), rgb(0 0 0 / 0) calc(var(--v) * 1.9px + 0.5px)) 0 0 / 5px 5px,
+    radial-gradient(circle at 50% 50%, var(--ui-ink) calc(var(--v) * 1.9px), rgb(0 0 0 / 0) calc(var(--v) * 1.9px + 0.5px)) 2.5px 2.5px / 5px 5px;
+  opacity: min(0.9, calc(var(--v) * 12));
+}
+.pk-knob[data-fx='halftone'][data-m='dab'] .pk-knob-brad {
+  inset: calc(11px - 1.5px - var(--v) * 6.5px);
+  background: radial-gradient(circle at 38% 34%, rgb(255 255 255 / 0.35) 0 12%, rgb(255 255 255 / 0) 30%), radial-gradient(circle, var(--ui-ink) 0 82%, color-mix(in srgb, var(--ui-ink) 40%, transparent) 94%, transparent 100%);
+}
+.pk-knob[data-fx='halftone'][data-m='stripes'] .pk-knob-over {
+  background: repeating-linear-gradient(115deg, var(--ui-accent) 0 calc(1px + var(--v) * 2.4px), rgb(0 0 0 / 0) calc(1px + var(--v) * 2.4px) 6px);
+  opacity: 0.85;
+}
+/* Scan lines, Tracking: dark lines across the chip that are not there at "none" and deepen to the right */
+.pk-knob[data-fx='halftone'][data-m='lines'] .pk-knob-over {
+  background: repeating-linear-gradient(0deg, var(--ui-ink) 0 1px, rgb(0 0 0 / 0) 1px 2.6px);
+  opacity: calc(var(--v) * 0.8);
+}
+.pk-knob[data-fx='halftone'][data-m='blocks'] .pk-knob-over {
+  background:
+    conic-gradient(rgb(0 0 0 / 0.22) 25%, rgb(255 255 255 / 0.2) 0 50%, rgb(0 0 0 / 0.22) 0 75%, rgb(255 255 255 / 0.2) 0) 0 0 / 5.5px 5.5px,
+    conic-gradient(rgb(255 255 255 / 0.18) 25%, rgb(0 0 0 / 0.14) 0 50%, rgb(255 255 255 / 0.18) 0 75%, rgb(0 0 0 / 0.14) 0) 2.75px 2.75px / 11px 11px;
+  opacity: calc(1 - var(--v));
+}
+
+/* ------------------------------------------------------------------------------------------------ size */
+.pk-knob[data-fx='size'][data-m=''] .pk-knob-body {
+  scale: calc(0.56 + var(--v) * 0.6);
+}
+.pk-knob[data-fx='size'][data-m='x'] .pk-knob-body {
+  scale: calc(0.6 + var(--v) * 0.75) 1;
+}
+.pk-knob[data-fx='size'][data-m='x'] .pk-knob-brad {
+  scale: calc(1 / (0.6 + var(--v) * 0.75)) 1; /* the brad stays round */
+}
+.pk-knob[data-fx='size'][data-m='y'] .pk-knob-body {
+  scale: 1 calc(0.5 + var(--v) * 0.72);
+}
+.pk-knob[data-fx='size'][data-m='y'] .pk-knob-brad {
+  scale: 1 calc(1 / (0.5 + var(--v) * 0.72));
+}
+.pk-knob[data-fx='size'][data-m='x'] .pk-knob-face,
+.pk-knob[data-fx='size'][data-m='y'] .pk-knob-face {
+  border-radius: 32%;
+}
+/* Letter spacing / Line spacing: two tiles drifting apart (sideways / up and down) */
+.pk-knob[data-fx='size'][data-m^='spread'] .pk-knob-core {
+  display: block;
+  background: color-mix(in srgb, var(--ui-chip) 78%, var(--ui-ink));
+}
+.pk-knob[data-fx='size'][data-m^='spread'] .pk-knob-core,
+.pk-knob[data-fx='size'][data-m^='spread'] .pk-knob-face {
+  scale: 0.76;
+}
+.pk-knob[data-fx='size'][data-m='spread'] .pk-knob-core {
+  translate: calc(var(--v) * -5px) 0;
+}
+.pk-knob[data-fx='size'][data-m='spread'] .pk-knob-face {
+  translate: calc(var(--v) * 5px) 0;
+}
+.pk-knob[data-fx='size'][data-m='spreadY'] .pk-knob-core {
+  translate: 0 calc(var(--v) * -4.2px);
+}
+.pk-knob[data-fx='size'][data-m='spreadY'] .pk-knob-face {
+  translate: 0 calc(var(--v) * 4.2px);
+}
+.pk-knob[data-fx='size'][data-m^='spread'] .pk-knob-brad {
+  display: none;
+}
+
+/* ------------------------------------------------------------------------------------------------ thick */
+.pk-knob[data-fx='thick'][data-m='edge'] .pk-knob-face {
+  box-shadow:
+    0 calc(var(--v) * 1px) 0 color-mix(in srgb, var(--ui-chip) 70%, #000),
+    0 calc(var(--v) * 2px) 0 color-mix(in srgb, var(--ui-chip) 84%, #000),
+    0 calc(var(--v) * 3px) 0 color-mix(in srgb, var(--ui-chip) 70%, #000),
+    0 calc(var(--v) * 4px) 0 color-mix(in srgb, var(--ui-chip) 84%, #000),
+    inset 0 1px 1px rgb(255 255 255 / 0.4);
+}
+.pk-knob[data-fx='thick'][data-m='ring'] .pk-knob-core {
+  display: block;
+  inset: calc(var(--v) * -3px);
+  background: color-mix(in srgb, var(--ui-chip) 45%, #fffdf4);
+}
+.pk-knob[data-fx='thick'][data-m='ring'] .pk-knob-face {
+  inset: 2px;
+  background: radial-gradient(circle at 36% 30%, rgb(255 255 255 / 0.35), rgb(255 255 255 / 0) 58%), var(--ui-accent);
+}
+.pk-knob[data-fx='thick'][data-m='stack'] .pk-knob-face {
+  box-shadow:
+    calc(var(--v) * 1.6px) calc(var(--v) * 1.6px) 0 color-mix(in srgb, var(--ui-chip) 88%, #000),
+    calc(var(--v) * 3.2px) calc(var(--v) * 3.2px) 0 color-mix(in srgb, var(--ui-chip) 76%, #000),
+    calc(var(--v) * 4.8px) calc(var(--v) * 4.8px) 0 color-mix(in srgb, var(--ui-chip) 66%, #000),
+    inset 0 1px 1px rgb(255 255 255 / 0.4);
+}
+
+/* ------------------------------------------------------------------------------------------------ gloss (Reflections) */
+.pk-knob[data-fx='gloss'] .pk-knob-over {
+  background:
+    linear-gradient(125deg, rgb(255 255 255 / 0) 20%, rgb(255 255 255 / calc(0.1 + var(--v) * 0.8)) 30% 42%, rgb(255 255 255 / 0) 50%),
+    linear-gradient(180deg, rgb(255 255 255 / calc(var(--v) * 0.5)) 0 47%, rgb(30 50 90 / calc(var(--v) * 0.4)) 53%, rgb(30 50 90 / 0) 100%);
+}
+
+/* ------------------------------------------------------------------------------------------------ vignette (corners; Evenness) */
+.pk-knob[data-fx='vignette'] .pk-knob-face,
+.pk-knob[data-fx='vignette'] .pk-knob-over {
+  border-radius: 30%;
+}
+.pk-knob[data-fx='vignette'][data-m=''] .pk-knob-over {
+  background: radial-gradient(circle closest-side, rgb(0 0 0 / 0) calc(80% - var(--v) * 45%), rgb(0 0 0 / calc(var(--v) * 0.8)) 135%);
+}
+.pk-knob[data-fx='vignette'][data-m='even'] .pk-knob-over {
+  border-radius: 50%;
+  background: linear-gradient(105deg, rgb(255 255 255 / calc((1 - var(--v)) * 0.75)) 0%, rgb(255 255 255 / 0) 45%, rgb(0 0 0 / 0) 55%, rgb(0 0 0 / calc((1 - var(--v)) * 0.55)) 100%);
+}
+
+/* ------------------------------------------------------------------------------------------------ Less motion, forced colours */
+@media (prefers-reduced-motion: reduce) {
+  .pk-knob {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  /* keep the chip's own colours (they are the message); the upright round ring (never clipped by an effect) becomes a thin system-colour edge
+     whatever the page colour is, and a 3 px Highlight outline when focused */
+  .pk-knob-body > * {
+    forced-color-adjust: none;
+  }
+  .pk-knob-ring {
+    box-shadow: none;
+    opacity: 1;
+    border: 1px solid CanvasText;
+  }
+  .pk-range input:focus-visible ~ .pk-knob .pk-knob-ring {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}

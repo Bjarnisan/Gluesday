@@ -215,14 +215,14 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
         <div ref={box} className="pp-textbox">
           <TextArea value={layer.text} rows={Math.min(5, Math.max(2, layer.text.split('\n').length + 1))} placeholder="Type your text…" onChange={setText} />
         </div>
-        <Slider label="Letter height" value={layer.sizeMm} min={3} max={80} step={0.5} format={mm} hint="Cap height of the letters on the card" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Letter size', 'size')} />
+        <Slider label="Letter height" fx="letterHeight" value={layer.sizeMm} min={3} max={80} step={0.5} format={mm} hint="Cap height of the letters on the card" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Letter size', 'size')} />
         <div className="pp-sub">Font — {font.name}</div>
         <FontPicker project={project} layer={layer} />
         <LetteringOverrides project={project} layer={layer} />
         {multiLine && (
-          <Slider label="Line spacing" value={layer.lineSpacing} min={0.7} max={3} step={0.05} format={mult} hint="Gap between the lines" onChange={(v) => edit(layer, (l) => void (l.lineSpacing = v), 'Line spacing', 'lines')} />
+          <Slider label="Line spacing" fx="lineSpacing" value={layer.lineSpacing} min={0.7} max={3} step={0.05} format={mult} hint="Gap between the lines" onChange={(v) => edit(layer, (l) => void (l.lineSpacing = v), 'Line spacing', 'lines')} />
         )}
-        <Slider label="Letter spacing" value={layer.letterSpacing} min={-0.3} max={1} step={0.01} format={(v) => `${Math.round(v * EM * 100)}%`} hint="Gap between the letters, as a share of the letter height" onChange={(v) => edit(layer, (l) => void (l.letterSpacing = v), 'Letter spacing', 'spacing')} />
+        <Slider label="Letter spacing" fx="letterSpacing" value={layer.letterSpacing} min={-0.3} max={1} step={0.01} format={(v) => `${Math.round(v * EM * 100)}%`} hint="Gap between the letters, as a share of the letter height" onChange={(v) => edit(layer, (l) => void (l.letterSpacing = v), 'Letter spacing', 'spacing')} />
         {/* alignment only matters with more than one line */}
         {multiLine && (
           <>
@@ -240,7 +240,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
             />
           </>
         )}
-        <Slider label="Wonkiness" value={layer.jitter} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} format={pct} valueText={(v) => `${Math.round(v * 100)} percent wonky`} hint="Random rotation, baseline and size per letter" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
+        <Slider label="Wonkiness" fx="wonkiness" value={layer.jitter} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} format={pct} valueText={(v) => `${Math.round(v * 100)} percent wonky`} hint="Random rotation, baseline and size per letter" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
       </Section>
 
       <LetterColors project={project} layer={layer} />
@@ -368,7 +368,7 @@ export function TapeProps(props: { layer: TapeLayer }) {
           )
         }
       />
-      <Slider label="Length" value={layer.lengthMm} min={5} max={250} step={0.5} format={mm} hint="How long the strip is (or drag its ends on the card)" onChange={(v) => edit(layer, (l) => void (l.lengthMm = v), 'Tape length', 'tape-l')} />
+      <Slider label="Length" fx="length" value={layer.lengthMm} min={5} max={250} step={0.5} format={mm} hint="How long the strip is (or drag its ends on the card)" onChange={(v) => edit(layer, (l) => void (l.lengthMm = v), 'Tape length', 'tape-l')} />
       <div className="pp-frow pp-tint">
         <span className="pp-sub">Colour</span>
         <ColorSwatch
@@ -378,9 +378,9 @@ export function TapeProps(props: { layer: TapeLayer }) {
           onChange={(c) => edit(layer, (l) => void (l.color = c), 'Tape colour', 'tape-c')}
         />
       </div>
-      <Slider label="Width" value={layer.widthMm} min={4} max={60} step={0.5} format={mm} hint="How wide the strip is" onChange={(v) => edit(layer, (l) => void (l.widthMm = v), 'Tape width', 'tape-w')} />
+      <Slider label="Width" fx="width" value={layer.widthMm} min={4} max={60} step={0.5} format={mm} hint="How wide the strip is" onChange={(v) => edit(layer, (l) => void (l.widthMm = v), 'Tape width', 'tape-w')} />
       {layer.tape === 'washi' && (
-        <Slider label="Pattern" value={layer.pattern} min={0} max={7} step={1} format={(v) => `#${Math.round(v) + 1}`} onChange={(v) => edit(layer, (l) => void (l.pattern = Math.round(v)), 'Washi pattern', 'tape-p')} />
+        <Slider label="Pattern" fx="stripes" value={layer.pattern} min={0} max={7} step={1} format={(v) => `#${Math.round(v) + 1}`} onChange={(v) => edit(layer, (l) => void (l.pattern = Math.round(v)), 'Washi pattern', 'tape-p')} />
       )}
     </Section>
   );
@@ -429,7 +429,7 @@ export function GlueProps(props: { layer: GlueLayer }) {
         </Button>
       </div>
       {/* a tool setting, not part of this smear (it never changes it and is not undone): under "Paint more" */}
-      <Slider label="Brush for new strokes" value={brush} min={2} max={40} step={0.5} format={mm} hint="Size of the glue brush for the next strokes you paint (G). It does not change this smear." onChange={(v) => setUi({ glueBrushMm: v })} />
+      <Slider label="Brush for new strokes" fx="brush" value={brush} min={2} max={40} step={0.5} format={mm} hint="Size of the glue brush for the next strokes you paint (G). It does not change this smear." onChange={(v) => setUi({ glueBrushMm: v })} />
     </Section>
   );
 }

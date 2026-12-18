@@ -688,33 +688,26 @@ html[data-theme='newsprint'] .pk-chip {
   height: 24px;
   background: transparent;
 }
+/* The native thumb keeps its box (22 by 22) and its dragging and paints nothing: the knob you see is the .pk-knob after the
+   input (thumbFx.css), a paper chip with a brad that wears the effect the slider controls. Its focus ring, hover and press
+   come from sibling selectors on the input (input:focus-visible ~ .pk-knob). */
 .pk-range input::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 22px;
   height: 22px;
   margin-top: 1px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 42% 38%, rgba(255, 255, 255, 0.9) 0 1.2px, rgba(255, 255, 255, 0) 2.2px), radial-gradient(circle, var(--ui-gold) 0 4px, rgba(0, 0, 0, 0.35) 4.4px, rgba(0, 0, 0, 0) 5.2px), var(--ui-chip);
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.4), 0 3px 5px rgba(0, 0, 0, 0.28), inset 0 -1px 2px rgba(0, 0, 0, 0.15), inset 0 1px 1px rgba(255, 255, 255, 0.4);
-  transition: transform 0.1s;
-}
-.pk-range input:hover::-webkit-slider-thumb {
-  transform: scale(1.08);
-}
-.pk-range input:active::-webkit-slider-thumb {
-  transform: scale(0.96);
-}
-.pk-range input:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 2px var(--ui-chip), 0 0 0 4px var(--ui-focus);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .pk-range input::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
+  width: 22px;
+  height: 22px;
   border: 0;
-  background: var(--ui-chip);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  background: transparent;
+  box-shadow: none;
 }
 .pk-slider-ends {
   display: flex;

@@ -919,25 +919,26 @@ export function CuttingMat() {
               </Panel>
 
               <Panel title="Touch up" className="cm-sec">
-                {(tool === 'brush' || tool === 'eraser') && <Slider label="Brush size" value={brushPx} min={2} max={BRUSH_MAX_PX} step={1} onChange={setBrushPx} format={(v) => `${Math.round(v)} px`} />}
+                {(tool === 'brush' || tool === 'eraser') && <Slider label="Brush size" fx="brush" value={brushPx} min={2} max={BRUSH_MAX_PX} step={1} onChange={setBrushPx} format={(v) => `${Math.round(v)} px`} />}
                 {tool === 'wand' && (
                   <>
                     <Slider
-                      label="Colour match"
+                      label="Colour range"
+                      fx="tolerance"
                       value={wandTol}
                       min={1}
                       max={100}
                       step={1}
                       onChange={setWandTol}
                       format={(v) => `${Math.round(v)}`}
-                      ends={['Exact colour', 'Similar colours']}
+                      ends={['Exact', 'Similar colours']}
                       hint="How close a colour must be to the one you clicked to be selected"
                     />
                     <Toggle label="Only touching pixels" checked={wandContiguous} onChange={setWandContiguous} />
                   </>
                 )}
                 <div className="cm-row">
-                  <Slider label="Grow / shrink by" value={growMm} min={0.2} max={8} step={0.1} onChange={setGrowMm} format={(v) => `${v.toFixed(1)} mm`} />
+                  <Slider label="Grow / shrink by" fx="grow" value={growMm} min={0.2} max={8} step={0.1} onChange={setGrowMm} format={(v) => `${v.toFixed(1)} mm`} />
                 </div>
                 <div className="cm-row">
                   <Button size="sm" disabled={empty} onClick={() => op(`Grow ${growMm.toFixed(1)} mm`, (d) => growMask(d.mask, growMm * workPxPerMm))}>
@@ -962,7 +963,7 @@ export function CuttingMat() {
                     Clear
                   </Button>
                 </div>
-                <Slider label="Feather / smooth outline" value={smoothAmt} min={1} max={12} step={0.5} onChange={setSmoothAmt} format={(v) => v.toFixed(1)} hint="Rounds off jaggies and AI noise in the outline" />
+                <Slider label="Feather / smooth outline" fx="feather" value={smoothAmt} min={1} max={12} step={0.5} onChange={setSmoothAmt} format={(v) => v.toFixed(1)} hint="Rounds off jaggies and AI noise in the outline" />
                 <div className="cm-row">
                   <Button size="sm" disabled={empty} onClick={() => op('Smooth', (d) => smoothMask(d.mask, smoothAmt * Math.max(1, d.W / 900)))}>
                     Smooth
@@ -1000,6 +1001,7 @@ export function CuttingMat() {
               <div className="cm-cutbar-sliders">
                 <Slider
                   label="Margin around the subject"
+                  fx="margin"
                   value={mat.marginMm}
                   min={MARGIN_MIN_MM}
                   max={MARGIN_MAX_MM}
@@ -1014,7 +1016,7 @@ export function CuttingMat() {
                   valueText={marginValueText}
                   hint={`${cutTool.name}: people usually leave about ${cutTool.defaultMarginMm} mm around the subject. Below zero the cut goes inside the outline`}
                 />
-                <Slider label="Skill" value={mat.skill} min={0} max={1} step={0.01} ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]} onChange={(v) => setMat((m) => ({ ...m, skill: v }))} format={formatSkill} valueText={formatSkill} />
+                <Slider label="Skill" fx="skill" value={mat.skill} min={0} max={1} step={0.01} ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]} onChange={(v) => setMat((m) => ({ ...m, skill: v }))} format={formatSkill} valueText={formatSkill} />
               </div>
               <div className="cm-cutbar-paper">
                 <Select<PaperTypeId> label="Printed on" value={mat.paper} onChange={(v) => setMat((m) => ({ ...m, paper: v }))} options={PAPER_TYPES.map((p) => ({ value: p.id, label: p.name, hint: p.description }))} />

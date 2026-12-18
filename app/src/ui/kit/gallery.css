@@ -31,3 +31,31 @@
   gap: 4px 14px;
   margin: 6px 0;
 }
+
+/* Slider knobs: every registry key at 0, 0.5 and 1 (only the knob matters, so the label row is hidden) */
+.pk-gallery-knobs {
+  display: grid;
+  gap: 2px 0;
+}
+.pk-gallery-knob-row {
+  display: grid;
+  grid-template-columns: 124px repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 0 18px;
+}
+.pk-gallery-knob-name {
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  line-height: 1.05;
+}
+.pk-gallery-knob-name small {
+  font-size: 12px;
+  opacity: 0.65;
+}
+.pk-gallery-knob-row .pk-slider {
+  margin: 3px 0;
+}
+.pk-gallery-knob-row .pk-slider-top {
+  display: none;
+}

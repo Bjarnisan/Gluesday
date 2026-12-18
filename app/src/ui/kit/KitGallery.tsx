@@ -2,6 +2,7 @@
  * Visual test page for the kit (open the app with ?kit=1, optionally &theme=<id>).
  * OWNER: UI theme agent.
  */
+import type React from 'react';
 import { useState } from 'react';
 import {
   APP_LOGO_SEED,
@@ -25,11 +26,53 @@ import {
   Tabs,
   TextArea,
   TextInput,
+  THUMB_FX,
   Toggle,
+  type ThumbFxKey,
 } from './index';
 import { UI_THEMES } from '../theme/themes';
 import { useStore } from '../../state/store';
 import './gallery.css';
+
+/** The values each knob is shown at: the left end, the middle and the right end of its track. */
+const KNOB_VALUES = [0, 0.5, 1] as const;
+
+/**
+ * The knobs that wear the colour of their track (`tint` with mode `grad`) sample `--k-track`, which the panel declares on the
+ * slider's wrapper (.sc-grad for Warmth, .sc-kelvin for Colour). The gallery has no such panel, so it declares stand-ins.
+ */
+const KNOB_TRACKS: Partial<Record<ThumbFxKey, string>> = {
+  warmth: 'linear-gradient(90deg, #9ec4f2 0%, #f4efe2 33%, #f3c27a 70%, #e98a3a 100%)',
+  kelvin: 'linear-gradient(90deg, #ff9a3a, #ffe6bf 40%, #bcd3ff)',
+};
+
+/**
+ * Slider knobs: every key of THUMB_FX (kit/thumbFx.ts) at 0, 0.5 and 1, so a new effect is looked at in the gallery before
+ * it is used, in every look (?theme=). A new key or kind shows up here without any change to this block.
+ */
+export function SliderKnobs() {
+  const keys = Object.keys(THUMB_FX) as ThumbFxKey[];
+  return (
+    <Panel title="Slider knobs">
+      <div className="pk-gallery-knobs">
+        {keys.map((key) => {
+          const { kind, mode } = THUMB_FX[key] as { kind: string; mode?: string };
+          return (
+            <div key={key} className="pk-gallery-knob-row" data-fx-key={key} style={KNOB_TRACKS[key] ? ({ ['--k-track' as string]: KNOB_TRACKS[key] } as React.CSSProperties) : undefined}>
+              <span className="pk-gallery-knob-name">
+                {key}
+                <small>{mode ? `${kind} · ${mode}` : kind}</small>
+              </span>
+              {KNOB_VALUES.map((v) => (
+                <Slider key={v} label={String(v)} ariaLabel={`${key} at ${v}`} fx={key} value={v} min={0} max={1} step={0.01} format={() => ''} onChange={() => {}} />
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
 
 export function KitGallery() {
   const [skill, setSkill] = useState(0.62);
@@ -64,8 +107,9 @@ export function KitGallery() {
               { value: 'laser', label: 'Laser', icon: 'laser' },
             ]}
           />
-          <Slider label="Skill" value={skill} min={0} max={1} onChange={setSkill} ends={['Daycare', 'God-like']} hint="How carefully the piece is cut" />
-          <Slider label="Margin (mm)" value={2.5} min={0} max={10} onChange={() => {}} />
+          <Slider label="Skill" fx="skill" value={skill} min={0} max={1} onChange={setSkill} ends={['Daycare', 'God-like']} hint="How carefully the piece is cut" />
+          <Slider label="Margin (mm)" fx="margin" value={2.5} min={0} max={10} onChange={() => {}} />
+          <Slider label="Disabled" fx="age" value={0.7} min={0} max={1} disabled onChange={() => {}} />
           <Toggle label="Fill holes" checked={on} onChange={setOn} />
           <Toggle label="Show cut lines" checked={off} onChange={setOff} hint="Outline the cut paths" />
           <div className="pk-gallery-switches">
@@ -147,6 +191,7 @@ export function KitGallery() {
             ))}
           </div>
         </Panel>
+        <SliderKnobs />
       </div>
     </div>
   );

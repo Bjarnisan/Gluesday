@@ -53,7 +53,7 @@ export const CASES: Case[] = [
     el: () => (
       <Section title="Paper" id="paper" collapsible>
         <Probe name="a" />
-        <Slider label="Wrinkles" value={0.3} min={0} max={1} onChange={noop} />
+        <Slider label="Wrinkles" fx="wrinkles" value={0.3} min={0} max={1} onChange={noop} />
         <Button onClick={noop} title="Nameless">{null}</Button>
         <Probe name="b" />
       </Section>

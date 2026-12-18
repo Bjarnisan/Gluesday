@@ -44,6 +44,7 @@ export const KelvinSlider = memo(function KelvinSlider(p: { label: string; kelvi
     <div className="sc-kelvin" style={{ ['--k-track' as string]: trackCss(min, max) } as React.CSSProperties}>
       <Slider
         label={p.label}
+        fx="kelvin"
         hint={p.hint}
         value={kelvinToTrack(p.kelvin, min, max)}
         min={0}

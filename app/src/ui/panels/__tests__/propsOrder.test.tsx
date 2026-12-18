@@ -315,3 +315,82 @@ describe('letter spacing and backing colour', () => {
     expect(sectionOf(render([L.txt.id]), 'pp-text-backing')).toContain('--swatch:#123456');
   });
 });
+
+// ---- every slider reads like its title: the right end is MORE of what the title says (UI-96, docs/SLIDERS.md) -------------
+/** The markup of one slider (from its wrapper to the next slider), found by its accessible name. */
+function sliderOf(h: string, name: string): string {
+  const i = h.indexOf(`aria-label="${name}"`);
+  if (i < 0) return '';
+  const start = h.lastIndexOf('class="pk-slider ', i);
+  const next = h.indexOf('class="pk-slider ', i);
+  return h.slice(start, next < 0 ? undefined : next);
+}
+const endsOf = (s: string) => /<div class="pk-slider-ends"><span>([^<]*)<\/span><span>([^<]*)<\/span>/.exec(s)?.slice(1, 3);
+const pctOf = (s: string) => Number(/--pct:([\d.]+)/.exec(s)?.[1]);
+
+describe('every slider reads like its title (UI-96)', () => {
+  it('Paper, Cut and Glue run low to high of their title, and the thumb sits at the stored amount', () => {
+    const L = setup('diorama');
+    useStore.getState().updateProject((d) => {
+      const t = d.layers.find((l) => l.id === L.img.id)!;
+      t.look = { ...t.look, cut: { roughness: 0.8 }, paper: { wrinkle: 0.7, aging: 0.1 }, glue: { type: 'glue-stick', mess: 0.9, lift: 0.3, amount: 0.6 } };
+    });
+    const h = render([L.img.id]);
+    const rows: [string, [string, string], number][] = [
+      ['Roughness', ['Clean', 'Ragged'], 0.8],
+      ['Wrinkles', ['Flat', 'Crumpled'], 0.7],
+      ['Age', ['New', 'Old'], 0.1],
+      ['Mess', ['Neat', 'Messy'], 0.9],
+      ['Lifted edges', ['Flat', 'Curling up'], 0.3],
+      ['Amount', ['A dab', 'Lots'], 0.6],
+    ];
+    for (const [name, ends, stored] of rows) {
+      const s = sliderOf(h, name);
+      expect(endsOf(s), name).toEqual(ends);
+      expect(pctOf(s), `${name}: the thumb is at the stored amount, not 1 minus it`).toBeCloseTo(stored, 5);
+      expect(s, name).toContain(`>${Math.round(stored * 100)}%<`);
+    }
+  });
+
+  it('Wonkiness runs Neat to Ransom note, the thumb at the stored jitter, spoken as percent wonky', () => {
+    const L = setup();
+    useStore.getState().updateProject((d) => {
+      const t = d.layers.find((l) => l.id === L.txt.id);
+      if (t && t.kind === 'text') t.jitter = 0.75;
+    });
+    const s = sliderOf(sectionOf(render([L.txt.id]), 'pp-text'), 'Wonkiness');
+    expect(endsOf(s)).toEqual(['Neat', 'Ransom note']);
+    expect(pctOf(s)).toBeCloseTo(0.75, 5);
+    expect(s).toContain('aria-valuetext="75 percent wonky"');
+  });
+
+  it('Dot size: right = bigger dots; the thumb and the number are the dot pitch in mm (25.4 / lines per inch)', () => {
+    const L = setup('diorama');
+    const at = (lpi: number) => {
+      useStore.getState().updateProject((d) => {
+        const t = d.layers.find((l) => l.id === L.img.id)!;
+        t.look = { ...t.look, paper: { printMode: 'halftone', halftoneLpi: lpi } };
+      });
+      return sliderOf(render([L.img.id]), 'Dot size');
+    };
+    const coarse = at(30);
+    const fine = at(150);
+    expect(endsOf(coarse)).toEqual(['Fine dots', 'Big dots']);
+    expect(coarse).toContain('min="0.16933333333333334"');
+    expect(coarse).toContain('max="1.27"');
+    expect(coarse).toContain('step="0.01"');
+    expect(coarse).toContain('>0.85 mm<'); // 25.4 / 30
+    expect(coarse).toContain('aria-valuetext="0.85 millimetres"');
+    expect(fine).toContain('>0.17 mm<');
+    expect(pctOf(fine)).toBeCloseTo(0, 5);
+    // bigger dots are further right: 30 lines per inch sits right of 100
+    expect(pctOf(coarse)).toBeGreaterThan(pctOf(at(100)));
+    expect(pctOf(at(20))).toBeCloseTo(1, 2); // the biggest dots sit on the last grid step, 0.06% short of the end
+    // the slider exists only for a halftone print
+    useStore.getState().updateProject((d) => {
+      const t = d.layers.find((l) => l.id === L.img.id)!;
+      t.look = { ...t.look, paper: { printMode: 'inkjet' } };
+    });
+    expect(render([L.img.id])).not.toContain('>Dot size<');
+  });
+});

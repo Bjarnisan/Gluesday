@@ -146,7 +146,7 @@ export function ExportDialog() {
             ]}
           />
           <p className="pk-dlg-hint">{fmt === 'png' ? 'Best quality, keeps every paper fibre — use this for printing.' : 'Much smaller file — good for sending by message or e-mail.'}</p>
-          {fmt === 'jpeg' && <Slider label="JPEG quality" value={quality} min={0.6} max={1} step={0.01} onChange={setQuality} format={(v) => `${Math.round(v * 100)}%`} ends={['Smaller file', 'Sharper']} />}
+          {fmt === 'jpeg' && <Slider label="JPEG quality" fx="jpeg" value={quality} min={0.6} max={1} step={0.01} onChange={setQuality} format={(v) => `${Math.round(v * 100)}%`} ends={['Smaller file', 'Sharper']} />}
           <div className="pk-field-label pk-np-label">Size</div>
           <ChoiceChips<Scale>
             value={scale}

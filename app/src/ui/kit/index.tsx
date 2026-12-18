@@ -14,8 +14,11 @@ import { chipPolygon, sheetOutline, strHash, tapePolygon, hash32, type EdgeKind,
 import { Icon, type IconName } from './icons';
 import { useUiTheme } from '../theme/useUiTheme';
 import './kit.css';
+import './thumbFx.css';
+import { thumbFxOf, thumbFxProps, type ThumbFxKey } from './thumbFx';
 
 export { Icon, ICON_NAMES } from './icons';
+export { THUMB_FX, THUMB_KINDS, type ThumbFx, type ThumbFxKey, type ThumbKind } from './thumbFx';
 export type { IconName } from './icons';
 export type { EdgeKind, EdgeSet } from './paperGeometry';
 export { Switch, type SwitchProps } from './Switch';
@@ -336,19 +339,29 @@ export function Slider(props: {
   mark?: number;
   /** Spoken name when the visible label is not plain text. */
   ariaLabel?: string;
+  /**
+   * What the knob shows: a key of THUMB_FX (kit/thumbFx.ts), named for what the slider MEANS (`wonkiness`, `skill`, `glueAmount`),
+   * so the same setting looks the same wherever it appears. The knob is a little paper chip that wears the effect its slider
+   * controls, live as it moves; the right end of the track is always MORE of what the title says. Required: a slider without
+   * one does not compile, and the source scan in thumbFx.test.tsx fails it.
+   */
+  fx: ThumbFxKey;
+  /** The selected pieces differ in this setting: the readout says "mixed", so the knob stays a plain chip (no effect) instead of wearing one value's effect. */
+  mixed?: boolean;
 }) {
   const fmt = props.format ?? ((v: number) => (Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2)));
   const span = props.max - props.min;
   const pct = span > 0 ? Math.min(1, Math.max(0, (props.value - props.min) / span)) : 0;
   const markPct = props.mark !== undefined && span > 0 && props.mark > props.min && props.mark < props.max ? (props.mark - props.min) / span : null;
   const seed = useSeed(textOf(props.label) || undefined);
+  const fx = props.mixed ? undefined : thumbFxOf(props.fx);
   return (
-    <div className={`pk-slider ${props.disabled ? 'is-disabled' : ''}`} title={props.hint}>
+    <div className={`pk-slider ${props.disabled ? 'is-disabled' : ''}`} title={props.hint} data-fx-key={props.fx} data-mixed={props.mixed ? 'true' : undefined}>
       <div className="pk-slider-top">
         <span className="pk-field-label">{props.label}</span>
         <span className="pk-slider-value">{fmt(props.value)}</span>
       </div>
-      <div className="pk-range" style={{ ['--pct' as string]: pct, ['--strip-clip' as string]: chipPolygon(seed, 1.6, false), ['--fill-clip' as string]: chipPolygon(seed + 1, 1.2, false) } as React.CSSProperties}>
+      <div className="pk-range" style={{ ['--pct' as string]: pct, ['--strip-clip' as string]: chipPolygon(seed, 1.6, false), ['--fill-clip' as string]: chipPolygon(seed + 1, 1.2, false), ...thumbFxProps(props.fx) } as React.CSSProperties}>
         <span className="pk-range-paper" aria-hidden>
           <span className="pk-range-strip" />
           <span className="pk-range-fill" />
@@ -373,6 +386,16 @@ export function Slider(props: {
           onLostPointerCapture={props.onGesture ? () => props.onGesture?.(false) : undefined}
           onKeyUp={(e) => props.onCommit?.(parseFloat((e.target as HTMLInputElement).value))}
         />
+        {/* the knob: painted, never touched. It sits AFTER the input so input:hover ~ .pk-knob and input:focus-visible ~ .pk-knob match. */}
+        <span className="pk-knob" data-fx={fx?.kind ?? ''} data-m={fx?.mode ?? ''} aria-hidden>
+          <span className="pk-knob-ring" />
+          <span className="pk-knob-body">
+            <i className="pk-knob-core" />
+            <i className="pk-knob-face" />
+            <i className="pk-knob-over" />
+            <i className="pk-knob-brad" />
+          </span>
+        </span>
       </div>
       {props.ends && (
         <div className="pk-slider-ends">

@@ -7,7 +7,9 @@ import { describe, expect, it } from 'vitest';
 import type { CaptureMode, CaptureSettings } from '../../../model/types';
 import { CAPTURE_MODES } from '../../../model/types';
 import { CAPTURE_PHASE, captureFinish, captureFor, featuresThrough, type CaptureFeature, type DeepPartial, type WhiteBalanceChoice } from '../../../model/capture';
+import { THUMB_FX } from '../../kit/thumbFx';
 import {
+  CAPTURE_FX,
   GALLERY_COLUMNS,
   MODE_GROUPS,
   MODE_META,
@@ -309,9 +311,9 @@ describe('impact order: the controls that change the picture most come first', (
     expect(more).toEqual(['camera.focus', 'camera.lens']);
   });
 
-  it('Focus is switched off, with the reason, while Depth of field is 0, and on again above it', () => {
+  it('Focus is switched off, with the reason, while everything is sharp (the stored blur is 0), and on again above it', () => {
     const focusOf = (dof: number) => listsOf('camera', { camera: { body: 'dslr', depthOfField: dof } }).L.more.find((x) => x.id === 'camera.focus')!;
-    expect(focusOf(0).disabled).toBe('Turn up Depth of field first');
+    expect(focusOf(0).disabled).toBe('Make Depth of field shallower first');
     expect(focusOf(0.3).disabled).toBeUndefined();
   });
 
@@ -381,6 +383,69 @@ describe('JPEG quality runs Blocky … Best (right = more quality, as the title 
   it('the readout names the quality: best on the right, blocky on the left', () => {
     const f = jpegOf(0.5).format;
     expect([f(1), f(0.7), f(0.4), f(0)]).toEqual(['best', 'good', 'low', 'blocky']);
+  });
+});
+
+describe('Depth of field and Colour sensitivity read like their titles (right = more, the value is mirrored)', () => {
+  const slider = (ctl: CapControl | undefined) => {
+    if (!ctl || ctl.kind !== 'slider') throw new Error('not a slider');
+    return ctl;
+  };
+
+  it('Depth of field runs Shallow … All sharp in the camera and the render; the thumb shows 1 - the stored blur', () => {
+    const cam = (blur: number) => slider(listsOf('camera', { camera: { body: 'dslr', depthOfField: blur } }).L.primary.find((x) => x.id === 'camera.depthOfField'));
+    expect(cam(0.3).ends).toEqual(['Shallow', 'All sharp']);
+    expect(cam(0).value).toBe(1); // no blur = everything in focus = the right end
+    expect(cam(1).value).toBe(0);
+    expect(cam(0.3).value).toBeCloseTo(0.7, 5);
+    expect(cam(0.3).patch(1)).toEqual({ camera: { depthOfField: 0 } });
+    expect(cam(0.3).patch(0.25)).toEqual({ camera: { depthOfField: 0.75 } });
+    const ren = slider(listsOf('render', { render: { variant: 'studio', depthOfField: 0.4 } }).L.more.find((x) => x.id === 'render.depthOfField'));
+    expect(ren.ends).toEqual(['Shallow', 'All sharp']);
+    expect(ren.value).toBeCloseTo(0.6, 5);
+    expect(ren.patch(0.9)).toEqual({ render: { depthOfField: 0.1 } });
+  });
+
+  it('Colour sensitivity (tintype) runs Blue only … Full colour; the thumb shows 1 - the stored authenticity', () => {
+    const tin = (sensitivity: number) => slider(listsOf('antique', { antique: { process: 'tintype', sensitivity } }).L.more.find((x) => x.id === 'antique.sensitivity'));
+    expect(tin(1).ends).toEqual(['Blue only', 'Full colour']);
+    expect(tin(1).value).toBe(0); // authentic = blue only = the left end
+    expect(tin(0).value).toBe(1);
+    expect(tin(0.25).value).toBeCloseTo(0.75, 5);
+    expect(tin(1).patch(1)).toEqual({ antique: { sensitivity: 0 } });
+    expect(tin(1).patch(0.4)).toEqual({ antique: { sensitivity: 0.6 } });
+  });
+
+  it('no other capture slider is mirrored: the value is the stored amount (JPEG quality is the third; the fourth, Evenness, is in the Lights section)', () => {
+    const mirrored = new Set(['camera.jpeg', 'camera.depthOfField', 'render.depthOfField', 'antique.sensitivity']);
+    for (const { name, L } of layouts(ALL))
+      for (const c of controls(L)) {
+        if (c.kind !== 'slider' || mirrored.has(c.id)) continue;
+        const [block, field] = c.id.split('.') as [keyof CaptureSettings, string];
+        expect(c.value, `${name} ${c.id}`).toBe((L.view[block] as unknown as Record<string, number>)[field]);
+      }
+  });
+});
+
+describe('every capture slider names its knob (UI-97/98)', () => {
+  it('has a key of THUMB_FX for every slider of every look', () => {
+    let seen = 0;
+    for (const { name, L } of layouts(ALL))
+      for (const c of controls(L))
+        if (c.kind === 'slider') {
+          seen++;
+          expect(c.fx, `${name} ${c.id}`).toBeDefined();
+          expect(Object.keys(THUMB_FX), `${name} ${c.id}`).toContain(c.fx);
+        }
+    expect(seen).toBeGreaterThan(300);
+  });
+
+  it('the table names only sliders that exist, and the same meaning looks the same (Vignette, Noise, Glow)', () => {
+    const ids = new Set<string>();
+    for (const { L } of layouts(ALL)) for (const c of controls(L)) if (c.kind === 'slider') ids.add(c.id);
+    for (const id of Object.keys(CAPTURE_FX)) expect(ids, `CAPTURE_FX has ${id}, which no look shows`).toContain(id);
+    for (const id of ids) expect(Object.keys(CAPTURE_FX), `${id} has no knob`).toContain(id);
+    for (const id of ids) if (id.endsWith('.vignette')) expect(CAPTURE_FX[id as keyof typeof CAPTURE_FX]).toBe('vignette');
   });
 });
 
