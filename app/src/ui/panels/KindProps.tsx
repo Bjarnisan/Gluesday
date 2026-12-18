@@ -27,7 +27,7 @@ import { SHAPE_NAMES, SHAPE_TOOL_KINDS, ShapeGlyph } from './shapeIcons';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { LetterColors } from './LetterColors';
-import { mm, mult, pctFlip } from './format';
+import { mm, mult, pct } from './format';
 
 function edit<L extends Layer>(layer: L, recipe: (l: Draft<L>) => void, label: string, coalesce?: string) {
   editLayers([layer.id], (l) => recipe(l as Draft<L>), label, coalesce);
@@ -240,8 +240,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
             />
           </>
         )}
-        {/* messy left, neat right (like Skill): the thumb sits at 1 - jitter, the number shown is the wonkiness */}
-        <Slider label="Wonkiness" value={1 - layer.jitter} min={0} max={1} step={0.01} ends={['Ransom note', 'Neat']} format={pctFlip} valueText={(v) => `${Math.round((1 - v) * 100)} percent wonky`} hint="Random rotation, baseline and size per letter" onChange={(v) => edit(layer, (l) => void (l.jitter = 1 - v), 'Wonkiness', 'jitter')} />
+        <Slider label="Wonkiness" value={layer.jitter} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} format={pct} valueText={(v) => `${Math.round(v * 100)} percent wonky`} hint="Random rotation, baseline and size per letter" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
       </Section>
 
       <LetterColors project={project} layer={layer} />

@@ -1,6 +1,6 @@
 /**
  * The Render tab in impact order (ScenePanel): the sections by how much each changes the picture, Exposure before
- * Warmth, Evenness neat on the right and next to its readout, the Room's More fold, short mood chips, the light's
+ * Warmth, Evenness (right = more even) next to its readout, the Room's More fold, short mood chips, the light's
  * names and the one Distance control.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';

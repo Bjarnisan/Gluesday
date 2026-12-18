@@ -14,7 +14,7 @@ import { Button, ChoiceChips, ColorSwatch, Select, Slider, type IconName } from 
 import { ovrLabel, Section, Stops } from './controls';
 import { effectiveLook, recutLayers, resetLook, setLook } from './layerOps';
 import { glueSwatch, paperSwatch } from './swatches';
-import { pct, pctFlip, pctFlipText, pctText } from './format';
+import { pct, pctText } from './format';
 
 /** The skill ladder's stops under the Skill slider: the full level names (never the short chip text). */
 export const SKILL_STOPS = SKILL_LADDER.map((s) => ({ label: s.name, value: s.value, hint: `${s.name}: ${s.description}` }));
@@ -203,18 +203,17 @@ export function CutSection(props: Props) {
         onChange={(v) => set({ skill: v }, 'skill')}
       />
       <Stops stops={SKILL_STOPS} value={look.skill} onPick={(v) => set({ skill: v })} />
-      {/* messy-to-neat scales run messy left, neat right (like Skill): the thumb sits at 1 - the stored
-          amount, the number shown is the amount the label names */}
+      {/* every slider reads like its title: more to the right (Roughness: Clean to Ragged) */}
       <Slider
         label={L('Roughness', 'roughness')}
-        value={1 - look.roughness}
+        value={look.roughness}
         min={0}
         max={1}
         step={0.01}
-        ends={['Ragged', 'Clean']}
-        {...fmt('roughness', pctFlip, pctFlipText)}
+        ends={['Clean', 'Ragged']}
+        {...fmt('roughness', pct, pctText)}
         hint="Extra raggedness on top of what the skill level gives"
-        onChange={(v) => set({ roughness: 1 - v }, 'rough')}
+        onChange={(v) => set({ roughness: v }, 'rough')}
       />
       {!shapesOnly && (
         <>
@@ -298,9 +297,8 @@ export function PaperSection(props: Props) {
         onChange={(v) => set({ type: v })}
       />
       <p className="pp-desc">{mixed('type') ? 'The selected pieces are on different papers: pick one for all of them.' : pt.description}</p>
-      {/* Age is a plain amount (more to the right); Wrinkles is messy-to-neat (flat, the neat end, on the right) */}
       <Slider label={L('Age', 'aging')} value={look.aging} min={0} max={1} step={0.01} ends={['New', 'Old']} {...fmt('aging', pct, pctText)} hint="Yellowing, fading and wear" onChange={(v) => set({ aging: v }, 'aging')} />
-      <Slider label={L('Wrinkles', 'wrinkle')} value={1 - look.wrinkle} min={0} max={1} step={0.01} ends={['Crumpled', 'Flat']} {...fmt('wrinkle', pctFlip, pctFlipText)} hint="Crumples and handling creases" onChange={(v) => set({ wrinkle: 1 - v }, 'wrinkle')} />
+      <Slider label={L('Wrinkles', 'wrinkle')} value={look.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} {...fmt('wrinkle', pct, pctText)} hint="Crumples and handling creases" onChange={(v) => set({ wrinkle: v }, 'wrinkle')} />
     </Section>
   );
 }
@@ -330,26 +328,26 @@ export function GlueSection(props: Props) {
       {!loose && (
         <Slider
           label={L('Mess', 'mess')}
-          value={1 - look.mess}
+          value={look.mess}
           min={0}
           max={1}
           step={0.01}
-          ends={['Messy', 'Neat']}
-          {...fmt('mess', pctFlip, pctFlipText)}
+          ends={['Neat', 'Messy']}
+          {...fmt('mess', pct, pctText)}
           hint="Smears, squeeze-out and overspray beyond the edge"
-          onChange={(v) => set({ mess: 1 - v }, 'mess')}
+          onChange={(v) => set({ mess: v }, 'mess')}
         />
       )}
       <Slider
         label={L('Lifted edges', 'lift')}
-        value={1 - look.lift}
+        value={look.lift}
         min={0}
         max={1}
         step={0.01}
-        ends={['Curling up', 'Flat']}
-        {...fmt('lift', pctFlip, pctFlipText)}
+        ends={['Flat', 'Curling up']}
+        {...fmt('lift', pct, pctText)}
         hint="How much unglued edges and corners lift and curl off the card"
-        onChange={(v) => set({ lift: 1 - v }, 'lift')}
+        onChange={(v) => set({ lift: v }, 'lift')}
       />
       {/* a plain amount: more to the right */}
       {!loose && (
