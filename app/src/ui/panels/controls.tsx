@@ -11,27 +11,57 @@ export function OvrLabel(props: { text: ReactNode; overridden?: boolean; onReset
   return (
     <span className="pp-lbl is-ovr">
       {props.text}
-      <span
-        className="pp-ovr-dot"
-        role="button"
-        tabIndex={-1}
-        title={props.hint ?? 'Changed on this piece (not from the style) — click to follow the style again'}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          props.onReset?.();
-        }}
-      >
-        ↺
-      </span>
+      <OvrDot onReset={props.onReset} hint={props.hint} />
     </span>
   );
 }
 
 /**
- * Numeric text field (commits while typing when the text parses; arrow keys / wheel step).
- * Built from the kit TextInput.
+ * A control label with the ↺ mark as plain text + the mark, NOT one element. The kit names a range input from its
+ * label's text (`textOf` reads strings and arrays, not elements), so `label={<OvrLabel …/>}` left every look slider
+ * without an accessible name. Styled like OvrLabel through `:has(> .pp-ovr-dot)` (panels.css).
+ */
+export function ovrLabel(text: string, overridden: boolean, onReset?: () => void, hint?: string): ReactNode {
+  return overridden ? [text, <OvrDot key="ovr" onReset={onReset} hint={hint} />] : text;
+}
+
+/** The ↺ mark: changed on this piece; click it (or Enter / Space on it) to follow the style again. */
+function OvrDot(props: { onReset?: () => void; hint?: string }) {
+  return (
+    <span
+      className="pp-ovr-dot"
+      role="button"
+      tabIndex={0}
+      aria-label="Follow the style again"
+      title={props.hint ?? 'Changed on this piece (not from the style) — click to follow the style again'}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        props.onReset?.();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          props.onReset?.();
+        }
+      }}
+    >
+      ↺
+    </span>
+  );
+}
+
+/** The accessible name of a NumField: its label text plus the unit, e.g. "X (mm)". */
+export function numFieldName(label: ReactNode, suffix?: string): string | undefined {
+  return typeof label === 'string' ? `${label}${suffix ? ` (${suffix})` : ''}` : undefined;
+}
+
+/**
+ * Numeric text field. The typed text stays as typed and is committed on Enter or when the field loses focus (typing
+ * "120" no longer jumps through 1 and 12 on the way, T-scene-14); Escape puts the old value back. The arrow keys
+ * step and commit at once (Shift: ten steps). Built from the kit TextInput.
  */
 export function NumField(props: {
   label: ReactNode;
@@ -43,28 +73,35 @@ export function NumField(props: {
   digits?: number;
   suffix?: string;
   hint?: string;
+  /** Spoken name (default: the label text plus the unit, "X (mm)"). */
+  ariaLabel?: string;
 }) {
   const digits = props.digits ?? 1;
   const fmt = (v: number) => (Number.isFinite(v) ? String(Number(v.toFixed(digits))) : '');
   const [text, setText] = useState(fmt(props.value));
   const focused = useRef(false);
+  const cancel = useRef(false);
   useEffect(() => {
     if (!focused.current) setText(fmt(props.value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.value, digits]);
   const clamp = (v: number) => Math.max(props.min ?? -Infinity, Math.min(props.max ?? Infinity, v));
-  const commit = (s: string) => {
-    setText(s);
+  const commitText = (s: string) => {
     const v = parseFloat(s.replace(',', '.'));
-    if (Number.isFinite(v)) props.onChange(clamp(v));
+    if (Number.isFinite(v) && clamp(v) !== props.value) props.onChange(clamp(v));
   };
   const step = props.step ?? 1;
   return (
     <span
       className="pp-num"
       title={props.hint}
-      onFocus={() => (focused.current = true)}
+      onFocus={() => {
+        focused.current = true;
+        cancel.current = false;
+      }}
       onBlur={() => {
+        if (!cancel.current) commitText(text);
+        cancel.current = false;
         focused.current = false;
         setText(fmt(props.value));
       }}
@@ -75,14 +112,23 @@ export function NumField(props: {
           const v = clamp(props.value + k);
           props.onChange(v);
           setText(fmt(v));
-        } else if (e.key === 'Enter' || e.key === 'Escape') {
+        } else if (e.key === 'Enter') {
+          commitText(text);
+          // (the blur that follows finds the value already committed: no second undo step)
+          cancel.current = true;
+          (e.target as HTMLElement).blur();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          cancel.current = true;
+          setText(fmt(props.value));
           (e.target as HTMLElement).blur();
         }
       }}
     >
       <Field label={props.label} inline>
         <span className="pp-num-box">
-          <TextInput value={text} onChange={commit} />
+          <TextInput value={text} onChange={setText} ariaLabel={props.ariaLabel ?? numFieldName(props.label, props.suffix)} />
           {props.suffix && <span className="pp-num-suffix">{props.suffix}</span>}
         </span>
       </Field>
@@ -104,13 +150,16 @@ export function Section(props: {
   resetHint?: string;
   /** Label of the reset button (default "↺ Reset to style"). */
   resetLabel?: string;
+  /** Start folded (e.g. a low-impact section on flat styles). A caret the user clicked is remembered and wins. */
+  defaultCollapsed?: boolean;
 }) {
   const key = `pp-collapsed:${props.id ?? String(props.title)}`;
   const [collapsed, setCollapsed] = useState(() => {
     try {
-      return localStorage.getItem(key) === '1';
+      const v = localStorage.getItem(key);
+      return v === '1' ? true : v === '0' ? false : !!props.defaultCollapsed;
     } catch {
-      return false;
+      return !!props.defaultCollapsed;
     }
   });
   const toggle = () => {
@@ -122,10 +171,12 @@ export function Section(props: {
     }
   };
   const title = props.collapsible ? (
-    <span className="pp-sec-toggle" onClick={toggle} role="button" aria-expanded={!collapsed}>
-      <span className={`pp-caret ${collapsed ? 'is-collapsed' : ''}`}>▾</span>
+    <button type="button" className="pp-sec-toggle" onClick={toggle} aria-expanded={!collapsed}>
+      <span className={`pp-caret ${collapsed ? 'is-collapsed' : ''}`} aria-hidden>
+        ▾
+      </span>
       {props.title}
-    </span>
+    </button>
   ) : (
     props.title
   );

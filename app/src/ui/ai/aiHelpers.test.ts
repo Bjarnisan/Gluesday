@@ -40,8 +40,9 @@ describe('generator prompt parts', () => {
     const cartoon = STYLE_MODS.find((s) => s.id === 'cartoon')!;
     expect(b.subject).toBe('a happy snowman');
     expect(b.style).toBe(cartoon.phrase);
-    expect(b.extra).toBe('christmas');
-    expect(b.prompt).toBe(`a happy snowman, ${cartoon.phrase}, christmas`);
+    // nothing seasonal is added: Gluesday is not Christmas-only (Tdialogs-4)
+    expect(b.extra).toBe('');
+    expect(b.prompt).toBe(`a happy snowman, ${cartoon.phrase}`);
   });
 
   it('uses a style cut-out phrase only for cut-outs', () => {
@@ -51,7 +52,8 @@ describe('generator prompt parts', () => {
     expect(buildPrompt('a robin', st.id, false).style).toBe(st.phrase);
   });
 
-  it('does not add "christmas" twice', () => {
+  it('never adds "christmas" by itself', () => {
     expect(buildPrompt('santa claus', 'none', true).extra).toBe('');
+    expect(buildPrompt('a birthday cake', 'vintage', false).prompt).not.toMatch(/christmas/i);
   });
 });

@@ -10,7 +10,7 @@ import { useStore } from '../../state/store';
 import { Button, ChoiceChips, Dialog, IconButton, Panel, Select, Slider, Spinner, TextInput, Toggle, type IconName } from '../kit';
 import type { CutToolId, ImageLayer, PaperTypeId, PieceLook } from '../../model/types';
 import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
-import { formatSkill, SKILL_LADDER, skillLabel } from '../../model/skill';
+import { formatSkill, SKILL_LADDER } from '../../model/skill';
 import { PAPER_TYPES, getPaperType } from '../../model/papers';
 import { resolveLook } from '../../model/look';
 import { pxPerMm } from '../../model/units';
@@ -64,6 +64,9 @@ interface MatArgs {
   /** Where "Cancel" goes back to (the generator opened us). */
   returnTo?: 'generate';
 }
+
+/** Largest brush, for the slider and the ] key alike (Tlook-11). */
+const BRUSH_MAX_PX = 300;
 
 const TOOL_ICONS: Record<CutToolId, IconName> = {
   scissors: 'scissors',
@@ -598,7 +601,10 @@ export function CuttingMat() {
   const keyState = useRef({ undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview });
   keyState.current = { undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview };
   useEffect(() => {
-    const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    // sliders and tick boxes are not typing: the mat's keys keep working after you touch one (Tlook-4)
+    const isTyping = (t: EventTarget | null) =>
+      t instanceof HTMLElement &&
+      (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || (t.tagName === 'INPUT' && !/^(range|checkbox|radio|button)$/i.test((t as HTMLInputElement).type)));
     const onKey = (e: KeyboardEvent) => {
       const k = keyState.current;
       const ctrl = e.ctrlKey || e.metaKey;
@@ -638,7 +644,7 @@ export function CuttingMat() {
         return;
       }
       if (e.key === '[') k.setBrushPx((b) => Math.max(2, Math.round(b / 1.2)));
-      else if (e.key === ']') k.setBrushPx((b) => Math.min(400, Math.round(b * 1.2 + 1)));
+      else if (e.key === ']') k.setBrushPx((b) => Math.min(BRUSH_MAX_PX, Math.round(b * 1.2 + 1)));
       else if (e.key === 'f' || e.key === 'F') canvasRef.current?.fit();
       else if (e.key === 'p' || e.key === 'P') k.setShowPreview((v) => !v);
       else return;
@@ -913,10 +919,20 @@ export function CuttingMat() {
               </Panel>
 
               <Panel title="Touch up" className="cm-sec">
-                {(tool === 'brush' || tool === 'eraser') && <Slider label="Brush size" value={brushPx} min={2} max={300} step={1} onChange={setBrushPx} format={(v) => `${Math.round(v)} px`} />}
+                {(tool === 'brush' || tool === 'eraser') && <Slider label="Brush size" value={brushPx} min={2} max={BRUSH_MAX_PX} step={1} onChange={setBrushPx} format={(v) => `${Math.round(v)} px`} />}
                 {tool === 'wand' && (
                   <>
-                    <Slider label="Wand tolerance" value={wandTol} min={1} max={100} step={1} onChange={setWandTol} format={(v) => `${Math.round(v)}`} />
+                    <Slider
+                      label="Colour match"
+                      value={wandTol}
+                      min={1}
+                      max={100}
+                      step={1}
+                      onChange={setWandTol}
+                      format={(v) => `${Math.round(v)}`}
+                      ends={['Exact colour', 'Similar colours']}
+                      hint="How close a colour must be to the one you clicked to be selected"
+                    />
                     <Toggle label="Only touching pixels" checked={wandContiguous} onChange={setWandContiguous} />
                   </>
                 )}
@@ -934,15 +950,7 @@ export function CuttingMat() {
                     Fill holes
                   </Button>
                 </div>
-                <Slider label="Feather / smooth outline" value={smoothAmt} min={1} max={12} step={0.5} onChange={setSmoothAmt} format={(v) => v.toFixed(1)} hint="Rounds off jaggies and AI noise in the outline" />
-                <div className="cm-row">
-                  <Button size="sm" disabled={empty} onClick={() => op('Smooth', (d) => smoothMask(d.mask, smoothAmt * Math.max(1, d.W / 900)))}>
-                    Smooth
-                  </Button>
-                  <Button size="sm" disabled={empty} onClick={() => op('Clean specks', (d) => removeSpecks(d.mask, Math.round(d.W * d.H * 0.0004)))} title="Remove stray islands and pinholes">
-                    Clean specks
-                  </Button>
-                </div>
+                {/* whole-selection actions sit above the fine smoothing (impact order, plan R9) */}
                 <div className="cm-row">
                   <Button size="sm" onClick={() => op('Invert', (d) => invertMask(d.mask))} title="Ctrl+I">
                     Invert
@@ -954,12 +962,22 @@ export function CuttingMat() {
                     Clear
                   </Button>
                 </div>
+                <Slider label="Feather / smooth outline" value={smoothAmt} min={1} max={12} step={0.5} onChange={setSmoothAmt} format={(v) => v.toFixed(1)} hint="Rounds off jaggies and AI noise in the outline" />
+                <div className="cm-row">
+                  <Button size="sm" disabled={empty} onClick={() => op('Smooth', (d) => smoothMask(d.mask, smoothAmt * Math.max(1, d.W / 900)))}>
+                    Smooth
+                  </Button>
+                  <Button size="sm" disabled={empty} onClick={() => op('Clean specks', (d) => removeSpecks(d.mask, Math.round(d.W * d.H * 0.0004)))} title="Remove stray islands and pinholes">
+                    Clean specks
+                  </Button>
+                </div>
                 <div className="cm-row cm-view">
-                  <span className="cm-label">Show</span>
-                  {(['blue', 'magenta', 'yellow', 'dim'] as TintId[]).map((t) => (
-                    <button key={t} type="button" className={`cm-tint cm-tint-${t} ${tint === t ? 'is-active' : ''}`} onClick={() => setTint(t)} title={t === 'dim' ? 'Darken what is not selected' : `Tint the selection ${t}`} />
-                  ))}
-                  <Toggle label="Ants" checked={showAnts} onChange={setShowAnts} />
+                  <span className="cm-label">View</span>
+                  {(['blue', 'magenta', 'yellow', 'dim'] as TintId[]).map((t) => {
+                    const what = t === 'dim' ? 'Darken what is not selected' : `Tint the selection ${t}`;
+                    return <button key={t} type="button" className={`cm-tint cm-tint-${t} ${tint === t ? 'is-active' : ''}`} onClick={() => setTint(t)} title={what} aria-label={what} aria-pressed={tint === t} />;
+                  })}
+                  <Toggle label="Dotted outline" hint="Moving dotted line around the selection" checked={showAnts} onChange={setShowAnts} />
                 </div>
               </Panel>
 
@@ -978,15 +996,16 @@ export function CuttingMat() {
                   options={CUT_TOOLS.map((t) => ({ value: t.id, label: SHORT_TOOL[t.id], hint: t.description, icon: TOOL_ICONS[t.id] }))}
                 />
               </div>
+              {/* same names and order as the Cut section: the margin changes the piece most (plan R4) */}
               <div className="cm-cutbar-sliders">
-                <Slider label="Skill" value={mat.skill} min={0} max={1} step={0.01} ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]} onChange={(v) => setMat((m) => ({ ...m, skill: v }))} format={skillLabel} valueText={formatSkill} />
                 <Slider
-                  label="Margin"
+                  label="Margin around the subject"
                   value={mat.marginMm}
                   min={MARGIN_MIN_MM}
                   max={MARGIN_MAX_MM}
                   step={0.1}
                   mark={0}
+                  ends={['Into the subject', 'Wide border']}
                   onChange={(v) => {
                     marginTouched.current = true;
                     setMat((m) => ({ ...m, marginMm: v }));
@@ -995,13 +1014,14 @@ export function CuttingMat() {
                   valueText={marginValueText}
                   hint={`${cutTool.name}: people usually leave about ${cutTool.defaultMarginMm} mm around the subject. Below zero the cut goes inside the outline`}
                 />
+                <Slider label="Skill" value={mat.skill} min={0} max={1} step={0.01} ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]} onChange={(v) => setMat((m) => ({ ...m, skill: v }))} format={formatSkill} valueText={formatSkill} />
               </div>
               <div className="cm-cutbar-paper">
                 <Select<PaperTypeId> label="Printed on" value={mat.paper} onChange={(v) => setMat((m) => ({ ...m, paper: v }))} options={PAPER_TYPES.map((p) => ({ value: p.id, label: p.name, hint: p.description }))} />
                 <div className="cm-row">
                   <Toggle label="Cut line" checked={showPreview} onChange={setShowPreview} hint="Show where the paper will be cut (P)" />
-                  <Button size="sm" icon="refresh" onClick={() => setSeed(randomSeed())} title="Cut it again: same tool, a different wobble">
-                    Re-cut
+                  <Button size="sm" icon="refresh" onClick={() => setSeed(randomSeed())} title="Cut it again: same tool, a new random wobble">
+                    New wobble
                   </Button>
                 </div>
               </div>
@@ -1092,6 +1112,10 @@ function AiChip(props: { state: string; message: string; prep: string; segOk: bo
   } else if (state === 'online' && !segOk) {
     cls = 'is-warn';
     text = 'AI selection not installed';
+  } else if (state === 'online' && prep === 'error') {
+    // preparing the photo failed: say so instead of "running" (Tlook-35)
+    cls = 'is-warn';
+    text = 'AI selection unavailable: select by hand';
   } else if (state === 'online') {
     cls = prep === 'ready' ? 'is-on' : 'is-wait';
     text =
@@ -1199,7 +1223,7 @@ function SourcePicker(props: { loading: boolean; error: string | null; onPick: (
             Import photos…
           </Button>
           <Button icon="sparkle" onClick={props.onGenerate}>
-            Make one with AI
+            Make a picture with AI…
           </Button>
         </div>
         <div className="cm-muted">…or paste a picture (Ctrl+V), or drop photo files onto the mat.</div>

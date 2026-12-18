@@ -18,7 +18,7 @@ export function RealOnlyToggle(props: { labelled: boolean; count?: { real: numbe
         hint={
           props.labelled
             ? 'Show only real photographs and scans: hides photo composites, renders, digital illustrations, AI images and screenshots'
-            : 'The running backend does not label pictures as real or rendered yet: restart it (start.bat) to get the badges'
+            : 'The running helper does not label pictures as real or rendered yet: restart Gluesday to get the badges'
         }
       />
     </span>

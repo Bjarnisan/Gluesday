@@ -10,6 +10,9 @@ import { Icon, IconButton, Panel, TextInput, type IconName } from '../kit';
 import { LayerThumb } from './LayerThumb';
 import { deleteSelection, duplicateSelection, editLayers, KIND_LABEL, moveLayerRelative, restackSelection, sameLayerExceptTransform } from './layerOps';
 import { useToolPrefs } from './toolPrefs';
+import { mmNum } from './format';
+
+const openCardStyle = () => useStore.getState().setUi({ rightTab: 'style' });
 
 const KIND_ICON: Record<Layer['kind'], IconName> = { image: 'image', text: 'text', shape: 'shape', tape: 'tape', glue: 'glue' };
 
@@ -37,7 +40,9 @@ function useListLayers(): Layer[] {
 
 let anchorId: ID | null = null;
 
-function clickRow(id: ID, e: React.MouseEvent) {
+type PickMods = { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean };
+
+function clickRow(id: ID, e: PickMods) {
   const s = useStore.getState();
   const order = [...s.project.layers].reverse().map((l) => l.id);
   if (e.shiftKey && anchorId && order.includes(anchorId)) {
@@ -60,6 +65,8 @@ interface RowProps {
   dpi: number;
   selected: boolean;
   renaming: boolean;
+  /** The one row Tab reaches (the first selected, else the top row): the arrow keys move between rows. */
+  tabbable: boolean;
   dropMark: 'above' | 'below' | null;
   onDragStart: (id: ID, e: React.DragEvent) => void;
   onDragOverRow: (id: ID, e: React.DragEvent) => void;
@@ -72,6 +79,7 @@ const rowPropsEqual = (a: RowProps, b: RowProps) =>
   a.dpi === b.dpi &&
   a.selected === b.selected &&
   a.renaming === b.renaming &&
+  a.tabbable === b.tabbable &&
   a.dropMark === b.dropMark &&
   a.onDragStart === b.onDragStart &&
   a.onDragOverRow === b.onDragOverRow &&
@@ -81,11 +89,17 @@ const rowPropsEqual = (a: RowProps, b: RowProps) =>
 const LayerRow = memo(function LayerRow(props: RowProps) {
   const { layer: l, selected } = props;
   const [name, setName] = useState(l.name);
+  // a rename started from elsewhere (renamingId set by a shortcut) starts from the current name
+  useEffect(() => {
+    if (props.renaming) setName(l.name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.renaming]);
   const finishRename = (commit: boolean) => {
     if (commit && name.trim() && name !== l.name) editLayers([l.id], (d) => void (d.name = name.trim()), 'Rename');
     useToolPrefs.getState().set({ renamingId: null });
   };
-  const bump = (d: number) => editLayers([l.id], (x) => void (x.elevationMm = Math.max(0, Math.round((x.elevationMm + d) * 10) / 10)), 'Height', `h-${l.id}`);
+  // (to 0.05 mm, the Height slider's step: 0.15 + 0.5 = 0.65, not 0.7)
+  const bump = (d: number) => editLayers([l.id], (x) => void (x.elevationMm = Math.max(0, Math.round((x.elevationMm + d) * 20) / 20)), 'Height', `h-${l.id}`);
   return (
     <div
       className={`lp-row ${selected ? 'is-selected' : ''} ${l.visible ? '' : 'is-hidden'} ${l.locked ? 'is-locked' : ''} ${props.dropMark ? `drop-${props.dropMark}` : ''}`}
@@ -95,6 +109,41 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
       onDrop={(e) => props.onDropRow(l.id, e)}
       onDragEnd={props.onDragEnd}
       onClick={(e) => clickRow(l.id, e)}
+      role="option"
+      aria-selected={selected}
+      tabIndex={props.tabbable ? 0 : -1}
+      // keyboard (Tlook-16, Tcross-8): Up / Down move between rows (Shift extends the selection), Enter / Space pick
+      // (Ctrl adds), F2 renames, + / - raise and lower the piece
+      onKeyDown={(e) => {
+        if (props.renaming || e.target !== e.currentTarget) return;
+        const row = e.currentTarget;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          // (stop it here: the viewport would nudge the selected piece)
+          e.preventDefault();
+          e.stopPropagation();
+          const next = e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling;
+          if (!(next instanceof HTMLElement) || !next.classList.contains('lp-row')) return;
+          next.focus();
+          const id = next.dataset.layerId;
+          if (id && e.shiftKey) clickRow(id, { shiftKey: true, ctrlKey: false, metaKey: false });
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          clickRow(l.id, e);
+        } else if (e.key === 'F2') {
+          e.preventDefault();
+          setName(l.name);
+          useToolPrefs.getState().set({ renamingId: l.id });
+        } else if ((e.key === '+' || e.key === '=') && l.kind !== 'tape' && l.kind !== 'glue') {
+          e.preventDefault();
+          e.stopPropagation();
+          bump(0.5);
+        } else if (e.key === '-' && l.kind !== 'tape' && l.kind !== 'glue') {
+          e.preventDefault();
+          e.stopPropagation();
+          bump(-0.5);
+        }
+      }}
       data-layer-id={l.id}
       title={KIND_LABEL[l.kind]}
     >
@@ -130,11 +179,12 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
         <span className="lp-height" aria-hidden />
       ) : (
         <span className="lp-height" onClick={(e) => e.stopPropagation()} title="Height above the card (mm): higher = longer shadow">
-          <button type="button" className="lp-h-btn" onClick={() => bump(0.5)} aria-label="Raise">
+          {/* (not in the Tab order: + and - on the focused row do the same) */}
+          <button type="button" className="lp-h-btn" onClick={() => bump(0.5)} tabIndex={-1} aria-label="Raise piece">
             ▲
           </button>
-          <span className="lp-h-val">{l.elevationMm.toFixed(1)}</span>
-          <button type="button" className="lp-h-btn" onClick={() => bump(-0.5)} aria-label="Lower" disabled={l.elevationMm <= 0}>
+          <span className="lp-h-val">{mmNum(l.elevationMm)}</span>
+          <button type="button" className="lp-h-btn" onClick={() => bump(-0.5)} tabIndex={-1} aria-label="Lower piece" disabled={l.elevationMm <= 0}>
             ▼
           </button>
         </span>
@@ -227,15 +277,17 @@ export function LayersPanel() {
 
   const sel = new Set(selection);
   const rows = [...layers].reverse();
+  // the row Tab reaches: the first selected piece, else the top row
+  const tabId = selection.find((id) => rows.some((l) => l.id === id)) ?? rows[0]?.id;
   const hasSel = selection.length > 0;
   const topSel = hasSel && layers.length > 0 && sel.has(layers[layers.length - 1].id);
   const botSel = hasSel && layers.length > 0 && sel.has(layers[0].id);
   const actions = useMemo(
     () => (
       <>
-        <IconButton icon="up" size="sm" label="Bring forward ( ] )" disabled={!hasSel || topSel} onClick={() => restackSelection(1)} />
-        <IconButton icon="down" size="sm" label="Send backward ( [ )" disabled={!hasSel || botSel} onClick={() => restackSelection(-1)} />
-        <IconButton icon="duplicate" size="sm" label="Duplicate (Ctrl D)" disabled={!hasSel} onClick={() => duplicateSelection()} />
+        <IconButton icon="up" size="sm" label="Bring forward (])" disabled={!hasSel || topSel} onClick={() => restackSelection(1)} />
+        <IconButton icon="down" size="sm" label="Send backward ([)" disabled={!hasSel || botSel} onClick={() => restackSelection(-1)} />
+        <IconButton icon="duplicate" size="sm" label="Duplicate (Ctrl+D)" disabled={!hasSel} onClick={() => duplicateSelection()} />
         <IconButton icon="trash" size="sm" label="Delete (Del)" disabled={!hasSel} onClick={deleteSelection} />
       </>
     ),
@@ -246,28 +298,52 @@ export function LayersPanel() {
       {rows.length === 0 ? (
         <p className="lp-empty">No pieces yet. Cut something out!</p>
       ) : (
-        <div className="lp-list" ref={listRef} onDragLeave={(e) => {
-          if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null) && dragRef.current) setDrag({ ...dragRef.current, over: null });
-        }}>
-          {rows.map((l) => (
-            <LayerRow
-              key={l.id}
-              layer={l}
-              dpi={dpi}
-              selected={sel.has(l.id)}
-              renaming={renamingId === l.id}
-              dropMark={drag && drag.over === l.id && drag.id !== l.id ? (drag.above ? 'above' : 'below') : null}
-              onDragStart={onDragStart}
-              onDragOverRow={onDragOverRow}
-              onDropRow={onDropRow}
-              onDragEnd={onDragEnd}
-            />
-          ))}
-          <div className="lp-card-row" title="The card itself (change it in the Style tab)">
+        <>
+          <div
+            className="lp-list"
+            ref={listRef}
+            role="listbox"
+            aria-label="Pieces on the card"
+            aria-multiselectable="true"
+            onDragLeave={(e) => {
+              if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null) && dragRef.current) setDrag({ ...dragRef.current, over: null });
+            }}
+          >
+            {rows.map((l) => (
+              <LayerRow
+                key={l.id}
+                layer={l}
+                dpi={dpi}
+                selected={sel.has(l.id)}
+                renaming={renamingId === l.id}
+                tabbable={l.id === tabId}
+                dropMark={drag && drag.over === l.id && drag.id !== l.id ? (drag.above ? 'above' : 'below') : null}
+                onDragStart={onDragStart}
+                onDragOverRow={onDragOverRow}
+                onDropRow={onDropRow}
+                onDragEnd={onDragEnd}
+              />
+            ))}
+          </div>
+          {/* the card itself, under the stack: opens the Style tab, where it is changed (Tlook-32). Outside the
+              listbox (a list of pieces holds only pieces), so it also stays in view when the list scrolls */}
+          <div
+            className="lp-card-row"
+            role="button"
+            tabIndex={0}
+            title="The card itself: open the Style tab"
+            onClick={openCardStyle}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openCardStyle();
+              }
+            }}
+          >
             <span className="lp-thumb lp-thumb-card" />
             <span className="lp-name-text">Card</span>
           </div>
-        </div>
+        </>
       )}
     </Panel>
   );

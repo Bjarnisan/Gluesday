@@ -4,7 +4,7 @@
  * Rendered by App.tsx for ui.dialog === 'references' (dialogArgs.category selects a category),
  * or directly by the References panel.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { create } from 'zustand';
@@ -90,6 +90,35 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [filter, setFilter] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+
+  // take the focus on open (the filter box, else the sheet), give it back on close (Tcross-24)
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const raf = requestAnimationFrame(() => (box.current?.querySelector<HTMLElement>('.pp-lib-filter') ?? box.current)?.focus({ preventScroll: true }));
+    return () => {
+      cancelAnimationFrame(raf);
+      if (prev?.isConnected) prev.focus({ preventScroll: true });
+    };
+  }, []);
+  // the filter box appears once the library has loaded: move there if the focus is still on the sheet
+  useEffect(() => {
+    if (lib.status === 'ok' && document.activeElement === box.current) box.current?.querySelector<HTMLElement>('.pp-lib-filter')?.focus({ preventScroll: true });
+  }, [lib.status]);
+  /** Tab and Shift+Tab stay inside the library while it is open (not while the lightbox is). */
+  const trapTab = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Tab' || lightbox != null || !box.current) return;
+    const f = [...box.current.querySelectorAll<HTMLElement>('button:not([disabled]), input, select, textarea, a[href], [tabindex="0"]')].filter((x) => x.offsetParent);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement as HTMLElement);
+    if (e.shiftKey && i <= 0) {
+      e.preventDefault();
+      f[f.length - 1].focus();
+    } else if (!e.shiftKey && i === f.length - 1) {
+      e.preventDefault();
+      f[0].focus();
+    }
+  };
 
   const cats = lib.status === 'ok' ? lib.categories : [];
   const cat = cats.find((c) => c.slug === slug) ?? cats[0];
@@ -155,7 +184,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
 
   return (
     <div className="pp-lib-backdrop" onPointerDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div className="pp-lib" role="dialog" aria-modal="true" aria-label="Reference library">
+      <div ref={box} tabIndex={-1} className="pp-lib" role="dialog" aria-modal="true" aria-label="Reference library" onKeyDown={trapTab}>
         <header className="pp-lib-head pp-sheeted">
           <PaperSheet seed="lib-head" color="var(--ui-panel)" edges={TORN_BOTTOM} amp={3} />
           <h2>Reference library</h2>
@@ -227,7 +256,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
               {!labelled && cat.images.length > 0 && (
                 <div className="rf-kinds pp-sheeted">
                   <PaperSheet seed={`kinds-${cat.slug}`} color="var(--ui-panel)" edges={CUT} amp={2} />
-                  <span className="rf-old-backend">The running backend does not say yet which pictures are real photos and which are renders: restart it (start.bat) to see the badges.</span>
+                  <span className="rf-old-backend">The running backend does not say yet which pictures are real photos and which are renders: restart Gluesday to see the badges.</span>
                 </div>
               )}
               {cat.images.length === 0 && <StickyNote className="pp-offline" seed="cat-empty">No pictures in this category yet.</StickyNote>}
@@ -301,7 +330,7 @@ function PinnedBadge({ cat, img }: { cat: RefCategory; img: RefImage }) {
 export function OfflineNote(props: { message: string; onRetry?: () => void }) {
   return (
     <StickyNote className="pp-offline" seed="ref-offline">
-      <b>Reference library unavailable.</b> {props.message} Start the backend (<code>start.bat</code>) to browse the research photos here. You can always look at them
+      <b>Reference library unavailable.</b> {props.message} Restart Gluesday to browse the research photos here. You can always look at them
       without the app: open <code>references\index.html</code> in the project folder.
       {props.onRetry && (
         <div style={{ marginTop: 6 }}>

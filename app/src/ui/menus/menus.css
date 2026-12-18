@@ -213,6 +213,11 @@ html[data-theme='midnight'] .pk-unsaved {
   font-family: var(--ui-font);
   font-size: var(--ui-font-size);
 }
+/* the sheet holds the focus while a menu opened with the mouse is open (T-scene-1); the items
+   show their own focus mark, the sheet needs none */
+.pk-menu:focus {
+  outline: none;
+}
 /* the Style menu: two columns of styles, so ten-plus styles still fit on a laptop screen */
 .pk-menu.is-wide {
   display: grid;
@@ -537,38 +542,4 @@ html[data-theme='midnight'] .pk-unsaved {
     opacity: 0.35;
   }
 }
-.pk-status-zoom {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-.pk-zoom-btn,
-.pk-zoom-val {
-  border: 0;
-  background: none;
-  color: var(--ui-ink);
-  cursor: pointer;
-  font-family: var(--ui-font-mono);
-  font-size: 14px;
-  padding: 2px 3px;
-  display: inline-flex;
-  align-items: center;
-}
-.pk-zoom-val {
-  min-width: 46px;
-  justify-content: center;
-}
-.pk-zoom-btn .pk-icon {
-  width: 16px;
-  height: 16px;
-}
-.pk-zoom-btn:hover .pk-icon {
-  transform: scale(1.15);
-}
-.pk-zoom-val:hover {
-  text-decoration: underline wavy;
-}
-.pk-zoom-btn:focus-visible,
-.pk-zoom-val:focus-visible {
-  outline: 2px dashed var(--ui-focus);
-}
+/* (the status bar has no zoom group: zoom lives in the viewport's view controls, Tdialogs-22) */

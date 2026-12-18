@@ -148,12 +148,17 @@ export function nextPaperColor(): string {
   const pick = useToolPrefs.getState().shapeColor;
   if (pick) return pick;
   const p = st().project;
-  const card = p.background.color.toLowerCase();
-  const all = getStyle(p.styleId).palette;
-  let pal = all.filter((c) => luminance(c) < 0.78 && c.toLowerCase() !== card);
-  if (!pal.length) pal = all;
+  const pal = paperColorCycle(p.styleId, p.background.color);
   const n = p.layers.filter((l) => l.kind === 'shape').length;
   return pal[n % Math.max(1, pal.length)] ?? '#b3202a';
+}
+
+/** The colours "mix it up" cycles through for new paper pieces: the style palette without near-whites and the card colour. */
+export function paperColorCycle(styleId: string, cardColor: string): string[] {
+  const card = cardColor.toLowerCase();
+  const all = getStyle(styleId).palette;
+  const pal = all.filter((c) => luminance(c) < 0.78 && c.toLowerCase() !== card);
+  return pal.length ? pal : all;
 }
 
 /**
@@ -279,7 +284,7 @@ export function recutLayers(ids: ID[]): void {
     (l) => {
       l.look.cut = { ...(l.look.cut ?? {}), seed: randomSeed() };
     },
-    'Re-cut',
+    'New wobble', // (the undo label matches the Cut section's button)
   );
 }
 

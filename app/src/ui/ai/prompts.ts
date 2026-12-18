@@ -1,5 +1,5 @@
 /**
- * Prompt building blocks for the local AI generator: Christmas quick-picks and style modifiers.
+ * Prompt building blocks for the local AI generator: quick-pick ideas and style modifiers.
  * Phrased for Stable-Diffusion-family models (comma separated tags). OWNER: AI frontend agent.
  */
 
@@ -68,7 +68,7 @@ export const STYLE_MODS: StyleMod[] = [
   {
     id: 'vintage',
     label: 'Vintage illustration',
-    phrase: 'vintage 1950s christmas card illustration, gouache painting, muted warm colours, slightly faded print',
+    phrase: 'vintage 1950s greeting card illustration, gouache painting, muted warm colours, slightly faded print',
   },
   {
     id: 'victorian',
@@ -84,9 +84,9 @@ export const STYLE_MODS: StyleMod[] = [
     cutoutPhrase: 'watercolour illustration, loose wet brushstrokes, soft bleeding edges',
   },
   { id: 'cartoon', label: 'Cartoon', phrase: 'flat cartoon illustration, bold black outlines, simple shapes, bright flat colours' },
-  { id: 'crayon', label: "Kid's crayon", phrase: "child's wax crayon drawing, naive and wobbly, scribbled colouring, on white paper" },
+  { id: 'crayon', label: 'Crayon drawing', phrase: "child's wax crayon drawing, naive and wobbly, scribbled colouring, on white paper" },
   { id: 'linocut', label: 'Linocut', phrase: 'linocut print, bold carved lines, two colour ink, rough block print texture' },
-  { id: 'retro50s', label: 'Retro 50s', phrase: 'retro 1950s mid-century modern christmas illustration, atomic age, limited palette, screen print' },
+  { id: 'retro50s', label: 'Retro 50s', phrase: 'retro 1950s mid-century modern illustration, atomic age, limited palette, screen print' },
   { id: 'papercraft', label: 'Paper craft', phrase: 'layered paper craft, cut paper shapes, construction paper' },
   { id: 'felt', label: 'Felt & wool', phrase: 'handmade felt and wool ornament, visible stitching, soft fibres' },
   { id: 'gold-foil', label: 'Gold foil', phrase: 'gold foil and deep red card, elegant, metallic shine' },
@@ -117,10 +117,10 @@ export function buildPrompt(subject: string, styleId: string, cutout: boolean, e
   const style = STYLE_MODS.find((s) => s.id === styleId) ?? STYLE_MODS[0];
   const phrase = cutout && style.cutoutPhrase ? style.cutoutPhrase : style.phrase;
   const subj = subject.trim();
-  const xmas = /christmas|xmas|santa|festive|yule/i.test(subj) ? '' : 'christmas';
-  const parts = [subj, phrase, cutout && !backendAddsCutoutTemplate ? CUTOUT_PHRASE : '', xmas].filter(Boolean);
+  // Gluesday is not Christmas-only: the prompt is what the user asked for, nothing seasonal added (Tdialogs-4)
+  const parts = [subj, phrase, cutout && !backendAddsCutoutTemplate ? CUTOUT_PHRASE : ''].filter(Boolean);
   const neg = [BASE_NEGATIVE, cutout ? CUTOUT_NEGATIVE : '', style.negative ?? '', extraNegative.trim()].filter(Boolean);
-  return { prompt: parts.join(', '), negative: neg.join(', '), subject: subj, style: phrase, extra: xmas };
+  return { prompt: parts.join(', '), negative: neg.join(', '), subject: subj, style: phrase, extra: '' };
 }
 
 export type Aspect = 'square' | 'tall' | 'wide';

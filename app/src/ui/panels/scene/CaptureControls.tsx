@@ -89,9 +89,20 @@ export function SegChips(props: { value: string; options: SegOption[]; onChange:
 
 // ------------------------------------------------------------------------------------------ one control
 
+/**
+ * Why a control cannot be used right now (e.g. "Turn up Depth of field first"), or undefined. captureUi may set
+ * `disabled` (the reason) on any control; the control is then shown greyed out with the reason as its tooltip.
+ */
+export function disabledReason(ctl: unknown): string | undefined {
+  const off = (ctl as { disabled?: unknown }).disabled;
+  return typeof off === 'string' && off ? off : undefined;
+}
+
 function ChipsRow(props: { L: CameraLayout; ctl: ChipsCtl; bare?: boolean }) {
   const { L, ctl } = props;
-  const row = <SegChips value={ctl.value} label={ctl.label} columns={ctl.columns} options={ctl.options} onChange={(v) => setCapture(ctl.patch(v), undoLabel(L, ctl, v))} className={props.bare ? 'sc-cap-type' : ''} />;
+  const off = disabledReason(ctl);
+  const options = off ? ctl.options.map((o) => ({ ...o, disabled: true, hint: off })) : ctl.options;
+  const row = <SegChips value={ctl.value} label={ctl.label} columns={ctl.columns} options={options} onChange={(v) => setCapture(ctl.patch(v), undoLabel(L, ctl, v))} className={props.bare ? 'sc-cap-type' : ''} />;
   if (props.bare) return row;
   return (
     <div className="sc-cap-ctl" title={ctl.hint}>
@@ -177,6 +188,7 @@ function StampRow(props: { L: CameraLayout; ctl: StampCtl }) {
 
 export function CaptureControl(props: { L: CameraLayout; ctl: CapControl }) {
   const { L, ctl } = props;
+  const off = disabledReason(ctl);
   switch (ctl.kind) {
     case 'slider':
       return (
@@ -188,16 +200,17 @@ export function CaptureControl(props: { L: CameraLayout; ctl: CapControl }) {
           step={ctl.step}
           ends={ctl.ends}
           format={ctl.format}
-          hint={ctl.hint}
+          hint={off ?? ctl.hint}
+          disabled={!!off}
           onChange={(v) => setCapture(ctl.patch(v), undoLabel(L, ctl, v), coalesceKey(ctl))}
         />
       );
     case 'toggle':
-      return <Toggle label={ctl.label} checked={ctl.value} hint={ctl.hint} onChange={(v) => setCapture(ctl.patch(v), undoLabel(L, ctl, v))} />;
+      return <Toggle label={ctl.label} checked={ctl.value} hint={off ?? ctl.hint} disabled={!!off} onChange={(v) => setCapture(ctl.patch(v), undoLabel(L, ctl, v))} />;
     case 'chips':
       return <ChipsRow L={L} ctl={ctl} />;
     case 'select':
-      return <Select label={ctl.label} value={ctl.value} hint={ctl.hint} options={ctl.options} onChange={(v) => setCapture(ctl.patch(v), undoLabel(L, ctl, v))} />;
+      return <Select label={ctl.label} value={ctl.value} hint={off ?? ctl.hint} disabled={!!off} options={ctl.options} onChange={(v) => setCapture(ctl.patch(v), undoLabel(L, ctl, v))} />;
     case 'colour':
       return (
         <div className="sc-cap-ctl sc-cap-colour" title={ctl.hint}>

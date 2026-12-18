@@ -167,7 +167,7 @@ export function ReferencesPanel() {
                   )}
                 </span>
               ) : (
-                <span className="rf-old-backend">Real / rendered labels need the updated backend (restart start.bat).</span>
+                <span className="rf-old-backend">Real / rendered labels need the updated helper (restart Gluesday).</span>
               )}
             </div>
             <div className="pp-cat-list">

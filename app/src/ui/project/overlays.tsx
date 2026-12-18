@@ -207,6 +207,19 @@ function PromptBox({ o }: { o: PromptOverlay }) {
   const ok = () => {
     if (!error && value.trim()) finish(value.trim());
   };
+  // Escape closes only this prompt, not the dialog underneath (Tdialogs-3): the capture phase on
+  // window runs before every kit Dialog's own (bubble) Escape listener
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      finish(null);
+    };
+    window.addEventListener('keydown', k, true);
+    return () => window.removeEventListener('keydown', k, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <Dialog
       title={o.title}
@@ -241,14 +254,22 @@ function ConfirmBox({ o }: { o: ConfirmOverlay }) {
     o.resolve(v);
   };
   useEffect(() => {
+    // capture phase: this sheet is on top, so it answers Escape / Enter before the dialog underneath (Tdialogs-3)
     const k = (e: KeyboardEvent) => {
       if (e.key === 'Enter') {
+        // Enter on one of this sheet's own buttons presses that button (Cancel stays Cancel)
+        const t = e.target as HTMLElement | null;
+        if (t?.closest?.('.pp-confirm button')) return;
         e.preventDefault();
         finish(true);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        finish(false);
       }
     };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
+    window.addEventListener('keydown', k, true);
+    return () => window.removeEventListener('keydown', k, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (

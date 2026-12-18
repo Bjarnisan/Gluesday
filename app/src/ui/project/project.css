@@ -230,6 +230,8 @@
   background-size: var(--tex-desk-size, auto);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
 }
+/* the sheet takes the focus only as a fallback (Tcross-24): no ring round the whole library */
+.pp-lib:focus { outline: none; }
 .pp-lib-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 12px 20px 10px; color: var(--ui-ink); z-index: 2; }
 .pp-lib-head h2 { margin: 0; font: 28px var(--ui-font-title); }
 .pp-lib-side { overflow-y: auto; padding: 16px 8px 16px 14px; display: flex; flex-direction: column; gap: 9px; }
@@ -302,13 +304,14 @@
 .pp-lib-empty { color: var(--ui-desk-ink, #e9dcc3); font: 17px var(--ui-font); }
 
 /* ---------- lightbox ---------- */
-.pp-lightbox { position: fixed; inset: 0; z-index: 400; background: rgba(12, 9, 6, 0.86); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px 76px 12px; }
-/* display: table + width 1% makes the print exactly as wide as the photo (caption wraps to it) */
-.pp-lightbox-photo { display: table; width: 1%; padding: 12px 12px 14px; transform: rotate(-0.4deg); color: #2b2119; }
-.pp-lightbox-photo img { display: block; max-width: calc(100vw - 190px); max-height: calc(100vh - 230px); min-width: 320px; object-fit: contain; margin: 0 auto; }
-.pp-lightbox-cap { font: 15px/1.35 var(--ui-font); padding-top: 8px; }
+/* two rows: the print takes what is left, the action bar keeps its height, so the bar and the
+   top of the picture always stay on screen (Tdialogs-2); a long caption scrolls inside the print */
+.pp-lightbox { position: fixed; inset: 0; z-index: 400; background: rgba(12, 9, 6, 0.86); display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-items: center; padding: 18px 76px 12px; }
+.pp-lightbox-photo { display: flex; flex-direction: column; min-height: 0; max-height: 100%; max-width: calc(100vw - 190px); padding: 12px 12px 14px; transform: rotate(-0.4deg); color: #2b2119; }
+.pp-lightbox-photo img { display: block; flex: 0 1 auto; min-height: 120px; max-height: 100%; max-width: 100%; min-width: 320px; object-fit: contain; margin: 0 auto; }
+.pp-lightbox-cap { flex: none; max-height: 28vh; overflow-y: auto; max-width: 72ch; font: 15px/1.35 var(--ui-font); padding-top: 8px; }
 .pp-lightbox-cap strong { font: 20px var(--ui-font-title); display: block; }
-.pp-lightbox-bar { display: flex; gap: 8px; margin-top: 16px; align-items: center; padding: 5px 10px 5px 14px; color: var(--ui-ink); font: 15px var(--ui-font); transform: rotate(0.5deg); }
+.pp-lightbox-bar { display: flex; gap: 8px; margin-top: 10px; align-items: center; padding: 5px 10px 5px 14px; color: var(--ui-ink); font: 15px var(--ui-font); transform: rotate(0.5deg); }
 .pp-lightbox-nav {
   position: absolute;
   top: 50%;

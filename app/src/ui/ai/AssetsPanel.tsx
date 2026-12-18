@@ -67,7 +67,7 @@ export function AssetsPanel() {
         {msg && <div className="as-confirm">{msg}</div>}
         {pics.length === 0 ? (
           <div className="as-empty">
-            No pictures yet. Import photos (or drop them here), or let the AI make some Christmas bits to cut out.
+            No pictures yet. Import photos (or drop them here), or let the AI make some pictures to cut out.
           </div>
         ) : (
           <div className="as-grid">
@@ -81,7 +81,7 @@ export function AssetsPanel() {
             <span className="cm-dot" />
           </span>
           <span className="as-status-text">
-            {ai.state === 'online' ? `AI ready${ai.health?.gpu ? ` · ${ai.health.gpu.replace(/^NVIDIA\s+(GeForce\s+)?/i, '')}` : ''}` : ai.state === 'offline' ? 'AI helper off (start.bat)' : 'Checking the AI helper…'}
+            {ai.state === 'online' ? 'AI ready' : ai.state === 'offline' ? 'AI helper off (restart Gluesday)' : 'Checking the AI helper…'}
           </span>
         </div>
       </div>

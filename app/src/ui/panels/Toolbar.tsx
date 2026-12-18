@@ -12,7 +12,9 @@ import { PAINTABLE_GLUES, TAPE_KINDS, tapeKindDef, useToolPrefs } from './toolPr
 import { SHAPE_NAMES, SHAPE_TOOL_KINDS, ShapeGlyph } from './shapeIcons';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
+import { paperColorCycle } from './layerOps';
 import { setTool, TOOL_HINTS } from '../viewport/shortcuts';
+import { mm } from './format';
 import './panels.css';
 
 const TOOLS: { id: ToolId; icon: IconName; label: string; key: string }[] = [
@@ -25,10 +27,23 @@ const TOOLS: { id: ToolId; icon: IconName; label: string; key: string }[] = [
   { id: 'glue', icon: 'glue', label: 'Glue smear brush', key: 'G' },
 ];
 
-function ColourPick(props: { value: string | null; auto: string; onChange: (c: string | null) => void; swatches: string[]; autoLabel: string }) {
+/**
+ * A colour, or the automatic choice. `mix`: the automatic choice gives each new piece a different colour from these,
+ * so the swatch then shows several of them (Tlook-19), not just the first.
+ */
+function ColourPick(props: { value: string | null; auto: string; onChange: (c: string | null) => void; swatches: string[]; autoLabel: string; mix?: string[] }) {
+  const mixed = props.value == null && !!props.mix && props.mix.length > 1;
   return (
     <div className="tb-colour">
-      <ColorSwatch color={props.value ?? props.auto} swatches={props.swatches} onChange={(c) => props.onChange(c)} label="Colour" />
+      <ColorSwatch
+        color={props.value ?? props.auto}
+        swatches={props.swatches}
+        onChange={(c) => props.onChange(c)}
+        label={mixed ? 'Colour (mixed: a different colour for each piece)' : 'Colour'}
+        className={mixed ? 'tb-swatch-mix' : undefined}
+      >
+        {mixed ? <span className="tb-mix" aria-hidden style={{ background: `conic-gradient(${[...props.mix!.slice(0, 5), props.mix![0]].join(', ')})` }} /> : null}
+      </ColorSwatch>
       <Button size="sm" variant={props.value ? 'plain' : 'chip'} active={!props.value} onClick={() => props.onChange(null)}>
         {props.autoLabel}
       </Button>
@@ -40,9 +55,11 @@ function ShapeFlyout() {
   const shapeKind = useStore((s) => s.ui.shapeKind) as ShapeKind;
   const styleId = useStore((s) => s.project.styleId);
   const setUi = useStore((s) => s.setUi);
+  const card = useStore((s) => s.project.background.color);
   const color = useToolPrefs((s) => s.shapeColor);
   const set = useToolPrefs((s) => s.set);
   const pal = getStyle(styleId).palette;
+  const cycle = paperColorCycle(styleId, card);
   return (
     <>
       <div className="tb-shapes">
@@ -54,7 +71,7 @@ function ShapeFlyout() {
         ))}
       </div>
       <div className="pp-sub">Paper colour</div>
-      <ColourPick value={color} auto={pal[0]} swatches={[...new Set([...pal, ...CHRISTMAS_SWATCHES])]} autoLabel="mix it up" onChange={(c) => set({ shapeColor: c })} />
+      <ColourPick value={color} auto={cycle[0] ?? pal[0]} mix={cycle} swatches={[...new Set([...pal, ...CHRISTMAS_SWATCHES])]} autoLabel="mix it up" onChange={(c) => set({ shapeColor: c })} />
       <p className="tb-hint">Drag on the card. Shift = square.</p>
     </>
   );
@@ -62,13 +79,15 @@ function ShapeFlyout() {
 
 function LassoFlyout() {
   const styleId = useStore((s) => s.project.styleId);
+  const card = useStore((s) => s.project.background.color);
   const color = useToolPrefs((s) => s.shapeColor);
   const set = useToolPrefs((s) => s.set);
   const pal = getStyle(styleId).palette;
+  const cycle = paperColorCycle(styleId, card);
   return (
     <>
       <div className="pp-sub">Paper colour</div>
-      <ColourPick value={color} auto={pal[0]} swatches={[...new Set([...pal, ...CHRISTMAS_SWATCHES])]} autoLabel="mix it up" onChange={(c) => set({ shapeColor: c })} />
+      <ColourPick value={color} auto={cycle[0] ?? pal[0]} mix={cycle} swatches={[...new Set([...pal, ...CHRISTMAS_SWATCHES])]} autoLabel="mix it up" onChange={(c) => set({ shapeColor: c })} />
       <p className="tb-hint">Draw a loop on the card — a piece of paper is cut along your line.</p>
     </>
   );
@@ -81,6 +100,7 @@ function TapeFlyout() {
   const set = useToolPrefs((s) => s.set);
   return (
     <>
+      <div className="pp-sub">Kind of tape</div>
       <ChoiceChips<TapeKind>
         value={tapeKindDef(tapeKind).id}
         columns={3}
@@ -101,20 +121,21 @@ function GlueFlyout() {
   const setUi = useStore((s) => s.setUi);
   return (
     <>
+      <div className="pp-sub">Glue</div>
       <ChoiceChips<GlueTypeId>
         value={glueType}
         columns={3}
         options={PAINTABLE_GLUES.map((g) => ({ value: g, label: GLUE_SHORT[g], swatch: glueSwatch(g), hint: getGlueType(g).description }))}
         onChange={(v) => set({ glueType: v })}
       />
-      <Slider label="Brush size" value={brush} min={2} max={40} step={0.5} format={(v) => `${v.toFixed(1)} mm`} onChange={(v) => setUi({ glueBrushMm: v })} />
+      <Slider label="Brush size" value={brush} min={2} max={40} step={0.5} format={mm} hint="Size of the glue brush" onChange={(v) => setUi({ glueBrushMm: v })} />
       <p className="tb-hint">Paint smears on the card. A new glue layer starts for each glue type.</p>
     </>
   );
 }
 
 function TextFlyout() {
-  return <p className="tb-hint">Click on the card to place cut-out letters, then type in the Layers panel. Double-click lettering to edit it.</p>;
+  return <p className="tb-hint">Click on the card to place cut-out letters, then type in the Lettering box on the right (it gets the focus). Double-click lettering to edit it again.</p>;
 }
 
 const FLYOUTS: Partial<Record<ToolId, { title: string; body: () => ReactNode }>> = {
@@ -158,9 +179,10 @@ export function Toolbar() {
         </div>
       ))}
       <div className="tb-spacer" />
-      <div className="tb-help" title={TOOL_HINTS[tool]}>
+      {/* a real button (Tlook-21): the tooltip on hover, and a click (or touch) puts the hint in the status line */}
+      <button type="button" className="tb-help" title={TOOL_HINTS[tool]} aria-label={`Help: ${TOOL_HINTS[tool]}`} onClick={() => useStore.getState().setUi({ status: TOOL_HINTS[tool] })}>
         ?
-      </div>
+      </button>
     </div>
   );
 }

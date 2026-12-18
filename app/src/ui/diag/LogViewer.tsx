@@ -64,11 +64,11 @@ export async function copyText(text: string): Promise<boolean> {
 
 function backendNote(state: BackendLogState | undefined, which: 'app' | 'server'): string {
   if (which === 'server') {
-    if (state === 'old') return "The AI helper running now is an older version that can't show its log here. Restart it with start.bat.";
+    if (state === 'old') return "The AI helper running now is an older version that can't show its log here. Restart Gluesday.";
     if (state === 'offline') return "The AI helper isn't running, so its log can't be read from here.";
     return '';
   }
-  if (state === 'old') return 'The AI helper running now is an older version without a log file. Restart it with start.bat; until then this shows the copy kept in the browser.';
+  if (state === 'old') return 'The AI helper running now is an older version without a log file. Restart Gluesday; until then this shows the copy kept in the browser.';
   if (state === 'offline') return "The AI helper isn't running, so this shows the copy kept in the browser.";
   return '';
 }
@@ -211,7 +211,7 @@ export function LogViewer({ opts, onClose }: { opts: LogViewerOptions; onClose: 
     }
   };
 
-  const unavailable = fileOk ? undefined : backend === 'old' ? 'The AI helper running now is an older version: restart it with start.bat' : "The AI helper isn't running";
+  const unavailable = fileOk ? undefined : backend === 'old' ? 'The AI helper running now is an older version: restart Gluesday' : "The AI helper isn't running";
   const lastErrRecord = lastErr >= 0 ? records[lastErr] : null;
 
   return (

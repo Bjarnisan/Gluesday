@@ -124,7 +124,7 @@ export const UI_THEMES: UiTheme[] = [
   {
     id: 'construction',
     name: 'Construction Paper',
-    description: 'Bright kid-craft construction paper cut with safety scissors, on a green cutting mat.',
+    description: 'Bright school-craft construction paper cut with safety scissors, on a green cutting mat.',
     dark: false,
     colors: {
       bg: '#24543f',

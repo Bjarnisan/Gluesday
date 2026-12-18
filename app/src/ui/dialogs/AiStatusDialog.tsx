@@ -1,25 +1,38 @@
-/** AI server status (local modal of the menus module). OWNER: UI theme agent. */
-import { useEffect } from 'react';
+/**
+ * AI helper status (local modal of the menus module). It reads the one shared, polled AI status
+ * (ai/status.ts), so this dialog, the status bar chip and the Assets footer always agree
+ * (Tdialogs-9). Friendly part names; the raw model names sit in a folded "Details" block
+ * (Tdialogs-6). OWNER: UI theme agent.
+ */
+import { useEffect, useState } from 'react';
 import { Button, Dialog, Spinner, StickyNote } from '../kit';
-import { aiSummary, listModels, useAiHealth, useMenuUi } from '../menus/menuStore';
+import { refreshAiStatus } from '../../ai/status';
+import { useAiStatus } from '../ai/useAiStatus';
+import { aiSummary, listModels, useMenuUi } from '../menus/menuStore';
 import './dialogs.css';
 
-const MODEL_LABELS: Record<string, string> = {
-  segment: 'Click-to-select (segmentation)',
-  matting: 'Automatic cut-out (matting)',
-  generate: 'Asset generator (image model)',
+/** What each AI part does, in plain words (the status bar tooltip uses these too). */
+export const AI_PART_NAMES: Record<string, string> = {
+  segment: 'Cut-out helper (click to select)',
+  matting: 'Edge cleaner (soft edges, hair)',
+  generate: 'Picture maker',
 };
 
 export function AiStatusDialog() {
   const close = () => useMenuUi.getState().setLocal(null);
-  const health = useAiHealth((s) => s.health);
-  const checking = useAiHealth((s) => s.checking);
-  const checkedAt = useAiHealth((s) => s.checkedAt);
+  const ai = useAiStatus();
+  // undefined = not known yet, null = offline (the shapes aiSummary expects)
+  const health = ai.state === 'online' ? ai.health : ai.state === 'offline' ? null : undefined;
+  const [checking, setChecking] = useState(false);
+  const recheck = () => {
+    setChecking(true);
+    void refreshAiStatus().finally(() => setChecking(false));
+  };
+  useEffect(recheck, []);
   const sum = aiSummary(health);
-  useEffect(() => {
-    void useAiHealth.getState().refresh();
-  }, []);
   const models = listModels(health);
+  // checkedAt is a performance.now() time: turn it into the wall clock for the footer
+  const checkedAt = ai.checkedAt > 0 ? new Date(Date.now() - (performance.now() - ai.checkedAt)) : null;
   return (
     <Dialog
       title="AI server"
@@ -28,8 +41,8 @@ export function AiStatusDialog() {
       width={560}
       footer={
         <>
-          {checking ? <Spinner label="Checking…" /> : checkedAt ? <span className="pk-dlg-hint">Checked {new Date(checkedAt).toLocaleTimeString()}</span> : null}
-          <Button icon="refresh" onClick={() => void useAiHealth.getState().refresh()} disabled={checking}>
+          {checking ? <Spinner label="Checking…" /> : checkedAt ? <span className="pk-dlg-hint">Checked {checkedAt.toLocaleTimeString()}</span> : null}
+          <Button icon="refresh" onClick={recheck} disabled={checking}>
             Check again
           </Button>
           <Button variant="primary" onClick={close}>
@@ -41,11 +54,11 @@ export function AiStatusDialog() {
       <div className={`pk-ai-head pk-ai-${sum.level}`}>
         <span className="pk-ai-dot" aria-hidden />
         <strong>{sum.text}</strong>
-        {health && <span className="pk-dlg-hint"> — {health.gpu ? `${health.gpu} (${health.device})` : health.device}</span>}
+        {health && <span className="pk-dlg-hint"> — running on the {health.gpu ? 'graphics card' : 'processor'}</span>}
       </div>
       {health === null && (
         <StickyNote seed="ai-off">
-          The local AI server isn’t running. Start the app with <b>start.bat</b> in the project folder — it starts the AI server too. Cutting, lettering, glue and everything else work without it; only “Cut out a photo” selection and “Generate asset” need it.
+          The AI helper isn't running. Restart Gluesday to start it. Cutting, lettering, glue and everything else work without it; only the AI selection on the cutting mat and “Make a picture with AI” need it.
         </StickyNote>
       )}
       {models.length > 0 && (
@@ -54,19 +67,33 @@ export function AiStatusDialog() {
             {models.map(([k, m]) => (
               <tr key={k}>
                 <td>
-                  <div className="pk-ai-model">{MODEL_LABELS[k] ?? k}</div>
-                  <div className="pk-dlg-hint">{m.name}</div>
-                  {m.note && <div className="pk-dlg-hint">{m.note}</div>}
+                  <div className="pk-ai-model">{AI_PART_NAMES[k] ?? k}</div>
                 </td>
                 <td className="pk-ai-state">
-                  <span className={`pk-ai-badge ${m.available ? (m.loaded ? 'is-loaded' : 'is-ready') : 'is-missing'}`}>{m.available ? (m.loaded ? 'loaded' : 'ready') : 'missing'}</span>
+                  <span className={`pk-ai-badge ${m.available ? (m.loaded ? 'is-loaded' : 'is-ready') : 'is-missing'}`}>{m.available ? (m.loaded ? 'loaded' : 'ready') : 'not installed'}</span>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      <p className="pk-dlg-hint">Everything runs on this computer — no pictures leave it. Models load the first time they are used, which can take a little while.</p>
+      {health && (
+        <details className="pk-ai-details">
+          <summary>Details for helpers</summary>
+          <ul>
+            {models.map(([k, m]) => (
+              <li key={k}>
+                <code>{k}</code>: {m.name}
+                {m.note ? ` (${m.note})` : ''}
+              </li>
+            ))}
+            <li>
+              <code>device</code>: {health.gpu ?? health.device}
+            </li>
+          </ul>
+        </details>
+      )}
+      <p className="pk-dlg-hint">Everything runs on this computer — no pictures leave it. The AI parts load the first time they are used, which can take a little while.</p>
     </Dialog>
   );
 }

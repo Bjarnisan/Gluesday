@@ -115,6 +115,7 @@ export function OpenProjectDialog() {
   return (
     <Dialog
       title="Open a card"
+      icon="open"
       onClose={close}
       width={940}
       className={`pp-open ${dropping ? 'pp-drop-hint' : ''}`}
@@ -157,7 +158,7 @@ export function OpenProjectDialog() {
           <div className="pp-empty pp-sheeted">
             <PrintSheet seed="empty-note" edges={TORN_BOTTOM} />
             <h4>Saved cards are out of reach</h4>
-            The local backend isn’t running, so cards saved in <code>projects\</code> can’t be listed. Start the app with <code>start.bat</code>, or open a
+            The local backend isn’t running, so cards saved in <code>projects\</code> can’t be listed. Restart Gluesday to see them, or open a
             downloaded <b>.gluesday</b> (or older <b>.xmascard</b>) file with <b>Open file…</b>.
           </div>
         )}

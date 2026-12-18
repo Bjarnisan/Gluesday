@@ -14,9 +14,18 @@ import { NumField, Row, Section } from './controls';
 import { CutSection, GlueSection, PaperSection } from './LookSections';
 import { GlueProps, ImageProps, ShapeProps, TapeProps, TextProps } from './KindProps';
 import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
+import { deg as fmtDeg, mm } from './format';
 
 const r2d = (r: number) => (r * 180) / Math.PI;
 const d2r = (d: number) => (d * Math.PI) / 180;
+
+/**
+ * Section order under the kind section (UI audit plan 1.1): measured impact x how often the PANEL is used. Paper
+ * changes the picture most on every kind of piece, then Cut; Position (Size is the biggest single change, but pieces
+ * are usually moved, scaled and turned on the card itself) beats Glue and Height by about 100x; Glue and Height
+ * start folded on flat styles. Swap entries here to change the order.
+ */
+export const PROPS_SECTION_ORDER = ['paper', 'cut', 'position', 'glue', 'height'] as const;
 
 /** Middle of a glue layer's strokes (layer-local px). */
 function strokesCentre(l: GlueLayer): [number, number] {
@@ -71,8 +80,21 @@ function TransformSection(props: { project: Project; layer: Layer }) {
   const deg = Math.round(r2d(t.rotation) * 10) / 10;
   // glue layers: the transform is just an offset of the painted strokes; show their middle instead
   const [ox, oy] = layer.kind === 'glue' ? strokesCentre(layer) : [0, 0];
+  // order: Size (the biggest single change), X / Y, Rotation, Flip + Straighten (plan 1.5)
   return (
     <Section title="Position" id="transform" collapsible className="pp-transform">
+      {!glue && !tape && (
+        <Slider
+          label="Size"
+          value={Math.round(t.scale * 1000) / 10}
+          min={5}
+          max={300}
+          step={0.5}
+          format={(v) => `${v.toFixed(0)}%`}
+          hint="Uniform scale of the piece (cutting detail is kept at real-world size)"
+          onChange={(v) => set((l) => void (l.transform.scale = Math.max(0.02, v / 100)), 'Scale', 'scale')}
+        />
+      )}
       <Row>
         <NumField
           label="X"
@@ -97,21 +119,10 @@ function TransformSection(props: { project: Project; layer: Layer }) {
           value={deg}
           min={-180}
           max={180}
-          step={0.5}
-          format={(v) => `${v.toFixed(1)}°`}
+          step={0.1}
+          format={fmtDeg}
+          hint="Turn the piece (or drag the round handle on the card)"
           onChange={(v) => set((l) => void (l.transform.rotation = d2r(v)), 'Rotate', 'rot')}
-        />
-      )}
-      {!glue && !tape && (
-        <Slider
-          label="Size"
-          value={Math.round(t.scale * 1000) / 10}
-          min={5}
-          max={300}
-          step={0.5}
-          format={(v) => `${v.toFixed(0)}%`}
-          hint="Uniform scale of the piece (cutting detail is kept at real-world size)"
-          onChange={(v) => set((l) => void (l.transform.scale = Math.max(0.02, v / 100)), 'Scale', 'scale')}
         />
       )}
       {!glue && (
@@ -142,21 +153,22 @@ function HeightSection(props: { project: Project; layers: Layer[] }) {
   const style = getStyle(project.styleId);
   const first = layers[0];
   const eff = effectiveElevationMm(project, first);
+  // (one control, little effect on flat styles: it starts folded there, Tlook-29; a clicked caret wins)
   return (
-    <Section title="Height" id="height" collapsible className="pp-height">
+    <Section title="Height" id="height" collapsible defaultCollapsed={style.depthScale < 0.5} className="pp-height">
       <Slider
         label="Raised above the card"
         value={first.elevationMm}
         min={0}
         max={10}
-        step={0.1}
-        format={(v) => `${v.toFixed(1)} mm`}
+        step={0.05}
+        format={mm}
         hint="Height of this piece above whatever it is glued onto"
         onChange={(v) => editLayers(layers.map((l) => l.id), (l) => void (l.elevationMm = v), 'Height', 'height')}
       />
       <p className="pp-desc">
         Higher pieces cast longer, softer shadows onto what is underneath — like sticking them on foam pads. The <b>{style.name}</b> style multiplies height by{' '}
-        {style.depthScale}× (now ≈ {eff.toFixed(1)} mm incl. glue).
+        {style.depthScale}× (now ≈ {mm(eff)} incl. glue).
       </p>
     </Section>
   );
@@ -195,19 +207,28 @@ export function PropertiesPanel() {
       {marker}
       {!single && (
         <div className="pp-multi">
-          {layers.length} pieces selected — {pieces.length ? 'cut, paper and glue changes apply to all of them' : 'height changes apply to all of them'}.
+          {layers.length} pieces selected — {pieces.length ? 'paper, cut and glue changes apply to all of them' : 'drag them on the card to move them together'}.
         </div>
       )}
+      {/* the kind's own section first: the beginner's primary input (the text box, the shape, the photo) */}
       {single?.kind === 'text' && <TextPropsM project={project} layer={single} />}
       {single?.kind === 'image' && <ImagePropsM project={project} layer={single} />}
       {single?.kind === 'shape' && <ShapePropsM project={project} layer={single} />}
       {single?.kind === 'tape' && <TapePropsM layer={single} />}
       {single?.kind === 'glue' && <GluePropsM layer={single} />}
-      {pieces.length > 0 && <CutSectionM project={project} layers={pieces} />}
-      {pieces.length > 0 && <PaperSectionM project={project} layers={pieces} />}
-      {pieces.length > 0 && <GlueSectionM project={project} layers={pieces} />}
-      {single && <TransformSection project={project} layer={single} />}
-      {pieces.length > 0 && <HeightSectionM project={project} layers={pieces} />}
+      {PROPS_SECTION_ORDER.map((s) =>
+        s === 'paper' ? (
+          pieces.length > 0 && <PaperSectionM key={s} project={project} layers={pieces} />
+        ) : s === 'cut' ? (
+          pieces.length > 0 && <CutSectionM key={s} project={project} layers={pieces} />
+        ) : s === 'position' ? (
+          single && <TransformSection key={s} project={project} layer={single} />
+        ) : s === 'glue' ? (
+          pieces.length > 0 && <GlueSectionM key={s} project={project} layers={pieces} />
+        ) : (
+          pieces.length > 0 && <HeightSectionM key={s} project={project} layers={pieces} />
+        ),
+      )}
       {single && <div className="pp-kind-note">{KIND_LABEL[single.kind]}</div>}
     </div>
   );
