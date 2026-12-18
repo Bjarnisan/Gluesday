@@ -10,7 +10,7 @@
  *
  * Operations (groupsOps.ts) build valid states by construction and never rely on any of this.
  */
-import type { ID, Layer } from './types';
+import type { ID, Layer, Project } from './types';
 import {
   MAX_GROUP_DEPTH,
   clipGroupName,
@@ -21,7 +21,6 @@ import {
   validateGroups,
   type Group,
   type GroupSet,
-  type GroupedProject,
 } from './groups';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -275,7 +274,7 @@ export function repairGroups(layers: readonly Layer[], groups: unknown, maxDepth
  * The project with valid groups: the very same object when they already are valid, else a copy with repaired `groups` (and
  * `layers` only when a piece had to move; untouched layer objects are shared). Idempotent: valid input comes back unchanged.
  */
-export function healGroups<P extends GroupedProject>(p: P, maxDepth: number = MAX_GROUP_DEPTH): P {
+export function healGroups<P extends Project>(p: P, maxDepth: number = MAX_GROUP_DEPTH): P {
   if (p.groups === undefined) return p;
   if (validateGroups(p, maxDepth) === null) return p;
   const r = repairGroups(p.layers, p.groups, maxDepth);
@@ -301,7 +300,7 @@ function sameLayerIds(a: readonly Layer[], b: readonly Layer[]): boolean {
  *  - otherwise one validity pass, and a repair only if invalid.
  * `prev` is assumed to be valid (it was healed when it was committed).
  */
-export function healAfterProduce<P extends GroupedProject>(prev: P, next: P, maxDepth: number = MAX_GROUP_DEPTH): P {
+export function healAfterProduce<P extends Project>(prev: P, next: P, maxDepth: number = MAX_GROUP_DEPTH): P {
   const g = next.groups;
   if (g === undefined) return next;
   if (g === prev.groups && sameLayerIds(prev.layers, next.layers)) return next;
@@ -366,4 +365,37 @@ export function normalizeGroups(
     // a hostile or exotic value (a throwing getter, a revoked proxy): the card opens ungrouped rather than not at all
     return { layers };
   }
+}
+
+/** Warning shown when a file's grouping had to be repaired (an entry or a link dropped, a piece moved). */
+export const DAMAGED_GROUPS_WARNING = 'Some of the grouping in this card was damaged and has been repaired.';
+
+/**
+ * Did normalising `raw` lose or change anything: a group, a link, a piece's place (`layersMoved`)? Not for a missing value
+ * or a NEWER `v` (that one has its own warning). Never throws. The loader's test for DAMAGED_GROUPS_WARNING.
+ */
+export function groupsDamaged(raw: unknown, out: GroupSet | undefined, layersMoved: boolean): boolean {
+  if (raw === undefined) return false;
+  try {
+    if (!isObj(raw)) return true;
+    if (typeof raw.v === 'number' && raw.v > 1) return false;
+    if (raw.v !== 1 || layersMoved || !Array.isArray(raw.list) || !isObj(raw.parent)) return true;
+    if (!out) return raw.list.length > 0;
+    return raw.list.length !== out.list.length || Object.keys(raw.parent).length !== Object.keys(out.parent).length;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The project with normalised groups, for `setProject` (an opened or recovered card): the very same object when it has no
+ * groups or they are already valid, else a copy with `normalizeGroups` applied. Never throws.
+ */
+export function normalizeProjectGroups<P extends Project>(p: P, warnings: string[] = []): P {
+  if (p.groups === undefined || validateGroups(p) === null) return p;
+  const g = normalizeGroups(p.groups, p.layers, warnings);
+  const out = { ...p, layers: g.layers } as P;
+  if (g.groups) out.groups = g.groups;
+  else delete out.groups;
+  return out;
 }

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { validateGroups, type Group, type GroupSet, type GroupedProject } from '../groups';
-import { NEWER_GROUPS_WARNING, healAfterProduce, healGroups, normalizeGroups, relinearise, repairGroups } from '../groupsHeal';
+import { validateGroups, type Group, type GroupSet } from '../groups';
+import type { Project } from '../types';
+import { NEWER_GROUPS_WARNING, groupsDamaged, healAfterProduce, healGroups, normalizeGroups, normalizeProjectGroups, relinearise, repairGroups } from '../groupsHeal';
 import { bare, ids, mk, mkLayer, run } from './groupsKit';
 
 const grp = (id: string, over: Partial<Group> = {}): Group => ({ id, name: id, visible: true, locked: false, ...over });
 /** Layers in the given order (not necessarily contiguous) with the given parent record. */
-const card = (order: string[], groups: string[], parent: Record<string, string>): GroupedProject => bare(order.map((i) => mkLayer(i)), { v: 1, list: groups.map((g) => grp(g)), parent });
+const card = (order: string[], groups: string[], parent: Record<string, string>): Project => bare(order.map((i) => mkLayer(i)), { v: 1, list: groups.map((g) => grp(g)), parent });
 
 describe('relinearise: the gather', () => {
   it('is the identity on valid input (the same array)', () => {
@@ -144,7 +145,7 @@ describe('GRP-07 heal: the least change (the window rule)', () => {
     expect('groups' in h).toBe(false);
     expect(h.layers).toBe(p.layers);
     expect('groups' in healGroups(bare([mkLayer('a')], { v: 1, list: [], parent: {} }))).toBe(false);
-    expect('groups' in healGroups({ ...mk(['a']), groups: null } as unknown as GroupedProject)).toBe(false);
+    expect('groups' in healGroups({ ...mk(['a']), groups: null } as unknown as Project)).toBe(false);
   });
 
   it('cuts cycles deterministically: groups walked in list order, the link that would revisit is dropped', () => {
@@ -171,7 +172,7 @@ describe('GRP-07 heal: the least change (the window rule)', () => {
   });
 
   it('is idempotent and the gather is never needed', () => {
-    const cases: GroupedProject[] = [
+    const cases: Project[] = [
       card(['a', 'x', 'b'], ['G'], { a: 'G', b: 'G' }),
       card(['a', 'x', 'y', 'b'], ['G'], { a: 'G', b: 'G' }),
       card(['x', 'y'], ['A', 'B'], { x: 'A', y: 'B', A: 'B', B: 'A' }),
@@ -198,7 +199,7 @@ describe('healAfterProduce: the commit hook and its fast paths', () => {
   it('no groups after the edit: the very same object, one property read', () => {
     const prev = mk(['a', ['G', 'b', 'c']]);
     const next = run(prev, (d) => void d.layers.reverse()).next;
-    const noGroups = { ...next, groups: undefined } as GroupedProject;
+    const noGroups = { ...next, groups: undefined } as Project;
     expect(healAfterProduce(prev, noGroups)).toBe(noGroups);
   });
 
@@ -325,7 +326,7 @@ describe('GRP-08 normalizeGroups (loading)', () => {
       3,
     );
     expect(r.groups).toBeDefined();
-    expect(validateGroups({ layers: r.layers, groups: r.groups } as GroupedProject, 3)).toBeNull();
+    expect(validateGroups({ layers: r.layers, groups: r.groups } as Project, 3)).toBeNull();
     const again = normalizeGroups(r.groups, r.layers, [], 3);
     expect(again).toEqual({ layers: r.layers, groups: r.groups });
   });
@@ -386,5 +387,43 @@ describe('structure sharing', () => {
     const r = repairGroups([mkLayer('a')], set);
     expect(r.groups).toBe(set);
     expect(r.gathered).toBe(false);
+  });
+});
+
+describe('the loader and store seams: groupsDamaged, normalizeProjectGroups', () => {
+  const good = () => mk(['a', ['G', 'b', 'c'], 'd']);
+
+  it('groupsDamaged: false for a clean file, a missing value and a newer version; true when anything was lost', () => {
+    const p = good();
+    const wire = JSON.parse(JSON.stringify(p.groups)) as Record<string, unknown>;
+    const out = normalizeGroups(wire, p.layers, []);
+    expect(groupsDamaged(wire, out.groups, out.layers !== p.layers)).toBe(false);
+    expect(groupsDamaged(undefined, undefined, false)).toBe(false);
+    expect(groupsDamaged({ v: 2, list: [], parent: {} }, undefined, false)).toBe(false);
+    // a dropped link, a dropped entry, a moved piece, a wrong shape, a value that throws
+    expect(groupsDamaged({ ...wire, parent: { ...(wire.parent as object), ghost: 'G' } }, out.groups, false)).toBe(true);
+    expect(groupsDamaged({ ...wire, list: [...(wire.list as unknown[]), { id: 'H' }] }, out.groups, false)).toBe(true);
+    expect(groupsDamaged(wire, out.groups, true)).toBe(true);
+    for (const bad of [null, 'x', 5, [], { v: 1 }, { v: 1, list: [], parent: 3 }, { list: [], parent: {} }]) expect(groupsDamaged(bad, undefined, false), JSON.stringify(bad)).toBe(true);
+    const hostile = new Proxy({}, { get: () => { throw new Error('boom'); }, getPrototypeOf: () => { throw new Error('boom'); } });
+    expect(groupsDamaged(hostile, undefined, false)).toBe(true);
+  });
+
+  it('normalizeProjectGroups: the same object when there are no groups or they are valid; repaired otherwise', () => {
+    const p = good();
+    expect(normalizeProjectGroups(p)).toBe(p);
+    const plain = bare(['a', 'b'].map((i) => mkLayer(i)));
+    expect(normalizeProjectGroups(plain)).toBe(plain);
+    const w: string[] = [];
+    const split = { ...p, layers: [p.layers[0], p.layers[1], p.layers[3], p.layers[2]] }; // G = b, c with d between
+    const fixed = normalizeProjectGroups(split, w);
+    expect(validateGroups(fixed)).toBeNull();
+    expect(fixed.layers).toHaveLength(4);
+    const junk = normalizeProjectGroups({ ...p, groups: 'x' } as unknown as Project);
+    expect('groups' in junk).toBe(false);
+    expect(junk.layers).toBe(p.layers);
+    const stale = normalizeProjectGroups({ ...p, groups: { ...p.groups!, parent: { ...p.groups!.parent, ghost: 'G' } } });
+    expect(validateGroups(stale)).toBeNull();
+    expect(stale.groups!.parent).toEqual({ b: 'G', c: 'G' });
   });
 });

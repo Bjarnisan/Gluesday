@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { strToU8, zipSync, unzipSync } from 'fflate';
+import { strFromU8, strToU8, zipSync, unzipSync } from 'fflate';
 import { createProject, createImageLayer, createTextLayer, createShapeLayer, createTapeLayer, createGlueLayer } from '../../model/factory';
 import type { AssetMeta, Project } from '../../model/types';
 import { DEFAULT_FINISH, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../../model/factory';
@@ -27,6 +27,8 @@ import {
   unpackProject,
 } from '../zip';
 import { isProjectFile } from '../photos';
+import { validateGroups, type GroupSet } from '../../model/groups';
+import { DAMAGED_GROUPS_WARNING, NEWER_GROUPS_WARNING } from '../../model/groupsHeal';
 
 function meta(id: string, kind: AssetMeta['kind'], mime: string, w = 10, h = 10): AssetMeta {
   return { id, kind, name: `${kind} ${id}`, mime, width: w, height: h, createdAt: 1 };
@@ -445,5 +447,109 @@ describe('names and mimes', () => {
     expect(mimeForExt('zzz')).toBe('application/octet-stream');
     expect(formatBytes(1536)).toBe('1.5 KB');
     expect(formatBytes(25 * 1024 * 1024)).toBe('25 MB');
+  });
+});
+
+describe('layer groups in files', () => {
+  /** A card with three pieces, the lower two in the group "Sleigh" (hidden, so every flag is exercised). */
+  function groupedProject(): { p: Project; ids: string[] } {
+    const p = createProject({ name: 'Grouped' });
+    const a = createShapeLayer(p, 'star');
+    const b = createShapeLayer(p, 'rect');
+    const c = createTextLayer(p, 'HO');
+    p.layers.push(a, b, c);
+    p.groups = { v: 1, list: [{ id: 'g_1', name: 'Sleigh', visible: false, locked: true }], parent: { [a.id]: 'g_1', [b.id]: 'g_1' } };
+    return { p, ids: [a.id, b.id, c.id] };
+  }
+  const projectJson = (bytes: Uint8Array): Record<string, unknown> => JSON.parse(strFromU8(unzipSync(bytes)['project.json']));
+
+  it('a project with a group saves and loads with identical groups, in the same order, and no warning', () => {
+    const { p } = groupedProject();
+    const back = unpackProject(packProject(p, []));
+    expect(back.project.groups).toEqual(p.groups);
+    expect(back.project.layers.map((l) => l.id)).toEqual(p.layers.map((l) => l.id));
+    expect(validateGroups(back.project)).toBeNull();
+    expect(back.warnings).toEqual([]);
+  });
+
+  it('writes `groups` only when the card has a non-empty set; a card without groups loads without the key', () => {
+    const { p } = groupedProject();
+    expect(projectJson(packProject(p, [])).groups).toBeTruthy();
+    const plain = createProject({ name: 'Plain' });
+    plain.layers.push(createShapeLayer(plain, 'star'));
+    expect('groups' in projectJson(packProject(plain, []))).toBe(false);
+    // an empty set is never written (and a card with one still loads, ungrouped)
+    const empty: Project = { ...plain, groups: { v: 1, list: [], parent: {} } };
+    expect('groups' in projectJson(packProject(empty, []))).toBe(false);
+    expect('groups' in unpackProject(packProject(plain, [])).project).toBe(false);
+    expect('groups' in unpackProject(packProject(empty, [])).project).toBe(false);
+  });
+
+  it('a file with garbage groups loads with VALID groups and a warning', () => {
+    const { p, ids } = groupedProject();
+    const raw = JSON.parse(JSON.stringify(p)) as Record<string, unknown>;
+    // a duplicate id, a cycle, a stale key, a link to no group, and a member split by another piece
+    raw.groups = {
+      v: 1,
+      list: [
+        { id: 'g_1', name: '  Sleigh  ', visible: 'yes', locked: 7 },
+        { id: 'g_1', name: 'twin', visible: true, locked: false },
+        { id: ids[0], name: 'steals a piece id', visible: true, locked: false },
+        { id: 'g_2', name: 'Nobody home', visible: true, locked: false },
+        42,
+        null,
+      ],
+      parent: { [ids[0]]: 'g_1', [ids[2]]: 'g_1', ghost: 'g_1', [ids[1]]: 'nowhere', g_2: 'g_2' },
+    };
+    // (an OWN __proto__ key, as JSON.parse makes one)
+    Object.defineProperty((raw.groups as { parent: object }).parent, '__proto__', { value: 'g_1', enumerable: true, configurable: true, writable: true });
+    const warnings: string[] = [];
+    const out = normalizeProject(raw, warnings);
+    expect(validateGroups(out)).toBeNull();
+    expect(out.layers.map((l) => l.id).sort()).toEqual([...ids].sort()); // no piece lost
+    expect(out.groups!.list.map((g) => g.id)).toEqual(['g_1']);
+    expect(out.groups!.list[0]).toEqual({ id: 'g_1', name: 'Sleigh', visible: true, locked: true });
+    expect(warnings).toContain(DAMAGED_GROUPS_WARNING);
+
+    // the whole value garbage: no groups, one warning
+    for (const junk of ['group!', 7, [], [1, 2], { v: 1, list: 'x', parent: 3 }, { list: [], parent: {} }]) {
+      const w: string[] = [];
+      const o = normalizeProject({ ...raw, groups: junk }, w);
+      expect('groups' in o, JSON.stringify(junk)).toBe(false);
+      expect(w, JSON.stringify(junk)).toEqual([DAMAGED_GROUPS_WARNING]);
+    }
+    // null counts as garbage too (a file that says `"groups": null`)
+    const wn: string[] = [];
+    expect('groups' in normalizeProject({ ...raw, groups: null }, wn)).toBe(false);
+    expect(wn).toEqual([DAMAGED_GROUPS_WARNING]);
+  });
+
+  it('a newer grouping version gives its own warning (once) and ungrouped pieces', () => {
+    const { p } = groupedProject();
+    const raw = JSON.parse(JSON.stringify(p)) as Record<string, unknown>;
+    (raw.groups as { v: number }).v = 2;
+    const w: string[] = [];
+    const out = normalizeProject(raw, w);
+    expect('groups' in out).toBe(false);
+    expect(out.layers).toHaveLength(3);
+    expect(w).toEqual([NEWER_GROUPS_WARNING]);
+  });
+
+  it('members split by another piece come back in one run, nothing deleted, and the file version stays 1', () => {
+    const { p, ids } = groupedProject();
+    const raw = JSON.parse(JSON.stringify(p)) as Record<string, unknown>;
+    raw.layers = [(raw.layers as unknown[])[0], (raw.layers as unknown[])[2], (raw.layers as unknown[])[1]]; // a, c, b: Sleigh is split by c
+    const w: string[] = [];
+    const out = normalizeProject(raw, w);
+    expect(validateGroups(out)).toBeNull();
+    expect(out.layers).toHaveLength(3);
+    expect(new Set(out.layers.map((l) => l.id))).toEqual(new Set(ids));
+    expect(w).toContain(DAMAGED_GROUPS_WARNING);
+    expect(out.version).toBe(1);
+  });
+
+  it('the type of the stored set is the model\'s GroupSet', () => {
+    const gs: GroupSet | undefined = groupedProject().p.groups;
+    expect(gs?.v).toBe(1);
   });
 });

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../../util/random';
-import { groupIndex, newGroupId, validateGroups, type Group, type GroupSet, type GroupedProject } from '../groups';
+import { groupIndex, newGroupId, validateGroups, type Group, type GroupSet } from '../groups';
 import { healAfterProduce, healGroups, normalizeGroups, repairGroups } from '../groupsHeal';
 import {
   applyDeleteGroups,
@@ -24,7 +24,7 @@ import {
   type MoveWhere,
   type RestackHow,
 } from '../groupsOps';
-import type { Layer } from '../types';
+import type { Layer, Project } from '../types';
 import { bare, ids, makeCloner, membersOf, mk, mkLayer, run } from './groupsKit';
 
 // ---------------------------------------------------------------------------
@@ -63,12 +63,12 @@ interface Stats {
 const newStats = (): Stats => ({ ok: {}, refused: {}, nest: 0, grouped: 0, steps: 0 });
 const bump = (o: Record<string, number>, k: string): void => void (o[k] = (o[k] ?? 0) + 1);
 
-function fail(seed: number, step: number, op: string, why: string, p: GroupedProject): never {
+function fail(seed: number, step: number, op: string, why: string, p: Project): never {
   throw new Error(`seed ${seed} step ${step} (${op}): ${why}\nlayers: ${ids(p).join(' ')}\ngroups: ${JSON.stringify(p.groups)}`);
 }
 
 /** What the card says about a piece, read without the memoised index (a cross-check of it). */
-function effective(p: GroupedProject, l: Layer, key: 'visible' | 'locked'): boolean {
+function effective(p: Project, l: Layer, key: 'visible' | 'locked'): boolean {
   const par = p.groups?.parent ?? {};
   const byId = new Map((p.groups?.list ?? []).map((g) => [g.id, g] as const));
   let on = key === 'visible' ? l.visible : !l.locked; // "on" = shown / free to edit
@@ -80,7 +80,7 @@ function effective(p: GroupedProject, l: Layer, key: 'visible' | 'locked'): bool
 }
 
 /** Every operation result: valid, a fixpoint of the heal, and the index agrees with the raw record. */
-function checkCard(seed: number, step: number, op: string, prev: GroupedProject, next: GroupedProject, depth: number, stats: Stats): void {
+function checkCard(seed: number, step: number, op: string, prev: Project, next: Project, depth: number, stats: Stats): void {
   const bad = validateGroups(next, depth);
   if (bad !== null) fail(seed, step, op, `validateGroups: ${bad}`, next);
   if (healGroups(next, depth) !== next) fail(seed, step, op, 'the heal changed an operation result', next);
@@ -98,7 +98,7 @@ function checkCard(seed: number, step: number, op: string, prev: GroupedProject,
 }
 
 /** Layer objects: moved or kept, never copied, unless the operation is allowed to bake a flag (then only visible / locked differ). */
-function checkObjects(seed: number, step: number, op: string, prev: GroupedProject, next: GroupedProject, mayBake: boolean): void {
+function checkObjects(seed: number, step: number, op: string, prev: Project, next: Project, mayBake: boolean): void {
   if (next.layers.length !== prev.layers.length) fail(seed, step, op, 'the piece count changed', next);
   const before = new Map(prev.layers.map((l) => [l.id, l] as const));
   for (const l of next.layers) {
@@ -111,7 +111,7 @@ function checkObjects(seed: number, step: number, op: string, prev: GroupedProje
 }
 
 /** Survivors keep their relative order and their objects (delete). */
-function checkSurvivors(seed: number, step: number, op: string, prev: GroupedProject, next: GroupedProject): void {
+function checkSurvivors(seed: number, step: number, op: string, prev: Project, next: Project): void {
   const was = new Map(prev.layers.map((l) => [l.id, l] as const));
   let at = -1;
   for (const l of next.layers) {
@@ -136,7 +136,7 @@ function fuzzRun(seed: number, depth: number, stats: Stats, steps = STEPS): void
   };
   const cloner = makeCloner(`c${seed}_`);
 
-  let p: GroupedProject = mk(Array.from({ length: 5 + int(8) }, (_, i) => `p${i}`));
+  let p: Project = mk(Array.from({ length: 5 + int(8) }, (_, i) => `p${i}`));
   for (let step = 0; step < steps; step++) {
     const layerIds = ids(p);
     const groupIds = p.groups?.list.map((g) => g.id) ?? [];
@@ -154,7 +154,7 @@ function fuzzRun(seed: number, depth: number, stats: Stats, steps = STEPS): void
     if (layerIds.length < 4 && op === 'delete') op = 'duplicate';
 
     const prev = p;
-    let next: GroupedProject = prev;
+    let next: Project = prev;
     let accepted = true;
     switch (op) {
       case 'group': {
@@ -276,7 +276,7 @@ function fuzzRun(seed: number, depth: number, stats: Stats, steps = STEPS): void
 }
 
 /** Duplicate / paste: every original is still there, untouched and in order; the clones are new. */
-function checkGrew(seed: number, step: number, op: string, prev: GroupedProject, next: GroupedProject, clones: number): void {
+function checkGrew(seed: number, step: number, op: string, prev: Project, next: Project, clones: number): void {
   if (next.layers.length !== prev.layers.length + clones) fail(seed, step, op, 'wrong number of new pieces', next);
   const kept = next.layers.filter((l) => prev.layers.includes(l));
   if (kept.length !== prev.layers.length) fail(seed, step, op, 'an original was replaced', next);
@@ -312,7 +312,7 @@ describe('GRP-06 random sessions: the invariants hold after every step', () => {
   it('is reproducible: the same seed gives the same card', () => {
     const final = (seed: number): string => {
       const rnd = mulberry32(seed);
-      let p: GroupedProject = mk(['a', 'b', 'c', 'd', 'e', 'f']);
+      let p: Project = mk(['a', 'b', 'c', 'd', 'e', 'f']);
       for (let i = 0; i < 25; i++) {
         const some = p.layers.map((l) => l.id).filter(() => rnd() < 0.4);
         p = run(p, (d) => (rnd() < 0.5 ? applyGroup(d, some, newGroupId(p), 3) : applyMoveRelative(d, some, null, 'above', 3))).next;
@@ -329,9 +329,9 @@ describe('GRP-06 random sessions: the invariants hold after every step', () => {
 // ---------------------------------------------------------------------------
 
 /** A grouped card made by a few valid operations. */
-function randomValidCard(rnd: () => number, depth: number): GroupedProject {
+function randomValidCard(rnd: () => number, depth: number): Project {
   const int = (n: number): number => Math.floor(rnd() * n);
-  let p: GroupedProject = mk(Array.from({ length: 6 + int(6) }, (_, i) => `q${i}`));
+  let p: Project = mk(Array.from({ length: 6 + int(6) }, (_, i) => `q${i}`));
   for (let i = 0; i < 14; i++) {
     const layerIds = ids(p);
     const gIds = p.groups?.list.map((g) => g.id) ?? [];
@@ -348,7 +348,7 @@ function randomValidCard(rnd: () => number, depth: number): GroupedProject {
 }
 
 /** A random wound to the layers / groups, the kind a hand-edited file or a careless writer could leave. */
-function damage(rnd: () => number, p: GroupedProject): GroupedProject {
+function damage(rnd: () => number, p: Project): Project {
   const int = (n: number): number => Math.floor(rnd() * n);
   let layers = p.layers.slice();
   const list: Group[] = (p.groups?.list ?? []).map((g) => ({ ...g }));

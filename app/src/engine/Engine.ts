@@ -17,6 +17,7 @@ import { exportSize } from '../render/capture/caps';
 import { createGluePass } from '../glue/gluePass';
 import type { RenderInput, RenderLayer } from '../render/contracts';
 import { getStyle } from '../model/styles';
+import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { getAssetBitmap } from '../assets/assetStore';
 import { getPaperType } from '../model/papers';
@@ -304,7 +305,8 @@ export class Engine {
     this.project = p;
     const ids = new Set(p.layers.map((l) => l.id));
     this.builder.prune(ids);
-    for (const l of p.layers) if (l.visible) void this.builder.ensure(p, l);
+    const gi = groupIndex(p); // (a piece hidden by its group is not built either)
+    for (const l of p.layers) if (gi.visible(l)) void this.builder.ensure(p, l);
     if (p.background.imageAssetId && this.bgImage?.id !== p.background.imageAssetId) {
       const id = p.background.imageAssetId;
       getAssetBitmap(id).then((bmp) => {
@@ -351,8 +353,9 @@ export class Engine {
     const style = getStyle(project.styleId);
     const layers: RenderLayer[] = [];
     const placed: { fp: Footprint[]; box: Box; top: number }[] = [];
+    const gi = groupIndex(project);
     for (const layer of project.layers) {
-      if (!layer.visible) continue;
+      if (!gi.visible(layer)) continue;
       const built = isPieceLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
       if (isPieceLayer(layer) && !built) continue;
       const m = layerMatrix(layer, built);
@@ -448,9 +451,10 @@ export class Engine {
     const p = this.project;
     if (!p) return null;
     const pxmm = pxPerMm(p.canvas.dpi);
+    const gi = groupIndex(p);
     for (let i = p.layers.length - 1; i >= 0; i--) {
       const l = p.layers[i];
-      if (!l.visible || (l.locked && !opts.includeLocked)) continue;
+      if (!gi.visible(l) || (gi.locked(l) && !opts.includeLocked)) continue;
       if (l.kind === 'tape') {
         const [lx, ly] = mat3Apply(mat3Invert(layerMatrix(l, null)), x, y);
         const b = tapeLocalBox(l, pxmm);
@@ -518,7 +522,8 @@ export class Engine {
     for (let guard = 0; guard < 100; guard++) {
       const p = this.project;
       if (!p) return;
-      await Promise.all(p.layers.filter((l) => l.visible).map((l) => this.builder.ensure(p, l)));
+      const gi = groupIndex(p);
+      await Promise.all(p.layers.filter((l) => gi.visible(l)).map((l) => this.builder.ensure(p, l)));
       if (this.project === p) return;
     }
   }

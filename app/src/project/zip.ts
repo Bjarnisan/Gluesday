@@ -18,6 +18,7 @@ import { normalizeRig, rigFromLegacy } from '../model/scene';
 import { migrateFinish } from '../model/capture';
 import { legacyStyleFinish } from '../model/captureStyles';
 import { DEFAULT_STYLE_ID } from '../model/styleIds';
+import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
 import { newId } from '../util/random';
 import { ASPECT_MAX, ASPECT_MIN } from '../engine/layerGeometry';
 
@@ -109,7 +110,8 @@ export function assetPath(id: ID, mime: string): string {
 export function packProject(project: Project, assets: PackedAsset[], thumbnail?: Uint8Array | null): Uint8Array {
   const files: Zippable = {};
   // always write the current format id (a card restored from an old autosave may still say 'xmascard')
-  const doc: Project = project.format === PROJECT_FORMAT ? project : { ...project, format: PROJECT_FORMAT };
+  let doc: Project = project.format === PROJECT_FORMAT ? project : { ...project, format: PROJECT_FORMAT };
+  if (doc.groups && !doc.groups.list?.length) doc = Object.assign({}, doc, { groups: undefined }); // (never write an empty set)
   files[PROJECT_JSON] = [strToU8(JSON.stringify(doc)), { level: 6 }];
   for (const a of assets) {
     const ext = extForMime(a.mime);
@@ -305,6 +307,12 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
     } as unknown as Layer;
     p.layers.push(layer);
   }
+
+  // layer groups: never trusted. A damaged set loads repaired (and a warning); no `groups` in the file = none in the project.
+  const g = normalizeGroups(json.groups, p.layers, warnings);
+  if (groupsDamaged(json.groups, g.groups, g.layers !== p.layers)) warnings.push(DAMAGED_GROUPS_WARNING);
+  p.layers = g.layers;
+  if (g.groups) p.groups = g.groups;
 
   if (Array.isArray(json.referenceAssetIds)) {
     p.referenceAssetIds = (json.referenceAssetIds as unknown[]).filter((x): x is string => typeof x === 'string' && x in p.assets);

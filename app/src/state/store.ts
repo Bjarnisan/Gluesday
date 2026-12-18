@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
 import type { ID, Layer, Project } from '../model/types';
 import { createProject } from '../model/factory';
+import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 
 export type ToolId =
   | 'select' // move / rotate / scale pieces
@@ -207,7 +208,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   setProject(p, opts) {
     set({
-      project: p,
+      project: normalizeProjectGroups(p), // (an opened or recovered card never carries invalid groups; the same object when valid)
       savedName: opts?.savedName ?? null,
       dirty: false,
       selection: [],
@@ -218,10 +219,11 @@ export const useStore = create<AppState>((set, get) => ({
 
   updateProject(recipe, opts) {
     const prev = get().project;
-    const next = produce(prev, (d) => {
+    // (healAfterProduce: one property read on a card without groups; it keeps the layers and groups in step otherwise)
+    const next = healAfterProduce(prev, produce(prev, (d) => {
       recipe(d);
       d.updatedAt = Date.now();
-    });
+    }));
     if (next === prev) return;
     if (opts?.noHistory) {
       set({ project: next, dirty: true });

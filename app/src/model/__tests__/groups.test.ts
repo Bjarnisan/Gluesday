@@ -24,11 +24,10 @@ import {
   unitFor,
   validateGroups,
   type GroupSet,
-  type GroupedProject,
 } from '../groups';
 import * as healApi from '../groupsHeal';
 import * as opsApi from '../groupsOps';
-import type { Layer } from '../types';
+import type { Layer, Project } from '../types';
 import { CARD_LAYER_KINDS } from '../../project/history/restore';
 import { bare, ids, mk, mkLayer } from './groupsKit';
 
@@ -38,7 +37,7 @@ const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cw
 const MODEL = (cwd.endsWith('/src') ? cwd : cwd + '/src') + '/model';
 
 // a three-level card: top-level a, then group G1 { b, G2 { c, d }, e }, then f
-const nested = (): GroupedProject => mk(['a', ['G1', 'b', ['G2', 'c', 'd'], 'e'], 'f']);
+const nested = (): Project => mk(['a', ['G1', 'b', ['G2', 'c', 'd'], 'e'], 'f']);
 
 describe('GRP-01 the API exists and the layer model is untouched', () => {
   it('exports the model, heal and ops functions the later lanes call', () => {
@@ -144,7 +143,7 @@ describe('the index: inherited visible and locked state', () => {
 
   it('survives a cycle and garbage without looping or throwing', () => {
     const p = mk(['a', ['G1', 'b']]);
-    const cyc: GroupedProject = { ...p, groups: { v: 1, list: [...p.groups!.list, { id: 'G2', name: 'G2', visible: false, locked: false }], parent: { b: 'G1', G1: 'G2', G2: 'G1' } } };
+    const cyc: Project = { ...p, groups: { v: 1, list: [...p.groups!.list, { id: 'G2', name: 'G2', visible: false, locked: false }], parent: { b: 'G1', G1: 'G2', G2: 'G1' } } };
     const gi = groupIndex(cyc);
     expect(gi.ancestors('b').length).toBeLessThanOrEqual(2);
     expect(gi.hiddenByGroup('b')).toBe(true);
@@ -318,7 +317,7 @@ describe('GRP-20 unitFor: the click rule', () => {
 
 describe('validateGroups: the invariants', () => {
   const base = (): GroupSet => ({ v: 1, list: [{ id: 'G', name: 'G', visible: true, locked: false }], parent: { b: 'G', c: 'G' } });
-  const card = (gs: GroupSet | undefined, order = ['a', 'b', 'c', 'd']): GroupedProject => bare(order.map((i) => mkLayer(i)), gs);
+  const card = (gs: GroupSet | undefined, order = ['a', 'b', 'c', 'd']): Project => bare(order.map((i) => mkLayer(i)), gs);
 
   it('accepts no groups and a valid set', () => {
     expect(validateGroups(card(undefined))).toBeNull();
@@ -357,7 +356,7 @@ describe('validateGroups: the invariants', () => {
   });
 
   it('wrong shapes are reported, never thrown', () => {
-    expect(validateGroups({ ...card(undefined), groups: null } as unknown as GroupedProject)).toMatch(/not an object/);
+    expect(validateGroups({ ...card(undefined), groups: null } as unknown as Project)).toMatch(/not an object/);
     expect(validateGroups(card({ ...base(), v: 2 } as unknown as GroupSet))).toMatch(/v is not 1/);
     expect(validateGroups(card({ ...base(), list: 'x' } as unknown as GroupSet))).toMatch(/list/);
     expect(validateGroups(card({ ...base(), parent: [] } as unknown as GroupSet))).toMatch(/record/);

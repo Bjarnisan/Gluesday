@@ -8,7 +8,8 @@ import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, crea
 import { apply, decodeSide, deepEqualJson, diff, encodeHistorySides, validateStepNode } from '../../project/history/diff';
 import type { HistoryEntryV2 } from '../../project/history/format';
 import { mulberry32 } from '../../util/random';
-import { newGroupId, validateGroups, type GroupedProject } from '../groups';
+import { newGroupId, validateGroups } from '../groups';
+import type { Project } from '../types';
 import { healGroups, normalizeGroups } from '../groupsHeal';
 import {
   applyDeleteGroups,
@@ -25,7 +26,7 @@ import {
 import { ids, makeCloner, run } from './groupsKit';
 
 /** A small real card: lettering, a shape, tape, a glue smear and another shape. */
-function realCard(): GroupedProject {
+function realCard(): Project {
   const p = createProject({ name: 'Family', styleId: 'zine' });
   p.id = 'p_group_hist';
   p.createdAt = 1_797_000_000_000;
@@ -42,14 +43,14 @@ function realCard(): GroupedProject {
   const heart = createShapeLayer(p, 'heart', '#b3202a');
   heart.id = 'l_heart';
   p.layers.push(txt, star, tape, glue, heart);
-  return p as GroupedProject;
+  return p as Project;
 }
 
 /** Hands the next state to the codec the way the history does and checks every way back. */
-function roundTrip(prev: GroupedProject, next: GroupedProject, tag: string, depth = 1): void {
+function roundTrip(prev: Project, next: Project, tag: string, depth = 1): void {
   const node = diff(prev, next);
   expect(validateStepNode(node), tag).toBeNull();
-  const forward = apply(prev, node) as GroupedProject;
+  const forward = apply(prev, node) as Project;
   expect(deepEqualJson(forward, next), `${tag} forward`).toBe(true);
   // as a file stores it
   const stored = JSON.parse(JSON.stringify(node)) as typeof node;
@@ -58,7 +59,7 @@ function roundTrip(prev: GroupedProject, next: GroupedProject, tag: string, dept
   // undo: the diff the other way
   const back = diff(next, prev);
   expect(validateStepNode(back), `${tag} back`).toBeNull();
-  const undone = apply(next, back) as GroupedProject;
+  const undone = apply(next, back) as Project;
   expect(deepEqualJson(undone, prev), `${tag} undo`).toBe(true);
   // whatever history restores is a card the groups accept
   expect(validateGroups(forward, depth), `${tag} valid`).toBeNull();
@@ -68,7 +69,7 @@ function roundTrip(prev: GroupedProject, next: GroupedProject, tag: string, dept
 
 describe('history round trip of grouping (the real codec)', () => {
   it('group, rename, hide, lock, ungroup on a real card: each step diffs and applies back deep-equal', () => {
-    const states: GroupedProject[] = [realCard()];
+    const states: Project[] = [realCard()];
     const step = (label: string, fn: Parameters<typeof run>[1]): void => {
       const prev = states[states.length - 1];
       const out = run(prev, fn);
@@ -110,14 +111,14 @@ describe('history round trip of grouping (the real codec)', () => {
     expect(JSON.stringify(node)).toContain('g_2');
     expect(JSON.stringify(node)).not.toContain('g_1');
     // and the rest of the card is shared, not rebuilt
-    const again = apply(p, node) as GroupedProject;
+    const again = apply(p, node) as Project;
     expect(again.layers).toBe(p.layers);
     expect(again.groups!.parent).toBe(p.groups!.parent);
     expect(again.groups!.list[0]).toBe(p.groups!.list[0]);
   });
 
   it('an encoded history of grouping edits decodes to the very same states, newest first', () => {
-    const states: GroupedProject[] = [realCard()];
+    const states: Project[] = [realCard()];
     const edits: Parameters<typeof run>[1][] = [
       (d) => applyGroup(d, ['l_star', 'l_tape'], 'g_1'),
       (d) => applyGroup(d, ['l_glue', 'l_heart'], 'g_2'),
@@ -129,7 +130,7 @@ describe('history round trip of grouping (the real codec)', () => {
     ];
     for (const e of edits) states.push(run(states[states.length - 1], e).next);
     const base = states[states.length - 1];
-    const past: HistoryEntryV2<GroupedProject>[] = states.slice(0, -1).map((project, i) => ({ id: `h_${i}`, label: `Step ${i}`, at: 1000 + i, project }));
+    const past: HistoryEntryV2<Project>[] = states.slice(0, -1).map((project, i) => ({ id: `h_${i}`, label: `Step ${i}`, at: 1000 + i, project }));
     const enc = encodeHistorySides(base, past, []);
     expect(enc.stopped).toEqual({ undo: null, redo: null });
     const stored = JSON.parse(JSON.stringify(enc.undo)) as typeof enc.undo;
@@ -138,7 +139,7 @@ describe('history round trip of grouping (the real codec)', () => {
     expect(dec.states).toHaveLength(past.length);
     dec.states.forEach((s, k) => expect(deepEqualJson(s, states[states.length - 2 - k]), `state ${k}`).toBe(true));
     // and the redo side the same way
-    const redo: HistoryEntryV2<GroupedProject>[] = states.slice(1).map((project, i) => ({ id: `f_${i}`, label: `Redo ${i}`, at: 5000 + i, project }));
+    const redo: HistoryEntryV2<Project>[] = states.slice(1).map((project, i) => ({ id: `f_${i}`, label: `Redo ${i}`, at: 5000 + i, project }));
     const encRedo = encodeHistorySides(states[0], [], redo);
     expect(encRedo.stopped.redo).toBeNull();
     const decRedo = decodeSide(states[0], JSON.parse(JSON.stringify(encRedo.redo)) as typeof encRedo.redo);
@@ -198,7 +199,7 @@ describe('history round trip of grouping (the real codec)', () => {
     hostile.parent.l_tape = 'G';
     const base = realCard();
     const loaded = normalizeGroups(hostile, base.layers, []);
-    const card: GroupedProject = { ...base, layers: loaded.layers };
+    const card: Project = { ...base, layers: loaded.layers };
     if (loaded.groups) card.groups = loaded.groups;
     expect(Object.keys(card.groups!.parent)).toEqual(['l_star', 'l_tape']);
     const edited = produce(card, (d) => void (d.updatedAt += 1));

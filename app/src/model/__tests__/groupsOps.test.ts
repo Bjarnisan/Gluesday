@@ -1,7 +1,7 @@
 import { produce } from 'immer';
 import { describe, expect, it } from 'vitest';
 import { layerScaleXY } from '../../engine/layerGeometry';
-import { MAX_GROUP_DEPTH, groupIndex, newGroupId, selectionUnits, validateGroups, type GroupedProject } from '../groups';
+import { MAX_GROUP_DEPTH, groupIndex, newGroupId, selectionUnits, validateGroups } from '../groups';
 import { healAfterProduce, healGroups } from '../groupsHeal';
 import {
   GROUP_MESSAGES,
@@ -22,7 +22,7 @@ import {
   planPaste,
   type Refusal,
 } from '../groupsOps';
-import type { GlueLayer, Layer } from '../types';
+import type { GlueLayer, Layer, Project } from '../types';
 import { ids, makeCloner, membersOf, mk, mkGlue, mkLayer, mkTape, run } from './groupsKit';
 
 /** The operation succeeded; hands back its result typed. */
@@ -35,7 +35,7 @@ function refused(r: { ok: boolean }): string {
   return (r as Refusal).reason;
 }
 /** The card is valid and the heal leaves it alone (every op result is a fixpoint of the heal). */
-function sound(p: GroupedProject, depth = 1): void {
+function sound(p: Project, depth = 1): void {
   expect(validateGroups(p, depth)).toBeNull();
   expect(healGroups(p, depth)).toBe(p);
 }
@@ -739,7 +739,7 @@ describe('GRP-13 membership operations never touch layer objects', () => {
 
   it('group, ungroup, move in and out, rename and flags move or keep every layer object, never copy one', () => {
     const p0 = base();
-    const sameObjects = (p: GroupedProject): void => {
+    const sameObjects = (p: Project): void => {
       expect(p.layers.length).toBe(p0.layers.length);
       for (const l of p.layers) expect(p0.layers.includes(l)).toBe(true);
     };
