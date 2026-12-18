@@ -34,8 +34,9 @@ import {
 } from './zip';
 import { DEFAULT_PROJECT_NAME } from '../model/factory';
 import { isHeic, isImageFile, isProjectFile, photoName, preparePhoto } from './photos';
-import { markAutosaveClean } from './autosave';
+import { checkpoint, markAutosaveClean } from './autosave';
 import { askText, confirmBox, toast } from '../ui/project/overlays';
+import { log } from '../diag/log';
 
 export { startAutosave, restoreAutosaveIfAny, autosaveNow } from './autosave';
 export { formatBytes, sanitizeProjectName } from './zip';
@@ -144,6 +145,17 @@ function status(msg: string): void {
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+}
+
+/**
+ * A forced autosave of the card that is about to be replaced (kept as the earlier copy), waiting
+ * at most 2 s so opening never hangs on a slow or broken browser storage.
+ */
+async function checkpointBeforeOpening(): Promise<void> {
+  await withTimeout(
+    checkpoint('before opening another card', { keepAsEarlier: true }).catch(() => false),
+    2000,
+  );
 }
 
 /** Small PNG preview of the card (long side ≈ 400 px). Null when the engine can't render (headless / no GL). */
@@ -264,21 +276,25 @@ async function saveUnder(name: string): Promise<void> {
   if (!clean) throw new Error('Invalid project name');
   const snapshot = renameProject(clean);
   busy('Saving…');
+  log.info('io', `saving “${clean}” (${snapshot.layers.length} pieces)`);
   try {
     const { bytes, missing } = await buildProjectZip(snapshot);
     try {
       await backendFetch(projectUrl(clean), { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: bytes as Uint8Array<ArrayBuffer> });
       finishSaved(snapshot, clean);
+      log.info('io', `saved “${clean}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);
       status(`Saved “${clean}” (${formatBytes(bytes.length)})`);
       toast(missing.length ? `Saved “${clean}” — ${missing.length} missing picture(s) skipped` : `Saved “${clean}”`, missing.length ? 'warn' : 'ok');
     } catch (e) {
       if (!(e instanceof BackendUnavailableError)) throw e;
       triggerDownload(bytes, `${clean}${PROJECT_EXT}`);
       finishSaved(snapshot, null);
+      log.warn('io', `backend offline: downloaded “${clean}${PROJECT_EXT}” instead of saving (${formatBytes(bytes.length)})`);
       status(`Backend offline — downloaded ${clean}${PROJECT_EXT} instead`);
       toast(`The local backend isn't running, so “${clean}${PROJECT_EXT}” was downloaded instead. Open it again with Open ▸ Open file…`, 'warn', 9000);
     }
   } catch (e) {
+    log.error('io', `save of “${clean}” failed: ${(e as Error).message}`, e);
     status(`Save failed: ${(e as Error).message}`);
     toast(`Save failed: ${(e as Error).message}`, 'error');
     throw e;
@@ -322,9 +338,11 @@ export async function downloadProjectFile(): Promise<void> {
     const { bytes, missing } = await buildProjectZip(snapshot);
     triggerDownload(bytes, `${name}${PROJECT_EXT}`);
     finishSaved(snapshot, st.savedName);
+    log.info('io', `downloaded “${name}${PROJECT_EXT}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);
     status(`Downloaded ${name}${PROJECT_EXT} (${formatBytes(bytes.length)})`);
     if (missing.length) toast(`${missing.length} missing picture(s) were skipped`, 'warn');
   } catch (e) {
+    log.error('io', `download of “${name}” failed: ${(e as Error).message}`, e);
     status(`Download failed: ${(e as Error).message}`);
     toast(`Download failed: ${(e as Error).message}`, 'error');
   } finally {
@@ -372,6 +390,7 @@ export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: str
   st.closeDialog();
   fitCardInView();
   const msg = `Opened “${up.project.name}” — ${up.project.layers.length} piece(s)`;
+  log.info('io', `opened “${up.project.name}” (${up.project.layers.length} pieces, ${up.assets.size} pictures, ${formatBytes(bytes.length)})${up.warnings.length ? ` with ${up.warnings.length} problem(s)` : ''}`, up.warnings.length ? { problems: up.warnings.slice(0, 5) } : undefined);
   status(up.warnings.length ? `${msg}; ${up.warnings.length} problem(s): ${up.warnings[0]}` : msg);
   if (up.warnings.length) toast(`Opened with ${up.warnings.length} problem(s): ${up.warnings.slice(0, 2).join(' ')}`, 'warn', 9000);
   return up.project;
@@ -380,12 +399,15 @@ export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: str
 /** Open a .gluesday / .xmascard file chosen by the user. Asks first if the current card has unsaved changes. */
 export async function openProjectFile(file: File, opts: { skipConfirm?: boolean } = {}): Promise<void> {
   if (!opts.skipConfirm && !(await confirmDiscardChanges())) return;
+  log.info('io', `opening the file “${file.name}” (${formatBytes(file.size)})`);
+  await checkpointBeforeOpening();
   busy('Opening card…');
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     await openProjectBytes(bytes, { savedName: null, fileName: file.name });
   } catch (e) {
     const msg = e instanceof ProjectFileError ? e.message : `Could not open ${file.name}: ${(e as Error).message}`;
+    log.error('io', `opening “${file.name}” failed: ${msg}`, e);
     status(msg);
     toast(msg, 'error', 9000);
     throw e;
@@ -411,6 +433,8 @@ export function pickAndOpenProjectFile(): Promise<void> {
 
 export async function loadProjectFromBackend(name: string, opts: { skipConfirm?: boolean } = {}): Promise<void> {
   if (!opts.skipConfirm && !(await confirmDiscardChanges())) return;
+  log.info('io', `opening the saved card “${name}”`);
+  await checkpointBeforeOpening();
   busy(`Opening “${name}”…`);
   try {
     const r = await backendFetch(projectUrl(name));
@@ -419,6 +443,7 @@ export async function loadProjectFromBackend(name: string, opts: { skipConfirm?:
     await openProjectBytes(bytes, { savedName: name, fileName: `${name}${PROJECT_EXT}` });
   } catch (e) {
     const msg = e instanceof BackendUnavailableError ? 'The local backend is not running — use Open file… instead.' : `Could not open “${name}”: ${(e as Error).message}`;
+    log.error('io', `opening the saved card “${name}” failed: ${msg}`, e);
     status(msg);
     toast(msg, 'error', 9000);
     throw e;
@@ -451,6 +476,9 @@ export async function importPhotos(files: File[]): Promise<AssetMeta[]> {
     if (skipped) toast(`Nothing to import — ${skipped === 1 ? 'that file is' : 'those files are'} not a picture.`, 'warn');
     return out;
   }
+  // big photos are decoded and downscaled now: keep what is there first
+  void checkpoint(`before importing ${images.length} photo(s)`);
+  log.info('io', `importing ${images.length} photo(s)`, { sizes: images.slice(0, 10).map((f) => formatBytes(f.size)) });
   busy(images.length > 1 ? `Importing ${images.length} photos…` : 'Importing photo…');
   try {
     for (const f of images) {
@@ -472,8 +500,12 @@ export async function importPhotos(files: File[]): Promise<AssetMeta[]> {
       { label: out.length > 1 ? `Import ${out.length} photos` : 'Import photo' },
     );
     status(out.length > 1 ? `Imported ${out.length} photos` : `Imported “${out[0].name}” (${out[0].width}×${out[0].height})`);
+    log.info('io', `imported ${out.length} photo(s)`, { sizes: out.slice(0, 10).map((m) => `${m.width}x${m.height}`) });
   }
-  if (problems.length) toast(problems.join(' · '), 'error', 9000);
+  if (problems.length) {
+    log.warn('io', `${problems.length} photo(s) could not be imported`, { problems: problems.slice(0, 5) });
+    toast(problems.join(' · '), 'error', 9000);
+  }
   if (skipped) toast(`${skipped} file(s) skipped (not pictures).`, 'warn');
   return out;
 }

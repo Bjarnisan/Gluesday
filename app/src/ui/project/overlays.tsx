@@ -45,7 +45,12 @@ type RestoreOverlay = {
   layers: number;
   resolve: (v: RestoreChoice) => void;
 };
-type ToastOverlay = { id: number; kind: 'toast'; text: string; tone: 'ok' | 'warn' | 'error' };
+/** An optional button on a toast, e.g. [View log]. Clicking it closes the toast. */
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+type ToastOverlay = { id: number; kind: 'toast'; text: string; tone: 'ok' | 'warn' | 'error'; ms: number; action?: ToastAction; title?: string };
 type Overlay = PromptOverlay | ConfirmOverlay | RestoreOverlay | ToastOverlay;
 type NewOverlay = Overlay extends infer O ? (O extends Overlay ? Omit<O, 'id'> : never) : never;
 
@@ -99,9 +104,23 @@ export function showRestoreNote(info: { name: string; savedAt: number; layers: n
   });
 }
 
-export function toast(text: string, tone: 'ok' | 'warn' | 'error' = 'ok', ms = tone === 'ok' ? 2600 : 6000): void {
-  const id = push({ kind: 'toast', text, tone });
-  setTimeout(() => remove(id), ms);
+/**
+ * A little paper label, bottom right. `action` adds a button (e.g. [View log]); a toast stays while
+ * the pointer or the keyboard focus is on it. Returns a function that takes it away early.
+ */
+export function toast(text: string, tone: 'ok' | 'warn' | 'error' = 'ok', ms = tone === 'ok' ? 2600 : 6000, action?: ToastAction, opts: { title?: string } = {}): () => void {
+  const id = push({ kind: 'toast', text, tone, ms, action, title: opts.title });
+  return () => remove(id);
+}
+
+/** Whether a modal prompt / confirm of this host is open (other overlays wait for it). */
+export function useOverlayModalOpen(): boolean {
+  return useOverlays((s) => s.list.some((o) => o.kind === 'prompt' || o.kind === 'confirm'));
+}
+
+/** Whether the "Unsaved work found!" note is waiting for an answer (other corner notes wait for it). */
+export function useRestoreNoteOpen(): boolean {
+  return useOverlays((s) => s.list.some((o) => o.kind === 'restore'));
 }
 
 // ---------------------------------------------------------------------------
@@ -120,14 +139,52 @@ function OverlayHost() {
       {toasts.length > 0 && (
         <div className="pp-toasts" role="status" aria-live="polite">
           {toasts.map((t, i) => (
-            <div key={t.id} className={`pp-toast pp-sheeted pp-toast-${t.tone}`} style={{ ['--r' as string]: `${(((t.id * 37) % 5) - 2) * 0.6}deg`, ['--i' as string]: i } as React.CSSProperties}>
-              <PrintSheet seed={`toast-${t.id}`} color={t.tone === 'warn' ? 'var(--ui-note)' : t.tone === 'error' ? '#f4d6cf' : PRINT_PAPER} />
-              {t.text}
-            </div>
+            <ToastItem key={t.id} t={t} i={i} />
           ))}
         </div>
       )}
     </>
+  );
+}
+
+function ToastItem({ t, i }: { t: ToastOverlay; i: number }) {
+  // the toast goes after `ms`; hovering or focusing it holds it (so its button can be reached)
+  const [held, setHeld] = useState(false);
+  const [extra, setExtra] = useState(0);
+  useEffect(() => {
+    if (held) return;
+    const timer = window.setTimeout(() => remove(t.id), extra ? 3000 : t.ms);
+    return () => window.clearTimeout(timer);
+  }, [held, extra, t.id, t.ms]);
+  const hold = (on: boolean) => {
+    setHeld(on);
+    if (!on) setExtra((n) => n + 1);
+  };
+  return (
+    <div
+      className={`pp-toast pp-sheeted pp-toast-${t.tone} ${t.action ? 'pp-toast-has-action' : ''}`}
+      style={{ ['--r' as string]: `${(((t.id * 37) % 5) - 2) * 0.6}deg`, ['--i' as string]: i } as React.CSSProperties}
+      title={t.title}
+      onPointerEnter={() => hold(true)}
+      onPointerLeave={() => hold(false)}
+      onFocus={() => hold(true)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && hold(false)}
+    >
+      <PrintSheet seed={`toast-${t.id}`} color={t.tone === 'warn' ? 'var(--ui-note)' : t.tone === 'error' ? '#f4d6cf' : PRINT_PAPER} />
+      <span className="pp-toast-text">{t.text}</span>
+      {t.action && (
+        <Button
+          size="sm"
+          className="pp-toast-action"
+          onClick={() => {
+            remove(t.id);
+            t.action?.onClick();
+          }}
+        >
+          {t.action.label}
+        </Button>
+      )}
+    </div>
   );
 }
 

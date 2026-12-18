@@ -1,7 +1,10 @@
 /**
  * App-level project lifecycle. App.tsx calls `useProjectLifecycle()` once (and the project UI
  * modules schedule `installProjectLifecycle()` as a fallback, see autoInstall.ts):
- *  - starts the 20 s IndexedDB autosave and offers to restore unsaved work from the last session
+ *  - starts the IndexedDB autosave (2.5 s after each change, 20 s safety interval) and runs the
+ *    startup recovery flow: the crash note after a crash, else the "Unsaved work found!" note
+ *  - checkpoints (forced autosaves) before the export, generate and cutting-mat dialogs open
+ *  - coarse log breadcrumbs (dialogs, status, card changes; diag/breadcrumbs.ts)
  *  - lettering follows a project-style switch (font + palette, unless picked by hand; styleFollow.ts)
  *  - keyboard shortcuts: Ctrl+S save, Ctrl+Shift+S save as, Ctrl+O open dialog
  *  - warns before closing the tab with changes that are not even autosaved
@@ -9,13 +12,26 @@
  *    are imported and the cutting mat opens on the first one
  */
 import { useEffect } from 'react';
-import { useStore } from '../state/store';
-import { hasUnautosavedChanges, restoreAutosaveIfAny, startAutosave } from './autosave';
+import { useStore, type DialogId } from '../state/store';
+import { checkpoint, hasUnautosavedChanges, startAutosave } from './autosave';
 import { importPhotos, openProjectFile, saveProject, saveProjectAsInteractive } from './io';
 import { isImageFile, isProjectFile } from './photos';
 import { mountReferenceLibraryHost } from '../ui/references/ReferenceLibrary';
 import { installDevHooks } from './devHooks';
 import { installStyleFollow } from './styleFollow';
+import { installBreadcrumbs } from '../diag/breadcrumbs';
+import { runStartupRecovery } from '../diag/startup';
+import { useCrashProbe } from '../diag/crashProbe';
+
+/** Dialogs that start risky work (big renders, AI): a forced autosave right before they open. */
+const CHECKPOINT_DIALOGS: ReadonlySet<DialogId> = new Set<DialogId>(['export', 'generate', 'cutting-mat']);
+
+function installCheckpoints(): void {
+  useStore.subscribe((s, prev) => {
+    const d = s.ui.dialog;
+    if (d !== prev.ui.dialog && CHECKPOINT_DIALOGS.has(d)) void checkpoint(`before the ${d} dialog`);
+  });
+}
 
 function isTypingTarget(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -83,9 +99,11 @@ export function installProjectLifecycle(): void {
   if (installedOnce || typeof window === 'undefined') return;
   installedOnce = true;
   installDevHooks();
+  installBreadcrumbs();
   installStyleFollow();
   startAutosave();
-  void restoreAutosaveIfAny();
+  installCheckpoints();
+  void runStartupRecovery();
   mountReferenceLibraryHost();
   window.addEventListener('keydown', onKey);
   window.addEventListener('beforeunload', onBeforeUnload);
@@ -99,6 +117,8 @@ export function isProjectLifecycleInstalled(): boolean {
 
 /** Install once for the whole app (App.tsx). */
 export function useProjectLifecycle(): void {
+  // DEV crash test: __gluesdayDiag.crash('render') throws here, inside <App/> (never armed in production)
+  useCrashProbe('render');
   useEffect(() => {
     installProjectLifecycle();
   }, []);

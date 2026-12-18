@@ -1,0 +1,164 @@
+/*
+ * The crash screen (ui/diag/CrashScreen.tsx). Stand-alone on purpose: no kit classes, only the theme
+ * variables the ThemeProvider already put on <html> (each with a fallback, for a crash before the
+ * first paint). The torn outline is a clip-path computed in CrashScreen.tsx.
+ */
+.dg-cs {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  overflow: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px 20px;
+  box-sizing: border-box;
+  background-color: var(--ui-bg, #4a3a2c);
+  background-image: radial-gradient(ellipse 120% 90% at 50% 35%, rgba(255, 240, 210, 0.07), rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.35) 100%), var(--tex-desk, none);
+  background-size: 100% 100%, var(--tex-desk-size, 512px 512px);
+  color: var(--ui-ink, #2b2119);
+  font-family: var(--ui-font, 'Patrick Hand', 'Segoe UI', sans-serif);
+}
+.dg-cs-lift {
+  position: relative;
+  /* centred on the screen; auto margins (not align-items) so a tall sheet still scrolls from its top */
+  margin-block: auto;
+  width: min(720px, 100%);
+  filter: drop-shadow(0 2px 1.5px rgba(0, 0, 0, 0.3)) drop-shadow(0 14px 18px rgba(0, 0, 0, 0.35));
+  transform: rotate(-0.6deg);
+  animation: dg-cs-in 0.35s cubic-bezier(0.2, 1.2, 0.45, 1) both;
+}
+.dg-cs-sheet {
+  padding: 40px 44px 34px;
+  background-color: var(--ui-panel-alt, #f1e6cf);
+  background-image: linear-gradient(162deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 32%, rgba(0, 0, 0, 0) 68%, rgba(0, 0, 0, 0.07)), var(--tex-paper, none);
+  background-size: 100% 100%, 256px 256px;
+  color: var(--ui-ink, #2b2119);
+  font-size: 18px;
+  line-height: 1.4;
+}
+.dg-cs-tape {
+  position: absolute;
+  top: -8px;
+  width: 104px;
+  height: 26px;
+  background-color: var(--ui-tape, rgba(236, 223, 184, 0.88));
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 40%, rgba(0, 0, 0, 0.06)), var(--tex-tape, none);
+  clip-path: polygon(0 12%, 4% 0, 9% 10%, 14% 2%, 100% 0, 97% 30%, 100% 55%, 96% 78%, 100% 100%, 6% 100%, 0 88%, 3% 60%, 0 40%);
+  opacity: 0.92;
+}
+.dg-cs-tape-l { left: -14px; transform: rotate(-32deg); }
+.dg-cs-tape-r { right: -14px; transform: rotate(29deg); }
+
+.dg-cs-title { margin: 0 0 14px; font-weight: 400; line-height: 1; }
+.dg-cs-strip {
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  padding: 6px 20px 9px;
+  font-family: var(--ui-font-title, 'Permanent Marker', 'Segoe UI', sans-serif);
+  font-size: 30px;
+  line-height: 1.15;
+  color: var(--ui-accent-ink, #fff8ee);
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3));
+}
+.dg-cs-strip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: var(--cs-clip);
+  background-color: var(--ui-accent, #b3202a);
+  background-image: var(--tex-chip, none);
+  background-size: 256px 256px;
+  transform: rotate(-1deg);
+}
+.dg-cs-text { margin: 0 0 16px; font-size: 19px; }
+.dg-cs-ask { margin: 0 0 12px; font-size: 18px; }
+.dg-cs-ask strong { font-family: var(--ui-font-title, 'Permanent Marker', 'Segoe UI', sans-serif); font-weight: 400; font-size: 21px; display: block; margin-bottom: 2px; }
+.dg-cs-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.dg-cs-rule { border: 0; border-top: 2px dashed color-mix(in srgb, currentColor 28%, transparent); margin: 22px 0 18px; }
+
+.dg-cs-btn {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  margin: 0;
+  padding: 7px 20px 9px;
+  min-height: 40px;
+  background: none;
+  cursor: pointer;
+  font-family: var(--ui-font, 'Patrick Hand', 'Segoe UI', sans-serif);
+  font-size: 18px;
+  line-height: 1.15;
+  color: var(--ui-chip-ink, #2b2119);
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.18));
+  transition: transform 0.12s ease;
+}
+.dg-cs-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: var(--cs-clip);
+  background-color: var(--ui-chip, #efe4cc);
+  background-image: var(--tex-chip, none);
+  background-size: 256px 256px;
+}
+.dg-cs-btn.is-primary { color: var(--ui-accent-ink, #fff8ee); font-size: 20px; padding: 8px 24px 10px; }
+.dg-cs-btn.is-primary::before { background-color: var(--ui-accent, #b3202a); }
+.dg-cs-btn:hover { transform: translateY(-1.5px); }
+.dg-cs-btn:active { transform: translateY(0.5px); }
+.dg-cs-btn:focus-visible { outline: 2px dashed var(--ui-focus, #2a5a8f); outline-offset: 3px; }
+
+.dg-cs-error {
+  margin: 16px 0 0;
+  font: 13px/1.4 var(--ui-font-mono, 'Courier Prime', 'Courier New', monospace);
+  color: color-mix(in srgb, currentColor 70%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dg-cs-link {
+  border: none;
+  background: none;
+  padding: 0;
+  margin-top: 6px;
+  font: inherit;
+  font-size: 15px;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* the inline log: light print paper with dark ink in every theme */
+.dg-cs-logwrap { margin-top: 14px; }
+.dg-cs-log {
+  max-height: 46vh;
+  overflow: auto;
+  padding: 6px 10px 6px 44px;
+  background-color: #fbf8ef;
+  background-image: linear-gradient(90deg, transparent 34px, rgba(204, 66, 60, 0.5) 34px, rgba(204, 66, 60, 0.5) 35.5px, transparent 35.5px), repeating-linear-gradient(180deg, transparent 0 19px, rgba(68, 108, 168, 0.2) 19px 20px);
+  background-position: 0 0, 0 6px;
+  background-attachment: local;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  color: #2b2119;
+  font: 12.5px/20px var(--ui-font-mono, 'Courier Prime', 'Courier New', monospace);
+  user-select: text;
+}
+/* every line exactly one rule high, so the text stays on the ruled lines */
+.dg-cs-row { white-space: pre-wrap; word-break: break-word; min-height: 20px; line-height: 20px; }
+.dg-cs-row > summary { cursor: pointer; line-height: 20px; }
+.dg-cs-row pre { margin: 0; padding-left: 24px; font: inherit; line-height: 20px; white-space: pre-wrap; }
+.dg-cs-row.is-error { color: #8a1c1c; font-weight: 700; background: rgba(214, 64, 48, 0.1); }
+.dg-cs-row.is-error pre { font-weight: 400; }
+.dg-cs-row.is-warn { color: #6e4a00; }
+.dg-cs-row.is-debug { color: #6d6152; }
+.dg-cs-row.is-header { color: #1f4f6b; font-weight: 700; }
+
+@keyframes dg-cs-in {
+  from { opacity: 0; transform: translateY(-24px) rotate(-3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dg-cs-lift { animation: none; }
+}

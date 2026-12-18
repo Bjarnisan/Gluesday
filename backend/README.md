@@ -17,8 +17,43 @@ Everything runs locally. No network is used at runtime unless `CCC_ALLOW_DOWNLOA
 | Smoke test (server must be running): every endpoint on every `app/public/samples/*.jpg`, checks mask content, writes overlays to `<dir>` | `backend\.venv\Scripts\python.exe backend\tests\smoke.py --out <dir> [--no-gen] [--no-quality]` |
 | Concurrency stress test: clicks, matting, health and prepares hammered while fast/quality generations swap models; fails on any error, wrong mask, health > 2 s or click p95 > 3 s | `backend\.venv\Scripts\python.exe backend\tests\stress.py [--rounds 4] [--no-quality]` |
 | Project storage unit test (no server, no GPU; uses a temp folder): `.gluesday` save/list/load/delete, older `.xmascard` files, bad names | `backend\.venv\Scripts\python.exe backend\tests\projects_test.py` |
+| App log / crash handling unit test (no GPU; temp folders): `/api/log` origin, content-type and size checks, line format, log injection, rotation, the crash marker, `/api/log/open`, a real native crash in a child process. `--no-server` skips the last part, which imports `server.py` (~15 s) | `backend\.venv\Scripts\python.exe -I backend\tests\applog_test.py [--no-server]` |
 
-Logs are written to `backend\logs\server.log` (rotating) and `console.*.log`.
+### Logs and crash reports
+
+Everything is in `backend\logs` (or `CCC_LOG_DIR`):
+
+| File | What |
+|---|---|
+| `server.log` | the backend's own log (rotating, 2 MB × 2) |
+| `console.out.log`, `console.err.log` | stdout / stderr when started by `start.ps1` |
+| `app.log` | the app's log, shipped by the frontend through `POST /api/log` (rotating, 2 MB × 5: `app.log.1` … `app.log.5`) |
+| `crash.log` | `faulthandler` output: a Python traceback of every thread when the backend dies of a native crash (torch/CUDA segfault, access violation), and uncaught exceptions. One `===== backend pid N started … =====` line per run; moved to `crash.log.1` at start once over 1 MB |
+| `backend.running` | the unclean-shutdown marker (`{pid, started}`), see below |
+
+`app.log` is plain text, one entry per line, in local time; the stack and extra lines are indented below it, so
+a message can never pass for an entry of its own (line breaks of any kind only start an indented line, control
+characters are shown escaped):
+
+```
+===== session s-7f3k2a started 2026-12-18 21:42:00 · build 0.1.0 abc1234 · Edge 143 · 1920x1080@1.25 =====
+    data: {"userAgent":"Mozilla/5.0 …","screen":"1920x1080","devicePixelRatio":1.25,…}
+2026-12-18 21:42:03.123  ERROR  s-7f3k2a  render  Cannot read properties of undefined  {"region":"RightPanel"}
+    TypeError: Cannot read properties of undefined (reading 'x')
+    at Rx (http://127.0.0.1:8765/assets/main-D849ZfZh.js:1:23456)
+```
+
+It is the same text as the frontend's `formatEntry()` (`app/src/diag/log.ts`), so the log viewer can merge the
+file with the browser's own copy. To turn minified frames into source lines:
+`node app/scripts/symbolicate.mjs backend\logs\app.log [--dist app/dist]` (uses the build's `.map` files; the
+build that ran must still be in `--dist`).
+
+**Crash detection.** `backend.running` is written at start (touched every 30 s) and removed on a clean shutdown
+(Ctrl+C, the console window closed). If it is still there at the next start and its process is gone, the
+previous backend crashed: it is logged and reported once per run in `/api/health` as `previous_crash`. Not a
+crash: another backend still running with that pid; Windows shut down within an hour of the marker's last touch
+(registry `ShutdownTime`); the computer booted after it (power cut). `start.ps1 -Restart` removes the marker
+before it stops the backend. Note: `backend\dev.ps1 -Restart` and Task Manager do not, so they count as a crash.
 
 Environment variables:
 
@@ -29,6 +64,7 @@ Environment variables:
 | `CCC_VRAM_RESERVE_GB` | `1.5` | VRAM left to the desktop and browser. PyTorch is capped at total minus this |
 | `CCC_GEN_IDLE_S` | `120` | Seconds an idle generator stays on the GPU before it is parked in RAM (moving it back takes 1-2.5 s) |
 | `CCC_PROJECTS_DIR` | `<repo>\projects` | Where projects are stored |
+| `CCC_LOG_DIR` | `backend\logs` | Where the logs, `crash.log` and the `backend.running` marker go (`start.ps1` honours it too) |
 | `CCC_ALLOW_DOWNLOAD` | off | Let the server download missing models itself |
 
 ## Models
@@ -66,6 +102,33 @@ The contract is in `docs/ARCHITECTURE.md`. Notes and extra fields:
     the model is being read from disk (first request: 10-40 s); `error` is the last load failure, if any.
   - `generate.loading` (any generator loading), `generate.busy` (a generation is running) and
     `generate.queued` (requests waiting behind it) are there for "warming up" / "queued" messages.
+  - `previous_crash` is `null`, or `{at, at_text, started, pid, reason, crash_log_tail}` when the backend that ran
+    before this one did not shut down cleanly. `at` and `started` are ms since 1970 (`at` is its last sign of life
+    or the crash.log write). `crash_log_tail` is the text that run left in `crash.log` (≤ 60 lines, ≤ 8 KB, the home
+    folder shown as `%USERPROFILE%`), `""` if it was killed without a trace. The app shows it once and remembers
+    `at`.
+- App log (`applog.py`). Requests that carry an `Origin` header must come from the app (`http://127.0.0.1:8765`,
+  `http://localhost:8765`) or the CORS list (the Vite dev server), else 403; the `Host` must be this computer
+  (localhost, 127.0.0.1 or ::1: against DNS rebinding), else 403. Other websites can neither write the log nor open
+  files.
+  - `POST /api/log` (`Content-Type: application/json`, else 415) with `{session, entries:[{seq, t, level, source,
+    msg, stack?, data?, kind?}]}` returns `{ok, acked, written}`. `acked` is the highest `seq` of the batch.
+    - Limits: body ≤ 512 KB and ≤ 200 entries (else 413); a message over 8 KB, a stack over 16 KB and data over
+      4 KB are cut, not refused. `session` is 1-64 of `A-Z a-z 0-9 _ . : -` (else 400).
+    - `t` is the client's time (ms since 1970), written in local time. `level`: debug, info, warn, error (fatal or
+      critical: CRITICAL). `kind:'header'` (or header-like data) writes the `===== session … =====` line.
+    - An entry sent twice (the browser re-sends what was never acknowledged) is written once: by `seq` per session
+      within one backend run, by its text across a backend restart.
+  - `GET /api/log?session=<id>&tail=<n>` returns `{path, folder, lines, entries, truncated, files}`: that session's
+    entries from `app.log` and its rotated copies, the last `tail` lines (default 2000, max 20000; whole entries
+    only). Without `session`: the tail of the newest entries. `path` / `folder` are absolute.
+  - `GET /api/log?file=server&tail=<n>` returns `{path, folder, lines, sections}`: `lines` is the tail of
+    `server.log`, then the last 300 lines of `crash.log` and of `console.err.log` (when not empty), each under a
+    `===== crash.log (last N lines) =====` line; `sections` has the three apart (`{name, path, exists, lines}`).
+    The home folder is shown as `%USERPROFILE%`.
+  - `POST /api/log/open` with exactly `{which: 'app'|'server'|'folder'}` (anything else: 400) opens `app.log` or
+    `server.log` in the default viewer (`os.startfile`, normally Notepad), or Explorer with `app.log` selected. It
+    never takes a path. Not on Windows: 501.
 - Errors: 400 for bad input (not an image, empty prompt, bad names), 404 for an unknown image_id or project,
   503 when a feature is unavailable (no CUDA GPU, model missing) or VRAM ran out. The body is `{detail}`.
 - `POST /api/segment/prepare` (multipart `image`) returns `{image_id, width, height, cached, ms}`. The image_id is

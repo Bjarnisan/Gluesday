@@ -8,6 +8,8 @@
 # 1. builds app\dist with the portable Node in tools\node if it is missing
 # 2. checks the AI models (backend\download_models.py --check) and offers to download missing ones
 # 3. starts the backend (FastAPI/uvicorn, 127.0.0.1:8765) in the background, logs in backend\logs
+#    (server.log, console.*.log, crash.log, and app.log from the app; -Restart first removes backend.running,
+#    the marker a crashed backend leaves behind, so a deliberate restart is not reported as a crash)
 # 4. waits for /api/health and opens Edge in app mode: msedge --app=http://127.0.0.1:8765/
 param([switch]$Rebuild, [switch]$NoBrowser, [switch]$Restart)
 $ErrorActionPreference = "Stop"
@@ -52,10 +54,14 @@ if (-not (Test-Path $py)) {
     exit 1
 }
 
+$logs = if ($env:CCC_LOG_DIR) { $env:CCC_LOG_DIR } else { Join-Path $backend "logs" }
 $running = Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
     Where-Object { $_.CommandLine -and $_.CommandLine -like "*backend\server.py*" -and $_.CommandLine -like "*$root*" }
 if ($running -and $Restart) {
     Write-Step "Stopping the running backend ..."
+    # A deliberate restart is not a crash: remove the unclean-shutdown marker first, or the next backend would
+    # report "the AI helper stopped unexpectedly" (Stop-Process -Force skips the backend's clean shutdown).
+    Remove-Item -LiteralPath (Join-Path $logs "backend.running") -Force -ErrorAction SilentlyContinue
     $running | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 1
     $running = $null
@@ -74,12 +80,13 @@ if (-not $running) {
 
     # --- 3. backend --------------------------------------------------------------------------------
     Write-Step "Starting the backend on $url ..."
-    $logs = Join-Path $backend "logs"
     New-Item -ItemType Directory -Force $logs | Out-Null
     # Started through WMI so the server is fully detached: it keeps running after this window closes and does
     # not inherit this script's console/pipe handles (a piped `start.ps1 | ...` would otherwise never finish).
     $server = Join-Path $backend "server.py"
-    $cmdLine = "cmd.exe /d /c `"`"$py`" -u `"$server`" 1>>`"$logs\console.out.log`" 2>>`"$logs\console.err.log`"`""
+    # CCC_LAUNCHED_BY tells the backend's crash detection that start.ps1 started it (its -Restart removes the
+    # marker); a backend started by hand that is replaced right away counts as a restart, not a crash (applog.py)
+    $cmdLine = "cmd.exe /d /c `"set CCC_LAUNCHED_BY=start.ps1&& `"$py`" -u `"$server`" 1>>`"$logs\console.out.log`" 2>>`"$logs\console.err.log`"`""
     $startup = New-CimInstance -CimClass (Get-CimClass Win32_ProcessStartup) -Property @{ ShowWindow = [uint16]0 } -ClientOnly
     $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
         CommandLine = $cmdLine; CurrentDirectory = $root; ProcessStartupInformation = $startup }
@@ -98,7 +105,7 @@ for ($i = 0; $i -lt 90; $i++) {
     Start-Sleep -Seconds 1
 }
 if (-not $ok) {
-    Write-Host "Backend did not answer on $url within 90 s. See backend\logs\server.log and console.err.log." -ForegroundColor Red
+    Write-Host "Backend did not answer on $url within 90 s. See $logs\server.log, console.err.log and crash.log." -ForegroundColor Red
     exit 1
 }
 Write-Step "Backend ready."

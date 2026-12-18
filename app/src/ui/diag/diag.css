@@ -1,0 +1,219 @@
+/*
+ * Crash note, "view the log?" note, the Crash log viewer and the region patches (ui/diag). The paper
+ * is the kit's PaperSheet (via PrintSheet); colours and fonts are the theme's variables, so all six
+ * UI themes apply. The crash screen has its own stand-alone sheet: crashScreen.css.
+ */
+
+/* the viewer sits above app dialogs (it can open from a toast while one is up) */
+#diag-overlays .pk-dialog-backdrop { z-index: 1000; }
+
+/* ------------------------------------------------------------------ notes */
+.dg-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at 50% 45%, rgba(15, 10, 5, 0.4), rgba(15, 10, 5, 0.66));
+  animation: dg-fade 0.18s ease-out both;
+}
+/* the AI helper's note when only it crashed: a corner note, not modal (left of the right panel) */
+.dg-corner { position: fixed; z-index: 90; top: 66px; right: calc(var(--rp-width, 340px) + 26px); }
+
+.dg-note {
+  /* note paper is light in every theme: re-point the ink so labels and plain buttons stay dark */
+  --ui-ink: var(--ui-note-ink);
+  --ui-ink-soft: color-mix(in srgb, var(--ui-note-ink) 72%, var(--ui-note));
+  --ui-line: color-mix(in srgb, var(--ui-note-ink) 30%, transparent);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(650px, 94vw);
+  padding: 30px 30px 26px 32px;
+  color: var(--ui-note-ink, var(--ui-ink));
+  font: 17px var(--ui-font);
+  transform: rotate(-0.7deg);
+  animation: dg-drop 0.32s cubic-bezier(0.2, 1.25, 0.45, 1) both;
+}
+.dg-crash-loop { transform: rotate(0.6deg); }
+.dg-ask { width: min(590px, 94vw); transform: rotate(0.5deg); }
+.dg-ask-corner { width: min(470px, 80vw); padding: 22px 22px 18px 24px; gap: 9px; transform: rotate(-0.8deg); }
+
+.dg-note-head { display: flex; align-items: center; gap: 12px; }
+.dg-note-icon { width: 34px; height: 34px; flex: none; }
+.dg-note-title { margin: 0 0 0 -4px; font-size: 22px; line-height: 1; font-weight: 400; }
+.dg-note-title .pk-cutout-strip { font-size: 23px; white-space: normal; }
+.dg-note-question { margin: 0; font: 25px/1.15 var(--ui-font-title); font-weight: var(--ui-title-weight, 400); }
+.dg-note-text { margin: 0; line-height: 1.42; }
+.dg-note-strong { font-size: 18px; }
+.dg-note-also { display: flex; align-items: center; gap: 6px; font-size: 15.5px; }
+.dg-note-also .pk-icon { width: 20px; height: 20px; }
+.dg-note-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 4px; }
+.dg-note-links { display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: baseline; margin-top: -2px; }
+.dg-note-small { margin: 2px 0 0; font: 13.5px var(--ui-font); color: var(--ui-ink-soft); }
+
+.dg-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: 15px var(--ui-font);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.dg-link:hover:not(:disabled) { text-decoration-color: currentColor; background: linear-gradient(transparent 55%, var(--ui-highlight) 55%); }
+.dg-link:focus-visible { outline: 2px dashed var(--ui-focus); outline-offset: 2px; }
+.dg-link:disabled { opacity: 0.5; cursor: default; }
+.dg-link-quiet { font-size: 13.5px; color: var(--ui-ink-soft); }
+/* the "Keep it" wrapper of the inline throw-away confirm (only there to find the button) */
+.dg-keep { display: contents; }
+
+/* a modal note is up (DiagHost): the viewport's empty-card hint must not peek out around it */
+body[data-diag-note] .vp-empty { visibility: hidden; }
+
+@keyframes dg-fade { from { opacity: 0; } }
+@keyframes dg-drop {
+  from { opacity: 0; transform: translateY(-22px) rotate(-3deg) scale(0.98); }
+  40% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dg-scrim, .dg-note { animation: none; }
+}
+
+/* ------------------------------------------------------------------ Crash log viewer */
+.dg-viewer .pk-dialog-body { display: flex; flex-direction: column; min-height: 0; }
+.dg-viewer-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+.dg-viewer-bar { display: flex; gap: 10px 18px; align-items: flex-end; flex-wrap: wrap; }
+.dg-viewer-bar .pk-field { margin: 0; }
+.dg-viewer-bar .pk-select-wrap { min-width: 280px; }
+.dg-viewer-bar .pk-chips { width: 430px; max-width: 100%; }
+.dg-viewer-bar .pk-chips .pk-chip, .dg-viewer-bar .pk-chips button { min-width: auto; }
+/* the AI helper log button and refresh stay together (never a lone icon on its own row) */
+.dg-viewer-tools { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
+.dg-viewer-what { margin: 0 0 6px; font: 16px var(--ui-font); color: var(--ui-ink-soft); }
+.dg-viewer-info { display: flex; gap: 6px 16px; align-items: baseline; flex-wrap: wrap; font: 14px var(--ui-font); color: var(--ui-ink-soft); min-height: 20px; }
+.dg-path { min-width: 0; }
+.dg-path-note { color: var(--ui-ink); }
+.dg-select { user-select: all; font: 13px var(--ui-font-mono, monospace); color: var(--ui-ink); word-break: break-all; }
+.dg-counts { font: 13px var(--ui-font-mono, monospace); white-space: nowrap; }
+
+/* the log: a ruled notepad sheet (perforated top), light paper and dark ink in every theme */
+.dg-log-paper { position: relative; isolation: isolate; flex: 1; min-height: 0; display: flex; padding: 14px 6px 8px 4px; }
+.dg-log {
+  --dg-rule: rgba(68, 108, 168, 0.2);
+  --dg-margin: rgba(204, 66, 60, 0.5);
+  flex: 1;
+  height: min(52vh, 560px);
+  min-height: 220px;
+  overflow: auto;
+  padding: 0 10px 0 46px;
+  color: #2b2119;
+  font: 12.5px/20px var(--ui-font-mono, ui-monospace, Consolas, monospace);
+  user-select: text;
+  background-image:
+    linear-gradient(90deg, transparent 36px, var(--dg-margin) 36px, var(--dg-margin) 37.5px, transparent 37.5px),
+    repeating-linear-gradient(180deg, transparent 0 19px, var(--dg-rule) 19px 20px);
+  background-attachment: local;
+  scrollbar-color: rgba(43, 33, 25, 0.35) transparent;
+}
+.dg-log:focus-visible { outline: 2px dashed var(--ui-focus); outline-offset: 2px; }
+/* wrapped lines hang under the message (padding + a negative indent) */
+.dg-row { position: relative; min-height: 20px; padding: 0 4px 0 calc(14px + 4ch); text-indent: -4ch; white-space: pre-wrap; word-break: break-word; }
+.dg-row > summary { list-style: none; cursor: pointer; margin-left: calc(-14px - 4ch); padding-left: calc(14px + 4ch); position: relative; }
+.dg-row .dg-stack, .dg-row.dg-raw { text-indent: 0; }
+.dg-row > summary::-webkit-details-marker { display: none; }
+/* fold marker: a little CSS triangle (no glyph: the theme's mono font may not have one) */
+.dg-row > summary::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 6px;
+  border-style: solid;
+  border-width: 4px 0 4px 6px;
+  border-color: transparent transparent transparent currentColor;
+  opacity: 0.75;
+  transition: transform 0.12s ease;
+}
+.dg-row[open] > summary::before { transform: rotate(90deg); }
+.dg-row > summary:focus-visible { outline: 2px dashed var(--ui-focus); outline-offset: -1px; }
+.dg-t { color: #5e4f40; margin-right: 10px; }
+.dg-lv { display: inline-block; min-width: 5ch; margin-right: 10px; padding: 0 3px; text-align: center; line-height: 17px; font-size: 11.5px; letter-spacing: 0.03em; color: #5d5044; text-indent: 0; }
+/* a fixed column: long sources are cut short, the messages stay in line */
+.dg-src { display: inline-block; width: 8ch; margin-right: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; text-indent: 0; color: #4f5a2c; }
+.dg-only { display: inline-block; margin-left: 8px; padding: 0 5px; font-size: 10.5px; line-height: 15px; text-indent: 0; color: #5b3d00; background: rgba(201, 138, 18, 0.22); border-radius: 2px; }
+.dg-stack { margin: 0; padding-left: 26px; font: inherit; white-space: pre-wrap; word-break: break-word; color: #4d3f33; }
+.dg-raw { padding-left: 4px; }
+.dg-row.is-error { color: #8a1c1c; background: rgba(214, 64, 48, 0.1); box-shadow: inset 3px 0 #b3202a; }
+.dg-row.is-error .dg-lv { background: #b3202a; color: #fff8f0; font-weight: 700; clip-path: polygon(0 8%, 100% 0, 98% 100%, 2% 92%); }
+.dg-row.is-error .dg-stack { color: #6e2620; }
+.dg-row.is-warn { color: #6e4a00; background: rgba(240, 190, 60, 0.13); }
+.dg-row.is-warn .dg-lv { background: #ecc04f; color: #2b2119; clip-path: polygon(1% 4%, 100% 0, 99% 96%, 0 100%); }
+/* lighter but solid (an opacity made debug lines too faint to read) */
+.dg-row.is-debug { color: #6d6152; }
+.dg-row.is-header { color: #1f4f6b; font-weight: 700; background: rgba(31, 79, 107, 0.07); }
+.dg-row.is-browser-only { box-shadow: inset -3px 0 #c98a12; }
+.dg-row.is-error.is-browser-only { box-shadow: inset 3px 0 #b3202a, inset -3px 0 #c98a12; }
+.dg-hdr { white-space: pre-wrap; }
+.dg-empty { font-style: italic; color: #6b5a48; }
+.dg-loading { min-height: 20px; padding: 0 4px 0 14px; }
+.dg-more {
+  display: block;
+  margin: 0 0 0 14px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: #2a5a8f;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ------------------------------------------------------------------ region patches */
+.dg-region { position: relative; display: flex; min-width: 0; min-height: 0; }
+.dg-region-toolbar { flex: none; width: 56px; justify-content: center; align-items: flex-start; padding-top: 14px; z-index: 10; }
+.dg-region-viewport { flex: 1; align-items: center; justify-content: center; background: var(--ui-desk); }
+.dg-region-panel { flex: none; width: var(--rp-width, 340px); align-items: flex-start; justify-content: center; padding-top: 74px; z-index: 10; }
+.dg-region-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 45%, rgba(15, 10, 5, 0.32), rgba(15, 10, 5, 0.6));
+}
+.dg-patch {
+  --ui-ink: var(--ui-note-ink);
+  --ui-ink-soft: color-mix(in srgb, var(--ui-note-ink) 72%, var(--ui-note));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: min(310px, calc(100% - 24px));
+  padding: 22px 20px 18px 22px;
+  color: var(--ui-note-ink, var(--ui-ink));
+  font: 16px var(--ui-font);
+  transform: rotate(-1.2deg);
+  animation: dg-drop 0.3s cubic-bezier(0.2, 1.25, 0.45, 1) both;
+}
+.dg-patch-viewport { width: min(420px, calc(100% - 40px)); transform: rotate(0.8deg); }
+.dg-patch-dialog { width: min(460px, 92vw); }
+.dg-patch-title { font: 21px/1.15 var(--ui-font-title); font-weight: var(--ui-title-weight, 400); }
+.dg-patch-text { margin: 0; line-height: 1.35; font-size: 15.5px; color: var(--ui-ink-soft); }
+.dg-patch-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.dg-patch-strip { width: 46px; padding: 18px 0 14px; gap: 10px; align-items: center; transform: rotate(-1deg); }
+/* the toolbar strip says what happened in words too (written up the strip) */
+.dg-patch-strip-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font: 13px/1.1 var(--ui-font);
+  color: var(--ui-note-ink, var(--ui-ink));
+  white-space: nowrap;
+  padding: 2px 0;
+}
