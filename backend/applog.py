@@ -904,8 +904,9 @@ def assess_marker(m: dict) -> tuple[str, str]:
 
 
 def _launcher() -> str:
-    """Who started this backend: 'start.ps1' (it sets CCC_LAUNCHED_BY; its -Restart removes the marker first) or
-    'hand' (dev.ps1, or python server.py: a restart there may kill the old process without a clean shutdown)."""
+    """Who started this backend: 'start.ps1' (it sets CCC_LAUNCHED_BY; its -Restart / -Stop remove the marker
+    first) or 'hand' (dev.ps1, which also removes the marker on a clean stop, or python server.py: a restart there
+    may kill the old process without a clean shutdown)."""
     v = os.environ.get("CCC_LAUNCHED_BY", "").strip()
     return v[:40] if v else "hand"
 
@@ -923,8 +924,8 @@ def assess_previous(m: dict, now: float | None = None) -> tuple[str, str]:
     - a fatal trace of that very run, written as its last sign of life, is a crash even when Windows shut down
       soon after (the beat may be up to an hour older than the shutdown);
     - a backend started by hand (dev.ps1, python server.py) that is replaced within RESTART_GRACE_S of its last
-      beat, without a fatal trace, was restarted on purpose (dev.ps1 -Restart kills it without removing the
-      marker): 'restart', not a crash. (A kill without a trace in that window is not reported: dev runs only.)"""
+      beat, without a fatal trace, was restarted on purpose (e.g. by an older dev.ps1 or a hand-run
+      python server.py that killed it without removing the marker): 'restart', not a crash. (A kill without a trace in that window is not reported: dev runs only.)"""
     verdict, why = assess_marker(m)
     if verdict == "running":
         return verdict, why

@@ -1,6 +1,10 @@
 /**
  * DEV-only crash-test hooks (crash-safe autosave brief, section H). Loaded with a dynamic import
- * behind `import.meta.env.DEV` (diag/install.ts), so production builds never contain it.
+ * behind `import.meta.env.DEV` (diag/install.ts, and ui/App.tsx for the probes), so production
+ * builds never contain it, nor crashProbe.ts (diag/__tests__/devOnly.test.ts guards that).
+ *
+ *   default export: the crash probe the app mounts ('render' and 'region'); App.tsx loads it with
+ *   React.lazy, only in a DEV build.
  *
  *   window.__gluesdayDiag.crash(kind)
  *     'render'     throw inside a component on the next render (top-level boundary → crash screen)
@@ -14,7 +18,7 @@
  */
 import { formatEntry, formatLog, getLogger, log } from './log';
 import * as session from './session';
-import { armCrashProbe, type ProbeKind } from './crashProbe';
+import { armCrashProbe, CrashProbe, type ProbeKind } from './crashProbe';
 
 export type CrashKind = 'render' | 'region' | 'error' | 'rejection' | 'context' | 'hang';
 
@@ -94,3 +98,9 @@ export function installDevCrashHooks(): void {
   if (!import.meta.env.DEV || typeof window === 'undefined') return;
   window.__gluesdayDiag = { crash, log, logger: getLogger, session, formatLog, formatEntry };
 }
+
+/**
+ * The crash probe App.tsx mounts in a DEV build (React.lazy needs a default export): renders
+ * nothing, throws on its next render once crash('render' | 'region') arms it.
+ */
+export default CrashProbe;

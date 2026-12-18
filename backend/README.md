@@ -10,8 +10,8 @@ Everything runs locally. No network is used at runtime unless `CCC_ALLOW_DOWNLOA
 
 | What | Command |
 |---|---|
-| Whole app (build `app/dist` if missing, start the backend detached, open Edge in app mode) | `start.bat` or `powershell -File start.ps1 [-Rebuild] [-Restart] [-NoBrowser]` |
-| Backend only, in the foreground (for frontend work; Vite on :5173 proxies `/api`) | `powershell -File backend\dev.ps1 [-Restart]` |
+| Whole app (build `app/dist` if missing, start the backend detached, open Edge in app mode) | `start.bat` or `powershell -File start.ps1 [-Rebuild] [-Restart] [-Stop] [-NoBrowser]` |
+| Backend only, in the foreground (for frontend work; Vite on :5173 proxies `/api`) | `powershell -File backend\dev.ps1 [-Restart] [-Stop]` |
 | One-time setup | `py -3.12 -m venv backend\.venv` then `backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt` |
 | Models (~25 GB, official repos, pinned revisions, stored in `backend\models`) | `backend\.venv\Scripts\python.exe backend\download_models.py` (`--check` only reports) |
 | Smoke test (server must be running): every endpoint on every `app/public/samples/*.jpg`, checks mask content, writes overlays to `<dir>` | `backend\.venv\Scripts\python.exe backend\tests\smoke.py --out <dir> [--no-gen] [--no-quality]` |
@@ -52,8 +52,10 @@ build that ran must still be in `--dist`).
 (Ctrl+C, the console window closed). If it is still there at the next start and its process is gone, the
 previous backend crashed: it is logged and reported once per run in `/api/health` as `previous_crash`. Not a
 crash: another backend still running with that pid; Windows shut down within an hour of the marker's last touch
-(registry `ShutdownTime`); the computer booted after it (power cut). `start.ps1 -Restart` removes the marker
-before it stops the backend. Note: `backend\dev.ps1 -Restart` and Task Manager do not, so they count as a crash.
+(registry `ShutdownTime`); the computer booted after it (power cut). A deliberate stop is never a crash:
+`start.ps1 -Restart` / `-Stop` and `backend\dev.ps1 -Restart` / `-Stop` remove the marker before they stop the
+backend, and `backend\dev.ps1` also removes its own marker on Ctrl+C or a normal exit. Ending `python.exe` from
+Task Manager still counts as a crash (`scripts\__tests__\backend-dev-marker.test.ps1` checks both scripts).
 
 Environment variables:
 

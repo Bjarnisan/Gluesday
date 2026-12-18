@@ -21,7 +21,6 @@ import { installDevHooks } from './devHooks';
 import { installStyleFollow } from './styleFollow';
 import { installBreadcrumbs } from '../diag/breadcrumbs';
 import { runStartupRecovery } from '../diag/startup';
-import { useCrashProbe } from '../diag/crashProbe';
 
 /** Dialogs that start risky work (big renders, AI): a forced autosave right before they open. */
 const CHECKPOINT_DIALOGS: ReadonlySet<DialogId> = new Set<DialogId>(['export', 'generate', 'cutting-mat']);
@@ -117,8 +116,6 @@ export function isProjectLifecycleInstalled(): boolean {
 
 /** Install once for the whole app (App.tsx). */
 export function useProjectLifecycle(): void {
-  // DEV crash test: __gluesdayDiag.crash('render') throws here, inside <App/> (never armed in production)
-  useCrashProbe('render');
   useEffect(() => {
     installProjectLifecycle();
   }, []);

@@ -6,6 +6,7 @@
  * "came unglued" patch while the rest keeps working. The whole app is under the top-level boundary
  * in main.tsx.
  */
+import { lazy, Suspense } from 'react';
 import { useStore, type DialogId } from '../state/store';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { MenuBar } from './menus/MenuBar';
@@ -22,8 +23,11 @@ import { OpenProjectDialog } from './project/OpenProjectDialog';
 import { ReferenceLibraryDialog } from './references/ReferenceLibrary';
 import { RegionBoundary } from './diag/RegionBoundary';
 import { useProjectLifecycle } from '../project/lifecycle';
-import { CrashProbe } from '../diag/crashProbe';
 import './app.css';
+
+// DEV crash tests (__gluesdayDiag.crash('render' | 'region')): the probe is loaded lazily from
+// diag/devCrash and only in a DEV build, so a production build has no probe code at all
+const DevProbe = import.meta.env.DEV ? lazy(() => import('../diag/devCrash')) : null;
 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
 function ProjectLifecycle() {
@@ -65,6 +69,12 @@ export function App() {
   return (
     <ThemeProvider>
       <ProjectLifecycle />
+      {/* DEV crash test 'render': throws inside <App/>, under the top-level boundary only */}
+      {DevProbe && (
+        <Suspense fallback={null}>
+          <DevProbe kind="render" />
+        </Suspense>
+      )}
       <div className="app">
         <MenuBar />
         <div className="app-main">
@@ -76,8 +86,12 @@ export function App() {
           </RegionBoundary>
           <RegionBoundary region="right panel" kind="panel">
             <RightPanel />
-            {/* DEV crash test: __gluesdayDiag.crash('region') (never armed in production) */}
-            <CrashProbe kind="region" />
+            {/* DEV crash test 'region': throws inside the right panel's boundary */}
+            {DevProbe && (
+              <Suspense fallback={null}>
+                <DevProbe kind="region" />
+              </Suspense>
+            )}
           </RegionBoundary>
         </div>
         <StatusBar />
