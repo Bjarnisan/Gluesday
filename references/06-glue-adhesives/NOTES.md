@@ -117,7 +117,7 @@ Scale used in this document: a 300 dpi export works out to about 11.8 px per mm.
 - Some products spray a lace or web pattern instead of a mist.
 - Light coat: repositionable, weak bond. Heavy coat: strong bond.
 
-**Hot glue.** No photo in this folder shows real hot glue on paper. The values below come from the text and video sources, and the clear-glue photos are the closest stand-in.
+**Hot glue.** Real photos of hot glue are in `../06b-hot-glue/` (8 REAL photos, CC BY / CC BY-SA, with `NOTES.md`: translucent amber-milky domes 9-12 mm wide and 2-4 mm high, smooth lobed outline, thin bright rim on the lit side, soft broad highlight, pointed tail, thin flat skirt). None of them shows hot glue on a glued paper piece; use that folder for the look of a blob and the values below, from text and video sources, for strings and squeeze-out.
 - Beads 2-6 mm wide and 1-3 mm high. Very glossy (roughness about 0.05) and transparent to slightly milky. Bright refraction highlights and dark refracted edges.
 - Strings ("cobwebs") are 0.05-0.3 mm thick and up to 50-150 mm long. They curve and sag in arcs and look white or opalescent because they are so thin.
 - Causes of strings: overheated or runny glue, and pulling the gun straight up.
@@ -380,7 +380,7 @@ Images are grouped by subtopic. All files are in this folder, and full metadata 
 | decoupage__papier-mache-box-pressed-flowers-gloss__commons.jpg | Gloss over lumpy papier-mache with pressed flowers | Commons, Durova, CC BY-SA 3.0 |
 
 **Coverage gaps.** I found no openly licensed photos of:
-- Real hot glue on paper or card
+- Real hot glue on paper or card (blobs and pools on wood and boards are in `../06b-hot-glue/`)
 - Glue-stick streaks in close-up
 - PVA squeeze-out along a pressed paper edge
 - Rubber cement

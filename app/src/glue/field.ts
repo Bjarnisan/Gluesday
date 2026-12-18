@@ -7,6 +7,7 @@
 import type { Ring } from '../build/types';
 import { rasterizeRings, signedDistance } from './sdf';
 import { clamp01, fbm2, noise2 } from './noise';
+import { HOT_STR_TEXELS } from './hotGlueCodec';
 
 export type Channel = 'under' | 'surf' | 'height' | 'glit';
 
@@ -50,7 +51,21 @@ export interface BlobStamp {
   seed: number;
 }
 
-export type FineStamp = FingerprintStamp | StringStamp | BlobStamp;
+/**
+ * Hot-glue string ("angel hair"): thin polyline written into A as a distance code, A = 1 - d /
+ * HOT_STR_TEXELS with d the distance to the line in texels (1 on the line; the GT == 6 shader decodes it),
+ * so the thin line keeps a smooth, anti-aliased edge at any zoom. widthMm is only a hint (the shader
+ * draws the hair at least about one pixel wide).
+ */
+export interface HotStringStamp {
+  kind: 'hotstring';
+  /** Polyline in mm. */
+  pts: [number, number][];
+  /** Nominal hair width in mm (0.04-0.1; the shader draws at least ~1 px). */
+  widthMm: number;
+}
+
+export type FineStamp = FingerprintStamp | StringStamp | BlobStamp | HotStringStamp;
 
 export interface FieldOptions {
   /** Full-resolution size (px). */
@@ -80,6 +95,8 @@ export class GlueField {
   /** Signed distance to the cut edge in mm (+ inside). */
   sd: Float32Array;
   nearestInside: Int32Array;
+  /** The cut rings in mm relative to the rect's top-left corner (set by setShape; hot glue measures exact edge distances on them). */
+  ringsMm: [number, number][][] = [];
   readonly under: Float32Array;
   readonly surf: Float32Array;
   readonly height: Float32Array;
@@ -122,6 +139,7 @@ export class GlueField {
 
   /** Rasterise the cut rings (given in ring coords whose rect origin is (ox, oy) px). */
   setShape(rings: Ring[], ox: number, oy: number): void {
+    this.ringsMm = rings.filter((r) => r.length >= 3).map((r) => r.map(([x, y]) => [(x - ox) / this.pxPerMm, (y - oy) / this.pxPerMm] as [number, number]));
     this.inside = rasterizeRings(rings, ox, oy, this.cell, this.w, this.h);
     const { sd, nearestInside } = signedDistance(this.inside, this.w, this.h);
     for (let i = 0; i < sd.length; i++) sd[i] *= this.mm;
@@ -349,6 +367,7 @@ export class GlueField {
     for (const s of this.stamps) {
       if (s.kind === 'fingerprint') applyFingerprint(out, W, H, ppm, s);
       else if (s.kind === 'string') applyString(out, W, H, ppm, s);
+      else if (s.kind === 'hotstring') applyHotString(out, W, H, ppm, s);
       else applyBlob(out, W, H, ppm, s, this.area > 0 ? (x, y) => this.sdAt(x, y) : null);
     }
   }
@@ -609,6 +628,38 @@ function applyBlob(out: Uint8ClampedArray, W: number, H: number, ppm: number, s:
       if (g > out[o + 1]) out[o + 1] = g;
       if (b > out[o + 2]) out[o + 2] = b;
       if (a > out[o + 3]) out[o + 3] = a;
+    }
+  }
+}
+
+/** Hot-glue string: A = 1 - d / HOT_STR_R (distance code to the line, 1 on the line, see HotStringStamp), max-blended. */
+function applyHotString(out: Uint8ClampedArray, W: number, H: number, ppm: number, s: HotStringStamp): void {
+  // the range is in texels (here: px of `out`), as in the shader (hotGlueShader.ts), so coarse maps keep a continuous ramp
+  const R = HOT_STR_TEXELS / ppm;
+  const reach = HOT_STR_TEXELS + 1;
+  const inv = 1 / R;
+  for (let k = 0; k + 1 < s.pts.length; k++) {
+    const ax = s.pts[k][0] * ppm, ay = s.pts[k][1] * ppm;
+    const bx = s.pts[k + 1][0] * ppm, by = s.pts[k + 1][1] * ppm;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - reach));
+    const x1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx) + reach));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by) - reach));
+    const y1 = Math.min(H - 1, Math.ceil(Math.max(ay, by) + reach));
+    const vx = bx - ax, vy = by - ay;
+    const L2 = vx * vx + vy * vy || 1e-9;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const px = x + 0.5, py = y + 0.5;
+        let t = ((px - ax) * vx + (py - ay) * vy) / L2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const dx = px - (ax + vx * t), dy = py - (ay + vy * t);
+        const d = Math.sqrt(dx * dx + dy * dy) / ppm;
+        const v = 1 - d * inv;
+        if (v <= 0) continue;
+        const q = v * 255;
+        const o = (y * W + x) * 4 + 3;
+        if (q > out[o]) out[o] = q;
+      }
     }
   }
 }

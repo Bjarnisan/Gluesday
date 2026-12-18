@@ -13,6 +13,9 @@
  * the code it needs: ANGLE/D3D compiles of the all-in-one shaders took seconds.
  */
 
+import { HOT_GLUE_MAIN } from './hotGlueShader';
+import { DUCT_FIB_MAX, DUCT_THREAD_MM, DUCT_WARP_MM, DUCT_WEFT_MM } from './tapeLook';
+
 export const G_HEADER = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
@@ -243,7 +246,7 @@ ${G_LIGHT}
 vec4 mapAt(vec2 t) { return texture(u_map, t / u_size); }
 float hAt(vec2 t) { vec4 m = mapAt(t); return m.b * u_hmm + m.g * u_film; }
 
-#if GT == 2 || GT == 3 || GT == 5 || GT == 6 || GT == 7
+#if GT == 2 || GT == 3 || GT == 5 || GT == 7
 /** Shadow cast by tall glue (beads, blobs, pads) onto the surface, by marching towards the light. */
 float castShadow(vec2 t, float h0, vec3 Lt) {
   float lxy = length(Lt.xy);
@@ -373,12 +376,15 @@ vec2 speckles(vec2 pmm, float dens, float tpmm, vec3 V) {
 }
 #endif
 
+#if GT == 6
+${HOT_GLUE_MAIN}
+#else
 void main() {
   vec4 m = mapAt(v_tex);
   float tpmm = u_tpx / u_mmPerTexel;
   vec3 Lt = vec3(transpose(u_rot) * u_L.xy, u_L.z);
   float h0 = m.b * u_hmm + m.g * u_film;
-#if GT == 2 || GT == 3 || GT == 5 || GT == 6 || GT == 7
+#if GT == 2 || GT == 3 || GT == 5 || GT == 7
   float sh = castShadow(v_tex, h0, Lt);
 #else
   float sh = 0.0;
@@ -499,23 +505,6 @@ void main() {
   float bc = ss(0.0, 0.08, bead);
   col += fres(nv, 0.04) * envL(R, 0.03, 4.0) * bc;
   col *= mix(1.0, 0.7, ss(0.1, 0.6, 1.0 - nt.z) * bc);
-#elif GT == 6
-  // ---------------- hot glue: thick, clear-to-milky blobs and strings, strong highlights
-  float bc = ss(0.0, 0.04, bead + film * 0.4);
-  vec2 off = u_t2t * (-nt.xy * h0 * 0.45 / u_mmPerTexel);
-  vec3 Cr = toLin(texture(u_backdrop, (fc + off) / u_targetSize).rgb);
-  float milk = clamp(h0 / 2.5, 0.0, 1.0) * 0.1 + 0.03 * bc;
-  col = mix(Cr * 0.98, toLin(vec3(0.88, 0.88, 0.84)) * diffuseL(N), milk);
-  col *= mix(vec3(1.0), vec3(0.99, 0.975, 0.92), clamp(h0, 0.0, 1.0));
-  float steep = ss(0.1, 0.65, 1.0 - nt.z);
-  col *= mix(1.0, 0.45, steep * bc);
-  // the rim of a blob refracts the bright surroundings: a thin light ring at the very edge
-  col += toLin(vec3(0.85)) * diffuseL(vec3(0.0, 0.0, 1.0)) * ss(0.75, 0.98, steep) * bc * 0.35;
-  float caus = bc * ss(0.05, 0.6, dot(-nt.xy / max(length(nt.xy), 1e-4), ldir)) * ss(0.02, 0.3, 1.0 - nt.z);
-  col += Cr * caus * 0.5 * u_int;
-  float F = fres(nv, 0.045);
-  col = col * (1.0 - F * bc) + F * (specL(R, 0.02, 18.0) + roomL(R)) * bc;
-  col *= 1.0 - 0.3 * sh;
 #elif GT == 7
   // ---------------- foam pad poking out from under the piece (references 07 foam tape / pads):
   // closed-cell PE foam: a fine honeycomb of ~0.25 mm cells (shallow dimples, slightly darker
@@ -575,7 +564,9 @@ void main() {
 #endif
   col = mix(C, col, clamp(u_opacity, 0.0, 1.0));
   o = vec4(toSrgb(col), 1.0);
-}`;
+}
+#endif
+`;
 }
 
 // ---------------------------------------------------------------------------
@@ -632,18 +623,38 @@ ${G_LIGHT}
 // The profile has a box-filtered mip chain (tapeLook.profileMips): read at the pixel footprint, a torn
 // end's sub-pixel wiggle is averaged out instead of point-sampled into a staircase (critic paper-J).
 // (filtered over ~2 px: a box over exactly 1 px still lets wiggles at the pixel's own scale alias)
-float profLod() { return max(0.0, log2(float(textureSize(u_prof, 0).x) / (2.0 * u_profH * u_tpmm)) + 1.0); }
+#if TK == 3
+// (duct tape: its scrim tear is a clean staircase, not a wiggle, so a box over ~1.3 px keeps the risers crisp)
+#define PROF_LOD_BIAS 0.4
+#else
+#define PROF_LOD_BIAS 1.0
+#endif
+float profLod() { return max(0.0, log2(float(textureSize(u_prof, 0).x) / (2.0 * u_profH * u_tpmm)) + PROF_LOD_BIAS); }
 vec4 prof(float y) { return textureLod(u_prof, vec2((y + u_profH) / (2.0 * u_profH), 0.5), profLod()); }
-// fibre length cap (tapeLook.tapeProfile) and width (mm): paper fibres ~25 um, duct scrim threads ~0.1 mm
+// fibre length cap (tapeLook.tapeProfile) and width (mm): paper fibres ~25 um, duct scrim yarns ~0.3 mm
+// (FIB_X0..1: the footprint LODs over which single fibres give way to their mean coverage)
 #if TK == 1
 #define FIB_MAX 0.65
 #define FIB_W 0.025
+#define FIB_X0 2.0
+#define FIB_X1 4.0
 #elif TK == 2
 #define FIB_MAX 1.5
 #define FIB_W 0.025
+#define FIB_X0 2.0
+#define FIB_X1 4.0
+#elif TK == 3
+#define FIB_MAX ${DUCT_FIB_MAX.toFixed(1)}
+#define FIB_W ${DUCT_THREAD_MM.toFixed(2)}
+#define DUCT_PW ${DUCT_WARP_MM.toFixed(3)}
+#define DUCT_PF ${DUCT_WEFT_MM.toFixed(3)}
+#define FIB_X0 3.0
+#define FIB_X1 5.0
 #else
 #define FIB_MAX 1.3
 #define FIB_W 0.1
+#define FIB_X0 2.0
+#define FIB_X1 4.0
 #endif
 
 /** Tent field at tape mm q: x = supporting surface height, y = tape height (>= surface). */
@@ -750,14 +761,40 @@ void main() {
     if (b > -aa && abs(p.y) < hw + aa) {
       float lod = profLod();
       float Lm = left ? pr.b : pr.a;
+#if TK == 3
+      // duct scrim yarns: straight, one width, crisp. Each is a run of profile samples of the same length;
+      // read the two samples around p.y without filtering (lengths) and ramp the yarn's coverage across the
+      // sample boundary (anti-aliasing: a ramp over one sample is a px or so at export scale)
+      float pn = float(textureSize(u_prof, 0).x);
+      float fy = (p.y + u_profH) / (2.0 * u_profH) * pn - 0.5;
+      int j0 = int(floor(fy));
+      float jt = fy - float(j0);
+      int jm = int(pn) - 1;
+      vec4 a0 = texelFetch(u_prof, ivec2(clamp(j0, 0, jm), 0), 0);
+      vec4 a1 = texelFetch(u_prof, ivec2(clamp(j0 + 1, 0, jm), 0), 0);
+      float l0 = left ? a0.b : a0.a, l1 = left ? a1.b : a1.a;
+      float lmin = min(l0, l1), lmax = max(l0, l1);
+      float L1 = lmin > 0.0 ? mix(l0, l1, jt) : lmax;
+      float ypres = lmin > 0.0 ? 1.0 : mix(l0, l1, jt) / max(lmax, 1e-4);
+      // the yarn unravels over its last ~0.4 mm: filaments of slightly different length
+      float bt = b + (vn(vec2(p.y * 22.0 + (left ? 0.0 : 31.0), u_seed + 17.0)) - 0.5) * 0.5 * ss(0.5, 1.5, L1);
+#else
       vec4 pr0 = textureLod(u_prof, vec2((p.y + u_profH) / (2.0 * u_profH), 0.5), 0.0);
       float L1 = left ? pr0.b : pr0.a;
+      float bt = b;
+      float ypres = 1.0;
+#endif
       // (a fibre thinner than a px is a faint line, not a full stray pixel; the mean only stands for the
       // lengths once a pixel spans several fibres)
       float fw = min(1.0, FIB_W * u_tpmm);
-      float one = ss(L1 + aa, max(L1 - aa, 0.0), b) * ss(0.0, 2.0 * aa, L1) * fw;
+      float one = ss(L1 + aa, max(L1 - aa, 0.0), bt) * ss(0.0, 2.0 * aa, L1) * fw * ypres;
       float many = clamp(3.0 * Lm / FIB_MAX, 0.0, 1.0) * max(0.0, 1.0 - sqrt(max(b, 0.0) / FIB_MAX));
-      fib = mix(one, many, ss(2.0, 4.0, lod)) * (1.0 - (left ? c0 : c1)) * ss(hw + aa, hw - aa, abs(p.y));
+      fib = mix(one, many, ss(FIB_X0, FIB_X1, lod)) * (1.0 - (left ? c0 : c1)) * ss(hw + aa, hw - aa, abs(p.y));
+#if TK == 3
+      // the film tears (or is cut) a hair short of the cloth: a thin pale lip of bare scrim beyond the end
+      float lw = 0.1 + 0.17 * vn(vec2(p.y * 3.1, u_seed + 41.0));
+      fib = max(fib, 0.85 * ss(lw + aa, lw - aa, b) * (1.0 - (left ? c0 : c1)) * ss(hw + aa, hw - aa, abs(p.y)));
+#endif
     }
   }
 #endif
@@ -1016,26 +1053,50 @@ void main() {
   col += fres(dot(Nm, V), 0.035) * envL(reflect(-V, Nm), 0.6, 0.5) * 0.4;
 #elif TK == 3
   // ---------------- duct tape: glossy plastic over a woven scrim
-  // the woven scrim shows through the plastic as a fine grid (only once it is a few px big)
-  float wv = ss(2.5, 6.0, u_tpmm * 0.62);
+  // The cloth scrim shows through the film (references/28-duct-tape-tears, photos of silver duct tape):
+  // fine warp yarns run along the tape (pitch DUCT_PW across the width), seen as thin lines (the grooves
+  // between neighbouring yarns, with a tiny lit and shaded wall each); the weft yarns cross them far apart
+  // (pitch DUCT_PF along the tape) as thin raised dashes, present in short runs only. Both wander a little
+  // and every yarn has its own brightness. Each direction fades to its mean once its pitch is under ~2 px
+  // (no moire).
+  float visW = ss(1.8, 4.5, DUCT_PW * u_tpmm);
+  float visF = ss(1.8, 4.5, DUCT_PF * u_tpmm);
+  vec2 q = p;
+  q.y += (vn(vec2(p.x * 0.30, u_seed * 1.7)) - 0.5) * 0.10;
+  q.x += (vn(vec2(p.y * 0.55, u_seed * 2.3 + 4.0)) - 0.5) * 0.50;
+  float cw = q.y / DUCT_PW, cf = q.x / DUCT_PF;
+  float kw = floor(cw + 0.5), kf = floor(cf + 0.5);
+  float fyw = cw - kw, fxf = cf - kf;              // offset from the yarn centre, in pitches
+  vec4 yh = h42(vec2(kw, u_seed));
+  float uW = 0.5 - abs(fyw);                       // distance to the groove between yarns
+  float gW = exp(-uW * uW / 0.0081);               // groove profile (0 on the yarn, 1 in the gap)
+  float dgW = gW * 2.0 * uW * sign(fyw) / 0.0081;  // d gW / d fyw
+  float run = ss(0.3, 0.6, h12(vec2(kf + 31.0, floor(cw / 2.0) + u_seed * 3.0)));  // a weft yarn shows in runs of 2 rows
+  float colF = exp(-fxf * fxf / 0.0049) * run;     // thin raised weft dash
+  vec2 scr = visW * vec2(0.0, 0.014 * dgW / DUCT_PW) + visF * vec2(0.012 * colF * 2.0 * fxf / (0.0049 * DUCT_PF), 0.0);
   vec3 nm = n;
-  nm.x += cos(p.x * 6.2831 / 0.95 + 1.3 * vn(p * 0.4)) * 0.05 * wv;
-  nm.y += cos(p.y * 6.2831 / 0.62) * 0.06 * wv;
+  nm.xy += scr;
   // a few soft lengthwise undulations from unrolling
   float und = (vn(vec2(p.y * 0.35, p.x * 0.03 + u_seed)) - 0.5) * 0.12;
   nm.y += und;
   vec3 Nm = normalize(vec3(u_rot * nm.xy, nm.z));
-  // the sheen follows the macro shape only (scrim + box lamp gave a dotted moire on tents)
-  vec3 Ns = normalize(vec3(u_rot * (n.xy + vec2(0.0, und)), n.z));
-  vec3 alb = toLin(u_col);
+  // the sheen follows the macro shape and a part of the yarn relief (all of it with the box lamp gave a
+  // dotted moire on tents)
+  vec3 Ns = normalize(vec3(u_rot * (n.xy + vec2(0.0, und) + 0.4 * scr), n.z));
+  // yarn brightness (some are whiter) and the dim gaps (both keep the mean brightness)
+  float lum = 1.0 + 0.05 * (yh.x - 0.5) * 2.0 * visW + 0.07 * visF * (colF - 0.07);
+  float ao = 1.0 - 0.115 * visW * (0.5 + 1.0 * yh.z) * (gW - 0.16);
+  vec3 alb = toLin(u_col) * lum * ao;
   float aniso = 0.9 + 0.2 * vn(vec2(p.y * 0.8, p.x * 0.05 + u_seed));
   col = alb * diffuseL(Nm) * 0.7;
   vec3 F0 = mix(vec3(0.05), alb, 0.45);
   vec3 Fv = F0 + (1.0 - F0) * pow(1.0 - clamp(dot(Ns, V), 0.0, 1.0), 5.0);
   vec3 Rs = reflect(-V, Ns);
   col += Fv * (specL(Rs, 0.34, 1.3) + roomL(Rs)) * aniso;
-  // the scrim threads at a torn end are greyish cotton
-  col = mix(col, toLin(vec3(0.62, 0.61, 0.58)) * diffuseL(vec3(0.0, 0.0, 1.0)), fib * (1.0 - cov));
+  // the scrim threads at a torn end are greyish cotton (some whiter than others)
+  float cotN = 0.8 + 0.25 * vn(vec2(p.y * 17.0, u_seed + 31.0)) + 0.15 * vn(vec2(p.y * 5.0, u_seed + 7.0));
+  vec3 cot = toLin(vec3(0.74, 0.74, 0.72)) * cotN * diffuseL(vec3(0.0, 0.0, 1.0));
+  col = mix(col, cot, fib * (1.0 - cov));
   col *= 1.0 - 0.12 * creaseLine;
   col += 0.25 * envL(R, 0.1, 2.0) * creaseLine * Fv;
 #else

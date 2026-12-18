@@ -11,6 +11,7 @@
 import type { PaperType } from '../model/types';
 import { Rng } from '../util/random';
 import type { GlueField } from './field';
+import { hotStrings, lobeTail, renderHot, type HotBlob, type HotLobe, type HotTail } from './hotGlue';
 import { clamp01, lerp, noise1, noise2, smoothstep } from './noise';
 import { edt } from './sdf';
 
@@ -792,50 +793,78 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
   const P = new Float32Array(f.sd.length);
   const seed = rng.int(0, 1 << 30);
   const nBlobs = Math.max(1, Math.min(8, Math.round((f.area / 700) * lerp(0.6, 1.4, A) + rng.range(0.5, 1.5))));
-  const placed: [number, number][] = [];
-  for (let tries = 0; placed.length < nBlobs && tries < nBlobs * 30; tries++) {
+  // the dabs of hot glue under the paper (hidden by the piece: they bond it, and feed the squeeze-out)
+  const blobs: HotBlob[] = [];
+  for (let tries = 0; blobs.length < nBlobs && tries < nBlobs * 30; tries++) {
     const x = lerp(f.minX, f.maxX, rng.float());
     const y = lerp(f.minY, f.maxY, rng.float());
     const r = rng.range(3.5, 7) * lerp(0.75, 1.2, A) * lerp(0.45, 1, sz);
     const sd = f.sdAt(x, y);
     if (sd < r * lerp(0.9, -0.15, M)) continue;
-    if (placed.some(([px, py]) => Math.hypot(px - x, py - y) < r * 1.6)) continue;
-    placed.push([x, y]);
+    if (blobs.some((b) => Math.hypot(b.x - x, b.y - y) < r * 1.6)) continue;
+    blobs.push({ x, y, r });
     paintDisc(f, P, x, y, r, 0.5, 0.3, seed + tries);
   }
-  if (!placed.length) {
+  if (!blobs.length) {
     // tiny piece: one blob in the middle
-    paintDisc(f, P, f.cx, f.cy, Math.max(1.5, Math.min(5, f.maxInsideSd)), 0.5, 0.25, seed);
+    const r = Math.max(1.5, Math.min(5, f.maxInsideSd));
+    blobs.push({ x: f.cx, y: f.cy, r });
+    paintDisc(f, P, f.cx, f.cy, r, 0.5, 0.25, seed);
   }
   writeUnder(f, P);
-  const bw = lerp(0.3, 3, M) * lerp(0.75, 1.2, A) * lerp(0.55, 1, sz);
-  squeezeBead(f, P, bw, { seed: seed + 1, hNorm: 1, lumpy: 1, minW: 0.35 });
-  const edges = edgeCells(f);
-  drops(f, rng, edges, countOf(rng, M * rng.range(0.5, 3.5) * cnt), 0.8, 2.2, 1, 0, lerp(3, 9, sz));
-  // cobweb strings
-  const nStr = countOf(rng, (M * rng.range(1, 6) + (M > 0.15 ? 1 : 0)) * cnt);
-  for (let i = 0; i < nStr; i++) {
-    const p = pointOutside(f, rng, edges, 0.1, 1.5);
-    if (!p) continue;
-    let [x, y] = p;
-    const [, , nx, ny] = p;
-    let ang = Math.atan2(ny, nx) + rng.gauss() * 0.7;
-    let curv = rng.gauss() * 0.06;
-    const len = rng.range(8, 38) * lerp(0.5, 1, sz);
-    const pts: [number, number][] = [[x, y]];
-    const step = 0.6;
-    for (let t = 0; t < len; t += step) {
-      curv += rng.gauss() * 0.02;
-      curv *= 0.97;
-      ang += curv;
-      x += Math.cos(ang) * step;
-      y += Math.sin(ang) * step;
-      if (x < 1.5 || y < 1.5 || x > f.widthMm - 1.5 || y > f.heightMm - 1.5) break;
-      pts.push([x, y]);
+  // what shows: a thin film squeezed out along the edge where a blob reaches it, lobes that oozed
+  // out further (some with the pointed tail of the lifting nozzle), a few drips, a few hairs
+  const bw = lerp(0.45, 3.0, M) * lerp(0.75, 1.2, A) * lerp(0.55, 1, sz);
+  const lobes: HotLobe[] = [];
+  const tails: HotTail[] = [];
+  const tips: [number, number, number][] = [];
+  const all = edgeCells(f);
+  // only where glue reached the edge
+  const fed = all.filter((k) => {
+    const ni = f.nearestInside[k];
+    return ni >= 0 && f.under[ni] >= 0.35;
+  });
+  const edges = fed.length ? fed : all;
+  const ls = lerp(0.6, 1, sz);
+  const addLobe = (x: number, y: number, nx: number, ny: number, r: number, T: number, tailChance: number) => {
+    const along = Math.atan2(ny, nx) + Math.PI / 2 + rng.gauss() * 0.35;
+    const L: HotLobe = { x, y, a: r * rng.range(1, 1.5), b: r, ang: along, T };
+    lobes.push(L);
+    if (rng.chance(tailChance)) {
+      const t = lobeTail(rng, L, Math.atan2(ny, nx) + rng.gauss() * 1.0, ls);
+      tails.push(t.tail);
+      tips.push(t.tip);
     }
-    if (pts.length < 4) continue;
-    f.stamps.push({ kind: 'string', pts, widthMm: rng.range(0.05, 0.2), surf: rng.range(0.6, 1), height: rng.range(0.05, 0.12) });
+  };
+  if (edges.length) {
+    // oozed-out lobes, centred on the edge
+    const nOoze = countOf(rng, (M * rng.range(1.2, 4) + (M > 0.25 ? 0.6 : 0)) * cnt);
+    for (let i = 0; i < nOoze; i++) {
+      const k = edges[rng.int(0, edges.length - 1)];
+      const [ex, ey] = cellXY(f, k);
+      const [nx, ny] = outward(f, ex, ey);
+      const r = rng.range(1.5, 3.4) * lerp(0.85, 1.2, A) * ls;
+      const off = r * rng.range(0.05, 0.7);
+      addLobe(ex + nx * off, ey + ny * off, nx, ny, r, Math.min(2.2, Math.max(0.5, r * rng.range(0.4, 0.7))), 0.4);
+    }
+    // drips on the card next to the piece
+    const nDrip = countOf(rng, M * rng.range(0.3, 2.2) * cnt);
+    for (let i = 0; i < nDrip; i++) {
+      const p = pointOutside(f, rng, edges, 1.8, lerp(3, 8, sz));
+      if (!p) continue;
+      const r = rng.range(0.9, 2.1) * lerp(0.8, 1, sz);
+      addLobe(p[0], p[1], p[2], p[3], r, Math.min(1.6, Math.max(0.45, r * rng.range(0.45, 0.7))), 0.55);
+    }
   }
+  renderHot(f, { lobes, tails, band: { bw, seed: seed + 1, blobs }, seed: seed + 2, wobble: lerp(0.3, 0.55, M), tuck: true });
+  // angel hair: only a few, thin, curling; most trail from a nozzle tail
+  const nStr = Math.min(8, countOf(rng, (M * rng.range(0.8, 3.5) + (M > 0.2 ? 0.6 : 0)) * cnt));
+  const starts: [number, number, number][] = tips.slice();
+  for (let i = 0; i < 3 && edges.length; i++) {
+    const p = pointOutside(f, rng, edges, 0.3, 1.5);
+    if (p) starts.push([p[0], p[1], Math.atan2(p[3], p[2])]);
+  }
+  hotStrings(f, rng, { count: nStr, starts, lenScale: lerp(0.5, 1, sz) * lerp(0.6, 1.1, M) });
 }
 
 // ---------------------------------------------------------------------------

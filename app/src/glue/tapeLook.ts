@@ -9,8 +9,24 @@ import { fbm1, noise1 } from './noise';
 
 export const TAPE_KIND_ID: Record<TapeKind, number> = { clear: 0, masking: 1, washi: 2, duct: 3, electrical: 4 };
 
-/** 0 = scissors, 1 = dispenser teeth, 2 = hand torn, 3 = stretched/torn vinyl. */
-export type EndStyle = 0 | 1 | 2 | 3;
+/** 0 = scissors, 1 = dispenser teeth, 2 = hand torn, 3 = stretched/torn vinyl, 4 = scrim tear (duct tape). */
+export type EndStyle = 0 | 1 | 2 | 3 | 4;
+
+/**
+ * Duct tape is polyethylene film on a woven cloth scrim: warp threads run along the tape (x), weft
+ * threads across it (y). A hand tear across the width follows one weft thread, so the end is a nearly
+ * straight line that steps from one weft thread to the next (one weft pitch in x) and a few broken warp
+ * threads stay poking out beyond it. These numbers are shared with the tape shader (shaders.tapeFS).
+ * Measured from real photos, see references/28-duct-tape-tears/NOTES.md.
+ */
+/** Spacing (mm) of the warp threads across the width: the rows poking threads sit on. */
+export const DUCT_WARP_MM = 0.95;
+/** Spacing (mm) of the weft threads along the length = the size of one step of the tear. */
+export const DUCT_WEFT_MM = 1.7;
+/** Width (mm) of one broken warp yarn. */
+export const DUCT_THREAD_MM = 0.28;
+/** Longest poking thread (mm): the fibre length cap of the duct tape shader. */
+export const DUCT_FIB_MAX = 6;
 
 export interface TapeSpec {
   kind: TapeKind;
@@ -43,6 +59,9 @@ export const DEFAULT_TAPE_COLORS: Record<TapeKind, RGB> = {
 
 export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, color: RGB, pattern: number, seed: number, liftAmount = 0.35): TapeSpec {
   const rng = new Rng(hashSeed(seed, 'tape', kind));
+  // duct tape draws its end styles from its own generator, so every other draw of `rng` (angles, lifts,
+  // creases, bubbles) stays exactly where it was
+  const ductRng = kind === 'duct' ? new Rng(hashSeed(seed, 'tape-duct-end')) : null;
   const end = (): EndStyle => {
     switch (kind) {
       case 'clear':
@@ -52,14 +71,16 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
       case 'washi':
         return rng.chance(0.8) ? 2 : 0;
       case 'duct':
-        return 2;
+        // hand torn along a weft thread; scissors now and then (duct tape cuts too)
+        return ductRng!.chance(0.15) ? 0 : 4;
       case 'electrical':
         return rng.chance(0.5) ? 0 : 3;
     }
   };
   const e0 = end();
   const e1 = end();
-  const ang = (e: EndStyle) => rng.gauss() * (e === 0 ? 0.12 : e === 1 ? 0.16 : 0.14);
+  // (a scrim tear follows a thread: about 1 degree off square)
+  const ang = (e: EndStyle) => rng.gauss() * (e === 0 ? 0.12 : e === 1 ? 0.16 : e === 4 ? 0.017 : 0.14);
   const lift = (): [number, number] => (rng.chance(0.25 + liftAmount * 0.5) ? [rng.range(0.1, 0.35 + liftAmount * 0.9), rng.range(3, 9)] : [0, 4]);
   const l0 = lift();
   const l1 = lift();
@@ -131,21 +152,12 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
         return base + (fbm1(y * 0.8, s + 3, 3) - 0.5) * 1.2;
     }
   };
-  // fibres for torn paper ends; threads for duct tape
+  // fibres for torn paper ends (duct tape threads: scrimEnd)
   const fibres = (style: EndStyle, s: number): Float32Array => {
     const out = new Float32Array(n);
     if (style < 2) return out;
     const r = new Rng(hashSeed(s, 'fibres', spec.kind));
-    if (spec.kind === 'duct') {
-      const pitch = 0.62;
-      for (let i = 0; i < n; i++) {
-        const y = -halfH + ((i + 0.5) / n) * 2 * halfH;
-        const row = Math.round(y / pitch);
-        const d = Math.abs(y - row * pitch);
-        const len = hashUnit(row, s) < 0.55 ? Math.pow(hashUnit(row, s + 1), 2) * 1.3 : 0;
-        out[i] = d < 0.05 ? len : 0;
-      }
-    } else if (spec.kind === 'masking' || spec.kind === 'washi') {
+    if (spec.kind === 'masking' || spec.kind === 'washi') {
       const maxL = spec.kind === 'washi' ? 1.5 : 0.65;
       const prob = spec.kind === 'washi' ? 0.22 : 0.3;
       for (let i = 0; i < n; i++) out[i] = r.chance(prob) ? Math.pow(r.float(), 2) * maxL : 0;
@@ -153,16 +165,88 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
     return out;
   };
   const s0 = iseed, s1 = iseed + 37;
-  const f0 = fibres(spec.ends[0], s0);
-  const f1 = fibres(spec.ends[1], s1);
+  // scrim tears (duct tape) are generated over the physical y of the strip, both ends on the same cloth
+  const rowPhase = hashUnit(iseed, 77);
+  const sc0 = spec.ends[0] === 4 ? scrimEnd(n, halfH, spec.endAngles[0], s0, rowPhase) : null;
+  const sc1 = spec.ends[1] === 4 ? scrimEnd(n, halfH, spec.endAngles[1], s1, rowPhase) : null;
+  const f0 = sc0 ? sc0.fib : fibres(spec.ends[0], s0);
+  const f1 = sc1 ? sc1.fib : fibres(spec.ends[1], s1);
   for (let i = 0; i < n; i++) {
     const y = -halfH + ((i + 0.5) / n) * 2 * halfH;
-    data[i * 4] = endAt(y, spec.ends[0], spec.endAngles[0], s0);
-    data[i * 4 + 1] = endAt(-y, spec.ends[1], spec.endAngles[1], s1);
+    data[i * 4] = sc0 ? sc0.off[i] : endAt(y, spec.ends[0], spec.endAngles[0], s0);
+    data[i * 4 + 1] = sc1 ? sc1.off[i] : endAt(-y, spec.ends[1], spec.endAngles[1], s1);
     data[i * 4 + 2] = f0[i];
     data[i * 4 + 3] = f1[i];
   }
   return { data, n, halfH };
+}
+
+export interface ScrimEnd {
+  /** Inward offset of the end (mm) per profile sample (physical y, ascending). */
+  off: Float32Array;
+  /** Length (mm) of the broken warp thread poking out beyond the end at that sample, 0 = none. */
+  fib: Float32Array;
+}
+
+/**
+ * One torn end of duct tape, over the profile's n samples across y in [-halfH, halfH] (mm).
+ *  - the end is a straight line a degree or so off square (ang, rad) that jumps from one weft thread to the
+ *    next at a few places: piecewise constant steps of one weft pitch (DUCT_WEFT_MM) in a bounded random
+ *    walk (|level| <= 2 threads), plus a faint ragged lip of the film (a few hundredths of a mm);
+ *  - a handful of warp yarns (DUCT_THREAD_MM wide, on the warp rows DUCT_WARP_MM apart) stay poking out
+ *    straight along x: 1..3 clusters of 1..3 neighbours, lengths skewed short (0.5..DUCT_FIB_MAX mm).
+ * rowPhase [0,1) places the warp rows (shared by both ends of a strip: it is one cloth).
+ */
+export function scrimEnd(n: number, halfH: number, ang: number, s: number, rowPhase = 0): ScrimEnd {
+  const r = new Rng(hashSeed(s, 'scrim-end'));
+  const off = new Float32Array(n);
+  const fib = new Float32Array(n);
+  const dy = (2 * halfH) / n;
+  const weftX = (k: number) => k * DUCT_WEFT_MM + (hashUnit(k + 4096, s) - 0.5) * 0.12;
+  const tan = Math.tan(ang);
+  let level = 0;
+  let nextAt = -halfH + 5 + r.float() * 32;
+  for (let i = 0; i < n; i++) {
+    const y = -halfH + (i + 0.5) * dy;
+    while (y >= nextAt) {
+      // the tear jumps to a neighbouring weft thread, mostly back towards where it came from
+      let dir = level === 0 ? (r.chance(0.5) ? 1 : -1) : r.chance(0.85) ? -Math.sign(level) : Math.sign(level);
+      let m = r.chance(0.1) ? 2 : 1;
+      if (Math.abs(level + dir * m) > 2) {
+        dir = -dir;
+        if (Math.abs(level + dir * m) > 2) m = 1;
+      }
+      level += dir * m;
+      nextAt += 6 + -Math.log(1 - r.float() * 0.999) * 18;
+    }
+    const lip = (noise1(y * 1.7, s + 3) - 0.5) * 0.1 + (noise1(y * 7.3, s + 4) - 0.5) * 0.06;
+    off[i] = tan * y + weftX(level) + lip;
+  }
+  // broken warp threads
+  const rows: number[] = [];
+  const k0 = Math.floor(-halfH / DUCT_WARP_MM - rowPhase) - 1;
+  const k1 = Math.ceil(halfH / DUCT_WARP_MM - rowPhase) + 1;
+  for (let k = k0; k <= k1; k++) {
+    const yk = (k + rowPhase) * DUCT_WARP_MM + (hashUnit(k + 8192, Math.floor(rowPhase * 1e6)) - 0.5) * 0.1;
+    if (Math.abs(yk) < halfH - 0.3) rows.push(yk);
+  }
+  const u = r.float();
+  const nCl = u < 0.06 ? 0 : u < 0.48 ? 1 : u < 0.84 ? 2 : 3;
+  const wT = Math.max(DUCT_THREAD_MM, 2.2 * dy);
+  for (let c = 0; c < nCl && rows.length; c++) {
+    const v = r.float();
+    const size = v < 0.45 ? 1 : v < 0.8 ? 2 : 3;
+    const lc = 0.9 + (DUCT_FIB_MAX - 0.9) * Math.pow(r.float(), 2.3);
+    const first = r.int(0, rows.length - 1);
+    for (let m = 0; m < size && first + m < rows.length; m++) {
+      const len = Math.min(DUCT_FIB_MAX, Math.max(0.5, lc * r.range(0.55, 1)));
+      const yk = rows[first + m];
+      const i0 = Math.max(0, Math.ceil((yk - wT / 2 + halfH) / dy - 0.5));
+      const i1 = Math.min(n - 1, Math.floor((yk + wT / 2 + halfH) / dy - 0.5));
+      for (let i = i0; i <= i1; i++) fib[i] = Math.max(fib[i], len);
+    }
+  }
+  return { off, fib };
 }
 
 /**

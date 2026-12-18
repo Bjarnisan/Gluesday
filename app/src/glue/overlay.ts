@@ -6,6 +6,7 @@
 import type { BuiltPiece } from '../build/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
+import { lobeTail, renderHot, type HotLobe, type HotTail } from './hotGlue';
 import { lerp, noise1 } from './noise';
 import { countOf, messCountScale } from './painters';
 
@@ -112,16 +113,55 @@ export function buildOverlayMap(piece: BuiltPiece, pxPerMm: number): OverlayMap 
       }
     }
   } else {
+    // hot glue that climbed over the edge: rounded blobs centred on it (some with a nozzle tail)
     const nBlobs = countOf(rng, (M * rng.range(1, 5) + (M > 0.3 ? 1 : 0)) * cnt);
+    const ringsMm = rings.map((r) => r.map(([x, y]) => [x / pxPerMm, y / pxPerMm] as [number, number]));
+    const lobes: HotLobe[] = [];
+    const tails: HotTail[] = [];
     for (let b = 0; b < nBlobs; b++) {
       const { ring, start } = pick();
+      const n = ring.length;
+      if (n < 4) continue;
       const [x, y] = ring[start];
-      const r = rng.range(1, 2.6);
-      f.dome(x / pxPerMm, y / pxPerMm, r * rng.range(1, 1.6), r, rng.range(0, Math.PI), rng.range(0.5, 0.9), 1, 0, 0.25, rng.int(0, 1 << 30));
+      const p0 = ring[(start - 2 + n) % n], p1 = ring[(start + 2) % n];
+      const tl = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+      let nx = -(p1[1] - p0[1]) / tl, ny = (p1[0] - p0[0]) / tl;
+      // outward = away from the paper (even-odd test a little way along the normal)
+      if (pointInRings(ringsMm, x / pxPerMm + nx * 0.4, y / pxPerMm + ny * 0.4)) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const r = rng.range(1.4, 3.2) * lerp(0.85, 1.15, A);
+      const off = r * rng.range(-0.2, 0.35);
+      const L: HotLobe = {
+        x: x / pxPerMm + nx * off,
+        y: y / pxPerMm + ny * off,
+        a: r * rng.range(1, 1.5),
+        b: r,
+        ang: Math.atan2(ny, nx) + Math.PI / 2 + rng.gauss() * 0.3,
+        T: Math.min(2, Math.max(0.55, r * rng.range(0.4, 0.7))),
+      };
+      lobes.push(L);
+      if (rng.chance(0.35)) tails.push(lobeTail(rng, L, Math.atan2(ny, nx) + rng.gauss(), 1).tail);
+    }
+    if (lobes.length) {
+      renderHot(f, { lobes, tails, seed: rng.int(0, 1 << 30), wobble: 0.35, tuck: false });
       painted = true;
     }
   }
   if (!painted) return null;
-  f.fadeBorder(1);
+  if (type !== 'hot-glue') f.fadeBorder(1);
   return { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell };
+}
+
+/** Even-odd point-in-rings test (mm). */
+function pointInRings(rings: [number, number][][], x: number, y: number): boolean {
+  let inside = false;
+  for (const r of rings) {
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [xi, yi] = r[i], [xj, yj] = r[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+  }
+  return inside;
 }

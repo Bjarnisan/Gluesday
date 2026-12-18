@@ -47,16 +47,16 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | CUT | 42 | 51 | 0 | 47 | 25 | 0 | 0 | 6 | 171 | 36 | 135 |
 | SKL | 7 | 5 | 0 | 38 | 9 | 0 | 1 | 8 | 68 | 13 | 55 |
 | PAP | 20 | 13 | 0 | 4 | 17 | 0 | 0 | 1 | 55 | 7 | 48 |
-| GLU | 6 | 14 | 4 | 92 | 5 | 0 | 0 | 0 | 121 | 21 | 100 |
+| GLU | 8 | 16 | 0 | 92 | 5 | 0 | 0 | 0 | 121 | 21 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
 | RND | 75 | 30 | 4 | 1 | 20 | 0 | 1 | 3 | 134 | 29 | 105 |
 | TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
 | DOC | 43 | 26 | 0 | 167 | 2 | 0 | 0 | 1 | 239 | 29 | 210 |
 | UI | 17 | 10 | 2 | 54 | 0 | 0 | 8 | 7 | 98 | 16 | 82 |
-| REF | 35 | 0 | 1 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
+| REF | 35 | 1 | 0 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
 | NFR | 53 | 12 | 0 | 43 | 3 | 1 | 30 | 4 | 146 | 16 | 130 |
-| **Total** | **323** | **165** | **11** | **481** | **81** | **2** | **49** | **31** | **1143** | **187** | **956** |
+| **Total** | **325** | **168** | **6** | **481** | **81** | **2** | **49** | **31** | **1143** | **187** | **956** |
 
 ### Gaps (Not started)
 
@@ -2498,7 +2498,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 
 ## Glue, layer contact, glitter and stickers (GLU)
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 121 requirements (6 met, 14 partly met, 4 in progress, 92 designed, 5 planned).
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 121 requirements (8 met, 16 partly met, 92 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -3377,34 +3377,34 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: T8 UI tests.
 - Evidence: sticker design §10 (design notes, not in repo). Missing: No code.
 
-**GLU-118 · Duct tape tears along its threads** — *In progress* (owner: duct-tape job) · user
+**GLU-118 · Duct tape tears along its threads** — *Partly met* (owner: duct-tape job) · user
 
 - A torn end of duct tape is nearly straight along the tape width, with a few small steps of about one thread pitch, so it reads as a clean staircase on the x and y axes, not a wavy paper tear.
 - Source: U057, 18 Dec. 'the tape needs better ripping. dukt tape for example rips mostly cleanly along x and y axis because of the internal threads' (U057, third paragraph).
 - Check: Close-up of duct tape ends at zoom 3 and at export scale next to real photos; unit tests that the end offsets are piecewise constant with almost no slope.
-- Evidence: No evidence yet (the job is running).
+- Evidence: Built on 18 Dec. Duct tape tears now use a new end style, "scrim tear" (`app/src/glue/tapeLook.ts`, `scrimEnd`). A torn end is nearly straight (about 1 degree) and steps in whole weft pitches (1.7 mm); 60 seeds in `tapeLook.test.ts` check that ends are piecewise constant on at most +-2 levels with at most 8 risers, every step is 1 or 2 pitches and the mean tilt is under 0.03 rad; 15 percent of duct ends stay the old clean scissors cut. Before and after close-ups at zoom 1 and 3 on white and red cards, six seeds, were looked at next to 11 real photos (`references/28-duct-tape-tears/`). Masking, clear, washi and electrical tape are unchanged: 24 golden profile and spec hashes recorded before the edit still match, and 12 tapes in 5 views (including the auto tape corners) differ by 0 pixels. Missing: the lengthwise rip along the cloth (a ragged edge with a dense fringe of threads) is not built; it needs a second profile axis. Duct tape with an existing seed gets a new look. All numbers are estimated from photos with no ruler (about plus or minus 30 percent).
 - Note: Masking, clear, washi and electrical tape must look exactly as before.
 
-**GLU-119 · Only a few threads poke out of a duct tape tear** — *In progress* (owner: duct-tape job) · user
+**GLU-119 · Only a few threads poke out of a duct tape tear** — *Met* (owner: duct-tape job) · user
 
 - Only a few broken threads stick out of a torn duct tape end (a handful, often two or three neighbours together, 1 to 6 mm long, straight along the tape), not a fuzz on every row.
 - Source: U057, 18 Dec. '...but a few of them can often end up poking out' (U057, third paragraph).
 - Check: Count the poking threads per end in the unit test (under 12% of the rows, at least one on most seeds); look at the close-ups.
-- Evidence: No evidence yet (the job is running).
+- Evidence: Built on 18 Dec (`scrimEnd` in `app/src/glue/tapeLook.ts`): threads sit on the warp row grid in small clusters on a few percent of the rows, 0.5 to 6 mm long and skewed short (median under 3 mm); `tapeLook.test.ts` over 60 seeds checks the poking-thread share is under 12 percent of the rows on every end, at least 85 percent of ends have one, lengths are within 0.5 to 6 mm and the result is deterministic by seed. Looked at in the close-ups. Thread counts per cm come from only a handful of photographed ends (the weakest number).
 
-**GLU-120 · Duct tape shows its cloth threads** — *In progress* (owner: duct-tape job) · user
+**GLU-120 · Duct tape shows its cloth threads** — *Met* (owner: duct-tape job) · user
 
 - The woven cloth under the film of duct tape is visible as texture: warp and weft threads with relief and small brightness differences under the gloss, fading smoothly when zoomed out (no moire).
 - Source: U057, 18 Dec. 'those internal threads also add more texture to that tape' (U057, third paragraph).
 - Check: Close-up screenshots at zoom 3, export scale and 33%, next to real photos.
-- Evidence: No evidence yet (the job is running).
+- Evidence: Built on 18 Dec (`app/src/glue/shaders.ts`, tape shader only): a scrim texture with warp grooves, weft dashes, relief and per-yarn brightness under the gloss, mean-preserving and faded when its pitch is under about 2 pixels, so it does not moire when minified; looked at at zoom 3, export scale and zoom 0.4, 0.7 and 1.0 (zoom 0.22 was shot but not viewed). The scrim reads slightly regular (a bit like ruled paper) at zoom 3; an A/B against a photo at equal magnification was not done.
 
-**GLU-121 · Hot glue looks like real hot glue** — *In progress* (owner: hot-glue job) · user
+**GLU-121 · Hot glue looks like real hot glue** — *Partly met* (owner: hot-glue job) · user
 
 - Hot glue reads as real: a smooth rounded contour with no stair steps, a milky to clear body that lets the paper show through, soft highlights and a thin bright rim (no dark outline), a soft contact shadow, domed blobs with a pointed tail, thin spread film at squeeze-out edges, a few wispy strings, a realistic size in mm.
 - Source: U058, 18 Dec. "the hot glue doesn't look quite right".
 - Check: Before and after close-ups on three seeds and three papers next to real photos; tests of contour smoothness, strings and sizes.
-- Evidence: No evidence yet (the job is running).
+- Evidence: Built on 18 Dec (`app/src/glue/hotGlue.ts`, `hotGlueCodec.ts`, `hotGlueShader.ts`, `hotGlue.test.ts` with 12 tests): the map stores a signed distance (G) and the thickness in mm (B) instead of a coverage mask, so the outline is smooth at any zoom (a test guards that the distance never jumps more than 0.2 mm between neighbouring pixels over 24 seeds); the shader is a lens: refracted backdrop, a faint amber tint where thick, a milky veil, soft highlights, a thin rim bright on the lit side, a soft contact shadow, small bubbles in thick glue, thin strings; no blur. Looked at on four papers at zoom 3.2 and export scale 2, a 6-cell amount and mess matrix, extra seeds, zoom 9 close-ups and the brush stroke; the demo card logged no console errors. Missing: strings are only 3 to 6 mm long because they live inside each piece's texture rect (real strings are 20 to 150 mm); on white printer paper clear glue is nearly invisible at low mess, as in real photos; the glue size follows the layer scale (the demo star is 0.55); there is no pixel comparison of the other glue types against the old build; the owner should review the look.
 - Note: Before: grey puddles with a dark, stair-stepped outline and bubble-like blobs over piece edges (headless render on 18 Dec).
 
 ## Colour adjustments (CLR)
@@ -7338,7 +7338,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 
 ## References, research and explainer (REF)
 
-Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 49 requirements (35 met, 1 in progress, 4 designed, 1 not started, 8 standing rules).
+Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 49 requirements (35 met, 1 partly met, 4 designed, 1 not started, 8 standing rules).
 
 **REF-01 · Research cutting and collect references** — *Met* · user
 
@@ -7698,12 +7698,12 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Check: Burning chapter shows the skill span.
 - Evidence: `docs/explainer/ch-burn.js:190` (skill span data). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
-**REF-49 · Real photos of hot glue and duct tape tears** — *In progress* (owner: hot-glue and duct-tape jobs) · deduced
+**REF-49 · Real photos of hot glue and duct tape tears** — *Partly met* (owner: hot-glue and duct-tape jobs) · deduced
 
 - The reference library has real, openly licensed photos of hot glue (blobs, strings, squeeze-out) and of torn duct tape (ends, threads, the cloth under the film), each marked as a real photo, with notes of what was measured.
 - Source: Deduced from U057 and U058: the references so far had no real photo of hot glue on paper (the glue notes say so) and none of a torn duct tape end.
 - Check: The new reference folders have a manifest and notes; every entry says REAL.
-- Evidence: No evidence yet (the job is running).
+- Evidence: Duct tape: 11 REAL photos (Wikimedia Commons, CC0 and CC BY or CC BY-SA, with source, author and licence) in `references/28-duct-tape-tears/` with a manifest and measured notes. Hot glue: 8 REAL photos (Flickr, CC BY and CC BY-SA) in `references/06b-hot-glue/` with a manifest and notes. Missing: 8 is short of the 10 to 20 asked for (Wikimedia Commons answered HTTP 429, Pexels refused the automated request, Unsplash and Pixabay had almost nothing usable); no photo shows a thin film or squeeze-out along a glued paper edge, strings lying on paper in close-up or glue on coloured card, and the notes say those looks are reasoned. The images are git-ignored, like the other references.
 
 ## Process and non-functional (NFR)
 
