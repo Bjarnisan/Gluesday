@@ -45,7 +45,7 @@ Simple is a user preference that chooses what the panels SHOW. It removes nothin
 
 1. A hidden setting keeps its value and keeps shaping the card. Switching never changes a pixel. The skill ladder (Daycare, Kindergarten, Weekend crafter, Master paper artist, God-like) is never gated: Simple is not tied to any skill name, and Skill is shown in Simple on every piece.
 2. Simple shows the high-impact subset in the same order as All. Simple order = All order minus the hidden rows.
-3. Defaults look good untouched, no blur, default style Cut & Glue, neat on the right. Simple adds no look of its own.
+3. Defaults look good untouched, no blur, default style Cut & Glue, every slider reads like its title (right = more of it). Simple adds no look of its own.
 4. The new switch and the "more settings" chip are cut paper, made from the same tokens as the rest of the UI, and work in all six themes and with Less motion.
 5. Plain words. Targets at least 44 px, text at least 13 px, keyboard complete, screen-reader names on everything new.
 6. The choice is a user preference like the theme. It is never in a card file, an autosave or an undo step. Its stored form has a version field.

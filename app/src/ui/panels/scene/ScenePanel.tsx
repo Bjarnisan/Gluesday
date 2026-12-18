@@ -344,7 +344,7 @@ function LightsSection(props: { scene: SceneState; changed: boolean; sel: string
         <p className="pp-desc sc-uneven" data-level={word}>
           {L.rig ? `Across the card: ±${(props.unevenness * 100).toFixed(1)}% (${word})` : 'Classic lamp: perfectly even across the card'}
         </p>
-        {/* neat on the right: the thumb sits at 1 - the stored unevenness (how far the light may drift across the card) */}
+        {/* the title names the even end: the thumb sits at 1 - the stored unevenness (how far the light may drift across the card), so right = more even */}
         <Slider
           label="Evenness"
           value={1 - r.unevenness}
@@ -603,8 +603,7 @@ function PaperSection(props: { scene: SceneState; changed: boolean }) {
   return (
     <Section title={sectionTitle('Paper', 'paper', props.changed)} id="scene-paper" collapsible className="sc-sec" onReset={() => resetScene('paper')} canReset={props.changed} resetHint="Use the style's paper look again">
       <Slider label="Paper texture" value={tex} min={0} max={2} step={0.05} ends={['Smooth', 'Coarse']} format={(v) => `${textureWord(v)} ${v.toFixed(2)}×`} hint="How strongly every paper shows its fibres and grain (1 = like the real paper)" onChange={(v) => setPaperLook({ paperTexture: v }, 'Paper texture', 'scene:paper:tex')} />
-      {/* messy left, neat right (like Skill): the thumb sits at 1 - handling, the text shows the handling marks */}
-      <Slider label="Handling marks" value={1 - hand} min={0} max={1} step={0.05} ends={['Well-loved', 'Pristine']} format={(v) => `${handlingWord(1 - v)} ${pct(1 - v)}`} valueText={(v) => `${handlingWord(1 - v)}, ${pct(1 - v)}`} hint="Small dents, smudges and slightly lifted corners, as on a card made by hand" onChange={(v) => setPaperLook({ handling: 1 - v }, 'Handling marks', 'scene:paper:hand')} />
+      <Slider label="Handling marks" value={hand} min={0} max={1} step={0.05} ends={['Pristine', 'Well-loved']} format={(v) => `${handlingWord(v)} ${pct(v)}`} valueText={(v) => `${handlingWord(v)}, ${pct(v)}`} hint="Small dents, smudges and slightly lifted corners, as on a card made by hand" onChange={(v) => setPaperLook({ handling: v }, 'Handling marks', 'scene:paper:hand')} />
     </Section>
   );
 }

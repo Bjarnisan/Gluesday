@@ -62,7 +62,7 @@ describe('Style › The card (P23-P26)', () => {
     const h = cardSection(renderToStaticMarkup(<StylePanel />));
     expect(h).toContain('title="Yellowing, fading and wear"');
     expect(h).toContain('title="Crumples and handling creases"');
-    expect(inOrder(h, 'Age', 'New', 'Old', 'Wrinkles', 'Crumpled', 'Flat')).toBe(true);
+    expect(inOrder(h, 'Age', 'New', 'Old', 'Wrinkles', 'Flat', 'Crumpled')).toBe(true);
     expect(h).toMatch(/>Age<\/span><span class="pk-slider-value">\d+%</);
     expect(h).toMatch(/>Wrinkles<\/span><span class="pk-slider-value">\d+%</);
   });

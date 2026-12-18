@@ -230,8 +230,8 @@ const vignette = (c: CaptureSettings, block: BlockKey) => slider(c, block, 'vign
 
 const jpegWord = (blockiness: number) => (blockiness < 0.15 ? 'best' : blockiness < 0.45 ? 'good' : blockiness < 0.75 ? 'low' : 'blocky');
 /**
- * JPEG quality, neat on the right: the slider runs Blocky … Best, so it shows 1 - the stored blockiness (`jpeg`) and
- * writes it back the same way.
+ * JPEG quality: the title names the good end, so the slider runs Blocky … Best (right = more quality). The model stores
+ * the blockiness (`jpeg`), so the slider shows 1 - it and writes it back the same way.
  */
 function jpegQuality(c: CaptureSettings): SliderCtl {
   const s = slider(c, 'camera', 'jpeg', 'JPEG quality', 'Picture compression: low quality shows 8 x 8 blocks and ringing around edges', { ends: ['Blocky', 'Best'], format: (quality) => jpegWord(1 - quality) });

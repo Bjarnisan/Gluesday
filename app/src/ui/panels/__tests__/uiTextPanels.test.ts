@@ -21,7 +21,7 @@ vi.mock('../../../engine/Engine', () => ({ effectiveElevationMm: () => 0, engine
 
 import { GLUE_SHORT, PRINT_MODES, SKILL_STOPS } from '../LookSections';
 import { SKILL_LADDER } from '../../../model/skill';
-import { deg, mm, mmNum, mult, pct, pctFlip, pctFlipText, pctText } from '../format';
+import { deg, mm, mmNum, mult, pct, pctText } from '../format';
 import { lightLabel } from '../scene/LightPad';
 
 type Fs = { readFileSync(p: string, e: 'utf8'): string; readdirSync(p: string, o: { withFileTypes: true }): { name: string; isDirectory(): boolean }[] };
@@ -113,8 +113,6 @@ describe('one number style (P22)', () => {
   it('percent, millimetres, multiples, degrees', () => {
     expect(pct(0.4)).toBe('40%');
     expect(pctText(0.4)).toBe('40 percent');
-    expect(pctFlip(0.25)).toBe('75%');
-    expect(pctFlipText(0.25)).toBe('75 percent');
     expect(mm(3.5)).toBe('3.5 mm');
     expect(mm(12)).toBe('12.0 mm');
     expect(mm(0.15)).toBe('0.15 mm');

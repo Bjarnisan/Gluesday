@@ -17,7 +17,7 @@ import { setCardBackground } from '../ai/assetActions';
 import { UI_THEMES } from '../theme/themes';
 import { Button, ColorSwatch, Select, Slider, CHRISTMAS_SWATCHES } from '../kit';
 import { Section } from './controls';
-import { pct, pctFlip, pctFlipText, pctText } from './format';
+import { pct, pctText } from './format';
 
 const st = () => useStore.getState();
 
@@ -170,7 +170,7 @@ function BackgroundSection(props: { project: Project }) {
       {/* Age is a plain amount (more to the right) */}
       <Slider label="Age" value={bg.paper.aging} min={0} max={1} step={0.01} ends={['New', 'Old']} format={pct} valueText={pctText} hint="Yellowing, fading and wear" onChange={(v) => set((b) => void (b.paper.aging = v), 'Card age', 'aging')} />
       {/* messy left, neat right (like Skill): the thumb sits at 1 - wrinkle, the number shown is the wrinkles */}
-      <Slider label="Wrinkles" value={1 - bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Crumpled', 'Flat']} format={pctFlip} valueText={pctFlipText} hint="Crumples and handling creases" onChange={(v) => set((b) => void (b.paper.wrinkle = 1 - v), 'Card wrinkles', 'wrinkle')} />
+      <Slider label="Wrinkles" value={bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} format={pct} valueText={pctText} hint="Crumples and handling creases" onChange={(v) => set((b) => void (b.paper.wrinkle = v), 'Card wrinkles', 'wrinkle')} />
       <Select<CutToolId | 'clean'>
         label="Card edge"
         value={bg.edge}

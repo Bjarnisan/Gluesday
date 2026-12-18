@@ -297,8 +297,8 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
   wander, grain deflection, laser registration): 1 up to Master, `GOD_LIKE_PHYSICS` = 0.75 at God-like. What a tool's
   edge is stays recognisable: a torn edge still shows fibres, never a vector outline.
 - **UI.** `SKILL_CHIPS` (stop chips with the full name and description as tooltip), `skillLabel` ("Weekend crafter +"
-  between stops) and `formatSkill` ("Weekend crafter · 50"). Like every messy-to-neat control, skill has the neat end
-  on the right.
+  between stops) and `formatSkill` ("Weekend crafter · 50"). Like every slider, skill reads like its title: more
+  skill is on the right.
 
 ---
 
@@ -776,8 +776,11 @@ camera film) and the render-realism waves.
   3080; building the pieces of a full-card photo takes under 400 ms. Respect the compile budget (7.4).
 - **Local only.** No network at runtime except the app's own backend; no external fonts or CDNs.
 - **Defaults are usable untouched**: a new card looks good without changes, with at most a very subtle blur.
-- **Neat on the right**: every messy-to-neat control has the messy end on the left and the neat (skilled) end on the
-  right, and keeps its natural name (Wonkiness stays Wonkiness).
+- **Sliders read like their title**: the right end of every slider means more of what the title names (Wonkiness
+  right = wonkier, Roughness right = rougher, Skill right = more skilled), the thumb sits at the stored amount, and the
+  end labels read low to high of the title. Controls keep their natural names (Wonkiness stays Wonkiness). A title may
+  name the good end (Evenness, JPEG quality), and then right is the good end. The slider button shows the effect it
+  controls (UI-96, UI-97, UI-98; an earlier "neat on the right" rule was withdrawn on 18 Dec).
 - **No gating by skill**: every tool, paper and glue is available at every level ([section 5](#5-the-skill-ladder)).
 - **UI text** is plain, friendly English and names no brands or products (a test checks the Render tab's camera
   names).

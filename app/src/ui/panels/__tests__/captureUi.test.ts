@@ -360,7 +360,7 @@ describe('impact order: the controls that change the picture most come first', (
   });
 });
 
-describe('JPEG quality runs Blocky … Best (neat on the right)', () => {
+describe('JPEG quality runs Blocky … Best (right = more quality, as the title says)', () => {
   const jpegOf = (jpeg: number) => {
     const ctl = listsOf('camera', { camera: { body: 'compact', jpeg } }).L.primary.find((x) => x.id === 'camera.jpeg')!;
     if (ctl.kind !== 'slider') throw new Error('JPEG quality is a slider');
