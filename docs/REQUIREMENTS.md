@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 18 Dec 2026. Totals: 1140 requirements, 185 user and 955 deduced.
+Snapshot: 18 Dec 2026. Totals: 1143 requirements, 187 user and 956 deduced.
 
 ### Status words
 
@@ -50,13 +50,13 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | GLU | 6 | 14 | 4 | 92 | 5 | 0 | 0 | 0 | 121 | 21 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
 | RND | 75 | 30 | 4 | 1 | 20 | 0 | 1 | 3 | 134 | 29 | 105 |
-| TXT | 12 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 15 | 3 | 12 |
+| TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
-| DOC | 40 | 18 | 5 | 173 | 2 | 0 | 0 | 1 | 239 | 29 | 210 |
-| UI | 16 | 8 | 8 | 53 | 0 | 0 | 8 | 2 | 95 | 14 | 81 |
+| DOC | 43 | 20 | 0 | 173 | 2 | 0 | 0 | 1 | 239 | 29 | 210 |
+| UI | 12 | 8 | 10 | 53 | 0 | 0 | 8 | 7 | 98 | 16 | 82 |
 | REF | 35 | 0 | 1 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
 | NFR | 53 | 12 | 0 | 43 | 3 | 1 | 30 | 4 | 146 | 16 | 130 |
-| **Total** | **320** | **155** | **22** | **486** | **81** | **2** | **49** | **25** | **1140** | **185** | **955** |
+| **Total** | **318** | **157** | **19** | **486** | **81** | **2** | **49** | **31** | **1143** | **187** | **956** |
 
 ### Gaps (Not started)
 
@@ -282,6 +282,8 @@ Some requirements changed several times within hours. The latest state wins ever
 - Commit 18d768e: the sliders were flipped and renamed to describe neatness (UI-50).
 - 13:23 (U043): the user prefers the name Wonkiness: keep control names and only flip the direction (UI-49). Commit 91908a1 restored the names, with end labels such as "Ransom note" to "Neat" (UI-51, UI-52). UI-50 is superseded.
 - Build order: every new messy-to-neat control is messy on the left and neat on the right, with a natural name (UI-54); plain amounts with no neat end are not flipped (UI-53).
+- 18 Dec, evening (U064): "I was wrong about the direction for the sliders. They need to match what the title says." The neat-on-the-right rule is withdrawn (UI-48, UI-51 to UI-54 and TXT-14 are superseded by UI-96): the right end of every slider means more of what its title says, so Wonkiness, Roughness, Wrinkles, Mess, Lifted edges and Handling marks read low to high again, and the thumb is no longer at 1 minus the amount. Names are kept (UI-49). The same message asks that the slider button show the effect it controls (UI-97, UI-98).
+- **Now:** right = more of what the title says; the button shows the effect.
 
 ### Default style
 
@@ -1452,7 +1454,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: Deduced from U047 (18 Dec); print-adjust brief Part 2 Skill; laser design §3, §4: Skill for a machine is set-up quality; intent sliders stay separate.
 - Check: Mixer channel mapping review.
 - Evidence: laser design §3-§4 (design notes, not in repo); print-adjust brief Part 2 Skill (design notes, not in repo). Missing: Laser set-up skill, Scorch slider, Die wear.
-- Note: Neat-right rule: check that Scorch/Die wear direction and naming follow U042/U043.
+- Note: Slider direction: check that the Scorch/Die wear sliders have more wear on the right (U064, UI-96).
 
 **CUT-152 · Laser artefacts never grow with skill** — *Designed* (owner: build order: L4, print-adjust design) · deduced
 
@@ -2180,8 +2182,8 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - A 'Handling marks' amount (0-1) adds wear: sheet bow ±1.5-3 %, dye-lot shifts ±2 % (±0.5 % within a layer), dust, rubbed spots +1-3 %, ink chips, ink drift ±1-4 %, scratches and fingerprints on glossy and foil, and dents, varying ±3-6 % between pieces.
 - Source: Deduced from paper design plan §1B; paper design synth (design/ synth_d_imperfections); work log 4 §5; work log 8 §3: Serves U002 ('imperfections of the paper') and U001 (hand-crafted look).
 - Check: Per-effect unit tests; visual check at 0, 0.5, 1.
-- Evidence: `app/src/render/imperfections.ts:52-133` (dust, scratches, fingerprints, dents, rubbed spots, ink chips, ink drift, bow, bend, dye lot); `app/src/model/papers.ts:229-261` (PAPER_IMPERFECTIONS per paper); `app/src/ui/panels/scene/ScenePanel.tsx:562` (Well-loved <-> Pristine, neat on the right); `sceneOps.ts:328-333`; tests `render/__tests__/imperfections.test.ts` 'dye lot: luma within +-6 %, mean 1 +- 0.3 % over 1000 sheets' and 'pieces of one sheet share the dye lot (within +-0.5 %)'.
-- Note: In the Render tab it is labelled with neat on the right (U042). Also recorded as: "Handling marks are a card-wide control ('Handling marks', Well-loved to Pristine)." Per-effect amounts are not re-measured against every band; the 'bow +-1.5-3 %' wording is unclear (code clamps the edge slope at 0.035).
+- Evidence: `app/src/render/imperfections.ts:52-133` (dust, scratches, fingerprints, dents, rubbed spots, ink chips, ink drift, bow, bend, dye lot); `app/src/model/papers.ts:229-261` (PAPER_IMPERFECTIONS per paper); `app/src/ui/panels/scene/ScenePanel.tsx:562` (Pristine <-> Well-loved after U064; was neat on the right); `sceneOps.ts:328-333`; tests `render/__tests__/imperfections.test.ts` 'dye lot: luma within +-6 %, mean 1 +- 0.3 % over 1000 sheets' and 'pieces of one sheet share the dye lot (within +-0.5 %)'.
+- Note: In the Render tab it was labelled with neat on the right (U042); U064 turned it so that more handling is on the right (UI-96). Also recorded as: "Handling marks are a card-wide control ('Handling marks', Well-loved to Pristine)." Per-effect amounts are not re-measured against every band; the 'bow +-1.5-3 %' wording is unclear (code clamps the edge slope at 0.035).
 
 **PAP-15 · Handling marks at 0 exactly off** — *Met* · deduced
 
@@ -4636,7 +4638,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 
 ## Lettering (TXT)
 
-Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 15 requirements (12 met, 3 partly met).
+Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 15 requirements (11 met, 3 partly met, 1 superseded).
 
 **TXT-01 · Six to twelve cut-out fonts** — *Met* · user
 
@@ -4732,19 +4734,16 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Evidence: `app/src/model/styles.ts:413-420` (`letteringPalette`: colours with contrast at least 3 first, then at least 2) feeds new lettering (`app/src/model/factory.ts:274-275`). `app/src/model/__tests__/styleDefaults.test.ts:351-373` asserts the exact three colours of all 11 styles and that every one has contrast of at least 2 against that style's card (and that every 3+ colour comes first); `:375-399` checks new lettering takes them and follows a style switch in every pair. Committed in 0f93b40; vitest run: styleDefaults.test.ts passes.
 - Note: Checked 18 Dec: Lettering made before this change keeps its old colours on a style switch (accepted, no backward compatibility).
 
-**TXT-14 · Text Wonkiness neat on the right** — *Met* · user
-
-- The text Wonkiness slider is flipped so that neat is on the right.
-- Source: U042, 18 Dec.
-- Check: Dragging the lettering Wonkiness control to the right makes the text neater.
-- Evidence: `app/src/ui/panels/KindProps.tsx:229` (Wonkiness slider value 1 - jitter, ends 'Ransom note' -> 'Neat'); commit 91908a1 'Keep the slider names (Wonkiness etc.), only flip the direction'.
-
 **TXT-15 · Copied words re-cut every letter** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
 - Copying a word re-cuts every letter with its own new wobble, jitter (rotation, baseline, size) and edge while keeping each letter's face, colour and case.
 - Source: Deduced from U019 (18 Dec); UI motion design §2.4, gate G-C6: Lettering copies are re-cut per letter.
 - Check: G-C6: every letter differs, every face the same.
 - Evidence: `app/src/ui/panels/layerOps.ts:31-36` (a copy gets a fresh seed and cut seed, so it is re-cut); UI motion design (design notes, not in repo): gate G-C6, separate design and defect seeds. Missing: A fresh seed may also change ransom faces and random colours; keeping face, colour and case needs the design/defect seed split.
+
+### Superseded in TXT
+
+- **TXT-14 · Text Wonkiness neat on the right** (user) — superseded by UI-96. Was: The text Wonkiness slider is flipped so that neat is on the right. Source: U042, 18 Dec. Note: Withdrawn by U064 (18 Dec): the owner was wrong about the direction; a slider must match what its title says (right = more of it). See UI-96.
 
 ## AI (AI)
 
@@ -4872,7 +4871,7 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 
 ## Document and editing (DOC)
 
-Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 239 requirements (40 met, 18 partly met, 5 in progress, 173 designed, 2 planned, 1 superseded).
+Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 239 requirements (43 met, 20 partly met, 173 designed, 2 planned, 1 superseded).
 
 **DOC-001 · Layers** — *Met* · user
 
@@ -6425,42 +6424,42 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - **DOC-097 · Refuse moves likely to tear** (deduced) — superseded by DOC-096. Was: Moving, rotating or flipping a stuck piece is refused with a message when more than 60 % of its bonded area would tear through; delete, replace, reglue and restack stay allowed. Source: mark design §2.9 refusal; mark design open questions Q8.
 
-**DOC-207 · Side handles change width or height** — *In progress* (owner: edge-handles job) · user
+**DOC-207 · Side handles change width or height** — *Met* · user
 
 - Small squares sit at the middle of each side of the selection frame, next to the corner squares. Dragging one changes only that dimension: width for the left and right ones, height for the top and bottom ones, and the opposite side stays where it is.
 - Source: U057, 18 Dec. 'I want to be able to adjust width and height of selected options. you need to add sques along the sides of the selection rectangle' (U057, first paragraph; "options" read as objects, "sques" as squares).
 - Check: Drag a side handle of a piece in the running app: only that dimension changes and the opposite side does not move, also for a rotated piece.
-- Evidence: No evidence yet (the job is running).
+- Evidence: `app/src/ui/viewport/stretch.ts` (edge-drag maths, chip placement, cursors), `Overlay.tsx` (four side chips), `Viewport.tsx` (the gesture); tests `ui/viewport/__tests__/stretch.test.ts` (29) and `frame.test.ts` (stretched frame, box and hit test through the real builder). Checked 18 Dec in a headless Edge run with real mouse drags at 1440x900 and 1024x700 (screenshots looked at: handles unclipped, readout "45 x 21 mm", stretched star); tsc clean; vitest of ui/engine/build/project/render passes (664 tests, 43 files); project round trip, crash and screens scripts pass.
 
-**DOC-208 · Side handle drag: modifiers, cancel, undo** — *In progress* (owner: edge-handles job) · deduced
+**DOC-208 · Side handle drag: modifiers, cancel, undo** — *Met* · deduced
 
 - While dragging a side handle: Shift keeps the proportions, Alt stretches from the centre, Escape puts everything back, the whole drag is one undo step, and a small readout shows the size in mm. The handles are hidden for locked pieces and on a side shorter than about 44 screen pixels, so they never sit on a corner handle.
 - Source: Deduced from U057; the corner handles and the move drag already behave this way.
 - Check: Headless drag checks for Shift, Alt, Escape and Ctrl+Z; screenshots at 1440x900 and 1024x700.
-- Evidence: No evidence yet (the job is running).
+- Evidence: Shift keeps proportions, Alt stretches about the centre, Escape cancels, the drag is one undo step labelled "Stretch", a mm readout follows the drag; chips hide for locked pieces and on a side under 44 screen px. `stretch.test.ts`, `Viewport.tsx`. Checked 18 Dec in a headless Edge run with real mouse drags at 1440x900 and 1024x700 (screenshots looked at: handles unclipped, readout "45 x 21 mm", stretched star); tsc clean; vitest of ui/engine/build/project/render passes (664 tests, 43 files); project round trip, crash and screens scripts pass.
 
-**DOC-209 · Stretched pieces stay sharp; old cards unchanged** — *In progress* (owner: edge-handles job) · deduced
+**DOC-209 · Stretched pieces stay sharp; old cards unchanged** — *Partly met* (owner: stretch polish (later)) · deduced
 
 - A piece can have a different width and height (an optional "aspect" next to its scale). It is drawn sharp when stretched (the build resolution follows the larger side), cut features are distorted as little as possible, it saves and loads with the card, and a card without aspect looks and loads exactly as before.
 - Source: Deduced from U057: a handle that stretches needs a model that can hold the stretch.
 - Check: Unit tests for the matrix, the build buckets and the save/load round trip; the existing render goldens do not change.
-- Evidence: No evidence yet (the job is running).
-- Note: The file format keeps its version number and migration seam (the no-backward-compatibility rule).
+- Evidence: Optional `Transform.aspect` (`app/src/model/types.ts`), `engine/layerGeometry.ts` (limits 0.05..20, `layerScaleXY`), `Engine.ts` layer matrix, `build/builder.ts` (builds at scale x aspect), `Renderer.ts` (stretched-only path; the unstretched path is the old code), `project/zip.ts` (kept on load only when finite and not 1). Tests in `layerGeometry.test.ts`, `builder.test.ts`, `zip.test.ts`. A 3x stretched star at 1:1 is as crisp as an unstretched one. Missing: no byte-for-byte pixel diff of an unstretched card against the build before the change (the indirect evidence is the pinned goldens, bit-exact matrix tests and the render gates passing); cut features (margin, rim, wobble) across the squeezed axis shrink at large stretches (a 2 mm margin becomes about 0.67 mm at 3x), so the outline is not what a hand cut of that size would be; glue dots and strokes stretch with the layer; shadow reach on a stretched piece uses an approximation; above about 10x on a large photo it is untested.
+- Note: The file format keeps its version number and migration seam (the no-backward-compatibility rule). Mild stretches up to about 1.5x are hardly noticeable.
 
-**DOC-210 · Width and Height fields in millimetres** — *In progress* (owner: edge-handles job) · deduced
+**DOC-210 · Width and Height fields in millimetres** — *Met* · deduced
 
 - A selected picture, letter or shape shows Width and Height in mm next to Scale, with a "keep proportions" switch (on by default). Typing a size gives exactly what the handles would.
 - Source: Deduced from U057: the handles need a number to check them against, and people type exact sizes.
 - Check: Type a width with keep proportions on and off: the piece and the handles agree.
-- Evidence: No evidence yet (the job is running).
+- Evidence: `app/src/ui/panels/PropertiesPanel.tsx` (SizeFields: Width, Height in mm, Keep proportions), `KindProps.tsx` (shape W/H and image width and dpi include aspect), `LayerThumb.tsx` and `LayersPanel.tsx` (rows follow the stretch); typing both sizes within 1.2 s is one "Resize" undo step. The Keep proportions state is a session preference, not saved in the card. Checked 18 Dec in a headless Edge run with real mouse drags at 1440x900 and 1024x700 (screenshots looked at: handles unclipped, readout "45 x 21 mm", stretched star); tsc clean; vitest of ui/engine/build/project/render passes (664 tests, 43 files); project round trip, crash and screens scripts pass.
 - Note: High impact, so it sits near the top of the section (UI-73).
 
-**DOC-211 · Side handles for several pieces and for tape** — *In progress* (owner: edge-handles job) · deduced
+**DOC-211 · Side handles for several pieces and for tape** — *Partly met* (owner: stretch polish (later)) · deduced
 
 - With several pieces selected the side handles stretch the whole group: every piece moves to its place and is stretched by the same factors (a rotated piece is approximated without shear). Tape strips change length with the left and right handles and width with the top and bottom ones. Glue smears have no side handles.
 - Source: Deduced from U057 ("selected options" is plural).
 - Check: Headless check with two pieces and with a tape strip.
-- Evidence: No evidence yet (the job is running).
+- Evidence: Several pieces: the whole selection stretches from the anchored edge (`stretch.ts`, `Viewport.tsx`); tape strips change length and width with the side chips; glue smears get no side chips. Missing: a rotated piece in a stretched group is approximated without shear (the union's anchored edge can drift about 3 px); on a thin tape strip the end chips hide below 44 screen px at small zoom (the corner chips still work); the glue lane decides whether glue dots counter-scale. Checked 18 Dec in a headless Edge run with real mouse drags at 1440x900 and 1024x700 (screenshots looked at: handles unclipped, readout "45 x 21 mm", stretched star); tsc clean; vitest of ui/engine/build/project/render passes (664 tests, 43 files); project round trip, crash and screens scripts pass.
 - Note: The approximation for rotated pieces inside a group is documented by the job.
 
 **DOC-212 · Group layers** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · user
@@ -6661,7 +6660,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 95 requirements (16 met, 8 partly met, 8 in progress, 53 designed, 8 standing rules, 2 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 98 requirements (12 met, 8 partly met, 10 in progress, 53 designed, 8 standing rules, 7 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -7000,51 +6999,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Cold launch screenshot shows the warm-up indicator.
 - Evidence: `app/src/ui/viewport/EngineStatus.tsx:3,85-104` (warm-up overlay).
 
-**UI-48 · Neat end on the right** — *Met* · user
-
-- Every control that runs from messy to neat puts the neat end on the right (or at the top of a vertical fader).
-- Source: U042, 18 Dec. 'same applies to everything else'. It matches the skill slider (low left, high right). Plain amounts with no neat end keep 'more = right'.
-- Check: An audit of all messy-to-neat controls (edge roughness, wrinkles, glue mess, lifted edges, handling marks, mixer faders, new controls) finds neat on the right.
-- Evidence: `app/src/ui/panels/LookSections.tsx:84-86` (flipFmt/flipText), :162-173, :245, :273-297; `app/src/ui/panels/KindProps.tsx:229`; `app/src/ui/panels/scene/ScenePanel.tsx:563`; commits 18d768e, 91908a1.
-
 **UI-49 · Keep control names when flipping** — *Met* · user
 
 - Keep each control's own name (e.g. Wonkiness) and only flip its direction; do not rename controls to 'Neatness' and similar.
 - Source: U043, 18 Dec (also: standing-rules note neat-on-the-right). 'I preferred the name wonkeyness'. The shown number is still the amount the name describes; end labels show the direction.
 - Check: Controls are labelled Wonkiness, Roughness, Wrinkles, Mess, Lifted edges, Handling marks, with neat on the right.
 - Evidence: commit 91908a1 (keep slider names, flip direction); `app/src/ui/panels/KindProps.tsx:229` (Wonkiness keeps its name).
-- Note: Reverses the developer's renaming, not an earlier user request. Replaces: UI-50 (Flipped sliders renamed to neatness).
-
-**UI-51 · Messy-to-neat end labels** — *Met* · deduced
-
-- Messy-to-neat sliders keep their names and show end labels with neat on the right: Wonkiness 'Ransom note'/'Neat', Roughness 'Ragged'/'Clean', Wrinkles 'Crumpled'/'Flat', Mess 'Messy'/'Neat', Lifted edges 'Curling up'/'Flat', Handling marks 'Well-loved'/'Pristine'.
-- Source: Deduced from work log 8 §3 (commit 91908a1): Implements U042 and U043 with concrete end labels.
-- Check: Screenshot of each slider; ends as listed.
-- Evidence: `app/src/ui/panels/LookSections.tsx:162-173` Roughness 'Ragged'/'Clean', :245 Wrinkles 'Crumpled'/'Flat', :273-284 Mess 'Messy'/'Neat', :286-297 Lifted edges 'Curling up'/'Flat'; `app/src/ui/panels/KindProps.tsx:229` Wonkiness 'Ransom note'/'Neat'; `app/src/ui/panels/scene/ScenePanel.tsx:563` Handling marks 'Well-loved'/'Pristine'.
-- Note: Replaces: Renamed sliders of commit 18d768e.
-
-**UI-52 · Flipped thumb shows the named amount** — *Met* · deduced
-
-- For every messy-to-neat control whose model stores the messy amount, the thumb sits at 1 − amount, the end labels show the direction (e.g. Ransom note → Neat), and the number and spoken value are still the amount the control's name describes.
-- Source: Deduced from U042 (18 Dec); U043 (18 Dec); build order: build_plan D4; build order: integration context CORRECTION; work log 8 §3; standing-rules note neat-on-the-right; standing-rules note neat-on-the-right: Implements 'neat on the right' while keeping the user's preferred names (Wonkiness etc.).
-- Check: Wonkiness at amount 0.2: thumb at 80 % of the track, readout '0.2' (or 20 %).
-- Evidence: `app/src/ui/panels/LookSections.tsx:84-86` (flipFmt/flipText: thumb at 1 - amount, number shows the amount).
-- Note: flipFmt/flipText pattern in `LookSections.tsx` (commit 91908a1). Also recorded as: "Messy-to-neat sliders put the thumb at 1 − amount, show the direction with end labels (e.g. 'Ransom note' to 'Neat'), and display the amount the control's name describes; plain amounts with no neat end (Age, Paper texture, glue Amount, Reflections) keep 'more = right'." Replaces: build-order decisions 13 first wording: rename to 'Neatness' etc.
-
-**UI-53 · Plain amounts are not flipped** — *Met* · deduced
-
-- Plain amounts with no neat end (Age, Paper texture, Amount, Wear, Glow, Reflections, Colour bleed, Tracking, Scan lines, Phosphor mask, Room light) are not flipped.
-- Source: Deduced from U042 (18 Dec); build order: build_plan D4; build order: wave-1 capture-B brief amendment 4: The rule applies only to careless↔careful scales.
-- Check: These sliders keep 'more' on the right.
-- Evidence: `app/src/ui/panels/LookSections.tsx:246` (Age), :270 (Amount); `app/src/ui/panels/scene/ScenePanel.tsx:427` (Reflections) are not flipped.
-
-**UI-54 · New controls follow neat-on-the-right** — *Standing rule* · deduced
-
-- Every new control in every later design (skill mixer faders, Tidiness, glitter spread, scrap amount, delete roughness, adjustment sliders, capture sliders) follows messy-left/neat-right and keeps a natural, playful name.
-- Source: Deduced from U042 (18 Dec); U043 (18 Dec); build order: integration context ADDED RULE; build order: build_plan D4: The user said 'same applies to everything else'.
-- Check: Review each new slider: neat end right/top; not renamed to 'Neatness'.
-- Evidence: build plan (design notes, not in repo) D4 and §5 (every later design follows D4).
-- Note: Checked by the ui-mixer labels test (W3) and the developer's per-wave review.
+- Note: Reverses the developer's renaming, not an earlier user request. Replaces: UI-50 (Flipped sliders renamed to neatness). U064 (18 Dec) withdrew only the direction half of this rule: names are still kept; the direction now follows the title (UI-96).
 
 **UI-55 · Skill faders low-left to high-right** — *Standing rule* · deduced
 
@@ -7052,15 +7013,15 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: Deduced from U014 (18 Dec); U042 (18 Dec); build order: build_plan D4: Consistent direction with the master Skill slider.
 - Check: `labels.test.ts` checks every mixer fader's ends run low → high skill.
 - Evidence: build plan (design notes, not in repo) D4 (skill-type faders store skill, no flip).
-- Note: Enforced in the ui-mixer role (W3) and its labels test.
+- Note: Enforced in the ui-mixer role (W3) and its labels test. U064: titles of skill faders name the skill (for example "Cutting skill") so that right = more still matches the title (UI-96).
 
 **UI-56 · Skill faders read 'up = more skilled'** — *Standing rule* · deduced
 
 - Every skill fader reads 'up = more skilled', no fader is labelled with a bare quantity noun, and no two visible sliders share a noun with opposite directions.
-- Source: Deduced from contact design §6.2 labels (CR-07, CR-18); contact design §11.4 M10: Serves U042 (neat on the right/top) and U014.
+- Source: Deduced from contact design §6.2 labels (CR-07, CR-18); contact design §11.4 M10: Serves U014 (U042's neat-on-the-right direction was withdrawn by U064).
 - Check: Gate M10 label scan (`labels.test.ts`) over StylePanel and LookSections.
 - Evidence: build plan (design notes, not in repo) D4; `ui/__tests__/labels.test.ts` planned in W3.
-- Note: Test not written yet.
+- Note: Test not written yet. U064: the "up = more skilled" reading stays; it is the skill case of UI-96.
 
 **UI-58 · Gluing fader end labels** — *Designed* (owner: build order: ui-mixer, W3) · deduced
 
@@ -7073,7 +7034,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 **UI-59 · Per-piece glue section labels** — *Designed* (owner: build order: ui-mixer, W3) · deduced
 
 - The per-piece Glue section shows 'Glue used: A dab ↔ Lots', 'Pressed: Lightly ↔ Firmly' and 'Spread: Blotchy ↔ Even' (tape: 'Rubbed down'); Pressed and Spread are hidden for loose pieces, foam pads and hot glue.
-- Source: Deduced from contact design §6.4; contact design §6.6: Serves U014 per piece and U042 (neat on the right).
+- Source: Deduced from contact design §6.4; contact design §6.6: Serves U014 per piece (U042's neat-on-the-right direction was withdrawn by U064).
 - Check: LookSections screenshot and label test.
 - Evidence: contact design (design notes, not in repo) (ui-mixer brief). Missing: Not built.
 
@@ -7196,6 +7157,11 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 
 - **UI-50 · Flipped sliders renamed to neatness** (deduced) — superseded by UI-49. Was: Flipped messy-to-neat sliders get new names describing neatness. Source: work log 8 §3 (commit 18d768e). Note: Superseded by U043 ('I prefered the name wonkeyness'): names kept, only direction flipped (commit 91908a1).
 - **UI-57 · Gluing fader 'Gloopy or dry'** (deduced) — superseded by UI-58. Was: The Gluing fader runs 'Gloopy or dry' (left/bottom) to 'Just right' (right/top) and Pressing 'Patted on' to 'Pressed flat'. Source: contact design §6.2 labels; contact design open questions O24.
+- **UI-48 · Neat end on the right** (user) — superseded by UI-96. Was: Every control that runs from messy to neat puts the neat end on the right (or at the top of a vertical fader). Source: U042, 18 Dec. 'same applies to everything else'. It matches the skill slider (low left, high right). Plain amounts with no neat end keep 'more = right'. Note: Withdrawn by U064 (18 Dec): the owner was wrong about the direction; a slider must match what its title says (right = more of it). See UI-96.
+- **UI-51 · Messy-to-neat end labels** (deduced) — superseded by UI-96. Was: Messy-to-neat sliders keep their names and show end labels with neat on the right: Wonkiness 'Ransom note'/'Neat', Roughness 'Ragged'/'Clean', Wrinkles 'Crumpled'/'Flat', Mess 'Messy'/'Neat', Lifted edges 'Curling up'/'Flat', Handling marks 'Well-loved'/'Pristine'. Source: Deduced from work log 8 §3 (commit 91908a1): Implements U042 and U043 with concrete end labels. Note: Withdrawn by U064: the end labels now read low to high of the title (Roughness Clean/Ragged, Wonkiness Neat/Ransom note, Wrinkles Flat/Crumpled, Mess Neat/Messy, Lifted edges Flat/Curling up, Handling marks Pristine/Well-loved).
+- **UI-52 · Flipped thumb shows the named amount** (deduced) — superseded by UI-96. Was: For every messy-to-neat control whose model stores the messy amount, the thumb sits at 1 − amount, the end labels show the direction (e.g. Ransom note → Neat), and the number and spoken value are still the amount the control's name describes. Source: Deduced from U042 (18 Dec); U043 (18 Dec); build order: build_plan D4; build order: integration context CORRECTION; work log 8 §3; standing-rules note neat-on-the-right; standing-rules note neat-on-the-right: Implements 'neat on the right' while keeping the user's preferred names (Wonkiness etc.). Note: Withdrawn by U064: the thumb sits at the stored amount again (no 1 minus amount), so the thumb, the number and the spoken value agree.
+- **UI-53 · Plain amounts are not flipped** (deduced) — superseded by UI-96. Was: Plain amounts with no neat end (Age, Paper texture, Amount, Wear, Glow, Reflections, Colour bleed, Tracking, Scan lines, Phosphor mask, Room light) are not flipped. Source: Deduced from U042 (18 Dec); build order: build_plan D4; build order: wave-1 capture-B brief amendment 4: The rule applies only to careless↔careful scales. Note: No longer needed: every slider now has more on the right, flipped or not.
+- **UI-54 · New controls follow neat-on-the-right** (deduced) — superseded by UI-96. Was: Every new control in every later design (skill mixer faders, Tidiness, glitter spread, scrap amount, delete roughness, adjustment sliders, capture sliders) follows messy-left/neat-right and keeps a natural, playful name. Source: Deduced from U042 (18 Dec); U043 (18 Dec); build order: integration context ADDED RULE; build order: build_plan D4: The user said 'same applies to everything else'. Note: Replaced by the new standing rule in UI-96: every new control has the right end mean more of what its title says.
 
 **UI-75 · Mouse-wheel zoom glides and is not abrupt** — *Met* (owner: none) · user
 
@@ -7346,6 +7312,27 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: U063, 18 Dec. "the side bars also need to be clearly on a different level from the rest of the background so they are visually seperated".
 - Check: Headless screenshots in all six app looks at 1440x900 and 1024x700 (looked at); a measured luminance or shadow step along the bar edge; reduced-motion and contrast checks; every existing UI test still passes.
 - Evidence: No evidence yet (the design job is running).
+
+**UI-96 · A slider's right end means more of what its title says** — *In progress* · user
+
+- Every slider runs from less to more of what its title names: the thumb sits at the stored amount (no 1 minus amount), the number and the spoken value are that same amount, and the end labels read low to high of the title. Wonkiness: Neat to Ransom note; Roughness: Clean to Ragged; Wrinkles: Flat to Crumpled; Mess: Neat to Messy; Lifted edges: Flat to Curling up; Handling marks: Pristine to Well-loved; Age: New to Old. Skill-type sliders already agree (more skill to the right) and their titles name the skill. Names stay (Wonkiness and so on). Every new control follows the rule.
+- Source: U064, 18 Dec. "I was wrong about the direction for the sliders. They need to match what the title says." This withdraws the neat-on-the-right rule of U042 (UI-48, UI-51 to UI-54, TXT-14, now superseded); U043 (keep the names) still stands.
+- Check: A test over every slider in the app (the audit scraper plus a source scan for flipped values) finds no `1 -` value or flip formatter and end labels in low-to-high order; dragging each slider to the right raises the stored amount; screenshots of Roughness, Wonkiness, Wrinkles, Mess, Lifted edges and Handling marks.
+- Evidence: No evidence yet (the slider job is being designed).
+
+**UI-97 · The slider button shows the effect it controls** — *In progress* · user
+
+- The slider's button (the thumb or knob) is itself changed by the setting as it moves, live: a Wonkiness button tilts and jitters more, a Roughness button gets a more ragged edge, a Wrinkles button crumples, a Mess button smears glue, a Lifted edges button curls, a Blur button blurs, a Warmth or colour button takes the colour, an Age button yellows, a Shadow button casts a longer shadow, and so on. It never changes the button's hit box (44 px target), the layout, or the keyboard focus ring.
+- Source: U064, 18 Dec. "It would also be great if the effect the slider controls is applied to the slider button itself as it's moved."
+- Check: Screenshots of the button at minimum, middle and maximum for every slider (the three differ measurably); the effect follows the pointer on every frame without layout work; Less motion setting respected; works in all six app looks and at every App look (wobble) level.
+- Evidence: No evidence yet (the slider job is being designed).
+
+**UI-98 · Every slider has a button effect or a stated reason for none** — *Standing rule* · deduced
+
+- Each slider is registered with the effect its button shows, or with a one-line reason that none fits (for example a slider whose value has no visible meaning). A test fails when a slider has neither, so new sliders cannot skip it.
+- Source: Deduced from U064 (18 Dec): "the effect the slider controls is applied to the slider button itself".
+- Check: A registry test lists every Slider id and its effect or reason; a new slider without one fails the test.
+- Evidence: No evidence yet.
 
 ## References, research and explainer (REF)
 
@@ -9172,7 +9159,7 @@ Carried by: CUT-013, CUT-018, CUT-075.
 
 > the wonkiness scale for the text should also be flipped so neat is on the right. same applies to everything else
 
-Carried by: TXT-14, UI-48.
+Carried by: TXT-14, UI-48. Direction half withdrawn by U064 (superseded by UI-96).
 
 ### U043 · 18 Dec 2026, 13:23 UTC · sent while work was running
 
@@ -9313,3 +9300,9 @@ Carried by: RND-133, RND-134.
 > the side bars also need to be clearly on a different level from the rest of the background so they are visually seperated
 
 Carried by: UI-95 (and UI-94).
+
+### U064 · 18 Dec 2026, evening (time not recorded) · sent while work was running
+
+> also, I was wrong about the direction for the sliders. They need to match what the title says. It would also be great if the effect the slider controls is applied to the slider button itself as it's moved
+
+Carried by: UI-96, UI-97, UI-98.
