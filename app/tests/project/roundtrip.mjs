@@ -14,9 +14,11 @@
  * Exit code 1 on any failure.
  */
 import { chromium } from 'playwright-core';
-import { mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const headed = args.includes('--headed');
@@ -25,7 +27,9 @@ const SHOTS = shotsIdx >= 0 ? args[shotsIdx + 1] : null;
 // --app: run inside the full app (http://localhost:5173/); default: the project test bench page,
 // which only loads the project/IO modules (robust while other areas are mid-edit).
 const BASE = args.includes('--app') ? 'http://localhost:5173/' : 'http://localhost:5173/tests/project/index.html';
-const TMP = join(tmpdir(), `xmascard-rt-${Date.now()}`);
+const TMP = join(tmpdir(), `gluesday-rt-${Date.now()}`);
+// where the local backend keeps saved cards (default CCC_PROJECTS_DIR)
+const PROJECTS_DIR = process.env.CCC_PROJECTS_DIR || join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'projects');
 mkdirSync(TMP, { recursive: true });
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
@@ -181,6 +185,18 @@ function sameProject(a, b, ignore = []) {
   return strip(a) === strip(b);
 }
 
+/**
+ * A saved card file rewritten the way Gluesday wrote it before the rename (project.json format
+ * 'xmascard'), with `name` (and optionally `format`) overridden. Returns a Buffer.
+ */
+function legacyZip(bytes, { name, format = 'xmascard' }) {
+  const files = unzipSync(new Uint8Array(bytes));
+  const pj = JSON.parse(strFromU8(files['project.json']));
+  Object.assign(pj, { format, name });
+  files['project.json'] = strToU8(JSON.stringify(pj));
+  return Buffer.from(zipSync(files));
+}
+
 function diffHint(a, b) {
   const sa = canon(a);
   const sb = canon(b);
@@ -234,9 +250,11 @@ try {
   const fname = download.suggestedFilename();
   const saved = join(TMP, fname);
   await download.saveAs(saved);
-  check(fname === 'Roundtrip test.xmascard', `download named "${fname}"`);
+  check(fname === 'Roundtrip test.gluesday', `download named "${fname}"`);
   const fileBytes = readFileSync(saved);
   check(fileBytes[0] === 0x50 && fileBytes[1] === 0x4b, `downloaded file is a zip (${fileBytes.length} bytes)`);
+  const savedJson = JSON.parse(strFromU8(unzipSync(new Uint8Array(fileBytes))['project.json']));
+  check(savedJson.format === 'gluesday', `project.json format is "${savedJson.format}"`);
   // start from a different, empty project; then open through the UI
   await page.evaluate(() => {
     const { store, factory, assets } = window.__t;
@@ -255,6 +273,48 @@ try {
   check(JSON.stringify(before2.digests) === JSON.stringify(after2.digests), 'asset bytes identical after download + open file');
   check((await page.$('.pp-open')) === null, 'open dialog closed after opening');
 
+  // ---------------------------------------------------------------- 2b
+  console.log('2b. older .xmascard files (from before the rename) still open');
+  // the same card as an old file: format 'xmascard', never named (old default name 'Christmas card')
+  const legacyBytes = legacyZip(fileBytes, { name: 'Christmas card' });
+  const legacyPath = join(TMP, 'Legacy family.xmascard');
+  writeFileSync(legacyPath, legacyBytes);
+  await page.evaluate(() => {
+    const { store, factory, assets } = window.__t;
+    assets.clearAssets();
+    store.useStore.getState().setProject(factory.createProject({ name: 'Other' }));
+    store.useStore.getState().openDialog('open-project');
+  });
+  await page.waitForSelector('.pp-open', { timeout: 30000 });
+  const [chooser2] = await Promise.all([page.waitForEvent('filechooser', { timeout: 30000 }), page.click('.pp-open-bar button:has-text("Open file")')]);
+  const accept = (await chooser2.element().getAttribute('accept')) ?? '';
+  check(/\.gluesday/.test(accept) && /\.xmascard/.test(accept), `file picker accepts .gluesday and .xmascard ("${accept}")`);
+  await chooser2.setFiles(legacyPath);
+  await page.waitForFunction(() => window.__t.store.useStore.getState().project.name === 'Legacy family', null, { timeout: 60000 }).catch(() => {});
+  const after2b = await snapshot();
+  check(after2b.project.name === 'Legacy family', `old default name replaced by the file name ("${after2b.project.name}")`);
+  check(after2b.project.format === 'gluesday', `opened as format "${after2b.project.format}"`);
+  check(sameProject(before2.project, after2b.project, ['name']), 'old .xmascard opens with identical content', diffHint({ ...before2.project, name: 0 }, { ...after2b.project, name: 0 }));
+  check(JSON.stringify(before2.digests) === JSON.stringify(after2b.digests), 'asset bytes identical from the .xmascard');
+  // drag & drop of an old file anywhere on the page
+  const dropped = await page.evaluate(async (b64) => {
+    const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([bin], 'Dropped old card.xmascard', { type: '' }));
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    const t0 = Date.now();
+    while (Date.now() - t0 < 30000 && window.__t.store.useStore.getState().project.name !== 'Dropped old card') await new Promise((r) => setTimeout(r, 100));
+    return window.__t.store.useStore.getState().project.name;
+  }, legacyBytes.toString('base64'));
+  check(dropped === 'Dropped old card', `dropped .xmascard opens ("${dropped}")`);
+  // the new default name is also replaced by the file name
+  const renamed = await page.evaluate(async (b64) => {
+    const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const p = await window.__t.io.openProjectBytes(bin, { savedName: null, fileName: 'Fresh one.gluesday' });
+    return p.name;
+  }, legacyZip(fileBytes, { name: 'My card', format: 'gluesday' }).toString('base64'));
+  check(renamed === 'Fresh one', `new default name "My card" replaced by the file name ("${renamed}")`);
+
   // ---------------------------------------------------------------- 3
   console.log('3. backend save / list / load / delete');
   const backend = await page.evaluate(async () => {
@@ -271,7 +331,7 @@ try {
     check(listing.available === false && listing.projects.length === 0, 'listing reports backend unavailable', JSON.stringify(listing));
     // save falls back to a download
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.evaluate(() => window.__t.io.saveProjectAs('Fallback test'))]);
-    check(dl.suggestedFilename() === 'Fallback test.xmascard', 'saveProjectAs falls back to a download when the backend is down');
+    check(dl.suggestedFilename() === 'Fallback test.gluesday', 'saveProjectAs falls back to a download when the backend is down');
   } else {
     const name = `rt-test-${Date.now()}`;
     await page.evaluate((n) => window.__t.io.saveProjectAs(n), name);
@@ -292,9 +352,44 @@ try {
     const after3 = await snapshot();
     check(sameProject(s3.project, after3.project), 'project identical after backend load', diffHint(s3.project, after3.project));
     check(JSON.stringify(s3.digests) === JSON.stringify(after3.digests), 'asset bytes identical after backend load');
+    check(existsSync(join(PROJECTS_DIR, `${name}.gluesday`)) || !existsSync(PROJECTS_DIR), `backend wrote projects\\${name}.gluesday`);
     await page.evaluate((n) => window.__t.io.deleteBackendProject(n), name);
     const list2 = await page.evaluate(() => window.__t.io.listBackendProjects());
     check(!list2.some((p) => p.name === name), 'deleted from backend');
+
+    // an older .xmascard in the projects folder: listed, opened, and re-saved as .gluesday
+    if (!existsSync(PROJECTS_DIR)) console.log(`  (skipped .xmascard backend checks: ${PROJECTS_DIR} not found)`);
+    else {
+      const lname = `rt-legacy-${Date.now()}`;
+      const lfile = join(PROJECTS_DIR, `${lname}.xmascard`);
+      const lbackup = join(PROJECTS_DIR, '.backups', `${lname}.xmascard`);
+      // never named (old default 'Christmas card'), as when a downloaded old file is copied into projects\:
+      // opening it from the backend gives the card its file name
+      writeFileSync(lfile, legacyZip(fileBytes, { name: 'Christmas card' }));
+      try {
+        const l1 = await page.evaluate(() => window.__t.io.listBackendProjects());
+        check(l1.filter((p) => p.name === lname).length === 1, 'backend lists the .xmascard by its name');
+        await page.evaluate(() => {
+          const { store, factory, assets } = window.__t;
+          assets.clearAssets();
+          store.useStore.getState().setProject(factory.createProject({ name: 'Other' }));
+        });
+        await page.evaluate((n) => window.__t.io.loadProjectFromBackend(n), lname);
+        const l2 = await snapshot();
+        check(l2.project.name === lname && l2.savedName === lname && l2.project.format === 'gluesday', 'backend opens the .xmascard', JSON.stringify({ name: l2.project.name, savedName: l2.savedName, format: l2.project.format }));
+        check(sameProject(before2.project, l2.project, ['name']), 'content identical from the backend .xmascard', diffHint({ ...before2.project, name: 0 }, { ...l2.project, name: 0 }));
+        await page.evaluate((n) => window.__t.io.saveProjectAs(n), lname);
+        check(existsSync(join(PROJECTS_DIR, `${lname}.gluesday`)), 're-saving writes the .gluesday');
+        check(!existsSync(lfile) && existsSync(lbackup), 'the old .xmascard moved to projects\\.backups');
+        const l3 = await page.evaluate(() => window.__t.io.listBackendProjects());
+        check(l3.filter((p) => p.name === lname).length === 1, 'listed once after re-saving');
+        await page.evaluate((n) => window.__t.io.deleteBackendProject(n), lname);
+        const l4 = await page.evaluate(() => window.__t.io.listBackendProjects());
+        check(!l4.some((p) => p.name === lname) && !existsSync(join(PROJECTS_DIR, `${lname}.gluesday`)), 'deleted from backend');
+      } finally {
+        for (const f of [lfile, lbackup]) if (existsSync(f)) rmSync(f);
+      }
+    }
   }
 
   // ---------------------------------------------------------------- 4

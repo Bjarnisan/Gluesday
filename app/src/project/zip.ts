@@ -1,18 +1,54 @@
 /**
- * Pure (DOM-free) project file logic: the .xmascard zip layout, validation/migration of
+ * Pure (DOM-free) project file logic: the .gluesday zip layout, validation/migration of
  * project.json, file-name helpers. Unit-tested in node (src/project/__tests__/zip.test.ts).
  *
- * Layout of a .xmascard file (a plain zip):
+ * Layout of a .gluesday file (a plain zip):
  *   project.json             the Project document (model/types.ts)
  *   assets/<assetId>.<ext>   one file per entry in project.assets (originals, masks, generated, references)
  *   assets/thumbnail.png     small rendered preview (optional; not listed in project.assets)
+ *
+ * Gluesday used to be called "Cut & Paste Christmas": its files are `.xmascard` with format
+ * 'xmascard' in project.json. They have the same layout and are still listed, opened and
+ * imported everywhere; new files are always written as `.gluesday` / format 'gluesday'.
  */
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { AssetMeta, ID, Layer, Project } from '../model/types';
-import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../model/factory';
+import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
 import { newId } from '../util/random';
 
-export const PROJECT_EXT = '.xmascard';
+/** Extension of the project files Gluesday writes. */
+export const PROJECT_EXT = '.gluesday';
+/** Extensions of older project files that are still opened (from before the rename). */
+export const LEGACY_PROJECT_EXTS: readonly string[] = ['.xmascard'];
+/** Every project file extension the app opens, new one first. */
+export const PROJECT_EXTS: readonly string[] = [PROJECT_EXT, ...LEGACY_PROJECT_EXTS];
+/** `accept` list for file pickers that open a project file. */
+export const PROJECT_FILE_ACCEPT = `${PROJECT_EXTS.join(',')},.zip,application/zip,application/json`;
+/** project.json `format` ids that are read ('xmascard' = files from before the rename); PROJECT_FORMAT is written. */
+export const PROJECT_FORMATS: readonly string[] = [PROJECT_FORMAT, 'xmascard'];
+/**
+ * Names a card gets when the user never named it: the current default and the one from before
+ * the rename. Opening a file whose card still has one of these takes the file's name instead.
+ */
+export const DEFAULT_PROJECT_NAMES: readonly string[] = [DEFAULT_PROJECT_NAME, 'Christmas card'];
+
+/** The project file extension `fileName` ends with ('.gluesday' / '.xmascard', lower case), or null. */
+export function projectFileExt(fileName: string): string | null {
+  const lower = (fileName ?? '').toLowerCase();
+  return PROJECT_EXTS.find((e) => lower.endsWith(e)) ?? null;
+}
+
+/** Whether a file name is a Gluesday project file (.gluesday, or the older .xmascard). */
+export function isProjectFileName(fileName: string): boolean {
+  return projectFileExt(fileName) !== null;
+}
+
+/** "Family.gluesday" / "Family.xmascard" -> "Family" (other names are returned unchanged). */
+export function stripProjectExt(fileName: string): string {
+  const ext = projectFileExt(fileName);
+  return ext ? fileName.slice(0, -ext.length) : fileName;
+}
+
 export const PROJECT_JSON = 'project.json';
 export const THUMBNAIL_PATH = 'assets/thumbnail.png';
 export const CURRENT_VERSION = 1;
@@ -67,7 +103,9 @@ export function assetPath(id: ID, mime: string): string {
 /** Builds the zip bytes. `assets` should contain one entry per project.assets id (missing ones are skipped). */
 export function packProject(project: Project, assets: PackedAsset[], thumbnail?: Uint8Array | null): Uint8Array {
   const files: Zippable = {};
-  files[PROJECT_JSON] = [strToU8(JSON.stringify(project)), { level: 6 }];
+  // always write the current format id (a card restored from an old autosave may still say 'xmascard')
+  const doc: Project = project.format === PROJECT_FORMAT ? project : { ...project, format: PROJECT_FORMAT };
+  files[PROJECT_JSON] = [strToU8(JSON.stringify(doc)), { level: 6 }];
   for (const a of assets) {
     const ext = extForMime(a.mime);
     files[`assets/${a.id}.${ext}`] = [a.bytes, { level: levelFor(ext) }];
@@ -89,7 +127,7 @@ function isZip(bytes: Uint8Array): boolean {
   return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 3 || bytes[2] === 5) && (bytes[3] === 4 || bytes[3] === 6);
 }
 
-/** Parses a .xmascard file (zip) — or a bare project.json — into a validated project + asset bytes. */
+/** Parses a .gluesday / .xmascard file (zip) — or a bare project.json — into a validated project + asset bytes. */
 export function unpackProject(bytes: Uint8Array): UnpackedProject {
   let files: Record<string, Uint8Array>;
   if (isZip(bytes)) {
@@ -102,7 +140,7 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
     // a bare project.json ("{")
     files = { [PROJECT_JSON]: bytes };
   } else {
-    throw new ProjectFileError('This is not a Cut & Paste Christmas card file (.xmascard).');
+    throw new ProjectFileError('This is not a Gluesday file (.gluesday or .xmascard).');
   }
   // Tolerate zips that wrap everything in one folder (e.g. re-zipped by hand).
   let prefix = '';
@@ -162,10 +200,10 @@ const LAYER_KINDS = new Set(['image', 'text', 'shape', 'tape', 'glue']);
  */
 export function normalizeProject(json: unknown, warnings: string[] = []): Project {
   if (!isObj(json)) throw new ProjectFileError('project.json does not contain a card project.');
-  if (json.format !== undefined && json.format !== 'xmascard') throw new ProjectFileError(`Unknown file format "${String(json.format)}".`);
+  if (json.format !== undefined && !PROJECT_FORMATS.includes(json.format as string)) throw new ProjectFileError(`Unknown file format "${String(json.format)}".`);
   const version = num(json.version, 1);
   if (version > CURRENT_VERSION) {
-    throw new ProjectFileError(`This card was saved by a newer version of Cut & Paste Christmas (file version ${version}, this app reads up to ${CURRENT_VERSION}).`);
+    throw new ProjectFileError(`This card was saved by a newer version of Gluesday (file version ${version}, this app reads up to ${CURRENT_VERSION}).`);
   }
   if (json.format === undefined && !Array.isArray(json.layers)) throw new ProjectFileError('project.json does not contain a card project.');
 
@@ -173,7 +211,7 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
   const canvas = isObj(json.canvas) ? json.canvas : {};
   const p: Project = {
     ...def,
-    format: 'xmascard',
+    format: PROJECT_FORMAT,
     version: 1,
     id: str(json.id, def.id),
     name: str(json.name, def.name),
@@ -326,18 +364,23 @@ export function sanitizeProjectName(name: string): string {
     .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  if (s.toLowerCase().endsWith(PROJECT_EXT)) s = s.slice(0, -PROJECT_EXT.length).trim();
+  s = stripProjectExt(s).trim();
   s = s.replace(/^[.\s]+|[.\s]+$/g, '');
   if (s.length > 80) s = s.slice(0, 80).trim();
   if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s)) s = `${s} card`;
   return s;
 }
 
-/** A project name derived from a file name ("My card.xmascard" -> "My card"). */
+/** A project name derived from a file name ("Family.gluesday" / "Family.xmascard" -> "Family"). */
 export function nameFromFileName(fileName: string): string {
   const base = fileName.replace(/^.*[\\/]/, '');
   const dot = base.lastIndexOf('.');
-  return sanitizeProjectName(dot > 0 ? base.slice(0, dot) : base) || 'Christmas card';
+  return sanitizeProjectName(dot > 0 ? base.slice(0, dot) : base) || DEFAULT_PROJECT_NAME;
+}
+
+/** Whether a card name is one the app gave it (the user never named the card). */
+export function isDefaultProjectName(name: string): boolean {
+  return DEFAULT_PROJECT_NAMES.includes(name);
 }
 
 export function formatBytes(n: number): string {

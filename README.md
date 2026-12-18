@@ -1,1 +1,52 @@
 # Gluesday
+
+**Gluesday** (glue + Tuesday) makes cards, invitations, posters and collages that look hand-made from real paper:
+printed, cut out with scissors or a craft knife (or torn, burned, pinked...), glued down and photographed on the
+table. Imperfect on purpose: wobbly cuts, white paper cores, glue smears, lifted corners and shadows. Christmas is a
+featured theme (styles, ideas, the demo card), but any occasion works.
+
+It runs entirely on this computer, the AI helpers too (cut out a photo by clicking it, remove backgrounds, generate
+pictures to print and cut).
+
+## Start it
+
+- Double-click **`start.bat`**, or run in PowerShell:
+
+  ```powershell
+  .\start.ps1 [-Rebuild] [-Restart] [-NoBrowser]
+  ```
+
+  | Option | What it does |
+  |---|---|
+  | (none) | Builds the app (`app\dist`) if it is missing, starts the local backend on http://127.0.0.1:8765/ and opens the app window (Edge in app mode) |
+  | `-Rebuild` | Rebuilds the app even if `app\dist` exists |
+  | `-Restart` | Restarts a backend that is already running |
+  | `-NoBrowser` | Only starts the backend (open http://127.0.0.1:8765/ yourself) |
+
+- First-time setup of the Python environment and the AI models is described in [`backend/README.md`](backend/README.md).
+  Without the models the app still works; the AI buttons stay disabled.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Saved projects | `projects\<name>.gluesday` (a zip: `project.json` + photos, masks, references, thumbnail). Older `.xmascard` files from before the rename still open, list and import as before; saving one again writes a `.gluesday` |
+| Reference photos (cut, torn, burned edges, glue, tape, paper, print, styles...) | `references\<category>\` with `NOTES.md` and `manifest.json` per category. Browse them all in **`references\index.html`** (rebuild it with `node scripts/build-reference-gallery.mjs` after adding photos), or in the app's Reference library |
+| Research notes | `references\research\` |
+| Frontend (Vite + React + TypeScript + WebGL2) | `app\` |
+| Local backend (FastAPI: AI models, project storage, reference library) | `backend\` |
+| Architecture and team brief | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
+
+### Not in the repository
+
+- The reference **images** themselves (third-party photos and scans). Each category's `manifest.json` lists the
+  source page, author and licence of every image, and whether it is a real photo/scan or a render.
+- `tools\` (portable Node and Git), `backend\.venv\` and the AI model weights. On a fresh clone, install Node 24 or
+  newer and Python 3.12, then follow [`backend/README.md`](backend/README.md).
+
+## Development
+
+- Node is portable in `tools\node` (not on PATH): `$env:PATH = "C:\Source\ChristmasCardCreator\tools\node;" + $env:PATH`
+- Dev server: `powershell -NoProfile -File scripts\dev.ps1` (http://localhost:5173/, `?demo=1` loads the demo card);
+  backend only: `powershell -File backend\dev.ps1`.
+- Checks: `cd app; npx tsc --noEmit -p .; npx vitest run`. Backend project storage: `backend\.venv\Scripts\python.exe backend\tests\projects_test.py`.

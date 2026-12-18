@@ -1,4 +1,5 @@
 /** Photo preparation for import: decode, downscale huge photos, keep orientation. Browser only. */
+import { isProjectFileName } from './zip';
 
 /** Long-side limit for imported photos (keeps cut builds fast; 4000 px ≈ 34 cm at 300 dpi). */
 export const MAX_PHOTO_SIDE = 4000;
@@ -17,8 +18,9 @@ const EXT_MIME: Record<string, string> = {
   avif: 'image/avif',
 };
 
+/** A Gluesday project file: .gluesday, or .xmascard from before the rename. */
 export function isProjectFile(f: { name?: string; type?: string }): boolean {
-  return !!f.name && /\.xmascard$/i.test(f.name);
+  return !!f.name && isProjectFileName(f.name);
 }
 
 export function isImageFile(f: { name?: string; type?: string }): boolean {

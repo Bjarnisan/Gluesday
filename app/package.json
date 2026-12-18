@@ -1,8 +1,8 @@
 {
-  "name": "christmas-card-creator",
+  "name": "gluesday",
   "version": "0.1.0",
   "private": true,
-  "description": "Paper cut-out Christmas card maker: simulated scissors, knives, torn and burned edges, glue and paper.",
+  "description": "Gluesday: cards, invitations and collages that look printed, cut out by hand and glued together - simulated scissors, knives, torn and burned edges, glue and paper.",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -4,6 +4,8 @@
  */
 import { useState } from 'react';
 import {
+  APP_LOGO_SEED,
+  APP_NAME,
   Button,
   ChoiceChips,
   ColorSwatch,
@@ -42,7 +44,7 @@ export function KitGallery() {
   return (
     <div className="pk-gallery">
       <div className="pk-gallery-col">
-        <CutoutTitle text="Cut & Paste Christmas" size={34} />
+        <CutoutTitle text={APP_NAME} seed={APP_LOGO_SEED} size={34} />
         <div style={{ height: 10 }} />
         <ChoiceChips value={theme} options={UI_THEMES.map((t) => ({ value: t.id, label: t.name }))} onChange={(v) => setUi({ theme: v })} columns={2} />
         <Panel title="Cut tool" actions={<IconButton icon="refresh" label="Re-cut" size="sm" />}>

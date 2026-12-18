@@ -5,7 +5,7 @@
  *  - lettering follows a project-style switch (font + palette, unless picked by hand; styleFollow.ts)
  *  - keyboard shortcuts: Ctrl+S save, Ctrl+Shift+S save as, Ctrl+O open dialog
  *  - warns before closing the tab with changes that are not even autosaved
- *  - window-level drop fallback: a dropped .xmascard opens; dropped photos nobody else handled
+ *  - window-level drop fallback: a dropped .gluesday (or older .xmascard) opens; dropped photos nobody else handled
  *    are imported and the cutting mat opens on the first one
  */
 import { useEffect } from 'react';

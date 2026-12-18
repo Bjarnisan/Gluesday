@@ -1,6 +1,6 @@
 /**
  * Open a saved card: saved projects on the backend (thumbnail, name, date, size), open, delete,
- * "Open file…" for downloaded .xmascard files, and the autosave recovery if one is pending.
+ * "Open file…" for downloaded .gluesday (and older .xmascard) files, and the autosave recovery if one is pending.
  * OWNER: project/IO agent.
  */
 import '../../project/autoInstall'; // fallback until App.tsx calls useProjectLifecycle()
@@ -21,6 +21,7 @@ import {
 import { getRecoveryInfo, restoreRecoveryNow, discardRecovery } from '../../project/autosave';
 import { confirmBox, timeAgo } from './overlays';
 import { isProjectFile } from '../../project/photos';
+import { PROJECT_FILE_ACCEPT } from '../../project/zip';
 import './project.css';
 
 function tilt(i: number): string {
@@ -51,7 +52,7 @@ export function OpenProjectDialog() {
   const openFile = () => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.xmascard,.zip,application/zip,application/json';
+    input.accept = PROJECT_FILE_ACCEPT;
     input.onchange = () => {
       const f = input.files?.[0];
       if (f) void openProjectFile(f).catch(() => {});
@@ -120,7 +121,7 @@ export function OpenProjectDialog() {
       footer={
         <>
           <span className="pp-hint pp-spacer">
-            Tip: drop a .xmascard file anywhere to open it · <Kbd>Ctrl+S</Kbd> save · <Kbd>Ctrl+Shift+S</Kbd> save a copy
+            Tip: drop a .gluesday (or older .xmascard) file anywhere to open it · <Kbd>Ctrl+S</Kbd> save · <Kbd>Ctrl+Shift+S</Kbd> save a copy
           </span>
           <Button variant="plain" onClick={close}>
             Close
@@ -157,7 +158,7 @@ export function OpenProjectDialog() {
             <PrintSheet seed="empty-note" edges={TORN_BOTTOM} />
             <h4>Saved cards are out of reach</h4>
             The local backend isn’t running, so cards saved in <code>projects\</code> can’t be listed. Start the app with <code>start.bat</code>, or open a
-            downloaded <b>.xmascard</b> file with <b>Open file…</b>.
+            downloaded <b>.gluesday</b> (or older <b>.xmascard</b>) file with <b>Open file…</b>.
           </div>
         )}
         {listing?.error && listing.available && <p className="pp-warn">Could not list saved cards: {listing.error}</p>}

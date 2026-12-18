@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../../state/store';
-import { CutoutTitle, IconButton, PaperSheet } from '../kit';
+import { APP_LOGO_SEED, APP_NAME, CutoutTitle, IconButton, PaperSheet } from '../kit';
 import { STYLES } from '../../model/styles';
 import { UI_THEMES } from '../theme/themes';
 import { useUiTheme } from '../theme/useUiTheme';
@@ -46,8 +46,8 @@ function useMenuItems(id: string): MenuItem[] {
         { id: 'save', label: 'Save', icon: 'save', accel: 'Ctrl+S', action: () => void A.save(), hint: 'Keeps the card with all photos, cut-outs and references' },
         { id: 'saveas', label: 'Save as…', icon: 'duplicate', accel: 'Ctrl+Shift+S', action: A.saveAs },
         { id: 'sep2', label: '', separator: true },
-        { id: 'download', label: 'Download project file', icon: 'download', action: () => void A.downloadProject(), hint: 'Save a .xmascard file (project + photos + references) anywhere you like' },
-        { id: 'openfile', label: 'Open project file…', icon: 'upload', accel: 'Ctrl+Shift+O', action: () => void A.openProjectFromFile(), hint: 'Open a .xmascard file from your computer' },
+        { id: 'download', label: 'Download project file', icon: 'download', action: () => void A.downloadProject(), hint: 'Save a .gluesday file (project + photos + references) anywhere you like' },
+        { id: 'openfile', label: 'Open project file…', icon: 'upload', accel: 'Ctrl+Shift+O', action: () => void A.openProjectFromFile(), hint: 'Open a .gluesday (or older .xmascard) file from your computer' },
         { id: 'sep3', label: '', separator: true },
         { id: 'import', label: 'Import photos…', icon: 'image', accel: 'Ctrl+I', action: () => void A.importPhotos() },
         { id: 'export', label: 'Export image…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage },
@@ -363,8 +363,8 @@ export function MenuBar() {
   return (
     <div className={`menubar pk-menubar ${altHeld ? 'show-mn' : ''}`} ref={barRef}>
       <PaperSheet seed="menubar-strip" edges={['straight', 'straight', 'torn', 'straight']} color={theme.colors.panel} amp={3} shadow />
-      <div className="pk-logo" title="Cut & Paste Christmas">
-        <CutoutTitle text="Cut & Paste Christmas" size={19} />
+      <div className="pk-logo" title={APP_NAME}>
+        <CutoutTitle text={APP_NAME} seed={APP_LOGO_SEED} size={19} />
       </div>
       <nav className="pk-topmenus" role="menubar" aria-label="Main menu">
         {MENUS.map((m) => (

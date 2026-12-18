@@ -1,4 +1,4 @@
-# Christmas Card Creator: local AI backend
+# Gluesday: local AI backend
 
 FastAPI server on `http://127.0.0.1:8765`. It provides AI selection (SAM 2.1 plus Grounding DINO), automatic
 cut-out (BiRefNet), image generation (SDXL-Lightning for fast mode, FLUX.2 klein 4B for quality mode),
@@ -16,6 +16,7 @@ Everything runs locally. No network is used at runtime unless `CCC_ALLOW_DOWNLOA
 | Models (~25 GB, official repos, pinned revisions, stored in `backend\models`) | `backend\.venv\Scripts\python.exe backend\download_models.py` (`--check` only reports) |
 | Smoke test (server must be running): every endpoint on every `app/public/samples/*.jpg`, checks mask content, writes overlays to `<dir>` | `backend\.venv\Scripts\python.exe backend\tests\smoke.py --out <dir> [--no-gen] [--no-quality]` |
 | Concurrency stress test: clicks, matting, health and prepares hammered while fast/quality generations swap models; fails on any error, wrong mask, health > 2 s or click p95 > 3 s | `backend\.venv\Scripts\python.exe backend\tests\stress.py [--rounds 4] [--no-quality]` |
+| Project storage unit test (no server, no GPU; uses a temp folder): `.gluesday` save/list/load/delete, older `.xmascard` files, bad names | `backend\.venv\Scripts\python.exe backend\tests\projects_test.py` |
 
 Logs are written to `backend\logs\server.log` (rotating) and `console.*.log`.
 
@@ -95,14 +96,19 @@ The contract is in `docs/ARCHITECTURE.md`. Notes and extra fields:
       cutting mat, so the subject fills the mat.
   - `lab` (testing only): `{template, shape, bias, width, power}` overrides, used by `tests/prompt_lab.py`.
   - Generations run one at a time; concurrent requests queue (`queue_seconds` says how long this one waited).
-- Projects:
+- Projects (`projects/<name>.gluesday`):
   - `GET /api/projects` returns `[{name, updatedAt (ms), size}]`.
-  - `GET|PUT|DELETE /api/projects/{name}`. The body is the `.xmascard` zip.
+  - `GET|PUT|DELETE /api/projects/{name}`. The body is the `.gluesday` zip.
   - `GET /api/projects/{name}/thumbnail` reads `assets/thumbnail.png`.
   - PUT streams to a temporary file, checks that it is a zip containing `project.json` with no unsafe paths, and
     keeps the previous version in `projects/.backups/`. DELETE moves the file to `projects/.trash/`, which keeps
     the newest 40 entries for 30 days.
-  - Names are 1-120 characters; Windows-reserved names and path characters are rejected.
+  - Older `<name>.xmascard` files (from before the app was renamed to Gluesday; same zip layout) are listed,
+    served, given thumbnails and deleted like `.gluesday` files. A name means `<name>.gluesday` if it exists,
+    else `<name>.xmascard`, and the list shows each name once. PUT always writes `<name>.gluesday` and moves an
+    old `<name>.xmascard` into `projects/.backups/`; DELETE moves both to `.trash/`.
+  - Names are 1-120 characters; Windows-reserved names and path characters are rejected. A trailing
+    `.gluesday` / `.xmascard` in the name is ignored.
 - `GET /api/references` returns `{categories:[{slug, title, notes_md, images:[{file, url, thumb, width, height,
   bytes, title, description, license, author, source_page, subtopic}]}], thumb_widths}`, read from
   `references/*/manifest.json` and `NOTES.md`.

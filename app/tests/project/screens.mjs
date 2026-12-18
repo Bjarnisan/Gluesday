@@ -145,7 +145,7 @@ for (const theme of themes) {
   await page.evaluate(async () => {
     const m = window.__projectIO.overlays;
     m.toast('Saved “Family card 2026”');
-    m.toast("The local backend isn't running, so “Family card 2026.xmascard” was downloaded instead.", 'warn', 20000);
+    m.toast("The local backend isn't running, so “Family card 2026.gluesday” was downloaded instead.", 'warn', 20000);
     void m.showRestoreNote({ name: 'Family card 2026', savedAt: Date.now() - 4 * 60 * 1000, layers: 12 });
   });
   await shot(`${theme}-overlays.png`);

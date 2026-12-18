@@ -2,6 +2,8 @@
  * Minimal promise wrapper around IndexedDB for the autosave (no dependency).
  * Two object stores: 'records' (small JSON records by key) and 'blobs' (asset bytes by asset id).
  */
+// Legacy internal id from when the app was called "Cut & Paste Christmas", kept ON PURPOSE:
+// renaming the database would orphan every existing autosave (and its photos). Not user-visible.
 const DB_NAME = 'cut-paste-christmas';
 const DB_VERSION = 1;
 
