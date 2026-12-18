@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 18 Dec 2026. Totals: 1143 requirements, 187 user and 956 deduced.
+Snapshot: 18 Dec 2026. Totals: 1159 requirements, 187 user and 972 deduced.
 
 ### Status words
 
@@ -49,14 +49,14 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | PAP | 20 | 13 | 0 | 4 | 17 | 0 | 0 | 1 | 55 | 7 | 48 |
 | GLU | 8 | 16 | 0 | 92 | 5 | 0 | 0 | 0 | 121 | 21 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 75 | 30 | 4 | 1 | 20 | 0 | 1 | 3 | 134 | 29 | 105 |
+| RND | 75 | 30 | 0 | 20 | 20 | 0 | 1 | 3 | 149 | 29 | 120 |
 | TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
 | DOC | 43 | 26 | 0 | 167 | 2 | 0 | 0 | 1 | 239 | 29 | 210 |
 | UI | 17 | 10 | 2 | 54 | 0 | 0 | 8 | 7 | 98 | 16 | 82 |
 | REF | 35 | 1 | 0 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
-| NFR | 53 | 12 | 0 | 43 | 3 | 1 | 30 | 4 | 146 | 16 | 130 |
-| **Total** | **325** | **168** | **6** | **481** | **81** | **2** | **49** | **31** | **1143** | **187** | **956** |
+| NFR | 53 | 12 | 0 | 44 | 3 | 1 | 30 | 4 | 147 | 16 | 131 |
+| **Total** | **325** | **168** | **2** | **501** | **81** | **2** | **49** | **31** | **1159** | **187** | **972** |
 
 ### Gaps (Not started)
 
@@ -3643,7 +3643,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 
 ## Rendering (RND)
 
-Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 134 requirements (75 met, 30 partly met, 4 in progress, 1 designed, 20 planned, 1 standing rule, 3 superseded).
+Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 149 requirements (75 met, 30 partly met, 20 designed, 20 planned, 1 standing rule, 3 superseded).
 
 **RND-001 · Hand-crafted look through shaders** — *Partly met* (owner: build order) · user
 
@@ -4608,33 +4608,138 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - **RND-089 · Render tab named Scene** (deduced) — superseded by RND-088. Was: The render settings tab was named 'Scene'. Source: paper design brief_ui. Note: Superseded: the tab is now the Render tab (render environment scope rule).
 - **RND-111 · Zine defaults to colour photocopy** (deduced) — superseded by RND-033. Was: New Punk Zine cards default to colour photocopy capture. Source: work log 4 §7; work log 5 §7.
 
-**RND-131 · Textures stay sharp and detailed at every zoom** — *In progress* (owner: zoom, mat and table design job) · user
+**RND-131 · Textures stay sharp and detailed at every zoom** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · user
 
 - At every zoom, from the smallest to the largest, the card shows real surface detail: zooming in shows finer fibres, grain and print dots instead of magnified pixels, cut edges stay crisp, and zooming out does not shimmer, alias or go flat.
 - Source: U059, 18 Dec. "can you make sure textures can handle all zoom levels? They look off when zoomed in a lot".
 - Check: Headless sweep at zoom 0.03 to 8 (dpr 1 and 2): texture energy per screen pixel stays inside a band, a cut edge is at most about 1.5 screen pixels wide at zoom 8, no seams or popping while zooming, frame time and memory inside budget; the default view stays pixel-identical.
-- Evidence: Reproduced on 18 Dec: above zoom 0.8 the frame is a bilinear magnification of a render capped at one render pixel per canvas pixel (`Engine.frame` scale = min(1, zoom x dpr x 1.25)); at zoom 8 the paper, the felt, the tape edge and the lettering are soft and blocky. The design job is running.
+- Evidence: Reproduced on 18 Dec: above zoom 0.8 the frame is a bilinear magnification of a render capped at one render pixel per canvas pixel (`Engine.frame` scale = min(1, zoom x dpr x 1.25)); at zoom 8 the paper, the felt, the tape edge and the lettering are soft and blocky. Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. The fix is the view-region render at scale = zoom x dpr (lane W2), the footprint-gated detail pass (N4, W3) and the piece detail tiles (W4).
 
-**RND-132 · Textures are infinite-zoom textures** — *In progress* (owner: zoom, mat and table design job) · user
+**RND-132 · Textures are infinite-zoom textures** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · user
 
 - Every texture (paper grain and fibres, felt and card tooth, print dots, tape cloth and film, glue, the mat and the table, cut-edge fringes) is a procedural, band-limited function of physical position in mm and of the pixel footprint, so zooming in never runs out of detail, nothing repeats visibly at any scale, and zooming out fades detail out smoothly while keeping the average colour. No texture is limited by a baked bitmap resolution.
 - Source: U061, 18 Dec. "the textures should be one of those infinate zoom algorithams".
 - Check: A per-texture table of the algorithm, its physical sizes in mm and its footprint fade; headless zoom sweep (RND-131); float precision checked at the largest zoom; identical output in the viewport, in tiles and in exports.
-- Evidence: No evidence yet (the design job is running).
+- Evidence: No evidence yet (the design job is running). Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. The fix is the integer-hash noise core (N1), the freeze rule for the pixel-anchored lattices (W3), the analytic mat and table (N3, W1) and the detail pass.
 
-**RND-133 · The cutting mat is a limited-size mat lying on a table** — *In progress* (owner: zoom, mat and table design job) · user
+**RND-133 · The cutting mat is a limited-size mat lying on a table** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · user
 
 - The work surface is a cutting mat of limited physical size (large enough for the card with a margin; A4, A3 or A2 as the smallest) with rounded corners, a visible thickness and edge, printed grid lines, ruler numbers and angle lines, lying on a table with its own texture (for example wood or laminate) and a soft contact shadow, so that zooming out or panning shows the table. Offcuts can land on the mat and on the table.
 - Source: U062, 18 Dec. "the cutting board background should be a limited size and be on a table so it's more realistic".
 - Check: Headless: zoomed out far enough the whole mat and the table are visible in the six app looks; the mat edge, thickness and shadow read as real at zoom 4 and 8; the mat grows for large cards; Render view on and off both look right.
-- Evidence: No evidence yet (the design job is running).
+- Evidence: No evidence yet (the design job is running). Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. The fix is a finite mat of a standard size (A3 450x300 mm for a 5x7 card, rungs A2, A1, A0) on an infinite table (N2, N3, W1).
 
-**RND-134 · The mat and the table follow the light and the zoom rules** — *In progress* (owner: zoom, mat and table design job) · deduced
+**RND-134 · The mat and the table follow the light and the zoom rules** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
 - The mat and the table use the same infinite-zoom textures (RND-132) and the same light rig as the card, so the shadows and highlights are consistent; their grid lines and ruler numbers keep their physical size in mm at every zoom.
 - Source: Deduced from U061 and U062 (the infinite-zoom textures and the mat on a table).
 - Check: Mat grid spacing measures 10 mm at zoom 1, 4 and 8; the card shadow falls on the mat with the project light.
-- Evidence: No evidence yet (the design job is running).
+- Evidence: No evidence yet (the design job is running). Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. The fix is one light rig and one millimetre shadow model for the desk and the photographed table (N3, W1, W7).
+
+**RND-135 · The visible region is rendered at device resolution above one device pixel per canvas pixel** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- Above zoom x dpr = 1 the card is rendered for the visible region (plus a pan margin) at scale = zoom x dpr exactly, with the export tile machinery, and shown 1:1; at or below 1 the whole-frame path is unchanged. The viewport at zoom Z and dpr d equals an export at scale Z x d, cropped.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: Headless: view region vs renderToPixels crop at S = 2, 4, 8, 16, aligned and offset origins, dpr 1 and 2: max 2 LSB, 0 px over 2 LSB; edge width at zoom 8 <= 2 device px; no tile seams.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-136 · A footprint-gated fine-detail pass adds fibres, tooth, pores and edge fringe at high zoom** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- A new small program render-detail, drawn after each piece only when the pixel footprint is below 0.08 mm, adds analytic, band-limited paper detail (tooth octaves down to about 6 um, capsule fibres 12-40 um wide, pores and flecks, loose fibres at cut and torn edges) in physical mm, faded by footprint, mean preserving. It is skipped entirely at default views and at 300 dpi exports.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: Draw count 0 at zoom <= 1.06; E_fine per CSS px between 0.6 and 1.7 of its zoom-1 value at zoom 2, 4, 8; side-by-side with the two real macro photos; compile <= 150 ms idle.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-137 · Pixel-anchored noise lattices are frozen at one canvas pixel** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- The torn fibre fringe, ragged halftone edge, photocopy grit and burned-edge noise no longer scale with the render footprint below one canvas pixel: they use max(pixMm, 0.995 / pxPerMm), so zooming in does not re-arrange them and the viewport matches the export. Scale <= 1 renders are bit-identical.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: Identity baseline hashes equal before and after; pattern cross-correlation >= 0.95 between zoom 2, 4, 8 and exports at 2x, 4x, 8x.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-138 · Default views and exports at 300 dpi or below are pixel-identical after the zoom work** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- For zoom x dpr <= 1 the frame texture and the card interior of the presented image, and every export at scale <= 1, do not change when the infinite-zoom lanes land. Only the desk and exports above scale 1 change, by design.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: Identity script (demo plus three probe projects, ?ids=fixed, scales 0.25-1.0): 0 LSB; frame-edge AA of the present composite at most 1 LSB.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-139 · Supported zoom range and its limits** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- The viewport supports zoom 0.03 (about 3 m view) to 8 at first release, 16 after the piece detail tiles, with 32 as the design ceiling (physical content ends near 3 um; float32 with mat-local and piece-local coordinates is exact enough to 32). Beyond 32 needs a per-octave origin split and is not planned.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: Gate set re-run at each new MAX_ZOOM; lattice phase error <= 0.1 px at zoom 32 dpr 2.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-140 · Interaction keeps the picture sharp** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- Dragging a handle, a piece or a slider at zoom above 1 no longer drops the picture to half a canvas pixel resolution. The interacting scale is max(1, 0.5 x zoom x dpr) and is only used when the last frame took more than 12 ms; wheel zoom shows a stale region of at most 1.09x and settles to the exact render within 150 ms.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: Headless: tree-edge crop interacting vs settled RMS <= 1.0 level at zoom 1-8; p95 frame <= 16 ms during zoom and pan.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-141 · The texture class table is published and tested** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- For every texture class (paper tooth, fibres, pores and flecks, coating, wear, crumple, print screens, cut-edge fringe, tape, glue, lettering, mat, table, capture grain) docs/ARCHITECTURE.md lists the algorithm, the physical sizes in mm, the footprint fade and the float strategy; new functions are integer-hash, non-periodic, band-limited with absolute octave wavelengths, area-preserving for thin features, and fade to their mean.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: The table exists; a structure test greps the new shader sources for u_noise, fract(sin and non-constant loops; the zoom sweep shows no energy peak at pitch = footprint.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-142 · Viewport sensor noise and grain follow the export** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- Camera, scanner and phone noise stays per output pixel with a constant sd law, so the viewport at zoom Z (dpr d) matches an export at k = Z x d; film and phone grain and photocopy toner are evaluated analytically when the baked grain would be magnified; the date stamp is analytic. Native raster looks stay magnified photos by design.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: Noise sd within 10 % and lag-1 autocorrelation within 0.1 between viewport and export crops; native looks pixel-identical.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-143 · The work surface is a finite mat of a standard size on an infinite table** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- The mat size is chosen from A4 (small cards only), A3 450x300 mm (default for 5x7), A2 600x450, A1, A0 as the smallest that holds the card, its clear zone, 25 mm margins and a scrap lane on the dominant-hand side; the viewport pan stays within the mat inflated by max(100 mm, half the short side); the table is infinite.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: workSurface unit tests; headless: whole mat and table visible at zoom <= 0.15 in the six app looks; 12x16 in card gets A2.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-144 · The mat shows its thickness, grid, rulers and angle lines at every zoom** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- Rounded corners (8 mm), a 3 mm thick edge read through a bevel band, rim line, side face and a cast shadow, a printed 10 mm / 50 mm grid with ruler numbers every 10 mm in centimetres, 30/45/60 degree rays and a protractor arc, rubber micro-grain and healed scars: all analytic, physical mm, one device pixel of anti-aliasing, fading to the mean colour when zoomed out (no moire).
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: Grid 10 mm +-1 % and edge <= 1.5 px at zoom 1, 4, 8; alias index <= 0.12 at zoom 0.03-0.25; digits legible at >= 3 px.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-145 · The table has its own texture and light** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- The table is wood planks, laminate or a painted bench with its own pores, rings, sheen and seam grooves; plank seams never lie on the card or mat edge; the mat casts a soft contact shadow (0.6 mm and 9 mm scales) and an AO band onto it; the desk uses the light direction of the rig (Render view off: the work light) and one shared millimetre card-shadow model replaces the fixed 2.2 mm offset.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: Headless crops at zoom 4 and 8 show pores, rings and a mat rim shadow; the card shadow direction follows the light pad.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-146 · Zoomed-in views stay inside memory and frame budgets** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- The visible-region frame is at most 4.5 Mpx (126 MB), allocated once and bucketed, never per frame; the whole-frame frames are released 3 s after entering the zoomed-in mode; over budget the scale is reduced by sqrt(budget / pixels) and magnified, instead of allocating more. A pan inside the margin is a present-only frame.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: memory.mjs: no allocation > 140 MB, at most one makeFrame in a 125-frame pan, steady state <= 150 MB; perf.mjs: p95 <= 16 ms.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-147 · Photographs are shown at their source resolution; the macro look comes from the paper** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- A bitmap photo cannot gain detail beyond its source pixels. When zoomed, the photo is shown softly and the paper fibres, tooth, pores and edge fringe provide the macro look; picture sources are never resampled with invented detail.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: At zoom 8 the tree photo shows paper fibres over soft colour; no regular lattice from magnified felt noise beyond the source resolution.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-148 · Cut edges are crisp straight and exact at every zoom, corners follow the piece detail tiles** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- Cut edges are at most about 2 device pixels wide at every zoom; corner and tip rounding drops from 0.04 mm to under 1 device pixel once windowed signed-distance tiles from the retained outline rings exist; zoom never triggers a re-cut and never enters the build key.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: edges.mjs at zoom 8 and 16; cutPiece call counter 0 while zooming; star tip rounding <= 1 device px after W4.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+
+**RND-149 · The photographed table matches the editing desk** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- With Table on, the table inside the picture uses the same surface chunk, light rig and millimetre shadow model as the desk, without the 8 mm blended halo and without a plank seam on the card edge; the old infinite cutting-mat choice is replaced by Cutting mat on a table.
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: No brightness step > 2 % along the frame margin at zoom 0.25 and 1; exports with Table off unchanged.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
 
 ## Lettering (TXT)
 
@@ -7307,6 +7412,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: U060, 18 Dec. "can you check the background of the side bars. It has to be a different texture from the work surfice".
 - Check: Headless screenshots of all six app looks with the demo card: the bar and panel textures differ clearly from the mat and the table; a test that lists each theme's panel texture and the work surface texture and fails when they are the same.
 - Evidence: Built on 18 Dec (`docs/SIDEBAR_LEVEL.md`): each bar is a kit `PaperSheet` board cut from the paper texture family (kraft fibre, construction, newsprint, cardstock, dark, aged), while the work surface is always the desk or surface family (wood, cutting mat, toner, linen, felt, cork, kraft desk, none), so the two sets never intersect. `app/src/ui/theme/__tests__/boards.test.ts` fails when a look's board texture is a surface kind or its board colour equals its desk colour. Seen in headless screenshots of all six looks at 1440x900 and 1024x700 and all 36 look and surface pairs at 25 % size. Before this, Construction Paper, Holiday, Midnight and Corkboard shared a material with the surface.
+- Note: The zoom design's lane N5 (a new construction chrome texture, device-density chrome tiles, a viewport inner-edge shadow) is dropped because the boards cover the bars (`docs/SIDEBAR_LEVEL.md`); the family test must be extended when the new mat and table surfaces land.
 
 **UI-95 · The side bars sit clearly on a different level from the work surface** — *Met* (owner: the zoom, mat and table job keeps the boards over any new table) · user
 
@@ -7707,7 +7813,7 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 
 ## Process and non-functional (NFR)
 
-Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 146 requirements (53 met, 12 partly met, 43 designed, 3 planned, 1 not started, 30 standing rules, 4 superseded).
+Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 147 requirements (53 met, 12 partly met, 44 designed, 3 planned, 1 not started, 30 standing rules, 4 superseded).
 
 **NFR-001 · Paper-craft image editor** — *Met* · user
 
@@ -8780,6 +8886,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - **NFR-067 · Old cards keep their exact look** (deduced) — superseded by NFR-055. Was: Old cards keep their exact previous look through a legacy light rig, the classic alpha see-through (u_legacyTr) and old-project opacity handling. Source: paper design conflicts resolved; paper design plan §7. Note: Superseded by U022 (no backward compatibility yet): legacy parity is dropped; keep a version field and the normalizeProject seam.
 - **NFR-068 · Capture legacy parity for old cards** (deduced) — superseded by NFR-055. Was: Old cards keep exactly the look they had: a legacy parity gate, a finish migration and the earlier camera behaviour are kept for saved cards. Source: capture design gate P, migrateFinish, A1. Note: Superseded by U022 (no backward compatibility yet); keep the version field and the normalizeProject seam.
 - **NFR-069 · Capture phase A legacy parity** (deduced) — superseded by NFR-055. Was: Capture phase A keeps old cards visually unchanged (parity gate, frozen legacy photo calibration), and the Punk Zine change migrates old cards losslessly. Source: work log 4 §7; work log 5 §7 (model-A0 gate). Note: Superseded by U022 (no backward compatibility yet); items go on the 'Compatibility to add later' list.
+
+**NFR-147 · Compile ledger for the new render programs** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+
+- render-desk (first-frame) must stay under 0.35 x render-table and render-present plus render-desk under 1.05 x today's render-present; render-detail is an idle program with a ledger exception of 150 ms cold; render-piece stays at or below 1.20 x its reference and does not grow in the zoom work (constant replacement only).
+- Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
+- Check: compilebench cold numbers before and after each shader lane recorded in docs/REQUIREMENTS.md (NFR-093).
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
 
 ## Compatibility to add later
 
