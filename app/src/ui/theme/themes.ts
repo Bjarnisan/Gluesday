@@ -43,6 +43,10 @@ export interface UiTheme {
     tape: string;
     tape2: string;
     deskInk: string; // text drawn directly on the desk (status bar etc.)
+    /** The two side bars are boards lying ON the work surface: their card colour, the lighter paper core that shows along the inner edge, and the ink for marks drawn straight on a board (focus rings, the fold grip). */
+    board: string;
+    boardEdge: string;
+    boardInk: string;
   };
   /** Paper colours panels are cut from (picked per panel by seed). */
   panelPapers: string[];
@@ -103,6 +107,9 @@ export const UI_THEMES: UiTheme[] = [
       tape: 'rgba(236, 223, 184, 0.88)',
       tape2: 'rgba(226, 210, 165, 0.9)',
       deskInk: '#f3e6cf',
+      board: '#85694f',
+      boardEdge: '#ead9b8',
+      boardInk: '#fff1cf',
     },
     panelPapers: ['#c9a377', '#c39b6c', '#cfab80'],
     letterPapers: [
@@ -154,6 +161,9 @@ export const UI_THEMES: UiTheme[] = [
       tape: 'rgba(240, 248, 255, 0.42)',
       tape2: 'rgba(255, 255, 255, 0.55)',
       deskInk: '#eaf6ee',
+      board: '#7a63c4',
+      boardEdge: '#efe8ff',
+      boardInk: '#fffbd2',
     },
     panelPapers: ['#f6d55c', '#8fc1e3', '#f7a8bd', '#b8d98a', '#f9b26b'],
     letterPapers: [
@@ -206,6 +216,9 @@ export const UI_THEMES: UiTheme[] = [
       tape: 'rgba(245, 245, 235, 0.38)',
       tape2: 'rgba(255, 255, 250, 0.5)',
       deskInk: '#e8e4d8',
+      board: '#2a2a2a',
+      boardEdge: '#e4e0d2',
+      boardInk: '#f4f1e8',
     },
     panelPapers: ['#e8e4d8', '#e2ded1', '#eeebe3'],
     letterPapers: [
@@ -257,6 +270,9 @@ export const UI_THEMES: UiTheme[] = [
       tape: 'rgba(196, 44, 52, 0.85)',
       tape2: 'rgba(255, 250, 240, 0.9)',
       deskInk: '#f6eedb',
+      board: '#6f222b',
+      boardEdge: '#f3e6c9',
+      boardInk: '#fff0c8',
     },
     panelPapers: ['#f6eedb', '#f3e8d0', '#f8f1e2'],
     letterPapers: [
@@ -307,6 +323,9 @@ export const UI_THEMES: UiTheme[] = [
       tape: 'rgba(196, 206, 222, 0.82)',
       tape2: 'rgba(230, 236, 246, 0.9)',
       deskInk: '#c8d3ea',
+      board: '#0a0f1f',
+      boardEdge: '#8d9cc0',
+      boardInk: '#ffe08a',
     },
     panelPapers: ['#26314d', '#2a3553', '#232e49'],
     letterPapers: [
@@ -357,6 +376,9 @@ export const UI_THEMES: UiTheme[] = [
       tape: 'rgba(234, 222, 192, 0.86)',
       tape2: 'rgba(226, 212, 176, 0.9)',
       deskInk: '#2a1a0e',
+      board: '#3f5468',
+      boardEdge: '#eadfc3',
+      boardInk: '#fff1cf',
     },
     panelPapers: ['#eee2c6', '#ebddbd', '#f1e7cf', '#e6d7b4'],
     letterPapers: [
@@ -379,4 +401,9 @@ export const UI_THEMES: UiTheme[] = [
 
 export function getUiTheme(id: string | null | undefined): UiTheme {
   return UI_THEMES.find((t) => t.id === id) ?? UI_THEMES[0];
+}
+
+/** Edge of the inner side of a side board: torn on the looks that tear (newsprint, midnight), otherwise the look's own cut. */
+export function boardEdgeKind(t: UiTheme): EdgeKind {
+  return t.edges.tornChance >= 0.5 ? 'torn' : t.edges.main;
 }

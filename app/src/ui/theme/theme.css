@@ -125,3 +125,43 @@ html[data-theme='midnight'] {
   --ic-skin: #e6c3a3;
   --ic-edge: rgba(5, 8, 20, 0.7);
 }
+
+/* ===== Gluesday side boards: the tool strip and the right panel as card boards lying on the work surface  =====
+   Cascade note: ui/theme/theme.css is loaded BEFORE kit.css, panels.css and app.css (checked in the real style order). A rule placed in
+   theme.css that has the same specificity as a kit / panels rule therefore LOSES. Every rule below that has to beat a later file carries one
+   extra class (.pk-sheet.bar-sheet-l, .rightpanel.rp, .toolbar .tb-help, .rightpanel .rp-split ...), so it works wherever it is placed. */
+
+/* ---- per-look tokens: the three board colours come from the theme (themes.ts colors.board, boardEdge, boardInk, exported by ThemeProvider as
+   --ui-board, --ui-board-edge, --ui-board-ink). --ui-board-thick = how much of the lighter paper core shows along the inner edge,
+   --ui-board-over = how far the sheet reaches over the work surface (the torn looks tear deeper, so they reach further). ---- */
+html[data-theme='newsprint'],
+html[data-theme='midnight'] { --ui-board-thick: 2px; --ui-board-over: 8px; }
+/* ---- the host: a stacking context that owns the PaperSheet; the colour backs up the sheet's skewed corners ---- */
+.toolbar.tb, .rightpanel.rp { position: relative; isolation: isolate; background-color: var(--ui-board); }
+/* the right panel scrolls inside .rp-body / .rp-props; letting .rp itself overflow lets the board's shadow and edge reach the work surface
+   (panels.css has `.rp { overflow: hidden !important }`: the extra class wins whatever the file order) */
+.rightpanel.rp { overflow: visible !important; }
+
+/* ---- the sheet (<PaperSheet className="bar-sheet bar-sheet-l|r">): 12 px past the top and bottom so the board runs under the menu bar and
+   status bar (z 20 and 15, above the bars' z 10), --ui-board-over (4 px; 8 px on torn looks so the torn edge stays clear of the tool buttons and
+   hotkey chips) past the inner edge so the edge overlaps the work surface. .pk-sheet is pointer-events:none: hit boxes are unchanged. ---- */
+.pk-sheet.bar-sheet-l { inset: -12px calc(var(--ui-board-over, 4px) * -1) -12px 0; }
+.pk-sheet.bar-sheet-r { inset: -12px 0 -12px calc(var(--ui-board-over, 4px) * -1); }
+
+/* ---- paper thickness: the lighter core of the card shows 3 px (2 px on torn looks) beyond the dyed face along the inner edge ---- */
+.bar-sheet .pk-sheet-core { background-color: var(--ui-board-edge); }
+.bar-sheet-l .pk-sheet-core { transform: translateX(var(--ui-board-thick, 3px)); }
+.bar-sheet-r .pk-sheet-core { transform: translateX(calc(var(--ui-board-thick, 3px) * -1)); }
+
+/* ---- cast shadow (kit light: top-left, shadows fall down and right; blur 8 px or less like the kit's sheets). A hard 1 px underside line on
+   the inner edge keeps the edge readable over light surfaces (wood, linen) where the cream core has little contrast. Left board: falls onto
+   the work surface. Right board: its right-hand shadow would fall off screen, so towards the work surface it only gets the ambient blur the
+   kit's sheets have (x offset 0). ---- */
+.bar-sheet-l .pk-sheet-paper { filter: drop-shadow(1px 0 0 rgba(10, 5, 0, 0.6)) drop-shadow(3px 1px 2px rgba(10, 5, 0, 0.4)) drop-shadow(7px 4px 8px rgba(10, 5, 0, 0.45)); }
+.bar-sheet-r .pk-sheet-paper { filter: drop-shadow(-1px 0 0 rgba(10, 5, 0, 0.6)) drop-shadow(0 1px 3px rgba(10, 5, 0, 0.45)) drop-shadow(0 4px 8px rgba(10, 5, 0, 0.42)); }
+
+/* ---- marks drawn straight on the board (not on a panel): focus rings and the layer-list fold grip use the board ink.
+   .tb-help:focus-visible and .rp-split-grip are styled in panels.css (loaded after theme.css), hence the extra class. ---- */
+.toolbar .tb-slot > .pk-iconbtn:focus-visible, .toolbar .tb-help:focus-visible, .rightpanel .rp-tabs .pk-tab:focus-visible { outline-color: var(--ui-board-ink); }
+.rightpanel .rp-split .rp-split-grip { background: repeating-linear-gradient(90deg, var(--ui-board-ink) 0 4px, transparent 4px 7px); box-shadow: none; }
+.rightpanel .rp-split:focus-visible .rp-split-grip { box-shadow: 0 0 0 2px var(--ui-board-ink); }

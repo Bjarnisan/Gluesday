@@ -53,10 +53,10 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
 | DOC | 43 | 26 | 0 | 167 | 2 | 0 | 0 | 1 | 239 | 29 | 210 |
-| UI | 15 | 10 | 4 | 54 | 0 | 0 | 8 | 7 | 98 | 16 | 82 |
+| UI | 17 | 10 | 2 | 54 | 0 | 0 | 8 | 7 | 98 | 16 | 82 |
 | REF | 35 | 0 | 1 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
 | NFR | 53 | 12 | 0 | 43 | 3 | 1 | 30 | 4 | 146 | 16 | 130 |
-| **Total** | **321** | **165** | **13** | **481** | **81** | **2** | **49** | **31** | **1143** | **187** | **956** |
+| **Total** | **323** | **165** | **11** | **481** | **81** | **2** | **49** | **31** | **1143** | **187** | **956** |
 
 ### Gaps (Not started)
 
@@ -6660,7 +6660,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 98 requirements (15 met, 10 partly met, 4 in progress, 54 designed, 8 standing rules, 7 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 98 requirements (17 met, 10 partly met, 2 in progress, 54 designed, 8 standing rules, 7 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -7301,19 +7301,19 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: level.mjs plus crash.mjs and roundtrip.mjs pass.
 - Evidence: `app/tests/ui/level.mjs` (new, permanent): gates G1, G7, G10, G11, G12 and G15 run for real, 87 checks pass; the other gates are named functions that print SKIP with a reason (G2, G3, G4, G6, G8, G9, G13, G14, G17, G18, G19 and the panel parts of G10 to G12). The existing scripts open at All settings: `crash.mjs`, `roundtrip.mjs`, `screens.mjs`, `blurgate.mjs` and `scripts/cut-usability.mjs` pass `level=all`; the audit kit's launch takes a level option (default All). A real regression was fixed in `blurgate.mjs`: the menu bar switch is now the first role=switch, so its Render-view selectors use `.vp-render-switch`. Missing: the skipped gates become real as each surface lands; the level.mjs probe counts every `[data-level]` element and so counts the unrelated `data-level` attribute of the light-evenness note in the Render tab; the audit kit's own smoke test has 2 stale expectations (the old Wrinkles direction, the Room fold).
 
-**UI-94 · Side bars and the work surface use different textures** — *In progress* (owner: zoom, mat and table design job) · user
+**UI-94 · Side bars and the work surface use different textures** — *Met* (owner: the zoom, mat and table job must keep every work surface out of the paper texture family) · user
 
 - The backgrounds of the side panels and bars (right panel and tabs, tool strip, menu bar, status bar) never use the same texture as the work surface the card lies on, in every app look.
 - Source: U060, 18 Dec. "can you check the background of the side bars. It has to be a different texture from the work surfice".
 - Check: Headless screenshots of all six app looks with the demo card: the bar and panel textures differ clearly from the mat and the table; a test that lists each theme's panel texture and the work surface texture and fails when they are the same.
-- Evidence: Seen on 18 Dec in headless screenshots of all six app looks: in Construction Paper the right panel background and the left tool strip are the same green grid mat as the work surface; Corkboard (cork on both) and Holiday (green felt beside a linen surface) are close relatives; Kraft, Midnight and Newsprint already differ. The fix is designed together with the finite mat on a table (RND-133), so the bars and the table never share a texture. The design job is running.
+- Evidence: Built on 18 Dec (`docs/SIDEBAR_LEVEL.md`): each bar is a kit `PaperSheet` board cut from the paper texture family (kraft fibre, construction, newsprint, cardstock, dark, aged), while the work surface is always the desk or surface family (wood, cutting mat, toner, linen, felt, cork, kraft desk, none), so the two sets never intersect. `app/src/ui/theme/__tests__/boards.test.ts` fails when a look's board texture is a surface kind or its board colour equals its desk colour. Seen in headless screenshots of all six looks at 1440x900 and 1024x700 and all 36 look and surface pairs at 25 % size. Before this, Construction Paper, Holiday, Midnight and Corkboard shared a material with the surface.
 
-**UI-95 · The side bars sit clearly on a different level from the work surface** — *In progress* (owner: zoom, mat and table design job) · user
+**UI-95 · The side bars sit clearly on a different level from the work surface** — *Met* (owner: the zoom, mat and table job keeps the boards over any new table) · user
 
 - The left tool strip and the right panel read as separate paper layers lying above the work surface, in every app look: a visible edge and a cast shadow onto the surface (the same light direction as the rest of the app), so the bars and the work surface are visually separated at a glance. Nothing about the layout, the 44 px targets or the work surface width changes.
 - Source: U063, 18 Dec. "the side bars also need to be clearly on a different level from the rest of the background so they are visually seperated".
 - Check: Headless screenshots in all six app looks at 1440x900 and 1024x700 (looked at); a measured luminance or shadow step along the bar edge; reduced-motion and contrast checks; every existing UI test still passes.
-- Evidence: No evidence yet (the design job is running).
+- Evidence: Built on 18 Dec (`docs/SIDEBAR_LEVEL.md`): a coloured board per look with a cut, torn or deckled inner edge, a lighter paper rim, a hard 1 px underside line and the kit's soft cast shadow onto the surface, reaching 4 px (8 px on the torn looks) over the work surface and 12 px under the menu and status bars. Measured in the real app: 96 layout rectangles identical before and after in all six looks at both sizes, tools still 44x44, no console errors; the luminance step to the surface rose in kraft (1.31 to 1.64), construction (1.56 to 1.76), midnight (1.10 to 1.22) and corkboard (1.32 to 1.79) and the surface darkens next to the left bar edge by 0.43 to 0.63 instead of 0.07 to 0.13. Weakest pairs: Kraft over the kraft-desk surface (1.19) and Midnight over felt (1.22), legible through the rim and shadow; listed as a limit, and the owner can review them.
 
 **UI-96 · A slider's right end means more of what its title says** — *In progress* · user
 

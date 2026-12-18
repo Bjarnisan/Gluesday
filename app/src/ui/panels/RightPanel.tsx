@@ -5,7 +5,9 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { Tabs } from '../kit';
+import { PaperSheet, Tabs } from '../kit';
+import { useUiTheme } from '../theme/useUiTheme';
+import { boardEdgeKind } from '../theme/themes';
 import { AssetsPanel } from '../ai/AssetsPanel';
 import { ReferencesPanel } from '../references/ReferencesPanel';
 import { LayersPanel } from './LayersPanel';
@@ -97,6 +99,7 @@ function Splitter(props: { listH: number | null; onChange: (h: number | null) =>
 }
 
 export function RightPanel() {
+  const theme = useUiTheme();
   const tab = (useStore((s) => s.ui.rightTab) || 'layers') as TabId;
   const setUi = useStore((s) => s.setUi);
   const [listH, setListH] = useState<number | null>(loadListH);
@@ -114,6 +117,8 @@ export function RightPanel() {
   }, []);
   return (
     <div className="rightpanel rp">
+      {/* a board lying on the work surface (the work surface is a different level, UI-94) */}
+      <PaperSheet seed="rightpanel-board" className="bar-sheet bar-sheet-r" color="var(--ui-board)" edges={['straight', 'straight', 'straight', boardEdgeKind(theme)]} amp={theme.edges.amp} />
       <div className="rp-tabs">
         <Tabs<TabId>
           ariaLabel="Panels"
