@@ -1,6 +1,7 @@
 /**
  * SVG overlay drawn over the WebGL card: selection outlines in a pencil "cut here" style,
- * transform handles, hover highlight, cut-line view and live tool previews.
+ * transform handles (corner chips = uniform scale, edge chips = width / height, rotate pin), hover highlight, cut-line
+ * view and live tool previews.
  * Everything is drawn in screen px (viewport CSS px). OWNER: panels/viewport agent.
  */
 import { memo, type ReactNode } from 'react';
@@ -9,6 +10,7 @@ import { mat3Apply } from '../../render/glkit';
 import { cornersBox, layerFrame, layerOutlineLocal, ringsToPath, svgMatrix, type Frame, type LocalOutline } from './geometry';
 import { SHAPE_ICONS } from '../panels/shapeIcons';
 import type { SnapGuide } from './snap';
+import { edgeHandles } from './stretch';
 
 export type Preview =
   | { kind: 'marquee'; a: Vec2; b: Vec2 }
@@ -276,6 +278,25 @@ function OverlayImpl(props: OverlayProps) {
                 transform={`rotate(${[-6, 4, -3, 7][i]} ${p[0]} ${p[1]})`}
                 data-handle={`corner${i}`}
               />
+            </g>
+          ))}
+        {/* width / height: a paper chip on the middle of each side long enough to hold it (level: basic) */}
+        {!locked &&
+          frame.canScale &&
+          edgeHandles(h.corners).map((e) => (
+            <g key={`edge${e.edge}`} data-handle={`edge${e.edge}`} className="vp-edge" style={{ cursor: e.cursor }}>
+              <g transform={`translate(${e.at[0].toFixed(1)} ${e.at[1].toFixed(1)}) rotate(${e.angle.toFixed(1)})`} data-handle={`edge${e.edge}`}>
+                <rect className="vp-hit" x={-11} y={-11} width={22} height={22} data-handle={`edge${e.edge}`} />
+                <rect
+                  className="vp-edge-chip"
+                  x={-7}
+                  y={-4}
+                  width={14}
+                  height={8}
+                  transform={`rotate(${[-2, 3, -3, 2][e.edge]})`}
+                  data-handle={`edge${e.edge}`}
+                />
+              </g>
             </g>
           ))}
         {locked && (

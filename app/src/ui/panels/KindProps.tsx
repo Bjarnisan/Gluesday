@@ -296,7 +296,9 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
       'Shape size',
       'shape-size',
     );
+  // factors of the shape's own width / height on the card (Transform.aspect: width = scale * aspect)
   const sc = Math.max(0.01, layer.transform.scale);
+  const scx = sc * (layer.transform.aspect ?? 1);
   const kinds: ShapeKind[] = layer.shape === 'polygon' ? ['polygon', ...SHAPE_TOOL_KINDS] : SHAPE_TOOL_KINDS;
   const color = layer.fill.kind === 'color' ? layer.fill.color : '#cccccc';
   return (
@@ -317,11 +319,11 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
         <NumField
           label="W"
           suffix="mm"
-          value={pxToMm(layer.width * sc, dpi)}
+          value={pxToMm(layer.width * scx, dpi)}
           min={2}
           step={1}
           hint="Width on the card"
-          onChange={(v) => setSize(mmToPx(v, dpi) / sc, layer.height)}
+          onChange={(v) => setSize(mmToPx(v, dpi) / scx, layer.height)}
         />
         <NumField
           label="H"
@@ -441,9 +443,10 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
   const { project, layer } = props;
   const meta = project.assets[layer.sourceAssetId] ?? getAssetMeta(layer.sourceAssetId);
   const dpi = project.canvas.dpi;
-  const wMm = pxToMm(layer.crop.w * layer.sourceScale * layer.transform.scale, dpi);
+  // printed size: the photo's own width is stretched by Transform.aspect, so the sharpness is that of its worse axis
+  const wMm = pxToMm(layer.crop.w * layer.sourceScale * layer.transform.scale * (layer.transform.aspect ?? 1), dpi);
   const hMm = pxToMm(layer.crop.h * layer.sourceScale * layer.transform.scale, dpi);
-  const effDpi = (layer.crop.w / Math.max(0.1, wMm)) * 25.4;
+  const effDpi = Math.min(layer.crop.w / Math.max(0.1, wMm), layer.crop.h / Math.max(0.1, hMm)) * 25.4;
   return (
     // one row: the first look setting stays on screen at 1024 x 700; the details are in the tooltip
     <Section title="Photo cut-out" id="image" className="pp-image">

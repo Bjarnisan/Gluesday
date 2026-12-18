@@ -84,6 +84,43 @@ describe('project zip', () => {
     expect((up.project.assets.a_ref as AssetMeta & { source?: { license?: string } }).source?.license).toBe('CC0');
   });
 
+  it('keeps a layer\'s width / height stretch (transform.aspect); a file without it loads without it', () => {
+    const p = sampleProject();
+    const [img, txt, shp, tape] = p.layers;
+    img.transform = { ...img.transform, aspect: 1.75 };
+    shp.transform = { ...shp.transform, aspect: 0.4, rotation: 0.3, flipX: true };
+    const up = unpackProject(packProject(p, []));
+    expect(up.project.layers[0].transform.aspect).toBe(1.75);
+    expect(up.project.layers[2].transform.aspect).toBe(0.4);
+    expect(up.project).toEqual(p);
+    // layers that were never stretched have no aspect field at all (not even undefined): the file stays as it was
+    for (const l of [txt, tape]) expect('aspect' in up.project.layers[p.layers.indexOf(l)].transform).toBe(false);
+    expect(JSON.stringify(up.project.layers[1].transform)).toBe(JSON.stringify(txt.transform));
+    const json = JSON.parse(JSON.stringify(sampleProject()));
+    expect(JSON.stringify(json)).not.toContain('aspect');
+    const old = normalizeProject(json);
+    for (const l of old.layers) expect('aspect' in l.transform).toBe(false);
+  });
+
+  it('clamps a stored aspect to its limits and drops values that are not a stretch', () => {
+    const json = JSON.parse(JSON.stringify(sampleProject()));
+    const set = (i: number, v: unknown) => (json.layers[i].transform.aspect = v);
+    set(0, 100);
+    set(1, 0.001);
+    set(2, 1);
+    set(3, 'wide');
+    set(4, null);
+    const p = normalizeProject(json);
+    expect(p.layers[0].transform.aspect).toBe(20);
+    expect(p.layers[1].transform.aspect).toBe(0.05);
+    for (const i of [2, 3, 4]) expect('aspect' in p.layers[i].transform).toBe(false);
+    set(0, Number.NaN);
+    set(1, Infinity);
+    const q = normalizeProject(json);
+    expect('aspect' in q.layers[0].transform).toBe(false);
+    expect('aspect' in q.layers[1].transform).toBe(false);
+  });
+
   it('uses the documented layout', () => {
     const p = sampleProject();
     const zip = packProject(p, [{ id: 'a_src', mime: 'image/jpeg', bytes: bytes(10) }], bytes(5));

@@ -21,16 +21,21 @@ import { resolveLook } from '../model/look';
 import { getAssetBitmap } from '../assets/assetStore';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
-import { glueLocalBox, hitGlueStrokes, strokeOutline, tapeLocalBox, type LocalBox } from './layerGeometry';
+import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, tapeLocalBox, type LocalBox } from './layerGeometry';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { workingView } from './workingView';
 
+/**
+ * Layer-local (build px when `built`, else canvas px at scale 1) -> canvas px. The horizontal factor is
+ * scale * aspect, the vertical one scale (Transform.aspect), both over the build scale of the pieces; the
+ * rotation comes after the stretch, so the stretch follows the layer's own axes.
+ */
 export function layerMatrix(layer: Layer, built: BuiltLayer | null | undefined): Mat3 {
   const t = layer.transform;
-  const k = built ? t.scale / built.buildScale : t.scale;
+  const [kx, ky] = layerScaleXY(t, built ? built.buildScale : 1);
   let m = mat3Translate(t.x, t.y);
   m = mat3Mul(m, mat3Rotate(t.rotation));
-  m = mat3Mul(m, mat3Scale(t.flipX ? -k : k, k));
+  m = mat3Mul(m, mat3Scale(t.flipX ? -kx : kx, ky));
   return m;
 }
 

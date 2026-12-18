@@ -4,7 +4,8 @@
  *
  *  - wheel zoom at cursor, middle-drag / Space-drag / pan tool to pan, fit on load & canvas change
  *  - select tool: click / Shift / Ctrl select, marquee, drag to move (Alt = duplicate), handles to
- *    rotate (Shift snaps 15°) and scale (uniform), hover highlight
+ *    rotate (Shift snaps 15°), scale (corners, uniform) and stretch the width / height (edge chips;
+ *    Shift keeps the proportions, Alt stretches about the centre), hover highlight
  *  - text / shape / lasso / tape / glue tools
  *  - drag & drop or paste photos -> import + cutting mat
  */
@@ -28,13 +29,14 @@ import { EmptyState } from './EmptyState';
 import { ViewControls } from './ViewControls';
 import { EngineStatusOverlay } from './EngineStatus';
 import { cardTargets, pieceTargets, snapMove, type SnapGuide, type SnapTarget } from './snap';
+import { edgeGeometry, edgeTravel, formatSizeMm, stretchMulti, stretchSingle, type EdgeGeom, type EdgeIndex, type MultiLayer, type StretchBase } from './stretch';
 import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { requestTextFocus, tapeKindDef, useToolPrefs } from '../panels/toolPrefs';
 import { addLettering, duplicateSelection, nextPaperColor } from '../panels/layerOps';
 import { loadDemoProject } from '../panels/demo';
 import './viewport.css';
 
-type Snapshot = { x: number; y: number; rotation: number; scale: number; lengthMm?: number; widthMm?: number };
+type Snapshot = { x: number; y: number; rotation: number; scale: number; aspect: number; lengthMm?: number; widthMm?: number };
 
 type Gesture =
   | { kind: 'pan'; sx: number; sy: number; panX: number; panY: number }
@@ -61,6 +63,20 @@ type Gesture =
       last?: { p: Vec2; sx: number; sy: number; shift: boolean; alt: boolean; ctrl: boolean };
     }
   | { kind: 'scale'; ids: ID[]; c: Vec2; start: Vec2; t0: Map<ID, Snapshot>; key: string; mark: HistoryMark; single: boolean }
+  | {
+      /** An edge chip: width or height only (see stretch.ts). */
+      kind: 'stretch';
+      /** The stretched layers (locked / hidden ones are left out) with their state at pointerdown. */
+      layers: MultiLayer[];
+      /** The dragged edge of the selection frame at pointerdown. */
+      geom: EdgeGeom;
+      start: Vec2;
+      key: string;
+      mark: HistoryMark;
+      single: boolean;
+      /** Last pointer position (re-applied when Shift / Alt change mid-drag). */
+      last?: { p: Vec2; sx: number; sy: number; shift: boolean; alt: boolean };
+    }
   | { kind: 'rotate'; ids: ID[]; c: Vec2; a0: number; t0: Map<ID, Snapshot>; key: string; mark: HistoryMark; single: boolean }
   | { kind: 'marquee'; a: Vec2; b: Vec2; base: ID[] }
   | { kind: 'shape'; a: Vec2; b: Vec2; shape: ShapeKind; color: string }
@@ -74,7 +90,7 @@ let demoLoaded = false;
 const st = (): AppState => useStore.getState();
 
 function snapshot(l: Layer): Snapshot {
-  const s: Snapshot = { x: l.transform.x, y: l.transform.y, rotation: l.transform.rotation, scale: l.transform.scale };
+  const s: Snapshot = { x: l.transform.x, y: l.transform.y, rotation: l.transform.rotation, scale: l.transform.scale, aspect: l.transform.aspect ?? 1 };
   if (l.kind === 'tape') {
     s.lengthMm = l.lengthMm;
     s.widthMm = l.widthMm;
@@ -217,7 +233,7 @@ export function Viewport() {
         cancelGesture() {
           const g = gesture.current;
           if (!g) return false;
-          if (g.kind === 'move' || g.kind === 'rotate' || g.kind === 'scale') {
+          if (g.kind === 'move' || g.kind === 'rotate' || g.kind === 'scale' || g.kind === 'stretch') {
             // put the pieces back as they were at pointerdown (a copy made by Alt-drag goes too), leaving no undo step
             gesture.current = null;
             rewindTo(g.mark);
@@ -276,6 +292,20 @@ export function Viewport() {
     const t0 = new Map(layers.map((l) => [l.id, snapshot(l)]));
     const key = `xf:${++gestureSeq}`;
     const c: Vec2 = single ? frame.origin : frame.center;
+    const edge = /^edge([0-3])$/.exec(handle);
+    if (edge) {
+      // an edge chip: only the width or only the height changes (stretch.ts)
+      const geom = frame.canScale ? edgeGeometry(frame.corners, Number(edge[1]) as EdgeIndex) : null;
+      if (!geom) return;
+      const sl: MultiLayer[] = layers.map((l) => {
+        const t = t0.get(l.id)!;
+        const base: StretchBase = { x: t.x, y: t.y, rotation: t.rotation, scale: t.scale, aspect: t.aspect };
+        return { id: l.id, kind: l.kind === 'tape' ? 'tape' : l.kind === 'glue' ? 'glue' : 'piece', base, lengthMm: t.lengthMm, widthMm: t.widthMm };
+      });
+      engine.setInteracting(true);
+      begin({ kind: 'stretch', layers: sl, geom, start: p, key, mark: markHistory(), single });
+      return;
+    }
     const mark = markHistory();
     engine.setInteracting(true);
     if (handle === 'rotate') begin({ kind: 'rotate', ids: layers.map((l) => l.id), c, a0: Math.atan2(p[1] - c[1], p[0] - c[0]), t0, key, mark, single });
@@ -477,13 +507,61 @@ export function Viewport() {
     setHud({ x: m.sx, y: m.sy, text: `${mm(dx)}, ${mm(dy)} mm${free && g.box0 ? ' · no snap' : ''}` });
   };
 
+  /**
+   * Stretches the layers of an edge-chip drag to pointer `m.p` (stretch.ts): the dragged dimension follows the pointer,
+   * the opposite edge stays; Shift keeps the proportions, Alt stretches about the centre. One undo step ("Stretch").
+   */
+  const applyStretch = (g: Extract<Gesture, { kind: 'stretch' }>, m: NonNullable<Extract<Gesture, { kind: 'stretch' }>['last']>) => {
+    const s = st();
+    g.last = m;
+    const d = edgeTravel(g.geom, g.start, m.p);
+    const opts = { shift: m.shift, alt: m.alt };
+    let results: Map<ID, ReturnType<typeof stretchSingle>>;
+    let text: string;
+    const dpi = s.project.canvas.dpi;
+    if (g.single) {
+      const l = g.layers[0];
+      const r = stretchSingle(l.base, g.geom, d, opts, l.kind === 'tape' ? { lengthMm: l.lengthMm ?? 0, widthMm: l.widthMm ?? 0 } : undefined);
+      results = new Map([[l.id, r]]);
+      text = formatSizeMm(r.wPx, r.hPx, dpi);
+    } else {
+      const r = stretchMulti(g.layers, g.geom, d, opts);
+      results = r.layers;
+      text = formatSizeMm(r.wPx, r.hPx, dpi);
+    }
+    s.updateProject(
+      (draft) => {
+        for (const l of draft.layers) {
+          const r = results.get(l.id);
+          if (!r) continue;
+          l.transform.x = r.x;
+          l.transform.y = r.y;
+          if (l.kind === 'tape') {
+            l.lengthMm = r.lengthMm ?? l.lengthMm;
+            l.widthMm = r.widthMm ?? l.widthMm;
+          } else if (l.kind !== 'glue') {
+            l.transform.scale = r.scale;
+            if (r.aspect === undefined) delete l.transform.aspect;
+            else l.transform.aspect = r.aspect;
+          }
+        }
+      },
+      { label: 'Stretch', coalesce: g.key },
+    );
+    setHud({ x: m.sx, y: m.sy, text });
+  };
+
   // a modifier pressed / released mid-drag takes effect at once (and Alt never opens the menus)
   useEffect(() => {
-    if (active !== 'move') return;
+    if (active !== 'move' && active !== 'stretch') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Alt' && e.key !== 'Control' && e.key !== 'Shift' && e.key !== 'Meta') return;
       if (e.key === 'Alt') e.preventDefault();
       const g = gesture.current;
+      if (g?.kind === 'stretch') {
+        if (g.last) applyStretch(g, { ...g.last, shift: e.shiftKey, alt: e.altKey });
+        return;
+      }
       if (g?.kind !== 'move' || !g.moved || !g.last) return;
       applyMove(g, { ...g.last, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });
     };
@@ -553,6 +631,9 @@ export function Viewport() {
         setHud({ x: sx, y: sy, text: `${Math.round(shown * 100)}%` });
         return;
       }
+      case 'stretch':
+        applyStretch(g, { p, sx, sy, shift: e.shiftKey, alt: e.altKey });
+        return;
       case 'rotate': {
         const a = wrapAngle(Math.atan2(p[1] - g.c[1], p[0] - g.c[0]) - g.a0);
         const snap = rad(15);
@@ -660,6 +741,7 @@ export function Viewport() {
         if (!g.moved && !g.additive && s.selection.length > 1 && !e?.altKey) s.select([g.clickedId]);
         return;
       case 'scale':
+      case 'stretch':
       case 'rotate':
       case 'glue':
       case 'pan':

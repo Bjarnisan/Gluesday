@@ -16,10 +16,10 @@ const openCardStyle = () => useStore.getState().setUi({ rightTab: 'style' });
 
 const KIND_ICON: Record<Layer['kind'], IconName> = { image: 'image', text: 'text', shape: 'shape', tape: 'tape', glue: 'glue' };
 
-/** What a row shows of a layer: everything but its position (tape thumbs show their angle). */
+/** What a row shows of a layer: everything but its position (tape thumbs show their angle, stretched pieces their stretch). */
 function sameForRow(a: Layer, b: Layer): boolean {
   if (!sameLayerExceptTransform(a, b)) return false;
-  return a.kind !== 'tape' || a.transform.rotation === b.transform.rotation;
+  return (a.kind !== 'tape' || a.transform.rotation === b.transform.rotation) && a.transform.aspect === b.transform.aspect;
 }
 
 /**

@@ -1447,8 +1447,15 @@ export class Renderer {
     const look = piece.look;
     const paper = piece.paper;
     const ps = matScale(m);
-    const rot = matRot(m);
+    // (a stretched layer, Transform.aspect, has unequal axis factors: its slopes / edge normals turn by the pure
+    // rotation + flip part of the matrix, see stretchedRot; an unstretched layer keeps matRot bit for bit)
+    const stretched = isStretched(m);
+    const rot = stretched ? stretchedRot(m) : matRot(m);
     const mmPerTex = ps / pxPerMm;
+    // quads that must cover a physical reach in texels use the SMALLER axis factor (= ps unstretched) and the exact inverse
+    const psMin = stretched ? Math.min(Math.hypot(m[0], m[1]), Math.hypot(m[3], m[4])) : ps;
+    const mmPerTexMin = psMin / pxPerMm;
+    const mInv = stretched ? mat3Invert(m) : null;
     const thick = look.paper.thicknessMm ?? paper.thicknessMm;
     const underside = cardThick + rl.baseHeightMm + rl.elevationMm + piece.elevationMm;
     const top = underside + thick;
@@ -1500,10 +1507,12 @@ export class Renderer {
           const d = [sh.pos[4 * k] - (cx / pxPerMm) * w, sh.pos[4 * k + 1] - (cy / pxPerMm) * w, sh.pos[4 * k + 2]];
           const dz = Math.max(d[2], 0.12 * Math.hypot(d[0], d[1], d[2]));
           const offC = [(-d[0] / dz) * maxDh * pxPerMm, (-d[1] / dz) * maxDh * pxPerMm];
-          const offT = [(rot[0] * offC[0] + rot[1] * offC[1]) / ps, (rot[2] * offC[0] + rot[3] * offC[1]) / ps];
+          const offT = mInv
+            ? [mInv[0] * offC[0] + mInv[3] * offC[1], mInv[1] * offC[0] + mInv[4] * offC[1]]
+            : [(rot[0] * offC[0] + rot[1] * offC[1]) / ps, (rot[2] * offC[0] + rot[3] * offC[1]) / ps];
           ox0 = Math.min(ox0, offT[0]); oy0 = Math.min(oy0, offT[1]); ox1 = Math.max(ox1, offT[0]); oy1 = Math.max(oy1, offT[1]);
         }
-        const pen = ((0.12 + maxDh * penK * softMul) * 1.4 + (k === 0 ? 0.12 + maxDh * 0.45 : 0)) * pxPerMm / ps + 2;
+        const pen = ((0.12 + maxDh * penK * softMul) * 1.4 + (k === 0 ? 0.12 + maxDh * 0.45 : 0)) * pxPerMm / psMin + 2;
         return [bx0 + ox0 - pen, by0 + oy0 - pen, bx1 + ox1 + pen, by1 + oy1 + pen];
       };
       const [qx0, qy0, qx1, qy1] = quad(0);
@@ -1577,7 +1586,7 @@ export class Renderer {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const tool = look.cut.tool;
     const reachMm = (tool === 'torn' ? paper.tearFiberMm + 0.3 : 0) + 0.6;
-    const r = reachMm / mmPerTex + 2;
+    const r = reachMm / mmPerTexMin + 2;
     const dummy = this.cache.dummyTex();
     prog
       .use()
@@ -1704,6 +1713,24 @@ export class Renderer {
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
     f.acc.bindDrawBuffers([true, false]);
   }
+}
+
+/** True when the matrix's two axes have different scale factors (a layer stretched by Transform.aspect). */
+function isStretched(m: Mat3): boolean {
+  const a = m[0] * m[0] + m[1] * m[1];
+  const b = m[3] * m[3] + m[4] * m[4];
+  return Math.abs(a - b) > 1e-6 * Math.max(a, b);
+}
+
+/**
+ * The rotation (with flip) of a stretched layer matrix: each column normalised on its own (layer matrices are
+ * rotation x diag(kx, ky), so the columns are orthogonal). Unit-length normals keep the edge bevel and the paper
+ * relief the same strength on both axes; the stretch itself only changes where the edges are.
+ */
+function stretchedRot(m: Mat3): Float32Array {
+  const n0 = Math.hypot(m[0], m[1]) || 1;
+  const n1 = Math.hypot(m[3], m[4]) || 1;
+  return new Float32Array([m[0] / n0, m[1] / n0, m[3] / n1, m[4] / n1]);
 }
 
 /** u_marginC: the albedo's flat margin fill (rgb, w = 1) or (0,0,0,0) when the margin shows the photo. */

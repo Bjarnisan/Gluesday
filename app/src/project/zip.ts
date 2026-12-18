@@ -19,6 +19,7 @@ import { migrateFinish } from '../model/capture';
 import { legacyStyleFinish } from '../model/captureStyles';
 import { DEFAULT_STYLE_ID } from '../model/styleIds';
 import { newId } from '../util/random';
+import { ASPECT_MAX, ASPECT_MIN } from '../engine/layerGeometry';
 
 /** Extension of the project files Gluesday writes. */
 export const PROJECT_EXT = '.gluesday';
@@ -292,6 +293,9 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
         y: num(t.y, p.canvas.heightPx / 2),
         rotation: num(t.rotation, 0),
         scale: num(t.scale, 1),
+        // width / height stretch: kept (within its limits) when the file has one, absent otherwise, so a file written
+        // before it existed loads exactly as it was
+        ...(typeof t.aspect === 'number' && Number.isFinite(t.aspect) && t.aspect !== 1 ? { aspect: Math.min(ASPECT_MAX, Math.max(ASPECT_MIN, t.aspect)) } : {}),
         flipX: t.flipX === true,
       },
       elevationMm: num(raw.elevationMm, 0),
