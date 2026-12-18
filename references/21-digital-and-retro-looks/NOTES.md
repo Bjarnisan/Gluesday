@@ -25,7 +25,7 @@ This folder has 65 example images (67 collected, 2 removed by the verifier) for 
   - Two resampled screens: the teletext collage and the Freedoom 3D screenshot.
 
 **Values:**
-- "(meas.)" values were measured on the files in this folder with the scripts in the scratchpad (`measure.ps1`, `palette.ps1`). Mean colours are averages over the named region; luma is Rec.709 on sRGB values; "sat" is mean HSV saturation; p1/p5/p50/p95/p99 are luma percentiles.
+- "(meas.)" values were measured on the files in this folder with scripts kept outside the repo (`measure.ps1`, `palette.ps1`). Mean colours are averages over the named region; luma is Rec.709 on sRGB values; "sat" is mean HSV saturation; p1/p5/p50/p95/p99 are luma percentiles.
 - "(est.)" values are judged by eye.
 - "(spec)" values are published hardware/format standards.
 - Photo colours depend on the photographer's light and white balance, so treat hex values from `photo` files as starting points. Values from pixel-exact digital files are exact.

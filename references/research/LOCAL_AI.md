@@ -59,7 +59,7 @@ backend\.venv\Scripts\python -m pip install "transformers==5.27.1" "diffusers==0
   SAM 3 is not downloaded because it is gated.
 
 ### Speeds observed on this PC (backend prototype, 1024x1024)
-Taken from the backend agent's benchmark output timestamps in the session scratchpad. These are rough and include
+Taken from the backend agent's benchmark output timestamps of that session. These are rough and include
 PNG saving. Run `backend/tests/smoke.py` for the exact table.
 
 | Operation | Observed |

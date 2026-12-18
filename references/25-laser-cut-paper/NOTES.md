@@ -12,7 +12,7 @@ The images are reference for a "Laser cutter" cut-out option. They show:
 - how a CO2 laser cut actually looks on paper and card: wall colour, the line on the top face, soot haze, dwell and pierce marks, perforation, slugs, and the minimum feature size;
 - how that differs from a steel-rule die cut.
 
-The research behind the numbers is in the workflow notes (`laser-research/notes.md`). The citations needed to check every claim are repeated in **References** below, so this file stands alone.
+The research behind the numbers is in the laser research notes (outside the repo). The citations needed to check every claim are repeated in **References** below, so this file stands alone.
 
 - **Ground-truth** means a real photo or scan in which the cut material is paper, card or paperboard. Calibrate colour, contrast and size only on these.
 - **Mood-only** means a real photo of the same mechanism on another material. Only the wood-puzzle underside is mood-only. Use it for pattern only, never for colour.
