@@ -225,7 +225,8 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
           ]}
           onChange={(v) => edit(layer, (l) => void (l.align = v), 'Align')}
         />
-        <Slider label="Wonkiness" value={layer.jitter} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} hint="Random rotation, baseline and size per letter" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
+        {/* messy left, neat right (like Skill): the slider shows 1 - jitter */}
+        <Slider label="Neatness" value={1 - layer.jitter} min={0} max={1} step={0.01} ends={['Ransom note', 'Neat']} hint="How evenly the letters line up: less neat = random rotation, baseline and size per letter" onChange={(v) => edit(layer, (l) => void (l.jitter = 1 - v), 'Neatness', 'jitter')} />
       </Section>
 
       <LetterColors project={project} layer={layer} />

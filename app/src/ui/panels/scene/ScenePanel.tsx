@@ -558,7 +558,8 @@ function PaperSection(props: { scene: SceneState; changed: boolean }) {
   return (
     <Section title={sectionTitle('Paper', 'paper', props.changed)} id="scene-paper" collapsible className="sc-sec" onReset={() => resetScene('paper')} canReset={props.changed} resetHint="Use the style's paper look again">
       <Slider label="Paper texture" value={tex} min={0} max={2} step={0.05} ends={['Smooth', 'Coarse']} format={(v) => `${textureWord(v)} ${v.toFixed(2)}×`} hint="How strongly every paper shows its fibres and grain (1 = like the real paper)" onChange={(v) => setPaperLook({ paperTexture: v }, 'Paper texture', 'scene:paper:tex')} />
-      <Slider label="Handling marks" value={hand} min={0} max={1} step={0.05} ends={['Pristine', 'Well-loved']} format={(v) => `${handlingWord(v)} ${pct(v)}`} hint="Small dents, smudges and slightly lifted corners, as on a card made by hand" onChange={(v) => setPaperLook({ handling: v }, 'Handling marks', 'scene:paper:hand')} />
+      {/* messy left, neat right (like Skill): shows 1 - handling */}
+      <Slider label="Condition" value={1 - hand} min={0} max={1} step={0.05} ends={['Well-loved', 'Pristine']} format={(v) => `${handlingWord(1 - v)} ${pct(v)}`} hint="Small dents, smudges and slightly lifted corners, as on a card made by hand: Pristine has none" onChange={(v) => setPaperLook({ handling: 1 - v }, 'Condition', 'scene:paper:hand')} />
     </Section>
   );
 }

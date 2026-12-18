@@ -164,14 +164,16 @@ export function CutSection(props: Props) {
         ]}
         onChange={(v) => set({ marginFill: v })}
       />
+      {/* messy-to-neat scales run messy left, neat right (like Skill): these show 1 - the stored amount */}
       <Slider
-        label={L('Roughness', 'roughness')}
-        value={look.roughness}
+        label={L('Edge finish', 'roughness')}
+        value={1 - look.roughness}
         min={0}
         max={1}
         step={0.01}
-        hint="Extra raggedness on top of what the skill level gives"
-        onChange={(v) => set({ roughness: v }, 'rough')}
+        ends={['Ragged', 'Clean']}
+        hint="Extra raggedness on top of what the skill level gives: Clean adds none"
+        onChange={(v) => set({ roughness: 1 - v }, 'rough')}
       />
       <div className="pp-sub">{L('Holes inside the shape', 'fillHoles')}</div>
       <ChoiceChips<'auto' | 'cut' | 'fill'>
@@ -244,7 +246,7 @@ export function PaperSection(props: Props) {
           onChange={(v) => set({ halftoneLpi: v }, 'lpi')}
         />
       )}
-      <Slider label={L('Wrinkles', 'wrinkle')} value={look.wrinkle} min={0} max={1} step={0.01} hint="Crumples and handling creases" onChange={(v) => set({ wrinkle: v }, 'wrinkle')} />
+      <Slider label={L('Flatness', 'wrinkle')} value={1 - look.wrinkle} min={0} max={1} step={0.01} ends={['Crumpled', 'Flat']} hint="Crumples and handling creases: Flat has none" onChange={(v) => set({ wrinkle: 1 - v }, 'wrinkle')} />
       <Slider label={L('Age', 'aging')} value={look.aging} min={0} max={1} step={0.01} hint="Yellowing, fading and wear" onChange={(v) => set({ aging: v }, 'aging')} />
     </Section>
   );
@@ -273,24 +275,25 @@ export function GlueSection(props: Props) {
       )}
       {!loose && (
         <Slider
-          label={L('Mess', 'mess')}
-          value={look.mess}
+          label={L('Neatness', 'mess')}
+          value={1 - look.mess}
           min={0}
           max={1}
           step={0.01}
-          ends={['Neat', 'Messy']}
-          hint="Smears, squeeze-out and overspray beyond the edge"
-          onChange={(v) => set({ mess: v }, 'mess')}
+          ends={['Messy', 'Neat']}
+          hint="Smears, squeeze-out and overspray beyond the edge: Neat has none"
+          onChange={(v) => set({ mess: 1 - v }, 'mess')}
         />
       )}
       <Slider
-        label={L('Lifted edges', 'lift')}
-        value={look.lift}
+        label={L('Stuck down', 'lift')}
+        value={1 - look.lift}
         min={0}
         max={1}
         step={0.01}
-        hint="How much unglued edges and corners lift and curl off the card"
-        onChange={(v) => set({ lift: v }, 'lift')}
+        ends={['Edges curl up', 'Flat']}
+        hint="How well the edges and corners are stuck down: towards Edges curl up, unglued edges lift and curl off the card"
+        onChange={(v) => set({ lift: 1 - v }, 'lift')}
       />
     </Section>
   );
