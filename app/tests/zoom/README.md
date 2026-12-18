@@ -1,0 +1,105 @@
+# Zoom gate harness (lane N6)
+
+Measures the gates G1 to G22 of `docs/ZOOM_TEXTURES.md` (with its amendments Z1 to Z15) against the running app, in
+headless Edge, so that every later lane can be judged by numbers. Nothing here edits the app: the scripts only read it
+through the dev hooks (`window.__engine`, `window.__store`) and a page-side kit (`window.__zk`, installed by `lib.mjs`).
+
+## Run
+
+Needs the Vite dev server on `http://localhost:5173` (`--base <url>` to change it) and `playwright-core` with Edge
+(already a dev dependency). Run everything from `app/`.
+
+```
+npm run zoom:identity            # G1: compare with golden/identity-baseline.json (exit 1 on any mismatch)
+npm run zoom:identity:record     # re-record the baseline (see "The identity baseline" first)
+npm run zoom:all                 # every script below, one table at the end
+node tests/zoom/all.mjs --quick  # a smoke run (fewer zooms and dprs)
+node tests/zoom/<script>.mjs --out <dir> [--before] [--quick]
+```
+
+Common options: `--out <dir>` folder for crops and `<script>/<script>.json` (default: the system temp folder, subfolder
+`gluesday-zoom`), `--before` merge the numbers into `golden/before-numbers.json` (only on the untouched tree), `--quick`
+fewer cases, `--base <url>`. Each script prints one line per check, `PASS`, `FAIL` or `SKIP`, with the gate's numbers, and
+exits 1 on any FAIL. `all.mjs` exits 1 only when the identity gate fails or a script crashed (`--strict`: on any FAIL),
+because most rows are red on purpose until the lanes land.
+
+The scripts retry a page load that stalls (fresh browser, up to 4 attempts), cut the Vite HMR websocket (other jobs edit
+source files live; a hot reload would wipe the page mid-measurement; `--hmr` keeps it), block network writes and use
+`?demo=1&ids=fixed`. Timings are wall-clock on a shared machine: repeat a red timing before believing it.
+
+## Scripts and gates
+
+| script | gate | measures | today |
+| --- | --- | --- | --- |
+| `identity.mjs` | G1 | SHA-256 of `Renderer.render` at scales 0.25, 0.354, 0.5, 0.707, 1.0; of `renderToPixels` at scale 1 (default, phone, 110 film, glow = 1); of `present()` card-interior pixels at zoom 0.334, 0.5, 1.0 (frame-edge ring kept separately), on the demo card and three probe projects (torn and burned edges; halftone and photocopy print; tape incl. duct and glue incl. hot glue) | green by definition |
+| `equiv.mjs` | G2 | export side: region render against `renderToPixels` crop and region against region (other origin, apron) at S = 2, 4, 8 (`--s16`); present path against export crop at dpr 1, 1.25, 1.5, 2 (the BEFORE record); view region against export (SKIP until the hook below exists) | export side green, present path red, view region SKIP |
+| `energy.mjs` | G3 | E_fine per CSS px for paper, felt, tape film, star, glue, lettering at zoom 2, 4, 8 (dpr 1) and the same magnification at dpr 2; ratio to zoom 1, viewport over export | red |
+| `edges.mjs` | G4 | 10 to 90 % width of the E letter edge and the tree cut line at zoom 8 (dpr 1), dpr 2 zoom 4 and 8, the analytic card edge | red (letter, tree), card edge green |
+| `seams.mjs` | G5 | export tile seams (small tiles against big tiles, brightness step at the boundaries); release-after-drag pop; paper repeat index; SKIP rows for recentre, table margin, glide | seams green, pop red |
+| `shimmer.mjs` | G6, G13 | half-pixel alias index of card and desk, desk mean luma across zoom, paper mean RGB across 21 zooms, pan by 3 device px moves the texture by 3 | desk alias red, rest green |
+| `perf.mjs` | G9, G22 | frame times of pan, wheel zoom and the 125-frame ladder, direct and through the store, interacting policy, GPU timer queries when offered | mostly green and noisy: a shared GPU moves p95 across the 4 ms line from run to run (best of 3 passes is taken); the drag cap at S = 0.5 is printed |
+| `memory.mjs` | G10 | frame-target bytes, largest allocation, peak, `makeFrame` count during a 125-frame pan | green with the estimate |
+| `determinism.mjs` | G12 | identical readback hashes in fresh browsers and after `invalidate()`; grep of the new shader sources | green |
+| `fractional.mjs` | Z11 | canvas bitmap size at dpr 1, 1.25, 1.5, 2; the card edge against the true pan; a pan by whole device px | green (a regression guard for the snapping of lane W2) |
+| `all.mjs` | all | runs the above and prints the table | |
+
+Not measurable before their lanes land (listed by `all.mjs`, not silently dropped): G7 desk geometry (N3 / W1), G8 side
+bars (W5), G11 compile times (`compilebench.mjs` of lane N1, run by hand, not part of `all.mjs`), G14 glide and settle (W2), G15 frozen lattices (N1, N2, W3), G16 capture
+parity (W6), G17 float precision (N1), G18 look on real references (a human judgement on contact sheets, real photos
+labelled real), G19 default view costs nothing, G20 piece detail tiles (W4), G21 (Z2) detail stops at the cut edge.
+
+## The identity baseline (G1)
+
+`golden/identity-baseline.json` was recorded twice in fresh browsers (identical) on the tree before any zoom lane edited a
+shader or the renderer. It is only valid on the GPU recorded inside it (a warning says so otherwise). Rules:
+
+* Every lane that touches `app/src/render`, `engine` or a shader runs `npm run zoom:identity` before it is done. A
+  mismatch is a regression, not a re-record.
+* Lanes from W1 on, where the present is split into card and desk, pass `--edge-tol 1`: the design allows the frame-edge
+  anti-aliasing ring a 1 LSB difference; every interior pixel and every `render` / `renderToPixels` hash stays at 0.
+* `--record` is for the rare, deliberate change of the default look (the lead decides); it refuses to write unless two
+  fresh runs agree, and says whether the new file differs from the old.
+
+`golden/before-numbers.json` holds the BEFORE numbers of every other gate, written by the scripts with `--before` on the
+same tree; the build lanes quote them when they turn a row green.
+
+## Hooks the later lanes must provide
+
+**W2, the view region renderer** (`equiv.mjs`, `seams.mjs`, `fractional.mjs`, G14): when the view is drawn from a region
+frame at scale S above 1, expose in dev builds
+
+```
+window.__engine.readViewRegion()   // or window.__gluesdayDiag.viewRegion()
+  -> null while the whole-frame path drew the last frame, else
+     { S, tileX, tileY, width, height, data }
+       S = zoom x dpr exactly; data = RGBA8, row 0 = the TOP row of the region (as renderToPixels returns), covering frame
+       pixels [tileX, tileX + width) x [tileY, tileY + height) at scale S, read from the view frame before the desk is composed
+```
+
+`equiv.mjs` then compares the on-screen crop (from `alignedView`, which puts a frame pixel under an integer device pixel)
+with `__zk.exportRegion` of the same frame rectangle: mean <= 0.01, max <= 2 LSB, 0 px over 2 LSB.
+
+**W2, the GPU accounting counter** (`memory.mjs`, G10, amendment Z5):
+
+```
+window.__gluesdayDiag.gpuAccounting()   // or window.__engine.renderer.gpuAccounting()
+  -> { steadyBytes, peakBytes, maxSingleBytes, makeFrameCalls, byKind? }
+window.__gluesdayDiag.gpuAccountingReset()   // or renderer.gpuAccountingReset(): restart the peak, the maximum and the count
+```
+
+`steadyBytes` is what `makeFrame`, the `lin` target, the glow pyramid and `cread` hold now. Without the hook the script
+estimates the frame targets from the renderer's frame list (w x h x 28 B, +8 B with `cread`) and counts texture
+allocations through a wrapper around the GL calls (`window.__zk.mem`).
+
+## Writing a new gate script
+
+`lib.mjs` exports the harness: `withDemo({ width, height, dpr, setup }, async ({ page }) => ...)` (launch, open the demo,
+retry), `reporter(name)` (`check`, `info`, `skip`, `done(extra, beforeNumbers)`), `setView`, `alignedView` (a frame pixel
+under an integer device pixel, for viewport against export crops), `grab` (a device-px rectangle of the viewport canvas),
+`exportCrop` (one export tile at any scale, as an image), `SPOTS` (measurement spots of the demo card: paper, felt, tape,
+star, glue, lettering, the tree cut edge, the torn tape end) and `assertSpots` (checks them with `hitTest`). `img.mjs`
+holds the dependency-free image maths (PNG codec, Gaussian, band energies, edge profiles, diff statistics). The page kit
+is `window.__zk`: `exportRegion`, `mem`, `memReset`, `sync`, `layout`, `frames`, `env`.
+
+The demo card the spots belong to: 1500 x 2100 canvas px at 300 dpi, layers l0 moon, l1 star, l2 glue, l3 tree, l4
+bauble, l5 tape, l6 text (`?demo=1&ids=fixed`).

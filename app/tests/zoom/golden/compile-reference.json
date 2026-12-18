@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "programs": {
+    "render-piece": {
+      "median": 2455,
+      "min": 2363,
+      "max": 4608,
+      "runs": [
+        2363,
+        2389,
+        2409,
+        2505,
+        2581,
+        2450,
+        4608,
+        2719,
+        2455
+      ],
+      "hlslFs": 144376,
+      "hlslVs": 3532,
+      "srcHash": "8823660274abbd5d",
+      "vsChars": 543,
+      "fsChars": 78213
+    },
+    "render-table": {
+      "median": 1156,
+      "min": 1131,
+      "max": 1417,
+      "runs": [
+        1143,
+        1152,
+        1182,
+        1131,
+        1168,
+        1252,
+        1417,
+        1143,
+        1156
+      ],
+      "hlslFs": 51775,
+      "hlslVs": 2986,
+      "srcHash": "34d6f63ef40a7045",
+      "vsChars": 360,
+      "fsChars": 23519
+    },
+    "render-present": {
+      "median": 981,
+      "min": 947,
+      "max": 1139,
+      "runs": [
+        947,
+        964,
+        1055,
+        963,
+        981,
+        1139,
+        1123,
+        949,
+        1073
+      ],
+      "hlslFs": 38621,
+      "hlslVs": 2403,
+      "srcHash": "88d3767bb5efe120",
+      "vsChars": 188,
+      "fsChars": 16542
+    }
+  },
+  "about": "Cold compile + link of the real render programs on ANGLE/D3D11 (headless Edge, private WebGL2 context, nonce-busted source), as the median of the measured rounds with min / max, and the translated-HLSL length (WEBGL_debug_shaders), which is deterministic. Written by tests/zoom/compilebench.mjs --record; read by --check. Gate G11 compares ratios against this file, not absolute times: a program passes when median time and HLSL length are within its limit (default 1 + tolerance; render-piece may grow to caps[\"render-piece\"]).",
+  "recorded": "2026-12-18T21:32:30.530Z",
+  "environment": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "browser": "chromium 159.0.4402.55",
+    "runs": 9,
+    "attempts": 7,
+    "warmupRounds": 1,
+    "programSource": "Renderer.RENDER_PROGRAMS"
+  },
+  "tolerance": 0.05,
+  "caps": {
+    "render-piece": 1.2
+  }
+}
