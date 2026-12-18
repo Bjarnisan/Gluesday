@@ -93,6 +93,10 @@ export const GLUE_SHORT: Record<GlueTypeId, string> = {
   'tape-corners': 'Tape',
 };
 
+/** Messy-to-neat sliders sit flipped (neat on the right) but show the amount their label names. */
+const flipFmt = (v: number): string => (1 - v).toFixed(2);
+const flipText = (v: number): string => `${Math.round((1 - v) * 100)} percent`;
+
 interface Props {
   project: Project;
   /** Selected piece layers (image/text/shape); edits apply to all of them. */
@@ -164,15 +168,18 @@ export function CutSection(props: Props) {
         ]}
         onChange={(v) => set({ marginFill: v })}
       />
-      {/* messy-to-neat scales run messy left, neat right (like Skill): these show 1 - the stored amount */}
+      {/* messy-to-neat scales run messy left, neat right (like Skill): the thumb sits at 1 - the stored
+          amount, the number shown is the amount the label names */}
       <Slider
-        label={L('Edge finish', 'roughness')}
+        label={L('Roughness', 'roughness')}
         value={1 - look.roughness}
         min={0}
         max={1}
         step={0.01}
         ends={['Ragged', 'Clean']}
-        hint="Extra raggedness on top of what the skill level gives: Clean adds none"
+        format={flipFmt}
+        valueText={flipText}
+        hint="Extra raggedness on top of what the skill level gives"
         onChange={(v) => set({ roughness: 1 - v }, 'rough')}
       />
       <div className="pp-sub">{L('Holes inside the shape', 'fillHoles')}</div>
@@ -246,7 +253,7 @@ export function PaperSection(props: Props) {
           onChange={(v) => set({ halftoneLpi: v }, 'lpi')}
         />
       )}
-      <Slider label={L('Flatness', 'wrinkle')} value={1 - look.wrinkle} min={0} max={1} step={0.01} ends={['Crumpled', 'Flat']} hint="Crumples and handling creases: Flat has none" onChange={(v) => set({ wrinkle: 1 - v }, 'wrinkle')} />
+      <Slider label={L('Wrinkles', 'wrinkle')} value={1 - look.wrinkle} min={0} max={1} step={0.01} ends={['Crumpled', 'Flat']} format={flipFmt} valueText={flipText} hint="Crumples and handling creases" onChange={(v) => set({ wrinkle: 1 - v }, 'wrinkle')} />
       <Slider label={L('Age', 'aging')} value={look.aging} min={0} max={1} step={0.01} hint="Yellowing, fading and wear" onChange={(v) => set({ aging: v }, 'aging')} />
     </Section>
   );
@@ -275,24 +282,28 @@ export function GlueSection(props: Props) {
       )}
       {!loose && (
         <Slider
-          label={L('Neatness', 'mess')}
+          label={L('Mess', 'mess')}
           value={1 - look.mess}
           min={0}
           max={1}
           step={0.01}
           ends={['Messy', 'Neat']}
-          hint="Smears, squeeze-out and overspray beyond the edge: Neat has none"
+          format={flipFmt}
+          valueText={flipText}
+          hint="Smears, squeeze-out and overspray beyond the edge"
           onChange={(v) => set({ mess: 1 - v }, 'mess')}
         />
       )}
       <Slider
-        label={L('Stuck down', 'lift')}
+        label={L('Lifted edges', 'lift')}
         value={1 - look.lift}
         min={0}
         max={1}
         step={0.01}
-        ends={['Edges curl up', 'Flat']}
-        hint="How well the edges and corners are stuck down: towards Edges curl up, unglued edges lift and curl off the card"
+        ends={['Curling up', 'Flat']}
+        format={flipFmt}
+        valueText={flipText}
+        hint="How much unglued edges and corners lift and curl off the card"
         onChange={(v) => set({ lift: 1 - v }, 'lift')}
       />
     </Section>
