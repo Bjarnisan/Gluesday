@@ -1,7 +1,10 @@
 /**
- * The one shared skill ladder (the user's named levels, 2026-12-18). Every skill value the user sees or
- * stores (look.cut.skill, the planned maker skill mixer, the cutting mat) is a LADDER value:
- * 0 = Daycare .. 1 = God-like. Rename a level here, in one place.
+ * The one shared skill ladder (the user's named levels, 2026-12-18; cut to five evenly spaced levels the same day).
+ * Every skill value the user sees or stores (look.cut.skill, the planned maker skill mixer, the cutting mat) is a
+ * LADDER value: 0 = Daycare .. 1 = God-like. Rename a level here, in one place.
+ *
+ * Skill sets how well things are made AND the quality of the materials and kit used (paper uniformity, print
+ * quality, glue grade, blade sharpness, laser setup), never which paper, glue or tool is allowed.
  *
  * The physical generators are calibrated on the hand-precision study's RESEARCH index (0 = toddler .. 1 = expert):
  * r = ladderToResearch(s), converted once where a value leaves the model (cut/index.ts).
@@ -9,7 +12,7 @@
  * God-like means NO mistakes and slightly better than the tool physically allows (the user: "God like means no
  * mistakes. It should be slightly better than what is physically possible for a given tool. It's meant to be
  * G O D god-like"):
- *   - beyondHumanScale takes gross mistakes and hand jitter from a Master paper artist's level (x1 at 0.9) down to
+ *   - beyondHumanScale takes gross mistakes and hand jitter from a Master paper artist's level (x1 at 0.75) down to
  *     none (x0 at 1);
  *   - beyondPhysicsScale takes the tool's PHYSICAL limits (smallest curve radius or detail a blade can follow, kerf
  *     and char width, fibre wander of a tear, grain deflection, laser registration...) to GOD_LIKE_PHYSICS (x0.75)
@@ -21,7 +24,7 @@
  * changed from "x0.5, never zero" to "as perfect as possible".
  */
 
-export type SkillStopId = 'daycare' | 'preschool' | 'kindergarten' | 'elementary' | 'middle' | 'weekend' | 'regular' | 'engineer' | 'master' | 'god';
+export type SkillStopId = 'daycare' | 'kindergarten' | 'weekend' | 'master' | 'god';
 
 export interface SkillStop {
   id: SkillStopId;
@@ -34,17 +37,13 @@ export interface SkillStop {
   description: string;
 }
 
+/** Five named levels, evenly spaced (the user: "There are too many names for skill levels. Drop half of them"). */
 export const SKILL_LADDER: readonly SkillStop[] = [
-  { id: 'daycare', name: 'Daycare', value: 0, chip: 'Daycare', description: 'Age 1-3: chops and tears more than cuts; glue everywhere.' },
-  { id: 'preschool', name: 'Preschool', value: 0.12, chip: 'Presch.', description: 'Age 3-4: chops roughly along, skips small details.' },
-  { id: 'kindergarten', name: 'Kindergarten', value: 0.24, chip: 'Kinder.', description: 'Age 5: follows a thick line with big wobbles; far too much glue.' },
-  { id: 'elementary', name: 'Elementary school', value: 0.36, chip: 'Elem.', description: 'Age 7-8: stays within about a millimetre of the line; corners get rounded.' },
-  { id: 'middle', name: 'Middle school', value: 0.48, chip: 'Middle', description: 'Age 11-13: careful when it matters, still rushes the corners.' },
-  { id: 'weekend', name: 'Weekend crafter', value: 0.6, chip: 'Crafter', description: 'An ordinary adult: neat enough, the odd slip and lifted corner.' },
-  { id: 'regular', name: 'Scrapbook club regular', value: 0.7, chip: 'Club', description: 'Crafts every week: clean cuts, tidy glue, the odd impatient press.' },
-  { id: 'engineer', name: 'Paper engineer', value: 0.8, chip: 'Engineer', description: 'Designs pop-ups and paper mechanisms: cuts on the line, even glue, pressed flat.' },
-  { id: 'master', name: 'Master paper artist', value: 0.9, chip: 'Master', description: 'Expert hands: fine detail and invisible seams, almost perfect.' },
-  { id: 'god', name: 'God-like', value: 1, chip: 'God-like', description: 'No mistakes at all: slightly better than the tool physically allows, yet still visibly paper and glue.' },
+  { id: 'daycare', name: 'Daycare', value: 0, chip: 'Daycare', description: 'A toddler: chops and tears more than cuts, cheap thin paper, a streaky print, glue everywhere.' },
+  { id: 'kindergarten', name: 'Kindergarten', value: 0.25, chip: 'Kindergarten', description: 'Age 5: follows a thick line with big wobbles, uneven burns and folds, whatever paper is at hand, far too much glue.' },
+  { id: 'weekend', name: 'Weekend crafter', value: 0.5, chip: 'Crafter', description: 'An ordinary adult with decent supplies: neat enough, the odd slip and lifted corner.' },
+  { id: 'master', name: 'Master paper artist', value: 0.75, chip: 'Master', description: 'The best real hands with the best materials: fine detail, invisible seams, almost perfect.' },
+  { id: 'god', name: 'God-like', value: 1, chip: 'God-like', description: 'No mistakes at all: slightly better than the tool and materials physically allow, yet still visibly paper and glue.' },
 ];
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -69,30 +68,33 @@ function piecewise(knots: readonly (readonly [number, number])[], x: number): nu
 
 /**
  * Research anchors placed by WHO is cutting (scratchpad mechresearch/verify-hand-precision/report.md):
- * research 0.25 = age 5 = Kindergarten; 0.5 = age 7-8 = Elementary school; 0.75 = ordinary adult = Weekend crafter;
- * 1 = expert = Master paper artist. The other stops are interpolated; God-like keeps research 1 plus beyondHumanScale.
+ * research 0 = toddler = Daycare; 0.25 = age 5 = Kindergarten; 0.75 = ordinary adult = Weekend crafter;
+ * 1 = expert = Master paper artist. God-like keeps research 1 plus beyondHumanScale / beyondPhysicsScale.
  */
 export const RESEARCH_KNOTS: readonly (readonly [number, number])[] = [
-  [0, 0], [0.12, 0.12], [0.24, 0.25], [0.36, 0.5], [0.48, 0.62], [0.6, 0.75], [0.7, 0.83], [0.8, 0.92], [0.9, 1], [1, 1],
+  [0, 0], [0.25, 0.25], [0.5, 0.75], [0.75, 1], [1, 1],
 ];
+/** Ladder value of the best real human (research 1). Above it the beyond-human ramps run. */
+export const MASTER_LEVEL = 0.75;
 export const ladderToResearch = (s: number): number => piecewise(RESEARCH_KNOTS, clamp01(s));
-/** Inverse on the strictly increasing part (research 1 -> 0.9, Master paper artist). */
+/** Inverse on the strictly increasing part (research 1 -> 0.75, Master paper artist). */
 export function researchToLadder(r: number): number {
-  const inv = RESEARCH_KNOTS.slice(0, 9).map(([s, rr]) => [rr, s] as const);
+  const inv = RESEARCH_KNOTS.slice(0, 4).map(([s, rr]) => [rr, s] as const);
   return piecewise(inv, clamp01(r));
 }
 /**
- * God-like: gross mistakes and hand jitter times this. 1 up to Master paper artist (0.9), 0 at God-like (1): no
+ * God-like: gross mistakes and hand jitter times this. 1 up to Master paper artist (0.75), 0 at God-like (1): no
  * mistakes at all.
  */
-export const beyondHumanScale = (s: number): number => 1 - smoothstep(0.9, 1, clamp01(s));
+export const beyondHumanScale = (s: number): number => 1 - smoothstep(MASTER_LEVEL, 1, clamp01(s));
 /** The tool's physical limits at God-like, as a fraction of what is physically possible ("slightly better"). */
 export const GOD_LIKE_PHYSICS = 0.75;
 /**
- * The tool's PHYSICAL limits (minimum radius/detail, kerf, char width, tear fibre wander, grain deflection, laser
- * registration...) times this: 1 up to Master paper artist (0.9), GOD_LIKE_PHYSICS at God-like (1).
+ * The tool's and material's PHYSICAL limits (minimum radius/detail, kerf, char width, tear fibre wander, grain
+ * deflection, laser registration, paper thickness variation, print resolution...) times this: 1 up to Master paper
+ * artist (0.75), GOD_LIKE_PHYSICS at God-like (1).
  */
-export const beyondPhysicsScale = (s: number): number => 1 - (1 - GOD_LIKE_PHYSICS) * smoothstep(0.9, 1, clamp01(s));
+export const beyondPhysicsScale = (s: number): number => 1 - (1 - GOD_LIKE_PHYSICS) * smoothstep(MASTER_LEVEL, 1, clamp01(s));
 /** Converts a pre-ladder (research-indexed) skill to the ladder. */
 export const convertStyleSkill = (research: number): number => round2(researchToLadder(research));
 
@@ -103,13 +105,13 @@ export function nearestStop(v: number): SkillStop {
 }
 /** Nearest stop name (ties go to the lower stop). */
 export const skillName = (v: number): string => nearestStop(v).name;
-/** "Weekend crafter +" between stops (|v - stop| >= 0.02), the bare name on a stop. */
+/** "Weekend crafter +" between stops (|v - stop| >= 0.03), the bare name on a stop. */
 export function skillLabel(v: number): string {
   const s = nearestStop(v);
   const d = q100(v) - q100(s.value);
-  return d >= 2 ? `${s.name} +` : d <= -2 ? `${s.name} −` : s.name;
+  return d >= 3 ? `${s.name} +` : d <= -3 ? `${s.name} −` : s.name;
 }
-/** "Paper engineer · 80". */
+/** "Weekend crafter · 50". */
 export const formatSkill = (v: number): string => `${skillLabel(v)} · ${q100(v)}`;
 /** The ladder as slider stop chips: short text, full name and description as the tooltip. */
 export const SKILL_CHIPS: { label: string; value: number; hint: string }[] = SKILL_LADDER.map((s) => ({ label: s.chip, value: s.value, hint: `${s.name}: ${s.description}` }));
