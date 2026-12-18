@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 18 Dec 2026. Totals: 1134 requirements, 180 user and 954 deduced.
+Snapshot: 18 Dec 2026. Totals: 1139 requirements, 184 user and 955 deduced.
 
 ### Status words
 
@@ -49,14 +49,14 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | PAP | 20 | 13 | 0 | 4 | 17 | 0 | 0 | 1 | 55 | 7 | 48 |
 | GLU | 6 | 14 | 4 | 92 | 5 | 0 | 0 | 0 | 121 | 21 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 75 | 30 | 0 | 1 | 20 | 0 | 1 | 3 | 130 | 26 | 104 |
+| RND | 75 | 30 | 4 | 1 | 20 | 0 | 1 | 3 | 134 | 29 | 105 |
 | TXT | 12 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
 | DOC | 40 | 18 | 5 | 173 | 2 | 0 | 0 | 1 | 239 | 29 | 210 |
-| UI | 16 | 8 | 6 | 53 | 0 | 0 | 8 | 2 | 93 | 12 | 81 |
+| UI | 16 | 8 | 7 | 53 | 0 | 0 | 8 | 2 | 94 | 13 | 81 |
 | REF | 35 | 0 | 1 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
 | NFR | 53 | 12 | 0 | 43 | 3 | 1 | 30 | 4 | 146 | 16 | 130 |
-| **Total** | **320** | **155** | **16** | **486** | **81** | **2** | **49** | **25** | **1134** | **180** | **954** |
+| **Total** | **320** | **155** | **21** | **486** | **81** | **2** | **49** | **25** | **1139** | **184** | **955** |
 
 ### Gaps (Not started)
 
@@ -3641,7 +3641,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 
 ## Rendering (RND)
 
-Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 130 requirements (75 met, 30 partly met, 1 designed, 20 planned, 1 standing rule, 3 superseded).
+Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 134 requirements (75 met, 30 partly met, 4 in progress, 1 designed, 20 planned, 1 standing rule, 3 superseded).
 
 **RND-001 · Hand-crafted look through shaders** — *Partly met* (owner: build order) · user
 
@@ -4605,6 +4605,34 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - **RND-009 · New cards default to diorama** (deduced) — superseded by RND-008. Was: New cards default to the diorama (2.5D) style. Source: work log 8 §3, §5. Note: Superseded by U040: the default is the basic Cut & Glue style. HEAD still behaves this way until the render-defaults job lands.
 - **RND-089 · Render tab named Scene** (deduced) — superseded by RND-088. Was: The render settings tab was named 'Scene'. Source: paper design brief_ui. Note: Superseded: the tab is now the Render tab (render environment scope rule).
 - **RND-111 · Zine defaults to colour photocopy** (deduced) — superseded by RND-033. Was: New Punk Zine cards default to colour photocopy capture. Source: work log 4 §7; work log 5 §7.
+
+**RND-131 · Textures stay sharp and detailed at every zoom** — *In progress* (owner: zoom, mat and table design job) · user
+
+- At every zoom, from the smallest to the largest, the card shows real surface detail: zooming in shows finer fibres, grain and print dots instead of magnified pixels, cut edges stay crisp, and zooming out does not shimmer, alias or go flat.
+- Source: U059, 18 Dec. "can you make sure textures can handle all zoom levels? They look off when zoomed in a lot".
+- Check: Headless sweep at zoom 0.03 to 8 (dpr 1 and 2): texture energy per screen pixel stays inside a band, a cut edge is at most about 1.5 screen pixels wide at zoom 8, no seams or popping while zooming, frame time and memory inside budget; the default view stays pixel-identical.
+- Evidence: Reproduced on 18 Dec: above zoom 0.8 the frame is a bilinear magnification of a render capped at one render pixel per canvas pixel (`Engine.frame` scale = min(1, zoom x dpr x 1.25)); at zoom 8 the paper, the felt, the tape edge and the lettering are soft and blocky. The design job is running.
+
+**RND-132 · Textures are infinite-zoom textures** — *In progress* (owner: zoom, mat and table design job) · user
+
+- Every texture (paper grain and fibres, felt and card tooth, print dots, tape cloth and film, glue, the mat and the table, cut-edge fringes) is a procedural, band-limited function of physical position in mm and of the pixel footprint, so zooming in never runs out of detail, nothing repeats visibly at any scale, and zooming out fades detail out smoothly while keeping the average colour. No texture is limited by a baked bitmap resolution.
+- Source: U061, 18 Dec. "the textures should be one of those infinate zoom algorithams".
+- Check: A per-texture table of the algorithm, its physical sizes in mm and its footprint fade; headless zoom sweep (RND-131); float precision checked at the largest zoom; identical output in the viewport, in tiles and in exports.
+- Evidence: No evidence yet (the design job is running).
+
+**RND-133 · The cutting mat is a limited-size mat lying on a table** — *In progress* (owner: zoom, mat and table design job) · user
+
+- The work surface is a cutting mat of limited physical size (large enough for the card with a margin; A4, A3 or A2 as the smallest) with rounded corners, a visible thickness and edge, printed grid lines, ruler numbers and angle lines, lying on a table with its own texture (for example wood or laminate) and a soft contact shadow, so that zooming out or panning shows the table. Offcuts can land on the mat and on the table.
+- Source: U062, 18 Dec. "the cutting board background should be a limited size and be on a table so it's more realistic".
+- Check: Headless: zoomed out far enough the whole mat and the table are visible in the six app looks; the mat edge, thickness and shadow read as real at zoom 4 and 8; the mat grows for large cards; Render view on and off both look right.
+- Evidence: No evidence yet (the design job is running).
+
+**RND-134 · The mat and the table follow the light and the zoom rules** — *In progress* (owner: zoom, mat and table design job) · deduced
+
+- The mat and the table use the same infinite-zoom textures (RND-132) and the same light rig as the card, so the shadows and highlights are consistent; their grid lines and ruler numbers keep their physical size in mm at every zoom.
+- Source: Deduced from U061 and U062 (the infinite-zoom textures and the mat on a table).
+- Check: Mat grid spacing measures 10 mm at zoom 1, 4 and 8; the card shadow falls on the mat with the project light.
+- Evidence: No evidence yet (the design job is running).
 
 ## Lettering (TXT)
 
@@ -6633,7 +6661,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 93 requirements (16 met, 8 partly met, 6 in progress, 53 designed, 8 standing rules, 2 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 94 requirements (16 met, 8 partly met, 7 in progress, 53 designed, 8 standing rules, 2 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -7304,6 +7332,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), amendment A6.
 - Check: level.mjs plus crash.mjs and roundtrip.mjs pass.
 - Evidence: No evidence yet (the job is running).
+
+**UI-94 · Side bars and the work surface use different textures** — *In progress* (owner: zoom, mat and table design job) · user
+
+- The backgrounds of the side panels and bars (right panel and tabs, tool strip, menu bar, status bar) never use the same texture as the work surface the card lies on, in every app look.
+- Source: U060, 18 Dec. "can you check the background of the side bars. It has to be a different texture from the work surfice".
+- Check: Headless screenshots of all six app looks with the demo card: the bar and panel textures differ clearly from the mat and the table; a test that lists each theme's panel texture and the work surface texture and fails when they are the same.
+- Evidence: Seen on 18 Dec in headless screenshots of all six app looks: in Construction Paper the right panel background and the left tool strip are the same green grid mat as the work surface; Corkboard (cork on both) and Holiday (green felt beside a linen surface) are close relatives; Kraft, Midnight and Newsprint already differ. The fix is designed together with the finite mat on a table (RND-133), so the bars and the table never share a texture. The design job is running.
 
 ## References, research and explainer (REF)
 
@@ -9241,3 +9276,27 @@ Carried by: DOC-207 to DOC-211 (side handles), UI-75 (wheel zoom), GLU-118 to GL
 > the hot glue doesn't look quite right
 
 Carried by: GLU-121, REF-49.
+
+### U059 · 18 Dec 2026, evening (time not recorded)
+
+> can you make sure textures can handle all zoom levels? They look off when zoomed in a lot
+
+Carried by: RND-131.
+
+### U060 · 18 Dec 2026, evening (time not recorded) · sent while work was running
+
+> and can you check the background of the side bars. It has to be a different texture from the work surfice
+
+Carried by: UI-94.
+
+### U061 · 18 Dec 2026, evening (time not recorded) · sent while work was running
+
+> the textures should be one of those infinate zoom algorithams
+
+Carried by: RND-132, RND-134.
+
+### U062 · 18 Dec 2026, evening (time not recorded) · sent while work was running
+
+> the cutting board background should be a limited size and be on a table so it's more realistic
+
+Carried by: RND-133, RND-134.
