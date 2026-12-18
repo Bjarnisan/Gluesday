@@ -213,7 +213,7 @@ html[data-theme='midnight'] .pk-unsaved {
   font-family: var(--ui-font);
   font-size: var(--ui-font-size);
 }
-/* the sheet holds the focus while a menu opened with the mouse is open (T-scene-1); the items
+/* the sheet holds the focus while a menu opened with the mouse is open; the items
    show their own focus mark, the sheet needs none */
 .pk-menu:focus {
   outline: none;
@@ -542,4 +542,4 @@ html[data-theme='midnight'] .pk-unsaved {
     opacity: 0.35;
   }
 }
-/* (the status bar has no zoom group: zoom lives in the viewport's view controls, Tdialogs-22) */
+/* (the status bar has no zoom group: zoom lives in the viewport's view controls) */

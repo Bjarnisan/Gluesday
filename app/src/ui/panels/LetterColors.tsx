@@ -205,7 +205,7 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
         {!chars.some((c) => c.trim()) && <span className="pp-soft">Type some text first.</span>}
       </div>
       <p className="pp-desc pp-letters-hint">Click a letter to pick its paper.</p>
-      {/* order (plan 1.7, Tlook-27): the palette (presets, then its colours), how letters get their colour, then the
+      {/* order: the palette (presets, then its colours), how letters get their colour, then the
           one-off actions */}
       <div className="pp-sub">Palette</div>
       <div className="pp-presets" role="group" aria-label="Palette presets">

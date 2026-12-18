@@ -29,12 +29,12 @@ export const ViewControls = memo(function ViewControls() {
       <span className="vp-viewctl-sep" />
       <IconButton icon="scissors" size="sm" label="Show the cut lines of every piece" active={showCutLines} onClick={() => setUi({ showCutLines: !showCutLines })} />
       <span className="vp-viewctl-sep" />
-      <IconButton icon="zoom-out" size="sm" label="Zoom out (Ctrl -)" onClick={() => zoomBy(0.8)} />
-      <Button variant="plain" size="sm" className="vp-viewctl-pct" title="Zoom to 100% (Ctrl 1) — one card pixel per screen pixel" onClick={zoom100}>
+      <IconButton icon="zoom-out" size="sm" label="Zoom out (Ctrl+−)" onClick={() => zoomBy(0.8)} />
+      <Button variant="plain" size="sm" className="vp-viewctl-pct" title="Zoom to 100% (Ctrl+1) — one card pixel per screen pixel" onClick={zoom100}>
         {pct}%
       </Button>
-      <IconButton icon="zoom-in" size="sm" label="Zoom in (Ctrl +)" onClick={() => zoomBy(1.25)} />
-      <IconButton icon="fit" size="sm" label="Fit the card in the window (Ctrl 0)" onClick={() => zoomToFit()} />
+      <IconButton icon="zoom-in" size="sm" label="Zoom in (Ctrl++)" onClick={() => zoomBy(1.25)} />
+      <IconButton icon="fit" size="sm" label="Fit card (Ctrl+0)" onClick={() => zoomToFit()} />
       {/* while off: a small tag stuck above the switch (absolutely placed; last in the DOM so the switch stays the
           first control and first Tab stop), so the state shows even where the picture barely changes (evenly lit
           styles such as Cut & Glue). UI chrome inside the strip (.vp-ui): no canvas hit testing under it */}

@@ -247,8 +247,12 @@ export function aiStatus() {
   useMenuUi.getState().setLocal('ai-status');
 }
 
-export function openReferences() {
-  st().setUi({ rightTab: 'references' });
+/** Help → Reference library: the full-screen library (the same one the Refs tab's "Open" button and About open). */
+export async function openReferences() {
+  await run(null, 'Reference library', async () => {
+    const lib = await import('../references/ReferenceLibrary');
+    lib.openReferenceLibrary();
+  });
 }
 
 export function about() {

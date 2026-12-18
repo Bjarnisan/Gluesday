@@ -186,7 +186,7 @@ export async function openLogFile(which: 'app' | 'server' | 'folder'): Promise<{
   try {
     const r = await fetch('/api/log/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ which }), cache: 'no-store' });
     if (r.ok) return { ok: true };
-    if (r.status === 404 || r.status === 405) return { ok: false, message: 'The AI helper is an older version that cannot open the log yet. Restart it with start.bat.' };
+    if (r.status === 404 || r.status === 405) return { ok: false, message: 'The AI helper is an older version that cannot open the log yet. Restart Gluesday.' };
     if (r.status === 501) return { ok: false, message: 'Opening files is only possible on Windows.' };
     if (r.status >= 500 && r.status !== 501) return { ok: false, message: "The AI helper isn't running, so the log file can't be opened. Use “Save as .txt” instead." };
     return { ok: false, message: 'The AI helper would not open the log right now. Use “Save as .txt” instead.' };

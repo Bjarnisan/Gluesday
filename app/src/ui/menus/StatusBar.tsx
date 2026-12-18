@@ -3,8 +3,8 @@
  * style and the AI helper indicator. The AI indicator reads the shared, polled AI status
  * (ai/status.ts via useAiStatus: fast polling while the helper is down or warming its models up,
  * slow once it is ready) and says "AI warming up" while the models load. Zoom lives in the
- * viewport's own view controls only (one zoom control, Tdialogs-22). Only the message is a live
- * region, so the piece count and chips are not announced on every change (T-scene-27).
+ * viewport's own view controls only (one zoom control). Only the message is a live
+ * region, so the piece count and chips are not announced on every change.
  * OWNER: UI theme agent.
  */
 import { useStore } from '../../state/store';
@@ -33,7 +33,7 @@ export function StatusBar() {
   const style = getStyle(styleId);
 
   const models = listModels(health);
-  // plain words, no model names (Tdialogs-6): the raw names are in the AI dialog's Details
+  // plain words, no model names: the raw names are in the AI dialog's Details
   const aiTip =
     health === undefined
       ? 'Checking the AI helper…'

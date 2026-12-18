@@ -58,6 +58,12 @@ export interface UiState {
 export interface HistoryEntry {
   project: Project;
   label: string;
+  /**
+   * What was selected while `project` was the current card: an Undo entry keeps the selection from before the
+   * step, a Redo entry the one from after it. Undo and Redo put it back (pieces that no longer exist are dropped).
+   * Not saved with the card: the history is never written to a file.
+   */
+  selection?: ID[];
 }
 
 export interface AppState {
@@ -98,6 +104,60 @@ let lastCoalesce: { key: string; t: number } | null = null;
  */
 export function endCoalesce(): void {
   lastCoalesce = null;
+}
+
+/**
+ * The card as it was when it was last saved or opened (what `dirty` is measured against). Null when nothing on disk
+ * matches the card (for example after a restore from autosave): then every state counts as changed.
+ * The subscription below keeps it in step with `dirty`, so every way of saving, saving as, opening or starting a card
+ * (setProject, markSaved, or a plain `dirty: false`) resets it, and Undo / Redo can tell when they are back on it.
+ */
+let savedProject: Project | null = null;
+
+/**
+ * Renames the newest undo step and lets the next edit with the same `coalesce` key merge into it: a drag that
+ * started by making a copy ("Copy by dragging") is then one step instead of two.
+ */
+export function continueLastStep(label: string, coalesce: string): void {
+  const { past } = useStore.getState();
+  const e = past[past.length - 1];
+  if (!e) return;
+  useStore.setState({ past: [...past.slice(0, -1), { ...e, label }] });
+  lastCoalesce = { key: coalesce, t: performance.now() };
+}
+
+/** Where the undo history stood when a drag began (see `rewindTo`). */
+export interface HistoryMark {
+  /** What Undo offered at that moment (the lists are never changed in place, so this stays as it was). */
+  past: HistoryEntry[];
+  /** What Redo offered at that moment (the first edit of the drag empties it). */
+  future: HistoryEntry[];
+}
+
+export function markHistory(): HistoryMark {
+  const { past, future } = useStore.getState();
+  return { past, future };
+}
+
+/**
+ * Takes back the one undo step made since `mark` (a drag's: its edits merge into one step) as if it never happened:
+ * the pieces and the selection are as they were, and neither Undo nor Redo shows anything for it. Returns false and
+ * changes nothing when no step was made since, or when something else was edited or undone in between.
+ */
+export function rewindTo(mark: HistoryMark): boolean {
+  const { past, selection } = useStore.getState();
+  const newest = past[past.length - 1];
+  const top = mark.past[mark.past.length - 1];
+  if (!newest || (top ? past[past.length - 2] !== top : past.length !== 1)) return false;
+  lastCoalesce = null;
+  useStore.setState({
+    project: newest.project,
+    past: mark.past, // (also gives back the oldest step when the new one pushed it off the end)
+    future: mark.future,
+    dirty: newest.project !== savedProject,
+    selection: keepExisting(newest.selection ?? selection, newest.project),
+  });
+  return true;
 }
 
 /** Selection without ids that no longer exist (after undo/redo); same array if nothing changed. */
@@ -173,7 +233,7 @@ export const useStore = create<AppState>((set, get) => ({
     if (coalesce) {
       set({ project: next, dirty: true, future: [] });
     } else {
-      const past = [...get().past, { project: prev, label: opts?.label ?? 'Edit' }];
+      const past = [...get().past, { project: prev, label: opts?.label ?? 'Edit', selection: get().selection }];
       if (past.length > MAX_HISTORY) past.shift();
       set({ project: next, dirty: true, past, future: [] });
     }
@@ -236,30 +296,30 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   undo() {
-    const { past, future, project, ui } = get();
+    const { past, future, project, ui, selection } = get();
     const e = past[past.length - 1];
     if (!e) return;
     lastCoalesce = null;
     set({
       project: e.project,
       past: past.slice(0, -1),
-      future: [{ project, label: e.label }, ...future],
-      dirty: true,
-      selection: keepExisting(get().selection, e.project),
+      future: [{ project, label: e.label, selection }, ...future],
+      dirty: e.project !== savedProject,
+      selection: keepExisting(e.selection ?? selection, e.project),
       ui: { ...ui, status: `Undid: ${e.label}` },
     });
   },
   redo() {
-    const { past, future, project, ui } = get();
+    const { past, future, project, ui, selection } = get();
     const e = future[0];
     if (!e) return;
     lastCoalesce = null;
     set({
       project: e.project,
       future: future.slice(1),
-      past: [...past, { project, label: e.label }],
-      dirty: true,
-      selection: keepExisting(get().selection, e.project),
+      past: [...past, { project, label: e.label, selection }],
+      dirty: e.project !== savedProject,
+      selection: keepExisting(e.selection ?? selection, e.project),
       ui: { ...ui, status: `Redid: ${e.label}` },
     });
   },
@@ -268,5 +328,13 @@ export const useStore = create<AppState>((set, get) => ({
     set({ savedName: name, dirty: false });
   },
 }));
+
+// Keeps `savedProject` in step with `dirty`: a clean card is the saved card; a card that turns "changed" with the
+// same pieces (a restore from autosave, a deleted file, a save that the user edited during) matches nothing on disk.
+savedProject = useStore.getState().project;
+useStore.subscribe((s, prev) => {
+  if (!s.dirty) savedProject = s.project;
+  else if (!prev.dirty && s.project === prev.project) savedProject = null;
+});
 
 export const selectedLayers = (s: AppState): Layer[] => s.project.layers.filter((l) => s.selection.includes(l.id));

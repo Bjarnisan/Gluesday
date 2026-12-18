@@ -94,7 +94,7 @@ export function TooltipLayer() {
     const leaveWindow = (e: PointerEvent) => {
       if (!e.relatedTarget) hide();
     };
-    // hints also show on keyboard focus (Tcross-23); a click that focuses a text box shows none
+    // hints also show on keyboard focus; a click that focuses a text box shows none
     let keyboard = false;
     const down = () => {
       keyboard = false;

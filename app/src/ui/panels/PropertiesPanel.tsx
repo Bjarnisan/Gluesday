@@ -20,7 +20,7 @@ const r2d = (r: number) => (r * 180) / Math.PI;
 const d2r = (d: number) => (d * Math.PI) / 180;
 
 /**
- * Section order under the kind section (UI audit plan 1.1): measured impact x how often the PANEL is used. Paper
+ * Section order under the kind section: measured impact x how often the PANEL is used. Paper
  * changes the picture most on every kind of piece, then Cut; Position (Size is the biggest single change, but pieces
  * are usually moved, scaled and turned on the card itself) beats Glue and Height by about 100x; Glue and Height
  * start folded on flat styles. Swap entries here to change the order.
@@ -153,7 +153,7 @@ function HeightSection(props: { project: Project; layers: Layer[] }) {
   const style = getStyle(project.styleId);
   const first = layers[0];
   const eff = effectiveElevationMm(project, first);
-  // (one control, little effect on flat styles: it starts folded there, Tlook-29; a clicked caret wins)
+  // (one control, little effect on flat styles: it starts folded there; a clicked caret wins)
   return (
     <Section title="Height" id="height" collapsible defaultCollapsed={style.depthScale < 0.5} className="pp-height">
       <Slider

@@ -88,7 +88,7 @@
 .sc-grad .pk-range-strip { background: linear-gradient(90deg, #9ec4f2 0%, #f4efe2 33%, #f3c27a 70%, #e98a3a 100%) !important; height: 10px; top: 7px; }
 .sc-kelvin .pk-range-fill, .sc-grad .pk-range-fill { display: none; }
 .sc-kelvin .pk-slider { margin-bottom: 2px; }
-/* (T-scene-30) the named stops are click targets: 22 px tall, two staggered rows */
+/* the named stops are click targets: 22 px tall, two staggered rows */
 .sc-kelvin-ruler { position: relative; height: 44px; margin: 0 0 4px; container-type: inline-size; }
 .sc-kelvin-stop {
   position: absolute; top: 0; left: calc(var(--t) * (100% - 22px) + 11px); transform: translateX(-50%);
@@ -174,6 +174,10 @@
 .sc-table-lbl { flex: none; font-size: 13px; color: var(--ui-ink-soft, #6b5a48); }
 .sc-table-on .pk-field, .sc-table-on .pk-select-wrap { flex: 1; min-width: 0; margin: 0; }
 .sc-more-btn { align-self: flex-start; margin: 2px 0 4px; }
+/* the Room's More fold: a native disclosure drawn like the Camera section's More… button */
+.sc-room-more > summary { list-style: none; width: max-content; }
+.sc-room-more > summary::-webkit-details-marker { display: none; }
+.sc-room-more:not([open]) > summary .pp-caret { transform: rotate(-90deg); }
 .sc-more { padding: 4px 0 0 8px; border-left: 2px dashed color-mix(in srgb, var(--ui-ink-soft, #6b5a48) 40%, transparent); }
 
 /* date stamp: the date in the picture, as the camera prints it */

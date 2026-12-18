@@ -116,6 +116,7 @@ export function RightPanel() {
     <div className="rightpanel rp">
       <div className="rp-tabs">
         <Tabs<TabId>
+          ariaLabel="Panels"
           tabs={[
             { id: 'layers', label: 'Layers', icon: 'layers', title: 'Layers and the selected piece' },
             { id: 'style', label: 'Style', icon: 'palette', title: 'Project style and the card' },

@@ -1,6 +1,7 @@
 /**
  * Small local UI state for the menus module: modals that are not part of the global DialogId
- * union (AI server status) and the AI server health poll. OWNER: UI theme agent.
+ * union (AI server status), which menu is open, and the text helpers for a health report (the
+ * health poll itself is shared: ai/status.ts). OWNER: UI theme agent.
  * (The save-as name prompt belongs to the project module: io.saveProjectAsInteractive().)
  */
 import { create } from 'zustand';
@@ -24,35 +25,6 @@ export const useMenuUi = create<MenuUiState>((set) => ({
 }));
 
 export const LOCAL_DIALOGS: Exclude<LocalDialog, null>[] = ['ai-status'];
-
-// ---------------------------------------------------------------------------
-// AI server health (polled by the status bar every 10 s)
-// ---------------------------------------------------------------------------
-interface AiHealthState {
-  /** undefined = not checked yet, null = backend unreachable */
-  health: Health | null | undefined;
-  checkedAt: number;
-  checking: boolean;
-  refresh(): Promise<void>;
-}
-
-export const useAiHealth = create<AiHealthState>((set, get) => ({
-  health: undefined,
-  checkedAt: 0,
-  checking: false,
-  async refresh() {
-    if (get().checking) return;
-    set({ checking: true });
-    let h: Health | null = null;
-    try {
-      const client = await import('../../ai/client');
-      h = await client.health();
-    } catch {
-      h = null;
-    }
-    set({ health: h, checkedAt: Date.now(), checking: false });
-  },
-}));
 
 export interface ModelInfo {
   available: boolean;

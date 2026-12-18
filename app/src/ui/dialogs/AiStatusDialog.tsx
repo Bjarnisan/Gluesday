@@ -1,8 +1,7 @@
 /**
  * AI helper status (local modal of the menus module). It reads the one shared, polled AI status
- * (ai/status.ts), so this dialog, the status bar chip and the Assets footer always agree
- * (Tdialogs-9). Friendly part names; the raw model names sit in a folded "Details" block
- * (Tdialogs-6). OWNER: UI theme agent.
+ * (ai/status.ts), so this dialog, the status bar chip and the Assets footer always agree.
+ * Friendly part names; the raw model names sit in a folded "Details" block. OWNER: UI theme agent.
  */
 import { useEffect, useState } from 'react';
 import { Button, Dialog, Spinner, StickyNote } from '../kit';

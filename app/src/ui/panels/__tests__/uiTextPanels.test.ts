@@ -1,5 +1,5 @@
 /**
- * UI audit (impl-panels, P1-P50): plain words and one number style in the panels this job owns.
+ * Plain words and one number style in the panels this job owns.
  * - no brand or product names in any user-facing string of a panel file (the print mode with the id "riso" is
  *   called "Stencil print (two inks)");
  * - the skill stops are the five ladder names, in order; no other skill names;

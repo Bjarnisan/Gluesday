@@ -29,7 +29,7 @@ const TOOLS: { id: ToolId; icon: IconName; label: string; key: string }[] = [
 
 /**
  * A colour, or the automatic choice. `mix`: the automatic choice gives each new piece a different colour from these,
- * so the swatch then shows several of them (Tlook-19), not just the first.
+ * so the swatch then shows several of them, not just the first.
  */
 function ColourPick(props: { value: string | null; auto: string; onChange: (c: string | null) => void; swatches: string[]; autoLabel: string; mix?: string[] }) {
   const mixed = props.value == null && !!props.mix && props.mix.length > 1;
@@ -102,6 +102,7 @@ function TapeFlyout() {
     <>
       <div className="pp-sub">Kind of tape</div>
       <ChoiceChips<TapeKind>
+        ariaLabel="Kind of tape"
         value={tapeKindDef(tapeKind).id}
         columns={3}
         options={TAPE_KINDS.map((t) => ({ value: t.id, label: t.name, hint: t.hint, swatch: tapeSwatch(t.id, t.color) }))}
@@ -123,6 +124,7 @@ function GlueFlyout() {
     <>
       <div className="pp-sub">Glue</div>
       <ChoiceChips<GlueTypeId>
+        ariaLabel="Glue"
         value={glueType}
         columns={3}
         options={PAINTABLE_GLUES.map((g) => ({ value: g, label: GLUE_SHORT[g], swatch: glueSwatch(g), hint: getGlueType(g).description }))}
@@ -179,7 +181,7 @@ export function Toolbar() {
         </div>
       ))}
       <div className="tb-spacer" />
-      {/* a real button (Tlook-21): the tooltip on hover, and a click (or touch) puts the hint in the status line */}
+      {/* a real button: the tooltip on hover, and a click (or touch) puts the hint in the status line */}
       <button type="button" className="tb-help" title={TOOL_HINTS[tool]} aria-label={`Help: ${TOOL_HINTS[tool]}`} onClick={() => useStore.getState().setUi({ status: TOOL_HINTS[tool] })}>
         ?
       </button>

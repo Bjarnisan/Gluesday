@@ -40,7 +40,7 @@ export function ExportDialog() {
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const urls = useRef<string[]>([]);
-  // a changed setting makes the last "Saved …" note stale: drop it, so the button says "Export …" again (Tdialogs-8)
+  // a changed setting makes the last "Saved …" note stale: drop it, so the button says "Export …" again
   useEffect(() => setResult(null), [fmt, scale, quality, name]);
 
   const { widthPx, heightPx, dpi } = project.canvas;

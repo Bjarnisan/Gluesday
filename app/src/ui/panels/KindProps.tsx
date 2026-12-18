@@ -8,6 +8,8 @@ import type { GlueLayer, ImageLayer, Layer, Project, ShapeKind, ShapeLayer, Tape
 import { useStore } from '../../state/store';
 import { Button, ChoiceChips, ColorSwatch, Slider, TextArea, CHRISTMAS_SWATCHES } from '../kit';
 import { FONTS, getFont, type CutoutFont } from '../../fonts/registry';
+import { autoBackingFor } from '../../fonts/backings';
+import { EM } from '../../fonts/layout';
 import { renderFontPreview } from '../../fonts/preview';
 import { getStyle } from '../../model/styles';
 import { getGlueType } from '../../model/glues';
@@ -220,12 +222,13 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
         {multiLine && (
           <Slider label="Line spacing" value={layer.lineSpacing} min={0.7} max={3} step={0.05} format={mult} hint="Gap between the lines" onChange={(v) => edit(layer, (l) => void (l.lineSpacing = v), 'Line spacing', 'lines')} />
         )}
-        <Slider label="Letter spacing" value={layer.letterSpacing} min={-0.3} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} hint="Gap between the letters, as a share of the letter height" onChange={(v) => edit(layer, (l) => void (l.letterSpacing = v), 'Letter spacing', 'spacing')} />
-        {/* alignment only matters with more than one line (Tlook-30) */}
+        <Slider label="Letter spacing" value={layer.letterSpacing} min={-0.3} max={1} step={0.01} format={(v) => `${Math.round(v * EM * 100)}%`} hint="Gap between the letters, as a share of the letter height" onChange={(v) => edit(layer, (l) => void (l.letterSpacing = v), 'Letter spacing', 'spacing')} />
+        {/* alignment only matters with more than one line */}
         {multiLine && (
           <>
             <div className="pp-sub">Align</div>
             <ChoiceChips<TextLayer['align']>
+              ariaLabel="Align"
               value={layer.align}
               columns={3}
               options={[
@@ -246,6 +249,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
       <Section title="Backing" id="text-backing" collapsible className="pp-text-backing">
         <div className="pp-sub">Behind each letter</div>
         <ChoiceChips<TextLayer['backing']>
+          ariaLabel="Behind each letter"
           value={layer.backing}
           columns={4}
           options={[
@@ -259,7 +263,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
         {effBacking !== 'none' && (
           <div className="pp-frow pp-tint">
             <span className="pp-sub">Backing colour</span>
-            <ColorSwatch color={layer.backingColor ?? '#f4efe2'} swatches={swatches} label="Backing colour" onChange={(c) => edit(layer, (l) => void (l.backingColor = c), 'Backing colour')} />
+            <ColorSwatch color={layer.backingColor ?? autoBackingFor(layer, project)} swatches={swatches} label="Backing colour" onChange={(c) => edit(layer, (l) => void (l.backingColor = c), 'Backing colour')} />
             <Button size="sm" variant="plain" disabled={layer.backingColor == null} onClick={() => edit(layer, (l) => void (l.backingColor = null), 'Backing colour')} title="Let the font pick (often a different paper per letter)">
               auto
             </Button>
@@ -344,6 +348,7 @@ export function TapeProps(props: { layer: TapeLayer }) {
     <Section title="Tape" id="tape" className="pp-tape">
       <div className="pp-sub">Kind of tape</div>
       <ChoiceChips<TapeKind>
+        ariaLabel="Kind of tape"
         value={layer.tape}
         columns={5}
         options={TAPE_KINDS.map((t) => ({ value: t.id, label: t.name, hint: t.hint, swatch: tapeSwatch(t.id, t.color) }))}
@@ -392,6 +397,7 @@ export function GlueProps(props: { layer: GlueLayer }) {
     <Section title="Glue smears" id="glue-layer" className="pp-gluelayer">
       <div className="pp-sub">Glue</div>
       <ChoiceChips
+        ariaLabel="Glue"
         value={layer.glue}
         columns={3}
         options={PAINTABLE_GLUES.map((g) => ({ value: g, label: GLUE_SHORT[g], swatch: glueSwatch(g), hint: getGlueType(g).description }))}
@@ -421,7 +427,7 @@ export function GlueProps(props: { layer: GlueLayer }) {
           Clear
         </Button>
       </div>
-      {/* a tool setting, not part of this smear (it never changes it and is not undone): under "Paint more" (Tlook-31) */}
+      {/* a tool setting, not part of this smear (it never changes it and is not undone): under "Paint more" */}
       <Slider label="Brush for new strokes" value={brush} min={2} max={40} step={0.5} format={mm} hint="Size of the glue brush for the next strokes you paint (G). It does not change this smear." onChange={(v) => setUi({ glueBrushMm: v })} />
     </Section>
   );
@@ -439,7 +445,7 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
   const hMm = pxToMm(layer.crop.h * layer.sourceScale * layer.transform.scale, dpi);
   const effDpi = (layer.crop.w / Math.max(0.1, wMm)) * 25.4;
   return (
-    // one row (Tcross-1): the first look setting stays on screen at 1024 x 700; the details are in the tooltip
+    // one row: the first look setting stays on screen at 1024 x 700; the details are in the tooltip
     <Section title="Photo cut-out" id="image" className="pp-image">
       <div className="pp-frow pp-image-row">
         <Button size="sm" icon="magic" variant="primary" onClick={() => openCuttingMat({ layerId: layer.id })} title="Change what is cut out (AI selection) on the cutting mat">

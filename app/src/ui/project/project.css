@@ -230,7 +230,7 @@
   background-size: var(--tex-desk-size, auto);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
 }
-/* the sheet takes the focus only as a fallback (Tcross-24): no ring round the whole library */
+/* the sheet takes the focus only as a fallback: no ring round the whole library */
 .pp-lib:focus { outline: none; }
 .pp-lib-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 12px 20px 10px; color: var(--ui-ink); z-index: 2; }
 .pp-lib-head h2 { margin: 0; font: 28px var(--ui-font-title); }
@@ -305,7 +305,7 @@
 
 /* ---------- lightbox ---------- */
 /* two rows: the print takes what is left, the action bar keeps its height, so the bar and the
-   top of the picture always stay on screen (Tdialogs-2); a long caption scrolls inside the print */
+   top of the picture always stay on screen; a long caption scrolls inside the print */
 .pp-lightbox { position: fixed; inset: 0; z-index: 400; background: rgba(12, 9, 6, 0.86); display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-items: center; padding: 18px 76px 12px; }
 .pp-lightbox-photo { display: flex; flex-direction: column; min-height: 0; max-height: 100%; max-width: calc(100vw - 190px); padding: 12px 12px 14px; transform: rotate(-0.4deg); color: #2b2119; }
 .pp-lightbox-photo img { display: block; flex: 0 1 auto; min-height: 120px; max-height: 100%; max-width: 100%; min-width: 320px; object-fit: contain; margin: 0 auto; }

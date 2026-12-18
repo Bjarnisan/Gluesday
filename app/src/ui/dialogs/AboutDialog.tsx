@@ -47,7 +47,7 @@ export function AboutDialog() {
           <Button
             icon="book"
             onClick={() => {
-              // the button says "Reference library": open the library itself, not only the side tab (Tdialogs-12)
+              // the button says "Reference library": open the library itself, not only the side tab
               close();
               openReferenceLibrary();
             }}

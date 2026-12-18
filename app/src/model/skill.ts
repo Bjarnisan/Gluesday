@@ -31,19 +31,17 @@ export interface SkillStop {
   name: string;
   /** Ladder value 0..1. */
   value: number;
-  /** Short text for narrow chip rows (the full name goes in the tooltip). */
-  chip: string;
   /** One line for tooltips. */
   description: string;
 }
 
 /** Five named levels, evenly spaced (the user: "There are too many names for skill levels. Drop half of them"). */
 export const SKILL_LADDER: readonly SkillStop[] = [
-  { id: 'daycare', name: 'Daycare', value: 0, chip: 'Daycare', description: 'A toddler: chops and tears more than cuts, cheap thin paper, a streaky print, glue everywhere.' },
-  { id: 'kindergarten', name: 'Kindergarten', value: 0.25, chip: 'Kindergarten', description: 'Age 5: follows a thick line with big wobbles, uneven burns and folds, whatever paper is at hand, far too much glue.' },
-  { id: 'weekend', name: 'Weekend crafter', value: 0.5, chip: 'Weekend', description: 'An ordinary adult with decent supplies: neat enough, the odd slip and lifted corner.' },
-  { id: 'master', name: 'Master paper artist', value: 0.75, chip: 'Master', description: 'The best real hands with the best materials: fine detail, invisible seams, almost perfect.' },
-  { id: 'god', name: 'God-like', value: 1, chip: 'God-like', description: 'No mistakes at all: slightly better than the tool and materials physically allow, yet still visibly paper and glue.' },
+  { id: 'daycare', name: 'Daycare', value: 0, description: 'Very young hands: chops and tears more than cuts, cheap thin paper, a streaky print, glue everywhere.' },
+  { id: 'kindergarten', name: 'Kindergarten', value: 0.25, description: 'Age 5: follows a thick line with big wobbles, uneven burns and folds, whatever paper is at hand, far too much glue.' },
+  { id: 'weekend', name: 'Weekend crafter', value: 0.5, description: 'An ordinary adult with decent supplies: neat enough, the odd slip and lifted corner.' },
+  { id: 'master', name: 'Master paper artist', value: 0.75, description: 'The best real hands with the best materials: fine detail, invisible seams, almost perfect.' },
+  { id: 'god', name: 'God-like', value: 1, description: 'No mistakes at all: slightly better than the tool and materials physically allow, yet still visibly paper and glue.' },
 ];
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -113,5 +111,3 @@ export function skillLabel(v: number): string {
 }
 /** "Weekend crafter · 50". */
 export const formatSkill = (v: number): string => `${skillLabel(v)} · ${q100(v)}`;
-/** The ladder as slider stop chips: short text, full name and description as the tooltip. */
-export const SKILL_CHIPS: { label: string; value: number; hint: string }[] = SKILL_LADDER.map((s) => ({ label: s.chip, value: s.value, hint: `${s.name}: ${s.description}` }));

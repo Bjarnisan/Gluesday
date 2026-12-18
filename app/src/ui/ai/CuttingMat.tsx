@@ -65,7 +65,7 @@ interface MatArgs {
   returnTo?: 'generate';
 }
 
-/** Largest brush, for the slider and the ] key alike (Tlook-11). */
+/** Largest brush, for the slider and the ] key alike. */
 const BRUSH_MAX_PX = 300;
 
 const TOOL_ICONS: Record<CutToolId, IconName> = {
@@ -601,7 +601,7 @@ export function CuttingMat() {
   const keyState = useRef({ undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview });
   keyState.current = { undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview };
   useEffect(() => {
-    // sliders and tick boxes are not typing: the mat's keys keep working after you touch one (Tlook-4)
+    // sliders and tick boxes are not typing: the mat's keys keep working after you touch one
     const isTyping = (t: EventTarget | null) =>
       t instanceof HTMLElement &&
       (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || (t.tagName === 'INPUT' && !/^(range|checkbox|radio|button)$/i.test((t as HTMLInputElement).type)));
@@ -950,7 +950,7 @@ export function CuttingMat() {
                     Fill holes
                   </Button>
                 </div>
-                {/* whole-selection actions sit above the fine smoothing (impact order, plan R9) */}
+                {/* whole-selection actions sit above the fine smoothing (impact order) */}
                 <div className="cm-row">
                   <Button size="sm" onClick={() => op('Invert', (d) => invertMask(d.mask))} title="Ctrl+I">
                     Invert
@@ -996,7 +996,7 @@ export function CuttingMat() {
                   options={CUT_TOOLS.map((t) => ({ value: t.id, label: SHORT_TOOL[t.id], hint: t.description, icon: TOOL_ICONS[t.id] }))}
                 />
               </div>
-              {/* same names and order as the Cut section: the margin changes the piece most (plan R4) */}
+              {/* same names and order as the Cut section: the margin changes the piece most */}
               <div className="cm-cutbar-sliders">
                 <Slider
                   label="Margin around the subject"
@@ -1113,7 +1113,7 @@ function AiChip(props: { state: string; message: string; prep: string; segOk: bo
     cls = 'is-warn';
     text = 'AI selection not installed';
   } else if (state === 'online' && prep === 'error') {
-    // preparing the photo failed: say so instead of "running" (Tlook-35)
+    // preparing the photo failed: say so instead of "running"
     cls = 'is-warn';
     text = 'AI selection unavailable: select by hand';
   } else if (state === 'online') {

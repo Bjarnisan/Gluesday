@@ -1,6 +1,6 @@
 /**
  * Right-click menu on the card: a notepad strip (the same NotepadMenu the menu bar uses) with the
- * piece operations — duplicate, copy, restack, flip, lock, hide, delete, re-cut, edit text / cut-out —
+ * piece operations — duplicate, copy, restack, flip, lock, hide, delete, new wobble, edit text / cut-out —
  * or, on empty card, paste / add lettering / cut a shape / select all / fit.
  * OWNER: panels/viewport agent.
  */
@@ -29,6 +29,10 @@ export interface ContextMenuState {
 }
 
 const st = () => useStore.getState();
+
+/** The menu's accessible name: the right-click menu of the selected piece(s), or of the empty card. */
+const PIECE_MENU_NAME = 'Piece menu';
+const CARD_MENU_NAME = 'Card menu';
 
 function pieceItems(layers: Layer[]): MenuItem[] {
   const ids = layers.map((l) => l.id);
@@ -66,7 +70,7 @@ function pieceItems(layers: Layer[]): MenuItem[] {
     });
   }
   if (pieces.length) {
-    items.push({ id: 'recut', label: 'Re-cut', icon: 'refresh', description: 'Same settings, new random wobbles', compact: true, action: () => recutLayers(pieces.map((l) => l.id)) });
+    items.push({ id: 'recut', label: 'New wobble', icon: 'refresh', description: 'Cut it again: same settings, a new random wobble', compact: true, action: () => recutLayers(pieces.map((l) => l.id)) });
   }
   items.push(
     { id: 's1', label: '', separator: true },
@@ -145,7 +149,7 @@ function cardItems(at: Vec2): MenuItem[] {
       disabled: !s.project.layers.some((l) => l.visible && !l.locked),
       action: () => st().select(st().project.layers.filter((l) => l.visible && !l.locked).map((l) => l.id)),
     },
-    { id: 'fit', label: 'Fit card in view', icon: 'fit', accel: 'Ctrl+0', action: () => zoomToFit() },
+    { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: () => zoomToFit() },
     { id: 'cutlines', label: 'Show cut lines', checked: s.ui.showCutLines, action: () => st().setUi({ showCutLines: !st().ui.showCutLines }) },
     renderViewMenuItem(s.ui.renderOn),
   );
@@ -165,11 +169,11 @@ export function ContextMenu(props: { state: ContextMenuState; onClose: () => voi
   const { state, onClose } = props;
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  // freeze the items at open time (the selection was just set by the right-click)
-  const [items] = useState<MenuItem[]>(() => {
+  // freeze the items (and the menu's name) at open time (the selection was just set by the right-click)
+  const [{ items, name }] = useState<{ items: MenuItem[]; name: string }>(() => {
     const s = st();
     const layers = s.project.layers.filter((l) => s.selection.includes(l.id));
-    return layers.length ? pieceItems(layers) : cardItems(state.at);
+    return layers.length ? { items: pieceItems(layers), name: PIECE_MENU_NAME } : { items: cardItems(state.at), name: CARD_MENU_NAME };
   });
 
   // keep the sheet inside the viewport (open up / left near the edges)
@@ -222,7 +226,7 @@ export function ContextMenu(props: { state: ContextMenuState; onClose: () => voi
       }}
       data-testid="vp-context-menu"
     >
-      <NotepadMenu items={items} seed="vp-ctx" onClose={onClose} autoFocus />
+      <NotepadMenu items={items} seed="vp-ctx" onClose={onClose} autoFocus ariaLabel={name} />
     </div>
   );
 }

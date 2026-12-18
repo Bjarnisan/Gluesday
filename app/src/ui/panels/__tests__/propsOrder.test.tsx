@@ -1,5 +1,5 @@
 /**
- * UI audit (impl-panels, plan.md 1.1-1.10 and P1-P34): the Properties panel's order by impact and its fixes, read
+ * The Properties panel's order by impact and its fixes, read
  * from static markup (react-dom/server, no DOM library).
  * - sections: the kind section, then Paper, Cut, Position, Glue, Height (PROPS_SECTION_ORDER); Glue and Height start
  *   folded on flat styles;
@@ -46,6 +46,8 @@ import { createGlueLayer, createImageLayer, createProject, createShapeLayer, cre
 import type { Layer } from '../../../model/types';
 import { PROPS_SECTION_ORDER, PropertiesPanel } from '../PropertiesPanel';
 import { SKILL_LADDER } from '../../../model/skill';
+import { autoBackingFor } from '../../../fonts/backings';
+import { contrastRatio } from '../../../fonts/common';
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
 /** Position of `>text<` (a label's text) in the markup, -1 when missing. */
@@ -269,5 +271,47 @@ describe('several pieces (P11, P17)', () => {
     const h = render([L.tape.id, L.glue.id]);
     expect(h).toContain('drag them on the card to move them together');
     expect(h).not.toContain('height changes');
+  });
+});
+
+describe('letter spacing and backing colour', () => {
+  it('Letter spacing reads the real gap: the stored em times EM (1.4 letter heights), as a share of the letter height', () => {
+    const L = setup();
+    // the default 0.08 em is 11% of the letter height, not 8%
+    expect(sectionOf(render([L.txt.id]), 'pp-text')).toMatch(/>Letter spacing<[\s\S]*?class="pk-slider-value">11%</);
+    useStore.getState().updateProject((d) => {
+      const t = d.layers.find((l) => l.id === L.txt.id);
+      if (t && t.kind === 'text') t.letterSpacing = -0.1;
+    });
+    expect(sectionOf(render([L.txt.id]), 'pp-text')).toMatch(/>Letter spacing<[\s\S]*?class="pk-slider-value">-14%</);
+  });
+
+  it('the Backing colour swatch shows the colour the automatic backing really gets, not a fixed cream', () => {
+    const L = setup();
+    useStore.getState().updateProject((d) => {
+      const t = d.layers.find((l) => l.id === L.txt.id);
+      if (t && t.kind === 'text') t.backing = 'chip';
+    });
+    const { project } = useStore.getState();
+    const text = project.layers.find((l) => l.id === L.txt.id)!;
+    if (text.kind !== 'text') throw new Error('text layer expected');
+    const auto = autoBackingFor(text, project);
+    const s = sectionOf(render([L.txt.id]), 'pp-text-backing');
+    expect(s).toContain(`--swatch:${auto}`);
+    // it stands out from the card (the old cream swatch on a cream card did not)
+    expect(contrastRatio(auto, project.background.color)).toBeGreaterThan(1.6);
+    expect(s).toContain('title="Let the font pick');
+  });
+
+  it('a backing colour the user picked is shown as picked', () => {
+    const L = setup();
+    useStore.getState().updateProject((d) => {
+      const t = d.layers.find((l) => l.id === L.txt.id);
+      if (t && t.kind === 'text') {
+        t.backing = 'outline';
+        t.backingColor = '#123456';
+      }
+    });
+    expect(sectionOf(render([L.txt.id]), 'pp-text-backing')).toContain('--swatch:#123456');
   });
 });

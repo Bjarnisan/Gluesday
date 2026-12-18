@@ -161,7 +161,7 @@ async function checkAppLog(page, sid) {
       }
     }, sid);
     if (last.status === 404 || last.status === 405) {
-      skip('app.log has the crashed session', 'The running backend is an older version without /api/log (it answered 404). Restart it with start.bat to run these checks.');
+      skip('app.log has the crashed session', 'The running backend is an older version without /api/log (it answered 404). Restart Gluesday to run these checks.');
       return;
     }
     if (last.status === 0) {

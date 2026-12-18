@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TextLayer } from '../../../model/types';
 import { createProject, createTextLayer } from '../../../model/factory';
-import { materializedLetterColors, remapToPalette, shuffledLetterColors, withLetterColor } from '../letterColorOps';
+import { LETTER_PRESETS, materializedLetterColors, remapToPalette, shuffledLetterColors, withLetterColor } from '../letterColorOps';
 import { fontOverride } from '../layerOps';
 
 const R = '#b3202a';
@@ -44,6 +44,12 @@ describe('per-letter colours', () => {
       for (let i = 1; i < out.length; i++) if (out[i] && out[i - 1]) expect(out[i]).not.toBe(out[i - 1]);
     }
     expect(shuffledLetterColors('AB', [R], 3)).toEqual([R, R]);
+  });
+
+  it('the palette names are not skill level names; the stored ids stay', () => {
+    const levels = ['Daycare', 'Kindergarten', 'Weekend crafter', 'Master paper artist', 'God-like'];
+    for (const p of LETTER_PRESETS) expect(levels, p.name).not.toContain(p.name);
+    expect(LETTER_PRESETS.find((p) => p.id === 'kids')?.name).toBe('Crayon box');
   });
 });
 

@@ -1,5 +1,5 @@
 /**
- * UI audit (impl-rest, plan R20-R31): dialog wording and behaviour, rendered to static markup.
+ * Dialog wording and behaviour, rendered to static markup.
  * - About: two Alt rows that read differently, no "kid", no "Generate asset";
  * - AI status: one shared status, friendly part names, raw model names only in "Details";
  * - Export: plain JPEG ends, the old result clears when a setting changes;

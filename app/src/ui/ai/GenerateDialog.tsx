@@ -57,7 +57,7 @@ const memory = {
   aspect: 'square' as Aspect,
   negative: '',
   batches: [] as Batch[],
-  /** Qualities that made a picture this session: their model is loaded (Tdialogs-13). */
+  /** Qualities that made a picture this session: their model is loaded. */
   warm: new Set<Quality>(),
 };
 let batchCounter = 0;
@@ -150,7 +150,7 @@ export function GenerateDialog() {
   const built = useMemo(() => buildPrompt(subject || pick?.subject || '', styleId, cutout, negIgnored ? '' : negative), [subject, pick, styleId, cutout, negative, negIgnored]);
   const timing = loadTiming();
   // per-quality "loaded" if the helper reports it, else the generator as a whole; unknown counts as
-  // not loaded, unless this quality already made a picture this session (Tdialogs-13)
+  // not loaded, unless this quality already made a picture this session
   const qLoaded = qualities ? qualities[quality]?.loaded === true : genModel?.loaded === true;
   const firstLoad = !!(genOk && genModel && !qLoaded && !memory.warm.has(quality));
   const estimate = timing[quality] * count + (firstLoad ? (quality === 'fast' ? 12000 : 40000) : 0);
