@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 18 Dec 2026. Totals: 1084 requirements, 178 user and 906 deduced.
+Snapshot: 18 Dec 2026. Totals: 1134 requirements, 180 user and 954 deduced.
 
 ### Status words
 
@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 75 | 30 | 0 | 1 | 20 | 0 | 1 | 3 | 130 | 26 | 104 |
 | TXT | 12 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
-| DOC | 40 | 18 | 5 | 146 | 1 | 0 | 0 | 1 | 211 | 28 | 183 |
-| UI | 16 | 8 | 0 | 42 | 0 | 0 | 7 | 2 | 75 | 11 | 64 |
+| DOC | 40 | 18 | 5 | 173 | 2 | 0 | 0 | 1 | 239 | 29 | 210 |
+| UI | 16 | 8 | 6 | 53 | 0 | 0 | 8 | 2 | 93 | 12 | 81 |
 | REF | 35 | 0 | 1 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
-| NFR | 53 | 12 | 0 | 39 | 3 | 1 | 30 | 4 | 142 | 16 | 126 |
-| **Total** | **320** | **155** | **10** | **444** | **80** | **2** | **48** | **25** | **1084** | **178** | **906** |
+| NFR | 53 | 12 | 0 | 43 | 3 | 1 | 30 | 4 | 146 | 16 | 130 |
+| **Total** | **320** | **155** | **16** | **486** | **81** | **2** | **49** | **25** | **1134** | **180** | **954** |
 
 ### Gaps (Not started)
 
@@ -4844,7 +4844,7 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 
 ## Document and editing (DOC)
 
-Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 211 requirements (40 met, 18 partly met, 5 in progress, 146 designed, 1 planned, 1 superseded).
+Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 239 requirements (40 met, 18 partly met, 5 in progress, 173 designed, 2 planned, 1 superseded).
 
 **DOC-001 · Layers** — *Met* · user
 
@@ -6435,9 +6435,205 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: No evidence yet (the job is running).
 - Note: The approximation for rotated pieces inside a group is documented by the job.
 
+**DOC-212 · Group layers** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · user
+
+- A person can group pieces on the card, see the groups in the Layers list, and work with a group as one thing: pick it, move, turn and scale it, name it, hide it, lock it, duplicate it, delete it, collapse it, and ungroup it again. Every step is undoable.
+- Source: U056, 18 Dec. "I also want to be able to group layers" (U056).
+- Check: Headless walk-through (first-use scenario S13): pick two pieces, Ctrl+G, move, rename, collapse, hide, ungroup, undo each step.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-213 · A group is an organising device, never a new kind of paper** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- A group is not cut, printed, shaded, glued, built or given Height, and has no transform or opacity. The same pieces render the same pixels grouped or ungrouped, with the same visibility. Groups are not a layer kind (LAYER_KINDS and CARD_LAYER_KINDS stay equal).
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-03, GRP-22: pixel and export identity; source scan finds no groups in build, render, cut, glue, fonts.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-214 · Groups are stored beside the flat layer list** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- Project.groups is optional: { v: 1, list of { id, name, visible, locked }, parent map child to group }. Project.layers stays the only z-order, and the members of a group are always next to each other in it. The field is absent when there are no groups.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-01, GRP-02, GRP-06: types, byte-identical round trip of a card without groups, invariant fuzz.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-215 · Grouping and ungrouping change no render** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- Grouping pieces that are next to each other, and ungrouping them, leaves the card pixel-identical and rebuilds no piece; only hiding a group changes pixels. Grouping pieces that are not next to each other gathers them at the topmost one, may change what covers what, and the status line says so.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-03, GRP-04, GRP-05: layer objects identical, buildKey identical, zero builds, sceneKey unchanged.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-216 · Group and Ungroup commands** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- Group = Ctrl+G, Ungroup = Ctrl+Shift+G (Cmd on Mac), also in the Edit menu, both right-click menus and as Group them / Ungroup buttons on the Properties card. One piece may be grouped; a group that is already the whole pick cannot be grouped again. The new group takes the place of the topmost picked piece and the pieces stay picked.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: Scenario S1: each path makes exactly one undo step labelled Group 3 pieces; the keys swallow the browser find-next.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-217 · Nesting, groups of one and empty groups** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- First release: a group holds pieces, one level deep (one constant; nested groups up to 3 levels come in a second step). A group left with one piece stays, but a single piece cannot be grouped ("Pick two or more pieces to group them"). A group with no pieces never exists: the last piece leaving or being deleted removes it in the same step. A file with deeper nesting than the limit is flattened to it on opening.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-19: refusal at the limit, loader hoist, last-piece removal, one-piece refusal.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-218 · Hide and lock on a group are inherited** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- A group has its own eye and lock. A piece is hidden when it or any group above it is hidden, and locked when it or any group above it is locked. Showing a group again never reveals a piece the person hid by hand. Ungroup and taking a piece out bake the group's state into the pieces so nothing changes look or becomes movable by surprise.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-03, GRP-09: depth-3 engine reads, hide then show restores flags, ungroup of a hidden or locked group.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-219 · Moving, turning, scaling and flipping a group** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- These write each member's own transform exactly as a multi-selection does today, around the centre of the group's box; one drag is one undo step; a scale past +-13 % of the cut size re-cuts each piece once on release inside the same step. Flip group mirrors positions and flips pieces; tape and glue mirror exactly. Glue smears follow by position only, as in any multi-selection.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-14, GRP-15: baked results equal the multi-selection, flip twice is identity, D5 gate.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-220 · Picking groups on the card** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- A click picks a grouped piece's group; a click without drag on a piece of the picked group picks that piece; double-click picks the piece itself and runs its usual action; Alt+click (Option on a Mac) picks just the piece; Shift+click adds or removes a whole group; a marquee picks whole groups (Alt held: pieces); Alt-drag copies a group. Pieces hidden by a group are not drawn or hit, and pieces locked by a group are not hit. A click on empty card inside a group's box deselects.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-29: canvas input matrix.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-221 · A picked group looks like one thing** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- A picked group shows one box with the usual corner chips and brass pin, faint dashed outlines on its pieces and a 13 px paper tag with its name and piece count; a locked group shows no chips and a note. Hovering a grouped piece outlines the whole group.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-30: Overlay markup and headless screenshot.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-222 · A locked piece stays behind when its group moves** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- Moving, nudging, turning, scaling or flipping a picked group moves its unlocked pieces and leaves locked ones where they are, with a status line ("2 locked pieces stayed"), as a plain multi-pick does today; a locked group is not moved at all. Deleting a picked group removes its unlocked pieces and leaves the locked ones in the group, and says so.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-16, GRP-31 (as amended by G3).
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-223 · The Layers list is a tree** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- Groups appear as rows with a caret, indented children, the same eye and lock and an accent rail while open. The title count stays the number of pieces. A card without groups looks as today apart from larger hit boxes. Thumbnail piles for closed groups come in the second step.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-02, GRP-24, GRP-25: markup, geometry in six themes at 1440x900 and 1024x700.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-224 · Drag and drop of groups has a keyboard equal** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- Rows can be dragged above, below or into a group, with a drop line showing where it lands; dropping a group into itself or past the depth limit is refused with a plain line. Alt+Shift+Right puts a piece in the group above and Alt+Shift+Left takes it out. Spring-open and auto-scroll while dragging come in the second step.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-28 dropPlan tests; GRP-27 keyboard path; scenario S3.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-225 · The Layers tree is keyboard- and screen-reader-complete** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- The list is a tree with levels (aria-level, posinset, setsize, expanded, selected), one tab stop, Up/Down/Left/Right/Home/End, Enter and Space to pick, F2 rename, H and L hide and lock, Delete, Ctrl+G and Ctrl+Shift+G, Shift+F10 menu. Eye and lock have the names Hide Snowman / Show Snowman.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-24, GRP-27: static markup, accessibility tree, keyboard-only scenario S4.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-226 · Group controls are at least 44 px with 13 px text and fit every theme** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- Caret, eye, lock, Group them, Ungroup and the canvas chips have hit boxes of at least 44 x 44; all new text is at least 13 px; every colour is a theme token, so all six themes work; the name column never overflows.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-25: measured headless in six themes at two sizes.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-227 · Properties of a group** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- A picked group shows a note card (name, piece count, composition, Ungroup), then the Paper, Cut and Glue sections acting on every piece in it (hidden and locked included) and a Position section with Turn left 15, Turn right 15 and Flip. Two or more units show "Group them". Width, Height, X, Y, Turn by and a relative Height (All settings) come in the second step.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-32: card, one undo step per edit with its label.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-228 · Delete, duplicate, copy and paste of groups** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- Deleting a group removes it and its unlocked pieces in one undoable step (each piece counts as deleted, the group leaves no scrap; locked pieces stay and the line says so). Duplicating copies the whole group as a new group named "X copy" above the original; a loose piece duplicated from inside a group joins that group. Copy and paste carry whole groups with new ids.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-16, GRP-18.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-229 · Open or closed is remembered per card in the browser** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- A group is open when created. Closing one is remembered for that card in this browser, never saved in the file, never an undo step and never marks the card as changed.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-26: dirty, past and project unchanged; survives reload.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-230 · Cards with groups save, reopen and repair** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- project.json gains the optional groups field with its own version v 1; project version stays 1. Opening normalises it: stale ids, empty groups, cycles, over-deep nesting, non-contiguous members, duplicate or odd ids are repaired without failing; a newer groups version opens ungrouped with a warning; old files open unchanged.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-08, GRP-21: fuzz and fixture round trips.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-231 · Group steps are in saved history, autosave and crash restore** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- Group, ungroup, rename, hide, lock and move-in steps are ordinary steps in the undo history saved in the file and in the autosave; restored snapshots equal the normalised snapshot; a crash restore keeps the groups.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-11: diff, validateStepNode, restoreHistory, autosave round trip.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-232 · One user action is one undo step with a plain label** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- Group, ungroup, put in, take out, rename, hide, lock, delete, duplicate, flip, resize, turn and raise each make exactly one step with the label of the design (for example Group 3 pieces, Ungroup “Sleigh”, Hide group “Sleigh”); a group drag is one coalesced step; undo then redo restores groups and selection exactly.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-12.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-233 · Export honours group visibility only** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- A hidden group's pieces are not exported; grouping changes nothing else in an export. Export, thumbnails and the harness read the same effective visibility inside Engine.renderInput.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-09: exportPng compared with the same pieces hidden individually.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-234 · Group controls declare Simple or All** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- Group name, Group, Ungroup, caret, eye, lock, drag and the canvas cues are simple; Width, Height, X, Y, Turn by, relative Height, Show every piece, Unlock every piece, Open all and Close all are more or all. Declared through the Simple interface mechanism (UI-92) from the first commit, not a separate table.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-35 and the coverage test of the Simple interface.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-235 · Group rows follow the maker skill look** — *Planned* (owner: build order: layer groups, second step) · deduced
+
+- Row slips, the group tab, the sheet and rail, nested jitter and pile thumbs tilt by the App look level through --ui-wonk within the kit's caps (hit boxes never shrink) and are exactly none at God-like. No ladder name appears in group strings and nothing is blurred.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-33, GRP-34.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-236 · Group wording is plain** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- The exact strings of the design are used (Group, Ungroup, Group them, Put in a group, Take out of, Pick just this piece, status lines, tooltips); only the words group, piece and pieces inside appear: never node, child, parent, flatten, unit, wrapper or pile.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-34: strings test.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-237 · Group ids never disturb seeded ids** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- A new group gets the next free "g_<n>" id from a counter, outside any recipe, so layer ids and seeds never shift: a ?ids=fixed run is identical with or without a group elsewhere, and the operations stay replay-safe.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: Test that an ungrouped project is bit-identical under ?ids=fixed after a group was added and removed.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-238 · Glued pieces move as one inside a group** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- When a group is moved, turned, scaled or flipped, the pieces that change together are one rigid cluster: the mark recorder does not read it as members sliding off each other or peeling from their neighbours. Group flip is a flip of the cluster, not a replacement.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: Gate: group a glued pair, drag it, no peel event between them (named request to the mark job).
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**DOC-239 · Side handles and groups** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- The side handles work on a picked group only when every piece in it is turned by a multiple of 90 degrees (the stretch is exact there); otherwise only the corner handles show. A group scale clamps its factor once against the most restrictive piece so the shape holds, and re-cuts nothing until the mouse is released.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: Headless: rotated member hides the side handles; 20-member drag re-cuts nothing until release.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 75 requirements (16 met, 8 partly met, 42 designed, 7 standing rules, 2 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 93 requirements (16 met, 8 partly met, 6 in progress, 53 designed, 8 standing rules, 2 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -6981,6 +7177,134 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Evidence: `app/src/ui/viewport/wheelZoom.ts`, `viewActions.ts` (`zoomSmoothBy`), the wheel handler in `Viewport.tsx`, `MatCanvas.tsx`; tests `wheelZoom.test.ts` (8) and a 13-check headless run (glide only moves one way, 10.5% per notch, no drift of the point under the pointer, five notches add up, limits 0.03 and 8, Fit during a glide, sideways and Shift pan, drag pan, no console errors); commit 163f34d.
 - Note: Before the change: 16% per notch, no easing, no drift, no frame cost and no visible pop, and no sideways handling. OPEN_QUESTIONS UI-A4 asks what felt odd if it still does.
 
+**UI-76 · A Simple / All settings switch** — *In progress* (owner: Simple interface job, phase S1) · user
+
+- A switch labelled "All settings" sits in the menu bar, next to undo, redo, save and export. Off shows Simple (the main settings only); on shows every setting. The same choice is in the View menu.
+- Source: U055, 18 Dec. "You should also make a simplified UI option so it's not so overwhelming with all the configuration options to start with" (U055).
+- Check: Headless: the switch is in the bar at 900, 1024, 1179 and 1440 px in all six themes, role=switch, name "All settings", at least 44 px high, keyboard usable.
+- Evidence: No evidence yet (the job is running).
+- Note: Words users see: "Simple" and "All settings"; the word "level" is never shown.
+
+**UI-77 · Simple is the first-run default and belongs to the user, not the card** — *In progress* (owner: Simple interface job, phase S1) · deduced
+
+- A new user starts in Simple. The choice is remembered on this computer like the app look, is never saved in a card, autosave or undo, never marks the card as changed, has a version field, and survives blocked storage.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md).
+- Check: Headless: fresh profile is Simple; reload keeps the choice; undo, History, dirty and the saved file are unchanged by toggling; storage that throws still loads.
+- Evidence: No evidence yet (the job is running).
+
+**UI-78 · Hidden settings keep their values; the picture never changes** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+
+- Switching between Simple and All settings never changes a pixel of the card. A hidden setting keeps its value and still shapes the card, the export and the cut. Nothing is removed or locked.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), rule 1.
+- Check: Capture the card before and after toggling with a hidden setting changed: pixel-identical; a value set in All still reaches Generate, Export and the cut after switching to Simple.
+- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+
+**UI-79 · Every control declares what Simple does with it** — *In progress* (owner: Simple interface job, phase S1) · deduced
+
+- Every setting and section declares one of three values: simple (always shown), more (hidden until its section chip is opened) or all (only in All settings). Once every surface is done the declaration is required: a missing one fails the type check and a coverage test names the control.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 3 and 4.
+- Check: Unit tests of the tier table and the components; the coverage test renders every surface at both levels.
+- Evidence: The kit (levels, Setting, LevelScope, chip, footnote) is being built in phase S1; the declaration starts optional and becomes required in one commit after the last surface.
+
+**UI-80 · A "more settings" chip in every section that hides settings** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+
+- A section that hides at least two settings ends in a 44 px paper chip: "3 more settings" (one setting is shown instead of a chip). Opening it shows the section's extra rows in their normal order; it says "Fewer settings" when open. Opening is for this session only. Sections with nothing basic (Lights, Paper, Room) show a header and the chip.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 3.
+- Check: Unit tests of wording, singular and plural, accessible names and the at-least-two rule; headless open and close.
+- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+
+**UI-81 · A footnote says what Simple hides** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+
+- At the end of each panel one quiet line names the hidden sections ("Not shown here: Glue and Height.") and says when a few more settings are only in All settings, with a button "Show all settings". Nothing is shown when nothing is hidden.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 3.
+- Check: Exact strings in unit tests (section 3 of the design); absent when nothing is hidden.
+- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+
+**UI-82 · Hidden but changed settings are never invisible** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+
+- On a piece, a hidden setting that differs from the style is counted by the chip ("3 more settings, 1 changed") and can be opened. On the Render tab and the card section the chip says the section differs from the style (the code has no per-setting baseline there). "Reset to style" on a section also resets its hidden values and its hint says so. No toast, banner or dialog.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 5 and amendment A2.
+- Check: Headless: change a hidden piece setting, see the count, open it, reset.
+- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+- Note: Per-setting baselines for the scene and the card are a later item.
+
+**UI-83 · State and explanations are never hidden** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+
+- A hidden control whose state is not the default stays visible: the lock on a locked layer, the options of the active tool, the button of a hidden tool while it is active. A note that explains a visible control (Warmth disabled by the white balance, the Lights note when a camera replaces the lights) is shown with its owner and links to the hidden setting.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 3 and amendment A4.
+- Check: Headless: lock a layer, activate a hidden tool, choose a camera that sets the white balance; each stays explained.
+- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+
+**UI-84 · Menus, right-click menus, tabs and bars stay complete** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+
+- All menus, context menus, tabs, the tool strip, the status bar and the view bar show everything at both levels. They are the safety net for settings hidden in the panels (Flip, Straighten, New wobble, Lock, Hide, Copy and Cut stay in the right-click menu), and menu accelerators work at both levels. Menu items have no level.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 10.
+- Check: Every menu command and context-menu row present at both levels; MenuItem has no level field.
+- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+
+**UI-85 · What Simple shows for each kind of piece** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+
+- Simple Properties at most: photo 11, lettering 13, paper shape 7, tape 6, glue smear 4, several pieces 9 settings, in the same order as All settings. Skill with its five stops is shown for every piece. "Printed on" (the paper material) is shown for every kind. Height and Position details (X, Y, Flip, Straighten) are behind the chip or All.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 7 and amendments A3, A9, A10.
+- Check: Coverage test per kind with budget ceilings; order tests at both levels.
+- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+
+**UI-86 · What Simple shows on Render, Style, Assets and References** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+
+- Render at most 12 (presets, mood, warmth, exposure, camera look with its first rows), Style 7, Assets 7, References 4; Lights, Paper and Room are a header plus chip. The Camera and Room "More..." folds stay as they are in All settings; the chip exists only in Simple.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 7 and amendments A5, A9.
+- Check: Coverage test and budgets; headless at 1440x900 and 1024x700.
+- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+
+**UI-87 · What Simple shows in dialogs** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+
+- Every dialog keeps its required inputs in Simple and folds its extras behind one chip: New card 7, Export 7 (size behind the chip, with a recap line), Make a picture with AI 9, Cutting mat 18 (of 50), References 6, About 3 (it stays identical at both levels), Save as 4. Values set in All still reach the request or file.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 7 and amendment A14.
+- Check: Coverage test; unit tests that hidden values reach the Generate request and the export.
+- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+
+**UI-88 · M switches between Simple and All settings** — *In progress* (owner: Simple interface job, phase S1) · deduced
+
+- The key M flips the choice (not while typing, with Ctrl, Alt or Meta, or while any dialog, the AI status dialog, the log viewer or the lightbox is open). It is listed in the keyboard help and announced to screen readers ("Simple: showing the main settings.").
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 2 and amendment A8.
+- Check: Unit tests of both modal paths; headless live-region text.
+- Evidence: No evidence yet (the job is running).
+
+**UI-89 · The first card can be made in Simple without the switch** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+
+- A first-time user can make, style, save and export a card in Simple: new card, add a photo (cut out on the mat), add lettering, move and resize, card colour and picture, change the style, save, export and group, without ever turning on All settings.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 8.
+- Check: A headless first-card script at 1440x900 and 1024x700 that fails if it ever needs the switch.
+- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+
+**UI-90 · Simple is not a skill gate** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+
+- The Simple set is the same for all five skill levels and is not tied to a skill name, and the skill ladder is never gated by it. Skill is always shown.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), rule 1; U023, U038 (no gating).
+- Check: A test that the Simple set is identical for the five names and that the level store never imports the skill model.
+- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+
+**UI-91 · The switch and chip are cut paper in every theme and accessible** — *In progress* (owner: Simple interface job, phase S1) · deduced
+
+- The switch and the chip use only the theme colours and hand-cut outlines, work in all six themes and with less motion, are at least 44 px high with text of at least 13 px, have names that start with their visible words, a visible focus ring, text contrast of at least 4.5:1, and focus never falls to the page when the thing under it disappears.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 11 and amendments A7, A15.
+- Check: Headless: one screenshot per theme (looked at), contrast computed from styles, focus checks.
+- Evidence: No evidence yet (the job is running).
+
+**UI-92 · Every new control declares its Simple level** — *Standing rule* (owner: every wave) · deduced
+
+- From the first commit, every new setting, section or dialog row says whether it is simple, more or all: required inputs and an active tool's options are simple; polish controls are more; maintenance and pro controls are all; never simple by accident. A simple control is never disabled by a hidden control.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 13.
+- Check: Type check and the coverage test; every later wave brief carries the sentence.
+- Evidence: Section 13 of docs/SIMPLE_INTERFACE.md has the wording for the briefs.
+
+**UI-93 · The audit and e2e scripts keep testing every setting** — *In progress* (owner: Simple interface job, phase S1) · deduced
+
+- The existing headless scripts and audits still see the full interface (they pass the documented ?level=all parameter or an init script), new scripts run in Simple and All settings, and product code never reads ?ids=fixed to decide the level.
+- Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), amendment A6.
+- Check: level.mjs plus crash.mjs and roundtrip.mjs pass.
+- Evidence: No evidence yet (the job is running).
+
 ## References, research and explainer (REF)
 
 Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 49 requirements (35 met, 1 in progress, 4 designed, 1 not started, 8 standing rules).
@@ -7352,7 +7676,7 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 
 ## Process and non-functional (NFR)
 
-Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 142 requirements (53 met, 12 partly met, 39 designed, 3 planned, 1 not started, 30 standing rules, 4 superseded).
+Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 146 requirements (53 met, 12 partly met, 43 designed, 3 planned, 1 not started, 30 standing rules, 4 superseded).
 
 **NFR-001 · Paper-craft image editor** — *Met* · user
 
@@ -8391,6 +8715,34 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: Followed since 18 Dec: the session and the workflows launched after it inherit Sonnet 5.5; the build order's "How to run a wave" repeats the rule.
 - Note: Jobs already running on a costlier model when the rule was given were left to finish.
 
+**NFR-143 · Effective group visibility and lock are read in one place** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- Every read of a piece's visible or locked state goes through groupIndex(project); a source-scan test fails on a direct read, so a later module cannot show a hidden group's pieces or let a locked group be dragged.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-10: scan with an empty allowlist after the canvas wave.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**NFR-144 · Groups cost nothing when unused and little when used** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- With no groups every site is one property read and the commit hook returns its input; with 200 pieces in 40 nested groups the index builds in under 0.2 ms, the commit fast path takes under 20 microseconds, a validity pass under 0.3 ms, and a drag frame rebuilds neither the index nor the row list.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-17 benchmark tests.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**NFR-145 · Group membership repairs itself** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- Code that deletes or adds layers without knowing about groups cannot leave stale membership, empty groups or a split group: after every edit a repair step in the store (and when a card opens or is recovered) moves as little as possible: members outside the best window of consecutive members leave the group and stay where they are, other pieces inside it move just above it, empty groups are dropped, in the same undo step.
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-06, GRP-07, GRP-13: fuzz with deliberate corruption; picture removal inside a group; each writer that edits the layer list directly.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
+**NFR-146 · Group work stays out of the hot files** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+
+- The group work leaves builder.ts, render/*, build/types.ts, render/contracts.ts and the history codec untouched, and makes at most 2 lines in types.ts, 4 in zip.ts, 8 in Engine.ts and 6 in store.ts (the repair hook until the history job's hook seam exists).
+- Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
+- Check: GRP-23: git diff line counts per wave.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+
 ### Superseded in NFR
 
 - **NFR-066 · Backward compatibility mandatory** (deduced) — superseded by NFR-055. Was: Backward compatibility is mandatory: .xmascard files and files from before capture modes open, list and render as before, and an older build can still read files written by a newer one. Source: `docs/ARCHITECTURE.md` (project file: 'Backward compatibility (mandatory)'); standing-rules note program-name-gluesday. Note: Superseded by U022 (no backward compatibility yet). Existing compatibility code may stay until it gets in the way; `ARCHITECTURE.md` still says 'mandatory' and should be updated. `docs/ARCHITECTURE.md` still says this and needs updating.
@@ -8866,13 +9218,13 @@ Carried by: NFR-142.
 
 > You should also make a simplified UI option so it's not so overwhelming with all the configuration options to start with
 
-Carried by: entries being added with the Simple interface design (UI-76 onward).
+Carried by: UI-76 to UI-93 (the Simple interface, docs/SIMPLE_INTERFACE.md).
 
 ### U056 · 18 Dec 2026, evening (time not recorded) · sent while work was running
 
 > I also want to be able to group layers
 
-Carried by: entries being added with the layer-group design (DOC-212 onward).
+Carried by: DOC-212 to DOC-239 and NFR-143 to NFR-146 (layer groups, docs/LAYER_GROUPS.md).
 
 ### U057 · 18 Dec 2026, evening (time not recorded) · sent while work was running
 
