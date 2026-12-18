@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 18 Dec 2026. Totals: 1072 requirements, 171 user and 901 deduced.
+Snapshot: 18 Dec 2026. Totals: 1084 requirements, 178 user and 906 deduced.
 
 ### Status words
 
@@ -44,19 +44,19 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 33 | 20 | 40 | 47 | 25 | 0 | 0 | 6 | 171 | 36 | 135 |
-| SKL | 5 | 4 | 3 | 38 | 9 | 0 | 1 | 8 | 68 | 13 | 55 |
-| PAP | 19 | 14 | 0 | 4 | 17 | 0 | 0 | 1 | 55 | 7 | 48 |
-| GLU | 6 | 14 | 0 | 92 | 5 | 0 | 0 | 0 | 117 | 17 | 100 |
+| CUT | 42 | 51 | 0 | 47 | 25 | 0 | 0 | 6 | 171 | 36 | 135 |
+| SKL | 7 | 5 | 0 | 38 | 9 | 0 | 1 | 8 | 68 | 13 | 55 |
+| PAP | 20 | 13 | 0 | 4 | 17 | 0 | 0 | 1 | 55 | 7 | 48 |
+| GLU | 6 | 14 | 4 | 92 | 5 | 0 | 0 | 0 | 121 | 21 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 41 | 21 | 43 | 1 | 20 | 0 | 1 | 3 | 130 | 26 | 104 |
-| TXT | 11 | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 15 | 3 | 12 |
+| RND | 75 | 30 | 0 | 1 | 20 | 0 | 1 | 3 | 130 | 26 | 104 |
+| TXT | 12 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
-| DOC | 38 | 18 | 2 | 146 | 1 | 0 | 0 | 1 | 206 | 27 | 179 |
-| UI | 13 | 5 | 5 | 42 | 0 | 0 | 7 | 2 | 74 | 10 | 64 |
-| REF | 35 | 0 | 0 | 4 | 0 | 1 | 8 | 0 | 48 | 12 | 36 |
-| NFR | 48 | 12 | 5 | 39 | 3 | 1 | 29 | 4 | 141 | 15 | 126 |
-| **Total** | **263** | **111** | **100** | **444** | **80** | **2** | **47** | **25** | **1072** | **171** | **901** |
+| DOC | 40 | 18 | 5 | 146 | 1 | 0 | 0 | 1 | 211 | 28 | 183 |
+| UI | 16 | 8 | 0 | 42 | 0 | 0 | 7 | 2 | 75 | 11 | 64 |
+| REF | 35 | 0 | 1 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
+| NFR | 53 | 12 | 0 | 39 | 3 | 1 | 30 | 4 | 142 | 16 | 126 |
+| **Total** | **320** | **155** | **10** | **444** | **80** | **2** | **48** | **25** | **1084** | **178** | **906** |
 
 ### Gaps (Not started)
 
@@ -110,7 +110,6 @@ Each line says what is still missing. The full entry is in its area section.
 - **PAP-07** · Texture contrast matches real photos (owner: build order: paper-texture gates with render-realism-a): Parchment SD 3.9 is below its 5-7 band.
 - **PAP-08** · Formation visible when zoomed out (owner: build order: paper-texture gates with render-realism-a): No measurement at view scale 0.35 or 0.5 on record (construction coarse SD >= 1.8).
 - **PAP-09** · Texture keeps the average colour (owner: build order: paper-texture gates with render-realism-a): No measured mean-colour check.
-- **PAP-18** · Pencil traces only in kindergarten style (owner: render-defaults job (decision: pencil traces follow skill below Weekend crafter, not style)): Any style shows traces when a piece's skill is set below 0.5, and with the working-tree ladder values (`styleIds.ts:38-50`) zine, rustic, cartoon and tissue would too.
 - **PAP-22** · Transmitted light shows formation (owner: build order): Not calibrated (RG14: backlit CV within +-30 % of the photo and >= 3x reflected CV).
 - **PAP-23** · Stacked sheets combine opacity (owner: build order): No RG13 check.
 - **PAP-24** · Show-through is sharp at contact (owner: build order): Not sharp at contact: base radius 0.15 mm + 1.2 x thickness + diffusion length exceeds 2 x thickness + 1 px.
@@ -122,7 +121,6 @@ Each line says what is still missing. The full entry is in its area section.
 - **PAP-42** · Real paper thickness drives effects (owner: build order): No bump through upper sheets (contact design §3, rc S1 W3).
 - **PAP-51** · Plate misregistration values (owner: build order): Halftone/magazine have no misregistration at all.
 - **RND-001** · Hand-crafted look through shaders (owner: build order): No side-by-side check against real paper photos.
-- **RND-003** · Styles offered (owner: render-defaults job): Cut & Glue is not committed yet.
 - **RND-060** · Up to two coloured shadows (owner: build order: W5/W6 render-realism): No measurement that the key shadow under the Christmas preset lowers b\* by 3-8.
 - **RND-063** · Photographer silhouette in rooms (owner: build order): Calibration of the room reflections (R-14, W5 render-realism-a, RG7).
 - **RND-069** · Foam-raised pieces cast offset shadows (owner: build order): Penumbra from the light's source size (R-02, W3 rc S1 / W6 render-realism-b).
@@ -168,7 +166,6 @@ Each line says what is still missing. The full entry is in its area section.
 - **UI-41** · Less motion setting (owner: build order: L1-L3, UI design): No in-app 'Less motion' setting.
 - **UI-63** · Plain laser and die descriptions (owner: build order: L4, print-adjust design): No separate laser and die tools with their own plain descriptions yet.
 - **UI-68** · Render tab works in all themes (owner: UI usability job): No recorded check in all six themes and no 340 px tab-bar fit check.
-- **NFR-036** · No brand names in UI or assets (owner: ui-usability job): 'Risograph' is a trade name shown in the UI.
 - **NFR-057** · Version field on every stored format (owner: build order: W1 M1): Peel state does not exist yet.
 - **NFR-058** · One migration seam on load (owner: build order (H3b W2; M1 W1 for normalizePeel)): Autosave restore bypasses normalizeProject (`autosave.ts:821`).
 - **NFR-085** · Frame and build time budgets (owner: build order: tests-gates): No gate for the 400 ms piece build from a full-card photo.
@@ -180,6 +177,53 @@ Each line says what is still missing. The full entry is in its area section.
 - **NFR-120** · Capture cost budget (owner: build order: capture B W1, capture C W4): No recorded compile and frame-cost numbers.
 - **NFR-121** · Clean capture cost (owner: build order: capture B W1, capture C W4): No recorded compile and frame-cost numbers.
 - **NFR-123** · VHS and CRT budget (owner: build order: capture C, W4): No recorded VHS/CRT costs or VRAM numbers.
+- **SKL-17** · Style masters placed by who makes them (owner: build order: W1 model-mixer S0a): there is no STYLE_MAKER and no Cutting channel yet, so the self-test 'Cutting channel = converted style cut.skill' cannot exist; model-mixer S0a adds STYLE_MAKER[id].master =...
+- **RND-012** · Per-style tables include Cut & Glue (owner: build order: W1 model-mixer S0a (STYLE_MAKER); L1-L6 later designs (build_plan D21)): the later designs' tables (STYLE_MAKER, UI, workspace, glitter and stickers, print adjust, contact) are not built, so none carries a cutglue row yet and the STYLE_MAKER compile-time...
+- **RND-018** · Style defaults usable untouched (owner: lead, final end-to-end review (NFR-034)): 'looks good and is pleasant to work on' has no recorded per-style visual sign-off (the 11-style gallery sheet and new-card shots sit in the scratch folder, not the repo), and three...
+- **RND-019** · Every setting has a good default (owner: every wave: usability pass (UI-72)): no test or review covers 'every setting': the lights and table presets, the paper, glue and cut sliders outside the style tables, the Letter colours panel and every control added later...
+- **RND-025** · Demo cards keep their acutance (owner: build order: W4 capture C): at export scale 2 the deep chart reads 0.92 to 0.946 for the camera-captured styles (Cut & Glue 0.927 at skill 0, 0.936 at its own skill, 0.946 at 1; Diorama 0.920 to 0.936) and is only...
+- **RND-028** · Lo-fi looks bounded and crisp (owner: build order: W1 capture-B (VHS, CRT); W4 capture C (retro)): the bound is not 1.60x: the compact digicam measures 1.86x Clean at export scale 1 and the gate allowance was raised to 1.9x on 18 Dec (LIMITS.edgeExempt,...
+- **RND-034** · VHS and CRT default to the crisp end (owner: build order: W1 capture B): there is no VHS or CRT render stage in `app/src/render` yet (only the model and plan code), so the luma edge rise toward 1 px at 720, the chroma smear toward 16 px and the sharp CRT beam...
+- **RND-040** · Defaults never overwrite user edits (owner: build order: W3 model-mixer S0c): the entry says an untouched camera counts as the style's at any skill; the code accepts only the current skill's capture (`styleDefaults.test.ts:251-260` asserts a camera made for...
+- **RND-043** · Render switch default and memory (owner: owner decision (OPEN_QUESTIONS Render-D2)): it is not remembered between sessions; the code and test `renderView.test.ts:63-70` make it session-only (final design F11: a stored 'off' would open the next session flat). If the user...
+- **RND-047** · Fit-to-view with render off (owner: build order: L8 deferred items): fit does not use the working view. `fitRect` and `fitKey` stay on the full project (`app/src/ui/viewport/viewActions.ts:26-40`; comment at `Viewport.tsx:171-173`), so with an...
+- **RND-055** · White card exposure range (owner: lead decision 18 Dec: clip exemptions accepted): the median is 229, not about 210; and the scanner looks (+6.8 % clipped, white x0.92), high-speed film (+6.9 %) and the Zine, Silhouette and Tissue scans (+0.6 to +1.45 %) do clip. These...
+- **CUT-013** · Scissor cuts look hand-made (owner: build order: W2 csg, then scissors calibration pass after W6): the blind judge still flagged the new scissors tiles as computer-drawn in 34 of 35 (27 by subject shape, 7 of 8 judged on the cut alone: uniform chew and square steps at kid levels,...
+- **CUT-014** · Scissor margin is not an even band (owner: build order: scissors calibration pass after W6 (lead's list)): margins at Master paper artist and God-like are still too even (known gap, calibration pass) and G10 misses at Weekend crafter (tight-third ratio 1.24, want 1.30-3.60), at 0.875 and at...
+- **CUT-015** · Scissors cut the way people do (owner: build order: W2 csg, then scissors calibration pass after W6): the blind judge still identifies it as generated (75 of 76 tiles right overall, new scissors 34 of 35, cut-only 7 of 8), there is no explicit long-straight roughing-out pass, disc facets...
+- **CUT-017** · Top skills keep natural chords (owner: build order: scissors calibration pass after W6 (lead's list)): the God-like chord share is 0 (G8 want 0.5-1.0), the God-like mitred share is 0.867 (G10 want 1.0), the blind judge called all 11 Master and God-like tiles generated (subject shape and...
+- **CUT-018** · Every edge keeps its material character (owner: build order: W4 edges): no recorded God-like contact-sheet review or blind recognisability test, and God-like scissors, knife and laser are near-exact polygons told apart only by margin and shader.
+- **CUT-039** · God-like as perfect as possible (owner: build order: W2 csg, W4 edges): the burned char width stays at the Master value and the G14 God-like ratios for torn, folded, pinking and deckle (0.89-1.24 of Master) are not yet finer than Master as designed; CUT-041...
+- **CUT-041** · God-like slightly beats physical limits (owner: build order: W2 csg, W4 edges): the burned char width hint stays at the Master value (burned.ts:396, a fixed-habit row) and the edge shader does not read the God-like scales, so char width is not x0.75 on screen.
+- **CUT-042** · God-like gates per tool (owner: build order: W2 csg): G8 God-like chords on tight curves 0 (want 0.5-1.0), G10 God-like mitred share 0.867 (want 1.0), G14 God-like over Master roughness and blotchiness ratios miss for torn, folded, pinking...
+- **CUT-043** · Hand-error floor below God-like (owner: owner decision (OPEN_QUESTIONS Scissors-6)): below God-like the hand error does fall under 0.15 mm RMS: Master scissors RMS is 0.058 mm and p95 0.093-0.109 mm (G10, G7), snips.test.ts:193 asserts a mean under 0.1 mm, the committed...
+- **CUT-045** · Master paper artist almost perfect (owner: build order: W2 csg): folded Master precision is only an info row (1.28 mm p95 against the region, no fold plan exposed), pinking and deckle have no Master expert-band gate (G14 curve ratio 1.53 pinking and...
+- **CUT-048** · Top-skill tools perfect in their own way (owner: build order: W2 csg): no recorded Master and God-like contact-sheet review (the sheet's default subjects lack a heart with a hole), and the G14 God-like over Master evenness ratios miss for pinking 0.87,...
+- **CUT-050** · Top-skill gates per tool (owner: build order: W2 csg): pinking and deckle have no mean/p95 row in G7 and folded's is info only, the joint-visibility row fails at Master (G10 joint turn p90 1.54 deg, want 2-10), the suite runs only with...
+- **CUT-052** · A child with a craft knife cuts badly (owner: build order: scissors calibration pass after W6 (lead's list)): no blind-judge pass on knife tiles (the judge covered scissors only), knife blotchiness Daycare over Master is 1.69 (want 2.5), small work under 25 mm stays on a 0.75 mm leash...
+- **CUT-054** · Low-end defects from research rates (owner: build order: scissors calibration pass after W6 (lead's list)): scissors fall short at the low end (G14 count 31 at Daycare against 67-103 and 29 at Kindergarten against 34-60; G10 gross excursions 1.49 per 100 mm at Daycare against 3-10), and the...
+- **CUT-055** · Contact sheet shows clear skill steps (owner: build order: W2 csg): the rule that later roles must not narrow the span is open (csg W2 and edges W4 keep it through their D19 contact-sheet gates), and Weekend crafter, Master and God-like differ only at...
+- **CUT-056** · Gates and blind judge cover low end (owner: build order: W2 csg): the blind judge covered scissors only, the low-end gates still fail (G10 Daycare 13 rows, for example disc facets 5 against 8-13; G14 low-end evenness ratios), and the gate suite is opt-in.
+- **CUT-058** · Edge sharpness and evenness span ladder (owner: build order: W2 csg, W4 edges): evenness does not yet span the range: blotchiness Kindergarten over Master is 1.53 scissors, 1.49 torn, 0.92 burned, 1.43 folded and 1.51 deckle (want 2.0), God-like over Master is...
+- **CUT-059** · God-like burned edge razor sharp (owner: build order: W2 csg (burned.ts evenness gate) and W4 edges (burn rim shader, D19)): the char rim itself is no sharper or more constant than at Master: charMm is a fixed-habit row (burned.ts:51), the shader char width stays noise-driven (paper.ts:460) and u_skill is 1 at...
+- **CUT-060** · Kindergarten burned edge very uneven (owner: build order: W2 csg (burned.ts evenness gate) and W4 edges (burn rim shader, D19)): blotchiness (CV of 5 mm window roughness) at Kindergarten is only 0.92x Master against the required 2x (G14 fails), there is no soot-smear look, and the char band is not blotchy beyond a...
+- **CUT-061** · Burned-edge evenness numbers by level (owner: build order: W2 csg (burned.ts evenness gate) and W4 edges (burn rim shader, D19)): the gate measures edge roughness and blotchiness (metrics.ts:850 edgeEvenness), not rim-width CV: blotchiness fails at Daycare (0.69x vs 2.5x) and Kindergarten (0.92x vs 2x), Daycare...
+- **CUT-062** · Tools comparable at the same skill (owner: build order: W2 csg (D19 per-tool contact sheet); G14 residue in the scissors calibration pass after W6): 7 cells miss by up to 15 % (knife 0.64 at Kindergarten, torn 0.57 and deckle 0.56 at the low end, folded 1.5 and pinking 1.53 at Master), scissors makes about 37 % of the expected gross...
+- **CUT-063** · Shared precision curve with tool factors (owner: build order: W2 csg (D19 per-tool contact sheet); G14 residue in the scissors calibration pass after W6): 7 of 28 tool-level cells are outside the 0.65-1.5 band on HEAD (knife 0.64 at Kindergarten and 0.646 at Weekend crafter, torn 0.57 and deckle 0.645 at Daycare, deckle 0.556 at...
+- **CUT-064** · What the shared precision curve covers (owner: build order: W2 csg (D19 per-tool contact sheet); G14 residue in the scissors calibration pass after W6): p95 and corner quality have no per-tool band check, and 33 of 98 G14 checks fail on HEAD (7 deviation cells, 2 scissors gross counts, 24 edge-evenness cells at the Daycare and God-like...
+- **CUT-066** · Gross mistakes per 100 mm by level (owner: build order: scissors calibration pass after W6 (lead decision 9.1 item 1)): scissors makes only 31 gross mistakes at Daycare against 84 expected (band 67-103) and 29 at Kindergarten against 46 (band 34-60), G10 reads 1.49 per 100 mm at Daycare against 3-10, and...
+- **CUT-067** · Scissors line-following band by level (owner: build order: scissors calibration pass after W6 (lead decision 9.1 item 1)): the maximum deviation is not measured directly, and the large excursions that fill the Daycare and Kindergarten bands come too rarely (1.49 per 100 mm at Daycare against 3-10 in G10; 31...
+- **CUT-076** · Smallest scissor hole follows skill (owner: build order: scissors calibration pass after W6 (lead decision 9.1 item 1)): small hole edges are too regular: G11 facet-length variation on holes under 2 Rmin is 0.07-0.2 against at least 0.2 (51 of 359 such checks fail on HEAD, 52 of 1696 in G11), the accepted...
+- **CUT-123** · Dull scissors add whiskers (owner: build order: W2 csg (Materials blade sharpness, D25) and W4 edges (edge fuzz, D26)): no single-fibre whiskers of 0.2-0.4 mm exist in the cut geometry or the shader, and the crush band is set by skill, not blade sharpness (paper.ts:515-526), so a low Materials value shows...
+- **CUT-149** · Laser needs setup; exact only at God-like (owner: build order: L4 printadjust laser (L-render, L-gates)): the render side: the laser edge shader is one fixed thin brown line with a faint halo (paper.ts:496-501), so the fuzzy kerf from focus, the heavy char at low skill and a visible doubled...
+- **CUT-153** · Badly set-up laser symptoms (owner: build order: L4 printadjust laser (L-render, L-gates)): the symptoms that need the renderer: a fuzzy kerf from focus, heavy char and scorch, melted coated paper and a visible doubled cut line; the laser shader is constant (paper.ts:496-501)...
+- **CUT-154** · Laser set-up numbers by skill (owner: build order: L4 printadjust laser (L-render, L-gates)): the dark walls, 0.2-0.4 mm brown top-face bands, 2-5 mm soot blooms and dwell dots and the haze measurements are not built: the shader's laser band is a fixed 0.045 mm line with a faint...
+- **CUT-171** · Laser set-up interface in the cut module (owner: build order: L4 printadjust laser (L-model)): the record rides on result.laser, not the typed CutResult.meta.laser (CutResult.meta is Record<string, number>, build/types.ts:85); planLaserCut and registration(seed, setup, printToCut)...
+- **TXT-04** · Cut letters keep notches and counters (owner: build order: W2 csg (O22 lettering detail; legibility guard later)): notches are only tested at Weekend crafter and God-like (kid levels bridge them by design, notchFollow 0-0.35 at Daycare, gates.test.ts:252), W is in no lettering test, and 2 G12...
+- **NFR-126** · Realistic cutting cost limit (owner: build order: scissors calibration pass after W6 (lead decision 9.1 item 1)): no before/after for the ornament, and lettering has only the absolute 120 ms budget; the plan stage takes 24.7-29.9 ms against a 4 ms target and the per-hole grids 0.39-0.59 ms against...
+- **UI-71** · Headless usability pass (owner: every wave: usability pass (UI-72)): the check scripts live in design notes, not in the repo, and the full regression run was not repeated after the deferred fixes.
+- **UI-73** · Higher-impact settings placed higher (owner: every wave: usability pass (UI-72)): the open question UI-A2 (Position first?) and every control later waves add (the Width and Height fields, Simple interface levels) still has to be placed by this rule.
+- **UI-74** · Settings ordered by measured impact (owner: every wave: usability pass (UI-72)): the impact table is in design notes, not in the repo; the only fold for low-impact controls is the Render tab "More" group; new controls are not measured yet.
 
 ### Open decisions
 
@@ -307,7 +351,7 @@ Each entry gives the ID and title, the status (with owner), whether the user ask
 
 ## Cutting (CUT)
 
-Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 171 requirements (33 met, 20 partly met, 40 in progress, 47 designed, 23 planned, 2 not started, 6 superseded).
+Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 171 requirements (42 met, 51 partly met, 47 designed, 25 planned, 6 superseded).
 
 **CUT-001 · Scissors cut tool** — *Met* · user
 
@@ -391,53 +435,53 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: test 'kids leave a wider, uneven margin; pros an even one' (`cut.test.ts`); `app/src/cut/scissors.ts:53-66` slits, overshoot, concave overcuts; `app/src/cut/torn.ts:155-228` teeth, rips, thumb bites, over-tears.
 - Note: At God-like the edge has no mistakes but still shows the tool's material character (U048).
 
-**CUT-013 · Scissor cuts look hand-made** — *In progress* (owner: realistic-cutting job) · user
+**CUT-013 · Scissor cuts look hand-made** — *Partly met* (owner: build order: W2 csg, then scissors calibration pass after W6) · user
 
 - Scissor cuts look realistic and hand-made, not computer-generated.
 - Source: U041, 18 Dec. The old cut was an almost even offset of the subject, like a vector outline.
 - Check: At middle and high skill, scissor outlines show planned cuts (straight roughing cuts, snips around curves, chords over concavities, uneven margin), not an even outline band.
-- Evidence: realistic-cutting brief: realistic scissors (roughing, chords, V-notches, uneven margin) (design notes, not in repo). Missing: Hand-made scissor look; blind-judge pass.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: Scissors v2 plans the line (app/src/cut/plan.ts: aim margin, mitres, V points, bowed chords over pockets) and executes it snip by snip (snips.ts, holes.ts), wired at app/src/cut/index.ts:117-132,195; tests plan.test.ts:170 (kids bridge tier notches, skilled hands enter and leave V points) and snips.test.ts:165-199 pass at HEAD (cut tests: 9 files, 107 passed), the G8 share of convex corners cut as smooth round arcs is 0 at all nine levels and the ornament margin CV runs 0.40 (Daycare) to 0.024 (Master) (gates.test.ts G8, G10, re-run at HEAD). Missing: the blind judge still flagged the new scissors tiles as computer-drawn in 34 of 35 (27 by subject shape, 7 of 8 judged on the cut alone: uniform chew and square steps at kid levels, perfectly round holes), disc facets are about 5 against 8-13, notchFollow on tree 80 is 0.37 from Weekend crafter up (want 0.85-1.0), and there is no separate long-straight roughing-out pass (the look comes from aim margin, facets and chords).
+- Note: Checked 18 Dec: Judge numbers are the scissors job's blind test (before the final fixes, not in the repo). Gate numbers re-run at HEAD with CUT_GATES=1 for G7, G8, G10, G13, G14; other groups come from the owner's final run.
 
-**CUT-014 · Scissor margin is not an even band** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-014 · Scissor margin is not an even band** — *Partly met* (owner: build order: scissors calibration pass after W6 (lead's list)) · deduced
 
 - Below God-like the scissor margin is not an even band: it is wider where the shape is awkward and tighter on easy convex runs, and never looks like a sticker outline or vector stroke.
 - Source: Deduced from U001 (17 Dec); U041 (18 Dec); realistic-cutting brief; work log 8 §5 (diagnosis of U041): An even white band at skill 1 / margin 3 mm was the clearest 'computer-generated' tell.
 - Check: Margin coefficient of variation > 0 at every level below God-like on the ornament harness; visual review.
-- Evidence: realistic-cutting brief: uneven margin (design notes, not in repo); today: `app/src/cut/region.ts:85-93` scissors unevenMm skill table (noise, not shape-driven). Missing: Margin that widens on awkward parts and tightens on easy convex runs.
-- Note: Owner: realistic-cutting job. The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: margin CV is above 0 at every level below God-like on the ornament (gates.test.ts:494, G10: 0.40 Daycare, 0.15 at 0.375, 0.087 Weekend crafter, 0.024 Master, 0.122 at 0.875); the plan stage has no margin noise and the margin widens where the cut is awkward (plan.ts:1213 awkwardness, snips.ts:722,954 cautious offset toward the waste), so the old shape-blind noise table is no longer the scissors margin. Missing: margins at Master paper artist and God-like are still too even (known gap, calibration pass) and G10 misses at Weekend crafter (tight-third ratio 1.24, want 1.30-3.60), at 0.875 and at God-like (CV 0.122 and 0.125 against bands 0.008-0.035 and 0-0.01); no recorded visual review.
+- Note: Checked 18 Dec: The G10 CV at 0.875 and God-like is higher than the band while the owner's gap statement says 'too even'; the value depends on the fixture (a plain ornament gave 0.03 and 0.01 in the owner's margin run), so the two should be reconciled in the calibration pass.
 
-**CUT-015 · Scissors cut the way people do** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-015 · Scissors cut the way people do** — *Partly met* (owner: build order: W2 csg, then scissors calibration pass after W6) · deduced
 
 - Scissor cuts follow how real people cut: the piece is roughed out with long straight cuts and then refined, concavities are bridged with chords, V-notches are cut from two directions, and curves are built from snips.
 - Source: Deduced from U041 (18 Dec); realistic-cutting brief 'What the developer found' (design notes, not in repo): The cut looked computer-generated because the line was an almost uniform offset of the subject.
 - Check: cutdebug harness (tree, ornament, star) at mid skill shows chords across concavities, two-direction notches and snip facets; blind judge does not pick it as generated.
-- Evidence: realistic-cutting brief: roughing, chords, V-notches, snips (design notes, not in repo). Missing: Roughing-out pass, chord bridging, two-direction V-notches.
-- Note: Owner: realistic-cutting job. The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: pockets are bridged by bowed chords or entered (plan.ts:1018-1076, PK_CHORD), V notches close the blade and restart at the V bottom (snips.ts:807-813; plan.test.ts:170,223), curves are built from snip facets and regrips (snips.ts:5-18), G8 chords on tight curves 0.554 at 0.875; app/src/harness/cutDebug.ts and app/scripts/cut-contact-sheet.mjs (0f93b40) draw every tool at nine levels. Missing: the blind judge still identifies it as generated (75 of 76 tiles right overall, new scissors 34 of 35, cut-only 7 of 8), there is no explicit long-straight roughing-out pass, disc facets are about 5 (want 8-13), notchFollow is 0.37 from Weekend crafter up (want 0.85-1.0) and the God-like chord share is 0 (want 0.5-1.0).
+- Note: Checked 18 Dec: Two-direction V cutting is realised as a blade closure and restart at the V bottom, not a separate second approach.
 
-**CUT-016 · Scissor curves built from straight chords** — *Partly met* (owner: realistic-cutting job) · deduced
+**CUT-016 · Scissor curves built from straight chords** — *Partly met* (owner: build order: W2 csg (kid-level disc facet count first, lead decision 9.1 item 1), then scissors calibration pass after W6) · deduced
 
 - Scissors cut curves as chains of straight chords with visible restart steps; chord length grows with lower skill and with curve radius (even a fast adult facets a 170 mm disc into 10-25 mm chords).
 - Source: Deduced from U041 (18 Dec); `references/01-scissors-cuts/NOTES.md` §1a (audit), §1b, §2 (facet rule): U041: scissors cuts looked computer generated; real scissors facet curves by stroke.
 - Check: Kindergarten circles of 30-50 mm show about 5-14 facets with 10-35° joint angles; Master paper artist curves read smooth at card distance.
-- Evidence: `app/src/cut/scissors.ts:27-28` facet chords 24 -> 2.5 mm by skill. Missing: Chord length does not grow with curve radius; facets fade out above skill \~0.7 so adults never facet a large disc; no visible restart steps.
-- Note: Starting values from reference notes; the realistic-cutting job owns the final design.
+- Evidence: Scissors facets now come from a turn budget in the executor: snips.ts:817-859 ends a facet when accumulated turning reaches thetaTurn, which runs 38 to 8 degrees by level (snips.ts:188), so chord length is tied to curve radius, and kid snips and restarts exist (snips.ts:12-14). The old scissors.ts:27-28 reference is gone; scissors.ts is now a wrapper. A re-run on HEAD today (CUT_GATES=1, G8 and G10, commit 0f93b40) gives joint turn p90 of 26.4 degrees at Daycare and 26.9 at Kindergarten (bands 25-50 and 20-42, pass), 9.7 at Weekend crafter, and 1.54 at Master (want 2-10, smoother than wanted). Missing: the 40 mm disc (gates.test.ts G10, discR20) gets 5 facets at Daycare (want 8-13), 5.17 at Kindergarten (want 9-17) and 2.67 at ladder .375 (want 13-30), with facet/R 1.51 to 1.77 against 0.36-0.87, so the kid-level chunky-chord count is wrong. Nothing measures chord length against curve radius (only the R20 disc is tested, no 170 mm disc), which is a known calibration item.
+- Note: Checked 18 Dec: Stale wording in the entry: 'facets fade out above skill 0.7' and 'no visible restart steps' no longer describe the code. The entry's check range of 5-14 facets is wider than the G10 target the owner works to (8-13 / 9-17).
 
-**CUT-017 · Top skills keep natural chords** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-017 · Top skills keep natural chords** — *Partly met* (owner: build order: scissors calibration pass after W6 (lead's list)) · deduced
 
 - Even at the top skills a cut keeps natural chords where a blade cannot reach and is never a vector offset with perfect round arcs around every convex corner.
 - Source: Deduced from U041 (18 Dec); U044 (18 Dec); U048 (18 Dec); realistic-cutting brief ADDED REQUIREMENT top skill: 'Almost perfect' is not 'computer-generated'.
 - Check: Contact sheet at Master and God-like reviewed: no uniform arcs.
-- Evidence: realistic-cutting brief: ADDED REQUIREMENT top skill (design notes, not in repo); today: `app/src/cut/scissors.ts:74-79` mitres; top-skill scissors follow the offset. Missing: Natural chords at the top skills.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: convex corners are mitred or flat, never round-arced (plan.ts PK_MITRE/PK_FLAT; plan.test.ts:223) and the G8 round-arc share at convex corners is 0 at Master (0.75) and God-like (gates.test.ts:462-465); even God-like keeps chords where the blade cannot steer (snips.ts:7), 0.554 of tight-curve spans at 0.875. Missing: the God-like chord share is 0 (G8 want 0.5-1.0), the God-like mitred share is 0.867 (G10 want 1.0), the blind judge called all 11 Master and God-like tiles generated (subject shape and perfectly round holes, never uniform arcs), and holes still come out perfectly round.
+- Note: Checked 18 Dec: No contact-sheet review of Master and God-like is recorded; the judge result is the only visual evidence.
 
-**CUT-018 · Every edge keeps its material character** — *In progress* (owner: realistic-cutting job) · user
+**CUT-018 · Every edge keeps its material character** — *Partly met* (owner: build order: W4 edges) · user
 
 - At every skill, God-like included, each tool's edge keeps its material character (fibres, char, sheared edge) and never looks like a vector outline.
 - Source: U001, 17 Dec; U041, 18 Dec; U048, 18 Dec (also: work log 8 §7 item 1; build order: integration context OVERRIDE God-like). U041 rejects a computer-generated look; U048 sets 'slightly better than physically possible for a given tool', so the tool stays recognisable.
 - Check: In a God-like contact sheet every tool is still recognisable by its edge.
-- Evidence: realistic-cutting brief: top skill, God-like keeps material character (design notes, not in repo); today: material bands persist at u_skill 1 (`app/src/render/shaders/paper.ts:419-525`). Missing: Must still hold once God-like removes mistakes; the laser is today an exact offset with a thin line.
-- Note: Holds today for hand tools only because God-like is not yet special in the cut code.
+- Evidence: the edge shader keeps one material look per tool at every skill (app/src/render/shaders/paper.ts cutEdge :411-525, u_tool and u_skill) and the geometry keeps the physical edge at God-like (torn fibre roughness x physics, torn.ts:13; burned crumbly roughness, burned.ts:366; knife blade-chatter floor, knife.ts:33; laser kerf x0.75, laser.ts:15); G14 God-like over Master local roughness is 0.29 knife, 0.40 burned, 0.90 torn, 0.91 folded, 0.89 pinking, 0.90 deckle, so the edges are not smoothed away. Missing: no recorded God-like contact-sheet review or blind recognisability test, and God-like scissors, knife and laser are near-exact polygons told apart only by margin and shader.
+- Note: Checked 18 Dec: I looked at the owner's nine-level sheet (design notes, pre-final fixes): torn, burned, pinking, deckle and folded stay recognisable at God-like; scissors, knife and laser look alike.
 
 **CUT-019 · Edge effects defined in millimetres** — *Partly met* (owner: build order) · deduced
 
@@ -588,228 +632,228 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: build order D15 C8 -> cut-scale-grain W2 (design notes, not in repo); insights_contact C8 (research notes, not in repo); today: `app/src/cut/region.ts:85-93` unevenBias lerp(0.9, 0) pushes clumsy cuts outward (+2.8 mm at skill 0). Missing: Separate margin from line error; inward error on circles at the lowest levels.
 - Note: Inward bias threshold is [E]. Today's code does the opposite; the realistic-cutting job also reworks the scissors margin, so the two must agree.
 
-**CUT-039 · God-like as perfect as possible** — *In progress* (owner: realistic-cutting job) · user
+**CUT-039 · God-like as perfect as possible** — *Partly met* (owner: build order: W2 csg, W4 edges) · user
 
 - God-like is as perfect as possible.
 - Source: U046, 18 Dec.
 - Check: See the God-like requirements from U048.
-- Evidence: realistic-cutting brief: OVERRIDE God-like (design notes, not in repo); `app/src/model/skill.ts` beyondHumanScale, beyondPhysicsScale exist but are unused outside `skill.ts`. Missing: Cut pipeline does not use the God-like scales.
-- Note: Sharpened by U048. The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: the God-like scales are now used by the cut pipeline (model/skill.ts:89,97 at HEAD; app/src/cut/index.ts:84-86 passes human and physics to every tool; cut/scale.ts:178-191 row kinds): no mistakes (CUT-040, Met) and limits x0.75 for scissors, knife, torn, burned, folded, pinking, deckle and laser geometry (scale.test.ts:50; G7 God-like scissors RMS 0.005-0.009 mm, knife mean 0.005 mm, laser 0.012 mm). Missing: the burned char width stays at the Master value and the G14 God-like ratios for torn, folded, pinking and deckle (0.89-1.24 of Master) are not yet finer than Master as designed; CUT-041 and CUT-042 hold the detail.
+- Note: Checked 18 Dec: Umbrella entry: follows CUT-040 (Met), CUT-041 and CUT-042 (Partly met).
 
-**CUT-040 · God-like makes no mistakes** — *In progress* (owner: realistic-cutting job) · user
+**CUT-040 · God-like makes no mistakes** — *Met* (owner: none) · user
 
 - God-like makes no mistakes.
 - Source: U044, 18 Dec; U046, 18 Dec; U048, 18 Dec (also: build order: build_plan D19; build-order decision 14, 17). 'God like means no mistakes'.
 - Check: At ladder 1, gross mistakes per 100 mm = 0 for every tool, and there is no hand jitter.
-- Evidence: realistic-cutting brief: God-like = no mistakes (design notes, not in repo); today: `app/src/cut/scissors.ts:54` overshoot and :59 spikeProb 0.02 at skill 1; `app/src/cut/knife.ts:35` overshootProb at skill 1. Missing: Zero mistakes at God-like.
-- Note: Also sharpens U046. test 'God-like: no mistakes, ...' (`skill.test.ts`) only checks the scale functions; the UI hint at `app/src/ui/panels/LookSections.tsx:132` already promises 'no mistakes at all'. Replaces: CUT-046 (Top skill almost perfect); U044: every cut tool 'almost perfect' at the top skill; contact design God-like = research 1 with gross mistakes ×0.5.
+- Evidence: beyondHumanScale(1) = 0 (app/src/model/skill.ts:89 at HEAD; skill.test.ts:25) and every tool takes it from app/src/cut/index.ts:84-86 (cut/scale.ts:94,183). Tests: tools.test.ts:145 (knife, torn, burned, folded, pinking, deckle and laser on tree and star at ladder 1: no events except the regular dog-ears and reliefs, no slits), snips.test.ts:74 (no lateral error) and :165 (scissors: no mistakes, no jitter, no slits, median line error under 0.02 mm), toolRegion.test.ts:160 (no gross pool at God-like); gates G7 God-like tags+bites+accidental 0 on five shapes and G10 gross excursions 0.000 per 100 mm, overcuts 0 (re-run at HEAD).
+- Note: Checked 18 Dec: The knife keeps a 0.006 mm RMS blade-chatter floor (knife.ts:33), a physical limit, not hand error. Regular dog-ears and reliefs on folded paper are design, not mistakes.
 
-**CUT-041 · God-like slightly beats physical limits** — *In progress* (owner: realistic-cutting job) · user
+**CUT-041 · God-like slightly beats physical limits** — *Partly met* (owner: build order: W2 csg, W4 edges) · user
 
 - God-like is slightly better than physically possible for each tool.
 - Source: U048, 18 Dec (also: build order: integration context OVERRIDE God-like; build-order decision 17). 'It's meant to be G O D god-like'. The developer scales each tool's physical limits (smallest curve or detail, smallest hole, kerf, char width, tear wander, fold bulk, pinking restart error, laser registration) by 0.75 at God-like.
 - Check: At ladder 1, deviation from the line, smallest detail and smallest hole fall below the tool's physical floor (0.75 x the limit).
-- Evidence: realistic-cutting brief: beyondPhysicsScale on tool limits (design notes, not in repo); `app/src/model/skill.ts` GOD_LIKE_PHYSICS 0.75 (unused). Missing: Tool limits not scaled at God-like.
-- Note: Also recorded as: "At God-like every tool is slightly better than physically possible: each physical limit (smallest curve radius or detail, smallest hole, knife and laser kerf, char width, tear fibre wander and grain deflection, fold-corner bulk, pinking-tooth restart error, laser registration) is multiplied by 0.75." The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: beyondPhysicsScale(1) = 0.75 (model/skill.ts:97 at HEAD) multiplies the physical limits in cut/: scissors minimum radius 2.25 -> 1.69 mm, spike, gap and auto-hole size (plan.ts:89-112, scale.ts:293-295, scale.test.ts:90,106), knife chatter floor and auto hole (knife.ts:172, toolRegion.ts:133), torn fibre roughness, teeth and grain deflection (torn.ts:13,205), burned roughness and convex floor (burned.ts:81,366), fold tear and relief floors (folded.ts:320,481), pinking and deckle restart floor (decorative.ts:154,221), laser kerf x0.75 and registration x0.03 (laser.ts:90-91). Missing: the burned char width hint stays at the Master value (burned.ts:396, a fixed-habit row) and the edge shader does not read the God-like scales, so char width is not x0.75 on screen.
+- Note: Checked 18 Dec: No test checks the x0.75 per tool beyond scale.test.ts:50 and the laser gate G13 (36 of 36).
 
-**CUT-042 · God-like gates per tool** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-042 · God-like gates per tool** — *Partly met* (owner: build order: W2 csg) · deduced
 
 - At God-like every tool makes zero mistakes (0 per 100 mm), stays within the tool's physical floor for deviation, and multiplies every physical limit (smallest radius and hole, knife and laser kerf, char width, tear wander and grain deflection, fold-corner bulk, pinking restart error, laser registration) by 0.75, while still looking like that tool's material edge, never a vector outline.
 - Source: Deduced from U046 (18 Dec); U048 (18 Dec); contact design context OVERRIDE (God-like = G O D); build order: integration context OVERRIDE God-like: The developer's quantification of U048 ('no mistakes ... slightly better than what is physically possible for a given tool').
 - Check: At ladder 1: mistakes per 100 mm = 0; deviation below the tool's physical floor; details and holes cut below the physical minimum; contact sheet still reads as scissors/knife/tear/burn.
-- Evidence: realistic-cutting brief: top skill gates, God-like (design notes, not in repo). Missing: Per-tool God-like gates and the x0.75 limits.
-- Note: beyondHumanScale(1) = 0, GOD_LIKE_PHYSICS = 0.75. The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1. Replaces: Contact design D22/O15: God-like = research 1 with gross mistakes ×0.5.
+- Evidence: the opt-in gate suite (app/src/cut/__tests__/gates.test.ts, CUT_GATES=1) checks God-like per tool: G7 passes 45 of 45 (scissors RMS 0.005-0.009 mm, knife mean 0.005, torn 0.052 with p95 0.152, burned 0.040 with p95 0.097, laser 0.012, re-run at HEAD), G13 laser 36 of 36, zero mistakes in tools.test.ts:145 and G10; limits x0.75 as in CUT-041. Missing: G8 God-like chords on tight curves 0 (want 0.5-1.0), G10 God-like mitred share 0.867 (want 1.0), G14 God-like over Master roughness and blotchiness ratios miss for torn, folded, pinking and deckle (0.82-1.24, want at most 0.5-0.8), char width x0.75, and no reviewed God-like contact sheet.
+- Note: Checked 18 Dec: Overlaps CUT-041 and CUT-049; D19 puts the per-tool God-like gate (zero mistakes per 100 mm) in csg's W2 gate list.
 
-**CUT-043 · Hand-error floor below God-like** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-043 · Hand-error floor below God-like** — *Partly met* (owner: owner decision (OPEN_QUESTIONS Scissors-6)) · deduced
 
 - Below God-like (Master paper artist and below) hand error along a cut never falls below about 0.15 mm RMS; only God-like has no hand error.
 - Source: Deduced from U048 (18 Dec); `PAPER_MECHANICS.md` §4.3 item 3, §5.3 item 2, §12 change 5; `app/src/model/skill.ts` beyondHumanScale; work log 7 §5 (hand-precision: hand floor): The best measured human floor is 0.17 mm RMS (Peral-Gutierrez 2004); God-like must be beyond human (U048) while Master paper artist is the best real human.
 - Check: Harness: line-error RMS at Master paper artist ≥0.15 mm; at God-like hand error 0.
-- Evidence: realistic-cutting brief: hand-precision floor (design notes, not in repo); `app/src/model/skill.ts` beyondHumanScale (unused). Missing: Hand-error floor of about 0.15 mm RMS below God-like.
-- Note: 0.15 mm is a conservative floor (unsupported hand); a braced hand may do slightly better. Earlier measurements: top-skill SD 0.032 mm (scissors), 0.009 mm (knife), below the floor. Replaces: CUT-044 (God-like keeps a tiny hand deviation); Earlier top-skill SD of 0.032 mm (scissors) and 0.009 mm (knife) [M].
+- Evidence: God-like has no hand error (snips.test.ts:74 sets sigma to 0; G7 God-like scissors RMS 0.005-0.009 mm). Missing: below God-like the hand error does fall under 0.15 mm RMS: Master scissors RMS is 0.058 mm and p95 0.093-0.109 mm (G10, G7), snips.test.ts:193 asserts a mean under 0.1 mm, the committed SHARED_CURVE puts Master at 0.076 mm (scale.ts:293) and knife Master mean is 0.033 mm; either the Master table is raised or the requirement is lowered.
+- Note: Conflicts with CUT-047: the committed Master measures 0.058 mm RMS (p95 0.093-0.109 mm), inside CUT-047's band and under this entry's 0.15 mm floor. Default decision 18 Dec: keep the committed Master, because the owner asked for "almost perfect"; OPEN_QUESTIONS Scissors-6 asks.
 
-**CUT-045 · Master paper artist almost perfect** — *In progress* (owner: realistic-cutting job) · user
+**CUT-045 · Master paper artist almost perfect** — *Partly met* (owner: build order: W2 csg) · user
 
 - At Master paper artist (ladder 0.75), every cut tool is almost perfect: the best a real human can do.
 - Source: U044, 18 Dec; U048, 18 Dec; U050, 18 Dec (also: contact design context OVERRIDE (FIVE skill levels)). The developer's reading after U048: 'almost perfect' moved from the top of the slider to Master paper artist.
 - Check: At 0.75, each tool follows the line closely, with almost no gross mistakes and crisp corners, matching the expert values in the hand-precision research.
-- Evidence: realistic-cutting brief: Master = research 1, convert once in `cut/index.ts` (design notes, not in repo). Missing: Master paper artist must map to research 1.
-- Note: Today ladder 0.75 is read raw as research 0.75 (ordinary adult) at `app/src/cut/index.ts:51`. Replaces: CUT-046 (Top skill almost perfect); Contact design ladder: Master paper artist at 0.90.
+- Evidence: Master paper artist (0.75) now maps to research 1 once, at app/src/cut/index.ts:84-86 (model/skill.ts:79; cutSkillReads.test.ts), and the measured Master values sit in the expert bands: scissors p95 0.093-0.109 mm, knife mean 0.033 and p95 0.078 mm, torn 0.248 and 0.573 mm, burned 0.104 and 0.329 mm (G7, re-run at HEAD), gross counts over 6 seeds 0-1 per tool (G14), tools.test.ts:89,132,155. Missing: folded Master precision is only an info row (1.28 mm p95 against the region, no fold plan exposed), pinking and deckle have no Master expert-band gate (G14 curve ratio 1.53 pinking and 1.5 folded against a 1.5 ceiling), the laser is not measured at Master, and the G10 Master mitred share is 0.967 (want 0.97).
+- Note: Checked 18 Dec: The old 'Master must map to research 1' gap is closed. Scissors, knife, torn and burned are verified; the rest is unverified, not known bad.
 
-**CUT-047 · Master scissors within 0.1-0.2 mm** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-047 · Master scissors within 0.1-0.2 mm** — *Met* (owner: none) · deduced
 
 - At Master paper artist scissors follow the line within about 0.1-0.2 mm, with barely visible snip joins, mitred corners, a margin as even as set and holes cut down to small sizes.
 - Source: Deduced from U044 (18 Dec); U048 (18 Dec); realistic-cutting brief ADDED REQUIREMENT top skill; realistic-cutting brief OVERRIDE God-like: 'Almost perfect' now means Master paper artist; God-like is finer still.
 - Check: Mean and p95 deviation in mm at Master in the metrics table.
-- Evidence: realistic-cutting brief: ADDED REQUIREMENT top skill (design notes, not in repo). Missing: Master scissors within 0.1-0.2 mm, mitred corners, small holes.
-- Note: The brief first stated this for 'Pro' (skill 1); the God-like override moved 'almost perfect' to Master. The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: Master scissors G7 dev p95 is 0.093-0.109 mm on five shapes (band under 0.2), G10 Master dev RMS 0.058 mm (band 0.05-0.12), margin CV 0.024 (0.015-0.06), mitred share 0.967 of convex corners, gross excursions 0.058 per 100 mm, overcut mean 0.366 mm (gates.test.ts:398,487, re-run at HEAD); snips.test.ts:180 (mean 0.015-0.1 mm, p95 under 0.25, at most 0.2 mistakes per 100 mm); small holes: auto-hole size 4 mm at Master (scale.ts:293, scale.test.ts:106).
+- Note: Checked 18 Dec: Near misses: mitred share 0.967 against 0.97, G10 joint turn p90 1.54 deg against 2-10, notchFollow 0.37 against 0.95-1.0 (belongs to CUT-015). Conflicts with CUT-043 (0.15 mm RMS floor).
 
-**CUT-048 · Top-skill tools perfect in their own way** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-048 · Top-skill tools perfect in their own way** — *Partly met* (owner: build order: W2 csg) · deduced
 
 - At the top skills every non-scissor tool is almost perfect in its own way: knife = clean exact corners with at most a hairline overcut; torn = a careful tear hugging the line that keeps its fibrous edge and white core; burned = an even controlled char rim; folded = straight crisp creases with neat regular corners; pinking and deckle = a continuous regular pattern with aligned restarts and an even margin.
 - Source: Deduced from U044 (18 Dec); realistic-cutting brief ADDED REQUIREMENT top skill: Concrete per-tool meaning of 'almost perfect for all options'.
 - Check: Contact sheet of every tool at Master and God-like on tree, ornament, star, heart with a hole and lettering.
-- Evidence: realistic-cutting brief: top skill, per-tool descriptions (design notes, not in repo). Missing: Per-tool top-skill looks.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: per-tool top-skill behaviour is built: knife exact mitres at God-like (tools.test.ts:99, knife.ts:12), torn keeps its fibrous edge (torn.ts:13-14), burned loses bites and burn-through by God-like (burned.ts:11, tools.test.ts:155), folded gets straight creases and regular dog-ears (folded.ts:21-22, tools.test.ts:169), pinking and deckle get aligned restarts with a phase floor and no chewed teeth (decorative.ts:11,40,154); app/scripts/cut-contact-sheet.mjs (0f93b40) draws every tool at nine levels on tree, ornament, star, letters and snowflake. Missing: no recorded Master and God-like contact-sheet review (the sheet's default subjects lack a heart with a hole), and the G14 God-like over Master evenness ratios miss for pinking 0.87, deckle 1.13, folded 0.82 and torn 1.24 (want at most 0.5-0.8).
+- Note: Checked 18 Dec: The contact sheet itself is rendered through the cut debug page and needs the dev server.
 
-**CUT-049 · No gross mistakes at top skills** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-049 · No gross mistakes at top skills** — *Met* (owner: none) · deduced
 
 - At the top skills no tool makes gross mistakes: no bites, accidental slits, hangnails, overcuts, chopped or blunted tips or tails, and corners are crisp.
 - Source: Deduced from U044 (18 Dec); U048 (18 Dec); realistic-cutting brief ADDED REQUIREMENT top skill; work log 8 §9: Lists what counts as a gross mistake for the zero-mistakes gate.
 - Check: Mistakes per 100 mm = 0 at God-like per tool.
-- Evidence: realistic-cutting brief: ADDED REQUIREMENT top skill (design notes, not in repo). Missing: No gross mistakes at the top skills.
-- Note: Later refined: Master paper artist = almost perfect; God-like = no mistakes and beyond physics (U046, U048, U051). Also recorded as: "At the top skill each tool's outline deviates at most 0.1-0.2 mm from the ideal, with no slits, notches or hangnails, and the Roughness control at its clean end adds nothing." The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: God-like has zero mistakes per tool: tools.test.ts:145 (seven tools on tree and star), snips.test.ts:165 (scissors), G7 tags+bites+accidental 0 and G10 gross excursions 0.000 and overcuts 0 per 100 mm at ladder 1 (re-run at HEAD); Master is nearly mistake-free: G14 gross counts over 6 seeds scissors 1, knife 0, torn 0, burned 1, folded 1, pinking 0, deckle 0 (bands up to 2), tools.test.ts:155 (burned Master bites under 0.2 per 100 mm); corners are crisp mitres (plan.test.ts:223, tools.test.ts:99).
+- Note: Checked 18 Dec: The Check is God-like per tool; Master still shows rare mistakes by design (research rate 0.2 per 100 mm).
 
-**CUT-050 · Top-skill gates per tool** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-050 · Top-skill gates per tool** — *Partly met* (owner: build order: W2 csg) · deduced
 
 - Per tool, the top-skill gates report mean and p95 deviation from the intended line (mm), mistakes per 100 mm and a joint/facet visibility limit, with a slightly looser set at Master paper artist than at God-like.
 - Source: Deduced from U044 (18 Dec); realistic-cutting brief ADDED REQUIREMENT top skill: Measurable check for 'almost perfect'.
 - Check: Metrics table per tool and level in the hand-over.
-- Evidence: realistic-cutting brief: top-skill gates (design notes, not in repo). Missing: Gates: mean/p95 deviation, mistakes per 100 mm, joint visibility.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: the opt-in gates (app/src/cut/__tests__/gates.test.ts, CUT_GATES=1) report mean and p95 deviation, mistakes per 100 mm and joint visibility per level (measurements in cut/metrics.ts); G7 uses looser Master bands than God-like (scissors p95 under 0.2 vs RMS under 0.02 mm; knife 0.08/0.2 vs 0.02/0.05; torn 0.3/0.8 vs 0.1/0.25; burned 0.25/0.6 vs 0.08/0.2) and passes 45 of 45 at HEAD. Missing: pinking and deckle have no mean/p95 row in G7 and folded's is info only, the joint-visibility row fails at Master (G10 joint turn p90 1.54 deg, want 2-10), the suite runs only with CUT_GATES=1, and no per-tool metrics table is stored in the repo (CUT_GATES_OUT writes JSON on demand).
+- Note: Checked 18 Dec: The Check asks for a hand-over table; none is committed.
 
-**CUT-051 · Daycare is clumsy with every tool** — *In progress* (owner: realistic-cutting job) · user
+**CUT-051 · Daycare is clumsy with every tool** — *Met* (owner: none) · user
 
 - At the lowest skill (Daycare), every cut tool is genuinely clumsy; for example the craft knife must not be neat.
 - Source: U045, 18 Dec. 'the toddler is way too god with the knife': 'toddler' was the old bottom label (now Daycare), 'god' = good.
 - Check: A contact sheet at Daycare shows child-like work for every tool (wobble, overcuts, chopped corners, uneven margin, skipped details); the knife is clearly messy.
-- Evidence: realistic-cutting brief: ADDED REQUIREMENT bottom of range (design notes, not in repo); today: `app/src/cut/knife.ts:57-59` maxOutPx = 0.75 mm caps knife deviation at every skill. Missing: Clumsy Daycare for every tool, knife included.
-- Note: Today the Daycare knife is too neat.
+- Evidence: every tool has a wide-of-the-line Daycare row: Daycare deviation is over 5x Master for knife, torn, burned, pinking and deckle (tools.test.ts:80-87) and scissors Daycare RMS is 1.10 mm (G10); the knife table (knife.ts:36-71) carries 0.65 mm wobble RMS, stabs 3 per 100 mm, drag tags, double passes, ruler slips, hanging tabs, overcut probability 0.75, chopped and rounded corners and hacked holes, tested in tools.test.ts:115 (stabs, tags, a tab on 4 of 4 pieces, overcuts at 60 % or more of concave corners at 0 and 0.25); the nine-level contact sheet (app/scripts/cut-contact-sheet.mjs) shows a ragged Daycare edge for knife and scissors. The 0.75 mm knife cap now bounds only small work under about 25 mm (knife.ts:164-179).
+- Note: Checked 18 Dec: Scissors Daycare gross count is 31 against 67-103 in G14 (under the research rate, a calibration gap). I judged the knife visually on the owner's pre-final sheet.
 
-**CUT-052 · A child with a craft knife cuts badly** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-052 · A child with a craft knife cuts badly** — *Partly met* (owner: build order: scissors calibration pass after W6 (lead's list)) · deduced
 
 - A child with a craft knife (Daycare-Kindergarten) cuts badly: wandering stop-start strokes, stabs and gouges, snagging blade drag, repeated passes that do not line up (double lines, slivers, hanging tabs), overcuts past corners into the subject, chopped or rounded corners, cuts that do not meet so the piece is torn free with ragged bridges, an uneven margin, and small details and holes skipped or hacked out.
 - Source: Deduced from U045 (18 Dec); realistic-cutting brief ADDED REQUIREMENT bottom of range: The user said the toddler was far too good with the knife.
 - Check: Knife contact sheet at 0 and 0.25 shows these defects; blind judge reads it as a small child's work.
-- Evidence: realistic-cutting brief: child with a craft knife (design notes, not in repo); today: `app/src/cut/knife.ts` double-cut slivers and ruler slips below skill 0.6; deviation capped at 0.75 mm (:57-59). Missing: Stabs, gouges, snags, misaligned passes, torn-free bridges, skipped details.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: the child's knife is built: stop-start strokes of 3-8 mm with steps, stabs, blade-drag tags, double passes as slivers, ruler slips, hanging tabs, overcuts into the subject, chopped and rounded corners, holes skipped below Kindergarten and hacked above (knife.ts:36-71,238-295; toolRegion.test.ts:114); tools.test.ts:115 checks more than 4 stabs, more than 2 tags, a tab on 4 of 4 pieces and overcuts at 60 % or more of concave corners at 0 and 0.25; G14 knife gross counts 90 at Daycare and 51 at Kindergarten, inside their bands. Missing: no blind-judge pass on knife tiles (the judge covered scissors only), knife blotchiness Daycare over Master is 1.69 (want 2.5), small work under 25 mm stays on a 0.75 mm leash (knife.ts:179), and gouges are not a separate event.
+- Note: Checked 18 Dec: The Check asks for a blind judge reading a small child's work; not run for the knife.
 
-**CUT-053 · Other tools clumsy at the bottom too** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-053 · Other tools clumsy at the bottom too** — *Met* (owner: none) · deduced
 
 - Other tools are clumsy at the bottom too: torn = big lurches, tear-outs into the subject, missing chunks and hard steering against the grain; burned = uneven over-burned bites and burn-through holes; folded = crooked uneven folds with messy dog-ears; pinking and deckle = misaligned restarts, chewed or skipped teeth and wandering.
 - Source: Deduced from U045 (18 Dec); realistic-cutting brief ADDED REQUIREMENT bottom of range: Full skill span for every tool.
 - Check: Per-tool contact sheet at Daycare and Kindergarten.
-- Evidence: realistic-cutting brief: bottom of range for every tool (design notes, not in repo); today: `app/src/cut/torn.ts:174-193` thumb bites, :205-228 over-tears. Missing: Tear-outs, burn-through holes, crooked folds, chewed teeth, misaligned restarts.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: each tool's low end is built and counted: torn tear-outs, chunks missing and lurches (torn.ts:59-61,209-248), burned bites, flare-ups and burn-through holes (burned.ts:48-49; tools.test.ts:155), folded crooked folds with dog-ear leg CV above 0.4 (tools.test.ts:169), pinking and deckle restart error 0.4 of a period and 12 % chewed or skipped teeth (decorative.ts:39-40); deviation falls at least 5x from Daycare to Master for knife, torn, burned, pinking and deckle (tools.test.ts:80-87) and G14 Daycare gross counts sit inside the research Poisson band (torn 132, burned 142, folded 70, pinking 86, deckle 75). The nine-level contact sheet (app/scripts/cut-contact-sheet.mjs) shows each tool visibly clumsy at Daycare and Kindergarten.
+- Note: Checked 18 Dec: Edge unevenness (blotchiness) at Daycare is not above Master for torn, burned, folded and deckle; that sits under CUT-058.
 
-**CUT-054 · Low-end defects from research rates** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-054 · Low-end defects from research rates** — *Partly met* (owner: build order: scissors calibration pass after W6 (lead's list)) · deduced
 
 - Low-end cut defects use the hand-precision research's gross-mistake rates per 100 mm and minimum feature sizes; where there is no data (e.g. knives in small hands) the estimate is marked as an estimate.
 - Source: Deduced from U023 (18 Dec); realistic-cutting brief ADDED REQUIREMENT bottom of range; hand-precision research report: Grounds the clumsiness in research rather than guesses.
 - Check: Tables cite the report; estimates marked [E].
-- Evidence: realistic-cutting brief: hand-precision rates and minimum feature sizes (design notes, not in repo). Missing: Rates per 100 mm from the hand-precision research, estimates marked.
-- Note: Research: scale exponents alpha 0.6, beta 0.4; gross/fine crossover about 10-30 mm. The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: gross-mistake rates per 100 mm come from the research table (app/src/cut/scale.ts:91-95: 5, 2.75, 0.5, 0.2, 0.02 at research 0, 0.25, 0.5, 0.75, 1; size exponents 0.6 and 0.4 at :73-85) and minimum feature sizes from the hand-precision midpoints (:128-148); tool factors without data carry [E] (:324-335: knife, pinking, deckle, folded, burned, torn); G14 gross counts sit inside the Poisson 95 % bands at Daycare, Kindergarten, Weekend crafter and Master for knife, torn, burned, folded, pinking and deckle. Missing: scissors fall short at the low end (G14 count 31 at Daycare against 67-103 and 29 at Kindergarten against 34-60; G10 gross excursions 1.49 per 100 mm at Daycare against 3-10), and the hand-precision report is a design note outside the repo.
+- Note: Checked 18 Dec: The ledger Check 'tables cite the report' is met in comments only (scale.ts:128 names the report).
 
-**CUT-055 · Contact sheet shows clear skill steps** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-055 · Contact sheet shows clear skill steps** — *Partly met* (owner: build order: W2 csg) · deduced
 
 - Each cut tool's skill contact sheet shows visibly different steps at every ladder level, with the bottom genuinely clumsy for every tool (knife included); later roles must not narrow the span the scissors work sets.
 - Source: Deduced from U044 (18 Dec); U045 (18 Dec); build order: build_plan D19; build-order decision 15: User: the toddler was far too good with the knife; top almost perfect for all tools.
 - Check: Per-tool contact sheet at the five levels plus midpoints (0.125, 0.375, 0.625, 0.875).
-- Evidence: realistic-cutting brief: contact sheet, span (design notes, not in repo); `app/src/harness/cutDebug.ts:405-415` tools x skills grid exists. Missing: Contact sheet on the five-level ladder with a clumsy bottom for every tool.
-- Note: Build order D19 stops are still on the old 10-level ladder; the realistic-cutting final design already tables every tool at the five levels plus the midpoints 0.125, 0.375 and 0.625. Replaces: build_plan D19 stops 0, .12, .24, .36, .6, .9, 1 (10-level ladder).
+- Evidence: app/scripts/cut-contact-sheet.mjs (0f93b40) renders one row of the nine ladder levels (0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1) per tool, subject and view through app/src/harness/cutDebug.ts (skills parameter :499-500); the steps follow SHARED_CURVE (scale.ts:269-296: dev RMS 1.45, 1.15, 0.9, 0.45, 0.21, 0.13, 0.076, 0.038, 0.02 mm) and the sheet shows a clumsy Daycare for all eight tools, knife included. Missing: the rule that later roles must not narrow the span is open (csg W2 and edges W4 keep it through their D19 contact-sheet gates), and Weekend crafter, Master and God-like differ only at fine zoom on the sheet.
+- Note: Checked 18 Dec: The sheet has tools as rows and levels as columns, the reverse of the Check wording (cosmetic). The sheet I viewed was generated before the final fixes.
 
-**CUT-056 · Gates and blind judge cover low end** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-056 · Gates and blind judge cover low end** — *Partly met* (owner: build order: W2 csg) · deduced
 
 - Skill gates and the blind judge cover the low end as well as the top, with a contact sheet of every tool at every listed skill level.
 - Source: Deduced from U045 (18 Dec); realistic-cutting brief Verification: Earlier tuning only checked the top.
 - Check: Contact sheet rows = levels, columns = tools.
-- Evidence: realistic-cutting brief: Verification: gates and blind judge at the low end (design notes, not in repo). Missing: Low-end gates and blind judge.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: the gate suite runs at the nine ladder points including the low end (gates.test.ts LADDER9; G10 dev RMS 1.10 mm at Daycare and 0.613 at Kindergarten, G14 at 0, 0.25, 0.5, 0.75, 1), the blind judge scored 76 tiles across levels 0 to 1 (75 right: real 27 of 27, old 14 of 14, new 34 of 35), and app/scripts/cut-contact-sheet.mjs draws every tool at every level. Missing: the blind judge covered scissors only, the low-end gates still fail (G10 Daycare 13 rows, for example disc facets 5 against 8-13; G14 low-end evenness ratios), and the gate suite is opt-in.
+- Note: Checked 18 Dec: Gate results re-run at HEAD for G7, G8, G10, G13, G14; judge result from the scissors job's blind test, not in the repo.
 
-**CUT-057 · Cut look changes follow the ladder** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-057 · Cut look changes follow the ladder** — *Met* (owner: none) · deduced
 
 - The change in cut look along the skill range follows the ladder: big changes at the low end, fine changes at the top, with each level clearly different from its neighbours.
 - Source: Deduced from U045 (18 Dec); U050 (18 Dec); realistic-cutting brief ADDED REQUIREMENT bottom of range: Makes every named level meaningful.
 - Check: Contact sheet at the five levels plus midpoints shows visibly different steps.
-- Evidence: realistic-cutting brief: ADDED REQUIREMENT bottom of range (design notes, not in repo). Missing: Look change paced by the ladder.
-- Note: The audit stops in the brief were on the old 10-level ladder; the realistic-cutting final design uses the five levels plus midpoints. Replaces: audit stops 0, 0.12, 0.25, 0.5, 0.75, 0.9, 1 (10-level ladder).
+- Evidence: pacing follows the ladder: SHARED_CURVE dev RMS falls from 1.45 mm at Daycare through 0.9 (Kindergarten), 0.21 (Weekend crafter) and 0.076 (Master) to 0.02 mm at God-like (app/src/cut/scale.ts:286-296), measured scissors RMS on the ornament is 1.10, 0.613, 0.164, 0.058 and 0.007 mm at the five named levels (gates.test.ts G10, re-run at HEAD), and knife, torn, burned, pinking and deckle deviation falls strictly over 0, 0.25, 0.5, 0.75 and 1 with Daycare over 5x Master (tools.test.ts:80-87); tables are given at 0, 0.125, 0.25, 0.375, 0.5, 0.625 and 0.75 (scale.ts:160).
+- Note: Checked 18 Dec: Master versus God-like differs only at fine zoom (by design: fine changes at the top), and 0.125 versus 0.25 is close (RMS 0.697 against 0.613).
 
-**CUT-058 · Edge sharpness and evenness span ladder** — *In progress* (owner: realistic-cutting job) · user
+**CUT-058 · Edge sharpness and evenness span ladder** — *Partly met* (owner: build order: W2 csg, W4 edges) · user
 
 - The sharpness and evenness of every tool's edge span the same range: very uneven at Kindergarten, extremely good at God-like.
 - Source: U051, 18 Dec (also: build order: integration context ADDED REQUIREMENT burn; contact design context ADDED REQUIREMENT (burn sharpness and evenness); print-adjust brief ADDED REQUIREMENT burn span). 'Stuff like sharpness and evenness of the burn' read as generalising beyond burning: knife crispness, even creases, uniform pinking teeth, even deckle, laser char.
 - Check: Per tool, rim or edge variation and sharpness are measured at each level, and Kindergarten is far from God-like.
-- Evidence: realistic-cutting brief: burn sharpness and evenness span for every tool, CV of rim width gates (design notes, not in repo). Missing: Evenness span for every tool.
-- Note: Owned by the realistic-cutting job. Shared with burned edges; see integration items on burn span. The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: edge roughness and blotchiness are measured per tool and level in G14 (gates.test.ts:732, re-run at HEAD), and the Kindergarten edge is far rougher than Master by local roughness p95 for scissors 6.1x, knife 8.3x, deckle 8.3x, torn 3.2x, burned 2.2x and pinking 2.1x; God-like over Master roughness is 0.29 for knife and 0.40 for burned. Missing: evenness does not yet span the range: blotchiness Kindergarten over Master is 1.53 scissors, 1.49 torn, 0.92 burned, 1.43 folded and 1.51 deckle (want 2.0), God-like over Master is 0.82-1.24 for knife, torn, folded, pinking and deckle (want at most 0.5-0.8), and folded Kindergarten roughness is 1.85 (want 2.0).
+- Note: Checked 18 Dec: The plan's D19 asks for rim-width CV gates for burn; G14's blotchiness is the nearest measure, and the burned rim shader is the edges role's.
 
-**CUT-059 · God-like burned edge razor sharp** — *In progress* (owner: realistic-cutting job) · user
+**CUT-059 · God-like burned edge razor sharp** — *Partly met* (owner: build order: W2 csg (burned.ts evenness gate) and W4 edges (burn rim shader, D19)) · user
 
 - At God-like, the burned edge is extremely sharp and even.
 - Source: U048, 18 Dec; U051, 18 Dec (also: build order: integration context ADDED REQUIREMENT burn). The user wrote 'good like': God-like. Read as a razor-sharp, even, thin char line with a constant rim width and smooth browning.
 - Check: At ladder 1 the burned edge has very low rim-width variation and high edge sharpness, visibly better than Master paper artist.
-- Evidence: realistic-cutting brief: burn span (design notes, not in repo); today: `app/src/render/shaders/paper.ts:460` char width still noise-driven at u_skill 1. Missing: Razor-sharp even burn at God-like.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: At God-like the burned line is far steadier than at Master paper artist: edge deviation mean 0.04 mm and p95 0.097 mm against 0.104 and 0.329 (G7), edge roughness 0.40x and blotchiness 0.57x of Master (G14, both re-run on HEAD), and no bites, flare-ups or burn-through (burned.ts:8-11; tools.test.ts 'God-like: no mistakes at all' and 'torn and burned: Master within the design gates, God-like near the line', 0f93b40). Missing: the char rim itself is no sharper or more constant than at Master: charMm is a fixed-habit row (burned.ts:51), the shader char width stays noise-driven (paper.ts:460) and u_skill is 1 at both Master and God-like (Renderer.ts:972), so nothing visible changes between them and no rim-width coefficient of variation is measured; the W4 edges shader has to resolve God-like from Master.
 
-**CUT-060 · Kindergarten burned edge very uneven** — *In progress* (owner: realistic-cutting job) · user
+**CUT-060 · Kindergarten burned edge very uneven** — *Partly met* (owner: build order: W2 csg (burned.ts evenness gate) and W4 edges (burn rim shader, D19)) · user
 
 - At Kindergarten, the burned edge is very uneven.
 - Source: U051, 18 Dec (also: build order: integration context ADDED REQUIREMENT burn). A blotchy char band, burn-through holes, wavy lines, uneven soot and flare-ups into the subject.
 - Check: At ladder 0.25 the burned edge has high rim-width variation and visible burn defects.
-- Evidence: realistic-cutting brief: burn span (design notes, not in repo); today: `app/src/cut/burned.ts` low-skill bites. Missing: Very uneven burn at Kindergarten (today ladder 0.25 = research 0.25, unverified against the span gates).
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: At Kindergarten (ladder 0.25) the burned edge is rough and defective: bites up to 4.4 mm at 2.0 per 100 mm, flare-ups 0.45 per 100 mm, one burn-through hole per piece and deep dwell bites (BURN table burned.ts:33-53, events :236-343; tools.test.ts 'burned: Master bites rare and shallow; Daycare bites, flare-ups and burn-through'), the shader widens the char band as skill drops (paper.ts:460, 0.45 + 0.9 x (1 - u_skill)), and edge roughness p95 is 2.18x Master (G14, needs 2x). Missing: blotchiness (CV of 5 mm window roughness) at Kindergarten is only 0.92x Master against the required 2x (G14 fails), there is no soot-smear look, and the char band is not blotchy beyond a noise-scaled width; a stronger Kindergarten blotch term in burned.ts plus the W4 rim shader would close it.
+- Note: Checked 18 Dec: The tools.test.ts burned-defects test runs at Daycare (ladder 0), not at Kindergarten.
 
-**CUT-061 · Burned-edge evenness numbers by level** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-061 · Burned-edge evenness numbers by level** — *Partly met* (owner: build order: W2 csg (burned.ts evenness gate) and W4 edges (burn rim shader, D19)) · deduced
 
 - Burned-edge evenness spans the ladder: at Kindergarten and below, deep bites of 20-60 mm beside barely touched stretches, 2-6 mm char, soot smears, burn-through holes and flare-ups; a skilled crafter keeps an even 0.5-1.5 mm char rim with a 3-8 mm brown gradient; God-like is razor sharp and perfectly even, better than any real burn.
 - Source: Deduced from U051 (18 Dec); `references/04-burned-edges/NOTES.md` §2.1; explainer brief ADDED REQUIREMENT on burn evenness (design notes, not in repo): U051 sets the span; the reference notes give the real-world numbers per skill.
 - Check: Rim-width coefficient of variation per level: Kindergarten far above Master paper artist; God-like visibly below Master paper artist. Burn and laser gates use the same metric so the numbers compare (the laser design measures about 0.51 at Daycare down to 0 at God-like).
-- Evidence: realistic-cutting brief: burn span (design notes, not in repo); `app/src/cut/burned.ts:5-6` deep lumpy bites 20-60 mm; `references/04-burned-edges/NOTES.md` §2.1. Missing: Numbers per level not gated.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: The span is built in geometry: dwell bites 6-70 mm across (20-60 mm on a page-size piece) beside untouched stretches, 2-6 mm bites, flare-ups and burn-through holes at Daycare and Kindergarten (burned.ts:236-343, :265-268), a 0.55-0.75 mm char hint and 2.5-3.2 mm scorch hint at Master and Weekend crafter (charMm, scorchMm :51-52), and God-like edge roughness 0.40x Master (G14 on HEAD). Missing: the gate measures edge roughness and blotchiness (metrics.ts:850 edgeEvenness), not rim-width CV: blotchiness fails at Daycare (0.69x vs 2.5x) and Kindergarten (0.92x vs 2x), Daycare roughness is 2.34x against 2.5x, the char width hint is 1.3 mm at Daycare (entry says 2-6 mm), there are no soot smears, and no laser rim CV (about 0.51 at Daycare) is measured to compare with.
+- Note: Checked 18 Dec: Rim width is a render quantity; today only edge position evenness is measured.
 
-**CUT-062 · Tools comparable at the same skill** — *In progress* (owner: realistic-cutting job) · user
+**CUT-062 · Tools comparable at the same skill** — *Partly met* (owner: build order: W2 csg (D19 per-tool contact sheet); G14 residue in the scissors calibration pass after W6) · user
 
 - The cut tools are roughly comparable to each other at the same skill level.
 - Source: U046, 18 Dec. The developer's reading: one shared precision curve per level with small, documented per-tool difficulty factors.
 - Check: Each tool's normalised error at a level stays within a stated band of the shared curve; a contact sheet with one row per level and one column per tool reads as equally careful.
-- Evidence: realistic-cutting brief: comparable tools (design notes, not in repo). Missing: Shared precision curve.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: One shared precision curve with documented per-tool factors is committed (scale.ts SHARED_CURVE :286-296, sharedCurve :298, TOOL_FACTOR :328-337), every hand tool reads the same ladder tables through toolRegion.ts, and scripts/cut-contact-sheet.mjs draws every tool at the nine levels. Gate G14 (gates.test.ts:732, re-run on HEAD) passes 65 of 98 checks, with deviation RMS inside the 0.65-1.5 band of the curve in 21 of 28 tool-level cells. Missing: 7 cells miss by up to 15 % (knife 0.64 at Kindergarten, torn 0.57 and deckle 0.56 at the low end, folded 1.5 and pinking 1.53 at Master), scissors makes about 37 % of the expected gross mistakes at Daycare (31 vs 67-103 over 6 seeds), and no one has judged the contact sheet as equally careful.
+- Note: Checked 18 Dec: Lead decision 9.1 item 1 accepts G14 as a known gap for the scissors calibration pass after W6.
 
-**CUT-063 · Shared precision curve with tool factors** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-063 · Shared precision curve with tool factors** — *Partly met* (owner: build order: W2 csg (D19 per-tool contact sheet); G14 residue in the scissors calibration pass after W6) · deduced
 
 - All cut tools share one precision curve per skill level with small per-tool difficulty factors, so tools are comparable at the same level.
 - Source: Deduced from U046 (18 Dec); build-order decision 16: Concrete form of 'tools somewhat comparable for the same skill level'.
 - Check: Per-tool metrics at each level within the difficulty-factor spread.
-- Evidence: realistic-cutting brief: comparable tools: shared curve, per-tool factors (design notes, not in repo). Missing: Shared curve with per-tool factors.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: SHARED_CURVE (scale.ts:286-296: deviation RMS 1.45 mm at Daycare to 0.02 mm at God-like) and TOOL_FACTOR with kDev, kGross and a source note per tool (scale.ts:328-337: scissors 1, knife 0.8, pinking and deckle 1.3, folded 2, burned 3, torn 4, laser setup-driven) are committed, and gate G14 divides each tool's deviation RMS by its factor and the curve (gates.test.ts:739). Missing: 7 of 28 tool-level cells are outside the 0.65-1.5 band on HEAD (knife 0.64 at Kindergarten and 0.646 at Weekend crafter, torn 0.57 and deckle 0.645 at Daycare, deckle 0.556 at Kindergarten, folded 1.5 and pinking 1.53 at Master), so the factors need a recalibration.
+- Note: Checked 18 Dec: The [E] factors for burned and torn have no data behind them (scale.ts notes).
 
-**CUT-064 · What the shared precision curve covers** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-064 · What the shared precision curve covers** — *Partly met* (owner: build order: W2 csg (D19 per-tool contact sheet); G14 residue in the scissors calibration pass after W6) · deduced
 
 - The shared precision curve per level covers deviation from the line (mean and p95, mm), gross mistakes per 100 mm, minimum detail and hole size, and corner quality; each tool's difficulty factor is modest and documented, and each tool's normalised error at a level stays within a stated band of the shared curve.
 - Source: Deduced from U046 (18 Dec); realistic-cutting brief Comparable tools: Testable form of 'tools somewhat comparable at the same level'.
 - Check: Numeric check per tool × level; contact sheet one row per level, one column per tool.
-- Evidence: realistic-cutting brief: comparable tools: deviation mean/p95, gross per 100 mm, min detail and hole, corner quality (design notes, not in repo). Missing: Curve contents and per-tool bands.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: The curve row carries deviation RMS and p95, gross mistakes per 100 mm, scissors minimum radius and auto-hole size and the share of mitred corners (scale.ts:269-296); per-tool minimum detail and hole sizes sit in minFeatureMm (scale.ts:129-148); TOOL_FACTOR documents each factor with a source tag; gate G14 (gates.test.ts:732-767) tests deviation, gross count and edge evenness per tool and level, and scripts/cut-contact-sheet.mjs makes the sheet. Missing: p95 and corner quality have no per-tool band check, and 33 of 98 G14 checks fail on HEAD (7 deviation cells, 2 scissors gross counts, 24 edge-evenness cells at the Daycare and God-like ends), so the per-tool bands do not hold yet.
+- Note: Checked 18 Dec: Sizes per tool live in minFeatureMm, not in SHARED_CURVE.
 
-**CUT-065 · Knife finer than scissors, scissors than tear** — *Partly met* (owner: realistic-cutting job) · deduced
+**CUT-065 · Knife finer than scissors, scissors than tear** — *Partly met* (owner: build order: W2 csg (insight C5 detail-level table, creates the detail test)) · deduced
+- Note: Checked 18 Dec: The old evidence (region.ts:58-93, scissors closing 7 mm above torn 5 mm) is the pre-v2 table; the scissors plan no longer uses it (region.ts:49-50), so that inversion is gone.
 
 - At every skill level the knife can follow finer detail than scissors, and scissors finer than tearing.
 - Source: Deduced from contact design §5.3; contact design brief cut-scale-grain `detail.test.ts`: Serves U028 and U046 (tools comparable at the same level).
 - Check: `detail.test.ts`: knife < scissors < tearing at r 0, 0.5 and 1.
-- Evidence: `app/src/cut/region.ts:58` knife closing lerp(1.2, 0.15) mm; `app/src/cut/region.ts:85-93` scissors closing [7, 4, 2, 0.8, 0.35] mm; `app/src/cut/region.ts:64` torn closing lerp(5, 2.2) mm. Missing: At skill 0 scissors bridge 7 mm vs torn 5 mm, so scissors are coarser than tearing at the bottom; no `detail.test.ts` gate (contact design brief cut-scale-grain).
+- Evidence: By the numbers the order knife < scissors < torn holds at research skill 0, 0.5 and 1. Closing radius: knife 1.2 / 0.68 / 0.15 mm (toolRegion.ts:71); torn 5 / 3.6 / 2.2 mm (toolRegion.ts:77, pinned by the regionGolden.json test 'toolRegionParams (golden)'); scissors v2 closes 0.5 x gapMin below Weekend crafter, so 4.5 / 1.5 / 0 mm with gap 9 / 3 / 1.25 mm, spike 11 / 3.5 / 0.9 and radius 13.5 / 5.5 / 2.25 (plan.ts:124, scale.ts:129-148; plan.test.ts:124 'params follow the plan table and small work' pins 4.5 mm at Daycare, :130). Missing: there is no detail.test.ts and no test compares the three tools, so the order is unguarded. At Daycare the gap is thin (scissors closing 4.5 mm against torn 5 mm). Torn and burned never read their minFeatureMm rows (27.5 / 12.5 / 6.5 mm radius), so the contract table and the running code differ.
 
-**CUT-066 · Gross mistakes per 100 mm by level** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-066 · Gross mistakes per 100 mm by level** — *Partly met* (owner: build order: scissors calibration pass after W6 (lead decision 9.1 item 1)) · deduced
 
 - Visible gross deviations per 100 mm of cut (at a 100 mm reference size): 4-6 at Daycare, 1.5-4 at Kindergarten, 0.15-0.25 at Weekend crafter, about 0.02 at Master paper artist, and none at God-like.
 - Source: Deduced from U048 (18 Dec); `PAPER_MECHANICS.md` §1.3 gross deviation rate; insights_contact C5 (research notes, not in repo); `app/src/model/skill.ts` beyondHumanScale; work log 7 §5 (hand-precision work): Calibrates 'genuinely clumsy' Daycare (U045) to 'no mistakes' God-like (U048) on children's and adults' cutting data (Faber 2025, Indreica 2023).
 - Check: Count visible deviations over ≥10 seeds per level on a 100 mm test shape.
-- Evidence: realistic-cutting brief: hand-precision rates (design notes, not in repo); insights_contact C5 (research notes, not in repo). Missing: Gross-mistake rates per level.
-- Note: [E]; the Master value has no data (assumption). Research scale, not ladder values; God-like has none (U048). The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: The rates are built to the spec: grossCount takes 5 / 2.75 / 0.2 / 0.02 per 100 mm at research 0 / 0.25 / 0.75 / 1 (Daycare / Kindergarten / Weekend crafter / Master paper artist) times beyondHumanScale, which is 0 at God-like (scale.ts:91-95; SHARED_CURVE grossPer100 :287-295), and God-like has no mistakes (tools.test.ts 'God-like: no mistakes at all' for the other tools, G7 tags + bites + accidental = 0 for scissors). Over 6 seeds (G14, re-run on HEAD) knife, torn, burned, folded, pinking and deckle land inside the Poisson band at all four hand levels. Missing: scissors makes only 31 gross mistakes at Daycare against 84 expected (band 67-103) and 29 at Kindergarten against 46 (band 34-60), G10 reads 1.49 per 100 mm at Daycare against 3-10, and the gate uses 6 seeds where the check asks for at least 10.
+- Note: Checked 18 Dec: [E] the Master value has no data (assumption).
 
-**CUT-067 · Scissors line-following band by level** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-067 · Scissors line-following band by level** — *Partly met* (owner: build order: scissors calibration pass after W6 (lead decision 9.1 item 1)) · deduced
 
 - Scissors line-following half-band: about ±3-6 mm at Daycare, ±2-3 mm at Kindergarten, ±0.5-1 mm at Weekend crafter and ±0.25 mm at Master paper artist.
 - Source: Deduced from `PAPER_MECHANICS.md` §1.3; insights_contact C5 (research notes, not in repo); `references/01-scissors-cuts/NOTES.md` §1b (OT development stages): Calibrates scissors precision per level on occupational-therapy and adult data.
 - Check: Harness: SD and max deviation from the target line per level within these bands.
-- Evidence: realistic-cutting brief: hand-precision (design notes, not in repo); today: `app/src/cut/region.ts:85-93` scissors unevenMm [4.2, 2.8, 1.4, 0.35, 0.1]. Missing: Half-band per level on the five-level ladder.
-- Note: [E]. Today (pre-ladder) skill 0 SD is 1.71 mm, inside the Daycare band [M]. The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: Scissors deviation RMS sits in the design bands at 8 of 9 ladder points (G10, re-run on HEAD): 1.10 mm at Daycare, 0.613 at Kindergarten, 0.164 at Weekend crafter, 0.058 at Master paper artist and 0.007 at God-like (only ladder 0.125 misses, 0.697 vs 0.75), and the gross half-band table is 4.5 / 2.5 / 0.75 / 0.25 mm at those four levels (scale.ts:97-102, scissors row). Missing: the maximum deviation is not measured directly, and the large excursions that fill the Daycare and Kindergarten bands come too rarely (1.49 per 100 mm at Daycare against 3-10 in G10; 31 vs 67-103 gross events in G14).
+- Note: Checked 18 Dec: The old pre-ladder SD of 1.71 mm at skill 0 is now 1.10 mm RMS at Daycare.
 
-**CUT-068 · Freehand knife line-following by level** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-068 · Freehand knife line-following by level** — *Met* (owner: none) · deduced
 
 - Freehand knife cuts follow the line within about ±3 mm at Daycare, ±1 mm at ladder 0.375 and ±0.25-0.5 mm at Master paper artist on curves; only ruler-guided straight runs may be tighter.
 - Source: Deduced from U045 (18 Dec); `PAPER_MECHANICS.md` §1.3, §5.2-5.3; insights_contact C5, C8 (research notes, not in repo): U045: the toddler was far too good with the knife; measured knife SD was 5-6× tighter than the freehand bands.
 - Check: Harness: knife deviation on a curved test outline per level within the bands.
-- Evidence: realistic-cutting brief: child with a knife, hand-precision (design notes, not in repo); today: `app/src/cut/knife.ts:57-59` deviation capped at 0.75 mm. Missing: ±3 mm at Daycare is impossible with today's cap.
-- Note: PAPER_MECHANICS §5.3 leaves open whether the knife is ruler-guided per segment; the realistic-cutting job owns the decision. The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: The knife uses the research half-band the entry asks for: gross half-band 3 / 2 / 1 / 0.6 / 0.35 mm at research 0 / 0.25 / 0.5 / 0.75 / 1, so +-3 mm at Daycare, +-1 mm at ladder 0.375 and 0.35 mm at Master (scale.ts:97-102 grossHalfBandMm knife); the old 0.75 mm cap now only binds small work (knife.ts:119-120, :165, :179) and the knife tables span Daycare to God-like (knife.ts:36-71). Measured on HEAD (G14): knife deviation RMS about 0.76 mm at Daycare, 0.46 at Kindergarten, 0.11 at Weekend crafter and 0.044 at Master with gross counts inside the Poisson band at all four levels (90 vs 72-109, 51 vs 34-61); G7: Master mean 0.033 and p95 0.078 mm, God-like 0.005 and 0.011; tools.test.ts 'knife: deviation falls from Daycare to God-like' (Daycare over 5x Master) and 'knife: Master almost perfect with a hand trace' pass.
+- Note: Checked 18 Dec: Knife RMS is 0.64 and 0.646 of the curve at Kindergarten and Weekend crafter, a hair under the gate's 0.65 floor (slightly too careful). Max deviation per level is inferred from RMS and gross counts, not measured directly.
 
 **CUT-069 · Scissors accidental slit rate** — *Partly met* (owner: build order) · deduced
 
@@ -856,29 +900,29 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: contact design open question O22 (design notes, not in repo); build order D13: O22 physical (design notes, not in repo). Missing: Not built.
 - Note: An optional legibility guard (never bridge a letter's counter) can be added if wanted. Legibility guard deferred.
 
-**CUT-075 · Skilled scissors cut interior holes** — *In progress* (owner: realistic-cutting job) · user
+**CUT-075 · Skilled scissors cut interior holes** — *Met* (owner: none) · user
 
 - With enough skill, scissors also cut out interior holes.
 - Source: U041, 18 Dec.
 - Check: At high skill, a subject with holes (e.g. a ring) gets its holes cut out; the smallest hole cut shrinks as skill rises.
-- Evidence: realistic-cutting brief: holes (pierce, access slit, fold-and-snip) (design notes, not in repo); today: `app/src/model/cutTools.ts:4` scissors canCutHoles false; test 'applies the hole rules' (`cut.test.ts:151`, scissors auto -> 0 holes). Missing: Scissors holes at enough skill.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1. Replaces: CUT-077 (Scissors never cut holes).
+- Evidence: Scissors cut interior holes when the hand would bother: canCutHoles is true (model/cutTools.ts:4), and decideHoles cuts a hole whose inscribed diameter reaches D_auto, which is none below Kindergarten and 20 / 12 / 8 / 6 / 4 / 3.5 / 3 mm at ladder 0.25 / 0.375 / 0.5 / 0.625 / 0.75 / 0.875 / 1 (holePlan.ts:353-356, :436-470; scale.ts:135), traced holes needing 1.3x. Tests: holePlan.test.ts "'auto' cuts the holes the hand would bother with" at every level, cut.test.ts:141-157 'applies the hole rules' (24 mm hole cut at skill 0.8, none at Daycare), holes.test.ts 'pierce: a hole ring inside the outer'; gate G11 on HEAD: 'auto' designed and traced 36/36, 'Cut out' 47/48 (0f93b40).
+- Note: Checked 18 Dec: Old evidence (canCutHoles false, cut.test.ts scissors auto -> 0 holes) is stale. Replaces CUT-077.
 
-**CUT-076 · Smallest scissor hole follows skill** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-076 · Smallest scissor hole follows skill** — *Partly met* (owner: build order: scissors calibration pass after W6 (lead decision 9.1 item 1)) · deduced
 
 - Skilled scissor users cut interior holes; the smallest hole and the quality of the hole edge depend on skill (minimum feature radius about 12-15 mm at research skill 0 down to 1.5-3 mm at research skill 1, smaller still at God-like).
 - Source: Deduced from U041 (18 Dec); realistic-cutting brief Holes; hand-precision research report (design notes, not in repo); work log 8 §2, §5: Scissors filled every hole under 12 mm at every skill; research gives the size limits.
 - Check: Heart-with-hole and ornament subjects: holes cut at high skill, filled at low skill; sizes per level documented by ladder name.
-- Evidence: realistic-cutting brief: holes, skill-dependent size (design notes, not in repo); today: `app/src/cut/region.ts:85-93` scissors keepHoleRadiusMm 12 at every skill. Missing: Hole size by skill.
-- Note: Owner: realistic-cutting job. The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1. In that design, 'Auto' cuts a hole when its inscribed diameter is at least 20 mm at Kindergarten, 12 mm at 0.375, 8 mm at Weekend crafter, 6 mm at 0.625, 4 mm at Master paper artist and 3 mm at God-like (none below Kindergarten; traced subjects need 1.3×). Replaces: scissors canCutHoles false / keepHoleRadiusMm 12 at every skill; Scissors never cut holes (canCutHoles false, holes under 12 mm filled at all skills).
+- Evidence: Hole size follows skill and is tested: the auto-hole diameter is 20 / 12 / 8 / 6 / 4 / 3.5 / 3 mm from Kindergarten to God-like and none at Daycare (holePlan.ts:353-356; SHARED_CURVE scissorsDAutoMm scale.ts:287-295), the minimum radius runs 13.5 mm at research 0 to 2.25 mm at 1 and 1.69 mm at God-like (scale.ts:143), holes keep at least 60 % of their area at Daycare and 85 % from Weekend crafter (holes.test.ts), and G11 area checks pass. Missing: small hole edges are too regular: G11 facet-length variation on holes under 2 Rmin is 0.07-0.2 against at least 0.2 (51 of 359 such checks fail on HEAD, 52 of 1696 in G11), the accepted 'perfectly round holes' gap.
+- Note: Checked 18 Dec: Sizes are documented per ladder value in scale.ts and the design notes; the ledger note's Auto sizes match the code.
 
-**CUT-078 · Real scissor hole techniques** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-078 · Real scissor hole techniques** — *Met* (owner: none) · deduced
 
 - Scissor holes show a real technique: a pierce with the tip inside the hole and a small entry nick or start mark, a child's access slit from the outer edge into the hole at low skill, or fold-and-snip for symmetric holes.
 - Source: Deduced from U041 (18 Dec); realistic-cutting brief Holes: Real scissors cannot start inside paper without one of these.
 - Check: Hole edges in the cutdebug harness show the entry mark or access slit appropriate to the level.
-- Evidence: realistic-cutting brief: holes: pierce, access slit, fold-and-snip (design notes, not in repo). Missing: Hole techniques.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: holes.ts builds the three techniques: pierce (loop from a hole corner with an entry tick and a closure mark, holes.ts:5-8, :367-389), slit (an access slit from the outer edge or an earlier hole) and fold (a mirrored half with a crease, across the whole piece for small children), chosen by level (holePlan.ts:346-349, :473-495: slit 0.9 at Daycare, pierce 0.97 at Master, God-like always a poke). Tests: holes.test.ts 'pierce', 'slit: the access slit runs from the outer ring to the hole', 'fold: a mirrored hole with a crease across the piece'; holePlan.test.ts 'technique shares by level' and 'techniques over 48 holes'; G11 on HEAD: pierce, slit and fold shares 8/8 each and creases for fold holes 72/72; marks show as entryTick, accessSlit and foldCrease events in the cutdebug harness (scissors.ts:422) (0f93b40).
+- Note: Checked 18 Dec: Small-hole shape realism (too round) is tracked under CUT-076.
 
 **CUT-079 · Resizing updates the edges** — *Met* · user
 
@@ -1203,13 +1247,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Render cardstock cut with reversing strokes: roll-over on one face per stroke, flipping at reversals; offcut mirrored.
 - Evidence: build order D15 C8 -> cut-scale-grain W2 (design notes, not in repo); insights_contact C8 (research notes, not in repo). Missing: Roll-over and fracture rim on thick stock.
 
-**CUT-123 · Dull scissors add whiskers** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-123 · Dull scissors add whiskers** — *Partly met* (owner: build order: W2 csg (Materials blade sharpness, D25) and W4 edges (edge fuzz, D26)) · deduced
 
 - Dull or loose scissors (low material/kit quality) add sparse single-fibre whiskers of 0.2-0.4 mm and a wider crush band.
 - Source: Deduced from U049 (18 Dec); `PAPER_MECHANICS.md` §4.3 item 4; insights_contact C8 (research notes, not in repo); standing-rules note skill-ladder-no-gating (blade sharpness follows skill): U049: skill sets the quality of the kit, including blade sharpness; research gives the dull-blade signature.
 - Check: Harness: low Materials channel shows whiskers 0.2-0.4 mm; high shows none.
-- Evidence: realistic-cutting brief: materials quality: blunt scissors and dull blade at low skill (design notes, not in repo); insights_contact C8 whiskers and crush band (research notes, not in repo). Missing: Whiskers and wider crush band from dull scissors.
-- Note: Whiskers up to about 1 mm are [E]. Also part of the Materials channel (SKL-48).
+- Evidence: Blade sharpness follows skill: bladeSharpnessFor gives 0.15 at Daycare, 0.95 at Master and 1 at God-like (scale.ts:260-261, passed as ctx.bladeSharpness at cut/index.ts:150; scale.test.ts 'blade sharpness follows the level'), and a dull blade adds chewed notches, torn-ahead stretches and folded-over lips on soft papers and a wider lateral error (snips.ts:183, :209, :225-226). Missing: no single-fibre whiskers of 0.2-0.4 mm exist in the cut geometry or the shader, and the crush band is set by skill, not blade sharpness (paper.ts:515-526), so a low Materials value shows neither whiskers nor a wider crush band.
+- Note: Checked 18 Dec: The Materials override of ctx.bladeSharpness is csg W2 (D25); whiskers up to about 1 mm are [E].
 
 **CUT-124 · Grain: easier to cut along it** — *Partly met* (owner: build order) · user
 
@@ -1394,12 +1438,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/render/shaders/paper.ts:449-493` burned look has no paper term except curl stiffness (:487); `references/04-burned-edges/NOTES.md` §2.2. Missing: Per-paper char, scorch and halo (newsprint wide browning, cardstock crust, construction colour shift, kraft rim, RC blisters); build order D15 C9 covers roughness only.
 - Note: Starting values from reference notes. Assigned 18 Dec to the W4 edges role of the build order (lead).
 
-**CUT-149 · Laser needs setup; exact only at God-like** — *In progress* (owner: realistic-cutting job) · user
+**CUT-149 · Laser needs setup; exact only at God-like** — *Partly met* (owner: build order: L4 printadjust laser (L-render, L-gates)) · user
 
 - The laser cutter needs setup, so its result depends on skill and is not exact (except at God-like).
 - Source: U047, 18 Dec (also: build-order decision 16). The user wrote 'Leser'. Skill is the operator's setup: focus, power and speed, cut-through, registration.
 - Check: At low skill the laser shows a wider fuzzy kerf, heavy char, uncut bridges torn free, a print-to-cut offset of up to a few mm and doubled lines; these improve along the ladder and vanish at God-like.
-- Evidence: realistic-cutting brief: laser setup span in `cut/laser.ts`, God-like exact (design notes, not in repo); print-adjust laser design builds on it (design notes, not in repo); today: `app/src/cut/laser.ts` exact offset, no skill. Missing: Skill-dependent laser set-up.
+- Evidence: The laser is a set-up machine, not exact: laserSetupLite gives kerf 0.42 / 0.352 / 0.217 / 0.15 / 0.112 mm and registration 2.5 / 1.23 / 0.107 / 0.03 / 0.022 mm from Daycare to God-like on cardstock (laser.ts:79-100; laser.test.ts 'matches the design table'), with stretches not cut through and torn free, second-pass steps and over-burned corners (laser.ts:143-268; laser.test.ts 'Daycare set-up'), and God-like deviation mean 0.011 mm and max 0.046 mm (G13 36/36 on HEAD). Missing: the render side: the laser edge shader is one fixed thin brown line with a faint halo (paper.ts:496-501), so the fuzzy kerf from focus, the heavy char at low skill and a visible doubled line do not show.
 - Note: Overrides the developer's earlier assumption that the laser is exact at every skill. The build order L4 note 'Laser: exact at every skill' is outdated. Replaces: CUT-150 (Laser exact at every skill); build_plan §5 L4 'Laser: exact at every skill (scissors requirement)'.
 
 **CUT-151 · Laser skill means operator set-up** — *Designed* (owner: build order: L4, print-adjust design) · deduced
@@ -1417,21 +1461,21 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Gate L16 at every stop for all papers.
 - Evidence: laser design gate L16 (design notes, not in repo). Missing: Monotonic artefacts gate.
 
-**CUT-153 · Badly set-up laser symptoms** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-153 · Badly set-up laser symptoms** — *Partly met* (owner: build order: L4 printadjust laser (L-render, L-gates)) · deduced
 
 - A badly set-up laser cutter shows: focus off (wider, fuzzier kerf); wrong power or speed (heavy char and browning, scorched or soot-stained edges, melted coated paper); pieces not cut through (tabs and bridges torn free leaving ragged nubs); print-to-cut registration off by up to a few mm; over-burned corners where the head slows; a doubled cut line from a second pass. These improve along the ladder and God-like is exact.
 - Source: Deduced from U047 (18 Dec); realistic-cutting brief laser setup: Concrete meaning of 'the laser cutter still needs setup'.
 - Check: Laser contact sheet per level shows these defects shrinking; God-like exact.
-- Evidence: realistic-cutting brief: laser setup span: focus, power, uncut tabs, registration, over-burned corners, double line (design notes, not in repo). Missing: Bad set-up symptoms.
-- Note: Built in `cut/laser.ts` with existing cut result parts; the print-adjust laser design extends it. The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1. Replaces: realistic-cutting brief: 'laser exact at every skill'.
+- Evidence: Four of the six symptoms exist as geometry in cut/laser.ts and shrink along the ladder to nothing at God-like: a wider kerf (0.42 mm at Daycare), pieces not cut through (stretches torn free and standing proud by half the kerf with fibrous jitter, laser.ts:181-201; 1.5 per 100 mm at Daycare), registration off by up to 2.5 mm (:161-164) and over-burned corners where the head dwells (:216-249); the doubled line exists only as a 0.05-0.2 mm second-pass step (:202-215). Missing: the symptoms that need the renderer: a fuzzy kerf from focus, heavy char and scorch, melted coated paper and a visible doubled cut line; the laser shader is constant (paper.ts:496-501) and LaserCutMeta.secondPass.through is read by nothing.
+- Note: Checked 18 Dec: Contact sheet script scripts/cut-contact-sheet.mjs supports the laser; no judged sheet is recorded.
 
-**CUT-154 · Laser set-up numbers by skill** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-154 · Laser set-up numbers by skill** — *Partly met* (owner: build order: L4 printadjust laser (L-render, L-gates)) · deduced
 
 - Laser results depend on the operator's setup skill: a poor setup gives a 0.3-0.5 mm kerf, dark walls, 0.2-0.4 mm brown top-face bands, 2-5 mm directional soot blooms at vertices and dwell dots, an expert setup a 0.1-0.2 mm kerf, a hairline band and no visible haze; it is exact only at God-like.
 - Source: Deduced from U047 (18 Dec); `references/25-laser-cut-paper/NOTES.md` §5; build-order decision 16 (design notes, not in repo): U047: the laser cutter needs setup, so it must not be exact.
 - Check: Harness: kerf, band width and haze measured per ladder level fall in the stated ranges; God-like exact.
-- Evidence: realistic-cutting brief: laser setup span (design notes, not in repo); `references/25-laser-cut-paper/NOTES.md` §5. Missing: Numbers by skill.
-- Note: Focus, power, registration and cut-through are the setup factors. The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1. Replaces: build order L4 note 'Laser: exact at every skill'; `references/25` §6 'machine-precise path (no wobble)'.
+- Evidence: Kerf and registration follow the stated spans: 0.42 mm at Daycare and 0.352 at Kindergarten (poor set-up 0.3-0.5), 0.15 mm at Master and 0.112 at God-like on cardstock (expert 0.1-0.2), all inside +-10 % bands in gate G13 (36/36 on HEAD) and laser.test.ts:28 'matches the design table', with God-like exact to 0.011 mm mean. Missing: the dark walls, 0.2-0.4 mm brown top-face bands, 2-5 mm soot blooms and dwell dots and the haze measurements are not built: the shader's laser band is a fixed 0.045 mm line with a faint halo (paper.ts:496-501) and no gate measures band width or haze.
+- Note: Checked 18 Dec: Kerf at God-like is 0.75x the paper's kerf (not zero), the design's meaning of 'exact'.
 
 **CUT-155 · Laser kerf width and material loss** — *Designed* (owner: build order: L4, print-adjust design) · deduced
 
@@ -1554,12 +1598,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/ui/panels/LookSections.tsx:174-184` (Auto / Cut out / Leave chips); `app/src/model/types.ts:82-83` (fillHoles: boolean | 'auto'); `app/src/cut/region.ts:122-124` (the three cases).
 - Note: The Auto rule for scissors changes with the realistic-cutting work (CUT-075, CUT-076); its hint text is UI-62.
 
-**CUT-171 · Laser set-up interface in the cut module** — *In progress* (owner: realistic-cutting job) · deduced
+**CUT-171 · Laser set-up interface in the cut module** — *Partly met* (owner: build order: L4 printadjust laser (L-model)) · deduced
+- Note: Checked 18 Dec: The plan (L4 row) gives the typed meta slot, planLaserCut and registration() to the finished scissors job and csg W2 lists only laser grain reads, so those three pieces have no live owner: unassigned. The L-model role replaces the laserSetupLite mirror.
 
 - `cut/laser.ts` exposes the laser's set-up skill to the later laser feature: `laserSetup(sCut, seed)`, `planLaserCut`, `registration(seed, setup, printToCut)` and a `LaserCutMeta` record on `CutResult.meta.laser`, built only from the cut-result parts the renderer already draws, so the laser feature (CUT-151 to CUT-168) plugs in without editing that file again.
 - Source: Deduced from U047 (18 Dec); realistic-cutting brief interface note on the laser; final laser brief ownership split (design notes, not in repo): Two work items touch the laser; one interface keeps them from colliding.
 - Check: Unit tests call `laserSetup` per ladder level and read `meta.laser`; no shader change in the cut work.
-- Evidence: realistic-cutting final design §9.7 (design notes, not in repo); today: `app/src/cut/laser.ts` exact offset, no skill. Missing: Interface not built.
+- Evidence: Part of the interface exists in cut/laser.ts: laserSetup(sCut, seed, paper) (:100, the local mirror laserSetupLite :79) returns kerf, registration, incomplete and second-pass shares, and a LaserCutMeta record built from the existing result parts is attached to the result (:102-109, :258-266); laser.test.ts reads it at Daycare (:80-95) and 0f93b40 changes no shader. Missing: the record rides on result.laser, not the typed CutResult.meta.laser (CutResult.meta is Record<string, number>, build/types.ts:85); planLaserCut and registration(seed, setup, printToCut) are not exported; the tests call laserSetupLite rather than laserSetup.
 
 ### Superseded in CUT
 
@@ -1572,7 +1617,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 ## Skill (SKL)
 
-The skill ladder (five named levels, no gating), the master and per-category skill mixer, material quality, and how skill shows in the cursor and the UI. 68 requirements (5 met, 4 partly met, 3 in progress, 38 designed, 9 planned, 1 standing rule, 8 superseded).
+The skill ladder (five named levels, no gating), the master and per-category skill mixer, material quality, and how skill shows in the cursor and the UI. 68 requirements (7 met, 5 partly met, 38 designed, 9 planned, 1 standing rule, 8 superseded).
 
 **SKL-01 · Overall card-maker skill** — *Designed* (owner: build order) · user
 
@@ -1676,13 +1721,13 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Check: `lookParity.test.ts` deep-equals a fixture; pivots return Object.is-identical values at the profile.
 - Evidence: build order D10 lookParity gate (model-mixer W1), D18 (design notes, not in repo). Missing: Not built.
 
-**SKL-17 · Style masters placed by who makes them** — *In progress* (owner: render-defaults job) · deduced
+**SKL-17 · Style masters placed by who makes them** — *Partly met* (owner: build order: W1 model-mixer S0a) · deduced
 
 - Each style's master skill is placed on the ladder by who would make that card (kindergarten style at Kindergarten, silhouette and victorian near the top), and each style's Cutting channel equals its converted cut skill so the cut look survives the remap.
 - Source: Deduced from contact design §6.3 STYLE_MAKER (D15); contact design open questions O17: Serves U001 (styles) and U034 (named ladder).
 - Check: Self-test 'Cutting channel = converted style cut.skill' for every style.
-- Evidence: render-defaults design B.2 STYLE_SKILL table (design notes, not in repo); contact design §6.3 STYLE_MAKER (design notes, not in repo); uncommitted working tree: `app/src/model/styleIds.ts:38-50` STYLE_SKILL on the ladder (kindergarten 0.25, cutglue 0.5, victorian 0.75), read by `app/src/model/styles.ts` and `app/src/model/defaultsSkill.ts`; uncommitted test 'keeps each style's cut look (ladderToResearch(new) = old), except kindergarten' (`styleDefaults.test.ts`). Missing: Not committed; STYLE_MAKER masters and the Cutting channel wait for the mixer (model-mixer W1).
-- Note: The contact design's numbers (kindergarten .24 … silhouette .86) are on the old 10-level ladder; the uncommitted `styleIds.ts` STYLE_SKILL already re-maps them to the five-level ladder of U050 (cutglue 0.5, kindergarten 0.25, victorian 0.75). Until `app/src/cut/index.ts:51` converts ladder to research, these ladder values are cut as raw research values, so every style except kindergarten cuts clumsier than before (e.g. Victorian research 1 -> 0.75).
+- Evidence: STYLE_SKILL puts every style on the ladder (app/src/model/styleIds.ts:38-50: kindergarten 0.25, cutglue 0.5, silhouette 0.72, victorian 0.75). It is read by app/src/model/styles.ts (11 `skill: STYLE_SKILL.<id>` reads) and app/src/model/defaultsSkill.ts:35. Tests 'look.cut.skill is STYLE_SKILL (one table)' and "keeps each style's cut look (ladderToResearch(new) = old), except kindergarten" (app/src/model/__tests__/styleDefaults.test.ts:168,175) pass, and the ladder-to-research readers (cut/index.ts:84 skillScales, build/shapes.ts:626, render/Renderer.ts:972, render/imperfections.ts:60, fonts/paperFonts.ts:711) are pinned by model/__tests__/cutSkillReads.test.ts:54-86 (commit 0f93b40). Missing: there is no STYLE_MAKER and no Cutting channel yet, so the self-test 'Cutting channel = converted style cut.skill' cannot exist; model-mixer S0a adds STYLE_MAKER[id].master = STYLE_SKILL[id] by direct equality (W1) and S0c adds the contractSelfTest check (W3).
+- Note: The ladder-to-research conversion landed in 0f93b40 (`app/src/cut/index.ts:84`): every style cuts as before the remap except Kindergarten (0.12 to 0.25).
 
 **SKL-18 · Render-time effects live during a drag** — *Designed* (owner: build order) · deduced
 
@@ -1786,13 +1831,13 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Evidence: `app/src/model/skill.ts:42-46` five levels at 0, 0.25, 0.5, 0.75, 1; test 'has five named levels, Daycare to God-like, evenly spaced' (`skill.test.ts`); commit e5443d1.
 - Note: Replaces: SKL-33 (Ten-level skill ladder); SKL-32 (Paper engineer instead of Art teacher); SKL-28 (Named levels from pre-school to God-like); U034, U036: the ten-level ladder (Daycare, Preschool, Kindergarten, Elementary school, Middle school, Weekend crafter, Scrapbook club regular, Paper engineer, Master paper artist, God-like).
 
-**SKL-35 · Only the renamed level names** — *Partly met* (owner: realistic-cutting job) · user
+**SKL-35 · Only the renamed level names** — *Partly met* (owner: build order: W1 model-mixer (types.ts:76), W2 csg (cut/ comments and test names), W3 ui-mixer (skillNames deny-list test)) · user
 
 - Use the renamed skill levels everywhere; never the old slider labels such as 'Toddler' or 'Pro'.
 - Source: U034, 18 Dec; U035, 18 Dec; U046, 18 Dec; U050, 18 Dec (also: realistic-cutting brief ADDED REQUIREMENTS ladder names; standing-rules note skill-ladder-no-gating; build order skill-name copies table (design notes, not in repo)). 'Remember that we re-named the skill levels'.
 - Check: No 'Toddler', 'Kid', 'Grown-up', 'Crafter' or 'Pro' skill label in UI, code comments or tests.
-- Evidence: `app/src/ui/panels/LookSections.tsx:123-135` slider uses ladder names; commit 8ec6e3d. Missing: `app/src/model/types.ts:76` comment '0 = toddler ... 1 = professional'; cut/ comments (`scissors.ts` header) and test names ('pro scissors ...', 'kids leave ...') still use toddler/pro.
-- Note: Also recorded as: "The UI uses only the five ladder names (Daycare, Kindergarten, Weekend crafter, Master paper artist, God-like); never Toddler, Kid, Grown-up, Crafter, Pro, Design student, Art teacher or the five dropped names." Replaces: slider end labels 'Toddler'/'Pro'.
+- Evidence: The UI shows only the five ladder names: the stops and the Skill slider ends read model/skill.ts (LookSections.tsx:12,20,180-185; CuttingMat.tsx:1017). Tests: 'the skill stops are the five ladder names in order, nothing else' (uiTextPanels.test.ts:86-92, which bans Novice, Beginner, Expert, Pro and Crafter in panel text), 'has five named levels, Daycare to God-like, evenly spaced' (skill.test.ts:8-13, which bans Toddler, Pro and the dropped names inside SKILL_LADDER), and app/scripts/cut-usability.mjs:39 flags old names in UI text; commit 8ec6e3d. Missing: the old words survive in code comments and test names: model/types.ts:76 ('0 = toddler with safety scissors ... 1 = professional'), cut/context.ts:9, cut/snips.ts:6, cut/burned.ts:13, cut/region.ts:62, render/imperfections.ts:57, model/skill.ts:9 and :71, and the Daycare tooltip text in skill.ts:42 begins 'A toddler:'. Test names still say 'pro scissors keep the requested average margin' (cut.test.ts:62), 'kids leave a wider, uneven margin; pros an even one' (cut.test.ts:119), 'pro scissors / knife follow letter bowls at margin 0' (local.test.ts:150) and describe 'pro scissors' (local.test.ts:188). No repo-wide deny-list test exists yet.
+- Note: Checked 18 Dec: Several of the 'toddler' comments describe the research index (0 = toddler .. 1 = expert), not the ladder, but the check bans the word in code comments too. The UI follow-up already rewords the skill.ts tooltip in the working tree; that is not committed.
 
 **SKL-36 · Skill names live in one table** — *Partly met* (owner: build order) · deduced
 
@@ -1818,29 +1863,29 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Evidence: `app/src/model/skill.ts` RESEARCH_KNOTS [[0,0],[.25,.25],[.5,.75],[.75,1],[1,1]], ladderToResearch, researchToLadder; test 'places the research anchors by who is cutting and round-trips below God-like' (`skill.test.ts`).
 - Note: `PAPER_MECHANICS.md` still prints the 10-level names; the code is the source of truth. The mapping exists but no pipeline uses it yet (SKL-40, SKL-41). Replaces: SKL-39 (Ten-level research mapping); `PAPER_MECHANICS.md` and insights_contact mapping to the 10-level ladder (Kindergarten 0.24, Elementary school 0.36, Weekend crafter 0.60, Master paper artist 0.90); 10-level ladder (Daycare, Preschool, Kindergarten, Elementary school, Middle school, Weekend crafter, Scrapbook club regular, Paper engineer, Master paper artist, God-like) and every '.9 = Master', '.6 = Weekend crafter', '.24 = Kindergarten'.
 
-**SKL-40 · Ladder converted at a single point** — *In progress* (owner: realistic-cutting job) · deduced
+**SKL-40 · Ladder converted at a single point** — *Met* (owner: none) · deduced
 
 - Skill is stored on the ladder (0..1, five named levels) inside the model and converted to the research index at a single point where it leaves the model; every non-UI read of the cut skill goes through that conversion.
 - Source: Deduced from U046 (18 Dec); U050 (18 Dec); build order: build_plan D18; build-order decision 16; contact design §6.1 two scales (D21); contact design context OVERRIDE (FIVE skill levels): UI shows ladder names while physics is tuned on the research index; mixing units would put wrong values in shaders.
 - Check: A code search after W3: every non-UI cut.skill read goes through ladderToResearch, makerRenderValues or cardEdgeSkill.
-- Evidence: today raw reads: `app/src/cut/index.ts:51`, `app/src/render/Renderer.ts:967` and :1406, `app/src/build/shapes.ts:624`, `app/src/fonts/paperFonts.ts:712`; realistic-cutting brief: convert once in `cut/index.ts` (design notes, not in repo); build order D18 atomic ladder switch, model-mixer S0c W3 (design notes, not in repo). Missing: A single conversion point; renderer, shapes and fonts still read the ladder value as research.
-- Note: The switch lands atomically (one commit) across four roles. MASTER_LEVEL = 0.75; beyondHumanScale and beyondPhysicsScale ramp from 0.75 to 1. Work is split: realistic-cutting (`cut/index.ts`), render-defaults (style values, now on the ladder in the uncommitted working tree), model-mixer S0c W3 (atomic switch, D18). Style values and the cut conversion must land together, and the early `cut/index.ts` conversion must be reconciled with the D18 atomic switch. Replaces: The ten-level mapping of contact design §6.1 (0.24→0.25, 0.36→0.5, 0.6→0.75, 0.9→1).
+- Evidence: Style skills are stored on the ladder (model/styleIds.ts STYLE_SKILL, model/styles.ts) and every non-UI reader converts with ladderToResearch where the value leaves the model: cut/index.ts:84 (skillScales, scale.ts:204-207), Renderer.ts:972 (u_skill), build/shapes.ts:626 and fonts/paperFonts.ts:711, while imperfections() takes the ladder value and converts inside (imperfections.ts:60); MASTER_LEVEL is 0.75 (model/skill.ts). model/__tests__/cutSkillReads.test.ts pins it ('no raw cut.skill read outside cut/', 'the research-calibrated readers convert', 'every style keeps its pre-ladder cut look once converted') and passes on HEAD (0f93b40).
+- Note: Checked 18 Dec: The conversion is one function at five reader sites (D18), not one call site. makerRenderValues and cardEdgeSkill from the model-mixer do not exist yet; the card uses CARD_EDGE_SKILL 0.475 (Renderer.ts:51). The old 'Missing' text is stale.
 
-**SKL-41 · Cut skill converted once in the pipeline** — *In progress* (owner: realistic-cutting job) · deduced
+**SKL-41 · Cut skill converted once in the pipeline** — *Met* (owner: none) · deduced
 
 - The cut skill stored on a piece is a ladder value and is converted to the research index exactly once in the cut pipeline; research-calibrated tables take the research value and the beyond-human scale removes gross mistakes and hand jitter toward God-like.
 - Source: Deduced from U046 (18 Dec); U048 (18 Dec); realistic-cutting brief ADDED REQUIREMENTS: One conversion point avoids double conversion.
 - Check: `cut/index.ts` converts with ladderToResearch; no other cut file converts.
-- Evidence: realistic-cutting brief: ladder names; convert once in `cut/index.ts`; beyondHumanScale (design notes, not in repo); today: `app/src/cut/index.ts:51` reads cut.skill raw. Missing: One conversion in the cut pipeline.
-- Note: The realistic-cutting job has a final design (Scissors v2, design notes, not in repo); no cut code has changed since HEAD e5443d1.
+- Evidence: cutPiece converts once: skillScales(cut.skill) at cut/index.ts:84 gives the research index, beyondHumanScale and beyondPhysicsScale (scale.ts:204-207) and puts them in the ToolContext (index.ts:141-146) and the scissors plan (:118-125); every tool then reads ladder, r, human and physics through toolSkill and row (toolRegion.ts:194-214), mistake and jitter rows times beyondHumanScale and physical rows times beyondPhysicsScale (scale.ts:170-191). scale.test.ts 'skill scales of a cut' and 'row kinds: God-like follows from Master' pin it, and tools.test.ts 'God-like: no mistakes at all' passes on HEAD (0f93b40).
+- Note: Checked 18 Dec: Literal check 'no other cut file converts' is not strictly true: scissors.ts:552 (planFromRings, test-only entry) and laser.ts:81 (laserSetupLite) call ladderToResearch, but on a ladder argument, never on an already converted value, so there is no double conversion.
 
-**SKL-42 · God-like scales in the skill model** — *Partly met* (owner: realistic-cutting job) · deduced
+**SKL-42 · God-like scales in the skill model** — *Partly met* (owner: build order: W1 model-mixer (God-like and Materials rows), W3 M2 (peel care), W4 glue-build, W5 glue-wet) · deduced
 
 - God-like has no gross mistakes and no hand jitter (beyondHumanScale(1) = 0) and multiplies each tool's and material's physical limits (minimum radius, kerf, char width, tear fibre wander, grain deflection, laser registration, thickness variation, print resolution) by 0.75 (beyondPhysicsScale(1)), while the tool's material character stays recognisable.
 - Source: Deduced from U046 (18 Dec); U048 (18 Dec); `app/src/model/skill.ts` beyondHumanScale, beyondPhysicsScale, GOD_LIKE_PHYSICS; standing-rules note skill-ladder-no-gating; build-order decisions items 14, 17 (design notes, not in repo): U048: 'no mistakes... slightly better than physically possible'. This is the committed numeric form.
 - Check: `skill.ts` tests: beyondHumanScale(1) = 0, beyondPhysicsScale(1) = 0.75, both 1 at ≤0.75; every generator applies them.
-- Evidence: `app/src/model/skill.ts` beyondHumanScale, beyondPhysicsScale, GOD_LIKE_PHYSICS; test 'God-like: no mistakes, and slightly better than the tool physically allows; Master paper artist unchanged' (`skill.test.ts`). Missing: Nothing outside `skill.ts` uses the scales, so God-like cuts still make mistakes.
-- Note: Applies to glue, pressing and placing too (build-order decision 17). Replaces: SKL-43 (God-like halves a master's mistakes); contact design D19 'God-like = research 1 with gross mistakes ×0.5'.
+- Evidence: The scales exist and are pinned: model/skill.ts:89 beyondHumanScale, :91 GOD_LIKE_PHYSICS = 0.75, :97 beyondPhysicsScale. Tests: 'God-like: no mistakes, and slightly better than the tool physically allows; Master paper artist unchanged' (skill.test.ts:25) and 'row kinds: God-like follows from Master' (cut/scale.test.ts:50-54: beyondHumanScale(1) = 0, beyondPhysicsScale(1) = 0.75, both 1 at Master); the scale.test.ts and tools.test.ts God-like tests pass today. Every cut tool applies them: skillScales (scale.ts:204-207) feeds the ToolContext, skillRow kinds (scale.ts:170-191), toolRegion.ts:149-158, plan.ts:89-124, snips.ts:188-192, and torn, burned, knife, folded, decorative and laser all read physics. tools.test.ts:145 'God-like: no mistakes at all' holds for knife, torn, burned, folded, pinking, deckle and laser, and scissors gate G7 (45 of 45 pass) shows 0 tags, bites and accidental slits; commit 0f93b40. Missing: nothing outside cut/ calls either scale (only ladderToResearch is used in build/shapes.ts, fonts/paperFonts.ts, render/Renderer.ts and render/imperfections.ts), so glue, pressing, placing, paper thickness variation and print resolution have no God-like rule. The burned char width also stays at its Master value (burned.ts:396, a fixed-habit row), so not every physical limit is x0.75.
+- Note: Checked 18 Dec: Stale wording: 'nothing outside skill.ts uses the scales, so God-like cuts still make mistakes' is no longer true for cuts. The glue, pressing and placing part is build-order decision 17 and belongs to the mixer and glue waves.
 
 **SKL-44 · No skill gating of anything** — *Met* · user
 
@@ -2030,7 +2075,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 
 ## Paper (PAP)
 
-Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 55 requirements (19 met, 14 partly met, 4 designed, 17 planned, 1 superseded).
+Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 55 requirements (20 met, 13 partly met, 4 designed, 17 planned, 1 superseded).
 
 **PAP-01 · Paper types incl. the five named** — *Met* · user
 
@@ -2161,13 +2206,13 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: `app/src/render/imperfections.ts:75-85`; `app/src/render/shaders/piece.ts:467-481` (line 0-2 mm inside the cut, wandering, on part of the perimeter); test `render/__tests__/imperfections.test.ts` 'trace line only for dyed shapes / text cut at skill < 0.5'.
 - Note: Whether it needs its own toggle was left as a user question. Tension with PAP-18 (pencil traces only in the kindergarten style); see contradictions. Needs handling > 0. RISK: the threshold compares look.cut.skill unconverted (`Renderer.ts:1406`). The render-defaults job's uncommitted ladder values (`app/src/model/styleIds.ts:38-50`: zine .4, rustic .425, cartoon .475, tissue .475) fall below 0.5, so those styles would start showing pencil traces unless the renderer converts the ladder to research (build order D18, rc S1 W3). Conflicts with PAP-18.
 
-**PAP-18 · Pencil traces only in kindergarten style** — *Partly met* (owner: render-defaults job (decision: pencil traces follow skill below Weekend crafter, not style)) · deduced
+**PAP-18 · Pencil traces only in kindergarten style** — *Met* (owner: none) · deduced
 
 - Pencil trace lines appear only in the kindergarten style.
 - Source: Deduced from work log 4 §7 (design decisions): Design decision.
 - Check: Style gallery: pencil lines only on kindergarten.
-- Evidence: `app/src/render/imperfections.ts:79` (rule is cut skill < 0.5 on dyed shapes and letters, not the style); at HEAD only kindergarten has a style skill below 0.5 (`styles.ts` .12). Missing: Any style shows traces when a piece's skill is set below 0.5, and with the working-tree ladder values (`styleIds.ts:38-50`) zine, rustic, cartoon and tissue would too. Pencil band width 0.3-0.4 mm is not checked (pencil traceW is 0.15-0.23 mm, `imperfections.ts:82`).
-- Note: Pencil band width (0.3-0.4 mm, F3) was left to check. Contradicted PAP-17; decided 18 Dec (lead): pencil traces follow skill below Weekend crafter in any style, not the style (PAP-17 wins; default Req-OD2 in `docs/OPEN_QUESTIONS.md`). Assigned to the render-defaults job.
+- Evidence: Pencil traces follow skill, not style, as decided on 18 Dec (Req-OD2, docs/OPEN_QUESTIONS.md:109). render/imperfections.ts:57-61 converts the ladder skill with ladderToResearch and :83 draws a trace only for dyed shapes and text when the research value is below 0.5, which is ladder below .375. Tests: 'trace line only for dyed shapes / text cut below ladder .375 (research .5)' (imperfections.test.ts:103) and 'skill is a LADDER value: traces follow skill, not style (PAP-17/18)' (:113: Kindergarten .25 traces; every style at .375 or above, including Cut & Glue .5, zine .40, rustic .425, cartoon and tissue .475, shows none). Both test files (imperfections and cutSkillReads, 13 tests) pass on HEAD today. Of the 11 styles only Kindergarten Art Time (.25, styleIds.ts:38-50) is below the cut-off, so the style gallery still shows pencil lines only there by default; commit 0f93b40.
+- Note: Checked 18 Dec: The requirement text still says 'only in the kindergarten style'; reword it to 'follow skill, not style' (PAP-17 wins). The cut-off is ladder .375 (research .5), not Weekend crafter .5, so skills between .375 and .5 show none; if the owner meant every skill below .5, the threshold moves. The pencil band width of 0.3-0.4 mm (F3) was never checked: pencil traceW is 0.15-0.23 mm and marker 0.30-0.45 mm (imperfections.ts:86).
 
 **PAP-19 · Paper subsurface scattering** — *Met* · user
 
@@ -2451,7 +2496,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 
 ## Glue, layer contact, glitter and stickers (GLU)
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 117 requirements (6 met, 14 partly met, 42 in progress, 50 designed, 5 planned).
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 121 requirements (6 met, 14 partly met, 4 in progress, 92 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -3330,9 +3375,39 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: T8 UI tests.
 - Evidence: sticker design §10 (design notes, not in repo). Missing: No code.
 
+**GLU-118 · Duct tape tears along its threads** — *In progress* (owner: duct-tape job) · user
+
+- A torn end of duct tape is nearly straight along the tape width, with a few small steps of about one thread pitch, so it reads as a clean staircase on the x and y axes, not a wavy paper tear.
+- Source: U057, 18 Dec. 'the tape needs better ripping. dukt tape for example rips mostly cleanly along x and y axis because of the internal threads' (U057, third paragraph).
+- Check: Close-up of duct tape ends at zoom 3 and at export scale next to real photos; unit tests that the end offsets are piecewise constant with almost no slope.
+- Evidence: No evidence yet (the job is running).
+- Note: Masking, clear, washi and electrical tape must look exactly as before.
+
+**GLU-119 · Only a few threads poke out of a duct tape tear** — *In progress* (owner: duct-tape job) · user
+
+- Only a few broken threads stick out of a torn duct tape end (a handful, often two or three neighbours together, 1 to 6 mm long, straight along the tape), not a fuzz on every row.
+- Source: U057, 18 Dec. '...but a few of them can often end up poking out' (U057, third paragraph).
+- Check: Count the poking threads per end in the unit test (under 12% of the rows, at least one on most seeds); look at the close-ups.
+- Evidence: No evidence yet (the job is running).
+
+**GLU-120 · Duct tape shows its cloth threads** — *In progress* (owner: duct-tape job) · user
+
+- The woven cloth under the film of duct tape is visible as texture: warp and weft threads with relief and small brightness differences under the gloss, fading smoothly when zoomed out (no moire).
+- Source: U057, 18 Dec. 'those internal threads also add more texture to that tape' (U057, third paragraph).
+- Check: Close-up screenshots at zoom 3, export scale and 33%, next to real photos.
+- Evidence: No evidence yet (the job is running).
+
+**GLU-121 · Hot glue looks like real hot glue** — *In progress* (owner: hot-glue job) · user
+
+- Hot glue reads as real: a smooth rounded contour with no stair steps, a milky to clear body that lets the paper show through, soft highlights and a thin bright rim (no dark outline), a soft contact shadow, domed blobs with a pointed tail, thin spread film at squeeze-out edges, a few wispy strings, a realistic size in mm.
+- Source: U058, 18 Dec. "the hot glue doesn't look quite right".
+- Check: Before and after close-ups on three seeds and three papers next to real photos; tests of contour smoothness, strings and sizes.
+- Evidence: No evidence yet (the job is running).
+- Note: Before: grey puddles with a dark, stair-stepped outline and bubble-like blobs over piece edges (headless render on 18 Dec).
+
 ## Colour adjustments (CLR)
 
-Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 31 requirements (1 in progress, 30 designed).
+Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 31 requirements (31 designed).
 
 **CLR-01 · Adjust colour and brightness** — *Designed* (owner: build order: L4, print-adjust design) · user
 
@@ -3566,7 +3641,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 
 ## Rendering (RND)
 
-Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 130 requirements (41 met, 21 partly met, 42 in progress, 1 designed, 20 planned, 1 not started, 1 standing rule, 3 superseded).
+Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 130 requirements (75 met, 30 partly met, 1 designed, 20 planned, 1 standing rule, 3 superseded).
 
 **RND-001 · Hand-crafted look through shaders** — *Partly met* (owner: build order) · user
 
@@ -3584,12 +3659,13 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Evidence: `app/src/ui/dialogs/NewProjectDialog.tsx:34-47, :96-112` (style picker over STYLES with StyleThumb).
 - Note: No brand names or show recreation in UI or assets. `NewProjectDialog.tsx` is being edited in the working tree by the render-defaults job (Cut & Glue first).
 
-**RND-003 · Styles offered** — *Partly met* (owner: render-defaults job) · deduced
+**RND-003 · Styles offered** — *Met* (owner: none) · deduced
+- Note: Checked 18 Dec: The entry's Missing line ('Cut & Glue is not committed yet') is stale. The UI follow-up is editing NewProjectDialog.tsx in the working tree; HEAD is judged here.
 
 - Styles: diorama (2.5D), cartoon, kindergarten, zine, scrapbook, victorian, rustic, matisse, silhouette and tissue, plus the basic 'Cut & Glue' style.
 - Source: Deduced from work log 1 §3 (7 styles); work log 2 §3 (10 styles); work log 8 §3: Extends U001's examples (2.5D, South Park-like, kindergarten) with research-based styles.
 - Check: Style picker lists them; style-gallery scene renders each.
-- Evidence: `app/src/model/styles.ts` @HEAD e5443d1 :51-309 (10 styles: diorama :55, cartoon :82, kindergarten :111, zine :140, scrapbook :168, victorian :194, rustic :216, matisse :244, silhouette :272, tissue :309); harness scene 'style-gallery' `app/src/harness/scenes/projectStyles.ts:112`; working tree (uncommitted): 'cutglue' style added in `model/styles.ts` and `model/styleIds.ts`. Missing: Cut & Glue is not committed yet.
+- Evidence: model/styles.ts @HEAD holds 11 styles in STYLES (:62): Cut & Glue first (:68), then diorama :100, cartoon :127, kindergarten :156, zine :185, scrapbook :214, victorian :240, rustic :262, matisse :290, silhouette :318 and tissue :355. Cut & Glue is DEFAULT_STYLE_ID (styleIds.ts:29). The New card dialog preselects STYLES[0] (NewProjectDialog.tsx:34) and lists every style with a thumbnail (:96-112; StyleThumb.tsx:50 draws Cut & Glue). Harness scene 'style-gallery' iterates STYLES (harness/scenes/projectStyles.ts:112-117). Tests: defaultsSkill.test.ts:40 (STYLE_IDS[0] is 'cutglue') and capture.test.ts:472 (STYLES ids equal the 11 ids); the blur gate runs all 11 styles at 5 ladder levels; commit 0f93b40.
 
 **RND-004 · Swap style after starting** — *Met* · user
 
@@ -3621,322 +3697,333 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Evidence: harness scene 'style-gallery' `app/src/harness/scenes/projectStyles.ts:112`.
 - Note: Enforced only by reviewing the style-gallery screenshots after paper or lighting changes; there is no automatic gate.
 
-**RND-008 · Default style is basic cut and glue** — *In progress* (owner: render-defaults job) · user
+**RND-008 · Default style is basic cut and glue** — *Met* (owner: none) · user
 
 - The default style is a basic flat cut-and-glue style, not the 2.5D style.
 - Source: U040, 18 Dec. 'the basic is to cut out stuff and glue on'. The developer reads this as a new style, 'Cut & Glue': printed paper, scissors at about Weekend crafter skill, glued flat on card.
 - Check: New card and demo default to Cut & Glue, which is first in the style list; 2.5D stays available.
-- Evidence: working tree (uncommitted): `model/styles.ts` adds 'cutglue' first; new `model/styleIds.ts`; `ui/dialogs/NewProjectDialog.tsx` and `StyleThumb.tsx` modified; `app/src/model/styles.ts` @HEAD e5443d1 :55 (diorama is still STYLES[0]). Missing: Not committed; HEAD still defaults to diorama.
+- Evidence: DEFAULT_STYLE_ID = 'cutglue' (app/src/model/styleIds.ts:29) is what createProject (model/factory.ts:48), the demo card (ui/panels/demo.ts:19,21) and the New card dialog (ui/dialogs/NewProjectDialog.tsx:34, preselects STYLES[0]) use. Cut & Glue is STYLES[0] (model/styles.ts:68) and Diorama stays selectable at styles.ts:100. Test 'first in the list, and every place that picks a style for the user resolves to it' (model/__tests__/styleDefaults.test.ts:82) passes; commit 0f93b40.
 - Note: Replaces the developer's earlier default (2.5D Paper Diorama), not an earlier user request. Replaces: RND-009 (New cards default to diorama).
 
-**RND-010 · Cut & Glue first, default and fallback** — *In progress* (owner: render-defaults job) · deduced
+**RND-010 · Cut & Glue first, default and fallback** — *Met* (owner: none) · deduced
 
 - A new basic 'Cut & Glue' style (printed pictures, scissors, glue stick, glued flat) is first in the style list, is the default for new cards and is the fallback for unknown style ids; Diorama stays as an option.
 - Source: Deduced from U039 (18 Dec); U040 (18 Dec); build-order decision 12; build order: build_plan D21; build order: review_changes R4; work log 8 §3 (renderdefaults ADDED REQUIREMENT): The user said the default should be basic cut and glue, not 2.5D.
 - Check: STYLES[0] is Cut & Glue; new project and unknown styleId both resolve to it (getStyle, styleMaker and the zip fallback agree).
-- Evidence: working tree: `model/styles.ts` (cutglue first, getStyle fallback), `model/styleIds.ts` (untracked); `app/src/model/styles.ts` @HEAD e5443d1 :335-336 (fallback is STYLES[0] = diorama today); `app/src/model/captureStyles.ts` @HEAD e5443d1 :45-51 (capture fallback diorama today). Missing: Not committed.
-- Note: Owner: render-defaults job. Replaces: default style Diorama (2.5D); New cards default to the diorama (2.5D) style.
+- Evidence: STYLES[0] is cutglue (app/src/model/styles.ts:68) and getStyle falls back to it (styles.ts:382); legacyStyleFinish and styleCapture fall back to it (model/captureStyles.ts:98,105); project/zip.ts:214 gives a file without a style id the default, and an unknown id is kept and renders as Cut & Glue. All asserted by model/__tests__/styleDefaults.test.ts:82-102 (passes); commit 0f93b40. Diorama stays an option (styles.ts:100).
+- Note: Checked 18 Dec: The Check also names styleMaker(); it does not exist until model-mixer S0a (W1), which must fall back to DEFAULT_STYLE_ID (build_plan D21). That leg is not yet verifiable.
 
-**RND-011 · One default style constant** — *In progress* (owner: render-defaults job) · deduced
+**RND-011 · One default style constant** — *Met* (owner: none) · deduced
 
 - One DEFAULT_STYLE_ID constant (cutglue) is used everywhere the app falls back to a default style: new project, demo card, New card dialog, unknown style id in a file, finish/capture fallbacks and the skill seam.
 - Source: Deduced from U040 (18 Dec); render defaults design §B.1: Several separate fallbacks pointed at diorama.
 - Check: `styleDefaults.test.ts`: createProject, getStyle, legacyStyleFinish, styleCapture and the zip fallback all resolve to cutglue.
-- Evidence: working tree: new `app/src/model/styleIds.ts` (untracked). Missing: Not committed.
-- Note: Harness scenes that pass 'diorama' explicitly keep it.
+- Evidence: one constant DEFAULT_STYLE_ID (app/src/model/styleIds.ts:29) feeds createProject (model/factory.ts:48), the demo card (ui/panels/demo.ts:19,21), the New card dialog (ui/dialogs/NewProjectDialog.tsx:34), getStyle (model/styles.ts:382), legacyStyleFinish and styleCapture (model/captureStyles.ts:98,105), project/zip.ts:214 and the skill seam (model/defaultsSkill.ts:35-37). Tests 'first in the list, and every place that picks a style for the user resolves to it' and 'nothing in the app source falls back to the diorama any more' (model/__tests__/styleDefaults.test.ts:82,104) pass, and a grep of app/src outside tests finds 'diorama' literals only in harness scenes; commit 0f93b40.
+- Note: Checked 18 Dec: The test scans five files only; the wider grep was done by hand.
 
-**RND-012 · Per-style tables include Cut & Glue** — *In progress* (owner: render-defaults job) · deduced
+**RND-012 · Per-style tables include Cut & Glue** — *Partly met* (owner: build order: W1 model-mixer S0a (STYLE_MAKER); L1-L6 later designs (build_plan D21)) · deduced
+- Note: Checked 18 Dec: build_plan D21 says each later design adds the cutglue id to its own table; the plan lists no single owner per table beyond model-mixer for STYLE_MAKER.
 
 - Every per-style table in later designs (UI, workspace, glitter and stickers, print adjust, contact) includes the new Cut & Glue style id.
 - Source: Deduced from U040 (18 Dec); build-order decision 12; build order: build_plan D21, §5: A missing row would make the default style fall through to wrong values.
 - Check: STYLE_MAKER typed so a missing row is a compile error; per-style tables list cut-and-glue.
-- Evidence: working tree: `model/captureStyles.ts`, `model/sceneData.ts`, `model/styles.ts` modified for cutglue entries. Missing: Not committed; HEAD tables have no cutglue rows (`captureStyles.ts` @HEAD :31-42, `sceneData.ts` :210-220).
+- Evidence: every per-style table that exists has a cutglue row. LEGACY_STYLE_FINISH, STYLE_CAPTURE_SPEC and STYLE_SKILL are typed Record<StyleId,...> (app/src/model/captureStyles.ts:16,41; styleIds.ts:38), and STYLE_SCENES, STYLE_FINISH_EXTRA and LEGACY_STYLE_LIGHTING (model/sceneData.ts:210,227,242) are checked by the test 'every style is complete in every per-style table' (model/__tests__/styleDefaults.test.ts:140); commit 0f93b40. Missing: the later designs' tables (STYLE_MAKER, UI, workspace, glitter and stickers, print adjust, contact) are not built, so none carries a cutglue row yet and the STYLE_MAKER compile-time guard does not exist; the three sceneData tables are typed Record<string,...>, so a missing row there is caught only at test time (retype them as Record<StyleId,...> to close).
 
-**RND-013 · Cut & Glue style recipe** — *In progress* (owner: render-defaults job) · deduced
+**RND-013 · Cut & Glue style recipe** — *Met* (owner: none) · deduced
 
 - The Cut & Glue style uses scissors at Weekend crafter skill with a 1 mm margin, plain printer paper with an inkjet print, a tidy glue stick (amount 0.5, mess 0.05, lift 0.06), letters cut from coloured paper and shapes from card, all glued nearly flat (depth scale 0.25, elevation 0.15 mm, thin tight contact shadows, about 1.7° placement jitter).
 - Source: Deduced from U040 (18 Dec); render defaults design §B.1; render defaults context ADDED REQUIREMENT: Defines the 'basic cut out and glue on' style concretely.
 - Check: STYLES entry 'cutglue' values; style gallery screenshot.
-- Evidence: working tree: `model/styles.ts` (cutglue recipe); render defaults design (design notes, not in repo). Missing: Not committed.
-- Note: Its skill was set as research 0.75 = old ladder 0.60; with the five-level ladder Weekend crafter is 0.5 (research 0.75).
+- Evidence: the 'cutglue' entry in app/src/model/styles.ts:68-97 holds scissors at skill STYLE_SKILL.cutglue = 0.5 (Weekend crafter, research 0.75), margin 1 mm, printer paper with an inkjet print, glue stick amount 0.5 / mess 0.05 / lift 0.06, text on printer paper and shapes on cardstock, depthScale 0.25, elevation 0.15 mm, shadowStrength 0.5 / softness 0.45 and placementJitter 0.03 rad (1.7 degrees). Test 'Cut & Glue: flat, scissors-cut plain-paper prints on a cardstock card' (model/__tests__/styleDefaults.test.ts:112) asserts every value and passes; commit 0f93b40.
+- Note: Checked 18 Dec: The Check also names a style gallery screenshot; the 11-style gallery sheet exists only in the scratch folder, not in the repo.
 
-**RND-014 · Cut & Glue card setup** — *In progress* (owner: render-defaults job) · deduced
+**RND-014 · Cut & Glue card setup** — *Met* (owner: none) · deduced
 
 - The Cut & Glue card is plain warm-white cardstock on a wood table, with the 'snip-block' font, a palette whose first three colours contrast clearly with the card, and the kraft UI theme so the first run does not jump themes.
 - Source: Deduced from U040 (18 Dec); render defaults design §B.1: A pleasant neutral starting point.
 - Check: New card screenshot; theme unchanged on first new card.
-- Evidence: working tree: `model/styles.ts`, `model/factory.ts`; render defaults design (design notes, not in repo): warm-white card #f6f3ec on wood, palette contrast >= 2.7. Missing: Not committed.
+- Evidence: the cutglue style has a #f6f3ec cardstock background on a wood surface, fontId 'snip-block' (font registered at app/src/fonts/registry.ts:50) and uiTheme 'kraft' (model/styles.ts:68-97), and every palette colour contrasts with the card by at least 2.7; test at model/__tests__/styleDefaults.test.ts:112-138 passes. The app's first theme is already 'kraft' (state/store.ts:111) and the New card dialog offers a theme switch only when the style's theme differs from the current one (ui/dialogs/NewProjectDialog.tsx:131), so a first new card does not change theme; commit 0f93b40.
 
-**RND-015 · Cut & Glue scene and camera** — *In progress* (owner: render-defaults job) · deduced
+**RND-015 · Cut & Glue scene and camera** — *Met* (owner: none) · deduced
 
 - The Cut & Glue scene is natural, even daylight from a window (no Christmas grade) photographed with a sharp, clean modern camera: noise 0.15, vignette 0.12, no depth of field, focus on the card, glow 0.12, lens 0.15.
 - Source: Deduced from U039 (18 Dec); U040 (18 Dec); render defaults design §B.1: 'Natural, even room light; a sharp camera with only very subtle effects.'
 - Check: STYLE_CAPTURE.cutglue and STYLE_SCENES.cutglue values; blur gates pass.
-- Evidence: working tree: `model/captureStyles.ts`, `model/sceneData.ts`; render defaults design (design notes, not in repo). Missing: Not committed.
-- Note: Wrongly stated: the final render defaults design sets the Cut & Glue camera lens to 0.08, not 0.15 (and depth of field 0).
+- Evidence: STYLE_SCENES.cutglue is the daylight-window preset with grade 0 (app/src/model/sceneData.ts:212) and STYLE_CAPTURE_SPEC.cutglue is a dslr camera with noise 0.15, vignette 0.12, depthOfField 0, focus 'card', glow 0.12 and lens 0.08 (model/captureStyles.ts:43); both asserted in model/__tests__/styleDefaults.test.ts:129-136. In the recorded blur-gate run (tests/render/blurgate.mjs) Cut & Glue's worst edge is 1.04x Clean at its own skill and 1.09x at skill 0 at export scale 1, and 1.036x Clean at 100 % zoom in the viewport; commit 0f93b40.
+- Note: Restated 18 Dec: the committed Cut & Glue camera uses lens 0.08, not 0.15 (`app/src/model/captureStyles.ts:43`).
 
-**RND-016 · Cut & Glue thumbnail and tables** — *In progress* (owner: render-defaults job) · deduced
+**RND-016 · Cut & Glue thumbnail and tables** — *Met* (owner: none) · deduced
+- Note: Checked 18 Dec: The 'maker' table is STYLE_SKILL today; the STYLE_MAKER row waits for model-mixer W1 (tracked under RND-012). No automated test renders the thumbnail.
 
 - The Cut & Glue style has its own hand-drawn style thumbnail and a complete entry in every per-style table (scenes, finish, lighting, capture, maker).
 - Source: Deduced from U040 (18 Dec); render defaults design §B.1, §F: A new style must be complete everywhere the app looks up styles.
 - Check: `styleDefaults.test.ts`: cutglue complete in STYLE_SCENES, STYLE_FINISH_EXTRA, LEGACY_STYLE_LIGHTING, LEGACY_STYLE_FINISH, STYLE_CAPTURE.
-- Evidence: working tree: `ui/dialogs/StyleThumb.tsx` modified (new Cut & Glue thumbnail); render defaults design (design notes, not in repo). Missing: Not committed.
+- Evidence: Cut & Glue has its own thumbnail (app/src/ui/dialogs/StyleThumb.tsx:50 CutGlue, registered at :533: white card, cut-out tree and bauble, HELLO block letters) and a row in every per-style table. Test 'every style is complete in every per-style table' (model/__tests__/styleDefaults.test.ts:140) covers STYLE_SCENES, STYLE_FINISH_EXTRA, LEGACY_STYLE_LIGHTING, LEGACY_STYLE_FINISH, STYLE_CAPTURE, STYLE_CAPTURE_SPEC and STYLE_SKILL and passes; commit 0f93b40.
 
-**RND-017 · Default render is not blurry** — *In progress* (owner: render-defaults job) · user
+**RND-017 · Default render is not blurry** — *Met* (owner: none) · user
+- Note: Checked 18 Dec: The 'before' numbers were confirmed from the recorded pre-change run (16.68, 8.83, 14.31 px); the 'after' figures are taken from the committed-run facts and build_plan status table. Blur-gate output is in the scratch folder, not the repo.
 
 - The default render is not blurry.
 - Source: U039, 18 Dec. The user found the old default (2.5D diorama with depth of field on the front piece) very blurry.
 - Check: The default new card and demo card look sharp at 100% zoom.
-- Evidence: working tree: `model/capture.ts`, `model/captureStyles.ts` (calmer defaults); untracked `app/src/harness/scenes/blurGate.ts`. Missing: Not committed; HEAD defaults still blur (camera dof 0.15 `capture.ts` @HEAD :54-89, diorama dof 0.3 `captureStyles.ts` @HEAD :32).
+- Evidence: the committed defaults have no depth of field and calm glow, lens and noise (app/src/model/capture.ts:62-97; model/captureStyles.ts:41-58). tests/render/blurgate.mjs measured the 10-90 % card-level edge width at export: Diorama 16.6 -> 2.59 px, default camera 8.8 -> 2.59, scanner 14.3 -> 2.07 (a perfectly sharp render measures 2.61). In the recorded 11-style run, Cut & Glue measures 1.036x Clean at 100 % zoom in the viewport at dpr 1 and 1.004x at dpr 2, and its demo-card acutance is 0.985 (Diorama 1.001); commit 0f93b40.
 
-**RND-018 · Style defaults usable untouched** — *In progress* (owner: render-defaults job) · user
+**RND-018 · Style defaults usable untouched** — *Partly met* (owner: lead, final end-to-end review (NFR-034)) · user
+- Note: Checked 18 Dec: The build plan has no role that owns a style-by-style visual review; the lead should assign one or take the user's review.
 
 - Every style's defaults are usable without any adjustments.
 - Source: U039, 18 Dec.
 - Check: A new card in each style looks good and is pleasant to work on with zero changes.
-- Evidence: working tree: `model/captureStyles.ts`, `model/styles.ts`, `model/sceneData.ts`; render defaults design (design notes, not in repo). Missing: Not committed.
+- Evidence: the measurable parts of 'usable untouched' are built and gated for all 11 styles at the five ladder levels: blur-free defaults (app/src/model/captureStyles.ts:41-58, tests at model/__tests__/styleDefaults.test.ts:195-239), palette contrast of at least 2.7 on the card (styleDefaults.test.ts:127,351), and tone and texture limits in tests/render/blurgate.mjs (texture 0.91x Clean or better in every recorded row); commit 0f93b40. Missing: 'looks good and is pleasant to work on' has no recorded per-style visual sign-off (the 11-style gallery sheet and new-card shots sit in the scratch folder, not the repo), and three scanner styles carry an accepted clip exemption (zine +1.4 %, tissue +0.97 %, silhouette +0.63 % clipped pixels against a +0.5 % limit); closing it needs the user's review of the 11-style gallery.
 
-**RND-019 · Every setting has a good default** — *In progress* (owner: render-defaults job) · user
+**RND-019 · Every setting has a good default** — *Partly met* (owner: every wave: usability pass (UI-72)) · user
 
 - Every setting in the app has a good default value.
 - Source: U039, 18 Dec. 'Everything should have good default values'. Covers capture, lights, table, paper, glue and cut.
 - Check: A review of every preset and control default finds no poor-looking starting value.
-- Evidence: working tree: `model/capture.ts` (DEFAULT_CAPTURE values), `model/defaultsSkill.ts` (untracked). Missing: Not committed; no test covers 'every setting'.
-- Note: Broad user principle; it can only be checked setting by setting.
+- Evidence: the render-defaults job set and tested the capture defaults (app/src/model/capture.ts:62-97,104-124), the per-style scene, capture, cut, paper and glue defaults (model/styles.ts:62-380) and the skill-nudged values (model/defaultsSkill.ts:63-77), pinned by model/__tests__/styleDefaults.test.ts and defaultsSkill.test.ts; commit 0f93b40. Missing: no test or review covers 'every setting': the lights and table presets, the paper, glue and cut sliders outside the style tables, the Letter colours panel and every control added later have not been audited one by one. To close: a setting-by-setting audit, plus a rule that each new control (for example the maker mixer's seven channels) ships with a default and a test.
+- Note: Checked 18 Dec: Broad user principle; the plan has no owner, though each wave that adds a control could carry the rule in its gates.
 
-**RND-020 · Defaults vary a little with skill** — *In progress* (owner: render-defaults job) · user
+**RND-020 · Defaults vary a little with skill** — *Met* (owner: none) · user
+- Note: Checked 18 Dec: Depth of field, focus, white balance, framing and sharpening never move with skill, by design (defaultsSkill.ts header), so the Check's 'framing, white balance accuracy' examples do not apply; noise, vignette, glow, lens, processing, grain and dust do shift.
 
 - Defaults vary a little with skill level.
 - Source: U039, 18 Dec. 'a bit skill dependent'.
 - Check: At least some defaults (e.g. noise, framing, white balance accuracy) shift with skill.
-- Evidence: working tree: new `app/src/model/defaultsSkill.ts` and `app/src/model/__tests__/defaultsSkill.test.ts` (untracked). Missing: Not committed.
+- Evidence: SKILL_NUDGES (app/src/model/defaultsSkill.ts:63-77) moves 13 defaults with ladder skill (for example camera noise -0.2 per unit of skill, phone processing, film grain, scanner dust, vignette), applied by captureDefaults (:107) and styleCaptureFor (model/captureStyles.ts:69). Tests in model/__tests__/defaultsSkill.test.ts ('nudge table C.2', 'every generic value at the five levels', 'style anchors along the ladder') pass; commit 0f93b40.
 
-**RND-021 · At most a very subtle default blur** — *In progress* (owner: render-defaults job) · user
+**RND-021 · At most a very subtle default blur** — *Met* (owner: none) · user
 
 - No default has more than a very subtle blur.
 - Source: U039, 18 Dec (also: work log 8 §2, §5). 'anything but a very subtle blur is a poor default as it's just not nice to look at or work with'. Soft looks the user picks explicitly (VHS, CRT, 90s computer art) keep their character, at the crisper end.
 - Check: For each style default and each capture-mode default, measured blur (depth of field, scanner depth blur, glow, corner softness) stays at a barely visible level.
-- Evidence: working tree: `model/capture.ts`, `model/captureStyles.ts`; untracked `app/src/harness/scenes/blurGate.ts`. Missing: Not committed.
-- Note: Owner: render-defaults job. Also recorded as: "No default style produces more than a very subtle blur; the diorama default (depth of field 0.3, focus front, about 11 px on a 1500 px frame) and the default glow 0.35 and lens 0.3 are the sources to tame."
+- Evidence: at export scale 1 every style default and every shipped capture default measures at most 1.17x Clean's edge width (styles worst zine 1.174, generic blocks worst film tungsten 1.128, limit 1.30) at every depth slot and all five ladder levels, in the recorded run of tests/render/blurgate.mjs (limits in app/src/harness/scenes/blurGate.ts:95-107). Defaults hold depth of field 0 and scanner depth blur 0.02 (model/__tests__/styleDefaults.test.ts:196-220). The only softer results are looks the user picks (compact digicam, photocopy) and the accepted scanner-s2-edge exemption (zine 1.44x, silhouette 1.42x at export scale 2); commit 0f93b40.
+- Note: Checked 18 Dec: VHS, CRT, retro, render and antique defaults exist as data only (model/capture.ts:76-95); capture B (W1) and capture C (W4) must keep blurgate green for them (build_plan D21). Gate output is in the scratch folder, not the repo.
 
-**RND-022 · Strong looks are opt-in** — *In progress* (owner: render-defaults job) · deduced
+**RND-022 · Strong looks are opt-in** — *Met* (owner: none) · deduced
 
 - Strong looks (heavy depth of field, lo-fi video, deep layering) are opt-in and never a default; any default blur is barely noticeable.
 - Source: Deduced from U039 (18 Dec); U040 (18 Dec); standing-rules note defaults-usable-no-blur: The user found the 2.5D diorama default with depth of field 'very blurry'.
 - Check: Every style and preset untouched: no visible blur beyond a very subtle one; Cut & Glue first and default.
-- Evidence: working tree: `model/capture.ts`, `model/captureStyles.ts`; render defaults design (design notes, not in repo). Missing: Not committed.
+- Evidence: no default uses depth of field (DEFAULT_CAPTURE.camera.depthOfField 0 with focus 'card', app/src/model/capture.ts:68; every style's camera is 0 at all five skills, model/__tests__/styleDefaults.test.ts:196-208), the default mode is a plain camera (capture.ts:63), the lo-fi video looks are opt-in features not yet shipped (VHS, CRT are phase B, capture.ts:619), and the default style is the flat Cut & Glue (model/styles.ts:68) rather than the layered Diorama, which stays available. Blur numbers as RND-021; commit 0f93b40.
 
-**RND-023 · Blur gate for default captures** — *In progress* (owner: render-defaults job) · deduced
+**RND-023 · Blur gate for default captures** — *Met* (owner: none) · deduced
 
 - A default capture counts as 'very subtle blur' only if, at export scale 1, the high-contrast 10-90 % edge width is at most 1.30× the Clean capture's at every depth slot of the blur chart (card level and +1, +3, +6, +9, +12 mm).
 - Source: Deduced from U039 (18 Dec); render defaults design §A (design notes, not in repo): Turns 'anything but a very subtle blur is a poor default' into a measurable gate (about 0.85 px added sigma, ≈ 0.07 mm on a 300 dpi card).
 - Check: qa-gates blur chart harness scene (blurGate) and `tests/render/blurgate.mjs` report ≤ 1.30× per slot.
-- Evidence: untracked `app/src/harness/scenes/blurGate.ts` (blur gate harness scene). Missing: Gate not committed and no recorded pass yet.
-- Note: Owner: render-defaults job.
+- Evidence: the gate is committed: LIMITS.edge 1.3 (app/src/harness/scenes/blurGate.ts:97) and the runner tests/render/blurgate.mjs measure the 10-90 % edge width of the hi-contrast markers at card level and +1, +3, +6, +9, +12 mm plus four corners, at export scale 1 and 2, for 11 styles x 5 ladder levels and every generic block (about 190 chart renders a run). Recorded pass at export scale 1: worst style 1.174x Clean (zine), worst generic 1.128x (film tungsten), Cut & Glue 1.04x at its own skill; the old Diorama measured 7.16x. Commit 0f93b40.
+- Note: Checked 18 Dec: Exempt lo-fi chips use LIMITS.edgeExempt 1.9 (blurGate.ts:99), see RND-028. Run output is in the scratch folder; a re-run takes about 9.5 min on the dev server and was not repeated here.
 
-**RND-024 · Viewport edge-width gate** — *In progress* (owner: render-defaults job) · deduced
+**RND-024 · Viewport edge-width gate** — *Met* (owner: none) · deduced
 
 - In the viewport at fit, edge width with a default capture is at most Clean + 0.5 screen px; at 100 % zoom at most 1.30× Clean's.
 - Source: Deduced from U039 (18 Dec); render defaults design §A: The user works in the viewport; the 100 % view showed the blur.
 - Check: `blurgate.mjs` viewport measurements at fit and 100 %.
-- Evidence: untracked `app/src/harness/scenes/blurGate.ts` (step heights card/+1/+3/+6/+9 at :508-512). Missing: Not committed; no recorded pass.
+- Evidence: the viewport section of tests/render/blurgate.mjs (header :22-23) gates fit at Clean + 0.5 screen px (LIMITS.viewFitPx, app/src/harness/scenes/blurGate.ts:101) and 100 % zoom at 1.30x (LIMITS.view100, :103), at dpr 1 and 2. Recorded run: style defaults worst +0.16 px at fit (victorian, dpr 2) and 1.21x at 100 % (zine, dpr 1); Cut & Glue +0.019 px and 1.036x; generic camera +0.052 px and 1.044x. The accepted deviations are chips the user picks: film disposable at dpr 2 +0.69 px and compact digicam 1.86x; commit 0f93b40.
 
-**RND-025 · Demo cards keep their acutance** — *In progress* (owner: render-defaults job) · deduced
+**RND-025 · Demo cards keep their acutance** — *Partly met* (owner: build order: W4 capture C) · deduced
+- Note: Checked 18 Dec: If the lead accepts scale 1 as the gate (as RND-023 states), reword the requirement and mark Met. No plan role owns it.
 
 - Each style's own demo card (fixed ids) and the deep blur chart keep an acutance ratio of at least 0.95 versus the Clean capture.
 - Source: Deduced from U039 (18 Dec); render defaults design §A: A sharpness check on real content, not just the chart.
 - Check: Acutance measurement in the qa-gates report.
-- Evidence: untracked `app/src/harness/scenes/blurGate.ts`; working tree: `app/src/ui/panels/demo.ts` modified. Missing: Not committed; no recorded pass.
+- Evidence: demo-card acutance is gated at 0.95x Clean or better for all 11 styles (tests/render/blurgate.mjs:361-376; LIMITS.acutance, app/src/harness/scenes/blurGate.ts:105), recorded 0.969 (victorian) to 1.186 (zine), Cut & Glue 0.985, Diorama 1.001; the deep chart is gated at export scale 1 (blurgate.mjs:309-316) and reads 0.95 or better. Missing: at export scale 2 the deep chart reads 0.92 to 0.946 for the camera-captured styles (Cut & Glue 0.927 at skill 0, 0.936 at its own skill, 0.946 at 1; Diorama 0.920 to 0.936) and is only recorded, not gated (a lead decision, blurgate.mjs:309-310); closing it means lowering camera glow, the driver, or amending the requirement to 'at export scale 1'.
 
-**RND-026 · Defaults keep paper texture** — *In progress* (owner: render-defaults job) · deduced
+**RND-026 · Defaults keep paper texture** — *Met* (owner: none) · deduced
 
 - Default captures keep paper texture: on a bare-card patch the pixel standard deviation is at least 0.80× Clean's (noise reduction or depth of field must not erase texture; grain may raise it).
 - Source: Deduced from U002 (17 Dec); U039 (18 Dec); render defaults design §A: Phone noise reduction at 0.6 wiped out paper texture in the audit.
 - Check: Texture-retention measurement per style and generic block.
-- Evidence: render defaults design (design notes, not in repo): defaults keep paper texture; working tree: `model/styles.ts`, `model/captureStyles.ts`. Missing: Not committed; no texture-survival gate seen.
+- Evidence: the gate is committed (LIMITS.texture 0.8, app/src/harness/scenes/blurGate.ts:107; tests/render/blurgate.mjs:303-308 gates every style at skills 0, own and 1 and the phone at 0, 0.25, 0.5). Every row of the recorded run passes: the lowest bare-card standard deviation is 0.917x Clean (Cut & Glue at skill 1, 0.911 at export scale 2) and every generic block is 1.07x Clean or more (camera 1.07, phone 1.6, scanner 2.1 and up). Phone processing 0.25 keeps the texture (model/capture.ts:71; styleDefaults.test.ts:235); commit 0f93b40.
 
-**RND-027 · Scope of the blur gates** — *In progress* (owner: render-defaults job) · deduced
+**RND-027 · Scope of the blur gates** — *Met* (owner: none) · deduced
 
 - The blur gates apply to every style's default capture at its default skill and at skills 0 and 1, and to the generic capture blocks (camera dslr, phone, film colour/tungsten/bw/highspeed/disposable/instant, scanner colour) at skills 0, middle and 1.
 - Source: Deduced from U039 (18 Dec); render defaults design §A: Defaults are skill-dependent, so the gate must hold across the skill range.
 - Check: Gate table per style × skill and per block × skill.
-- Evidence: untracked `app/src/harness/scenes/blurGate.ts` (per style and per capture block). Missing: Gate table not committed.
-- Note: Design used the old ladder value 0.6 for 'middle'; with the five-level ladder Weekend crafter is 0.5. 'Skills 0, middle and 1' should name the five-level ladder (0, .25, .5, .75, 1) now that commit e5443d1 landed.
+- Evidence: the runner covers the scope (tests/render/blurgate.mjs:13-15,232-245): every style at the five ladder levels plus its own skill at export scale 1 (0, own, 1 at scale 2), and the generic blocks (camera dslr, phone, film colour/tungsten/bw/highspeed/disposable/instant, scanner colour) at the five levels (0, 0.5, 1 at scale 2); compact digicam and photocopy run as exempt looks. The recorded run (about 190 chart renders) passes the 1.30x edge gate at all of them apart from the listed exemptions; commit 0f93b40.
+- Note: Restated 18 Dec: the five-level ladder replaces "skills 0, middle and 1": the runner uses 0, .25, .5, .75 and 1.
 
-**RND-028 · Lo-fi looks bounded and crisp** — *In progress* (owner: render-defaults job) · deduced
+**RND-028 · Lo-fi looks bounded and crisp** — *Partly met* (owner: build order: W1 capture-B (VHS, CRT); W4 capture C (retro)) · deduced
 
 - Lo-fi looks the user picks on purpose (2000s digicam, photocopy, VHS, CRT, 90s computer art) may be softer but stay at most 1.60× Clean's edge width and default to the crisp end of their range (digicam lens 0.30, jpeg 0.35, vignette 0.25; VHS wear 0.15, colour bleed 0.3; CRT glow 0.25; 90s computer art resolution 'medium').
 - Source: Deduced from U008 (17 Dec); U039 (18 Dec); render defaults design §A: Softness is part of those looks, but the user wants crisp defaults.
 - Check: Exempt-look gate ≤ 1.60× for shipped looks; data values in DEFAULT_CAPTURE and presets.
-- Evidence: working tree: `model/capture.ts` (VHS/CRT/retro block values); render defaults design (design notes, not in repo). Missing: Not committed; VHS, CRT and retro do not ship until capture B (W1) and capture C (W4).
-- Note: VHS/CRT/retro were not shipped when designed; cheap data changes.
+- Evidence: the crisp-end values are in the data and asserted: compact digicam lens 0.30, jpeg 0.35, vignette 0.25 (app/src/model/capture.ts:123), VHS wear 0.15 and colourBleed 0.30 (:77), CRT glow 0.25 (:81), retro resolution 'medium' (:93,:142-146); test 'calmer chips and lo-fi looks at their crisp end' (model/__tests__/styleDefaults.test.ts:232) passes; commit 0f93b40. Missing: the bound is not 1.60x: the compact digicam measures 1.86x Clean at export scale 1 and the gate allowance was raised to 1.9x on 18 Dec (LIMITS.edgeExempt, app/src/harness/scenes/blurGate.ts:99), so either lower its lens and jpeg or change the requirement to 1.9x; VHS, CRT and 90s computer art have no shader yet (CAPTURE_PHASE B and C, capture.ts:617-620), so their bound is unmeasured.
+- Note: Conflict to settle: the compact digicam measures 1.86x Clean at export scale 1, and the allowance was raised from 1.6x to 1.9x on 18 Dec (`LIMITS.edgeExempt`); lower its lens or keep the new bound.
 
-**RND-029 · Depth of field near zero by default** — *In progress* (owner: render-defaults job) · deduced
+**RND-029 · Depth of field near zero by default** — *Met* (owner: none) · deduced
 
 - Depth of field is never skill-dependent; every default focuses on the card plane, with depthOfField at most 0.03 (0 for flat styles, at most 0.025 for the deep diorama); if a gate fails it is lowered in 0.005 steps, never raised.
 - Source: Deduced from U039 (18 Dec); render defaults design §A DOF policy: The diorama's DOF 0.3 focused on the front piece caused 6.4× edge blur and was the main cause of the 'very blurry' default.
 - Check: `styleDefaults.test.ts`: every style's default camera has depthOfField ≤ 0.03 and focus 'card'.
-- Evidence: working tree: `model/capture.ts`, `model/captureStyles.ts`; `app/src/model/capture.ts` @HEAD e5443d1 :54-89 (camera dof 0.15 today). Missing: Not committed.
-- Note: Wrongly stated: the final render defaults design sets depth of field to 0 in every default, not 'near zero' (0.03 / 0.025). Replaces: diorama capture DOF 0.3 focus 'front'; default camera DOF 0.15 focus 'front'.
+- Evidence: depth of field is exactly 0 (stricter than 0.03) with focus 'card' in DEFAULT_CAPTURE, in both camera body presets and in every style at skills 0, 0.25, 0.5, 0.75 and 1 (test 'no depth of field anywhere, the card in focus', app/src/model/__tests__/styleDefaults.test.ts:196-208), and depthOfField is not in SKILL_NUDGES (model/defaultsSkill.ts:63-77), so it never depends on skill; commit 0f93b40.
+- Note: Restated 18 Dec: depth of field is exactly 0 in every default, stricter than "at most 0.03".
 
-**RND-030 · Scanner depth blur fixed** — *In progress* (owner: render-defaults job) · deduced
+**RND-030 · Scanner depth blur fixed** — *Met* (owner: none) · deduced
 
 - A scanner capture with depth blur 0 is perfectly sharp (no blur floor), the default scanner depth blur is 0.06, and every style's scanner default is at most 0.06.
 - Source: Deduced from U039 (18 Dec); render defaults design §A scanner fix, §B.2: The old formula k = 0.02 + 0.13 d could never reach sharp; default 0.5 gave 5.5× blur.
 - Check: scannerBlur(0).kMmPerMm === 0; scannerBlur(0.385) gives k ≈ 0.07 and cap 0.550 mm; styleDefaults test depthBlur ≤ 0.06; `plan.ts` reach uses scannerBlur.
-- Evidence: working tree: `model/capture.ts` (scanner depthBlur); `app/src/model/capture.ts` @HEAD e5443d1 :155-156 (scannerBlur k = 0.02 + 0.13 d), :54-89 (scanner depthBlur 0.5 today). Missing: Not committed.
-- Note: Wrongly stated: the final design sets the scanner default depthBlur to 0.02, not 0.06. Replaces: scanner blur k = 0.02 + 0.13 d; default depthBlur 0.5.
+- Evidence: scannerBlur(0) is exactly {0, 0} (app/src/model/capture.ts:180-184), scannerBlur(0.385) gives k = 0.07 and cap 0.550 mm (LEGACY_SCAN_DEPTH_BLUR, :171), and captureReachMm in render/capture/plan.ts reads scannerBlur (tests 'scanner depth blur: 0 is sharp...' and 'render/capture/plan.ts reads the scanner reach through scannerBlur', model/__tests__/styleDefaults.test.ts:210-230; capture.test.ts:111-119). The default is 0.02 (cap 0.029 mm) and every style's scanner is at most 0.02, tighter than the 0.06 the requirement allows; commit 0f93b40.
+- Note: Restated 18 Dec: the committed scanner depth-blur default is 0.02, not 0.06.
 
-**RND-031 · Calmer default capture values** — *In progress* (owner: render-defaults job) · deduced
+**RND-031 · Calmer default capture values** — *Met* (owner: none) · deduced
 
 - Default capture settings are calmer: camera glow 0.15, lens 0.20, noise 0.20, vignette 0.20; phone processing 0.30 and low-light 0.10; film grain 0.45 (stocks lowered, tungsten halation 0.35, disposable vignette 0.45); scanner sharpening 0.2, dust 0.10, noise 0.15.
 - Source: Deduced from U039 (18 Dec); render defaults design §B.2: Audit found glow and lens widen edges, noise reduction erases texture and film grain was too high.
 - Check: Values in `model/capture.ts`; captureDefaults(middle skill) deep-equals DEFAULT_CAPTURE.
-- Evidence: working tree: `model/capture.ts` (DEFAULT_CAPTURE). Missing: Not committed.
-- Note: Wrongly stated values: final design has camera lens 0.10 (not 0.20) and phone processing 0.25 (not 0.30). Lower default grain also tensions with RND-119's grain-strength target. Replaces: old DEFAULT_CAPTURE values (glow 0.35, lens 0.3, phone processing 0.55, film grain 0.6, ...).
+- Evidence: DEFAULT_CAPTURE (app/src/model/capture.ts:62-97) holds camera noise 0.20, vignette 0.20, glow 0.15, lens 0.10; phone processing 0.25, lowLight 0.10; film grain 0.45; scanner sharpening 0.2, dust 0.10, noise 0.15; the stocks are lowered (tungsten halation 0.35 at :106, disposable vignette 0.45 at :110). Tests 'captureDefaults(Weekend crafter) deep-equals DEFAULT_CAPTURE' (model/__tests__/defaultsSkill.test.ts:114) and 'calmer chips and lo-fi looks' (styleDefaults.test.ts:232) pass; commit 0f93b40.
+- Note: Restated 18 Dec: the committed lens is 0.10 and phone processing 0.25 (not 0.20 and 0.30).
 
-**RND-032 · Diorama keeps a hint of depth** — *In progress* (owner: render-defaults job) · deduced
+**RND-032 · Diorama keeps a hint of depth** — *Met* (owner: none) · deduced
 
 - Diorama's default capture keeps only a hint of depth: depth of field 0.025 focused on the card, noise 0.20, vignette 0.25, glow 0.15, lens 0.20.
 - Source: Deduced from U039 (18 Dec); render defaults design §B.3: It measured 6.4× Clean's edge width.
 - Check: Blur gates pass for diorama at skills 0, default and 1.
-- Evidence: working tree: `model/captureStyles.ts` (diorama row); `app/src/model/captureStyles.ts` @HEAD e5443d1 :32 (diorama dof 0.3 today). Missing: Not committed.
-- Note: Wrongly stated: the final design gives diorama depth of field 0 (card) and lens 0.10; the 'hint of depth' is no longer a blur. Replaces: diorama dof 0.3 focus front.
+- Evidence: the diorama row (app/src/model/captureStyles.ts:45) is a dslr camera with noise 0.20, vignette 0.25, glow 0.15, lens 0.10, depthOfField 0 and focus 'card'. The old depth of field 0.3 on the front piece (7.16x Clean) now measures 1.06x Clean at its own skill and 1.08x at skill 0 at export scale 1, and 1.10x at scale 2, all inside the 1.30x gate in tests/render/blurgate.mjs; asserted by model/__tests__/styleDefaults.test.ts:207; commit 0f93b40.
+- Note: Restated 18 Dec: Diorama uses depth of field 0 and lens 0.10 (not 0.025 and 0.20); the hint of depth now comes from the shadows only.
 
-**RND-033 · Per-style default fixes** — *In progress* (owner: render-defaults job) · deduced
+**RND-033 · Per-style default fixes** — *Met* (owner: none) · deduced
 
 - Per-style default fixes: kindergarten phone processing 0.30 (texture kept); zine uses a colour scan instead of a photocopy (content was lost) and its shapes print as halftone so they no longer vanish; scrapbook, victorian and rustic film grain lowered; silhouette and tissue scanner depth blur 0.06; rustic light unevenness 0.55; matisse and tissue paper texture 0.75.
 - Source: Deduced from U039 (18 Dec); render defaults design §B.3, §B.4: Audit found each of these styles unpleasant or blurry untouched.
 - Check: Style gallery at scale 1 for all 11 styles reviewed; blur and texture gates pass.
-- Evidence: working tree: `model/captureStyles.ts`; `app/src/model/captureStyles.ts` @HEAD e5443d1 :35 (zine = scanner photocopy colour today), silhouette/tissue depthBlur .385 today. Missing: Not committed.
-- Note: Wrongly stated: silhouette and tissue scanner blur is 0.02 in the final design, not 0.06; zine moves to a colour scan. Replaces: RND-111 (Zine defaults to colour photocopy).
+- Evidence: `app/src/model/captureStyles.ts:41-58` (STYLE_CAPTURE_SPEC) holds the fixes: zine is a colour scan with depthBlur 0.02 (was a photocopy), scrapbook film grain 0.4 (was 0.55), victorian 0.35, rustic 0.45, silhouette and tissue scanner depthBlur 0.02, kindergarten phone processing 0.25 (was 0.6, texture kept). `app/src/model/__tests__/styleDefaults.test.ts:153-159` pins rustic unevenness 0.55, matisse and tissue paper texture 0.75 and zine shapes printing as halftone (`styles.ts:197`); `capture.test.ts` pins zine as a colour scan. Committed in 0f93b40; the blur gate (`app/tests/render/blurgate.mjs`) passes 11 styles x 5 ladder levels apart from the three recorded exemptions, texture ratio stays at or above 0.80.
+- Note: Restated 18 Dec: silhouette and tissue scans use depthBlur 0.02 (not 0.06) and kindergarten phone processing is 0.25 (not 0.30). Replaces RND-111 (zine colour scan).
 
-**RND-034 · VHS and CRT default to the crisp end** — *In progress* (owner: render-defaults job) · deduced
+**RND-034 · VHS and CRT default to the crisp end** — *Partly met* (owner: build order: W1 capture B) · deduced
+- Note: Checked 18 Dec: CAPTURE_PHASE marks vhs and crt as phase B (capture.ts:617). Build plan D21 names the numbers capture B must keep.
 
 - VHS and CRT capture looks default to the crisp end of their plausible range: Standard (SP) tape speed, luma edge rise toward 1 px at 720, chroma smear toward 16 px, sharpening on, low glow and a sharp CRT beam.
 - Source: Deduced from U006 (17 Dec); U039 (18 Dec); build order: build_plan D21 blur policy; build order: wave-1 capture-B brief amendment 1: User: anything but a very subtle blur is a poor default.
 - Check: Default VHS/CRT renders reviewed; chosen defaults listed in the capture-B hand-over.
-- Evidence: working tree: `model/capture.ts` (VHS/CRT blocks); build order W1 capture-B (D21 blur policy). Missing: VHS and CRT modes themselves ship in W1 capture-B.
+- Evidence: `app/src/model/capture.ts:76-83` (DEFAULT_CAPTURE, committed 0f93b40) sets VHS tape 'SP', sharpening 0.4, wear 0.15 (was 0.30), colourBleed 0.30 (was 0.50) and CRT glow 0.25 (was 0.40); `styleDefaults.test.ts:232-238` pins these numbers. Missing: there is no VHS or CRT render stage in `app/src/render` yet (only the model and plan code), so the luma edge rise toward 1 px at 720, the chroma smear toward 16 px and the sharp CRT beam cannot be reviewed or measured. Closes when W1 capture B builds the stages and lists the chosen defaults in its hand-over, with the lo-fi looks inside the 1.60 x Clean exempt bound of `blurgate.mjs`.
 
-**RND-035 · Capture chip presets are absolute** — *In progress* (owner: render-defaults job) · deduced
+**RND-035 · Capture chip presets are absolute** — *Met* (owner: none) · deduced
+- Note: Checked 18 Dec: No test picks one chip at skill 0 and at skill 1 side by side; absoluteness is guaranteed by construction plus the read-site test.
 
 - Capture chip presets (film stocks, camera bodies) are absolute: picking a chip always gives the same values whatever the skill.
 - Source: Deduced from render defaults design §B.2: A preset that changed with skill would be confusing.
 - Check: Picking a chip at skill 0 and 1 gives identical values.
-- Evidence: working tree: `model/capture.ts` (chips marked absolute); `app/src/model/capture.ts` @HEAD e5443d1 :92, :105 (FILM_STOCK_PRESETS, CAMERA_BODY_PRESETS). Missing: Not committed.
+- Evidence: `app/src/model/capture.ts:104-125` (FILM_STOCK_PRESETS and CAMERA_BODY_PRESETS) are static records marked ABSOLUTE; the chip picker applies them directly (`app/src/ui/panels/scene/captureUi.ts:234`) and reads no skill. `styleDefaults.test.ts:320-329` shows only model/captureStyles.ts, defaultsSkill.ts and factory.ts read the defaults skill, and `styleDefaults.test.ts:232-238` pins the calmer chip values. Committed in 0f93b40.
 
-**RND-036 · Skill-nudged defaults through one seam** — *In progress* (owner: render-defaults job) · deduced
+**RND-036 · Skill-nudged defaults through one seam** — *Met* (owner: none) · deduced
 
 - New-card defaults read skill through one seam function (defaultsSkill): today it returns the style's default skill, later the mixer's overall skill, and the per-style default skills equal the mixer's style masters so untouched cards do not change when the mixer lands.
 - Source: Deduced from U039 (18 Dec); render defaults design §C; build-order decision 12; build order: build_plan D21: 'A bit skill dependent' needs one read point that the mixer can take over.
 - Check: `defaultsSkill.test.ts`: values, fallback, clamp and rounding.
-- Evidence: untracked `app/src/model/defaultsSkill.ts` and `app/src/model/__tests__/defaultsSkill.test.ts`. Missing: Not committed; the mixer (W1 model-mixer, W3 ui-mixer) is not built yet.
-- Note: The design values were on the old 10-level ladder (cutglue .60, kindergarten .24 ...); the uncommitted `styleIds.ts` STYLE_SKILL re-expresses them on the five-level ladder (cutglue 0.5, kindergarten 0.25), and `defaultsSkill.ts` reads its anchor (Weekend crafter) from `model/skill.ts`.
+- Evidence: `app/src/model/defaultsSkill.ts:35-38` is the one seam (`defaultsSkill`), returning the style's own ladder skill from `STYLE_SKILL` (`app/src/model/styleIds.ts:38`), clamped and rounded, with the default style for unknown ids and a reserved `maker` argument that is ignored today. `app/src/model/__tests__/defaultsSkill.test.ts:45-56` checks values, fallback, clamp and rounding; `styleDefaults.test.ts:320-329` checks it is read only in factory.ts and captureStyles.ts. Committed in 0f93b40; vitest run on these files: 86 passed.
+- Note: Checked 18 Dec: The mixer takeover (body becomes readMakerSkill) is build order W3 model-mixer S0c; it is not built, so 'untouched cards do not change when the mixer lands' is only a constraint on that role today.
 
-**RND-037 · Skill nudges only camera values** — *In progress* (owner: render-defaults job) · deduced
+**RND-037 · Skill nudges only camera values** — *Met* (owner: none) · deduced
 
 - Skill nudges only Camera-section capture values, within clamps: lower skill gives a cheaper, more careless camera (more noise, vignette, glow, lens softness, phone processing, film grain, scanner dust), higher skill a cleaner one, and every value stays inside the blur gates at every skill.
 - Source: Deduced from U039 (18 Dec); render defaults design §C: 'A bit skill dependent' without adding blur.
 - Check: `defaultsSkill.test.ts`: every NUDGES value within its clamp on the 0.01 grid; e.g. generic camera noise 0.32 / 0.20 / 0.12 at Daycare / middle / God-like.
-- Evidence: untracked `app/src/model/defaultsSkill.ts`. Missing: Not committed.
-- Note: Wrongly stated numbers: the final nudge table has generic camera noise .30/.20/.10, not .32/.20/.12.
+- Evidence: `app/src/model/defaultsSkill.ts:63-77` (SKILL_NUDGES, slope and clamp per field) and `defaultsSkill.test.ts:94-135` check every value at the five ladder levels, every value on the 0.01 grid inside its clamp, and monotone (lower skill is never cleaner): generic camera noise is 0.30 / 0.25 / 0.20 / 0.15 / 0.10 at Daycare / Kindergarten / Weekend crafter / Master paper artist / God-like. The per-style rows are in `defaultsSkill.test.ts:155-262`. The blur gate run covered 11 styles x 5 ladder levels with no blur failures outside the recorded exemptions. Committed in 0f93b40.
+- Note: Restated 18 Dec: the nudge table is 0.30 / 0.20 / 0.10 (not 0.32 / 0.20 / 0.12).
 
-**RND-038 · Defaults that never follow skill** — *In progress* (owner: render-defaults job) · deduced
+**RND-038 · Defaults that never follow skill** — *Met* (owner: none) · deduced
 
 - Depth of field, focus, scanner depth blur, flash, lights, room, mood, table and paper look are not skill-dependent defaults (style-only); cut, glue and placing are the mixer's job.
 - Source: Deduced from render defaults design §C: Keeps presets and section comparisons stable and avoids overlap with the mixer.
 - Check: defaultsSkill nudges list contains only camera-section fields.
-- Evidence: untracked `app/src/model/defaultsSkill.ts`. Missing: Not committed.
+- Evidence: `app/src/model/defaultsSkill.ts:43-77`: the 13 nudged fields are all capture-block fields (camera, phone, film, scanner, clean noise/vignette/glow/lens/processing/grain/dust); depth of field, focus, scanner depth blur, flash, halation, fade, format, stock, sharpening and white balance are not in the list. `defaultsSkill.test.ts:264-277` asserts those fixed fields are identical at every skill on the 0.01 grid for every style and for the generic blocks. Lights, room, mood, table and paper are style data (`sceneData.ts`) and never take skill. Committed in 0f93b40.
 
-**RND-039 · When skill defaults are applied** — *In progress* (owner: render-defaults job) · deduced
+**RND-039 · When skill defaults are applied** — *Met* (owner: none) · deduced
 
 - Skill-dependent defaults are applied only when a card is created, when the style is switched and the camera is still the style's, and on 'Camera to style'/'Scene to style'; nothing reads skill at render time.
 - Source: Deduced from U039 (18 Dec); render defaults design §C: Defaults must never overwrite the user's choices.
 - Check: Code review: only createProject, applyStyle and resetScene call styleScene with defaultsSkill.
-- Evidence: untracked `app/src/model/defaultsSkill.ts`; working tree `model/factory.ts`. Missing: Not committed.
+- Evidence: Skill is read only in `app/src/model/factory.ts:71` (createProject), `:123` (styleScene, which the 'Camera to style' and 'Scene to style' reset calls) and `:148-149` (applyStyle), plus the compare in `captureStyles.ts:106,130`. `styleDefaults.test.ts:320-329` fails if any other source file calls `defaultsSkill(`; `:296-318` checks a style switch follows an untouched camera and 'Camera to style' restores the style capture. Nothing reads skill at render time. Committed in 0f93b40.
 
-**RND-040 · Defaults never overwrite user edits** — *In progress* (owner: render-defaults job) · deduced
+**RND-040 · Defaults never overwrite user edits** — *Partly met* (owner: build order: W3 model-mixer S0c) · deduced
 
 - Default changes never overwrite a user's edits: an edited camera is never replaced by a style switch, an untouched camera counts as the style's at any skill (no 'changed' mark), and moving the skill mixer never re-applies camera defaults.
 - Source: Deduced from render defaults design §C: Skill-dependent defaults could otherwise silently rewrite settings.
 - Check: `styleDefaults.test.ts`: isCameraFromStyle true for s in {0, .24, .6, 1}, false after any edit; applyStyle keeps an edited camera.
-- Evidence: working tree: `model/captureStyles.ts` (isCameraFromStyle); `app/src/model/captureStyles.ts` @HEAD e5443d1 :73-79; `app/src/model/__tests__/capture.test.ts:463` (isCameraFromStyle). Missing: Not committed.
-- Note: Contact design D17: the mixer never touches the Render tab. Wrongly stated: the final design (F5) accepts only the current skill's defaults as 'untouched', not the set {0, .24, .6, 1} (which also predates the five-level ladder).
+- Evidence: Edit protection works: `styleDefaults.test.ts:262-307` shows every single-field edit of a nudged field, and an edited fixed anchor, counts as an edit, and a style switch keeps an edited camera (`captureStyles.ts:130-136` isCameraFromStyle; `capture.test.ts` pins the legacy compare keys). Missing: the entry says an untouched camera counts as the style's at any skill; the code accepts only the current skill's capture (`styleDefaults.test.ts:251-260` asserts a camera made for another skill is an edit, final design F5). That is harmless today because nothing moves the skill, but when the mixer lands S0c must stamp `finish.captureSkill` (build plan D21) so a mixer move never reads as an edit or re-applies defaults.
+- Note: Restated 18 Dec: the Check is "true at the skill the camera was made for"; a camera made for another skill counts as an edit (`app/src/model/__tests__/styleDefaults.test.ts:251-260`). The mixer never touches the Render tab.
 
-**RND-041 · Render mode on/off switch** — *In progress* (owner: render-defaults job) · user
+**RND-041 · Render mode on/off switch** — *Met* (owner: none) · user
 
 - A toggle switch turns render mode on and off.
 - Source: U039, 18 Dec.
 - Check: A switch in the UI turns rendering off (plain editing view) and back on.
-- Evidence: untracked `app/src/engine/workingView.ts`, `app/src/engine/__tests__/workingView.test.ts`, `app/src/ui/kit/Switch.tsx`, `app/src/ui/panels/__tests__/renderView.test.ts`; working tree: `ui/menus/MenuBar.tsx`, `ui/menus/actions.ts`, `ui/viewport/shortcuts.ts`, `ui/viewport/ViewControls.tsx`. Missing: Not committed.
+- Evidence: A kit Switch is the first control in the viewport strip (`app/src/ui/viewport/ViewControls.tsx:28`, `renderSwitchProps` :15) and flips `ui.renderOn` through `setRenderView` (`app/src/ui/menus/actions.ts:212-219`); `Engine.setRenderOn` (`app/src/engine/Engine.ts:321`) draws `workingView(project)` when off (`Engine.ts:406`). Tests: `app/src/ui/panels/__tests__/renderView.test.ts:80-105,179-217` (toggle, controls wiring) and `app/src/engine/__tests__/workingView.test.ts:207-290` (off draws the working view, on draws the project). Committed in 0f93b40; screenshots of the switch on and off were taken (gate G20).
 
-**RND-042 · Render switch is a UI preference** — *In progress* (owner: render-defaults job) · deduced
+**RND-042 · Render switch is a UI preference** — *Met* (owner: none) · deduced
 
 - The render on/off switch lives in the viewport controls and is a UI preference that is not saved in the card.
 - Source: Deduced from U039 (18 Dec); build-order decision 12; build order: build_plan D21: Turning render off is a working-view choice, not part of the card.
 - Check: Toggle in ViewControls; saving and reopening a card does not change the switch.
-- Evidence: working tree: `app/src/state/store.ts` modified. Missing: Not committed.
-- Note: The physical-UI design restyles it later.
+- Evidence: The switch lives in `ViewControls.tsx:28`; `ui.renderOn` is session UI state in `app/src/state/store.ts:55,143` and is not in the project. `renderView.test.ts:72-77` checks the saved project JSON has no renderOn; `setProject` (store.ts) never touches `ui`, so opening or reopening a card leaves the switch alone. Committed in 0f93b40.
+- Note: Checked 18 Dec: The physical-UI design restyles the switch later (L1-L3), not a gap.
 
-**RND-043 · Render switch default and memory** — *In progress* (owner: render-defaults job) · deduced
+**RND-043 · Render switch default and memory** — *Partly met* (owner: owner decision (OPEN_QUESTIONS Render-D2)) · deduced
 
 - The render switch defaults to on, is remembered between sessions like the UI theme, can be overridden with ?render=0|1 for tests (not remembered), is not saved in the card and adds no undo history entry.
 - Source: Deduced from U039 (18 Dec); render defaults design §D: It is a working-view preference, not part of the card.
 - Check: `renderView.test.ts`: default true, localStorage persistence, URL override, no history entry, project untouched.
-- Evidence: working tree: `app/src/state/store.ts`. Missing: Not committed.
-- Note: Wrongly stated (pending a user decision): the final design keeps the switch session-only, not remembered like the UI theme.
+- Evidence: Working: it defaults to on, `?render=0|1` overrides it and is read once at store creation (`store.ts:117-120`), it is never written into the card, and a toggle adds no undo entry; `renderView.test.ts:47-78` (default true, URL override) and `:80-105` (no history entry, project untouched) pass. Missing: it is not remembered between sessions; the code and test `renderView.test.ts:63-70` make it session-only (final design F11: a stored 'off' would open the next session flat). If the user wants it remembered, one localStorage key in `store.ts` closes it.
+- Note: Waiting for the owner: the requirement says remembered like the UI theme; the design and code keep it session only, because a stored "off" would open the next session flat.
 
-**RND-044 · What render-off shows and drops** — *In progress* (owner: render-defaults job) · deduced
+**RND-044 · What render-off shows and drops** — *Met* (owner: none) · deduced
+- Note: Checked 18 Dec: Render off still shows the app's own desk and the card's drop shadow (editor chrome, final design D.3 note).
 
 - With render off, the viewport shows the card as made under plain work light: pieces, cuts, margins, paper types and print simulation, glue, tape, lifted edges, elevation, contact shadows, card texture and handling marks stay; the camera/film/phone/scanner effects, depth of field, glow, grain, noise, vignette, lens, flash, lighting rig, room environment, reflections, mood grade, white balance and table are dropped.
 - Source: Deduced from U039 (18 Dec); render defaults design §D: Defines what 'render mode off' means.
 - Check: `workingView.test.ts`; screenshots render off for cutglue and diorama.
-- Evidence: untracked `app/src/engine/workingView.ts`; working tree `app/src/engine/Engine.ts`. Missing: Not committed.
+- Evidence: `app/src/engine/workingView.ts:17-79` builds the working view: layers, background and every card field stay by identity (pieces, cuts, margins, paper types, glue, tape, lifted edges, elevation, contact shadows), the card's `paperTexture` and `handling` are kept, and the capture becomes Clean with no vignette or grain, the lighting a fixed plain-room lamp, no table. `workingView.test.ts:97-157` checks Clean/no table/no print border/no scanner lamp/no flash/no photographer and that paper texture and handling survive; `:73-81` checks every other project field is identical. Committed in 0f93b40; render-off screenshots of Cut & Glue and Diorama were taken (G20).
 
-**RND-045 · Render-off work light** — *In progress* (owner: render-defaults job) · deduced
+**RND-045 · Render-off work light** — *Met* (owner: none) · deduced
 
 - The render-off work light is a fixed neutral studio light (azimuth 120°, elevation 55°, 5500 K, neutral white balance, no fills, plain environment, no photographer).
 - Source: Deduced from render defaults design §D: Stable, neutral working view.
 - Check: WORK_LIGHTING frozen constant; no flash or scanner lamp.
-- Evidence: untracked `app/src/engine/workingView.ts` (work light: azimuth 120, elevation 55, 5500 K) and its test. Missing: Not committed.
+- Evidence: `workingView.ts:30-53`: WORK_LIGHT_KELVIN 5500 and WORK_LIGHTING, one deep-frozen constant (azimuth 120, elevation 55, intensity 1, softness 0.75, ambient 0.5, grade 0, no fills, environment 'plain', no photographer, auto white balance). `workingView.test.ts:159-193` asserts exactly these values and that it stays frozen and unchanged by building views; `:135-144` asserts no scanner lamp and no flash. Committed in 0f93b40.
 
-**RND-046 · Exports always use the full render** — *In progress* (owner: render-defaults job) · deduced
+**RND-046 · Exports always use the full render** — *Met* (owner: none) · deduced
+- Note: Checked 18 Dec: In the dev server the first export after page load can differ by 1 level on at most 0.5 % of pixels (same class of variance as before the change); the gate accepts that jitter.
 
 - Exports, the Export dialog preview and saved-file thumbnails always use the full render; turning render off never changes exported pixels.
 - Source: Deduced from U039 (18 Dec); render defaults design §D: Render off is only a working view.
 - Check: exportPng pixels identical with render on and off.
-- Evidence: untracked `app/src/ui/panels/__tests__/renderView.test.ts`; working tree `app/src/engine/Engine.ts`. Missing: Not committed.
+- Evidence: `Engine.exportPng` (`Engine.ts:527`) always renders `this.project`; the Export dialog preview and export (`app/src/ui/dialogs/ExportDialog.tsx:61,84`) and the saved-file thumbnail (`app/src/project/io.ts:173`) all go through it. `workingView.test.ts:292-317` checks exportPng uses the full project with the view on, off and on again. Gate G16 (`app/tests/render/blurgate.mjs:725-755`): export sha256 identical on, off and on again for the default and Diorama demo cards in 2 of 2 build runs (default 7dcc987e..., Diorama 17584ab3...). Committed in 0f93b40.
 
-**RND-047 · Fit-to-view with render off** — *In progress* (owner: render-defaults job) · deduced
+**RND-047 · Fit-to-view with render off** — *Partly met* (owner: build order: L8 deferred items) · deduced
+- Note: Conflict with the final design: the fit uses the full project (`app/src/ui/viewport/viewActions.ts:26-40`). Left for L8: either the fit follows the working view or this requirement is dropped.
 
 - Fit-to-view uses the working view when render is off, so a print frame (e.g. instant film border) is not fitted while off.
 - Source: Deduced from render defaults design §D Fit: The frame is part of the photo, not the card.
 - Check: Fit with an instant-film capture and render off frames the card only.
-- Evidence: working tree: `app/src/ui/viewport/Viewport.tsx`, `ViewControls.tsx`. Missing: Not committed.
+- Evidence: Working: the working view lays out as the plain card with no print border (`workingView.test.ts:110-124`, G26), and a toggle never moves zoom, pan or hit tests (blur gate G26). Missing: fit does not use the working view. `fitRect` and `fitKey` stay on the full project (`app/src/ui/viewport/viewActions.ts:26-40`; comment at `Viewport.tsx:171-173`), so with an instant-film capture and render off the view still fits the print frame and shows its margin as empty space. The final design chose this on purpose (F15, no refit on toggle). Closing the requirement as written needs fit to read `workingView(project)` while off, which refits on toggle.
 
-**RND-048 · Render tab note while render is off** — *In progress* (owner: render-defaults job) · deduced
+**RND-048 · Render tab note while render is off** — *Met* (owner: none) · deduced
 
 - While render is off, the Render tab shows a slim note with a 'Turn render on' button, all its controls stay usable, and editing any Render-tab setting turns render back on automatically with the status 'Render turned on to show your change' (opening the tab alone does not).
 - Source: Deduced from U006 (17 Dec); U039 (18 Dec); render defaults design §D: Editing a light or camera must never be invisible.
 - Check: `renderView.test.ts`: editScene turns render on; screenshot of the note.
-- Evidence: working tree: `app/src/ui/panels/scene/ScenePanel.tsx` (RenderOffNote), `scene.css`. Missing: Not committed.
-- Note: Naming in the final design is 'Render view' (button 'Turn render view on'); align the wording.
+- Evidence: `app/src/ui/panels/scene/ScenePanel.tsx:575-585` (RenderOffNote, shown at :634 while off) is a slim note with a 'Turn render view on' button that calls `setRenderView(true)`; every control stays visible. `app/src/ui/panels/scene/sceneOps.ts` `editScene` turns the view back on after any scene edit with the status 'Render view turned on to show your change', except Paper edits. `renderView.test.ts:115-175` covers light, camera and reset edits turning it on, Paper edits not, no-op edits not, and Ctrl+Z undoing only the edit; opening the tab does nothing. Committed in 0f93b40; the note was screenshotted (G20).
+- Note: Restated 18 Dec: the button and the note use the words "Render view" (for example "Turn render view on").
 
-**RND-049 · Render switch placement and R key** — *In progress* (owner: render-defaults job) · deduced
+**RND-049 · Render switch placement and R key** — *Met* (owner: none) · deduced
 
 - The render switch is a 'Render' switch first in the viewport controls (with a tooltip explaining on/off and that exports always use the render), a checked 'Show render' item in the View menu and the viewport context menu, and the plain R key (ignored while typing, with a dialog open or with modifier keys).
 - Source: Deduced from U039 (18 Dec); render defaults design §D Controls: Makes the toggle easy to find and fast to use.
 - Check: `renderView.test.ts` R-key tests; screenshots of the switch on and off.
-- Evidence: working tree: `ui/menus/MenuBar.tsx`, `ui/menus/actions.ts`, `ui/viewport/shortcuts.ts`, `ui/viewport/ContextMenu.tsx`. Missing: Not committed.
-- Note: Final design names it 'Render view' in the View menu (R key).
+- Evidence: A 'Render' switch is first in the strip with the tooltip RENDER_SWITCH_HINT (`ViewControls.tsx:11-17,28`); a checked 'Render view' item with accelerator R sits in the View menu (`app/src/ui/menus/MenuBar.tsx:114`) and the viewport context menu (`app/src/ui/viewport/ContextMenu.tsx:150`) via `renderViewMenuItem` (`actions.ts:225`); the plain R key is handled in `app/src/ui/viewport/shortcuts.ts:177-179`. `renderView.test.ts:179-217` (wiring, switch first) and `:259-330` (R toggles; ignored with Ctrl, Meta, Alt or Shift, while typing, with a dialog open, or on key repeat). Committed in 0f93b40.
+- Note: Checked 18 Dec: Final name is 'Render view', not 'Show render'.
 
-**RND-050 · Render toggle status message** — *In progress* (owner: render-defaults job) · deduced
+**RND-050 · Render toggle status message** — *Met* (owner: none) · deduced
 
 - Toggling render shows a status message: 'Render off: plain work light (R turns it back on)' or 'Render on'.
 - Source: Deduced from render defaults design §D: Feedback for an easy-to-hit shortcut.
 - Check: Status bar text after toggling.
-- Evidence: working tree: `ui/menus/actions.ts`. Missing: Not committed.
-- Note: Final wording: 'Render view off: plain work light (R turns it back on)' / 'Render view on'; auto-on 'Render view turned on to show your change'.
+- Evidence: `app/src/ui/menus/actions.ts:205-219` sets the status text on every toggle: 'Render view off: plain work light (R turns it back on)' and 'Render view on'. `renderView.test.ts:81-105` and `:275-284` assert both texts for the menu, the switch and the R key; setting the same state again writes no status (`:107-112`). Committed in 0f93b40.
+- Note: Restated 18 Dec: the status texts read "Render view off: plain work light (R turns it back on)" and "Render view on".
 
 **RND-051 · Subtly non-uniform lighting** — *Met* · user
 
@@ -3968,13 +4055,13 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: lightNorm test on every preset.
 - Evidence: `app/src/render/__tests__/light.test.ts:142` '&lt;id>: collapsed key keeps the lightNorm promise; the card centre shows its albedo'; `app/src/render/light.ts:272`.
 
-**RND-055 · White card exposure range** — *In progress* (owner: render-defaults job) · deduced
+**RND-055 · White card exposure range** — *Partly met* (owner: lead decision 18 Dec: clip exemptions accepted) · deduced
 
 - Under any non-flash preset a rendered white card lands at luma 180-236 (median about 210) and never clips except at glossy speculars.
 - Source: Deduced from `references/16-paper-on-tables-lighting/NOTES.md` §2 item 1, §3 validation targets: Correctly exposed ground-truth paper sits at luma 180-236; usable defaults (U039).
 - Check: Measure white-card luma under each non-flash preset.
-- Evidence: no luma measurement found in tests or the harness yet. Missing: No measurement of white-card luma per non-flash preset (assigned 18 Dec to the render-defaults job).
-- Note: Probably wrongly stated: by RND-054 a white card renders at its albedo; the default warm-white card #f6f3ec is about luma 243, above the 236 ceiling.
+- Evidence: Measured by the white-card chart in `app/tests/render/blurgate.mjs` (tone section: white plateau within +-8 % of Clean, clipping at most Clean + 0.5 %) over 78 non-flash, non-exempt renders at export scale 1: the white card lands at luma 211-234, median 229 (Clean 229), all inside 180-236, and clipping is 0 for Cut & Glue, Diorama, camera and phone at every ladder level. Missing: the median is 229, not about 210; and the scanner looks (+6.8 % clipped, white x0.92), high-speed film (+6.9 %) and the Zine, Silhouette and Tissue scans (+0.6 to +1.45 %) do clip. These are the recorded exemptions scanner-clip and highspeed-clip. No vitest checks it: the number comes from the opt-in browser gate.
+- Note: Restated 18 Dec: the white-card median is 229 (not about 210). The scanner looks (+6.8 % clipped), high-speed film (+6.9 %) and the zine, silhouette and tissue scans (+0.6 to +1.45 %) clip: accepted exemptions (scanner-clip, highspeed-clip, scanner-s2-edge).
 
 **RND-056 · Multiple light sources** — *Met* · user
 
@@ -4180,13 +4267,13 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Evidence: `app/src/render/__tests__/environment.test.ts:165-188` (grade gives calibrated b\* of white paper: 9.6 at 0.5, 19 at 1, hue > 78 degrees, never orange).
 - Note: Default warmth was left as a user question.
 
-**RND-084 · Christmas evening lighting numbers** — *Partly met* (owner: render-defaults job) · deduced
+**RND-084 · Christmas evening lighting numbers** — *Partly met* (owner: build order: W5 render-realism-a (with RND-060); the lead restates the ambient and lamp numbers first) · deduced
 
 - The Christmas warm evening look has a 2700 K lamp with 2-5 % ambient, a near-black background (luma under 50) and residual paper R/B of 1.15-1.5 with camera white balance at about 3200-3500 K.
 - Source: Deduced from U004 (17 Dec); `references/16-paper-on-tables-lighting/NOTES.md` §2 item 2, §3 'Evening lamp (Christmas warm)': U004: warmer colours for Christmas; calibrated on real evening-lamp photos.
 - Check: Measure paper R/B and background luma under the Christmas evening preset.
-- Evidence: `app/src/model/sceneData.ts:153` (Christmas evening: lamp 2800 K, ambient 0.32, unevenness 0.6, grade 0.5); `app/src/model/sceneData.ts:196-203` (auto white balance on). Missing: Ambient is 0.32, not the stated 2-5 %; no measurement test.
-- Note: Starting values from reference notes. Wrongly stated or in tension with RND-054 and auto white balance; needs a design decision.
+- Evidence: The Christmas evening preset is at model/sceneData.ts:153-157: main lamp 2800 K, ambient 0.32, unevenness 0.6, grade 0.5 (the Christmas warm chip, calibrated to b* 9.6 on white paper at 0.5, environment.test.ts:165-188), and auto white balance is on (sceneData.ts:196-203). Diorama and Victorian use it with ambient 0.35 and 0.4 (STYLE_SCENES :213, :218). Commit 0f93b40 did not change this preset: it only added the Cut & Glue scene rows and finish tweaks to sceneData.ts. Missing: ambient is 0.32 against the stated 2-5 %, the lamp is 2800 K not 2700, and nobody measured paper R/B or background luma under the preset (no test or script does). The render-defaults job was asked to decide and record the ambient value and recorded nothing.
+- Note: Checked 18 Dec: No build-order owner exists (build plan 3.2 lists it as closed by the finished render-defaults job). The nearest fit is W5 render-realism-a, which edits this preset for RND-060. The requirement numbers need an owner decision first: 2-5 % ambient conflicts with the 'subtle, not uniform' lighting rule, and auto white balance makes a fixed 3200-3500 K camera setting moot.
 
 **RND-085 · Table surfaces** — *Met* · deduced
 
@@ -4424,13 +4511,13 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: DEVICE_WB phone refK ≈ 4600 in `model/capture.ts`.
 - Evidence: `app/src/model/capture.ts` @HEAD e5443d1 :787 (phone refK null today); build order W1 capture-B A-10 (phone refK about 4600). Missing: Not built.
 
-**RND-119 · Film grain strength without tiling** — *Partly met* (owner: render-defaults job) · deduced
+**RND-119 · Film grain strength without tiling** — *Partly met* (owner: build order: W1 capture-B (grain.ts); the lead restates the 7/255 bar first (RND-031 tension)) · deduced
 
 - Film grain is in film coordinates without visible tile repeats: 'Lots of grain' uses k 100-140 at 1920 px, and the fit-zoom viewport shows grain SD ≥ 7/255 by default and ≥ 12/255 at grain 1.
 - Source: Deduced from capture design §5 grain: Serves U006 (film looks) visibly but without blur.
 - Check: Grain SD measurement at fit zoom.
-- Evidence: `app/src/render/__tests__/captureChain.test.ts:227` (k = 138 at 1920); `app/src/render/__tests__/grain.test.ts:42` 'tiles seamlessly'. Missing: No measurement of grain strength at fit zoom.
-- Note: Tension with RND-031: the render-defaults job lowers default grain.
+- Evidence: The grain texture tiles and the strength constant is in range: grain.test.ts:42 'tiles seamlessly: texel GRAIN_N wraps to texel 0' (and :24 zero mean, unit sd within 4 %); captureChain.test.ts:227 'Lots of grain: k = 55 x grainScale(0.7) x 1.3 (push 1) = 111 at 1920', asserted between 100 and 140, with grain kept in frame coordinates (:239-241). Missing: nothing measures grain SD at fit zoom (7/255 by default, 12/255 at grain 1). The blur gate records texture only as a ratio to Clean (lowest gated value 0.917, Cut & Glue at skill 1), not as grain SD. The render-defaults job lowered default grain (DEFAULT_CAPTURE film grain 0.45; Cut & Glue defaults to a camera look with noise 0.15, so it has no film grain) without recording a new floor.
+- Note: Checked 18 Dec: No build-order owner (build plan 3.2: closed by the finished render-defaults job, which did not add the measurement). The natural home is W1 capture-B (grain.ts, uniforms.ts). The 'by default 7/255' bar probably conflicts with the decision that defaults stay crisp with at most very subtle grain; the owner should restate it before a gate is written. Tension with RND-031 noted.
 
 **RND-120 · Realistic camera noise model** — *Planned* (owner: build order) · deduced
 
@@ -4521,7 +4608,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 
 ## Lettering (TXT)
 
-Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 15 requirements (11 met, 2 partly met, 2 in progress).
+Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 15 requirements (12 met, 3 partly met).
 
 **TXT-01 · Six to twelve cut-out fonts** — *Met* · user
 
@@ -4544,12 +4631,13 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: Font grid screenshots per style at 6.5 and 12 mm.
 - Evidence: `app/src/fonts/fonts.test.ts:357` 'no font throws on tiny letters', :377 'small pinked letters keep their counters open'. Missing: No per-style legibility gate at the small size.
 
-**TXT-04 · Cut letters keep notches and counters** — *In progress* (owner: realistic-cutting job) · deduced
+**TXT-04 · Cut letters keep notches and counters** — *Partly met* (owner: build order: W2 csg (O22 lettering detail; legibility guard later)) · deduced
+- Note: Checked 18 Dec: G12 is opt-in (CUT_GATES=1); the cutfixes and local tests are in the default suite.
 
 - Cut lettering keeps notches and counters legible (E, M, W, R, A, O) at every skill.
 - Source: Deduced from U001 (17 Dec); realistic-cutting brief Tests: Lettering is cut with 0 mm margin through the same cut code.
 - Check: `cutfixes.test.ts` lettering cases green.
-- Evidence: `app/src/cut/__tests__/cutfixes.test.ts:117-135` (kindergarten scissors on letter strokes), :170-186 (decorative blades on lettering); `app/src/cut/region.ts:95-113` (closing kept below half the stroke width); `app/src/fonts/fonts.test.ts:377`. Missing: Not proven for every letter shape at every skill; the realistic-cutting brief covers lettering notches and counters.
+- Evidence: Counters stay open at all nine ladder levels: gate G12 on HEAD gives 'Cut out' every counter open 36/36 and counter area and facets 36/36 for 'MERRY XMAS' and for 'ABDOPQR' in both hand models (718 of 720 checks), and cutfixes.test.ts:117-135 (kindergarten scissors on letter strokes), :170-186 (decorative blades on lettering) and local.test.ts:69-84 (the notches of an 8 mm E stay open for every tool at skill 0.5 and 1) pass (18 tests). Missing: notches are only tested at Weekend crafter and God-like (kid levels bridge them by design, notchFollow 0-0.35 at Daycare, gates.test.ts:252), W is in no lettering test, and 2 G12 validity checks fail at 12 mm 'ABDOPQR' (ladder 0.5 and 0.625, hole wall under 0.25 mm).
 
 **TXT-05 · Colour per letter** — *Met* · user
 
@@ -4608,13 +4696,13 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: Style gallery text legibility check.
 - Evidence: `app/src/model/__tests__/scene.test.ts:384-394` 'dark-paper palettes read on their card (luminance contrast >= 3)' for silhouette and diorama.
 
-**TXT-13 · Palette contrast against the card** — *In progress* (owner: render-defaults job) · deduced
+**TXT-13 · Palette contrast against the card** — *Met* (owner: none) · deduced
 
 - For every style, the first three lettering palette colours have a luminance contrast of at least 2.0 against the style's card.
 - Source: Deduced from U039 (18 Dec); render defaults design §B.4: New text takes the first three colours; some were nearly invisible on their card.
 - Check: `styleDefaults.test.ts` palette contrast check.
-- Evidence: working tree: `model/styles.ts` letteringPalette (contrast >= 3, then >= 2), `model/factory.ts:274-275`; `app/src/model/__tests__/scene.test.ts:384` (dark styles only, at HEAD). Missing: No test checks every style's first three lettering colours >= 2.0; the named `styleDefaults.test.ts` does not exist.
-- Note: Lettering made with the old order will not follow a style switch (accepted: no backward compatibility). Acceptance names a test file that does not exist.
+- Evidence: `app/src/model/styles.ts:413-420` (`letteringPalette`: colours with contrast at least 3 first, then at least 2) feeds new lettering (`app/src/model/factory.ts:274-275`). `app/src/model/__tests__/styleDefaults.test.ts:351-373` asserts the exact three colours of all 11 styles and that every one has contrast of at least 2 against that style's card (and that every 3+ colour comes first); `:375-399` checks new lettering takes them and follows a style switch in every pair. Committed in 0f93b40; vitest run: styleDefaults.test.ts passes.
+- Note: Checked 18 Dec: Lettering made before this change keeps its old colours on a style switch (accepted, no backward compatibility).
 
 **TXT-14 · Text Wonkiness neat on the right** — *Met* · user
 
@@ -4756,7 +4844,7 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 
 ## Document and editing (DOC)
 
-Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 206 requirements (37 met, 18 partly met, 24 in progress, 124 designed, 1 planned, 1 not started, 1 superseded).
+Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 211 requirements (40 met, 18 partly met, 5 in progress, 146 designed, 1 planned, 1 superseded).
 
 **DOC-001 · Layers** — *Met* · user
 
@@ -5014,21 +5102,21 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Viewer test with 5000 lines.
 - Evidence: `app/src/ui/diag/LogViewer.tsx:5-14` (session picker, level filter, merge, path), :38 (RENDER_CAP 2000).
 
-**DOC-036 · Log viewer fits small windows** — *In progress* (owner: UI usability job) · deduced
+**DOC-036 · Log viewer fits small windows** — *Met* (owner: none) · deduced
 
 - The log viewer fits within a 1024×700 window (finding L4: it is too tall).
 - Source: Deduced from work log 6 §5 (L4); work logs 7-8 §7 leftovers: Left open by the crash-logging work item.
 - Check: Screenshot at 1024×700: the whole log viewer and its buttons are visible.
-- Evidence: `app/src/ui/diag/diag.css:111` (height min(52vh,560px), unverified at 1024x700). Missing: Review finding L4 still open; no check at 1024x700 recorded.
-- Note: Pending leftover. The usability audit covers `diag/LogViewer.tsx` at three window sizes; if it misses L4 this becomes a gap (leftover).
+- Evidence: `app/src/ui/diag/diag.css:111` (height min(52vh,560px)). Headless Edge check on 18 Dec: the Crash log viewer fits 1024x700 (top 28, bottom 673 of 700), 800x600 and 1440x900, and all its buttons (Close, the filters, Read the log again, Open log file, Show in folder, Copy all, Save as .txt) are on screen.
+- Note: Checked 18 Dec: Verified in the running app; no code change was needed.
 
-**DOC-037 · Error toasts show the full text** — *In progress* (owner: UI usability job) · deduced
+**DOC-037 · Error toasts show the full text** — *Met* (owner: none) · deduced
 
 - Error toasts show the full error text visibly, not only in their tooltip (finding L7).
 - Source: Deduced from work log 6 §5 (L7): Left open by the crash-logging work item.
 - Check: Trigger an error toast: the full message is readable without hovering.
-- Evidence: `app/src/ui/diag/DiagHost.tsx:101` (full message only in the toast title). Missing: Review finding L7 still open.
-- Note: Pending leftover. The usability audit covers `DiagHost.tsx`; if it misses L7 this becomes a gap (leftover).
+- Evidence: `app/src/ui/project/overlays.tsx` (`toast(..., { detail })` draws `.pp-toast-detail`), `app/src/ui/diag/DiagHost.tsx:101` (passes the error text as the detail), `app/src/ui/project/project.css` (`.pp-toast-detail`, scrolls when long). Headless Edge check at 1024x700, 800x600 and 1440x900: the toast shows the error text under the plain sentence and stays on screen. Commit 163f34d.
+- Note: Checked 18 Dec: The plain sentence stays first; the error text is the smaller line under it and still in the tooltip.
 
 **DOC-038 · Error toasts at most once a minute** — *Met* · deduced
 
@@ -5080,7 +5168,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: Deduced from work log 6 §5, §7; work log 7 §7; work log 8 §7 item 6: Left open by the crash-logging work item.
 - Check: Stop the dev backend cleanly and restart: previous_crash is null.
 - Evidence: `backend/dev.ps1:102` (the backend runs with Start-Process, so the script knows its process), :105-139 (exit handling in try/finally: exit code 0, Ctrl+C 0xC000013A, or a stop on purpose clears the marker; any other exit keeps it), :32-47 (only its own marker is removed, never an older crashed backend's), :57-82 (new -Stop; -Restart clears the marker too); `start.ps1:41-53` (new -Stop removes the marker before it ends the backend), :146 (the closing hint says `start.ps1 -Stop`); test `scripts/__tests__/backend-dev-marker.test.ps1` (fake backend in a temp folder, real Ctrl+C): 35/35 ok, covering a normal exit, Ctrl+C, a backend that ignores Ctrl+C, dev.ps1 -Stop and -Restart, start.ps1 -Stop, and real crashes (exit 1, 0xC0000005) keeping the marker. Not committed yet.
-- Note: A kill from outside (Task Manager) still counts as a crash, by design; use -Stop. The manual check on the real backend is still to run (it needs the backend stopped). `backend/README.md`, the `applog.py` docstrings and `docs/ARCHITECTURE.md` §1 were updated with it.
+- Note: A kill from outside (Task Manager) still counts as a crash, by design; use -Stop. The manual check on the real backend ran on 18 Dec: `start.ps1 -Restart -NoBrowser` stopped the old backend (up 8.5 hours) and started the new one, and `/api/health` then reported `previous_crash` null with the clean-stop marker handled. `backend/README.md`, the `applog.py` docstrings and `docs/ARCHITECTURE.md` §1 were updated with it.
 
 **DOC-045 · Symbolicate script and crash hooks** — *Met* · deduced
 
@@ -6309,9 +6397,47 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - **DOC-097 · Refuse moves likely to tear** (deduced) — superseded by DOC-096. Was: Moving, rotating or flipping a stuck piece is refused with a message when more than 60 % of its bonded area would tear through; delete, replace, reglue and restack stay allowed. Source: mark design §2.9 refusal; mark design open questions Q8.
 
+**DOC-207 · Side handles change width or height** — *In progress* (owner: edge-handles job) · user
+
+- Small squares sit at the middle of each side of the selection frame, next to the corner squares. Dragging one changes only that dimension: width for the left and right ones, height for the top and bottom ones, and the opposite side stays where it is.
+- Source: U057, 18 Dec. 'I want to be able to adjust width and height of selected options. you need to add sques along the sides of the selection rectangle' (U057, first paragraph; "options" read as objects, "sques" as squares).
+- Check: Drag a side handle of a piece in the running app: only that dimension changes and the opposite side does not move, also for a rotated piece.
+- Evidence: No evidence yet (the job is running).
+
+**DOC-208 · Side handle drag: modifiers, cancel, undo** — *In progress* (owner: edge-handles job) · deduced
+
+- While dragging a side handle: Shift keeps the proportions, Alt stretches from the centre, Escape puts everything back, the whole drag is one undo step, and a small readout shows the size in mm. The handles are hidden for locked pieces and on a side shorter than about 44 screen pixels, so they never sit on a corner handle.
+- Source: Deduced from U057; the corner handles and the move drag already behave this way.
+- Check: Headless drag checks for Shift, Alt, Escape and Ctrl+Z; screenshots at 1440x900 and 1024x700.
+- Evidence: No evidence yet (the job is running).
+
+**DOC-209 · Stretched pieces stay sharp; old cards unchanged** — *In progress* (owner: edge-handles job) · deduced
+
+- A piece can have a different width and height (an optional "aspect" next to its scale). It is drawn sharp when stretched (the build resolution follows the larger side), cut features are distorted as little as possible, it saves and loads with the card, and a card without aspect looks and loads exactly as before.
+- Source: Deduced from U057: a handle that stretches needs a model that can hold the stretch.
+- Check: Unit tests for the matrix, the build buckets and the save/load round trip; the existing render goldens do not change.
+- Evidence: No evidence yet (the job is running).
+- Note: The file format keeps its version number and migration seam (the no-backward-compatibility rule).
+
+**DOC-210 · Width and Height fields in millimetres** — *In progress* (owner: edge-handles job) · deduced
+
+- A selected picture, letter or shape shows Width and Height in mm next to Scale, with a "keep proportions" switch (on by default). Typing a size gives exactly what the handles would.
+- Source: Deduced from U057: the handles need a number to check them against, and people type exact sizes.
+- Check: Type a width with keep proportions on and off: the piece and the handles agree.
+- Evidence: No evidence yet (the job is running).
+- Note: High impact, so it sits near the top of the section (UI-73).
+
+**DOC-211 · Side handles for several pieces and for tape** — *In progress* (owner: edge-handles job) · deduced
+
+- With several pieces selected the side handles stretch the whole group: every piece moves to its place and is stretched by the same factors (a rotated piece is approximated without shear). Tape strips change length with the left and right handles and width with the top and bottom ones. Glue smears have no side handles.
+- Source: Deduced from U057 ("selected options" is plural).
+- Check: Headless check with two pieces and with a tape strip.
+- Evidence: No evidence yet (the job is running).
+- Note: The approximation for rotated pieces inside a group is documented by the job.
+
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 74 requirements (13 met, 5 partly met, 5 in progress, 42 designed, 7 standing rules, 2 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 75 requirements (16 met, 8 partly met, 42 designed, 7 standing rules, 2 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -6399,13 +6525,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Interaction test I5 layer list listbox.
 - Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
 
-**UI-13 · Accessible cut-paper switch** — *In progress* (owner: render-defaults job) · deduced
+**UI-13 · Accessible cut-paper switch** — *Met* (owner: none) · deduced
 
 - The kit gains a cut-paper Switch control (a slot cut in card with a sliding paper tab, accent tint when on) that is accessible: role=switch, aria-checked, visible label, focus ring, Space/Enter toggle, and no motion under prefers-reduced-motion.
 - Source: Deduced from U019 (18 Dec); U039 (18 Dec); render defaults design §D Kit Switch: The render toggle needs a switch in the physical-paper kit style.
 - Check: `Switch.test.tsx` markup checks; KitGallery entry.
-- Evidence: `app/src/ui/kit/Switch.tsx`, `Switch.test.tsx`, `switch.css` (untracked); `app/src/state/store.ts` (ui.renderOn, uncommitted). Missing: Not committed yet.
-- Note: On = right as standard; not a messy-to-neat control.
+- Evidence: `app/src/ui/kit/Switch.tsx:34-56` is a native `<button type=button role=switch aria-checked>` with a visible label, optional aria-label and aria-keyshortcuts (Space and Enter toggle by native activation); `app/src/ui/kit/switch.css:60-61` tints the track with the accent when on, `:104` is the focus-visible ring, `:112-115` removes the transitions under prefers-reduced-motion; the slot and sliding paper tab are drawn in the same file. `app/src/ui/kit/Switch.test.tsx` (7 tests: role, aria-checked, label in name, shortcut, disabled, click toggles, kit index export) passes; the KitGallery entry is `app/src/ui/kit/KitGallery.tsx` (Render, Small, Disabled). Committed in 0f93b40.
+- Note: Checked 18 Dec: Motion and focus-ring styling are CSS only; there is no DOM test (no jsdom). On is to the right as on any switch, not a messy-to-neat control.
 
 **UI-14 · Ticket-strip segmented control** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
@@ -6742,13 +6868,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Screenshot and aria text of the margin slider.
 - Evidence: `app/src/ui/panels/LookSections.tsx:136-148` (tick at 0, 'Into the subject'/'Wide border'); `app/src/model/cutTools.ts:22-31` (formatMarginMm: true minus sign, 'on the outline'); commit 347829b.
 
-**UI-62 · Scissors hole hint updated** — *In progress* (owner: realistic-cutting job) · deduced
+**UI-62 · Scissors hole hint updated** — *Met* (owner: none) · deduced
 
 - The UI hint about scissors and holes reflects that skilled scissor users cut holes (not 'Scissors rarely cut holes').
 - Source: Deduced from U041 (18 Dec); realistic-cutting brief Holes; work log 8 §7 item 2 (scissors hand-over): The hint would contradict the new behaviour.
 - Check: LookSections hole hint text updated (developer edit).
-- Evidence: `app/src/ui/panels/LookSections.tsx:179-180` (still says 'Scissors rarely cut holes'). Missing: Hint text not updated.
-- Note: UI file is outside the realistic-cutting job; the developer applies it. Developer-owned follow-up after the scissors work item. The developer applies the new hint after the realistic-cutting commit. Replaces: hint 'Scissors rarely cut holes'.
+- Evidence: `app/src/ui/panels/LookSections.tsx:94-105` holeChipHints: for scissors "Cuts out every hole the way this hand would: a slit in from the edge, a fold, or a poke with the tip"; "Auto" says holes stay filled only for a tool that cannot cut them. The old "Scissors rarely cut holes" text is gone. Commit 7437b8b.
+- Note: Checked 18 Dec: Done in the UI follow-up commit.
 
 **UI-63 · Plain laser and die descriptions** — *Partly met* (owner: build order: L4, print-adjust design) · deduced
 
@@ -6802,20 +6928,20 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Evidence: build plan (design notes, not in repo) §7 step 9 (screenshots in all 6 themes); `app/tests/project/screens.mjs:24`. Missing: `screens.mjs` leaves corkboard out of its default theme list.
 - Note: Enforcement gap: the default run covers only five themes.
 
-**UI-70 · Test the UI for mistakes and usability** — *Standing rule* (owner: UI usability job) · user
+**UI-70 · Test the UI for mistakes and usability** — *Standing rule* (owner: every UI change, UI-72) · user
 
 - The UI is tested for mistakes and usability as a standing practice: every UI change is exercised in the running app, not only reviewed in code.
 - Source: U053, 18 Dec. 'You should also be testing the UI for mistakes and usability' (U053).
 - Check: Every UI change has a recorded usability pass in the running app, with its findings fixed or listed.
-- Evidence: build-order decision 21 (design notes, not in repo); UI usability job test kit (design notes, not in repo).
+- Evidence: build-order decision 21 (design notes, not in repo); the UI usability audit and its deferred fixes, commits 077b66a and 7437b8b, every lane driven in headless Edge; later UI changes checked the same way (commit 163f34d).
 - Note: Standing rule. Owner: the UI usability job. How: UI-71, run in every wave (UI-72). Every UI change is driven in headless Edge before hand-over.
 
-**UI-71 · Headless usability pass** — *In progress* (owner: UI usability job) · deduced
+**UI-71 · Headless usability pass** — *Partly met* (owner: every wave: usability pass (UI-72)) · deduced
 
 - Before any UI change is handed off, a headless usability pass drives the real app (playwright, in a separate browser profile, never the user's own browser pane) and checks console errors, controls that do nothing or the wrong thing, clipped or overlapping text at 1024×700, 1440×900 and 1920×1080 in every UI theme, skill names (five levels only) and original control names, neat-on-the-right, units and hint text, undo for every edit, and keyboard and aria labels.
 - Source: Deduced from U053 (18 Dec); build-order decision 21; print-adjust brief ADDED REQUIREMENT usability (design notes, not in repo): Concrete checklist for 'test the UI for mistakes and usability'.
 - Check: Each wave hand-over includes the usability pass report with these checks.
-- Evidence: UI usability job test kit: smoke, inventory and cross-checks (design notes, not in repo). Missing: Pass not finished; scripts are not in the repo.
+- Evidence: Every UI lane of the usability audit and its deferred fixes drove the running app in headless Edge (menus and dialogs 16 of 16 checks, viewport and history 40 of 40, five more lane scripts, and lead checks of the Layers keys, the New card question, error toasts, the log viewer and the wheel zoom 13 of 13); commits 077b66a, 7437b8b, 163f34d. Missing: the check scripts live in design notes, not in the repo, and the full regression run was not repeated after the deferred fixes.
 - Note: Same ADDED REQUIREMENT appears in every running design brief.
 
 **UI-72 · Every wave runs the usability pass** — *Standing rule* · deduced
@@ -6826,20 +6952,20 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Evidence: build-order decision 21 (design notes, not in repo). Missing: Build plan §7 does not list the usability pass as a step yet.
 - Note: Enforced by the developer at each wave.
 
-**UI-73 · Higher-impact settings placed higher** — *In progress* (owner: UI usability job) · user
+**UI-73 · Higher-impact settings placed higher** — *Partly met* (owner: every wave: usability pass (UI-72)) · user
 
 - Within each panel and section, settings with a higher impact on the result are placed higher than lower-impact, fine-tuning settings.
 - Source: U053, 18 Dec. 'Settings that have a higher impact should be placed higher' (U053).
 - Check: An audit of every panel finds no low-impact control placed above a higher-impact one.
-- Evidence: UI usability job brief, goal 2 (design notes, not in repo). Missing: Impact measurement and reordering not finished.
+- Evidence: Panels reordered by measured impact: Render tab (Presets, Mood, Camera, Lights, Paper, Room; `sceneOrder.test.tsx`, 16 tests), piece Properties (`propsOrder.test.tsx`), Letter colours (`letterColorsOrder.test.tsx`), Style tab (`styleOrder.test.tsx`), cutting mat (Margin above Skill); commits 077b66a, 7437b8b. Missing: the open question UI-A2 (Position first?) and every control later waves add (the Width and Height fields, Simple interface levels) still has to be placed by this rule.
 - Note: Owner: the UI usability job. Ordering rule: UI-74.
 
-**UI-74 · Settings ordered by measured impact** — *In progress* (owner: UI usability job) · deduced
+**UI-74 · Settings ordered by measured impact** — *Partly met* (owner: every wave: usability pass (UI-72)) · deduced
 
 - In every panel and section, settings are ordered by measured impact: the visual change from default to min and max, weighed by how often it is needed; low-impact fine-tuning goes lower or into a collapsed 'Fine-tuning' group.
 - Source: Deduced from U053 (18 Dec); build-order decision 21; print-adjust brief ADDED REQUIREMENT usability: Concrete form of 'settings that have a higher impact should be placed higher'.
 - Check: Impact measurements per control; panel order matches; ui-usability audit list applied.
-- Evidence: UI usability job brief, goal 2 (design notes, not in repo). Missing: Impact measurement and reordering not finished.
+- Evidence: The audit measured the change from default to minimum and maximum per control for the audited panels and the orders are pinned by `sceneOrder`, `propsOrder`, `letterColorsOrder` and `styleOrder` tests. Missing: the impact table is in design notes, not in the repo; the only fold for low-impact controls is the Render tab "More" group; new controls are not measured yet.
 - Note: A UI-wide 'ui-usability' audit job reorders existing panels; design jobs keep new controls consistent with the rule.
 
 ### Superseded in UI
@@ -6847,9 +6973,17 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - **UI-50 · Flipped sliders renamed to neatness** (deduced) — superseded by UI-49. Was: Flipped messy-to-neat sliders get new names describing neatness. Source: work log 8 §3 (commit 18d768e). Note: Superseded by U043 ('I prefered the name wonkeyness'): names kept, only direction flipped (commit 91908a1).
 - **UI-57 · Gluing fader 'Gloopy or dry'** (deduced) — superseded by UI-58. Was: The Gluing fader runs 'Gloopy or dry' (left/bottom) to 'Just right' (right/top) and Pressing 'Patted on' to 'Pressed flat'. Source: contact design §6.2 labels; contact design open questions O24.
 
+**UI-75 · Mouse-wheel zoom glides and is not abrupt** — *Met* (owner: none) · user
+
+- One wheel notch zooms about 10% (it was 16%), the zoom glides to its target in about 70 ms instead of jumping, a fast spin adds up, the point under the pointer stays still, Fit and dragging the view take over from a glide, and a sideways wheel or Shift + wheel pans. The cut-out mat uses the same step.
+- Source: U057, 18 Dec. 'The zooming with mouse wheel is also behaving a bit weird.' (U057, second paragraph). The user did not say what felt wrong; the facts that were measured and the changes are in the evidence.
+- Check: Headless wheel check: step, glide, anchor, burst, limits, Fit, pan; unit tests of the steps.
+- Evidence: `app/src/ui/viewport/wheelZoom.ts`, `viewActions.ts` (`zoomSmoothBy`), the wheel handler in `Viewport.tsx`, `MatCanvas.tsx`; tests `wheelZoom.test.ts` (8) and a 13-check headless run (glide only moves one way, 10.5% per notch, no drift of the point under the pointer, five notches add up, limits 0.03 and 8, Fit during a glide, sideways and Shift pan, drag pan, no console errors); commit 163f34d.
+- Note: Before the change: 16% per notch, no easing, no drift, no frame cost and no visible pop, and no sideways handling. OPEN_QUESTIONS UI-A4 asks what felt odd if it still does.
+
 ## References, research and explainer (REF)
 
-Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 48 requirements (18 met, 2 partly met, 17 in progress, 1 designed, 2 not started, 8 standing rules).
+Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 49 requirements (35 met, 1 in progress, 4 designed, 1 not started, 8 standing rules).
 
 **REF-01 · Research cutting and collect references** — *Met* · user
 
@@ -7209,9 +7343,16 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Check: Burning chapter shows the skill span.
 - Evidence: `docs/explainer/ch-burn.js:190` (skill span data). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
+**REF-49 · Real photos of hot glue and duct tape tears** — *In progress* (owner: hot-glue and duct-tape jobs) · deduced
+
+- The reference library has real, openly licensed photos of hot glue (blobs, strings, squeeze-out) and of torn duct tape (ends, threads, the cloth under the film), each marked as a real photo, with notes of what was measured.
+- Source: Deduced from U057 and U058: the references so far had no real photo of hot glue on paper (the glue notes say so) and none of a torn duct tape end.
+- Check: The new reference folders have a manifest and notes; every entry says REAL.
+- Evidence: No evidence yet (the job is running).
+
 ## Process and non-functional (NFR)
 
-Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 141 requirements (39 met, 17 partly met, 15 in progress, 32 designed, 5 not started, 29 standing rules, 4 superseded).
+Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 142 requirements (53 met, 12 partly met, 39 designed, 3 planned, 1 not started, 30 standing rules, 4 superseded).
 
 **NFR-001 · Paper-craft image editor** — *Met* · user
 
@@ -7490,13 +7631,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: node `scripts/shot.mjs` renders a harness scene without errors.
 - Evidence: `app/scripts/shot.mjs:11` (playwright-core), :38 (channel 'msedge'), :40 (--use-angle=d3d11).
 
-**NFR-036 · No brand names in UI or assets** — *Partly met* (owner: ui-usability job) · deduced
+**NFR-036 · No brand names in UI or assets** — *Met* (owner: none) · deduced
 
 - No brand or product names appear in UI text or assets (e.g. Polaroid, Instax, Lomo, Holga, Kodak, Fuji, Game Boy, Windows, Mac, Amiga, MS Paint, Xerox, VGA, X-Acto); looks and tools get generic names.
 - Source: Deduced from work log 3 standing constraints; work logs 4-8; work log 8 §3 (knife description): Avoids trademark issues in a public project; the knife description was changed to 'Craft knife'.
 - Check: The brand-blocklist test passes; grep of `app/src` UI strings finds no listed brands.
-- Evidence: test 'no brand or product names anywhere a user can read them (checklist A6)' (`captureUi.test.ts:147`); `app/src/ui/panels/LookSections.tsx:66` (print option label 'Risograph'). Missing: 'Risograph' is a trade name shown in the UI; the brand test covers capture strings only (`captureUi.test.ts:154-157`).
-- Note: Standing rule.
+- Evidence: The print option that carried a trade name is now "Stencil print (two inks)" (`app/src/ui/panels/LookSections.tsx:71`); the 18 Dec sweep of UI text found no brand names except the format name "VHS tape", which stays as a generic format. The brand test covers capture strings (`captureUi.test.ts`).
+- Note: Checked 18 Dec: Source comments may still name tools for explanation; only visible text and assets are covered.
 
 **NFR-037 · Generic glue names** — *Met* · deduced
 
@@ -7702,12 +7843,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: mark design (design notes, not in repo) (M1 brief). Missing: Not built.
 - Note: Later: version bump policy, chained migrations, fixtures per release, read-only newer data, rules version per event.
 
-**NFR-064 · Default changes affect new cards only** — *In progress* (owner: render-defaults job) · deduced
+**NFR-064 · Default changes affect new cards only** — *Met* (owner: none) · deduced
+- Note: Checked 18 Dec: Tell the user once that old saved cards keep their own camera settings (lead decision 29).
 
 - Default value changes affect new cards only (creation, style switch with an untouched camera, Camera to style); old files keep their stored capture values and no migration is written.
 - Source: Deduced from U022 (18 Dec); render defaults design §B; render defaults context: No-backward-compatibility rule; files store their own capture.
 - Check: Open an old file: capture unchanged.
-- Evidence: `app/src/model/defaultsSkill.ts` (untracked). Missing: Not committed.
+- Evidence: New defaults are written only at createProject, applyStyle with an untouched camera, and the resets (`styleDefaults.test.ts:296-329`); no migration code was added. Old files keep their stored values: `app/src/project/__tests__/zip.test.ts` 'an old zine file stays its legacy scan, not the new card's scanner' (depthBlur stays LEGACY_SCAN_DEPTH_BLUR, dust 0) and 'a new file of every style round-trips its capture exactly'; `capture.test.ts` pins the legacy camera keys to the pre-change values. Committed in 0f93b40.
 
 **NFR-065 · Non-copies keep their old looks** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
@@ -7761,12 +7903,12 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: Source scan of peel/\*; identical outputs across runs.
 - Evidence: mark design (design notes, not in repo) (M1 brief). Missing: Not built.
 
-**NFR-076 · Defaults a pure function of style and skill** — *In progress* (owner: render-defaults job) · deduced
+**NFR-076 · Defaults a pure function of style and skill** — *Met* (owner: none) · deduced
 
 - Default values are a pure, deterministic function of style and skill (rounded and clamped, no randomness), identical in workers and the harness.
 - Source: Deduced from render defaults design §C Determinism: Reproducible cards and tests.
 - Check: Purity test: equal JSON on two calls.
-- Evidence: `app/src/model/defaultsSkill.ts` (untracked). Missing: Not committed.
+- Evidence: `app/src/model/defaultsSkill.ts` (`round3`, `nudge`, `captureDefaults`, `defaultsSkill`) and `captureStyles.ts:69-87` (`styleCaptureFor`) are pure: rounded to 3 decimals with a fixed tie rule, clamped, no Math.random, and they import only model files (no DOM, so the same in workers and the harness). `defaultsSkill.test.ts:58-63` (ties) and `:144-152` assert equal JSON, and the same memoised object, on two calls for all five levels, the midpoints and every style. Committed in 0f93b40.
 
 **NFR-077 · Copies reproducible** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
@@ -8074,12 +8216,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: Performance gates.
 - Evidence: commit c535f82 (paper and lights); `app/src/harness/scenes/render.ts:659`. Missing: No recorded numbers for compile +20 %, shadow 60 ms, 12 MB.
 
-**NFR-119 · Export matches the viewport** — *Partly met* (owner: render-defaults job) · deduced
+**NFR-119 · Export matches the viewport** — *Partly met* (owner: build order: W1 capture-B (G8 viewport-against-export gate, with RND-127 and RND-128)) · deduced
+- Note: Checked 18 Dec: No build-order owner (build plan 3.2: closed by the finished render-defaults job, which did not build the delta L* check). The natural home is W1 capture-B, whose G8 gate (viewport against export, delta E mean 0.5) and seam script cover the same ground as RND-127 and RND-128. The old evidence calls workingView.test.ts untracked; it is committed.
 
 - Exports match the viewport within ΔL\* 2, show no tile seams and are deterministic.
 - Source: Deduced from paper design review checklist: Viewport must equal export for U002-U004 paper and lighting.
 - Check: Export vs viewport diff.
-- Evidence: test 'tileGrid covers every pixel exactly once…' (`capturePlan.test.ts:19`); test 'exportPng always renders the full project, with render view on or off (G16)' (`workingView.test.ts:292`, untracked). Missing: No ΔL\* 2 viewport-vs-export check.
+- Evidence: Viewport fit edges stay within Clean + 0.5 px (blurgate.mjs viewport section, :526-658, gate G8): worst +0.34 px at dpr 1; at dpr 2 one marker of film:disposable reads +0.69 px, an accepted exception (render-defaults gate run). Export is unchanged by the Render switch: G16 (blurgate.mjs:725-755) gives identical sha256 with the switch on, off and on again in 2 of 2 build runs (default 7dcc987e, diorama 17584ab3). Tests: 'exportPng always renders the full project, with render view on or off (G16)' (workingView.test.ts:292, committed in 0f93b40) and 'tileGrid covers every pixel exactly once...' (capturePlan.test.ts:19). Missing: there is no viewport-versus-export comparison in delta L* at all (G8 compares edge widths, not tone or colour; no Lab code in tests). No repo test checks tile seams (RND-127). Exports are not bit-stable on the dev server: the runner tolerates a 1-level step on up to 0.5 % of pixels (blurgate.mjs:738-741), so 'deterministic' holds only on production builds.
 
 **NFR-120 · Capture cost budget** — *Partly met* (owner: build order: capture B W1, capture C W4) · deduced
 
@@ -8109,25 +8252,30 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: Gate numbers in the capture-B hand-over.
 - Evidence: `app/src/model/__tests__/capture.test.ts` (VHS and CRT modes exist); capture design (design notes, not in repo). Missing: No recorded VHS/CRT costs or VRAM numbers.
 
-**NFR-124 · Render-off at least as fast** — *In progress* (owner: render-defaults job) · deduced
+**NFR-124 · Render-off at least as fast** — *Met* (owner: none) · deduced
+- Note: Checked 18 Dec: The default card gains only about 1-11 % (below the 15 % bar), so the UI deliberately makes no 'faster' claim. The timing numbers live in the render-defaults work notes, not in the repo.
 
 - With render off the scene renders at least as fast as with it on (median frame time over 30 frames on the demo card), toggling compiles no new shader program, and no new programs are added.
 - Source: Deduced from U039 (18 Dec); render defaults design §D, §F: 'Faster' is a reason to turn render off; shader budget is at its cap.
 - Check: Frame-time measurement; kit.programs list unchanged.
-- Evidence: `app/src/engine/workingView.ts` and its test (untracked). Missing: Not committed.
+- Evidence: Gate G17 in `app/tests/render/blurgate.mjs:756-802` times 30 full re-renders per state (GPU-synced) and lists the shader programs before and after toggles and an export while off. Final run, median ms off vs on: default card 4.90 vs 4.95, Diorama 6.35 vs 9.15 (30.6 % faster); earlier runs 5.8 vs 6.5 and 8.15 vs 8.6 (default), 6.3 vs 7.1 and 7.75 vs 9.25 (Diorama). Programs 31 before and after, none new; the shader diff is empty (the working view reuses the Clean capture programs). Gate code committed in 0f93b40.
 
-**NFR-125 · Cuts use existing result parts** — *In progress* (owner: realistic-cutting job) · deduced
+**NFR-125 · Cuts use existing result parts** — *Met* (owner: none) · deduced
+- Note: Checked 18 Dec: The literal Check 'no diff under render/**' is not true for the combined commit (those three files changed, from the ladder switch and render defaults, not from a cut feature). laser.ts also hangs a laser object on the result outside the five parts; the renderer ignores it.
 
 - New cut features come out only as the cut result parts the renderer already draws (rings, slits, creases, flaps, meta); no renderer or shader change.
 - Source: Deduced from realistic-cutting brief Ownership and rules: The piece shader is at its compile cap.
 - Check: No diff under render/\*\* from the cutting job.
+- Evidence: The combined commit 0f93b40 touches no render/shaders/** file (git show --stat), and every cut feature leaves the cut module as rings, slits, creases, flaps and meta (CutResult, build/types.ts:75-86; holes.ts creases and slits, laser.ts meta kerfMm and registrationMm, burned.ts meta charWidthMm). The only render/ edits in that commit are ladder-read and default conversions (Renderer.ts:972 u_skill, imperfections.ts:60, capture/plan.ts), not new cut features.
 - Missing: Not committed.
 
-**NFR-126 · Realistic cutting cost limit** — *In progress* (owner: realistic-cutting job) · deduced
+**NFR-126 · Realistic cutting cost limit** — *Partly met* (owner: build order: scissors calibration pass after W6 (lead decision 9.1 item 1)) · deduced
+- Note: Checked 18 Dec: The gate uses the best of 7 runs, not the median. The 8 and 12 mm lettering timings (17-34 ms) are only in the scissors job's timing.txt (not in repo).
 
 - Realistic cutting costs at most +30 % median cut time compared with before (tree, ornament, a photo subject and the lettering 'MERRY XMAS' at 8-20 mm cap height), and lettering stays interactive.
 - Source: Deduced from realistic-cutting brief rules Performance: Cutting runs on every edit of a piece or letter.
 - Check: lastCutTimings before/after table in the hand-over.
+- Evidence: Gate G16 re-run on HEAD (gates.test.ts:806): scissors on a 170 mm tree takes 37.3 / 34.9 / 36.7 ms at ladder 0.05 / 0.75 / 1 against the 1.3x limits of 65 / 118 / 118 ms (old 50 / 91 / 91), photo snowflake 'Cut out' 31.0 and 39.1 ms against 32.6 and 49.3, hole card 39.3 and 43.7 ms against 40.2 and 54.5, and 'MERRY XMAS' at 20 mm 31.7 / 30.3 / 55.7 ms for all letters against a 120 ms budget. Missing: no before/after for the ornament, and lettering has only the absolute 120 ms budget; the plan stage takes 24.7-29.9 ms against a 4 ms target and the per-hole grids 0.39-0.59 ms against 0.2 ms (G16 passes 11 of 16); the gate is opt-in (CUT_GATES=1), not in the default suite.
 - Missing: Not committed.
 
 **NFR-127 · Skill-wave performance** — *Designed* (owner: build order: L1-L3, UI design) · deduced
@@ -8234,6 +8382,14 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from U033 (18 Dec); workspace brief (never cost frame rate); workspace design §6, gates G4, G7: Scraps must never cost frame rate.
 - Check: G4 incremental = full; G7 budgets including 0 frames over 5 s idle.
 - Evidence: build plan (design notes, not in repo) L6. Missing: Not built.
+
+**NFR-142 · Use Sonnet by default for agent work** — *Standing rule* · user
+
+- Work run by the session and by workflow agents uses Sonnet by default, to save tokens. A costlier model is named only for a stage that already failed on Sonnet or for the hardest judgement call, with a one-line reason in the launch text; redundant critic stages are skipped when the lead verifies the result anyway.
+- Source: U054, 18 Dec.
+- Check: Each workflow launch names no model unless it gives the reason; commit trailers name the model that did the work.
+- Evidence: Followed since 18 Dec: the session and the workflows launched after it inherit Sonnet 5.5; the build order's "How to run a wave" repeats the rule.
+- Note: Jobs already running on a costlier model when the rule was given were left to finish.
 
 ### Superseded in NFR
 
@@ -8700,3 +8856,36 @@ Carried by: NFR-016.
 
 Carried by: UI-70, UI-73.
 
+### U054 · 18 Dec 2026, afternoon (time not recorded) · typed
+
+> Let's use sonnet more to save on tokens
+
+Carried by: NFR-142.
+
+### U055 · 18 Dec 2026, evening (time not recorded) · sent while work was running
+
+> You should also make a simplified UI option so it's not so overwhelming with all the configuration options to start with
+
+Carried by: entries being added with the Simple interface design (UI-76 onward).
+
+### U056 · 18 Dec 2026, evening (time not recorded) · sent while work was running
+
+> I also want to be able to group layers
+
+Carried by: entries being added with the layer-group design (DOC-212 onward).
+
+### U057 · 18 Dec 2026, evening (time not recorded) · sent while work was running
+
+> I want to be able to adjust width and height of selected options. you need to add sques along the sides of the selection rectangle
+>
+> The zooming with mouse wheel is also behaving a bit weird.
+>
+> Also the tape needs better ripping. dukt tape for example rips mostly cleanly along x and y axis because of the internal threads, but a few of them can often end up poking out. those internal threads also add more texture to that tape
+
+Carried by: DOC-207 to DOC-211 (side handles), UI-75 (wheel zoom), GLU-118 to GLU-120 (duct tape), REF-49.
+
+### U058 · 18 Dec 2026, evening (time not recorded) · sent while work was running
+
+> the hot glue doesn't look quite right
+
+Carried by: GLU-121, REF-49.
