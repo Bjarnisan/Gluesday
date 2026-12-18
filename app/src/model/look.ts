@@ -1,5 +1,6 @@
 import type { Layer, LookOverrides, PieceLook, Project, ProjectStyle } from './types';
 import { getStyle } from './styles';
+import { applyPieceDefaults, followsPieceDefaults } from './pieceDefaults';
 
 function mergeLook(base: PieceLook, o: LookOverrides | undefined): PieceLook {
   if (!o) return base;
@@ -19,11 +20,24 @@ function stripUndef<T extends object>(o: T | undefined): Partial<T> {
   return out;
 }
 
-/** Effective look of a layer: style defaults -> style per-kind defaults -> layer overrides. */
-export function resolveLook(project: Pick<Project, 'styleId'>, layer: Pick<Layer, 'kind' | 'look' | 'seed'>, style?: ProjectStyle): PieceLook {
+/** The slice of a Project that decides a piece's look (callers pass the whole project so every field flows). */
+export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults'>;
+
+/**
+ * Effective look of a layer. THE ORDER OF THE STEPS (one place; a later step wins; the maker mixer adds its step
+ * between 3 and 4):
+ *   1. the style's look
+ *   2. the style's per-kind look (lookByKind)
+ *   3. the project's piece defaults (skill, glue type), for kinds image, text and shape only
+ *   4. the layer's own overrides (layer.look)
+ * then the seed rule. Lettering takes a font suggestion between 3 and 4 in the builder and in the panel
+ * (fonts/common.ts withDefaults, ui/panels/layerOps.ts effectiveLook), never over a field step 3 set.
+ */
+export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed'>, style?: ProjectStyle): PieceLook {
   const s = style ?? getStyle(project.styleId);
-  let look = mergeLook(s.look, s.lookByKind?.[layer.kind]);
-  look = mergeLook(look, layer.look);
+  let look = mergeLook(s.look, s.lookByKind?.[layer.kind]); // 1, 2
+  if (followsPieceDefaults(layer.kind)) look = applyPieceDefaults(look, project.pieceDefaults); // 3
+  look = mergeLook(look, layer.look); // 4
   // Seed: style seed is a placeholder; a layer without explicit cut seed uses its own seed.
   if (layer.look.cut?.seed === undefined) look = { ...look, cut: { ...look.cut, seed: layer.seed } };
   return look;

@@ -48,6 +48,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the cutting mat compares and copies ladder with ladder
   'ui/ai/CuttingMat.tsx': /Math\.abs\(m\.skill - s\.cut\.skill\)/,
   'ui/ai/mat/place.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // the piece defaults only show, compare and store ladder values (the style's own skill for display; skip a no-op)
+  'model/pieceDefaults.ts': /(\?\? s\.look\.cut\.skill;|d\.skill !== look\.cut\.skill)/,
 };
 
 describe('look.cut.skill read sites (ladder -> research)', () => {

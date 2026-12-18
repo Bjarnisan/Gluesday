@@ -1,0 +1,7502 @@
+{
+ "cutglue|image|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|image|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|image|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|image|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.06
+  }
+ },
+ "cutglue|image|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|text|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|text|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|text|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|text|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.06
+  }
+ },
+ "cutglue|text|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|shape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|shape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|shape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|shape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.06
+  }
+ },
+ "cutglue|shape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|tape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|tape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|tape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|tape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.06
+  }
+ },
+ "cutglue|tape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|glue|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|glue|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|glue|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "cutglue|glue|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.06
+  }
+ },
+ "cutglue|glue|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "diorama|image|none": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|image|cut.skill": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.9,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|image|glue.type": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|image|glue.amount+mess": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.05
+  }
+ },
+ "diorama|image|paper.wrinkle": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|text|none": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|text|cut.skill": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.9,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|text|glue.type": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|text|glue.amount+mess": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.05
+  }
+ },
+ "diorama|text|paper.wrinkle": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|shape|none": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|shape|cut.skill": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.9,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|shape|glue.type": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|shape|glue.amount+mess": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.05
+  }
+ },
+ "diorama|shape|paper.wrinkle": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|tape|none": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|tape|cut.skill": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.9,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|tape|glue.type": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|tape|glue.amount+mess": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.05
+  }
+ },
+ "diorama|tape|paper.wrinkle": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|glue|none": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|glue|cut.skill": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.9,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|glue|glue.type": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "diorama|glue|glue.amount+mess": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.05
+  }
+ },
+ "diorama|glue|paper.wrinkle": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.63,
+   "marginMm": 0.8,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.08,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.05
+  }
+ },
+ "cartoon|image|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.03,
+   "aging": 0.05
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|image|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.03,
+   "aging": 0.05
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|image|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.03,
+   "aging": 0.05
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|image|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.03,
+   "aging": 0.05
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.05
+  }
+ },
+ "cartoon|image|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.05
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|text|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|text|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|text|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|text|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.05
+  }
+ },
+ "cartoon|text|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|shape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|shape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|shape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|shape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.05
+  }
+ },
+ "cartoon|shape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|tape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|tape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|tape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|tape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.05
+  }
+ },
+ "cartoon|tape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|glue|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|glue|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|glue|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "cartoon|glue|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.05,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.05
+  }
+ },
+ "cartoon|glue|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0.4,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.15,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.05
+  }
+ },
+ "kindergarten|image|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|image|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|image|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|image|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|image|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|text|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|text|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|text|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|text|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|text|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|shape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.75,
+   "mess": 0.6,
+   "lift": 0.3
+  }
+ },
+ "kindergarten|shape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.75,
+   "mess": 0.6,
+   "lift": 0.3
+  }
+ },
+ "kindergarten|shape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.75,
+   "mess": 0.6,
+   "lift": 0.3
+  }
+ },
+ "kindergarten|shape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.3
+  }
+ },
+ "kindergarten|shape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.75,
+   "mess": 0.6,
+   "lift": 0.3
+  }
+ },
+ "kindergarten|tape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|tape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|tape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|tape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|tape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|glue|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|glue|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|glue|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|glue|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.28,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.4
+  }
+ },
+ "kindergarten|glue|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.25,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.5,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.9,
+   "mess": 0.75,
+   "lift": 0.4
+  }
+ },
+ "zine|image|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "tape-corners",
+   "amount": 0.6,
+   "mess": 0.3,
+   "lift": 0.3
+  }
+ },
+ "zine|image|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "tape-corners",
+   "amount": 0.6,
+   "mess": 0.3,
+   "lift": 0.3
+  }
+ },
+ "zine|image|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0.3,
+   "lift": 0.3
+  }
+ },
+ "zine|image|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "tape-corners",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.3
+  }
+ },
+ "zine|image|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.7,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "tape-corners",
+   "amount": 0.6,
+   "mess": 0.3,
+   "lift": 0.3
+  }
+ },
+ "zine|text|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "newspaper",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.7,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "zine|text|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "newspaper",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.7,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "zine|text|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "newspaper",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.7,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "zine|text|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "newspaper",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.25
+  }
+ },
+ "zine|text|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "newspaper",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.7,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.7,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "zine|shape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "halftone",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.6,
+   "mess": 0.25,
+   "lift": 0.3
+  }
+ },
+ "zine|shape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "halftone",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.6,
+   "mess": 0.25,
+   "lift": 0.3
+  }
+ },
+ "zine|shape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "halftone",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0.25,
+   "lift": 0.3
+  }
+ },
+ "zine|shape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "halftone",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.3
+  }
+ },
+ "zine|shape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "halftone",
+   "halftoneLpi": 65,
+   "wrinkle": 0.7,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.6,
+   "mess": 0.25,
+   "lift": 0.3
+  }
+ },
+ "zine|tape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "tape-corners",
+   "amount": 0.6,
+   "mess": 0.3,
+   "lift": 0.3
+  }
+ },
+ "zine|tape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "tape-corners",
+   "amount": 0.6,
+   "mess": 0.3,
+   "lift": 0.3
+  }
+ },
+ "zine|tape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0.3,
+   "lift": 0.3
+  }
+ },
+ "zine|tape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "tape-corners",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.3
+  }
+ },
+ "zine|tape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.7,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "tape-corners",
+   "amount": 0.6,
+   "mess": 0.3,
+   "lift": 0.3
+  }
+ },
+ "zine|glue|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "tape-corners",
+   "amount": 0.6,
+   "mess": 0.3,
+   "lift": 0.3
+  }
+ },
+ "zine|glue|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "tape-corners",
+   "amount": 0.6,
+   "mess": 0.3,
+   "lift": 0.3
+  }
+ },
+ "zine|glue|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0.3,
+   "lift": 0.3
+  }
+ },
+ "zine|glue|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.15,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "tape-corners",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.3
+  }
+ },
+ "zine|glue|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.4,
+   "marginMm": 1.2,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "magazine",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 65,
+   "wrinkle": 0.7,
+   "aging": 0.1
+  },
+  "glue": {
+   "type": "tape-corners",
+   "amount": 0.6,
+   "mess": 0.3,
+   "lift": 0.3
+  }
+ },
+ "scrapbook|image|none": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|image|cut.skill": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.9,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|image|glue.type": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|image|glue.amount+mess": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|image|paper.wrinkle": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|text|none": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|text|cut.skill": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.9,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|text|glue.type": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|text|glue.amount+mess": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|text|paper.wrinkle": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|shape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.6,
+   "marginMm": 0,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.5,
+   "mess": 0,
+   "lift": 0.1
+  }
+ },
+ "scrapbook|shape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.5,
+   "mess": 0,
+   "lift": 0.1
+  }
+ },
+ "scrapbook|shape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.6,
+   "marginMm": 0,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0,
+   "lift": 0.1
+  }
+ },
+ "scrapbook|shape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.6,
+   "marginMm": 0,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.1
+  }
+ },
+ "scrapbook|shape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.6,
+   "marginMm": 0,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "foam-pads",
+   "amount": 0.5,
+   "mess": 0,
+   "lift": 0.1
+  }
+ },
+ "scrapbook|tape|none": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|tape|cut.skill": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.9,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|tape|glue.type": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|tape|glue.amount+mess": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|tape|paper.wrinkle": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|glue|none": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|glue|cut.skill": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.9,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|glue|glue.type": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|glue|glue.amount+mess": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.08,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.25
+  }
+ },
+ "scrapbook|glue|paper.wrinkle": {
+  "cut": {
+   "tool": "deckle",
+   "skill": 0.55,
+   "marginMm": 3,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0.1,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "matte-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.45
+  },
+  "glue": {
+   "type": "rubber-cement",
+   "amount": 0.6,
+   "mess": 0.2,
+   "lift": 0.25
+  }
+ },
+ "victorian|image|none": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|image|cut.skill": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.9,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|image|glue.type": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|image|glue.amount+mess": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.08
+  }
+ },
+ "victorian|image|paper.wrinkle": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|text|none": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|text|cut.skill": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.9,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|text|glue.type": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|text|glue.amount+mess": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.08
+  }
+ },
+ "victorian|text|paper.wrinkle": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|shape|none": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|shape|cut.skill": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.9,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|shape|glue.type": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|shape|glue.amount+mess": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.08
+  }
+ },
+ "victorian|shape|paper.wrinkle": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|tape|none": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|tape|cut.skill": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.9,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|tape|glue.type": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|tape|glue.amount+mess": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.08
+  }
+ },
+ "victorian|tape|paper.wrinkle": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|glue|none": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|glue|cut.skill": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.9,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|glue|glue.type": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "victorian|glue|glue.amount+mess": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.08
+  }
+ },
+ "victorian|glue|paper.wrinkle": {
+  "cut": {
+   "tool": "laser",
+   "skill": 0.75,
+   "marginMm": 1.4,
+   "marginFill": "white",
+   "fillHoles": true,
+   "roughness": 0,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "glossy-photo",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.25
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.5,
+   "mess": 0.08,
+   "lift": 0.08
+  }
+ },
+ "rustic|image|none": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|image|cut.skill": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.9,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|image|glue.type": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|image|glue.amount+mess": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.3
+  }
+ },
+ "rustic|image|paper.wrinkle": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|text|none": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|text|cut.skill": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.9,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|text|glue.type": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|text|glue.amount+mess": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.3
+  }
+ },
+ "rustic|text|paper.wrinkle": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|shape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.485,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.2,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.1,
+   "aging": 0.35
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|shape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.2,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.1,
+   "aging": 0.35
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|shape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.485,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.2,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.1,
+   "aging": 0.35
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|shape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.485,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.2,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.1,
+   "aging": 0.35
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.3
+  }
+ },
+ "rustic|shape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.485,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.2,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.35
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|tape|none": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|tape|cut.skill": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.9,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|tape|glue.type": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|tape|glue.amount+mess": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.3
+  }
+ },
+ "rustic|tape|paper.wrinkle": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|glue|none": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|glue|cut.skill": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.9,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|glue|glue.type": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "rustic|glue|glue.amount+mess": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.15,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.3
+  }
+ },
+ "rustic|glue|paper.wrinkle": {
+  "cut": {
+   "tool": "burned",
+   "skill": 0.425,
+   "marginMm": 4,
+   "marginFill": "source",
+   "fillHoles": true,
+   "roughness": 0.3,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "parchment",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.5
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0.15,
+   "lift": 0.3
+  }
+ },
+ "matisse|image|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|image|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|image|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|image|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.15
+  }
+ },
+ "matisse|image|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|text|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|text|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|text|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|text|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.15
+  }
+ },
+ "matisse|text|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|shape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|shape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|shape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|shape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.15
+  }
+ },
+ "matisse|shape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|tape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|tape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|tape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|tape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.15
+  }
+ },
+ "matisse|tape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|glue|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|glue|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|glue|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "matisse|glue|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.15
+  }
+ },
+ "matisse|glue|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.65,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.05,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "watercolor",
+   "tint": null,
+   "printMode": "auto",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0.12
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.4,
+   "mess": 0,
+   "lift": 0.15
+  }
+ },
+ "silhouette|image|none": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|image|cut.skill": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|image|glue.type": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|image|glue.amount+mess": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.03
+  }
+ },
+ "silhouette|image|paper.wrinkle": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|text|none": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|text|cut.skill": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|text|glue.type": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|text|glue.amount+mess": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.03
+  }
+ },
+ "silhouette|text|paper.wrinkle": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|shape|none": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|shape|cut.skill": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|shape|glue.type": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|shape|glue.amount+mess": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.03
+  }
+ },
+ "silhouette|shape|paper.wrinkle": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|tape|none": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|tape|cut.skill": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|tape|glue.type": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|tape|glue.amount+mess": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.03
+  }
+ },
+ "silhouette|tape|paper.wrinkle": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|glue|none": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|glue|cut.skill": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|glue|glue.type": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "silhouette|glue|glue.amount+mess": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.02,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.03
+  }
+ },
+ "silhouette|glue|paper.wrinkle": {
+  "cut": {
+   "tool": "knife",
+   "skill": 0.72,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": false,
+   "roughness": 0.02,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "construction",
+   "tint": "#141312",
+   "printMode": "silhouette",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.6,
+   "mess": 0,
+   "lift": 0.03
+  }
+ },
+ "tissue|image|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|image|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|image|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|image|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.02
+  }
+ },
+ "tissue|image|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|text|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|text|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|text|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|text|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.02
+  }
+ },
+ "tissue|text|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|shape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|shape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|shape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|shape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.02
+  }
+ },
+ "tissue|shape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|tape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|tape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|tape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|tape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.02
+  }
+ },
+ "tissue|tape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|glue|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|glue|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|glue|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "tissue|glue|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.35,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.02
+  }
+ },
+ "tissue|glue|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.475,
+   "marginMm": 0,
+   "marginFill": "paper",
+   "fillHoles": "auto",
+   "roughness": 0.25,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "tissue",
+   "tint": "#f7f3ec",
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "pva",
+   "amount": 0.9,
+   "mess": 0.15,
+   "lift": 0.02
+  }
+ },
+ "no-such-style|image|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|image|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|image|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|image|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|image|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|text|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|text|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|text|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|text|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|text|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|shape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|shape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|shape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|shape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|shape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 0,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "cardstock",
+   "tint": null,
+   "printMode": "none",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|tape|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|tape|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|tape|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|tape|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|tape|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|glue|none": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|glue|cut.skill": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.9,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|glue|glue.type": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "hot-glue",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|glue|glue.amount+mess": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.06,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.3,
+   "mess": 0.8,
+   "lift": 0.06
+  }
+ },
+ "no-such-style|glue|paper.wrinkle": {
+  "cut": {
+   "tool": "scissors",
+   "skill": 0.5,
+   "marginMm": 1,
+   "marginFill": "source",
+   "fillHoles": "auto",
+   "roughness": 0.12,
+   "seed": 4242
+  },
+  "paper": {
+   "type": "printer",
+   "tint": null,
+   "printMode": "inkjet",
+   "halftoneLpi": 85,
+   "wrinkle": 0.7,
+   "aging": 0
+  },
+  "glue": {
+   "type": "glue-stick",
+   "amount": 0.5,
+   "mess": 0.05,
+   "lift": 0.06
+  }
+ }
+}
