@@ -91,7 +91,8 @@ const shot = async (name) => {
 };
 
 for (const theme of themes) {
-  await page.goto(`${BENCH}?theme=${theme}`, { waitUntil: 'load' });
+  // level=all: the full interface (the references panel, library and Open dialog show every control in the screenshots)
+  await page.goto(`${BENCH}?theme=${theme}&level=all`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__projectIO, null, { timeout: 30000 });
   await page.evaluate(() => window.__projectIO.store.useStore.getState().setUi({ theme: new URLSearchParams(location.search).get('theme') }));
   await page.waitForTimeout(800);

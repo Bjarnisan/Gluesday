@@ -50,7 +50,8 @@ const page = ctx.pages()[0] ?? (await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 try {
-  await page.goto(`${base}/?mat=edit`, { waitUntil: 'load', timeout: 180000 });
+  // level=all: the full Properties panel (the Cut section's chips and the skill stops), whatever the first-run default is
+  await page.goto(`${base}/?mat=edit&level=all`, { waitUntil: 'load', timeout: 180000 });
   await page.waitForFunction(() => window.__ai?.store && window.__ai.store.getState().project.layers.length > 0, null, { timeout: 120000 });
   await page.evaluate(() => {
     const st = window.__ai.store.getState();

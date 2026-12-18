@@ -82,7 +82,8 @@ async function boot(attempt = 0) {
 }
 
 async function bootOnce() {
-  await page.goto(BASE + (BASE.includes('?') ? '&' : '?') + 'engine=1', { waitUntil: 'load' });
+  // level=all: the full interface (the Open dialog and the references panel), whatever the first-run default is
+  await page.goto(BASE + (BASE.includes('?') ? '&' : '?') + 'engine=1&level=all', { waitUntil: 'load' });
   await page.waitForFunction(() => !!document.querySelector('.app'), null, { timeout: 90000 });
   // The app's own module instances (installed by useProjectLifecycle in dev builds).
   await page.waitForFunction(() => !!window.__projectIO, null, { timeout: 90000 });

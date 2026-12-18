@@ -4,6 +4,8 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Switch } from './Switch';
 import { Switch as FromIndex } from './index';
+import { chipPolygon, strHash } from './paperGeometry';
+import { readSrc } from '../level/__tests__/nodeFs';
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
 const noop = () => {};
@@ -50,6 +52,37 @@ describe('kit Switch', () => {
     expect(s).toContain('pk-switch-sm');
     expect(s).toContain('x-extra');
     expect(html(<Switch label="Render" checked onChange={noop} />)).toContain('pk-switch-md');
+  });
+
+  it('size lg (the Simple / All settings switch): its own class, still a button, label and name intact', () => {
+    const s = html(<Switch label="All settings" ariaLabel="All settings" keyShortcut="M" size="lg" checked={false} onChange={noop} />);
+    expect(s).toContain('pk-switch-lg');
+    expect(s).not.toContain('pk-switch-md');
+    expect(s).not.toContain('pk-switch-sm');
+    expect(s).toContain('role="switch"');
+    expect(s).toContain('aria-checked="false"');
+    expect(s).toContain('aria-keyshortcuts="M"');
+    expect(s).toContain('<span class="pk-switch-label">All settings</span>');
+    // the hand-cut tab is seeded from the label: chipPolygon(strHash('switch:All settings'), 1.4)
+    expect(s).toContain(`--switch-clip:${chipPolygon(strHash('switch:All settings'), 1.4)}`);
+    expect(html(<Switch label="All settings" size="lg" checked onChange={noop} />)).toContain('is-on');
+  });
+
+  it('size lg is 44 px high with 14 px text and a 44 x 24 slot (switch.css)', async () => {
+    const css = await readSrc('ui/kit/switch.css');
+    const block = /\.pk-switch-lg\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/min-height:\s*44px/);
+    expect(block).toMatch(/font-size:\s*14px/);
+    expect(block).toMatch(/--sw-w:\s*44px/);
+    expect(block).toMatch(/--sw-h:\s*24px/);
+  });
+
+  it('label in name: an accessible name equal to the visible label is allowed, and one that extends it starts with it', () => {
+    const same = html(<Switch label="All settings" ariaLabel="All settings" checked onChange={noop} />);
+    expect(/aria-label="([^"]*)"/.exec(same)?.[1]).toBe('All settings');
+    expect(/<span class="pk-switch-label">([^<]*)<\/span>/.exec(same)?.[1]).toBe('All settings');
+    // without ariaLabel the visible label is the whole name (no aria-label attribute at all)
+    expect(html(<Switch label="All settings" checked onChange={noop} />)).not.toContain('aria-label=');
   });
 
   it('the paper tab shape is deterministic per label', () => {

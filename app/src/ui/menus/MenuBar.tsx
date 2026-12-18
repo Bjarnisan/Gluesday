@@ -1,7 +1,8 @@
 /**
  * Top menu bar (File / Edit / Style / AI / View / Help): a strip of paper across the top with the
  * cut-out logo, handwritten menu labels that open notepad drop-downs, the editable project name
- * (name tag + unsaved marker) and quick buttons. Also installs the Ctrl accelerators.
+ * (name tag + unsaved marker), the "All settings" switch (Simple / All settings) and quick buttons. Also installs the Ctrl
+ * accelerators.
  * OWNER: UI theme agent.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -15,6 +16,8 @@ import { NotepadMenu, type MenuItem } from './NotepadMenu';
 import { useMenuUi } from './menuStore';
 import * as A from './actions';
 import { AiStatusDialog } from '../dialogs/AiStatusDialog';
+import { useInterfaceLevel } from '../level/useInterfaceLevel';
+import { LevelSwitch } from '../level/LevelSwitch';
 import './menus.css';
 
 /** Top menus; `code` is the Alt+letter mnemonic (by key position, so it works on any layout). */
@@ -38,6 +41,7 @@ function useMenuItems(id: string): MenuItem[] {
   const themeId = useStore((s) => s.ui.theme);
   const cutLines = useStore((s) => s.ui.showCutLines);
   const renderOn = useStore((s) => s.ui.renderOn);
+  const { level } = useInterfaceLevel();
   switch (id) {
     case 'file':
       return [
@@ -107,6 +111,8 @@ function useMenuItems(id: string): MenuItem[] {
       return [
         A.renderViewMenuItem(renderOn),
         { id: 'cutlines', label: 'Show cut lines', checked: cutLines, action: A.toggleCutLines },
+        // Simple / All settings: the menu's door to the switch in this bar (checked follows it, accelerator M)
+        A.levelMenuItem(level),
         { id: 'sep', label: '', separator: true },
         { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: A.zoomFit },
         { id: 'zin', label: 'Zoom in', icon: 'zoom-in', accel: 'Ctrl++', action: () => A.zoomBy(1.25) },
@@ -380,6 +386,8 @@ export function MenuBar() {
       <div className="pk-menubar-spacer" />
       <ProjectName />
       <div className="pk-quick">
+        {/* Simple / All settings: always on screen, never squeezed (the card name gives way first) */}
+        <LevelSwitch />
         <IconButton icon="undo" label="Undo (Ctrl+Z)" size="sm" onClick={A.undo} disabled={!canUndo} />
         <IconButton icon="redo" label="Redo (Ctrl+Y)" size="sm" onClick={A.redo} disabled={!canRedo} />
         <IconButton icon="save" label="Save (Ctrl+S)" size="sm" onClick={() => void A.save()} />

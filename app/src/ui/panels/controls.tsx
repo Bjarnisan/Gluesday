@@ -2,8 +2,13 @@
  * Small composite controls for the panels, built only from kit components.
  * OWNER: panels/viewport agent.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Field, Panel, TextInput } from '../kit';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Button, Field, Panel, TextInput, textOf } from '../kit';
+import { LevelScope } from '../level/LevelScope';
+import type { SectionLevel } from '../level/levels';
+import { MoreSettings } from '../level/MoreSettings';
+import { useScopeInfo } from '../level/scopeContext';
+import { resetNote } from '../level/wording';
 
 /** Label that marks a value overridden on this layer (vs. following the project style). */
 export function OvrLabel(props: { text: ReactNode; overridden?: boolean; onReset?: () => void; hint?: string }) {
@@ -146,8 +151,7 @@ export function storedCollapse(key: string): boolean | null {
   }
 }
 
-/** A properties section: kit Panel with an optional "Reset to style" action. */
-export function Section(props: {
+export interface SectionProps {
   title: ReactNode;
   children: ReactNode;
   onReset?: () => void;
@@ -162,7 +166,45 @@ export function Section(props: {
   resetLabel?: string;
   /** Start folded (e.g. a low-impact section on flat styles). A caret the user clicked is remembered and wins. */
   defaultCollapsed?: boolean;
-}) {
+  /**
+   * Simple / All settings (docs/SIMPLE_INTERFACE.md): `simple` is shown at both levels, `all` is not shown in Simple at all.
+   * ROLLOUT-OPTIONAL: while surfaces are swept this may be missing; the section then hides nothing and is noted once (level/warn.ts).
+   */
+  level?: SectionLevel;
+  /** What the "more" chip counts, as a plural ('settings' default, 'tools', 'options'). */
+  noun?: string;
+  /** A short plain list under the chip's count (dialogs). */
+  contains?: string;
+  /** One quiet line under a closed chip (where a hidden default shapes the result). */
+  recap?: string;
+  /** `auto` (default) draws the chip at the foot of the body, `manual` leaves it to the caller (`<MoreSettings/>`), `none` has no chip. */
+  chip?: 'auto' | 'manual' | 'none';
+  /** The section differs from the style where only the section (not each field) is known to: "(differs from the style)". */
+  sectionChanged?: boolean;
+}
+
+/**
+ * A properties section: kit Panel with an optional "Reset to style" action, inside a LevelScope (level/): with no `level` the
+ * scope is inert and the markup is exactly what it was before the level kit (sectionBaseline.test.tsx).
+ */
+export function Section(props: SectionProps) {
+  return (
+    <LevelScope
+      id={props.id ?? textOf(props.title)}
+      title={textOf(props.title)}
+      level={props.level}
+      noun={props.noun}
+      contains={props.contains}
+      recap={props.recap}
+      chip={props.chip === 'none' ? 'none' : 'manual'}
+      sectionChanged={props.sectionChanged}
+    >
+      <SectionFrame {...props} />
+    </LevelScope>
+  );
+}
+
+function SectionFrame(props: SectionProps) {
   const key = `pp-collapsed:${props.id ?? String(props.title)}`;
   const [collapsed, setCollapsed] = useState(() => storedCollapse(key) ?? !!props.defaultCollapsed);
   // the same section stays mounted when the style (or piece) changes what it should start as: follow it while the user
@@ -178,31 +220,51 @@ export function Section(props: {
       /* ignore */
     }
   };
-  const title = props.collapsible ? (
-    <button type="button" className="pp-sec-toggle" onClick={toggle} aria-expanded={!collapsed}>
-      <span className={`pp-caret ${collapsed ? 'is-collapsed' : ''}`} aria-hidden>
-        ▾
-      </span>
-      {props.title}
-    </button>
-  ) : (
-    props.title
-  );
+  // the level kit (inert, and so all of this a no-op, for a section with no declared level)
+  const scope = useScopeInfo();
+  const declared = !!scope && !scope.inert;
+  const chipOnly = declared && scope.chipOnly; // Simple: this section is its header plus the chip, no caret
+  const hiddenChanged = declared ? scope.summary.hiddenChanged : 0;
+  const note = resetNote(hiddenChanged);
+  const resetHint = props.resetHint ?? 'Forget the changes made on this piece and follow the project style again';
+  const resetLabel = props.resetLabel ?? '↺ Reset to style';
+  const title =
+    props.collapsible && !chipOnly ? (
+      <button type="button" className="pp-sec-toggle" onClick={toggle} aria-expanded={!collapsed}>
+        <span className={`pp-caret ${collapsed ? 'is-collapsed' : ''}`} aria-hidden>
+          ▾
+        </span>
+        {props.title}
+      </button>
+    ) : (
+      props.title
+    );
+  const body = collapsed ? null : props.children;
+  // a collapsed section mounts no children, so it shows no chip; the body and the chip keep their own slots so the chip
+  // appearing never remounts the controls
+  const chip = declared && !collapsed && (props.chip ?? 'auto') === 'auto' ? <MoreSettings /> : null;
   return (
     <Panel
       title={title}
       seed={props.id}
       tone={props.tone}
-      className={`pp-section ${props.className ?? ''} ${collapsed ? 'is-collapsed' : ''}`}
+      className={`pp-section ${props.className ?? ''} ${collapsed ? 'is-collapsed' : ''}${declared && scope.frameHidden ? ' lv-frame-hidden' : ''}`}
       actions={
         props.onReset && !collapsed ? (
-          <Button size="sm" variant="plain" disabled={!props.canReset} onClick={props.onReset} title={props.resetHint ?? 'Forget the changes made on this piece and follow the project style again'}>
-            {props.resetLabel ?? '↺ Reset to style'}
+          <Button size="sm" variant="plain" disabled={!props.canReset} onClick={props.onReset} title={note ? `${resetHint} ${note}` : resetHint} seed={note ? resetLabel : undefined}>
+            {note ? (
+              <>
+                {resetLabel}
+                <span className="lv-sr-only"> {note}</span>
+              </>
+            ) : (
+              resetLabel
+            )}
           </Button>
         ) : undefined
       }
     >
-      {collapsed ? null : props.children}
+      {declared ? [<Fragment key="lv-body">{body}</Fragment>, <Fragment key="lv-chip">{chip}</Fragment>] : body}
     </Panel>
   );
 }
