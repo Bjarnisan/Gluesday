@@ -136,7 +136,8 @@ export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number
     paper,
     elevationMm: src.elevationMm,
     rings,
-    seed: src.seed,
+    // the renderer's paper texture offset: a property of the sheet, kept when the piece is re-cut
+    seed: src.paperSeed ?? src.seed,
     version,
   };
 }
@@ -653,6 +654,7 @@ function whiteFor(paper: PaperType): [number, number, number] {
 function contentVersion(src: PieceSource, cut: CutResult, w: number, h: number, ox: number, oy: number, pad: number, albedo: Uint8ClampedArray, glue: Uint8ClampedArray | null): string {
   let hh = 0x811c9dc5 | 0;
   const words: number[] = [w, h, ox, oy, pad, src.seed | 0];
+  if (src.paperSeed !== undefined) words.push(src.paperSeed | 0);
   const str = src.key + JSON.stringify(src.look) + src.elevationMm;
   for (let i = 0; i < str.length; i++) words.push(str.charCodeAt(i));
   const q = (v: number) => Math.round(v * 64) | 0;

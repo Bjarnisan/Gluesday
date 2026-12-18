@@ -13,10 +13,14 @@ import type {
 } from './types';
 import { canvasFromPreset } from './units';
 import { getStyle } from './styles';
+import { LEGACY_STYLE_LIGHTING } from './sceneData';
+import { restyleScene, type SceneState } from './scene';
 import { newId, randomSeed } from '../util/random';
 
+/** Classic single lamp, deliberately WITHOUT a rig (a style's lighting may bring one). */
 export const DEFAULT_LIGHTING: Lighting = { azimuthDeg: 120, elevationDeg: 50, intensity: 1, ambient: 0.4, warmth: 0.1, softness: 0.6 };
-export const DEFAULT_FINISH: Finish = { mode: 'photo', vignette: 0.25, grain: 0.15, showSurface: false };
+/** paperTexture 1 = calibrated on real paper; handling 0.35 = light handling marks (old files load with 0, see project/zip.ts). */
+export const DEFAULT_FINISH: Finish = { mode: 'photo', vignette: 0.25, grain: 0.15, showSurface: false, paperTexture: 1, handling: 0.35 };
 
 /** project.json `format` id written by Gluesday (files from before the rename say 'xmascard'; both are read). */
 export const PROJECT_FORMAT = 'gluesday' as const;
@@ -44,7 +48,8 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
     styleId: style.id,
     canvas: canvasFromPreset(opts.presetId ?? '5x7-portrait', opts.dpi ?? 300),
     background,
-    lighting: { ...DEFAULT_LIGHTING, ...style.lighting },
+    // deep copy: the style's rig must never be shared (immer would freeze the STYLES data)
+    lighting: structuredClone({ ...DEFAULT_LIGHTING, ...style.lighting }),
     finish: { ...DEFAULT_FINISH, ...style.finish },
     layers: [],
     assets: {},
@@ -91,18 +96,39 @@ export function styleBackground(current: Background, styleId: string): Backgroun
 }
 
 /**
- * Applies a project style: swaps styleId and adopts the style's background/lighting/finish.
+ * A style's own render environment (the Render tab): its lighting with rig, its camera / paper
+ * finish and its table. Fresh deep copies.
+ */
+export function styleScene(styleId: string): SceneState {
+  const s = getStyle(styleId);
+  return {
+    lighting: structuredClone({ ...DEFAULT_LIGHTING, ...s.lighting }),
+    finish: { ...DEFAULT_FINISH, ...s.finish },
+    surface: s.background.surface ?? 'wood',
+  };
+}
+
+/** The scene of project `p` (what the Render tab edits). */
+export function projectScene(p: Pick<Project, 'lighting' | 'finish' | 'background'>): SceneState {
+  return { lighting: p.lighting, finish: p.finish, surface: p.background.surface };
+}
+
+/**
+ * Applies a project style: swaps styleId and adopts the style's card. The render environment
+ * follows section by section (model/scene restyleScene): lights / room / mood / camera / paper that
+ * still equal the old style's follow the new style, sections set by hand (or by a preset) are kept.
  * Layer overrides are kept; everything else follows the new style automatically.
  */
 export function applyStyle(p: Project, styleId: string): Project {
   const style = getStyle(styleId);
   const background = styleBackground(p.background, style.id);
+  const scene = restyleScene(projectScene(p), styleScene(p.styleId), styleScene(style.id), LEGACY_STYLE_LIGHTING[p.styleId]);
   return {
     ...p,
     styleId: style.id,
-    background,
-    lighting: { ...p.lighting, ...style.lighting },
-    finish: { ...p.finish, ...style.finish },
+    background: { ...background, surface: scene.surface },
+    lighting: scene.lighting,
+    finish: scene.finish,
     updatedAt: Date.now(),
   };
 }

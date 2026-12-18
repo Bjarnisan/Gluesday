@@ -99,6 +99,8 @@ export interface WireSource {
   elevationMm: number;
   marginMm?: number;
   seed: number;
+  paperSeed?: number;
+  grainAngle?: number;
 }
 
 /** BuiltPiece without the objects the main thread re-attaches (look, paper) and with packed rings. */

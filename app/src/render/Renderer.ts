@@ -13,19 +13,23 @@
  * The accumulation colour is sRGB-ENCODED, premultiplied (RGBA16F when available, values may exceed 1
  * at specular highlights); attachment 1 is the height (mm above the table) premultiplied by coverage.
  */
-import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, RenderLayer } from './contracts';
+import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, RenderLayer, RigGpu } from './contracts';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, SurfaceKind } from '../model/types';
 import { getPaperSurface, getPaperType } from '../model/papers';
-import { PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
-import { ambientColor, computeLight, effectiveLighting, lightColor, lightNorm } from './light';
+import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
+import { TRANSMIT_MIN_T, ambientColor, computeLight, effectiveLighting, lightNorm } from './light';
 import { HEIGHT_FS, PIECE_FS, PIECE_VS } from './shaders/piece';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
 import { TABLE_FS, TABLE_VS } from './shaders/surface';
-import { BAKE_FS, CRUMPLE_BAKE_FS, FINISH_FS, FULLSCREEN_VS, PRESENT_FS, PRESENT_VS } from './shaders/finish';
-import { PieceCache, bakeCrumpleTexture, bakePaperTexture, createNoiseTexture } from './resources';
+import { BAKE_FS, CRUMPLE_BAKE_FS, FINISH_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VS } from './shaders/finish';
+import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
+import { WEAR_BAKE_FS } from './shaders/imperfections';
+import { imperfections, scratchGlint, setImperfections, type ImperfUniforms } from './imperfections';
 import { glueCockleFactor } from '../glue/glueMap';
+import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
+import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 
 /** Every program the renderer uses: [name, vertex, fragment]. Biggest first (warmUp starts them in this order). */
 export const RENDER_PROGRAMS: readonly [string, string, string][] = [
@@ -36,7 +40,12 @@ export const RENDER_PROGRAMS: readonly [string, string, string][] = [
   ['render-shadow', SHADOW_VS, SHADOW_FS],
   ['render-height', PIECE_VS, HEIGHT_FS],
   ['render-paper-bake', FULLSCREEN_VS, BAKE_FS],
+  ['render-paper2-bake', FULLSCREEN_VS, PAPER2_BAKE_FS],
+  ['render-wear-bake', FULLSCREEN_VS, WEAR_BAKE_FS],
   ['render-crumple-bake', FULLSCREEN_VS, CRUMPLE_BAKE_FS],
+  // the room environment (render/environment.ts): small, last
+  ['render-env-bake', FULLSCREEN_VS, ENV_BAKE_FS],
+  ['render-env-filter', FULLSCREEN_VS, ENV_FILTER_FS],
 ];
 const PROG: Record<string, [string, string, string]> = Object.fromEntries(RENDER_PROGRAMS.map((p) => [p[0], p]));
 
@@ -103,6 +112,21 @@ const LIFT_MM = 3.0;
 /** Largest diffusion radius (mm) of what is seen through a translucent paper. */
 const FROST_MAX_MM = 3.5;
 
+/**
+ * Light transport inside a sheet (papers.ts PaperSurface.sss; LIGHTS): transmittance at the sheet's
+ * thickness (KM: S*X ~ thickness), the dye exponent of kmT, and whether it shows what is below it
+ * (T >= TRANSMIT_MIN_T: tissue, vellum, newspaper, parchment; thin office / magazine / wrapping stay
+ * opaque) and blurs it (T >= 0.25).
+ */
+function sheetOptics(paper: PaperType, pp: PaperParams, print: Exclude<PrintModeId, 'auto'>) {
+  const s = Renderer.debugFlags.noSss ? { T: 0, ellMm: 0, wrap: 0, edgeGlow: 0 } : getPaperSurface(paper.id).sss;
+  const thick = pp.thicknessMm ?? paper.thicknessMm;
+  const T = s.T > 0 ? 1 / (1 + (1 / s.T - 1) * (thick / paper.thicknessMm)) : 0;
+  const dyed = print === 'none' || print === 'posterize' || print === 'silhouette';
+  const pKM = Math.min(12, 0.6 + 0.45 * (1 / Math.max(T, 0.02) - 1));
+  return { T, p: dyed ? Math.min(2.5, pKM) : pKM, dyed, transmit: T >= TRANSMIT_MIN_T, blur: T >= 0.25, ellMm: s.ellMm, wrap: s.wrap, edgeGlow: s.edgeGlow };
+}
+
 export function resolvePrintMode(pp: PaperParams, paper: PaperType): Exclude<PrintModeId, 'auto'> {
   const m = pp.printMode === 'auto' ? paper.defaultPrint : pp.printMode;
   return m === 'auto' ? 'inkjet' : m;
@@ -117,13 +141,21 @@ export function renderRect(project: Project): [number, number, number, number] {
 }
 
 export class Renderer {
+  /** Debug switches (harness): noSss = sheet optics off (T, diffusion, wrap, edge glow 0) for classic-parity checks. */
+  static debugFlags = { noSss: false };
   readonly kit: GLKit;
   private cache: PieceCache;
   private noise: WebGLTexture;
   /** Baked paper micro-structure (lazily: its program compiles during warmUp or on first use). */
   private paperTexture: WebGLTexture | null = null;
+  /** Baked paper formation (flocs, mottle, coating peel; same lifecycle as paperTexture). */
+  private paperTexture2: WebGLTexture | null = null;
   /** Baked tileable crumple crease network (same lifecycle as paperTexture). */
   private crumpleTexture: WebGLTexture | null = null;
+  /** Baked tileable wear texture: dust / lint, micro-scratches, dents (same lifecycle as paperTexture). */
+  private wearTexture: WebGLTexture | null = null;
+  /** Per-piece handling-mark uniforms (BuiltPiece objects are replaced on rebuild: never stale). */
+  private impCache = new WeakMap<BuiltPiece, { k: string; u: ImperfUniforms }>();
   /** Pending warmUp() (null: never started). */
   private warming: Promise<void> | null = null;
   private warmDone = false;
@@ -144,12 +176,17 @@ export class Renderer {
   private clip: [number, number, number, number] = [1, 1, 0, 8];
   /** Enables a scissor to the card rect for glue passes when the table is shown (set per frame). */
   private cardScissor: () => void = () => {};
+  /** The room around the card: baked radiance map + SH ambient (ENVIRONMENT; re-baked only when its content changes). */
+  readonly env: EnvironmentMaps;
+  /** This frame's room map and floor for setLight (null: classic / 'plain', a dummy is bound). */
+  private envFrame: { tex: WebGLTexture; floor: readonly number[] } | null = null;
 
   constructor(kit: GLKit, private glue: GluePassApi) {
     this.kit = kit;
     this.cache = new PieceCache(kit);
     this.noise = createNoiseTexture(kit);
     this.floatTargets = kit.colorBufferFloat;
+    this.env = new EnvironmentMaps(kit, (n) => this.prog(n));
   }
 
   // ------------------------------------------------------------------ programs
@@ -171,6 +208,8 @@ export class Renderer {
         () => {
           times[n] = Math.round(performance.now() - t0);
           if (n === 'render-paper-bake') this.paper();
+          if (n === 'render-paper2-bake') this.paper2();
+          if (n === 'render-wear-bake') this.wear();
           if (n === 'render-crumple-bake') this.crumple();
         },
         (e: unknown) => console.error(`[renderer] ${e instanceof Error ? e.message.split('\n')[0] : e}`, e),
@@ -243,9 +282,19 @@ export class Renderer {
     return this.paperTexture;
   }
 
+  private paper2(): WebGLTexture {
+    if (!this.paperTexture2) this.paperTexture2 = bakeFormationTexture(this.kit, this.noise);
+    return this.paperTexture2;
+  }
+
   private crumple(): WebGLTexture {
     if (!this.crumpleTexture) this.crumpleTexture = bakeCrumpleTexture(this.kit, this.noise);
     return this.crumpleTexture;
+  }
+
+  private wear(): WebGLTexture {
+    if (!this.wearTexture) this.wearTexture = bakeWearTexture(this.kit, this.noise);
+    return this.wearTexture;
   }
 
   // ------------------------------------------------------------------ targets
@@ -423,10 +472,16 @@ export class Renderer {
     this.bg = null;
     gl.deleteTexture(this.noise);
     if (this.paperTexture) gl.deleteTexture(this.paperTexture);
+    if (this.paperTexture2) gl.deleteTexture(this.paperTexture2);
     if (this.crumpleTexture) gl.deleteTexture(this.crumpleTexture);
+    if (this.wearTexture) gl.deleteTexture(this.wearTexture);
     this.paperTexture = null;
+    this.paperTexture2 = null;
     this.crumpleTexture = null;
+    this.wearTexture = null;
     this.lastResult = null;
+    this.env.dispose();
+    this.envFrame = null;
     this.glue.dispose();
   }
 
@@ -451,7 +506,7 @@ export class Renderer {
   }
 
   private setLight(p: Program, li: LightInfo, cam: [number, number, number]): void {
-    const amb = this.ambient;
+    const amb = li.ambientColor ?? this.ambient;
     p.f('u_L', li.dir[0], li.dir[1], li.dir[2])
       .f('u_Lcol', li.color[0], li.color[1], li.color[2])
       .f('u_Acol', amb[0], amb[1], amb[2])
@@ -460,6 +515,42 @@ export class Renderer {
       .f('u_soft', li.softness)
       .f('u_lnorm', lightNorm(li))
       .f('u_cam', cam[0], cam[1], cam[2]);
+    if (li.rig) this.setRig(p, li.rig);
+    // the room environment (shaders/environment.ts): ALWAYS bind a sampler (a dummy when off). The
+    // texture tap is per paper (setPaper), off for everything else
+    const r = li.rig;
+    const e = r && r.envOn > 0.5 ? this.envFrame : null;
+    const fl = e?.floor ?? [0, 0, 0];
+    p.tex('u_envTex', e ? e.tex : this.cache.dummyTex())
+      .f('u_envFloor', fl[0], fl[1], fl[2])
+      .f('u_envOn', e ? 1 : 0)
+      .mat3('u_envM', r ? r.envM : [1, 0, 0, 0, 1, 0, 0, 0, 1])
+      .f('u_shRefl', e && r ? r.shRefl : 0)
+      .f('u_envTap', 0);
+  }
+
+  /** The light rig (shaders/rig.ts RIG): lights, ambient SH, photographer, room flags. */
+  private setRig(p: Program, r: RigGpu): void {
+    p.i('u_nL', r.n)
+      .f4v('u_lPos', r.pos)
+      .f4v('u_lCol', r.col)
+      .f4v('u_lFall', r.fall)
+      .f4v('u_lShp', r.shape)
+      .f3v('u_sh', r.sh)
+      .f('u_occ', r.occ[0], r.occ[1], r.occ[2], r.occ[3])
+      .f('u_roomWin', r.roomWin)
+      .f('u_envGain', r.envGain);
+  }
+
+  /** Shadow slots (key + at most one fill) for the table's card shadow. */
+  private setShadowSlots(p: Program, r: RigGpu): void {
+    p.i('u_nS', r.shadow.n).f4v('u_sPos', r.shadow.pos).f4v('u_sPar', r.shadow.par).f3v('u_sTint', r.shadow.tint);
+  }
+
+  /** Shadow slot k of the rig into the piece shadow program's single slot (one draw per slot). */
+  private setShadowSlot(p: Program, r: RigGpu, k: number): void {
+    const s = r.shadow;
+    p.f4v('u_sPos', s.pos.subarray(4 * k, 4 * k + 4)).f4v('u_sPar', s.par.subarray(4 * k, 4 * k + 4)).f3v('u_sTint', s.tint.subarray(3 * k, 3 * k + 3));
   }
 
   private setPaper(
@@ -469,22 +560,47 @@ export class Renderer {
     cut: { tool: CutToolId | 'clean'; skill: number; roughness: number },
     base: [number, number, number],
     print: Exclude<PrintModeId, 'auto'>,
+    tex: { strength: number; grain: [number, number] },
   ): void {
     const surf = getPaperSurface(paper.id);
     const fs = paper.fiberScaleMm;
+    // paper-texture strength: albedo amplitudes follow it, relief (lighting, not dye) at 70 %;
+    // gloss mottle and coating peel are physical and unscaled
+    const ts = clamp(tex.strength, 0, 2);
+    const rs = 1 + (ts - 1) * 0.7;
+    const hT = surf.bump[0] * fs * (0.5 + paper.roughness) * rs;
+    const hF = surf.bump[1] * fs * (0.2 + 0.5 * paper.fiberStrength) * rs;
+    const hK = surf.bump[2] * fs * rs;
+    const hC = surf.bump[3] * fs * rs;
+    const pat = surf.pattern;
     const gloss = pp.gloss ?? paper.gloss;
     const core = hexToRgb(paper.coreColor);
     const back = hexToRgb(paper.backColor);
     // laminated foil is a slightly hazy mirror (rolled film), not optically flat
     const specRough = clamp(0.03 + (1 - gloss) * 0.8 + paper.roughness * 0.15, (paper.metallic ?? 0) > 0.5 ? 0.09 : 0.03, 1);
-    p.f('u_base', base[0], base[1], base[2])
+    // average tone of the textured sheet (papers.ts PaperSurface.tone), with the texture strength
+    const tone = 1 + ((surf.tone ?? 1) - 1) * ts;
+    // sheet optics: the diffuse light sees relief finer than ~2 pi ell smoothed by the lateral light
+    // diffusion inside the sheet (MTF per texture band; wavelengths in fibre-scale units)
+    const so = sheetOptics(paper, pp, print);
+    // (floored at 0.5: the relief of light sheets must survive a soft, high key: critic paper-B)
+    const mtf = (lam: number) => (so.ellMm > 0 ? Math.max(0.5, 1 / (1 + ((2 * Math.PI * so.ellMm) / (lam * fs)) ** 2)) : 1);
+    // pale fibre hairs in a near-black sheet: half the contrast (real black stock is a fine felt, not
+    // light scratches: critic paper-I)
+    const baseLum = 0.2126 * base[0] ** 2.2 + 0.7152 * base[1] ** 2.2 + 0.0722 * base[2] ** 2.2;
+    const hairK = 0.5 + 0.5 * Math.min(1, Math.max(0, (baseLum - 0.01) / 0.09));
+    p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
       .f('u_coreC', core[0], core[1], core[2])
       .f('u_backC', back[0], back[1], back[2])
       .f('u_thick', pp.thicknessMm ?? paper.thicknessMm)
       .f('u_gloss', gloss)
       .f('u_rough', specRough)
       .f('u_fibScale', fs)
-      .f('u_transl', paper.translucency)
+      .f('u_Tw', so.T)
+      .f('u_dyeP', so.p)
+      .f('u_sssMm', so.ellMm)
+      .f('u_sssWrap', so.wrap)
+      .f('u_edgeGlow', so.edgeGlow)
       .f('u_showThr', pp.showThrough ?? paper.showThrough)
       .f('u_inkAbs', paper.inkAbsorption)
       .f('u_tearFiber', paper.tearFiberMm)
@@ -493,9 +609,18 @@ export class Renderer {
       .f('u_stiff', paper.stiffness)
       .f('u_metal', paper.metallic ?? 0)
       .f('u_sparkle', paper.sparkle ?? 0)
-      .f('u_surfH', surf.bump[0] * fs * (0.5 + paper.roughness), surf.bump[1] * fs * (0.2 + 0.5 * paper.fiberStrength), surf.bump[2] * fs, surf.bump[3] * fs)
-      .f('u_surfA', surf.albedo[0], surf.albedo[1] * (0.4 + paper.fiberStrength), surf.albedo[2], surf.albedo[3])
-      .f('u_fibTint', surf.fibreTint[0], surf.fibreTint[1], surf.fibreTint[2])
+      // reflections from the room map (glossy photo, magazine, wrapping, foil, glitter); only acts when u_envOn
+      .f('u_envTap', gloss >= 0.3 || (paper.metallic ?? 0) > 0 || (paper.sparkle ?? 0) > 0 ? 1 : 0)
+      .f('u_surfH', hT, hF, hK, hC)
+      .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
+      .f('u_surfA', surf.albedo[0] * ts, surf.albedo[1] * ts, surf.albedo[2] * ts, surf.albedo[3] * ts)
+      .f('u_surfA2', surf.toothAlbedo * ts, surf.whiteFormation * ts, surf.glossMottle, surf.peel)
+      .f('u_formMm', surf.formMm)
+      .f('u_grainV', tex.grain[0], tex.grain[1])
+      .f('u_pattern', pat ? PATTERN_ID[pat.kind] : 0, pat?.pitchMm ?? 1, (pat?.slope ?? 0) * rs)
+      .f('u_patShape', ...(pat ? PATTERN_SHAPE[pat.kind].shape : PATTERN_SHAPE.laid.shape))
+      .f('u_patWarp', ...(pat ? PATTERN_SHAPE[pat.kind].warp : PATTERN_SHAPE.laid.warp))
+      .f('u_fibTint', surf.fibreTint[0] * hairK, surf.fibreTint[1] * hairK, surf.fibreTint[2] * hairK)
       .f('u_fleckTint', surf.fleckTint[0], surf.fleckTint[1], surf.fleckTint[2])
       .f('u_crinkle', surf.crinkle)
       .i('u_backPrint', surf.backPrint)
@@ -515,9 +640,7 @@ export class Renderer {
     const W = project.canvas.widthPx;
     const H = project.canvas.heightPx;
     const pxPerMm = project.canvas.dpi / 25.4;
-    const light = computeLight(project);
     const showTable = project.finish.showSurface;
-    const cam = cameraFor(project);
     const cw = reg.cx1 - reg.cx0;
     const ch = reg.cy1 - reg.cy0;
     const view: Mat3 = mat3Mul(mat3Mul(mat3Translate(-1, -1), mat3Scale(2 / cw, 2 / ch)), mat3Translate(-reg.cx0, -reg.cy0));
@@ -525,13 +648,33 @@ export class Renderer {
     const bgp = project.background;
     const cardPaper = getPaperType(bgp.paper.type);
     const cardThick = bgp.paper.thicknessMm ?? cardPaper.thicknessMm;
-    const warmth = effectiveLighting(project).warmth;
-    const amb = ambientColor(warmth);
-    this.ambient = amb;
-    const lz = light.intensity * light.dir[2];
-    const tint: [number, number, number] = [0, 1, 2].map((i) => (light.color[i] * lz) / Math.max(1e-3, amb[i] * light.ambient + light.color[i] * lz)) as [number, number, number];
+    // the light rig (classic projects: the exact 1-light equivalent of the old lamp)
+    let light = computeLight(project, { cardThickMm: cardThick });
+    // the room around the card (a rig in a baked room): its lights are painted into the map, its SH is
+    // the ambient. The bake (binds its own program / framebuffer) re-runs only when what shows changes:
+    // never per view or export tile
+    this.envFrame = null;
+    const r0 = light.rig!;
+    const roomDef = !r0.classic && r0.envId !== 'plain' ? project.lighting.rig : undefined;
+    if (roomDef) {
+      const C = [W / 2 / pxPerMm, H / 2 / pxPerMm, cardThick];
+      const scan = project.finish.mode === 'scan';
+      this.env.update(r0.envId, lampsFromRig(r0, C), r0.envYawRad, scan ? 0 : roomDef.fairyLights, roomDef.fairyPalette, project.finish.mode === 'photo' && roomDef.photographer);
+      const cardC = hexToRgb(bgp.paper.tint ?? cardPaper.baseColor);
+      const cardBase = input.backgroundImage ? cardC : hexToRgb(bgp.color);
+      const floor = cardFloor(r0, cardBase.map((v) => Math.pow(v, 2.2)));
+      light = computeLight(project, { cardThickMm: cardThick, env: this.env.ambient(r0.envId, r0.envYawRad, floor) });
+      const tex = this.env.texture();
+      if (tex) this.envFrame = { tex, floor: light.rig!.envOn > 0.5 ? floor : [0, 0, 0] };
+    }
+    const rig = light.rig!;
+    // a flatbed's line sensor looks straight down everywhere (orthographic); otherwise the camera above the card
+    const cam: [number, number, number] = rig.orthoCamera ? [W / 2 / pxPerMm, H / 2 / pxPerMm, 1e5] : cameraFor(project);
+    this.ambient = light.ambientColor ?? ambientColor(effectiveLighting(project).warmth);
     // one-off bakes (they bind their own program / framebuffer): before any pass state is set up
     this.paper();
+    this.paper2();
+    this.wear();
     this.crumple();
 
     gl.disable(gl.DEPTH_TEST);
@@ -571,9 +714,9 @@ export class Renderer {
         .f('u_pxPerMm', pxPerMm)
         .f('u_scale', scale)
         .f('u_cardH', cardThick + 1.2)
-        .f('u_shadowStr', clamp(style.shadowStrength, 0, 2) * 0.85)
-        .f('u_tint', tint[0], tint[1], tint[2]);
+        .f('u_shadowStr', clamp(style.shadowStrength, 0, 2) * 0.85);
       this.setLight(tp, light, cam);
+      this.setShadowSlots(tp, rig);
       kit.drawQuad();
     }
 
@@ -600,14 +743,18 @@ export class Renderer {
       cp.use()
         .tex('u_noise', this.noise)
         .tex('u_paperTex', this.paper())
+        .tex('u_paperTex2', this.paper2())
         .tex('u_crumple', this.crumple())
+        .tex('u_wearTex', this.wear())
         .tex('u_albedo', img ? img.tex : dummy)
         .tex('u_fields', dummy)
         .tex('u_glue', dummy)
         .tex('u_below', dummy)
         .tex('u_hread', dummy)
         .f('u_card', 1)
-        .f('u_frost', 0)
+        .f('u_transmit', 0)
+        .f('u_glueT', 0)
+        .f('u_legacyTr', 0)
         .f('u_hasGlue', 0)
         .f('u_wet', 0)
         .f('u_targetSize', reg.w, reg.h)
@@ -631,7 +778,25 @@ export class Renderer {
         .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
       this.setLight(cp, light, cam);
       const base = img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc;
-      this.setPaper(cp, cardPaper, bgp.paper, { tool: edge, skill: 0.7, roughness: 0.2 }, base, print);
+      // the card's machine direction runs along its long side
+      this.setPaper(cp, cardPaper, bgp.paper, { tool: edge, skill: 0.7, roughness: 0.2 }, base, print, {
+        strength: project.finish.paperTexture ?? 1,
+        grain: W >= H ? [1, 0] : [0, 1],
+      });
+      const cardImp = imperfections({
+        handling: project.finish.handling ?? 0,
+        paper: cardPaper,
+        paperParams: bgp.paper,
+        skill: 0.7,
+        glueAmount: 1,
+        print,
+        kind: 'card',
+        sheetKey: project.id,
+        pieceKey: `${project.id}:card`,
+        sizeMm: [W / pxPerMm, H / pxPerMm],
+        scan: project.finish.mode === 'scan',
+      });
+      setImperfections(cp, cardImp, scratchGlint(cardImp, [1, 0, 0, 1], light.dir));
       kit.drawQuad();
     }
     this.copyHeight(f, null);
@@ -694,7 +859,7 @@ export class Renderer {
       }
       if (!rl.built) continue;
       for (const piece of rl.built.pieces) {
-        this.drawPiece(ctx, f, reg, rl, piece, shadowProg, pieceProg, light, cam, cardThick, tint, restore);
+        this.drawPiece(ctx, f, reg, rl, piece, shadowProg, pieceProg, light, cam, cardThick, restore);
       }
     }
 
@@ -705,10 +870,7 @@ export class Renderer {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     const fp = this.prog('render-finish');
     const mode = project.finish.mode === 'photo' ? 2 : project.finish.mode === 'scan' ? 1 : 0;
-    const lc = lightColor(warmth);
-    const wbK = mode === 2 ? 0.6 : 0;
-    const wb = lc.map((c) => Math.pow(c, -wbK));
-    const wl = 0.2126 * wb[0] + 0.7152 * wb[1] + 0.0722 * wb[2];
+    const wb = rig.finishWb;
     let maxH = cardThick;
     for (const rl of input.layers) if (rl.built) for (const p of rl.built.pieces) maxH = Math.max(maxH, cardThick + rl.baseHeightMm + rl.elevationMm + p.elevationMm + p.paper.thicknessMm);
     fp.use()
@@ -722,12 +884,43 @@ export class Renderer {
       .f('u_tileOrigin', reg.tileX, reg.tileY)
       .f('u_fullSize', reg.fullW, reg.fullH)
       .f('u_lampDir', light.dir[0], light.dir[1])
-      .f('u_wb', wb[0] / wl, wb[1] / wl, wb[2] / wl)
+      .f('u_wb', wb[0], wb[1], wb[2])
+      .f('u_wbS', rig.finishWbS[0], rig.finishWbS[1], rig.finishWbS[2])
+      .f('u_lampFalloff', rig.lampFalloff)
       .f('u_maxH', maxH)
       .f('u_pxPerMm', pxPerMm)
       .f('u_seed', Math.floor(hash01(project.id, 'grain') * 65535));
     kit.drawQuad();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /**
+   * Handling-mark uniforms of a piece (render/imperfections.ts), cached per BuiltPiece. Projects
+   * without finish.handling (saved before it existed) render pristine: `?? 0`.
+   */
+  private pieceImperf(project: Project, rl: RenderLayer, piece: BuiltPiece, print: Exclude<PrintModeId, 'auto'>, mmPerTex: number): ImperfUniforms {
+    const handling = project.finish.handling ?? 0;
+    const scan = project.finish.mode === 'scan';
+    const key = `${handling}|${scan}|${print}|${mmPerTex.toFixed(5)}|${rl.layer.id}`;
+    const hit = this.impCache.get(piece);
+    if (hit && hit.k === key) return hit.u;
+    const { look } = piece;
+    const g = look.glue;
+    const u = imperfections({
+      handling,
+      paper: piece.paper,
+      paperParams: look.paper,
+      skill: look.cut.skill,
+      glueAmount: g.type === 'none' || g.type === 'foam-pads' || g.type === 'tape-corners' ? 0 : g.amount,
+      print,
+      kind: rl.layer.kind,
+      sheetKey: rl.layer.id,
+      pieceKey: `${piece.seed}:${piece.key}`,
+      sizeMm: [(piece.width - 2 * piece.pad) * mmPerTex, (piece.height - 2 * piece.pad) * mmPerTex],
+      scan,
+    });
+    this.impCache.set(piece, { k: key, u });
+    return u;
   }
 
   private drawPiece(
@@ -741,7 +934,6 @@ export class Renderer {
     light: LightInfo,
     cam: [number, number, number],
     cardThick: number,
-    tint: [number, number, number],
     restore: () => void,
   ): void {
     const kit = this.kit;
@@ -776,22 +968,45 @@ export class Renderer {
     const pad = Math.max(0, Math.min(piece.pad, Math.floor(Math.min(piece.width, piece.height) / 2) - 1));
     const bx0 = pad, by0 = pad, bx1 = piece.width - pad, by1 = piece.height - pad;
 
-    // 2. shadow
-    const L = light.dir;
-    const dirX = L[0] / Math.max(L[2], 0.12);
-    const dirY = L[1] / Math.max(L[2], 0.12);
+    // sheet optics of this piece (transmittance, dye exponent, see-through) and how much its glue
+    // soaked in (a wet film makes the sheet clearer)
+    const print = resolvePrintMode(look.paper, paper);
+    // a colour-filled shape in silhouette print on dyed-through paper is cut from paper of its fill
+    // colour (a red snowflake stays red, like silhouette lettering: fonts/common silhouetteLook),
+    // unless the layer picks a paper tint itself; a picture-filled one is plain paper of the sheet's
+    // colour, and on white stock "silhouette" stays the unprinted sheet (critic regress-F2)
+    const lay = rl.layer;
+    const fillTint = print === 'silhouette' && paper.dyedThrough && !lay.look.paper?.tint && lay.kind === 'shape' && lay.fill.kind === 'color' ? lay.fill.color : null;
+    const base = hexToRgb(fillTint ?? look.paper.tint ?? paper.baseColor);
+    const so = sheetOptics(paper, look.paper, print);
+    const glueT = tex.glue ? (GLUE_TRANSLUCENCY[look.glue.type] ?? 0) * (0.6 + 0.4 * clamp(look.glue.amount, 0, 1)) * (0.3 + 0.7 * paper.inkAbsorption) : 0;
+
+    // 2. shadow (one per shadow slot; translucent casters let their filtered light through: casterT)
     const softMul = clamp(style.shadowSoftness, 0.1, 4);
     const maxDh = top + LIFT_MM;
-    const strength = clamp(style.shadowStrength, 0, 2) * (1 - paper.translucency * 0.6) * opacity;
+    const strength = clamp(style.shadowStrength, 0, 2) * opacity;
+    const rig = light.rig!;
     if (strength > 0.001) {
-      // shadow lands at p = q - dir*dh (away from the light); expand quad that way
-      const offC = [-dirX * maxDh * pxPerMm, -dirY * maxDh * pxPerMm];
-      const offT = [(rot[0] * offC[0] + rot[1] * offC[1]) / ps, (rot[2] * offC[0] + rot[3] * offC[1]) / ps];
-      const pen = ((0.12 + maxDh * 0.32 * softMul) * 1.4 + 0.12 + maxDh * 0.45) * pxPerMm / ps + 2;
-      const qx0 = Math.min(bx0, bx0 + offT[0]) - pen;
-      const qy0 = Math.min(by0, by0 + offT[1]) - pen;
-      const qx1 = Math.max(bx1, bx1 + offT[0]) + pen;
-      const qy1 = Math.max(by1, by1 + offT[1]) + pen;
+      // shadow of slot k lands at p = q - dir*dh (away from its light): its quad spans the bbox
+      // corners' offsets (finite lights fan out). Slot 0 also carries the AO ring; later slots do not.
+      const sh = rig.shadow;
+      const quad = (k: number): [number, number, number, number] => {
+        // (penumbra slope >= 0.32, the classic quad: a tighter quad clips the faint outer penumbra / AO)
+        const penK = Math.max(0.32, sh.par[4 * k]);
+        let ox0 = 0, oy0 = 0, ox1 = 0, oy1 = 0;
+        for (const [tx, ty] of [[bx0, by0], [bx1, by0], [bx0, by1], [bx1, by1]]) {
+          const [cx, cy] = mat3Apply(m, tx, ty);
+          const w = sh.pos[4 * k + 3];
+          const d = [sh.pos[4 * k] - (cx / pxPerMm) * w, sh.pos[4 * k + 1] - (cy / pxPerMm) * w, sh.pos[4 * k + 2]];
+          const dz = Math.max(d[2], 0.12 * Math.hypot(d[0], d[1], d[2]));
+          const offC = [(-d[0] / dz) * maxDh * pxPerMm, (-d[1] / dz) * maxDh * pxPerMm];
+          const offT = [(rot[0] * offC[0] + rot[1] * offC[1]) / ps, (rot[2] * offC[0] + rot[3] * offC[1]) / ps];
+          ox0 = Math.min(ox0, offT[0]); oy0 = Math.min(oy0, offT[1]); ox1 = Math.max(ox1, offT[0]); oy1 = Math.max(oy1, offT[1]);
+        }
+        const pen = ((0.12 + maxDh * penK * softMul) * 1.4 + (k === 0 ? 0.12 + maxDh * 0.45 : 0)) * pxPerMm / ps + 2;
+        return [bx0 + ox0 - pen, by0 + oy0 - pen, bx1 + ox1 + pen, by1 + oy1 + pen];
+      };
+      const [qx0, qy0, qx1, qy1] = quad(0);
       restore();
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.DST_COLOR, gl.ZERO);
@@ -810,16 +1025,29 @@ export class Renderer {
         .f('u_pxPerMm', pxPerMm)
         .f('u_casterH', top)
         .f('u_liftMm', LIFT_MM)
-        .f('u_L', L[0], L[1], L[2])
-        .f('u_soft', light.softness)
         .f('u_strength', strength)
         .f('u_softMul', softMul)
-        .f('u_tint', tint[0], tint[1], tint[2])
         .f('u_aoStrength', clamp(style.shadowStrength, 0, 2) * opacity)
+        .tex('u_albedo', tex.albedo)
+        .f('u_imgMap', 0, 0, 1 / piece.width, 1 / piece.height)
+        .f('u_Tw', so.T)
+        .f('u_dyeP', so.p)
+        .f('u_dyed', so.dyed ? 1 : 0)
+        .f('u_paperLin', Math.pow(base[0], 2.2), Math.pow(base[1], 2.2), Math.pow(base[2], 2.2))
+        .f('u_transmit', so.transmit ? 1 : 0)
+        .f('u_thick', thick)
         .f('u_covPad', tex.covPad)
         .f('u_maxLod', Math.max(0, Math.log2(Math.max(2, tex.covPad + pad)) - 1.1))
         .f('u_clip', this.clip[0], this.clip[1], this.clip[2]);
+      this.setShadowSlot(shadowProg, rig, 0);
       kit.drawQuad();
+      // the fill that casts a shadow: a second multiplicative pass (its own caster point, no 2nd AO)
+      for (let k = 1; k < rig.shadow.n; k++) {
+        const qk = quad(k);
+        shadowProg.f('u_aoStrength', 0).f('u_quadMin', qk[0], qk[1]).f('u_quadMax', qk[2], qk[3]);
+        this.setShadowSlot(shadowProg, rig, k);
+        kit.drawQuad();
+      }
     }
 
     // bbox of the piece in target px
@@ -835,29 +1063,30 @@ export class Renderer {
       clamp(Math.ceil((y1 - reg.cy0) * reg.scale) + 1 + grow, 0, reg.h),
     ];
 
-    // 3. paper. Translucent papers (tissue, vellum, thin printer paper...) show what is below them
-    // diffused by the sheet and filtered by its dye: they read a copy of the colour target.
-    // (printer paper at 0.12 keeps the cheap alpha path: the difference is invisible there)
-    const frost = paper.translucency >= 0.14;
-    if (frost) {
-      const b = tbox(Math.ceil(FROST_MAX_MM * pxPerMm * reg.scale) + 2);
+    // 3. paper. Transmitting sheets (tissue, vellum, newspaper, parchment: T >= 0.18) show what is
+    // below them, filtered by the sheet + print and (T >= 0.25) diffused: they read a copy of the
+    // colour target (one texel around the piece when unblurred)
+    const transmit = so.transmit;
+    if (transmit) {
+      const b = tbox(so.blur ? Math.ceil(FROST_MAX_MM * pxPerMm * reg.scale) + 2 : 2);
       if (b[2] > b[0] && b[3] > b[1]) this.copyColor(f, b);
     }
     const prog = pieceProg;
     restore();
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    const print = resolvePrintMode(look.paper, paper);
     const tool = look.cut.tool;
     const reachMm = (tool === 'torn' ? paper.tearFiberMm + 0.3 : 0) + 0.6;
     const r = reachMm / mmPerTex + 2;
-    const base = hexToRgb(look.paper.tint ?? paper.baseColor);
     const dummy = this.cache.dummyTex();
     prog
       .use()
-      .tex('u_below', frost ? this.colorRead(f).textures[0] : dummy)
+      .tex('u_below', transmit ? this.colorRead(f).textures[0] : dummy)
       .tex('u_hread', f.hread.textures[0])
-      .f('u_frost', frost ? 1 : 0)
+      .f('u_transmit', transmit ? 1 : 0)
+      .f('u_glueT', glueT)
+      // classic projects keep their old alpha see-through on papers that do not transmit
+      .f('u_legacyTr', rig.classic && !transmit ? paper.translucency : 0)
       .f('u_targetSize', reg.w, reg.h)
       .f('u_frostMax', FROST_MAX_MM)
       .f('u_card', 0)
@@ -866,7 +1095,9 @@ export class Renderer {
       .f('u_marginC', ...marginUniform(look.cut.marginFill, look.paper.tint ?? paper.baseColor, paper))
       .tex('u_noise', this.noise)
       .tex('u_paperTex', this.paper())
+      .tex('u_paperTex2', this.paper2())
       .tex('u_crumple', this.crumple())
+      .tex('u_wearTex', this.wear())
       .tex('u_albedo', tex.albedo)
       .tex('u_fields', tex.fields)
       .tex('u_glue', tex.glue ?? dummy)
@@ -887,7 +1118,16 @@ export class Renderer {
       .f('u_opacity', opacity)
       .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
     this.setLight(prog, light, cam);
-    this.setPaper(prog, paper, look.paper, look.cut, base, print);
+    // all pieces of a layer are cut from one sheet: they share its grain (machine direction, along or
+    // across the piece texture), with a tiny per-piece wobble. pmm lives in the piece's texel space,
+    // so the grain turns with the layer (the paper is cut first, then rotated when glued)
+    const ga = (hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(rl.layer.id, piece.key, 'gw') - 0.5) * 0.07;
+    this.setPaper(prog, paper, look.paper, look.cut, base, print, {
+      strength: project.finish.paperTexture ?? 1,
+      grain: [Math.cos(ga), Math.sin(ga)],
+    });
+    const imp = this.pieceImperf(project, rl, piece, print, mmPerTex);
+    setImperfections(prog, imp, scratchGlint(imp, rot, light.dir));
     kit.drawQuad();
 
     // 3b. its height (own single-attachment framebuffer on the height texture; same blend)

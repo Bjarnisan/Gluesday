@@ -10,6 +10,14 @@
  * ("not in manifest"), manifest entries whose file is missing are reported.
  * Links are relative, so the page works from file:// and when served by the backend.
  *
+ * Real versus rendered: every picture gets a badge from its manifest "capture" field (Real photo /
+ * Scan in solid stamps; Photo composite / Render / Digital illustration / AI generated / Screenshot
+ * in hatched, dashed pills; Unlabelled in grey when the field is missing), a "mood only" mark from
+ * "realism_use", a "disputed" mark from "capture_disputed", and "capture_note" on hover and in the
+ * caption. Filter buttons: All / Real photos & scans only / Renders & other / Calibration set (real
+ * and ground truth: the only pictures to calibrate realism on); ?show=real|other|calib|kind:<k>
+ * preselects one. Counts per category and per kind; the console lists labelled vs unlabelled.
+ *
  * Thumbnails: references/_thumbs/<category>__<file>.jpg (520 px wide, ~40 KB) are made with
  * Pillow from the backend's Python venv when it exists (incremental: only new/changed photos;
  * thumbnails of deleted photos are removed). The gallery page shows those instead of the multi-MB
@@ -258,8 +266,55 @@ function manifestEntries(json) {
   return [];
 }
 
+// ---------------------------------------------------------------------------
+// capture: real photo vs rendered (same kinds and synonyms as backend/references.py)
+// ---------------------------------------------------------------------------
+
+/** Known capture kinds, in legend order. `real` ones may be used to calibrate realism. */
+const CAPTURE = {
+  photo: { label: 'Real photo', real: true, hint: 'A real photograph of real paper' },
+  scan: { label: 'Scan', real: true, hint: 'A flatbed or copy-stand scan of a real object' },
+  'photo-composite': { label: 'Photo composite', hint: 'Real photos, but combined, heavily filtered or retouched: not a straight capture' },
+  render: { label: 'Render', hint: 'Computer-rendered (3D or the app itself), not a photo' },
+  'digital-illustration': { label: 'Digital illustration', hint: 'Drawn or designed on a computer, no physical paper' },
+  'ai-generated': { label: 'AI generated', hint: 'Made by an image generator, not a photo' },
+  screenshot: { label: 'Screenshot', hint: 'A screen capture of software' },
+};
+const CAPTURE_ALIASES = {
+  photograph: 'photo', 'real-photo': 'photo', camera: 'photo', scanned: 'scan', 'flatbed-scan': 'scan',
+  composite: 'photo-composite', photocomposite: 'photo-composite', 'photo-montage': 'photo-composite',
+  '3d-render': 'render', cgi: 'render', cg: 'render', rendered: 'render',
+  illustration: 'digital-illustration', digital: 'digital-illustration', 'digital-art': 'digital-illustration',
+  ai: 'ai-generated', 'ai-image': 'ai-generated', generated: 'ai-generated',
+  'screen-capture': 'screenshot', screengrab: 'screenshot',
+};
+const REALISM_ALIASES = { groundtruth: 'ground-truth', calibration: 'ground-truth', mood: 'mood-only' };
+const slugish = (v) => (typeof v === 'string' ? v.trim().toLowerCase().replace(/[\s_]+/g, '-') : '');
+const normCapture = (v) => CAPTURE_ALIASES[slugish(v)] ?? slugish(v);
+const normRealism = (v) => REALISM_ALIASES[slugish(v)] ?? slugish(v);
+/** capture_disputed: a reason string stays a string, anything else a boolean. */
+function normDisputed(v) {
+  if (typeof v === 'string') return /^(|false|no|0)$/i.test(v.trim()) ? false : v.trim();
+  return !!v;
+}
+/** 'real' (photo, scan) | 'other' (labelled, not a real capture) | 'none' (unlabelled) */
+const capGroup = (k) => (!k ? 'none' : CAPTURE[k]?.real ? 'real' : 'other');
+const capLabel = (k) => (!k ? 'Unlabelled' : CAPTURE[k]?.label ?? k.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()));
+/** Kind used for the badge colour (unknown labels share one neutral "other" colour). */
+const capClass = (k) => (!k ? 'none' : CAPTURE[k] ? k : 'unknown');
+/** The calibration set: real captures that are not marked mood only. */
+const isCalib = (im) => capGroup(im.capture) === 'real' && im.realismUse !== 'mood-only';
+
+function realismText(im) {
+  const g = capGroup(im.capture);
+  if (im.realismUse === 'mood-only') return 'Mood only: do not calibrate realism on this picture.';
+  if (im.realismUse === 'ground-truth')
+    return g === 'real' ? 'Ground truth: OK to calibrate realism on this picture.' : 'Ground truth for its own look only (it is not a real photo of paper).';
+  return g === 'real' ? 'Realism use not labelled.' : '';
+}
+
 function normEntry(e) {
-  if (typeof e === 'string') return { file: e };
+  if (typeof e === 'string') return normEntry({ file: e });
   if (!e || typeof e !== 'object') return null;
   let file = first(e, ['file', 'filename', 'local_file', 'localFile', 'path', 'local', 'name']);
   file = file.replace(/^.*[\\/]/, '');
@@ -275,6 +330,10 @@ function normEntry(e) {
     sourcePage: first(e, ['source_page', 'sourcePage', 'page_url', 'pageUrl', 'page', 'source', 'source_url', 'sourceUrl']),
     imageUrl: first(e, ['image_url', 'imageUrl', 'download_url', 'original_url', 'url']),
     tags: Array.isArray(e.tags) ? e.tags.map(str).filter(Boolean) : [],
+    capture: normCapture(e.capture),
+    realismUse: normRealism(e.realism_use ?? e.realismUse),
+    captureNote: str(e.capture_note ?? e.captureNote),
+    captureDisputed: normDisputed(e.capture_disputed ?? e.captureDisputed),
   };
 }
 
@@ -506,6 +565,59 @@ for (const c of categories) for (const im of c.images) {
 
 const tilt = (i) => ((((i * 53) % 9) - 4) * 0.4).toFixed(2);
 
+/** Capture counts of a list of images. */
+function capCounts(images) {
+  const n = { total: images.length, real: 0, other: 0, none: 0, calib: 0, mood: 0, disputed: 0, byKind: new Map() };
+  for (const im of images) {
+    n[capGroup(im.capture)]++;
+    if (isCalib(im)) n.calib++;
+    if (im.realismUse === 'mood-only') n.mood++;
+    if (im.captureDisputed) n.disputed++;
+    const k = im.capture || '';
+    n.byKind.set(k, (n.byKind.get(k) ?? 0) + 1);
+  }
+  return n;
+}
+/** Kinds in legend order (known kinds first, then unknown labels, then unlabelled). */
+function orderedKinds(byKind) {
+  const known = Object.keys(CAPTURE).filter((k) => byKind.has(k));
+  const unknown = [...byKind.keys()].filter((k) => k && !CAPTURE[k]).sort();
+  return [...known, ...unknown, ...(byKind.has('') ? [''] : [])];
+}
+
+/** The small badge for a kind (also used in legends; `n` adds a count). */
+function kindBadge(k, { n = null, tag = 'span', attrs = '', title = true } = {}) {
+  const g = capGroup(k);
+  const hint = !k ? 'No capture label in the manifest yet: treat as not verified real' : CAPTURE[k]?.hint ?? 'Labelled, but not a real photo or scan';
+  return `<${tag} class="cb g-${g} k-${capClass(k)}"${title ? ` title="${esc(hint)}"` : ''}${attrs}>${g === 'real' ? '<i aria-hidden="true">✓</i>' : ''}${esc(capLabel(k))}${n != null ? ` <b>${n}</b>` : ''}</${tag}>`;
+}
+
+/**
+ * Badge stack shown on a picture: kind + "mood only" + "disputed". Its hover tooltip (kind, realism
+ * use, capture note) is filled in by the page script from the caption on first hover, so the notes
+ * are stored once in the page (it lists 1000+ pictures).
+ */
+function badges(im) {
+  const k = im.capture;
+  const extra = [];
+  if (im.realismUse === 'mood-only') extra.push('<span class="cbx mood">mood only</span>');
+  if (im.captureDisputed) extra.push('<span class="cbx disp">disputed ?</span>');
+  const hint = CAPTURE[k] ? CAPTURE[k].hint : k ? 'Labelled, but not a real photo or scan' : 'No capture label in the manifest yet: not verified real';
+  return `<span class="badges" data-hint="${esc(hint)}">${kindBadge(k, { title: false })}${extra.join('')}</span>`;
+}
+
+/** Caption block with the capture note (open details in the lightbox). */
+function captureDetails(im) {
+  const rt = realismText(im);
+  if (!im.captureNote && !im.captureDisputed && !rt) return '';
+  const head = im.captureDisputed ? 'Disputed: how was this made?' : `Why “${capLabel(im.capture)}”?`;
+  const body = [];
+  if (rt) body.push(`<span class="rt">${esc(rt)}</span>`);
+  if (typeof im.captureDisputed === 'string') body.push(`<span>${esc(im.captureDisputed)}</span>`);
+  if (im.captureNote) body.push(`<span>${esc(im.captureNote)}</span>`);
+  return `<details class="capnote${im.captureDisputed ? ' is-disp' : ''}"><summary>${esc(head)}</summary>${body.join('')}</details>`;
+}
+
 function card(c, im, i, group = '') {
   const cap = [];
   if (group) cap.push(`<span class="grp">${esc(group)}</span>`);
@@ -518,11 +630,12 @@ function card(c, im, i, group = '') {
   if (credit.length) cap.push(`<span class="credit">${credit.join(' · ')}</span>`);
   const tags = im.tags?.length ? `<span class="tags">${im.tags.map((t) => `<i>${esc(t)}</i>`).join(' ')}</span>` : '';
   const flag = im.listed ? '' : '<span class="flag" title="This file has no manifest entry">not in manifest</span>';
-  const search = [im.title, im.description, im.author, im.license, im.file, c.title, ...(im.tags ?? [])].join(' ').toLowerCase();
-  return `<figure class="ref" style="--r:${tilt(i)}deg" data-search="${esc(search)}">
-  ${i % 4 === 0 ? '<span class="tape" aria-hidden="true"></span>' : ''}${flag}
+  const g = capGroup(im.capture);
+  // (the search box matches the figure's own text: title, caption, credit, tags, badges, capture note, file name)
+  return `<figure class="ref" style="--r:${tilt(i)}deg" data-g="${g}" data-k="${esc(im.capture || 'none')}"${isCalib(im) ? ' data-cal="1"' : ''}>
+  ${i % 4 === 0 ? '<span class="tape" aria-hidden="true"></span>' : ''}${flag}${badges(im)}
   <a class="img" href="${im.href}" data-full="${im.href}" data-title="${esc(im.title)}" data-cat="${esc(c.slug)}"><img src="${im.thumbHref ?? im.href}" alt="${esc(im.title)}" loading="lazy" decoding="async"${im.thumbHref ? ' data-fallback' : ''}></a>
-  <figcaption>${cap.join('')}${tags}<span class="file">${esc(im.file)} · ${fmtBytes(im.size || 0)}</span></figcaption>
+  <figcaption>${cap.join('')}${tags}${captureDetails(im)}<span class="file">${esc(im.file)} · ${fmtBytes(im.size || 0)}</span></figcaption>
 </figure>`;
 }
 
@@ -556,15 +669,33 @@ function groups(c) {
     .join('\n');
 }
 
+for (const c of categories) c.counts = capCounts(c.images);
+const allImages = categories.flatMap((c) => c.images);
+const allCounts = capCounts(allImages);
+
 const nav = categories
-  .map((c, i) => `<a class="tab" href="#${esc(c.slug)}" style="--r:${tilt(i + 3)}deg">${esc(c.title)} <b>${c.images.length}</b></a>`)
+  .map((c, i) => `<a class="tab" href="#${esc(c.slug)}" data-cat="${esc(c.slug)}" style="--r:${tilt(i + 3)}deg" title="${esc(`${c.counts.real} real photos & scans, ${c.counts.other} other${c.counts.none ? `, ${c.counts.none} unlabelled` : ''}`)}">${esc(c.title)} <b data-total="${c.images.length}">${c.images.length}</b></a>`)
   .join('\n');
+
+/** "46 pictures · 45 real (33 photos, 12 scans) · 1 not real" with per-kind badges. */
+function catSummary(c) {
+  const n = c.counts;
+  if (!n.total) return '';
+  const kinds = orderedKinds(n.byKind)
+    .map((k) => kindBadge(k, { n: n.byKind.get(k), tag: 'button', attrs: ` type="button" data-f="kind:${esc(k || 'none')}"` }))
+    .join('');
+  const bits = [`<span class="real-n">${n.real} real</span>`, `<span class="other-n">${n.other} not real</span>`];
+  if (n.none) bits.push(`<span class="none-n">${n.none} unlabelled</span>`);
+  if (n.mood) bits.push(`${n.mood} mood only`);
+  if (n.disputed) bits.push(`${n.disputed} disputed`);
+  return `<div class="cat-kinds">${kinds}<span class="cat-split">${bits.join(' · ')}</span></div>`;
+}
 
 const sections = categories
   .map((c) => {
     const notesHtml = c.notes.trim() ? md(c.notes, (u) => (/^(https?:|\/|#)/.test(u) ? u : `${hrefTo(join(ROOT, c.dir))}/${u.replace(/^\.\//, '')}`)) : '';
     return `<section class="cat" id="${esc(c.slug)}">
-  <header class="cat-head"><h2>${esc(c.longTitle || c.title)}</h2><span class="count">${c.images.length} photo${c.images.length === 1 ? '' : 's'} · <code>references\\${esc(c.dir)}\\</code></span></header>
+  <header class="cat-head"><h2>${esc(c.longTitle || c.title)}</h2><span class="count"><span class="shown" hidden></span>${c.images.length} picture${c.images.length === 1 ? '' : 's'} · <code>references\\${esc(c.dir)}\\</code></span>${catSummary(c)}</header>
   ${c.problems.length ? `<div class="note warn"><b>Review notes</b><ul>${c.problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>` : ''}
   ${notesHtml ? `<details class="notes"${c.images.length === 0 ? ' open' : ''}><summary>Research notes (NOTES.md)</summary><div class="md">${notesHtml}</div></details>` : ''}
   ${c.images.length ? groups(c) : '<p class="empty">No photos in this category yet.</p>'}
@@ -588,7 +719,7 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gluesday — reference photos</title>
+<title>Gluesday — reference pictures</title>
 <style>
 :root { --desk:#5a4a3c; --paper:#fbf8f0; --ink:#2b2119; --soft:#6b5a48; --accent:#b3202a; --green:#1f6b3a; --note:#fff6a8; }
 * { box-sizing: border-box; }
@@ -635,6 +766,44 @@ main { padding: 10px 22px 60px; }
 .tape { position:absolute; z-index:3; top:-9px; left:50%; width:60px; height:18px; transform: translateX(-50%) rotate(-3deg); background: rgba(238,228,196,.8); box-shadow:0 1px 2px rgba(0,0,0,.2);
   clip-path: polygon(0 10%, 5% 0, 9% 14%, 13% 2%, 87% 0, 91% 12%, 96% 1%, 100% 9%, 97% 30%, 100% 52%, 96% 74%, 100% 92%, 94% 100%, 89% 88%, 84% 100%, 14% 100%, 9% 90%, 4% 100%, 0 90%, 3% 68%, 0 47%, 4% 27%); }
 .empty { color: #e9dcc3; }
+/* ---- real vs rendered badges: real captures are solid square stamps, everything else a hatched pill with a dashed rim ---- */
+.cb { display:inline-flex; align-items:center; gap:4px; font: 600 12px/1.3 "Segoe UI",sans-serif; letter-spacing:.02em; color:#fff; padding: 1px 7px; white-space:nowrap;
+  box-shadow: 0 1px 2px rgba(0,0,0,.5); text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.cb i { font-style: normal; font-weight: 700; }
+.cb b { font: 11.5px Consolas, monospace; opacity: .9; }
+.cb.g-real { background:#17613a; border:1.5px solid #fff; border-radius:2px; }
+.cb.k-scan { background:#155a80; }
+.cb.g-other { border:1.5px dashed #fff; border-radius:9px; background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.2) 0 4px, transparent 4px 9px); }
+.cb.k-photo-composite { background-color:#8f4a0c; } .cb.k-render { background-color:#64309a; } .cb.k-digital-illustration { background-color:#a11f69; }
+.cb.k-ai-generated { background-color:#b0221a; } .cb.k-screenshot { background-color:#3b4b5e; } .cb.k-unknown { background-color:#5a5a5a; }
+.cb.g-none { background:#ece8de; color:#3d3a35; border:1.5px dotted #6d675c; border-radius:9px; text-shadow:none; }
+.cbx { font: 600 11px/1.3 "Segoe UI",sans-serif; padding: 0 6px; box-shadow: 0 1px 2px rgba(0,0,0,.4); white-space:nowrap; }
+.cbx.mood { background:#fff4c9; color:#5b4300; border:1px solid #b8901d; }
+.cbx.disp { background:#fff; color:#9a1b1b; border:1.5px dashed #9a1b1b; }
+.badges { position:absolute; z-index:4; top:12px; right:12px; display:flex; flex-direction:column; align-items:flex-end; gap:3px; max-width: calc(100% - 24px); cursor: help; }
+.capnote { font-size: 12.5px; color: #4d4033; margin-top: 2px; }
+.capnote summary { cursor: pointer; color: var(--soft); }
+.capnote.is-disp summary { color: #9a1b1b; }
+.capnote span { display:block; margin-top: 2px; } .capnote .rt { font-weight: 600; }
+button.cb { cursor: pointer; font-family: "Segoe UI",sans-serif; }
+button.cb.is-on { outline: 3px solid #111; outline-offset: 1px; }
+.filters { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; margin-top:8px; }
+.fb { font: 14px "Segoe UI",sans-serif; padding: 3px 10px; border: 1.5px solid rgba(0,0,0,.35); background:#fffdf7; color:var(--ink); cursor:pointer; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.fb b { font: 12px Consolas, monospace; color: var(--soft); }
+.fb:hover { background:#fff; }
+.fb.is-on { background: var(--ink); color:#fff; border-color: var(--ink); } .fb.is-on b { color:#e9dcc3; }
+.fb.f-real.is-on { background:#17613a; border-color:#17613a; } .fb.f-other.is-on { background:#64309a; border-color:#64309a; }
+.fb.f-calib.is-on { background:#155a80; border-color:#155a80; }
+.fstat { color: var(--soft); font: 13.5px "Segoe UI",sans-serif; }
+.legend { display:flex; flex-wrap:wrap; gap:5px 6px; align-items:center; margin: 6px 0 2px; }
+.cat-kinds { flex-basis: 100%; display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; padding: 2px 0 3px; }
+.cat-split { font: 13px "Segoe UI",sans-serif; color: var(--soft); margin-left: 4px; }
+.cat-split .real-n { color:#17613a; font-weight:600; } .cat-split .other-n { color:#64309a; font-weight:600; } .cat-split .none-n { color:#5a5a5a; font-weight:600; }
+.cat-head .shown { color: var(--ink); font-weight: 600; margin-right: 6px; }
+.tab.is-empty { opacity: .45; }
+.tab b small { font-size: 10.5px; opacity: .75; }
+#lb .cap { display:flex; flex-direction:column; gap:2px; font-size: 14px; }
+#lb .cap .badges { position: static; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; max-width: none; margin-bottom: 4px; }
 .sub { display: inline-block; margin: 18px 0 0; padding: 2px 12px; font: 18px "Segoe Print","Comic Sans MS",cursive; background: var(--note); transform: rotate(-.8deg); box-shadow: 0 2px 5px rgba(0,0,0,.3); }
 .sub .count { font: 12px Consolas, monospace; }
 .grp { align-self: flex-start; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: #fff; background: var(--green); padding: 0 6px; }
@@ -652,17 +821,29 @@ main { padding: 10px 22px 60px; }
 </head>
 <body>
 <div class="top">
-  <h1 class="title" aria-label="Reference photos">${[...'Reference photos'].map((ch) => (ch === ' ' ? '<span class="sp"></span>' : `<span>${esc(ch)}</span>`)).join('')}</h1>
-  <div class="meta">Gluesday · ${categories.length} categories · ${totalImages} photos (${fmtBytes(totalBytes)}) · built ${esc(built.toLocaleString('en-GB'))} by <code>scripts/build-reference-gallery.mjs</code> — re-run it after adding photos.</div>
-  <div class="tabs">${nav}${research.length ? `<a class="tab" href="#research" style="--r:1deg">Research write-ups <b>${research.length}</b></a>` : ''}
-    <input id="q" type="search" placeholder="Filter photos (title, author, licence…)" aria-label="Filter photos"></div>
+  <h1 class="title" aria-label="Reference pictures">${[...'Reference pictures'].map((ch) => (ch === ' ' ? '<span class="sp"></span>' : `<span>${esc(ch)}</span>`)).join('')}</h1>
+  <div class="meta">Gluesday · ${categories.length} categories · ${totalImages} pictures (${fmtBytes(totalBytes)}): <b style="color:#17613a">${allCounts.real} real photos &amp; scans</b>, <b style="color:#64309a">${allCounts.other} renders &amp; other</b>${allCounts.none ? `, <b style="color:#5a5a5a">${allCounts.none} unlabelled</b>` : ''} · built ${esc(built.toLocaleString('en-GB'))} by <code>scripts/build-reference-gallery.mjs</code> — re-run it after adding pictures.</div>
+  <div class="tabs">${nav}${research.length ? `<a class="tab" href="#research" style="--r:1deg">Research write-ups <b>${research.length}</b></a>` : ''}</div>
+  <div class="filters" role="group" aria-label="Show which pictures">
+    <button type="button" class="fb f-all is-on" data-f="all" aria-pressed="true">All <b>${allCounts.total}</b></button>
+    <button type="button" class="fb f-real" data-f="real" aria-pressed="false" title="Only real photographs and scans of real objects">✓ Real photos &amp; scans only <b>${allCounts.real}</b></button>
+    <button type="button" class="fb f-other" data-f="other" aria-pressed="false" title="Photo composites, renders, digital illustrations, AI images, screenshots${allCounts.none ? ' and unlabelled pictures' : ''}">Renders &amp; other <b>${allCounts.other + allCounts.none}</b></button>
+    <button type="button" class="fb f-calib" data-f="calib" aria-pressed="false" title="Real photos and scans that are not marked mood only: the only pictures to calibrate realism on">Calibration set (real, ground truth) <b>${allCounts.calib}</b></button>
+    <input id="q" type="search" placeholder="Search pictures…" title="Matches title, caption, author, licence, kind, capture note and file name" aria-label="Search pictures">
+    <span class="fstat" id="fstat" aria-live="polite"></span>
+  </div>
 </div>
 <main>
   <div class="intro">
-    <b>What is this?</b> Real-world photos collected as visual references for the paper simulation (cut, torn and burned edges, folds, glue, tape, paper types, print, collage styles).
-    Click a photo to enlarge it (← → to browse). Every photo keeps its author, licence and source link — please check licences before reusing a photo outside this project.
+    <b>What is this?</b> Pictures collected as visual references for the paper simulation (cut, torn and burned edges, folds, glue, tape, paper types, print, collage styles, lighting, capture looks).
+    <b>Not every picture is a real photo.</b> Each one carries a badge saying how it was made: real photos and scans have a solid square stamp with a tick; composites, renders, illustrations, AI images and screenshots have a hatched pill with a dashed rim.
+    Calibrate realism only on real photos and scans that are not marked <span class="cbx mood">mood only</span>; <span class="cbx disp">disputed ?</span> means the two auditors disagreed (hover a badge or open “Why…?” under a picture for the note).
+    <div class="legend">${orderedKinds(allCounts.byKind)
+      .map((k) => kindBadge(k, { n: allCounts.byKind.get(k), tag: 'button', attrs: ` type="button" data-f="kind:${esc(k || 'none')}"` }))
+      .join('')}${allCounts.none ? '' : kindBadge('', { n: 0 })}<span class="fstat">click a badge to show only that kind</span></div>
+    Click a picture to enlarge it (← → to browse). Every picture keeps its author, licence and source link — please check licences before reusing one outside this project.
     The originals are in <code>${esc(ROOT)}\\&lt;category&gt;\\</code> (with <code>manifest.json</code> and <code>NOTES.md</code>); the grid shows small previews from <code>references\\_thumbs\\</code> (generated, safe to delete).
-    ${licenceCount.size ? `<div style="margin-top:4px">Licences: ${licTable}</div>` : ''}
+    ${licenceCount.size ? `<details style="margin-top:4px"><summary>Licences (${licenceCount.size} different)</summary>${licTable}</details>` : ''}
     ${warnings.length ? `<div style="margin-top:4px;color:#8a1c1c">Build warnings: ${warnings.map(esc).join(' · ')}</div>` : ''}
     ${topNotes.trim() ? `<details style="margin-top:6px"><summary>references/NOTES.md</summary><div class="md">${md(topNotes)}</div></details>` : ''}
   </div>
@@ -685,7 +866,10 @@ main { padding: 10px 22px 60px; }
     idx = Math.max(0, Math.min(list.length - 1, i));
     const a = list[idx];
     img.src = a.dataset.full; img.alt = a.dataset.title || '';
-    cap.innerHTML = a.parentElement.querySelector('figcaption').innerHTML;
+    const fig = a.parentElement, b = fig.querySelector('.badges');
+    cap.innerHTML = (b ? b.outerHTML : '') + fig.querySelector('figcaption').innerHTML;
+    const d = cap.querySelector('.capnote');
+    if (d) d.open = true;
     cnt.textContent = (idx + 1) + ' / ' + list.length;
     lb.querySelector('.prev').disabled = idx === 0; lb.querySelector('.next').disabled = idx === list.length - 1;
   }
@@ -714,13 +898,65 @@ main { padding: 10px 22px 60px; }
     const t = e.target;
     if (t && t.tagName === 'IMG' && t.hasAttribute('data-fallback')) { t.removeAttribute('data-fallback'); t.src = t.parentElement.dataset.full; }
   }, true);
-  const q = document.getElementById('q');
-  q.addEventListener('input', () => {
-    const t = q.value.trim().toLowerCase();
-    document.querySelectorAll('.ref').forEach((f) => f.classList.toggle('hidden', !!t && !f.dataset.search.includes(t)));
-    document.querySelectorAll('.group').forEach((g) => g.classList.toggle('hidden', !g.querySelector('.ref:not(.hidden)')));
-    document.querySelectorAll('.cat').forEach((c) => c.classList.toggle('hidden', !!t && c.id !== 'research' && !c.querySelector('.ref:not(.hidden)')));
+  // search + "real vs rendered" filter (?show=real|other|calib|kind:<kind> preselects)
+  const q = document.getElementById('q'), fstat = document.getElementById('fstat');
+  const refs = [...document.querySelectorAll('.ref')];
+  const groups = [...document.querySelectorAll('.group')];
+  const cats = [...document.querySelectorAll('.cat')].filter((c) => c.id !== 'research');
+  const tabs = new Map([...document.querySelectorAll('.tab[data-cat]')].map((t) => [t.dataset.cat, t]));
+  const btns = [...document.querySelectorAll('[data-f]')];
+  let mode = 'all';
+  const texts = new Map();
+  const textOf = (f) => {
+    let s = texts.get(f);
+    if (s == null) { const a = f.querySelector('a.img'); s = (f.textContent + ' ' + (a ? a.dataset.cat : '')).replace(/\\s+/g, ' ').toLowerCase(); texts.set(f, s); }
+    return s;
+  };
+  // badge tooltip: kind, realism use and capture note, read from the caption on first hover
+  document.addEventListener('mouseover', (e) => {
+    const b = e.target.closest && e.target.closest('.badges');
+    if (!b || b.title) return;
+    const f = b.closest('.ref') || b.parentElement, d = f && f.querySelector('.capnote');
+    const lines = [b.querySelector('.cb').textContent.replace('✓', '').trim() + ': ' + (b.dataset.hint || '')];
+    if (d) d.querySelectorAll('span').forEach((s) => lines.push(s.textContent));
+    if (b.querySelector('.disp')) lines.splice(1, 0, 'Disputed: the two auditors classified it differently.');
+    b.title = lines.join('\\n');
   });
+  const want = (f) =>
+    mode === 'all' ? true : mode === 'real' ? f.dataset.g === 'real' : mode === 'other' ? f.dataset.g !== 'real' : mode === 'calib' ? f.dataset.cal === '1' : mode.startsWith('kind:') ? f.dataset.k === mode.slice(5) : true;
+  function apply() {
+    const t = q.value.trim().toLowerCase();
+    let shown = 0;
+    for (const f of refs) {
+      const ok = want(f) && (!t || textOf(f).includes(t));
+      f.classList.toggle('hidden', !ok);
+      if (ok) shown++;
+    }
+    for (const g of groups) g.classList.toggle('hidden', !g.querySelector('.ref:not(.hidden)'));
+    const filtered = !!t || mode !== 'all';
+    for (const c of cats) {
+      const total = c.querySelectorAll('.ref').length, n = c.querySelectorAll('.ref:not(.hidden)').length;
+      c.classList.toggle('hidden', filtered && n === 0);
+      const s = c.querySelector('.cat-head .shown');
+      if (s) { s.hidden = !filtered; s.textContent = n + ' shown of'; }
+      const tab = tabs.get(c.id), b = tab && tab.querySelector('b');
+      if (b) { b.innerHTML = filtered ? n + '<small>/' + total + '</small>' : String(total); tab.classList.toggle('is-empty', filtered && n === 0); }
+    }
+    for (const b of btns) { const on = b.dataset.f === mode; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); }
+    fstat.textContent = filtered ? 'showing ' + shown + ' of ' + refs.length : '';
+  }
+  function setMode(m) {
+    mode = m || 'all';
+    apply();
+    try { const u = new URL(location.href); if (mode === 'all') u.searchParams.delete('show'); else u.searchParams.set('show', mode); history.replaceState(null, '', u); } catch (e) { /* file:// in some browsers */ }
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-f]');
+    if (b) { e.preventDefault(); setMode(b.dataset.f === mode && mode !== 'all' ? 'all' : b.dataset.f); }
+  });
+  q.addEventListener('input', apply);
+  const pre = new URLSearchParams(location.search).get('show');
+  if (pre) { mode = pre; apply(); }
 })();
 </script>
 </body>
@@ -735,5 +971,16 @@ console.log(
     ? `  thumbnails skipped: ${thumbStats.skipped}`
     : `  thumbnails in ${THUMB_DIR}: ${thumbStats.made} made, ${thumbStats.kept} up to date, ${thumbStats.removed} removed${thumbStats.failed ? `, ${thumbStats.failed} failed` : ''}`,
 );
-for (const c of categories) console.log(`  ${c.slug.padEnd(28)} ${String(c.images.length).padStart(4)} images${c.hasManifest ? '' : '  (no manifest)'}${c.problems.length ? `  ${c.problems.length} note(s)` : ''}`);
+console.log(`  ${''.padEnd(28)} images  labelled  unlabelled  real  other  calib  mood  disputed`);
+for (const c of categories) {
+  const n = c.counts;
+  console.log(
+    `  ${c.slug.padEnd(28)} ${String(n.total).padStart(6)}  ${String(n.total - n.none).padStart(8)}  ${String(n.none).padStart(10)}  ${String(n.real).padStart(4)}  ${String(n.other).padStart(5)}  ${String(n.calib).padStart(5)}  ${String(n.mood).padStart(4)}  ${String(n.disputed).padStart(8)}${c.hasManifest ? '' : '  (no manifest)'}${c.problems.length ? `  ${c.problems.length} note(s)` : ''}`,
+  );
+}
+{
+  const n = allCounts;
+  console.log(`  ${'total'.padEnd(28)} ${String(n.total).padStart(6)}  ${String(n.total - n.none).padStart(8)}  ${String(n.none).padStart(10)}  ${String(n.real).padStart(4)}  ${String(n.other).padStart(5)}  ${String(n.calib).padStart(5)}  ${String(n.mood).padStart(4)}  ${String(n.disputed).padStart(8)}`);
+  console.log(`  kinds: ${orderedKinds(n.byKind).map((k) => `${capLabel(k)} ${n.byKind.get(k)}`).join(', ')}`);
+}
 if (warnings.length) console.log('warnings:\n  ' + warnings.join('\n  '));

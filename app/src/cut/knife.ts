@@ -53,13 +53,17 @@ export function knifeParams(skill: number, rough: number, mm: number, marginMm: 
     miterProb: lerp(0.8, 1, sk),
     miterLimitPx: (2 * Math.max(marginMm, 0.2) + 1.5) * mm,
     miterArcMaxPx: (1.6 * Math.max(marginMm, 0) + 0.5) * mm,
+    miterTipRadiusPx: (Math.max(marginMm, 0) + 0.25) * mm,
+    // a knife follows the line closely at every skill: nothing ends up more than ~0.75 mm outside
+    // the aimed path (wobble, steps, spikes and undercut nubs all fit well inside that)
+    maxOutPx: 0.75 * mm,
   };
 }
 
 export function knifeCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
   const mm = ctx.pxPerMm;
   const seed = hashSeed(ctx.seed, 'knife', ring.length);
-  const res = strokeCut(ring, knifeParams(ctx.skill, ctx.rough, mm, ctx.marginMm), ctx.rng, seed);
+  const res = strokeCut(ring, { ...knifeParams(ctx.skill, ctx.rough, mm, ctx.marginMm), halfWidthAt: ctx.halfWidthAt }, ctx.rng, seed);
   // double-cut slivers: a second pass of the blade right next to the first one
   const rng = ctx.rng;
   const p = lerp(0.3, 0.015, ctx.skill) * (0.6 + 0.8 * ctx.rough);

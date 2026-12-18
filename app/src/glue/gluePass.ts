@@ -398,7 +398,7 @@ export function createGluePass(kit: GLKit): GluePass {
 
   function setLight(p: Program, ctx: PassContext) {
     const li = ctx.light;
-    const ac = ambientColor(effectiveLighting(ctx.project).warmth);
+    const ac = li.ambientColor ?? ambientColor(effectiveLighting(ctx.project).warmth);
     p.f('u_L', li.dir[0], li.dir[1], li.dir[2])
       .f('u_Lcol', li.color[0], li.color[1], li.color[2])
       .f('u_Acol', ac[0], ac[1], ac[2])

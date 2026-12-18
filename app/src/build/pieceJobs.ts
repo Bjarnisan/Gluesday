@@ -182,6 +182,8 @@ function toWire(src: PieceSource, pool: PieceWorkerPool): { wire: WireSource; ne
       elevationMm: src.elevationMm,
       marginMm: src.marginMm,
       seed: src.seed,
+      paperSeed: src.paperSeed,
+      grainAngle: src.grainAngle,
     },
   };
 }

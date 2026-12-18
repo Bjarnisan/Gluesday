@@ -3,7 +3,7 @@
  * OWNER: panels/viewport (UI) agent.
  */
 import type { RGB, TextLayer } from '../../model/types';
-import { resolveLetterColors } from '../../fonts/layout';
+import { resolveLayerLetterColors } from '../../fonts/lettering';
 import { mulberry32 } from '../../util/random';
 
 export const sameColor = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
@@ -24,10 +24,11 @@ export const LETTER_PRESETS: { id: string; name: string; colors: RGB[] }[] = [
 /**
  * The colours as the renderer shows them now (per code point; null for spaces). In 'custom' mode
  * that includes the layer's own picks; in the other modes stale picks from earlier are ignored,
- * exactly as the renderer ignores them.
+ * exactly as the renderer ignores them. Asks the layer's own font which characters it can draw
+ * (fonts/lettering resolveLayerLetterColors), so the panel matches the card.
  */
 export function materializedLetterColors(layer: TextLayer): (RGB | null)[] {
-  return resolveLetterColors(layer);
+  return resolveLayerLetterColors(layer);
 }
 
 /** letterColors after giving character(s) `idx` the colour `c`; every other letter keeps the colour it has now. */

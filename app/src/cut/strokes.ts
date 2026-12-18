@@ -103,10 +103,33 @@ export interface StrokeParams {
    * Rounder corners are curves of the subject (letter bowls at margin 0) and are followed.
    */
   miterArcMaxPx?: number;
+  /**
+   * Radius the margin offset rounds corners with (px, ~margin): mitre tips may stick out past the
+   * rounded corner only as far as restoring such an arc needs (narrow stroke ends are bevelled
+   * instead of sharpened into pencil points). See miterCorners.
+   */
+  miterTipRadiusPx?: number;
+  /**
+   * Local half width of the paper (px) at an outline point (x, y) with outward normal (nx, ny),
+   * measured up to maxPx (ToolContext.halfWidthAt). Spikes, hangnails and slits are kept below
+   * ~0.4 of the local stroke width with it, so letters and thin strips keep their shape.
+   */
+  halfWidthAt?: (x: number, y: number, nx: number, ny: number, maxPx: number) => number;
+  /**
+   * Leash (px): no point of the cut may end up further than this outside the aimed path (after
+   * mitring). A safety net against numerical blow-ups of the junction details; the knife uses it.
+   */
+  maxOutPx?: number;
   /** Optional tooth / scallop profile along each snip: offset (px, + = outwards) at arc u of snip j. */
   profile?: (j: number, u: number, strokeLen: number) => number;
   /** Resample spacing for profiled strokes (px). */
   profileSpacingPx?: number;
+  /**
+   * Largest outward offset of the profile (px). With halfWidthAt, each snip's profile is scaled
+   * down where the paper is narrow (peak <= ~0.15 of the local stroke width, at least 40 % of the
+   * pattern kept): the teeth of a thin serif stay smaller than those of the stem.
+   */
+  profileAmpPx?: number;
 }
 
 export interface StrokeCutResult {
@@ -127,6 +150,16 @@ interface Boundary {
 
 const capR = (r: Range, m: number): Range => [Math.min(r[0], m * 0.5), Math.min(r[1], m)];
 
+/** Feature width of a ring, 2 * area / perimeter (px; NaN for a degenerate ring). */
+export function featureWidthPx(ring: Ring): number {
+  let per = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    per += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  return per > 0 ? (2 * Math.abs(signedArea(ring))) / per : NaN;
+}
+
 /**
  * Scale the clumsy details to the shape: a 6 mm stroke of a cut-out letter can't take a 20 mm
  * aim facet or a 6 mm snip slit and stay legible (kids slow down on small things). The feature
@@ -134,13 +167,8 @@ const capR = (r: Range, m: number): Range => [Math.min(r[0], m * 0.5), Math.min(
  * pieces (trees, ornaments: 12-30 mm) the caps don't bite.
  */
 export function fitToFeatures(p: StrokeParams, ring: Ring): StrokeParams {
-  let per = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i], b = ring[(i + 1) % ring.length];
-    per += Math.hypot(b[0] - a[0], b[1] - a[1]);
-  }
-  if (!(per > 0)) return p;
-  const fw = (2 * Math.abs(signedArea(ring))) / per;
+  const fw = featureWidthPx(ring);
+  if (!(fw >= 0)) return p;
   const q: StrokeParams = { ...p, convex: { ...p.convex }, concave: { ...p.concave } };
   if (q.facetMax !== undefined) {
     q.facetMax = Math.min(q.facetMax, 2.2 * fw);
@@ -155,6 +183,10 @@ export function fitToFeatures(p: StrokeParams, ring: Ring): StrokeParams {
   q.concave.notchPx = capR(q.concave.notchPx, 0.2 * fw);
   q.concave.filletPx = capR(q.concave.filletPx, 0.3 * fw);
   q.convex.chamferPx = capR(q.convex.chamferPx, 0.35 * fw);
+  // corner spikes (slivers left where the second cut started past the corner): a 2.5 mm needle is a
+  // detail on a tree but a horn on a 10 mm letter chip (the local stroke width caps them further,
+  // see widthCap in strokeCut)
+  q.convex.spikePx = capR(q.convex.spikePx, 0.25 * fw);
   if (q.hangnail) q.hangnail = { ...q.hangnail, lenPx: capR(q.hangnail.lenPx, 0.35 * fw) };
   if (q.restartNotch) q.restartNotch = { ...q.restartNotch, depthPx: capR(q.restartNotch.depthPx, 0.15 * fw) };
   if (q.accidental) q.accidental = { ...q.accidental, lenPx: capR(q.accidental.lenPx, 0.4 * fw) };
@@ -174,7 +206,12 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
   const c0 = findCorners(info, p.cornerWindowPx, p.cornerThreshold);
   const toMiter = c0.filter((c) => c.convex && rng.chance(p.miterProb));
   if (toMiter.length) {
-    const mitred = miterCorners(info, toMiter, p.miterLimitPx, p.miterArcMaxPx);
+    // a mitre point may stick out ~0.4 of the piece's feature width past the rounded corner: a
+    // star tip keeps its point, a 2 mm strip's slanted end is bevelled instead of growing a
+    // 1.5 mm pencil point
+    const fw = featureWidthPx(ring);
+    const tipOut = p.miterTipRadiusPx !== undefined && fw > 0 ? 0.4 * fw : Infinity;
+    const mitred = miterCorners(info, toMiter, p.miterLimitPx, p.miterArcMaxPx, p.miterTipRadiusPx, tipOut);
     info = rotateToStraight(analyze(mitred, p.spacingPx, 28), p.cornerWindowPx);
   }
   // sharp corners now: detect with a tighter window
@@ -283,13 +320,24 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
       const sp = p.profileSpacingPx ?? p.spacingPx;
       poly = resample(poly, sp, false);
       const len = polyLength(poly);
+      // narrow paper (a letter's thin stroke): shallower teeth / scallops on this snip
+      let ampK = 1;
+      if (p.halfWidthAt && p.profileAmpPx && p.profileAmpPx > 0) {
+        let hw = Infinity;
+        for (const t of [0.25, 0.5, 0.75]) {
+          const k = Math.round(ka + (kb - ka) * t);
+          const q = P(info, k), nn = N(info, k);
+          hw = Math.min(hw, p.halfWidthAt(q[0], q[1], nn[0], nn[1], p.profileAmpPx / 0.3 + p.spacingPx));
+        }
+        ampK = Math.max(0.4, Math.min(1, (0.3 * hw) / p.profileAmpPx));
+      }
       const out: Vec2[] = [];
       let u = 0;
       for (let i = 0; i < poly.length; i++) {
         if (i > 0) u += Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][1] - poly[i - 1][1]);
         const a = poly[Math.max(0, i - 2)], b = poly[Math.min(poly.length - 1, i + 2)];
         const tn = unit(b[0] - a[0], b[1] - a[1]);
-        const off = p.profile(j, u, len);
+        const off = p.profile(j, u, len) * ampK;
         out.push([poly[i][0] + tn[1] * off, poly[i][1] - tn[0] * off]);
       }
       poly = out;
@@ -300,6 +348,17 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
   // 5. junctions: decorate the join between snip j-1 and snip j
   const extra: Vec2[][] = new Array(nb).fill(null).map(() => []); // inserted before snip j
   const dirLen = 6 * p.spacingPx;
+  /**
+   * Detail of size `len` (spike, hangnail, slit) at path vertex k, limited to ~0.4 of the local
+   * stroke width: a kid's 2 mm overshoot spike is a detail on a tree but a horn on a 4 mm letter
+   * stroke. (No rng draws here: the random sequence stays the same.)
+   */
+  const widthCap = (k: number, len: number): number => {
+    if (!p.halfWidthAt || !(len > 0)) return len;
+    const q = P(info, k), nn = N(info, k);
+    const hw = p.halfWidthAt(q[0], q[1], nn[0], nn[1], len / 0.8 + p.spacingPx);
+    return Math.min(len, 0.8 * hw);
+  };
   for (let j = 0; j < nb; j++) {
     const jp = (j - 1 + nb) % nb;
     let a = strokes[jp], b = strokes[j];
@@ -328,7 +387,7 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
         b = trimHead(b, t * rng.range(0.6, 1.4));
       } else if (rng.chance(p.convex.spikeProb)) {
         // the second cut started past the corner: a sliver of paper sticks out along the first edge
-        const h = pick(rng, p.convex.spikePx);
+        const h = widthCap(bounds[j].k, pick(rng, p.convex.spikePx));
         const apex: Vec2 = [J[0] + dIn[0] * h, J[1] + dIn[1] * h];
         const back = Math.min(maxTrim, h * rng.range(0.15, 0.35));
         b = trimHead(b, back);
@@ -347,19 +406,19 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
         extra[j].push([J[0] + into[0] * d, J[1] + into[1] * d]);
       }
       // overcuts continuing the edge lines into the paper
-      if (rng.chance(p.concave.slitInProb)) slits.push(slitLine(J, dIn, pick(rng, p.concave.slitLenPx), p.slitWidthPx, rng));
-      if (rng.chance(p.concave.slitOutProb)) slits.push(slitLine(b[0], [-dOut[0], -dOut[1]], pick(rng, p.concave.slitLenPx), p.slitWidthPx, rng));
+      if (rng.chance(p.concave.slitInProb)) slits.push(slitLine(J, dIn, widthCap(bounds[j].k, pick(rng, p.concave.slitLenPx)), p.slitWidthPx, rng));
+      if (rng.chance(p.concave.slitOutProb)) slits.push(slitLine(b[0], [-dOut[0], -dOut[1]], widthCap(bounds[j].k, pick(rng, p.concave.slitLenPx)), p.slitWidthPx, rng));
     } else {
       // smooth junction (facet kink and/or blade restart)
       if (bounds[j].facet && cross < -0.07 && rng.chance(p.overshootProb)) {
         // the blade kept going straight into the paper where the hand turned (concave kink)
-        slits.push(slitLine(J, dIn, pick(rng, p.overshootLenPx), p.slitWidthPx, rng));
+        slits.push(slitLine(J, dIn, widthCap(bounds[j].k, pick(rng, p.overshootLenPx)), p.slitWidthPx, rng));
       }
       if (p.hangnail && rng.chance(p.hangnail.prob)) {
         // The new snip started inside the old cut line and a little before its end: the strip in
         // between stays attached at its root and is bent outwards.
-        const len = pick(rng, p.hangnail.lenPx);
-        const wdt = pick(rng, p.hangnail.widthPx);
+        const len = widthCap(bounds[j].k, pick(rng, p.hangnail.lenPx));
+        const wdt = Math.min(len, pick(rng, p.hangnail.widthPx));
         const back = Math.min(maxTrim, len * rng.range(0.45, 0.85));
         a = trimTail(a, back);
         const B0 = a[a.length - 1];
@@ -402,7 +461,7 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
       const d = unit(-nn[0] * Math.cos(ang) + t[0] * Math.sin(ang), -nn[1] * Math.cos(ang) + t[1] * Math.sin(ang));
       // start a hair outside the edge so the slit opens onto it
       const s0: Vec2 = [q[0] + nn[0] * 0.5 * p.spacingPx, q[1] + nn[1] * 0.5 * p.spacingPx];
-      slits.push(slitLine(s0, d, pick(rng, p.accidental.lenPx), p.slitWidthPx * 1.2, rng));
+      slits.push(slitLine(s0, d, widthCap(k, pick(rng, p.accidental.lenPx)), p.slitWidthPx * 1.2, rng));
     }
   }
 
@@ -412,6 +471,7 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
     for (const q of extra[j]) out.push(q);
     for (const q of strokes[j]) out.push(q);
   }
+  if (p.maxOutPx !== undefined && Number.isFinite(p.maxOutPx)) leash(out, info, Math.max(p.maxOutPx, p.spacingPx));
   let res = dedupe(out, 1e-4);
   if (res.length >= 4) res = removeSelfIntersections(res);
   // keep orientation of the source ring (outer +, hole -)
@@ -449,6 +509,73 @@ function tornBridge(A: Vec2, B: Vec2, J: Vec2, convex: boolean, fibre: number, r
     out.push([x + nx * j, y + ny * j]);
   }
   return out;
+}
+
+/**
+ * Pulls every point that lies more than maxOut outside the aimed path (away from the paper) back
+ * to maxOut, measured along the normal of the nearest path vertex. Nearest vertices come from a
+ * uniform grid (cell >= maxOut, so anything within maxOut is in the 3 x 3 neighbourhood); the rare
+ * point further away is searched exhaustively.
+ */
+export function leash(pts: Vec2[], info: PathInfo, maxOut: number): number {
+  const P0 = info.pts, n = info.n;
+  if (n < 3 || !pts.length) return 0;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of P0) {
+    if (q[0] < x0) x0 = q[0];
+    if (q[1] < y0) y0 = q[1];
+    if (q[0] > x1) x1 = q[0];
+    if (q[1] > y1) y1 = q[1];
+  }
+  const cell = Math.max(maxOut, 4 * info.spacing);
+  const gw = Math.max(1, Math.ceil((x1 - x0) / cell) + 1), gh = Math.max(1, Math.ceil((y1 - y0) / cell) + 1);
+  const head = new Int32Array(gw * gh).fill(-1);
+  const next = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const cx = Math.floor((P0[i][0] - x0) / cell), cy = Math.floor((P0[i][1] - y0) / cell);
+    const c = cy * gw + cx;
+    next[i] = head[c];
+    head[c] = i;
+  }
+  let moved = 0;
+  for (const p of pts) {
+    const cx = Math.floor((p[0] - x0) / cell), cy = Math.floor((p[1] - y0) / cell);
+    let best = -1, bd = Infinity;
+    for (let yy = cy - 1; yy <= cy + 1; yy++) {
+      if (yy < 0 || yy >= gh) continue;
+      for (let xx = cx - 1; xx <= cx + 1; xx++) {
+        if (xx < 0 || xx >= gw) continue;
+        for (let i = head[yy * gw + xx]; i >= 0; i = next[i]) {
+          const dx = p[0] - P0[i][0], dy = p[1] - P0[i][1];
+          const d = dx * dx + dy * dy;
+          if (d < bd) {
+            bd = d;
+            best = i;
+          }
+        }
+      }
+    }
+    if (best >= 0 && bd <= maxOut * maxOut) continue;
+    if (best < 0 || bd > cell * cell) {
+      // far from the path: exhaustive search
+      for (let i = 0; i < n; i++) {
+        const dx = p[0] - P0[i][0], dy = p[1] - P0[i][1];
+        const d = dx * dx + dy * dy;
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      }
+    }
+    const q = P0[best], nn = info.nrm[best];
+    const s = (p[0] - q[0]) * nn[0] + (p[1] - q[1]) * nn[1];
+    if (s > maxOut) {
+      p[0] -= nn[0] * (s - maxOut);
+      p[1] -= nn[1] * (s - maxOut);
+      moved++;
+    }
+  }
+  return moved;
 }
 
 /** A slightly wavering short slit from p along dir. */

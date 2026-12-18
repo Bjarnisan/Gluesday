@@ -1,4 +1,22 @@
-import type { ProjectStyle } from './types';
+import type { Finish, Lighting, ProjectStyle } from './types';
+import { STYLE_FINISH_EXTRA, STYLE_SCENES } from './sceneData';
+import { presetLighting } from './scene';
+
+/**
+ * A style's render environment (the "Render" tab): its scene preset (model/sceneData STYLE_SCENES)
+ * with the style's own main light (the lamp it had before scenes existed, so shadows look as
+ * before), grade and unevenness. Never shared: createProject / applyStyle deep-copy it.
+ */
+function styleLighting(id: string): Lighting {
+  const s = STYLE_SCENES[id];
+  return presetLighting(s.preset, { azimuthDeg: s.az, elevationDeg: s.el, intensity: s.int, softness: s.soft, ambient: s.amb, grade: s.grade, unevenness: s.unevenness });
+}
+
+/** A style's camera (finish) plus its paper look: paper texture strength and handling marks. */
+function styleFinish(id: string, f: Pick<Finish, 'mode' | 'vignette' | 'grain' | 'showSurface'>): Partial<Finish> {
+  const [paperTexture, handling] = STYLE_FINISH_EXTRA[id];
+  return { ...f, paperTexture, handling };
+}
 
 /**
  * Project styles. A style is a bundle of defaults; layers only store what the user
@@ -15,7 +33,12 @@ import type { ProjectStyle } from './types';
  * Font ids come from fonts/registry.ts, UI themes from ui/theme/themes.ts.
  * OWNER: project/IO agent.
  */
-const XMAS = ['#b3202a', '#1f6b3a', '#e8b23a', '#f4efe2', '#2a4d8f', '#7a1c22'];
+/**
+ * Christmas colours for the diorama's navy card (#1d3557): every colour reads on it with a
+ * luminance contrast >= 3 (bright berry red 3.1, holly green 3.3, gold 6.4, cream 10.8, ice blue
+ * 6.0, tinsel silver 7.2). The old deep red / dark green / blue / maroon (1.2-1.9) vanished on navy.
+ */
+const XMAS = ['#e8413f', '#34964f', '#e8b23a', '#f4efe2', '#8fb8e8', '#c0c6cc'];
 
 export const STYLES: ProjectStyle[] = [
   {
@@ -36,8 +59,8 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 1.2,
     placementJitter: 0.01,
     background: { paper: { type: 'cardstock', tint: '#1d3557', printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0 }, color: '#1d3557', edge: 'clean', surface: 'wood' },
-    lighting: { azimuthDeg: 125, elevationDeg: 45, intensity: 1, ambient: 0.35, warmth: 0.15, softness: 0.5 },
-    finish: { mode: 'photo', vignette: 0.3, grain: 0.12, showSurface: false },
+    lighting: styleLighting('diorama'),
+    finish: styleFinish('diorama', { mode: 'photo', vignette: 0.3, grain: 0.12, showSurface: false }),
     fontId: 'puffy-layered',
     palette: XMAS,
     uiTheme: 'holiday',
@@ -68,8 +91,8 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.4,
     placementJitter: 0.02,
     background: { paper: { type: 'construction', tint: '#86b7dc', printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0.05 }, color: '#86b7dc', edge: 'clean', surface: 'none' },
-    lighting: { azimuthDeg: 115, elevationDeg: 68, intensity: 0.95, ambient: 0.55, warmth: 0, softness: 0.75 },
-    finish: { mode: 'clean', vignette: 0.03, grain: 0.03, showSurface: false },
+    lighting: styleLighting('cartoon'),
+    finish: styleFinish('cartoon', { mode: 'clean', vignette: 0.03, grain: 0.03, showSurface: false }),
     fontId: 'snip-block',
     palette: ['#d62828', '#2a9d3c', '#f4d35e', '#ffffff', '#3a86ff', '#8d5524', '#f2c9a0', '#1b1b1b'],
     uiTheme: 'construction',
@@ -97,8 +120,8 @@ export const STYLES: ProjectStyle[] = [
     // +-12 degrees
     placementJitter: 0.21,
     background: { paper: { type: 'construction', tint: '#2f6d3f', printMode: 'none', halftoneLpi: 85, wrinkle: 0.1, aging: 0 }, color: '#2f6d3f', edge: 'clean', surface: 'none' },
-    lighting: { azimuthDeg: 110, elevationDeg: 55, intensity: 1, ambient: 0.45, warmth: 0.1, softness: 0.6 },
-    finish: { mode: 'photo', vignette: 0.2, grain: 0.12, showSurface: false },
+    lighting: styleLighting('kindergarten'),
+    finish: styleFinish('kindergarten', { mode: 'photo', vignette: 0.2, grain: 0.12, showSurface: false }),
     fontId: 'kinder-wobble',
     palette: ['#e63946', '#ffb703', '#219ebc', '#8ac926', '#ff70a6', '#ffffff'],
     uiTheme: 'construction',
@@ -125,8 +148,8 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.6,
     placementJitter: 0.1,
     background: { paper: { type: 'newspaper', tint: null, printMode: 'none', halftoneLpi: 85, wrinkle: 0.1, aging: 0.3 }, color: '#e3ddcf', edge: 'torn', surface: 'none' },
-    lighting: { azimuthDeg: 100, elevationDeg: 70, intensity: 1, ambient: 0.5, warmth: 0, softness: 0.8 },
-    finish: { mode: 'scan', vignette: 0.1, grain: 0.35, showSurface: false },
+    lighting: styleLighting('zine'),
+    finish: styleFinish('zine', { mode: 'scan', vignette: 0.1, grain: 0.35, showSurface: false }),
     fontId: 'ransom',
     palette: ['#111111', '#d00000', '#f5f5f0', '#ffd400', '#e0e0e0', '#ff4fa3'],
     uiTheme: 'newsprint',
@@ -151,8 +174,8 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.9,
     placementJitter: 0.06,
     background: { paper: { type: 'kraft', tint: null, printMode: 'none', halftoneLpi: 85, wrinkle: 0.1, aging: 0.4 }, color: '#b58a5a', edge: 'deckle', surface: 'linen' },
-    lighting: { azimuthDeg: 130, elevationDeg: 50, intensity: 1, ambient: 0.4, warmth: 0.35, softness: 0.6 },
-    finish: { mode: 'photo', vignette: 0.35, grain: 0.2, showSurface: true },
+    lighting: styleLighting('scrapbook'),
+    finish: styleFinish('scrapbook', { mode: 'photo', vignette: 0.35, grain: 0.2, showSurface: true }),
     fontId: 'torn-strip',
     palette: ['#7a1c22', '#2f4f3a', '#c9a227', '#efe6d2', '#5b3a29', '#9c6b4e'],
     uiTheme: 'kraft',
@@ -174,8 +197,8 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.75,
     placementJitter: 0.04,
     background: { paper: { type: 'parchment', tint: null, printMode: 'none', halftoneLpi: 85, wrinkle: 0.05, aging: 0.35 }, color: '#ecd9b0', edge: 'clean', surface: 'wood' },
-    lighting: { azimuthDeg: 120, elevationDeg: 50, intensity: 1, ambient: 0.4, warmth: 0.25, softness: 0.5 },
-    finish: { mode: 'photo', vignette: 0.3, grain: 0.1, showSurface: false },
+    lighting: styleLighting('victorian'),
+    finish: styleFinish('victorian', { mode: 'photo', vignette: 0.3, grain: 0.1, showSurface: false }),
     fontId: 'folded-ribbon',
     palette: ['#7a1c22', '#c9a227', '#1f4d2e', '#f2e6cc', '#3b2a4f', '#b8860b'],
     uiTheme: 'holiday',
@@ -201,8 +224,8 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.9,
     placementJitter: 0.05,
     background: { paper: { type: 'kraft', tint: null, printMode: 'none', halftoneLpi: 85, wrinkle: 0.1, aging: 0.3 }, color: '#b58a5a', edge: 'torn', surface: 'wood' },
-    lighting: { azimuthDeg: 140, elevationDeg: 38, intensity: 1.05, ambient: 0.33, warmth: 0.5, softness: 0.45 },
-    finish: { mode: 'photo', vignette: 0.45, grain: 0.2, showSurface: true },
+    lighting: styleLighting('rustic'),
+    finish: styleFinish('rustic', { mode: 'photo', vignette: 0.45, grain: 0.2, showSurface: true }),
     fontId: 'burnt-serif',
     palette: ['#5b3a29', '#7a1c22', '#2f4f3a', '#efe6d2', '#c9a227'],
     uiTheme: 'kraft',
@@ -228,8 +251,8 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.6,
     placementJitter: 0.06,
     background: { paper: { type: 'watercolor', tint: '#f5f1e6', printMode: 'none', halftoneLpi: 85, wrinkle: 0.03, aging: 0.1 }, color: '#f5f1e6', edge: 'clean', surface: 'none' },
-    lighting: { azimuthDeg: 110, elevationDeg: 60, intensity: 1, ambient: 0.5, warmth: 0.05, softness: 0.8 },
-    finish: { mode: 'photo', vignette: 0.1, grain: 0.06, showSurface: false },
+    lighting: styleLighting('matisse'),
+    finish: styleFinish('matisse', { mode: 'photo', vignette: 0.1, grain: 0.06, showSurface: false }),
     fontId: 'snip-block',
     palette: ['#1f3f99', '#e0392b', '#f2c230', '#2e8b57', '#f08a4b', '#111111', '#f7a6c1'],
     uiTheme: 'construction',
@@ -250,10 +273,12 @@ export const STYLES: ProjectStyle[] = [
       glue: { type: 'pva', amount: 0.6, mess: 0, lift: 0.03 },
     },
     lookByKind: {
-      // lettering and shapes are cut from paper of their own colour (near-black by default, see the
-      // palette), so a red letter or a gold star still comes out red / gold
+      // lettering is cut from paper of its own colour (near-black by default, see the palette), so
+      // a red letter still comes out red (fonts/common silhouetteLook)
       text: { paper: { printMode: 'none' } },
-      shape: { paper: { printMode: 'none' } },
+      // shapes are plain paper cut to the outline: 'silhouette', so a shape filled with a picture
+      // shows the black paper, never the photo ('none' printed the picture onto it)
+      shape: { paper: { printMode: 'silhouette' } },
     },
     depthScale: 0.25,
     defaultElevationMm: 0.15,
@@ -261,11 +286,13 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.5,
     placementJitter: 0,
     background: { paper: { type: 'cardstock', tint: '#f1e9d6', printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0.15 }, color: '#f1e9d6', edge: 'clean', surface: 'none' },
-    lighting: { azimuthDeg: 120, elevationDeg: 65, intensity: 1, ambient: 0.5, warmth: 0.1, softness: 0.75 },
-    finish: { mode: 'scan', vignette: 0.05, grain: 0.05, showSurface: false },
+    lighting: styleLighting('silhouette'),
+    finish: styleFinish('silhouette', { mode: 'scan', vignette: 0.05, grain: 0.05, showSurface: false }),
     fontId: 'stencil-cut',
-    // three near-blacks first (new lettering alternates them: cut from different black sheets)
-    palette: ['#171514', '#1f1b19', '#2a2421', '#8b1e24', '#c9a227', '#f1e9d6', '#1d3557'],
+    // three near-blacks first (new lettering alternates them: cut from different black sheets).
+    // Every colour reads on the cream card with a luminance contrast >= 3: antique gold #a07c14
+    // (3.2; the bright gold was 2.0) and sepia #5b3a29 instead of cream (1.0: invisible on cream).
+    palette: ['#171514', '#1f1b19', '#2a2421', '#8b1e24', '#a07c14', '#5b3a29', '#1d3557'],
     uiTheme: 'newsprint',
   },
   {
@@ -289,8 +316,8 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.5,
     placementJitter: 0.05,
     background: { paper: { type: 'watercolor', tint: '#f8f5ee', printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0 }, color: '#f8f5ee', edge: 'clean', surface: 'none' },
-    lighting: { azimuthDeg: 115, elevationDeg: 60, intensity: 1, ambient: 0.55, warmth: 0.05, softness: 0.8 },
-    finish: { mode: 'scan', vignette: 0.04, grain: 0.1, showSurface: false },
+    lighting: styleLighting('tissue'),
+    finish: styleFinish('tissue', { mode: 'scan', vignette: 0.04, grain: 0.1, showSurface: false }),
     fontId: 'torn-strip',
     palette: ['#d7263d', '#f49d37', '#1b98e0', '#2e933c', '#f6d55c', '#6a4c93'],
     uiTheme: 'construction',
@@ -302,6 +329,16 @@ export function getStyle(id: string): ProjectStyle {
 }
 
 const sameColors = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((c, i) => c.toLowerCase() === b[i]?.toLowerCase());
+
+/**
+ * Palettes styles had before their colours were raised for contrast (2.5D Diorama, Silhouette).
+ * Lettering of cards made then still carries them; it is the style's palette all the same, so it
+ * follows a style switch exactly as it did (critic light-L2).
+ */
+export const LEGACY_PALETTES: Record<string, readonly string[][]> = {
+  diorama: [['#b3202a', '#1f6b3a', '#e8b23a', '#f4efe2', '#2a4d8f', '#7a1c22']],
+  silhouette: [['#171514', '#1f1b19', '#2a2421', '#8b1e24', '#c9a227', '#f1e9d6', '#1d3557']],
+};
 
 /**
  * What a lettering layer should change when the project switches from style `fromId` to `toId`.
@@ -318,9 +355,13 @@ export function letteringRestylePatch(layer: { fontId: string; palette: readonly
   const patch: { fontId?: string; palette?: string[] } = {};
   if (layer.fontId === from.fontId && to.fontId !== from.fontId) patch.fontId = to.fontId;
   const n = layer.palette.length;
-  if (n > 0 && n <= from.palette.length && sameColors(layer.palette, from.palette.slice(0, n))) {
-    const next = n === from.palette.length ? to.palette.slice() : to.palette.slice(0, Math.min(n, to.palette.length));
-    if (!sameColors(next, layer.palette)) patch.palette = next;
+  // the style's palette now, or one it had before (old cards): mapped slot by slot
+  for (const pal of [from.palette, ...(LEGACY_PALETTES[from.id] ?? [])]) {
+    if (n > 0 && n <= pal.length && sameColors(layer.palette, pal.slice(0, n))) {
+      const next = n === pal.length ? to.palette.slice() : to.palette.slice(0, Math.min(n, to.palette.length));
+      if (!sameColors(next, layer.palette)) patch.palette = next;
+      break;
+    }
   }
   return patch.fontId || patch.palette ? patch : null;
 }

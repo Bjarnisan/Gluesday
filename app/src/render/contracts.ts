@@ -18,7 +18,7 @@
  *   1: R16F/RGBA16F height (mm above the table) — written by paper pieces, read by shadows.
  * Passes that only colour must disable attachment 1 (target.bindDrawBuffers([true,false])).
  */
-import type { GlueLayer, Layer, Project, ProjectStyle, TapeLayer } from '../model/types';
+import type { EnvironmentId, GlueLayer, Layer, Project, ProjectStyle, TapeLayer } from '../model/types';
 import type { BuiltLayer, BuiltPiece } from '../build/types';
 import type { GLKit, Mat3, RenderTarget } from './glkit';
 
@@ -42,8 +42,86 @@ export interface RenderInput {
   backgroundImage: ImageBitmap | null;
 }
 
+/**
+ * Ambient light of a room (environment), CONTRACT v1 section 6. Produced by ENVIRONMENT, consumed by
+ * render/light.ts computeLight.
+ */
+export interface EnvAmbient {
+  /**
+   * 27 floats: 9 x rgb, FOLDED POLYNOMIAL SH9 of the room's irradiance/pi (no rig lamps), canvas axes (x right, y down, z up),
+   * normalised so lum(E(up)) = 1:  e(n) = c0 + c1*y + c2*z + c3*x + c4*xy + c5*yz + c6*(3z^2-1) + c7*xz + c8*(x^2-y^2).
+   */
+  sh9: Float32Array;
+  /** Raw luminance of E(up) in env units (lit white paper = 1); used for matte reflections. */
+  avg: number;
+  /** Radiance below the horizon (card/table), env units, linear rgb. */
+  floor: [number, number, number];
+}
+
+/** GPU-ready light rig (CONTRACT v1 section 6). Built by render/light.ts (LIGHTS); ENVIRONMENT fills the env fields. */
+export interface RigGpu {
+  /** Active lights 1..4, key first. */
+  n: number;
+  /** 4 x vec4: xyz canvas mm (x right, y down, z up) if w = 1; unit direction towards the light if w = 0. */
+  pos: Float32Array;
+  /** 4 x vec4: rgb = flat irradiance at the card centre after camera M and exposure k; a = 1/L.z(centre). */
+  col: Float32Array;
+  /** 4 x vec4: D^2+a^2, a^2 (mm^2), 1/L.z(centre), tau   (directional: 1, 0, 1/L.z, 0). */
+  fall: Float32Array;
+  /** 4 x vec4: highlight half-angle rad, glow k, 0 disc / 1 rect, rect aspect w/h. */
+  shape: Float32Array;
+  /** 27: ambient SH9 (folded polynomial) x ambient x k x M. */
+  sh: Float32Array;
+  /** Photographer: centre mm xy, 1/(2 sigma^2) (1/mm^2), depth (0 = off). */
+  occ: [number, number, number, number];
+  /** 1: classic fake window panel in envRoom; 0 if the rig has a window-kind light or envOn. */
+  roomWin: number;
+  /** u_envGain: classic 1; rig = rig.reflection. */
+  envGain: number;
+  /** 4 x vec4: rgb = I*rgb(K)/lum(Ec) PRE-camera (env units); a = kind index in LIGHT_KINDS order. envM*emit.rgb == col.rgb*col.a */
+  emit: Float32Array;
+  /** 9, column-major mat3: env-unit radiance -> output = k*lum(Ec)*M. Identity for classic. */
+  envM: Float32Array;
+  /** lum of the pre-camera total flat irradiance at the centre. */
+  lumEc: number;
+  /** u_shRefl: LIGHTS ships 0; ENV sets lumEc*avg/ambient (0 if ambient < 1e-3). */
+  shRefl: number;
+  /** 0 classic/'plain' (LIGHTS ships 0 always); ENV sets 1 for rigs with a baked room. */
+  envOn: number;
+  /** 'plain' for classic. */
+  envId: EnvironmentId;
+  envYawRad: number;
+  shadow: {
+    n: number;
+    /** 2 x vec4. */
+    pos: Float32Array;
+    /** 2 x vec4, x = penumbra slope. */
+    par: Float32Array;
+    /** 2 x vec3. */
+    tint: Float32Array;
+  };
+  /** u_wb (photo, linear): classic lightColor(warmth)^-0.6/lum; rig 1,1,1 (the camera WB is in the light colours). */
+  finishWb: [number, number, number];
+  /** u_wbS (every mode, on the finished display values): classic 1,1,1; rig: gradeRgb(grade)^(1/2.2) (ENV). */
+  finishWbS: [number, number, number];
+  /** u_lampFalloff: classic 1, rig 0. */
+  lampFalloff: number;
+  /** ENV: true for scan finish with a rig (u_cam.z = 1e5); LIGHTS ships false. */
+  orthoCamera: boolean;
+  /** true = legacyRig (no project.lighting.rig). */
+  classic: boolean;
+  /** Diagnostics/tests. */
+  k: number;
+  tau: number;
+  flatRange: number;
+}
+
 export interface LightInfo {
-  /** Unit vector pointing TOWARDS the light, in canvas space (x right, y down, z up out of the card). */
+  /**
+   * Unit vector pointing TOWARDS the light, in canvas space (x right, y down, z up out of the card).
+   * For rigs this is the COLLAPSED key for single-lamp consumers (glue, present pass, envRoom,
+   * glitter/scratch glints); for rigs lightNorm(li) == 1.
+   */
   dir: [number, number, number];
   /** Linear RGB light colour (warmth applied). */
   color: [number, number, number];
@@ -51,6 +129,10 @@ export interface LightInfo {
   intensity: number;
   /** 0 hard .. 1 soft (shadow penumbra, specular spread). */
   softness: number;
+  /** Fill colour for single-lamp consumers. Classic: ambientColor(warmth). */
+  ambientColor?: [number, number, number];
+  /** GPU light rig. Optional in the type; render/light.ts computeLight always fills it once LIGHTS lands. */
+  rig?: RigGpu;
 }
 
 /** Everything a pass needs to draw into the accumulation target. */

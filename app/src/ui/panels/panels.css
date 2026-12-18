@@ -219,6 +219,8 @@
 .sp-card-desc { font-size: 12.5px; line-height: 1.15; opacity: 0.75; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sp-card.is-active .sp-card-desc { opacity: 0.9; }
 .sp-paper-sw { width: 26px; height: 18px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
+.sp-render-wrap { margin: 0 12px 12px; }
+.sp-render-link { font-size: 14px; }
 .sp-light { display: flex; gap: 10px; align-items: center; }
 .sp-light-side { flex: 1; min-width: 0; }
 .sp-light-dir { font-size: 17px; }

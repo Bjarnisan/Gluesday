@@ -76,9 +76,10 @@ export function scissorsParams(skill: number, rough: number, mm: number, marginM
     // when the mitre point lies far out (a 36 deg tip at 2.5 mm margin: ~7.7 mm)
     miterLimitPx: (lerp(1.8, 3.8, Math.min(1, Math.max(0, (sk - 0.65) / 0.2))) * Math.max(marginMm, 0.3) + 2.5) * mm,
     miterArcMaxPx: (1.6 * Math.max(marginMm, 0) + 0.5) * mm,
+    miterTipRadiusPx: (Math.max(marginMm, 0) + 0.3) * mm,
   };
 }
 
-export function scissorsCut(ring: Ring, skill: number, rough: number, mm: number, marginMm: number, rng: Rng, seed: number): StrokeCutResult {
-  return strokeCut(ring, scissorsParams(skill, rough, mm, marginMm), rng, seed);
+export function scissorsCut(ring: Ring, skill: number, rough: number, mm: number, marginMm: number, rng: Rng, seed: number, halfWidthAt?: StrokeParams['halfWidthAt']): StrokeCutResult {
+  return strokeCut(ring, { ...scissorsParams(skill, rough, mm, marginMm), halfWidthAt }, rng, seed);
 }

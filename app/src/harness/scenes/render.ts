@@ -10,13 +10,25 @@
  *   finish       clean / scan / photo, table surfaces
  *   aging        aging + wrinkle + gloss variants
  *   perf         30-piece 5x7 card timing (label shows ms per frame)
+ *   flat         a bare 5x7 card (bg=<hex>, finish=clean|photo|scan, style; vignette and grain 0): lightNorm / unevenness checks;
+ *                piece=<mm> adds a raised plain square (elev=<mm>, pcolor=<hex>, ppaper=<paper id>) for shadow-colour checks
  * Common params: paper, tool, skill, style, print, scale.
+ * Render environment params (CONTRACT v1 section 5; applied by applyCommon AFTER the scene's own finish):
+ *   rig=0            delete p.lighting.rig (classic single-lamp path); applied last, so it wins
+ *   preset=<id>      p.lighting = presetLighting(id) (lights, room, mood). Camera and table stay as the
+ *                    scene set them (lead decision 6: presets never change camera/table): add finish=scan etc.
+ *   env=<id>, grade=<n>, uneven=<n>, refl=<n>, ev=<n>   patch p.lighting.rig (created via rigFromLegacy if absent)
+ *   handling=<n>, ptex=<n>                               patch p.finish (handling, paperTexture)
+ *   ids=fixed        project.id 'p0', layer ids 'l0', 'l1'.., layer seeds 0, 1.. in order (bit-exact runs)
+ *   sss=0            Renderer.debugFlags.noSss: sheet optics off (no transmission, diffusion, wrap, edge glow)
  */
 import type { SceneFn } from '../main';
 import { createImageLayer, createProject, createShapeLayer, createTextLayer } from '../../model/factory';
 import { ornamentPhoto, samplePhoto, treePhoto } from '../testImages';
 import { maskToPngBlob, putAsset } from '../../assets/assetStore';
-import type { AssetMeta, CutToolId, GlueTypeId, ImageLayer, Layer, LookOverrides, PaperTypeId, PrintModeId, Project, SurfaceKind } from '../../model/types';
+import type { AssetMeta, CutToolId, EnvironmentId, GlueTypeId, ImageLayer, Layer, LookOverrides, PaperTypeId, PrintModeId, Project, SceneRig, SurfaceKind } from '../../model/types';
+import { ENVIRONMENTS } from '../../model/sceneData';
+import { isScenePresetId, legacyWarmth, presetLighting, rigFromLegacy } from '../../model/scene';
 import { PAPER_TYPES, getPaperType } from '../../model/papers';
 import { engine } from '../../engine/Engine';
 import { GLKit } from '../../render/glkit';
@@ -165,7 +177,60 @@ function applyCommon(p: Project, params: URLSearchParams): Project {
   if (finish) p.finish = { ...p.finish, mode: finish };
   if (params.get('surface')) p.finish = { ...p.finish, showSurface: params.get('surface') !== 'none' };
   if (params.get('surface') && params.get('surface') !== 'none') p.background = { ...p.background, surface: params.get('surface') as SurfaceKind };
+  applySceneParams(p, params);
   return p;
+}
+
+/** A finite number param, or null when absent / not a number. */
+function numParam(params: URLSearchParams, k: string): number | null {
+  const v = params.get(k);
+  if (v === null || v === '') return null;
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Render environment + paper look + determinism params (CONTRACT v1 section 5). */
+function applySceneParams(p: Project, params: URLSearchParams): void {
+  const preset = params.get('preset');
+  if (preset) {
+    if (isScenePresetId(preset)) p.lighting = presetLighting(preset);
+    else console.warn(`harness: unknown preset "${preset}" ignored`);
+  }
+  const patch: Partial<SceneRig> = {};
+  const env = params.get('env');
+  if (env) {
+    if (ENVIRONMENTS.some((e) => e.id === env)) patch.environmentId = env as EnvironmentId;
+    else console.warn(`harness: unknown env "${env}" ignored`);
+  }
+  const grade = numParam(params, 'grade');
+  if (grade !== null) patch.grade = grade;
+  const uneven = numParam(params, 'uneven');
+  if (uneven !== null) patch.unevenness = uneven;
+  const refl = numParam(params, 'refl');
+  if (refl !== null) patch.reflection = refl;
+  const ev = numParam(params, 'ev');
+  if (ev !== null) patch.exposureEv = ev;
+  if (Object.keys(patch).length) {
+    // new objects throughout: a style's rig may be shared by reference between projects
+    const rig: SceneRig = { ...(p.lighting.rig ?? rigFromLegacy(p.lighting)), ...patch };
+    p.lighting = { ...p.lighting, rig, warmth: legacyWarmth(rig) };
+  }
+  if (params.get('rig') === '0' && p.lighting.rig) {
+    const { rig: _rig, ...classic } = p.lighting;
+    p.lighting = classic;
+  }
+  const handling = numParam(params, 'handling');
+  if (handling !== null) p.finish = { ...p.finish, handling };
+  const ptex = numParam(params, 'ptex');
+  if (ptex !== null) p.finish = { ...p.finish, paperTexture: ptex };
+  Renderer.debugFlags.noSss = params.get('sss') === '0';
+  if (params.get('ids') === 'fixed') {
+    p.id = 'p0';
+    p.layers.forEach((l, i) => {
+      l.id = `l${i}`;
+      l.seed = i;
+    });
+  }
 }
 
 export const scenes: Record<string, SceneFn> = {
@@ -361,6 +426,7 @@ export const scenes: Record<string, SceneFn> = {
       const p = await layeredCard(params.get('style') ?? 'diorama');
       p.finish = { ...p.finish, ...f };
       if (surf) p.background = { ...p.background, surface: surf, edge: (params.get('edge') as CutToolId) ?? p.background.edge };
+      applySceneParams(p, params);
       out.push({ label, project: p });
     }
     return out;
@@ -378,13 +444,35 @@ export const scenes: Record<string, SceneFn> = {
       img.transform = { ...img.transform, x: p.canvas.widthPx / 2, y: p.canvas.heightPx / 2 };
       setLook(img, { cut: { tool: 'torn', skill: 0.6, marginMm: 0 }, paper: { type: (params.get('paper') as PaperTypeId) ?? 'printer', printMode: 'auto', aging, wrinkle }, glue: { type: 'glue-stick', amount: 0.5, mess: 0, lift: 0.1 } });
       p.layers.push(img);
+      applySceneParams(p, params);
       out.push({ label, project: p });
     }
     return out;
   },
 
+  /** A bare 5x7 card (no pieces): the flat-white checks of the light rig (lightNorm, unevenness). */
+  async flat(params) {
+    const p = smallProject(num(params, 'w', 127), num(params, 'h', 178), params.get('style') ?? 'cartoon');
+    p.id = 'scene_flat';
+    p.background = { ...p.background, color: params.get('bg') ?? '#e0e0e0', paper: { ...p.background.paper, type: 'cardstock', tint: null } };
+    p.finish = { ...p.finish, mode: (params.get('finish') as Project['finish']['mode']) ?? 'clean', vignette: 0, grain: 0, showSurface: false };
+    // piece=<mm>: one raised square (elev=<mm>, default 6) of plain cardstock at the centre: shadow colour checks
+    const pieceMm = num(params, 'piece', 0);
+    if (pieceMm > 0) {
+      const sq = createShapeLayer(p, 'rect', params.get('pcolor') ?? '#d8d8d8');
+      sq.width = sq.height = mm(pieceMm);
+      sq.transform = { ...sq.transform, x: p.canvas.widthPx / 2, y: p.canvas.heightPx / 2, rotation: 0, scale: 1 };
+      sq.elevationMm = num(params, 'elev', 6);
+      setLook(sq, { cut: { tool: 'knife', skill: 1, marginMm: 0, roughness: 0 }, paper: { type: (params.get('ppaper') ?? 'cardstock') as PaperTypeId, printMode: 'auto', wrinkle: 0, aging: 0 }, glue: { type: 'foam-pads', amount: 0.5, mess: 0, lift: 0 } });
+      p.layers.push(sq);
+    }
+    applySceneParams(p, params);
+    return [{ label: 'flat card', project: p }];
+  },
+
   async perf(params) {
     const p = await layeredCard(params.get('style') ?? 'diorama', { extraPieces: 14 });
+    applySceneParams(p, params);
     engine.setProject(p);
     await engine.whenIdle();
     const input = engine.renderInput(p);
