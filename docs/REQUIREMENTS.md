@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 75 | 30 | 0 | 20 | 21 | 0 | 1 | 3 | 150 | 29 | 121 |
 | TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
-| DOC | 43 | 26 | 0 | 171 | 2 | 0 | 0 | 1 | 243 | 29 | 214 |
+| DOC | 43 | 38 | 0 | 159 | 2 | 0 | 0 | 1 | 243 | 29 | 214 |
 | UI | 17 | 10 | 3 | 57 | 0 | 0 | 8 | 7 | 102 | 19 | 83 |
 | REF | 35 | 1 | 0 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
 | NFR | 53 | 12 | 0 | 44 | 3 | 1 | 30 | 4 | 147 | 16 | 131 |
-| **Total** | **325** | **168** | **3** | **509** | **82** | **2** | **49** | **31** | **1169** | **190** | **979** |
+| **Total** | **325** | **180** | **3** | **497** | **82** | **2** | **49** | **31** | **1169** | **190** | **979** |
 
 ### Gaps (Not started)
 
@@ -4990,7 +4990,7 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 
 ## Document and editing (DOC)
 
-Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 243 requirements (43 met, 26 partly met, 171 designed, 2 planned, 1 superseded).
+Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 243 requirements (43 met, 38 partly met, 159 designed, 2 planned, 1 superseded).
 
 **DOC-001 · Layers** — *Met* · user
 
@@ -6581,12 +6581,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: Several pieces: the whole selection stretches from the anchored edge (`stretch.ts`, `Viewport.tsx`); tape strips change length and width with the side chips; glue smears get no side chips. Missing: a rotated piece in a stretched group is approximated without shear (the union's anchored edge can drift about 3 px); on a thin tape strip the end chips hide below 44 screen px at small zoom (the corner chips still work); the glue lane decides whether glue dots counter-scale. Checked 18 Dec in a headless Edge run with real mouse drags at 1440x900 and 1024x700 (screenshots looked at: handles unclipped, readout "45 x 21 mm", stretched star); tsc clean; vitest of ui/engine/build/project/render passes (664 tests, 43 files); project round trip, crash and screens scripts pass.
 - Note: The approximation for rotated pieces inside a group is documented by the job.
 
-**DOC-212 · Group layers** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · user
+**DOC-212 · Group layers** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · user
 
 - A person can group pieces on the card, see the groups in the Layers list, and work with a group as one thing: pick it, move, turn and scale it, name it, hide it, lock it, duplicate it, delete it, collapse it, and ungroup it again. Every step is undoable.
 - Source: U056, 18 Dec. "I also want to be able to group layers" (U056).
 - Check: Headless walk-through (first-use scenario S13): pick two pieces, Ctrl+G, move, rename, collapse, hide, ungroup, undo each step.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Built on 18 Dec (commit 7c15595): `app/src/state/groupOps.ts` (every operation is one `updateProject` call, a refusal or no-op makes none, 53 tests incl. a random walk of 120 seeds x 24 steps over 14 operation kinds with the group invariants checked after every step), `groupUi.ts`, `groupTurn.ts`; Headless Edge `app/tests/ui/groups.mjs` (320 checks, real clicks, keys and a real mouse drag, Simple and All, six looks at 1440x900 and 1024x700). The canvas side (click narrowing, marquee, group transforms on the card) is part 4 (G3).
 
 **DOC-213 · A group is an organising device, never a new kind of paper** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -6609,12 +6609,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: GRP-03, GRP-04, GRP-05: layer objects identical, buildKey identical, zero builds, sceneKey unchanged.
 - Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
 
-**DOC-216 · Group and Ungroup commands** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-216 · Group and Ungroup commands** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - Group = Ctrl+G, Ungroup = Ctrl+Shift+G (Cmd on Mac), also in the Edit menu, both right-click menus and as Group them / Ungroup buttons on the Properties card. One piece may be grouped; a group that is already the whole pick cannot be grouped again. The new group takes the place of the topmost picked piece and the pieces stay picked.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: Scenario S1: each path makes exactly one undo step labelled Group 3 pieces; the keys swallow the browser find-next.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Built on 18 Dec (commit 7c15595): `app/src/state/groupOps.ts` (every operation is one `updateProject` call, a refusal or no-op makes none, 53 tests incl. a random walk of 120 seeds x 24 steps over 14 operation kinds with the group invariants checked after every step), `groupUi.ts`, `groupTurn.ts`: Group (Ctrl+G), Ungroup (Ctrl+Shift+G), the group card buttons and the right-click menu; Headless Edge `app/tests/ui/groups.mjs` (320 checks, real clicks, keys and a real mouse drag, Simple and All, six looks at 1440x900 and 1024x700). Missing: a Put in a group submenu and group icons in the menu (open question UI-G12 and UI-G13).
 
 **DOC-217 · Nesting, groups of one and empty groups** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -6658,54 +6658,54 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: GRP-16, GRP-31 (as amended by G3).
 - Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
 
-**DOC-223 · The Layers list is a tree** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-223 · The Layers list is a tree** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - Groups appear as rows with a caret, indented children, the same eye and lock and an accent rail while open. The title count stays the number of pieces. A card without groups looks as today apart from larger hit boxes. Thumbnail piles for closed groups come in the second step.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-02, GRP-24, GRP-25: markup, geometry in six themes at 1440x900 and 1024x700.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built on 18 Dec (commit 7c15595): `app/src/ui/panels/LayersPanel.tsx`, `GroupRow.tsx`, `treeCells.tsx`, `layersTree.css`, pure `treeKeys.ts`, `dropPlan.ts`, `treeWords.ts`. Static markup (`controlsA11y.test.tsx`, flat and grouped card) and headless Edge (the lane's check scripts, kept in the design notes, not in the repo; the repo test is `app/tests/ui/groups.mjs`): rows 50 px, name column 109 px flat, 82 px at level 0 and 72 px at level 1 of a card with groups, no horizontal overflow, 17 of 17 caret, eye and lock hit boxes 44 x 48 by real hit test, smallest text 13 px, in six looks at 1440x900 and 1024x700 at Simple and at All; a card without groups keeps today's list (54 of 54 checks of `look_layers.mjs`). Missing: thumbnail piles and the App look tilt (both deferred by G1), a numbered side-by-side of the flat card against the committed one.
 
-**DOC-224 · Drag and drop of groups has a keyboard equal** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-224 · Drag and drop of groups has a keyboard equal** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - Rows can be dragged above, below or into a group, with a drop line showing where it lands; dropping a group into itself or past the depth limit is refused with a plain line. Alt+Shift+Right puts a piece in the group above and Alt+Shift+Left takes it out. Spring-open and auto-scroll while dragging come in the second step.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-28 dropPlan tests; GRP-27 keyboard path; scenario S3.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built on 18 Dec (commit 7c15595): `dropPlan.ts` (pure; rehearses the model's own `applyMoveRelative`, so the list never promises a move the model refuses) with `dropPlan.test.ts` (every zone, the Card row, put in, take out, refusals with the model's words, no write to the project); the panel draws the 3 px line with its 9 px bead, the dashed outline and the chips `Put in “Snowman”`, `Take out of “Snowman”`, `Behind everything`; a refusal draws nothing, shows not-allowed and says why on the status line. Headless real-mouse drags (`check3.mjs`): in, out, to the Card row, a plain reorder, a group onto a group refused with `Groups cannot go inside groups yet. Ungroup first.`, Ctrl+Z puts a drop back (`Undid: Put “Glue smear” in “Group 1”`). Alt+Shift+Right and Left put in and take out with focus staying on the moved row. Missing: spring-open and auto-scroll while dragging (second step), the level pick while dragging (cut).
 
-**DOC-225 · The Layers tree is keyboard- and screen-reader-complete** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-225 · The Layers tree is keyboard- and screen-reader-complete** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - The list is a tree with levels (aria-level, posinset, setsize, expanded, selected), one tab stop, Up/Down/Left/Right/Home/End, Enter and Space to pick, F2 rename, H and L hide and lock, Delete, Ctrl+G and Ctrl+Shift+G, Shift+F10 menu. Eye and lock have the names Hide Snowman / Show Snowman.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-24, GRP-27: static markup, accessibility tree, keyboard-only scenario S4.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built on 18 Dec (commit 7c15595): the list is always `role="tree"` named `Pieces and groups on the card`, flat `treeitem` rows with `aria-level`, `aria-posinset`, `aria-setsize`, `aria-expanded` (groups only) and `aria-selected`, one Tab stop (picked row, else the top row), the Card row outside the tree; eye and lock are named by the action (`Hide Snowman`) without `aria-pressed` (`controlsA11y.test.tsx`, rewritten from the listbox test). The key table `treeKeyAction` (`treeKeys.test.ts`, 56 cases with `dropPlan`): Up, Down, Home, End, Left and Right fold, Enter and Space pick (Ctrl adds, Shift ranges), F2, H, L, + and -, Delete, Ctrl+G, Ctrl+Shift+G, Alt+Shift+Right and Left; a row the mouse focused leaves the arrows to the card. Headless keyboard run (`check2.mjs`): all keys, rename by F2 and double-click (empty name restores `Group 1`), group, ungroup, put in, take out and delete leave focus on a visible row, one Tab stop (`check6.mjs`). Missing: the Shift+F10 menu (the list right-click menu is deferred), a screen-reader pass.
 
-**DOC-226 · Group controls are at least 44 px with 13 px text and fit every theme** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-226 · Group controls are at least 44 px with 13 px text and fit every theme** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - Caret, eye, lock, Group them, Ungroup and the canvas chips have hit boxes of at least 44 x 44; all new text is at least 13 px; every colour is a theme token, so all six themes work; the name column never overflows.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-25: measured headless in six themes at two sizes.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: The Layers tree part is built and measured on 18 Dec (commit 7c15595): caret (24 px glyph, hit box 44 x 48 leaning left), eye and lock (26 px glyph, 44 x 48) pass a real `elementFromPoint` hit test at all corners in six looks at 1440x900 and 1024x700, Simple and All; the tree's CSS (`layersTree.css`) has no blur, shadows with a blur of 0 only, colours only as theme tokens, text at 13 px or more, all checked by `layersTreeCss.test.ts`; every new control id is in `groupLevels.ts` (`groupLevels.test.ts`). Missing: Group them, Ungroup and the canvas chips (lanes C and G3).
 
-**DOC-227 · Properties of a group** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-227 · Properties of a group** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - A picked group shows a note card (name, piece count, composition, Ungroup), then the Paper, Cut and Glue sections acting on every piece in it (hidden and locked included) and a Position section with Turn left 15, Turn right 15 and Flip. Two or more units show "Group them". Width, Height, X, Y, Turn by and a relative Height (All settings) come in the second step.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-32: card, one undo step per edit with its label.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Built on 18 Dec (commit 7c15595): `app/src/state/groupOps.ts` (every operation is one `updateProject` call, a refusal or no-op makes none, 53 tests incl. a random walk of 120 seeds x 24 steps over 14 operation kinds with the group invariants checked after every step), `groupUi.ts`, `groupTurn.ts`; the group card in `app/src/ui/panels/GroupCard.tsx` (name, hide, lock, composition line, Position with Turn, Ungroup), 97 tests in five files; Headless Edge `app/tests/ui/groups.mjs` (320 checks, real clicks, keys and a real mouse drag, Simple and All, six looks at 1440x900 and 1024x700). Missing: group-wide paper, cut and glue changes (the card says plainly that changes apply to the pieces picked).
 
-**DOC-228 · Delete, duplicate, copy and paste of groups** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-228 · Delete, duplicate, copy and paste of groups** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - Deleting a group removes it and its unlocked pieces in one undoable step (each piece counts as deleted, the group leaves no scrap; locked pieces stay and the line says so). Duplicating copies the whole group as a new group named "X copy" above the original; a loose piece duplicated from inside a group joins that group. Copy and paste carry whole groups with new ids.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-16, GRP-18.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Built on 18 Dec (commit 7c15595): `app/src/state/groupOps.ts` (every operation is one `updateProject` call, a refusal or no-op makes none, 53 tests incl. a random walk of 120 seeds x 24 steps over 14 operation kinds with the group invariants checked after every step), `groupUi.ts`, `groupTurn.ts`: delete, duplicate, copy, cut and paste of whole and partial groups, locked pieces stay, plain counts in the status line; Headless Edge `app/tests/ui/groups.mjs` (320 checks, real clicks, keys and a real mouse drag, Simple and All, six looks at 1440x900 and 1024x700). Missing: the paste of real OS clipboard files in the headless test, and the desk scrap report (no desk exists yet).
 
-**DOC-229 · Open or closed is remembered per card in the browser** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-229 · Open or closed is remembered per card in the browser** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - A group is open when created. Closing one is remembered for that card in this browser, never saved in the file, never an undo step and never marks the card as changed.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-26: dirty, past and project unchanged; survives reload.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built on 18 Dec: the store half is lane S (`state/groupUi.ts`, key `lp-closed:<card id>`); the panel half is lane L: the caret and Left and Right fold a group, a piece picked anywhere opens its closed groups (a picked whole group stays as it is) and scrolls its row into view, closing a group around the focused row moves focus to the group row. Headless (`check6.mjs`): closing changes neither `dirty` nor the undo count, the fold survives a reload. Missing: stale-id pruning is lane S's and only unit-tested.
 
 **DOC-230 · Cards with groups save, reopen and repair** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -6721,12 +6721,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: GRP-11: diff, validateStepNode, restoreHistory, autosave round trip.
 - Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
 
-**DOC-232 · One user action is one undo step with a plain label** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-232 · One user action is one undo step with a plain label** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - Group, ungroup, put in, take out, rename, hide, lock, delete, duplicate, flip, resize, turn and raise each make exactly one step with the label of the design (for example Group 3 pieces, Ungroup “Sleigh”, Hide group “Sleigh”); a group drag is one coalesced step; undo then redo restores groups and selection exactly.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-12.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Built on 18 Dec (commit 7c15595): `app/src/state/groupOps.ts` (every operation is one `updateProject` call, a refusal or no-op makes none, 53 tests incl. a random walk of 120 seeds x 24 steps over 14 operation kinds with the group invariants checked after every step), `groupUi.ts`, `groupTurn.ts`: exact undo labels per operation and one undo step per action, tested with undo and redo returning the same project objects; Headless Edge `app/tests/ui/groups.mjs` (320 checks, real clicks, keys and a real mouse drag, Simple and All, six looks at 1440x900 and 1024x700). Missing: the saved-history check (GRP-11).
 
 **DOC-233 · Export honours group visibility only** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -6735,12 +6735,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: GRP-09: exportPng compared with the same pieces hidden individually.
 - Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
 
-**DOC-234 · Group controls declare Simple or All** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-234 · Group controls declare Simple or All** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - Group name, Group, Ungroup, caret, eye, lock, drag and the canvas cues are simple; Width, Height, X, Y, Turn by, relative Height, Show every piece, Unlock every piece, Open all and Close all are more or all. Declared through the Simple interface mechanism (UI-92) from the first commit, not a separate table.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-35 and the coverage test of the Simple interface.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Built on 18 Dec: the group controls are declared through `app/src/ui/panels/groupLevels.ts` (the six control levels, table and test) and the tree is a level scope; `tests/ui/level.mjs` 87 passed, 14 skipped. Missing: the piece-row eye, lock and height stepper, and two Properties scopes without a level (Simple S2).
 
 **DOC-235 · Group rows follow the maker skill look** — *Planned* (owner: build order: layer groups, second step) · deduced
 
@@ -6749,12 +6749,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: GRP-33, GRP-34.
 - Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
 
-**DOC-236 · Group wording is plain** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-236 · Group wording is plain** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - The exact strings of the design are used (Group, Ungroup, Group them, Put in a group, Take out of, Pick just this piece, status lines, tooltips); only the words group, piece and pieces inside appear: never node, child, parent, flatten, unit, wrapper or pile.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-34: strings test.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Built on 18 Dec (commit 7c15595): every status line and tree word in `app/src/ui/panels/treeWords.ts` and `state/groupOps.ts` is plain; strings the design did not list are collected as open question UI-G14 for the owner to confirm or reword.
 
 **DOC-237 · Group ids never disturb seeded ids** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
