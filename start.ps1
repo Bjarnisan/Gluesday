@@ -4,14 +4,15 @@
 #   start.ps1 -Rebuild        rebuild the frontend (app\dist) even if it exists
 #   start.ps1 -NoBrowser      only start the backend
 #   start.ps1 -Restart        restart a backend that is already running
+#   start.ps1 -Stop           stop the backend and start nothing
 #
 # 1. builds app\dist with the portable Node in tools\node if it is missing
 # 2. checks the AI models (backend\download_models.py --check) and offers to download missing ones
 # 3. starts the backend (FastAPI/uvicorn, 127.0.0.1:8765) in the background, logs in backend\logs
-#    (server.log, console.*.log, crash.log, and app.log from the app; -Restart first removes backend.running,
-#    the marker a crashed backend leaves behind, so a deliberate restart is not reported as a crash)
+#    (server.log, console.*.log, crash.log, and app.log from the app; -Restart and -Stop first remove
+#    backend.running, the marker a crashed backend leaves behind, so a deliberate stop is not reported as a crash)
 # 4. waits for /api/health and opens Edge in app mode: msedge --app=http://127.0.0.1:8765/
-param([switch]$Rebuild, [switch]$NoBrowser, [switch]$Restart)
+param([switch]$Rebuild, [switch]$NoBrowser, [switch]$Restart, [switch]$Stop)
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $backend = Join-Path $root "backend"
@@ -26,6 +27,29 @@ function Test-Health {
         $r = Invoke-WebRequest -UseBasicParsing -Uri "$($url)api/health" -TimeoutSec 3
         return $r.StatusCode -eq 200
     } catch { return $false }
+}
+
+function Get-Backend {
+    # this folder's backend: the venv's python.exe and the interpreter it starts, both running backend\server.py
+    Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
+        Where-Object { $_.CommandLine -and $_.CommandLine -like "*backend\server.py*" -and $_.CommandLine -like "*$root*" }
+}
+
+$logs = if ($env:CCC_LOG_DIR) { $env:CCC_LOG_DIR } else { Join-Path $backend "logs" }
+
+# --- stop only -------------------------------------------------------------------------------------
+if ($Stop) {
+    $running = Get-Backend
+    if (-not $running) {
+        Write-Host "The backend is not running."
+        exit 0
+    }
+    Write-Step "Stopping the backend ..."
+    # A deliberate stop is not a crash: remove the unclean-shutdown marker first, as -Restart does below.
+    Remove-Item -LiteralPath (Join-Path $logs "backend.running") -Force -ErrorAction SilentlyContinue
+    $running | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Write-Host "Stopped (pid $($running.ProcessId -join ', '))."
+    exit 0
 }
 
 # --- 1. frontend build ---------------------------------------------------------------------------
@@ -54,9 +78,7 @@ if (-not (Test-Path $py)) {
     exit 1
 }
 
-$logs = if ($env:CCC_LOG_DIR) { $env:CCC_LOG_DIR } else { Join-Path $backend "logs" }
-$running = Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
-    Where-Object { $_.CommandLine -and $_.CommandLine -like "*backend\server.py*" -and $_.CommandLine -like "*$root*" }
+$running = Get-Backend
 if ($running -and $Restart) {
     Write-Step "Stopping the running backend ..."
     # A deliberate restart is not a crash: remove the unclean-shutdown marker first, or the next backend would
@@ -121,4 +143,4 @@ if (-not $NoBrowser) {
         Start-Process $url
     }
 }
-Write-Host "Gluesday is running at $url  (stop: close this and run 'start.ps1 -Restart' or end python.exe)"
+Write-Host "Gluesday is running at $url  (to stop it: start.ps1 -Stop; to restart it: start.ps1 -Restart)"

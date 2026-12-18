@@ -1,130 +1,784 @@
-# Gluesday — architecture & team brief
+# Gluesday: architecture and team brief
 
-**Gluesday** (glue + Tuesday) is a desktop-style web app (runs locally) for making cards, invitations, posters and
-collages that look like **real printed paper that was physically cut out, glued and layered**. It started as a
-Christmas card maker ("Cut & Paste Christmas"); Christmas stays a featured theme (styles, demo card, quick-picks), but
-the app is no longer Christmas-only. The repository folder, tools, venv and paths keep the old
-`ChristmasCardCreator` name. Think Photoshop, but every element is a paper piece: printed on a chosen
-paper type, cut with a chosen tool (scissors / craft knife / torn / burned / folded / pinking / deckle / laser) at a
-chosen **skill level**, stuck down with a chosen glue (glue stick, PVA, rubber cement, spray, glitter glue, hot glue,
-foam pads, tape), lit by a lamp and casting shadows. The look must be convincingly **hand-crafted**: imperfect edges,
-white paper core at cuts, fibres at tears, glue smears, lifted corners, paper texture, print artefacts.
+**Gluesday** (glue + Tuesday) is a desktop-style web app that runs on this computer. It makes cards, invitations,
+posters and collages that look like **real printed paper that was cut out, glued and layered by hand**. It started as
+a Christmas card maker ("Cut & Paste Christmas"); Christmas stays a featured theme (styles, the demo card, quick
+picks), but the app is not Christmas-only. The repository folder, the tools, the venv, a few storage names and the
+`CCC_*` environment variables keep the old `ChristmasCardCreator` name.
 
-The owner used to make elaborate photoshopped cards; gen-AI made that too easy, so this year the card must look
-hand-made. Realism of the paper simulation is THE priority. The UI itself is also styled as cut paper (several UI
-themes). There are 7 project styles (2.5D diorama, cut-out cartoon, kindergarten, punk zine, scrapbook, Victorian
-scraps, burnt & rustic) that can be switched at any time.
+Think of a photo editor where every element is a paper piece: printed on a chosen paper type, cut with a chosen tool
+(scissors, craft knife, torn by hand, burned, folded, pinking shears, deckle scissors, die / laser cut) at a chosen
+**skill level**, stuck down with a chosen glue (glue stick, white school glue, rubber cement, spray, glitter glue, hot
+glue, foam pads, tape, or loose), lit by a light rig in a room, and photographed or scanned by a chosen camera. The
+look must be convincingly **hand-made**: imperfect edges, a white paper core at cuts, fibres at tears, glue smears,
+lifted corners, paper texture, print artefacts. Realism of the paper is THE priority. The UI itself looks like cut
+paper (six UI themes).
 
-## Toolchain (Windows 11, no admin rights used)
+This file describes the code as it is. Finished designs that are not built yet are only named here
+([Designed, not built yet](#14-designed-not-built-yet)). `docs/REQUIREMENTS.md` is the requirements ledger: it tracks
+every request and the status of every requirement ([section 12](#12-the-requirements-ledger)).
 
-- Node 26 portable: `C:\Source\ChristmasCardCreator\tools\node` (not on PATH). In PowerShell prefix commands with
-  `$env:PATH = "C:\Source\ChristmasCardCreator\tools\node;" + $env:PATH;`
-- Git portable: `tools\git\cmd\git.exe`.
-- Python 3.12 + venv: `backend\.venv\Scripts\python.exe` (torch 2.11 + CUDA 12.8, RTX 3080 10 GB).
-- Frontend: `app/` — Vite 8 + React 19 + TypeScript 7 + zustand + immer + fflate. Raw WebGL2 (helpers in
-  `src/render/glkit.ts`).
-- **The Vite dev server is already running on http://localhost:5173** (terminal tab owned by the lead). Do NOT start
-  another one. If it is down, start it in the background: `powershell -NoProfile -File C:\Source\ChristmasCardCreator\scripts\dev.ps1`.
-- Typecheck: `cd app; npx tsc --noEmit -p tsconfig.json` — must stay at 0 errors for YOUR files. Other agents are
-  editing other files concurrently; if an error is in a file you don't own, ignore it (don't "fix" other people's files).
-- Unit tests: vitest (`npx vitest run <path>`), node environment — only for pure logic (geometry etc.).
-- **Visual testing**: `node scripts/shot.mjs "scene=<name>&scale=0.5&..." <out.png>` renders a harness scene with headless
-  Edge (GPU WebGL2) and saves a screenshot; then LOOK at it with the Read tool. Scenes live in
-  `app/src/harness/scenes/*.ts` (auto-discovered; each file exports `scenes: Record<string, SceneFn>`; a scene may
-  return an array of `{label, project}` to render a comparison grid). Put screenshots in your scratch folder, not in
-  the repo. Full UI screenshots: `node scripts/shot.mjs --url "http://localhost:5173/" out.png --width 1600 --height 1000`.
-- Reference photos & research notes: `C:\Source\ChristmasCardCreator\references\<category>\` (images, `NOTES.md`,
-  `manifest.json`) and `references\research\RENDERING.md`, `LOCAL_AI.md`. Research may still be in progress — read
-  what exists, and re-check later. **Compare your renders against the reference photos** (view them with Read).
+**Contents**
 
-## Pipeline
+1. [Toolchain and running it](#1-toolchain-and-running-it)
+2. [The big picture](#2-the-big-picture)
+3. [Frontend pipeline and code map](#3-frontend-pipeline-and-code-map)
+4. [Document, styles and undo](#4-document-styles-and-undo)
+5. [The skill ladder](#5-the-skill-ladder)
+6. [Building pieces: workers and caches](#6-building-pieces-workers-and-caches)
+7. [Rendering](#7-rendering): scene passes, light rig and room, capture stage, render programs and the compile budget, the Render tab
+8. [Project files, history and compatibility](#8-project-files-history-and-compatibility)
+9. [Autosave, crashes and the log](#9-autosave-crashes-and-the-log)
+10. [Backend](#10-backend): request guard, API, AI models
+11. [References and research](#11-references-and-research)
+12. [The requirements ledger](#12-the-requirements-ledger)
+13. [Being built now](#13-being-built-now)
+14. [Designed, not built yet](#14-designed-not-built-yet)
+15. [Quality bar and conventions](#15-quality-bar-and-conventions)
+
+---
+
+## 1. Toolchain and running it
+
+### Toolchain (Windows 11, no admin rights used)
+
+| What | Where |
+|---|---|
+| Node 26, portable | `tools\node` (not on PATH) |
+| Git, portable | `tools\git\cmd\git.exe` |
+| Python 3.12 and its venv | `backend\.venv\Scripts\python.exe` (torch 2.11 + CUDA 12.8; built and measured on an RTX 3080 10 GB) |
+| Frontend | `app/`: Vite 8, React 19, TypeScript 7, zustand, immer, fflate, raw WebGL2 (helpers in `app/src/render/glkit.ts`); fonts bundled through `@fontsource` (no CDN) |
+| Backend | `backend/`: FastAPI + uvicorn, local AI models through transformers / diffusers (`backend/requirements.txt`, `backend/README.md`) |
+
+`tools\`, `backend\.venv\`, the model weights (`backend\models\`) and the reference images are not in the repository
+(see `README.md`). In PowerShell, put the portable tools on PATH first:
+
+```powershell
+$env:PATH = "C:\Source\ChristmasCardCreator\tools\node;C:\Source\ChristmasCardCreator\tools\git\cmd;" + $env:PATH
+```
+
+### Development
+
+- **Frontend dev server**: `powershell -NoProfile -File scripts\dev.ps1` serves http://localhost:5173/ (Vite,
+  `strictPort`) and proxies `/api` to the backend on 127.0.0.1:8765 (`app/vite.config.ts`). It normally already runs
+  in the lead's terminal tab: **do not start a second one, and do not stop or restart it.**
+- **Backend only, in the foreground**: `powershell -File backend\dev.ps1 [-Restart | -Stop]` (checks the models,
+  then runs `backend/server.py`). A clean stop (Ctrl+C, a normal exit, `-Stop` or `-Restart`) removes its own
+  `backend.running` marker, so only a real crash is reported on the next start
+  ([section 9](#9-autosave-crashes-and-the-log)); `scripts/__tests__/backend-dev-marker.test.ps1` checks this.
+- **URL options** of the app: `?demo=1` loads the demo card; `?tab=layers|style|scene|assets|references` opens a
+  right-panel tab (`scene` is the Render tab).
+- **Other pages** served by Vite: `harness.html` (render harness), `cutdebug.html`, `fontdebug.html`,
+  `gluedebug.html`, `src/ui/kit/gallery.html` (UI kit gallery) and `tests/project/index.html` (project test bench),
+  all under `app/`.
+- `npm run build` writes `app/dist` with source maps and an embedded build id (package version, build time, short git
+  hash; `__GLUESDAY_BUILD__` in `app/vite.config.ts`, read by `app/src/diag/buildInfo.ts`; it never fails the build
+  when git is missing).
+
+### `start.ps1`: the whole app
+
+`start.bat` runs `start.ps1`, which:
+
+1. builds `app\dist` with the portable Node if it is missing (`npm install` the first time, then `npm run build`);
+2. runs `backend\download_models.py --check` and, when models are missing, asks whether to download them now (about
+   25 GB from the official repositories; without them the app works and the AI buttons stay disabled);
+3. starts the backend detached (through WMI, no window, `CCC_LAUNCHED_BY=start.ps1`), appending its stdout / stderr to
+   `console.out.log` / `console.err.log` in the log folder. A backend that already runs from this repository is reused;
+4. waits up to 90 s for `GET /api/health`, then opens Edge in app mode (`msedge --app=http://127.0.0.1:<port>/`), or
+   the default browser.
+
+| Flag | What it does |
+|---|---|
+| (none) | Steps 1 to 4 |
+| `-Rebuild` | Rebuilds `app\dist` even if it exists |
+| `-Restart` | Stops the running backend first. It removes the `backend.running` marker before stopping it, so a deliberate restart is not reported as a crash |
+| `-Stop` | Stops the running backend and removes its marker (a deliberate stop, not a crash), then exits |
+| `-NoBrowser` | Everything except opening the app window |
+
+`start.ps1` honours `CCC_PORT` (the address it waits for and opens) and `CCC_LOG_DIR` (where the console logs and the
+marker go).
+
+### Environment variables
+
+All are optional. The `CCC_` prefix comes from the old folder name.
+
+| Variable | Default | Read by | Meaning |
+|---|---|---|---|
+| `CCC_PORT` | `8765` | `backend/ai/config.py`, `start.ps1`, `backend/dev.ps1` | Port of the backend |
+| `CCC_HOST` | `127.0.0.1` | `backend/ai/config.py` | Address the backend listens on |
+| `CCC_PRELOAD` | `matting` | `backend/server.py` | What the start-up warm-up loads besides SAM 2.1: a value containing `matting` (BiRefNet), `fast` and / or `quality` (the generators into RAM, about 7 GB each) or `all`. Anything else (e.g. `none`) warms up SAM 2.1 only |
+| `CCC_VRAM_RESERVE_GB` | `1.5` | `backend/server.py` | VRAM left to the desktop and the browser's WebGL; PyTorch is capped at total minus this |
+| `CCC_GEN_IDLE_S` | `120` | `backend/ai/generate.py` | Seconds an idle generator stays on the GPU before it is parked in RAM |
+| `CCC_PROJECTS_DIR` | `<repo>\projects` | `backend/ai/config.py` | Where projects are stored (tests point it at a temporary folder) |
+| `CCC_LOG_DIR` | `backend\logs` | `backend/server.py`, `start.ps1`, `backend/dev.ps1` | Logs, `crash.log` and the `backend.running` marker |
+| `CCC_ALLOW_DOWNLOAD` | off (`1` = on) | `backend/ai/config.py` | Lets the backend download a missing model itself. Off: no network at runtime |
+| `CCC_LAUNCHED_BY` | unset (= started by hand) | `backend/applog.py` | Set by `start.ps1` only; tells the crash detection who started the backend |
+
+### Checks and tests
+
+| What | Command |
+|---|---|
+| Typecheck (0 errors in the files you own; other jobs may be mid-edit in theirs) | `cd app; npx tsc --noEmit -p tsconfig.json` |
+| Unit tests (vitest, node environment, pure logic) | `cd app; npx vitest run [path]`. Tests live in `app/src/**/__tests__/` and next to files as `*.test.ts(x)` |
+| Screenshot a harness scene (headless Edge, GPU WebGL2; needs the dev server) | `cd app; node scripts/shot.mjs "scene=<name>&scale=0.5&..." <out.png>`; any page: `node scripts/shot.mjs --url "http://localhost:5173/" <out.png> --width 1600 --height 1000` |
+| End-to-end in the real app (headless Edge) | `cd app; node tests/project/roundtrip.mjs` (save, open, autosave), `node tests/project/screens.mjs`, `node tests/diag/crash.mjs` (crash recovery and logging) |
+| Render tab gallery thumbnails | `cd app; node scripts/capture-thumbs.mjs [--modes film,phone] [--check]` writes `app/public/capture-thumbs/<mode>.webp` (250 KB together at most) |
+| Map minified stack frames in a log to source lines | `cd app; node scripts/symbolicate.mjs <app.log> [--dist dist]` |
+| Backend tests without a GPU | `backend\.venv\Scripts\python.exe backend\tests\projects_test.py`, `references_test.py`, `guard_test.py`, `-I backend\tests\applog_test.py [--no-server]` |
+| Backend tests with a running backend | `backend\tests\smoke.py`, `stress.py`, `prompt_lab.py` (see `backend/README.md`) |
+| Static reference gallery | `node scripts/build-reference-gallery.mjs` writes `references/index.html` |
+
+**Visual checks.** Put screenshots in your own temporary folder, never in the repository, and LOOK at them (and at the
+real reference photos, [section 11](#11-references-and-research)). Harness scenes live in
+`app/src/harness/scenes/*.ts` (auto-discovered; each file exports `scenes: Record<string, SceneFn>`; a scene may return
+`{label, project}[]` to render a comparison grid). Scenes are deterministic (`app/src/harness/determinism.ts`). Useful
+harness options: `workers=0|N` (main thread or N piece workers: the images must be identical), `ids=fixed`, `rig=0`
+(the classic single lamp), `stack=box` (the old stacking rule, for A/B), `capmask=1` (capture masks).
+
+---
+
+## 2. The big picture
+
+```mermaid
+flowchart LR
+  subgraph App["Browser window: the app (app/src)"]
+    UI["React UI<br/>ui/**"] --> Store["Store<br/>state/store.ts"]
+    Store --> Engine["Engine<br/>engine/Engine.ts"]
+    Engine --> Builder["LayerBuilder<br/>build/builder.ts"]
+    Builder <--> Workers["Piece workers<br/>build/worker/*"]
+    Engine --> Renderer["Renderer and capture stage<br/>render/**"]
+    Store --> Autosave["Autosave<br/>project/autosave.ts"]
+    Diag["Diagnostics and log<br/>diag/**"]
+  end
+  Autosave --> IDB[("IndexedDB")]
+  Diag --> LS[("localStorage")]
+  subgraph Backend["Backend: FastAPI on 127.0.0.1:8765 (backend/)"]
+    Guard["Request guard<br/>guard.py"] --> Server["server.py"]
+    Server --> AI["AI models<br/>ai/*"]
+    Server --> Projects["projects.py"]
+    Server --> Refs["references.py"]
+    Server --> AppLog["applog.py"]
+  end
+  UI -- "/api/*" --> Guard
+  Diag -- "POST /api/log" --> Guard
+  Projects --> PD[("projects/")]
+  Refs --> RD[("references/")]
+  AppLog --> LD[("backend/logs/")]
+  AI --> MD[("backend/models/")]
+```
+
+In development Vite serves the app on :5173 and proxies `/api`; in production the backend serves `app/dist` itself.
+Nothing talks to the network at runtime except the app to its own backend.
+
+---
+
+## 3. Frontend pipeline and code map
 
 ```
-Project (model/types.ts, immutable, zustand store state/store.ts with undo)
-  └─ Engine (engine/Engine.ts): watches project, builds layers, renders, presents, hit-tests, exports
-       ├─ LayerBuilder (build/builder.ts): cached per layer (key = everything that affects pixels)
-       │    sources:  image  -> build/imageSources.ts   (AI mask of the photo)
-       │              text   -> fonts/lettering.ts      (one PieceSource per glyph, + backings)
-       │              shape  -> build/shapes.ts         (stars, trees, hearts... from coloured paper)
-       │    cut:      cut/index.ts  cutPiece(source, pxPerMm) -> CutResult (tool + skill + margin)
-       │    raster:   build/rasterize.ts  rasterizePiece(source, cut, pxPerMm) -> BuiltPiece
-       │              (AA polygon raster, signed distance field, flaps/creases/slits/lift, albedo, glue map)
-       │    glue map: glue/glueMap.ts  buildGlueMap(...)  (called by rasterize)
+Project (app/src/model/types.ts), held in the zustand store (state/store.ts: immer, undo)
+  └─ Engine (engine/Engine.ts): watches the project, builds layers, renders, presents, hit-tests, exports
+       ├─ LayerBuilder (build/builder.ts): one cached build per layer (key = everything that affects pixels)
+       │    sources, main thread:  image -> build/imageSources.ts  (the photo + its mask)
+       │                           text  -> fonts/lettering.ts     (one PieceSource per glyph, + backings)
+       │                           shape -> build/shapes.ts        (stars, trees, hearts... of coloured paper)
+       │    pieces, piece workers (build/pieceJobs.ts + build/worker/*; main-thread fallback):
+       │      cut:      cut/index.ts  cutPiece(source, pxPerMm) -> CutResult (tool + skill + margin)
+       │      raster:   build/rasterize.ts  rasterizePiece(...) -> BuiltPiece
+       │                (AA polygon raster, signed distance field, flaps / creases / slits / lift, albedo, glue map)
+       │      glue map: glue/glueMap.ts  buildGlueMap(...)  (called by rasterize)
        └─ Renderer (render/Renderer.ts): WebGL2 compositor (contracts in render/contracts.ts)
-            background card + table surface
-            per piece: glue underlay (glue/gluePass.ts) -> height-aware shadow -> paper shading (+height buffer)
-            tape layers & glue-brush layers (glue/gluePass.ts)
-            finish (photo/scan look) -> present to viewport with pan/zoom
+            lights:  render/light.ts computeLight -> LightInfo + RigGpu; the room: render/environment.ts
+            scene:   table surface -> background card
+                     per piece: glue underlay (glue/gluePass.ts) -> height-aware shadow -> paper (+ height) -> overlay
+                     tape layers and glue-brush layers (glue/gluePass.ts)
+            capture: render/capture/* : the optical chain, or the native raster chain -> final RGBA8
+            present: desk + card drop shadow + the finished image with pan / zoom
 ```
 
-Contracts (read these first; don't change them without need — if you must extend, ADD optional fields):
-`src/model/types.ts`, `src/build/types.ts`, `src/render/contracts.ts`, `src/render/glkit.ts`, `src/state/store.ts`,
-`src/ui/kit/index.tsx` (component API), `src/assets/assetStore.ts`.
+**Contracts** (read these first; extend them with new optional fields rather than changing them):
+`app/src/model/types.ts`, `app/src/build/types.ts`, `app/src/render/contracts.ts`, `app/src/render/glkit.ts`,
+`app/src/state/store.ts`, `app/src/ui/kit/index.tsx` (component API), `app/src/assets/assetStore.ts`,
+`app/src/build/worker/protocol.ts` (main thread to worker), `app/src/model/scene.ts` + `sceneData.ts` (render
+environment, "CONTRACT v1"), `app/src/model/capture.ts` + `captureLayout.ts` (capture contract) and
+`app/src/project/history/format.ts` (undo history in files).
 
-Units: canvas px at the card DPI (300 dpi → 11.81 px/mm). Physical params are mm. Build px = canvas px at the layer's
-build scale. Shaders must be written in canvas-px/mm units so the look is resolution independent, and must
-anti-alias/fade high-frequency detail (halftone dots, fibres) when rendering at reduced scale (viewport at 0.3×).
+**Units.** Canvas px at the card DPI (300 dpi = 11.81 px/mm). Physical parameters are mm. Build px = canvas px at the
+layer's build scale. Shaders work in canvas px and mm, so the look does not depend on resolution, and they must
+anti-alias or fade high-frequency detail (halftone dots, fibres) when the viewport renders at reduced scale (0.3x).
+Canvas space is x right, y down, z up out of the card.
 
-## Ownership (one owner per file; integrate through the contracts)
+**Layer stacking** (`app/src/engine/stacking.ts`): a layer rests on an earlier layer only where their real outlines
+overlap (decimated outline rings, not bounding boxes), so a piece never floats above a neighbour it merely shares a
+bounding box with. The harness option `stack=box` brings back the old box test for A/B renders.
 
-| Area | Files | Owner |
+### Code map
+
+Each file has one owner at a time, and jobs integrate through the contracts. Parallel jobs touch only the files their
+brief lists; many files name their owning role in an `OWNER:` note.
+
+| Area | Files |
+|---|---|
+| Model (pure: no DOM, GL or React) | `app/src/model/`: `types.ts` (the document), `units.ts`, `factory.ts` (new cards, `applyStyle`), `look.ts`, `styles.ts`, `papers.ts` (16 paper types), `cutTools.ts` (8 tools), `glues.ts` (9 glues), `skill.ts` (the ladder), `scene.ts` + `sceneData.ts` (lights, rooms, presets), `capture.ts` + `captureLayout.ts` + `captureStyles.ts` (capture) |
+| State | `app/src/state/store.ts` |
+| Engine | `app/src/engine/`: `Engine.ts`, `stacking.ts`, `layerGeometry.ts` (tape and glue-brush hit testing) |
+| Building | `app/src/build/`: `builder.ts`, `pieceJobs.ts`, `rasterize.ts`, `imageSources.ts`, `shapes.ts`, `maskResample.ts`, `types.ts`, `worker/*` |
+| Geometry and cutting | `app/src/geometry/**` (polygons, rasters, distance transforms, contours, noise), `app/src/cut/**` (region, then one module per tool) |
+| Lettering | `app/src/fonts/**` (paper-cut, printed, ransom, stencil, punched and snowflake lettering) |
+| Glue and tape | `app/src/glue/**` |
+| Rendering | `app/src/render/`: `Renderer.ts`, `light.ts`, `environment.ts`, `environmentDefs.ts`, `imperfections.ts`, `resources.ts`, `frameLru.ts`, `glkit.ts`, `contracts.ts`, `util.ts`, `shaders/*`, `capture/*` |
+| Projects | `app/src/project/`: `io.ts`, `zip.ts`, `autosave.ts`, `idb.ts`, `lifecycle.ts`, `styleSwitch.ts`, `styleFollow.ts`, `moodboard.ts`, `photos.ts`, `history/*` |
+| Diagnostics | `app/src/diag/*` (logic), `app/src/ui/diag/*` (crash screen, notes, log viewer, error boundaries) |
+| AI frontend | `app/src/ai/*` (API client, status polling, mask operations, magic wand), `app/src/ui/ai/**` (cutting mat, generate dialog, assets panel) |
+| Assets | `app/src/assets/assetStore.ts` (bytes of photos, masks, generated pictures, references) |
+| UI shell | `app/src/ui/App.tsx`, `ui/kit/**` (paper-styled components), `ui/theme/**` (six UI themes), `ui/menus/**`, `ui/dialogs/**`, `ui/panels/**` (toolbar, layers, properties, style, `scene/` = the Render tab), `ui/viewport/**`, `ui/project/**`, `ui/references/**` |
+| Harness and debug pages | `app/src/harness/**` |
+| Backend | `backend/server.py`, `guard.py`, `applog.py`, `projects.py`, `references.py`, `download_models.py`, `ai/*` |
+
+---
+
+## 4. Document, styles and undo
+
+**The project** (`Project` in `app/src/model/types.ts`): `format` and `version`, id, name, timestamps, `styleId`,
+`canvas` (size in px, dpi, preset), `background` (the card: paper, colour, an optional full-bleed picture, its edge
+finish and the table it lies on), `lighting` (main light, plus
+the optional light rig `lighting.rig`), `finish` (the capture `finish.capture`, paper texture and handling marks),
+`layers` (bottom to top), `assets` (metadata only; the bytes live in `app/src/assets/assetStore.ts` and in the saved
+zip) and `referenceAssetIds` (the card's mood board).
+
+**Layers** have five kinds: `image` (a photo or generated picture plus its mask), `text` (lettering), `shape` (paper
+shapes), `tape` and `glue` (brush strokes). Every layer has a transform, an elevation, a seed and `look` overrides.
+
+**Looks** are resolved in `app/src/model/look.ts`: style defaults, then the style's per-kind defaults, then the layer's
+own overrides (`cut`, `paper`, `glue`). The properties panel writes overrides and can reset them to the style
+(`app/src/ui/panels/LookSections.tsx`, `layerOps.ts`).
+
+**Styles** (`app/src/model/styles.ts`): 2.5D Paper Diorama, Cut-out Cartoon, Kindergarten Art Time, Punk Zine
+Collage, Vintage Scrapbook, Victorian Scraps, Burnt & Rustic, Painted Paper Cut-outs, Silhouette Papercut and Painted
+Tissue Collage, plus the basic Cut & Glue style that is being built ([section 13](#13-being-built-now)). A style sets
+the default look, the lettering, the card and a whole render environment (lights, room, mood, camera; see
+`STYLE_SCENES` in `app/src/model/sceneData.ts` and the style captures in `app/src/model/captureStyles.ts`). The style
+can be switched at any time through `app/src/project/styleSwitch.ts`: one undo step; layer overrides are kept;
+lettering that still uses the old style's font and palette follows (`project/styleFollow.ts`, keeping each line's
+width); the render environment follows section by section, so a section the user picked or edited by hand is kept
+(`restyleScene` in `app/src/model/scene.ts`).
+
+### Undo
+
+All edits go through `updateProject(recipe, {label, coalesce, noHistory})` in `app/src/state/store.ts` (immer; the
+document is immutable). `past` and `future` hold whole project snapshots (immer shares unchanged parts) with a label,
+at most 150 steps (`MAX_HISTORY`). Edits with the same `coalesce` key within 1.2 s merge into one step (slider drags,
+moves); `endCoalesce()` on pointer-up makes two quick drags two steps. `noHistory` edits (the rest of a LightPad
+gesture, for example) change the card without a step. Feature modules add helpers that call the store; they do not
+add actions to `store.ts`. Undo history in saved files and the autosave is in [section 8](#8-project-files-history-and-compatibility).
+
+---
+
+## 5. The skill ladder
+
+One module, `app/src/model/skill.ts`, defines the skill ladder for the whole app. Every skill value the user sees or
+that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1. Rename a level there, in one place.
+
+| Level | Value | Who |
 |---|---|---|
-| Core model/store/engine/builder/harness/glkit/contracts, App.tsx | `model/types.ts units.ts look.ts factory.ts cutTools.ts glues.ts capture.ts captureLayout.ts`, `state/`, `engine/`, `build/builder.ts build/types.ts build/imageSources.ts`, `render/glkit.ts render/contracts.ts`, `harness/main.ts harness/determinism.ts`, `ui/App.tsx ui/app.css`, `main.tsx` | lead |
-| Geometry & cut tools & rasterizer | `src/geometry/**`, `src/cut/**`, `build/rasterize.ts`, `harness/scenes/cuts.ts`, tests | cut agent |
-| Renderer, paper & print shaders, finish, presenter, paper registry | `src/render/**` except glkit/contracts, `model/papers.ts`, `harness/scenes/render.ts` | render agent |
-| Glue & tape | `src/glue/**`, `harness/scenes/glue.ts` | glue agent |
-| Fonts/lettering & paper shapes | `src/fonts/**` (except loadFonts.ts — may extend), `build/shapes.ts`, `harness/scenes/fonts.ts` | fonts agent |
-| UI theme system, kit, menus, dialogs (new/export/about), status bar | `src/ui/theme/**`, `src/ui/kit/**`, `src/ui/menus/**`, `src/ui/dialogs/**` | theme agent |
-| Panels & viewport interaction | `src/ui/panels/**`, `src/ui/viewport/**` | panels agent |
-| AI frontend (cutting mat, generate, assets panel, API client) | `src/ai/**`, `src/ui/ai/**` | ai-frontend agent |
-| AI/project backend (FastAPI) | `backend/**`, `start.ps1`, `start.bat` | backend agent |
-| Project save/load, autosave, styles content, references browser | `src/project/**`, `src/ui/project/**`, `src/ui/references/**`, `model/styles.ts`, `model/captureStyles.ts` (style data; its compare logic: lead) | project agent |
+| Daycare | 0 | A toddler: chops and tears more than cuts, cheap thin paper, a streaky print, glue everywhere |
+| Kindergarten | 0.25 | Age 5: follows a thick line with big wobbles, far too much glue |
+| Weekend crafter | 0.5 | An ordinary adult with decent supplies: neat enough, the odd slip and lifted corner |
+| Master paper artist | 0.75 | The best real hands with the best materials: almost perfect |
+| God-like | 1 | No mistakes at all, slightly better than the tool and materials physically allow, yet still paper and glue |
 
-## Backend API (FastAPI on 127.0.0.1:8765; Vite proxies /api in dev; in production it also serves app/dist)
+- **No gating.** Every tool, paper and glue is available at every level. Skill sets how well things are made AND the
+  quality of the materials and kit (paper uniformity, print quality, glue grade, blade sharpness, laser set-up).
+  Every cut tool spans clumsy (Daycare) to almost perfect (Master paper artist) to flawless (God-like).
+- **Calibration.** The cut generators are calibrated on the hand-precision research index (0 = toddler .. 1 = expert).
+  `ladderToResearch(s)` converts a ladder value (knots `RESEARCH_KNOTS`; Weekend crafter = research 0.75, Master =
+  research 1); the conversion happens once, where the value leaves the model (`app/src/cut/index.ts`).
+- **Above Master.** `beyondHumanScale(s)` scales gross mistakes and hand jitter: 1 up to Master, 0 at God-like.
+  `beyondPhysicsScale(s)` scales the tool's physical limits (smallest curve or detail, kerf, char width, tear fibre
+  wander, grain deflection, laser registration): 1 up to Master, `GOD_LIKE_PHYSICS` = 0.75 at God-like. What a tool's
+  edge is stays recognisable: a torn edge still shows fibres, never a vector outline.
+- **UI.** `SKILL_CHIPS` (stop chips with the full name and description as tooltip), `skillLabel` ("Weekend crafter +"
+  between stops) and `formatSkill` ("Weekend crafter · 50"). Like every messy-to-neat control, skill has the neat end
+  on the right.
 
-- `GET /api/health` → `{ ok, device, gpu, models: { segment|matting|generate: { available, loaded, name, note } } }`
-- `POST /api/segment/prepare` multipart `image` → `{ image_id, width, height }` (encodes + caches embeddings)
-- `POST /api/segment` JSON `{ image_id, points: [[x,y]...], labels: [1|0...], box?: [x0,y0,x1,y1], text?: string, multimask?: bool }`
-  → `{ masks: [<base64 PNG, single channel, full image size>], scores: [..] }` (best first). `text` only if the
-  model supports text prompts (health tells).
-- `POST /api/matting` multipart `image` → `{ mask: <base64 PNG> }` (automatic subject / background removal)
-- `POST /api/generate` JSON `{ prompt, negative?, width?, height?, steps?, seed?, quality?: 'fast'|'quality', count?, cutout?: bool }`
-  → `{ images: [{ image: <base64 PNG>, mask?: <base64 PNG>, seed }] }`
-- `GET /api/projects` → `[{ name, updatedAt, size }]`; `GET /api/projects/{name}` → zip bytes;
-  `PUT /api/projects/{name}` body = zip bytes; `DELETE /api/projects/{name}`; `GET /api/projects/{name}/thumbnail`
-- `GET /api/references` → `{ categories: [{ slug, title, notes_md, images: [{ file, url, title, description, license, author, source_page }] }] }`;
-  files served at `/references/<category>/<file>`.
+---
 
-## Project file
+## 6. Building pieces: workers and caches
 
-`<name>.gluesday` = zip: `project.json` (Project, `format: 'gluesday'`) + `assets/<assetId>.<ext>` (originals, masks,
-generated, references, thumbnail). Saved under `C:\Source\ChristmasCardCreator\projects\` via the backend, or
-downloaded/uploaded in the browser.
+### The layer builder and its cache (`app/src/build/builder.ts`)
 
-Backward compatibility (mandatory): files from before the rename are `<name>.xmascard` with `format: 'xmascard'` and
-the same layout. Everything that opens, lists, drops or imports project files accepts both extensions and both format
-ids (constants in `src/project/zip.ts`: `PROJECT_EXT`, `PROJECT_EXTS`, `PROJECT_FORMATS`; backend `projects.py`:
-`EXT`, `LEGACY_EXTS`). New files are always written as `.gluesday` / `'gluesday'`. The backend resolves a name to
-`<name>.gluesday`, else `<name>.xmascard`; saving moves an old same-name `.xmascard` into `projects\.backups\`.
-Kept on purpose (renaming them would lose user data): the IndexedDB autosave database `cut-paste-christmas`
-(`src/project/idb.ts`) and the localStorage keys.
+- A layer is rebuilt only when something that affects its pixels changes, never on a move or rotation. The build key
+  hashes all of it; `BuiltPiece.version` / `BuiltLayer.version` is `<layer id>:<hash>` (`:lo` for a preview).
+- Scale is bucketed to 1/8 octave (`bucketScale`), so dragging a scale handle does not rebuild every frame; the
+  renderer stretches the last build meanwhile. Image layers build at most 3200 px on their long side
+  (`MAX_IMAGE_BUILD_DIM` in `build/imageSources.ts`); imported photos are downscaled to 4000 px (`project/photos.ts`).
+- Per layer at most one full build runs; newer requests coalesce (the latest wins) and a superseded build is cancelled
+  (its queued worker jobs never start). Builds of deleted layers are cancelled and dropped.
+- A heavy layer (last full build of 140 ms or more, `PREVIEW_MIN_MS`) that the user edits in a gesture is rebuilt at
+  half build scale ("preview"), then at full scale once edits pause for 220 ms (`IDLE_MS`) or the pointer is released.
+  `ensure()` and `Engine.whenIdle()` resolve on full builds only, so exports and the harness never see a preview.
 
-Capture modes (`finish.capture`, `model/capture.ts`): files from before capture modes have no `capture` block and keep
-none (`migrateFinish` in `src/project/zip.ts`; the capture is derived from the legacy `mode` / `vignette` / `grain`). A
-new build writes the block plus the legacy fields as its mirror (`withCapture`), so an older build still opens the file;
-an older build's edit of the legacy fields wins on reload. Nothing outside the capture model reads the legacy fields
-directly (guard: `src/__tests__/legacyFinishReads.test.ts`). The renderer gets what the derived capture cannot carry
-(the scan vignette, a photo grain above 1 / noisePerGrain) through `legacyLook(finish)`, which is null as soon as a
-capture block exists; such capture-less files also keep the old scan levels, depth blur and no dither (gate P).
+### Workers
 
-Layer stacking (`engine/stacking.ts`): a layer rests on an earlier layer only where their outlines overlap (tested on
-the decimated outline rings, not the bounding boxes), so a piece never floats above a neighbour it merely shares a
-bounding box with. Harness `stack=box` restores the box test for A/B against older baseline images.
+| Worker | Files | What it does | Without it |
+|---|---|---|---|
+| Piece workers | `app/src/build/worker/pieceWorker.ts` (entry), `handler.ts`, `pool.ts`, `protocol.ts`; driven by `app/src/build/pieceJobs.ts` | Cut + rasterize: signed distance field, fields, glue map, albedo; resampling of image masks | Main thread, bit-identical results |
+| Magic wand | `app/src/ai/wand.worker.ts`, `ai/wand.ts` | The cutting mat's magic wand (the picture is sent once, each click only sends a point) | Main thread |
+| UI textures | `app/src/ui/theme/textures.worker.ts`, `textures.ts`, `textureGen.ts` | Procedural paper, desk and tape textures of the UI themes | Main thread |
 
-## Quality bar
+The **piece worker pool** has min(4, hardwareConcurrency - 1) module workers, spawned lazily. Each runs one job at a
+time from a central priority queue (previews first; cancelled jobs never start). Pictures and masks are sent once per
+worker and cached there (LRU); idle workers prefer jobs whose resources they already hold. Large arrays travel as
+transferables. Sources (fonts, shapes, Canvas2D fills) are always made on the main thread. Two kinds of job need two
+round trips, pinned to the worker that keeps the cut in between: "printed" fills (the main thread draws the fill over
+the exact texture rect after the cut) and tape-corner layers (the glue map needs the rings of every piece of the
+layer). A worker that fails to start, crashes or cannot read a message makes its jobs fail with
+`WorkerUnavailableError`, and the builder falls back to the main thread.
 
-- Realism first: every effect must be checked visually against reference photos, at 100% and at viewport zoom.
-- Deterministic: all randomness seeded (util/random.ts) so a project re-renders identically; "re-cut" = new seed.
-- Performance: a 5×7 card (1500×2100) with ~30 pieces should re-render in < 50 ms on the RTX 3080; piece builds
-  of a full-card photo < 400 ms.
-- No network at runtime except the local backend. No external fonts/CDNs.
+### GPU-side caches
+
+- `PieceCache` (`app/src/render/resources.ts`): a piece's textures by `BuiltPiece.version`: albedo (RGBA8, mipmapped),
+  fields (RGBA16F), glue map, and coverage + lift (mipmapped, with an empty border so wide penumbrae never hit the
+  texture edge).
+- The glue and tape passes keep their own LRU texture caches (`app/src/glue/gluePass.ts`).
+- Room bakes are keyed by content (room, lights, yaw, fairy lights, photographer), never by the view: pan, zoom,
+  render scale and export tiles never re-bake.
+- Viewport frames: an LRU of 2 frames (`app/src/render/frameLru.ts`). Each frame keeps what the capture passes need
+  from its scene render, so a capture-only edit (camera look, grain) re-runs only the capture. The native raster
+  capture keeps its band frame outside that LRU.
+
+---
+
+## 7. Rendering
+
+### 7.1 Scene passes
+
+`app/src/render/Renderer.ts` composites the card bottom to top into an accumulation target at card resolution times
+the render scale (`app/src/render/contracts.ts` has the details):
+
+- table surface (when the capture shows it), then the background card (paper shader, card edge, card shadow);
+- per image / text / shape layer, per piece: glue underlay (`glue/gluePass.ts`: smears, beads, overspray), a
+  height-aware soft shadow, the paper piece (paper shading, print model, edges, folds, lift; writes the height
+  buffer), a height copy, then the piece overlay (tape corners, glitter-glue beads, hot-glue blobs);
+- tape layers and glue-brush layers (`glue/gluePass.ts`);
+- the capture stage (7.3), then `present()`: the desk (it follows the UI theme when the card's own table is not shown),
+  the card's drop shadow and the finished image with pan and zoom.
+
+The accumulation target has two attachments: colour (sRGB-encoded, premultiplied, RGBA16F when available; may exceed 1
+in highlights) and height (mm above the table, read by shadows). Passes that only colour bind just the colour
+attachment (`target.bindDrawBuffers([true, false])`). Paper micro-structure, formation, wear and crumple textures are
+baked on the GPU (`render/resources.ts`, `render/imperfections.ts`) instead of being computed per pixel in the piece
+shader. While the user drags, the engine renders at a lower resolution (`engine.setInteracting`).
+
+### 7.2 The light rig and the room
+
+**Data.** `project.lighting` holds the main light: direction it comes from (`azimuthDeg`, 0 = from the right, 90 =
+from the top; `elevationDeg`), strength, softness and the amount of room light. `lighting.rig` (`SceneRig` in
+`app/src/model/types.ts`) adds:
+
+- the main light's kind, colour temperature (Kelvin) and distance;
+- up to 3 fill lights (`FillLight`: kind, on / off, 1800 to 10000 K, strength, softness, direction, distance 300 to
+  8000 mm or infinitely far; at most one fill casts a real shadow), so at most 4 lights;
+- evenness (the flat white card varies by at most 12 % x `unevenness`), the room (`environmentId`, its rotation or
+  "follow the main light"), reflection strength, the room's tree lights and their palette, the photographer;
+- the Mood: white balance (auto, or a camera Kelvin), the grade (-0.5 frosty .. 0 neutral .. 0.5 "Christmas warm" ..
+  1 very warm) and exposure (+-1 stop).
+
+Light kinds: Lamp, Softbox, Window, Sun, Candle, Tree lights, Fireplace. Rooms: Living room, Fireside, Candles,
+Daylight window, Snowy day, Kitchen, Studio, Scanner lid, and Plain grey (no room bake). Presets: Christmas evening,
+Cosy fireside, Candlelight, Daylight window, Snowy day, Kitchen table, Studio, Scanner lamp. The data is in
+`app/src/model/sceneData.ts`; pure helpers (Kelvin and warmth, presets, editing operations, sections, `restyleScene`,
+`normalizeRig`) are in `app/src/model/scene.ts`.
+
+**GPU.** `computeLight` in `app/src/render/light.ts` turns the project into `LightInfo` (a collapsed single main light
+for the glue, present and glint consumers) and `RigGpu` (contract in `render/contracts.ts`): each light a blackbody of
+its Kelvin with seeded colour and strength jitter, a finite-distance falloff tempered by the evenness cap, the
+photographer's soft shade at the near edge, an ambient SH9 from the room, two shadow slots, and the camera white
+balance and exposure folded into the light colours on the CPU. A flat, unshadowed sheet at the card centre shows
+exactly its own colour. `shadePaper` in `app/src/render/shaders/rig.ts` is the one paper shading function, shared by
+the piece and table programs (loop bound `RIG_N` = 4). The room (`app/src/render/environment.ts`, rooms defined
+procedurally in `render/environmentDefs.ts`) is baked into a 256 x 256 hemi-octahedral map with 9 pre-filtered mip
+levels with the rig's lights painted in (gloss, foil and glitter reflect it), plus a 64 x 64 bake of the room alone,
+read back once per room and projected to SH9 for the ambient. The capture asks the lights for what it needs: a scanner
+lamp replaces the room, hand-held captures add the photographer, and an on-camera flash is one more light (it replaces
+the dimmest fill when 4 are on). Cards without a rig render with `legacyRig`, an equivalent single lamp.
+
+### 7.3 The capture stage
+
+How the card is "photographed" is `project.finish.capture` (`CaptureSettings`: a mode, a seed for "New variation" and
+one block of settings per mode). `app/src/model/capture.ts` has the defaults, presets, normalisation, the white
+balance (one control) and what a capture asks of the lights; `app/src/model/captureLayout.ts` has the framing, the
+scene / frame / image rects, the surround (table, scanner lid, backdrop), stamps and the export size;
+`app/src/model/captureStyles.ts` has each style's capture. The old `finish.mode / vignette / grain / showSurface`
+fields are kept as a mirror (`withCapture`); nothing outside the capture model reads them directly (test
+`app/src/__tests__/legacyFinishReads.test.ts`).
+
+The model has 10 modes. What this build renders is `SHIPPED_FEATURES` in `app/src/render/capture/caps.ts`:
+
+| Mode | Shipped | Not yet |
+|---|---|---|
+| Clean | yes | |
+| Digital camera | Modern camera, 2000s digicam | |
+| Phone camera | yes | |
+| Film | colour, tungsten, black and white, high speed, disposable, instant | toy camera |
+| Scanner | colour scan, photocopy | |
+| VHS tape, CRT screen, 90s computer art, Digital render, Old photo | | all |
+
+A file that asks for something not shipped is drawn with the nearest shipped look (`renderableCapture`), and the
+Render tab says so; nothing is rewritten just by looking.
+
+Two chains (`app/src/render/capture/`):
+
+- **Optical** (`CaptureStage.ts`, parameters from `uniforms.ts`, geometry from `plan.ts`): `lin` (half-resolution
+  linear colour + circle of confusion, mipmapped), a glow / halation pyramid, then `render-capture` at output resolution
+  (depth of field, lens, glow, tone curve from a 1024-texel LUT in `toneLut.ts`, grain from one baked 1024 x 1024 grain
+  texture in `grain.ts`, white balance as one linear gain) and the marks pass (`marks.ts`: dust, hairs, toner specks,
+  drum streaks; placed in canvas coordinates). A mode or sub-type is a vector of numbers, never new shader code.
+- **Native raster** (`NativeStage.ts`, `native.ts`; the 2000s digicam): the scene is drawn at native resolution x
+  supersample in horizontal bands, downsampled and given sensor noise (`render-raster`), JPEG-compressed with real
+  8 x 8 DCT blocks (`render-video`), then scaled to the output (`render-capture-native`).
+
+**Exports** (`Engine.exportPng`, the Export dialog) are rendered in tiles. Every tile renders an apron and every origin
+is aligned to `alignPx` (at least 64), so tiles never seam; the coarse glow levels come from one whole-frame prepass
+(long side at most 1024 px) that every tile samples in frame coordinates. The viewport and every export tiling see the
+same picture. The date stamp of the film camera comes from a glyph atlas made on the CPU (`glyphs.ts`).
+
+### 7.4 Render programs, rules and the compile budget
+
+| Program | What | Compiled |
+|---|---|---|
+| `render-piece` | Paper pieces (the biggest program) | Warm-up, first |
+| `render-table` | Table surface and background card | Warm-up |
+| `render-present` | Viewport presentation | Warm-up |
+| `render-capture`, `render-capture-util`, `render-grain-bake` | Optical capture, its helper passes, the grain bake | Warm-up |
+| `render-shadow`, `render-height` | Height-aware shadows, height copy | Warm-up |
+| `render-paper-bake`, `render-paper2-bake`, `render-wear-bake`, `render-crumple-bake` | Baked paper textures | Warm-up |
+| `render-env-bake`, `render-env-filter` | Room bake and pre-filter | Warm-up, last |
+| `render-capture-marks`, `render-raster`, `render-video`, `render-capture-native` | Marks pass and the native raster chain | "Idle": after the first frame if the current capture needs them, or when the Render tab is first opened |
+| `glue-surface-<type>`, `glue-tape-<kind>`, `glue-copy`, `glue-tent-*` | Glue and tape passes (`glue/gluePass.ts`) | Warm-up (the glue pass's own `warmUp`) |
+
+**Warm-up.** `Renderer.warmUp()` hands every program to the driver at once; they compile in parallel on the driver's
+threads (`KHR_parallel_shader_compile`), completion is polled and never waited for (without the extension: one per
+tick). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
+blocking compile); after 90 s (`WARM_TIMEOUT_MS` in `engine/Engine.ts`) it renders anyway and redraws once the
+warm-up settles. The log gets `[renderer] shaders ready in N ms` with per-program times (`Renderer.warmTimes`). The
+Render tab's gallery tiles show "Preparing..." until their idle program is ready (`CAPTURE_CAPS.ready`).
+
+**Rules** (`render/contracts.ts`, requirements NFR-093 to NFR-099):
+
+- All WebGL extensions are enabled in the `GLKit` constructor, before any compile (enabling one later stalls ANGLE).
+- Every program writes one colour output; anything needing a second target is a new small program.
+- New render features go into new small programs, not into `render-piece`.
+- Capture programs: `textureLod` / `texelFetch` only, no non-constant loops, palettes / LUTs / curves are textures,
+  `u_seed` is a float, every heavy helper has one call site, no per-mode branches around heavy helpers.
+- Avoid big loops and extra program variants: compile cost on ANGLE / D3D11 grows with them.
+- Everything random is seeded (`app/src/util/random.ts`), so a card re-renders identically.
+
+**Compile budget.** Cold compile time on ANGLE / D3D11 is the bottleneck on Windows, and `render-piece` is at its cap.
+The ledger (NFR-093): `render-piece` at most 1.20x the reference (shared by all additions to the piece shader, which
+must be ALU-only, outside loops, with no new samplers), `render-shadow` at most 70 ms, a new small program at most
+60 ms, and each capture program below its share of `render-table`'s compile time (`maxCompileVsTable` in
+`CAPTURE_PROGRAMS`). Measure the cold compile before and after every shader change. The warm `render-piece` compile
+is still about 2.2 s (NFR-090).
+
+### 7.5 The Render tab
+
+The right panel has five tabs: Layers, Style, **Render**, Assets and Refs (`app/src/ui/panels/RightPanel.tsx`). The
+Render tab (`app/src/ui/panels/scene/ScenePanel.tsx`) is where the card is photographed. Its sections:
+
+- **Presets**, and "Style's scene" to reset everything to the style;
+- **Lights**: the LightPad (`LightPad.tsx`: the lights seen from above, drag a puck to move a light; keyboard
+  accessible), the light list and editor (`KelvinSlider.tsx` for colour temperature) and evenness;
+- **Room** (with the photographer for hand-held captures);
+- **Mood** (grade, exposure and the one white-balance control);
+- **Camera**: the look gallery (`CaptureGallery.tsx`, thumbnails from `app/public/capture-thumbs/`), the controls of
+  the current look (`CaptureControls.tsx`) and the table. The section is described as data in `captureUi.ts`
+  (unit-tested: control budget, tooltips, undo labels, generic names only); `captureCaps.ts` hides every tile and
+  control the renderer does not ship;
+- **Paper**: paper texture (0 to 2, 1 = calibrated on real paper) and handling marks.
+
+Each section shows when it differs from the style's scene and can go back to it. All edits go through
+`app/src/ui/panels/scene/sceneOps.ts`: presets, resets, add / remove / duplicate / make-main and toggles are one undo
+step each; a LightPad drag is one step; sliders coalesce per light and field. The first edit of a card without a rig
+creates the rig in that same step. Opening the tab starts compiling the idle capture programs.
+
+---
+
+## 8. Project files, history and compatibility
+
+### The `.gluesday` file
+
+```
+<name>.gluesday             a plain zip
+  project.json              the Project (format 'gluesday', version 1)
+  assets/<assetId>.<ext>    one file per entry in project.assets: originals, masks, generated pictures, references
+  assets/thumbnail.png      a small rendered preview (optional; not in project.assets)
+```
+
+Pictures are stored, everything else is deflated (`app/src/project/zip.ts`). Reading accepts a zip that wraps
+everything in one folder and a bare `project.json`; a missing asset is a warning, not a failure.
+`app/src/project/io.ts` saves to the backend (`Ctrl+S`, save as, open, list, delete) and falls back to a browser
+download when the backend is not running; dropping a project file opens it, dropping photos imports them
+(`project/lifecycle.ts`). On disk the backend keeps projects in `projects\` (or `CCC_PROJECTS_DIR`): a save streams to
+a temporary file, checks that it is a zip with a `project.json` and no unsafe paths, and keeps the previous version in
+`projects\.backups\`; a delete moves the file to `projects\.trash\` (newest 40 entries, 30 days).
+
+### Undo history in the file: built, not wired in yet
+
+Today undo lives only in memory ([section 4](#undo)). The codec for history in saved files and in the autosave is
+built and unit-tested in `app/src/project/history/` but no app module imports it yet:
+
+| Module | What |
+|---|---|
+| `format.ts` | Formats, limits and shared types: `history.json` in the zip (format `gluesday-history`, `v` 1; a reader that finds a higher `v` ignores the history and still opens the card), 150 steps per side, size budgets, and the store API the codec expects (`installHistory`, `jumpBy`, `jumpTo`) |
+| `diff.ts` | A structural diff chain: arrays of objects with unique `id`s are matched by id, `apply` is copy-on-write, untrusted steps are validated |
+| `file.ts` | Writing and reading `history.json`. Private by default: a saved file never carries a picture the card no longer has, unless "Also keep photos you removed" is on (undo side only, 8 MiB) |
+| `record.ts` | The autosave record's history: the full in-memory history (150 steps per side, 4 MB of step JSON, 64 MiB of pictures) |
+| `trim.ts`, `restore.ts` | How much fits; restoring a chain newest first, every snapshot through `normalizeProject`, within 1.5 s |
+| `nav.ts`, `prefs.ts` | Undo / redo by n steps, History list rows; the "Saved cards keep: Off / 20 / 50 / 150 steps" preference (default 50) |
+| `plan.ts`, `openGuard.ts` | Crash restore: offering the card "without the last change", and asking before opening a card that crashed |
+
+The wiring (save and open, autosave, the store API and the History panel) is tracked as DOC-046 to DOC-061 in the
+ledger, and the panel is part of the history design ([section 14](#14-designed-not-built-yet)).
+
+### Versions and compatibility
+
+**Decision (U022, requirements NFR-055 to NFR-059): Gluesday has no users yet, so there is no backward compatibility
+for now.** No migrations, no legacy-parity work and no new readers for old formats. Two things stay so that
+compatibility can be added later:
+
+- **Version fields** on everything stored: `project.json` `version` (1; `CURRENT_VERSION` in
+  `app/src/project/zip.ts`: a file from a newer version is refused with a clear message), the autosave record `v`, the
+  IndexedDB `DB_VERSION` (`app/src/project/idb.ts`), the log mirror `v` and `history.json` `v` (`HISTORY_VERSION`).
+- **One seam**: `normalizeProject(json, warnings)` in `app/src/project/zip.ts`. Opening a file goes through it, and the
+  history codec runs every snapshot through it; conversions of old data go there and nowhere else. An autosave restore
+  currently installs the stored project as it is.
+
+Compatibility code from before this decision is still there and may stay until it gets in the way: the `.xmascard`
+reader (frontend `PROJECT_EXTS` / `PROJECT_FORMATS`; backend `LEGACY_EXTS` in `backend/projects.py`), the
+`migrateFinish` and legacy-mirror logic of the capture, `legacyRig` for cards without a rig, the IndexedDB name
+`cut-paste-christmas` and the localStorage keys. New work does not add to it. What will be needed once there are users
+is listed in `docs/REQUIREMENTS.md`, section
+[Compatibility to add later](REQUIREMENTS.md#compatibility-to-add-later).
+
+---
+
+## 9. Autosave, crashes and the log
+
+```mermaid
+flowchart TD
+  Boot["Page load: main.tsx imports diag/boot.ts first"] --> Install["installDiagnostics: session marker, log, error capture"]
+  Install --> Prev{"How did the previous session end?"}
+  Prev -- "closed normally" --> Corner["'Unsaved work found!' corner note, if a closed window left unsaved work"]
+  Prev -- "crashed" --> Crash["Crash note: restore the card or its earlier copy, start fresh, throw it away, or reopen the saved card"]
+  Crash --> ViewLog["'Do you want to view the log file?' then the log viewer"]
+  ViewLog --> Corner
+  Install --> Helper{"Did the backend crash last time? (/api/health previous_crash)"}
+  Helper -- "yes, not shown yet" --> HelperNote["'The AI helper stopped unexpectedly last time.' with its log"]
+```
+
+**Session marker and crash detection** (`app/src/diag/session.ts`). Every page load is a session with a short id. A
+map in localStorage (`gluesday.sessions`) records running / closed / crashed; localStorage writes are synchronous, so
+the marker survives a renderer crash. Each session holds a Web Lock (`gluesday.session.<id>`) for its whole life: a
+"running" session without its lock crashed, one with its lock is another open window. Without Web Locks a 5 s
+heartbeat decides.
+
+**Frontend log** (`app/src/diag/log.ts`): `log.debug / info / warn / error(source, message, data?)`. A ring of the last
+1000 entries; a crash-surviving mirror of the last ~300 entries in localStorage (`gluesday.log.<session>`, last 3
+sessions); shipped to the backend with `POST /api/log` every 2 s (right away after an error, a keepalive post on
+page hide, a queue with back-off while the backend is down, and unacknowledged entries of earlier sessions re-sent at
+the next start). The session header and the first 30 warnings and errors are never dropped. `installDiagnostics`
+(`diag/install.ts`, run first from `main.tsx` through `diag/boot.ts`) captures uncaught errors, unhandled rejections,
+console errors and warnings, WebGL context loss (a note asks to reload), long tasks and memory, and shows at most one
+"Something went wrong (it's in the log)." note per minute. `diag/breadcrumbs.ts` logs dialogs, status messages, busy
+work, card changes and style switches.
+
+**Error boundaries.** The top-level boundary (`main.tsx`, `ui/diag/ErrorBoundary.tsx`) shows the crash screen
+(`ui/diag/CrashScreen.tsx`: "Oops, something came unglued.", reload, view the log) after `diag/fatal.ts` marks the
+session crashed, logs the error and tries a forced autosave for up to 3 s; a plain page without React is the last
+resort. Each region (toolbar, viewport, right panel, dialogs) has its own boundary (`ui/diag/RegionBoundary.tsx`): "This
+panel came unglued", logged at error level, the rest keeps working and the session is not marked crashed.
+
+**Autosave** (`app/src/project/autosave.ts`, `idb.ts`) writes the card and its pictures to IndexedDB: one record pair
+per browser window (`autosave:<session>` and its earlier copy `autosave-prev:<session>`, rotated at most every 5
+minutes; pictures in a shared `blobs` store). It saves 2.5 s after the last change (at the latest 12 s into continuous
+editing, in an idle moment), every 20 s as a safety net, when the tab is hidden, synchronously on page hide, and as a
+checkpoint before risky work (export, generate, cutting mat, photo import, opening another card). At start-up the pairs
+of windows that are gone are checked: unsaved work is offered (the crashed window's own card first), saved or empty
+pairs are deleted, at most 10 recoverable pairs are kept.
+
+**Startup flow** (`app/src/diag/startup.ts`, started by `project/lifecycle.ts`): see the diagram. The notes live in
+their own React root (`ui/diag/DiagHost.tsx`) and wait for one another, so they never overlap.
+
+**Log viewer** (Help, "Crash log...", `ui/diag/LogViewer.tsx`): session picker and level filter; the lines come from
+the log file (`GET /api/log`) merged with the browser's own copy (`diag/logSource.ts`), so it works when the backend is
+down; open the file or its folder, copy, save as text, and the backend's own log.
+
+**Backend side** (`backend/applog.py`): `app.log` (the frontend's log as plain text, one line per entry, 2 MB x 5
+rotated copies), `crash.log` (faulthandler: a traceback of every thread when the backend dies of a native crash, and
+uncaught exceptions), `server.log` (2 MB x 2) and the console logs, all in `backend\logs\` (or `CCC_LOG_DIR`). The
+marker `backend.running` is written at start, touched every 30 s and removed on a clean shutdown. Found at the next
+start while its process is gone, it means the previous backend crashed (not when Windows shut down soon after the
+marker's last touch, or the computer restarted since); `/api/health` then reports `previous_crash` once per run.
+
+**Debugging aids.** The build id is in every session header. `app/scripts/symbolicate.mjs` maps minified frames back
+to source lines with the build's source maps. DEV builds only: `window.__gluesdayDiag.crash('render' | 'region' |
+'error' | 'rejection' | 'context' | 'hang')` (`app/src/diag/devCrash.ts`) and `window.__projectIO`
+(`app/src/project/devHooks.ts`) for the end-to-end tests.
+
+---
+
+## 10. Backend
+
+FastAPI on 127.0.0.1:8765 (`backend/server.py`). Modules: `guard.py` (request guard), `applog.py` (log, crash handlers
+and marker), `projects.py` (project storage), `references.py` (reference library), `download_models.py`, and `ai/`
+(`config.py` paths and environment, `hub.py` model files, `segment.py`, `matting.py`, `generate.py`, `vram.py` GPU
+memory manager, `offload.py`, `refine.py`, `maskops.py`, `imageutil.py`). `backend/README.md` has the full field lists,
+the models and their licences, the VRAM strategy and measured timings.
+
+### Request guard (`backend/guard.py`)
+
+The backend listens on 127.0.0.1, but any web page the user opens could still send it requests (CORS stops a page from
+reading answers, not from sending a form post that saves, deletes or starts a GPU job). The guard is the outermost
+middleware and checks every request:
+
+- **Host** must name this computer (`localhost`, `127.0.0.1`, `::1`), which also stops DNS rebinding;
+- **Origin**, when present, must be the app itself: the backend's own address, the Vite dev server (:5173) or the
+  preview server (:4173).
+
+Anything else gets 403. Requests without an Origin (same-origin reads, scripts, tests) pass. The log endpoints add a
+JSON-only rule (415). Test: `backend/tests/guard_test.py`.
+
+### API
+
+| Method and path | What |
+|---|---|
+| `GET /api/health` | `{ok, device, gpu, models: {segment, matting, generate}, vram, warmup, uptime_s, version, previous_crash}`; never waits for the GPU. The app polls it (`app/src/ai/status.ts`) |
+| `POST /api/models/unload` | Drops every model from VRAM and RAM (they load again on next use); returns `{ok, vram}` |
+| `POST /api/segment/prepare` | Multipart `image`: `{image_id, width, height, cached, ms}`; caches the image embedding (`image_id` is the content hash) |
+| `POST /api/segment` | JSON `{image_id, points, labels, box?, text?, multimask?}`: `{masks (base64 PNG, best first), scores, ...}`. 404 means the image is no longer cached: prepare again |
+| `POST /api/matting` | Multipart `image`: `{mask, source, ms}` (automatic subject cut-out) |
+| `POST /api/generate` | JSON `{prompt (or subject / style / extra), width?, height?, steps?, seed?, quality: 'fast' \| 'quality', count?, cutout?}`: `{images: [{image, mask?, seed, bbox?, ...}], ...}`. One generation at a time; others queue |
+| `GET /api/projects` | `[{name, updatedAt, size}]` |
+| `GET`, `PUT`, `DELETE /api/projects/{name}` | The `.gluesday` zip bytes (see [section 8](#8-project-files-history-and-compatibility)) |
+| `GET /api/projects/{name}/thumbnail` | The file's `assets/thumbnail.png` |
+| `GET /api/references` | `{categories: [{slug, title, notes_md, images: [...]}], thumb_widths}`, gzip-compressed when accepted |
+| `GET /api/references/files/{category}/{file}[?w=px]` | A reference image, or a resized JPEG cached under `references/_thumbs/`; also served at `/references/{category}/{file}` |
+| `POST /api/log` | `{session, entries}`: `{ok, acked, written}`. JSON only; at most 512 KB and 200 entries; an entry sent twice is written once |
+| `GET /api/log` | `?session=<id>&tail=<n>`: that session's lines from `app.log` and its rotated copies; `?file=server`: `server.log` plus the tails of `crash.log` and `console.err.log` |
+| `POST /api/log/open` | `{which: 'app' \| 'server' \| 'folder'}`: opens a fixed log file, or the folder, on this computer. It never takes a path |
+| `GET /{path}` | Production: `app/dist` with a single-page fallback |
+
+Errors: 400 for bad input, 404 for an unknown image or project, 503 when a feature is unavailable (no CUDA GPU, model
+missing) or VRAM ran out; the body is `{detail}`.
+
+### AI models
+
+Click and box selection with SAM 2.1; text selection with Grounding DINO plus SAM 2.1 (SAM 3 is used when it was
+downloaded); automatic cut-out with BiRefNet; picture generation with SDXL-Lightning ("fast") and FLUX.2 klein 4B
+("quality"). Everything runs locally; models are fetched up front by `backend/download_models.py` (pinned revisions,
+stored in `backend\models\`). SAM 2.1 and BiRefNet stay on the GPU and are warmed up at start; generators are loaded
+lazily and parked in RAM when idle, so the browser's WebGL keeps room. In the app: the cutting mat
+(`app/src/ui/ai/CuttingMat.tsx`, `ui/ai/mat/*`) for selecting and cutting, the generate dialog
+(`ui/ai/GenerateDialog.tsx`, prompt phrases in `ui/ai/prompts.ts`) and the assets panel.
+
+---
+
+## 11. References and research
+
+- **Reference photos**: `references/<NN-topic>/` (27 folders: scissors cuts, knife cuts, torn and burned edges, folds,
+  glue, tape, paper types, print and halftone, styles, lettering, Christmas crafts, paper UI, paper macro textures,
+  light on paper, capture looks, layer contact, peel marks, laser-cut paper, glitter and stickers, craft workspace
+  mess, and more). Each has a `manifest.json` (file, title, description, licence, author, source page) and a
+  `NOTES.md`. The images themselves are git-ignored (third-party); the manifests and notes are in the repository.
+- **Real versus rendered.** Every manifest entry says how it was captured: `capture` (`photo`, `scan`,
+  `photo-composite`, `render`, `digital-illustration`, `ai-generated`, `screenshot`, or unlabelled), `realism_use`
+  (`ground-truth` or `mood-only`), `capture_note` and `capture_disputed`. **Realism is calibrated only on real photos
+  and scans of plain paper (ground truth); renders and illustrations are mood only.**
+- **Research notes**: `references/research/RENDERING.md`, `RENDER_REALISM.md`, `PAPER_MECHANICS.md`, `LOCAL_AI.md`.
+- **Backend**: `backend/references.py` lists the folders (folders starting with `_` or `.` are skipped), caches and
+  gzips the listing, and makes resized previews on demand under `references/_thumbs/` (git-ignored, safe to delete).
+- **In the app**: the Refs tab (`app/src/ui/references/ReferencesPanel.tsx`) and the full-screen Reference library
+  (`ReferenceLibrary.tsx`, data in `library.ts`, notes rendered by `Markdown.tsx`), with capture badges
+  (`CaptureBadge.tsx`) and a remembered "Real photos only" switch (`RealOnlyToggle.tsx`). Pictures can be added to
+  the card's mood board (`app/src/project/moodboard.ts`: saved in the card as `reference` assets, long side at most
+  2400 px).
+- **Static gallery**: `references/index.html`, built by `scripts/build-reference-gallery.mjs` (badges, filters such as
+  "Real photos and scans only" and "Calibration set"), for review without running the app.
+- **Sample photos** for tests: `app/public/samples/` (sources in `SOURCES.md`).
+
+---
+
+## 12. The requirements ledger
+
+`docs/REQUIREMENTS.md` lists everything Gluesday is meant to do and how far along each item is:
+
+- every user request word for word (Appendix A, U001 onwards), and the requirements that carry it;
+- requirements by area with IDs: CUT (cutting), SKL (skill), PAP (paper), GLU (glue, layer contact, glitter and
+  stickers), CLR (colour adjustments), RND (rendering), TXT (lettering), AI, DOC (document and editing), UI, REF
+  (references, research and explainer), NFR (process and non-functional);
+- a status per requirement (*Met*, *Partly met*, *In progress*, *Designed*, *Planned*, *Not started*, *Standing rule*,
+  *Superseded*) with evidence as `path:line`, a test name or a commit, and an owner;
+- "Recent changes to fast-moving requirements", "Open decisions", and
+  [Compatibility to add later](REQUIREMENTS.md#compatibility-to-add-later).
+
+Every change to the app is checked against the requirement IDs it touches, and the ledger is updated with it. Design
+notes that are not in the repository are cited there by short name, for example "contact design (design notes, not in
+repo)". Keeping this file current is requirement NFR-052.
+
+---
+
+## 13. Being built now
+
+In the working tree at the time of writing, not committed yet:
+
+- **Cut & Glue**, the basic style: pictures printed on plain paper, cut out with scissors and glued flat. It becomes
+  the first style, the default for new cards and the fallback for unknown ids (`DEFAULT_STYLE_ID` and the per-style
+  maker skill `STYLE_SKILL` in `app/src/model/styleIds.ts`). New-card capture defaults get one skill seam
+  (`app/src/model/defaultsSkill.ts`): a bit skill-dependent, never more than a very subtle blur. Until it lands, new
+  cards use the 2.5D Paper Diorama style.
+- **Render view switch**: show the card photographed (the Render tab's lights, room, mood and camera) or "as made"
+  under plain work light (`app/src/engine/workingView.ts`, `ui.renderOn` in the store, `app/src/ui/kit/Switch.tsx`).
+  Session-only, not saved in the card, no undo step; `?render=0|1` for tests. Exports always use the full render.
+- **Realistic cutting** (scissors plan and execution, a shared hand model for the other tools, cut metrics measured
+  against the references): `app/src/cut/scale.ts`, `toolRegion.ts`, `metrics.ts`, `planTypes.ts`.
+- **The explainer**: "Why paper looks real", a small static site (one chapter per topic: blades, tears, burns, folds,
+  grain, ink, light, shadows, peeling...) in `docs/explainer/`.
+
+---
+
+## 14. Designed, not built yet
+
+These designs are finished; they live in design notes outside the repository. Their requirements are in
+`docs/REQUIREMENTS.md` with status *Designed* (or *In progress* while a design job is still running) and the wave of
+the build order that owns them.
+
+| Design | What it adds |
+|---|---|
+| contact design (with the skill mixer) | How layers touch: glue soak, wet and dry show-through, draped pieces, the cut scale stored on the layer. The maker skill mixer: a master fader plus seven channels (Cutting, Gluing, Spreading, Pressing, Placing, Tidiness, Materials) |
+| mark design (editing modes and marks) | Three editing modes, Dry fit, Stuck down and For keeps, and the marks a glued piece leaves when it is moved, lifted or torn; marks can be switched on and off afterwards |
+| history design (history panel) | The History panel, undo history in saved files and in the autosave (wiring in the codec of section 8), crash restore "without the last change" |
+| UI design and UI motion design | The physical paper UI and its motion: panels, tools and pieces that behave like paper, deleted pieces landing on the desk |
+| print-adjust design and laser design | Print-aware colour adjustments (what a picture looks like printed on the chosen paper); die cut and laser cutter as separate tools, laser skill being the machine's set-up |
+| glitter and sticker designs | Glitter (lay glue, then pour or blow glitter) and stickers as a way to stick a piece down |
+| workspace design | Workspace scraps: offcuts and mess on the desk around the card, depending on skill |
+
+Also planned: the remaining capture modes (VHS tape, CRT screen, 90s computer art, Digital render, Old photo, the toy
+camera film) and the render-realism waves.
+
+---
+
+## 15. Quality bar and conventions
+
+- **Realism first.** Check every effect visually against real reference photos, at 100 % and at viewport zoom.
+- **Deterministic.** All randomness is seeded (`app/src/util/random.ts`), so a card re-renders identically; "re-cut"
+  and "New variation" pick a new seed.
+- **Performance.** A 5 x 7 inch card at 300 dpi (1500 x 2100) with about 30 pieces re-renders in under 50 ms on the RTX
+  3080; building the pieces of a full-card photo takes under 400 ms. Respect the compile budget (7.4).
+- **Local only.** No network at runtime except the app's own backend; no external fonts or CDNs.
+- **Defaults are usable untouched**: a new card looks good without changes, with at most a very subtle blur.
+- **Neat on the right**: every messy-to-neat control has the messy end on the left and the neat (skilled) end on the
+  right, and keeps its natural name (Wonkiness stays Wonkiness).
+- **No gating by skill**: every tool, paper and glue is available at every level ([section 5](#5-the-skill-ladder)).
+- **UI text** is plain, friendly English and names no brands or products (a test checks the Render tab's camera
+  names).
+- **Requirements**: cite the IDs a change touches; the ledger is updated with the change ([section 12](#12-the-requirements-ledger)).

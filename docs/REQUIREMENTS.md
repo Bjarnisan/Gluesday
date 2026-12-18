@@ -44,37 +44,26 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 33 | 20 | 40 | 47 | 23 | 2 | 0 | 6 | 171 | 36 | 135 |
+| CUT | 33 | 20 | 40 | 47 | 25 | 0 | 0 | 6 | 171 | 36 | 135 |
 | SKL | 5 | 4 | 3 | 38 | 9 | 0 | 1 | 8 | 68 | 13 | 55 |
 | PAP | 19 | 14 | 0 | 4 | 17 | 0 | 0 | 1 | 55 | 7 | 48 |
-| GLU | 6 | 14 | 42 | 50 | 5 | 0 | 0 | 0 | 117 | 17 | 100 |
-| CLR | 0 | 0 | 1 | 30 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 41 | 21 | 42 | 1 | 20 | 1 | 1 | 3 | 130 | 26 | 104 |
+| GLU | 6 | 14 | 0 | 92 | 5 | 0 | 0 | 0 | 117 | 17 | 100 |
+| CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
+| RND | 41 | 21 | 43 | 1 | 20 | 0 | 1 | 3 | 130 | 26 | 104 |
 | TXT | 11 | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
-| DOC | 37 | 18 | 24 | 124 | 1 | 1 | 0 | 1 | 206 | 27 | 179 |
+| DOC | 38 | 18 | 2 | 146 | 1 | 0 | 0 | 1 | 206 | 27 | 179 |
 | UI | 13 | 5 | 5 | 42 | 0 | 0 | 7 | 2 | 74 | 10 | 64 |
-| REF | 19 | 1 | 17 | 1 | 0 | 2 | 8 | 0 | 48 | 12 | 36 |
-| NFR | 40 | 16 | 15 | 32 | 0 | 5 | 29 | 4 | 141 | 15 | 126 |
-| **Total** | **238** | **116** | **191** | **369** | **75** | **11** | **47** | **25** | **1072** | **171** | **901** |
+| REF | 21 | 0 | 14 | 4 | 0 | 1 | 8 | 0 | 48 | 12 | 36 |
+| NFR | 48 | 12 | 5 | 39 | 3 | 1 | 29 | 4 | 141 | 15 | 126 |
+| **Total** | **249** | **111** | **114** | **444** | **80** | **2** | **47** | **25** | **1072** | **171** | **901** |
 
 ### Gaps (Not started)
 
-Nobody owns these yet. Each needs an owner or a decision to drop it.
+Nobody owns these yet, unless an owner is named. Each needs an owner or a decision to drop it.
 
-- **CUT-133** · Torn core is always matte: The torn core band keeps the surface gloss on glossy stock.
-- **CUT-148** · Burned look depends on the paper: Per-paper char, scorch and halo (newsprint wide browning, cardstock crust, construction colour shift, kraft rim, RC blisters).
-- **RND-055** · White card exposure range: No measurement of white-card luma per non-flash preset and no plan item.
-- **DOC-044** · Clean stop clears the crash marker: `dev.ps1` does not remove the marker on a clean stop.
-- **REF-23** · Ask the user for calibration photos: The user has not been asked yet.
-- **REF-24** · Open calibrations need new photos: Needs the photos from REF-23.
-- **NFR-013** · Open questions list with defaults: `docs/OPEN_QUESTIONS.md` does not exist.
-- **NFR-034** · Final end-to-end flow test: No final end-to-end run with `start.ps1` -Rebuild yet.
-- **NFR-090** · Reduce the piece shader warm compile: No role is tasked with it.
-- **NFR-091** · No main-thread long tasks in rebuilds: No role is tasked with it.
-- **NFR-100** · WebGL context restored in place: No in-place context restore.
-
-These 22 *Partly met* items also have no owner for their missing part, so that part is a gap too: PAP-07, PAP-08, PAP-09, PAP-18, PAP-39, RND-060, RND-075, RND-078, RND-084, RND-119, TXT-03, REF-29, NFR-028, NFR-036, NFR-052, NFR-053, NFR-057, NFR-085, NFR-087, NFR-089, NFR-118, NFR-119.
+- **REF-24** · Open calibrations need new photos (owner: user photos (REF-23)): Blocked until the user's photos arrive; the request is in `docs/OPEN_QUESTIONS.md`.
+- **NFR-034** · Final end-to-end flow test (owner: lead, last step before hand-over): No final end-to-end run with `start.ps1` -Rebuild yet.
 
 ### Partly met
 
@@ -84,7 +73,7 @@ Each line says what is still missing. The full entry is in its area section.
 - **CUT-016** · Scissor curves built from straight chords (owner: realistic-cutting job): Chord length does not grow with curve radius.
 - **CUT-019** · Edge effects defined in millimetres (owner: build order): One mm rule for shapes, lettering, burned bites and dog-ears (contact design §5.3 cutPxPerMm; cut-scale-grain W2).
 - **CUT-034** · Negative margin keeps tooth depth relative (owner: build order): Gross-mistake scaling and the detail level do not exist yet.
-- **CUT-036** · Laser, stickers and offcuts respect negative margin (owner: glitter-and-stickers design job; workspace design job): Sticker cutting (glitter-and-stickers job) and workspace offcuts carrying subject content (workspace job) per build order D11.
+- **CUT-036** · Laser, stickers and offcuts respect negative margin (owner: build order: L5 and workspace roles): Sticker cutting (glitter-and-stickers job) and workspace offcuts carrying subject content (workspace job) per build order D11.
 - **CUT-065** · Knife finer than scissors, scissors than tear (owner: realistic-cutting job): At skill 0 scissors bridge 7 mm vs torn 5 mm, so scissors are coarser than tearing at the bottom.
 - **CUT-069** · Scissors accidental slit rate (owner: build order): Measured rate is about 5x the table.
 - **CUT-070** · Overcuts only at concave corners (owner: build order): Lengths up to 6 mm at low skill (target 0.3-2 mm) and RNG-order seeding instead of arc-length seeding (contact design §6.5, gate G18; cut-scale-grain W2).
@@ -118,29 +107,29 @@ Each line says what is still missing. The full entry is in its area section.
 - **GLU-060** · Wet glue cockles paper (owner: build order): No wet vs dried amplitude (dried <= 0.5x), no smoothing by pressing, wavelength not set by thickness, gate G20.
 - **GLU-061** · Cockle cells about 30 mm (owner: build order): Cells are about 15 x 6.5 mm, not about 30 mm (20-40).
 - **GLU-065** · Contact shadow at a piece's foot (owner: build order): No G15 profile (monotonic, filled by the receiver's subsurface spread, per receiving paper).
-- **PAP-07** · Texture contrast matches real photos (owner: none): Parchment SD 3.9 is below its 5-7 band.
-- **PAP-08** · Formation visible when zoomed out (owner: none): No measurement at view scale 0.35 or 0.5 on record (construction coarse SD >= 1.8).
-- **PAP-09** · Texture keeps the average colour (owner: none): No measured mean-colour check.
-- **PAP-18** · Pencil traces only in kindergarten style (owner: none): Any style shows traces when a piece's skill is set below 0.5, and with the working-tree ladder values (`styleIds.ts:38-50`) zine, rustic, cartoon and tissue would too.
+- **PAP-07** · Texture contrast matches real photos (owner: build order: paper-texture gates with render-realism-a): Parchment SD 3.9 is below its 5-7 band.
+- **PAP-08** · Formation visible when zoomed out (owner: build order: paper-texture gates with render-realism-a): No measurement at view scale 0.35 or 0.5 on record (construction coarse SD >= 1.8).
+- **PAP-09** · Texture keeps the average colour (owner: build order: paper-texture gates with render-realism-a): No measured mean-colour check.
+- **PAP-18** · Pencil traces only in kindergarten style (owner: render-defaults job (decision: pencil traces follow skill below Weekend crafter, not style)): Any style shows traces when a piece's skill is set below 0.5, and with the working-tree ladder values (`styleIds.ts:38-50`) zine, rustic, cartoon and tissue would too.
 - **PAP-22** · Transmitted light shows formation (owner: build order): Not calibrated (RG14: backlit CV within +-30 % of the photo and >= 3x reflected CV).
 - **PAP-23** · Stacked sheets combine opacity (owner: build order): No RG13 check.
 - **PAP-24** · Show-through is sharp at contact (owner: build order): Not sharp at contact: base radius 0.15 mm + 1.2 x thickness + diffusion length exceeds 2 x thickness + 1 px.
 - **PAP-25** · Paper colour as seen on white card (owner: build order): No check that a sheet on white card renders at its picked colour +-1 level.
 - **PAP-34** · Grain gives direction-dependent properties (owner: build order): No per-paper anisotropy table (only newspaper vs the rest for tears).
 - **PAP-35** · One grain angle per piece (owner: build order): Shapes and lettering take their cut grain from the cut seed (`cut/index.ts:80`) while the shader uses the layer id (`Renderer.ts:1618`), so they differ.
-- **PAP-39** · Texture follows the grain direction (owner: none): Formation elongation is 1.75:1, below the 2-3:1 target.
+- **PAP-39** · Texture follows the grain direction (owner: build order: paper-texture gates with render-realism-a): Formation elongation is 1.75:1, below the 2-3:1 target.
 - **PAP-40** · No grain control in the UI yet (owner: build order): The per-layer grain field does not exist yet (LayerBase in `app/src/model/types.ts:146-163` has none; only PieceSource.grainAngle in `app/src/build/types.ts:71`).
 - **PAP-42** · Real paper thickness drives effects (owner: build order): No bump through upper sheets (contact design §3, rc S1 W3).
 - **PAP-51** · Plate misregistration values (owner: build order): Halftone/magazine have no misregistration at all.
 - **RND-001** · Hand-crafted look through shaders (owner: build order): No side-by-side check against real paper photos.
 - **RND-003** · Styles offered (owner: render-defaults job): Cut & Glue is not committed yet.
-- **RND-060** · Up to two coloured shadows (owner: none): No measurement that the key shadow under the Christmas preset lowers b\* by 3-8.
+- **RND-060** · Up to two coloured shadows (owner: build order: W5/W6 render-realism): No measurement that the key shadow under the Christmas preset lowers b\* by 3-8.
 - **RND-063** · Photographer silhouette in rooms (owner: build order): Calibration of the room reflections (R-14, W5 render-realism-a, RG7).
 - **RND-069** · Foam-raised pieces cast offset shadows (owner: build order): Penumbra from the light's source size (R-02, W3 rc S1 / W6 render-realism-b).
 - **RND-074** · Sub-pixel detail averages, never aliases (owner: build order): No aliasing/moire gate.
-- **RND-075** · Shading in linear light (owner: none): Compositing and accumulation happen on sRGB-encoded values, not linear light.
-- **RND-078** · One reflection source; matte stays stable (owner: none): No test that matte paper stays within a colour difference across rooms.
-- **RND-084** · Christmas evening lighting numbers (owner: none): Ambient is 0.32, not the stated 2-5 %.
+- **RND-075** · Shading in linear light (owner: build order: W5/W6 render-realism): Compositing and accumulation happen on sRGB-encoded values, not linear light.
+- **RND-078** · One reflection source; matte stays stable (owner: build order: W5/W6 render-realism): No test that matte paper stays within a colour difference across rooms.
+- **RND-084** · Christmas evening lighting numbers (owner: render-defaults job): Ambient is 0.32, not the stated 2-5 %.
 - **RND-091** · Camera settings grouped apart from room (owner: build order): Split of photographer and camera rows (capture-B A-3, W1).
 - **RND-104** · Three capture groups (owner: build order): The 'Screens and tape' group stays hidden until W1 capture-B.
 - **RND-105** · Capture gallery and sub-types (owner: build order): Sub-types of VHS, CRT and the capture C modes (W1, W4).
@@ -149,13 +138,13 @@ Each line says what is still missing. The full entry is in its area section.
 - **RND-114** · VHS tile label (owner: build order): The tile is hidden until VHS ships (W1 capture-B).
 - **RND-115** · Editable date stamps (owner: build order): VHS stamp on screen (W1 capture-B).
 - **RND-116** · VHS real video grid and OSD (owner: build order): VHS rendering (W1 capture-B).
-- **RND-119** · Film grain strength without tiling (owner: none): No measurement of grain strength at fit zoom.
+- **RND-119** · Film grain strength without tiling (owner: render-defaults job): No measurement of grain strength at fit zoom.
 - **RND-122** · Capture dust visible on dark paper (owner: build order): Luminance-relative dust tone (capture-B A-9, W1).
 - **RND-127** · No tile seams in threshold looks (owner: build order): No repo test for seams.
 - **RND-128** · Capture export matches the viewport (owner: build order): Colour-difference gate in the repo (W1 capture-B).
-- **TXT-03** · Fonts legible at small sizes (owner: none): No per-style legibility gate at the small size.
+- **TXT-03** · Fonts legible at small sizes (owner: build order: tests-gates): No per-style legibility gate at the small size.
 - **TXT-15** · Copied words re-cut every letter (owner: build order: L1-L3, UI design): A fresh seed may also change ransom faces and random colours.
-- **AI-11** · Sticker outlines and sticker designs (owner: glitter-and-stickers design job): No 0.5 alpha threshold, island drop or hole fill on the alpha.
+- **AI-11** · Sticker outlines and sticker designs (owner: build order: L5, glitter and sticker design): No 0.5 alpha threshold, island drop or hole fill on the alpha.
 - **DOC-020** · Crash note leads with the card (owner: build order: H3b, W2): The decision code is not wired into the crash note.
 - **DOC-021** · When 'without the last change' leads (owner: build order: H3b, W2): Not wired into `CrashNote.tsx`.
 - **DOC-022** · Crashing saved card reopens one step back (owner: build order: H3b, W2): The open guard is not called from the open path.
@@ -179,20 +168,15 @@ Each line says what is still missing. The full entry is in its area section.
 - **UI-41** · Less motion setting (owner: build order: L1-L3, UI design): No in-app 'Less motion' setting.
 - **UI-63** · Plain laser and die descriptions (owner: build order: L4, print-adjust design): No separate laser and die tools with their own plain descriptions yet.
 - **UI-68** · Render tab works in all themes (owner: UI usability job): No recorded check in all six themes and no 340 px tab-bar fit check.
-- **REF-29** · Research print media and colour (owner: none): The research exists only in the print-adjust design notes; there is no write-up in the repo for the user to read.
-- **NFR-028** · No binaries committed (owner: none): The statement says "no binary files", but small app assets are tracked on purpose.
-- **NFR-036** · No brand names in UI or assets (owner: none): 'Risograph' is a trade name shown in the UI.
-- **NFR-052** · `ARCHITECTURE.md` kept current (owner: none): Missing `start.ps1` flags, CCC_\* variables, /api/log, history, Render tab and rig.
-- **NFR-053** · No crash probes in production (owner: none): crashProbe ships in the bundle (inert).
-- **NFR-057** · Version field on every stored format (owner: none): Peel state does not exist yet.
+- **NFR-036** · No brand names in UI or assets (owner: ui-usability job): 'Risograph' is a trade name shown in the UI.
+- **NFR-057** · Version field on every stored format (owner: build order: W1 M1): Peel state does not exist yet.
 - **NFR-058** · One migration seam on load (owner: build order (H3b W2; M1 W1 for normalizePeel)): Autosave restore bypasses normalizeProject (`autosave.ts:821`).
-- **NFR-059** · Compatibility-to-add-later list (owner: build order: L8): No list in the repo before this file: the section 'Compatibility to add later' in this file now gathers it, but it is not committed yet.
-- **NFR-085** · Frame and build time budgets (owner: none): No gate for the 400 ms piece build from a full-card photo.
-- **NFR-087** · Glue map under 100 ms (owner: none): The test asserts < 500 ms, not < 100 ms (its comment says 55-75 ms).
-- **NFR-089** · First frame under 5 s (owner: none): No recorded cold-start < 5 s measurement.
+- **NFR-085** · Frame and build time budgets (owner: build order: tests-gates): No gate for the 400 ms piece build from a full-card photo.
+- **NFR-087** · Glue map under 100 ms (owner: build order: tests-gates): The test asserts < 500 ms, not < 100 ms (its comment says 55-75 ms).
+- **NFR-089** · First frame under 5 s (owner: build order: tests-gates): No recorded cold-start < 5 s measurement.
 - **NFR-115** · History cost budgets (owner: build order: H2 W1, H3 W2): G5, G7, G8, G10, G11 need the wired app.
-- **NFR-118** · Paper and lighting budget (owner: none): No recorded numbers for compile +20 %, shadow 60 ms, 12 MB.
-- **NFR-119** · Export matches the viewport (owner: none): No ΔL\* 2 viewport-vs-export check.
+- **NFR-118** · Paper and lighting budget (owner: build order: tests-gates): No recorded numbers for compile +20 %, shadow 60 ms, 12 MB.
+- **NFR-119** · Export matches the viewport (owner: render-defaults job): No ΔL\* 2 viewport-vs-export check.
 - **NFR-120** · Capture cost budget (owner: build order: capture B W1, capture C W4): No recorded compile and frame-cost numbers.
 - **NFR-121** · Clean capture cost (owner: build order: capture B W1, capture C W4): No recorded compile and frame-cost numbers.
 - **NFR-123** · VHS and CRT budget (owner: build order: capture C, W4): No recorded VHS/CRT costs or VRAM numbers.
@@ -201,8 +185,8 @@ Each line says what is still missing. The full entry is in its area section.
 
 These conflicts between requirements are not settled yet. Each needs a decision.
 
-- **Light falloff vs "subtle":** U003 asks for subtle unevenness and RND-052 caps it at 12 %, but RND-053 allows physical falloff of up to 49-78 % for a candle. Decide whether falloff counts as unevenness, or cap it.
-- **Pencil traces:** PAP-18 shows them only in the kindergarten style; PAP-17 shows them whenever cut skill is below 0.5, in any style.
+- **Light falloff vs "subtle":** U003 asks for subtle unevenness and RND-052 caps it at 12 %, but RND-053 allows physical falloff of up to 49-78 % for a candle. Decide whether falloff counts as unevenness, or cap it. The default built meanwhile is Req-OD1 in `docs/OPEN_QUESTIONS.md`.
+- **Pencil traces:** PAP-18 shows them only in the kindergarten style; PAP-17 shows them whenever cut skill is below 0.5, in any style. Decided 18 Dec by the lead: traces follow skill below Weekend crafter in any style, not the style (Req-OD2 in `docs/OPEN_QUESTIONS.md`); the render-defaults job owns it (PAP-18).
 
 ## Recent changes to fast-moving requirements
 
@@ -582,7 +566,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: `cut.test.ts`; cutdebug screenshots at margin 0.
 - Evidence: `app/src/cut/index.ts:61-70` pinking/deckle tooth depth added to the margin.
 
-**CUT-036 · Laser, stickers and offcuts respect negative margin** — *Partly met* (owner: glitter-and-stickers design job; workspace design job) · deduced
+**CUT-036 · Laser, stickers and offcuts respect negative margin** — *Partly met* (owner: build order: L5 and workspace roles) · deduced
 
 - The laser cutter, sticker cutting and workspace offcuts respect negative margins; an offcut from a negative cut carries subject content (the inverse edge of the picture), not plain margin paper.
 - Source: Deduced from U030 (18 Dec); U031 (18 Dec); U033 (18 Dec); U038 (18 Dec); build-order decision 11; build order: build_plan D11: Later designs must inherit the margin rule.
@@ -1290,12 +1274,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/cut/torn.ts:232` coreWidthMm = paper.tearCoreMm x lerp(1.35, 0.8, skill); `app/src/model/papers.ts` tearCoreMm per paper. Missing: Cardstock ply steps and the translucent grey-white newsprint band; no role names them (closest: C7, edges W4).
 - Note: Estimates from photos; tune on ground truth.
 
-**CUT-133 · Torn core is always matte** — *Not started* (owner: none) · deduced
+**CUT-133 · Torn core is always matte** — *Planned* (owner: build order: W4 edges) · deduced
 
 - The torn core band is always matte, even on glossy stock: it never carries the surface's specular highlight.
 - Source: Deduced from `references/03-torn-edges/NOTES.md` §1.9 (light behaviour); `RENDERING.md` §4.2 (gloss \*= 1 − band): Observed across the torn-edge reference set.
 - Check: Under a glinting light, the torn band of glossy-photo paper shows no specular.
-- Evidence: `references/research/RENDERING.md:407` research sketch: gloss \*= 1 - band; `app/src/render/shaders/piece.ts:543-545` gloss has no core-band term. Missing: The torn core band keeps the surface gloss on glossy stock; no build-order role names it (closest home: edges S3 W4 or realism-a R-13 W5).
+- Evidence: `references/research/RENDERING.md:407` research sketch: gloss \*= 1 - band; `app/src/render/shaders/piece.ts:543-545` gloss has no core-band term. Missing: The torn core band keeps the surface gloss on glossy stock.
+- Note: Assigned 18 Dec to the W4 edges role of the build order (lead).
 
 **CUT-134 · Damage band inside torn edges** — *Planned* (owner: build order) · deduced
 
@@ -1401,13 +1386,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: build order D15 C9 -> cut-scale-grain W2 (design notes, not in repo); insights_contact C9 char step (research notes, not in repo). Missing: Char height step; extra translucency of char.
 - Note: Translucency is render work not named in the D15 row.
 
-**CUT-148 · Burned look depends on the paper** — *Not started* (owner: none) · deduced
+**CUT-148 · Burned look depends on the paper** — *Planned* (owner: build order: W4 edges) · deduced
 
 - Burned-edge look depends on the paper: newsprint browns wide (10-30 mm) with thin crinkly char, cardstock forms a thicker char crust with a visible dark wall, construction paper shows a thin black rim with the halo shifting its colour toward brown/olive, kraft shows little scorch so the black rim dominates, and RC photo paper blisters with glossy black melted char.
 - Source: Deduced from `references/04-burned-edges/NOTES.md` §2.2: Calibration facts per paper type that the burned generator and shader must honour.
 - Check: Visual comparison per paper against the 04 ground-truth photos.
 - Evidence: `app/src/render/shaders/paper.ts:449-493` burned look has no paper term except curl stiffness (:487); `references/04-burned-edges/NOTES.md` §2.2. Missing: Per-paper char, scorch and halo (newsprint wide browning, cardstock crust, construction colour shift, kraft rim, RC blisters); build order D15 C9 covers roughness only.
-- Note: Starting values from reference notes.
+- Note: Starting values from reference notes. Assigned 18 Dec to the W4 edges role of the build order (lead).
 
 **CUT-149 · Laser needs setup; exact only at God-like** — *In progress* (owner: realistic-cutting job) · user
 
@@ -2092,7 +2077,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: `app/src/render/shaders/paper.ts:50-128` (paperSurf, paperForm); `app/src/model/papers.ts:144-223` (PAPER_SURFACES per paper); `app/src/render/shaders/finish.ts:354-369` (formation bake); `app/src/ui/panels/scene/ScenePanel.tsx:560` (Paper texture slider); commit c535f82; work log 5: star patch SD gates met for printer 1.57 and kraft 5.89.
 - Note: User requirement U002.
 
-**PAP-07 · Texture contrast matches real photos** — *Partly met* (owner: none) · deduced
+**PAP-07 · Texture contrast matches real photos** — *Partly met* (owner: build order: paper-texture gates with render-realism-a) · deduced
 
 - At scale 1 the flat-patch luminance standard deviation of each paper's texture falls in its measured band: construction 3.3-4.3, kraft 5.5-7.5, newsprint 3.2-4.2, printer 1.5-2.4, parchment 5-7 and glossy below 1 (8-bit levels).
 - Source: Deduced from paper design review checklist (texture); paper design plan §1A; work log 4 §5 (design findings); work log 5 §5 (star patch SD gates): Serves U002 ('paper doesn't look realistic enough ... texture').
@@ -2100,14 +2085,14 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: `app/src/model/papers.ts:144-149` (calibrated on real photos: construction \~3.7, kraft \~6.5, newsprint \~3.7, printer \~2); work log 5: printer 1.57 and kraft 5.89 in band; parchment 3.9. Missing: Parchment SD 3.9 is below its 5-7 band; construction, newsprint and glossy have no recorded measurement; there is no texture gate in the repo.
 - Note: Realism-a W5 gate RG8 covers construction formation only.
 
-**PAP-08 · Formation visible when zoomed out** — *Partly met* (owner: none) · deduced
+**PAP-08 · Formation visible when zoomed out** — *Partly met* (owner: build order: paper-texture gates with render-realism-a) · deduced
 
 - Paper formation (fibre clouds) stays visible down to view scale 0.35, with construction paper's coarse standard deviation ≥ 1.8 at scale 0.5.
 - Source: Deduced from paper design review checklist: Serves U002 at normal zoom levels.
 - Check: Texture gate at scales 0.35 and 0.5.
 - Evidence: `app/src/render/shaders/paper.ts:101-128` (mipmapped formation taps, tile 8 x formMm); `app/src/render/shaders/piece.ts:307-308`. Missing: No measurement at view scale 0.35 or 0.5 on record (construction coarse SD >= 1.8).
 
-**PAP-09 · Texture keeps the average colour** — *Partly met* (owner: none) · deduced
+**PAP-09 · Texture keeps the average colour** — *Partly met* (owner: build order: paper-texture gates with render-realism-a) · deduced
 
 - Paper texture is mean-preserving: it changes a sheet's average colour by at most 1 level (2.5 for kraft, cardboard and parchment).
 - Source: Deduced from paper design review checklist: Serves U002 without changing the user's chosen colours.
@@ -2176,13 +2161,13 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: `app/src/render/imperfections.ts:75-85`; `app/src/render/shaders/piece.ts:467-481` (line 0-2 mm inside the cut, wandering, on part of the perimeter); test `render/__tests__/imperfections.test.ts` 'trace line only for dyed shapes / text cut at skill < 0.5'.
 - Note: Whether it needs its own toggle was left as a user question. Tension with PAP-18 (pencil traces only in the kindergarten style); see contradictions. Needs handling > 0. RISK: the threshold compares look.cut.skill unconverted (`Renderer.ts:1406`). The render-defaults job's uncommitted ladder values (`app/src/model/styleIds.ts:38-50`: zine .4, rustic .425, cartoon .475, tissue .475) fall below 0.5, so those styles would start showing pencil traces unless the renderer converts the ladder to research (build order D18, rc S1 W3). Conflicts with PAP-18.
 
-**PAP-18 · Pencil traces only in kindergarten style** — *Partly met* (owner: none) · deduced
+**PAP-18 · Pencil traces only in kindergarten style** — *Partly met* (owner: render-defaults job (decision: pencil traces follow skill below Weekend crafter, not style)) · deduced
 
 - Pencil trace lines appear only in the kindergarten style.
 - Source: Deduced from work log 4 §7 (design decisions): Design decision.
 - Check: Style gallery: pencil lines only on kindergarten.
 - Evidence: `app/src/render/imperfections.ts:79` (rule is cut skill < 0.5 on dyed shapes and letters, not the style); at HEAD only kindergarten has a style skill below 0.5 (`styles.ts` .12). Missing: Any style shows traces when a piece's skill is set below 0.5, and with the working-tree ladder values (`styleIds.ts:38-50`) zine, rustic, cartoon and tissue would too. Pencil band width 0.3-0.4 mm is not checked (pencil traceW is 0.15-0.23 mm, `imperfections.ts:82`).
-- Note: Pencil band width (0.3-0.4 mm, F3) was left to check. Contradicts PAP-17; needs a decision.
+- Note: Pencil band width (0.3-0.4 mm, F3) was left to check. Contradicted PAP-17; decided 18 Dec (lead): pencil traces follow skill below Weekend crafter in any style, not the style (PAP-17 wins; default Req-OD2 in `docs/OPEN_QUESTIONS.md`). Assigned to the render-defaults job.
 
 **PAP-19 · Paper subsurface scattering** — *Met* · user
 
@@ -2332,7 +2317,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: build order D15 C1 -> model-mixer W1 (PAPER_CONTACT) (design notes, not in repo); insight C1 table (research notes, not in repo). Missing: No grain data table in code.
 - Note: All values [E] starting points.
 
-**PAP-39 · Texture follows the grain direction** — *Partly met* (owner: none) · deduced
+**PAP-39 · Texture follows the grain direction** — *Partly met* (owner: build order: paper-texture gates with render-realism-a) · deduced
 
 - Paper texture has a grain direction: formation clouds are elongated 2-3:1 along it, and a card's own grain runs along its long side.
 - Source: Deduced from paper design plan §1A; paper design review checklist: Serves U002 and U020 (orientation).
@@ -3037,7 +3022,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: C8 against the glue-bleed photo.
 - Evidence: mark design §2.3, §6.3 C8 (design notes, not in repo); build order W6 M5 calibration. Missing: No code.
 
-**GLU-076 · Glitter: glue first, then pour** — *In progress* (owner: glitter-and-stickers design job) · user
+**GLU-076 · Glitter: glue first, then pour** — *Designed* (owner: build order: L5, glitter and sticker design) · user
 
 - Glitter can be added by putting glue down first and then pouring glitter over it.
 - Source: U031, 18 Dec.
@@ -3045,7 +3030,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: glitter design §1 (design notes, not in repo); build order §5 later wave L5 (design notes, not in repo); no pour/blow glitter in code: LayerKind is image|text|shape|tape|glue (`app/src/model/types.ts:144`). Missing: No code. Today there is only a glitter-glue glue type (`app/src/model/glues.ts:9`) and glitter card paper.
 - Note: User requirement U031.
 
-**GLU-077 · Glitter blown toward the top of the screen** — *In progress* (owner: glitter-and-stickers design job) · user
+**GLU-077 · Glitter blown toward the top of the screen** — *Designed* (owner: build order: L5, glitter and sticker design) · user
 
 - After pouring, loose glitter is blown off, towards the top of the screen.
 - Source: U031, 18 Dec. The user wrote 'blow it gets blown off'.
@@ -3053,7 +3038,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: glitter design §1.3 (design notes, not in repo); build order §5 L5. Missing: No code.
 - Note: User requirement U031.
 
-**GLU-078 · Glitter stays mostly on the glue** — *In progress* (owner: glitter-and-stickers design job) · user
+**GLU-078 · Glitter stays mostly on the glue** — *Designed* (owner: build order: L5, glitter and sticker design) · user
 
 - After blowing, glitter stays mostly where the glue was.
 - Source: U031, 18 Dec. The user wrote 'the party with glue': the part.
@@ -3061,7 +3046,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: glitter design §0 D5, §3.2 (design notes, not in repo); build order §5 L5. Missing: No code.
 - Note: User requirement U031.
 
-**GLU-079 · Some stray glitter remains** — *In progress* (owner: glitter-and-stickers design job) · user
+**GLU-079 · Some stray glitter remains** — *Designed* (owner: build order: L5, glitter and sticker design) · user
 
 - Some stray glitter remains elsewhere on the card.
 - Source: U031, 18 Dec.
@@ -3069,7 +3054,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: glitter design §3.2, §8 G-R9 (design notes, not in repo); build order §5 L5. Missing: No code.
 - Note: User requirement U031.
 
-**GLU-080 · Glitter caught in layer seams** — *In progress* (owner: glitter-and-stickers design job) · user
+**GLU-080 · Glitter caught in layer seams** — *Designed* (owner: build order: L5, glitter and sticker design) · user
 
 - Glitter gets caught in the seams between layers.
 - Source: U031, 18 Dec.
@@ -3077,7 +3062,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: glitter design §3.2 seams (design notes, not in repo); build order §5 L5. Missing: No code.
 - Note: User requirement U031.
 
-**GLU-081 · Glitter tool with three steps** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-081 · Glitter tool with three steps** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter is one tool (key J) with three steps shown as tabs, Glue · Pour · Blow, that advance by themselves after each step; each step also works on its own (pour without glue, blow any glitter layer).
 - Source: Deduced from U031 (18 Dec); glitter design §1 (design notes, not in repo): The user's sequence: glue first, pour, blow.
@@ -3085,28 +3070,28 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: glitter design §1 (design notes, not in repo); build order §5 L5. Missing: No code.
 - Note: Owner: glitter/sticker design (later wave L5; L6 is the workspace).
 
-**GLU-082 · Ways to lay glue for glitter** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-082 · Ways to lay glue for glitter** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glue for glitter can be put down with the brush, as a filled shape, as typed words written in glue strokes (glitter lettering), or on a piece ('Cover it' or 'Outline it'); glue on a piece moves, rotates, scales, restacks and is deleted with it.
 - Source: Deduced from U031 (18 Dec); glitter brief Part 2 (glitter lettering); glitter design §1.1: Classic glitter-lettering technique; glue must follow its host.
 - Check: Move a piece: its glue and held glitter follow in the same undo step.
 - Evidence: glitter design §1.1; glitter brief Part 2 (design notes, not in repo). Missing: No code.
 
-**GLU-083 · Pouring glitter controls** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-083 · Pouring glitter controls** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Pouring is a drag over the card (holding still pours more) or a one-click 'Shake over the glue' over all fresh glue; controls are colour, flake size (Ultrafine to Chunky, Mix), Amount ('A pinch' to 'Loads') and stream width; spill comes from skill, not a slider; pouring with no fresh glue shows a one-time friendly warning but is allowed.
 - Source: Deduced from U031 (18 Dec); glitter design §1.2: Physical pour with sensible defaults.
 - Check: One pour gesture = one undo step 'Pour gold glitter'.
 - Evidence: glitter design §1.2 (design notes, not in repo). Missing: No code.
 
-**GLU-084 · Blowing glitter controls** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-084 · Blowing glitter controls** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Blowing sends loose glitter towards the top of the screen by default (8-way dial plus free angle, converted through the view), with Gentle/Normal/Hard strength inside the measured range of human breath, an aimed blow by dragging, 'Blow again' on what is left and 'Tap off the extra'.
 - Source: Deduced from U031 (18 Dec); glitter design §1.3: 'Blow it gets blown off towards the top of the screen.'
 - Check: Default blow direction is up the screen at any view rotation.
 - Evidence: glitter design §1.3 (design notes, not in repo). Missing: No code.
 
-**GLU-085 · Where glitter ends up** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-085 · Where glitter ends up** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter mostly stays on wet glue (wet glue holds the first layer and is never moved by a blow); some strays remain elsewhere, more downwind with streaks, and glitter is caught at seams: windward up-steps fill with a wedge, lee bands behind down-steps catch some, lifted edges trap flakes; fine glitter catches much more than chunky.
 - Source: Deduced from U031 (18 Dec); glitter design §0 D5, §3.2: Aeolian-transport research applied to the user's description.
@@ -3114,7 +3099,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: glitter design §0 D5, §3.2 (design notes, not in repo). Missing: No code.
 - Note: Lee/windward strengths are estimates (no seam photo yet).
 
-**GLU-086 · Off-glue glitter by skill** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-086 · Off-glue glitter by skill** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Off-glue glitter retention after the default blow follows skill, monotone across the ladder, within ×0.5-×2 of research bands averaged over 8 seeds (about 8-15 % at Daycare, 4-8 % at Kindergarten, 1-3 % at Weekend crafter, 0.3-1 % at Master paper artist and 0.05-0.3 % at God-like, where it is the physics floor of static cling, not a mistake).
 - Source: Deduced from U031 (18 Dec); glitter design §8 gate G-R9 (revision 2): Testable form of 'some glitter remains other places'.
@@ -3122,56 +3107,56 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: glitter design §8 gate G-R9 (design notes, not in repo). Missing: No code; the measured prototype is still 2-3.5× too high at the low levels (calibration G-cal pending).
 - Note: The latest glitter design states the bands on the five levels plus midpoints. God-like keeps a small stray share because cling is physics (× 0.75 at God-like), while every mistake term is 0 (U048); GLU-094 sets spill, a mistake, to 0 at God-like.
 
-**GLU-087 · Blown glitter lands on the desk** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-087 · Blown glitter lands on the desk** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Blown-off glitter leaves over the card edge and lands on the desk 2-40 mm downwind (capped at 4000 flakes per layer); tidy makers catch most of it on a sheet (desk share 100 % at the bottom to 10 % at the top).
 - Source: Deduced from U031 (18 Dec); U033 (18 Dec); glitter brief ADDED NOTE workspace; glitter design §1.3, §8: Stray glitter also lands on the desk.
 - Check: G-S4 desk landings downwind within 40 mm.
 - Evidence: glitter design §1.3, §8 (design notes, not in repo); workspace design (desk scraps) for the desk landings. Missing: No code.
 
-**GLU-088 · Glitter layer stores recipe and deposit** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-088 · Glitter layer stores recipe and deposit** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter is a new z-ordered layer kind that stores both the recipe (pours and blows with seeds) and the resulting flakes as a compact binary deposit asset with the card, so undo, redo, reopening and export reproduce it exactly; the app never re-simulates on its own, and 'Redo the glitter' replays the recipe on the card as it is now as one undo step.
 - Source: Deduced from U015 (18 Dec); U031 (18 Dec); glitter brief simulation; glitter design §0 D1-D2, §2: Results stored as data; one pour lands on many things at once.
 - Check: G-D1: worker and main thread produce byte-identical deposits; reopen gives identical render.
 - Evidence: glitter design §0 D1-D2, §2 (design notes, not in repo); build order §5 L5 (new layer kind via LAYER_KINDS and a normalize guard). Missing: No code.
 
-**GLU-089 · Glitter follows changes beneath it** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-089 · Glitter follows changes beneath it** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter keeps its place when things beneath it change: held glitter follows its glue and host; in Dry fit, glitter on or caught by a moved piece follows it or disappears as if never trapped; in the glued modes a moved or removed piece sheds most loose glitter at its old place and leaves a glitter outline of where its edge was ('glitter gets everywhere'); a quiet chip offers 'Redo the glitter', never automatically.
 - Source: Deduced from U016 (18 Dec); U031 (18 Dec); glitter brief (moved or deleted pieces); glitter design §5: Aligns glitter with editing modes and marks.
 - Check: Harness scene glitter-later in each mode; resolveFlake table test.
 - Evidence: glitter design §5 (design notes, not in repo). Missing: No code; also depends on editing modes (mark design, W1-W6).
 
-**GLU-090 · Pieces on top cover glitter** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-090 · Pieces on top cover glitter** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Pieces placed later on top of glitter hide it and drape over it (glitter writes height), and a glitter layer moves just above a host that is restacked above it unless the user moved the glitter layer down.
 - Source: Deduced from U014 (18 Dec); U031 (18 Dec); glitter design §5.3, §6.1: Flakes under a piece telegraph a tiny bump.
 - Check: Place a sticker over glitter: bumps visible.
 - Evidence: glitter design §5.3, §6.1 (design notes, not in repo). Missing: No code; drape over glitter also needs the contact render-under (W3).
 
-**GLU-091 · Glitter in For keeps** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-091 · Glitter in For keeps** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - In For keeps, undoing a pour tips the loose glitter off onto the desk (held glitter stays), blows, tap-offs and colour changes cannot be undone ('blown glitter can't be put back'), and deleting a glitter layer first brushes it off (a residue stays) and a second delete picks out the last bits.
 - Source: Deduced from U016 (18 Dec); U019 (18 Dec); glitter design §1.4, §5.2: Hardcore mode: physical acts can only be undone physically.
 - Check: Harness scene glitter-keeps.
 - Evidence: glitter design §1.4, §5.2 (design notes, not in repo). Missing: No code.
 
-**GLU-092 · Glitter colours** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-092 · Glitter colours** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter colours are Gold, Silver, Red, Green, Blue, Copper, Pink, Purple, Holographic, Holographic gold, Iridescent, Snow white and Any colour, plus Christmas mix and Snowfall mixes; re-colouring is render-only and one undo step; no brand names.
 - Source: Deduced from U031 (18 Dec); glitter design §6.6: Colour choices the brief listed, with plain names.
 - Check: String grep gate for brands.
 - Evidence: glitter design §6.6 (design notes, not in repo). Missing: No code.
 
-**GLU-093 · Pour and blow animations** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-093 · Pour and blow animations** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - The pour animation shows grains falling from the pointer and the blow shows a breath cone and flakes flying off along simulated paths (about 250 ms per puff, ≤ 1.2 s); animations never block input (any new action fast-forwards them), durations do not depend on skill, the result is committed before the animation, and Less motion gives one ≤ 90 ms fade.
 - Source: Deduced from U019 (18 Dec); U031 (18 Dec); glitter brief Animation; glitter design §7: Quick and satisfying, never blocking, with a reduced-motion alternative.
 - Check: Less-motion end states equal; input during animation lands immediately.
 - Evidence: glitter design §7 (design notes, not in repo). Missing: No code.
 
-**GLU-094 · Skill shapes glitter through channels** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-094 · Skill shapes glitter through channels** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Skill changes glitter results without a new mixer channel: glue patchiness and flooding (Spread, Gluing), a second layer when pressed (Press), pour aim, spill and clumps (Place), tapping off, puff aim, steep puffs, finger smudges and desk share (Tidy); every option works at every level.
 - Source: Deduced from U031 (18 Dec); U034 (18 Dec); glitter design §8: 'Patchy glue gives patchy glitter; missed spots; blow strength.'
@@ -3179,49 +3164,49 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: glitter design §8 (design notes, not in repo). Missing: No code; needs the maker mixer channels (W1/W3).
 - Note: God-like must have no mistakes (U048): skinned/starved glue, spill and smudges are 0 at God-like. Replaces: glitter design 'God-like halves the remaining errors' (contact D22).
 
-**GLU-095 · Glitter copies differ** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-095 · Glitter copies differ** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Copies of a glitter layer get a new render variant so copies are imperfect, like other copies.
 - Source: Deduced from U019 (18 Dec); glitter design §2.1: Imperfect-copy rule.
 - Check: Duplicate glitter: different glint set.
 - Evidence: glitter design §2.1 (design notes, not in repo). Missing: No code.
 
-**GLU-096 · Glitter cannot be dragged** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-096 · Glitter cannot be dragged** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter layers cannot be dragged or transformed directly ('Glitter stays where it landed. Blow it, tap it off or brush it off.').
 - Source: Deduced from glitter design §2.1: Physical behaviour; glitter is not a movable piece.
 - Check: Drag attempt shows the message.
 - Evidence: glitter design §2.1 (design notes, not in repo). Missing: No code.
 
-**GLU-097 · Glitter renders as glinting facets** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-097 · Glitter renders as glinting facets** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter renders as metallic or holographic facets with tilted normals that glint per rig light (only a few percent sparkle; the rest read as coloured grit), with holographic flakes showing at least 3 hues under one light, fine glitter drawn procedurally at zoom-independent density, glints kept HDR into capture modes, and the glue visible as a glossy area underneath.
 - Source: Deduced from U004 (17 Dec); U031 (18 Dec); glitter design §6: Real-time glint research applied cheaply.
 - Check: G-R6 hue bins; G-R1 lettering vs real scans; G-R2 scanner grit; G-R5 brightness spread ≥ 4 stops.
 - Evidence: glitter design §6 (design notes, not in repo); precursor: glitter card flakes glint per light in `app/src/render/shaders/piece.ts:584-611`. Missing: No poured-glitter rendering.
 
-**GLU-098 · Glitter glints never flicker** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-098 · Glitter glints never flicker** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter glints are deterministic and never flicker: no time input, byte-identical renders with fixed ids, a 1 px pan never changes which flakes glint, zoom changes glint energy by ≤ 15 %, and export tiles have no seams.
 - Source: Deduced from U031 (18 Dec); glitter brief (no flicker); glitter design §6.7, G-D3-G-D6: Glints that do not flicker when nothing moves.
 - Check: G-D3, G-D4 (viewport vs export ≤ 2/255, seams ≤ 1/255), G-D5, G-D6.
 - Evidence: glitter design §6.7, G-D3 to G-D6 (design notes, not in repo). Missing: No code.
 
-**GLU-099 · Glitter flake size and anti-aliasing** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-099 · Glitter flake size and anti-aliasing** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter flakes are 0.2-0.6 mm; below about 2 px their glints are anti-aliased instead of flickering.
 - Source: Deduced from U031 (18 Dec); `RENDER_REALISM.md` §4 scale table; `RENDERING.md` glitter cell: U031 adds glitter; the scale rule keeps it from shimmering at fit zoom.
 - Check: Moving the view over glitter shows ≤2 % luma flicker (as RG19).
 - Evidence: `references/research/RENDER_REALISM.md` §4 scale table; precursor: glitter card flakes 0.32 mm with a pixel-size floor, `app/src/render/shaders/piece.ts:587`. Missing: No poured-glitter flakes; RG19-style flicker gate not built.
 
-**GLU-100 · Glitter controls keyboard reachable** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-100 · Glitter controls keyboard reachable** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter controls are keyboard reachable (Blow takes Enter, the direction dial steps by 45° with arrows), status goes to the live region, and the properties panel shows a plain stats line (flakes on glue, loose, caught at edges, on the desk).
 - Source: Deduced from glitter design §9: Accessibility and clarity.
 - Check: Keyboard UI test.
 - Evidence: glitter design §9 (design notes, not in repo). Missing: No code.
 
-**GLU-101 · Sticker as a cut-out option** — *In progress* (owner: glitter-and-stickers design job) · user
+**GLU-101 · Sticker as a cut-out option** — *Designed* (owner: build order: L5, glitter and sticker design) · user
 
 - Sticker is one of the options for a cut-out.
 - Source: U031, 18 Dec. Read as a sticker material and die-cut style stuck on instead of glued.
@@ -3229,7 +3214,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: sticker design §0, §1 (design notes, not in repo); build order §5 L5; no sticker in code: GlueTypeId has no sticker glue (`app/src/model/types.ts:50-59`). Missing: No code.
 - Note: User requirement U031.
 
-**GLU-102 · Sticker is a glue, not a layer** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-102 · Sticker is a glue, not a layer** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - A sticker is not a new layer kind: any image, text or shape piece becomes a sticker when its glue is the self-adhesive 'Sticker' glue; it is usually on a sticker face, with the cut margin as a white border, cut by die, plus a small optional sticker block (adhesive, coating, sheet or single, per-letter).
 - Source: Deduced from U031 (18 Dec); sticker design §0, §1 (design notes, not in repo): Reuses everything a printed piece already does (AI mat, masks, print modes, letters, contact, marks).
@@ -3237,35 +3222,35 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: sticker design §0, §1 (design notes, not in repo). Missing: No code.
 - Note: Owner: glitter/sticker design (later wave L5).
 
-**GLU-103 · Six sticker faces** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-103 · Six sticker faces** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Six sticker faces exist as paper types: Paper (matte label with a thin white core fringe), Vinyl (glossy, conforms, no fringe), Clear (nearly invisible film; ink reads as coloured glass; air under it looks silvery), Foil (mirrors the room, never flat grey), Puffy (a raised soft dome with a short shadow) and Glitter (dense sparkle, crisp edge, no strays).
 - Source: Deduced from U031 (18 Dec); sticker brief Part 1 (materials); sticker design §3: Sticker materials the brief listed, with physics from research.
 - Check: Gates G3 fringe, G4 foil (dark/light means differ ≥ 150 levels), G5 glitter (no sparkle outside outline), G6 puffy shadow 0.5-2 mm, G7 clear edge line.
 - Evidence: sticker design §3 (design notes, not in repo). Missing: No code.
 
-**GLU-104 · Every sticker combination works** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-104 · Every sticker combination works** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Every combination works (no gating): a sticker face with another glue renders as that material glued that way, any paper with sticker glue is a self-adhesive label of that paper, and hand-cut stickers use any cut tool with the hand-cut wobble.
 - Source: Deduced from U034 (18 Dec); U036 (18 Dec); sticker design §1.3, T7: No skill or option gating.
 - Check: T7: every face × tool × glue × ladder stop builds and renders.
 - Evidence: sticker design §1.3, T7 (design notes, not in repo). Missing: No code.
 
-**GLU-105 · Sticker border in millimetres** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-105 · Sticker border in millimetres** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - The sticker border is in physical mm (0-6 mm; default 1.5 mm, shrinking to 2.5 % of the smaller side but not under 0.6 mm), with White, Same as sticker or No border; inner corners are rounded and narrow gaps bridged; the border is computed in the piece's own frame so rotation never changes it.
 - Source: Deduced from U026 (18 Dec); U029 (18 Dec); U031 (18 Dec); sticker design §6.1, §6.3: Real die-cut stickers have an even, round-cornered white border.
 - Check: G1 border 1.0-1.6 % of a 120 mm sticker's height; T3 rotation by 37° leaves border within ±0.05 mm.
 - Evidence: sticker design §6.1, §6.3 (design notes, not in repo). Missing: No code.
 
-**GLU-106 · Rescaled sticker re-cut rule** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-106 · Rescaled sticker re-cut rule** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - A rescaled sticker keeps its cut until the border would drift more than 0.15 mm (or the shared resize threshold is passed), then re-cuts back to its mm border.
 - Source: Deduced from U026 (18 Dec); sticker design §6.2, T5: Shared resize rule applied to borders.
 - Check: T5: 1.05× no re-cut; 1.2× re-cut with border 1.5 ± 0.1 mm.
 - Evidence: sticker design §6.2, T5 (design notes, not in repo). Missing: No code; also needs the shared resize threshold (csg W2-W3).
 
-**GLU-107 · Stickers default to die cut** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-107 · Stickers default to die cut** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Stickers default to the die cut; kiss-cut (from a sheet) and die-cut (single) stickers look the same on the card and differ only in the desk scrap; laser-cutting a vinyl sticker shows a short friendly note (real makers never laser PVC) but is not blocked.
 - Source: Deduced from U031 (18 Dec); sticker design §6.4, Q6: Realistic defaults, no gating.
@@ -3273,21 +3258,21 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: sticker design §6.4, Q6 (design notes, not in repo). Missing: No code; the die/laser split is in the laser design (print-adjust job).
 - Note: Replaces: sticker design default tool 'laser' labelled 'Die / laser cut' (before the split).
 
-**GLU-108 · Sticker laying defects by skill** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-108 · Sticker laying defects by skill** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Laying a sticker by hand produces seeded application defects driven by skill: misalignment (angle and offset, written into the transform), trapped air bubbles aligned with the smoothing direction (venting at edges), lifted corners (sharper corners and across-grain edges lift more), dust and fibre bumps near edges, adhesive fingerprints, and pleats on big, poorly laid stickers.
 - Source: Deduced from U031 (18 Dec); sticker brief Part 1 (defects, skill); sticker design §4: Research on pressure-sensitive adhesive application.
 - Check: Contract self-test numbers; G2 neatness vs real dot-sticker scan.
 - Evidence: sticker design §4 (design notes, not in repo). Missing: No code.
 
-**GLU-109 · Sticker skill uses existing channels** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-109 · Sticker skill uses existing channels** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Sticker skill uses existing channels: Placing sets angle and offset error, Pressing (shown as 'Rubbed down') sets lay quality, bubbles, lifts and pleats, Tidiness sets dust, fibres and fingerprints, Cutting applies only to hand-cut stickers; Gluing and Spreading do not apply.
 - Source: Deduced from U014 (18 Dec); U031 (18 Dec); sticker design §4.1: Skill = how neatly it is stuck down.
 - Check: Mixer mapping review.
 - Evidence: sticker design §4.1 (design notes, not in repo). Missing: No code; needs the maker mixer channels.
 
-**GLU-110 · Sticker neatness spans the ladder** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-110 · Sticker neatness spans the ladder** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Sticker neatness spans the ladder: Daycare visibly crooked (about 8°, a few mm off, bubbles, lifted corners, dust, fingerprints, pleats); Weekend crafter about 2° off with rare bubbles; Master paper artist under a degree with rare small defects; God-like has no lay mistakes while keeping material physics (white fringe, tents over lower edges, wrinkle fans).
 - Source: Deduced from U031 (18 Dec); U044 (18 Dec); U048 (18 Dec); sticker design §4.1, §4.6: Ladder anchors applied to stickers; God-like = no mistakes.
@@ -3295,14 +3280,14 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: sticker design §4.1, §4.6 (design notes, not in repo). Missing: No code.
 - Note: The latest sticker design gives its table at the five levels plus midpoints, with God-like at zero tilt, offset, bubbles, lifts, dust, prints and folds. Replaces: sticker design 'God-like halves a Master paper artist's mistakes' (0.35°, q 0.95).
 
-**GLU-111 · Rubbing down only removes defects** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-111 · Rubbing down only removes defects** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Rubbing a sticker down harder (or raising its skill) only removes or shrinks defects, never moves them; 'Lay it again' reshuffles everything.
 - Source: Deduced from U021 (18 Dec); U032 (18 Dec); sticker design §4.7, T4: Temporal coherence: live sliders must not make defects jump.
 - Check: T4 self-test and build-level check.
 - Evidence: sticker design §4.7, T4 (design notes, not in repo). Missing: No code.
 
-**GLU-112 · Stickers drape over lower layers** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-112 · Stickers drape over lower layers** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - A sticker drapes over lower layers like other thin pieces (vinyl hugs a step closer than paper; pressing harder hugs closer), shows a lower sticker's outline as a ridge, and stiff faces (paper, clear, foil) wrinkle in a short fan over raised corners of cardstock or thicker, which pressing cannot remove; vinyl stretches and puffy squashes instead.
 - Source: Deduced from U014 (18 Dec); U031 (18 Dec); sticker brief (bump over underlying layers); sticker design §5: Thin vinyl conforms more than paper.
@@ -3310,35 +3295,35 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: sticker design §5 (design notes, not in repo). Missing: No code; drape needs the contact render-under (W3).
 - Note: Wrinkle fans in a later phase, one tiny program.
 
-**GLU-113 · Sticker edges act as glitter seams** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-113 · Sticker edges act as glitter seams** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Sticker edges are glitter seams (fine flakes stop there), lifted sticker corners are glitter traps, sticker glue has no squeeze-out, and glitter laid before a sticker is covered by it.
 - Source: Deduced from U031 (18 Dec); sticker design §5.4: Stickers and glitter must meet consistently.
 - Check: Glitter seam scene with a sticker.
 - Evidence: sticker design §5.4 (design notes, not in repo). Missing: No code.
 
-**GLU-114 · Moving a stuck sticker** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-114 · Moving a stuck sticker** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Moving a stuck sticker in Stuck down or For keeps peels and re-lays it (marks on the card, wear on the sticker, new misalignment and bubbles); in Dry fit moves are exact and free; sticker glue is tacky at once, set from 2 min and cured from 10 min, and never slides.
 - Source: Deduced from U016 (18 Dec); U031 (18 Dec); sticker design §7.1: Editing-mode rules applied to stickers.
 - Check: Mode table tests.
 - Evidence: sticker design §7.1 (design notes, not in repo). Missing: No code; needs editing modes (mark design).
 
-**GLU-115 · Peeling a sticker** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-115 · Peeling a sticker** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Peeling a sticker follows the shared weakest-link peel engine: vinyl and other films never tear through (fast peels tear card fibres, slow peels leave adhesive islands), a ripped paper sticker leaves its white face layer and adhesive residue, stickers on coated or photo paper can pick the coating, removable adhesive peels clean, and vinyl peels cleanly off vinyl.
 - Source: Deduced from U031 (18 Dec); sticker brief (peeling off); sticker design §7.2: Real sticker removal physics.
 - Check: T9 outcome table ±2 % at N 4000; G8 removal vs real photos.
 - Evidence: sticker design §7.2 (design notes, not in repo). Missing: No code; needs the peel engine (mark design M1).
 
-**GLU-116 · Peeled stickers wear** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-116 · Peeled stickers wear** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Peeled stickers wear: hold drops with each peel (a careful peel re-sticks at 0.8; one rip off cardstock and it no longer stays down), fluff collects on the adhesive, paper creases and curls at the start corner, vinyl stretches; a re-laid worn sticker lifts more, and a 'tired' sticker lifts at every corner with a status message.
 - Source: Deduced from U019 (18 Dec); U031 (18 Dec); sticker brief (re-stuck stickers); sticker design §7.3-§7.4: 'Re-stuck stickers have lifted edges and fluff; vinyl stretches.'
 - Check: Wear table tests; For keeps put-back shows wear.
 - Evidence: sticker design §7.3-§7.4 (design notes, not in repo). Missing: No code.
 
-**GLU-117 · Sticker controls in the UI** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**GLU-117 · Sticker controls in the UI** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Sticker UI appears in five places: a Sticker toggle on the cutting mat (Border slider and face chips), a 'Sticker' glue chip (showing only 'Rubbed down'), a Sticker look section (face, border, Permanent/Removable, coating, sheet or single, each letter its own sticker, 'Lay it again'), 'Make it a sticker' / 'Turn back into paper' commands (one undo step each) and 'Add → Sticker…'; plus three style presets (Sticker book, Paper labels, Sparkly stickers).
 - Source: Deduced from U031 (18 Dec); sticker design §10: Discoverable everywhere a sticker is chosen.
@@ -3462,7 +3447,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 - Check: Shared harness scene with a laser layer.
 - Evidence: laser design §6.5 (design notes, not in repo). Missing: No code.
 
-**CLR-16 · Sticker faces map to print conditions** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**CLR-16 · Sticker faces map to print conditions** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Sticker faces map to print conditions for colour adjustment: vinyl/puffy/glitter or gloss coat = coated gloss, matte coat = coated matte, paper sticker = uncoated, clear = ink as a filter, foil = ink tinting the metal; glitter adds a haze; a hint says which faces a home inkjet can print.
 - Source: Deduced from U030 (18 Dec); U031 (18 Dec); sticker design §9.1-§9.2: Printed vinyl's gamut in the print-aware adjustments.
@@ -3983,12 +3968,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: lightNorm test on every preset.
 - Evidence: `app/src/render/__tests__/light.test.ts:142` '&lt;id>: collapsed key keeps the lightNorm promise; the card centre shows its albedo'; `app/src/render/light.ts:272`.
 
-**RND-055 · White card exposure range** — *Not started* (owner: none) · deduced
+**RND-055 · White card exposure range** — *In progress* (owner: render-defaults job) · deduced
 
 - Under any non-flash preset a rendered white card lands at luma 180-236 (median about 210) and never clips except at glossy speculars.
 - Source: Deduced from `references/16-paper-on-tables-lighting/NOTES.md` §2 item 1, §3 validation targets: Correctly exposed ground-truth paper sits at luma 180-236; usable defaults (U039).
 - Check: Measure white-card luma under each non-flash preset.
-- Evidence: no luma measurement found in tests, harness or plans. Missing: No measurement of white-card luma per non-flash preset and no plan item.
+- Evidence: no luma measurement found in tests or the harness yet. Missing: No measurement of white-card luma per non-flash preset (assigned 18 Dec to the render-defaults job).
 - Note: Probably wrongly stated: by RND-054 a white card renders at its albedo; the default warm-white card #f6f3ec is about luma 243, above the 236 ceiling.
 
 **RND-056 · Multiple light sources** — *Met* · user
@@ -4019,12 +4004,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: Screenshot of the Lights section.
 - Evidence: `app/src/ui/panels/scene/ScenePanel.tsx` @HEAD e5443d1 :317 Direction, :318 Height, :322 Distance (light pad).
 
-**RND-060 · Up to two coloured shadows** — *Partly met* (owner: none) · deduced
+**RND-060 · Up to two coloured shadows** — *Partly met* (owner: build order: W5/W6 render-realism) · deduced
 
 - Up to 2 coloured shadows are allowed, for example a bluish key shadow under a warm lamp lowering b\* by 3-8.
 - Source: Deduced from paper design plan §2: Serves U004 (colour temperatures).
 - Check: Shadow colour measurement under the Christmas preset.
-- Evidence: `app/src/model/types.ts:339` (one fill may take the second shadow slot); `app/src/render/Renderer.ts:880-885` (shadow slots); `app/src/render/__tests__/light.test.ts:193` 'shadow slots: key + the first fill that casts; tints are per-channel fractions'. Missing: No measurement that the key shadow under the Christmas preset lowers b\* by 3-8; no plan item names it.
+- Evidence: `app/src/model/types.ts:339` (one fill may take the second shadow slot); `app/src/render/Renderer.ts:880-885` (shadow slots); `app/src/render/__tests__/light.test.ts:193` 'shadow slots: key + the first fill that casts; tints are per-channel fractions'. Missing: No measurement that the key shadow under the Christmas preset lowers b\* by 3-8 (assigned 18 Dec to the W5/W6 render-realism roles).
 
 **RND-061 · One source size sets shadow and highlight** — *Planned* (owner: build order) · deduced
 
@@ -4129,7 +4114,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: Moiré/alias check of halftone and fibres at viewport 0.3× and fit zoom; no beat patterns.
 - Evidence: `app/src/render/shaders/paper.ts:291-301, :330, :431` (sub-pixel fades); `app/src/render/resources.ts:33-82` (mipmapped bakes); `app/src/render/shaders/piece.ts:263` (fwidth AA). Missing: No aliasing/moire gate; the moire sweep is W1 capture-B.
 
-**RND-075 · Shading in linear light** — *Partly met* (owner: none) · deduced
+**RND-075 · Shading in linear light** — *Partly met* (owner: build order: W5/W6 render-realism) · deduced
 
 - Shading runs in linear light (sRGB textures decoded by hardware, RGBA16F accumulation) and encodes to sRGB only in the finish pass.
 - Source: Deduced from `RENDERING.md` §1 (linear-light pipeline), §8.3: Physically based light mixing (multiple lights, Kelvin) requires linear light.
@@ -4152,7 +4137,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Evidence: `app/src/model/sceneData.ts:96-104` (8 procedural rooms + plain); `app/src/render/environment.ts:25` ENV_RES = 256, no fetch of image files.
 - Note: Standing rule.
 
-**RND-078 · One reflection source; matte stays stable** — *Partly met* (owner: none) · deduced
+**RND-078 · One reflection source; matte stays stable** — *Partly met* (owner: build order: W5/W6 render-realism) · deduced
 
 - Reflections come from one environment source, and matte papers change by ≤ ΔE 1.5 when the room changes.
 - Source: Deduced from paper design review checklist: Serves U004 without washing out matte cards.
@@ -4195,7 +4180,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Evidence: `app/src/render/__tests__/environment.test.ts:165-188` (grade gives calibrated b\* of white paper: 9.6 at 0.5, 19 at 1, hue > 78 degrees, never orange).
 - Note: Default warmth was left as a user question.
 
-**RND-084 · Christmas evening lighting numbers** — *Partly met* (owner: none) · deduced
+**RND-084 · Christmas evening lighting numbers** — *Partly met* (owner: render-defaults job) · deduced
 
 - The Christmas warm evening look has a 2700 K lamp with 2-5 % ambient, a near-black background (luma under 50) and residual paper R/B of 1.15-1.5 with camera white balance at about 3200-3500 K.
 - Source: Deduced from U004 (17 Dec); `references/16-paper-on-tables-lighting/NOTES.md` §2 item 2, §3 'Evening lamp (Christmas warm)': U004: warmer colours for Christmas; calibrated on real evening-lamp photos.
@@ -4439,7 +4424,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: DEVICE_WB phone refK ≈ 4600 in `model/capture.ts`.
 - Evidence: `app/src/model/capture.ts` @HEAD e5443d1 :787 (phone refK null today); build order W1 capture-B A-10 (phone refK about 4600). Missing: Not built.
 
-**RND-119 · Film grain strength without tiling** — *Partly met* (owner: none) · deduced
+**RND-119 · Film grain strength without tiling** — *Partly met* (owner: render-defaults job) · deduced
 
 - Film grain is in film coordinates without visible tile repeats: 'Lots of grain' uses k 100-140 at 1920 px, and the fit-zoom viewport shows grain SD ≥ 7/255 by default and ≥ 12/255 at grain 1.
 - Source: Deduced from capture design §5 grain: Serves U006 (film looks) visibly but without blur.
@@ -4552,7 +4537,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: Font picker lists twelve; fontdebug renders each.
 - Evidence: `app/src/fonts/registry.ts:39-166`; `app/src/fonts/fonts.test.ts:431` 'builds valid pieces for every font'.
 
-**TXT-03 · Fonts legible at small sizes** — *Partly met* (owner: none) · deduced
+**TXT-03 · Fonts legible at small sizes** — *Partly met* (owner: build order: tests-gates) · deduced
 
 - Every font is legible at letter heights of 6.5-12 mm in every style.
 - Source: Deduced from work log 2 §7 (round 2 fonts): Card text is small; cut effects can destroy legibility.
@@ -4724,7 +4709,7 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 - Evidence: `backend/ai/generate.py:44` ('isolated on a plain white background'), :484-493 (bbox, coverage); `app/src/ui/ai/genCrop.ts:21` (subjectCrop); `app/src/ui/ai/aiHelpers.test.ts:6`; `backend/tests/prompt_lab.py`; `backend/README.md:232-237` (100 % clean border over 84 pictures).
 - Note: The generator's default style ('vintage') is an open product decision. The generator's default style is still an open product decision.
 
-**AI-11 · Sticker outlines and sticker designs** — *Partly met* (owner: glitter-and-stickers design job) · deduced
+**AI-11 · Sticker outlines and sticker designs** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Pictures with a transparent background make a sticker outline automatically (alpha ≥ 0.5, tiny islands dropped, small holes filled), and 'Add → Sticker…' asks the image generator for a die-cut sticker design on a transparent background.
 - Source: Deduced from U001 (17 Dec); U031 (18 Dec); sticker design §6.5, §10.3: Easy path from a picture to a sticker.
@@ -5089,13 +5074,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: `backend/applog.py:8-11, :57-62` (crash.log, backend.running, APP_LOG_BACKUPS 5), :94 (RotatingFileHandler).
 - Note: Also recorded as: "The backend writes app.log rotated at 2 MB with 5 files, can filter by session, records hard crashes of its own process (fault handler and exception hooks) and reports a previous unclean shutdown in /api/health, hidden from foreign hosts."
 
-**DOC-044 · Clean stop clears the crash marker** — *Not started* (owner: none) · deduced
+**DOC-044 · Clean stop clears the crash marker** — *Met* · deduced
 
 - `backend/dev.ps1` removes the backend.running marker on a clean stop, so no false 'previous crash' is reported.
 - Source: Deduced from work log 6 §5, §7; work log 7 §7; work log 8 §7 item 6: Left open by the crash-logging work item.
 - Check: Stop the dev backend cleanly and restart: previous_crash is null.
-- Evidence: `backend/dev.ps1` (no removal of backend.running); `start.ps1:11-12` (only -Restart removes it). Missing: `dev.ps1` does not remove the marker on a clean stop.
-- Note: Pending one-line leftover. GAP. Leftover with no owner.
+- Evidence: `backend/dev.ps1:102` (the backend runs with Start-Process, so the script knows its process), :105-139 (exit handling in try/finally: exit code 0, Ctrl+C 0xC000013A, or a stop on purpose clears the marker; any other exit keeps it), :32-47 (only its own marker is removed, never an older crashed backend's), :57-82 (new -Stop; -Restart clears the marker too); `start.ps1:41-53` (new -Stop removes the marker before it ends the backend), :146 (the closing hint says `start.ps1 -Stop`); test `scripts/__tests__/backend-dev-marker.test.ps1` (fake backend in a temp folder, real Ctrl+C): 35/35 ok, covering a normal exit, Ctrl+C, a backend that ignores Ctrl+C, dev.ps1 -Stop and -Restart, start.ps1 -Stop, and real crashes (exit 1, 0xC0000005) keeping the marker. Not committed yet.
+- Note: A kill from outside (Task Manager) still counts as a crash, by design; use -Stop. The manual check on the real backend is still to run (it needs the backend stopped). `backend/README.md`, the `applog.py` docstrings and `docs/ARCHITECTURE.md` §1 were updated with it.
 
 **DOC-045 · Symbolicate script and crash hooks** — *Met* · deduced
 
@@ -6162,28 +6147,28 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: build plan (design notes, not in repo) L1-L3 (uidesign FX-CORE, FX-OVERLAY, FX-WATCH). Missing: Not built; no fx/ code in the app.
 - Note: Undo and For keeps parts must agree with the mark design.
 
-**DOC-185 · Workspace fills with scraps** — *In progress* (owner: workspace design job) · user
+**DOC-185 · Workspace fills with scraps** — *Designed* (owner: build order: workspace roles, workspace design) · user
 
 - The workspace around the card fills up with scraps as the user works.
 - Source: U033, 18 Dec.
 - Check: Cutting pieces leaves offcuts and other scraps on the desk around the card.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-186 · Scrap amount depends on skill** — *In progress* (owner: workspace design job) · user
+**DOC-186 · Scrap amount depends on skill** — *Designed* (owner: build order: workspace roles, workspace design) · user
 
 - How many scraps build up depends on skill level.
 - Source: U033, 18 Dec.
 - Check: The same work at low skill leaves visibly more mess than at high skill.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-187 · Option to clean the workspace** — *In progress* (owner: workspace design job) · user
+**DOC-187 · Option to clean the workspace** — *Designed* (owner: build order: workspace roles, workspace design) · user
 
 - There is an option to clean the workspace.
 - Source: U033, 18 Dec.
 - Check: A clean-up action removes the scraps.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-188 · Every action leaves real leftovers** — *In progress* (owner: workspace design job) · deduced
+**DOC-188 · Every action leaves real leftovers** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Every physical action leaves its real leftovers on the desk: cuts leave the offcut sheet (same paper and print, with the exact inverse of the piece's edge), snips, wedges, chips, slivers, dropped-out holes, torn strips, char and ash, laser skeletons, folded snowflake wedges and letter counters; deletes leave the piece set aside, ripped halves, a crumpled ball or scattered letters; tape leaves ends and wads; glue that runs off the card leaves films; glitter crossing the edge leaves specks; stickers leave liners.
 - Source: Deduced from U033 (18 Dec); workspace brief (candidates); workspace design §0, §2 (design notes, not in repo): 'The workspace around the card fills up with scraps.'
@@ -6191,35 +6176,35 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 - Note: Owner: workspace design (later wave L6).
 
-**DOC-189 · Offcuts carry the complementary edge** — *In progress* (owner: workspace design job) · deduced
+**DOC-189 · Offcuts carry the complementary edge** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Offcuts and desk scraps carry the complementary edge of the piece they came from (scissors roll-over mirrored, tear lip on the opposite face), the same paper and grain angle, and edge sizes in mm independent of zoom; with a negative margin an offcut carries subject content.
 - Source: Deduced from U033 (18 Dec); insights_motion U10 (research notes, not in repo); build-order decision 11 (design notes, not in repo); work log 7 §3 (workspace context): U033 workspace scraps must look like the real leftovers of the cuts made.
 - Check: Harness: an offcut beside its piece shows the matching inverse edge and grain.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-190 · Scraps are physical** — *In progress* (owner: workspace design job) · deduced
+**DOC-190 · Scraps are physical** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Scraps are physical: offcuts carry the rest of the photo print, a face-down thin print shows mirrored print-through, torn edges show the paper's core colour, and edges follow the tool's style.
 - Source: Deduced from U033 (18 Dec); workspace design §1: Key realism detail: the offcut matches the piece.
 - Check: Visual review of offcuts next to their pieces.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-191 · No tool objects on the desk** — *In progress* (owner: workspace design job) · deduced
+**DOC-191 · No tool objects on the desk** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - No tool objects (scissors, knife, glue pot, ruler) appear on the desk in the first release; if added later they are generic, optional, off by default and never resemble a recognisable product.
 - Source: Deduced from U033 (18 Dec); workspace brief (tools, no brands); workspace design §2, Q1: Tools would compete with the card and need models; no-brand rule.
 - Check: No tool sprites in v1.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-192 · Scraps never cover the card** — *In progress* (owner: workspace design job) · deduced
+**DOC-192 · Scraps never cover the card** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Scraps never cover the card: a clear zone of max(8, 0.09 × short side + 1) mm (12.4 mm on a 5×7) stays empty; only glue films and glitter specks may reach the card edge, never onto it; nothing tucks under the card edge; scraps are never selectable and never hide controls.
 - Source: Deduced from U033 (18 Dec); workspace brief (never in the way); workspace design §0, Q2, gate G5: Never in the way of editing.
 - Check: G5 raster test: no scrap coverage on the card; only films and specks in the clear zone.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-193 · Desk mess by skill** — *In progress* (owner: workspace design job) · deduced
+**DOC-193 · Desk mess by skill** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - How messy the desk gets depends on skill: the Tidiness fader sets spread, stacking, face-down rate, drips, tape bits and crumpling, and the Cutting channel sets how many bits each cut leaves and how big; low skill leaves fewer, bigger bits spread wide with crumpled balls and glue on the desk; high skill leaves many small trimmings close to the work and a neat stack.
 - Source: Deduced from U033 (18 Dec); workspace brief (amount by skill); workspace design §4.1-§4.2: Real workspace photos show skill changes spread and tidiness more than count.
@@ -6227,14 +6212,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 - Note: The workspace design's per-stop table used the old 10-level ladder; its latest brief states the skill effects on the five-level ladder (Daycare … God-like).
 
-**DOC-194 · Desk mess follows faders live** — *In progress* (owner: workspace design job) · deduced
+**DOC-194 · Desk mess follows faders live** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Desk mess follows the skill faders live: moving Tidiness or Cutting rearranges the existing desk with an animation (≤ 600 ms); how a piece was discarded (crumpled, ripped, set aside) is history and does not change.
 - Source: Deduced from U017 (18 Dec); U033 (18 Dec); workspace design §4.1, Q5: Consistent with cut edges that follow the maker live.
 - Check: Fader drag rearranges scraps; discard manners unchanged.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-195 · Mood adds crumpled balls** — *In progress* (owner: workspace design job) · deduced
+**DOC-195 · Mood adds crumpled balls** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Pace and frustration add crumpled balls and throw them further: the delete manner is decided once per delete from skill, glue state, paper thickness and mood, and only the outcome is stored (about +20 points of crumpling for a frustrated Weekend crafter; a frustrated Daycare maker crumples over 60 % of the time).
 - Source: Deduced from U021 (18 Dec); U033 (18 Dec); workspace design §4.3: 'The pace and frustration estimate may add more crumpled balls.'
@@ -6242,77 +6227,77 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 - Note: Seam conflict to resolve: the workspace design says the desk owns the discard manner (decideDiscard); the delete-animation design stores its own outcome in the peel event.
 
-**DOC-196 · Scraps on the dominant hand's side** — *In progress* (owner: workspace design job) · deduced
+**DOC-196 · Scraps on the dominant hand's side** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Scraps land on the dominant hand's side (right by default; 'I cut with my left hand' mirrors everything, stored per card), around a cut point beside the card; sheets are stacked at the non-dominant top corner by tidy makers or left or pushed aside; balls are tossed to the sides or past the far edge.
 - Source: Deduced from U033 (18 Dec); workspace design §3: Physical placement where the hands work; the fit view shows mostly the sides.
 - Check: Left-hand mirror test.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-197 · Laser and die waste on the desk** — *In progress* (owner: workspace design job) · deduced
+**DOC-197 · Laser and die waste on the desk** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - The laser's skeleton sheet and a die-cut sheet's waste become desk scraps whose holes, heat band (on the waste side) and smoke (downwind on the waste side) match the cut pieces.
 - Source: Deduced from U033 (18 Dec); print-adjust brief ADDED NOTE workspace; laser design §6.6: The desk fills with real leftovers.
 - Check: Skeleton holes = piece outlines + one kerf.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-198 · Sticker backings on the desk** — *In progress* (owner: workspace design job) · deduced
+**DOC-198 · Sticker backings on the desk** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Putting a sticker down adds its backing to the desk (a sheet piece with the sticker-shaped gap for kiss-cut, or the die-cut liner for a single sticker, translucent for clear and glitter stickers); a deleted sticker adds its wad.
 - Source: Deduced from U033 (18 Dec); sticker brief ADDED NOTE workspace; sticker design §9.3, T11: A used sticker's backing sheet becomes a desk scrap.
 - Check: T11: one backing scrap per put-down; delete adds the wad; G11 liner look.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-199 · Trying cuts in hand is free** — *In progress* (owner: workspace design job) · deduced
+**DOC-199 · Trying cuts in hand is free** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Trying out cuts while a piece is still 'in your hand' (just added, still selected) costs nothing: the open cut updates in place; a later recut freezes the old outline and discards the old piece's leftovers; resizing never counts as a recut; Ctrl+X keeps the piece in hand without a discard; style-level bulk changes record nothing.
 - Source: Deduced from U033 (18 Dec); workspace design §5.2: Avoid flooding the desk while experimenting.
 - Check: G10: a held replace leaves no discard.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-200 · The desk is part of undo** — *In progress* (owner: workspace design job) · deduced
+**DOC-200 · The desk is part of undo** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - The desk is part of the card's undo snapshot: in Dry fit and Stuck down undo/redo restore the exact desk (a cut's offcuts vanish, an undone delete takes the ball back); in For keeps a put-back pulls the discarded scrap off the desk; Tidy and Clean are always undoable by snapshot.
 - Source: Deduced from U016 (18 Dec); U033 (18 Dec); workspace brief (undo); workspace design §5.4: Undo must reproduce the desk.
 - Check: G10 scripted undo scenarios.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-201 · Desk stored as a seeded event log** — *In progress* (owner: workspace design job) · deduced
+**DOC-201 · Desk stored as a seeded event log** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - The desk is stored as an event log with compact outlines (never pixels); scraps are derived, seeded per action (including the action's content so a different action after an undo gets new scraps), and a new event never moves older scraps.
 - Source: Deduced from U015 (18 Dec); U033 (18 Dec); workspace brief (determinism and storage); workspace design §3, §5.1, gate G3; work log 7 §3 (workspace context): Scraps must follow live skill, card size and hand; a stored list would freeze them and cost 10-50× more.
 - Check: G2 determinism; G3 append property over 200 random sessions.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-202 · Tidy up and Clean the desk** — *In progress* (owner: workspace design job) · deduced
+**DOC-202 · Tidy up and Clean the desk** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - 'Tidy up the desk' stacks sheets and heaps bits and balls (glue films stay, some glitter stays) in ≤ 600 ms; 'Clean the desk' sweeps everything into the bin in ≤ 650 ms; both are one undo step, never block input (any new action snaps them to the end) and use a 150 ms cross-fade with reduced motion.
 - Source: Deduced from U033 (18 Dec); workspace brief (cleaning); workspace design §8: 'There should be an option to clean it', with a quick satisfying animation.
 - Check: G11 animation limits and reduced motion.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-203 · Auto-tidy and pile-up switches** — *In progress* (owner: workspace design job) · deduced
+**DOC-203 · Auto-tidy and pile-up switches** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - 'Keep it tidy as I go' (per card, default off) tidies everything older than the newest 8 scrap events; 'Let scraps pile up' (app preference, default on) is the off switch for the whole feature, keeping any card's existing desk in its file.
 - Source: Deduced from U033 (18 Dec); workspace brief (auto tidy, off switch); workspace design §8, Q7: Automatic tidy option and a global off switch.
 - Check: Switching off records nothing and draws no scraps; G13 empty desk is pixel-identical to today.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-204 · Fit zoom ignores scraps** — *In progress* (owner: workspace design job) · deduced
+**DOC-204 · Fit zoom ignores scraps** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - The fit zoom does not change because of scraps; 'Show the whole desk' (View menu, broom menu, desk context menu) fits the card and all scraps.
 - Source: Deduced from U033 (18 Dec); workspace design §7, Q3: The card stays big.
 - Check: Fit view unchanged with scraps present.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-205 · Desk controls in the paper UI** — *In progress* (owner: workspace design job) · deduced
+**DOC-205 · Desk controls in the paper UI** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - The desk controls use the paper UI: a broom chip (a cut-paper hand brush on a torn tag) at the bottom left, shown only when there are scraps, click = Tidy up, with a keyboard-reachable menu; Edit and View menus and a desk right-click menu also offer the commands; a first-time paper note appears once per app for 6 s; the desk itself is decorative for assistive tech.
 - Source: Deduced from U019 (18 Dec); U033 (18 Dec); workspace design §10: Physical paper UI; discoverable cleaning.
 - Check: G11 UI tests.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
 
-**DOC-206 · 'Scraps in the picture' toggle** — *In progress* (owner: workspace design job) · deduced
+**DOC-206 · 'Scraps in the picture' toggle** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Scraps are not in exports or captured photos by default; a per-card 'Scraps in the picture' toggle (Render tab, Camera > Table) turns the table on and widens the card framing margin so nearby scraps are in shot; surrounds without a table never show scraps.
 - Source: Deduced from U004 (17 Dec); U033 (18 Dec); workspace brief (export and capture); workspace design §9; work log 7 §3 (workspace context: export choice): A clean finished photo by default; work-in-progress photos by choice.
@@ -6955,21 +6940,21 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Check: Photo-measurement section in the laser references notes; gates L1-L12 reference it.
 - Evidence: `references/25-laser-cut-paper` (32 entries, untracked). Missing: Laser not built.
 
-**REF-13 · Glitter checked on real photos** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**REF-13 · Glitter checked on real photos** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter realism is checked against real photos and scans (glitter lettering postcards, classroom card, pour halo, brightness spread), with missing evidence (seam and blow-off photos) listed as a reference gap.
 - Source: Deduced from U005 (17 Dec); U031 (18 Dec); glitter design §11, §15: Calibrate on real photos only.
 - Check: G-R1-G-R5 side-by-side reviews.
 - Evidence: `references/26-glitter-and-stickers` (41 entries, untracked). Missing: Not built.
 
-**REF-14 · Sticker gates use real photos** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**REF-14 · Sticker gates use real photos** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Sticker realism gates use named real photos only (ground-truth for numbers, mood-only for shape); defects with no open-licence photo (bubbles, wrinkles over a layer, lifted paper corners, fingerprints, vinyl stretch and others) are held to physics numbers and a review pass, never to a render.
 - Source: Deduced from U005 (17 Dec); U031 (18 Dec); sticker design §12.2: Calibrate realism on real photos only.
 - Check: G1-G12; reference gaps listed in notes.
 - Evidence: `references/26-glitter-and-stickers` (41 entries, untracked). Missing: Not built.
 
-**REF-15 · Desk realism from real photos** — *In progress* (owner: workspace design job) · deduced
+**REF-15 · Desk realism from real photos** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Desk realism is calibrated on real workspace photos only (ratios of spread messy/tidy and average/tidy), not absolute distances.
 - Source: Deduced from U005 (17 Dec); U033 (18 Dec); workspace design §1, gate G12: Calibrate on real photos only.
@@ -7029,21 +7014,21 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Check: Screenshot of the right panel tabs.
 - Evidence: `app/src/ui/panels/RightPanel.tsx:124` (label 'Refs').
 
-**REF-23 · Ask the user for calibration photos** — *Not started* (owner: none) · deduced
+**REF-23 · Ask the user for calibration photos** — *Met* · deduced
 
 - Ask the user, without blocking, for a few real phone photos for calibration: a tissue collage under a desk lamp, a warm lamp plus a window giving two shadows, foil or glossy paper under tree lights.
 - Source: Deduced from work log 4 §7; work log 5 §7: No open-licence references exist for these lighting cases.
 - Check: The final report or `OPEN_QUESTIONS.md` contains the request.
-- Evidence: paper design open questions list it (design notes, not in repo). Missing: The user has not been asked yet.
-- Note: Known gaps: no open-licence RC/baryta or glossy magazine macros, no real VHS frame grabs. GAP. The developer intends to ask in the final report.
+- Evidence: `docs/OPEN_QUESTIONS.md` "Photos that would help" (not committed yet): how to shoot (normal phone camera, filters and HDR off, a ruler and a white or grey card in frame), Photo-1 (tissue collage under a desk lamp), Photo-2 (warm lamp plus window, two shadows), Photo-3 (foil or glossy paper under tree lights), Photo-4 to Photo-7 for REF-24, and an "Also useful" list that includes glossy photo and magazine close-ups and a paused tape frame on a TV. Nothing waits for the photos.
+- Note: The user is also asked in the lead's report in chat.
 
-**REF-24 · Open calibrations need new photos** — *Not started* (owner: none) · deduced
+**REF-24 · Open calibrations need new photos** — *Not started* (owner: user photos (REF-23)) · deduced
 
 - Open calibrations are settled on new real photos before final tuning: which face gets the torn lip and how wide it is, real grain ratios from 45° tears on newsprint, wrapping and copy paper, the curl radius of a removed (peeled) piece, and a phone-flash photo of plain paper.
 - Source: Deduced from `PAPER_MECHANICS.md` §13 Q1, Q2, Q11; `RENDER_REALISM.md` §8 Q4, Q9; insights_marks M2 (research notes, not in repo): Several gates rest on [E] values that no source or photo in the set settles.
 - Check: Ground-truth photos for each item added to references with labels, and the [E] values refit.
-- Missing: Needs the photos from REF-23.
-- Note: Needs photographs nobody has taken yet; the user may be asked. GAP. Blocked on REF-23.
+- Evidence: the request is made: `docs/OPEN_QUESTIONS.md` Photo-4 (45° tears for grain ratios), Photo-5 (torn-lip face and width), Photo-6 (peel curl), Photo-7 (phone flash on plain paper). Missing: The photos themselves; nothing can be refit until they arrive.
+- Note: Blocked on the user's photos (REF-23). GAP until they arrive.
 
 **REF-25 · Research notes location** — *Met* · deduced
 
@@ -7073,12 +7058,12 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Check: Both documents exist with prioritised change lists and gates.
 - Evidence: `references/research/PAPER_MECHANICS.md` §12 (prioritised change list); `references/research/RENDER_REALISM.md` §5 (prioritised change list), §6 (gates).
 
-**REF-29 · Research print media and colour** — *Partly met* (owner: none) · user
+**REF-29 · Research print media and colour** — *Met* · user
 
 - Research how print media and printing techniques affect colour and brightness.
 - Source: U030, 18 Dec.
 - Check: A research note on print media, techniques and colour exists and feeds the adjustment design.
-- Evidence: `references/09-print-halftone` (47 entries); print-adjust colour research notes and print-condition tables, checked by an independent verifier, feed the final print-adjust design (design notes, not in repo). Missing: No write-up in the repo (`references/research/` has paper mechanics and render realism, but no print colour document), so the user cannot read it; nobody owns that write-up.
+- Evidence: `references/research/PRINT_COLOUR.md` (new, not committed yet), written in plain words from the verified print-adjust colour research and design (design notes, not in repo): §0 the short version; §2 what soft-proofing simulates (paper white, black and black-point compensation, gamut, dot gain, viewing light); §3 numbers per medium (registered print conditions, Gluesday paper × print → condition, screen ruling, misregistration); §4 why newsprint cannot print bright, saturated colours; §5 how edits survive printing; §6 the model; §7 the seven controls; §8 the Materials channel; §9 brighteners; §10 today's code (checked: `app/src/render/shaders/piece.ts:272` 6 % saturation boost, `paper.ts:338` inkjet black floor, `piece.ts:292` newsprint grey mix); §11-§14 disagreements, open questions, illustration ideas and a Sources list. No quotations from sources; the only quote is the user's own request. `references/09-print-halftone` (47 entries) for texture.
 
 **REF-30 · Colour constants from verified research** — *Standing rule* (owner: build order: L4, print-adjust design) · deduced
 
@@ -7324,13 +7309,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: `app/scripts/shot.mjs`; `app/tests/project/screens.mjs`; `app/tests/diag/crash.mjs`.
 - Note: Set in every job brief; jobs run without waiting for the user and test in the running app.
 
-**NFR-013 · Open questions list with defaults** — *Not started* (owner: none) · deduced
+**NFR-013 · Open questions list with defaults** — *Met* · deduced
 
 - `docs/OPEN_QUESTIONS.md` lists the open questions from research and design, each with the default chosen, and records the developer's decisions.
 - Source: Deduced from work log 2 §7; work log 5 §7; work log 6 §7; work log 8 §7 item 6: U001: research should find the feedback the developer needs without stopping to wait; the defaults chosen must be reviewable.
 - Check: `docs/OPEN_QUESTIONS.md` exists and covers research, paper, capture, history, contact and mark questions.
-- Evidence: `open_questions.md` files in the history, mark and contact designs (design notes, not in repo). Missing: `docs/OPEN_QUESTIONS.md` does not exist.
-- Note: Pending leftover; not yet created per work log 5. GAP. Leftover.
+- Evidence: `docs/OPEN_QUESTIONS.md` (new, not committed yet): 214 questions in 11 areas (cutting, skill, paper and print, glue and contact, colour, rendering and capture, lettering, document and history, UI, workspace, process), each with the default we build and a one-line reason, plus "Photos that would help". Sources: the contact, mark, history, UI, print-adjust, laser, workspace, capture, render-defaults, glitter and sticker designs and the build order (design notes, not in repo), and `PAPER_MECHANICS.md` §13, `RENDER_REALISM.md` §8, `RENDERING.md` and `LOCAL_AI.md` §7. Spot check of 26 defaults against the design notes (contact, workspace, mark, history, print-adjust, laser, UI, glitter): all match, with later build-order decisions winning (D4 for the glue words, D1 for tearing, render defaults B.2 for the style ladder).
+- Note: The glitter and sticker rows are marked draft; the glitter and sticker design has since written its final open questions (revision 2): the defaults match, but five IDs moved (Glitter-Q13 is now shared S1, Glitter-Q14 and Q15 are G-Q13 and G-Q14, Sticker-Q19 and Q20 are S-Q18 and S-Q19) and a few new questions are not listed yet. The paper design's own early questions (default warmth, thin-paper show-through, presets changing the camera, the photographer, fairy-light colours, one grain per layer) are not listed; they are built as defaults today.
 
 **NFR-014 · Large work split into parallel work items** — *Standing rule* · deduced
 
@@ -7340,21 +7325,21 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: none recorded.
 - Note: Process rule. Substantial work runs this way (this requirements list was built like that).
 
-**NFR-015 · Document all requirements** — *In progress* (owner: this requirements file) · user
+**NFR-015 · Document all requirements** — *Met* (owner: this requirements file) · user
 
 - Document all requirements so it is possible to check that each one is met.
 - Source: U049, 18 Dec.
 - Check: `docs/REQUIREMENTS.md` lists every requirement with status and evidence, and is kept current.
 - Evidence: `docs/REQUIREMENTS.md` (this file); requirements ledger (design notes, not in repo). Missing: This file is written but not committed yet; it must be kept current with every new request.
 
-**NFR-016 · Include deduced requirements** — *In progress* (owner: this requirements file) · user
+**NFR-016 · Include deduced requirements** — *Met* (owner: this requirements file) · user
 
 - The requirements document also includes the requirements the developer deduced, not only the ones the user stated.
 - Source: U052, 18 Dec.
 - Check: `docs/REQUIREMENTS.md` has deduced entries, each with its source and reason, clearly marked apart from user-stated ones.
 - Evidence: `docs/REQUIREMENTS.md` (this file): every entry is tagged user or deduced, and deduced entries give their source and reason. Missing: This file is written but not committed yet.
 
-**NFR-017 · Requirements ledger contents and use** — *In progress* (owner: this requirements file) · deduced
+**NFR-017 · Requirements ledger contents and use** — *Met* (owner: this requirements file) · deduced
 
 - `docs/REQUIREMENTS.md` lists every user-stated and deduced requirement with ID, source, status, evidence and acceptance check, keeps a superseded log and a gaps list, is updated on the same day a new request arrives, and wave verifications check against its IDs.
 - Source: Deduced from U049 (18 Dec); U052 (18 Dec); standing-rules note requirements-ledger; build-order decision 20 (design notes, not in repo); build-order decision 20: Requests arrive fast and override each other; things were lost or applied with stale wording.
@@ -7442,13 +7427,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: build plan (design notes, not in repo) §3-4 (one owner per file per wave), §7 (single-committer rule, tsc, vitest, backend tests, e2e, grep of the staged diff).
 - Note: Standing rule. Done for H1 (19ef103), where a test file was held back to keep the commit self-contained; not written as a §7 step.
 
-**NFR-028 · No binaries committed** — *Partly met* (owner: none) · deduced
+**NFR-028 · No large binaries or generated files committed** — *Met* (owner: none) · deduced
 
-- No binary files are committed: reference images, tools/, `backend/.venv`, model weights, logs and saved projects are gitignored.
+- No large binaries or generated files are committed; small app assets (fonts, icons) are tracked on purpose. Reference images, tools/, `backend/.venv`, model weights, the build output, logs and saved projects are gitignored.
 - Source: Deduced from work log 1 §3 (.gitignore); work log 4 §3 (README); work log 7 §3 (pre-push scan): Keeps the public repo small and free of third-party images and weights.
-- Check: git ls-files has no images, model files or archives; pre-push scan reports no binaries.
-- Evidence: .gitignore (references images, tools/, .venv, models, logs, projects); tracked binaries: `app/public/samples/*.jpg` (with `SOURCES.md`), `app/public/capture-thumbs/*.webp`. Missing: The statement says "no binary files", but small app assets are tracked on purpose.
-- Note: Wrongly stated: limit it to the listed categories.
+- Check: git ls-files has no reference images, model files, build output or archives; the only tracked binaries are small app assets.
+- Evidence: `.gitignore:2` (app/dist/), :3 (tools/), :4 (backend/.venv/), :5 (backend/models/), :9 (\*.log), :10-14 (saved projects, trash, backups), :15 (backend/logs/), :16 (references/_thumbs/), :18-22 (reference images: jpg, jpeg, png, webp, gif). `git ls-files` (18 Dec) tracks 10 binary files, 2.1 MB together: 5 sample photos in `app/public/samples/` (0.2-0.6 MB each, with `SOURCES.md`) and 5 capture thumbnails in `app/public/capture-thumbs/` (3-10 KB each); no model, archive or build output. Fonts come from npm (@fontsource) and are not tracked. Named exception: `references/index.html` (about 4 MB, generated by `scripts/build-reference-gallery.mjs`) stays tracked on purpose, because it is the page the user opens to review the references.
+- Note: Restated 18 Dec: the old wording "no binary files" was wrong, because small app assets are tracked on purpose. Decision 18 Dec: the reference gallery page is the one generated file kept in git.
 
 **NFR-029 · Stop only processes you started** — *Standing rule* · deduced
 
@@ -7490,7 +7475,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: build-order decision 20 (design notes, not in repo).
 - Note: W1 has not started; render-defaults work is still uncommitted. Replaces: build_plan W1 'start now (base 91908a1)'.
 
-**NFR-034 · Final end-to-end flow test** — *Not started* (owner: none) · deduced
+**NFR-034 · Final end-to-end flow test** — *Not started* (owner: lead, last step before hand-over) · deduced
 
 - A final end-to-end test runs the rebuilt app (`start.ps1` -Rebuild) through the main user flows: a new card per style, text with per-letter colours and fonts, photo import to AI select to cut with tool/skill/paper/glue changes, generate an asset and cut it out, save and load with reference photos, style swap after starting, UI themes, PNG export.
 - Source: Deduced from work log 2 §7; work log 5 §7; work log 8 §7 item 6: U001 asks the developer to test itself; this flow list was planned and is still pending.
@@ -7505,7 +7490,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: node `scripts/shot.mjs` renders a harness scene without errors.
 - Evidence: `app/scripts/shot.mjs:11` (playwright-core), :38 (channel 'msedge'), :40 (--use-angle=d3d11).
 
-**NFR-036 · No brand names in UI or assets** — *Partly met* (owner: none) · deduced
+**NFR-036 · No brand names in UI or assets** — *Partly met* (owner: ui-usability job) · deduced
 
 - No brand or product names appear in UI text or assets (e.g. Polaroid, Instax, Lomo, Holga, Kodak, Fuji, Game Boy, Windows, Mac, Amiga, MS Paint, Xerox, VGA, X-Acto); looks and tools get generic names.
 - Source: Deduced from work log 3 standing constraints; work logs 4-8; work log 8 §3 (knife description): Avoids trademark issues in a public project; the knife description was changed to 'Craft knife'.
@@ -7626,21 +7611,21 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: `README.md:13-16` (start), :40-45 (not in the repository; Node 24, Python 3.12).
 - Note: Written in commit cde5ee2.
 
-**NFR-052 · `ARCHITECTURE.md` kept current** — *Partly met* (owner: none) · deduced
+**NFR-052 · `ARCHITECTURE.md` kept current** — *Met* (owner: none) · deduced
 
 - `docs/ARCHITECTURE.md` is kept current: `start.ps1` flags, CCC_\* environment variables, POST /api/models/unload, worker pool, render rules, Render tab and scene rig/environment, capture pipeline, /api/log and diagnostics, undo history.
 - Source: Deduced from work log 2 §7; work log 3 §7; work log 6 §7 item 4; work log 8 §7 item 6: Pending leftover in every later summary.
 - Check: `ARCHITECTURE.md` has a section on each listed topic.
-- Evidence: `docs/ARCHITECTURE.md`. Missing: Missing `start.ps1` flags, CCC_\* variables, /api/log, history, Render tab and rig; line 104 still says backward compatibility is mandatory.
-- Note: Pending leftover. Leftover.
+- Evidence: `docs/ARCHITECTURE.md` rewritten from the code: §1 `start.ps1` steps and flags (incl. -Stop), `backend/dev.ps1` -Restart / -Stop and its clean-stop marker handling, the CCC_\* environment variables, checks and tests; §3 code map; §4 undo; §5 the skill ladder; §6 worker pool and caches; §7.2 light rig and room, §7.3 capture pipeline, §7.4 render rules and compile budget, §7.5 Render tab; §8 history codec and "Versions and compatibility" (the "Backward compatibility (mandatory)" paragraph is gone); §9 autosave, crashes, the log and diagnostics; §10 request guard and the API table incl. POST /api/models/unload and /api/log; §13 being built now; §14 designed, not built yet. Spot check of 12 claims against the code: all match after the three DOC-044 lines were updated.
+- Note: Keep it current with each wave; `backend/README.md` and the `applog.py` docstrings were updated for DOC-044 at the same time.
 
-**NFR-053 · No crash probes in production** — *Partly met* (owner: none) · deduced
+**NFR-053 · No crash probes in production** — *Met* · deduced
 
 - Dev-only crash-probe code is absent from the production bundle.
 - Source: Deduced from work log 6 §5 (left open): Test hooks for forcing crashes must not ship.
 - Check: Build `app/dist` and grep it for the crash-probe string: no hits.
-- Evidence: `app/src/diag/install.ts:319-320` (devCrash only behind DEV); `app/src/diag/crashProbe.ts:28` (runtime guard, imported by `ui/App.tsx:25` and `lifecycle.ts:24`). Missing: crashProbe ships in the bundle (inert); no bundle check.
-- Note: Pending check.
+- Evidence: `app/src/ui/App.tsx:30` (the probe is loaded with React.lazy from `diag/devCrash` only when `import.meta.env.DEV`), :73-77 and :90-94 (the 'render' and 'region' mounts); `app/src/project/lifecycle.ts` no longer imports the probe; `app/src/diag/devCrash.ts:106` (default export, the only importer of `crashProbe.ts`); tests 'only devCrash.ts imports crashProbe.ts, and nothing imports either one statically' and 'every dynamic import of devCrash.ts is behind import.meta.env.DEV' (`app/src/diag/__tests__/devOnly.test.ts:45, :62`, untracked); `npx vitest run src/diag` 61/61. A production build (`npx vite build` to a temporary folder, 217 files) has 0 hits for CrashProbe, crashProbe, useCrashProbe, armCrashProbe, 'Test crash', devCrash, installDevCrashHooks and __gluesdayDiag in its code, and none of the 126 sources of main.js.map is a probe module. `node tests/diag/crash.mjs` (DEV) still passes all 36 checks, including the render and region probes. Not committed yet.
+- Note: The source maps keep the DEV-gated source lines as text (sourcesContent), not as code.
 
 **NFR-054 · Build info embedded** — *Met* · deduced
 
@@ -7664,7 +7649,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: Project files and autosaves carry a format version, a single normalise/migrate entry point exists, and a 'Compatibility to add later' list is kept.
 - Evidence: `app/src/project/zip.ts:57` (CURRENT_VERSION 1), :204-308 (normalizeProject).
 
-**NFR-057 · Version field on every stored format** — *Partly met* (owner: none) · deduced
+**NFR-057 · Version field on every stored format** — *Partly met* (owner: build order: W1 M1) · deduced
 
 - Project files, autosave records, saved undo history and peel state each carry a format version field (e.g. Project.version, PeelState v:1).
 - Source: Deduced from standing-rules note no-backward-compat-yet; work log 7 §3, §5 (markdesign PeelState v:1); work log 8 standing constraints: No backward compatibility now (U022), but it must be addable later.
@@ -7678,13 +7663,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: Code review: open, autosave restore and crash recovery all call normalizeProject.
 - Evidence: `app/src/project/zip.ts:204` (normalizeProject on open); `app/src/project/history/record.ts:174`. Missing: Autosave restore bypasses normalizeProject (`autosave.ts:821`); normalizePeel not built.
 
-**NFR-059 · Compatibility-to-add-later list** — *Partly met* (owner: build order: L8) · deduced
+**NFR-059 · Compatibility-to-add-later list** — *Met* (owner: build order: L8) · deduced
 
 - A 'Compatibility to add later' list records each compatibility item skipped (e.g. defaults for old fields such as rig, handling and paperTexture, legacy finish to capture, legacy look calibrations, the .xmascard reader), and each design's open questions name the compatibility work needed later.
 - Source: Deduced from standing-rules note no-backward-compat-yet; work log 7 standing constraints; work log 8 standing constraints: Without a list, the deferred compatibility work will be forgotten.
 - Check: A repo doc holds the list.
-- Evidence: compatibility lists in the history, mark, contact, capture, uidesign, workspace, printadjust and glitterstickers designs (design notes, not in repo). Missing: No list in the repo before this file: the section 'Compatibility to add later' in this file now gathers it, but it is not committed yet.
-- Note: A grep of the repo found no such list on 2026-12-18: likely GAP.
+- Evidence: the section 'Compatibility to add later' in this file (committed 852155e) gathers the skipped items from the history, mark, contact, capture, UI, workspace, print-adjust and glitter/sticker designs; `docs/ARCHITECTURE.md` §8 points to it.
+- Note: Each wave adds the compatibility work it skips; L8 owns keeping the list complete.
 
 **NFR-060 · No file migrations in the core build** — *Standing rule* · deduced
 
@@ -7790,14 +7775,14 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: G-C4.
 - Evidence: build plan (design notes, not in repo) L3. Missing: Not built.
 
-**NFR-078 · Sticker lay plan deterministic** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**NFR-078 · Sticker lay plan deterministic** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Sticker rendering is deterministic: the lay plan is a pure function of seed, lay counter, skill, face, grain and outline and is not stored; only misalignment (in the transform) and wear (in the peel store) are stored.
 - Source: Deduced from U021 (18 Dec); sticker design §2, T2: Reopen and replay identically.
 - Check: T2: same fields and glue-map hash twice and across a worker restart.
 - Evidence: build plan (design notes, not in repo) L5. Missing: Not built.
 
-**NFR-079 · Glitter simulation deterministic and local** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**NFR-079 · Glitter simulation deterministic and local** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - The glitter simulation is deterministic and local (counter-based randomness per particle; no Math.exp/sin/pow/log/atan2 in decisions) and runs in its own worker with a main-thread fallback in ≤ 8 ms slices; it never competes with piece rebuilds.
 - Source: Deduced from U031 (18 Dec); glitter design §3.2-§3.3, G-D2: Same bytes on every machine and thread.
@@ -7840,7 +7825,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: `app/src/engine/Engine.ts:408-409` (0.5 scale while interacting); `app/src/ui/viewport/Viewport.tsx:262,395,500,637` (setInteracting).
 - Note: The view renders at scale min(1, zoom × devicePixelRatio × 1.25), 0.5 while interacting.
 
-**NFR-085 · Frame and build time budgets** — *Partly met* (owner: none) · deduced
+**NFR-085 · Frame and build time budgets** — *Partly met* (owner: build order: tests-gates) · deduced
 
 - A 5×7 card (1500×2100 px) with about 30 pieces re-renders in under 50 ms on the RTX 3080, and building a piece from a full-card photo takes under 400 ms.
 - Source: Deduced from `docs/ARCHITECTURE.md` (quality bar); work log 1 §3 (ARCHITECTURE quality bar): Interactive editing.
@@ -7855,7 +7840,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: `app/src/harness/scenes/render.ts:659` (perf scene); build plan (design notes, not in repo) §7 step 7. Missing: 60 fps on the demo card is not measured.
 - Note: Perf scene re-run after render changes.
 
-**NFR-087 · Glue map under 100 ms** — *Partly met* (owner: none) · deduced
+**NFR-087 · Glue map under 100 ms** — *Partly met* (owner: build order: tests-gates) · deduced
 
 - Building a glue map takes under 100 ms (computed at half resolution).
 - Source: Deduced from work log 2 §7 (round 2 glue): Round-2 performance target for the glue pipeline.
@@ -7869,28 +7854,28 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: Import a 6000 px photo; the built piece is at most 3200 px on its longest side.
 - Evidence: `app/src/build/imageSources.ts:10` (MAX_IMAGE_BUILD_DIM 3200).
 
-**NFR-089 · First frame under 5 s** — *Partly met* (owner: none) · deduced
+**NFR-089 · First frame under 5 s** — *Partly met* (owner: build order: tests-gates) · deduced
 
 - The first frame after a cold start appears in under 5 s, using KHR_parallel_shader_compile warm-up.
 - Source: Deduced from work log 2 §5, §7; work log 3 §2; work log 5 §5: First-launch shader compiles took 26-40 s on ANGLE/D3D11.
 - Check: Cold launch timing: warm-up under 5 s (measured 3.12 s).
 - Evidence: `app/src/render/glkit.ts:25,35-39` (KHR_parallel_shader_compile); `app/src/engine/Engine.ts:68`. Missing: No recorded cold-start < 5 s measurement.
 
-**NFR-090 · Reduce the piece shader warm compile** — *Not started* (owner: none) · deduced
+**NFR-090 · Reduce the piece shader warm compile** — *Planned* (owner: build order: perf role) · deduced
 
 - Reduce the warm-launch compile of the render-piece program (measured about 2.2 s).
 - Source: Deduced from work log 3 §5 item (s); work log 4 §7 item 6; work log 5 §7: Round-2 leftover listed as unassigned; slow relaunch hurts the editing loop.
 - Check: compilebench on a warm launch shows render-piece compile well below 2.2 s.
-- Missing: No role is tasked with it.
-- Note: Unassigned in the work logs. GAP. The W1 compile spike (rc-P0) measures the ledger but does not reduce render-piece.
+- Missing: Not started; render-piece still compiles in about 2.2 s on a warm launch.
+- Note: Assigned 18 Dec to the perf role of the build order (lead). The W1 compile spike (rc-P0) measures the ledger but does not reduce render-piece.
 
-**NFR-091 · No main-thread long tasks in rebuilds** — *Not started* (owner: none) · deduced
+**NFR-091 · No main-thread long tasks in rebuilds** — *Planned* (owner: build order: perf role) · deduced
 
 - Avoid main-thread long tasks during rebuilds: the PieceCache coverage loop and texture upload (150-180 ms) and lettering source generation (35-50 ms; 350-750 ms long task on cold start) are moved off the main thread or reduced.
 - Source: Deduced from work log 3 §5 item (r); work log 5 §7 (unassigned): Long tasks cause visible stutter while editing.
 - Check: Performance trace while editing shows no main-thread task over 50 ms from these sources.
-- Missing: No role is tasked with it.
-- Note: Unassigned in the work logs. GAP.
+- Missing: Not started; the long tasks are still there.
+- Note: Assigned 18 Dec to the perf role of the build order (lead).
 
 **NFR-092 · Redraw after a late shader warm-up** — *Met* · deduced
 
@@ -7952,13 +7937,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: build plan (design notes, not in repo) D23.
 - Note: Checked by compile ledger each wave.
 
-**NFR-100 · WebGL context restored in place** — *Not started* (owner: none) · deduced
+**NFR-100 · WebGL context restored in place** — *Planned* (owner: build order: L8) · deduced
 
 - When the WebGL context is lost, the renderer restores it and redraws without a page reload.
 - Source: Deduced from work log 6 §5, §7 item 4; work log 7 §7 item 5; work log 8 §7 item 6: Left open by the crash-logging work item; today a toast asks the user to reload.
 - Check: Force WEBGL_lose_context lose/restore; the card redraws with no reload and no data loss.
 - Evidence: `app/src/diag/install.ts:171-190` (toast asks for a reload). Missing: No in-place context restore.
-- Note: Pending leftover. GAP. Leftover.
+- Note: Leftover, assigned 18 Dec to the build order's L8 (deferred items) by the lead.
 
 **NFR-101 · Render realism GPU budget** — *Designed* (owner: build order: realism-a W5, realism-b W6) · deduced
 
@@ -8082,14 +8067,14 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: Build counter 0 during preset/grade changes.
 - Evidence: test 'the render environment (extra lights, room, mood, paper look) never rebuilds pieces…' (`builder.test.ts:34`); `app/src/ui/panels/scene/LightPad.tsx:7,167` (setInteracting); `app/src/engine/Engine.ts:408-409`.
 
-**NFR-118 · Paper and lighting budget** — *Partly met* (owner: none) · deduced
+**NFR-118 · Paper and lighting budget** — *Partly met* (owner: build order: tests-gates) · deduced
 
 - Paper and lighting work keeps the piece compile ≤ +20 %, the shadow render ≤ 60 ms, frames ≤ +3 ms, 30 pieces under 50 ms, environment baking only on change, and ≤ 12 MB extra VRAM.
 - Source: Deduced from paper design review checklist (performance): Performance bar for U002-U004.
 - Check: Performance gates.
 - Evidence: commit c535f82 (paper and lights); `app/src/harness/scenes/render.ts:659`. Missing: No recorded numbers for compile +20 %, shadow 60 ms, 12 MB.
 
-**NFR-119 · Export matches the viewport** — *Partly met* (owner: none) · deduced
+**NFR-119 · Export matches the viewport** — *Partly met* (owner: render-defaults job) · deduced
 
 - Exports match the viewport within ΔL\* 2, show no tile seams and are deterministic.
 - Source: Deduced from paper design review checklist: Viewport must equal export for U002-U004 paper and lighting.
@@ -8215,35 +8200,35 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: Gate L19.
 - Evidence: build plan (design notes, not in repo) L4. Missing: Not built.
 
-**NFR-137 · Glitter performance budget** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**NFR-137 · Glitter performance budget** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter performance budgets: pour ≤ 80 ms, typical blow ≤ 350 ms (≤ 1.2 s at the caps), ≤ 6 ms main thread per action with no long task over 16 ms; ≤ 40k explicit flakes per layer and 60k per card; glitter pass ≤ +1.5 ms per scene re-render and 0 on idle frames; each glitter program ≤ 0.25× the piece program compile, nothing added to warm-up of a glitter-free card; undo/redo ≤ 20 ms on a cache hit; deposit ≤ 150 KB typical, ≤ 600 KB at the caps.
 - Source: Deduced from glitter design §10: Glitter must stay responsive and cheap.
 - Check: Performance gates in §10.
 - Evidence: build plan (design notes, not in repo) L5. Missing: Not built.
 
-**NFR-138 · Stickers add no programs** — *In progress* (owner: glitter-and-stickers design job) · deduced
+**NFR-138 · Stickers add no programs** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Sticker rendering adds no new programs and no piece-shader growth in the first stages (defects are written into existing build-time height, crease and bond data); only a tiny lazily compiled program is added later for wrinkle fans.
 - Source: Deduced from sticker design §11, T6: Compile cost is the bottleneck.
 - Check: T6: linkProgram count and PIECE_FS hash unchanged through stage S5.
 - Evidence: build plan (design notes, not in repo) L5. Missing: Not built.
 
-**NFR-139 · Desk storage stays small** — *In progress* (owner: workspace design job) · deduced
+**NFR-139 · Desk storage stays small** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Desk storage stays small: a typical 50-action session ≤ 25 KB (≤ 1 KB per history step), caps hold at 1000 actions with idempotent compaction into a 'settled' heap (with a one-time note), and loading a bad desk never throws.
 - Source: Deduced from U033 (18 Dec); workspace design §5.5, §5.7, gate G8: Never slow saving; fits file history and autosave caps.
 - Check: G8 file gates; 200 fuzzed desks.
 - Evidence: build plan (design notes, not in repo) L6. Missing: Not built.
 
-**NFR-140 · Removed photos purged from the desk** — *In progress* (owner: workspace design job) · deduced
+**NFR-140 · Removed photos purged from the desk** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Removing a photo from the library purges every desk scrap printed with it, so a saved file never carries a removed photo; compacted 'settled' scraps carry no photo references.
 - Source: Deduced from U033 (18 Dec); workspace design §5.6, gate G9: Privacy of removed images.
 - Check: G9: save, reload, inspect the zip.
 - Evidence: build plan (design notes, not in repo) L6. Missing: Not built.
 
-**NFR-141 · Desk rendering cached** — *In progress* (owner: workspace design job) · deduced
+**NFR-141 · Desk rendering cached** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - The desk renders from a cached worker-baked layer that is re-baked only when the scrap plan changes (incremental bakes byte-identical to a full bake), with no new GPU program, idle frame cost 0, plan ≤ 3 ms warm / 15 ms cold, full bake ≤ 300 ms, incremental ≤ 40 ms, present ≤ +0.1 ms, compile ≤ +5 %, VRAM ≤ 24 MB.
 - Source: Deduced from U033 (18 Dec); workspace brief (never cost frame rate); workspace design §6, gates G4, G7: Scraps must never cost frame rate.
