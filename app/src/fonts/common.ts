@@ -5,7 +5,8 @@
  * cap top at y = -1. A placed glyph maps glyph space -> layer build px with `mat`.
  */
 import type { FillSpec, PieceSource, Raster, Ring, SourceContext } from '../build/types';
-import type { LookOverrides, PieceLook, RGB, TextLayer, Vec2 } from '../model/types';
+import type { LookOverrides, PieceDefaults, PieceLook, RGB, TextLayer, Vec2 } from '../model/types';
+import { withoutDefaultedFields } from '../model/pieceDefaults';
 import { getPaperType } from '../model/papers';
 import { applyMat, boundsOf, normalizeEvenOdd, rasterizeRings, traceMask, translateRings, type Mat, type Rect } from './geom';
 
@@ -65,8 +66,12 @@ export interface LetterEnv {
   lightDir: Vec2;
 }
 
-/** Applies `defaults` to `base` only for fields the layer itself does not override. */
-export function withDefaults(base: PieceLook, defaults: LookOverrides | undefined, layerLook: LookOverrides): PieceLook {
+/**
+ * Applies `defaults` to `base` only for fields the layer itself does not override, and never for a field the project's
+ * piece defaults set (`projectDefaults`: the owner's explicit choice beats a font's suggestion; model/pieceDefaults.ts).
+ */
+export function withDefaults(base: PieceLook, defaults: LookOverrides | undefined, layerLook: LookOverrides, projectDefaults?: PieceDefaults): PieceLook {
+  defaults = withoutDefaultedFields(defaults, projectDefaults);
   if (!defaults) return base;
   const out: PieceLook = { cut: { ...base.cut }, paper: { ...base.paper }, glue: { ...base.glue } };
   for (const sec of ['cut', 'paper', 'glue'] as const) {
@@ -81,8 +86,9 @@ export function withDefaults(base: PieceLook, defaults: LookOverrides | undefine
 
 /** Effective look of one piece: ctx.look + font defaults + piece-specific defaults (never over layer overrides). */
 export function pieceLook(env: LetterEnv, extra?: LookOverrides): PieceLook {
-  let l = withDefaults(env.ctx.look, env.fontLook, env.layer.look);
-  if (extra) l = withDefaults(l, extra, env.layer.look);
+  const pd = env.ctx.project?.pieceDefaults;
+  let l = withDefaults(env.ctx.look, env.fontLook, env.layer.look, pd);
+  if (extra) l = withDefaults(l, extra, env.layer.look, pd);
   return l;
 }
 

@@ -5,7 +5,7 @@
 import { getAssetMeta, maskToPngBlob, putAsset } from '../../../assets/assetStore';
 import type { AssetMeta, ImageLayer, LookOverrides, PieceLook } from '../../../model/types';
 import { createImageLayer } from '../../../model/factory';
-import { resolveLook } from '../../../model/look';
+import { resolveLook, type LookProjectInput } from '../../../model/look';
 import { useStore } from '../../../state/store';
 import { maskBBox, resampleMask } from '../../../ai/maskOps';
 import type { MatDoc } from './MatDoc';
@@ -26,9 +26,17 @@ export const MAT_LOOK_FIELDS: { section: 'cut' | 'paper'; field: string; key: ke
   { section: 'paper', field: 'type', key: 'paper' },
 ];
 
-/** Style defaults for an image layer (what the layer gets without overrides). */
-export function styleImageLook(styleId: string, seed: number): PieceLook {
-  return resolveLook({ styleId }, { kind: 'image', look: {}, seed });
+/**
+ * What a picture gets without overrides of its own: the style's look plus the project's piece defaults (skill, attachment).
+ * Pass the whole project (or at least styleId and pieceDefaults) so the defaults flow; a bare style id is the older form
+ * and ignores them (the cutting mat's calls are to be moved to the project: see resolveLookCallers.test.ts).
+ */
+export function styleImageLook(project: string | LookProjectInput, seed: number): PieceLook {
+  return resolveLook(asLookProject(project), { kind: 'image', look: {}, seed });
+}
+
+function asLookProject(p: string | LookProjectInput): LookProjectInput {
+  return typeof p === 'string' ? { styleId: p } : p;
 }
 
 export function matLookFrom(look: PieceLook): MatLook {
@@ -52,9 +60,9 @@ export function mergeOverrides(existing: LookOverrides, mat: MatLook, styleLook:
   return out;
 }
 
-/** The look the layer will end up with (style → per-kind → overrides). */
-export function effectiveLook(styleId: string, overrides: LookOverrides, seed: number): PieceLook {
-  return resolveLook({ styleId }, { kind: 'image', look: overrides, seed });
+/** The look the layer will end up with (style → per-kind → project defaults → overrides). */
+export function effectiveLook(project: string | LookProjectInput, overrides: LookOverrides, seed: number): PieceLook {
+  return resolveLook(asLookProject(project), { kind: 'image', look: overrides, seed });
 }
 
 async function fullResMask(doc: MatDoc): Promise<Blob> {
@@ -84,7 +92,7 @@ export async function commitCutout({ doc, layerId, mat, seed }: CommitArgs): Pro
     maskMeta = await putAsset(await fullResMask(doc), 'mask', `${baseName(doc.name)} mask.png`, { parentId: doc.assetId });
   }
   const srcMeta = getAssetMeta(doc.assetId);
-  const styleLook = styleImageLook(project.styleId, seed);
+  const styleLook = styleImageLook(project, seed);
 
   if (existing) {
     const newOverrides = mergeOverrides(existing.look, mat, styleLook);

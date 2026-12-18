@@ -18,6 +18,7 @@ import { normalizeRig, rigFromLegacy } from '../model/scene';
 import { migrateFinish } from '../model/capture';
 import { legacyStyleFinish } from '../model/captureStyles';
 import { DEFAULT_STYLE_ID } from '../model/styleIds';
+import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
 import { newId } from '../util/random';
 import { ASPECT_MAX, ASPECT_MIN } from '../engine/layerGeometry';
@@ -313,6 +314,10 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
   if (groupsDamaged(json.groups, g.groups, g.layers !== p.layers)) warnings.push(DAMAGED_GROUPS_WARNING);
   p.layers = g.layers;
   if (g.groups) p.groups = g.groups;
+
+  // piece defaults (skill, attachment): never trusted; an empty or garbage set leaves the key off the project
+  const pd = normalizePieceDefaults(json.pieceDefaults);
+  if (pd) p.pieceDefaults = pd;
 
   if (Array.isArray(json.referenceAssetIds)) {
     p.referenceAssetIds = (json.referenceAssetIds as unknown[]).filter((x): x is string => typeof x === 'string' && x in p.assets);

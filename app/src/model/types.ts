@@ -721,6 +721,18 @@ export interface CanvasSpec {
   presetId: string;
 }
 
+/**
+ * The owner's card-wide choices for how every piece (kinds image, text and shape) is made and stuck down. A piece that
+ * stores no value of its own for the field follows it (model/pieceDefaults.ts, model/look.ts resolveLook). Tape and
+ * glue layers have neither a skill nor a "stuck down with" and never read it.
+ */
+export interface PieceDefaults {
+  /** Ladder skill 0..1 (model/skill.ts), two decimals: replaces look.cut.skill of the style for pieces that follow. */
+  skill?: number;
+  /** Replaces look.glue.type of the style (also its per-kind values) for pieces that follow. */
+  glueType?: GlueTypeId;
+}
+
 export interface Project {
   /** File format id: 'gluesday' is written; 'xmascard' = files/autosaves from before the rename (still read). */
   format: 'gluesday' | 'xmascard';
@@ -738,6 +750,11 @@ export interface Project {
   layers: Layer[];
   /** Layer groups: a sidecar over `layers` (model/groups.ts). Absent = no groups; never an empty set. */
   groups?: GroupSet;
+  /**
+   * Card-wide piece defaults (skill, attachment). Absent or empty = use the style; an empty set is never written
+   * (project/zip.ts normalizeProject removes it, state/pieceDefaults.ts removes the last field's key).
+   */
+  pieceDefaults?: PieceDefaults;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

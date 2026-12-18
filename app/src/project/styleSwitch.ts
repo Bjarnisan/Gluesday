@@ -65,8 +65,12 @@ export function applyProjectStyle(id: string): boolean {
         : '';
   const words = classic ? [...(keptLights ? ['lamp'] : []), ...kept.filter((k) => k === 'camera').map((k) => SECTION_WORD[k])] : kept.map((k) => SECTION_WORD[k]);
   const sceneNote = words.length ? ` — your own ${listWords(words)}${sceneName} kept (Render tab ▸ Style's scene to use the style's)` : '';
+  // the card-wide piece defaults are the owner's own choices: they stay across a style switch
+  const pd = cur.pieceDefaults;
+  const defaultWords = [...(pd?.skill !== undefined ? ['skill'] : []), ...(pd?.glueType !== undefined ? ['attachment'] : [])];
+  const defaultsNote = defaultWords.length ? ` — your own default ${listWords(defaultWords)} kept` : '';
   s.setUi({
-    status: `Style “${style.name}” applied${overridden ? ` — ${overridden} piece${overridden > 1 ? 's' : ''} you changed by hand keep${overridden > 1 ? '' : 's'} those changes` : ''}${sceneNote} (Ctrl+Z to go back)`,
+    status: `Style “${style.name}” applied${overridden ? ` — ${overridden} piece${overridden > 1 ? 's' : ''} you changed by hand keep${overridden > 1 ? '' : 's'} those changes` : ''}${defaultsNote}${sceneNote} (Ctrl+Z to go back)`,
   });
   return true;
 }
