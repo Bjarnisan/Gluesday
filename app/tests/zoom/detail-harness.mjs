@@ -5,12 +5,14 @@
  *   node tests/zoom/detail-harness.mjs [--compile] [--calibrate] [--gpu] [--sheets] [--out DIR] [--papers a,b] [--base URL] [--runs 6]
  *
  * With no mode flag: compile + calibrate + gpu + sheets. Headless Edge (ANGLE / D3D11), the Vite dev server for the modules.
- *   --compile    cold compile + link median of >= 5 nonce-busted compiles of both programs (gate: median <= 150 ms)
+ *   --compile    cold compile + link median of >= 5 nonce-busted compiles of both programs (gates since Z17: render-detail <= 250 ms,
+ *                render-detail-card <= 420 ms)
  *   --calibrate  measures the mean coverage of every fibre shape, the tooth noise SD and the speck mean on the GPU and compares them
  *                with the tables of src/render/detailParams.ts (the multiplier must average to 1: no brightness pop)
  *   --gpu        gating (draw count 0 at S <= 1.06), mean preservation per paper and scale, determinism, no seam between tiles,
  *                no detail beyond the true cut edge of a torn / scissored card at zoom 8 (G21) and of a piece, hairs only
  *                outside, draw cost at 1.3 and 4.5 Mpx (<= 1.0 / <= 2.5 ms)
+ *   --mutate-piece "from=>to@@from=>to" / --mutate-card "..."   test only: run with an in-memory broken copy of the shader (shows a gate go red)
  *   --sheets     loads the demo (the app renders the BASE paper at zoom 1, 2, 4, 8, 16 through __zk.exportRegion-style tiles), draws the
  *                detail multiplier in a private context with the same geometry, composites out = rgb + base * a offline (the capture
  *                chain is not re-run: an approximation), measures E_fine continuity (G3: E(z)/E(1) in 0.6..1.7 at zoom 2, 4, 8; bare
@@ -148,8 +150,21 @@ async function detailKit() {
   const TOOL = { scissors: 0, knife: 1, torn: 2, burned: 3, folded: 4, pinking: 5, deckle: 6, laser: 7, clean: 8 };
   const PXMM = 300 / 25.4;
 
-  const detailFsPiece = D.DETAIL_FS;
-  const detailFsCard = D.DETAIL_CARD_FS;
+  let detailFsPiece = D.DETAIL_FS;
+  let detailFsCard = D.DETAIL_CARD_FS;
+  /**
+   * Test only (--mutate-piece / --mutate-card "from=>to@@from=>to"): replaces text in an IN-MEMORY copy of a shader source, so that a gate can be
+   * shown to go red on a deliberately broken shader without touching the repository. Throws when a pattern is not in the source.
+   */
+  const mutate = (which, pairs) => {
+    let s = which === 'piece' ? detailFsPiece : detailFsCard;
+    for (const [a, b] of pairs) {
+      if (!s.includes(a)) throw new Error(`mutate: "${a}" not found in the ${which} source`);
+      s = s.split(a).join(b);
+    }
+    if (which === 'piece') detailFsPiece = s; else detailFsCard = s;
+    progs.delete(which);
+  };
 
   /**
    * Draws the detail pass into the float target and returns the pixels (rgb = hair, a = multiplier; target cleared to the neutral
@@ -271,7 +286,7 @@ void main() { o_color = vec4(cardSdfAt(v_canvas, u_clip.xy, int(u_clip.w + 0.5),
     return { mean, std: Math.sqrt(Math.max(0, s2 / n - mean * mean)), min: mn, max: mx, n };
   };
 
-  window.__dk = { gl, C, D, P, H, floatTargets, timer, renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'unknown', compile, prog, setU, noiseTex, target, read, b64, viewMat, TOOL, PXMM, drawDetail, rectPiece, probeE, stats, detailFsPiece, detailFsCard };
+  window.__dk = { mutate, gl, C, D, P, H, floatTargets, timer, renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'unknown', compile, prog, setU, noiseTex, target, read, b64, viewMat, TOOL, PXMM, drawDetail, rectPiece, probeE, stats, detailFsPiece, detailFsCard };
 }
 
 // ------------------------------------------------------------------------------------------------ page tests (each runs in the page)
@@ -450,6 +465,29 @@ void main() {
         } else if (e > 2 * pixMm) { inside++; if (Math.abs(px0[k + 3] - 1) > 1e-4) sig++; }
       }
       res.g21.piece = { outside, leakOff, hairPx, hairBeyond, inside, insideSigFrac: sig / Math.max(1, inside), left };
+      // T2: the coverage ramp NEXT TO the edge (the rows above only look at pixels more than one pixel off it). The same piece with its
+      // left edge moved 40 texels further out (same texel coordinates, so the same noise and the same m at every pixel) gives the
+      // multiplier a_far there; at a pixel whose analytic distance to the true edge is e, the edge piece must give
+      // a = 1 + (a_far - 1) x clamp(e / pixMm + 0.5, 0, 1). Any change of the coverage term (sign, offset, scale, ramp width) breaks this.
+      {
+        const pcB = dk.rectPiece(340, 200, 0, 60, 60);
+        const far = dk.drawDetail({ variant: 'piece', paper: 'kraft', S, x0, y0, w, h, tool: 'torn', hairs: false, piece: pcB });
+        let n = 0, maxErr = 0, sumErr = 0, wrongSide = 0;
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+          const e = ((x0 + (i + 0.5) / S - pc.ox) - 40) * mmPerTex;    // mm, + inside: the left edge sits at texel 40; the rows are clear of the corners
+          if (Math.abs(e) > 2.5 * pixMm) continue;
+          const k = (j * w + i) * 4;
+          const dA = far[k + 3] - 1;
+          if (Math.abs(dA) < 0.01) continue;
+          const exp = Math.min(1, Math.max(0, e / pixMm + 0.5));
+          const got = (px0[k + 3] - 1) / dA;
+          const err = Math.abs(got - exp);
+          n++; sumErr += err; if (err > maxErr) maxErr = err;
+          if (e > 1.5 * pixMm && got < 0.5) wrongSide++;
+          if (e < -1.5 * pixMm && got > 0.5) wrongSide++;
+        }
+        res.g21.piece.rampN = n; res.g21.piece.rampMaxErr = maxErr; res.g21.piece.rampMeanErr = n ? sumErr / n : 1; res.g21.piece.rampWrongSide = wrongSide;
+      }
     }
     // ---- draw cost with blending, interior pixels, kraft (the heaviest paper) at zoom 8
     for (const [label, w, h] of [['1.3Mpx', 1280, 1016], ['4.5Mpx', 2400, 1875]]) {
@@ -517,6 +555,13 @@ async function main() {
   try {
     const { page } = await newPage(browser, false);
     await installKit(page);
+    for (const which of ['piece', 'card']) {
+      const m = opt(`mutate-${which}`);
+      if (m && m !== true) {
+        await page.evaluate(([w, pairs]) => window.__dk.mutate(w, pairs), [which, String(m).split('@@').map((p) => p.split('=>'))]);
+        log(`MUTATED ${which} shader (in memory only): ${m}`);
+      }
+    }
     const env = await page.evaluate(() => ({ renderer: window.__dk.renderer, floatTargets: window.__dk.floatTargets, timerQuery: !!window.__dk.timer }));
     log(`renderer: ${env.renderer}; float targets ${env.floatTargets}; timer query ${env.timerQuery}`);
     if (!env.floatTargets) throw new Error('this browser has no float render targets: the detail pass is off here (Z12); nothing to measure');
@@ -527,7 +572,8 @@ async function main() {
       const c = await runT(page, 'compile', { runs: RUNS });
       for (const [k, v] of Object.entries(c)) {
         info(k, `${v.median} ms median of ${v.runs.length} (min ${v.min}; ${v.runs.join(', ')})`);
-        gate('G-compile', `${k} cold compile median <= 150 ms`, v.median <= 150, `${v.median} ms`);
+        const cap = k === 'render-detail-card' ? 420 : 250;
+        gate('G-compile', `${k} cold compile median <= ${cap} ms (Z17)`, v.median <= cap, `${v.median} ms`);
       }
     }
     if (want('calibrate')) {
@@ -548,7 +594,9 @@ async function main() {
       gate('det', 'the same draw twice gives the same bytes', r.det.maxDiff === 0, `max diff ${r.det.maxDiff}`);
       gate('seam', 'tile seam: halves drawn with other origins equal the whole draw (max |da| <= 2e-3, signal > 0.01)', r.det.seam.left <= 2e-3 && r.det.seam.right <= 2e-3 && r.det.seam.signal > 0.01, r.det.seam);
       for (const [k, v] of Object.entries(r.g21)) {
-        gate('G21', `${k}: no detail outside the cut edge (hairs off: ${v.leakOff} leaks of ${v.outside} outside pixels; hairs reach <= cap: ${v.hairBeyond} beyond)`, v.leakOff === 0 && v.hairBeyond === 0 && (v.leakOn ?? 0) === 0 && (v.over ?? 0) === 0 && v.insideSigFrac > 0.5, v);
+        const ramp = v.rampN === undefined ? '' : `; coverage ramp at the edge: ${v.rampN} pixels, max error ${v.rampMaxErr.toFixed(3)} <= 0.1, ${v.rampWrongSide} on the wrong side`;
+        const rampOk = v.rampN === undefined || (v.rampN >= 100 && v.rampMaxErr <= 0.1 && v.rampWrongSide === 0);
+        gate('G21', `${k}: no detail outside the cut edge (hairs off: ${v.leakOff} leaks of ${v.outside} outside pixels; hairs reach <= cap: ${v.hairBeyond} beyond${ramp})`, v.leakOff === 0 && v.hairBeyond === 0 && (v.leakOn ?? 0) === 0 && (v.over ?? 0) === 0 && v.insideSigFrac > 0.5 && rampOk, v);
       }
       for (const [k, v] of Object.entries(r.cost)) info(`cost ${k}`, v);
       gate('cost', 'draw cost at 1.3 Mpx <= 1.0 ms', (r.cost['1.3Mpx'].gpuMs > 0 ? r.cost['1.3Mpx'].gpuMs : r.cost['1.3Mpx'].medianMs) <= 1.0, r.cost['1.3Mpx']);

@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * Desk shader harness (lane N3; docs/ZOOM_TEXTURES.md 3.7, gates G6, G7, G11, G12, G17).
  *
@@ -20,7 +20,9 @@
  *              digit height 4 mm +-10 % and legible at >= 3 px; whole mat and table visible at zoom 0.15 in all six looks
  *   alias      half-pixel alias index (G6) of the mat and of the table at zoom 0.03 .. 0.25 (<= 0.12)
  *   luma       mean linear luma of a fixed mat window and a fixed table window across zoom 0.03 .. 0.7 within +-2 %
- *   compile    cold compile of DESK_FS as the median of >= 5 runs against render-table (<= 0.35 x) and the translated HLSL length
+ *   compile    cold compile of DESK_FS as the median of >= 5 runs against render-table (<= 0.50 x, amendment Z17) and the translated HLSL length (informational)
+ *   shadow     T1: the card's shadow on the mat and the mat's shadow on the table fall AWAY from the lamp by height x light slope (the
+ *              extra darkening that the height causes, on all four sides, for the lamp upper left and mirrored lower right)
  *   determinism   the same render twice, and in a freshly compiled program: identical SHA-256
  *   precision  G17: zoom 32, dpr 2, a point 700 mm from the origin: mat- and table-local mm against double precision (<= 0.1 px)
  */
@@ -142,6 +144,7 @@ async function pageSetup() {
     const light = { ...D.DESK_WORK_LIGHT, ...(o.light ?? {}) };
     const post = { ...D.DESK_POST_DEFAULT, ...(o.post ?? {}) };
     const u = D.deskUniforms(spec, view, light, post, o.cardH ?? D.DESK_CARD_HEIGHT_MM);
+    if (o.matThick != null) { const mp = [...u.u_matPar]; mp[1] = o.matThick; u.u_matPar = mp; }
     if (o.naive) { u.u_originHi = [Math.fround(view.panX * dpr), Math.fround(view.panY * dpr)]; u.u_originLo = [0, 0]; }
     let pr = prog;
     if (o.probe) pr = probeProg ??= build(D.buildDeskFs({ probe: true }));
@@ -317,6 +320,60 @@ async function pageSetup() {
         }
       }
       return sum / wt;
+    },
+
+    /**
+     * T1, the shadow model's offset and sign. Outward profile (mm from the caster's outline) of the extra darkening that the caster's
+     * HEIGHT causes: R(d) = L(height h) / L(height ~0) on the receiver, same light, so print, grain and the contact line cancel and what is
+     * left is the cast shadow's offset (h x the light's horizontal slope, away from the lamp) plus the wider ambient band.
+     * caster 'card' (on the mat, h = DESK_CARD_HEIGHT_MM) or 'mat' (on the table, h = its thickness); edge right | bottom | left | top;
+     * light override (dir). Returns { d: [mm], R: [ratio] } sampled at zoom 16 along the middle of the edge.
+     */
+    shadowProfile(o) {
+      const spec = specOf(o.look);
+      const r = o.caster === 'card' ? spec.card : spec.mat;
+      const x0 = r.x;
+      const y0 = r.y;
+      const x1 = r.x + r.w;
+      const y1 = r.y + r.h;
+      const zoom = 16;
+      const ppm = zoom * PX_PER_MM;
+      const reach = 4.0;
+      const back = 0.5;
+      const thin = 16;
+      let w;
+      let h;
+      let centre;
+      let dOf;
+      const horizontal = o.edge === 'right' || o.edge === 'left';
+      if (o.edge === 'right') { const xa = x1 - back; w = Math.round((reach + back) * ppm); h = thin; centre = [xa + (w / ppm) / 2, (y0 + y1) / 2]; dOf = (i) => xa + (i + 0.5) / ppm - x1; }
+      else if (o.edge === 'left') { const xa = x0 - reach; w = Math.round((reach + back) * ppm); h = thin; centre = [xa + (w / ppm) / 2, (y0 + y1) / 2]; dOf = (i) => x0 - (xa + (i + 0.5) / ppm); }
+      else if (o.edge === 'bottom') { const ya = y1 - back; h = Math.round((reach + back) * ppm); w = thin; centre = [(x0 + x1) / 2, ya + (h / ppm) / 2]; dOf = (j) => ya + (j + 0.5) / ppm - y1; }
+      else { const ya = y0 - reach; h = Math.round((reach + back) * ppm); w = thin; centre = [(x0 + x1) / 2, ya + (h / ppm) / 2]; dOf = (j) => y0 - (ya + (j + 0.5) / ppm); }
+      const base = { look: o.look, zoom, dpr: 1, w, h, centre, kind: 'f32', post: { vignette: 0, ditherLsb: 0 }, light: o.light };
+      const tall = o.caster === 'card' ? { cardH: D.DESK_CARD_HEIGHT_MM } : { matThick: spec.mat.thick };
+      const flat = o.caster === 'card' ? { cardH: 0.001 } : { matThick: 0.001 };
+      const A = render({ ...base, ...tall });
+      const B = render({ ...base, ...flat });
+      const n = horizontal ? w : h;
+      const dd = [];
+      const RR = [];
+      for (let k = 0; k < n; k++) {
+        let sa = 0;
+        let sb = 0;
+        let cnt = 0;
+        for (let t = 0; t < thin; t++) {
+          const i = horizontal ? (t * w + k) * 4 : (k * w + t) * 4;
+          if (A.data[i + 3] === 0 && A.data[i] === 0 && A.data[i + 1] === 0 && A.data[i + 2] === 0) continue; // under the card
+          sa += lumaLin(A, i);
+          sb += lumaLin(B, i);
+          cnt++;
+        }
+        if (!cnt) continue;
+        dd.push(dOf(k));
+        RR.push(sa / sb);
+      }
+      return { d: dd, R: RR };
     },
 
     /** G17: mat-local and table-local mm at one pixel against double precision. */
@@ -659,7 +716,10 @@ async function main() {
           check(`geometry ${look} zoom ${zoom} dpr ${dpr}: mat edge ramp (table to lip) <= 1.5 device px`, sEdge.width <= 1.5, { ramp: sEdge.width });
           if (zoom >= 8) {
             const Lb = await dk('lineY', { look, zoom, dpr, w, h: 4, centre: [m.x + 0.5, rowCy], light: { dir: [-0.8, 0, 0.6] } }, 2);
-            const s1 = step(Lb, iEdge - Math.round(0.4 * ppm), iEdge + Math.round(0.3 * ppm));
+            // The mat's top edge (d = 0) is at iEdge by construction (the outer-size gate above measures it independently). Since the
+            // side face became a soft gradient with a rounded lit lip (D2) the lip meets the bevel without a step, so there is no
+            // rim -> bevel step to measure from: the band is taken from the true edge position to the bevel -> top step.
+            const s1 = { x: iEdge, width: step(Lb, iEdge - Math.round(0.4 * ppm), iEdge + Math.round(0.3 * ppm)).width };
             // the bevel -> top step: the first step in the window that reaches half of the window's strongest (grain steps come later)
             const w0 = s1.x + Math.round(0.4 * ppm);
             const w1 = s1.x + Math.round(0.85 * ppm);
@@ -774,6 +834,47 @@ async function main() {
       }
     }
 
+    // ------------------------------------------------------------------ shadow offset and sign (T1)
+    if (want('shadow')) {
+      // The cast shadow of a caster of height h falls AWAY from the lamp by h x (horizontal slope of the light): the card on the mat
+      // (h 1.2 mm) and the mat on the table (h 3 mm). Measured as the extra darkening that the height causes (see shadowProfile): its
+      // width past the outline on the four sides, for the default lamp (upper left) and for the mirrored lamp (lower right). A sign
+      // flip of the model, a swapped axis or a lost offset all change these numbers.
+      const lamp = { dir: [-0.4064, -0.4064, 0.8192] };
+      const mirrored = { dir: [0.4064, 0.4064, 0.8192] };
+      const slope = 0.4064 / 0.8192;
+      const dir = { right: [1, 0], bottom: [0, 1], left: [-1, 0], top: [0, -1] };
+      for (const look of LOOKS) {
+        for (const [caster, h, d0] of [['card', 1.2, 0.0], ['mat', 3.0, 1.0]]) {
+          const expect = Math.max(0.1, slope * h - d0);   // the part of the shifted edge that shows (the mat's 1 mm side face hides the first millimetre)
+          const widths = {};
+          for (const [lname, light] of [['lamp upper left', lamp], ['lamp lower right', mirrored]]) {
+            for (const edge of ['right', 'bottom', 'left', 'top']) {
+              const p = await dk('shadowProfile', { look, caster, edge, light });
+              const far = median(p.R.filter((_, i) => p.d[i] > 3.0));
+              let width = 0;
+              for (let i = 1; i < p.d.length; i++) {
+                if (p.d[i] < d0) continue;
+                width += Math.max(0, 1 - p.R[i] / far) * Math.abs(p.d[i] - p.d[i - 1]);
+              }
+              widths[`${lname}|${edge}`] = width;
+            }
+          }
+          const show = Object.fromEntries(Object.entries(widths).map(([k, v]) => [k.replace('lamp ', '').replace(' ', '_'), v]));
+          info(`shadow ${look} ${caster}: extra darkening width (mm) per side, visible shift ${expect.toFixed(2)} mm away from the lamp (height ${h} mm x slope ${slope.toFixed(3)})`, show);
+          // away from the lamp: the width is about h x slope (the ambient band adds a little on every side); toward the lamp: no shifted shadow
+          for (const [lname, sgn] of [['lamp upper left', 1], ['lamp lower right', -1]]) {
+            for (const edge of ['right', 'bottom', 'left', 'top']) {
+              const away = (dir[edge][0] + dir[edge][1]) * sgn > 0;
+              const wdt = widths[`${lname}|${edge}`];
+              if (away) check(`shadow ${look} ${caster} ${edge}, ${lname}: shadow falls away from the lamp by ${expect.toFixed(2)} mm (width in ${(0.6 * expect).toFixed(2)} .. ${(1.4 * expect).toFixed(2)} mm)`, wdt >= 0.6 * expect && wdt <= 1.4 * expect, { width: wdt });
+              else check(`shadow ${look} ${caster} ${edge}, ${lname}: no shifted shadow on the lamp's side (width <= ${(0.4 * expect).toFixed(2)} mm)`, wdt <= 0.4 * expect, { width: wdt });
+            }
+          }
+        }
+      }
+    }
+
     // ------------------------------------------------------------------ determinism, precision
     if (want('determinism')) {
       for (const look of LOOKS) {
@@ -809,8 +910,8 @@ async function main() {
         const t = res['render-table'];
         const ratio = d.median / t.median;
         const hRatio = d.hlslFs && t.hlslFs ? d.hlslFs / t.hlslFs : null;
-        check(`compile: render-desk cold compile median of ${d.runs.length} runs <= 0.35 x render-table`, ratio <= 0.35, { ratio, deskMs: d.median, tableMs: t.median, deskMin: d.min, tableMin: t.min, hlslDesk: d.hlslFs, hlslTable: t.hlslFs, hlslRatio: hRatio });
-        if (hRatio !== null) check('compile: translated HLSL length of render-desk <= 0.35 x render-table', hRatio <= 0.35, { hRatio, hlslDesk: d.hlslFs, hlslTable: t.hlslFs });
+        check(`compile: render-desk cold compile median of ${d.runs.length} runs <= 0.50 x render-table (Z17)`, ratio <= 0.5, { ratio, deskMs: d.median, tableMs: t.median, deskMin: d.min, tableMin: t.min, hlslDesk: d.hlslFs, hlslTable: t.hlslFs, hlslRatio: hRatio });
+        if (hRatio !== null) info('compile: translated HLSL length of render-desk against render-table (a proxy, informational since Z17)', { hRatio, hlslDesk: d.hlslFs, hlslTable: t.hlslFs });
       } else row('FAIL', 'compile: compilebench produced no result');
     }
   } finally {

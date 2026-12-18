@@ -1,4 +1,4 @@
-﻿/**
+/**
  * render-desk: the world pass of the editing view, a finite self-healing cutting mat on an infinite table
  * (design docs/ZOOM_TEXTURES.md 3.7; amendments Z8, Z13 Q4/Q8/Q15, Z14, Z16). Lane N3. NOT registered in the
  * renderer yet (wave Z2, W1): the sources compile in a private WebGL2 context (tests/zoom/desk-harness.mjs).
@@ -183,6 +183,8 @@ uniform vec4 u_post;        // x vignette strength, y dither amplitude (LSB), z 
 const DESK_VARS = `
 vec3 gL;   // unit light direction (global: set once in main)
 vec3 gH;   // half vector of the finite key light for the current pixel
+vec3 gLc;  // key irradiance at this pixel: the key colour with a very gentle fall-off away from the lamp's foot
+
 `;
 
 /** Helper functions of the program (everything except main). */
@@ -225,9 +227,10 @@ vec3 sdRBoxG(vec2 p, vec2 hb, float r) {
 
 // The printed layer: fine and bold grid, dashed half lines, angle rays and the protractor arc (mat-local mm, y up).
 // Union of independent coverages (1 - prod(1 - a)), so the mean is the same whether the lines are resolved or faded.
-float printInk(vec2 q, float pix, float e, float lw, float bw) {
+// b = the second line family of the print, computed by the caller (ONE gridCov4 call site serves the grid's half lines and dashes and,
+// in the ruler strips where the grid is not drawn, the ticks: half lines x, y; dashes along y, x).
+float printInk(vec2 q, float pix, float e, float lw, float bw, vec4 b) {
   vec4 a = gridCov4(q.xyxy, vec4(K_GRID, K_GRID, K_BOLD, K_BOLD), vec4(lw, lw, bw, bw), pix, e, vec4(K_BOLD / K_GRID, K_BOLD / K_GRID, 0.0, 0.0));   // fine x, y; bold x, y
-  vec4 b = gridCov4(vec4(q - K_HALF, q.yx), vec4(K_GRID, K_GRID, 4.0, 4.0), vec4(0.16, 0.16, 2.0, 2.0), pix, e, vec4(0.0));                       // half lines x, y; dashes along y, x
   float keep = (1.0 - 0.8 * a.x) * (1.0 - 0.8 * a.y) * (1.0 - 0.95 * a.z) * (1.0 - 0.95 * a.w) * (1.0 - 0.35 * b.x * b.z) * (1.0 - 0.35 * b.y * b.w);
   float we = eFor(0.8 * lw, pix, e);
   float w8 = 0.8 * lw;
@@ -248,16 +251,26 @@ float scars(vec2 p, float e, float seed) {
   float across = abs(r.y - (id + 0.15 + 0.7 * k.x) * 6.0);
   float u = r.x - cx * 14.0 - k.y * 6.0;                          // along the scar from its start
   float len = 3.0 + 5.0 * k.z;
-  float seg = step(k.w, 0.27) * stp(u, 0.0, e) * (1.0 - stp(u, len, e));
+  float seg = step(k.w, 0.27) * step(0.0, u) * step(u, len);   // hard ends: a 40 um hairline has no end worth anti-aliasing
   return lineCov1(across, 0.04, e) * seg;
 }
-// Lit surface: Lambert with the key and the ambient (occlusion = shared millimetre shadow model), plus the highlight.
+// A smooth zero-mean periodic wave of unit amplitude, period 1 (a smoothstepped triangle: no sin, which FXC compiles slowly).
+vec4 wave4(vec4 u) { vec4 w = abs(fract(u) * 2.0 - 1.0); return (w * w * (3.0 - 2.0 * w)) * 2.0 - 1.0; }
+// Grain streaks of a plank: four waves across the board (y, ring-warped), wavelengths 56, 14, 4.1 and 1.3 mm, each with its own random
+// phase that also drifts along the board (x): the streaks cross at a few degrees, come and go like real figure and never repeat. Each
+// wavelength fades to zero below about 4 px, fully drawn above 8 px (the wave has harmonics; zero mean: the mean tone of the board never moves with zoom, and nothing aliases).
+float woodStreaks(float y, float x, vec4 bh, float pix) {
+  const vec4 lam = vec4(56.0, 14.0, 4.1, 1.3);
+  const vec4 amp = vec4(0.8, 0.7, 0.6, 0.45);
+  vec4 ph = fract(bh * vec4(17.0, 13.0, 11.0, 7.0) + vec4(0.11, 0.37, 0.71, 0.53) + x * vec4(0.0021, 0.0077, 0.021, 0.061));
+  return dot(amp * (1.0 - smoothstep(0.07, 0.18, pix / lam)), wave4(y / lam + ph));
+}// Lit surface: Lambert with the key and the ambient (occlusion = shared millimetre shadow model), plus the highlight.
 vec3 lightSurf(vec3 alb, vec3 N, vec2 occ, float spec, float shin) {
   float nl = max(dot(N, gL), 0.0);
-  vec3 direct = u_lightCol * (nl * (1.0 - occ.x));
+  vec3 direct = gLc * (nl * (1.0 - occ.x));
   vec3 ambt = u_ambCol * (1.0 - 0.75 * occ.y);
   float sp = spec * pow(max(dot(N, gH), 0.0), shin) * (1.0 - occ.x);
-  return alb * (direct + ambt) + u_lightCol * sp;
+  return alb * (direct + ambt) + gLc * sp;
 }
 `;
 
@@ -292,7 +305,11 @@ void main() {
   gL = normalize(u_lightDir);
   vec2 slope = gL.xy / max(gL.z, 0.2);
   vec3 Lp = vec3(cCard, 0.0) + gL * u_lightDist;
-  gH = normalize(normalize(Lp - vec3(pc, useMat ? K_THICK : 0.0)) + vec3(0.0, 0.0, 1.0));
+  // the highlight uses the half vector of the lamp's direction, the same everywhere: a finite lamp's lobe is a pale disc some 1 m wide that
+  // reads as a smudge when the table is on screen (verifier defect D1) and moves the mean luma with the zoom. The lamp's distance only
+  // sets how its light falls off: a work lamp lights a pool, the key fades by at most 7 % over a metre and a half away from its foot.
+  gH = normalize(gL + vec3(0.0, 0.0, 1.0));
+  gLc = u_lightCol * (1.0 - 0.07 * smoothstep(350.0, 1900.0, length(pc - Lp.xy)));
 
   // ---- wood planks run along x: row, board, ring coordinate (only where the table is wood)
   float tseed = u_tableCol.w;
@@ -309,44 +326,43 @@ void main() {
   float warp = 0.0, spacing = 2.5, rc = 0.0;
   if (useTab && kind == 0) {
     // the arches of cathedral grain: two slow sines of different wavelength (no noise call: compile budget)
-    warp = 55.0 * sin(g.x * 0.0021 + g.y * 0.0087 + bh.z * 30.0) + 28.0 * sin(g.x * 0.0047 - g.y * 0.0031 + bh.w * 20.0) + 4.5 * sin(g.x * 0.011 + g.y * 0.05 + bh.w * 30.0);
+    warp = 20.0 * sin(g.x * 0.0013 + g.y * 0.0049 + bh.z * 30.0) + 8.0 * sin(g.x * 0.0027 - g.y * 0.0031 + bh.w * 20.0);
     spacing = 1.5 + 2.4 * bh.z;
     float rc0 = (g.y + warp) / spacing;
-    rc = rc0 + 1.1 * sin(g.x * 0.0042 + bh.w * 40.0 + rc0 * 0.35);   // the rings wander along the board
+    rc = rc0;
   }
 
   // ---- the shared noise calls: ONE call site each, parameters chosen by what is under this pixel
   vec2 gp; float gLam, gGain, gSeed;
   vec2 sq; float sC, sDens, sR, sSeed, sFa = 2.0;
-  vec2 mq; float mLam;
+
   vec2 scp; float scSeed;
   if (useMat) {
     gp = mp; gLam = 0.5; gGain = 0.64; gSeed = mod(u_matCol.w, 113.0);
     sq = mp; sC = 1.2; sDens = 0.3; sR = 0.03; sSeed = u_matCol.w + 5.0;
-    mq = mp / 90.0; mLam = 90.0;
+
     scp = mp; scSeed = u_matCol.w + 31.0;
   } else if (kind == 0) {
-    gp = vec2(g.x * 0.2, g.y + warp); gLam = 0.7; gGain = 0.64; gSeed = mod(tseed, 113.0);
-    sq = vec2(g.x * 0.1, g.y + warp); sC = 0.55; sDens = 2.5; sR = 0.07; sSeed = tseed + 5.0;
-    mq = vec2(g.x * 0.0035 + 2.0, rc * 0.22 + bh.x * 5.0); mLam = 4.5 * spacing;
+    gp = vec2(g.x * 0.03, g.y + warp); gLam = 0.3; gGain = 0.88; gSeed = mod(tseed, 113.0);   // fibres: 30 times longer than wide
+    sq = vec2(g.x * 0.06, g.y + warp); sC = 0.2; sDens = 25.0; sR = 0.022; sSeed = tseed + 5.0;   // pores: dashes 0.015 to 0.044 mm wide, 0.5 to 1.5 mm long
+
     scp = tp; scSeed = tseed + 31.0;
   } else if (kind == 1) {
     gp = tp; gLam = 0.3; gGain = 0.7; gSeed = mod(tseed, 113.0);
     sq = tp; sC = 0.35; sDens = 1.8; sR = 0.045; sSeed = tseed + 5.0;
-    mq = tp / 400.0; mLam = 400.0;
+
     scp = tp; scSeed = tseed + 31.0;
   } else {
     gp = tp; gLam = 3.0; gGain = 0.62; gSeed = mod(tseed, 113.0);
     sq = tp; sC = 6.0; sDens = 0.02; sR = 0.3; sSeed = tseed + 5.0; sFa = 0.4;   // chips are big: they fade (to a flat tone) below ~4 px across
-    mq = tp / 180.0; mLam = 180.0;
+
     scp = tp; scSeed = tseed + 31.0;
   }
   vec3 G = bandFbm4(gp, gLam, pix, gGain, gSeed);               // x height, yz gradient (per mm)
   float S = specks(sq, sC, sDens, sR, pix, sSeed);
   // specks far below a pixel only flicker: fade them to their (tiny) mean once the pixel is a few radii wide
   S = mix(S, min(1.0, sDens * sC * sC) * 1.5419 * sR * sR / (sC * sC), smoothstep(sFa, 2.5 * sFa, pix / sR));
-  float M = (vnH(mq).x - 0.5) * vis(mLam, pix);
-  float SC = scars(scp, e, scSeed) * (1.0 - smoothstep(0.08, 0.2, pix));   // hairlines are gone below zoom ~0.5 (no flicker)
+    float SC = scars(scp, e, scSeed) * (1.0 - smoothstep(0.08, 0.2, pix));   // hairlines are gone below zoom ~0.5 (no flicker)
 
   // ---- shadow: the card on the mat, the mat on the table (one model, one call site for the outline distance)
   vec2 sC0 = useMat ? cCard : mC;
@@ -356,28 +372,32 @@ void main() {
   float dcast = deskRectSd(pc + slope * sHt, sC0, sH0, sR0);
   vec2 occ = deskShadow(useMat ? dCard : dm, dcast, sHt, 0.12, useMat ? 2.5 : 9.0, useMat ? 0.22 : 0.22, pix);
 
-  vec3 col = vec3(0.0);
   vec3 matLin = toLin(u_matCol.rgb);
+
+  vec3 col = vec3(0.0);
 
   // ---- the mat top: rubber, print, scars, bevel
   vec3 matC = vec3(0.0);
   if (useMat) {
     float bev = stp(dm, -K_BEVEL, e);                           // 1 in the bevel band (the outer 0.6 mm), 0 on the flat top
-    vec3 alb = matLin * (1.0 + 0.12 * G.x + 0.10 * M);
+    vec3 alb = matLin * (1.0 + 0.19 * G.x);
     alb = mix(alb, vec3(0.62), 0.4 * S);                         // pale lint (specks of about 60 um)
     float matW = u_matRect.z - u_matRect.x, matHt = u_matRect.w - u_matRect.y;
     vec2 q = mp + vec2(1.0, 0.8) * (0.03 * G.x);                 // ragged ink edges (about 8 um)
     float inGrid = stp(mp.x, K_BAND, e) * (1.0 - stp(mp.y, matHt - K_BAND, e));
-    float ink = printInk(q, pix, e, u_matPar.z, u_matPar.w) * inGrid;
     // ruler strips along the top and left edges: ticks every 1, 5, 10 mm and a numeral every 10 mm (cm)
     bool topStrip = mp.y > matHt - K_BAND;
     bool leftStrip = mp.x < K_BAND;
+    bool strip = topStrip || leftStrip;
+    float along = topStrip ? mp.x : mp.y;
+    float tdist = topStrip ? matHt - mp.y : mp.x;
+    // one gridCov4 for both: in a strip the ticks (1, 5, 10 mm), elsewhere the half lines and the dashes
+    vec4 bc = gridCov4(strip ? vec4(along) : vec4(q - K_HALF, q.yx), strip ? vec4(K_TICK, K_HALF, K_GRID, 1.0) : vec4(K_GRID, K_GRID, 4.0, 4.0),
+                       strip ? vec4(0.14, 0.2, 0.26, 0.0) : vec4(0.16, 0.16, 2.0, 2.0), pix, e, strip ? vec4(K_HALF / K_TICK, K_GRID / K_HALF, 0.0, 0.0) : vec4(0.0));
+    float ink = printInk(q, pix, e, u_matPar.z, u_matPar.w, bc) * inGrid;
     float tk = 0.0, num = 0.0;
-    if (topStrip || leftStrip) {
-      float along = topStrip ? mp.x : mp.y;
-      float tdist = topStrip ? matHt - mp.y : mp.x;
-      vec4 tl = gridCov4(vec4(along), vec4(K_TICK, K_HALF, K_GRID, 1.0), vec4(0.14, 0.2, 0.26, 0.0), pix, e, vec4(K_HALF / K_TICK, K_GRID / K_HALF, 0.0, 0.0));
-      vec3 tv = tl.xyz * tickLen3(tdist, e);
+    if (strip) {
+      vec3 tv = bc.xyz * tickLen3(tdist, e);
       tk = 1.0 - (1.0 - tv.x) * (1.0 - tv.y) * (1.0 - tv.z);
       float numVis = smoothstep(2.0, 3.5, K_DIGIT / pix);
       if (numVis > 0.0) {
@@ -399,7 +419,7 @@ void main() {
     alb = mix(alb, toLin(u_inkCol) * (1.0 + 0.06 * G.x), ink);
     alb *= 1.0 - 0.35 * SC;                                       // healed scars: cuts through the print too
     alb *= 1.0 + 0.25 * bev;                                      // worn, paler bevel
-    vec2 gT = G.yz * 0.012 - dm3.yz * (0.85 * bev);               // grain slope + the chamfer tilt (faces away from the light on the far side)
+    vec2 gT = G.yz * 0.03 - dm3.yz * (0.85 * bev);               // grain slope + the chamfer tilt (faces away from the light on the far side)
     vec3 N = normalize(vec3(-gT, 1.0));
     matC = lightSurf(alb, N, occ, 0.06 + 0.4 * bev, mix(14.0, 8.0, bev));
   }
@@ -407,10 +427,17 @@ void main() {
   // ---- the lip (rim line, side face) between the mat and the table
   vec3 sideC = vec3(0.0);
   if (dm > -0.5 * e && dm < K_SIDE + 0.5 * e) {
-    vec3 skin = matLin * 0.5;
-    vec3 core = vec3(0.04);
-    vec3 alb = mix(vec3(0.02), mix(skin, core, stp(dm, 0.5, e)), stp(dm, K_RIM, e));
-    sideC = lightSurf(alb, normalize(vec3(dm3.yz, 0.35)), occ, 0.0, 8.0);
+    // a rubber wall seen from above: the rounded top edge (normal tilting from up to outward over the first 0.3 of the lip) catches the
+    // light on the lamp's side, the wall below it darkens smoothly to the base where it meets the table (mat colour all the way: it is
+    // the same rubber); the lip meets the bevel without a step
+    float s = clamp(dm / K_SIDE, 0.0, 1.0);
+    float lipT = 1.0 - smoothstep(0.0, 0.3, s);
+    float tilt = 1.0 - lipT;
+    vec3 alb = matLin * mix(0.78, 0.14, smoothstep(0.05, 1.0, s));
+
+    vec3 Ns = normalize(vec3(dm3.yz * (0.15 + 0.85 * tilt), 1.0 - 0.85 * tilt));
+    vec2 occS = vec2(occ.x * smoothstep(0.1, 0.6, s), occ.y);   // the rounded top edge is not in the mat's own cast shadow
+    sideC = lightSurf(alb, Ns, occS, 0.5 * lipT, 6.0);
   }
 
   // ---- the table
@@ -423,36 +450,51 @@ void main() {
     if (kind == 0) {
       // lacquered planks: growth rings warped into arches, per-board tone, V-groove seams, pores
       float th = 6.2831853 * rc;
-      float dev = sin(th + 0.9 * sin(th));                       // zero mean for every skew: a faded ring is the mean tone
+      float dev = sin(th + 1.5 * sin(th));                       // zero mean for every skew: a faded ring is the mean tone
       float rVis = 1.0 - smoothstep(0.025, 0.07, pix / spacing);   // rings need >= 7 px between them to be drawn, none under 20 px / 3
       float dRow = min(py, P - py);
       float dJoint = min(jx, jl - jx);
-      float toneSelf = (bh.w - 0.5) * 0.10;
       float te = 2.0 * e;                                          // plank-to-plank tone steps are soft (band-limited), the grooves carry the crisp edge
-      float tone = toneSelf * smoothstep(0.0, te, min(dRow, dJoint));   // the board tone eases to neutral at the groove
-      M *= smoothstep(0.0, 2.0 * te, min(dRow, dJoint));          // the board mottle jumps from board to board: ease it to 0 at the seams
-      alb *= (1.0 + tone + 0.20 * rVis * (0.25 + 0.75 * bh.x * bh.x) * dev * 0.6 + 0.12 * M + 0.30 * G.x * rVis) * vec3(1.0, 0.97, 0.9 + 0.1 * rVis * (0.5 + 0.5 * dev));
-      alb *= 1.0 - 0.45 * S;                                       // pores
-      float groove = max(lineCov1(dRow, 0.35, eFor(0.35, pix, e)), lineCov1(dJoint, 0.25, eFor(0.25, pix, e)));
+      float eased = smoothstep(0.0, te, min(dRow, dJoint));
+      // the board mottle (wood only: on the mat and the other tables a 0.5 to 1.5 % mottle is invisible and cost 4 % of the compile time):
+      // four directional waves along the board and across the rings (no hashed lattice), eased to 0 at the seams where it jumps from board to board
+      vec2 mq = vec2(g.x * 0.0035 + 2.0, rc * 0.22 + bh.x * 5.0);
+      float M = 0.28 * dot(wave4(vec4(mq.x, mq.y, 0.7 * mq.x + 0.9 * mq.y + 3.1, 1.3 * mq.x - 0.6 * mq.y + 7.7) + vec4(0.0, 0.31, 0.57, 0.83)), vec4(0.4, 0.35, 0.3, 0.25));
+      M *= (1.0 - smoothstep(0.25, 0.5, pix / (4.5 * spacing))) * smoothstep(0.0, 2.0 * te, min(dRow, dJoint));
+      // colour: richer than the mean tone the look names (a lacquered board is a saturated amber or brown, its grain a deeper, redder brown);
+      // every board has its own tone and hue, the streaks run along the board at every scale (woodStreaks fades each wavelength by itself)
+      float bl = dot(alb, vec3(0.2126, 0.7152, 0.0722));
+      float bf = 1.0 - smoothstep(0.1, 0.3, pix / P);               // boards only a few pixels wide average to the mean tone and hue (no row aliasing)
+      float bhx = mix(0.5, bh.x, bf);
+      vec3 rich = (vec3(bl) + (alb - bl) * 1.5) * vec3(1.0 + 0.16 * (bhx - 0.5), 0.82, 0.72 - 0.5 * (bhx - 0.5));
+      rich *= 0.62 + 0.38 * (1.0 - smoothstep(0.05, 0.25, bl));   // pale woods go deeper (a room-lit board is darker than its swatch), dark woods stay
+      rich *= 1.0 + (bh.w - 0.5) * 0.34 * eased * bf;   // per-board tone (+-17 %), eased to neutral at the groove
+      float late = smoothstep(0.3, 0.95, dev) - 0.1328;             // latewood: a thin dark line per ring (0.1328 is its mean, so a faded ring is the mean tone)
+      float dark = 0.3 + 0.2 * woodStreaks(g.y + warp, g.x, bh, pix) + rVis * (0.08 * dev + 0.4 * (0.3 + 0.7 * bh.x) * late) + 1.0 * G.x;
+      dark = clamp(dark, -0.25, 0.95);
+      alb = mix(rich * 1.16, rich * vec3(0.46, 0.3, 0.2), dark);   // the mean of dark is 0.3: the mean tone stays near the named colour
+      alb *= 1.0 + 0.34 * M;
+      alb *= 1.0 - 0.7 * S * (0.55 + 0.45 * rVis * dev);          // pores, denser in the earlywood of each ring
+      float groove = lineCov1(min(dRow, dJoint), 0.3, eFor(0.3, pix, e));
       alb *= 1.0 - 0.5 * groove;
       float fv = 1.0 - smoothstep(0.1, 0.35, pix);
       float vgy = 0.7 * (1.0 - smoothstep(0.0, 0.4, py)) - 0.7 * (1.0 - smoothstep(0.0, 0.4, P - py));
-      gT = vec2(0.0, vgy * fv) + G.yz * vec2(0.2, 1.0) * 0.006;
-      spec = 0.06; shin = 30.0;
+      gT = vec2(0.0, vgy * fv) + G.yz * vec2(0.03, 1.0) * 0.03;
+      spec = 0.02; shin = 14.0;
     } else if (kind == 1) {
       // melamine laminate: speckle, a slow mottle, one faint seam every 1.2 m
-      alb *= 1.0 + 0.05 * M + 0.04 * G.x;
+      alb *= 1.0 + 0.04 * G.x;
       alb *= 1.0 - 0.22 * S;
       alb *= 1.0 - 0.07 * gridCov(tp.x, 1200.0, 0.25, pix, e);
       gT = G.yz * 0.004;
-      spec = 0.08; shin = 30.0;
+      spec = 0.03; shin = 16.0;
     } else {
       // painted bench: matt, orange peel, chips, scratches, a slow mottle
-      alb *= 1.0 + 0.10 * M + 0.06 * G.x;
+      alb *= 1.0 + 0.06 * G.x;
       alb = mix(alb, vec3(0.45), 0.5 * S);                         // chips show the primer
       alb *= 1.0 + 0.25 * SC;
       gT = G.yz * 0.02;
-      spec = 0.03; shin = 10.0;
+      spec = 0.015; shin = 10.0;
     }
     vec3 N = normalize(vec3(-gT, 1.0));
     tabC = lightSurf(alb, N, occ, spec, shin);
@@ -485,7 +527,7 @@ export function buildDeskFs(opts: { probe?: boolean } = {}): string {
 layout(location=0) out vec4 o_color;
 ${DESK_UNIFORM_BLOCK}
 ${COLOR}
-${noiseH(['bandFbm4', 'specks', 'vnH', 'vis', 'sdRBox', 'sdDigit'])}
+${noiseH(['bandFbm4', 'specks', 'vis', 'sdRBox', 'sdDigit'])}
 ${deskConstants()}
 ${DESK_SHADOW}
 ${DESK_VARS}
