@@ -1,0 +1,504 @@
+/* Why paper looks real: shared visual system.
+   One light direction for every drawing: the lamp is up and to the left, shadows fall down and to the right.
+   Physical paper keeps its real colour in both themes; chart ink, grids and labels follow the theme. */
+
+/* ---------- Colour tokens: plain light values first (old browsers), light-dark() where supported ---------- */
+:root {
+  color-scheme: light dark;
+  --desk: #d8d4cc;
+  --card: #fbfaf6;
+  --kraft: #c9a377;
+  --red: #b3202a;
+  --green: #1f5a37;
+  --fig: #ffffff;
+  --note: #ecdcbc;
+  --ink: #1d1a17;
+  --ink-soft: #5b5248;
+  --kraft-ink: #24180e;
+  --kraft-ink-soft: #3d3024;
+  --line: rgba(29, 26, 23, 0.22);
+  --grid: rgba(29, 26, 23, 0.12);
+  --track: #d9d3c9;
+  --btn: #f4f1ea;
+  --focus: #1f5fd0;
+  --accent: #b3202a;
+  --real: #1d6b3c;
+  --today: #6e675f;
+  --next: #2457b8;
+  --est: #74490c;
+  --hi: #c88a10;
+  --link: #8f1a22;
+  --link-on-dark: #ffe9c7;
+  --ink-on-dark: #fbf6ec;
+  --ink-on-dark-soft: #eadfcf;
+  --note-on-band: #fbfaf6;
+  --slip: #c9a377;
+  --slip-ink: #24180e;
+  --inset-hi: rgba(255, 255, 255, 0.5);
+  --plate-edge: rgba(11, 10, 9, 0.62);
+
+  /* Physical colours: the same in every theme */
+  --crevice: #0b0a09;
+  --on-paper: #1d1a17;
+  --p-white: #fbfaf6;
+  --p-core: #fffdf8;
+  --p-kraft: #c9a377;
+  --p-red: #b3202a;
+  --p-green: #1f6b3a;
+  --p-news: #dad4cb;
+  --p-black: #1f1a16;
+  --p-yellow: #f6d55c;
+  --p-blue: #8fc1e3;
+  --p-pink: #f7a8bd;
+  --p-char: #2a1c12;
+  --p-scorch: #8a5a2b;
+  --p-ink: #1d1a17;
+  --p-glue: #eef3ee;
+  --lamp: #ffcf5a;
+
+  --sans: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --display: "Archivo", "Arial Narrow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --wrap: 1080px;
+  /* about 66 characters of Figtree a line, at whatever size the element uses */
+  --measure: 31em;
+  --edge-h: 34px;
+}
+
+/* Night is the same desk under a dim warm lamp: the bands stay deep versions of the same papers, and plates and
+   notes are a dark paper clearly lighter than the band they lie on, so the drawn contact shadows still read. */
+@supports (color: light-dark(#000, #fff)) {
+  :root {
+    --desk: light-dark(#d8d4cc, #121110);
+    --card: light-dark(#fbfaf6, #1a1816);
+    --kraft: light-dark(#c9a377, #2e2219);
+    --red: light-dark(#b3202a, #5e161c);
+    --green: light-dark(#1f5a37, #12301f);
+    --fig: light-dark(#ffffff, #3a3631);
+    --note: light-dark(#ecdcbc, #3a3128);
+    --note-on-band: light-dark(#fbfaf6, #3a3128);
+    --slip: light-dark(#c9a377, #45331f);
+    --slip-ink: light-dark(#24180e, #f1e6d3);
+    --ink: light-dark(#1d1a17, #ece8e1);
+    --ink-soft: light-dark(#5b5248, #c2b9ad);
+    --kraft-ink: light-dark(#24180e, #f1e6d3);
+    --kraft-ink-soft: light-dark(#3d3024, #d9cbb5);
+    --line: light-dark(rgba(29, 26, 23, 0.22), rgba(236, 232, 225, 0.26));
+    --grid: light-dark(rgba(29, 26, 23, 0.12), rgba(236, 232, 225, 0.14));
+    --track: light-dark(#d9d3c9, #5a554e);
+    --btn: light-dark(#f4f1ea, #45403a);
+    --focus: light-dark(#1f5fd0, #f4efe6);
+    --accent: light-dark(#b3202a, #e39a94);
+    --real: light-dark(#1d6b3c, #84ae93);
+    --today: light-dark(#6e675f, #aaa196);
+    --next: light-dark(#2457b8, #9db4e0);
+    --est: light-dark(#74490c, #d9cbb5);
+    --hi: light-dark(#c88a10, #e2c27e);
+    --link: light-dark(#8f1a22, #efc2b4);
+    --inset-hi: light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
+    --plate-edge: light-dark(rgba(11, 10, 9, 0.62), rgba(0, 0, 0, 0.85));
+  }
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* ---------- Base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+
+body {
+  margin: 0;
+  background: var(--desk);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 17px;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+h1, h2, h3 { font-family: var(--display); color: inherit; margin: 0; }
+h1, h2 {
+  font-weight: 800;
+  font-stretch: 112%;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+h1 { font-size: clamp(36px, 6.2vw, 52px); max-width: 16ch; }
+h2 { font-size: clamp(32px, 4.6vw, 44px); max-width: 22ch; margin-bottom: 20px; }
+h3 { font-size: 20px; font-weight: 750; font-stretch: 106%; line-height: 1.25; margin: 0 0 10px; }
+
+p, li { max-width: var(--measure); }
+p { margin: 0 0 1em; }
+ul, ol { padding-left: 1.2em; }
+li { margin: 0.25em 0; }
+strong { font-weight: 650; }
+sub, sup { line-height: 0; font-size: max(13px, 0.8em); }
+.num, output { font-variant-numeric: tabular-nums; }
+
+a { color: var(--link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ---------- Bands: each section is a sheet of real paper lying on the one below ---------- */
+.band {
+  position: relative;
+  background: var(--band);
+  color: var(--band-ink);
+  padding: calc(var(--edge-h) + 28px) 16px 64px;
+  min-width: 0;
+}
+.band:first-child, .scroll + .band { padding-top: 32px; }
+.band--card  { --band: var(--card);  --band-ink: var(--ink);       --band-ink-soft: var(--ink-soft);       --band-link: var(--link); --note-bg: var(--note); }
+.band--kraft { --band: var(--kraft); --band-ink: var(--kraft-ink); --band-ink-soft: var(--kraft-ink-soft); --band-link: var(--kraft-ink); --note-bg: var(--note-on-band); }
+.band--red   { --band: var(--red);   --band-ink: var(--ink-on-dark); --band-ink-soft: var(--ink-on-dark-soft); --band-link: var(--link-on-dark); --note-bg: var(--note-on-band); }
+.band--green { --band: var(--green); --band-ink: var(--ink-on-dark); --band-ink-soft: var(--ink-on-dark-soft); --band-link: var(--link-on-dark); --note-bg: var(--note-on-band); }
+.band a { color: var(--band-link); }
+/* Focus rings: dark ink on kraft, light on the dark green and red bands, blue inside the white plates and notes.
+   Every pair stays above 3:1. */
+.band--kraft { --focus: #24180e; }
+.band--green, .band--red { --focus: #ffd86b; }
+.band .fig:not(.fig--bare), .band .changes { --focus: #1f5fd0; }
+.band .slip { --focus: #24180e; }
+@supports (color: light-dark(#000, #fff)) {
+  .band--kraft { --focus: light-dark(#24180e, #f4efe6); }
+  .band--green, .band--red { --focus: light-dark(#ffd86b, #f4efe6); }
+  .band .fig:not(.fig--bare), .band .changes { --focus: light-dark(#1f5fd0, #f4efe6); }
+  .band .slip { --focus: light-dark(#24180e, #f4efe6); }
+}
+
+/* The previous sheet's bottom edge, drawn by G.bands() at the top of this band */
+.band-edge {
+  position: absolute; left: 0; top: 0;
+  width: 100%; height: var(--edge-h);
+  display: block; pointer-events: none; overflow: visible;
+}
+
+.wrap { max-width: var(--wrap); margin: 0 auto; min-width: 0; }
+.wrap > * { min-width: 0; }
+.lede { font-size: 19px; line-height: 1.55; max-width: 60ch; }
+.prose { max-width: var(--measure); }
+.prose p, .prose li { color: inherit; }
+.muted { color: var(--band-ink-soft); }
+.chapter > .wrap > h2 { margin-top: 8px; }
+
+@media (min-width: 901px) {
+  .band[id], section[id], figure[id] { scroll-margin-top: 72px; }
+}
+
+/* ---------- Section nav: one unwrapped row, sticky only above 900 px ---------- */
+.scroll {
+  display: flex; flex-wrap: nowrap; gap: 2px;
+  overflow-x: auto; overscroll-behavior-x: contain;
+  white-space: nowrap;
+  padding: 4px 16px;
+  background: var(--card);
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 1px 0 rgba(11, 10, 9, 0.35), 0 3px 8px rgba(11, 10, 9, 0.14);
+  scrollbar-width: thin;
+  position: relative; z-index: 40;
+}
+.scroll a {
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; min-width: 44px; padding: 0 9px;
+  font-size: 15px; font-weight: 550;
+  color: var(--ink); text-decoration: none;
+  border-radius: 6px;
+}
+.scroll a:hover { background: var(--btn); }
+.scroll a[aria-current="true"] { background: var(--ink); color: var(--card); }
+/* While more links lie beyond the right edge, a soft fade says the row scrolls */
+.scroll::after {
+  content: ""; position: sticky; right: 0; flex: 0 0 48px; margin-left: -48px;
+  background: linear-gradient(to right, transparent, var(--card) 85%);
+  pointer-events: none; opacity: 0;
+}
+.scroll.scroll--more::after { opacity: 1; }
+@media (min-width: 901px) {
+  .scroll { position: sticky; top: 0; }
+}
+.skip {
+  position: absolute; left: 12px; top: -80px; z-index: 50;
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px;
+  background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px;
+  font-weight: 600; text-decoration: none;
+}
+.skip:focus { top: 8px; }
+
+/* ---------- Hero: the mechanism fills 35-55 % of the first screen ---------- */
+/* The sheet lies straight on the green band, which is the desk; the band casts no plate around it. */
+.hero .wrap { display: grid; gap: 14px; }
+.hero .wrap > * { min-width: 0; }
+.hero h1 { color: var(--band-ink); margin-bottom: 14px; }
+.hero .lede { color: var(--band-ink); margin: 0; }
+.hero .fig { margin: 0; }
+.hero-art {
+  position: relative;
+  height: clamp(280px, 52vh, 560px);
+  min-width: 0;
+}
+.hero-text .controls { margin-top: 18px; }
+.hero-row { margin-top: 6px; align-items: center; }
+.hero-row .btn { flex: 0 0 auto; }
+@media (min-width: 900px) {
+  .hero .wrap { max-width: 1320px; grid-template-columns: minmax(280px, 3.4fr) minmax(0, 8.6fr); align-items: start; column-gap: 28px; }
+  .hero .hero-text { grid-column: 1; }
+  .hero .fig { grid-column: 2; grid-row: 1 / span 2; }
+  .hero-art { height: clamp(340px, 68vh, 720px); }
+}
+.hero-art canvas, .hero-art svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.hero-art canvas { touch-action: pan-y; cursor: crosshair; }
+.hero .controls { color: var(--band-ink); }
+.hero .controls output { color: var(--band-ink); }
+.hero figcaption { color: var(--band-ink-soft); }
+
+/* ---------- Findings strip: ten slips of kraft pinned on the white card ---------- */
+.findings {
+  list-style: none; padding: 0; margin: 20px 0 0;
+  display: grid; gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 1000px) { .findings { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.findings > li { max-width: none; margin: 0; min-width: 0; }
+.slip {
+  background: var(--slip); color: var(--slip-ink);
+  padding: 10px 12px 6px;
+  height: 100%;
+  border-radius: 1px;
+  display: flex; flex-direction: column;
+  box-shadow:
+    inset 1px 1px 0 var(--inset-hi),
+    1px 1.5px 0 var(--plate-edge),
+    3px 5px 9px rgba(11, 10, 9, 0.28);
+}
+.slip .thumb { position: relative; height: 70px; margin: 0 0 8px; }
+.slip .thumb canvas { display: block; width: 100%; }
+.slip p { margin: 0 0 4px; font-size: 15px; line-height: 1.45; max-width: none; }
+.slip strong { display: block; font-size: 16px; }
+.slip .est { color: inherit; }
+.slip a { color: inherit; font-weight: 650; font-size: 15px; display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin-top: auto; }
+.findings > li:nth-child(3n+1) .slip { transform: rotate(-0.35deg); }
+.findings > li:nth-child(3n+2) .slip { transform: rotate(0.3deg); }
+@media (max-width: 520px) {
+  .findings { gap: 10px; }
+  .slip { padding: 8px 9px 4px; }
+  .slip .thumb { height: 56px; }
+  .slip p { font-size: 14px; line-height: 1.4; }
+  .slip strong { font-size: 15px; }
+}
+
+/* ---------- Figures: white sheets glued onto the band ---------- */
+.fig {
+  margin: 36px 0;
+  background: var(--fig);
+  color: var(--ink);
+  padding: 16px;
+  border-radius: 1px;
+  min-width: 0;
+  box-shadow:
+    inset 1px 1px 0 var(--inset-hi),
+    1px 1.5px 0 var(--plate-edge),
+    3px 5px 10px rgba(11, 10, 9, 0.24);
+}
+/* Paper drawings lie straight on the band: no plate, the band is the desk, each piece casts its own shadow. */
+.fig.fig--bare {
+  background: transparent; box-shadow: none; padding: 0;
+  color: var(--band-ink);
+}
+.fig.fig--bare a { color: var(--band-link); }
+.fig.fig--bare figcaption, .hero .fig figcaption { color: var(--band-ink-soft); }
+.fig.fig--bare figcaption strong { color: var(--band-ink); }
+.fig.fig--bare .readout { color: var(--band-ink); }
+.fig.fig--bare .est { color: inherit; }
+/* Chart plates with a torn top edge (drawn by G.bands) */
+.fig.fig--torn { position: relative; padding-top: 26px; }
+.fig-edge { position: absolute; left: 0; top: 0; width: 100%; height: 14px; display: block; pointer-events: none; }
+.fig a { color: var(--link); }
+.fig-art { position: relative; min-width: 0; }
+.fig-art > canvas, .fig-art > svg { display: block; width: 100%; }
+.fig-art > svg.overlay { position: absolute; inset: 0; height: 100%; pointer-events: none; }
+.fig-art svg text { font-family: var(--sans); font-size: 12px; fill: var(--ink); }
+.fig-art svg text.lab-soft { fill: var(--ink-soft); }
+.fig-art svg text.lab-paper { fill: var(--on-paper); }
+.fig-art svg text.lab-big { font-size: 13px; font-weight: 600; }
+.fig-art svg text.halo { paint-order: stroke; stroke: var(--fig); stroke-width: 4px; stroke-linejoin: round; }
+.fig--bare .fig-art svg text { fill: var(--band-ink); }
+.fig--bare .fig-art svg text.lab-soft { fill: var(--band-ink-soft); }
+.fig--bare .fig-art svg text.halo { stroke: var(--band); }
+.fig-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+.fig-scroll > svg, .fig-scroll > canvas { min-width: 520px; }
+.fig-row { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.fig-row > * { min-width: 0; }
+.fig figcaption {
+  margin-top: 14px;
+  font-size: 15px; line-height: 1.5;
+  color: var(--ink-soft);
+  max-width: var(--measure);
+}
+.fig figcaption strong { color: var(--ink); font-weight: 650; }
+.fig[data-error] .fig-art { outline: 2px dashed var(--line); outline-offset: 4px; min-height: 120px; }
+
+/* Readouts inside figures */
+.readout { margin: 10px 0 0; font-size: 15px; color: var(--ink); }
+.readout output { font-weight: 650; }
+
+/* ---------- Controls: 44 px targets, 16 px inputs ---------- */
+.controls {
+  display: flex; flex-wrap: wrap; align-items: flex-end;
+  gap: 10px 24px;
+  margin-top: 14px;
+}
+.controls > * { min-width: 0; }
+.ctl {
+  flex: 1 1 220px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
+  column-gap: 8px;
+  min-width: min(100%, 200px);
+}
+.ctl > label { font-size: 15px; color: inherit; }
+.ctl > output { font-size: 15px; font-weight: 650; text-align: right; }
+.ctl > input[type="range"] { grid-column: 1 / -1; }
+
+input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 44px; margin: 0;
+  background: transparent; cursor: pointer;
+  font-size: 16px; color: inherit;
+}
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track); }
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 24px; height: 24px; margin-top: -9px;
+  border-radius: 50%; border: 3px solid var(--fig);
+  background: var(--accent);
+  box-shadow: 1px 1.5px 0 rgba(11, 10, 9, 0.55), 2px 3px 5px rgba(11, 10, 9, 0.25);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 18px; height: 18px;
+  border-radius: 50%; border: 3px solid var(--fig);
+  background: var(--accent);
+  box-shadow: 1px 1.5px 0 rgba(11, 10, 9, 0.55), 2px 3px 5px rgba(11, 10, 9, 0.25);
+}
+input[type="range"]:focus-visible { outline: 3px solid var(--focus); outline-offset: 0; }
+
+.btn, .select, button {
+  font-family: var(--sans);
+}
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; min-width: 44px; padding: 0 16px;
+  font-size: 16px; font-weight: 600; line-height: 1;
+  color: var(--ink); background: var(--btn);
+  border: 1px solid var(--line); border-radius: 6px;
+  cursor: pointer;
+  box-shadow: 1px 1.5px 0 rgba(11, 10, 9, 0.35);
+}
+.btn:hover { border-color: var(--ink-soft); }
+.btn:active { transform: translate(1px, 1px); box-shadow: none; }
+.btn[disabled] { opacity: 0.5; cursor: default; }
+
+.select {
+  min-height: 44px; padding: 0 36px 0 12px;
+  font-size: 16px; color: var(--ink); background-color: var(--btn);
+  border: 1px solid var(--line); border-radius: 6px;
+}
+.ctl > .select { grid-column: 1 / -1; width: 100%; }
+
+/* Segmented choice: a radio group drawn as paper tabs */
+.seg { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.seg > legend { float: left; width: 100%; padding: 0; margin: 0 0 4px; font-size: 15px; }
+.seg > input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.seg > label {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; min-width: 44px; padding: 0 14px;
+  font-size: 15px; font-weight: 550;
+  color: var(--ink); background: var(--btn);
+  border: 1px solid var(--line); border-radius: 6px;
+  cursor: pointer; user-select: none;
+}
+.seg > input:checked + label { background: var(--ink); color: var(--fig); border-color: var(--ink); }
+.seg > input:focus-visible + label { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* Checkbox switch */
+.check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.check > input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+
+/* Colour keys drawn in text (only when a label cannot sit in place) */
+.key { display: inline-block; width: 18px; height: 0; border-top: 3px solid currentColor; vertical-align: middle; margin-right: 6px; }
+.key--real { color: var(--real); } .key--today { color: var(--today); border-top-style: dashed; }
+.key--next { color: var(--next); } .key--est { color: var(--est); border-top-style: dotted; }
+
+/* Estimates keep their hedge in the text */
+.est { color: var(--est); font-style: italic; white-space: nowrap; }
+.band--kraft .prose .est, .band--red .est, .band--green .est { color: inherit; }
+
+/* ---------- "What changes in Gluesday" and "Sources" ---------- */
+.changes {
+  margin: 44px 0 20px;
+  padding: 20px 22px 16px;
+  background: var(--note-bg);
+  color: var(--ink);
+  border-radius: 1px;
+  max-width: 640px;
+  box-shadow:
+    inset 1px 1px 0 var(--inset-hi),
+    1px 1.5px 0 var(--plate-edge),
+    3px 5px 10px rgba(11, 10, 9, 0.22);
+}
+.band--card .changes { color: var(--kraft-ink); }
+.changes h3 { margin-bottom: 8px; }
+.changes ul, .changes ol { margin: 0; padding-left: 1.2em; }
+.changes li { font-size: 16px; line-height: 1.5; }
+.changes a { color: inherit; }
+.changes .est { color: var(--est); }
+
+.sources {
+  margin: 18px 0 0;
+  font-size: 15px; line-height: 1.55;
+  color: var(--band-ink-soft);
+  max-width: var(--measure);
+}
+.sources a { color: inherit; overflow-wrap: anywhere; }
+.sources strong { color: var(--band-ink); }
+
+/* Page-end source list */
+.source-list { columns: 2 320px; column-gap: 32px; padding-left: 1.1em; font-size: 15px; }
+.source-list li { break-inside: avoid; max-width: none; }
+.source-list a { overflow-wrap: anywhere; }
+
+/* Tables (rare; prefer drawings) */
+.tbl-wrap { overflow-x: auto; margin: 16px 0; }
+table.tbl { border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; min-width: 420px; }
+table.tbl th, table.tbl td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.tbl th { font-weight: 650; }
+
+.site-foot { padding: 40px 16px 56px; color: var(--band-ink-soft); font-size: 15px; }
+.band .site-foot { padding: 40px 0 0; }   /* inside a band the wrap already gives the gutters */
+
+/* ---------- Small screens ---------- */
+@media (max-width: 600px) {
+  body { font-size: 16.5px; }
+  .band { padding-left: 16px; padding-right: 16px; padding-bottom: 52px; }
+  .fig { padding: 12px; margin: 28px 0; }
+  .lede { font-size: 18px; }
+  .changes { padding: 16px; }
+}
+
+/* ---------- Reduced motion: no animation anywhere; scripts offer stepped controls instead ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

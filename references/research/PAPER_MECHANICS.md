@@ -16,6 +16,8 @@ are marked "critic" in the text: the crumpled-ball law below 66 mm, the cockle h
 Mallick's slow-tear window, Myllys's r_c, file paths, [E] labels and tolerances on gates, and gates for change items
 12 and 13. The full change log went to the lead in the critic's returned report.
 
+Ladder: five names since 18 Dec; older notes used ten.
+
 **Tags**
 
 | Tag | Meaning |
@@ -24,13 +26,22 @@ Mallick's slow-tear window, Myllys's r_c, file paths, [E] labels and tolerances 
 | **[fig]** | Read off a figure in the source. Approximate. |
 | **[D]** | Derived here or in the notes from sourced formulas. The scripts are in the research scratch folders (`tools/derive*.mjs`, `check_*.py`). |
 | **[E]** | Engineering estimate or hypothesis. Not shown by any source. Tune on real photos. |
-| **[M]** | Measured on Gluesday's current output: 300 dpi, printer paper, roughness 0.3, skill 0 / 0.5 / 1, straight test edges. |
+| **[M]** | Measured on Gluesday's output before the ladder: 300 dpi, printer paper, roughness 0.3, research index 0 / 0.5 / 1 (Daycare, Kindergarten +, Master paper artist; see "Skill names"), straight test edges. |
 | **[style]** | A knob for look and feel. The source does not support it as physics for hand work. |
 
-**Skill names.** The skill ladder is Daycare 0, Preschool 0.12, Kindergarten 0.24, Elementary school 0.36,
-Middle school 0.48, Weekend crafter 0.60, Scrapbook club regular 0.70, Paper engineer 0.80, Master paper artist 0.90,
-God-like 1.00. Every tool is available at every skill. The [M] measurements were taken at 0, 0.5 and 1, i.e. Daycare,
-between Middle school and Weekend crafter, and God-like.
+**Skill names.** The skill ladder (`app/src/model/skill.ts`) has five evenly spaced names: Daycare 0, Kindergarten
+0.25, Weekend crafter 0.5, Master paper artist 0.75 and God-like 1. Between two names the app shows the nearest one
+with + or −, so 0.375 reads "Kindergarten +". Every tool is available at every skill.
+- **Research index.** The hand-precision tables below use the study's research index r (0 to 1), not the ladder
+  value. They map as r 0 = Daycare 0, r 0.25 = Kindergarten 0.25, r 0.5 = Kindergarten + 0.375, r 0.75 = Weekend
+  crafter 0.5 and r 1 = Master paper artist 0.75 (`RESEARCH_KNOTS`, ladder → research [0, 0], [0.25, 0.25],
+  [0.5, 0.75], [0.75, 1], [1, 1]).
+- **God-like (1) is beyond the data.** It makes no mistakes at all (hand error and gross mistakes × 0,
+  `beyondHumanScale`) and is slightly better than the tool physically allows (physical limits × 0.75,
+  `beyondPhysicsScale`). A torn edge still shows fibres and a burned one char.
+- **The [M] measurements predate the ladder.** Their skill 0, 0.5 and 1 were the generators' own inputs, which are
+  research indices, so they are Daycare, Kindergarten + and Master paper artist. God-like was not measured. The cut
+  tools have been re-tuned since, so re-measure before using an [M] number as a baseline.
 
 **Calibration rule.** Tune only against real captures: photos or scans tagged as ground truth, never renders.
 Before using a reference folder (`references/03`, `08`, `14` and so on), check that each image in it is a real
@@ -48,6 +59,8 @@ photo or scan.
    borrowed from crystal shapes (the Wulff construction). Above an anisotropy ratio of about 2, straight tears across
    the grain become impossible and the edge turns into a sawtooth. Gluesday only scales the amplitude, and its
    measured across/along ratio is 1.09-1.32, against a target of at least 1.5 for wrapping paper. (Section 2.)
+   Every other tool responds too, by far smaller amounts: folding strongly, scissors and knife weakly, burning
+   slightly, laser and die cut hardly at all (decision of 18 Dec, section 4.3).
 3. **A torn edge has three bands.** Fibre fringe below about 0.5 mm. A fracture process zone of 0.5-3 mm with
    occasional large jumps. A self-affine (fractal) line above about 2-3 mm, with roughness exponent H ≈ 0.6-0.7.
    Gluesday gets the 1-10 mm exponent right (0.57-0.64) [M]. It has no geometric roughness below 0.25 mm. Its
@@ -58,10 +71,11 @@ photo or scan.
    about 0.5 at long range. Char is about 55 % as thick as the paper. Burn speed goes as 1/thickness. Gluesday's
    burned edge is too jagged at 1-10 mm, and more so at high skill. (Section 6.)
 6. **Scissors and knife edges are mostly set by the hand, not the paper.** The paper-scale burr on 0.1 mm paper is
-   about 40 µm, which is below a pixel. Gluesday's God-like scissors and knife are 5-20× more precise than the best
-   measured human hand (0.17 mm RMS, an expert holding a tool still in the air; a braced hand may do somewhat better),
-   which is fine for God-like but not below it. Its scissors accidental-slit rate
-   is about 5× its own design table. (Sections 4-5.)
+   about 40 µm, which is below a pixel. At the top of the measured range (research 1, now Master paper artist 0.75)
+   Gluesday's scissors and knife were 5-20× more precise than the best measured human hand (0.17 mm RMS, an expert
+   holding a tool still in the air; a braced hand may do somewhat better). That is right only for God-like (1), which
+   makes no mistakes at all; Master paper artist and below should keep the human floor. Its scissors accidental-slit
+   rate is about 5× its own design table. (Sections 4-5.)
 7. **Crumple facets are wrong in kind.** Real flattened crumples have about 4 corners per facet, 46 % triangles and a
    very broad spread of facet sizes. The current Voronoi bake gives about 6 corners, no triangles and a narrow spread.
    No cheap generator that matches all three is known yet. (Section 8.)
@@ -126,30 +140,35 @@ shrinking a cutout should update the edges"). The research gives a clear model.
 ### 1.3 Minimum feature sizes per tool and skill
 
 All values **[E]**, anchored on the hand data (Higashi, Ratcliffe, Faber, Indreica, the hand floor). The index is the
-one used in the hand-precision research. Use the "Ladder" column to map it to the skill ladder.
+research index of the hand-precision research. Use the "Ladder" column to map it to the skill ladder; the study
+column names the group of people each row rests on, not a Gluesday setting.
 
-| Index | Population anchor | Ladder | Scissors: radius / spike / gap / hole | Knife: radius / spike / gap / hole | Tear: radius / spike |
+| Research index | Study group | Ladder | Scissors: radius / spike / gap / hole | Knife: radius / spike / gap / hole | Tear: radius / spike |
 |---|---|---|---|---|---|
-| 0 | Toddler (beyond the data) | Daycare 0 | 12-15 / 10-12 / 8-10 / skipped | 3-4 / 4-5 / 1 / ≥ 4 | 25-30 / 15-20 |
-| 0.25 | Age about 5 | Kindergarten 0.24 | (interpolate) | (interpolate) | (interpolate) |
-| 0.5 | Age 7-8 | Elementary school 0.36 | 5-6 / 3-4 / 3 / ≥ 12 | 1-1.5 / 1.5-2 / 0.6 / ≥ 1.5 | 10-15 / 8-10 |
-| 0.75 | Ordinary adult | Weekend crafter 0.60 | (interpolate) | (interpolate) | (interpolate) |
-| 1 | Expert | Master paper artist 0.90 | 1.5-3 / 0.8-1 / 1-1.5 / ≥ 3-5 | 0.3-0.5 / 0.5 / 0.3 / ≥ 0.6-1 | 5-8 / 4-6 (gap 5; holes: no data) |
+| 0 | Younger than any group studied (extrapolated) | Daycare 0 | 12-15 / 10-12 / 8-10 / skipped | 3-4 / 4-5 / 1 / ≥ 4 | 25-30 / 15-20 |
+| 0.25 | Children aged about 5 in the studies | Kindergarten 0.25 | (interpolate) | (interpolate) | (interpolate) |
+| 0.5 | Children aged 7-8 in the studies | Kindergarten + 0.375 | 5-6 / 3-4 / 3 / ≥ 12 | 1-1.5 / 1.5-2 / 0.6 / ≥ 1.5 | 10-15 / 8-10 |
+| 0.75 | Ordinary adults in the studies | Weekend crafter 0.5 | (interpolate) | (interpolate) | (interpolate) |
+| 1 | Experts in the studies | Master paper artist 0.75 | 1.5-3 / 0.8-1 / 1-1.5 / ≥ 3-5 | 0.3-0.5 / 0.5 / 0.3 / ≥ 0.6-1 | 5-8 / 4-6 (gap 5; holes: no data) |
+| beyond the data | none | God-like 1 | 1.1-2.25 / 0.6-0.75 / 0.75-1.1 / ≥ 2.25-3.75 | 0.23-0.38 / 0.38 / 0.23 / ≥ 0.45-0.75 | 3.75-6 / 3-4.5 (gap 3.75) |
+
+The God-like row is the Master paper artist row × 0.75 (the God-like rule, not data).
 
 - **Gross deviation rate**, visible events per 100 mm of cut [E]: about 4-6 (index 0), 1.5-4 (0.25), 0.25-0.7 (0.5),
-  0.15-0.25 (0.75), about 0.02 (1; an assumption with no data). The anchors are Faber et al. 2025 (median 6, 3 and 1
-  mistakes per wavy line at ages 5, 6 and 7-8; line length assumed 150-250 mm), and Indreica 2023 (55 % of 10 cm
-  flowers cut by adults showed a visible deviation).
+  0.15-0.25 (0.75), about 0.02 (1; an assumption with no data), and none at God-like. The anchors are Faber et al.
+  2025 (median 6, 3 and 1 mistakes per wavy line by children aged 5, 6 and 7-8; line length assumed 150-250 mm), and
+  Indreica 2023 (55 % of 10 cm flowers cut by adults showed a visible deviation).
 - **Line-following half-band** for scissors [E]: ±3-6 / ±2-3 / ±1 / ±0.5-1 / ±0.25 mm at index 0 / 0.25 / 0.5 / 0.75
-  / 1. For a knife, freehand: ±3 / ±1 / ±0.25-0.5 mm at index 0 / 0.5 / 1.
+  / 1. For a knife, freehand: ±3 / ±1 / ±0.25-0.5 mm at index 0 / 0.5 / 1. God-like has no hand error (× 0).
 - **Steering tunnels** ([Higashi & Kanai 2020](https://doi.org/10.1587/transinf.2019IIP0020), knife on copier paper):
   13 mm tunnels count as easy and 5 mm as narrow; at 17 mm novices and experts alike cut accurately. The novice slope
   of the steering law (0.0322) was 5.65× the expert slope (0.0057), computed from the fitted slopes; the paper's text
   gives a different multiple, probably a typo (critic check). Read as a band at equal speed, a novice needs about 5.6×
   the width **[E]**.
-- **Re-key to the ladder.** The hand-precision index is a population index, not the ladder value. When implementing,
-  interpolate by population: index 0.25 lands on Kindergarten (0.24), 0.5 on Elementary school (0.36), 0.75 on
-  Weekend crafter (0.60) and 1 on Master paper artist (0.90). God-like (1.00) may go beyond the human data.
+- **Re-key to the ladder.** The hand-precision index is a population (research) index, not the ladder value.
+  `model/skill.ts` converts once (`ladderToResearch`): index 0.25 lands on Kindergarten (0.25), 0.5 on
+  Kindergarten + (0.375), 0.75 on Weekend crafter (0.5) and 1 on Master paper artist (0.75). God-like (1) goes beyond
+  the human data: no mistakes, and the tool's physical limits × 0.75.
 - **Do not derive radius from facet length.** The scissors minimum radius R_min = c²/(8s) (c = chord length, s =
   sagitta tolerance) gives 13.5 / 7.6 / 6.1 / 3.1 mm from the facet lengths in `scissors.ts` **[D]**. That is circular,
   because those facet lengths are Gluesday's own guesses. Use the table above instead.
@@ -189,8 +208,9 @@ for a scale change inside the threshold.
    for size shows the fringe staying put while the wobble grows.
 2. **Two-band spectrum.** A log-log plot of edge power against wavelength from 0.05 to 200 mm, with a fine band below
    3 mm (fixed) and a gross band above 10-30 mm that slides up as size^(2α) when the size slider moves.
-3. **Minimum-feature ladder.** A star shape cut at Daycare, Elementary school and Master paper artist, with spikes of
-   10, 4 and 1 mm and gaps of 8, 3 and 1.5 mm. Features below the tool's minimum get bridged in the drawing.
+3. **Minimum-feature ladder.** A star shape cut with scissors at Daycare (0), Kindergarten + (0.375, research 0.5),
+   Master paper artist (0.75) and God-like (1), with spikes of 10, 4, 1 and 0.75 mm and gaps of 8, 3, 1.5 and 1.1 mm.
+   Features below the tool's minimum get bridged in the drawing.
 4. **Steering tunnel.** Tunnels 1, 5, 9, 13 and 17 mm wide, with a novice and an expert speed line (slopes 0.032 and
    0.0057 s per unit of D/W).
 
@@ -259,7 +279,8 @@ ratio, not the absolute size, for shading.
   ([Wahlström 2009](https://doi.org/10.15376/frc.2009.2.1039), FRC proceedings; see the references). Curl or roll radius is 1.26-1.52× larger when bending along the MD [D].
 - Moisture expansion CD/MD can reach about 7 ([Lindner 2018](https://doi.org/10.1007/s10853-017-1358-1), review).
 - Fold lines across the grain on coated paper crack into long connected lines (section 7).
-- Scissors cutting is barely affected by grain (one test, on board; section 4).
+- Scissors cutting is barely affected by grain (one test, on board; section 4). How much each tool responds is
+  settled in the decision of 18 Dec (section 4.3).
 
 ### 2.2 Per-paper starting values
 
@@ -408,13 +429,13 @@ strength when wet (one study gives 5 %) [S/E] ([Francolini et al. 2023](https://
 `cut/torn.ts`: pulls of 7-30 mm; `wander` (H 0.85, 8-60 mm); `rough` (H 0.68, 0.09-7 mm); `teeth` (0.22 mm);
 `rip` tanh steps at 9-18 mm; kids' bites; over-tear slits.
 
-| Measure | Skill 0 | 0.5 | 1 | Literature |
+| Measure | Research 0 (Daycare) | 0.5 (Kindergarten +) | 1 (Master paper artist) | Literature |
 |---|---|---|---|---|
 | SD along the grain (mm) | 1.64 | 0.96 | 0.385 | – |
 | SD across the grain (mm) | 1.78 | 1.08 | 0.48 | ratio ≥ 1.5 wanted for oriented papers |
 | ζ over 1-10 mm | 0.61 | 0.64 | 0.57 | 0.6-0.65 (good) |
 | ζ over 0.1-1 mm | 0.77 | 0.68 | 0.44 | 0.64-0.70, and set by the paper, not the skill |
-| Overhangs (skill ≥ 0.5) | – | 0 | 0 | real edges have overhangs within the 0.5-3 mm FPZ |
+| Overhangs (research ≥ 0.5) | – | 0 | 0 | real edges have overhangs within the 0.5-3 mm FPZ |
 
 - The spectrum drops by 430× between wavelengths of 0.285 and 0.113 mm: there is no geometric roughness below about
   0.25 mm. The cause: the LoopNoise wavelength equals its node spacing. There is a spectral line at 0.220 mm (the
@@ -504,6 +525,7 @@ autocorrelation peak above 0.15 at lags of 5-500 mm; identical fringe at 300 and
   `scissors.ts` draws, but the source gives no step spacing.
 - **Grain.** Cutting direction (0°, 45°, 90° to the grain) barely changed the edge in the board test, at one
   clearance only. "No grain factor for scissors" is a reasonable default, not a proven fact for thin oriented paper.
+  Section 4.3 records the decision of 18 Dec for every tool.
 - **The hand.** Cutting time along a path follows the steering law (Drury's form, MT = a + b·A/W)
   ([Yamanaka & Miyashita 2018](https://doi.org/10.1016/j.apergo.2017.12.018), abstract). Children cut inside circles
   whatever the line thickness; programmes for 5-6-year-olds start on 3 mm lines, and grade-1 lines are at most 1 mm
@@ -514,7 +536,7 @@ autocorrelation peak above 0.15 at lags of 5-500 mm; identical fringe at 300 and
 
 ### 4.2 What Gluesday does today [M]
 
-| Measure | Skill 0 | 0.5 | 1 |
+| Measure | Research 0 (Daycare) | 0.5 (Kindergarten +) | 1 (Master paper artist) |
 |---|---|---|---|
 | SD along a straight edge (mm) | 1.71 | 0.50 | 0.032 |
 | Bias (outward) | +2.8 mm | small | small |
@@ -523,37 +545,72 @@ autocorrelation peak above 0.15 at lags of 5-500 mm; identical fringe at 300 and
 | Concave corners with an overcut, mean length | 97 %, 4.0 mm | 69 %, 2.0 mm | 16 %, 0.34 mm |
 | Across/along ratio | 1.00 | 1.00 | 1.00 |
 
-- At skill 0.5 the SD (0.50 mm) matches the hand band of about ±1 mm. At skill 0 the SD of 1.71 mm is inside the
-  ±3-6 mm band.
-- At skill 1 the SD (0.032 mm) is about 5× below the measured human floor (0.17 mm RMS).
+- At research 0.5 (Kindergarten +) the SD (0.50 mm) matches the hand band of about ±1 mm. At research 0 (Daycare)
+  the SD of 1.71 mm is inside the ±3-6 mm band.
+- At research 1 (Master paper artist) the SD (0.032 mm) is about 5× below the measured human floor (0.17 mm RMS).
+  Only God-like may go below that floor.
 - No burr or roll-over; the crush is shading only.
 
 ### 4.3 Gap and recommended change
 
-1. **Slit rate.** 19.4 per metre at skill 0 against the table's 4: find the multiplier (possibly `rf` or the per-px
-   conversion in `scissors.ts accidental`). Gate: within ±30 % of the table. Cost: small.
+1. **Slit rate.** 19.4 per metre at research 0 (Daycare) against the table's 4: find the multiplier (possibly `rf` or
+   the per-px conversion in `scissors.ts accidental`). Gate: within ±30 % of the table. Cost: small.
 2. **Bias.** Separate "leaves a margin" (a choice, outward) from "follows the line" (an error). On a drawn line,
    children's error on convex curves goes inward (Ratcliffe). Gate: the mean signed error on the line is within
-   0.2 × half-band of zero unless a margin is set, and inward on circles below Elementary school **[E]**. Cost: small.
-3. **Human floor.** From Master paper artist (0.90) down, hand error should not fall below about 0.15 mm RMS. Only
-   God-like (1.00) may be superhuman. Cost: small (tables). The 0.17 mm figure is for an unsupported hand holding a
+   0.2 × half-band of zero unless a margin is set, and inward on circles below Kindergarten + (ladder 0.375, the
+   same research index 0.5 as before: the children aged 7-8 in the studies) **[E]**. Cost: small.
+3. **Human floor.** From Master paper artist (0.75) down, hand error should not fall below about 0.15 mm RMS. Only
+   God-like (1) goes below it: the hand error ramps to none between 0.75 and 1 (`beyondHumanScale`). Cost: small
+   (tables). The 0.17 mm figure is for an unsupported hand holding a
    tool still in the air (3D RMS; per-axis tremor 76-101 µm). A hand braced on the table while cutting can do better,
    so treat 0.15 mm as a conservative floor for the look, not a measured limit for paper cutting **[E]**.
 4. **Roll-over and mirror image.** For stock of 0.25 mm and up, a rounded roll-over of about 0.4 × thickness on
    one face and a slightly raised fracture rim on the other, constant along a stroke and flipping when the cutter
    reverses direction; the offcut gets the mirror image. A "loose or dull scissors" knob adds sparse single-fibre
-   whiskers of 0.2-0.4 mm (longer, up to about 1 mm, is **[E]**) and a wider crush band. Keep the grain ratio at
-   1.00. Cost: small (meta plus shader).
+   whiskers of 0.2-0.4 mm (longer, up to about 1 mm, is **[E]**) and a wider crush band. The roll-over is the same
+   in every direction (the board test); the grain touches only the fine fuzz (decision below). Cost: small (meta
+   plus shader).
 5. **Gross events scale** as size^(1−α) (section 1). Cost: part of the scale work.
+
+**Decision 18 Dec: every tool responds to the grain, by very different amounts.** The contact design (section 5.2,
+design notes, not in repo) applies one shared `grainFactor` to every tool (along 1 − 0.6 × anisotropy, across 1.15,
+so 2.9× on newsprint and wrapping), including scissors drift and the burned char width. Earlier versions of this
+document kept scissors and burning at exactly 1.00. Both were half right. The grain belongs to the paper, so it shows
+wherever the paper itself gives way: tears, fold cracks, fibre fuzz. It does not steer the hand, so hand drift,
+wobble and gross mistakes are the same in every direction. This fits the user's report that wrapping paper is much
+easier to cut along the grain: along it the thin, oriented sheet parts just ahead of the blades and the cut glides;
+across it every fibre has to be sheared, and any split ahead of the blades veers off towards the grain **[E]**.
+R below is the across ÷ along ratio at anisotropy 1 (newsprint, wrapping). Other papers use
+1 + (R − 1) × anisotropy × |sin(edge − grain)|, so a paper with no grain (foil) is exactly 1 in every direction.
+Tears are the exception: they use the per-paper r of table 2.2 and the gates of section 2.4.
+
+| Tool | What the grain changes | R at anisotropy 1 | Basis |
+|---|---|---|---|
+| Tearing | path (Wulff rule with the per-paper r of table 2.2), wander, exponent, fringe, damage band | strong: wander SD about 2 (at least 1.5); deflection up to about 35° at r 2; ΔH 0.08; fringe × 1.5; process zone 1.7-2.5× longer for cracks along the grain | [S] Takei, Menezes-Sobrinho, Coffin; R and r **[E]** (section 2) |
+| Folding | crack length on coated stock, fold-line roughness, stiffness, spring-back | strong: cracks along at least 60 % of a fold across the grain, at most 30 % along it (uncoated at most 5 %); roughness about 1.5; bending stiffness 2-2.3; reopening gap about 1.2 | [S] Pál, Wahlström; `references/05` notes; gates, roughness and gap **[E]** (gap direction unconfirmed: check on photos) |
+| Scissors, pinking, deckle | fine band only (chatter steps, fibre whiskers, fuzz); small tear-ahead events (tags, hangnails, jogs) on thin oriented paper, shaped by the tear rule | weak: hand drift, wobble and gross mistakes 1.0; fine band 1.2 (1.1-1.3); tear-ahead events 1.5 on papers of anisotropy 0.8 and up, more often with a dull or loose blade | board test about 1.0 [S, one clearance]; the rest **[E]** |
+| Knife | fibre pull-out and fuzz; drag tears from a dull blade, shaped by the tear rule | weak: hand drift 1.0; fine band 1.15 (1.1-1.2) | **[E]** |
+| Burning | front speed and scorch width: a front running along the grain (an edge across it) is a little faster; holes slightly oval along the grain | slight: 1.1 (1.05-1.2); hole aspect at most 1.2; exponents unchanged | no paper data **[E]**; `references/04` holes "round to oval" |
+| Laser | kerf and char band; fuzz on the cut face | negligible: 1.0; fuzz at most 1.05 | no contact **[E]** |
+| Die cut | a shear with no hand | negligible: 1.0; whisker fuzz at most 1.1 on thin oriented paper | board test [S]; fuzz **[E]** |
+
+- **Skill never removes the grain.** It scales the hand. At God-like the grain's physical effects are × 0.75
+  (`beyondPhysicsScale`), never 0, so in a tear the grain belongs to the physics part, not the hand part.
+- **Materials** (blade sharpness and gap) sets how often scissors and knife tear ahead, so how much grain a cut edge
+  shows. It never changes the paper's anisotropy.
+- **Gate split.** The across/along wander gate (at least 1.5 on wrapping and newsprint) applies to tears only.
+  Scissors and knife: gross wander 0.9-1.1 on every paper (mean of at least 10 seeds), fine band below 3 mm
+  1.1-1.3 on wrapping and newsprint. Foil: 1.0 for every tool.
 
 ### Illustration ideas (scissors)
 
 1. **Shearing cross-section.** Two blades closing on a 0.45 mm board: roll-over 0.18 mm (0.4 t), separation at
    0.68-0.73 of the thickness, mirror-image halves. A toggle for a loose clearance shows single-fibre whiskers of
    0.2-0.4 mm.
-2. **Hand bands by age.** One wavy line cut at ages 5, 6, 7-8 and adult, with 6, 3, 1 and about 0.2 visible
-   mistakes, on a 200 mm line.
-3. **Inside vs outside.** A circle cut by a 5-year-old (inside the line) next to Gluesday's margin choice (outside).
+2. **Hand bands by study group.** One wavy line as cut by the study's children aged 5, 6 and 7-8 and by adults,
+   with 6, 3, 1 and about 0.2 visible mistakes, on a 200 mm line.
+3. **Inside vs outside.** A circle as the young children in the study cut it (inside the line) next to Gluesday's
+   margin choice (outside).
 
 ---
 
@@ -573,20 +630,20 @@ autocorrelation peak above 0.15 at lags of 5-500 mm; identical fringe at 300 and
 
 ### 5.2 What Gluesday does today [M]
 
-| Measure | Skill 0 | 0.5 | 1 |
+| Measure | Research 0 (Daycare) | 0.5 (Kindergarten +) | 1 (Master paper artist) |
 |---|---|---|---|
 | SD along a straight edge (mm) | 0.234 | 0.100 | 0.009 |
 | Concave corners with an overcut, mean length | 100 %, 1.14 mm | 61 %, 0.96 mm | 13 %, 0.30 mm |
 
 The knife is 5-6× more precise than the freehand knife bands (±3 / ±1 / ±0.25-0.5 mm), and below the human floor at
-skill 1.
+research 1 (Master paper artist), where only God-like should be.
 
 ### 5.3 Gap and recommended change
 
 1. **Decide what the knife means.** If it is ruler-guided on straight runs, the current SD is plausible there. On
    curves it should follow the freehand bands. Make that explicit per segment (straight vs curved). Cost: small to
    medium.
-2. **Human floor** as for scissors (at least 0.15 mm RMS below God-like).
+2. **Human floor** as for scissors (at least 0.15 mm RMS up to Master paper artist, 0.75; only God-like goes below).
 3. **Overcuts** stay at concave corners only, 0.3-2 mm (contactdesign). Their length in mm should not scale with the
    piece.
 4. **Minimum features** from table 1.3.
@@ -594,7 +651,7 @@ skill 1.
 ### Illustration ideas (knife)
 
 1. **Ruler vs freehand.** The same letter cut with a ruler (SD about 0.01 mm on straights) and freehand (±1 mm at
-   Elementary school), with overcuts of 0.3-2 mm at the concave corners.
+   Kindergarten +, ladder 0.375, research 0.5), with overcuts of 0.3-2 mm at the concave corners.
 2. **Tunnel test.** The Higashi tunnels (1, 5, 9, 13, 17 mm) with error rates for a novice and an expert.
 
 ---
@@ -631,7 +688,7 @@ skill 1.
 
 ### 6.2 What Gluesday does today [M]
 
-| Measure | Skill 0 | 0.5 | 1 |
+| Measure | Research 0 (Daycare) | 0.5 (Kindergarten +) | 1 (Master paper artist) |
 |---|---|---|---|
 | SD (mm) | 1.92 | 0.77 | 0.30 |
 | Bias (into the paper) | −2.9 mm | −1.4 mm | −0.7 mm |
@@ -652,7 +709,10 @@ skill 1.
    more light through.
 4. **Speed by thickness** for any burn animation: 0.5-0.64 mm/s for copy paper, about 1/3 of that for card, about
    15× faster for tissue (lens paper 9 mm/s, no airflow).
-5. **Grain**: no data. Keep the burned edge isotropic (ratio 1.00).
+5. **Grain**: no burning data. Decision 18 Dec (section 4.3): a slight response only. A front running along the
+   grain (on an edge across it) moves about 1.1× faster (1.05-1.2) and leaves a scorch band about 1.1× wider; burn
+   holes are slightly oval along the grain (aspect at most 1.2); the exponents and r_c stay the same in every
+   direction **[E]**. Not the contact design's char width × 1/`grainFactor` (2.5× on newsprint).
 
 **Gates.** ζ(0.2 mm to r_c) 0.8-0.9; ζ(r_c to 50 mm) 0.45-0.6; char height step 0.4-0.5 × thickness.
 
@@ -704,7 +764,8 @@ skill 1.
 1. **A small reopening gap.** Lifting the free end by sin(36°) × flap length (about 12 mm for a 20 mm flap) overreaches:
    Farain's angle was measured 3 s after release with nothing pressing. A flap glued, held or pressed by a hand
    stays lower. Default to a small gap at the hinge of 0.2-1 mm plus a contact shadow **[E]**, with a "freshly
-   folded, not pressed" option that opens more. Better crafters press harder (smaller gap), never to zero.
+   folded, not pressed" option that opens more. Better crafters press harder (smaller gap), never to zero. A fold
+   across the grain opens about 1.2× as far as one along it **[E]** (decision 18 Dec, section 4.3; check on photos).
 2. **Fold cracks on coated stock** (magazine, glossy-photo, matte-photo, glitter, foil, cardstock): a hairline of
    core colour on the outside of the fold. Fold line across the grain: continuous over most of the length. Along the
    grain: sparse dashes. More with grammage and with the fold angle. Uncoated papers: almost none. Copies of a piece
@@ -949,11 +1010,11 @@ Effort: S = under a day, M = 1-3 days, L = 3-5 days. "Owner" is the code area or
 
 | # | Change | Owner | Gate | Effort |
 |---|---|---|---|---|
-| 1 | Grain changes tear direction (Wulff rule with history, sawtooth at pull boundaries), H by direction, fringe by direction; per-paper r and ΔH | `cut/torn.ts`, `cut/context.ts`, `model/papers.ts`; contactdesign REQ 2 | Across/along SD (1-30 mm) at least 1.5 for wrapping and newspaper (target about 2), 1.15-1.4 printer, 1.0-1.1 coated **[E]**; 45° tears on newspaper deflect 25-35° towards the grain in 7-30 mm teeth (implementation check; r is [E]); ζ across − along 0.06-0.10 on newspaper [S] | M |
+| 1 | Grain changes tear direction (Wulff rule with history, sawtooth at pull boundaries), H by direction, fringe by direction; per-paper r and ΔH. Other tools get the smaller per-tool ratios of the 18 Dec decision (section 4.3), with no grain on hand drift and exactly 1 for a paper with no grain | `cut/torn.ts`, `cut/context.ts`, `model/papers.ts`; contactdesign REQ 2 | Across/along SD (1-30 mm) at least 1.5 for wrapping and newspaper (target about 2), 1.15-1.4 printer, 1.0-1.1 coated **[E]**; 45° tears on newspaper deflect 25-35° towards the grain in 7-30 mm teeth (implementation check; r is [E]); ζ across − along 0.06-0.10 on newspaper [S] | M |
 | 2 | Scale model: gross band size^α (α 0.6), event count size^(1−α), fine band fixed in mm, keep-rank add and remove, re-cut threshold ±12-15 % with hysteresis | `cut/index.ts`, `cut/region.ts`, all tools; contactdesign REQ 3 | At least 70 % feature identity per doubling; gross amplitude size^α ±15 %; spectrum below 3 mm unchanged ±10 %; no rebuild inside the threshold | L |
 | 3 | Fine band set by paper, not skill; roughness continued down to 0.05 mm; jittered teeth | `cut/torn.ts`, piece shader | ζ(0.1-1 mm) 0.6-0.75 at every skill; no line or cliff in the spectrum between 0.05 and 1 mm | M |
 | 4 | No repetition and no zoom dependence: fibre placement in paper mm, no 256-texel tile, longer pinking sequence | piece shader, `cut/decorative.ts` (pinking lives there; there is no `pinking.ts`) | No autocorrelation peak above 0.15 at lags 5-500 mm; same fibres at 300 and 600 dpi | M |
-| 5 | Re-key the skill tables to the ladder by population; fix the scissors slit rate; separate margin from line error; human floor below God-like | `cut/scissors.ts`, `cut/region.ts`, `cut/knife.ts` | Slits within ±30 % of the table; line error mean within 0.2 × half-band; RMS at least 0.15 mm at Master paper artist | S |
+| 5 | Re-key the skill tables to the ladder by research index (`ladderToResearch` in `model/skill.ts`); fix the scissors slit rate; separate margin from line error; human floor below God-like | `cut/scissors.ts`, `cut/region.ts`, `cut/knife.ts` | Slits within ±30 % of the table; line error mean within 0.2 × half-band; RMS at least 0.15 mm at Master paper artist | S |
 | 6 | Burned edge: two-regime spectrum with r_c 5-8 mm (copy) to 11 mm (tissue), lobes by burn depth, char height step, speed ∝ 1/thickness | `cut/burned.ts`, piece shader | ζ(0.2 mm to r_c) 0.8-0.9; ζ above r_c 0.45-0.6; char step 0.4-0.5 t | M |
 | 7 | One-sided tear lip per pull, width tied to the damage band, by skill and grain | `cut/torn.ts` meta, piece shader | Lip on one face for at least 80 % of each pull's length; switches only at pull boundaries [E]; width positively correlated with convex outline curvature (r ≥ 0.3 [E]) and near zero in notches, as in the `references/03` ground-truth photos; needs the photo test first | M |
 | 8 | Fat-tailed jumps below 2-3 mm, small overhangs allowed; one power law above 3 mm (remove the 7-8 mm bump) | `cut/torn.ts` | ζ₄/(2ζ₂) 0.88-0.94 below 2-3 mm, 0.97-1.03 above (mean of at least 10 seeds); no bump at the rough/wander join | S-M |

@@ -17,12 +17,14 @@ Snapshot: 18 Dec 2026. Rows marked *draft* come from designs that are still runn
 | Mark-Q | mark design: editing modes and peel marks (design notes, not in repo) |
 | Hist- | history design: saved undo history and crash restore (design notes, not in repo) |
 | Desk-Q | workspace design: scraps on the desk (design notes, not in repo) |
-| Glitter-Q, Sticker-Q | glitter and sticker designs (design notes, not in repo; *draft*) |
+| S, G-Q, S-Q | glitter and sticker design: S = shared by both, G-Q = glitter, S-Q = stickers (design notes, not in repo) |
+| Paper-Q | paper design: lights, room and paper surface (design notes, not in repo); numbered in the order of its question list |
 | Capture-L, Capture-Q | capture design: L = decisions taken, Q = open questions (design notes, not in repo) |
 | Render- | render defaults design: B = new defaults, D = the Render switch (design notes, not in repo) |
 | Scissors- | realistic-cutting job context (design notes, not in repo; *draft*) |
 | Plan-D | build order decisions (design notes, not in repo) |
 | Req-OD | "Open decisions" in [REQUIREMENTS.md](REQUIREMENTS.md#open-decisions) |
+| CUT- | a requirement row in [REQUIREMENTS.md](REQUIREMENTS.md) that raised the question |
 | Mech-Q | [references/research/PAPER_MECHANICS.md](../references/research/PAPER_MECHANICS.md) §13 |
 | Real-Q | [references/research/RENDER_REALISM.md](../references/research/RENDER_REALISM.md) §8 |
 | Rend-Q | [references/research/RENDERING.md](../references/research/RENDERING.md), "Open questions for the user" |
@@ -55,6 +57,7 @@ Snapshot: 18 Dec 2026. Rows marked *draft* come from designs that are still runn
 | Rend-Q3, Mech-Q1 | Torn edges: should the white torn band sometimes flip to the back, as real tears do, or always show? | Always on the front, with its width wandering along the edge (the classic collage look). | Readable; no source says which face gets it or how often it flips. Photo-5 would settle it. |
 | Mech-Q3 | How smooth is the large-scale wander of a hand-guided tear? | Today's wander (roughness exponent 0.85) stays. | All measured data come from machine tears. |
 | Mech-Q7 | How much do mistakes grow on bigger cut-outs? | With size to the power 0.6 (a hypothesis; anything from 0.35 to 0.8 is possible). | Test: one person cuts the same shape at 25, 50 and 100 mm (see Photos). |
+| CUT-126 | Does every tool respond to paper grain? | Yes, by different amounts: tearing and folding strongly, scissors, knife and burning weakly, laser and die cut hardly. | Real paper tears and folds along its grain far more than it cuts; research is setting the numbers. |
 | Scissors-1 *draft* | Holes cut with scissors | With enough skill scissors cut holes (pierce inside, cut out to the line, a tiny entry nick); the smallest hole shrinks with skill. Low levels fill small holes or cut in from the edge with a slit. | Your request; these are the real techniques. |
 | Scissors-2 *draft* | Are tools comparable at the same level? | One shared precision curve for every tool, with a small, documented difficulty factor per tool (a tear is a bit less precise than a knife). | You asked for comparable tools. |
 | Scissors-3 *draft* | A small child with a craft knife | Clumsy by estimate: wobbly stop-start strokes, stabs, overcuts past corners, cuts that don't meet and get torn free. Marked as an estimate. | No study measures knives in small hands. |
@@ -83,7 +86,7 @@ Snapshot: 18 Dec 2026. Rows marked *draft* come from designs that are still runn
 
 | ID | Question | Default we build | Why |
 |---|---|---|---|
-| Print-B1 | A "Materials" channel in the skill mixer (paper, print, glue and blade quality)? | Yes: a seventh channel after Tidiness. It follows the master and can be trimmed. | You asked skill to set material quality; a channel lets a pro cutter use cheap paper. |
+| Print-B1 | A "Materials" channel in the skill mixer (how even the paper is, print quality, glue and blade quality)? | Yes: a seventh channel after Tidiness. It follows the master and can be trimmed. | You asked skill to set material quality; a channel lets a pro cutter use cheap paper. |
 | Mark-Q15 | A separate "Peeling" fader (how carefully stuck pieces are lifted)? | No. Tidiness sets peel care (build order). | Fewer faders are easier. |
 | Contact-O3 | Detail level (how small a notch the maker bothers to cut): its own fader or part of Cutting? | Part of Cutting. A separate "Detail" fader is a small addition if wanted. | Fewer faders. |
 | Contact-O4 | How the channels combine with the master | Each channel is a trim added to the master: a knob stays where you drop it, and every channel can reach both ends. | Predictable, like a mixing desk. |
@@ -103,7 +106,9 @@ Snapshot: 18 Dec 2026. Rows marked *draft* come from designs that are still runn
 | Req-OD2 | Kids' pencil guide lines inside the cut: only in the Kindergarten style, or whenever skill is low? | Whenever a piece's skill is below Weekend crafter, in any style. | Skill drives the look, not the style. |
 | Render-B1 | Cut & Glue pictures: plain printer paper or matte photo paper? | Plain printer paper with an inkjet print. Matte photo paper is a one-line switch if pictures look flat. | The basic home activity; measured just as sharp as unprinted paper. |
 | Contact-O25 | Make the default tissue colours lighter? | No change. Colours mean "one sheet on white"; stacked sheets get darker. | Matches how real tissue behaves. |
+| Paper-Q4 | Should thin office, magazine and wrapping paper let light through, so a dark card shows faintly through them? | Not yet: they stay opaque. Tissue, vellum, newspaper and parchment do let light through. Letting the others through is one number to lower if speed allows. | Physically right (about 9 levels darker over black), but each see-through piece costs an extra drawing pass. |
 | Contact-O29 | A control for a piece's grain direction | None now; grain comes from the sheet. The per-piece field exists for later. | Keeps the panel simple. |
+| Paper-Q9 | Which way does each piece's grain run? | All pieces of a layer share one grain, 0° or 90° (picked per layer), with a tiny wobble per piece. Printed pictures follow their layer, not the picture's upright. | Pieces of one layer come from one sheet. |
 | Print-A12 | Do flat margins print as bare paper? | Yes, in printed modes. The White chip is disabled on non-white paper. | Home printers have no white ink. |
 | Print-A15 | Some app paper whites differ from real ones (newsprint should be yellower; glossy photo is whiter than any real paper) | Reported to the paper owner; the colour feature changes no paper colour. | Keeps one owner for paper colours. |
 | Print-A17 | How readily weak print areas get a warning hatch | Ratio 0.5: newsprint hatches widely, office inkjet and glossy almost never. | Warn only where it matters. |
@@ -124,38 +129,49 @@ Snapshot: 18 Dec 2026. Rows marked *draft* come from designs that are still runn
 | Contact-O16 | Faint dry show-through of what lies under thin paper | Yes, without drawing the lower piece's edge as a line. | Real thin paper shows a hint of what's below. |
 | Contact-O19 | How much more shows through thin paper while the glue is wet? | At least twice the dry amount. A photo would set an absolute target (see Photos). | The old absolute target was out of reach for printer paper. |
 | Contact-O23 | Low-skill makers: too little glue or too much? | 35 % use too little (a seeded trait per card); the rest use too much. | Both happen with real beginners. |
-| Glitter-Q1 *draft* | Glitter tool key | J (G is glue). | Free and close by. |
-| Glitter-Q2 *draft* | Does glue painted for glitter dry before you pour? | It stays open until glittered. | Glue layers have no clock yet. |
-| Glitter-Q3 *draft* | Does one Blow move all loose glitter on the card? | Yes, as one undo step. | That is what a breath does. |
-| Glitter-Q4 *draft* | How much glitter collects in the lee of raised pieces? | Estimated strengths, kept tunable. | No real photo of a seam yet (see Photos). |
-| Glitter-Q5 *draft* | Glitter defaults | Gold, Fine, Amount 2, width 10 mm, normal blow, towards the top; the last values are remembered for the session. | A pleasant first pour. |
-| Glitter-Q6 *draft* | Which papers hold glitter more? | Fibrous ones: torn-edge fringes ×4, tissue ×1.5, watercolour ×1.3, cardboard ×1.2; foil, vellum and glossy ×0.8. | Fibres trap flakes. |
-| Glitter-Q7 *draft* | Offer "Pour and blow again?" when the pieces under the glitter change? | Yes, a quiet chip in the panel; never automatic. | Never redo your glitter without asking. |
-| Glitter-Q8 *draft* | Glitter on the desk in exports | Off; follows "Scraps in the picture". | Same rule as other scraps. |
-| Glitter-Q9 *draft* | A star filter for glints | Not now; later a camera option. | Keep glitter honest first. |
-| Glitter-Q10 *draft* | A hard blow lifting flakes of skinned glue | On. | Real hard puffs do this. |
-| Glitter-Q11 *draft* | Should Daycare sometimes blow towards you (down the screen)? | No; aim error and steep puffs are enough mess. | Avoids glitter flying at the viewer. |
-| Glitter-Q12 *draft* | Breaths per Blow | 2-4 on an A6 card, at most 6 on any card. | One breath per 40 mm row. |
-| Glitter-Q13 *draft* | How dark the photographer's reflection is in glitter and stickers | One shared value (0.93 strength) for both; the Render tab owns it. | One room, one look. |
-| Glitter-Q14 *draft* | Blow only one glitter layer | Not now; later "Blow only this glitter" in the layer's context menu. | Keeps the tool simple. |
-| Glitter-Q15 *draft* | A saved glitter no longer matches its pieces | Keep the saved glitter and mark the step "needs Pour and blow again"; never re-simulate silently. | Your glitter never changes by itself. |
-| Sticker-Q1 *draft* | What "Make it a sticker" makes | Vinyl: the white-bordered glossy sticker. | What people picture. |
-| Sticker-Q2 *draft* | Border | 1.5 mm white; 2.5 % of the smaller side for small stickers, at least 0.6 mm. | Looks like real die-cut stickers. |
-| Sticker-Q3 *draft* | Lettering as stickers | Each letter its own sticker (alphabet stickers); one outline round the whole word is later. | Matches real letter stickers. |
-| Sticker-Q4 *draft* | Misalignment in Dry fit | None: moves are exact while dry-fitting; a small error (up to ±8°, ±4 mm) comes when the sticker is laid. | You place it; the hand slips when sticking. |
-| Sticker-Q7 *draft* | A full sticker sheet on the desk | No: a sheet piece with one gap. | Less clutter. |
-| Sticker-Q8 *draft* | What the bare backing gap looks like | Plain backing with a faint silicone sheen (estimate). | No reference shows one. |
-| Sticker-Q9 *draft* | White under the print on clear stickers | Off (pure filter); later a "White under the print" toggle. | Simplest correct look. |
-| Sticker-Q10 *draft* | Puffy sticker look | Glossy gel dome; a matte foam variant later. | The common puffy sticker. |
-| Sticker-Q11 *draft* | Peeling a sticker that has another sticker on it | Only the moved sticker peels; the ones above stay. | Same rule as glued pieces. |
-| Sticker-Q12 *draft* | Fingerprints on glossy stickers | Yes, fewer with more Tidiness. | Real gloss shows fingerprints. |
-| Sticker-Q13 *draft* | Removable stickers lifting at the edge | No effect when laying; only on removal. | No photo to calibrate it. |
-| Sticker-Q14 *draft* | Stretched vinyl | Warped around the start corner, by estimate. | No photo. |
-| Sticker-Q15 *draft* | Laser-cutting vinyl | Allowed (no gating), with a melted edge and a short note. | Real vinyl should never go in a laser (harmful fumes); the note says so. |
-| Sticker-Q16 *draft* | Ripping a vinyl sticker off card | Keep the mark design's card tear, with patchy fibre tear. | Revisit with a real photo (see Photos). |
-| Sticker-Q17 *draft* | Default foil colour | Gold; silver through the tint. | Like real seals. |
-| Sticker-Q19 *draft* | Random tilt for Add → Sticker… | Skipped; only the small laying error applies. | One source of misalignment is enough. |
-| Sticker-Q20 *draft* | When a puffy sticker floats over a step | Steps under 0.8 mm don't lift it. | Thick foam bridges small steps. |
+| S1 | How dark the photographer's reflection is in glitter, foil and glossy stickers | One shared value (0.93 strength) for glitter, foil, glossy vinyl, clear film and puffy gel, in one shared default room that the Render tab owns. | One room, one look; without the dark reflection foil looks flat. |
+| S2 | Until that shared room exists, how are the glitter and sticker looks checked? | The four look checks that need the room count as expected failures; nothing is tuned against a stand-in room. | Tuning to a stand-in would have to be redone. |
+| S3 | Does glitter under a later piece or sticker show through as bumps? | Yes: glitter heaps and seam lines are passed to the contact shading as a 1 mm height map. | Real paper laid over glitter shows ridges. |
+| S4 | Who looks after blown-off glitter and sticker backing on the desk? | The desk: glitter hands over its blown-off flakes (up to 400 per colour) when the step is done, and a laid sticker leaves its backing as one desk scrap. Tidy up keeps 30 % of the glitter; "Scraps in the picture" (off) decides exports. | One owner for everything on the desk (see Desk-Q3, Desk-Q6). |
+| S5 | Order of the sticker and glitter parts in files both of them change | The sticker part first, then the glitter part; each part has one owner. | No two jobs edit the same lines. |
+| G-Q1 | Glitter tool key | J (G is glue); B blows while the tool is active. | Free and close by. |
+| G-Q2 | Does glue painted for glitter dry before you pour? | No, it stays open until glittered. A glue clock comes later. | Glue layers have no clock yet. |
+| G-Q3 | Does one Blow move all loose glitter on the card? | Yes, from every glitter layer, as one undo step called "Blow". | That is what a breath does. |
+| G-Q4 | How much glitter collects on the sheltered side of raised pieces? | An estimate: at most half of the line on the side facing the blow, broken into clumps and gaps. Tuned again once a real photo exists. | No real photo of a seam yet (see Photos). |
+| G-Q5 | Glitter defaults | Gold, Fine, Amount 2, width 10 mm, normal blow, towards the top, letters 15 mm high; the last values are remembered for this session. | A pleasant first pour. |
+| G-Q6 | Which papers hold glitter more? | Fibrous ones: torn-edge fringes ×4 (also felt or cotton-wool papers, if added), tissue ×1.5, watercolour ×1.3, cardboard ×1.2; foil, vellum and glossy ×0.8. | Fibres trap flakes. |
+| G-Q7 | Offer "Pour and blow again?" when the pieces under the glitter change? | Yes, a quiet chip in the panel, only when the pieces' outlines really change (a style switch alone never shows it); never automatic. | Never redo your glitter without asking. |
+| G-Q8 | Glitter on the desk in exports | Off; the desk's "Scraps in the picture" decides. | Same rule as other scraps. |
+| G-Q9 | A star filter for glints | Not now; later an option in the camera settings. | Keep glitter honest first. |
+| G-Q10 | A hard blow lifting flakes of skinned glue | On. | Real hard puffs do this. |
+| G-Q11 | Should Daycare sometimes blow towards you (down the screen)? | No; aim error and steep breaths are enough mess. | Avoids glitter flying at the viewer. |
+| G-Q12 | Breaths per Blow | 2-4 sweeping breaths on an A6 card, at most 6 on any card. | One breath per 40 mm row, like a real blow. |
+| G-Q13 | Blow only one glitter layer | Not now; later "Blow only this glitter" in the layer's right-click menu, never in the tool panel. | Keeps the tool simple. |
+| G-Q14 | A saved glitter step no longer matches its pieces when replayed | Keep the saved glitter if it is there; otherwise mark the step "needs Pour and blow again". Never re-simulate silently. | Your glitter never changes by itself. |
+| G-Q15 | Deleting glue that holds glitter, in For keeps | The glitter goes with the glue in the same step, shaken off. | Glitter held by glue can't stay behind. |
+| G-Q16 | Glitter still stays on too much from Daycare to Weekend crafter: what is tuned first? | In this order: the wobble of each breath, how far the maker's aim strays, how much each puff covers, and last how strongly flakes cling. Judged on an A6 card and the largest card, over 8 seeds. | Those levels keep 2-3.5 times too much glitter today. |
+| G-Q17 | Draw fine glitter seen from far away with a faster shortcut? | Only if the shortcut gets ready fast enough in the first test (at most 250 ms); otherwise it is drawn flake by flake, up to a cap. | A slow start would stall the first use of the tool. |
+| S-Q1 | What "Make it a sticker" makes | Vinyl: the white-bordered glossy sticker. | What people picture. |
+| S-Q2 | Border | 1.5 mm white; 2.5 % of the smaller side for small stickers, at least 0.6 mm. | Looks like real die-cut stickers. |
+| S-Q3 | Lettering as stickers | Each letter its own sticker (alphabet stickers); one outline round the whole word is later. | Matches real letter stickers. |
+| S-Q4 | Misalignment in Dry fit | None: moves are exact while dry-fitting. A small error (up to ±8°, ±4 mm, softly capped) comes each time the sticker is laid, instead of the random tilt new pieces get. | You place it; the hand slips when sticking. |
+| S-Q5 | Removable stickers by default at low levels? | No: Permanent at every level; skill never changes your options. | No gating. |
+| S-Q6 | How sticker outlines are cut | Die cut (settled). Laser cut stays a free choice with the real laser look. | Real stickers are die cut. |
+| S-Q7 | A full sticker sheet on the desk | No: a sheet piece with one gap, 3-6 mm of backing round it. | Less clutter. |
+| S-Q8 | What the bare backing gap looks like | Plain backing with a faint silicone sheen (estimate). | No reference shows one. |
+| S-Q9 | White under the print on clear stickers | Off (a pure filter); later a "White under the print" toggle. | Simplest correct look. |
+| S-Q10 | Puffy sticker look | A glossy gel pillow, gently domed; a matte foam variant later. | The common puffy sticker. |
+| S-Q11 | Peeling a sticker that has another sticker on it | Only the moved sticker peels; the ones above stay. | Same rule as glued pieces. |
+| S-Q12 | Fingerprints on glossy stickers | Yes, fewer with more Tidiness. | Real gloss shows fingerprints. |
+| S-Q13 | Removable stickers lifting at the edge | No effect when laying; only on removal. | No photo to calibrate it (see Photos). |
+| S-Q14 | Stretched vinyl | Warped around the corner where laying started, by estimate. | No photo (see Photos). |
+| S-Q15 | Laser-cutting vinyl | Allowed (no gating), with a melted edge and a short note. | Real vinyl should never go in a laser (harmful fumes); the note says so. |
+| S-Q16 | Ripping a vinyl sticker off card | Keep the mark design's card tear; the torn fibres are patchy (35-70 % cover), densest where the peel started. | Revisit with a real photo (see Photos). |
+| S-Q17 | Default foil colour | Gold; silver through the tint. | Like real seals. |
+| S-Q18 | Random tilt for Add → Sticker… | Skipped; only the small laying error applies. | One source of misalignment is enough. |
+| S-Q19 | When a puffy sticker floats over a step | Steps under 0.8 mm don't lift it. | Thick foam bridges small steps. |
+| S-Q20 | What the picture generator is asked for in Add → Sticker… | Your subject plus "flat illustration, bold outline"; the words "sticker", "die-cut" and "transparent" are removed. The app adds the white border itself. | The app adds the border, so the picture must not bring its own. |
+| S-Q21 | Show the back and the sticky band where a corner curls past upright? | On; in practice only at Daycare. | A corner rolled that far shows its underside. |
 
 ## Colour
 
@@ -180,6 +196,11 @@ Snapshot: 18 Dec 2026. Rows marked *draft* come from designs that are still runn
 | Render-D2 | Should the Render switch be remembered between sessions? | No: every start shows the render. Remembering it is a one-line change. | Good defaults on every start. |
 | Render-D5 | Switch name and shortcut | Label "Render", menu item "Render view", key R. The "Digital render" camera chip keeps its name. | Your word; R was free. |
 | Req-OD1 | Light falloff vs "very subtle" unevenness | Falloff follows each lamp's physics, capped per kind (candle 50 %, lamp and fire 25 %, window 15 %): a candle darkens the far side a lot, a window barely. The 12 % "subtle" cap covers only the Unevenness setting. | A real night-lamp photo shows 43 % falloff; a few % looks flat. |
+| Paper-Q1 | How warm does white paper look on new cards? | 2.5D Paper Diorama, Victorian Scraps and Burnt & Rustic start at "Christmas warm" (white paper reads slightly cream); the other styles start at "Neutral". The Warmth chips change it. | Christmas cards are usually seen in warm lamp light. |
+| Paper-Q5 | Does picking a lighting preset change the camera? | No: a preset sets lights, room and mood only; camera and table stay as they are. | Picking a light shouldn't swap your camera look. |
+| Paper-Q6 | After a style switch, what happens to a scene you set by hand? | Each section you changed (lights, room, mood, camera, paper) is kept; untouched sections follow the new style. | Your choices survive; the rest stays matched to the style. |
+| Paper-Q7 | The photographer (you, holding the camera): darkens the near edge by 2-3.5 % and shows as a dark shape in glossy reflections. On by default? | On in the photo presets except Studio; off in Studio, Scanner lamp and the working view (Render off). How dark it is in glitter and stickers is S1. | Someone always stands over a card to photograph it. |
+| Paper-Q8 | Colour of tree lights reflected in foil and glitter | Multicolour in the "Christmas evening" preset; warm white in every other preset. | Multicolour reads as Christmas; warm white is calmer elsewhere. |
 | Capture-L1 | "vet" in your capture list | Read as CRT: the card shown on an old TV or monitor and photographed (scan lines, glowing dots, curved glass). | Best fit; VCR is covered by VHS. |
 | Capture-L2 | Framing of VHS, CRT and 90s computer art | Keep the card's shape; "Whole frame" (4:3, card in the middle) is a chip. | Your card stays the picture. |
 | Capture-L3 | White balance | "Keep my mood" (the mood's warmth wins); "Like the real device" and "Set by hand" are the alternatives. | Warm scenes should stay warm. |
@@ -336,7 +357,7 @@ No openly licensed reference covers these, so a few of your own phone photos wou
 | Contact-O8 | Tissue and printer paper glued over watercolour paper, lit from a low side angle. | Decides whether fine paper texture shows through a glued sheet. |
 | Contact-O19 | Printer paper glued over a print with plenty of white glue, photographed while still wet. | Gives an absolute target for wet show-through. |
 | Desk-Q13 | Glue-stick smears on a cutting mat, wet and dry. | The mat's glue look is an estimate. |
-| Glitter-Q4 | Glitter left along the edge of a raised piece after blowing. | The strength of these glitter lines is an estimate. |
-| Sticker-Q13, Sticker-Q14, Sticker-Q16 | A removable sticker with a lifting edge; a stretched vinyl sticker; a vinyl sticker ripped off card. | No openly licensed photo shows these. |
+| G-Q4 | Plain card, a line of glue, glitter poured and blown: the glitter left along the edge of a raised piece. | The strength of these glitter lines is an estimate, and is tuned only after a real photo. |
+| S-Q13, S-Q14, S-Q16 | A removable sticker with a lifting edge; a stretched vinyl sticker; a vinyl sticker ripped off card. | No openly licensed photo shows these. |
 | Mech-Q7 | The same simple shape cut by one person at 25, 50 and 100 mm. | Tests how mistakes grow with size. |
 | REF-23 | Close-ups of glossy photo paper and glossy magazine paper; if you have a video player and an old tape, a paused frame on a TV. | No openly licensed close-ups or real tape frames exist in the set. |

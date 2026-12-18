@@ -54,9 +54,9 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
 | DOC | 38 | 18 | 2 | 146 | 1 | 0 | 0 | 1 | 206 | 27 | 179 |
 | UI | 13 | 5 | 5 | 42 | 0 | 0 | 7 | 2 | 74 | 10 | 64 |
-| REF | 21 | 0 | 14 | 4 | 0 | 1 | 8 | 0 | 48 | 12 | 36 |
+| REF | 35 | 0 | 0 | 4 | 0 | 1 | 8 | 0 | 48 | 12 | 36 |
 | NFR | 48 | 12 | 5 | 39 | 3 | 1 | 29 | 4 | 141 | 15 | 126 |
-| **Total** | **249** | **111** | **114** | **444** | **80** | **2** | **47** | **25** | **1072** | **171** | **901** |
+| **Total** | **263** | **111** | **100** | **444** | **80** | **2** | **47** | **25** | **1072** | **171** | **901** |
 
 ### Gaps (Not started)
 
@@ -7097,20 +7097,20 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Evidence: `references/research/RENDER_REALISM.md:3-5` (this file wins), §2 at line 95 (corrections to `RENDERING.md`).
 - Note: Replaces: `RENDERING.md` §5.3 diffuse/specular, §5.4 wet and show-through, §5.2 formation, §5.5 print constants, §6.2 light sizes, §6.3 ambient lobe, §8.2 noise.
 
-**REF-34 · Explainer site of the research** — *In progress* (owner: explainer site job) · user
+**REF-34 · Explainer site of the research** — *Met* (owner: none) · user
 
 - Make a site that explains the research findings and how the techniques work, so the user can learn about them.
 - Source: U025, 18 Dec. 'a Claude site': a web page or artifact made with Claude.
 - Check: An explainer site exists covering the cutting, tearing, paper and render research.
-- Evidence: `docs/explainer/index.html`, `site.js`, `site.css` and 13 ch-\*.js (untracked). Missing: Not finished, not committed, not published.
-- Note: `docs/explainer` currently holds `site.css`, `site.js` and the ch-\*.js chapters; no `index.html` was present when this was extracted.
+- Evidence: `docs/explainer/` (index.html, site.css, site.js and 14 ch-\*.js, committed); created as a private Claude artifact on 18 Dec ("Why paper looks real", 12 chapters, 54 figures, 50 interactive). Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
+- Note: Known leftovers, none blocking: sliders redraw at full quality while dragged, so a phone may stutter (QA-04); the controls come after each figure in page order and there is no skip link past a chapter (QA-15); a few comparisons still sit behind toggles; the paper-thickness numbers in the mixer readout are the page's own estimates until the Materials design gives real ones. Republish the artifact when the site changes.
 
-**REF-35 · Explainer has many illustrations** — *In progress* (owner: explainer site job) · user
+**REF-35 · Explainer has many illustrations** — *Met* (owner: none) · user
 
 - The explainer site has lots of illustrations.
 - Source: U025, 18 Dec.
 - Check: Most sections have a diagram or illustration.
-- Evidence: `docs/explainer/index.html`, `site.js`, `site.css` and 13 ch-\*.js (untracked). Missing: Not finished, not committed, not published.
+- Evidence: `docs/explainer/index.html`, `site.js`, `site.css` and 13 ch-\*.js (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
 **REF-36 · Explainer after research, no rush** — *Met* · user
 
@@ -7119,95 +7119,95 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Check: The site was started after the research reports were done.
 - Evidence: research committed in 6ec7084 before the explainer work began (`docs/explainer` is newer and untracked).
 
-**REF-37 · Explainer chapters** — *In progress* (owner: explainer site job) · deduced
+**REF-37 · Explainer chapters** — *Met* (owner: none) · deduced
 
 - The explainer site ('Why paper looks real') teaches how real paper tears, cuts, burns, peels, folds and catches light, and what makes a render read as a photo, in 12 chapters (Torn edges, Grain, Cutting by hand, Scissors and knives, Burning, Peeling, Folds and crumples, Light in paper, Ink, Shadows and lights, Looking real, In Gluesday) plus a ten-findings summary at the top and a sources band at the end.
 - Source: Deduced from U025 (18 Dec); explainer brief (design notes, not in repo); explainer site plan (design notes, not in repo); work log 7 §8: Concrete structure for the illustrated explainer the user asked for.
 - Check: Page has the 12 chapter anchors, the findings strip with links and the sources band.
-- Evidence: `docs/explainer/index.html:5` (title 'Why paper looks real'); `docs/explainer/ch-*.js`. Missing: Not finished.
+- Evidence: `docs/explainer/index.html:5` (title 'Why paper looks real'); `docs/explainer/ch-*.js`. Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 - Note: Owner: explainer job; it waits until the research is finished (no rush). An earlier plan had about 11 chapters; the site plan has 12.
 
-**REF-38 · Explainer claims from research only** — *In progress* (owner: explainer site job) · deduced
+**REF-38 · Explainer claims from research only** — *Met* (owner: none) · deduced
 
 - Every claim on the explainer site comes only from the project's verified research documents and research reports, with their numbers, citations and hedges: estimates are shown as estimates, Gluesday measurements are labelled 'Gluesday today' (never 'paper'), derived numbers say 'derived', and drawing-style values are never stated as numbers; no number, paper or result is invented.
 - Source: Deduced from U025 (18 Dec); explainer brief Sources and rules for claims; explainer site plan (tags); work log 7 §8; work log 8 §5; explainer brief (design notes, not in repo); mechresearch brief (research notes, not in repo): The user wants to learn what was actually found.
 - Check: Review: every number traced to a source section; estimate tags present.
-- Evidence: `docs/explainer/` (untracked). Missing: Not finished or verified.
+- Evidence: `docs/explainer/` (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 - Note: Also recorded as: "Explainer claims come only from the research documents and verified research notes, keep their hedges ([E], estimate, unconfirmed), cite sources per section as plain links, never copy or trace a paper's figure, and use the five ladder names." Replaces: explainer brief's 10-level ladder list.
 
-**REF-39 · Explainer sources and own figures** — *In progress* (owner: explainer site job) · deduced
+**REF-39 · Explainer sources and own figures** — *Met* (owner: none) · deduced
 
 - The explainer cites sources as plain DOI or arXiv links in a short 'Sources' line per chapter and a de-duplicated list at the end, summarises in its own words with no long quotes, and draws all figures itself, never copying or tracing a paper's figure.
 - Source: Deduced from U025 (18 Dec); explainer brief rules for claims; explainer site plan Sources band: Copyright and checkability.
 - Check: Footer states drawings are original; no copied figures.
-- Evidence: `docs/explainer/` (145 doi.org and 7 arXiv links). Missing: Not finished or verified.
+- Evidence: `docs/explainer/` (145 doi.org and 7 arXiv links). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
-**REF-40 · Explainer chapter structure** — *In progress* (owner: explainer site job) · deduced
+**REF-40 · Explainer chapter structure** — *Met* (owner: none) · deduced
 
 - Each explainer chapter opens with a heading that states its point, has 3-6 illustrations of which at least half are interactive (sliders, drag, toggles) showing a mechanism with its real numbers, and ends with a short concrete 'What changes in Gluesday' and a 'Sources' line.
 - Source: Deduced from U025 (18 Dec); explainer brief Design direction; explainer brief, design direction (design notes, not in repo): 'Lots of illustrations to help explain.'
 - Check: Per-chapter figure count and interactive share.
-- Evidence: `docs/explainer/` (untracked). Missing: Not finished or verified.
+- Evidence: `docs/explainer/` (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
-**REF-41 · Interactive tear hero** — *In progress* (owner: explainer site job) · deduced
+**REF-41 · Interactive tear hero** — *Met* (owner: none) · deduced
 
 - The explainer opens with an interactive hero that fills 35-55 % of the first screen: a sheet you tear by dragging, whose tear swings toward the grain by the research rule (e.g. a 45° pull runs 28-34° off course for r 2-3), with grain angle, paper and pull-length controls, forbidden directions shown, a white fibre lip on one half, a keyboard alternative and a pre-drawn tear at load.
 - Source: Deduced from U020 (18 Dec); U025 (18 Dec); explainer brief (hero); explainer site plan Hero: The hero is the mechanism working.
 - Check: Hero works by pointer and keyboard; readout reports the deflection.
-- Evidence: `docs/explainer/` (untracked). Missing: Not finished or verified.
+- Evidence: `docs/explainer/` (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
-**REF-42 · Explainer looks like paper** — *In progress* (owner: explainer site job) · deduced
+**REF-42 · Explainer looks like paper** — *Met* (owner: none) · deduced
 
 - The explainer looks like a well-made paper object: flat real-paper colour fields (white card, kraft, deep red, dark green), cut and torn edges drawn from the research's own rules, soft correct contact shadows and one light direction across all drawings; it avoids cream with a serif and rust and other listed clichés.
 - Source: Deduced from U025 (18 Dec); explainer brief Design direction and Leave out: The subject has its own world: paper on a desk.
 - Check: Design review against the rules list.
-- Evidence: `docs/explainer/` (untracked). Missing: Not finished or verified.
+- Evidence: `docs/explainer/` (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
-**REF-43 · Explainer page rules** — *In progress* (owner: explainer site job) · deduced
+**REF-43 · Explainer page rules** — *Met* (owner: none) · deduced
 
 - The explainer page meets the artifact page rules: a 2-4 word sentence-case title with a search description (no personal names, under 600 characters), works at 400 px and about 700 px without sideways scroll, reads well in light, dark and system themes, shows all text at load, has 44 px controls with visible focus, stops every animation under reduced motion with a still alternative, uses figures with captions stating their claim and aria labels, and isolates each chapter's script so one error cannot blank the page.
 - Source: Deduced from U025 (18 Dec); explainer brief Page rules; work log 7 §2 (artifact rules); explainer brief, page rules (design notes, not in repo): Hard rules of the artifact server and accessibility.
 - Check: Checks at 400/700 px in three themes; reduced-motion check; console free of errors.
-- Evidence: `docs/explainer/` (untracked). Missing: Not finished or verified.
+- Evidence: `docs/explainer/` (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 - Note: Also recorded as: "The explainer works at 400 px and about 700 px wide without sideways scrolling, reads well in light, dark and unset themes, turns every animation off under prefers-reduced-motion with a still alternative, and runs from file:// with classic scripts."
 
-**REF-44 · Explainer without console errors** — *In progress* (owner: explainer site job) · deduced
+**REF-44 · Explainer without console errors** — *Met* (owner: none) · deduced
 
 - The explainer site shows no console errors at 400, 720 and 1280 px in light, dark and unset themes.
 - Source: Deduced from work log 7 §8 (QA reviewer): Quality bar for the site.
 - Check: Playwright QA run log.
-- Evidence: `docs/explainer/` (untracked). Missing: Not finished or verified.
+- Evidence: `docs/explainer/` (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
-**REF-45 · Explainer source and publishing** — *In progress* (owner: explainer site job) · deduced
+**REF-45 · Explainer source and publishing** — *Met* (owner: none) · deduced
 
 - The explainer site source lives in the repo under `docs/explainer` (`index.html`, `site.css`, `site.js` and one script per chapter, classic scripts only so it works from a local file), loads nothing external except allowed fonts, and is published by the developer as a private Claude artifact; build work items never publish.
 - Source: Deduced from U025 (18 Dec); explainer brief Output; work log 7 §3 (explainer brief); work log 7 §7, §9; work log 8 §7 item 3: Reproducible site in the repo; publishing controlled by the developer.
 - Check: Files present in `docs/explainer`; page opens from file://.
-- Evidence: `docs/explainer/index.html`, `site.css`, `site.js`, ch-\*.js (classic scripts); `docs/explainer/index.html:8-10` (Google Fonts only external load; fonts are allowed). Missing: Not committed; not published by the developer.
-- Note: Pending. Also recorded as: "The explainer site is published as a private Claude artifact, and the user gets its URL with one sentence on what it is."
+- Evidence: `docs/explainer/` holds index.html, site.css, site.js and one classic script per chapter (opens from file://). Its only external load is Google Fonts (`index.html:8-10`; verified: 22 requests per page, 17 to its own files, the rest to the font hosts). Created as a private Claude artifact on 18 Dec ("Why paper looks real"); source committed.
+- Note: The URL went to the user with one sentence on what it is. Build work items never publish; the developer republishes after changes.
 
-**REF-46 · Explainer uses the five levels** — *In progress* (owner: explainer site job) · deduced
+**REF-46 · Explainer uses the five levels** — *Met* (owner: none) · deduced
 
 - The explainer uses the current five-level skill ladder (Daycare, Kindergarten, Weekend crafter, Master paper artist, God-like) wherever skill is named, including the skill-mixer figure (five named stops, the channel trims of SKL-05 including Materials, 'up = more skilled', no gating).
 - Source: Deduced from U025 (18 Dec); U050 (18 Dec); explainer brief OVERRIDE five levels; explainer site plan chapter 3 and 12: One ladder everywhere.
 - Check: Grep the site for old level names: none.
-- Evidence: `docs/explainer/` uses Daycare, Weekend crafter and God-like (no old level names found). Missing: Not verified end to end.
+- Evidence: `docs/explainer/`: every skill setting is named on the five-name ladder (research index 0.5 shows as "Kindergarten +", the app's own label), ages appear only as study-group labels, the skill mixer has seven channels including Materials, God-like reads "no mistakes at all, slightly better than the tool physically allows", no gating. Verified by an independent grep of the folder, the rendered text and all SVG text at 8 widths (0 off-ladder setting names).
 - Note: Replaces: explainer site plan: ten named stops, 'Elementary school' anchor tables and 'Gluing: Preschool' example.
 
-**REF-47 · Explainer shows today's shortfalls** — *In progress* (owner: explainer site job) · deduced
+**REF-47 · Explainer shows today's shortfalls** — *Met* (owner: none) · deduced
 
 - The explainer's 'In Gluesday' chapter shows, in numbers, where today's edges and renders fall short (edge wobble concentrated at 10-100 mm, a texture tile repeating every 28.9 mm and pinking every 294 mm) and the order of the planned fixes.
 - Source: Deduced from U025 (18 Dec); explainer site plan chapter 12: 'Say what Gluesday will change because of each finding.'
 - Check: Chapter 12 figures and ordered list present.
-- Evidence: `docs/explainer/ch-gluesday.js` ('In Gluesday' chapter; 28.9 mm tile figure present). Missing: Not verified.
+- Evidence: `docs/explainer/ch-gluesday.js` ('In Gluesday' chapter; 28.9 mm tile figure present). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 - Note: Measured values are 'Gluesday today' and may change as waves land.
 
-**REF-48 · Explainer shows the burn span** — *In progress* (owner: explainer site job) · deduced
+**REF-48 · Explainer shows the burn span** — *Met* (owner: none) · deduced
 
 - The explainer also reflects the burn-evenness span: very uneven burned edges at Kindergarten and below and a perfectly even, razor-sharp char line at God-like.
 - Source: Deduced from U051 (18 Dec); explainer brief ADDED REQUIREMENT burn span: The brief carries the requirement into the explainer.
 - Check: Burning chapter shows the skill span.
-- Evidence: `docs/explainer/ch-burn.js:190` (skill span data). Missing: Not verified; depends on the realistic-cutting burn span.
+- Evidence: `docs/explainer/ch-burn.js:190` (skill span data). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
 ## Process and non-functional (NFR)
 

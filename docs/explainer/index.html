@@ -1,0 +1,2322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Why paper looks real</title>
+<meta name="claude:search" content="An illustrated explainer of how real paper tears, cuts, burns, peels, folds and catches light, with interactive drawings driven by numbers from published studies. Each chapter ends with what the Gluesday card maker will change.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Figtree:ital,wght@0,400..800;1,400..600&display=swap">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#hero-tear">Skip to the tear</a>
+<nav class="scroll" aria-label="Chapters"><a href="#torn">Torn edges</a><a href="#grain">Grain</a><a href="#hand">Hands</a><a href="#blades">Scissors</a><a href="#burn">Burning</a><a href="#peel">Peeling</a><a href="#fold">Folds</a><a href="#light">Light</a><a href="#ink">Ink</a><a href="#shadow">Shadows</a><a href="#real">Looking real</a><a href="#gluesday">Gluesday</a><a href="#sources">Sources</a></nav>
+<main>
+<header class="band band--green hero" id="top" aria-labelledby="hero-h">
+  <div class="wrap">
+    <div class="hero-text">
+      <h1 id="hero-h">Why paper looks real</h1>
+      <p class="lede">Paper tears, cuts, burns, peels and catches light by rules you can measure. Drag across the sheet to tear it, and watch the grain pull the tear off course.</p>
+      <div class="controls" id="hero-tear-paperctl" role="group" aria-label="The paper and its grain">
+        <div class="ctl">
+          <label for="hero-tear-grain">Grain angle</label>
+          <output for="hero-tear-grain">0°</output>
+          <input type="range" id="hero-tear-grain" min="0" max="180" step="1" value="0">
+        </div>
+        <fieldset class="seg">
+          <legend>Paper, with its grain strength r <span class="est">(estimates)</span></legend>
+          <input type="radio" name="hero-tear-paper" id="hero-tear-paper-newspaper" value="newspaper" checked><label for="hero-tear-paper-newspaper">Newspaper, r 2.6</label>
+          <input type="radio" name="hero-tear-paper" id="hero-tear-paper-kraft" value="kraft"><label for="hero-tear-paper-kraft">Kraft, r 2</label>
+          <input type="radio" name="hero-tear-paper" id="hero-tear-paper-printer" value="printer"><label for="hero-tear-paper-printer">Printer, r 1.3</label>
+          <input type="radio" name="hero-tear-paper" id="hero-tear-paper-tissue" value="tissue"><label for="hero-tear-paper-tissue">Tissue, r 1.2</label>
+        </fieldset>
+      </div>
+    </div>
+
+    <figure class="fig fig--bare" id="hero-tear" data-interactive tabindex="-1">
+      <div class="hero-art">
+        <canvas role="img" aria-label="A sheet of newspaper lying on the green desk, torn from the middle of its left edge at 45 degrees to the grain. The tear runs as a sawtooth: each tooth swings about 32 degrees toward the grain, then the hand pulls it back onto the aim line. The torn-off part is pulled a little away and lifted, so the desk shows in the gap and it casts a soft shadow; its torn edge shows a white lip and a fringe of fibres."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="pull">your pull</span>
+        <span data-lab="grain">grain</span>
+        <span data-lab="off">off course</span>
+        <span data-lab="hint">drag across the sheet</span>
+        <span data-lab="mast">The Daily Paper</span>
+      </div>
+      <div class="controls hero-row" id="hero-tear-controls" role="group" aria-label="Controls for the tear">
+        <button class="btn" type="button" id="hero-tear-go">Tear it</button>
+        <button class="btn" type="button" id="hero-tear-reset">New sheet</button>
+        <div class="ctl">
+          <label for="hero-tear-pull">Pull length (one tooth)</label>
+          <output for="hero-tear-pull">15 mm</output>
+          <input type="range" id="hero-tear-pull" min="7" max="30" step="1" value="15">
+        </div>
+        <div class="ctl">
+          <label for="hero-tear-aim">Aim, from the sheet's horizontal</label>
+          <output for="hero-tear-aim">45°</output>
+          <input type="range" id="hero-tear-aim" min="-90" max="90" step="1" value="45">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite">You pulled at <output id="hero-tear-alpha">45</output>° from the grain; the tear ran at <output id="hero-tear-psi">12.6</output>°, <output id="hero-tear-dev">32</output>° off course.<br>
+        <span id="hero-tear-forbid">By the global rule <span class="est">(derived)</span>, no tear runs between <output id="hero-tear-psimax">52</output>° and 90° from this grain<span id="hero-tear-forbid-aim" hidden>, and your pull lies in that range</span>.</span><span id="hero-tear-open" hidden>On this paper a tear can run in any direction.</span></p>
+      <figcaption><strong>Pull a tear at an angle to the grain and the crack swings toward the grain.</strong> A 45° pull runs 28-34° off course when r is 2-3, in teeth one pull long. Here r is an estimate per paper; the <a href="#grain">grain chapter</a> shows the rule.</figcaption>
+    </figure>
+  </div>
+</header>
+
+<section class="band band--card" id="findings" aria-labelledby="findings-h">
+  <div class="wrap">
+    <h2 id="findings-h">Ten findings, each pinned to a number</h2>
+    <ol class="findings">
+      <li><div class="slip">
+        <div class="thumb" id="thumb-crevice"><canvas role="img" aria-label="A white piece on white card; along its lower right edge the crevice falls almost to black."></canvas></div>
+        <p><strong>Crevices</strong> Where a piece meets the card, real photos drop to 2-12 % of the open paper's brightness. Gluesday today stays at 71-81 %.</p>
+        <a href="#shadow">Shadows</a>
+      </div></li>
+      <li><div class="slip">
+        <div class="thumb" id="thumb-grain"><canvas role="img" aria-label="A strip of newspaper torn at 45 degrees to its grain: the edge runs in sawtooth teeth."></canvas></div>
+        <p><strong>Grain</strong> Grain bends a tear. A 45° pull runs 28-34° off course when r is 2-3 <span class="est">(estimate)</span>, and from r about 2.2 the edge zigzags.</p>
+        <a href="#grain">Grain</a>
+      </div></li>
+      <li><div class="slip">
+        <div class="thumb" id="thumb-torn"><canvas role="img" aria-label="A torn edge magnified: loose fibres, small jumps, and a long slow wander."></canvas></div>
+        <p><strong>Torn edges</strong> Three bands fixed in millimetres: loose fibres under 0.5 mm, a damage zone of 0.5-3 mm, and above that a wander that looks the same when you zoom out. Only the hand's wobble grows with the piece.</p>
+        <a href="#torn">Torn edges</a>
+      </div></li>
+      <li><div class="slip">
+        <div class="thumb" id="thumb-source"><canvas role="img" aria-label="Two red pieces on white card: one with a razor-sharp shadow from a point light, one with a soft shadow from a larger lamp."></canvas></div>
+        <p><strong>Source size</strong> One lamp size sets both how soft shadows are and how big shines look. In computer images (7 viewers), razor shadows from a point light passed as real 38 % of the time, a 1.5° lamp 72 %.</p>
+        <a href="#shadow">Shadows</a>
+      </div></li>
+      <li><div class="slip">
+        <div class="thumb" id="thumb-falloff"><canvas role="img" aria-label="A card lit by a candle to the upper left: bright near the candle, clearly dimmer at the far corner."></canvas></div>
+        <p><strong>Falloff</strong> A lamp lights a card 10-17 % unevenly and a candle 49-78 % <span class="est">(derived)</span>. Gluesday today's cap (12 % × unevenness) leaves only 0.8-2.9 %.</p>
+        <a href="#shadow">Shadows</a>
+      </div></li>
+      <li><div class="slip">
+        <div class="thumb" id="thumb-wet"><canvas role="img" aria-label="Three paper swatches, white, mid grey and dark, each with a wet spot: the dark one darkens most."></canvas></div>
+        <p><strong>Wet paper</strong> A film of water darkens paper to 0.89, 0.61 or 0.40 of its dry brightness, depending on how light the paper is to start with.</p>
+        <a href="#light">Light</a>
+      </div></li>
+      <li><div class="slip">
+        <div class="thumb" id="thumb-print"><canvas role="img" aria-label="Two solid black squares: on coated paper nearly black, on warm grey newsprint a dark grey."></canvas></div>
+        <p><strong>Print</strong> Newsprint black reflects 14-15 % as much light as the paper, not 3.5 %. Magazines print at 150 lines per inch, not 86, and paper spreads light sideways by 41-83 µm.</p>
+        <a href="#ink">Ink</a>
+      </div></li>
+      <li><div class="slip">
+        <div class="thumb" id="thumb-glint"><canvas role="img" aria-label="Side view: light from a lamp mirrors off the desk plane well to the side of the card, so the glint misses the camera's view of the card."></canvas></div>
+        <p><strong>Glints</strong> Glints come from geometry. Under a room lamp the mirror point lies 291 mm away, off the card, and tilting the card 24° brings it on <span class="est">(derived)</span>.</p>
+        <a href="#real">Looking real</a>
+      </div></li>
+      <li><div class="slip">
+        <div class="thumb" id="thumb-peel"><canvas role="img" aria-label="A glued strip peeled from one end: the lifted part narrowed into a pointed tongue, leaving a V-shaped notch."></canvas></div>
+        <p><strong>Peeling</strong> Paper bends at the peel front with a radius of 0.66-2.35 mm, and parts narrower than about 5-20 mm tear through <span class="est">(derived)</span>. Tongues taper at 8-25° and run 31-52 mm on a 20 mm strip.</p>
+        <a href="#peel">Peeling</a>
+      </div></li>
+      <li><div class="slip">
+        <div class="thumb" id="thumb-crumple"><canvas role="img" aria-label="A flattened crumpled sheet cut by crossing creases into facets of very different sizes, many of them triangles."></canvas></div>
+        <p><strong>Crumples</strong> A 30 mm square crumples into a 6.4 mm ball <span class="est">(derived)</span>. Flattened, its facets average about 4 corners, counting T-junctions, and 46 % are triangles.</p>
+        <a href="#fold">Folds</a>
+      </div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="band band--kraft chapter" id="torn" aria-labelledby="torn-h">
+  <div class="wrap">
+    <h2 id="torn-h">A torn edge has three bands, fixed in millimetres</h2>
+    <div class="prose">
+      <p>Tear a sheet and look at the edge through a magnifier: it changes character twice. Below about 0.5 mm you see loose fibres, sticking out by about 0.5-0.9 × the paper's (length-weighted) fibre length. From 0.5 to 3 mm lies a damage zone (the fracture process zone), where damage spreads ahead of the crack and the line moves in jumps. Above 2-3 mm the line looks the same when you zoom out (it is self-affine), with a roughness exponent H of 0.6-0.65.</p>
+      <p>The fibres set these switch points, not the size of the piece. Double the window and the wander grows by 2<sup>0.64</sup>, about 1.56 times <span class="est">(derived)</span>. On fax paper, fast tears measure 0.64 between 0.16 and 1.6 mm, and slow ones 0.70 between 0.16 and 0.8 mm; a hand tear is almost certainly slow.</p>
+    </div>
+
+    <figure class="fig" id="torn-zoom">
+      <div class="fig-art">
+        <canvas role="img" aria-label="A magnified torn edge of printer paper on a green desk, seen through a 5 millimetre window. Thin white fibres stick out of the edge. A log ruler just under the edge marks the fibre fringe below 0.5 millimetres, the damage zone from 0.5 to 3 millimetres and the wander above, with the current window marked on it."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="fringe">fibres</span>
+        <span data-lab="pz">damage zone</span>
+        <span data-lab="wander">wander</span>
+        <span data-lab="win">this window</span>
+        <span data-lab="mm">mm</span>
+        <span data-lab="paper">printer paper</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="torn-zoom-win">Window width (log scale)</label>
+          <output for="torn-zoom-win">5.0 mm</output>
+          <input type="range" id="torn-zoom-win" min="0" max="2" step="0.01" value="0.7">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite">Window <output id="torn-zoom-w">5.0</output> mm: on this drawn edge the wander is ×<output id="torn-zoom-x">1.43</output> that of a 3 mm window; the H 0.64 law gives ×<output id="torn-zoom-law">1.39</output>.</p>
+      <figcaption><strong>Zoom in and the edge changes character at fixed millimetre scales, not at fixed fractions of the piece.</strong> Fibres show only in narrow windows; above 3 mm the wander grows about 1.56 times per doubling <span class="est">(derived)</span>.</figcaption>
+    </figure>
+
+    <figure class="fig" id="torn-loglog">
+      <div class="fig-art">
+        <svg role="img" aria-label="Log-log chart of edge wander against window size from 0.1 to 100 millimetres. Real paper follows one straight line of slope 0.64; the measured wander of this page's drawn edge follows it. Shaded bands mark the fibre fringe, the damage zone and the range where the edge looks the same when zoomed out. Dashed segments show Gluesday today's slopes at Master paper artist: 0.44 from 0.1 to 1 millimetre and 0.57 from 1 to 10."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="z1">fringe</span><span data-lab="z1r">under 0.5 mm</span>
+        <span data-lab="z2">damage zone</span><span data-lab="z2r">0.5-3 mm</span>
+        <span data-lab="z3">same when zoomed</span><span data-lab="z3r">above 2-3 mm</span>
+        <span data-lab="real">real paper, H ≈ 0.64</span>
+        <span data-lab="drawn">this page's drawn edge, measured</span>
+        <span data-lab="today">Gluesday today</span>
+        <span data-lab="x">window, mm</span>
+        <span data-lab="y">wander (3 mm window = 1)</span>
+        <span data-lab="jt">Big jumps: exponents of higher moments</span>
+        <span data-lab="jplain">above 3 mm: 0.64 n</span>
+        <span data-lab="jbent">below 2-3 mm: 0.64 n − 0.026 n²</span>
+        <span data-lab="jx">order n</span>
+      </div>
+      <div class="controls">
+        <label class="check"><input type="checkbox" id="torn-loglog-today" checked> Show Gluesday today</label>
+        <fieldset class="seg">
+          <legend>Gluesday skill</legend>
+          <input type="radio" name="torn-loglog-skill" id="torn-loglog-skill-0" value="0"><label for="torn-loglog-skill-0">Daycare</label>
+          <input type="radio" name="torn-loglog-skill" id="torn-loglog-skill-05" value="05"><label for="torn-loglog-skill-05">Kindergarten&nbsp;+</label>
+          <input type="radio" name="torn-loglog-skill" id="torn-loglog-skill-1" value="1" checked><label for="torn-loglog-skill-1">Master paper artist</label>
+        </fieldset>
+        <label class="check"><input type="checkbox" id="torn-loglog-jumps"> Big jumps</label>
+      </div>
+      <p class="readout" aria-live="polite">Gluesday today at <output id="torn-loglog-s">Master paper artist</output>: slope <output id="torn-loglog-fine">0.44</output> from 0.1 to 1 mm and <output id="torn-loglog-mid">0.57</output> from 1 to 10 mm. Real paper: about 0.64-0.70.</p>
+      <figcaption><strong>Real tears keep one exponent above 3 mm. Gluesday today flattens or steepens its fine band with skill.</strong> Today's output was measured at research index 0, 0.5 and 1: Daycare, Kindergarten&nbsp;+ and Master paper artist on the skill ladder. Between two named levels Gluesday writes the nearest name with a + or −; Kindergarten&nbsp;+ is ladder 0.375, between Kindergarten and Weekend crafter. Below the 2-3 mm crossover, rare big jumps make the edge burstier than a plain fractal (ζ₄ ≈ 2.14 instead of 2.56, <span class="est">derived</span>); Alava and co-workers argue this holds only there.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Many torn edges also show a white band on one face, most likely the paper's inside, bared where a thin skin split off: tearing through the sheet costs roughly 20-200 times more energy than splitting it into layers <span class="est">(derived)</span>. In photos the band is widest on tongues and vanishes in notches.</p>
+    </div>
+
+    <figure class="fig" id="torn-lip">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Close-up of an 80 millimetre torn edge of printer paper printed red, on a green desk. A white lip of bare paper runs along the edge on the printed face, widest on the tongues and absent in the notches, with short white fibres sticking out. Two magnifier circles show a tongue and a notch three times larger."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="tongue">tongue: lip widest</span>
+        <span data-lab="notch">notch: no lip</span>
+        <span data-lab="fibres">fibres 0.5-0.9 × fibre length</span>
+        <span data-lab="back">back face: no lip</span>
+        <span data-lab="printed">printed face</span>
+        <span data-lab="front">front face</span>
+        <span data-lab="backface">back face</span>
+        <span data-lab="mm">mm</span>
+        <span data-lab="mag">×3</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Paper</legend>
+          <input type="radio" name="torn-lip-paper" id="torn-lip-paper-printer" value="printer" checked><label for="torn-lip-paper-printer">Printed printer paper</label>
+          <input type="radio" name="torn-lip-paper" id="torn-lip-paper-kraft" value="kraft"><label for="torn-lip-paper-kraft">Kraft</label>
+          <input type="radio" name="torn-lip-paper" id="torn-lip-paper-red" value="red"><label for="torn-lip-paper-red">Red construction</label>
+        </fieldset>
+        <label class="check"><input type="checkbox" id="torn-lip-over"> Turn it over</label>
+      </div>
+      <p class="readout" aria-live="polite">Lip width is not measured; the ground-truth photos show 0-4 mm on black card and 1-4 mm on magazine paper. It is planned to scale with the damage band (about 0.5 mm per edge on copy paper, <span class="est">derived</span>). Fibres stick out <output id="torn-lip-fib">0.4-0.8</output> mm.</p>
+      <figcaption><strong>The lip is the paper's inside showing: on one face only, wide on tongues, gone in notches.</strong> Which face gets it is still an open question. The damage band is about 0.5 mm per edge for copy paper and 1.2-1.8 mm for kraft <span class="est">(derived)</span>; the lip widths drawn here are drawing choices. Red construction paper has no measured value, so it is drawn like kraft.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Because the bands are fixed in millimetres, a small torn shape looks rougher than a big one: relative to the piece, each doubling makes the edge about 0.78 times as rough <span class="est">(derived)</span>.</p>
+      <p>Gluesday today gets the 1-10 mm exponent about right (0.57-0.64), but its fine band changes with skill, it has no roughness below about 0.25 mm, and it paints the lip on every edge.</p>
+    </div>
+
+    <figure class="fig fig--bare" id="torn-sizes">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Three torn squares of printer paper, 25, 50 and 100 millimetres wide, drawn at the same size, lying on the kraft band. The 25 millimetre square looks roughest because its fibres and jumps are as large as on the big one."></canvas>
+      </div>
+      <div class="labels" hidden><span data-lab="mm">mm</span></div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="torn-sizes-size">Piece size (middle square)</label>
+          <output for="torn-sizes-size">50 mm</output>
+          <input type="range" id="torn-sizes-size" min="20" max="200" step="1" value="50">
+        </div>
+        <label class="check"><input type="checkbox" id="torn-sizes-true"> True size</label>
+      </div>
+      <p class="readout" aria-live="polite">Relative to its size, the middle square is ×<output id="torn-sizes-rel">1.28</output> as rough as the 100 mm one <span class="est">(derived, H 0.64)</span>.</p>
+      <figcaption><strong>Shrink a torn shape and it looks rougher, because real paper does not shrink its fibres.</strong> Real paper keeps its fine band fixed in millimetres, so Gluesday should too.</figcaption>
+    </figure>
+
+    <aside class="changes" aria-labelledby="torn-changes">
+      <h3 id="torn-changes">What changes in Gluesday</h3>
+      <ul>
+        <li><strong>Fine roughness from the paper, not the skill.</strong> Roughness continues smoothly down to 0.05 mm, with the same 0.1-1 mm slope (0.6-0.75) at every skill.</li>
+        <li><strong>A lip on one face only.</strong> Its width follows the damage band and grows on tongues, and it stays on the front face when a piece is turned or mirrored.</li>
+        <li><strong>Jumps.</strong> Rare big jumps below 2-3 mm, with small overhangs allowed, and one smooth law above 3 mm instead of today's bump at 7-8 mm.</li>
+        <li><strong>Damage band.</strong> A faint lightening inside torn edges, about 0.6 × fibre length per edge.</li>
+        <li><strong>Wet tears.</strong> Wet paper keeps 2-10 % of its strength and fails by fibres pulling out, so a wet tear gets long feathers, no lip and no teeth.</li>
+      </ul>
+    </aside>
+    <p class="sources"><strong>Sources:</strong>
+      <a href="https://doi.org/10.1140/epjb/e2003-00111-x">doi:10.1140/epjb/e2003-00111-x</a>,
+      <a href="https://doi.org/10.1088/1742-5468/2006/10/L10002">doi:10.1088/1742-5468/2006/10/L10002</a>,
+      <a href="https://doi.org/10.1103/PhysRevLett.98.255502">doi:10.1103/PhysRevLett.98.255502</a>,
+      <a href="https://doi.org/10.1103/PhysRevLett.96.055509">doi:10.1103/PhysRevLett.96.055509</a>,
+      <a href="https://doi.org/10.15376/frc.2001.2.1467">doi:10.15376/frc.2001.2.1467</a>,
+      <a href="https://doi.org/10.15376/frc.2001.2.1403">doi:10.15376/frc.2001.2.1403</a>,
+      <a href="https://doi.org/10.1103/PhysRevLett.93.095505">doi:10.1103/PhysRevLett.93.095505</a>,
+      <a href="https://doi.org/10.3390/ijms24119268">doi:10.3390/ijms24119268</a>,
+      <a href="https://doi.org/10.1007/s10570-021-04355-y">doi:10.1007/s10570-021-04355-y</a></p>
+  </div>
+</section>
+
+<section class="band band--card chapter" id="grain" aria-labelledby="grain-h">
+  <div class="wrap">
+    <h2 id="grain-h">Grain steers every tear toward the machine direction</h2>
+    <div class="prose">
+      <p>Machine-made paper has most of its fibres lying one way: the machine direction, or grain. A crack runs where
+        the pull, divided by the sheet's toughness in that direction, is largest. The rule comes from the way crystals
+        choose their faces (the Wulff construction); Takei and colleagues worked it out on plastic film, and Ibarra and
+        colleagues found it matches measured tear paths.</p>
+    </div>
+
+    <figure class="fig" id="grain-wulff">
+      <div class="fig-art">
+        <svg role="img" aria-label="Polar plot around one point. A pale peanut shape is the paper's toughness, lowest along the grain and highest across it. A circle is the pull, aimed 45 degrees from the grain. Pull divided by toughness peaks about 17 degrees from the grain, so the tear runs there, about 28 degrees off the pull."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="grain">grain</span>
+        <span data-lab="tough">toughness</span>
+        <span data-lab="pull">your pull</span>
+        <span data-lab="ratio">pull ÷ toughness</span>
+        <span data-lab="peak">tear runs here</span>
+        <span data-lab="none">no tear runs here</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="grain-wulff-alpha">Your pull, from the grain</label>
+          <output for="grain-wulff-alpha">45°</output>
+          <input type="range" id="grain-wulff-alpha" min="0" max="90" step="1" value="45">
+        </div>
+        <div class="ctl">
+          <label for="grain-wulff-r">Grain strength r</label>
+          <output for="grain-wulff-r">2.0</output>
+          <input type="range" id="grain-wulff-r" min="1" max="3" step="0.1" value="2">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite">The tear runs at <output id="grain-wulff-psi">17.4</output>° from the
+        grain, <output id="grain-wulff-dev">27.6</output>° off your pull.</p>
+      <figcaption><strong>The crack runs where pull divided by toughness peaks, and that is always nearer the grain
+          than the pull.</strong> Distance from the centre is how tough the paper is in that direction. At r 2 a 45°
+        pull tears at 17.4°. The biggest swing is about 22° at r 1.5 and about 35° at r 2.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>The grain strength r says how much tougher the sheet is across the grain than along it. No open data on this
+        for everyday papers was found, so every r on this page is an <span class="est">estimate</span>: about 2.2-3
+        for newspaper and wrapping paper, 2 for kraft, 1.5 for card, 1.3 for printer paper, 1.2 for tissue and
+        1.0-1.1 for watercolour paper, photo paper and foil.</p>
+    </div>
+
+    <figure class="fig fig--torn" id="grain-map">
+      <div class="fig-art">
+        <svg role="img" aria-label="Chart of tear direction against pull direction, both from 0 to 90 degrees from the grain. A diagonal marks paper with no grain. Curves for r 1.3, 1.5, 2, 2.5 and 3 sag further below it as r grows, with dots at the published table values. Bands above 66, 55 and 45 degrees are shaded: no tear can run there at r 2.2, 2.5 and 3."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="x">your pull, degrees from the grain</span>
+        <span data-lab="y">tear direction, degrees</span>
+        <span data-lab="nograin">no grain (r 1)</span>
+        <span data-lab="none">none above</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Highlight r</legend>
+          <input type="radio" name="grain-map-r" id="grain-map-r-13" value="13"><label for="grain-map-r-13">1.3</label>
+          <input type="radio" name="grain-map-r" id="grain-map-r-15" value="15"><label for="grain-map-r-15">1.5</label>
+          <input type="radio" name="grain-map-r" id="grain-map-r-20" value="20"><label for="grain-map-r-20">2</label>
+          <input type="radio" name="grain-map-r" id="grain-map-r-25" value="25" checked><label for="grain-map-r-25">2.5</label>
+          <input type="radio" name="grain-map-r" id="grain-map-r-30" value="30"><label for="grain-map-r-30">3</label>
+        </fieldset>
+      </div>
+      <p class="readout" aria-live="polite">At r <output id="grain-map-rv">2.5</output> a 45° pull tears at
+        <output id="grain-map-psi">13.2</output>°, and the steepest direction a tear can take is
+        <output id="grain-map-max">55</output>° from the grain.</p>
+      <figcaption><strong>Above r ≈ 2.2 some directions cannot be reached at all, so a tear aimed there must
+          zigzag.</strong> Curves are the Wulff rule; dots are the table in the research notes (derived).</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>By this rule <span class="est">(derived)</span> no tear can run within 66-90° of the grain at r 2.2, or 45-90°
+        at r 3. The local stability test forbids a narrower band (66-90° at r 3), but both agree: a cross-grain tear in
+        strongly oriented paper cannot run straight. The hand keeps re-aiming, so the edge becomes a sawtooth, one
+        tooth per pull (Gluesday's pulls run 7-30 mm).</p>
+    </div>
+
+    <figure class="fig fig--bare" id="grain-papers">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Six paper swatches lying on the page, each torn through its middle by a pull aimed 45 degrees from the grain, which runs left to right. Newspaper tears in clear teeth about 32 degrees off course; watercolour paper tears almost straight along the pull."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="newspaper">Newspaper</span>
+        <span data-lab="kraft">Kraft</span>
+        <span data-lab="card">Card</span>
+        <span data-lab="printer">Printer paper</span>
+        <span data-lab="tissue">Tissue</span>
+        <span data-lab="watercolour">Watercolour</span>
+        <span data-lab="est">(estimate)</span>
+        <span data-lab="off">off course</span>
+        <span data-lab="forbid">aim unreachable</span>
+        <span data-lab="grain">grain</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="grain-papers-aim">Your pull, from the grain</label>
+          <output for="grain-papers-aim">45°</output>
+          <input type="range" id="grain-papers-aim" min="0" max="90" step="1" value="45">
+        </div>
+      </div>
+      <figcaption><strong>The same 45° pull: newspaper swings about 32° off course, watercolour paper about
+          3°.</strong> Each tooth is one pull long (15 mm here; Gluesday's pulls run 7-30 mm). Every r is an
+        estimate.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Grain changes more than the path. Cracks across the fibres have a higher roughness exponent and leave more
+        long fibres sticking out; along the grain the damaged zone ahead of the crack is 1.7-2.5 times longer. Machine
+        paper is also 2-2.3 times stiffer along the grain, and wet, it can swell up to 7 times more across it.</p>
+    </div>
+
+    <figure class="fig fig--torn" id="grain-direction">
+      <div class="fig-art">
+        <svg role="img" aria-label="Two charts. Left: roughness exponent H of tears in five papers, across and along the fibres; newsprint 0.73 across and 0.65 along, coated paper 0.74 both ways. Right: process zone length for four papers; for copy paper 2.3 millimetres when the crack runs across the grain and 5.0 when it runs along it."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="htitle">Roughness exponent H</span>
+        <span data-lab="pztitle">Process zone, mm</span>
+        <span data-lab="across">across</span>
+        <span data-lab="along">along</span>
+        <span data-lab="pzacross">crack across the grain</span>
+        <span data-lab="pzalong">crack along the grain</span>
+        <span data-lab="newsprint">Newsprint</span>
+        <span data-lab="towel">Towel</span>
+        <span data-lab="silk">Silk</span>
+        <span data-lab="coated">Coated</span>
+        <span data-lab="sulfite">Sulfite</span>
+        <span data-lab="probably">probably different</span>
+        <span data-lab="equal">equal within error</span>
+        <span data-lab="copy">Copy, 77 g/m²</span>
+        <span data-lab="news46">Newsprint, 46 g/m²</span>
+        <span data-lab="board">Board, 200 g/m²</span>
+        <span data-lab="tissue22">Tissue, 22 g/m²</span>
+        <span data-lab="tensile">tensile MD/CD</span>
+      </div>
+      <figcaption><strong>Tears across the grain have a higher roughness exponent and a process zone about half as
+          long as tears along it.</strong> The process zone is a fitted model length, so compare the ratios, not the
+        sizes.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Gluesday today never turns a tear. It scales one tear shape by ×0.55 along the grain (0.4 for newspaper) and
+        ×1.15 across it, and its scissors, knife, burned, pinking and deckle edges ignore the grain entirely.</p>
+    </div>
+
+    <figure class="fig fig--bare" id="grain-today">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Two strips of newspaper lying on the page, torn along their top edges, one along the grain and one across it. As Gluesday draws them today, the two torn edges have the same shape, the across one slightly larger."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="along">along the grain</span>
+        <span data-lab="across">across the grain</span>
+        <span data-lab="times">grain part ×</span>
+        <span data-lab="hlab">roughness exponent</span>
+        <span data-lab="teeth">teeth one pull long</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Tear model</legend>
+          <input type="radio" name="grain-today-mode" id="grain-today-mode-today" value="today" checked><label for="grain-today-mode-today">Gluesday today</label>
+          <input type="radio" name="grain-today-mode" id="grain-today-mode-planned" value="planned"><label for="grain-today-mode-planned">Planned</label>
+        </fieldset>
+      </div>
+      <p class="readout" id="grain-today-today" aria-live="polite">Gluesday today: the two edges correlate at
+        0.97-0.99, and the across edge is only 1.09-1.32× as rough as the along edge (intended 2.1).</p>
+      <p class="readout" id="grain-today-planned" aria-live="polite" hidden>Planned: across the grain the tear follows
+        the Wulff rule, in facets <output id="grain-today-psi">52</output>° from the grain at r 2.6
+        <span class="est">(estimate)</span>; roughness exponent 0.73 across and 0.65 along, as measured on
+        newsprint.</p>
+      <figcaption><strong>Today an across-grain tear is the along-grain tear stretched: the two shapes correlate at
+          0.97-0.99.</strong> In the plan they differ in path, roughness and fibre fringe.</figcaption>
+    </figure>
+
+    <aside class="changes" aria-labelledby="grain-changes">
+      <h3 id="grain-changes">What changes in Gluesday</h3>
+      <ul>
+        <li><strong>Tears turn toward the grain.</strong> A cross-grain tear becomes a sawtooth, one tooth per pull,
+          with roughness and loose fibres set by direction and by paper.</li>
+        <li><strong>One grain per piece.</strong> The same angle in cutting and in rendering, for every kind of
+          source.</li>
+        <li><strong>Other tools.</strong> In the contact design every tool gets a grain response, with per-paper
+          anisotropy from wrapping paper (1) to foil (0) <span class="est">(estimates)</span>. The research has grain
+          data only for tearing, folding and moisture, and advises keeping scissors and burned edges isotropic until
+          measured.</li>
+        <li><strong>No more stretched copies.</strong> Along and across edges stop being one shape rescaled (today
+          they correlate at 0.97-0.99).</li>
+        <li><strong>Targets.</strong> Across-grain edges at least 1.5 times as rough as along-grain ones on wrapping
+          paper and newspaper, 1.15-1.4 on printer paper <span class="est">(estimates)</span>; a 45° tear on newspaper
+          swings 25-35° off course.</li>
+      </ul>
+    </aside>
+    <p class="sources"><strong>Sources:</strong>
+      <a href="https://doi.org/10.1103/PhysRevLett.110.144301">doi:10.1103/PhysRevLett.110.144301</a>,
+      <a href="https://doi.org/10.1039/C6SM00734A">doi:10.1039/C6SM00734A</a>,
+      <a href="https://doi.org/10.1103/PhysRevE.71.066121">doi:10.1103/PhysRevE.71.066121</a>,
+      <a href="https://doi.org/10.15376/frc.2013.2.637">doi:10.15376/frc.2013.2.637</a>,
+      <a href="https://doi.org/10.15376/frc.2009.2.1039">doi:10.15376/frc.2009.2.1039</a>,
+      <a href="https://doi.org/10.1007/s10853-017-1358-1">doi:10.1007/s10853-017-1358-1</a></p>
+  </div>
+</section>
+
+<section class="band band--green chapter" id="hand" aria-labelledby="hand-h">
+  <div class="wrap">
+    <h2 id="hand-h">The hand, not the scissors, sets how wobbly a cut is</h2>
+    <div class="prose">
+      <p>The big mistakes in a cut come from steering. The faster you move along a path, the wider the band you stray in, and a bigger shape lets the hand move faster. So the wobble grows with size, but more slowly than the shape: as size<sup>0.6</sup> <span class="est">(estimate, range 0.35-0.8)</span>.</p>
+      <p>The only direct test is weak: 17 adults tracing with a <a href="https://digitalcommons.wku.edu/ijesab/vol16/iss3/327">haptic pen</a> strayed 2.55 mm on a 65 mm circle and 1.84 mm on 25 mm ones, a difference the study could not confirm (p = 0.10), and the summary's own ranges do not add up.</p>
+    </div>
+
+    <figure class="fig fig--bare" id="hand-sizes">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Three six-point paper stars cut with scissors by a Weekend crafter, 25, 50 and 100 mm wide, shown at the same size lying on the green band. The smallest one looks the clumsiest."></canvas>
+      </div>
+      <div class="labels" hidden><span data-lab="mm">mm</span><span data-lab="ten">10 mm</span><span data-lab="line">printed line</span></div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="hand-sizes-skill">Skill</label>
+          <output for="hand-sizes-skill">Weekend crafter</output>
+          <input type="range" id="hand-sizes-skill" min="0" max="4" step="1" value="2">
+        </div>
+        <label class="check"><input type="checkbox" id="hand-sizes-true"> True size</label>
+        <button class="btn" type="button" id="hand-sizes-new">New cut</button>
+      </div>
+      <p class="readout" aria-live="polite">Wobble ±<output id="hand-sizes-w25">0.33</output> mm at 25 mm, ±<output id="hand-sizes-w100">0.75</output> mm at 100 mm <span class="est">(estimate)</span>.</p>
+      <figcaption><strong>Double the size and the hand's wobble grows only about 1.5×, so small shapes look clumsier <span class="est">(estimate, α 0.6)</span>.</strong> Each doubling also adds about 1.3× as many visible mistakes. Drawn from mid-range scissors half-bands, the same hand at three sizes.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Twenty novices and twenty paper-cut artists cut copier paper with a knife along straight tunnels 1 to 17 mm wide; instructors call 13 mm easy and 5 mm narrow.</p>
+    </div>
+
+    <figure class="fig" id="hand-tunnel">
+      <div class="fig-art">
+        <svg role="img" aria-label="Five printed tunnels 1, 5, 9, 13 and 17 mm wide with a cut path in each, and a chart of cutting time against tunnel difficulty: the novice line rises from 4.2 to 7.2 seconds, the expert line only from 3.2 to 3.8."></svg>
+      </div>
+      <div class="labels" hidden><span data-lab="len">Tunnels 100 mm long (the study also used 50 mm)</span><span data-lab="mm">mm</span><span data-lab="nov">novices</span><span data-lab="novs">+0.0322 s per unit</span><span data-lab="exp">experts</span><span data-lab="exps">+0.0057 s per unit</span><span data-lab="xlab">difficulty D/W (length ÷ width)</span><span data-lab="ylab">seconds per tunnel</span><span data-lab="w1">1 mm</span><span data-lab="w5">5 mm</span><span data-lab="w917">9, 13, 17 mm</span></div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Show cuts by</legend>
+          <input type="radio" name="hand-tunnel-who" id="hand-tunnel-who-novice" value="novice" checked><label for="hand-tunnel-who-novice">Novices</label>
+          <input type="radio" name="hand-tunnel-who" id="hand-tunnel-who-expert" value="expert"><label for="hand-tunnel-who-expert">Experts</label>
+        </fieldset>
+      </div>
+      <p class="readout" aria-live="polite">Predicted time per tunnel: <output id="hand-tunnel-tmin">4.2</output> to <output id="hand-tunnel-tmax">7.2</output> s, from the fitted lines.</p>
+      <figcaption><strong>Narrow paths cost novices far more time than experts: the fitted slopes differ 5.65×. At 17 mm everyone cuts accurately.</strong> The cut paths in the tunnels are only illustrations; the study reports times and error rates, not the shape of the wobble.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Practice never removes the hand's own shake. Three eye surgeons holding an instrument still in mid-air, in simulated surgery, reached 0.17 mm RMS and 0.41 mm at worst; tremor alone is about 0.04-0.16 mm. A hand braced on a table may do a little better.</p>
+    </div>
+
+    <figure class="fig" id="hand-floor">
+      <div class="fig-art">
+        <canvas role="img" aria-label="A few millimetres of a cut edge, magnified 40 times, wandering around the line it aimed for inside a green band of plus or minus 0.17 mm, the steadiest measured hand."></canvas>
+      </div>
+      <div class="labels" hidden><span data-lab="band">±0.17 mm: steadiest real hand</span><span data-lab="aim">the line you aimed for</span><span data-lab="mm1">1 mm</span></div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Whose cut</legend>
+          <input type="radio" name="hand-floor-src" id="hand-floor-src-hand" value="hand" checked><label for="hand-floor-src-hand">Steadiest real hand</label>
+          <input type="radio" name="hand-floor-src" id="hand-floor-src-tremor" value="tremor"><label for="hand-floor-src-tremor">Tremor only</label>
+          <input type="radio" name="hand-floor-src" id="hand-floor-src-today" value="today"><label for="hand-floor-src-today">Gluesday today, top skill</label>
+        </fieldset>
+      </div>
+      <div aria-live="polite">
+        <p class="readout" id="hand-floor-say-hand">Surgeons holding still: 0.17 mm RMS, 0.41 mm at worst.</p>
+        <p class="readout" id="hand-floor-say-tremor" hidden>Physiological tremor alone: 0.04-0.16 mm RMS (drawn at 0.10).</p>
+        <p class="readout" id="hand-floor-say-today" hidden>Gluesday today at its top skill: 0.032 mm for scissors, 0.009 mm for the knife.</p>
+      </div>
+      <figcaption><strong>The steadiest hands measured, holding still in mid-air, reached about 0.17 mm RMS; a braced hand may do somewhat better.</strong> Gluesday's top-skill scissors today wobble 0.032 mm, about five times steadier than that.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Each tool and skill level also has a smallest bend, spike, slot and hole it can cut. These limits are estimates, anchored on cutting tests and on the hand's floor.</p>
+    </div>
+
+    <figure class="fig fig--bare" id="hand-detail">
+      <div class="fig-art">
+        <canvas role="img" aria-label="A paper snowflake cut from a printed template, lying on the green band. Its spikes, slots and holes come in graded sizes; at Weekend crafter with scissors the finest spikes, slots and holes are left out."></canvas>
+      </div>
+      <div class="labels" hidden><span data-lab="spikes">spikes</span><span data-lab="slots">slots</span><span data-lab="holes">holes</span><span data-lab="corners">inside corners</span><span data-lab="skip">skipped</span><span data-lab="mm">mm</span></div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="hand-detail-skill">Skill</label>
+          <output for="hand-detail-skill">Weekend crafter</output>
+          <input type="range" id="hand-detail-skill" min="0" max="4" step="1" value="2">
+        </div>
+        <fieldset class="seg">
+          <legend>Tool</legend>
+          <input type="radio" name="hand-detail-tool" id="hand-detail-tool-scissors" value="scissors" checked><label for="hand-detail-tool-scissors">Scissors</label>
+          <input type="radio" name="hand-detail-tool" id="hand-detail-tool-knife" value="knife"><label for="hand-detail-tool-knife">Knife</label>
+          <input type="radio" name="hand-detail-tool" id="hand-detail-tool-tear" value="tear"><label for="hand-detail-tool-tear">Tear</label>
+        </fieldset>
+      </div>
+      <p class="readout" aria-live="polite">Smallest radius <output id="hand-detail-radius">3.9&nbsp;mm</output>, spike <output id="hand-detail-spike">2.2&nbsp;mm</output>, slot <output id="hand-detail-gap">2.1&nbsp;mm</output>, hole <output id="hand-detail-hole">8&nbsp;mm</output> <span class="est">(estimates)</span>.</p>
+      <figcaption><strong>Each skill level has a smallest feature it can cut; finer detail is rounded off or left out <span class="est">(estimates)</span>.</strong> The template's side spikes run from 7 to 1.5 mm wide, its slots from 5 to 0.35 mm and its holes from 12 to 1 mm. Printed lines stay visible where the cut skipped a feature.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Gluesday's ladder has five names, evenly spaced; four are pinned to people: a toddler, a five-year-old, an ordinary adult and an expert. Five-year-olds made a median of 6 mistakes on a wavy line, seven- and eight-year-olds 1 (the line's length is not given). Of 116 occupational-therapy students cutting a 10 cm flower, 55 % were marked as straying or breaking the cut. Programmes for five- and six-year-olds start on 3 mm lines; children tend to cut inside circles.</p>
+    </div>
+
+    <figure class="fig" id="hand-ladder">
+      <div class="fig-art">
+        <svg role="img" aria-label="A paper ruler with the five skill names from Daycare at the bottom to God-like at the top, each joined to the research index it maps to. Daycare is a toddler, Kindergarten age 5, Weekend crafter an ordinary adult and Master paper artist an expert; the study's children aged 7 to 8 land at Kindergarten +, between Kindergarten and Weekend crafter."></svg>
+      </div>
+      <div class="labels" hidden><span data-lab="rlab">research index</span><span data-lab="llab">Gluesday ladder</span><span data-lab="a5">age 5</span><span data-lab="a7">age 7-8</span><span data-lab="adult1">ordinary</span><span data-lab="adult2">adult</span><span data-lab="expert">expert</span></div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="hand-ladder-skill">Skill</label>
+          <output for="hand-ladder-skill">Weekend crafter</output>
+          <input type="range" id="hand-ladder-skill" min="0" max="4" step="1" value="2">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite"><output id="hand-ladder-name">Weekend crafter</output>: research index <output id="hand-ladder-r">0.75</output>, about <output id="hand-ladder-events">0.15–0.25</output> gross mistakes per 100 mm, scissors half-band ±<output id="hand-ladder-band">0.5–1</output> mm <span class="est">(estimates)</span>.</p>
+      <figcaption><strong>Five names on one ladder, tied to children's and adults' cutting studies. Every tool stays available at every level.</strong> God-like goes past the human data: no mistakes at all, and slightly better than the tool physically allows, down to its smallest details.</figcaption>
+    </figure>
+
+    <aside class="changes" aria-labelledby="hand-changes">
+      <h3 id="hand-changes">What changes in Gluesday</h3>
+      <ul>
+        <li><strong>Size-aware wobble.</strong> Big mistakes grow as size<sup>0.6</sup> and their number as size<sup>0.4</sup>, while the fine roughness stays fixed in mm. A resized piece is re-cut only past ±13 %.</li>
+        <li><strong>Skill tables on the ladder.</strong> Age 5 lands on Kindergarten and an expert on Master paper artist; every tool stays available at every level.</li>
+        <li><strong>A human floor.</strong> Hand error stays at least 0.15 mm RMS <span class="est">(estimate)</span> up to Master paper artist. Only God-like goes further: no mistakes at all, slightly better than the tool physically allows.</li>
+        <li><strong>Smallest details per tool.</strong> Each tool and level gets a smallest radius, spike, gap and hole, from 13.5 mm (Daycare scissors) down to 0.4 mm (a Master paper artist's knife) <span class="est">(estimates)</span>.</li>
+      </ul>
+    </aside>
+    <p class="sources"><strong>Sources:</strong>
+      <a href="https://doi.org/10.1080/00140137108931246">doi:10.1080/00140137108931246</a>,
+      <a href="https://doi.org/10.1145/258549.258760">doi:10.1145/258549.258760</a>,
+      <a href="https://doi.org/10.1016/j.apergo.2017.12.018">doi:10.1016/j.apergo.2017.12.018</a>,
+      <a href="https://digitalcommons.wku.edu/ijesab/vol16/iss3/327">Wight et al. 2024 (abstract)</a>,
+      <a href="https://doi.org/10.1587/transinf.2019IIP0020">doi:10.1587/transinf.2019IIP0020</a>,
+      <a href="https://doi.org/10.1109/IEMBS.2004.1403783">doi:10.1109/IEMBS.2004.1403783</a>,
+      <a href="https://doi.org/10.3390/bs15040489">doi:10.3390/bs15040489</a>,
+      <a href="https://doi.org/10.31926/but.ssl.2023.16.65.2.2">doi:10.31926/but.ssl.2023.16.65.2.2</a>,
+      <a href="https://doi.org/10.17159/2310-3833/sajot/v41i2a19742">doi:10.17159/2310-3833/sajot/v41i2a19742</a></p>
+  </div>
+</section>
+
+<section class="band band--card chapter" id="blades" aria-labelledby="blades-h">
+  <div class="wrap">
+    <h2 id="blades-h">Scissors press, then crack, one short stroke at a time</h2>
+    <div class="prose">
+      <p>Scissors do not slice. One blade presses the sheet past the other until the paper gives way. In a shearing test on 0.45 mm board, the face the tool pressed into rounded over to about 0.4 of the thickness, and the sheet cracked through once the tool was 0.68-0.73 of the way in. The rounded face is on top of one part and underneath the other, so piece and offcut are mirror images. The grain direction barely changed the edge.</p>
+    </div>
+
+    <figure class="fig" id="blades-section">
+      <div class="fig-art">
+        <svg role="img" aria-label="A magnified cross-section of two scissor blades closing on a sheet of card. The upper blade pushes the left part down, the top of the right part rolls over, then a crack runs between the blade edges and the two halves come apart with mirror-image edges."></svg>
+      </div>
+      <div class="labels" hidden><span data-lab="upper">upper blade</span><span data-lab="lower">lower blade</span><span data-lab="roll">roll-over</span><span data-lab="crack">crack</span><span data-lab="rough">torn fibres</span><span data-lab="fibres">paper fibres</span><span data-lab="piece">piece</span><span data-lab="offcut">offcut</span><span data-lab="stage1">1. pressing: top rolls over</span><span data-lab="stage2">2. the blade sinks in</span><span data-lab="stage3">3. a crack runs through</span><span data-lab="stage4">4. apart: mirror images</span><span data-lab="mm">mm</span></div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="blades-section-travel">Blade travel</label>
+          <output for="blades-section-travel">30 % of t</output>
+          <input type="range" id="blades-section-travel" min="0" max="100" step="1" value="30">
+        </div>
+        <fieldset class="seg">
+          <legend>Sheet</legend>
+          <input type="radio" name="blades-section-stock" id="blades-section-stock-paper" value="0.1"><label for="blades-section-stock-paper">Paper 0.1 mm</label>
+          <input type="radio" name="blades-section-stock" id="blades-section-stock-card" value="0.3" checked><label for="blades-section-stock-card">Card 0.3 mm</label>
+        </fieldset>
+      </div>
+      <p class="readout" aria-live="polite">Roll-over so far <output id="blades-section-roll">90</output> µm; on this sheet it ends at <output id="blades-section-rollmax">120</output> µm (derived from 0.4 t).</p>
+      <figcaption><strong>The top 40 % of the thickness rolls over before the rest cracks. Piece and offcut get mirror-image edges.</strong> Measured on 0.45 mm board sheared with a punch and die; the 40 and 120 µm for paper and card are scaled from it. Both sheets are drawn at the same magnification.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Robot-driven scissors cutting paper alternate between bending and breaking, so the force rises and falls. That is one reason a scissor edge is made of short strokes, though the study gives no spacing for them. Gluesday draws each stroke straight, with a small step where the next one starts, and lets the blade run on past inside corners.</p>
+    </div>
+
+    <figure class="fig" id="blades-strokes">
+      <div class="fig-art">
+        <canvas role="img" aria-label="A six-point paper star cut by Gluesday at Daycare: the cut runs outside the printed line, is made of straight strokes with small steps where a stroke restarts, and has slits running past almost every inside corner."></canvas>
+      </div>
+      <div class="labels" hidden><span data-lab="restart">restart</span><span data-lab="overcut">overcut</span><span data-lab="line">printed line</span><span data-lab="ten">10 mm</span></div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Gluesday today, skill</legend>
+          <input type="radio" name="blades-strokes-skill" id="blades-strokes-skill-0" value="0" checked><label for="blades-strokes-skill-0">Daycare</label>
+          <input type="radio" name="blades-strokes-skill" id="blades-strokes-skill-05" value="0.5"><label for="blades-strokes-skill-05">Kindergarten&nbsp;+</label>
+          <input type="radio" name="blades-strokes-skill" id="blades-strokes-skill-1" value="1"><label for="blades-strokes-skill-1">Master paper artist</label>
+        </fieldset>
+      </div>
+      <div aria-live="polite">
+        <p class="readout" id="blades-strokes-say-0">Daycare: line error SD 1.71 mm, on average 2.8 mm outside the line; 9.3 restarts per 100 mm; 97 % of inside corners overcut, median 4.02 mm; 19.4 slits per metre where the design table asks for about 4.</p>
+        <p class="readout" id="blades-strokes-say-05" hidden>Kindergarten&nbsp;+ (between Kindergarten and Weekend crafter): line error SD 0.50 mm, on average 0.39 mm outside; 3.1 restarts per 100 mm; 69 % of inside corners overcut, median 2.02 mm; 0.81 slits per metre (table: about 2.5).</p>
+        <p class="readout" id="blades-strokes-say-1" hidden>Master paper artist: line error SD 0.032 mm; 0.43 restarts per 100 mm; 16 % of inside corners overcut, median 0.34 mm; no slits (table: about 0.8 per metre).</p>
+      </div>
+      <figcaption><strong>Corners are where scissors overshoot. At the lowest skill Gluesday today overcuts 97 % of the star's inside corners, by a median 4 mm.</strong> Rates measured on Gluesday's own cuts; the star is drawn from them, so its strokes and steps are placed at random.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Up close, the tool shows. Blades that overlap pull out a few loose fibres, measured at 200-400 µm; blades with a gap pull out many more, whose lengths are only shown in a figure. A looser pivot raised the gap and the load when cutting nylon string; that a loose pair also folds paper into the gap and chews it is an inference.</p>
+    </div>
+
+    <figure class="fig" id="blades-closeup">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Four magnified 3 millimetre stretches of cut white card on a kraft desk, side by side: scissors with a rolled rim (or loose whiskers), a clean knife cut, a laser cut with a dark char line, and a torn edge with a white lip and fibres. Each mark is labelled under it."></canvas>
+      </div>
+      <div class="labels" hidden><span data-lab="rim">roll-over rim</span><span data-lab="rimv">0.12 mm (derived)</span><span data-lab="whiskers">whiskers</span><span data-lab="whiskersv">0.2-0.4 mm</span><span data-lab="clean">clean cut</span><span data-lab="cleanv">no rim</span><span data-lab="char">char line</span><span data-lab="charv">0.05-0.2 mm (estimate)</span><span data-lab="lip">white lip</span><span data-lab="fibres">fibres</span><span data-lab="mm1">1 mm</span><span data-lab="stock">card, 0.3 mm</span><span data-lab="tscissors">Scissors</span><span data-lab="ttight">, tight</span><span data-lab="tloose">, loose</span><span data-lab="tknife">Knife</span><span data-lab="tlaser">Laser</span><span data-lab="ttorn">Torn</span></div>
+      <div class="controls">
+        <label class="check"><input type="checkbox" id="blades-closeup-loose"> Loose scissors</label>
+      </div>
+      <figcaption><strong>Up close every tool leaves its mark: a rolled rim from tight scissors, whiskers from loose ones, a char line from a laser <span class="est">(estimate)</span>.</strong> The checkbox only changes the scissors. The whisker lengths come from overlapping blades, so loose ones may be longer.</figcaption>
+    </figure>
+
+    <figure class="fig fig--torn" id="blades-precision">
+      <div class="fig-art">
+        <svg role="img" aria-label="A log-scale chart of line error in millimetres. Gluesday today's scissors go from 1.71 to 0.032 mm and its knife from 0.234 to 0.009 mm as skill rises; the steadiest real hand sits at 0.17 mm; children's practice lines are 3 mm wide with 1 mm allowed; the planned scissors bands run from 3-6 mm down to 0.25 mm."></svg>
+      </div>
+      <div class="labels" hidden><span data-lab="axis">line error, mm (log scale)</span><span data-lab="rowS">Gluesday today, scissors (SD)</span><span data-lab="rowK">Gluesday today, knife (SD)</span><span data-lab="rowP">Planned scissors half-band (estimate)</span><span data-lab="rowR">Real hands and lines</span><span data-lab="floor">steadiest hand 0.17</span><span data-lab="practice">practice line 3 mm</span><span data-lab="allowed">allowed 1 mm</span><span data-lab="s0">Daycare</span><span data-lab="s05">Kindergarten +</span><span data-lab="s1">Master paper artist</span><span data-lab="p0">Daycare</span><span data-lab="p05">Kindergarten +</span><span data-lab="p1">Master paper artist</span><span data-lab="pfloor">floor 0.15</span></div>
+      <figcaption><strong>Today's top-skill cuts sit below what any hand can do. The plan puts a floor near 0.15 mm.</strong> Grey dots are Gluesday's measured line error and blue marks the planned scissors bands, both at Daycare, at Kindergarten&nbsp;+ (between Kindergarten and Weekend crafter) and at Master paper artist; green marks are real people and real practice sheets.</figcaption>
+    </figure>
+
+    <aside class="changes" aria-labelledby="blades-changes">
+      <h3 id="blades-changes">What changes in Gluesday</h3>
+      <ul>
+        <li><strong>Slits.</strong> The accidental slit rate comes within ±30 % of the design table; today Daycare makes 19.4 per metre against about 4.</li>
+        <li><strong>Margin and line error kept apart.</strong> Cutting outside the line becomes a margin you choose; the mean error along the line stays within 0.2 of the half-band.</li>
+        <li><strong>Human floor.</strong> Line error stays at least 0.15 mm RMS <span class="est">(estimate)</span> up to Master paper artist.</li>
+        <li><strong>Roll-over.</strong> On card of 0.25 mm and up, a rounded rim on one face and its mirror image on the offcut. Loose scissors add sparse whiskers of 0.2-0.4 mm; a laser's char line stays an estimate until measured.</li>
+        <li><strong>Corners.</strong> Overcuts stay at inside corners, 0.3-2 mm long and fixed in mm. Rounded-off outside corners grow with size<sup>0.6</sup> <span class="est">(estimate)</span>.</li>
+      </ul>
+    </aside>
+    <p class="sources"><strong>Sources:</strong>
+      <a href="https://doi.org/10.1299/jamdsm.2014jamdsm0026">doi:10.1299/jamdsm.2014jamdsm0026</a>,
+      <a href="https://doi.org/10.1109/TBME.2007.908069">doi:10.1109/TBME.2007.908069</a>,
+      <a href="https://doi.org/10.9773/sosei.47.69">doi:10.9773/sosei.47.69</a>,
+      <a href="https://doi.org/10.17159/2310-3833/sajot/v41i2a19742">doi:10.17159/2310-3833/sajot/v41i2a19742</a>,
+      <a href="https://doi.org/10.1109/IEMBS.2004.1403783">doi:10.1109/IEMBS.2004.1403783</a>,
+      <a href="https://doi.org/10.2351/1.5060256">doi:10.2351/1.5060256</a></p>
+  </div>
+</section>
+
+<section class="band band--kraft chapter" id="burn" aria-labelledby="burn-h">
+  <div class="wrap">
+    <h2 id="burn-h">Fire leaves round lobes that meet in sharp cusps</h2>
+    <div class="prose">
+      <p>A smouldering edge does not creep forward as a straight line. Myllys and colleagues filmed slow fronts in
+        copier paper and in thin lens paper, doped so they burn evenly. Copier paper crept at 0.50-0.64 mm/s, lens
+        paper at 9 mm/s. The front grows rounded lobes that bulge forward and meet in sharp cusps pointing back into
+        the char.</p>
+    </div>
+
+    <figure class="fig" id="burn-front">
+      <div class="fig-art">
+        <canvas role="img" aria-label="A window onto a sheet of 80 gram copier paper, 90 millimetres wide, lit along its bottom edge. Black char fills the lower part. The burning front above it is a row of rounded lobes bulging upward that meet in sharp cusps pointing down into the char, with a brown scorch band just ahead of it."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="fresh">fresh paper</span>
+        <span data-lab="scorch">scorch</span>
+        <span data-lab="char">char</span>
+        <span data-lab="lobe">lobe</span>
+        <span data-lab="cusp">cusp</span>
+        <span data-lab="cross">crossover</span>
+        <span data-lab="mm">mm</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Paper</legend>
+          <input type="radio" name="burn-front-paper" id="burn-front-paper-70" value="70"><label for="burn-front-paper-70">70 g/m²</label>
+          <input type="radio" name="burn-front-paper" id="burn-front-paper-80" value="80" checked><label for="burn-front-paper-80">80 g/m²</label>
+          <input type="radio" name="burn-front-paper" id="burn-front-paper-lens" value="lens"><label for="burn-front-paper-lens">Lens paper</label>
+        </fieldset>
+        <button class="btn" type="button" id="burn-front-play" aria-pressed="false"><span data-state="play">Play</span><span data-state="pause" hidden>Pause</span></button>
+        <button class="btn" type="button" id="burn-front-step">Step 1 s</button>
+        <button class="btn" type="button" id="burn-front-reset">Start over</button>
+      </div>
+      <p class="readout" aria-live="polite">Front speed <output id="burn-front-v">0.50</output> mm/s; 20 mm takes
+        <output id="burn-front-t20">40</output> s. Burning for <output id="burn-front-clock">36</output> s, played in
+        real time.</p>
+      <p class="readout" id="burn-front-rm" hidden>Motion is reduced on this device, so Play is off. Use Step 1 s to
+        advance the front.</p>
+      <figcaption><strong>The fire front grows rounded lobes that meet in sharp cusps pointing back into the
+          char.</strong> Speeds and crossover lengths are measured (Myllys 2001). The front is a simple model: every
+        point spreads as a circle at its own speed, which varies over about the crossover length, and the new front is
+        the edge of all the circles.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Below a crossover length r<sub>c</sub> the edge is smooth, with a roughness exponent of about 0.88. Above it,
+        it wanders like a random walk, with an exponent of about 0.53. The paper's table gives r<sub>c</sub> as 4.7 mm
+        and 6.0 mm for 70 and 80 g/m² copier paper and 11 mm for lens paper; a figure caption in the same paper gives
+        5.2, 7.9 and 11.1 mm, so read about 5-8 mm for copier paper.</p>
+    </div>
+
+    <figure class="fig fig--torn" id="burn-scales">
+      <div class="fig-art">
+        <svg role="img" aria-label="Log-log chart of burned-edge width against window size from 0.2 to 100 millimetres. The real front rises steeply, slope 0.88, up to a knee at the crossover length of 6 millimetres, then more slowly, slope 0.53. Three dashed segments for the tool part of Gluesday today's burned edge between 1 and 10 millimetres rise less steeply: 0.62 at Daycare, 0.45 at Kindergarten + and 0.28 at Master paper artist."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="x">window, mm</span>
+        <span data-lab="y">edge width (relative)</span>
+        <span data-lab="smooth">slope 0.88, smooth</span>
+        <span data-lab="rough">slope 0.53, rough</span>
+        <span data-lab="cross">crossover</span>
+        <span data-lab="copy">copier paper 5-8 mm</span>
+        <span data-lab="lens">lens paper 11 mm</span>
+        <span data-lab="today">Gluesday today</span>
+        <span data-lab="s0">Daycare</span><span data-lab="s05">Kindergarten +</span><span data-lab="s1">Master paper artist</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="burn-scales-rc">Crossover length r<sub>c</sub></label>
+          <output for="burn-scales-rc">6.0 mm</output>
+          <input type="range" id="burn-scales-rc" min="4.7" max="11" step="0.1" value="6">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite">Across 1-10 mm this front's slope is <output id="burn-scales-z">0.80</output>
+        (derived). The tool part of today's burned edge has 0.62, 0.45 and 0.28 there, at Daycare, Kindergarten&nbsp;+
+        (between Kindergarten and Weekend crafter) and Master paper artist.</p>
+      <figcaption><strong>Below r<sub>c</sub> a burned edge is nearly smooth (exponent about 0.88); above it, it is
+          rough like a random walk (about 0.53). Gluesday today is too jagged.</strong> Widths are relative: only the
+        slopes are sourced.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>How rough a burned edge gets depends on how far the fire went. The slow growth law, roughness rising as
+        depth<sup>1/3</sup>, holds only after about 25 s, beyond about 13-16 mm of burn in copier paper. A shallower
+        singe roughens faster, as depth<sup>0.6-0.75</sup>.</p>
+    </div>
+
+    <figure class="fig" id="burn-depth">
+      <div class="fig-art">
+        <svg role="img" aria-label="Log-log chart of relative edge roughness against burn depth from 1 to 40 millimetres. A band rises steeply, as depth to the 0.6 to 0.75, up to a shaded crossover at 13 to 16 millimetres, then flattens to depth to the one-third. A marker sits at 8 millimetres, and a small inset shows a sheet burned 8 millimetres deep."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="x">burn depth, mm</span>
+        <span data-lab="y">edge roughness (relative to 1 mm)</span>
+        <span data-lab="early">depth^0.6-0.75</span>
+        <span data-lab="late">depth^1/3</span>
+        <span data-lab="cross">13-16 mm</span>
+        <span data-lab="lit">lit here</span>
+        <span data-lab="deep">deep</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="burn-depth-d">Burn depth</label>
+          <output for="burn-depth-d">8 mm</output>
+          <input type="range" id="burn-depth-d" min="1" max="40" step="0.5" value="8">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite">At <output id="burn-depth-dv">8</output> mm deep the edge is
+        <output id="burn-depth-rel">3.5-4.8</output>× as rough as at 1 mm (derived):
+        <span id="burn-depth-early">still roughening fast.</span><span id="burn-depth-mid" hidden>crossing over to slow
+          growth.</span><span id="burn-depth-late" hidden>now growing slowly, as depth<sup>1/3</sup>.</span></p>
+      <figcaption><strong>Shallow singes roughen quickly. Only past 13-16 mm does the front settle into the slow
+          one-third-power growth.</strong> The vertical scale is relative, because no absolute size is
+        known.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Char is thinner and lighter than paper. In filter paper it is 0.10 mm thick against 0.18 mm, and its density
+        is 0.30 g/cm³ against 0.66. Thicker sheets burn slower, because flame speed over thin cellulose goes as
+        1/thickness. These are smoulder fronts in doped paper: a singe that is blown out is a flame front, so treat the
+        numbers as guides to shape. Laser-cut char lines are still unmeasured (see <a href="#blades">Scissors and
+        knives</a>).</p>
+    </div>
+
+    <figure class="fig" id="burn-char">
+      <div class="fig-art">
+        <svg role="img" aria-label="Magnified cross-section of a burned edge. Filter paper 0.18 millimetres thick steps down to char 0.10 millimetres thick, which casts a small shadow. Bars show density 0.66 for paper and 0.30 for char. Below, copy paper 0.1 millimetres thick beside card 0.3 millimetres thick, with front speeds of 0.50 to 0.64 and about 0.17 to 0.21 millimetres per second."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="paper">filter paper 0.18 mm</span>
+        <span data-lab="char">char 0.10 mm, about 55 %</span>
+        <span data-lab="step">step down, small shadow</span>
+        <span data-lab="dens">density, g/cm³</span>
+        <span data-lab="dpaper">paper 0.66</span>
+        <span data-lab="dchar">char 0.30</span>
+        <span data-lab="thick">thickness ×</span>
+        <span data-lab="copy">copy paper 0.1 mm</span>
+        <span data-lab="card">card 0.3 mm, 3× thicker</span>
+        <span data-lab="speed">front speed, mm/s</span>
+        <span data-lab="vcopy">copy paper 0.50-0.64</span>
+        <span data-lab="vcard">card about 0.17-0.21 (derived)</span>
+        <span data-lab="desk">desk</span>
+      </div>
+      <figcaption><strong>Char is about half the paper's thickness and half its density, so a burned edge steps
+          down.</strong> Char measured on filter paper (Zik 1998). Card 0.3 mm thick burns about 3× slower than 0.1 mm
+        copy paper, because speed goes as 1/thickness (derived).</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>The skill ladder spans the whole range of a burn's evenness. The drawing below is the target Gluesday aims
+        for, not a measurement: blotchy and uneven at the bottom, the real two-regime front for a Master paper artist,
+        and an impossibly even char line at God-like, which makes no mistakes at all and is slightly better than the
+        tool physically allows.</p>
+    </div>
+
+    <figure class="fig fig--bare" id="burn-ladder">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Five strips of white paper burned along their top edge, one per skill level from Daycare to God-like. Daycare and Kindergarten have a blotchy char band that swings between barely singed and deep bites, burn-through holes, soot smears and a flare-up biting into the paper. Weekend crafter is calmer, Master paper artist shows the real two-regime front, and God-like has a thin char line of constant width with an even browning. Under each name is the rim-width variation measured on the drawing."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="l0">Daycare</span>
+        <span data-lab="l1">Kindergarten</span>
+        <span data-lab="l2">Weekend crafter</span>
+        <span data-lab="l3">Master paper artist</span>
+        <span data-lab="l4">God-like</span>
+        <span data-lab="rim">rim width</span>
+        <span data-lab="even">rim width constant</span>
+      </div>
+      <div class="controls">
+        <button class="btn" type="button" id="burn-ladder-again">Burn again</button>
+      </div>
+      <figcaption><strong>Planned: very uneven burns at the bottom of the ladder, razor-sharp and even at
+          God-like.</strong> A target drawn to the design requirement, not measured; every amplitude is a drawing
+        choice. The rim-width variation is measured on each drawn strip.</figcaption>
+    </figure>
+
+    <aside class="changes" aria-labelledby="burn-changes">
+      <h3 id="burn-changes">What changes in Gluesday</h3>
+      <ul>
+        <li><strong>Two regimes.</strong> Smooth below the crossover (slope 0.8-0.9), rough above it (0.45-0.6), with
+          the crossover at 5-8 mm for copy paper and up to 11 mm for tissue.</li>
+        <li><strong>Depth matters.</strong> Lobes grow with burn depth, fast for singes under about 15 mm and slowly
+          beyond.</li>
+        <li><strong>The whole skill range.</strong> Blotchy char, burn-through holes, uneven soot and flare-ups at
+          Kindergarten and below; a razor-sharp, perfectly even char line at God-like: no mistakes at all, slightly
+          better than the tool physically allows.</li>
+        <li><strong>A char step.</strong> The char band sits 0.4-0.5 × the paper's thickness lower, so it catches a
+          small shadow.</li>
+        <li><strong>Real speed.</strong> Any burn animation runs at 0.5-0.64 mm/s for copy paper and about a third of
+          that for card.</li>
+      </ul>
+    </aside>
+    <p class="sources"><strong>Sources:</strong>
+      <a href="https://doi.org/10.1103/PhysRevE.64.036101">doi:10.1103/PhysRevE.64.036101</a>,
+      <a href="https://arxiv.org/abs/cond-mat/9707333">arXiv:cond-mat/9707333</a>,
+      <a href="https://ntrs.nasa.gov/citations/19790002982">ntrs.nasa.gov/citations/19790002982</a>,
+      <a href="https://doi.org/10.2351/1.5060256">doi:10.2351/1.5060256</a></p>
+  </div>
+</section>
+
+<section class="band band--card chapter" id="peel" aria-labelledby="peel-h">
+  <div class="wrap">
+    <h2 id="peel-h">Peeling paper ends in a clean lift, a tongue or a tear</h2>
+    <div class="prose">
+      <p>To lift a glued piece, the paper has to bend where it leaves the card. Stiff paper and weak glue make a wide
+        bend; strong glue pulls it tight, and the tight bend stretches the paper's surface by 2-8 %.</p>
+    </div>
+
+    <figure class="fig" id="peel-front">
+      <div class="fig-art">
+        <svg role="img" aria-label="Side view of a printer-paper strip peeled straight up from a kraft card. At the peel front it bends round a circle of radius 1.05 millimetres; an inset drawn ten times real size shows the bend and the paper's thickness."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="card">card</span><span data-lab="pull">pull</span><span data-lab="glued">still glued</span>
+        <span data-lab="front">peel front</span><span data-lab="side">side view</span><span data-lab="paper">printer paper, 0.1 mm</span>
+        <span data-lab="r0">R₀</span><span data-lab="mm">mm</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="peel-front-g">Glue strength G</label>
+          <output for="peel-front-g">100 J/m²</output>
+          <input type="range" id="peel-front-g" min="0" max="14" step="1" value="9">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite">Bend radius R₀ <output id="peel-front-r">1.05</output> mm, surface stretched
+        <output id="peel-front-strain">4.8</output> %.</p>
+      <figcaption><strong>Stronger glue bends the paper tighter at the peel front: 2.35 mm at 20 J/m², 0.66 mm at
+        250 J/m².</strong> R₀ = √(B/2G) with B = 2.2 × 10⁻⁴ N·m for printer paper (derived). The inset is ten times real
+        size.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>When the glue holds better than the paper, the paper tears. Tearing two side cracks costs the same energy
+        whatever the width, while peeling costs more the wider the part. So parts narrower than W* ≈ 5-20 mm tear
+        through (derived; range 3-30 mm), and a wider flap that starts to tear narrows into a tongue. Wet paper keeps
+        only 2-10 % of its strength, so wet pieces tear through far more easily.</p>
+    </div>
+
+    <figure class="fig" id="peel-tongue">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Top view of a 20 millimetre printer-paper strip glued on kraft card. Peeled from its left end, the lifted part narrowed into a triangular tongue about 42 millimetres long, drawn just above the strip; the strip keeps a matching V-shaped notch with torn edges."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="tongue">lifted tongue</span><span data-lab="stays">stays glued</span><span data-lab="pull">pull</span>
+        <span data-lab="theta">θ</span><span data-lab="across">torn straight across</span><span data-lab="lifted">lifted end</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="peel-tongue-w">Strip width W</label>
+          <output for="peel-tongue-w">20 mm</output>
+          <input type="range" id="peel-tongue-w" min="5" max="40" step="1" value="20">
+        </div>
+        <div class="ctl">
+          <label for="peel-tongue-tau">Glue strength τ</label>
+          <output for="peel-tongue-tau">100 J/m²</output>
+          <input type="range" id="peel-tongue-tau" min="30" max="250" step="5" value="100">
+        </div>
+        <div class="ctl">
+          <label for="peel-tongue-angle">Peel angle</label>
+          <output for="peel-tongue-angle">90°</output>
+          <input type="range" id="peel-tongue-angle" min="30" max="180" step="5" value="90">
+        </div>
+        <fieldset class="seg">
+          <legend>Paper tear energy γ<sub>t</sub></legend>
+          <input type="radio" name="peel-tongue-gamma" id="peel-tongue-gamma-0-6" value="0.6"><label for="peel-tongue-gamma-0-6">0.6 J/m</label>
+          <input type="radio" name="peel-tongue-gamma" id="peel-tongue-gamma-1" value="1" checked><label for="peel-tongue-gamma-1">1 J/m</label>
+          <input type="radio" name="peel-tongue-gamma" id="peel-tongue-gamma-1-5" value="1.5"><label for="peel-tongue-gamma-1-5">1.5 J/m</label>
+        </fieldset>
+      </div>
+      <p class="readout" aria-live="polite"><span id="peel-tongue-ok">Half-angle θ <output id="peel-tongue-theta">13.5</output>°,
+        tongue length W/(2 tan θ) <output id="peel-tongue-len">41.7</output> mm.</span><span id="peel-tongue-across" hidden>sin θ
+        passes 1, so the flap tears straight across.</span></p>
+      <figcaption><strong>A peeled strip tears into a tongue. Strong glue makes it short and blunt; weak glue makes it long
+        and thin.</strong> At a 90° peel the half-angle is 8-25°, so a 20 mm strip gives a tongue 31-52 mm long
+        (derived). The law was measured on tapes and is applied here to printer paper: sin θ =
+        (α/γ<sub>t</sub>)·√(B(2γ<sub>t</sub> + τW)/(2W)), with α the peel angle in radians.</figcaption>
+    </figure>
+
+    <figure class="fig fig--bare" id="peel-width">
+      <div class="fig-art">
+        <svg role="img" aria-label="The cut-out word NOEL in red paper on white card, after being pulled up from the top. Its letters have strokes 2, 6, 12 and 30 millimetres wide. With W star at 10 millimetres the N and O tore through and stayed on the card; the E and L peeled off, leaving only their outlines."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="tears">tore through</span><span data-lab="peels">peeled off</span>
+        <span data-lab="pulled">pulled up from the top</span><span data-lab="wstar">W*</span><span data-lab="mm">mm</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="peel-width-wstar">Switch width W*</label>
+          <output for="peel-width-wstar">10 mm</output>
+          <input type="range" id="peel-width-wstar" min="3" max="30" step="1" value="10">
+        </div>
+      </div>
+      <figcaption><strong>Thin parts tear through rather than peel: below W* (about 5-20 mm) tearing two side cracks is
+        cheaper than lifting the glue.</strong> W* = 2γ<sub>t</sub>/Z, with Z the glue's peel energy per area
+        (derived; range 3-30 mm).</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Speed matters too. Tape pulled slowly off filter paper let go at the glue (2 and 5 mm/min); pulled fast, it
+        tore the paper (25 and 500 mm/min), after a mixed zone 3-35 mm long. Peeled one way along the grain, one paper
+        always split; the other way, the glue always let go. A cut in the surface starts a tear.</p>
+    </div>
+
+    <figure class="fig" id="peel-speed">
+      <div class="fig-art">
+        <svg role="img" aria-label="A 60 millimetre strip of newsprint seen from above after tape was peeled off it at 33 millimetres a minute; the tape lies pulled back over its far end. The first 19 millimetres from the start corner show scattered islands of torn fibres on a surface where the glue let go; beyond that the paper surface is torn all the way."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="mixed">mixed zone</span><span data-lab="tears">paper tore</span><span data-lab="clean">clean: the glue let go</span>
+        <span data-lab="letgo">glue let go</span><span data-lab="tape">tape</span>
+        <span data-lab="axis">distance from the start corner, mm</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="peel-speed-v">Peel speed</label>
+          <output for="peel-speed-v">33 mm/min</output>
+          <input type="range" id="peel-speed-v" min="0" max="100" step="1" value="51">
+        </div>
+        <label class="check"><input type="checkbox" id="peel-speed-flip"> Peel the other way along the grain</label>
+        <p class="readout" id="peel-speed-flipnote" hidden>The direction only matters between 5 and 25 mm/min.</p>
+      </div>
+      <p class="readout" aria-live="polite"><span id="peel-speed-paper">The paper tears after a mixed zone D<sub>t</sub> of
+        <output id="peel-speed-dt">19</output> mm.</span><span id="peel-speed-clean" hidden>The glue lets go: a clean
+        peel.</span></p>
+      <figcaption><strong>Peel slowly and the glue lets go; peel fast and the paper tears, after a mixed zone 3-35 mm
+        long.</strong> Tape on filter paper and newsprint. Here D<sub>t</sub> is interpolated on a log speed scale from
+        35 mm at 2 mm/min to 3 mm at 500 mm/min, a design rule for Gluesday, not a measurement. The switch between 5
+        and 25 mm/min is filter paper's; it depends on the tape and the paper, and near it the peel direction
+        decides.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Gluesday's three modes decide whether any of this shows. In its own words:</p>
+      <ul>
+        <li><strong>Dry fit:</strong> “arrange freely. Moving or removing pieces leaves no trace.”</li>
+        <li><strong>Stuck down:</strong> “like real glue. Lifting or moving a piece leaves glue, torn paper and its
+          outline behind.”</li>
+        <li><strong>For keeps:</strong> “like Stuck down, and undo puts pieces back by hand, so the marks stay.”</li>
+      </ul>
+    </div>
+
+    <figure class="fig fig--bare" id="peel-modes">
+      <div class="fig-art">
+        <svg role="img" aria-label="A red piece lifted off a green card, in Stuck down mode. Where it was, the card shows seven kinds of mark: a clean area, a glue residue film, a split glue film, coating picks, a fibre tear, a thin paper remnant and a torn-through chunk of the red piece that matches a notch in the lifted piece."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="clean">clean</span><span data-lab="residue">residue</span><span data-lab="split">split</span>
+        <span data-lab="coat">coat pick</span><span data-lab="fibre">fibre tear</span><span data-lab="remnant">remnant</span>
+        <span data-lab="through">tear-through</span><span data-lab="none">no trace</span><span data-lab="keeps">put back by hand: the marks stay</span>
+        <span data-lab="lifted">lifted piece</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Mode</legend>
+          <input type="radio" name="peel-modes-mode" id="peel-modes-mode-dry" value="dry"><label for="peel-modes-mode-dry">Dry fit</label>
+          <input type="radio" name="peel-modes-mode" id="peel-modes-mode-stuck" value="stuck" checked><label for="peel-modes-mode-stuck">Stuck down</label>
+          <input type="radio" name="peel-modes-mode" id="peel-modes-mode-keeps" value="keeps"><label for="peel-modes-mode-keeps">For keeps</label>
+        </fieldset>
+      </div>
+      <figcaption><strong>In Stuck down and For keeps, lifting a piece leaves the marks real glue would.</strong> The
+        seven outcomes are what Gluesday's peel model can leave in each spot; their mix depends on the glue, the papers,
+        the speed and the care taken.</figcaption>
+    </figure>
+
+    <aside class="changes" aria-labelledby="peel-changes">
+      <h3 id="peel-changes">What changes in Gluesday</h3>
+      <ul>
+        <li><strong>A tight bend.</strong> The peel front bends 0.66-2.35 mm tight for printer paper, set by the glue;
+          careful hands can only widen it.</li>
+        <li><strong>Thin parts tear through.</strong> Parts under 3 mm tear through in at least 90 % of trials, parts
+          over 30 mm in at most 10 % <span class="est">(estimate)</span>, and torn-up flaps narrow into tongues.</li>
+        <li><strong>Speed and direction.</strong> A mixed zone of 3-35 mm, and a per-piece direction flag instead of a
+          grain bias.</li>
+        <li><strong>Tears start at flaws.</strong> Cuts, nicks, folds and creases start them, and a peel that stops and
+          restarts leaves one crease line per stop <span class="est">(estimate)</span>.</li>
+        <li><strong>Thin remnants.</strong> About a tenth of the paper's thickness <span class="est">(estimate)</span>;
+          Gluesday still refuses a lift that would tear more than 60 % through.</li>
+      </ul>
+    </aside>
+    <p class="sources"><strong>Sources:</strong>
+      <a href="https://arxiv.org/abs/1106.5366">arXiv:1106.5366</a>,
+      <a href="https://doi.org/10.15376/frc.2005.2.827">doi:10.15376/frc.2005.2.827</a>,
+      <a href="https://doi.org/10.3390/ijms24119268">doi:10.3390/ijms24119268</a>,
+      <a href="https://doi.org/10.1007/s10570-021-04355-y">doi:10.1007/s10570-021-04355-y</a></p>
+  </div>
+</section>
+
+<section class="band band--red chapter" id="fold" aria-labelledby="fold-h">
+  <div class="wrap">
+    <h2 id="fold-h">Folds spring open, crumples break into triangles, wet paper ripples</h2>
+    <div class="prose">
+      <p>Press a fold flat and let go, and it opens again: printing paper never closes below about 36°, and only
+        aluminium foil stays shut. Gluesday today lays folded flaps flat.</p>
+    </div>
+
+    <figure class="fig" id="fold-spring">
+      <div class="fig-art">
+        <svg role="img" aria-label="Side view of a paper strip folded at a crease and released: the upper flap has sprung open to 36 degrees above the lower half, with a dashed outline where it lay when pressed flat. Beside it, two angled views of a red strip glued on white card with its upper half folded back: one flap stands up 12 millimetres and casts a long shadow, the other lies almost flat over a small gap with a thin crevice shadow."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="crease">crease</span><span data-lab="pressed">pressed flat</span><span data-lab="shut">stays shut</span>
+        <span data-lab="liftA">12 mm lift</span><span data-lab="liftB">overreaches</span>
+        <span data-lab="gapA">0.2-1 mm gap</span><span data-lab="gapB">planned (estimate)</span>
+        <span data-lab="desk">desk</span><span data-lab="gap">gap</span><span data-lab="mm">mm</span>
+      </div>
+      <div class="controls">
+        <label class="check"><input type="checkbox" id="fold-spring-release" checked> Released</label>
+        <fieldset class="seg">
+          <legend>Material</legend>
+          <input type="radio" name="fold-spring-mat" id="fold-spring-mat-paper" value="paper" checked><label for="fold-spring-mat-paper">Paper</label>
+          <input type="radio" name="fold-spring-mat" id="fold-spring-mat-mylar" value="mylar"><label for="fold-spring-mat-mylar">Mylar</label>
+          <input type="radio" name="fold-spring-mat" id="fold-spring-mat-pe" value="pe"><label for="fold-spring-mat-pe">Polyethylene</label>
+          <input type="radio" name="fold-spring-mat" id="fold-spring-mat-foil" value="foil"><label for="fold-spring-mat-foil">Foil</label>
+        </fieldset>
+      </div>
+      <p class="readout" aria-live="polite"><span id="fold-spring-opens">Opens to at least
+        <output id="fold-spring-angle">36</output>° after release.</span><span id="fold-spring-shut" hidden>Foil stays
+        shut after release.</span></p>
+      <figcaption><strong>A sharp fold in paper never stays shut: it springs back to at least 36°.</strong> Angles were
+        measured 3 s after release with nothing pressing. Mylar never closes below 50° and polyethylene below 118°; in
+        Mylar strips a crease acts like a hinge with a rest angle of 30-40°. Lifting a 20 mm flap by sin 36° × 20 mm =
+        12 mm overreaches, because a glued or held flap stays lower, so Gluesday plans a small gap with a shadow
+        instead.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Crumple a sheet and flatten it again, and the creases cut it into facets of very different sizes: about 4
+        corners on average, counting T-junctions, and 46 % of them triangles. Gluesday's crumple today is an even
+        Voronoi pattern with no triangles at all.</p>
+    </div>
+
+    <figure class="fig fig--bare" id="fold-crumple">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Two flattened crumpled sheets, lit from the upper left. Left, a sheet cut by ten crossing straight creases into facets of very different sizes, many of them triangles. Right, a Voronoi pattern of even, mostly five- and six-sided cells."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="creases">crossing creases</span><span data-lab="voronoi">Voronoi cells</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="fold-crumple-n">Crumple: creases</label>
+          <output for="fold-crumple-n">10</output>
+          <input type="range" id="fold-crumple-n" min="3" max="24" step="1" value="10">
+        </div>
+        <button class="btn" type="button" id="fold-crumple-new">Crumple again</button>
+      </div>
+      <p class="readout" aria-live="polite">Crossing creases, this drawing: <output id="fold-crumple-c-corners">4.0</output>
+        corners per facet, <output id="fold-crumple-c-tri">23</output> % triangles, σ(ln area)
+        <output id="fold-crumple-c-sigma">2.13</output>. Real crumples: 4 (counting T-junctions), 46 %, 1.17.<br>
+        Voronoi, this drawing: <output id="fold-crumple-v-corners">5.3</output> corners,
+        <output id="fold-crumple-v-tri">0</output> % triangles, σ(ln area) <output id="fold-crumple-v-sigma">0.19</output>.
+        Gluesday today: 5.95, 0 %, 0.22.</p>
+      <figcaption><strong>Real crumples are mostly triangles and quadrilaterals of very different sizes. A Voronoi
+        pattern gives even, many-sided cells.</strong> The counts are taken on these drawings and change with every
+        crumple; real facets have sides of about 6-18 mm, and the flattened sheet stays rough (H about 0.72). Crossing
+        straight creases are the candidate; on their own they leave too many thin slivers, so Gluesday will prototype
+        them with a sliver rule and replace the Voronoi bake only if it passes the gates.</figcaption>
+    </figure>
+
+    <figure class="fig" id="fold-ball">
+      <div class="fig-art">
+        <svg role="img" aria-label="A 150 millimetre square of paper beside the 27 millimetre faceted ball it crumples into, drawn at the same scale, with a pale ring for plus or minus 25 percent. Beside it, a log-log chart of ball diameter against sheet side, straight with slope 1 below 66 millimetres and slope 0.8 above."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="sheet">sheet</span><span data-lab="ball">ball</span><span data-lab="spread">±25 %</span>
+        <span data-lab="xaxis">sheet side L, mm</span><span data-lab="yaxis">ball d, mm</span>
+        <span data-lab="kink">66 mm</span><span data-lab="slope1">slope 1</span><span data-lab="slope08">slope 0.8</span>
+        <span data-lab="mm">mm</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="fold-ball-l">Sheet side L</label>
+          <output for="fold-ball-l">150 mm</output>
+          <input type="range" id="fold-ball-l" min="30" max="300" step="5" value="150">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite">Ball diameter d <output id="fold-ball-d">27</output> mm; ±25 % from hand to
+        hand gives <output id="fold-ball-lo">20</output>-<output id="fold-ball-hi">34</output> mm.</p>
+      <figcaption><strong>Crumple a sheet hard and the ball follows a power law: a 30 mm square makes a 6.4 mm ball, a
+        300 mm one about 48 mm.</strong> The law is derived: 14 mm × L/66 below 66 mm and 36 mm × (L/212)<sup>0.8</sup>
+        above, ±25 % from hand to hand. Sheet and ball are drawn at the same scale.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Water makes paper swell, far more across the grain than along it. A wet sheet ripples into cockles about 3 cm
+        across, set by the paper rather than the size of the piece. A wetted face swells within 0.05-0.55 s, so the
+        sheet curls away from it, flattens as the water soaks through, and curls the other way once dry (contact
+        design's reading of the sources).</p>
+    </div>
+
+    <figure class="fig" id="fold-wet">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Top: a wet patch on white paper, lit from the upper left, rippled into rounded cockles about 32 millimetres across. Under it, a section through the middle of the patch shows the ripple profile, with one 32 millimetre cell bracketed. Bottom: a side view of a strip lying on a desk with its wet face down, its ends curled up away from the wet face."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="cell">cell</span><span data-lab="exag">height exaggerated</span><span data-lab="patch">wet patch</span>
+        <span data-lab="wetface">wet face</span><span data-lab="s-dry">dry and flat</span>
+        <span data-lab="s-wet">curls away from the wet face</span><span data-lab="s-soaked">flat again as the water soaks through</span>
+        <span data-lab="s-dried">dry again: curls the other way</span><span data-lab="mm">mm</span>
+        <span data-lab="section">section through the middle, height exaggerated</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Paper weight</legend>
+          <input type="radio" name="fold-wet-gsm" id="fold-wet-gsm-60" value="60"><label for="fold-wet-gsm-60">60 g/m²</label>
+          <input type="radio" name="fold-wet-gsm" id="fold-wet-gsm-80" value="80" checked><label for="fold-wet-gsm-80">80 g/m²</label>
+          <input type="radio" name="fold-wet-gsm" id="fold-wet-gsm-100" value="100"><label for="fold-wet-gsm-100">100 g/m²</label>
+        </fieldset>
+        <fieldset class="seg">
+          <legend>Step</legend>
+          <input type="radio" name="fold-wet-step" id="fold-wet-step-dry" value="dry"><label for="fold-wet-step-dry">Dry</label>
+          <input type="radio" name="fold-wet-step" id="fold-wet-step-wet" value="wet" checked><label for="fold-wet-step-wet">Wet, 0.05-0.55 s</label>
+          <input type="radio" name="fold-wet-step" id="fold-wet-step-soaked" value="soaked"><label for="fold-wet-step-soaked">Soaked through</label>
+          <input type="radio" name="fold-wet-step" id="fold-wet-step-dried" value="dried"><label for="fold-wet-step-dried">Dried</label>
+        </fieldset>
+      </div>
+      <p class="readout" aria-live="polite">Cells about <output id="fold-wet-cell">32.4</output> mm across; height index
+        <output id="fold-wet-height">0.136</output> mm, a model value (real peaks are about 1 mm).</p>
+      <figcaption><strong>Wet paper ripples in cells about 3 cm across, whatever the size of the piece. It curls away
+        from the wet face, then the other way once dry.</strong> Cell sizes come from a model of copy-like sheets; the
+        ripple heights are exaggerated, and the curl is drawn, not measured. Curl, the bow of the whole sheet above
+        about 50 mm, is a separate effect from cockle; the curl after drying is contact design's reading of the
+        sources.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Hold a strip by one end and its own weight bends it. A gravity length, set by the paper's stiffness and its
+        weight, says where that starts (derived): 4.7-8.6 cm for copy paper, 2.4-6.5 cm for tissue and 11-19 cm for
+        card.</p>
+    </div>
+
+    <figure class="fig" id="fold-droop">
+      <div class="fig-art">
+        <svg role="img" aria-label="Side view of an 80 millimetre strip of copy paper held at its left end, drooping about a fifth of its length, with a pale fan showing the range for the low and high gravity lengths and a tick marking the gravity length of 6.7 centimetres."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="held">held</span><span data-lab="lg">ℓg</span><span data-lab="floppy">too floppy for this approximation</span>
+        <span data-lab="cm">cm</span><span data-lab="desk">desk</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="fold-droop-len">Strip length</label>
+          <output for="fold-droop-len">80 mm</output>
+          <input type="range" id="fold-droop-len" min="10" max="200" step="5" value="80">
+        </div>
+        <fieldset class="seg">
+          <legend>Paper</legend>
+          <input type="radio" name="fold-droop-paper" id="fold-droop-paper-copy" value="copy" checked><label for="fold-droop-paper-copy">Copy</label>
+          <input type="radio" name="fold-droop-paper" id="fold-droop-paper-tissue" value="tissue"><label for="fold-droop-paper-tissue">Tissue</label>
+          <input type="radio" name="fold-droop-paper" id="fold-droop-paper-card" value="card"><label for="fold-droop-paper-card">Card</label>
+        </fieldset>
+      </div>
+      <p class="readout" aria-live="polite"><span id="fold-droop-ok">The tip droops <output id="fold-droop-pct">22</output> %
+        of the length (derived, small-droop approximation).</span><span id="fold-droop-floppy" hidden>Past half its
+        length: too floppy for this approximation.</span> Gravity length <output id="fold-droop-lg">6.7</output> cm,
+        range <output id="fold-droop-range">4.7-8.6</output> cm.</p>
+      <figcaption><strong>Past a few centimetres copy paper droops under its own weight. Card holds out to over
+        10 cm.</strong> The gravity length is ℓ<sub>g</sub> = (B/ρ<sub>s</sub>g)<sup>1/3</sup>, from the bending
+        stiffness B and the weight per area (derived). The tip droop uses a small-droop cantilever, droop/L =
+        (L/ℓ<sub>g</sub>)³/8 (derived here, not in the research), at the middle of each paper's ℓ<sub>g</sub> range;
+        the pale fan spans the range. By this rule a 30 mm piece of copy paper droops about 1 %, inside Gluesday's
+        motion gate: under 5 % at 30 mm and over 15 % at 120 mm <span class="est">(estimates)</span>.</figcaption>
+    </figure>
+
+    <aside class="changes" aria-labelledby="fold-changes">
+      <h3 id="fold-changes">What changes in Gluesday</h3>
+      <ul>
+        <li><strong>A small gap, not a lift.</strong> A fold that reopens shows a 0.2-1 mm gap with a shadow, not a
+          12 mm lift <span class="est">(estimate)</span>.</li>
+        <li><strong>Cracked folds.</strong> Folds on coated stock crack along most of a fold across the grain, less
+          along it and hardly at all on uncoated paper <span class="est">(estimates)</span>.</li>
+        <li><strong>Triangle crumples.</strong> Gluesday will prototype crossing creases with a sliver rule and replace
+          the Voronoi bake only if it passes the gates: at least 30 % triangles, 4.0-4.8 corners, σ(ln area) at least
+          0.9.</li>
+        <li><strong>Wet ripples.</strong> Cockle cells of 20-40 mm, set in mm; wet expansion depends on the grain, and
+          wet curl follows the timeline.</li>
+        <li><strong>Weight in motion.</strong> A crumpled ball follows the size law within ±25 %, and a lifted piece
+          sags only past its gravity length.</li>
+      </ul>
+    </aside>
+    <p class="sources"><strong>Sources:</strong>
+      <a href="https://doi.org/10.1103/PhysRevApplied.13.014031">doi:10.1103/PhysRevApplied.13.014031</a>,
+      <a href="https://doi.org/10.1103/PhysRevLett.112.244301">doi:10.1103/PhysRevLett.112.244301</a>,
+      <a href="https://doi.org/10.1515/npprj-2021-0041">doi:10.1515/npprj-2021-0041</a>,
+      <a href="https://doi.org/10.1103/PhysRevE.76.026108">doi:10.1103/PhysRevE.76.026108</a>,
+      <a href="https://doi.org/10.1103/PhysRevLett.94.166107">doi:10.1103/PhysRevLett.94.166107</a>,
+      <a href="https://doi.org/10.1103/PhysRevE.106.025002">doi:10.1103/PhysRevE.106.025002</a>,
+      <a href="https://doi.org/10.15376/frc.1993.1.237">doi:10.15376/frc.1993.1.237</a>,
+      <a href="https://doi.org/10.15376/frc.2009.1.355">doi:10.15376/frc.2009.1.355</a>,
+      <a href="https://doi.org/10.1209/0295-5075/93/54001">doi:10.1209/0295-5075/93/54001</a>,
+      <a href="https://doi.org/10.15376/frc.2009.1.389">doi:10.15376/frc.2009.1.389</a>,
+      <a href="https://doi.org/10.1073/pnas.0307160101">doi:10.1073/pnas.0307160101</a></p>
+  </div>
+</section>
+
+<section class="band band--card chapter" id="light" aria-labelledby="light-h">
+  <div class="wrap">
+    <h2 id="light-h">Light goes into paper and comes back out somewhere else</h2>
+    <div class="prose">
+      <p>Paper is a tangle of fibres, so light does not bounce off its face: it goes in, turns at fibre after fibre and
+        comes out somewhere else. On printing papers it leaves 41-83&nbsp;µm from where it went in, which hides bumps
+        finer than about 0.25-0.7&nbsp;mm unless light rakes across them.</p>
+    </div>
+
+    <figure class="fig" id="light-walk">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Magnified cross-section of a 0.1 mm sheet of paper. A lamp at the upper left shines into one point on top; 40 random paths wander among the fibres and leave through the top or the bottom, most within about a tenth of a millimetre of where they went in."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="in">light in</span>
+        <span data-lab="top">back out the top</span>
+        <span data-lab="bottom">through to the back</span>
+        <span data-lab="real">real paper: out 41-83 µm away</span>
+        <span data-lab="sheet">sheet 0.1 mm thick, about 7 transport lengths</span>
+        <span data-lab="scale">0.1 mm</span>
+        <span data-lab="across">grain runs into the screen</span>
+        <span data-lab="along">grain runs left to right</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Cut the sheet</legend>
+          <input type="radio" name="light-walk-dir" id="light-walk-dir-across" value="across" checked><label for="light-walk-dir-across">Across the grain</label>
+          <input type="radio" name="light-walk-dir" id="light-walk-dir-along" value="along"><label for="light-walk-dir-along">Along the grain</label>
+        </fieldset>
+        <button class="btn" type="button" id="light-walk-send">Send 40 photons</button>
+      </div>
+      <p class="readout" aria-live="polite">Paths drawn: <output id="light-walk-n">40</output>. The walk is a simplified
+        picture; real paper spreads light by d = 41-83&nbsp;µm (106&nbsp;µm for glossy inkjet, unit unconfirmed),
+        about 1.17-1.23× farther along the grain than across if the fast axis is the grain, an inference
+        (derived).</p>
+      <figcaption><strong>Light enters paper, bounces among fibres about seven transport lengths deep, and leaves about
+        0.04-0.08&nbsp;mm from where it went in.</strong> Steps follow the transport lengths measured in one sticky
+        note: 14.6&nbsp;µm through the sheet, 22.4-34&nbsp;µm in its plane, longer along the grain; seven steps for
+        printer paper is derived.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Light that bounces between sheets makes a stack pass more than you would guess: for nearly white sheets,
+        1/T&nbsp;−&nbsp;1 adds up sheet by sheet. Dyed sheets absorb, so yellow tracing paper deepens toward red. Print
+        under a sheet shows through almost sharp, blurred by about the sheet's thickness, 0.1&nbsp;mm for printer
+        paper.</p>
+    </div>
+
+    <figure class="fig" id="light-stack">
+      <div class="fig-art">
+        <svg role="img" aria-label="Four sheets of white paper stacked in steps on a light box, each step labelled with the light it lets through. By the stack rule they pass 0.14, 0.075, 0.051 and 0.039 of the light; multiplying would predict 0.14, 0.020, 0.003 and less than 0.001. A bar chart compares the two pair by pair, and a row of yellow tracing paper deepens toward orange as sheets are added."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="rule">stack rule: 1/T − 1 adds</span>
+        <span data-lab="naive">multiplying T</span>
+        <span data-lab="bare">light box</span>
+        <span data-lab="one">1 sheet</span>
+        <span data-lab="sheets">sheets</span>
+        <span data-lab="ruleBar">stack rule</span>
+        <span data-lab="naiveBar">multiplied</span>
+        <span data-lab="axis">light through, T</span>
+        <span data-lab="yellow">yellow tracing paper, linear Y</span>
+        <span data-lab="y">Y</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Sheets in the stack</legend>
+          <input type="radio" name="light-stack-n" id="light-stack-n-1" value="1"><label for="light-stack-n-1">1</label>
+          <input type="radio" name="light-stack-n" id="light-stack-n-2" value="2"><label for="light-stack-n-2">2</label>
+          <input type="radio" name="light-stack-n" id="light-stack-n-3" value="3"><label for="light-stack-n-3">3</label>
+          <input type="radio" name="light-stack-n" id="light-stack-n-4" value="4" checked><label for="light-stack-n-4">4</label>
+        </fieldset>
+        <div class="ctl">
+          <label for="light-stack-t">Single-sheet transmittance T</label>
+          <output for="light-stack-t">0.14</output>
+          <input type="range" id="light-stack-t" min="0.05" max="0.5" step="0.01" value="0.14">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite">The stack passes <output id="light-stack-tn">0.039</output> of the light;
+        multiplying the sheets would predict <output id="light-stack-naive">&lt; 0.001</output>.</p>
+      <figcaption><strong>Stacked sheets pass more light than multiplying their transmittances predicts, because light
+        bounces back and forth between them.</strong> Two printer sheets at T&nbsp;=&nbsp;0.14 pass 0.075, not 0.020
+        (derived). Yellow tracing paper goes from linear Y 0.21 to 0.10 to 0.05, losing blue first.</figcaption>
+    </figure>
+
+    <figure class="fig fig--bare" id="light-showthrough">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Magnified view of printed words and line patterns on a card, with a sheet of printer paper covering the left part. Through the sheet the print shows as a faint, almost sharp ghost; to the right of the sheet's edge it is crisp."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="text">Happy holidays</span>
+        <span data-lab="fine">0.2 mm lines</span>
+        <span data-lab="coarse">0.4 mm lines</span>
+        <span data-lab="real">through printer paper</span>
+        <span data-lab="today">Gluesday today</span>
+        <span data-lab="bare">bare print</span>
+        <span data-lab="grain">grain runs left to right</span>
+        <span data-lab="scale">1 mm</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="light-showthrough-gap">Gap between sheet and print</label>
+          <output for="light-showthrough-gap">0.0 mm</output>
+          <input type="range" id="light-showthrough-gap" min="0" max="3" step="0.1" value="0">
+        </div>
+        <label class="check"><input type="checkbox" id="light-showthrough-today"> Gluesday today</label>
+        <label class="check"><input type="checkbox" id="light-showthrough-grain"> Stretch along the grain (1.2×)</label>
+      </div>
+      <p class="readout" aria-live="polite">Blur radius: real paper about <output id="light-showthrough-real">0.10</output>&nbsp;mm,
+        Gluesday today <output id="light-showthrough-gl">0.34</output>&nbsp;mm.</p>
+      <figcaption><strong>Print under a sheet shows through almost sharp, blurred by about the sheet's thickness, and
+        blurs more as the sheet lifts away.</strong> Real blur is about the sheet's thickness at contact; Gluesday keeps
+        its own 0.3&nbsp;mm per mm of gap for lifted sheets. Gluesday today starts at 0.34&nbsp;mm.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Water fills the pores. Fibre and water differ less in refractive index than fibre and air, so each fibre wall
+        reflects 0.035 instead of 0.096 and the sheet scatters about 0.36× as much (derived); a soaked sheet passes about
+        3× more light. A water film on top traps 47.5&nbsp;% of the light scattered back up, giving the paper another
+        chance to absorb it, so dark paper darkens far more than white.</p>
+    </div>
+
+    <figure class="fig" id="light-wet">
+      <div class="fig-art">
+        <svg role="img" aria-label="A grey paper swatch of lightness 0.5 lit from the front with two wet spots: the real one keeps 0.61 of the dry brightness, the Gluesday today one keeps 0.80. A chart beside it plots wet over dry brightness against paper lightness, rising from 0.40 at 0.2 to 0.89 at 0.9, against a flat dashed line at 0.80."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="real">wet, real paper</span>
+        <span data-lab="today">wet, Gluesday today</span>
+        <span data-lab="lamp">lamp</span>
+        <span data-lab="box">light box behind</span>
+        <span data-lab="glow">wet spot glows, about 3× the light</span>
+        <span data-lab="curve">real paper (Lekner and Dorf)</span>
+        <span data-lab="flat">Gluesday today 0.80</span>
+        <span data-lab="x">paper lightness when dry, ρ</span>
+        <span data-lab="y">wet / dry</span>
+        <span data-lab="front">front light only</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="light-wet-rho">Paper lightness ρ</label>
+          <output for="light-wet-rho">0.50</output>
+          <input type="range" id="light-wet-rho" min="0.2" max="0.9" step="0.01" value="0.5">
+        </div>
+        <fieldset class="seg">
+          <legend>Light</legend>
+          <input type="radio" name="light-wet-light" id="light-wet-light-front" value="front" checked><label for="light-wet-light-front">Front light</label>
+          <input type="radio" name="light-wet-light" id="light-wet-light-back" value="back"><label for="light-wet-light-back">Back light</label>
+        </fieldset>
+      </div>
+      <p class="readout" aria-live="polite"><span id="light-wet-front">The wet spot keeps <output id="light-wet-ratio">0.61</output>
+        of the dry brightness; Gluesday today keeps 0.80 on every paper.</span><span id="light-wet-back" hidden>Lit from
+        behind, the soaked spot passes about 3× more light, so it glows.</span></p>
+      <figcaption><strong>A wet spot darkens light paper a little and dark paper a lot: white keeps 0.89 of its
+        brightness, mid grey 0.61, dark paper 0.40. Held up to a lamp, it glows instead.</strong> Ratios derived from
+        the Lekner and Dorf film model with water's 47.5&nbsp;% trapping.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Paper is not an ideal diffuser either: across viewing angles four matte papers strayed by ΔE 19.2-22.8 from
+        one, and dyed and thin sheets pale toward grazing views. Fibres clump into clouds, called formation, which show
+        most against the light; backlight is what makes paper read as translucent. Office paper's brighteners turn
+        ultraviolet into blue, but blue-pumped LED bulbs give no ultraviolet. Gluesday today shows no visible gap
+        there.</p>
+    </div>
+
+    <figure class="fig" id="light-formation">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Five paper swatches lit from the front on green card: an 80 gram sheet, tissue at 17 grams, newsprint at 45, printer paper at 80 and card at 300. The cloudy mottle is strongest in tissue and faintest in card."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="yours">this sheet</span>
+        <span data-lab="tissue">tissue</span>
+        <span data-lab="news">newsprint</span>
+        <span data-lab="printer">printer</span>
+        <span data-lab="card">card</span>
+        <span data-lab="gsm">g/m²</span>
+        <span data-lab="x">contrast ×</span>
+        <span data-lab="exag">mottle contrast exaggerated for the screen</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Lighting</legend>
+          <input type="radio" name="light-formation-lit" id="light-formation-lit-front" value="front" checked><label for="light-formation-lit-front">Front-lit</label>
+          <input type="radio" name="light-formation-lit" id="light-formation-lit-back" value="back"><label for="light-formation-lit-back">Back-lit</label>
+        </fieldset>
+        <div class="ctl">
+          <label for="light-formation-gsm">Weight of this sheet</label>
+          <output for="light-formation-gsm">80 g/m²</output>
+          <input type="range" id="light-formation-gsm" min="15" max="300" step="1" value="80">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite">Mottle contrast ×<output id="light-formation-c">1.00</output> of printer
+        paper's, from (80/gsm)<sup>½</sup> (derived).</p>
+      <figcaption><strong>Thin paper looks cloudier: mottle contrast falls with the square root of weight, and backlight
+        brings it out.</strong> Tissue shows about 2.2× the mottle of printer paper, newsprint 1.33×, 300&nbsp;g/m² card
+        0.52× (derived).</figcaption>
+    </figure>
+
+    <aside class="changes" aria-labelledby="light-changes">
+      <h3 id="light-changes">What changes in Gluesday</h3>
+      <ul>
+        <li data-plan="R-05"><strong>Paper's own clouds.</strong> Formation and mottle grow as paper gets thinner, and
+          dyed construction paper is capped at a 0.5-0.8&nbsp;% luminance variation.</li>
+        <li data-plan="R-09"><strong>Sharper show-through.</strong> Blur at contact becomes about the sheet's
+          thickness, 0.1&nbsp;mm for printer paper, still growing with the gap and a little longer along the grain on
+          uncoated paper.</li>
+        <li data-plan="R-10"><strong>Wet glue by paper.</strong> Wet glue darkens by each paper's film ratio, from 0.89
+          on white to 0.40 on dark paper, only where a film sits on the face; back-lit, a wet patch comes out
+          brighter.</li>
+        <li data-plan="R-17"><strong>Stacks and backlight.</strong> Stacked white sheets combine by the
+          1/T&nbsp;−&nbsp;1 rule, and light coming through shows the formation mottle.</li>
+        <li data-plan="R-18 R-19"><strong>Angles and brighteners.</strong> Dark construction red loses 25-40&nbsp;% of
+          its chroma at grazing views (derived); brighteners glow under window light and daylight, barely under candles
+          and fire and not at all under LED bulbs.</li>
+      </ul>
+    </aside>
+    <p class="sources"><strong>Sources:</strong>
+      <a href="https://doi.org/10.1117/1.APN.3.5.056017">doi:10.1117/1.APN.3.5.056017</a>,
+      <a href="https://doi.org/10.1587/transfun.E92.A.3328">doi:10.1587/transfun.E92.A.3328</a>,
+      <a href="https://doi.org/10.15376/frc.1973.1.7">doi:10.15376/frc.1973.1.7</a>,
+      <a href="https://doi.org/10.1364/JOSA.44.000330">doi:10.1364/JOSA.44.000330</a>,
+      <a href="https://doi.org/10.15376/frc.1973.1.152">doi:10.15376/frc.1973.1.152</a>,
+      <a href="https://doi.org/10.15376/frc.1977.1.693">doi:10.15376/frc.1977.1.693</a>,
+      <a href="https://doi.org/10.1364/AO.27.001278">doi:10.1364/AO.27.001278</a>,
+      <a href="https://doi.org/10.1007/978-3-7091-6809-7_24">doi:10.1007/978-3-7091-6809-7_24</a>,
+      <a href="https://doi.org/10.1364/JOSAA.27.001032">doi:10.1364/JOSAA.27.001032</a>,
+      <a href="https://doi.org/10.1364/AO.50.006555">doi:10.1364/AO.50.006555</a>,
+      <a href="https://doi.org/10.1145/1012551.1012575">doi:10.1145/1012551.1012575</a>,
+      <a href="https://doi.org/10.1080/15502724.2014.902750">doi:10.1080/15502724.2014.902750</a>,
+      <a href="https://doi.org/10.1364/JOSAA.29.002289">doi:10.1364/JOSAA.29.002289</a></p>
+  </div>
+</section>
+
+<section class="band band--kraft chapter" id="ink" aria-labelledby="ink-h">
+  <div class="wrap">
+    <h2 id="ink-h">Ink spreads into paper, so dots grow and newsprint stays grey</h2>
+    <div class="prose">
+      <p>A halftone prints tone as dots of solid ink. Light that enters the paper beside a dot wanders under it and is
+        partly absorbed, so every dot wears a grey halo and looks bigger than it is. The press spreads the ink too, so
+        a 50&nbsp;% tint prints 14-26 points darker, depending on the paper.</p>
+    </div>
+
+    <figure class="fig" id="ink-halftone">
+      <div class="fig-art">
+        <canvas role="img" aria-label="A magnified black halftone patch at 50 percent and 150 lines per inch on gloss-coated paper, split down the middle. On the left, the ink as printed: flat black dots on white. On the right, as your eye sees it: the same dots, each ringed by a soft grey halo in the paper. Beside it, the same patch at reading distance is a flat grey darker than a plain 50 percent grey."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="halo">grey halo: light that wandered under the ink</span>
+        <span data-lab="sharp">ink as printed</span>
+        <span data-lab="eye">as your eye sees it</span>
+        <span data-lab="mag">magnified</span>
+        <span data-lab="scale">0.1 mm</span>
+        <span data-lab="set">ink as set</span>
+        <span data-lab="printed">as printed, seen</span>
+        <span data-lab="printed2">from reading distance</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="ink-halftone-tone">Tone</label>
+          <output for="ink-halftone-tone">50 %</output>
+          <input type="range" id="ink-halftone-tone" min="0" max="100" step="1" value="50">
+        </div>
+        <fieldset class="seg">
+          <legend>Screen</legend>
+          <input type="radio" name="ink-halftone-lpi" id="ink-halftone-lpi-85" value="85"><label for="ink-halftone-lpi-85">85 lpi</label>
+          <input type="radio" name="ink-halftone-lpi" id="ink-halftone-lpi-150" value="150" checked><label for="ink-halftone-lpi-150">150 lpi</label>
+          <input type="radio" name="ink-halftone-lpi" id="ink-halftone-lpi-200" value="200"><label for="ink-halftone-lpi-200">200 lpi</label>
+        </fieldset>
+        <fieldset class="seg">
+          <legend>Paper</legend>
+          <input type="radio" name="ink-halftone-paper" id="ink-halftone-paper-gloss" value="gloss" checked><label for="ink-halftone-paper-gloss">Gloss-coated</label>
+          <input type="radio" name="ink-halftone-paper" id="ink-halftone-paper-uncoated" value="uncoated"><label for="ink-halftone-paper-uncoated">Uncoated</label>
+          <input type="radio" name="ink-halftone-paper" id="ink-halftone-paper-news" value="news"><label for="ink-halftone-paper-news">Newsprint</label>
+        </fieldset>
+      </div>
+      <p class="readout" aria-live="polite">A printed 50&nbsp;% tint reads as about <output id="ink-halftone-tvi">64-67</output>&nbsp;%
+        on this paper. At this screen, light spreading in the paper adds about <output id="ink-halftone-opt">8</output>
+        points of that (derived from d<span id="ink-halftone-dnote" hidden>; newsprint d is not measured, so the
+        uncoated value is used</span>).</p>
+      <figcaption><strong>A 50&nbsp;% dot prints darker than 50&nbsp;%: ink spreads and light scatters under the dot,
+        adding about 14-26 points depending on the paper.</strong> How far light wanders is the paper's spread d:
+        0.041&nbsp;mm for gloss-coated offset paper, 0.047 matte, 0.051 semi-gloss, 0.083 uncoated and 0.106&nbsp;mm
+        for glossy inkjet paper <span class="est">(unit unconfirmed)</span>. A 50&nbsp;% tint gains 14-17 points on
+        coated paper, 19-22 on uncoated and about 26 on newsprint; light accounts for 6-11 of them. The halo is drawn
+        by blurring the dots by d, and the press's own spread is shown as larger dots.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>The same spread blurs fine patterns: the finer the pattern, the less of its contrast survives. Photos of
+        magazines show screens of 150-200&nbsp;lpi, with cells about 0.17&nbsp;mm across; Gluesday today prints them at
+        86.</p>
+    </div>
+
+    <figure class="fig fig--torn" id="ink-mtf">
+      <div class="fig-art">
+        <svg role="img" aria-label="Chart of how much fine contrast survives in paper against pattern frequency from 0 to 10 cycles per millimetre, for five papers. All curves fall from 1; gloss-coated paper falls slowest and glossy inkjet fastest. Marks at 85 and 150 lines per inch; at 150 lpi gloss-coated passes 0.55 and uncoated 0.31."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="gloss">gloss-coated</span>
+        <span data-lab="matte">matte</span>
+        <span data-lab="semi">semi-gloss</span>
+        <span data-lab="uncoated">uncoated</span>
+        <span data-lab="inkjet">glossy inkjet</span>
+        <span data-lab="unconf">unit unconfirmed</span>
+        <span data-lab="d">d</span>
+        <span data-lab="mm">mm</span>
+        <span data-lab="x">cycles per mm</span>
+        <span data-lab="y">fine contrast that survives (MTF)</span>
+        <span data-lab="ctf">printed pattern, (1 + MTF)/2</span>
+        <span data-lab="l85">85 lpi</span>
+        <span data-lab="l150">150 lpi</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Highlight paper</legend>
+          <input type="radio" name="ink-mtf-paper" id="ink-mtf-paper-gloss" value="gloss" checked><label for="ink-mtf-paper-gloss">Gloss-coated</label>
+          <input type="radio" name="ink-mtf-paper" id="ink-mtf-paper-matte" value="matte"><label for="ink-mtf-paper-matte">Matte</label>
+          <input type="radio" name="ink-mtf-paper" id="ink-mtf-paper-semi" value="semi"><label for="ink-mtf-paper-semi">Semi-gloss</label>
+          <input type="radio" name="ink-mtf-paper" id="ink-mtf-paper-uncoated" value="uncoated"><label for="ink-mtf-paper-uncoated">Uncoated</label>
+          <input type="radio" name="ink-mtf-paper" id="ink-mtf-paper-inkjet" value="inkjet"><label for="ink-mtf-paper-inkjet">Glossy inkjet</label>
+        </fieldset>
+      </div>
+      <p class="readout" aria-live="polite">Contrast passed at 150&nbsp;lpi: <output id="ink-mtf-150">0.55</output>; at
+        85&nbsp;lpi: <output id="ink-mtf-85">0.76</output>. A printed 150&nbsp;lpi pattern keeps
+        <output id="ink-mtf-ctf">0.77</output> of its contrast.</p>
+      <figcaption><strong>Paper blurs detail by scattering light: at 150&nbsp;lpi uncoated paper passes 0.31 of the
+        contrast, gloss-coated 0.55 (derived).</strong> At f cycles per mm paper passes 1/√(1&nbsp;+&nbsp;(2πfd)²) of
+        the contrast (the MTF), and a print keeps (1&nbsp;+&nbsp;MTF)/2. A 150&nbsp;lpi screen has cells
+        0.17&nbsp;mm across; 85-100&nbsp;lpi cells are 0.25-0.3&nbsp;mm. Curves from the measured d of each paper; the
+        glossy inkjet value's unit is unconfirmed.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Newsprint never gets truly black: its solid black reflects about 14-15&nbsp;% as much light as the paper
+        (0.150, 0.140 and 0.132 in red, green and blue), and the paper is a warm grey, #dad4cb. Coated black reflects
+        2.4&nbsp;%. Plates also misregister by up to about 80-100&nbsp;µm on coated offset, 150&nbsp;µm on newsprint and
+        200-250&nbsp;µm in flexo; only edges fringe.</p>
+    </div>
+
+    <figure class="fig fig--bare" id="ink-newsprint">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Two sheets, coated paper and newsprint, each with a solid black square: the coated black is nearly black, the newsprint black is a dark grey on a warm grey paper. Below, the word Noel printed on newsprint in four inks with the plates 150 micrometres out of register, so its edges fringe in cyan, magenta and yellow."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="coated">coated paper</span>
+        <span data-lab="news">newsprint</span>
+        <span data-lab="today">Gluesday today</span>
+        <span data-lab="coatedK">black 2.4 %</span>
+        <span data-lab="newsK">black 14-15 %</span>
+        <span data-lab="todayK">black 3.5 %</span>
+        <span data-lab="word">Noel</span>
+        <span data-lab="scale">1 mm</span>
+        <span data-lab="rc">coated</span>
+        <span data-lab="rn">newsprint</span>
+        <span data-lab="rf">flexo</span>
+        <span data-lab="um">µm</span>
+      </div>
+      <div class="controls">
+        <label class="check"><input type="checkbox" id="ink-newsprint-today"> Gluesday today</label>
+        <div class="ctl">
+          <label for="ink-newsprint-mis">Misregistration</label>
+          <output for="ink-newsprint-mis">150 µm</output>
+          <input type="range" id="ink-newsprint-mis" min="0" max="250" step="5" value="150">
+        </div>
+      </div>
+      <figcaption><strong>Newsprint black is a dark grey reflecting about 14-15&nbsp;% as much light as the paper.
+        Gluesday today makes it about four times darker</strong> (0.035) and the paper lighter (#e2dccd). The ruler
+        marks the expected maximum misregistration per process.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Ink is thin: offset ink is about 1&nbsp;µm with no relief, coating skins 7-24&nbsp;µm (derived from Ström's
+        composition). Toner stands
+        2.5-5&nbsp;µm proud and on coated papers shines 5-60 gloss units more than the paper. Inkjet edges wander about
+        20&nbsp;µm on plain paper. Ink oil cuts newsprint's scattering by 13-17&nbsp;%, so print shows through more, and
+        cyan over magenta on uncoated paper and newsprint comes out 1.3-1.5× lighter than the product of the two.</p>
+    </div>
+
+    <figure class="fig" id="ink-layers">
+      <div class="fig-art">
+        <svg role="img" aria-label="Three magnified drawings at one scale. Offset ink is a 1 micrometre film on a coating skin 7 to 24 micrometres thick over fibres. Laser toner is a 2.5 to 5 micrometre layer standing on the paper, catching a glint from the lamp. An inkjet edge seen from above wanders about 20 micrometres either side of a straight line."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="t1">offset ink on coated paper, cut through</span>
+        <span data-lab="t2">laser toner on paper, cut through</span>
+        <span data-lab="t3">inkjet edge on plain paper, from above</span>
+        <span data-lab="ink">offset ink, about 1 µm</span>
+        <span data-lab="coat">coating skin 7-24 µm</span>
+        <span data-lab="fibre">fibres, about 25 µm wide</span>
+        <span data-lab="toner">toner 2.5-5 µm, on top</span>
+        <span data-lab="gloss">5-60 GU shinier</span>
+        <span data-lab="rag">edge wanders about 20 µm</span>
+        <span data-lab="lamp">lamp</span>
+        <span data-lab="scale">20 µm</span>
+      </div>
+      <figcaption><strong>Offset ink is a film about 1&nbsp;µm thick with no relief. Toner sits on top as a skin, so
+        laser prints can shine where the paper does not.</strong> All three drawings share one scale.</figcaption>
+    </figure>
+
+    <aside class="changes" aria-labelledby="ink-changes">
+      <h3 id="ink-changes">What changes in Gluesday</h3>
+      <ul>
+        <li data-plan="R-04"><strong>Measured inks.</strong> One measured ink table for each kind of printing (coated,
+          uncoated, newsprint); newsprint black reflects 14-15&nbsp;% as much light as the paper instead of 3.5&nbsp;%,
+          and never less than 12&nbsp;%.</li>
+        <li data-plan="R-04"><strong>Greyer newsprint.</strong> The newspaper paper colour changes from #e2dccd to the
+          measured #dad4cb.</li>
+        <li data-plan="R-04"><strong>Finer magazine screens.</strong> Magazines print at 150&nbsp;lpi (133-175
+          allowed) instead of 86, and plates stay within 0.10&nbsp;mm of register (newsprint 0.15).</li>
+        <li data-plan="R-15"><strong>Dot gain from the paper.</strong> The grey halo comes from each paper's spread d,
+          with the press's own gain on top so a 50&nbsp;% tint lands at the measured gain.</li>
+        <li data-plan="R-15"><strong>Every overlap measured.</strong> Every overlap of the inks gets its own measured
+          colour instead of multiplying the solid inks, and each newspaper source draws its own press once, so papers
+          differ a little in density and gain.</li>
+      </ul>
+    </aside>
+    <p class="sources"><strong>Sources:</strong>
+      <a href="https://doi.org/10.1587/transfun.E92.A.3328">doi:10.1587/transfun.E92.A.3328</a>,
+      <a href="https://doi.org/10.2352/J.ImagingSci.Technol.1998.42.6.art00017">doi:10.2352/J.ImagingSci.Technol.1998.42.6.art00017</a>,
+      <a href="https://doi.org/10.1117/12.2035713">doi:10.1117/12.2035713</a>,
+      <a href="https://doi.org/10.1002/col.21907">doi:10.1002/col.21907</a>,
+      <a href="https://doi.org/10.1117/12.585072">doi:10.1117/12.585072</a>,
+      <a href="https://doi.org/10.15376/frc.2005.2.1101">doi:10.15376/frc.2005.2.1101</a>,
+      <a href="https://doi.org/10.2352/ISSN.2169-4451.1999.15.1.art00009_2">doi:10.2352/ISSN.2169-4451.1999.15.1.art00009_2</a>,
+      <a href="https://doi.org/10.3390/coatings13020346">doi:10.3390/coatings13020346</a>,
+      <a href="https://registry.color.org/cmyk-registry/">registry.color.org/cmyk-registry</a> (FOGRA39, FOGRA29,
+      IFRA26S),
+      <a href="https://library-files.taga.org/2011-proceedings/T20110001.pdf">library-files.taga.org/2011-proceedings/T20110001.pdf</a>,
+      <a href="https://www.qea.com/wp-content/uploads/2015/04/Paper_1999_ISJ-JH_Applications_of_ISO-13660-newaddr.pdf">qea.com, Briggs, Klein and Tse 1999</a>,
+      <a href="https://bioresources.cnr.ncsu.edu/wp-content/uploads/2022/03/1973.2.600.pdf">bioresources.cnr.ncsu.edu, Larsson and Trollsås 1973</a></p>
+  </div>
+</section>
+
+<section class="band band--card chapter" id="shadow" aria-labelledby="shadow-h">
+  <div class="wrap">
+    <h2 id="shadow-h">Where paper meets paper the gap goes almost black</h2>
+    <div class="prose">
+      <p>Where a glued piece meets the card on its shadow side, photos drop to 2-12 % of the open paper's brightness: almost black. Gluesday today renders 71-81 % and greys the lit side to 0.96, where photos stay at 1.0.</p>
+      <p>The cause is geometry. At the foot of a step half the sky is hidden and the lamp is blocked. The darkness fades over about the step's own height.</p>
+    </div>
+
+    <figure class="fig" id="shadow-crevice">
+      <div class="fig-art">
+        <svg role="img" aria-label="A strip across the edge of a white piece glued on white card, and below it a brightness profile. In the photo profile the brightness jumps up at the lit lip, falls almost to black in the crevice, and recovers half way by 1.5 mm and 90 % by 3 mm. Gluesday today only dips to 71-81 % and comes back with a hard edge."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="piece">glued piece</span>
+        <span data-lab="card">card</span>
+        <span data-lab="open">open paper</span>
+        <span data-lab="lip">lit lip 1.25×</span>
+        <span data-lab="crev1">crevice</span>
+        <span data-lab="crev2">2-12 % in photos</span>
+        <span data-lab="photo">photo</span>
+        <span data-lab="today1">Gluesday today: 71-81 %,</span>
+        <span data-lab="today2">hard edge 0.17-0.25 mm</span>
+        <span data-lab="rec1">recovery on the card:</span>
+        <span data-lab="rec2">50 % by 1.5 mm, 90 % by 3 mm</span>
+        <span data-lab="edge">edge</span>
+        <span data-lab="x">mm from the edge</span>
+        <span data-lab="swphoto">as in the photo</span>
+        <span data-lab="swtoday">as Gluesday renders it today</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Show the strip</legend>
+          <input type="radio" name="shadow-crevice-view" id="shadow-crevice-view-photo" value="photo" checked><label for="shadow-crevice-view-photo">Photo</label>
+          <input type="radio" name="shadow-crevice-view" id="shadow-crevice-view-today" value="today"><label for="shadow-crevice-view-today">Gluesday today</label>
+        </fieldset>
+      </div>
+      <figcaption><strong>In photos the line where a piece meets the card falls to 2-12 % of open paper. Today's renders only reach 71-81 %.</strong> The photo profile is redrawn from a measured photo of white cards: open paper, a lit lip 1.25× as bright, the crevice, then recovery.</figcaption>
+    </figure>
+
+    <figure class="fig" id="shadow-sky">
+      <div class="fig-art">
+        <svg role="img" aria-label="Side view of a paper step with a point on the card beside it. A half circle of sky over the point is split into the part the step hides and the open part. A small chart beside it shows the hidden share falling from one half at the foot of the step to almost nothing a few step heights away."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="sky">open sky</span>
+        <span data-lab="hidden">hidden by the step</span>
+        <span data-lab="step">step</span>
+        <span data-lab="card">card</span>
+        <span data-lab="mm">1 mm</span>
+        <span data-lab="ylab">sky hidden</span>
+        <span data-lab="xlab">x, mm from the step</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Step height h</legend>
+          <input type="radio" name="shadow-sky-h" id="shadow-sky-h-01" value="0.1"><label for="shadow-sky-h-01">0.1 mm</label>
+          <input type="radio" name="shadow-sky-h" id="shadow-sky-h-03" value="0.3"><label for="shadow-sky-h-03">0.3 mm</label>
+          <input type="radio" name="shadow-sky-h" id="shadow-sky-h-1" value="1" checked><label for="shadow-sky-h-1">1 mm</label>
+          <input type="radio" name="shadow-sky-h" id="shadow-sky-h-3" value="3"><label for="shadow-sky-h-3">3 mm</label>
+        </fieldset>
+        <div class="ctl">
+          <label for="shadow-sky-x">Distance x from the step</label>
+          <output for="shadow-sky-x">1.00 mm</output>
+          <input type="range" id="shadow-sky-x" min="0" max="3" step="0.05" value="1">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite">Sky hidden: <output id="shadow-sky-f">15 %</output>, from F = ½(1 − x/√(x² + h²)).</p>
+      <figcaption><strong>At the foot of a step half the sky is hidden, whatever the height. The darkness fades over about the step's own height:</strong> at x = h the step still hides 15 %. The dots are the values in the research table.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Lift a piece and a cast shadow appears, offset h·cot(elevation): 1.1 h under a lamp 42° up. Its soft edge, the penumbra, is the gap times the lamp's apparent size, which also sets how big a shine looks. Shadow and shine must agree; a mismatch reads worst (Kluge &amp; Staadt 2024, a preprint). Gluesday's shadows today are 0.6-0.8× as soft as its highlights imply.</p>
+    </div>
+
+    <figure class="fig" id="shadow-lamp">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Two top views side by side, magnified, of a small red paper piece lifted 1 mm above white card. Under a candle 28 degrees up its shadow falls further down and to the right with a crisp edge, and a flat sequin beside it shows a pinpoint shine. Under a Christmas lamp 42 degrees up the shadow is closer, with a soft edge, and the sequin's shine is a broad spot. The piece's lit edge faces the light."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="candle">Candle, 28° up</span>
+        <span data-lab="lamp">Christmas lamp, 42° up</span>
+        <span data-lab="piece">piece, lifted h</span>
+        <span data-lab="shadow">shadow</span>
+        <span data-lab="offset">offset</span>
+        <span data-lab="pen">soft edge</span>
+        <span data-lab="sharp">edge stays sharp</span>
+        <span data-lab="sequin">shine on a sequin</span>
+        <span data-lab="light">light</span>
+        <span data-lab="mm">1 mm</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="shadow-lamp-h">Height h of the piece</label>
+          <output for="shadow-lamp-h">1.00 mm</output>
+          <input type="range" id="shadow-lamp-h" min="0" max="1000" step="1" value="677">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite">Candle: penumbra <output id="shadow-lamp-pen-c">0.02</output> mm, shadow
+        offset <output id="shadow-lamp-off-c">1.88</output> mm. Christmas lamp: penumbra
+        <output id="shadow-lamp-pen">0.38</output> mm, offset <output id="shadow-lamp-off">1.11</output> mm, source
+        half-angle <output id="shadow-lamp-half">10.8</output>° (derived).</p>
+      <figcaption><strong>The lamp's apparent size sets both how soft the shadow is and how big the shine is.</strong> A point light's razor shadow was judged real only 38 % of the time, a 1.5° source 72 % (computer-made images; for photos the effect was smaller, 47 % to 62 %). A candle flame is only about 1° across <span class="est">(estimate)</span>, so its shadows stay crisp.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>A near lamp also lights a card unevenly: light falls off with the square of the distance and with the angle. Across a 127 × 178 mm card that is 10-17 % for a Christmas lamp and 49-78 % for a candle 0.7 m away (derived). Photos show 6-43 %; Gluesday today's cap (12 % × unevenness) leaves only 0.8-2.9 %.</p>
+    </div>
+
+    <figure class="fig" id="shadow-falloff">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Top view of a 127 by 178 mm white card on a kraft desk, lit by a candle 0.7 m away to the upper left. The corner nearest the candle is clearly brighter than the far corner, with lines of equal brightness curving across the card."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="lamp">lamp</span>
+        <span data-lab="bright">brighter</span>
+        <span data-lab="dim">dimmer</span>
+        <span data-lab="iso">equal brightness</span>
+        <span data-lab="card">card 127 × 178 mm</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="shadow-falloff-light">Light</label>
+          <select class="select" id="shadow-falloff-light">
+            <option value="lamp">Christmas lamp, 42° up, 2.8 m</option>
+            <option value="candle" selected>Candle, 28° up, 0.7 m</option>
+            <option value="fire">Fire, 24° up, 2.2 m</option>
+            <option value="kitchen">Kitchen, 68° up, 2.2 m</option>
+            <option value="window">Window, 35° up, 3 m</option>
+            <option value="softbox">Softbox, 50° up, 2.6 m</option>
+          </select>
+        </div>
+        <div class="ctl">
+          <label for="shadow-falloff-az">Lamp direction</label>
+          <output for="shadow-falloff-az">323°</output>
+          <input type="range" id="shadow-falloff-az" min="0" max="359" step="1" value="323">
+        </div>
+        <label class="check"><input type="checkbox" id="shadow-falloff-cap"> Apply Gluesday's cap</label>
+      </div>
+      <p class="readout" aria-live="polite">This light: <output id="shadow-falloff-range">49-78</output> % across a card, depending on direction (derived). Gluesday today: at most 2.9 %.</p>
+      <figcaption><strong>A candle 0.7 m away lights a card 49-78 % unevenly. Gluesday's cap flattens that to under 3 %.</strong> The map is drawn from inverse-square light and the angle of incidence; the range printed is the research figure for the chosen light.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>A sheet glued across another piece's edge drapes over the step, over a length (51.71·h·D/p)<sup>¼</sup> that shrinks as the pressure p rises from 1.5 to 80 kPa. In Gluesday today, padded overlap tests let diorama letters stack up to 18.9 mm without touching; in the new design glued pieces sit on a dry glue film 0.003-0.01 mm thick.</p>
+    </div>
+
+    <figure class="fig" id="shadow-drape">
+      <div class="fig-art">
+        <svg role="img" aria-label="Side view, heights exaggerated, of a white printer sheet glued across the 0.1 mm edge of a kraft piece. The sheet rises in a slight hump just before the edge, then slopes down to the card over the drape length, leaving a small void under it."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="sheet">glued sheet, printer paper</span>
+        <span data-lab="lower">lower piece, 0.1 mm</span>
+        <span data-lab="card">card</span>
+        <span data-lab="hump">hump 0.0653 h</span>
+        <span data-lab="flank">visible flank 0.634 L</span>
+        <span data-lab="void">void</span>
+        <span data-lab="light">light</span>
+        <span data-lab="vex">heights ×</span>
+        <span data-lab="mm">mm</span>
+        <span data-lab="lname">L =</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="shadow-drape-press">Pressing skill</label>
+          <output for="shadow-drape-press">Kindergarten&nbsp;+</output>
+          <input type="range" id="shadow-drape-press" min="0" max="1" step="0.005" value="0.375">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite">Pressure <output id="shadow-drape-p">11.0</output> kPa, drape L <output id="shadow-drape-l">3.01</output> mm, visible flank <output id="shadow-drape-f">1.91</output> mm.</p>
+      <figcaption><strong>Press harder and the paper hugs the step over a shorter run: 4.48 mm when barely patted on, 2.02 mm when pressed flat.</strong> Printer paper with a glue stick over a 0.1 mm step. Pressed flat, tissue with white glue drapes over only 0.39 mm; pressed halfway, cardstock with a glue stick over 7.70 mm.</figcaption>
+    </figure>
+
+    <aside class="changes" aria-labelledby="shadow-changes">
+      <h3 id="shadow-changes">What changes in Gluesday</h3>
+      <ul>
+        <li data-plan="R-01"><strong>Near-black crevices.</strong> The shadow at the foot of a step gets full strength, so crevices go near-black; the darkening from hidden sky acts only on the room's ambient light.</li>
+        <li data-plan="R-02"><strong>Shadows that match the shine.</strong> Shadow edges and highlights follow the same lamp size, the softest edge drops from 0.12 to 0.04 mm, and candles are about 1° across <span class="est">(estimate)</span>.</li>
+        <li data-plan="R-03"><strong>Real lamp falloff.</strong> Light falls off with distance as it really does, with the cap raised from 12 % × unevenness to 25-50 % (candle).</li>
+        <li data-plan="R-07 R-08"><strong>Light beside steps.</strong> The card beside a step darkens only on the step's side, by the share of sky it hides, with bounced light in the piece's colour; the cut core is a lit wall thinner than a pixel, not a white band.</li>
+        <li data-plan="R-11 S0 S1"><strong>Pieces that touch.</strong> Diorama letters stop floating, the drape length follows Pressing, and each piece gets a slight seeded tilt of 0.5-3°.</li>
+      </ul>
+    </aside>
+    <p class="sources"><strong>Sources:</strong>
+      <a href="https://doi.org/10.3758/BF03194461">doi:10.3758/BF03194461</a>,
+      <a href="https://doi.org/10.2312/EGWR/EGWR01/235-248">doi:10.2312/EGWR/EGWR01/235-248</a>,
+      <a href="https://arxiv.org/abs/2407.01767">arXiv:2407.01767</a>,
+      <a href="https://doi.org/10.1145/1187112.1187153">doi:10.1145/1187112.1187153</a></p>
+  </div>
+</section>
+
+<section class="band band--green chapter" id="real" aria-labelledby="real-h">
+  <div class="wrap">
+    <h2 id="real-h">A picture looks real when the small cues agree</h2>
+    <div class="prose">
+      <p>A glossy card shines only where it mirrors the lamp into the camera. With the camera 305 mm above a 5×7 card, a Christmas lamp 42° up and 2.8 m away mirrors 291 mm from the card's centre, well off the card. A flat glossy piece would have to tilt 24° to catch it (derived). The reference photos that show glints were taken at an angle.</p>
+    </div>
+
+    <figure class="fig" id="real-glint">
+      <div class="fig-art">
+        <svg role="img" aria-label="Side view of a camera 305 mm above a 5 by 7 card on a desk, with light from a Christmas lamp 42 degrees up reflecting off the desk plane 291 mm to the lamp's side of the card, so the glint misses the card. A small top view shows the card without a glint until the card is tilted."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="camera">camera, 305 mm up</span>
+        <span data-lab="card">card</span>
+        <span data-lab="desk">desk</span>
+        <span data-lab="out">to the camera</span>
+        <span data-lab="mirror">mirror point</span>
+        <span data-lab="top">top view, 127 × 178 mm card</span>
+        <span data-lab="glint">glint</span>
+        <span data-lab="off">glint off the card</span>
+        <span data-lab="lamp">lamp</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Light</legend>
+          <input type="radio" name="real-glint-light" id="real-glint-light-lamp" value="lamp" checked><label for="real-glint-light-lamp">Christmas lamp</label>
+          <input type="radio" name="real-glint-light" id="real-glint-light-kitchen" value="kitchen"><label for="real-glint-light-kitchen">Kitchen</label>
+          <input type="radio" name="real-glint-light" id="real-glint-light-fire" value="fire"><label for="real-glint-light-fire">Fire</label>
+        </fieldset>
+        <div class="ctl">
+          <label for="real-glint-tilt">Card tilt</label>
+          <output for="real-glint-tilt">0°</output>
+          <input type="range" id="real-glint-tilt" min="0" max="40" step="1" value="0">
+        </div>
+      </div>
+      <p class="readout" aria-live="polite">Mirror point <output id="real-glint-s">291</output> mm from the card centre; needs <output id="real-glint-need">24</output>° of tilt. Lamp <output id="real-glint-e">42° up, 2.8 m</output> away.</p>
+      <figcaption><strong>A flat card seen from straight above rarely catches a room lamp's glint. A tilt of 11-33° brings it onto the card.</strong> Under the Christmas lamp and the fire the mirror point is well off the card; under a kitchen light it is just off (107 mm), on the card only near a corner. The tilt needed is half of 90° minus the lamp's elevation: 24° for the Christmas lamp, 11° for a kitchen light 68° up, 33° for a fire 24° up (derived).</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Gloss also grows toward grazing view. On coated paper with a surface roughness of 0.2 µm (coated papers measure 0.16-0.81 µm, Oittinen 1981) the mirror-like share is 0.25 at 75° and about 0 at 20° (derived). Texture is the opposite of the glint: it needs a low, raking lamp, while a glint needs a lamp near the mirror direction. Under soft light viewers read dark as deep (Langer &amp; Bülthoff 2000), so only the hollows show. A bright tail of tiny specks reads as glossier and darker (Motoyoshi et al. 2007).</p>
+    </div>
+
+    <figure class="fig fig--bare" id="real-relief">
+      <div class="fig-art">
+        <canvas role="img" aria-label="Four magnified patches of the same white paper, each 3 mm across, side by side under four lights. Under a raking light 10 degrees up, fine tooth and fibre bumps stand out as crisp light and dark streaks. Under a lamp 42 degrees up they fade. Under soft overcast light only the hollows show, faintly. Under Gluesday's scanner light today the patch is almost flat. Under each patch is its relief contrast, measured on the drawing."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="light">light</span>
+        <span data-lab="mm">1 mm</span>
+        <span data-lab="grain">grain</span>
+        <span data-lab="all">light from all around</span>
+        <span data-lab="raking">Raking 10°</span>
+        <span data-lab="lamp">Lamp 42°</span>
+        <span data-lab="soft">Soft overcast</span>
+        <span data-lab="scanner">Scanner today</span>
+        <span data-lab="con">contrast on this drawing</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Describe</legend>
+          <input type="radio" name="real-relief-light" id="real-relief-light-raking" value="raking" checked><label for="real-relief-light-raking">Raking 10°</label>
+          <input type="radio" name="real-relief-light" id="real-relief-light-lamp" value="lamp"><label for="real-relief-light-lamp">Lamp 42°</label>
+          <input type="radio" name="real-relief-light" id="real-relief-light-soft" value="soft"><label for="real-relief-light-soft">Soft overcast</label>
+          <input type="radio" name="real-relief-light" id="real-relief-light-scanner" value="scanner"><label for="real-relief-light-scanner">Scanner today</label>
+        </fieldset>
+      </div>
+      <p class="readout" aria-live="polite">
+        <span id="real-relief-say-raking">In a raking-light photo, relief contrast is 3.7 % at 0.125 mm and 0.72 % at 1 mm. Gluesday today renders 0.10-0.19 %.</span>
+        <span id="real-relief-say-lamp" hidden>The same bumps under a lamp higher up: the slopes shade far less, and the texture fades.</span>
+        <span id="real-relief-say-soft" hidden>Under soft light slope shading evens out. What is left is the hollows, darker because less of the sky reaches them.</span>
+        <span id="real-relief-say-scanner" hidden>Gluesday's scanner today renders relief about 20× too faint; it mixes in ambient light at 0.62. Planned: one lamp at about 45°, ambient about 0.2-0.3 <span class="est">(estimates)</span>.</span>
+      </p>
+      <figcaption><strong>Paper texture shows only under raking light. Rough surfaces were judged real far more often than smooth ones: 71 % against 39 % for photos.</strong> For computer images it was 77 % against 27 %. The patches are drawn from one made-up height map and shaded with no blur; the contrast under each is measured on the drawing, and the percentages in this caption are measured.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Viewers forgive some mismatches more than others. Between pasted-together parts of a picture, realism ratings fall off as bells with σ 2.99 stops for brightness, 64.9 mired for colour temperature and only 0.97 stops for saturation (Xue et al. 2012). Separately, CG detectors catch 98.8 % of photorealistic computer images (Lyu &amp; Farid 2005); they do not predict human ratings. At low resolution shading matters more than colour (Fan et al. 2014). Even camera noise has a shape: about 8/255 at mid-grey, falling from shadows to highlights.</p>
+    </div>
+
+    <figure class="fig" id="real-tolerance">
+      <div class="fig-art">
+        <svg role="img" aria-label="A small collage of a white card on kraft with two red paper pieces: one as photographed and one pasted in, shifted one stop brighter and one stop more saturated. Below, three bell curves show how realism ratings fall with exposure, colour temperature and saturation errors, each with the current shift marked."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="asis">as photographed</span>
+        <span data-lab="pasted">pasted in, shifted</span>
+        <span data-lab="stops">stops</span>
+        <span data-lab="mired">mired</span>
+        <span data-lab="expo">exposure, σ 2.99</span>
+        <span data-lab="sat">saturation, σ 0.97</span>
+        <span data-lab="wb">colour temperature, σ 64.9</span>
+        <span data-lab="rating">rating</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="real-tolerance-expo">Exposure shift</label>
+          <output for="real-tolerance-expo">+1.0 stops</output>
+          <input type="range" id="real-tolerance-expo" min="-4" max="4" step="0.1" value="1">
+        </div>
+        <div class="ctl">
+          <label for="real-tolerance-wb">Colour temperature shift</label>
+          <output for="real-tolerance-wb">0 mired</output>
+          <input type="range" id="real-tolerance-wb" min="-150" max="150" step="5" value="0">
+        </div>
+        <div class="ctl">
+          <label for="real-tolerance-sat">Saturation shift</label>
+          <output for="real-tolerance-sat">+1.0 stops</output>
+          <input type="range" id="real-tolerance-sat" min="-2" max="2" step="0.1" value="1">
+        </div>
+      </div>
+      <figcaption><strong>Viewers forgive an exposure error of about three stops, but a saturation error of only about one.</strong> The bells are Gaussians with the widths Xue et al. measured; the bell's height stands for the realism rating relative to no shift. The pasted piece is shifted by the same amounts.</figcaption>
+    </figure>
+
+    <aside class="changes" aria-labelledby="real-changes">
+      <h3 id="real-changes">What changes in Gluesday</h3>
+      <ul>
+        <li data-plan="R-06"><strong>A real scanner light.</strong> The scanner preset gets one lamp at about 45° to one side, with ambient lowered to about 0.2-0.3 <span class="est">(estimates)</span>.</li>
+        <li data-plan="R-11"><strong>Slight tilts.</strong> Each glued piece gets a seeded tilt of 0.5-3°, giving 1-6 % tone variation under a 42° lamp (derived).</li>
+        <li data-plan="R-13 R-14"><strong>Gloss that reflects a room.</strong> Gloss gets a sharp part that depends on the surface roughness and a wide lobe, and the room gains a photographer and a ceiling light, which is what top-down glossy photos reflect.</li>
+        <li data-plan="R-16 R-20"><strong>Deeper texture and real noise.</strong> Darker hollows and stronger 0.05-0.3 mm relief until the raking ratio of about 5:1 matches, and camera noise with a physical shape.</li>
+        <li data-plan="R-23"><strong>Later: an angled camera.</strong> An oblique "photographed" camera, which glints need.</li>
+      </ul>
+    </aside>
+    <p class="sources"><strong>Sources:</strong>
+      <a href="https://doi.org/10.2312/EGWR/EGWR01/235-248">doi:10.2312/EGWR/EGWR01/235-248</a>,
+      <a href="https://doi.org/10.15376/frc.1981.2.635">doi:10.15376/frc.1981.2.635</a>,
+      <a href="https://doi.org/10.1068/p3060">doi:10.1068/p3060</a>,
+      <a href="https://doi.org/10.1145/2185520.2185580">doi:10.1145/2185520.2185580</a>,
+      <a href="https://doi.org/10.1109/TSP.2004.839896">doi:10.1109/TSP.2004.839896</a>,
+      <a href="https://doi.org/10.1038/nature05724">doi:10.1038/nature05724</a>,
+      <a href="https://doi.org/10.1145/2620030">doi:10.1145/2620030</a>,
+      <a href="https://arxiv.org/abs/2407.01767">arXiv:2407.01767</a>,
+      <a href="https://doi.org/10.1109/TIP.2008.2001399">doi:10.1109/TIP.2008.2001399</a>,
+      <a href="https://arxiv.org/abs/1811.11127">arXiv:1811.11127</a></p>
+  </div>
+</section>
+
+<section class="band band--card chapter" id="gluesday" aria-labelledby="gluesday-h">
+  <div class="wrap">
+    <h2 id="gluesday-h">What Gluesday does today, and what changes first</h2>
+    <div class="prose">
+      <p>Measured on Gluesday today, 75-95 % of an edge's wobble sits at wavelengths of 10-100 mm, the scale of the hand. Below about 0.25 mm there is no roughness at all; the one fine feature is a regular ripple every 0.220 mm, from a fixed lattice. Tears across and along the grain differ by only 1.09-1.32×, where wrapping paper needs at least 1.5 <span class="est">(estimate)</span>.</p>
+    </div>
+
+    <figure class="fig fig--torn" id="gluesday-bands">
+      <div class="fig-art">
+        <svg role="img" aria-label="Four groups of three bars on a log scale, one group each for torn, scissors, knife and burned edges as Gluesday makes them today. Each bar is the wobble in one wavelength band, labelled with its size in millimetres and its share of the variance. In every group most of the variance, about 79-99 %, sits in the 10-100 mm band, and the 0.17-1 mm band, the paper's own, is the smallest."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="torn">Torn</span>
+        <span data-lab="scissors">Scissors</span>
+        <span data-lab="knife">Knife</span>
+        <span data-lab="burned">Burned</span>
+        <span data-lab="gross">10-100 mm</span>
+        <span data-lab="mid">1-10 mm</span>
+        <span data-lab="fine">0.17-1 mm</span>
+        <span data-lab="hand">the hand's scale</span>
+        <span data-lab="paper">the paper's own band</span>
+        <span data-lab="axis">RMS wobble in mm, log scale</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Gluesday skill today</legend>
+          <input type="radio" name="gluesday-bands-skill" id="gluesday-bands-skill-0" value="0" checked><label for="gluesday-bands-skill-0">Daycare</label>
+          <input type="radio" name="gluesday-bands-skill" id="gluesday-bands-skill-05" value="0.5"><label for="gluesday-bands-skill-05">Kindergarten&nbsp;+</label>
+          <input type="radio" name="gluesday-bands-skill" id="gluesday-bands-skill-1" value="1"><label for="gluesday-bands-skill-1">Master paper artist</label>
+        </fieldset>
+      </div>
+      <p class="readout" aria-live="polite">Share at 10-100 mm across the four tools: <output id="gluesday-bands-share">92-99</output> % (derived from Gluesday today's band RMS values).</p>
+      <figcaption><strong>Most of today's edge wobble, about 79-99 %, sits at 10-100 mm, the hand's scale. The paper's own fine band, 0.17-1 mm, is the smallest.</strong> Each group splits one tool's edges into three wavelength bands; the log scale keeps the small bands visible. The three settings are research index 0, 0.5 and 1; the middle one is Kindergarten&nbsp;+ on the ladder (0.375), between Kindergarten and Weekend crafter. The research file's 75-95 % comes from a different decomposition of the edges than these per-band totals.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Some patterns repeat. A noise tile in the shader puts a 28.9 mm period on where torn-edge fibres sit at export, and the pinking table repeats every 294 mm. The fibre lattice is also tied to screen pixels, so it re-arranges when you zoom. The fix is checked by a test: no repeat stronger than 0.15 (an autocorrelation peak) at any spacing from 5 to 500 mm.</p>
+    </div>
+
+    <figure class="fig" id="gluesday-repeat">
+      <div class="fig-art">
+        <canvas role="img" aria-label="A long strip of red paper on kraft, seen at two edges: a torn top edge with white fibres and a pinked bottom edge. In today's version tufts of fibres repeat every 28.9 mm and the pinking's irregular teeth repeat every 294 mm; small ticks mark the repeats."></canvas>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="torn">torn edge</span>
+        <span data-lab="pinked">pinked edge</span>
+        <span data-lab="rep1">fibres repeat every 28.9 mm</span>
+        <span data-lab="rep2">pinking repeats every 294 mm</span>
+        <span data-lab="norep">no repeat</span>
+        <span data-lab="mm">10 mm</span>
+      </div>
+      <div class="controls">
+        <fieldset class="seg">
+          <legend>Version</legend>
+          <input type="radio" name="gluesday-repeat-mode" id="gluesday-repeat-mode-today" value="today" checked><label for="gluesday-repeat-mode-today">Today</label>
+          <input type="radio" name="gluesday-repeat-mode" id="gluesday-repeat-mode-planned" value="planned"><label for="gluesday-repeat-mode-planned">Planned</label>
+        </fieldset>
+        <div class="ctl">
+          <label for="gluesday-repeat-zoom">Zoom out: strip shown</label>
+          <output for="gluesday-repeat-zoom">300 mm</output>
+          <input type="range" id="gluesday-repeat-zoom" min="50" max="600" step="10" value="300">
+        </div>
+      </div>
+      <figcaption><strong>Today the fibres on a torn edge repeat every 28.9 mm, and the pinking every 294 mm.</strong> Planned: fibres placed in paper millimetres with no tile, and a longer pinking sequence. The tooth shapes and fibre tufts are drawn for the picture; the periods are measured.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Skill becomes one master fader with seven trims: Cutting, Gluing, Spreading, Pressing, Placing, Tidiness and Materials. Each channel is the master plus its trim, every fader reads "up = more skilled", and the master snaps to a named stop when let go within 0.02. Each channel shows its level by name, as in "Gluing: Kindergarten", and between two names the nearer one with a + or −, as in "Pressing: Weekend crafter&nbsp;+". Materials is the quality of what you work with, inside the paper, print and glue you chose: how even the paper's thickness is, how cleanly the picture is printed (colours lined up, no streaks, even ink), and the grade of the glue and card. It never swaps your choice. No tool, paper, glue or option is locked behind a skill level.</p>
+    </div>
+
+    <figure class="fig" id="gluesday-mixer">
+      <div class="fig-art">
+        <svg role="img" aria-label="A skill ladder from Daycare at the bottom to God-like at the top, with seven channel columns: Cut, Gluing, Spread, Press, Place, Tidy and Materials. A dot in each column sits at that channel's level, on or near a line for the master skill."></svg>
+      </div>
+      <div class="labels" hidden>
+        <span data-lab="c0">Cut</span>
+        <span data-lab="c1">Gluing</span>
+        <span data-lab="c2">Spread</span>
+        <span data-lab="c3">Press</span>
+        <span data-lab="c4">Place</span>
+        <span data-lab="c5">Tidy</span>
+        <span data-lab="c6">Materials</span>
+        <span data-lab="master">master</span>
+      </div>
+      <div class="controls">
+        <div class="ctl">
+          <label for="gluesday-mixer-master">Master skill</label>
+          <output for="gluesday-mixer-master">0.50, Weekend crafter</output>
+          <input type="range" id="gluesday-mixer-master" min="0" max="1" step="0.01" value="0.5">
+        </div>
+        <div class="ctl">
+          <label for="gluesday-mixer-cut">Cutting trim</label>
+          <output for="gluesday-mixer-cut">+0.00</output>
+          <input type="range" id="gluesday-mixer-cut" min="-0.3" max="0.3" step="0.01" value="0">
+        </div>
+        <div class="ctl">
+          <label for="gluesday-mixer-glue">Gluing trim</label>
+          <output for="gluesday-mixer-glue">−0.25</output>
+          <input type="range" id="gluesday-mixer-glue" min="-0.3" max="0.3" step="0.01" value="-0.25">
+        </div>
+        <div class="ctl">
+          <label for="gluesday-mixer-spread">Spreading trim</label>
+          <output for="gluesday-mixer-spread">+0.00</output>
+          <input type="range" id="gluesday-mixer-spread" min="-0.3" max="0.3" step="0.01" value="0">
+        </div>
+        <div class="ctl">
+          <label for="gluesday-mixer-press">Pressing trim</label>
+          <output for="gluesday-mixer-press">+0.10</output>
+          <input type="range" id="gluesday-mixer-press" min="-0.3" max="0.3" step="0.01" value="0.1">
+        </div>
+        <div class="ctl">
+          <label for="gluesday-mixer-place">Placing trim</label>
+          <output for="gluesday-mixer-place">+0.00</output>
+          <input type="range" id="gluesday-mixer-place" min="-0.3" max="0.3" step="0.01" value="0">
+        </div>
+        <div class="ctl">
+          <label for="gluesday-mixer-tidy">Tidiness trim</label>
+          <output for="gluesday-mixer-tidy">+0.25</output>
+          <input type="range" id="gluesday-mixer-tidy" min="-0.3" max="0.3" step="0.01" value="0.25">
+        </div>
+        <div class="ctl">
+          <label for="gluesday-mixer-mat">Materials trim</label>
+          <output for="gluesday-mixer-mat">+0.00</output>
+          <input type="range" id="gluesday-mixer-mat" min="-0.3" max="0.3" step="0.01" value="0">
+        </div>
+        <button type="button" class="btn" id="gluesday-mixer-reset">Reset channels</button>
+      </div>
+      <p class="readout" aria-live="polite">Made by: Cutting <output id="gluesday-mixer-n0">Weekend crafter</output>, scissors half-band ±<output id="gluesday-mixer-band">0.75</output> mm on a 100 mm piece <span class="est">(estimate)</span>. Gluing <output id="gluesday-mixer-n1">Kindergarten</output>. Spreading <output id="gluesday-mixer-n2">Weekend crafter</output>. Pressing <output id="gluesday-mixer-n3">Weekend crafter&nbsp;+</output>: <output id="gluesday-mixer-kpa">44.1</output> kPa, drape <output id="gluesday-mixer-drape">2.12</output> mm. Placing <output id="gluesday-mixer-n4">Weekend crafter</output>. Tidiness <output id="gluesday-mixer-n5">Master paper artist</output>. Materials <output id="gluesday-mixer-n6">Weekend crafter</output>: paper thickness varies ±<output id="gluesday-mixer-thick">6.0</output> %, print misregistration <output id="gluesday-mixer-misreg">0.07</output> mm on office paper <span class="est">(estimates)</span>.</p>
+      <figcaption><strong>One master skill with seven trims, named on one ladder. Every tool stays available at every level.</strong> The drape is for printer paper with a glue stick over a 0.1 mm step, as in the chapter on shadows. Misregistration is how far the printed colours sit off each other: about 0.05 mm from a well-set press, up to 0.3 mm from a toy press or a bad paper feed at Daycare <span class="est">(estimate)</span>. God-like makes no mistakes at all and is slightly better than the tool physically allows: no misregistration, and the paper's thickness evens out to 0.75 × a Master paper artist's.</figcaption>
+    </figure>
+
+    <aside class="changes" aria-labelledby="gluesday-changes">
+      <h3 id="gluesday-changes">What changes in Gluesday</h3>
+      <p>The order across the three strands is this page's suggestion. Within rendering and within paper mechanics it follows the research files.</p>
+      <ol>
+        <li data-plan="R-01 R-02 R-03 R-04 R-05 R-06"><strong>Rendering fixes first.</strong> Six changes at no GPU cost fix the crevice, the shadow edge, the relief light, the falloff, the mottle and the print constants, closing six of the measured render gaps.</li>
+        <li data-plan="PM #1-#5"><strong>Paper mechanics.</strong> Grain, the scale model, the fine band, no repetition, then the skill tables.</li>
+        <li data-plan="S0-S4"><strong>Contact.</strong> The floating-letters fix, drape, glue, edges, then the skill mixer, whose seventh channel, Materials, sets the quality of the paper, print and glue.</li>
+        <li data-plan="PM #6 #9-#12"><strong>Then the rest.</strong> Burning, then folds, crumple, cockle and peel marks.</li>
+      </ol>
+    </aside>
+    <p class="sources"><strong>Sources:</strong> the numbers in this chapter come from the earlier chapters and from the project's research files, references/research/PAPER_MECHANICS.md and references/research/RENDER_REALISM.md.</p>
+  </div>
+</section>
+
+<section class="band band--kraft" id="sources" aria-labelledby="sources-h">
+  <div class="wrap">
+    <h2 id="sources-h">Every number has a source</h2>
+    <div class="prose">
+      <p>Numbers that are informed guesses carry <span class="est">(estimate)</span>. Numbers computed from published values carry <span class="est">(derived)</span>. What the program does now is always called "Gluesday today". Behind every chapter sit two research files in the project, PAPER_MECHANICS.md and RENDER_REALISM.md, which give the section and the reasoning for each value.</p>
+    </div>
+    <ul class="source-list">
+      <li>Accot and Zhai 1997, Beyond Fitts' law: <a href="https://doi.org/10.1145/258549.258760">doi:10.1145/258549.258760</a></li>
+      <li>Alava et al. 2006, Morphology of two-dimensional fracture surfaces: <a href="https://doi.org/10.1088/1742-5468/2006/10/L10002">doi:10.1088/1742-5468/2006/10/L10002</a></li>
+      <li>Andresen et al. 2007, Ridge network in crumpled paper: <a href="https://doi.org/10.1103/PhysRevE.76.026108">doi:10.1103/PhysRevE.76.026108</a></li>
+      <li>Blair and Kudrolli 2005, Geometry of crumpled paper: <a href="https://doi.org/10.1103/PhysRevLett.94.166107">doi:10.1103/PhysRevLett.94.166107</a></li>
+      <li>Bouchbinder et al. 2006, Fracture surfaces as multiscaling graphs: <a href="https://doi.org/10.1103/PhysRevLett.96.055509">doi:10.1103/PhysRevLett.96.055509</a></li>
+      <li>Briggs, Klein and Tse 1999, Applications of ISO-13660: <a href="https://www.qea.com/wp-content/uploads/2015/04/Paper_1999_ISJ-JH_Applications_of_ISO-13660-newaddr.pdf">qea.com, Applications of ISO-13660 (PDF)</a></li>
+      <li>Brooks et al. 2019, Unprocessing images for learned raw denoising: <a href="https://arxiv.org/abs/1811.11127">arXiv:1811.11127</a></li>
+      <li>Cerda et al. 2004, The elements of draping: <a href="https://doi.org/10.1073/pnas.0307160101">doi:10.1073/pnas.0307160101</a></li>
+      <li>Coffin et al. 2013, Fracture resistance of paper: <a href="https://doi.org/10.15376/frc.2013.2.637">doi:10.15376/frc.2013.2.637</a></li>
+      <li>Drury 1971, Movements with lateral constraint: <a href="https://doi.org/10.1080/00140137108931246">doi:10.1080/00140137108931246</a></li>
+      <li>Faber et al. 2025, Paper-cutting performance in children aged 5-10: <a href="https://doi.org/10.3390/bs15040489">doi:10.3390/bs15040489</a></li>
+      <li>Fan et al. 2014, Perceived realism of photo and computer-generated faces: <a href="https://doi.org/10.1145/2620030">doi:10.1145/2620030</a></li>
+      <li>Farain 2020, A relaxation constant in the folding of thin sheets: <a href="https://doi.org/10.1103/PhysRevApplied.13.014031">doi:10.1103/PhysRevApplied.13.014031</a></li>
+      <li>Fernando 2005, Percentage-closer soft shadows: <a href="https://doi.org/10.1145/1187112.1187153">doi:10.1145/1187112.1187153</a></li>
+      <li>Fleming et al. 2004, Perceiving translucent materials: <a href="https://doi.org/10.1145/1012551.1012575">doi:10.1145/1012551.1012575</a></li>
+      <li>Fogra 2006 and 2003, WAN-IFRA 2004, FOGRA39, FOGRA29 and IFRA26S characterization data: <a href="https://registry.color.org/cmyk-registry/">registry.color.org/cmyk-registry</a></li>
+      <li>Foi et al. 2008, Poissonian-Gaussian noise modelling for raw images: <a href="https://doi.org/10.1109/TIP.2008.2001399">doi:10.1109/TIP.2008.2001399</a></li>
+      <li>Francolini et al. 2023, Wet-strength agents in the paper industry: <a href="https://doi.org/10.3390/ijms24119268">doi:10.3390/ijms24119268</a></li>
+      <li>Häkkänen et al. 2023, Toner penetration in papers: <a href="https://doi.org/10.3390/coatings13020346">doi:10.3390/coatings13020346</a></li>
+      <li>Hébert and Hersch 2015, Reflectance models for halftone prints: <a href="https://doi.org/10.1002/col.21907">doi:10.1002/col.21907</a></li>
+      <li>Hernádi et al. 1977, Interactions between liquids and paper: <a href="https://doi.org/10.15376/frc.1977.1.693">doi:10.15376/frc.1977.1.693</a></li>
+      <li>Higashi and Kanai 2020, Paper-cutting skill practice and the steering law: <a href="https://doi.org/10.1587/transinf.2019IIP0020">doi:10.1587/transinf.2019IIP0020</a></li>
+      <li>Houser et al. 2014, Whiteness perception under LED light: <a href="https://doi.org/10.1080/15502724.2014.902750">doi:10.1080/15502724.2014.902750</a></li>
+      <li>Hovikorpi et al. 2004, Laser cutting of paper: <a href="https://doi.org/10.2351/1.5060256">doi:10.2351/1.5060256</a></li>
+      <li>Ibarra et al. 2016, The tearing path in a thin anisotropic sheet: <a href="https://doi.org/10.1039/C6SM00734A">doi:10.1039/C6SM00734A</a></li>
+      <li>Indreica 2023, Contour cutting with scissors: <a href="https://doi.org/10.31926/but.ssl.2023.16.65.2.2">doi:10.31926/but.ssl.2023.16.65.2.2</a></li>
+      <li>Inoue et al. 1998, Contrast of print from the MTF of paper: <a href="https://doi.org/10.2352/J.ImagingSci.Technol.1998.42.6.art00017">doi:10.2352/J.ImagingSci.Technol.1998.42.6.art00017</a></li>
+      <li>Inoue et al. 2006, Fibre cutting load of hair-cutting scissors (abstract): <a href="https://doi.org/10.9773/sosei.47.69">doi:10.9773/sosei.47.69</a></li>
+      <li>Jensen et al. 1999, Rendering of wet materials: <a href="https://doi.org/10.1007/978-3-7091-6809-7_24">doi:10.1007/978-3-7091-6809-7_24</a></li>
+      <li>Kajanto 1993, Finite element analysis of paper cockling: <a href="https://doi.org/10.15376/frc.1993.1.237">doi:10.15376/frc.1993.1.237</a></li>
+      <li>Kluge and Staadt 2024, Assessing photorealism of rendered objects: <a href="https://arxiv.org/abs/2407.01767">arXiv:2407.01767</a></li>
+      <li>Kruglova et al. 2011, Tearing of adhesive thin films: <a href="https://arxiv.org/abs/1106.5366">arXiv:1106.5366</a></li>
+      <li>Kubelka 1954, Optics of intensely light-scattering materials, part II: <a href="https://doi.org/10.1364/JOSA.44.000330">doi:10.1364/JOSA.44.000330</a></li>
+      <li>Langer and Bülthoff 2000, Depth from shading under diffuse light: <a href="https://doi.org/10.1068/p3060">doi:10.1068/p3060</a></li>
+      <li>Larsson and Trollsås 1973, Print-through in newsprint: <a href="https://bioresources.cnr.ncsu.edu/wp-content/uploads/2022/03/1973.2.600.pdf">bioresources.cnr.ncsu.edu, 1973.2.600 (PDF)</a></li>
+      <li>Larsson et al. 2009, Hygro- and hydro-expansion of paper: <a href="https://doi.org/10.15376/frc.2009.1.355">doi:10.15376/frc.2009.1.355</a></li>
+      <li>Leal and Gomes 2022, Unfolding of crumpled thin sheets: <a href="https://doi.org/10.1103/PhysRevE.106.025002">doi:10.1103/PhysRevE.106.025002</a></li>
+      <li>Lechenault et al. 2014, Mechanical response of a creased sheet: <a href="https://doi.org/10.1103/PhysRevLett.112.244301">doi:10.1103/PhysRevLett.112.244301</a></li>
+      <li>Lekner and Dorf 1988, Why some things are darker when wet: <a href="https://doi.org/10.1364/AO.27.001278">doi:10.1364/AO.27.001278</a></li>
+      <li>Lin et al. 2012, Whiteness of optically brightened material: <a href="https://doi.org/10.1364/JOSAA.29.002289">doi:10.1364/JOSAA.29.002289</a></li>
+      <li>Lin et al. 2022, Humidity and the mechanics of paper: <a href="https://doi.org/10.1007/s10570-021-04355-y">doi:10.1007/s10570-021-04355-y</a></li>
+      <li>Lindner 2018, Factors affecting the hygroexpansion of paper: <a href="https://doi.org/10.1007/s10853-017-1358-1">doi:10.1007/s10853-017-1358-1</a></li>
+      <li>Lipponen et al. 2009, Drying, cockling and curl: <a href="https://doi.org/10.15376/frc.2009.1.389">doi:10.15376/frc.2009.1.389</a></li>
+      <li>Lyu and Farid 2005, How realistic is photorealistic?: <a href="https://doi.org/10.1109/TSP.2004.839896">doi:10.1109/TSP.2004.839896</a></li>
+      <li>Madison et al. 2001, Interreflection and shadow for surface contact: <a href="https://doi.org/10.3758/BF03194461">doi:10.3758/BF03194461</a></li>
+      <li>Mahvash et al. 2008, Modeling the forces of cutting with scissors: <a href="https://doi.org/10.1109/TBME.2007.908069">doi:10.1109/TBME.2007.908069</a></li>
+      <li>Mallick et al. 2007, Sub-critical and fast rupture roughness: <a href="https://doi.org/10.1103/PhysRevLett.98.255502">doi:10.1103/PhysRevLett.98.255502</a></li>
+      <li>Menezes-Sobrinho et al. 2005, Anisotropy in rupture lines of paper sheets: <a href="https://doi.org/10.1103/PhysRevE.71.066121">doi:10.1103/PhysRevE.71.066121</a></li>
+      <li>Mitsomwang and Nagasawa 2014, Cutting white-coated paperboard: <a href="https://doi.org/10.1299/jamdsm.2014jamdsm0026">doi:10.1299/jamdsm.2014jamdsm0026</a></li>
+      <li>Motoyoshi et al. 2007, Image statistics and surface qualities: <a href="https://doi.org/10.1038/nature05724">doi:10.1038/nature05724</a></li>
+      <li>Myllys et al. 2001, Kinetic roughening in slow combustion of paper: <a href="https://doi.org/10.1103/PhysRevE.64.036101">doi:10.1103/PhysRevE.64.036101</a></li>
+      <li>Namedanian et al. 2014, Physical and optical dot gain: <a href="https://doi.org/10.1117/12.2035713">doi:10.1117/12.2035713</a></li>
+      <li>Neuman and Edström 2010, Anisotropic reflectance from turbid media: <a href="https://doi.org/10.1364/JOSAA.27.001032">doi:10.1364/JOSAA.27.001032</a></li>
+      <li>Neuman et al. 2011, Angle-resolved colour of bulk scattering media: <a href="https://doi.org/10.1364/AO.50.006555">doi:10.1364/AO.50.006555</a></li>
+      <li>Niskanen et al. 2001, Damage width and the fracture process zone: <a href="https://doi.org/10.15376/frc.2001.2.1467">doi:10.15376/frc.2001.2.1467</a></li>
+      <li>Norman and Wahren 1973, Mass distribution and sheet properties of paper: <a href="https://doi.org/10.15376/frc.1973.1.7">doi:10.15376/frc.1973.1.7</a></li>
+      <li>Oittinen 1981, Coated paper surfaces and gloss: <a href="https://doi.org/10.15376/frc.1981.2.635">doi:10.15376/frc.1981.2.635</a></li>
+      <li>Oztan et al. 2005, Misregistration and colour shifts in halftones: <a href="https://doi.org/10.1117/12.585072">doi:10.1117/12.585072</a></li>
+      <li>Pál et al. 2021, Fold cracking of coated papers: <a href="https://doi.org/10.1515/npprj-2021-0041">doi:10.1515/npprj-2021-0041</a></li>
+      <li>Peral-Gutierrez et al. 2004, Accuracy of vitreoretinal surgeons: <a href="https://doi.org/10.1109/IEMBS.2004.1403783">doi:10.1109/IEMBS.2004.1403783</a></li>
+      <li>Pini et al. 2024, Light transport in anisotropic media: <a href="https://doi.org/10.1117/1.APN.3.5.056017">doi:10.1117/1.APN.3.5.056017</a></li>
+      <li>Rademacher et al. 2001, Measuring the perception of visual realism: <a href="https://doi.org/10.2312/EGWR/EGWR01/235-248">doi:10.2312/EGWR/EGWR01/235-248</a></li>
+      <li>Ratcliffe et al. 2011, A scissors skills programme for young children: <a href="https://doi.org/10.17159/2310-3833/sajot/v41i2a19742">doi:10.17159/2310-3833/sajot/v41i2a19742</a></li>
+      <li>Reyssat and Mahadevan 2011, How wet paper curls: <a href="https://doi.org/10.1209/0295-5075/93/54001">doi:10.1209/0295-5075/93/54001</a></li>
+      <li>Salminen et al. 2003, Long crack lines in paper webs: <a href="https://doi.org/10.1140/epjb/e2003-00111-x">doi:10.1140/epjb/e2003-00111-x</a></li>
+      <li>Santucci et al. 2004, Subcritical rupture of fibrous materials: <a href="https://doi.org/10.1103/PhysRevLett.93.095505">doi:10.1103/PhysRevLett.93.095505</a></li>
+      <li>Scallan and Borch 1973, Opacity and brightness of uncoated paper: <a href="https://doi.org/10.15376/frc.1973.1.152">doi:10.15376/frc.1973.1.152</a></li>
+      <li>Seymour and Stanton 2011, Process control for colour in newspapers (TAGA 2011): <a href="https://library-files.taga.org/2011-proceedings/T20110001.pdf">library-files.taga.org, T20110001 (PDF)</a></li>
+      <li>Shang et al. 1978, Flame spread over thin cellulosic materials (NASA report): <a href="https://ntrs.nasa.gov/citations/19790002982">ntrs.nasa.gov/citations/19790002982</a></li>
+      <li>Ström 2005, Offset ink and coated paper: <a href="https://doi.org/10.15376/frc.2005.2.1101">doi:10.15376/frc.2005.2.1101</a></li>
+      <li>Takei et al. 2013, Forbidden directions for tearing anisotropic sheets: <a href="https://doi.org/10.1103/PhysRevLett.110.144301">doi:10.1103/PhysRevLett.110.144301</a></li>
+      <li>Tanaka et al. 2001, Fracture properties in filled papers: <a href="https://doi.org/10.15376/frc.2001.2.1403">doi:10.15376/frc.2001.2.1403</a></li>
+      <li>Ukishima et al. 2009, Measuring the MTF of paper: <a href="https://doi.org/10.1587/transfun.E92.A.3328">doi:10.1587/transfun.E92.A.3328</a></li>
+      <li>Wahlström 2009, Fibre orientation and stiffness in paper: <a href="https://doi.org/10.15376/frc.2009.2.1039">doi:10.15376/frc.2009.2.1039</a></li>
+      <li>Wang 1999, Differential gloss in electrophotography: <a href="https://doi.org/10.2352/ISSN.2169-4451.1999.15.1.art00009_2">doi:10.2352/ISSN.2169-4451.1999.15.1.art00009_2</a></li>
+      <li>Wight et al. 2024, Hand precision with a haptic pen (abstract): <a href="https://digitalcommons.wku.edu/ijesab/vol16/iss3/327">digitalcommons.wku.edu/ijesab/vol16/iss3/327</a></li>
+      <li>Xue et al. 2012, The realism of image composites: <a href="https://doi.org/10.1145/2185520.2185580">doi:10.1145/2185520.2185580</a></li>
+      <li>Yamanaka and Miyashita 2018, Cutting paper with scissors in Drury's law tasks: <a href="https://doi.org/10.1016/j.apergo.2017.12.018">doi:10.1016/j.apergo.2017.12.018</a></li>
+      <li>Zhao et al. 2005, Peeling pressure-sensitive tape from paper: <a href="https://doi.org/10.15376/frc.2005.2.827">doi:10.15376/frc.2005.2.827</a></li>
+      <li>Zik et al. 1998, Fingering instability in combustion: <a href="https://arxiv.org/abs/cond-mat/9707333">arXiv:cond-mat/9707333</a></li>
+    </ul>
+    <p class="site-foot">Made for Gluesday. Drawings are original and computed from the cited rules; no paper's figure is copied.</p>
+  </div>
+</section>
+</main>
+<script src="site.js"></script>
+<script src="ch-hero.js"></script>
+<script src="ch-findings.js"></script>
+<script src="ch-torn.js"></script>
+<script src="ch-grain.js"></script>
+<script src="ch-hand.js"></script>
+<script src="ch-blades.js"></script>
+<script src="ch-burn.js"></script>
+<script src="ch-peel.js"></script>
+<script src="ch-fold.js"></script>
+<script src="ch-light.js"></script>
+<script src="ch-ink.js"></script>
+<script src="ch-shadow.js"></script>
+<script src="ch-real.js"></script>
+<script src="ch-gluesday.js"></script>
+</body>
+</html>
