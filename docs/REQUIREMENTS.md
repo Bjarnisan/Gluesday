@@ -53,10 +53,10 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
 | DOC | 43 | 20 | 0 | 173 | 2 | 0 | 0 | 1 | 239 | 29 | 210 |
-| UI | 15 | 10 | 5 | 53 | 0 | 0 | 8 | 7 | 98 | 16 | 82 |
+| UI | 15 | 10 | 4 | 54 | 0 | 0 | 8 | 7 | 98 | 16 | 82 |
 | REF | 35 | 0 | 1 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
 | NFR | 53 | 12 | 0 | 43 | 3 | 1 | 30 | 4 | 146 | 16 | 130 |
-| **Total** | **321** | **159** | **14** | **486** | **81** | **2** | **49** | **31** | **1143** | **187** | **956** |
+| **Total** | **321** | **159** | **13** | **487** | **81** | **2** | **49** | **31** | **1143** | **187** | **956** |
 
 ### Gaps (Not started)
 
@@ -6660,7 +6660,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 98 requirements (15 met, 10 partly met, 5 in progress, 53 designed, 8 standing rules, 7 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 98 requirements (15 met, 10 partly met, 4 in progress, 54 designed, 8 standing rules, 7 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -7319,22 +7319,22 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 
 - Every slider runs from less to more of what its title names: the thumb sits at the stored amount (no 1 minus amount), the number and the spoken value are that same amount, and the end labels read low to high of the title. Wonkiness: Neat to Ransom note; Roughness: Clean to Ragged; Wrinkles: Flat to Crumpled; Mess: Neat to Messy; Lifted edges: Flat to Curling up; Handling marks: Pristine to Well-loved; Age: New to Old. Skill-type sliders already agree (more skill to the right) and their titles name the skill. Names stay (Wonkiness and so on). Every new control follows the rule.
 - Source: U064, 18 Dec. "I was wrong about the direction for the sliders. They need to match what the title says." This withdraws the neat-on-the-right rule of U042 (UI-48, UI-51 to UI-54, TXT-14, now superseded); U043 (keep the names) still stands.
-- Check: A test over every slider in the app (the audit scraper plus a source scan for flipped values) finds no `1 -` value or flip formatter and end labels in low-to-high order; dragging each slider to the right raises the stored amount; screenshots of Roughness, Wonkiness, Wrinkles, Mess, Lifted edges and Handling marks.
+- Check: A source scan of every slider (in the slider knob tests) finds no `1 -` value except the four sliders whose title names the inverse of the stored field (Evenness, JPEG quality, Depth of field, Colour sensitivity), and every slider's end labels read low to high of its title; the headless direction script drives Wonkiness, Roughness, Wrinkles, Mess, Lifted edges and Handling marks to both ends and checks the stored amount rises to the right; screenshots of the sliders in all six looks.
 - Evidence: Done on 18 Dec for the six obvious sliders: Wonkiness (`ui/panels/KindProps.tsx`), Roughness, Wrinkles, Mess and Lifted edges (`ui/panels/LookSections.tsx`), card Wrinkles (`ui/panels/StylePanel.tsx`) and Handling marks (`ui/panels/scene/ScenePanel.tsx`); `pctFlip` and `pctFlipText` removed from `ui/panels/format.ts`; tests updated (`styleOrder`, `uiTextPanels`). Evenness and JPEG quality already read like their titles (right = more even, right = better quality) and are kept. A headless Edge check (18 Dec, 16 checks, all pass) confirms end labels low to high, the thumb equals the stored amount, and dragging right raises it. Missing: the full audit of every other slider (for example Dot size, whose right end is finer dots, and the scene, capture and mat sliders) is part of the slider design job; the source-scan test is not written yet.
 
-**UI-97 · The slider button shows the effect it controls** — *In progress* · user
+**UI-97 · The slider button shows the effect it controls** — *Designed* (owner: slider knob build job) · user
 
 - The slider's button (the thumb or knob) is itself changed by the setting as it moves, live: a Wonkiness button tilts and jitters more, a Roughness button gets a more ragged edge, a Wrinkles button crumples, a Mess button smears glue, a Lifted edges button curls, a Blur button blurs, a Warmth or colour button takes the colour, an Age button yellows, a Shadow button casts a longer shadow, and so on. It never changes the button's hit box (44 px target), the layout, or the keyboard focus ring.
 - Source: U064, 18 Dec. "It would also be great if the effect the slider controls is applied to the slider button itself as it's moved."
 - Check: Screenshots of the button at minimum, middle and maximum for every slider (the three differ measurably); the effect follows the pointer on every frame without layout work; Less motion setting respected; works in all six app looks and at every App look (wobble) level.
-- Evidence: No evidence yet (the slider job is being designed).
+- Evidence: Designed and prototyped on 18 Dec (`docs/SLIDERS.md`): a custom `.pk-knob` paper chip with a gold brad over a transparent native thumb, 18 effect kinds for about 40 slider meanings, contact sheets in all six looks looked at, a real drag, keyboard and focus check, layout identical (0 differences over 15 sliders), about +1.3 ms per frame for the dragged knob at 60 fps. Missing: it is not built in the repo yet (the build job is running).
 
-**UI-98 · Every slider has a button effect or a stated reason for none** — *Standing rule* · deduced
+**UI-98 · Every slider has a button effect or a stated reason for none** — *Standing rule* (owner: every wave) · deduced
 
 - Each slider is registered with the effect its button shows, or with a one-line reason that none fits (for example a slider whose value has no visible meaning). A test fails when a slider has neither, so new sliders cannot skip it.
 - Source: Deduced from U064 (18 Dec): "the effect the slider controls is applied to the slider button itself".
 - Check: A registry test lists every Slider id and its effect or reason; a new slider without one fails the test.
-- Evidence: No evidence yet.
+- Evidence: Designed on 18 Dec (`docs/SLIDERS.md`): a required `fx` prop on Slider (a key of the `THUMB_FX` registry), a registry-versus-CSS test, a markup test, and a source scan of every `<Slider` that fails one without a valid `fx` (run against the repo today it reported 48 of 48 sliders). Missing: not built in the repo yet (the build job is running).
 
 ## References, research and explainer (REF)
 
