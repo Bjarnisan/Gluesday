@@ -41,6 +41,7 @@ log = logging.getLogger("ccc.server")
 # Before torch & co: a native crash (torch/CUDA segfault, access violation) then leaves a Python traceback of
 # every thread in logs/crash.log, and uncaught exceptions are logged as CRITICAL.
 import applog  # noqa: E402
+import guard  # noqa: E402
 
 applog.install_crash_handlers(LOG_DIR)
 
@@ -91,9 +92,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Every request must name this computer as Host, and one that carries an Origin must come from the app itself
+# or the dev/preview server: other websites cannot save, delete or start GPU jobs (guard.py, NFR-042).
+APP_ORIGINS = CORS_ORIGINS + [f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"]
+guard.install(app, APP_ORIGINS)
+
 # the app's log file: POST/GET /api/log, POST /api/log/open (registered before the SPA fallback route).
 # Requests that carry an Origin must come from the app itself or the dev server.
-applog.configure(LOG_DIR, CORS_ORIGINS + [f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"])
+applog.configure(LOG_DIR, APP_ORIGINS)
 app.include_router(applog.router)
 
 
