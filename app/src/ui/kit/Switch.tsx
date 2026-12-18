@@ -26,7 +26,8 @@ export interface SwitchProps {
   hint?: string;
   /** Keyboard shortcut announced to assistive tech (aria-keyshortcuts), e.g. "R". */
   keyShortcut?: string;
-  size?: 'sm' | 'md';
+  /** `lg`: a 44 px high target with 14 px text and a 44 x 24 slot (the Simple / All settings switch in the menu bar). */
+  size?: 'sm' | 'md' | 'lg';
   disabled?: boolean;
   className?: string;
 }

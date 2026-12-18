@@ -8,6 +8,10 @@ import { useStore } from '../../state/store';
 import { applyProjectStyle as sharedApplyProjectStyle } from '../../project/styleSwitch';
 import { useMenuUi } from './menuStore';
 import { getUiTheme } from '../theme/themes';
+// the Simple / All settings choice: its own tiny store (imports neither state/store nor model/skill)
+import { useLevel, setLevelAnnouncer } from '../level/levelStore';
+import type { InterfaceLevel } from '../level/levels';
+import { LEVEL_KEY, LEVEL_MENU_HINT, LEVEL_MENU_LABEL } from '../level/wording';
 // light modules (store-only dependencies), shared with the keyboard shortcuts and panels
 import * as layerOps from '../panels/layerOps';
 import * as view from '../viewport/viewActions';
@@ -224,6 +228,42 @@ export const RENDER_VIEW_MENU_HINT = "The card with the Render tab's lights, roo
 /** The "Render view" item of the View menu and of the card's right-click menu: checked follows ui.renderOn. */
 export function renderViewMenuItem(renderOn: boolean): MenuItem {
   return { id: 'render', label: 'Render view', checked: renderOn, accel: 'R', action: toggleRenderView, hint: RENDER_VIEW_MENU_HINT };
+}
+
+/**
+ * Simple / All settings (the M key and the View menu item; the switch in the menu bar calls the store itself and
+ * announces itself as a switch). Only the panels' contents change: a user preference like the theme, so no undo step, the
+ * project is untouched and `dirty` is not set. The new state is written to the status line (the live region) through the
+ * announcer registered just below.
+ */
+export function toggleInterfaceLevel() {
+  useLevel.getState().toggleLevel({ announce: true });
+  keepFocusOffBody();
+  // a View menu item closes its menu after this returns, and the menu hands the focus back to where it was one frame
+  // later (only when there was something): check again once that has happened
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(keepFocusOffBody));
+}
+
+/**
+ * After a toggle the focus is never on the page body (docs/SIMPLE_INTERFACE.md A15 and gate G11): a keyboard or screen
+ * reader user who pressed M with nothing focused lands on the switch, whose state is then read out. A focused control
+ * (the switch itself, the viewport, a menu's opener) keeps the focus. Panels that hide a focused control repair the
+ * focus themselves (LevelRoot).
+ */
+function keepFocusOffBody() {
+  if (typeof document === 'undefined') return;
+  const a = document.activeElement;
+  if (a && a !== document.body && a !== document.documentElement) return;
+  (document.querySelector('.lv-switch') as HTMLElement | null)?.focus({ preventScroll: true });
+}
+
+// ("Simple: showing the main settings." / "All settings: showing every setting.": the level store knows the words, the
+// status line is how a message reaches the live region)
+setLevelAnnouncer(setStatus);
+
+/** The "All settings" item of the View menu: checked follows the level (like `renderViewMenuItem`), accelerator M. */
+export function levelMenuItem(level: InterfaceLevel): MenuItem {
+  return { id: 'level', label: LEVEL_MENU_LABEL, checked: level === 'all', accel: LEVEL_KEY, action: toggleInterfaceLevel, hint: LEVEL_MENU_HINT };
 }
 
 // ---------------------------------------------------------------------------

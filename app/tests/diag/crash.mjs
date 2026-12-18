@@ -30,7 +30,8 @@ const headed = args.includes('--headed');
 const shotsIdx = args.indexOf('--shots');
 const SHOTS = shotsIdx >= 0 ? args[shotsIdx + 1] : null;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-const BASE = 'http://localhost:5173/';
+// ?level=all: the full interface (this session only, never stored), so the crash dialogs show every control whatever the first-run default is
+const BASE = 'http://localhost:5173/?level=all';
 
 // the crash note waits for the viewport's warm-up card (at most 12 s) before it shows
 const NOTE_TIMEOUT = 45_000;

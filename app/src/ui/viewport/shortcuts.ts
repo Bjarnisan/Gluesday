@@ -1,6 +1,7 @@
 /**
  * Editing keyboard shortcuts (tools, delete, nudge, duplicate, restack, deselect, select all,
- * copy/paste pieces, paste photos, view zoom, F2 = rename, R = Render view). Ctrl+N/O/S/Z/Y/E belong to the menus.
+ * copy/paste pieces, paste photos, view zoom, F2 = rename, R = Render view, M = Simple / All settings). Ctrl+N/O/S/Z/Y/E
+ * belong to the menus.
  * Every handler checks `e.defaultPrevented` first, and marks keys it handles, so menus that
  * also listen on window don't double-handle. OWNER: panels/viewport agent.
  */
@@ -9,7 +10,9 @@ import type { Layer } from '../../model/types';
 import { cloneLayer, deleteSelection, duplicateSelection, nudgeSelection, restackSelection } from '../panels/layerOps';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { zoom100, zoomBy, zoomToFit } from './viewActions';
-import { toggleRenderView } from '../menus/actions';
+import { toggleInterfaceLevel, toggleRenderView } from '../menus/actions';
+import { useMenuUi } from '../menus/menuStore';
+import { LEVEL_KEY } from '../level/wording';
 
 const TOOL_KEYS: Record<string, ToolId> = { v: 'select', h: 'pan', t: 'text', s: 'shape', l: 'lasso', p: 'tape', g: 'glue' };
 
@@ -77,7 +80,10 @@ export function installShortcuts(h: ShortcutHooks): () => void {
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented) return;
     const s = useStore.getState();
-    if (s.ui.dialog) return;
+    // a modal is open: a store dialog (ui.dialog) or a menu-owned one (the AI server status dialog, useMenuUi.local: the menu
+    // accelerators treat it the same way). Without the second, Esc deselected the piece behind that dialog instead of
+    // closing it, and Delete, R, M and the tool keys reached the card behind it.
+    if (s.ui.dialog || useMenuUi.getState().local != null) return;
     const typing = isTypingTarget(e.target);
     const ctrl = e.ctrlKey || e.metaKey;
 
@@ -188,6 +194,14 @@ export function installShortcuts(h: ShortcutHooks): () => void {
     if (e.key.toLowerCase() === 'r' && !e.repeat) {
       e.preventDefault();
       toggleRenderView();
+      return;
+    }
+    // M: Simple / All settings (docs/SIMPLE_INTERFACE.md A8). Like R, not while typing, with a dialog open (ui.dialog or
+    // the AI server status dialog) or with Ctrl / Alt / Shift / Meta: the returns above. The key comes from the same
+    // constant as the switch's aria-keyshortcuts and the View menu's accelerator.
+    if (e.key.toLowerCase() === LEVEL_KEY.toLowerCase() && !e.repeat) {
+      e.preventDefault();
+      toggleInterfaceLevel();
       return;
     }
     const tool = TOOL_KEYS[e.key.toLowerCase()];

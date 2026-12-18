@@ -516,7 +516,8 @@ async function settleOnce(page, quietMs, maxMs) {
 async function openApp(ctx, query, errors) {
   const page = await ctx.newPage();
   collect(page, errors);
-  await page.goto(`${BASE}/?${query}`, { waitUntil: 'load', timeout: 300000 });
+  // &level=all: the full interface (the panels a screenshot or a click here touches), whatever the first-run default is
+  await page.goto(`${BASE}/?${query}&level=all`, { waitUntil: 'load', timeout: 300000 });
   await page.waitForFunction(() => !!window.__store && !!window.__engine && !!document.querySelector('.viewport-canvas'), null, { timeout: 300000 });
   await page.evaluate(() => window.__engine.whenWarm());
   await settle(page, 800, 60000);
@@ -900,7 +901,8 @@ async function sectionShots(info) {
     }
     const hasSwitch = await (async () => {
       const page = await openApp(ctx, 'demo=1&ids=fixed&render=1', errors);
-      const n = await page.locator('[role="switch"]').count();
+      // the Render view switch (the menu bar has its own "All settings" switch, also role=switch, first in the page)
+      const n = await page.locator('.vp-render-switch').count();
       const eng = await page.evaluate(() => typeof window.__engine.setRenderOn === 'function');
       await page.close();
       return n > 0 && eng;
@@ -928,7 +930,7 @@ async function sectionShots(info) {
               await page.screenshot({ path: shots.renderTabNoteCrop, clip: { x: Math.max(0, box.x - 40), y: Math.max(0, box.y - 60), width: Math.min(560, 1600 - Math.max(0, box.x - 40)), height: Math.min(260, box.height + 160) } });
             }
           }
-          await page.locator('[role="switch"]').first().click();
+          await page.locator('.vp-render-switch').first().click();
           await settle(page, 500);
           shots.switchOn = join(OUT, 'shots/switch_on.png');
           await sw.screenshot({ path: shots.switchOn });

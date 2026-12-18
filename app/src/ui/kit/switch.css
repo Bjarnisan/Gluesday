@@ -37,6 +37,17 @@
   min-height: 30px;
   font-size: 15px;
 }
+/* lg: a 44 px target (padding included), 14 px text, a 44 x 24 slot with a 21 x 18 paper tab */
+.pk-switch-lg {
+  --sw-w: 44px;
+  --sw-h: 24px;
+  --sw-tw: 21px;
+  --sw-th: 18px;
+  gap: 9px;
+  padding: 4px 6px;
+  min-height: 44px;
+  font-size: 14px;
+}
 .pk-switch-label {
   flex: none;
 }
@@ -56,6 +67,10 @@
     inset 0 -1px 0 rgba(255, 255, 255, 0.35),
     0 0 0 1px color-mix(in srgb, var(--ui-ink) 28%, transparent);
   transition: background-color 0.16s ease;
+}
+/* off: a deeper slot, so the paper tab stands out from it in every look (tab against the plain slot was 1.05 to 1.4 : 1) */
+.pk-switch:not(.is-on) .pk-switch-track {
+  background-color: color-mix(in srgb, var(--ui-ink) 58%, var(--ui-input));
 }
 .pk-switch.is-on .pk-switch-track {
   background-color: color-mix(in srgb, var(--ui-accent) 78%, var(--ui-input));

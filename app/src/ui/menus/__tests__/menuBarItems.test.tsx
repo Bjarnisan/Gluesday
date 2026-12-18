@@ -1,6 +1,8 @@
 /**
  * The menu bar's drop-downs:
- * - View: Render view and Show cut lines first (they change the picture), then Fit card, the zooms and Print size;
+ * - View: Render view and Show cut lines first (they change the picture), then All settings (Simple / All settings, key M),
+ *   then Fit card, the zooms and Print size;
+ * - the "All settings" switch sits in the right cluster, left of undo / redo / save / export, and the menus have no level;
  * - AI: "Make a picture with AI…" (the same words as everywhere else);
  * - every drop-down has a name for screen readers (its menu's name);
  * - Help > Reference library opens the full-screen library.
@@ -33,7 +35,12 @@ import { useStore } from '../../../state/store';
 import { createProject } from '../../../model/factory';
 import { MenuBar } from '../MenuBar';
 import { useMenuUi } from '../menuStore';
+import type { MenuItem } from '../NotepadMenu';
 import * as A from '../actions';
+import { LevelOverride } from '../../level/useInterfaceLevel';
+import { useLevel } from '../../level/levelStore';
+import { LEVEL_KEY, LEVEL_MENU_HINT } from '../../level/wording';
+import { readSrc } from '../../level/__tests__/nodeFs';
 
 const st = () => useStore.getState();
 
@@ -46,9 +53,9 @@ function openMenu(id: string | null): void {
 }
 
 /** The open drop-down as a list: each item's label (with its shortcut after " | "), "—" for a separator. */
-function dropdown(id: string): string[] {
+function dropdown(id: string, level?: 'simple' | 'all'): string[] {
   openMenu(id);
-  const html = renderToStaticMarkup(<MenuBar />);
+  const html = renderToStaticMarkup(level ? <LevelOverride level={level}><MenuBar /></LevelOverride> : <MenuBar />);
   const sheet = html.slice(html.indexOf('pk-dropdown'));
   const out: string[] = [];
   for (const m of sheet.matchAll(/class="pk-menu-sep"|class="pk-menu-label">([^<]*)<[\s\S]*?(?=<\/button>)/g)) {
@@ -66,14 +73,17 @@ beforeEach(() => {
   storage.data.clear();
   lib.open.mockClear();
   st().setProject(createProject(), { resetHistory: true });
+  st().setUi({ status: 'Ready', dialog: null });
+  useLevel.setState({ level: 'simple', peeked: new Set<string>() });
   openMenu(null);
 });
 
 describe('View menu', () => {
-  it('Render view and Show cut lines first, then Fit card, the zooms and Print size', () => {
+  it('Render view and Show cut lines first, then All settings, Fit card, the zooms and Print size', () => {
     expect(dropdown('view')).toEqual([
       'Render view | R',
       'Show cut lines',
+      'All settings | M',
       '—',
       'Fit card | Ctrl+0',
       'Zoom in | Ctrl++',
@@ -81,6 +91,119 @@ describe('View menu', () => {
       'Actual pixels (100%) | Ctrl+1',
       'Print size',
     ]);
+  });
+});
+
+describe('View menu: All settings (Simple / All settings)', () => {
+  /** The markup of the "All settings" item of the open View menu. */
+  const itemHtml = (level: 'simple' | 'all'): string => {
+    openMenu('view');
+    const html = renderToStaticMarkup(
+      <LevelOverride level={level}>
+        <MenuBar />
+      </LevelOverride>,
+    );
+    return html.split('<button').find((c) => c.includes('class="pk-menu-label">All settings<')) ?? '';
+  };
+
+  it('is unchecked in Simple and checked in All settings (checked follows the level)', () => {
+    expect(itemHtml('simple')).toContain('role="menuitemcheckbox" aria-checked="false"');
+    expect(itemHtml('all')).toContain('role="menuitemcheckbox" aria-checked="true"');
+    expect(dropdown('view', 'all')).toContain('All settings | M');
+  });
+
+  it('carries the key M (one constant for the menu, the switch and the key handler) and the hint of the design', () => {
+    const h = itemHtml('simple');
+    expect(LEVEL_KEY).toBe('M');
+    expect(h).toContain(`<span class="pk-menu-accel">${LEVEL_KEY}</span>`);
+    expect(LEVEL_MENU_HINT).toBe('Show every setting in the panels. Off shows the main settings (Simple).');
+    expect(h).toContain(`title="${LEVEL_MENU_HINT}"`);
+  });
+
+  it('is built like the Render view item: levelMenuItem(level) with id, label, checked, accel, hint and the shared action', () => {
+    const on = A.levelMenuItem('all');
+    const off = A.levelMenuItem('simple');
+    expect(on).toMatchObject({ id: 'level', label: 'All settings', checked: true, accel: 'M', hint: LEVEL_MENU_HINT });
+    expect(off.checked).toBe(false);
+    expect(on.action).toBe(A.toggleInterfaceLevel);
+    expect(Object.keys(on).sort()).toEqual(['accel', 'action', 'checked', 'hint', 'id', 'label']);
+  });
+
+  it('choosing it flips the level, says so on the status line, and adds no undo step, no unsaved mark and no project change', () => {
+    const project = st().project;
+    A.levelMenuItem('simple').action?.();
+    expect(useLevel.getState().level).toBe('all');
+    expect(st().ui.status).toBe('All settings: showing every setting.');
+    A.levelMenuItem('all').action?.();
+    expect(useLevel.getState().level).toBe('simple');
+    expect(st().ui.status).toBe('Simple: showing the main settings.');
+    expect(st().past).toHaveLength(0);
+    expect(st().future).toHaveLength(0);
+    expect(st().dirty).toBe(false);
+    expect(st().project).toBe(project);
+    // it is a preference like the theme: the one key it writes is gluesday.ui.level
+    expect([...storage.data.keys()].filter((k) => /level/.test(k))).toEqual(['gluesday.ui.level']);
+  });
+});
+
+describe('the "All settings" switch in the menu bar', () => {
+  const bar = (level: 'simple' | 'all') =>
+    renderToStaticMarkup(
+      <LevelOverride level={level}>
+        <MenuBar />
+      </LevelOverride>,
+    );
+
+  it('sits in the right cluster: after the card name, before undo, redo, save and export (and inside the cluster that never shrinks)', () => {
+    const html = bar('simple');
+    const quick = html.indexOf('class="pk-quick"');
+    const at = html.indexOf('lv-switch');
+    expect(html.indexOf('pk-projname')).toBeGreaterThan(-1);
+    expect(html.indexOf('pk-projname')).toBeLessThan(quick);
+    expect(quick).toBeGreaterThan(-1);
+    expect(at).toBeGreaterThan(quick);
+    const rest = ['Undo (Ctrl+Z)', 'Redo (Ctrl+Y)', 'Save (Ctrl+S)', 'Export image (Ctrl+E)'].map((n) => html.indexOf(`aria-label="${n}"`));
+    expect(rest.every((i) => i > at)).toBe(true);
+    expect([...rest].sort((a, b) => a - b)).toEqual(rest);
+    // exactly one switch in the whole bar
+    expect(html.match(/role="switch"/g)).toHaveLength(1);
+  });
+
+  it('is off in Simple, on in All settings, named "All settings", key M', () => {
+    const off = bar('simple');
+    const on = bar('all');
+    expect(off).toContain('role="switch" aria-checked="false" aria-label="All settings" aria-keyshortcuts="M"');
+    expect(on).toContain('role="switch" aria-checked="true" aria-label="All settings" aria-keyshortcuts="M"');
+  });
+
+  it('the top menus keep their own order: File, Edit, Style, AI, View, Help, then the card name, then the switch', () => {
+    const html = bar('simple');
+    const order = ['data-menu="file"', 'data-menu="edit"', 'data-menu="style"', 'data-menu="ai"', 'data-menu="view"', 'data-menu="help"', 'pk-projname', 'lv-switch'].map((s) => html.indexOf(s));
+    expect(order.every((i) => i > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+});
+
+describe('menus never follow the level (A7, section 10): no level field on a menu item', () => {
+  it('MenuItem has no level field (the compiler refuses one)', () => {
+    const fine: MenuItem = { id: 'x', label: 'Fine' };
+    // @ts-expect-error a MenuItem has no `level`: menus and context menus are the complete safety net at both levels
+    const refused: MenuItem = { id: 'x', label: 'Not allowed', level: 'more' };
+    expect(fine.label).toBe('Fine');
+    expect(refused.label).toBe('Not allowed');
+  });
+
+  it('the MenuItem interface in NotepadMenu.tsx does not mention a level', async () => {
+    const src = await readSrc('ui/menus/NotepadMenu.tsx');
+    const start = src.indexOf('export interface MenuItem');
+    expect(start).toBeGreaterThan(-1);
+    const body = src.slice(start, src.indexOf('\n}\n', start));
+    expect(body).not.toMatch(/level/i);
+  });
+
+  it('the View menu shows the same rows at both levels (apart from the check mark)', () => {
+    expect(dropdown('view', 'simple')).toEqual(dropdown('view', 'all'));
+    for (const id of ['file', 'edit', 'style', 'ai', 'help']) expect(dropdown(id, 'simple')).toEqual(dropdown(id, 'all'));
   });
 });
 
