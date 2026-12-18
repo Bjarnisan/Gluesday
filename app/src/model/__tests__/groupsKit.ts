@@ -3,8 +3,8 @@
  * Layers list: `mk(['a', ['g_1', 'b', 'c'], 'd'])` is pieces a, b, c, d bottom to top with group g_1 holding b and c.
  */
 import { produce, type Draft } from 'immer';
-import type { Group, GroupSet, GroupedProject } from '../groups';
-import type { GlueLayer, Layer, ShapeLayer, TapeLayer } from '../types';
+import type { Group, GroupSet } from '../groups';
+import type { GlueLayer, Layer, Project, ShapeLayer, TapeLayer } from '../types';
 
 export function mkLayer(id: string, over: Partial<ShapeLayer> = {}): ShapeLayer {
   return {
@@ -53,7 +53,7 @@ export interface MkOpts {
 }
 
 /** A minimal card: only what groups touch is real. */
-export function bare(layers: Layer[], groups?: GroupSet): GroupedProject {
+export function bare(layers: Layer[], groups?: GroupSet): Project {
   const p = {
     format: 'gluesday',
     version: 1,
@@ -66,13 +66,13 @@ export function bare(layers: Layer[], groups?: GroupSet): GroupedProject {
     layers,
     assets: {},
     referenceAssetIds: [],
-  } as unknown as GroupedProject;
+  } as unknown as Project;
   if (groups) p.groups = groups;
   return p;
 }
 
 /** Builds a card from a nested description (see the file comment). */
-export function mk(spec: readonly Spec[], opts: MkOpts = {}): GroupedProject {
+export function mk(spec: readonly Spec[], opts: MkOpts = {}): Project {
   const layers: Layer[] = [];
   const list: Group[] = [];
   const parent: Record<string, string> = {};
@@ -93,10 +93,10 @@ export function mk(spec: readonly Spec[], opts: MkOpts = {}): GroupedProject {
   return bare(layers, list.length ? { v: 1, list, parent } : undefined);
 }
 
-export const ids = (p: Pick<GroupedProject, 'layers'>): string[] => p.layers.map((l) => l.id);
+export const ids = (p: Pick<Project, 'layers'>): string[] => p.layers.map((l) => l.id);
 
 /** Runs a mutator through immer like the store does; returns the new card and what the mutator returned. */
-export function run<R>(p: GroupedProject, fn: (d: Draft<GroupedProject>) => R): { next: GroupedProject; result: R } {
+export function run<R>(p: Project, fn: (d: Draft<Project>) => R): { next: Project; result: R } {
   let result!: R;
   const next = produce(p, (d) => {
     result = fn(d);
@@ -105,7 +105,7 @@ export function run<R>(p: GroupedProject, fn: (d: Draft<GroupedProject>) => R): 
 }
 
 /** The members of a group as a card describes them (deep, bottom to top), read straight from the parent record. */
-export function membersOf(p: GroupedProject, gid: string): string[] {
+export function membersOf(p: Project, gid: string): string[] {
   const par = p.groups?.parent ?? {};
   const inside = (id: string): boolean => {
     for (let g = par[id], n = 0; g !== undefined && n < 50; g = par[g], n++) if (g === gid) return true;

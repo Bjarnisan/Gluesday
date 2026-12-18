@@ -10,8 +10,6 @@
  * The files of the feature: groups.ts (this one: types, queries, validation), groupsHeal.ts (repair, load-time
  * normalising, the commit fast paths) and groupsOps.ts (the pure draft mutators the store operations wrap). They are
  * imported one by one, on purpose: groups.ts does not re-export the other two, which would make the module graph circular.
- *
- * Until `Project` itself carries the `groups` field every function takes `GroupedProject`.
  */
 import type { ID, Layer, Project } from './types';
 
@@ -34,9 +32,6 @@ export interface GroupSet {
   /** Child id (a piece id OR a group id) -> the group holding it. Absent = top level. */
   parent: Record<ID, ID>;
 }
-
-/** `Project` with the optional `groups` field. When the field is added to `Project` this alias is simply `Project`. */
-export type GroupedProject = Project & { groups?: GroupSet };
 
 /**
  * Most ancestor groups a PIECE may have. 1 = a group holds pieces, not other groups (the first release). Every algorithm
@@ -179,7 +174,7 @@ const indexCache = new WeakMap<GroupSet, GroupIndex>();
  * frame and `groups` does not, so this is a WeakMap hit. A GroupSet must not be mutated after it was committed (immer never
  * does: it makes a new object), and must never be an immer draft (callers hand in the committed project).
  */
-export function groupIndex(p: Pick<GroupedProject, 'groups'>): GroupIndex {
+export function groupIndex(p: Pick<Project, 'groups'>): GroupIndex {
   const gs = p.groups;
   if (!gs || typeof gs !== 'object' || !Array.isArray(gs.list) || gs.list.length === 0) return EMPTY_INDEX;
   let ix = indexCache.get(gs);
@@ -190,7 +185,7 @@ export function groupIndex(p: Pick<GroupedProject, 'groups'>): GroupIndex {
   return ix;
 }
 
-export function isGroupId(p: Pick<GroupedProject, 'groups'>, id: ID): boolean {
+export function isGroupId(p: Pick<Project, 'groups'>, id: ID): boolean {
   return groupIndex(p).group(id) !== undefined;
 }
 
@@ -214,7 +209,7 @@ interface Structure {
   members: Map<ID, ID[]>;
 }
 
-type StructureSource = Pick<GroupedProject, 'layers' | 'groups'>;
+type StructureSource = Pick<Project, 'layers' | 'groups'>;
 
 function build(p: StructureSource): Structure {
   const gi = groupIndex(p);
@@ -543,7 +538,7 @@ export function treeRows(p: StructureSource, closed: ReadonlySet<ID>): readonly 
  *  I7 `groups` is absent when the list is empty.
  * One pass, O(pieces x depth); callers use it as the cheap "is anything wrong" test before a repair.
  */
-export function validateGroups(p: Pick<GroupedProject, 'layers' | 'groups'>, maxDepth: number = MAX_GROUP_DEPTH): string | null {
+export function validateGroups(p: Pick<Project, 'layers' | 'groups'>, maxDepth: number = MAX_GROUP_DEPTH): string | null {
   const gs = p.groups;
   if (gs === undefined) return null;
   if (gs === null || typeof gs !== 'object') return 'groups is not an object';
@@ -657,7 +652,7 @@ export function pruneGroups(layers: readonly Layer[], gs: GroupSet | undefined):
 }
 
 /** `count` group ids: "g_1", "g_2", ... the smallest ones that are neither a group nor a piece id (and not in `taken`). */
-export function newGroupIds(p: Pick<GroupedProject, 'layers' | 'groups'>, count: number, taken?: Iterable<ID>): ID[] {
+export function newGroupIds(p: Pick<Project, 'layers' | 'groups'>, count: number, taken?: Iterable<ID>): ID[] {
   const used = new Set<ID>(taken ?? []);
   for (const l of p.layers) used.add(l.id);
   if (p.groups && Array.isArray(p.groups.list)) for (const g of p.groups.list) used.add(g.id);
@@ -676,12 +671,12 @@ export function newGroupIds(p: Pick<GroupedProject, 'layers' | 'groups'>, count:
  * The id for the next group. A deterministic counter, minted by the action OUTSIDE the recipe: random ids would shift the
  * seeded layer ids of a `?ids=fixed` run, and a recipe that mints ids is not replay-safe.
  */
-export function newGroupId(p: Pick<GroupedProject, 'layers' | 'groups'>, taken?: Iterable<ID>): ID {
+export function newGroupId(p: Pick<Project, 'layers' | 'groups'>, taken?: Iterable<ID>): ID {
   return newGroupIds(p, 1, taken)[0];
 }
 
 /** "Group N" with N the smallest number not used by an existing default-named group (or by `taken`). */
-export function nextGroupName(p: Pick<GroupedProject, 'groups'>, taken: Iterable<string> = []): string {
+export function nextGroupName(p: Pick<Project, 'groups'>, taken: Iterable<string> = []): string {
   const used = new Set<number>();
   const note = (name: string): void => {
     const m = /^Group (\d+)$/.exec(name);

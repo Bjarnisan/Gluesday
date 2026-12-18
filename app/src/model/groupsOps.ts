@@ -39,10 +39,9 @@ import {
   type Group,
   type GroupIndex,
   type GroupSet,
-  type GroupedProject,
 } from './groups';
 import { relinearise } from './groupsHeal';
-import type { ID, Layer, Vec2 } from './types';
+import type { ID, Layer, Project, Vec2 } from './types';
 
 // ---------------------------------------------------------------------------
 // Results and words
@@ -80,8 +79,8 @@ const refuse = (reason: string): Refusal => ({ ok: false, reason });
 // ---------------------------------------------------------------------------
 
 /** The plain current state of a draft (the committed base when nothing was edited yet), or the object itself when not a draft. */
-function snap(d: Draft<GroupedProject>): GroupedProject {
-  return isDraft(d) ? current<GroupedProject>(d) : (d as GroupedProject);
+function snap(d: Draft<Project>): Project {
+  return isDraft(d) ? current<Project>(d) : (d as Project);
 }
 
 /**
@@ -89,7 +88,7 @@ function snap(d: Draft<GroupedProject>): GroupedProject {
  * `d.layers = ...` is the pattern that broke contiguity, and this one only reorders or replaces the objects the caller
  * built (the rest are the very base objects).
  */
-function write(d: Draft<GroupedProject>, p: GroupedProject, layers: Layer[], groups: GroupSet | undefined): void {
+function write(d: Draft<Project>, p: Project, layers: Layer[], groups: GroupSet | undefined): void {
   if (!sameLayerArray(layers, p.layers)) d.layers = layers as Draft<Layer>[];
   if (!sameGroupSet(groups, p.groups)) {
     if (groups) d.groups = groups as Draft<GroupSet>;
@@ -101,7 +100,7 @@ const unique = <T>(a: readonly T[]): T[] => [...new Set(a)];
 const hasOwn = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 
 /** The layers in the given piece order (patched objects replace the originals); the very same array when nothing changed. */
-function layersFrom(p: GroupedProject, order: readonly ID[], patch?: ReadonlyMap<ID, Layer>): Layer[] {
+function layersFrom(p: Project, order: readonly ID[], patch?: ReadonlyMap<ID, Layer>): Layer[] {
   const byId = new Map<ID, Layer>();
   for (const l of p.layers) byId.set(l.id, l);
   const out = order.map((id) => patch?.get(id) ?? byId.get(id)!);
@@ -115,7 +114,7 @@ function setFrom(list: readonly Group[], f: Forest): GroupSet | undefined {
 }
 
 /** How many group levels a unit adds below itself: 0 for a piece, 1 for a group of pieces, 2 for a group of groups ... */
-function spanOf(p: GroupedProject, gi: GroupIndex, unit: ID): number {
+function spanOf(p: Project, gi: GroupIndex, unit: ID): number {
   if (!gi.group(unit)) return 0;
   const du = gi.depthOf(unit);
   let max = 0;
@@ -150,7 +149,7 @@ export interface GroupResult {
  * Refused: fewer than two units, a selection that already is exactly one group, and anything that would nest deeper than
  * `maxDepth` (a whole group as a unit, or pieces that already sit inside a group, while groups cannot hold groups).
  */
-export function applyGroup(d: Draft<GroupedProject>, pieceIds: readonly ID[], groupId: ID, maxDepth: number = MAX_GROUP_DEPTH): GroupResult | Refusal {
+export function applyGroup(d: Draft<Project>, pieceIds: readonly ID[], groupId: ID, maxDepth: number = MAX_GROUP_DEPTH): GroupResult | Refusal {
   const p = snap(d);
   const gi = groupIndex(p);
   if (!isSafeId(groupId) || gi.group(groupId) || p.layers.some((l) => l.id === groupId)) return refuse(GROUP_MESSAGES.idInUse);
@@ -208,7 +207,7 @@ export interface UngroupResult {
  * visible = false / locked = true, a child group gets the same group flag), so ungrouping never changes a look. Ids that are
  * not groups are ignored.
  */
-export function applyUngroup(d: Draft<GroupedProject>, groupIds: readonly ID[]): UngroupResult | Refusal {
+export function applyUngroup(d: Draft<Project>, groupIds: readonly ID[]): UngroupResult | Refusal {
   const p = snap(d);
   const gi = groupIndex(p);
   const kids = buildForest(p).kids; // (a group that holds a piece has an entry; ids that are pieces or unknown have none)
@@ -307,7 +306,7 @@ export interface MoveResult {
  * Refused: a group into itself or into one of its own groups, 'into' a piece, anything that would nest deeper than `maxDepth`.
  */
 export function applyMoveRelative(
-  d: Draft<GroupedProject>,
+  d: Draft<Project>,
   nodeIds: readonly ID[],
   targetId: ID | null,
   where: MoveWhere,
@@ -433,7 +432,7 @@ function restackList(list: readonly ID[], sel: ReadonlySet<ID>, how: RestackHow)
  * the group's children and stops at the front or back of its group; a sibling group is one block. For pieces without groups
  * the result is exactly what `restackSelection` gave. Replaces its wholesale `d.layers = [...]`, which would break contiguity.
  */
-export function applyRestackWithinParent(d: Draft<GroupedProject>, ids: readonly ID[], how: RestackHow): RestackResult {
+export function applyRestackWithinParent(d: Draft<Project>, ids: readonly ID[], how: RestackHow): RestackResult {
   const p = snap(d);
   const gi = groupIndex(p);
   const units = selectionUnits(p, ids);
@@ -470,7 +469,7 @@ export interface RenameResult {
 }
 
 /** Renames a group. The name is trimmed and clipped; an empty name restores the default "Group N". */
-export function applyRename(d: Draft<GroupedProject>, groupId: ID, name: string): RenameResult | Refusal {
+export function applyRename(d: Draft<Project>, groupId: ID, name: string): RenameResult | Refusal {
   const p = snap(d);
   const g = groupIndex(p).group(groupId);
   if (!g || !p.groups) return refuse(GROUP_MESSAGES.notThere);
@@ -490,7 +489,7 @@ export interface FlagResult {
   pieces: number;
 }
 
-function setFlag(d: Draft<GroupedProject>, groupIds: readonly ID[], key: 'visible' | 'locked', value: boolean): FlagResult {
+function setFlag(d: Draft<Project>, groupIds: readonly ID[], key: 'visible' | 'locked', value: boolean): FlagResult {
   const p = snap(d);
   const gi = groupIndex(p);
   const changed = unique(groupIds).filter((id) => {
@@ -506,12 +505,12 @@ function setFlag(d: Draft<GroupedProject>, groupIds: readonly ID[], key: 'visibl
 }
 
 /** Shows or hides groups. Writes the group's own flag only: no layer object changes, and showing never reveals what was hidden by hand. */
-export function applySetVisible(d: Draft<GroupedProject>, groupIds: readonly ID[], visible: boolean): FlagResult {
+export function applySetVisible(d: Draft<Project>, groupIds: readonly ID[], visible: boolean): FlagResult {
   return setFlag(d, groupIds, 'visible', visible);
 }
 
 /** Locks or unlocks groups (the group's own flag only). */
-export function applySetLocked(d: Draft<GroupedProject>, groupIds: readonly ID[], locked: boolean): FlagResult {
+export function applySetLocked(d: Draft<Project>, groupIds: readonly ID[], locked: boolean): FlagResult {
   return setFlag(d, groupIds, 'locked', locked);
 }
 
@@ -534,7 +533,7 @@ export interface DeleteResult {
  * stay where they are (and in their group). A group left empty vanishes; one that keeps a locked piece stays. A group that
  * is itself locked keeps everything.
  */
-export function applyDeleteGroups(d: Draft<GroupedProject>, ids: readonly ID[]): DeleteResult {
+export function applyDeleteGroups(d: Draft<Project>, ids: readonly ID[]): DeleteResult {
   const p = snap(d);
   const gi = groupIndex(p);
   const target = new Set<ID>();
@@ -578,7 +577,7 @@ export interface DuplicatePlan {
  * Plans a duplicate on the committed project, OUTSIDE the recipe: this is where the copies get their ids (the cloner) and
  * the new groups theirs (`newGroupIds`, a deterministic counter). `applyDuplicate` then applies the plan with nothing random.
  */
-export function planDuplicate(p: GroupedProject, ids: readonly ID[], cloner: LayerCloner): DuplicatePlan | Refusal {
+export function planDuplicate(p: Project, ids: readonly ID[], cloner: LayerCloner): DuplicatePlan | Refusal {
   const units = selectionUnits(p, ids);
   if (!units.length) return refuse(GROUP_MESSAGES.nothingPicked);
   const gi = groupIndex(p);
@@ -618,7 +617,7 @@ export interface DuplicateResult {
  * the same holding group; a loose piece is cloned directly above its original and joins the original's group (otherwise the
  * copy would sit inside the group's interval without belonging to it).
  */
-export function applyDuplicate(d: Draft<GroupedProject>, plan: DuplicatePlan): DuplicateResult | Refusal {
+export function applyDuplicate(d: Draft<Project>, plan: DuplicatePlan): DuplicateResult | Refusal {
   const p = snap(d);
   const gi = groupIndex(p);
   const used = new Set<ID>();
@@ -670,7 +669,7 @@ export function applyDuplicate(d: Draft<GroupedProject>, plan: DuplicatePlan): D
   };
 }
 
-function layerExists(p: GroupedProject, id: ID): boolean {
+function layerExists(p: Project, id: ID): boolean {
   return p.layers.some((l) => l.id === id);
 }
 
@@ -688,7 +687,7 @@ export interface Clipboard {
  * The clipboard for a pick. A group is kept only when every piece in it is copied (nested groups included); a partly copied
  * group pastes as loose pieces. Nothing in the result shares a reference with the project.
  */
-export function clipboardFor(p: GroupedProject, ids: readonly ID[]): Clipboard {
+export function clipboardFor(p: Project, ids: readonly ID[]): Clipboard {
   const gi = groupIndex(p);
   const want = new Set(ids);
   const picked = new Set<ID>();
@@ -740,7 +739,7 @@ function clipDepth(clip: Clipboard): number {
  * `newGroupIds` counter). Pieces and whole groups are cloned with new ids; a group that is not fully in the clipboard was
  * left out of it, so its pieces paste ungrouped. A clipboard nested deeper than `maxDepth` pastes ungrouped too.
  */
-export function planPaste(p: GroupedProject, clip: Clipboard, cloner: LayerCloner, maxDepth: number = MAX_GROUP_DEPTH): PastePlan | Refusal {
+export function planPaste(p: Project, clip: Clipboard, cloner: LayerCloner, maxDepth: number = MAX_GROUP_DEPTH): PastePlan | Refusal {
   if (!clip.layers.length) return refuse(GROUP_MESSAGES.nothingToPaste);
   const layers = clip.layers.map((l) => ({ from: l.id, layer: cloner(l) }));
   const gs = clip.groups && clipDepth(clip) <= maxDepth ? clip.groups : null;
@@ -773,7 +772,7 @@ export interface PasteResult {
 }
 
 /** Applies a paste plan: everything lands as a block on top of the stack, the clipboard's whole groups as new groups. */
-export function applyPaste(d: Draft<GroupedProject>, plan: PastePlan): PasteResult | Refusal {
+export function applyPaste(d: Draft<Project>, plan: PastePlan): PasteResult | Refusal {
   const p = snap(d);
   const used = new Set<ID>();
   for (const l of p.layers) used.add(l.id);
@@ -820,7 +819,7 @@ export interface FlipResult {
  * and every stroke point's x is negated instead of toggling flipX. `Transform.aspect` is left as it is: a stretch along the
  * layer's own axis commutes with the mirror. Flipping twice returns the originals to within rounding (1e-9).
  */
-export function applyFlip(d: Draft<GroupedProject>, ids: readonly ID[], cx: number): FlipResult {
+export function applyFlip(d: Draft<Project>, ids: readonly ID[], cx: number): FlipResult {
   const p = snap(d);
   const gi = groupIndex(p);
   const want = new Set<ID>();

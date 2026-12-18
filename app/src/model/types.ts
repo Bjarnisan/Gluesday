@@ -7,6 +7,7 @@
  * Physical sizes (margins, thickness, tape width...) are stored in millimetres and
  * converted with model/units.ts. Angles are radians unless the name says Deg.
  */
+import type { GroupSet } from './groups'; // (type only: groups.ts imports these types back)
 
 export type ID = string;
 /** CSS hex colour '#rrggbb'. */
@@ -735,6 +736,8 @@ export interface Project {
   finish: Finish;
   /** Bottom -> top. */
   layers: Layer[];
+  /** Layer groups: a sidecar over `layers` (model/groups.ts). Absent = no groups; never an empty set. */
+  groups?: GroupSet;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */
