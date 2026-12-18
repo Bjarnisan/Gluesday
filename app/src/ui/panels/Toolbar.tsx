@@ -4,7 +4,9 @@
  */
 import { useState, type ReactNode } from 'react';
 import { useStore, type ToolId } from '../../state/store';
-import { Button, ChoiceChips, ColorSwatch, IconButton, Panel, Slider, CHRISTMAS_SWATCHES, type IconName } from '../kit';
+import { Button, ChoiceChips, ColorSwatch, IconButton, PaperSheet, Panel, Slider, CHRISTMAS_SWATCHES, type IconName } from '../kit';
+import { useUiTheme } from '../theme/useUiTheme';
+import { boardEdgeKind } from '../theme/themes';
 import type { GlueTypeId, ShapeKind, TapeKind } from '../../model/types';
 import { getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
@@ -152,8 +154,11 @@ export function Toolbar() {
   const tool = useStore((s) => s.ui.tool);
   const [hidden, setHidden] = useState<ToolId | null>(null);
   const fly = FLYOUTS[tool];
+  const theme = useUiTheme();
   return (
     <div className="toolbar tb">
+      {/* a board lying on the work surface (the work surface is a different level, UI-94) */}
+      <PaperSheet seed="toolbar-board" className="bar-sheet bar-sheet-l" color="var(--ui-board)" edges={['straight', boardEdgeKind(theme), 'straight', 'straight']} amp={theme.edges.amp} />
       {TOOLS.map((t) => (
         <div key={t.id} className={`tb-slot ${tool === t.id ? 'is-active' : ''}`}>
           <IconButton
