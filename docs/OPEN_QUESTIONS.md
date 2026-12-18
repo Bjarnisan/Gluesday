@@ -4,13 +4,14 @@ Every open design question in Gluesday is listed here with the default we build,
 To change one, reply with its ID and your choice, for example "Desk-Q3: on by default" or "Mark-Q2: make For keeps permanent".
 Anything you don't answer keeps its default, and you can still overrule it later.
 
-Snapshot: 18 Dec 2026. Rows marked *draft* come from designs that are still running and may change. Backward-compatibility items are not here: they are in [REQUIREMENTS.md, "Compatibility to add later"](REQUIREMENTS.md#compatibility-to-add-later).
+Snapshot: 18 Dec 2026, after the render-defaults, realistic-scissors and UI-usability jobs landed. No design is still running. Backward-compatibility items are not here: they are in [REQUIREMENTS.md, "Compatibility to add later"](REQUIREMENTS.md#compatibility-to-add-later).
 
 **Where the IDs come from.** Each ID keeps the number its source uses. Design notes are kept outside the repo and are named by a short name.
 
 | Prefix | Source |
 |---|---|
 | UI-Q, UI-O, UI-X | UI design (design notes, not in repo): Q = paper controls and skill-following UI, O = delete animations and copies, X = between designs |
+| UI-A | UI audit (18 Dec): questions the audit raised |
 | Print-A, Print-B | print-adjust design, part 1: print-aware colour (design notes, not in repo) |
 | Laser-L | print-adjust design, part 2: laser and die (design notes, not in repo) |
 | Contact-O | contact design: layer contact, glue, edges, skill mixer (design notes, not in repo) |
@@ -21,7 +22,7 @@ Snapshot: 18 Dec 2026. Rows marked *draft* come from designs that are still runn
 | Paper-Q | paper design: lights, room and paper surface (design notes, not in repo); numbered in the order of its question list |
 | Capture-L, Capture-Q | capture design: L = decisions taken, Q = open questions (design notes, not in repo) |
 | Render- | render defaults design: B = new defaults, D = the Render switch (design notes, not in repo) |
-| Scissors- | realistic-cutting job context (design notes, not in repo; *draft*) |
+| Scissors- | realistic-cutting job context (design notes, not in repo) |
 | Plan-D | build order decisions (design notes, not in repo) |
 | Req-OD | "Open decisions" in [REQUIREMENTS.md](REQUIREMENTS.md#open-decisions) |
 | CUT- | a requirement row in [REQUIREMENTS.md](REQUIREMENTS.md) that raised the question |
@@ -58,9 +59,12 @@ Snapshot: 18 Dec 2026. Rows marked *draft* come from designs that are still runn
 | Mech-Q3 | How smooth is the large-scale wander of a hand-guided tear? | Today's wander (roughness exponent 0.85) stays. | All measured data come from machine tears. |
 | Mech-Q7 | How much do mistakes grow on bigger cut-outs? | With size to the power 0.6 (a hypothesis; anything from 0.35 to 0.8 is possible). | Test: one person cuts the same shape at 25, 50 and 100 mm (see Photos). |
 | CUT-126 | Does every tool respond to paper grain? | Yes, by different amounts: tearing and folding strongly, scissors, knife and burning weakly, laser and die cut hardly. | Real paper tears and folds along its grain far more than it cuts; research is setting the numbers. |
-| Scissors-1 *draft* | Holes cut with scissors | With enough skill scissors cut holes (pierce inside, cut out to the line, a tiny entry nick); the smallest hole shrinks with skill. Low levels fill small holes or cut in from the edge with a slit. | Your request; these are the real techniques. |
-| Scissors-2 *draft* | Are tools comparable at the same level? | One shared precision curve for every tool, with a small, documented difficulty factor per tool (a tear is a bit less precise than a knife). | You asked for comparable tools. |
-| Scissors-3 *draft* | A small child with a craft knife | Clumsy by estimate: wobbly stop-start strokes, stabs, overcuts past corners, cuts that don't meet and get torn free. Marked as an estimate. | No study measures knives in small hands. |
+| Scissors-1 | Holes cut with scissors | Built (18 Dec). Auto cuts the holes this hand would bother with: more skill, smaller holes. Cut out cuts every hole the way this hand would: a slit in from the edge, a fold, or a poke with the tip. Fill keeps them filled. | Your request; these are the real techniques. |
+| Scissors-2 | Are tools comparable at the same level? | Built (18 Dec). One hand model for every tool (`cut/toolRegion.ts`) with a small, documented difficulty factor per tool: a tear is a bit less precise than a knife, the laser needs setting up so it follows skill too, and God-like makes no mistakes with any of them. | You asked for comparable tools. |
+| Scissors-3 | A small child with a craft knife | Clumsy by estimate: wobbly stop-start strokes, stabs, overcuts past corners, cuts that don't meet and get torn free. Marked as an estimate. | No study measures knives in small hands. |
+| Scissors-4 | What is left before the scissors look fully hand-made? | A calibration pass after the two fixes the build order does first (the error on rotated cut-outs, circles that come out with too few sides). Then: Kindergarten and Daycare circles with 8-13 flat sides like real child cuts (about 5 now), margins that stay uneven at Master paper artist and God-like, and holes that are not perfectly round. | A blind test caught the computer-drawn tile in 75 of 76 tiles; most tells were the computer-drawn subjects, and these three are the cutting tells that remain. |
+| Scissors-5 | The Roughness slider barely changes shapes | It stays, but at 100 % it changes a shape's card by only about 0.01 (0 to 255 scale). The calibration pass widens its range or folds it into skill. | Found by the UI audit; a slider that does nothing visible is a trap. |
+| Scissors-6 | How good exactly is Master paper artist? | Keep the committed Master: 0.058 mm RMS, inside the 0.1 to 0.2 mm band that CUT-047 asks for and under the 0.15 mm floor that CUT-043 states. The two requirements disagree; the code follows the owner's words "almost perfect". | Found by the ledger check of 18 Dec; say if Master should look more hand-made. |
 | Laser-L1 | Which kind of laser cutter? | CO2 only, no diode laser. | The usual machine for paper; a second laser kind would be a second look to tune. |
 | Laser-L2 | Show smoke masking and holding tabs as controls? | Yes: "Smoke marks: Smoky / Auto / Masked" and "Holding tabs" ("Nicks" for the die cut). Air assist is part of skill. | Real set-up choices that change the look. |
 | Laser-L3 | Smoke haze direction | One direction per job (sheet and cut seed), not per piece. | A real job has one air flow. |
@@ -290,6 +294,10 @@ Snapshot: 18 Dec 2026. Rows marked *draft* come from designs that are still runn
 | UI-Q16 | Bigger tilt for large controls at Daycare? | No: tilt caps from 5° (small) down to 1° (wide); extra childishness goes into decorations you can't click. | Tilted big controls are hard to hit. |
 | UI-Q17 | Do labels lean with their paper? | The same way, but at most 0.6°. | Text stays easy to read. |
 | UI-Q20 | Should the UI's light follow the card's light from the Render tab? | No: one fixed top-left light. Delete animations follow the card's light. | The UI shouldn't shift with your scene. |
+| UI-A1 | Camera effects (Noise, Depth of field, Lens character, Specks and streaks): plain amounts or messy-to-neat sliders? | Plain amounts, None to A lot, as they are. Only JPEG quality and Evenness run neat on the right. | Neat on the right is for how carefully something was made; an effect amount is not that. Say so if you want them flipped like Handling marks. |
+| UI-A2 | Should Position be the first section of a piece's panel? | No: Paper, Cut, Position, Glue, Height. Size is the biggest single number, but pieces are normally moved and scaled with the handles. One constant (`PROPS_SECTION_ORDER` in `PropertiesPanel.tsx`) flips it. | Highest impact first, weighted by how often a panel control is used. |
+| UI-A3 | The style "Kindergarten Art Time" and the skill level Kindergarten share a name | Keep the style's name (it is the name you gave in your first request); its text now says "safety scissors". "Classroom Art Time" is a one-line rename if the clash confuses. | The skill ladder allows five names only; the style is not a skill level. |
+| UI-A4 | What felt odd about the mouse-wheel zoom? | The steps are smaller (about 10% a notch) and glide, a sideways wheel pans, and the cut-out mat uses the same step. If it still feels odd, tell me what you see (too fast, too slow, jumpy, wrong spot, drifting, a trackpad). | The measurements showed no drift and no frame problem, so the cause was feel. |
 | UI-O1 | Crumple and flick flourishes while dry-fitting | Yes, toned down (×0.6). | Dry fit is playful but calm. |
 | UI-O9 | Any mood indicator? | None; crumpled balls on the desk are the only hint. | Not judgemental. |
 | UI-O12 | Stop-motion stepping by skill | Yes: choppier poses below 0.625, smooth above; movement steps too below 0.375. | Low skill feels hand-animated. |
