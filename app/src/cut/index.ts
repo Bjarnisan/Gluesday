@@ -3,11 +3,16 @@
  *
  *   cutPiece(source, pxPerMm) -> CutResult (mask px)
  *
- * 1. region.ts: subject -> margin offset with skill-dependent unevenness, closing, islands/holes
- *    (field based, never self-intersecting): the line the hand is *trying* to follow.
- * 2. a tool turns that ideal line into what the tool + hand actually produce:
- *    scissors / knife (blade strokes), torn (fractal), burned (bites + crumbs + holes),
- *    folded (straight folds + dog-ears), pinking / deckle (blade profiles), laser (exact).
+ * 1. The line the hand is *trying* to follow (field based, never self-intersecting):
+ *    - scissors: plan.ts planScissors - the field stage (region.ts scissorsRegion: margin offset, closing, holes
+ *      filled), the subject holes cut by skill (holePlan.ts), then per ring mitres / flats at convex corners, V
+ *      points at concave ones, pockets entered or bridged by a chord, all annotated for the executor;
+ *    - every other tool: region.ts idealRegion (margin offset with skill-dependent unevenness, closing,
+ *      islands / holes).
+ * 2. A tool turns that line into what the tool + hand actually produce:
+ *    scissors (scissors.ts scissorsCutPlan: snip by snip, plus the hole marks), knife (blade strokes), torn
+ *    (fractal), burned (bites + crumbs + holes), folded (straight folds + dog-ears), pinking / deckle (blade
+ *    profiles), laser (exact).
  * Deterministic: all randomness derives from (source seed, cut seed, tool).
  */
 import type { CutResult, PieceSource } from '../build/types';
@@ -15,12 +20,17 @@ import type { CutToolId } from '../model/types';
 import { getPaperType } from '../model/papers';
 import { MARGIN_MIN_MM } from '../model/cutTools';
 import { hashSeed, Rng } from '../util/random';
-import { bounds, signedArea, type Ring } from '../geometry/polygon';
+import { bounds, pointInRings, signedArea, type Ring } from '../geometry/polygon';
+import type { Vec2 } from '../model/types';
 import { clamp01, idealRegion, regionParams, subjectBounds, subjectFeatureMm } from './region';
+import { largestFeretMm, planScissors } from './plan';
+import { anisotropyOf, bladeSharpnessFor, skillScales } from './scale';
+import type { ScissorsPlan } from './planTypes';
 import { bladeScale } from './decorative';
 import { cutTimings, lap, now, skillTable } from './context';
-import { scissorsCut } from './scissors';
-import { knifeCut } from './knife';
+import { findCrossings, scissorsCutPlan } from './scissors';
+import { nearestOnRing } from './snips';
+import { knifeCutPiece } from './knife';
 import { tornCut } from './torn';
 import { burnedCut } from './burned';
 import { foldedCut } from './folded';
@@ -43,12 +53,37 @@ export function cutSeed(src: PieceSource, tool: CutToolId): number {
 /** Step timings (ms) of the last cutPiece call (debug / perf tests). */
 export const lastCutTimings: Record<string, number> = cutTimings;
 
+/** What the last cutPiece call intended (filled only while setCutDebug(true); harness / metrics / tests). */
+export interface CutDebug {
+  /** Scissors: the plan the hand followed (plan rings = the intended line). */
+  plan?: ScissorsPlan;
+  /** The ideal region rings the tool followed (every tool but scissors' plan path). */
+  region?: Ring[];
+  /** Subject outline (mask px) when known. */
+  subject?: Ring[];
+  /** Discrete cut events (slits, tags, bites, chops, overcuts, gross spans...), mask px. */
+  events?: { kind: string; x: number; y: number }[];
+}
+export const lastCutDebug: CutDebug = {};
+let cutDebugOn = false;
+/** Turns the debug capture of cutPiece on or off (off by default: nothing is kept). */
+export function setCutDebug(on: boolean): void {
+  cutDebugOn = on;
+  if (!on) for (const k of Object.keys(lastCutDebug)) delete (lastCutDebug as Record<string, unknown>)[k];
+}
+
 export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   for (const k of Object.keys(cutTimings)) delete cutTimings[k];
+  if (cutDebugOn) for (const k of Object.keys(lastCutDebug)) delete (lastCutDebug as Record<string, unknown>)[k];
   const t0 = now();
   const cut = src.look.cut;
   const tool: CutToolId = cut.tool;
-  const skill = clamp01(Number.isFinite(cut.skill) ? cut.skill : 0.5);
+  // look.cut.skill is a LADDER value (model/skill.ts: Daycare 0 .. Master paper artist .75 .. God-like 1), converted
+  // once here: r = research index (what the research-calibrated tables take, = ctx.skill), human / physics = the
+  // God-like ramps (no mistakes, slightly beyond the tool's physical limits)
+  const sk = skillScales(Number.isFinite(cut.skill) ? cut.skill : 0.5);
+  const ladder = sk.ladder;
+  const skill = sk.r;
   const rough = clamp01(Number.isFinite(cut.roughness) ? cut.roughness : 0);
   // negative = cut inside the subject's outline (the piece is the subject shrunk by that much)
   const reqMargin = src.marginMm ?? cut.marginMm ?? 0;
@@ -69,19 +104,50 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   const depth = tool === 'pinking' ? 1.2 * blade * blade : tool === 'deckle' ? 0.9 * blade * blade : 0;
   if (depth > 0) marginMm = marginMm < 0 ? marginMm + depth : Math.max(marginMm, depth);
   const seed = cutSeed(src, tool);
-  const rp = regionParams(tool, skill, rough, marginMm, cut.fillHoles, featureMm);
-  const region = idealRegion(src, pxPerMm, { marginMm, seed, params: rp, bounds: sb });
-  const t1 = now();
-  lastCutTimings.region = t1 - t0;
-  if (!region.rings.length) return emptyCut();
   // grain: along one side of the sheet (portrait or landscape print), a few degrees off;
   // a property of the sheet, so it stays when the piece is re-cut (paperSeed: image layers,
   // whose `seed` is the cut seed)
   const grng = new Rng(hashSeed((src.paperSeed ?? src.seed) >>> 0, 'grain'));
   const grainAngle = Number.isFinite(src.grainAngle) ? (src.grainAngle as number) : (grng.chance(0.5) ? 0 : Math.PI / 2) + grng.range(-0.06, 0.06);
+  const anisotropy = anisotropyOf(src.look.paper.type);
+  // scissors: the cut plan (plan.ts: field stage, holes, corners, pockets) is the line the hand follows; every other
+  // tool follows the ideal region
+  let plan: ScissorsPlan | null = null;
+  let lineRings: Ring[];
+  if (tool === 'scissors') {
+    plan = planScissors(src, pxPerMm, {
+      marginMm,
+      seed,
+      lookSeed: cut.seed >>> 0,
+      ladder,
+      r: skill,
+      human: sk.human,
+      physics: sk.physics,
+      fillHoles: cut.fillHoles,
+      featureMm,
+      bounds: sb,
+      grainAngle,
+      anisotropy,
+      paper: src.look.paper.type,
+    });
+    lineRings = plan ? plan.rings.map((R) => R.pts) : [];
+  } else {
+    const rp = regionParams(tool, skill, rough, marginMm, cut.fillHoles, featureMm, { ladder, physics: sk.physics });
+    lineRings = idealRegion(src, pxPerMm, { marginMm, seed, params: rp, bounds: sb }).rings;
+  }
+  const t1 = now();
+  lastCutTimings.region = t1 - t0;
+  if (!lineRings.length) return emptyCut();
   const ctx: ToolContext = {
     pxPerMm,
     skill,
+    ladder,
+    human: sk.human,
+    physics: sk.physics,
+    anisotropy,
+    sizeMm: plan ? plan.sizeMm : largestFeretMm(lineRings, pxPerMm),
+    // the grade of kit follows the level; the skill mixer's Materials channel replaces `ladder` in this one call
+    bladeSharpness: bladeSharpnessFor(ladder),
     rough,
     marginMm,
     seed,
@@ -90,38 +156,49 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
     look: src.look,
     featureMm,
     grainAngle,
-    halfWidthAt: lazyHalfWidth(region.rings, pxPerMm),
+    halfWidthAt: lazyHalfWidth(lineRings, pxPerMm),
   };
+  if (cutDebugOn) {
+    ctx.debug = { events: [] };
+    lastCutDebug.region = lineRings;
+    if (plan) lastCutDebug.plan = plan;
+    lastCutDebug.events = ctx.debug.events;
+    if (src.outline && src.outline.length) lastCutDebug.subject = src.outline;
+  }
   let res: CutResult;
   switch (tool) {
     case 'knife':
-      res = perRing(region.rings, ctx, knifeCut);
+      // one gross pool for the whole piece (design section 5.5 / 9.1, R5)
+      res = knifeCutPiece(lineRings, ctx);
       break;
     case 'torn':
-      res = tornCut(region.rings, ctx);
+      res = tornCut(lineRings, ctx);
       break;
     case 'burned':
-      res = burnedCut(region.rings, ctx);
+      res = burnedCut(lineRings, ctx);
       break;
     case 'folded':
-      res = foldedCut(region.rings, ctx);
+      res = foldedCut(lineRings, ctx);
       break;
     case 'pinking':
-      res = perRing(region.rings, ctx, pinkingCut);
+      res = perRing(lineRings, ctx, pinkingCut);
       break;
     case 'deckle':
-      res = perRing(region.rings, ctx, deckleCut);
+      res = perRing(lineRings, ctx, deckleCut);
       break;
     case 'laser':
-      res = laserCut(region.rings, ctx);
+      res = laserCut(lineRings, ctx);
       break;
     case 'scissors':
     default:
-      res = perRing(region.rings, ctx, (r, c) => scissorsCut(r, c.skill, c.rough, c.pxPerMm, c.marginMm, c.rng, hashSeed(c.seed, 'ring', signedArea(r) | 0), c.halfWidthAt));
+      // scissors v2: the hand executes the plan snip by snip (scissors.ts / snips.ts / holes.ts)
+      res = plan ? scissorsCutPlan(plan, ctx) : emptyCut();
   }
   res.rings = res.rings.filter((r) => r.length >= 3);
+  if (tool === 'burned' || tool === 'torn') dropCrossingHoles(res, pxPerMm);
+  if (tool !== 'scissors') settleSlits(res);
   if (tool === 'scissors' || tool === 'pinking' || tool === 'deckle') handlingCreases(res, ctx);
-  res.meta = { skill, seed: seed % 100000, ...(res.meta ?? {}) };
+  res.meta = { skill: ladder, ladder, r: skill, seed: seed % 100000, ...(res.meta ?? {}) };
   lastCutTimings.tool = now() - t1;
   return res;
 }
@@ -184,6 +261,52 @@ function lazyHalfWidth(rings: Ring[], pxPerMm: number): NonNullable<ToolContext[
     if (t >= reach) return Math.max(0.5 * field.cell, 0);
     return halfWidthAt(field, x - nx * t, y - ny * t, nx, ny, maxPx);
   };
+}
+
+/**
+ * Every slit starts on the final outline (G3): tools that deform the ring after placing a slit (torn fibres, pinking
+ * teeth, a knife's later passes) left its start up to ~.5 mm inside the paper. The slit moves onto the nearest ring
+ * point and is shortened (keeping its start) until its tip and middle lie inside the paper; nothing inside: dropped.
+ */
+function settleSlits(res: CutResult): void {
+  if (!res.slits.length || !res.rings.length) return;
+  const out: CutResult['slits'] = [];
+  for (const sl of res.slits) {
+    if (sl.points.length < 2) continue;
+    const p0 = sl.points[0];
+    let a: Vec2 = p0, bd = Infinity;
+    for (const r of res.rings) {
+      const q = nearestOnRing(r, p0[0], p0[1]);
+      const d = (q[0] - p0[0]) ** 2 + (q[1] - p0[1]) ** 2;
+      if (d < bd) {
+        bd = d;
+        a = q;
+      }
+    }
+    const dx = a[0] - p0[0], dy = a[1] - p0[1];
+    let pts: Vec2[] = sl.points.map((q) => [q[0] + dx, q[1] + dy]);
+    const ok = (ps: readonly Vec2[]) => {
+      const t = ps[ps.length - 1], m = ps[Math.floor(ps.length / 2)];
+      return pointInRings(t[0], t[1], res.rings) && pointInRings(m[0], m[1], res.rings);
+    };
+    for (let it = 0; it < 8 && !ok(pts); it++) pts = pts.map((q) => [a[0] + (q[0] - a[0]) * 0.75, a[1] + (q[1] - a[1]) * 0.75]);
+    if (ok(pts)) out.push({ ...sl, points: pts });
+  }
+  res.slits = out;
+}
+
+/** A hole ring that crosses another ring (a burn-through or tear-out bitten into the edge) is filled (G3 validity). */
+function dropCrossingHoles(res: CutResult, pxPerMm: number): void {
+  const rings = res.rings;
+  if (rings.length < 2) return;
+  const cr = findCrossings(
+    rings,
+    rings.map((r) => new Float64Array(r.length)),
+    Math.max(1, 1.5 * pxPerMm),
+  );
+  const bad = new Set<number>();
+  for (const c of cr) if (!c.self && signedArea(rings[c.ri]) < 0) bad.add(c.ri);
+  if (bad.size) res.rings = rings.filter((_r, i) => !bad.has(i));
 }
 
 type RingTool = (ring: Ring, ctx: ToolContext) => { ring: Ring; slits: CutResult['slits']; creases?: CutResult['creases'] };

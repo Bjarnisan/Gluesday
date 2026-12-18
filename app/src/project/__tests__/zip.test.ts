@@ -3,8 +3,8 @@ import { strToU8, zipSync, unzipSync } from 'fflate';
 import { createProject, createImageLayer, createTextLayer, createShapeLayer, createTapeLayer, createGlueLayer } from '../../model/factory';
 import type { AssetMeta, Project } from '../../model/types';
 import { DEFAULT_FINISH, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../../model/factory';
-import { LEGACY_STYLE_FINISH, STYLES, STYLE_CAPTURE, isCameraFromStyle, legacyStyleFinish } from '../../model/styles';
-import { captureFor, captureKey, resolveCapture, withCapture } from '../../model/capture';
+import { DEFAULT_STYLE_ID, LEGACY_STYLE_FINISH, STYLES, STYLE_CAPTURE, isCameraFromStyle, legacyStyleFinish } from '../../model/styles';
+import { LEGACY_SCAN_DEPTH_BLUR, captureFor, captureKey, resolveCapture, withCapture } from '../../model/capture';
 import {
   assetPath,
   extForMime,
@@ -275,12 +275,14 @@ describe('capture modes in files [R1][RV2]', () => {
     }
   });
 
-  it('an old zine file stays a scan: colour scanner, not the new photocopy', () => {
+  it("an old zine file stays its legacy scan, not the new card's scanner", () => {
     const up = unpackProject(packProject(oldCard('zine'), [])).project;
     expect([up.finish.mode, up.finish.vignette, up.finish.grain]).toEqual(['scan', 0.1, 0.35]);
     const c = resolveCapture(up.finish);
-    expect([c.mode, c.scanner.kind, c.scanner.dust, c.scanner.sharpening]).toEqual(['scanner', 'colour', 0, 0]);
-    expect(STYLE_CAPTURE.zine.scanner.kind).toBe('photocopy');
+    expect([c.mode, c.scanner.kind, c.scanner.dust, c.scanner.sharpening, c.scanner.depthBlur]).toEqual(['scanner', 'colour', 0, 0, LEGACY_SCAN_DEPTH_BLUR]);
+    // a new zine card is a colour scan too, with the new defaults (dust, sharpening, a hint of depth blur)
+    expect([STYLE_CAPTURE.zine.scanner.kind, STYLE_CAPTURE.zine.scanner.depthBlur]).toEqual(['colour', 0.02]);
+    expect(STYLE_CAPTURE.zine.scanner.dust).toBeGreaterThan(0);
   });
 
   it('a new file of every style round-trips its capture exactly', () => {
@@ -326,13 +328,17 @@ describe('capture modes in files [R1][RV2]', () => {
     expect(resolveCapture(f)).toBe(f.capture);
   });
 
-  it('an unknown style id loads with the diorama defaults, without a capture', () => {
+  it('an unknown style id loads with the default style (Cut & Glue) defaults, without a capture', () => {
     const json = JSON.parse(JSON.stringify(sampleProject()));
     json.styleId = 'no-such-style';
     delete json.finish;
     const f = normalizeProject(json).finish;
     expect(f.capture).toBeUndefined();
-    expect({ mode: f.mode, vignette: f.vignette, grain: f.grain, showSurface: f.showSurface }).toEqual(LEGACY_STYLE_FINISH.diorama);
+    expect({ mode: f.mode, vignette: f.vignette, grain: f.grain, showSurface: f.showSurface }).toEqual(LEGACY_STYLE_FINISH[DEFAULT_STYLE_ID]);
+    // a file without a style id takes the default style
+    const json2 = JSON.parse(JSON.stringify(sampleProject()));
+    delete json2.styleId;
+    expect(normalizeProject(json2).styleId).toBe(DEFAULT_STYLE_ID);
   });
 
   it('a corrupt capture block is ignored: the file stays capture-less', () => {

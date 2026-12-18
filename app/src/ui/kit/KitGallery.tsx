@@ -21,6 +21,7 @@ import {
   Slider,
   Spinner,
   StickyNote,
+  Switch,
   Tabs,
   TextArea,
   TextInput,
@@ -67,6 +68,11 @@ export function KitGallery() {
           <Slider label="Margin (mm)" value={2.5} min={0} max={10} onChange={() => {}} />
           <Toggle label="Fill holes" checked={on} onChange={setOn} />
           <Toggle label="Show cut lines" checked={off} onChange={setOff} hint="Outline the cut paths" />
+          <div className="pk-gallery-switches">
+            <Switch label="Render" ariaLabel="Render view" keyShortcut="R" checked={on} onChange={setOn} hint="A switch: on is to the right" />
+            <Switch label="Small" size="sm" checked={off} onChange={setOff} />
+            <Switch label="Disabled" size="sm" checked disabled onChange={() => {}} />
+          </div>
         </Panel>
         <Panel title="Paper" tone="alt">
           <ChoiceChips

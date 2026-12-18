@@ -139,18 +139,22 @@ describe('cutPiece', () => {
   });
 
   it('applies the hole rules', () => {
-    // ring with a 12 mm hole
+    // ring (R 25 mm) with a 24 mm hole (radius 12 mm)
     const R = 25 * MM, r = 12 * MM, W = Math.ceil(2 * R + 40 * MM);
     const outer = circleRing(W / 2, W / 2, R);
     const inner = circleRing(W / 2, W / 2, r).reverse();
     const mask = maskFromRings([outer, inner], W, W);
-    const holes = (tool: 'knife' | 'scissors' | 'laser', fillHoles: boolean | 'auto') =>
-      cutPiece(source(mask, lookFor(tool, 0.8, { fillHoles })), MM).rings.filter((x) => signedArea(x) < 0).length;
+    const holes = (tool: 'knife' | 'scissors' | 'laser', fillHoles: boolean | 'auto', skill = 0.8) =>
+      cutPiece(source(mask, lookFor(tool, skill, { fillHoles })), MM).rings.filter((x) => signedArea(x) < 0).length;
     expect(holes('knife', 'auto')).toBe(1);
     expect(holes('laser', 'auto')).toBe(1);
-    expect(holes('scissors', 'auto')).toBe(0);
+    // scissors v2: a skilled hand cuts the holes it would bother with in 'auto' (24 mm >> D_auto ~4 mm traced x1.3 at .8)
+    expect(holes('scissors', 'auto')).toBe(1);
+    // ... and below Kindergarten nobody bothers ('auto' cuts no holes at Daycare)
+    expect(holes('scissors', 'auto', 0)).toBe(0);
     expect(holes('scissors', false)).toBe(1);
     expect(holes('knife', true)).toBe(0);
+    expect(holes('scissors', true)).toBe(0);
   });
 
   it('merges nearby islands and keeps far ones', () => {

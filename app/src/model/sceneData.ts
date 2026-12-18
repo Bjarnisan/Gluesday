@@ -208,13 +208,16 @@ export const PRESET_RIG_CONSTANTS = {
  * chip (grade 0.5); every other style starts Neutral (grade 0).
  */
 export const STYLE_SCENES: Record<string, { preset: ScenePresetId; az: number; el: number; int: number; soft: number; amb: number; grade: number; unevenness?: number }> = {
-  diorama:      { preset: 'christmas-evening', az: 125, el: 45, int: 1,    soft: 0.5,  amb: 0.35, grade: 0.5 },
+  // Cut & Glue (the default style): natural, even daylight
+  cutglue:      { preset: 'daylight-window',   az: 120, el: 55, int: 1,    soft: 0.8,  amb: 0.5,  grade: 0, unevenness: 0.3 },
+  diorama:     { preset: 'christmas-evening', az: 125, el: 45, int: 1,    soft: 0.5,  amb: 0.35, grade: 0.5 },
   cartoon:      { preset: 'studio',            az: 115, el: 68, int: 0.95, soft: 0.75, amb: 0.55, grade: 0, unevenness: 0.2 },
   kindergarten: { preset: 'kitchen-table',     az: 110, el: 55, int: 1,    soft: 0.6,  amb: 0.45, grade: 0 },
   zine:         { preset: 'studio',            az: 100, el: 70, int: 1,    soft: 0.8,  amb: 0.5,  grade: 0 }, // scan finish: scanner rig while in scan
   scrapbook:    { preset: 'daylight-window',   az: 130, el: 50, int: 1,    soft: 0.6,  amb: 0.4,  grade: 0 },
   victorian:    { preset: 'christmas-evening', az: 120, el: 50, int: 1,    soft: 0.5,  amb: 0.4,  grade: 0.5 },
-  rustic:       { preset: 'cosy-fireside',     az: 140, el: 38, int: 1.05, soft: 0.45, amb: 0.33, grade: 0.5 },
+  // unevenness 0.55 (the fireside preset has 0.8): with the film vignette the corners do not go dark
+  rustic:       { preset: 'cosy-fireside',     az: 140, el: 38, int: 1.05, soft: 0.45, amb: 0.33, grade: 0.5, unevenness: 0.55 },
   matisse:      { preset: 'daylight-window',   az: 110, el: 60, int: 1,    soft: 0.8,  amb: 0.5,  grade: 0 },
   silhouette:   { preset: 'studio',            az: 120, el: 65, int: 1,    soft: 0.75, amb: 0.5,  grade: 0 }, // scan finish
   tissue:       { preset: 'daylight-window',   az: 115, el: 60, int: 1,    soft: 0.8,  amb: 0.55, grade: 0 }, // scan finish
@@ -222,6 +225,7 @@ export const STYLE_SCENES: Record<string, { preset: ScenePresetId; az: number; e
 
 /** Style finish additions: [paperTexture, handling]. */
 export const STYLE_FINISH_EXTRA: Record<string, [number, number]> = {
+  cutglue: [0.8, 0.25], // calm paper texture, few handling marks
   diorama: [0.9, 0.35],
   cartoon: [0.6, 0.2],
   kindergarten: [1.35, 0.8],
@@ -229,14 +233,16 @@ export const STYLE_FINISH_EXTRA: Record<string, [number, number]> = {
   scrapbook: [1.0, 0.5],
   victorian: [0.8, 0.45],
   rustic: [1.0, 0.4], // (was 1.25 / 0.6: about twice the texture of a real tea-stained parchment scan, critic F4)
-  matisse: [1.1, 0.3],
+  matisse: [0.75, 0.3], // (was 1.1: the white ground read grey and mottled)
   silhouette: [0.8, 0.25],
-  tissue: [1.1, 0.3],
+  tissue: [0.75, 0.3], // (was 1.1, as matisse)
 };
 
 /** EXACT lighting each style had before scenes existed (copied from styles.ts); used to recognise untouched legacy cards. */
 export const LEGACY_STYLE_LIGHTING: Record<string, Omit<Lighting, 'rig'>> = {
-  diorama:      { azimuthDeg: 125, elevationDeg: 45, intensity: 1,    ambient: 0.35, warmth: 0.15, softness: 0.5 },
+  // new with the render defaults (no old card uses it): its own main light, for type completeness
+  cutglue:      { azimuthDeg: 120, elevationDeg: 55, intensity: 1,    ambient: 0.5,  warmth: 0,    softness: 0.8 },
+  diorama:     { azimuthDeg: 125, elevationDeg: 45, intensity: 1,    ambient: 0.35, warmth: 0.15, softness: 0.5 },
   cartoon:      { azimuthDeg: 115, elevationDeg: 68, intensity: 0.95, ambient: 0.55, warmth: 0,    softness: 0.75 },
   kindergarten: { azimuthDeg: 110, elevationDeg: 55, intensity: 1,    ambient: 0.45, warmth: 0.1,  softness: 0.6 },
   zine:         { azimuthDeg: 100, elevationDeg: 70, intensity: 1,    ambient: 0.5,  warmth: 0,    softness: 0.8 },

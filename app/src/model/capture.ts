@@ -51,30 +51,38 @@ const normLum = (c: readonly number[]): RGB3 => {
 export const VHS_STAMP_DEFAULT: CaptureStamp = { show: true, date: '1994-12-24', time: '' };
 export const FILM_STAMP_DEFAULT: CaptureStamp = { show: false, date: '1998-12-24', time: '' };
 
+/**
+ * The generic blocks: what a mode falls back to when it is picked in the Camera section, and the normalizeCapture
+ * fallback for files. These are the Weekend crafter (ladder 0.5) values; model/defaultsSkill.ts captureDefaults(s)
+ * nudges a few of them with skill (captureDefaults(0.5) deep-equals this). Blur policy (render defaults design A):
+ * no default adds more than a very subtle blur, so depthOfField is 0 and focus is on the card, the scanner's depth
+ * blur is a hint (scannerBlur: cap 0.029 mm), glow / lens / phone processing / grain sit at the calm end. Looks whose
+ * softness is the point (VHS, CRT, 90s computer art) keep their character at the crisp end of their range.
+ */
 export const DEFAULT_CAPTURE: CaptureSettings = {
   mode: 'camera',
   seed: 0,
   whiteBalance: 'mood',
   clean: { vignette: 0, grain: 0 },
   camera: {
-    body: 'dslr', noise: 0.25, vignette: 0.25, depthOfField: 0.15, focus: 'front', glow: 0.35, lens: 0.3,
+    body: 'dslr', noise: 0.2, vignette: 0.2, depthOfField: 0, focus: 'card', glow: 0.15, lens: 0.1,
     megapixels: 2, jpeg: 0.45, flash: true,
   },
-  phone: { processing: 0.55, lowLight: 0.2, flash: false, vignette: 0.1, handheld: 0 },
+  phone: { processing: 0.25, lowLight: 0.1, flash: false, vignette: 0.1, handheld: 0 },
   film: {
-    stock: 'colour', grain: 0.6, format: '35mm', push: 0, halation: 0.15, fade: 0.1, vignette: 0.3, lightLeak: 0,
+    stock: 'colour', grain: 0.45, format: '35mm', push: 0, halation: 0.15, fade: 0.1, vignette: 0.3, lightLeak: 0,
     crossProcess: 0, flash: false, stamp: { ...FILM_STAMP_DEFAULT }, instant: 'auto',
   },
   vhs: {
-    wear: 0.3, colourBleed: 0.5, sharpening: 0.4, tracking: 0.05, tape: 'SP', system: 'ntsc',
+    wear: 0.15, colourBleed: 0.3, sharpening: 0.4, tracking: 0.05, tape: 'SP', system: 'ntsc',
     stamp: { ...VHS_STAMP_DEFAULT }, playOsd: false, framing: 'card',
   },
   crt: {
-    screen: 'tv', signal: 'rgb', scanlines: 0.55, mask: 0.45, curvature: 0.35, glow: 0.4, reflections: 0.25,
+    screen: 'tv', signal: 'rgb', scanlines: 0.55, mask: 0.45, curvature: 0.35, glow: 0.25, reflections: 0.25,
     refreshBand: false, framing: 'card', content: 'card',
   },
   scanner: {
-    kind: 'colour', depthBlur: 0.5, dust: 0.2, lid: 'closed', showBed: false, sharpening: 0.3, noise: 0.2,
+    kind: 'colour', depthBlur: 0.02, dust: 0.1, lid: 'closed', showBed: false, sharpening: 0.2, noise: 0.15,
     copier: 'bw', toner: 0.5, grit: 0.35, generations: 1,
   },
   render: {
@@ -82,29 +90,37 @@ export const DEFAULT_CAPTURE: CaptureSettings = {
     depthOfField: 0, focus: 'card', shininess: 0.5, colourDepth: 'thousands',
   },
   retro: {
-    variant: 'colours256', resolution: 'low', pixelShape: 'tall', palette: 'adaptive', dither: 'diffusion',
+    variant: 'colours256', resolution: 'medium', pixelShape: 'tall', palette: 'adaptive', dither: 'diffusion',
     ditherAmount: 0.85, outlines: false, framing: 'card', surround: 'black', light: 'flat',
   },
   antique: { process: 'sepia', toning: 0.7, age: 0.4, marks: 0.3, border: false, vignette: 0.4, sensitivity: 1 },
 };
 
-/** Picking a stock chip applies its preset (one undo step); sliders stay editable. Stamp only changes where listed. */
+/**
+ * Picking a stock chip applies its preset (one undo step); sliders stay editable. Stamp only changes where listed.
+ * ABSOLUTE: a chip gives the same values at every skill. Grain sits at the calm end; the tungsten halo and the
+ * disposable's dark corners were lowered (veiling glare and dark corners, the tone gate of the render defaults).
+ */
 export const FILM_STOCK_PRESETS: Record<FilmStock, Partial<FilmCapture>> = {
-  colour: { grain: 0.6, push: 0, halation: 0.15, vignette: 0.3, lightLeak: 0, crossProcess: 0, flash: false, format: '35mm' },
-  tungsten: { grain: 0.6, push: 0, halation: 0.6, vignette: 0.35, lightLeak: 0, crossProcess: 0, flash: false, format: '35mm' },
-  bw: { grain: 0.65, push: 0, halation: 0.05, vignette: 0.3, lightLeak: 0, crossProcess: 0, flash: false, format: '35mm' },
-  highspeed: { grain: 0.8, push: 1, halation: 0.25, vignette: 0.35, lightLeak: 0, crossProcess: 0, flash: false, format: '35mm' },
+  colour: { grain: 0.45, push: 0, halation: 0.15, vignette: 0.3, lightLeak: 0, crossProcess: 0, flash: false, format: '35mm' },
+  tungsten: { grain: 0.45, push: 0, halation: 0.35, vignette: 0.35, lightLeak: 0, crossProcess: 0, flash: false, format: '35mm' },
+  bw: { grain: 0.5, push: 0, halation: 0.05, vignette: 0.3, lightLeak: 0, crossProcess: 0, flash: false, format: '35mm' },
+  highspeed: { grain: 0.7, push: 1, halation: 0.25, vignette: 0.35, lightLeak: 0, crossProcess: 0, flash: false, format: '35mm' },
   disposable: {
-    grain: 0.7, push: 0, halation: 0.2, vignette: 0.6, lightLeak: 0.1, crossProcess: 0, flash: true, format: '35mm',
+    grain: 0.55, push: 0, halation: 0.2, vignette: 0.45, lightLeak: 0.1, crossProcess: 0, flash: true, format: '35mm',
     stamp: { show: true, date: '1998-12-24', time: '' },
   },
   instant: { grain: 0.3, push: 0, halation: 0.05, vignette: 0.35, lightLeak: 0, crossProcess: 0, flash: true, format: '120' },
   toy: { grain: 0.7, push: 0, halation: 0.2, vignette: 0.8, lightLeak: 0.45, crossProcess: 0.7, flash: false, format: '120' },
 };
 
+/**
+ * Camera body chips (ABSOLUTE, like the film stocks). The modern camera is sharp all over (depthOfField 0); the
+ * 2000s pocket camera is a lo-fi look the user picks on purpose, at the crisp end of its range.
+ */
 export const CAMERA_BODY_PRESETS: Record<CameraBody, Partial<CameraCapture>> = {
-  dslr: { noise: 0.25, vignette: 0.25, depthOfField: 0.15, glow: 0.35, lens: 0.3 },
-  compact: { noise: 0.35, vignette: 0.3, depthOfField: 0, glow: 0.2, lens: 0.5, megapixels: 2, jpeg: 0.45, flash: true },
+  dslr: { noise: 0.2, vignette: 0.2, depthOfField: 0, glow: 0.15, lens: 0.1 },
+  compact: { noise: 0.35, vignette: 0.25, depthOfField: 0, glow: 0.2, lens: 0.3, megapixels: 2, jpeg: 0.35, flash: true },
 };
 
 export const RENDER_VARIANT_PRESETS: Record<RenderVariant, Partial<RenderCapture>> = {
@@ -123,7 +139,7 @@ export const RETRO_PALETTES: Record<RetroVariant, readonly RetroPalette[]> = {
 };
 
 export const RETRO_VARIANT_PRESETS: Record<RetroVariant, Partial<RetroCapture>> = {
-  colours256: { resolution: 'low', pixelShape: 'tall', palette: 'adaptive', dither: 'diffusion', ditherAmount: 0.85, outlines: false },
+  colours256: { resolution: 'medium', pixelShape: 'tall', palette: 'adaptive', dither: 'diffusion', ditherAmount: 0.85, outlines: false },
   colours16: { resolution: 'medium', pixelShape: 'square', palette: 'desktop16', dither: 'ordered', ditherAmount: 1, outlines: false },
   paint: { resolution: 'medium', pixelShape: 'square', palette: 'paintbox28', dither: 'none', ditherAmount: 0, outlines: true },
   onebit: { resolution: 'medium', pixelShape: 'square', palette: 'mono', dither: 'diffusion', ditherAmount: 1, outlines: false },
@@ -151,13 +167,21 @@ export function grainScale(g: number): number {
   return x <= 0.5 ? 2 * x : Math.pow(3, (x - 0.5) * 2);
 }
 
-/** [R5] Scanner depth blur radius = min(capMm, k * max(0, depth - 0.25 mm)); cap scales with k. */
+/** k = 0.070 mm/mm, cap 0.55 mm: exactly today's FINISH_FS scan blur (old scan files, captureFromLegacy). */
+export const LEGACY_SCAN_DEPTH_BLUR = 0.385;
+/**
+ * [R5] Scanner depth blur radius = min(capMm, k * max(0, depth - 0.25 mm)); cap scales with k.
+ * Below LEGACY_SCAN_DEPTH_BLUR k is proportional to depthBlur, so 0 is sharp (the old 0.02 floor alone was 1.8x
+ * Clean's edge width on a deep card); from it up k is the old 0.02 + 0.13 x depthBlur (as 0.07 + 0.13 x (d - 0.385)),
+ * so the top of the slider (k 0.15 mm/mm, cap 1.18 mm) and every stored value >= 0.385 blur exactly as before.
+ * LEGACY_SCAN_DEPTH_BLUR gives k 0.07 mm/mm and cap 0.55 mm. render/capture/plan.ts captureReachMm calls this too
+ * (never restate the formula).
+ */
 export function scannerBlur(depthBlur: number): { kMmPerMm: number; capMm: number } {
-  const k = 0.02 + 0.13 * clamp01(depthBlur);
+  const d = clamp01(depthBlur);
+  const k = d <= LEGACY_SCAN_DEPTH_BLUR ? (0.07 / LEGACY_SCAN_DEPTH_BLUR) * d : 0.07 + 0.13 * (d - LEGACY_SCAN_DEPTH_BLUR);
   return { kMmPerMm: k, capMm: Math.min(1.2, (0.55 / 0.07) * k) };
 }
-/** k = 0.070 mm/mm, cap 0.55 mm: exactly today's FINISH_FS scan blur. */
-export const LEGACY_SCAN_DEPTH_BLUR = 0.385;
 
 /** [R9] Lines the photographed CRT raster shows. */
 export function crtLines(c: CrtCapture, system: VideoSystem): number {
@@ -184,8 +208,9 @@ export function captureFor(mode: CaptureMode, over: DeepPartial<CaptureSettings>
  * (parity with today's FINISH_FS) and then FROZEN before phase A ships: legacyMirror / applyLegacyEdit use
  * noisePerGrain, so changing it later would make files saved by an earlier build look like legacy slider edits.
  *   glow: today's photo bloom has a hard 1.0 threshold, so matte paper gets NO glare. The R14 glow is a linear
- *         fraction of ALL light; at the new-card default 0.35 it lifts blacks next to white paper by ~10 levels
- *         (sRGB 16 -> 27), which fails gate P. 0.1 keeps a little glow on foil and glitter, <= 1 dE on matte.
+ *         fraction of ALL light; at 0.35 (the new-card default when A2 was calibrated; 0.15 since the render
+ *         defaults) it lifts blacks next to white paper by ~10 levels (sRGB 16 -> 27), which fails gate P. 0.1
+ *         keeps a little glow on foil and glitter, <= 1 dE on matte.
  *   noisePerGrain: today's photo noise is luma sd 0.0338 * grain at mid-grey per target px at scale 1 (8.6 / 255
  *         per unit grain); render-capture's Noise 1.0 is 7.6 / 255 there (same sqrt(scale) law, same luma tent),
  *         so 8.6 / 7.6 = 1.134. A2 (as built): 145 / 128 = 1.1328125, a dyadic value so the mirror round trip
@@ -207,10 +232,19 @@ export function captureFromLegacy(f: Pick<Finish, 'mode' | 'vignette' | 'grain'>
   const v = clamp01(f.vignette);
   const g = clamp01(f.grain);
   if (f.mode === 'clean') return captureFor('clean', { clean: { vignette: v, grain: g } });
-  // [RV1] today's scan has no sharpening and no dust: both must be 0 (the new-card scanner defaults are 0.3 / 0.2)
-  if (f.mode === 'scan') return captureFor('scanner', { scanner: { noise: g, dust: 0, sharpening: 0, depthBlur: LEGACY_SCAN_DEPTH_BLUR } });
+  // [RV1] today's scan has no sharpening and no dust: both must be 0 (the new-card scanner defaults are 0.2 / 0.1).
+  // Every field the legacy look relies on is set here, never inherited from DEFAULT_CAPTURE (whose new-card values
+  // change with the render defaults): old files keep their look and their derivation.
+  if (f.mode === 'scan') {
+    return captureFor('scanner', {
+      scanner: { kind: 'colour', noise: g, dust: 0, sharpening: 0, depthBlur: LEGACY_SCAN_DEPTH_BLUR, lid: 'closed', showBed: false },
+    });
+  }
   return captureFor('camera', {
-    camera: { body: 'dslr', vignette: v, noise: clamp01(g * LEGACY_PHOTO.noisePerGrain), depthOfField: 0, glow: LEGACY_PHOTO.glow, lens: LEGACY_PHOTO.lens },
+    camera: {
+      body: 'dslr', vignette: v, noise: clamp01(g * LEGACY_PHOTO.noisePerGrain), depthOfField: 0, focus: 'front',
+      glow: LEGACY_PHOTO.glow, lens: LEGACY_PHOTO.lens, megapixels: 2, jpeg: 0.45, flash: true,
+    },
   });
 }
 

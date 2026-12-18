@@ -45,6 +45,10 @@ import { CAPTURE_MASK_FS } from './shaders/capture';
 import { captureUniforms, captureUniformsKey, type CaptureFrameInfo } from './capture/uniforms';
 import type { Tile } from './contracts';
 import { touchLru } from './frameLru';
+import { ladderToResearch } from '../model/skill';
+
+/** The card's own edge and handling skill, a LADDER value (model/skill.ts): .475 = research .7, the pre-ladder look. */
+const CARD_EDGE_SKILL = 0.475;
 
 export { layoutOf, renderedCapture };
 
@@ -964,7 +968,8 @@ export class Renderer {
       .f('u_wrinkle', clamp(pp.wrinkle, 0, 1))
       .f('u_aging', clamp(pp.aging, 0, 1))
       .i('u_tool', TOOL_ID[cut.tool] ?? 0)
-      .f('u_skill', clamp(cut.skill, 0, 1))
+      // cut.skill is a LADDER value (model/skill.ts); the edge shader is calibrated on the research index
+      .f('u_skill', ladderToResearch(cut.skill))
       .f('u_cutRough', clamp(cut.roughness, 0, 1));
   }
 
@@ -1130,8 +1135,9 @@ export class Renderer {
         .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
       this.setLight(cp, light, cam);
       const base = img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc;
-      // the card's machine direction runs along its long side
-      this.setPaper(cp, cardPaper, bgp.paper, { tool: edge, skill: 0.7, roughness: 0.2 }, base, print, {
+      // the card's machine direction runs along its long side. Card skill on the ladder: CARD_EDGE_SKILL (.475 =
+      // research .7, the pre-ladder card look)
+      this.setPaper(cp, cardPaper, bgp.paper, { tool: edge, skill: CARD_EDGE_SKILL, roughness: 0.2 }, base, print, {
         strength: project.finish.paperTexture ?? 1,
         grain: W >= H ? [1, 0] : [0, 1],
       });
@@ -1139,7 +1145,7 @@ export class Renderer {
         handling: project.finish.handling ?? 0,
         paper: cardPaper,
         paperParams: bgp.paper,
-        skill: 0.7,
+        skill: CARD_EDGE_SKILL,
         glueAmount: 1,
         print,
         kind: 'card',

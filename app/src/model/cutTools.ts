@@ -1,7 +1,7 @@
 import type { CutToolDef, CutToolId } from './types';
 
 export const CUT_TOOLS: CutToolDef[] = [
-  { id: 'scissors', name: 'Scissors', description: 'Everyday scissors. Low skill leaves chunky facets, notches and an uneven border.', defaultMarginMm: 2.5, canCutHoles: false },
+  { id: 'scissors', name: 'Scissors', description: 'Everyday scissors, cut snip by snip. Low skill cuts straight across notches with an uneven border; more skill follows the shape closely and cuts out smaller holes.', defaultMarginMm: 2.5, canCutHoles: true },
   { id: 'knife', name: 'Craft knife', description: 'Craft knife on a cutting mat: crisp, tight edges with small overcuts at corners.', defaultMarginMm: 0.6, canCutHoles: true },
   { id: 'torn', name: 'Torn by hand', description: 'Torn along the shape: rough fibrous edge with a white core band.', defaultMarginMm: 5, canCutHoles: false },
   { id: 'burned', name: 'Burned edge', description: 'Edges burned away with a flame: charred rim, brown scorch, irregular bites.', defaultMarginMm: 6, canCutHoles: false },

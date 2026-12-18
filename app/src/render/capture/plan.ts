@@ -9,7 +9,7 @@
  * has the same phase in every tile and in the viewport frame.
  */
 import type { CaptureProjectView, CaptureSettings } from '../../model/types';
-import { captureLighting } from '../../model/capture';
+import { captureLighting, scannerBlur } from '../../model/capture';
 import { captureLayout, captureRaster } from '../../model/captureLayout';
 import type { CapturePlan, Tile } from '../contracts';
 import { MARK_FLOATS, captureMarks } from './marks';
@@ -176,8 +176,7 @@ export function captureReachMm(c: CaptureSettings, frameWCanvas: number, pxPerMm
     return Math.max(dof, lens, near) + 0.2;
   }
   if (c.mode === 'scanner') {
-    const k = 0.02 + 0.13 * c.scanner.depthBlur;
-    const cap = Math.min(1.2, (0.55 / 0.07) * k);
+    const cap = scannerBlur(c.scanner.depthBlur).capMm; // the one scanner depth-blur formula (model/capture.ts)
     // [A7] photocopy: the generation blur and the solid-area (edge effect) box read further
     if (c.scanner.kind === 'photocopy') return Math.max(cap + 2 * copyGenBlurMm(c.scanner.generations), COPY_EDGE_MM) + 0.4;
     return cap + 0.4; // depth blur + unsharp / edge-aware taps

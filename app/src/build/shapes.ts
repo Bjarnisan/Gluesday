@@ -15,6 +15,7 @@
  */
 import type { FillSpec, PieceSource, SourceContext } from './types';
 import type { PieceLook, RGB, ShapeKind, ShapeLayer, Vec2 } from '../model/types';
+import { ladderToResearch } from '../model/skill';
 import { getAssetBitmap } from '../assets/assetStore';
 import { hashSeed, Rng } from '../util/random';
 import { boundsOf, ellipseRing, noise2, normalizeEvenOdd, orientCW, rasterizeRings, rectRing, reverseRing, signedArea, traceMask, pointInRing, type Ring } from '../fonts/geom';
@@ -620,8 +621,9 @@ function snowflakePiece(layer: ShapeLayer, ctx: SourceContext, W: number, H: num
   const ry = H / 2;
   const pxPerMm = ctx.pxPerMm * ctx.buildScale;
   const radiusMm = Math.min(rx, ry) / Math.max(1e-6, pxPerMm);
-  // the smallest snip a pair of scissors manages at this size (wider for clumsy hands)
-  const skill = Math.max(0, Math.min(1, look.cut.skill));
+  // the smallest snip a pair of scissors manages at this size (wider for clumsy hands). look.cut.skill is a LADDER
+  // value (model/skill.ts); the 1.8 + 2.8 mm rule is calibrated on the research index
+  const skill = ladderToResearch(look.cut.skill);
   const minCutMm = 1.8 + (1 - skill) * 2.8;
   const minW = Math.min(0.15, Math.max(0.045, minCutMm / Math.max(1, radiusMm)));
   const complexity = Math.max(0.25, Math.min(1, (radiusMm - 6) / 30));

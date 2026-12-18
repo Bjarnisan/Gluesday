@@ -13,6 +13,7 @@ import {
   LEGACY_SCAN_DEPTH_BLUR,
   VHS_STAMP_DEFAULT,
   RETRO_PALETTES,
+  cameraSectionKey,
   captureFeatures,
   captureFinish,
   captureFor,
@@ -45,6 +46,7 @@ import {
 } from '../capture';
 import { captureLayout, captureRaster, captureShowsTable, osdNominalHeight, osdRect, outputSize, stampTextHeight } from '../captureLayout';
 import {
+  DEFAULT_STYLE_ID,
   LEGACY_STYLE_FINISH,
   STYLE_CAPTURE,
   cameraSectionValue,
@@ -105,10 +107,26 @@ describe('contract self test (PART 8)', () => {
     expect(resolveCapture({ ...film, vignette: 0.7 }).film.vignette).toBe(0.7);
   });
 
-  it("legacy numbers, zine's photocopy, normalisation fallbacks", () => {
+  it("legacy numbers, zine's colour scan, normalisation fallbacks", () => {
     expect(scannerBlur(LEGACY_SCAN_DEPTH_BLUR).capMm.toFixed(3)).toBe('0.550');
+    expect(scannerBlur(LEGACY_SCAN_DEPTH_BLUR).kMmPerMm).toBeCloseTo(0.07, 6);
+    // depth blur 0 is sharp (the old formula had a 0.02 floor); the new default is a hint (cap 0.029 mm)
+    expect(scannerBlur(0)).toEqual({ kMmPerMm: 0, capMm: 0 });
+    expect(scannerBlur(DEFAULT_CAPTURE.scanner.depthBlur).capMm).toBeCloseTo(0.0286, 4);
+    // from the legacy value up it is the old 0.02 + 0.13 x depthBlur: the slider's top and stored values >= .385
+    // (e.g. the old new-card default .5) blur exactly as before; continuous and increasing over the whole range
+    for (const d of [0.385, 0.5, 0.75, 1]) expect(scannerBlur(d).kMmPerMm, `${d}`).toBeCloseTo(0.02 + 0.13 * d, 3);
+    expect(scannerBlur(1).kMmPerMm).toBeCloseTo(0.15, 3);
+    let prev = -1;
+    for (let i = 0; i <= 100; i++) {
+      const k = scannerBlur(i / 100).kMmPerMm;
+      expect(k).toBeGreaterThan(prev);
+      expect(k - Math.max(prev, 0)).toBeLessThan(0.003);
+      prev = k;
+    }
     expect([grainScale(0), grainScale(0.5), grainScale(1)]).toEqual([0, 1, 3]);
-    expect([STYLE_CAPTURE.zine.mode, STYLE_CAPTURE.zine.scanner.kind, STYLE_CAPTURE.zine.scanner.copier]).toEqual(['scanner', 'photocopy', 'colour']);
+    // the zine is a colour scan again (the legacy zine was one; the photocopy lost the content)
+    expect([STYLE_CAPTURE.zine.mode, STYLE_CAPTURE.zine.scanner.kind, STYLE_CAPTURE.zine.scanner.depthBlur]).toEqual(['scanner', 'colour', 0.02]);
     const n = normalizeCapture({ mode: 'retro', retro: { variant: 'onebit', palette: 'adaptive' }, crt: { screen: 'trinitron' } }, DEFAULT_CAPTURE);
     expect(n.retro.palette).toBe('mono');
     expect(n.crt.screen).toBe('flat');
@@ -130,8 +148,11 @@ describe('contract self test (PART 8)', () => {
     const wosd = osdRect(whole);
     expect(wosd[0]).toBeGreaterThan(whole.frameRect[0]);
     expect(wosd[3]).toBeLessThan(whole.frameRect[3]);
-    const rr = captureRaster(whole, captureFor('retro', { retro: { framing: 'frame' } }));
+    const rr = captureRaster(whole, captureFor('retro', { retro: { framing: 'frame', resolution: 'low' } }));
     expect(rr ? [rr.nativeW, rr.nativeH] : null).toEqual([320, 200]);
+    // the 90s computer art default is the crisper medium resolution
+    const rm = captureRaster(whole, captureFor('retro', { retro: { framing: 'frame' } }));
+    expect(rm ? [rm.nativeW, rm.nativeH] : null).toEqual([640, 480]);
   });
 
   it('white balance [L3]: one control, device opt-in', () => {
@@ -152,7 +173,8 @@ describe('contract self test (PART 8)', () => {
     expect([resolveCapture(oldScan).scanner.sharpening, resolveCapture(oldScan).scanner.dust]).toEqual([0, 0]);
     expect(resolveCapture({ mode: 'photo', vignette: 0.3, grain: 0.12, showSurface: false }).camera.glow).toBe(LEGACY_PHOTO.glow);
     expect(captureLayout(CARD, oldScan, resolveCapture(oldScan)).surround).toBe('table');
-    expect(legacyStyleFinish('no-such-style')).toEqual(LEGACY_STYLE_FINISH.diorama);
+    expect(legacyStyleFinish('no-such-style')).toEqual(LEGACY_STYLE_FINISH[DEFAULT_STYLE_ID]);
+    expect(DEFAULT_STYLE_ID).toBe('cutglue');
   });
 
   it("[RV3] white balance is the Mood section's: device WB on an old file is not a camera change", () => {
@@ -295,6 +317,20 @@ describe('captureKey', () => {
     const crt = captureFor('crt', { crt: { signal: 'vhs' } });
     expect(captureKey({ ...crt, vhs: { ...crt.vhs, wear: 0.99 } })).not.toBe(captureKey(crt));
     expect(captureKey({ ...crt, film: { ...crt.film, grain: 0.01 } })).toBe(captureKey(crt));
+  });
+
+  it("the legacy derivation's camera key is pinned to HEAD e5443d1 (old files' 'untouched camera' compare)", () => {
+    // literal keys computed with the e5443d1 code: a change of the new-card defaults must never move them
+    // (captureFromLegacy writes every field it relies on; isCameraFromStyle compares with cameraSectionKey of it)
+    expect(cameraSectionKey(captureFromLegacy({ mode: 'photo', vignette: 0.3, grain: 0.2 }))).toBe(
+      '{"mode":"camera","seed":0,"wb":"mood","camera":{"body":"dslr","noise":0.2265625,"vignette":0.3,"depthOfField":0,"focus":"front","glow":0.1,"lens":0.3,"megapixels":2,"jpeg":0.45,"flash":true}}',
+    );
+    expect(cameraSectionKey(captureFromLegacy({ mode: 'scan', vignette: 0.1, grain: 0.2 }))).toBe(
+      '{"mode":"scanner","seed":0,"wb":"mood","scanner":{"kind":"colour","depthBlur":0.385,"dust":0,"lid":"closed","showBed":false,"sharpening":0,"noise":0.2,"copier":"bw","toner":0.5,"grit":0.35,"generations":1}}',
+    );
+    expect(cameraSectionKey(captureFromLegacy({ mode: 'clean', vignette: 0.05, grain: 0.05 }))).toBe(
+      '{"mode":"clean","seed":0,"wb":"mood","clean":{"vignette":0.05,"grain":0.05}}',
+    );
   });
 });
 
@@ -454,9 +490,9 @@ describe('styles', () => {
       expect(styleScene(id).finish.capture, id).not.toBe(p.finish.capture);
     }
     expect(DEFAULT_FINISH.capture).toBeUndefined();
-    expect(styleCapture('no-such-style')).toBe(STYLE_CAPTURE.diorama);
-    expect(createProject({ styleId: 'no-such-style' }).finish.capture).toEqual(STYLE_CAPTURE.diorama);
-    expect(styleScene('no-such-style').finish.capture).toEqual(STYLE_CAPTURE.diorama);
+    expect(styleCapture('no-such-style')).toBe(STYLE_CAPTURE[DEFAULT_STYLE_ID]);
+    expect(createProject({ styleId: 'no-such-style' }).finish.capture).toEqual(STYLE_CAPTURE[DEFAULT_STYLE_ID]);
+    expect(styleScene('no-such-style').finish.capture).toEqual(STYLE_CAPTURE[DEFAULT_STYLE_ID]);
     expect(isCameraFromStyle(createProject({ styleId: 'no-such-style' }).finish, 'no-such-style')).toBe(true);
   });
 

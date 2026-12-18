@@ -7,6 +7,7 @@
  */
 import type { LayerKind, PaperParams, PaperType, PrintModeId } from '../model/types';
 import { getPaperImperf } from '../model/papers';
+import { ladderToResearch } from '../model/skill';
 import type { Program } from './glkit';
 import { clamp, hash01 } from './util';
 
@@ -39,7 +40,7 @@ export interface ImperfInput {
   handling: number; // project.finish.handling ?? 0
   paper: PaperType;
   paperParams: PaperParams; // look.paper: type + tint key the dye lot
-  skill: number; // look.cut.skill
+  skill: number; // look.cut.skill: a LADDER value (model/skill.ts), converted to the research index below
   glueAmount: number; // look.glue.amount; 0 for none / foam pads / tape corners (held at points)
   print: Exclude<PrintModeId, 'auto'>; // resolved print mode
   kind: LayerKind | 'card';
@@ -53,7 +54,10 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
   const h = clamp(i.handling, 0, 1);
   if (!(h > 0.001)) return IMPERF_OFF;
   const P = getPaperImperf(i.paper.id);
-  const k = clamp(i.skill, 0, 1);
+  // research index (0 toddler .. 1 expert): the amounts and the trace threshold below are calibrated on it. Pencil
+  // traces (k < .5) therefore show below ladder .375 (between Kindergarten and Weekend crafter) and never at the
+  // Cut & Glue default (Weekend crafter .5 = research .75)
+  const k = ladderToResearch(i.skill);
   const kid = 1 - k;
   const card = i.kind === 'card';
   const dyed = i.print === 'none' || i.print === 'silhouette' || i.print === 'posterize';

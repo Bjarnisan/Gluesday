@@ -1,0 +1,117 @@
+/*
+ * Kit Switch (Switch.tsx): a slot cut into card (the track) with a small paper tab (the thumb) that slides right when
+ * on. Built on the Toggle's tokens (--ui-input, --ui-ink, --ui-accent, --ui-focus) and the chip paper (--ui-chip,
+ * --tex-chip, --chip-light, --ui-chip-shadow), so every theme and the paper restyle apply. kit.css is not edited.
+ */
+.pk-switch {
+  /* track and tab sizes (md) */
+  --sw-w: 40px;
+  --sw-h: 22px;
+  --sw-tw: 19px;
+  --sw-th: 16px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 3px 4px;
+  min-height: 34px;
+  border: 0;
+  background: none;
+  color: var(--ui-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.pk-switch-sm {
+  --sw-w: 34px;
+  --sw-h: 19px;
+  --sw-tw: 16px;
+  --sw-th: 14px;
+  gap: 6px;
+  padding: 2px 3px;
+  min-height: 30px;
+  font-size: 15px;
+}
+.pk-switch-label {
+  flex: none;
+}
+
+/* the slot: cut into the card, so it is shaded inside (light from the top-left) */
+.pk-switch-track {
+  position: relative;
+  flex: none;
+  width: var(--sw-w);
+  height: var(--sw-h);
+  border-radius: 2px;
+  background-color: color-mix(in srgb, var(--ui-ink) 16%, var(--ui-input));
+  background-image: var(--tex-chip, none);
+  background-size: 256px 256px;
+  box-shadow:
+    inset 0 1.5px 2px rgba(0, 0, 0, 0.45),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35),
+    0 0 0 1px color-mix(in srgb, var(--ui-ink) 28%, transparent);
+  transition: background-color 0.16s ease;
+}
+.pk-switch.is-on .pk-switch-track {
+  background-color: color-mix(in srgb, var(--ui-accent) 78%, var(--ui-input));
+}
+
+/* the paper tab: a hand-cut chip (clip-path on ::before, so the drop shadow on the tab itself is not clipped) */
+.pk-switch-thumb {
+  position: absolute;
+  left: 2px;
+  top: calc((var(--sw-h) - var(--sw-th)) / 2);
+  width: var(--sw-tw);
+  height: var(--sw-th);
+  filter: var(--ui-chip-shadow);
+  transform: translateX(0);
+  transition: transform 0.16s ease, filter 0.12s ease;
+}
+.pk-switch-thumb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: var(--switch-clip);
+  background-color: var(--ui-chip);
+  background-image: var(--chip-light), var(--tex-chip);
+  background-size: 100% 100%, 256px 256px;
+}
+/* a little pencil grip line on the tab */
+.pk-switch-thumb::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 28%;
+  bottom: 28%;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: color-mix(in srgb, var(--ui-chip-ink, var(--ui-ink)) 45%, transparent);
+}
+.pk-switch.is-on .pk-switch-thumb {
+  transform: translateX(calc(var(--sw-w) - var(--sw-tw) - 4px));
+}
+.pk-switch:hover:not(:disabled) .pk-switch-thumb {
+  filter: var(--ui-chip-shadow-hover);
+}
+.pk-switch:active:not(:disabled) .pk-switch-thumb {
+  filter: var(--ui-chip-shadow-press);
+}
+.pk-switch:focus-visible {
+  outline: 2px dashed var(--ui-focus);
+  outline-offset: 3px;
+}
+.pk-switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-switch-track,
+  .pk-switch-thumb {
+    transition: none;
+  }
+}

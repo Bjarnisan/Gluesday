@@ -1,0 +1,1717 @@
+/**
+ * Scissors execution: what the hand DOES along a scissors plan ring. OWNER: scissors-execute.
+ * Design: the scissors v2 design notes (not in repo), sections 2.2, 2.3, 5 and 7.
+ *
+ * A plan ring (cut/plan.ts) is the line the hand intends. Along it the hand
+ *  - re-aims only when its heading has drifted theta_turn from the plan: FACETS (a toddler every 10-17 mm on a
+ *    40 mm disc, a master paper artist every 1-3 mm and steered in between; even God-like cuts chords where no
+ *    blade can steer);
+ *  - wanders sideways with a mean-reverting drift (an Ornstein-Uhlenbeck process whose sd and correlation length
+ *    come straight from the level table) plus a fine wobble, wider where the cut is awkward or across the grain,
+ *    and a cautious offset toward the waste where it is awkward;
+ *  - cuts in SNIPS: kids close the blade to the tip every 8 mm and restart off the old line (jogs, hangnails,
+ *    restart notches, chewed ends with blunt blades, ticks at concave joins);
+ *  - pauses to REGRIP every 20-60 mm (a jump in the drift, a kink on curves);
+ *  - has corner habits (chopped, rounded with 2-3 facets, torn tags, clean mitres), overcuts and undershoots at
+ *    V notches, refinement jogs at pocket shoulders, gross excursions from the piece's shared pool, accidental
+ *    snips (below Weekend crafter), and blunt-blade marks (chews, torn micro-stretches, folded-over lips);
+ *  - is capped so lettering survives: a floor, small-work soft caps, neighbour clamps, events <= 0.4 x stroke.
+ *
+ * Randomness: hash streams keyed by (ring seed, purpose, arc cell in mm). Never Math.random, never draw order:
+ * copies get the same defect kinds at other places, a re-cut keeps fine features where they were.
+ * Units: lengths in mm unless named ...Px; mask px = mm * pxPerMm.
+ */
+import type { PaperTypeId, Vec2 } from '../model/types';
+import { signedArea, type Ring } from '../geometry/polygon';
+import { noise1D } from '../geometry/noise';
+import { Rng } from '../util/random';
+import { grainFactor } from './context';
+import { atLevel, bladeSharpnessFor, fuzzOf, grainAlong, hash32, hashU01, minFeatureMm, overcutSpec, type Level7 } from './scale';
+import { PK_CHORD, PK_FLAT, PK_MITRE, PK_SHOULDER, PK_V, type PlanRing, type ScissorsPlan } from './planTypes';
+import type { Slit } from './path';
+
+// ---------------------------------------------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------------------------------------------
+
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+const smoothstep = (a: number, b: number, x: number): number => {
+  const t = clamp01((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+const mod = (v: number, m: number): number => ((v % m) + m) % m;
+const DEG = Math.PI / 180;
+
+/** Standard normal from a hash stream (Box-Muller on two hashed uniforms). */
+export function gaussH(seed: number, i: number): number {
+  const u1 = (hash32(seed, 2 * i) + 0.5) / 4294967296;
+  const u2 = hashU01(seed, 2 * i + 1);
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
+
+/** A small PRNG for the several draws of one event site (seeded by purpose and arc cell, not by draw order). */
+const site = (seed: number, purpose: number, cell: number): Rng => new Rng(hash32(hash32(seed, purpose), cell));
+
+/** noise1D (Catmull-Rom over uniform [-1, 1] nodes) has an RMS of 0.522: this makes it unit RMS. */
+const N1_NORM = 1 / 0.5217;
+
+// stream purposes
+const S_OU = 0x0a11, S_JUMP = 0x0a12, S_WOB = 0x0b01, S_RG = 0x0c01, S_KINK = 0x0c02, S_FAC = 0x0d01, S_SNIP = 0x0e01;
+const S_JOIN = 0x0f01, S_CORNER = 0x1001, S_V = 0x1002, S_SH = 0x1003, S_ACC = 0x1101, S_TORN = 0x1201, S_LIP = 0x1301;
+const S_LURCH = 0x1401, S_BOW = 0x1501;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Parameters (section 7 tables at LEVELS = ladder 0, .125, .25, .375, .5, .625, .75; God-like by kind rule)
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface SnipParams {
+  ladder: number;
+  r: number;
+  h: number;
+  ps: number;
+  /** Roughness factor 0.6 + 0.8 roughness (section 2.3). */
+  rf: number;
+  /** Blade sharpness 0..1, dullness (1 - sharpness) x fuzz(paper), and dullness^2 clamped for rates. */
+  sharpness: number;
+  dull: number;
+  dull2: number;
+  fuzz: number;
+  safety: boolean;
+  thick: boolean;
+  // lateral error (mm)
+  sigmaE: number;
+  ell: number;
+  sigmaW: number;
+  kA: number;
+  cA: number;
+  // facets
+  thetaTurn: number; // rad
+  lTight: number; // mm, already x ps
+  steer: number;
+  bow: number;
+  /** Smallest radius the blade can steer (mm, x ps, x1.3 on thick paper). */
+  rMin: number;
+  // snips and joins
+  L50: number;
+  spread: number;
+  fullClosure: number;
+  joinSigma: number; // rad
+  jogLo: number;
+  jogHi: number;
+  rhoS: number;
+  G: number;
+  sigmaR: number;
+  kinkSigma: number; // rad
+  hangnail: number;
+  hangLen: [number, number];
+  hangWidth: [number, number];
+  notch: number;
+  chew: number;
+  overshoot: number;
+  // corners
+  chop: number;
+  chopChord: [number, number];
+  chopAsym: [number, number]; // rad
+  round: number;
+  tornTag: number;
+  overcut: number;
+  overcutMean: number;
+  overcutMax: number;
+  undershootP: number;
+  undershootMax: number;
+  refineJog: number;
+  inward: number;
+  // other mistakes
+  accidentalPerM: number;
+  accLen: [number, number];
+  tornStretchPer100: number;
+  lipPer100: number;
+  // holes
+  closureMark: number;
+  entryTick: number;
+  foldSlip: [number, number];
+}
+
+export interface SnipParamInput {
+  /** Ladder skill s (look.cut.skill), research index r, beyondHumanScale h, beyondPhysicsScale ps. */
+  ladder: number;
+  r: number;
+  human: number;
+  physics: number;
+  /** look.cut.roughness 0..1. */
+  rough: number;
+  paper: PaperTypeId;
+  thicknessMm: number;
+  /** ctx.bladeSharpness (the future Materials channel); default bladeSharpnessFor(ladder). */
+  sharpness?: number;
+}
+
+export function snipParams(o: SnipParamInput): SnipParams {
+  const s = clamp01(o.ladder);
+  const h = clamp01(o.human);
+  const ps = Number.isFinite(o.physics) ? o.physics : 1;
+  const r = clamp01(o.r);
+  const L = (v: Level7): number => atLevel(s, v);
+  /** M (mistake rate) and J (jitter, error size): x h. */
+  const J = (v: Level7): number => L(v) * h;
+  /** Q (quality, higher is better): perfect - (perfect - v) h. */
+  const Q = (v: Level7): number => 1 - (1 - L(v)) * h;
+  /** P (physical limit): x ps. */
+  const Pk = (v: Level7): number => L(v) * ps;
+  const rf = 0.6 + 0.8 * clamp01(o.rough);
+  const sharpness = clamp01(Number.isFinite(o.sharpness) ? (o.sharpness as number) : bladeSharpnessFor(s));
+  const fuzz = fuzzOf(o.paper);
+  const dull = (1 - sharpness) * fuzz;
+  const dull2 = Math.min(1.25, dull * dull);
+  const safety = sharpness < 0.3;
+  const thick = o.thicknessMm >= 0.25;
+  const pair = (lo: Level7, hi: Level7, k = 1): [number, number] => [J(lo) * k, J(hi) * k];
+  return {
+    ladder: s,
+    r,
+    h,
+    ps,
+    rf,
+    sharpness,
+    dull,
+    dull2,
+    fuzz,
+    safety,
+    thick,
+    sigmaE: J([1.2, 1.0, 0.8, 0.4, 0.2, 0.12, 0.07]) * rf * (1 + 0.5 * dull),
+    ell: L([20, 17, 14, 9, 6, 7, 8]),
+    sigmaW: J([0.15, 0.13, 0.12, 0.08, 0.05, 0.04, 0.03]) * rf,
+    kA: L([1.2, 1.2, 1.2, 1.4, 1.5, 1.2, 1.0]),
+    cA: J([0.8, 0.7, 0.6, 0.35, 0.15, 0.08, 0.04]),
+    thetaTurn: L([38, 34, 30, 20, 12, 10, 8]) * DEG,
+    lTight: Pk([4, 3.5, 3, 2, 1.4, 1.2, 1.0]),
+    steer: Q([0.05, 0.15, 0.3, 0.55, 0.85, 0.92, 0.96]) * (thick ? 0.85 : 1),
+    bow: J([0.05, 0.045, 0.04, 0.02, 0, 0, 0]),
+    rMin: minFeatureMm('scissors', r).radiusMm * ps * (thick ? 1.3 : 1),
+    L50: L([8, 9, 10, 15, 25, 22, 20]) * (safety ? 0.7 : 1) * (thick ? 0.75 : 1),
+    spread: L([0.4, 0.4, 0.38, 0.3, 0.25, 0.2, 0.15]),
+    fullClosure: J([0.95, 0.9, 0.85, 0.6, 0.3, 0.15, 0.05]),
+    joinSigma: J([12, 10, 8, 5, 3, 2.5, 2]) * DEG,
+    // restart offsets (fixer, blind-judge F1): real kid cuts show no 90 deg steps; the restarted snip starts at most
+    // ~1 mm off the old line at Daycare (<= .4 mm at Kindergarten) and converges back as a tapered tag / shallow V
+    jogLo: J([0.2, 0.17, 0.1, 0.08, 0.05, 0.04, 0.02]) * rf * (safety ? 1.3 : 1),
+    jogHi: J([0.9, 0.7, 0.4, 0.3, 0.2, 0.12, 0.05]) * rf * (safety ? 1.3 : 1),
+    rhoS: L([3, 2.6, 2.2, 1.5, 1, 0.8, 0.6]),
+    G: L([20, 22, 25, 35, 50, 55, 60]),
+    sigmaR: J([1, 0.8, 0.6, 0.3, 0.12, 0.08, 0.05]) * rf,
+    kinkSigma: J([20, 18, 16, 13, 12, 11, 10]) * DEG,
+    hangnail: J([0.25, 0.2, 0.15, 0.06, 0.02, 0.01, 0]) * rf,
+    hangLen: pair([1, 0.9, 0.8, 0.6, 0.45, 0.35, 0.3], [3.2, 2.8, 2.5, 1.8, 1, 0.8, 0.6]),
+    hangWidth: pair([0.35, 0.32, 0.3, 0.2, 0.12, 0.1, 0.08], [0.9, 0.8, 0.7, 0.5, 0.3, 0.2, 0.15]),
+    notch: J([0.12, 0.1, 0.09, 0.06, 0.08, 0.03, 0]) * rf,
+    chew: Math.min(0.5, 0.4 * dull2 * rf),
+    overshoot: J([0.35, 0.32, 0.3, 0.2, 0.08, 0.04, 0]),
+    chop: J([0.35, 0.3, 0.25, 0.15, 0.05, 0.02, 0]) * (thick && s < 0.375 ? 1.3 : 1),
+    chopChord: pair([2, 1.8, 1.6, 1, 0.5, 0.3, 0.3], [4, 3.5, 2.8, 2, 1.2, 0.8, 0.8]),
+    chopAsym: [J([15, 15, 15, 8, 4, 2, 2]) * DEG, J([28, 28, 28, 20, 12, 8, 8]) * DEG],
+    round: J([0.2, 0.2, 0.2, 0.15, 0.05, 0.02, 0]),
+    tornTag: J([0.25, 0.22, 0.2, 0.1, 0.04, 0.01, 0]) * rf,
+    overcut: overcutSpec('scissors', r).probability * h,
+    overcutMean: J([3.5, 3.2, 3, 1.5, 0.6, 0.45, 0.35]),
+    overcutMax: J([8, 7, 6, 3, 1.2, 0.8, 0.5]),
+    undershootP: J([0.25, 0.22, 0.2, 0.1, 0.05, 0.03, 0.01]),
+    undershootMax: J([3, 2.5, 2, 0.8, 0.3, 0.2, 0.1]),
+    refineJog: J([0, 0.2, 0.35, 0.25, 0.1, 0.05, 0]),
+    inward: J([1.5, 1.25, 1, 0.5, 0.2, 0.15, 0.1]),
+    accidentalPerM: J([4, 3.2, 2.5, 0.75, 0, 0, 0]),
+    accLen: pair([3, 3, 3, 2, 2, 2, 2], [10, 9, 8, 5, 5, 5, 5]),
+    tornStretchPer100: 4 * dull2 * rf,
+    lipPer100: fuzz >= 1 ? 1.5 * dull2 * rf : 0,
+    // even a skilled hand leaves a trace where a hole's loop closes or the tip went in (blind-judge F6)
+    closureMark: J([0.8, 0.8, 0.7, 0.6, 0.45, 0.4, 0.4]),
+    entryTick: J([0, 0, 0, 0.35, 0.2, 0.2, 0.2]),
+    foldSlip: pair([2, 1.5, 1, 0.5, 0.2, 0.15, 0.1], [4, 3.5, 3, 2, 1, 0.6, 0.2]),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Lateral process (section 5.2): OU drift x with regrip jumps, fine wobble w
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Discretisation step of the drift (mm). */
+export const LATERAL_STEP_MM = 0.25;
+
+export interface LateralOpts {
+  /** Length of the run (mm); a closed loop when `closed`. */
+  lengthMm: number;
+  seed: number;
+  sigmaE: number;
+  ell: number;
+  sigmaW: number;
+  /** Wobble wavelength (mm, 1.5-5). */
+  lambdaW: number;
+  sigmaR: number;
+  /** Mean regrip spacing (mm) the jump variance is budgeted for. */
+  meanGapMm: number;
+  /** Regrip positions (mm along the run, sorted). */
+  regrips: readonly number[];
+  closed: boolean;
+  /** Arc (mm) of the run's start in the ring's own frame: noise cells are keyed by ring arc, not run arc. */
+  startArcMm?: number;
+}
+
+/**
+ * Samples i = 0..N at u_i = min(i * step, length): x = mean-reverting drift (stationary sd sigma_e including the
+ * regrip jumps, correlation length ell), w = fine wobble (RMS sigma_w). Closed loops are bridged over the last
+ * min(2 ell, P / 3) mm (x) and the last wavelength (w), so the loop closes without a step.
+ */
+export function lateralSeries(o: LateralOpts): { x: Float64Array; w: Float64Array; step: number; n: number } {
+  const Lm = Math.max(LATERAL_STEP_MM, o.lengthMm);
+  const step = LATERAL_STEP_MM;
+  const N = Math.max(2, Math.ceil(Lm / step));
+  const x = new Float64Array(N + 1);
+  const w = new Float64Array(N + 1);
+  const a0 = o.startArcMm ?? 0;
+  const cellOf = (u: number): number => Math.floor((o.closed ? mod(u + a0, Lm) : u + a0) / step);
+  const sOU = hash32(o.seed, S_OU), sJ = hash32(o.seed, S_JUMP);
+  if (o.sigmaE > 0 && o.ell > 0) {
+    const rho = Math.exp(-step / o.ell);
+    // Regrip jumps inject sigma_r^2 every G mm into a process that forgets at rate 2 / ell: their stationary
+    // (time-averaged) variance is sigma_r^2 ell / (2 G). The drift's own variance makes up the rest of sigma_e^2.
+    // (The design's sigma_r^2 / (1 - exp(-2G / ell)) is the variance just after a jump, not the average: with it the
+    // Daycare total came out 26 % low.)
+    const jumpVar = o.sigmaR > 0 && o.meanGapMm > 0 ? (o.sigmaR * o.sigmaR * o.ell) / (2 * o.meanGapMm) : 0;
+    const sd = Math.sqrt(Math.max(0, o.sigmaE * o.sigmaE - jumpVar));
+    const q = sd * Math.sqrt(1 - rho * rho);
+    x[0] = o.sigmaE * gaussH(sOU, cellOf(0));
+    let ri = 0;
+    while (ri < o.regrips.length && o.regrips[ri] <= 0) ri++;
+    for (let i = 1; i <= N; i++) {
+      const u = Math.min(i * step, Lm);
+      let v = rho * x[i - 1] + q * gaussH(sOU, cellOf(u));
+      while (ri < o.regrips.length && o.regrips[ri] <= u) {
+        v += o.sigmaR * gaussH(sJ, Math.floor(mod(o.regrips[ri] + a0, Lm) * 4));
+        ri++;
+      }
+      x[i] = v;
+    }
+    if (o.closed) {
+      const B = Math.min(2 * o.ell, Lm / 3);
+      const d = x[0] - x[N];
+      for (let i = 0; i <= N; i++) {
+        const u = Math.min(i * step, Lm);
+        if (u > Lm - B) x[i] += d * smoothstep(Lm - B, Lm, u);
+      }
+    }
+  }
+  if (o.sigmaW > 0) {
+    const sW = hash32(o.seed, S_WOB);
+    const lam = Math.max(0.5, o.lambdaW);
+    const k = o.sigmaW * N1_NORM;
+    for (let i = 0; i <= N; i++) {
+      const u = Math.min(i * step, Lm);
+      if (o.closed) {
+        // periodic in ring arc: blend the last wavelength into the start
+        const a = mod(u + a0, Lm);
+        const t = smoothstep(Lm - lam, Lm, a);
+        w[i] = k * (t > 0 ? lerp(noise1D(a / lam, sW), noise1D((a - Lm) / lam, sW), t) : noise1D(a / lam, sW));
+      } else w[i] = k * noise1D((u + a0) / lam, sW);
+    }
+  }
+  return { x, w, step, n: N };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Plan index: widths of paper / waste along a normal, from the plan rings themselves
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Uniform grid over the segments of a set of rings. `ray` returns the distance (px) from (x, y) along (dx, dy) to
+ * the first segment, ignoring the two segments of ring `ri` that touch vertex `vi` (the start point's own), capped
+ * at maxPx. Gives the width of paper (inward) or waste (outward) at a plan vertex: the executor's neighbour clamps
+ * and stroke caps (section 5.9) read it.
+ */
+export class PlanIndex {
+  private readonly ax: Float64Array;
+  private readonly ay: Float64Array;
+  private readonly bx: Float64Array;
+  private readonly by: Float64Array;
+  private readonly ring: Int32Array;
+  private readonly idx: Int32Array;
+  private readonly len: Int32Array;
+  private readonly cell: number;
+  private readonly x0: number;
+  private readonly y0: number;
+  private readonly gw: number;
+  private readonly gh: number;
+  private readonly start: Int32Array;
+  private readonly items: Int32Array;
+  private readonly seen: Uint32Array;
+  private stamp = 0;
+
+  constructor(rings: readonly (readonly Vec2[])[], cellPx: number) {
+    let ns = 0;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of rings) {
+      ns += r.length;
+      for (const p of r) {
+        if (p[0] < x0) x0 = p[0];
+        if (p[1] < y0) y0 = p[1];
+        if (p[0] > x1) x1 = p[0];
+        if (p[1] > y1) y1 = p[1];
+      }
+    }
+    if (!ns) x0 = y0 = x1 = y1 = 0;
+    this.ax = new Float64Array(ns);
+    this.ay = new Float64Array(ns);
+    this.bx = new Float64Array(ns);
+    this.by = new Float64Array(ns);
+    this.ring = new Int32Array(ns);
+    this.idx = new Int32Array(ns);
+    this.len = new Int32Array(ns);
+    this.seen = new Uint32Array(ns);
+    let c = Math.max(1, cellPx);
+    c = Math.max(c, Math.max(x1 - x0, y1 - y0) / 1024);
+    this.cell = c;
+    this.x0 = x0 - c;
+    this.y0 = y0 - c;
+    this.gw = Math.max(1, Math.ceil((x1 - x0) / c) + 3);
+    this.gh = Math.max(1, Math.ceil((y1 - y0) / c) + 3);
+    const counts = new Int32Array(this.gw * this.gh + 1);
+    let s = 0;
+    const cellRange = (i: number): [number, number, number, number] => {
+      const cx0 = Math.floor((Math.min(this.ax[i], this.bx[i]) - this.x0) / c), cx1 = Math.floor((Math.max(this.ax[i], this.bx[i]) - this.x0) / c);
+      const cy0 = Math.floor((Math.min(this.ay[i], this.by[i]) - this.y0) / c), cy1 = Math.floor((Math.max(this.ay[i], this.by[i]) - this.y0) / c);
+      return [clamp(cx0, 0, this.gw - 1), clamp(cx1, 0, this.gw - 1), clamp(cy0, 0, this.gh - 1), clamp(cy1, 0, this.gh - 1)];
+    };
+    rings.forEach((r, ri) => {
+      const m = r.length;
+      for (let j = 0; j < m; j++) {
+        const a = r[j], b = r[(j + 1) % m];
+        this.ax[s] = a[0];
+        this.ay[s] = a[1];
+        this.bx[s] = b[0];
+        this.by[s] = b[1];
+        this.ring[s] = ri;
+        this.idx[s] = j;
+        this.len[s] = m;
+        s++;
+      }
+    });
+    for (let i = 0; i < ns; i++) {
+      const [cx0, cx1, cy0, cy1] = cellRange(i);
+      for (let y = cy0; y <= cy1; y++) for (let x = cx0; x <= cx1; x++) counts[y * this.gw + x + 1]++;
+    }
+    for (let i = 1; i < counts.length; i++) counts[i] += counts[i - 1];
+    this.start = counts.slice();
+    const fill = counts.slice();
+    this.items = new Int32Array(counts[counts.length - 1]);
+    for (let i = 0; i < ns; i++) {
+      const [cx0, cx1, cy0, cy1] = cellRange(i);
+      for (let y = cy0; y <= cy1; y++) for (let x = cx0; x <= cx1; x++) this.items[fill[y * this.gw + x]++] = i;
+    }
+  }
+
+  ray(x: number, y: number, dx: number, dy: number, maxPx: number, ri: number, vi: number): number {
+    if (!(maxPx > 0)) return 0;
+    const ex = x + dx * maxPx, ey = y + dy * maxPx;
+    const c = this.cell;
+    const cx0 = clamp(Math.floor((Math.min(x, ex) - this.x0) / c), 0, this.gw - 1), cx1 = clamp(Math.floor((Math.max(x, ex) - this.x0) / c), 0, this.gw - 1);
+    const cy0 = clamp(Math.floor((Math.min(y, ey) - this.y0) / c), 0, this.gh - 1), cy1 = clamp(Math.floor((Math.max(y, ey) - this.y0) / c), 0, this.gh - 1);
+    this.stamp = (this.stamp + 1) >>> 0;
+    if (this.stamp === 0) {
+      this.seen.fill(0);
+      this.stamp = 1;
+    }
+    let best = maxPx;
+    for (let gy = cy0; gy <= cy1; gy++)
+      for (let gx = cx0; gx <= cx1; gx++) {
+        const k = gy * this.gw + gx;
+        for (let q = this.start[k]; q < this.start[k + 1]; q++) {
+          const i = this.items[q];
+          if (this.seen[i] === this.stamp) continue;
+          this.seen[i] = this.stamp;
+          if (this.ring[i] === ri) {
+            const j = this.idx[i], m = this.len[i];
+            if (j === vi || j === (vi - 1 + m) % m) continue;
+          }
+          const sx = this.bx[i] - this.ax[i], sy = this.by[i] - this.ay[i];
+          const den = dx * sy - dy * sx;
+          if (Math.abs(den) < 1e-12) continue;
+          const qx = this.ax[i] - x, qy = this.ay[i] - y;
+          const t = (qx * sy - qy * sx) / den;
+          if (t <= 1e-9 || t >= best) continue;
+          const u = (qx * dy - qy * dx) / den;
+          if (u < 0 || u > 1) continue;
+          best = t;
+        }
+      }
+    return best;
+  }
+}
+
+/** Distance (px) along (dx, dy) from (x, y) to a polyline / ring, or Infinity. */
+export function rayToPolyline(pts: readonly Vec2[], closed: boolean, x: number, y: number, dx: number, dy: number): number {
+  let best = Infinity;
+  const m = pts.length;
+  for (let j = 0; j < (closed ? m : m - 1); j++) {
+    const a = pts[j], b = pts[(j + 1) % m];
+    const sx = b[0] - a[0], sy = b[1] - a[1];
+    const den = dx * sy - dy * sx;
+    if (Math.abs(den) < 1e-12) continue;
+    const qx = a[0] - x, qy = a[1] - y;
+    const t = (qx * sy - qy * sx) / den;
+    if (t <= 1e-9 || t >= best) continue;
+    const u = (qx * dy - qy * dx) / den;
+    if (u < 0 || u > 1) continue;
+    best = t;
+  }
+  return best;
+}
+
+/** Nearest point on a ring to (x, y). */
+export function nearestOnRing(pts: readonly Vec2[], x: number, y: number): Vec2 {
+  let bd = Infinity;
+  let bp: Vec2 = pts[0];
+  const m = pts.length;
+  for (let j = 0; j < m; j++) {
+    const a = pts[j], b = pts[(j + 1) % m];
+    const sx = b[0] - a[0], sy = b[1] - a[1];
+    const l2 = sx * sx + sy * sy;
+    let t = l2 > 0 ? ((x - a[0]) * sx + (y - a[1]) * sy) / l2 : 0;
+    t = clamp01(t);
+    const px = a[0] + sx * t, py = a[1] + sy * t;
+    const d = (px - x) * (px - x) + (py - y) * (py - y);
+    if (d < bd) {
+      bd = d;
+      bp = [px, py];
+    }
+  }
+  return bp;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ring executor
+// ---------------------------------------------------------------------------------------------------------------
+
+/** A gross excursion from the piece's shared pool (section 5.5), positioned on this ring (plan arc, mm). */
+export interface GrossEvent {
+  a: number;
+  ampMm: number;
+  lenMm: number;
+  type: 'out' | 'in' | 'lurch';
+}
+
+/** Plan-arc span (mm) whose lateral error is scaled by k; k < 1 also drops every event there (post-check). */
+export interface DampSpan {
+  a0: number;
+  a1: number;
+  k: number;
+}
+
+export interface ExecEvent {
+  kind: string;
+  /** Plan arc (mm). */
+  a: number;
+  x: number;
+  y: number;
+}
+
+export interface ExecOpts {
+  plan: ScissorsPlan;
+  ringIndex: number;
+  p: SnipParams;
+  pxPerMm: number;
+  /** Ring seed (cut seed, ring rank). */
+  seed: number;
+  index: PlanIndex;
+  /** Hole settings (section 6): shorter, more irregular facets, more full closures, caution, no accidental snips. */
+  hole?: boolean;
+  /** Plan arc (mm) where the loop starts and closes (default: the plan ring's start). */
+  startArc?: number;
+  gross?: readonly GrossEvent[];
+  damp?: readonly DampSpan[];
+  /** A step (mm, + toward the waste) where the loop closes: a hole's closure mark or the access-slit step. */
+  closureStepMm?: number;
+  /** Scales the whole lateral error (holes that would lose too much area are re-executed with less). */
+  eScale?: number;
+}
+
+export interface ExecRing {
+  pts: Ring;
+  /** Plan arc (mm) of every output point. */
+  arcs: Float64Array;
+  slits: Slit[];
+  flaps: Ring[];
+  events: ExecEvent[];
+  /** Executed loop start (the point at startArc) and the plan normal there (toward the waste). */
+  start: Vec2;
+  startNormal: Vec2;
+  perimeterMm: number;
+  /** Executed point at a plan arc (mm), without splice decorations. */
+  evalAt(a: number): Vec2;
+  /** Blade closures and restarts (corners, V bottoms, shoulders, chord ends, regrips) on this ring. */
+  snips: number;
+  restarts: number;
+}
+
+interface Splice {
+  u0: number;
+  u1: number;
+  pts: Vec2[];
+}
+
+interface OffEvent {
+  u0: number;
+  span: number;
+  /**
+   * 0 = linear jog relax (value = step), 1 = heading impulse (value = angle rad, rel = decay length mm), 2 = tapered
+   * restart tag (rises to v over rel mm at 25-50 deg, then converges back to the line by span mm at 12-35 deg).
+   */
+  type: 0 | 1 | 2;
+  v: number;
+  rel: number;
+}
+
+/**
+ * Share of full-closure joins whose restart sits off the old line (blind-judge F1: real kid cuts change direction at
+ * a join far more often than they step; a step at every join read as a staircase).
+ */
+const JOG_SHARE = 0.35;
+
+const BREAK_KINDS = (k: number): boolean => k === PK_MITRE || k === PK_FLAT || k === PK_V || k === PK_SHOULDER;
+
+/**
+ * Executes one plan ring: returns the cut ring (same orientation as the plan ring), its slits (overcuts,
+ * accidental snips, ticks) and flaps (folded-over lips), plus the events for meta and debug.
+ */
+export function executeRing(o: ExecOpts): ExecRing {
+  const plan = o.plan;
+  const R: PlanRing = plan.rings[o.ringIndex];
+  const p = o.p;
+  const mm = o.pxPerMm;
+  const n = R.pts.length;
+  const lastP = R.pts[n - 1], firstP = R.pts[0];
+  const P = Math.max(1e-6, R.arcMm[n - 1] + Math.hypot(firstP[0] - lastP[0], firstP[1] - lastP[1]) / mm);
+  const events: ExecEvent[] = [];
+  const slits: Slit[] = [];
+  const flaps: Ring[] = [];
+  if (n < 4) {
+    const pts = R.pts.map((q) => [q[0], q[1]] as Vec2);
+    return { pts, arcs: Float64Array.from(R.arcMm), slits, flaps, events, start: pts[0], startNormal: [0, 0], perimeterMm: P, evalAt: () => pts[0], snips: 0, restarts: 0 };
+  }
+  const hole = !!o.hole;
+  let closingRamp: { len: number; v: number } | null = null;
+  const smallPlan = plan.smallWork;
+  const lettering = Math.abs(plan.marginMm) < 0.5;
+  const designedSmall = plan.designed && lettering;
+  // small pieces (blind-judge F2): the low-frequency hand error (drift, regrip jumps, caution) scales with the piece
+  // like the gross band (size^.6), so a 20 mm kid square stays about its size instead of becoming a blob
+  const sizeK = clamp(Math.pow(Math.max(1, plan.sizeMm || 80) / 80, 0.6), 0.4, 1);
+  // hole radius (mm): every lateral term together stays within .3 of it, so a small hole is a crude opening, never
+  // a collapsed one (G11); the true inscribed diameter when the plan knows it
+  const holeRmm = hole ? (R.hole && R.hole.diameterMm > 0 ? 0.5 * R.hole.diameterMm : Math.sqrt(Math.abs(signedArea(R.pts)) / Math.PI) / mm) : Infinity;
+  const holeCap = hole ? Math.max(0.05, 0.3 * holeRmm) : Infinity;
+  // lettering: the glyph's stroke (2A / P of the subject) bounds every slit (G12: <= .5 x stroke)
+  let glyphStroke = Infinity;
+  if (lettering && plan.subject && plan.subject.length) {
+    let sa = 0, sp = 0;
+    for (const r of plan.subject) {
+      sa += signedArea(r);
+      for (let j = 0; j < r.length; j++) sp += Math.hypot(r[(j + 1) % r.length][0] - r[j][0], r[(j + 1) % r.length][1] - r[j][1]);
+    }
+    if (sp > 0 && sa > 0) glyphStroke = (2 * sa) / sp / mm;
+  }
+  const slitCap = (L: number): number => Math.min(L, 0.45 * glyphStroke);
+  // per-ring budgets of the discrete marks (F2: a small kid piece gets one tag and one chopped corner, not ten)
+  const smallPiece = (plan.sizeMm || 80) < 40;
+  let tagsLeft = smallPiece ? 1 : Math.max(1, Math.round(P / 50));
+  let chopsLeft = smallPiece ? 1 : Math.max(1, Math.round(P / 80));
+  const markLenCap = Math.max(0.3, Math.min(2.5, 0.1 * (plan.sizeMm || 80)));
+
+  // ---- start vertex and rotated arrays (u = arc from the loop start) ----
+  const aStartReq = mod(o.startArc ?? 0, P);
+  let s0 = 0;
+  {
+    let lo = 0, hi = n - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (R.arcMm[mid] <= aStartReq) lo = mid;
+      else hi = mid - 1;
+    }
+    s0 = lo;
+    if (lo + 1 < n && R.arcMm[lo + 1] - aStartReq < aStartReq - R.arcMm[lo]) s0 = lo + 1;
+    else if (lo === n - 1 && P - aStartReq < aStartReq - R.arcMm[lo]) s0 = 0;
+  }
+  const aS = R.arcMm[s0];
+  const X = new Float64Array(n), Y = new Float64Array(n), U = new Float64Array(n + 1), AA = new Float64Array(n);
+  const KIND = new Uint8Array(n), RAD = new Float64Array(n), AW = new Float64Array(n), FL = new Float64Array(n);
+  const ORIG = new Int32Array(n);
+  for (let k = 0; k < n; k++) {
+    const j = (k + s0) % n;
+    ORIG[k] = j;
+    X[k] = R.pts[j][0];
+    Y[k] = R.pts[j][1];
+    U[k] = k === 0 ? 0 : mod(R.arcMm[j] - aS, P);
+    AA[k] = R.arcMm[j];
+    KIND[k] = R.kind[j];
+    const rr = R.radiusMm[j];
+    RAD[k] = Number.isFinite(rr) && rr > 0 ? rr : Infinity;
+    AW[k] = clamp01(R.awkward[j]);
+    FL[k] = R.floorMm[j];
+  }
+  U[n] = P;
+  for (let k = 1; k < n; k++) if (U[k] < U[k - 1]) U[k] = U[k - 1];
+  const W = (k: number): number => ((k % n) + n) % n;
+  const absArc = (u: number): number => mod(u + aS, P);
+
+  // ---- geometry: normals (toward the waste), turning, tangent angle ----
+  const NX = new Float64Array(n), NY = new Float64Array(n), TURN = new Float64Array(n), ANG = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    const a = W(k - 1), c = W(k + 1);
+    const ax = X[k] - X[a], ay = Y[k] - Y[a], bx = X[c] - X[k], by = Y[c] - Y[k];
+    const la = Math.hypot(ax, ay) || 1, lb = Math.hypot(bx, by) || 1;
+    let tx = ax / la + bx / lb, ty = ay / la + by / lb;
+    const lt = Math.hypot(tx, ty);
+    if (lt < 1e-9) {
+      tx = bx / lb;
+      ty = by / lb;
+    } else {
+      tx /= lt;
+      ty /= lt;
+    }
+    NX[k] = ty;
+    NY[k] = -tx;
+    TURN[k] = Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+    ANG[k] = Math.atan2(ty, tx);
+  }
+  const isChord = (k: number): boolean => KIND[W(k)] === PK_CHORD;
+
+  // ---- widths along the normal (plan index), cached per query size ----
+  const widthMm = (k: number, side: 'paper' | 'waste', maxMm: number): number => {
+    const s = side === 'paper' ? -1 : 1;
+    return o.index.ray(X[k], Y[k], NX[k] * s, NY[k] * s, Math.max(0.05, maxMm) * mm, o.ringIndex, ORIG[k]) / mm;
+  };
+
+  // ---- damp spans (post-check) ----
+  const DK = new Float64Array(n).fill(1);
+  const damped: { u0: number; u1: number; k: number }[] = [];
+  if (o.damp)
+    for (const d of o.damp) {
+      const u0 = mod(d.a0 - aS, P);
+      const len = d.a1 - d.a0;
+      damped.push({ u0, u1: u0 + len, k: d.k });
+      for (let k = 0; k < n; k++) {
+        const uu = U[k] < u0 ? U[k] + P : U[k];
+        if (uu >= u0 && uu <= u0 + len) DK[k] = Math.min(DK[k], d.k);
+      }
+    }
+  const quietAt = (u: number): boolean => {
+    for (const d of damped) {
+      const uu = u < d.u0 ? u + P : u;
+      if (uu >= d.u0 && uu <= d.u1 && d.k < 1) return true;
+    }
+    return false;
+  };
+
+  // ---- per-vertex factors ----
+  const along = grainAlong(plan.anisotropy ?? 0);
+  const G_ = new Float64Array(n), FA_ = new Float64Array(n), STE = new Float64Array(n), SW = new Float64Array(n).fill(1);
+  const STROKE = new Float64Array(n).fill(Infinity);
+  const rMinEff = Math.max(1e-3, p.rMin);
+  for (let k = 0; k < n; k++) {
+    const A = hole ? Math.max(AW[k], 0.25) : AW[k];
+    AW[k] = A;
+    FA_[k] = (1 + p.kA * A) / (1 + 0.25 * p.kA);
+    G_[k] = grainFactor(ANG[k], plan.grainAngle, along);
+    // inside a hole the blade has to turn within the loop: chords show on holes up to twice the open-edge radius
+    // (faint facets on a 6 mm hole even at God-like, F6)
+    STE[k] = p.steer * smoothstep(0.7, 1.3, RAD[k] / (rMinEff * (hole ? 2 : 1)));
+  }
+  // small work (section 5.9): lettering-size pieces and narrow strokes cut on the line
+  const swGlobal = smallPlan ? Math.min(1, Math.max(0.05, plan.featureMm) / 3) : 1;
+  if (lettering && p.h > 0) {
+    // local stroke width (paper along the inward normal, up to 3.2 mm), every ~0.6 mm, interpolated
+    const stepK = Math.max(1, Math.round(0.6 / Math.max(0.05, P / n)));
+    const ks: number[] = [];
+    for (let k = 0; k < n; k += stepK) ks.push(k);
+    const ws = ks.map((k) => widthMm(k, 'paper', 3.2));
+    for (let i = 0; i < ks.length; i++) {
+      const ka = ks[i], kb = i + 1 < ks.length ? ks[i + 1] : n;
+      const wa = ws[i], wb = i + 1 < ks.length ? ws[i + 1] : ws[0];
+      for (let j = ka; j < kb && j < n; j++) STROKE[j] = lerp(wa, wb, (j - ka) / Math.max(1, kb - ka));
+    }
+    // at a stroke's end the paper along the normal is the stroke's LENGTH: the glyph's mean stroke (2A/P) bounds it
+    const gCap = 1.2 * glyphStroke;
+    for (let k = 0; k < n; k++) {
+      if (gCap < 3.2) STROKE[k] = Math.min(STROKE[k], gCap);
+      const narrow = STROKE[k] < 3;
+      SW[k] = narrow ? Math.min(swGlobal, Math.max(0.05, STROKE[k] / 3)) : swGlobal;
+      if (!narrow && !smallPlan) STROKE[k] = Infinity;
+    }
+  } else if (smallPlan) SW.fill(swGlobal);
+  const smallAt = (k: number): boolean => (smallPlan || STROKE[k] < 3) && lettering;
+  // the floor (section 5.9), measured from the REQUESTED offset: a negative margin's plan sits |m| inside the subject
+  // on purpose (R1: measured to the subject, the floor pushed every cut at m < 0 back out to ~.3 |m|)
+  const inward = p.inward * (designedSmall ? 0.5 : 1);
+  const mNeg = Math.min(0, plan.marginMm);
+  const floorLim = (fl: number): number => -(Math.max(0, fl - mNeg) + inward);
+  /**
+   * The caps on the TOTAL lateral offset (mm, + toward the waste) at a point between vertices k and k1 (R2: drift,
+   * wobble, caution, gross, jogs, heading impulses and the join polyline together): the floor with its soft squash,
+   * the small-work soft cap at .35 x the stroke on both sides, and a hole's radius cap.
+   */
+  const strokeAt = (k: number, k1: number, t: number): number => (Number.isFinite(STROKE[k]) && Number.isFinite(STROKE[k1]) ? lerp(STROKE[k], STROKE[k1], t) : Math.min(STROKE[k], STROKE[k1]));
+  const capTotal = (lat: number, k: number, k1: number, t: number, base = Infinity): number => {
+    let e = lat;
+    // (a facet chord's own sagitta may sit below the floor: on a circle cut on the line the chords run inside it)
+    const lim = Math.min(floorLim(lerp(FL[k], FL[k1], t)), base);
+    if (e < lim) e = lim + (e - lim) * 0.3;
+    const sk = strokeAt(k, k1, t);
+    if (sk < 1e6) {
+      // into the paper: .35 x the stroke; into the waste: what is left of .38 x the stroke past the plan's own slack
+      const fl = lerp(FL[k], FL[k1], t);
+      const cap = e < 0 ? Math.max(0.01, 0.35 * sk) : Math.max(0.03, 0.38 * sk - Math.max(0, fl));
+      e = cap * Math.tanh(e / cap);
+    }
+    if (hole) e = holeCap * Math.tanh(e / holeCap);
+    return e;
+  };
+
+  /** Event size cap: <= 0.8 x the local half width of the paper (0.4 x the stroke), section 5.9. */
+  const evCap = (k: number, sizeMm: number): number => {
+    if (!(sizeMm > 0)) return 0;
+    const w = widthMm(W(k), 'paper', Math.min(40, (sizeMm / 0.4) + 0.3));
+    return Math.max(0, Math.min(sizeMm, 0.4 * w, 0.45 * Math.max(0, w - 0.25)));
+  };
+  const wasteCap = (k: number, sizeMm: number): number => {
+    if (!(sizeMm > 0)) return 0;
+    const w = widthMm(W(k), 'waste', Math.min(40, sizeMm / 0.45 + 0.2));
+    return Math.max(0, Math.min(sizeMm, 0.45 * (w - 0.1)));
+  };
+
+  // ---- vertex lookup by arc ----
+  const vAt = (u: number): number => {
+    let lo = 0, hi = n - 1;
+    const uu = mod(u, P);
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (U[mid] <= uu) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  const nearestV = (u: number): number => {
+    const k = vAt(u);
+    const uu = mod(u, P);
+    return uu - U[k] <= U[k + 1] - uu ? k : W(k + 1);
+  };
+
+  // ---- forced breaks: corners, V bottoms, shoulders, chord ends, the loop start ----
+  const BRK = new Uint8Array(n + 1);
+  BRK[0] = 1;
+  BRK[n] = 1;
+  for (let k = 0; k < n; k++) {
+    if (BREAK_KINDS(KIND[k])) BRK[k] = 1;
+    if (isChord(k) !== isChord(k - 1) || isChord(k) !== isChord(k + 1)) BRK[k] = 1;
+  }
+  const UNST = new Uint8Array(n + 1); // vertex k starts an unsteered (kink) facet
+
+  // ---- facets from the turn budget (section 5.3) ----
+  const facetSpread = hole ? 0.4 : 0.25;
+  // holes: facets <= P / 5 (>= 5 per hole), lengths .45-1 x that so the facet-length CV stays >= .2
+  const lMaxHole = hole ? Math.max(p.lTight * 0.5, P / 5) : Infinity;
+  let FS: number[] = [];
+  const buildFacets = (): void => {
+    FS = [0];
+    const sF = hash32(o.seed, S_FAC);
+    let cur = 0;
+    while (cur < n) {
+      let nb = cur + 1;
+      while (nb < n && !BRK[nb]) nb++;
+      // walk from cur to the next break nb
+      let c = cur;
+      while (c < nb) {
+        const cell = Math.floor(AA[c] * 4);
+        const f1 = 1 + facetSpread * (2 * hashU01(sF, 2 * cell) - 1);
+        const f2 = 1 + facetSpread * (2 * hashU01(sF, 2 * cell + 1) - 1);
+        const thF = p.thetaTurn * f1;
+        const lMax = lMaxHole * (0.45 + 0.55 * hashU01(sF, 7 * cell + 3));
+        const lMin = p.lTight * f2;
+        let acc = 0;
+        let k = c;
+        if (UNST[c]) {
+          // kink facets run to the next break
+          k = nb;
+        } else {
+          while (k + 1 <= nb) {
+            const len = U[k + 1] - U[c];
+            if (len > lMax && k > c) break;
+            if (k > c) acc += Math.abs(TURN[k]);
+            k++;
+            if (acc >= thF && len >= lMin) break;
+          }
+          // no sliver before the break
+          if (k < nb && U[nb] - U[k] < 0.5 * lMin) k = nb;
+        }
+        FS.push(k);
+        c = k;
+      }
+      cur = nb;
+    }
+  };
+
+  // ---- regrips (section 5.1): every G U(.7, 1.3), snapped ----
+  const regripsU: number[] = [];
+  const regripK: number[] = [];
+  const kinkU: number[] = [];
+  const kinkBend: { k: number; d: number }[] = [];
+  const straightKinks: { u: number; phi: number }[] = [];
+  {
+    const sR = hash32(o.seed, S_RG);
+    const kid = p.steer < 0.5;
+    if (kid) buildFacets();
+    const facetEnds = kid ? FS.slice() : [];
+    let target = p.G * (0.7 + 0.6 * hashU01(sR, 0));
+    let guard = 0;
+    while (target < P - 0.3 * p.G && guard++ < 10000) {
+      const win = 0.15 * p.G;
+      let pick = -1;
+      if (kid) {
+        let bd = Infinity;
+        for (const fe of facetEnds) {
+          const d = Math.abs(U[fe] - target);
+          if (fe > 0 && fe < n && d <= win && d < bd) {
+            bd = d;
+            pick = fe;
+          }
+        }
+      }
+      if (pick < 0) {
+        let br = -1;
+        for (let k = vAt(target - win); U[k] <= target + win && k < n; k++) {
+          if (k <= 0 || BREAK_KINDS(KIND[k]) || isChord(k)) continue;
+          if (RAD[k] > br) {
+            br = RAD[k];
+            pick = k;
+          }
+        }
+        if (pick < 0) pick = Math.min(n - 1, Math.max(1, nearestV(target)));
+      }
+      regripsU.push(U[pick]);
+      regripK.push(pick);
+      const cell = Math.floor(AA[pick] * 4);
+      if (!kid && p.kinkSigma > 0) {
+        const th = Math.abs(gaussH(hash32(o.seed, S_KINK), cell)) * p.kinkSigma;
+        if (RAD[pick] < 100) {
+          // a local unsteered kink on curves: two straight chords meeting at the regrip, the joint bent off the
+          // curve by th (the re-aimed blade's heading error). Chords of >= 2.2 mm (a measurable joint needs 2 mm of
+          // straight on both sides); the regrip point moves off the line by th l / 2 (about .2 mm at Master).
+          const sagMax = 0.3;
+          const l = clamp(Math.max(2.2, p.lTight), p.lTight, Math.min(0.4 * p.G, Math.sqrt(8 * RAD[pick] * sagMax)));
+          const ka = vAt(U[pick] - l), kb = nearestV(U[pick] + l);
+          if (ka > 0 && kb > pick && kb < n && !BRK[ka] && !BRK[kb]) {
+            BRK[ka] = 1;
+            BRK[pick] = 1;
+            BRK[kb] = 1;
+            UNST[ka] = 1;
+            UNST[pick] = 1;
+            kinkU.push(U[pick]);
+            kinkBend.push({ k: pick, d: ((th * l) / 2) * (hashU01(hash32(o.seed, S_KINK ^ 0x77), cell) < 0.5 ? 1 : -1) });
+          }
+        } else straightKinks.push({ u: U[pick], phi: gaussH(hash32(o.seed, S_KINK ^ 0x55), cell) * (p.kinkSigma / 4) });
+      } else if (kid) BRK[pick] = 1;
+      target = U[pick] + p.G * (0.7 + 0.6 * hashU01(sR, cell + 1));
+    }
+    buildFacets();
+  }
+  const nf = FS.length - 1;
+
+  // ---- lateral error per vertex (section 5.2) ----
+  const E = new Float64Array(n);
+  {
+    const lam = 1.5 + 3.5 * hashU01(o.seed, 0x77);
+    const ls = lateralSeries({
+      lengthMm: P,
+      seed: o.seed,
+      sigmaE: p.sigmaE * sizeK,
+      ell: p.ell,
+      sigmaW: p.sigmaW,
+      lambdaW: lam,
+      sigmaR: p.sigmaR * sizeK,
+      meanGapMm: p.G,
+      regrips: regripsU,
+      closed: true,
+      startArcMm: aS,
+    });
+    const gross = (o.gross ?? []).map((g) => ({ ...g, u: mod(g.a - aS, P) }));
+    // a hole cut by hand is never a perfect circle: a slight oval (axis ratio 2-4 %), hand-made, so x h (F6)
+    const ovalAmp = hole && p.h > 0 ? (0.01 + 0.01 * hashU01(o.seed, 0x0a1)) * holeRmm * p.h : 0;
+    const ovalPh = 2 * Math.PI * hashU01(o.seed, 0x0a2);
+    for (let k = 0; k < n; k++) {
+      const f = U[k] / ls.step;
+      const i = Math.min(ls.n - 1, Math.floor(f));
+      const t = f - i;
+      const xv = lerp(ls.x[i], ls.x[i + 1], t);
+      const wv = lerp(ls.w[i], ls.w[i + 1], t);
+      let e = FA_[k] * G_[k] * SW[k] * (xv + wv) + p.cA * sizeK * AW[k];
+      if (ovalAmp) e += ovalAmp * Math.cos((4 * Math.PI * U[k]) / P + ovalPh);
+      for (const g of gross) {
+        if (g.type === 'lurch') continue;
+        let du = U[k] - (g.u - g.lenMm / 2);
+        if (du < 0) du += P;
+        if (du > P - 1e-9) du -= P;
+        if (du >= 0 && du <= g.lenMm) e += (g.type === 'out' ? 1 : -1) * g.ampMm * 0.5 * (1 - Math.cos((2 * Math.PI * du) / g.lenMm));
+      }
+      E[k] = e * DK[k] * (o.eScale ?? 1);
+    }
+    // caps (section 5.9)
+    for (let k = 0; k < n; k++) {
+      let e = E[k];
+      const lim = floorLim(FL[k]);
+      if (e < lim) e = lim + (e - lim) * 0.3;
+      if (smallAt(k) && Number.isFinite(STROKE[k])) {
+        const cap = Math.max(0.01, 0.35 * STROKE[k]);
+        e = cap * Math.tanh(e / cap);
+      }
+      if (e > 0.02) {
+        const ww = widthMm(k, 'waste', e / 0.45 + 0.1);
+        e = Math.min(e, Math.max(0, 0.45 * (ww - 0.1)));
+      } else if (e < -0.02) {
+        const wp = widthMm(k, 'paper', -e / 0.45 + 0.25);
+        e = Math.max(e, -Math.max(0, 0.45 * (wp - 0.25)));
+      }
+      E[k] = e;
+    }
+    // regrip kinks: the joint off the line (capped like any event)
+    for (const kb of kinkBend) {
+      const d = kb.d > 0 ? Math.min(kb.d, wasteCap(kb.k, kb.d)) : -evCap(kb.k, -kb.d);
+      E[kb.k] += d * DK[kb.k];
+    }
+  }
+
+  // ---- facet endpoints, chords, bows ----
+  const SX = new Float64Array(n), SY = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    SX[k] = X[k] + NX[k] * E[k] * mm;
+    SY[k] = Y[k] + NY[k] * E[k] * mm;
+  }
+  const FU0 = new Float64Array(nf), FU1 = new Float64Array(nf);
+  const E0x = new Float64Array(nf), E0y = new Float64Array(nf), E1x = new Float64Array(nf), E1y = new Float64Array(nf);
+  const NCx = new Float64Array(nf), NCy = new Float64Array(nf), SAG = new Float64Array(nf), FUN = new Uint8Array(nf);
+  {
+    const sB = hash32(o.seed, S_BOW);
+    for (let f = 0; f < nf; f++) {
+      const ka = FS[f], kb = FS[f + 1];
+      FU0[f] = U[ka];
+      FU1[f] = U[kb];
+      const a = W(ka), b = W(kb);
+      E0x[f] = SX[a];
+      E0y[f] = SY[a];
+      E1x[f] = SX[b];
+      E1y[f] = SY[b];
+      const cx = E1x[f] - E0x[f], cy = E1y[f] - E0y[f];
+      const cl = Math.hypot(cx, cy) || 1;
+      NCx[f] = cy / cl;
+      NCy[f] = -cx / cl;
+      FUN[f] = UNST[ka] || isChord(ka + 1) ? 1 : 0;
+      SAG[f] = FUN[f] || isChord(ka + 1) ? 0 : p.bow * (0.6 + 0.8 * hashU01(sB, Math.floor(AA[a] * 4))) * (cl / mm);
+    }
+  }
+  const facetOf = (u: number): number => {
+    let lo = 0, hi = nf - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (FU0[mid] <= u) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+
+  // ---- post-facet offsets: jogs, heading errors at joins, straight-run regrip kinks ----
+  const OFF: OffEvent[] = [];
+  const extraSamples: number[] = [];
+  const addOff = (ev: OffEvent): void => {
+    OFF.push(ev);
+    if (ev.u0 + ev.span > P) OFF.push({ ...ev, u0: ev.u0 - P });
+  };
+  /**
+   * A restart offset (blind-judge F1): never a right-angle step with a parallel continuation. The restarted snip
+   * leaves the line at 25-50 deg up to `step` mm, then converges back over 1.5-6 mm at 12-35 deg: a tapered tag
+   * (toward the waste) or a shallow V (into the paper).
+   */
+  const addJog = (u: number, step: number, rng: Rng): void => {
+    const a = Math.abs(step);
+    const rise = a / Math.tan(rng.range(25, 50) * DEG);
+    const conv = clamp(a / Math.tan(rng.range(12, 35) * DEG), 1.5, 6);
+    addOff({ u0: u, span: rise + conv, type: 2, v: step, rel: rise });
+    extraSamples.push(u, u + rise);
+  };
+  for (const sk of straightKinks) if (sk.phi !== 0 && !quietAt(sk.u)) addOff({ u0: sk.u, span: 5 * Math.max(0.5, 0.5 * p.ell), type: 1, v: sk.phi, rel: Math.max(0.5, 0.5 * p.ell) });
+  const JZu: number[] = [], JZ: number[] = [];
+  /** The join polyline (piecewise linear between the joins' offsets, cyclic). */
+  const zAt = (u: number): number => {
+    const m = JZ.length;
+    if (!m) return 0;
+    let lo = 0, hi = m - 1;
+    if (u < JZu[0]) lo = m - 1;
+    else {
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (JZu[mid] <= u) lo = mid;
+        else hi = mid - 1;
+      }
+    }
+    const a = JZu[lo], b = lo + 1 < m ? JZu[lo + 1] : JZu[0] + P;
+    const uu = u < a ? u + P : u;
+    const t = b > a ? (uu - a) / (b - a) : 0;
+    return lerp(JZ[lo], JZ[(lo + 1) % m], t);
+  };
+  const offAt = (u: number): number => {
+    let v = 0;
+    for (const ev of OFF) {
+      const d = u - ev.u0;
+      if (d < 0 || d > ev.span) continue;
+      v += ev.type === 0 ? ev.v * (1 - d / ev.span) : ev.type === 2 ? (d < ev.rel ? (ev.v * d) / ev.rel : ev.v * (1 - (d - ev.rel) / Math.max(1e-6, ev.span - ev.rel))) : ev.v * d * Math.exp(-d / ev.rel);
+    }
+    return v;
+  };
+
+  // ---- evaluation along the arc ----
+  const evalU = (u0: number, withOff = true): Vec2 => {
+    const u = u0 >= P ? u0 - P : u0 < 0 ? u0 + P : u0;
+    const k = vAt(u);
+    const k1 = W(k + 1);
+    const du = U[k + 1] - U[k];
+    const t = du > 1e-12 ? clamp01((u - U[k]) / du) : 0;
+    const px = lerp(X[k], X[k1], t), py = lerp(Y[k], Y[k1], t);
+    let nx = lerp(NX[k], NX[k1], t), ny = lerp(NY[k], NY[k1], t);
+    const nl = Math.hypot(nx, ny) || 1;
+    nx /= nl;
+    ny /= nl;
+    const e = lerp(E[k], E[k1], t);
+    const sx = px + nx * e * mm, sy = py + ny * e * mm;
+    const f = facetOf(u);
+    const span = FU1[f] - FU0[f];
+    const tf = span > 1e-12 ? clamp01((u - FU0[f]) / span) : 0;
+    const bw = 4 * tf * (1 - tf) * SAG[f] * mm;
+    const cx = lerp(E0x[f], E1x[f], tf) + NCx[f] * bw, cy = lerp(E0y[f], E1y[f], tf) + NCy[f] * bw;
+    const st = DK[k] < 0.01 || DK[k1] < 0.01 ? 1 : FUN[f] ? 0 : lerp(STE[k], STE[k1], t);
+    let ox = cx + (sx - cx) * st, oy = cy + (sy - cy) * st;
+    let latBase = ((ox - px) * nx + (oy - py) * ny) / mm;
+    if (withOff && (OFF.length || JZ.length)) {
+      // a damped span (post-check) damps the offsets too (R3)
+      const dk = Math.min(1, lerp(DK[k], DK[k1], t));
+      const sc = (o.eScale ?? 1) * dk;
+      const z = zAt(u) * sc;
+      const off = (offAt(u) * sc + z) * mm;
+      ox += nx * off;
+      oy += ny * off;
+      // the straight snips' own heading error (the join polyline, already capped per join) is part of the facet:
+      // only the jogs, impulses and drift are held at the floor
+      if (z < 0) latBase += z;
+    }
+    // every term together through the floor, small-work and hole caps (section 5.9, R2)
+    const lat = ((ox - px) * nx + (oy - py) * ny) / mm;
+    const lc = capTotal(lat, k, k1, t, latBase);
+    if (lc !== lat) {
+      ox += nx * (lc - lat) * mm;
+      oy += ny * (lc - lat) * mm;
+    }
+    return [ox, oy];
+  };
+  const normalAt = (u: number): Vec2 => {
+    const k = vAt(u);
+    const k1 = W(k + 1);
+    const du = U[k + 1] - U[k];
+    const t = du > 1e-12 ? clamp01((mod(u, P) - U[k]) / du) : 0;
+    const nx = lerp(NX[k], NX[k1], t), ny = lerp(NY[k], NY[k1], t);
+    const l = Math.hypot(nx, ny) || 1;
+    return [nx / l, ny / l];
+  };
+  const dirAt = (u: number, back: number): Vec2 => {
+    const a = evalU(u - back, false), b = evalU(u, false);
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  };
+
+  // ---- splices (local replacements of the executed line) ----
+  const splices: Splice[] = [];
+  const addSplice = (u0: number, u1: number, pts: Vec2[]): boolean => {
+    if (!(u1 > u0) || u1 - u0 > 0.45 * P) return false;
+    for (const s of splices) {
+      // cyclic overlap test
+      for (const sh of [-P, 0, P]) if (u0 < s.u1 + sh && u1 > s.u0 + sh) return false;
+    }
+    splices.push({ u0, u1, pts });
+    return true;
+  };
+  const ev = (kind: string, u: number, q?: Vec2): void => {
+    const pt = q ?? evalU(u);
+    events.push({ kind, a: absArc(u), x: pt[0], y: pt[1] });
+  };
+  // regrip kinks on curves (trace, not mistakes)
+  for (const u of kinkU) ev('kink', u);
+  const runBack = (k: number): number => {
+    let j = k - 1;
+    while (j > 0 && !BRK[j]) j--;
+    return U[k] - U[Math.max(0, j)];
+  };
+  const runFwd = (k: number): number => {
+    let j = k + 1;
+    while (j < n && !BRK[j]) j++;
+    return U[Math.min(n, j)] - U[k];
+  };
+  const slitLine = (from: Vec2, dir: Vec2, lenMm: number, widthMm: number, rng: Rng): Slit => {
+    const len = lenMm * mm;
+    const bend = rng.range(-0.08, 0.08);
+    const nx = dir[1], ny = -dir[0];
+    const pts: Vec2[] = [];
+    for (let i = 0; i <= 4; i++) {
+      const t = i / 4;
+      const off = bend * len * t * t;
+      pts.push([from[0] + dir[0] * len * t + nx * off, from[1] + dir[1] * len * t + ny * off]);
+    }
+    return { points: pts, widthPx: widthMm * mm * rng.range(0.8, 1.2) };
+  };
+  const hairline = lerp(0.12, 0.06, p.r);
+
+  // ---- corners, V notches, shoulders (section 5.4) ----
+  const restarts: number[] = [];
+  for (let k = 0; k < n; k++) if (BREAK_KINDS(KIND[k]) || (BRK[k] && k > 0 && (isChord(k) !== isChord(k - 1) || isChord(k) !== isChord(k + 1)))) restarts.push(k);
+  const isRestart = new Uint8Array(n + 1);
+  for (const k of restarts) isRestart[k] = 1;
+  for (const k of regripK) isRestart[k] = 1;
+  const joins: number[] = [0];
+  {
+    const sS = hash32(o.seed, S_SNIP);
+    let cur = 0;
+    let guard = 0;
+    while (cur < n && guard++ < 100000) {
+      const cell = Math.floor(AA[cur] * 4);
+      let L = p.L50 * (1 + p.spread * (2 * hashU01(sS, cell) - 1));
+      // a hole loop is cut in >= 6 short snips: the blade re-enters a small loop (F6: visible joins even at Master)
+      if (hole) L = Math.min(L, (P / 6) * (0.8 + 0.4 * hashU01(sS, cell + 7)));
+      let k = cur + 1;
+      while (k < n && U[k] - U[cur] < L && !isRestart[k]) k++;
+      if (k < n && !isRestart[k]) {
+        // snap to a restart a little ahead (no sliver of a snip before it)
+        let j = k;
+        while (j < n && U[j] - U[cur] < 1.3 * L && !isRestart[j]) j++;
+        if (j < n && isRestart[j]) k = j;
+      }
+      if (k >= n) break;
+      joins.push(k);
+      cur = k;
+    }
+  }
+  // Facet-joint turn errors (section 5.3): each snip runs straight at its own small heading error, so the line is a
+  // polyline through offsets z_j at the joins and a joint turns by about N(0, joinSigma): z ~ joinSigma L / sqrt 6,
+  // less where the hand steers back (x (1 - steer)). Corners and V bottoms keep their own angle error.
+  if (joins.length >= 3 && p.joinSigma > 0) {
+    const sZ = hash32(o.seed, S_JOIN ^ 0x99);
+    // (a kid-level rule "only the joins at facet ends turn" was tried for F5 and dropped: the turn-budget facets are
+    // drawn as sagging arcs, so a 40 mm disc read as 4 facets instead of 8-13; the joins stay the facets)
+    // holes: the joins of a small loop show even at Master (F6), so less of the turn error is steered away
+    const holeJ = hole ? (p.ladder >= 0.5 ? 2 : 1) : 1;
+    for (let j = 0; j < joins.length; j++) {
+      const k = joins[j];
+      const uPrev = j > 0 ? U[joins[j - 1]] : U[joins[joins.length - 1]] - P;
+      const uNext = j + 1 < joins.length ? U[joins[j + 1]] : P;
+      const L = (uNext - uPrev) / 2;
+      const steerK = hole ? Math.max(0.7, 1 - STE[k]) : 1 - STE[k];
+      let z = BREAK_KINDS(KIND[k]) || quietAt(U[k]) ? 0 : gaussH(sZ, Math.floor(AA[k] * 4)) * ((p.joinSigma * holeJ * p.rf * L) / Math.sqrt(6)) * steerK * DK[k];
+      z = z > 0 ? Math.min(evCap(k, z), wasteCap(k, z)) : -evCap(k, -z);
+      JZu.push(U[k]);
+      JZ.push(z);
+    }
+  }
+  for (const k of restarts) {
+    const kind = KIND[k];
+    const u = U[k];
+    if (quietAt(u) || p.h <= 0) continue;
+    const cell = Math.floor(AA[k] * 4);
+    if (kind === PK_MITRE || kind === PK_FLAT) {
+      const rng = site(o.seed, S_CORNER, cell);
+      const back = Math.min(runBack(k), runFwd(k));
+      const C = evalU(u);
+      const dIn = dirAt(u, Math.max(0.05, Math.min(1, 0.3 * runBack(k))));
+      const dOut = (() => {
+        const b = evalU(u + Math.max(0.05, Math.min(1, 0.3 * runFwd(k))), false);
+        const l = Math.hypot(b[0] - C[0], b[1] - C[1]) || 1;
+        return [(b[0] - C[0]) / l, (b[1] - C[1]) / l] as Vec2;
+      })();
+      // corner angle error on the second run (section 5.4)
+      const phi = rng.gauss() * p.joinSigma * 1.5;
+      if (phi !== 0) addOff({ u0: u, span: 5 * p.rhoS, type: 1, v: phi, rel: p.rhoS });
+      const turn = Math.acos(clamp(dIn[0] * dOut[0] + dIn[1] * dOut[1], -1, 1));
+      const alpha = Math.PI - turn; // interior angle at the tip
+      const roll = rng.float();
+      const aniso = (plan.anisotropy ?? 0) >= 0.8 ? 0.6 + 0.6 * G_[k] : 1;
+      const pChop = p.chop, pRound = p.round, pTag = p.tornTag * aniso;
+      if (roll < pChop && alpha > 0.15 && chopsLeft > 0) {
+        chopsLeft--;
+        const c = evCap(k, rng.range(p.chopChord[0], p.chopChord[1]));
+        const delta = Math.min(rng.range(p.chopAsym[0], p.chopAsym[1]), 0.45 * turn) * (rng.chance(0.5) ? 1 : -1);
+        const sa = Math.sin(alpha);
+        const ba = turn / 2 + delta, bb = turn / 2 - delta;
+        let da = (c * Math.sin(bb)) / Math.max(0.05, sa), db = (c * Math.sin(ba)) / Math.max(0.05, sa);
+        const kk = Math.min(1, (0.45 * back) / Math.max(da, db, 1e-6));
+        da *= kk;
+        db *= kk;
+        if (da > 0.05 && db > 0.05 && addSplice(u - da, u + db, [])) ev('chop', u, C);
+      } else if (roll < pChop + pRound && turn > 0.2) {
+        const Rr = 0.5 * p.rMin * rng.range(0.8, 1.2);
+        let tl = Rr * Math.tan(turn / 2);
+        tl = Math.min(tl, 0.4 * back);
+        if (tl > 0.05) {
+          const Qa = evalU(u - tl), Qb = evalU(u + tl);
+          const nseg = rng.chance(0.5) ? 2 : 3;
+          // the arc tangent to both runs, as 2-3 straight facets with uneven joints
+          const mx = (Qa[0] + Qb[0]) / 2, my = (Qa[1] + Qb[1]) / 2;
+          const inner: Vec2[] = [];
+          for (let i = 1; i < nseg; i++) {
+            const t = i / nseg + rng.range(-0.08, 0.08);
+            // quadratic Bezier through the corner as control: tangent to both runs
+            const w0 = (1 - t) * (1 - t), w1 = 2 * t * (1 - t), w2 = t * t;
+            const x = w0 * Qa[0] + w1 * C[0] + w2 * Qb[0], y = w0 * Qa[1] + w1 * C[1] + w2 * Qb[1];
+            inner.push([x + (mx - x) * 0.02, y + (my - y) * 0.02]);
+          }
+          if (addSplice(u - tl, u + tl, inner)) ev('round', u, C);
+        }
+      } else if (roll < pChop + pRound + pTag && tagsLeft > 0) {
+        tagsLeft--;
+        const gap = rng.range(0.1, 0.6), tag = Math.min(evCap(k, rng.range(0.2, 0.8)), markLenCap);
+        const g = Math.min(gap, 0.4 * back);
+        const nC = normalAt(u);
+        const T: Vec2 = [C[0] + (dIn[0] * 0.55 + nC[0] * 0.45) * tag * mm, C[1] + (dIn[1] * 0.55 + nC[1] * 0.45) * tag * mm];
+        const mid: Vec2 = [(C[0] + T[0]) / 2 + rng.range(-0.08, 0.08) * mm, (C[1] + T[1]) / 2 + rng.range(-0.08, 0.08) * mm];
+        if (tag > 0.05 && addSplice(u - 0.02, u + g, [mid, T])) ev('tornTag', u, C);
+      }
+    } else if (kind === PK_V) {
+      const rng = site(o.seed, S_V, cell);
+      const Vp = evalU(u);
+      const back = Math.min(runBack(k), runFwd(k));
+      if (rng.chance(p.undershootP)) {
+        const d = Math.min(rng.range(0.3, 1) * p.undershootMax, 0.45 * back);
+        if (d > 0.05) {
+          const da = d, db = d * rng.range(0.8, 1.2);
+          const inner: Vec2[] = [];
+          if (!rng.chance(0.6)) {
+            // torn: the waste wedge was torn off, leaving a ragged tag toward the bottom
+            const Qa = evalU(u - da), Qb = evalU(u + db);
+            for (let i = 1; i <= 3; i++) {
+              const t = i / 4;
+              const x = lerp(Qa[0], Qb[0], t), y = lerp(Qa[1], Qb[1], t);
+              const pull = Math.sin(Math.PI * t) * rng.range(0.15, 0.4);
+              inner.push([x + (Vp[0] - x) * pull + rng.range(-0.06, 0.06) * mm, y + (Vp[1] - y) * pull + rng.range(-0.06, 0.06) * mm]);
+            }
+          }
+          if (addSplice(u - da, u + db, inner)) ev('undershoot', u, Vp);
+        }
+      } else if (rng.chance(p.overcut)) {
+        const mean = p.overcutMean;
+        let L = mean * (0.5 + 0.5 * -Math.log(Math.max(1e-6, 1 - rng.float())));
+        L = slitCap(evCap(k, Math.min(p.overcutMax, L)));
+        if (L > 0.05) {
+          const first = rng.chance(0.6);
+          const d = first ? dirAt(u, Math.max(0.05, Math.min(1, 0.3 * runBack(k)))) : (() => {
+            const b = evalU(u + Math.max(0.05, Math.min(1, 0.3 * runFwd(k))), false);
+            const l = Math.hypot(b[0] - Vp[0], b[1] - Vp[1]) || 1;
+            return [-(b[0] - Vp[0]) / l, -(b[1] - Vp[1]) / l] as Vec2;
+          })();
+          slits.push(slitLine(Vp, d, L, hairline, rng));
+          ev('overcut', u, Vp);
+        }
+      }
+    } else if (kind === PK_SHOULDER) {
+      const rng = site(o.seed, S_SH, cell);
+      if (rng.chance(p.refineJog)) {
+        const step = evCap(k, rng.range(0.2, 1) * (1 - p.r) * p.rf) * (rng.chance(0.6) ? 1 : -1);
+        if (Math.abs(step) > 0.01) {
+          addJog(u, step, rng);
+          ev('refineJog', u);
+        }
+      }
+      if (rng.chance(p.hangnail) && tagsLeft > 0 && hangnailAt(u, k, rng)) tagsLeft--;
+    }
+  }
+
+  // ---- snips and joins (section 5.3) ----
+  function hangnailAt(u: number, k: number, rng: Rng): boolean {
+    const dIn = dirAt(u, 0.6);
+    const nO = normalAt(u);
+    const len = Math.min(evCap(k, rng.range(p.hangLen[0], p.hangLen[1])), markLenCap);
+    const wd = Math.min(len, rng.range(p.hangWidth[0], p.hangWidth[1]));
+    if (len < 0.05) return false;
+    const back = len * rng.range(0.45, 0.85);
+    const B0 = evalU(u - back);
+    const ang = rng.range(0.15, 0.6);
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const tip: Vec2 = [B0[0] + (dIn[0] * ca + nO[0] * sa) * len * mm, B0[1] + (dIn[1] * ca + nO[1] * sa) * len * mm];
+    const root: Vec2 = [B0[0] - nO[0] * wd * mm, B0[1] - nO[1] * wd * mm];
+    if (addSplice(u - back, u + wd * rng.range(0.5, 1.5), [tip, root])) {
+      ev('hangnail', u, tip);
+      return true;
+    }
+    return false;
+  }
+  const snips = joins.length;
+
+  const fullC = Math.min(1, p.fullClosure + (hole ? 0.2 * p.h : 0));
+  let chewLen = 0;
+  const sCZ = hash32(o.seed, 0xc4e3);
+  /** Chew zones: about half of the 60 mm arc cells hold one 12 mm stretch where the blunt blade chews (F4). */
+  const chewZone = (u: number): boolean => {
+    const a = absArc(u);
+    const c = Math.floor(a / 60);
+    if (hashU01(sCZ, 2 * c) > 0.55) return false;
+    const ctr = (c + 0.15 + 0.7 * hashU01(sCZ, 2 * c + 1)) * 60;
+    return Math.abs(a - ctr) < 6;
+  };
+  for (const k of joins) {
+    const u = U[k];
+    if (quietAt(u) || p.h <= 0) continue;
+    const kind = KIND[k];
+    if (kind === PK_MITRE || kind === PK_FLAT || kind === PK_V || kind === PK_SHOULDER) continue;
+    const cell = Math.floor(AA[k] * 4);
+    const rng = site(o.seed, S_JOIN, cell);
+    if (k === 0 && o.closureStepMm !== undefined) continue; // the loop closure of a hole: holes.ts decides
+    if (!rng.chance(fullC)) continue;
+    // the blade closed to the tip: about a third of the restarts sit off the old line (a tapered tag or a shallow
+    // V); the others are a pure change of heading (the join polyline)
+    if (rng.chance(JOG_SHARE)) {
+      let step = rng.range(p.jogLo, p.jogHi) * (rng.chance(0.6) ? 1 : -1);
+      step = step > 0 ? Math.min(evCap(k, step), wasteCap(k, step), markLenCap) : -Math.min(evCap(k, -step), markLenCap);
+      if (Math.abs(step) > 0.005) {
+        addJog(u, step, rng);
+        ev('jog', u);
+      }
+    }
+    const aniso = (plan.anisotropy ?? 0) >= 0.8 ? 0.6 + 0.6 * G_[k] : 1;
+    const roll = rng.float();
+    // chews cluster where the blunt blade struggles (1-2 zones per 60 mm cell, F4); a zone takes most of them
+    const inChew = chewZone(u);
+    const pChew = inChew ? Math.min(0.85, 3 * p.chew) : 0;
+    if (roll < p.hangnail * aniso) {
+      if (tagsLeft > 0 && hangnailAt(u, k, rng)) tagsLeft--;
+    } else if (roll < p.hangnail * aniso + p.notch) {
+      const d = Math.min(evCap(k, rng.range(0.2, 0.8)), markLenCap);
+      if (d > 0.05) {
+        const J = evalU(u);
+        const dIn = dirAt(u, 0.6);
+        const nO = normalAt(u);
+        const q: Vec2 = [J[0] - nO[0] * d * mm + dIn[0] * d * mm * rng.range(-0.3, 0.3), J[1] - nO[1] * d * mm + dIn[1] * d * mm * rng.range(-0.3, 0.3)];
+        if (addSplice(u - d * rng.range(0.3, 0.7), u + d * rng.range(0.4, 0.9), [q])) ev('notch', u, q);
+      }
+    } else if (roll < p.hangnail * aniso + p.notch + pChew && chewLen < 0.1 * P) {
+      // a chewed snip end: shallow (<= .25 mm), irregular, sawtooth-ish with rounded bottoms (F4), never a row of
+      // identical flat-bottomed squares
+      const depth = evCap(k, rng.range(0.08, 0.2) * (0.7 + 0.6 * Math.min(1, p.dull))), len = rng.range(0.5, 2);
+      if (depth > 0.03) {
+        const nO = normalAt(u);
+        const inner: Vec2[] = [];
+        const m = rng.chance(0.5) ? 3 : 4;
+        for (let i = 1; i <= m; i++) {
+          const t = clamp01(i / (m + 1) + rng.range(-0.06, 0.06));
+          const b = evalU(u - len / 2 + t * len);
+          const d = depth * Math.pow(Math.sin(Math.PI * t), 0.8) * (i % 2 ? rng.range(0.7, 1.15) : rng.range(0.2, 0.6));
+          inner.push([b[0] - nO[0] * d * mm, b[1] - nO[1] * d * mm]);
+        }
+        if (addSplice(u - len / 2, u + len / 2, inner)) {
+          chewLen += len;
+          ev('chew', u);
+        }
+      }
+    }
+    // concave join: the blade ran straight on into the paper
+    let tw = 0;
+    for (let j = k - 3; j <= k + 3; j++) tw += TURN[W(j)];
+    if (tw < -3 * DEG && rng.chance(p.overshoot)) {
+      const L = slitCap(evCap(k, rng.range(0.3, 2) * (1 - 0.7 * p.r)));
+      if (L > 0.05) {
+        const J = evalU(u);
+        slits.push(slitLine(J, dirAt(u, 0.6), L, hairline, rng));
+        ev('overshoot', u, J);
+      }
+    }
+  }
+  // a hole's closure step (closure mark / access-slit step): the loop end arrives off its start, ramping over
+  // the last rho_s mm
+  if (o.closureStepMm && Math.abs(o.closureStepMm) > 0.005 && !quietAt(0)) {
+    const st = o.closureStepMm > 0 ? Math.min(o.closureStepMm, wasteCap(0, o.closureStepMm)) : -evCap(0, -o.closureStepMm);
+    if (Math.abs(st) > 0.005) {
+      closingRamp = { len: Math.max(0.3, p.rhoS), v: st };
+      extraSamples.push(P - 0.01);
+      ev('closure', 0);
+    }
+  }
+
+  // ---- accidental snips (section 5.6), outer rings only ----
+  if (!hole && p.accidentalPerM > 0) {
+    const sA = hash32(o.seed, S_ACC);
+    const cells = Math.ceil(P / 10);
+    for (let c = 0; c < cells; c++) {
+      if (hashU01(sA, 2 * c) >= p.accidentalPerM * 0.01) continue;
+      const a = (c + hashU01(sA, 2 * c + 1)) * 10;
+      if (a >= P) continue;
+      const u = mod(a - aS, P);
+      if (quietAt(u)) continue;
+      const k = nearestV(u);
+      const rng = site(o.seed, S_ACC, c);
+      const ang = rng.range(20, 70) * DEG * (rng.chance(0.5) ? 1 : -1);
+      const nO = normalAt(u);
+      const tx = -nO[1], ty = nO[0];
+      const d: Vec2 = [-nO[0] * Math.sin(Math.abs(ang)) + Math.sign(ang) * tx * Math.cos(ang), -nO[1] * Math.sin(Math.abs(ang)) + Math.sign(ang) * ty * Math.cos(ang)];
+      const dl = Math.hypot(d[0], d[1]) || 1;
+      const L = slitCap(evCap(k, rng.range(p.accLen[0], p.accLen[1])));
+      if (L < 0.1) continue;
+      const q = evalU(u);
+      slits.push(slitLine(q, [d[0] / dl, d[1] / dl], L, hairline * 1.2, rng));
+      ev('accidental', u, q);
+    }
+  }
+
+  // ---- kid levels, chord ends (R4): a child bridging a notch often starts to follow the outline into it, gives up
+  // and cuts straight across, leaving a slit into the bridged flap where the chord leaves the line ----
+  if (!hole && p.ladder < 0.25 && p.h > 0 && p.overcut > 0) {
+    const cands: { end: number; km: number; fm: number; u: number; fire: boolean }[] = [];
+    let k = 0;
+    while (k < n) {
+      if (!isChord(k)) {
+        k++;
+        continue;
+      }
+      let e = k;
+      while (e + 1 < n && isChord(e + 1)) e++;
+      const a0 = Math.max(0, k - 1), b0 = Math.min(n - 1, e + 1);
+      let fm = 0, km = k;
+      for (let j = k; j <= e; j++)
+        if (FL[j] > fm) {
+          fm = FL[j];
+          km = j;
+        }
+      if (fm > 1 && U[b0] - U[a0] > 3) {
+        // one false start per bridged notch at most, at the end where the hand came in
+        const rng0 = site(o.seed, S_V ^ 0x3c, Math.floor(AA[a0] * 4));
+        const end = rng0.chance(0.5) ? a0 : b0;
+        const u = rng0.float();
+        cands.push({ end, km, fm, u, fire: u < p.overcut * 0.15 });
+      }
+      k = e + 1;
+    }
+    // below Kindergarten a piece with bridged notches shows at least one (the youngest hands always try one notch)
+    if (p.ladder < 0.25 && cands.length >= 3 && !cands.some((c) => c.fire)) cands.reduce((a, b) => (b.u < a.u ? b : a)).fire = true;
+    for (const c of cands) {
+      if (!c.fire) continue;
+      // (a slit never makes the rings cross, so a damped span does not silence it; settleSlit keeps it valid)
+      const rng = site(o.seed, S_V ^ 0x3d, Math.floor(AA[c.end] * 4));
+      const S0 = evalU(U[c.end]);
+      const B = evalU(U[c.km]);
+      const nB = normalAt(U[c.km]);
+      // aim 80 % of the way down to the subject under the flap's deepest point: the slit stays in the flap
+      const T: Vec2 = [B[0] - nB[0] * c.fm * 0.8 * mm, B[1] - nB[1] * c.fm * 0.8 * mm];
+      const dx = T[0] - S0[0], dy = T[1] - S0[1];
+      const dl = Math.hypot(dx, dy);
+      if (dl < 0.5 * mm) continue;
+      let L = p.overcutMean * (0.5 + 0.5 * -Math.log(Math.max(1e-6, 1 - rng.float())));
+      L = slitCap(Math.min(L, p.overcutMax, (0.85 * dl) / mm));
+      if (L < 0.3) continue;
+      slits.push(slitLine(S0, [dx / dl, dy / dl], L, hairline, rng));
+      ev('overcut', U[c.end], S0);
+    }
+  }
+  // ---- gross lurches (section 5.5): a straight overshoot into the waste and back ----
+  for (const g of o.gross ?? []) {
+    if (g.type !== 'lurch') continue;
+    const u = mod(g.a - aS, P);
+    if (quietAt(u)) continue;
+    const k = nearestV(u);
+    const amp = Math.min(evCap(k, g.ampMm * 4), wasteCap(k, g.ampMm));
+    if (amp < 0.1) continue;
+    const half = g.lenMm / 2;
+    const Q = evalU(u);
+    const nO = normalAt(u);
+    const rng = site(o.seed, S_LURCH, Math.floor(g.a * 4));
+    const skew = rng.range(-0.25, 0.25) * half;
+    const apex: Vec2 = [Q[0] + nO[0] * amp * mm, Q[1] + nO[1] * amp * mm];
+    if (addSplice(u - half + skew, u + half + skew, [apex])) ev('lurch', u, apex);
+  }
+
+  // ---- blunt blade: torn micro-stretches and folded-over lips (section 2.2) ----
+  if (p.tornStretchPer100 > 0) {
+    const sT = hash32(o.seed, S_TORN);
+    const cells = Math.ceil(P / 25);
+    for (let c = 0; c < cells; c++) {
+      if (hashU01(sT, 3 * c) >= Math.min(0.9, p.tornStretchPer100 * 0.25)) continue;
+      const a = (c + hashU01(sT, 3 * c + 1)) * 25;
+      if (a >= P) continue;
+      const u = mod(a - aS, P);
+      if (quietAt(u)) continue;
+      const k = nearestV(u);
+      const len = 1 + 4 * hashU01(sT, 3 * c + 2);
+      const amp = evCap(k, 0.1 + 0.2 * hashU01(sT, 7 * c + 5));
+      if (amp < 0.02) continue;
+      const m = Math.max(3, Math.round(len / 0.1));
+      const inner: Vec2[] = [];
+      const sn = hash32(sT, c);
+      for (let i = 1; i < m; i++) {
+        const uu = u + (i / m) * len;
+        const b = evalU(uu);
+        const nO = normalAt(uu);
+        const env = Math.sin((Math.PI * i) / m);
+        const j = amp * env * clamp(noise1D(uu / 0.3, sn) * N1_NORM, -2, 2) * 0.6;
+        inner.push([b[0] + nO[0] * j * mm, b[1] + nO[1] * j * mm]);
+      }
+      if (addSplice(u, u + len, inner)) ev('tornStretch', u + len / 2);
+    }
+  }
+  if (p.lipPer100 > 0) {
+    const sL = hash32(o.seed, S_LIP);
+    const cells = Math.ceil(P / 50);
+    for (let c = 0; c < cells; c++) {
+      if (hashU01(sL, 3 * c) >= Math.min(0.9, p.lipPer100 * 0.5)) continue;
+      const a = (c + hashU01(sL, 3 * c + 1)) * 50;
+      const len = 3 + 5 * hashU01(sL, 3 * c + 2);
+      if (a + len >= P) continue;
+      const u = mod(a - aS, P);
+      if (quietAt(u)) continue;
+      const k = nearestV(u + len / 2);
+      const w = Math.min(0.5 + 1.5 * hashU01(sL, 7 * c + 3), 0.35 * widthMm(k, 'paper', 6));
+      if (w < 0.15) continue;
+      // flap ring [P1, inner curve, P2]: the fold line P1-P2 runs along the edge, the folded-over sliver of
+      // paper (back side up) lies on the front, up to w into the paper
+      const m = 7;
+      const flap: Vec2[] = [evalU(u)];
+      for (let i = 1; i < m; i++) {
+        const uu = u + (i / m) * len;
+        const b = evalU(uu);
+        const nO = normalAt(uu);
+        const d = w * Math.pow(Math.sin((Math.PI * i) / m), 0.7);
+        flap.push([b[0] - nO[0] * d * mm, b[1] - nO[1] * d * mm]);
+      }
+      flap.push(evalU(u + len));
+      if (signedArea(flap) < 0) flap.reverse();
+      flaps.push(flap);
+      ev('lip', u + len / 2);
+    }
+  }
+
+  // ---- assembly ----
+  // samples: every plan vertex and the points just before a step (splice ends are evaluated on their own)
+  const samples: number[] = [];
+  for (let k = 0; k < n; k++) samples.push(U[k]);
+  for (const s of extraSamples) samples.push(mod(s, P));
+  samples.sort((a, b) => a - b);
+  // normalise splices into [0, P) and pick a seam outside all of them
+  const SP = splices.map((s) => {
+    const sh = Math.floor(s.u0 / P) * P;
+    return { u0: s.u0 - sh, u1: s.u1 - sh, pts: s.pts };
+  });
+  SP.sort((a, b) => a.u0 - b.u0);
+  let seam = 0;
+  if (SP.length) {
+    let bestGap = -1;
+    for (let i = 0; i < SP.length; i++) {
+      const end = SP[i].u1;
+      const nextStart = i + 1 < SP.length ? SP[i + 1].u0 : SP[0].u0 + P;
+      const gap = nextStart - end;
+      if (gap > bestGap) {
+        bestGap = gap;
+        seam = mod(end + gap / 2, P);
+      }
+    }
+  }
+  const rel = (u: number): number => mod(u - seam, P);
+  const SPr = SP.map((s) => ({ w0: rel(s.u0), w1: rel(s.u0) + (s.u1 - s.u0), u0: s.u0, u1: s.u1, pts: s.pts })).sort((a, b) => a.w0 - b.w0);
+  const order = samples.map((u) => ({ u, w: rel(u) })).sort((a, b) => a.w - b.w);
+  const out: Vec2[] = [];
+  const arcs: number[] = [];
+  let sp = 0;
+  let skipTo = -1;
+  /**
+   * An event point plus the line: never more than .4 x the stroke off the line on narrow strokes (either side: the
+   * Kindergarten L), never past the floor, within .35 of a hole's radius (section 5.9).
+   */
+  const narrowClamp = (q: Vec2, u0: number): Vec2 => {
+    const uu = mod(u0, P);
+    const k = vAt(uu), k1 = W(k + 1);
+    const du = U[k + 1] - U[k];
+    const t = du > 1e-12 ? clamp01((uu - U[k]) / du) : 0;
+    const px = lerp(X[k], X[k1], t), py = lerp(Y[k], Y[k1], t);
+    const n0 = normalAt(uu);
+    const lat = ((q[0] - px) * n0[0] + (q[1] - py) * n0[1]) / mm;
+    const fl = lerp(FL[k], FL[k1], t);
+    let lo = floorLim(fl) - 0.15, hi = Infinity;
+    const sk = Math.min(STROKE[k], STROKE[k1]);
+    if (sk < 1e6) {
+      lo = Math.max(lo, -0.4 * sk);
+      hi = Math.max(0.05, 0.42 * sk - Math.max(0, fl));
+    }
+    if (hole) {
+      lo = Math.max(lo, -0.35 * holeRmm);
+      hi = Math.min(hi, 0.35 * holeRmm);
+    }
+    const lc = clamp(lat, lo, hi);
+    let r: Vec2 = lc !== lat ? [q[0] + n0[0] * (lc - lat) * mm, q[1] + n0[1] * (lc - lat) * mm] : q;
+    if (sk < 1e6) {
+      // near a letter's corner the local normal undersells a tag that runs on past the corner: the true distance to
+      // the plan line is capped too
+      // nearest point of the plan line within +-4 mm of arc (a local window keeps this O(1) per point)
+      const win = Math.max(2, Math.ceil((4 * n) / Math.max(1e-6, P)));
+      let bd = Infinity, cx = r[0], cy = r[1], side = 0;
+      for (let j = k - win; j <= k + win; j++) {
+        const ja = W(j), jb = W(j + 1);
+        const ax = X[ja], ay = Y[ja], ex = X[jb] - ax, ey = Y[jb] - ay;
+        const l2 = ex * ex + ey * ey;
+        const tt = l2 > 1e-12 ? clamp01(((r[0] - ax) * ex + (r[1] - ay) * ey) / l2) : 0;
+        const qx = ax + ex * tt, qy = ay + ey * tt;
+        const dd = (r[0] - qx) ** 2 + (r[1] - qy) ** 2;
+        if (dd < bd) {
+          bd = dd;
+          cx = qx;
+          cy = qy;
+          // + toward the waste (the executor's normals point there)
+          side = (r[0] - qx) * (NX[ja] + NX[jb]) + (r[1] - qy) * (NY[ja] + NY[jb]);
+        }
+      }
+      const d = Math.sqrt(bd) / mm;
+      const cap = side >= 0 ? hi : -lo;
+      if (d > cap && d > 1e-9) r = [cx + ((r[0] - cx) * cap) / d, cy + ((r[1] - cy) * cap) / d];
+    }
+    return r;
+  };
+  const emitSplice = (s: (typeof SPr)[number]): void => {
+    const a = evalFinal(s.u0), b = evalFinal(s.u1);
+    out.push(a);
+    arcs.push(absArc(s.u0));
+    const m = s.pts.length;
+    for (let i = 0; i < m; i++) {
+      const ui = s.u0 + ((i + 1) / (m + 1)) * (s.u1 - s.u0);
+      out.push(narrowClamp(s.pts[i], ui));
+      arcs.push(absArc(ui));
+    }
+    out.push(b);
+    arcs.push(absArc(s.u1));
+    skipTo = Math.max(skipTo, s.w1);
+  };
+  for (const smp of order) {
+    while (sp < SPr.length && SPr[sp].w0 <= smp.w) emitSplice(SPr[sp++]);
+    if (smp.w <= skipTo) continue;
+    out.push(evalFinal(smp.u));
+    arcs.push(absArc(smp.u));
+  }
+  while (sp < SPr.length) emitSplice(SPr[sp++]);
+
+  const start = evalFinal(0);
+  return { pts: out, arcs: Float64Array.from(arcs), slits, flaps, events, start, startNormal: normalAt(0), perimeterMm: P, evalAt: (a: number) => evalFinal(mod(a - aS, P)), snips, restarts: restarts.length + regripK.length };
+
+  // the closing ramp of a hole's closure step, added on top of the offsets
+  function evalFinal(u: number): Vec2 {
+    const q = evalU(u);
+    if (!closingRamp) return q;
+    const uu = mod(u, P);
+    const d = uu - (P - closingRamp.len);
+    if (d <= 0) return q;
+    const nO = normalAt(uu);
+    const v = closingRamp.v * (d / closingRamp.len) * mm;
+    return [q[0] + nO[0] * v, q[1] + nO[1] * v];
+  }
+}

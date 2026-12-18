@@ -45,6 +45,69 @@ function tree(cx: number, top: number, s: number, seed: number, amt = 0.5): stri
   return [tri(cx, top, 18 * s, h * 0.45, seed, amt), tri(cx, top + h * 0.22, 24 * s, h * 0.5, seed + 1, amt), tri(cx, top + h * 0.45, 30 * s, h * 0.55, seed + 2, amt)].join('');
 }
 
+/** Cut & Glue: two printed photos cut out with scissors (a thin rim of the photo's own background) and block
+ *  letters cut from coloured paper, glued flat on a white card: thin, tight contact shadows. */
+function CutGlue({ s }: { s: ProjectStyle }) {
+  const bg = s.background.color ?? '#f6f3ec';
+  const [c0, c1, c2] = [s.palette[0] ?? '#c8102e', s.palette[1] ?? '#1f7a4d', s.palette[2] ?? '#1d4e89'];
+  const treeD = tree(44, 18, 1.55, 71, 0.35);
+  const starD = jit([[44, 11], [46, 16], [51, 16], [47, 19], [48.5, 24], [44, 21], [39.5, 24], [41, 19], [37, 16], [42, 16]], 0.1, 74);
+  const letters = ['H', 'E', 'L', 'L', 'O'];
+  const cols = [c0, c1, c2];
+  return (
+    <>
+      <defs>
+        <filter id="st-sh-cg" x="-10%" y="-10%" width="120%" height="130%">
+          <feDropShadow dx="0.5" dy="0.8" stdDeviation="0.5" floodColor="#000" floodOpacity="0.35" />
+        </filter>
+        <radialGradient id="st-cg-bauble" cx="38%" cy="34%" r="70%">
+          <stop offset="0" stopColor="#f07a7a" />
+          <stop offset="0.55" stopColor="#c8102e" />
+          <stop offset="1" stopColor="#5a0610" />
+        </radialGradient>
+      </defs>
+      <rect width="160" height="112" fill={bg} />
+      <g filter="url(#st-sh-cg)">
+        {/* photo 1: a tree cut out close, the photo's pale sky as a thin rim */}
+        <g transform="rotate(-2 44 52)">
+          <path d={treeD} fill="#d6e4ec" stroke="#d6e4ec" strokeWidth="3.4" strokeLinejoin="round" />
+          <path d={starD} fill="#d6e4ec" stroke="#d6e4ec" strokeWidth="3.4" strokeLinejoin="round" />
+          <path d={jit([[40, 62], [48, 62], [48, 72], [40, 72]], 0.2, 72)} fill="#d6e4ec" stroke="#d6e4ec" strokeWidth="3.4" strokeLinejoin="round" />
+          <path d={jit([[41, 62], [47, 62], [47, 71.5], [41, 71.5]], 0.2, 73)} fill="#7a4a2a" />
+          <path d={treeD} fill="#2f7a45" />
+          <path d={starD} fill="#f2c230" />
+          {[[38, 40], [50, 47], [34, 58], [54, 60], [44, 54]].map(([x, y], i) => (
+            <circle key={i} cx={x} cy={y} r="1.7" fill={i % 2 ? '#f2c230' : '#e8413f'} />
+          ))}
+        </g>
+        {/* photo 2: a bauble cut out with a thin rim of its backdrop */}
+        <g transform="rotate(2 114 50)">
+          <circle cx="114" cy="54" r="22" fill="#e9e3d6" />
+          <rect x="107.5" y="26" width="13" height="10" rx="1.5" fill="#e9e3d6" />
+          <circle cx="114" cy="54" r="19.6" fill="url(#st-cg-bauble)" />
+          <rect x="109.5" y="28.5" width="9" height="7" rx="1" fill="#c9a227" />
+          <ellipse cx="106" cy="45" rx="6" ry="3.5" fill="#fff" opacity="0.5" transform="rotate(-30 106 45)" />
+        </g>
+        {/* block letters cut from coloured paper */}
+        {letters.map((ch, i) => (
+          <text
+            key={i}
+            x={50 + i * 15}
+            y={106}
+            textAnchor="middle"
+            fontFamily="Anton, Impact, sans-serif"
+            fontSize="21"
+            fill={cols[i % 3]}
+            transform={`rotate(${[-3, 2, -1.5, 2.5, -2][i]} ${50 + i * 15} 98)`}
+          >
+            {ch}
+          </text>
+        ))}
+      </g>
+    </>
+  );
+}
+
 function Diorama({ s }: { s: ProjectStyle }) {
   const bg = s.background.color ?? '#1d3557';
   return (
@@ -467,6 +530,7 @@ function Generic({ s }: { s: ProjectStyle }) {
 }
 
 const THUMBS: Record<string, (p: { s: ProjectStyle }) => ReactElement> = {
+  cutglue: CutGlue,
   diorama: Diorama,
   cartoon: Cartoon,
   kindergarten: Kinder,

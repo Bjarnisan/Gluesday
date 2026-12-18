@@ -24,3 +24,10 @@
   gap: 3px;
   font-size: 14px;
 }
+.pk-gallery-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 6px 0;
+}

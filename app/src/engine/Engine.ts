@@ -1,7 +1,8 @@
 /**
  * Engine: glue between the store (document), the layer builder (CPU) and the renderer (GPU).
  *  - watches the project, (re)builds changed layers in the background (piece workers)
- *  - renders the card on demand and presents it in the viewport canvas
+ *  - renders the card on demand and presents it in the viewport canvas (Render view off: setRenderOn(false) draws the
+ *    working view of engine/workingView.ts instead; exports always use the full render)
  *  - hit testing, export
  *  - status (getStatus / onStatus): `warming` from attach until the renderer has compiled its
  *    shader programs (Renderer.warmUp, non-blocking), `building` = layers waiting for a build.
@@ -22,6 +23,7 @@ import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { glueLocalBox, hitGlueStrokes, strokeOutline, tapeLocalBox, type LocalBox } from './layerGeometry';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
+import { workingView } from './workingView';
 
 export function layerMatrix(layer: Layer, built: BuiltLayer | null | undefined): Mat3 {
   const t = layer.transform;
@@ -84,6 +86,12 @@ export class Engine {
   private renderer: Renderer | null = null;
   private capturePrefetch = false;
   private project: Project | null = null;
+  /**
+   * Render view (the viewport switch, ui.renderOn): on = the card photographed with the Render tab's lights, room,
+   * mood and camera; off = the working view (engine/workingView.ts: plain work light, Clean capture, no table).
+   * Viewport frames only: exports, the Export preview and saved-file thumbnails (exportPng) always use the full render.
+   */
+  private renderOn = true;
   private view: ViewState = { zoom: 0.4, panX: 0, panY: 0, viewportW: 800, viewportH: 600, dpr: 1 };
   private raf = 0;
   private bgImage: { id: string; bmp: ImageBitmap } | null = null;
@@ -306,6 +314,20 @@ export class Engine {
     return this.project;
   }
 
+  /**
+   * Render view on / off (viewport only, see `renderOn`). A change re-renders the viewport once; it never touches the
+   * project, the builds, hit testing, the fit or the view (zoom / pan): pieces keep their canvas coordinates.
+   */
+  setRenderOn(on: boolean): void {
+    if (on === this.renderOn) return;
+    this.renderOn = on;
+    this.requestRender();
+  }
+
+  isRenderOn(): boolean {
+    return this.renderOn;
+  }
+
   requestRender(): void {
     if (this.raf) return;
     this.raf = requestAnimationFrame(() => {
@@ -380,7 +402,8 @@ export class Engine {
     this.view.viewportW = c.clientWidth;
     this.view.viewportH = c.clientHeight;
     this.view.dpr = dpr;
-    const input = this.renderInput(this.project);
+    // render view off: the working view (same layers and builds, plain work light, Clean capture, no table)
+    const input = this.renderInput(this.renderOn ? this.project : workingView(this.project));
     // Render the composite at the resolution the viewport needs (never above full res).
     let scale = Math.min(1, this.view.zoom * dpr * 1.25);
     if (this.interacting) scale = Math.min(scale, 0.5);
@@ -498,6 +521,8 @@ export class Engine {
   /**
    * Renders the captured frame at `scale` × canvas resolution and returns a PNG blob. [A3] Its size is
    * exportSize(project, scale) = outputSize(captureLayout(...), scale): the frame, table margin included.
+   * Always the full render of the project, whatever the Render view switch says (exports, the Export dialog preview
+   * and saved-file thumbnails: a toggle never changes exported pixels).
    */
   async exportPng(scale = 1): Promise<Blob> {
     if (!this.renderer || !this.project) throw new Error('engine not attached');

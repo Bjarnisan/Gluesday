@@ -1,10 +1,21 @@
 import type { Finish, Lighting, ProjectStyle } from './types';
 import { STYLE_FINISH_EXTRA, STYLE_SCENES } from './sceneData';
 import { presetLighting } from './scene';
+import { DEFAULT_STYLE_ID, STYLE_SKILL } from './styleIds';
 
 // The styles' captures (CAPTURE CONTRACT PART 5) live in model/captureStyles.ts (model/scene.ts needs them and this
 // file imports model/scene.ts); re-exported here so style data is found in one place.
-export { LEGACY_STYLE_FINISH, STYLE_CAPTURE, cameraSectionValue, isCameraFromStyle, legacyStyleFinish, styleCapture, type StyleId } from './captureStyles';
+export {
+  LEGACY_STYLE_FINISH,
+  STYLE_CAPTURE,
+  STYLE_CAPTURE_SPEC,
+  cameraSectionValue,
+  isCameraFromStyle,
+  legacyStyleFinish,
+  styleCapture,
+  styleCaptureFor,
+} from './captureStyles';
+export { DEFAULT_STYLE_ID, STYLE_IDS, STYLE_SKILL, type StyleId } from './styleIds';
 
 /**
  * A style's render environment (the "Render" tab): its scene preset (model/sceneData STYLE_SCENES)
@@ -50,13 +61,47 @@ const XMAS = ['#e8413f', '#34964f', '#e8b23a', '#f4efe2', '#8fb8e8', '#c0c6cc'];
 
 export const STYLES: ProjectStyle[] = [
   {
+    // The basic Gluesday activity and the DEFAULT style (DEFAULT_STYLE_ID): pictures printed at home on plain
+    // paper, cut out with scissors by a Weekend crafter with a modest margin and glued flat onto a cardstock card
+    // with a glue stick. No foam pads, only the thin contact shadow and slight lift of glued paper. Even daylight
+    // and a sharp camera with only very subtle effects: it looks good with zero adjustments.
+    id: 'cutglue',
+    name: 'Cut & Glue',
+    description: 'Pictures printed on plain paper, cut out with scissors and glued flat onto a card with a glue stick. Even daylight, sharp photo.',
+    look: {
+      cut: { tool: 'scissors', skill: STYLE_SKILL.cutglue, marginMm: 1.0, marginFill: 'source', fillHoles: 'auto', roughness: 0.12, seed: 1 },
+      // a plain-paper home inkjet print (print path measured as sharp as the unprinted picture)
+      paper: { type: 'printer', tint: null, printMode: 'inkjet', halftoneLpi: 85, wrinkle: 0.06, aging: 0 },
+      glue: { type: 'glue-stick', amount: 0.5, mess: 0.05, lift: 0.06 },
+    },
+    lookByKind: {
+      // letters are cut from coloured paper, shapes from card
+      text: { paper: { type: 'printer', printMode: 'none' }, cut: { marginMm: 0 } },
+      shape: { paper: { type: 'cardstock', printMode: 'none' }, cut: { marginMm: 0 } },
+    },
+    // glued flat: 0.15 mm x 0.25, thin tight contact shadows
+    depthScale: 0.25,
+    defaultElevationMm: 0.15,
+    shadowStrength: 0.5,
+    shadowSoftness: 0.45,
+    // about +-1.7 degrees: placed by hand
+    placementJitter: 0.03,
+    background: { paper: { type: 'cardstock', tint: '#f6f3ec', printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0 }, color: '#f6f3ec', edge: 'clean', surface: 'wood' },
+    lighting: styleLighting('cutglue'),
+    finish: styleFinish('cutglue', { mode: 'photo', vignette: 0.12, grain: 0.08, showSurface: false }),
+    fontId: 'snip-block',
+    // every colour reads on the warm-white card (contrast >= 2.7): new shapes cycle the palette
+    palette: ['#c8102e', '#1f7a4d', '#1d4e89', '#e07b00', '#1b1b1b', '#e86a92'],
+    uiTheme: 'kraft',
+  },
+  {
     // Tunnel books / layered shadow boxes: 5-6 mm between planes, knife-cut card, thin
     // background slivers round printed figures, long soft 45-degree shadows.
     id: 'diorama',
     name: '2.5D Paper Diorama',
     description: 'Deep layered shadow box: thick card cut with a craft knife, every layer raised on foam pads, long soft shadows.',
     look: {
-      cut: { tool: 'knife', skill: 0.88, marginMm: 0.8, marginFill: 'source', fillHoles: 'auto', roughness: 0.08, seed: 1 },
+      cut: { tool: 'knife', skill: STYLE_SKILL.diorama, marginMm: 0.8, marginFill: 'source', fillHoles: 'auto', roughness: 0.08, seed: 1 },
       paper: { type: 'cardstock', tint: null, printMode: 'auto', halftoneLpi: 85, wrinkle: 0.02, aging: 0 },
       glue: { type: 'foam-pads', amount: 0.6, mess: 0, lift: 0.05 },
     },
@@ -83,7 +128,7 @@ export const STYLES: ProjectStyle[] = [
     name: 'Cut-out Cartoon',
     description: 'Flat construction-paper cartoon (think early cut-out animation): simple shapes, flat colours, photo faces cut out close, scissors, almost no depth.',
     look: {
-      cut: { tool: 'scissors', skill: 0.7, marginMm: 0.4, marginFill: 'paper', fillHoles: true, roughness: 0.15, seed: 1 },
+      cut: { tool: 'scissors', skill: STYLE_SKILL.cartoon, marginMm: 0.4, marginFill: 'paper', fillHoles: 'auto', roughness: 0.15, seed: 1 },
       paper: { type: 'construction', tint: null, printMode: 'auto', halftoneLpi: 85, wrinkle: 0.05, aging: 0.1 },
       glue: { type: 'glue-stick', amount: 0.5, mess: 0.05, lift: 0.05 },
     },
@@ -112,7 +157,7 @@ export const STYLES: ProjectStyle[] = [
     name: 'Kindergarten Art Time',
     description: 'Wobbly kid scissors, far too much glue, construction paper, crooked placement and big uneven margins.',
     look: {
-      cut: { tool: 'scissors', skill: 0.12, marginMm: 4, marginFill: 'source', fillHoles: true, roughness: 0.5, seed: 1 },
+      cut: { tool: 'scissors', skill: STYLE_SKILL.kindergarten, marginMm: 4, marginFill: 'source', fillHoles: 'auto', roughness: 0.5, seed: 1 },
       paper: { type: 'printer', tint: null, printMode: 'inkjet', halftoneLpi: 85, wrinkle: 0.28, aging: 0 },
       glue: { type: 'glue-stick', amount: 0.9, mess: 0.75, lift: 0.4 },
     },
@@ -141,14 +186,15 @@ export const STYLES: ProjectStyle[] = [
     name: 'Punk Zine Collage',
     description: 'Magazine and newspaper clippings, ransom-note letters, coarse halftone and photocopy grit, tape everywhere.',
     look: {
-      cut: { tool: 'scissors', skill: 0.55, marginMm: 1.2, marginFill: 'source', fillHoles: true, roughness: 0.3, seed: 1 },
+      cut: { tool: 'scissors', skill: STYLE_SKILL.zine, marginMm: 1.2, marginFill: 'source', fillHoles: 'auto', roughness: 0.3, seed: 1 },
       paper: { type: 'magazine', tint: null, printMode: 'auto', halftoneLpi: 65, wrinkle: 0.15, aging: 0.1 },
       glue: { type: 'tape-corners', amount: 0.6, mess: 0.3, lift: 0.3 },
     },
     lookByKind: {
       // ransom letters are glued flat (tape across them hides the letters); tape is for pictures
       text: { paper: { type: 'newspaper' }, glue: { type: 'glue-stick', amount: 0.7, mess: 0.2, lift: 0.25 } },
-      shape: { paper: { type: 'printer', printMode: 'photocopy' }, glue: { type: 'glue-stick', amount: 0.6, mess: 0.25, lift: 0.3 } },
+      // halftone, not photocopy: a coloured shape stays visible (the photocopy toner flattened it away)
+      shape: { paper: { type: 'printer', printMode: 'halftone' }, glue: { type: 'glue-stick', amount: 0.6, mess: 0.25, lift: 0.3 } },
     },
     depthScale: 0.5,
     defaultElevationMm: 0.2,
@@ -169,12 +215,12 @@ export const STYLES: ProjectStyle[] = [
     name: 'Vintage Scrapbook',
     description: 'Aged photos with deckle edges and photo-mat borders, rubber cement, embellishments on foam dots, warm faded tones.',
     look: {
-      cut: { tool: 'deckle', skill: 0.8, marginMm: 3, marginFill: 'white', fillHoles: true, roughness: 0.1, seed: 1 },
+      cut: { tool: 'deckle', skill: STYLE_SKILL.scrapbook, marginMm: 3, marginFill: 'white', fillHoles: true, roughness: 0.1, seed: 1 },
       paper: { type: 'matte-photo', tint: null, printMode: 'auto', halftoneLpi: 85, wrinkle: 0.08, aging: 0.45 },
       glue: { type: 'rubber-cement', amount: 0.6, mess: 0.2, lift: 0.25 },
     },
     lookByKind: {
-      shape: { cut: { tool: 'scissors', skill: 0.85, marginMm: 0 }, paper: { type: 'cardstock', printMode: 'none' }, glue: { type: 'foam-pads', amount: 0.5, mess: 0, lift: 0.1 } },
+      shape: { cut: { tool: 'scissors', skill: 0.6, marginMm: 0 }, paper: { type: 'cardstock', printMode: 'none' }, glue: { type: 'foam-pads', amount: 0.5, mess: 0, lift: 0.1 } },
     },
     depthScale: 0.7,
     defaultElevationMm: 0.3,
@@ -195,7 +241,7 @@ export const STYLES: ProjectStyle[] = [
     name: 'Victorian Scraps',
     description: 'Glossy die-cut chromolithograph scraps with neat white borders, ribbon banners, gold and deep reds on cream card.',
     look: {
-      cut: { tool: 'laser', skill: 1, marginMm: 1.4, marginFill: 'white', fillHoles: true, roughness: 0, seed: 1 },
+      cut: { tool: 'laser', skill: STYLE_SKILL.victorian, marginMm: 1.4, marginFill: 'white', fillHoles: true, roughness: 0, seed: 1 },
       paper: { type: 'glossy-photo', tint: null, printMode: 'auto', halftoneLpi: 85, wrinkle: 0, aging: 0.25 },
       glue: { type: 'pva', amount: 0.5, mess: 0.08, lift: 0.08 },
     },
@@ -217,14 +263,14 @@ export const STYLES: ProjectStyle[] = [
     name: 'Burnt & Rustic',
     description: 'Burned-edge parchment on kraft card, twine-and-tape feel, warm low candle light.',
     look: {
-      cut: { tool: 'burned', skill: 0.6, marginMm: 4, marginFill: 'source', fillHoles: true, roughness: 0.3, seed: 1 },
+      cut: { tool: 'burned', skill: STYLE_SKILL.rustic, marginMm: 4, marginFill: 'source', fillHoles: true, roughness: 0.3, seed: 1 },
       paper: { type: 'parchment', tint: null, printMode: 'auto', halftoneLpi: 85, wrinkle: 0.15, aging: 0.5 },
       glue: { type: 'pva', amount: 0.6, mess: 0.15, lift: 0.3 },
     },
     lookByKind: {
       // small shapes (stars, snowflakes, tags) are snipped from kraft-y paper with scissors: burning
       // right on their outline eats thin arms away, so the fire is kept for photos, sheets and letters
-      shape: { cut: { tool: 'scissors', skill: 0.72, roughness: 0.2 }, paper: { wrinkle: 0.1, aging: 0.35 } },
+      shape: { cut: { tool: 'scissors', skill: 0.485, roughness: 0.2 }, paper: { wrinkle: 0.1, aging: 0.35 } },
     },
     depthScale: 1.2,
     defaultElevationMm: 0.4,
@@ -245,7 +291,7 @@ export const STYLES: ProjectStyle[] = [
     name: 'Painted Paper Cut-outs',
     description: 'Gouache-painted sheets cut freehand with big scissors (after Matisse): bold flat shapes, smooth curves, a white ground.',
     look: {
-      cut: { tool: 'scissors', skill: 0.9, marginMm: 0, marginFill: 'paper', fillHoles: true, roughness: 0.05, seed: 1 },
+      cut: { tool: 'scissors', skill: STYLE_SKILL.matisse, marginMm: 0, marginFill: 'paper', fillHoles: 'auto', roughness: 0.05, seed: 1 },
       // photos print softly into the cotton paper (inkjet); the flat colour is in the painted shapes
       paper: { type: 'watercolor', tint: null, printMode: 'auto', halftoneLpi: 85, wrinkle: 0.06, aging: 0.12 },
       glue: { type: 'pva', amount: 0.4, mess: 0, lift: 0.15 },
@@ -273,7 +319,7 @@ export const STYLES: ProjectStyle[] = [
     name: 'Silhouette Papercut',
     description: 'Black paper cut with a fine knife (Scherenschnitt / shadow-puppet look): every photo cut-out becomes a crisp silhouette on cream card.',
     look: {
-      cut: { tool: 'knife', skill: 0.97, marginMm: 0, marginFill: 'paper', fillHoles: false, roughness: 0.02, seed: 1 },
+      cut: { tool: 'knife', skill: STYLE_SKILL.silhouette, marginMm: 0, marginFill: 'paper', fillHoles: false, roughness: 0.02, seed: 1 },
       // 'silhouette' print mode: the picture is not printed at all; the piece is the plain black
       // paper cut to the subject's outline. (printMode 'none' would NOT do: for photos the renderer
       // then shows the plain photo.)
@@ -310,7 +356,7 @@ export const STYLES: ProjectStyle[] = [
     name: 'Painted Tissue Collage',
     description: 'Hand-painted tissue paper, picture-book style: translucent layers that darken where they overlap, wet-glue wrinkles, bright textured colour.',
     look: {
-      cut: { tool: 'scissors', skill: 0.7, marginMm: 0, marginFill: 'paper', fillHoles: true, roughness: 0.25, seed: 1 },
+      cut: { tool: 'scissors', skill: STYLE_SKILL.tissue, marginMm: 0, marginFill: 'paper', fillHoles: 'auto', roughness: 0.25, seed: 1 },
       // white tissue (the colour comes from the paint/print, not from dyed tissue)
       paper: { type: 'tissue', tint: '#f7f3ec', printMode: 'inkjet', halftoneLpi: 85, wrinkle: 0.35, aging: 0 },
       glue: { type: 'pva', amount: 0.9, mess: 0.15, lift: 0.02 },
@@ -332,11 +378,49 @@ export const STYLES: ProjectStyle[] = [
   },
 ];
 
+/** The style with this id; unknown ids give the default style (DEFAULT_STYLE_ID, first in STYLES). */
 export function getStyle(id: string): ProjectStyle {
-  return STYLES.find((s) => s.id === id) ?? STYLES[0];
+  return STYLES.find((s) => s.id === id) ?? STYLES.find((s) => s.id === DEFAULT_STYLE_ID) ?? STYLES[0];
 }
 
 const sameColors = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((c, i) => c.toLowerCase() === b[i]?.toLowerCase());
+
+/** WCAG relative luminance of a #rrggbb colour (as model/__tests__/scene.test.ts). */
+function relLuminance(hex: string): number {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);
+  if (!m) return 0;
+  const lin = (x: string) => {
+    const c = parseInt(x, 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * lin(m[1]) + 0.7152 * lin(m[2]) + 0.0722 * lin(m[3]);
+}
+/** WCAG contrast ratio of two #rrggbb colours (1..21). */
+export function colourContrast(a: string, b: string): number {
+  const x = relLuminance(a);
+  const y = relLuminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+/** How many colours the Letter colours panel's "Style" preset takes (letteringPalette(style, 4)). */
+export const LETTERING_PRESET_COLOURS = 4;
+
+/**
+ * The colours new lettering takes (createTextLayer): palette colours with contrast >= 3 against the card, in palette
+ * order; then >= 2; then the rest by contrast. WCAG relative luminance, as scene.test.ts. The palette ORDER itself is
+ * left alone (thumbnails, the style gallery and tape colours pick colours by index).
+ */
+export function letteringPalette(style: Pick<ProjectStyle, 'palette' | 'background'>, n = 3): string[] {
+  const card = style.background.color ?? '#ffffff';
+  const pal = style.palette;
+  const out: string[] = [];
+  for (const min of [3, 2]) {
+    for (const c of pal) if (out.length < n && !out.includes(c) && colourContrast(c, card) >= min) out.push(c);
+  }
+  const rest = pal.filter((c) => !out.includes(c)).sort((a, b) => colourContrast(b, card) - colourContrast(a, card));
+  while (out.length < n && rest.length) out.push(rest.shift()!);
+  return out;
+}
 
 /**
  * Palettes styles had before their colours were raised for contrast (2.5D Diorama, Silhouette).
@@ -363,13 +447,20 @@ export function letteringRestylePatch(layer: { fontId: string; palette: readonly
   const patch: { fontId?: string; palette?: string[] } = {};
   if (layer.fontId === from.fontId && to.fontId !== from.fontId) patch.fontId = to.fontId;
   const n = layer.palette.length;
-  // the style's palette now, or one it had before (old cards): mapped slot by slot
-  for (const pal of [from.palette, ...(LEGACY_PALETTES[from.id] ?? [])]) {
-    if (n > 0 && n <= pal.length && sameColors(layer.palette, pal.slice(0, n))) {
-      const next = n === pal.length ? to.palette.slice() : to.palette.slice(0, Math.min(n, to.palette.length));
-      if (!sameColors(next, layer.palette)) patch.palette = next;
-      break;
-    }
+  // Candidates in order: (1) the colours new lettering takes (letteringPalette, all of them: createTextLayer, or the
+  // Letter colours panel's 4-colour "Style" preset) follow as the new style's lettering colours; (2) the style's
+  // palette now, or one it had before (old cards), mapped slot by slot; (3) a shorter prefix of the lettering colours
+  // (a colour removed by hand) follows as lettering colours. (2) before (3): a prefix both of the lettering colours
+  // and of a palette keeps the slot-by-slot mapping.
+  const lettering = letteringPalette(from, n > 3 && n <= LETTERING_PRESET_COLOURS ? n : 3);
+  const isPrefix = (pal: readonly string[]) => n > 0 && n <= pal.length && sameColors(layer.palette, pal.slice(0, n));
+  let next: string[] | null = null;
+  if (n === lettering.length && isPrefix(lettering)) next = letteringPalette(to, n);
+  else {
+    const pal = [from.palette, ...(LEGACY_PALETTES[from.id] ?? [])].find(isPrefix);
+    if (pal) next = n === pal.length ? to.palette.slice() : to.palette.slice(0, Math.min(n, to.palette.length));
+    else if (isPrefix(lettering)) next = letteringPalette(to).slice(0, n);
   }
+  if (next && !sameColors(next, layer.palette)) patch.palette = next;
   return patch.fontId || patch.palette ? patch : null;
 }

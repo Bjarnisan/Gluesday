@@ -11,6 +11,7 @@
 import type { FillSpec, PieceSource, Ring } from '../build/types';
 import type { PieceLook, RGB, Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';
+import { MASTER_LEVEL, ladderToResearch } from '../model/skill';
 import { Rng, hashSeed } from '../util/random';
 import {
   type GlyphBox,
@@ -644,6 +645,7 @@ function skelStrokeMm(spec: SkelSpec, env: LetterEnv): number {
  * in/out by two octaves of noise along its length. Returns the paper outline and, inside it,
  * the edge of the printed colour: the gap between the two is the white core exposed where the
  * tear ran at a slant, wide in places and nearly nothing in others, like real torn print.
+ * `skill` is the RESEARCH index (ladderToResearch of look.cut.skill).
  */
 function miniTear(ring: Ring, pxPerMm: number, skill: number, seed: number, stripMm: number): { outer: Ring; inner: Ring } | null {
   const step = Math.max(0.8, 0.25 * pxPerMm);
@@ -701,15 +703,18 @@ function makeTornFont(spec: SkelSpec): FontImpl {
       const stripMm = skelStrokeMm(spec, env);
       const look = smallPieceGlue(tornLook(env), stripMm);
       const th = paperThicknessMm(look);
-      // small letters: the font tears the strips itself and a knife follows that edge exactly
+      // small letters: the font tears the strips itself and a knife follows that edge exactly (the best real hand,
+      // Master paper artist on the ladder = research 1)
       const mini = look.cut.tool === 'torn' && stripMm < MINI_TEAR_STRIP_MM;
-      const miniLook: PieceLook = mini ? { ...look, cut: { ...look.cut, tool: 'knife', skill: 1, roughness: 0 } } : look;
+      const miniLook: PieceLook = mini ? { ...look, cut: { ...look.cut, tool: 'knife', skill: MASTER_LEVEL, roughness: 0 } } : look;
+      // look.cut.skill is a LADDER value; miniTear's wobble is calibrated on the research index
+      const tearSkill = ladderToResearch(look.cut.skill);
       const rimColor = getPaperType(look.paper.type).dyedThrough ? null : '#f8f6f0';
       for (const g of glyphs) {
         tornStrips(g, spec).forEach((s, i) => {
           const seed = hashSeed(g.cutSeed, i);
           if (mini) {
-            const t = miniTear(s.ring, env.pxPerMm, look.cut.skill, seed, stripMm);
+            const t = miniTear(s.ring, env.pxPerMm, tearSkill, seed, stripMm);
             if (!t) return;
             const base = rimColor ?? mix(g.color, '#ffffff', 0.16);
             const p = pieceFromRings(`g${g.index}.${i}`, [t.outer], { kind: 'color', color: base }, miniLook, { seed, elevationMm: (i % 2) * th, marginMm: 0 });

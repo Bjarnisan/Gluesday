@@ -17,6 +17,7 @@ import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, crea
 import { normalizeRig, rigFromLegacy } from '../model/scene';
 import { migrateFinish } from '../model/capture';
 import { legacyStyleFinish } from '../model/captureStyles';
+import { DEFAULT_STYLE_ID } from '../model/styleIds';
 import { newId } from '../util/random';
 
 /** Extension of the project files Gluesday writes. */
@@ -210,7 +211,7 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
   }
   if (json.format === undefined && !Array.isArray(json.layers)) throw new ProjectFileError('project.json does not contain a card project.');
 
-  const def = createProject({ styleId: str(json.styleId, 'diorama') });
+  const def = createProject({ styleId: str(json.styleId, DEFAULT_STYLE_ID) });
   const canvas = isObj(json.canvas) ? json.canvas : {};
   const p: Project = {
     ...def,

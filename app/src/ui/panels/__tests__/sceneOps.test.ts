@@ -284,7 +284,8 @@ describe('capture ops', () => {
     const stock = L.typeRow!;
     setCapture(stock.patch('tungsten'), undoLabel(L, stock, 'tungsten'));
     expect(st().past.at(-1)!.label).toBe('Film: Tungsten');
-    expect(st().project.finish.capture!.film).toMatchObject({ stock: 'tungsten', halation: 0.6 });
+    // the chip's preset (absolute): the tungsten halo, calmer than before (0.6) so blacks stay black
+    expect(st().project.finish.capture!.film).toMatchObject({ stock: 'tungsten', halation: 0.35, grain: 0.45 });
   });
 
   it('pickCaptureMode: one step "Camera: <look>", a shipped type, no step for the current look', () => {

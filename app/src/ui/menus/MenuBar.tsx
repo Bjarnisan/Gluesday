@@ -37,6 +37,7 @@ function useMenuItems(id: string): MenuItem[] {
   const styleId = useStore((s) => s.project.styleId);
   const themeId = useStore((s) => s.ui.theme);
   const cutLines = useStore((s) => s.ui.showCutLines);
+  const renderOn = useStore((s) => s.ui.renderOn);
   switch (id) {
     case 'file':
       return [
@@ -110,6 +111,7 @@ function useMenuItems(id: string): MenuItem[] {
         { id: 'zprint', label: 'Print size', icon: 'file', action: A.zoomPrintSize, hint: 'About the size the card will be printed' },
         { id: 'sep', label: '', separator: true },
         { id: 'cutlines', label: 'Show cut lines', checked: cutLines, action: A.toggleCutLines },
+        A.renderViewMenuItem(renderOn),
       ];
     case 'help':
       return [

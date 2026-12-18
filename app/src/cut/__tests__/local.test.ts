@@ -61,7 +61,8 @@ describe('local width', () => {
           expect(kept, `${tool}@${skill} seed ${seed}`).toBeGreaterThanOrEqual(6);
         }
       }
-  });
+    // 18 cuts (~1.8 s alone); the default 5 s is too tight when the whole suite runs in parallel
+  }, 30000);
 });
 
 describe('lettering at margin 0', () => {
@@ -127,7 +128,7 @@ describe('folded', () => {
     const small = legs(50), big = legs(200);
     expect(big).toBeGreaterThan(small * 1.8);
     expect(big).toBeGreaterThan(5);
-  });
+  }, 30000);
 });
 
 /** A heavy 8 mm "C": annulus sector (outer 4 mm, inner 2.1 mm radius) open on the right. */

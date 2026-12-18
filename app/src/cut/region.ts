@@ -11,15 +11,14 @@
  */
 import type { PieceSource } from '../build/types';
 import type { CutToolId, Vec2 } from '../model/types';
-import { getCutTool } from '../model/cutTools';
 import { area, bounds, normalizeOrientation, perimeter, pointInRing, resample, signedArea, smoothRing, type Ring } from '../geometry/polygon';
-import { boxDownsample, rasterizeCoverage } from '../geometry/raster';
+import { boxDownsample, rasterizeCoverage, rasterizeInside } from '../geometry/raster';
 import { sdfFromCoverage } from '../geometry/edt';
 import { marchingSquares } from '../geometry/contour';
 import { fbm2D } from '../geometry/noise';
 import { hashSeed } from '../util/random';
 import { lap, now, skillTable } from './context';
-import { bladeScale } from './decorative';
+import { toolRegionParams } from './toolRegion';
 
 export interface RegionParams {
   /** Work grid cell size (mm). */
@@ -41,88 +40,61 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /**
- * Region parameters per tool, driven by skill (0..1) and roughness (0..1). `featureMm` is the
- * subject's typical stroke width (2 * area / perimeter, see subjectFeatureMm): small pieces and
- * letters get proportionally smaller closings so their notches and counters survive.
+ * Region parameters per tool, driven by skill (RESEARCH index 0..1, ctx.skill) and roughness (0..1). `featureMm` is
+ * the subject's typical stroke width (2 * area / perimeter, see subjectFeatureMm): small pieces and letters get
+ * proportionally smaller closings so their notches and counters survive.
+ *
+ * Every tool but scissors is delegated to toolRegion.ts toolRegionParams (other-tools role; checked against the
+ * golden snapshot of the pre-v2 parameters). `opts` (ladder value and beyondPhysicsScale) is passed through to it.
+ * The scissors branch below is the pre-v2 table: the scissors v2 plan path (plan.ts -> scissorsRegion) no longer
+ * uses it.
  */
-export function regionParams(tool: CutToolId, skill: number, roughness: number, marginMm: number, fillHoles: boolean | 'auto', featureMm = Infinity): RegionParams {
+export function regionParams(tool: CutToolId, skill: number, roughness: number, marginMm: number, fillHoles: boolean | 'auto', featureMm = Infinity, opts: { ladder?: number; physics?: number } = {}): RegionParams {
+  if (tool !== 'scissors') return toolRegionParams(tool, skill, roughness, marginMm, fillHoles, featureMm, opts);
   const sk = clamp01(skill);
   const ro = clamp01(roughness);
   const rf = 0.6 + 0.8 * ro;
   // margin unevenness scales down for tiny margins (lettering cut on the line still wobbles);
   // cutting well inside the subject there is no line to follow either, so it wobbles like a margin
   const mscale = Math.min(1, 0.4 + Math.abs(marginMm) / 4);
-  let p: RegionParams;
-  switch (tool) {
-    case 'knife':
-      p = { cellMm: lerp(0.2, 0.1, sk), closeMm: lerp(1.2, 0.15, sk), unevenMm: lerp(0.7, 0.04, sk) * rf * mscale, unevenWavelengthMm: 18, minIslandMm2: 1.2, keepHoleRadiusMm: lerp(3.5, 1.2, sk), unevenBias: lerp(0.6, 0, sk) };
-      break;
-    case 'laser':
-      p = { cellMm: 0.1, closeMm: 0.25, unevenMm: 0, unevenWavelengthMm: 20, minIslandMm2: 0.6, keepHoleRadiusMm: 1.0 };
-      break;
-    case 'torn':
-      p = { cellMm: lerp(0.45, 0.25, sk), closeMm: lerp(5, 2.2, sk), unevenMm: lerp(2.5, 0.6, sk) * rf * mscale, unevenWavelengthMm: 30, minIslandMm2: 12, keepHoleRadiusMm: 14, unevenBias: lerp(0.5, 0, sk) };
-      break;
-    case 'burned':
-      p = { cellMm: lerp(0.4, 0.25, sk), closeMm: lerp(3.5, 1.5, sk), unevenMm: lerp(2.2, 0.5, sk) * rf * mscale, unevenWavelengthMm: 22, minIslandMm2: 10, keepHoleRadiusMm: 14, unevenBias: lerp(0.5, 0, sk) };
-      break;
-    case 'folded':
-      // the fold tool decides itself which notches it can follow (short folds / a quick tear)
-      // and which it bridges, so the region only removes what no hand could fold into
-      p = { cellMm: lerp(0.4, 0.25, sk), closeMm: lerp(4, 1.5, sk), unevenMm: lerp(1.5, 0.2, sk) * rf * mscale, unevenWavelengthMm: 40, minIslandMm2: 20, keepHoleRadiusMm: lerp(6, 2, sk) };
-      break;
-    case 'pinking':
-      p = { cellMm: 0.3, closeMm: lerp(4, 2.5, sk), unevenMm: lerp(2.2, 0.3, sk) * rf * mscale, unevenWavelengthMm: 30, minIslandMm2: 12, keepHoleRadiusMm: 15, unevenBias: lerp(0.7, 0, sk) };
-      break;
-    case 'deckle':
-      p = { cellMm: 0.3, closeMm: lerp(4, 2.5, sk), unevenMm: lerp(2.2, 0.3, sk) * rf * mscale, unevenWavelengthMm: 30, minIslandMm2: 12, keepHoleRadiusMm: 15, unevenBias: lerp(0.7, 0, sk) };
-      break;
-    case 'scissors':
-    default:
-      // references/01-scissors-cuts NOTES section 2: concave detail skipped below 20 / 10 / 5 / 2 /
-      // 0.3 mm (closing radius ~ half of that), margin noise 5 / 3 / 1.5 / 0.3 / 0.1 mm at
-      // wavelengths 20 / 30 / 40 / 60 / 80 mm (toddler .. expert)
-      p = {
-        cellMm: lerp(0.45, 0.14, sk),
-        closeMm: skillTable(sk, [7, 4, 2, 0.8, 0.35]),
-        unevenMm: skillTable(sk, [4.2, 2.8, 1.4, 0.35, 0.1]) * rf * mscale,
-        unevenWavelengthMm: skillTable(sk, [20, 30, 40, 60, 80]),
-        minIslandMm2: lerp(8, 2, sk),
-        keepHoleRadiusMm: 12,
-        unevenBias: lerp(0.9, 0, Math.pow(sk, 0.7)),
-      };
-  }
-  // Cutting on the line (lettering, margin ~0): don't bridge the glyph's notches and counters
-  // away, and wobble in AND out rather than leaving extra paper.
+  // references/01-scissors-cuts NOTES section 2: concave detail skipped below 20 / 10 / 5 / 2 /
+  // 0.3 mm (closing radius ~ half of that), margin noise 5 / 3 / 1.5 / 0.3 / 0.1 mm at
+  // wavelengths 20 / 30 / 40 / 60 / 80 mm (toddler .. expert)
+  const p: RegionParams = {
+    cellMm: lerp(0.45, 0.14, sk),
+    closeMm: skillTable(sk, [7, 4, 2, 0.8, 0.35]),
+    unevenMm: skillTable(sk, [4.2, 2.8, 1.4, 0.35, 0.1]) * rf * mscale,
+    unevenWavelengthMm: skillTable(sk, [20, 30, 40, 60, 80]),
+    minIslandMm2: lerp(8, 2, sk),
+    keepHoleRadiusMm: 12,
+    unevenBias: lerp(0.9, 0, Math.pow(sk, 0.7)),
+  };
   const mg = Math.max(0, marginMm);
-  p.closeMm = Math.min(p.closeMm, 0.6 + 1.2 * mg);
-  // Decorative blades on small things (letters, thin strips): a closing of 2.5-4 mm swallows the
-  // counters and notches of a 2 mm stroke. Scale with the stroke width (big pieces: no change).
-  if (tool === 'pinking' || tool === 'deckle') {
-    const bs = bladeScale(featureMm);
-    if (bs < 1) p.closeMm = Math.min(p.closeMm * bs, Math.max(0.3, 0.3 * featureMm));
-  }
+  p.closeMm = clampCloseMm(p.closeMm, marginMm, featureMm);
   if (p.unevenBias) p.unevenBias *= Math.min(1, mg / 2);
   // ... and cut the letter counters (R, A, O): kids skip the small ones, adults poke them out
-  if (tool === 'scissors' && mg < 0.5) p.keepHoleRadiusMm = Math.min(p.keepHoleRadiusMm, lerp(5, 1.2, sk));
-  // a craft knife cutting on the line keeps counters down to ~0.4 mm radius (E, R, A at 8 mm cap
-  // height); beginners still fill the small ones
-  if (tool === 'knife' && mg < 0.5) p.keepHoleRadiusMm = Math.min(p.keepHoleRadiusMm, skillTable(sk, [2.4, 1.2, 0.6, 0.45, 0.4]));
-  // small pieces: closing never more than ~half the stroke width, and the margin wobble of a
-  // letter cut on the line can't be so big that it bridges the letter's notches (E, M, W)
-  // (a closing of radius r bridges gaps narrower than 2r, and the wobble narrows them from both
-  // sides; the notches of an E are only ~0.7-0.8 of a stroke wide)
-  if (Number.isFinite(featureMm)) {
-    p.closeMm = Math.min(p.closeMm, Math.max(0.15, 0.25 * featureMm));
-    p.unevenMm = Math.min(p.unevenMm, 0.08 * featureMm + mg);
-    // cut ON the line (lettering): heavy display fonts have notches of only ~1/3 stroke (an
-    // Archivo Black E at 8 mm: 0.6 mm); every tool simplifies further on its own
-    if (mg < 0.5) p.closeMm = Math.min(p.closeMm, Math.max(0.12, 0.13 * featureMm));
-  }
+  if (mg < 0.5) p.keepHoleRadiusMm = Math.min(p.keepHoleRadiusMm, lerp(5, 1.2, sk));
+  if (Number.isFinite(featureMm)) p.unevenMm = Math.min(p.unevenMm, 0.08 * featureMm + mg);
   if (fillHoles === true) p.keepHoleRadiusMm = Infinity;
   else if (fillHoles === false) p.keepHoleRadiusMm = 0;
-  else if (!getCutTool(tool).canCutHoles && tool !== 'scissors') p.keepHoleRadiusMm = Math.max(p.keepHoleRadiusMm, 12);
   return p;
+}
+
+/**
+ * The closing clamps every scissors region keeps (contract amendment e: they protect punched dots and lettering
+ * notches). Cutting on the line (lettering, margin ~0): don't bridge the glyph's notches and counters away; small
+ * pieces: the closing is never more than ~half the stroke width (a closing of radius r bridges gaps narrower than
+ * 2r; the notches of an E are only ~0.7-0.8 of a stroke wide), and on the line heavy display fonts have notches of
+ * only ~1/3 stroke (an Archivo Black E at 8 mm: 0.6 mm).
+ */
+export function clampCloseMm(closeMm: number, marginMm: number, featureMm: number): number {
+  const mg = Math.max(0, marginMm);
+  let c = Math.min(closeMm, 0.6 + 1.2 * mg);
+  if (Number.isFinite(featureMm)) {
+    c = Math.min(c, Math.max(0.15, 0.25 * featureMm));
+    if (mg < 0.5) c = Math.min(c, Math.max(0.12, 0.13 * featureMm));
+  }
+  return c;
 }
 
 export interface IdealRegion {
@@ -395,6 +367,195 @@ export function idealRegion(src: PieceSource, pxPerMm: number, o: RegionOptions)
   });
   lap(tt, 'r.smooth');
   return { rings, subject: [] };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Scissors v2: the field stage (design section 4.2). The outer silhouette only: subject holes are decided once
+// (holePlan.ts) and each cut hole is planned in its own fine local grid (plan.ts); no fbm margin noise (the margin
+// varies for reasons, in the executor); a closing only below Weekend crafter (chords do the rest); the field is kept
+// for width queries and the subject distance.
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface ScissorsPrepared {
+  /** Aim margin m_a (mm): the margin the hand aims at (plan.ts section 4.3). */
+  aimMarginMm: number;
+  /** Designed outlines: the rings to rasterise as the subject (outer rings; for m < 0 also the cut holes). */
+  coverRings?: Ring[];
+  /** Traced subjects: holes whose cells get coverage 1 (filled out of the global field). */
+  fillRings?: Ring[];
+  /** How far (px) a fill ring may sit inside its hole (the cell of the grid it was traced on). */
+  fillSlackPx?: number;
+  /** m < 0: offset holes are kept only when they contain one of these points (a cut subject hole). */
+  keepHoleAt?: Vec2[];
+}
+
+export interface ScissorsRegionOptions {
+  /** Requested margin m (mm, already clamped to the slider range). */
+  marginMm: number;
+  /** Upper bound of the aim margin (grid extent), mm. */
+  maxAimMarginMm: number;
+  /** Work cell (mm). */
+  cellMm: number;
+  /** Closing radius (mm) before the clamps (clampCloseMm is applied here). */
+  closeMm: number;
+  minIslandMm2: number;
+  featureMm: number;
+  bounds?: { x0: number; y0: number; x1: number; y1: number } | null;
+  /**
+   * Called once the subject is on the work grid (designed: cov is null, the subject is the normalised outline;
+   * traced: cov is the box-downsampled mask and the subject its 50 % contour): decides the holes and the aim
+   * margin.
+   */
+  prepare(g: WorkGrid, cov: Float32Array | null, subject: Ring[]): ScissorsPrepared;
+}
+
+export interface ScissorsRegion {
+  /** Outer rings (positive) of the cut region, plus (m < 0 only) the cut holes (negative); smoothed; mask px. */
+  rings: Ring[];
+  /** Subject outline, mask px (designed: the normalised outline; traced: the 50 % contour of the coverage). */
+  subject: Ring[];
+  designed: boolean;
+  g: WorkGrid;
+  /** Offset field, cells: > 0 inside the cut region, 0 on the planned line (the closing included). */
+  F: Float32Array;
+  /** Signed distance to the subject, cells (+ inside). Holes filled out for m >= 0. Only the outside half is exact when sMode is 'outside'. */
+  S: Float32Array;
+  sMode: 'both' | 'outside';
+  aimMarginMm: number;
+  closeMm: number;
+  prepared: ScissorsPrepared;
+}
+
+/** Bilinear sample of a work-grid field (cells) at mask px (x, y); outside the grid: `outside`. */
+export function sampleGrid(field: Float32Array, g: WorkGrid, x: number, y: number, outside = -1e3): number {
+  const gx = (x - g.gx0) / g.f - 0.5, gy = (y - g.gy0) / g.f - 0.5;
+  const ix = Math.floor(gx), iy = Math.floor(gy);
+  if (ix < 0 || iy < 0 || ix + 1 >= g.gw || iy + 1 >= g.gh) return outside;
+  const fx = gx - ix, fy = gy - iy;
+  const k = iy * g.gw + ix;
+  const a = field[k], b = field[k + 1], c = field[k + g.gw], d = field[k + g.gw + 1];
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+
+/**
+ * Sets the coverage of the hole bounded by `ring` to 1: the cells inside the ring, then the rest of the hole's
+ * component on the work grid (cells under 50 % coverage reached from them, within a few cells of the ring: the ring
+ * may come from a coarser local grid and sit up to half its cell inside the hole), then the anti-aliased rim.
+ */
+function fillCoverage(cov: Float32Array, g: WorkGrid, ring: Ring, slackPx = 0): void {
+  const b = bounds([ring]);
+  const pad = 2 + Math.ceil(slackPx / g.f);
+  const i0 = Math.max(0, Math.floor((b.minX - g.gx0) / g.f) - pad), i1 = Math.min(g.gw - 1, Math.ceil((b.maxX - g.gx0) / g.f) + pad);
+  const j0 = Math.max(0, Math.floor((b.minY - g.gy0) / g.f) - pad), j1 = Math.min(g.gh - 1, Math.ceil((b.maxY - g.gy0) / g.f) + pad);
+  const w = i1 - i0 + 1, h = j1 - j0 + 1;
+  if (w <= 0 || h <= 0) return;
+  const ins = rasterizeInside([ring], w, h, g.gx0 + i0 * g.f, g.gy0 + j0 * g.f, 1 / g.f);
+  const seen = new Uint8Array(w * h);
+  const set: number[] = [];
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++)
+      if (ins[j * w + i]) {
+        seen[j * w + i] = 1;
+        set.push(j * w + i);
+      }
+  // flood the rest of the hole (4-connected, < 50 % paper) inside the padded box
+  for (let s = 0; s < set.length; s++) {
+    const k = set[s], li = k % w, lj = (k - li) / w;
+    const nb = [li > 0 ? k - 1 : -1, li + 1 < w ? k + 1 : -1, lj > 0 ? k - w : -1, lj + 1 < h ? k + w : -1];
+    for (const q of nb) {
+      if (q < 0 || seen[q]) continue;
+      const qi = q % w, qj = (q - qi) / w;
+      if (cov[(j0 + qj) * g.gw + (i0 + qi)] >= 0.5) continue;
+      seen[q] = 1;
+      set.push(q);
+    }
+  }
+  for (const k of set) {
+    const li = k % w, lj = (k - li) / w;
+    cov[(j0 + lj) * g.gw + (i0 + li)] = 1;
+  }
+  // rim: partially covered neighbours of the filled cells
+  for (const k of set) {
+    const li = k % w, lj = (k - li) / w;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const ii = i0 + li + dx, jj = j0 + lj + dy;
+        if (ii < 0 || jj < 0 || ii >= g.gw || jj >= g.gh) continue;
+        const q = jj * g.gw + ii;
+        if (cov[q] > 0) cov[q] = 1;
+      }
+  }
+}
+
+/**
+ * The scissors field stage. Coverage as for every tool; for m >= 0 every subject hole is filled (the global field
+ * sees the outer silhouette); no margin noise; a closing (radius closeMm, clamped by clampCloseMm) merges what a
+ * clumsy hand cuts around together; contour, islands and specks as before; offset holes are kept only when they
+ * contain a cut subject hole (m < 0); smoothing as before. Returns null for an empty subject.
+ */
+export function scissorsRegion(src: PieceSource, pxPerMm: number, o: ScissorsRegionOptions): ScissorsRegion | null {
+  let tt = now();
+  const b = o.bounds === undefined ? subjectBounds(src) : o.bounds;
+  if (!b) return null;
+  const designed = !!(src.outline && src.outline.length);
+  const closeMm = clampCloseMm(Math.max(0, o.closeMm), o.marginMm, o.featureMm);
+  const closePx = closeMm * pxPerMm;
+  const cellPx = Math.min(o.cellMm * pxPerMm, Math.max(1, 0.1 * pxPerMm, Math.min(b.x1 - b.x0, b.y1 - b.y0) / 30));
+  const extent = Math.max(0, o.maxAimMarginMm * pxPerMm) + closePx + 6 * Math.max(1, cellPx);
+  const g = makeGrid(b, extent, cellPx);
+  const { gw, gh, f } = g;
+  const n = gw * gh;
+  let cov: Float32Array;
+  let subject: Ring[];
+  let prep: ScissorsPrepared;
+  if (designed) {
+    subject = normalizeOrientation(src.outline as Ring[]);
+    prep = o.prepare(g, null, subject);
+    cov = rasterizeCoverage(prep.coverRings ?? (src.outline as Ring[]), gw, gh, g.gx0, g.gy0, 1 / f);
+  } else {
+    cov = boxDownsample(src.mask.data, src.mask.width, src.mask.height, f, g.gx0, g.gy0, gw, gh);
+    subject = marchingSquares(cov, gw, gh, 0.5, { ox: g.gx0 + 0.5 * f, oy: g.gy0 + 0.5 * f, cell: f });
+    prep = o.prepare(g, cov, subject);
+    for (const r of prep.fillRings ?? []) fillCoverage(cov, g, r, prep.fillSlackPx ?? 0);
+  }
+  tt = lap(tt, 'r.cov');
+  const mA = prep.aimMarginMm;
+  const mPx = mA * pxPerMm;
+  const sMode: 'both' | 'outside' = mPx / f > 1.5 ? 'outside' : 'both';
+  const S = sdfFromCoverage(cov, gw, gh, 1, sMode);
+  tt = lap(tt, 'r.sdf');
+  const rc = closePx / f;
+  const mc = mPx / f;
+  const F = new Float32Array(n);
+  if (rc > 0.75) {
+    // closing: dilate the subject by margin + rc, then erode by rc
+    const covD = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const v = S[i] + mc + rc + 0.5;
+      covD[i] = v < 0 ? 0 : v > 1 ? 1 : v;
+    }
+    const s2 = sdfFromCoverage(covD, gw, gh, 1, rc > 1.5 ? 'inside' : 'both');
+    for (let i = 0; i < n; i++) F[i] = s2[i] - rc;
+  } else {
+    for (let i = 0; i < n; i++) F[i] = S[i] + mc;
+  }
+  tt = lap(tt, 'r.close');
+  const raw = contourGrid(F, g, 0);
+  tt = lap(tt, 'r.contour');
+  const dotMm = designed ? 0.25 : 0.6;
+  const mr = Math.max(0, o.marginMm) + dotMm;
+  let kept = filterRings(raw, pxPerMm, o.minIslandMm2, 0, 0.4, Math.PI * mr * mr);
+  // offset holes: only those holding a cut subject hole (m < 0); a C pinched shut by the margin is filled
+  const keepAt = prep.keepHoleAt ?? [];
+  kept = kept.filter((r) => signedArea(r) > 0 || keepAt.some((p) => pointInRing(p[0], p[1], r)));
+  tt = lap(tt, 'r.filter');
+  const sp = 0.5 * f;
+  const rings = kept.map((r) => {
+    const rr = resample(r, sp);
+    return rr.length >= 8 ? smoothRing(rr, f, sp) : r;
+  });
+  lap(tt, 'r.smooth');
+  return { rings, subject, designed, g, F, S, sMode, aimMarginMm: mA, closeMm, prepared: prep };
 }
 
 export type { Vec2 };

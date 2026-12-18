@@ -20,3 +20,6 @@ references/**/*.jpeg
 references/**/*.png
 references/**/*.webp
 references/**/*.gif
+
+# screenshots written by app/tests/project/screens.mjs
+app/project-shots/

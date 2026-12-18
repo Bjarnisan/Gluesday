@@ -3,14 +3,21 @@
  *
  *   http://localhost:5173/cutdebug.html?subject=tree&tools=scissors,knife&skills=0.05,0.4,0.8,1&view=paper&scale=0.35
  *
- * Params: subject = tree|ornament|star|heart|letters|circle|snowflake ; tools ; skills ; view = paper|outline|fields ;
+ * Params: subject = tree|ornament|star|heart|letters|circle|snowflake ; tools ; skills (ladder values: 0 Daycare,
+ * .25 Kindergarten, .5 Weekend crafter, .75 Master paper artist, 1 God-like) ; view = paper|outline|fields|plan|events ;
  * scale (display px per piece px) ; size (subject mm) ; margin (mm) ; paper ; glue ; lift ; rough ; seed ;
+ * holes = keep (cut out) | fill (leave) | auto ;
  * crop=x,y,w,h (fractions 0..1 of the piece rect, e.g. to inspect at 100 %) ; cols ; bg (#hex) ; fill = photo|color ; text.
+ * view=plan draws the cut outline over the scissors plan (the line the hand intends) coloured by vertex kind: run
+ * white, chord orange, mitre green, flat cyan, V notch red, shoulder magenta; the subject outline in blue and the
+ * ideal region dashed. view=events marks every execution event (snips, joins, chops, overcuts, bites...) with a
+ * coloured dot per kind, listed under the tile. Both need the cut debug hook (cut/index.ts setCutDebug).
  * Sets window.__harnessDone when finished (screenshot with scripts/shot.mjs --url "...&_=harness.html").
  */
 import '../fonts/loadFonts';
 import type { BuiltPiece, CutResult, FillSpec, PieceSource, Raster } from '../build/types';
 import type { CutToolId, GlueTypeId, PaperTypeId, PieceLook, Vec2 } from '../model/types';
+import * as cutMod from '../cut';
 import { cutPiece, lastCutTimings } from '../cut';
 import { lastRasterTimings, rasterizePiece } from '../build/rasterize';
 import { getStyle } from '../model/styles';
@@ -398,6 +405,94 @@ function drawOutline(ctx: CanvasRenderingContext2D, p: BuiltPiece, cut: CutResul
   ctx.restore();
 }
 
+// ---------------------------------------------------------------------------
+// Plan and events views (scissors v2 debug hook; feature-detected)
+// ---------------------------------------------------------------------------
+interface DebugPlanRing {
+  pts: Vec2[];
+  kind: Uint8Array;
+}
+interface DebugCapture {
+  plan?: { rings: DebugPlanRing[] };
+  region?: Vec2[][];
+  subject?: Vec2[][];
+  events?: { kind: string; x: number; y: number }[];
+}
+const dbgApi = cutMod as unknown as { setCutDebug?: (on: boolean) => void; lastCutDebug?: DebugCapture };
+const KIND_COLOR = ['#ffffff', '#ff9800', '#4caf50', '#00e5ff', '#ff1744', '#e040fb'];
+const KIND_NAME = ['run', 'chord', 'mitre', 'flat', 'V notch', 'shoulder'];
+const EVENT_COLOR: Record<string, string> = {
+  snip: '#9e9e9e', join: '#bdbdbd', restart: '#ffffff', regrip: '#ffeb3b', jog: '#ffc107', refineJog: '#ffc107', kink: '#ff9800',
+  chop: '#f44336', round: '#e91e63', tornTag: '#9c27b0', overcut: '#ff1744', undershoot: '#673ab7', hangnail: '#3f51b5',
+  notch: '#2196f3', chew: '#03a9f4', overshoot: '#00bcd4', accidental: '#ff5722', gross: '#cddc39', lip: '#8bc34a',
+};
+const eventColor = (k: string) => EVENT_COLOR[k] ?? '#ffffff';
+
+function copyDebug(): DebugCapture | null {
+  const d = dbgApi.lastCutDebug;
+  if (!d) return null;
+  return { plan: d.plan ? { rings: d.plan.rings.map((r) => ({ pts: r.pts.slice(), kind: r.kind.slice() })) } : undefined, region: d.region?.map((r) => r.slice()), subject: d.subject?.map((r) => r.slice()), events: d.events?.slice() };
+}
+
+function strokeRing(ctx: CanvasRenderingContext2D, r: readonly Vec2[], closed = true) {
+  ctx.beginPath();
+  r.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  if (closed) ctx.closePath();
+  ctx.stroke();
+}
+
+function drawPlan(ctx: CanvasRenderingContext2D, p: BuiltPiece, dbg: DebugCapture, src: PieceSource, s: number) {
+  const ox = p.x - src.originX, oy = p.y - src.originY;
+  ctx.save();
+  ctx.scale(s, s);
+  ctx.translate(-ox, -oy);
+  ctx.lineWidth = 1 / s;
+  ctx.strokeStyle = '#4f8cff';
+  for (const r of dbg.subject ?? src.outline ?? []) strokeRing(ctx, r);
+  ctx.setLineDash([4 / s, 3 / s]);
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  for (const r of dbg.region ?? []) strokeRing(ctx, r);
+  ctx.setLineDash([]);
+  ctx.lineWidth = 2 / s;
+  for (const r of dbg.plan?.rings ?? []) {
+    const n = r.pts.length;
+    for (let i = 0; i < n; i++) {
+      const a = r.pts[i], b = r.pts[(i + 1) % n];
+      ctx.strokeStyle = KIND_COLOR[r.kind[i]] ?? '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.stroke();
+    }
+    for (let i = 0; i < n; i++)
+      if (r.kind[i] >= 2) {
+        ctx.fillStyle = KIND_COLOR[r.kind[i]];
+        ctx.beginPath();
+        ctx.arc(r.pts[i][0], r.pts[i][1], 3 / s, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+  }
+  ctx.restore();
+}
+
+function drawEvents(ctx: CanvasRenderingContext2D, p: BuiltPiece, dbg: DebugCapture, src: PieceSource, s: number): Record<string, number> {
+  const ox = p.x - src.originX, oy = p.y - src.originY;
+  const counts: Record<string, number> = {};
+  ctx.save();
+  ctx.scale(s, s);
+  ctx.translate(-ox, -oy);
+  for (const e of dbg.events ?? []) {
+    counts[e.kind] = (counts[e.kind] ?? 0) + 1;
+    const small = e.kind === 'snip' || e.kind === 'join';
+    ctx.fillStyle = eventColor(e.kind);
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, (small ? 1.5 : 3.5) / s, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  ctx.restore();
+  return counts;
+}
+
 async function main() {
   await document.fonts.ready;
   await document.fonts.load(`400 40px "Archivo Black"`);
@@ -415,14 +510,18 @@ async function main() {
     for (const skill of skills) {
       const look = makeLook(tool, skill);
       // lay out all pieces of the subject (letters) side by side
-      const built: { p: BuiltPiece; cut: CutResult; src: PieceSource }[] = [];
+      const built: { p: BuiltPiece; cut: CutResult; src: PieceSource; dbg: DebugCapture | null }[] = [];
       let cutMs = 0, rastMs = 0, verts = 0;
       let xoff = 0;
+      const wantDebug = (view === 'plan' || view === 'events') && typeof dbgApi.setCutDebug === 'function';
       for (const s of subj) {
-        const src: PieceSource = { key: s.key, mask: s.mask, outline: s.outline, originX: xoff, originY: 0, fill: s.fill, look, elevationMm: 0, marginMm: s.marginMm, seed: 1234 + s.key.length * 17 + s.key.charCodeAt(s.key.length - 1) };
+        const src: PieceSource = { key: s.key, mask: s.mask, outline: s.outline, originX: xoff, originY: 0, fill: s.fill, look, elevationMm: 0, marginMm: s.marginMm, seed: num('pieceSeed', 1234) + s.key.length * 17 + s.key.charCodeAt(s.key.length - 1) };
+        if (wantDebug) dbgApi.setCutDebug!(true);
         const t0 = performance.now();
         const cut = cutPiece(src, MM);
         const t1 = performance.now();
+        const dbg = wantDebug ? copyDebug() : null;
+        if (wantDebug) dbgApi.setCutDebug!(false);
         if (!cut.rings.length) continue;
         const ct = JSON.stringify(lastCutTimings, (_k, v) => (typeof v === 'number' ? Math.round(v) : v));
         const p = rasterizePiece(src, cut, MM);
@@ -431,7 +530,7 @@ async function main() {
         cutMs += t1 - t0;
         rastMs += t2 - t1;
         verts += cut.rings.reduce((a, r) => a + r.length, 0);
-        built.push({ p, cut, src });
+        built.push({ p, cut, src, dbg });
         xoff += s.mask.width * 0.92;
       }
       if (!built.length) continue;
@@ -452,8 +551,9 @@ async function main() {
       ctx.imageSmoothingQuality = 'high';
       ctx.fillStyle = q.get('bg') ?? '#2f5d3f';
       ctx.fillRect(0, 0, cv.width, cv.height);
+      const evCounts: Record<string, number> = {};
       for (const b of built) {
-        const img = shade(b.p, b.cut, view === 'outline' ? 'paper' : view);
+        const img = shade(b.p, b.cut, view === 'fields' ? 'fields' : 'paper');
         const tmp = new OffscreenCanvas(b.p.width, b.p.height);
         tmp.getContext('2d')!.putImageData(img, 0, 0);
         ctx.save();
@@ -462,15 +562,30 @@ async function main() {
         ctx.globalCompositeOperation = built.length > 1 ? 'darken' : 'source-over';
         ctx.drawImage(tmp, b.p.x - minX, b.p.y - minY);
         ctx.restore();
-        if (view === 'outline') {
+        if (view === 'outline' || view === 'plan' || view === 'events') {
           ctx.save();
           ctx.translate((b.p.x - minX - cx0) * scale, (b.p.y - minY - cy0) * scale);
+          if (view === 'plan' && b.dbg) drawPlan(ctx, b.p, b.dbg, b.src, scale);
           drawOutline(ctx, b.p, b.cut, b.src, scale);
+          if (view === 'events' && b.dbg) for (const [k, v] of Object.entries(drawEvents(ctx, b.p, b.dbg, b.src, scale))) evCounts[k] = (evCounts[k] ?? 0) + v;
           ctx.restore();
         }
       }
       const cap = document.createElement('figcaption');
       cap.textContent = `${tool} skill ${skill}  cut ${cutMs.toFixed(0)}ms rast ${rastMs.toFixed(0)}ms  ${built[0].p.width}x${built[0].p.height} v${verts} s${built.reduce((a, b) => a + b.cut.slits.length, 0)}`;
+      if (view === 'plan') cap.textContent += built.some((b) => b.dbg?.plan) ? `\n${KIND_NAME.map((n, i) => `${n}: ${KIND_COLOR[i]}`).join('  ')}` : '\n(no plan for this tool / build)';
+      if (view === 'events') {
+        const ev = Object.entries(evCounts).sort((a, b) => b[1] - a[1]);
+        cap.textContent += ev.length ? '\n' + ev.map(([k, v]) => `${k} ${v}`).join('  ') : '\n(no events reported)';
+        for (const [k] of ev) {
+          const sw = document.createElement('span');
+          sw.textContent = ` ${k} `;
+          sw.style.background = eventColor(k);
+          sw.style.color = '#000';
+          sw.style.marginRight = '2px';
+          cap.appendChild(sw);
+        }
+      }
       fig.appendChild(cv);
       fig.appendChild(cap);
       grid.appendChild(fig);

@@ -1,0 +1,100 @@
+/**
+ * look.cut.skill is a LADDER value (model/skill.ts: Daycare 0 .. Weekend crafter .5 .. Master paper artist .75 ..
+ * God-like 1). The physical generators are calibrated on the RESEARCH index, so every reader outside the cut tools
+ * converts with ladderToResearch (cut/ itself converts once, in cut/index.ts, with skillScales). Render defaults
+ * design B.2 / gate G24: the styles' ladder values must never reach a research-calibrated reader raw, or every style
+ * cuts and letters clumsier than intended.
+ */
+import { describe, expect, it } from 'vitest';
+import { STYLE_IDS, STYLE_SKILL } from '../styleIds';
+import { getStyle } from '../styles';
+import { ladderToResearch } from '../skill';
+
+// node:fs without @types/node (the app tsconfig is browser-only), as styleDefaults.test.ts
+interface Dirent {
+  name: string;
+  isDirectory(): boolean;
+}
+interface NodeFs {
+  readFileSync(p: string, enc: 'utf8'): string;
+  readdirSync(p: string, o: { withFileTypes: true }): Dirent[];
+}
+const nodeFs = async (): Promise<NodeFs> => (await import(/* @vite-ignore */ ['node', 'fs'].join(':'))) as NodeFs;
+const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd().replace(/\\/g, '/');
+const SRC = cwd.endsWith('/src') ? cwd : cwd + '/src';
+
+/** App sources under src/ (relative), without tests, the harness (test tooling) and the cut tools (they convert in index.ts). */
+function sources(fs: NodeFs, dir = SRC, rel = ''): string[] {
+  const out: string[] = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) {
+      if (!['__tests__', 'node_modules', 'harness'].includes(e.name) && r !== 'cut') out.push(...sources(fs, `${dir}/${e.name}`, r));
+    } else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) out.push(r);
+  }
+  return out;
+}
+
+/** Code of a line without its // comment; doc-comment lines are dropped. */
+const code = (line: string): string => (/^\s*(\*|\/\*\*?)/.test(line) ? '' : line.replace(/\/\/.*$/, ''));
+
+/**
+ * Reads that legitimately pass the LADDER value on (file -> the reason). Everything else that reads `cut.skill`
+ * must convert on the same line.
+ */
+const LADDER_PASS_THROUGH: Record<string, RegExp> = {
+  // the handling marks take the ladder value and convert inside imperfections() (checked below)
+  'render/Renderer.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // the cutting mat compares and copies ladder with ladder
+  'ui/ai/CuttingMat.tsx': /Math\.abs\(m\.skill - s\.cut\.skill\)/,
+  'ui/ai/mat/place.ts': /skill:\s*look\.cut\.skill\s*,/,
+};
+
+describe('look.cut.skill read sites (ladder -> research)', () => {
+  it('no raw cut.skill read outside cut/ (each converts with ladderToResearch / skillScales or passes the ladder on)', async () => {
+    const fs = await nodeFs();
+    const files = sources(fs);
+    expect(files.length).toBeGreaterThan(50); // the walk found the sources
+    const raw: string[] = [];
+    let seen = 0;
+    for (const f of files) {
+      const lines = fs.readFileSync(`${SRC}/${f}`, 'utf8').split('\n');
+      lines.forEach((line, i) => {
+        const c = code(line);
+        if (!/\bcut\.skill\b/.test(c)) return;
+        seen++;
+        if (/ladderToResearch\(|skillScales\(/.test(c)) return;
+        if (LADDER_PASS_THROUGH[f]?.test(c)) return;
+        raw.push(`${f}:${i + 1}: ${line.trim()}`);
+      });
+    }
+    expect(seen).toBeGreaterThanOrEqual(5); // Renderer u_skill + imperfections, shapes, paperFonts, the cutting mat
+    expect(raw).toEqual([]);
+  });
+
+  it('the research-calibrated readers convert (Renderer u_skill, imperfections, snowflake snip size, mini tear)', async () => {
+    const fs = await nodeFs();
+    const read = (f: string) => fs.readFileSync(`${SRC}/${f}`, 'utf8');
+    expect(read('render/Renderer.ts')).toMatch(/u_skill',\s*ladderToResearch\(cut\.skill\)/);
+    expect(read('render/imperfections.ts')).toMatch(/const k = ladderToResearch\(i\.skill\)/);
+    expect(read('build/shapes.ts')).toMatch(/ladderToResearch\(look\.cut\.skill\)/);
+    expect(read('fonts/paperFonts.ts')).toMatch(/ladderToResearch\(look\.cut\.skill\)/);
+    // research-era literals are ladder values now: no `skill: 0.7` / `skill: 1` left in these readers
+    for (const f of ['render/Renderer.ts', 'fonts/paperFonts.ts', 'fonts/preview.ts']) expect(read(f), f).not.toMatch(/\bskill:\s*(0?\.7|1)\b/);
+  });
+
+  it('every style keeps its pre-ladder cut look once converted (kindergarten: Kindergarten on purpose)', () => {
+    // research index each reader sees at HEAD e5443d1 (look.cut.skill was a research value then)
+    const HEAD: Record<string, number> = {
+      diorama: 0.88, cartoon: 0.7, zine: 0.55, scrapbook: 0.8, victorian: 1, rustic: 0.6, matisse: 0.9, silhouette: 0.97, tissue: 0.7,
+    };
+    for (const id of STYLE_IDS) {
+      const r = ladderToResearch(getStyle(id).look.cut.skill);
+      if (id in HEAD) expect(r, id).toBeCloseTo(HEAD[id], 2);
+    }
+    expect(ladderToResearch(STYLE_SKILL.kindergarten)).toBe(0.25); // was .12: the named level, deliberate
+    expect(ladderToResearch(STYLE_SKILL.cutglue)).toBe(0.75); // Weekend crafter
+    expect(ladderToResearch(getStyle('scrapbook').lookByKind?.shape?.cut?.skill ?? NaN)).toBeCloseTo(0.85, 2);
+    expect(ladderToResearch(getStyle('rustic').lookByKind?.shape?.cut?.skill ?? NaN)).toBeCloseTo(0.72, 2);
+  });
+});

@@ -6,6 +6,7 @@
  */
 import { useStore } from '../../state/store';
 import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
+import { DEFAULT_STYLE_ID } from '../../model/styleIds';
 import { ornamentPhoto, treePhoto } from '../../harness/testImages';
 import { mmToPx } from '../../model/units';
 import { engine } from '../../engine/Engine';
@@ -15,9 +16,9 @@ import { fitLetteringSize } from './layerOps';
 export async function loadDemoProject(styleId?: string, opts: { fixedIds?: boolean } = {}): Promise<void> {
   const s = useStore.getState();
   s.setUi({ busy: 'Laying out the demo card…' });
-  if (opts.fixedIds) setSeededRandom(hashSeed('demo', styleId ?? 'diorama'));
+  if (opts.fixedIds) setSeededRandom(hashSeed('demo', styleId ?? DEFAULT_STYLE_ID));
   try {
-    const p = createProject({ styleId: styleId ?? 'diorama', name: 'Demo card' });
+    const p = createProject({ styleId: styleId ?? DEFAULT_STYLE_ID, name: 'Demo card' });
     const W = p.canvas.widthPx;
     const H = p.canvas.heightPx;
     const mm = (v: number) => mmToPx(v, p.canvas.dpi);

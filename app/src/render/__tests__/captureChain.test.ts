@@ -224,10 +224,11 @@ describe('[A5] film tone curves', () => {
 });
 
 describe('[A5] film uniforms', () => {
-  it('Lots of grain: k = 55 x grainScale(0.8) x 1.3 (push 1) = 138 at 1920, colour grain B-G > R-G', () => {
+  it('Lots of grain: k = 55 x grainScale(0.7) x 1.3 (push 1) = 111 at 1920, colour grain B-G > R-G', () => {
     const u = captureUniforms(film('highspeed'), FIF);
     expect(u.curve).toBe('film');
-    const k = 55 * grainScale(0.8) * 1.3;
+    expect(FILM_STOCK_PRESETS.highspeed.grain).toBe(0.7); // calmer than before (0.8), still a lot of grain
+    const k = 55 * grainScale(0.7) * 1.3;
     expect(k).toBeGreaterThan(100);
     expect(k).toBeLessThan(140);
     expect(u.fg[0]).toBeCloseTo((k * 0.25 * GRAIN_CAL) / 255, 12);
