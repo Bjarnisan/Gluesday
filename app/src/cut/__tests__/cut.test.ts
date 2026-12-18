@@ -69,6 +69,53 @@ describe('cutPiece', () => {
     }
   });
 
+  it('a negative margin cuts inside the outline by that much (laser, pro knife and scissors)', () => {
+    const { mask, r } = disc(20);
+    for (const marginMm of [-1, -2, -4]) {
+      const R = r + marginMm * MM;
+      const laser = cutPiece(source(mask, lookFor('laser', 1, { marginMm })), MM);
+      expect(laser.rings.length).toBe(1);
+      expect(Math.abs(area(laser.rings[0]) / (Math.PI * R * R) - 1)).toBeLessThan(0.015);
+      for (const tool of ['knife', 'scissors'] as const) {
+        const cut = cutPiece(source(mask, lookFor(tool, 1, { marginMm })), MM);
+        expect(Math.abs(area(cut.rings[0]) / (Math.PI * R * R) - 1)).toBeLessThan(0.06);
+      }
+    }
+  });
+
+  it('every tool cuts smaller as the margin goes below zero, with valid outlines', () => {
+    const { mask, r } = disc(20);
+    const subj = Math.PI * r * r;
+    const problems: string[] = [];
+    for (const tool of TOOLS)
+      for (const skill of SKILLS) {
+        const outer = (marginMm: number) => {
+          const cut = cutPiece(source(mask, lookFor(tool, skill, { marginMm, seed: 5 })), MM);
+          for (const ring of cut.rings) if (hasSelfIntersections(ring)) problems.push(`${tool}@${skill} m${marginMm}: self-intersection`);
+          return cut.rings.filter((x) => signedArea(x) > 0).reduce((a, x) => a + area(x), 0);
+        };
+        const a0 = outer(0), a1 = outer(-1.5), a3 = outer(-3);
+        if (!(a3 < subj)) problems.push(`${tool}@${skill}: -3 mm not inside the subject (${(a3 / subj).toFixed(3)})`);
+        if (!(a3 < a1 && a1 < a0)) problems.push(`${tool}@${skill}: not shrinking (${(a0 / subj).toFixed(3)} ${(a1 / subj).toFixed(3)} ${(a3 / subj).toFixed(3)})`);
+      }
+    expect(problems).toEqual([]);
+  }, 120000);
+
+  it('a margin deeper than the subject is wide leaves nothing to cut, without errors', () => {
+    const { mask } = disc(3);
+    for (const tool of TOOLS) {
+      const cut = cutPiece(source(mask, lookFor(tool, 0.8, { marginMm: -5 })), MM);
+      expect(cut.rings.length).toBe(0);
+    }
+    // clamped at the slider's minimum (-5 mm), finite values only
+    const { mask: big, r } = disc(15);
+    const deep = cutPiece(source(big, lookFor('laser', 1, { marginMm: -40 })), MM);
+    const R = r - 5 * MM;
+    expect(Math.abs(area(deep.rings[0]) / (Math.PI * R * R) - 1)).toBeLessThan(0.02);
+    const nan = cutPiece(source(big, lookFor('laser', 1, { marginMm: Number.NaN })), MM);
+    expect(Math.abs(area(nan.rings[0]) / (Math.PI * r * r) - 1)).toBeLessThan(0.02);
+  });
+
   it('kids leave a wider, uneven margin; pros an even one', () => {
     const { mask, W } = disc(20);
     const c = W / 2;

@@ -658,6 +658,17 @@ html[data-theme='newsprint'] .pk-chip {
   background-color: var(--ui-accent);
   background-image: var(--chip-light), var(--tex-chip);
 }
+/* a pencil notch across the strip at a marked value (same thumb inset as the fill) */
+.pk-range-mark {
+  position: absolute;
+  top: 4px;
+  height: 16px;
+  width: 2px;
+  left: calc(var(--mark) * (100% - 22px) + 10px);
+  border-radius: 1px;
+  background: var(--ui-ink-soft);
+  opacity: 0.75;
+}
 .pk-range input {
   position: absolute;
   inset: 0;

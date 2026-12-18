@@ -5,7 +5,7 @@
  */
 import type { CutParams, CutToolId, GlueParams, GlueTypeId, Layer, PaperParams, PaperTypeId, PrintModeId, Project } from '../../model/types';
 import { isOverridden } from '../../model/look';
-import { CUT_TOOLS, getCutTool } from '../../model/cutTools';
+import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
 import { PAPER_TYPES, getPaperType } from '../../model/papers';
 import { GLUE_TYPES, getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
@@ -143,11 +143,14 @@ export function CutSection(props: Props) {
       <Slider
         label={L('Margin around the subject', 'marginMm')}
         value={look.marginMm}
-        min={0}
-        max={12}
+        min={MARGIN_MIN_MM}
+        max={MARGIN_MAX_MM}
         step={0.1}
-        format={(v) => `${v.toFixed(1)} mm`}
-        hint="Paper left around the subject when cutting it out"
+        mark={0}
+        ends={['Into the subject', 'Wide border']}
+        format={formatMarginMm}
+        valueText={marginValueText}
+        hint="Paper left around the subject when cutting it out. Below zero the cut goes inside the outline: trims a halo or a sloppy selection"
         onChange={(v) => set({ marginMm: v }, 'margin')}
       />
       <div className="pp-sub">{L('Margin shows', 'marginFill')}</div>
