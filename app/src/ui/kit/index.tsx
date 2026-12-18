@@ -649,6 +649,17 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
 // ---------------------------------------------------------------------------
 // Headings
 // ---------------------------------------------------------------------------
+/** The program's name as the UI shows it (the window title is in index.html). */
+export const APP_NAME = 'Gluesday';
+/**
+ * Seed of the ransom-letter logo (`<CutoutTitle text={APP_NAME} seed={APP_LOGO_SEED} />`): picked
+ * so every letter reads well in all six UI themes at the menu-bar size (19 px, 1x-1.5x screens).
+ * Avoided: Permanent Marker "a" (reads "4"), Berkshire Swash "d" (reads "∂"), and an "l" in a
+ * slab/wedge-serif or typewriter face (Ultra, Rye, Alfa Slab One, Special Elite, Courier Prime: reads "1").
+ * Neighbouring letters also sit on different papers. Re-check all themes if the fonts or papers change.
+ */
+export const APP_LOGO_SEED = 186;
+
 /**
  * Heading made of individually cut letters (ransom-note style, themed).
  * variant 'letters' (default): every letter its own paper chip; 'strip': one cut paper label.

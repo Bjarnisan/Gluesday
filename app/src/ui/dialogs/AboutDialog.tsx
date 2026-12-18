@@ -1,6 +1,6 @@
 /** About / how-to. OWNER: UI theme agent. */
 import { useStore } from '../../state/store';
-import { Button, CutoutTitle, Dialog, Icon, Kbd, StickyNote, type IconName } from '../kit';
+import { APP_LOGO_SEED, APP_NAME, Button, CutoutTitle, Dialog, Icon, Kbd, StickyNote, type IconName } from '../kit';
 import { STYLES } from '../../model/styles';
 import './dialogs.css';
 
@@ -59,8 +59,8 @@ export function AboutDialog() {
       }
     >
       <div className="pk-about-hero">
-        <CutoutTitle text="Cut & Paste Christmas" size={34} />
-        <p>Christmas cards that look printed, cut out by hand and glued together — on purpose imperfect.</p>
+        <CutoutTitle text={APP_NAME} seed={APP_LOGO_SEED} size={34} />
+        <p>Cards, invitations and collages that look printed, cut out by hand and glued together — imperfect on purpose.</p>
       </div>
       <ol className="pk-about-steps">
         {STEPS.map((s, i) => (

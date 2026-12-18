@@ -203,8 +203,8 @@ Observations from the photos (estimates from viewing, not measured pixel values)
 - (audit) Doily: scallops ~16-20 per circle, 2-4 rings of holes, embossed bosses visible as soft highlights; the paper is thin enough to show the tablecloth through the holes only.
 
 ### Own demo files (outside the reference folder)
-The HTML sources for the two own renders are in the agent scratchpad and may be cleaned up by the OS:
-`%TEMP%\scratchpad\refs\13-ui-paper-craft\demo\css-svg-techniques.html` and `...\demo\ui-themes.html`.
+The HTML sources for the two own renders (`css-svg-techniques.html` and `ui-themes.html`) were written to a
+temporary working folder that is not part of this repository.
 The key values are reproduced in sections 1c and 7 so nothing is lost if the scratchpad is cleared. The theme render loaded fonts from `https://cdn.jsdelivr.net/npm/@fontsource/<name>/files/<name>-latin-400-normal.woff2`, which confirms the font files for all 15 fonts used there.
 
 ## 5. Link-only references and videos

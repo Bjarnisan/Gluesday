@@ -8,7 +8,7 @@ type Fmt = 'png' | 'jpeg';
 type Scale = '1' | '2';
 
 function safeName(s: string): string {
-  return s.trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ') || 'christmas-card';
+  return s.trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ') || 'card';
 }
 
 async function toJpeg(png: Blob, quality: number): Promise<Blob> {

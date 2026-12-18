@@ -588,7 +588,7 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cut &amp; Paste Christmas — reference photos</title>
+<title>Gluesday — reference photos</title>
 <style>
 :root { --desk:#5a4a3c; --paper:#fbf8f0; --ink:#2b2119; --soft:#6b5a48; --accent:#b3202a; --green:#1f6b3a; --note:#fff6a8; }
 * { box-sizing: border-box; }
@@ -653,7 +653,7 @@ main { padding: 10px 22px 60px; }
 <body>
 <div class="top">
   <h1 class="title" aria-label="Reference photos">${[...'Reference photos'].map((ch) => (ch === ' ' ? '<span class="sp"></span>' : `<span>${esc(ch)}</span>`)).join('')}</h1>
-  <div class="meta">Cut &amp; Paste Christmas · ${categories.length} categories · ${totalImages} photos (${fmtBytes(totalBytes)}) · built ${esc(built.toLocaleString('en-GB'))} by <code>scripts/build-reference-gallery.mjs</code> — re-run it after adding photos.</div>
+  <div class="meta">Gluesday · ${categories.length} categories · ${totalImages} photos (${fmtBytes(totalBytes)}) · built ${esc(built.toLocaleString('en-GB'))} by <code>scripts/build-reference-gallery.mjs</code> — re-run it after adding photos.</div>
   <div class="tabs">${nav}${research.length ? `<a class="tab" href="#research" style="--r:1deg">Research write-ups <b>${research.length}</b></a>` : ''}
     <input id="q" type="search" placeholder="Filter photos (title, author, licence…)" aria-label="Filter photos"></div>
 </div>

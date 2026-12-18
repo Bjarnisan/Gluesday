@@ -4,7 +4,7 @@ import { useStore } from '../../state/store';
 import { Button, Dialog, Field, StickyNote, TextInput, Toggle } from '../kit';
 import { STYLES } from '../../model/styles';
 import { CANVAS_PRESETS } from '../../model/units';
-import { createProject } from '../../model/factory';
+import { createProject, DEFAULT_PROJECT_NAME } from '../../model/factory';
 import { getUiTheme } from '../theme/themes';
 import { StyleThumb } from './StyleThumb';
 import { save, zoomFit } from '../menus/actions';
@@ -30,7 +30,7 @@ export function NewProjectDialog() {
   const setProject = useStore((s) => s.setProject);
   const dirty = useStore((s) => s.dirty);
   const currentTheme = useStore((s) => s.ui.theme);
-  const [name, setName] = useState('Christmas card');
+  const [name, setName] = useState(DEFAULT_PROJECT_NAME);
   const [style, setStyle] = useState(STYLES[0]?.id ?? 'diorama');
   const [preset, setPreset] = useState('5x7-portrait');
   const [matchTheme, setMatchTheme] = useState(false);
@@ -44,9 +44,9 @@ export function NewProjectDialog() {
     } catch (e) {
       console.warn('clearAssets failed', e);
     }
-    setProject(createProject({ name: name.trim() || 'Christmas card', styleId: style, presetId: preset }));
+    setProject(createProject({ name: name.trim() || DEFAULT_PROJECT_NAME, styleId: style, presetId: preset }));
     if (matchTheme && suggestedTheme) useStore.getState().setUi({ theme: suggestedTheme.id });
-    useStore.getState().setUi({ status: `New card “${name.trim() || 'Christmas card'}” in ${chosen?.name ?? style} style` });
+    useStore.getState().setUi({ status: `New card “${name.trim() || DEFAULT_PROJECT_NAME}” in ${chosen?.name ?? style} style` });
     close();
     // re-fit the view to the new card size once the viewport has the new project
     requestAnimationFrame(() => zoomFit());
@@ -80,7 +80,7 @@ export function NewProjectDialog() {
       <div className="pk-np">
         <div className="pk-np-side">
           <Field label="Card name">
-            <TextInput value={name} onChange={setName} onEnter={() => void create()} maxLength={80} placeholder="Christmas card" />
+            <TextInput value={name} onChange={setName} onEnter={() => void create()} maxLength={80} placeholder={DEFAULT_PROJECT_NAME} />
           </Field>
           <div className="pk-field-label pk-np-label">Card size</div>
           <div className="pk-size-grid">

@@ -1,4 +1,4 @@
-﻿# Christmas Card Creator - start everything and open the app window.
+﻿# Gluesday - start everything and open the app window.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File start.ps1            (or double-click start.bat)
 #   start.ps1 -Rebuild        rebuild the frontend (app\dist) even if it exists
@@ -114,4 +114,4 @@ if (-not $NoBrowser) {
         Start-Process $url
     }
 }
-Write-Host "Christmas Card Creator is running at $url  (stop: close this and run 'start.ps1 -Restart' or end python.exe)"
+Write-Host "Gluesday is running at $url  (stop: close this and run 'start.ps1 -Restart' or end python.exe)"

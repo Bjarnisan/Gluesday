@@ -2,20 +2,29 @@ import { describe, expect, it } from 'vitest';
 import { strToU8, zipSync, unzipSync } from 'fflate';
 import { createProject, createImageLayer, createTextLayer, createShapeLayer, createTapeLayer, createGlueLayer } from '../../model/factory';
 import type { AssetMeta, Project } from '../../model/types';
+import { DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../../model/factory';
 import {
   assetPath,
   extForMime,
   formatBytes,
+  isDefaultProjectName,
+  isProjectFileName,
   mimeForExt,
   nameFromFileName,
   normalizeProject,
   packProject,
+  PROJECT_EXT,
+  PROJECT_EXTS,
+  PROJECT_FILE_ACCEPT,
+  projectFileExt,
   ProjectFileError,
   referencedAssetIds,
   sanitizeProjectName,
+  stripProjectExt,
   THUMBNAIL_PATH,
   unpackProject,
 } from '../zip';
+import { isProjectFile } from '../photos';
 
 function meta(id: string, kind: AssetMeta['kind'], mime: string, w = 10, h = 10): AssetMeta {
   return { id, kind, name: `${kind} ${id}`, mime, width: w, height: h, createdAt: 1 };
@@ -104,9 +113,32 @@ describe('project zip', () => {
     expect(() => unpackProject(strToU8('hello'))).toThrow(ProjectFileError);
     expect(() => unpackProject(zipSync({ 'readme.txt': strToU8('x') }))).toThrow(/no project.json/);
     expect(() => unpackProject(zipSync({ 'project.json': strToU8('{bad json') }))).toThrow(/not valid JSON/);
+    expect(() => unpackProject(strToU8('hello'))).toThrow(/not a Gluesday file \(\.gluesday or \.xmascard\)/);
     expect(() => normalizeProject({ format: 'psd', version: 1 })).toThrow(/Unknown file format/);
-    expect(() => normalizeProject({ format: 'xmascard', version: 99, layers: [] })).toThrow(/newer version/);
+    expect(() => normalizeProject({ format: 'xmascard', version: 99, layers: [] })).toThrow(/newer version of Gluesday/);
+    expect(() => normalizeProject({ format: 'gluesday', version: 99, layers: [] })).toThrow(/newer version/);
     expect(() => normalizeProject([1, 2])).toThrow(ProjectFileError);
+  });
+
+  it("writes format 'gluesday' and still reads 'xmascard' files from before the rename", () => {
+    const p = sampleProject();
+    expect(p.format).toBe('gluesday');
+    expect(PROJECT_FORMAT).toBe('gluesday');
+    const json = (zip: Uint8Array) => JSON.parse(new TextDecoder().decode(unzipSync(zip)['project.json']));
+    expect(json(packProject(p, [])).format).toBe('gluesday');
+    // a card restored from an old autosave may still carry the old id: saving writes the new one
+    const old = { ...p, format: 'xmascard' as const };
+    expect(json(packProject(old, [])).format).toBe('gluesday');
+    expect(old.format).toBe('xmascard'); // the in-memory document is not mutated
+    // an old .xmascard file (format 'xmascard') opens, comes back as 'gluesday', content intact
+    const oldZip = zipSync({ 'project.json': strToU8(JSON.stringify(old)), 'assets/a_src.jpg': bytes(12) });
+    const up = unpackProject(oldZip);
+    expect(up.project.format).toBe('gluesday');
+    expect(up.project).toEqual(p);
+    expect(up.assets.get('a_src')?.bytes.length).toBe(12);
+    expect(normalizeProject({ format: 'xmascard', version: 1, layers: [] }).format).toBe('gluesday');
+    expect(normalizeProject({ format: 'gluesday', version: 1, layers: [] }).format).toBe('gluesday');
+    expect(normalizeProject({ version: 1, layers: [] }).format).toBe('gluesday'); // no format id at all (very old/bare)
   });
 
   it('fills gaps in partial/old project files', () => {
@@ -157,11 +189,46 @@ describe('names and mimes', () => {
     expect(sanitizeProjectName('  Grandma <2026>: "best"?  ')).toBe('Grandma 2026 best');
     expect(sanitizeProjectName('a/b\\c')).toBe('a b c');
     expect(sanitizeProjectName('My card.xmascard')).toBe('My card');
+    expect(sanitizeProjectName('My card.gluesday')).toBe('My card');
+    expect(sanitizeProjectName('Party.GLUESDAY ')).toBe('Party');
     expect(sanitizeProjectName('...')).toBe('');
     expect(sanitizeProjectName('con')).toBe('con card');
     expect(sanitizeProjectName('x'.repeat(200)).length).toBe(80);
     expect(sanitizeProjectName('Jul 🎄 kort')).toBe('Jul 🎄 kort');
     expect(nameFromFileName('C:\\x\\Family 2026.xmascard')).toBe('Family 2026');
+    expect(nameFromFileName('C:\\x\\Family 2026.gluesday')).toBe('Family 2026');
+    expect(nameFromFileName('/home/x/Party invite.GLUESDAY')).toBe('Party invite');
+    expect(nameFromFileName('.gluesday')).toBe(DEFAULT_PROJECT_NAME);
+  });
+
+  it('knows the new .gluesday and the older .xmascard project files', () => {
+    expect(PROJECT_EXT).toBe('.gluesday');
+    expect(PROJECT_EXTS).toEqual(['.gluesday', '.xmascard']);
+    for (const n of ['Family.gluesday', 'Family.xmascard', 'FAMILY.GlueSday', 'a.b.XMASCARD']) {
+      expect(isProjectFileName(n)).toBe(true);
+      expect(isProjectFile({ name: n })).toBe(true);
+    }
+    for (const n of ['photo.jpg', 'Family.gluesday.zip', 'gluesday', 'Family.xmascard.part', '']) {
+      expect(isProjectFileName(n)).toBe(false);
+      expect(isProjectFile({ name: n })).toBe(false);
+    }
+    expect(projectFileExt('Family.XmasCard')).toBe('.xmascard');
+    expect(projectFileExt('Family.gluesday')).toBe('.gluesday');
+    expect(projectFileExt('Family.png')).toBeNull();
+    expect(stripProjectExt('Family.gluesday')).toBe('Family');
+    expect(stripProjectExt('Family.xmascard')).toBe('Family');
+    expect(stripProjectExt('Family.png')).toBe('Family.png');
+    // file pickers offer both
+    expect(PROJECT_FILE_ACCEPT.split(',')).toEqual(expect.arrayContaining(['.gluesday', '.xmascard', '.zip']));
+  });
+
+  it("treats both the new default 'My card' and the old 'Christmas card' as an unnamed card", () => {
+    expect(DEFAULT_PROJECT_NAME).toBe('My card');
+    expect(createProject().name).toBe('My card');
+    expect(isDefaultProjectName('My card')).toBe(true);
+    expect(isDefaultProjectName('Christmas card')).toBe(true);
+    expect(isDefaultProjectName('Family 2026')).toBe(false);
+    expect(isDefaultProjectName('my card')).toBe(false); // typed by the user: keep it
   });
 
   it('maps mimes and extensions', () => {

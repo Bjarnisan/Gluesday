@@ -1,6 +1,6 @@
 # Rendering physical paper craft in real time (WebGL2 + TypeScript)
 
-Technical notes for the Christmas Card Creator renderer. They cover how we turn a subject mask into
+Technical notes for the Gluesday renderer. They cover how we turn a subject mask into
 something that looks physically printed, cut, glued, layered and photographed. The focus is on what a
 shader or a CPU preprocess has to reproduce: shapes, widths, colours, light behaviour, frequencies, and
 how each of these changes with tool, skill and material.

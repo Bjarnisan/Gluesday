@@ -6,11 +6,11 @@
  *   saveProject()               Ctrl+S — backend under savedName (asks for a name the first time)
  *   saveProjectAs(name)         backend under a new name (non-interactive)
  *   saveProjectAsInteractive()  Ctrl+Shift+S — asks for a name, then saveProjectAs
- *   downloadProjectFile()       browser download of <name>.xmascard
- *   openProjectFile(file)       open a .xmascard (or project.json) the user picked/dropped
+ *   downloadProjectFile()       browser download of <name>.gluesday
+ *   openProjectFile(file)       open a .gluesday / older .xmascard (or project.json) the user picked/dropped
  *   pickAndOpenProjectFile()    shows the OS file picker, then openProjectFile
  *   listBackendProjects() / listBackendProjectsDetailed() / loadProjectFromBackend(name) / deleteBackendProject(name)
- *   importPhotos(files)         adds photos as 'source' assets (routes .xmascard files to openProjectFile)
+ *   importPhotos(files)         adds photos as 'source' assets (routes project files to openProjectFile)
  *   startAutosave() / restoreAutosaveIfAny()   (implemented in ./autosave)
  *
  * When the backend (FastAPI on :8765) is not running, saving falls back to a browser download.
@@ -18,7 +18,21 @@
 import type { AssetMeta, ID, Project } from '../model/types';
 import { useStore } from '../state/store';
 import { clearAssets, getAssetBlob, getAssetMeta, putAsset, registerAsset } from '../assets/assetStore';
-import { formatBytes, nameFromFileName, packProject, PROJECT_EXT, ProjectFileError, referencedAssetIds, sanitizeProjectName, unpackProject, type PackedAsset } from './zip';
+import {
+  formatBytes,
+  isDefaultProjectName,
+  nameFromFileName,
+  packProject,
+  PROJECT_EXT,
+  PROJECT_FILE_ACCEPT,
+  ProjectFileError,
+  referencedAssetIds,
+  sanitizeProjectName,
+  stripProjectExt,
+  unpackProject,
+  type PackedAsset,
+} from './zip';
+import { DEFAULT_PROJECT_NAME } from '../model/factory';
 import { isHeic, isImageFile, isProjectFile, photoName, preparePhoto } from './photos';
 import { markAutosaveClean } from './autosave';
 import { askText, confirmBox, toast } from '../ui/project/overlays';
@@ -81,7 +95,7 @@ function toInfo(x: unknown): SavedProjectInfo | null {
   let updatedAt = typeof t === 'number' && Number.isFinite(t) ? t : 0;
   if (updatedAt > 0 && updatedAt < 1e11) updatedAt *= 1000; // seconds -> ms
   const size = typeof o.size === 'number' ? o.size : 0;
-  return { name: name.replace(/\.xmascard$/i, ''), updatedAt, size };
+  return { name: stripProjectExt(name), updatedAt, size };
 }
 
 export interface BackendListing {
@@ -163,7 +177,7 @@ export async function makeThumbnail(project: Project): Promise<Uint8Array | null
 }
 
 /**
- * Serialises a project + its asset blobs into .xmascard bytes. Assets the layers reference but
+ * Serialises a project + its asset blobs into .gluesday bytes. Assets the layers reference but
  * whose meta was never added to project.assets are added from the asset store (robustness).
  */
 export async function buildProjectZip(project: Project, opts: { thumbnail?: boolean } = {}): Promise<{ bytes: Uint8Array; missing: string[] }> {
@@ -237,7 +251,7 @@ export function askProjectName(title = 'Save card', initial?: string): Promise<s
   return askText({
     title,
     label: 'Name your card',
-    initial: sanitizeProjectName(initial ?? st.savedName ?? st.project.name) || 'Christmas card',
+    initial: sanitizeProjectName(initial ?? st.savedName ?? st.project.name) || DEFAULT_PROJECT_NAME,
     confirmLabel: 'Save',
     hint: 'Saved cards keep all photos, masks, generated pictures and your mood-board references.',
     existing: async () => (await listBackendProjects()).map((p) => p.name),
@@ -298,11 +312,11 @@ export function saveProjectAsInteractive(): Promise<void> {
   });
 }
 
-/** Download the current project as a .xmascard file (browser download). */
+/** Download the current project as a .gluesday file (browser download). */
 export async function downloadProjectFile(): Promise<void> {
   const st = useStore.getState();
   const snapshot = st.project;
-  const name = sanitizeProjectName(st.savedName ?? snapshot.name) || 'Christmas card';
+  const name = sanitizeProjectName(st.savedName ?? snapshot.name) || DEFAULT_PROJECT_NAME;
   busy('Packing card file…');
   try {
     const { bytes, missing } = await buildProjectZip(snapshot);
@@ -346,10 +360,11 @@ export function fitCardInView(): void {
   st.setUi({ zoom: z, panX: (el.clientWidth - widthPx * z) / 2, panY: (el.clientHeight - heightPx * z) / 2 });
 }
 
-/** Opens .xmascard bytes: validates, replaces the asset store and the document. */
+/** Opens .gluesday / .xmascard bytes: validates, replaces the asset store and the document. */
 export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: string | null; fileName?: string }): Promise<Project> {
   const up = unpackProject(bytes);
-  if (opts.fileName && up.project.name === 'Christmas card') up.project.name = nameFromFileName(opts.fileName);
+  // a card the user never named (old default 'Christmas card' or new 'My card') takes the file's name
+  if (opts.fileName && isDefaultProjectName(up.project.name)) up.project.name = nameFromFileName(opts.fileName);
   clearAssets();
   for (const [id, a] of up.assets) registerAsset(up.project.assets[id], new Blob([a.bytes as Uint8Array<ArrayBuffer>], { type: a.mime }));
   const st = useStore.getState();
@@ -362,7 +377,7 @@ export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: str
   return up.project;
 }
 
-/** Open a .xmascard file chosen by the user. Asks first if the current card has unsaved changes. */
+/** Open a .gluesday / .xmascard file chosen by the user. Asks first if the current card has unsaved changes. */
 export async function openProjectFile(file: File, opts: { skipConfirm?: boolean } = {}): Promise<void> {
   if (!opts.skipConfirm && !(await confirmDiscardChanges())) return;
   busy('Opening card…');
@@ -379,12 +394,12 @@ export async function openProjectFile(file: File, opts: { skipConfirm?: boolean 
   }
 }
 
-/** Shows the OS file picker for a .xmascard file and opens it. */
+/** Shows the OS file picker for a .gluesday (or older .xmascard) file and opens it. */
 export function pickAndOpenProjectFile(): Promise<void> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = `${PROJECT_EXT},.zip,application/zip,application/json`;
+    input.accept = PROJECT_FILE_ACCEPT;
     input.onchange = () => {
       const f = input.files?.[0];
       if (f) openProjectFile(f).then(resolve, () => resolve());
@@ -400,7 +415,8 @@ export async function loadProjectFromBackend(name: string, opts: { skipConfirm?:
   try {
     const r = await backendFetch(projectUrl(name));
     const bytes = new Uint8Array(await r.arrayBuffer());
-    await openProjectBytes(bytes, { savedName: name });
+    // fileName: a never-named card (e.g. an old "Christmas card" .xmascard copied into projects\) takes its file's name
+    await openProjectBytes(bytes, { savedName: name, fileName: `${name}${PROJECT_EXT}` });
   } catch (e) {
     const msg = e instanceof BackendUnavailableError ? 'The local backend is not running — use Open file… instead.' : `Could not open “${name}”: ${(e as Error).message}`;
     status(msg);
@@ -418,7 +434,7 @@ export async function loadProjectFromBackend(name: string, opts: { skipConfirm?:
 /**
  * Import photos (files from a picker, drag&drop or paste) as source assets of the project.
  * Returns their metas. Callers usually open the cutting mat on the first one.
- * A dropped .xmascard file is opened as a project instead.
+ * A dropped project file (.gluesday / .xmascard) is opened as a project instead.
  */
 export async function importPhotos(files: File[]): Promise<AssetMeta[]> {
   const list = [...files];

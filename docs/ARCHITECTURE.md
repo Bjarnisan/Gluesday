@@ -1,7 +1,10 @@
-# Cut & Paste Christmas — architecture & team brief
+# Gluesday — architecture & team brief
 
-A desktop-style web app (runs locally) for making Christmas cards that look like **real printed paper that was
-physically cut out, glued and layered**. Think Photoshop, but every element is a paper piece: printed on a chosen
+**Gluesday** (glue + Tuesday) is a desktop-style web app (runs locally) for making cards, invitations, posters and
+collages that look like **real printed paper that was physically cut out, glued and layered**. It started as a
+Christmas card maker ("Cut & Paste Christmas"); Christmas stays a featured theme (styles, demo card, quick-picks), but
+the app is no longer Christmas-only. The repository folder, tools, venv and paths keep the old
+`ChristmasCardCreator` name. Think Photoshop, but every element is a paper piece: printed on a chosen
 paper type, cut with a chosen tool (scissors / craft knife / torn / burned / folded / pinking / deckle / laser) at a
 chosen **skill level**, stuck down with a chosen glue (glue stick, PVA, rubber cement, spray, glitter glue, hot glue,
 foam pads, tape), lit by a lamp and casting shadows. The look must be convincingly **hand-crafted**: imperfect edges,
@@ -94,8 +97,17 @@ anti-alias/fade high-frequency detail (halftone dots, fibres) when rendering at 
 
 ## Project file
 
-`<name>.xmascard` = zip: `project.json` (Project) + `assets/<assetId>.<ext>` (originals, masks, generated, references,
-thumbnail). Saved under `C:\Source\ChristmasCardCreator\projects\` via the backend, or downloaded/uploaded in the browser.
+`<name>.gluesday` = zip: `project.json` (Project, `format: 'gluesday'`) + `assets/<assetId>.<ext>` (originals, masks,
+generated, references, thumbnail). Saved under `C:\Source\ChristmasCardCreator\projects\` via the backend, or
+downloaded/uploaded in the browser.
+
+Backward compatibility (mandatory): files from before the rename are `<name>.xmascard` with `format: 'xmascard'` and
+the same layout. Everything that opens, lists, drops or imports project files accepts both extensions and both format
+ids (constants in `src/project/zip.ts`: `PROJECT_EXT`, `PROJECT_EXTS`, `PROJECT_FORMATS`; backend `projects.py`:
+`EXT`, `LEGACY_EXTS`). New files are always written as `.gluesday` / `'gluesday'`. The backend resolves a name to
+`<name>.gluesday`, else `<name>.xmascard`; saving moves an old same-name `.xmascard` into `projects\.backups\`.
+Kept on purpose (renaming them would lose user data): the IndexedDB autosave database `cut-paste-christmas`
+(`src/project/idb.ts`) and the localStorage keys.
 
 ## Quality bar
 

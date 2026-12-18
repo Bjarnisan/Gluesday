@@ -339,7 +339,8 @@ export interface CanvasSpec {
 }
 
 export interface Project {
-  format: 'xmascard';
+  /** File format id: 'gluesday' is written; 'xmascard' = files/autosaves from before the rename (still read). */
+  format: 'gluesday' | 'xmascard';
   version: 1;
   id: ID;
   name: string;

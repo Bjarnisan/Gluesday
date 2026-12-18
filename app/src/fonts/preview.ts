@@ -130,7 +130,7 @@ function mergeLayerLook(base: PieceLook, o: TextLayer['look']): PieceLook {
 
 function previewProject(): Project {
   return {
-    format: 'xmascard',
+    format: 'gluesday',
     version: 1,
     id: 'preview',
     name: 'preview',

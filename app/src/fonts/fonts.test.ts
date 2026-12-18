@@ -44,7 +44,7 @@ beforeAll(async () => {
 
 function fakeCtx(): SourceContext {
   const project = {
-    format: 'xmascard',
+    format: 'gluesday',
     version: 1,
     id: 'p',
     name: 't',

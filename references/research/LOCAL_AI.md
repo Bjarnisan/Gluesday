@@ -1,4 +1,4 @@
-# Local AI stack for the Christmas Card Creator (Windows 11, RTX 3080 10 GB)
+# Local AI stack for Gluesday (Windows 11, RTX 3080 10 GB)
 
 Research date: 2026-12-17. Sources were fetched today (Hugging Face model cards and API, transformers/diffusers docs,
 PyPI, GitHub). The web-search quota ran out early in this pass, so most facts come from fetching official pages

@@ -18,6 +18,11 @@ import { newId, randomSeed } from '../util/random';
 export const DEFAULT_LIGHTING: Lighting = { azimuthDeg: 120, elevationDeg: 50, intensity: 1, ambient: 0.4, warmth: 0.1, softness: 0.6 };
 export const DEFAULT_FINISH: Finish = { mode: 'photo', vignette: 0.25, grain: 0.15, showSurface: false };
 
+/** project.json `format` id written by Gluesday (files from before the rename say 'xmascard'; both are read). */
+export const PROJECT_FORMAT = 'gluesday' as const;
+/** Name of a new card until the user names it. */
+export const DEFAULT_PROJECT_NAME = 'My card';
+
 export function createProject(opts: { name?: string; styleId?: string; presetId?: string; dpi?: number } = {}): Project {
   const style = getStyle(opts.styleId ?? 'diorama');
   const now = Date.now();
@@ -30,10 +35,10 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
     ...style.background,
   };
   return {
-    format: 'xmascard',
+    format: PROJECT_FORMAT,
     version: 1,
     id: newId('p_'),
-    name: opts.name ?? 'Christmas card',
+    name: opts.name ?? DEFAULT_PROJECT_NAME,
     createdAt: now,
     updatedAt: now,
     styleId: style.id,

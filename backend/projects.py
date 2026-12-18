@@ -1,4 +1,9 @@
-"""Project storage: <PROJECTS_DIR>/<name>.xmascard (zip: project.json + assets/...).
+"""Project storage: <PROJECTS_DIR>/<name>.gluesday (zip: project.json + assets/...).
+
+Older files from before the rename (the app was "Cut & Paste Christmas") are <name>.xmascard with the same layout.
+They are listed, loaded, given thumbnails and deleted exactly like .gluesday files: a name resolves to
+<name>.gluesday if it exists, else <name>.xmascard. Saving always writes <name>.gluesday and moves an old
+same-name .xmascard into .backups/, so the list shows one entry per name.
 
 Safety: names are validated (no separators, no '..', no Windows reserved names / trailing dots), every path is
 resolved and checked to stay inside PROJECTS_DIR, writes are atomic (temp file + os.replace), the previous
@@ -8,6 +13,7 @@ version is kept in .backups/ and DELETE moves the file to .trash/ instead of des
 from __future__ import annotations
 
 import io
+import logging
 import os
 import re
 import shutil
@@ -19,7 +25,11 @@ from pathlib import Path
 
 from ai.config import PROJECTS_DIR
 
-EXT = ".xmascard"
+log = logging.getLogger("ccc.projects")
+
+EXT = ".gluesday"
+LEGACY_EXTS = (".xmascard",)  # read, listed and deleted; never written
+EXTS = (EXT, *LEGACY_EXTS)  # preference order when both exist for one name
 MAX_BYTES = 2 * 1024 ** 3
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 _BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -54,25 +64,45 @@ def housekeeping() -> None:
     now = time.time()
     tdir = PROJECTS_DIR / ".trash"
     if tdir.is_dir():
-        items = sorted((p for p in tdir.glob("*" + EXT) if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
+        items = sorted((p for p in _glob_projects(tdir) if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
         for i, p in enumerate(items):
             if i >= TRASH_KEEP_MAX or now - p.stat().st_mtime > TRASH_KEEP_DAYS * 86400:
                 try:
                     p.unlink()
                 except OSError:
                     pass
-    for p in PROJECTS_DIR.glob(".upload-*" + EXT + ".part"):
-        try:
-            if now - p.stat().st_mtime > 86400:
-                p.unlink()
-        except OSError:
-            pass
+    for ext in EXTS:
+        for p in PROJECTS_DIR.glob(".upload-*" + ext + ".part"):
+            try:
+                if now - p.stat().st_mtime > 86400:
+                    p.unlink()
+            except OSError:
+                pass
+
+
+def _ext_of(filename: str) -> str | None:
+    """The project extension a file name ends with (case-insensitive), or None."""
+    low = filename.lower()
+    return next((e for e in EXTS if low.endswith(e)), None)
+
+
+def _stem(p: Path) -> str:
+    """'Family.gluesday' / 'Family.xmascard' -> 'Family'."""
+    ext = _ext_of(p.name)
+    return p.name[: -len(ext)] if ext else p.stem
+
+
+def _glob_projects(folder: Path):
+    """Every project file (any extension) directly in `folder`."""
+    for ext in EXTS:
+        yield from folder.glob("*" + ext)
 
 
 def clean_name(name: str) -> str:
     name = unicodedata.normalize("NFC", (name or "").strip())
-    if name.lower().endswith(EXT):
-        name = name[: -len(EXT)].strip()
+    ext = _ext_of(name)
+    if ext:
+        name = name[: -len(ext)].strip()
     if not name or len(name) > 120:
         raise BadName("project name must be 1-120 characters")
     if _BAD.search(name):
@@ -84,23 +114,44 @@ def clean_name(name: str) -> str:
     return name
 
 
-def path_for(name: str) -> Path:
+def _paths_for(name: str) -> list[Path]:
+    """Every file <name> could be stored in, preferred first: <name>.gluesday, then the older <name>.xmascard."""
     n = clean_name(name)
     root = PROJECTS_DIR.resolve()
-    p = (root / (n + EXT)).resolve()
-    if p.parent != root:
-        raise BadName("invalid project name")
-    return p
+    out = []
+    for ext in EXTS:
+        p = (root / (n + ext)).resolve()
+        if p.parent != root:
+            raise BadName("invalid project name")
+        out.append(p)
+    return out
+
+
+def save_path_for(name: str) -> Path:
+    """Where a save of <name> goes: always <name>.gluesday."""
+    return _paths_for(name)[0]
+
+
+def path_for(name: str) -> Path:
+    """The existing file of project <name>: <name>.gluesday if present, else an older <name>.xmascard.
+    If neither exists, returns the .gluesday path (callers check .exists())."""
+    paths = _paths_for(name)
+    return next((p for p in paths if p.is_file()), paths[0])
 
 
 def list_projects() -> list[dict]:
     ensure_dirs()
-    out = []
-    for p in PROJECTS_DIR.glob("*" + EXT):
+    by_name: dict[str, dict] = {}
+    for p in _glob_projects(PROJECTS_DIR):  # .gluesday first, so it wins over a same-name .xmascard
         if not p.is_file():
             continue
+        name = _stem(p)
+        key = name.casefold()  # Windows file names are case-insensitive
+        if key in by_name:
+            continue
         st = p.stat()
-        out.append({"name": p.name[: -len(EXT)], "updatedAt": int(st.st_mtime * 1000), "size": st.st_size})
+        by_name[key] = {"name": name, "updatedAt": int(st.st_mtime * 1000), "size": st.st_size}
+    out = list(by_name.values())
     out.sort(key=lambda d: -d["updatedAt"])
     return out
 
@@ -121,7 +172,7 @@ def validate_zip(path: Path) -> None:
 def begin_upload(name: str):
     """Validates the name and opens a temp file next to the destination. Returns (file object, tmp path)."""
     ensure_dirs()
-    path_for(name)
+    save_path_for(name)
     fd, tmp = tempfile.mkstemp(prefix=".upload-", suffix=EXT + ".part", dir=PROJECTS_DIR)
     return os.fdopen(fd, "wb"), tmp
 
@@ -134,32 +185,44 @@ def abort_upload(tmp: str) -> None:
 
 
 def commit_upload(name: str, tmp: str, total: int) -> dict:
-    """Validates the uploaded zip and atomically replaces <name>.xmascard (previous version -> .backups/)."""
-    dest = path_for(name)
+    """Validates the uploaded zip and atomically replaces <name>.gluesday (previous version -> .backups/).
+    An older same-name <name>.xmascard is moved to .backups/ too: the .gluesday now replaces it."""
+    dest, *legacy = _paths_for(name)
+    bdir = PROJECTS_DIR / ".backups"
     try:
         if total == 0:
             raise BadProject("empty body")
         validate_zip(Path(tmp))
         if dest.exists():
-            bdir = PROJECTS_DIR / ".backups"
             bdir.mkdir(exist_ok=True)
             shutil.copy2(dest, bdir / dest.name)
         os.replace(tmp, dest)
     except BaseException:
         abort_upload(tmp)
         raise
+    for old in legacy:
+        if old.is_file():
+            try:
+                bdir.mkdir(exist_ok=True)
+                os.replace(old, bdir / old.name)
+            except OSError as e:  # the save itself succeeded; the list prefers the .gluesday anyway
+                log.warning("could not move %s to .backups: %s", old.name, e)
     st = dest.stat()
-    return {"name": dest.name[: -len(EXT)], "updatedAt": int(st.st_mtime * 1000), "size": st.st_size}
+    return {"name": _stem(dest), "updatedAt": int(st.st_mtime * 1000), "size": st.st_size}
 
 
 def delete(name: str) -> bool:
-    p = path_for(name)
-    if not p.exists():
+    """Moves <name>.gluesday and any older same-name <name>.xmascard to .trash/ (else the old file would
+    reappear in the list)."""
+    found = [p for p in _paths_for(name) if p.is_file()]
+    if not found:
         return False
     tdir = PROJECTS_DIR / ".trash"
     tdir.mkdir(exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    os.replace(p, tdir / f"{p.name[: -len(EXT)]}.{stamp}{EXT}")
+    for p in found:
+        ext = _ext_of(p.name) or p.suffix
+        os.replace(p, tdir / f"{_stem(p)}.{stamp}{ext}")
     housekeeping()
     return True
 

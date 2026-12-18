@@ -1,7 +1,8 @@
-"""Cut & Paste Christmas - local backend (FastAPI on 127.0.0.1:8765).
+"""Gluesday - local backend (FastAPI on 127.0.0.1:8765).
 
 AI: segmentation (SAM 2.1 + text prompts), matting (BiRefNet), image generation (SDXL-Lightning / FLUX.2 klein).
-Storage: projects (.xmascard zips) and the reference photo library. Serves app/dist in production.
+Storage: projects (.gluesday zips; older .xmascard files are still read) and the reference photo library.
+Serves app/dist in production.
 
 Run:  backend\\.venv\\Scripts\\python.exe backend\\server.py      (or start.ps1 at the repo root)
 API:  see docs/ARCHITECTURE.md "Backend API" and backend/README.md.
@@ -73,7 +74,7 @@ for _ext, _mt in {".js": "text/javascript", ".mjs": "text/javascript", ".css": "
     mimetypes.add_type(_mt, _ext)
 
 STARTED = time.time()
-app = FastAPI(title="Cut & Paste Christmas backend", version="1.0")
+app = FastAPI(title="Gluesday backend", version="1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173",
@@ -440,7 +441,7 @@ def references_file(category: str, file: str, w: int | None = None):
 # ------------------------------------------------------------------------------------------------
 # frontend (production build) with SPA fallback
 # ------------------------------------------------------------------------------------------------
-_NO_DIST = """<!doctype html><meta charset="utf-8"><title>Cut &amp; Paste Christmas</title>
+_NO_DIST = """<!doctype html><meta charset="utf-8"><title>Gluesday</title>
 <body style="font-family:sans-serif;background:#f3ead8;padding:2em">
 <h1>Backend is running</h1><p>The frontend is not built yet (<code>app/dist</code> missing).
 Run <code>start.ps1</code> (builds it) or use the dev server at <a href="http://localhost:5173/">http://localhost:5173/</a>.</p>"""
