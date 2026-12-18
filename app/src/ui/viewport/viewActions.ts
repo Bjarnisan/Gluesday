@@ -4,6 +4,7 @@
  */
 import { useStore } from '../../state/store';
 import { layoutOf } from '../../render/capture/caps';
+import { stepZoom } from './wheelZoom';
 
 let viewportEl: HTMLElement | null = null;
 
@@ -37,6 +38,7 @@ export function fitKey(p: Parameters<typeof layoutOf>[0]): string {
 
 /** Fit the whole card (or print) into the viewport. */
 export function zoomToFit(margin = 44): void {
+  cancelSmoothZoom();
   const [x0, y0, x1, y1] = fitRect();
   const fw = x1 - x0;
   const fh = y1 - y0;
@@ -45,8 +47,13 @@ export function zoomToFit(margin = 44): void {
   useStore.getState().setUi({ zoom: z, panX: (w - fw * z) / 2 - x0 * z, panY: (h - fh * z) / 2 - y0 * z });
 }
 
-/** Zoom keeping the screen point (sx, sy) (viewport px) fixed; default = viewport centre. */
+/** Zoom keeping the screen point (sx, sy) (viewport px) fixed; default = viewport centre. Ends any glide in progress. */
 export function zoomAt(newZoom: number, sx?: number, sy?: number): void {
+  cancelSmoothZoom();
+  applyZoom(newZoom, sx, sy);
+}
+
+function applyZoom(newZoom: number, sx?: number, sy?: number): void {
   const { zoom, panX, panY } = useStore.getState().ui;
   const { w, h } = size();
   const mx = sx ?? w / 2;
@@ -57,6 +64,37 @@ export function zoomAt(newZoom: number, sx?: number, sy?: number): void {
 
 export function zoomBy(factor: number, sx?: number, sy?: number): void {
   zoomAt(useStore.getState().ui.zoom * factor, sx, sy);
+}
+
+// ---- the mouse wheel: the zoom glides to a target instead of jumping a notch at a time ------------------------
+// Every wheel event moves the target (events add up, so a fast spin goes further); a frame loop moves the zoom
+// towards it, always keeping the point under the pointer still.
+let glide: { target: number; sx: number; sy: number; last: number; raf: number } | null = null;
+
+export function cancelSmoothZoom(): void {
+  if (glide && glide.raf) cancelAnimationFrame(glide.raf);
+  glide = null;
+}
+
+/** Zoom by actor about the screen point (sx, sy), gliding there. */
+export function zoomSmoothBy(factor: number, sx: number, sy: number): void {
+  const base = glide ? glide.target : useStore.getState().ui.zoom;
+  const target = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, base * factor));
+  if (!glide) glide = { target, sx, sy, last: performance.now(), raf: 0 };
+  else Object.assign(glide, { target, sx, sy });
+  if (!glide.raf) glide.raf = requestAnimationFrame(glideTick);
+}
+
+function glideTick(now: number): void {
+  const g = glide;
+  if (!g) return;
+  g.raf = 0;
+  const dt = Math.min(64, now - g.last);
+  g.last = now;
+  const nz = stepZoom(useStore.getState().ui.zoom, g.target, dt);
+  applyZoom(nz, g.sx, g.sy);
+  if (nz === g.target) glide = null;
+  else g.raf = requestAnimationFrame(glideTick);
 }
 
 /** 100% = one card pixel per screen pixel... which is huge at 300 dpi; "actual size" shows real mm on a ~96 dpi screen. */
