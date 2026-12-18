@@ -49,8 +49,9 @@ export function regionParams(tool: CutToolId, skill: number, roughness: number, 
   const sk = clamp01(skill);
   const ro = clamp01(roughness);
   const rf = 0.6 + 0.8 * ro;
-  // margin unevenness scales down for tiny margins (lettering cut on the line still wobbles)
-  const mscale = Math.min(1, 0.4 + Math.max(0, marginMm) / 4);
+  // margin unevenness scales down for tiny margins (lettering cut on the line still wobbles);
+  // cutting well inside the subject there is no line to follow either, so it wobbles like a margin
+  const mscale = Math.min(1, 0.4 + Math.abs(marginMm) / 4);
   let p: RegionParams;
   switch (tool) {
     case 'knife':
@@ -328,8 +329,10 @@ export function idealRegion(src: PieceSource, pxPerMm: number, o: RegionOptions)
   const lat = new Float32Array(lw * lh);
   const wlPx = p.unevenWavelengthMm * pxPerMm;
   const bias = (p.unevenBias ?? 0) * unevenPx;
-  // the cut rarely goes far into the subject: squash the margin below a floor
-  const floorPx = 0.45 * Math.max(0, mPx);
+  // the cut rarely goes far into the subject: squash the margin below a floor. With a negative
+  // margin the cut is meant to be inside: the floor is the requested line itself (only wobble that
+  // goes deeper than asked is squashed), so -2 mm really cuts ~2 mm in
+  const floorPx = mPx >= 0 ? 0.45 * mPx : mPx;
   for (let j = 0; j < lh; j++)
     for (let i = 0; i < lw; i++) {
       const x = g.gx0 + (i * step + 0.5) * f, y = g.gy0 + (j * step + 0.5) * f;

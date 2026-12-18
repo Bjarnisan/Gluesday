@@ -294,10 +294,13 @@ export function Slider(props: {
   valueText?: (v: number) => string;
   /** Called when a pointer gesture on the slider starts / ends (e.g. for a low-res live preview). */
   onGesture?: (active: boolean) => void;
+  /** A value marked with a small notch on the track (e.g. 0 on a slider that goes negative). */
+  mark?: number;
 }) {
   const fmt = props.format ?? ((v: number) => (Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2)));
   const span = props.max - props.min;
   const pct = span > 0 ? Math.min(1, Math.max(0, (props.value - props.min) / span)) : 0;
+  const markPct = props.mark !== undefined && span > 0 && props.mark > props.min && props.mark < props.max ? (props.mark - props.min) / span : null;
   const seed = useSeed(textOf(props.label) || undefined);
   return (
     <div className={`pk-slider ${props.disabled ? 'is-disabled' : ''}`} title={props.hint}>
@@ -309,6 +312,7 @@ export function Slider(props: {
         <span className="pk-range-paper" aria-hidden>
           <span className="pk-range-strip" />
           <span className="pk-range-fill" />
+          {markPct !== null && <span className="pk-range-mark" style={{ ['--mark' as string]: markPct } as React.CSSProperties} />}
         </span>
         <input
           type="range"

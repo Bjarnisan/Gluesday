@@ -13,6 +13,7 @@
 import type { CutResult, PieceSource } from '../build/types';
 import type { CutToolId } from '../model/types';
 import { getPaperType } from '../model/papers';
+import { MARGIN_MIN_MM } from '../model/cutTools';
 import { hashSeed, Rng } from '../util/random';
 import { bounds, signedArea, type Ring } from '../geometry/polygon';
 import { clamp01, idealRegion, regionParams, subjectBounds, subjectFeatureMm } from './region';
@@ -49,7 +50,9 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   const tool: CutToolId = cut.tool;
   const skill = clamp01(Number.isFinite(cut.skill) ? cut.skill : 0.5);
   const rough = clamp01(Number.isFinite(cut.roughness) ? cut.roughness : 0);
-  let marginMm = Math.max(-2, src.marginMm ?? cut.marginMm ?? 0);
+  // negative = cut inside the subject's outline (the piece is the subject shrunk by that much)
+  const reqMargin = src.marginMm ?? cut.marginMm ?? 0;
+  let marginMm = Math.max(MARGIN_MIN_MM, Number.isFinite(reqMargin) ? reqMargin : 0);
   let tt = t0;
   const sb = subjectBounds(src);
   tt = lap(tt, 'bounds');
@@ -60,9 +63,11 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   // small craft shears: the pattern scales with the stroke width, see decorative.ts).
   // On lettering-size strokes the inner points may bite a little into the stroke instead: a full
   // pattern-depth margin would fill the narrow notches of an E or M (margin ~ blade^2).
+  // A negative margin moves that "inner points touch the line" rule inward with it: the inner
+  // points then reach |margin| into the subject (continuous at 0).
   const blade = bladeScale(featureMm);
-  if (tool === 'pinking') marginMm = Math.max(marginMm, 1.2 * blade * blade);
-  else if (tool === 'deckle') marginMm = Math.max(marginMm, 0.9 * blade * blade);
+  const depth = tool === 'pinking' ? 1.2 * blade * blade : tool === 'deckle' ? 0.9 * blade * blade : 0;
+  if (depth > 0) marginMm = marginMm < 0 ? marginMm + depth : Math.max(marginMm, depth);
   const seed = cutSeed(src, tool);
   const rp = regionParams(tool, skill, rough, marginMm, cut.fillHoles, featureMm);
   const region = idealRegion(src, pxPerMm, { marginMm, seed, params: rp, bounds: sb });

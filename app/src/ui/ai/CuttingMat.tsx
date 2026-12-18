@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { Button, ChoiceChips, Dialog, IconButton, Panel, Select, Slider, Spinner, TextInput, Toggle, type IconName } from '../kit';
 import type { CutToolId, ImageLayer, PaperTypeId, PieceLook } from '../../model/types';
-import { CUT_TOOLS, getCutTool } from '../../model/cutTools';
+import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
 import { PAPER_TYPES, getPaperType } from '../../model/papers';
 import { resolveLook } from '../../model/look';
 import { pxPerMm } from '../../model/units';
@@ -982,15 +982,17 @@ export function CuttingMat() {
                 <Slider
                   label="Margin"
                   value={mat.marginMm}
-                  min={0}
-                  max={12}
+                  min={MARGIN_MIN_MM}
+                  max={MARGIN_MAX_MM}
                   step={0.1}
+                  mark={0}
                   onChange={(v) => {
                     marginTouched.current = true;
                     setMat((m) => ({ ...m, marginMm: v }));
                   }}
-                  format={(v) => `${v.toFixed(1)} mm`}
-                  hint={`${cutTool.name}: people usually leave about ${cutTool.defaultMarginMm} mm around the subject`}
+                  format={formatMarginMm}
+                  valueText={marginValueText}
+                  hint={`${cutTool.name}: people usually leave about ${cutTool.defaultMarginMm} mm around the subject. Below zero the cut goes inside the outline`}
                 />
               </div>
               <div className="cm-cutbar-paper">
