@@ -9,7 +9,7 @@
  *  - drag & drop or paste photos -> import + cutting mat
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useStore, type AppState } from '../../state/store';
+import { continueLastStep, markHistory, rewindTo, useStore, type AppState, type HistoryMark } from '../../state/store';
 import { engine, layerMatrix } from '../../engine/Engine';
 import { mat3Apply, mat3Invert } from '../../render/glkit';
 import type { ViewState } from '../../render/Renderer';
@@ -43,6 +43,8 @@ type Gesture =
       start: Vec2;
       t0: Map<ID, Snapshot>;
       key: string;
+      /** The undo history at pointerdown (Escape rewinds to it). */
+      mark: HistoryMark;
       moved: boolean;
       clickedId: ID;
       additive: boolean;
@@ -57,8 +59,8 @@ type Gesture =
       /** Last pointer position (re-applied when a modifier key changes mid-drag). */
       last?: { p: Vec2; sx: number; sy: number; shift: boolean; alt: boolean; ctrl: boolean };
     }
-  | { kind: 'scale'; ids: ID[]; c: Vec2; start: Vec2; t0: Map<ID, Snapshot>; key: string; single: boolean }
-  | { kind: 'rotate'; ids: ID[]; c: Vec2; a0: number; t0: Map<ID, Snapshot>; key: string; single: boolean }
+  | { kind: 'scale'; ids: ID[]; c: Vec2; start: Vec2; t0: Map<ID, Snapshot>; key: string; mark: HistoryMark; single: boolean }
+  | { kind: 'rotate'; ids: ID[]; c: Vec2; a0: number; t0: Map<ID, Snapshot>; key: string; mark: HistoryMark; single: boolean }
   | { kind: 'marquee'; a: Vec2; b: Vec2; base: ID[] }
   | { kind: 'shape'; a: Vec2; b: Vec2; shape: ShapeKind; color: string }
   | { kind: 'lasso'; points: Vec2[]; color: string }
@@ -211,6 +213,16 @@ export function Viewport() {
         cancelGesture() {
           const g = gesture.current;
           if (!g) return false;
+          if (g.kind === 'move' || g.kind === 'rotate' || g.kind === 'scale') {
+            // put the pieces back as they were at pointerdown (a copy made by Alt-drag goes too), leaving no undo step
+            gesture.current = null;
+            rewindTo(g.mark);
+            engine.setInteracting(false);
+            setActive(null);
+            setHud(null);
+            setGuides(null);
+            return true;
+          }
           if (g.kind === 'shape' || g.kind === 'lasso' || g.kind === 'tape' || g.kind === 'marquee') {
             gesture.current = null;
             setPreview(null);
@@ -259,9 +271,10 @@ export function Viewport() {
     const t0 = new Map(layers.map((l) => [l.id, snapshot(l)]));
     const key = `xf:${++gestureSeq}`;
     const c: Vec2 = single ? frame.origin : frame.center;
+    const mark = markHistory();
     engine.setInteracting(true);
-    if (handle === 'rotate') begin({ kind: 'rotate', ids: layers.map((l) => l.id), c, a0: Math.atan2(p[1] - c[1], p[0] - c[0]), t0, key, single });
-    else begin({ kind: 'scale', ids: layers.map((l) => l.id), c, start: p, t0, key, single });
+    if (handle === 'rotate') begin({ kind: 'rotate', ids: layers.map((l) => l.id), c, a0: Math.atan2(p[1] - c[1], p[0] - c[0]), t0, key, mark, single });
+    else begin({ kind: 'scale', ids: layers.map((l) => l.id), c, start: p, t0, key, mark, single });
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -320,8 +333,11 @@ export function Viewport() {
           sel = [hit];
           s.select(sel);
         }
+        const key = `move:${++gestureSeq}`;
+        const mark = markHistory();
         if (e.altKey) {
-          duplicateSelection(0);
+          // the copy and the drag that follows are one undo step
+          if (duplicateSelection(0).length) continueLastStep('Copy by dragging', key);
           sel = st().selection;
         }
         const proj = st().project;
@@ -344,7 +360,8 @@ export function Viewport() {
           ids: layers.map((l) => l.id),
           start: p,
           t0: new Map(layers.map((l) => [l.id, snapshot(l)])),
-          key: `move:${++gestureSeq}`,
+          key,
+          mark,
           moved: false,
           clickedId: hit,
           additive,

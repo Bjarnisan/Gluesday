@@ -120,6 +120,8 @@ interface CtlBase {
   undo?: string;
   /** Shown only when the renderer ships this feature. */
   feature?: CaptureFeature;
+  /** Why the control cannot be used right now ("Turn up Depth of field first"); CaptureControls greys it out and shows this as its tooltip. */
+  disabled?: string;
 }
 export interface SliderCtl extends CtlBase {
   kind: 'slider';
@@ -174,7 +176,7 @@ export interface StampCtl extends CtlBase {
 }
 export type CapControl = SliderCtl | ChipsCtl | ToggleCtl | SelectCtl | ColourCtl | StampCtl;
 
-const pct = (v: number) => `${Math.round(v * 100)} %`;
+const pct = (v: number) => `${Math.round(v * 100)}%`;
 const P = (o: object) => o as CapturePatch;
 
 type BlockKey = Exclude<keyof CaptureSettings, 'mode' | 'seed' | 'whiteBalance'>;
@@ -223,6 +225,18 @@ function stampCtl(c: CaptureSettings, block: 'film' | 'vhs'): StampCtl {
 }
 
 const VIGNETTE_HINT = 'Darker corners, as from a real lens';
+/** The Vignette slider of every look that has one: None … Dark corners. */
+const vignette = (c: CaptureSettings, block: BlockKey) => slider(c, block, 'vignette', 'Vignette', VIGNETTE_HINT, { ends: ['None', 'Dark corners'] });
+
+const jpegWord = (blockiness: number) => (blockiness < 0.15 ? 'best' : blockiness < 0.45 ? 'good' : blockiness < 0.75 ? 'low' : 'blocky');
+/**
+ * JPEG quality, neat on the right: the slider runs Blocky … Best, so it shows 1 - the stored blockiness (`jpeg`) and
+ * writes it back the same way.
+ */
+function jpegQuality(c: CaptureSettings): SliderCtl {
+  const s = slider(c, 'camera', 'jpeg', 'JPEG quality', 'Picture compression: low quality shows 8 x 8 blocks and ringing around edges', { ends: ['Blocky', 'Best'], format: (quality) => jpegWord(1 - quality) });
+  return { ...s, value: Math.round((1 - c.camera.jpeg) * 100) / 100, patch: (quality) => P({ camera: { jpeg: Math.round((1 - quality) * 100) / 100 } }) };
+}
 
 /** The type (sub-type) chip row of a mode, before the shipped filter. */
 function typeRowFor(c: CaptureSettings): ChipsCtl | null {
@@ -299,13 +313,13 @@ function controlsFor(c: CaptureSettings): { primary: CapControl[]; more: CapCont
   switch (c.mode) {
     case 'clean':
       return {
-        primary: [slider(c, 'clean', 'vignette', 'Vignette', VIGNETTE_HINT), slider(c, 'clean', 'grain', 'Grain', 'A fine, even grain over the picture')],
+        primary: [vignette(c, 'clean'), slider(c, 'clean', 'grain', 'Grain', 'A fine, even grain over the picture')],
         more: [],
       };
     case 'camera': {
       const lens = slider(c, 'camera', 'lens', 'Lens character', 'Colour fringes and softer corners, as from a real lens', { ends: ['Perfect', 'Character'] });
       const noise = slider(c, 'camera', 'noise', 'Noise', c.camera.body === 'compact' ? 'Small-sensor noise: blue speckles in the shadows without the flash' : 'Sensor noise, as in a photo taken in dim light', { ends: ['Clean', 'Noisy'] });
-      const vig = slider(c, 'camera', 'vignette', 'Vignette', VIGNETTE_HINT);
+      const vig = vignette(c, 'camera');
       if (c.camera.body === 'compact') {
         return {
           primary: [
@@ -315,40 +329,39 @@ function controlsFor(c: CaptureSettings): { primary: CapControl[]; more: CapCont
               { value: '2', label: '2 MP', hint: '2 megapixels (1600 x 1200)' },
               { value: '5', label: '5 MP', hint: '5 megapixels (2592 x 1944)' },
             ], { columns: 4, num: true }),
-            slider(c, 'camera', 'jpeg', 'JPEG quality', 'Picture compression: low quality shows 8 x 8 blocks and ringing around edges', {
-              ends: ['Best', 'Blocky'],
-              format: (v) => (v < 0.15 ? 'best' : v < 0.45 ? 'good' : v < 0.75 ? 'low' : 'blocky'),
-            }),
+            jpegQuality(c),
             toggle(c, 'camera', 'flash', 'Flash', 'The built-in flash: a bright centre, dark corners and a hard shadow just below each piece'),
-            noise,
+            vig,
           ],
-          more: [vig, lens],
+          more: [noise, lens],
         };
       }
+      // Focus has nothing to act on while Depth of field is 0: it stays in More (the primary budget is 4), switched off
+      const focus: ChipsCtl = {
+        ...chips(c, 'camera', 'focus', 'Focus', 'Where the lens is focused', [
+          { value: 'front', label: 'Front', hint: 'On the nearest, highest pieces' },
+          { value: 'middle', label: 'Middle', hint: 'Half-way: the top and the card both a little soft' },
+          { value: 'card', label: 'Whole card', hint: 'On the card itself (with depth of field, raised pieces go soft)' },
+        ], { columns: 3 }),
+        disabled: c.camera.depthOfField <= 0 ? 'Turn up Depth of field first' : undefined,
+      };
       return {
         primary: [
-          slider(c, 'camera', 'depthOfField', 'Depth of field', 'Raised pieces and the far edges go soft, like a lens focused close up', { ends: ['All sharp', 'Shallow'] }),
-          noise,
           vig,
+          noise,
+          slider(c, 'camera', 'depthOfField', 'Depth of field', 'Raised pieces and the far edges go soft, like a lens focused close up', { ends: ['All sharp', 'Shallow'] }),
           slider(c, 'camera', 'glow', 'Glow', 'A soft haze around bright areas, foil and glitter (lens glare)', { ends: ['None', 'Hazy'] }),
         ],
-        more: [
-          chips(c, 'camera', 'focus', 'Focus', 'Where the lens is focused', [
-            { value: 'front', label: 'Front', hint: 'On the nearest, highest pieces' },
-            { value: 'middle', label: 'Middle', hint: 'Half-way: the top and the card both a little soft' },
-            { value: 'card', label: 'Whole card', hint: 'On the card itself (with depth of field, raised pieces go soft)' },
-          ], { columns: 3 }),
-          lens,
-        ],
+        more: [focus, lens],
       };
     }
     case 'phone':
       return {
         primary: [
-          slider(c, 'phone', 'processing', 'Processing', "The phone's own processing: smoothed paper, crisp outlines with halos, bright shadows", { ends: ['Natural', 'Heavily processed'] }),
+          vignette(c, 'phone'),
           slider(c, 'phone', 'lowLight', 'Low light', 'A dim room: noise and smearing in the shadows', { ends: ['Bright room', 'Dim room'] }),
+          slider(c, 'phone', 'processing', 'Processing', "The phone's own processing: smoothed paper, crisp outlines with halos, bright shadows", { ends: ['Natural', 'Heavily processed'] }),
           toggle(c, 'phone', 'flash', 'Flash', "The phone's small flash: a bright centre and a hard shadow just below each piece"),
-          slider(c, 'phone', 'vignette', 'Vignette', VIGNETTE_HINT),
         ],
         more: [],
       };
@@ -357,7 +370,7 @@ function controlsFor(c: CaptureSettings): { primary: CapControl[]; more: CapCont
       const grainShort = { ...grain, label: 'Grain' };
       const halation = slider(c, 'film', 'halation', 'Glow around lights', 'The red-orange glow film gives around bright lights and white edges', { undo: 'Glow' });
       const fade = slider(c, 'film', 'fade', 'Fade', 'Faded colours and lifted, milky blacks of an old print');
-      const vig = slider(c, 'film', 'vignette', 'Vignette', VIGNETTE_HINT);
+      const vig = vignette(c, 'film');
       const flash = toggle(c, 'film', 'flash', 'Flash', 'On-camera flash: a bright centre falling off to dark corners, hard shadows below the pieces');
       const push = chips(c, 'film', 'push', 'Push', 'Pushed development: more contrast and grain, greenish blacks', [
         { value: '0', label: 'None', hint: 'Normal development' },
@@ -379,41 +392,40 @@ function controlsFor(c: CaptureSettings): { primary: CapControl[]; more: CapCont
         return { primary: [frame, fade, vig, flash], more: [grain, size, halation, push, leak, cross, stamp] };
       }
       if (c.film.stock === 'toy') return { primary: [vig, leak, cross, grainShort], more: [size, halation, fade, push, flash, stamp] };
-      return { primary: [grain, size, halation, fade], more: [push, leak, cross, flash, vig, stamp] };
+      return { primary: [fade, vig, push, grain], more: [cross, leak, size, flash, halation, stamp] };
     }
     case 'scanner': {
       const bed = toggle(c, 'scanner', 'showBed', 'Show scanner bed', 'Show the scanner around the card: its white lid, or darkness with the lid open');
-      const lid = chips(c, 'scanner', 'lid', 'Lid', 'The scanner lid around the card (with Show scanner bed)', [
-        { value: 'closed', label: 'Closed', hint: 'The white lid around the card' },
-        { value: 'open', label: 'Open', hint: 'Lid open: near-black around the card' },
-      ], { columns: 2 });
+      // the lid only shows with the bed: switched off (with the reason) while the bed is hidden
+      const lid: ChipsCtl = {
+        ...chips(c, 'scanner', 'lid', 'Lid', 'The scanner lid around the card (with Show scanner bed)', [
+          { value: 'closed', label: 'Closed', hint: 'The white lid around the card' },
+          { value: 'open', label: 'Open', hint: 'Lid open: near-black around the card' },
+        ], { columns: 2 }),
+        disabled: c.scanner.showBed ? undefined : 'Show the scanner bed first',
+      };
       if (c.scanner.kind === 'photocopy') {
         return {
           primary: [
+            slider(c, 'scanner', 'toner', 'Darkness', 'How dark the copy prints: light copies lose pale colours, dark ones fill in', { ends: ['Light', 'Dark'] }),
             chips(c, 'scanner', 'copier', 'Copier', 'A black-and-white or a colour copier', [
               { value: 'bw', label: 'Black and white', hint: 'Black toner only: every colour becomes black or white' },
               { value: 'colour', label: 'Colour', hint: 'A colour copier: loud, saturated colours' },
             ], { columns: 2 }),
-            slider(c, 'scanner', 'toner', 'Darkness', 'How dark the copy prints: light copies lose pale colours, dark ones fill in', { ends: ['Light', 'Dark'] }),
-            slider(c, 'scanner', 'grit', 'Specks and streaks', 'Toner specks, drum streaks and patchy solid areas', { ends: ['Clean', 'Dirty'] }),
             chips(c, 'scanner', 'generations', 'Generations', 'A copy of a copy: each generation is harsher, softer and dirtier', [
               { value: '1', label: '1', hint: 'A first copy' },
               { value: '2', label: '2', hint: 'A copy of a copy' },
               { value: '3', label: '3', hint: 'Third generation' },
               { value: '4', label: '4', hint: 'Fourth generation: very rough' },
             ], { columns: 4, num: true }),
+            slider(c, 'scanner', 'grit', 'Specks and streaks', 'Toner specks, drum streaks and patchy solid areas', { ends: ['Clean', 'Dirty'] }),
           ],
           more: [bed, lid],
         };
       }
       return {
-        primary: [
-          slider(c, 'scanner', 'depthBlur', 'Depth blur', 'Raised pieces go soft: the higher above the glass, the softer', { ends: ['Sharp', 'Soft'] }),
-          slider(c, 'scanner', 'dust', 'Dust', 'Dust and hairs on the scanner glass'),
-          slider(c, 'scanner', 'noise', 'Noise', 'Scanner noise'),
-          bed,
-        ],
-        more: [lid, slider(c, 'scanner', 'sharpening', 'Sharpening', 'Edge sharpening of the scanner software')],
+        primary: [bed, lid, slider(c, 'scanner', 'sharpening', 'Sharpening', 'Edge sharpening of the scanner software'), slider(c, 'scanner', 'noise', 'Noise', 'Scanner noise')],
+        more: [slider(c, 'scanner', 'dust', 'Dust', 'Dust and hairs on the scanner glass'), slider(c, 'scanner', 'depthBlur', 'Depth blur', 'Raised pieces go soft: the higher above the glass, the softer', { ends: ['Sharp', 'Soft'] })],
       };
     }
     case 'vhs':
@@ -565,7 +577,7 @@ function controlsFor(c: CaptureSettings): { primary: CapControl[]; more: CapCont
       };
     }
     case 'antique': {
-      const more: CapControl[] = [slider(c, 'antique', 'vignette', 'Vignette', VIGNETTE_HINT)];
+      const more: CapControl[] = [vignette(c, 'antique')];
       if (c.antique.process === 'tintype') more.push(slider(c, 'antique', 'sensitivity', 'Colour sensitivity', 'Authentic: only blue light registers, so reds and yellows turn black', { ends: ['Modern', 'Authentic'] }));
       return {
         primary: [

@@ -15,7 +15,7 @@ import type { AssetMeta, ID } from '../model/types';
 import { log } from '../diag/log';
 
 export const API_BASE = '/api';
-export const AI_OFFLINE_MESSAGE = "The AI helper isn't running — start it with start.bat";
+export const AI_OFFLINE_MESSAGE = "The AI helper isn't running. Restart Gluesday to start it.";
 
 // ---------------------------------------------------------------------------
 // Types

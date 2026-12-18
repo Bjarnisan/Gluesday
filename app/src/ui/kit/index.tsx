@@ -28,11 +28,33 @@ function useSeed(key?: string | number | null): number {
   return useMemo(() => (key != null && key !== '' ? (typeof key === 'number' ? key >>> 0 : strHash(String(key))) : strHash(id)), [key, id]);
 }
 
-function textOf(node: React.ReactNode): string {
+/**
+ * The text of a label: strings and numbers, arrays of them, and elements (a label made of an element such as
+ * `<OvrLabel text="Skill" />` reads its `text` prop, any other element what it wraps). Parts marked aria-hidden
+ * (a decoration) are left out.
+ */
+export function textOf(node: React.ReactNode): string {
   if (node == null || typeof node === 'boolean') return '';
   if (typeof node === 'string' || typeof node === 'number') return String(node);
   if (Array.isArray(node)) return node.map(textOf).join('');
+  if (React.isValidElement(node)) {
+    const p = node.props as { text?: React.ReactNode; children?: React.ReactNode; 'aria-hidden'?: unknown };
+    const hidden = p['aria-hidden'];
+    if (hidden && hidden !== 'false') return '';
+    return textOf(p.text ?? p.children);
+  }
   return '';
+}
+
+/** A displayed value as a screen reader should say it: "40%" -> "40 percent", "2.5 mm" -> "2.5 millimetres", "3×" -> "3 times", "45°" -> "45 degrees". */
+export function spokenValue(s: string): string {
+  return s
+    .replace(/%/g, ' percent')
+    .replace(/\s*×\s*/g, ' times ')
+    .replace(/\s*(?<![A-Za-z])mm\b/g, ' millimetres')
+    .replace(/\s*°/g, ' degrees')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** CSS vars for a hand-cut chip (paper polygon + slight rotation). */
@@ -223,6 +245,8 @@ export function Button(
     /** Seed for the paper shape (defaults to the label text). */
     seed?: string | number;
     style?: React.CSSProperties;
+    /** Takes the focus when it mounts (the safe answer of a question, so Enter never picks the dangerous one). */
+    autoFocus?: boolean;
   },
 ) {
   const theme = useUiTheme();
@@ -238,6 +262,7 @@ export function Button(
       disabled={props.disabled}
       title={props.title}
       aria-pressed={props.active}
+      autoFocus={props.autoFocus}
       style={{ ...vars, ...props.style }}
     >
       {props.icon && <Icon name={props.icon} />}
@@ -246,7 +271,18 @@ export function Button(
   );
 }
 
-export function IconButton(props: { icon: IconName; label: string; active?: boolean; disabled?: boolean; onClick?: () => void; size?: 'sm' | 'md' | 'lg'; className?: string; variant?: 'chip' | 'plain' }) {
+export function IconButton(props: {
+  icon: IconName;
+  label: string;
+  active?: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
+  size?: 'sm' | 'md' | 'lg';
+  className?: string;
+  variant?: 'chip' | 'plain';
+  /** -1 takes the button out of the Tab order (its row or group offers the same through the keyboard). */
+  tabIndex?: number;
+}) {
   const theme = useUiTheme();
   const seed = useSeed(props.label + props.icon);
   return (
@@ -258,6 +294,7 @@ export function IconButton(props: { icon: IconName; label: string; active?: bool
       title={props.label}
       aria-label={props.label}
       aria-pressed={props.active}
+      tabIndex={props.tabIndex}
       style={chipVars(seed, theme.edges.chipAmp, 2.2)}
     >
       <Icon name={props.icon} />
@@ -297,6 +334,8 @@ export function Slider(props: {
   onGesture?: (active: boolean) => void;
   /** A value marked with a small notch on the track (e.g. 0 on a slider that goes negative). */
   mark?: number;
+  /** Spoken name when the visible label is not plain text. */
+  ariaLabel?: string;
 }) {
   const fmt = props.format ?? ((v: number) => (Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2)));
   const span = props.max - props.min;
@@ -322,8 +361,8 @@ export function Slider(props: {
           step={props.step ?? span / 100}
           value={props.value}
           disabled={props.disabled}
-          aria-label={textOf(props.label) || undefined}
-          aria-valuetext={props.valueText ? props.valueText(props.value) : undefined}
+          aria-label={props.ariaLabel ?? (textOf(props.label) || undefined)}
+          aria-valuetext={props.valueText?.(props.value) ?? spokenValue(fmt(props.value))}
           onChange={(e) => props.onChange(parseFloat(e.target.value))}
           onPointerDown={props.onGesture ? () => props.onGesture?.(true) : undefined}
           onPointerUp={(e) => {
@@ -369,11 +408,70 @@ export function Select<T extends string>(props: { label?: React.ReactNode; value
   return props.label ? <Field label={props.label}>{sel}</Field> : sel;
 }
 
-/** A row of chunky choice chips (good for tools, paper types...). */
-export function ChoiceChips<T extends string>(props: { value: T; options: (Option<T> & { icon?: IconName; swatch?: string })[]; onChange: (v: T) => void; columns?: number }) {
+/**
+ * Where a key takes the focus in a group of `n` radio buttons from the one at `cur`: the index to go to (the arrow
+ * keys step and wrap, Home and End jump), or null for any other key.
+ */
+export function radioTarget(key: string, cur: number, n: number): number | null {
+  if (n <= 0 || cur < 0 || cur >= n) return null;
+  switch (key) {
+    case 'ArrowRight':
+    case 'ArrowDown':
+      return (cur + 1) % n;
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      return (cur + n - 1) % n;
+    case 'Home':
+      return 0;
+    case 'End':
+      return n - 1;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Key handling of a ChoiceChips group: the arrow keys, Home and End move the focus to another chip and pick it.
+ * `options` are the group's values in order (the chips are the radio buttons under the event's current target).
+ */
+export function chipsKeyDown<T extends string>(e: React.KeyboardEvent<HTMLElement>, options: { value: T }[], value: T, onChange: (v: T) => void): void {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const chips = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
+  const from = chips.indexOf((e.target as HTMLElement).closest<HTMLElement>('[role="radio"]') as HTMLElement);
+  const to = radioTarget(e.key, from, chips.length);
+  if (to === null) return;
+  // (the arrow keys must not also nudge the selected piece on the card)
+  e.preventDefault();
+  e.stopPropagation();
+  if (to === from) return;
+  chips[to].focus();
+  const v = options[to]?.value;
+  if (v !== undefined && v !== value) onChange(v);
+}
+
+/**
+ * A row of chunky choice chips (good for tools, paper types...). A radio group for the keyboard: Tab reaches the
+ * picked chip only (the first when none is picked) and the arrow keys, Home and End move to a chip and pick it.
+ * `ariaLabel` names the group (its visible caption, e.g. "Kind of tape").
+ */
+export function ChoiceChips<T extends string>(props: {
+  value: T;
+  options: (Option<T> & { icon?: IconName; swatch?: string })[];
+  onChange: (v: T) => void;
+  columns?: number;
+  ariaLabel?: string;
+}) {
   const theme = useUiTheme();
+  const picked = props.options.findIndex((o) => o.value === props.value);
+  const tabStop = picked >= 0 ? picked : 0;
   return (
-    <div className="pk-chips" role="radiogroup" style={{ gridTemplateColumns: `repeat(${props.columns ?? 3}, minmax(0,1fr))` }}>
+    <div
+      className="pk-chips"
+      role="radiogroup"
+      aria-label={props.ariaLabel}
+      onKeyDown={(e) => chipsKeyDown(e, props.options, props.value, props.onChange)}
+      style={{ gridTemplateColumns: `repeat(${props.columns ?? 3}, minmax(0,1fr))` }}
+    >
       {props.options.map((o, i) => {
         const seed = strHash(o.value + ':' + i);
         return (
@@ -382,6 +480,7 @@ export function ChoiceChips<T extends string>(props: { value: T; options: (Optio
             type="button"
             role="radio"
             aria-checked={o.value === props.value}
+            tabIndex={i === tabStop ? 0 : -1}
             className={`pk-chip ${o.value === props.value ? 'is-active' : ''}`}
             style={{ ['--i' as string]: i, ...chipVars(seed, theme.edges.chipAmp, 1.4) } as React.CSSProperties}
             title={o.hint}
@@ -460,10 +559,54 @@ export interface SwatchGroup {
 }
 
 /**
+ * Where an arrow key (or Home / End) takes the focus among the swatch grids of a colour popover, from cell `at` =
+ * [grid, cell] (grids are `sizes.length` rows of `cols` cells; a grid may end in a short row). Left / Right step along
+ * the cells and carry over into the next or previous grid, Up / Down step by a row and carry over the same column,
+ * Home / End jump to the first / last swatch. Null: the key does nothing here (the edge of the popover).
+ */
+export function swatchTarget(key: string, at: [number, number], sizes: number[], cols = 8): [number, number] | null {
+  const [g, i] = at;
+  const size = sizes[g] ?? 0;
+  if (size <= 0 || i < 0 || i >= size) return null;
+  const col = i % cols;
+  switch (key) {
+    case 'ArrowLeft':
+      return i > 0 ? [g, i - 1] : g > 0 ? [g - 1, sizes[g - 1] - 1] : null;
+    case 'ArrowRight':
+      return i < size - 1 ? [g, i + 1] : g < sizes.length - 1 ? [g + 1, 0] : null;
+    case 'ArrowUp': {
+      if (i >= cols) return [g, i - cols];
+      if (g === 0) return null;
+      const prev = sizes[g - 1];
+      let j = Math.floor((prev - 1) / cols) * cols + col; // the same column in the last row of the grid above
+      if (j > prev - 1) j -= cols; // (a short last row has no cell there: the row above it)
+      return [g - 1, Math.max(0, j)];
+    }
+    case 'ArrowDown': {
+      if (i + cols < size) return [g, i + cols];
+      // a shorter last row below this cell: its last cell; else the first row of the next grid, same column
+      if (Math.floor(i / cols) < Math.floor((size - 1) / cols)) return [g, size - 1];
+      return g < sizes.length - 1 ? [g + 1, Math.min(col, sizes[g + 1] - 1)] : null;
+    }
+    case 'Home':
+      return [0, 0];
+    case 'End':
+      return [sizes.length - 1, sizes[sizes.length - 1] - 1];
+    default:
+      return null;
+  }
+}
+
+const SWATCH_NAV_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+
+/**
  * A colour chip that opens a popover of paper swatches (+ "mix your own").
  * Optional: `groups` (labelled rows, e.g. "This lettering" / "More papers") instead of a flat
  * `swatches` list, `children` drawn on the chip (e.g. a letter), `className` / `title` for the chip,
  * and `footer` rendered under the swatches (extra actions; call `close` to dismiss).
+ * Keyboard: opening moves the focus to the picked swatch (else the first); the arrow keys move across the swatches
+ * (they are one Tab stop); Tab goes on to "Mix your own" and the footer; leaving the popover by Tab, Escape or
+ * picking a colour closes it and puts the focus back on the chip.
  */
 export function ColorSwatch(props: {
   color: string;
@@ -479,10 +622,25 @@ export function ColorSwatch(props: {
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  // the swatch Tab reaches (grid:cell): the one with focus, else the picked colour, else the first
+  const [stop, setStop] = useState<string | null>(null);
   const seed = useSeed(props.label || undefined);
   const groups: SwatchGroup[] = props.groups?.filter((g) => g.colors.length) ?? [{ label: '', colors: props.swatches ?? CHRISTMAS_SWATCHES }];
+  const pickedAt = (() => {
+    for (let gi = 0; gi < groups.length; gi++) {
+      const i = groups[gi].colors.findIndex((c) => c.toLowerCase() === props.color.toLowerCase());
+      if (i >= 0) return `${gi}:${i}`;
+    }
+    return '0:0';
+  })();
+  /** Closes the popover and puts the focus back on the chip that opened it. */
+  const closeToChip = () => {
+    setOpen(false);
+    btnRef.current?.focus({ preventScroll: true });
+  };
   useLayoutEffect(() => {
     if (!open || !ref.current) return;
     const r = ref.current.getBoundingClientRect();
@@ -506,7 +664,7 @@ export function ColorSwatch(props: {
     const esc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        setOpen(false);
+        closeToChip();
       }
     };
     window.addEventListener('pointerdown', off);
@@ -515,10 +673,45 @@ export function ColorSwatch(props: {
       window.removeEventListener('pointerdown', off);
       window.removeEventListener('keydown', esc, true);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+  // opening moves the focus into the popover, onto the picked swatch
+  useEffect(() => {
+    if (!open || !pos) return;
+    setStop(null);
+    const pop = popRef.current;
+    const cell = pop?.querySelector<HTMLElement>('.pk-color-cell.is-active') ?? pop?.querySelector<HTMLElement>('.pk-color-cell');
+    cell?.focus({ preventScroll: true });
+  }, [open, pos]);
+  const onPopKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const pop = popRef.current;
+    if (!pop || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target as HTMLElement;
+    const onCell = t.classList.contains('pk-color-cell');
+    if (e.key === 'Tab') {
+      // Tab runs on through "Mix your own" and the footer; off either end of the popover it closes and hands the
+      // focus back to the chip (Shift+Tab stops there, Tab carries on to what follows the chip)
+      const stops = Array.from(pop.querySelectorAll<HTMLElement>('button, input')).filter((el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled);
+      if (e.shiftKey ? onCell || t === stops[0] : t === stops[stops.length - 1]) {
+        if (e.shiftKey) e.preventDefault();
+        closeToChip();
+      }
+      return;
+    }
+    if (!onCell || !SWATCH_NAV_KEYS.includes(e.key)) return;
+    // (the arrow keys must not also nudge the selected piece on the card)
+    e.preventDefault();
+    e.stopPropagation();
+    const grids = Array.from(pop.querySelectorAll<HTMLElement>('.pk-color-grid')).map((g) => Array.from(g.querySelectorAll<HTMLElement>('.pk-color-cell')));
+    const gi = grids.findIndex((cells) => cells.includes(t));
+    if (gi < 0) return;
+    const to = swatchTarget(e.key, [gi, grids[gi].indexOf(t)], grids.map((c) => c.length));
+    if (to) grids[to[0]][to[1]].focus({ preventScroll: true });
+  };
   return (
     <div className={`pk-color ${open ? 'is-open' : ''}`} ref={ref}>
       <button
+        ref={btnRef}
         type="button"
         className={`pk-color-btn ${props.className ?? ''}`}
         style={{ ['--swatch' as string]: props.color, ...chipVars(seed, 1.6, 3), ...props.style } as React.CSSProperties}
@@ -532,7 +725,17 @@ export function ColorSwatch(props: {
       {open &&
         pos &&
         createPortal(
-          <div className="pk-color-pop" ref={popRef} style={{ left: pos.left, top: pos.top }}>
+          <div
+            className="pk-color-pop"
+            ref={popRef}
+            style={{ left: pos.left, top: pos.top }}
+            onKeyDown={onPopKeyDown}
+            // focus moving to something outside the popover and its chip closes it (a click elsewhere is handled by pointerdown)
+            onBlur={(e) => {
+              const to = e.relatedTarget as Node | null;
+              if (to && !popRef.current?.contains(to) && !ref.current?.contains(to)) setOpen(false);
+            }}
+          >
             <PaperSheet seed={seed + 5} texture="chip" color="var(--ui-chip)" edges={['cut', 'cut', 'cut', 'cut']} />
             {groups.map((g, gi) => (
               <React.Fragment key={g.label + gi}>
@@ -544,9 +747,11 @@ export function ColorSwatch(props: {
                       key={c + i}
                       className={`pk-color-cell ${c.toLowerCase() === props.color.toLowerCase() ? 'is-active' : ''}`}
                       style={{ ['--swatch' as string]: c, ['--chip-clip' as string]: chipPolygon(strHash(c) + i + gi * 31, 1.4, false) } as React.CSSProperties}
+                      tabIndex={`${gi}:${i}` === (stop ?? pickedAt) ? 0 : -1}
+                      onFocus={() => setStop(`${gi}:${i}`)}
                       onClick={() => {
                         props.onChange(c);
-                        setOpen(false);
+                        closeToChip();
                       }}
                       aria-label={c}
                       title={c}
@@ -591,7 +796,7 @@ function lowContrast(a: string, b: string, min = 1.6): boolean {
  * Index-card flags: each tab is a little paper flag; the active one is pulled up and coloured.
  * Keyboard: roving tabindex (only the active flag is tabbable), Left/Right/Home/End switch tabs.
  */
-export function Tabs<T extends string>(props: { tabs: { id: T; label: string; icon?: IconName; title?: string }[]; active: T; onChange: (id: T) => void }) {
+export function Tabs<T extends string>(props: { tabs: { id: T; label: string; icon?: IconName; title?: string }[]; active: T; onChange: (id: T) => void; /** Spoken name of the row of tabs, e.g. "Panels". */ ariaLabel?: string }) {
   const theme = useUiTheme();
   const ref = useRef<HTMLDivElement>(null);
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -605,7 +810,7 @@ export function Tabs<T extends string>(props: { tabs: { id: T; label: string; ic
     btn?.focus();
   };
   return (
-    <div className="pk-tabs" role="tablist" ref={ref} onKeyDown={onKeyDown}>
+    <div className="pk-tabs" role="tablist" aria-label={props.ariaLabel} ref={ref} onKeyDown={onKeyDown}>
       {props.tabs.map((t, i) => {
         const seed = strHash('tab:' + t.id);
         let paper = theme.letterPapers[(i + 1) % theme.letterPapers.length];
@@ -637,6 +842,41 @@ export function Tabs<T extends string>(props: { tabs: { id: T; label: string; ic
 // ---------------------------------------------------------------------------
 // Dialog: a sheet taped to the desk
 // ---------------------------------------------------------------------------
+/**
+ * Where Tab takes the focus in a dialog so it never leaves the sheet: the element to focus instead of the browser's
+ * own next stop, or null to let the browser move on. `items` are the sheet's tab stops in order, `box` the sheet itself
+ * (focused when it has no stops). Tab on the last stop goes to the first, Shift+Tab on the first to the last; from
+ * the sheet itself Tab goes to the first stop and Shift+Tab to the last.
+ */
+export function trapTabTarget<E>(items: E[], active: E | null, shift: boolean, box: E): E | null {
+  if (!items.length) return box;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (active === box) return shift ? last : first;
+  if (shift && active === first) return last;
+  if (!shift && active === last) return first;
+  return null;
+}
+
+/** What can be reached with Tab inside `root`, in order: enabled, shown, not taken out of the Tab order. */
+function tabStops(root: HTMLElement): HTMLElement[] {
+  const all = root.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary, [tabindex]');
+  return Array.from(all).filter((el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getAttribute('aria-hidden') !== 'true' && !(el instanceof HTMLInputElement && el.type === 'hidden') && el.getClientRects().length > 0);
+}
+
+/** The field a sheet puts the cursor in when it opens: an element with the autofocus attribute, else the first text field. */
+function firstFocusTarget(root: HTMLElement): HTMLElement | null {
+  const marked = root.querySelector<HTMLElement>('[autofocus]');
+  if (marked) return marked;
+  const fields = Array.from(root.querySelectorAll<HTMLElement>('input, textarea'));
+  return (
+    fields.find((el) => {
+      const text = el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['hidden', 'checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'file', 'color', 'image'].includes(el.type));
+      return text && !(el as HTMLInputElement).disabled && el.getClientRects().length > 0;
+    }) ?? null
+  );
+}
+
 export function Dialog(props: Children & { title: React.ReactNode; onClose: () => void; width?: number | string; footer?: React.ReactNode; className?: string; seed?: string | number; icon?: IconName }) {
   const theme = useUiTheme();
   const seedKey = props.seed ?? (textOf(props.title) || undefined);
@@ -644,6 +884,9 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
   const boxRef = useRef<HTMLDivElement>(null);
+  // what had the focus before the sheet opened, read while rendering: a field inside with `autoFocus` takes the focus
+  // as it mounts, before any effect runs
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) closeRef.current();
@@ -652,15 +895,30 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
     return () => window.removeEventListener('keydown', k);
   }, []);
   useEffect(() => {
-    // move focus into the sheet (unless something inside already autofocused)
+    // move focus into the sheet: a field that already took it (autoFocus) keeps it, else the first text field, else the sheet
     const el = boxRef.current;
-    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
-  }, []);
+    if (el && !el.contains(document.activeElement)) (firstFocusTarget(el) ?? el).focus({ preventScroll: true });
+    // closing gives the focus back to what opened the sheet (when that is still on the page)
+    return () => {
+      if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [opener]);
+  // Tab and Shift+Tab stay inside the sheet (the card and panels behind it are not reachable while it is open)
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const box = boxRef.current;
+    // (keys from a popover drawn outside the sheet, e.g. a colour menu, are not ours)
+    if (e.key !== 'Tab' || e.defaultPrevented || !box || !box.contains(e.target as Node)) return;
+    const to = trapTabTarget(tabStops(box), document.activeElement as HTMLElement | null, e.shiftKey, box);
+    if (to) {
+      e.preventDefault();
+      to.focus();
+    }
+  };
   const titleText = textOf(props.title);
   const edges: EdgeSet | 'auto' = theme.edges.main === 'deckle' ? ['deckle', 'deckle', 'deckle', 'deckle'] : 'auto';
   return (
     <div className="pk-dialog-backdrop" onPointerDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div ref={boxRef} tabIndex={-1} className={`pk-dialog ${props.className ?? ''}`} style={{ width: props.width ?? 560 }} role="dialog" aria-modal="true" aria-label={titleText || undefined}>
+      <div ref={boxRef} tabIndex={-1} onKeyDown={onKeyDown} className={`pk-dialog ${props.className ?? ''}`} style={{ width: props.width ?? 560 }} role="dialog" aria-modal="true" aria-label={titleText || undefined}>
         <PaperSheet seed={seed} edges={edges} color={theme.colors.panelAlt} tape="corners" amp={theme.edges.amp + 1} />
         <header className="pk-dialog-head">
           <h2 className="pk-dialog-title">

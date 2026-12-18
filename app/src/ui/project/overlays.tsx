@@ -207,7 +207,7 @@ function PromptBox({ o }: { o: PromptOverlay }) {
   const ok = () => {
     if (!error && value.trim()) finish(value.trim());
   };
-  // Escape closes only this prompt, not the dialog underneath (Tdialogs-3): the capture phase on
+  // Escape closes only this prompt, not the dialog underneath: the capture phase on
   // window runs before every kit Dialog's own (bubble) Escape listener
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -254,13 +254,18 @@ function ConfirmBox({ o }: { o: ConfirmOverlay }) {
     o.resolve(v);
   };
   useEffect(() => {
-    // capture phase: this sheet is on top, so it answers Escape / Enter before the dialog underneath (Tdialogs-3)
+    // capture phase: this sheet is on top, so it answers Escape / Enter before the dialog underneath
     const k = (e: KeyboardEvent) => {
       if (e.key === 'Enter') {
         // Enter on one of this sheet's own buttons presses that button (Cancel stays Cancel)
         const t = e.target as HTMLElement | null;
         if (t?.closest?.('.pp-confirm button')) return;
         e.preventDefault();
+        // a held-down Enter must not answer the question, and a dangerous one (discard) is only ever answered by a button
+        if (e.repeat || o.danger) {
+          e.stopPropagation();
+          return;
+        }
         finish(true);
       } else if (e.key === 'Escape') {
         e.preventDefault();
@@ -280,7 +285,7 @@ function ConfirmBox({ o }: { o: ConfirmOverlay }) {
       className="pp-confirm"
       footer={
         <>
-          <Button variant="plain" onClick={() => finish(false)}>
+          <Button variant="plain" autoFocus={o.danger} onClick={() => finish(false)}>
             {o.cancelLabel}
           </Button>
           <Button variant={o.danger ? 'danger' : 'primary'} onClick={() => finish(true)}>

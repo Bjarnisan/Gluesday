@@ -98,24 +98,25 @@ function useMenuItems(id: string): MenuItem[] {
     case 'ai':
       return [
         { id: 'cut', label: 'Cut out a photo…', icon: 'scissors', description: 'AI selection on the cutting mat', action: () => void A.cutOutPhoto() },
-        { id: 'gen', label: 'Generate asset…', icon: 'magic', description: 'Make a new picture with the local AI', action: () => void A.generateAsset() },
+        { id: 'gen', label: 'Make a picture with AI…', icon: 'magic', description: 'Make a new picture with the local AI', action: () => void A.generateAsset() },
         { id: 'sep', label: '', separator: true },
         { id: 'status', label: 'AI server status', icon: 'gear', action: A.aiStatus },
       ];
     case 'view':
+      // the Render view changes the picture most, so it comes first (as in the viewport's view controls)
       return [
+        A.renderViewMenuItem(renderOn),
+        { id: 'cutlines', label: 'Show cut lines', checked: cutLines, action: A.toggleCutLines },
+        { id: 'sep', label: '', separator: true },
+        { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: A.zoomFit },
         { id: 'zin', label: 'Zoom in', icon: 'zoom-in', accel: 'Ctrl++', action: () => A.zoomBy(1.25) },
         { id: 'zout', label: 'Zoom out', icon: 'zoom-out', accel: 'Ctrl+−', action: () => A.zoomBy(0.8) },
-        { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: A.zoomFit },
         { id: 'z100', label: 'Actual pixels (100%)', icon: 'image', accel: 'Ctrl+1', action: A.zoomActual },
         { id: 'zprint', label: 'Print size', icon: 'file', action: A.zoomPrintSize, hint: 'About the size the card will be printed' },
-        { id: 'sep', label: '', separator: true },
-        { id: 'cutlines', label: 'Show cut lines', checked: cutLines, action: A.toggleCutLines },
-        A.renderViewMenuItem(renderOn),
       ];
     case 'help':
       return [
-        { id: 'refs', label: 'Reference library', icon: 'book', action: A.openReferences, description: 'Photos of real cuts, glue and paper' },
+        { id: 'refs', label: 'Reference library', icon: 'book', action: () => void A.openReferences(), description: 'Photos of real cuts, glue and paper' },
         { id: 'about', label: 'How to & about', icon: 'help', action: A.about },
         { id: 'sep', label: '', separator: true },
         { id: 'crashlog', label: 'Crash log…', icon: 'file', action: () => void A.crashLog(), description: 'What happened, so a crash can be fixed' },
@@ -158,7 +159,7 @@ function TopMenu(props: { id: string; label: string; open: boolean; onOpen: (id:
         <span className="pk-mn">{props.label[0]}</span>
         {props.label.slice(1)}
       </button>
-      {props.open && <NotepadMenu items={items} seed={props.id} onClose={() => props.onOpen(null)} autoFocus={props.kb} onSideways={props.onSideways} className="pk-dropdown" wide={props.id === 'style'} />}
+      {props.open && <NotepadMenu items={items} seed={props.id} onClose={() => props.onOpen(null)} autoFocus={props.kb} onSideways={props.onSideways} className="pk-dropdown" wide={props.id === 'style'} ariaLabel={props.label} />}
     </div>
   );
 }

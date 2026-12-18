@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   beyondHumanScale, beyondPhysicsScale, convertStyleSkill, formatSkill, GOD_LIKE_PHYSICS, ladderToResearch, MASTER_LEVEL,
-  researchToLadder, SKILL_CHIPS, SKILL_LADDER, skillLabel, skillName,
+  researchToLadder, SKILL_LADDER, skillLabel, skillName,
 } from '../skill';
 
 describe('skill ladder', () => {
@@ -10,6 +10,16 @@ describe('skill ladder', () => {
     SKILL_LADDER.forEach((s, k) => expect(s.value).toBeCloseTo(k / 4, 12));
     const all = JSON.stringify(SKILL_LADDER);
     for (const old of ['Toddler', 'Pro"', 'Preschool', 'Elementary', 'Middle school', 'Scrapbook club regular', 'Paper engineer', 'Design student', 'Professional designer', 'Art teacher']) expect(all).not.toContain(old);
+  });
+
+  it('the tooltip text of every level uses plain words: no "toddler", no "kid"', () => {
+    for (const s of SKILL_LADDER) {
+      expect(s.description, s.id).not.toMatch(/toddler|\bkids?\b/i);
+      expect(s.description.length, s.id).toBeGreaterThan(20);
+    }
+    expect(SKILL_LADDER[0].description.startsWith('Very young hands: ')).toBe(true);
+    // a level carries its name, value and tooltip text only (the stop chips of the panel read the full name)
+    for (const s of SKILL_LADDER) expect(Object.keys(s).sort()).toEqual(['description', 'id', 'name', 'value']);
   });
 
   it('places the research anchors by who is cutting and round-trips below God-like', () => {
@@ -42,7 +52,5 @@ describe('skill ladder', () => {
     expect(skillLabel(0.52)).toBe('Weekend crafter');
     expect(formatSkill(0.5)).toBe('Weekend crafter · 50');
     expect(formatSkill(1)).toBe('God-like · 100');
-    expect(SKILL_CHIPS).toHaveLength(5);
-    expect(SKILL_CHIPS[4].hint).toContain('God-like');
   });
 });

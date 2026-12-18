@@ -77,7 +77,7 @@ export function NotepadMenu(props: {
   }, []);
 
   // A menu takes the focus when it opens, so the arrow keys never reach the piece behind it
-  // (T-scene-1): the first item when opened from the keyboard, else the sheet itself. A menu that
+  // The first item when opened from the keyboard, else the sheet itself. A menu that
   // mounts hidden while it measures itself (context menu, submenus) cannot take the focus at once,
   // so it tries again two frames later.
   useEffect(() => {
@@ -139,7 +139,7 @@ export function NotepadMenu(props: {
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      // the focus goes back to the menu's title in the menu bar, else to where it was before (Tcross-12)
+      // the focus goes back to the menu's title in the menu bar, else to where it was before
       const back = ref.current?.closest('.pk-topmenu')?.querySelector<HTMLElement>('.pk-topmenu-btn') ?? (props.nested ? null : opener.current);
       props.onClose();
       if (back) requestAnimationFrame(() => back.isConnected && back.focus({ preventScroll: true }));

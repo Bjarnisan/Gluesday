@@ -60,6 +60,28 @@ function clickRow(id: ID, e: PickMods) {
   anchorId = id;
 }
 
+/**
+ * What a key does on a focused layer row. The arrow keys and Enter / Space belong to the list only for a row the
+ * keyboard focused (Tab, or the arrows themselves): a row focused by a mouse click leaves them to the card, where the
+ * arrows nudge the selected piece and Enter edits lettering. (`:focus-visible` cannot tell: the browser turns it on
+ * as soon as a key is pressed on the clicked row.) Null = not the list's key.
+ */
+export function rowKeyAction(
+  key: string,
+  o: { byMouse: boolean; kind: Layer['kind']; mod?: boolean },
+): 'prev' | 'next' | 'pick' | 'rename' | 'raise' | 'lower' | 'hide' | 'lock' | null {
+  const flat = o.kind === 'tape' || o.kind === 'glue'; // (they lie flat: no height)
+  if (key === 'ArrowDown' || key === 'ArrowUp') return o.byMouse ? null : key === 'ArrowDown' ? 'next' : 'prev';
+  if (key === 'Enter' || key === ' ') return o.byMouse ? null : 'pick';
+  if (key === 'F2') return 'rename';
+  // (the eye and lock buttons are out of the Tab order, so the keyboard reaches them here)
+  if (!o.mod && (key === 'h' || key === 'H')) return 'hide';
+  if (!o.mod && (key === 'l' || key === 'L')) return 'lock';
+  if (!flat && (key === '+' || key === '=')) return 'raise';
+  if (!flat && key === '-') return 'lower';
+  return null;
+}
+
 interface RowProps {
   layer: Layer;
   dpi: number;
@@ -89,6 +111,21 @@ const rowPropsEqual = (a: RowProps, b: RowProps) =>
 const LayerRow = memo(function LayerRow(props: RowProps) {
   const { layer: l, selected } = props;
   const [name, setName] = useState(l.name);
+  // the row has the focus because of a mouse click: decided when it gets the focus (a pointer is down at that moment),
+  // or when the row that already has the focus is clicked
+  const byMouse = useRef(false);
+  const pointerDown = useRef(false);
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    pointerDown.current = true;
+    const release = () => {
+      pointerDown.current = false;
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    if (document.activeElement === e.currentTarget) byMouse.current = true;
+  };
   // a rename started from elsewhere (renamingId set by a shortcut) starts from the current name
   useEffect(() => {
     if (props.renaming) setName(l.name);
@@ -109,39 +146,48 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
       onDrop={(e) => props.onDropRow(l.id, e)}
       onDragEnd={props.onDragEnd}
       onClick={(e) => clickRow(l.id, e)}
+      onPointerDown={onPointerDown}
+      onFocus={(e) => {
+        if (e.target === e.currentTarget) byMouse.current = pointerDown.current;
+      }}
       role="option"
       aria-selected={selected}
       tabIndex={props.tabbable ? 0 : -1}
-      // keyboard (Tlook-16, Tcross-8): Up / Down move between rows (Shift extends the selection), Enter / Space pick
+      // keyboard: Up / Down move between rows (Shift extends the selection), Enter / Space pick
       // (Ctrl adds), F2 renames, + / - raise and lower the piece
       onKeyDown={(e) => {
         if (props.renaming || e.target !== e.currentTarget) return;
         const row = e.currentTarget;
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const action = rowKeyAction(e.key, { byMouse: byMouse.current, kind: l.kind, mod: e.ctrlKey || e.metaKey || e.altKey });
+        if (action === 'prev' || action === 'next') {
           // (stop it here: the viewport would nudge the selected piece)
           e.preventDefault();
           e.stopPropagation();
-          const next = e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling;
+          const next = action === 'next' ? row.nextElementSibling : row.previousElementSibling;
           if (!(next instanceof HTMLElement) || !next.classList.contains('lp-row')) return;
           next.focus();
           const id = next.dataset.layerId;
           if (id && e.shiftKey) clickRow(id, { shiftKey: true, ctrlKey: false, metaKey: false });
-        } else if (e.key === 'Enter' || e.key === ' ') {
+        } else if (action === 'pick') {
           e.preventDefault();
           e.stopPropagation();
           clickRow(l.id, e);
-        } else if (e.key === 'F2') {
+        } else if (action === 'rename') {
           e.preventDefault();
           setName(l.name);
           useToolPrefs.getState().set({ renamingId: l.id });
-        } else if ((e.key === '+' || e.key === '=') && l.kind !== 'tape' && l.kind !== 'glue') {
+        } else if (action === 'raise' || action === 'lower') {
           e.preventDefault();
           e.stopPropagation();
-          bump(0.5);
-        } else if (e.key === '-' && l.kind !== 'tape' && l.kind !== 'glue') {
+          bump(action === 'raise' ? 0.5 : -0.5);
+        } else if (action === 'hide') {
           e.preventDefault();
           e.stopPropagation();
-          bump(-0.5);
+          editLayers([l.id], (d) => void (d.visible = !d.visible), l.visible ? 'Hide' : 'Show');
+        } else if (action === 'lock') {
+          e.preventDefault();
+          e.stopPropagation();
+          editLayers([l.id], (d) => void (d.locked = !d.locked), l.locked ? 'Unlock' : 'Lock');
         }
       }}
       data-layer-id={l.id}
@@ -167,6 +213,10 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
               if (e.key === 'Escape') finishRename(false);
             }}
             onBlur={() => finishRename(true)}
+            // the whole name is selected, so typing replaces it (a React focus event bubbles from the input)
+            onFocus={(e) => {
+              if (e.target instanceof HTMLInputElement) e.target.select();
+            }}
           >
             <TextInput value={name} onChange={setName} onEnter={() => finishRename(true)} autoFocus />
           </span>
@@ -190,10 +240,12 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
         </span>
       )}
       <span className="lp-btns" onClick={(e) => e.stopPropagation()}>
+        {/* (the row is the list's one Tab stop: these two stay clickable but are out of the Tab order) */}
         <IconButton
           icon={l.visible ? 'eye' : 'eye-off'}
           size="sm"
           label={l.visible ? 'Hide' : 'Show'}
+          tabIndex={-1}
           active={!l.visible}
           onClick={() => editLayers([l.id], (d) => void (d.visible = !d.visible), l.visible ? 'Hide' : 'Show')}
         />
@@ -201,6 +253,7 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
           icon={l.locked ? 'lock' : 'unlock'}
           size="sm"
           label={l.locked ? 'Unlock' : 'Lock (stops accidental moves)'}
+          tabIndex={-1}
           active={l.locked}
           onClick={() => editLayers([l.id], (d) => void (d.locked = !d.locked), l.locked ? 'Unlock' : 'Lock')}
         />
@@ -325,7 +378,7 @@ export function LayersPanel() {
               />
             ))}
           </div>
-          {/* the card itself, under the stack: opens the Style tab, where it is changed (Tlook-32). Outside the
+          {/* the card itself, under the stack: opens the Style tab, where it is changed. Outside the
               listbox (a list of pieces holds only pieces), so it also stays in view when the list scrolls */}
           <div
             className="lp-card-row"

@@ -40,7 +40,7 @@
 .rp-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 24px; scrollbar-width: thin; }
 .rp-body[data-tab='layers'] { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
 .rp-layers { flex: none; }
-/* (Tcross-1) a shorter default list leaves the selected piece's first settings on screen; a height the user dragged wins */
+/* a shorter default list leaves the selected piece's first settings on screen; a height the user dragged wins */
 .rp-layers .lp-list { max-height: var(--lp-list-h, min(24vh, 220px)); }
 /* fold line between the layer list and the properties: drag to resize */
 .rp-split {
@@ -120,7 +120,7 @@
 .pp-section.is-collapsed .pk-panel-body { display: none; }
 .pp-sec-toggle {
   cursor: pointer; user-select: none; display: inline-flex; align-items: center; gap: 4px;
-  /* a real button (Tcross-11): reset the browser look, keep the title's */
+  /* a real button: reset the browser look, keep the title's */
   border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; letter-spacing: inherit; text-transform: inherit;
 }
 .pp-sec-toggle:focus-visible { outline: 2px dashed var(--ui-focus, #c33); outline-offset: 2px; }
@@ -160,7 +160,7 @@
 .pp-paper .pk-chip, .pp-cut-tools .pk-chip { font-size: 14px; padding-left: 3px; padding-right: 3px; }
 .pp-cut-tools .pk-chip .pk-icon { font-size: 20px; }
 .pp-kind-note { margin: 2px 14px; font-size: 12px; text-align: right; color: var(--ui-ink-soft, #6b5a48); opacity: 0.6; }
-/* photo cut-out: the button and the print resolution on one row (Tcross-1) */
+/* photo cut-out: the button and the print resolution on one row */
 .pp-image-row { align-items: center; justify-content: flex-start; gap: 8px; }
 .pp-image-dpi { font-size: 13px; line-height: 1.2; min-width: 0; }
 .pp-image-dpi.is-warn { color: var(--ui-warn, #a33); opacity: 1; }
@@ -185,7 +185,7 @@
   font-size: 11px; line-height: 15px; color: #fff; background: rgba(40, 30, 20, 0.75); display: none;
 }
 .pp-pal-item:hover .pp-pal-x { display: block; }
-/* (Tlook-17) the remove mark also shows for the keyboard and on touch screens */
+/* the remove mark also shows for the keyboard and on touch screens */
 .pp-pal-item:focus-within .pp-pal-x { display: block; }
 @media (hover: none) { .pp-pal-x { display: block; } }
 /* per-letter colours: every letter is a little paper chip of its colour with the letter on it */

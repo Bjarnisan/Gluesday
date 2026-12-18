@@ -1,6 +1,6 @@
 /**
  * LightPad: the lights seen from above. A paper disc with the card in the middle (true aspect), dashed
- * distance rings (log scale: 0.3 m in the middle, 6 m at the rim; far lights such as the sun sit on
+ * distance rings (log scale: 0.3 m in the middle, 8 m at the rim; far lights such as the sun sit on
  * the rim) and one puck per light in its colour. Drag a puck to move that light round the card and
  * nearer / further; press on the empty disc to move the selected light there (Shift: 15 degree steps).
  * A drag is ONE undo step (sceneOps.lightGesture), store updates are rAF-throttled and the engine
@@ -16,8 +16,9 @@ import { wrap360, type SceneLightView } from '../../../model/scene';
 import { kelvinCss } from './KelvinSlider';
 import { lightGesture, lightKey, remove, setLight, toggleLight } from './sceneOps';
 
-const D0 = 300;
-const D1 = 6000;
+// the pad runs from the nearest to the farthest distance a light can have, so a dragged puck never stops short
+const D0 = MIN_DIST_MM;
+const D1 = MAX_DIST_MM;
 const rad = (d: number) => (d * Math.PI) / 180;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const isFar = (l: Pick<SceneLightView, 'distanceMm'>) => l.distanceMm >= 1e6;
@@ -36,7 +37,7 @@ export function distanceText(mm: number): string {
   return mm >= 1e6 ? 'far away' : `${(mm / 1000).toFixed(mm < 1000 ? 2 : 1)} m`;
 }
 
-/** "Window", "Window 2": numbers repeated kinds so two lights never share a name (T-scene-10). */
+/** "Window", "Window 2": numbers repeated kinds so two lights never share a name. */
 export function lightLabel(l: Pick<SceneLightView, 'id' | 'kind'>, lights: readonly Pick<SceneLightView, 'id' | 'kind'>[]): string {
   const same = lights.filter((x) => x.kind === l.kind);
   return same.length > 1 ? `${lightName(l)} ${same.findIndex((x) => x.id === l.id) + 1}` : lightName(l);
@@ -130,7 +131,7 @@ export const LightPad = memo(function LightPad(props: {
     const k = 'Move light';
     const key = lightKey(l.id, 'pos');
     let done = true;
-    // the light turns the way the key points (T-scene-13): azimuth grows anticlockwise on screen (0 = right, 90 = top)
+    // the light turns the way the key points: azimuth grows anticlockwise on screen (0 = right, 90 = top)
     if (e.key === 'ArrowLeft') setLight(l.id, { azimuthDeg: l.azimuthDeg + step }, k, key);
     else if (e.key === 'ArrowRight') setLight(l.id, { azimuthDeg: l.azimuthDeg - step }, k, key);
     else if (e.key === 'ArrowUp' && !isFar(l)) setLight(l.id, { distanceMm: l.distanceMm / 1.12 }, k, key);

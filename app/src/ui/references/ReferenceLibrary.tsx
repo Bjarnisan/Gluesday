@@ -92,7 +92,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
   const [filter, setFilter] = useState('');
   const box = useRef<HTMLDivElement>(null);
 
-  // take the focus on open (the filter box, else the sheet), give it back on close (Tcross-24)
+  // take the focus on open (the filter box, else the sheet), give it back on close
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const raf = requestAnimationFrame(() => (box.current?.querySelector<HTMLElement>('.pp-lib-filter') ?? box.current)?.focus({ preventScroll: true }));

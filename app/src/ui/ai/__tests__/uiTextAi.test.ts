@@ -1,6 +1,6 @@
 /**
- * UI audit (impl-rest, plan R1-R19): the AI surfaces' wording, order and small fixes.
- * - the generator adds nothing seasonal to a prompt (Gluesday is not Christmas-only, Tdialogs-4);
+ * The AI surfaces' wording, order and small fixes.
+ * - the generator adds nothing seasonal to a prompt (Gluesday is not Christmas-only);
  * - the generator dialog: "Ideas", a Quality caption, a named Seed box, an icon, no model names;
  * - the cutting mat: the cut bar matches the Cut section (Margin first, full skill readout), plain
  *   names (Colour match, Dotted outline, New wobble), one brush maximum, keys work after a slider,

@@ -155,7 +155,7 @@ export const STYLES: ProjectStyle[] = [
     // pieces rotated +-10-20 degrees, glue-stick streaks and white-glue blobs, construction paper.
     id: 'kindergarten',
     name: 'Kindergarten Art Time',
-    description: 'Wobbly kid scissors, far too much glue, construction paper, crooked placement and big uneven margins.',
+    description: 'Wobbly safety scissors, far too much glue, construction paper, crooked placement and big uneven margins.',
     look: {
       cut: { tool: 'scissors', skill: STYLE_SKILL.kindergarten, marginMm: 4, marginFill: 'source', fillHoles: 'auto', roughness: 0.5, seed: 1 },
       paper: { type: 'printer', tint: null, printMode: 'inkjet', halftoneLpi: 85, wrinkle: 0.28, aging: 0 },

@@ -1,13 +1,13 @@
 /**
  * Editing keyboard shortcuts (tools, delete, nudge, duplicate, restack, deselect, select all,
- * copy/paste pieces, paste photos, view zoom, R = Render view). Ctrl+N/O/S/Z/Y/E belong to the menus.
+ * copy/paste pieces, paste photos, view zoom, F2 = rename, R = Render view). Ctrl+N/O/S/Z/Y/E belong to the menus.
  * Every handler checks `e.defaultPrevented` first, and marks keys it handles, so menus that
  * also listen on window don't double-handle. OWNER: panels/viewport agent.
  */
 import { useStore, type ToolId } from '../../state/store';
 import type { Layer } from '../../model/types';
 import { cloneLayer, deleteSelection, duplicateSelection, nudgeSelection, restackSelection } from '../panels/layerOps';
-import { requestTextFocus } from '../panels/toolPrefs';
+import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { zoom100, zoomBy, zoomToFit } from './viewActions';
 import { toggleRenderView } from '../menus/actions';
 
@@ -173,6 +173,17 @@ export function installShortcuts(h: ShortcutHooks): () => void {
       return;
     }
     if (e.shiftKey) return;
+    // F2: rename the selected piece in the Layers list (the list's own rows start the same rename, on the row that has
+    // the focus: both set toolPrefs.renamingId, which the row turns into its name box)
+    if (e.key === 'F2') {
+      const id = s.selection.length === 1 ? s.selection[0] : null;
+      if (id) {
+        e.preventDefault();
+        s.setUi({ rightTab: 'layers' });
+        useToolPrefs.getState().set({ renamingId: id });
+      }
+      return;
+    }
     // R: Render view on / off (not while typing, with a dialog open or with Ctrl / Alt / Shift: the returns above)
     if (e.key.toLowerCase() === 'r' && !e.repeat) {
       e.preventDefault();

@@ -202,7 +202,7 @@ describe('shipped features: hidden tiles, chips and controls', () => {
       const L = cameraLayout(c, captureFinish(c, true), TODAY, 'mood', LEGACY);
       return { primary: L.primary.map((x) => x.id), more: L.more.map((x) => x.id), seeded: L.seeded, photographer: L.photographer };
     };
-    expect(ids('camera')).toEqual({ primary: ['camera.noise', 'camera.vignette'], more: [], seeded: false, photographer: true });
+    expect(ids('camera')).toEqual({ primary: ['camera.vignette', 'camera.noise'], more: [], seeded: false, photographer: true });
     expect(ids('scanner')).toEqual({ primary: ['scanner.noise'], more: [], seeded: false, photographer: false });
     expect(ids('clean')).toEqual({ primary: ['clean.vignette', 'clean.grain'], more: [], seeded: false, photographer: false });
   });
@@ -292,5 +292,113 @@ describe('notes on the gallery card', () => {
     expect(cameraLayout(s, captureFinish(s, false), ALL, 'mood').seeded).toBe(false);
     const f = captureFor('film');
     expect(cameraLayout(f, captureFinish(f, false), ALL, 'mood').seeded).toBe(true);
+  });
+});
+
+/** The ids of a mode's primary and More controls (every feature shipped, mood white balance, no table). */
+function listsOf(mode: CaptureMode, over: DeepPartial<CaptureSettings> = {}) {
+  const c = captureFor(mode, over);
+  const L = cameraLayout(c, captureFinish(c, false), ALL, 'mood');
+  return { L, primary: L.primary.map((x) => x.id), more: L.more.map((x) => x.id) };
+}
+
+describe('impact order: the controls that change the picture most come first', () => {
+  it('Modern camera: Vignette, Noise, Depth of field, Glow; Focus then Lens in More', () => {
+    const { primary, more } = listsOf('camera', { camera: { body: 'dslr' } });
+    expect(primary).toEqual(['camera.vignette', 'camera.noise', 'camera.depthOfField', 'camera.glow']);
+    expect(more).toEqual(['camera.focus', 'camera.lens']);
+  });
+
+  it('Focus is switched off, with the reason, while Depth of field is 0, and on again above it', () => {
+    const focusOf = (dof: number) => listsOf('camera', { camera: { body: 'dslr', depthOfField: dof } }).L.more.find((x) => x.id === 'camera.focus')!;
+    expect(focusOf(0).disabled).toBe('Turn up Depth of field first');
+    expect(focusOf(0.3).disabled).toBeUndefined();
+  });
+
+  it('2000s digicam: Resolution, JPEG quality, Flash, Vignette; Noise and Lens character in More', () => {
+    const { primary, more } = listsOf('camera', { camera: { body: 'compact' } });
+    expect(primary).toEqual(['camera.megapixels', 'camera.jpeg', 'camera.flash', 'camera.vignette']);
+    expect(more).toEqual(['camera.noise', 'camera.lens']);
+  });
+
+  it('Phone: Vignette, Low light, Processing, Flash', () => {
+    expect(listsOf('phone').primary).toEqual(['phone.vignette', 'phone.lowLight', 'phone.processing', 'phone.flash']);
+  });
+
+  it('colour film: Fade, Vignette, Push, Grain amount; the rest in More', () => {
+    const { primary, more } = listsOf('film', { film: { stock: 'colour' } });
+    expect(primary).toEqual(['film.fade', 'film.vignette', 'film.push', 'film.grain']);
+    expect(more).toEqual(['film.crossProcess', 'film.lightLeak', 'film.format', 'film.flash', 'film.halation', 'film.stamp']);
+  });
+
+  it('colour scan: the bed with its Lid under it, Sharpening, Noise; Dust and Depth blur in More', () => {
+    const { primary, more } = listsOf('scanner', { scanner: { kind: 'colour' } });
+    expect(primary).toEqual(['scanner.showBed', 'scanner.lid', 'scanner.sharpening', 'scanner.noise']);
+    expect(more).toEqual(['scanner.dust', 'scanner.depthBlur']);
+  });
+
+  it('photocopy: Darkness, Copier, Generations, Specks and streaks', () => {
+    expect(listsOf('scanner', { scanner: { kind: 'photocopy' } }).primary).toEqual(['scanner.toner', 'scanner.copier', 'scanner.generations', 'scanner.grit']);
+  });
+
+  it('the Lid is switched off, with the reason, while the scanner bed is hidden (colour scan and photocopy)', () => {
+    for (const kind of ['colour', 'photocopy'] as const) {
+      const lidOf = (showBed: boolean) => {
+        const { L } = listsOf('scanner', { scanner: { kind, showBed } });
+        return [...L.primary, ...L.more].find((x) => x.id === 'scanner.lid')!;
+      };
+      expect(lidOf(false).disabled, kind).toBe('Show the scanner bed first');
+      expect(lidOf(true).disabled, kind).toBeUndefined();
+    }
+  });
+
+  it('every layout keeps the budget of 4 primaries and 8 rows with the new order', () => {
+    for (const { name, L } of layouts(ALL)) {
+      expect(L.primary.length, name).toBeLessThanOrEqual(4);
+      expect(visibleRows(L), name).toBeLessThanOrEqual(8);
+    }
+  });
+});
+
+describe('JPEG quality runs Blocky … Best (neat on the right)', () => {
+  const jpegOf = (jpeg: number) => {
+    const ctl = listsOf('camera', { camera: { body: 'compact', jpeg } }).L.primary.find((x) => x.id === 'camera.jpeg')!;
+    if (ctl.kind !== 'slider') throw new Error('JPEG quality is a slider');
+    return ctl;
+  };
+
+  it('the left end is Blocky, the right end Best', () => {
+    expect(jpegOf(0.5).ends).toEqual(['Blocky', 'Best']);
+  });
+
+  it('the thumb shows quality (1 - the stored blockiness) and writes the blockiness back', () => {
+    expect(jpegOf(0.8).value).toBeCloseTo(0.2, 5);
+    expect(jpegOf(0.1).value).toBeCloseTo(0.9, 5);
+    expect(jpegOf(0.5).patch(0.25)).toEqual({ camera: { jpeg: 0.75 } });
+    expect(jpegOf(0.5).patch(1)).toEqual({ camera: { jpeg: 0 } });
+  });
+
+  it('the readout names the quality: best on the right, blocky on the left', () => {
+    const f = jpegOf(0.5).format;
+    expect([f(1), f(0.7), f(0.4), f(0)]).toEqual(['best', 'good', 'low', 'blocky']);
+  });
+});
+
+describe('Vignette and number style', () => {
+  it('every Vignette slider runs None … Dark corners, in every mode', () => {
+    let seen = 0;
+    for (const { name, L } of layouts(ALL))
+      for (const c of controls(L))
+        if (c.id.endsWith('.vignette') && c.kind === 'slider') {
+          seen++;
+          expect(c.ends, `${name} ${c.id}`).toEqual(['None', 'Dark corners']);
+        }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('percent readouts have no space before the sign (40%)', () => {
+    for (const { name, L } of layouts(ALL))
+      for (const c of controls(L))
+        if (c.kind === 'slider') expect(c.format(0.4), `${name} ${c.id}`).not.toMatch(/\d\s%/);
   });
 });

@@ -86,6 +86,25 @@ export const GLUE_SHORT: Record<GlueTypeId, string> = {
   'tape-corners': 'Tape',
 };
 
+/**
+ * What the three Holes chips do with the chosen cut tool. Scissors reach a hole with a slit in from the edge, a
+ * fold or a poke with the tip (the hand's technique); a knife or a laser cuts it directly; the other tools
+ * (torn, burned, folded, pinking, deckle) cannot cut holes well, so "Auto" leaves them filled.
+ */
+export function holeChipHints(toolId: CutToolId): { auto: string; cut: string; fill: string } {
+  const canCut = getCutTool(toolId).canCutHoles;
+  return {
+    auto: canCut ? 'Cuts out the holes this hand would bother with: more skill, smaller holes' : 'Holes stay filled with this tool',
+    cut:
+      toolId === 'scissors'
+        ? 'Cuts out every hole the way this hand would: a slit in from the edge, a fold, or a poke with the tip'
+        : canCut
+          ? 'Cuts out every hole'
+          : 'Cuts out every hole, as well as this tool can',
+    fill: 'Leave the paper inside holes',
+  };
+}
+
 /** What a readout shows when the selected pieces differ in that setting. */
 export const MIXED = 'mixed';
 const mixedText = () => 'mixed values';
@@ -127,11 +146,12 @@ export function CutSection(props: Props) {
   const L = (text: string, f: keyof CutParams) => ovrLabel(text, ovr(f), reset(f));
   const tool = getCutTool(look.tool);
   const holes = look.fillHoles === 'auto' ? 'auto' : look.fillHoles ? 'fill' : 'cut';
-  // the margin is photo paper left around the subject: letters and paper shapes have none (Tlook-1)
+  const holeHints = holeChipHints(look.tool);
+  // the margin is photo paper left around the subject: letters and paper shapes have none
   const isImage = layers.some((l) => l.kind === 'image');
-  // a paper shape has no holes to cut (letters do: the counters of O, A, B...) (Tlook-30)
+  // a paper shape has no holes to cut (letters do: the counters of O, A, B...)
   const shapesOnly = layers.every((l) => l.kind === 'shape');
-  // order: measured impact x how often it is used (UI audit plan 1.3); conditional controls sit under their parent
+  // order: measured impact x how often it is used; conditional controls sit under their parent
   return (
     <Section title="Cut" id="cut" collapsible onReset={() => resetLook(ids, 'cut')} canReset={any} className="pp-cut">
       {isImage && (
@@ -203,9 +223,9 @@ export function CutSection(props: Props) {
             value={mixed('fillHoles') ? ('' as 'auto') : holes}
             columns={3}
             options={[
-              { value: 'auto', label: 'Auto', hint: tool.canCutHoles ? 'Big holes get cut out' : 'Scissors rarely cut holes: small ones stay filled' },
-              { value: 'cut', label: 'Cut out', hint: 'Cut out interior holes (needs a knife really)' },
-              { value: 'fill', label: 'Leave', hint: 'Leave the paper inside holes' },
+              { value: 'auto', label: 'Auto', hint: holeHints.auto },
+              { value: 'cut', label: 'Cut out', hint: holeHints.cut },
+              { value: 'fill', label: 'Leave', hint: holeHints.fill },
             ]}
             onChange={(v) => set({ fillHoles: v === 'auto' ? 'auto' : v === 'fill' })}
           />
@@ -231,9 +251,9 @@ export function PaperSection(props: Props) {
   const effPrint = look.printMode === 'auto' ? pt.defaultPrint : look.printMode;
   const halftone = effPrint === 'halftone' || effPrint === 'newsprint';
   // the paper colour shows only under a printed photo: letters and shapes take their colour from the lettering
-  // colours / the shape's paper colour (Tlook-1)
+  // colours / the shape's paper colour
   const hasPrint = layers.some((l) => l.kind === 'image');
-  // order: measured impact x how often it is used (UI audit plan 1.2); Dot size sits under Print, which switches it on
+  // order: measured impact x how often it is used; Dot size sits under Print, which switches it on
   return (
     <Section title="Paper" id="paper" collapsible onReset={() => resetLook(ids, 'paper')} canReset={any} className="pp-paper">
       <Select<PrintModeId>
@@ -293,7 +313,7 @@ export function GlueSection(props: Props) {
   const reset = (f: keyof GlueParams) => () => setLook(ids, 'glue', { [f]: undefined } as Partial<GlueParams>);
   const L = (text: string, f: keyof GlueParams) => ovrLabel(text, ovr(f), reset(f));
   const loose = look.type === 'none';
-  // on flat styles the glue barely shows (UI audit Tlook-29): the section starts folded (a caret the user
+  // on flat styles the glue barely shows: the section starts folded (a caret the user
   // clicked is remembered and wins)
   const flat = getStyle(project.styleId).depthScale < 0.5;
   // order: "Stuck down with" first (it switches the sliders below on and off), then measured impact (plan 1.4)

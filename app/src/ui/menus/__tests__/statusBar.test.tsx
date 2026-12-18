@@ -1,12 +1,12 @@
 /**
- * UI audit (impl-rest, plan R32-R41): the status bar, the menus' focus handling and the plain-words
- * sweep over every impl-rest file.
+ * The status bar, the menus' focus handling and the plain-words sweep over the AI, dialog, project, reference,
+ * log, theme and menu UI files.
  * - the status bar has no zoom group (one zoom control: the viewport's), only the message is a live
  *   region, and the AI tooltip names parts in plain words (no model names, no start.bat);
  * - menus take the focus when they open (a sheet that mounts hidden tries again two frames later),
  *   Up from the sheet goes to the last item, Escape gives the focus back to the menu title;
  * - the reference library takes, traps and returns the focus; hints show on keyboard focus;
- * - no "start.bat" and no "kid-craft" in any impl-rest UI file.
+ * - no "start.bat" and no "kid-craft" in those UI files.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -130,10 +130,10 @@ describe('focus and hints (R32, R35)', () => {
   });
 });
 
-describe('plain words in every impl-rest UI file', () => {
+describe('plain words in the AI, dialog, project, reference, log, theme and menu UI files', () => {
   const FILES_UNDER = ['ui/ai', 'ui/dialogs', 'ui/project', 'ui/references', 'ui/diag', 'ui/theme'];
   const SINGLE = ['ui/menus/StatusBar.tsx', 'ui/menus/NotepadMenu.tsx', 'ui/menus/menus.css', 'ui/viewport/Overlay.tsx', 'ui/viewport/EngineStatus.tsx', 'ui/viewport/EmptyState.tsx', 'ui/viewport/viewport.css'];
-  // owned by other jobs (not this implementer's files)
+  // checked by their own tests
   const NOT_MINE = /\/(StyleThumb|NewProjectDialog)\.tsx$/;
 
   async function files(): Promise<string[]> {

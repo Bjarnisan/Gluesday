@@ -1,5 +1,5 @@
 /**
- * UI audit (impl-panels, plan.md 1.11 and P23-P27): the Style tab's card section in impact order (Card colour,
+ * The Style tab's card section in impact order (Card colour,
  * Picture, Card paper, Age, Wrinkles, Card edge), its hints and ends, the card-edge note when nothing lies around the
  * card, the picked style's full description, and "Reset to style" enabled only when the card differs from its style.
  */

@@ -1,5 +1,5 @@
 /**
- * One number style for every panel readout (UI audit Tcross-17): amounts "40%" (no space), lengths "3.5 mm" (two
+ * One number style for every panel readout: amounts "40%" (no space), lengths "3.5 mm" (two
  * decimals below 1 mm), multipliers "1.20×", angles "12.5°". Skill keeps its own "Weekend crafter · 50".
  */
 

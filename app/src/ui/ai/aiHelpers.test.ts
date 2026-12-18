@@ -40,7 +40,7 @@ describe('generator prompt parts', () => {
     const cartoon = STYLE_MODS.find((s) => s.id === 'cartoon')!;
     expect(b.subject).toBe('a happy snowman');
     expect(b.style).toBe(cartoon.phrase);
-    // nothing seasonal is added: Gluesday is not Christmas-only (Tdialogs-4)
+    // nothing seasonal is added: Gluesday is not Christmas-only
     expect(b.extra).toBe('');
     expect(b.prompt).toBe(`a happy snowman, ${cartoon.phrase}`);
   });

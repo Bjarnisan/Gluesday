@@ -581,7 +581,7 @@
 .gen-left {
   position: relative;
   z-index: 1;
-  /* wider on big windows, so Options stays above the fold (Tdialogs-14) */
+  /* wider on big windows, so Options stays above the fold */
   width: clamp(430px, 40%, 560px);
   flex: none;
   display: flex;
@@ -647,7 +647,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  /* a long idea list scrolls on its own, so Options stays above the fold (Tdialogs-14);
+  /* a long idea list scrolls on its own, so Options stays above the fold;
      about four rows, with the top of the fifth peeking out to show there is more */
   max-height: 136px;
   overflow-y: auto;

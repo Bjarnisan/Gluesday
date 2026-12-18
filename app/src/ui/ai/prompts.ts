@@ -117,7 +117,7 @@ export function buildPrompt(subject: string, styleId: string, cutout: boolean, e
   const style = STYLE_MODS.find((s) => s.id === styleId) ?? STYLE_MODS[0];
   const phrase = cutout && style.cutoutPhrase ? style.cutoutPhrase : style.phrase;
   const subj = subject.trim();
-  // Gluesday is not Christmas-only: the prompt is what the user asked for, nothing seasonal added (Tdialogs-4)
+  // Gluesday is not Christmas-only: the prompt is what the user asked for, nothing seasonal added
   const parts = [subj, phrase, cutout && !backendAddsCutoutTemplate ? CUTOUT_PHRASE : ''].filter(Boolean);
   const neg = [BASE_NEGATIVE, cutout ? CUTOUT_NEGATIVE : '', style.negative ?? '', extraNegative.trim()].filter(Boolean);
   return { prompt: parts.join(', '), negative: neg.join(', '), subject: subj, style: phrase, extra: '' };

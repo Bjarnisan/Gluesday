@@ -1,5 +1,5 @@
 /**
- * UI audit (impl-panels, plan.md 1.7 and P35, Tlook-27): Letter colours in impact order: the letter chips (preview
+ * Letter colours in impact order: the letter chips (preview
  * and per-letter editing), then the palette (presets, then its colours and Add), then how letters get their colour,
  * then the one-off actions (Shuffle, One colour…, Clear).
  */

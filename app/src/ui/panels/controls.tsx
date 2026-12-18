@@ -60,7 +60,7 @@ export function numFieldName(label: ReactNode, suffix?: string): string | undefi
 
 /**
  * Numeric text field. The typed text stays as typed and is committed on Enter or when the field loses focus (typing
- * "120" no longer jumps through 1 and 12 on the way, T-scene-14); Escape puts the old value back. The arrow keys
+ * "120" no longer jumps through 1 and 12 on the way); Escape puts the old value back. The arrow keys
  * step and commit at once (Shift: ten steps). Built from the kit TextInput.
  */
 export function NumField(props: {
@@ -136,6 +136,16 @@ export function NumField(props: {
   );
 }
 
+/** The fold the user chose for a section (true = folded), or null when they have not chosen one (or storage is unavailable). */
+export function storedCollapse(key: string): boolean | null {
+  try {
+    const v = localStorage.getItem(key);
+    return v === '1' ? true : v === '0' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A properties section: kit Panel with an optional "Reset to style" action. */
 export function Section(props: {
   title: ReactNode;
@@ -154,14 +164,12 @@ export function Section(props: {
   defaultCollapsed?: boolean;
 }) {
   const key = `pp-collapsed:${props.id ?? String(props.title)}`;
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      const v = localStorage.getItem(key);
-      return v === '1' ? true : v === '0' ? false : !!props.defaultCollapsed;
-    } catch {
-      return !!props.defaultCollapsed;
-    }
-  });
+  const [collapsed, setCollapsed] = useState(() => storedCollapse(key) ?? !!props.defaultCollapsed);
+  // the same section stays mounted when the style (or piece) changes what it should start as: follow it while the user
+  // has not folded or opened it themselves
+  useEffect(() => {
+    if (storedCollapse(key) === null) setCollapsed(!!props.defaultCollapsed);
+  }, [key, props.defaultCollapsed]);
   const toggle = () => {
     setCollapsed(!collapsed);
     try {

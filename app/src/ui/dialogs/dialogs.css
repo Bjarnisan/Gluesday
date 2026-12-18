@@ -22,7 +22,8 @@
 /* ---------------------------------------------------------------- new card */
 .pk-np {
   display: grid;
-  grid-template-columns: 290px 1fr;
+  /* 290px, or wider where a font is so wide that the one-line size names need more room */
+  grid-template-columns: minmax(min-content, 290px) 1fr;
   gap: 26px;
   align-items: start;
 }
@@ -96,6 +97,7 @@
   font-size: 15px;
   line-height: 1.1;
   align-self: end;
+  white-space: nowrap;
 }
 .pk-size-mm {
   align-self: start;
@@ -104,6 +106,7 @@
   font-family: var(--ui-font-mono);
   font-size: 14px;
   color: var(--ui-ink-soft);
+  white-space: nowrap;
 }
 
 .pk-style-grid {
@@ -377,7 +380,7 @@ html[data-theme='newsprint'] .pk-size-card {
   background: #ead0c8;
   color: #6d1b12;
 }
-/* raw model names and device, folded away (Tdialogs-6) */
+/* raw model names and device, folded away */
 .pk-ai-details {
   margin: 4px 0 6px;
   font-size: 14px;

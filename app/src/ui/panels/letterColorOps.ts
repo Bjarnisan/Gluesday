@@ -14,7 +14,7 @@ export const LETTER_PRESETS: { id: string; name: string; colors: RGB[] }[] = [
   { id: 'candy', name: 'Candy cane', colors: ['#c8102e', '#f7f3ea'] },
   { id: 'nordic', name: 'Nordic', colors: ['#b3202a', '#f4efe2', '#1d3557'] },
   { id: 'gold', name: 'Gold & green', colors: ['#c9a227', '#1f4d2e', '#e8b23a', '#0f4a22'] },
-  { id: 'kids', name: 'Kindergarten', colors: ['#e63946', '#ffb703', '#219ebc', '#8ac926', '#ff70a6'] },
+  { id: 'kids', name: 'Crayon box', colors: ['#e63946', '#ffb703', '#219ebc', '#8ac926', '#ff70a6'] },
   { id: 'ransom', name: 'Ransom note', colors: ['#111111', '#c8102e', '#f7f5ef', '#1d4f9a', '#f4d03f'] },
   { id: 'frost', name: 'Frosty blues', colors: ['#2a4d8f', '#7fb3d5', '#f4efe2', '#3b5f8a'] },
   { id: 'ginger', name: 'Gingerbread', colors: ['#8d5524', '#f2c9a0', '#b3202a', '#f7f3ea'] },

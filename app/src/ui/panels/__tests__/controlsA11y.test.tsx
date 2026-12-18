@@ -1,5 +1,5 @@
 /**
- * UI audit (impl-panels, P19-P21, P39-P40, P45, P49): keyboard and screen-reader basics of the panel controls, read
+ * Keyboard and screen-reader basics of the panel controls, read
  * from static markup.
  * - a collapsible section's caret is a real button with aria-expanded; `defaultCollapsed` folds it until the user
  *   clicks the caret (the stored choice wins);
@@ -41,8 +41,9 @@ vi.mock('../../../state/store', async (importOriginal) => {
 
 import { useStore } from '../../../state/store';
 import { createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../../model/factory';
-import { NumField, OvrLabel, Section, numFieldName } from '../controls';
-import { LayersPanel } from '../LayersPanel';
+import { Slider } from '../../kit';
+import { NumField, OvrLabel, Section, numFieldName, storedCollapse } from '../controls';
+import { LayersPanel, rowKeyAction } from '../LayersPanel';
 import { Toolbar } from '../Toolbar';
 import { CaptureControl, disabledReason } from '../scene/CaptureControls';
 import type { CameraLayout, CapControl } from '../scene/captureUi';
@@ -90,6 +91,36 @@ describe('Section caret (P19)', () => {
   });
 });
 
+describe('Section fold that follows its default', () => {
+  it('storedCollapse: the user\'s fold (1 folded, 0 open), null while they have not chosen', () => {
+    expect(storedCollapse('pp-collapsed:height')).toBeNull();
+    storage.data.set('pp-collapsed:height', '1');
+    expect(storedCollapse('pp-collapsed:height')).toBe(true);
+    storage.data.set('pp-collapsed:height', '0');
+    expect(storedCollapse('pp-collapsed:height')).toBe(false);
+    storage.data.set('pp-collapsed:height', 'x');
+    expect(storedCollapse('pp-collapsed:height')).toBeNull();
+  });
+
+  it('storedCollapse is null where storage cannot be read', () => {
+    const real = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: () => {
+          throw new Error('denied');
+        },
+      },
+      configurable: true,
+      writable: true,
+    });
+    try {
+      expect(storedCollapse('pp-collapsed:height')).toBeNull();
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { value: real, configurable: true, writable: true });
+    }
+  });
+});
+
 describe('override mark and NumField (P20, P21)', () => {
   it('the ↺ mark is in the Tab order and named', () => {
     const h = html(<OvrLabel text="Skill" overridden onReset={noop} />);
@@ -97,6 +128,12 @@ describe('override mark and NumField (P20, P21)', () => {
     expect(h).toContain('aria-label="Follow the style again"');
     expect(h).toContain('role="button"');
     expect(html(<OvrLabel text="Skill" />)).not.toContain('pp-ovr-dot');
+  });
+
+  it('a slider labelled with an OvrLabel element is named by its text, with or without the mark', () => {
+    const slider = (label: ReactElement) => html(<Slider label={label} value={0.5} min={0} max={1} onChange={noop} />);
+    expect(slider(<OvrLabel text="Skill" overridden onReset={noop} />)).toContain('aria-label="Skill"');
+    expect(slider(<OvrLabel text="Skill" />)).toContain('aria-label="Skill"');
   });
 
   it('NumField is named by its label and unit', () => {
@@ -127,6 +164,53 @@ describe('Layers list (P39, P40, P42)', () => {
     expect(h).toContain('tabindex="-1" aria-label="Raise piece"');
     expect(h).toContain('aria-label="Duplicate (Ctrl+D)"');
     expect(h).toContain('aria-label="Bring forward (])"');
+    // the eye and lock buttons of the rows are out of the Tab order too (the row is the one stop); the panel's own
+    // action buttons stay in it
+    expect(h.match(/aria-label="(?:Hide|Show|Lock \(stops accidental moves\)|Unlock)"[^>]*tabindex="-1"/g)).toHaveLength(6);
+    expect(h).not.toMatch(/aria-label="Duplicate \(Ctrl\+D\)"[^>]*tabindex/);
+  });
+
+  describe('rowKeyAction: whose key is it', () => {
+    it('Tab into the list: Up / Down move between rows, Enter / Space pick', () => {
+      const ring = { byMouse: false, kind: 'shape' } as const;
+      expect(rowKeyAction('ArrowUp', ring)).toBe('prev');
+      expect(rowKeyAction('ArrowDown', ring)).toBe('next');
+      expect(rowKeyAction('Enter', ring)).toBe('pick');
+      expect(rowKeyAction(' ', ring)).toBe('pick');
+    });
+
+    it('a row focused by a mouse click: arrows and Enter go on to the card (nudge, edit lettering)', () => {
+      const click = { byMouse: true, kind: 'text' } as const;
+      for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' ']) expect(rowKeyAction(key, click), key).toBeNull();
+    });
+
+    it('F2 renames and + / - change the height whichever way the row got the focus; tape and glue have no height', () => {
+      for (const byMouse of [true, false]) {
+        const o = { byMouse, kind: 'image' } as const;
+        expect(rowKeyAction('F2', o)).toBe('rename');
+        expect(rowKeyAction('+', o)).toBe('raise');
+        expect(rowKeyAction('=', o)).toBe('raise');
+        expect(rowKeyAction('-', o)).toBe('lower');
+        expect(rowKeyAction('a', o)).toBeNull();
+      }
+      expect(rowKeyAction('+', { byMouse: false, kind: 'tape' })).toBeNull();
+      expect(rowKeyAction('-', { byMouse: false, kind: 'glue' })).toBeNull();
+      expect(rowKeyAction('F2', { byMouse: false, kind: 'tape' })).toBe('rename');
+    });
+
+    it('H hides and L locks the row (the eye and lock buttons are out of the Tab order), but never with Ctrl, Alt or Cmd', () => {
+      for (const byMouse of [true, false]) {
+        for (const kind of ['image', 'tape'] as const) {
+          const o = { byMouse, kind };
+          expect(rowKeyAction('h', o)).toBe('hide');
+          expect(rowKeyAction('H', o)).toBe('hide');
+          expect(rowKeyAction('l', o)).toBe('lock');
+          expect(rowKeyAction('L', o)).toBe('lock');
+          expect(rowKeyAction('h', { ...o, mod: true })).toBeNull();
+          expect(rowKeyAction('l', { ...o, mod: true })).toBeNull();
+        }
+      }
+    });
   });
 
   it('nothing selected: the top row is the tabbable one', () => {

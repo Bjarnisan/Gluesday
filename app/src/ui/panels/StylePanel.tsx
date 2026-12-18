@@ -35,7 +35,7 @@ const sortKeys = (v: unknown): unknown =>
       : v;
 export const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
 
-/** Does the card differ from what its style gives? ("Reset to style" is enabled only then, Tlook-33.) */
+/** Does the card differ from what its style gives? ("Reset to style" is enabled only then.) */
 export function cardDiffersFromStyle(project: Project): boolean {
   const bg = project.background;
   return !sameJson({ ...styleBackground(bg, project.styleId), surface: bg.surface }, bg);
@@ -73,7 +73,7 @@ function StyleCards(props: { project: Project }) {
           </Button>
         ))}
       </div>
-      {/* the cards clamp their text to two lines: the picked style's description in full (Tlook-22) */}
+      {/* the cards clamp their text to two lines: the picked style's description in full */}
       <p className="pp-desc sp-active-desc">
         <b>{style.name}:</b> {style.description}
       </p>
@@ -108,7 +108,7 @@ function BackgroundSection(props: { project: Project }) {
   const set = (recipe: (b: Draft<Background>) => void, label: string, key?: string) => edit((d) => recipe(d.background), label, key ? `bg-${key}` : undefined);
   const images = Object.values(project.assets).filter((a) => a.kind === 'source' || a.kind === 'generated');
   const swatches = [...new Set([...style.palette, '#1d3557', '#7fb3d5', '#2f6d3f', '#e3ddcf', '#b58a5a', '#ecd9b0', '#111111', ...CHRISTMAS_SWATCHES])];
-  // the card's edge only shows when something lies around the card (the table, the scanner bed, a backdrop) (Tlook-2)
+  // the card's edge only shows when something lies around the card (the table, the scanner bed, a backdrop)
   const edgeShows = captureSurround(project.finish, resolveCapture(project.finish)) !== 'none';
   // order: measured impact (plan 1.11): colour, picture, paper, age, wrinkles; the edge last (it often cannot show)
   return (
