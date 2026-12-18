@@ -13,24 +13,85 @@
  *  - ENVIRONMENT (opts.env, a rig in a baked room): the room's SH9 is the ambient's colour and
  *    direction, envOn / shRefl switch the shaders to the baked room's reflections, the scan finish
  *    gets the orthographic scanner camera; every rig gets the mood grade (gradeRgb) in the finish.
+ *  - CAPTURE [A4] (what the project's RENDERED capture asks for: captureLighting): the scanner / copier lamp
+ *    replaces the room, a hand-held capture (camera, phone, film, ...) has the photographer, and an on-camera
+ *    flash is one more light (classic: light 2; rig: replaces the dimmest fill when 4 are on [RV8]), taking
+ *    shadow slot B. M stays the mood / manual matrix (auto-neutral at the card centre, flash included); the
+ *    device white balance is NOT folded into M: RigGpu.sceneWhite / mWhite let the capture pass apply it as
+ *    linear gains (capture/uniforms.ts finishGains), so a film-stock switch never re-renders the scene.
  *
  * Canvas space: x right, y DOWN, z up (mm). Azimuth 0 = light from the right, 90 = from the top.
  */
-import type { EnvironmentId, LightKind, Lighting, Project } from '../model/types';
+import type { CaptureMode, CaptureSettings, EnvironmentId, LightKind, Lighting, Project } from '../model/types';
 import type { EnvAmbient, LightInfo, RigGpu } from './contracts';
 import { AUTHOR_KEY_AZ, FAR_MM, LIGHT_KINDS, LIGHT_KIND_ORDER, environmentMeta } from '../model/sceneData';
 import { envYawDeg } from '../model/scene';
 import { getPaperType } from '../model/papers';
 import { hash01 } from './util';
+import { captureLighting, type CaptureLightingRequest } from '../model/capture';
+import { renderedCapture } from './capture/caps';
+
+// =====================================================================================================
+// what the capture asks of the lights [A4]
+// =====================================================================================================
+
+/** Captures held by a person above the card (the photographer's soft shade): the legacy 'photo' family. */
+const HANDHELD: ReadonlySet<CaptureMode> = new Set<CaptureMode>(['camera', 'phone', 'film', 'vhs', 'crt', 'antique']);
+
+/** RigGpu.emit alpha of the camera flash: no LIGHT_KINDS entry, so the room bake paints it as a plain disc and never links it. */
+export const FLASH_KIND_INDEX = LIGHT_KIND_ORDER.length;
+
+export interface CaptureLightRole {
+  /** The capture's own lamp replaces the room's lights (flatbed scanner / copier). */
+  lamp: 'scanner' | 'copier' | null;
+  /** The photographer's soft shade from the near edge (hand-held captures; rig projects only). */
+  photographer: boolean;
+  /** On-camera flash (captureLighting().cameraFlash). */
+  flash: CaptureLightingRequest['cameraFlash'];
+}
+
+/** What a capture asks of the lights (pure in c). */
+export function captureLightRole(c: CaptureSettings): CaptureLightRole {
+  const req = captureLighting(c);
+  const lamp = req.replaceWith === 'scanner-lamp' ? 'scanner' : req.replaceWith === 'copier-lamp' ? 'copier' : null;
+  return { lamp, photographer: lamp === null && HANDHELD.has(c.mode), flash: lamp ? null : req.cameraFlash };
+}
+
+/** The light role of the capture a project is DRAWN with (renderedCapture: unshipped features fall back). */
+export function lightRoleOf(project: Pick<Project, 'finish'>): CaptureLightRole {
+  return captureLightRole(renderedCapture(project));
+}
+
+/** Value key of a role (computeLight memo, Renderer scene key). */
+export function lightRoleKey(r: CaptureLightRole): string {
+  const f = r.flash;
+  return `${r.lamp ?? '-'}|${r.photographer ? 1 : 0}|${f ? `${f.kelvin},${f.sizeMm},${f.intensity},${f.offsetMm}` : '-'}`;
+}
+
+/**
+ * Canvas-mm position of the on-camera flash: the camera above the card centre (Renderer cameraFor: 1.4 x the
+ * card diagonal up) moved offsetMm toward screen-up (-y), so its hard shadows fall just below the pieces (C5).
+ */
+export function flashPosMm(project: Project, offsetMm: number): V3 {
+  const pxPerMm = project.canvas.dpi / 25.4;
+  const W = project.canvas.widthPx / pxPerMm;
+  const H = project.canvas.heightPx / pxPerMm;
+  return [W / 2, H / 2 - offsetMm, 1.4 * Math.hypot(W, H)];
+}
+
+/** Shadow penumbra slope of a source of size sizeMm at distance D (>= 0.02: the shader's hardest edge). */
+const penumbraOf = (sizeMm: number, D: number) => Math.max(0.02, sizeMm / (2 * Math.max(D, 1)));
+/** Highlight half-angle (rad) and glow k of the flash in glossy paper: a small hard disc. */
+const FLASH_SHAPE = { half: 0.03, glowK: 12 } as const;
 
 // =====================================================================================================
 // classic single lamp (unchanged)
 // =====================================================================================================
 
-/** Effective lighting: a flatbed scanner replaces the room light with its own lamp. */
+/** Effective lighting: a flatbed scanner (or copier) replaces the room light with its own lamp. */
 export function effectiveLighting(project: Project): Lighting {
   const l = project.lighting;
-  if (project.finish.mode === 'scan') {
+  if (lightRoleOf(project).lamp) {
     // Scanner lamp: a bar sweeping under the glass. Light comes from one side of the bar
     // (screen top), fairly steep, quite soft, neutral-cool white.
     return { azimuthDeg: 90, elevationDeg: 58, intensity: 1, ambient: 0.62, warmth: -0.08, softness: 0.4 };
@@ -173,8 +234,10 @@ interface RigLightIn {
   soft: number;
   I: number;
   D: number;
-  /** no seeded jitter (the scanner lamp) */
+  /** no seeded jitter (the scanner lamp, the flash) */
   exact?: boolean;
+  /** [A4] the on-camera flash: source radius a (mm), own penumbra, true inverse-square (tau 1), shape FLASH_SHAPE */
+  flash?: { aMm: number; penumbra: number };
 }
 
 /** Ambient dome (folded SH9) of a room until the environment bake supplies its own: c0 = 0.55 A, c2 = 0.45 A. */
@@ -204,14 +267,21 @@ function domeSh(rgbA: readonly number[]): Float32Array {
 /**
  * The exact classic mapping of the old single lamp (CONTRACT v1 section 6, brief LIGHTS 3.3). Old
  * projects (no rig) render through it unchanged; scan finish uses the old scanner lamp.
+ * [A4] A capture's on-camera flash is light 2 (inverse-square from the flash position, tau 1) with
+ * flat irradiance flash.intensity x the lamp + ambient at the centre; lightNorm is renormalised over all
+ * three, so a flat white sheet at the centre still shows its albedo. The flash takes shadow slot B.
  */
 export function legacyRig(project: Project): RigGpu {
   const l = effectiveLighting(project);
   const li = classicLight(l);
   const amb = ambientColor(l.warmth);
-  const ln = lightNorm(li);
+  const flash = lightRoleOf(project).flash;
   const L = li.dir;
   const Lz = L[2];
+  const Lz2 = li.intensity * Lz;
+  // the flash: flat irradiance (luminance) at the centre = intensity x the classic total (ambient + lamp)
+  const Ef = flash ? flash.intensity * Math.max(0.05, li.ambient + Lz2) : 0;
+  const ln = 1 / Math.max(0.05, li.ambient + Lz2 + Ef);
   const soft = li.softness;
   const pos = new Float32Array(16);
   const col = new Float32Array(16);
@@ -223,24 +293,50 @@ export function legacyRig(project: Project): RigGpu {
   fall.set([1, 0, 1 / Lz, 0]);
   shape.set([0.1 + 0.3 * soft, 9 - 5 * soft, 0, 1]);
   emit.set([li.color[0] * li.intensity, li.color[1] * li.intensity, li.color[2] * li.intensity, LIGHT_KIND_ORDER.indexOf('lamp')]);
-  padLights(1, pos, col, fall, shape);
+  const fc = flash ? kelvinRgb(flash.kelvin) : ([0, 0, 0] as V3);
+  let n = 1;
+  let fD = 1;
+  if (flash) {
+    const C = cardCentreMm(project);
+    const P = flashPosMm(project, flash.offsetMm);
+    const v = [P[0] - C[0], P[1] - C[1], P[2] - C[2]];
+    fD = Math.hypot(v[0], v[1], v[2]);
+    const lzF = v[2] / fD;
+    const a = flash.sizeMm / 2;
+    pos.set([P[0], P[1], P[2], 1], 4);
+    col.set([fc[0] * Ef * ln, fc[1] * Ef * ln, fc[2] * Ef * ln, 1 / (lzF * ln)], 4);
+    fall.set([fD * fD + a * a, a * a, 1 / lzF, 1], 4);
+    shape.set([FLASH_SHAPE.half, FLASH_SHAPE.glowK, 0, 1], 4);
+    emit.set([(fc[0] * Ef) / lzF, (fc[1] * Ef) / lzF, (fc[2] * Ef) / lzF, FLASH_KIND_INDEX], 4);
+    n = 2;
+  }
+  padLights(n, pos, col, fall, shape);
   const sh = domeSh(scale3(amb, li.ambient * ln));
-  const Lz2 = li.intensity * Lz;
   const tint = new Float32Array(6);
-  for (let c = 0; c < 3; c++) tint[c] = (li.color[c] * Lz2) / Math.max(1e-3, amb[c] * li.ambient + li.color[c] * Lz2);
+  const tot = (c: number) => Math.max(1e-3, amb[c] * li.ambient + li.color[c] * Lz2 + fc[c] * Ef);
+  for (let c = 0; c < 3; c++) tint[c] = (li.color[c] * Lz2) / tot(c);
   const sPos = new Float32Array(8);
   sPos.set([L[0], L[1], L[2], 0]);
   const sPar = new Float32Array(8);
   sPar[0] = 0.06 + 0.26 * soft;
-  // photo finish: the old camera white balance keeps 40 % of the lamp's cast
+  if (flash) {
+    sPos.set(pos.subarray(4, 8), 4);
+    sPar[4] = penumbraOf(flash.sizeMm, fD);
+    for (let c = 0; c < 3; c++) tint[3 + c] = clamp((fc[c] * Ef) / tot(c), 0, 1);
+  }
+  // photo finish: the old camera white balance keeps 40 % of the lamp's cast (reference value: the capture pass
+  // applies the same through wbGains(fallbackEnvInfo(sceneWhite)), capture/uniforms.ts finishGains)
   let finishWb: [number, number, number] = [1, 1, 1];
-  if (project.finish.mode === 'photo') {
+  if (lightRoleOf(project).photographer) {
     const wb = lightColor(l.warmth).map((c) => Math.pow(c, -0.6));
     const wl = lum(wb);
     finishWb = [wb[0] / wl, wb[1] / wl, wb[2] / wl];
   }
+  // [RV4] the classic scene white: the lamp's colour only (today's u_wb basis), mixed with the flash when one is on
+  const lc = normLum3(li.color);
+  const sceneWhite = flash ? normLum3(add3(scale3(lc, Lz2), scale3(fc, Ef))) : lc;
   return {
-    n: 1,
+    n,
     pos,
     col,
     fall,
@@ -251,12 +347,12 @@ export function legacyRig(project: Project): RigGpu {
     envGain: 1,
     emit,
     envM: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]),
-    lumEc: lum(add3(scale3(amb, li.ambient), scale3(li.color, Lz2))) * ln,
+    lumEc: lum(add3(add3(scale3(amb, li.ambient), scale3(li.color, Lz2)), scale3(fc, Ef))) * ln,
     shRefl: 0,
     envOn: 0,
     envId: 'plain',
     envYawRad: 0,
-    shadow: { n: 1, pos: sPos, par: sPar, tint },
+    shadow: { n: flash ? 2 : 1, pos: sPos, par: sPar, tint },
     finishWb,
     finishWbS: [1, 1, 1],
     lampFalloff: 1,
@@ -265,8 +361,22 @@ export function legacyRig(project: Project): RigGpu {
     k: ln,
     tau: 0,
     flatRange: 0,
+    sceneWhite,
+    mWhite: sceneWhite,
+    flashDropped: null,
   };
 }
+
+/** Card centre (canvas mm, z = 0: the classic rig has no card thickness in its geometry). */
+function cardCentreMm(project: Project, z = 0): V3 {
+  const pxPerMm = project.canvas.dpi / 25.4;
+  return [project.canvas.widthPx / pxPerMm / 2, project.canvas.heightPx / pxPerMm / 2, z];
+}
+
+const normLum3 = (v: readonly number[]): V3 => {
+  const l = lum(v);
+  return l > 1e-9 ? [v[0] / l, v[1] / l, v[2] / l] : [1, 1, 1];
+};
 
 /**
  * Radians of the room yaw (envYawDeg); 0 for classic projects. Scan finish (the scanner room): the room
@@ -274,7 +384,7 @@ export function legacyRig(project: Project): RigGpu {
  */
 export function envYawRad(project: Project): number {
   if (!project.lighting.rig) return 0;
-  if (project.finish.mode === 'scan') return ((SCAN_LAMP_AZ - AUTHOR_KEY_AZ) * Math.PI) / 180;
+  if (lightRoleOf(project).lamp) return ((SCAN_LAMP_AZ - AUTHOR_KEY_AZ) * Math.PI) / 180;
   return (envYawDeg(project.lighting) * Math.PI) / 180;
 }
 
@@ -319,10 +429,10 @@ export function gradeRgb(grade: number): [number, number, number] {
 }
 
 /** The lights of a rig project (main first, at most 4), or the scanner lamp in scan finish. */
-function rigLights(project: Project): { lights: RigLightIn[]; ambient: number; unevenness: number; photographer: boolean; envId: EnvironmentId } {
+function rigLights(project: Project, role: CaptureLightRole): { lights: RigLightIn[]; ambient: number; unevenness: number; photographer: boolean; envId: EnvironmentId } {
   const l = project.lighting;
   const r = l.rig!;
-  if (project.finish.mode === 'scan') {
+  if (role.lamp) {
     // a flatbed scanner: its own lamp bar (directional, steep, neutral), even, no photographer
     return {
       lights: [{ id: 'key', kind: 'lamp', K: 6600, az: 90, el: 58, soft: 0.4, I: 1, D: FAR_MM, exact: true }],
@@ -339,7 +449,7 @@ function rigLights(project: Project): { lights: RigLightIn[]; ambient: number; u
     if (!f.on || lights.length >= 4) continue;
     lights.push({ id: f.id, kind: f.kind, K: f.kelvin, az: f.azimuthDeg, el: f.elevationDeg, soft: f.softness, I: Math.max(0, f.intensity) * Math.max(0, l.intensity), D: f.distanceMm });
   }
-  return { lights, ambient: Math.max(0, l.ambient), unevenness: clamp(r.unevenness, 0, 1), photographer: project.finish.mode === 'photo' && r.photographer, envId: r.environmentId };
+  return { lights, ambient: Math.max(0, l.ambient), unevenness: clamp(r.unevenness, 0, 1), photographer: role.photographer && r.photographer, envId: r.environmentId };
 }
 
 /**
@@ -351,14 +461,15 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
   const l = project.lighting;
   const r = l.rig!;
   const seed = r.seed ?? 0;
-  const { lights: lin, ambient, unevenness, photographer, envId } = rigLights(project);
+  const role = lightRoleOf(project);
+  const { lights: lin, ambient, unevenness, photographer, envId } = rigLights(project, role);
   const pxPerMm = project.canvas.dpi / 25.4;
   const W = project.canvas.widthPx / pxPerMm;
   const H = project.canvas.heightPx / pxPerMm;
   const C: V3 = [W / 2, H / 2, cardThickMm];
 
   // ---- per light: jittered colour / intensity, geometry
-  const L = lin.map((s) => {
+  const light = (s: RigLightIn) => {
     const kd = LIGHT_KINDS[s.kind] ?? LIGHT_KINDS.lamp;
     const jK = s.exact ? 0 : kd.jitterK * (2 * hash01(project.id, s.id, seed, 'K') - 1);
     const jI = s.exact ? 0 : kd.jitterI * (2 * hash01(project.id, s.id, seed, 'I') - 1);
@@ -368,11 +479,24 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
     const soft = clamp(s.soft, 0, 1);
     const finite = s.D < 1e6;
     const D = finite ? Math.max(1, s.D) : 0;
-    const a = D * (0.06 + 0.26 * soft);
+    const a = s.flash ? s.flash.aMm : D * (0.06 + 0.26 * soft);
     const pos: V3 = finite ? [C[0] + dir[0] * D, C[1] + dir[1] * D, C[2] + dir[2] * D] : dir;
     const lz = dir[2];
     return { s, kd, K, I, rgb: kelvinRgb(K), dir, soft, finite, D2a2: D * D + a * a, a2: a * a, pos, lz };
-  });
+  };
+  const L = lin.map(light);
+
+  // ---- [A4] [RV8] the on-camera flash: with 4 lights on, it replaces the dimmest fill (flat irradiance at the
+  // centre) for this render only; the file keeps the fill (flashDropped: the Lights section's note)
+  let flashDropped: string | null = null;
+  if (role.flash && L.length >= 4) {
+    let di = 1;
+    for (let i = 2; i < L.length; i++) if (lum(scale3(L[i].rgb, L[i].I * L[i].lz)) < lum(scale3(L[di].rgb, L[di].I * L[di].lz))) di = i;
+    flashDropped = L[di].s.id;
+    L.splice(di, 1);
+  }
+  /** Room lights (the falloff tempering and the fill shadow slot see only these); the flash, if any, is L[nRoom]. */
+  const nRoom = L.length;
 
   // ---- flat factor of light i at P (1 at the card centre; 1 for directional lights)
   const flat = (i: number, P: readonly number[]): number => {
@@ -415,8 +539,27 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
   const occC = occAt(C);
   let Ec: V3 = scale3(ambUp, ambient);
   for (const x of L) Ec = add3(Ec, scale3(x.rgb, x.I * x.lz));
+  // [A4] the flash: flat irradiance (luminance) at the centre = flash.intensity x the room's, so it dominates
+  // (1.4: ~58 % of the light on the card) in every room; inverse-square from the flash position, never tempered
+  if (role.flash) {
+    const f = role.flash;
+    const P = flashPosMm(project, f.offsetMm);
+    const v = [P[0] - C[0], P[1] - C[1], P[2] - C[2]];
+    const D = Math.hypot(v[0], v[1], v[2]);
+    const el = (Math.asin(clamp(v[2] / D, -1, 1)) * 180) / Math.PI;
+    const az = (Math.atan2(-v[1], v[0]) * 180) / Math.PI;
+    const lzF = v[2] / D;
+    const If = (f.intensity * Math.max(lum(Ec), 1e-3)) / Math.max(lzF, 1e-3);
+    const x = light({ id: 'flash', kind: 'softbox', K: f.kelvin, az, el, soft: 0, I: If, D, exact: true, flash: { aMm: f.sizeMm / 2, penumbra: penumbraOf(f.sizeMm, D) } });
+    // (exact position: lightDir clamps nothing at el ~ 80-89 deg, but keep the flash exactly where it was asked)
+    x.pos = P;
+    L.push(x);
+    Ec = add3(Ec, scale3(x.rgb, x.I * x.lz));
+  }
   Ec = scale3(Ec, occC);
-  const M = r.autoWhiteBalance || project.finish.mode === 'scan' ? cameraMatrix(mv(RGB2XYZ, Ec), 0) : cameraMatrix(kelvinXYZ(r.whiteBalanceK), 0);
+  // M: the mood / manual matrix (auto: neutral at the card centre, flash included). The device white balance is
+  // NOT in M [RV4]: the capture pass applies it to sceneWhite (pre-M) as linear gains.
+  const M = r.autoWhiteBalance || role.lamp ? cameraMatrix(mv(RGB2XYZ, Ec), 0) : cameraMatrix(kelvinXYZ(r.whiteBalanceK), 0);
   const lumEc = Math.max(lum(Ec), 1e-6);
   const k = Math.pow(2, clamp(r.exposureEv, -1, 1)) / Math.max(lum(mv(M, Ec)), 1e-6);
 
@@ -435,7 +578,7 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
     let mn = Infinity, mx = -Infinity, sum = 0;
     for (const g of grid) {
       let y = wAmb;
-      for (let kk = 0; kk < L.length; kk++) y += wL[kk] * Math.pow(g.f[kk], tau);
+      for (let kk = 0; kk < nRoom; kk++) y += wL[kk] * Math.pow(g.f[kk], tau);
       y *= g.o;
       mn = Math.min(mn, y);
       mx = Math.max(mx, y);
@@ -473,7 +616,12 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
     colV.push(c);
     pos.set(x.finite ? [x.pos[0], x.pos[1], x.pos[2], 1] : [x.dir[0], x.dir[1], x.dir[2], 0], i * 4);
     col.set([c[0], c[1], c[2], 1 / x.lz], i * 4);
-    fall.set(x.finite ? [x.D2a2, x.a2, 1 / x.lz, tau] : [1, 0, 1 / x.lz, 0], i * 4);
+    fall.set(x.finite ? [x.D2a2, x.a2, 1 / x.lz, x.s.flash ? 1 : tau] : [1, 0, 1 / x.lz, 0], i * 4);
+    if (x.s.flash) {
+      shape.set([FLASH_SHAPE.half, FLASH_SHAPE.glowK, 0, 1], i * 4);
+      emit.set([(x.I * x.rgb[0]) / lumEc, (x.I * x.rgb[1]) / lumEc, (x.I * x.rgb[2]) / lumEc, FLASH_KIND_INDEX], i * 4);
+      continue;
+    }
     const half = x.s.kind === 'fairy' ? 0.04 : x.s.kind === 'candle' ? 0.05 : 0.1 + 0.3 * x.soft;
     const rect = x.kd.highlight === 'rect';
     shape.set([half, x.kd.glowK, rect ? 1 : 0, x.s.kind === 'window' ? 0.8 : x.s.kind === 'fire' ? 2 : 1], i * 4);
@@ -489,12 +637,14 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
   const s = k * lumEc;
   const envM = new Float32Array([M[0] * s, M[3] * s, M[6] * s, M[1] * s, M[4] * s, M[7] * s, M[2] * s, M[5] * s, M[8] * s]);
 
-  // ---- shadow slots: the key, plus the first fill that casts a shadow
+  // ---- shadow slots: the key, plus the flash [RV8] (a fill's own slot-B shadow is suspended meanwhile) or the
+  // first fill that casts a shadow
   const shUp = shEval(sh, [0, 0, 1]);
   let Etot: V3 = shUp;
   for (const c of colV) Etot = add3(Etot, c);
   const slots = [0];
-  if (project.finish.mode !== 'scan') {
+  if (L.length > nRoom) slots.push(nRoom);
+  else if (!role.lamp) {
     const fi = L.findIndex((x, i) => i > 0 && x.kd.canShadow && !!r.fills.find((f) => f.id === x.s.id)?.shadows);
     if (fi > 0) slots.push(fi);
   }
@@ -503,7 +653,7 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
   const sTint = new Float32Array(6);
   slots.forEach((i, kk) => {
     sPos.set(pos.subarray(i * 4, i * 4 + 4), kk * 4);
-    sPar[kk * 4] = clamp(0.06 + 0.26 * L[i].soft, 0.02, 0.6);
+    sPar[kk * 4] = L[i].s.flash ? L[i].s.flash!.penumbra : clamp(0.06 + 0.26 * L[i].soft, 0.02, 0.6);
     for (let c = 0; c < 3; c++) sTint[kk * 3 + c] = clamp(colV[i][c] / Math.max(Etot[c], 1e-6), 0, 1);
   });
 
@@ -535,11 +685,15 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
     finishWbS: [Math.pow(wb[0], 1 / 2.2), Math.pow(wb[1], 1 / 2.2), Math.pow(wb[2], 1 / 2.2)],
     lampFalloff: 0,
     // a flatbed's line sensor looks straight down everywhere: flat foil mirrors the dark lid
-    orthoCamera: envOn && project.finish.mode === 'scan',
+    orthoCamera: envOn && !!role.lamp,
     classic: false,
     k,
     tau,
     flatRange,
+    // [RV4] pre-M centre white (flash included) and what M makes of it (neutral under auto white balance)
+    sceneWhite: normLum3(Ec),
+    mWhite: normLum3(mv(M, Ec)),
+    flashDropped,
   };
 
   // ---- collapsed key for single-lamp consumers (glue, present pass, envRoom, glints): the flat
@@ -585,7 +739,7 @@ export function computeLight(project: Project, opts: { env?: EnvAmbient; cardThi
     ek = String(id);
   }
   const c = project.canvas;
-  const key = `${JSON.stringify(project.lighting)}|${project.finish.mode}|${c.widthPx}x${c.heightPx}@${c.dpi}|${project.id}|${thick}|${ek}`;
+  const key = `${JSON.stringify(project.lighting)}|${lightRoleKey(lightRoleOf(project))}|${c.widthPx}x${c.heightPx}@${c.dpi}|${project.id}|${thick}|${ek}`;
   const hit = memo.get(key);
   if (hit) return hit;
   let li: LightInfo;
@@ -598,4 +752,13 @@ export function computeLight(project: Project, opts: { env?: EnvAmbient; cardThi
   if (memo.size > 48) memo.clear();
   memo.set(key, li);
   return li;
+}
+
+/**
+ * [RV8] The fill (id) the capture's flash replaces for the render, or null. For the Lights section's note "The flash
+ * uses one light slot: <fill> is off while it is on" (the file keeps the fill).
+ */
+export function flashDisplacedFill(project: Project): string | null {
+  if (!project.lighting.rig || !lightRoleOf(project).flash) return null;
+  return computeLight(project).rig?.flashDropped ?? null;
 }

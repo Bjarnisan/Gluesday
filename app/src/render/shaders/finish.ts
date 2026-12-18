@@ -1,6 +1,6 @@
 /**
- * Finish pass (clean / flatbed scan / photo of the card), presenter, and the one-off paper
- * texture bake. OWNER: renderer agent.
+ * Fullscreen vertex shader, presenter, and the one-off paper texture bakes. OWNER: renderer agent.
+ * The finish pass (FINISH_FS) retired in capture step A2: the capture chain is render/shaders/capture.ts.
  */
 import { COLOR, CRUMPLE_CELLS, HEADER, NOISE, VORONOI } from './common';
 import { SURFACES } from './surface';
@@ -13,145 +13,11 @@ void main() {
   gl_Position = vec4(a_unit * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-export const FINISH_FS = /* glsl */ `${HEADER}
-in vec2 v_uv;
-out vec4 o;
-uniform sampler2D u_src;
-uniform sampler2D u_height;
-uniform int u_mode;          // 0 clean, 1 scan, 2 photo
-uniform float u_vignette, u_grain;
-uniform float u_scale;       // target px per canvas px
-uniform vec2 u_targetSize;   // this tile
-uniform vec2 u_tileOrigin;   // target px of the tile within the full image
-uniform vec2 u_fullSize;     // full image size in target px
-uniform vec2 u_lampDir;      // screen direction towards the lamp (xy of L)
-uniform vec3 u_wb;           // white-balance multiplier (photo, linear: the classic lamp's partial WB; rig 1)
-uniform vec3 u_wbS;          // the rig's mood grade on display values, every mode (gradeRgb^(1/2.2)); classic 1
-uniform float u_lampFalloff;  // 1 classic: the photo's lamp hot spot; 0 rig (the rig lights the card itself)
-uniform float u_maxH;        // mm: highest surface
-uniform float u_seed;
-uniform float u_pxPerMm;     // canvas px per mm (target px per mm = u_pxPerMm * u_scale)
-${COLOR}
-/** 12-tap golden-angle disc around uv (radius in target px), optionally only the part above 'over'. */
-vec3 discAvg(vec2 uv, float rpx, float over) {
-  vec3 s = vec3(0.0);
-  for (int i = 0; i < 12; i++) {
-    float fi = float(i);
-    float rr = rpx * sqrt((fi + 0.5) / 12.0);
-    float a = fi * 2.39996323 + 0.7;
-    vec3 c = textureLod(u_src, uv + rr * vec2(cos(a), sin(a)) / u_targetSize, 0.0).rgb;
-    s += max(c - over, 0.0);
-  }
-  return s / 12.0;
-}
-vec3 discBlur(vec2 uv, float rpx) {
-  vec3 s = vec3(0.0);
-  for (int i = 0; i < 12; i++) {
-    float fi = float(i);
-    float rr = rpx * sqrt((fi + 0.5) / 12.0);
-    float a = fi * 2.39996323 + 0.7;
-    s += textureLod(u_src, uv + rr * vec2(cos(a), sin(a)) / u_targetSize, 0.0).rgb;
-  }
-  return s / 12.0;
-}
-float h21(vec2 p) {
-  uvec2 q = uvec2(ivec2(floor(p)) + 65536);
-  uint h = q.x * 0x8da6b343u ^ q.y * 0xd8163841u ^ uint(u_seed);
-  h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
-  return float(h) * 2.3283064e-10;
-}
-vec3 tone(vec3 c) {
-  // gentle filmic shoulder (values may exceed 1 where specular highlights are)
-  vec3 x = max(c, 0.0);
-  vec3 hi = 0.86 + (1.0 - exp(-(x - 0.86) * 4.0)) * 0.14;
-  return mix(x, hi, step(0.86, x));
-}
-void main() {
-  vec2 fc = gl_FragCoord.xy;
-  vec2 g = u_tileOrigin + fc;
-  vec2 uvF = g / u_fullSize;
-  vec2 asp = u_fullSize / max(u_fullSize.x, u_fullSize.y);
-  vec2 c = (uvF * 2.0 - 1.0) * asp;    // centred, aspect-correct, y down
-  float r = length(c);
-  vec2 uv = fc / u_targetSize;
-  vec3 col;
-  if (u_mode == 2) {
-    // lens: chromatic aberration + softer corners
-    vec2 px = 1.0 / u_targetSize;
-    // (~0.3 px in the corners at export scale: a real lens's lateral CA at card distance; 0.9 split
-    // single specks and white rims into RGB fringes, critic paper-F)
-    float ca = 0.3 * r * r * u_scale;
-    vec2 cd = normalize(c + 1e-5) * vec2(1.0, 1.0);
-    float rr = texture(u_src, uv + cd * ca * px).r;
-    vec3 base = texture(u_src, uv).rgb;
-    float bb = texture(u_src, uv - cd * ca * px).b;
-    col = vec3(rr, base.g, bb);
-    float bl = smoothstep(0.85, 1.5, r) * 1.6 * max(u_scale, 0.35);
-    if (bl > 0.25) {
-      vec3 s = texture(u_src, uv + vec2(bl, 0.0) * px).rgb + texture(u_src, uv - vec2(bl, 0.0) * px).rgb
-             + texture(u_src, uv + vec2(0.0, bl) * px).rgb + texture(u_src, uv - vec2(0.0, bl) * px).rgb;
-      col = mix(col, s * 0.25, 0.6);
-    }
-    // glossy highlights (above paper white) clip and spill a soft glow, like a real camera
-    float mmPx = u_pxPerMm * u_scale;
-    vec3 bloom = discAvg(uv, 0.9 * mmPx, 1.0) * 0.55 + discAvg(uv, 2.6 * mmPx, 1.0) * 0.3;
-    col = toLin(col) + min(bloom, vec3(2.0)) * 1.3;
-    // lamp falloff: brighter towards the lamp, darker away
-    vec2 hs = normalize(u_lampDir + 1e-5) * 0.45;
-    float lamp = mix(1.0, 1.06 - 0.16 * dot(c - hs, c - hs) * (0.4 + u_vignette), u_lampFalloff);
-    float vig = 1.0 - u_vignette * 0.75 * pow(smoothstep(0.3, 1.55, r), 1.4);
-    col *= max(lamp, 0.4) * vig;
-    col *= u_wb;
-    col = toSrgb(col);
-    // slight S curve + lifted blacks (camera look). The cubic turns negative above 1.5 (window
-    // reflections in foil reach 2-3 here: black / red blotches), so it stops there: identical below
-    // 1.5, still rising above (ENVIRONMENT)
-    vec3 cs = min(col, vec3(1.5));
-    col = mix(col, cs * cs * (3.0 - 2.0 * cs), 0.18);
-    col = col * 0.975 + 0.012;
-    col = tone(col);
-    // grain (luminance + a little chroma), statistically scaled with the render scale
-    float gs = u_grain * 0.075 * sqrt(clamp(u_scale, 0.05, 1.0));
-    float n = (h21(g) + h21(g + 17.3) - 1.0);
-    vec3 nc = vec3(h21(g + 3.1), h21(g + 7.7), h21(g + 9.9)) - 0.5;
-    float mid = 0.6 + 0.8 * (1.0 - abs(luma(col) - 0.45) * 1.4);
-    col += (n * 0.8 + nc * 0.35) * gs * mid;
-  } else if (u_mode == 1) {
-    // scanner (the collage lies face down on the glass): the highest paper touches the glass and is
-    // sharp; anything deeper is out of the (shallow, CIS) depth of field and gets less light
-    vec4 hb = texture(u_height, uv);
-    float h = hb.r / max(hb.a, 1e-3);
-    float depth = max(0.0, u_maxH - h - 0.25);
-    // (kept gentle so deep diorama styles stay usable: a real lid-open scan of them is murkier)
-    float rpx = min(0.55, depth * 0.07) * u_pxPerMm * u_scale;
-    col = texture(u_src, uv).rgb;
-    if (rpx > 0.6) col = mix(col, (discBlur(uv, rpx) * 12.0 + col) / 13.0, smoothstep(0.6, 1.6, rpx));
-    col *= 1.0 - 0.28 * (1.0 - 1.0 / (1.0 + (depth / 10.0) * (depth / 10.0)));
-    // white point / black point of a scanner (clips paper white)
-    col = (col - 0.015) / (0.955 - 0.015);
-    col = satur(col, 0.96);
-    col *= 1.0 - u_vignette * 0.25 * smoothstep(0.6, 1.5, r);
-    col = tone(col);
-    float gs = (0.006 + u_grain * 0.03) * sqrt(clamp(u_scale, 0.05, 1.0));
-    col += (h21(g) - 0.5) * gs + (vec3(h21(g + 1.7), h21(g + 2.9), h21(g + 4.3)) - 0.5) * gs * 0.6;
-    // faint scanner streak along the scan direction
-    col *= 1.0 + (h21(vec2(g.x * 0.37, 1.0)) - 0.5) * 0.006;
-  } else {
-    col = texture(u_src, uv).rgb;
-    col *= 1.0 - u_vignette * 0.45 * smoothstep(0.5, 1.5, r);
-    col = tone(col);
-    float gs = u_grain * 0.025 * sqrt(clamp(u_scale, 0.05, 1.0));
-    col += (h21(g) - 0.5) * gs;
-  }
-  // the mood grade (ENVIRONMENT), every mode, on the finished display values: after the tone shoulder,
-  // so paper white shows the calibrated b* (a linear tint before the shoulder loses half of it)
-  o = vec4(clamp(col * u_wbS, 0.0, 1.0), 1.0);
-}`;
-
 export const PRESENT_FS = /* glsl */ `${HEADER}
 out vec4 o;
 uniform sampler2D u_tex;
-uniform vec4 u_texRect;     // canvas px rect covered by the rendered texture
+uniform vec4 u_texRect;     // canvas px rect covered by the rendered texture (padded to whole alignPx)
+uniform vec4 u_frameRect;   // canvas px rect of the picture itself (inside u_texRect)
 uniform vec2 u_pan;         // CSS px
 uniform float u_zoom;       // CSS px per canvas px
 uniform float u_dpr;
@@ -186,25 +52,28 @@ void main() {
   vec2 vc = sp / (u_vp / u_dpr) * 2.0 - 1.0;
   float vig = 1.0 - 0.25 * smoothstep(0.4, 1.5, length(vc));
   vec3 desk = alb * lit * vig * u_deskDim;
-  // card drop shadow on the desk
+  // drop shadow of the frame (the card, or the card with its scanner surround) on the desk
   if (u_cardShadow > 0.0) {
-    float sMm = boxSd(cp - u_shadowDir * 2.2 * u_pxPerMm, vec4(0.0, 0.0, u_cardSize)) / u_pxPerMm;
+    float sMm = boxSd(cp - u_shadowDir * 2.2 * u_pxPerMm, u_frameRect) / u_pxPerMm;
     float s = 1.0 - smoothstep(-2.5, 4.0 + pixMm, sMm);
-    float ao = 1.0 - smoothstep(0.0, 1.0 + pixMm, boxSd(cp, vec4(0.0, 0.0, u_cardSize)) / u_pxPerMm);
+    float ao = 1.0 - smoothstep(0.0, 1.0 + pixMm, boxSd(cp, u_frameRect) / u_pxPerMm);
     desk *= 1.0 - s * 0.45 * u_cardShadow - ao * 0.25 * u_cardShadow;
   }
   vec3 col = toSrgb(desk);
   // the rendered card (trilinear minification)
   vec3 card = textureGrad(u_tex, tuv, dx, dy).rgb;
-  float bw = pixCanvas / max(u_texRect.z - u_texRect.x, 1.0);
-  float bh = pixCanvas / max(u_texRect.w - u_texRect.y, 1.0);
-  float inX = smoothstep(-0.5 * bw, 0.5 * bw, tuv.x) * (1.0 - smoothstep(1.0 - 0.5 * bw, 1.0 + 0.5 * bw, tuv.x));
-  float inY = smoothstep(-0.5 * bh, 0.5 * bh, tuv.y) * (1.0 - smoothstep(1.0 - 0.5 * bh, 1.0 + 0.5 * bh, tuv.y));
+  // coverage of the frame (the texture is padded beyond it, right and down)
+  vec2 fsz = max(u_frameRect.zw - u_frameRect.xy, vec2(1.0));
+  vec2 fuv = (cp - u_frameRect.xy) / fsz;
+  float bw = pixCanvas / fsz.x;
+  float bh = pixCanvas / fsz.y;
+  float inX = smoothstep(-0.5 * bw, 0.5 * bw, fuv.x) * (1.0 - smoothstep(1.0 - 0.5 * bw, 1.0 + 0.5 * bw, fuv.x));
+  float inY = smoothstep(-0.5 * bh, 0.5 * bh, fuv.y) * (1.0 - smoothstep(1.0 - 0.5 * bh, 1.0 + 0.5 * bh, fuv.y));
   float a = inX * inY;
   // when the render includes a table, blend its outer margin into the desk
   if (u_cardShadow == 0.0) {
-    vec2 m = min(tuv, 1.0 - tuv);
-    float edge = min(m.x * (u_texRect.z - u_texRect.x), m.y * (u_texRect.w - u_texRect.y)) / u_pxPerMm;
+    vec2 m = min(fuv, 1.0 - fuv);
+    float edge = min(m.x * fsz.x, m.y * fsz.y) / u_pxPerMm;
     a *= smoothstep(0.0, 8.0, edge);
   }
   o = vec4(mix(col, card, a), 1.0);

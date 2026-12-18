@@ -15,6 +15,8 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { AssetMeta, ID, Layer, Project } from '../model/types';
 import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
 import { normalizeRig, rigFromLegacy } from '../model/scene';
+import { migrateFinish } from '../model/capture';
+import { legacyStyleFinish } from '../model/captureStyles';
 import { newId } from '../util/random';
 
 /** Extension of the project files Gluesday writes. */
@@ -227,7 +229,9 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
     },
     background: mergeObj(def.background, json.background) as Project['background'],
     lighting: mergeObj(def.lighting, json.lighting) as Project['lighting'],
-    finish: mergeObj(def.finish, json.finish) as Project['finish'],
+    // capture modes [RV2]: the style default gives LEGACY fields only (today's style finish); a file without a
+    // capture block stays without one; an old build's mode edit wins; a moved legacy slider goes to the block
+    finish: migrateFinish(def.finish, json.finish, legacyStyleFinish(str(json.styleId, def.styleId))),
     layers: [],
     assets: {},
     referenceAssetIds: [],

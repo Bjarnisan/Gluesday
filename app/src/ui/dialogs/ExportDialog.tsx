@@ -1,6 +1,7 @@
 /** Export the card to PNG/JPEG (1× = card DPI, 2× = double). OWNER: UI theme agent. */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
+import { exportSize } from '../../render/capture/caps';
 import { Button, ChoiceChips, Dialog, Field, Slider, Spinner, StickyNote, TextInput } from '../kit';
 import './dialogs.css';
 
@@ -42,9 +43,12 @@ export function ExportDialog() {
 
   const { widthPx, heightPx, dpi } = project.canvas;
   const k = scale === '2' ? 2 : 1;
-  const outW = Math.round(widthPx * k);
-  const outH = Math.round(heightPx * k);
-  const inches = `${(widthPx / dpi).toFixed(1)} × ${(heightPx / dpi).toFixed(1)} in`;
+  // [A3] the exported picture is the capture's frame (with the table around the card when it is shown)
+  const out1 = exportSize(project, 1);
+  const out2 = exportSize(project, 2);
+  const { w: outW, h: outH } = k === 2 ? out2 : out1;
+  const inches = `${(out1.w / dpi).toFixed(1)} × ${(out1.h / dpi).toFixed(1)} in`;
+  const longPx = Math.max(out1.w, out1.h);
 
   // small preview of what will be exported
   useEffect(() => {
@@ -52,7 +56,7 @@ export function ExportDialog() {
     (async () => {
       try {
         const { engine } = await import('../../engine/Engine');
-        const blob = await engine.exportPng(Math.min(1, 420 / Math.max(widthPx, heightPx)));
+        const blob = await engine.exportPng(Math.min(1, 420 / longPx));
         if (!alive) return;
         const u = URL.createObjectURL(blob);
         urls.current.push(u);
@@ -64,7 +68,7 @@ export function ExportDialog() {
     return () => {
       alive = false;
     };
-  }, [widthPx, heightPx]);
+  }, [widthPx, heightPx, longPx]);
 
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
@@ -147,8 +151,8 @@ export function ExportDialog() {
             onChange={setScale}
             columns={2}
             options={[
-              { value: '1', label: `1× · ${dpi} dpi`, hint: `${widthPx} × ${heightPx} px` },
-              { value: '2', label: `2× · ${dpi * 2} dpi`, hint: `${widthPx * 2} × ${heightPx * 2} px — extra crisp, slower` },
+              { value: '1', label: `1× · ${dpi} dpi`, hint: `${out1.w} × ${out1.h} px` },
+              { value: '2', label: `2× · ${dpi * 2} dpi`, hint: `${out2.w} × ${out2.h} px — extra crisp, slower` },
             ]}
           />
           <p className="pk-dlg-hint">

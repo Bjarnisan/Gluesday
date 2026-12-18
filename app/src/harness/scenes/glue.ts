@@ -15,6 +15,7 @@
 import type { SceneFn } from '../main';
 import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, fitLetteringSize } from '../../model/factory';
 import { getPaperType } from '../../model/papers';
+import { captureFinish, captureFor } from '../../model/capture';
 import type { GlueTypeId, Layer, LookOverrides, PaperTypeId, Project, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { ornamentPhoto, treePhoto } from '../testImages';
 
@@ -46,7 +47,7 @@ function card(params: URLSearchParams, wMm: number, hMm: number, id: string): Pr
   const defaultColor = bg === 'construction' ? '#2f6d3f' : getPaperType(bg).baseColor;
   p.background = { ...p.background, color: params.get('bgc') ?? defaultColor, imageAssetId: null, paper: { ...p.background.paper, type: bg, tint: null } };
   // &surface=1 shows the table around the card (glue and tape must stay clipped to the card)
-  p.finish = { mode: 'clean', vignette: 0, grain: 0, showSurface: params.get('surface') === '1' };
+  p.finish = captureFinish(captureFor('clean'), params.get('surface') === '1');
   p.lighting = { ...p.lighting, azimuthDeg: num(params, 'az', 125), elevationDeg: num(params, 'el', 50), softness: num(params, 'soft', 0.5), ambient: 0.4, intensity: 1 };
   return p;
 }

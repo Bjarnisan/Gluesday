@@ -1,17 +1,21 @@
 /**
  * Demo card for trying the editor (and for UI tests): http://localhost:5173/?demo=1[&style=<id>]
  * Uses the procedural test photos so it never depends on files. OWNER: panels/viewport agent.
+ * `&ids=fixed` (screenshot baselines): the card gets deterministic ids, seeds and placement, so the
+ * same URL renders the same pixels every time (render keys hash the project and layer ids).
  */
 import { useStore } from '../../state/store';
 import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
 import { ornamentPhoto, treePhoto } from '../../harness/testImages';
 import { mmToPx } from '../../model/units';
 import { engine } from '../../engine/Engine';
+import { hashSeed, setSeededRandom } from '../../util/random';
 import { fitLetteringSize } from './layerOps';
 
-export async function loadDemoProject(styleId?: string): Promise<void> {
+export async function loadDemoProject(styleId?: string, opts: { fixedIds?: boolean } = {}): Promise<void> {
   const s = useStore.getState();
   s.setUi({ busy: 'Laying out the demo card…' });
+  if (opts.fixedIds) setSeededRandom(hashSeed('demo', styleId ?? 'diorama'));
   try {
     const p = createProject({ styleId: styleId ?? 'diorama', name: 'Demo card' });
     const W = p.canvas.widthPx;
@@ -60,12 +64,17 @@ export async function loadDemoProject(styleId?: string): Promise<void> {
       { widthMm: 9, points: [[gx, gy], [gx + mm(6), gy - mm(3)], [gx + mm(14), gy - mm(2)], [gx + mm(20), gy - mm(6)]] },
     ];
     p.layers.splice(2, 0, glue);
+    if (opts.fixedIds) {
+      p.id = 'p_demo';
+      p.layers.forEach((l, i) => (l.id = `l${i}`));
+    }
 
     s.setProject(p, { savedName: null });
     s.select([]);
     s.setUi({ status: 'Demo card loaded — click a piece to edit it', tool: 'select' });
     void engine.whenIdle();
   } finally {
+    if (opts.fixedIds) setSeededRandom(null);
     useStore.getState().setUi({ busy: null });
   }
 }

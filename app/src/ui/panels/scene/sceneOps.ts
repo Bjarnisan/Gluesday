@@ -9,9 +9,21 @@
  * creates its rig from the classic lamp inside that same step (model/scene rigOf).
  * Pure store logic (no DOM, no engine), unit-tested in ui/panels/__tests__/sceneOps.test.ts.
  */
-import type { EnvironmentId, FairyPalette, Finish, LightKind, SurfaceKind } from '../../../model/types';
+import type { CaptureMode, CaptureSettings, EnvironmentId, FairyPalette, LightKind, SurfaceKind } from '../../../model/types';
 import { useStore } from '../../../state/store';
 import { projectScene, styleScene } from '../../../model/factory';
+import {
+  captureLighting,
+  normalizeCapture,
+  resolveCapture,
+  whiteBalancePatch,
+  withCapture,
+  withWhiteBalance,
+  type CaptureFeature,
+  type DeepPartial,
+  type WhiteBalanceChoice,
+} from '../../../model/capture';
+import { MODE_META, nextSeed, pickMode } from './captureUi';
 import { MAX_FILLS, GRADE_MAX, GRADE_MIN, K_MAX, WB_K_MIN } from '../../../model/sceneData';
 import {
   addFill,
@@ -54,21 +66,25 @@ export const currentScene = (): SceneState => projectScene(st().project);
 
 /**
  * Applies a scene preset: lights, room and mood (incl. the preset's photographer and fairy-light
- * colours). The camera (Photo / Scan / Digital, vignette, grain), the table and the paper look are
- * left alone (lead decision: presets never change the capture or the table). One undo step.
+ * colours). The capture (Camera section), the table and the paper look are left alone (lead decision:
+ * presets never change the capture or the table), except the white-balance choice, which is the Mood's
+ * [RV3]: a preset sets "Keep my mood". One undo step.
  */
 export function applyScenePreset(id: string): void {
   const pre = getPreset(id);
   editScene(
     (d) => {
       d.lighting = structuredClone(pre.lighting);
+      // [RV3] a preset sets the Mood, and the white-balance choice is the Mood's: back to "Keep my mood"
+      d.finish = withWhiteBalance(d.finish, 'mood');
     },
     { label: `Scene: ${pre.name}` },
   );
-  const scanned = st().project.finish.mode === 'scan';
+  // the scan check reads the capture (resolveCapture), never the legacy finish.mode
+  const own = captureLighting(resolveCapture(st().project.finish)).replaceWith;
   st().setUi({
-    status: scanned
-      ? `Scene “${pre.name}” set — the Scan camera still lights the card with its own lamp; pick Photo or Digital to see it (Ctrl+Z to go back)`
+    status: own
+      ? `Scene “${pre.name}” set — the ${resolveCapture(st().project.finish).mode === 'scanner' ? 'Scanner' : 'Camera'} still lights the card with its own lamp; pick a camera in the Camera section to see it (Ctrl+Z to go back)`
       : `Scene “${pre.name}” (Ctrl+Z to go back)`,
   });
 }
@@ -227,20 +243,85 @@ export function setMood(patch: MoodPatch, label: string, coalesce?: string): voi
 
 // ---- camera and paper
 
-export type CameraPatch = Partial<Pick<Finish, 'mode' | 'vignette' | 'grain' | 'showSurface'>> & { surface?: SurfaceKind };
+/**
+ * The Camera section's non-capture rows: the table (show table, background.surface) and the photographer.
+ * The capture itself (mode, vignette, grain and every other capture field) is written ONLY by setCapture, through
+ * withCapture, so the capture block and its legacy mirror never disagree.
+ */
+export interface CameraPatch {
+  showSurface?: boolean;
+  surface?: SurfaceKind;
+  /** The person taking the photo (stored in the rig; presets set it too). Creates the rig on a classic card. */
+  photographer?: boolean;
+}
 
-/** Camera section: finish mode / vignette / grain / show table, the table (background.surface). (The photographer is in the room: setRoom.) */
 export function setCamera(patch: CameraPatch, label: string, coalesce?: string): void {
   editScene(
     (d) => {
-      const { surface, ...f } = patch;
-      if (f.mode) d.finish.mode = f.mode;
-      if (f.vignette != null) d.finish.vignette = clamp(f.vignette, 0, 1);
-      if (f.grain != null) d.finish.grain = clamp(f.grain, 0, 1);
-      if (f.showSurface != null) d.finish.showSurface = f.showSurface;
-      if (surface) d.surface = surface;
+      if (patch.showSurface != null) d.finish = { ...d.finish, showSurface: patch.showSurface };
+      if (patch.surface) d.surface = patch.surface;
+      if (patch.photographer != null) {
+        const r = rigOf(d.lighting);
+        r.photographer = patch.photographer;
+        d.lighting.warmth = legacyWarmth(r);
+      }
     },
     { label, coalesce },
+  );
+}
+
+/** Changes the capture: whole blocks or single fields (merged into the current, resolved capture; normalised). */
+export type CapturePatch = DeepPartial<CaptureSettings>;
+
+/**
+ * Capture edit (the Camera section's gallery and controls): the patch is merged field by field into the current
+ * capture (resolveCapture: old cards get their derived block; normalizeCapture with the current capture as the
+ * fallback IS that merge, stamps included, and validates every value) and written through withCapture, so the
+ * legacy mirror follows. Pass a coalesce key for slider drags.
+ */
+export function setCapture(patch: CapturePatch, label: string, coalesce?: string): void {
+  editScene(
+    (d) => {
+      d.finish = withCapture(d.finish, normalizeCapture(patch, resolveCapture(d.finish)));
+    },
+    { label, coalesce },
+  );
+}
+
+/**
+ * A gallery tile: switches the capture mode, keeping every block (one undo step, "Camera: Film"). When the mode's
+ * stored type is not shipped, the first shipped type is written (captureUi pickMode). Picking the current mode does
+ * nothing (no undo step).
+ */
+export function pickCaptureMode(mode: CaptureMode, shipped: ReadonlySet<CaptureFeature>): void {
+  const cur = resolveCapture(st().project.finish);
+  const next = pickMode(cur, mode, shipped);
+  if (next === cur || (cur.mode === mode && JSON.stringify(next) === JSON.stringify(cur))) return;
+  setCapture(next, `Camera: ${MODE_META[mode].name}`);
+}
+
+/** "New variation": a new seed for the capture's grain, noise, dust, marks and leaks (deterministic sequence). */
+export function newCaptureVariation(): void {
+  const cur = resolveCapture(st().project.finish);
+  setCapture({ seed: nextSeed(cur.seed) }, 'Camera: New variation');
+}
+
+/**
+ * The Mood section's ONE white-balance control [L3]: Keep my mood / Like the real device / Set by hand.
+ * Writes both fields in one undo step (whiteBalancePatch). A card without a rig gets one only for 'manual'.
+ */
+export function setWhiteBalance(choice: WhiteBalanceChoice): void {
+  const p = whiteBalancePatch(choice);
+  editScene(
+    (d) => {
+      d.finish = withWhiteBalance(d.finish, p.captureWhiteBalance);
+      if (d.lighting.rig || !p.autoWhiteBalance) {
+        const r = rigOf(d.lighting);
+        r.autoWhiteBalance = p.autoWhiteBalance;
+        d.lighting.warmth = legacyWarmth(r);
+      }
+    },
+    { label: choice === 'device' ? 'White balance: Like the real device' : choice === 'manual' ? 'White balance: Set by hand' : 'White balance: Keep my mood' },
   );
 }
 

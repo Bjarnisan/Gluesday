@@ -19,24 +19,42 @@ import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, SurfaceKind } from '../model/types';
 import { getPaperSurface, getPaperType } from '../model/papers';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
-import { TRANSMIT_MIN_T, ambientColor, computeLight, effectiveLighting, lightNorm } from './light';
+import { TRANSMIT_MIN_T, ambientColor, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
 import { HEIGHT_FS, PIECE_FS, PIECE_VS } from './shaders/piece';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
 import { TABLE_FS, TABLE_VS } from './shaders/surface';
-import { BAKE_FS, CRUMPLE_BAKE_FS, FINISH_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VS } from './shaders/finish';
+import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VS } from './shaders/finish';
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
 import { WEAR_BAKE_FS } from './shaders/imperfections';
 import { imperfections, scratchGlint, setImperfections, type ImperfUniforms } from './imperfections';
 import { glueCockleFactor } from '../glue/glueMap';
 import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
+import { captureSceneKey, finishSceneKey, legacyLook } from '../model/capture';
+import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
+import type { CaptureSettings } from '../model/types';
+import { layoutOf, renderedCapture } from './capture/caps';
+import { COARSEST_LEVEL, alignFor, apronFor, gatherLevel, planCapture, tileGrid } from './capture/plan';
+import {
+  CAPTURE_IDLE_PROGRAMS_SRC, CAPTURE_PROGRAMS_SRC, OpticalCapture, idleProgramsFor, setCaptureProgramsReady, setIdleProgramReady, type GlowSource,
+} from './capture/CaptureStage';
+import { NativeCapture, nativeBands } from './capture/NativeStage';
+import { digicamKey, digicamUniforms } from './capture/native';
+import { captureMarks, marksKey } from './capture/marks';
+import { CAPTURE_MASK_FS } from './shaders/capture';
+import { captureUniforms, captureUniformsKey, type CaptureFrameInfo } from './capture/uniforms';
+import type { Tile } from './contracts';
+import { touchLru } from './frameLru';
+
+export { layoutOf, renderedCapture };
 
 /** Every program the renderer uses: [name, vertex, fragment]. Biggest first (warmUp starts them in this order). */
 export const RENDER_PROGRAMS: readonly [string, string, string][] = [
   ['render-piece', PIECE_VS, PIECE_FS],
   ['render-table', TABLE_VS, TABLE_FS],
   ['render-present', PRESENT_VS, PRESENT_FS],
-  ['render-finish', FULLSCREEN_VS, FINISH_FS],
+  // the capture stage (render/capture/CaptureStage.ts): the optical final pass + its util passes
+  ...CAPTURE_PROGRAMS_SRC,
   ['render-shadow', SHADOW_VS, SHADOW_FS],
   ['render-height', PIECE_VS, HEIGHT_FS],
   ['render-paper-bake', FULLSCREEN_VS, BAKE_FS],
@@ -48,6 +66,11 @@ export const RENDER_PROGRAMS: readonly [string, string, string][] = [
   ['render-env-filter', FULLSCREEN_VS, ENV_FILTER_FS],
 ];
 const PROG: Record<string, [string, string, string]> = Object.fromEntries(RENDER_PROGRAMS.map((p) => [p[0], p]));
+/** [A7] [A8] The capture's 'idle' programs (compiled after the first frame, or when a capture needs them). */
+const IDLE_PROG: Record<string, [string, string, string]> = Object.fromEntries(CAPTURE_IDLE_PROGRAMS_SRC.map((p) => [p[0], p]));
+/** Idle programs start compiling this long after the warm-up finished (the first frame is on screen by then). */
+const NATIVE_PROGRAMS = idleProgramsFor('camera.compact');
+const MARKS_PROGRAM = 'render-capture-marks';
 
 /** Camera (mm, canvas mm x/y, height z) above the card centre at 1.4x the card diagonal. */
 export function cameraFor(project: Project): [number, number, number] {
@@ -73,9 +96,19 @@ export interface RenderResult {
   texture: WebGLTexture;
   width: number;
   height: number;
-  /** Canvas px rect covered by the texture (x0, y0, x1, y1). Larger than the card when the table is shown. */
+  /**
+   * Canvas px rect covered by the texture (x0, y0, x1, y1). Larger than the card when the table is shown, and
+   * padded right / down to whole alignPx target px (capture/plan.ts: pyramid phases match the export's).
+   */
   rect?: [number, number, number, number];
+  /** Canvas px rect of the picture itself (the frame, inside `rect`); present() fades to the desk at its edge. */
+  frameRect?: [number, number, number, number];
+  /** How the viewport shows the frame (captureLayout presentAs). */
+  presentAs?: CaptureLayout['presentAs'];
 }
+
+/** What the capture passes need from the scene render (stored per frame: capture-only edits reuse it). */
+type SceneInfo = Omit<CaptureFrameInfo, 'scale' | 'pxPerMm' | 'frameW'>;
 
 interface Frame {
   w: number;
@@ -88,6 +121,20 @@ interface Frame {
   /** Read copy of the colour attachment (translucent papers), created on demand. */
   cread?: RenderTarget;
   used: number;
+  /** [A3] Scene key of what acc holds (null = nothing valid) + what the scene render reported for the capture. */
+  sceneKey?: unknown[] | null;
+  info?: SceneInfo;
+  /** Key of the capture that produced `out` from that scene. */
+  capKey?: string | null;
+}
+
+/** Draw counters (harness / gates: a capture-only edit must not re-render the scene). */
+export interface RenderStats {
+  sceneRenders: number;
+  pieceDraws: number;
+  capturePasses: number;
+  /** ms of the last capture-only run (CPU submit; the harness syncs for GPU time). */
+  lastCaptureMs: number;
 }
 
 interface Region {
@@ -111,6 +158,20 @@ const SURFACE_ID: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2,
 const LIFT_MM = 3.0;
 /** Largest diffusion radius (mm) of what is seen through a translucent paper. */
 const FROST_MAX_MM = 3.5;
+/** Largest neighbourhood (mm) the SCENE passes read in screen space (the frost of translucent papers reads acc). */
+const SCENE_REACH_MM = FROST_MAX_MM;
+/** Scanner bed around the card until A4 lights it: the closed lid's white, the open lid's dark void (sRGB). */
+const SCANNER_LID: [number, number, number] = [0.93, 0.93, 0.92];
+const SCANNER_VOID: [number, number, number] = [0.035, 0.035, 0.04];
+/** Distance (mm) below the glass of what the open lid shows (the room: far out of the scanner's focus). */
+const SCANNER_VOID_MM = 60;
+
+/** Highest paper surface (mm above the table) of a scene: the scanner glass, the camera's 'front' focus. */
+function sceneMaxH(input: RenderInput, cardThick: number): number {
+  let maxH = cardThick;
+  for (const rl of input.layers) if (rl.built) for (const p of rl.built.pieces) maxH = Math.max(maxH, cardThick + rl.baseHeightMm + rl.elevationMm + p.elevationMm + p.paper.thicknessMm);
+  return maxH;
+}
 
 /**
  * Light transport inside a sheet (papers.ts PaperSurface.sss; LIGHTS): transmittance at the sheet's
@@ -132,17 +193,26 @@ export function resolvePrintMode(pp: PaperParams, paper: PaperType): Exclude<Pri
   return m === 'auto' ? 'inkjet' : m;
 }
 
-/** Canvas rect rendered for a project: the card, plus a table margin when the surface is shown. */
+/** [A3] Canvas rect rendered for a project: captureLayout(...).sceneRect (the card, plus the table margin). */
 export function renderRect(project: Project): [number, number, number, number] {
-  const { widthPx: W, heightPx: H } = project.canvas;
-  if (!project.finish.showSurface) return [0, 0, W, H];
-  const m = Math.round(Math.min(W, H) * 0.09);
-  return [-m, -m, W + m, H + m];
+  return [...layoutOf(project).sceneRect] as [number, number, number, number];
+}
+
+/** Grain / noise seed: the capture's own ("New variation") or derived from the project id (today's value). */
+function captureSeed(project: Project, c: CaptureSettings): number {
+  return c.seed > 0 ? c.seed : Math.floor(hash01(project.id, 'grain') * 65535);
 }
 
 export class Renderer {
-  /** Debug switches (harness): noSss = sheet optics off (T, diffusion, wrap, edge glow 0) for classic-parity checks. */
-  static debugFlags = { noSss: false };
+  /**
+   * Debug switches (harness): noSss = sheet optics off (T, diffusion, wrap, edge glow 0) for classic-parity checks;
+   * maxTile = export tile size limit in target px (0 = default 4096; harness `tile=`: seam checks);
+   * captureMask = the gate P masks (highlight / scanner depth / lens corners) instead of the capture (harness
+   * `capmask=1`). (The gate P reference, today's FINISH_FS, retired after gate P: see the A2 hand-off.)
+   */
+  static debugFlags = { noSss: false, maxTile: 0, captureMask: false };
+  /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
+  lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
   readonly kit: GLKit;
   private cache: PieceCache;
   private noise: WebGLTexture;
@@ -166,8 +236,24 @@ export class Renderer {
   private frames: Frame[] = [];
   private bg: { bmp: ImageBitmap; tex: WebGLTexture; w: number; h: number } | null = null;
   private frameCounter = 0;
-  private lastKey: unknown[] | null = null;
   private lastResult: RenderResult | null = null;
+  /** The optical capture's GL side (lin / pyramid targets, tone LUT), created on first use. */
+  private opticalStage: OpticalCapture | null = null;
+  /** [A8] The native raster capture's GL side + its band frame (outside the 2-frame LRU), created on first use. */
+  private nativeStage: NativeCapture | null = null;
+  private nativeBand: Frame | null = null;
+  /** [A8] What the native stage holds: the scene info of its scene render, a version per new native image. */
+  private nativeInfo: SceneInfo | null = null;
+  private nativeVersion = 0;
+  /** [A8] The settle signal asked for the full supersample (a new scene renders a 1x draft first). */
+  private nativeWantFull = false;
+  /** [A8] The last viewport frame was drawn without a stage (draft supersample, idle program still compiling). */
+  private settlePending = false;
+  /** [A7] [A8] Idle programs compiling, and their compile times (ms, G1). */
+  private idlePending = new Set<string>();
+  /** (CP-10) prefetchCapturePrograms was asked before the warm-up ended. */
+  private prefetchWanted = false;
+  idleCompileMs: Record<string, number> = {};
   private floatTargets: boolean;
   /** Timing of the last render() call (CPU submit time, ms). */
   lastRenderMs = 0;
@@ -207,9 +293,11 @@ export class Renderer {
       kit.programAsync(n, vs, fs).then(
         () => {
           times[n] = Math.round(performance.now() - t0);
+          if (CAPTURE_PROGRAMS_SRC.every(([cn, cvs, cfs]) => kit.isReady(cn, cvs, cfs))) setCaptureProgramsReady(true);
           if (n === 'render-paper-bake') this.paper();
           if (n === 'render-paper2-bake') this.paper2();
           if (n === 'render-wear-bake') this.wear();
+          if (n === 'render-grain-bake') this.optical().grainTexture();
           if (n === 'render-crumple-bake') this.crumple();
         },
         (e: unknown) => console.error(`[renderer] ${e instanceof Error ? e.message.split('\n')[0] : e}`, e),
@@ -235,10 +323,71 @@ export class Renderer {
         this.warmDone = true;
         this.warmUpMs = performance.now() - t0;
         times.idle = Math.round(this.warmUpMs);
-        this.lastKey = null;
+        this.invalidate();
         console.info(`[renderer] shaders ready in ${Math.round(this.warmUpMs)} ms`, JSON.stringify(times));
+        // [A7] [A8] (CP-10) the idle programs compile only when wanted: the Render tab opened before the warm-up ended
+        if (this.prefetchWanted) this.prefetchCapturePrograms();
       });
     return this.warming;
+  }
+
+  /**
+   * [A7] [A8] (CP-10, contracts.ts) The Render tab opened: start compiling the idle capture programs in the driver's
+   * compile threads, so the gallery tiles stop "Preparing...". Before the warm-up ends it is remembered. Cards that
+   * never open the Render tab compile none of them (a mode needing one compiles it on first use: idleReady).
+   */
+  prefetchCapturePrograms(): void {
+    if (!this.warmDone) {
+      this.prefetchWanted = true;
+      return;
+    }
+    this.prefetchWanted = false;
+    for (const [n] of CAPTURE_IDLE_PROGRAMS_SRC) if (!this.kit.gl.isContextLost()) this.compileIdle(n);
+  }
+
+  /** [A7] [A8] Starts compiling an idle program (non-blocking); its readiness is reported to CAPTURE_CAPS. */
+  private compileIdle(name: string): void {
+    const [n, vs, fs] = IDLE_PROG[name];
+    if (this.kit.isReady(n, vs, fs)) {
+      setIdleProgramReady(n);
+      return;
+    }
+    if (this.idlePending.has(n)) return;
+    this.idlePending.add(n);
+    const t0 = performance.now();
+    this.kit.programAsync(n, vs, fs).then(
+      () => {
+        this.idleCompileMs[n] = Math.round(performance.now() - t0);
+        this.idlePending.delete(n);
+        setIdleProgramReady(n);
+      },
+      (e: unknown) => {
+        this.idlePending.delete(n);
+        console.error(`[renderer] ${e instanceof Error ? e.message.split('\n')[0] : e}`, e);
+      },
+    );
+  }
+
+  /** True when every named idle program is compiled; otherwise starts the missing ones (viewport: never blocks). */
+  private idleReady(names: readonly string[]): boolean {
+    let all = true;
+    for (const name of names) {
+      const [n, vs, fs] = IDLE_PROG[name];
+      if (this.kit.isReady(n, vs, fs)) setIdleProgramReady(n);
+      else {
+        all = false;
+        this.compileIdle(n);
+      }
+    }
+    return all;
+  }
+
+  /** An idle program, compiled synchronously if needed (exports wait for every program they need). */
+  private idleProg(name: string): Program {
+    const [n, vs, fs] = IDLE_PROG[name];
+    const p = this.kit.program(n, vs, fs);
+    setIdleProgramReady(n);
+    return p;
   }
 
   /** One 1x1 draw with every compiled renderer program (first-draw driver work happens now). */
@@ -315,16 +464,9 @@ export class Renderer {
   }
 
   private frameFor(w: number, h: number): Frame {
-    let f = this.frames.find((x) => x.w === w && x.h === h);
-    if (!f) {
-      f = this.makeFrame(w, h);
-      this.frames.push(f);
-      if (this.frames.length > 2) {
-        this.frames.sort((a, b) => b.used - a.used);
-        for (const old of this.frames.splice(2)) this.disposeFrame(old);
-      }
-    }
-    f.used = ++this.frameCounter;
+    const f = this.frames.find((x) => x.w === w && x.h === h) ?? this.makeFrame(w, h);
+    // marked most recently used BEFORE evicting: a new frame must never be the one disposed
+    for (const old of touchLru(this.frames, f, ++this.frameCounter, 2)) this.disposeFrame(old);
     return f;
   }
 
@@ -342,13 +484,23 @@ export class Renderer {
     const t0 = performance.now();
     // quantise the viewport scale (1/4 octave) so zooming doesn't reallocate every frame
     const sq = Math.min(1, Math.pow(2, Math.ceil(Math.log2(Math.max(0.02, scale)) * 4 - 1e-6) / 4));
-    const key = this.cacheKey(input, sq);
-    if (this.lastResult && this.lastKey && sameKey(key, this.lastKey)) return this.lastResult;
-    const rect = renderRect(input.project);
+    const layout = layoutOf(input.project);
+    // [A5] the rendered region is the delivered frame: the scene rect plus a bordered layout's border (instant print)
+    const rect = [...layout.frameRect] as [number, number, number, number];
     const fullW = Math.max(1, Math.round((rect[2] - rect[0]) * sq));
     const fullH = Math.max(1, Math.round((rect[3] - rect[1]) * sq));
-    const f = this.frameFor(fullW, fullH);
+    const sx = fullW / (rect[2] - rect[0]);
+    const sy = fullH / (rect[3] - rect[1]);
+    // [R2] the frame target is padded right / down to whole alignPx, so the half-res mips and the glow pyramid
+    // have the same texel phase as an export tile's (whose origins are multiples of alignPx)
+    const align = alignFor(COARSEST_LEVEL);
+    const padW = Math.ceil(fullW / align) * align;
+    const padH = Math.ceil(fullH / align) * align;
+    const texRect: [number, number, number, number] = [rect[0], rect[1], rect[0] + padW / sx, rect[1] + padH / sy];
+    const f = this.frameFor(padW, padH);
     const gl = this.kit.gl;
+    const reg: Region = { cx0: texRect[0], cy0: texRect[1], cx1: texRect[2], cy1: texRect[3], w: padW, h: padH, scale: sx, tileX: 0, tileY: 0, fullW, fullH };
+    let changed = true;
     if (!this.ready) {
       // still warming up (glue/tape programs included): a plain card of the background colour,
       // redrawn for real once every program is ready -- never block on a half-compiled program
@@ -358,20 +510,81 @@ export class Renderer {
       gl.colorMask(true, true, true, true);
       gl.clearColor(c[0], c[1], c[2], 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
+      f.sceneKey = null;
+      f.capKey = null;
     } else {
-      this.drawScene(input, { cx0: rect[0], cy0: rect[1], cx1: rect[2], cy1: rect[3], w: fullW, h: fullH, scale: fullW / (rect[2] - rect[0]), tileX: 0, tileY: 0, fullW, fullH }, f);
+      this.settlePending = false;
+      const rc = renderedCapture(input.project);
+      const raster = Renderer.debugFlags.captureMask ? null : captureRaster(layout, rc);
+      if (raster && this.idleReady(NATIVE_PROGRAMS)) {
+        // [A8] native raster: the native image is independent of the zoom; only 'smooth' runs per viewport frame
+        const tc = performance.now();
+        const ran = this.nativeImage(input, raster, false);
+        const ck = `native|${this.nativeVersion}|${fullW}x${fullH}`;
+        if (f.capKey === ck) changed = false;
+        else {
+          this.native().smooth(f.out, 0, 0, fullW, fullH);
+          f.capKey = ck;
+          f.sceneKey = null;
+          this.stats.capturePasses++;
+          if (!ran.scene) this.stats.lastCaptureMs = performance.now() - tc;
+        }
+      } else {
+        // not native, or its programs are still compiling (drawn optically until the settle hook re-renders)
+        if (raster) this.settlePending = true;
+        else this.freeNative();
+        // [A3] [RV5] the scene is re-rendered only when its key changes; a capture-only edit re-runs the capture passes
+        const sk = this.sceneKey(input, sq);
+        let sceneRan = false;
+        if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
+          f.info = this.drawScene(input, reg, f);
+          f.sceneKey = sk;
+          f.capKey = null;
+          sceneRan = true;
+        }
+        const u = this.uniformsFor(input, reg, f.info);
+        const marks = this.marksFor(input);
+        const marksOn = marks.data.length > 0 && this.idleReady([MARKS_PROGRAM]);
+        if (marks.data.length > 0 && !marksOn) this.settlePending = true;
+        const ck = `${captureUniformsKey(u)}|${captureSeed(input.project, rc)}|${Renderer.debugFlags.captureMask}|${marksOn ? marks.key : '-'}`;
+        if (f.capKey === ck) changed = false;
+        else {
+          const tc = performance.now();
+          this.runCapture(input, reg, f, f.info, u.glowAmt > 0 ? 'own' : null, u);
+          if (marksOn) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg));
+          f.capKey = ck;
+          if (!sceneRan) this.stats.lastCaptureMs = performance.now() - tc;
+        }
+      }
     }
     const tex = f.out.textures[0];
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.bindTexture(gl.TEXTURE_2D, null);
+    if (changed) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.lastResult = { texture: tex, width: fullW, height: fullH, rect };
-    this.lastKey = this.ready ? key : null;
+    if (!changed && this.lastResult && this.lastResult.texture === tex) return this.lastResult;
+    this.lastResult = { texture: tex, width: padW, height: padH, rect: texRect, frameRect: [...layout.frameRect] as [number, number, number, number], presentAs: layout.presentAs };
     this.lastRenderMs = performance.now() - t0;
     return this.lastResult;
   }
+
+  /**
+   * [RV5] Settled-frame stage (Engine calls it ~150 ms after the last frame). Optical captures have none. [A8] Phase A:
+   * a native raster mode whose scene was drawn as a 1x draft asks for the full supersample, and a frame drawn without
+   * a stage whose idle program was still compiling asks again until it is ready (no CPU stage yet: error diffusion
+   * and adaptive palettes come with phase C). True = render again (the Engine requests a frame).
+   */
+  settle(): boolean {
+    if (!this.settlePending) return false;
+    this.nativeWantFull = true;
+    return true;
+  }
+
+  /** [A3] Draw counters (harness `capture-edit`: proof that a capture-only edit does not re-render the scene). */
+  readonly stats: RenderStats & { captureDraws: number } = { sceneRenders: 0, pieceDraws: 0, capturePasses: 0, captureDraws: 0, lastCaptureMs: 0 };
 
   present(result: RenderResult, view: ViewState, input: RenderInput): void {
     const gl = this.kit.gl;
@@ -380,12 +593,16 @@ export class Renderer {
     const project = input.project;
     const { widthPx, heightPx, dpi } = project.canvas;
     const rect = result.rect ?? [0, 0, widthPx, heightPx];
+    const fr = result.frameRect ?? rect;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.DEPTH_TEST);
-    const showTable = project.finish.showSurface;
+    // [A3] presentAs 'card': the frame lies on the desk; with the table in the render its margin fades into the desk,
+    // otherwise the frame casts a drop shadow. [A5] 'print' (instant photo): a print on the desk, always shadowed
+    const lay = layoutOf(project);
+    const showTable = lay.surround === 'table' && (result.presentAs ?? lay.presentAs) !== 'print';
     const L = computeLight(project).dir;
     const ll = Math.hypot(L[0], L[1]) || 1;
     if (!this.ready && !this.kit.isReady('render-present', PRESENT_VS, PRESENT_FS)) {
@@ -398,6 +615,7 @@ export class Renderer {
       .tex('u_tex', result.texture)
       .tex('u_noise', this.noise)
       .f('u_texRect', rect[0], rect[1], rect[2], rect[3])
+      .f('u_frameRect', fr[0], fr[1], fr[2], fr[3])
       .f('u_pan', view.panX, view.panY)
       .f('u_zoom', view.zoom)
       .f('u_dpr', view.dpr)
@@ -411,51 +629,153 @@ export class Renderer {
     this.kit.drawQuad();
   }
 
+  /**
+   * Export: the frame at `scale`, outputSize(layout, scale) px (A3: the frame rect, table margin included), in
+   * seam-free tiles (plan.ts tileGrid). Every tile renders its apron (scene + capture reach, RV10); a capture with
+   * glare reads ONE whole-frame glare prepass in every tile, so all tilings see the same glare.
+   */
   renderToPixels(input: RenderInput, scale: number): { width: number; height: number; data: Uint8Array } {
     const gl = this.kit.gl;
-    const rect = renderRect(input.project);
-    const fullW = Math.max(1, Math.round((rect[2] - rect[0]) * scale));
-    const fullH = Math.max(1, Math.round((rect[3] - rect[1]) * scale));
+    const project = input.project;
+    const capture = renderedCapture(project);
+    const layout = layoutOf(project);
+    // [A5] the frame (sceneRect + a bordered layout's border, painted by the capture pass outside imageRect)
+    const rect = layout.frameRect;
+    const { w: fullW, h: fullH } = outputSize(layout, scale);
     const sx = fullW / (rect[2] - rect[0]);
     const sy = fullH / (rect[3] - rect[1]);
     const maxTex = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, 8192);
-    const single = fullW * fullH <= 4096 * 4096 && fullW <= maxTex && fullH <= maxTex;
-    // tiles overlap by an apron so neighbourhood effects of the finish (blur, bloom, lens) are seamless
-    const apron = single ? 0 : Math.min(256, Math.ceil(3.5 * (input.project.canvas.dpi / 25.4) * sx) + 8);
-    const tile = single ? Math.max(fullW, fullH) : Math.min(4096, maxTex) - 2 * apron;
+    const maxTile = Math.min(Renderer.debugFlags.maxTile > 0 ? Renderer.debugFlags.maxTile : 4096, maxTex);
+    const plan = planCapture(project, capture, sx, sx, { export: true, tiled: true });
+    if (plan.raster && !Renderer.debugFlags.captureMask) return this.nativeToPixels(input, plan.raster, fullW, fullH, plan.alignPx, maxTile);
+    // [R2] [RV10] seam-free tiling: rendered origins on whole alignPx, the apron (scene + capture neighbourhood)
+    // ALWAYS rendered, so the outer frame border sees the same neighbourhood in every tiling
+    const pxPerMm = project.canvas.dpi / 25.4;
+    const alignPx = plan.alignPx;
+    const apronPx = apronFor(SCENE_REACH_MM + plan.reachMm, pxPerMm, sx, Math.max(plan.glowLevels, gatherLevel(plan.reachMm * pxPerMm * sx)), alignPx);
+    const tiles = tileGrid(fullW, fullH, apronPx, alignPx, maxTile);
     const data = new Uint8Array(fullW * fullH * 4);
-    for (let ty = 0; ty < fullH; ty += tile) {
-      for (let tx = 0; tx < fullW; tx += tile) {
-        const tw = Math.min(tile, fullW - tx);
-        const th = Math.min(tile, fullH - ty);
-        const fw = tw + 2 * apron;
-        const fh = th + 2 * apron;
-        const f = this.makeFrame(fw, fh);
-        try {
-          const ax = tx - apron;
-          const ay = ty - apron;
-          this.drawScene(
-            input,
-            { cx0: rect[0] + ax / sx, cy0: rect[1] + ay / sy, cx1: rect[0] + (ax + fw) / sx, cy1: rect[1] + (ay + fh) / sy, w: fw, h: fh, scale: sx, tileX: ax, tileY: ay, fullW, fullH },
-            f,
-          );
-          f.out.bind();
-          const buf = tw === fullW && apron === 0 ? new Uint8Array(data.buffer, (ty * fullW) * 4, tw * th * 4) : new Uint8Array(tw * th * 4);
-          gl.readPixels(apron, apron, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, buf);
-          if (tw !== fullW || apron !== 0) for (let r = 0; r < th; r++) data.set(buf.subarray(r * tw * 4, (r + 1) * tw * 4), ((ty + r) * fullW + tx) * 4);
-        } finally {
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-          this.disposeFrame(f);
-        }
+    // one frame per rendered size (edge tiles are smaller), freed at the end
+    const frames = new Map<string, Frame>();
+    const frameOf = (w: number, h: number): Frame => {
+      const fk = `${w}x${h}`;
+      let f = frames.get(fk);
+      if (!f) frames.set(fk, (f = this.makeFrame(w, h)));
+      return f;
+    };
+    const marks = this.marksFor(input);
+    try {
+      let glow: GlowSource = null;
+      if (plan.globalGlow && !Renderer.debugFlags.captureMask) glow = this.glowPrepass(input, rect, plan.globalGlow.scale, fullW, fullH, frameOf);
+      for (const t of tiles) {
+        const f = frameOf(t.rw, t.rh);
+        const reg: Region = { cx0: rect[0] + t.rx / sx, cy0: rect[1] + t.ry / sy, cx1: rect[0] + (t.rx + t.rw) / sx, cy1: rect[1] + (t.ry + t.rh) / sy, w: t.rw, h: t.rh, scale: sx, tileX: t.rx, tileY: t.ry, fullW, fullH };
+        const info = this.drawScene(input, reg, f);
+        this.runCapture(input, reg, f, info, glow);
+        if (marks.data.length > 0 && !Renderer.debugFlags.captureMask) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg));
+        f.out.bind();
+        const buf = new Uint8Array(t.w * t.h * 4);
+        // GL row 0 is the frame's top row (drawScene's view matrix), as are the PNG's
+        gl.readPixels(t.x - t.rx, t.y - t.ry, t.w, t.h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+        if (t.w === fullW) data.set(buf, t.y * fullW * 4);
+        else for (let r = 0; r < t.h; r++) data.set(buf.subarray(r * t.w * 4, (r + 1) * t.w * 4), ((t.y + r) * fullW + t.x) * 4);
       }
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      for (const f of frames.values()) this.disposeFrame(f);
     }
-    this.lastKey = null;
+    this.lastExport = { tiles, apronPx, alignPx, width: fullW, height: fullH };
     return { width: fullW, height: fullH, data };
+  }
+
+  /**
+   * [A8] Export of a native raster mode: the native image at the full supersample (whole textures: no apron), then
+   * 'smooth' per tile in global frame coordinates (tiles cannot seam). Waits for (compiles) its programs.
+   */
+  private nativeToPixels(input: RenderInput, raster: RasterSpec, fullW: number, fullH: number, alignPx: number, maxTile: number): { width: number; height: number; data: Uint8Array } {
+    const gl = this.kit.gl;
+    for (const n of NATIVE_PROGRAMS) this.idleProg(n);
+    this.nativeImage(input, raster, true);
+    const ns = this.native();
+    const tiles = tileGrid(fullW, fullH, 0, alignPx, maxTile);
+    const data = new Uint8Array(fullW * fullH * 4);
+    const targets = new Map<string, RenderTarget>();
+    try {
+      for (const t of tiles) {
+        const k = `${t.rw}x${t.rh}`;
+        let out = targets.get(k);
+        if (!out) targets.set(k, (out = this.kit.target(t.rw, t.rh, [{ internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE }])));
+        ns.smooth(out, t.rx, t.ry, fullW, fullH);
+        out.bind();
+        const buf = new Uint8Array(t.w * t.h * 4);
+        gl.readPixels(t.x - t.rx, t.y - t.ry, t.w, t.h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+        if (t.w === fullW) data.set(buf, t.y * fullW * 4);
+        else for (let r = 0; r < t.h; r++) data.set(buf.subarray(r * t.w * 4, (r + 1) * t.w * 4), ((t.y + r) * fullW + t.x) * 4);
+      }
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      for (const t of targets.values()) t.dispose();
+    }
+    this.lastExport = { tiles, apronPx: 0, alignPx, width: fullW, height: fullH };
+    return { width: fullW, height: fullH, data };
+  }
+
+  /** [A8] The native rasters of the current native capture (harness `dump=native`): encoded RGBA8, native size. */
+  readNative(): { width: number; height: number; data: Uint8Array } | null {
+    const ns = this.nativeStage;
+    if (!ns || !this.nativeInfo) return null;
+    const gl = this.kit.gl;
+    const t = ns.outTarget();
+    t.bind();
+    const data = new Uint8Array(t.width * t.height * 4);
+    gl.readPixels(0, 0, t.width, t.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { width: t.width, height: t.height, data };
+  }
+
+  /**
+   * [RV10] The whole-frame glare prepass of an export: the scene at `gScale` (long side <= 1024 px), its 'lin' and
+   * pyramid; returns the up-chain U1 + its uv map in export frame px. Rendered once per export.
+   */
+  private glowPrepass(input: RenderInput, rect: readonly number[], gScale: number, exportW: number, exportH: number, frameOf: (w: number, h: number) => Frame): GlowSource {
+    const rw = rect[2] - rect[0];
+    const rh = rect[3] - rect[1];
+    const fullW = Math.max(1, Math.round(rw * gScale));
+    const fullH = Math.max(1, Math.round(rh * gScale));
+    const sx = fullW / rw;
+    const sy = fullH / rh;
+    const align = alignFor(COARSEST_LEVEL);
+    const padW = Math.ceil(fullW / align) * align;
+    const padH = Math.ceil(fullH / align) * align;
+    const f = frameOf(padW, padH);
+    const reg: Region = { cx0: rect[0], cy0: rect[1], cx1: rect[0] + padW / sx, cy1: rect[1] + padH / sy, w: padW, h: padH, scale: sx, tileX: 0, tileY: 0, fullW, fullH };
+    const info = this.drawScene(input, reg, f);
+    const u = this.uniformsFor(input, reg, info);
+    const seed = captureSeed(input.project, renderedCapture(input.project));
+    return this.optical().buildGlow({ acc: f.acc, w: padW, h: padH, tileX: 0, tileY: 0, fullW, fullH, seed }, u, exportW, exportH);
+  }
+
+  /** [A10] The next render() re-runs only the capture passes (harness `perf` CAPTURE timing; the scene is kept). */
+  invalidateCapture(): void {
+    for (const f of this.frames) f.capKey = null;
+    if (this.nativeStage) this.nativeStage.devKey = null;
+  }
+
+  /** [A10] Compiles every idle program now (harness: timings without the async warm-up path). */
+  compileIdleNow(): void {
+    for (const [n] of CAPTURE_IDLE_PROGRAMS_SRC) this.idleProg(n);
   }
 
   /** Forces the next render() to redraw even if nothing changed (e.g. after async resources arrived). */
   invalidate(): void {
-    this.lastKey = null;
+    for (const f of this.frames) {
+      f.sceneKey = null;
+      f.capKey = null;
+    }
+    if (this.nativeStage) {
+      this.nativeStage.sceneKey = null;
+      this.nativeStage.devKey = null;
+    }
   }
 
   /** Free textures of piece versions not in `keep`. */
@@ -480,14 +800,29 @@ export class Renderer {
     this.crumpleTexture = null;
     this.wearTexture = null;
     this.lastResult = null;
+    this.opticalStage?.dispose();
+    this.opticalStage = null;
+    this.freeNative();
     this.env.dispose();
     this.envFrame = null;
     this.glue.dispose();
   }
 
   // ------------------------------------------------------------------ scene
-  private cacheKey(input: RenderInput, scale: number): unknown[] {
-    const k: unknown[] = [input.project, input.style, input.backgroundImage, scale, input.layers.length];
+  /**
+   * [RV5] Scene cache key: every project field the scene passes read, by identity, EXCEPT finish (withCapture
+   * rewrites the legacy mirrors on every capture slider step) + finishSceneKey + captureSceneKey + the capture's
+   * light role (scanner lamp, photographer, flash: light.ts lightRoleOf) and whether it is a scanner (handling
+   * marks). Not name / updatedAt / assets (never drawn). A film-stock / white-balance switch changes none of them.
+   */
+  private sceneKey(input: RenderInput, scale: number): unknown[] {
+    const p = input.project;
+    const rc = renderedCapture(p);
+    const k: unknown[] = [
+      p.id, p.styleId, p.canvas, p.background, p.lighting,
+      finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', layoutOf(p).frameRect.join(','),
+      input.style, input.backgroundImage, scale, input.layers.length,
+    ];
     for (const rl of input.layers) {
       k.push(rl.layer, rl.built, rl.baseHeightMm, rl.elevationMm);
       for (let i = 0; i < 9; i++) k.push(rl.layerMatrix[i]);
@@ -633,14 +968,25 @@ export class Renderer {
       .f('u_cutRough', clamp(cut.roughness, 0, 1));
   }
 
-  private drawScene(input: RenderInput, reg: Region, f: Frame): void {
+  /**
+   * [A3] The SCENE of one frame / tile into f.acc (colour + height): table or surround, card, layers. No capture:
+   * the capture passes read acc (runCapture), so a capture-only edit re-runs only them. Returns what they need.
+   */
+  private drawScene(input: RenderInput, reg: Region, f: Frame): SceneInfo {
     const kit = this.kit;
     const gl = kit.gl;
     const { project, style } = input;
     const W = project.canvas.widthPx;
     const H = project.canvas.heightPx;
     const pxPerMm = project.canvas.dpi / 25.4;
-    const showTable = project.finish.showSurface;
+    this.stats.sceneRenders++;
+    const surround = layoutOf(project).surround;
+    const showTable = surround === 'table';
+    // the card lies on something (table, scanner bed): its cut edge shows and trims the pieces
+    const onSurface = surround !== 'none';
+    // [A4] what the capture asks of the lights (scanner / copier lamp, photographer, flash)
+    const role = lightRoleOf(project);
+    const scanner = renderedCapture(project).mode === 'scanner';
     const cw = reg.cx1 - reg.cx0;
     const ch = reg.cy1 - reg.cy0;
     const view: Mat3 = mat3Mul(mat3Mul(mat3Translate(-1, -1), mat3Scale(2 / cw, 2 / ch)), mat3Translate(-reg.cx0, -reg.cy0));
@@ -648,6 +994,7 @@ export class Renderer {
     const bgp = project.background;
     const cardPaper = getPaperType(bgp.paper.type);
     const cardThick = bgp.paper.thicknessMm ?? cardPaper.thicknessMm;
+    const maxH = sceneMaxH(input, cardThick);
     // the light rig (classic projects: the exact 1-light equivalent of the old lamp)
     let light = computeLight(project, { cardThickMm: cardThick });
     // the room around the card (a rig in a baked room): its lights are painted into the map, its SH is
@@ -658,8 +1005,7 @@ export class Renderer {
     const roomDef = !r0.classic && r0.envId !== 'plain' ? project.lighting.rig : undefined;
     if (roomDef) {
       const C = [W / 2 / pxPerMm, H / 2 / pxPerMm, cardThick];
-      const scan = project.finish.mode === 'scan';
-      this.env.update(r0.envId, lampsFromRig(r0, C), r0.envYawRad, scan ? 0 : roomDef.fairyLights, roomDef.fairyPalette, project.finish.mode === 'photo' && roomDef.photographer);
+      this.env.update(r0.envId, lampsFromRig(r0, C), r0.envYawRad, role.lamp ? 0 : roomDef.fairyLights, roomDef.fairyPalette, role.photographer && roomDef.photographer);
       const cardC = hexToRgb(bgp.paper.tint ?? cardPaper.baseColor);
       const cardBase = input.backgroundImage ? cardC : hexToRgb(bgp.color);
       const floor = cardFloor(r0, cardBase.map((v) => Math.pow(v, 2.2)));
@@ -684,7 +1030,10 @@ export class Renderer {
     gl.colorMask(true, true, true, true);
     f.acc.bindDrawBuffers([true, true]);
     const bgc = hexToRgb(bgp.color);
-    gl.clearBufferfv(gl.COLOR, 0, [bgc[0], bgc[1], bgc[2], 1]);
+    // the scanner bed around the card (until the lid is lit, A4): the closed lid's white or the dark open void
+    // [A5] 'black' (an instant print / whole frame without the table): the card against a dark room, far behind it
+    const sc = surround === 'scanner-lid' ? SCANNER_LID : surround === 'scanner-void' || surround === 'black' ? SCANNER_VOID : bgc;
+    gl.clearBufferfv(gl.COLOR, 0, [sc[0], sc[1], sc[2], 1]);
     // height: the table is 0, the card its thickness (a clear: every program here has ONE output,
     // see shaders/piece.ts HEIGHT_FS)
     const cardBox = [
@@ -693,8 +1042,11 @@ export class Renderer {
       clamp(Math.ceil((W - reg.cx0) * scale), 0, reg.w),
       clamp(Math.ceil((H - reg.cy0) * scale), 0, reg.h),
     ];
-    gl.clearBufferfv(gl.COLOR, 1, [showTable ? 0 : cardThick, 0, 0, 1]);
-    if (showTable && cardBox[2] > cardBox[0] && cardBox[3] > cardBox[1]) {
+    // (the closed lid presses on the glass: as high as the highest paper, sharp; the open void is far away)
+    const surroundH = surround === 'scanner-lid' ? maxH : surround === 'scanner-void' || surround === 'black' ? -SCANNER_VOID_MM : showTable ? 0 : cardThick;
+    const fullCard = surroundH !== cardThick;
+    gl.clearBufferfv(gl.COLOR, 1, [surroundH, 0, 0, 1]);
+    if (fullCard && cardBox[2] > cardBox[0] && cardBox[3] > cardBox[1]) {
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(cardBox[0], cardBox[1], cardBox[2] - cardBox[0], cardBox[3] - cardBox[1]);
       gl.clearBufferfv(gl.COLOR, 1, [cardThick, 0, 0, 1]);
@@ -737,8 +1089,8 @@ export class Renderer {
         const dh = img.h * s;
         imgMap = [(W - dw) / 2, (H - dh) / 2, 1 / dw, 1 / dh];
       }
-      const edge = showTable ? bgp.edge : 'clean';
-      this.clip = [W, H, showTable ? 1 : 0, TOOL_ID[edge] ?? 8];
+      const edge = onSurface ? bgp.edge : 'clean';
+      this.clip = [W, H, onSurface ? 1 : 0, TOOL_ID[edge] ?? 8];
       const dummy = this.cache.dummyTex();
       cp.use()
         .tex('u_noise', this.noise)
@@ -794,7 +1146,7 @@ export class Renderer {
         sheetKey: project.id,
         pieceKey: `${project.id}:card`,
         sizeMm: [W / pxPerMm, H / pxPerMm],
-        scan: project.finish.mode === 'scan',
+        scan: scanner,
       });
       setImperfections(cp, cardImp, scratchGlint(cardImp, [1, 0, 0, 1], light.dir));
       kit.drawQuad();
@@ -832,7 +1184,7 @@ export class Renderer {
     // glue never ends up on the table: scissor glue passes to the card when the table is shown
     {
       const [sx0, sy0, sx1, sy1] = cardBox;
-      this.cardScissor = showTable
+      this.cardScissor = onSurface
         ? () => {
             gl.enable(gl.SCISSOR_TEST);
             gl.scissor(sx0, sy0, Math.max(0, sx1 - sx0), Math.max(0, sy1 - sy0));
@@ -863,34 +1215,175 @@ export class Renderer {
       }
     }
 
-    // ---- finish
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return {
+      maxH,
+      cardH: cardThick,
+      lampFalloff: rig.lampFalloff,
+      finishWbS: [...rig.finishWbS],
+      lightDir: [light.dir[0], light.dir[1], light.dir[2]],
+      sceneWhite: [...rig.sceneWhite],
+      mWhite: [...rig.mWhite],
+      classic: rig.classic,
+    };
+  }
+
+  /**
+   * [A3] The capture passes of one frame / tile: f.acc -> f.out with the project's rendered capture. `glow`:
+   * 'own' (viewport: the frame's own pyramid), a prepass (exports) or null (no glare).
+   */
+  private runCapture(input: RenderInput, reg: Region, f: Frame, info: SceneInfo, glow: GlowSource, u = this.uniformsFor(input, reg, info)): void {
+    const project = input.project;
+    if (Renderer.debugFlags.captureMask) {
+      this.captureMask(reg, f, info);
+      return;
+    }
+    this.optical().run(
+      { acc: f.acc, w: reg.w, h: reg.h, tileX: reg.tileX, tileY: reg.tileY, fullW: reg.fullW, fullH: reg.fullH, seed: captureSeed(project, renderedCapture(project)) },
+      f.out,
+      u,
+      glow,
+    );
+    this.stats.capturePasses++;
+    this.stats.captureDraws += this.optical().lastDraws;
+  }
+
+  /** The capture parameter vector of a frame (pure; its key decides whether the capture passes re-run). */
+  private uniformsFor(input: RenderInput, reg: Region, info: SceneInfo) {
+    const project = input.project;
+    const frameW = reg.fullW;
+    const layout = layoutOf(project);
+    const c = renderedCapture(project);
+    return captureUniforms(c, {
+      ...info, scale: reg.scale, pxPerMm: project.canvas.dpi / 25.4, frameW,
+      frameRect: layout.frameRect, imageRect: layout.imageRect, seed: captureSeed(project, c), legacy: legacyLook(project.finish),
+    });
+  }
+
+  private optical(): OpticalCapture {
+    if (!this.opticalStage) this.opticalStage = new OpticalCapture(this.kit, (n) => (IDLE_PROG[n] ? this.idleProg(n) : this.prog(n)), () => this.cache.dummyTex(), this.floatTargets);
+    return this.opticalStage;
+  }
+
+  private native(): NativeCapture {
+    if (!this.nativeStage) this.nativeStage = new NativeCapture(this.kit, (n) => this.idleProg(n), this.floatTargets);
+    return this.nativeStage;
+  }
+
+  /** [A8] Frees the native stage and its band frame (an optical capture is drawn: VRAM gate G6). */
+  private freeNative(): void {
+    if (this.nativeBand) this.disposeFrame(this.nativeBand);
+    this.nativeBand = null;
+    this.nativeStage?.dispose();
+    this.nativeStage = null;
+    this.nativeInfo = null;
+  }
+
+  /** [A8] VRAM (bytes) held by the native stage: its targets and its band frame (harness / gate G6). */
+  nativeBytes(): number {
+    const b = this.nativeBand ? this.nativeBand.w * this.nativeBand.h * (this.floatTargets ? 28 : 16) : 0;
+    return b + (this.nativeStage?.bytes() ?? 0);
+  }
+
+  /**
+   * [A8] The native image of the current capture: the scene over raster.rect at native x supersample (in bands,
+   * apron = the scene's reach), 'downsample', then 'sensor' + JPEG ('develop'). Each part re-runs only when its key
+   * changes; a new scene is a 1x draft in the viewport until the settle hook asks for the full supersample (exports:
+   * always full). Returns what ran.
+   */
+  private nativeImage(input: RenderInput, raster: RasterSpec, exporting: boolean): { scene: boolean; develop: boolean } {
+    const ns = this.native();
+    const project = input.project;
+    const rc = renderedCapture(project);
+    const nk = [...this.sceneKey(input, 0), raster.nativeW, raster.nativeH, raster.rect.join(',')];
+    const sceneChanged = !this.nativeInfo || !ns.sceneKey || !sameKey(nk, ns.sceneKey);
+    if (sceneChanged && !exporting) this.nativeWantFull = false;
+    const keepFull = !sceneChanged && ns.sceneSs === raster.supersample;
+    const ss = exporting || this.nativeWantFull || keepFull ? raster.supersample : 1;
+    let scene = false;
+    if (sceneChanged || ns.sceneSs !== ss) {
+      this.nativeInfo = this.nativeScene(input, raster, ss);
+      ns.sceneKey = nk;
+      ns.sceneSs = ss;
+      ns.devKey = null;
+      scene = true;
+    }
+    if (!exporting && ns.sceneSs < raster.supersample) this.settlePending = true;
+    const du = digicamUniforms(rc, this.nativeInfo!);
+    const dk = `${digicamKey(du)}|${captureSeed(project, rc)}`;
+    let develop = false;
+    if (ns.devKey !== dk) {
+      ns.develop(du, captureSeed(project, rc));
+      ns.devKey = dk;
+      this.nativeVersion++;
+      this.stats.captureDraws += ns.lastDraws;
+      develop = true;
+    }
+    return { scene, develop };
+  }
+
+  /** [A8] Draws the scene band by band at native x ss and downsamples each band into the native linear image. */
+  private nativeScene(input: RenderInput, raster: RasterSpec, ss: number): SceneInfo {
+    const ns = this.native();
+    const nW = raster.nativeW;
+    const nH = raster.nativeH;
+    ns.ensure(nW, nH);
+    ns.lastDraws = 0;
+    const pxPerMm = input.project.canvas.dpi / 25.4;
+    const scaleX = ss / raster.pixelW;
+    const scaleY = ss / raster.pixelH;
+    const bands = nativeBands(nW, nH, ss, Math.ceil(SCENE_REACH_MM * pxPerMm * scaleX) + 8);
+    const sw = nW * ss;
+    const fh = Math.max(...bands.map((b) => b.sceneH));
+    if (!this.nativeBand || this.nativeBand.w !== sw || this.nativeBand.h !== fh) {
+      if (this.nativeBand) this.disposeFrame(this.nativeBand);
+      this.nativeBand = this.makeFrame(sw, fh);
+    }
+    const F = this.nativeBand;
+    const r = raster.rect;
+    let info: SceneInfo | null = null;
+    for (const b of bands) {
+      const y0 = b.r0 * ss - b.apron;
+      const cy0 = r[1] + y0 / scaleY;
+      const reg: Region = { cx0: r[0], cy0, cx1: r[0] + sw / scaleX, cy1: cy0 + fh / scaleY, w: sw, h: fh, scale: scaleX, tileX: 0, tileY: y0, fullW: sw, fullH: nH * ss };
+      const bi = this.drawScene(input, reg, F);
+      info ??= bi;
+      ns.downsample(F.acc, b, ss);
+    }
+    return info!;
+  }
+
+  /** [A7] The marks of the current capture (canvas px) and their key. */
+  private marksFor(input: RenderInput): { data: Float32Array; key: string } {
+    const p = input.project;
+    const rc = renderedCapture(p);
+    const fr = layoutOf(p).frameRect;
+    const pxPerMm = p.canvas.dpi / 25.4;
+    const seed = captureSeed(p, rc);
+    const key = marksKey(rc, fr, pxPerMm, seed);
+    if (this.marksCache && this.marksCache.key === key) return this.marksCache;
+    this.marksCache = { key, data: captureMarks(rc, fr, pxPerMm, seed) };
+    return this.marksCache;
+  }
+  private marksCache: { key: string; data: Float32Array } | null = null;
+
+  /** Gate P only (harness `capmask=1`): the highlight / scanner-depth / lens-corner masks (CAPTURE_MASK_FS). */
+  private captureMask(reg: Region, f: Frame, info: SceneInfo): void {
+    const gl = this.kit.gl;
     f.out.bind();
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-    const fp = this.prog('render-finish');
-    const mode = project.finish.mode === 'photo' ? 2 : project.finish.mode === 'scan' ? 1 : 0;
-    const wb = rig.finishWb;
-    let maxH = cardThick;
-    for (const rl of input.layers) if (rl.built) for (const p of rl.built.pieces) maxH = Math.max(maxH, cardThick + rl.baseHeightMm + rl.elevationMm + p.elevationMm + p.paper.thicknessMm);
-    fp.use()
-      .tex('u_src', f.acc.textures[0])
+    this.kit
+      .program('render-capture-mask', FULLSCREEN_VS, CAPTURE_MASK_FS)
+      .use()
+      .tex('u_acc', f.acc.textures[0])
       .tex('u_height', f.acc.textures[1])
-      .i('u_mode', mode)
-      .f('u_vignette', clamp(project.finish.vignette, 0, 1))
-      .f('u_grain', clamp(project.finish.grain, 0, 1))
-      .f('u_scale', scale)
-      .f('u_targetSize', reg.w, reg.h)
       .f('u_tileOrigin', reg.tileX, reg.tileY)
       .f('u_fullSize', reg.fullW, reg.fullH)
-      .f('u_lampDir', light.dir[0], light.dir[1])
-      .f('u_wb', wb[0], wb[1], wb[2])
-      .f('u_wbS', rig.finishWbS[0], rig.finishWbS[1], rig.finishWbS[2])
-      .f('u_lampFalloff', rig.lampFalloff)
-      .f('u_maxH', maxH)
-      .f('u_pxPerMm', pxPerMm)
-      .f('u_seed', Math.floor(hash01(project.id, 'grain') * 65535));
-    kit.drawQuad();
+      .f('u_imgRect', 0, 0, reg.fullW, reg.fullH)
+      .f('u_coc2', info.maxH, info.maxH, 0, 1);
+    this.kit.drawQuad();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -900,7 +1393,7 @@ export class Renderer {
    */
   private pieceImperf(project: Project, rl: RenderLayer, piece: BuiltPiece, print: Exclude<PrintModeId, 'auto'>, mmPerTex: number): ImperfUniforms {
     const handling = project.finish.handling ?? 0;
-    const scan = project.finish.mode === 'scan';
+    const scan = renderedCapture(project).mode === 'scanner';
     const key = `${handling}|${scan}|${print}|${mmPerTex.toFixed(5)}|${rl.layer.id}`;
     const hit = this.impCache.get(piece);
     if (hit && hit.k === key) return hit.u;
@@ -938,6 +1431,7 @@ export class Renderer {
   ): void {
     const kit = this.kit;
     const gl = kit.gl;
+    this.stats.pieceDraws++;
     const { project, style } = ctx;
     const pxPerMm = ctx.pxPerMm;
     // shadow coverage border: wide enough for the penumbra of a piece ~40 mm above what it shades
@@ -1214,6 +1708,13 @@ function marginUniform(
 ): [number, number, number, number] {
   const m = marginFillRgb(fill, paperColor, paper);
   return m ? [m[0], m[1], m[2], 1] : [0, 0, 0, 0];
+}
+
+/** [A7] Canvas px -> target px of a rendered region (the marks pass's u_map). */
+function marksMap(reg: Region): [number, number, number, number] {
+  const sx = reg.w / (reg.cx1 - reg.cx0);
+  const sy = reg.h / (reg.cy1 - reg.cy0);
+  return [sx, sy, -reg.cx0 * sx, -reg.cy0 * sy];
 }
 
 function sameKey(a: unknown[], b: unknown[]): boolean {

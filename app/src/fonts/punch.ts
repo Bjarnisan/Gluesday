@@ -5,12 +5,14 @@
  * height: ~1 mm dots at 6.5 mm caps, a standard 6 mm punch at ~40 mm). Dots are placed by hand,
  * so each sits a little off its grid point.
  *
- * Dots below ~1.3 mm are each their own piece (the cut tools drop tiny islands of a multi-dot
- * piece and bridge narrow gaps); bigger dots share pieces only when far apart, so neighbouring
- * dots never weld into bead chains.
+ * Dots share pieces (a few per letter instead of ~13), but only dots far apart, so neighbouring
+ * dots never weld into bead chains (the cut tools bridge narrow gaps). An exact outline keeps its
+ * small islands through the cut (cut/region.ts), so precise tools take dots from ~0.7 mm in one
+ * piece; smaller dots, and torn or burned dots below ~2.5 mm, are each their own piece
+ * (punchGroupMinMm).
  */
 import type { PieceSource, Ring } from '../build/types';
-import type { Vec2 } from '../model/types';
+import type { CutToolId, Vec2 } from '../model/types';
 import { hashSeed, Rng } from '../util/random';
 import { type GlyphBox, type PlacedGlyph, paperThicknessMm, pieceFromRings, pieceLook, smallPieceGlue } from './common';
 import { applyMat, circleRing } from './geom';
@@ -211,6 +213,18 @@ function groupDots(centres: Vec2[], r: number, minGap: number): Vec2[][] {
   return groups;
 }
 
+/**
+ * Smallest dot diameter (mm) that shares a piece with other dots; smaller dots are each their own
+ * piece. Measured by cutting "MERRY XMAS" in every tool at skill 0.1-1 (dot centres inside the cut,
+ * grouped vs one piece per dot): precise tools keep every grouped dot from ~0.7 mm (at 0.6-0.66 mm
+ * a few dots of a multi-dot piece fall under the region's 0.25 mm speck filter); a tear or a burn
+ * wanders by about a small dot's size and loses extra dots of a multi-dot piece up to ~1.8 mm dots
+ * (equal from ~3 mm).
+ */
+export function punchGroupMinMm(tool: CutToolId): number {
+  return tool === 'torn' || tool === 'burned' ? 2.5 : 0.7;
+}
+
 function dotRing(c: Vec2, rPx: number): Ring {
   return circleRing(c[0], c[1], rPx, Math.max(12, Math.min(72, Math.ceil(Math.sqrt(rPx) * 7))));
 }
@@ -255,7 +269,7 @@ export function makePunchFont(): FontImpl {
           if (!byColor.has(col)) byColor.set(col, []);
           byColor.get(col)!.push(c);
         }
-        const single = diaMm < 1.3;
+        const single = diaMm < punchGroupMinMm(look.cut.tool);
         const minGap = Math.max(0.8 * env.pxPerMm, 1.4 * rPx);
         const laid: Vec2[] = [];
         let ci = 0;

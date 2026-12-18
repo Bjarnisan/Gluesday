@@ -3,7 +3,7 @@
  * sheet-to-sheet colour, the card as the colour reference, kids-only trace lines.
  */
 import { describe, expect, it } from 'vitest';
-import { IMPERF_OFF, imperfections, type ImperfInput } from '../imperfections';
+import { DEFAULT_HANDLING, IMPERF_OFF, imperfections, type ImperfInput } from '../imperfections';
 import { getPaperType } from '../../model/papers';
 import type { PaperParams, PaperTypeId } from '../../model/types';
 
@@ -122,5 +122,23 @@ describe('imperfections', () => {
       for (let i = 0; i < 3; i++) expect(scan.bow[i]).toBeCloseTo(free.bow[i] * 0.3, 12);
     }
     expect(bends).toBeGreaterThan(20);
+  });
+
+  it('rubbed patches: nothing to see on a handled card (0.35), clear on a well-loved one (critic L11)', () => {
+    // the shader's rub strength: smoothstep(0.05, 0.5, scuff amount) (PIECE_FS, handling marks); at the
+    // factory default the old linear amount gave brown foxing-like spots of +8 % luma on the navy card
+    const strength = (a: number) => {
+      const t = Math.min(1, Math.max(0, (a - 0.05) / 0.45));
+      return t * t * (3 - 2 * t);
+    };
+    for (const paper of ['construction', 'cardstock', 'kraft', 'parchment'] as PaperTypeId[])
+      for (const kind of ['card', 'shape'] as const)
+        for (const skill of [0, 0.5, 1]) {
+          const u = imperfections(input({ kind, skill, handling: DEFAULT_HANDLING }, paper));
+          expect(strength(u.imp2[0]), `${paper} ${kind} ${skill}`).toBeLessThan(0.08);
+        }
+    expect(strength(imperfections(input({ kind: 'card', skill: 0.5, handling: 1 }, 'construction')).imp2[0])).toBeGreaterThan(0.5);
+    // printed paper has no rubbed patches at all
+    expect(imperfections(input({ handling: 1, print: 'photo' })).imp2[0]).toBe(0);
   });
 });

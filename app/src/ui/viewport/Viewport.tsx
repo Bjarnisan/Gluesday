@@ -21,7 +21,7 @@ import { importPhotos } from '../../project/io';
 import { openCuttingMat } from '../ai/actions';
 import { Overlay, selectionFrame, type Preview } from './Overlay';
 import { hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
-import { registerViewportElement, zoomBy, zoomToFit } from './viewActions';
+import { fitKey, registerViewportElement, zoomBy, zoomToFit } from './viewActions';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
 import { ViewControls } from './ViewControls';
@@ -156,7 +156,7 @@ export function Viewport() {
     }
     if (params.get('demo') === '1' && !demoLoaded) {
       demoLoaded = true;
-      void loadDemoProject(params.get('style') ?? undefined);
+      void loadDemoProject(params.get('style') ?? undefined, { fixedIds: params.get('ids') === 'fixed' });
     }
     return () => {
       ro.disconnect();
@@ -173,11 +173,12 @@ export function Viewport() {
   const themeId = useStore((s) => s.ui.theme);
   useEffect(() => engine.setView({ desk: viewportDesk(themeId) }), [themeId]);
 
-  // Fit the card when a project is loaded / created or the card size changes.
-  const { widthPx, heightPx } = project.canvas;
+  // Fit the card when a project is loaded / created or the card size changes, and (UI-L6) the print when the
+  // capture starts or stops presenting one (instant photo, its frame format)
+  const fitOn = useStore((s) => fitKey(s.project));
   useEffect(() => {
     zoomToFit();
-  }, [project.id, widthPx, heightPx]);
+  }, [project.id, fitOn]);
 
   // ---- wheel zoom (native, non-passive so the page never zooms) ---------------------------
   useEffect(() => {

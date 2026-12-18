@@ -4,11 +4,13 @@
  *                   tree + corgi photo), an ornament, a star, a snowflake and lettering in the
  *                   style's own font and palette. Placement jitter / elevation come from the style.
  * Params: styles=<id,id> (subset), text=NOEL, scale, cols.
+ *   capture=legacy  every card gets its style's legacy finish (mode / vignette / grain / table as
+ *                   before capture modes) and NO capture block: the capture-less parity set (gate P).
  *   node scripts/shot.mjs "scene=style-gallery&scale=0.22&cols=5" out.png
  */
 import type { SceneFn } from '../main';
 import { createImageLayer, createProject, createShapeLayer, createTextLayer } from '../../model/factory';
-import { STYLES } from '../../model/styles';
+import { STYLES, legacyStyleFinish } from '../../model/styles';
 import { ornamentPhoto, samplePhoto, treePhoto } from '../testImages';
 import { maskToPngBlob, putAsset } from '../../assets/assetStore';
 import type { AssetMeta, Layer, Project } from '../../model/types';
@@ -44,10 +46,17 @@ function settle(l: Layer, i: number, jitter: number, baseRot = 0): void {
   l.transform = { ...l.transform, rotation: baseRot + rot };
 }
 
-async function styledCard(styleId: string, text: string): Promise<Project> {
+async function styledCard(styleId: string, text: string, legacyFinish: boolean): Promise<Project> {
   const p = createProject({ styleId, name: `Style ${styleId}` });
   p.id = `scene_style_${styleId}`;
   const style = STYLES.find((s) => s.id === styleId)!;
+  // the style's finish as it was before capture modes, without a capture block (gate P): the new card's paper look,
+  // the frozen legacy camera (LEGACY_STYLE_FINISH), no capture
+  if (legacyFinish) {
+    const { capture: _newCapture, ...rest } = p.finish;
+    void _newCapture;
+    p.finish = { ...rest, ...legacyStyleFinish(styleId) };
+  }
   const W = p.canvas.widthPx;
   const H = p.canvas.heightPx;
   const pal = style.palette;
@@ -103,10 +112,11 @@ export const scenes: Record<string, SceneFn> = {
   async 'style-gallery'(params) {
     const want = params.get('styles')?.split(',').filter(Boolean);
     const text = params.get('text') ?? 'NOEL';
+    const legacy = params.get('capture') === 'legacy';
     const out: { label: string; project: Project }[] = [];
     for (const s of STYLES) {
       if (want && !want.includes(s.id)) continue;
-      out.push({ label: `${s.name} (${s.id}) · ${s.fontId}`, project: await styledCard(s.id, text) });
+      out.push({ label: `${s.name} (${s.id}) · ${s.fontId}`, project: await styledCard(s.id, text, legacy) });
     }
     return out;
   },

@@ -15,12 +15,26 @@ import { canvasFromPreset } from './units';
 import { getStyle } from './styles';
 import { LEGACY_STYLE_LIGHTING } from './sceneData';
 import { restyleScene, type SceneState } from './scene';
+import { finishFor } from './capture';
+import { styleCapture } from './captureStyles';
 import { newId, randomSeed } from '../util/random';
 
 /** Classic single lamp, deliberately WITHOUT a rig (a style's lighting may bring one). */
 export const DEFAULT_LIGHTING: Lighting = { azimuthDeg: 120, elevationDeg: 50, intensity: 1, ambient: 0.4, warmth: 0.1, softness: 0.6 };
-/** paperTexture 1 = calibrated on real paper; handling 0.35 = light handling marks (old files load with 0, see project/zip.ts). */
+/**
+ * paperTexture 1 = calibrated on real paper; handling 0.35 = light handling marks (old files load with 0, see project/zip.ts).
+ * LEGACY fields only (no capture block): new cards get their style's capture in createProject / styleScene.
+ */
 export const DEFAULT_FINISH: Finish = { mode: 'photo', vignette: 0.25, grain: 0.15, showSurface: false, paperTexture: 1, handling: 0.35 };
+
+/**
+ * A style's finish for a NEW card / the style's scene: the style's table flag and paper look, its capture
+ * (STYLE_CAPTURE, a fresh copy: projects never share it) and that capture's legacy mirror.
+ */
+function styleFinishFor(styleId: string): Finish {
+  const s = getStyle(styleId);
+  return { ...DEFAULT_FINISH, ...s.finish, ...finishFor(structuredClone(styleCapture(s.id))) };
+}
 
 /** project.json `format` id written by Gluesday (files from before the rename say 'xmascard'; both are read). */
 export const PROJECT_FORMAT = 'gluesday' as const;
@@ -50,7 +64,7 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
     background,
     // deep copy: the style's rig must never be shared (immer would freeze the STYLES data)
     lighting: structuredClone({ ...DEFAULT_LIGHTING, ...style.lighting }),
-    finish: { ...DEFAULT_FINISH, ...style.finish },
+    finish: styleFinishFor(style.id),
     layers: [],
     assets: {},
     referenceAssetIds: [],
@@ -96,14 +110,16 @@ export function styleBackground(current: Background, styleId: string): Backgroun
 }
 
 /**
- * A style's own render environment (the Render tab): its lighting with rig, its camera / paper
- * finish and its table. Fresh deep copies.
+ * A style's own render environment (the Render tab): its lighting with rig, its camera (the style's capture,
+ * STYLE_CAPTURE) / paper finish and its table. Fresh deep copies. Compare a camera with the style's through
+ * isCameraFromStyle (model/captureStyles.ts), never through this scene: an untouched OLD card has the style's
+ * legacy camera, not this one.
  */
 export function styleScene(styleId: string): SceneState {
   const s = getStyle(styleId);
   return {
     lighting: structuredClone({ ...DEFAULT_LIGHTING, ...s.lighting }),
-    finish: { ...DEFAULT_FINISH, ...s.finish },
+    finish: styleFinishFor(s.id),
     surface: s.background.surface ?? 'wood',
   };
 }
@@ -122,7 +138,7 @@ export function projectScene(p: Pick<Project, 'lighting' | 'finish' | 'backgroun
 export function applyStyle(p: Project, styleId: string): Project {
   const style = getStyle(styleId);
   const background = styleBackground(p.background, style.id);
-  const scene = restyleScene(projectScene(p), styleScene(p.styleId), styleScene(style.id), LEGACY_STYLE_LIGHTING[p.styleId]);
+  const scene = restyleScene(projectScene(p), styleScene(p.styleId), styleScene(style.id), LEGACY_STYLE_LIGHTING[p.styleId], p.styleId);
   return {
     ...p,
     styleId: style.id,

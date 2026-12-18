@@ -18,7 +18,7 @@ import type { EnvironmentId, FairyPalette, LightKind } from '../model/types';
 import type { EnvAmbient, RigGpu } from './contracts';
 import type { GLKit, Program, RenderTarget } from './glkit';
 import { LIGHT_KIND_ORDER } from '../model/sceneData';
-import { kelvinRgb } from './light';
+import { FLASH_KIND_INDEX, kelvinRgb } from './light';
 import { hexToRgb } from './util';
 import { ENV_AUTHOR_KEY_AZ, environmentDef, type EnvDots, type EnvElement, type EnvironmentDef, type Rad } from './environmentDefs';
 
@@ -214,7 +214,8 @@ export interface EnvLamp {
   /** Rect highlight (window / fire kinds) and its aspect w/h. */
   rect: boolean;
   aspect: number;
-  kind: LightKind;
+  /** 'flash': a capture's on-camera flash (light.ts FLASH_KIND_INDEX): painted as a disc, never linked to a room element. */
+  kind: LightKind | 'flash';
 }
 
 /** The rig's lights as seen from the card centre (canvas mm, z = card top). */
@@ -232,7 +233,7 @@ export function lampsFromRig(rig: RigGpu, centre: readonly number[]): EnvLamp[] 
       glowK: s[1],
       rect: s[2] > 0.5,
       aspect: s[3] || 1,
-      kind: LIGHT_KIND_ORDER[Math.round(e[3])] ?? 'lamp',
+      kind: Math.round(e[3]) === FLASH_KIND_INDEX ? 'flash' : LIGHT_KIND_ORDER[Math.round(e[3])] ?? 'lamp',
     });
   }
   return out;
@@ -380,7 +381,7 @@ export function packBake(def: EnvironmentDef, inp: BakeInput): BakeUniforms {
     if (nEl >= MAX_EL) return;
     if (e.link) {
       if (inp.forSH) return;
-      const li = lamps.findIndex((l, i) => !used.has(i) && e.link!.includes(l.kind));
+      const li = lamps.findIndex((l, i) => !used.has(i) && l.kind !== 'flash' && e.link!.includes(l.kind));
       links.push({ element: ei, lamp: li });
       if (li < 0) return;
       used.add(li);

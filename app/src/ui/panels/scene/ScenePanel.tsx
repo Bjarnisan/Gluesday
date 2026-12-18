@@ -1,14 +1,15 @@
 /**
  * Render tab ("Render environment"): where the card is photographed. Sections: Presets, Lights
- * (LightPad + light list + editor + evenness), Room, Mood, Camera (capture mode, vignette, grain,
- * table, photographer) and Paper (texture, handling marks). Every section shows when it differs
- * from the style's scene and can go back to it; "Style's scene" resets everything.
+ * (LightPad + light list + editor + evenness), Room (incl. the photographer for hand-held captures), Mood (incl.
+ * the ONE white-balance control), Camera (the capture: look gallery, its controls, table; CaptureGallery /
+ * CaptureControls, laid out by captureUi) and Paper (texture, handling marks). Every section shows
+ * when it differs from the style's scene and can go back to it; "Style's scene" resets everything.
  * Edits go through sceneOps (undo steps / coalescing there). Old cards (no rig) show the values of
  * their classic lamp (resolveRig); the first edit creates the rig in that same undo step.
  */
-import { useMemo, useState } from 'react';
-import type { FairyPalette, Finish, LightKind, SurfaceKind } from '../../../model/types';
-import { useStore } from '../../../state/store';
+import { useEffect, useMemo, useState } from 'react';
+import type { FairyPalette, LightKind } from '../../../model/types';
+import { endCoalesce, useStore } from '../../../state/store';
 import { engine } from '../../../engine/Engine';
 import { styleScene } from '../../../model/factory';
 import { getStyle } from '../../../model/styles';
@@ -17,31 +18,37 @@ import {
   SCENE_PRESETS,
   SCENE_SECTIONS,
   cardUnevenness,
+  changedSections,
   presetStatus,
   resolveRig,
   sceneLights,
-  sectionEquals,
   unevennessWord,
   wrap360,
   type SceneLightView,
   type SceneSection,
   type SceneState,
 } from '../../../model/scene';
+import { captureLighting, deviceWhiteBalanceAvailable, renderableCapture, resolveCapture, whiteBalanceChoice, type CaptureFeature, type WhiteBalanceChoice } from '../../../model/capture';
 import { Button, ChoiceChips, IconButton, Select, Slider, StickyNote, Toggle, type IconName } from '../../kit';
 import { NumField, OvrLabel, Section } from '../controls';
 import { KelvinSlider, kelvinCss, kelvinText } from './KelvinSlider';
 import { LightPad, directionWord, distanceText, lightName } from './LightPad';
 import { SceneSwatch } from './SceneSwatch';
 import { EnvThumb } from './EnvThumb';
+import { CaptureGallery } from './CaptureGallery';
+import { CaptureControls, SegChips } from './CaptureControls';
+import { deviceWhiteBalanceDrawn, useCaptureCaps, type UiCaptureCaps } from './captureCaps';
+import { cameraLayout, type CapturePatch } from './captureUi';
 import {
   addLight,
   applyScenePreset,
   duplicate,
   lightKey,
   makeMainLight,
+  pickCaptureMode,
   remove,
   resetScene,
-  setCamera,
+  setCapture,
   setEvenness,
   setKind,
   setLight,
@@ -49,26 +56,20 @@ import {
   setPaperLook,
   setRoom,
   setShadowFill,
+  setWhiteBalance,
   toggleLight,
   SECTION_NAME,
 } from './sceneOps';
 import './scene.css';
 
-/** Tables the card can lie on (moved here from the Style tab). */
-export const SURFACES: { value: SurfaceKind; label: string }[] = [
-  { value: 'none', label: 'Nothing (just the card)' },
-  { value: 'wood', label: 'Wooden table' },
-  { value: 'cutting-mat', label: 'Green cutting mat' },
-  { value: 'linen', label: 'Linen cloth' },
-  { value: 'kraft-desk', label: 'Kraft paper desk' },
-  { value: 'felt', label: 'Felt' },
-];
+export { SURFACES } from './CaptureControls';
 
-/** Low-resolution live preview while a slider or the pad is dragged (full render on release). */
+/** Low-resolution live preview while a slider or the pad is dragged (full render on release); one undo step per drag. */
 function startInteractive() {
   engine.setInteracting(true);
   const off = () => {
     engine.setInteracting(false);
+    endCoalesce();
     window.removeEventListener('pointerup', off);
     window.removeEventListener('pointercancel', off);
   };
@@ -83,15 +84,38 @@ function sectionTitle(text: string, sec: SceneSection, changed: boolean) {
   return <OvrLabel text={text} overridden={changed} onReset={() => resetScene(sec)} hint={`${text}: changed from the style's scene — click to use the style's again`} />;
 }
 
-/** Banner of the Lights / Room sections in Scan mode (the renderer uses the scanner's own lamp and lid). */
-function ScanNote() {
+/** What lights the card instead of the Lights and Room sections (the capture's lighting replacement), or null. */
+interface LampInfo {
+  title: string;
+  text: string;
+  button: { label: string; hint: string; patch: CapturePatch; undo: string };
+}
+function lampInfo(c: CaptureSettingsView): LampInfo | null {
+  const r = captureLighting(c).replaceWith;
+  if (!r) return null;
+  const camera = { label: 'Use a camera', hint: 'Photograph the card with a camera instead, so these lights and the room are used', patch: { mode: 'camera' } as CapturePatch, undo: 'Camera: Digital camera' };
+  if (r === 'scanner-lamp' || r === 'copier-lamp') return { title: 'Scanner lamp and lid', text: '(set by the Scanner in the Camera section). Your lights and room are kept for the cameras and Clean.', button: camera };
+  if (r === 'flat') return { title: 'Flat light (90s computer art)', text: '(set in the Camera section). Your lights and room are kept.', button: { label: 'Use my lights', hint: 'Light the computer art with these lights', patch: { retro: { light: 'mine' } }, undo: '90s computer art: My lights' } };
+  if (c.mode === 'render' && c.render.variant !== 'early3d') return { title: 'Studio light (Digital render)', text: '(set in the Camera section). Your lights and room are kept.', button: { label: 'Use my lights', hint: 'Light the render with these lights', patch: { render: { light: 'mine' } }, undo: 'Digital render: My lights' } };
+  return { title: 'Studio light (Digital render)', text: '(set in the Camera section). Your lights and room are kept for the cameras.', button: camera };
+}
+type CaptureSettingsView = ReturnType<typeof resolveCapture>;
+
+/**
+ * Banner of the Lights / Room sections while the capture brings its own light (the scanner's lamp and lid; in later
+ * phases the studio light of Digital render and the flat light of 90s computer art).
+ */
+function LampNote(props: { info: LampInfo; shipped: ReadonlySet<CaptureFeature> }) {
+  const { info } = props;
+  // "Use a camera" picks the camera like its gallery tile (a shipped camera type)
+  const go = () => (info.button.patch.mode === 'camera' ? pickCaptureMode('camera', props.shipped) : setCapture(info.button.patch, info.button.undo));
   return (
     <StickyNote className="sc-scan-note" seed="scan-note">
       <span>
-        <b>Scanner lamp and lid</b> (set by the Scan camera). Your lights and room are kept for Photo and Digital.
+        <b>{info.title}</b> {info.text}
       </span>
-      <Button size="sm" onClick={() => setCamera({ mode: 'photo' }, 'Camera: Photo')} title="Photograph the card instead of scanning it, so these lights and the room are used">
-        Use Photo
+      <Button size="sm" onClick={go} title={info.button.hint}>
+        {info.button.label}
       </Button>
     </StickyNote>
   );
@@ -99,8 +123,9 @@ function ScanNote() {
 
 // ------------------------------------------------------------------------------------------ presets
 
-function PresetsSection(props: { scene: SceneState; def: SceneState }) {
+function PresetsSection(props: { scene: SceneState; def: SceneState; shipped: ReadonlySet<CaptureFeature> }) {
   const status = presetStatus(props.scene, props.def);
+  const scanning = resolveCapture(props.scene.finish).mode === 'scanner';
   const classic = !props.scene.lighting.rig;
   return (
     <Section title="Presets" id="scene-presets" collapsible className="sc-sec">
@@ -123,10 +148,10 @@ function PresetsSection(props: { scene: SceneState; def: SceneState }) {
         })}
       </div>
       {/* presets never change the camera (lead decision 6): the scanner lamp alone is not a scan */}
-      {status.id === 'scanner' && props.scene.finish.mode !== 'scan' && (
+      {status.id === 'scanner' && !scanning && props.shipped.has('scanner') && (
         <p className="pp-desc sc-note">
           This is the scanner&apos;s lamp and lid; the camera still takes a photo.{' '}
-          <Button size="sm" onClick={() => setCamera({ mode: 'scan' }, 'Camera: Scanned')} title="Camera ▸ Scanned: a real flatbed scan (even, slight blur and dust, no vignette)">
+          <Button size="sm" onClick={() => pickCaptureMode('scanner', props.shipped)} title="Camera ▸ Scanner: a real flatbed scan (even light, slight blur and dust, no vignette)">
             Also scan the card
           </Button>
         </p>
@@ -259,12 +284,15 @@ function LightEditor(props: { l: SceneLightView; lights: SceneLightView[] }) {
   );
 }
 
-function LightsSection(props: { scene: SceneState; changed: boolean; sel: string; setSel: (id: string) => void; aspect: number; scanned: boolean; unevenness: number }) {
+function LightsSection(props: { scene: SceneState; changed: boolean; sel: string; setSel: (id: string) => void; aspect: number; lamp: LampInfo | null; shipped: ReadonlySet<CaptureFeature>; flash: boolean; unevenness: number }) {
   const L = props.scene.lighting;
   const lights = sceneLights(L);
   const r = resolveRig(L);
   const l = lights.find((x) => x.id === props.sel) ?? lights[0];
   const full = lights.length >= 1 + MAX_FILLS;
+  const scanned = !!props.lamp;
+  // [RV8] the rig loop holds 4 lights: with all 4 on, the camera flash takes the dimmest extra light's slot
+  const flashTakesSlot = props.flash && lights.filter((x) => x.on).length >= 1 + MAX_FILLS;
   const word = unevennessWord(props.unevenness);
   const far = l.distanceMm >= 1e6;
   const move = (patch: Parameters<typeof setLight>[1], f: string) => setLight(l.id, patch, 'Move light', lightKey(l.id, f));
@@ -278,10 +306,11 @@ function LightsSection(props: { scene: SceneState; changed: boolean; sel: string
       canReset={props.changed}
       resetHint="Use the style's lights again"
     >
-      {props.scanned && <ScanNote />}
-      <fieldset className="sc-fieldset" disabled={props.scanned}>
+      {props.lamp && <LampNote info={props.lamp} shipped={props.shipped} />}
+      {flashTakesSlot && <p className="pp-desc sc-note sc-flash-note">The flash uses one light slot: your dimmest extra light is off while it is on.</p>}
+      <fieldset className="sc-fieldset" disabled={scanned}>
         <div className="sc-light-top">
-          <LightPad lights={lights} selected={l.id} onSelect={props.setSel} aspect={props.aspect} disabled={props.scanned} />
+          <LightPad lights={lights} selected={l.id} onSelect={props.setSel} aspect={props.aspect} disabled={scanned} />
           <div className="sc-pad-side">
             <div className="sc-pad-name">{lightName(l)}</div>
             <div className="sc-pad-role">{l.main ? 'main light, casts the shadows' : 'extra light'}</div>
@@ -312,7 +341,7 @@ function LightsSection(props: { scene: SceneState; changed: boolean; sel: string
           }}
         >
           {lights.map((x) => (
-            <LightRow key={x.id} l={x} selected={x.id === l.id} onSelect={() => props.setSel(x.id)} disabled={props.scanned} />
+            <LightRow key={x.id} l={x} selected={x.id === l.id} onSelect={() => props.setSel(x.id)} disabled={scanned} />
           ))}
         </div>
         <div className="sc-light-actions">
@@ -373,15 +402,17 @@ const PALETTES: { value: FairyPalette; label: string }[] = [
   { value: 'cool', label: 'Cool white' },
 ];
 
-function RoomSection(props: { scene: SceneState; changed: boolean; scanned: boolean }) {
+function RoomSection(props: { scene: SceneState; changed: boolean; lamp: LampInfo | null; shipped: ReadonlySet<CaptureFeature> }) {
   const L = props.scene.lighting;
   const r = resolveRig(L);
   const env = environmentMeta(r.environmentId);
   const follow = r.envRotationDeg === null;
+  const mode = resolveCapture(props.scene.finish).mode;
+  const handheld = mode === 'camera' || mode === 'phone' || mode === 'film';
   return (
     <Section title={sectionTitle('Room', 'room', props.changed)} id="scene-room" collapsible className="sc-sec" onReset={() => resetScene('room')} canReset={props.changed} resetHint="Use the style's room again">
-      {props.scanned && <ScanNote />}
-      <fieldset className="sc-fieldset" disabled={props.scanned}>
+      {props.lamp && <LampNote info={props.lamp} shipped={props.shipped} />}
+      <fieldset className="sc-fieldset" disabled={!!props.lamp}>
         <p className="pp-desc">The room around the card: it tints the shadows and is what foil, glitter and glossy paper reflect.</p>
         <div className="sc-envs" role="radiogroup" aria-label="Room">
           {ENVIRONMENTS.map((e) => (
@@ -401,8 +432,15 @@ function RoomSection(props: { scene: SceneState; changed: boolean; scanned: bool
             <ChoiceChips<FairyPalette> value={r.fairyPalette} columns={3} options={PALETTES} onChange={(v) => setRoom({ fairyPalette: v }, 'Tree light colours')} />
           </>
         )}
-        {props.scene.finish.mode === 'photo' && (
-          <Toggle label="Photographer in the room" checked={r.photographer} hint="The person taking the photo shades the near edge of the card a little and shows in foil and glossy paper (Photo camera)" onChange={(v) => setRoom({ photographer: v }, v ? 'Photographer in' : 'Photographer out')} />
+        {/* (UI-M1) the photographer is part of the room: stored in the rig, set by presets, marked and reset with the
+            Room (lead decisions 6 and 8). Shown only for hand-held captures (camera, phone, film): the others have none. */}
+        {handheld && (
+          <Toggle
+            label="Photographer in the room"
+            checked={r.photographer}
+            hint="The person taking the photo shades the near edge of the card a little and shows in foil and glossy paper"
+            onChange={(v) => setRoom({ photographer: v }, v ? 'Room: Photographer in' : 'Room: Photographer out')}
+          />
         )}
       </fieldset>
     </Section>
@@ -411,8 +449,44 @@ function RoomSection(props: { scene: SceneState; changed: boolean; scanned: bool
 
 // ------------------------------------------------------------------------------------------ mood
 
-function MoodSection(props: { scene: SceneState; changed: boolean }) {
+const WB_OPTIONS: { value: WhiteBalanceChoice; label: string; hint: string }[] = [
+  // (UI-L8) short chip labels (one line in the 322 px panel); the full name leads the tooltip
+  { value: 'mood', label: 'My mood', hint: 'Keep my mood: white paper stays white under any lamp, and the Mood (Christmas warmth) colours the picture' },
+  { value: 'device', label: 'Like the device', hint: 'Like the real device: the camera, film or scanner decides the white, as a real one would: film goes orange under lamps, a phone a little cool' },
+  { value: 'manual', label: 'By hand', hint: 'Set by hand: a fixed white balance in kelvin: warm lamps look warmer, daylight bluer' },
+];
+const CLEAN_NO_DEVICE = 'Clean shows your colours exactly';
+
+/**
+ * [L3][R6] The ONE white-balance control: Keep my mood | Like the real device | Set by hand (+ the Kelvin slider).
+ * Writes both fields in one undo step (setWhiteBalance). Counts toward Mood's changed mark and reset [RV3].
+ */
+function WhiteBalanceControl(props: { scene: SceneState; choice: WhiteBalanceChoice; clean: boolean; deviceDrawn: boolean; storedDevice: boolean }) {
   const r = resolveRig(props.scene.lighting);
+  // "Like the real device" is off in Clean [L3], and before the renderer draws it (today's finish pass)
+  const deviceWhy = props.clean ? `Like the real device: not in Clean. ${CLEAN_NO_DEVICE}` : !props.deviceDrawn ? 'Like the real device: not available in this version yet' : null;
+  return (
+    <div className="sc-wb" id="sc-wb">
+      <div className="pk-field-label sc-wb-label">White balance</div>
+      <SegChips
+        label="White balance"
+        value={props.choice}
+        columns={3}
+        className="sc-wb-chips"
+        options={WB_OPTIONS.map((o) => (o.value === 'device' && deviceWhy ? { ...o, disabled: true, hint: deviceWhy } : o))}
+        onChange={(v) => setWhiteBalance(v as WhiteBalanceChoice)}
+      />
+      {props.clean && props.storedDevice && <p className="pp-desc sc-note">{CLEAN_NO_DEVICE}; the device&apos;s white balance comes back with a camera, film or scanner.</p>}
+      {props.choice === 'manual' && <KelvinSlider label="Camera white balance" kelvin={r.whiteBalanceK} min={WB_K_MIN} onChange={(v) => setMood({ whiteBalanceK: v }, 'White balance: Kelvin', 'scene:mood:wb')} />}
+    </div>
+  );
+}
+
+function MoodSection(props: { scene: SceneState; changed: boolean; deviceDrawn: boolean }) {
+  const r = resolveRig(props.scene.lighting);
+  const cap = resolveCapture(props.scene.finish);
+  const choice = whiteBalanceChoice(cap, props.scene.lighting.rig);
+  const device = choice === 'device';
   // the preset's own mood when it is none of the chips (Fireside +60 %, Daylight +10 %, ...): a chip
   // of its own, so the section never looks unset right after picking a preset (critic light-L8)
   const pre = SCENE_PRESETS.find((p) => p.id === props.scene.lighting.rig?.presetId);
@@ -421,42 +495,55 @@ function MoodSection(props: { scene: SceneState; changed: boolean }) {
   if (pre && preGrade !== undefined && !chips.some((c) => Math.abs(c.grade - preGrade) < 0.02)) chips.push({ label: `${pre.name} mood`, grade: preGrade });
   const chip = chips.find((c) => Math.abs(c.grade - r.grade) < 0.02)?.label ?? '';
   return (
-    <Section title={sectionTitle('Mood', 'mood', props.changed)} id="scene-mood" collapsible className="sc-sec" onReset={() => resetScene('mood')} canReset={props.changed} resetHint="Use the style's mood again">
-      <ChoiceChips<string> value={chip} columns={2} options={chips.map((c) => ({ value: c.label, label: c.label, hint: `Colour grade ${signedPct(c.grade)}` }))} onChange={(v) => {
-        const c = chips.find((x) => x.label === v);
-        if (c) setMood({ grade: c.grade }, `Mood: ${c.label}`);
-      }} />
-      <div className="sc-grad">
-        <Slider label="Warmth" value={r.grade} min={GRADE_MIN} max={GRADE_MAX} step={0.01} ends={['Frosty blue', 'Candle warm']} format={signedPct} valueText={(v) => `${signedPct(v)} warmth`} onChange={(v) => setMood({ grade: v }, 'Warmth', 'scene:mood:grade')} />
-      </div>
-      <Slider label="Exposure" value={r.exposureEv} min={-1} max={1} step={0.05} ends={['Darker', 'Brighter']} format={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} EV`} onChange={(v) => setMood({ exposureEv: v }, 'Exposure', 'scene:mood:ev')} />
-      <Toggle label="Keep white paper white (auto white balance)" checked={r.autoWhiteBalance} hint="Off: the camera keeps a fixed white balance, so warm lamps look warmer and daylight bluer" onChange={(v) => setMood({ autoWhiteBalance: v }, v ? 'Auto white balance' : 'Fixed white balance')} />
-      {!r.autoWhiteBalance && <KelvinSlider label="Camera white balance" kelvin={r.whiteBalanceK} min={WB_K_MIN} onChange={(v) => setMood({ whiteBalanceK: v }, 'White balance', 'scene:mood:wb')} />}
-      {Math.abs(r.grade) > 0.01 && <p className="pp-desc sc-note">{r.grade > 0 ? 'Warm moods shift every colour slightly toward amber.' : 'Frosty moods shift every colour slightly toward blue.'} Pick Neutral to see the exact colours you chose.</p>}
+    <Section title={sectionTitle('Mood', 'mood', props.changed)} id="scene-mood" collapsible className="sc-sec sc-mood" onReset={() => resetScene('mood')} canReset={props.changed} resetHint="Use the style's mood again">
+      {/* [RV4] under "Like the real device" the grade is not applied: Warmth and its chips are off */}
+      <fieldset className="sc-fieldset sc-mood-grade" disabled={device} title={device ? 'The device decides the colour' : undefined}>
+        <ChoiceChips<string> value={chip} columns={2} options={chips.map((c) => ({ value: c.label, label: c.label, hint: `Colour grade ${signedPct(c.grade)}` }))} onChange={(v) => {
+          const c = chips.find((x) => x.label === v);
+          if (c) setMood({ grade: c.grade }, `Mood: ${c.label}`);
+        }} />
+        <div className="sc-grad">
+          <Slider
+            label="Warmth"
+            value={r.grade}
+            min={GRADE_MIN}
+            max={GRADE_MAX}
+            step={0.01}
+            disabled={device}
+            ends={['Frosty blue', 'Candle warm']}
+            format={device ? () => 'by the device' : signedPct}
+            valueText={(v) => (device ? 'The device decides the colour' : `${signedPct(v)} warmth`)}
+            hint={device ? 'The device decides the colour (White balance: Like the real device)' : 'The colour grade of the picture: frosty blue to candle warm'}
+            onChange={(v) => setMood({ grade: v }, 'Warmth', 'scene:mood:grade')}
+          />
+        </div>
+      </fieldset>
+      {device && <p className="pp-desc sc-note sc-device-note">The device decides the colour.</p>}
+      <Slider label="Exposure" value={r.exposureEv} min={-1} max={1} step={0.05} ends={['Darker', 'Brighter']} format={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} EV`} hint="Brighter or darker picture" onChange={(v) => setMood({ exposureEv: v }, 'Exposure', 'scene:mood:ev')} />
+      <WhiteBalanceControl scene={props.scene} choice={choice} clean={!deviceWhiteBalanceAvailable(cap)} deviceDrawn={props.deviceDrawn} storedDevice={cap.whiteBalance === 'device'} />
+      {!device && Math.abs(r.grade) > 0.01 && <p className="pp-desc sc-note">{r.grade > 0 ? 'Warm moods shift every colour slightly toward amber.' : 'Frosty moods shift every colour slightly toward blue.'} Pick Neutral to see the exact colours you chose.</p>}
     </Section>
   );
 }
 
 // ------------------------------------------------------------------------------------------ camera & paper
 
-function CameraSection(props: { scene: SceneState; changed: boolean }) {
-  const F = props.scene.finish;
+/**
+ * The capture (design §10): the look gallery (collapsed: one card with the look, "Change…", New variation and its
+ * notes), the type and framing chips, ≤ 4 primary controls, the table, and More (secondary controls, Photographer).
+ * Only shipped looks, types and controls show (CAPTURE_CAPS via captureCaps.ts).
+ */
+function CameraSection(props: { scene: SceneState; changed: boolean; caps: UiCaptureCaps }) {
+  const [open, setOpen] = useState(false);
+  const f = props.scene.finish;
+  const stored = resolveCapture(f);
+  const wb = whiteBalanceChoice(stored, props.scene.lighting.rig);
+  const { shipped, drawn } = props.caps;
+  const L = useMemo(() => cameraLayout(stored, f, shipped, wb, drawn), [stored, f, shipped, wb, drawn]);
   return (
-    <Section title={sectionTitle('Camera', 'camera', props.changed)} id="scene-camera" collapsible className="sc-sec" onReset={() => resetScene('camera')} canReset={props.changed} resetHint="Use the style's camera and table again">
-      <ChoiceChips<Finish['mode']>
-        value={F.mode}
-        columns={3}
-        options={[
-          { value: 'photo', label: 'Photo', hint: 'A photo of the card in the room: your lights, lens falloff, grain' },
-          { value: 'scan', label: 'Scanned', hint: 'Flatbed scanner: its own even lamp and dark lid, slight blur and dust' },
-          { value: 'clean', label: 'Digital', hint: 'Clean render: your lights, no camera look' },
-        ]}
-        onChange={(v) => setCamera({ mode: v }, `Camera: ${v === 'photo' ? 'Photo' : v === 'scan' ? 'Scanned' : 'Digital'}`)}
-      />
-      <Slider label="Vignette" value={F.vignette} min={0} max={1} step={0.01} format={pct} hint="Darker corners, as from a real lens" onChange={(v) => setCamera({ vignette: v }, 'Vignette', 'scene:camera:vig')} />
-      <Slider label="Grain" value={F.grain} min={0} max={1} step={0.01} format={pct} hint="Film / sensor grain" onChange={(v) => setCamera({ grain: v }, 'Grain', 'scene:camera:grain')} />
-      <Toggle label="Show the table around the card" checked={F.showSurface} onChange={(v) => setCamera({ showSurface: v }, v ? 'Show table' : 'Hide table')} />
-      <Select<SurfaceKind> label="Lying on" value={props.scene.surface} options={SURFACES} hint="The table shown around the card (Show the table)" onChange={(v) => setCamera({ surface: v }, 'Table surface')} />
+    <Section title={sectionTitle('Camera', 'camera', props.changed)} id="scene-camera" collapsible className="sc-sec sc-cap" onReset={() => resetScene('camera')} canReset={props.changed} resetHint="Use the style's camera and table again">
+      <CaptureGallery L={L} caps={props.caps} open={open} setOpen={setOpen} />
+      {!open && <CaptureControls L={L} surface={props.scene.surface} />}
     </Section>
   );
 }
@@ -478,7 +565,12 @@ function PaperSection(props: { scene: SceneState; changed: boolean }) {
 
 // ------------------------------------------------------------------------------------------ panel
 
+/** The gallery tiles' features: the panel re-checks them while one is still "Preparing…". */
+const CAPTURE_MODE_FEATURES: CaptureFeature[] = ['clean', 'camera', 'phone', 'film', 'vhs', 'crt', 'scanner', 'render', 'retro', 'antique'];
+
 export function ScenePanel() {
+  // (CP-10) the Render tab is open: compile the idle capture programs its Camera gallery shows (once per session)
+  useEffect(() => engine.prefetchCapturePrograms(), []);
   const lighting = useStore((s) => s.project.lighting);
   const finish = useStore((s) => s.project.finish);
   const surface = useStore((s) => s.project.background.surface);
@@ -486,11 +578,20 @@ export function ScenePanel() {
   const canvas = useStore((s) => s.project.canvas);
   const scene = useMemo<SceneState>(() => ({ lighting, finish, surface }), [lighting, finish, surface]);
   const def = useMemo(() => styleScene(styleId), [styleId]);
-  const changed = useMemo(() => Object.fromEntries(SCENE_SECTIONS.map((s) => [s, !sectionEquals(scene, def, s)])) as Record<SceneSection, boolean>, [scene, def]);
+  // [RV3] the camera is compared with the style's through isCameraFromStyle (an untouched old card shows no mark)
+  const changed = useMemo(() => {
+    const ch = new Set(changedSections(scene, def, styleId));
+    return Object.fromEntries(SCENE_SECTIONS.map((s) => [s, ch.has(s)])) as Record<SceneSection, boolean>;
+  }, [scene, def, styleId]);
   const anyChanged = SCENE_SECTIONS.some((s) => changed[s]);
   const unevenness = useMemo(() => cardUnevenness(lighting, canvas), [lighting, canvas]);
   const [sel, setSel] = useState('key');
-  const scanned = finish.mode === 'scan';
+  // what the renderer draws: the stored capture, or its nearest shipped look (renderableCapture)
+  const stored = resolveCapture(finish);
+  const caps = useCaptureCaps(CAPTURE_MODE_FEATURES);
+  const view = renderableCapture(stored, caps.shipped);
+  const lamp = lampInfo(view);
+  const flash = !!captureLighting(view).cameraFlash;
   const styleName = getStyle(styleId).name;
   return (
     <div
@@ -511,11 +612,11 @@ export function ScenePanel() {
           ↺ Style's scene
         </Button>
       </div>
-      <PresetsSection scene={scene} def={def} />
-      <LightsSection scene={scene} changed={changed.lights} sel={sel} setSel={setSel} aspect={canvas.widthPx / canvas.heightPx} scanned={scanned} unevenness={unevenness} />
-      <RoomSection scene={scene} changed={changed.room} scanned={scanned} />
-      <MoodSection scene={scene} changed={changed.mood} />
-      <CameraSection scene={scene} changed={changed.camera} />
+      <PresetsSection scene={scene} def={def} shipped={caps.shipped} />
+      <LightsSection scene={scene} changed={changed.lights} sel={sel} setSel={setSel} aspect={canvas.widthPx / canvas.heightPx} lamp={lamp} shipped={caps.shipped} flash={flash} unevenness={unevenness} />
+      <RoomSection scene={scene} changed={changed.room} lamp={lamp} shipped={caps.shipped} />
+      <MoodSection scene={scene} changed={changed.mood} deviceDrawn={deviceWhiteBalanceDrawn(caps)} />
+      <CameraSection scene={scene} changed={changed.camera} caps={caps} />
       <PaperSection scene={scene} changed={changed.paper} />
     </div>
   );

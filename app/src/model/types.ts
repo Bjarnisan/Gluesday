@@ -277,7 +277,7 @@ export interface Background {
   imageAssetId: ID | null;
   /** How the card's own outline is finished. */
   edge: CutToolId | 'clean';
-  /** What the card lies on when finish.showSurface is on. */
+  /** What the card lies on when the table is shown (Finish showSurface, see model/captureLayout.ts). */
   surface: SurfaceKind;
 }
 
@@ -398,17 +398,283 @@ export interface Lighting {
   rig?: SceneRig;
 }
 
+/**
+ * The finish: how the card is captured (camera / scanner / clean render, model/capture.ts) and the paper look.
+ * Readers never read mode / vignette / grain / showSurface directly: they go through model/capture.ts
+ * (resolveCapture, legacyMode, finishPassFields) and model/captureLayout.ts (src/__tests__/legacyFinishReads.test.ts).
+ */
 export interface Finish {
-  /** clean = digital; scan = flatbed scanner; photo = photographed on a table. */
+  /** LEGACY mirror of capture.mode, kept in sync by withCapture(). Old builds read only this. clean = digital; scan = flatbed scanner; photo = photographed on a table. */
   mode: 'clean' | 'scan' | 'photo';
+  /** LEGACY mirror. A legacy writer that changes it is routed to the active block by resolveCapture() [R1]. */
   vignette: number;
+  /** LEGACY mirror (see vignette). */
   grain: number;
-  /** Show the table surface around the card (photo mode). */
+  /** Table shown. The renderer never reads it directly: captureSurround() / captureLayout() [R11]. */
   showSurface: boolean;
   /** 0..2 paper texture strength. 1 = calibrated on real paper. Absent = 1. */
   paperTexture?: number;
   /** 0..1 handling marks (dust, fingerprints, dents, bows, dye-lot drift, kids' trace lines). Absent = 0, bit-exact off. */
   handling?: number;
+  /** Absent in files saved before capture modes; resolveCapture() derives it (memoised). */
+  capture?: CaptureSettings;
+}
+export type LegacyFinish = Pick<Finish, 'mode' | 'vignette' | 'grain' | 'showSurface'>;
+
+// ---- capture modes (CAPTURE CONTRACT PART 1, additive). The contract's `RGB` triple is `RGB3` here: this file's
+// `RGB` is a hex colour string.
+
+/** Linear (or display) RGB triple, 0..1 per channel. */
+export type RGB3 = [number, number, number];
+/** Canvas pixels, [x0, y0, x1, y1]. The card is [0, 0, canvas.widthPx, canvas.heightPx]. */
+export type Rect = [number, number, number, number];
+
+/**
+ * Top-level capture modes, the gallery in the Render tab's Camera section (10 tiles, 3 headings):
+ *   Cameras:          camera ("Digital camera"), phone ("Phone camera"), film ("Film"), antique ("Old photo")
+ *   Screens and tape: vhs ("VHS tape"), crt ("CRT screen"), retro ("90s computer art")
+ *   Copies, renders:  scanner ("Scanner"), render ("Digital render"), clean ("Clean")
+ */
+export type CaptureMode = 'clean' | 'camera' | 'phone' | 'film' | 'vhs' | 'crt' | 'scanner' | 'render' | 'retro' | 'antique';
+export const CAPTURE_MODES: readonly CaptureMode[] = ['clean', 'camera', 'phone', 'film', 'vhs', 'crt', 'scanner', 'render', 'retro', 'antique'];
+
+/** [R13][L7] 'dslr' = "Modern camera"; 'compact' = "2000s digicam" (catalogue early_digital: fixed sensor raster + JPEG). */
+export type CameraBody = 'dslr' | 'compact';
+/** Sensor size of the 2000s digicam. 0.3 is labelled "Webcam (0.3 MP)". */
+export type CompactMp = 0.3 | 1 | 2 | 5;
+/**
+ * [R12][L4] Film stocks (chip row). UI: Colour | Tungsten | Black & white | Lots of grain | Flash snapshot |
+ * Instant photo | Toy camera. 'disposable' = flash snapshot with the orange date ('98 12 24). 'instant' = white frame.
+ * 'toy' = plastic-lens camera (phase C).
+ */
+export type FilmStock = 'colour' | 'tungsten' | 'bw' | 'highspeed' | 'disposable' | 'instant' | 'toy';
+/** [R12] "Grain size": '120' Fine, '35mm' Standard, '110' Coarse. */
+export type FilmFormat = '120' | '35mm' | '110';
+/** Instant print frame. 'auto' picks by card aspect (see instantFormatFor). UI: Auto | Square | Tall | Wide. */
+export type InstantFormat = 'auto' | 'square' | 'tall' | 'wide';
+/** [L2] 'card' = the export keeps the card's shape (default). 'frame' = "Whole frame": 4:3, card centred, table or black. */
+export type CaptureFraming = 'card' | 'frame';
+export type VideoSystem = 'ntsc' | 'pal';
+/** UI: TV | Flat tube | Computer monitor. 'flat' is the cylindrical flat-face tube (no brand name). */
+export type CrtScreen = 'tv' | 'flat' | 'monitor';
+export type CrtSignal = 'rgb' | 'composite' | 'vhs';
+/** UI: Studio | Clay | Early 3D. Turntable 3/4 view is deferred (needs whole-image re-projection). */
+export type RenderVariant = 'studio' | 'clay' | 'early3d';
+export type RenderLight = 'softbox' | 'three-point' | 'overhead' | 'mine';
+export type RenderBackdrop = 'cove' | 'colour' | 'table' | 'checker' | 'sky' | 'black';
+/** UI: 256 colours | 16 colours | Paint program | 1-bit | Pixel art. */
+export type RetroVariant = 'colours256' | 'colours16' | 'paint' | 'onebit' | 'pixel';
+/**
+ * Palettes (generic UI names): adaptive "Best 256 for this card", system256 "Standard 256", web216 "Web safe",
+ * desktop16 "Desktop 16", classic16 "Classic 16", paintbox28 "Paint box", mono "Black and white", paper "Printout",
+ * console "16-bit console", shades4 "4 shades of green". Exact tables live in render/capture/palettes.ts.
+ */
+export type RetroPalette =
+  | 'adaptive' | 'system256' | 'web216' | 'desktop16' | 'classic16' | 'paintbox28' | 'mono' | 'paper' | 'console' | 'shades4';
+export type RetroDither = 'diffusion' | 'ordered' | 'none';
+export type RetroResolution = 'low' | 'medium' | 'high';
+/** UI: Sepia print | Cyanotype | Tintype. */
+export type AntiqueProcess = 'sepia' | 'cyanotype' | 'tintype';
+
+/** A date burned into the picture: camcorder OSD (VHS) or the LED date back of a film camera. */
+export interface CaptureStamp {
+  show: boolean;
+  /** 'YYYY-MM-DD', a real calendar date 1900..2099 ([R10] isStampDate). */
+  date: string;
+  /** 'HH:MM' 00:00..23:59 or '' (no time line). Film date backs ignore it. */
+  time: string;
+}
+
+export interface CleanCapture {
+  vignette: number;
+  grain: number;
+}
+
+export interface CameraCapture {
+  body: CameraBody;
+  /** dslr: sensor noise (ISO). compact: small-CCD noise, blue-dominant chroma off-flash. */
+  noise: number;
+  vignette: number;
+  /** dslr only. 0 = all sharp. CoC-weighted gather on the linear mips [R3]. */
+  depthOfField: number;
+  focus: 'front' | 'middle' | 'card';
+  /** [R14] Veiling glare: LINEAR fraction of all light, no threshold. */
+  glow: number;
+  /** Lens character: CA + corner softness. */
+  lens: number;
+  /** compact only. */
+  megapixels: CompactMp;
+  /** compact only. 0 = best JPEG quality, 1 = heavy 8x8 blocks and ringing. */
+  jpeg: number;
+  /** compact only (the dslr has no flash in this round). Built-in flash: falloff 3.5 stops, hard shadow below. */
+  flash: boolean;
+}
+
+export interface PhoneCapture {
+  /** Natural -> heavily processed (HDR halos, NR watercolour, oversharpening). */
+  processing: number;
+  lowLight: number;
+  flash: boolean;
+  vignette: number;
+  /** PHASE 2 (hidden): motion blur / tilt. Kept in the model so files stay forward compatible. */
+  handheld: number;
+}
+
+export interface FilmCapture {
+  stock: FilmStock;
+  /** [R12] Through grainScale(): 0.5 = the stock's nominal granularity, 1 = 3x nominal. */
+  grain: number;
+  /** [R12] "Grain size": '120' Fine, '35mm' Standard, '110' Coarse. */
+  format: FilmFormat;
+  /** Push processing stops: contrast + grain up, shadows lifted green-cyan (ref: night blacks #091210). */
+  push: 0 | 1 | 2;
+  /** [R14] Linear red-orange skirt around bright areas, no threshold. Reach 1-3 % of frame width. */
+  halation: number;
+  fade: number;
+  vignette: number;
+  lightLeak: number;
+  /** Toy camera cross-processing (lifted blue shadows, yellow highlights). Available for every stock under More. */
+  crossProcess: number;
+  /** On-camera flash: the scene is relit (captureLighting) and falls off from the frame centre. */
+  flash: boolean;
+  /** [R4][L6] LED date back. Default date '1998-12-24' -> "'98 12 24". Rotated onto the long edge for portrait frames. */
+  stamp: CaptureStamp;
+  /** [L4] Instant print frame (stock 'instant' only). */
+  instant: InstantFormat;
+}
+
+export interface VhsCapture {
+  wear: number;
+  colourBleed: number;
+  sharpening: number;
+  tracking: number;
+  tape: 'SP' | 'LP' | 'EP';
+  system: VideoSystem;
+  /** [R4][L6] Camcorder OSD. Default show, '1994-12-24' -> "DEC 24 1994" (NTSC) / "24.12.1994" (PAL). */
+  stamp: CaptureStamp;
+  playOsd: boolean;
+  framing: CaptureFraming;
+}
+
+export interface CrtCapture {
+  screen: CrtScreen;
+  /** [R9] Default 'rgb' (240p: the classic visible scan lines). 'vhs' takes its signal settings from the VHS block. */
+  signal: CrtSignal;
+  scanlines: number;
+  mask: number;
+  curvature: number;
+  glow: number;
+  reflections: number;
+  /** Fast shutter: one field plus a decaying refresh band. */
+  refreshBand: boolean;
+  framing: CaptureFraming;
+  /** 'retro' = the screen shows the 90s computer art picture (retro block) instead of the card. PHASE C, cut first. */
+  content: 'card' | 'retro';
+}
+
+export interface ScannerCapture {
+  /** [L4] "Colour scan" | "Photocopy". */
+  kind: 'colour' | 'photocopy';
+  /** [R5] Through scannerBlur(). Legacy scans = 0.385. */
+  depthBlur: number;
+  dust: number;
+  lid: 'closed' | 'open';
+  showBed: boolean;
+  sharpening: number;
+  noise: number;
+  /** Photocopy: "Black and white" | "Colour". [L5] Punk Zine's new-card default is 'colour'. */
+  copier: 'bw' | 'colour';
+  /** Photocopy darkness (threshold). */
+  toner: number;
+  /** Photocopy specks, drum streaks, toner breakup. */
+  grit: number;
+  /** Copy of a copy: each generation +15 % contrast, softer, more specks. Applied analytically (no iteration). */
+  generations: 1 | 2 | 3 | 4;
+}
+
+export interface RenderCapture {
+  variant: RenderVariant;
+  /** Lighting override; 'mine' keeps the user's lights (the note "uses its own lighting" disappears). */
+  light: RenderLight;
+  backdrop: RenderBackdrop;
+  /** '#rrggbb', backdrop 'colour'. */
+  backdropColour: string;
+  /** Height-buffer ambient occlusion strength (height-mip AO, see design). */
+  occlusion: number;
+  /** Real paper -> CG-clean (edge-aware smoothing of fibre and micro noise). */
+  cleanliness: number;
+  depthOfField: number;
+  focus: 'front' | 'card';
+  /** Early 3D only: Phong highlight strength from exaggerated height normals. */
+  shininess: number;
+  /** Early 3D only: 'thousands' = 16-bit (RGB565 + 4x4 ordered dither), '256' = 256 colours. */
+  colourDepth: 'thousands' | '256';
+}
+
+export interface RetroCapture {
+  variant: RetroVariant;
+  resolution: RetroResolution;
+  /** 'tall' = the classic 1:1.2 pixel at 'low' resolution of 256/16/paint (square elsewhere). */
+  pixelShape: 'tall' | 'square';
+  palette: RetroPalette;
+  dither: RetroDither;
+  ditherAmount: number;
+  /** Paint program / pixel art: 1 native px outlines from height steps (+ sprite shading for pixel art). */
+  outlines: boolean;
+  framing: CaptureFraming;
+  /** Whole-frame surround: "Black" | "Desktop teal" (#008080). */
+  surround: 'black' | 'teal';
+  /** 'flat' = scan-style flat light (default: drawn-art read). 'mine' = the user's lights. */
+  light: 'flat' | 'mine';
+}
+
+export interface AntiqueCapture {
+  process: AntiqueProcess;
+  /** Sepia: neutral -> sepia. Cyanotype: 0 classic, 0.5 tea, 1 tannin. Tintype: plate warmth. */
+  toning: number;
+  age: number;
+  /** Foxing, creases, comets, pour lines. */
+  marks: number;
+  /** White deckle border (sepia/cyanotype) or brass mat (tintype). PHASE C, cut first. */
+  border: boolean;
+  vignette: number;
+  /** Tintype colour sensitivity: 1 = authentic blue-only (reds go black), 0 = modern luma. */
+  sensitivity: number;
+}
+
+export interface CaptureSettings {
+  mode: CaptureMode;
+  /** 0 = derived from the project id (deterministic). 1..65535 = "New variation". */
+  seed: number;
+  /** [L3][R6] 'mood' (default) = Christmas warmth wins. 'device' = like the real device. ONE control: see model/capture.ts PART 4. */
+  whiteBalance: 'mood' | 'device';
+  clean: CleanCapture;
+  camera: CameraCapture;
+  phone: PhoneCapture;
+  film: FilmCapture;
+  vhs: VhsCapture;
+  crt: CrtCapture;
+  scanner: ScannerCapture;
+  render: RenderCapture;
+  retro: RetroCapture;
+  antique: AntiqueCapture;
+}
+
+/** The slice of SceneRig (environment design) that the capture code reads or writes. */
+export interface RigWhite {
+  autoWhiteBalance: boolean;
+  whiteBalanceK: number;
+  grade: number;
+  exposureEv: number;
+}
+
+/** The slice of Project the pure capture functions need. */
+export interface CaptureProjectView {
+  id: string;
+  styleId: string;
+  canvas: { widthPx: number; heightPx: number; dpi: number };
+  finish: Finish;
+  lighting: { rig?: RigWhite };
 }
 
 export type AssetKind = 'source' | 'mask' | 'generated' | 'reference' | 'texture' | 'thumbnail';

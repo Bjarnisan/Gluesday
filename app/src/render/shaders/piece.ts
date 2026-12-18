@@ -162,6 +162,19 @@ void main() {
     nOut = -gS / max(length(gS), 1e-4);
   }
   float e = F.r * mmPerTex;
+  // overcut slits (scissor snips, knife overruns, over-tears): the lips lie against each other, so a
+  // slit reads as a continuous dark hairline (the groove in B, drawn below), not as a gap. Its stamped
+  // gap (build/rasterize.ts stampSlit: steep, ~1 texel wide) aliased into dashed white / dark lines
+  // (cut core bands on both lips). The 8x8 texel average of the field (ec) closes the slit but keeps
+  // the real outline: near the slit's mouth the cut edge follows ec (its band runs on across the mouth,
+  // nothing is added outside the piece), further in the slit is plain paper. A crease (also in B) does
+  // not cut the field, so its fine and coarse distances agree: untouched.
+  float slitC = 0.0;
+  if (F.b > 0.12 && e < 1.0) {
+    float ec = textureLod(u_fields, v_tex / u_texSize, lodF + 3.0).r * mmPerTex;
+    slitC = smoothstep(0.12, 0.4, F.b) * smoothstep(0.04, 0.12, ec - e);
+    e = mix(e, max(e, ec + 3.0 * smoothstep(0.05, 0.4, ec)), slitC);
+  }
   float reach = (torn ? u_tearFiber + 0.15 : 0.0) + pixMm;
   if (e < -reach) discard;
 
@@ -444,7 +457,8 @@ void main() {
     float lum = luma(col);
     // rubbed patches on dark dyed paper: raised, roughened fibres scatter more light (a little
     // lighter and greyer, slightly burnished); nothing on light paper
-    float rub = gate.z * (0.6 + 0.8 * ps.fibL) * (1.0 - smoothstep(0.03, 0.25, lum));
+    // (their strength grows with the amount too: a few faint patches are not yet visible rubbing)
+    float rub = gate.z * (0.6 + 0.8 * ps.fibL) * (1.0 - smoothstep(0.03, 0.25, lum)) * smoothstep(0.05, 0.5, u_imp2.x);
     col = mix(col, vec3(lum), rub * 0.2) + rub * 0.008;
     // one line along the cut, by print: printed paper has the ink chipped / rubbed off in spots
     // right at the cut (0.06-0.24 mm, the white core shows); dyed paper may keep the kids' traced
@@ -452,25 +466,37 @@ void main() {
     // fine wander is the formation noise: no extra noise tap)
     bool mk = u_imp3.w > 0.5;
     float w0 = dyedLook ? u_imp3.x : 0.06 + 0.18 * hn.b;
-    float w = max(w0, 0.7 * pixMm);
-    // (a pencil line wanders smoothly: mostly the 13 mm noise, a little floc jitter; a jagged line
-    // that dips in and out of the cut read as dark veins: critic regress-F3)
-    float off = dyedLook ? (0.88 * hn.b + 0.12 * pf.f - u_imp3.z) * u_imp3.y : 0.0;
-    float d = (dyedLook ? e - off : max(e, 0.0)) / w;
-    float lineA = exp(-d * d) * (w0 / w) * (dyedLook
-      ? u_imp2.w * (mk ? 0.7 : 0.2 * (0.55 + 0.45 * ps.tooth))
-      : smoothstep(0.45, 0.75, hn.b * 0.4 + ps.tooth * 0.6) * min(u_imp2.y, 0.6) * 0.8);
+    float lineA, graph = 0.0;
+    if (dyedLook) {
+      // (a pencil line wanders smoothly: mostly the 13 mm noise, a little floc jitter; a jagged line
+      // that dips in and out of the cut read as dark veins: critic regress-F3)
+      float off = (0.88 * hn.b + 0.12 * pf.f - u_imp3.z) * u_imp3.y;
+      // a drawn line has crisp edges: 1.6 x w0 wide, box-filtered over the pixel (a Gaussian of the
+      // same width read as a soft grey halo / smudge band, not as pencil: real traced lines are crisp,
+      // references/12 kids traced-handprint photo). Graphite only catches on the tooth tops (broken,
+      // grainy, a little shiny); a felt-tip marker covers
+      float hw = 0.8 * w0, p = max(pixMm, 0.02), dl = abs(e - off);
+      float cov = max(0.0, min(hw, dl + 0.5 * p) - max(-hw, dl - 0.5 * p)) / p;
+      graph = mk ? 0.0 : cov * mix(0.3, 1.0, smoothstep(0.25, 0.75, ps.tooth));
+      lineA = u_imp2.w * (mk ? 0.75 * cov : 0.5 * graph);
+    } else {
+      float w = max(w0, 0.7 * pixMm);
+      float d = max(e, 0.0) / w;
+      lineA = exp(-d * d) * (w0 / w) * smoothstep(0.45, 0.75, hn.b * 0.4 + ps.tooth * 0.6) * min(u_imp2.y, 0.6) * 0.8;
+    }
     col = mix(col, dyedLook ? (mk ? vec3(0.012) : vec3(0.075, 0.075, 0.08)) : coreC, lineA);
-    burn = rub + (dyedLook && !mk ? lineA * (0.6 / 0.2) : 0.0);
+    burn = rub + 0.6 * u_imp2.w * graph;
     // fingerprint oil darkens absorbent paper a touch
     col *= 1.0 - fp * 0.02 * (1.0 - min(u_gloss * 2.0, 1.0));
   }
 
   // ---------------- cut edge ----------------
-  // dyed paper: a cut shows the same dyed fibres (barely lighter: no light outline, critic paper-E);
-  // a tear pulls fibres apart and shows a lighter fibrous band (dark paper stays darkish)
+  // dyed paper: a cut shows the same dyed fibres, exactly the sheet's colour. (Even a 2.5 % mix toward
+  // white is +30 % LINEAR on a dark dye, a +8-13 % sRGB rim on both sides of every cut: critic paper-E;
+  // real cut construction paper shows no light rim, references/08 construction-paper photos.)
+  // A tear pulls fibres apart and shows a lighter fibrous band (dark paper stays darkish)
   vec3 coreLin = dyedLook
-    ? mix(col, vec3(1.0), (torn ? 0.16 : 0.025) * mix(0.45, 1.0, smoothstep(0.0, 0.2, luma(col))))
+    ? (torn ? mix(col, vec3(1.0), 0.16 * mix(0.45, 1.0, smoothstep(0.0, 0.2, luma(col)))) : col)
     : coreC * (1.0 - u_aging * 0.15 * vec3(0.0, 0.1, 0.25));
   float alpha = 1.0, bevel = 0.0, sheen = 0.0;
   // torn core band / burned char: at most ~0.25 x the local half-width, so narrow strips and letter
@@ -492,8 +518,13 @@ void main() {
   }
   if (!card || edgeOn) cutEdge(u_tool, e, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, col, alpha, grad, hgt, bevel, sheen);
   // a clean cut through dyed paper is nearly square: only a slight rounding of the lip (lit side a few %
-  // lighter, the far side a few % darker), never a bright stroke around the piece (critic paper-E)
-  if (dyedLook && (u_tool < 2 || u_tool > 4)) bevel *= 0.12;
+  // lighter, the far side a few % darker), never a bright stroke around the piece (critic paper-E;
+  // measured at scale 0.5, low key light: lit side +4.6 %, far side -2.1 % one px inside the cut)
+  if (dyedLook && (u_tool < 2 || u_tool > 4)) bevel *= 0.3;
+  // the closed slit itself, fading towards its tip with B: a cut is a dark hairline (the shadow between
+  // the lips); an over-tear shows its fibrous light core with the dark hairline in the middle
+  float slitL = slitC * smoothstep(0.45, 0.9, F.b);
+  col = torn ? mix(col, coreLin, 0.6 * slitL) * (1.0 - 0.35 * slitL * slitL) : col * (1.0 - 0.6 * slitL);
   float geomA = alpha;
   float fibA = torn ? tornFibres(e, pmm, nOut, pixMm) * (1.0 - alpha) : 0.0;
   // ---------------- dust, lint, dirt specks (lie on top of everything) ----------------

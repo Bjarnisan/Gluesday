@@ -147,8 +147,9 @@ export const FONTS: CutoutFont[] = [
     defaults: { backing: 'none', cutTool: 'laser', paper: 'cardstock', jitter: 0.1 },
     look: { cut: { tool: 'laser', marginMm: 0, fillHoles: false }, paper: { printMode: 'none' } },
     palette: ['#e63946', '#2a9d3c', '#f4d35e', '#ffffff'],
-    // one piece per dot below ~8.7 mm caps (~12 per letter), far-apart dots share pieces above (~4)
-    piecesPerLetter: 6,
+    // far-apart dots share pieces from ~4.7 mm caps (~2-4 per letter); one piece per dot below
+    // (~12), and for torn / burned dots below ~17 mm caps (punch.ts punchGroupMinMm)
+    piecesPerLetter: 3,
   },
   {
     id: 'origami-facet',

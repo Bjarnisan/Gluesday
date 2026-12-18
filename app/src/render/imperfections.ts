@@ -65,7 +65,10 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
   const scratch = h * P.scratch;
   const finger = h * P.finger * (card ? 0.5 : 0.4 + 0.6 * kid);
   const dent = Math.min(1, 2.5 * h * P.dent);
-  const scuff = dyed ? h * P.scuff * (0.5 + 0.5 * kid) : 0;
+  // rubbed patches come with real wear: none to see on a handled card (0.35: under 1 % luminance on a
+  // dark dyed card; they read as brown foxing spots under warm light, critic L11), growing in from ~0.6,
+  // clear on a well-loved card (1)
+  const scuff = dyed ? h * h * P.scuff * (0.5 + 0.5 * kid) : 0;
   const edgeWear = dyed ? 0 : 0.6 * h * P.edge;
   const inkMottle = dyed || i.print === 'photo' ? 0 : 0.12 * h;
 

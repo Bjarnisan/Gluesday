@@ -18,7 +18,9 @@
  *   1: R16F/RGBA16F height (mm above the table) — written by paper pieces, read by shadows.
  * Passes that only colour must disable attachment 1 (target.bindDrawBuffers([true,false])).
  */
-import type { EnvironmentId, GlueLayer, Layer, Project, ProjectStyle, TapeLayer } from '../model/types';
+import type { CaptureProjectView, CaptureSettings, EnvironmentId, GlueLayer, Layer, Project, ProjectStyle, Rect, RGB3, TapeLayer } from '../model/types';
+import type { CaptureEnvInfo, CaptureFeature, CaptureLightingRequest } from '../model/capture';
+import type { CaptureLayout, RasterSpec } from '../model/captureLayout';
 import type { BuiltLayer, BuiltPiece } from '../build/types';
 import type { GLKit, Mat3, RenderTarget } from './glkit';
 
@@ -100,7 +102,10 @@ export interface RigGpu {
     /** 2 x vec3. */
     tint: Float32Array;
   };
-  /** u_wb (photo, linear): classic lightColor(warmth)^-0.6/lum; rig 1,1,1 (the camera WB is in the light colours). */
+  /**
+   * Reference only since A4: classic photo's legacy partial white balance lightColor(warmth)^-0.6/lum; rig 1,1,1.
+   * The capture pass computes its gain from sceneWhite (capture/uniforms.ts finishGains: classic wbGains).
+   */
   finishWb: [number, number, number];
   /** u_wbS (every mode, on the finished display values): classic 1,1,1; rig: gradeRgb(grade)^(1/2.2) (ENV). */
   finishWbS: [number, number, number];
@@ -114,6 +119,16 @@ export interface RigGpu {
   k: number;
   tau: number;
   flatRange: number;
+  /**
+   * [A4] [RV4] Linear rgb, luminance 1: the white at the card centre BEFORE the camera matrix M, incl. a capture's
+   * flash. Classic: the lamp colour (today's u_wb basis), mixed with the flash when one is on. The capture pass
+   * applies the device white balance to it (capture/uniforms.ts finishGains).
+   */
+  sceneWhite: [number, number, number];
+  /** [A4] sceneWhite after M (luminance 1): neutral under auto white balance; classic = sceneWhite (no M). */
+  mWhite: [number, number, number];
+  /** [A4] [RV8] Id of the fill the capture's flash replaces for this render (4 lights on), else null. */
+  flashDropped: string | null;
 }
 
 export interface LightInfo {
@@ -188,4 +203,167 @@ export interface GluePassApi {
   /** Compile/prime the glue programs ahead of the first frame (Renderer.warmUp awaits it). */
   warmUp?(): Promise<void>;
   dispose(): void;
+}
+
+// =====================================================================================================
+// Capture stage (CAPTURE CONTRACT PART 6 and PART 7, types only). The pure plan functions (alignFor, apronFor,
+// tileGrid) go to render/capture/plan.ts (step A1); CaptureStage / CAPTURE_CAPS to render/capture/CaptureStage.ts.
+// The contract's opaque TexHandle / TargetHandle are the glkit types here: WebGLTexture / RenderTarget.
+// =====================================================================================================
+
+export interface CapturePlan {
+  capture: CaptureSettings;
+  layout: CaptureLayout;
+  raster: RasterSpec | null;
+  /** [R3] util pass 'lin': acc -> RGBA16F LINEAR rgb + CoC (a), HALF resolution, mipmapped. Level 0 reads acc. */
+  linMips: boolean;
+  /** Bright pyramid (bloom rgb + halation a) at half resolution, NO Karis weighting [R14]. */
+  glow: boolean;
+  /** Pyramid levels built PER TILE (below globalGlow.fromLevel when a prepass exists). */
+  glowLevels: number;
+  /**
+   * [RV10] Tiled exports only (null for the viewport and single-tile exports). Glow (sigma 1.5 % of the frame
+   * width) and halation (skirt up to 3 % of the width) reach 4 sigma = 6-12 % of the frame width: 212-425 px at
+   * 2x 5x7 with the table. An apron that covers that makes every tile render ~1.8x its area (G5 <= 1.25x fails).
+   * Instead the coarse pyramid levels >= fromLevel come from ONE whole-frame prepass of the scene at `scale`
+   * (frame long side <= 1024 px; about 1/16 of the export's pixels), sampled by every tile in GLOBAL frame
+   * coordinates, so they cannot seam. Tiles build only the fine levels, and the apron covers only those.
+   */
+  globalGlow: null | { scale: number; fromLevel: number };
+  /**
+   * Largest neighbourhood (mm on the card) any per-tile optical effect reads. [RV10] Not capped at 3.5 mm: it
+   * includes the DOF disc radius (2.5 % of the frame width x depthOfField; 124 px = 5.2 mm on a 2x A4) and the toy
+   * smear; glow/halation levels from globalGlow are excluded.
+   */
+  reachMm: number;
+  /** [R2] Tile/frame origins and sizes are multiples of alignPx. */
+  alignPx: number;
+  /** [R2] Export apron, target px; 0 for raster modes. */
+  apronPx: number;
+  /** [R8] Viewport: display px per target px; export: 1. */
+  displayScale: number;
+  lighting: CaptureLightingRequest;
+  /** Marks pass instances (dust, specks, streaks, foxing, comets) + stamp glyph quads. */
+  marks: number;
+}
+
+export interface Tile {
+  /** Output region of this tile (target px, relative to the frame origin). */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Rendered region including apron (target px); origin and size are multiples of alignPx. */
+  rx: number;
+  ry: number;
+  rw: number;
+  rh: number;
+}
+
+/**
+ * [R7] Programs. Rules: textureLod / texelFetch only; uniforms float/int/vec/mat3 + uniform1fv arrays (glkit Program
+ * f/i/fv/mat3/tex); u_seed is a FLOAT; palettes, LUTs and curves are TEXTURES; no non-constant loops; every heavy
+ * helper has ONE call site; each program writes ONE colour output; no getExtension after warm-up starts.
+ * Optical modes are a uniform-parameterised chain (no per-mode branches around heavy helpers): a mode is a
+ * parameter vector built on the CPU (captureUniforms), so adding a sub-type adds no shader code.
+ */
+export type CaptureProgramId =
+  | 'render-capture' // optical final pass at output res (replaces render-finish)
+  | 'render-capture-util' // lin+CoC (half res), bright, down13, up9, gauss, height-mip AO combine
+  | 'render-capture-marks' // instanced blended quads: dust, specks, streaks, foxing, comets, glyph stamps
+  | 'render-grain-bake' // one-off: grain / sensor / toner textures (RGBA16F, zero mean, mipmapped)
+  | 'render-raster' // native-grid ops: downsample (area/medoid/point), sensor, palette+dither, flatten+outline, early3d
+  | 'render-video' // separable 8-32 tap ops: encode, filterH, filterV+decode, dctRow, dctColQ, idctCol, idctRow
+  | 'render-capture-native'; // native -> output: nearest (snapped cells), smooth, video (CRT mask, lines, curve, glow)
+
+export interface CaptureProgramSpec {
+  id: CaptureProgramId;
+  /** 'first-frame' compiles with today's warm-up; 'idle' compiles after the first frame is presented. */
+  warm: 'first-frame' | 'idle';
+  phase: 'A' | 'B' | 'C';
+  /** [R7] gate: compile (warmTimes) must stay below render-table's on the reference ANGLE/D3D11 machine. */
+  maxCompileVsTable: number;
+}
+/**
+ * [RV11] render-grain-bake is 'first-frame': grain, sensor or toner noise is on in all 10 styles' new cards AND in
+ * every legacy photo / scan file (noise derived from grain), so an idle bake would make the first frame grain-less
+ * and pop. 'idle' programs needed by the CURRENT capture compile right after the first present (the Renderer
+ * re-renders when they are ready; until then the frame is drawn without that stage and export waits for them);
+ * the others compile when the Render tab is first opened (prefetch) or a mode needing them is picked.
+ * [RV11] If a multi-op program (render-raster, render-video) misses its compile gate, split it per op: the program
+ * COUNT is not a gate (KHR_parallel_shader_compile compiles small programs in parallel).
+ */
+export const CAPTURE_PROGRAMS: readonly CaptureProgramSpec[] = [
+  { id: 'render-capture', warm: 'first-frame', phase: 'A', maxCompileVsTable: 1 },
+  { id: 'render-capture-util', warm: 'first-frame', phase: 'A', maxCompileVsTable: 0.5 },
+  { id: 'render-capture-marks', warm: 'idle', phase: 'A', maxCompileVsTable: 0.3 },
+  { id: 'render-grain-bake', warm: 'first-frame', phase: 'A', maxCompileVsTable: 0.5 },
+  { id: 'render-raster', warm: 'idle', phase: 'A', maxCompileVsTable: 0.8 },
+  { id: 'render-video', warm: 'idle', phase: 'A', maxCompileVsTable: 0.8 },
+  { id: 'render-capture-native', warm: 'idle', phase: 'A', maxCompileVsTable: 1 },
+];
+
+/** The scene the capture reads: acc (sRGB-encoded premultiplied RGBA16F) + height. */
+export interface SceneOutput {
+  acc: WebGLTexture;
+  height: WebGLTexture;
+  /** Target px of this scene render and its canvas origin. */
+  w: number;
+  h: number;
+  canvasRect: Rect;
+  pxPerMm: number;
+}
+
+export interface CaptureContext {
+  plan: CapturePlan;
+  /** Classic projects only (rig projects fold M into the lights). */
+  env: CaptureEnvInfo | null;
+  /**
+   * [RV4] Linear, luminance 1: the white at the card centre BEFORE the camera matrix M, incl. a flash
+   * (rig: from RigGpu emit / lumEc; classic: env.sceneWhite). wbTarget reads it under 'device'.
+   */
+  sceneWhite: RGB3;
+  /**
+   * [RV4] The ONE colour gain FINISH applies (linear; optical: render-capture step 8, native: 'downsample'):
+   * gradeApplies ? RigGpu.finishWb (the grade) : wbTarget(capture, sceneWhite). Classic: wbGains(capture, env).
+   */
+  finishWb: RGB3;
+  seed: number;
+  /** Export tile (null = viewport). */
+  tile: Tile | null;
+}
+
+/** render/capture/CaptureStage.ts: owned by the render agent. Renderer.ts calls only these. */
+export interface CaptureStage {
+  /** Pure planning (no GL): layout, raster, reach, alignment, apron. */
+  plan(project: CaptureProjectView, capture: CaptureSettings, scale: number, displayScale: number): CapturePlan;
+  /** Optical: acc -> out (RGBA8) for one frame or tile. */
+  runOptical(ctx: CaptureContext, scene: SceneOutput, out: RenderTarget): void;
+  /** Raster: scene (rendered at native * supersample over plan.raster.rect) -> native targets (cached by key). */
+  runNative(ctx: CaptureContext, scene: SceneOutput): void;
+  /** Raster: native -> out (whole frame or one export tile; no apron needed). */
+  presentNative(ctx: CaptureContext, out: RenderTarget): void;
+  /** Settled-frame CPU stage (error diffusion, adaptive palette). Returns true if the image changed (re-present). */
+  settle(ctx: CaptureContext): boolean;
+  dispose(): void;
+}
+
+/**
+ * What this build can render (exported by render/capture/CaptureStage.ts as CAPTURE_CAPS). The UI hides tiles and
+ * chips whose feature is missing; the renderer draws renderableCapture(c, shipped) for files that ask for more.
+ */
+export interface CaptureCaps {
+  shipped: ReadonlySet<CaptureFeature>;
+  /** Programs compiled and ready (UI shows "Preparing..." on a tile whose program is still compiling). */
+  ready(feature: CaptureFeature): boolean;
+}
+
+/** render/capture/diffuse.ts: pure CPU functions (unit-tested, deterministic, no DOM). */
+export interface DiffuseApi {
+  /** Median cut in OKLab, n <= 256, each entry snapped to the 6-bit DAC when dac6 (c8 = (c6 << 2) | (c6 >> 4)). */
+  buildPalette(rgba: Uint8Array, w: number, h: number, n: number, dac6: boolean): Uint8Array;
+  /** Nearest index (and best 2-colour mix for ordered dither) per 32^3 RGB cell -> RGBA8 1024 x 32 texture data. */
+  buildInverseLut(palette: Uint8Array, pairs: boolean): Uint8Array;
+  /** Error diffusion to palette indices. 'fs' = Floyd-Steinberg serpentine, 'atkinson' = 6/8 propagated, no serpentine. */
+  diffuse(rgba: Uint8Array, w: number, h: number, palette: Uint8Array, kernel: 'fs' | 'atkinson', strength: number): Uint8Array;
 }

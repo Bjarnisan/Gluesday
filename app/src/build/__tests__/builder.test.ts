@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { LayerBuilder, buildKey, hashString, lightKey } from '../builder';
 import { createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
+import { captureFor, withCapture } from '../../model/capture';
 import type { BuiltLayer } from '../types';
 import type { Project, ShapeLayer } from '../../model/types';
 
@@ -44,7 +45,7 @@ describe('buildKey', () => {
         ambient: 0.9,
         rig: { ...rig, fills: rig.fills.map((f) => ({ ...f, azimuthDeg: (f.azimuthDeg + 90) % 360, kelvin: 7000, on: !f.on })), environmentId: 'snowy-daylight', grade: -0.3, exposureEv: 0.5, unevenness: 1, key: { ...rig.key, kelvin: 6000, distanceMm: 500 } },
       },
-      finish: { ...p.finish, paperTexture: 2, handling: 1, mode: 'scan' },
+      finish: { ...withCapture(p.finish, captureFor('vhs')), paperTexture: 2, handling: 1, showSurface: !p.finish.showSurface },
     };
     for (const l of [text, shape]) expect(buildKey(changed, l)).toBe(buildKey(p, l));
     // no rig at all (old card) gives the same keys too

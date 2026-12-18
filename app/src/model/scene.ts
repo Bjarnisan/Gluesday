@@ -26,6 +26,8 @@ import {
   SCENE_PRESET_DATA,
   WB_K_MIN,
 } from './sceneData';
+import { captureWhiteBalance, copyCamera, withWhiteBalance } from './capture';
+import { cameraSectionValue, isCameraFromStyle } from './captureStyles';
 import { newId } from '../util/random';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -461,11 +463,14 @@ export function makeMain(d: Lighting, id: string): void {
 // Sections: per-section "changed" marks, per-section reset and the style-switch rule.
 //   lights: azimuth, elevation, intensity, softness, rig.key, rig.fills, rig.unevenness
 //   room:   ambient, environmentId, envRotationDeg, reflection, fairyLights, fairyPalette, rig.photographer
-//   mood:   autoWhiteBalance, whiteBalanceK, grade, exposureEv
-//   camera: finish.mode, vignette, grain, showSurface, background.surface
+//   mood:   autoWhiteBalance, whiteBalanceK, grade, exposureEv, the capture's white-balance choice [RV3]
+//   camera: the capture (resolved, without its white-balance choice) + table flag (cameraSectionValue),
+//           background.surface
 //   paper:  finish.paperTexture, finish.handling
 // (the photographer is part of the room: presets set it (lead decision 8) and presets never touch the
 // camera (lead decision 6), so a preset must not make the camera look hand-picked)
+// A camera is compared with a STYLE's through isCameraFromStyle (model/captureStyles.ts), never through
+// sectionEquals with styleScene(): an untouched old card has the style's LEGACY camera, styleScene the new one.
 // =====================================================================================================
 
 /** What the Render tab edits: the lighting, the finish and the table the card lies on. */
@@ -488,9 +493,9 @@ function sectionValue(s: SceneState, sec: SceneSection, withPhotographer: boolea
     case 'room':
       return [l.ambient, r.environmentId, r.envRotationDeg, r.reflection, r.fairyLights, r.fairyPalette, withPhotographer ? r.photographer : null];
     case 'mood':
-      return [r.autoWhiteBalance, r.whiteBalanceK, r.grade, r.exposureEv];
+      return [r.autoWhiteBalance, r.whiteBalanceK, r.grade, r.exposureEv, captureWhiteBalance(s.finish)];
     case 'camera':
-      return [s.finish.mode, s.finish.vignette, s.finish.grain, s.finish.showSurface, s.surface];
+      return [cameraSectionValue(s.finish), s.surface];
     case 'paper':
       return [s.finish.paperTexture ?? 1, s.finish.handling ?? 0];
   }
@@ -511,13 +516,14 @@ export function sectionEquals(a: SceneState, b: SceneState, sec: SceneSection): 
   return near(sectionValue(a, sec, ph), sectionValue(b, sec, ph));
 }
 
-/** Copies one section of `src` into `d` (a mutable scene / immer draft). Lights, room and mood create the rig. */
+/**
+ * Copies one section of `src` into `d` (a mutable scene / immer draft). Lights, room and mood create the rig.
+ * [RV3] The camera copies the capture but keeps the destination's white-balance choice (a Mood setting); the mood
+ * copies that choice (withWhiteBalance: a capture-less card stays capture-less under 'mood').
+ */
 export function copySection(d: SceneState, src: SceneState, sec: SceneSection): void {
   if (sec === 'camera') {
-    d.finish.mode = src.finish.mode;
-    d.finish.vignette = src.finish.vignette;
-    d.finish.grain = src.finish.grain;
-    d.finish.showSurface = src.finish.showSurface;
+    d.finish = copyCamera(d.finish, src.finish);
     d.surface = src.surface;
     return;
   }
@@ -549,8 +555,19 @@ export function copySection(d: SceneState, src: SceneState, sec: SceneSection): 
     r.whiteBalanceK = s.whiteBalanceK;
     r.grade = s.grade;
     r.exposureEv = s.exposureEv;
+    d.finish = withWhiteBalance(d.finish, captureWhiteBalance(src.finish));
   }
   d.lighting.warmth = legacyWarmth(r);
+}
+
+/**
+ * [RV3] Whether the camera section of `cur` is its style's: the capture through isCameraFromStyle (the frozen
+ * legacy finish, the new STYLE_CAPTURE, or the legacy derivation), the table (background.surface) as before.
+ * Without a style id: the generic compare with `def`.
+ */
+export function cameraIsStyles(cur: SceneState, def: SceneState, styleId?: string): boolean {
+  if (styleId === undefined) return sectionEquals(cur, def, 'camera');
+  return isCameraFromStyle(cur.finish, styleId) && cur.surface === def.surface;
 }
 
 const LEGACY_KEYS = ['azimuthDeg', 'elevationDeg', 'intensity', 'ambient', 'warmth', 'softness'] as const;
@@ -564,10 +581,12 @@ function sameLegacyLamp(a: Lighting, b: Omit<Lighting, 'rig'>): boolean {
  * a section that still equals the OLD style's default follows the new style; a section set by hand
  * (or by picking a preset) is kept. An old card without a rig whose lamp equals the old style's lamp
  * (`legacyFrom`: the style lamps as they were before scenes existed) follows completely; an edited
- * classic lamp is kept exactly, without a rig. Camera and paper follow the same per-section rule.
+ * classic lamp is kept exactly, without a rig. Camera and paper follow the same per-section rule; the camera
+ * is compared with the old style through isCameraFromStyle when `fromStyleId` is given [RV3] (an untouched old
+ * card has the old style's LEGACY camera, which `from` = styleScene() no longer carries).
  * Returns a new scene; `cur` is not modified.
  */
-export function restyleScene(cur: SceneState, from: SceneState, to: SceneState, legacyFrom?: Omit<Lighting, 'rig'>): SceneState {
+export function restyleScene(cur: SceneState, from: SceneState, to: SceneState, legacyFrom?: Omit<Lighting, 'rig'>, fromStyleId?: string): SceneState {
   const out: SceneState = { lighting: structuredClone(cur.lighting), finish: { ...cur.finish }, surface: cur.surface };
   if (!cur.lighting.rig) {
     if ((legacyFrom && sameLegacyLamp(cur.lighting, legacyFrom)) || sameLegacyLamp(cur.lighting, from.lighting)) out.lighting = structuredClone(to.lighting);
@@ -587,13 +606,17 @@ export function restyleScene(cur: SceneState, from: SceneState, to: SceneState, 
       r.presetId = matchingPreset(out)?.id ?? (follows.lights && follows.room ? toId : !follows.lights && !follows.room ? curId : null);
     }
   }
-  for (const sec of ['camera', 'paper'] as const) if (sectionEquals(cur, from, sec)) copySection(out, to, sec);
+  if (cameraIsStyles(cur, from, fromStyleId)) copySection(out, to, 'camera');
+  if (sectionEquals(cur, from, 'paper')) copySection(out, to, 'paper');
   return out;
 }
 
-/** Sections of `cur` that differ from `def` (e.g. the ones a style switch keeps). */
-export function changedSections(cur: SceneState, def: SceneState): SceneSection[] {
-  return SCENE_SECTIONS.filter((sec) => !sectionEquals(cur, def, sec));
+/**
+ * Sections of `cur` that differ from `def` (e.g. the ones a style switch keeps). With `styleId` (`def` is that
+ * style's scene) the camera is compared through isCameraFromStyle [RV3].
+ */
+export function changedSections(cur: SceneState, def: SceneState, styleId?: string): SceneSection[] {
+  return SCENE_SECTIONS.filter((sec) => (sec === 'camera' ? !cameraIsStyles(cur, def, styleId) : !sectionEquals(cur, def, sec)));
 }
 
 // ---- presets: which one the card uses, and whether it was changed since

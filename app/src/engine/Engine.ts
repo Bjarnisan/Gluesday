@@ -12,6 +12,7 @@ import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isPieceLayer } from '../build/builder';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
+import { exportSize } from '../render/capture/caps';
 import { createGluePass } from '../glue/gluePass';
 import type { RenderInput, RenderLayer } from '../render/contracts';
 import { getStyle } from '../model/styles';
@@ -20,6 +21,7 @@ import { getAssetBitmap } from '../assets/assetStore';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { glueLocalBox, hitGlueStrokes, strokeOutline, tapeLocalBox, type LocalBox } from './layerGeometry';
+import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 
 export function layerMatrix(layer: Layer, built: BuiltLayer | null | undefined): Mat3 {
   const t = layer.transform;
@@ -64,21 +66,31 @@ const GLUE_HIT_TOL_MM = 1;
 export const WARM_TIMEOUT_MS = 90_000;
 /** A key press counts as active editing (builder burst previews) for this long (ms; > key repeat interval). */
 const KEY_INPUT_MS = 500;
+/** [RV5] Quiet time (ms) after the last frame before the renderer's settled-frame stage runs (Renderer.settle). */
+const SETTLE_MS = 150;
 
 type WarmableRenderer = Renderer & { warmUp?: () => Promise<void> };
 
 export class Engine {
+  /** Harness switches: boxStacking = the pre-R2 layer stacking by world bounding boxes (A/B renders only). */
+  static debugFlags = { boxStacking: false };
   readonly builder = new LayerBuilder();
+  /** [R2] World footprints per build (and its matrix), and the overlap answers between two of them. */
+  private fpCache = new WeakMap<BuiltLayer, { mk: string; fp: Footprint[] }>();
+  private olCache = new WeakMap<Footprint[], WeakMap<Footprint[], boolean>>();
   private canvas: HTMLCanvasElement | null = null;
   private gl: WebGL2RenderingContext | null = null;
   private kit: GLKit | null = null;
   private renderer: Renderer | null = null;
+  private capturePrefetch = false;
   private project: Project | null = null;
   private view: ViewState = { zoom: 0.4, panX: 0, panY: 0, viewportW: 800, viewportH: 600, dpr: 1 };
   private raf = 0;
   private bgImage: { id: string; bmp: ImageBitmap } | null = null;
   private lastResult: RenderResult | null = null;
   private interacting = false;
+  /** Pending settle signal (SETTLE_MS after the last frame). */
+  private settleTimer: ReturnType<typeof setTimeout> | 0 = 0;
   private listeners = new Set<() => void>();
   private statusListeners = new Set<(s: EngineStatus) => void>();
   private warming = false;
@@ -112,6 +124,7 @@ export class Engine {
     this.builder.warm();
     this.listenPointers();
     this.startWarmUp(this.renderer as WarmableRenderer);
+    if (this.capturePrefetch) this.renderer.prefetchCapturePrograms();
     this.requestRender();
   }
 
@@ -173,6 +186,8 @@ export class Engine {
   }
 
   detach(): void {
+    if (this.settleTimer) clearTimeout(this.settleTimer);
+    this.settleTimer = 0;
     this.unlistenPointers?.();
     this.unlistenPointers = null;
     this.pointersDown.clear();
@@ -260,6 +275,12 @@ export class Engine {
     this.requestRender();
   }
 
+  /** (CP-10) The Render tab opened: compile the idle capture programs (gallery tiles). Remembered across attach. */
+  prefetchCapturePrograms(): void {
+    this.capturePrefetch = true;
+    this.renderer?.prefetchCapturePrograms();
+  }
+
   setInteracting(on: boolean): void {
     this.interacting = on;
     if (!on) this.requestRender();
@@ -293,28 +314,55 @@ export class Engine {
     });
   }
 
-  /** Builds the render input from the current project and the latest (possibly stale) builds. */
+  /**
+   * Builds the render input from the current project and the latest (possibly stale) builds.
+   * [R2] A layer rests on the earlier layers whose PAPER it overlaps (piece outlines, engine/stacking.ts), not on
+   * every layer whose bounding box touches its own. `Engine.debugFlags.boxStacking` restores the old box test
+   * (harness `stack=box`: A/B renders against images made before the fix).
+   */
   renderInput(project: Project): RenderInput {
     const style = getStyle(project.styleId);
     const layers: RenderLayer[] = [];
-    const boxes: { box: Box; top: number }[] = [];
+    const placed: { fp: Footprint[]; box: Box; top: number }[] = [];
     for (const layer of project.layers) {
       if (!layer.visible) continue;
       const built = isPieceLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
       if (isPieceLayer(layer) && !built) continue;
       const m = layerMatrix(layer, built);
       const box = built ? worldBox(built, m) : null;
+      const fp = built ? this.footprints(built, m) : null;
       let base = 0;
-      if (box) for (const b of boxes) if (overlaps(b.box, box)) base = Math.max(base, b.top);
+      if (box && fp)
+        for (const b of placed) {
+          if (b.top <= base || !overlaps(b.box, box)) continue;
+          if (Engine.debugFlags.boxStacking || this.overlapping(fp, b.fp)) base = b.top;
+        }
       const elevationMm = effectiveElevationMm(project, layer);
-      if (box && built) {
+      if (box && fp && built) {
         const thick = Math.max(0, ...built.pieces.map((p) => p.paper.thicknessMm + p.elevationMm));
-        boxes.push({ box, top: base + elevationMm + thick });
+        placed.push({ fp, box, top: base + elevationMm + thick });
       }
       layers.push({ layer, built, baseHeightMm: base, elevationMm, layerMatrix: m });
     }
     const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
     return { project, style, layers, backgroundImage: bgImage };
+  }
+
+  private footprints(built: BuiltLayer, m: Mat3): Footprint[] {
+    const mk = m.join(',');
+    const hit = this.fpCache.get(built);
+    if (hit && hit.mk === mk) return hit.fp;
+    const fp = layerFootprints(built, m);
+    this.fpCache.set(built, { mk, fp });
+    return fp;
+  }
+
+  private overlapping(a: Footprint[], b: Footprint[]): boolean {
+    let row = this.olCache.get(a);
+    if (!row) this.olCache.set(a, (row = new WeakMap()));
+    let v = row.get(b);
+    if (v === undefined) row.set(b, (v = layersOverlap(a, b)));
+    return v;
   }
 
   private frame(): void {
@@ -344,10 +392,25 @@ export class Engine {
       const keep = new Set<string>();
       for (const rl of input.layers) rl.built?.pieces.forEach((p) => keep.add(p.version));
       this.renderer.gc(keep);
+      this.scheduleSettle();
     } catch (e) {
       console.error('render failed', e);
     }
     this.listeners.forEach((f) => f());
+  }
+
+  /**
+   * [RV5] The settle signal: SETTLE_MS after the last frame (no interaction in progress) the renderer may run its
+   * settled-frame stage (native raster modes: error diffusion, adaptive palettes); if that changed the image,
+   * the frame is presented again. Optical captures have no such stage (Renderer.settle() returns false).
+   */
+  private scheduleSettle(): void {
+    if (this.settleTimer) clearTimeout(this.settleTimer);
+    this.settleTimer = setTimeout(() => {
+      this.settleTimer = 0;
+      if (this.interacting || !this.renderer) return;
+      if (this.renderer.settle()) this.requestRender();
+    }, SETTLE_MS);
   }
 
   // ---- hit testing / geometry ------------------------------------------------------------------
@@ -432,13 +495,18 @@ export class Engine {
     }
   }
 
-  /** Renders the card at `scale` × canvas resolution and returns a PNG blob. */
+  /**
+   * Renders the captured frame at `scale` × canvas resolution and returns a PNG blob. [A3] Its size is
+   * exportSize(project, scale) = outputSize(captureLayout(...), scale): the frame, table margin included.
+   */
   async exportPng(scale = 1): Promise<Blob> {
     if (!this.renderer || !this.project) throw new Error('engine not attached');
     await this.whenWarm();
     await this.whenIdle();
     if (!this.renderer || !this.project) throw new Error('engine not attached');
+    const want = exportSize(this.project, scale);
     const px = this.renderer.renderToPixels(this.renderInput(this.project), scale);
+    if (px.width !== want.w || px.height !== want.h) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
     const c = new OffscreenCanvas(px.width, px.height);
     const ctx = c.getContext('2d')!;
     const img = ctx.createImageData(px.width, px.height);

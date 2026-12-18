@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { strToU8, zipSync, unzipSync } from 'fflate';
 import { createProject, createImageLayer, createTextLayer, createShapeLayer, createTapeLayer, createGlueLayer } from '../../model/factory';
 import type { AssetMeta, Project } from '../../model/types';
-import { DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../../model/factory';
+import { DEFAULT_FINISH, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../../model/factory';
+import { LEGACY_STYLE_FINISH, STYLES, STYLE_CAPTURE, isCameraFromStyle, legacyStyleFinish } from '../../model/styles';
+import { captureFor, captureKey, resolveCapture, withCapture } from '../../model/capture';
 import {
   assetPath,
   extForMime,
@@ -215,6 +217,132 @@ describe('project zip', () => {
     const p = sampleProject();
     p.background.imageAssetId = 'bg';
     expect([...referencedAssetIds(p)].sort()).toEqual(['a_mask', 'a_ref', 'a_src', 'bg']);
+  });
+});
+
+describe('capture modes in files [R1][RV2]', () => {
+  const projectJson = (zip: Uint8Array) => new TextDecoder().decode(unzipSync(zip)['project.json']);
+  /** A card as the build before capture modes saved it: the style's legacy finish (and paper look), no capture. */
+  function oldCard(styleId: string): Project {
+    const p = sampleProject();
+    p.styleId = styleId;
+    const { capture: _c, ...rest } = createProject({ styleId }).finish;
+    void _c;
+    p.finish = { ...rest, ...legacyStyleFinish(styleId) };
+    return p;
+  }
+
+  it('an old file of every style loads with NO capture block and re-saves identically', () => {
+    for (const s of STYLES) {
+      const old = oldCard(s.id);
+      // exactly what the old build wrote: its style finish = DEFAULT_FINISH + the style's (legacy) finish
+      expect(old.finish, s.id).toEqual({ ...DEFAULT_FINISH, ...s.finish });
+      const text = JSON.stringify(old);
+      const up = unpackProject(zipSync({ 'project.json': strToU8(text) })).project;
+      expect(up.finish.capture, s.id).toBeUndefined();
+      expect(up, s.id).toEqual(old);
+      expect(isCameraFromStyle(up.finish, s.id), s.id).toBe(true);
+      // the re-saved finish is byte-identical (key order included); the whole document re-saves stably
+      const saved = projectJson(packProject(up, []));
+      expect(JSON.stringify(JSON.parse(saved).finish), s.id).toBe(JSON.stringify(old.finish));
+      expect(JSON.parse(saved), s.id).toEqual(JSON.parse(text));
+      expect(projectJson(packProject(unpackProject(strToU8(saved)).project, [])), s.id).toBe(saved);
+      // the same card as an .xmascard file (format id from before the rename)
+      const xmas = unpackProject(zipSync({ 'project.json': strToU8(JSON.stringify({ ...old, format: 'xmascard' })) })).project;
+      expect(xmas.finish, s.id).toEqual(old.finish);
+      expect(xmas.finish.capture, s.id).toBeUndefined();
+    }
+  });
+
+  it('an old file from before the paper look differs only by paperTexture 1 / handling 0', () => {
+    for (const s of STYLES) {
+      const old = oldCard(s.id) as unknown as { finish: Record<string, unknown> };
+      delete old.finish.paperTexture;
+      delete old.finish.handling;
+      const up = unpackProject(zipSync({ 'project.json': strToU8(JSON.stringify(old)) })).project;
+      expect(up.finish, s.id).toEqual({ ...old.finish, paperTexture: 1, handling: 0 });
+      expect(up.finish.capture, s.id).toBeUndefined();
+    }
+  });
+
+  it('a file without a finish gets the style finish as it was (zine stays a plain scan), without a capture', () => {
+    for (const s of STYLES) {
+      const json = JSON.parse(JSON.stringify(oldCard(s.id)));
+      delete json.finish;
+      const f = normalizeProject(json).finish;
+      expect(f.capture, s.id).toBeUndefined();
+      expect({ mode: f.mode, vignette: f.vignette, grain: f.grain, showSurface: f.showSurface }, s.id).toEqual(legacyStyleFinish(s.id));
+    }
+  });
+
+  it('an old zine file stays a scan: colour scanner, not the new photocopy', () => {
+    const up = unpackProject(packProject(oldCard('zine'), [])).project;
+    expect([up.finish.mode, up.finish.vignette, up.finish.grain]).toEqual(['scan', 0.1, 0.35]);
+    const c = resolveCapture(up.finish);
+    expect([c.mode, c.scanner.kind, c.scanner.dust, c.scanner.sharpening]).toEqual(['scanner', 'colour', 0, 0]);
+    expect(STYLE_CAPTURE.zine.scanner.kind).toBe('photocopy');
+  });
+
+  it('a new file of every style round-trips its capture exactly', () => {
+    for (const s of STYLES) {
+      const p = sampleProject();
+      p.styleId = s.id;
+      p.finish = createProject({ styleId: s.id }).finish;
+      expect(p.finish.capture, s.id).toEqual(STYLE_CAPTURE[s.id as keyof typeof STYLE_CAPTURE]);
+      const up = unpackProject(packProject(p, [])).project;
+      expect(up, s.id).toEqual(p);
+      const saved = projectJson(packProject(up, []));
+      expect(JSON.stringify(JSON.parse(saved).finish), s.id).toBe(JSON.stringify(p.finish));
+      expect(projectJson(packProject(unpackProject(strToU8(saved)).project, [])), s.id).toBe(saved);
+    }
+    // an edited capture (VHS with its date stamp off, device white balance) round-trips too
+    const p = sampleProject();
+    p.finish = withCapture(p.finish, captureFor('vhs', { whiteBalance: 'device', vhs: { stamp: { show: false }, tape: 'EP' } }));
+    const up = unpackProject(packProject(p, [])).project;
+    expect(up.finish).toEqual(p.finish);
+    expect(captureKey(resolveCapture(up.finish))).toBe(captureKey(p.finish.capture!));
+  });
+
+  it("an old build's edit wins: it switched a new file's mode (the stale block is dropped)", () => {
+    const p = sampleProject();
+    p.finish = withCapture(p.finish, captureFor('film', { film: { stock: 'tungsten' } }));
+    const json = JSON.parse(projectJson(packProject(p, [])));
+    json.finish.mode = 'scan'; // the old build's Camera chips write the legacy fields and keep unknown ones
+    const f = normalizeProject(json).finish;
+    expect(f.mode).toBe('scan');
+    expect(f.capture).toBeUndefined();
+    expect(resolveCapture(f).mode).toBe('scanner');
+  });
+
+  it('a legacy slider moved by an old build goes to the active block', () => {
+    const p = sampleProject();
+    p.finish = withCapture(p.finish, captureFor('film'));
+    const json = JSON.parse(projectJson(packProject(p, [])));
+    json.finish.vignette = 0.8;
+    const f = normalizeProject(json).finish;
+    expect(f.capture!.mode).toBe('film');
+    expect(f.capture!.film.vignette).toBe(0.8);
+    expect(f.vignette).toBe(0.8);
+    expect(resolveCapture(f)).toBe(f.capture);
+  });
+
+  it('an unknown style id loads with the diorama defaults, without a capture', () => {
+    const json = JSON.parse(JSON.stringify(sampleProject()));
+    json.styleId = 'no-such-style';
+    delete json.finish;
+    const f = normalizeProject(json).finish;
+    expect(f.capture).toBeUndefined();
+    expect({ mode: f.mode, vignette: f.vignette, grain: f.grain, showSurface: f.showSurface }).toEqual(LEGACY_STYLE_FINISH.diorama);
+  });
+
+  it('a corrupt capture block is ignored: the file stays capture-less', () => {
+    for (const capture of [null, 5, 'vhs', [1, 2]]) {
+      const json = JSON.parse(JSON.stringify(oldCard('cartoon')));
+      json.finish.capture = capture;
+      const f = normalizeProject(json).finish;
+      expect(f.capture).toBeUndefined();
+      expect(f).toEqual(oldCard('cartoon').finish);
+    }
   });
 });
 

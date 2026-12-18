@@ -29,7 +29,8 @@ import {
   type SceneState,
 } from '../scene';
 import { DEFAULT_LIGHTING, applyStyle, createProject, projectScene, styleScene } from '../factory';
-import { LEGACY_PALETTES, STYLES, getStyle, letteringRestylePatch } from '../styles';
+import { LEGACY_PALETTES, LEGACY_STYLE_FINISH, STYLES, STYLE_CAPTURE, getStyle, legacyStyleFinish, letteringRestylePatch } from '../styles';
+import { captureWhiteBalance, withCapture, withWhiteBalance } from '../capture';
 
 const CARD_5X7 = { widthPx: 1500, heightPx: 2100, dpi: 300 };
 const classic = (): Lighting => ({ ...DEFAULT_LIGHTING });
@@ -230,15 +231,24 @@ describe('sections and style switch', () => {
   it('old cards (no rig): an untouched classic lamp follows the style, an edited one is kept exactly', () => {
     const from = styleScene('diorama');
     const to = styleScene('victorian');
-    const old: SceneState = { lighting: { ...LEGACY_STYLE_LIGHTING.diorama }, finish: { ...from.finish, handling: 0 }, surface: from.surface };
-    const out = restyleScene(old, from, to, LEGACY_STYLE_LIGHTING.diorama);
+    // an old card: the style's legacy camera WITHOUT a capture block, old paper look (handling 0)
+    const old: SceneState = { lighting: { ...LEGACY_STYLE_LIGHTING.diorama }, finish: { ...LEGACY_STYLE_FINISH.diorama, paperTexture: 1, handling: 0 }, surface: from.surface };
+    const out = restyleScene(old, from, to, LEGACY_STYLE_LIGHTING.diorama, 'diorama');
     expect(out.lighting).toEqual(to.lighting);
+    // [RV3] its untouched (legacy) camera is the old style's: it follows the new style
+    expect(out.finish.capture).toEqual(to.finish.capture);
+    expect(sectionEquals(out, to, 'camera')).toBe(true);
     const edited: SceneState = { ...old, lighting: { ...LEGACY_STYLE_LIGHTING.diorama, azimuthDeg: 33 } };
-    const kept = restyleScene(edited, from, to, LEGACY_STYLE_LIGHTING.diorama);
+    const kept = restyleScene(edited, from, to, LEGACY_STYLE_LIGHTING.diorama, 'diorama');
     expect(kept.lighting).toEqual(edited.lighting);
     expect(kept.lighting.rig).toBeUndefined();
     // the paper look of an old card (handling 0) is its own: kept
     expect(kept.finish.handling).toBe(0);
+    // a hand-set legacy camera stays, still without a capture block
+    const cam: SceneState = { ...old, finish: { ...old.finish, vignette: 0.5 } };
+    const camKept = restyleScene(cam, from, to, LEGACY_STYLE_LIGHTING.diorama, 'diorama');
+    expect(camKept.finish).toEqual(cam.finish);
+    expect(camKept.finish.capture).toBeUndefined();
   });
 
   it('applyStyle keeps a preset picked by hand and the table, follows otherwise', () => {
@@ -250,6 +260,77 @@ describe('sections and style switch', () => {
     expect(q.background.surface).toBe('felt');
     const r = applyStyle(createProject({ styleId: 'diorama' }), 'kindergarten');
     expect(projectScene(r)).toEqual(styleScene('kindergarten'));
+  });
+});
+
+describe('capture modes and the camera / mood sections [RV3]', () => {
+  /** The style's scene as an old card has it: the LEGACY camera, no capture block. */
+  const oldScene = (id: string): SceneState => {
+    const s = styleScene(id);
+    const { capture: _c, ...rest } = s.finish;
+    void _c;
+    return { ...s, finish: { ...rest, ...legacyStyleFinish(id) } };
+  };
+
+  it('an untouched old card of every style shows no changed section, also after device white balance (a Mood change)', () => {
+    for (const s of STYLES) {
+      const old = oldScene(s.id);
+      const def = styleScene(s.id);
+      expect(old.finish.capture).toBeUndefined();
+      expect(changedSections(old, def, s.id), s.id).toEqual([]);
+      const dev: SceneState = { ...old, finish: withWhiteBalance(old.finish, 'device') };
+      expect(dev.finish.capture, s.id).toBeDefined();
+      expect(changedSections(dev, def, s.id), s.id).toEqual(['mood']);
+      // a new card of the style: nothing changed either
+      expect(changedSections(styleScene(s.id), def, s.id), s.id).toEqual([]);
+      // a hand-set camera (or table) is a change
+      expect(changedSections({ ...old, finish: { ...old.finish, grain: old.finish.grain + 0.1 } }, def, s.id), s.id).toEqual(['camera']);
+      expect(changedSections({ ...old, surface: old.surface === 'felt' ? 'linen' : 'felt' }, def, s.id), s.id).toEqual(['camera']);
+    }
+  });
+
+  it("copySection: the camera keeps the destination's white balance, the mood carries it", () => {
+    const d = styleScene('diorama');
+    d.finish = withWhiteBalance(d.finish, 'device');
+    copySection(d, styleScene('rustic'), 'camera');
+    expect(d.finish.capture).toEqual({ ...STYLE_CAPTURE.rustic, whiteBalance: 'device' });
+    expect(d.finish.showSurface).toBe(LEGACY_STYLE_FINISH.rustic.showSurface);
+    copySection(d, styleScene('rustic'), 'mood');
+    expect(captureWhiteBalance(d.finish)).toBe('mood');
+    expect(d.finish.capture).toEqual(STYLE_CAPTURE.rustic);
+    // an old card's mood copy leaves it capture-less
+    const old = oldScene('zine');
+    copySection(old, styleScene('cartoon'), 'mood');
+    expect(old.finish.capture).toBeUndefined();
+    // ... and the camera of an old card copied into a new one: the legacy camera, no stale block
+    const n = styleScene('cartoon');
+    copySection(n, oldScene('zine'), 'camera');
+    expect(n.finish.capture).toBeUndefined();
+    expect([n.finish.mode, n.finish.vignette, n.finish.grain]).toEqual(['scan', 0.1, 0.35]);
+  });
+
+  it('restyleScene: an untouched camera (old or new) follows for every style pair; a touched one stays', () => {
+    for (const a of STYLES)
+      for (const b of STYLES) {
+        if (a.id === b.id) continue;
+        const from = styleScene(a.id);
+        const to = styleScene(b.id);
+        const outOld = restyleScene(oldScene(a.id), from, to, LEGACY_STYLE_LIGHTING[a.id], a.id);
+        expect(outOld.finish.capture, `${a.id}->${b.id}`).toEqual(to.finish.capture);
+        expect(sectionEquals(outOld, to, 'camera'), `${a.id}->${b.id}`).toBe(true);
+        const outNew = restyleScene(styleScene(a.id), from, to, LEGACY_STYLE_LIGHTING[a.id], a.id);
+        expect(outNew.finish, `${a.id}->${b.id}`).toEqual(to.finish);
+      }
+    const touched = oldScene('diorama');
+    touched.finish = { ...touched.finish, vignette: 0.7 };
+    const out = restyleScene(touched, styleScene('diorama'), styleScene('zine'), LEGACY_STYLE_LIGHTING.diorama, 'diorama');
+    expect([out.finish.mode, out.finish.vignette, out.finish.capture]).toEqual(['photo', 0.7, undefined]);
+  });
+
+  it('presets compare lights, room and mood only: a capture never makes a preset "changed"', () => {
+    const s = styleScene('diorama');
+    const film: SceneState = { ...s, finish: withCapture(s.finish, STYLE_CAPTURE.scrapbook) };
+    expect(presetStatus(film, s)).toEqual(presetStatus(s, s));
   });
 });
 
