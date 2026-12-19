@@ -1,6 +1,6 @@
 /**
- * Style tab: project style (switchable any time; layer overrides are kept) and the background
- * card. Light, room, camera, the table and the paper look are in the Render tab (scene/ScenePanel).
+ * Style tab: project style (switchable any time; layer overrides are kept), what every piece follows (skill, stuck down
+ * with: EveryPiece.tsx) and the background card (with a picture of your own: CardPictureRow.tsx). Light, room, camera, the table and the paper look are in the Render tab (scene/ScenePanel).
  * OWNER: panels/viewport agent.
  */
 import type { Draft } from 'immer';
@@ -14,9 +14,12 @@ import { captureSurround } from '../../model/captureLayout';
 import { resolveCapture } from '../../model/capture';
 import { applyProjectStyle } from '../../project/styleSwitch';
 import { setCardBackground } from '../ai/assetActions';
+import { cardPictureEmptyText } from '../ai/cardPicture';
 import { UI_THEMES } from '../theme/themes';
 import { Button, ColorSwatch, Select, Slider, CHRISTMAS_SWATCHES } from '../kit';
 import { Section } from './controls';
+import { CardPictureRow } from './CardPictureRow';
+import { EveryPieceSection } from './EveryPiece';
 import { pct, pctText } from './format';
 
 const st = () => useStore.getState();
@@ -149,10 +152,11 @@ function BackgroundSection(props: { project: Project }) {
       <Select
         label="Picture printed on the card"
         value={bg.imageAssetId ?? ''}
-        options={[{ value: '', label: images.length ? 'None' : 'None (import or generate a picture first)' }, ...images.map((a) => ({ value: a.id, label: a.name }))]}
+        options={[{ value: '', label: cardPictureEmptyText(images.length) }, ...images.map((a) => ({ value: a.id, label: a.name }))]}
         onChange={(v) => void setCardBackground(v || null)}
         hint="A picture printed full-bleed on the card itself (dark or coloured card is swapped for white card so the print shows)"
       />
+      <CardPictureRow project={project} />
       <Select<PaperTypeId>
         label="Card paper"
         value={bg.paper.type}
@@ -200,6 +204,8 @@ export function StylePanel() {
   return (
     <div className="sp">
       <StyleCards project={project} />
+      {/* what every piece follows (skill, stuck down with): above the card, which changes less than it does */}
+      <EveryPieceSection project={project} />
       <BackgroundSection project={project} />
       <div className="sp-render-wrap">
         <RenderTabLink />

@@ -46,21 +46,26 @@ function strokesCentre(l: GlueLayer): [number, number] {
 // identity of everything that didn't change, so identity checks are enough.)
 // ---------------------------------------------------------------------------------------------
 
-function sameLooks(a: Layer[], b: Layer[]): boolean {
+export function sameLooks(a: Layer[], b: Layer[]): boolean {
   // (lettering: the font's look defaults are part of the shown look)
   const font = (l: Layer) => (l.kind === 'text' ? l.fontId : '');
   return a.length === b.length && a.every((l, i) => l.id === b[i].id && l.kind === b[i].kind && l.look === b[i].look && l.seed === b[i].seed && font(l) === font(b[i]));
 }
 
-type LookProps = { project: Project; layers: Layer[] };
-const lookEqual = (a: LookProps, b: LookProps) => a.project.styleId === b.project.styleId && sameLooks(a.layers, b.layers);
+type LookProps = { project: Pick<Project, 'styleId' | 'pieceDefaults'>; layers: Layer[] };
+/**
+ * Cut, Paper and Glue (and Height) redraw when the style, the card-wide piece defaults (a Follow row shows the default's
+ * value) or a piece's look, kind, seed or font change; not when only a piece moves. `pieceDefaults` keeps its identity
+ * while untouched (immer), so an identity check is enough.
+ */
+export const lookEqual = (a: LookProps, b: LookProps) => a.project.styleId === b.project.styleId && a.project.pieceDefaults === b.project.pieceDefaults && sameLooks(a.layers, b.layers);
 const CutSectionM = memo(CutSection, lookEqual);
 const PaperSectionM = memo(PaperSection, lookEqual);
 const GlueSectionM = memo(GlueSection, lookEqual);
 
 type KindP<L extends Layer> = { project: Project; layer: L };
 function kindEqual<L extends Layer>(a: KindP<L>, b: KindP<L>): boolean {
-  return a.project.styleId === b.project.styleId && a.project.canvas === b.project.canvas && sameLayerExceptTransform(a.layer, b.layer);
+  return a.project.styleId === b.project.styleId && a.project.pieceDefaults === b.project.pieceDefaults && a.project.canvas === b.project.canvas && sameLayerExceptTransform(a.layer, b.layer);
 }
 const TextPropsM = memo(TextProps, kindEqual);
 // (shape sizes are shown as on the card, i.e. × scale)

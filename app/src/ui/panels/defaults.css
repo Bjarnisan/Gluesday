@@ -1,0 +1,52 @@
+/*
+ * Piece defaults (docs/PIECE_DEFAULTS.md): the "Follow default | Custom" row in the Cut and Glue sections, the Style tab's
+ * "Every piece" section and the card picture row. No blur anywhere. Every button and chip is at least 44 px high, every
+ * text at least 13 px. The colours come from the app look's variables, so the six looks all read.
+ */
+
+/* ---------------------------------------------------------------- Follow default | Custom (Cut and Glue sections) */
+.pp-follow { margin: 2px 0; }
+.pp-follow .pk-chip { min-height: 44px; font-size: 14px; }
+/* one line in every state, the same height: touching the control below never moves it */
+.pp-follow-note {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-height: 44px; margin: 0;
+  font-size: 14px; line-height: 1.25;
+}
+/* "(" the link ")" stay together: the line wraps before the bracket, never inside it */
+.pp-follow-linkset { display: inline-flex; align-items: center; white-space: nowrap; }
+.pp-follow-link.pk-btn { min-height: 44px; padding: 0 3px; min-width: 44px; font-size: 14px; text-decoration: underline; }
+/* a slider that shows the default's value (not the piece's own): the track and knob are slightly quieter. Only the track: a
+   muted chip or stop dropped white-on-red text to 3.8 to 4.2 (below 4.5) in the kraft, construction and newsprint looks, so the
+   words on chips and stops stay at full strength (the Follow default chip and the line above say who decides). */
+.pp-follow-on .pk-range { opacity: 0.88; }
+
+/* ---------------------------------------------------------------- Style tab: Every piece */
+.sp-every .pk-chip { min-height: 44px; }
+/* the five levels under the Skill slider: the Cut section's stops are 28 px, these are new buttons here, so 44 px */
+.sp-every .pp-stops { gap: 4px; }
+.sp-every .pp-stops .pk-btn { min-height: 44px; }
+/* a long word never ends in "...": the chip words and the stops wrap onto a second line instead (the wide newsprint font cut
+   "Rubber ce...", "Kindergart..." and "Master paper art..." at 1440 px). The chips and stops grow only when a word needs it. */
+.sp-every .pk-chip-label,
+.pp-glue .pk-chips .pk-chip-label { overflow: visible; text-overflow: clip; white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.pp-section .pp-stops .pk-btn { white-space: normal; line-height: 1.1; }
+.pp-section .pp-stops .pk-btn .pk-btn-label { overflow: visible; text-overflow: clip; white-space: normal; text-align: center; }
+/* the quiet lines read a little stronger than the panel's usual soft ink (kraft: 4.4 -> above 4.5) */
+.sp-every .sp-every-note, .sp-every .sp-every-intro, .pp-follow .pp-follow-note { color: color-mix(in srgb, var(--ui-ink, #2b2119) 55%, var(--ui-ink-soft, #6b5a48)); }
+.sp-every-note { margin: 2px 0 6px; }
+.sp-every-gap { margin-top: 10px; }
+.sp-own { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: 44px; margin: 2px 0 4px; font-size: 14px; line-height: 1.25; }
+.sp-own .pk-btn { min-height: 44px; font-size: 14px; flex: none; }
+.sp-own-text { min-width: 0; color: var(--ui-ink, #2b2119); }
+
+/* ---------------------------------------------------------------- Style tab: the card picture */
+.sp-pic { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; }
+.sp-pic-have { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sp-pic-thumb {
+  flex: none; display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; overflow: hidden;
+  background: rgba(255, 255, 255, 0.4); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); transform: rotate(-1deg);
+}
+.sp-pic-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sp-pic-name { min-width: 0; flex: 1; font-size: 14px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-ink, #2b2119); }
+.sp-pic-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.sp-pic-actions .pk-btn { min-height: 44px; font-size: 14px; }

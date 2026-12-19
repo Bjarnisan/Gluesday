@@ -262,8 +262,10 @@ describe('several pieces (P11, P17)', () => {
       expect(h, name).toMatch(new RegExp(`<input type="range"[^>]*aria-label="${name}"`));
     }
     expect(h.match(/<input type="range"(?![^>]*aria-label=)[^>]*>/g) ?? []).toEqual([]);
-    // the overridden Skill keeps the ↺ mark next to its name
-    expect(h).toMatch(/class="pk-field-label">Skill<span class="pp-ovr-dot" role="button" tabindex="0" aria-label="Follow the style again"/);
+    // an overridden Age keeps the ↺ mark next to its name; Skill has no mark any more (the Follow default / Custom chips say it)
+    expect(h).toMatch(/class="pk-field-label">Age<span class="pp-ovr-dot" role="button" tabindex="0" aria-label="Follow the style again"/);
+    expect(h).toMatch(/class="pk-field-label">Skill<\/span>/);
+    expect(h).toMatch(/aria-checked="true"[^>]*><span class="pk-chip-label">Custom</);
   });
 
   it('tape and glue together: "drag them on the card", no "height changes"', () => {

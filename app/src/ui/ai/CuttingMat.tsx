@@ -158,10 +158,12 @@ export function CuttingMat() {
   // --- look controls -------------------------------------------------------------
   const [seed, setSeed] = useState<number>(() => (editLayer ? editLayer.look.cut?.seed ?? editLayer.seed : randomSeed()));
   const baseOverrides = useMemo(() => editLayer?.look ?? {}, [editLayer]);
-  const [mat, setMat] = useState<MatLook>(() => matLookFrom(editLayer ? resolveLook(project, editLayer) : styleImageLook(project.styleId, seed)));
+  // the style and the project's piece defaults (skill, attachment) decide what a picture follows
+  const lookProject = useMemo(() => ({ styleId: project.styleId, pieceDefaults: project.pieceDefaults }), [project.styleId, project.pieceDefaults]);
+  const [mat, setMat] = useState<MatLook>(() => matLookFrom(editLayer ? resolveLook(project, editLayer) : styleImageLook(project, seed)));
   const marginTouched = useRef(!!editLayer?.look.cut?.marginMm);
-  const styleLook = useMemo(() => styleImageLook(project.styleId, seed), [project.styleId, seed]);
-  const look = useMemo(() => effectiveLook(project.styleId, mergeOverrides(baseOverrides, mat, styleLook), seed), [project.styleId, baseOverrides, mat, styleLook, seed]);
+  const styleLook = useMemo(() => styleImageLook(lookProject, seed), [lookProject, seed]);
+  const look = useMemo(() => effectiveLook(lookProject, mergeOverrides(baseOverrides, mat, styleLook), seed), [lookProject, baseOverrides, mat, styleLook, seed]);
 
   // --- tools ---------------------------------------------------------------------
   const ai = useAiStatus();

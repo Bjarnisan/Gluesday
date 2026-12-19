@@ -55,10 +55,6 @@ const RULES: Rule[] = [
  * style data, resolveLook, styleDefaultOf and the capture code read it by design).
  */
 const ALLOW: Record<string, Partial<Record<string, string>>> = {
-  // The cutting mat (ui/ai/CuttingMat.tsx, owned by the interface lane) still calls the helpers with a bare style id,
-  // so a project default does not reach its preview and its "Following the project style" test. TO FIX: pass `project`
-  // (styleImageLook / effectiveLook accept a whole project since this change). Then delete this entry.
-  'ui/ai/CuttingMat.tsx': { 'mat-style-id-only': 'pending interface lane: pass the project to styleImageLook / effectiveLook' },
   // Test tooling: standalone debug harnesses that build their own look from a style by id, never a card's piece.
   'harness/cutDebug.ts': { 'style-look-read': 'cut debug page: a style picked by URL, no project' },
 };
