@@ -39,7 +39,9 @@ const SPOTS = [
 ];
 
 for (const dpr of DPRS) {
-  await withDemo({ width: 1600, height: 1000, dpr, setup: (h) => openStrip(h.page, {}) }, async (h) => {
+  // (a page whose canvas fits the 4.5 Mpx view-frame budget with the strip's reach at S 8: the strip has a frosted tissue, reach 3.5 mm,
+  // and a bigger page is rendered at S_eff 7.84 and magnified, which is not the comparison of this gate)
+  await withDemo({ width: 1000, height: 700, dpr, setup: (h) => openStrip(h.page, {}) }, async (h) => {
     const { page } = h;
     const g = await geometry(page);
     const k = g.dpi / 25.4;

@@ -7,10 +7,12 @@
  * buffer) the caster point is q = p + L.xy/L.z * (hc - hr), with a per-pixel direction for finite
  * lights: the piece coverage around q, blurred by a penumbra that grows with the height difference,
  * removes that light's share per channel (u_sTint: coloured shadows). Translucent casters let their
- * filtered light through (casterT). Lifted parts (fields.A) cast from higher up. A tight contact
- * shadow / ambient occlusion hugs the outline (first pass only).
+ * filtered light through (casterT). Lifted parts (fields.A) cast from higher up. The edge shadow
+ * (render/edgeOcclusion.ts, docs/EDGE_OCCLUSION.md) darkens the AMBIENT share around the outline
+ * (first pass only; it replaces the old contact-shadow AO).
  */
 import { HEADER } from './common';
+import { edgeOcclusionGlsl } from '../edgeOcclusion';
 
 export const SHADOW_VS = /* glsl */ `${HEADER}
 layout(location=0) in vec2 a_unit;
@@ -43,8 +45,8 @@ uniform vec4 u_sPar[1];       // x: penumbra slope (0.06 + 0.26 softness)
 uniform vec3 u_sTint[1];      // per-channel fraction of that light a full shadow removes
 uniform float u_strength;     // style shadow strength * opacity
 uniform float u_softMul;      // style shadow softness
-uniform float u_aoStrength;
-uniform sampler2D u_albedo;   // piece albedo (mipmapped): colour of the light passing through it
+uniform float u_edgeK;        // Edge shadow strength (finish.edgeOcclusion * capture trim * opacity); 0 after the first slot
+uniform sampler2D u_albedo;  // piece albedo (mipmapped): colour of the light passing through it
 uniform vec4 u_imgMap;        // texel -> albedo uv
 uniform float u_Tw, u_dyeP, u_dyed, u_transmit, u_thick;
 uniform vec3 u_paperLin;
@@ -52,6 +54,7 @@ uniform vec3 u_paperLin;
 uniform vec3 u_clip;          // card w, h (canvas px), on: overhangs are trimmed flush with the card
 uniform float u_covPad;       // empty border (texels) around the piece rect in u_cov
 uniform float u_maxLod;       // keeps mip blocks inside the empty border
+${edgeOcclusionGlsl()}
 vec2 covUv(vec2 t) { return (t + u_covPad) / (u_texSize + 2.0 * u_covPad); }
 float covTap(vec2 t, float lod) {
   vec2 uv = covUv(t);
@@ -114,15 +117,22 @@ void main() {
   float dh2 = dh + lift;
   vec2 q = v_canvas + d * dh2;
   float pen = (0.12 + dh2 * u_sPar[0].x * u_softMul) * u_pxPerMm;
-  float s = covAt(q, pen) * clipFade(q, pen);
+  float s = u_strength > 0.0 ? covAt(q, pen) * clipFade(q, pen) : 0.0;   // (strength 0: only the edge shadow draws)
   vec3 Tq = vec3(0.0);                                   // light through the caster (translucent sheets)
   if (u_Tw > 0.005 && s > 0.002) {
     vec2 tq = (u_toTex * vec3(q, 1.0)).xy;
     Tq = casterT(tq, clamp(log2(max(pen / u_pieceScale, 1.0)), 0.0, 10.0));
   }
-  // contact shadow + ambient occlusion around the outline (first pass only: u_aoStrength 0 after)
-  float aoR = (0.12 + dh * 0.45) * u_pxPerMm;
-  float ao = covAt(v_canvas, aoR) * (1.0 - exp(-dh / 0.35)) * u_aoStrength;
+  // edge shadow (docs/EDGE_OCCLUSION.md 3.2, 3.3): the ambient share of the light, occluded by the step this piece makes
+  // over what lies under it, one disc-filtered coverage tap whose centre leans toward the key (slot 0 only: u_edgeK 0 after)
+  float ao = 0.0;
+  if (u_edgeK > 0.0) {
+    float eoH = dh2;                                      // step height, lift included
+    vec2 eoTau = d / u_pxPerMm;                           // the key's horizontal reach per mm of height (0 overhead)
+    float eoShift = eoShiftMm(eoH, eoSoft(u_sPar[0].x), length(eoTau));
+    float eoC = covAt(v_canvas + eoDir(eoTau) * (eoShift * u_pxPerMm), eoR(eoH) * u_pxPerMm);
+    ao = eoAo(eoC, eoH, u_edgeK);
+  }
   if (u_clip.z > 0.5) { vec2 bd = abs(v_canvas - u_clip.xy * 0.5) - u_clip.xy * 0.5; ao *= 1.0 - step(0.0, max(bd.x, bd.y)); }
   if (u_transmit > 0.5) {                                // a sheet lying on its backing filters light, it casts no own shadow there
     vec2 t0 = (u_toTex * vec3(v_canvas, 1.0)).xy;
@@ -131,10 +141,11 @@ void main() {
     float own = c0.x * (1.0 - smoothstep(0.1, 1.2, gapR));
     s *= 1.0 - own; ao *= 1.0 - own;
   }
+  ao *= 1.0 - u_Tw;                                  // ambient light passes through a translucent sheet
   // long shadows get filled in by ambient / bounce light
   vec3 rem = u_sTint[0] * (s * u_strength * mix(1.0, 0.62, 1.0 - exp(-dh2 / 14.0)));
-  vec3 f = vec3(1.0) - rem * (1.0 - Tq);
-  f *= 1.0 - ao * mix(0.32, 0.22, 1.0 - exp(-dh / 6.0));
+  // the cast shadow removes direct light, the edge shadow only the ambient share (1 - sTint): nothing is counted twice
+  vec3 f = vec3(1.0) - rem * (1.0 - Tq) - (vec3(1.0) - u_sTint[0]) * ao;
   f = clamp(f, 0.0, 1.0);
   if (min(f.r, min(f.g, f.b)) > 0.999) discard;
   o = vec4(pow(f, vec3(1.0 / 2.2)), 1.0);

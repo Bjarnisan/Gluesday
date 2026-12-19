@@ -99,8 +99,8 @@ async function check(page, width, height, theme) {
     const page = h.page;
     const st = () => page.evaluate(() => { const s = window.__store.getState(); return { v: s.project.finish.edgeOcclusion, past: s.past.length, label: s.past.length ? s.past[s.past.length - 1].label : null, style: s.project.styleId }; });
     const s0 = await st();
-    rep.check('G14', `starts at the style value (Cut & Glue 0.85, "${s0.v}")`, s0.style === 'cutglue' && s0.v === 0.85, s0);
-    rep.check('G14', 'the value text says natural 0.85×', /natural 0\.85×/.test(r0?.text ?? ''), null);
+    rep.check('G14', `starts at the style value (Cut & Glue 0.7, "${s0.v}")`, s0.style === 'cutglue' && s0.v === 0.7, s0);
+    rep.check('G14', 'the value text says natural 0.70×', /natural 0\.70×/.test(r0?.text ?? ''), null);
     // keyboard: three steps right = one undo step "Edge shadow", value +0.15
     const slider = page.locator('input[type="range"][aria-label="Edge shadow"]');
     await slider.focus();

@@ -35,6 +35,8 @@
  *   edges  torn card edge, burned and torn cut edges on the pieces
  *   print  halftone, photocopy and riso print on the pieces and a photocopy card
  *   tape   duct, washi, clear and masking tape; hot glue, glitter glue and PVA glue; a hot-glued tree
+ *   bare   the card, its background and the table with NO piece (Edge shadow, docs/EDGE_OCCLUSION.md section 7 (i): the claim
+ *          "no piece, byte-identical" is only a gate if one probe has no piece; spec: tests/edgeao/bare-card.mjs)
  */
 import { deflateSync, inflateSync } from 'node:zlib';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -45,7 +47,7 @@ const GOLDEN_FILE = resolve(String(flag('golden', join(GOLDEN_DIR, 'identity-bas
 const VIEW = { vw: 900, vh: 760, panX: 40.37, panY: 40.61 };
 const ZOOMS = [0.334, 0.5, 1.0];
 const SCALES = [0.25, 0.354, 0.5, 0.707, 1.0];
-const ALL = ['demo', 'edges', 'print', 'tape'];
+const ALL = ['demo', 'edges', 'print', 'tape', 'bare'];
 const ONLY = flag('only') && flag('only') !== true ? String(flag('only')).split(',') : ALL;
 const EDGE_TOL = num('edge-tol', 0);
 /** F4: the recovered coverage of the card composite may differ from the analytic one by one LSB of 255 (two roundings), plus float slack. */
@@ -84,6 +86,10 @@ function makeProbe(name) {
     const gl1 = F.createGlueLayer(p); gl1.glue = 'glitter-glue'; gl1.strokes = [{ widthMm: 7, points: [[W * 0.55, H * 0.76], [W * 0.55 + 14 * k, H * 0.76 - 4 * k], [W * 0.55 + 28 * k, H * 0.76]] }]; add(gl1, 'px4', 4104);
     const gl2 = F.createGlueLayer(p); gl2.glue = 'pva'; gl2.strokes = [{ widthMm: 8, points: [[W * 0.15, H * 0.4], [W * 0.15 + 10 * k, H * 0.4 + 5 * k], [W * 0.15 + 20 * k, H * 0.4 + 2 * k]] }]; add(gl2, 'px5', 4105);
     look('l3', 'glue', { type: 'hot-glue', amount: 0.8, mess: 0.6, lift: 0.4 });
+  } else if (name === 'bare') {
+    // no piece at all: every layer removed, the table shown (the one definition lives in tests/edgeao/bare-card.mjs)
+    store().removeLayers(store().project.layers.map((l) => l.id));
+    store().updateProject((d) => { d.finish = { ...d.finish, showSurface: true }; });
   } else if (name !== 'demo') throw new Error(`unknown probe ${name}`);
 }
 
@@ -316,7 +322,7 @@ function printTable(cap) {
 // ------------------------------------------------------------------------------------------------ main
 async function main() {
   const mode = has('record') ? 'record' : has('check') ? 'check' : has('capture') ? 'capture' : null;
-  if (!mode) { console.log('usage: node tests/zoom/identity.mjs --record | --check | --capture <file>   [--only demo,edges,print,tape] [--edge-tol N]'); process.exit(2); }
+  if (!mode) { console.log('usage: node tests/zoom/identity.mjs --record | --check | --capture <file>   [--only demo,edges,print,tape,bare] [--edge-tol N]'); process.exit(2); }
   if (mode === 'capture') {
     const cap = await captureAll();
     printTable(cap);
@@ -345,7 +351,12 @@ async function main() {
       console.log(same.diffs.length || same.ring.some((r) => !r.same) ? `note: differs from the existing golden file in ${same.diffs.length} entries (overwriting)` : 'note: identical to the existing golden file');
     }
     mkdirSync(dirname(GOLDEN_FILE), { recursive: true });
-    writeFileSync(GOLDEN_FILE, JSON.stringify(toGolden(a), null, 1) + '\n');
+    // --note "why the look changed": kept in the file beside the earlier notes (a re-record that changes hashes must say why)
+    const out = toGolden(a);
+    const notes = [...(existing?.notes ?? [])];
+    if (flag('note') && flag('note') !== true) notes.push({ recorded: new Date().toISOString().slice(0, 10), note: String(flag('note')) });
+    if (notes.length) out.notes = notes;
+    writeFileSync(GOLDEN_FILE, JSON.stringify(out, null, 1) + '\n');
     log(`wrote ${GOLDEN_FILE}`);
     return 0;
   }

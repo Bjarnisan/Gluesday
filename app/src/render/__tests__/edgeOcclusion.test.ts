@@ -12,6 +12,7 @@ import {
   EO_DH_MIN,
   EO_E0,
   EO_RCAP,
+  EO_REACH_PAD,
   EO_RMIN,
   EO_SCENE_REACH_MM,
   EO_VARIANT_TRIM,
@@ -26,6 +27,7 @@ import {
   edgeOcclusionProfileAo,
   edgeOcclusionR,
   edgeOcclusionReach,
+  edgeOcclusionSceneReach,
   edgeOcclusionShape,
   edgeOcclusionShift,
   edgeOcclusionSoft,
@@ -553,6 +555,53 @@ describe('the GLSL text (interpolated into the shadow shader by lane E1)', () =>
       expect(g.eoSoft(0.06 + 0.26 * soft)).toBeCloseTo(edgeOcclusionSoft(0.06 + 0.26 * soft), 12);
       expect(g.eoShiftMm(h, soft, tl)).toBeCloseTo(edgeOcclusionShift(h, soft, tl), 12);
       expect(g.eoAo(c, h, k)).toBeCloseTo(edgeOcclusionAo(c, h, 0, k), 12);
+    }
+  });
+});
+
+describe('the scene-derived reach of the ring (Z19 remedy: the view plan keeps what the scene needs, not 3.3 mm)', () => {
+  it('EDGE_AO_REACH_MM is the exact worst case plus EO_REACH_PAD: R cap + the shift of a tall step under a hard low key', () => {
+    expect(edgeOcclusionReach(50, 0, 1) + EO_REACH_PAD).toBeCloseTo(EDGE_AO_REACH_MM, 12);
+  });
+
+  it('is 0 when nothing stands above anything and never above EDGE_AO_REACH_MM', () => {
+    expect(edgeOcclusionSceneReach(0, 0)).toBe(0);
+    expect(edgeOcclusionSceneReach(EO_DH_MIN, 0)).toBe(0);
+    expect(edgeOcclusionSceneReach(-1, 0.5)).toBe(0);
+    for (const h of [0.006, 0.1, 0.5, 1, 2, 3, 6, 100]) for (const s of [0, 0.4, 0.8, 1]) {
+      const r = edgeOcclusionSceneReach(h, s);
+      expect(r).toBeGreaterThan(0);
+      expect(r).toBeLessThanOrEqual(EDGE_AO_REACH_MM);
+    }
+  });
+
+  it('flat paper needs 1.7 to 2.3 mm under a hard key, 3.3 only from a step of about 2 mm and more', () => {
+    expect(edgeOcclusionSceneReach(0.34, 0)).toBeGreaterThan(1.7);
+    expect(edgeOcclusionSceneReach(0.34, 0)).toBeLessThan(2.1);
+    expect(edgeOcclusionSceneReach(0.49, 0)).toBeLessThan(2.3);
+    expect(edgeOcclusionSceneReach(0.14, 0)).toBeLessThan(1.8);
+    expect(edgeOcclusionSceneReach(2.0, 0)).toBeGreaterThan(3.25);
+    expect(edgeOcclusionSceneReach(6, 0)).toBeCloseTo(EDGE_AO_REACH_MM, 9);
+  });
+
+  it('grows with the step height and falls with the key softness (a soft light leans less)', () => {
+    for (const s of [0, 0.5, 1]) {
+      let prev = 0;
+      for (const h of logGrid(0.01, 10, 60)) {
+        const r = edgeOcclusionSceneReach(h, s);
+        expect(r).toBeGreaterThanOrEqual(prev - 1e-12);
+        prev = r;
+      }
+    }
+    for (const h of [0.14, 0.34, 1.1]) expect(edgeOcclusionSceneReach(h, 1)).toBeLessThan(edgeOcclusionSceneReach(h, 0));
+  });
+
+  it('really holds the ring: past the scene reach the ring of the steepest key is zero (the plan never cuts a visible ring)', () => {
+    for (const h of [0.07, 0.14, 0.34, 0.49, 1.14, 1.84, 4]) for (const s of [0, 0.3, 0.8, 1]) {
+      const reach = edgeOcclusionSceneReach(h, s);
+      // the profile of the shadow side at tl 1 (the worst case): zero from R + shift on, so from the reach on
+      const at = edgeOcclusionProfileAo({ h, x: reach, side: 'shadow', K: 2, ambient: 1, soft: s, tl: 1 });
+      expect(at).toBe(0);
     }
   });
 });

@@ -38,8 +38,10 @@ export const AO_CAP = 0.9;
 export const EO_DIR_EPS = 1e-4;
 /** Below this step (mm) nothing is underneath: no ring (the shader's discard). */
 export const EO_DH_MIN = 0.005;
-/** The largest reach on the shadow side is RCAP + shift(RCAP, soft 0, tl 1) = 3.2 mm; the shadow quad margin is fixed. */
+/** The largest reach on the shadow side is RCAP + shift(RCAP, soft 0, tl 1) = 3.2 mm, plus the filter taps' margin; the shadow quad margin is fixed. */
 export const EDGE_AO_REACH_MM = 3.3;
+/** The margin (mm) of EDGE_AO_REACH_MM over the exact reach R + shift: the filter's outer taps sit at 1.03 R and the mip footprint adds a little. */
+export const EO_REACH_PAD = 0.1;
 /** The export tile apron (Renderer SCENE_REACH_MM = FROST_MAX_MM): the ring must stay inside it, so no apron change. */
 export const EO_SCENE_REACH_MM = 3.5;
 /** Capture-variant trims (only while capture.mode === 'render'): clay a little deeper, early 3D none. Studio is 1. */
@@ -84,6 +86,18 @@ export function edgeOcclusionDir(tau: readonly [number, number]): [number, numbe
 /** Farthest distance (mm) from the piece edge the ring reaches on the shadow side. */
 export function edgeOcclusionReach(h: number, soft: number, tl: number): number {
   return edgeOcclusionR(h) + edgeOcclusionShift(h, soft, tl);
+}
+
+/**
+ * The reach the VIEW PLAN keeps for the ring in a scene (docs/ZOOM_TEXTURES.md Z19, the remedy of W2c): the farthest the ring can
+ * reach from the tallest step the scene really has (hMaxMm: the highest piece top over the card plus the largest lift, mm) under
+ * the key's softness `soft` (0..1) with the key at its worst (tl 1: a low key shifts the disc the farthest), plus EO_REACH_PAD
+ * for the filter taps beyond the disc. 3.3 mm (EDGE_AO_REACH_MM) only from a step of about 2 mm; about 1.6 to 2.2 mm for the
+ * 0.1 to 0.5 mm sheets of a flat card. 0 when no piece stands above anything (no ring at all). Never above EDGE_AO_REACH_MM.
+ */
+export function edgeOcclusionSceneReach(hMaxMm: number, soft: number): number {
+  if (!(hMaxMm > EO_DH_MIN)) return 0;
+  return Math.min(EDGE_AO_REACH_MM, edgeOcclusionReach(hMaxMm, soft, 1) + EO_REACH_PAD);
 }
 
 /** Fraction of a disc of radius r (centre s mm outside a straight edge; s < 0 = inside the piece) that lies on the piece. */
