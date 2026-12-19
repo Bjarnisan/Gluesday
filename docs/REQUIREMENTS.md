@@ -4,7 +4,7 @@ This file lists everything Gluesday is meant to do, and how far along each item 
 
 It holds two kinds of requirement:
 
-- **user**: something the user asked for. Every message is kept word for word in [Appendix A](#appendix-a-original-requests), numbered U001 to U070, and each requirement names the messages it comes from.
+- **user**: something the user asked for. Every message is kept word for word in [Appendix A](#appendix-a-original-requests), numbered U001 to U071, and each requirement names the messages it comes from.
 - **deduced**: something we worked out ourselves because a user request, a constraint or an obvious quality bar needs it, for example a number taken from research or a design decision. Each one says where it was deduced from and why. Deduced requirements are things we actually decided, not a wish list.
 
 How this file is kept current:
@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 18 Dec 2026. Totals: 1184 requirements, 194 user and 990 deduced.
+Snapshot: 18 Dec 2026. Totals: 1210 requirements, 220 user and 990 deduced.
 
 ### Status words
 
@@ -45,18 +45,18 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | CUT | 42 | 51 | 0 | 47 | 25 | 0 | 0 | 6 | 171 | 36 | 135 |
-| SKL | 7 | 5 | 0 | 39 | 9 | 0 | 1 | 8 | 69 | 13 | 56 |
-| PAP | 20 | 13 | 0 | 4 | 17 | 0 | 0 | 1 | 55 | 7 | 48 |
-| GLU | 14 | 26 | 0 | 76 | 5 | 0 | 0 | 0 | 121 | 21 | 100 |
+| SKL | 7 | 5 | 0 | 40 | 9 | 0 | 1 | 8 | 70 | 14 | 56 |
+| PAP | 20 | 13 | 0 | 5 | 17 | 0 | 0 | 1 | 56 | 8 | 48 |
+| GLU | 14 | 27 | 0 | 82 | 5 | 0 | 0 | 0 | 128 | 28 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 78 | 48 | 0 | 13 | 21 | 0 | 1 | 3 | 164 | 33 | 131 |
+| RND | 78 | 50 | 0 | 17 | 21 | 0 | 1 | 3 | 170 | 39 | 131 |
 | TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
-| AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
-| DOC | 50 | 42 | 0 | 148 | 2 | 0 | 0 | 1 | 243 | 29 | 214 |
-| UI | 21 | 10 | 3 | 53 | 0 | 0 | 8 | 7 | 102 | 19 | 83 |
-| REF | 35 | 1 | 0 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
-| NFR | 54 | 15 | 0 | 41 | 3 | 1 | 30 | 4 | 148 | 16 | 132 |
-| **Total** | **346** | **215** | **3** | **456** | **82** | **2** | **49** | **31** | **1184** | **194** | **990** |
+| AI | 14 | 1 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
+| DOC | 51 | 42 | 0 | 149 | 2 | 0 | 0 | 1 | 245 | 31 | 214 |
+| UI | 21 | 12 | 3 | 57 | 0 | 0 | 8 | 7 | 108 | 25 | 83 |
+| REF | 35 | 1 | 0 | 4 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
+| NFR | 54 | 16 | 0 | 41 | 3 | 1 | 30 | 4 | 149 | 17 | 132 |
+| **Total** | **347** | **221** | **3** | **474** | **83** | **2** | **49** | **31** | **1210** | **220** | **990** |
 
 ### Gaps (Not started)
 
@@ -107,6 +107,7 @@ Each line says what is still missing. The full entry is in its area section.
 - **GLU-060** · Wet glue cockles paper (owner: build order): No wet vs dried amplitude (dried <= 0.5x), no smoothing by pressing, wavelength not set by thickness, gate G20.
 - **GLU-061** · Cockle cells about 30 mm (owner: build order): Cells are about 15 x 6.5 mm, not about 30 mm (20-40).
 - **GLU-065** · Contact shadow at a piece's foot (owner: build order): No G15 profile (monotonic, filled by the receiver's subsurface spread, per receiving paper).
+- **GLU-128** · Glitter and sticker answers confirmed (owner: owner decisions build, docs/DECISIONS.md): The pour-again chip, ridges under paper, star glints and stickers are not built.
 - **PAP-07** · Texture contrast matches real photos (owner: build order: paper-texture gates with render-realism-a): Parchment SD 3.9 is below its 5-7 band.
 - **PAP-08** · Formation visible when zoomed out (owner: build order: paper-texture gates with render-realism-a): No measurement at view scale 0.35 or 0.5 on record (construction coarse SD >= 1.8).
 - **PAP-09** · Texture keeps the average colour (owner: build order: paper-texture gates with render-realism-a): No measured mean-colour check.
@@ -188,6 +189,8 @@ Each line says what is still missing. The full entry is in its area section.
 - **RND-043** · Render switch default and memory (owner: owner decision (OPEN_QUESTIONS Render-D2)): it is not remembered between sessions; the code and test `renderView.test.ts:63-70` make it session-only (final design F11: a stored 'off' would open the next session flat). If the user...
 - **RND-047** · Fit-to-view with render off (owner: build order: L8 deferred items): fit does not use the working view. `fitRect` and `fitKey` stay on the full project (`app/src/ui/viewport/viewActions.ts:26-40`; comment at `Viewport.tsx:171-173`), so with an...
 - **RND-055** · White card exposure range (owner: lead decision 18 Dec: clip exemptions accepted): the median is 229, not about 210; and the scanner looks (+6.8 % clipped, white x0.92), high-speed film (+6.9 %) and the Zine, Silhouette and Tissue scans (+0.6 to +1.45 %) do clip. These...
+- **RND-169** · Zoom, mat and table answers confirmed (owner: owner decisions build, docs/DECISIONS.md): 16x zoom (W4, W8), fine noise (W6) and the photographed table are not built; the A4 rung for tiny cards still exists.
+- **RND-170** · Edge and look answers confirmed (owner: owner decisions build, docs/DECISIONS.md): Wet-glue flattening of hairs (later) and the photographer reflection are not built.
 - **CUT-013** · Scissor cuts look hand-made (owner: build order: W2 csg, then scissors calibration pass after W6): the blind judge still flagged the new scissors tiles as computer-drawn in 34 of 35 (27 by subject shape, 7 of 8 judged on the cut alone: uniform chew and square steps at kid levels,...
 - **CUT-014** · Scissor margin is not an even band (owner: build order: scissors calibration pass after W6 (lead's list)): margins at Master paper artist and God-like are still too even (known gap, calibration pass) and G10 misses at Weekend crafter (tight-third ratio 1.24, want 1.30-3.60), at 0.875 and at...
 - **CUT-015** · Scissors cut the way people do (owner: build order: W2 csg, then scissors calibration pass after W6): the blind judge still identifies it as generated (75 of 76 tiles right overall, new scissors 34 of 35, cut-only 7 of 8), there is no explicit long-straight roughing-out pass, disc facets...
@@ -221,7 +224,10 @@ Each line says what is still missing. The full entry is in its area section.
 - **CUT-171** · Laser set-up interface in the cut module (owner: build order: L4 printadjust laser (L-model)): the record rides on result.laser, not the typed CutResult.meta.laser (CutResult.meta is Record<string, number>, build/types.ts:85); planLaserCut and registration(seed, setup, printToCut)...
 - **TXT-04** · Cut letters keep notches and counters (owner: build order: W2 csg (O22 lettering detail; legibility guard later)): notches are only tested at Weekend crafter and God-like (kid levels bridge them by design, notchFollow 0-0.35 at Daycare, gates.test.ts:252), W is in no lettering test, and 2 G12...
 - **NFR-126** · Realistic cutting cost limit (owner: build order: scissors calibration pass after W6 (lead decision 9.1 item 1)): no before/after for the ornament, and lettering has only the absolute 120 ms budget; the plan stage takes 24.7-29.9 ms against a 4 ms target and the per-hole grids 0.39-0.59 ms against...
+- **NFR-149** · Gluesday is treated as a public project (owner: owner decisions build, docs/DECISIONS.md): Licence audit open: SAM License (Meta) and OpenRAIL++-M models are in use.
 - **UI-71** · Headless usability pass (owner: every wave: usability pass (UI-72)): the check scripts live in design notes, not in the repo, and the full regression run was not repeated after the deferred fixes.
+- **UI-107** · A second click on a picked item picks only that item (owner: owner decisions build, docs/DECISIONS.md): Built for one level of groups; the headless click test of the note has not been run.
+- **UI-108** · Interface answers confirmed (owner: owner decisions build, docs/DECISIONS.md): Built as stated; only the Colour range label was re-verified in this pass.
 - **UI-73** · Higher-impact settings placed higher (owner: every wave: usability pass (UI-72)): the open question UI-A2 (Position first?) and every control later waves add (the Width and Height fields, Simple interface levels) still has to be placed by this rule.
 - **UI-74** · Settings ordered by measured impact (owner: every wave: usability pass (UI-72)): the impact table is in design notes, not in the repo; the only fold for low-impact controls is the Render tab "More" group; new controls are not measured yet.
 
@@ -229,7 +235,7 @@ Each line says what is still missing. The full entry is in its area section.
 
 These conflicts between requirements are not settled yet. Each needs a decision.
 
-- **Light falloff vs "subtle":** U003 asks for subtle unevenness and RND-052 caps it at 12 %, but RND-053 allows physical falloff of up to 49-78 % for a candle. Decide whether falloff counts as unevenness, or cap it. The default built meanwhile is Req-OD1 in `docs/OPEN_QUESTIONS.md`.
+- **Light falloff vs "subtle":** U003 asks for subtle unevenness and RND-052 caps it at 12 %, but RND-053 allows physical falloff of up to 49-78 % for a candle. Decide whether falloff counts as unevenness, or cap it. The default built meanwhile is Req-OD1 in `docs/OPEN_QUESTIONS.md`. Decided 19 Dec (U071): per lamp, capped (candle 50, lamp and fire 25, window 15 percent), as built.
 - **Pencil traces:** PAP-18 shows them only in the kindergarten style; PAP-17 shows them whenever cut skill is below 0.5, in any style. Decided 18 Dec by the lead: traces follow skill below Weekend crafter in any style, not the style (Req-OD2 in `docs/OPEN_QUESTIONS.md`); the render-defaults job owns it (PAP-18).
 
 ## Recent changes to fast-moving requirements
@@ -691,6 +697,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Mean and p95 deviation in mm at Master in the metrics table.
 - Evidence: Master scissors G7 dev p95 is 0.093-0.109 mm on five shapes (band under 0.2), G10 Master dev RMS 0.058 mm (band 0.05-0.12), margin CV 0.024 (0.015-0.06), mitred share 0.967 of convex corners, gross excursions 0.058 per 100 mm, overcut mean 0.366 mm (gates.test.ts:398,487, re-run at HEAD); snips.test.ts:180 (mean 0.015-0.1 mm, p95 under 0.25, at most 0.2 mistakes per 100 mm); small holes: auto-hole size 4 mm at Master (scale.ts:293, scale.test.ts:106).
 - Note: Checked 18 Dec: Near misses: mitred share 0.967 against 0.97, G10 joint turn p90 1.54 deg against 2-10, notchFollow 0.37 against 0.95-1.0 (belongs to CUT-015). Conflicts with CUT-043 (0.15 mm RMS floor).
+- Note: 19 Dec (U071): the owner confirmed that Master paper artist stays almost perfect (UI-108).
 
 **CUT-048 · Top-skill tools perfect in their own way** — *Partly met* (owner: build order: W2 csg) · deduced
 
@@ -1624,7 +1631,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 ## Skill (SKL)
 
-The skill ladder (five named levels, no gating), the master and per-category skill mixer, material quality, and how skill shows in the cursor and the UI. 69 requirements (7 met, 5 partly met, 39 designed, 9 planned, 1 standing rule, 8 superseded).
+The skill ladder (five named levels, no gating), the master and per-category skill mixer, material quality, and how skill shows in the cursor and the UI. 70 requirements (7 met, 5 partly met, 40 designed, 9 planned, 1 standing rule, 8 superseded).
 
 **SKL-01 · Overall card-maker skill** — *Designed* (owner: build order) · user
 
@@ -2087,9 +2094,16 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Check: The model-mixer brief carries the note; after that job, one overall skill control exists and the Follow or Custom rows still work.
 - Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
 
+**SKL-70 · The Roughness slider changes edges visibly** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- The Roughness slider range is widened so the high end clearly roughens an edge (today about 0.01 on a 0 to 255 scale at 100 percent); the default stays 0 and the skill ladder order does not change.
+- Source: U071 (19 Dec, answered on the questions page), question skill-roughness-slider, answer "Widen the slider".
+- Check: Edge roughness metric rises visibly with the slider; God-like stays clean at 0; the ladder gates stay green.
+- Evidence: Decision only (docs/DECISIONS.md, size M, part of the next cutting calibration pass; OPEN_QUESTIONS Scissors-5, Contact-O6). Nothing built.
+
 ## Paper (PAP)
 
-Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 55 requirements (20 met, 13 partly met, 4 designed, 17 planned, 1 superseded).
+Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 56 requirements (20 met, 13 partly met, 5 designed, 17 planned, 1 superseded).
 
 **PAP-01 · Paper types incl. the five named** — *Met* · user
 
@@ -2508,9 +2522,16 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 
 - **PAP-21 · Thin papers opaque by default** (deduced) — superseded by GLU-027. Was: Thin papers stay opaque by default (no show-through of what lies beneath). Source: work log 4 §7 (design decisions); work log 5 §7. Note: Check against U014 texture bleed-through via glue wetting, which may supersede this in part. GLU-027 (faint dry show-through) is designed, not built.
 
+**PAP-56 · Thin paper lets the dark card show through faintly** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- Thin office, magazine and wrapping paper show a dark card faintly through them, as tissue, vellum, newspaper and parchment already do; it costs some time.
+- Source: U071 (19 Dec, answered on the questions page), question thin-paper-see-through, answer "Let light through".
+- Check: White paper on white card is unchanged; a dark card shows at most a few percent through thin paper; frame time and the view apron are measured.
+- Evidence: Decision only (docs/DECISIONS.md, size L). Reverses the opaque default of OPEN_QUESTIONS Paper-Q4. Nothing built.
+
 ## Glue, layer contact, glitter and stickers (GLU)
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 121 requirements (14 met, 26 partly met, 76 designed, 5 planned).
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 128 requirements (14 met, 27 partly met, 82 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -3323,6 +3344,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Source: Deduced from U031 (18 Dec); sticker brief Part 1 (defects, skill); sticker design §4: Research on pressure-sensitive adhesive application.
 - Check: Contract self-test numbers; G2 neatness vs real dot-sticker scan.
 - Evidence: sticker design §4 (design notes, not in repo). Missing: No code.
+- Note: 19 Dec (U071): the slip when a sticker is laid depends on the skill level (GLU-127); none at God-like.
 
 **GLU-109 · Sticker skill uses existing channels** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
@@ -3418,6 +3440,56 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Before and after close-ups on three seeds and three papers next to real photos; tests of contour smoothness, strings and sizes.
 - Evidence: Built on 18 Dec (`app/src/glue/hotGlue.ts`, `hotGlueCodec.ts`, `hotGlueShader.ts`, `hotGlue.test.ts` with 12 tests): the map stores a signed distance (G) and the thickness in mm (B) instead of a coverage mask, so the outline is smooth at any zoom (a test guards that the distance never jumps more than 0.2 mm between neighbouring pixels over 24 seeds); the shader is a lens: refracted backdrop, a faint amber tint where thick, a milky veil, soft highlights, a thin rim bright on the lit side, a soft contact shadow, small bubbles in thick glue, thin strings; no blur. Looked at on four papers at zoom 3.2 and export scale 2, a 6-cell amount and mess matrix, extra seeds, zoom 9 close-ups and the brush stroke; the demo card logged no console errors. Missing: strings are only 3 to 6 mm long because they live inside each piece's texture rect (real strings are 20 to 150 mm); on white printer paper clear glue is nearly invisible at low mess, as in real photos; the glue size follows the layer scale (the demo star is 0.55); there is no pixel comparison of the other glue types against the old build; the owner should review the look.
 - Note: Before: grey puddles with a dark, stair-stepped outline and bubble-like blobs over piece edges (headless render on 18 Dec).
+- Note: 19 Dec (U071): the owner wants longer hot glue strings (20 to 150 mm) that can leave the piece (GLU-123); this row stays about the strings inside the piece.
+
+**GLU-122 · Tape long edges are fuzzy; duct threads are white and bend** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- The long edges of masking and washi tape show a fine fibre fuzz and duct tape a light one; the duct threads are white and soft, so they bend instead of sticking straight out; torn ends stay as they are; clear film and electrical vinyl stay clean.
+- Source: U071 (19 Dec, answered on the questions page), question fibres-tape-edges, answer "Fuzzy long edges" with the note: "The threads for duct tape are white and don't stick straight out but have bend since it's a soft these" (the owner's words, typos included).
+- Check: Headless tape strip of each kind: fuzz density per mm in the TAPE_EDGE_FIBRES bands, duct hairs white and curved, none on clear and electrical.
+- Evidence: Decision only (docs/DECISIONS.md, size M). The table exists in render/edgeFibres.ts but no tape shader draws it. Related: RND-163. Nothing built.
+
+**GLU-123 · Hot glue strings can be long** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- Hot glue strings can run 20 to 150 mm and leave the piece; on white paper clear glue stays nearly invisible at low mess, as in real photos.
+- Source: U071 (19 Dec, answered on the questions page), question hot-glue-strings, answer "Longer strings".
+- Check: A piece with hot glue shows strings beyond its edge; export matches the view; undo and file round trip work.
+- Evidence: Decision only (docs/DECISIONS.md, size L). Today strings are 3 to 6 mm inside the piece glue field (GLU-121). Needs a card-level string overlay and a longer view and export reach. Nothing built.
+
+**GLU-124 · Glitter follows the glue it sits on** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- When a glued piece or group moves, turns or scales, the glitter on its glue moves with it.
+- Source: U071 (19 Dec, answered on the questions page), question glitter-follow-pieces, answer "Follow the glue".
+- Check: Pour glitter on a piece, move and turn it and its group: the glitter stays on the glue; undo restores both.
+- Evidence: Decision only (docs/DECISIONS.md, size L). Contradicts the card-space deposit of docs/GLITTER.md 1.3. Needs UI-106 (glue turns with a group) first. Nothing built.
+
+**GLU-125 · Glitter can be blown in eight directions** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- A small dial sets the blow direction in 45 degree steps; at Daycare level a blow never goes towards the person.
+- Source: U071 (19 Dec, answered on the questions page), question glitter-blow-direction, answer "Eight directions".
+- Check: Pure simulation tests per direction; the dial is operable by keyboard; Daycare never offers the downward directions.
+- Evidence: Decision only (docs/DECISIONS.md, size M). A dial adds a control: keep it out of the four Simple glitter controls (under All settings or a pop-up). Nothing built.
+
+**GLU-126 · Glitter drawing is prepared at the first glitter use** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- Cards without glitter do not pay the 0.1 to 0.15 s glitter preparation when they open; the first glitter draw waits a moment.
+- Source: U071 (19 Dec, answered on the questions page), question glitter-startup-cost, answer "Prepare at first glitter use".
+- Check: Warm-up program list no longer holds the glitter program; the first glitter draw compiles it; no hitch beyond the stated moment.
+- Evidence: Decision only (docs/DECISIONS.md, size S). Today gluePass.glueProgramList() compiles it for every card. Not applied. Related: NFR-148.
+
+**GLU-127 · A laid sticker slips a little, more at low skill** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- When a sticker is laid down it slips by a bounded amount (at most 8 degrees and 4 mm at Daycare), smaller at higher skill levels and none at God-like; moves while trying it in place stay exact.
+- Source: U071 (19 Dec, answered on the questions page), question sticker-laying-slip, answer "Small slip when laid" with the note: "So it depends on skill level".
+- Check: Sticker contract tests: the slip bound shrinks monotonically down the ladder and is 0 at God-like.
+- Evidence: Decision only (docs/DECISIONS.md, size S: a table in docs/STICKERS_DESIGN.md). Refines GLU-108. Stickers are not built.
+
+**GLU-128 · Glitter and sticker answers confirmed** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- The owner confirmed: four controls in the Simple glitter panel (steps, Colour, Amount and the action button); glitter is only picked from the Layers panel; glue painted for glitter stays wet; one Blow moves all loose glitter; a quiet "Pour and blow again?" chip when the pieces under glitter change; paper laid over glitter shows ridges; star-shaped glints later as a camera option; stickers are glossy vinyl with a 1.5 mm white border, one sticker per letter; glue shows set in every style until the wet look passes its check; wet glue flattening of edge hairs later.
+- Source: U071 (19 Dec, answered on the questions page), questions glitter-simple-controls, glitter-pick-stray, glitter-glue-dries, glitter-blow-scope, glitter-pour-again, glitter-under-pieces, glitter-stars, sticker-look, sticker-letters, glue-drying-default.
+- Check: See GLU-100 and GLU-101 to GLU-117.
+- Evidence: Built: four Simple controls, Layers-panel picking, wet glue, blow of all loose flakes. Not built: the chip, ridges, stars, stickers. Partly met.
 
 ## Colour adjustments (CLR)
 
@@ -3655,7 +3727,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 
 ## Rendering (RND)
 
-Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 164 requirements (78 met, 48 partly met, 13 designed, 21 planned, 1 standing rule, 3 superseded).
+Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 170 requirements (78 met, 50 partly met, 17 designed, 21 planned, 1 standing rule, 3 superseded).
 
 **RND-001 · Hand-crafted look through shaders** — *Partly met* (owner: build order) · user
 
@@ -4640,6 +4712,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: U062, 18 Dec. "the cutting board background should be a limited size and be on a table so it's more realistic".
 - Check: Headless: zoomed out far enough the whole mat and the table are visible in the six app looks; the mat edge, thickness and shadow read as real at zoom 4 and 8; the mat grows for large cards; Render view on and off both look right.
 - Evidence: No evidence yet (the design job is running). Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. The fix is a finite mat of a standard size (A3 450x300 mm for a 5x7 card, rungs A2, A1, A0) on an infinite table (N2, N3, W1).
+- Note: 19 Dec (U071): the owner chose an A3 mat for every card (RND-169); the A4 rung for tiny cards (A4_MAX_CARD_LONG_MM 135 mm) is then never used.
 
 **RND-134 · The mat and the table follow the light and the zoom rules** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
@@ -4647,6 +4720,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Deduced from U061 and U062 (the infinite-zoom textures and the mat on a table).
 - Check: Mat grid spacing measures 10 mm at zoom 1, 4 and 8; the card shadow falls on the mat with the project light.
 - Evidence: No evidence yet (the design job is running). Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. The fix is one light rig and one millimetre shadow model for the desk and the photographed table (N3, W1, W7).
+- Note: 19 Dec (U071): the owner wants the desk to get the camera look in the view (RND-168), which goes beyond "follow the light and zoom rules" here; Render off keeps the plain work light.
 
 **RND-135 · The visible region is rendered at device resolution above one device pixel per canvas pixel** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
@@ -4683,6 +4757,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Gate set re-run at each new MAX_ZOOM; lattice phase error <= 0.1 px at zoom 32 dpr 2.
 - Evidence: Zoom 0.03 to 8 (MAX_ZOOM 8, unchanged) is served by the view frame of lane W2 above zoom x dpr = 1 (19 Dec): the view equals the export crop (up to the float floor of isolated pixels, gate G2 incl. the full-viewport edge band, and tape over a raised piece within 60 px of the viewport edge at S = 16 dpr 2 and S = 4 dpr 1, W2c) wherever the view reach and the viewport fit the 4.5 Mpx view budget; beyond it (or when the reach margin does not fit) the settled picture is rendered at a lower S_eff and magnified. The sizes are CANVAS sizes, not display sizes: the app's canvas is the window minus its panels (396 x 111 css px), so the owner's 2560 x 1440 display with a maximised window has a 2164 x 1329 canvas (a 2560 x 1440 canvas needs a 2956 x 1551 window). With the reach of W2c D3 (capture + the largest of frost 3.5 mm, tape tent 1.2 mm and edge-shadow ring 3.3 mm) the magnification at S 2 / 4 / 8 / 16 in the default scene is: owner window 2164 x 1329 1.00 / 1.02 / 1.22 / 1.56 (above 1.2 at S 8 by 0.02; with the Edge shadow off 1.00 / 1.00 / 1.00 / 1.22; the edge-shadow ring is counted in the reach although no shader draws it yet); 2560 x 1440 canvas 1.04 / 1.15 / 1.33 / 1.69; 2408 x 1778 (1204 x 889 css at dpr 2) 1.13 / 1.20 / 1.38 / 1.73; 3840 x 2160 1.27 / 1.62 / 1.80 / 2.20 (table with the frost and tent-only scenes and the least harmful remedy in docs/ZOOM_TEXTURES.md Z19); while the view pans on such a canvas it is drawn at 0.5 S (a pan draft) and settles to S_eff after about 150 ms. Zoom 16 and 32 wait for the piece detail tiles (W4) and the float gate G17.
+- Note: 19 Dec (U071): confirmed by the owner: 8x now, 16x after the piece detail tiles, 32x the ceiling (RND-169).
 
 **RND-140 · Interaction keeps the picture sharp** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
@@ -4690,6 +4765,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Headless: tree-edge crop interacting vs settled RMS <= 1.0 level at zoom 1-8; p95 frame <= 16 ms during zoom and pan.
 - Evidence: Built 19 Dec by lane W2: a drag renders at full S; a GPU fence per frame halves it (max(1, S / 2), or 0.5 below S = 1) only while the GPU falls behind. `seams.mjs` release after drag at zoom 1, 2, 4, 8: RMS 0 (was 2.8 to 3.25); `tests/zoom/glide.mjs` (G14, dpr 1 and 2): a glide never shows a region more than 1.08x from S, the exact render lands 158 to 174 ms after the last zoom step, then the canvas is the region 1:1 at 0 LSB, a drag at zoom 4 and 8 stays at full S. Open: the 125-frame zoom ladder p95 is above 16 ms at dpr 2 (perf.mjs).
+- Note: 19 Dec (U071): confirmed by the owner: a rougher picture while panning, sharp when it stops (RND-169).
 
 **RND-141 · The texture class table is published and tested** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
@@ -4704,6 +4780,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Noise sd within 10 % and lag-1 autocorrelation within 0.1 between viewport and export crops; native looks pixel-identical.
 - Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+- Note: 19 Dec (U071): confirmed by the owner: fine camera noise at high zoom (equal to an 8x export), film grain at its physical size (RND-169).
 
 **RND-143 · The work surface is a finite mat of a standard size on an infinite table** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
@@ -4763,6 +4840,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Deduced from U066 (18 Dec): a custom photo rarely has the card's proportions.
 - Check: Headless: a 3:2 picture on a 5x7 card, zoom and move change the crop; the export matches the view; undo restores. Needs a few lines in the renderer (the zoom job owns that file).
 - Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
+- Note: 19 Dec (U071): the owner answered "Now" (question card-picture-move): build the zoom and two offsets now (docs/DECISIONS.md, size M). Status stays Planned.
 
 **RND-151 · A slight ambient-occlusion shadow where a piece lies on top of another piece** — *Partly met* (owner: edge occlusion job) · user
 
@@ -4784,6 +4862,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Deduced from U067 (19 Dec) and the standing rule that defaults look good untouched.
 - Check: Headless: default off versus on at several zooms; viewport equals export crop; no change to cards without overlapping pieces.
 - Evidence: Setting built by lane E0: "Edge shadow" is the first row of the Render tab's Paper section (`ScenePanel.tsx`, `data-level="all"`, fx key `edgeShadow`, 0 to 2, plain words, one undo step), stored as `Finish.edgeOcclusion` with per-style defaults (`STYLE_FINISH_EXTRA`, Cut & Glue 0.85), in the scene key, the Paper compare/copy and the working view; the dead `render.occlusion` capture slider is removed. Tests: `model/__tests__/edgeOcclusionModel.test.ts`, `ui/panels/__tests__/edgeShadow.test.tsx`, `render/__tests__/edgeOcclusionText.test.ts` (no "occlusion"/"AO" in user text); headless `tests/edgeao/ui-gate.mjs` G14 (24 PASS on the real app at 1440x900 and 1024x700). Viewport-equals-export `tests/edgeao/parity.mjs` G5 and the bare-card identity probe `tests/edgeao/bare-card.mjs` are ready; they and the shader are lane E1's to run. **Run by lane E1 (19 Dec):** Cut & Glue default Edge shadow 0.7 after calibration against the REAL references (the design 0.85 was too strong for glued flat pieces; `STYLE_FINISH_EXTRA.cutglue`, tests `edgeOcclusionModel.test.ts`, `styleDefaults.test.ts`, `edgeShadow.test.tsx`, UI gate G14 now "natural 0.70×"); G5 parity 36 PASS (viewport region equals the export crop, max 1 LSB, S 2, 4, 8, ring on and Edge shadow 0); cards without overlapping pieces unchanged: `bare-card.mjs --check` equals its recorded baseline byte for byte (render scale 0.25, 0.5, 1 and the default export; the bare probe also in `identity.mjs`), Edge shadow 0 removes the ring (G9) and Render view off keeps it (G11, the capture trim applies in the render view only). Open: the owner's own look at the default, and a flake in the bare-card/identity bare probe (two states of 151 isolated 1-LSB pixels when scales 0.25 and 0.354 render before 0.5; present before the shader landed, root cause not found, `--record` retries until two runs agree). Status Partly met until the owner has seen it.
+- Note: 19 Dec (U071): the owner wants the edge shadow darker with a quicker fade on every style (RND-166), so the 0.7 Cut & Glue calibration above is no longer the target. Status stays Partly met.
 
 **RND-154 · The tape has the same soft edge shadow as a piece** — *Partly met* (owner: edge fibres job, tape lane T1) · user
 
@@ -4791,6 +4870,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: U069 (19 Dec): "the tape also needs edge shadow".
 - Check: Headless strip scene with one tape of each kind on a card: a measured, one-sided ring outside each strip that grows with thickness (clear < washi < masking < electrical < duct), none under or inside the strip, none beyond 3.3 mm, setting 0 removes it; viewport equals export.
 - Evidence: Designed on 19 Dec in `docs/EDGE_FIBRES.md` section 9; built by lane T1 (19 Dec) as a second term in the tape fragment shader (`glue/shaders.ts` `tapeDiscCov`, `ringAo`), driven by `gluePass.tapeRing`. Headless `tests/edgeao/tape.mjs` (84 rows, kinds clear, washi, masking, electrical, duct): T1 GPU profile equals the pure law within 0.01 (feet at 0.05 mm on the shadow side 0.975, 0.955, 0.926, 0.917, 0.895); T2 one-sided (shadow/lit ratio 2.3 to 3.1, overhead key symmetric); T3 no change inside the strip; T4 far field bit-identical and Edge shadow 0 equals the ring code off; T5 torn ends; T6 a strip on a sheet sees the sheet (ring equal to the bare card within 0.012); T7 no ring on the table past the card edge; T8 viewport equals export (S 2, 4, 8, max 1 LSB). Mutations `tests/edgeao/tape-mutations.mjs` (8 killed, 2 documented survivors). Contact sheet `tests/edgeao/tape-sheet.mjs` against the real tape photos: the ring reads as a faint soft hairline, one-sided; the owner's own look is still open. Status Partly met until the owner has seen it. **Lane F1b (19 Dec):** tape ring: `tests/edgeao/tape.mjs` 84 PASS (T3/T4 re-capture the on/off pair once if only 1 LSB differs), scene reach wired (`ringSceneStepMm` in `capture/plan.ts`, unit test). Owner look still open.
+- Note: 19 Dec (U071): the tape ring shares the edge constants, so it becomes darker with a shorter reach together with the paper ring (RND-166); the ring may also take a little of the receiver colour (RND-167).
 
 **RND-155 · The tape ring is drawn in the glue-pass tape shader with the paper ring's laws** — *Partly met* (owner: edge fibres job, tape lane T1) · deduced
 
@@ -4819,6 +4899,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: U070 (19 Dec): "and all the edges need a little bit of texture. right now they are smooth, but in reality there would be some fibers and stuff sticking out".
 - Check: Headless strip scene (every tool on every paper) RENDERED beside REAL crops: hairs per mm, length and brightness inside the bands measured on the REAL references (`docs/EDGE_FIBRES.md` sections 1.3 and 11.2 G1, G2); the owner's own look at the default.
 - Evidence: Designed on 19 Dec in `docs/EDGE_FIBRES.md` (measurements of 18 REAL photographs, one by script; why edges are smooth today; the model; the table per paper and tool; gates). Related rows: CUT-012, CUT-018, CUT-023, CUT-114, CUT-123, CUT-135, RND-136, RND-137. Lane F0 built on 19 Dec (the pure law, the setting, the gate scripts); no edge draws a fibre yet, the shader is lane F1, so this stays Designed. F0 pieces: `render/edgeFibres.ts` (tables, `fibreK`, the TypeScript reference of the hair field, the GLSL text, the tape thickness table; 53 tests in `render/__tests__/edgeFibres.test.ts`, 26 more in the model, UI and plain-words tests), the strip card `harness/fibresStrip.ts` with the scene `fibres` (and the harness parameter `efib=<n>`), and `tests/fibres/` (profile G1/G7/G8, determinism G2/G3, parity G4 to G6, mutations G14, resize G15, sheet G11, UI gate G12, selftest); the GPU scripts print SKIP with the reason until F1 lands. Measured on the reference at setting 1: torn printer about 9 hairs per mm (about 0.85 long, long median about 0.52 mm), scissors Master on printer about 4.5, knife about 3.4, scissors on cardstock about 2.1; known gaps for F3: torn newsprint long hairs about 0.9 per mm (band 1.0 to 3.0) and torn watercolour long about 0.5 (band 0.5 to 2), because the probability cap of 1 per cell leaves the zones no room on soft papers. **Lane F1b (19 Dec):** built and calibrated against the REAL bands (see RND-159); the owner look is open.
+- Note: 19 Dec (U071): at the normal view the hairs are to be a little bolder than true to life (RND-165); the torn haze stays removed (RND-170).
 
 **RND-159 · The fibres are a shader-side hair field in paper millimetres, not geometry** — *Partly met* (owner: edge fibres job, lane F1) · deduced
 
@@ -4854,6 +4935,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Deduced from U070 ("all the edges").
 - Check: Gate G13 of `docs/EDGE_FIBRES.md`; torn-end gates of GLU-006 and GLU-119 stay green.
 - Evidence: Designed in `docs/EDGE_FIBRES.md` section 8. Lane F0 (19 Dec) built the tape thickness table in `render/edgeFibres.ts` (`TAPE_THICKNESS_MM`: clear 0.06, washi 0.09, masking 0.13, electrical 0.15, duct 0.20 mm, `tapeThicknessMm(kind)`) and the per-kind long-edge fuzz table `TAPE_EDGE_FIBRES`, with tests; the sticker density `EDGE_FIBRE_STICKER_RHO` and the paper rows for printed and photo sheets are in the same module. Nothing draws tape fibres yet (lanes T1 and F2). **Lane F1b (19 Dec):** printed, photo, card edges draw hairs (cardstock 2.0, glossy photo 1.05 per mm); tape long-edge fuzz not drawn yet.
+- Note: 19 Dec (U071): masking and washi long edges fuzzy, duct threads white and bent (GLU-122); the tape fuzz is still not drawn, status stays Partly met.
 
 **RND-164 · The fibres are gated, change the look once, and stay inside the compile budget** — *Partly met* (owner: edge fibres job, lane F3) · deduced
 
@@ -4861,6 +4943,48 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Deduced from U070 and the performance and identity rules.
 - Check: `tests/fibres/` scripts, `identity.mjs`, `compilebench.mjs --program render-piece,render-detail,render-tape-0..4`.
 - Evidence: Designed in `docs/EDGE_FIBRES.md` sections 11 and 12 (build lanes F0 to F4, T1, with file ownership and order). Lane F0 (19 Dec) wrote the gate scripts in `tests/fibres/` (profile G1/G7/G8, determinism G2/G3, parity G4/G5/G6, mutations G14 with ten faults and the gate each must fail, resize G15, sheet G11 RENDERED beside REAL, UI gate G12, and `selftest.mjs`, the measuring proved on synthetic images, 13 PASS today); every GPU row prints SKIP with "lane F1 has not landed" until the shader is served, and `--force` runs the machinery against today's shader (checked: the strip card builds, exports and measures; the numbers are the old haze, not the design). The identity re-record, the compile budget and the calibration are lane F3. **Lane F1b (19 Dec):** gates G1 to G15 run; compile: render-piece 2603 ms (1.06 x the old reference, ceiling 2946 ms), reference re-recorded with a note; known red/skip rows named in the lane report.
+
+**RND-165 · Edge hairs are a little bolder at the normal view** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- At the normal view every edge hair is drawn at least a little visible (a floor of about 0.4 px wide at about 0.15 opacity) so edges look fuzzy without zooming; above about 2x the floor fades out so hairs stay the same at every zoom (RND-159); no halo.
+- Source: U071 (19 Dec, answered on the questions page), question fibres-default-zoom, answer "A little bolder".
+- Check: Headless strip scene at S 1: hairs visible at the normal view; hair-mask correlation 0.95 across S 1 to 16 still holds above 2x; hair integral shows no halo.
+- Evidence: Decision only (docs/DECISIONS.md, size M). Today EF_PIXW 0.8 px with area-preserving fading gives only a faint rim. Related: RND-158, RND-159, RND-160. Nothing built.
+
+**RND-166 · The edge shadow is darker and falls off quicker** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- Every style gets a darker edge shadow that fades over a shorter distance: Cut & Glue strength 0.7 to 1.0 and the other style presets times about 1.4 (slider maximum 2, cap 0.9); width law R(h) = clamp(0.35 + 0.80 sqrt(h + 0.08), 0.35, 1.40) mm; falloff exponent 1.3 to 1.8; worst shadow-side reach about 2.2 mm instead of 3.2 mm. The tape ring follows the same constants.
+- Source: U071 (19 Dec, answered on the questions page), question edge-shadow-strength, answer "Faint (0.7, as built)" with the note: "They all need a darker shadow with quicker fade". The note overrides the chosen option.
+- Check: Edge occlusion gates G5 to G10 re-pinned; the profile at zoom 4 and 8 shows no halo and no dark outline; viewport equals export.
+- Evidence: Decision only (docs/DECISIONS.md, size M; numbers derived from the EDGE_OCCLUSION.md 3.2 and 3.3 laws). Supersedes the 0.7 calibration of RND-153 as the target. Related: RND-153, RND-154, RND-155. Nothing built.
+
+**RND-167 · The edge shadow takes some colour from the nearby pieces** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- The edge shadow is tinted a little by the colour of the paper it falls on (a saturation-limited mix, never more saturated than the receiver), on pieces and tape, with no new setting.
+- Source: U071 (19 Dec, answered on the questions page), question edge-shadow-colour, answer "Tinted by nearby colour".
+- Check: A red piece on white card gives a faintly warm ring; neutral papers give no hue shift; compile budget of render-shadow re-measured.
+- Evidence: Decision only (docs/DECISIONS.md, size L). Contradicts the neutral version 1 of docs/EDGE_OCCLUSION.md 3.5 and open question 7; the shadow pass does not read the receiver colour today. Nothing built.
+
+**RND-168 · The desk shows the camera look in the view** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- In the Render view the mat and table also get the camera look (noise, tone, white balance); exports still never contain the desk; the Render-off working view keeps the plain work light.
+- Source: U071 (19 Dec, answered on the questions page), question zoom-desk-capture, answer "Desk gets the camera look".
+- Check: Headless: desk grain and white balance follow the capture; export contains no desk; Render off shows a clean desk.
+- Evidence: Decision only (docs/DECISIONS.md, size M). Reverses ZOOM_TEXTURES.md Z13 Q8 (desk stays clean) and narrows RND-134. Related: RND-134, RND-142. Nothing built.
+
+**RND-169 · Zoom, mat and table answers confirmed** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- The owner confirmed: Zoom to fit unchanged (card only, with a Show the whole desk action); an A3 mat for every card, growing for big cards; at least 64 px of mat stays in view when panning; zoom 8x now, 16x after the piece detail tiles, 32x ceiling; a rougher picture while panning, sharp as soon as it stops; keep the 4.5 Mpx cap on very large screens; accept soft photos when zoomed in; fine camera noise at high zoom; mat and table colours follow the app look (no per-card colours); finer mat lines (0.30 and 0.55 mm) and a 12 percent desk vignette; the mouse wheel feel stays as is.
+- Source: U071 (19 Dec, answered on the questions page), questions zoom-fit-view, zoom-mat-size, zoom-pan-limit, zoom-max, zoom-pan-draft, zoom-big-monitor, zoom-photo-softness, zoom-noise, zoom-desk-per-project, zoom-desk-lines, wheel-zoom-feel.
+- Check: See RND-133, RND-139, RND-140, RND-142, RND-143, RND-144, RND-147 for the checks.
+- Evidence: Built: fit, pan rule (64 px), 8x limit, pan draft, 4.5 Mpx cap, finer lines, vignette. Not built: 16x (needs W4, W8), fine noise (W6), photographed table. Open: the A4 rung for cards with a long side up to 135 mm still exists (A4_MAX_CARD_LONG_MM), the owner wants A3 for every card (size S, not applied). Partly met until those land.
+
+**RND-170 · Edge and look answers confirmed** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- The owner confirmed: the old torn haze stays removed; cardboard gets paper-like hairs and ply fuzz only on tears; snip-join tufts in rough zones; the fuzz may shift a little after a re-cut; wet glue flattening later; one Edge shadow for the whole card; the names Edge shadow and Edge fibres, both under All settings only; a lamp darkens the far side by its own physics, capped; the photographer shows as a dark reflection in photo looks only; "vet" means a CRT screen; new Kindergarten cards start with the Phone camera look.
+- Source: U071 (19 Dec, answered on the questions page), questions fibres-torn-haze, fibres-board-edges, fibres-snip-tufts, fibres-stable-on-recut, fibres-wet-glue, edge-shadow-per-piece, edge-names, edge-simple-level, light-falloff, photographer-reflection, capture-vet, capture-kindergarten.
+- Check: See RND-158 to RND-164, RND-153 and the capture rows for the checks.
+- Evidence: Built: haze removed from the shipped program, cardboard rows, hashed tuft zones, one setting, names, level all, capture crt, Kindergarten phone. Not built: wet-glue coupling (later), photographer reflection. Partly met.
 
 ## Lettering (TXT)
 
@@ -4973,7 +5097,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 
 ## AI (AI)
 
-AI selection for cut-out masks, and a local generative AI for quickly making extra assets. 16 requirements (14 met, 1 partly met, 1 standing rule).
+AI selection for cut-out masks, and a local generative AI for quickly making extra assets. 17 requirements (14 met, 1 partly met, 1 designed, 1 standing rule).
 
 **AI-01 · AI selection for cut-outs** — *Met* · user
 
@@ -5095,9 +5219,16 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 - Check: Model table licences; no non-commercial weights in the downloader defaults.
 - Evidence: `backend/ai/config.py:50, :69, :79, :94, :103, :112` (Apache-2.0, MIT, CreativeML OpenRAIL++-M); `backend/download_models.py:24` (defaults leave out sam3; no non-commercial weights).
 
+**AI-17 · The 33 GB image model is added** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- Add the 33 GB best-quality image generator (Z-Image-Turbo) as a third quality tier next to fast and quality, with an honest download notice.
+- Source: U071 (19 Dec, answered on the questions page), question ai-models, answer "Add the 33 GB image model".
+- Check: The model downloads once on request, fits the VRAM manager on a 10 GB card, shows in the AI status dialog, and generation works offline.
+- Evidence: Decision only (docs/DECISIONS.md, size L). Needs a downloader entry, disk check, VRAM offload or quantisation for 10 GB, licence check of the exact revision (see NFR-149). Nothing built.
+
 ## Document and editing (DOC)
 
-Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 243 requirements (50 met, 42 partly met, 148 designed, 2 planned, 1 superseded).
+Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 245 requirements (51 met, 42 partly met, 149 designed, 2 planned, 1 superseded).
 
 **DOC-001 · Layers** — *Met* · user
 
@@ -5494,11 +5625,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-054 · Saved history length preference** — *Partly met* (owner: build order: H2 W1, H3a W2) · deduced
 
-- By default a file keeps 50 undo steps and 50 redo steps, with an app preference of Off, 20, 50 or 150 steps, and the raw history stays ≤ 1 MB.
+- By default a file keeps 150 undo steps and 150 redo steps (changed from 50 on 19 Dec, U071), with an app preference of Off, 20, 50 or 150 steps, and the raw history stays ≤ 1 MB.
 - Source: Deduced from history design brief §H2 limits; history design open questions; work log 6 §5 (history defaults): Serves U015 while keeping files small.
 - Check: Saved file history length matches the preference; size check ≤ 1 MB raw.
 - Evidence: `app/src/project/history/format.ts:29-33` (choices 0/20/50/150, default 50); `app/src/project/history/prefs.ts:22,96`; `prefs.test.ts`. Missing: No UI for the preference; not wired into saving.
 - Note: Preference stored in localStorage gluesday.historyInFile. H1 history codec (commit 19ef103) is built and tested but not imported by any app module yet.
+- Note: 19 Dec (U071): the default is now 150 undo steps (DOC-244); the preference still offers Off, 20, 50 and 150.
 
 **DOC-055 · Redo saved without missing pictures** — *Partly met* (owner: build order: H3a, W2) · deduced
 
@@ -5712,6 +5844,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Grep UI text: modes and glue states use only these words.
 - Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
 - Note: Pending implementation (markdesign M1-M5). Replaces: U016 working names 'Standard' and 'persistent'; Working names 'Dry fit' / 'Glued down' (work log 6 §1).; Working names 'Dry fit' / 'Glued down' in the mark design brief.
+- Note: 19 Dec (U071): new cards start in Dry fit (DOC-245).
 
 **DOC-082 · Persistent mode leaves marks** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
@@ -5872,6 +6005,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: U019, 18 Dec.
 - Check: In hardcore mode, undoing a move puts the piece back but the marks from the move remain, and a new history entry is added.
 - Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Note: 19 Dec (U071): after leaving For keeps, undo can still go back over those steps (DOC-245).
 
 **DOC-105 · For keeps undo adds a forward step** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -6494,6 +6628,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: U033, 18 Dec.
 - Check: Cutting pieces leaves offcuts and other scraps on the desk around the card.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
+- Note: 19 Dec (U071): scraps are on by default and off in exported pictures; a per-card switch turns them on (DOC-245).
 
 **DOC-186 · Scrap amount depends on skill** — *Designed* (owner: build order: workspace roles, workspace design) · user
 
@@ -6537,6 +6672,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: Deduced from U033 (18 Dec); workspace brief (tools, no brands); workspace design §2, Q1: Tools would compete with the card and need models; no-brand rule.
 - Check: No tool sprites in v1.
 - Evidence: build plan (design notes, not in repo) L6 (workspace: scraps, tidy-up). Missing: Design not final; no desk-scrap code in the app.
+- Note: 19 Dec (U071): the owner confirmed no tools on the desk (DOC-245).
 
 **DOC-192 · Scraps never cover the card** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
@@ -6912,9 +7048,23 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Headless on the demo card: build keys before and after; a render crop of a following piece differs, of a custom piece does not.
 - Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
 
+**DOC-244 · Saved cards keep 150 undo steps by default** — *Met* · user
+
+- A saved card keeps the last 150 undo steps and up to 150 redo steps by default; the History panel footer still offers Off, 20, 50 and 150.
+- Source: U071 (19 Dec, answered on the questions page), question history-steps, answer "150 steps".
+- Check: Unit tests of the preference parsing and storage.
+- Evidence: Built 19 Dec: DEFAULT_FILE_HISTORY_STEPS = 150 in app/src/project/history/format.ts, tests in app/src/project/history/__tests__/prefs.test.ts (all history tests pass). The 1 MB history.json write cap still trims a very heavy card (DOC-054).
+
+**DOC-245 · Document and desk answers confirmed** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- The owner confirmed: new cards start in Dry fit (with an app preference "New cards start in"); undo can still go back over For keeps steps after leaving that mode; scraps appear on the desk by default and are off in exported pictures (a per-card switch turns them on); no tools on the desk.
+- Source: U071 (19 Dec, answered on the questions page), questions new-card-mode, forkeeps-barrier, desk-scraps-default, desk-scraps-pictures, desk-tools.
+- Check: See DOC-081, DOC-104, DOC-185, DOC-191 and DOC-192.
+- Evidence: All as designed; none of the modes or scraps are built, so no code default changed.
+
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 102 requirements (21 met, 10 partly met, 3 in progress, 53 designed, 8 standing rules, 7 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 108 requirements (21 met, 12 partly met, 3 in progress, 57 designed, 8 standing rules, 7 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -7533,6 +7683,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), rule 1; U023, U038 (no gating).
 - Check: A test that the Simple set is identical for the five names and that the level store never imports the skill model.
 - Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+- Note: 19 Dec (U071): Height shows in Simple on depth styles (UI-103); that depends on the style, not on skill, so this row still holds.
 
 **UI-91 · The switch and chip are cut paper in every theme and accessible** — *Partly met* (owner: Simple interface job, phase S2 (surface sweep)) · deduced
 
@@ -7619,9 +7770,51 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Headless: counts equal the demo card's own values; the button changes only that field; undo restores.
 - Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Interface built on 19 Dec (lane U): the count line ("3 pieces have their own skill", "1 piece has its own attachment") and the button "Make them follow" show only while pieces have their own value; tested in `pieceDefaultsUi.test.tsx`. Missing: the headless check. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
 
+**UI-103 · Height shows in Simple on depth styles** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- On depth styles such as the 2.5D Paper Diorama the Simple view shows the Height row; flat styles keep it under All settings. It depends on the style, never on skill.
+- Source: U071 (19 Dec, answered on the questions page), question interface-height-simple, answer "Show it in Simple on depth styles".
+- Check: Headless usability test: Simple on a 2.5D card shows Height, Simple on Cut & Glue does not; budgets updated.
+- Evidence: Decision only (docs/DECISIONS.md, size M). Changes the OPEN_QUESTIONS UI-A7 default; budgets.ts counts change. Related: UI-90. Nothing built.
+
+**UI-104 · The Generate ideas follow the card style or season** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- The suggested ideas in the Generate window change with the card style and the season, not Christmas only.
+- Source: U071 (19 Dec, answered on the questions page), question interface-ideas, answer "Ideas follow style or season".
+- Check: Headless: a Victorian card and a December date give different lists; every list has about a dozen ideas.
+- Evidence: Decision only (docs/DECISIONS.md, size M). Today 33 Christmas ideas (ui/ai/prompts.ts). Nothing built.
+
+**UI-105 · Deleting a group with a locked piece refuses the whole delete** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- If a pick holds a locked piece (alone or through a locked group), Delete does nothing and says the locked pieces must be unlocked first; no undo step is made.
+- Source: U071 (19 Dec, answered on the questions page), question layers-delete-locked, answer "Refuse the whole delete".
+- Check: Unit tests of the delete operation and its message.
+- Evidence: Decision only (docs/DECISIONS.md, size S). Changes the OPEN_QUESTIONS UI-G1 default (unlocked pieces deleted, locked ones stay). Not built.
+
+**UI-106 · Glue strokes turn with a group** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- Turning a group with the Turn buttons turns its glue strokes together with its pieces.
+- Source: U071 (19 Dec, answered on the questions page), question layers-glue-turn, answer "Glue turns too".
+- Check: Turn a group with glue 90 degrees and mirror it: the glue stays under its pieces; undo restores.
+- Evidence: Decision only (docs/DECISIONS.md, size M). Today state/groupTurn.ts turns only non-glue layers. Needed before GLU-124. Nothing built.
+
+**UI-107 · A second click on a picked item picks only that item** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- The first click picks the whole group; a second click picks only the clicked piece; Alt+click picks one piece at once; a selection rectangle picks whole groups.
+- Source: U071 (19 Dec, answered on the questions page), question layers-pick-inside, answer "As built" with the note: "Second click on the same item should select only that one".
+- Check: Headless click test: second click on an already picked item leaves only that item picked, also for an ungrouped piece.
+- Evidence: Built behaviour matches for one level of groups (Viewport.tsx); the headless click test of the note has not been run in this pass. Size S to verify.
+
+**UI-108 · Interface answers confirmed** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- The owner confirmed: Simple first with the names Simple and All settings; the piece panel order Paper, Cut, Position, Glue, Height; complete menus at both levels; the big preset and style cards; the style name Kindergarten Art Time; the wand slider named Colour range (right = a wider range); Render off shows the working view and is not remembered; the choppy Daycare steps; one default skill and glue for all kinds of piece; groups one level deep first; the Layers list height unchanged; the group messages as worded; Master stays almost perfect.
+- Source: U071 (19 Dec, answered on the questions page), questions interface-simple-default, interface-position-first, interface-menus, interface-compact-cards, interface-kindergarten-name, interface-colour-range, interface-render-off, interface-daycare-stepping, piece-defaults-kinds, layers-depth, layers-list-height, layers-group-words, skill-master-level.
+- Check: See UI-90 to UI-93, UI-73 and the Simple interface budgets.
+- Evidence: Built as stated; the Colour range label is verified (CuttingMat.tsx, uiTextAi.test.ts). The other defaults are as recorded in OPEN_QUESTIONS and were not re-run headless in this pass.
+
 ## References, research and explainer (REF)
 
-Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 49 requirements (35 met, 1 partly met, 4 designed, 1 not started, 8 standing rules).
+Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 50 requirements (35 met, 1 partly met, 4 designed, 1 planned, 1 not started, 8 standing rules).
 
 **REF-01 · Research cutting and collect references** — *Met* · user
 
@@ -7988,9 +8181,16 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Check: The new reference folders have a manifest and notes; every entry says REAL.
 - Evidence: Duct tape: 11 REAL photos (Wikimedia Commons, CC0 and CC BY or CC BY-SA, with source, author and licence) in `references/28-duct-tape-tears/` with a manifest and measured notes. Hot glue: 8 REAL photos (Flickr, CC BY and CC BY-SA) in `references/06b-hot-glue/` with a manifest and notes. Missing: 8 is short of the 10 to 20 asked for (Wikimedia Commons answered HTTP 429, Pexels refused the automated request, Unsplash and Pixabay had almost nothing usable); no photo shows a thin film or squeeze-out along a glued paper edge, strings lying on paper in close-up or glue on coloured card, and the notes say those looks are reasoned. The images are git-ignored, like the other references.
 
+**REF-50 · The owner supplies photos for calibration** — *Planned* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- The owner will take photo series with a ruler in frame: edges, tape and hot glue; glue, glitter and stickers; lights, foil and a phone flash; tears, curls and cut sizes. They calibrate the numbers that are estimates today.
+- Source: U071 (19 Dec, answered on the questions page), questions photos-edges-tape ("I will take them"), photos-glue-glitter, photos-lighting, photos-tears ("I will take some").
+- Check: Photos arrive in references/ with notes; each calibrated constant names its photo.
+- Evidence: Owner action; nothing arrives yet. Related: REF-23, REF-24, REF-49.
+
 ## Process and non-functional (NFR)
 
-Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 148 requirements (54 met, 15 partly met, 41 designed, 3 planned, 1 not started, 30 standing rules, 4 superseded).
+Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 149 requirements (54 met, 16 partly met, 41 designed, 3 planned, 1 not started, 30 standing rules, 4 superseded).
 
 **NFR-001 · Paper-craft image editor** — *Met* · user
 
@@ -9080,6 +9280,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: compilebench cold numbers before and after each shader lane recorded in docs/REQUIREMENTS.md (NFR-093).
 - Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. **19 Dec (lane F1b):** render-piece with the Edge fibres and the tape ring: median 2603 ms, 1.06 x the pre-feature 2455 ms, HLSL fs 156262 chars (1.08 x); ceiling 2946 ms (1.20 x) holds; `compilebench --check` at 1.05 failed, the reference was re-recorded with a note (the ceiling is the contract). Tape variants +24 to +30 ms each.
 
+**NFR-149 · Gluesday is treated as a public project** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
+
+- Only permissive licences (MIT, BSD, Apache and similar) are used for code and models; no private data, names or local paths in repository files; the program works for a stranger on first run.
+- Source: U071 (19 Dec, answered on the questions page), question personal-or-public, answer "Treat it as public".
+- Check: A licence audit lists every code and model licence; a scan finds no private data in tracked files.
+- Evidence: Rule already followed. Audit open: backend/ai/config.py lists SAM 3 under the Meta SAM License (gated) and SDXL under CreativeML Open RAIL++-M, which are not plain permissive licences; decide whether they stay. Reference photos are git-ignored, notes tracked.
+
 ## Compatibility to add later
 
 Gluesday has no users yet, so no backward-compatibility work is done now (NFR-055). Every stored format keeps a version field and there is one place where loading can convert old data: `normalizeProject` in `app/src/project/zip.ts`, with smaller seams such as `normalizePeel` behind it (NFR-056, NFR-057, NFR-058). This is the list of what will be needed once there are users (NFR-059). Items come from the design notes of each area.
@@ -9646,3 +9853,15 @@ Carried by: RND-154, RND-155, RND-156, RND-157. Decided: tape strips get the sam
 > and all the edges need a little bit of texture. right now they are smooth, but in reality there would be some fibers and stuff sticking out
 
 Carried by: RND-158 to RND-164. Designed in `docs/EDGE_FIBRES.md`; measured on 18 REAL photographs (one by script). Nothing is built yet.
+
+### U071 · 19 Dec 2026 (time not recorded) · answered on the questions page
+
+> They all need a darker shadow with quicker fade
+>
+> The threads for duct tape are white and don't stick straight out but have bend since it's a soft these
+>
+> So it depends on skill level
+>
+> Second click on the same item should select only that one
+
+Carried by: RND-165, RND-166, RND-167, RND-168, RND-169, RND-170, PAP-56, GLU-122, GLU-123, GLU-124, GLU-125, GLU-126, GLU-127, GLU-128, UI-103, UI-104, UI-105, UI-106, UI-107, UI-108, SKL-70, DOC-244, DOC-245, AI-17, NFR-149, REF-50, and notes on RND-133, RND-134, RND-139, RND-140, RND-142, RND-150, RND-153, RND-154, RND-158, RND-163, GLU-108, GLU-121, DOC-054, DOC-081, DOC-104, DOC-185, DOC-191, UI-90, CUT-047. The owner answered all 76 open questions on the questions page; the four notes above (typos included) are binding and override the chosen option where they differ. Every answer and its consequence is in `docs/DECISIONS.md`. Only the history default (DOC-244) was built; the rest is decision only.
