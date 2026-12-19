@@ -29,8 +29,8 @@ export const HISTORY_VERSION = 1;
 /** localStorage key of the "Saved cards keep" preference: '0' | '20' | '50' | '150'. */
 export const FILE_HISTORY_PREF_KEY = 'gluesday.historyInFile';
 export const FILE_HISTORY_STEP_CHOICES: readonly number[] = [0, 20, 50, 150];
-/** "Some of the history": the last 50 undo steps (and up to 50 redo steps) go into saved cards. */
-export const DEFAULT_FILE_HISTORY_STEPS = 50;
+/** Owner answer 19 Dec 2026 (docs/DECISIONS.md, history-steps): the last 150 undo steps (and up to 150 redo steps) go into saved cards by default. */
+export const DEFAULT_FILE_HISTORY_STEPS = 150;
 /**
  * localStorage key of the opt-in "Also keep photos you removed" ('1' = on). Default OFF: a saved
  * file never carries a picture the card itself no longer has, unless the user turned this on.

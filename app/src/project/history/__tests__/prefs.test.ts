@@ -28,15 +28,16 @@ class MemStorage {
 }
 
 describe('preference parsing (contract D5, D5b)', () => {
-  it('steps: missing or junk is 50, the choices pass', () => {
-    expect(parseFileHistorySteps(null)).toBe(50);
-    expect(parseFileHistorySteps(undefined)).toBe(50);
-    expect(parseFileHistorySteps('')).toBe(50);
+  it('steps: missing or junk is 150, the choices pass', () => {
+    expect(parseFileHistorySteps(null)).toBe(150);
+    expect(parseFileHistorySteps(undefined)).toBe(150);
+    expect(parseFileHistorySteps('')).toBe(150);
     expect(parseFileHistorySteps('0')).toBe(0);
     expect(parseFileHistorySteps('20')).toBe(20);
     expect(parseFileHistorySteps('150')).toBe(150);
-    expect(parseFileHistorySteps('33')).toBe(50);
-    expect(parseFileHistorySteps('fifty')).toBe(50);
+    expect(parseFileHistorySteps('50')).toBe(50);
+    expect(parseFileHistorySteps('33')).toBe(150);
+    expect(parseFileHistorySteps('fifty')).toBe(150);
   });
   it('keep removed photos is off by default; only "1" turns it on', () => {
     expect(parseKeepRemovedPictures(null)).toBe(false);
@@ -54,17 +55,17 @@ describe('prefs with localStorage', () => {
   });
   afterEach(() => {
     store.failWrites = false;
-    setFileHistorySteps(50);
+    setFileHistorySteps(150);
     setKeepRemovedPictures(false);
     vi.unstubAllGlobals();
   });
 
   it('reads and writes the documented keys', () => {
-    expect(getFileHistorySteps()).toBe(50);
-    expect(getKeepRemovedPictures()).toBe(false);
-    setFileHistorySteps(150);
-    expect(store.getItem(FILE_HISTORY_PREF_KEY)).toBe('150');
     expect(getFileHistorySteps()).toBe(150);
+    expect(getKeepRemovedPictures()).toBe(false);
+    setFileHistorySteps(50);
+    expect(store.getItem(FILE_HISTORY_PREF_KEY)).toBe('50');
+    expect(getFileHistorySteps()).toBe(50);
     setFileHistorySteps(0);
     expect(getFileHistorySteps()).toBe(0);
     setKeepRemovedPictures(true);
@@ -85,7 +86,7 @@ describe('prefs with localStorage', () => {
   it('junk in storage reads as the defaults', () => {
     store.setItem(FILE_HISTORY_PREF_KEY, 'lots');
     store.setItem(FILE_HISTORY_KEEP_REMOVED_PREF_KEY, 'true');
-    expect(getFileHistorySteps()).toBe(50);
+    expect(getFileHistorySteps()).toBe(150);
     expect(getKeepRemovedPictures()).toBe(false);
   });
 
@@ -104,16 +105,16 @@ describe('prefs with localStorage', () => {
   it('getHistoryPrefs keeps its identity until a value changes', () => {
     const a = getHistoryPrefs();
     expect(getHistoryPrefs()).toBe(a);
-    setFileHistorySteps(150);
+    setFileHistorySteps(50);
     const b = getHistoryPrefs();
     expect(b).not.toBe(a);
-    expect(b).toEqual({ steps: 150, keepRemovedPictures: false });
+    expect(b).toEqual({ steps: 50, keepRemovedPictures: false });
   });
 
   it('a storage that refuses writes keeps the value for this session', () => {
     store.failWrites = true;
-    setFileHistorySteps(150);
-    expect(getFileHistorySteps()).toBe(150);
+    setFileHistorySteps(50);
+    expect(getFileHistorySteps()).toBe(50);
     expect(store.getItem(FILE_HISTORY_PREF_KEY)).toBeNull();
   });
 });
@@ -122,7 +123,7 @@ describe('prefs without storage', () => {
   it('no localStorage means the defaults, and nothing throws', () => {
     vi.stubGlobal('localStorage', undefined);
     try {
-      expect(getFileHistorySteps()).toBe(50);
+      expect(getFileHistorySteps()).toBe(150);
       expect(getKeepRemovedPictures()).toBe(false);
     } finally {
       vi.unstubAllGlobals();
@@ -137,7 +138,7 @@ describe('prefs without storage', () => {
       },
     });
     try {
-      expect(getFileHistorySteps()).toBe(50);
+      expect(getFileHistorySteps()).toBe(150);
       expect(getKeepRemovedPictures()).toBe(false);
     } finally {
       if (desc) Object.defineProperty(globalThis, 'localStorage', desc);

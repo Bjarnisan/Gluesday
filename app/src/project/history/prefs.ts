@@ -1,6 +1,6 @@
 /**
  * The two history preferences (changed in the History panel footer; read when saving):
- *   - "Saved cards keep": Off / 20 / 50 (default) / 150 steps, undo and redo limited separately
+ *   - "Saved cards keep": Off / 20 / 50 / 150 (default) steps, undo and redo limited separately
  *     (localStorage 'gluesday.historyInFile' = '0' | '20' | '50' | '150').
  *   - "Also keep photos you removed, so removing them can be undone": off by default
  *     (localStorage 'gluesday.historyKeepsRemovedPhotos' = '1' turns it on).
@@ -18,7 +18,7 @@ import {
   FILE_HISTORY_STEP_CHOICES,
 } from './format';
 
-/** Preference value: 0 (off), 20, 50 (default) or 150 steps. Missing or junk means the default. */
+/** Preference value: 0 (off), 20, 50 or 150 (default) steps. Missing or junk means the default. */
 export function parseFileHistorySteps(raw: string | null | undefined): number {
   const n = Number(raw);
   return raw != null && raw !== '' && FILE_HISTORY_STEP_CHOICES.includes(n) ? n : DEFAULT_FILE_HISTORY_STEPS;
@@ -92,7 +92,7 @@ function onStorage(e: StorageEvent): void {
   notify();
 }
 
-/** "Saved cards keep": 0 (Off), 20, 50 (default) or 150 steps per side. */
+/** "Saved cards keep": 0 (Off), 20, 50 or 150 (default) steps per side. */
 export function getFileHistorySteps(): number {
   return parseFileHistorySteps(readRaw(FILE_HISTORY_PREF_KEY));
 }

@@ -230,7 +230,7 @@ Snapshot: 18 Dec 2026, after the render-defaults, realistic-scissors and UI-usab
 
 | ID | Question | Default we build | Why |
 |---|---|---|---|
-| Hist-1 | How many undo steps do saved cards keep? | The last 50 undo steps and up to 50 redo steps; Off / 20 / 50 / 150 in the History panel footer. | Covers a long session in a few KB. |
+| Hist-1 | How many undo steps do saved cards keep? | The last 150 undo steps and up to 150 redo steps (owner chose 150 on 19 Dec; was 50); Off / 20 / 50 / 150 in the History panel footer. | Covers a long session in a few KB. |
 | Hist-2 | Save redo steps too? | Yes. | Redo after reopening works as before saving. |
 | Hist-3 | Keep photos you removed, so removing them can be undone after reopening? | No; an opt-in in the footer. | Privacy: a removed photo stays out of a file you share. |
 | Hist-4 | A way to save without history | File ▸ Download a copy without history, plus the global Off. | Ctrl+S never asks questions. |

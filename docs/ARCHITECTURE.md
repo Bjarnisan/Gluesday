@@ -657,7 +657,7 @@ built and unit-tested in `app/src/project/history/` but no app module imports it
 | `file.ts` | Writing and reading `history.json`. Private by default: a saved file never carries a picture the card no longer has, unless "Also keep photos you removed" is on (undo side only, 8 MiB) |
 | `record.ts` | The autosave record's history: the full in-memory history (150 steps per side, 4 MB of step JSON, 64 MiB of pictures) |
 | `trim.ts`, `restore.ts` | How much fits; restoring a chain newest first, every snapshot through `normalizeProject`, within 1.5 s |
-| `nav.ts`, `prefs.ts` | Undo / redo by n steps, History list rows; the "Saved cards keep: Off / 20 / 50 / 150 steps" preference (default 50) |
+| `nav.ts`, `prefs.ts` | Undo / redo by n steps, History list rows; the "Saved cards keep: Off / 20 / 50 / 150 steps" preference (default 150 since 19 Dec, owner decision history-steps) |
 | `plan.ts`, `openGuard.ts` | Crash restore: offering the card "without the last change", and asking before opening a card that crashed |
 
 The wiring (save and open, autosave, the store API and the History panel) is tracked as DOC-046 to DOC-061 in the
