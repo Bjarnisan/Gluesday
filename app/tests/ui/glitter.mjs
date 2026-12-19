@@ -30,6 +30,7 @@ import { chromium } from 'playwright-core';
 import { strFromU8, unzipSync } from 'fflate';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { settleGpu } from '../zoom/lib.mjs';
 
 // ------------------------------------------------------------------------------------------------ arguments
 const args = process.argv.slice(2);
@@ -405,24 +406,28 @@ await scenario(browser, 'G1', 'the tool: J and the toolbar button, the three ste
 });
 
 // The exported PNG is pixel-steady (the working view in the browser is not), so the drawing is compared through exports.
-// An export taken right after a step (Undo, Redo, reopening) can still show the frame before it (a deposit decoding, a
-// texture uploading), so "the picture" is the first export that two exports in a row agree on.
-const expHash = (page) => page.evaluate(async () => {
+// ONE export taken right after a step (Undo, Redo, reopening) is already final: Engine.whenIdle starts the decode of any
+// visible deposit that is not in memory and waits for it, and the draw uploads the texture in the same frame.
+// With `tag` the decoded pixels are kept in the page too (window.__px[tag]) for pixelDiff.
+const pixelDiff = (page, a, b) => page.evaluate(([a, b]) => {
+  const A = window.__px[a], B = window.__px[b];
+  let n = 0, big = 0, max = 0;
+  for (let i = 0; i < A.data.length; i += 4) {
+    let m = 0;
+    for (let c = 0; c < 4; c++) m = Math.max(m, Math.abs(A.data[i + c] - B.data[i + c]));
+    if (m) { n++; max = Math.max(max, m); if (m > 2) big++; }
+  }
+  return { px: n, big, max, total: A.width * A.height };
+}, [a, b]);
+// Two exports of ONE state: equal up to the GPU driver's noise (2 LSB at most, in under 0.2 % of the pixels).
+const noise = (d) => d.big === 0 && d.px <= d.total * 0.002;
+const expHash = (page, tag) => page.evaluate(async (tag) => {
   const b = await window.__engine.exportPng(0.25);
+  if (tag) { const bm = await createImageBitmap(b); const c = new OffscreenCanvas(bm.width, bm.height); const x = c.getContext('2d'); x.drawImage(bm, 0, 0); (window.__px ??= {})[tag] = x.getImageData(0, 0, bm.width, bm.height); }
   const d = new Uint8Array(await b.arrayBuffer());
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', d));
   return Array.from(h, (x) => x.toString(16).padStart(2, '0')).join('');
-});
-async function settledExport(page) {
-  let prev = await expHash(page);
-  for (let i = 2; i <= 9; i++) {
-    await new Promise((r) => setTimeout(r, 400));
-    const h = await expHash(page);
-    if (h === prev) return { hash: h, exports: i };
-    prev = h;
-  }
-  return { hash: prev, exports: 10 };
-}
+}, tag);
 // ================================================================================================ G2
 await scenario(browser, 'G2', 'the sentence: glue, pour, blow towards the top; undo, redo, save, reopen', async (ctx) => {
   const page = await openCard(ctx);
@@ -522,6 +527,10 @@ await scenario(browser, 'G2', 'the sentence: glue, pour, blow towards the top; u
   await shot('4-seams');
 
   // --- 5. undo and redo are exact, one step at a time, with the real keys
+  // The exports below are compared byte for byte at 0.25: bring the GPU driver to its steady code variant first (its
+  // transient variants differ in 1 LSB of ~60 pixels, tests/diag/render-state.mjs), at the scale and with the cards glitter.
+  if (drew) await settleGpu(page, { scale: 0.25, renders: 30, pauseMs: 1500 });
+  const pngFinal = drew ? await expHash(page, 'final') : null;
   await press(page, 'Control+z', 4);
   s = await snap(page);
   check('G2', 'Ctrl+Z undoes the second blow exactly (the second pour is back, the deposit asset is back)', (await proj(page)) !== finalState && s.past.length === 4 && /^Undid: Blow$/.test(s.status), `${s.past.length} ${s.status}`);
@@ -541,11 +550,20 @@ await scenario(browser, 'G2', 'the sentence: glue, pour, blow towards the top; u
   s = await snap(page);
   check('G2', 'redone all the way: the card is exactly as it was and the redo list is empty', (await proj(page)) === finalState && s.future === 0 && s.past.length === 5, `${s.future} ${s.past.length}`);
   const depAfterRedo = (await analyse(page)).id;
+  if (drew) {
+    const pngRedone = await expHash(page, 'redone');
+    // The one export is final when it equals the picture from before the Undos. The GPU driver's own float variants move
+    // ~60 of 200000 pixels by 1 (rarely 2) LSB between exports of the SAME state (tests/diag/render-state.mjs), so this bound is 2 LSB
+    // in under 0.2 % of the pixels; a stale frame (glitter missing or the old deposit) moves thousands of pixels by far more.
+    const d = await pixelDiff(page, 'final', 'redone');
+    info('G2', `one export after the last Redo vs before the Undos: ${d.px} px differ (${d.big} by more than 2 LSB), max ${d.max}, of ${d.total}`);
+    check('G2', 'ONE export taken right after the last Redo is the picture from before the Undos (no earlier frame, no second export needed)', noise(d), JSON.stringify(d));
+  }
 
   // the picture before saving (drawn glitter only)
   await page.keyboard.press('v');
   await renderIdle(page);
-  const pngBefore = drew ? await settledExport(page) : null;
+  const pngBefore = drew ? await expHash(page, 'before') : null;
   // --- 6. save, reopen: identical
   const bytes = await saveBytes(page);
   const files = unzipSync(bytes);
@@ -579,13 +597,15 @@ await scenario(browser, 'G2', 'the sentence: glue, pour, blow towards the top; u
   } else {
     await page.keyboard.press('v');
     await renderIdle(page);
-    const pngReopened = await settledExport(page);
-    info('G2', `exports: before saving ${pngBefore.hash.slice(0, 8)} (${pngBefore.exports} to settle), after reopening ${pngReopened.hash.slice(0, 8)} (${pngReopened.exports})`);
-    check('G2', 'the exported picture of the card is the same after save and reopen', pngBefore.hash === pngReopened.hash, `${pngBefore.hash.slice(0, 12)} / ${pngReopened.hash.slice(0, 12)}`);
+    const pngReopened = await expHash(page, 'reopened');
+    info('G2', `exports (one each, taken right after the step): before saving ${pngBefore.slice(0, 8)}, after reopening ${pngReopened.slice(0, 8)}`);
+    const dr = await pixelDiff(page, 'before', 'reopened');
+    check('G2', 'the exported picture of the card is the same after save and reopen (one export each, within the driver noise bound)', noise(dr), JSON.stringify(dr));
     await page.evaluate(() => { const s = window.__store.getState(); const l = s.project.layers.find((x) => x.kind === 'glitter'); s.updateLayer(l.id, (d) => { d.visible = false; }); });
     await renderIdle(page);
-    const pngHidden = await settledExport(page);
-    check('G2', 'the glitter is in the picture: hiding the layer changes the exported picture', pngHidden.hash !== pngReopened.hash, `${pngHidden.hash.slice(0, 12)} / ${pngReopened.hash.slice(0, 12)}`);
+    await expHash(page, 'hidden');
+    const dh = await pixelDiff(page, 'reopened', 'hidden');
+    check('G2', 'the glitter is in the picture: hiding the layer changes the exported picture', !noise(dh), JSON.stringify(dh));
   }
 });
 

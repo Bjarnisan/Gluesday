@@ -260,7 +260,8 @@ function installKit() {
 
 // ------------------------------------------------------------------------------------------------ browser
 export const LEVEL_KEY = 'gluesday.ui.level';
-const BROWSER_ARGS = ['--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-unsafe-swiftshader'];
+/** GLUESDAY_ANGLE=<backend> (d3d11 is the default; swiftshader, d3d11on12, gl, vulkan...) is for tests/diag only: the gates are recorded on d3d11. */
+const BROWSER_ARGS = ['--ignore-gpu-blocklist', `--use-angle=${process.env.GLUESDAY_ANGLE || 'd3d11'}`, '--enable-unsafe-swiftshader'];
 
 /**
  * Fresh headless Edge + context + page. o = { width, height, dpr, hmr }. Returns { browser, context, page, errors,
@@ -334,12 +335,41 @@ export async function openDemo(page, o = {}) {
   return waitRenderIdle(page, { timeout: o.timeout ?? 120000 });
 }
 
+/**
+ * Brings the GPU driver to its steady state before a gate that compares BYTES (identity, bare card). On the NVIDIA D3D11 driver
+ * of the gate machine the capture programs ('render-capture-util', 'render-capture') run in three code variants over a page's
+ * first seconds of use: the variant of the first draws (A), a transient variant that arrives at a random moment (~2 to ~30 renders
+ * after the first full-size use) and lasts for a few seconds of work (B), and the steady variant after enough work (A again,
+ * bit-identical to the first). The variants differ in the last bit of float32 maths (about 0.2 % of the half-float texels of the
+ * 'lin' target differ by one ulp, 885 isolated 1-LSB pixels in the 8-bit output of a bare card). Nothing in the app state differs
+ * between them (same GL commands, same input bytes; tests/diag/lin-state.mjs, render-state.mjs, gpu-phase.mjs; SwiftShader gives
+ * ONE answer), so a gate that measures inside the transient window is a coin flip. This runs the real pipeline (whole frames at
+ * scale 1, then exports) until the steady variant is reached, lets the GPU drain, and waits. Measured: 24 renders + 1 export + 1.5 s
+ * gave the steady variant on 14 of 14 fresh pages (tests/diag/render-state.mjs --warm), 3 renders + export gave it on 12 of 12 only
+ * after 3 repeats. o = { renders = 24, exports = 1, pauseMs = 1500, scale = 1 }: scale is the one the gate then measures at (the drivers variant is per program and use, so a gate that exports at 0.25 settles at 0.25).
+ */
+export async function settleGpu(page, o = {}) {
+  await page.evaluate(async ({ renders, exports, pauseMs, scale }) => {
+    const e = window.__engine, r = e.renderer;
+    await e.whenWarm();
+    await e.whenIdle();
+    const input = e.renderInput(e.project);
+    for (let i = 0; i < renders; i++) { r.invalidate(); r.render(input, scale); }
+    for (let i = 0; i < exports; i++) r.renderToPixels(input, scale);
+    await r.kit.gpuIdle();
+    await new Promise((res) => setTimeout(res, pauseMs));
+    e.requestRender();
+  }, { renders: o.renders ?? 24, exports: o.exports ?? 1, pauseMs: o.pauseMs ?? 1500, scale: o.scale ?? 1 });
+  await waitRenderIdle(page, { quietMs: 500 });
+}
+
 const RETRYABLE = /Execution context was destroyed|Target page, context or browser has been closed|Target closed|navigation|Cannot find context|timed out|Timeout|net::|__engine|__store|__zk|browser has been closed|Protocol error|Page crashed|ECONNREFUSED/i;
 
 /**
  * Launches, opens the demo and runs fn(h); retries the whole thing (fresh browser) when the page was lost to a reload,
  * a timeout or a launch failure. A GateError is never retried. o = { width, height, dpr, theme, attempts, setup }.
- * o.setup(h) runs after the demo is idle (probe projects) and before fn.
+ * o.setup(h) runs after the demo is idle (probe projects) and before fn. o.settle (true or the options of settleGpu) then
+ * runs the settle burn-in: byte-comparing gates pass it.
  */
 export async function withDemo(o, fn) {
   const attempts = o.attempts ?? 4;
@@ -349,6 +379,7 @@ export async function withDemo(o, fn) {
       h = await launch(o);
       await openDemo(h.page, o);
       if (o.setup) await o.setup(h);
+      if (o.settle) await settleGpu(h.page, o.settle === true ? {} : o.settle);
       return await fn(h);
     } catch (err) {
       if (err instanceof GateError || a >= attempts || !RETRYABLE.test(String(err?.message ?? err))) throw err;
