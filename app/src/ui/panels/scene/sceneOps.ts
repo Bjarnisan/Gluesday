@@ -346,13 +346,17 @@ export function setWhiteBalance(choice: WhiteBalanceChoice): void {
   );
 }
 
-/** Paper section: edge shadow (0..2, 1 = like real paper), paper texture strength (0..2, 1 = calibrated) and handling marks (0..1). */
-export function setPaperLook(patch: { paperTexture?: number; handling?: number; edgeOcclusion?: number }, label: string, coalesce?: string): void {
+/**
+ * Paper section: edge shadow (0..2, 1 = like real paper), edge fibres (0..2, 1 = like real paper), paper texture strength
+ * (0..2, 1 = calibrated) and handling marks (0..1).
+ */
+export function setPaperLook(patch: { paperTexture?: number; handling?: number; edgeOcclusion?: number; edgeFibres?: number }, label: string, coalesce?: string): void {
   editScene(
     (d) => {
       if (patch.paperTexture != null) d.finish.paperTexture = clamp(patch.paperTexture, 0, 2);
       if (patch.handling != null) d.finish.handling = clamp(patch.handling, 0, 1);
       if (patch.edgeOcclusion != null) d.finish.edgeOcclusion = clamp(patch.edgeOcclusion, 0, 2);
+      if (patch.edgeFibres != null) d.finish.edgeFibres = clamp(patch.edgeFibres, 0, 2);
     },
     { label, coalesce, paper: true },
   );

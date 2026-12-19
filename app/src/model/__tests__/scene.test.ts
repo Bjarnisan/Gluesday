@@ -345,7 +345,7 @@ describe('style scenes', () => {
       expect(rig.grade).toBe(STYLE_SCENES[s.id].grade);
       expect(s.lighting.azimuthDeg).toBe(STYLE_SCENES[s.id].az);
       expect(s.lighting.warmth).toBeCloseTo(legacyWarmth(rig), 9);
-      expect([s.finish.paperTexture, s.finish.handling, s.finish.edgeOcclusion]).toEqual(STYLE_FINISH_EXTRA[s.id]);
+      expect([s.finish.paperTexture, s.finish.handling, s.finish.edgeOcclusion, s.finish.edgeFibres]).toEqual(STYLE_FINISH_EXTRA[s.id]);
     }
   });
 

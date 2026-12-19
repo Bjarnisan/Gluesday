@@ -33,8 +33,8 @@ function styleLighting(id: string): Lighting {
  * the style's capture on top (model/factory.ts createProject: finishFor(styleCapture(id))).
  */
 function styleFinish(id: string, f: Pick<Finish, 'mode' | 'vignette' | 'grain' | 'showSurface'>): Partial<Finish> {
-  const [paperTexture, handling, edgeOcclusion] = STYLE_FINISH_EXTRA[id];
-  return { ...f, paperTexture, handling, edgeOcclusion };
+  const [paperTexture, handling, edgeOcclusion, edgeFibres] = STYLE_FINISH_EXTRA[id];
+  return { ...f, paperTexture, handling, edgeOcclusion, edgeFibres };
 }
 
 /**

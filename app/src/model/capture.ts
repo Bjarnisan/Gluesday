@@ -372,7 +372,7 @@ export const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
  * Scene key = every project field except `finish` (by identity) + finishSceneKey(f) + captureSceneKey(...).
  */
 export function finishSceneKey(f: Finish): string {
-  return `${f.showSurface}|${f.paperTexture ?? 1}|${f.handling ?? 0}|${f.edgeOcclusion ?? 1}`;
+  return `${f.showSurface}|${f.paperTexture ?? 1}|${f.handling ?? 0}|${f.edgeOcclusion ?? 1}|${f.edgeFibres ?? 1}`;
 }
 
 // ---- normalisation of untrusted JSON (file load, clipboard, harness params)
@@ -567,6 +567,7 @@ export function migrateFinish(def: Finish, json: unknown, legacy?: LegacyFinish)
   if (typeof o.paperTexture === 'number' && Number.isFinite(o.paperTexture)) fin.paperTexture = clamp(o.paperTexture, 0, 2);
   if (typeof o.handling === 'number' && Number.isFinite(o.handling)) fin.handling = clamp01(o.handling);
   if (typeof o.edgeOcclusion === 'number' && Number.isFinite(o.edgeOcclusion)) fin.edgeOcclusion = clamp(o.edgeOcclusion, 0, 2);
+  if (typeof o.edgeFibres === 'number' && Number.isFinite(o.edgeFibres)) fin.edgeFibres = clamp(o.edgeFibres, 0, 2);
   if (!isObj(o.capture)) return fin;
   const c = normalizeCapture(o.capture, captureFromLegacy(fin));
   if (legacyMirror(c).mode !== fin.mode) return fin;
@@ -732,7 +733,7 @@ export function legacyLook(f: Finish): { mode: Finish['mode']; vignette: number;
 }
 
 /** [A0] A complete Finish for a capture (harness scenes, tests, font previews): block + mirror + table flag. */
-export function captureFinish(c: CaptureSettings, showSurface: boolean, paper: Pick<Finish, 'paperTexture' | 'handling' | 'edgeOcclusion'> = {}): Finish {
+export function captureFinish(c: CaptureSettings, showSurface: boolean, paper: Pick<Finish, 'paperTexture' | 'handling' | 'edgeOcclusion' | 'edgeFibres'> = {}): Finish {
   return { ...legacyMirror(c), showSurface, ...paper, capture: c };
 }
 

@@ -42,7 +42,7 @@ describe('style values (STYLE_FINISH_EXTRA third element)', () => {
     };
     expect(Object.keys(want).sort()).toEqual([...STYLE_IDS].sort());
     for (const id of STYLE_IDS) {
-      expect(STYLE_FINISH_EXTRA[id], id).toHaveLength(3);
+      expect(STYLE_FINISH_EXTRA[id], id).toHaveLength(4); // [paperTexture, handling, edgeOcclusion, edgeFibres]
       expect(STYLE_FINISH_EXTRA[id][2], id).toBe(want[id]);
     }
   });

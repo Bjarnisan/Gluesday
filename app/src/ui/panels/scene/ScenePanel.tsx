@@ -43,6 +43,7 @@ import { cameraLayout, type CapturePatch } from './captureUi';
 import { setRenderView } from '../../menus/actions';
 import { Setting } from '../../level/Setting';
 import { EDGE_SHADOW_MAX, EDGE_SHADOW_STEP, edgeShadowText, edgeShadowWord } from '../../../render/edgeOcclusion';
+import { EDGE_FIBRES_MAX, EDGE_FIBRES_STEP, edgeFibresText, edgeFibresWord } from '../../../render/edgeFibres';
 import {
   addLight,
   applyScenePreset,
@@ -608,10 +609,15 @@ function PaperSection(props: { scene: SceneState; def: SceneState; changed: bool
   const hand = F.handling ?? 0;
   const edge = F.edgeOcclusion ?? 1;
   const edgeStyle = props.def.finish.edgeOcclusion ?? 1;
+  const fibres = F.edgeFibres ?? 1;
+  const fibresStyle = props.def.finish.edgeFibres ?? 1;
   return (
     <Section title={sectionTitle('Paper', 'paper', props.changed)} id="scene-paper" collapsible className="sc-sec" onReset={() => resetScene('paper')} canReset={props.changed} resetHint="Use the style's paper look again">
       <Setting level="all" changed={Math.abs(edge - edgeStyle) > 1e-6}>
         <Slider label="Edge shadow" fx="edgeShadow" value={edge} min={0} max={EDGE_SHADOW_MAX} step={EDGE_SHADOW_STEP} ends={['None', 'Deep']} format={edgeShadowText} valueText={(v) => (v < 0.05 ? 'none' : `${edgeShadowWord(v)}, ${v.toFixed(2)} times`)} hint="A soft shadow where one piece lies on another (0 = none, 1 = like real paper)" onChange={(v) => setPaperLook({ edgeOcclusion: v }, 'Edge shadow', 'scene:paper:edge')} />
+      </Setting>
+      <Setting level="all" changed={Math.abs(fibres - fibresStyle) > 1e-6}>
+        <Slider label="Edge fibres" fx="edgeFibres" value={fibres} min={0} max={EDGE_FIBRES_MAX} step={EDGE_FIBRES_STEP} ends={['None', 'Fuzzy']} format={edgeFibresText} valueText={(v) => (v < 0.05 ? 'none' : `${edgeFibresWord(v)}, ${v.toFixed(2)} times`)} hint="Loose paper fibres along cut and torn edges (0 = clean edges, 1 = like real paper)" onChange={(v) => setPaperLook({ edgeFibres: v }, 'Edge fibres', 'scene:paper:fibres')} />
       </Setting>
       <Slider label="Paper texture" fx="paperTexture" value={tex} min={0} max={2} step={0.05} ends={['Smooth', 'Coarse']} format={(v) => `${textureWord(v)} ${v.toFixed(2)}×`} hint="How strongly every paper shows its fibres and grain (1 = like the real paper)" onChange={(v) => setPaperLook({ paperTexture: v }, 'Paper texture', 'scene:paper:tex')} />
       <Slider label="Handling marks" fx="handling" value={hand} min={0} max={1} step={0.05} ends={['Pristine', 'Well-loved']} format={(v) => `${handlingWord(v)} ${pct(v)}`} valueText={(v) => `${handlingWord(v)}, ${pct(v)}`} hint="Small dents, smudges and slightly lifted corners, as on a card made by hand" onChange={(v) => setPaperLook({ handling: v }, 'Handling marks', 'scene:paper:hand')} />
