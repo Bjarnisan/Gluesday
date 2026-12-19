@@ -225,7 +225,6 @@ export const CAPTURE_FX = {
   'crt.glow': 'glow',
   'retro.ditherAmount': 'dots',
   'render.shininess': 'shininess',
-  'render.occlusion': 'occlusion',
   'render.cleanliness': 'cleanliness',
   'render.depthOfField': 'depthOfField',
   'antique.toning': 'toning',
@@ -640,7 +639,6 @@ function controlsFor(c: CaptureSettings): { primary: CapControl[]; more: CapCont
             { value: 'colour', label: 'Colour', hint: 'A seamless backdrop in a colour you pick' },
             { value: 'table', label: 'Table', hint: 'Your table from below' },
           ]),
-          slider(c, 'render', 'occlusion', 'Ambient occlusion', 'Soft contact shadows where pieces meet'),
           slider(c, 'render', 'cleanliness', 'Cleanliness', 'From real paper to computer-clean surfaces', { ends: ['Real paper', 'Computer-clean'] }),
         ],
         more: [

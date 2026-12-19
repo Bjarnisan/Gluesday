@@ -223,19 +223,19 @@ export const STYLE_SCENES: Record<string, { preset: ScenePresetId; az: number; e
   tissue:       { preset: 'daylight-window',   az: 115, el: 60, int: 1,    soft: 0.8,  amb: 0.55, grade: 0 }, // scan finish
 };
 
-/** Style finish additions: [paperTexture, handling]. */
-export const STYLE_FINISH_EXTRA: Record<string, [number, number]> = {
-  cutglue: [0.8, 0.25], // calm paper texture, few handling marks
-  diorama: [0.9, 0.35],
-  cartoon: [0.6, 0.2],
-  kindergarten: [1.35, 0.8],
-  zine: [1.1, 0.55],
-  scrapbook: [1.0, 0.5],
-  victorian: [0.8, 0.45],
-  rustic: [1.0, 0.4], // (was 1.25 / 0.6: about twice the texture of a real tea-stained parchment scan, critic F4)
-  matisse: [0.75, 0.3], // (was 1.1: the white ground read grey and mottled)
-  silhouette: [0.8, 0.25],
-  tissue: [0.75, 0.3], // (was 1.1, as matisse)
+/** Style finish additions: [paperTexture, handling, edgeOcclusion (the Edge shadow, docs/EDGE_OCCLUSION.md section 5)]. */
+export const STYLE_FINISH_EXTRA: Record<string, [number, number, number]> = {
+  cutglue: [0.8, 0.25, 0.85], // calm paper texture, few handling marks
+  diorama: [0.9, 0.35, 1.25],
+  cartoon: [0.6, 0.2, 0.6],
+  kindergarten: [1.35, 0.8, 1.1],
+  zine: [1.1, 0.55, 0.9],
+  scrapbook: [1.0, 0.5, 1.0],
+  victorian: [0.8, 0.45, 0.9],
+  rustic: [1.0, 0.4, 1.0], // (was 1.25 / 0.6: about twice the texture of a real tea-stained parchment scan, critic F4)
+  matisse: [0.75, 0.3, 0.8], // (was 1.1: the white ground read grey and mottled)
+  silhouette: [0.8, 0.25, 0.8],
+  tissue: [0.75, 0.3, 0.8], // (was 1.1, as matisse)
 };
 
 /** EXACT lighting each style had before scenes existed (copied from styles.ts); used to recognise untouched legacy cards. */

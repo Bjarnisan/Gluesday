@@ -4763,21 +4763,21 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Around every cut-out that lies on top of another cut-out (or the card) there is a slight, soft darkening on the lower sheet, hugging the upper piece's edge, as in real stacked paper; it makes the transition between layers read as a physical step. It applies to every piece-on-piece transition, not only the first.
 - Source: U067 (19 Dec): "I think you should add Ambient Occlusion for the transitions. it would basically be a slight shadow around all cutouts that are on top of another cutout and depends a bit on thickness and stuff. I think that will help with realism since the edge around the pieces isn't quite realistic".
 - Check: Headless render of a piece on a piece on the card in all looks: a measured darkening band on the lower sheet along the upper edge, none on the lit-away side beyond the design's one-sided rule, none where nothing is underneath; looked at against REAL photos of stacked paper.
-- Evidence: Not designed yet; the existing contact shadow and AO in `app/src/render/shaders/shadow.ts` is the starting point (RND-065, RND-066, GLU-065 overlap).
+- Evidence: Designed in `docs/EDGE_OCCLUSION.md` (sections 3, 8, 9; review notes 10b binding). Lane E0 built the pure model `app/src/render/edgeOcclusion.ts` (width law, step-height law, shifted disc coverage, GLSL text; 40 tests in `render/__tests__/edgeOcclusion.test.ts`, mutations in `edgeOcclusionMutations.test.ts`), the strip scene (`app/src/harness/edgeaoStrip.ts`, harness scene `edgeao`) and the gate scripts `app/tests/edgeao/` (`profile.mjs` G6-G11/G16, `sheet.mjs` G13 with RENDERED beside REAL, `mutations.mjs`); the GPU rows SKIP until lane E1 lands the shader (`u_edgeK` in `shadow.ts`). Status stays Planned until then.
 
 **RND-152 · The occlusion depends on the step height: paper thickness, elevation and what is underneath** — *Planned* (owner: edge occlusion job) · user
 
 - The width and darkness of the occlusion follow the physical step between the upper piece's top and the surface beneath it: the paper's thickness, foam or lift, glue film, and the height of the receiving piece; a thin sheet on card gives a thin faint line, a thick board or a foam-raised piece a wider, darker one; stacked pieces add up per step.
 - Source: U067 (19 Dec): "depends a bit on thickness and stuff".
 - Check: Pure-function tests of width and strength against step height; a render of thin paper, card and foam on the same background shows monotonic growth.
-- Evidence: Not designed yet.
+- Evidence: Designed in `docs/EDGE_OCCLUSION.md` sections 3.2-3.5. The laws R(h), O0(h), shift and cap are pure functions with seeded property tests (monotone in step height, doc tables, GLSL text interpreted as JS equals TS) in `app/src/render/__tests__/edgeOcclusion.test.ts`; the strip card holds tissue, printer, kraft, cardstock, watercolor, cardboard, foam and a stack for the render check (`tests/edgeao/profile.mjs`, SKIP until lane E1).
 
 **RND-153 · The occlusion looks right untouched and can be adjusted or turned off** — *Planned* (owner: edge occlusion job) · deduced
 
 - The default strength looks good on every paper and look without a setting (no blur, no halo, no dark outline); a plain setting in the render controls scales it or turns it off; the skill of the maker does not change it; export and viewport agree.
 - Source: Deduced from U067 (19 Dec) and the standing rule that defaults look good untouched.
 - Check: Headless: default off versus on at several zooms; viewport equals export crop; no change to cards without overlapping pieces.
-- Evidence: Not designed yet.
+- Evidence: Setting built by lane E0: "Edge shadow" is the first row of the Render tab's Paper section (`ScenePanel.tsx`, `data-level="all"`, fx key `edgeShadow`, 0 to 2, plain words, one undo step), stored as `Finish.edgeOcclusion` with per-style defaults (`STYLE_FINISH_EXTRA`, Cut & Glue 0.85), in the scene key, the Paper compare/copy and the working view; the dead `render.occlusion` capture slider is removed. Tests: `model/__tests__/edgeOcclusionModel.test.ts`, `ui/panels/__tests__/edgeShadow.test.tsx`, `render/__tests__/edgeOcclusionText.test.ts` (no "occlusion"/"AO" in user text); headless `tests/edgeao/ui-gate.mjs` G14 (24 PASS on the real app at 1440x900 and 1024x700). Viewport-equals-export `tests/edgeao/parity.mjs` G5 and the bare-card identity probe `tests/edgeao/bare-card.mjs` are ready; they and the shader are lane E1's to run. Status stays Planned.
 
 ## Lettering (TXT)
 

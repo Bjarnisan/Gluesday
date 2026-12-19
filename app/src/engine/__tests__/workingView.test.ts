@@ -154,6 +154,16 @@ describe('workingView: what it renders (G15)', () => {
     expect(fb.paperTexture).toBeUndefined();
     expect(fb.handling).toBeUndefined();
   });
+
+  it('keeps the Edge shadow (finish.edgeOcclusion): the ring still draws with the Render view off', () => {
+    const p = project();
+    for (const v of [0, 0.85, 2]) {
+      const src: Project = { ...p, finish: { ...withCap(p, 'film', { film: { stock: 'bw' } }, true).finish, edgeOcclusion: v } };
+      expect(workingView(src).finish.edgeOcclusion, String(v)).toBe(v);
+    }
+    const bare: Project = { ...p, finish: { mode: 'photo', vignette: 0.2, grain: 0.1, showSurface: true } };
+    expect(workingView(bare).finish.edgeOcclusion).toBeUndefined();
+  });
 });
 
 describe('WORK_LIGHTING', () => {

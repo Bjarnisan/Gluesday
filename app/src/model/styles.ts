@@ -29,12 +29,12 @@ function styleLighting(id: string): Lighting {
 
 /**
  * A style's LEGACY camera (finish fields as before capture modes; equal to LEGACY_STYLE_FINISH, checked in
- * model/__tests__/capture.test.ts) plus its paper look: paper texture strength and handling marks. New cards get
+ * model/__tests__/capture.test.ts) plus its paper look: paper texture strength, handling marks and edge shadow. New cards get
  * the style's capture on top (model/factory.ts createProject: finishFor(styleCapture(id))).
  */
 function styleFinish(id: string, f: Pick<Finish, 'mode' | 'vignette' | 'grain' | 'showSurface'>): Partial<Finish> {
-  const [paperTexture, handling] = STYLE_FINISH_EXTRA[id];
-  return { ...f, paperTexture, handling };
+  const [paperTexture, handling, edgeOcclusion] = STYLE_FINISH_EXTRA[id];
+  return { ...f, paperTexture, handling, edgeOcclusion };
 }
 
 /**
