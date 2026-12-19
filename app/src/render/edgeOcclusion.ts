@@ -1,0 +1,214 @@
+/**
+ * Edge shadow (the soft shadow where one piece lies on another): the pure half of docs/EDGE_OCCLUSION.md sections 3 to 5.
+ * No GL, no DOM. The constants live HERE once; render/shaders/shadow.ts (lane E1) interpolates them into the shader text
+ * through edgeOcclusionGlsl(), and the unit tests, the harness (tests/edgeao) and the UI read the same functions.
+ *
+ * What it is: a height-aware occlusion of the AMBIENT share of the light on the receiving sheet,
+ *   f = 1 - cast shadow - (1 - sTint) * ao,     ao = min(O0(h) * shape(c)^GAMMA * K, AO_CAP)
+ * where h is the step height (mm) of the piece over what lies under it, c the disc-filtered coverage of the piece around
+ * the pixel (centre shifted toward the key light) and K the project's Edge shadow setting (Finish.edgeOcclusion).
+ * Everything here is in millimetres; the shader converts with u_pxPerMm, so the ring is the same size at every zoom.
+ */
+import type { CaptureSettings, Finish, RenderVariant } from '../model/types';
+
+// ---- constants (docs/EDGE_OCCLUSION.md 3.1 to 3.3 and 4.2). Starting values: calibration step B3 may move them.
+/** Edge standoff (mm): a hand-glued edge is not on the surface. Enters ONLY the width law R(h). */
+export const EO_E0 = 0.08;
+/** Width law R(h) = clamp(EO_RMIN + EO_RK * sqrt(h + EO_E0), EO_RMIN, EO_RCAP), mm. */
+export const EO_RMIN = 0.5;
+export const EO_RK = 1.1;
+export const EO_RCAP = 2.0;
+/** Strength law O0(h) = EO_OMAX * (1 - exp(-h / EO_H0)) * (1 - exp(-h / EO_G0)). */
+export const EO_OMAX = 1.0;
+export const EO_H0 = 0.3;
+export const EO_G0 = 0.05;
+/** Shift of the filter centre toward the key: (EO_SHIFT0 + EO_SHIFTR * R / EO_RCAP) * (1 - EO_SOFTK * soft) * min(tl, 1) * R. */
+export const EO_SHIFT0 = 0.45;
+export const EO_SHIFTR = 0.15;
+export const EO_SOFTK = 0.55;
+/** The rig's softness 0..1 from the penumbra slope par.x = EO_SOFT_LO + EO_SOFT_SPAN * softness. */
+export const EO_SOFT_LO = 0.06;
+export const EO_SOFT_SPAN = 0.26;
+/** Profile shape: n = min(2 c, EO_TOP) / EO_TOP, then n^EO_GAMMA (steep foot, slow tail). */
+export const EO_TOP = 1.5;
+export const EO_GAMMA = 1.3;
+/** The ambient is never fully removed by this term (a K of 2 would otherwise draw a black outline). */
+export const AO_CAP = 0.9;
+/** Guard of the horizontal reach per mm of height (overhead light: tl = 0). */
+export const EO_DIR_EPS = 1e-4;
+/** Below this step (mm) nothing is underneath: no ring (the shader's discard). */
+export const EO_DH_MIN = 0.005;
+/** The largest reach on the shadow side is RCAP + shift(RCAP, soft 0, tl 1) = 3.2 mm; the shadow quad margin is fixed. */
+export const EDGE_AO_REACH_MM = 3.3;
+/** The export tile apron (Renderer SCENE_REACH_MM = FROST_MAX_MM): the ring must stay inside it, so no apron change. */
+export const EO_SCENE_REACH_MM = 3.5;
+/** Capture-variant trims (only while capture.mode === 'render'): clay a little deeper, early 3D none. Studio is 1. */
+export const EO_VARIANT_TRIM: Readonly<Record<RenderVariant, number>> = { studio: 1, clay: 1.3, early3d: 0 };
+
+/** The setting's range and step (the Paper section slider). */
+export const EDGE_SHADOW_MAX = 2;
+export const EDGE_SHADOW_STEP = 0.05;
+
+const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
+
+// ---- the two laws, pure functions of the step height h (mm)
+/** Width of the filter disc (mm): rises with h, never falls, 0.50 .. 2.00. */
+export function edgeOcclusionR(h: number): number {
+  return clamp(EO_RMIN + EO_RK * Math.sqrt(Math.max(h, 0) + EO_E0), EO_RMIN, EO_RCAP);
+}
+
+/** Peak occlusion of the ambient share, 0 at h = 0, rising to EO_OMAX: the second factor makes a vanishing step vanish smoothly. */
+export function edgeOcclusionO0(h: number): number {
+  const x = Math.max(h, 0);
+  return EO_OMAX * (1 - Math.exp(-x / EO_H0)) * (1 - Math.exp(-x / EO_G0));
+}
+
+/** The rig's softness 0..1 from the shadow slot's penumbra slope (par.x = 0.06 + 0.26 softness). */
+export function edgeOcclusionSoft(parX: number): number {
+  return clamp((parX - EO_SOFT_LO) / EO_SOFT_SPAN, 0, 1);
+}
+
+/** Shift (mm) of the filter centre toward the key light. tl = the key's horizontal reach per mm of height (0 overhead). */
+export function edgeOcclusionShift(h: number, soft: number, tl: number): number {
+  const R = edgeOcclusionR(h);
+  return (EO_SHIFT0 + (EO_SHIFTR * R) / EO_RCAP) * (1 - EO_SOFTK * clamp(soft, 0, 1)) * Math.min(Math.max(tl, 0), 1) * R;
+}
+
+/** Unit direction toward the key from tau = (key reach per mm of height). An overhead light (or a lamp straight above) gives (0, 0), never NaN. */
+export function edgeOcclusionDir(tau: readonly [number, number]): [number, number] {
+  const tl = Math.hypot(tau[0], tau[1]);
+  const d = Math.max(tl, EO_DIR_EPS);
+  return [tau[0] / d, tau[1] / d];
+}
+
+/** Farthest distance (mm) from the piece edge the ring reaches on the shadow side. */
+export function edgeOcclusionReach(h: number, soft: number, tl: number): number {
+  return edgeOcclusionR(h) + edgeOcclusionShift(h, soft, tl);
+}
+
+/** Fraction of a disc of radius r (centre s mm outside a straight edge; s < 0 = inside the piece) that lies on the piece. */
+export function discCoverage(s: number, r: number): number {
+  if (!(r > 0)) return s < 0 ? 1 : 0;
+  const t = s / r;
+  if (t >= 1) return 0;
+  if (t <= -1) return 1;
+  return (Math.acos(t) - t * Math.sqrt(1 - t * t)) / Math.PI;
+}
+
+/** The profile shape n^GAMMA from the coverage c (0..1, 0.5 at the edge when the shift is 0). */
+export function edgeOcclusionShape(c: number): number {
+  const n = Math.min(2 * clamp(c, 0, 1), EO_TOP) / EO_TOP;
+  return Math.pow(n, EO_GAMMA);
+}
+
+/**
+ * `ao` for one receiver pixel: 0 where nothing is underneath (dh <= 5 micrometres) or beyond the card edge with the table
+ * shown (insideCard false); otherwise min(O0(h) * shape(c) * K, AO_CAP) with h = dh + lift (NOT dh alone: a lifted corner is a bigger step).
+ */
+export function edgeOcclusionAo(c: number, dh: number, lift: number, K: number, insideCard = true): number {
+  if (!(dh > EO_DH_MIN) || !insideCard || !(K > 0)) return 0;
+  return clamp(Math.min(edgeOcclusionO0(dh + Math.max(lift, 0)) * edgeOcclusionShape(c) * K, AO_CAP), 0, AO_CAP);
+}
+
+/** Translucent sheets (u_transmit): no ring inside the sheet's own footprint (own 0..1), scaled by 1 - Tw outside. */
+export function edgeOcclusionTranslucent(ao: number, own: number, Tw: number): number {
+  return ao * (1 - clamp(own, 0, 1)) * (1 - clamp(Tw, 0, 1));
+}
+
+/** The light factor of one channel: the cast shadow `rem` removes direct light, the ambient share (1 - sTint) is removed by `ao`. */
+export function edgeOcclusionFactor(rem: number, tq: number, sTint: number, ao: number): number {
+  return clamp(1 - rem * (1 - tq) - (1 - sTint) * ao, 0, 1);
+}
+
+export interface EdgeProfileInput {
+  /** Step height (mm), lift included. */
+  h: number;
+  /** Distance from the piece edge, mm, positive outward onto the receiver. */
+  x: number;
+  /** 'shadow' = the side away from the key (centre shifted toward the piece), 'lit' = the side toward the key. */
+  side: 'shadow' | 'lit';
+  /** The setting K (0..2, times the variant trim). */
+  K: number;
+  /** The ambient share 1 - sTint of the light (0..1). */
+  ambient: number;
+  /** The rig's softness 0..1. */
+  soft: number;
+  /** The key's horizontal reach per mm of height (0 overhead; 1 at 45 degrees; capped at 1 in the shift). */
+  tl: number;
+}
+
+/** `ao` of a straight edge at distance x (mm): the half-plane disc-coverage profile, the same quantity the shader samples. */
+export function edgeOcclusionProfileAo(p: EdgeProfileInput): number {
+  const R = edgeOcclusionR(p.h);
+  const shift = edgeOcclusionShift(p.h, p.soft, p.tl);
+  const s = p.side === 'shadow' ? p.x - shift : p.x + shift;
+  const c = discCoverage(s, R);
+  return edgeOcclusionAo(c, p.h, 0, p.K);
+}
+
+/** The factor on open paper (1 = no darkening) of this term alone at distance x. */
+export function edgeOcclusionProfile(p: EdgeProfileInput): number {
+  return 1 - clamp(p.ambient, 0, 1) * edgeOcclusionProfileAo(p);
+}
+
+// ---- the setting
+/**
+ * The effective strength K the renderer uses: clamp(finish.edgeOcclusion ?? 1, 0, 2) times the capture-variant trim.
+ * The trim applies ONLY while capture.mode === 'render' (the render block, with its variant, persists in the stored capture
+ * while another mode is active). Pass the capture the renderer draws (renderedCapture(project)); with no capture (the
+ * working view's plain look) the trim is 1. The layer opacity is applied by the caller.
+ */
+export function edgeOcclusionStrength(finish: Pick<Finish, 'edgeOcclusion'>, capture?: Pick<CaptureSettings, 'mode' | 'render'> | null): number {
+  const raw = finish.edgeOcclusion;
+  const base = typeof raw === 'number' && Number.isFinite(raw) ? clamp(raw, 0, 2) : 1;
+  const trim = capture && capture.mode === 'render' ? (EO_VARIANT_TRIM[capture.render.variant] ?? 1) : 1;
+  return base * trim;
+}
+
+/** True when the ring draws at all (the shadow pass gate: strength > 0.001 || edgeK > 0.001). */
+export function edgeOcclusionOn(k: number): boolean {
+  return k > 0.001;
+}
+
+// ---- plain words for the slider (Paper section)
+/** none below 0.05, faint below 0.6, natural up to 1.25, deep above. */
+export function edgeShadowWord(v: number): 'none' | 'faint' | 'natural' | 'deep' {
+  return v < 0.05 ? 'none' : v < 0.6 ? 'faint' : v <= 1.25 ? 'natural' : 'deep';
+}
+/** The slider's value text: "none", "faint 0.40×", "natural 0.85×", "deep 1.50×". */
+export function edgeShadowText(v: number): string {
+  const w = edgeShadowWord(v);
+  return w === 'none' ? w : `${w} ${v.toFixed(2)}×`;
+}
+
+// ---- GLSL: the same constants and laws as shader text (interpolated like HEADER; lane E1 appends the covAt call)
+const glf = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n));
+
+/** [GLSL name, value] of every constant the shader needs (the unit test reads them back from the shader text). */
+export const EDGE_GLSL_CONSTANTS: ReadonlyArray<readonly [string, number]> = [
+  ['EO_E0', EO_E0], ['EO_RMIN', EO_RMIN], ['EO_RK', EO_RK], ['EO_RCAP', EO_RCAP], ['EO_OMAX', EO_OMAX], ['EO_H0', EO_H0],
+  ['EO_G0', EO_G0], ['EO_SHIFT0', EO_SHIFT0], ['EO_SHIFTR', EO_SHIFTR], ['EO_SOFTK', EO_SOFTK], ['EO_SOFT_LO', EO_SOFT_LO],
+  ['EO_SOFT_SPAN', EO_SOFT_SPAN], ['EO_TOP', EO_TOP], ['EO_GAMMA', EO_GAMMA], ['EO_CAP', AO_CAP], ['EO_DIR_EPS', EO_DIR_EPS],
+  ['EO_REACH_MM', EDGE_AO_REACH_MM],
+];
+
+/**
+ * GLSL ES 3.00 text: the constants and the pure laws (eoR, eoO0, eoSoft, eoShiftMm, eoDir, eoAo). The shadow shader
+ * adds only the covAt call and the combine of section 3.7. Mirrors edgeOcclusionR / O0 / Shift / Dir / Ao above.
+ */
+export function edgeOcclusionGlsl(): string {
+  const consts = EDGE_GLSL_CONSTANTS.map(([n, v]) => `const float ${n} = ${glf(v)};`).join('\n');
+  return `${consts}
+float eoR(float h) { return clamp(EO_RMIN + EO_RK * sqrt(max(h, 0.0) + EO_E0), EO_RMIN, EO_RCAP); }
+float eoO0(float h) { float x = max(h, 0.0); return EO_OMAX * (1.0 - exp(-x / EO_H0)) * (1.0 - exp(-x / EO_G0)); }
+float eoSoft(float parX) { return clamp((parX - EO_SOFT_LO) / EO_SOFT_SPAN, 0.0, 1.0); }
+float eoShiftMm(float h, float soft, float tl) {
+  float R = eoR(h);
+  return (EO_SHIFT0 + EO_SHIFTR * R / EO_RCAP) * (1.0 - EO_SOFTK * clamp(soft, 0.0, 1.0)) * min(max(tl, 0.0), 1.0) * R;
+}
+vec2 eoDir(vec2 tau) { return tau / max(length(tau), EO_DIR_EPS); }
+float eoAo(float c, float h, float k) {
+  float n = min(2.0 * clamp(c, 0.0, 1.0), EO_TOP) / EO_TOP;
+  return min(eoO0(h) * pow(n, EO_GAMMA) * k, EO_CAP);
+}`;
+}

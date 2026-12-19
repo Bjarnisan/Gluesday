@@ -41,6 +41,8 @@ import { CaptureControls, SegChips } from './CaptureControls';
 import { deviceWhiteBalanceDrawn, useCaptureCaps, type UiCaptureCaps } from './captureCaps';
 import { cameraLayout, type CapturePatch } from './captureUi';
 import { setRenderView } from '../../menus/actions';
+import { Setting } from '../../level/Setting';
+import { EDGE_SHADOW_MAX, EDGE_SHADOW_STEP, edgeShadowText, edgeShadowWord } from '../../../render/edgeOcclusion';
 import {
   addLight,
   applyScenePreset,
@@ -600,12 +602,17 @@ function CameraSection(props: { scene: SceneState; changed: boolean; caps: UiCap
 const textureWord = (v: number) => (v < 0.75 ? 'smooth' : v <= 1.25 ? 'natural' : 'coarse');
 const handlingWord = (v: number) => (v < 0.2 ? 'pristine' : v < 0.6 ? 'handled' : 'well-loved');
 
-function PaperSection(props: { scene: SceneState; changed: boolean }) {
+function PaperSection(props: { scene: SceneState; def: SceneState; changed: boolean }) {
   const F = props.scene.finish;
   const tex = F.paperTexture ?? 1;
   const hand = F.handling ?? 0;
+  const edge = F.edgeOcclusion ?? 1;
+  const edgeStyle = props.def.finish.edgeOcclusion ?? 1;
   return (
     <Section title={sectionTitle('Paper', 'paper', props.changed)} id="scene-paper" collapsible className="sc-sec" onReset={() => resetScene('paper')} canReset={props.changed} resetHint="Use the style's paper look again">
+      <Setting level="all" changed={Math.abs(edge - edgeStyle) > 1e-6}>
+        <Slider label="Edge shadow" fx="edgeShadow" value={edge} min={0} max={EDGE_SHADOW_MAX} step={EDGE_SHADOW_STEP} ends={['None', 'Deep']} format={edgeShadowText} valueText={(v) => (v < 0.05 ? 'none' : `${edgeShadowWord(v)}, ${v.toFixed(2)} times`)} hint="A soft shadow where one piece lies on another (0 = none, 1 = like real paper)" onChange={(v) => setPaperLook({ edgeOcclusion: v }, 'Edge shadow', 'scene:paper:edge')} />
+      </Setting>
       <Slider label="Paper texture" fx="paperTexture" value={tex} min={0} max={2} step={0.05} ends={['Smooth', 'Coarse']} format={(v) => `${textureWord(v)} ${v.toFixed(2)}×`} hint="How strongly every paper shows its fibres and grain (1 = like the real paper)" onChange={(v) => setPaperLook({ paperTexture: v }, 'Paper texture', 'scene:paper:tex')} />
       <Slider label="Handling marks" fx="handling" value={hand} min={0} max={1} step={0.05} ends={['Pristine', 'Well-loved']} format={(v) => `${handlingWord(v)} ${pct(v)}`} valueText={(v) => `${handlingWord(v)}, ${pct(v)}`} hint="Small dents, smudges and slightly lifted corners, as on a card made by hand" onChange={(v) => setPaperLook({ handling: v }, 'Handling marks', 'scene:paper:hand')} />
     </Section>
@@ -684,7 +691,7 @@ export function ScenePanel() {
       <MoodSection scene={scene} changed={changed.mood} deviceDrawn={deviceWhiteBalanceDrawn(caps)} />
       <CameraSection scene={scene} changed={changed.camera} caps={caps} />
       <LightsSection scene={scene} changed={changed.lights} sel={sel} setSel={setSel} aspect={canvas.widthPx / canvas.heightPx} lamp={lamp} shipped={caps.shipped} flash={flash} unevenness={unevenness} styleId={styleId} />
-      <PaperSection scene={scene} changed={changed.paper} />
+      <PaperSection scene={scene} def={def} changed={changed.paper} />
       <RoomSection scene={scene} changed={changed.room} lamp={lamp} shipped={caps.shipped} />
     </div>
   );

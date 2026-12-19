@@ -86,7 +86,7 @@ export const DEFAULT_CAPTURE: CaptureSettings = {
     copier: 'bw', toner: 0.5, grit: 0.35, generations: 1,
   },
   render: {
-    variant: 'studio', light: 'softbox', backdrop: 'cove', backdropColour: '#d8dde3', occlusion: 0.6, cleanliness: 0.4,
+    variant: 'studio', light: 'softbox', backdrop: 'cove', backdropColour: '#d8dde3', cleanliness: 0.4,
     depthOfField: 0, focus: 'card', shininess: 0.5, colourDepth: 'thousands',
   },
   retro: {
@@ -124,9 +124,9 @@ export const CAMERA_BODY_PRESETS: Record<CameraBody, Partial<CameraCapture>> = {
 };
 
 export const RENDER_VARIANT_PRESETS: Record<RenderVariant, Partial<RenderCapture>> = {
-  studio: { light: 'softbox', backdrop: 'cove', occlusion: 0.6, cleanliness: 0.4, depthOfField: 0 },
-  clay: { light: 'softbox', backdrop: 'cove', occlusion: 0.8, cleanliness: 1, depthOfField: 0 },
-  early3d: { light: 'mine', backdrop: 'checker', occlusion: 0, cleanliness: 1, depthOfField: 0, shininess: 0.5, colourDepth: 'thousands' },
+  studio: { light: 'softbox', backdrop: 'cove', cleanliness: 0.4, depthOfField: 0 },
+  clay: { light: 'softbox', backdrop: 'cove', cleanliness: 1, depthOfField: 0 },
+  early3d: { light: 'mine', backdrop: 'checker', cleanliness: 1, depthOfField: 0, shininess: 0.5, colourDepth: 'thousands' },
 };
 
 /** Palettes offered per variant; the first is the variant's default. */
@@ -372,7 +372,7 @@ export const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
  * Scene key = every project field except `finish` (by identity) + finishSceneKey(f) + captureSceneKey(...).
  */
 export function finishSceneKey(f: Finish): string {
-  return `${f.showSurface}|${f.paperTexture ?? 1}|${f.handling ?? 0}`;
+  return `${f.showSurface}|${f.paperTexture ?? 1}|${f.handling ?? 0}|${f.edgeOcclusion ?? 1}`;
 }
 
 // ---- normalisation of untrusted JSON (file load, clipboard, harness params)
@@ -502,7 +502,6 @@ export function normalizeCapture(v: unknown, fb: CaptureSettings): CaptureSettin
       light: oneOf(x.light, ['softbox', 'three-point', 'overhead', 'mine'] as const, d.light),
       backdrop: oneOf(x.backdrop, ['cove', 'colour', 'table', 'checker', 'sky', 'black'] as const, d.backdrop),
       backdropColour: isHexColour(x.backdropColour) ? x.backdropColour.toLowerCase() : d.backdropColour,
-      occlusion: num01(x.occlusion, d.occlusion),
       cleanliness: num01(x.cleanliness, d.cleanliness),
       depthOfField: num01(x.depthOfField, d.depthOfField),
       focus: oneOf(x.focus, ['front', 'card'] as const, d.focus),
@@ -567,6 +566,7 @@ export function migrateFinish(def: Finish, json: unknown, legacy?: LegacyFinish)
   };
   if (typeof o.paperTexture === 'number' && Number.isFinite(o.paperTexture)) fin.paperTexture = clamp(o.paperTexture, 0, 2);
   if (typeof o.handling === 'number' && Number.isFinite(o.handling)) fin.handling = clamp01(o.handling);
+  if (typeof o.edgeOcclusion === 'number' && Number.isFinite(o.edgeOcclusion)) fin.edgeOcclusion = clamp(o.edgeOcclusion, 0, 2);
   if (!isObj(o.capture)) return fin;
   const c = normalizeCapture(o.capture, captureFromLegacy(fin));
   if (legacyMirror(c).mode !== fin.mode) return fin;
@@ -732,7 +732,7 @@ export function legacyLook(f: Finish): { mode: Finish['mode']; vignette: number;
 }
 
 /** [A0] A complete Finish for a capture (harness scenes, tests, font previews): block + mirror + table flag. */
-export function captureFinish(c: CaptureSettings, showSurface: boolean, paper: Pick<Finish, 'paperTexture' | 'handling'> = {}): Finish {
+export function captureFinish(c: CaptureSettings, showSurface: boolean, paper: Pick<Finish, 'paperTexture' | 'handling' | 'edgeOcclusion'> = {}): Finish {
   return { ...legacyMirror(c), showSurface, ...paper, capture: c };
 }
 

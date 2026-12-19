@@ -111,7 +111,7 @@ export const THUMB_FX = {
   scanLines: { kind: 'halftone', mode: 'lines' }, // Scan lines
   curvature: { kind: 'vignette' }, // Screen curve: a bulged, dark-edged glass
   shininess: { kind: 'gloss' }, // Shininess (early 3D): plastic highlights
-  occlusion: { kind: 'shadow', mode: 'dark' }, // Ambient occlusion: darker contact shadows
+  edgeShadow: { kind: 'shadow', mode: 'dark' }, // Edge shadow (Paper section): a darker foot where one piece lies on another
   cleanliness: { kind: 'grain', mode: 'clean' }, // Cleanliness (right = cleaner: the texture goes)
   toning: { kind: 'tint', b: '#8a5a2b' }, // Toning: the colour of the print deepens
   sensitivity: { kind: 'tint', a: '#3a63c4', b: '#e9a23b', n: 0.5 }, // Colour sensitivity (tintype; right = full colour: mirrored): blue only to every colour

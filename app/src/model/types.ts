@@ -425,6 +425,12 @@ export interface Finish {
   paperTexture?: number;
   /** 0..1 handling marks (dust, fingerprints, dents, bows, dye-lot drift, kids' trace lines). Absent = 0, bit-exact off. */
   handling?: number;
+  /**
+   * 0..2 "Edge shadow": the soft shadow where one piece lies on another (render/edgeOcclusion.ts). 1 = like real paper,
+   * 0 = off. A new card or a file without the field gets the style's value (STYLE_FINISH_EXTRA); a finish built with
+   * no field at all reads 1 at render time.
+   */
+  edgeOcclusion?: number;
   /** Absent in files saved before capture modes; resolveCapture() derives it (memoised). */
   capture?: CaptureSettings;
 }
@@ -608,8 +614,6 @@ export interface RenderCapture {
   backdrop: RenderBackdrop;
   /** '#rrggbb', backdrop 'colour'. */
   backdropColour: string;
-  /** Height-buffer ambient occlusion strength (height-mip AO, see design). */
-  occlusion: number;
   /** Real paper -> CG-clean (edge-aware smoothing of fibre and micro noise). */
   cleanliness: number;
   depthOfField: number;

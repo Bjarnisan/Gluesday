@@ -47,7 +47,8 @@ describe('thumb effect registry', () => {
 
   it('has 18 kinds and a key for every meaning the owner listed', () => {
     expect(THUMB_KINDS).toHaveLength(18);
-    for (const k of ['wonkiness', 'roughness', 'skill', 'wrinkles', 'handling', 'mess', 'glueAmount', 'liftedEdges', 'age', 'warmth', 'kelvin', 'dots', 'tolerance'] as const) expect(keys, k).toContain(k);
+    for (const k of ['wonkiness', 'roughness', 'skill', 'wrinkles', 'handling', 'mess', 'glueAmount', 'liftedEdges', 'age', 'warmth', 'kelvin', 'dots', 'tolerance', 'edgeShadow'] as const) expect(keys, k).toContain(k);
+    expect(keys, 'the dead capture slider key is gone').not.toContain('occlusion');
   });
 
   it('every kind and mode has CSS', () => {
