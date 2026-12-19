@@ -13,9 +13,10 @@
  *                 the row passes both before and after)
  *   pan by whole device px   a pan of exactly 3 device px moves the card texture by 3.00 +-0.01 device px at S = 2 (the
  *                 zoom is 2 / dpr so that the view shares the export's pixel grid)
- * Not measured here: "seams or a one-pixel shift between the view region and the DOM overlays at 1.25 or 1.5" (needs the
- * view region of lane W2; the overlay positions are DOM boxes, compare them to the picture's edge with this script's
- * stepEdgeX machinery then).
+ *   overlay agreement (W2b D6, dpr 1.25 and 1.5)   the view picture (at the snapped device origin) against the DOM selection
+ *                 outline of a piece (at the true pan): the offset between the outline's box centre and the centroid of the
+ *                 piece's pixels must not move by more than 1 device px between a whole-device-px pan and fractional ones.
+ *                 NEGATIVE CONTROL: Renderer.debugFlags.viewSnapOffset = 1.5 (a broken snap) turns the row red.
  */
 import { join } from 'node:path';
 import { SPOTS, alignedView, canvasInfo, flag, grab, has, outDir, reporter, setView, withDemo } from './lib.mjs';
@@ -82,9 +83,58 @@ for (const dpr of DPRS) {
         before.panShift[`dpr${dpr}`] = { shift3: +shifts[3].toFixed(3), shift4: +shifts[4].toFixed(3) };
         rep.check('G13', `dpr ${dpr}: a 3 device px pan moves the card texture by 3 +-0.01 device px (zoom ${zoom.toFixed(3)})`, Math.abs(t - 3) <= 0.01, { shift: +t.toFixed(3), error: +(t - 3).toFixed(3), fourPxPanShift: +shifts[4].toFixed(3) });
       }
-    });
+      // ---- W2b D6: the picture (at the SNAPPED origin) against a DOM overlay (at the true pan) at fractional dpr
+      // The selection outline of the gold star (an SVG path in the overlay, placed with the true pan) against the star's pixels in
+      // the view frame (placed at devOrigin = round(true pan)): the centre of the outline's DOM box against the centroid of the
+      // pixels that differ from the paper. Their offset is a constant of the shape (the box centre is not the centroid); what the
+      // row measures is that it does not move with the pan: the offset at fractional pans minus the offset at a whole-device-px pan
+      // must stay <= 1 device px (analytically <= 0.5 for the snap, plus the 1 px quantum of the centroid of a hard mask).
+      // The NEGATIVE CONTROL shifts the picture by 1.5 device px (Renderer.debugFlags.viewSnapOffset: a broken snap) and must be red.
+      if (dpr === 1.25 || dpr === 1.5) {
+        const S = 2, zoom = S / dpr;
+        await page.evaluate(() => window.__store.getState().select(['l1']));
+        const measure = async (panDevX, panDevY, snapOffset) => {
+          await page.evaluate(({ zoom, panX, panY, snapOffset }) => {
+            window.__engine.renderer.constructor.debugFlags.viewSnapOffset = snapOffset;
+            window.__store.getState().setUi({ zoom, panX, panY });
+          }, { zoom, panX: panDevX / dpr, panY: panDevY / dpr, snapOffset });
+          await page.waitForTimeout(450);
+          const ov = await page.evaluate(() => {
+            const e = document.querySelector('svg.vp-overlay .vp-sel-line');
+            const b = e.getBoundingClientRect(), c = document.querySelector('canvas.viewport-canvas').getBoundingClientRect(), d = window.devicePixelRatio;
+            return { l: (b.left - c.left) * d, t: (b.top - c.top) * d, r: (b.right - c.left) * d, b: (b.bottom - c.top) * d, dev: window.__engine.lastResult.devOrigin, mode: window.__engine.lastResult.mode };
+          });
+          const x0 = Math.floor(ov.l - 40), y0 = Math.floor(ov.t - 40), w = Math.ceil(ov.r - ov.l + 80), hh = Math.ceil(ov.b - ov.t + 80);
+          const L = luma(await grab(page, x0, y0, w, hh));
+          const edge = []; for (let x = 0; x < w; x++) edge.push(L[x], L[(hh - 1) * w + x]);
+          edge.sort((a, b) => a - b);
+          const bg = edge[edge.length >> 1];
+          let sw = 0, sx = 0, sy = 0;
+          for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) { const m = Math.abs(L[y * w + x] - bg) > 25 ? 1 : 0; sw += m; sx += m * (x + 0.5); sy += m * (y + 0.5); }
+          return { dx: x0 + sx / sw - (ov.l + ov.r) / 2, dy: y0 + sy / sw - (ov.t + ov.b) / 2, area: sw, mode: ov.mode, dev: ov.dev };
+        };
+        const px = Math.round(ci.cw / 2 - 1110 * S), py = Math.round(ci.ch / 2 - 357 * S);
+        const base = await measure(px, py, 0);
+        const rows = {};
+        let worst = 0, worstControl = 0;
+        for (const f of [0.37, 0.5, 0.81, 7.37]) {
+          const m = await measure(px + f, py + f * 0.7, 0);
+          const e = Math.max(Math.abs(m.dx - base.dx), Math.abs(m.dy - base.dy));
+          worst = Math.max(worst, e);
+          rows[`frac${f}`] = +e.toFixed(2);
+          if (m.mode !== 'view') worst = 99;
+        }
+        for (const f of [0.37, 0.81]) {
+          const m = await measure(px + f, py + f * 0.7, 1.5);
+          worstControl = Math.max(worstControl, Math.max(Math.abs(m.dx - base.dx), Math.abs(m.dy - base.dy)));
+        }
+        await page.evaluate(() => { window.__engine.renderer.constructor.debugFlags.viewSnapOffset = 0; });
+        before.overlay = before.overlay ?? {};
+        before.overlay[`dpr${dpr}`] = { base: [+base.dx.toFixed(2), +base.dy.toFixed(2)], rows, control: +worstControl.toFixed(2) };
+        rep.check('Z11', `dpr ${dpr}: the picture (snapped origin) and the DOM overlay (true pan) agree to 1 device px at fractional pans (S ${S})`, worst <= 1 && base.area > 1000, { worst: +worst.toFixed(2), ...rows, picture: base.mode });
+        rep.check('Z11', `dpr ${dpr}: NEGATIVE CONTROL a broken snap (picture +1.5 device px) turns the overlay row red`, worstControl > 1, { worstControl: +worstControl.toFixed(2) });
+      }    });
   }
 }
-rep.skip('Z11', 'view region and DOM overlays agree to 1 device px at dpr 1.25 and 1.5', 'not automated: the picture is at the snapped origin and the card edge and the DOM overlays at the true pan, at most 0.5 device px apart by construction (the edge rows above measure the true-pan side; a row for the picture content against an overlay box is still to be written)');
 
 process.exitCode = rep.done({ crops: out }, { Z11: before });

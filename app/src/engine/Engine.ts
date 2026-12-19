@@ -111,6 +111,8 @@ export class Engine {
    * max(1, S / 2), or at most 0.5 below S = 1).
    */
   private lastFrameZoom: number | null = null;
+  /** [W2b D1] The pan of the previous frame: a different pan at the same zoom = the view is panning (a pan draft, viewRegion.ts). */
+  private lastFramePan: [number, number] | null = null;
   private fence: WebGLSync | null = null;
   private gpuBusy = 0;
   /** Pending settle signal (SETTLE_MS after the last frame). */
@@ -439,14 +441,17 @@ export class Engine {
     const slow = gpuSlow(this.gpuBusy);
     const zoomMoved = this.lastFrameZoom !== null && this.view.zoom !== this.lastFrameZoom;
     this.lastFrameZoom = this.view.zoom;
+    const panMoved = !zoomMoved && this.lastFramePan !== null && (this.view.panX !== this.lastFramePan[0] || this.view.panY !== this.lastFramePan[1]);
+    this.lastFramePan = [this.view.panX, this.view.panY];
     const S = viewScale(this.view.zoom, dpr);
     try {
       if (isViewScale(S) && this.renderer.ready) {
         // [W2] S = zoom x dpr above 1: the view frame, the visible region at S (design 3.2). Pan and wheel never set
         // `interacting` (Z10); a drag renders at S unless the GPU falls behind; a zoom step renders a 1/8-octave draft and
         // the settle signal (SETTLE_MS after the last frame) re-renders at S exactly.
-        const mode: ViewMode = this.interacting ? (slow ? 'interact-slow' : 'interact') : zoomMoved ? 'glide' : 'exact';
-        this.lastResult = this.renderer.renderView(input, this.view, { scale: targetViewScale(S, mode), draft: mode !== 'exact' });
+        const mode: ViewMode = this.interacting ? (slow ? 'interact-slow' : 'interact') : zoomMoved ? 'glide' : panMoved ? 'pan' : 'exact';
+        // ('pan' draws exact unless the exact plan cannot hold a pan: the Renderer then plans a draft, panDraftWanted)
+        this.lastResult = this.renderer.renderView(input, this.view, { scale: targetViewScale(S, mode), draft: mode !== 'exact' && mode !== 'pan', panning: mode === 'pan' });
       } else {
         // Render the composite at the resolution the viewport needs (never above full res). A drag halves it only while
         // the GPU falls behind (it was always halved: the frame popped sharp on release, gate G5).

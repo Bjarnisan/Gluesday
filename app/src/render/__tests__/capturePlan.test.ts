@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { alignFor, apronFor, captureReachMm, gatherLevel, planCapture, regionReachMm, tileGrid, viewReachMm } from '../capture/plan';
+import { TAPE_TENT_REACH_MM, alignFor, apronFor, captureReachMm, gatherLevel, planCapture, regionReachMm, tileGrid, viewApron, viewReachMm } from '../capture/plan';
+import { EDGE_AO_REACH_MM } from '../edgeOcclusion';
 import { captureFor, captureFromLegacy } from '../../model/capture';
 import { captureLayout, captureRaster } from '../../model/captureLayout';
 import type { Finish } from '../../model/types';
@@ -99,6 +100,26 @@ describe('the view frame reach [W2]', () => {
     expect(regionReachMm(noGlow, 1500, 300 / 25.4, true)).toBe(captureReachMm(noGlow, 1500, 300 / 25.4));
     expect(viewReachMm(0.3, false, 3.5)).toBe(0.3);
     expect(viewReachMm(0.3, true, 3.5)).toBeCloseTo(3.8, 12);
+  });
+  it('W2c D3: the scene stages (frost, tape tent, edge-shadow ring) add their LARGEST reach, not their sum, to the capture reach (the export apron is one 3.5 mm constant)', () => {
+    expect(TAPE_TENT_REACH_MM).toBe(1.2);
+    expect(viewReachMm(0.3, false, 3.5, TAPE_TENT_REACH_MM)).toBeCloseTo(1.5, 12);
+    expect(viewReachMm(0.3, false, 3.5, EDGE_AO_REACH_MM)).toBeCloseTo(3.6, 12);
+    expect(viewReachMm(0.3, true, 3.5, EDGE_AO_REACH_MM)).toBeCloseTo(3.8, 12); // frost 3.5 holds the ring 3.3
+    expect(viewReachMm(0.3, true, 3.5, 0)).toBeCloseTo(3.8, 12);
+    expect(viewReachMm(0.3, false, 3.5, -1)).toBe(0.3);
+    // never beyond the export's scene apron on top of the capture's reach
+    for (const stage of [0, TAPE_TENT_REACH_MM, EDGE_AO_REACH_MM]) for (const tr of [false, true]) expect(viewReachMm(0.3, tr, 3.5, stage)).toBeLessThanOrEqual(0.3 + 3.5 + 1e-12);
+  });
+  it('W2c D3: viewApron follows the export formula; the mip term follows the blur only, so the ring does not buy 3 texels of a coarse mip', () => {
+    const ppm = 300 / 25.4;
+    const plain = viewApron(0.225, false, 3.5, 0, ppm);
+    const ring = viewApron(0.225, false, 3.5, EDGE_AO_REACH_MM, ppm);
+    for (const s of [1, 2, 4, 8, 16]) {
+      expect(plain(s)).toBe(apronFor(0.225, ppm, s, gatherLevel(Math.ceil(0.225 * ppm * s)), 1));
+      expect(ring(s)).toBe(apronFor(0.225 + EDGE_AO_REACH_MM, ppm, s, gatherLevel(Math.ceil(0.225 * ppm * s)), 1));
+      expect(ring(s)).toBeGreaterThan(plain(s));
+    }
   });
   it('an apron too large for the tile says what does not fit', () => {
     expect(() => tileGrid(100, 100, 512, 64, 1000)).toThrow(/apron of 512 px/);

@@ -24,7 +24,9 @@ const STEP = 2 ** (1 / 8);
 const numbers = {};
 
 for (const dpr of DPRS) {
-  await withDemo({ width: 1600, height: 1000, dpr }, async (h) => {
+  // W2b D3 / W2c D3: at dpr 2 a 1204 x 889 css canvas (2408 x 1778 device px) does not fit the 4.5 Mpx budget with the reach kept (the tape tent and the edge-shadow ring: about 730 px per side at S = 16), so its S_eff is
+  // below S by design (Z18 table); this gate is about the glide, the settle and the drag at full S, so it uses a device canvas that fits at S = 16 (408 x 578 at dpr 2)
+  await withDemo({ width: dpr >= 2 ? 600 : 1600, height: dpr >= 2 ? 400 : 1000, dpr }, async (h) => {
     const { page } = h;
     const S0 = 1.5;
     await alignedView(page, S0, SPOTS.paper.c, 64, 64);

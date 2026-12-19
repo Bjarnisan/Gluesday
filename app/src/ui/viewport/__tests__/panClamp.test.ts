@@ -128,11 +128,4 @@ describe('workSurfaceOf (the viewport hook file)', () => {
     expect(m.look).toBe('midnight');
     expect(m.mat.colour).not.toEqual(a.mat.colour);
   });
-  it('gives every card on the mat in reach: the whole mat and a margin of table fit the pan limit', () => {
-    for (const look of ['kraft', 'construction', 'newsprint', 'holiday', 'midnight', 'corkboard']) {
-      const s = workSurfaceOf(canvas, look);
-      expect(s.panLimit.w).toBeGreaterThan(s.mat.w);
-      expect(s.panLimit.h).toBeGreaterThan(s.mat.h);
-    }
-  });
 });

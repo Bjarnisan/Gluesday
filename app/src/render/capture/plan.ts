@@ -13,6 +13,7 @@ import { captureLighting, scannerBlur } from '../../model/capture';
 import { captureLayout, captureRaster } from '../../model/captureLayout';
 import type { CapturePlan, Tile } from '../contracts';
 import { MARK_FLOATS, captureMarks } from './marks';
+import { reachPx } from '../viewRegion';
 
 // ---------------------------------------------------------------------------------------------- contract PART 6
 
@@ -197,8 +198,30 @@ export function captureReachMm(c: CaptureSettings, frameWCanvas: number, pxPerMm
  * per-scene value instead of the export's constant SCENE_REACH_MM): the capture's per-tile reach, plus the frost of a
  * translucent sheet only when the scene has one. Exports keep their conservative apron (apronFor with the constant).
  */
-export function viewReachMm(captureReach: number, sceneTransmits: boolean, frostMm: number): number {
-  return Math.max(0, captureReach) + (sceneTransmits ? Math.max(0, frostMm) : 0);
+export function viewReachMm(captureReach: number, sceneTransmits: boolean, frostMm: number, sceneStagesMm = 0): number {
+  // The scene stages (the frost of a sheet, the tape's tent over a raised piece, the edge-shadow ring) each read the scene
+  // round a pixel; the export's one constant apron (SCENE_REACH_MM = 3.5 mm) covers the largest of them, not their sum, so the
+  // view takes the largest too (W2c D3: an equal apron makes the view equal to the export). The capture reads on top of that.
+  return Math.max(0, captureReach) + Math.max(sceneTransmits ? Math.max(0, frostMm) : 0, Math.max(0, sceneStagesMm));
+}
+
+/**
+ * [W2c D3] How far (mm on the card) the tape layer's tent field (glue/gluePass.ts drawTape, a jump flood over the height steps)
+ * drapes tape over a raised piece: measured at 0.84 to 1.06 mm at the view (an export apron of 158 px differed from a 1400 px one
+ * by 8592 px, 200 px by the float floor, at S = 16), 1.2 mm with margin. Applies when the scene has a tape or glue layer.
+ */
+export const TAPE_TENT_REACH_MM = 1.2;
+
+/**
+ * [W2c D3] The view apron (target px a region keeps round the viewport) as a function of the region scale: the export's formula
+ * (reach + 3 texels of the coarsest 'lin' mip the capture's gather reads + 8) without its rounding. The mip term follows the
+ * blur (capture + frost) only: the tent and the edge-shadow ring read the scene at full resolution. Shared by the Renderer's
+ * plan and the S_eff table of docs/ZOOM_TEXTURES.md Z18 (viewRegion.test.ts), so that the table is the plan's own numbers.
+ */
+export function viewApron(captureReach: number, sceneTransmits: boolean, frostMm: number, sceneStagesMm: number, pxPerMm: number): (scale: number) => number {
+  const reachMm = viewReachMm(captureReach, sceneTransmits, frostMm, sceneStagesMm);
+  const blurMm = viewReachMm(captureReach, sceneTransmits, frostMm);
+  return (sc) => apronFor(reachMm, pxPerMm, sc, gatherLevel(reachPx(blurMm, pxPerMm, sc)), 1);
 }
 
 /**

@@ -25,7 +25,8 @@ const SCRIPTS = [
   ['seams', [], 'G5 seams and pops'],
   ['shimmer', [], 'G6 zoom-out calm, G13 pan stability'],
   ['perf', [], 'G9 / G22 frame times'],
-  ['memory', [], 'G10 GPU memory'],
+  ['memory', [], 'G10 GPU memory (dpr 1)'],
+  ['memory', ['--dpr', '2'], 'G10 GPU memory (dpr 2: the rapid-toggling peak, W2c)', 'dpr2'],
   ['glide', [], 'G14 zoom glide and settle (lane W2: the view frame)'],
   ['determinism', [], 'G12 determinism'],
   ['fractional', [], 'Z11 fractional dpr, G13 at dpr 1.25 / 1.5'],
@@ -43,11 +44,13 @@ const skip = String(flag('skip', '')).split(',').filter(Boolean);
 const out = resolve(String(flag('out', join(tmpdir(), 'gluesday-zoom'))));
 const rows = [];
 let crashed = 0;
-for (const [name, extra, what] of SCRIPTS) {
+for (const [name, extra, what, sub] of SCRIPTS) {
   if ((only.length && !only.includes(name)) || skip.includes(name)) continue;
-  const json = join(out, name, `${name}.json`);
+  // a script run twice (memory at dpr 1 and 2) writes its results into its own out folder: <out>/<sub>/<name>/<name>.json
+  const outHere = sub ? join(out, sub) : out;
+  const json = join(outHere, name, `${name}.json`);
   if (existsSync(json)) rmSync(json);
-  const args = [join(HERE, `${name}.mjs`), '--out', out, ...extra];
+  const args = [join(HERE, `${name}.mjs`), '--out', outHere, ...extra];
   if (has('quick') && name !== 'identity') args.push('--quick');
   if (has('before') && name !== 'identity') args.push('--before');
   const base = flag('base', null);
@@ -56,12 +59,12 @@ for (const [name, extra, what] of SCRIPTS) {
   console.log(`\n===== ${name}: ${what} =====`);
   const r = spawnSync(process.execPath, args, { cwd: APP_DIR, stdio: 'inherit' });
   const secs = Math.round((Date.now() - t0) / 1000);
-  if (!existsSync(json)) { crashed++; rows.push({ name, what, status: `CRASHED (exit ${r.status})`, pass: '-', fail: '-', skip: '-', secs }); continue; }
+  if (!existsSync(json)) { crashed++; rows.push({ name: sub ? `${name}-${sub}` : name, what, status: `CRASHED (exit ${r.status})`, pass: '-', fail: '-', skip: '-', secs }); continue; }
   const j = JSON.parse(readFileSync(json, 'utf8'));
-  rows.push({ name, what, status: j.fails ? 'RED' : 'GREEN', pass: j.passes, fail: j.fails, skip: j.skips, secs });
+  rows.push({ name: sub ? `${name}-${sub}` : name, what, status: j.fails ? 'RED' : 'GREEN', pass: j.passes, fail: j.fails, skip: j.skips, secs });
 }
 console.log('\n=============================== zoom gates ===============================');
-for (const r of rows) console.log(`${r.status.padEnd(18)} ${r.name.padEnd(12)} PASS ${String(r.pass).padStart(3)}  FAIL ${String(r.fail).padStart(3)}  SKIP ${String(r.skip).padStart(3)}  ${String(r.secs).padStart(4)} s  ${r.what}`);
+for (const r of rows) console.log(`${r.status.padEnd(18)} ${r.name.padEnd(13)} PASS ${String(r.pass).padStart(3)}  FAIL ${String(r.fail).padStart(3)}  SKIP ${String(r.skip).padStart(3)}  ${String(r.secs).padStart(4)} s  ${r.what}`);
 console.log('\nnot measurable yet (listed, not silently dropped):');
 for (const [g, why] of Object.entries(NOT_MEASURABLE)) console.log(`  ${g}: ${why}`);
 const identity = rows.find((r) => r.name === 'identity');
