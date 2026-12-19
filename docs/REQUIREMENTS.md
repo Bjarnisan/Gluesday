@@ -9534,3 +9534,9 @@ Carried by: UI-101, RND-150.
 > I think you should add Ambient Occlusion for the transitions. it would basically be a slight shadow around all cutouts that are on top of another cutout and depends a bit on thickness and stuff. I think that will help with realism since the edge around the pieces isn't quite realistic
 
 Carried by: RND-151, RND-152, RND-153.
+
+### U068 · 19 Dec 2026 (time not recorded)
+
+> also, what happened to the glitter? I don't see a way of actually adding glitter
+
+Carried by: GLU-076 to GLU-100, GLU-113 (the glitter tool is designed but not built; only the glitter paper and the glitter-glue brush exist). The owner wants it now: scoped on 19 Dec as a first slice on the current code in `docs/GLITTER.md`.
