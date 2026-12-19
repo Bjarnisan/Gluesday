@@ -152,8 +152,24 @@ async function capturePage(spec) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const raw = new Uint8Array(W * H * 4);
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, raw);
+    // W1: the desk is a program of its own, so the frame-edge ring can no longer be compared with the baseline (the desk under
+    // it changed by design). The composite law is checked instead, desk-independent: the same view drawn as the world pass alone
+    // (D) and as the card composite alone over a black (Cb) and a white (Cw) clear; the canvas has no alpha, so the coverage comes
+    // from them: 1 - a = (Cw - Cb) / 255 per channel, and every ring pixel must equal Cb + D x (1 - a) (P = card x a + D x (1 - a)).
+    const Rn = r.constructor;
+    const partRead = (mode) => {
+      Rn.debugFlags.presentParts = mode;
+      try { r.present(res, view, input); } finally { Rn.debugFlags.presentParts = 'both'; }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const b = new Uint8Array(W * H * 4);
+      gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, b);
+      return b;
+    };
+    const rawD = Rn.debugFlags && 'presentParts' in Rn.debugFlags ? partRead('desk') : null;
+    const rawC = rawD ? partRead('card') : null, rawW = rawD ? partRead('cardWhite') : null;
     const fr = res.frameRect;
     const interior = [], ring = [];
+    let compMax = 0, compN = 0;
     for (let j = 0; j < H; j++) {
       const row = (H - 1 - j) * W * 4;
       const cy = ((j + 0.5) / dpr - view.panY) / zoom;
@@ -163,11 +179,17 @@ async function capturePage(spec) {
         const o = row + i * 4;
         const dDev = dIn * zoom * dpr; // device px inside the frame edge (negative outside)
         if (dIn >= INS && dDev >= 0.5) interior.push(raw[o], raw[o + 1], raw[o + 2]);
-        else if (Math.abs(dDev) < 0.5) ring.push(raw[o], raw[o + 1], raw[o + 2]);
+        else if (Math.abs(dDev) < 0.5) {
+          ring.push(raw[o], raw[o + 1], raw[o + 2]);
+          if (rawD) {
+            for (let c = 0; c < 3; c++) compMax = Math.max(compMax, Math.abs(raw[o + c] - Math.round(rawC[o + c] + rawD[o + c] * ((rawW[o + c] - rawC[o + c]) / 255))));
+            compN++;
+          }
+        }
       }
     }
     const iu = Uint8Array.from(interior), ru = Uint8Array.from(ring);
-    const rec = { zoom, renderScale: scale, sq: sq(scale), surround, interiorPixels: iu.length / 3, ringPixels: ru.length / 3, ringB64: window.__zk.b64(ru) };
+    const rec = { zoom, renderScale: scale, sq: sq(scale), surround, interiorPixels: iu.length / 3, ringPixels: ru.length / 3, ringB64: window.__zk.b64(ru), composite: rawD ? { maxLsb: compMax, pixels: compN } : null };
     out.present[`zoom-${zoom}`] = rec;
     jobs.push(hex(iu).then((h) => { rec.sha256Interior = h; }), hex(ru).then((h) => { rec.sha256Ring = h; }));
   }
@@ -231,6 +253,10 @@ function compare(a, b) {
   for (const [pn, p] of Object.entries(a.projects)) for (const [z, rec] of Object.entries(p.present)) {
     const o = b.projects[pn]?.present[z];
     if (!o) { ring.push({ key: `${pn}/present/${z}/ring`, max: Infinity, same: false }); continue; }
+    if (o.composite) { // lane W1 on: the desk under the ring is a program of its own; the card composite law decides (see capturePage)
+      ring.push({ key: `${pn}/present/${z}/ring`, same: o.composite.maxLsb === 0, max: o.composite.maxLsb, composite: o.composite.pixels });
+      continue;
+    }
     const same = rec.sha256Ring === o.sha256Ring;
     ring.push({ key: `${pn}/present/${z}/ring`, same, max: same ? 0 : ringDiff(ringRaw(rec), ringRaw(o)) });
   }
@@ -308,8 +334,9 @@ async function main() {
   const ringBad = cmp.ring.filter((r) => !r.same && !(r.max <= EDGE_TOL));
   const ringOk = cmp.ring.filter((r) => !r.same && r.max <= EDGE_TOL);
   for (const d of cmp.diffs) console.log(`  MISMATCH ${d.key}: baseline ${d.a} now ${d.b}`);
-  for (const r of ringBad) console.log(`  MISMATCH ${r.key}: frame-edge ring differs by up to ${r.max} LSB (allowed ${EDGE_TOL})`);
-  for (const r of ringOk) console.log(`  note ${r.key}: frame-edge ring differs by up to ${r.max} LSB (allowed ${EDGE_TOL})`);
+  const ringWhat = (r) => (r.composite ? `frame-edge ring (${r.composite} px) deviates from card x coverage over the desk` : 'frame-edge ring differs from the baseline');
+  for (const r of ringBad) console.log(`  MISMATCH ${r.key}: ${ringWhat(r)} by up to ${r.max} LSB (allowed ${EDGE_TOL})`);
+  for (const r of ringOk) console.log(`  note ${r.key}: ${ringWhat(r)} by up to ${r.max} LSB (allowed ${EDGE_TOL})`);
   const n = flatten(gold).size + cmp.ring.length;
   const writeResult = (fails) => writeFileSync(join(outDir('identity'), 'identity.json'), JSON.stringify({ script: 'identity', passes: fails ? 0 : 1, fails, skips: 0, entries: n, mismatches: cmp.diffs.length + ringBad.length }, null, 1));
   if (cmp.diffs.length || ringBad.length) {

@@ -2,7 +2,7 @@
 
 Ledger: RND-131 (sharp at every zoom), RND-132 (infinite-zoom textures), RND-133 (a limited cutting mat on a table), RND-134 (mat and table follow the light and zoom rules), UI-94 and UI-95 (the side bars, now built: `docs/SIDEBAR_LEVEL.md`). Source: the owner's messages of 18 Dec: "can you make sure textures can handle all zoom levels? They look off when zoomed in a lot", "the textures should be one of those infinite zoom algorithms", "the cutting board background should be a limited size and be on a table so it's more realistic".
 
-Status: designed by seven read-only studies and a synthesis, then reviewed against the code by an independent reviewer who found eight blockers and several smaller gaps. **The amendments in this block are decisions; where they disagree with the text further down, they win.** Nothing is built yet.
+Status: designed by seven read-only studies and a synthesis, then reviewed against the code by an independent reviewer who found eight blockers and several smaller gaps. **The amendments in this block are decisions; where they disagree with the text further down, they win.** Built so far: lane W1 (desk integration: `render-desk` in `Renderer.present()` under the card composite, the work surface from the Viewport, the pan clamp), 19 Dec; see ARCHITECTURE.md 7.4 and RND-143 to RND-145. The other lanes are not built unless their own notes say so.
 
 ## Amendments after review (18 Dec 2026)
 

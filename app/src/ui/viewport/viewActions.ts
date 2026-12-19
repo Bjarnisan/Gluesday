@@ -5,6 +5,8 @@
 import { useStore } from '../../state/store';
 import { layoutOf } from '../../render/capture/caps';
 import { stepZoom } from './wheelZoom';
+import { clampPanToSurface } from './panClamp';
+import { currentWorkSurface } from './workSurfaceView';
 
 let viewportEl: HTMLElement | null = null;
 
@@ -18,6 +20,18 @@ export const MAX_ZOOM = 8;
 
 function size(): { w: number; h: number } {
   return { w: viewportEl?.clientWidth || 800, h: viewportEl?.clientHeight || 600 };
+}
+
+/**
+ * The pan with the view centre kept inside the work surface's pan limit (the mat inflated by max(100 mm, half its short
+ * side): the mat and its table stay in reach, docs/ZOOM_TEXTURES.md Q4). Applied by every pan and zoom that the user
+ * drives (wheel zoom, drag pan, sideways wheel, zoom buttons); zoomToFit and a project's first centring are inside it by
+ * construction and are not clamped.
+ */
+export function clampPan(panX: number, panY: number, zoom: number): { panX: number; panY: number } {
+  const { w, h } = size();
+  const dpi = useStore.getState().project.canvas.dpi;
+  return clampPanToSurface(currentWorkSurface(), { panX, panY, zoom, vw: w, vh: h, pxPerMm: dpi / 25.4 });
 }
 
 /**
@@ -59,7 +73,7 @@ function applyZoom(newZoom: number, sx?: number, sy?: number): void {
   const mx = sx ?? w / 2;
   const my = sy ?? h / 2;
   const nz = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newZoom));
-  useStore.getState().setUi({ zoom: nz, panX: mx - ((mx - panX) * nz) / zoom, panY: my - ((my - panY) * nz) / zoom });
+  useStore.getState().setUi({ zoom: nz, ...clampPan(mx - ((mx - panX) * nz) / zoom, my - ((my - panY) * nz) / zoom, nz) });
 }
 
 export function zoomBy(factor: number, sx?: number, sy?: number): void {

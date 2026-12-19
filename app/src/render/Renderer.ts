@@ -8,7 +8,7 @@
  *     -> height copy -> piece overlay (gluePass)
  *   tape / glue-brush layers (gluePass)
  *   finish (clean / scan / photo) -> RGBA8 (mipmapped for the viewport)
- * present(): desk + card drop shadow + the finished image with pan/zoom.
+ * present(): the world pass (render-desk: cutting mat on a table, light, shadows) then the card composite with pan/zoom.
  *
  * The accumulation colour is sRGB-ENCODED, premultiplied (RGBA16F when available, values may exceed 1
  * at specular highlights); attachment 1 is the height (mm above the table) premultiplied by coverage.
@@ -16,13 +16,16 @@
 import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, RenderLayer, RigGpu } from './contracts';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
-import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, SurfaceKind } from '../model/types';
+import type { CutToolId, PaperParams, PaperType, PrintModeId, Project } from '../model/types';
 import { getPaperSurface, getPaperType } from '../model/papers';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { TRANSMIT_MIN_T, ambientColor, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
 import { HEIGHT_FS, PIECE_FS, PIECE_VS } from './shaders/piece';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
 import { TABLE_FS, TABLE_VS } from './shaders/surface';
+import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
+import { deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
+import type { WorkSurface } from './workSurface';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VS } from './shaders/finish';
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
 import { WEAR_BAKE_FS } from './shaders/imperfections';
@@ -56,6 +59,8 @@ export { layoutOf, renderedCapture };
 export const RENDER_PROGRAMS: readonly [string, string, string][] = [
   ['render-piece', PIECE_VS, PIECE_FS],
   ['render-table', TABLE_VS, TABLE_FS],
+  // the editing view's world pass (mat on a table, shaders/desk.ts): first frame, never on the export path (lane W1)
+  ['render-desk', DESK_VS, DESK_FS],
   ['render-present', PRESENT_VS, PRESENT_FS],
   // the capture stage (render/capture/CaptureStage.ts): the optical final pass + its util passes
   ...CAPTURE_PROGRAMS_SRC,
@@ -92,8 +97,8 @@ export interface ViewState {
   viewportW: number; // CSS px
   viewportH: number;
   dpr: number;
-  /** Table drawn around the card in the viewport when the project's own table is not shown (follows the UI theme). */
-  desk?: SurfaceKind;
+  /** The mat and table the card lies on in the viewport (render/workSurface.ts; follows the UI look; missing = the Kraft look's). */
+  workSurface?: WorkSurface;
 }
 
 export interface RenderResult {
@@ -212,9 +217,10 @@ export class Renderer {
    * Debug switches (harness): noSss = sheet optics off (T, diffusion, wrap, edge glow 0) for classic-parity checks;
    * maxTile = export tile size limit in target px (0 = default 4096; harness `tile=`: seam checks);
    * captureMask = the gate P masks (highlight / scanner depth / lens corners) instead of the capture (harness
-   * `capmask=1`). (The gate P reference, today's FINISH_FS, retired after gate P: see the A2 hand-off.)
+   * `capmask=1`); presentParts = which half of present() draws ('desk' = world pass only, 'card' / 'cardWhite' = card composite only
+   * over a black / white clear, from which the coverage is recovered on a canvas without alpha; tests/zoom/identity.mjs checks the frame-edge composite law with them). (The gate P reference, today's FINISH_FS, retired after gate P: see the A2 hand-off.)
    */
-  static debugFlags = { noSss: false, maxTile: 0, captureMask: false };
+  static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite' } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both' };
   /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
   lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
   readonly kit: GLKit;
@@ -607,30 +613,54 @@ export class Renderer {
     // otherwise the frame casts a drop shadow. [A5] 'print' (instant photo): a print on the desk, always shadowed
     const lay = layoutOf(project);
     const showTable = lay.surround === 'table' && (result.presentAs ?? lay.presentAs) !== 'print';
-    const L = computeLight(project).dir;
-    const ll = Math.hypot(L[0], L[1]) || 1;
     if (!this.ready && !this.kit.isReady('render-present', PRESENT_VS, PRESENT_FS)) {
       gl.clearColor(0.24, 0.22, 0.2, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
       return;
     }
+    // (1) the WORLD pass, full frame: the mat on the table in the rig's light (render-desk). A warm-up that timed out
+    // before it was compiled draws a flat desk instead of stalling on a synchronous compile.
+    const parts = Renderer.debugFlags.presentParts;
+    const deskReady = this.ready || this.kit.isReady('render-desk', DESK_VS, DESK_FS);
+    if (parts === 'card' || parts === 'cardWhite') {
+      const v = parts === 'card' ? 0 : 1;
+      gl.clearColor(v, v, v, v);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    } else if (deskReady) {
+      const spec = surfaceForView(view.workSurface, project.canvas);
+      const u = deskFrameUniforms({
+        spec, zoom: view.zoom, panX: view.panX, panY: view.panY, dpr: view.dpr, vpW: W, vpH: H, canvas: project.canvas,
+        frameRect: fr as [number, number, number, number], tableInRender: showTable, light: deskLightFor(computeLight(project)),
+      });
+      const d = this.prog('render-desk').use();
+      for (const { name, type } of DESK_UNIFORMS) {
+        const v = u[name];
+        if (type === 'int') d.i(name, v as number);
+        else if (typeof v === 'number') d.f(name, v);
+        else d.f(name, ...(v as readonly number[]));
+      }
+      this.kit.drawQuad();
+    } else {
+      gl.clearColor(0.24, 0.22, 0.2, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    if (parts === 'desk') return;
+    // (2) the CARD composite over it: premultiplied (rgb x coverage, coverage), so the card interior is the frame's own pixel
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const p = this.prog('render-present');
     p.use()
       .tex('u_tex', result.texture)
-      .tex('u_noise', this.noise)
       .f('u_texRect', rect[0], rect[1], rect[2], rect[3])
       .f('u_frameRect', fr[0], fr[1], fr[2], fr[3])
       .f('u_pan', view.panX, view.panY)
       .f('u_zoom', view.zoom)
       .f('u_dpr', view.dpr)
       .f('u_vp', W, H)
-      .f('u_cardSize', widthPx, heightPx)
       .f('u_pxPerMm', dpi / 25.4)
-      .i('u_desk', showTable ? SURFACE_ID[project.background.surface] ?? 1 : SURFACE_ID[view.desk ?? 'cutting-mat'] ?? 2)
-      .f('u_deskDim', showTable ? 0.8 : 0.82)
-      .f('u_cardShadow', showTable ? 0 : 1)
-      .f('u_shadowDir', -L[0] / ll, -L[1] / ll);
+      .f('u_tableFade', showTable ? 1 : 0);
     this.kit.drawQuad();
+    gl.disable(gl.BLEND);
   }
 
   /**
