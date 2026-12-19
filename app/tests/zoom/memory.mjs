@@ -5,8 +5,8 @@
  *
  *   node tests/zoom/memory.mjs [--dpr 1] [--out <dir>] [--before] [--quick]
  *
- * Gate numbers: steady state of all frame targets <= 150 MB; no single allocation > 140 MB; transient peak <= 250 MB
- * for at most 3 s; at most one makeFrame during a 125-frame pan; render-detail and render-desk allocate no textures.
+ * Gate numbers (amendment Z5): steady state of all frame targets <= 150 MB; no single allocation > 140 MB; transient peak <= 200 MB
+ * (the whole run, and the rapid S = 1 toggling in particular, W2b D4: the view frame is freed before the whole frames are rebuilt); at most one makeFrame during a 125-frame pan; render-detail and render-desk allocate no textures.
  *
  * THE HOOK (what lane W2 must expose so that this script reads the renderer's own counter instead of estimating):
  *   window.__gluesdayDiag.gpuAccounting()   or   window.__engine.renderer.gpuAccounting()
@@ -90,6 +90,41 @@ await withDemo({ width: 1600, height: 1000, dpr }, async (h) => {
   }
   before.pan = Object.fromEntries(Object.entries(pans).map(([z, p]) => [`zoom${z}`, { makeFrame: p.made, disposeFrame: p.disposed, ms: Math.round(p.ms) }]));
 
+  // ---- W2b D4: rapid S = 1 toggling. Every crossing of S = 1 swaps the 91 MB whole frame(s) for the ~130 MB view frame or back;
+  // the peak of the renderer's counter (restarted here) must stay <= 200 MB: the view frame is freed before the whole frames are rebuilt.
+  const toggle = {};
+  if (probe.hook) {
+    for (const [name, steps] of Object.entries({ 'S=1 +-10%': [1.1, 0.9], 'S=1 +-2%': [1.02, 0.98], 'S 1.5 <-> 0.5': [1.5, 0.5] })) {
+      toggle[name] = await page.evaluate(async ({ steps, dpr, hook }) => {
+        const e = window.__engine, zk = window.__zk, r = e.renderer;
+        await e.whenWarm();
+        const sx = Math.round(e.canvas.clientWidth / 2), sy = Math.round(e.canvas.clientHeight / 2);
+        const c = hook === 'diag' ? window.__gluesdayDiag : r;
+        c.gpuAccountingReset();
+        let max = 0, made = 0;
+        const mk = r.makeFrame;
+        r.makeFrame = function (...a) { made++; return mk.apply(this, a); };
+        const t0 = performance.now(), times = [];
+        for (let i = 0; i < 60; i++) {
+          const z = steps[i % 2] / dpr;
+          e.view = { ...e.view, zoom: z, panX: sx - 750 * z, panY: sy - 1050 * z };
+          const a = performance.now();
+          e.frame();
+          zk.sync();
+          times.push(performance.now() - a);
+          max = Math.max(max, c.gpuAccounting().steadyBytes);
+        }
+        delete r.makeFrame;
+        const acc = c.gpuAccounting();
+        times.sort((x, y) => x - y);
+        return { peak: acc.peakBytes, steadyMax: max, made, byKind: acc.byKind, median: times[30], p95: times[57], max: times[59] };
+      }, { steps, dpr, hook: probe.hook });
+      const t = toggle[name];
+      rep.check('G10', `rapid toggling ${name} (60 frames, dpr ${dpr}): transient peak <= 200 MB`, t.peak <= 200 * MB, { peakMB: mb(t.peak), steadyMaxMB: mb(t.steadyMax), makeFrame: t.made, frameMs: `${t.median.toFixed(1)} / ${t.p95.toFixed(1)} / ${t.max.toFixed(1)} (median / p95 / max)` });
+    }
+    before.toggle = Object.fromEntries(Object.entries(toggle).map(([k, t]) => [k, { peakMB: mb(t.peak), steadyMaxMB: mb(t.steadyMax), makeFrame: t.made }]));
+  }
+
   // ---- 4 s of idle at zoom 8 (the design disposes the whole-frame frames 3 s after entering view mode)
   await page.waitForTimeout(has('quick') ? 1500 : 4500);
   const steady = await snap();
@@ -102,7 +137,7 @@ await withDemo({ width: 1600, height: 1000, dpr }, async (h) => {
   const maxSingle = steady.counter ? Math.max(steady.counter.maxSingleBytes, ladder.maxSingle) : ladder.maxSingle;
   rep.check('G10', `no single allocation > 140 MB (${probe.hook ? 'renderer counter' : 'texture accounting'})`, maxSingle <= 140 * MB, { MB: mb(maxSingle) });
   const peak = steady.counter ? steady.counter.peakBytes : ladder.peak;
-  rep.check('G10', `transient peak <= 250 MB for <= 3 s (${probe.hook ? 'renderer counter' : 'all textures of the page, a ceiling for the frame targets'})`, peak <= 250 * MB || ladder.over250ms <= 3000, { peakMB: mb(peak), msAbove250MB: Math.round(ladder.over250ms) });
+  rep.check('G10', `transient peak <= 200 MB (${probe.hook ? 'renderer counter, since the page started' : 'all textures of the page, a ceiling for the frame targets'})`, peak <= 200 * MB, { peakMB: mb(peak), msAbove250MB: Math.round(ladder.over250ms) });
   for (const [z, p] of Object.entries(pans)) rep.check('G10', `at most 1 makeFrame during a 125-frame pan at zoom ${z}`, (steady.counter ? p.made : p.made) <= 1, { makeFrame: p.made, disposeFrame: p.disposed });
   rep.info('G10', 'makeFrame calls during the 125-frame zoom ladder', { makeFrame: ladder.made, disposeFrame: ladder.disposed });
   rep.skip('G10', 'render-detail and render-desk allocate no textures', 'those passes do not exist before lanes N1 to N5');

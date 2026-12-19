@@ -68,10 +68,6 @@ export const CARD_SNAP_MM = 5;
 export const A4_MAX_CARD_LONG_MM = 135;
 /** Rung growth after A0: real mats stop at A0, bigger cards get 150 mm per step on both sides (design 3.7). */
 export const WORK_MAT_STEP_MM = 150;
-/** The pan limit never allows less than this much table around the mat (Q4). */
-export const PAN_MARGIN_MIN_MM = 100;
-/** ... and at least this fraction of the short mat side (Q4: max(100 mm, half the short side)). */
-export const PAN_MARGIN_FRACTION = 0.5;
 /** "Show the whole desk" frames the mat plus this much table at the least (Q3). */
 export const WHOLE_DESK_MARGIN_MIN_MM = 20;
 /** ... and this fraction of the short mat side, so the table reads on every rung (Q3). */
@@ -198,8 +194,6 @@ export interface WorkSurface {
     /** What is really free on that side: from the clear zone to the mat edge, inside the top and bottom margins. */
     rect: Rect;
   };
-  /** Where the viewport centre may roam: the mat inflated by max(100 mm, half the short mat side). */
-  panLimit: Rect;
 }
 
 // ---------------------------------------------------------------------------
@@ -479,8 +473,6 @@ export function workSurfaceFor(cardWmm: number, cardHmm: number, handed: Handedn
     plankPitch: TABLE_PLANK_PITCH_MM,
   };
 
-  const panMargin = Math.max(PAN_MARGIN_MIN_MM, PAN_MARGIN_FRACTION * Math.min(mw, mh));
-
   return {
     look: lookId,
     handed: hand,
@@ -495,7 +487,6 @@ export function workSurfaceFor(cardWmm: number, cardHmm: number, handed: Handedn
     clearRect,
     inner,
     scrapLane: { side: hand === 'left' ? 'left' : 'right', minWidth: lane, rect: laneRect },
-    panLimit: inflateRect(mat, panMargin),
   };
 }
 
@@ -529,13 +520,7 @@ export function matLocal(spec: Pick<WorkSurface, 'mat'>, p: Pt): Pt {
   return { x: p.x - spec.mat.origin.x, y: spec.mat.origin.y - p.y };
 }
 
-/** A point clamped into the pan limit (the viewport centre may not leave it). */
-export function clampToPanLimit(spec: Pick<WorkSurface, 'panLimit'>, p: Pt): Pt {
-  const r = spec.panLimit;
-  return { x: clamp(p.x, r.x, r.x + r.w), y: clamp(p.y, r.y, r.y + r.h) };
-}
-
-/** What "Show the whole desk" frames: the mat with some table around it (always inside the pan limit). */
+/** What "Show the whole desk" frames: the mat with some table around it (the pan rule is the view's own, ui/viewport/panClamp). */
 export function showWholeDeskRect(spec: Pick<WorkSurface, 'mat'>): Rect {
   const d = Math.max(WHOLE_DESK_MARGIN_MIN_MM, WHOLE_DESK_MARGIN_FRACTION * Math.min(spec.mat.w, spec.mat.h));
   return inflateRect(spec.mat, d);

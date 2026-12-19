@@ -37,7 +37,8 @@ import { captureSceneKey, finishSceneKey, legacyLook } from '../model/capture';
 import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
 import type { CaptureSettings } from '../model/types';
 import { layoutOf, renderedCapture } from './capture/caps';
-import { COARSEST_LEVEL, alignFor, apronFor, gatherLevel, planCapture, regionReachMm, tileGrid, viewReachMm } from './capture/plan';
+import { COARSEST_LEVEL, alignFor, apronFor, gatherLevel, planCapture, regionReachMm, tileGrid, viewApron, TAPE_TENT_REACH_MM } from './capture/plan';
+import { EDGE_AO_REACH_MM, edgeOcclusionOn, edgeOcclusionStrength } from './edgeOcclusion';
 import {
   CAPTURE_IDLE_PROGRAMS_SRC, CAPTURE_PROGRAMS_SRC, OpticalCapture, idleProgramsFor, setCaptureProgramsReady, setIdleProgramReady, type GlowSource,
 } from './capture/CaptureStage';
@@ -50,7 +51,7 @@ import type { Tile } from './contracts';
 import { VIEW_FRAME_LINGER_MS, touchLru, viewFrameDims, viewFrameExpired } from './frameLru';
 import {
   GLIDE_STEP, VIEW_ALIGN, VIEW_FRAME_MAX_PX, VIEW_PAN_MARGIN_MAX, acceptsScale, draftMargin, reachPx, regionCovers, regionFor, snapOrigin,
-  viewPlan, viewScale, type ViewRegion,
+  VIEW_PAN_MIN_SLACK, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, type ViewRegion,
 } from './viewRegion';
 import { ladderToResearch } from '../model/skill';
 
@@ -250,7 +251,7 @@ export class Renderer {
    * `capmask=1`); presentParts = which half of present() draws ('desk' = world pass only, 'card' / 'cardWhite' = card composite only
    * over a black / white clear, from which the coverage is recovered on a canvas without alpha; tests/zoom/identity.mjs checks the frame-edge composite law with them). (The gate P reference, today's FINISH_FS, retired after gate P: see the A2 hand-off.)
    */
-  static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite' } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both' };
+  static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1 };
   /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
   lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
   readonly kit: GLKit;
@@ -567,7 +568,17 @@ export class Renderer {
   }
 
   private frameFor(w: number, h: number): Frame {
-    const f = this.frames.find((x) => x.w === w && x.h === h) ?? this.makeFrame(w, h);
+    let f = this.frames.find((x) => x.w === w && x.h === h);
+    if (!f) {
+      // W2b D4: a whole frame is about to be allocated after view mode: the view frame (up to 126 MB) goes FIRST, not after its
+      // linger, so the two never coexist (peak = the whole frames alone, not whole + view: 222 MB at dpr 2 before)
+      if (this.viewFrame) {
+        if (this.viewTimer) clearTimeout(this.viewTimer);
+        this.viewTimer = 0;
+        this.disposeViewFrame();
+      }
+      f = this.makeFrame(w, h);
+    }
     // marked most recently used BEFORE evicting: a new frame must never be the one disposed
     for (const old of touchLru(this.frames, f, ++this.frameCounter, 2)) this.disposeFrame(old);
     return f;
@@ -717,6 +728,11 @@ export class Renderer {
     }
   }
 
+  /** [W2c] True when the scene has a tape or glue layer (the tape drapes over raised pieces with its tent field: TAPE_TENT_REACH_MM). */
+  private sceneHasTape(input: RenderInput): boolean {
+    return input.layers.some((rl) => rl.layer.kind === 'tape' || rl.layer.kind === 'glue');
+  }
+
   /** [W2] True when some piece of the scene shows (and frosts) what lies below it: the view frame then keeps the frost reach. */
   private sceneTransmits(input: RenderInput): boolean {
     for (const rl of input.layers) {
@@ -733,7 +749,7 @@ export class Renderer {
    * capture re-run only when their keys change (the region and its scale are part of both). Export arithmetic throughout
    * (regionFor, renderRegion): the region equals the crop of renderToPixels at the same scale (gate G2).
    */
-  renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean }): RenderResult {
+  renderView(input: RenderInput, view: ViewState, want0: { scale: number; draft: boolean; panning?: boolean }): RenderResult {
     const t0 = performance.now();
     const gl = this.kit.gl;
     const project = input.project;
@@ -749,16 +765,36 @@ export class Renderer {
     const rc = renderedCapture(project);
     const raster = Renderer.debugFlags.captureMask ? null : captureRaster(layout, rc);
     const capReach = raster ? 0 : regionReachMm(rc, frameW, pxPerMm, true);
-    const reachMm = viewReachMm(capReach, this.sceneTransmits(input), SCENE_REACH_MM);
-    // the view apron: the export's formula (reach + 3 texels of the coarsest mip the gather reads + 8) without its rounding
-    const apron = (sc: number) => apronFor(reachMm, pxPerMm, sc, gatherLevel(reachPx(reachMm, pxPerMm, sc)), 1);
+    const transmits = this.sceneTransmits(input);
+    // W2c D3: the scene stages that read round a pixel besides the frost: the tape's tent over a raised piece (when a tape or glue
+    // layer exists) and the edge-shadow ring (while the Edge shadow setting is above 0). The view keeps the largest of them with the
+    // frost, as the export's apron does (viewReachMm). debugFlags.viewReachShort scales it: the NEGATIVE CONTROL of gate G2's tape row.
+    const stagesMm = Math.max(this.sceneHasTape(input) ? TAPE_TENT_REACH_MM : 0, edgeOcclusionOn(edgeOcclusionStrength(project.finish, rc)) ? EDGE_AO_REACH_MM : 0) * Renderer.debugFlags.viewReachShort;
+    // the view apron: the export's formula (reach + 3 texels of the coarsest mip the gather reads + 8) without its rounding; the mip term follows the capture and frost blur only
+    const apron = viewApron(capReach, transmits, SCENE_REACH_MM, stagesMm, pxPerMm);
     const planArgs = { S, vpW, vpH, frameW, frameH, budgetPx: VIEW_FRAME_MAX_PX, align: VIEW_ALIGN };
     // the settled plan (the pan margin, as far as the budget allows) and, for drafts, the draft plan (a small margin)
-    const exactPlan = viewPlan({ ...planArgs, want: S, marginMax: VIEW_PAN_MARGIN_MAX, marginMin: 0 });
+    // D3: the reach (the apron) is the floor of the margin at every scale; the budget lowers S_eff before it cuts the reach
+    // (debugFlags.viewReach0 is the NEGATIVE CONTROL of gate G2's full-viewport row: the plan before D3, reach cut to the margin)
+    const noReach = Renderer.debugFlags.viewReach0;
+    const reachAt = noReach ? undefined : apron;
+    // (debugFlags.viewMarginMax: gate G2's full-viewport row asks for NO pan slack, so that the edge band is exactly the reach)
+    const panMax = Renderer.debugFlags.viewMarginMax ?? VIEW_PAN_MARGIN_MAX;
+    const exactPlan = viewPlan({ ...planArgs, want: S, marginMax: noReach ? panMax : apron(S) + panMax, reachAt });
+    // W2b D1: a pan on a frame that cannot hold one (no slack, or S_eff below S) is a draft at 0.5 S (or less: panDraftScaleFor) with a pan's worth of slack
+    let want = want0;
+    // (debugFlags.viewPanDraftOff is the NEGATIVE CONTROL of the owner-window pan rows of perf.mjs: no pan draft, so they must go red)
+    // a PAN draft keeps its pan slack (at least VIEW_PAN_MIN_SLACK target px at the draft scale) ON TOP of the reach (W2c D3: the old "reach clamped to 128..256" left none)
+    const panDraftMax = (sc: number) => (noReach ? draftMargin(apron(sc)) : apron(sc) + Math.max(draftMargin(apron(sc)), VIEW_PAN_MIN_SLACK));
+    if (want0.panning && !want0.draft && S > 1 && !Renderer.debugFlags.viewPanDraftOff && panDraftWanted(exactPlan, S)) {
+      const planAt = (sc: number) => viewPlan({ ...planArgs, want: sc, marginMax: panDraftMax(sc), reachAt, scaleStep: 1 / GLIDE_STEP });
+      want = { scale: panDraftScaleFor(S, planAt), draft: true };
+    }
     let plan = exactPlan;
     if (want.draft) {
       // a draft fits the frame there is (no allocation per glide step) unless that costs more than one glide step of scale
-      const dArgs = { ...planArgs, want: want.scale, marginMax: draftMargin(apron(want.scale)), marginMin: 0, scaleStep: 1 / GLIDE_STEP };
+      const dMax = want0.panning ? panDraftMax(want.scale) : noReach ? draftMargin(apron(want.scale)) : Math.max(draftMargin(apron(want.scale)), apron(want.scale));
+      const dArgs = { ...planArgs, want: want.scale, marginMax: dMax, reachAt, scaleStep: 1 / GLIDE_STEP };
       plan = viewPlan(dArgs);
       const cur = this.viewFrame;
       if (cur && (plan.need.w > cur.w || plan.need.h > cur.h)) {
@@ -773,7 +809,7 @@ export class Renderer {
     const keep =
       !!vf && !!reg && !!vf.info && !!vf.sceneKey &&
       acceptsScale(reg.scale, S, plan.scale, want.draft) &&
-      regionCovers(reg, { ...cover, reach: Math.min(apron(reg.scale), plan.margin) }) &&
+      regionCovers(reg, { ...cover, reach: noReach ? Math.min(apron(reg.scale), plan.margin) : apron(reg.scale) }) &&
       sameKey(this.viewSceneKey(input, reg), vf.sceneKey);
     if (!keep || !vf || !reg) {
       // the frame is sized for the settled plan whenever the draft fits in it (a glide then a settle never reallocate)
@@ -992,7 +1028,8 @@ export class Renderer {
         .use()
         .tex('u_tex', result.texture)
         .f('u_region', vr.tileX, vr.tileY, vr.w, vr.h)
-        .f('u_devOrigin', origin[0], origin[1])
+        // (viewSnapOffset: the NEGATIVE CONTROL of the Z11 overlay row, a deliberately broken snap; 0 in the app)
+        .f('u_devOrigin', origin[0] + Renderer.debugFlags.viewSnapOffset, origin[1] + Renderer.debugFlags.viewSnapOffset)
         .f('u_k', vr.scale / S)
         .f('u_exact', vr.scale === S ? 1 : 0)
         .f('u_frameRect', fr[0], fr[1], fr[2], fr[3])

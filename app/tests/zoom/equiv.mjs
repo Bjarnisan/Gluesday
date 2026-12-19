@@ -89,7 +89,9 @@ async function proxyInPage(spec) {
   return res;
 }
 
-await withDemo({ width: 1600, height: 1000, dpr: 1 }, async (h) => {
+const TAPE_ONLY = has('tape-only'); // W2c: only the tape-over-a-raised-piece rows at the end
+const FULL_ONLY = has('full-only') || TAPE_ONLY;
+if (!FULL_ONLY) await withDemo({ width: 1600, height: 1000, dpr: 1 }, async (h) => {
   const { page } = h;
   await assertSpots(page, ['paper', 'felt', 'treeedge']);
   const windows = ['paper', 'felt', 'treeedge'].map((k) => ({ key: k, c: SPOTS[k].c }));
@@ -108,8 +110,12 @@ await withDemo({ width: 1600, height: 1000, dpr: 1 }, async (h) => {
   }
 });
 
-for (const dpr of DPRS) {
-  await withDemo({ width: 1600, height: 1000, dpr }, async (h) => {
+for (const dpr of FULL_ONLY ? [] : DPRS) {
+  // W2b D3: a 2408 x 1778 device canvas (1204 x 889 css at dpr 2) needs more than the 4.5 Mpx budget with the reach kept, so its S_eff is below S
+  // by design (docs/ZOOM_TEXTURES.md Z18 table); the equality rows use a device canvas that fits (2000 x 1400) at dpr 2
+  // W2c D3: the reach now holds the tape tent / edge-shadow ring (3.3 mm: about 370 px per side at S = 8), so the exact plan at S = 8 only fits the budget on a smaller canvas at dpr 1.5 (1056 x 808 device px)
+  const pg = dpr >= 2 ? [1000, 700] : dpr >= 1.5 ? [1100, 650] : [1600, 1000];
+  await withDemo({ width: pg[0], height: pg[1], dpr }, async (h) => {
     const { page } = h;
     await assertSpots(page, ['paper', 'treeedge']);
     const hook = await page.evaluate(() => (typeof window.__engine?.readViewRegion === 'function' ? 'engine' : typeof window.__gluesdayDiag?.viewRegion === 'function' ? 'diag' : null));
@@ -149,5 +155,170 @@ for (const dpr of DPRS) {
   });
 }
 
+// ---- W2b (D3): the WHOLE viewport, edge band included, against the export. The scene's and the capture's reach (frost, glare,
+// depth of field, the mip footprint) must lie inside the view frame even where the budget leaves no pan margin: the plan before
+// D3 cut it to the margin, so within about 128 device px of the viewport edge the picture differed from the export. Probe: the
+// torn tape end (SPOTS.tapeend), S = 4 and 16 at dpr 1 and 2, with the default capture (reach 0.225 mm) and with depth of
+// field (reach about 2 mm: the case that really reads far). The page is small enough that the EXACT plan fits the budget with
+// the reach (S_eff = S: a larger canvas lowers S_eff, which is correct but cannot be compared pixel for pixel), and the view
+// asks for NO pan slack (Renderer.debugFlags.viewMarginMax = 0), so the edge band is exactly the reach.
+//
+// The pass criterion is "equal up to the float floor": two renders of the same pixels with a different region origin differ
+// at a few isolated pixels of the torn fibre edge (a hashed lattice cell flips on 1e-3 px of varying precision, see Z18 D5:
+// the same isolated pixels appear between two EXPORT regions, probe in docs). So: mean <= 0.01, over-2-LSB pixels <= 1e-4 of
+// the crop AND no 16 x 16 block with more than 3 of them. A cut reach is a dense band, not isolated pixels. A NEGATIVE CONTROL
+// (the plan before D3: Renderer.debugFlags.viewReach0) must turn the DOF row red.
+const BAND = 160;
+const FULL_OK = (all, dens) => all.mean <= 0.01 && all.over2 <= Math.max(4, 1e-4 * all.n) && dens <= 3;
+before.fullViewport = {};
+
+/** Page side: DOF on (or default capture), debug flags for the view plan. */
+async function setupFull(page, o) {
+  await page.evaluate(async (o) => {
+    const e = window.__engine, st = window.__store;
+    const rd = e.renderer.constructor;
+    rd.debugFlags.viewMarginMax = 0;
+    rd.debugFlags.viewReach0 = !!o.control;
+    if (o.dof) {
+      const cm = await import('/src/model/capture.ts');
+      st.getState().updateProject((d) => {
+        const c = JSON.parse(JSON.stringify(cm.resolveCapture(JSON.parse(JSON.stringify(d.finish)))));
+        c.camera.depthOfField = o.dof;
+        c.camera.focus = 'card';
+        d.finish = cm.withCapture(d.finish, c);
+        // the tree stands 14 mm above the card: with the card in focus the raised tree is out of focus and bleeds onto the sharp paper round it (reach 3.2 mm)
+        const tree = d.layers.find((l) => l.id === 'l3');
+        if (tree) tree.elevationMm = 14;
+      }, { noHistory: true });
+    }
+  }, o);
+}
+
+async function fullCase(page, dpr, S, o) {
+  // the DOF rows put the tree's cut edge 60 device px OUTSIDE the left edge: what lies beyond the viewport blurs the card paper inside it
+  const probe = o.dof ? { c: SPOTS.treeedge.c, outside: 60 } : { c: SPOTS.tapeend.c, outside: 0 };
+  const ci0 = await page.evaluate(() => { const c = document.querySelector('canvas.viewport-canvas'); return { cw: c.width, ch: c.height }; });
+  const evenW = ci0.cw - (ci0.cw % 2), evenH = ci0.ch - (ci0.ch % 2);
+  let cc = probe.outside ? [probe.c[0] + (evenW / 2 + probe.outside) / S, probe.c[1]] : probe.c;
+  if (o.at) {
+    // W2c D3: the probe sits at (fx, fy) of the viewport (0.97, 0.95 = 36 and 59 px (dpr 2, S 16) from the bottom right corner)
+    const [fx, fy] = o.at;
+    cc = [probe.c[0] - ((fx * evenW - evenW / 2) / S), probe.c[1] - ((fy * evenH - evenH / 2) / S)];
+    cc = [Math.min(Math.max(cc[0], evenW / 2 / S + 4), 1500 - evenW / 2 / S - 4), Math.min(Math.max(cc[1], evenH / 2 / S + 4), 2100 - evenH / 2 / S - 4)];
+  }
+  // a fresh view frame: the plan (and so the debug flags of this case) decides the region, not a region kept from the last case
+  await page.evaluate(() => { const e = window.__engine; e.renderer.disposeViewFrame(); e.requestRender(); });
+  const v = await alignedView(page, S, cc, evenW, evenH);
+  const W = v.ci.cw, H = v.ci.ch;
+  const ox = v.x0 - v.X0, oy = v.y0 - v.Y0; // frame px of device px (0, 0)
+  const exp = await exportCrop(page, { S, x0: ox, y0: oy, w: W, h: H });
+  if (exp.error) return { error: exp.error };
+  const vp = await grab(page, 0, 0, W, H);
+  const all = diffStats(vp, 0, 0, exp.img, 0, 0, W, H);
+  all.n = W * H * 3;
+  const bad = [];
+  const blocks = new Map();
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    const d = Math.max(Math.abs(vp.data[i] - exp.img.data[i]), Math.abs(vp.data[i + 1] - exp.img.data[i + 1]), Math.abs(vp.data[i + 2] - exp.img.data[i + 2]));
+    if (d > 2) { bad.push({ x, y, d, edge: Math.min(x, y, W - 1 - x, H - 1 - y) }); const k = (y >> 4) * 4096 + (x >> 4); blocks.set(k, (blocks.get(k) ?? 0) + 1); }
+  }
+  const dens = Math.max(0, ...blocks.values());
+  const inBand = bad.filter((b) => b.edge < BAND).length;
+  const vr = await page.evaluate(() => { const r = window.__engine.readViewRegion(); return r ? { S: r.S, tile: [r.tileX, r.tileY, r.width, r.height] } : null; });
+  const worst = bad.length ? bad.sort((a, b) => b.d - a.d).slice(0, 5).map((b) => `${b.x},${b.y}:${b.d}@e${b.edge}`).join(' ') : null;
+  return { all, dens, bad: bad.length, inBand, vr, worst, W, H, vp, exp };
+}
+
+// W2c D3: the view reach now includes the scene stages (the tape's tent 1.2 mm, the edge-shadow ring 3.3 mm), so at S = 16 the exact
+// plan (viewport + reach + alignment) only fits the 4.5 Mpx budget for a SMALL canvas (reach about 730 px per side at S = 16 and 8 DOF,
+// 460 at S = 4 DOF at dpr 2): each case names the page it needs, and a row whose region is below S fails (it cannot be compared pixel for pixel).
+const FULL_CASES = [];
+const PAGE_BIG = (dpr) => (dpr === 1 ? [1200, 800] : [1000, 700]);
+const PAGE_S16 = (dpr) => (dpr === 1 ? [900, 520] : [600, 400]);
+const q1 = has('quick');
+for (const dpr of q1 ? [1] : [1, 2]) for (const S of q1 ? [4] : [4, 16]) FULL_CASES.push({ dpr, S, dof: 0, page: S >= 8 ? PAGE_S16(dpr) : PAGE_BIG(dpr) });
+for (const [dpr, S] of q1 ? [[1, 4]] : [[1, 4], [1, 8], [2, 4]]) FULL_CASES.push({ dpr, S, dof: 1, page: S >= 8 ? (dpr === 1 ? [700, 400] : PAGE_S16(dpr)) : dpr === 2 ? [800, 560] : PAGE_BIG(dpr) });
+const FULL_GROUPS = new Map();
+for (const c of FULL_CASES) { const k = `${c.dpr}|${c.page.join('x')}|${c.dof}`; if (!FULL_GROUPS.has(k)) FULL_GROUPS.set(k, []); FULL_GROUPS.get(k).push(c); }
+for (const cases of TAPE_ONLY ? [] : FULL_GROUPS.values()) {
+  const { dpr, page: pg, dof } = cases[0];
+  await withDemo({ width: pg[0], height: pg[1], dpr }, async (h) => {
+    const { page } = h;
+    await assertSpots(page, ['tapeend']);
+    await setupFull(page, { dof });
+    for (const c of cases) {
+      const tag = `dpr${dpr}-S${c.S}${dof ? '-dof' : ''}`;
+      const r = await fullCase(page, dpr, c.S, { dof });
+      if (r.error) { rep.skip('G2', `full viewport ${tag}`, r.error); continue; }
+      const exact = !!r.vr && Math.abs(r.vr.S - c.S) < 1e-9;
+      const info = { canvas: `${r.W}x${r.H}`, regionS: r.vr?.S && +r.vr.S.toFixed(3), tile: r.vr ? r.vr.tile.join(',') : null, over2: r.bad, inBand160: r.inBand, maxBlock: r.dens, worst: r.worst };
+      rep.check('G2', `FULL viewport vs export (${dof ? `tree edge 60 px outside, tree up 14 mm, DOF ${dof}` : 'tape end'}), dpr ${dpr} S=${c.S}: exact S and equal up to the float floor, edge band included`, exact && FULL_OK(r.all, r.dens), { mean: +r.all.mean.toFixed(4), max: r.all.max, ...info });
+      before.fullViewport[tag] = { mean: +r.all.mean.toFixed(4), max: r.all.max, ...info };
+      savePng(join(out, `full-${tag}-diffx16.png`), diffImage(r.vp, r.exp.img, 16));
+      // the negative control (dpr 1, S = 4, DOF: the default capture's 0.225 mm reach is too small to see the cut)
+      if (dpr === 1 && c.S === 4 && dof) {
+        await page.evaluate(() => { window.__engine.renderer.constructor.debugFlags.viewReach0 = true; });
+        const q = await fullCase(page, dpr, c.S, { dof });
+        await page.evaluate(() => { window.__engine.renderer.constructor.debugFlags.viewReach0 = false; });
+        if (!q.error) rep.check('G2', `  negative control (the plan before D3: reach cut to the margin) turns the row red (DOF)`, !FULL_OK(q.all, q.dens), { mean: +q.all.mean.toFixed(4), max: q.all.max, over2: q.bad, inBand160: q.inBand, maxBlock: q.dens });
+      }
+    }
+    await page.evaluate(() => { const d = window.__engine.renderer.constructor.debugFlags; d.viewMarginMax = null; d.viewReach0 = false; });
+  });
+}
+// ---- W2c (D3): TAPE OVER A RAISED PIECE near the viewport edge. The tape layer drapes over height steps with a tent field (glue/
+// gluePass.ts drawTape); the pixels of the tape within about 1 mm of the viewport edge read heights outside it. W2b's rows probed
+// the torn tape end at the centre and a depth-of-field tree, so a view reach that was too SHORT (158 px at S = 16 against 200
+// needed) stayed green (the 64-px alignment of the region hid a reach cut to a quarter). Probe: the torn tape end over the tree,
+// placed at 3 % / 5 % and 97 % / 95 % of the viewport (36 to 60 px from the edge at dpr 2, S 16), no pan slack
+// (viewMarginMax = 0). Two scenes: "tent only" (Edge shadow 0: the view reach is the capture's plus TAPE_TENT_REACH_MM = 1.2 mm, so
+// the tent is the only thing that can be missing) and the default scene (the edge-shadow ring EDGE_AO_REACH_MM = 3.3 mm). The
+// NEGATIVE CONTROL is the tent-only scene with the scene-stage reach cut to nothing (debugFlags.viewReachShort = 0, the W2b
+// plan): the bottom-right placement must go red. The page is small enough that the exact plan holds the reach (S_eff = S).
+before.tapeEdge = {};
+const TAPE_ROWS = has('quick')
+  ? [{ name: 'tent only', eo0: true, dpr: 1, S: 4, page: [1200, 800], control: true }]
+  : [
+      { name: 'tent only', eo0: true, dpr: 2, S: 16, page: [1000, 700], control: true },
+      { name: 'tent only', eo0: true, dpr: 1, S: 4, page: [1200, 800], control: true },
+      { name: 'default scene (tent + edge-shadow ring reach)', eo0: false, dpr: 2, S: 16, page: [600, 400] },
+      { name: 'default scene (tent + edge-shadow ring reach)', eo0: false, dpr: 1, S: 4, page: [1200, 800] },
+    ];
+const PLACES = [['bottom right', [0.97, 0.95]], ['top left', [0.03, 0.05]]];
+for (const row of TAPE_ROWS) {
+  await withDemo({ width: row.page[0], height: row.page[1], dpr: row.dpr }, async (h) => {
+    const { page } = h;
+    await assertSpots(page, ['tapeend']);
+    await page.evaluate(async (eo0) => {
+      const rd = window.__engine.renderer.constructor;
+      rd.debugFlags.viewMarginMax = 0; rd.debugFlags.viewReach0 = false; rd.debugFlags.viewReachShort = 1;
+      if (eo0) window.__store.getState().updateProject((d) => { d.finish = { ...d.finish, edgeOcclusion: 0 }; }, { noHistory: true });
+    }, row.eo0);
+    for (const [pname, at] of PLACES) {
+      const tag = `tape-${row.eo0 ? 'tent' : 'default'}-dpr${row.dpr}-S${row.S}-${pname.replace(' ', '')}`;
+      const r = await fullCase(page, row.dpr, row.S, { dof: 0, at });
+      if (r.error) { rep.skip('G2', `tape over a raised piece ${tag}`, r.error); continue; }
+      const exact = !!r.vr && Math.abs(r.vr.S - row.S) < 1e-9;
+      const info = { canvas: `${r.W}x${r.H}`, regionS: r.vr?.S && +r.vr.S.toFixed(3), tile: r.vr ? r.vr.tile.join(',') : null, over2: r.bad, inBand160: r.inBand, maxBlock: r.dens, worst: r.worst };
+      rep.check('G2', `FULL viewport tape over a raised piece at the ${pname} edge (${row.name}), dpr ${row.dpr} S=${row.S}: exact S and equal to the export up to the float floor`, exact && FULL_OK(r.all, r.dens), { mean: +r.all.mean.toFixed(4), max: r.all.max, ...info });
+      before.tapeEdge[tag] = { mean: +r.all.mean.toFixed(4), max: r.all.max, ...info };
+      savePng(join(out, `${tag}-diffx16.png`), diffImage(r.vp, r.exp.img, 16));
+      if (row.control) {
+        await page.evaluate(() => { window.__engine.renderer.constructor.debugFlags.viewReachShort = 0; });
+        const q = await fullCase(page, row.dpr, row.S, { dof: 0, at });
+        await page.evaluate(() => { window.__engine.renderer.constructor.debugFlags.viewReachShort = 1; });
+        if (!q.error) {
+          const red = !FULL_OK(q.all, q.dens);
+          const nums = { mean: +q.all.mean.toFixed(4), max: q.all.max, over2: q.bad, inBand160: q.inBand, maxBlock: q.dens };
+          // the bottom right placement is the one W2b's verifier found red; the others are recorded (the alignment slack can hide a short reach there)
+          if (pname === 'bottom right' && row.S === 16) rep.check('G2', `  negative control (scene-stage reach cut to nothing: the plan before W2c D3) turns this row red`, red, nums);
+          else rep.info('G2', `  control (scene-stage reach cut to nothing) at the ${pname} edge, dpr ${row.dpr} S=${row.S}: ${red ? 'red' : 'still green (the alignment slack hides it)'}`, nums);
+        }
+      }
+    }
+    await page.evaluate(() => { const d = window.__engine.renderer.constructor.debugFlags; d.viewMarginMax = null; d.viewReach0 = false; d.viewReachShort = 1; });
+  });
+}
 const code = rep.done({ crops: out }, { G2: before });
 process.exitCode = code;

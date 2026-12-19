@@ -103,9 +103,17 @@ export interface ViewPlanArgs {
   /** The frame (frameRect) size in canvas px. */
   frameW: number;
   frameH: number;
-  /** Largest and smallest margin (target px) to try; the largest that fits the budget wins. */
+  /**
+   * Largest margin (target px, per side, reach INCLUDED) to try; the largest that fits the budget wins. The smallest
+   * margin tried is always the reach (`reachAt`): D3 of docs/ZOOM_TEXTURES.md Z18, the reach is never cut.
+   */
   marginMax: number;
-  marginMin: number;
+  /**
+   * The reach (target px) the scene and the capture read round a visible pixel at a region scale (the apron: frost, glare,
+   * depth of field, mip footprint). It is a FLOOR of the margin: when the budget cannot hold the viewport plus the reach,
+   * the scale shrinks (S_eff) instead of the reach, so the edge band of the picture equals the export's. Default 0.
+   */
+  reachAt?: (scale: number) => number;
   budgetPx?: number;
   align?: number;
   /**
@@ -121,15 +129,19 @@ export interface ViewPlanArgs {
 export interface ViewPlan {
   /** Scale of the region (= want unless the budget forced S_eff below it). */
   scale: number;
+  /** Margin per side (target px) the frame holds round the viewport: the reach plus the pan slack. */
   margin: number;
+  /** The reach part of the margin at the plan's scale (target px): never below the apron of that scale. */
+  reach: number;
   /** Frame size the region needs (target px, multiples of align, area <= budget). */
   need: { w: number; h: number };
 }
 
 /**
  * Scale and margin of the next region within the pixel budget: the wanted scale with the largest margin from marginMax
- * down to marginMin (step VIEW_MARGIN_STEP) that fits; when even marginMin does not fit, the scale shrinks (S_eff, design
- * 3.2: the present then magnifies bilinearly) until it does.
+ * down to the REACH (step VIEW_MARGIN_STEP) that fits; when even the reach does not fit, the scale shrinks (S_eff, design
+ * 3.2: the present then magnifies bilinearly) until viewport + reach fit. The reach is never cut (D3: a pixel within the
+ * reach of the viewport edge differs from the export when the region ends at the edge).
  */
 export function viewPlan(a: ViewPlanArgs): ViewPlan {
   const budget = a.budgetPx ?? VIEW_FRAME_MAX_PX;
@@ -137,20 +149,23 @@ export function viewPlan(a: ViewPlanArgs): ViewPlan {
   const md = a.maxDims;
   const fits = (n: { w: number; h: number }) => n.w * n.h <= budget && (!md || (n.w <= md.w && n.h <= md.h));
   const needAt = (scale: number, m: number) => frameNeed(a.vpW, a.vpH, scale / a.S, a.frameW * scale, a.frameH * scale, m, align);
-  const lo = Math.max(0, Math.min(a.marginMin, a.marginMax));
+  const reachOf = (scale: number) => Math.max(0, Math.ceil(a.reachAt ? a.reachAt(scale) : 0));
+  const lo = reachOf(a.want);
   for (let m = Math.max(lo, a.marginMax); ; m = Math.max(lo, m - VIEW_MARGIN_STEP)) {
     const need = needAt(a.want, m);
-    if (fits(need)) return { scale: a.want, margin: m, need };
+    if (fits(need)) return { scale: a.want, margin: m, reach: lo, need };
     if (m <= lo) break;
   }
   let scale = a.want;
   for (let i = 0; i < 400; i++) {
     scale *= a.scaleStep ?? VIEW_SCALE_SHRINK;
-    const need = needAt(scale, lo);
-    if (fits(need)) return { scale, margin: lo, need };
+    const r = reachOf(scale);
+    const need = needAt(scale, r);
+    if (fits(need)) return { scale, margin: r, reach: r, need };
   }
   // a budget below one aligned block: the smallest region there is (never reached with the real budget)
-  return { scale, margin: lo, need: needAt(scale, lo) };
+  const r = reachOf(scale);
+  return { scale, margin: r, reach: r, need: needAt(scale, r) };
 }
 
 /** A region of the frame at one scale (the Renderer's Region, plus where it sits on screen). */
@@ -273,11 +288,47 @@ export function glideScale(S: number): number {
  *   interact       a drag (Z10: piece, handle, slider drags set it; pan and wheel do not) on a GPU that keeps up: S
  *   interact-slow  a drag while the GPU falls behind: max(1, S / 2) (design 3.2, the adaptive policy)
  */
-export type ViewMode = 'exact' | 'glide' | 'interact' | 'interact-slow';
+export type ViewMode = 'exact' | 'glide' | 'interact' | 'interact-slow' | 'pan';
 export function targetViewScale(S: number, mode: ViewMode): number {
   if (mode === 'glide') return glideScale(S);
   if (mode === 'interact-slow') return Math.max(1, 0.5 * S);
-  return S;
+  return S; // 'pan' asks for S too: the Renderer lowers it only when the exact plan cannot hold a pan (panDraftWanted)
+}
+
+/**
+ * W2b D1: the pan draft. A pan moves the view by tens of device px per frame; a frame that holds the viewport plus its reach and
+ * little else (a canvas that fills the 4.5 Mpx budget: no pan slack, or S_eff below S) re-renders the whole region on every
+ * frame (the scene is 5 to 7 ms at 4.5 Mpx, 14 to 30 ms through the store on a GPU that idles between frames). While the view
+ * is panning and the exact plan has less than VIEW_PAN_MIN_SLACK target px of slack (margin above the reach), the region is
+ * planned at PAN_DRAFT_SCALE x S instead (as a slow drag is): the same frame then covers twice as much of the card, so the slack in
+ * device px grows to about a thousand and the pan is present-only (the picture is magnified 2x bilinearly while it moves, never below the
+ * quality of a dpr 1 screen at that zoom); once the view rests
+ * for SETTLE_MS the Engine re-renders at S exactly (the draft flag, as after a zoom glide). Canvases with slack never draft.
+ */
+export const VIEW_PAN_MIN_SLACK = 192; // W2c D1: 48 left the owner's real window (2164 x 1329 canvas, about 130 px of slack at zoom 8) re-rendering on every pan
+export const PAN_DRAFT_SCALE = 0.5;
+export function panDraftWanted(plan: Pick<ViewPlan, 'scale' | 'margin' | 'reach'>, S: number): boolean {
+  return plan.scale < S * (1 - 1e-9) || plan.margin - plan.reach < VIEW_PAN_MIN_SLACK;
+}
+/** The scale a pan draft asks for: PAN_DRAFT_SCALE x S, never below the whole-frame scale 1. */
+export function panDraftScale(S: number): number {
+  return Math.max(1, S * PAN_DRAFT_SCALE);
+}
+/** W2c D3: the factors of PAN_DRAFT_SCALE x S a pan draft may fall back to when 0.5 S itself leaves no pan slack (the reach grows with the scale). */
+export const PAN_DRAFT_FALLBACKS: readonly number[] = [1, 0.7, 0.5];
+/**
+ * The scale of a pan draft: PAN_DRAFT_SCALE x S, or (W2c D3) the next smaller of PAN_DRAFT_FALLBACKS when the plan at that scale
+ * (planAt) keeps under VIEW_PAN_MIN_SLACK target px of slack or lands below it (the tape tent and the edge-shadow ring make the reach
+ * 190 px at S 4 and 370 px at S 8: at S 16 on a 2408 x 1778 canvas the half-scale draft still re-rendered every ten frames). Never below 1.
+ */
+export function panDraftScaleFor(S: number, planAt: (scale: number) => Pick<ViewPlan, 'scale' | 'margin' | 'reach'>): number {
+  let sc = panDraftScale(S);
+  for (const f of PAN_DRAFT_FALLBACKS) {
+    sc = Math.max(1, S * PAN_DRAFT_SCALE * f);
+    const p = planAt(sc);
+    if ((p.scale >= sc * (1 - 1e-9) && p.margin - p.reach >= VIEW_PAN_MIN_SLACK) || sc <= 1) break;
+  }
+  return sc;
 }
 
 /**

@@ -6,11 +6,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   GLIDE_STEPS_PER_OCTAVE, VIEW_ALIGN, VIEW_DRAFT_MARGIN, VIEW_FRAME_MAX_PX, VIEW_PAN_MARGIN_MAX, acceptsScale, alignUp, draftMargin, frameNeed,
-  glideScale, gpuSlow, isViewScale, nextGpuBusy, reachPx, regionCovers, regionFor, snapOrigin, snappedPan, targetViewScale, viewPlan,
+  PAN_DRAFT_FALLBACKS, PAN_DRAFT_SCALE, VIEW_PAN_MIN_SLACK, glideScale, gpuSlow, isViewScale, nextGpuBusy, panDraftScale, panDraftScaleFor, panDraftWanted, reachPx, regionCovers, regionFor, snapOrigin, snappedPan, targetViewScale, viewPlan,
   viewScale, visibleFrameRect, visibleInFrame, type Rect4,
 } from '../viewRegion';
 import { bucketDims } from '../frameLru';
-import { COARSEST_LEVEL, alignFor } from '../capture/plan';
+import { COARSEST_LEVEL, TAPE_TENT_REACH_MM, alignFor, apronFor, gatherLevel, viewApron } from '../capture/plan';
+import { EDGE_AO_REACH_MM } from '../edgeOcclusion';
 
 /** mulberry32: a small deterministic generator for the property runs. */
 function rng(seed: number) {
@@ -25,6 +26,10 @@ function rng(seed: number) {
 }
 
 const DEMO: Rect4 = [0, 0, 1500, 2100];
+
+/** The view apron (Renderer.renderView) of the demo card's default capture (0.225 mm reach, no transmitting sheet) at a region scale. */
+const PX_PER_MM = 300 / 25.4;
+const demoReach = (sc: number) => apronFor(0.225, PX_PER_MM, sc, gatherLevel(reachPx(0.225, PX_PER_MM, sc)), 1);
 
 /** A random view of a random frame with the frame (at least partly) on screen. */
 function randomView(r: () => number) {
@@ -101,7 +106,7 @@ describe('the snapped origin (Q7, Z11)', () => {
 });
 
 describe('the pixel budget (Z5, Q11)', () => {
-  const args = (vpW: number, vpH: number, S: number) => ({ S, want: S, vpW, vpH, frameW: 1500, frameH: 2100, marginMax: VIEW_PAN_MARGIN_MAX, marginMin: 0 });
+  const args = (vpW: number, vpH: number, S: number) => ({ S, want: S, vpW, vpH, frameW: 1500, frameH: 2100, marginMax: VIEW_PAN_MARGIN_MAX, reachAt: demoReach });
   it('is 4.5 Mpx in the binary unit of gate G10 (4.5 x 28 B = 126 MB), a whole number of 256 px buckets', () => {
     expect(VIEW_FRAME_MAX_PX).toBe(4.5 * 1048576);
     expect(VIEW_FRAME_MAX_PX).toBe(2304 * 2048);
@@ -113,29 +118,42 @@ describe('the pixel budget (Z5, Q11)', () => {
     expect(p.margin).toBe(VIEW_PAN_MARGIN_MAX);
     expect(p.need.w * p.need.h).toBeLessThanOrEqual(VIEW_FRAME_MAX_PX);
   });
-  it('keeps S exactly on the gate harness at dpr 2 (2408 x 1778 device px), giving up the margin first', () => {
+  it('D3: at dpr 2 (2408 x 1778 device px) the reach is kept and S_eff drops a little instead (it was the other way round)', () => {
     const p = viewPlan(args(2408, 1778, 8));
-    expect(p.scale).toBe(8);
-    expect(p.margin).toBe(0);
-    expect(p.need).toEqual({ w: 2496, h: 1856 });
-  });
-  it('drops to S_eff above the budget, at most 1.2x below S at 2880 x 1800 (design 3.2)', () => {
-    const p = viewPlan(args(2880, 1800, 8));
     expect(p.scale).toBeLessThan(8);
-    expect(8 / p.scale).toBeLessThanOrEqual(1.2);
+    expect(8 / p.scale).toBeLessThanOrEqual(1.1);
+    expect(p.reach).toBe(demoReach(p.scale));
+    expect(p.margin).toBe(p.reach);
+    // the frame holds the viewport and the reach on every side (at any pan phase) and fits the budget
+    expect(p.need.w).toBeGreaterThanOrEqual(2408 * (p.scale / 8) + 2 * p.reach);
+    expect(p.need.h).toBeGreaterThanOrEqual(1778 * (p.scale / 8) + 2 * p.reach);
     expect(p.need.w * p.need.h).toBeLessThanOrEqual(VIEW_FRAME_MAX_PX);
   });
-  it('a draft fits inside an existing frame (maxDims): margin first, then scale', () => {
+  it('drops to S_eff above the budget; the magnification is bounded (documented per size in docs/ZOOM_TEXTURES.md Z18)', () => {
+    const p = viewPlan(args(2880, 1800, 8));
+    expect(p.scale).toBeLessThan(8);
+    expect(8 / p.scale).toBeLessThanOrEqual(1.3);
+    expect(p.margin).toBe(p.reach);
+    expect(p.need.w * p.need.h).toBeLessThanOrEqual(VIEW_FRAME_MAX_PX);
+  });
+  it('the owner display (2560 x 1440 device px) keeps S = 8 exactly with its reach, S = 16 at a bounded magnification', () => {
+    const a = viewPlan(args(2560, 1440, 8));
+    expect(a.scale).toBe(8);
+    expect(a.margin).toBeGreaterThanOrEqual(demoReach(8));
+    const b = viewPlan(args(2560, 1440, 16));
+    expect(b.scale).toBeLessThan(16);
+    expect(16 / b.scale).toBeLessThanOrEqual(1.2);
+  });
+  it('a draft fits inside an existing frame (maxDims): reach first, then scale; the reach stays', () => {
     const frame = { w: 2496, h: 1856 };
     const p = viewPlan({ ...args(2408, 1778, 8), want: glideScale(8.3), marginMax: 128, maxDims: frame });
     expect(p.need.w).toBeLessThanOrEqual(frame.w);
     expect(p.need.h).toBeLessThanOrEqual(frame.h);
-    expect(p.margin).toBe(0);
+    expect(p.margin).toBe(demoReach(p.scale));
     expect(p.scale).toBeLessThan(glideScale(8.3));
     const roomy = viewPlan({ ...args(1204, 889, 4), want: 4, marginMax: 128, maxDims: { w: 1792, h: 1536 } });
     expect(roomy).toMatchObject({ scale: 4, margin: 128 });
-  });
-  it('never needs more than the whole frame (rounded up to 64)', () => {
+  });  it('never needs more than the whole frame (rounded up to 64)', () => {
     const p = viewPlan(args(1204, 889, 1.05));
     expect(p.need.w).toBeLessThanOrEqual(alignUp(1500 * 1.05));
     expect(p.need.h).toBeLessThanOrEqual(alignUp(2100 * 1.05));
@@ -147,12 +165,15 @@ describe('the pixel budget (Z5, Q11)', () => {
       const vpH = 200 + Math.floor(r() * 2400);
       const S = 1 + r() * 31;
       const want = r() < 0.3 ? glideScale(S) : S;
-      const p = viewPlan({ S, want, vpW, vpH, frameW: 400 + r() * 3000, frameH: 400 + r() * 3000, marginMax: 256, marginMin: 0 });
+      const p = viewPlan({ S, want, vpW, vpH, frameW: 400 + r() * 3000, frameH: 400 + r() * 3000, marginMax: 256, reachAt: demoReach });
       expect(p.need.w * p.need.h).toBeLessThanOrEqual(VIEW_FRAME_MAX_PX);
       expect(p.scale).toBeLessThanOrEqual(want);
       expect(p.need.w % VIEW_ALIGN).toBe(0);
       expect(p.need.h % VIEW_ALIGN).toBe(0);
-      if (p.scale < want) expect(p.margin).toBe(0);
+      // D3: the margin never drops below the reach of the scale it was planned for (a constant reach here: 0.225 mm default capture)
+      expect(p.margin).toBeGreaterThanOrEqual(demoReach(p.scale));
+      expect(p.reach).toBe(demoReach(p.scale));
+      if (p.scale < want) expect(p.margin).toBe(p.reach);
     }
   });
 });
@@ -163,7 +184,7 @@ describe('regionFor (design 3.2)', () => {
     const zoom = 4;
     const panX = 600 - 1200 * zoom;
     const panY = 450 - 760 * zoom;
-    const plan = viewPlan({ S, want: S, vpW: 1204, vpH: 889, frameW: 1500, frameH: 2100, marginMax: 256, marginMin: 0 });
+    const plan = viewPlan({ S, want: S, vpW: 1204, vpH: 889, frameW: 1500, frameH: 2100, marginMax: 256 });
     const size = bucketDims(plan.need, VIEW_FRAME_MAX_PX);
     const g = regionFor({ frameRect: DEMO, panX, panY, zoom, dpr: 1, vpW: 1204, vpH: 889, scale: S, margin: plan.margin, size });
     expect(g.tileX % 64).toBe(0);
@@ -189,7 +210,7 @@ describe('regionFor (design 3.2)', () => {
       const S = viewScale(v.zoom, v.dpr);
       const draft = r() < 0.4;
       const want = draft ? glideScale(S) : S;
-      const plan = viewPlan({ S, want, vpW: v.vpW, vpH: v.vpH, frameW: v.fw, frameH: v.fh, marginMax: draft ? 128 : 256, marginMin: 0 });
+      const plan = viewPlan({ S, want, vpW: v.vpW, vpH: v.vpH, frameW: v.fw, frameH: v.fh, marginMax: draft ? 128 : 256, reachAt: demoReach });
       if (plan.scale !== want) budgetLimited++;
       const size = bucketDims(plan.need, VIEW_FRAME_MAX_PX);
       expect(size.w * size.h).toBeLessThanOrEqual(VIEW_FRAME_MAX_PX);
@@ -203,6 +224,8 @@ describe('regionFor (design 3.2)', () => {
       expect(g.tileY).toBeLessThanOrEqual(Math.max(0, alignUp(g.fullH) - g.h));
       // covers the visible part of the frame with the whole margin (clamped to the frame)
       expect(regionCovers(g, { ...v, reach: plan.margin })).toBe(true);
+      // D3: and the apron of the region's scale lies inside it (edge band equals the export's), also when the budget lowered S_eff
+      expect(regionCovers(g, { ...v, reach: demoReach(plan.scale) })).toBe(true);
       // and the region is exactly where it says on screen
       const vis = visibleInFrame(visibleFrameRect(g.devOrigin, v.vpW, v.vpH, plan.scale / S), g.fullW, g.fullH);
       if (vis) {
@@ -217,7 +240,7 @@ describe('regionFor (design 3.2)', () => {
     const S = 8;
     const vp = { vpW: 1204, vpH: 889 };
     const base = { frameRect: DEMO, zoom: 8, dpr: 1, ...vp, panX: 600 - 750 * 8, panY: 450 - 1050 * 8 };
-    const plan = viewPlan({ S, want: S, ...vp, frameW: 1500, frameH: 2100, marginMax: 256, marginMin: 0 });
+    const plan = viewPlan({ S, want: S, ...vp, frameW: 1500, frameH: 2100, marginMax: 256 });
     const g = regionFor({ ...base, scale: S, margin: plan.margin, size: bucketDims(plan.need, VIEW_FRAME_MAX_PX) });
     const reach = 84;
     expect(regionCovers(g, { ...base, reach })).toBe(true);
@@ -294,5 +317,129 @@ describe('zoom glide and the drag policy (design 3.2, Z10)', () => {
     expect(gpuSlow(e)).toBe(true);
     for (let i = 0; i < 3; i++) e = nextGpuBusy(e, false);
     expect(gpuSlow(e)).toBe(false);
+  });
+});
+
+describe('the pan draft (W2b D1, W2c D1)', () => {
+  // the Renderer's settled plan asks for the reach PLUS a pan margin of 256 target px (W2c D3), as far as the budget allows
+  const args = (vpW: number, vpH: number, S: number) => ({ S, want: S, vpW, vpH, frameW: 1500, frameH: 2100, marginMax: demoReach(S) + VIEW_PAN_MARGIN_MAX, reachAt: demoReach });
+  it('is wanted when the exact plan has no pan slack or S_eff is below S, not on a canvas with room', () => {
+    // 1204 x 889 at dpr 1: slack = the full pan margin of 256: no draft
+    expect(panDraftWanted(viewPlan(args(1204, 889, 8)), 8)).toBe(false);
+    expect(panDraftWanted(viewPlan(args(1204, 889, 4)), 4)).toBe(false);
+    // dpr 2 on the same window (2408 x 1778 device px): S_eff < S
+    expect(panDraftWanted(viewPlan(args(2408, 1778, 8)), 8)).toBe(true);
+    // the owner display (2560 x 1440 device px): S = 8 fits with no slack, S = 4 with a little
+    const own8 = viewPlan(args(2560, 1440, 8));
+    expect(own8.scale).toBe(8);
+    expect(own8.margin - own8.reach).toBeLessThan(VIEW_PAN_MIN_SLACK);
+    expect(panDraftWanted(own8, 8)).toBe(true);
+    expect(panDraftWanted(viewPlan(args(2560, 1440, 4)), 4)).toBe(true);
+  });
+  it('asks for half the scale, never below the whole-frame scale 1; a pan draft keeps a pan of slack in device px', () => {
+    expect(PAN_DRAFT_SCALE).toBe(0.5);
+    expect(panDraftScale(8)).toBe(4);
+    expect(panDraftScale(1.5)).toBe(1);
+    expect(targetViewScale(8, 'pan')).toBe(8); // the Renderer decides whether to draft
+    // the draft plan of the owner display at S = 8: slack >= 400 device px each side (a pan of +-150 css px is 150 device px)
+    const S = 8;
+    const d = viewPlan({ ...args(2560, 1440, S), want: panDraftScale(S), scaleStep: 1 / Math.pow(2, 1 / GLIDE_STEPS_PER_OCTAVE) });
+    expect(d.scale).toBe(4);
+    const slackDev = ((d.need.w - 2560 * (d.scale / S)) / 2 - demoReach(d.scale)) / (d.scale / S);
+    expect(slackDev).toBeGreaterThan(400);
+  });
+});
+
+describe('W2c D1: the pan-draft threshold on the owner windows', () => {
+  const PPM = 300 / 25.4;
+  const ap = viewApron(0.225, false, 3.5, 0, PPM); // the default capture, no tape, no edge shadow (the W2b scene)
+  const plan = (w: number, h: number, S: number) => viewPlan({ S, want: S, vpW: w, vpH: h, frameW: 1500, frameH: 2100, marginMax: ap(S) + VIEW_PAN_MARGIN_MAX, reachAt: ap });
+  it('is 192 target px: the owner window 2164 x 1329 at zoom 8 has under 150 px of slack, which a pan of 150 px uses up, so it drafts (the old 48 did not see it)', () => {
+    expect(VIEW_PAN_MIN_SLACK).toBe(192);
+    const p8 = plan(2164, 1329, 8);
+    expect(p8.scale).toBe(8);
+    const slack8 = p8.margin - p8.reach;
+    expect(slack8).toBeLessThan(150);
+    expect(slack8).toBeGreaterThan(48);
+    expect(slack8).toBeLessThan(VIEW_PAN_MIN_SLACK);
+    expect(panDraftWanted(p8, 8)).toBe(true);
+    // zoom 2 holds a pan of +-150 px inside its margin (the kept region covers the view: no render at all, draft or not)
+    const p2 = plan(2164, 1329, 2);
+    expect(p2.margin - p2.reach).toBeGreaterThanOrEqual(150);
+    // the same display at 150 % scaling (1967 x 1274 device px), zoom 8 = S 12
+    const p12 = plan(1967, 1274, 12);
+    expect(p12.margin - p12.reach).toBeLessThan(VIEW_PAN_MIN_SLACK);
+    expect(panDraftWanted(p12, 12)).toBe(true);
+  });  it('does not draft where the canvas has real slack (1204 x 889: every S up to 16)', () => {
+    for (const S of [2, 4, 8, 16]) expect(panDraftWanted(plan(1204, 889, S), S)).toBe(false);
+  });
+});
+
+describe('W2c D3: the view reach and the S_eff magnification table of docs/ZOOM_TEXTURES.md Z18', () => {
+  const PPM = 300 / 25.4;
+  /** The Renderer's plan for the demo card at a canvas size and scene: capture 0.225 mm, frost 3.5 mm, the scene stages' reach, a pan margin of 256 on top. */
+  const mag = (w: number, h: number, S: number, transmits: boolean, stageMm: number) => {
+    const ap = viewApron(0.225, transmits, 3.5, stageMm, PPM);
+    const p = viewPlan({ S, want: S, vpW: w, vpH: h, frameW: 1500, frameH: 2100, marginMax: ap(S) + VIEW_PAN_MARGIN_MAX, reachAt: ap });
+    expect(p.need.w * p.need.h).toBeLessThanOrEqual(VIEW_FRAME_MAX_PX);
+    expect(p.reach).toBeGreaterThanOrEqual(ap(p.scale)); // the reach is never cut
+    return +(S / p.scale).toFixed(2);
+  };
+  const row = (w: number, h: number, transmits: boolean, stageMm: number) => [2, 4, 8, 16].map((S) => mag(w, h, S, transmits, stageMm));
+  it('default scene (tape and glue layers, Edge shadow on: the stage reach is the ring 3.3 mm)', () => {
+    expect(row(2560, 1440, false, EDGE_AO_REACH_MM)).toEqual([1.04, 1.15, 1.33, 1.69]);
+    expect(row(2164, 1329, false, EDGE_AO_REACH_MM)).toEqual([1.0, 1.02, 1.22, 1.56]);
+    expect(row(2408, 1778, false, EDGE_AO_REACH_MM)).toEqual([1.13, 1.2, 1.38, 1.73]);
+    expect(row(3840, 2160, false, EDGE_AO_REACH_MM)).toEqual([1.27, 1.62, 1.8, 2.2]);
+    expect(row(1967, 1274, false, EDGE_AO_REACH_MM)).toEqual([1.0, 1.0, 1.18, 1.5]);
+  });
+  it('tent only (a tape layer, Edge shadow 0: the stage reach is 1.2 mm)', () => {
+    expect(row(2560, 1440, false, TAPE_TENT_REACH_MM)).toEqual([1.0, 1.04, 1.13, 1.33]);
+    expect(row(2164, 1329, false, TAPE_TENT_REACH_MM)).toEqual([1.0, 1.0, 1.0, 1.22]);
+    expect(row(2408, 1778, false, TAPE_TENT_REACH_MM)).toEqual([1.06, 1.11, 1.2, 1.35]);
+    expect(row(3840, 2160, false, TAPE_TENT_REACH_MM)).toEqual([1.25, 1.5, 1.59, 1.76]);
+  });
+  it('a bare scene (no tape, no glue, Edge shadow 0) is the W2b table; a frosted sheet (frost 3.5 mm holds the ring) is larger', () => {
+    expect(row(2560, 1440, false, 0)).toEqual([1.0, 1.0, 1.0, 1.11]);
+    expect(row(2408, 1778, false, 0)).toEqual([1.04, 1.06, 1.08, 1.18]);
+    expect(row(2164, 1329, true, EDGE_AO_REACH_MM)).toEqual([1.15, 1.25, 1.47, 1.91]);
+    expect(row(2560, 1440, true, EDGE_AO_REACH_MM)).toEqual([1.22, 1.35, 1.62, 2.03]);
+  });
+  it('the owner window 2164 x 1329 stays exact up to S 4 (1.02) and passes 1.2 at S 8 with the full 3.3 mm ring; a scene-derived ring of 2 mm would keep it at 1.08', () => {
+    expect(mag(2164, 1329, 8, false, EDGE_AO_REACH_MM)).toBeGreaterThan(1.2);
+    expect(mag(2164, 1329, 8, false, 2.0)).toBeLessThanOrEqual(1.2);
+  });
+  it('the scene stages are the largest of tent, ring and frost, never their sum', () => {
+    const ap = (tr: boolean, st: number) => viewApron(0.225, tr, 3.5, st, PPM);
+    for (const S of [1, 4, 16]) {
+      expect(ap(false, EDGE_AO_REACH_MM)(S)).toBeGreaterThan(ap(false, TAPE_TENT_REACH_MM)(S));
+      expect(ap(true, EDGE_AO_REACH_MM)(S)).toBeGreaterThan(ap(false, EDGE_AO_REACH_MM)(S)); // frost 3.5 > ring 3.3
+      expect(ap(true, EDGE_AO_REACH_MM)(S)).toBe(ap(true, 0)(S)); // the ring adds nothing to a frosted scene
+    }
+  });
+});
+
+describe('W2c D3: the pan draft falls back to a smaller scale when 0.5 S leaves no pan slack', () => {
+  const PPM = 300 / 25.4;
+  const planAtFor = (w: number, h: number, S: number) => {
+    const ap = viewApron(0.225, false, 3.5, EDGE_AO_REACH_MM, PPM);
+    return (sc: number) => viewPlan({ S, want: sc, vpW: w, vpH: h, frameW: 1500, frameH: 2100, marginMax: ap(sc) + Math.max(draftMargin(ap(sc)), VIEW_PAN_MIN_SLACK), reachAt: ap, scaleStep: 1 / Math.pow(2, 1 / GLIDE_STEPS_PER_OCTAVE) });
+  };
+  it('keeps 0.5 S where that holds a pan (the owner window at zoom 8) and never goes below 1', () => {
+    expect(PAN_DRAFT_FALLBACKS[0]).toBe(1);
+    expect(panDraftScaleFor(8, planAtFor(2164, 1329, 8))).toBe(4);
+    expect(panDraftScaleFor(12, planAtFor(1967, 1274, 12))).toBe(6);
+    expect(panDraftScaleFor(1.5, planAtFor(2164, 1329, 1.5))).toBe(1);
+  });
+  it('falls back (0.7, then 0.5 of the half scale) at S = 16 on a 2408 x 1778 canvas, where the half-scale draft re-rendered every ten frames', () => {
+    const planAt = planAtFor(2408, 1778, 16);
+    const half = planAt(8);
+    expect(half.margin - half.reach).toBeLessThan(VIEW_PAN_MIN_SLACK);
+    const sc = panDraftScaleFor(16, planAt);
+    expect(sc).toBeLessThan(8);
+    expect(sc).toBeGreaterThanOrEqual(1);
+    const p = planAt(sc);
+    expect(p.scale).toBeCloseTo(sc, 9);
+    expect(p.margin - p.reach).toBeGreaterThanOrEqual(VIEW_PAN_MIN_SLACK);
   });
 });

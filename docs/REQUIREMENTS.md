@@ -3081,7 +3081,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Glitter can be added by putting glue down first and then pouring glitter over it.
 - Source: U031, 18 Dec.
 - Check: A glitter tool requires a glue area, then a pour step.
-- Evidence: glitter design §1 (design notes, not in repo); build order §5 later wave L5 (design notes, not in repo); no pour/blow glitter in code: LayerKind is image|text|shape|tape|glue (`app/src/model/types.ts:144`). Missing: No code. Today there is only a glitter-glue glue type (`app/src/model/glues.ts:9`) and glitter card paper.
+- Evidence: glitter design §1 (design notes, not in repo); build order §5 later wave L5 (design notes, not in repo); no pour/blow glitter in code: LayerKind is image|text|shape|tape|glue (`app/src/model/types.ts:144`). Missing: No code. Today there is only a glitter-glue glue type (`app/src/model/glues.ts:9`) and glitter card paper. G4 (19 Dec): built and tested end to end in the real app (headless, real mouse and keys): pp/tests/ui/glitter.mjs G1-G2 (glue smear, then Pour along it, one step each; Cover all glue). Drawing of the glitter waits for the Renderer hunk (SKIP rows in that script).
 - Note: User requirement U031.
 
 **GLU-077 · Glitter blown toward the top of the screen** — *Designed* (owner: build order: L5, glitter and sticker design) · user
@@ -3089,7 +3089,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - After pouring, loose glitter is blown off, towards the top of the screen.
 - Source: U031, 18 Dec. The user wrote 'blow it gets blown off'.
 - Check: The blow step animates loose glitter moving toward the top of the screen and off the card.
-- Evidence: glitter design §1.3 (design notes, not in repo); build order §5 L5. Missing: No code.
+- Evidence: glitter design §1.3 (design notes, not in repo); build order §5 L5. Missing: No code. G4 (19 Dec): pp/tests/ui/glitter.mjs G2: Blow (button and B) sends loose glitter off the top edge (offCard counted), the loose flakes that remain sit higher, none lower; sim gates in pp/tests/glitter/gates.mjs, pp/src/glitter/__tests__/sim.test.ts. Not drawn or animated yet.
 - Note: User requirement U031.
 
 **GLU-078 · Glitter stays mostly on the glue** — *Designed* (owner: build order: L5, glitter and sticker design) · user
@@ -3097,7 +3097,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - After blowing, glitter stays mostly where the glue was.
 - Source: U031, 18 Dec. The user wrote 'the party with glue': the part.
 - Check: Most remaining glitter lies inside the glue area.
-- Evidence: glitter design §0 D5, §3.2 (design notes, not in repo); build order §5 L5. Missing: No code.
+- Evidence: glitter design §0 D5, §3.2 (design notes, not in repo); build order §5 L5. Missing: No code. G4 (19 Dec): stored deposit measured in pp/tests/ui/glitter.mjs G2: 99.9 % of the held flakes lie on glue, held never falls in a blow, 98 %+ held on glue and 90 %+ of glue slots covered in sim.test.ts.
 - Note: User requirement U031.
 
 **GLU-079 · Some stray glitter remains** — *Designed* (owner: build order: L5, glitter and sticker design) · user
@@ -3105,7 +3105,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Some stray glitter remains elsewhere on the card.
 - Source: U031, 18 Dec.
 - Check: A few glitter particles remain outside the glue area.
-- Evidence: glitter design §3.2, §8 G-R9 (design notes, not in repo); build order §5 L5. Missing: No code.
+- Evidence: glitter design §3.2, §8 G-R9 (design notes, not in repo); build order §5 L5. Missing: No code. G4 (19 Dec): pp/tests/ui/glitter.mjs G2: strays stay after the blow (about 0.4-0.7 % of the loose flakes at the default level on the demo card, more at lower skill, G5); retention bands in GLU-086.
 - Note: User requirement U031.
 
 **GLU-080 · Glitter caught in layer seams** — *Designed* (owner: build order: L5, glitter and sticker design) · user
@@ -3113,7 +3113,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Glitter gets caught in the seams between layers.
 - Source: U031, 18 Dec.
 - Check: After blowing, glitter collects along piece edges and overlaps.
-- Evidence: glitter design §3.2 seams (design notes, not in repo); build order §5 L5. Missing: No code.
+- Evidence: glitter design §3.2 seams (design notes, not in repo); build order §5 L5. Missing: No code. G4 (19 Dec): pp/tests/ui/glitter.mjs G2: flakes are caught at the edges of the pieces they are blown against (hundreds to thousands of caught flakes after a blow under the lettering); Properties says how many are caught at the edges. Seam gates in sim.test.ts: windward 22x to 620x the stray density below it at the five levels, lee line 0.11-0.14 of windward (limit 0.5), fine 5x chunky. Not drawn yet.
 - Note: User requirement U031.
 
 **GLU-081 · Glitter tool with three steps** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
@@ -3150,7 +3150,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Glitter mostly stays on wet glue (wet glue holds the first layer and is never moved by a blow); some strays remain elsewhere, more downwind with streaks, and glitter is caught at seams: windward up-steps fill with a wedge, lee bands behind down-steps catch some, lifted edges trap flakes; fine glitter catches much more than chunky.
 - Source: Deduced from U031 (18 Dec); glitter design §0 D5, §3.2: Aeolian-transport research applied to the user's description.
 - Check: G-S1 wet holds under hard blows; G-S2 windward line ≥ 5× strays below, lee line present and thinner; G-S3 fine ≥ 5× chunky per mm of edge.
-- Evidence: glitter design §0 D5, §3.2 (design notes, not in repo). Missing: No code.
+- Evidence: glitter design §0 D5, §3.2 (design notes, not in repo). Missing: No code. G4 (19 Dec): seam numbers by level, 8 seeds, 0.3 mm piece, fine, Weekend crafter pour: windward line per mm2 6.6-8.0, stray density below 0.29 (Daycare) to 0.01 (God-like), ratio 22-620 (gate 5), lee/windward 0.11-0.14 (gate 0.5).
 - Note: Lee/windward strengths are estimates (no seam photo yet).
 
 **GLU-086 · Off-glue glitter by skill** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
@@ -3158,7 +3158,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Off-glue glitter retention after the default blow follows skill, monotone across the ladder, within ×0.5-×2 of research bands averaged over 8 seeds (about 8-15 % at Daycare, 4-8 % at Kindergarten, 1-3 % at Weekend crafter, 0.3-1 % at Master paper artist and 0.05-0.3 % at God-like, where it is the physics floor of static cling, not a mistake).
 - Source: Deduced from U031 (18 Dec); glitter design §8 gate G-R9 (revision 2): Testable form of 'some glitter remains other places'.
 - Check: G-R9 on the A6 card, 8 seeds; merging blocked until calibrated.
-- Evidence: glitter design §8 gate G-R9 (design notes, not in repo). Missing: No code; the measured prototype is still 2-3.5× too high at the low levels (calibration G-cal pending).
+- Evidence: glitter design §8 gate G-R9 (design notes, not in repo). (The design's own prototype was 2-3.5× too high at the low levels; the slice simulation is calibrated, see below.) G4 (19 Dec): calibrated. Bare card, A6 lettering glue, fine, Normal blow, mean of 8 seeds / 24 seeds: Daycare 11.0 / 12.7, Kindergarten 5.3 / 5.8, Weekend crafter 2.1 / 2.2, Master 0.53 / 0.53, God-like 0.20 / 0.20 per cent: every level inside its band, monotone (pp/tests/glitter/calibrate.mjs, sim.test.ts, knots in pp/src/glitter/skill.ts). A single Daycare seed ranges 5-25 % (the band is the mean). Gentle leaves 30-66 %, Hard 0-4 %. The same blow on the demo card with pieces leaves less (5.3 %, 3.7 %, 0.9 %, 0.09 %, 0.04 %): glitter blown across wet glue sticks to it.
 - Note: The latest glitter design states the bands on the five levels plus midpoints. God-like keeps a small stray share because cling is physics (× 0.75 at God-like), while every mistake term is 0 (U048); GLU-094 sets spill, a mistake, to 0 at God-like.
 
 **GLU-087 · Blown glitter lands on the desk** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
@@ -4676,7 +4676,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The viewport supports zoom 0.03 (about 3 m view) to 8 at first release, 16 after the piece detail tiles, with 32 as the design ceiling (physical content ends near 3 um; float32 with mat-local and piece-local coordinates is exact enough to 32). Beyond 32 needs a per-octave origin split and is not planned.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Gate set re-run at each new MAX_ZOOM; lattice phase error <= 0.1 px at zoom 32 dpr 2.
-- Evidence: Zoom 0.03 to 8 (MAX_ZOOM 8, unchanged) is served by the view frame of lane W2 above zoom x dpr = 1 (19 Dec): the view equals the export crop up to S = 8 at every dpr, and up to S = 16 at dpr 2 within 3 LSB (`tests/zoom/equiv.mjs --s16`). Zoom 16 and 32 wait for the piece detail tiles (W4) and the float gate G17.
+- Evidence: Zoom 0.03 to 8 (MAX_ZOOM 8, unchanged) is served by the view frame of lane W2 above zoom x dpr = 1 (19 Dec): the view equals the export crop (up to the float floor of isolated pixels, gate G2 incl. the full-viewport edge band, and tape over a raised piece within 60 px of the viewport edge at S = 16 dpr 2 and S = 4 dpr 1, W2c) wherever the view reach and the viewport fit the 4.5 Mpx view budget; beyond it (or when the reach margin does not fit) the settled picture is rendered at a lower S_eff and magnified. The sizes are CANVAS sizes, not display sizes: the app's canvas is the window minus its panels (396 x 111 css px), so the owner's 2560 x 1440 display with a maximised window has a 2164 x 1329 canvas (a 2560 x 1440 canvas needs a 2956 x 1551 window). With the reach of W2c D3 (capture + the largest of frost 3.5 mm, tape tent 1.2 mm and edge-shadow ring 3.3 mm) the magnification at S 2 / 4 / 8 / 16 in the default scene is: owner window 2164 x 1329 1.00 / 1.02 / 1.22 / 1.56 (above 1.2 at S 8 by 0.02; with the Edge shadow off 1.00 / 1.00 / 1.00 / 1.22; the edge-shadow ring is counted in the reach although no shader draws it yet); 2560 x 1440 canvas 1.04 / 1.15 / 1.33 / 1.69; 2408 x 1778 (1204 x 889 css at dpr 2) 1.13 / 1.20 / 1.38 / 1.73; 3840 x 2160 1.27 / 1.62 / 1.80 / 2.20 (table with the frost and tent-only scenes and the least harmful remedy in docs/ZOOM_TEXTURES.md Z19); while the view pans on such a canvas it is drawn at 0.5 S (a pan draft) and settles to S_eff after about 150 ms. Zoom 16 and 32 wait for the piece detail tiles (W4) and the float gate G17.
 
 **RND-140 · Interaction keeps the picture sharp** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
@@ -4728,7 +4728,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The visible-region frame is at most 4.5 Mpx (126 MB), allocated once and bucketed, never per frame; the whole-frame frames are released 3 s after entering the zoomed-in mode; over budget the scale is reduced by sqrt(budget / pixels) and magnified, instead of allocating more. A pan inside the margin is a present-only frame.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: memory.mjs: no allocation > 140 MB, at most one makeFrame in a 125-frame pan, steady state <= 150 MB; perf.mjs: p95 <= 16 ms.
-- Evidence: Built 19 Dec by lane W2 (`VIEW_FRAME_MAX_PX` 4.5 x 2^20 px, 256 px buckets, the whole-frame frames disposed on entering view mode, the view frame 3 s after leaving it; `renderer.gpuAccounting()`). `memory.mjs`: dpr 1 steady 81.5 MB, largest 86.6 MB, peak 201 MB, 0 makeFrame in a 125-frame pan at zoom 1, 4, 8; dpr 2 steady 136.5 MB, largest 126 MB. Pans at dpr 1 are present-only (perf.mjs G9 p95 0.7 to 1.4 ms). Open: at dpr 2 the 2408 x 1778 window fills the budget with no pan margin, so a pan re-renders (median about 4.5 ms, G9 / G22 red); the tile cache of lane W9 is the designed answer.
+- Evidence: Built 19 Dec by lane W2 (`VIEW_FRAME_MAX_PX` 4.5 x 2^20 px, 256 px buckets, the whole-frame frames disposed on entering view mode, the view frame 3 s after leaving it; `renderer.gpuAccounting()`). `memory.mjs`: dpr 1 steady 81.5 MB, largest 86.6 MB, peak 201 MB, 0 makeFrame in a 125-frame pan at zoom 1, 4, 8; dpr 2 steady 136.5 MB, largest 126 MB. Pans at dpr 1 are present-only (perf.mjs G9 p95 0.7 to 1.4 ms). W2b (19 Dec): the transient peak is gated at 200 MB (Z5) and holds under rapid S = 1 toggling (dpr 1 107 MB, dpr 2 159 MB; the view frame is freed before a whole frame is allocated); pans on a canvas that fills the budget draw a pan draft (0.5 S) and are present-only: dpr 2 on 1204 x 889 css p95 2.1 ms through the store (gate 8 ms). W2b's "owner display" rows used a 2560 x 1440 CANVAS (a 2956 x 1551 window), which is bigger than the real one and passed vacuously: the owner's maximised 2560 x 1440 window has a 2164 x 1329 canvas, and at zoom 8 it re-rendered 9 to 11 times per pan at p95 35 ms. W2c D1 (19 Dec) raised `VIEW_PAN_MIN_SLACK` 48 to 192; `perf.mjs` now pans 130 frames on the real windows (2560 x 1440 at dpr 1 and 1707 x 960 at dpr 1.5, zoom 2, 4, 8) with at most 2 scene renders and p95 <= 4 ms, and a negative control (pan draft off) that is red (34 to 44 scene renders, p95 29 to 31 ms). Compile: render-present-view 17 ms median (render-present 13 ms). Open: the zoom-ladder G9 row at dpr 2 (p95 about 23 ms, glide, W2c); the tile cache of lane W9 stays the designed answer above 4.5 Mpx.
 
 **RND-147 · Photographs are shown at their source resolution; the macro look comes from the paper** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 

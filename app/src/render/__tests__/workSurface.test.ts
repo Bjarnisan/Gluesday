@@ -12,7 +12,6 @@ import {
   MAT_MARGIN_MM,
   MAT_RADIUS_MM,
   MAT_THICK_MM,
-  PAN_MARGIN_MIN_MM,
   TABLE_PLANK_PITCH_MM,
   TABLE_SEAM_CLEAR_MM,
   WORK_FAMILIES,
@@ -21,7 +20,6 @@ import {
   WORK_MAT_RUNGS,
   WORK_MAT_STEP_MM,
   chooseMatRung,
-  clampToPanLimit,
   clearZoneMm,
   inflateRect,
   legacyDeskFor,
@@ -397,63 +395,17 @@ describe('determinism (G12: constant seeds, no randomness, no clock)', () => {
   });
 });
 
-describe('the pan limit (Q4) and Show the whole desk (Q3)', () => {
-  it('is the mat inflated by max(100 mm, half the short mat side) and contains the mat, the card and the clear zone', () => {
-    for (const p of CANVAS_PRESETS) {
-      for (const hand of HANDS) {
-        const s = workSurfaceFor(p.widthMm, p.heightMm, hand, 'kraft');
-        const d = Math.max(PAN_MARGIN_MIN_MM, 0.5 * Math.min(s.mat.w, s.mat.h));
-        expect(s.panLimit.x).toBeCloseTo(s.mat.x - d, 9);
-        expect(s.panLimit.y).toBeCloseTo(s.mat.y - d, 9);
-        expect(s.panLimit.w).toBeCloseTo(s.mat.w + 2 * d, 9);
-        expect(s.panLimit.h).toBeCloseTo(s.mat.h + 2 * d, 9);
-        expect(rectContains(s.panLimit, s.mat)).toBe(true);
-        expect(rectContains(s.panLimit, s.card)).toBe(true);
-        expect(rectContains(s.panLimit, s.clearRect)).toBe(true);
-      }
-    }
-    // A3: half the short side is 150 mm, more than 100
-    expect(workSurfaceFor(127, 177.8, 'right', 'kraft').panLimit.w).toBe(450 + 300);
-    // A4: half the short side is 110 mm, still more than 100
-    const a4 = workSurfaceFor(100, 70, 'right', 'kraft');
-    expect(a4.panLimit.w).toBe(300 + 220);
-  });
-
-  it('contains the mat for every size on the grid', () => {
-    for (const w of GRID) {
-      for (const h of GRID) {
-        const s = workSurfaceFor(w, h, 'right', 'kraft');
-        expect(rectContains(s.panLimit, s.mat), `${w}x${h}`).toBe(true);
-        expect(s.panLimit.w).toBeGreaterThan(s.mat.w);
-        expect(s.panLimit.h).toBeGreaterThan(s.mat.h);
-      }
-    }
-  });
-
-  it('clampToPanLimit keeps inside points and pulls outside points to the edge', () => {
-    const s = workSurfaceFor(127, 177.8, 'right', 'kraft');
-    expect(clampToPanLimit(s, { x: 60, y: 90 })).toEqual({ x: 60, y: 90 });
-    const far = clampToPanLimit(s, { x: 1e6, y: -1e6 });
-    expect(far).toEqual({ x: s.panLimit.x + s.panLimit.w, y: s.panLimit.y });
-    const c = clampToPanLimit(s, { x: -1e6, y: 1e6 });
-    expect(c).toEqual({ x: s.panLimit.x, y: s.panLimit.y + s.panLimit.h });
-  });
-
-  it('the fit view (card centre) and the whole-desk view are never blocked by the limit', () => {
+describe('Show the whole desk (Q3)', () => {
+  it('frames the mat with some table around it, for every canvas preset', () => {
     for (const p of CANVAS_PRESETS) {
       const s = workSurfaceFor(p.widthMm, p.heightMm, 'right', 'midnight');
-      const centre = { x: s.card.w / 2, y: s.card.h / 2 };
-      expect(clampToPanLimit(s, centre)).toEqual(centre);
       const whole = showWholeDeskRect(s);
       expect(rectContains(whole, s.mat)).toBe(true);
       expect(whole.w).toBeGreaterThan(s.mat.w);
-      expect(rectContains(s.panLimit, whole)).toBe(true);
-      const wc = { x: whole.x + whole.w / 2, y: whole.y + whole.h / 2 };
-      expect(clampToPanLimit(s, wc)).toEqual(wc);
+      expect(whole.h).toBeGreaterThan(s.mat.h);
     }
   });
 });
-
 describe('looks: mat and table pairing (design 3.8, amendment Z14)', () => {
   it('the look list is exactly the UI themes', () => {
     expect([...WORK_LOOKS].sort()).toEqual(UI_THEMES.map((t) => t.id).sort());
@@ -538,7 +490,6 @@ describe('looks: mat and table pairing (design 3.8, amendment Z14)', () => {
     for (const look of WORK_LOOKS) {
       const s = workSurfaceFor(148, 210, 'right', look);
       expect(s.mat).toMatchObject({ x: base.mat.x, y: base.mat.y, w: base.mat.w, h: base.mat.h });
-      expect(s.panLimit).toEqual(base.panLimit);
       expect(s.scrapLane).toEqual(base.scrapLane);
       expect(s.cardOnMat).toEqual(base.cardOnMat);
     }
