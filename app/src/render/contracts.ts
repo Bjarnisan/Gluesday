@@ -303,6 +303,23 @@ export const CAPTURE_PROGRAMS: readonly CaptureProgramSpec[] = [
   { id: 'render-capture-native', warm: 'idle', phase: 'A', maxCompileVsTable: 1 },
 ];
 
+/**
+ * The editing view's WORLD programs (docs/ZOOM_TEXTURES.md 3.7, amendment Z17; lane W1): drawn by Renderer.present()
+ * under the card composite, never by an export (an export contains no desk, so it never compiles or runs one).
+ * `render-desk` compiles with the first frame, next to render-present, so the first picture already shows the mat.
+ * Gates (cold ANGLE D3D11, tests/zoom/compilebench.mjs, ratios because a headless cold compile is about 3x the warm
+ * app's): `maxCompileVsTable` is Z17's relaxed 0.50 x render-table (the design asked 0.35; the cheaper cuts each lose
+ * visible realism), `maxWithPresentVsOldPresent` is the second clause: render-present + render-desk at most 1.05 x
+ * the render-present that carried the desk before the split.
+ */
+export interface WorldProgramSpec {
+  id: 'render-desk';
+  warm: 'first-frame';
+  maxCompileVsTable: number;
+  maxWithPresentVsOldPresent: number;
+}
+export const WORLD_PROGRAMS: readonly WorldProgramSpec[] = [{ id: 'render-desk', warm: 'first-frame', maxCompileVsTable: 0.5, maxWithPresentVsOldPresent: 1.05 }];
+
 /** The scene the capture reads: acc (sRGB-encoded premultiplied RGBA16F) + height. */
 export interface SceneOutput {
   acc: WebGLTexture;

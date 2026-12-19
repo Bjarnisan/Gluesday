@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { UI_THEMES, boardEdgeKind } from '../themes';
+import { WORK_FAMILIES, WORK_LOOKS, workSurfaceFor } from '../../../render/workSurface';
 import type { DeskTexKind, PaperTexKind } from '../textureGen';
 
 function lum(hex: string): number {
@@ -49,6 +50,19 @@ describe('side boards', () => {
     for (const t of UI_THEMES) {
       expect(PAPER_KINDS, `${t.id} paper kind`).toContain(t.textures.paper);
       expect(SURFACE_KINDS, `${t.id} paper kind is not a surface kind`).not.toContain(t.textures.paper);
+    }
+  });
+
+  it('the mat and table the WebGL desk draws (render/workSurface.ts) are never of the family of a board paper, in any look (W1, Z14)', () => {
+    expect(WORK_LOOKS.slice().sort()).toEqual(UI_THEMES.map((t) => t.id).sort());
+    for (const t of UI_THEMES) {
+      const s = workSurfaceFor(127, 177.8, 'right', t.id);
+      expect(WORK_FAMILIES as readonly string[], `${t.id} mat family`).toContain(s.mat.family);
+      expect(WORK_FAMILIES as readonly string[], `${t.id} table family`).toContain(s.table.family);
+      for (const fam of [s.mat.family, s.table.family]) {
+        expect(fam, `${t.id} paper`).not.toBe(t.textures.paper);
+        expect(fam, `${t.id} chip`).not.toBe(t.textures.chip);
+      }
     }
   });
 

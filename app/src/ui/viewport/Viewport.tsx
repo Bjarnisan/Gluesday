@@ -14,7 +14,7 @@ import { continueLastStep, markHistory, rewindTo, useStore, type AppState, type 
 import { engine, layerMatrix } from '../../engine/Engine';
 import { mat3Apply, mat3Invert } from '../../render/glkit';
 import type { ViewState } from '../../render/Renderer';
-import type { GlueLayer, GlueTypeId, ID, Layer, ShapeKind, SurfaceKind, TapeKind, Vec2 } from '../../model/types';
+import type { GlueLayer, GlueTypeId, ID, Layer, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { getGlueType } from '../../model/glues';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
 import { mmToPx, pxToMm } from '../../model/units';
@@ -22,7 +22,8 @@ import { importPhotos } from '../../project/io';
 import { openCuttingMat } from '../ai/actions';
 import { Overlay, selectionFrame, type Preview } from './Overlay';
 import { hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
-import { cancelSmoothZoom, fitKey, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
+import { cancelSmoothZoom, clampPan, fitKey, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
+import { useWorkSurfaceSync } from './workSurfaceView';
 import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
@@ -191,10 +192,9 @@ export function Viewport() {
   // stays on the full project, so toggling never refits: zoom and pan are kept and the card does not move.
   const renderOn = useStore((s) => s.ui.renderOn);
   useEffect(() => engine.setRenderOn(renderOn), [renderOn]);
-  // the table around the card follows the UI theme (render reads ViewState.desk when the card's own
-  // surface is not shown)
-  const themeId = useStore((s) => s.ui.theme);
-  useEffect(() => engine.setView({ desk: viewportDesk(themeId) }), [themeId]);
+  // the cutting mat on its table around the card follows the card size and the UI look (render-desk reads
+  // ViewState.workSurface; one hook, ui/viewport/workSurfaceView.ts)
+  useWorkSurfaceSync();
 
   // Fit the card when a project is loaded / created or the card size changes, and (UI-L6) the print when the
   // capture starts or stops presenting one (instant photo, its frame format)
@@ -213,7 +213,7 @@ export function Viewport() {
       if (isSidewaysWheel(dx, dy)) {
         // a sideways wheel (or Shift + wheel) pans
         const u = st().ui;
-        st().setUi({ panX: u.panX - dx });
+        st().setUi(clampPan(u.panX - dx, u.panY, u.zoom));
         return;
       }
       zoomSmoothBy(wheelZoomFactor(dy, e.ctrlKey), e.clientX - r.left, e.clientY - r.top);
@@ -591,7 +591,7 @@ export function Viewport() {
     }
     switch (g.kind) {
       case 'pan':
-        s.setUi({ panX: g.panX + sx - g.sx, panY: g.panY + sy - g.sy });
+        s.setUi(clampPan(g.panX + sx - g.sx, g.panY + sy - g.sy, s.ui.zoom));
         return;
       case 'move': {
         if (!g.moved) {
@@ -939,22 +939,6 @@ export function Viewport() {
       )}
     </div>
   );
-}
-
-/**
- * Table drawn around the card in the viewport, per UI theme (a render SurfaceKind; the theme's own
- * CSS desk texture is used around the panels). Kraft and construction keep the green cutting mat.
- */
-const VIEWPORT_DESK: Record<string, SurfaceKind> = {
-  kraft: 'cutting-mat',
-  construction: 'cutting-mat',
-  newsprint: 'none',
-  holiday: 'linen',
-  midnight: 'felt',
-  corkboard: 'kraft-desk',
-};
-function viewportDesk(themeId: string): SurfaceKind {
-  return VIEWPORT_DESK[themeId] ?? 'cutting-mat';
 }
 
 function sameGuides(a: SnapGuide[] | null, b: SnapGuide[] | null): boolean {

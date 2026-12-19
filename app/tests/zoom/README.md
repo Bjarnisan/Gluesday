@@ -41,6 +41,7 @@ source files live; a hot reload would wipe the page mid-measurement; `--hmr` kee
 | `memory.mjs` | G10 | frame-target bytes, largest allocation, peak, `makeFrame` count during a 125-frame pan | green with the estimate |
 | `determinism.mjs` | G12 | identical readback hashes in fresh browsers and after `invalidate()`; grep of the new shader sources | green |
 | `fractional.mjs` | Z11 | canvas bitmap size at dpr 1, 1.25, 1.5, 2; the card edge against the true pan; a pan by whole device px | green (a regression guard for the snapping of lane W2) |
+| `desk-live.mjs` | G7 (live) | the desk in the running app (lane W1): for all six looks at zoom 0.15, 0.334, 1, 4, 8 and dpr 1, 2 a view centred on the mat and one on the bare table (a magenta-mat clone of the surface makes the answer palette-independent), the whole mat with a margin of table at 0.15, the mat edge where the spec puts it, the pan limit under the real middle-button drag and the wheel, Fit inside the limit; writes a contact sheet | green by definition of lane W1 |
 | `all.mjs` | all | runs the above and prints the table | |
 
 Not measurable before their lanes land (listed by `all.mjs`, not silently dropped): G7 desk geometry (N3 / W1), G8 side
@@ -55,8 +56,11 @@ shader or the renderer. It is only valid on the GPU recorded inside it (a warnin
 
 * Every lane that touches `app/src/render`, `engine` or a shader runs `npm run zoom:identity` before it is done. A
   mismatch is a regression, not a re-record.
-* Lanes from W1 on, where the present is split into card and desk, pass `--edge-tol 1`: the design allows the frame-edge
-  anti-aliasing ring a 1 LSB difference; every interior pixel and every `render` / `renderToPixels` hash stays at 0.
+* Lane W1 split the present into the world pass (render-desk) and the card composite. The desk under the frame-edge ring is a new
+  desk by design, so the ring can no longer be compared with the baseline's bytes: the check now draws the same view as the world
+  pass alone (D) and as the card composite alone over a black and a white clear (Cb, Cw; `Renderer.debugFlags.presentParts`), recovers
+  the coverage from them (the canvas has no alpha) and requires `P = Cb + D x (1 - a)` per ring pixel, within `--edge-tol` LSB (0 on
+  the GPU of the baseline; the design allows 1). Every interior pixel and every `render` / `renderToPixels` hash stays at 0.
 * `--record` is for the rare, deliberate change of the default look (the lead decides); it refuses to write unless two
   fresh runs agree, and says whether the new file differs from the old.
 

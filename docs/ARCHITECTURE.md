@@ -490,7 +490,8 @@ same picture. The date stamp of the film camera comes from a glyph atlas made on
 |---|---|---|
 | `render-piece` | Paper pieces (the biggest program) | Warm-up, first |
 | `render-table` | Table surface and background card | Warm-up |
-| `render-present` | Viewport presentation | Warm-up |
+| `render-desk` | Viewport work surface (mat on a table, lit by the rig's light), the world pass of `present()`; not on the export path | Warm-up, first frame (lane W1); compile gate 0.50 x `render-table`, with `render-present` at most 1.05 x the old combined present (`WORLD_PROGRAMS` in `contracts.ts`) |
+| `render-present` | Viewport card composite: the card, its frame edge and the exposed-table fade, premultiplied over the world pass | Warm-up |
 | `render-capture`, `render-capture-util`, `render-grain-bake` | Optical capture, its helper passes, the grain bake | Warm-up |
 | `render-shadow`, `render-height` | Height-aware shadows, height copy | Warm-up |
 | `render-paper-bake`, `render-paper2-bake`, `render-wear-bake`, `render-crumple-bake` | Baked paper textures | Warm-up |
@@ -521,6 +522,24 @@ must be ALU-only, outside loops, with no new samplers), `render-shadow` at most 
 60 ms, and each capture program below its share of `render-table`'s compile time (`maxCompileVsTable` in
 `CAPTURE_PROGRAMS`). Measure the cold compile before and after every shader change. The warm `render-piece` compile
 is still about 2.2 s (NFR-090).
+
+**The present is two passes (lane W1).** `Renderer.present()` first draws the world: `render-desk` over the whole
+canvas (the mat and table of `workSurfaceFor(canvas, hand, look)`, which the Viewport hands the engine through
+`ui/viewport/workSurfaceView.ts`; the view, zoom, pan and dpr; the rig's light as a `DeskLight` from `deskLightFor`,
+which is the work light when the Render view is off). Then it composites the card with `render-present` (premultiplied
+`ONE, ONE_MINUS_SRC_ALPHA` over the world pass). The card composite is byte-identical to the old one inside the card
+and within one LSB on the anti-aliased frame edge; the fixed light, the `deskDim` and the 25 % vignette of the old
+present shader are gone. The desk's shadow caster is the frame rectangle (the card rectangle when the render draws
+its own table, `showTable`). The pure helpers are `render/deskPass.ts` (surface and light choice, the per-frame
+uniforms) and `ui/viewport/panClamp.ts` (the view centre stays within the surface's pan limit; wheel zoom, drag and
+sideways wheel all clamp; Fit and the minimum zoom are unchanged). `renderToPixels` and `Renderer.render` do not touch
+the desk: an export contains no desk. `Renderer.debugFlags.presentParts` ('both', 'desk', 'card', 'cardWhite') lets the
+identity gate read the two passes apart.
+
+**Design notes.** The desk is not part of the card: it is the room the card lies in, so it is drawn by its own program,
+in device pixels from millimetres (zoom changes only `u_pxPerMm`), and is skipped (early-out, vec4(0)) where the card
+covers it. The old present shader mixed the desk and the card in one 38 kB program (about 1 s cold compile); the split
+costs 0.57 x that in total (`render-desk` 545 ms, `render-present` 14 ms, measured with `tests/zoom/compilebench.mjs`).
 
 ### 7.5 The Render tab
 

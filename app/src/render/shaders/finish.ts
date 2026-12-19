@@ -3,7 +3,6 @@
  * The finish pass (FINISH_FS) retired in capture step A2: the capture chain is render/shaders/capture.ts.
  */
 import { COLOR, CRUMPLE_CELLS, HEADER, NOISE, VORONOI } from './common';
-import { SURFACES } from './surface';
 
 export const FULLSCREEN_VS = /* glsl */ `${HEADER}
 layout(location=0) in vec2 a_unit;
@@ -13,6 +12,13 @@ void main() {
   gl_Position = vec4(a_unit * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
+/**
+ * The CARD COMPOSITE of Renderer.present() (lane W1 of docs/ZOOM_TEXTURES.md): the finished frame with its coverage,
+ * output PREMULTIPLIED (rgb x a, a) and blended over the world pass (render-desk, shaders/desk.ts) with
+ * blendFunc(ONE, ONE_MINUS_SRC_ALPHA). The desk, its light, its shadows and its vignette moved to render-desk; this
+ * program only samples the frame (trilinear minification) and covers the picture's rectangle, so the card interior
+ * (coverage 1) is exactly the frame's pixel, bit for bit as before the split (gate G1).
+ */
 export const PRESENT_FS = /* glsl */ `${HEADER}
 out vec4 o;
 uniform sampler2D u_tex;
@@ -22,44 +28,14 @@ uniform vec2 u_pan;         // CSS px
 uniform float u_zoom;       // CSS px per canvas px
 uniform float u_dpr;
 uniform vec2 u_vp;          // viewport in device px
-uniform vec2 u_cardSize;    // canvas px
 uniform float u_pxPerMm;
-uniform int u_desk;
-uniform float u_deskDim;
-uniform float u_cardShadow; // 0 when the render already contains the table
-uniform vec2 u_shadowDir;
-${COLOR}
-${NOISE}
-${VORONOI}
-${SURFACES}
-float boxSd(vec2 p, vec4 r) {
-  vec2 c = 0.5 * (r.xy + r.zw), hs = 0.5 * (r.zw - r.xy);
-  vec2 d = abs(p - c) - hs;
-  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-}
+uniform float u_tableFade;  // 1 when the render already contains the table (its outer margin fades into the desk)
 void main() {
   vec2 sp = vec2(gl_FragCoord.x, u_vp.y - gl_FragCoord.y) / u_dpr;
   vec2 cp = (sp - u_pan) / u_zoom;
   vec2 tuv = (cp - u_texRect.xy) / (u_texRect.zw - u_texRect.xy);
   vec2 dx = dFdx(tuv), dy = dFdy(tuv);
   float pixCanvas = 1.0 / (u_zoom * u_dpr);
-  float pixMm = pixCanvas / u_pxPerMm;
-  vec3 alb; vec2 grad; float gloss, rough;
-  surface(u_desk, cp / u_pxPerMm, pixMm, alb, grad, gloss, rough);
-  vec3 N = normalize(vec3(-grad, 1.0));
-  float lit = 0.82 + 0.25 * dot(N, normalize(vec3(-0.4, -0.5, 1.0))) - 0.25 * N.z * 0.0;
-  // dim towards the viewport edges so the card stays the focus
-  vec2 vc = sp / (u_vp / u_dpr) * 2.0 - 1.0;
-  float vig = 1.0 - 0.25 * smoothstep(0.4, 1.5, length(vc));
-  vec3 desk = alb * lit * vig * u_deskDim;
-  // drop shadow of the frame (the card, or the card with its scanner surround) on the desk
-  if (u_cardShadow > 0.0) {
-    float sMm = boxSd(cp - u_shadowDir * 2.2 * u_pxPerMm, u_frameRect) / u_pxPerMm;
-    float s = 1.0 - smoothstep(-2.5, 4.0 + pixMm, sMm);
-    float ao = 1.0 - smoothstep(0.0, 1.0 + pixMm, boxSd(cp, u_frameRect) / u_pxPerMm);
-    desk *= 1.0 - s * 0.45 * u_cardShadow - ao * 0.25 * u_cardShadow;
-  }
-  vec3 col = toSrgb(desk);
   // the rendered card (trilinear minification)
   vec3 card = textureGrad(u_tex, tuv, dx, dy).rgb;
   // coverage of the frame (the texture is padded beyond it, right and down)
@@ -71,12 +47,12 @@ void main() {
   float inY = smoothstep(-0.5 * bh, 0.5 * bh, fuv.y) * (1.0 - smoothstep(1.0 - 0.5 * bh, 1.0 + 0.5 * bh, fuv.y));
   float a = inX * inY;
   // when the render includes a table, blend its outer margin into the desk
-  if (u_cardShadow == 0.0) {
+  if (u_tableFade > 0.5) {
     vec2 m = min(fuv, 1.0 - fuv);
     float edge = min(m.x * fsz.x, m.y * fsz.y) / u_pxPerMm;
     a *= smoothstep(0.0, 8.0, edge);
   }
-  o = vec4(mix(col, card, a), 1.0);
+  o = vec4(card * a, a);
 }`;
 
 export const PRESENT_VS = /* glsl */ `${HEADER}
