@@ -1,26 +1,26 @@
 {
  "recorded": "2026-12-19",
  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
- "note": "bare card (no piece, table shown), recorded BEFORE the edge shadow shader (lane E1); re-recorded by lane DET with the GPU settle burn-in (tests/zoom/lib.mjs settleGpu): the earlier file held the scale-1 render and the export in the transient driver code variant, this one holds the steady variant (bit-identical to the first-use variant) | 19 Dec joint calibration F1b+T1: re-recorded (two fresh browsers) with Edge fibres on by default: the card own guillotine edge now carries the fine class-S fuzz and the rim roughness (docs/EDGE_FIBRES.md section 8). With Edge fibres 0 the previous baseline matched (tests/fibres/identity-off.mjs, bare group equal).",
+ "note": "bare card (no piece, table shown), recorded BEFORE the edge shadow shader (lane E1); re-recorded by lane DET with the GPU settle burn-in (tests/zoom/lib.mjs settleGpu): the earlier file held the scale-1 render and the export in the transient driver code variant, this one holds the steady variant (bit-identical to the first-use variant) | 19 Dec joint calibration F1b+T1: re-recorded (two fresh browsers) with Edge fibres on by default: the card own guillotine edge carries the fine class-S fuzz and the rim roughness (docs/EDGE_FIBRES.md section 8) | 19 Dec fragMap fix: the piece position now comes from gl_FragCoord, so every piece pixel moved by float noise; re-recorded twice in fresh browsers",
  "layers": 0,
  "renders": {
   "scale-0.25": {
    "scale": 0.25,
    "texW": 448,
    "texH": 640,
-   "sha256Padded": "5243e8e5e9ac9bce8355218c6ae11f1f399222d0fe0e5a9b2478580663260e57"
+   "sha256Padded": "9e00876a2f6103c7577908d0749706c0562180daba4f4f38db432c07a3ec6ff3"
   },
   "scale-0.5": {
    "scale": 0.5,
    "texW": 896,
    "texH": 1216,
-   "sha256Padded": "f753e92090584472acba4d1a3f466e06a82a64002cee5d8aaac71f98bbc5fb20"
+   "sha256Padded": "237032bbfb666fda1ffea8588cfd817411ce7b58e7f51cab03265f5dc373af9a"
   },
   "scale-1": {
    "scale": 1,
    "texW": 1792,
    "texH": 2432,
-   "sha256Padded": "ed0567068ab0a08094a1876ab4ec9624edcba88875246b39480a586496cc250a"
+   "sha256Padded": "038a8d3513c4fab82fc4557fc7c85091c51aeaaf265acfb46d346de0fe48cc64"
   }
  },
  "exports": {
@@ -28,7 +28,7 @@
    "scale": 1,
    "width": 1770,
    "height": 2370,
-   "sha256": "5c7a0a5ac7bf8da528026375aa206a1a5089ff9bd81bca6405c2f39730c82057"
+   "sha256": "de1a33b6bd24cf7a0e85495445e6b2a61cb6ae8258f9d50a45bb288d06e6be4e"
   }
  },
  "env": {
