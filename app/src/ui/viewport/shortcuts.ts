@@ -1,6 +1,7 @@
 /**
  * Editing keyboard shortcuts (tools, delete, nudge, duplicate, restack, deselect, select all,
- * copy/paste pieces, paste photos, view zoom, F2 = rename, R = Render view, M = Simple / All settings). Ctrl+N/O/S/Z/Y/E
+ * copy/paste pieces, paste photos, view zoom, F2 = rename, R = Render view, M = Simple / All settings, B = blow the glitter
+ * while the glitter tool is active). Ctrl+N/O/S/Z/Y/E
  * belong to the menus.
  * Every handler checks `e.defaultPrevented` first, and marks keys it handles, so menus that
  * also listen on window don't double-handle. OWNER: panels/viewport agent.
@@ -15,8 +16,9 @@ import { zoom100, zoomBy, zoomToFit } from './viewActions';
 import { toggleInterfaceLevel, toggleRenderView } from '../menus/actions';
 import { useMenuUi } from '../menus/menuStore';
 import { LEVEL_KEY } from '../level/wording';
+import { blowGlitter } from '../../glitter/actions';
 
-const TOOL_KEYS: Record<string, ToolId> = { v: 'select', h: 'pan', t: 'text', s: 'shape', l: 'lasso', p: 'tape', g: 'glue' };
+const TOOL_KEYS: Record<string, ToolId> = { v: 'select', h: 'pan', t: 'text', s: 'shape', l: 'lasso', p: 'tape', g: 'glue', j: 'glitter' };
 
 export const TOOL_HINTS: Record<ToolId, string> = {
   // (section 8 of docs/LAYER_GROUPS.md, with Alt where the first text said Ctrl: amendment G6)
@@ -27,6 +29,7 @@ export const TOOL_HINTS: Record<ToolId, string> = {
   lasso: 'Freehand: draw a loop around — it is cut out of coloured paper along your line.',
   tape: 'Tape: drag from one end of the strip to the other.',
   glue: 'Glue brush: paint glue smears. Brush size and glue type are in the flyout.',
+  glitter: 'Glitter: paint glue, pour glitter on it, then blow the loose glitter off towards the top (press B).',
 };
 
 /** Typing into a text field: no single-key shortcuts. */
@@ -221,6 +224,14 @@ export function installShortcuts(h: ShortcutHooks): () => void {
     if (e.key.toLowerCase() === LEVEL_KEY.toLowerCase() && !e.repeat) {
       e.preventDefault();
       toggleInterfaceLevel();
+      return;
+    }
+    // B: blow the glitter while the glitter tool is the active one (docs/GLITTER.md 1.7). Starting the Blow step is the
+    // person's own action, so the checklist moves to it; the other tools leave B alone.
+    if (e.key.toLowerCase() === 'b' && !e.repeat && s.ui.tool === 'glitter') {
+      e.preventDefault();
+      useToolPrefs.getState().set({ glitterStep: 'blow' });
+      void blowGlitter();
       return;
     }
     const tool = TOOL_KEYS[e.key.toLowerCase()];

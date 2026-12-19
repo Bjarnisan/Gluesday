@@ -5,6 +5,8 @@
  */
 import { create } from 'zustand';
 import type { GlueTypeId, RGB, TapeKind } from '../../model/types';
+import { DEFAULT_GLITTER_INK, GLITTER_AMOUNT_DEFAULT, GLITTER_STREAM_DEFAULT_MM, type GlitterSize, type GlitterStrength } from '../../glitter/model';
+import type { GlitterStep } from '../../glitter/text';
 
 export interface ToolPrefs {
   /** Glue type painted by the glue brush (new glue layers). */
@@ -17,6 +19,18 @@ export interface ToolPrefs {
   focusTextReq: number;
   /** Layer currently being renamed in the layer list (double-click). */
   renamingId: string | null;
+  /** The glitter tool (docs/GLITTER.md 1.7): the last-used values, kept for the session. Defaults: gold, Fine, 2, 10 mm, Normal. */
+  glitterInk: string;
+  glitterSize: GlitterSize;
+  /** Amount, 0.6 to 6. */
+  glitterAmount: number;
+  /** Stream width in mm, 4 to 30. */
+  glitterStreamMm: number;
+  glitterStrength: GlitterStrength;
+  /** The checklist step that is open. The tool never moves it by itself after a step finishes. */
+  glitterStep: GlitterStep;
+  /** One pour or blow runs at a time: what is running now (null = idle). */
+  glitterBusy: 'pour' | 'blow' | null;
   set(patch: Partial<Omit<ToolPrefs, 'set'>>): void;
 }
 
@@ -26,6 +40,13 @@ export const useToolPrefs = create<ToolPrefs>((set) => ({
   tapeColor: null,
   focusTextReq: 0,
   renamingId: null,
+  glitterInk: DEFAULT_GLITTER_INK,
+  glitterSize: 'fine',
+  glitterAmount: GLITTER_AMOUNT_DEFAULT,
+  glitterStreamMm: GLITTER_STREAM_DEFAULT_MM,
+  glitterStrength: 'normal',
+  glitterStep: 'glue',
+  glitterBusy: null,
   set(patch) {
     set(patch);
   },

@@ -9,6 +9,7 @@ import type { GlueLayer, GlueTypeId, Layer } from '../../model/types';
 import { ShapeGlyph } from './shapeIcons';
 import { tapeSwatch } from './swatches';
 import { Icon } from '../kit';
+import { GlitterThumb } from '../../glitter/ui/glitterThumb';
 
 const SIZE = 40;
 
@@ -207,6 +208,7 @@ function ThumbImpl(props: { layer: Layer; dpi: number }) {
     );
   }
   if (l.kind === 'glue') return <GlueThumb layer={l} dpi={props.dpi} />;
+  if (l.kind === 'glitter') return <GlitterThumb layer={l} />;
   return (
     <span className="lp-thumb">
       <PieceThumb layerId={l.id} wide={l.kind === 'text'} aspect={l.transform.aspect} />

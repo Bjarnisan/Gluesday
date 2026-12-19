@@ -10,7 +10,9 @@
 import type { GluePassApi, PassContext, PieceGpu, RenderLayer } from '../render/contracts';
 import { type GLKit, type Mat3, type Program, mat3Apply, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
 import type { BuiltPiece } from '../build/types';
-import type { GlueLayer, GlueTypeId, TapeLayer } from '../model/types';
+import type { GlitterLayer, GlueLayer, GlueTypeId, TapeLayer } from '../model/types';
+import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPass';
+import { GLITTER_SLOTS_FS, GLITTER_SLOTS_VS } from '../glitter/render/shaders';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
 import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
@@ -101,6 +103,8 @@ export function glueProgramList(): [string, string, string, 1 | 2][] {
     ['glue-tent-jfa', COPY_VS, TENT_JFA_FS, 1],
     ['glue-tent-final', COPY_VS, TENT_FINAL_FS, 1],
     ['glue-tent-stiff', COPY_VS, TENT_STIFF_FS, 1],
+    // glitter slice (docs/GLITTER.md 1.2): the one small flake program, compiled with the glue ones
+    [GLITTER_PROGRAM, GLITTER_SLOTS_VS, GLITTER_SLOTS_FS, 2],
   );
   return list;
 }
@@ -145,8 +149,14 @@ interface StrokeEntry extends TexEntry {
   y0: number;
 }
 
-/** GluePassApi plus warmUp (the renderer calls it as an optional member). */
-export type GluePass = GluePassApi & { warmUp(): Promise<void> };
+/**
+ * GluePassApi plus warmUp (the renderer calls it as an optional member) and the glitter draw (the same member as the
+ * optional one in render/contracts.ts GluePassApi once that hunk lands, docs/GLITTER.md 1.10).
+ */
+export type GluePass = GluePassApi & {
+  warmUp(): Promise<void>;
+  drawGlitterLayer?(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer): void;
+};
 
 export function createGluePass(kit: GLKit): GluePass {
   const gl = kit.gl;
@@ -424,6 +434,14 @@ export function createGluePass(kit: GLKit): GluePass {
   function surfacePorosity(ctx: PassContext): number {
     return getPaperType(ctx.project.background.paper.type).inkAbsorption;
   }
+
+  /** Poured glitter (docs/GLITTER.md 1.8): lattice textures and the draw live in glitter/render/glitterPass.ts. */
+  const glitter = createGlitterPass(kit, {
+    restore,
+    setLight,
+    targetPxPerCanvasPx: (ctx) => Math.sqrt(Math.abs(det2(viewToTarget(ctx)))) || 1,
+    program: (name, vs, fs) => timed(`program ${name}`, () => kit.program(name, vs, fs)),
+  });
 
   /** Draw a glue texture (G/B/A) whose texel (0..w, 0..h) maps to canvas by `m`. */
   function drawGlueTex(
@@ -830,7 +848,17 @@ export function createGluePass(kit: GLKit): GluePass {
       }
     },
 
+    drawGlitterLayer(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer) {
+      enter();
+      try {
+        glitter.draw(ctx, layer, rl);
+      } finally {
+        leave(ctx);
+      }
+    },
+
     dispose() {
+      glitter.dispose();
       for (const e of overlays.values()) if (e) gl.deleteTexture(e.tex);
       for (const e of strokes.values()) if (e) gl.deleteTexture(e.tex);
       for (const e of profiles.values()) gl.deleteTexture(e.tex);

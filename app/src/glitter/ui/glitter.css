@@ -1,0 +1,34 @@
+/* The glitter tool: its flyout and its Properties section. Layout only; colours come from the theme variables.
+   No blur anywhere (owner rule); every button is at least 44 px high and every text at least 13 px. */
+
+/* the flyout is a little wider than the others: nine colours in two rows of 44 px chips */
+.tb-flyout.gl-wide { width: 292px; }
+
+.gl-steps .pk-chips { margin: 2px 0 4px; }
+
+.gl-inks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 4px 0 2px; }
+.gl-ink {
+  position: relative; box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0; cursor: pointer;
+  border: 2px solid var(--ui-ink, #2b2119); border-radius: 6px 9px 7px 10px / 9px 6px 10px 7px;
+  background-clip: padding-box; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+.gl-ink::before {
+  /* a few flecks of light on the colour, so a swatch reads as glitter and not as a flat chip */
+  content: ''; position: absolute; inset: 4px; pointer-events: none;
+  background:
+    radial-gradient(circle at 24% 28%, rgba(255, 255, 255, 0.85) 0 1.6px, transparent 1.7px),
+    radial-gradient(circle at 68% 22%, rgba(255, 255, 255, 0.7) 0 1.3px, transparent 1.4px),
+    radial-gradient(circle at 46% 62%, rgba(255, 255, 255, 0.8) 0 1.5px, transparent 1.6px),
+    radial-gradient(circle at 80% 74%, rgba(255, 255, 255, 0.65) 0 1.3px, transparent 1.4px),
+    radial-gradient(circle at 18% 80%, rgba(0, 0, 0, 0.25) 0 1.4px, transparent 1.5px);
+}
+.gl-ink:focus-visible { outline: 3px solid var(--ui-accent, #b3202a); outline-offset: 2px; }
+.gl-ink.is-active { border-color: var(--ui-accent, #b3202a); box-shadow: 0 0 0 2px var(--ui-paper, #fffdf6), 0 0 0 4px var(--ui-accent, #b3202a); }
+.gl-ink-name { margin: 5px 0 2px; font-size: 14px; line-height: 1.2; color: var(--ui-ink-soft, #6b5a48); }
+
+.gl-action { width: 100%; justify-content: center; margin: 6px 0 2px; font-size: 17px !important; }
+
+/* Properties */
+.gl-props-counts { margin: 4px 0 6px; padding: 0; list-style: none; font-size: 14px; line-height: 1.35; color: var(--ui-ink-soft, #6b5a48); }
+.gl-props-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 2px; }
+.gl-props-actions .pk-btn { flex: 1 1 auto; justify-content: center; min-height: 44px; font-size: 15px; }

@@ -150,7 +150,7 @@ export interface Transform {
   flipX: boolean;
 }
 
-export type LayerKind = 'image' | 'text' | 'shape' | 'tape' | 'glue';
+export type LayerKind = 'image' | 'text' | 'shape' | 'tape' | 'glue' | 'glitter';
 
 export interface LayerBase {
   id: ID;
@@ -270,7 +270,42 @@ export interface GlueLayer extends LayerBase {
   strokes: GlueStroke[];
 }
 
-export type Layer = ImageLayer | TextLayer | ShapeLayer | TapeLayer | GlueLayer;
+/** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */
+export type GlitterAction =
+  | {
+      k: 'pour';
+      seed: number;
+      ink: string;
+      size: 'fine' | 'medium' | 'chunky';
+      amount: number;
+      streamMm: number;
+      /** Card mm; null = over all the glue. */
+      path: [number, number][] | null;
+      skill: number;
+    }
+  | { k: 'blow'; seed: number; strength: 'gentle' | 'normal' | 'hard'; dirDeg: 0; skill: number };
+
+/**
+ * Poured and blown glitter (the glitter tool). Its flakes live in one binary deposit asset (kind 'glitter'), in absolute
+ * card millimetres from the card's top-left; `transform` is the identity and ignored by the render, and the layer has no
+ * handles (it is picked in the Layers panel only). See docs/GLITTER.md section 1.3. `normalizeGlitterLayer` (glitter/model.ts)
+ * is the clamping seam; `v` is its version.
+ */
+export interface GlitterLayer extends LayerBase {
+  kind: 'glitter';
+  v: 1;
+  /** 'gd' + 16 hex of the deposit's content hash (asset 'assets/<id>.glitter'); null = nothing poured yet. */
+  depositId: ID | null;
+  /** The recipe, at most 200 actions. */
+  actions: GlitterAction[];
+  /** Ink ids in lattice order, at most 8. */
+  inks: string[];
+  /** The counter that keys the RNG of the next action. */
+  seq: number;
+  stats: { held: number; stray: number; seam: number; offCard: number };
+}
+
+export type Layer = ImageLayer | TextLayer | ShapeLayer | TapeLayer | GlueLayer | GlitterLayer;
 
 // ---------------------------------------------------------------------------
 // Project
@@ -690,7 +725,8 @@ export interface CaptureProjectView {
   lighting: { rig?: RigWhite };
 }
 
-export type AssetKind = 'source' | 'mask' | 'generated' | 'reference' | 'texture' | 'thumbnail';
+/** 'glitter' = a glitter layer's deposit (binary, not a picture: the picture lists must skip it). */
+export type AssetKind = 'source' | 'mask' | 'generated' | 'reference' | 'texture' | 'thumbnail' | 'glitter';
 
 export interface AssetMeta {
   id: ID;

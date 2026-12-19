@@ -40,7 +40,8 @@ export function cloneLayer(p: Project, l: Layer, offsetMm = 4): Layer {
   if (c.look.cut?.seed !== undefined) c.look = { ...c.look, cut: { ...c.look.cut, seed: randomSeed() } };
   c.name = /copy( \d+)?$/.test(l.name) ? l.name : `${l.name} copy`;
   // (for glue layers the transform is an origin offset, so this moves the strokes too)
-  const d = mmToPx(offsetMm, p.canvas.dpi);
+  // (a glitter layer keeps the identity transform: its deposit is in absolute card mm; the copy shares the immutable deposit)
+  const d = c.kind === 'glitter' ? 0 : mmToPx(offsetMm, p.canvas.dpi);
   c.transform = { ...c.transform, x: c.transform.x + d, y: c.transform.y + d };
   c.locked = false; // own flag: a copy starts unlocked
   return c;
@@ -148,7 +149,8 @@ export function nudgeSelection(dx: number, dy: number): void {
     const l = layerById(project, id);
     return l !== undefined && gi.locked(l);
   });
-  const ids = selection.filter((id) => !stayed.includes(id));
+  // (a glitter layer is never nudged: its deposit is in absolute card mm)
+  const ids = selection.filter((id) => !stayed.includes(id) && layerById(project, id)?.kind !== 'glitter');
   if (!gi.empty && stayed.length) {
     // the same words as a drag: a locked group does not move at all (“Snowman” is locked — unlock it to move it), else how many stayed
     const plan = transformPlan(project, selection);
@@ -282,4 +284,5 @@ export const KIND_LABEL: Record<Layer['kind'], string> = {
   shape: 'Paper shape',
   tape: 'Tape',
   glue: 'Glue smear',
+  glitter: 'Glitter',
 };

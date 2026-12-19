@@ -47,6 +47,7 @@ const KIND_WORDS: readonly { kind: Layer['kind']; one: string; many: string }[] 
   { kind: 'shape', one: 'paper shape', many: 'paper shapes' },
   { kind: 'tape', one: 'tape', many: 'tape' },
   { kind: 'glue', one: 'glue smear', many: 'glue smears' },
+  { kind: 'glitter', one: 'glitter', many: 'glitter' },
 ];
 
 /** `2 photo cut-outs, 1 lettering, 1 tape` */

@@ -21,6 +21,9 @@ import { labelName, lockedStayedMessage } from '../../state/groupOps';
 // The pick: units and who is in it
 // ---------------------------------------------------------------------------
 
+/** A glitter layer is never moved, turned, scaled, stretched or flipped with a pick (known limit, docs/GLITTER.md Q9). */
+export const isTransformable = (l: Pick<Layer, 'kind'>): boolean => l.kind !== 'glitter';
+
 /** The picked pieces, in z order (a stale id is ignored). */
 export function pickedLayers(p: Pick<Project, 'layers'>, selection: readonly ID[]): Layer[] {
   const want = new Set(selection);
@@ -68,7 +71,8 @@ export interface TransformPlan {
  */
 export function transformPlan(p: Project, selection: readonly ID[]): TransformPlan {
   const gi = groupIndex(p);
-  const picked = pickedLayers(p, selection);
+  // a glitter layer has no frame and its deposit is in absolute card mm: every move, turn, scale and stretch skips it (it does not count as stayed)
+  const picked = pickedLayers(p, selection).filter(isTransformable);
   const ids = picked.filter((l) => !gi.locked(l)).map((l) => l.id);
   const stayed = picked.length - ids.length;
   if (ids.length) return { ids, stayed, message: stayed ? lockedStayedMessage(stayed) : null, refusal: null };
@@ -90,7 +94,7 @@ export function transformPlan(p: Project, selection: readonly ID[]): TransformPl
  */
 export function frameMemberIds(p: Project, selection: readonly ID[]): ID[] {
   const gi = groupIndex(p);
-  const seen = pickedLayers(p, selection).filter((l) => gi.visible(l));
+  const seen = pickedLayers(p, selection).filter((l) => isTransformable(l) && gi.visible(l));
   const free = seen.filter((l) => !gi.locked(l));
   return (free.length ? free : seen).map((l) => l.id);
 }
@@ -101,7 +105,7 @@ export function frameMemberIds(p: Project, selection: readonly ID[]): ID[] {
  */
 export function handlesLocked(p: Project, selection: readonly ID[]): boolean {
   const gi = groupIndex(p);
-  const picked = pickedLayers(p, selection);
+  const picked = pickedLayers(p, selection).filter(isTransformable);
   if (!picked.length) return false;
   if (pickedHasGroup(p, selection)) return picked.every((l) => gi.locked(l));
   return picked.some((l) => gi.locked(l));

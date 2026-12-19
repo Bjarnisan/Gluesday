@@ -82,6 +82,7 @@ function builtBox(built: BuiltLayer): Box | null {
 export function layerLocal(p: Project, l: Layer): { box: Box; m: Mat3 } | null {
   if (l.kind === 'tape') return tapeLocal(p, l);
   if (l.kind === 'glue') return glueLocal(p, l);
+  if (l.kind === 'glitter') return null; // no handles, outline or box: picked from the Layers panel only
   const built = engine.builder.latest(l.id);
   if (!built || !built.pieces.length) return null;
   const box = builtBox(built);

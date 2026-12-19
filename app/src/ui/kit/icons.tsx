@@ -78,7 +78,9 @@ export type IconName =
   // layer groups (Layers tree)
   | 'group'
   | 'ungroup'
-  | 'caret';
+  | 'caret'
+  // glitter tool and layer (a jar of flakes; the AI sparkle stays 'sparkle')
+  | 'glitter';
 
 /** Paper colours (resolved through CSS variables --ic-<name>). */
 type C = 'red' | 'green' | 'gold' | 'paper' | 'white' | 'ink' | 'metal' | 'blue' | 'brown' | 'orange' | 'pink' | 'tape' | 'sky' | 'skin' | 'dark';
@@ -554,6 +556,15 @@ function build(): Record<IconName, Part[]> {
     caret: [
       { d: poly([[7.2, 4.2], [18.6, 12], [7.2, 19.8]], 0.1), c: 'dark' },
       { d: poly([[7.2, 4.2], [11.6, 7.2], [7.2, 9.6]], 0.04), c: 'white', o: 0.5, noEdge: true },
+    ],
+    // glitter (added last, same reason): a jar with a red lid, a bed of gold flakes in it and a few flakes falling
+    glitter: [
+      { d: poly([[4.4, 10.6], [15.6, 10.6], [16.4, 21.4], [3.6, 21.4]], 0.08), c: 'sky', o: 0.9 },
+      { d: poly([[4, 21.4], [3.8, 17.2], [7.2, 15.8], [10, 17], [13.2, 15.4], [16.2, 17.2], [16.4, 21.4]], 0.1), c: 'gold' },
+      { d: poly([[3.8, 6.6], [16.2, 6.6], [16.2, 10.6], [3.8, 10.6]], 0.06), c: 'red' },
+      { d: star(19.2, 4.6, 3, 0.8, 4, -90, 0.05), c: 'gold' },
+      { d: star(20, 13.4, 2.4, 0.7, 4, -90, 0.05), c: 'gold' },
+      { d: star(10, 2.8, 1.8, 0.5, 4, -90, 0.04), c: 'gold' },
     ],
   };
 }

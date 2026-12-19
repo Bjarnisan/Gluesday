@@ -1,8 +1,8 @@
 /**
  * Left tool strip + option flyouts (shape kind, tape kind, glue type & brush size...).
- * Keys: V H T S L P G (handled in ui/viewport/shortcuts.ts). OWNER: panels/viewport agent.
+ * Keys: V H T S L P G J (handled in ui/viewport/shortcuts.ts). OWNER: panels/viewport agent.
  */
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore, type ToolId } from '../../state/store';
 import { Button, ChoiceChips, ColorSwatch, IconButton, PaperSheet, Panel, Slider, CHRISTMAS_SWATCHES, type IconName } from '../kit';
 import { useUiTheme } from '../theme/useUiTheme';
@@ -16,6 +16,8 @@ import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { paperColorCycle } from './layerOps';
 import { setTool, TOOL_HINTS } from '../viewport/shortcuts';
+import { GlitterFlyout } from '../../glitter/ui/GlitterFlyout';
+import { GLITTER_TEXT } from '../../glitter/text';
 import { mm } from './format';
 import './panels.css';
 
@@ -27,6 +29,7 @@ const TOOLS: { id: ToolId; icon: IconName; label: string; key: string }[] = [
   { id: 'lasso', icon: 'scissors', label: 'Freehand cut', key: 'L' },
   { id: 'tape', icon: 'tape', label: 'Tape', key: 'P' },
   { id: 'glue', icon: 'glue', label: 'Glue smear brush', key: 'G' },
+  { id: 'glitter', icon: 'glitter', label: 'Glitter: glue, pour, blow', key: 'J' },
 ];
 
 /**
@@ -142,13 +145,65 @@ function TextFlyout() {
   return <p className="tb-hint">Click on the card to place cut-out letters, then type in the Lettering box on the right (it gets the focus). Double-click lettering to edit it again.</p>;
 }
 
-const FLYOUTS: Partial<Record<ToolId, { title: string; body: () => ReactNode }>> = {
+const FLYOUTS: Partial<Record<ToolId, { title: string; body: () => ReactNode; className?: string; reservePx?: number }>> = {
   shape: { title: 'Paper shape', body: () => <ShapeFlyout /> },
   lasso: { title: 'Freehand cut', body: () => <LassoFlyout /> },
   tape: { title: 'Tape', body: () => <TapeFlyout /> },
   glue: { title: 'Glue brush', body: () => <GlueFlyout /> },
   text: { title: 'Letters', body: () => <TextFlyout /> },
+  glitter: { title: GLITTER_TEXT.title, body: () => <GlitterFlyout />, className: 'gl-wide', reservePx: 560 },
 };
+
+/** The menu bar above the tool strip and the status bar below it: a flyout stays between them (px). */
+const FLYOUT_TOP_PX = 56;
+const FLYOUT_BOTTOM_PX = 48;
+
+/**
+ * Where a flyout sits: at the top of its tool, moved up when it would run past the bottom of the window (the last tools are low
+ * on the strip and the glitter flyout is tall), and given a scroll when it is taller than the room there is. Runs after every
+ * render, and when the flyout changes size (a step, the Simple / All switch) or the window does.
+ */
+function useFlyoutFit(ref: React.RefObject<HTMLDivElement | null>, reservePx: number): void {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.top = '';
+      el.style.maxHeight = '';
+      el.style.overflowY = '';
+      const r = el.getBoundingClientRect();
+      const limit = window.innerHeight - FLYOUT_BOTTOM_PX;
+      // (a flyout with a reserve keeps its place from step to step: the room of its tallest state is kept, so nothing jumps)
+      const over = r.top + Math.max(r.height, reservePx) - limit;
+      if (over <= 0) return;
+      const shift = Math.min(over, Math.max(0, r.top - FLYOUT_TOP_PX));
+      el.style.top = `${-6 - shift}px`;
+      const room = limit - FLYOUT_TOP_PX;
+      if (r.height > room) {
+        el.style.maxHeight = `${Math.max(120, room)}px`;
+        el.style.overflowY = 'auto';
+      }
+    };
+    fit();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(el);
+    window.addEventListener('resize', fit);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+  });
+}
+
+function Flyout(props: { className?: string; reservePx?: number; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useFlyoutFit(ref, props.reservePx ?? 0);
+  return (
+    <div ref={ref} className={`tb-flyout ${props.className ?? ''}`.trim()} onPointerDown={(e) => e.stopPropagation()}>
+      {props.children}
+    </div>
+  );
+}
 
 export function Toolbar() {
   const tool = useStore((s) => s.ui.tool);
@@ -177,11 +232,11 @@ export function Toolbar() {
             {t.key[0]}
           </span>
           {tool === t.id && fly && hidden !== t.id && (
-            <div className="tb-flyout" onPointerDown={(e) => e.stopPropagation()}>
+            <Flyout className={fly.className} reservePx={fly.reservePx}>
               <Panel title={fly.title} tone="note" actions={<IconButton icon="close" size="sm" label="Hide options (click the tool again to show)" onClick={() => setHidden(t.id)} />}>
                 {fly.body()}
               </Panel>
-            </div>
+            </Flyout>
           )}
         </div>
       ))}

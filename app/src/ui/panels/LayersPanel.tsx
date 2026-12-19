@@ -40,7 +40,7 @@ import './layersTree.css';
 
 const openCardStyle = () => useStore.getState().setUi({ rightTab: 'style' });
 
-const KIND_ICON: Record<Layer['kind'], IconName> = { image: 'image', text: 'text', shape: 'shape', tape: 'tape', glue: 'glue' };
+const KIND_ICON: Record<Layer['kind'], IconName> = { image: 'image', text: 'text', shape: 'shape', tape: 'tape', glue: 'glue', glitter: 'glitter' };
 
 /** What a row shows of a layer: everything but its position (tape thumbs show their angle, stretched pieces their stretch). */
 function sameForRow(a: Layer, b: Layer): boolean {
@@ -166,8 +166,8 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
           if (commit && value.trim() && value !== l.name) editLayers([l.id], (d) => void (d.name = value.trim()), 'Rename');
         }}
       />
-      {l.kind === 'tape' || l.kind === 'glue' ? (
-        // tape and glue lie flat on whatever is below: no height
+      {l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' ? (
+        // tape, glue and glitter lie flat on whatever is below: no height
         <span className="lp-height" aria-hidden />
       ) : (
         <span className="lp-height" onClick={(e) => e.stopPropagation()} title="Height above the card (mm): higher = longer shadow">
