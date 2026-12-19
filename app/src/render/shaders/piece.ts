@@ -76,8 +76,6 @@ vec2 cardNormal(vec2 t, vec2 sizePx) {
  * of the hair field, so that with Edge fibres 0 the output is bit-identical to the baseline of before the hair field existed.
  */
 const pieceFs = (legacyTorn: boolean): string => /* glsl */ `${HEADER}
-in vec2 v_tex;
-in vec2 v_canvas;
 layout(location=0) out vec4 o_color;
 
 uniform vec2 u_texSize;
@@ -87,6 +85,13 @@ uniform vec4 u_pieceRotV;     // texel-space direction -> canvas direction (colu
 uniform float u_pxPerMm;      // canvas px per mm
 uniform float u_scale;        // target px per canvas px
 uniform vec2 u_seedOff;       // mm
+// the texel and canvas position of this fragment come from gl_FragCoord with ONE affine map (Renderer.setFragMap), not from the quad's
+// interpolated varyings: the interpolation of a big quad's corners carries a rounding error that depends on the clip transform, so a view
+// frame and an export tile (same pixel grid) read the fields texture at positions a few 1e-4 texel apart, and the bilinear filter's
+// 8-bit weights then flip: an edge a few 1e-2 px off. Here the position is a function of the global pixel only.
+uniform mat3 u_fragToTex;
+uniform vec2 u_tileOrg;     // the tile's first pixel in the global pixel grid (target px)
+uniform vec2 u_fragScale;   // target px per canvas px (x, y)
 uniform float u_baseH;        // mm: height of the paper's underside
 uniform float u_liftMm;
 uniform float u_opacity;
@@ -142,6 +147,9 @@ vec4 albedoAt(vec2 t, float pixTex, float blurLod) {
 }
 
 void main() {
+  vec2 fragG = gl_FragCoord.xy + u_tileOrg;
+  vec2 v_tex = (u_fragToTex * vec3(fragG, 1.0)).xy;
+  vec2 v_canvas = fragG / u_fragScale;
   float mmPerTex = u_pieceScale / u_pxPerMm;
   float pixMm = 1.0 / (u_scale * u_pxPerMm);
   float pixTex = 1.0 / (u_scale * u_pieceScale);

@@ -21,6 +21,7 @@ import { getPaperSurface, getPaperType } from '../model/papers';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { TRANSMIT_MIN_T, ambientColor, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
 import { HEIGHT_FS, PIECE_FS, PIECE_FS_LEGACY_TORN, PIECE_VS, legacyTornRequested } from './shaders/piece';
+import { fragMap } from './fragMap';
 import { EF_REACH_MAX_MM, edgeFibresOn, edgeFibresStrength, packEdgeFibreUniforms, resolveEdgeFibres, type EdgeFibreParams } from './edgeFibres';
 import { bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
@@ -1658,6 +1659,7 @@ export class Renderer {
       // the quad grows by the hairs' reach
       const cardFib = this.edgeFibreParams(project, cardPaper, edge, CARD_EDGE_SKILL, onSurface);
       this.setEdgeFibres(cp, cardFib, Math.floor(hash01(project.id, 'ef') * 4093));
+      this.setFragMap(cp, mat3Translate(0, 0), reg);
       if (cardFib.reachMm > 0) {
         const rq = cardFib.reachMm * pxPerMm + 2;
         cp.f('u_quadMin', -rq, -rq).f('u_quadMax', W + rq, H + rq);
@@ -1978,6 +1980,16 @@ export class Renderer {
     return resolveEdgeFibres(tool, paper.id, bladeSharpnessFor(ladderSkill), edgeFibresOn(k) ? k : 0);
   }
   /** Uploads a resolved hair field to the piece program (every term is 0 when the strength is 0: the shader skips the lot). */
+  /**
+   * The piece program's position inputs (shaders/piece.ts u_fragToTex): texel = Minv * (global pixel / scale), in doubles here, so the
+   * shader's value depends on the global pixel only (not on the quad's clipped, interpolated corners, which differ between a view
+   * frame and an export tile and moved the bilinear filter's 8-bit weights: the Edge fibres view-vs-export gap, 19 Dec).
+   */
+  private setFragMap(p: Program, m: Mat3, reg: Region): void {
+    const g = fragMap(m, reg);
+    p.mat3('u_fragToTex', g.toTex).f('u_tileOrg', ...g.org).f('u_fragScale', ...g.scale);
+  }
+
   private setEdgeFibres(p: Program, q: EdgeFibreParams, seed: number): void {
     const u = packEdgeFibreUniforms(q);
     p.f('u_efS', ...(u.cs as [number, number, number, number]))
@@ -2200,6 +2212,7 @@ export class Renderer {
       .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
     this.setLight(prog, light, cam);
     this.setEdgeFibres(prog, fib, Math.floor(hash01(piece.seed, piece.key, 'ef') * 4093));
+    this.setFragMap(prog, m, reg);
     // all pieces of a layer are cut from one sheet: they share its grain (machine direction, along or
     // across the piece texture), with a tiny per-piece wobble. pmm lives in the piece's texel space,
     // so the grain turns with the layer (the paper is cut first, then rotated when glued)
