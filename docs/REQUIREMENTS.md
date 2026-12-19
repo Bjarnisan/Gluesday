@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 18 Dec 2026. Totals: 1169 requirements, 190 user and 979 deduced.
+Snapshot: 18 Dec 2026. Totals: 1172 requirements, 192 user and 980 deduced.
 
 ### Status words
 
@@ -49,14 +49,14 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | PAP | 20 | 13 | 0 | 4 | 17 | 0 | 0 | 1 | 55 | 7 | 48 |
 | GLU | 8 | 16 | 0 | 92 | 5 | 0 | 0 | 0 | 121 | 21 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 75 | 33 | 0 | 17 | 21 | 0 | 1 | 3 | 150 | 29 | 121 |
+| RND | 75 | 33 | 0 | 17 | 24 | 0 | 1 | 3 | 153 | 31 | 122 |
 | TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
-| DOC | 47 | 38 | 0 | 155 | 2 | 0 | 0 | 1 | 243 | 29 | 214 |
+| DOC | 50 | 42 | 0 | 148 | 2 | 0 | 0 | 1 | 243 | 29 | 214 |
 | UI | 21 | 10 | 3 | 53 | 0 | 0 | 8 | 7 | 102 | 19 | 83 |
 | REF | 35 | 1 | 0 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
-| NFR | 53 | 12 | 0 | 44 | 3 | 1 | 30 | 4 | 147 | 16 | 131 |
-| **Total** | **333** | **183** | **3** | **486** | **82** | **2** | **49** | **31** | **1169** | **190** | **979** |
+| NFR | 54 | 12 | 0 | 43 | 3 | 1 | 30 | 4 | 147 | 16 | 131 |
+| **Total** | **337** | **187** | **3** | **478** | **85** | **2** | **49** | **31** | **1172** | **192** | **980** |
 
 ### Gaps (Not started)
 
@@ -3650,7 +3650,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 
 ## Rendering (RND)
 
-Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 150 requirements (75 met, 33 partly met, 17 designed, 21 planned, 1 standing rule, 3 superseded).
+Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 153 requirements (75 met, 33 partly met, 17 designed, 24 planned, 1 standing rule, 3 superseded).
 
 **RND-001 · Hand-crafted look through shaders** — *Partly met* (owner: build order) · user
 
@@ -4758,6 +4758,27 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: Headless: a 3:2 picture on a 5x7 card, zoom and move change the crop; the export matches the view; undo restores. Needs a few lines in the renderer (the zoom job owns that file).
 - Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
 
+**RND-151 · A slight ambient-occlusion shadow where a piece lies on top of another piece** — *Planned* (owner: edge occlusion job) · user
+
+- Around every cut-out that lies on top of another cut-out (or the card) there is a slight, soft darkening on the lower sheet, hugging the upper piece's edge, as in real stacked paper; it makes the transition between layers read as a physical step. It applies to every piece-on-piece transition, not only the first.
+- Source: U067 (19 Dec): "I think you should add Ambient Occlusion for the transitions. it would basically be a slight shadow around all cutouts that are on top of another cutout and depends a bit on thickness and stuff. I think that will help with realism since the edge around the pieces isn't quite realistic".
+- Check: Headless render of a piece on a piece on the card in all looks: a measured darkening band on the lower sheet along the upper edge, none on the lit-away side beyond the design's one-sided rule, none where nothing is underneath; looked at against REAL photos of stacked paper.
+- Evidence: Not designed yet; the existing contact shadow and AO in `app/src/render/shaders/shadow.ts` is the starting point (RND-065, RND-066, GLU-065 overlap).
+
+**RND-152 · The occlusion depends on the step height: paper thickness, elevation and what is underneath** — *Planned* (owner: edge occlusion job) · user
+
+- The width and darkness of the occlusion follow the physical step between the upper piece's top and the surface beneath it: the paper's thickness, foam or lift, glue film, and the height of the receiving piece; a thin sheet on card gives a thin faint line, a thick board or a foam-raised piece a wider, darker one; stacked pieces add up per step.
+- Source: U067 (19 Dec): "depends a bit on thickness and stuff".
+- Check: Pure-function tests of width and strength against step height; a render of thin paper, card and foam on the same background shows monotonic growth.
+- Evidence: Not designed yet.
+
+**RND-153 · The occlusion looks right untouched and can be adjusted or turned off** — *Planned* (owner: edge occlusion job) · deduced
+
+- The default strength looks good on every paper and look without a setting (no blur, no halo, no dark outline); a plain setting in the render controls scales it or turns it off; the skill of the maker does not change it; export and viewport agree.
+- Source: Deduced from U067 (19 Dec) and the standing rule that defaults look good untouched.
+- Check: Headless: default off versus on at several zooms; viewport equals export crop; no change to cards without overlapping pieces.
+- Evidence: Not designed yet.
+
 ## Lettering (TXT)
 
 Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 15 requirements (11 met, 3 partly met, 1 superseded).
@@ -4993,7 +5014,7 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 
 ## Document and editing (DOC)
 
-Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 243 requirements (47 met, 38 partly met, 155 designed, 2 planned, 1 superseded).
+Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 243 requirements (50 met, 42 partly met, 148 designed, 2 planned, 1 superseded).
 
 **DOC-001 · Layers** — *Met* · user
 
@@ -6633,33 +6654,33 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: GRP-03, GRP-09: depth-3 engine reads, hide then show restores flags, ungroup of a hidden or locked group.
 - Evidence: Built and tested on 18 Dec (commits 37aa548 and d594393): `app/src/model/groups.ts`, `groupsHeal.ts`, `groupsOps.ts` with 153 group tests including an invariant fuzz of 3000 runs of 40 steps at depth 1 and 3. Effective hidden and locked flags come from `groupIndex` and are honoured by the engine (`groupsEngine.test.ts`: hidden and locked groups, `includeLocked`). Missing: the eye and lock controls on group rows, the baking on ungroup in the interface (the model operation is tested).
 
-**DOC-219 · Moving, turning, scaling and flipping a group** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-219 · Moving, turning, scaling and flipping a group** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - These write each member's own transform exactly as a multi-selection does today, around the centre of the group's box; one drag is one undo step; a scale past +-13 % of the cut size re-cuts each piece once on release inside the same step. Flip group mirrors positions and flips pieces; tape and glue mirror exactly. Glue smears follow by position only, as in any multi-selection.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-14, GRP-15: baked results equal the multi-selection, flip twice is identity, D5 gate.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built on 19 Dec (lane G3): dragging, the brass pin (turn), the corner chips (scale) and the side chips write each moved piece's own transform with the multi-pick recipes in `app/src/ui/viewport/groupCanvas.ts` (`moveTo`, `scaleTo`, `rotateTo`, `scaleBoundsFor`, `clampScale`: one scale factor, clamped once against the most restrictive piece); the gestures keep the labels Move, Rotate, Scale and Stretch and are one undo step each. Turn left 15, Turn right 15 and Flip are `state/groupTurn.ts` and `flipPicked`, pivoting on the same box the canvas draws (`pickedBoxCentre` uses `frameMemberIds`). `groupCanvas.test.ts` (43 tests, incl. 60-seed property tests: locked pieces byte-identical after move, scale and turn; turn then back and scale then 1/f return to the start within 1e-6; the clamped factor reaches every piece equally). Headless on 19 Dec (lane H, `app/tests/ui/groupsCanvas.mjs` C3, C4, C5, C6): real drags of the card, the brass pin, a corner chip and a side chip move, turn, scale and stretch both pieces of the demo group by the same amount in one undo step labelled Move, Rotate, Scale, Stretch (undo and redo restore exactly), arrow nudges move the group (Nudge), Flip group twice returns tree, tape and glue within half a pixel, glue and tape move as one cluster, a click on the pin or a chip without a drag makes no step. Missing: the re-cut on release inside the same step (GRP-15, D5: the store has no commit hook for it yet).
 
-**DOC-220 · Picking groups on the card** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-220 · Picking groups on the card** — *Met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - A click picks a grouped piece's group; a click without drag on a piece of the picked group picks that piece; double-click picks the piece itself and runs its usual action; Alt+click (Option on a Mac) picks just the piece; Shift+click adds or removes a whole group; a marquee picks whole groups (Alt held: pieces); Alt-drag copies a group. Pieces hidden by a group are not drawn or hit, and pieces locked by a group are not hit. A click on empty card inside a group's box deselects.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-29: canvas input matrix.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built on 19 Dec (lane G3) in `Viewport.tsx` on the model rule `unitFor` (`down` applied at pointer-down, `up` at pointer-up when the pointer never moved): click picks the group, a second click without a drag narrows to the piece, Alt+click picks just the piece, Shift adds or removes a whole group, Ctrl toggles, double-click picks the piece and keeps its usual action, a click on empty card (also inside a group's box) deselects, right-click picks the unit under the pointer; the marquee uses `marqueePick` (whole groups, Alt: pieces); Alt-drag copies at the first 3 px of drag (an Alt+click without a drag is a plain pick); hit tests and Select all go through `groupIndex` (`geometry.ts`, `actions.ts`). The status line says `Group “X” — click a piece again to pick it, Alt+click picks just the piece`. The select-tool hint, the About key list, the Edit menu (Group, Ungroup, Put in a group, Take out of, Select group members) and the status bar (`Snowman (group of 4) picked`) carry the words. Tests: `groupCanvas.test.ts` (marquee, hover, narrowing, property tests), `groupMenu.test.tsx` (22), `groupReads.test.ts` (the direct-read scan with an empty pending list). Headless on 19 Dec (lane H, `groupsCanvas.mjs` C1, C1B, C2, C9; real mouse): click picks the group, a second click narrows, a third keeps the piece, Alt+click (also on a piece of the picked group, no copy), Shift add and remove at pointer-up, Shift+drag moves, Ctrl and Ctrl+Shift toggles, a click on empty card inside the box deselects, a drag from there is a marquee, double-click picks the piece, marquee over part of a group (Alt: the piece; Shift keeps the pick), a hidden member is not touched by a marquee or a click, a locked group is not answered by the card, status bar words, Ctrl+D, Alt-drag copy (one step Copy by dragging), copy and paste.
 
-**DOC-221 · A picked group looks like one thing** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-221 · A picked group looks like one thing** — *Met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - A picked group shows one box with the usual corner chips and brass pin, faint dashed outlines on its pieces and a 13 px paper tag with its name and piece count; a locked group shows no chips and a note. Hovering a grouped piece outlines the whole group.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-30: Overlay markup and headless screenshot.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built on 19 Dec (lane G3): `Overlay.tsx` draws ONE box over the unlocked visible members (`frameMemberIds`), the usual corner chips and brass pin, faint dashed member outlines (`.vp-sel.is-member`, `viewport.css`), a 13 px paper tag `Snowman · 4 pieces` (` · locked`, ` · some pieces are locked`) only for a pick of exactly one group, and the whole group outlined on hover (`hoverIdsFor`); a locked group shows no chips and the usual note; hit boxes adapt to small pieces (11 to 22 px corners). `groupCanvas.test.ts` covers the tag words, outlines and the frame rule. Headless on 19 Dec (lane H, `groupsCanvas.mjs` C7 and C11): one box, two member outlines, one tag with the exact words, no tag while dragging, a mixed pick draws one box and no tag, a locked group draws no chips and the tag says locked, hover outlines the whole group; in six looks x 1440x900 and 1024x700 x Simple and All the box, tag and chips lie inside the view, the tag covers no chip or pin and reads at contrast 4.5 or more; screenshots in kraft, midnight and newsprint were looked at. Fixed there: the tag lay over the corner chip and, in a narrow box, over the pin (now 14 px in, under the box when the pin is in the way) and its slip is cut to the measured words.
 
-**DOC-222 · A locked piece stays behind when its group moves** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-222 · A locked piece stays behind when its group moves** — *Met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - Moving, nudging, turning, scaling or flipping a picked group moves its unlocked pieces and leaves locked ones where they are, with a status line ("2 locked pieces stayed"), as a plain multi-pick does today; a locked group is not moved at all. Deleting a picked group removes its unlocked pieces and leaves the locked ones in the group, and says so.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-16, GRP-31 (as amended by G3).
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built on 19 Dec (lane G3): `transformPlan` in `groupCanvas.ts` decides what a drag, turn, scale or stretch acts on: every effectively unlocked picked piece (hidden ones ride along), locked ones stay and the status line says `2 locked pieces stayed`; a locked group is refused with `“Sleigh” is locked — unlock it to move it`. Delete, Turn, Flip and nudge use the same rule in `state/groupOps.ts` and `groupTurn.ts` (G2). Tested in `groupCanvas.test.ts` (plan cases and a 60-seed property test: locked pieces are identical after move, scale and turn). Headless on 19 Dec (lane H, `groupsCanvas.mjs` C5): a locked member stays behind a drag, a turn and a nudge with the line `1 locked piece stayed` and one step with the plain label; a locked group does not move (arrow key: `
 
 **DOC-223 · The Layers list is a tree** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -6687,7 +6708,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Caret, eye, lock, Group them, Ungroup and the canvas chips have hit boxes of at least 44 x 44; all new text is at least 13 px; every colour is a theme token, so all six themes work; the name column never overflows.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-25: measured headless in six themes at two sizes.
-- Evidence: The Layers tree part is built and measured on 18 Dec (commit 7c15595): caret (24 px glyph, hit box 44 x 48 leaning left), eye and lock (26 px glyph, 44 x 48) pass a real `elementFromPoint` hit test at all corners in six looks at 1440x900 and 1024x700, Simple and All; the tree's CSS (`layersTree.css`) has no blur, shadows with a blur of 0 only, colours only as theme tokens, text at 13 px or more, all checked by `layersTreeCss.test.ts`; every new control id is in `groupLevels.ts` (`groupLevels.test.ts`). Missing: Group them, Ungroup and the canvas chips (lanes C and G3).
+- Evidence: The Layers tree part is built and measured on 18 Dec (commit 7c15595): caret (24 px glyph, hit box 44 x 48 leaning left), eye and lock (26 px glyph, 44 x 48) pass a real `elementFromPoint` hit test at all corners in six looks at 1440x900 and 1024x700, Simple and All; the tree's CSS (`layersTree.css`) has no blur, shadows with a blur of 0 only, colours only as theme tokens, text at 13 px or more, all checked by `layersTreeCss.test.ts`; every new control id is in `groupLevels.ts` (`groupLevels.test.ts`). Group them and Ungroup are 44 px or more high (`groups.mjs` S1). The group rows of the Edit and right-click menus (Group, Ungroup, Put in a group and its list, Take out of, Select group members, Pick just this piece, Pick the whole group, Flip group) are 44 px high (`MenuItem.tall`; `groupsCanvas.mjs` C8, C11: measured in six looks at both sizes, Simple and All, no label clipped, both menus inside the window); the other menu rows stay about 31 px, because 44 px for every row would make the right-click menu of a piece about 700 px high and the sheet cannot scroll. The canvas chips keep 44 px hit boxes where the box has room and 22 px on a small piece (a small piece must stay grabbable).
 
 **DOC-227 · Properties of a group** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -6731,12 +6752,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: GRP-12.
 - Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Built on 18 Dec (commit 7c15595): `app/src/state/groupOps.ts` (every operation is one `updateProject` call, a refusal or no-op makes none, 53 tests incl. a random walk of 120 seeds x 24 steps over 14 operation kinds with the group invariants checked after every step), `groupUi.ts`, `groupTurn.ts`: exact undo labels per operation and one undo step per action, tested with undo and redo returning the same project objects; Headless Edge `app/tests/ui/groups.mjs` (320 checks, real clicks, keys and a real mouse drag, Simple and All, six looks at 1440x900 and 1024x700). Missing: the saved-history check (GRP-11).
 
-**DOC-233 · Export honours group visibility only** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-233 · Export honours group visibility only** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - A hidden group's pieces are not exported; grouping changes nothing else in an export. Export, thumbnails and the harness read the same effective visibility inside Engine.renderInput.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-09: exportPng compared with the same pieces hidden individually.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: The engine's reads of effective visibility are built and tested on 18 Dec (`groupsEngine.test.ts`). Lane G3 (19 Dec) closes the other side: `app/src/model/__tests__/groupReads.test.ts` scans every source file for a raw `.visible` / `.locked` read or write and passes with an EMPTY pending list, so no canvas, menu, hit-test, select-all or overlay path can disagree with the export about what is hidden or locked (the files that own the flags are listed there with a reason). Missing: the `exportPng` pixel comparison against the same pieces hidden one by one (GRP-09).
 
 **DOC-234 · Group controls declare Simple or All** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -6766,19 +6787,19 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Test that an ungrouped project is bit-identical under ?ids=fixed after a group was added and removed.
 - Evidence: The deterministic counter is built and tested on 18 Dec (`newGroupId` in `model/groups.ts`: the smallest unused "g_N" that is not a layer id, minted outside the recipe). Missing: the `?ids=fixed` pixel comparison of a card with and without a group elsewhere.
 
-**DOC-238 · Glued pieces move as one inside a group** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-238 · Glued pieces move as one inside a group** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - When a group is moved, turned, scaled or flipped, the pieces that change together are one rigid cluster: the mark recorder does not read it as members sliding off each other or peeling from their neighbours. Group flip is a flip of the cluster, not a replacement.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: Gate: group a glued pair, drag it, no peel event between them (named request to the mark job).
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built on 19 Dec (lane G3): a picked group moves, turns, scales and flips in ONE `updateProject` call per pointer move, writing every moved piece from the same snapshot with the same recipe (`groupCanvas.ts` `moveTo`, `scaleTo`, `rotateTo`), so glue smears and the pieces they join change together and keep their relative placement (property test: the distances inside a scaled group are the one factor times the start, a turned group keeps its shape). Missing: the mark recorder's own gate (no peel event while a glued pair moves in a group), which is the named request to the mark job.
 
-**DOC-239 · Side handles and groups** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-239 · Side handles and groups** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - The side handles work on a picked group only when every piece in it is turned by a multiple of 90 degrees (the stretch is exact there); otherwise only the corner handles show. A group scale clamps its factor once against the most restrictive piece so the shape holds, and re-cuts nothing until the mouse is released.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: Headless: rotated member hides the side handles; 20-member drag re-cuts nothing until release.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built on 19 Dec (lane G3): `sideHandlesAllowed` (`groupCanvas.ts`) hides the side chips in `Overlay.tsx` and refuses an edge drag in `Viewport.tsx` unless every moved, non-glue piece is turned by a multiple of 90 degrees; the corner chips always show; a group scale clamps its one factor against the most restrictive piece (`scaleBoundsFor`, `clampScale`) and no gesture re-cuts anything while the pointer moves. Tested in `groupCanvas.test.ts` (quarter-turn rule, locked turned piece ignored, clamp property test). Headless on 19 Dec (lane H, `groupsCanvas.mjs` C3): with the demo tree and bauble turned off the quarter turns only the four corner chips and the pin show; set to 0 degrees the four side chips show and a side-chip drag stretches both pieces in one step labelled Stretch (undo restores). Missing: the 20-member drag re-cuts nothing until release (with GRP-15).
 
 **DOC-240 · Project piece defaults are saved, undoable and checked on load** — *Met* (owner: piece defaults build job) · deduced
 
@@ -7886,7 +7907,7 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 
 ## Process and non-functional (NFR)
 
-Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 147 requirements (53 met, 12 partly met, 44 designed, 3 planned, 1 not started, 30 standing rules, 4 superseded).
+Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 147 requirements (54 met, 12 partly met, 43 designed, 3 planned, 1 not started, 30 standing rules, 4 superseded).
 
 **NFR-001 · Paper-craft image editor** — *Met* · user
 
@@ -8925,12 +8946,12 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: Followed since 18 Dec: the session and the workflows launched after it inherit Sonnet 5.5; the build order's "How to run a wave" repeats the rule.
 - Note: Jobs already running on a costlier model when the rule was given were left to finish.
 
-**NFR-143 · Effective group visibility and lock are read in one place** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**NFR-143 · Effective group visibility and lock are read in one place** — *Met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - Every read of a piece's visible or locked state goes through groupIndex(project); a source-scan test fails on a direct read, so a later module cannot show a hidden group's pieces or let a locked group be dragged.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-10: scan with an empty allowlist after the canvas wave.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Built and tested on 19 Dec (lane G3): `app/src/model/__tests__/groupReads.test.ts` reads every non-test source file and fails on a raw `.visible` / `.locked` read or write that is neither in a file that owns the flags (the model, the saved-file reader, the tree rows and the group operations, each listed with its reason) nor marked `// own flag` on its line; `PENDING_FILES` is empty and the test asserts it stays so. The last raw reads (hit test glue loop, Select all, marquee, selection frame, hover, right-click box, glue-stroke start, Overlay cut lines) now go through `groupIndex(project).visible(l)` / `.locked(l)`.
 
 **NFR-144 · Groups cost nothing when unused and little when used** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -9506,3 +9527,10 @@ Carried by: UI-99, UI-100, UI-102, DOC-240 to DOC-243, SKL-69.
 > for the card, I want to be able to choose a custom picture as an option
 
 Carried by: UI-101, RND-150.
+
+
+### U067 · 19 Dec 2026 (time not recorded)
+
+> I think you should add Ambient Occlusion for the transitions. it would basically be a slight shadow around all cutouts that are on top of another cutout and depends a bit on thickness and stuff. I think that will help with realism since the edge around the pieces isn't quite realistic
+
+Carried by: RND-151, RND-152, RND-153.
