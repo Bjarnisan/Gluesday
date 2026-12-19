@@ -68,7 +68,8 @@ async function capturePage(spec) {
 }
 
 async function captureOnce() {
-  return withDemo({ width: 1920, height: 1200, dpr: 1, setup: async (h) => {
+  // settle: the GPU driver's code variants of the capture programs differ in the last float bit (tests/zoom/lib.mjs settleGpu): measure the steady one
+  return withDemo({ width: 1920, height: 1200, dpr: 1, settle: true, setup: async (h) => {
     await h.page.evaluate(makeBareProbe);
     await waitRenderIdle(h.page, { quietMs: 500 });
   } }, async (h) => {
@@ -108,7 +109,7 @@ if (mode === 'capture') {
     code = 1;
   } else {
     mkdirSync(dirname(GOLDEN), { recursive: true });
-    writeFileSync(GOLDEN, JSON.stringify({ recorded: new Date().toISOString().slice(0, 10), gpu: a.env.renderer, note: 'bare card (no piece, table shown), recorded BEFORE the edge shadow shader (lane E1)', ...a }, null, 1) + '\n');
+    writeFileSync(GOLDEN, JSON.stringify({ recorded: new Date().toISOString().slice(0, 10), gpu: a.env.renderer, note: 'bare card (no piece, table shown), recorded BEFORE the edge shadow shader (lane E1); re-recorded by lane DET with the GPU settle burn-in (tests/zoom/lib.mjs settleGpu): the earlier file held the scale-1 render and the export in the transient driver code variant, this one holds the steady variant (bit-identical to the first-use variant)', ...a }, null, 1) + '\n');
     console.log(`PASS bare record: ${fa.size} hashes identical in two fresh runs -> ${GOLDEN}`);
   }
 } else {

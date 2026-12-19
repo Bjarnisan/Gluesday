@@ -579,7 +579,17 @@ export class Engine {
       if (!p) return;
       const gi = groupIndex(p);
       await Promise.all(p.layers.filter((l) => gi.visible(l)).map((l) => this.builder.ensure(p, l)));
-      // glitter deposits: start the decode of any visible one that is not cached (after an undo or redo it may have been\n      // evicted), then wait for every decode in flight, so an export never draws a layer before its flakes are ready\n      for (const l of p.layers) {\n        if (l.kind !== 'glitter' || !l.depositId || !gi.visible(l)) continue;\n        if (depositCache.get(l.depositId) || isBadDeposit(l.depositId)) continue;\n        const blob = getAssetBlob(l.depositId);\n        if (blob) void startDecode(l.depositId, blob);\n      }\n      await whenGlitterReady(); // docs/GLITTER.md 1.4
+      // glitter deposits: start the decode of any visible one that is not in memory (after an Undo, a Redo or a reopen it may
+      // have been evicted, and the draw only ASKS for a decode), then wait for every decode in flight, so a frame drawn after
+      // this (an export) never meets a layer whose flakes are not ready: the draw skips such a layer and the frame is final
+      // only after the decode (docs/GLITTER.md 1.4)
+      for (const l of p.layers) {
+        if (l.kind !== 'glitter' || !l.depositId || !gi.visible(l)) continue;
+        if (depositCache.get(l.depositId) || isBadDeposit(l.depositId)) continue;
+        const blob = getAssetBlob(l.depositId);
+        if (blob) void startDecode(l.depositId, blob);
+      }
+      await whenGlitterReady();
       if (this.project === p) return;
     }
   }

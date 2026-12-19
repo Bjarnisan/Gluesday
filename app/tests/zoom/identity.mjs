@@ -232,7 +232,8 @@ async function capturePage(spec) {
 
 // ------------------------------------------------------------------------------------------------ capture one run
 async function captureProject(name) {
-  return withDemo({ width: 1920, height: 1200, dpr: 1, setup: async (h) => {
+  // settle: the GPU driver's code variants of the capture programs differ in the last float bit (lib.mjs settleGpu): measure the steady one
+  return withDemo({ width: 1920, height: 1200, dpr: 1, settle: true, setup: async (h) => {
     if (name !== 'demo') {
       await h.page.evaluate(makeProbe, name);
       await waitRenderIdle(h.page, { quietMs: 500 });

@@ -667,8 +667,8 @@
      "texH": 1216,
      "frameW": 885,
      "frameH": 1185,
-     "sha256Padded": "7211c85aae88b049c1fa0dd795dd9e50ea6d1455c99bddca115f497b3c21381e",
-     "sha256Frame": "ee8c4e3a2d75a7dc3ca5e6d1f0cc0d434954e0aa3c446f1ce819be52ca4ef59c"
+     "sha256Padded": "72b576e27714fb1f512c76489303408adb8e2cae2ca628812489336a53db9e52",
+     "sha256Frame": "1ca880f2e4924d5d1b62281198cf025db9fa4ad2a79b92a6ac259c40ccaeb548"
     },
     "scale-0.707": {
      "scale": 0.707,
@@ -677,8 +677,8 @@
      "texH": 1728,
      "frameW": 1252,
      "frameH": 1676,
-     "sha256Padded": "6f268f382e94ddc7faed0c06a92bc250569fd242eba0ea2fd275411405da8781",
-     "sha256Frame": "4364f1c3fa6e32909bdb4211fe37dd4ef4115f6032633d559d5ae89764abda71"
+     "sha256Padded": "e02fee4d1bd07d2ed29808a03207014795209df1927751fc0827cd22f2875643",
+     "sha256Frame": "82b5ed353689d1dc6e1d98dee710293766aaa0606c8d6381a45d8ca635a0dcb3"
     },
     "scale-1": {
      "scale": 1,
@@ -687,8 +687,8 @@
      "texH": 2432,
      "frameW": 1770,
      "frameH": 2370,
-     "sha256Padded": "e7718900651142c715a910f5629544d5528a7cdec3a503fd40eaaa5502bb6d2c",
-     "sha256Frame": "10f644359044b4070deb3e70bf617f42ac15584148ff928c0bf73f2df71391ec"
+     "sha256Padded": "a384a11e49a721bbfccdb57ea6cfb706cfcc9681dd6430cf4ef8e3dfe1c52c05",
+     "sha256Frame": "f1474665ed9ba34aa6d10d9a3d7df102e491735dfebda406c320d134388a90da"
     },
     "glow1-render": {
      "scale": 1,
@@ -697,8 +697,8 @@
      "texH": 2432,
      "frameW": 1770,
      "frameH": 2370,
-     "sha256Padded": "542aa2b33def14bff02dc7599185fb0df9b68e3adbc722d451d51d8763fc1d56",
-     "sha256Frame": "2bf73ec14b5f87e5d1a886a28651369f0e2e8f68faea9ae494efd00287c99a78"
+     "sha256Padded": "5641c570600d5577cc06164a1feaeb53167661f01b502f4b90232f4cde2890aa",
+     "sha256Frame": "5b7880fa868cb83886756339cbedea006f4b3f3c0a73ae132157aa276fb7c116"
     }
    },
    "exports": {
@@ -708,7 +708,7 @@
      "height": 2370,
      "tiles": 1,
      "apronPx": 128,
-     "sha256": "f1bd2776f6e5dc16e108bffe7b2544b1a3450af74abf57274638eb6bde702d30"
+     "sha256": "a8ac620d8195057959bc970f83f4cf56c5d5a2e7f4dee374745630717d643aad"
     },
     "phone@1": {
      "scale": 1,
@@ -716,7 +716,7 @@
      "height": 2370,
      "tiles": 1,
      "apronPx": 128,
-     "sha256": "8a6bb105bdd8e42d4c56caef70e0cee037658ab10f3de1f636ea2bdc90746646"
+     "sha256": "9a028cda5f570ec45a4ab10af1f691dea02ae6968aa63274ac7cbecce3d210bf"
     },
     "film110@1": {
      "scale": 1,
@@ -724,7 +724,7 @@
      "height": 2370,
      "tiles": 1,
      "apronPx": 64,
-     "sha256": "a737c402be38a1a6646103f40ac970897dedfc2858e6d3d4b26fa4b15c13a240"
+     "sha256": "ca70720fde19e06d8cc0e9277ccb45075b5b1dc0005466649da94fef4ee1cf1c"
     },
     "glow1@1": {
      "scale": 1,
@@ -732,7 +732,7 @@
      "height": 2370,
      "tiles": 1,
      "apronPx": 128,
-     "sha256": "fb59f3cde6d4e5d923c64464a9510183ed038e0246278e59d52bb332339b171d"
+     "sha256": "45868d58ed8553982613cc26e2c2c95496b0e6ca30d9f6cd44da8dcc8f14599c"
     }
    },
    "present": {
@@ -751,7 +751,7 @@
       "coveragePixels": 3040,
       "coveragePartial": 1520
      },
-     "sha256Interior": "9e5bf5d99fca118673d68754e1fd35fe1efe31ed0756fc74e3d3af23075ad858",
+     "sha256Interior": "42a0f6d20191dbfe53c33ffe30c9a780e206a69872b487f96d0a8e3fc926b523",
      "sha256Ring": "e8a6c47606d286a3221fa0d3414c846cb902c23d70efae46196411f02472baf4"
     },
     "zoom-0.5": {
@@ -769,7 +769,7 @@
       "coveragePixels": 3040,
       "coveragePartial": 1520
      },
-     "sha256Interior": "69d44a53402ea9abfedf5e3198ca1776a90a85417c1a71af0ee91623ed198c8d",
+     "sha256Interior": "7389330aba51419ae0ab620d9fea7d39d2d3d7306a632ba9db713fcb1b2250fb",
      "sha256Ring": "3c122054c923bfd7b25a3dd45562b614c3465e524f7a385112b8df5509769e99"
     },
     "zoom-1": {
@@ -787,7 +787,7 @@
       "coveragePixels": 0,
       "coveragePartial": 0
      },
-     "sha256Interior": "03b15bfec0f33c4545c944c584f56ffe5959604481b290a2ebd145090853a6a6",
+     "sha256Interior": "58abb53073b608ca51fba867e808a0b53cfc9fca1090c31871d33a5874c853b6",
      "sha256Ring": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
    }
@@ -800,6 +800,10 @@
   {
    "recorded": "2026-12-19",
    "note": "The default look changed INTENTIONALLY (lane E1, 19 Dec): the edge shadow (RND-151 to RND-153, Cut and Glue default Edge shadow 0.7) now darkens the ambient light on the lower sheet along every piece edge, so every probe with a piece on the card (demo, edges, print, tape) has new hashes: 76 of 175 entries differ from the earlier baseline. The bare probe (no layers, tests/edgeao/bare-card.mjs) is byte-identical: a card without overlapping pieces is unchanged."
+  },
+  {
+   "recorded": "2026-12-19",
+   "note": "Re-recorded 19 Dec (lane DET) with the GPU settle burn-in (tests/zoom/lib.mjs settleGpu). The previous file held the bare probe in TWO driver code variants at once: scale 0.25 and 0.354 in the first-use variant A and scale 0.5 and above, the exports and the three present zooms in the TRANSIENT variant B that the NVIDIA D3D11 driver runs for a few seconds after the first full-size use of the capture programs (it arrives at a random moment, so about every second run of the old gate saw A everywhere and failed 15 entries). The new file holds the steady variant (A, bit-identical to the first-use variant) for every entry; the other four probes (demo, edges, print, tape) are unchanged (160 of 175 entries identical to the previous file). Recorded twice in fresh browsers."
   }
  ]
 }
