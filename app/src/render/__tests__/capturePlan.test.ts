@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alignFor, apronFor, gatherLevel, planCapture, tileGrid } from '../capture/plan';
+import { alignFor, apronFor, captureReachMm, gatherLevel, planCapture, regionReachMm, tileGrid, viewReachMm } from '../capture/plan';
 import { captureFor, captureFromLegacy } from '../../model/capture';
 import { captureLayout, captureRaster } from '../../model/captureLayout';
 import type { Finish } from '../../model/types';
@@ -85,5 +85,22 @@ describe('capture plan: alignment, apron, tiles [R2] [RV10]', () => {
     expect(vhs.apronPx).toBe(0);
     const clean = planCapture(p, captureFromLegacy({ mode: 'clean', vignette: 0.1, grain: 0.1 }), 1, 1, { export: true, tiled: false });
     expect([clean.glow, clean.linMips, clean.reachMm]).toEqual([false, false, 0]);
+  });
+});
+
+describe('the view frame reach [W2]', () => {
+  it('a region served by the whole-frame glare prepass does not carry the near-glare reach; the frost only with a translucent sheet', () => {
+    const cam = captureFor('camera', { camera: { depthOfField: 0, glow: 0.35, lens: 0.3 } });
+    const full = captureReachMm(cam, 1500, 300 / 25.4);
+    const region = regionReachMm(cam, 1500, 300 / 25.4, true);
+    expect(region).toBeLessThan(full);
+    expect(regionReachMm(cam, 1500, 300 / 25.4, false)).toBe(full);
+    const noGlow = captureFor('camera', { camera: { depthOfField: 0, glow: 0, lens: 0.3 } });
+    expect(regionReachMm(noGlow, 1500, 300 / 25.4, true)).toBe(captureReachMm(noGlow, 1500, 300 / 25.4));
+    expect(viewReachMm(0.3, false, 3.5)).toBe(0.3);
+    expect(viewReachMm(0.3, true, 3.5)).toBeCloseTo(3.8, 12);
+  });
+  it('an apron too large for the tile says what does not fit', () => {
+    expect(() => tileGrid(100, 100, 512, 64, 1000)).toThrow(/apron of 512 px/);
   });
 });

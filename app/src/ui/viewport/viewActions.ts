@@ -23,10 +23,11 @@ function size(): { w: number; h: number } {
 }
 
 /**
- * The pan with the view centre kept inside the work surface's pan limit (the mat inflated by max(100 mm, half its short
- * side): the mat and its table stay in reach, docs/ZOOM_TEXTURES.md Q4). Applied by every pan and zoom that the user
- * drives (wheel zoom, drag pan, sideways wheel, zoom buttons); zoomToFit and a project's first centring are inside it by
- * construction and are not clamped.
+ * The pan with the VIEW RECTANGLE kept intersecting the cutting mat (by at least MIN_MAT_OVERLAP_PX on each axis, so no
+ * drag, diagonal ones included, ends on bare table with no mat in view; docs/ZOOM_TEXTURES.md Q4 as amended after the W1
+ * check). Applied by every pan and zoom that the user drives (wheel zoom, drag pan, sideways wheel, zoom buttons);
+ * zoomToFit and a project's first centring have the card, which lies on the mat, in view and are therefore inside the
+ * rule by construction and are not clamped.
  */
 export function clampPan(panX: number, panY: number, zoom: number): { panX: number; panY: number } {
   const { w, h } = size();

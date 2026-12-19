@@ -55,6 +55,59 @@ void main() {
   o = vec4(card * a, a);
 }`;
 
+/**
+ * The card composite of the VIEW frame (lane W2, design 3.2; S = zoom x dpr above 1): the frame is a REGION rendered at
+ * the region's scale (texture = that region only, no mips). Exact (u_exact = 1: the region scale is S and the frame origin
+ * u_devOrigin is a whole device px, the SNAPPED pan): every device px reads its own texel with texelFetch, 1:1, NEAREST, so
+ * the picture equals the export of scale S pixel for pixel and the paper texture stays stuck to the canvas while panning.
+ * Otherwise (a zoom glide step, a slow drag, a frame over the pixel budget) the region is resampled bilinearly
+ * (magnification at most 1.2x by design). Coverage and the table-margin fade are PRESENT_FS's, at the TRUE pan (u_pan; the picture alone is at the snapped origin).
+ */
+export const PRESENT_VIEW_FS = /* glsl */ `${HEADER}
+out vec4 o;
+uniform sampler2D u_tex;
+uniform vec4 u_region;      // tileX, tileY (frame px of the region's top-left), w, h (texture size) at the region's scale
+uniform vec2 u_devOrigin;   // device px (x right, y down) of frame px (0, 0): whole numbers (the snapped pan)
+uniform float u_k;          // region scale / S
+uniform float u_exact;      // 1: texelFetch 1:1; 0: bilinear resample
+uniform vec4 u_frameRect;   // canvas px rect of the picture
+uniform vec2 u_pan;         // CSS px: the TRUE pan (edge coverage, like the overlays; the picture is at u_devOrigin)
+uniform float u_zoom;
+uniform float u_dpr;
+uniform vec2 u_vp;          // viewport in device px
+uniform float u_pxPerMm;
+uniform float u_tableFade;
+void main() {
+  vec2 dev = vec2(gl_FragCoord.x, u_vp.y - gl_FragCoord.y);
+  vec3 card;
+  if (u_exact > 0.5) {
+    // frame px under this device px (the snapped origin: whole px), held inside the frame (the edge pixel's coverage
+    // follows the TRUE pan, so it may reach half a px past the last frame texel) and inside the region
+    ivec2 f = ivec2(floor(dev)) - ivec2(u_devOrigin);
+    f = clamp(f, ivec2(0), ivec2(ceil((u_frameRect.zw - u_frameRect.xy) * u_zoom * u_dpr - 1e-3)) - 1);
+    ivec2 t = clamp(f - ivec2(u_region.xy), ivec2(0), ivec2(u_region.zw) - 1);
+    card = texelFetch(u_tex, t, 0).rgb;
+  } else {
+    vec2 g = (dev - u_devOrigin) * u_k;
+    card = texture(u_tex, (g - u_region.xy) / u_region.zw).rgb;
+  }
+  vec2 cp = (dev / u_dpr - u_pan) / u_zoom;
+  float pixCanvas = 1.0 / (u_zoom * u_dpr);
+  vec2 fsz = max(u_frameRect.zw - u_frameRect.xy, vec2(1.0));
+  vec2 fuv = (cp - u_frameRect.xy) / fsz;
+  float bw = pixCanvas / fsz.x;
+  float bh = pixCanvas / fsz.y;
+  float inX = smoothstep(-0.5 * bw, 0.5 * bw, fuv.x) * (1.0 - smoothstep(1.0 - 0.5 * bw, 1.0 + 0.5 * bw, fuv.x));
+  float inY = smoothstep(-0.5 * bh, 0.5 * bh, fuv.y) * (1.0 - smoothstep(1.0 - 0.5 * bh, 1.0 + 0.5 * bh, fuv.y));
+  float a = inX * inY;
+  if (u_tableFade > 0.5) {
+    vec2 m = min(fuv, 1.0 - fuv);
+    float edge = min(m.x * fsz.x, m.y * fsz.y) / u_pxPerMm;
+    a *= smoothstep(0.0, 8.0, edge);
+  }
+  o = vec4(card * a, a);
+}`;
+
 export const PRESENT_VS = /* glsl */ `${HEADER}
 layout(location=0) in vec2 a_unit;
 void main() { gl_Position = vec4(a_unit * 2.0 - 1.0, 0.0, 1.0); }`;

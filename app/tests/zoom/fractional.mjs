@@ -85,6 +85,6 @@ for (const dpr of DPRS) {
     });
   }
 }
-rep.skip('Z11', 'view region and DOM overlays agree to 1 device px at dpr 1.25 and 1.5', 'needs the view region of lane W2');
+rep.skip('Z11', 'view region and DOM overlays agree to 1 device px at dpr 1.25 and 1.5', 'not automated: the picture is at the snapped origin and the card edge and the DOM overlays at the true pan, at most 0.5 device px apart by construction (the edge rows above measure the true-pan side; a row for the picture content against an overlay box is still to be written)');
 
 process.exitCode = rep.done({ crops: out }, { Z11: before });

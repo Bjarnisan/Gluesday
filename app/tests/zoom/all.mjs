@@ -19,20 +19,21 @@ import { HERE, APP_DIR, flag, has } from './lib.mjs';
 
 const SCRIPTS = [
   ['identity', ['--check'], 'G1 byte identity against golden/identity-baseline.json'],
-  ['equiv', [], 'G2 view == export (export side now, view region when it exists)'],
+  ['equiv', [], 'G2 view == export (the view region of lane W2 against the export crop)'],
   ['energy', [], 'G3 texture energy per CSS px across zoom'],
   ['edges', [], 'G4 edge widths'],
   ['seams', [], 'G5 seams and pops'],
   ['shimmer', [], 'G6 zoom-out calm, G13 pan stability'],
   ['perf', [], 'G9 / G22 frame times'],
   ['memory', [], 'G10 GPU memory'],
+  ['glide', [], 'G14 zoom glide and settle (lane W2: the view frame)'],
   ['determinism', [], 'G12 determinism'],
   ['fractional', [], 'Z11 fractional dpr, G13 at dpr 1.25 / 1.5'],
   ['desk-live', [], 'G7 the desk in the live app (lane W1): mat and bare-table states, whole mat at 0.15, pan limit'],
 ];
 const NOT_MEASURABLE = {
   G7: 'desk geometry of the shader in a private context (desk-harness.mjs of lane N3, run by hand; the live-app half is desk-live above)', G8: 'side bars (needs lane W5)', G11: 'compile times (compilebench.mjs of lane N1, run by hand: it is not part of this runner)',
-  G14: 'zoom glide and settle (needs lane W2)', G15: 'frozen lattices (needs lanes N1 / N2 / W3)', G16: 'capture parity (needs lane W6)',
+  G15: 'frozen lattices (needs lanes N1 / N2 / W3)', G16: 'capture parity (needs lane W6)',
   G17: 'float precision at zoom 32 (needs lane N1)', G18: 'look on REAL references (a human judgement on contact sheets)', G19: 'default view costs nothing (needs render-detail)',
   G20: 'piece detail tiles (needs lane W4)', G21: 'Z2 gate (needs its lane)',
 };

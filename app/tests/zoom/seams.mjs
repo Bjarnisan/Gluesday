@@ -15,8 +15,11 @@
  *                       (today 2.8 to 3.25)
  *   paper repeat        informational: the highest normalised autocorrelation of the high-passed bare paper at lags
  *                       24 .. 400 device px at zoom 1 and 8 (a repeating noise tile shows as a ridge near 1)
- * SKIP with a reason: pan recentre (no recentre exists before the view renderer), the table-on frame margin (W7), the glide
- * residual (the design gives no reference definition; the glide lane measures it).
+ *   view recentre       (lane W2) a pan past the view frame's margin at zoom 4 dpr 1 re-renders the region elsewhere: where
+ *                       the old and new regions overlap they agree to 1 LSB; the same at S = 16 (zoom 8, dpr 2) is the
+ *                       region seam row (engine.readViewRegion())
+ * SKIP with a reason: the table-on frame margin (W7), the glide residual (no reference definition; glide.mjs measures
+ * the glide and the settle).
  */
 import { join } from 'node:path';
 import { SPOTS, alignedView, assertSpots, grab, has, log, outDir, reporter, waitRenderIdle, nextFrames, withDemo } from './lib.mjs';
@@ -132,9 +135,44 @@ await withDemo({ width: 1600, height: 1000, dpr: 1 }, async (h) => {
   }
 });
 
-rep.skip('G5', 'a pan recentre changes overlapping pixels by <= 1 LSB', 'no view-region recentre exists before lane W2');
+// ------------------------------------------------------------------------------------------------ view region recentre
+// Lane W2: a pan past the view frame's margin renders a new region; where the old and new regions overlap (same frame
+// px, same S) the pixels must agree to 1 LSB (the region is the export's tile, so its content does not depend on where
+// the region starts). Also the region seam row: the view region at S = 16 (zoom 8, dpr 2) is one tile, so its seams are
+// export tile seams, checked against the export by equiv.mjs --s16; here the overlap of two S = 16 regions.
+/** In the page: the overlap of the stored region (window.__zkRegionA) and the current one. */
+function regionOverlap() {
+  const A = window.__zkRegionA, B = window.__engine.readViewRegion();
+  if (!A || !B) return { ok: false, why: 'no view region' };
+  const x0 = Math.max(A.tileX, B.tileX), y0 = Math.max(A.tileY, B.tileY);
+  const x1 = Math.min(A.tileX + A.width, B.tileX + B.width), y1 = Math.min(A.tileY + A.height, B.tileY + B.height);
+  if (x1 <= x0 || y1 <= y0) return { ok: false, why: 'no overlap' };
+  let max = 0, sum = 0, n = 0, over1 = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const i = ((y - A.tileY) * A.width + (x - A.tileX)) * 4, j = ((y - B.tileY) * B.width + (x - B.tileX)) * 4;
+      for (let c = 0; c < 3; c++) { const d = Math.abs(A.data[i + c] - B.data[j + c]); if (d > max) max = d; sum += d; n++; if (d > 1) over1++; }
+    }
+  }
+  return { ok: true, max, mean: sum / n, over1, overlap: `${x1 - x0}x${y1 - y0}`, moved: `${B.tileX - A.tileX},${B.tileY - A.tileY}`, S: [A.S, B.S] };
+}
+for (const [dpr, z] of has('quick') ? [[1, 4]] : [[1, 4], [2, 8]]) {
+  await withDemo({ width: 1600, height: 1000, dpr }, async (h) => {
+    const { page } = h;
+    const S = z * dpr;
+    const v = await alignedView(page, S, SPOTS.paper.c, 64, 64);
+    await page.evaluate(() => { window.__zkRegionA = window.__engine.readViewRegion(); });
+    // a pan of 700 device px right and 300 down (whole device px, so the view keeps the export grid), past any margin
+    await page.evaluate(({ dx, dy }) => { const u = window.__store.getState().ui; window.__store.getState().setUi({ panX: u.panX - dx, panY: u.panY - dy }); }, { dx: 700 / dpr, dy: 300 / dpr });
+    await nextFrames(page, 3);
+    await waitRenderIdle(page, { quietMs: 300 });
+    const r = await page.evaluate(regionOverlap);
+    const label = dpr === 2 ? `region seams at S = ${S}: two view regions agree where they overlap (<= 1 LSB)` : `a pan recentre changes overlapping pixels by <= 1 LSB (zoom ${z}, dpr ${dpr})`;
+    rep.check('G5', label, r.ok && r.max <= 1, { ...r, viewS: v.z * dpr });
+    await page.evaluate(() => { window.__zkRegionA = null; });
+  });
+}
 rep.skip('G5', 'no brightness step > 2 % along the table-on frame margin', 'measured after lane W7');
-rep.skip('G5', 'zoom glide frame-to-frame residual never above +45 %', 'the design gives no reference definition; the glide script of lane W2 measures it');
-rep.skip('G5', 'region seams (view region tiles, S = 16)', 'no view region renderer yet; equiv.mjs --s16 checks the export-side region seams');
+rep.skip('G5', 'zoom glide frame-to-frame residual never above +45 %', 'the design gives no reference definition; tests/zoom/glide.mjs measures the glide and the settle (G14)');
 
 process.exitCode = rep.done({ crops: out }, { G5: before });

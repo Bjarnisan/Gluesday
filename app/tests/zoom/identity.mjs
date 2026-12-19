@@ -25,7 +25,9 @@
  *             edge, where the present's coverage is 1, so the desk, its shadow and everything outside are out; a render
  *             that includes the table also drops its 10 mm fade margin) are hashed; the frame-edge RING (pixel centres
  *             within half a device px of the frame edge: the anti-aliased mix of card and desk) is recorded separately,
- *             hash and raw bytes, so the later "at most 1 LSB after the desk split" rule can be checked.
+ *             hash and raw bytes, so the later "at most 1 LSB after the desk split" rule can be checked. With the desk split (W1)
+ *             the ring is checked by the composite law instead, AND (F4) the coverage itself is pinned: recovered from the black
+ *             and white clears and compared with the analytic smoothstep coverage of the card composite, max error 1/255.
  * The golden file also records the GPU string: hashes can differ between GPUs and drivers, so a mismatch on another
  * machine is a re-record, not a regression.
  *
@@ -46,6 +48,8 @@ const SCALES = [0.25, 0.354, 0.5, 0.707, 1.0];
 const ALL = ['demo', 'edges', 'print', 'tape'];
 const ONLY = flag('only') && flag('only') !== true ? String(flag('only')).split(',') : ALL;
 const EDGE_TOL = num('edge-tol', 0);
+/** F4: the recovered coverage of the card composite may differ from the analytic one by one LSB of 255 (two roundings), plus float slack. */
+const COVERAGE_TOL_LSB = 1 + 1e-3;
 
 // ------------------------------------------------------------------------------------------------ probe projects
 /** Runs in the page after the demo is idle: edits the demo card into a probe through the store. */
@@ -170,6 +174,21 @@ async function capturePage(spec) {
     const fr = res.frameRect;
     const interior = [], ring = [];
     let compMax = 0, compN = 0;
+    // F4: the composite law above is self-consistent for ANY coverage (P = Cb + D x (1 - a) holds whatever a is), so a changed coverage
+    // formula would pass it. This check pins the coverage itself: recovered from the black and white clears (1 - a = (Cw - Cb) / 255, the
+    // mean of the three channels) and compared with the analytic coverage of the card composite (finish.ts PRESENT_FS: the one-pixel
+    // smoothstep ramp on every side of the frame rectangle, times the table fade when the render holds the table), over every pixel
+    // within two device px of the frame edge (the ramp, the pixels just inside it and the pixels just outside). Error in LSB of coverage.
+    const sstep = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+    const fszX = Math.max(fr[2] - fr[0], 1), fszY = Math.max(fr[3] - fr[1], 1);
+    const pixCanvas = 1 / (zoom * dpr), bwX = pixCanvas / fszX, bwY = pixCanvas / fszY;
+    const analyticCoverage = (cx, cy) => {
+      const ux = (cx - fr[0]) / fszX, uy = (cy - fr[1]) / fszY;
+      let a = sstep(-0.5 * bwX, 0.5 * bwX, ux) * (1 - sstep(1 - 0.5 * bwX, 1 + 0.5 * bwX, ux)) * sstep(-0.5 * bwY, 0.5 * bwY, uy) * (1 - sstep(1 - 0.5 * bwY, 1 + 0.5 * bwY, uy));
+      if (surround === 'table') a *= sstep(0, 8, Math.min(Math.min(ux, 1 - ux) * fszX, Math.min(uy, 1 - uy) * fszY) / pxPerMm);
+      return a;
+    };
+    let covMax = 0, covN = 0, covPartial = 0;
     for (let j = 0; j < H; j++) {
       const row = (H - 1 - j) * W * 4;
       const cy = ((j + 0.5) / dpr - view.panY) / zoom;
@@ -178,6 +197,13 @@ async function capturePage(spec) {
         const dIn = Math.min(cx - fr[0], fr[2] - cx, cy - fr[1], fr[3] - cy);
         const o = row + i * 4;
         const dDev = dIn * zoom * dpr; // device px inside the frame edge (negative outside)
+        if (rawD && Math.abs(dDev) <= 2) {
+          const a = analyticCoverage(cx, cy);
+          const rec3 = ((rawW[o] - rawC[o]) + (rawW[o + 1] - rawC[o + 1]) + (rawW[o + 2] - rawC[o + 2])) / 3; // 255 x (1 - a) as the GPU drew it
+          covMax = Math.max(covMax, Math.abs(rec3 - 255 * (1 - a)));
+          covN++;
+          if (a > 0 && a < 1) covPartial++;
+        }
         if (dIn >= INS && dDev >= 0.5) interior.push(raw[o], raw[o + 1], raw[o + 2]);
         else if (Math.abs(dDev) < 0.5) {
           ring.push(raw[o], raw[o + 1], raw[o + 2]);
@@ -189,7 +215,7 @@ async function capturePage(spec) {
       }
     }
     const iu = Uint8Array.from(interior), ru = Uint8Array.from(ring);
-    const rec = { zoom, renderScale: scale, sq: sq(scale), surround, interiorPixels: iu.length / 3, ringPixels: ru.length / 3, ringB64: window.__zk.b64(ru), composite: rawD ? { maxLsb: compMax, pixels: compN } : null };
+    const rec = { zoom, renderScale: scale, sq: sq(scale), surround, interiorPixels: iu.length / 3, ringPixels: ru.length / 3, ringB64: window.__zk.b64(ru), composite: rawD ? { maxLsb: compMax, pixels: compN, coverageErrLsb: covMax, coveragePixels: covN, coveragePartial: covPartial } : null };
     out.present[`zoom-${zoom}`] = rec;
     jobs.push(hex(iu).then((h) => { rec.sha256Interior = h; }), hex(ru).then((h) => { rec.sha256Ring = h; }));
   }
@@ -254,7 +280,7 @@ function compare(a, b) {
     const o = b.projects[pn]?.present[z];
     if (!o) { ring.push({ key: `${pn}/present/${z}/ring`, max: Infinity, same: false }); continue; }
     if (o.composite) { // lane W1 on: the desk under the ring is a program of its own; the card composite law decides (see capturePage)
-      ring.push({ key: `${pn}/present/${z}/ring`, same: o.composite.maxLsb === 0, max: o.composite.maxLsb, composite: o.composite.pixels });
+      ring.push({ key: `${pn}/present/${z}/ring`, same: o.composite.maxLsb === 0, max: o.composite.maxLsb, composite: o.composite.pixels, covErr: o.composite.coverageErrLsb ?? Infinity, covPixels: o.composite.coveragePixels ?? 0, covPartial: o.composite.coveragePartial ?? 0, covBad: !((o.composite.coverageErrLsb ?? Infinity) <= COVERAGE_TOL_LSB) });
       continue;
     }
     const same = rec.sha256Ring === o.sha256Ring;
@@ -331,11 +357,13 @@ async function main() {
   const cur = await captureAll();
   if (gold.gpu && cur.gpu && gold.gpu !== cur.gpu) console.log(`WARN G1: the baseline was recorded on "${gold.gpu}", this run is on "${cur.gpu}": hashes can differ between GPUs and drivers`);
   const cmp = compare(gold, cur);
-  const ringBad = cmp.ring.filter((r) => !r.same && !(r.max <= EDGE_TOL));
-  const ringOk = cmp.ring.filter((r) => !r.same && r.max <= EDGE_TOL);
+  const covBad = cmp.ring.filter((r) => r.covBad);
+  const ringBad = cmp.ring.filter((r) => r.covBad || (!r.same && !(r.max <= EDGE_TOL)));
+  const ringOk = cmp.ring.filter((r) => !r.covBad && !r.same && r.max <= EDGE_TOL);
   for (const d of cmp.diffs) console.log(`  MISMATCH ${d.key}: baseline ${d.a} now ${d.b}`);
   const ringWhat = (r) => (r.composite ? `frame-edge ring (${r.composite} px) deviates from card x coverage over the desk` : 'frame-edge ring differs from the baseline');
-  for (const r of ringBad) console.log(`  MISMATCH ${r.key}: ${ringWhat(r)} by up to ${r.max} LSB (allowed ${EDGE_TOL})`);
+  for (const r of covBad) console.log(`  MISMATCH ${r.key}: the card composite's coverage differs from the analytic smoothstep coverage by up to ${Number.isFinite(r.covErr) ? r.covErr.toFixed(3) : r.covErr} LSB of 255 over ${r.covPixels} px (allowed ${COVERAGE_TOL_LSB.toFixed(3)})`);
+  for (const r of ringBad.filter((x) => !x.covBad)) console.log(`  MISMATCH ${r.key}: ${ringWhat(r)} by up to ${r.max} LSB (allowed ${EDGE_TOL})`);
   for (const r of ringOk) console.log(`  note ${r.key}: ${ringWhat(r)} by up to ${r.max} LSB (allowed ${EDGE_TOL})`);
   const n = flatten(gold).size + cmp.ring.length;
   const writeResult = (fails) => writeFileSync(join(outDir('identity'), 'identity.json'), JSON.stringify({ script: 'identity', passes: fails ? 0 : 1, fails, skips: 0, entries: n, mismatches: cmp.diffs.length + ringBad.length }, null, 1));
@@ -345,7 +373,9 @@ async function main() {
     return 1;
   }
   writeResult(0);
-  console.log(`PASS G1 identity: ${n} entries identical to the baseline (${ringOk.length ? `${ringOk.length} frame-edge rings within ${EDGE_TOL} LSB` : 'edge rings 0 LSB'}) on ${ONLY.join(', ')}`);
+  const covWorst = Math.max(...cmp.ring.map((r) => r.covErr ?? 0));
+  const covParts = cmp.ring.reduce((s, r) => s + (r.covPartial ?? 0), 0);
+  console.log(`PASS G1 identity: ${n} entries identical to the baseline (${ringOk.length ? `${ringOk.length} frame-edge rings within ${EDGE_TOL} LSB` : 'edge rings 0 LSB'}); card-composite coverage equals the analytic smoothstep coverage within ${covWorst.toFixed(3)} LSB (limit 1/255) over ${covParts} partial-coverage px on ${ONLY.join(', ')}`);
   return 0;
 }
 

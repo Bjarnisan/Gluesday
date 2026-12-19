@@ -14,6 +14,7 @@
     "zoom:identity": "node tests/zoom/identity.mjs --check",
     "zoom:identity:record": "node tests/zoom/identity.mjs --record",
     "zoom:all": "node tests/zoom/all.mjs",
+    "zoom:glide": "node tests/zoom/glide.mjs",
     "zoom:compile": "node tests/zoom/compilebench.mjs --check",
     "zoom:noise": "node tests/zoom/noiseh-gpu.mjs"
   },

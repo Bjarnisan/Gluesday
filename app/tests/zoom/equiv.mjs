@@ -125,7 +125,7 @@ for (const dpr of DPRS) {
           // today's present path: the viewport canvas
           const vp = await grab(page, v.X0, v.Y0, CW, CH);
           const sv = diffStats(vp, 0, 0, exp.img, 0, 0, CW, CH);
-          rep.check('G2', `present path vs export, dpr ${dpr} S=${S} ${key}${off ? ` (+${off} px)` : ''} (red until the view region ships)`, ok(sv), round(sv));
+          rep.check('G2', `present path vs export, dpr ${dpr} S=${S} ${key}${off ? ` (+${off} px)` : ''}`, ok(sv), round(sv));
           (before.presentPathVsExport[`dpr${dpr}`] ??= {})[`S${S}-${key}${off ? `-off${off}` : ''}`] = round(sv);
           if (!off) { savePng(join(out, `${tag}-viewport.png`), vp); savePng(join(out, `${tag}-export.png`), exp.img); savePng(join(out, `${tag}-diffx16.png`), diffImage(vp, exp.img, 16)); }
           // the view region (W2)

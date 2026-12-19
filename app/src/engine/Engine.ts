@@ -25,6 +25,7 @@ import { pxPerMm } from '../model/units';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, tapeLocalBox, type LocalBox } from './layerGeometry';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { workingView } from './workingView';
+import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type ViewMode } from '../render/viewRegion';
 
 /**
  * Layer-local (build px when `built`, else canvas px at scale 1) -> canvas px. The horizontal factor is
@@ -103,6 +104,15 @@ export class Engine {
   private bgImage: { id: string; bmp: ImageBitmap } | null = null;
   private lastResult: RenderResult | null = null;
   private interacting = false;
+  /**
+   * [W2] The view frame's frame policy (docs/ZOOM_TEXTURES.md 3.2): the zoom of the previous frame (a different zoom
+   * now = the zoom glides: a 1/8-octave draft region), the fence placed after the last frame and the smoothed share of
+   * frames whose fence was still pending when the next one started (the GPU did not keep up: a drag then renders at
+   * max(1, S / 2), or at most 0.5 below S = 1).
+   */
+  private lastFrameZoom: number | null = null;
+  private fence: WebGLSync | null = null;
+  private gpuBusy = 0;
   /** Pending settle signal (SETTLE_MS after the last frame). */
   private settleTimer: ReturnType<typeof setTimeout> | 0 = 0;
   private listeners = new Set<() => void>();
@@ -212,6 +222,9 @@ export class Engine {
       this.emitStatus();
     }
     this.warmPromise = null;
+    if (this.gl && this.fence) this.gl.deleteSync(this.fence);
+    this.fence = null;
+    this.lastFrameZoom = null;
     this.renderer?.dispose();
     this.renderer = null;
     this.kit = null;
@@ -412,13 +425,38 @@ export class Engine {
     this.view.dpr = dpr;
     // render view off: the working view (same layers and builds, plain work light, Clean capture, no table)
     const input = this.renderInput(this.renderOn ? this.project : workingView(this.project));
-    // Render the composite at the resolution the viewport needs (never above full res).
-    let scale = Math.min(1, this.view.zoom * dpr * 1.25);
-    if (this.interacting) scale = Math.min(scale, 0.5);
-    scale = Math.max(0.05, scale);
+    // [W2] did the GPU finish the last frame before this one started? (a fence, never waited for)
+    const gl = this.gl;
+    if (gl && this.fence) {
+      try {
+        this.gpuBusy = nextGpuBusy(this.gpuBusy, gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED);
+        gl.deleteSync(this.fence);
+      } catch {
+        /* context lost */
+      }
+      this.fence = null;
+    }
+    const slow = gpuSlow(this.gpuBusy);
+    const zoomMoved = this.lastFrameZoom !== null && this.view.zoom !== this.lastFrameZoom;
+    this.lastFrameZoom = this.view.zoom;
+    const S = viewScale(this.view.zoom, dpr);
     try {
-      this.lastResult = this.renderer.render(input, scale);
+      if (isViewScale(S) && this.renderer.ready) {
+        // [W2] S = zoom x dpr above 1: the view frame, the visible region at S (design 3.2). Pan and wheel never set
+        // `interacting` (Z10); a drag renders at S unless the GPU falls behind; a zoom step renders a 1/8-octave draft and
+        // the settle signal (SETTLE_MS after the last frame) re-renders at S exactly.
+        const mode: ViewMode = this.interacting ? (slow ? 'interact-slow' : 'interact') : zoomMoved ? 'glide' : 'exact';
+        this.lastResult = this.renderer.renderView(input, this.view, { scale: targetViewScale(S, mode), draft: mode !== 'exact' });
+      } else {
+        // Render the composite at the resolution the viewport needs (never above full res). A drag halves it only while
+        // the GPU falls behind (it was always halved: the frame popped sharp on release, gate G5).
+        let scale = Math.min(1, this.view.zoom * dpr * 1.25);
+        if (this.interacting && slow) scale = Math.min(scale, 0.5);
+        scale = Math.max(0.05, scale);
+        this.lastResult = this.renderer.render(input, scale);
+      }
       this.renderer.present(this.lastResult, this.view, input);
+      if (gl) this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       // GPU memory hygiene
       const keep = new Set<string>();
       for (const rl of input.layers) rl.built?.pieces.forEach((p) => keep.add(p.version));
@@ -440,8 +478,18 @@ export class Engine {
     this.settleTimer = setTimeout(() => {
       this.settleTimer = 0;
       if (this.interacting || !this.renderer) return;
-      if (this.renderer.settle()) this.requestRender();
+      // [W2] a draft view frame (a zoom glide step) is re-rendered at S exactly once the zoom has rested
+      const draftView = this.lastResult?.mode === 'view' && !!this.lastResult.draft;
+      if (this.renderer.settle() || draftView) this.requestRender();
     }, SETTLE_MS);
+  }
+
+  /**
+   * [W2] Dev / gate hook (tests/zoom/equiv.mjs): the pixels of the view frame's region, or null when the last frame was
+   * drawn by the whole-frame path (S <= 1). { S, tileX, tileY, width, height, data }: RGBA8, row 0 = the region's top row.
+   */
+  readViewRegion(): { S: number; tileX: number; tileY: number; width: number; height: number; data: Uint8Array } | null {
+    return this.renderer?.readViewRegion() ?? null;
   }
 
   // ---- hit testing / geometry ------------------------------------------------------------------
