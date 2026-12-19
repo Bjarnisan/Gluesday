@@ -231,6 +231,38 @@ The table values are those of a reference blade (`fibreK` = 1, section 6) on pri
 
 Hash classes (class index in the hash) keep S and L independent of each other, so changing the setting changes the amount, not the positions of the hairs that remain: density is applied as a threshold on `h.w`, so the set at 0.5 is a subset of the set at 1.
 
+### 5.2b Lane F1 calibration and the D1 band rule (19 Dec)
+
+D1 (edges through cell corners got about half the hairs): the loop now visits the 3 x 3 cells round `floor(foot / C)` and keeps a hair only when its root lies within C/2 of the edge line (`efBand`); density per mm is `n p / C` at every offset and angle, and the orientation divisor is gone (unit test: 3 tools x 5 angles x 12 offsets within 10 %).
+
+Table changes after measuring the GPU output beside the REAL bands (each with its reason):
+- torn S `p` 0.6 to 0.7: at S 8 the printer tear resolved only 5 per mm of the designed 9 (the shortest hairs fall under the 0.8 px width floor); the table density is 10.5 per mm now.
+- torn L `p` 0.75 to 0.72, and the long class density is held per mm across papers (more hairs per cell on the wide-cell papers): watercolour long hairs measured 0.15 per mm against the REAL 0.5 to 2.
+- scissors S: `p` 0.5 to 0.6, cell 0.14 to 0.16, median 0.06 to 0.08 mm (hairs shorter than 0.05 mm are not visible at any zoom, and the Master median measured 0.04, below the REAL 0.05 to 0.15); knife S: `p` 0.4 to 0.42, median 0.065 mm.
+- The G1 measurement counts only hairs of 0.045 mm and more, over both edges of a piece (`hairsBoth`).
+
+What the sheet shows (RENDERED beside REAL, zoom 1, 4, 8): at zoom 1 a slightly rough edge, no halo, no blur; at zoom 4 and 8 a fuzz of short hairs along the tear with a few long ones, tufts visible; fibres 0 is the clean edge; scissors Master and knife are sparse and faint, Daycare rougher. Still unlike REAL: the short hairs lean alike and read as a comb; the long kraft hairs are thick and branching, heavier than the REAL loose fibres. Next calibration: more lean variation and thinner long hairs.
+
+### 5.2c Lane F1b: the measure was wrong, then the look (19 Dec, later)
+
+**The big finding: the G1, G6, G7 failures of F1 were mostly a measuring fault.** `edgeCrop` gave `measureOutside` the RAW crop of a LEFT edge unmirrored (paper on the right), so every left-edge count was junk (a torn left edge counted 1 hair in 20 mm, a laser and a folded edge 0.025 per mm from the same junk). Fixed in `tests/fibres/lib.mjs` (`raw` is now outward for both sides). That one fix gave: laser and folded exactly 0, G6 left and right within 4 %, G7 monotone (the "Weekend below Master" was the left side), and G1 within a few hairs of the bands. The coverage integral "3.5 x at S 1" of G4 was the paper's own anti-aliased edge ramp (one pixel wide, so 8 x wider at S 1) in the raw integral: the HAIR integral (with Edge fibres minus with 0) is 1.11, 0.85 (S 2), 0.91 (S 4) of the S 8 value: no halo, no widening (the stroke is footprint adaptive in coverage, not in width: the 0.8 px floor with `amp = W / wE`, and now a probabilistic union of overlapping hairs instead of `max`, which had lost 26 % of the area at S 1).
+
+**Counting like a person.** A connected component of hair pixels merges the hairs of a dense row that touch near the root (Daycare scissors: 13 drawn per mm, 4 counted). `measureOutside` now counts the hairs that CROSS a line parallel to the paper body: at max(0.045 mm, the ramp + 1 px) out for the total, at 0.3 mm for "long". The 0.045 mm is the shortest hair the measure counts (a hair under 0.045 mm is under half a pixel at S 4 and is not seen as a hair at any zoom); the torn ramp for the measure is 0.03 mm (it was 0.05, which hid the shortest tear fuzz). Medians and p95 still come from the connected components' lengths. Samples are 20 mm per edge, both edges (the 6 mm samples of the parity and resize gates gave 3 to 8 hairs and were noise; they are 18 to 22 mm now).
+
+**Look changes** (each against the REAL close-ups: the short hairs read as an evenly spaced comb with parallel lean; the long ones thick and branching):
+- Curl: `efCapsule` takes `bend` and `lref`: a one-sided bend (0.7) plus a slow wave (0.3) whose sign is a second draw (a C or an S), at most `bend` x the class's longest hair sideways (S 0.25, L 0.5), as a function of the distance along the hair over `lref`, so a shorter hair at a smaller setting is the start of the same curve (the nested sets stay nested: gate G8 0.99+). bw = 0.5 is straight.
+- Lean: 60 % the hair's own draw plus 40 % that of its 0.5 mm region (tufts lean the same way); `maxAng` torn and deckle 0.5/0.6 to 0.8 (60 to 70 % within 20 degrees: the REAL 60 %), scissors and pinking 0.8, knife and clean 0.7.
+- Clumping: the density of each 0.5 mm region is 0.6 to 1.4 (mean 1): the fuzz is not a comb. (At p = 1, the capped Daycare class, the mean of min(1, gain) is 0.9.)
+- Long hairs are finer: width x 0.65 (`EF_LONGW`); 0.5 was tried and rejected (G1 newsprint long 0.975, watercolour p95 long 0.86: too faint to count). The long cell now holds the lean and the curl (`EF_CAPS_L` 0.5), so it is larger; the long class's `p` is now a DENSITY per mm on printer (torn 1.043, deckle 0.809, scissors 0.336, knife 0.366: the old per-cell values divided by the old cell) so the count does not follow the cell.
+- Scissors and pinking: width 12 to 14 um, opacity 0.5 to 0.65; knife 10 to 12 um, opacity 0.5 to 0.6 (Master scissors and knife fuzz is visible at zoom 4 and Daycare is clearly rougher, 2.3 x the count). Torn S class: `p` 0.7 to 0.85 (G3 reseed 5.999 was a band edge; 6.25 now), `lenMax` 0.25 to 0.19 (the cell must hold the lean: 0.2 mm).
+- Cardstock and glossy photo stay nearly clean (p95 0.138 and 0.148 mm, totals 2.0 and 1.05 per mm); at zoom 1 only a slightly rough edge.
+
+**Numbers after F1b** (S 8, both edges, 20 mm each): torn printer total 6.4 (band 6 to 12), long 0.93 (0.3 to 1.0), medianLong 0.51; newsprint long 1.15; watercolour long 1.3, p95 long 1.43; scissors printer 3.7 (2.5 to 6), cardstock 2.0, glossy photo 1.05, knife 2.4; laser and folded 0. Ladder (scissors, printer): Daycare 8.6, Kindergarten 8.3, Weekend 5.2, Master 3.7, God-like 3.2: ratios 2.3 and 0.87. The analytic expectation of the table (`expectedHairsPerMm`) is about 2 x the count of a person (torn S 12.75 drawn per mm): the unit-test bands for it are wider (15) than the REAL bands of the GPU gate.
+
+**Setting 0 and the torn haze (decision).** The owner rule is "0 = off = clean". The shipped program has no old torn haze, so a torn edge at Edge fibres 0 is a clean edge (21 of the 175 identity probes differ from the old baseline in that mode: the torn ones, and the 3 tape ones below); the legacy haze lives only in the `?legacytorn=1` program the identity proof (`tests/fibres/identity-off.mjs`) uses. With the legacy program, fibres 0 and the tape ring off, 172 of 175 hashes equal the pre-feature baseline (`tests/zoom/golden/identity-baseline.pre-fibres.json`, kept for the proof); the other 3 (tape/render/scale-0.707 frame and padded, tape/export/phone@1) differ by one byte of 1 LSB each (lane T1's extra tape shader code, measured by T1; not re-measured here).
+
+**View reach.** The view keeps the hair reach the scene needs (the largest hair of any piece's tool and paper, and of the card's edge, plus the 0.3 mm margin: `Renderer.fibreSceneReachMm`), not the 3.0 mm worst case; the worst case cut the pixel budget of scenes with tape and dropped the exact-S rows of G2 to S 12.
+
 ### 5.3 Per grain
 
 Across the grain the fringe is longer and denser on newsprint and wrapping (ledger CUT-135: 1.5 to 2.5x); the edge's angle to the grain is `dot` of the tangent with the grain vector (`u_grainV`, already in `paperSurf`): length x `(1 + 0.5 * across)` on papers with anisotropy >= 0.8 (`PAPER_ANISOTROPY` newsprint 1, wrapping 1, tissue 0.9, kraft 0.8), x 1 on the rest. The hairs' lean is symmetric.
@@ -312,6 +344,8 @@ Cs    = C * (1 - shadow) - u_amb * ao * C * (1 - cov)           u_amb = the ambi
 ```
 
 The quad margin of the strip grows by `EDGE_AO_REACH_MM` (3.3 mm; today room is made only for tented shadows, `gluePass.ts:498-510`). Tape on tape: the receiver is the lower tape (the height buffer already holds it), `h` is the upper strip's thickness. Tape over a piece edge: the tent drapes, the gap enters `h`. A tape end lifted by `liftAt` raises `h` as it raises the cast shadow. Nothing is drawn where the tape is (the tape's own colour wins), so no ring inside a clear tape's footprint. Tape programs are compiled per kind (`#define TK`, five variants): the ring is in all five (clear tape needs it most: it is where the eye finds a clear strip).
+
+> **As built (lane T1, 19 Dec).** The ring is in `glue/shaders.ts` (`tapeDiscCov`, `ringAo`, branch-free clip). The table (`tapeThicknessMm`) is used for the RING and the view reach only: the cast-shadow constants `hc = 0.05` and `+ 0.05` were kept so the cast shadow, and with it the identity baseline, stays unchanged; and tape still does NOT write the height buffer, so a piece lying over tape sees no tape step (needs a tape height pass: open). Compile cost is +28 to +101 ms per variant, not +15.
 
 ### 9.2 Thickness by tape type (new table, `glue/tapeLook.ts`)
 

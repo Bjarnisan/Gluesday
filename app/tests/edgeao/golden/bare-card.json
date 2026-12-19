@@ -1,26 +1,26 @@
 {
  "recorded": "2026-12-19",
  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
- "note": "bare card (no piece, table shown), recorded BEFORE the edge shadow shader (lane E1); re-recorded by lane DET with the GPU settle burn-in (tests/zoom/lib.mjs settleGpu): the earlier file held the scale-1 render and the export in the transient driver code variant, this one holds the steady variant (bit-identical to the first-use variant)",
+ "note": "bare card (no piece, table shown), recorded BEFORE the edge shadow shader (lane E1); re-recorded by lane DET with the GPU settle burn-in (tests/zoom/lib.mjs settleGpu): the earlier file held the scale-1 render and the export in the transient driver code variant, this one holds the steady variant (bit-identical to the first-use variant) | 19 Dec joint calibration F1b+T1: re-recorded (two fresh browsers) with Edge fibres on by default: the card own guillotine edge now carries the fine class-S fuzz and the rim roughness (docs/EDGE_FIBRES.md section 8). With Edge fibres 0 the previous baseline matched (tests/fibres/identity-off.mjs, bare group equal).",
  "layers": 0,
  "renders": {
   "scale-0.25": {
    "scale": 0.25,
    "texW": 448,
    "texH": 640,
-   "sha256Padded": "627e8f07bf1d54d812ca99d9a355b0b3834a8a376b848dfa027882f7e4aa8491"
+   "sha256Padded": "5243e8e5e9ac9bce8355218c6ae11f1f399222d0fe0e5a9b2478580663260e57"
   },
   "scale-0.5": {
    "scale": 0.5,
    "texW": 896,
    "texH": 1216,
-   "sha256Padded": "72b576e27714fb1f512c76489303408adb8e2cae2ca628812489336a53db9e52"
+   "sha256Padded": "f753e92090584472acba4d1a3f466e06a82a64002cee5d8aaac71f98bbc5fb20"
   },
   "scale-1": {
    "scale": 1,
    "texW": 1792,
    "texH": 2432,
-   "sha256Padded": "a384a11e49a721bbfccdb57ea6cfb706cfcc9681dd6430cf4ef8e3dfe1c52c05"
+   "sha256Padded": "ed0567068ab0a08094a1876ab4ec9624edcba88875246b39480a586496cc250a"
   }
  },
  "exports": {
@@ -28,7 +28,7 @@
    "scale": 1,
    "width": 1770,
    "height": 2370,
-   "sha256": "a8ac620d8195057959bc970f83f4cf56c5d5a2e7f4dee374745630717d643aad"
+   "sha256": "5c7a0a5ac7bf8da528026375aa206a1a5089ff9bd81bca6405c2f39730c82057"
   }
  },
  "env": {

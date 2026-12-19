@@ -6,6 +6,7 @@
  * shading, pixMm = size of one target pixel in mm (for anti-aliasing and LOD fading).
  */
 import { CRUMPLE_CELLS } from './common';
+import { edgeFibresGlsl } from '../edgeFibres';
 
 export const PAPER_UNIFORMS = /* glsl */ `
 uniform sampler2D u_paperTex;   // 1024^2 tileable: R tooth, G fibres, B flecks, A cold-press cells (mipmapped)
@@ -525,7 +526,17 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
   bevel = bandAA(e, bevW, pixMm) * (tool == 1 ? 0.3 : 0.55);
 }
 
-/** Loose fibres sticking out of a torn edge (e < 0). Returns alpha of fibre coverage. */
+// Edge fibres (docs/EDGE_FIBRES.md): the analytic hair field edgeHairs and the rim roughness edgeRim. It REPLACES the old
+// value-noise haze tornFibres (kept only as LEGACY_TORN_FIBRES below, for the identity proof of tests/fibres/identity-off.mjs).
+${edgeFibresGlsl()}
+`;
+
+/**
+ * The old torn-edge haze (value-noise blobs on a lattice that scales with the pixel footprint). NOT part of the shipped program:
+ * piece.ts builds PIECE_FS_LEGACY_TORN with it only when the page is opened with ?legacytorn=1 (the harness proof that with the
+ * Edge fibres at 0 every pixel equals the baseline recorded before the hair field existed).
+ */
+export const LEGACY_TORN_FIBRES = /* glsl */ `
 float tornFibres(float e, vec2 pmm, vec2 nOut, float pixMm) {
   if (e > 0.15) return 0.0;
   vec2 c = pmm + nOut * min(e, 0.0);
@@ -541,11 +552,8 @@ float tornFibres(float e, vec2 pmm, vec2 nOut, float pixMm) {
   float dens = max(smoothstep(0.62, 0.8, fn), smoothstep(0.7, 0.85, fn2) * 0.6);
   float out_ = max(-e, 0.0);
   dens *= 1.0 - smoothstep(fl * 0.4, fl, out_);
-  // when the fibres are sub-pixel they average to a LOW, quickly decaying coverage (a fine light
-  // fuzz hugging the edge), not a wide semi-transparent fringe that would read as blur
   float sub = min(1.0, 0.06 / fw);
   dens *= mix(exp(-out_ / max(0.12, 0.3 * u_tearFiber)), 1.0, sub);
-  // fuzz haze right at the edge
   float haze = (1.0 - smoothstep(0.0, 0.04 + u_tearFiber * 0.05, out_)) * 0.18;
   return clamp(max(dens * 0.9 * sub, haze * smoothstep(0.0, 0.05, -e + 0.05)), 0.0, 1.0);
 }

@@ -5,7 +5,8 @@
  *
  * What it is: a SHADER-SIDE, analytic hair field. Hair roots are hashed on the 2-D cell of the edge foot (piece-local
  * millimetres, the piece seed, the class), each hair a thin curved, tapered capsule that leans a little from the outward normal.
- * Two classes share one loop body: S (short, dense fuzz) and L (long hairs, with tuft zones). Everything is physical
+ * Two classes share one loop body: S (short, dense fuzz) and L (long hairs, with tuft zones). A pixel visits the 3 x 3 cells
+ * around its edge foot and keeps the hairs whose root lies within C / 2 of the edge line (the band rule, efBand: fix of D1). Everything is physical
  * millimetres, so a hair is the same at every zoom, dpi, export tile, frame origin, rotation and mirror: the footprint of a pixel
  * only widens the stroke (area preserving), it never moves or re-rolls a hair.
  *
@@ -41,7 +42,18 @@ export const EF_LENEXP = 1.0;
 /** The capsule profile: solid core 0.4 width, soft shoulder 0.9 width, tip fade from 0.7 of the length. */
 export const EF_WCORE = 0.4;
 export const EF_WSOFT = 0.9;
-export const EF_BEND = 0.5;
+/** Curl: the largest sideways excursion of a hair as a share of its length (short fuzz, long hairs: the long ones are tangled). */
+export const EF_BEND_S = 0.25;
+export const EF_BEND_L = 0.5;
+/** The long class's cell must hold the curl too (EF_CAPS_L replaces EF_CAPS there); long hairs are finer than the fuzz (x width). */
+export const EF_CAPS_L = 0.5;
+export const EF_LONGW = 0.65;
+/** Regions (mm): the lean of a hair is mostly its own, partly its region's (tufts lean the same way); the density clumps by region. */
+export const EF_REG_MM = 0.5;
+export const EF_REG_CLS = 4;
+export const EF_REG_LEAN = 0.4;
+export const EF_CLUMP0 = 0.6;
+export const EF_CLUMP1 = 0.8;
 export const EF_TIP0 = 0.7;
 /** Hash domain: x = cell.x + seed * EF_SEEDK, y = cell.y + EF_KEY_Y0 + class * EF_CLS + seed * EF_SEEDY (all exact in float32). */
 export const EF_SEEDK = 1013;
@@ -127,14 +139,22 @@ const fract = (v: number) => v - Math.floor(v);
 export const efKeyX = (cx: number, seed: number): number => cx + seed * EF_SEEDK;
 export const efKeyY = (cy: number, cls: number, seed: number): number => cy + EF_KEY_Y0 + cls * EF_CLS + seed * EF_SEEDY;
 /** The lean from the outward normal: uniform on +-maxAng (REAL torn paper: 60 % within 20 degrees at maxAng 0.5). */
-export const efLean = (u: number, maxAng: number): number => (2 * u - 1) * maxAng;
+export const efLean = (u: number, zl: number, maxAng: number): number => ((1 - EF_REG_LEAN) * (2 * u - 1) + EF_REG_LEAN * (2 * zl - 1)) * maxAng;
+/** Density gain of a region (mean 1): the fuzz clumps a little, it is not a comb. */
+export const efClump = (zc: number): number => EF_CLUMP0 + EF_CLUMP1 * zc;
 /** Hair length: log-normal-like (the sum of three uniforms), clamped. `mul` is the zone and grain gain. */
 export const efLen = (lmed: number, lmin: number, lmax: number, mul: number, u1: number, u2: number, u3: number): number =>
   clamp(lmed * mul * Math.exp(EF_LENEXP * (u1 + u2 + u3 - 1.5)), lmin, lmax);
-/** Cells crossed per mm of an edge grow with (|tx| + |ty|) / C: dividing the probability by it makes the density orientation free. */
-export const efDiv = (tx: number, ty: number): number => Math.abs(tx) + Math.abs(ty);
-/** Probability threshold of a hair (the draw hj.w must be <= it): capped at 1 BEFORE the orientation divisor. */
-export const efThr = (p: number, zm: number, tx: number, ty: number): number => Math.min(1, p * zm) / efDiv(tx, ty);
+/**
+ * Band rule (fix of defect D1, 19 Dec): a hair belongs to the edge point when its root lies inside the band of width C centred on
+ * the edge line (|dot(root - foot, nOut)| <= C / 2). The expected number of roots in a band of width C and length ell is
+ * ell * C * (n p / C^2) = ell * n p / C for ANY line offset and ANY angle (the roots are uniform in their cells), so the density per
+ * mm of edge is orientation and offset free. The old rule (visit the three cells along the tangent, divide by |tx| + |ty|) only
+ * corrected the mean over offsets: an edge through cell corners visited half the cells and carried half the hairs.
+ */
+export const efBand = (b: number, C: number): boolean => Math.abs(b) <= 0.5 * C;
+/** Probability threshold of a hair (the draw hj.w must be <= it). */
+export const efThr = (p: number, zm: number): number => Math.min(1, p * zm);
 /** Length gain across the grain, from the tangent (tx, ty), the grain direction (gx, gy) (piece mm, unit) and the paper's anisotropy. */
 export const efGrain = (tx: number, ty: number, gx: number, gy: number, aniso: number): number => {
   const across = Math.abs(ty * gx - tx * gy);
@@ -154,7 +174,7 @@ const smoothstep = (a: number, b: number, x: number): number => {
  * in mm; len, lean a, curl draw bw (0..1), width W and the TRUE pixel footprint pixMm. Area preserving: a hair thinner or shorter
  * than 0.8 px is drawn 0.8 px wide and correspondingly fainter. Returns 0..1 (the opacity of the tool is applied by the caller).
  */
-export function efCapsule(rx: number, ry: number, len: number, a: number, bw: number, W: number, pixMm: number): number {
+export function efCapsule(rx: number, ry: number, len: number, a: number, bw: number, W: number, pixMm: number, bend: number = EF_BEND_S, lref: number = len): number {
   const wE = Math.max(W, EF_PIXW * pixMm);
   const lenE = Math.max(len, wE);
   const amp = (W / wE) * (len / lenE);
@@ -162,7 +182,14 @@ export function efCapsule(rx: number, ry: number, len: number, a: number, bw: nu
   const uy = Math.cos(a);
   const t = clamp(rx * ux + ry * uy, 0, lenE);
   const tn = t / lenE;
-  const off = (bw - 0.5) * EF_BEND * lenE * tn * tn;
+  // curl: a one-sided bend (0.7) plus a slow S wave (0.3, its own draw from bw), at most `bend` x the length sideways
+  // (the sign of the wave is a second draw from bw: a C or an S curl; bw = 0.5 is straight)
+  const wsg = fract(bw * 13.7 + 0.31) < 0.5 ? -1 : 1;
+  // (the curve is a function of the distance along the hair over lref, the class's longest hair, NOT of its own length: a shorter hair at a smaller
+  // setting is the start of the same curve, so the set at 0.5 stays a subset of the set at 1)
+  const lr = Math.max(lref, lenE);
+  const tr = t / lr;
+  const off = bend * lr * (2 * bw - 1) * (0.7 * tr * tr + 0.3 * wsg * Math.sin(Math.PI * tr));
   const qx = rx - ux * t - uy * off;
   const qy = ry - uy * t + ux * off;
   const wT = wE * (1 - 0.5 * tn);
@@ -184,7 +211,7 @@ export interface ClassS {
   lenMin: number;
   lenMax: number;
 }
-/** Class L: probability per cell at setting 1 on printer at `fibreK` 1; median and cap (mm) from the paper's fibre length L. */
+/** Class L: DENSITY per mm of edge at setting 1 on printer at `fibreK` 1 (the cell grows with the lean and the curl, so a per-cell probability would thin the hairs out); median and cap (mm) from the paper's fibre length L. */
 export interface ClassL {
   p: number;
   med: (L: number) => number;
@@ -211,10 +238,10 @@ export interface ToolRow {
   dullK: number | 'tear' | 'fixed';
 }
 
-const L_TORN: ClassL = { p: 0.75, med: (L) => L / 2.3, cap: (L) => Math.min(2.2, Math.max(0.3, L)) };
-const L_DECKLE: ClassL = { p: 0.75, med: (L) => L / 1.8, cap: (L) => Math.min(2.2, 1.2 * L) };
-const L_SCISSORS: ClassL = { p: 0.15, med: (L) => 0.06 + 0.04 * L, cap: (L) => 0.25 + 0.25 * L };
-const L_KNIFE: ClassL = { p: 0.08, med: (L) => 0.04 + 0.03 * L, cap: (L) => 0.15 + 0.15 * L };
+const L_TORN: ClassL = { p: 1.043, med: (L) => L / 2.3, cap: (L) => Math.min(2.2, Math.max(0.3, L)) };
+const L_DECKLE: ClassL = { p: 0.809, med: (L) => L / 1.8, cap: (L) => Math.min(2.2, 1.2 * L) };
+const L_SCISSORS: ClassL = { p: 0.336, med: (L) => 0.06 + 0.04 * L, cap: (L) => 0.25 + 0.25 * L };
+const L_KNIFE: ClassL = { p: 0.366, med: (L) => 0.04 + 0.03 * L, cap: (L) => 0.15 + 0.15 * L };
 
 /**
  * Per tool (section 5.2): base values at a reference blade (`fibreK` 1), printer paper, setting 1.
@@ -224,28 +251,28 @@ const L_KNIFE: ClassL = { p: 0.08, med: (L) => 0.04 + 0.03 * L, cap: (L) => 0.15
  */
 export const TOOL_ROWS: Readonly<Record<EdgeFibreTool, ToolRow>> = {
   torn: {
-    S: { p: 0.6, n: 3, C: 0.2, lenMed: 0.1, lenMin: 0.04, lenMax: 0.25 }, L: L_TORN,
-    W: 0.017, maxAng: 0.5, opacity: 0.6, zoneRate: 0.35, zoneMult: 3, rimMm: 0, bandFrac: 0, bandMm: 0, colour: 'core', dullK: 'tear',
+    S: { p: 0.85, n: 3, C: 0.2, lenMed: 0.1, lenMin: 0.04, lenMax: 0.19 }, L: L_TORN,
+    W: 0.017, maxAng: 0.8, opacity: 0.6, zoneRate: 0.35, zoneMult: 3, rimMm: 0, bandFrac: 0, bandMm: 0, colour: 'core', dullK: 'tear',
   },
   deckle: {
-    S: { p: 0.78, n: 3, C: 0.26, lenMed: 0.12, lenMin: 0.05, lenMax: 0.3 }, L: L_DECKLE,
-    W: 0.018, maxAng: 0.6, opacity: 0.6, zoneRate: 0.4, zoneMult: 3, rimMm: 0, bandFrac: 0, bandMm: 0, colour: 'core', dullK: 0.5,
+    S: { p: 0.78, n: 3, C: 0.26, lenMed: 0.12, lenMin: 0.05, lenMax: 0.25 }, L: L_DECKLE,
+    W: 0.018, maxAng: 0.8, opacity: 0.6, zoneRate: 0.4, zoneMult: 3, rimMm: 0, bandFrac: 0, bandMm: 0, colour: 'core', dullK: 0.5,
   },
   scissors: {
-    S: { p: 0.5, n: 2, C: 0.14, lenMed: 0.06, lenMin: 0.03, lenMax: 0.14 }, L: L_SCISSORS,
-    W: 0.012, maxAng: 0.7, opacity: 0.5, zoneRate: 0.12, zoneMult: 4, rimMm: 0.012, bandFrac: 0.08, bandMm: 0.1, colour: 'core', dullK: 1,
+    S: { p: 0.6, n: 2, C: 0.16, lenMed: 0.08, lenMin: 0.03, lenMax: 0.15 }, L: L_SCISSORS,
+    W: 0.014, maxAng: 0.8, opacity: 0.65, zoneRate: 0.12, zoneMult: 4, rimMm: 0.012, bandFrac: 0.08, bandMm: 0.1, colour: 'core', dullK: 1,
   },
   pinking: {
-    S: { p: 0.6, n: 2, C: 0.14, lenMed: 0.06, lenMin: 0.03, lenMax: 0.14 }, L: L_SCISSORS,
-    W: 0.012, maxAng: 0.7, opacity: 0.5, zoneRate: 0.15, zoneMult: 4, rimMm: 0.015, bandFrac: 0.08, bandMm: 0.1, colour: 'core', dullK: 1,
+    S: { p: 0.7, n: 2, C: 0.16, lenMed: 0.08, lenMin: 0.03, lenMax: 0.15 }, L: L_SCISSORS,
+    W: 0.014, maxAng: 0.8, opacity: 0.65, zoneRate: 0.15, zoneMult: 4, rimMm: 0.015, bandFrac: 0.08, bandMm: 0.1, colour: 'core', dullK: 1,
   },
   knife: {
-    S: { p: 0.4, n: 2, C: 0.14, lenMed: 0.05, lenMin: 0.03, lenMax: 0.08 }, L: L_KNIFE,
-    W: 0.01, maxAng: 0.5, opacity: 0.5, zoneRate: 0.05, zoneMult: 3, rimMm: 0.006, bandFrac: 0.05, bandMm: 0.05, colour: 'core', dullK: 0.6,
+    S: { p: 0.42, n: 2, C: 0.14, lenMed: 0.065, lenMin: 0.03, lenMax: 0.1 }, L: L_KNIFE,
+    W: 0.012, maxAng: 0.7, opacity: 0.6, zoneRate: 0.05, zoneMult: 3, rimMm: 0.006, bandFrac: 0.05, bandMm: 0.05, colour: 'core', dullK: 0.6,
   },
   clean: {
     S: { p: 0.25, n: 2, C: 0.14, lenMed: 0.035, lenMin: 0.02, lenMax: 0.06 }, L: null,
-    W: 0.01, maxAng: 0.4, opacity: 0.4, zoneRate: 0, zoneMult: 1, rimMm: 0.004, bandFrac: 0.03, bandMm: 0.05, colour: 'core', dullK: 0.2,
+    W: 0.01, maxAng: 0.7, opacity: 0.4, zoneRate: 0, zoneMult: 1, rimMm: 0.004, bandFrac: 0.03, bandMm: 0.05, colour: 'core', dullK: 0.2,
   },
   burned: {
     S: { p: 0.22, n: 2, C: 0.25, lenMed: 0.07, lenMin: 0.03, lenMax: 0.15 }, L: null,
@@ -310,6 +337,8 @@ export interface HairClass {
   lenMed: number;
   lenMin: number;
   lenMax: number;
+  /** Curl (EF_BEND_S / EF_BEND_L). */
+  bend: number;
 }
 /** Everything the shader needs for one edge (a tool on a paper at a sharpness and a setting). */
 export interface EdgeFibreParams {
@@ -339,7 +368,7 @@ export interface EdgeFibreParams {
   reachMm: number;
 }
 
-const OFF_CLASS: HairClass = { C: 1, p: 0, n: 1, lenMed: 0, lenMin: 0, lenMax: 0 };
+const OFF_CLASS: HairClass = { C: 1, p: 0, n: 1, lenMed: 0, lenMin: 0, lenMax: 0, bend: 0 };
 
 /**
  * Resolves a tool on a paper. `setting` is the effective strength (edgeFibresStrength, 0..2); `sharpness` the blade
@@ -360,20 +389,31 @@ export function resolveEdgeFibres(tool: EdgeFibreTool, paper: PaperTypeId, sharp
   let L: HairClass = OFF_CLASS;
   if (row.L) {
     const cap = row.L.cap(pt.tearFiberMm) + (rough ? EDGE_FIBRE_TEAR_CAP_BONUS[paper] ?? 0 : 0);
+    // F1 calibration: the table's `p` is the probability per cell on PRINTER paper, so the density per mm of the long class is
+    // p / C(printer), and it is held across papers (x rho x fibreK x setting): a paper with a longer fibre has a larger cell (the cell
+    // must hold the longest hair), which would thin the hairs out (torn watercolour: 0.3 per mm against the REAL 0.5 to 2). The
+    // density is realised as n hairs per cell (1 to 3) at probability p = density C / n, so a large cell carries several.
+    const cOf = (cp: number) => (cp * (Math.sin(row.maxAng) + EF_CAPS_L)) / EF_CAPK;
+    const C = cOf(cap);
+    const densRef = row.L.p;
+    const want = densRef * densK * C;
+    // (n depends on the paper only, never on the setting or the blade: the hair set at a smaller setting stays a subset)
+    const nL = clamp(Math.ceil((densRef * rho * C) / 0.8), 1, EF_MAX_PER_CELL);
     L = {
-      C: (cap * (Math.sin(row.maxAng) + EF_CAPS)) / EF_CAPK,
-      p: Math.min(1, row.L.p * densK),
-      n: 1,
+      C,
+      p: Math.min(1, want / nL),
+      n: nL,
       lenMed: row.L.med(pt.tearFiberMm) * lenK,
       lenMin: 0,
       lenMax: cap,
+      bend: EF_BEND_L,
     };
   }
   let S: HairClass = OFF_CLASS;
   if (row.S) {
     // "0.03 to min(0.25, Lcap)": the short class never outgrows the long class's cap
     const lenMax = row.L ? Math.min(row.S.lenMax, L.lenMax) : row.S.lenMax;
-    S = { C: row.S.C, p: Math.min(1, row.S.p * densK), n: row.S.n, lenMed: Math.min(row.S.lenMed * lenK, lenMax), lenMin: row.S.lenMin, lenMax };
+    S = { C: row.S.C, p: Math.min(1, row.S.p * densK), n: row.S.n, lenMed: Math.min(row.S.lenMed * lenK, lenMax), lenMin: row.S.lenMin, lenMax, bend: EF_BEND_S };
   }
   const hairs = (S.p > 0 || L.p > 0) && K > EF_ON_MIN && rho > 0;
   const reach = hairs ? Math.min(EF_REACH_MAX_MM, Math.max(S.p > 0 ? S.lenMax : 0, L.p > 0 ? L.lenMax : 0) + EF_REACH_PAD_MM) : 0;
@@ -438,13 +478,13 @@ export function expectedHairsPerMm(q: EdgeFibreParams, longMm = 0.3): { short: n
     // outside zones, then zones at 16 strengths between EF_ZONE_U0 and 1
     const steps = 16;
     const pOut = Math.min(1, q.L.p);
-    lng += (1 - q.zoneRate) * (pOut / q.L.C);
-    lngLong += (1 - q.zoneRate) * (pOut / q.L.C) * lenCdfAbove(q.L, 1);
+    lng += (1 - q.zoneRate) * ((pOut * q.L.n) / q.L.C);
+    lngLong += (1 - q.zoneRate) * ((pOut * q.L.n) / q.L.C) * lenCdfAbove(q.L, 1);
     for (let i = 0; i < steps; i++) {
       const u = EF_ZONE_U0 + ((1 - EF_ZONE_U0) * (i + 0.5)) / steps;
       const pz = Math.min(1, q.L.p * efZoneP(u, q.zoneMult));
-      lng += (q.zoneRate / steps) * (pz / q.L.C);
-      lngLong += (q.zoneRate / steps) * (pz / q.L.C) * lenCdfAbove(q.L, efZoneLen(u));
+      lng += (q.zoneRate / steps) * ((pz * q.L.n) / q.L.C);
+      lngLong += (q.zoneRate / steps) * ((pz * q.L.n) / q.L.C) * lenCdfAbove(q.L, efZoneLen(u));
     }
   }
   return { short, long: shortLong + lngLong, total: short + lng };
@@ -489,9 +529,11 @@ function forEachHair(
     const cls = c === 0 ? q.S : q.L;
     if (!(cls.p > 0)) continue;
     const C = cls.C;
-    for (let k = -1; k <= 1; k++) {
-      const cx = Math.floor((foot[0] + tng[0] * (k * C)) / C);
-      const cy = Math.floor((foot[1] + tng[1] * (k * C)) / C);
+    const fcx = Math.floor(foot[0] / C);
+    const fcy = Math.floor(foot[1] / C);
+    for (let k = 0; k < 9; k++) {
+      const cx = fcx + (k % 3) - 1;
+      const cy = fcy + Math.floor(k / 3) - 1;
       const h = hash42(efKeyX(cx, seed), efKeyY(cy, c, seed));
       for (let j = 0; j < EF_MAX_PER_CELL; j++) {
         if (!(j < cls.n)) break;
@@ -514,14 +556,15 @@ function forEachHair(
         if (c === 1) {
           zu = efZoneU(hash12(efKeyX(Math.floor(root[0] / EF_ZONE_MM), seed), efKeyY(Math.floor(root[1] / EF_ZONE_MM), EF_ZONE_CLS, seed)), q.zoneRate);
         }
-        const thr = efThr(cls.p, efZoneP(zu, q.zoneMult), tng[0], tng[1]);
+        const zr = hash42(efKeyX(Math.floor(root[0] / EF_REG_MM), seed), efKeyY(Math.floor(root[1] / EF_REG_MM), EF_REG_CLS, seed));
+        const thr = efBand((root[0] - foot[0]) * tng[1] - (root[1] - foot[1]) * tng[0], C) ? efThr(cls.p, efZoneP(zu, q.zoneMult) * efClump(zr[1])) : -1;
         const hair: Hair = {
           id: `${c}:${cx},${cy}:${j}`,
           cls: c as 0 | 1,
           cell: [cx, cy],
           j,
           root,
-          a: efLean(hj[2], q.maxAng),
+          a: efLean(hj[2], zr[0], q.maxAng),
           len: efLen(cls.lenMed, cls.lenMin, cls.lenMax, lenGrain * (c === 1 ? efZoneLen(zu) : 1), h2[0], h2[1], h2[2]),
           bw: h2[3],
           thr,
@@ -547,7 +590,7 @@ export function edgeHairsAt(foot: readonly [number, number], tng: readonly [numb
 /** Coverage of one hair at the pixel: the capsule of the TS reference (distance `d` outside the edge, true footprint `pixMm`). */
 export function hairCoverage(h: Hair, foot: readonly [number, number], tng: readonly [number, number], d: number, q: EdgeFibreParams, pixMm: number): number {
   const rx = (foot[0] - h.root[0]) * tng[0] + (foot[1] - h.root[1]) * tng[1];
-  return efCapsule(rx, d, h.len, h.a, h.bw, q.W, pixMm);
+  return efCapsule(rx, d, h.len, h.a, h.bw, q.W * (h.cls === 1 ? EF_LONGW : 1), pixMm, h.cls === 1 ? q.L.bend : q.S.bend, h.cls === 1 ? q.L.lenMax : q.S.lenMax);
 }
 
 /**
@@ -562,7 +605,10 @@ export function edgeHairCoverage(
   if (!q.on) return 0;
   let cov = 0;
   forEachHair(foot, tng, q, seed, lenGrain, (h, ok) => {
-    if (ok) cov = Math.max(cov, hairCoverage(h, foot, tng, d, q, pixMm));
+    if (ok) {
+      const c = hairCoverage(h, foot, tng, d, q, pixMm);
+      cov = cov + c - cov * c; // probabilistic union: overlapping widened sub-pixel hairs keep the area (a max would lose it)
+    }
   });
   return cov;
 }
@@ -645,11 +691,12 @@ const glf = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(
 /** [GLSL name, value] of every constant the shader needs (the unit test reads them back from the shader text). */
 export const EDGE_FIBRE_GLSL_CONSTANTS: ReadonlyArray<readonly [string, number]> = [
   ['EF_PIXW', EF_PIXW], ['EF_CAPK', EF_CAPK], ['EF_CAPS', EF_CAPS], ['EF_LENEXP', EF_LENEXP], ['EF_WCORE', EF_WCORE], ['EF_WSOFT', EF_WSOFT],
-  ['EF_BEND', EF_BEND], ['EF_TIP0', EF_TIP0], ['EF_SEEDK', EF_SEEDK], ['EF_SEEDY', EF_SEEDY], ['EF_CLS', EF_CLS], ['EF_KEY_Y0', EF_KEY_Y0],
+  ['EF_TIP0', EF_TIP0], ['EF_SEEDK', EF_SEEDK], ['EF_SEEDY', EF_SEEDY], ['EF_CLS', EF_CLS], ['EF_KEY_Y0', EF_KEY_Y0],
   ['EF_J0', EF_J0], ['EF_J1', EF_J1], ['EF_J2', EF_J2], ['EF_J3', EF_J3], ['EF_H2A', EF_H2A], ['EF_H2B', EF_H2B],
   ['EF_ZONE_MM', EF_ZONE_MM], ['EF_ZONE_U0', EF_ZONE_U0], ['EF_ZONE_LEN', EF_ZONE_LEN], ['EF_ZONE_CLS', EF_ZONE_CLS],
   ['EF_GRAIN_K', EF_GRAIN_K], ['EF_GRAIN_MIN', EF_GRAIN_MIN],
   ['EF_RIM_L1', EF_RIM_L1], ['EF_RIM_L2', EF_RIM_L2], ['EF_RIM_W1', EF_RIM_W1], ['EF_RIM_W2', EF_RIM_W2],
+  ['EF_CAPS_L', EF_CAPS_L], ['EF_LONGW', EF_LONGW], ['EF_REG_MM', EF_REG_MM], ['EF_REG_CLS', EF_REG_CLS], ['EF_REG_LEAN', EF_REG_LEAN], ['EF_CLUMP0', EF_CLUMP0], ['EF_CLUMP1', EF_CLUMP1],
   ['EF_REACH_MAX', EF_REACH_MAX_MM], ['EF_REACH_PAD', EF_REACH_PAD_MM],
 ];
 
@@ -659,22 +706,26 @@ export function edgeFibresScalarGlsl(): string {
   return `${consts}
 float efKeyX(float cx, float seed) { return cx + seed * EF_SEEDK; }
 float efKeyY(float cy, float cls, float seed) { return cy + EF_KEY_Y0 + cls * EF_CLS + seed * EF_SEEDY; }
-float efLean(float u, float maxAng) { return (2.0 * u - 1.0) * maxAng; }
+float efLean(float u, float zl, float maxAng) { return ((1.0 - EF_REG_LEAN) * (2.0 * u - 1.0) + EF_REG_LEAN * (2.0 * zl - 1.0)) * maxAng; }
+float efClump(float zc) { return EF_CLUMP0 + EF_CLUMP1 * zc; }
 float efLen(float lmed, float lmin, float lmax, float mul, float u1, float u2, float u3) { return clamp(lmed * mul * exp(EF_LENEXP * (u1 + u2 + u3 - 1.5)), lmin, lmax); }
-float efDiv(float tx, float ty) { return abs(tx) + abs(ty); }
-float efThr(float p, float zm, float tx, float ty) { return min(1.0, p * zm) / efDiv(tx, ty); }
+bool efBand(float b, float C) { return abs(b) <= 0.5 * C; }
+float efThr(float p, float zm) { return min(1.0, p * zm); }
 float efGrain(float tx, float ty, float gx, float gy, float aniso) { float across = abs(ty * gx - tx * gy); return 1.0 + (aniso >= EF_GRAIN_MIN ? EF_GRAIN_K * across : 0.0); }
 float efZoneU(float zh, float rate) { return zh < rate ? EF_ZONE_U0 + (1.0 - EF_ZONE_U0) * zh / max(rate, 0.0001) : 0.0; }
 float efZoneP(float u, float mult) { return 1.0 + (mult - 1.0) * u; }
 float efZoneLen(float u) { return 1.0 + EF_ZONE_LEN * u; }
-float efCapsule(float rx, float ry, float len, float a, float bw, float W, float pixMm) {
+float efCapsule(float rx, float ry, float len, float a, float bw, float W, float pixMm, float bend, float lref) {
   float wE = max(W, EF_PIXW * pixMm);
   float lenE = max(len, wE);
   float amp = (W / wE) * (len / lenE);
   float ux = sin(a), uy = cos(a);
   float t = clamp(rx * ux + ry * uy, 0.0, lenE);
   float tn = t / lenE;
-  float off = (bw - 0.5) * EF_BEND * lenE * tn * tn;
+  float wsg = fract(bw * 13.7 + 0.31) < 0.5 ? -1.0 : 1.0;
+  float lr = max(lref, lenE);
+  float tr = t / lr;
+  float off = bend * lr * (2.0 * bw - 1.0) * (0.7 * tr * tr + 0.3 * wsg * sin(3.14159265358979 * tr));
   float qx = rx - ux * t - uy * off;
   float qy = ry - uy * t + ux * off;
   float wT = wE * (1.0 - 0.5 * tn);
@@ -700,8 +751,9 @@ float edgeHairs(vec2 foot, vec2 tng, float d, vec4 cs, vec4 cs2, vec4 cl, vec4 c
     vec4 q2 = c == 0 ? cs2 : cl2;
     if (q.y > 0.0) {
       float C = q.x;
-      for (int k = -1; k <= 1; k++) {
-        vec2 cell = floor((foot + tng * (float(k) * C)) / C);
+      vec2 cell0 = floor(foot / C);
+      for (int k = 0; k < 9; k++) {
+        vec2 cell = cell0 + vec2(float(k % 3 - 1), float(k / 3 - 1));
         vec4 h = hash42(vec2(efKeyX(cell.x, seed), efKeyY(cell.y, float(c), seed)));
         for (int j = 0; j < 3; j++) {
           if (float(j) < q.z) {
@@ -709,11 +761,15 @@ float edgeHairs(vec2 foot, vec2 tng, float d, vec4 cs, vec4 cs2, vec4 cl, vec4 c
             vec4 hj = j == 0 ? h : fract(h.zwxy * (EF_J0 + EF_J1 * jf) + h.yxwz * (EF_J2 * jf) + EF_J3 * jf);
             vec4 h2 = fract(hj.wxyz * EF_H2A + hj.yzwx * EF_H2B + 0.5);
             vec2 root = (cell + hj.xy) * C;
-            float zu = 0.0;
-            if (c == 1) zu = efZoneU(hash12(vec2(efKeyX(floor(root.x / EF_ZONE_MM), seed), efKeyY(floor(root.y / EF_ZONE_MM), EF_ZONE_CLS, seed))), gen.z);
-            if (efThr(q.y, efZoneP(zu, gen.w), tng.x, tng.y) >= hj.w) {
-              float len = efLen(q.w, q2.x, q2.y, lg * (c == 1 ? efZoneLen(zu) : 1.0), h2.x, h2.y, h2.z);
-              cov = max(cov, efCapsule(dot(foot - root, tng), d, len, efLean(hj.z, gen.y), h2.w, gen.x, pixMm));
+            if (efBand(dot(root - foot, vec2(tng.y, -tng.x)), C)) {
+              float zu = 0.0;
+              if (c == 1) zu = efZoneU(hash12(vec2(efKeyX(floor(root.x / EF_ZONE_MM), seed), efKeyY(floor(root.y / EF_ZONE_MM), EF_ZONE_CLS, seed))), gen.z);
+              vec4 zr = hash42(vec2(efKeyX(floor(root.x / EF_REG_MM), seed), efKeyY(floor(root.y / EF_REG_MM), EF_REG_CLS, seed)));
+              if (efThr(q.y, efZoneP(zu, gen.w) * efClump(zr.y)) >= hj.w) {
+                float len = efLen(q.w, q2.x, q2.y, lg * (c == 1 ? efZoneLen(zu) : 1.0), h2.x, h2.y, h2.z);
+                float hc = efCapsule(dot(foot - root, tng), d, len, efLean(hj.z, zr.x, gen.y), h2.w, gen.x * (c == 1 ? EF_LONGW : 1.0), pixMm, q2.w, q2.y);
+                cov = cov + hc - cov * hc;
+              }
             }
           }
         }
@@ -742,9 +798,9 @@ float edgeRim(vec2 foot, float seed, float aR) {
 export function packEdgeFibreUniforms(q: EdgeFibreParams): { cs: number[]; cs2: number[]; cl: number[]; cl2: number[]; gen: number[] } {
   return {
     cs: [q.S.C, q.S.p, q.S.n, q.S.lenMed],
-    cs2: [q.S.lenMin, q.S.lenMax, 0, 0],
+    cs2: [q.S.lenMin, q.S.lenMax, 0, q.S.bend],
     cl: [q.L.C, q.L.p, q.L.n, q.L.lenMed],
-    cl2: [q.L.lenMin, q.L.lenMax, 0, 0],
+    cl2: [q.L.lenMin, q.L.lenMax, 0, q.L.bend],
     gen: [q.W, q.maxAng, q.zoneRate, q.zoneMult],
   };
 }

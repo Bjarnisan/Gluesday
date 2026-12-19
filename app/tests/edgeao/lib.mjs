@@ -246,3 +246,49 @@ export async function bothSides(page, g, S, key, o = {}) {
 
 /** Paper thickness (mm) of the strip pieces: for the bands that depend on it (the design's table). */
 export const THICK = { tissue: 0.03, printer: 0.1, kraft: 0.15, cardstock: 0.3, watercolor: 0.45, cardboard: 1.8, foam: 0.1, 'stack-top': 0.1 };
+
+// ------------------------------------------------------------------------------------------------ the tape card (U069)
+/**
+ * Replaces the demo with the tape strip card (src/harness/edgeaoTape.ts: one straight strip of each tape kind, long edges vertical)
+ * and waits for the engine to go idle. o = { eao, preset, bg, cardPaper, only, width, under, over, table, shiftX, tapeRing (0 = the
+ * tape ring off, the paper's ring untouched: globalThis.__glueTapeRing) }.
+ */
+export async function openTape(page, o = {}) {
+  await page.evaluate(async (o) => {
+    const m = await import('/src/harness/edgeaoTape.ts');
+    globalThis.__glueTapeRing = o.tapeRing === 0 ? 0 : undefined;
+    const p = m.buildTapeStrip({ preset: o.preset, eao: o.eao, bg: o.bg, cardPaper: o.cardPaper, only: o.only, width: o.width, under: o.under, over: o.over, table: o.table, shiftX: o.shiftX });
+    if (typeof o.azimuth === 'number') {
+      const rig = p.lighting.rig;
+      if (rig) p.lighting = { ...p.lighting, azimuthDeg: o.azimuth, rig: { ...rig, key: { ...rig.key, azimuthDeg: o.azimuth } } };
+      else p.lighting = { ...p.lighting, azimuthDeg: o.azimuth };
+    }
+    if (o.overhead) {
+      const rig = p.lighting.rig;
+      if (rig) p.lighting = { ...p.lighting, elevationDeg: 90, rig: { ...rig, key: { ...rig.key, elevationDeg: 90 } } };
+      else p.lighting = { ...p.lighting, elevationDeg: 90 };
+    }
+    const st = window.__store.getState();
+    st.setProject(p, { resetHistory: true });
+    st.setUi({ renderOn: o.renderOn !== false, zoom: 0.4 });
+  }, o);
+  await waitRenderIdle(page, { quietMs: 500, timeout: 120000 });
+}
+
+/** The strips as `edgeCrop` pieces (key = the tape kind, h = the length), the card, dpi and frame origin. */
+export async function tapeGeometry(page) {
+  return page.evaluate(async () => {
+    const m = await import('/src/harness/edgeaoTape.ts');
+    const l = await window.__zk.layout();
+    return { pieces: m.TAPE_STRIPS.map((s) => ({ key: s.kind, cx: s.cx, cy: s.cy, w: s.w, h: s.len })), card: { ...m.TAPE_CARD_MM }, dpi: m.TAPE_DPI, frameRect: l.frameRect };
+  });
+}
+
+/** The tape ring's own profile across a long edge: 1 - (the light the ring takes), from two renders (ring on, ring off), as the piece gates do. */
+export function ringShare(onCrop, offCrop) {
+  const open = (c) => factors(c).open;
+  const oa = open(onCrop), ob = open(offCrop), n = onCrop.nOut + onCrop.nIn;
+  const share = new Float64Array(n);
+  for (let j = 0; j < n; j++) share[j] = offCrop.lum[j] / ob - onCrop.lum[j] / oa;
+  return share;
+}

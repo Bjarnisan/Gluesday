@@ -12,7 +12,7 @@
  * HEIGHT_FS (see there why).
  */
 import { COLOR, HEADER, NOISE } from './common';
-import { EDGES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
+import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
 import { IMPERF } from './imperfections';
 import { RIG } from './rig';
 
@@ -71,7 +71,11 @@ vec2 cardNormal(vec2 t, vec2 sizePx) {
 }
 `;
 
-export const PIECE_FS = /* glsl */ `${HEADER}
+/**
+ * The piece program's fragment shader. `legacyTorn` (only the identity proof, ?legacytorn=1) keeps the old torn-edge haze on top
+ * of the hair field, so that with Edge fibres 0 the output is bit-identical to the baseline of before the hair field existed.
+ */
+const pieceFs = (legacyTorn: boolean): string => /* glsl */ `${HEADER}
 in vec2 v_tex;
 in vec2 v_canvas;
 layout(location=0) out vec4 o_color;
@@ -103,6 +107,10 @@ uniform sampler2D u_below;    // read copy of the colour target (sRGB-encoded, p
 uniform sampler2D u_hread;    // read copy of the height buffer
 uniform vec2 u_targetSize;
 uniform float u_frostMax;     // mm
+// edge fibres (render/edgeFibres.ts packEdgeFibreUniforms): short class (C, p, n, lenMed), (lenMin, lenMax, anisotropy, 0), long class,
+// general (width, maxAng, zoneRate, zoneMult); u_efA = (strength K, piece seed, hair opacity, reach mm: 0 = no hairs);
+// u_efB = (rim roughness mm, inside lightening, its width mm, 1 = ash flakes). K = 0 skips every term.
+uniform vec4 u_efS, u_efS2, u_efL, u_efL2, u_efGen, u_efA, u_efB;
 ${COLOR}
 ${NOISE}
 ${PAPER_UNIFORMS}
@@ -110,6 +118,7 @@ ${LIGHT_UNIFORMS}
 ${PAPER_SURFACE}
 ${PRINT}
 ${EDGES}
+${legacyTorn ? LEGACY_TORN_FIBRES : ''}
 ${IMPERF}
 ${RIG}
 ${SHEET_OPTICS}
@@ -153,13 +162,8 @@ void main() {
     gY = vec4(0.0);
     nOut = cardNormal(v_canvas, u_clip.xy);
   } else {
+    // (the two gradient taps come below the early discard: the enlarged quad of the edge fibres costs one tap away from edges)
     F = textureLod(u_fields, v_tex / u_texSize, lodF);
-    vec4 Fx = textureLod(u_fields, (v_tex + vec2(stepT, 0.0)) / u_texSize, lodF);
-    vec4 Fy = textureLod(u_fields, (v_tex + vec2(0.0, stepT)) / u_texSize, lodF);
-    gX = (Fx - F) / stepT;
-    gY = (Fy - F) / stepT;
-    vec2 gS = vec2(gX.r, gY.r);
-    nOut = -gS / max(length(gS), 1e-4);
   }
   float e = F.r * mmPerTex;
   // overcut slits (scissor snips, knife overruns, over-tears): the lips lie against each other, so a
@@ -175,8 +179,19 @@ void main() {
     slitC = smoothstep(0.12, 0.4, F.b) * smoothstep(0.04, 0.12, ec - e);
     e = mix(e, max(e, ec + 3.0 * smoothstep(0.05, 0.4, ec)), slitC);
   }
-  float reach = (torn ? u_tearFiber + 0.15 : 0.0) + pixMm;
+  // reach: how far outside the cut anything is drawn (the hair field's reach, u_efA.w; 0 with Edge fibres 0 or no hairs)
+  bool efEdge = !card || edgeOn;
+  float efReach = efEdge ? u_efA.w : 0.0;
+  ${legacyTorn ? 'float reach = max(efReach, torn ? u_tearFiber + 0.15 : 0.0) + pixMm;' : 'float reach = efReach + pixMm;'}
   if (e < -reach) discard;
+  if (!card) {
+    vec4 Fx = textureLod(u_fields, (v_tex + vec2(stepT, 0.0)) / u_texSize, lodF);
+    vec4 Fy = textureLod(u_fields, (v_tex + vec2(0.0, stepT)) / u_texSize, lodF);
+    gX = (Fx - F) / stepT;
+    gY = (Fy - F) / stepT;
+    vec2 gS = vec2(gX.r, gY.r);
+    nOut = -gS / max(length(gS), 1e-4);
+  }
 
   vec2 pmm = v_tex * mmPerTex + u_seedOff;
   float stepMm = stepT * mmPerTex;
@@ -516,7 +531,16 @@ void main() {
     float w = fell.x ? w3.x : (fell.y ? w3.y : (fell.z ? w3.z : 1e3));
     bandMax = 0.25 * max(w, 0.0) + 12.0 * smoothstep(5.0, 7.5, w);
   }
-  if (!card || edgeOn) cutEdge(u_tool, e, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, col, alpha, grad, hgt, bevel, sheen);
+  // edge fibres: the cut line itself is displaced by a hashed micro-roughness (the alpha ramp and the core band only: the
+  // signed-distance field the shadow and glue passes read is untouched), and a thin band just inside the cut is a little
+  // lighter. Both skipped with Edge fibres 0 (u_efB.x = u_efB.y = 0): eC is then exactly e.
+  float eC = e;
+  if (efEdge && u_efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, u_efB.x);
+  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, col, alpha, grad, hgt, bevel, sheen);
+  if (efEdge && u_efB.y > 0.0) {
+    float eb = 1.0 - smoothstep(0.0, u_efB.z, eC);
+    col = col * (1.0 + u_efB.y * eb) + u_efB.y * eb * 0.02;
+  }
   // a clean cut through dyed paper is nearly square: only a slight rounding of the lip (lit side a few %
   // lighter, the far side a few % darker), never a bright stroke around the piece (critic paper-E;
   // measured at scale 0.5, low key light: lit side +4.6 %, far side -2.1 % one px inside the cut)
@@ -526,7 +550,16 @@ void main() {
   float slitL = slitC * smoothstep(0.45, 0.9, F.b);
   col = torn ? mix(col, coreLin, 0.6 * slitL) * (1.0 - 0.35 * slitL * slitL) : col * (1.0 - 0.6 * slitL);
   float geomA = alpha;
-  float fibA = torn ? tornFibres(e, pmm, nOut, pixMm) * (1.0 - alpha) : 0.0;
+  float fibA = 0.0;
+  ${legacyTorn ? 'if (torn) fibA = tornFibres(e, pmm, nOut, pixMm) * (1.0 - alpha);' : ''}
+  // the hair field: only where a hair can be (outside the cut up to the reach, and the anti-aliased ramp)
+  if (efReach > 0.0 && e < pixMm) {
+    vec2 efTng = vec2(-nOut.y, nOut.x);
+    float efLg = efGrain(efTng.x, efTng.y, u_grainV.x, u_grainV.y, u_efS2.z);
+    float efCov = edgeHairs(pmm + nOut * e, efTng, max(-e, 0.0), u_efS, u_efS2, u_efL, u_efL2, u_efGen, efLg, pixMm, u_efA.y);
+    // a see-through sheet's fibres are see-through
+    fibA = max(fibA, efCov * u_efA.z * (1.0 - alpha) * (0.6 + 0.4 * (1.0 - u_Tw)));
+  }
   // ---------------- dust, lint, dirt specks (lie on top of everything) ----------------
   // (unconditional: with handling 0 both factors are exactly 0, so col is unchanged bit for bit)
   // light specks lift the local colour a little (lint is semi-transparent): no white stars on dark card
@@ -610,7 +643,7 @@ void main() {
     }
   }
   if (fibA > 0.0) {
-    vec3 fibCol = (dyedLook ? mix(coreLin, vec3(0.9), 0.3) : coreLin * 0.96) * rg.eflat;
+    vec3 fibCol = (u_efB.w > 0.5 ? vec3(0.3) : dyedLook ? mix(coreLin, vec3(0.9), 0.3) : coreLin * 0.96) * rg.eflat;
     float outA = alpha + fibA;
     lit = (lit * alpha + fibCol * fibA) / max(outA, 1e-4);
     alpha = outA;
@@ -648,6 +681,12 @@ void main() {
   vec3 srgb = toSrgb(lit);
   o_color = vec4(srgb * aOut, aOut);
 }`;
+
+export const PIECE_FS = pieceFs(false);
+/** The identity proof's program: the shipped one plus the old torn haze (?legacytorn=1 only; see pieceFs). */
+export const PIECE_FS_LEGACY_TORN = pieceFs(true);
+/** True when the page was opened with ?legacytorn=1 (tests/fibres/identity-off.mjs). Evaluated once, at module load. */
+export const legacyTornRequested = (): boolean => typeof location !== 'undefined' && /[?&]legacytorn=1(&|$)/.test(location.search);
 
 /**
  * Height of a piece (mm above the table, premultiplied by coverage) into the accumulation target's

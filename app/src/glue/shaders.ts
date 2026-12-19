@@ -15,6 +15,7 @@
 
 import { HOT_GLUE_MAIN } from './hotGlueShader';
 import { DUCT_FIB_MAX, DUCT_THREAD_MM, DUCT_WARP_MM, DUCT_WEFT_MM } from './tapeLook';
+import { edgeOcclusionGlsl, edgeOcclusionRampGlsl, tapeRingStepMm } from '../render/edgeOcclusion';
 
 export const G_HEADER = /* glsl */ `#version 300 es
 precision highp float;
@@ -616,9 +617,17 @@ uniform float u_tentOn;      // 1 = use the tent field, 0 = small local ring (fl
 uniform vec3 u_tentGrid;     // x0, y0 (mm), cell (mm)
 uniform vec2 u_tentN;        // grid size (cells)
 uniform float u_tentTex;     // tent texture size (texels)
+uniform float u_eoK;         // Edge shadow strength (finish.edgeOcclusion x capture trim); 0 = no ring (docs/EDGE_FIBRES.md section 9)
+uniform float u_eoSoft;      // the key's softness 0..1 (the shadow pass's eoSoft(par.x))
+uniform vec3 u_eoAmb;        // the ambient share of the light per channel, 1 - sTint of the shadow slot
+uniform vec3 u_eoClip;       // card w, h (canvas px), on: the ring stops at the card edge when the table shows (as a piece's)
 out vec4 o;
 ${G_COMMON}
 ${G_LIGHT}
+${edgeOcclusionGlsl()}
+${edgeOcclusionRampGlsl()}
+// the step the strip makes over what it lies on: its thickness (render/edgeFibres.TAPE_THICKNESS_MM), mm
+#define EO_TAPE_H ${tapeRingStepMm(kind).toFixed(3)}
 
 // The profile has a box-filtered mip chain (tapeLook.profileMips): read at the pixel footprint, a torn
 // end's sub-pixel wiggle is averaged out instead of point-sampled into a staircase (critic paper-J).
@@ -677,6 +686,15 @@ float covAt(vec2 p, float aa) {
   float hw = halfW(p.x);
   float e0 = -u_len * 0.5 + pr.r, e1 = u_len * 0.5 - pr.g;
   return ss(hw + aa, hw - aa, abs(p.y)) * ss(e0 - aa, e0 + aa, p.x) * ss(e1 + aa, e1 - aa, p.x);
+}
+
+// The coverage of the strip inside a disc of radius R around q (mm): the exact half-plane disc profile (eoRamp) across the width
+// and at each end, multiplied, so a long edge has the piece ring's profile and a corner the quarter-plane value. The slit edge (hw)
+// and the torn-end lines (e0, e1) are the ones main() already fetched at the pixel (the disc centre is 0.1 to 0.4 mm away: the
+// edge noise there is the same to a hair, and re-fetching them cost a texture tap and a noise evaluation per variant: compile time).
+float tapeDiscCov(vec2 q, float R, float hw, float e0, float e1) {
+  // one ramp for the two ends (the nearer one; the far end is more than R away on any strip longer than 2 R: its ramp is exactly 1)
+  return eoRamp(abs(q.y) - hw, R) * eoRamp(max(e0 - q.x, q.x - e1), R);
 }
 
 float liftAt(float x) {
@@ -875,11 +893,27 @@ void main() {
 #if TAPE_DEBUG == 5
   shadow = 0.0;
 #endif
+  // ---- edge shadow of the strip on what it lies on (docs/EDGE_FIBRES.md section 9, owner request U069): the piece ring's laws
+  // (render/edgeOcclusion.ts) with the strip's thickness as the step (+ the gap the tent bridges and a lifted end), one disc
+  // coverage whose centre leans toward the key, only on the ambient share, only outside the strip (the strip's own colour wins)
+  // and not past the card edge when the table shows
+  float ringAo = 0.0;
+  if (u_eoK > 0.0 && cov < 0.999) {
+    float eoH = EO_TAPE_H + gapAll;
+    vec2 eoTau = Lt.xy / max(Lt.z, 0.12);                  // the key's horizontal reach per mm of height (0 overhead)
+    float eoSh = eoShiftMm(eoH, u_eoSoft, length(eoTau));
+    float eoC = tapeDiscCov(p + eoDir(eoTau) * eoSh, eoR(eoH), hw, e0, e1);
+    ringAo = eoAo(eoC, eoH, u_eoK) * (1.0 - cov);
+    // (branch-free: a nested if here costs +75 ms of compile per variant on ANGLE/D3D11)
+    vec2 bd = abs(v_canvas - u_eoClip.xy * 0.5) - u_eoClip.xy * 0.5;
+    ringAo *= 1.0 - u_eoClip.z * step(0.0, max(bd.x, bd.y));
+  }
   float tot = clamp(cov + fib, 0.0, 1.0);
-  if (tot < 0.002 && shadow < 0.002) discard;
+  if (tot < 0.002 && shadow < 0.002 && ringAo < 0.002) discard;
 
   vec3 C = toLin(texture(u_backdrop, uvT).rgb);
   vec3 Cs = C * (1.0 - shadow);
+  if (ringAo > 0.0) Cs = C * clamp(vec3(1.0 - shadow) - u_eoAmb * ringAo, 0.0, 1.0);
 
   // ---- tape surface normal (tape frame)
   vec3 n = vec3(-grad * 0.85, 1.0);

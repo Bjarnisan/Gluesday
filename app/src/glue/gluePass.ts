@@ -16,6 +16,7 @@ import { GLITTER_SLOTS_FS, GLITTER_SLOTS_VS } from '../glitter/render/shaders';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
 import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
+import { EDGE_AO_REACH_MM, edgeOcclusionSoft } from '../render/edgeOcclusion';
 import { hashSeed } from '../util/random';
 import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
@@ -420,6 +421,24 @@ export function createGluePass(kit: GLKit): GluePass {
     p.f('u_cam', c[0], c[1], c[2]);
   }
 
+  /**
+   * What the tape's edge shadow needs of the frame (docs/EDGE_FIBRES.md section 9): the Edge shadow strength (the Renderer's, with
+   * the capture trim; 0 = no ring, the shader then runs exactly as before), the key's softness and ambient share (the shadow slot
+   * the paper's ring reads), and the card rectangle (the ring stops there when the table shows). `globalThis.__glueTapeRing = 0`
+   * switches ONLY the tape ring off (the harness: tests/edgeao/identity-tape-off.mjs).
+   */
+  function tapeRing(ctx: PassContext): { k: number; soft: number; amb: [number, number, number]; clip: [number, number, number] } {
+    const off = (globalThis as { __glueTapeRing?: number }).__glueTapeRing === 0;
+    const k = off ? 0 : Math.max(0, ctx.edgeK ?? 0);
+    const li = ctx.light;
+    const sh = li.rig?.shadow;
+    const soft = sh ? edgeOcclusionSoft(sh.par[0]) : Math.min(1, Math.max(0, li.softness));
+    const key = li.intensity * li.dir[2];
+    const share = li.ambient / Math.max(1e-3, li.ambient + key);
+    const amb: [number, number, number] = sh ? [1 - sh.tint[0], 1 - sh.tint[1], 1 - sh.tint[2]] : [share, share, share];
+    return { k, soft, amb, clip: ctx.edgeClip ?? [0, 0, 0] };
+  }
+
   function setMat2(p: Program, name: string, m: Float32Array) {
     const l = p.loc(name);
     if (l) gl.uniformMatrix2fv(l, false, m);
@@ -495,8 +514,10 @@ export function createGluePass(kit: GLKit): GluePass {
    * passes); 0 uses a cheap local ring (fine for tape over flat-glued paper).
    */
   function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0) {
-    // room for the shadow of tape spanning a step (offset ~ step height / tan(light elevation))
-    const margin = 3.2 + (reach > 0 ? Math.min(5, reach * TENT_SLOPE * 0.8) : 0);
+    const ring = tapeRing(ctx);
+    // room for the shadow of tape spanning a step (offset ~ step height / tan(light elevation)), and for the edge-shadow ring
+    // (reach EDGE_AO_REACH_MM at most: the same margin as a piece's shadow quad)
+    const margin = Math.max(3.2 + (reach > 0 ? Math.min(5, reach * TENT_SLOPE * 0.8) : 0), ring.k > 0 ? EDGE_AO_REACH_MM : 0);
     // a scrim tear (duct tape) steps up to 2 weft threads out of line and leaves threads up to DUCT_FIB_MAX poking out
     const endReach = spec.ends[0] === 4 || spec.ends[1] === 4 ? DUCT_FIB_MAX + 2 * DUCT_WEFT_MM + 1 : 0;
     const x0 = -spec.lengthMm / 2 - margin - endReach, x1 = spec.lengthMm / 2 + margin + endReach;
@@ -552,7 +573,11 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_tentOn', tent ? 1 : 0)
       .f('u_tentGrid', ...(tent ? tent.grid : [0, 0, 1]))
       .f('u_tentN', ...(tent ? tent.n : [1, 1]))
-      .f('u_tentTex', TENT_TEX);
+      .f('u_tentTex', TENT_TEX)
+      .f('u_eoK', ring.k)
+      .f('u_eoSoft', ring.soft)
+      .f('u_eoAmb', ring.amb[0], ring.amb[1], ring.amb[2])
+      .f('u_eoClip', ring.clip[0], ring.clip[1], ring.clip[2]);
     const lc = p.loc('u_crease');
     if (lc) gl.uniform4fv(lc, creases);
     const lb = p.loc('u_bubble');

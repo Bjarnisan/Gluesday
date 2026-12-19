@@ -31,21 +31,20 @@ export const MUTATIONS = [
   { id: 'M3', what: 'drop the short class S of the nested loop (no fine fuzz)', target: LAW,
     from: '    if (q.y > 0.0) {\n      float C = q.x;', to: '    if (q.y > 0.0 && c == 1) {\n      float C = q.x;', gates: ['G1'], script: 'profile.mjs' },
   { id: 'M4', what: "remove the setting's subset threshold (a fresh draw per setting: the sets are not nested)", target: LAW,
-    from: '>= hj.w) {', to: '>= h2.x) {', gates: ['G8'], script: 'profile.mjs' },
-  { id: 'M5', what: 'let hairs write geomA (the Edge shadow ring would grow hairs)', target: null,
-    from: null, to: null, gates: ['G9'], script: 'profile.mjs', why: 'the geomA writer is lane F1 (render/shaders/piece.ts): the pattern is added when it lands' },
-  { id: 'M6', what: 'skip the quad extension (hairs clipped at the old 0.6 mm margin)', target: null,
-    from: null, to: null, gates: ['G9', 'G1'], script: 'profile.mjs', why: 'the quad extension is lane F1 (Renderer.ts / piece.ts): the pattern is added when it lands' },
+    from: '>= hj.w) {', to: '>= fract(hj.w + q.y * 3.7)) {', gates: ['G8'], script: 'profile.mjs' },
+  { id: 'M5', what: 'let hairs write geomA (the edge glow band and the shadow would grow along every hair)', target: '/src/render/shaders/piece.ts',
+    from: 'fibA = max(fibA, efCov * u_efA.z * (1.0 - alpha) * (0.6 + 0.4 * (1.0 - u_Tw)));', to: 'fibA = max(fibA, efCov * u_efA.z * (1.0 - alpha) * (0.6 + 0.4 * (1.0 - u_Tw))); geomA = max(geomA, efCov * u_efA.z);', gates: ['*'], script: 'profile.mjs',
+    known: 'survives the GPU gates: the strip card has the edge glow off, so a hair in geomA draws nothing different; the structural vitest (edgeFibres.test.ts, hairs never write geomA) kills it' },
+  { id: 'M6', what: 'skip the quad extension (hairs clipped at the old 0.6 mm margin)', target: '/src/render/Renderer.ts',
+    from: '(tool === \"torn\" ? paper.tearFiberMm + .3 : 0) + .6, fib.reachMm > 0 ? fib.reachMm + .3 : 0);', to: '.6, 0);', gates: ['G1'], script: 'profile.mjs' },
   { id: 'M7', what: 'make a cell size depend on pixMm (the tornFibres fault)', target: LAW,
-    from: 'vec2 cell = floor((foot + tng * (float(k) * C)) / C);',
-    to: 'float Cm = C * (1.0 + 20.0 * pixMm);\n        vec2 cell = floor((foot + tng * (float(k) * Cm)) / Cm);', gates: ['G4'], script: 'parity.mjs' },
+    from: '      float C = q.x;\n      vec2 cell0', to: '      float C = q.x * (1.0 + 20.0 * pixMm);\n      vec2 cell0', gates: ['G4', 'G5', 'G1'], script: 'parity.mjs' },
   { id: 'M8', what: 'freeze the stroke width at one canvas pixel (hairs stop resolving at S 8)', target: LAW,
     from: 'float wE = max(W, EF_PIXW * pixMm);', to: 'float wE = EF_PIXW * pixMm;', gates: ['G1'], script: 'profile.mjs' },
-  { id: 'M9', what: 'drop the orientation divisor of section 3.2 (a 45 degree edge above the band)', target: LAW,
-    from: 'float efDiv(float tx, float ty) { return abs(tx) + abs(ty); }', to: 'float efDiv(float tx, float ty) { return 1.0; }', gates: ['G6'], script: 'parity.mjs',
-    known: 'a vertical edge has divisor 1 either way; the slanted-edge sampler of lane F3 turns this into a gate (the pure property test kills it today)' },
+  { id: 'M9', what: 'drop the band rule efBand (every root of the 3 x 3 cells counts: about 3 x the hairs, and a position dependent density)', target: LAW,
+    from: 'bool efBand(float b, float C) { return abs(b) <= 0.5 * C; }', to: 'bool efBand(float b, float C) { return true; }', gates: ['G1'], script: 'profile.mjs' },
   { id: 'M10', what: 'swap the skill factor sign (Daycare cuts cleaner than God-like)', target: LAW,
-    from: 'clamp(0.5 + 2 * (1 - s) * row.dullK * fuzzOf(paper), 0.5, 3)', to: 'clamp(0.5 + 2 * s * row.dullK * fuzzOf(paper), 0.5, 3)', gates: ['G7'], script: 'profile.mjs' },
+    from: 'clamp(.5 + 2 * (1 - s) * row.dullK * fuzzOf(paper), .5, 3)', to: 'clamp(.5 + 2 * s * row.dullK * fuzzOf(paper), .5, 3)', gates: ['G7'], script: 'profile.mjs' },
 ];
 
 if (await gpuBlocked(rep, MUTATIONS.map((m) => [m.id, `${m.what} -> ${m.gates.join('/')} must FAIL`]))) {
@@ -81,7 +80,7 @@ for (const m of MUTATIONS) {
   const r = run(m.script, m, null);
   if (/MUTATION-MISS/.test(r.out)) { rep.skip(m.id, `${m.what} -> ${m.gates.join('/')} must FAIL`, `the pattern is not in the served ${m.target} (the spelling differs in the landed shader; update the list)`); continue; }
   const failed = r.out.split('\n').filter((l) => l.startsWith('FAIL')).map((l) => l.split(' ')[1]);
-  const named = m.gates.filter((g) => failed.includes(g));
+  const named = m.gates.includes('*') ? failed : m.gates.filter((g) => failed.includes(g));
   if (m.known && named.length === 0) { rep.info(m.id, `${m.what}: SURVIVES the GPU gates (known: ${m.known})`, { failedGates: [...new Set(failed)].join(',') || 'none' }); continue; }
   rep.check(m.id, `${m.what}: killed by ${m.gates.join(' or ')}`, named.length > 0, { failedGates: [...new Set(failed)].join(',') || 'none' });
 }

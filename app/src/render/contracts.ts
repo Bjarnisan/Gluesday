@@ -176,6 +176,13 @@ export interface PassContext {
    * instead of re-deriving it.
    */
   camera?: [number, number, number];
+  /**
+   * The Edge shadow strength of the project (finish.edgeOcclusion x the capture-variant trim; render/edgeOcclusion.edgeOcclusionStrength),
+   * for the tape's ring (docs/EDGE_FIBRES.md section 9). Absent or 0: no ring.
+   */
+  edgeK?: number;
+  /** The card rectangle (canvas px w, h) and 1 when the table shows (a piece's ring stops at the card edge; the tape's ring too). */
+  edgeClip?: [number, number, number];
 }
 
 /** Textures of a piece, uploaded by the renderer. */
