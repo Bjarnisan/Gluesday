@@ -34,7 +34,7 @@ export function apronFor(reachMm: number, pxPerMm: number, scale: number, glowLe
 /** [R2] Seam-free tiling: every rendered origin is a multiple of alignPx, so mip / pyramid phases agree across tiles. */
 export function tileGrid(fullW: number, fullH: number, apronPx: number, alignPx: number, maxTile = 4096): Tile[] {
   const step = Math.floor((maxTile - 2 * apronPx) / alignPx) * alignPx;
-  if (step < alignPx) throw new Error('tileGrid: apron too large for maxTile');
+  if (step < alignPx) throw new Error(`tileGrid: an apron of ${apronPx} px on both sides leaves no ${alignPx} px core in a ${maxTile} px tile (export scale too high for this GPU's texture size)`);
   const tiles: Tile[] = [];
   for (let y = 0; y < fullH; y += step) {
     for (let x = 0; x < fullW; x += step) {
@@ -190,6 +190,25 @@ export function captureReachMm(c: CaptureSettings, frameWCanvas: number, pxPerMm
   }
   // film: grain, stamp, leaks, border and vignette are per pixel (frame coordinates); halation is a pyramid level
   return 0;
+}
+
+/**
+ * [W2] Reach (mm on the card) that the VIEW frame keeps round every visible pixel (docs/ZOOM_TEXTURES.md 3.2: a
+ * per-scene value instead of the export's constant SCENE_REACH_MM): the capture's per-tile reach, plus the frost of a
+ * translucent sheet only when the scene has one. Exports keep their conservative apron (apronFor with the constant).
+ */
+export function viewReachMm(captureReach: number, sceneTransmits: boolean, frostMm: number): number {
+  return Math.max(0, captureReach) + (sceneTransmits ? Math.max(0, frostMm) : 0);
+}
+
+/**
+ * [W2] The capture's reach (mm) round a pixel of a REGION whose glare comes from the whole-frame prepass (the view frame
+ * and every export tile): captureReachMm without the camera's near-glare term, which that prepass serves for the whole
+ * frame (the region never reads its own pyramid). Without a prepass it is captureReachMm itself.
+ */
+export function regionReachMm(c: CaptureSettings, frameWCanvas: number, pxPerMm: number, globalGlow: boolean): number {
+  const own = globalGlow && c.mode === 'camera' && c.camera.glow > 0 ? { ...c, camera: { ...c.camera, glow: 0 } } : c;
+  return captureReachMm(own, frameWCanvas, pxPerMm);
 }
 
 /**

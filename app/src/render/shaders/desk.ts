@@ -4,7 +4,10 @@
  * renderer yet (wave Z2, W1): the sources compile in a private WebGL2 context (tests/zoom/desk-harness.mjs).
  *
  * WHAT IT DRAWS, per DEVICE pixel, analytically, in physical millimetres (nothing is baked, nothing is sampled):
- *   table  infinite, three kinds (wood planks, laminate, painted bench), own rings / pores / speckle / sheen
+ *   table  infinite, three kinds (wood planks, laminate, painted bench), own rings / pores / speckle / sheen. Wood (follow-up F1 of W1):
+ *          nested elliptical growth rings (cathedral figure) with a smooth earlywood that ends in a HARD-edged latewood band, two
+ *          families of hard grain hairlines (0.9 and 0.17 mm apart), pore dashes, per-ring and per-board tone, all at their physical
+ *          mm size; laminate: stone-like printed mottle, speckle, soft sheen; bench: satin enamel with orange peel, specks, scratches
  *   mat    rounded box (radius 8 mm, thickness 3 mm): bevel band, rim line, side face, cast shadow and AO on the table,
  *          the printed 10 mm / 50 mm grid (lines 0.30 / 0.55 mm), 5 mm dashed half lines, 1 mm ticks and cm numerals in a
  *          12 mm strip along the top and left edges (seven-segment capsules, 4 mm high), 30 / 45 / 60 degree rays and a
@@ -256,15 +259,7 @@ float scars(vec2 p, float e, float seed) {
 }
 // A smooth zero-mean periodic wave of unit amplitude, period 1 (a smoothstepped triangle: no sin, which FXC compiles slowly).
 vec4 wave4(vec4 u) { vec4 w = abs(fract(u) * 2.0 - 1.0); return (w * w * (3.0 - 2.0 * w)) * 2.0 - 1.0; }
-// Grain streaks of a plank: four waves across the board (y, ring-warped), wavelengths 56, 14, 4.1 and 1.3 mm, each with its own random
-// phase that also drifts along the board (x): the streaks cross at a few degrees, come and go like real figure and never repeat. Each
-// wavelength fades to zero below about 4 px, fully drawn above 8 px (the wave has harmonics; zero mean: the mean tone of the board never moves with zoom, and nothing aliases).
-float woodStreaks(float y, float x, vec4 bh, float pix) {
-  const vec4 lam = vec4(56.0, 14.0, 4.1, 1.3);
-  const vec4 amp = vec4(0.8, 0.7, 0.6, 0.45);
-  vec4 ph = fract(bh * vec4(17.0, 13.0, 11.0, 7.0) + vec4(0.11, 0.37, 0.71, 0.53) + x * vec4(0.0021, 0.0077, 0.021, 0.061));
-  return dot(amp * (1.0 - smoothstep(0.07, 0.18, pix / lam)), wave4(y / lam + ph));
-}// Lit surface: Lambert with the key and the ambient (occlusion = shared millimetre shadow model), plus the highlight.
+// Lit surface: Lambert with the key and the ambient (occlusion = shared millimetre shadow model), plus the highlight.
 vec3 lightSurf(vec3 alb, vec3 N, vec2 occ, float spec, float shin) {
   float nl = max(dot(N, gL), 0.0);
   vec3 direct = gLc * (nl * (1.0 - occ.x));
@@ -323,13 +318,17 @@ void main() {
   float jx = jt - jn * jl;
   vec4 bh = hash42(vec2(row, jn + 17.0 + tseed));
   vec2 g = vec2(jx + bh.x * 400.0, py + bh.y * 400.0);
-  float warp = 0.0, spacing = 2.5, rc = 0.0;
+  float rr = 0.0, spacing = 2.5, rc = 0.0;
   if (useTab && kind == 0) {
-    // the arches of cathedral grain: two slow sines of different wavelength (no noise call: compile budget)
-    warp = 20.0 * sin(g.x * 0.0013 + g.y * 0.0049 + bh.z * 30.0) + 8.0 * sin(g.x * 0.0027 - g.y * 0.0031 + bh.w * 20.0);
-    spacing = 1.5 + 2.4 * bh.z;
-    float rc0 = (g.y + warp) / spacing;
-    rc = rc0;
+    // the cathedral figure of a flat-sawn board: the growth rings are nested ellipses (elongated 12 to 38 times along the board) around a
+    // centre that lies near or outside the plank, wobbled by two slow sines (no noise call: compile budget)
+    vec4 fh = fract(bh.wzyx * 7.13 + vec4(0.37, 0.61, 0.13, 0.83));
+    float dxm = jx - (0.1 + 0.8 * fh.x) * jl;
+    float dym = py - (0.5 * P + (fh.y - 0.5) * 300.0);
+    float el = 12.0 + 26.0 * fh.z;
+    rr = length(vec2(dxm / el, dym)) + 1.1 * sin(g.x * 0.021 + g.y * 0.021 + bh.z * 30.0) + 0.45 * sin(g.x * 0.061 - g.y * 0.043 + bh.w * 20.0);
+    spacing = 1.7 + 2.3 * bh.z;
+    rc = rr / spacing;
   }
 
   // ---- the shared noise calls: ONE call site each, parameters chosen by what is under this pixel
@@ -343,18 +342,18 @@ void main() {
 
     scp = mp; scSeed = u_matCol.w + 31.0;
   } else if (kind == 0) {
-    gp = vec2(g.x * 0.03, g.y + warp); gLam = 0.3; gGain = 0.88; gSeed = mod(tseed, 113.0);   // fibres: 30 times longer than wide
-    sq = vec2(g.x * 0.06, g.y + warp); sC = 0.2; sDens = 25.0; sR = 0.022; sSeed = tseed + 5.0;   // pores: dashes 0.015 to 0.044 mm wide, 0.5 to 1.5 mm long
+    gp = vec2(g.x * 0.03, rr); gLam = 0.3; gGain = 0.88; gSeed = mod(tseed, 113.0);   // fibres: 30 times longer than wide, running along the rings
+    sq = vec2(g.x * 0.12, rr); sC = 0.2; sDens = 9.0; sR = 0.04; sSeed = tseed + 5.0;   // pores: dashes 0.03 to 0.06 mm wide, 0.5 to 1.5 mm long
 
     scp = tp; scSeed = tseed + 31.0;
   } else if (kind == 1) {
-    gp = tp; gLam = 0.3; gGain = 0.7; gSeed = mod(tseed, 113.0);
-    sq = tp; sC = 0.35; sDens = 1.8; sR = 0.045; sSeed = tseed + 5.0;
+    gp = tp; gLam = 0.6; gGain = 0.75; gSeed = mod(tseed, 113.0);   // the faint printed pattern: a fine stone-like mottle
+    sq = tp; sC = 0.4; sDens = 2.4; sR = 0.04; sSeed = tseed + 5.0;
 
     scp = tp; scSeed = tseed + 31.0;
   } else {
-    gp = tp; gLam = 3.0; gGain = 0.62; gSeed = mod(tseed, 113.0);
-    sq = tp; sC = 6.0; sDens = 0.02; sR = 0.3; sSeed = tseed + 5.0; sFa = 0.4;   // chips are big: they fade (to a flat tone) below ~4 px across
+    gp = tp; gLam = 1.6; gGain = 0.62; gSeed = mod(tseed, 113.0);
+    sq = tp; sC = 0.5; sDens = 0.5; sR = 0.035; sSeed = tseed + 5.0;   // fine dust and wear specks (about 70 um)
 
     scp = tp; scSeed = tseed + 31.0;
   }
@@ -447,34 +446,52 @@ void main() {
     vec3 alb = base;
     vec2 gT = vec2(0.0);
     float spec = 0.05, shin = 20.0;
+    // ONE smooth wave bank serves the three tables (wood: the board mottle across the rings; laminate and bench: the cloudy print and the soft sheen)
+    vec2 wq = kind == 0 ? vec2(g.x * 0.0035 + 2.0, rc * 0.22 + bh.x * 5.0) : (kind == 1 ? tp * vec2(0.0042, 0.0061) : tp * vec2(0.0071, 0.0053));
+    vec4 Wv = wave4(vec4(wq.x, wq.y, 0.7 * wq.x + 0.9 * wq.y + 3.1, 1.3 * wq.x - 0.6 * wq.y + 7.7) + vec4(0.0, 0.31, 0.57, 0.83));
     if (kind == 0) {
       // lacquered planks: growth rings warped into arches, per-board tone, V-groove seams, pores
-      float th = 6.2831853 * rc;
-      float dev = sin(th + 1.5 * sin(th));                       // zero mean for every skew: a faded ring is the mean tone
-      float rVis = 1.0 - smoothstep(0.025, 0.07, pix / spacing);   // rings need >= 7 px between them to be drawn, none under 20 px / 3
+      float aaR = pix / spacing;                                   // pixel footprint in ring units
+      float rVis = 1.0 - smoothstep(0.05, 0.1, aaR);              // rings are drawn from about 20 px apart, gone under 10 px (hard edges alias below that)
+      float rfr = fract(rc);
+      float rh = hash12(vec2(floor(rc), bh.x * 131.0 + tseed));   // every ring has its own strength
+      // earlywood fades smoothly into a dark latewood band that ends in a HARD edge (zero mean once the mean 0.26 is taken off)
+      float lwp = smoothstep(0.45, 0.96, rfr) * (1.0 - smoothstep(1.0 - 1.2 * aaR - 0.002, 1.0, rfr));
       float dRow = min(py, P - py);
       float dJoint = min(jx, jl - jx);
       float te = 2.0 * e;                                          // plank-to-plank tone steps are soft (band-limited), the grooves carry the crisp edge
       float eased = smoothstep(0.0, te, min(dRow, dJoint));
       // the board mottle (wood only: on the mat and the other tables a 0.5 to 1.5 % mottle is invisible and cost 4 % of the compile time):
       // four directional waves along the board and across the rings (no hashed lattice), eased to 0 at the seams where it jumps from board to board
-      vec2 mq = vec2(g.x * 0.0035 + 2.0, rc * 0.22 + bh.x * 5.0);
-      float M = 0.28 * dot(wave4(vec4(mq.x, mq.y, 0.7 * mq.x + 0.9 * mq.y + 3.1, 1.3 * mq.x - 0.6 * mq.y + 7.7) + vec4(0.0, 0.31, 0.57, 0.83)), vec4(0.4, 0.35, 0.3, 0.25));
+      float M = 0.28 * dot(Wv, vec4(0.4, 0.35, 0.3, 0.25));
       M *= (1.0 - smoothstep(0.25, 0.5, pix / (4.5 * spacing))) * smoothstep(0.0, 2.0 * te, min(dRow, dJoint));
       // colour: richer than the mean tone the look names (a lacquered board is a saturated amber or brown, its grain a deeper, redder brown);
-      // every board has its own tone and hue, the streaks run along the board at every scale (woodStreaks fades each wavelength by itself)
+      // every board has its own tone and hue
       float bl = dot(alb, vec3(0.2126, 0.7152, 0.0722));
       float bf = 1.0 - smoothstep(0.1, 0.3, pix / P);               // boards only a few pixels wide average to the mean tone and hue (no row aliasing)
       float bhx = mix(0.5, bh.x, bf);
-      vec3 rich = (vec3(bl) + (alb - bl) * 1.5) * vec3(1.0 + 0.16 * (bhx - 0.5), 0.82, 0.72 - 0.5 * (bhx - 0.5));
+      vec3 rich = (vec3(bl) + (alb - bl) * (1.7 - 0.45 * (1.0 - smoothstep(0.02, 0.14, bl)))) * vec3(1.0 + 0.16 * (bhx - 0.5), 0.78, 0.92 - 0.5 * (bhx - 0.5));
       rich *= 0.62 + 0.38 * (1.0 - smoothstep(0.05, 0.25, bl));   // pale woods go deeper (a room-lit board is darker than its swatch), dark woods stay
       rich *= 1.0 + (bh.w - 0.5) * 0.34 * eased * bf;   // per-board tone (+-17 %), eased to neutral at the groove
-      float late = smoothstep(0.3, 0.95, dev) - 0.1328;             // latewood: a thin dark line per ring (0.1328 is its mean, so a faded ring is the mean tone)
-      float dark = 0.3 + 0.2 * woodStreaks(g.y + warp, g.x, bh, pix) + rVis * (0.08 * dev + 0.4 * (0.3 + 0.7 * bh.x) * late) + 1.0 * G.x;
-      dark = clamp(dark, -0.25, 0.95);
-      alb = mix(rich * 1.16, rich * vec3(0.46, 0.3, 0.2), dark);   // the mean of dark is 0.3: the mean tone stays near the named colour
+      // fine grain hairlines: a family 0.9 mm apart across the rings, each cell may carry one hard dark hair (40 to 160 um wide) of its own
+      // strength; they come in from 7 px apart and fade to their mean (0.036) under 3 px
+      // a second, finer family (0.17 mm apart, 12 to 42 um wide) comes in above zoom 2: the macro grain stays hard-edged
+      vec2 hper = vec2(0.9, 0.17);
+      vec2 hu = rr / hper;
+      vec2 hidv = floor(hu);
+      vec2 ha = hash22(vec2(hidv.x, bh.y * 53.0 + tseed + 9.0));
+      vec2 hb = hash22(vec2(hidv.y, bh.y * 29.0 + tseed + 19.0));
+      vec2 hx = vec2(ha.x, hb.x), hy = vec2(ha.y, hb.y);
+      vec2 hd = abs(fract(hu) - (0.2 + 0.6 * hy)) * hper;
+      vec2 hw = vec2(0.04, 0.012) + vec2(0.12, 0.03) * hy * hx;
+      vec2 hwe = max(hw, vec2(e));
+      vec2 hcov = (hw / hwe) * smoothstep(vec2(-0.5 * e), vec2(0.5 * e), 0.5 * hwe - hd) * max(hx - 0.35, 0.0) * 1.54;
+      vec2 hv = 1.0 - smoothstep(vec2(0.08), vec2(0.2), pix / hper);
+      float dark = 0.3 + rVis * (0.95 * (0.3 + 0.9 * rh) * (lwp - 0.26) + 0.16 * (rh - 0.5)) + 1.8 * hv.x * (hcov.x - 0.036) + 1.1 * hv.y * (hcov.y - 0.036) + 0.1 * G.x;
+      dark = clamp(dark, -0.25, 1.0);
+      alb = mix(rich * (1.16 + 0.45 * (1.0 - smoothstep(0.02, 0.14, bl))), rich * vec3(0.46, 0.32, 0.24), dark);   // dark woods get a lighter earlywood (the grain stays readable); the mean of dark is 0.3: the mean tone stays near the named colour
       alb *= 1.0 + 0.34 * M;
-      alb *= 1.0 - 0.7 * S * (0.55 + 0.45 * rVis * dev);          // pores, denser in the earlywood of each ring
+      alb *= 1.0 - 0.8 * S * (0.6 + 0.4 * rVis * (1.0 - 2.0 * lwp));   // pores, denser in the earlywood of each ring
       float groove = lineCov1(min(dRow, dJoint), 0.3, eFor(0.3, pix, e));
       alb *= 1.0 - 0.5 * groove;
       float fv = 1.0 - smoothstep(0.1, 0.35, pix);
@@ -482,19 +499,19 @@ void main() {
       gT = vec2(0.0, vgy * fv) + G.yz * vec2(0.03, 1.0) * 0.03;
       spec = 0.02; shin = 14.0;
     } else if (kind == 1) {
-      // melamine laminate: speckle, a slow mottle, one faint seam every 1.2 m
-      alb *= 1.0 + 0.04 * G.x;
-      alb *= 1.0 - 0.22 * S;
-      alb *= 1.0 - 0.07 * gridCov(tp.x, 1200.0, 0.25, pix, e);
-      gT = G.yz * 0.004;
-      spec = 0.03; shin = 16.0;
+      // melamine laminate: a faint printed pattern (stone-like mottle, speckle, a slow cloudy mottle), soft sheen variation, one faint seam every 1.2 m
+      alb *= 1.0 + 0.11 * G.x + 0.05 * dot(Wv, vec4(0.4, 0.35, 0.3, 0.25));
+      alb *= 1.0 - 0.3 * S;
+      alb *= 1.0 - 0.08 * lineCov1(abs(fract(tp.x / 1200.0 + 0.5) - 0.5) * 1200.0, 0.25, eFor(0.25, pix, e));
+      gT = 0.07 * vec2(Wv.y - Wv.w, Wv.x + Wv.z);
+      spec = 0.14; shin = 22.0;
     } else {
-      // painted bench: matt, orange peel, chips, scratches, a slow mottle
-      alb *= 1.0 + 0.06 * G.x;
-      alb = mix(alb, vec3(0.45), 0.5 * S);                         // chips show the primer
-      alb *= 1.0 + 0.25 * SC;
-      gT = G.yz * 0.02;
-      spec = 0.015; shin = 10.0;
+      // painted bench: satin enamel with a fine orange peel, a soft broad sheen, fine wear specks and pale scratches
+      alb *= 1.0 + 0.09 * G.x;
+      alb = mix(alb, vec3(0.34), 0.5 * S);                         // specks of wear show the primer
+      alb *= 1.0 + 0.9 * SC;
+      gT = 0.06 * vec2(Wv.y - Wv.w, Wv.x + Wv.z) + G.yz * 0.03;
+      spec = 0.2; shin = 26.0;
     }
     vec3 N = normalize(vec3(-gT, 1.0));
     tabC = lightSurf(alb, N, occ, spec, shin);

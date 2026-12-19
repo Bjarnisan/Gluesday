@@ -26,7 +26,7 @@ import { TABLE_FS, TABLE_VS } from './shaders/surface';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
 import type { WorkSurface } from './workSurface';
-import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VS } from './shaders/finish';
+import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
 import { WEAR_BAKE_FS } from './shaders/imperfections';
 import { imperfections, scratchGlint, setImperfections, type ImperfUniforms } from './imperfections';
@@ -37,7 +37,7 @@ import { captureSceneKey, finishSceneKey, legacyLook } from '../model/capture';
 import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
 import type { CaptureSettings } from '../model/types';
 import { layoutOf, renderedCapture } from './capture/caps';
-import { COARSEST_LEVEL, alignFor, apronFor, gatherLevel, planCapture, tileGrid } from './capture/plan';
+import { COARSEST_LEVEL, alignFor, apronFor, gatherLevel, planCapture, regionReachMm, tileGrid, viewReachMm } from './capture/plan';
 import {
   CAPTURE_IDLE_PROGRAMS_SRC, CAPTURE_PROGRAMS_SRC, OpticalCapture, idleProgramsFor, setCaptureProgramsReady, setIdleProgramReady, type GlowSource,
 } from './capture/CaptureStage';
@@ -47,7 +47,11 @@ import { captureMarks, marksKey } from './capture/marks';
 import { CAPTURE_MASK_FS } from './shaders/capture';
 import { captureUniforms, captureUniformsKey, type CaptureFrameInfo } from './capture/uniforms';
 import type { Tile } from './contracts';
-import { touchLru } from './frameLru';
+import { VIEW_FRAME_LINGER_MS, touchLru, viewFrameDims, viewFrameExpired } from './frameLru';
+import {
+  GLIDE_STEP, VIEW_ALIGN, VIEW_FRAME_MAX_PX, VIEW_PAN_MARGIN_MAX, acceptsScale, draftMargin, reachPx, regionCovers, regionFor, snapOrigin,
+  viewPlan, viewScale, type ViewRegion,
+} from './viewRegion';
 import { ladderToResearch } from '../model/skill';
 
 /** The card's own edge and handling skill, a LADDER value (model/skill.ts): .475 = research .7, the pre-ladder look. */
@@ -62,6 +66,8 @@ export const RENDER_PROGRAMS: readonly [string, string, string][] = [
   // the editing view's world pass (mat on a table, shaders/desk.ts): first frame, never on the export path (lane W1)
   ['render-desk', DESK_VS, DESK_FS],
   ['render-present', PRESENT_VS, PRESENT_FS],
+  // the card composite of the view frame (S = zoom x dpr above 1, lane W2): texelFetch 1:1 at the snapped pan
+  ['render-present-view', PRESENT_VS, PRESENT_VIEW_FS],
   // the capture stage (render/capture/CaptureStage.ts): the optical final pass + its util passes
   ...CAPTURE_PROGRAMS_SRC,
   ['render-shadow', SHADOW_VS, SHADOW_FS],
@@ -114,6 +120,30 @@ export interface RenderResult {
   frameRect?: [number, number, number, number];
   /** How the viewport shows the frame (captureLayout presentAs). */
   presentAs?: CaptureLayout['presentAs'];
+  /**
+   * [W2] 'whole' (missing = whole): the whole frame at a scale <= 1, mipmapped (render()). 'view': a region of the frame
+   * (renderView(), S = zoom x dpr above 1); then `region` says which frame px the texture holds and at what scale, `exact`
+   * that the region's scale is S (the present is a 1:1 texelFetch at the snapped origin), `draft` that the settled view
+   * would render at another scale (a glide step or a slow drag: the Engine asks for a settled frame), `devOrigin` the
+   * snapped device origin of the frame it was placed for. `rect` is the region's canvas rect (width / rect = its scale).
+   */
+  mode?: 'whole' | 'view';
+  region?: ViewRegion;
+  exact?: boolean;
+  draft?: boolean;
+  devOrigin?: [number, number];
+}
+
+/** [W2] The renderer's own GPU memory accounting (gate G10, amendment Z5; GPU memory cannot be read headlessly). */
+export interface GpuAccounting {
+  /** Bytes held now by frame targets (whole, view, export, native band; cread included), 'lin' and the glow pyramid. */
+  steadyBytes: number;
+  /** High-water mark of steadyBytes since the last reset. */
+  peakBytes: number;
+  /** Largest single allocation since the last reset (one frame's targets, a cread, the lin image). */
+  maxSingleBytes: number;
+  makeFrameCalls: number;
+  byKind: { whole: number; view: number; other: number; cread: number; lin: number; glow: number; native: number };
 }
 
 /** What the capture passes need from the scene render (stored per frame: capture-only edits reuse it). */
@@ -244,6 +274,23 @@ export class Renderer {
   /** ms after warmUp() started at which each program (and the glue passes) was ready (diagnostics). */
   warmTimes: Record<string, number> = {};
   private frames: Frame[] = [];
+  /**
+   * [W2] The VIEW frame (S above 1): one persistent frame outside the 2-frame LRU (frameLru.ts), the region it holds, and
+   * its lifecycle: when view mode last drew (ms), the linger timer that disposes it VIEW_FRAME_LINGER_MS after view mode
+   * ended, since when it has been bigger than needed (shrink rule), whether the last frame was a view frame.
+   */
+  private viewFrame: Frame | null = null;
+  private viewRegion: ViewRegion | null = null;
+  private lastViewAt = 0;
+  private viewTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  private viewOversize: number | null = null;
+  private inView = false;
+  /** [W2] The view frame's cached whole-frame glare prepass (independent of S and pan; valid while the glow epoch holds). */
+  private viewGlowCache: { key: unknown[]; epoch: number; tex: WebGLTexture; pFullW: number; pFullH: number; pw: number; ph: number; gen: number } | null = null;
+  private viewGlowGen = 0;
+  /** [W2] Every frame made by makeFrame and not yet disposed (accounting), and the counters of gpuAccounting(). */
+  private liveFrames = new Set<Frame>();
+  private acct = { peak: 0, maxSingle: 0, makeFrameCalls: 0 };
   private bg: { bmp: ImageBitmap; tex: WebGLTexture; w: number; h: number } | null = null;
   private frameCounter = 0;
   private lastResult: RenderResult | null = null;
@@ -470,7 +517,53 @@ export class Renderer {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, acc.textures[1], 0);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    return { w, h, acc, hw, hread, out, used: 0 };
+    const f: Frame = { w, h, acc, hw, hread, out, used: 0 };
+    this.liveFrames.add(f);
+    this.acct.makeFrameCalls++;
+    this.acct.maxSingle = Math.max(this.acct.maxSingle, this.frameBytes(f));
+    this.noteMemory();
+    return f;
+  }
+
+  /** [W2] Bytes of a frame's targets: acc (2 x colour), hread (colour), out (RGBA8), + cread when it has one. */
+  private frameBytes(f: Frame): number {
+    const c = this.floatTargets ? 8 : 4;
+    return f.w * f.h * (3 * c + 4) + (f.cread ? f.w * f.h * c : 0);
+  }
+
+  /** [W2] Updates the peak of the accounting counter (called after every allocation). */
+  private noteMemory(): void {
+    this.acct.peak = Math.max(this.acct.peak, this.gpuAccounting().steadyBytes);
+  }
+
+  /**
+   * [W2] Gate G10's accounting counter (amendment Z5): what makeFrame, cread, the capture's 'lin' image and its glow
+   * pyramid (and the native stage) hold now, the high-water mark and the largest single allocation since the last
+   * gpuAccountingReset(), and the number of makeFrame calls.
+   */
+  gpuAccounting(): GpuAccounting {
+    const by = { whole: 0, view: 0, other: 0, cread: 0, lin: 0, glow: 0, native: 0 };
+    const c = this.floatTargets ? 8 : 4;
+    for (const f of this.liveFrames) {
+      const b = f.w * f.h * (3 * c + 4);
+      if (f === this.viewFrame) by.view += b;
+      else if (this.frames.includes(f)) by.whole += b;
+      else if (f === this.nativeBand) by.native += b;
+      else by.other += b;
+      if (f.cread) by.cread += f.w * f.h * c;
+    }
+    const ob = this.opticalStage?.bytes();
+    by.lin = ob?.lin ?? 0;
+    by.glow = ob?.glow ?? 0;
+    by.native += this.nativeStage?.bytes() ?? 0;
+    const steady = by.whole + by.view + by.other + by.cread + by.lin + by.glow + by.native;
+    return { steadyBytes: steady, peakBytes: Math.max(this.acct.peak, steady), maxSingleBytes: Math.max(this.acct.maxSingle, ob?.maxSingle ?? 0), makeFrameCalls: this.acct.makeFrameCalls, byKind: by };
+  }
+
+  /** [W2] Restarts the peak, the largest single allocation and the makeFrame count of gpuAccounting(). */
+  gpuAccountingReset(): void {
+    this.acct = { peak: 0, maxSingle: 0, makeFrameCalls: 0 };
+    this.acct.peak = this.gpuAccounting().steadyBytes;
   }
 
   private frameFor(w: number, h: number): Frame {
@@ -481,6 +574,7 @@ export class Renderer {
   }
 
   private disposeFrame(f: Frame): void {
+    this.liveFrames.delete(f);
     this.kit.gl.deleteFramebuffer(f.hw);
     f.acc.dispose();
     f.hread.dispose();
@@ -492,6 +586,7 @@ export class Renderer {
   // ------------------------------------------------------------------ public API
   render(input: RenderInput, scale: number): RenderResult {
     const t0 = performance.now();
+    this.leaveView();
     // quantise the viewport scale (1/4 octave) so zooming doesn't reallocate every frame
     const sq = Math.min(1, Math.pow(2, Math.ceil(Math.log2(Math.max(0.02, scale)) * 4 - 1e-6) / 4));
     const layout = layoutOf(input.project);
@@ -578,7 +673,245 @@ export class Renderer {
     if (!changed && this.lastResult && this.lastResult.texture === tex) return this.lastResult;
     this.lastResult = { texture: tex, width: padW, height: padH, rect: texRect, frameRect: [...layout.frameRect] as [number, number, number, number], presentAs: layout.presentAs };
     this.lastRenderMs = performance.now() - t0;
+    this.noteMemory();
     return this.lastResult;
+  }
+
+  // ------------------------------------------------------------------ the view frame (lane W2)
+  /** [W2] A whole-frame render: view mode ended; the view frame lingers VIEW_FRAME_LINGER_MS, then is disposed. */
+  private leaveView(): void {
+    if (this.inView) {
+      this.inView = false;
+      this.lastViewAt = performance.now();
+    }
+    this.scheduleViewExpiry();
+  }
+
+  private scheduleViewExpiry(): void {
+    if (!this.viewFrame || this.viewTimer || this.inView) return;
+    const wait = Math.max(0, VIEW_FRAME_LINGER_MS - (performance.now() - this.lastViewAt)) + 5;
+    this.viewTimer = setTimeout(() => {
+      this.viewTimer = 0;
+      if (this.kit.gl.isContextLost()) return;
+      if (viewFrameExpired(this.lastViewAt, performance.now(), this.inView)) this.disposeViewFrame();
+      else this.scheduleViewExpiry();
+    }, wait);
+  }
+
+  private disposeViewFrame(): void {
+    if (this.viewFrame) this.disposeFrame(this.viewFrame);
+    this.viewFrame = null;
+    this.viewRegion = null;
+    this.viewOversize = null;
+  }
+
+  /** [W2] View mode starts (again): the whole frames go at once (amendment Z5: rebuilt on demand at S <= 1). */
+  private enterView(): void {
+    this.inView = true;
+    this.lastViewAt = performance.now();
+    if (this.viewTimer) clearTimeout(this.viewTimer);
+    this.viewTimer = 0;
+    if (this.frames.length) {
+      for (const f of this.frames) this.disposeFrame(f);
+      this.frames = [];
+    }
+  }
+
+  /** [W2] True when some piece of the scene shows (and frosts) what lies below it: the view frame then keeps the frost reach. */
+  private sceneTransmits(input: RenderInput): boolean {
+    for (const rl of input.layers) {
+      if (!rl.built) continue;
+      for (const p of rl.built.pieces) if (sheetOptics(p.paper, p.look.paper, resolvePrintMode(p.look.paper, p.paper)).blur) return true;
+    }
+    return false;
+  }
+
+  /**
+   * [W2] The view frame (docs/ZOOM_TEXTURES.md 3.2): the visible region of the frame at `want.scale` (S, a glide step,
+   * a slow drag's scale), within the pixel budget (S_eff), into ONE persistent frame; a region that still covers the view
+   * (and was rendered at an acceptable scale) is kept, so a pan inside its margin is present-only. The scene and the
+   * capture re-run only when their keys change (the region and its scale are part of both). Export arithmetic throughout
+   * (regionFor, renderRegion): the region equals the crop of renderToPixels at the same scale (gate G2).
+   */
+  renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean }): RenderResult {
+    const t0 = performance.now();
+    const gl = this.kit.gl;
+    const project = input.project;
+    const layout = layoutOf(project);
+    const fr = layout.frameRect;
+    const frameW = fr[2] - fr[0];
+    const frameH = fr[3] - fr[1];
+    const S = viewScale(view.zoom, view.dpr);
+    const vpW = Math.max(1, Math.round(view.viewportW * view.dpr));
+    const vpH = Math.max(1, Math.round(view.viewportH * view.dpr));
+    const pxPerMm = project.canvas.dpi / 25.4;
+    this.enterView();
+    const rc = renderedCapture(project);
+    const raster = Renderer.debugFlags.captureMask ? null : captureRaster(layout, rc);
+    const capReach = raster ? 0 : regionReachMm(rc, frameW, pxPerMm, true);
+    const reachMm = viewReachMm(capReach, this.sceneTransmits(input), SCENE_REACH_MM);
+    // the view apron: the export's formula (reach + 3 texels of the coarsest mip the gather reads + 8) without its rounding
+    const apron = (sc: number) => apronFor(reachMm, pxPerMm, sc, gatherLevel(reachPx(reachMm, pxPerMm, sc)), 1);
+    const planArgs = { S, vpW, vpH, frameW, frameH, budgetPx: VIEW_FRAME_MAX_PX, align: VIEW_ALIGN };
+    // the settled plan (the pan margin, as far as the budget allows) and, for drafts, the draft plan (a small margin)
+    const exactPlan = viewPlan({ ...planArgs, want: S, marginMax: VIEW_PAN_MARGIN_MAX, marginMin: 0 });
+    let plan = exactPlan;
+    if (want.draft) {
+      // a draft fits the frame there is (no allocation per glide step) unless that costs more than one glide step of scale
+      const dArgs = { ...planArgs, want: want.scale, marginMax: draftMargin(apron(want.scale)), marginMin: 0, scaleStep: 1 / GLIDE_STEP };
+      plan = viewPlan(dArgs);
+      const cur = this.viewFrame;
+      if (cur && (plan.need.w > cur.w || plan.need.h > cur.h)) {
+        const inFrame = viewPlan({ ...dArgs, maxDims: { w: cur.w, h: cur.h } });
+        if (inFrame.scale * GLIDE_STEP >= plan.scale) plan = inFrame;
+      }
+    }
+    const cover = { frameRect: fr, panX: view.panX, panY: view.panY, zoom: view.zoom, dpr: view.dpr, vpW, vpH };
+    // keep the current region? Same scene (at its own scale), an acceptable scale, still covering the view with its apron
+    let vf = this.viewFrame;
+    let reg = this.viewRegion;
+    const keep =
+      !!vf && !!reg && !!vf.info && !!vf.sceneKey &&
+      acceptsScale(reg.scale, S, plan.scale, want.draft) &&
+      regionCovers(reg, { ...cover, reach: Math.min(apron(reg.scale), plan.margin) }) &&
+      sameKey(this.viewSceneKey(input, reg), vf.sceneKey);
+    if (!keep || !vf || !reg) {
+      // the frame is sized for the settled plan whenever the draft fits in it (a glide then a settle never reallocate)
+      const e = exactPlan.need;
+      const need = plan.need.w <= e.w && plan.need.h <= e.h ? e : plan.need;
+      const dec = viewFrameDims(vf ? { w: vf.w, h: vf.h } : null, need, VIEW_FRAME_MAX_PX, t0, this.viewOversize);
+      this.viewOversize = dec.oversizeSince;
+      if (dec.realloc || !vf) {
+        if (vf) this.disposeFrame(vf);
+        vf = this.viewFrame = this.makeFrame(dec.dims.w, dec.dims.h);
+      }
+      reg = this.viewRegion = regionFor({ ...cover, scale: plan.scale, margin: plan.margin, size: { w: vf.w, h: vf.h } });
+    }
+    const f = vf;
+    const r = reg;
+    this.settlePending = false;
+    if (!this.ready) {
+      // (the Engine routes to the view only when ready; an explicit call during the warm-up draws the plain card)
+      f.out.bind();
+      const c = hexToRgb(project.background.color);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.colorMask(true, true, true, true);
+      gl.clearColor(c[0], c[1], c[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      f.sceneKey = null;
+      f.capKey = null;
+    } else if (raster && this.idleReady(NATIVE_PROGRAMS)) {
+      // [A8] native raster: the native image is independent of the zoom; 'smooth' runs for the region only
+      const tc = performance.now();
+      const ran = this.nativeImage(input, raster, false);
+      const ck = `native|${this.nativeVersion}|${r.tileX},${r.tileY},${r.w}x${r.h}|${r.scale}`;
+      if (f.capKey !== ck) {
+        this.native().smooth(f.out, r.tileX, r.tileY, r.fullW, r.fullH);
+        f.capKey = ck;
+        f.sceneKey = null;
+        this.stats.capturePasses++;
+        if (!ran.scene) this.stats.lastCaptureMs = performance.now() - tc;
+      }
+    } else {
+      if (raster) this.settlePending = true;
+      else this.freeNative();
+      const sk = this.viewSceneKey(input, r);
+      let sceneRan = false;
+      if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
+        f.info = this.drawScene(input, r, f);
+        f.sceneKey = sk;
+        f.capKey = null;
+        sceneRan = true;
+      }
+      const u = this.uniformsFor(input, r, f.info);
+      const marks = this.marksFor(input);
+      const marksOn = marks.data.length > 0 && this.idleReady([MARKS_PROGRAM]);
+      if (marks.data.length > 0 && !marksOn) this.settlePending = true;
+      const baseCk = `${captureUniformsKey(u)}|${captureSeed(project, rc)}|${Renderer.debugFlags.captureMask}|${marksOn ? marks.key : '-'}`;
+      // the glare of a view frame: the export's whole-frame prepass (never a region's own pyramid), cached per scene + capture
+      const glow = u.glowAmt > 0 && !Renderer.debugFlags.captureMask ? this.viewGlow(input, fr, r, baseCk) : null;
+      const ck = `${baseCk}|${r.tileX},${r.tileY},${r.w}x${r.h}|${r.scale}|glow${glow ? this.viewGlowCache!.gen : '-'}`;
+      if (f.capKey !== ck) {
+        const tc = performance.now();
+        this.renderRegion(input, r, f, glow, marksOn ? marks : null, f.info, u);
+        f.capKey = ck;
+        if (!sceneRan) this.stats.lastCaptureMs = performance.now() - tc;
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const origin = snapOrigin(fr, view.panX, view.panY, S, view.dpr);
+    const tex = f.out.textures[0];
+    const lr = this.lastResult;
+    if (lr && lr.mode === 'view' && lr.texture === tex && lr.region === r && lr.devOrigin && lr.devOrigin[0] === origin[0] && lr.devOrigin[1] === origin[1] && lr.exact === (r.scale === S)) return lr;
+    this.lastResult = {
+      mode: 'view',
+      texture: tex,
+      width: r.w,
+      height: r.h,
+      rect: [r.cx0, r.cy0, r.cx1, r.cy1],
+      frameRect: [fr[0], fr[1], fr[2], fr[3]],
+      presentAs: layout.presentAs,
+      region: r,
+      exact: r.scale === S,
+      draft: r.scale !== exactPlan.scale,
+      devOrigin: origin,
+    };
+    this.lastRenderMs = performance.now() - t0;
+    this.noteMemory();
+    return this.lastResult;
+  }
+
+  /** [W2] Scene key of a view region: the scene at the region's scale plus where the region lies (design 3.2). */
+  private viewSceneKey(input: RenderInput, r: ViewRegion): unknown[] {
+    return [...this.sceneKey(input, r.scale), r.tileX, r.tileY, r.w, r.h, r.scale.toFixed(6)];
+  }
+
+  /**
+   * [W2] The view frame's glare: the export's whole-frame prepass (glowPrepass at the plan's global scale, independent of S
+   * and of the pan), built once per scene + capture and kept while the capture stage's glow pyramid is untouched
+   * (OpticalCapture.glowEpoch: a whole-frame render or an export rebuilds the pyramid). Its uv map is the export's own
+   * formula for this region's frame size, so the region reads exactly the glare an export of scale S reads.
+   */
+  private viewGlow(input: RenderInput, fr: readonly number[], r: ViewRegion, capKey: string): GlowSource {
+    const project = input.project;
+    const plan = planCapture(project, renderedCapture(project), r.scale, r.scale, { export: true, tiled: true });
+    if (!plan.globalGlow) return null;
+    const gScale = plan.globalGlow.scale;
+    const key = [...this.sceneKey(input, -gScale), capKey];
+    const optical = this.optical();
+    let c = this.viewGlowCache;
+    if (!c || c.epoch !== optical.glowEpoch || !sameKey(c.key, key)) {
+      const tmp: Frame[] = [];
+      const d = glowPrepassDims(fr, gScale);
+      const g = this.glowPrepass(input, fr, gScale, r.fullW, r.fullH, (w, h) => {
+        const f = this.makeFrame(w, h);
+        tmp.push(f);
+        return f;
+      });
+      this.noteMemory();
+      for (const f of tmp) this.disposeFrame(f);
+      if (!g || g === 'own') return null;
+      c = this.viewGlowCache = { key, epoch: optical.glowEpoch, tex: g.tex, pFullW: d.fullW, pFullH: d.fullH, pw: d.padW, ph: d.padH, gen: ++this.viewGlowGen };
+    }
+    // buildGlow's map, for this frame size: export frame px -> prepass frame px -> U1 uv
+    return { tex: c.tex, map: [c.pFullW / r.fullW / c.pw, c.pFullH / r.fullH / c.ph, 0, 0] };
+  }
+
+  /**
+   * [W2] The pixels of the view frame's region (dev hook `Engine.readViewRegion`, tests/zoom/equiv.mjs): null when the
+   * last frame was drawn by the whole-frame path. Row 0 is the region's top row, as renderToPixels returns.
+   */
+  readViewRegion(): { S: number; tileX: number; tileY: number; width: number; height: number; data: Uint8Array } | null {
+    const lr = this.lastResult;
+    const f = this.viewFrame;
+    const r = this.viewRegion;
+    if (!lr || lr.mode !== 'view' || !f || !r) return null;
+    const gl = this.kit.gl;
+    f.out.bind();
+    const data = new Uint8Array(r.w * r.h * 4);
+    gl.readPixels(0, 0, r.w, r.h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { S: r.scale, tileX: r.tileX, tileY: r.tileY, width: r.w, height: r.h, data };
   }
 
   /**
@@ -622,6 +955,12 @@ export class Renderer {
     // before it was compiled draws a flat desk instead of stalling on a synchronous compile.
     const parts = Renderer.debugFlags.presentParts;
     const deskReady = this.ready || this.kit.isReady('render-desk', DESK_VS, DESK_FS);
+    // [W2] a view frame's PICTURE sits at the snapped device origin (whole device px: a pan moves it by whole px, no
+    // resampling; design 3.2, Q7, Z11); the desk and the card's edge coverage keep the true pan, like the overlays
+    const vr = result.mode === 'view' ? result.region : undefined;
+    const S = viewScale(view.zoom, view.dpr);
+    const origin = vr ? snapOrigin(fr, view.panX, view.panY, S, view.dpr) : null;
+    const { panX, panY } = view;
     if (parts === 'card' || parts === 'cardWhite') {
       const v = parts === 'card' ? 0 : 1;
       gl.clearColor(v, v, v, v);
@@ -629,7 +968,7 @@ export class Renderer {
     } else if (deskReady) {
       const spec = surfaceForView(view.workSurface, project.canvas);
       const u = deskFrameUniforms({
-        spec, zoom: view.zoom, panX: view.panX, panY: view.panY, dpr: view.dpr, vpW: W, vpH: H, canvas: project.canvas,
+        spec, zoom: view.zoom, panX, panY, dpr: view.dpr, vpW: W, vpH: H, canvas: project.canvas,
         frameRect: fr as [number, number, number, number], tableInRender: showTable, light: deskLightFor(computeLight(project)),
       });
       const d = this.prog('render-desk').use();
@@ -648,6 +987,25 @@ export class Renderer {
     // (2) the CARD composite over it: premultiplied (rgb x coverage, coverage), so the card interior is the frame's own pixel
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (vr && origin) {
+      this.prog('render-present-view')
+        .use()
+        .tex('u_tex', result.texture)
+        .f('u_region', vr.tileX, vr.tileY, vr.w, vr.h)
+        .f('u_devOrigin', origin[0], origin[1])
+        .f('u_k', vr.scale / S)
+        .f('u_exact', vr.scale === S ? 1 : 0)
+        .f('u_frameRect', fr[0], fr[1], fr[2], fr[3])
+        .f('u_pan', panX, panY)
+        .f('u_zoom', view.zoom)
+        .f('u_dpr', view.dpr)
+        .f('u_vp', W, H)
+        .f('u_pxPerMm', dpi / 25.4)
+        .f('u_tableFade', showTable ? 1 : 0);
+      this.kit.drawQuad();
+      gl.disable(gl.BLEND);
+      return;
+    }
     const p = this.prog('render-present');
     p.use()
       .tex('u_tex', result.texture)
@@ -704,9 +1062,7 @@ export class Renderer {
       for (const t of tiles) {
         const f = frameOf(t.rw, t.rh);
         const reg: Region = { cx0: rect[0] + t.rx / sx, cy0: rect[1] + t.ry / sy, cx1: rect[0] + (t.rx + t.rw) / sx, cy1: rect[1] + (t.ry + t.rh) / sy, w: t.rw, h: t.rh, scale: sx, tileX: t.rx, tileY: t.ry, fullW, fullH };
-        const info = this.drawScene(input, reg, f);
-        this.runCapture(input, reg, f, info, glow);
-        if (marks.data.length > 0 && !Renderer.debugFlags.captureMask) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg));
+        this.renderRegion(input, reg, f, glow, marks);
         f.out.bind();
         const buf = new Uint8Array(t.w * t.h * 4);
         // GL row 0 is the frame's top row (drawScene's view matrix), as are the PNG's
@@ -720,6 +1076,18 @@ export class Renderer {
     }
     this.lastExport = { tiles, apronPx, alignPx, width: fullW, height: fullH };
     return { width: fullW, height: fullH, data };
+  }
+
+  /**
+   * [W2] One region of the frame into f: the scene (unless `info` says f.acc already holds it), the capture passes with
+   * `glow`, the capture's marks. The body of every export tile AND of the view frame, so both produce the same pixels for
+   * the same region (gate G2). `u` = the capture uniforms when the caller already computed them.
+   */
+  private renderRegion(input: RenderInput, reg: Region, f: Frame, glow: GlowSource, marks: { data: Float32Array; key: string } | null, info?: SceneInfo, u?: ReturnType<Renderer['uniformsFor']>): SceneInfo {
+    const si = info ?? this.drawScene(input, reg, f);
+    this.runCapture(input, reg, f, si, glow, u);
+    if (marks && marks.data.length > 0 && !Renderer.debugFlags.captureMask) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg));
+    return si;
   }
 
   /**
@@ -772,15 +1140,7 @@ export class Renderer {
    * pyramid; returns the up-chain U1 + its uv map in export frame px. Rendered once per export.
    */
   private glowPrepass(input: RenderInput, rect: readonly number[], gScale: number, exportW: number, exportH: number, frameOf: (w: number, h: number) => Frame): GlowSource {
-    const rw = rect[2] - rect[0];
-    const rh = rect[3] - rect[1];
-    const fullW = Math.max(1, Math.round(rw * gScale));
-    const fullH = Math.max(1, Math.round(rh * gScale));
-    const sx = fullW / rw;
-    const sy = fullH / rh;
-    const align = alignFor(COARSEST_LEVEL);
-    const padW = Math.ceil(fullW / align) * align;
-    const padH = Math.ceil(fullH / align) * align;
+    const { fullW, fullH, sx, sy, padW, padH } = glowPrepassDims(rect, gScale);
     const f = frameOf(padW, padH);
     const reg: Region = { cx0: rect[0], cy0: rect[1], cx1: rect[0] + padW / sx, cy1: rect[1] + padH / sy, w: padW, h: padH, scale: sx, tileX: 0, tileY: 0, fullW, fullH };
     const info = this.drawScene(input, reg, f);
@@ -792,6 +1152,7 @@ export class Renderer {
   /** [A10] The next render() re-runs only the capture passes (harness `perf` CAPTURE timing; the scene is kept). */
   invalidateCapture(): void {
     for (const f of this.frames) f.capKey = null;
+    if (this.viewFrame) this.viewFrame.capKey = null;
     if (this.nativeStage) this.nativeStage.devKey = null;
   }
 
@@ -802,10 +1163,11 @@ export class Renderer {
 
   /** Forces the next render() to redraw even if nothing changed (e.g. after async resources arrived). */
   invalidate(): void {
-    for (const f of this.frames) {
+    for (const f of this.viewFrame ? [...this.frames, this.viewFrame] : this.frames) {
       f.sceneKey = null;
       f.capKey = null;
     }
+    this.viewGlowCache = null;
     if (this.nativeStage) {
       this.nativeStage.sceneKey = null;
       this.nativeStage.devKey = null;
@@ -822,6 +1184,10 @@ export class Renderer {
     this.cache.dispose();
     for (const f of this.frames) this.disposeFrame(f);
     this.frames = [];
+    if (this.viewTimer) clearTimeout(this.viewTimer);
+    this.viewTimer = 0;
+    this.disposeViewFrame();
+    this.viewGlowCache = null;
     if (this.bg) gl.deleteTexture(this.bg.tex);
     this.bg = null;
     gl.deleteTexture(this.noise);
@@ -1712,6 +2078,8 @@ export class Renderer {
         ? { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT }
         : { internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE };
       f.cread = this.kit.target(f.w, f.h, [cf]);
+      this.acct.maxSingle = Math.max(this.acct.maxSingle, f.w * f.h * (this.floatTargets ? 8 : 4));
+      this.noteMemory();
     }
     return f.cread;
   }
@@ -1771,6 +2139,16 @@ function marginUniform(
 ): [number, number, number, number] {
   const m = marginFillRgb(fill, paperColor, paper);
   return m ? [m[0], m[1], m[2], 1] : [0, 0, 0, 0];
+}
+
+/** [RV10] Size of the whole-frame glare prepass at gScale: its frame, scale and the target padded to whole alignPx. */
+function glowPrepassDims(rect: readonly number[], gScale: number) {
+  const rw = rect[2] - rect[0];
+  const rh = rect[3] - rect[1];
+  const fullW = Math.max(1, Math.round(rw * gScale));
+  const fullH = Math.max(1, Math.round(rh * gScale));
+  const align = alignFor(COARSEST_LEVEL);
+  return { fullW, fullH, sx: fullW / rw, sy: fullH / rh, padW: Math.ceil(fullW / align) * align, padH: Math.ceil(fullH / align) * align };
 }
 
 /** [A7] Canvas px -> target px of a rendered region (the marks pass's u_map). */

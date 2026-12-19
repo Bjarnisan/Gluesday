@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+﻿#!/usr/bin/env node
 /**
  * The desk in the LIVE app (lane W1, docs/ZOOM_TEXTURES.md 3.7, gates G7 / G1 composite law). tests/zoom/desk-harness.mjs
  * measures the desk shader in a private context; this script measures what the app really shows: Renderer.present() with
@@ -15,9 +15,12 @@
  *             and is not on a table view. The real palette is checked by eye on the contact sheet (RENDERED, written to --out).
  *   whole     zoom 0.15, view centred on the mat: the whole mat lies inside the viewport with at least 10 px of table beyond every
  *             side, and the row through the mat centre leaves the (magenta) mat within 3 px of the predicted right mat edge
- *   pan       a middle-button drag of the real mouse far beyond the pan limit: the view centre stops at the limit (mat inflated by
- *             max(100 mm, half the short mat side)) and a drag back moves it again; the wheel zoom at a far corner keeps it inside
- *   fit       zoomToFit is unchanged by the clamp (the pan it sets is inside the limit)
+ *   pan       the pan rule (F2): the VIEW RECTANGLE must still intersect the mat by 64 css px on each axis. From Fit, a middle-button
+ *             drag of the real mouse far past the limit in each of the four DIAGONAL directions stops exactly at the rule and the
+ *             (magenta) mat is on screen; a drag back moves it again; the wheel zoom keeps its anchoring and, at a far corner, the
+ *             centre inside the band
+ *   fit       Fit is driven by the REAL Ctrl+0 (F3: a dynamic import of viewActions is a second module instance with no registered
+ *             viewport element and fits an 800 x 600 fallback): it centres the card in the real viewport and the rule never traps it
  *   look      the six looks give six different mat or table colour pairs (a picture sheet is written for the eyes: RENDERED)
  */
 import { join } from 'node:path';
@@ -98,47 +101,89 @@ for (const dpr of DPRS) {
         }
       }
       await page.evaluate((spec) => window.__engine.setView({ workSurface: spec }), spec);
-      // the real mouse: a middle-button drag far beyond the limit, then back
-      await page.evaluate(() => window.__store.getState().setUi({ zoom: 0.334 }));
-      await page.evaluate(() => (window.__zk && 0, import('/src/ui/viewport/viewActions.ts').then((m) => m.zoomToFit())));
-      await nextFrames(page, 3);
-      const fit = await page.evaluate(async ({ k }) => {
+      // ---- the pan rule (F2): the VIEW RECTANGLE must still intersect the mat; Fit is driven by the REAL Ctrl+0 (F3: a dynamic import of viewActions
+      // would be a second module instance with no registered viewport element, fitting an 800 x 600 fallback)
+      const ctl = () => page.evaluate(({ k }) => {
         const s = window.__store.getState().ui, c = document.querySelector('canvas.viewport-canvas');
-        return { zoom: s.zoom, cx: (c.clientWidth / 2 - s.panX) / (s.zoom * k), cy: (c.clientHeight / 2 - s.panY) / (s.zoom * k) };
+        return { x: (c.clientWidth / 2 - s.panX) / (s.zoom * k), y: (c.clientHeight / 2 - s.panY) / (s.zoom * k), zoom: s.zoom, vw: c.clientWidth, vh: c.clientHeight, panX: s.panX, panY: s.panY };
       }, { k });
-      const L = spec.panLimit;
-      rep.check('G7', `${look}: zoomToFit puts the view centre inside the pan limit (the clamp never traps Fit)`, fit.cx >= L.x && fit.cx <= L.x + L.w && fit.cy >= L.y && fit.cy <= L.y + L.h, { cx: +fit.cx.toFixed(1), cy: +fit.cy.toFixed(1) });
-      const centre = () => page.evaluate(({ k }) => {
-        const s = window.__store.getState().ui, c = document.querySelector('canvas.viewport-canvas');
-        return { x: (c.clientWidth / 2 - s.panX) / (s.zoom * k), y: (c.clientHeight / 2 - s.panY) / (s.zoom * k), zoom: s.zoom };
-      }, { k });
+      const limits = (st) => page.evaluate(async ({ spec, st, k }) => (await import('/src/ui/viewport/panClamp.ts')).centreLimits({ mat: spec.mat }, { zoom: st.zoom, vw: st.vw, vh: st.vh, pxPerMm: k }), { spec, st, k });
+      const fitReal = async () => {
+        await page.evaluate(() => window.__store.getState().setUi({ zoom: 0.77, panX: 33, panY: 21 }));
+        await nextFrames(page, 2);
+        await page.keyboard.press('Control+0');
+        await nextFrames(page, 3);
+        let st = await ctl();
+        if (Math.abs(st.zoom - 0.77) < 1e-9) { await page.click('button[aria-label^="Fit card"]'); await nextFrames(page, 3); st = await ctl(); }
+        return st;
+      };
+      const matPixels = (img) => { let n = 0; for (let i = 0; i < img.w * img.h; i++) if (isMat([img.data[i * 4], img.data[i * 4 + 1], img.data[i * 4 + 2]])) n++; return n; };
       const box = await page.evaluate(() => { const r = document.querySelector('canvas.viewport-canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
-      const sx = box.x + box.w * 0.4, sy = box.y + box.h * 0.4;
-      await page.mouse.move(sx, sy);
-      await page.mouse.down({ button: 'middle' });
-      await page.mouse.move(sx - 3000, sy - 2500, { steps: 6 });
-      await nextFrames(page, 2);
-      const c1 = await centre();
-      await page.mouse.move(sx - 3000, sy - 2500);
-      await page.mouse.up({ button: 'middle' });
-      rep.check('G7', `${look}: a middle-button drag far past the limit stops the view centre at it (pan limit ${L.w.toFixed(0)} x ${L.h.toFixed(0)} mm around the mat)`, Math.abs(c1.x - (L.x + L.w)) < 0.5 && Math.abs(c1.y - (L.y + L.h)) < 0.5, { centreMm: `${c1.x.toFixed(1)},${c1.y.toFixed(1)}`, limitFar: `${(L.x + L.w).toFixed(1)},${(L.y + L.h).toFixed(1)}` });
-      await page.mouse.move(sx, sy);
-      await page.mouse.down({ button: 'middle' });
-      await page.mouse.move(sx + 200, sy + 150, { steps: 4 });
-      const c2 = await centre();
-      await page.mouse.up({ button: 'middle' });
-      rep.check('G7', `${look}: a drag back moves the view again (the clamp does not stick)`, Math.hypot(c2.x - c1.x, c2.y - c1.y) > 1, { moveMm: +Math.hypot(c2.x - c1.x, c2.y - c1.y).toFixed(1) });
-      // wheel zoom at the far corner keeps the centre inside
-      await page.evaluate(() => import('/src/ui/viewport/viewActions.ts').then((m) => m.zoomToFit()));
-      await nextFrames(page, 2);
-      await page.mouse.move(box.x + box.w - 5, box.y + box.h - 5);
-      for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -400);
-      await page.waitForTimeout(700);
-      for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 500);
-      await page.waitForTimeout(900);
-      const c3 = await centre();
-      rep.check('G7', `${look}: wheel zoom in and out at the far corner keeps the centre inside the pan limit`, c3.x >= L.x - 0.5 && c3.x <= L.x + L.w + 0.5 && c3.y >= L.y - 0.5 && c3.y <= L.y + L.h + 0.5, { centreMm: `${c3.x.toFixed(1)},${c3.y.toFixed(1)}`, zoom: +c3.zoom.toFixed(3) });
-    }
+      await page.evaluate((spec) => window.__engine.setView({ workSurface: { ...spec, mat: { ...spec.mat, colour: [1, 0, 1], ink: [1, 0, 1] } } }), spec);
+      const fit0 = await fitReal();
+      rep.check('G7', `${look}: Ctrl+0 fits the card in the real viewport (view centre = card centre, zoom ${fit0.zoom.toFixed(3)} fits ${fit0.vw}x${fit0.vh} css px)`, Math.abs(fit0.x - spec.card.w / 2) < 0.6 && Math.abs(fit0.y - spec.card.h / 2) < 0.6 && fit0.zoom > 0.05 && fit0.zoom < 2, { centreMm: `${fit0.x.toFixed(1)},${fit0.y.toFixed(1)}`, card: `${spec.card.w.toFixed(1)}x${spec.card.h.toFixed(1)}` });
+      const fitLim = await limits(fit0);
+      rep.check('G7', `${look}: the pan rule never traps Fit (the fitted centre is inside the allowed band)`, fit0.x >= fitLim.x0 - 1e-6 && fit0.x <= fitLim.x1 + 1e-6 && fit0.y >= fitLim.y0 - 1e-6 && fit0.y <= fitLim.y1 + 1e-6, { band: `x ${fitLim.x0.toFixed(0)}..${fitLim.x1.toFixed(0)} y ${fitLim.y0.toFixed(0)}..${fitLim.y1.toFixed(0)}` });
+      // diagonal drags (the old rule: the centre alone was bounded, and at Fit the far corner showed bare table): mat stays on screen
+      const dirs = [['down-right', 1, 1], ['up-left', -1, -1], ['up-right', 1, -1], ['down-left', -1, 1]];
+      for (const [name, dx, dy] of dirs) {
+        const st = await fitReal();
+        const sx = box.x + box.w * 0.5, sy = box.y + box.h * 0.5;
+        await page.mouse.move(sx, sy);
+        await page.mouse.down({ button: 'middle' });
+        await page.mouse.move(sx + dx * 3000, sy + dy * 2500, { steps: 6 });
+        await nextFrames(page, 2);
+        await waitRenderIdle(page, { quietMs: 200 });
+        const c1 = await ctl();
+        const lim = await limits(st);
+        const img = await grab(page, 0, 0, ci.cw, ci.ch);
+        await page.mouse.up({ button: 'middle' });
+        // a drag towards +x moves the pan +x, so the centre moves -x: the limit reached is x0 (resp. y0)
+        const wantX = dx > 0 ? lim.x0 : lim.x1, wantY = dy > 0 ? lim.y0 : lim.y1;
+        const mp = matPixels(img);
+        const need = 0.3 * 64 * 64 * dpr * dpr;
+        rep.check('G7', `${look} dpr ${dpr}: Fit then a ${name} drag far past the limit stops at the rule (view overlaps the mat by 64 css px) and the mat is on screen`, Math.abs(c1.x - wantX) < 0.5 && Math.abs(c1.y - wantY) < 0.5 && mp >= need, { centreMm: `${c1.x.toFixed(1)},${c1.y.toFixed(1)}`, wantMm: `${wantX.toFixed(1)},${wantY.toFixed(1)}`, matPx: mp, needPx: Math.round(need) });
+      }
+      // a drag back moves the view again, and a drag along the limit slides
+      {
+        const st = await fitReal();
+        const sx = box.x + box.w * 0.4, sy = box.y + box.h * 0.4;
+        await page.mouse.move(sx, sy);
+        await page.mouse.down({ button: 'middle' });
+        await page.mouse.move(sx - 3000, sy - 2500, { steps: 6 });
+        const c1 = await ctl();
+        await page.mouse.move(sx - 3000, sy - 2500);
+        await page.mouse.up({ button: 'middle' });
+        await page.mouse.move(sx, sy);
+        await page.mouse.down({ button: 'middle' });
+        await page.mouse.move(sx + 200, sy + 150, { steps: 4 });
+        const c2 = await ctl();
+        await page.mouse.up({ button: 'middle' });
+        rep.check('G7', `${look}: a drag back moves the view again (the clamp does not stick)`, Math.hypot(c2.x - c1.x, c2.y - c1.y) > 1, { moveMm: +Math.hypot(c2.x - c1.x, c2.y - c1.y).toFixed(1), zoom: +st.zoom.toFixed(3) });
+      }
+      // wheel zoom anchoring is unchanged (the point under the pointer stays put while the view overlaps the mat), at the far corner the centre stays inside the band
+      {
+        await fitReal();
+        const px = box.x + box.w * 0.3, py = box.y + box.h * 0.6;
+        const mmAt = (st) => ({ x: (px - box.x - st.panX) / (st.zoom * k), y: (py - box.y - st.panY) / (st.zoom * k) });
+        const s0 = await ctl();
+        await page.mouse.move(px, py);
+        for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -300);
+        await page.waitForTimeout(900);
+        const s1 = await ctl();
+        const a0 = mmAt(s0), a1 = mmAt(s1);
+        rep.check('G7', `${look}: wheel zoom keeps the card point under the pointer fixed (anchoring unchanged by the rule)`, s1.zoom > s0.zoom * 1.2 && Math.hypot(a1.x - a0.x, a1.y - a0.y) < 0.6, { zoom: `${s0.zoom.toFixed(3)}->${s1.zoom.toFixed(3)}`, driftMm: +Math.hypot(a1.x - a0.x, a1.y - a0.y).toFixed(3) });
+        await fitReal();
+        await page.mouse.move(box.x + box.w - 5, box.y + box.h - 5);
+        for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -400);
+        await page.waitForTimeout(700);
+        for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 500);
+        await page.waitForTimeout(900);
+        const c3 = await ctl();
+        const l3 = await limits(c3);
+        rep.check('G7', `${look}: wheel zoom in and out at the far corner keeps the centre inside the allowed band`, c3.x >= l3.x0 - 0.5 && c3.x <= l3.x1 + 0.5 && c3.y >= l3.y0 - 0.5 && c3.y <= l3.y1 + 0.5, { centreMm: `${c3.x.toFixed(1)},${c3.y.toFixed(1)}`, zoom: +c3.zoom.toFixed(3) });
+      }
+      await page.evaluate((spec) => window.__engine.setView({ workSurface: spec }), spec);    }
   } finally {
     if (h.errors.length) rep.check('G7', `no console or page errors (dpr ${dpr})`, false, { first: h.errors.slice(0, 3).join(' | ') });
     else rep.check('G7', `no console or page errors (dpr ${dpr})`, true);

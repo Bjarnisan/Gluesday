@@ -125,6 +125,11 @@ export class OpticalCapture {
   private marksTex: { key: string; tex: WebGLTexture } | null = null;
   /** Draw calls of the last run (diagnostics; harness `capture` stats). */
   lastDraws = 0;
+  /**
+   * Bumped whenever the glow pyramid's U1 is rewritten or freed (lane W2): a cached whole-frame glare prepass (the view
+   * frame's, Renderer.viewGlow) is valid only while this is the value it was built with.
+   */
+  glowEpoch = 0;
 
   constructor(
     private kit: GLKit,
@@ -231,6 +236,7 @@ export class OpticalCapture {
 
   private freePyramid(): void {
     if (!this.pyr) return;
+    this.glowEpoch++;
     for (const l of [...this.pyr.P, ...this.pyr.U]) l.t.dispose();
     this.pyr = null;
   }
@@ -273,6 +279,7 @@ export class OpticalCapture {
   private glowChain(lin: { tex: WebGLTexture; w: number; h: number }, w: number, h: number, weights: number[]): Level {
     const gl = this.kit.gl;
     const pyr = this.pyramid(w, h);
+    this.glowEpoch++;
     const p = this.prog('render-capture-util').use();
     p.i('u_op', 1);
     let src = lin.tex;
@@ -423,8 +430,27 @@ export class OpticalCapture {
     this.lastDraws++;
   }
 
+  /**
+   * Bytes held now by the frame-sized targets of the chain (lane W2, gate G10's accounting counter): the half-resolution
+   * 'lin' image with its mips and the glow pyramid (P1..P5, U1..U4). The fixed small textures (tone LUT, grain, glyphs,
+   * marks) are not frame targets and are left out.
+   */
+  bytes(): { lin: number; glow: number; maxSingle: number } {
+    const bpp = this.float ? 8 : 4;
+    const lin = this.lin ? Math.round((this.lin.w * this.lin.h * bpp * 4) / 3) : 0;
+    let glow = 0;
+    let maxSingle = lin;
+    if (this.pyr) for (const l of [...this.pyr.P, ...this.pyr.U]) {
+      const b = l.w * l.h * bpp;
+      glow += b;
+      maxSingle = Math.max(maxSingle, b);
+    }
+    return { lin, glow, maxSingle };
+  }
+
   dispose(): void {
     const gl = this.kit.gl;
+    this.glowEpoch++;
     if (this.marksTex) gl.deleteTexture(this.marksTex.tex);
     this.marksTex = null;
     if (this.lut) gl.deleteTexture(this.lut.tex);

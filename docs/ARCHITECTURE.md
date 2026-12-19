@@ -492,6 +492,7 @@ same picture. The date stamp of the film camera comes from a glyph atlas made on
 | `render-table` | Table surface and background card | Warm-up |
 | `render-desk` | Viewport work surface (mat on a table, lit by the rig's light), the world pass of `present()`; not on the export path | Warm-up, first frame (lane W1); compile gate 0.50 x `render-table`, with `render-present` at most 1.05 x the old combined present (`WORLD_PROGRAMS` in `contracts.ts`) |
 | `render-present` | Viewport card composite: the card, its frame edge and the exposed-table fade, premultiplied over the world pass | Warm-up |
+| `render-present-view` | The same composite for the view frame (zoom x dpr above 1): `texelFetch` 1:1 at the snapped device origin, bilinear for a draft region (lane W2) | Warm-up |
 | `render-capture`, `render-capture-util`, `render-grain-bake` | Optical capture, its helper passes, the grain bake | Warm-up |
 | `render-shadow`, `render-height` | Height-aware shadows, height copy | Warm-up |
 | `render-paper-bake`, `render-paper2-bake`, `render-wear-bake`, `render-crumple-bake` | Baked paper textures | Warm-up |
@@ -531,7 +532,7 @@ which is the work light when the Render view is off). Then it composites the car
 and within one LSB on the anti-aliased frame edge; the fixed light, the `deskDim` and the 25 % vignette of the old
 present shader are gone. The desk's shadow caster is the frame rectangle (the card rectangle when the render draws
 its own table, `showTable`). The pure helpers are `render/deskPass.ts` (surface and light choice, the per-frame
-uniforms) and `ui/viewport/panClamp.ts` (the view centre stays within the surface's pan limit; wheel zoom, drag and
+uniforms) and `ui/viewport/panClamp.ts` (the view rectangle keeps overlapping the mat by 64 CSS px per axis, which replaced the older view-centre rule; wheel zoom, drag and
 sideways wheel all clamp; Fit and the minimum zoom are unchanged). `renderToPixels` and `Renderer.render` do not touch
 the desk: an export contains no desk. `Renderer.debugFlags.presentParts` ('both', 'desk', 'card', 'cardWhite') lets the
 identity gate read the two passes apart.
@@ -540,6 +541,47 @@ identity gate read the two passes apart.
 in device pixels from millimetres (zoom changes only `u_pxPerMm`), and is skipped (early-out, vec4(0)) where the card
 covers it. The old present shader mixed the desk and the card in one 38 kB program (about 1 s cold compile); the split
 costs 0.57 x that in total (`render-desk` 545 ms, `render-present` 14 ms, measured with `tests/zoom/compilebench.mjs`).
+
+**The view frame (lane W2).** Two render paths, chosen in `Engine.frame()` by S = zoom x dpr (`viewScale` in
+`render/viewRegion.ts`, exact to 1/4096):
+
+- S <= 1: the whole-frame path, unchanged (`Renderer.render`: the frame at a 1/4-octave scale, mipmapped, two frames in
+  the LRU of `render/frameLru.ts`). Gate G1 holds it byte-identical.
+- S > 1: `Renderer.renderView` renders only the visible region of the frame, plus a margin, at S exactly, into ONE
+  persistent view frame, and `present()` shows it 1:1 with `render-present-view`. The region is rendered by
+  `renderRegion`, the same function an export tile uses (`renderToPixels` calls it per tile), with the export's
+  arithmetic: tile origins on the 64 px capture grid (`VIEW_ALIGN = alignFor(COARSEST_LEVEL)`), the canvas rect from
+  the float frame size, the scene and capture apron, and the whole-frame glare prepass. A view therefore equals an
+  export at scale S, cropped (gate G2: max 2 LSB, 0 px over 2 LSB, dpr 1 to 2, S 2 to 8, aligned and +32 px origins).
+
+The pure parts live in `render/viewRegion.ts` (`regionFor`, `viewPlan`, `regionCovers`, `snapOrigin`, `glideScale`,
+`acceptsScale`, the GPU-slow filter) and `render/frameLru.ts` (`bucketDims`, `viewFrameDims`, `viewFrameExpired`), with
+randomised property tests. The rules:
+
+- The device origin of the picture is snapped to a whole device pixel (`snapOrigin`), so a pan moves the texture by
+  whole pixels: no resampling, no crawl (G13). The desk, the card's edge coverage and the overlays keep the true pan
+  (the picture is at most half a device pixel from it; the fetch is held inside the frame's last texel).
+- Budget: the view frame holds at most 4.5 Mpx (`VIEW_FRAME_MAX_PX`, 4.5 x 2^20 px, 126 MB at 28 B/px), sized in 256 px
+  buckets, grown at once, shrunk only after 5 s too big, never allocated per frame. Over budget the pan margin goes
+  first (up to 256 px when settled, 128 to 256 px for a draft), then the scale drops (S_eff, magnified bilinearly).
+  The 1204 x 889 px gate window needs 2496 x 1856 at dpr 2, which keeps S exact.
+- A pan that stays inside the region, with the capture apron, is present-only. Leaving it re-renders the region.
+- Zoom glide: while the zoom changes, the region is rendered at S rounded UP to 1/8 octave (`glideScale`), so a stale
+  region is at most 1.09 x minified and is reused across small steps; the settle signal (150 ms) re-renders at S. A
+  draft over the budget steps its S_eff down on the same 1/8-octave grid (stable from frame to frame, so it is reused)
+  and fits the existing frame instead of reallocating it; a shown region is never more than 1.09 x from S unless the
+  budget forces it (gate G14).
+- Drag: the region stays at S. A GPU fence placed after each frame tells whether the GPU kept up; when it falls behind
+  (smoothed share of late frames over 0.5) a drag renders at max(1, S / 2), and below S = 1 at most 0.5 as before.
+- Entering the view mode disposes the whole-frame frames; leaving it keeps the view frame 3 s, then disposes it.
+- The glare prepass of the view is cached per scene and capture, keyed by `OpticalCapture.glowEpoch`.
+- Gate hooks: `engine.readViewRegion()` (the region's pixels and placement) and `renderer.gpuAccounting()` (the bytes
+  of all frame targets by kind, the peak, the largest single allocation, the makeFrame count).
+
+Design notes: rendering the export tile in the viewport makes "what you see is what you export" a property of the code
+rather than of tuning, and keeps the zoom range open (the cost is the visible pixels, not the card size). One frame,
+not a tile cache, because a tile cache must redraw edges on every pan and adds seams; the tile cache stays the
+conditional lane W9 for displays above the budget at dpr 2.
 
 ### 7.5 The Render tab
 
@@ -561,6 +603,22 @@ Each section shows when it differs from the style's scene and can go back to it.
 `app/src/ui/panels/scene/sceneOps.ts`: presets, resets, add / remove / duplicate / make-main and toggles are one undo
 step each; a LightPad drag is one step; sliders coalesce per light and field. The first edit of a card without a rig
 creates the rig in that same step. Opening the tab starts compiling the idle capture programs.
+
+### 7.6 Zoom and texture classes
+
+How each class of texture reaches the screen at a zoom (the full per-class table of sizes in mm, footprint fades and
+float strategy, RND-141, comes with the detail lanes of `docs/ZOOM_TEXTURES.md`):
+
+| Range | Path | What a texture class shows |
+|---|---|---|
+| S = zoom x dpr <= 1 | whole frame at a 1/4-octave scale, mipmapped (7.4) | each class at the frame's scale, minified; byte-identical to before lane W2 (G1) |
+| S > 1 | the view frame at S exactly (7.4, lane W2) | each class as the export at scale S draws it: paper tooth, fibres, print screens, cut and torn edges, tape, glue, lettering and the capture (grain, glare, lens) are evaluated per device pixel, so edges stay about one device pixel wide at every zoom and the view equals the export crop (G2) |
+| desk (mat and table) | `render-desk`, per device pixel from mm (lane W1) | analytic at every zoom; drawn at the true pan |
+
+Design notes: one rule serves all classes. Nothing is magnified from a lower-resolution frame above S = 1 (except a
+glide draft, within 1.09 x, and the S_eff fallback when the window exceeds the budget), so a class gains visible detail
+exactly when its shader has detail at that scale; the detail lanes add the finer octaves, the view frame does not
+need to change for them.
 
 ---
 

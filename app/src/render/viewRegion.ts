@@ -1,0 +1,321 @@
+/**
+ * The VIEW FRAME of the editing viewport above S = zoom x dpr = 1 (lane W2 of docs/ZOOM_TEXTURES.md, design 3.2 and the
+ * amendments Z5, Z10, Z11, Z12): the card is rendered for the VISIBLE region only, at the exact device scale S, into one
+ * persistent frame, and shown 1:1 at whole device pixels. Everything here is PURE (no GL, no clock): the Renderer and
+ * the Engine call it, __tests__/viewRegion.test.ts proves it (including randomised property runs).
+ *
+ * Coordinates:
+ *   canvas px      the project's pixels (300 dpi); frameRect = the delivered frame in canvas px (captureLayout)
+ *   device px      the viewport canvas bitmap, x right, y DOWN, pixel centres at .5
+ *   frame px       target px of the WHOLE virtual frame at a scale s: (canvas - frameRect.xy) x s; the export of scale s
+ *                  has exactly these pixels, so a region of them equals a crop of that export (gate G2)
+ *   devOrigin      the device px where frame px (0, 0) lies at scale S: round(pan x dpr + S x frameRect.xy). The picture,
+ *                  the picture ALONE uses this SNAPPED origin (at most 0.5 device px from the true pan; the card edge, desk and DOM
+ *                  overlays keep the true pan), so the frame grid IS the device grid and the present is a texelFetch.
+ *
+ * Scales: S (exact, from the view), the region's own scale (S when exact; 2^(n/8) >= S while the zoom glides, design
+ * 3.2; lower when the pixel budget is exceeded, VIEW_FRAME_MAX_PX), k = region scale / S (1 when exact).
+ */
+
+export type Rect4 = readonly [number, number, number, number];
+
+/** Region origins and sizes are whole multiples of this (alignFor(COARSEST_LEVEL) of capture/plan.ts: mip / pyramid phase). */
+export const VIEW_ALIGN = 64;
+/**
+ * Pixel budget of the view frame (amendment Z5, Q11: 4.5 Mpx). Mpx here is 2^20 px, the binary unit the MB of gate G10
+ * uses too: 4.5 Mpx x 28 B/px = 126 MB either way (4718592 px = 2304 x 2048, a whole number of 256 px buckets).
+ */
+export const VIEW_FRAME_MAX_MPX = 4.5;
+export const VIEW_FRAME_MAX_PX = VIEW_FRAME_MAX_MPX * 2 ** 20;
+/**
+ * The pan cache of a settled (exact) frame: up to this many target px of margin round the visible rect, as far as the budget
+ * allows (design 3.2: 128 to 256). Every region render pays for the whole frame, margin included, so it is not larger.
+ */
+export const VIEW_PAN_MARGIN_MAX = 256;
+/** Draft frames (zoom glide, drags): margin = the scene's reach clamped to this range (design 3.2: clamp(reachPx, 128, 256)). */
+export const VIEW_DRAFT_MARGIN: readonly [number, number] = [128, 256];
+/** Margin search step (target px). */
+export const VIEW_MARGIN_STEP = 32;
+/** Zoom glide: the region scale is quantised UP to 1/GLIDE_STEPS octave (design 3.2: the stale region is minified <= 1.09x). */
+export const GLIDE_STEPS_PER_OCTAVE = 8;
+/** One glide step: 2^(1/8) = 1.0905. */
+export const GLIDE_STEP = 2 ** (1 / GLIDE_STEPS_PER_OCTAVE);
+/** When the budget is exceeded the scale shrinks by this factor per step until the region fits (S_eff). */
+export const VIEW_SCALE_SHRINK = 0.98;
+
+export const alignDown = (v: number, a = VIEW_ALIGN): number => Math.floor(v / a) * a;
+export const alignUp = (v: number, a = VIEW_ALIGN): number => Math.ceil(v / a) * a;
+
+/**
+ * S = zoom x dpr, EXACT (never quantised) except for float dust: a product within 1e-9 of a multiple of 1/4096 is that
+ * multiple (zoom = 2 / 1.25 times 1.25 is 2.0000000000000004 in floats; the region must then be the export's S = 2).
+ */
+export function viewScale(zoom: number, dpr: number): number {
+  const s = zoom * dpr;
+  const q = Math.round(s * 4096) / 4096;
+  return Math.abs(s - q) <= 1e-9 * Math.max(1, Math.abs(s)) ? q : s;
+}
+
+/** The view path draws the frame when S is above 1 (at S = 1 both paths are the same render: the whole frame is kept, gate G1). */
+export function isViewScale(S: number): boolean {
+  return S > 1;
+}
+
+/** Device px of frame px (0, 0) at scale S, snapped to whole device px (Q7, Z11). */
+export function snapOrigin(frameRect: Rect4, panX: number, panY: number, S: number, dpr: number): [number, number] {
+  return [Math.round(panX * dpr + S * frameRect[0]), Math.round(panY * dpr + S * frameRect[1])];
+}
+
+/** The pan (CSS px) that puts the frame exactly on `origin`: what the desk and the card composite use in view mode. */
+export function snappedPan(frameRect: Rect4, origin: readonly [number, number], S: number, dpr: number): [number, number] {
+  return [(origin[0] - S * frameRect[0]) / dpr, (origin[1] - S * frameRect[1]) / dpr];
+}
+
+/** The viewport (vpW x vpH device px) in frame px at the region scale (k = region scale / S); not clamped to the frame. */
+export function visibleFrameRect(origin: readonly [number, number], vpW: number, vpH: number, k: number): [number, number, number, number] {
+  return [-origin[0] * k, -origin[1] * k, (vpW - origin[0]) * k, (vpH - origin[1]) * k];
+}
+
+/** That rect clamped to the frame [0, fullW] x [0, fullH] (null when the frame is not on screen). */
+export function visibleInFrame(vis: Rect4, fullW: number, fullH: number): [number, number, number, number] | null {
+  const r: [number, number, number, number] = [Math.max(0, vis[0]), Math.max(0, vis[1]), Math.min(fullW, vis[2]), Math.min(fullH, vis[3])];
+  return r[2] > r[0] && r[3] > r[1] ? r : null;
+}
+
+/**
+ * The frame size (target px, multiples of `align`) that holds the viewport plus `margin` on every side at ANY pan phase
+ * (+ align: an origin aligned down loses up to align - 1 px), never more than the whole frame rounded up to `align`.
+ */
+export function frameNeed(vpW: number, vpH: number, k: number, fullW: number, fullH: number, margin: number, align = VIEW_ALIGN): { w: number; h: number } {
+  return {
+    w: Math.max(align, Math.min(alignUp(vpW * k + 2 * margin, align) + align, alignUp(fullW, align))),
+    h: Math.max(align, Math.min(alignUp(vpH * k + 2 * margin, align) + align, alignUp(fullH, align))),
+  };
+}
+
+export interface ViewPlanArgs {
+  /** Exact view scale and the scale wanted for this frame (S, a glide step, a slow drag's max(1, S / 2)). */
+  S: number;
+  want: number;
+  /** Viewport in device px. */
+  vpW: number;
+  vpH: number;
+  /** The frame (frameRect) size in canvas px. */
+  frameW: number;
+  frameH: number;
+  /** Largest and smallest margin (target px) to try; the largest that fits the budget wins. */
+  marginMax: number;
+  marginMin: number;
+  budgetPx?: number;
+  align?: number;
+  /**
+   * Fit inside this frame as well (drafts: a glide step or a drag never reallocates an existing view frame; it gives up
+   * margin, then scale, instead).
+   */
+  maxDims?: { w: number; h: number };
+  /** Factor of each S_eff step below want (default VIEW_SCALE_SHRINK; drafts step on the 1/8-octave glide grid, so the
+   *  S_eff of consecutive glide frames is the same and the region is reused). */
+  scaleStep?: number;
+}
+
+export interface ViewPlan {
+  /** Scale of the region (= want unless the budget forced S_eff below it). */
+  scale: number;
+  margin: number;
+  /** Frame size the region needs (target px, multiples of align, area <= budget). */
+  need: { w: number; h: number };
+}
+
+/**
+ * Scale and margin of the next region within the pixel budget: the wanted scale with the largest margin from marginMax
+ * down to marginMin (step VIEW_MARGIN_STEP) that fits; when even marginMin does not fit, the scale shrinks (S_eff, design
+ * 3.2: the present then magnifies bilinearly) until it does.
+ */
+export function viewPlan(a: ViewPlanArgs): ViewPlan {
+  const budget = a.budgetPx ?? VIEW_FRAME_MAX_PX;
+  const align = a.align ?? VIEW_ALIGN;
+  const md = a.maxDims;
+  const fits = (n: { w: number; h: number }) => n.w * n.h <= budget && (!md || (n.w <= md.w && n.h <= md.h));
+  const needAt = (scale: number, m: number) => frameNeed(a.vpW, a.vpH, scale / a.S, a.frameW * scale, a.frameH * scale, m, align);
+  const lo = Math.max(0, Math.min(a.marginMin, a.marginMax));
+  for (let m = Math.max(lo, a.marginMax); ; m = Math.max(lo, m - VIEW_MARGIN_STEP)) {
+    const need = needAt(a.want, m);
+    if (fits(need)) return { scale: a.want, margin: m, need };
+    if (m <= lo) break;
+  }
+  let scale = a.want;
+  for (let i = 0; i < 400; i++) {
+    scale *= a.scaleStep ?? VIEW_SCALE_SHRINK;
+    const need = needAt(scale, lo);
+    if (fits(need)) return { scale, margin: lo, need };
+  }
+  // a budget below one aligned block: the smallest region there is (never reached with the real budget)
+  return { scale, margin: lo, need: needAt(scale, lo) };
+}
+
+/** A region of the frame at one scale (the Renderer's Region, plus where it sits on screen). */
+export interface ViewRegion {
+  /** Canvas px covered (the export's arithmetic: frameRect.xy + tile / scale). */
+  cx0: number;
+  cy0: number;
+  cx1: number;
+  cy1: number;
+  /** Size in target px (= the view frame's size). */
+  w: number;
+  h: number;
+  /** Target px per canvas px of this region. */
+  scale: number;
+  /** Frame px of the region's top-left corner (multiples of VIEW_ALIGN, >= 0). */
+  tileX: number;
+  tileY: number;
+  /** Whole frame at this scale (FLOATS: frameW x scale; the capture's frame-fraction effects read them). */
+  fullW: number;
+  fullH: number;
+  /** Snapped device origin of the frame at S, and S itself, at the time the region was placed. */
+  devOrigin: [number, number];
+  S: number;
+}
+
+export interface RegionArgs {
+  frameRect: Rect4;
+  panX: number;
+  panY: number;
+  zoom: number;
+  dpr: number;
+  /** Viewport in device px. */
+  vpW: number;
+  vpH: number;
+  /** Scale of the region (ViewPlan.scale) and the margin it should keep (ViewPlan.margin). */
+  scale: number;
+  margin: number;
+  /** The view frame's size (target px, multiples of align): the region fills it. */
+  size: { w: number; h: number };
+  align?: number;
+}
+
+/**
+ * The region of the frame to render: `size` target px, centred on the visible rect and placed on the align grid, then
+ * kept inside the frame (origin >= 0, end <= the frame rounded up to align, unless the frame is narrower than the region:
+ * then it starts at 0). It covers the visible part of the frame whenever size >= frameNeed(..., margin) (proved in the
+ * tests at random views).
+ */
+export function regionFor(a: RegionArgs): ViewRegion {
+  const align = a.align ?? VIEW_ALIGN;
+  const S = viewScale(a.zoom, a.dpr);
+  const origin = snapOrigin(a.frameRect, a.panX, a.panY, S, a.dpr);
+  const k = a.scale / S;
+  const frameW = a.frameRect[2] - a.frameRect[0];
+  const frameH = a.frameRect[3] - a.frameRect[1];
+  const fullW = frameW * a.scale;
+  const fullH = frameH * a.scale;
+  const vis = visibleFrameRect(origin, a.vpW, a.vpH, k);
+  const place = (c: number, size: number, full: number) => {
+    const t = Math.round((c - size / 2) / align) * align;
+    return Math.max(0, Math.min(t, Math.max(0, alignUp(full, align) - size)));
+  };
+  const tileX = place((vis[0] + vis[2]) / 2, a.size.w, fullW);
+  const tileY = place((vis[1] + vis[3]) / 2, a.size.h, fullH);
+  const fr = a.frameRect;
+  return {
+    // the export's own formulas (Renderer.renderToPixels): bit-equal canvas rects for the same tile and scale
+    cx0: fr[0] + tileX / a.scale,
+    cy0: fr[1] + tileY / a.scale,
+    cx1: fr[0] + (tileX + a.size.w) / a.scale,
+    cy1: fr[1] + (tileY + a.size.h) / a.scale,
+    w: a.size.w,
+    h: a.size.h,
+    scale: a.scale,
+    tileX,
+    tileY,
+    fullW,
+    fullH,
+    devOrigin: origin,
+    S,
+  };
+}
+
+export interface CoverArgs {
+  frameRect: Rect4;
+  panX: number;
+  panY: number;
+  zoom: number;
+  dpr: number;
+  vpW: number;
+  vpH: number;
+  /** Target px the capture and the scene read round a visible pixel (the reach that must lie inside the region). */
+  reach: number;
+}
+
+/**
+ * True when `r` still serves the view: the visible part of the frame, grown by `reach` (and clamped to the frame), lies
+ * inside the region. A pan that keeps this true is present-only (design 3.2: "pan inside the margin").
+ */
+export function regionCovers(r: Pick<ViewRegion, 'tileX' | 'tileY' | 'w' | 'h' | 'scale' | 'fullW' | 'fullH'>, a: CoverArgs): boolean {
+  const S = viewScale(a.zoom, a.dpr);
+  const origin = snapOrigin(a.frameRect, a.panX, a.panY, S, a.dpr);
+  const vis = visibleInFrame(visibleFrameRect(origin, a.vpW, a.vpH, r.scale / S), r.fullW, r.fullH);
+  if (!vis) return true;
+  const need = visibleInFrame([vis[0] - a.reach, vis[1] - a.reach, vis[2] + a.reach, vis[3] + a.reach], r.fullW, r.fullH)!;
+  const eps = 1e-6;
+  return need[0] >= r.tileX - eps && need[1] >= r.tileY - eps && need[2] <= r.tileX + r.w + eps && need[3] <= r.tileY + r.h + eps;
+}
+
+/** Zoom glide (design 3.2): S quantised UP to 1/8 octave, so a stale region is only ever minified, by at most 2^(1/8) = 1.09x. */
+export function glideScale(S: number): number {
+  const n = GLIDE_STEPS_PER_OCTAVE;
+  return Math.pow(2, Math.ceil(Math.log2(S) * n - 1e-9) / n);
+}
+
+/**
+ * What the Engine asks for:
+ *   exact          settled view: S itself (the picture is 1:1 NEAREST)
+ *   glide          the zoom changed since the last frame: glideScale(S)
+ *   interact       a drag (Z10: piece, handle, slider drags set it; pan and wheel do not) on a GPU that keeps up: S
+ *   interact-slow  a drag while the GPU falls behind: max(1, S / 2) (design 3.2, the adaptive policy)
+ */
+export type ViewMode = 'exact' | 'glide' | 'interact' | 'interact-slow';
+export function targetViewScale(S: number, mode: ViewMode): number {
+  if (mode === 'glide') return glideScale(S);
+  if (mode === 'interact-slow') return Math.max(1, 0.5 * S);
+  return S;
+}
+
+/**
+ * May the region rendered at `have` be shown again for this frame (planned scale `planned`, exact S)? Settled frames want
+ * exactly the planned scale; drafts take anything between S and the planned scale (a glide region at most 1/8 octave above
+ * S is only minified, never magnified).
+ */
+export function acceptsScale(have: number, S: number, planned: number, draft: boolean): boolean {
+  if (!draft) return have === planned;
+  // a budget-limited draft (planned below S, already magnified) also takes an older region down to one glide step below S
+  // (never magnified more than 1.09x, gate G14, unless the budget itself forces the plan lower)
+  const lo = planned < S ? Math.min(planned, S / GLIDE_STEP) : S;
+  const hi = Math.max(S, planned);
+  return have >= lo * (1 - 1e-12) && have <= hi * (1 + 1e-12);
+}
+
+/** Target px of the scene and capture reach (mm on the card) at a scale. */
+export function reachPx(reachMm: number, pxPerMm: number, scale: number): number {
+  return Math.ceil(Math.max(0, reachMm) * pxPerMm * scale);
+}
+
+/** Draft margin (design 3.2): the reach, clamped to VIEW_DRAFT_MARGIN. */
+export function draftMargin(reach: number): number {
+  return Math.min(VIEW_DRAFT_MARGIN[1], Math.max(VIEW_DRAFT_MARGIN[0], reach));
+}
+
+/**
+ * Is the GPU falling behind? The Engine places a fence after every frame and looks at it when the next frame starts: still
+ * pending means the GPU took longer than the frame interval. The share of pending fences is smoothed (EMA); a drag renders
+ * at max(1, S / 2) only while it is above GPU_SLOW_SHARE. (Design 3.2 asks for "the last frame took more than 12 ms"; a
+ * GPU timer query would do it but cannot nest with the gate harness's own TIME_ELAPSED queries, and the frame interval is
+ * at least one vsync, 16.7 ms, so the fence is the honest non-blocking test of "the GPU did not keep up".)
+ */
+export const GPU_BUSY_EMA = 0.35;
+export const GPU_SLOW_SHARE = 0.5;
+export function nextGpuBusy(ema: number, pending: boolean): number {
+  return ema + GPU_BUSY_EMA * ((pending ? 1 : 0) - ema);
+}
+export function gpuSlow(ema: number): boolean {
+  return ema > GPU_SLOW_SHARE;
+}

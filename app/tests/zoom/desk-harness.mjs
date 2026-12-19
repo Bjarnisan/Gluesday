@@ -701,7 +701,9 @@ async function main() {
           const t1 = (Math.SQRT2 - 1) * m.radius;
           const sIn = step(diag, Math.round((t1 - 0.6) * ppm * 2), Math.round((t1 + 0.6) * ppm * 2));
           const mag = (s) => Math.abs(diag[s.x] - diag[s.x - 1]);
-          const r = mag(sOut) >= mag(sIn) ? ((sOut.x * 0.5) / ppm + K.side) / (Math.SQRT2 - 1) : ((sIn.x * 0.5) / ppm) / (Math.SQRT2 - 1);
+          // a wood table has hard grain lines of about the same step height as the table -> lip step: the outer witness would pick a grain line, so the
+          // inner one (inside the mat, immune to the table's pattern) decides there
+          const r = spec.table.kind !== 'wood' && mag(sOut) >= mag(sIn) ?((sOut.x * 0.5) / ppm + K.side) / (Math.SQRT2 - 1) : ((sIn.x * 0.5) / ppm) / (Math.SQRT2 - 1);
           check(`geometry ${look}: corner radius ${m.radius} mm +-0.5`, Math.abs(r - m.radius) <= 0.5, { radius: r });
         }
 

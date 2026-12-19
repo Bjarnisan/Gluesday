@@ -32,20 +32,21 @@ source files live; a hot reload would wipe the page mid-measurement; `--hmr` kee
 | script | gate | measures | today |
 | --- | --- | --- | --- |
 | `identity.mjs` | G1 | SHA-256 of `Renderer.render` at scales 0.25, 0.354, 0.5, 0.707, 1.0; of `renderToPixels` at scale 1 (default, phone, 110 film, glow = 1); of `present()` card-interior pixels at zoom 0.334, 0.5, 1.0 (frame-edge ring kept separately), on the demo card and three probe projects (torn and burned edges; halftone and photocopy print; tape incl. duct and glue incl. hot glue) | green by definition |
-| `equiv.mjs` | G2 | export side: region render against `renderToPixels` crop and region against region (other origin, apron) at S = 2, 4, 8 (`--s16`); present path against export crop at dpr 1, 1.25, 1.5, 2 (the BEFORE record); view region against export (SKIP until the hook below exists) | export side green, present path red, view region SKIP |
+| `equiv.mjs` | G2 | export side: region render against `renderToPixels` crop and region against region (other origin, apron) at S = 2, 4, 8 (`--s16`); present path against export crop at dpr 1, 1.25, 1.5, 2; the view region (`readViewRegion`) against export | green since lane W2 (one 3 LSB px at S = 16 dpr 2 on the tree edge with `--s16`) |
 | `energy.mjs` | G3 | E_fine per CSS px for paper, felt, tape film, star, glue, lettering at zoom 2, 4, 8 (dpr 1) and the same magnification at dpr 2; ratio to zoom 1, viewport over export | red |
 | `edges.mjs` | G4 | 10 to 90 % width of the E letter edge and the tree cut line at zoom 8 (dpr 1), dpr 2 zoom 4 and 8, the analytic card edge | red (letter, tree), card edge green |
-| `seams.mjs` | G5 | export tile seams (small tiles against big tiles, brightness step at the boundaries); release-after-drag pop; paper repeat index; SKIP rows for recentre, table margin, glide | seams green, pop red |
+| `seams.mjs` | G5 | export tile seams (small tiles against big tiles, brightness step at the boundaries); release-after-drag pop; paper repeat index; view-region recentre and S = 16 region overlap (lane W2); SKIP rows for table margin, glide residual | green since lane W2 |
 | `shimmer.mjs` | G6, G13 | half-pixel alias index of card and desk, desk mean luma across zoom, paper mean RGB across 21 zooms, pan by 3 device px moves the texture by 3 | desk alias red, rest green |
 | `perf.mjs` | G9, G22 | frame times of pan, wheel zoom and the 125-frame ladder, direct and through the store, interacting policy, GPU timer queries when offered | mostly green and noisy: a shared GPU moves p95 across the 4 ms line from run to run (best of 3 passes is taken); the drag cap at S = 0.5 is printed |
-| `memory.mjs` | G10 | frame-target bytes, largest allocation, peak, `makeFrame` count during a 125-frame pan | green with the estimate |
+| `memory.mjs` | G10 | frame-target bytes, largest allocation, peak, `makeFrame` count during a 125-frame pan | green (the renderer's counter) |
+| `glide.mjs` | G14 | lane W2: a fast zoom glide (stale region within 1.09x of S), the settle (exact render within 150 + 14 ms + a frame), the canvas = the region 1:1 after the settle, a drag at zoom 4 and 8 at full S, at dpr 1 and 2 | green |
 | `determinism.mjs` | G12 | identical readback hashes in fresh browsers and after `invalidate()`; grep of the new shader sources | green |
 | `fractional.mjs` | Z11 | canvas bitmap size at dpr 1, 1.25, 1.5, 2; the card edge against the true pan; a pan by whole device px | green (a regression guard for the snapping of lane W2) |
 | `desk-live.mjs` | G7 (live) | the desk in the running app (lane W1): for all six looks at zoom 0.15, 0.334, 1, 4, 8 and dpr 1, 2 a view centred on the mat and one on the bare table (a magenta-mat clone of the surface makes the answer palette-independent), the whole mat with a margin of table at 0.15, the mat edge where the spec puts it, the pan limit under the real middle-button drag and the wheel, Fit inside the limit; writes a contact sheet | green by definition of lane W1 |
 | `all.mjs` | all | runs the above and prints the table | |
 
 Not measurable before their lanes land (listed by `all.mjs`, not silently dropped): G7 desk geometry (N3 / W1), G8 side
-bars (W5), G11 compile times (`compilebench.mjs` of lane N1, run by hand, not part of `all.mjs`), G14 glide and settle (W2), G15 frozen lattices (N1, N2, W3), G16 capture
+bars (W5), G11 compile times (`compilebench.mjs` of lane N1, run by hand, not part of `all.mjs`), G15 frozen lattices (N1, N2, W3), G16 capture
 parity (W6), G17 float precision (N1), G18 look on real references (a human judgement on contact sheets, real photos
 labelled real), G19 default view costs nothing, G20 piece detail tiles (W4), G21 (Z2) detail stops at the cut edge.
 
@@ -68,6 +69,9 @@ shader or the renderer. It is only valid on the GPU recorded inside it (a warnin
 same tree; the build lanes quote them when they turn a row green.
 
 ## Hooks the later lanes must provide
+
+Both W2 hooks below exist since lane W2 (`engine.readViewRegion()`, `renderer.gpuAccounting()` / `gpuAccountingReset()`;
+`engine.lastResult` of a view frame also carries `mode: 'view'`, `region`, `exact`, `draft` and `devOrigin`).
 
 **W2, the view region renderer** (`equiv.mjs`, `seams.mjs`, `fractional.mjs`, G14): when the view is drawn from a region
 frame at scale S above 1, expose in dev builds

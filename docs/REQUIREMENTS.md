@@ -3121,7 +3121,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Glitter is one tool (key J) with three steps shown as tabs, Glue · Pour · Blow, that advance by themselves after each step; each step also works on its own (pour without glue, blow any glitter layer).
 - Source: Deduced from U031 (18 Dec); glitter design §1 (design notes, not in repo): The user's sequence: glue first, pour, blow.
 - Check: Flyout tabs and auto-advance in a UI test.
-- Evidence: glitter design §1 (design notes, not in repo); build order §5 L5. Missing: No code.
+- Evidence: glitter design §1 (design notes, not in repo); build order §5 L5. G3 (19 Dec): the tool, flyout and steps are built (`app/src/glitter/ui/GlitterFlyout.tsx`, `app/src/glitter/steps.ts`, `app/src/ui/panels/Toolbar.tsx`, key J, B to blow); the steps do NOT advance by themselves (first-slice scope: each step has a tick, the person picks the next). The simulation behind it is a stub until G1 lands. Tests: `app/src/glitter/__tests__/flyout.test.tsx`, `keys.test.ts`.
 - Note: Owner: glitter/sticker design (later wave L5; L6 is the workspace).
 
 **GLU-082 · Ways to lay glue for glitter** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
@@ -4643,12 +4643,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: Mat grid spacing measures 10 mm at zoom 1, 4 and 8; the card shadow falls on the mat with the project light.
 - Evidence: No evidence yet (the design job is running). Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. The fix is one light rig and one millimetre shadow model for the desk and the photographed table (N3, W1, W7).
 
-**RND-135 · The visible region is rendered at device resolution above one device pixel per canvas pixel** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+**RND-135 · The visible region is rendered at device resolution above one device pixel per canvas pixel** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
 - Above zoom x dpr = 1 the card is rendered for the visible region (plus a pan margin) at scale = zoom x dpr exactly, with the export tile machinery, and shown 1:1; at or below 1 the whole-frame path is unchanged. The viewport at zoom Z and dpr d equals an export at scale Z x d, cropped.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Headless: view region vs renderToPixels crop at S = 2, 4, 8, 16, aligned and offset origins, dpr 1 and 2: max 2 LSB, 0 px over 2 LSB; edge width at zoom 8 <= 2 device px; no tile seams.
-- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+- Evidence: Built 19 Dec by lane W2 (`render/viewRegion.ts`, `Renderer.renderView` / `renderRegion` / the `render-present-view` composite, `Engine.frame`; ARCHITECTURE.md 7.4). `tests/zoom/equiv.mjs`: the view region against the export crop at S = 2, 4, 8 at dpr 1, 1.25, 1.5 and 2, aligned and +32 px origins, 120 of 120 rows within max 2 LSB and 0 px over 2 LSB; `--s16`: S = 16 green at dpr 1, at dpr 2 one tree-edge px at 3 LSB (4 rows red). `seams.mjs`: a recentre changes the overlapping pixels by at most 1 LSB. G1 identity 140 of 140 at 0 LSB below S = 1. Open: the 3 LSB px at S = 16, and the letter edge at zoom 8 dpr 2 (2.03 device px, lane W4).
 
 **RND-136 · A footprint-gated fine-detail pass adds fibres, tooth, pores and edge fringe at high zoom** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
@@ -4671,19 +4671,19 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: Identity script (demo plus three probe projects, ?ids=fixed, scales 0.25-1.0): 0 LSB; frame-edge AA of the present composite at most 1 LSB.
 - Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
 
-**RND-139 · Supported zoom range and its limits** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+**RND-139 · Supported zoom range and its limits** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
 - The viewport supports zoom 0.03 (about 3 m view) to 8 at first release, 16 after the piece detail tiles, with 32 as the design ceiling (physical content ends near 3 um; float32 with mat-local and piece-local coordinates is exact enough to 32). Beyond 32 needs a per-octave origin split and is not planned.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Gate set re-run at each new MAX_ZOOM; lattice phase error <= 0.1 px at zoom 32 dpr 2.
-- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+- Evidence: Zoom 0.03 to 8 (MAX_ZOOM 8, unchanged) is served by the view frame of lane W2 above zoom x dpr = 1 (19 Dec): the view equals the export crop up to S = 8 at every dpr, and up to S = 16 at dpr 2 within 3 LSB (`tests/zoom/equiv.mjs --s16`). Zoom 16 and 32 wait for the piece detail tiles (W4) and the float gate G17.
 
-**RND-140 · Interaction keeps the picture sharp** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+**RND-140 · Interaction keeps the picture sharp** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
 - Dragging a handle, a piece or a slider at zoom above 1 no longer drops the picture to half a canvas pixel resolution. The interacting scale is max(1, 0.5 x zoom x dpr) and is only used when the last frame took more than 12 ms; wheel zoom shows a stale region of at most 1.09x and settles to the exact render within 150 ms.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Headless: tree-edge crop interacting vs settled RMS <= 1.0 level at zoom 1-8; p95 frame <= 16 ms during zoom and pan.
-- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+- Evidence: Built 19 Dec by lane W2: a drag renders at full S; a GPU fence per frame halves it (max(1, S / 2), or 0.5 below S = 1) only while the GPU falls behind. `seams.mjs` release after drag at zoom 1, 2, 4, 8: RMS 0 (was 2.8 to 3.25); `tests/zoom/glide.mjs` (G14, dpr 1 and 2): a glide never shows a region more than 1.08x from S, the exact render lands 158 to 174 ms after the last zoom step, then the canvas is the region 1:1 at 0 LSB, a drag at zoom 4 and 8 stays at full S. Open: the 125-frame zoom ladder p95 is above 16 ms at dpr 2 (perf.mjs).
 
 **RND-141 · The texture class table is published and tested** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
@@ -4701,7 +4701,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 
 **RND-143 · The work surface is a finite mat of a standard size on an infinite table** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
-- The mat size is chosen from A4 (small cards only), A3 450x300 mm (default for 5x7), A2 600x450, A1, A0 as the smallest that holds the card, its clear zone, 25 mm margins and a scrap lane on the dominant-hand side; the viewport pan stays within the mat inflated by max(100 mm, half the short side); the table is infinite.
+- The mat size is chosen from A4 (small cards only), A3 450x300 mm (default for 5x7), A2 600x450, A1, A0 as the smallest that holds the card, its clear zone, 25 mm margins and a scrap lane on the dominant-hand side; the viewport pan keeps the view rectangle overlapping the mat by at least 64 CSS px on each axis (amended 19 Dec by lane F: the first rule, the view centre inside the mat inflated by max(100 mm, half the short side), let a diagonal drag at Fit show only table); the table is infinite.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: workSurface unit tests; headless: whole mat and table visible at zoom <= 0.15 in the six app looks; 12x16 in card gets A2.
 - Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
@@ -4723,12 +4723,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
 - Evidence (lane W1, 19 Dec): the live viewport's desk is now the table of the look (laminate, wood or bench, per `workSurface.ts`) drawn by `render-desk`, lit by the rig's light direction (`deskLightFor` from `computeLight`; Render view off gives the work light) with the card's cast shadow from the frame rectangle (or the card rectangle when the render has its own table). The old fixed light, `deskDim` and the 25 % vignette are gone from the present shader and the Viewport (`VIEWPORT_DESK` removed). The card composite is byte-identical: `npm run zoom:identity` 140 / 140 at 0 LSB (frame-edge ring checked against the composite law over the desk-only pass). RENDERED headless screenshots: the table around the mat at zoom 0.15 in all six looks (warm-grey laminate, two woods, dark wood, navy bench) with the mat's cast shadow on it; at Fit a soft dark shadow right and below the card. Compared by eye with the REAL photo `references/16-paper-on-tables-lighting/single-sheet__blank-sheet-on-wood-laminate__commons.jpg` (real: oblique phone photo, strong plank grain and a visible blurred contact shadow; rendered: top-down; bare table at zoom 1 and 4 shows a soft speckled laminate, long streaky wood grain with a seam groove and no plank-edge colour jumps like the real laminate floor, and speckle dust on the navy bench; the wood grain reads as blurry streaks rather than crisp pores, and only one seam is visible, so the wood is not yet photographic). Compile: `render-desk` 0.47 x `render-table` (gate 0.50), present + desk 0.57 x the old present (gate 1.05). Present GPU time (timer query, `presentcost.mjs`): Fit 0.22 ms at dpr 1, 0.91 ms at dpr 2; zoom 8 under 0.08 ms. The remaining checks (pore and ring crops at zoom 4 / 8, shadow direction follows the light pad in the live app) are open.
 
-**RND-146 · Zoomed-in views stay inside memory and frame budgets** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+**RND-146 · Zoomed-in views stay inside memory and frame budgets** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
 - The visible-region frame is at most 4.5 Mpx (126 MB), allocated once and bucketed, never per frame; the whole-frame frames are released 3 s after entering the zoomed-in mode; over budget the scale is reduced by sqrt(budget / pixels) and magnified, instead of allocating more. A pan inside the margin is a present-only frame.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: memory.mjs: no allocation > 140 MB, at most one makeFrame in a 125-frame pan, steady state <= 150 MB; perf.mjs: p95 <= 16 ms.
-- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+- Evidence: Built 19 Dec by lane W2 (`VIEW_FRAME_MAX_PX` 4.5 x 2^20 px, 256 px buckets, the whole-frame frames disposed on entering view mode, the view frame 3 s after leaving it; `renderer.gpuAccounting()`). `memory.mjs`: dpr 1 steady 81.5 MB, largest 86.6 MB, peak 201 MB, 0 makeFrame in a 125-frame pan at zoom 1, 4, 8; dpr 2 steady 136.5 MB, largest 126 MB. Pans at dpr 1 are present-only (perf.mjs G9 p95 0.7 to 1.4 ms). Open: at dpr 2 the 2408 x 1778 window fills the budget with no pan margin, so a pan re-renders (median about 4.5 ms, G9 / G22 red); the tile cache of lane W9 is the designed answer.
 
 **RND-147 · Photographs are shown at their source resolution; the macro look comes from the paper** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
