@@ -404,6 +404,25 @@ await scenario(browser, 'G1', 'the tool: J and the toolbar button, the three ste
   check('G1', 'B moved the checklist to the Blow step (the person asked for it)', s.step === 'blow', s.step);
 });
 
+// The exported PNG is pixel-steady (the working view in the browser is not), so the drawing is compared through exports.
+// An export taken right after a step (Undo, Redo, reopening) can still show the frame before it (a deposit decoding, a
+// texture uploading), so "the picture" is the first export that two exports in a row agree on.
+const expHash = (page) => page.evaluate(async () => {
+  const b = await window.__engine.exportPng(0.25);
+  const d = new Uint8Array(await b.arrayBuffer());
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', d));
+  return Array.from(h, (x) => x.toString(16).padStart(2, '0')).join('');
+});
+async function settledExport(page) {
+  let prev = await expHash(page);
+  for (let i = 2; i <= 9; i++) {
+    await new Promise((r) => setTimeout(r, 400));
+    const h = await expHash(page);
+    if (h === prev) return { hash: h, exports: i };
+    prev = h;
+  }
+  return { hash: prev, exports: 10 };
+}
 // ================================================================================================ G2
 await scenario(browser, 'G2', 'the sentence: glue, pour, blow towards the top; undo, redo, save, reopen', async (ctx) => {
   const page = await openCard(ctx);
@@ -523,6 +542,10 @@ await scenario(browser, 'G2', 'the sentence: glue, pour, blow towards the top; u
   check('G2', 'redone all the way: the card is exactly as it was and the redo list is empty', (await proj(page)) === finalState && s.future === 0 && s.past.length === 5, `${s.future} ${s.past.length}`);
   const depAfterRedo = (await analyse(page)).id;
 
+  // the picture before saving (drawn glitter only)
+  await page.keyboard.press('v');
+  await renderIdle(page);
+  const pngBefore = drew ? await settledExport(page) : null;
   // --- 6. save, reopen: identical
   const bytes = await saveBytes(page);
   const files = unzipSync(bytes);
@@ -556,19 +579,13 @@ await scenario(browser, 'G2', 'the sentence: glue, pour, blow towards the top; u
   } else {
     await page.keyboard.press('v');
     await renderIdle(page);
-    // the export is pixel-steady (the working view in the browser is not), so compare the exported PNG, not a screenshot
-    const expHash = () => page.evaluate(async () => {
-      const b = await window.__engine.exportPng(0.25);
-      const d = new Uint8Array(await b.arrayBuffer());
-      const h = new Uint8Array(await crypto.subtle.digest('SHA-256', d));
-      return Array.from(h, (x) => x.toString(16).padStart(2, '0')).join('');
-    });
-    const png1 = await expHash();
-    await press(page, 'Control+z', 4);
-    await press(page, 'Control+Shift+z', 4);
+    const pngReopened = await settledExport(page);
+    info('G2', `exports: before saving ${pngBefore.hash.slice(0, 8)} (${pngBefore.exports} to settle), after reopening ${pngReopened.hash.slice(0, 8)} (${pngReopened.exports})`);
+    check('G2', 'the exported picture of the card is the same after save and reopen', pngBefore.hash === pngReopened.hash, `${pngBefore.hash.slice(0, 12)} / ${pngReopened.hash.slice(0, 12)}`);
+    await page.evaluate(() => { const s = window.__store.getState(); const l = s.project.layers.find((x) => x.kind === 'glitter'); s.updateLayer(l.id, (d) => { d.visible = false; }); });
     await renderIdle(page);
-    const png2 = await expHash();
-    check('G2', 'the exported picture of the card is the same after undo and redo', png1 === png2, `${png1.slice(0, 12)} / ${png2.slice(0, 12)}`);
+    const pngHidden = await settledExport(page);
+    check('G2', 'the glitter is in the picture: hiding the layer changes the exported picture', pngHidden.hash !== pngReopened.hash, `${pngHidden.hash.slice(0, 12)} / ${pngReopened.hash.slice(0, 12)}`);
   }
 });
 
@@ -662,17 +679,31 @@ await scenario(browser, 'G3', 'the Layers list: the glitter row, its actions, re
   await press(page, 'Control+z', 4);
   g = await snap(page);
   check('G3', 'Undo brings the layer and its deposit back', g.glitter.length === 1 && g.glitterAssets.length === 1 && g.glitter[0].depositId === g.glitterAssets[0]);
-  // the right-click menu
-  const [rx, ry] = await mmToScreen(page, card.w * 0.3, card.h * 0.265);
+  // the right-click menu of the glitter row: the card's piece menu through the shared builder, with Rename on top
   await page.keyboard.press('v');
-  await row.click({ button: 'right' }).catch(() => {});
-  await nextFrames(page, 2);
-  const menuTxt = await page.locator('[role=menu]').allInnerTexts().catch(() => []);
-  info('G3', `right-click menu on the glitter row: ${menuTxt.length ? menuTxt.join(' | ').replace(/\s+/g, ' ').slice(0, 160) : '(none: the Layers rows have no menu)'}`);
-  await page.keyboard.press('Escape');
-  void rx;
-  void ry;
-});
+  await row.click({ button: 'right' });
+  await nextFrames(page, 3);
+  const menu = page.locator('[role=menu]');
+  check('G3', 'right-clicking the glitter row opens a menu, placed on the screen, named "Piece menu"', (await menu.count()) === 1 && (await menu.first().getAttribute('aria-label')) === 'Piece menu', await menu.count());
+  const items = (await menu.first().locator('[role=menuitem], [role=menuitemcheckbox]').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+  const has = (re) => items.some((x) => re.test(x));
+  check('G3', 'the menu has Rename, Pour more, Blow, Remove glitter, Duplicate, Group, Lock, Hide and Delete', has(/^Rename/) && has(/Pour more/) && has(/^Blow/) && has(/Remove glitter/) && has(/^Duplicate/) && has(/^Group/) && has(/Lock/) && has(/^Hide/) && has(/^Delete/), items);
+  check('G3', 'Rename is first (after the heading) and the right-click picked the row', /^Rename/.test(items[0] ?? '') && (await snap(page)).sel.length === 1, items.slice(0, 3));
+  const box = await menu.first().boundingBox();
+  check('G3', 'the menu is inside the window', !!box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1440 && box.y + box.height <= 900, box);
+  const nBefore = (await snap(page)).past.length;
+  await menu.first().getByText('Hide', { exact: true }).click();
+  await nextFrames(page, 3);
+  g = await snap(page);
+  check('G3', 'Hide in that menu hides the glitter layer as one undo step and closes the menu', g.glitter[0].visible === false && g.past.length === nBefore + 1 && (await page.locator('[role=menu]').count()) === 0, g.past.slice(-2));
+  await press(page, 'Control+z', 3);
+  await row.click({ button: 'right' });
+  await nextFrames(page, 3);
+  await page.locator('[role=menu]').first().getByText('Remove glitter', { exact: true }).click();
+  await nextFrames(page, 4);
+  g = await snap(page);
+  check('G3', 'Remove glitter in that menu takes the layer and its deposit away as one step', g.glitter.length === 0 && g.glitterAssets.length === 0 && g.past.at(-1) === 'Remove glitter', `${g.glitter.length} ${g.glitterAssets.length} ${g.past.at(-1)}`);
+  await press(page, 'Control+z', 4);});
 
 // ================================================================================================ G4
 await scenario(browser, 'G4', 'Simple and All: what each level shows; every control declares its level', async (ctx) => {
@@ -760,7 +791,9 @@ await scenario(browser, 'G5', 'the five skill levels: the stored skill, strays f
     info('G5', `${name}: ${fix((loose / before) * 100, 2)} % of the loose glitter stays after one Normal blow (3 pours, card with pieces)`);
   }
   const rets = out.map((o) => o[1]);
-  check('G5', 'the strays that stay fall level by level (Daycare most, God-like least, within noise)', rets[0] > rets[2] && rets[2] > rets[4] && rets[0] > rets[1] * 0.9 && rets[1] > rets[3] * 0.9, rets);
+  check('G5', 'the strays that stay fall level by level (Daycare most, God-like least, within noise)', rets[0] > rets[2] && rets[1] > rets[3] && rets[2] > rets[4] && rets[0] + rets[1] > 2 * rets[2], rets);
+  // (Daycare and Kindergarten sit 4-8 % apart at three pours and a different seed every run, so their own order is noise
+  // and is not asserted; the calibrated bands of the 8-seed means are held by tests/glitter/calibrate.mjs)
   check('G5', 'Daycare leaves at least three times the strays of God-like', rets[0] >= 3 * rets[4], rets);
   void baseSteps;
 });
@@ -967,6 +1000,65 @@ await scenario(browser, 'G9', 'a card without glitter is unchanged', async (ctx)
   else skip('G9', 'picking and leaving the glitter tool changes no pixel of the card', 'two screenshots of the idle card already differ (the working view is not pixel-steady in this browser); zoom:identity gates this');
   info('G9', 'the byte identity of the whole render is gated by `npm run zoom:identity` (140 views, 0 LSB): run it separately');
 });
+
+// ================================================================================================ G10
+for (const [w, h] of SIZES) {
+  await scenario(
+    browser,
+    'G10',
+    `${w}x${h}: the Properties of a glitter layer, six looks, Simple and All: its buttons are in view without scrolling, 44 px, text 13 px`,
+    async (ctx) => {
+      for (const level of ['simple', 'all']) {
+        for (const theme of THEMES) {
+          const page = await openCard(ctx, { level, theme });
+          const card = await cardMm(page);
+          // (on the right of the card: at 1024 px the Pour flyout covers its left half)
+          await page.keyboard.press('j');
+          await dragMm(page, lineAt(card, 0.265, 0.6, 0.92), { steps: 4 });
+          await step(page, 'Pour');
+          await dragMm(page, lineAt(card, 0.265, 0.6, 0.92), { steps: 4 });
+          await jobDone(page);
+          await nextFrames(page, 3);
+          const tag = `${w}x${h} ${level} ${theme}`;
+          const m = await page.evaluate(() => {
+            const sec = document.querySelector('.pp-glitter');
+            if (!sec) return null;
+            let sc = sec.parentElement;
+            while (sc && !(['auto', 'scroll'].includes(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight)) sc = sc.parentElement;
+            const view = (sc ?? document.documentElement).getBoundingClientRect();
+            const vTop = sc ? view.top : 0;
+            const vBottom = sc ? view.bottom : window.innerHeight;
+            const btns = [...sec.querySelectorAll('button, [role=radio]')].filter((b) => !b.closest('.pk-panel-actions, .pk-panel-head, .pk-actions'));
+            const rows = btns.map((b) => { const q = b.getBoundingClientRect(); return { t: (b.innerText || b.getAttribute('aria-label') || '').trim().slice(0, 24), top: Math.round(q.top), bottom: Math.round(q.bottom), h: Math.round(q.height), w: Math.round(q.width) }; });
+            let minFont = 99;
+            const walker = document.createTreeWalker(sec, NodeFilter.SHOW_TEXT);
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+              if (!n.textContent.trim()) continue;
+              const cs = getComputedStyle(n.parentElement);
+              if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+              minFont = Math.min(minFont, parseFloat(cs.fontSize));
+            }
+            return { vTop: Math.round(vTop), vBottom: Math.round(vBottom), scrolls: !!sc, secH: Math.round(sec.getBoundingClientRect().height), rows, minFont };
+          });
+          if (!m) {
+            const s = await snap(page);
+            check('G10', `${tag}: the glitter Properties are shown`, false, { sel: s.sel, glitter: s.glitter.length, glue: s.glueCount, status: s.status, tool: s.tool });
+            if (SHOTS) await page.screenshot({ path: join(SHOTS, `props-missing-${w}-${level}-${theme}.png`) });
+            await page.close();
+            continue;
+          }
+          const act = m.rows.filter((r) => /Blow again|Pour more|Remove glitter/.test(r.t));
+          const need = level === 'all' ? 3 : 2;
+          check('G10', `${tag}: the action buttons are all in view (${act.length} of ${need}) without scrolling the panel (view ${m.vTop}..${m.vBottom})`, act.length === need && act.every((r) => r.top >= m.vTop - 1 && r.bottom <= m.vBottom + 1), m.rows);
+          check('G10', `${tag}: every Properties button is 44 px or more and the smallest text 13 px or more`, m.rows.every((r) => r.h >= 43.5 && r.w >= 43.5) && m.minFont >= 13, { minFont: m.minFont, rows: m.rows.filter((r) => r.h < 43.5 || r.w < 43.5) });
+          if (SHOTS && theme === 'kraft') await page.screenshot({ path: join(SHOTS, `props-${w}-${level}.png`) });
+          await page.close();
+        }
+      }
+    },
+    { width: w, height: h },
+  );
+}
 
 console.log(`\n${passes} passed, ${failures} failed, ${skips} skipped`);
 process.exit(failures ? 1 : 0);

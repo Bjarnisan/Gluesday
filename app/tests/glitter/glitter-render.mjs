@@ -9,6 +9,8 @@
  *   node tests/glitter/glitter-render.mjs gates                  the numeric gates below, exit 1 on a failure
  *   node tests/glitter/glitter-render.mjs shot "<query>" <out.png> [--clip x,y,w,h]   one harness scene, optionally a
  *                                                                crop in card mm (needs --w, the card width in mm)
+ *   node tests/glitter/glitter-render.mjs sheet [--out DIR] [--name f.png]   the labelled contact sheet: REAL crops
+ *                                                                (top row, photographs) over RENDERED crops (bottom row)
  *   --page                                                       (with shot) the whole harness grid, not the first image
  *   options: --base URL   --out DIR   --scale N (shots: export scale of the cards, default 1)
  *
@@ -17,13 +19,15 @@
  *   G-C1  4x zoom: at least 0.8 of the solid fine bed's pixels (any colour channel, > 12 of 255) differ from the same card without the deposit
  *   G-C2  1x:      at least 0.8 of the solid fine bed's pixels differ (statistical path included)
  *   G-L1  the bed is not flat: the luminance spread (std dev / mean) of the fine bed at 4x is at least 0.10
- *   G-S1  sparkle: 0.2 % to 10 % of the fine bed's pixels at 4x are glints (luminance at least 1.6x the bed median)
+ *   G-S1  sparkle: 0.2 % to 10 % of the fine bed's pixels at 4x are glints (luminance at least 2x the bed median)
+ *   G-B1  per-flake brightness spread: the 95th / 5th percentile luminance of the fine bed at 4x is at least 3
+ *   G-K1  coloured glints: the mean saturation ((max - min) / max) of the glint pixels at 4x is at least 0.55
  *   G-I1  a card without a glitter layer renders identically with and without the glitter code path (same PNG bytes
  *         for scene=glitter&nopour=1 on two fresh loads)
  *   G-D1  determinism: two loads of the same scene give the same PNG bytes
  */
 import { createRequire } from 'node:module';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -153,6 +157,80 @@ async function shots(browser) {
   }
 }
 
+/**
+ * The contact sheet: RENDERED crops of the zoo (4x export) beside REAL crops of the reference photos, each tile labelled.
+ * Real = photographs in references/26-glitter-and-stickers/glitter; rendered = this program. The sheet is for the eye (and
+ * the Read tool); the numbers live in the gates.
+ */
+async function sheet(browser, file) {
+  const REF = join(APP, '..', 'references', '26-glitter-and-stickers', 'glitter');
+  const real = [
+    ['REAL purple hex bed (macro)', 'flakes__purple-hex-glitter-bed-macro__flickr.jpg', [250, 250, 300, 200]],
+    ['REAL gold fine bed + chunky hexes', 'flakes__gold-bauble-chunky-and-fine-glitter__flickr.jpg', [420, 430, 300, 200]],
+    ['REAL purple spill', 'pour__purple-glitter-spilled-from-jar__flickr.jpg', [350, 300, 300, 200]],
+  ].map(([label, f, r]) => ({ label, r, b64: readFileSync(join(REF, f)).toString('base64') }));
+  const { page } = await open(browser, 'scene=glitter-zoo&scale=4&ids=fixed');
+  const px = (300 / 25.4) * 4;
+  const rend = [
+    ['RENDERED fine gold bed', [8, 6, 6.4, 4.2]],
+    ['RENDERED medium silver', [30, 6, 6.4, 4.2]],
+    ['RENDERED chunky red', [48, 5, 6.4, 4.2]],
+  ].map(([label, r]) => ({ label, r: [r[0] * px, r[1] * px, r[2] * px, r[3] * px] }));
+  const png = await page.evaluate(
+    async ({ real, rend }) => {
+      const T = 300, TH = 200, S = 2, pad = 6, lab = 22;
+      const c = document.createElement('canvas');
+      c.width = (T * S + pad) * 3 + pad;
+      c.height = (TH * S + lab + pad) * 2 + pad;
+      const g = c.getContext('2d');
+      g.fillStyle = '#222';
+      g.fillRect(0, 0, c.width, c.height);
+      g.imageSmoothingEnabled = true;
+      const card = document.querySelector('figure img');
+      const load = (b64) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = 'data:image/jpeg;base64,' + b64; });
+      const tile = (row, col, label, img, r, color) => {
+        const x = pad + col * (T * S + pad), y = pad + row * (TH * S + lab + pad);
+        g.fillStyle = color;
+        g.fillRect(x, y, T * S, lab);
+        g.fillStyle = '#fff';
+        g.font = 'bold 15px sans-serif';
+        g.fillText(label, x + 6, y + 16);
+        g.drawImage(img, r[0], r[1], r[2], r[3], x, y + lab, T * S, TH * S);
+      };
+      for (let i = 0; i < 3; i++) {
+        tile(0, i, real[i].label, await load(real[i].b64), real[i].r, '#7a2a2a');
+        tile(1, i, rend[i].label, card, rend[i].r, '#2a5a7a');
+      }
+      return c.toDataURL('image/png').split(',')[1];
+    },
+    { real, rend },
+  );
+  writeFileSync(file, Buffer.from(png, 'base64'));
+  await page.close();
+  log(`saved ${file}`);
+}
+
+/** Pixel statistics of the fine gold bed at 4x: per-flake brightness spread and the colour of its glints. */
+async function bedStats(page, px, BED, GLINT_X = 2.0) {
+  const rgb = await lumaRect(page, px, BED, 0, true);
+  const n = rgb.length / 4;
+  const lum = new Float32Array(n);
+  for (let i = 0; i < n; i++) lum[i] = 0.2126 * rgb[i * 4] + 0.7152 * rgb[i * 4 + 1] + 0.0722 * rgb[i * 4 + 2];
+  const sorted = [...lum].sort((a, b) => a - b);
+  const q = (p) => sorted[Math.min(n - 1, Math.floor(p * n))];
+  const med = q(0.5);
+  // glint pixels: luminance at least 2x the bed median; their saturation is (max - min) / max of the coded channels
+  let gs = 0, gn = 0;
+  for (let i = 0; i < n; i++) {
+    if (lum[i] < GLINT_X * med) continue;
+    const r = rgb[i * 4], g = rgb[i * 4 + 1], b = rgb[i * 4 + 2];
+    const mx = Math.max(r, g, b);
+    gs += mx > 0 ? (mx - Math.min(r, g, b)) / mx : 0;
+    gn++;
+  }
+  return { spread: q(0.95) / Math.max(q(0.05), 1), glintSat: gn ? gs / gn : 0, glintN: gn };
+}
+
 async function gates(browser) {
   const fails = [];
   const check = (id, ok, text) => {
@@ -163,6 +241,9 @@ async function gates(browser) {
   const BED = [4, 4, 18, 12];
   const PAPER = [4, 26, 18, 10];
   const pxmm = (scale) => (300 / 25.4) * scale;
+  const B1_MIN = 3.0;
+  const K1_MIN = 0.55;
+  const GLINT_X = 2.0;
 
   // G-W1 working view
   {
@@ -189,8 +270,13 @@ async function gates(browser) {
       const cv = std(la) / mean(la);
       check('G-L1', cv >= 0.1, `4x: luminance spread of the fine bed ${cv.toFixed(3)} (>= 0.10)`);
       const med = median(la);
-      const glints = la.filter((v) => v >= 1.6 * med).length / la.length;
-      check('G-S1', glints >= 0.002 && glints <= 0.1, `4x: ${(glints * 100).toFixed(2)} % of the fine bed's pixels are glints (0.2 % to 10 %)`);
+      const glints = la.filter((v) => v >= GLINT_X * med).length / la.length;
+      check('G-S1', glints >= 0.002 && glints <= 0.1, `4x: ${(glints * 100).toFixed(2)} % of the fine bed's pixels are glints (luminance >= ${GLINT_X}x the bed median; 0.2 % to 10 %)`);
+      // G-B1: the real glitter has a far wider brightness range than a flat-colour flake: 95th over 5th percentile of the bed's luminance
+      const st = await bedStats(a.page, pxmm(scale), BED);
+      check('G-B1', st.spread >= B1_MIN, `4x: per-flake brightness spread (95th / 5th percentile luminance) ${st.spread.toFixed(2)} (>= ${B1_MIN})`);
+      // G-K1: glints are coloured, not near-white blobs: mean saturation (max - min) / max of the glint pixels' coded colour
+      check('G-K1', st.glintSat >= K1_MIN, `4x: mean saturation of ${st.glintN} glint pixels ${st.glintSat.toFixed(3)} (>= ${K1_MIN})`);
     }
     await a.page.close();
     await b.page.close();
@@ -220,6 +306,10 @@ const browser = await chromium.launch(LAUNCH);
 let code = 0;
 try {
   if (cmd === 'shots') await shots(browser);
+  else if (cmd === 'sheet') {
+    mkdirSync(OUT, { recursive: true });
+    await sheet(browser, join(OUT, String(opt('name', 'sheet.png'))));
+  }
   else if (cmd === 'gates') code = await gates(browser);
   else if (cmd === 'shot') {
     const q = argv[1];

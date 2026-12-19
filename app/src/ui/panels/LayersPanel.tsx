@@ -6,6 +6,8 @@
  * OWNER: panels/viewport agent.
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ContextMenu, type ContextMenuState } from '../viewport/ContextMenu';
 import { piecesOf, ungroupTargets } from '../../model/groups';
 import type { ID, Layer } from '../../model/types';
 import { deletePicked, groupSelection, moveRelative, putInGroupAbove, takeOutOfGroup, ungroupSelection } from '../../state/groupOps';
@@ -240,6 +242,9 @@ export function LayersPanel() {
   const selection = useStore((s) => s.selection);
   const renamingId = useToolPrefs((s) => s.renamingId);
   const [drag, setDrag] = useState<DragState | null>(null);
+  /** The right-click menu of a piece's row (the card's piece menu, with Rename on top). */
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
   // the ref is the source of truth during a drag (events can arrive faster than React re-renders)
   const dragRef = useRef(drag);
   const updateDrag = useCallback((d: DragState | null) => {
@@ -396,6 +401,15 @@ export function LayersPanel() {
         } else if (!plan.noop) moveRelative([d.id], plan.target, plan.where);
       },
       dragEnd: () => updateDrag(null),
+      contextMenu: (id, e) => {
+        const s = st();
+        if (!s.project.layers.some((l) => l.id === id)) return; // a group's row
+        e.preventDefault();
+        if (s.ui.dialog) return;
+        // right-clicking a row that is not in the pick picks it (a row inside the pick keeps the whole pick)
+        if (!s.selection.includes(id)) pick(id, { shift: false, ctrl: false });
+        setMenu({ x: e.clientX, y: e.clientY, at: [0, 0], viewW: window.innerWidth, viewH: window.innerHeight, fromList: true });
+      },
     };
   }, [updateDrag]);
 
@@ -549,6 +563,7 @@ export function LayersPanel() {
           </div>
         </>
       )}
+      {menu && createPortal(<ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />, document.body)}
     </Panel>
   );
 }

@@ -34,6 +34,8 @@ export interface TreeHandlers {
   dragOver(id: ID, e: React.DragEvent): void;
   drop(id: ID, e: React.DragEvent): void;
   dragEnd(): void;
+  /** Right-click on a row (the list opens the piece menu for a piece's row; a group's row keeps the browser's own menu off). */
+  contextMenu(id: ID, e: React.MouseEvent): void;
 }
 
 /** What a row draws while something is dragged over it. */
@@ -106,6 +108,7 @@ export function TreeRow(props: TreeRowProps) {
       onClick={(e) => handlers.pick(row.id, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey })}
       onPointerDown={mouse.onPointerDown}
       onFocus={mouse.onFocus}
+      onContextMenu={(e) => handlers.contextMenu(row.id, e)}
       role="treeitem"
       aria-level={row.depth + 1}
       aria-posinset={row.posInSet}

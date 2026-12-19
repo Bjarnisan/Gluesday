@@ -350,6 +350,15 @@ export class BlowJob implements SimJob {
     let y = y0;
     let hPrev = f.step[((y0 * inv4) | 0) * fw + ((x0 * inv4) | 0)];
     const seam = this.p.effects.seamCatch;
+    const hsx = 0.5 * sx;
+    const hsy = 0.5 * sy;
+    const lw = lat.w;
+    const lw1 = lw - 1;
+    const lh1 = lat.h - 1;
+    const fh1 = f.fh - 1;
+    const fw1 = fw - 1;
+    const grab = f.grab;
+    const data = lat.data;
     for (let m = 1; m <= n; m++) {
       x += sx;
       y += sy;
@@ -359,22 +368,25 @@ export class BlowJob implements SimJob {
       }
       if (!f.busy[(y | 0) * bw + (x | 0)]) continue;
       for (let u = 0; u < 2; u++) {
-        const cx = u === 0 ? x - 0.5 * sx : x;
-        const cy = u === 0 ? y - 0.5 * sy : y;
-        const xp = u === 0 ? x - sx : x - 0.5 * sx;
-        const yp = u === 0 ? y - sy : y - 0.5 * sy;
+        const cx = u === 0 ? x - hsx : x;
+        const cy = u === 0 ? y - hsy : y;
+        const xp = u === 0 ? x - sx : x - hsx;
+        const yp = u === 0 ? y - sy : y - hsy;
         const ms = 2 * m + u;
         const ci = ((cy * inv4) | 0) * fw + ((cx * inv4) | 0);
-        if (f.grab[ci]) {
-          const i = Math.min(lat.w - 1, (cx / p) | 0);
-          const j = Math.min(lat.h - 1, (cy / p) | 0);
-          const k = j * lat.w + i;
-          // the glue is read at the slot's centre, so a held flake always sits on a glue cell
-          const g = f.grab[Math.min(f.fh - 1, (((j + 0.5) * p) * inv4) | 0) * fw + Math.min(fw - 1, (((i + 0.5) * p) * inv4) | 0)];
-          if (g && !(lat.data[k] & SLOT_HELD) && draw(fh, 16 + ms) < (g / 255) * (g / 255)) {
-            lat.data[k] |= SLOT_HELD;
-            st.stuck++;
-            return;
+        if (grab[ci]) {
+          const i = Math.min(lw1, (cx / p) | 0);
+          const j = Math.min(lh1, (cy / p) | 0);
+          const k = j * lw + i;
+          // a slot that already holds a flake takes no second one: test that first, it is the common case over a thick pour
+          if (!(data[k] & SLOT_HELD)) {
+            // the glue is read at the slot's centre, so a held flake always sits on a glue cell
+            const g = grab[Math.min(fh1, (((j + 0.5) * p) * inv4) | 0) * fw + Math.min(fw1, (((i + 0.5) * p) * inv4) | 0)];
+            if (g && draw(fh, 16 + ms) < (g / 255) * (g / 255)) {
+              data[k] |= SLOT_HELD;
+              st.stuck++;
+              return;
+            }
           }
         }
         const hCur = f.step[ci];
