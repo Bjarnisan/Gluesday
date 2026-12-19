@@ -4,6 +4,10 @@
  */
 import type { AssetKind, AssetMeta, ID } from '../model/types';
 import { newId } from '../util/random';
+import { startDecode } from '../glitter/deposit/cache';
+
+/** Mime of a glitter deposit (glitter/model.ts GLITTER_MIME; repeated here so the store pulls in no more than the cache). */
+const GLITTER_MIME = 'application/x-gluesday-glitter';
 
 export interface MaskData {
   width: number;
@@ -61,6 +65,8 @@ export function registerAsset(meta: AssetMeta, blob: Blob): void {
   const old = entries.get(meta.id);
   if (old?.url) URL.revokeObjectURL(old.url);
   entries.set(meta.id, { meta, blob });
+  // glitter slice: a deposit starts decoding at once, so it is usually ready before the first frame that draws it
+  if (meta.mime === GLITTER_MIME) void startDecode(meta.id, blob);
   emit();
 }
 

@@ -22,6 +22,7 @@ import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
 import { newId } from '../util/random';
 import { ASPECT_MAX, ASPECT_MIN } from '../engine/layerGeometry';
+import { createGlitterLayer, GLITTER_MIME, normalizeGlitterLayer } from '../glitter/model';
 
 /** Extension of the project files Gluesday writes. */
 export const PROJECT_EXT = '.gluesday';
@@ -78,6 +79,7 @@ const MIME_EXT: Record<string, string> = {
   'image/svg+xml': 'svg',
   'application/json': 'json',
   'text/plain': 'txt',
+  [GLITTER_MIME]: 'glitter',
 };
 
 export function extForMime(mime: string | undefined): string {
@@ -181,7 +183,7 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
   for (const [id, meta] of Object.entries(project.assets)) {
     const f = byId.get(id);
     if (!f) {
-      warnings.push(`Missing picture "${meta.name || id}" (${id}).`);
+      warnings.push(meta.kind === 'glitter' ? `Missing glitter data (${id}); that glitter is not shown.` : `Missing picture "${meta.name || id}" (${id}).`);
       continue;
     }
     const mime = meta.mime && meta.mime !== 'application/octet-stream' ? meta.mime : mimeForExt(f.ext);
@@ -199,7 +201,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
 
-const LAYER_KINDS = new Set(['image', 'text', 'shape', 'tape', 'glue']);
+const LAYER_KINDS = new Set(['image', 'text', 'shape', 'tape', 'glue', 'glitter']);
 
 /**
  * Validates an untrusted project.json value and fills anything missing with defaults, so
@@ -306,7 +308,9 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
       look: isObj(raw.look) ? raw.look : {},
       seed: num(raw.seed, 1) >>> 0,
     } as unknown as Layer;
-    p.layers.push(layer);
+    // glitter: clamped on the ASSEMBLED layer (the spread above lets the raw fields override kindDefaults), after
+    // p.assets is filled, so a deposit the file does not describe is dropped
+    p.layers.push(layer.kind === 'glitter' ? normalizeGlitterLayer(layer, p.assets) : layer);
   }
 
   // layer groups: never trusted. A damaged set loads repaired (and a warning); no `groups` in the file = none in the project.
@@ -344,6 +348,10 @@ function kindDefaults(p: Project, raw: Record<string, unknown>): Record<string, 
       const { id: _i, name: _n, transform: _t, look: _l, seed: _s, ...rest } = createGlueLayer(p);
       return rest;
     }
+    case 'glitter': {
+      const { id: _i, name: _n, transform: _t, look: _l, seed: _s, ...rest } = createGlitterLayer(p);
+      return rest;
+    }
     case 'image': {
       const meta = p.assets[raw.sourceAssetId as string];
       return { maskAssetId: null, crop: { x: 0, y: 0, w: meta?.width || 1000, h: meta?.height || 1000 }, sourceScale: 1 };
@@ -374,6 +382,7 @@ export function referencedAssetIds(p: Project): Set<ID> {
       ids.add(l.sourceAssetId);
       if (l.maskAssetId) ids.add(l.maskAssetId);
     } else if (l.kind === 'shape' && l.fill.kind === 'image') ids.add(l.fill.assetId);
+    else if (l.kind === 'glitter' && l.depositId) ids.add(l.depositId);
   }
   if (p.background.imageAssetId) ids.add(p.background.imageAssetId);
   for (const r of p.referenceAssetIds) ids.add(r);

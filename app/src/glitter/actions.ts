@@ -1,0 +1,303 @@
+/**
+ * The glitter actions (docs/GLITTER.md 1.5, "Job protocol"): pour, blow and remove. Each is ONE `updateProject` with one
+ * plain label ("Pour glitter", "Blow", "Remove glitter"), committed when the simulation ends.
+ *
+ *  - One job at a time (`glitterBusy` in the tool prefs): a press while one runs is ignored with a plain line.
+ *  - The inputs are copied at the start. The result is applied only if the glitter layer still exists with the deposit it
+ *    had at the start and the project is the same; otherwise it is dropped with "The card changed, so that ... was
+ *    cancelled." (an Undo, a Delete or opening another card while the job runs).
+ *  - A pour goes into the topmost layer when that is a glitter layer (visible, not locked), else into a new layer on top.
+ *  - A blow works on every visible, unlocked glitter layer that holds some, in ONE step.
+ *  - The step of the checklist never moves by itself.
+ *
+ * The engine, the asset store and the clock are reached through `setGlitterEnv`, so the tests can swap them.
+ */
+import { getAssetBlob, registerAsset } from '../assets/assetStore';
+import { engine, layerMatrix } from '../engine/Engine';
+import { groupIndex } from '../model/groups';
+import type { AssetMeta, GlitterAction, GlitterLayer, Project } from '../model/types';
+import type { Mat3 } from '../render/glkit';
+import { effectiveDefault } from '../state/pieceDefaults';
+import { useStore } from '../state/store';
+import { useToolPrefs } from '../ui/panels/toolPrefs';
+import { createGlitterLayer, depositMeta, GLITTER_MIME, POUR_AMOUNT_MAX, POUR_AMOUNT_MIN, POUR_STREAM_MM_MAX, POUR_STREAM_MM_MIN } from './model';
+import { actionSeed, simplifyPourPath, type Pt } from './pourPath';
+import { buildSimScene, sceneHasGlue, type BuiltLike } from './sceneInput';
+import { depositIdOf, looseCountOf, runBlow, runPour, type SimOutcome, type SimScene } from './simPort';
+import { GLITTER_TEXT, GLITTER_UNDO } from './text';
+
+/** What a pour, blow or removal came to. */
+export type GlitterResult = 'done' | 'nothing' | 'busy' | 'cancelled' | 'failed';
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The environment (swapped by tests)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface GlitterEnv {
+  /** Every layer is built and no build is running (`engine.whenIdle`). */
+  whenIdle(): Promise<void>;
+  /** The latest build of a layer (`engine.builder.latest`). */
+  latest(id: string): BuiltLike | undefined;
+  /** `layerMatrix(layer, built)`. */
+  matrix(layer: Parameters<typeof layerMatrix>[0], built: BuiltLike | null): Mat3;
+  /** Puts a deposit's bytes in the asset store (synchronously: the commit is one step). */
+  register(meta: AssetMeta, blob: Blob): void;
+  /** The bytes of a stored deposit, or null when it is not there. */
+  bytesOf(id: string): Promise<Uint8Array | null>;
+}
+
+const realEnv: GlitterEnv = {
+  whenIdle: () => engine.whenIdle(),
+  latest: (id) => engine.builder.latest(id) as unknown as BuiltLike | undefined,
+  matrix: (layer, built) => layerMatrix(layer, built as never),
+  register: (meta, blob) => registerAsset(meta, blob),
+  bytesOf: async (id) => {
+    const b = getAssetBlob(id);
+    return b ? new Uint8Array(await b.arrayBuffer()) : null;
+  },
+};
+
+let override: Partial<GlitterEnv> | null = null;
+/** Tests: replace parts of the environment (merged over earlier calls); `null` puts everything back. */
+export function setGlitterEnv(patch: Partial<GlitterEnv> | null): void {
+  override = patch === null ? null : { ...(override ?? {}), ...patch };
+}
+const env = (): GlitterEnv => ({ ...realEnv, ...(override ?? {}) });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------------------------------------------------
+
+const st = () => useStore.getState();
+const prefs = () => useToolPrefs.getState();
+const say = (status: string) => st().setUi({ status });
+const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+
+const isGlitter = (l: { kind: string }): l is GlitterLayer => l.kind === 'glitter';
+
+/** The layer a pour adds to: the topmost layer when it is glitter, visible and not locked; else none (a new layer is made). */
+export function pourTarget(project: Project): GlitterLayer | null {
+  const top = project.layers[project.layers.length - 1];
+  if (!top || !isGlitter(top)) return null;
+  const gi = groupIndex(project);
+  return gi.visible(top) && !gi.locked(top) ? top : null;
+}
+
+/** The glitter layers a blow works on: visible, not locked, with something poured. */
+export function blowableLayers(project: Project): GlitterLayer[] {
+  const gi = groupIndex(project);
+  return project.layers.filter((l): l is GlitterLayer => isGlitter(l) && l.depositId !== null && gi.visible(l) && !gi.locked(l));
+}
+
+/** Another layer still points at this deposit, so its record must stay. */
+const usedElsewhere = (layers: readonly { kind: string; id: string }[], keepId: string, deposit: string): boolean =>
+  layers.some((l) => isGlitter(l) && l.id !== keepId && l.depositId === deposit);
+
+const blobOf = (bytes: Uint8Array): Blob => new Blob([bytes.slice().buffer as ArrayBuffer], { type: GLITTER_MIME });
+
+/** Starts a job: false (and a plain line) while another one runs. */
+function begin(kind: 'pour' | 'blow'): boolean {
+  if (prefs().glitterBusy) {
+    say(GLITTER_TEXT.busyWait);
+    return false;
+  }
+  prefs().set({ glitterBusy: kind });
+  say(kind === 'pour' ? GLITTER_TEXT.busyPour : GLITTER_TEXT.busyBlow);
+  return true;
+}
+const end = (): void => prefs().set({ glitterBusy: null });
+
+function sceneOf(project: Project): SimScene {
+  const e = env();
+  return buildSimScene<BuiltLike>(project, { latest: (id) => e.latest(id), matrix: (layer, built) => e.matrix(layer, built) });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Pour
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface PourRequest {
+  /** The drag as card millimetres, or null for "Cover all glue". */
+  path: Pt[] | null;
+  /** Overrides the Amount slider (holding still pours more); clamped to the slider's range. */
+  amount?: number;
+}
+
+export async function pourGlitter(req: PourRequest): Promise<GlitterResult> {
+  if (!begin('pour')) return 'busy';
+  try {
+    const start = st().project;
+    const target = pourTarget(start);
+    const startDeposit = target?.depositId ?? null;
+    const p = prefs();
+    const path = req.path === null ? null : simplifyPourPath(req.path);
+    if (path !== null && path.length === 0) {
+      end();
+      return 'nothing';
+    }
+    const e = env();
+    await e.whenIdle();
+    const scene = sceneOf(st().project);
+    if (path === null && !sceneHasGlue(scene)) {
+      say(GLITTER_TEXT.noGlue);
+      end();
+      return 'nothing';
+    }
+    const bytes = startDeposit ? await e.bytesOf(startDeposit) : null;
+    const layerSeed = target?.seed ?? 0;
+    const seq = target?.seq ?? 0;
+    const action: Extract<GlitterAction, { k: 'pour' }> = {
+      k: 'pour',
+      seed: 0,
+      ink: p.glitterInk,
+      size: p.glitterSize,
+      amount: clamp(req.amount ?? p.glitterAmount, POUR_AMOUNT_MIN, POUR_AMOUNT_MAX),
+      streamMm: clamp(p.glitterStreamMm, POUR_STREAM_MM_MIN, POUR_STREAM_MM_MAX),
+      path,
+      skill: effectiveDefault(start, 'skill'),
+    };
+    // a new layer gets its seed now so the recipe is the same whenever it is replayed
+    const fresh = target ? null : createGlitterLayer(start);
+    action.seed = actionSeed(target ? layerSeed : fresh!.seed, seq);
+    const outcome = await runPour({ scene, deposit: bytes, inks: target?.inks ?? [], action });
+    const now = st().project;
+    if (now.id !== start.id || (target && !(now.layers.find((l) => l.id === target.id && isGlitter(l) && l.depositId === startDeposit)))) {
+      say(GLITTER_TEXT.changedPour);
+      end();
+      return 'cancelled';
+    }
+    commitPour(target, fresh, action, outcome);
+    say(GLITTER_TEXT.poured);
+    end();
+    return 'done';
+  } catch (err) {
+    console.error('glitter pour failed', err);
+    say(GLITTER_TEXT.failed);
+    end();
+    return 'failed';
+  }
+}
+
+function commitPour(target: GlitterLayer | null, fresh: GlitterLayer | null, action: Extract<GlitterAction, { k: 'pour' }>, outcome: SimOutcome): void {
+  const id = depositIdOf(outcome.bytes);
+  const meta = depositMeta(id);
+  env().register(meta, blobOf(outcome.bytes));
+  const layerId = target?.id ?? fresh!.id;
+  st().updateProject(
+    (d) => {
+      let layer = d.layers.find((l) => l.id === layerId) as GlitterLayer | undefined;
+      if (!layer) {
+        d.layers.push(fresh as never);
+        layer = d.layers[d.layers.length - 1] as GlitterLayer;
+      }
+      const old = layer.depositId;
+      layer.depositId = id;
+      layer.actions.push(action);
+      if (layer.actions.length > 200) layer.actions.splice(0, layer.actions.length - 200);
+      layer.inks = outcome.inks.slice();
+      layer.seq += 1;
+      layer.stats = { ...outcome.stats };
+      d.assets[id] = meta;
+      if (old && old !== id && !usedElsewhere(d.layers, layer.id, old)) delete d.assets[old];
+    },
+    { label: GLITTER_UNDO.pour },
+  );
+  st().select([layerId]);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Blow
+// ---------------------------------------------------------------------------------------------------------------------
+
+export async function blowGlitter(): Promise<GlitterResult> {
+  if (prefs().glitterBusy) {
+    say(GLITTER_TEXT.busyWait);
+    return 'busy';
+  }
+  const start = st().project;
+  if (blowableLayers(start).length === 0) {
+    // (some poured glitter that cannot change now is not "no glitter": say what to do)
+    say(start.layers.some((l) => isGlitter(l) && l.depositId !== null) ? GLITTER_TEXT.glitterAside : GLITTER_TEXT.noGlitter);
+    return 'nothing';
+  }
+  if (!begin('blow')) return 'busy';
+  try {
+    const picked = blowableLayers(start).map((l) => ({ id: l.id, deposit: l.depositId as string, seed: l.seed, seq: l.seq, inks: l.inks.slice() }));
+    const strength = prefs().glitterStrength;
+    const skill = effectiveDefault(start, 'skill');
+    const e = env();
+    await e.whenIdle();
+    const scene = sceneOf(st().project);
+    const results: { id: string; deposit: string; action: Extract<GlitterAction, { k: 'blow' }>; outcome: SimOutcome }[] = [];
+    for (const l of picked) {
+      const bytes = await e.bytesOf(l.deposit);
+      if (!bytes || looseCountOf(bytes) === 0) continue;
+      const action: Extract<GlitterAction, { k: 'blow' }> = { k: 'blow', seed: actionSeed(l.seed, l.seq), strength, dirDeg: 0, skill };
+      results.push({ id: l.id, deposit: l.deposit, action, outcome: await runBlow({ scene, deposit: bytes, inks: l.inks, action }) });
+    }
+    const now = st().project;
+    const same = now.id === start.id && picked.every((l) => now.layers.some((x) => x.id === l.id && isGlitter(x) && x.depositId === l.deposit));
+    if (!same) {
+      say(GLITTER_TEXT.changedBlow);
+      end();
+      return 'cancelled';
+    }
+    if (results.length === 0) {
+      say(GLITTER_TEXT.nothingLoose);
+      end();
+      return 'nothing';
+    }
+    const made = results.map((r) => {
+      const id = depositIdOf(r.outcome.bytes);
+      const meta = depositMeta(id);
+      e.register(meta, blobOf(r.outcome.bytes));
+      return { ...r, newId: id, meta };
+    });
+    st().updateProject(
+      (d) => {
+        for (const m of made) {
+          const layer = d.layers.find((l) => l.id === m.id) as GlitterLayer | undefined;
+          if (!layer) continue;
+          layer.depositId = m.newId;
+          layer.actions.push(m.action);
+          if (layer.actions.length > 200) layer.actions.splice(0, layer.actions.length - 200);
+          layer.inks = m.outcome.inks.slice();
+          layer.seq += 1;
+          layer.stats = { ...m.outcome.stats };
+          d.assets[m.newId] = m.meta;
+        }
+        for (const m of made) if (m.deposit !== m.newId && !d.layers.some((l) => isGlitter(l) && l.depositId === m.deposit)) delete d.assets[m.deposit];
+      },
+      { label: GLITTER_UNDO.blow },
+    );
+    say(GLITTER_TEXT.blown);
+    end();
+    return 'done';
+  } catch (err) {
+    console.error('glitter blow failed', err);
+    say(GLITTER_TEXT.failed);
+    end();
+    return 'failed';
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Remove
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Takes a glitter layer and its deposit record off the card: one step, "Remove glitter". False when there is no such layer. */
+export function removeGlitter(layerId: string): boolean {
+  const layer = st().project.layers.find((l) => l.id === layerId);
+  if (!layer || !isGlitter(layer)) return false;
+  st().updateProject(
+    (d) => {
+      d.layers = d.layers.filter((l) => l.id !== layerId);
+      const dep = layer.depositId;
+      if (dep && !d.layers.some((l) => isGlitter(l) && l.depositId === dep)) delete d.assets[dep];
+    },
+    { label: GLITTER_UNDO.remove },
+  );
+  st().select(st().selection.filter((s) => s !== layerId));
+  say(GLITTER_TEXT.removed);
+  return true;
+}

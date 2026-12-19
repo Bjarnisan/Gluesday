@@ -15,6 +15,7 @@ import { Button, Panel, Slider, Toggle } from '../kit';
 import { NumField, Row, Section } from './controls';
 import { CutSection, GlueSection, PaperSection } from './LookSections';
 import { GlueProps, ImageProps, ShapeProps, TapeProps, TextProps } from './KindProps';
+import { GlitterProps } from '../../glitter/ui/GlitterProps';
 import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
 import { deg as fmtDeg, mm } from './format';
@@ -301,13 +302,15 @@ export function PropertiesPanel() {
       {single?.kind === 'shape' && <ShapePropsM project={project} layer={single} />}
       {single?.kind === 'tape' && <TapePropsM layer={single} />}
       {single?.kind === 'glue' && <GluePropsM layer={single} />}
+      {single?.kind === 'glitter' && <GlitterProps layer={single} />}
       {PROPS_SECTION_ORDER.map((s) =>
         s === 'paper' ? (
           pieces.length > 0 && <PaperSectionM key={s} project={project} layers={pieces} />
         ) : s === 'cut' ? (
           pieces.length > 0 && <CutSectionM key={s} project={project} layers={pieces} />
         ) : s === 'position' ? (
-          single ? <TransformSection key={s} project={project} layer={single} /> : <GroupPosition key={s} project={project} selection={selection} />
+          // (a glitter layer has no position: its deposit is in absolute card mm and it is skipped by every move)
+          single ? single.kind !== 'glitter' && <TransformSection key={s} project={project} layer={single} /> : <GroupPosition key={s} project={project} selection={selection} />
         ) : s === 'glue' ? (
           pieces.length > 0 && <GlueSectionM key={s} project={project} layers={pieces} />
         ) : (

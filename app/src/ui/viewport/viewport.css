@@ -7,6 +7,10 @@
 .viewport.tool-shape, .viewport.tool-tape { cursor: crosshair; }
 .viewport.tool-glue { cursor: none; }
 .viewport.tool-glue.is-space { cursor: grab; }
+/* the glitter tool shows a ring (glue brush or stream) in its Glue and Pour steps; the Blow step has the plain arrow */
+.viewport.tool-glitter { cursor: crosshair; }
+.viewport.tool-glitter.is-ring { cursor: none; }
+.viewport.tool-glitter.is-space { cursor: grab; }
 /* little scissors for the freehand cut */
 .viewport.tool-lasso {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg fill='%23fffdf6' stroke='%232a2622' stroke-width='1.6'%3E%3Ccircle cx='21' cy='9' r='3.6'/%3E%3Ccircle cx='9' cy='21' r='3.6'/%3E%3Cpath d='M18.6 11.5 L3 3 M11.5 18.6 L3 3' fill='none'/%3E%3C/g%3E%3C/svg%3E") 3 3, crosshair;
@@ -76,6 +80,10 @@
 .vp-brush-ring { fill: rgba(255, 255, 255, 0.08); stroke: #fffdf6; stroke-width: 1.2; stroke-dasharray: 4 3; }
 .vp-brush-ring-halo { fill: none; stroke: rgba(0, 0, 0, 0.55); stroke-width: 3; }
 .vp-brush-dot { fill: #fffdf6; stroke: #2a2622; stroke-width: 0.8; }
+/* the stream of glitter while it is being poured: a wide translucent band along the drag, and the line of the drag */
+.vp-pour-stream { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.4; }
+.vp-pour-spot { stroke: none; opacity: 0.4; }
+.vp-pour-line { fill: none; stroke: #fffdf6; stroke-width: 1.2; stroke-dasharray: 4 3; stroke-linecap: round; stroke-linejoin: round; }
 
 /* --- floating bits --------------------------------------------------------------------- */
 .vp-hud {

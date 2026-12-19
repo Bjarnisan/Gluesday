@@ -44,7 +44,8 @@ export function turnPicked(angle: number, centre: readonly [number, number] | nu
   if (centre === null || !Number.isFinite(centre[0]) || !Number.isFinite(centre[1]) || !Number.isFinite(angle)) return refuse(OP_MESSAGES.showToMove);
   const gi = groupIndex(project);
   const picked = new Set(selection);
-  const pieces = project.layers.filter((l) => picked.has(l.id));
+  // (a glitter layer is skipped by every group turn: its deposit is in absolute card mm)
+  const pieces = project.layers.filter((l) => picked.has(l.id) && l.kind !== 'glitter');
   const movable = pieces.filter((l) => !gi.locked(l));
   const stayed = pieces.length - movable.length;
   const units = selectionUnits(project, selection);

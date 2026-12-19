@@ -36,6 +36,7 @@ export const TARGETS: readonly BudgetTarget[] = [
   { surface: 'props:shape', name: 'Paper shape', simple: 7, unit: 'settings' },
   { surface: 'props:tape', name: 'Tape', simple: 6, unit: 'settings' },
   { surface: 'props:glue', name: 'Glue smear layer', simple: 4, unit: 'settings' },
+  { surface: 'props:glitter', name: 'Glitter layer', simple: 3, unit: 'settings', note: 'Colour, Blow again, Remove glitter; All adds Flake size and Pour more' },
   { surface: 'props:multi', name: 'Several pieces', simple: 9, unit: 'settings' },
   // the other panels
   { surface: 'layers', name: 'Layers', simple: 8, unit: 'interactive', note: 'Fixed controls; Group and Ungroup count once they exist (A9)' },
@@ -49,6 +50,7 @@ export const TARGETS: readonly BudgetTarget[] = [
   { surface: 'flyout:freehand', name: 'Freehand cut flyout', simple: 3, unit: 'interactive' },
   { surface: 'flyout:tape', name: 'Tape flyout', simple: 3, unit: 'interactive' },
   { surface: 'flyout:glue', name: 'Glue flyout', simple: 3, unit: 'interactive' },
+  { surface: 'flyout:glitter', name: 'Glitter flyout', simple: 4, unit: 'settings', note: 'Counted in Settings: the steps, Colour, Amount and the step button (Q1: four, owner OK pending). The chips of one Setting are not counted separately' },
   { surface: 'flyout:text', name: 'Letters flyout', simple: 3, unit: 'interactive' },
   // chrome: ceilings so a regression shows (menus never follow the level)
   { surface: 'menubar', name: 'Menu bar strip', simple: 12, unit: 'interactive', note: 'Six menus, Demo card, undo, redo, save, export, the switch' },

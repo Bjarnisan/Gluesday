@@ -19,6 +19,8 @@ export type Preview =
   | { kind: 'shape'; a: Vec2; b: Vec2; shape: ShapeKind; color: string }
   | { kind: 'lasso'; points: Vec2[] }
   | { kind: 'tape'; a: Vec2; b: Vec2; widthPx: number; color: string }
+  /** The glitter stream while it is poured: the drag (canvas px), the stream's width (canvas px), the glitter colour. */
+  | { kind: 'pour'; points: Vec2[]; widthPx: number; color: string }
   | null;
 
 export interface OverlayProps {
@@ -422,6 +424,18 @@ function OverlayImpl(props: OverlayProps) {
         <rect className="vp-tape-preview" x={-len / 2} y={-w / 2} width={len} height={w} style={{ fill: preview.color }} />
       </g>
     );
+  } else if (preview?.kind === 'pour' && preview.points.length) {
+    const pts = preview.points.map(S);
+    const w = Math.max(3, preview.widthPx * zoom);
+    pv =
+      pts.length > 1 ? (
+        <g>
+          <path className="vp-pour-stream" d={ringsToPath([pts], false)} style={{ stroke: preview.color, strokeWidth: w }} />
+          <path className="vp-pour-line" d={ringsToPath([pts], false)} />
+        </g>
+      ) : (
+        <circle className="vp-pour-spot" cx={pts[0][0]} cy={pts[0][1]} r={w / 2} style={{ fill: preview.color }} />
+      );
   }
 
   let brush: ReactNode = null;

@@ -147,5 +147,6 @@ describe('the piece kinds the pin step knows', () => {
     expect(m, 'zip.ts no longer declares LAYER_KINDS as a literal Set: import it instead of CARD_LAYER_KINDS').not.toBeNull();
     const kinds = [...m![1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]).sort();
     expect([...CARD_LAYER_KINDS].sort()).toEqual(kinds);
+    expect(kinds).toContain('glitter'); // the glitter layer survives a file round trip and a history restore
   });
 });

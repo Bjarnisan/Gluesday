@@ -85,7 +85,7 @@ export function treeKeyAction(e: TreeKeyEvent, c: TreeKeyContext): TreeKeyAction
   if (k === 'F2') return { type: 'rename' };
   if (!mod && low === 'h') return { type: 'hide' };
   if (!mod && low === 'l') return { type: 'lock' };
-  const flat = c.kind === 'group' || c.pieceKind === 'tape' || c.pieceKind === 'glue';
+  const flat = c.kind === 'group' || c.pieceKind === 'tape' || c.pieceKind === 'glue' || c.pieceKind === 'glitter';
   if (!mod && !flat && (k === '+' || k === '=')) return { type: 'raise' };
   if (!mod && !flat && k === '-') return { type: 'lower' };
 

@@ -40,6 +40,10 @@ import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { requestTextFocus, tapeKindDef, useToolPrefs } from '../panels/toolPrefs';
 import { addLettering, duplicateSelection, nextPaperColor } from '../panels/layerOps';
 import { loadDemoProject } from '../panels/demo';
+import { pourGlitter } from '../../glitter/actions';
+import { GLITTER_INKS } from '../../glitter/model';
+import { dwellAmount, dwellEnd, dwellMove, pointsToMm, startDwell, type Dwell } from '../../glitter/pourPath';
+import { GLITTER_TEXT } from '../../glitter/text';
 import './viewport.css';
 
 type Gesture =
@@ -92,7 +96,9 @@ type Gesture =
   | { kind: 'shape'; a: Vec2; b: Vec2; shape: ShapeKind; color: string }
   | { kind: 'lasso'; points: Vec2[]; color: string }
   | { kind: 'tape'; a: Vec2; b: Vec2; tape: TapeKind; color: string; widthMm: number }
-  | { kind: 'glue'; layerId: ID; key: string; last: Vec2 };
+  | { kind: 'glue'; layerId: ID; key: string; last: Vec2 }
+  /** The glitter pour: the drag in canvas px, how long the pointer rested (holding still pours more), the colour and stream width for the preview. */
+  | { kind: 'pour'; points: Vec2[]; dwell: Dwell; color: string; widthPx: number };
 
 let gestureSeq = 0;
 let demoLoaded = false;
@@ -152,6 +158,8 @@ export function Viewport() {
   const tool = useStore((s) => s.ui.tool);
   const showCutLines = useStore((s) => s.ui.showCutLines);
   const glueBrushMm = useStore((s) => s.ui.glueBrushMm);
+  const glitterStep = useToolPrefs((s) => s.glitterStep);
+  const glitterStreamMm = useToolPrefs((s) => s.glitterStreamMm);
 
   const [tick, setTick] = useState(0);
   const [hoverId, setHoverId] = useState<ID | null>(null);
@@ -264,7 +272,7 @@ export function Viewport() {
             setGuides(null);
             return true;
           }
-          if (g.kind === 'shape' || g.kind === 'lasso' || g.kind === 'tape' || g.kind === 'marquee') {
+          if (g.kind === 'shape' || g.kind === 'lasso' || g.kind === 'tape' || g.kind === 'marquee' || g.kind === 'pour') {
             gesture.current = null;
             setPreview(null);
             setActive(null);
@@ -464,26 +472,51 @@ export function Viewport() {
       case 'glue':
         startGlue(p);
         return;
+      case 'glitter': {
+        // the open step decides what a drag does; the tool never moves to another step by itself (docs/GLITTER.md 1.7)
+        const prefs = useToolPrefs.getState();
+        if (prefs.glitterStep === 'glue') startGlue(p, 'pva');
+        else if (prefs.glitterStep === 'pour') startPour(p, sx, sy);
+        else s.setUi({ status: GLITTER_TEXT.blowStepHint });
+        return;
+      }
     }
   };
 
-  const startGlue = (p: Vec2) => {
+  /** A drag in the Pour step: the stream follows the pointer; the pour itself is made when the pointer is released. */
+  const startPour = (p: Vec2, sx: number, sy: number) => {
     const s = st();
     const prefs = useToolPrefs.getState();
+    if (prefs.glitterBusy) {
+      s.setUi({ status: GLITTER_TEXT.busyWait });
+      return;
+    }
+    const color = (GLITTER_INKS.find((i) => i.id === prefs.glitterInk) ?? GLITTER_INKS[0]).hex;
+    const widthPx = mmToPx(prefs.glitterStreamMm, s.project.canvas.dpi);
+    begin({ kind: 'pour', points: [p], dwell: startDwell(sx, sy, performance.now()), color, widthPx });
+    setPreview({ kind: 'pour', points: [p], widthPx, color });
+  };
+
+  /** `glueType`: the glue the smear is painted with (default: the glue tool's pick). The glitter tool paints with white glue. */
+  const startGlue = (p: Vec2, glueType?: GlueTypeId) => {
+    const s = st();
+    const prefs = useToolPrefs.getState();
+    const glue = glueType ?? prefs.glueType;
     const widthMm = s.ui.glueBrushMm;
     const key = `glue:${++gestureSeq}`;
     const cur = s.selection.length === 1 ? s.project.layers.find((l) => l.id === s.selection[0]) : undefined;
     engine.setInteracting(true);
     const gi = groupIndex(s.project);
-    if (cur && cur.kind === 'glue' && !gi.locked(cur) && gi.visible(cur) && cur.glue === prefs.glueType) {
+    // (a picked glitter layer is never a glue layer, so a smear never joins it)
+    if (cur && cur.kind === 'glue' && !gi.locked(cur) && gi.visible(cur) && cur.glue === glue) {
       const lp = mat3Apply(mat3Invert(layerMatrix(cur, null)), p[0], p[1]);
       s.updateLayer(cur.id, (l) => void (l as GlueLayer).strokes.push({ points: [lp], widthMm }), { label: 'Glue stroke', coalesce: key });
       begin({ kind: 'glue', layerId: cur.id, key, last: p });
       return;
     }
     const l = createGlueLayer(s.project);
-    l.glue = prefs.glueType;
-    l.name = `${glueName(prefs.glueType)} smear`;
+    l.glue = glue;
+    l.name = `${glueName(glue)} smear`;
     const lp = mat3Apply(mat3Invert(layerMatrix(l, null)), p[0], p[1]);
     l.strokes = [{ points: [lp], widthMm }];
     s.updateProject((d) => void d.layers.push(l as never), { label: 'Glue smear', coalesce: key });
@@ -603,13 +636,27 @@ export function Viewport() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
+  // Holding still while pouring pours more: say so beside the pointer once it has rested a moment, with the Amount it reaches
+  useEffect(() => {
+    if (active !== 'pour') return;
+    const id = window.setInterval(() => {
+      const g = gesture.current;
+      if (g?.kind !== 'pour') return;
+      const base = useToolPrefs.getState().glitterAmount;
+      const now = dwellAmount(base, dwellEnd(g.dwell, performance.now()));
+      setHud(now > base + 0.05 ? { x: g.dwell.x, y: g.dwell.y, text: GLITTER_TEXT.pouringMore(now) } : null);
+    }, 150);
+    return () => window.clearInterval(id);
+  }, [active]);
+
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const s = st();
     const p = toCanvas(e);
     const g = gesture.current;
     const [sx, sy] = screenXY(e);
     const overUi = !!(e.target as Element).closest('.vp-ui');
-    if ((s.ui.tool === 'glue' && !overUi) || g?.kind === 'glue') updatePointer(p);
+    const ringStep = s.ui.tool === 'glitter' && useToolPrefs.getState().glitterStep !== 'blow';
+    if (((s.ui.tool === 'glue' || ringStep) && !overUi) || g?.kind === 'glue' || g?.kind === 'pour') updatePointer(p);
     else if (pointerRef.current) updatePointer(null);
     if (!g) {
       if (s.ui.tool === 'select' && !spaceRef.current && !overUi && !menu) {
@@ -728,6 +775,15 @@ export function Viewport() {
         setHud({ x: sx, y: sy, text: `${pxToMm(Math.hypot(p[0] - g.a[0], p[1] - g.a[1]), dpi).toFixed(0)} mm` });
         return;
       }
+      case 'pour': {
+        g.dwell = dwellMove(g.dwell, sx, sy, performance.now());
+        const last = g.points[g.points.length - 1];
+        if (Math.hypot(p[0] - last[0], p[1] - last[1]) * s.ui.zoom >= 2.5) {
+          g.points.push(p);
+          setPreview({ kind: 'pour', points: g.points.slice(), widthPx: g.widthPx, color: g.color });
+        }
+        return;
+      }
       case 'glue': {
         const layer = s.project.layers.find((l) => l.id === g.layerId);
         if (!layer || layer.kind !== 'glue') return;
@@ -774,6 +830,14 @@ export function Viewport() {
       case 'marquee':
         setPreview(null);
         return;
+      case 'pour': {
+        setPreview(null);
+        // a released drag is the pour (one undo step when it ends); a cancelled one (pointer lost) is not
+        if (!e) return;
+        const amount = dwellAmount(useToolPrefs.getState().glitterAmount, dwellEnd(g.dwell, performance.now()));
+        void pourGlitter({ path: pointsToMm(g.points, s.project.canvas.dpi), amount });
+        return;
+      }
       case 'shape': {
         setPreview(null);
         const p = s.project;
@@ -904,15 +968,19 @@ export function Viewport() {
 
   // ---- render ------------------------------------------------------------------------------
   const panning = active === 'pan';
+  // a ring follows the pointer: the glue brush (glue tool; glitter Glue step) or the stream of glitter (Pour step)
+  const ringMm =
+    active === 'glue' ? glueBrushMm : active === 'pour' ? glitterStreamMm : tool === 'glue' ? glueBrushMm : tool === 'glitter' ? (glitterStep === 'glue' ? glueBrushMm : glitterStep === 'pour' ? glitterStreamMm : 0) : 0;
   const cls = [
     'viewport',
     `tool-${tool}`,
+    tool === 'glitter' && ringMm > 0 ? 'is-ring' : '',
     spaceDown ? 'is-space' : '',
     panning ? 'is-panning' : '',
     active === 'move' ? 'is-moving' : '',
     tool === 'select' && hoverId && !active ? 'is-over-piece' : '',
   ].join(' ');
-  const brush = (tool === 'glue' || active === 'glue') && pointer && !spaceDown ? { at: pointer, radiusPx: mmToPx(glueBrushMm, project.canvas.dpi) / 2 } : null;
+  const brush = ringMm > 0 && pointer && !spaceDown ? { at: pointer, radiusPx: mmToPx(ringMm, project.canvas.dpi) / 2 } : null;
 
   return (
     <div

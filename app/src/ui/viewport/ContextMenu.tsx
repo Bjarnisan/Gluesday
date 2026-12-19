@@ -28,6 +28,8 @@ import { copySelection, hasClipboard, pastePieces, setTool } from './shortcuts';
 import { hitTestAll } from './geometry';
 import { zoomToFit } from './viewActions';
 import { renderViewMenuItem } from '../menus/actions';
+import { blowGlitter } from '../../glitter/actions';
+import { GLITTER_TEXT } from '../../glitter/text';
 
 export interface ContextMenuState {
   /** Viewport px where the menu opens. */
@@ -148,6 +150,28 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
       },
     });
   }
+  if (single?.kind === 'glitter') {
+    items.push(
+      {
+        id: 'pour-more',
+        label: GLITTER_TEXT.menu.pourMore,
+        icon: 'glitter',
+        accel: 'J',
+        action: () => {
+          useToolPrefs.getState().set({ glitterStep: 'pour' });
+          setTool('glitter');
+        },
+      },
+      {
+        id: 'blow',
+        label: GLITTER_TEXT.menu.blow,
+        icon: 'glitter',
+        accel: 'B',
+        disabled: single.depositId === null,
+        action: () => void blowGlitter(),
+      },
+    );
+  }
   if (pieces.length) {
     items.push({ id: 'recut', label: 'New wobble', icon: 'refresh', description: 'Cut it again: same settings, a new random wobble', compact: true, action: () => recutLayers(pieces.map((l) => l.id)) });
   }
@@ -188,7 +212,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
       action: () => void flipPicked(pickedBoxCentre(st().project, st().selection)?.[0] ?? null),
     });
   } else {
-    const flippable = layers.filter((l) => l.kind !== 'glue' && !gi.locked(l));
+    const flippable = layers.filter((l) => l.kind !== 'glue' && l.kind !== 'glitter' && !gi.locked(l));
     if (flippable.length) {
       items.push({
         id: 'flip',

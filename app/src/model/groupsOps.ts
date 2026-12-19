@@ -830,6 +830,7 @@ export function applyFlip(d: Draft<Project>, ids: readonly ID[], cx: number): Fl
   const skippedLocked: ID[] = [];
   p.layers.forEach((l, i) => {
     if (!want.has(l.id)) return;
+    if (l.kind === 'glitter') return; // (a glitter deposit is in absolute card mm and has no frame: no group transform touches it)
     if (gi.locked(l)) {
       skippedLocked.push(l.id);
       return;

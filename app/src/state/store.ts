@@ -18,7 +18,8 @@ export type ToolId =
   | 'shape' // drag to cut a paper shape
   | 'lasso' // freehand cut a polygon from coloured paper
   | 'tape' // drag to place tape
-  | 'glue'; // paint glue smears
+  | 'glue' // paint glue smears
+  | 'glitter'; // glue, pour glitter, blow the loose flakes off (key J)
 
 export type DialogId =
   | null

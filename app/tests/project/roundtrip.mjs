@@ -144,9 +144,23 @@ async function makeSampleProject() {
     const tape = factory.createTapeLayer(p, 300, 400, 0.4);
     const glue = factory.createGlueLayer(p);
     glue.strokes = [{ points: [[100, 100], [220, 180], [330.5, 150.25]], widthMm: 10 }];
-    p.layers.push(img, txt, star, tape, glue);
+    // a glitter layer with a stub deposit (the real GLS1 codec comes later: any bytes with this mime round-trip)
+    const depId = 'gd0123456789abcdef';
+    const depBytes = new Uint8Array(400).map((_, i) => (i * 37 + 5) & 255);
+    const dep = await assets.putAsset(new Blob([depBytes], { type: 'application/x-gluesday-glitter' }), 'glitter', 'glitter.glitter', {}, depId);
+    p.assets[dep.id] = dep;
+    const glitter = {
+      id: 'l_glitter_rt', kind: 'glitter', v: 1, name: 'Glitter', visible: true, locked: false,
+      transform: { x: 0, y: 0, rotation: 0, scale: 1, flipX: false }, elevationMm: 0, opacity: 1, look: {}, seed: 4242,
+      depositId: depId, inks: ['gold'], seq: 2, stats: { held: 1200, stray: 30, seam: 12, offCard: 800 },
+      actions: [
+        { k: 'pour', seed: 11, ink: 'gold', size: 'fine', amount: 2, streamMm: 10, path: [[10, 10], [40, 30]], skill: 0.5 },
+        { k: 'blow', seed: 12, strength: 'normal', dirDeg: 0, skill: 0.5 },
+      ],
+    };
+    p.layers.push(img, txt, star, tape, glue, glitter);
     store.useStore.getState().setProject(p);
-    return { project: JSON.parse(JSON.stringify(p)), ids: [src.id, msk.id, rf.id] };
+    return { project: JSON.parse(JSON.stringify(p)), ids: [src.id, msk.id, rf.id, dep.id] };
   });
 }
 

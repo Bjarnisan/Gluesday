@@ -33,7 +33,7 @@ export { sanitizeStepMeta };
  * asserts this equals zip.ts's list. After Gate 0, zip.ts exports LAYER_KINDS and this constant
  * gives way to the import.
  */
-export const CARD_LAYER_KINDS: ReadonlySet<string> = new Set(['image', 'text', 'shape', 'tape', 'glue']);
+export const CARD_LAYER_KINDS: ReadonlySet<string> = new Set(['image', 'text', 'shape', 'tape', 'glue', 'glitter']);
 
 /**
  * The raw (pre-normalize) snapshot must belong to the same card: same project id (a missing id is
