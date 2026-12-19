@@ -34,6 +34,7 @@ import { glueCockleFactor } from '../glue/glueMap';
 import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook } from '../model/capture';
+import { glitterEpoch } from '../glitter/deposit/cache';
 import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
 import type { CaptureSettings } from '../model/types';
 import { layoutOf, renderedCapture } from './capture/caps';
@@ -1258,7 +1259,7 @@ export class Renderer {
     const k: unknown[] = [
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', layoutOf(p).frameRect.join(','),
-      input.style, input.backgroundImage, scale, input.layers.length,
+      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(),
     ];
     for (const rl of input.layers) {
       k.push(rl.layer, rl.built, rl.baseHeightMm, rl.elevationMm);
@@ -1633,11 +1634,15 @@ export class Renderer {
 
     for (const rl of input.layers) {
       const layer = rl.layer;
-      if (layer.kind === 'tape' || layer.kind === 'glue') {
+      // glitter slice (docs/GLITTER.md 1.10): poured glitter draws like glue (scissored to the card, no height)
+      if (layer.kind === 'tape' || layer.kind === 'glue' || layer.kind === 'glitter') {
         try {
           restore();
           if (layer.kind === 'tape') this.glue.drawTapeLayer(ctx, layer, rl);
-          else {
+          else if (layer.kind === 'glitter') {
+            this.cardScissor();
+            this.glue.drawGlitterLayer?.(ctx, layer, rl);
+          } else {
             this.cardScissor();
             this.glue.drawGlueLayer(ctx, layer, rl);
           }

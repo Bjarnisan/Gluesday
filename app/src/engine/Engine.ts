@@ -19,9 +19,10 @@ import type { RenderInput, RenderLayer } from '../render/contracts';
 import { getStyle } from '../model/styles';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
-import { getAssetBitmap } from '../assets/assetStore';
+import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
+import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, tapeLocalBox, type LocalBox } from './layerGeometry';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { workingView } from './workingView';
@@ -134,6 +135,7 @@ export class Engine {
 
   constructor() {
     this.builder.onBuilt(() => this.requestRender());
+    onGlitterDecoded(() => this.requestRender()); // a glitter deposit finished decoding: draw it
     this.builder.onStatus(() => this.emitStatus());
   }
 
@@ -577,6 +579,7 @@ export class Engine {
       if (!p) return;
       const gi = groupIndex(p);
       await Promise.all(p.layers.filter((l) => gi.visible(l)).map((l) => this.builder.ensure(p, l)));
+      // glitter deposits: start the decode of any visible one that is not cached (after an undo or redo it may have been\n      // evicted), then wait for every decode in flight, so an export never draws a layer before its flakes are ready\n      for (const l of p.layers) {\n        if (l.kind !== 'glitter' || !l.depositId || !gi.visible(l)) continue;\n        if (depositCache.get(l.depositId) || isBadDeposit(l.depositId)) continue;\n        const blob = getAssetBlob(l.depositId);\n        if (blob) void startDecode(l.depositId, blob);\n      }\n      await whenGlitterReady(); // docs/GLITTER.md 1.4
       if (this.project === p) return;
     }
   }

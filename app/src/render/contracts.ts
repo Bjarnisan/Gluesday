@@ -18,7 +18,7 @@
  *   1: R16F/RGBA16F height (mm above the table) — written by paper pieces, read by shadows.
  * Passes that only colour must disable attachment 1 (target.bindDrawBuffers([true,false])).
  */
-import type { CaptureProjectView, CaptureSettings, EnvironmentId, GlueLayer, Layer, Project, ProjectStyle, Rect, RGB3, TapeLayer } from '../model/types';
+import type { CaptureProjectView, CaptureSettings, EnvironmentId, GlitterLayer, GlueLayer, Layer, Project, ProjectStyle, Rect, RGB3, TapeLayer } from '../model/types';
 import type { CaptureEnvInfo, CaptureFeature, CaptureLightingRequest } from '../model/capture';
 import type { CaptureLayout, RasterSpec } from '../model/captureLayout';
 import type { BuiltLayer, BuiltPiece } from '../build/types';
@@ -200,6 +200,8 @@ export interface GluePassApi {
   drawPieceOverlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer): void;
   drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer): void;
   drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer): void;
+  /** Poured glitter (docs/GLITTER.md 1.8): drawn after the glue layers, scissored to the card, writes no height. */
+  drawGlitterLayer?(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer): void;
   /** Compile/prime the glue programs ahead of the first frame (Renderer.warmUp awaits it). */
   warmUp?(): Promise<void>;
   dispose(): void;

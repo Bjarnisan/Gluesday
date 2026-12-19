@@ -556,12 +556,19 @@ await scenario(browser, 'G2', 'the sentence: glue, pour, blow towards the top; u
   } else {
     await page.keyboard.press('v');
     await renderIdle(page);
-    const png1 = await page.locator('canvas.viewport-canvas').screenshot();
+    // the export is pixel-steady (the working view in the browser is not), so compare the exported PNG, not a screenshot
+    const expHash = () => page.evaluate(async () => {
+      const b = await window.__engine.exportPng(0.25);
+      const d = new Uint8Array(await b.arrayBuffer());
+      const h = new Uint8Array(await crypto.subtle.digest('SHA-256', d));
+      return Array.from(h, (x) => x.toString(16).padStart(2, '0')).join('');
+    });
+    const png1 = await expHash();
     await press(page, 'Control+z', 4);
     await press(page, 'Control+Shift+z', 4);
     await renderIdle(page);
-    const png2 = await page.locator('canvas.viewport-canvas').screenshot();
-    check('G2', 'the picture of the card is the same after undo and redo', Buffer.compare(png1, png2) === 0);
+    const png2 = await expHash();
+    check('G2', 'the exported picture of the card is the same after undo and redo', png1 === png2, `${png1.slice(0, 12)} / ${png2.slice(0, 12)}`);
   }
 });
 

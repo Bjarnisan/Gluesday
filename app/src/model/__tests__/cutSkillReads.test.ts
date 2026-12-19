@@ -60,7 +60,7 @@ describe('look.cut.skill read sites (ladder -> research)', () => {
     const raw: string[] = [];
     let seen = 0;
     for (const f of files) {
-      const lines = fs.readFileSync(`${SRC}/${f}`, 'utf8').split('\n');
+      const lines = fs.readFileSync(`${SRC}/${f}`, 'utf8').split(/\r?\n/);
       lines.forEach((line, i) => {
         const c = code(line);
         if (!/\bcut\.skill\b/.test(c)) return;
