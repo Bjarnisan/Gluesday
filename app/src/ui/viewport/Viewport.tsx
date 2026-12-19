@@ -6,6 +6,9 @@
  *  - select tool: click / Shift / Ctrl select, marquee, drag to move (Alt = duplicate), handles to
  *    rotate (Shift snaps 15°), scale (corners, uniform) and stretch the width / height (edge chips;
  *    Shift keeps the proportions, Alt stretches about the centre), hover highlight
+ *  - layer groups (docs/LAYER_GROUPS.md section 5): a click picks the piece's outermost group, a second click without a drag
+ *    (or Alt+click, or a double-click) picks the piece, a marquee picks whole groups (Alt: pieces); a picked group is ONE box
+ *    and moves, turns, scales and stretches every unlocked member together (the rules are in ./groupCanvas.ts)
  *  - text / shape / lasso / tape / glue tools
  *  - drag & drop or paste photos -> import + cutting mat
  */
@@ -14,9 +17,11 @@ import { continueLastStep, markHistory, rewindTo, useStore, type AppState, type 
 import { engine, layerMatrix } from '../../engine/Engine';
 import { mat3Apply, mat3Invert } from '../../render/glkit';
 import type { ViewState } from '../../render/Renderer';
-import type { GlueLayer, GlueTypeId, ID, Layer, ShapeKind, TapeKind, Vec2 } from '../../model/types';
+import type { GlueLayer, GlueTypeId, ID, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { getGlueType } from '../../model/glues';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
+import { groupIndex, unitFor } from '../../model/groups';
+import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBoundsFor, scaleTo, sideHandlesAllowed, singlePickedGroup, snapshotOf, transformPlan, type ScaleBounds, type Snapshot } from './groupCanvas';
 import { mmToPx, pxToMm } from '../../model/units';
 import { importPhotos } from '../../project/io';
 import { openCuttingMat } from '../ai/actions';
@@ -37,12 +42,11 @@ import { addLettering, duplicateSelection, nextPaperColor } from '../panels/laye
 import { loadDemoProject } from '../panels/demo';
 import './viewport.css';
 
-type Snapshot = { x: number; y: number; rotation: number; scale: number; aspect: number; lengthMm?: number; widthMm?: number };
-
 type Gesture =
   | { kind: 'pan'; sx: number; sy: number; panX: number; panY: number }
   | {
       kind: 'move';
+      /** The pieces that move (the unlocked ones of the pick: locked ones stay behind). */
       ids: ID[];
       start: Vec2;
       t0: Map<ID, Snapshot>;
@@ -51,7 +55,12 @@ type Gesture =
       mark: HistoryMark;
       moved: boolean;
       clickedId: ID;
-      additive: boolean;
+      /** The pick for a click that never became a drag (narrow one level, or Shift removes a group): the click rule of model/groups `unitFor`. */
+      up: ID[] | null;
+      /** Picked pieces that stay where they are (locked): the status line says so when the drag starts. */
+      stayed: number;
+      /** Alt-drag copies, but the copy is made when the pointer first moves: Alt+click without a drag is a plain pick. */
+      copyPending: boolean;
       sx: number;
       sy: number;
       /** World box of the moved pieces at the start (for snapping). */
@@ -63,7 +72,7 @@ type Gesture =
       /** Last pointer position (re-applied when a modifier key changes mid-drag). */
       last?: { p: Vec2; sx: number; sy: number; shift: boolean; alt: boolean; ctrl: boolean };
     }
-  | { kind: 'scale'; ids: ID[]; c: Vec2; start: Vec2; t0: Map<ID, Snapshot>; key: string; mark: HistoryMark; single: boolean }
+  | { kind: 'scale'; ids: ID[]; c: Vec2; start: Vec2; t0: Map<ID, Snapshot>; key: string; mark: HistoryMark; single: boolean; bounds: ScaleBounds }
   | {
       /** An edge chip: width or height only (see stretch.ts). */
       kind: 'stretch';
@@ -90,13 +99,25 @@ let demoLoaded = false;
 
 const st = (): AppState => useStore.getState();
 
-function snapshot(l: Layer): Snapshot {
-  const s: Snapshot = { x: l.transform.x, y: l.transform.y, rotation: l.transform.rotation, scale: l.transform.scale, aspect: l.transform.aspect ?? 1 };
-  if (l.kind === 'tape') {
-    s.lengthMm = l.lengthMm;
-    s.widthMm = l.widthMm;
-  }
-  return s;
+/** Everything a move gesture needs about the pieces it moves (read from the committed project). */
+function prepareMove(sel: readonly ID[]): { ids: ID[]; t0: Map<ID, Snapshot>; box0: Box | null; targets: SnapTarget[]; stayed: number } {
+  const proj = st().project;
+  const gi = groupIndex(proj);
+  const plan = transformPlan(proj, sel);
+  const moving = new Set(plan.ids);
+  const layers = proj.layers.filter((l) => moving.has(l.id));
+  // world boxes of what is visible (rotated pieces: of their cut outlines, not the turned frame); a hidden piece rides along unmeasured
+  const corners = layers.flatMap((l) => {
+    const b = gi.visible(l) ? layerWorldBox(proj, l) : null;
+    return b ? ([[b.x0, b.y0], [b.x1, b.y1]] as Vec2[]) : [];
+  });
+  // snap targets: the card's edges, margins and centre lines + the boxes of the other pieces
+  const others = proj.layers
+    .filter((l) => gi.visible(l) && !moving.has(l.id) && l.kind !== 'glue')
+    .map((l) => layerWorldBox(proj, l))
+    .filter((b): b is NonNullable<typeof b> => !!b);
+  const targets = [...cardTargets(proj.canvas.widthPx, proj.canvas.heightPx, mmToPx(SNAP_MARGIN_MM, proj.canvas.dpi)), ...pieceTargets(others)];
+  return { ids: plan.ids, t0: new Map(layers.map((l) => [l.id, snapshotOf(l)])), box0: corners.length ? cornersBox(corners) : null, targets, stayed: plan.stayed };
 }
 
 const nextShapeColor = nextPaperColor;
@@ -286,16 +307,24 @@ export function Viewport() {
     const s = st();
     const frame = selectionFrame(s.project, s.selection);
     if (!frame) return;
-    const layers = s.project.layers.filter((l) => s.selection.includes(l.id) && !l.locked && l.visible);
-    if (!layers.length) return;
+    // every effectively unlocked picked piece moves, hidden ones too (they ride along); locked ones stay behind (amendments G3, G4)
+    const plan = transformPlan(s.project, s.selection);
+    const moving = new Set(plan.ids);
+    const layers = s.project.layers.filter((l) => moving.has(l.id));
+    if (!layers.length) {
+      if (plan.refusal) s.setUi({ status: plan.refusal });
+      return;
+    }
+    if (plan.message) s.setUi({ status: plan.message });
     const single = layers.length === 1 && s.selection.length === 1;
-    const t0 = new Map(layers.map((l) => [l.id, snapshot(l)]));
+    const t0 = new Map(layers.map((l) => [l.id, snapshotOf(l)]));
     const key = `xf:${++gestureSeq}`;
     const c: Vec2 = single ? frame.origin : frame.center;
     const edge = /^edge([0-3])$/.exec(handle);
     if (edge) {
-      // an edge chip: only the width or only the height changes (stretch.ts)
-      const geom = frame.canScale ? edgeGeometry(frame.corners, Number(edge[1]) as EdgeIndex) : null;
+      // an edge chip: only the width or only the height changes (stretch.ts); on a picked group only when every piece is turned
+      // by a multiple of 90 degrees (the stretch is exact there), as the overlay draws it
+      const geom = frame.canScale && sideHandlesAllowed(s.project, s.selection) ? edgeGeometry(frame.corners, Number(edge[1]) as EdgeIndex) : null;
       if (!geom) return;
       const sl: MultiLayer[] = layers.map((l) => {
         const t = t0.get(l.id)!;
@@ -309,7 +338,7 @@ export function Viewport() {
     const mark = markHistory();
     engine.setInteracting(true);
     if (handle === 'rotate') begin({ kind: 'rotate', ids: layers.map((l) => l.id), c, a0: Math.atan2(p[1] - c[1], p[0] - c[0]), t0, key, mark, single });
-    else begin({ kind: 'scale', ids: layers.map((l) => l.id), c, start: p, t0, key, mark, single });
+    else begin({ kind: 'scale', ids: layers.map((l) => l.id), c, start: p, t0, key, mark, single, bounds: scaleBoundsFor(layers, t0) });
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -337,12 +366,14 @@ export function Viewport() {
     const tolPx = 3 / s.ui.zoom;
     switch (s.ui.tool) {
       case 'select': {
+        const gi = groupIndex(s.project);
         let hit = hitTestAll(s.project, p[0], p[1], { tolPx });
         if (!hit) {
-          // inside the box of a selected piece (e.g. between letters) still grabs it
+          // inside the frame of a picked piece (e.g. between letters) still grabs it. Only a piece's OWN frame does: the empty
+          // card inside a group's box does not (it deselects or starts a marquee), the union box is for the handles (amendment G6)
           for (const id of s.selection) {
             const l = s.project.layers.find((x) => x.id === id);
-            const f = l && l.visible && !l.locked ? layerFrame(s.project, l) : null;
+            const f = l && gi.visible(l) && !gi.locked(l) ? layerFrame(s.project, l) : null;
             if (f && pointInPoly(f.corners, p[0], p[1])) {
               hit = id;
               break;
@@ -355,55 +386,53 @@ export function Viewport() {
           begin({ kind: 'marquee', a: p, b: p, base: additive ? s.selection : [] });
           return;
         }
-        let sel = s.selection;
-        if (additive) {
-          if (sel.includes(hit)) {
-            if (e.ctrlKey || e.metaKey) {
-              s.select(sel.filter((x) => x !== hit));
-              return;
-            }
-          } else sel = [...sel, hit];
-          s.select(sel);
-        } else if (!sel.includes(hit)) {
-          sel = [hit];
-          s.select(sel);
+        // the click rule (model/groups `unitFor`): a click picks the piece's outermost group (the piece itself on a flat card); a
+        // click without a drag on a piece of the picked group narrows one level (at pointer-up, so a drag still moves the whole
+        // group); Alt picks just the piece; Shift adds a group, or removes it at pointer-up; Ctrl adds or removes a group at once
+        // (Ctrl+Shift: one piece). Alt-drag copies what is picked.
+        const ctrl = e.ctrlKey || e.metaKey;
+        const picked0 = s.selection;
+        let sel = picked0;
+        let up: ID[] | null = null;
+        if (ctrl) {
+          const pk = unitFor(s.project, hit, picked0, { shift: true, alt: e.shiftKey });
+          if (pk.pieces.length && pk.pieces.every((x) => picked0.includes(x))) {
+            s.select(pk.up ?? picked0);
+            return;
+          }
+          sel = pk.down;
+        } else {
+          const pk = unitFor(s.project, hit, picked0, { shift: e.shiftKey, alt: e.altKey });
+          sel = pk.down;
+          up = pk.up;
         }
+        if (sel !== picked0) s.select(sel);
+        // a click that picks exactly one whole group says how to get to a piece inside it
+        const gid = singlePickedGroup(s.project, sel);
+        if (gid !== null && sel !== picked0) s.setUi({ status: groupPickedMessage(gi.group(gid)!.name) });
         const key = `move:${++gestureSeq}`;
         const mark = markHistory();
-        if (e.altKey) {
-          // the copy and the drag that follows are one undo step
-          if (duplicateSelection(0).length) continueLastStep('Copy by dragging', key);
-          sel = st().selection;
+        const prep = prepareMove(sel);
+        if (!prep.ids.length) {
+          if (up) s.select(up);
+          return;
         }
-        const proj = st().project;
-        const layers = proj.layers.filter((l) => sel.includes(l.id) && !l.locked);
-        if (!layers.length) return;
-        // world boxes of what is visible (rotated pieces: of their cut outlines, not the turned frame)
-        const corners = layers.flatMap((l) => {
-          const b = l.visible ? layerWorldBox(proj, l) : null;
-          return b ? ([[b.x0, b.y0], [b.x1, b.y1]] as Vec2[]) : [];
-        });
-        // snap targets: the card's edges, margins and centre lines + the boxes of the other pieces
-        const moving = new Set(layers.map((l) => l.id));
-        const others = proj.layers
-          .filter((l) => l.visible && !moving.has(l.id) && l.kind !== 'glue')
-          .map((l) => layerWorldBox(proj, l))
-          .filter((b): b is NonNullable<typeof b> => !!b);
-        const targets = [...cardTargets(proj.canvas.widthPx, proj.canvas.heightPx, mmToPx(SNAP_MARGIN_MM, proj.canvas.dpi)), ...pieceTargets(others)];
         begin({
           kind: 'move',
-          ids: layers.map((l) => l.id),
+          ids: prep.ids,
           start: p,
-          t0: new Map(layers.map((l) => [l.id, snapshot(l)])),
+          t0: prep.t0,
           key,
           mark,
           moved: false,
           clickedId: hit,
-          additive,
+          up,
+          stayed: prep.stayed,
+          copyPending: e.altKey,
           sx,
           sy,
-          box0: corners.length ? cornersBox(corners) : null,
-          targets,
+          box0: prep.box0,
+          targets: prep.targets,
           altAtStart: e.altKey,
         });
         return;
@@ -445,7 +474,8 @@ export function Viewport() {
     const key = `glue:${++gestureSeq}`;
     const cur = s.selection.length === 1 ? s.project.layers.find((l) => l.id === s.selection[0]) : undefined;
     engine.setInteracting(true);
-    if (cur && cur.kind === 'glue' && !cur.locked && cur.visible && cur.glue === prefs.glueType) {
+    const gi = groupIndex(s.project);
+    if (cur && cur.kind === 'glue' && !gi.locked(cur) && gi.visible(cur) && cur.glue === prefs.glueType) {
       const lp = mat3Apply(mat3Invert(layerMatrix(cur, null)), p[0], p[1]);
       s.updateLayer(cur.id, (l) => void (l as GlueLayer).strokes.push({ points: [lp], widthMm }), { label: 'Glue stroke', coalesce: key });
       begin({ kind: 'glue', layerId: cur.id, key, last: p });
@@ -497,8 +527,7 @@ export function Viewport() {
         for (const l of d.layers) {
           const t = g.t0.get(l.id);
           if (!t) continue;
-          l.transform.x = t.x + dx;
-          l.transform.y = t.y + dy;
+          moveTo(l, t, dx, dy);
         }
       },
       { label: 'Move', coalesce: g.key },
@@ -598,6 +627,18 @@ export function Viewport() {
           if (Math.hypot(sx - g.sx, sy - g.sy) < 3) return;
           g.moved = true;
           engine.setInteracting(true);
+          if (g.copyPending) {
+            // Alt-drag copies what is picked (a picked group as a group); the copy and the drag that follows are one undo step
+            g.copyPending = false;
+            if (duplicateSelection(0).length) continueLastStep('Copy by dragging', g.key);
+            const prep = prepareMove(st().selection);
+            g.ids = prep.ids;
+            g.t0 = prep.t0;
+            g.box0 = prep.box0;
+            g.targets = prep.targets;
+            g.stayed = prep.stayed;
+          }
+          if (g.stayed) s.setUi({ status: transformPlan(st().project, st().selection).message ?? '' });
         }
         applyMove(g, { p, sx, sy, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });
         return;
@@ -605,25 +646,16 @@ export function Viewport() {
       case 'scale': {
         const d0 = Math.hypot(g.start[0] - g.c[0], g.start[1] - g.c[1]);
         const d1 = Math.hypot(p[0] - g.c[0], p[1] - g.c[1]);
-        let f = d0 > 1e-3 ? d1 / d0 : 1;
-        f = Math.max(0.02, Math.min(50, f));
+        // one factor for every piece, clamped once against the most restrictive one so the shape of a group holds
+        const f = clampScale(d0 > 1e-3 ? d1 / d0 : 1, g.bounds);
         let shown = f;
         s.updateProject(
           (d) => {
             for (const l of d.layers) {
               const t = g.t0.get(l.id);
               if (!t) continue;
-              if (!g.single) {
-                l.transform.x = g.c[0] + (t.x - g.c[0]) * f;
-                l.transform.y = g.c[1] + (t.y - g.c[1]) * f;
-              }
-              if (l.kind === 'tape') {
-                l.lengthMm = Math.max(3, (t.lengthMm ?? l.lengthMm) * f);
-                l.widthMm = Math.max(2, (t.widthMm ?? l.widthMm) * f);
-              } else if (l.kind !== 'glue') {
-                l.transform.scale = Math.max(0.02, Math.min(20, t.scale * f));
-                if (g.single) shown = l.transform.scale;
-              }
+              const now = scaleTo(l, t, g.c, f, g.single);
+              if (g.single && l.kind !== 'tape' && l.kind !== 'glue') shown = now;
             }
           },
           { label: 'Scale', coalesce: g.key },
@@ -636,27 +668,14 @@ export function Viewport() {
         return;
       case 'rotate': {
         const a = wrapAngle(Math.atan2(p[1] - g.c[1], p[0] - g.c[0]) - g.a0);
-        const snap = rad(15);
+        const snap = e.shiftKey ? rad(15) : null;
         let shown = a;
         s.updateProject(
           (d) => {
             for (const l of d.layers) {
               const t = g.t0.get(l.id);
               if (!t) continue;
-              if (g.single) {
-                let r = t.rotation + a;
-                if (e.shiftKey) r = Math.round(r / snap) * snap;
-                l.transform.rotation = wrapAngle(r);
-                shown = l.transform.rotation;
-              } else {
-                const aa = e.shiftKey ? Math.round(a / snap) * snap : a;
-                const cs = Math.cos(aa), sn = Math.sin(aa);
-                const rx = t.x - g.c[0], ry = t.y - g.c[1];
-                l.transform.x = g.c[0] + rx * cs - ry * sn;
-                l.transform.y = g.c[1] + rx * sn + ry * cs;
-                if (l.kind !== 'glue') l.transform.rotation = wrapAngle(t.rotation + aa);
-                shown = aa;
-              }
+              shown = rotateTo(l, t, g.c, a, g.single, snap);
             }
           },
           { label: 'Rotate', coalesce: g.key },
@@ -668,14 +687,17 @@ export function Viewport() {
         g.b = p;
         setPreview({ kind: 'marquee', a: g.a, b: g.b });
         const box = cornersBox([g.a, g.b]);
-        const hits = s.project.layers
+        // the pieces the box touches (hidden and locked ones cannot be touched); a touched piece picks its whole group, with Alt
+        // held just the piece (model of the rule: groupCanvas `marqueePick`)
+        const gi = groupIndex(s.project);
+        const touched = s.project.layers
           .filter((l) => {
-            if (!l.visible || l.locked) return false;
+            if (!gi.visible(l) || gi.locked(l)) return false;
             const f = layerFrame(s.project, l);
             return !!f && boxesOverlap(box, cornersBox(f.corners));
           })
           .map((l) => l.id);
-        const next = [...new Set([...g.base, ...hits])];
+        const next = marqueePick(s.project, touched, g.base, e.altKey);
         if (next.join() !== s.selection.join()) s.select(next);
         return;
       }
@@ -738,7 +760,9 @@ export function Viewport() {
     switch (g.kind) {
       case 'move':
         engine.setInteracting(false);
-        if (!g.moved && !g.additive && s.selection.length > 1 && !e?.altKey) s.select([g.clickedId]);
+        // a click that never became a drag: narrow the pick one level (a click on a piece of the picked group picks the piece),
+        // or Shift takes a whole group out of it
+        if (!g.moved && g.up && e) s.select(g.up);
         return;
       case 'scale':
       case 'stretch':
@@ -841,12 +865,15 @@ export function Viewport() {
     if (s.ui.dialog || gesture.current || (e.target as Element).closest('.vp-ui')) return;
     const p = toCanvas(e);
     const hit = hitTestAll(s.project, p[0], p[1], { tolPx: 3 / s.ui.zoom, includeLocked: true });
-    if (hit && !s.selection.includes(hit)) s.select([hit]);
+    // a right-click picks the unit under the pointer like a click (a grouped piece picks its group); the menu then offers
+    // "Pick just this piece" and "Pick the whole group"
+    if (hit && !s.selection.includes(hit)) s.select(unitFor(s.project, hit, s.selection).down);
     if (!hit && s.selection.length) {
       // right-click inside the box of the current selection keeps it
+      const gi = groupIndex(s.project);
       const inSel = s.selection.some((id) => {
         const l = s.project.layers.find((x) => x.id === id);
-        const f = l && l.visible ? layerFrame(s.project, l) : null;
+        const f = l && gi.visible(l) ? layerFrame(s.project, l) : null;
         return !!f && pointInPoly(f.corners, p[0], p[1]);
       });
       if (!inSel) s.select([]);
@@ -922,6 +949,7 @@ export function Viewport() {
         showHandles={tool === 'select' && active !== 'move' && active !== 'marquee'}
         tick={tick}
         guides={guides}
+        showTag={tool === 'select' && !active}
       />
       {hud && (
         <div className="vp-hud" style={{ left: hud.x + 16, top: hud.y + 18 }}>

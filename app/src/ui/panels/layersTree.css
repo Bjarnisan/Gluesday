@@ -111,11 +111,14 @@
 .lp-tree .lp-row.drop-refused, .lp-tree .lp-row.drop-refused * { cursor: not-allowed; }
 /* the chip: what dropping here does, on a paper slip */
 .lp-chip {
-  position: absolute; right: 8px; top: 50%; z-index: 3; max-width: 70%; padding: 1px 7px; box-sizing: border-box;
+  /* stops left of the eye and lock (two 44 px buttons) so the chip never covers them; the name keeps the room to its left */
+  position: absolute; right: 96px; top: 50%; z-index: 3; max-width: calc(100% - 96px - 48px); padding: 1px 7px; box-sizing: border-box;
   font: 13px/18px var(--ui-font, sans-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   color: var(--ui-note-ink, #2b2119); background: var(--ui-note, #fff6a8); box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3);
   transform: translateY(-50%) rotate(-2deg); pointer-events: none;
 }
+/* the Card row has no eye or lock, so its chip keeps the right edge */
+.lp-chip.is-card { right: 8px; max-width: 70%; }
 /* the Card row: dropping a row here sends it behind everything */
 .lp-card-row { position: relative; min-height: 44px; box-sizing: border-box; }
 .lp-card-row.drop-card { outline: 2px dashed var(--ui-accent, #b3202a); outline-offset: -2px; opacity: 1; color: var(--ui-ink, #2b2119); }

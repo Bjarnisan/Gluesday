@@ -24,7 +24,7 @@ describe('GROUP_LEVELS (docs/LAYER_GROUPS.md section 10)', () => {
   });
 
   it('the tree\'s controls and the first-release verbs are basic; numeric position and the bulk commands are detail', () => {
-    const basic: GroupControlId[] = ['group.group', 'group.ungroup', 'group.name', 'group.caret', 'group.eye', 'group.lock', 'group.dragInto', 'group.dragOut', 'group.putIn', 'group.takeOut', 'group.keyPutIn', 'group.keyTakeOut', 'group.canvasBox', 'group.canvasTag', 'group.memberOutlines', 'group.delete', 'group.duplicate', 'group.copy', 'group.paste', 'group.turnLeft', 'group.turnRight', 'group.flip'];
+    const basic: GroupControlId[] = ['group.group', 'group.ungroup', 'group.name', 'group.caret', 'group.eye', 'group.lock', 'group.dragInto', 'group.dragOut', 'group.putIn', 'group.takeOut', 'group.keyPutIn', 'group.keyTakeOut', 'group.canvasBox', 'group.canvasTag', 'group.memberOutlines', 'group.selectMembers', 'group.pickJust', 'group.pickWhole', 'group.lockedStay', 'group.sideHandles', 'group.delete', 'group.duplicate', 'group.copy', 'group.paste', 'group.turnLeft', 'group.turnRight', 'group.flip'];
     const detail: GroupControlId[] = ['group.width', 'group.height', 'group.x', 'group.y', 'group.turnBy', 'group.raiseLower', 'group.showEvery', 'group.unlockEvery', 'group.pickInside', 'group.openAll', 'group.closeAll', 'group.levelPick'];
     for (const id of basic) expect(GROUP_LEVELS[id], id).toBe('basic');
     for (const id of detail) expect(GROUP_LEVELS[id], id).toBe('detail');

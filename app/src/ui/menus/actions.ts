@@ -5,6 +5,7 @@
  * and reports to the status bar.
  */
 import { useStore } from '../../state/store';
+import { groupIndex } from '../../model/groups';
 import { applyProjectStyle as sharedApplyProjectStyle } from '../../project/styleSwitch';
 import { useMenuUi } from './menuStore';
 import { getUiTheme } from '../theme/themes';
@@ -160,8 +161,11 @@ export function selectNone() {
   st().select([]);
 }
 
+/** Every piece that is on the card and can be picked: effectively visible and unlocked, through its groups (as Ctrl+A). */
 export function selectAll() {
-  st().select(st().project.layers.filter((l) => l.visible && !l.locked).map((l) => l.id));
+  const p = st().project;
+  const gi = groupIndex(p);
+  st().select(p.layers.filter((l) => gi.visible(l) && !gi.locked(l)).map((l) => l.id));
 }
 
 // ---------------------------------------------------------------------------

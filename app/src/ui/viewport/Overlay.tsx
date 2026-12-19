@@ -4,13 +4,15 @@
  * view and live tool previews.
  * Everything is drawn in screen px (viewport CSS px). OWNER: panels/viewport agent.
  */
-import { memo, type ReactNode } from 'react';
+import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { ID, Project, ShapeKind, Vec2 } from '../../model/types';
+import { groupIndex } from '../../model/groups';
 import { mat3Apply } from '../../render/glkit';
 import { cornersBox, layerFrame, layerOutlineLocal, ringsToPath, svgMatrix, type Frame, type LocalOutline } from './geometry';
 import { SHAPE_ICONS } from '../panels/shapeIcons';
 import type { SnapGuide } from './snap';
 import { edgeHandles } from './stretch';
+import { frameMemberIds, groupTag, handlesLocked, hoverIdsFor, memberOutlineIds, sideHandlesAllowed, singlePickedGroup } from './groupCanvas';
 
 export type Preview =
   | { kind: 'marquee'; a: Vec2; b: Vec2 }
@@ -36,13 +38,59 @@ export interface OverlayProps {
   tick: number;
   /** Snap guides (canvas px) shown while dragging (see viewport/snap.ts). */
   guides?: SnapGuide[] | null;
+  /** The paper tag of a picked group (it hides while a gesture runs). */
+  showTag?: boolean;
+}
+
+/**
+ * The paper tag of a picked group: a slip cut to its words (the slip is measured from the written text, so a narrow hand and a
+ * wide one both fit; until the font is measured a guess of 7 px a letter holds), with a hard paper shadow (no blur).
+ */
+function GroupTagSlip(props: { id: ID; text: string; x: number; y: number; /** the brass pin (screen px) the slip keeps clear of, null when none */ pin: Vec2 | null; /** where the slip sits under the box when the pin is in its way */ belowY: number }) {
+  const ref = useRef<SVGGElement>(null);
+  const guess = props.text.length * 7 + 14;
+  const fit = () => {
+    const g = ref.current;
+    const t = g?.querySelector('text');
+    if (!g || !t) return;
+    const w = Math.ceil(t.getComputedTextLength()) + 14;
+    if (w > 14) g.querySelectorAll('rect').forEach((r) => r.setAttribute('width', String(w)));
+    // the slip sits on the top-left corner; when its words would reach the pin (the pin and its 44 px hit box), it sits under the box
+    const width = w > 14 ? w : guess;
+    const px = props.pin ? Math.max(props.x, Math.min(props.pin[0], props.x + width)) : 0;
+    const py = props.pin ? Math.max(props.y - 17, Math.min(props.pin[1], props.y + 4)) : 0;
+    const hits = !!props.pin && Math.hypot(props.pin[0] - px, props.pin[1] - py) < 26;
+    g.setAttribute('transform', `translate(${props.x.toFixed(1)} ${(hits ? props.belowY : props.y).toFixed(1)})`);
+  };
+  useLayoutEffect(fit);
+  useLayoutEffect(() => {
+    // a font that arrives later changes the width of the words
+    void document.fonts?.ready.then(fit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.text]);
+  return (
+    <g ref={ref} className="vp-group-tag" transform={`translate(${props.x.toFixed(1)} ${props.y.toFixed(1)})`} data-group-tag={props.id}>
+      <rect className="vp-group-tag-shadow" x={2} y={-15} width={guess} height={21} rx={1} />
+      <rect className="vp-group-tag-paper" x={0} y={-17} width={guess} height={21} rx={1} />
+      <text className="vp-group-tag-text" x={7} y={-2}>
+        {props.text}
+      </text>
+    </g>
+  );
 }
 
 export const HANDLE_ROTATE_OFFSET = 30;
+/** Half of the 44 px hit box of a chip or the pin (a small box shrinks the corner and side ones: see the handles below). */
+const HIT_HALF = 22;
 
-/** Frame used for handles: the layer's oriented box for one layer, the union box for several. */
+/**
+ * Frame used for handles: the layer's oriented box for one layer, the union box for several. A picked group (or any pick of
+ * several) is ONE box round the pieces that move (`frameMemberIds`: the effectively visible, unlocked ones; a hidden piece
+ * rides along without being measured).
+ */
 export function selectionFrame(project: Project, selection: ID[]): Frame | null {
-  const layers = project.layers.filter((l) => selection.includes(l.id) && l.visible);
+  const members = new Set(frameMemberIds(project, selection));
+  const layers = project.layers.filter((l) => members.has(l.id));
   if (!layers.length) return null;
   if (layers.length === 1) return layerFrame(project, layers[0]);
   const pts: Vec2[] = [];
@@ -168,6 +216,8 @@ function OverlayImpl(props: OverlayProps) {
   const { project, selection, hoverId, zoom, panX, panY, preview } = props;
   const S = (p: Vec2): Vec2 => [p[0] * zoom + panX, p[1] * zoom + panY];
   const byId = new Map(project.layers.map((l) => [l.id, l]));
+  // what a piece is on the card goes through its groups: a piece in a hidden group is not drawn, one in a locked group is locked
+  const gi = groupIndex(project);
   // Outline paths are cached per build in layer-local coordinates; only the transform changes.
   const outlinePath = (o: LocalOutline, className: string, key?: string) => (
     <path key={key} className={className} d={o.d} transform={svgMatrix(o.m, zoom, panX, panY)} />
@@ -176,33 +226,36 @@ function OverlayImpl(props: OverlayProps) {
   const cutLines: ReactNode[] = [];
   if (props.showCutLines) {
     for (const l of project.layers) {
-      if (!l.visible) continue;
+      if (!gi.visible(l)) continue;
       const o = layerOutlineLocal(project, l);
       if (o) cutLines.push(outlinePath(o, `vp-cutline ${o.open ? 'is-open' : ''}`, l.id));
     }
   }
 
-  let hover: ReactNode = null;
-  if (hoverId && !selection.includes(hoverId)) {
-    const l = byId.get(hoverId);
-    const o = l ? layerOutlineLocal(project, l) : null;
-    if (o) hover = outlinePath(o, `vp-hover ${o.open ? 'is-open' : ''}`);
+  // hovering a grouped piece outlines its whole group, so the highlight shows what a click will pick
+  const hover: ReactNode[] = [];
+  for (const id of hoverIdsFor(project, hoverId, selection)) {
+    const l = byId.get(id);
+    const o = l && gi.visible(l) ? layerOutlineLocal(project, l) : null;
+    if (o) hover.push(outlinePath(o, `vp-hover ${o.open ? 'is-open' : ''}`, id));
   }
 
+  // a picked group draws each piece's outline faint and dashed (the one box and the tag say it is one thing)
+  const members = new Set(memberOutlineIds(project, selection));
   const sel: ReactNode[] = [];
   let snip: ReactNode = null;
   for (const id of selection) {
     const l = byId.get(id);
-    if (!l || !l.visible) continue;
+    if (!l || !gi.visible(l)) continue;
     const o = layerOutlineLocal(project, l);
     if (!o) continue;
     sel.push(
-      <g key={id} className={`vp-sel ${o.open ? 'is-open' : ''} ${l.locked ? 'is-locked' : ''}`}>
+      <g key={id} className={`vp-sel ${o.open ? 'is-open' : ''} ${gi.locked(l) ? 'is-locked' : ''} ${members.has(id) ? 'is-member' : ''}`}>
         {outlinePath(o, 'vp-sel-halo')}
         {outlinePath(o, 'vp-sel-line')}
       </g>,
     );
-    if (selection.length === 1 && !o.open) {
+    if (selection.length === 1 && !o.open && !members.has(id)) {
       const toScreen = (x: number, y: number): Vec2 => S(mat3Apply(o.m, x, y));
       const spot = scissorsSpot(o, toScreen);
       if (spot) snip = <Scissors at={[spot.at[0], spot.at[1] - 1]} angle={spot.angle} scale={0.85} />;
@@ -248,18 +301,32 @@ function OverlayImpl(props: OverlayProps) {
 
   let handles: ReactNode = null;
   const frame = props.showHandles ? selectionFrame(project, selection) : null;
-  const anyLocked = selection.some((id) => byId.get(id)?.locked);
+  // a group in the pick: the handles are locked only when nothing in it can move (locked pieces stay behind); else as ever
+  const locked = handlesLocked(project, selection);
+  const sideOk = sideHandlesAllowed(project, selection);
+  const tag = props.showTag === false ? null : groupTag(project, selection);
+  const oneGroup = singlePickedGroup(project, selection) !== null;
   if (frame) {
     const h = handlePositions(frame, S);
     const box = h.corners.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join(' L');
-    const locked = anyLocked;
+    // the paper tag sits on the box's top-left corner (in the view: never above the top or left of it)
+    const left = Math.min(...h.corners.map((c) => c[0]));
+    const top = Math.min(...h.corners.map((c) => c[1]));
+    // (14 px in from the corner, so the slip never lies over the corner chip or its hit box)
+    const tagX = Math.max(4, left + 14);
+    const tagY = Math.max(22, top - 6);
+    // hit boxes: 44 px where the box has room for them (a third of a side at most), else today's 22 px: a small piece must stay grabbable
+    const side = (i: number) => Math.hypot(h.corners[(i + 1) % 4][0] - h.corners[i][0], h.corners[(i + 1) % 4][1] - h.corners[i][1]);
+    const half = (len: number) => Math.max(11, Math.min(HIT_HALF, len / 6));
+    const cornerHalf = half(Math.min(side(0), side(1)));
     handles = (
       <g className={`vp-handles ${locked ? 'is-locked' : ''}`}>
         <path className="vp-frame" d={`M${box}Z`} />
+        {tag && <GroupTagSlip id={tag.group} text={tag.text} x={tagX} y={tagY} pin={!locked && frame.canRotate ? h.rot : null} belowY={Math.max(...h.corners.map((c) => c[1])) + 25} />}
         {!locked && frame.canRotate && (
           <g className="vp-rot" data-handle="rotate">
             <line className="vp-rot-thread" x1={h.top[0]} y1={h.top[1]} x2={h.rot[0]} y2={h.rot[1]} />
-            <circle className="vp-hit" cx={h.rot[0]} cy={h.rot[1]} r={13} data-handle="rotate" />
+            <circle className="vp-hit" cx={h.rot[0]} cy={h.rot[1]} r={HIT_HALF} data-handle="rotate" />
             <circle className="vp-rot-pin" cx={h.rot[0]} cy={h.rot[1]} r={6.5} data-handle="rotate" />
             <circle className="vp-rot-pin-hole" cx={h.rot[0]} cy={h.rot[1]} r={1.8} data-handle="rotate" />
           </g>
@@ -268,7 +335,7 @@ function OverlayImpl(props: OverlayProps) {
           frame.canScale &&
           h.corners.map((p, i) => (
             <g key={i} data-handle={`corner${i}`} className="vp-corner">
-              <rect className="vp-hit" x={p[0] - 11} y={p[1] - 11} width={22} height={22} data-handle={`corner${i}`} />
+              <rect className="vp-hit" x={p[0] - cornerHalf} y={p[1] - cornerHalf} width={cornerHalf * 2} height={cornerHalf * 2} data-handle={`corner${i}`} />
               <rect
                 className="vp-corner-chip"
                 x={p[0] - 5.5}
@@ -283,10 +350,11 @@ function OverlayImpl(props: OverlayProps) {
         {/* width / height: a paper chip on the middle of each side long enough to hold it (level: basic) */}
         {!locked &&
           frame.canScale &&
+          sideOk &&
           edgeHandles(h.corners).map((e) => (
             <g key={`edge${e.edge}`} data-handle={`edge${e.edge}`} className="vp-edge" style={{ cursor: e.cursor }}>
               <g transform={`translate(${e.at[0].toFixed(1)} ${e.at[1].toFixed(1)}) rotate(${e.angle.toFixed(1)})`} data-handle={`edge${e.edge}`}>
-                <rect className="vp-hit" x={-11} y={-11} width={22} height={22} data-handle={`edge${e.edge}`} />
+                <rect className="vp-hit" x={-half(e.len)} y={-HIT_HALF} width={half(e.len) * 2} height={HIT_HALF * 2} data-handle={`edge${e.edge}`} />
                 <rect
                   className="vp-edge-chip"
                   x={-7}
@@ -299,7 +367,7 @@ function OverlayImpl(props: OverlayProps) {
               </g>
             </g>
           ))}
-        {locked && (
+        {locked && !oneGroup && (
           <text className="vp-locked-note" x={h.top[0]} y={h.top[1] - 8} textAnchor="middle">
             locked
           </text>

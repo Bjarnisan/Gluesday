@@ -8,6 +8,7 @@ import { tapeLocalBox } from '../../engine/layerGeometry';
 import { isPieceLayer } from '../../build/builder';
 import { mat3Apply, mat3Invert, type Mat3 } from '../../render/glkit';
 import type { BuiltLayer } from '../../build/types';
+import { groupIndex } from '../../model/groups';
 import type { GlueLayer, GlueStroke, ID, Layer, Project, TapeLayer, Vec2 } from '../../model/types';
 import { pxPerMm } from '../../model/units';
 
@@ -191,9 +192,11 @@ export function hitGlue(p: Project, l: GlueLayer, x: number, y: number, tolPx = 
 export function hitTestAll(p: Project, x: number, y: number, opts: { includeLocked?: boolean; tolPx?: number } = {}): ID | null {
   const hit = engine.hitTest(x, y, { includeLocked: opts.includeLocked });
   const hitIdx = hit ? p.layers.findIndex((l) => l.id === hit) : -1;
+  // (a glue smear in a hidden group is not there, one in a locked group is locked: the engine's hit test reads the same index)
+  const gi = groupIndex(p);
   for (let i = p.layers.length - 1; i > hitIdx; i--) {
     const l = p.layers[i];
-    if (l.kind !== 'glue' || !l.visible || (l.locked && !opts.includeLocked)) continue;
+    if (l.kind !== 'glue' || !gi.visible(l) || (gi.locked(l) && !opts.includeLocked)) continue;
     if (hitGlue(p, l, x, y, opts.tolPx ?? 0)) return l.id;
   }
   return hit;

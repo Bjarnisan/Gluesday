@@ -23,6 +23,15 @@
 .vp-hover { fill: none; stroke: var(--ui-accent, #b3202a); stroke-width: 2.2; stroke-opacity: 0.75; stroke-linejoin: round; }
 .vp-cutline { fill: none; stroke: #e0312b; stroke-width: 1.1; stroke-dasharray: 3 3; stroke-opacity: 0.9; }
 .vp-cutline.is-open, .vp-sel.is-open .vp-sel-line { stroke-dasharray: 1 5; stroke-width: 2.2; }
+/* a picked group: each piece's own outline is faint and dashed (45 %), the one box and the tag say it is one thing */
+.vp-sel.is-member .vp-sel-line { stroke-dasharray: 4 5; stroke-width: 1.3; opacity: 0.45; }
+.vp-sel.is-member .vp-sel-halo { opacity: 0.3; }
+.vp-sel.is-member.is-locked .vp-sel-line { stroke-dasharray: 2 5; }
+/* the group's paper tag on the corner of its box (13 px; theme note colours; a hard shadow, no blur) */
+.vp-group-tag { pointer-events: none; }
+.vp-group-tag-paper { fill: var(--ui-note, #fff6a8); stroke: rgba(0, 0, 0, 0.25); stroke-width: 0.8; }
+.vp-group-tag-shadow { fill: rgba(0, 0, 0, 0.28); }
+.vp-group-tag-text { font: 13px/1 var(--ui-font, sans-serif); fill: var(--ui-note-ink, #2b2119); }
 /* outlines are drawn in layer coordinates with an SVG transform: keep strokes in screen px */
 .vp-sel-halo, .vp-sel-line, .vp-hover, .vp-cutline { vector-effect: non-scaling-stroke; }
 /* snap guides: pencil lines ruled across the card (red = the card's own lines, blue = lined up with a piece) */

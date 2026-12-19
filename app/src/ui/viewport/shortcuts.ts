@@ -19,7 +19,8 @@ import { LEVEL_KEY } from '../level/wording';
 const TOOL_KEYS: Record<string, ToolId> = { v: 'select', h: 'pan', t: 'text', s: 'shape', l: 'lasso', p: 'tape', g: 'glue' };
 
 export const TOOL_HINTS: Record<ToolId, string> = {
-  select: 'Select: drag to move (snaps to the card edges, centre and other pieces — hold Alt to move freely), corner chips scale, the brass pin rotates (Shift = 15° steps). Alt-drag copies.',
+  // (section 8 of docs/LAYER_GROUPS.md, with Alt where the first text said Ctrl: amendment G6)
+  select: 'Select: click a piece to pick it — a grouped piece picks its whole group (click again for one level down, Alt+click picks just the piece). Drag to move (snaps to the card edges, centre and other pieces — hold Alt to move freely), corner chips scale, the brass pin rotates (Shift = 15° steps). Alt-drag copies.',
   pan: 'Pan: drag to slide the card around. Wheel zooms. (Hold Space for this anywhere.)',
   text: 'Letters: click on the card to place cut-out lettering, then type in the panel on the right.',
   shape: 'Shape: drag to cut a paper shape (Shift keeps it square). Pick the shape in the flyout.',

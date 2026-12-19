@@ -13,6 +13,7 @@ import { STYLES } from '../../model/styles';
 import { UI_THEMES } from '../theme/themes';
 import { useUiTheme } from '../theme/useUiTheme';
 import { NotepadMenu, type MenuItem } from './NotepadMenu';
+import { groupEditItems, groupMenuState } from './groupMenu';
 import { useMenuUi } from './menuStore';
 import * as A from './actions';
 import { AiStatusDialog } from '../dialogs/AiStatusDialog';
@@ -30,13 +31,17 @@ const MENUS = [
   { id: 'help', label: 'Help', code: 'KeyH' },
 ] as const;
 
-function useMenuItems(id: string): MenuItem[] {
+function useMenuItems(id: string, open: boolean): MenuItem[] {
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const undoLabel = useStore((s) => s.past[s.past.length - 1]?.label);
   const redoLabel = useStore((s) => s.future[0]?.label);
   const selCount = useStore((s) => s.selection.length);
   const layerCount = useStore((s) => s.project.layers.length);
+  // the group items of the Edit menu read the card and the pick, and only while that menu is open (a drag never rebuilds them)
+  const watching = id === 'edit' && open;
+  const card = useStore((s) => (watching ? s.project : null));
+  const picked = useStore((s) => (watching ? s.selection : null));
   const styleId = useStore((s) => s.project.styleId);
   const themeId = useStore((s) => s.ui.theme);
   const cutLines = useStore((s) => s.ui.showCutLines);
@@ -57,18 +62,25 @@ function useMenuItems(id: string): MenuItem[] {
         { id: 'import', label: 'Import photos…', icon: 'image', accel: 'Ctrl+I', action: () => void A.importPhotos() },
         { id: 'export', label: 'Export image…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage },
       ];
-    case 'edit':
+    case 'edit': {
+      // (the labels are shown as the steps wrote them: "Undo Group 2 pieces", "Undo Hide group “Sleigh”": no lower-casing, which
+      // would turn a quoted group name into something the person never typed)
+      const g = card && picked ? groupMenuState(card, picked) : null;
       return [
-        { id: 'undo', label: canUndo && undoLabel ? `Undo ${undoLabel.toLowerCase()}` : 'Undo', icon: 'undo', accel: 'Ctrl+Z', action: A.undo, disabled: !canUndo },
-        { id: 'redo', label: canRedo && redoLabel ? `Redo ${redoLabel.toLowerCase()}` : 'Redo', icon: 'redo', accel: 'Ctrl+Y', action: A.redo, disabled: !canRedo },
+        { id: 'undo', label: canUndo && undoLabel ? `Undo ${undoLabel}` : 'Undo', icon: 'undo', accel: 'Ctrl+Z', action: A.undo, disabled: !canUndo },
+        { id: 'redo', label: canRedo && redoLabel ? `Redo ${redoLabel}` : 'Redo', icon: 'redo', accel: 'Ctrl+Y', action: A.redo, disabled: !canRedo },
         { id: 'sep1', label: '', separator: true },
         // (these keys are handled by the viewport shortcuts; the menu only labels them)
         { id: 'dup', label: 'Duplicate', icon: 'duplicate', accel: 'Ctrl+D', action: A.duplicateSelection, disabled: selCount === 0 },
         { id: 'del', label: 'Delete', icon: 'trash', accel: 'Del', action: A.deleteSelection, disabled: selCount === 0 },
         { id: 'sep2', label: '', separator: true },
+        // groups: Group and Ungroup always (greyed, with the reason), then what the pick can do with its group
+        ...groupEditItems(g),
+        { id: 'sep3', label: '', separator: true },
         { id: 'all', label: 'Select all', icon: 'select', accel: 'Ctrl+A', action: A.selectAll, disabled: layerCount === 0 },
         { id: 'none', label: 'Select none', icon: 'close', accel: 'Esc', action: A.selectNone, disabled: selCount === 0 },
       ];
+    }
     case 'style':
       return [
         { id: 'h', label: 'Card style — switch any time', heading: true },
@@ -133,7 +145,7 @@ function useMenuItems(id: string): MenuItem[] {
 }
 
 function TopMenu(props: { id: string; label: string; open: boolean; onOpen: (id: string | null, kb?: boolean) => void; kb: boolean; onSideways: (d: -1 | 1) => void }) {
-  const items = useMenuItems(props.id);
+  const items = useMenuItems(props.id, props.open);
   return (
     <div className={`pk-topmenu ${props.open ? 'is-open' : ''}`}>
       <button
