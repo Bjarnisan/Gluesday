@@ -290,6 +290,9 @@ html[data-theme='midnight'] .pk-unsaved {
   cursor: pointer;
   outline: none;
 }
+.pk-menu-item.is-tall {
+  min-height: 44px;
+}
 .pk-menu-item.has-desc {
   padding-top: 5px;
   padding-bottom: 6px;

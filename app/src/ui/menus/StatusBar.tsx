@@ -16,6 +16,7 @@ import { useUiTheme } from '../theme/useUiTheme';
 import { AI_PART_NAMES } from '../dialogs/AiStatusDialog';
 import { aiSummary, listModels, useMenuUi } from './menuStore';
 import * as A from './actions';
+import { pickSummary } from './groupMenu';
 import './menus.css';
 
 export function StatusBar() {
@@ -24,7 +25,9 @@ export function StatusBar() {
   const busy = useStore((s) => s.ui.busy);
   const styleId = useStore((s) => s.project.styleId);
   const layers = useStore((s) => s.project.layers.length);
-  const sel = useStore((s) => s.selection.length);
+  // what is picked, counted as a person sees it: a whole group is one thing (`Snowman (group of 4) picked`), not four
+  const sel = useStore((s) => pickSummary(s.project, s.selection).units);
+  const selText = useStore((s) => pickSummary(s.project, s.selection).text);
   const aiStatus = useAiStatus();
   // undefined = not known yet, null = offline (the shapes aiSummary / the tooltip expect)
   const health = aiStatus.state === 'online' ? aiStatus.health : aiStatus.state === 'offline' ? null : undefined;
@@ -55,11 +58,13 @@ export function StatusBar() {
         ) : (
           <>
             <Icon name="pin" className="pk-status-pin" />
-            <span className="pk-status-text">{status}</span>
+            <span className="pk-status-text" title={status}>
+              {status}
+            </span>
           </>
         )}
       </div>
-      <span className="pk-status-count" title={`${layers} piece${layers === 1 ? '' : 's'} on the card${sel ? `, ${sel} selected` : ''}`}>
+      <span className="pk-status-count" title={`${layers} piece${layers === 1 ? '' : 's'} on the card${sel ? `, ${selText}` : ''}`}>
         <Icon name="layers" /> {layers}
         {sel ? <span className="pk-status-sel"> · {sel} sel.</span> : null}
       </span>

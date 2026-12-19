@@ -6,6 +6,7 @@ import type { Draft } from 'immer';
 import { useStore } from '../../state/store';
 import { deletePicked, duplicatePicked, lockedStayedMessage, moveRelative, restackWithinParent } from '../../state/groupOps';
 import { groupIndex } from '../../model/groups';
+import { transformPlan } from '../viewport/groupCanvas';
 import type { CutParams, GlueParams, ID, Layer, LookOverrides, PaperParams, PieceLook, Project } from '../../model/types';
 import { newId, randomSeed } from '../../util/random';
 import { mmToPx } from '../../model/units';
@@ -41,7 +42,7 @@ export function cloneLayer(p: Project, l: Layer, offsetMm = 4): Layer {
   // (for glue layers the transform is an origin offset, so this moves the strokes too)
   const d = mmToPx(offsetMm, p.canvas.dpi);
   c.transform = { ...c.transform, x: c.transform.x + d, y: c.transform.y + d };
-  c.locked = false;
+  c.locked = false; // own flag: a copy starts unlocked
   return c;
 }
 
@@ -148,7 +149,11 @@ export function nudgeSelection(dx: number, dy: number): void {
     return l !== undefined && gi.locked(l);
   });
   const ids = selection.filter((id) => !stayed.includes(id));
-  if (!gi.empty && stayed.length) st().setUi({ status: lockedStayedMessage(stayed.length) });
+  if (!gi.empty && stayed.length) {
+    // the same words as a drag: a locked group does not move at all (“Snowman” is locked — unlock it to move it), else how many stayed
+    const plan = transformPlan(project, selection);
+    st().setUi({ status: plan.refusal ?? plan.message ?? lockedStayedMessage(stayed.length) });
+  }
   if (!ids.length) return;
   const now = performance.now();
   if (now - lastNudgeT > 1000) nudgeSeq++;

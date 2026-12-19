@@ -778,7 +778,8 @@ describe('layerOps entry points', () => {
     const x0 = st().project.layers[1].transform.x;
     nudgeSelection(5, 0);
     expect(st().project.layers[1].transform.x).toBe(x0);
-    expect(status()).toBe('2 locked pieces stayed');
+    // a locked group does not move at all: the same line as a drag, flip and turn (amendment G3)
+    expect(status()).toBe('“G” is locked — unlock it to move it');
     st().select(['a', 'b']);
     nudgeSelection(5, 0);
     expect(st().project.layers[0].transform.x).toBe(x0 + 5);

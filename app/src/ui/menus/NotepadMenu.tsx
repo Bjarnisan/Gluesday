@@ -27,6 +27,8 @@ export interface MenuItem {
   heading?: boolean;
   /** One-line item: the description becomes its tooltip (and it sits in a column of wide menus). */
   compact?: boolean;
+  /** A 44 px high row (the group commands: the smallest touch target the app promises). */
+  tall?: boolean;
 }
 
 /** The focus before the first of a run of top-level menus opened (switching File → Edit keeps it). */
@@ -190,7 +192,7 @@ export function NotepadMenu(props: {
               aria-haspopup={hasSub ? 'menu' : undefined}
               aria-expanded={hasSub ? sub === it.id : undefined}
               data-sub={hasSub ? it.id : undefined}
-              className={`pk-menu-item ${it.description && !compact ? 'has-desc' : ''} ${sub === it.id ? 'is-open' : ''}`}
+              className={`pk-menu-item ${it.description && !compact ? 'has-desc' : ''} ${it.tall ? 'is-tall' : ''} ${sub === it.id ? 'is-open' : ''}`}
               disabled={it.disabled}
               title={it.hint ?? (compact || props.wide ? it.description : undefined)}
               onClick={(e) => {

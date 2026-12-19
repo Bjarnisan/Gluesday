@@ -31,6 +31,9 @@ const KEYS: [string, string][] = [
   ['Ctrl++ / Ctrl+−', 'Zoom in / out'],
   ['Press Alt during a drag', 'No snapping to the card edges, centre or other pieces'],
   ['Hold Alt, then drag', 'Drag a copy of the piece'],
+  ['Ctrl+G / Ctrl+Shift+G', 'Group the picked pieces / ungroup them'],
+  ['Click again / Alt+click', 'Pick one piece inside a group'],
+  ['Alt+Shift+→ / Alt+Shift+←', 'Put the picked pieces in a group / take them out'],
   ['Alt / F10', 'Open the menus with the keyboard'],
 ];
 

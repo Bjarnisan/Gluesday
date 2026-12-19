@@ -37,6 +37,13 @@ export const GROUP_LEVELS = {
   'group.canvasBox': 'basic',
   'group.canvasTag': 'basic',
   'group.memberOutlines': 'basic',
+  // lane G3: Select group members (Edit menu), Pick just this piece / Pick the whole group (right-click), the status line that says
+  // how many locked pieces stayed behind, and the side handles of a picked group (drawn when every piece is turned a quarter)
+  'group.selectMembers': 'basic',
+  'group.pickJust': 'basic',
+  'group.pickWhole': 'basic',
+  'group.lockedStay': 'basic',
+  'group.sideHandles': 'basic',
   // delete, duplicate, copy, paste of groups
   'group.delete': 'basic',
   'group.duplicate': 'basic',

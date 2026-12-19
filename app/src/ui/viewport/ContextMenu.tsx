@@ -15,9 +15,10 @@ import { useStore } from '../../state/store';
 import type { ID, Layer, Project, ShapeKind, Vec2 } from '../../model/types';
 import { isPieceLayer } from '../../build/builder';
 import { createShapeLayer } from '../../model/factory';
-import { deepMembers, groupIndex, selectionUnits, ungroupTargets, type GroupIndex } from '../../model/groups';
-import { flipPicked, groupSelection, labelName, setUnitsLocked, setUnitsVisible, takeOutOfGroup, ungroupSelection } from '../../state/groupOps';
+import { deepMembers, groupIndex, selectionUnits, type GroupIndex } from '../../model/groups';
+import { flipPicked, labelName, setUnitsLocked, setUnitsVisible } from '../../state/groupOps';
 import { NotepadMenu, type MenuItem } from '../menus/NotepadMenu';
+import { GROUP_WORDS, groupMenuItems, groupMenuState } from '../menus/groupMenu';
 import { openCuttingMat } from '../ai/actions';
 import { addLettering, deleteSelection, duplicateSelection, editLayers, KIND_LABEL, nextPaperColor, recutLayers, restackSelection } from '../panels/layerOps';
 import { pickedBoxCentre } from '../panels/groupBox';
@@ -46,14 +47,14 @@ const CARD_MENU_NAME = 'Card menu';
 
 /** The words the groups add to the menus (docs/LAYER_GROUPS.md section 8, exact). */
 export const GROUP_MENU = {
-  group: 'Group',
-  groupHint: 'Keep the picked pieces together so they move as one',
-  ungroup: 'Ungroup',
-  ungroupHint: 'Let the pieces in this group go their own ways again',
+  group: GROUP_WORDS.group,
+  groupHint: GROUP_WORDS.groupHint,
+  ungroup: GROUP_WORDS.ungroup,
+  ungroupHint: GROUP_WORDS.ungroupHint,
   pickJust: 'Pick just this piece',
   pickWhole: 'Pick the whole group',
   flipGroup: 'Flip group',
-  takeOut: (name: string): string => `Take out of “${labelName(name)}”`,
+  takeOut: GROUP_WORDS.takeOut,
   unlock: (name: string): string => `Unlock “${labelName(name)}”`,
   show: (name: string): string => `Show “${labelName(name)}”`,
 } as const;
@@ -62,7 +63,7 @@ export const GROUP_MENU = {
 function blockingGroups(gi: GroupIndex, id: ID, flag: 'locked' | 'visible'): ID[] {
   return gi.ancestors(id).filter((a) => {
     const g = gi.group(a);
-    return !!g && (flag === 'locked' ? g.locked : !g.visible);
+    return !!g && (flag === 'locked' ? g.locked : !g.visible); // own flag: of the group
   });
 }
 
@@ -82,7 +83,7 @@ const ownFlag = (l: Layer, flag: 'locked' | 'visible'): boolean => l[flag];
 function flagPlan(units: readonly ID[], gi: GroupIndex, layerOf: (id: ID) => Layer | undefined, flag: 'locked' | 'visible') {
   const own = (u: ID): boolean => {
     const g = gi.group(u);
-    if (g) return flag === 'locked' ? g.locked : !g.visible;
+    if (g) return flag === 'locked' ? g.locked : !g.visible; // own flag: of the group
     const l = layerOf(u);
     return !!l && (flag === 'locked' ? ownFlag(l, 'locked') : !ownFlag(l, 'visible'));
   };
@@ -164,25 +165,15 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
   );
 
   // --- groups: Group / Ungroup, take out, the two picks (nothing here on a flat card with one piece picked) ---------------
-  const groupItems: MenuItem[] = [];
-  if (units.length >= 2) {
-    groupItems.push({ id: 'group', label: GROUP_MENU.group, accel: 'Ctrl+G', hint: GROUP_MENU.groupHint, action: () => void groupSelection() });
-  }
-  if (ungroupTargets(project, ids).length) {
-    groupItems.push({ id: 'ungroup', label: GROUP_MENU.ungroup, accel: 'Ctrl+Shift+G', hint: GROUP_MENU.ungroupHint, action: () => void ungroupSelection() });
-  }
-  // the units that sit in a group: "Take out" leaves the one the topmost of them is in (what Alt+Shift+Left does)
-  const inGroup = units.filter((u) => gi.parentOf(u) !== undefined);
-  if (inGroup.length) {
-    const holder = gi.group(gi.parentOf(inGroup[inGroup.length - 1])!);
-    if (holder) groupItems.push({ id: 'take-out', label: GROUP_MENU.takeOut(holder.name), action: () => void takeOutOfGroup() });
-  }
+  // Group, Ungroup (with their icons), `Put in a group` (a submenu of the groups, nearest first) and `Take out of “Snowman”` come from
+  // the one builder the Edit menu uses too (ui/menus/groupMenu.ts); the two picks below are the card's own
+  const groupItems: MenuItem[] = groupMenuItems(groupMenuState(project, ids));
   if (groupPicked && hit !== null && picked.has(hit)) {
-    groupItems.push({ id: 'pick-piece', label: GROUP_MENU.pickJust, action: () => st().select([hit]) });
+    groupItems.push({ id: 'pick-piece', tall: true, label: GROUP_MENU.pickJust, action: () => st().select([hit]) });
   }
   const partial = unique(units.filter((u) => gi.group(u) === undefined).flatMap((u) => (gi.parentOf(u) !== undefined ? [gi.parentOf(u)!] : [])));
   if (partial.length === 1) {
-    groupItems.push({ id: 'pick-group', label: GROUP_MENU.pickWhole, action: () => st().select(deepMembers(st().project, partial[0])) });
+    groupItems.push({ id: 'pick-group', tall: true, label: GROUP_MENU.pickWhole, action: () => st().select(deepMembers(st().project, partial[0])) });
   }
   if (groupItems.length) items.push(...groupItems, { id: 'sg', label: '', separator: true });
 
@@ -191,6 +182,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
     // a picked group flips about the middle of its box, as one; Straighten is not offered (amendment G5)
     items.push({
       id: 'flip',
+      tall: units.length === 1,
       label: units.length === 1 ? GROUP_MENU.flipGroup : 'Flip (mirror)',
       disabled: !unlocked.length,
       action: () => void flipPicked(pickedBoxCentre(st().project, st().selection)?.[0] ?? null),
@@ -288,7 +280,7 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
   // own eyes and the eyes of the groups that hide them (a group's eye never touches what was hidden by hand)
   const hidden = project.layers.filter((l) => !gi.visible(l));
   if (hidden.length) {
-    const groupEyes = (project.groups?.list ?? []).filter((g) => !g.visible).map((g) => g.id);
+    const groupEyes = (project.groups?.list ?? []).filter((g) => !g.visible).map((g) => g.id); // own flag: of the group
     const pieceEyes = project.layers.filter((l) => !ownFlag(l, 'visible')).map((l) => l.id);
     items.push({
       id: 'unhide',
