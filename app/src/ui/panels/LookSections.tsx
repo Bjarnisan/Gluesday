@@ -4,15 +4,20 @@
  * on every selected piece. OWNER: panels/viewport agent.
  */
 import { useRef } from 'react';
-import type { CutParams, CutToolId, GlueParams, GlueTypeId, Layer, PaperParams, PaperTypeId, PrintModeId, Project } from '../../model/types';
+import type { CutParams, CutToolId, GlueParams, GlueTypeId, ID, Layer, PaperParams, PaperTypeId, PrintModeId, Project } from '../../model/types';
 import { isOverridden } from '../../model/look';
+import { PIECE_DEFAULT_LOOK, type PieceDefaultField } from '../../model/pieceDefaults';
+import { followState, setFollow, type FollowState } from '../../state/pieceDefaults';
+import { useStore } from '../../state/store';
 import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
 import { PAPER_TYPES, getPaperType } from '../../model/papers';
 import { GLUE_TYPES, getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
-import { formatSkill, SKILL_LADDER } from '../../model/skill';
+import { formatSkill, skillName, SKILL_LADDER } from '../../model/skill';
 import { Button, ChoiceChips, ColorSwatch, Select, Slider, type IconName } from '../kit';
 import { ovrLabel, Section, Stops } from './controls';
+import { customNowStatus, defaultValueName, followAgainStatus, isNoopPick, type FollowChoice } from './defaultsText';
+import { FollowRow } from './FollowRow';
 import { effectiveLook, recutLayers, resetLook, setLook } from './layerOps';
 import { glueSwatch, paperSwatch } from './swatches';
 import { DOT_PITCH_MAX_MM, DOT_PITCH_MIN_MM, DOT_STEP_MM, dotLpiForPitch, dotPitchText, dotSliderValue, pct, pctText } from './format';
@@ -127,6 +132,38 @@ export function mixedFields(project: Project, layers: Layer[], section: 'cut' | 
   return (f) => looks.some((x) => JSON.stringify(x[f]) !== JSON.stringify(looks[0][f]));
 }
 
+/** Opens the Style tab (the link of "Using the default: ... (Style tab)"). */
+const openStyleTab = () => {
+  useStore.getState().setUi({ rightTab: 'style' });
+  // the "Every piece" section sits below the project style cards, out of sight in a window of this height: bring it up once the tab has drawn
+  let frames = 0;
+  const reveal = () => {
+    const el = document.querySelector<HTMLElement>('.sp-every');
+    if (el) el.scrollIntoView({ block: 'start' });
+    else if (++frames < 30) requestAnimationFrame(reveal);
+  };
+  requestAnimationFrame(reveal);
+};
+
+/**
+ * The Follow default / Custom chips of Skill and "Stuck down with": Follow deletes the piece's own value, Custom keeps the
+ * value it shows as its own (state/pieceDefaults setFollow, one undo step each). The status line names the value the piece
+ * has now. Choosing the chip that is already picked does nothing.
+ */
+export function chooseFollow(ids: ID[], field: PieceDefaultField, current: FollowState, choice: FollowChoice): void {
+  if (choice === current) return;
+  const follow = choice === 'follow';
+  if (field === 'skill') setFollow(ids, 'cut', 'skill', follow);
+  else setFollow(ids, 'glue', 'type', follow);
+  const { project, setUi } = useStore.getState();
+  const layer = project.layers.find((l) => l.id === ids[0]);
+  if (!layer) return;
+  const where = PIECE_DEFAULT_LOOK[field];
+  const value = (effectiveLook(project, layer)[where.section] as unknown as Record<string, number | GlueTypeId>)[where.key];
+  const name = defaultValueName(field, value);
+  setUi({ status: follow ? followAgainStatus(field, name) : customNowStatus(field, name) });
+}
+
 function useSection<S extends 'cut' | 'paper' | 'glue'>(props: Props, section: S) {
   const ids = props.layers.map((l) => l.id);
   const ovr = (f: string) => props.layers.some((l) => isOverridden(l, section, f));
@@ -146,6 +183,7 @@ export function CutSection(props: Props) {
   const reset = (f: keyof CutParams) => () => setLook(ids, 'cut', { [f]: undefined } as Partial<CutParams>);
   const L = (text: string, f: keyof CutParams) => ovrLabel(text, ovr(f), reset(f));
   const tool = getCutTool(look.tool);
+  const skillState = followState(project, layers, 'cut', 'skill');
   const holes = look.fillHoles === 'auto' ? 'auto' : look.fillHoles ? 'fill' : 'cut';
   const holeHints = holeChipHints(look.tool);
   // the margin is photo paper left around the subject: letters and paper shapes have none
@@ -193,19 +231,30 @@ export function CutSection(props: Props) {
         />
       </div>
       <p className="pp-desc">{mixed('tool') ? 'The selected pieces are cut with different tools: pick one for all of them.' : tool.description}</p>
-      <Slider
-        label={L('Skill', 'skill')}
-        fx="skill"
-        value={look.skill}
-        min={0}
-        max={1}
-        step={0.01}
-        ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]}
-        {...fmt('skill', formatSkill, formatSkill)}
-        hint="Who cut it: Daycare = wobbly, chunky, notched, uneven margins; God-like = no mistakes at all, slightly better than the tool physically allows"
-        onChange={(v) => set({ skill: v }, 'skill')}
+      {/* Skill follows the card-wide default (Style tab) or is the piece's own: the chips replace the round reset mark here */}
+      <FollowRow
+        field="skill"
+        state={skillState}
+        valueName={mixed('skill') ? null : skillName(look.skill)}
+        onChoose={(c) => chooseFollow(ids, 'skill', skillState, c)}
+        onOpenStyleTab={openStyleTab}
       />
-      <Stops stops={SKILL_STOPS} value={look.skill} onPick={(v) => set({ skill: v })} />
+      {/* (always the same element: a touch that makes the piece custom must not remount the slider under the pointer) */}
+      <div className={skillState === 'follow' ? 'pp-follow-on' : undefined}>
+        <Slider
+          label="Skill"
+          fx="skill"
+          value={look.skill}
+          min={0}
+          max={1}
+          step={0.01}
+          ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]}
+          {...fmt('skill', formatSkill, formatSkill)}
+          hint="Who cut it: Daycare = wobbly, chunky, notched, uneven margins; God-like = no mistakes at all, slightly better than the tool physically allows"
+          onChange={(v) => set({ skill: v }, 'skill')}
+        />
+        <Stops stops={SKILL_STOPS} value={look.skill} onPick={(v) => (isNoopPick(skillState, mixed('skill'), Math.abs(v - look.skill) < 1e-9) ? undefined : set({ skill: v }))} />
+      </div>
       {/* every slider reads like its title: more to the right (Roughness: Clean to Ragged) */}
       <Slider
         label={L('Roughness', 'roughness')}
@@ -322,20 +371,33 @@ export function GlueSection(props: Props) {
   const reset = (f: keyof GlueParams) => () => setLook(ids, 'glue', { [f]: undefined } as Partial<GlueParams>);
   const L = (text: string, f: keyof GlueParams) => ovrLabel(text, ovr(f), reset(f));
   const loose = look.type === 'none';
+  const glueState = followState(project, layers, 'glue', 'type');
   // on flat styles the glue barely shows: the section starts folded (a caret the user
   // clicked is remembered and wins)
   const flat = getStyle(project.styleId).depthScale < 0.5;
   // order: "Stuck down with" first (it switches the sliders below on and off), then measured impact (plan 1.4)
   return (
     <Section title="Glue" id="glue" collapsible defaultCollapsed={flat} onReset={() => resetLook(ids, 'glue')} canReset={any} className="pp-glue">
-      <div className="pp-sub">{L('Stuck down with', 'type')}</div>
-      <ChoiceChips<GlueTypeId>
-        value={mixed('type') ? ('' as GlueTypeId) : look.type}
-        columns={3}
-        options={GLUE_TYPES.map((g) => ({ value: g.id, label: GLUE_SHORT[g.id], swatch: glueSwatch(g.id), hint: `${g.name}: ${g.description}` }))}
-        onChange={(v) => set({ type: v })}
+      {/* the label has no round reset mark: the Follow default / Custom chips below say whether it is the piece's own */}
+      <div className="pp-sub">Stuck down with</div>
+      <FollowRow
+        field="glueType"
+        state={glueState}
+        valueName={mixed('type') ? null : defaultValueName('glueType', look.type)}
+        onChoose={(c) => chooseFollow(ids, 'glueType', glueState, c)}
+        onOpenStyleTab={openStyleTab}
       />
-      <p className="pp-desc">{mixed('type') ? 'The selected pieces are stuck down with different glues: pick one for all of them.' : getGlueType(look.type).description}</p>
+      <div className={glueState === 'follow' ? 'pp-follow-on' : undefined}>
+        <ChoiceChips<GlueTypeId>
+          value={mixed('type') ? ('' as GlueTypeId) : look.type}
+          columns={3}
+          ariaLabel="Stuck down with"
+          options={GLUE_TYPES.map((g) => ({ value: g.id, label: GLUE_SHORT[g.id], swatch: glueSwatch(g.id), hint: `${g.name}: ${g.description}` }))}
+          // (the glue the piece already follows is not a choice: it would make a custom value that looks the same)
+          onChange={(v) => (isNoopPick(glueState, mixed('type'), v === look.type) ? undefined : set({ type: v }))}
+        />
+        <p className="pp-desc">{mixed('type') ? 'The selected pieces are stuck down with different glues: pick one for all of them.' : getGlueType(look.type).description}</p>
+      </div>
       {!loose && (
         <Slider
           label={L('Mess', 'mess')}

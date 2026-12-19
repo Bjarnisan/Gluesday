@@ -11,7 +11,10 @@
  *      project.assets, with a status line that names the picture;
  *   2. ONE undo takes the picture off the card (and, when the import was grouped, out of the library);
  *   3. a text file is refused: the status line says it is not a picture and the card is unchanged;
- *   4. cancelling the picker changes nothing.
+ *   4. cancelling the picker changes nothing;
+ *   5. after redo the row shows a 56 px thumbnail, the name, Choose again and Remove (44 px high); Choose again swaps the
+ *      picture; Remove takes it off in one undo step (undo brings it back); the saved project holds the picture and a
+ *      reopened project shows it again.
  * Prints PASS or FAIL per check; the exit code is 1 on any FAIL. The Vite HMR socket is cut, AI calls answer 503 and
  * project writes to /api/projects are refused. The test files are written to the output folder (default: the system
  * temp folder).
@@ -21,6 +24,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { deflateSync } from 'node:zlib';
+import { strFromU8, unzipSync } from 'fflate';
 
 const args = process.argv.slice(2);
 const flag = (k, d = null) => {
@@ -87,7 +91,9 @@ function makePng(w, h) {
 }
 const PNG_PATH = join(OUT, 'card-picture-600x400.png');
 const TXT_PATH = join(OUT, 'photo.txt');
+const PNG2_PATH = join(OUT, 'second-picture.png');
 writeFileSync(PNG_PATH, makePng(600, 400));
+writeFileSync(PNG2_PATH, makePng(480, 320));
 writeFileSync(TXT_PATH, 'this is not a picture\n');
 
 // ------------------------------------------------------------------------------------------------ page helpers
@@ -180,6 +186,71 @@ try {
     check('one undo takes the picture off the card', undone.imageAssetId === null, JSON.stringify(undone));
     check('the picture is one undo step (import and print together)', stepsBefore === 1, `the history grew by ${stepsBefore} steps`);
     check('undo gives back the card paper', undone.paper === start.paper, `${start.paper} -> ${undone.paper}`);
+    check('after the undo the row offers "Choose a picture..." again and shows no thumbnail', (await page.getByRole('button', { name: /^Choose a picture/ }).count()) === 1 && (await page.locator('.sp-pic-have').count()) === 0);
+
+    // redo, then the row with a picture: thumbnail, name, Choose again, Remove (44 px high each)
+    await page.evaluate(() => window.__store.getState().redo());
+    await page.waitForSelector('.sp-pic-have .sp-pic-thumb img', { timeout: 15000 });
+    const row = await page.evaluate(() => {
+      const btn = (t) => [...document.querySelectorAll('.sp-pic-actions button')].find((b) => b.textContent.trim() === t);
+      const img = document.querySelector('.sp-pic-have .sp-pic-thumb img');
+      const box = document.querySelector('.sp-pic-have .sp-pic-thumb'); // (offset size: the box is turned a degree, its bounding rect is a pixel bigger)
+      return {
+        name: document.querySelector('.sp-pic-name')?.textContent.trim(),
+        again: btn('Choose again')?.getBoundingClientRect().height ?? 0,
+        remove: btn('Remove')?.getBoundingClientRect().height ?? 0,
+        choose: !!btn('Choose a picture…'),
+        loaded: !!img && img.naturalWidth > 0,
+        thumb: `${box.offsetWidth}x${box.offsetHeight}`,
+      };
+    });
+    check('redo brings the picture back: the thumbnail is loaded and 56 px', row.loaded && row.thumb === '56x56', JSON.stringify(row));
+    check('the row shows the picture name (no extension)', row.name === 'card-picture-600x400', JSON.stringify(row));
+    check('the row offers Choose again and Remove, both 44 px high or more, and no "Choose a picture"', row.again >= 44 && row.remove >= 44 && !row.choose, JSON.stringify(row));
+
+    // Choose again with another file: the second picture replaces the first on the card
+    await chooseWith(page, page.getByRole('button', { name: 'Choose again', exact: true }), PNG2_PATH);
+    await page.waitForFunction(() => /second-picture/.test(document.querySelector('.sp-pic-name')?.textContent ?? ''), null, { timeout: 30000 }).catch(() => {});
+    const again = await snap(page);
+    check('Choose again prints the second picture and the name changes', again.imageAssetId !== set.imageAssetId && /second-picture/.test(again.asset?.name ?? '') && (await page.locator('.sp-pic-name').textContent()).trim() === 'second-picture', JSON.stringify(again));
+
+    // Remove: the picture leaves the card, stays in the library, one undo step, undo brings it back
+    const pr = (await snap(page)).past;
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.waitForTimeout(400);
+    const removed = await snap(page);
+    check('Remove takes the picture off the card in one undo step and keeps it in the library', removed.imageAssetId === null && removed.past === pr + 1 && removed.assetCount === again.assetCount, JSON.stringify(removed));
+    check('after Remove the row offers "Choose a picture..." again', (await page.getByRole('button', { name: /^Choose a picture/ }).count()) === 1 && (await page.locator('.sp-pic-have').count()) === 0);
+    await page.evaluate(() => window.__store.getState().undo());
+    await page.waitForTimeout(400);
+    const back = await snap(page);
+    check('undo of Remove puts the second picture back', back.imageAssetId === again.imageAssetId, JSON.stringify(back));
+
+    // the saved project holds the picture and reopens with it
+    const saved = await page.evaluate(async () => {
+      const { io, store } = window.__projectIO;
+      const { bytes } = await io.buildProjectZip(store.useStore.getState().project, { thumbnail: false });
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      return btoa(bin);
+    });
+    const files = unzipSync(new Uint8Array(Buffer.from(saved, 'base64')));
+    const pj = JSON.parse(strFromU8(files['project.json']));
+    const aid = pj.background.imageAssetId;
+    const fileNames = Object.keys(files);
+    check('the saved project names the card picture and holds its file', !!aid && !!pj.assets[aid] && fileNames.some((n) => n.includes(aid)), JSON.stringify({ aid, fileNames: fileNames.slice(0, 12) }));
+    await page.evaluate(() => window.__store.getState().select([]));
+    await page.evaluate(async (arr) => {
+      await window.__projectIO.io.openProjectBytes(new Uint8Array(arr), { savedName: null });
+    }, [...Buffer.from(saved, 'base64')]);
+    await page.waitForSelector('.sp-pic-have .sp-pic-thumb img', { timeout: 30000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    const reopened = await page.evaluate(() => {
+      const p = window.__store.getState().project;
+      const img = document.querySelector('.sp-pic-have .sp-pic-thumb img');
+      return { id: p.background.imageAssetId, asset: p.background.imageAssetId ? p.assets[p.background.imageAssetId]?.name : null, loaded: !!img && img.naturalWidth > 0, name: document.querySelector('.sp-pic-name')?.textContent.trim() };
+    });
+    check('the reopened project has the picture on the card, with its thumbnail and name', reopened.id === aid && reopened.loaded && reopened.name === 'second-picture', JSON.stringify(reopened));
   }
 
   check('no page errors', errors.length === 0, errors.join('\n'));

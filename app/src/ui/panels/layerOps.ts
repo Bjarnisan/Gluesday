@@ -12,6 +12,7 @@ import { mmToPx } from '../../model/units';
 import { createTextLayer, fitLetteringSize } from '../../model/factory';
 import { getStyle } from '../../model/styles';
 import { resolveLook } from '../../model/look';
+import { withoutDefaultedFields } from '../../model/pieceDefaults';
 import { getFont } from '../../fonts/registry';
 import { requestTextFocus, useToolPrefs } from './toolPrefs';
 
@@ -165,14 +166,15 @@ export function nudgeSelection(dx: number, dy: number): void {
 }
 
 /**
- * The look the builder really uses for a layer: style -> style per kind -> (lettering: the font's
- * look defaults, see fonts/registry `look`) -> the layer's own overrides. The panels show this, so
+ * The look the builder really uses for a layer: style -> style per kind -> the project's piece defaults -> (lettering: the
+ * font's look defaults, see fonts/registry `look`, never over a field the project default sets) -> the layer's own overrides. The panels show this, so
  * e.g. ransom lettering shows "Scissors" even when the style cuts with a knife.
  */
-export function effectiveLook(project: Pick<Project, 'styleId'>, layer: Layer): PieceLook {
+export function effectiveLook(project: Pick<Project, 'styleId' | 'pieceDefaults'>, layer: Layer): PieceLook {
   const look = resolveLook(project, layer);
   if (layer.kind !== 'text') return look;
-  const fl = getFont(layer.fontId).look;
+  // (a project default beats the font's suggestion: the same rule as the builder)
+  const fl = withoutDefaultedFields(getFont(layer.fontId).look, project.pieceDefaults);
   if (!fl) return look;
   const out: PieceLook = { cut: { ...look.cut }, paper: { ...look.paper }, glue: { ...look.glue } };
   for (const sec of ['cut', 'paper', 'glue'] as const) {
