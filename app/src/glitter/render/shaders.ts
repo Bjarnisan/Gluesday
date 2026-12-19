@@ -3,12 +3,21 @@
  * plain strings, so `tests/zoom/compilebench.mjs --module /src/glitter/render/shaders.ts --fs GLITTER_SLOTS_FS
  * --vs GLITTER_SLOTS_VS --label glitter-slots` can measure the cold compile.
  *
- * The flake data is one byte per slot in an R8 texture (a plain `sampler2D`, read with `texelFetch`: nothing is
- * filtered, a single stray flake survives). One flake lives in each occupied slot of the lattice: a hexagon, hashed
- * position, turn, size and tilt. Bits of the byte: 0 held in glue, 1 caught at a seam, 2-4 loose flakes in the slot.
+ * The flake data is two bytes per slot in an RG8 texture (a plain `sampler2D`: R is read with `texelFetch`, nothing is
+ * filtered, a single stray flake survives; G is 255 where a slot is occupied and is mip-mapped, a density). One flake lives
+ * in each occupied slot of the lattice: a hexagon, hashed position, turn, size and tilt. Bits of the byte: 0 held in glue,
+ * 1 caught at a seam, 2-4 loose flakes in the slot.
  *
- * Shape of the cost: the nine neighbouring slots are only TESTED (hash, hexagon, coverage); the flake that wins the pixel
- * is lit ONCE after the loop, so the lamp and room helpers appear one time in the source, not nine.
+ * Shape of the cost: only the 2 x 2 slots around the pixel are tested (hash, hexagon, coverage); the flake that wins the
+ * pixel is lit ONCE after the loop, so the lamp and room helpers appear one time in the source.
+ *
+ * Look (calibrated against REAL photographs of glitter, references/26-glitter-and-stickers/glitter; see
+ * tests/glitter/glitter-render.mjs sheet):
+ *   - every flake has its own brightness (a wide spread, a few nearly black, a few bright), a foil gradient across it, a fold
+ *     that splits about half of them into two facets, and a brighter rim
+ *   - glints keep the ink's colour (saturated, only a small white core); a bright body is scaled, not clipped to white
+ *   - no blur anywhere: between the flakes of a dense bed there is a hard-edged dark fill (density threshold), and every
+ *     flake casts a hard-edged shadow (a copy of its hexagon pushed away from the lamp)
  *
  * Two paths:
  *   explicit    a slot is at least STAT_BELOW_PX target pixels wide: every flake is a hexagon with an anti-aliased edge.
@@ -19,9 +28,8 @@
  * Output: premultiplied sRGB with alpha = coverage, for blendFunc(ONE, ONE_MINUS_SRC_ALPHA) into the accumulation
  * target (no backdrop copy). Glints are HDR (above 1 in a float target).
  *
- * `u_flat` (Render view off, the working view's plain work light): no room, no per-flake diffuse, a fixed body colour with
- * a per-flake variation of +-12 % and a small, steady glint, so the glitter is visible and does not shimmer while the
- * person works.
+ * `u_flat` (Render view off, the working view's plain work light): no room, no per-flake diffuse, a calmer brightness
+ * spread and a small, steady glint, so the glitter is visible and does not shimmer while the person works.
  */
 import { G_COMMON, G_HEADER, G_LIGHT } from '../../glue/shaders';
 import { STAT_BELOW_PX } from './look';
@@ -57,46 +65,60 @@ ${G_LIGHT}
 
 float hexD(vec2 r) { return max(abs(r.x), max(abs(0.5 * r.x + 0.866 * r.y), abs(0.5 * r.x - 0.866 * r.y))); }
 
-/** Unit normal of the flake in a slot: tilt by state (flat in glue, leaning at a seam, heaped, loose). */
+/** Unit normal of the flake in a slot: tilt by state (flat in glue, leaning at a seam, heaped, loose). No trigonometry. */
 vec3 flakeNormal(int v, vec4 k) {
-  float g = abs(k.x + k.y + k.z - 1.5) * 2.0;                       // about a unit half-normal
-  float r = fract(k.z * 91.7 + k.y * 13.3);
   float heap = float(((v >> 2) & 7) >= 2);                          // heaped flakes tilt more
-  float lean = float((v & 2) != 0) * step(r, 0.5);                  // caught at a seam: half lean on it
-  float sig = (0.105 + 0.095 * float(v & 1) + 0.2 * heap) * mix(1.0, 0.5, u_chunk);   // loose 6, held 11, heaped 17 deg
-  float m = mix(sig * g, 0.26 + 0.35 * fract(k.x * 71.3), step(r, 0.05));             // a few per cent at 15-35 degrees
-  m = mix(m, 0.52 + 0.9 * fract(k.x * 53.1), lean);
-  float a = mix(6.2832 * fract(k.w * 37.7 + k.x * 3.1), 1.5708, lean);
-  return vec3(sin(m) * cos(a), sin(m) * sin(a), cos(m));
+  float r = fract(k.z * 91.7 + k.y * 13.3);
+  float sig = (0.105 + 0.095 * float(v & 1) + 0.2 * heap) * mix(1.0, 0.5, u_chunk) * 1.6;   // loose 6, held 11, heaped 17 deg
+  vec2 tl = (k.xy * 2.0 - 1.0) * sig;
+  tl = mix(tl, (k.wz - 0.5) * 1.1, step(r, 0.05));                  // a few per cent at 15-35 degrees
+  tl = mix(tl, vec2(0.0, 0.6 + 0.9 * k.x), float((v & 2) != 0) * step(0.5, r));   // caught at a seam: half lean on it
+  return normalize(vec3(tl, 1.0));
 }
-/** Linear colour of one flake: the metal body against a dim room, plus the lamp's reflection when it glints. */
-vec3 flakeLit(vec3 nb, vec3 nf, vec3 V, vec4 k) {
-  vec3 b = mix(u_body, u_glint * 0.6, 0.4 * k.z);                   // flakes differ a little in hue
-  vec3 Rf = reflect(-V, nf);
+/**
+ * Linear colour of one flake. A foil flake is a mirror: it shows a different part of the room than its neighbours, so its
+ * brightness has a wide spread (a few near black, a few near the lamp), a gradient runs across it, a fold splits some into two
+ * facets, and its edge catches more light. lc = the pixel in flake units (rim at about 1), zero for sub-pixel flakes.
+ */
+vec3 flakeLit(vec3 nb, vec3 nf, vec3 V, vec4 k, vec2 lc) {
+  vec4 q = fract(k * vec4(23.1, 17.7, 31.3, 11.9) + k.wxyz * vec4(5.3, 9.1, 3.7, 13.3));    // a second set of numbers per flake
+  vec3 body = mix(u_body, u_glint * 0.6, 0.35 * k.z);
+  float am = u_flat > 0.5 ? 0.5 : 1.0;                                  // the working view keeps the spread calmer
+  float t = dot(lc, q.xy * 2.0 - 1.0);                                  // a gradient across the flake
+  float fold = dot(lc, q.zw * 2.0 - 1.0) - 0.45 * (q.w - 0.5);
+  float facet = step(0.45, q.z) * step(0.0, fold);                      // about half of the flakes are folded
+  float rim = ss(0.78, 0.97, hexD(lc));
+  float sh = max((1.0 + am * 1.5 * (q.x - 0.5) * t) * mix(1.0, 0.45 + 1.15 * q.w, facet * am) * (1.0 + 0.55 * am * rim), 0.1);
   float rad = u_flat > 0.5 ? 0.11 : mix(0.07, 0.26, u_soft);
-  float gl = ss(cos(rad + 0.025), cos(rad), dot(Rf, u_L));
-  vec3 spark = mix(u_glint, vec3(1.0), 0.15) * u_Lcol * u_int * gl;
-  if (u_flat > 0.5) return b * (0.88 + 0.24 * k.y) * diffuseL(vec3(0.0, 0.0, 1.0)) * 0.9 + spark * 1.6;
-  // each flake mirrors a different part of the room: a wide spread of brightness between flakes
-  vec3 Rb = reflect(-V, nb);
-  return b * (0.55 + 1.0 * k.y) * (diffuseL(nb) * 0.55 + roomL(Rb) * 0.9) + spark * 3.0;
+  float gl = ss(cos(rad + 0.025), cos(rad), dot(reflect(-V, nf), u_L));
+  // the glint keeps its colour: the ink's saturated glint, only a small white core
+  vec3 gc = u_glint / max(max(u_glint.r, u_glint.g), u_glint.b);
+  vec3 spark = (gc * gc * gl + vec3(0.18, 0.16, 0.14) * gl * gl * gl * gl) * u_Lcol * u_int;
+  float spread = u_flat > 0.5 ? 0.6 + 0.5 * k.y : 0.2 + 1.9 * k.y * k.y;      // brightness of the flake against the room
+  vec3 lit = u_flat > 0.5 ? diffuseL(vec3(0.0, 0.0, 1.0)) * 0.9 : diffuseL(nb) * 0.55 + roomL(reflect(-V, nb)) * 0.9;
+  vec3 c = body * spread * sh * lit;
+  c /= max(1.0, max(c.r, max(c.g, c.b)));                               // a bright flake keeps its colour instead of clipping towards white
+  return c + spark * (u_flat > 0.5 ? 1.2 : 2.4);
 }
-
 void main() {
   vec2 q = v_mm / u_pitch;
   float spx = u_pitch * u_tpmm;                 // target px per slot
   bool stat = spx < ${STAT_BELOW_PX.toFixed(2)};
   float cov = 0.0;                              // flake coverage
-  float gap = 0.0;                              // flakes underneath show through the gaps of a dense bed
+  float gap = 0.0;                              // flakes underneath the top ones (sub-pixel beds: a density)
+  float shd = 0.0;                              // crisp contact shadow of the flakes on whatever is under them
   vec4 k = vec4(0.5);                           // the winning flake's random numbers
+  vec2 lc = vec2(0.0);                          // the winning flake's local coordinates (rim at about 1)
   int sv = 1;                                   // the winning slot's state byte
+  vec2 dm = vec2(u_dim);
+  float dens = (q.x < 0.0 || q.y < 0.0 || q.x >= dm.x || q.y >= dm.y) ? 0.0 : textureLod(u_lat, q / dm, stat ? log2(1.0 / max(spx, 0.02)) : 1.5).g;
   if (!stat) {
-    vec2 ci = floor(q);
+    vec2 ci = floor(q - 0.5);                   // the 2 x 2 slots around the pixel: a flake reaches at most 0.64 slot past its centre
     float best = -1.0;
-    float bed = 0.0;                            // smooth density of held and caught flakes around the pixel
     vec4 bh = vec4(0.5);
-    for (int j = -1; j <= 1; j++) {
-      for (int i = -1; i <= 1; i++) {
+    vec2 away = -u_L.xy / max(length(u_L.xy), 0.2);
+    for (int j = 0; j <= 1; j++) {
+      for (int i = 0; i <= 1; i++) {
         vec2 cell = ci + vec2(float(i), float(j));
         ivec2 ic = ivec2(cell);
         if (ic.x < 0 || ic.y < 0 || ic.x >= u_dim.x || ic.y >= u_dim.y) continue;
@@ -105,36 +127,39 @@ void main() {
         uint hq = g_uh(g_cu(cell + u_salt));
         vec4 h = vec4(float(hq & 255u), float((hq >> 8) & 255u), float((hq >> 16) & 255u), float(hq >> 24)) * (1.0 / 255.0);
         float size = u_pitch * 0.5 * (1.0 + 0.2 * (h.z - 0.5)) * min(1.0 + 0.12 * float(max(((v >> 2) & 7) - 1, 0)), 1.6);
-        vec2 d = v_mm - (cell + 0.5 + (h.xy - 0.5) * 0.9) * u_pitch;
+        vec2 d = v_mm - (cell + 0.5 + (h.xy - 0.5) * 0.8) * u_pitch;
         float a = h.w * 1.0472;
         float ca = cos(a), sa = sin(a);
-        float c = clamp((size - hexD(vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y))) * u_tpmm + 0.5, 0.0, 1.0);
+        vec2 rr = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
+        float c = clamp((size - hexD(rr)) * u_tpmm + 0.5, 0.0, 1.0);
         cov = max(cov, c);
-        if ((v & 3) != 0) bed += clamp(1.3 - length(d) / u_pitch, 0.0, 1.0);
+        float cs = clamp((size - hexD(rr + vec2(ca * away.x + sa * away.y, -sa * away.x + ca * away.y) * (-0.2 * u_pitch))) * u_tpmm + 0.5, 0.0, 1.0);
+        shd = max(shd, cs);                     // the flake's hard-edged shadow: a copy of it pushed away from the lamp
         float score = c > 0.55 ? 1.0 + fract(h.x * 17.31 + h.y * 5.77) : c;
-        if (score > best && c > 0.0) { best = score; bh = h; sv = v; }
+        if (score > best && c > 0.0) { best = score; bh = h; sv = v; lc = rr / size; }
       }
     }
-    gap = 0.85 * ss(1.5, 1.9, bed);             // flakes underneath close the gaps inside a bed; a soft edge, never a box round a stray
-    if (best < 0.0 && gap < 0.004) discard;
+    gap = step(0.6, dens);                      // inside a dense bed, flakes lie under the top ones: a hard-edged dark fill between them, never a soft one
+    if (best < 0.0 && shd < 0.004 && gap < 0.004) discard;
     k = fract(bh.wxyz * vec4(37.7, 91.1, 53.3, 29.9) + bh.yzwx * vec4(7.3, 13.1, 3.7, 17.3));
   } else {
     // slots smaller than a pixel: the presence channel (G) is mip-mapped, so one lookup is the density under the pixel
-    vec2 dm = vec2(u_dim);
-    float dens = (q.x < 0.0 || q.y < 0.0 || q.x >= dm.x || q.y >= dm.y) ? 0.0 : textureLod(u_lat, q / dm, log2(1.0 / max(spx, 0.02))).g;
     if (dens <= 0.004) discard;
     cov = dens * 0.6;
-    gap = 0.85 * ss(0.35, 0.7, dens);
+    gap = 0.85 * ss(0.35, 0.7, dens);   // sub-pixel flakes: a density, nothing to see an edge on
     uint hh = g_uh(g_cu(floor(v_mm * u_tpmm) + u_salt));
     k = vec4(float(hh & 255u), float((hh >> 8) & 255u), float((hh >> 16) & 255u), float(hh >> 24)) * (1.0 / 255.0);
-  }  vec3 nf = flakeNormal(sv, k);
+  }
+  vec3 nf = flakeNormal(sv, k);
   vec3 nb = stat ? vec3(0.0, 0.0, 1.0) : nf;     // the statistical path averages the body over many flat flakes
   vec3 V = normalize(u_cam - vec3(v_mm, 0.0));
-  vec3 cF = flakeLit(nb, nf, V, k);
-  vec3 cG = u_body * diffuseL(vec3(0.0, 0.0, 1.0)) * 0.4;
+  vec3 cF = flakeLit(nb, nf, V, k, lc);
+  vec3 cG = u_body * diffuseL(vec3(0.0, 0.0, 1.0)) * 0.26;
   float gA = gap * (1.0 - cov);
-  float A = cov + gA;
+  float sA = 0.5 * shd * (1.0 - cov) * (1.0 - gA);   // the shadow darkens what is below; it adds no colour
+  float A = cov + gA + sA;
   if (A < 0.004) discard;
-  o = vec4(toSrgb((cF * cov + cG * gA) / A) * A, A) * clamp(u_opacity, 0.0, 1.0);
+  float cA = cov + gA;
+  o = vec4(toSrgb((cF * cov + cG * gA) / max(cA, 1e-3)) * cA, A) * clamp(u_opacity, 0.0, 1.0);
 }
 `;

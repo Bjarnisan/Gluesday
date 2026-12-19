@@ -252,7 +252,10 @@ room.
 
 - Drawn in the scene pass, in layer order, after the glue layers, with the same blend as glue, scissored to the card
   (`cardScissor`). No height write, no shadow of its own; pieces stacked above it shade as usual.
-- Flake: a hex per slot, the 3 x 3 neighbour loop from `glitterFlakes`, a hashed tilt per slot, glint from the key
+- (G5, 19 Dec: the loop is now 2 x 2 candidates per fragment; every flake has its own brightness, a gradient and
+  two-tone facets with a bright rim, coloured glints, and a hard-edged shadow and dark fill instead of soft smudges;
+  gates G-B1 and G-K1 hold this; the program compiles in 144-154 ms, see NFR-148 in REQUIREMENTS.md.)
+- Flake: a hex per slot, the neighbour loop from `glitterFlakes`, a hashed tilt per slot, glint from the key
   lamp plus the analytic room; chunky flakes shaded per fragment, fine flakes below 2 px use the statistical average
   path (coverage times colour). A loose count above 1 draws the slot with coverage x1.4 (a drift).
 - With the render lights (Render view on): glints follow the camera and the lamps: a flake lights up only when its

@@ -28,7 +28,7 @@ import { copySelection, hasClipboard, pastePieces, setTool } from './shortcuts';
 import { hitTestAll } from './geometry';
 import { zoomToFit } from './viewActions';
 import { renderViewMenuItem } from '../menus/actions';
-import { blowGlitter } from '../../glitter/actions';
+import { blowGlitter, removeGlitter } from '../../glitter/actions';
 import { GLITTER_TEXT } from '../../glitter/text';
 
 export interface ContextMenuState {
@@ -39,6 +39,8 @@ export interface ContextMenuState {
   at: Vec2;
   viewW: number;
   viewH: number;
+  /** Opened from a row of the Layers list: the menu is placed on the screen (fixed) and starts with Rename. */
+  fromList?: boolean;
 }
 
 const st = () => useStore.getState();
@@ -100,8 +102,12 @@ function flagPlan(units: readonly ID[], gi: GroupIndex, layerOf: (id: ID) => Lay
   return { allOn, clear, set, name: justOneGroup ? gi.group(groupsCleared[0])!.name : null };
 }
 
-/** The items of the right-click menu of a pick. `hit` is the piece under the pointer (only asked on a card with groups). */
-export function pieceItems(project: Project, selection: readonly ID[], hit: ID | null = null): MenuItem[] {
+/**
+ * The items of the right-click menu of a pick. `hit` is the piece under the pointer (only asked on a card with groups). The
+ * Layers list builds its rows' menu from the same function (`opts.rename`: a Rename item for a single piece), so a row and the
+ * card offer the same things.
+ */
+export function pieceItems(project: Project, selection: readonly ID[], hit: ID | null = null, opts: { rename?: boolean } = {}): MenuItem[] {
   const picked = new Set(selection);
   const layers = project.layers.filter((l) => picked.has(l.id));
   const ids = layers.map((l) => l.id);
@@ -124,6 +130,9 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
           : `${layers.length} pieces`,
     },
   ];
+  if (opts.rename && single) {
+    items.push({ id: 'rename', label: 'Rename', accel: 'F2', action: () => useToolPrefs.getState().set({ renamingId: single.id }) });
+  }
   if (single?.kind === 'text') {
     items.push({
       id: 'edit-text',
@@ -170,6 +179,13 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
         disabled: single.depositId === null,
         action: () => void blowGlitter(),
       },
+      {
+        id: 'remove-glitter',
+        label: GLITTER_TEXT.props.remove,
+        icon: 'trash',
+        disabled: useToolPrefs.getState().glitterBusy !== null,
+        action: () => void removeGlitter(single.id),
+      },
     );
   }
   if (pieces.length) {
@@ -191,7 +207,10 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
   // --- groups: Group / Ungroup, take out, the two picks (nothing here on a flat card with one piece picked) ---------------
   // Group, Ungroup (with their icons), `Put in a group` (a submenu of the groups, nearest first) and `Take out of “Snowman”` come from
   // the one builder the Edit menu uses too (ui/menus/groupMenu.ts); the two picks below are the card's own
-  const groupItems: MenuItem[] = groupMenuItems(groupMenuState(project, ids));
+  const groupState = groupMenuState(project, ids);
+  const groupItems: MenuItem[] = groupMenuItems(groupState);
+  // (a row of the Layers list keeps Group on screen, greyed with the reason when fewer than two pieces are picked)
+  if (opts.rename && !groupState.canGroup) groupItems.unshift(...groupMenuItems(groupState, { always: true }).filter((i) => i.id === 'group'));
   if (groupPicked && hit !== null && picked.has(hit)) {
     groupItems.push({ id: 'pick-piece', tall: true, label: GROUP_MENU.pickJust, action: () => st().select([hit]) });
   }
@@ -335,7 +354,7 @@ export function ContextMenu(props: { state: ContextMenuState; onClose: () => voi
     const s = st();
     const layers = s.project.layers.filter((l) => s.selection.includes(l.id));
     return layers.length
-      ? { items: pieceItems(s.project, s.selection, pieceUnder(s.project, state.at, s.ui.zoom)), name: PIECE_MENU_NAME }
+      ? { items: pieceItems(s.project, s.selection, state.fromList ? null : pieceUnder(s.project, state.at, s.ui.zoom), { rename: state.fromList }), name: PIECE_MENU_NAME }
       : { items: cardItems(s.project, state.at), name: CARD_MENU_NAME };
   });
 
@@ -381,7 +400,7 @@ export function ContextMenu(props: { state: ContextMenuState; onClose: () => voi
     <div
       ref={ref}
       className="vp-ctx vp-ui"
-      style={{ left: pos?.left ?? state.x, top: pos?.top ?? state.y, visibility: pos ? undefined : 'hidden' }}
+      style={{ position: state.fromList ? 'fixed' : undefined, left: pos?.left ?? state.x, top: pos?.top ?? state.y, visibility: pos ? undefined : 'hidden' }}
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => {
         e.preventDefault();

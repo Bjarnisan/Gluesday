@@ -137,6 +137,6 @@ describe('the source scan', () => {
     const css = await readSrc('glitter/ui/glitter.css');
     for (const m of css.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(13);
     expect(css).toMatch(/\.gl-ink\s*\{[^}]*min-height:\s*44px/);
-    expect(css).toMatch(/\.gl-props-actions \.pk-btn[^}]*min-height:\s*44px/);
+    expect(css).toMatch(/\.gl-props-top \.pk-btn[^}]*min-height:\s*44px/);
   });
 });
