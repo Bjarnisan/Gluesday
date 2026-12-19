@@ -16,11 +16,13 @@
 import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, RenderLayer, RigGpu } from './contracts';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
-import type { CutToolId, PaperParams, PaperType, PrintModeId, Project } from '../model/types';
+import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
 import { getPaperSurface, getPaperType } from '../model/papers';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { TRANSMIT_MIN_T, ambientColor, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
-import { HEIGHT_FS, PIECE_FS, PIECE_VS } from './shaders/piece';
+import { HEIGHT_FS, PIECE_FS, PIECE_FS_LEGACY_TORN, PIECE_VS, legacyTornRequested } from './shaders/piece';
+import { EF_REACH_MAX_MM, edgeFibresOn, edgeFibresStrength, packEdgeFibreUniforms, resolveEdgeFibres, type EdgeFibreParams } from './edgeFibres';
+import { bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
 import { TABLE_FS, TABLE_VS } from './shaders/surface';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
@@ -38,7 +40,7 @@ import { glitterEpoch } from '../glitter/deposit/cache';
 import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
 import type { CaptureSettings } from '../model/types';
 import { layoutOf, renderedCapture } from './capture/caps';
-import { COARSEST_LEVEL, alignFor, apronFor, gatherLevel, planCapture, regionReachMm, tileGrid, viewApron, TAPE_TENT_REACH_MM } from './capture/plan';
+import { COARSEST_LEVEL, alignFor, apronFor, gatherLevel, planCapture, regionReachMm, ringSceneStepMm, tileGrid, viewApron, TAPE_TENT_REACH_MM } from './capture/plan';
 import { EDGE_AO_REACH_MM, edgeOcclusionOn, edgeOcclusionSceneReach, edgeOcclusionSoft, edgeOcclusionStrength } from './edgeOcclusion';
 import {
   CAPTURE_IDLE_PROGRAMS_SRC, CAPTURE_PROGRAMS_SRC, OpticalCapture, idleProgramsFor, setCaptureProgramsReady, setIdleProgramReady, type GlowSource,
@@ -63,7 +65,7 @@ export { layoutOf, renderedCapture };
 
 /** Every program the renderer uses: [name, vertex, fragment]. Biggest first (warmUp starts them in this order). */
 export const RENDER_PROGRAMS: readonly [string, string, string][] = [
-  ['render-piece', PIECE_VS, PIECE_FS],
+  ['render-piece', PIECE_VS, legacyTornRequested() ? PIECE_FS_LEGACY_TORN : PIECE_FS],
   ['render-table', TABLE_VS, TABLE_FS],
   // the editing view's world pass (mat on a table, shaders/desk.ts): first frame, never on the export path (lane W1)
   ['render-desk', DESK_VS, DESK_FS],
@@ -747,6 +749,31 @@ export class Renderer {
     return v;
   }
 
+  /**
+   * The hair reach (mm, with the quad margin) this scene really needs: the farthest hair of any piece's tool on its paper (and of the
+   * card's own edge) at the current strength, not the 2.7 mm worst case of a watercolour tear at Edge fibres 2. 0 with Edge fibres 0.
+   * (The worst case cut the view's pixel budget of every scene with a tape: gate G2's exact-S rows went to S 12.)
+   */
+  private pieceFibReach = new WeakMap<BuiltPiece, { k: number; r: number }>();
+  private fibreSceneReachMm(input: RenderInput, project: Project): number {
+    const k = this.fibreStrength(project);
+    if (!edgeFibresOn(k)) return 0;
+    const bgp = project.background;
+    let m = resolveEdgeFibres(bgp.edge, getPaperType(bgp.paper.type).id, bladeSharpnessFor(CARD_EDGE_SKILL), k).reachMm;
+    for (const rl of input.layers) {
+      if (!rl.built || rl.layer.kind === 'tape' || rl.layer.kind === 'glue') continue;
+      for (const p of rl.built.pieces) {
+        let c = this.pieceFibReach.get(p);
+        if (!c || c.k !== k) {
+          const { tool: pt, skill: ladder } = p.look.cut; // a LADDER value, passed on (cut/scale.ts)
+          c = { k, r: resolveEdgeFibres(pt, p.paper.id, bladeSharpnessFor(ladder), k).reachMm };
+          this.pieceFibReach.set(p, c);
+        }
+        if (c.r > m) m = c.r;
+      }
+    }
+    return m > 0 ? Math.min(EF_REACH_MAX_MM, m) + 0.3 : 0;
+  }
   /** The softness 0..1 of the key (shadow slot 0), cached per lighting / finish / card thickness. */
   private ringSoftCache: { lighting: unknown; finish: unknown; card: number; soft: number } | null = null;
   private keySoftness(project: Project, cardThick: number): number {
@@ -765,14 +792,19 @@ export class Renderer {
   private edgeRingReachMm(input: RenderInput, project: Project): number {
     const bgp = project.background;
     const cardThick = bgp.paper.thicknessMm ?? getPaperType(bgp.paper.type).thicknessMm;
-    let hMax = 0;
+    const steps: number[] = [];
+    const tapes: { kind: TapeKind; liftMm: number }[] = [];
+    const corners: number[] = [];
     for (const rl of input.layers) {
+      if (rl.layer.kind === 'tape') tapes.push({ kind: rl.layer.tape, liftMm: 0.35 + 0.9 * (rl.layer.look.glue?.lift ?? 0.3) });
       if (!rl.built || rl.layer.kind === 'tape' || rl.layer.kind === 'glue') continue;
       for (const p of rl.built.pieces) {
-        const step = rl.baseHeightMm + rl.elevationMm + p.elevationMm + (p.look.paper.thicknessMm ?? p.paper.thicknessMm) + LIFT_MM * this.maxLiftOf(p);
-        if (step > hMax) hMax = step;
+        steps.push(rl.baseHeightMm + rl.elevationMm + p.elevationMm + (p.look.paper.thicknessMm ?? p.paper.thicknessMm) + LIFT_MM * this.maxLiftOf(p));
+        if (p.look.glue.type === 'tape-corners') corners.push(0.35 + 0.9 * p.look.glue.lift);
       }
     }
+    // [U069] tape strips step over what they lie on too (capture/plan.ts ringSceneStepMm): thickness, lifted end, what they drape over
+    const hMax = ringSceneStepMm(steps, tapes, corners);
     return edgeOcclusionSceneReach(hMax, this.keySoftness(project, cardThick));
   }
 
@@ -814,7 +846,10 @@ export class Renderer {
     // frost, as the export's apron does (viewReachMm). debugFlags.viewReachShort scales it: the NEGATIVE CONTROL of gate G2's tape row.
     // (the ring's reach is the scene's own, edgeOcclusionSceneReach: 3.3 mm only for steps of about 2 mm and more)
     const ringMm = edgeOcclusionOn(this.edgeStrength(project)) ? (Renderer.debugFlags.viewRingFull ? EDGE_AO_REACH_MM : this.edgeRingReachMm(input, project)) : 0;
-    const stagesMm = Math.max(this.sceneHasTape(input) ? TAPE_TENT_REACH_MM : 0, ringMm) * Renderer.debugFlags.viewReachShort;
+    // F1: the hairs of the Edge fibres setting reach up to EF_REACH_MAX_MM + 0.3 (the quad margin) beyond a piece: the view keeps that
+    // too (the export's 3.5 mm apron already holds it), so the view shows the same hairs as the export (viewReachMm).
+    const fibMm = this.fibreSceneReachMm(input, project);
+    const stagesMm = Math.max(this.sceneHasTape(input) ? TAPE_TENT_REACH_MM : 0, ringMm, fibMm) * Renderer.debugFlags.viewReachShort;
     // the view apron: the export's formula (reach + 3 texels of the coarsest mip the gather reads + 8) without its rounding; the mip term follows the capture and frost blur only
     const apron = viewApron(capReach, transmits, SCENE_REACH_MM, stagesMm, pxPerMm);
     const planArgs = { S, vpW, vpH, frameW, frameH, budgetPx: VIEW_FRAME_MAX_PX, align: VIEW_ALIGN };
@@ -1619,6 +1654,14 @@ export class Renderer {
         strength: project.finish.paperTexture ?? 1,
         grain: W >= H ? [1, 0] : [0, 1],
       });
+      // edge fibres of the card's own cut edge (only with the table shown: nothing exists beyond the card without it);
+      // the quad grows by the hairs' reach
+      const cardFib = this.edgeFibreParams(project, cardPaper, edge, CARD_EDGE_SKILL, onSurface);
+      this.setEdgeFibres(cp, cardFib, Math.floor(hash01(project.id, 'ef') * 4093));
+      if (cardFib.reachMm > 0) {
+        const rq = cardFib.reachMm * pxPerMm + 2;
+        cp.f('u_quadMin', -rq, -rq).f('u_quadMax', W + rq, H + rq);
+      }
       const cardImp = imperfections({
         handling: project.finish.handling ?? 0,
         paper: cardPaper,
@@ -1651,6 +1694,9 @@ export class Renderer {
       project,
       noiseTex: this.noise,
       camera: cam,
+      // [U069] the tape's edge shadow: the Edge shadow strength and the card rectangle (the ring stops at the card edge with the table shown)
+      edgeK: this.edgeStrength(project),
+      edgeClip: [this.clip[0], this.clip[1], this.clip[2]],
     };
 
     const shadowProg = this.prog('render-shadow');
@@ -1914,6 +1960,35 @@ export class Renderer {
     return k;
   }
 
+  /** The Edge fibres strength of a project (finish.edgeFibres times the capture-variant trim), cached per finish object. */
+  private fibKCache: { finish: Project['finish']; k: number } | null = null;
+  private fibreStrength(project: Project): number {
+    const c = this.fibKCache;
+    if (c && c.finish === project.finish) return c.k;
+    const k = edgeFibresStrength(project.finish, renderedCapture(project));
+    this.fibKCache = { finish: project.finish, k };
+    return k;
+  }
+  /**
+   * The resolved hair field of one edge (docs/EDGE_FIBRES.md): the tool on the paper at the blade sharpness of the cut's ladder
+   * skill and the project's strength. `on` false (a card without its table) resolves at strength 0: nothing draws, the reach is 0.
+   */
+  private edgeFibreParams(project: Project, paper: PaperType, tool: CutToolId | 'clean', ladderSkill: number, on: boolean): EdgeFibreParams {
+    const k = on ? this.fibreStrength(project) : 0;
+    return resolveEdgeFibres(tool, paper.id, bladeSharpnessFor(ladderSkill), edgeFibresOn(k) ? k : 0);
+  }
+  /** Uploads a resolved hair field to the piece program (every term is 0 when the strength is 0: the shader skips the lot). */
+  private setEdgeFibres(p: Program, q: EdgeFibreParams, seed: number): void {
+    const u = packEdgeFibreUniforms(q);
+    p.f('u_efS', ...(u.cs as [number, number, number, number]))
+      .f('u_efS2', u.cs2[0], u.cs2[1], q.anisotropy, u.cs2[3])
+      .f('u_efL', ...(u.cl as [number, number, number, number]))
+      .f('u_efL2', u.cl2[0], u.cl2[1], 0, u.cl2[3])
+      .f('u_efGen', ...(u.gen as [number, number, number, number]))
+      .f('u_efA', q.setting, seed, q.opacity, q.reachMm)
+      .f('u_efB', q.rimMm, q.bandFrac, q.bandMm, q.colour === 'ash' ? 1 : 0);
+  }
+
   private drawPiece(
     ctx: PassContext,
     f: Frame,
@@ -2079,7 +2154,10 @@ export class Renderer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const tool = look.cut.tool;
-    const reachMm = (tool === 'torn' ? paper.tearFiberMm + 0.3 : 0) + 0.6;
+    // edge fibres: the hair field's reach (0 with Edge fibres 0) grows the quad past the old 0.6 mm margin, at most 2.7 mm + pad
+    const { skill: ladderSkill } = look.cut; // a LADDER value, passed on: bladeSharpnessFor takes the ladder (cut/scale.ts)
+    const fib = this.edgeFibreParams(project, paper, tool, ladderSkill, true);
+    const reachMm = Math.max((tool === 'torn' ? paper.tearFiberMm + 0.3 : 0) + 0.6, fib.reachMm > 0 ? fib.reachMm + 0.3 : 0);
     const r = reachMm / mmPerTexMin + 2;
     const dummy = this.cache.dummyTex();
     prog
@@ -2121,6 +2199,7 @@ export class Renderer {
       .f('u_opacity', opacity)
       .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
     this.setLight(prog, light, cam);
+    this.setEdgeFibres(prog, fib, Math.floor(hash01(piece.seed, piece.key, 'ef') * 4093));
     // all pieces of a layer are cut from one sheet: they share its grain (machine direction, along or
     // across the piece texture), with a tiny per-piece wobble. pmm lives in the piece's texel space,
     // so the grain turns with the layer (the paper is cut first, then rotated when glued)

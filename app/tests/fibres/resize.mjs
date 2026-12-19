@@ -37,7 +37,7 @@ await withDemo({ width: 1000, height: 700, dpr: 1, setup: (h) => openFibres(h.pa
     const piece = gg.pieces.find((p) => p.key === KEY);
     const scaled = { ...piece, w: piece.w * v, h: piece.h * v };
     const gs = { ...gg, pieces: gg.pieces.map((p) => (p.key === KEY ? scaled : p)) };
-    const r = await hairsOf(page, gs, KEY, { S, side: 'right', alongMm: 6 });
+    const r = await hairsOf(page, gs, KEY, { S, side: 'right', alongMm: 18 }); // 18 mm: 20 to 40 hairs a count (6 mm gave 3 to 8: pure noise)
     if (r.error) { rep.fail('G15', `scale ${v}: ${r.error}`); continue; }
     res[v] = { perMm: r.perMm, longPerMm: r.longPerMm, median: r.median, p95: r.p95, far: farthestMm(r.img, r.ppm) };
   }
@@ -50,7 +50,8 @@ await withDemo({ width: 1000, height: 700, dpr: 1, setup: (h) => openFibres(h.pa
     }
     for (const v of Object.keys(res)) rep.check('G15', `scale ${v}: the longest hair stays within the reach (2.7 mm) and is not clipped`, res[v].far <= 2.7 + 0.02 && res[v].far >= res[v].p95 - 0.02, { far: +res[v].far.toFixed(3), p95: +res[v].p95.toFixed(3) });
   }
-  const st = await hairsOf(page, g, 'torn-printer-aspect2', { S, side: 'right', alongMm: 5 });
+  const gA = { ...g, pieces: g.pieces.map((p) => (p.key === 'torn-printer-aspect2' ? { ...p, w: p.w * 2 } : p)) }; // the layer is stretched x2 across: its edge is twice as far from the centre
+  const st = await hairsOf(page, gA, 'torn-printer-aspect2', { S, side: 'right', alongMm: 18 });
   if (st.error) rep.fail('G15', `aspect 2: ${st.error}`);
   else if (one) {
     rep.check('G15', 'aspect 2: hairs per mm within 15 % of the upright piece', Math.abs(st.perMm / one.perMm - 1) <= 0.15, { perMm: +st.perMm.toFixed(3), ref: +one.perMm.toFixed(3) });

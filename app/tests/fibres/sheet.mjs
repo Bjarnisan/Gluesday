@@ -30,17 +30,18 @@ const REAL = [
   ['03-torn-edges/deckle__flax-paper-deckle-edge__commons.jpg', 'flax paper, deckle edge'],
 ];
 const SHOTS = [
-  ['torn-printer', 1, 'torn, printer, Edge fibres 1'],
+  ['torn-printer', 1, 'torn, printer'],
   ['torn-printer', 0, 'torn, printer, Edge fibres 0 (none)'],
   ['torn-printer', 2, 'torn, printer, Edge fibres 2 (fuzzy)'],
   ['torn-newspaper', 1, 'torn, newsprint'],
-  ['torn-watercolor', 1, 'torn, watercolour'],
+  ['torn-kraft', 1, 'torn, kraft'],
   ['scissors-printer-daycare', 1, 'scissors, Daycare'],
   ['scissors-printer', 1, 'scissors, Master'],
-  ['scissors-printer-godlike', 1, 'scissors, God-like'],
   ['knife-printer', 1, 'knife'],
-  ['deckle-printer', 1, 'deckle'],
+  ['scissors-cardstock', 1, 'scissors, cardstock'],
+  ['scissors-glossy-photo', 1, 'scissors, glossy photo'],
 ];
+const ZOOMS = (process.argv.find((a) => a.startsWith('--zooms=')) ?? '--zooms=1,4,8').slice(8).split(',').map(Number);
 const rep = reporter('fibres-sheet');
 const out = outDir('fibres-sheet');
 
@@ -54,13 +55,15 @@ await withDemo({ width: 1000, height: 700, dpr: 1, setup: (h) => openFibres(h.pa
   const { page } = h;
   const g = await geometry(page);
   let cur = 1;
-  for (const [key, v, label] of SHOTS) {
+  for (const S of ZOOMS) for (const [key, v, label0] of SHOTS) {
+    if (S === 1 && v !== 1) continue;
+    const label = `${label0} (zoom ${S})`;
     if (v !== cur) { await setFibres(page, v); cur = v; }
-    const c = await edgeCrop(page, g, 8, key, 'right', { outMm: 2, inMm: 0.3, alongMm: 2.5 });
+    const c = await edgeCrop(page, g, S, key, 'right', S === 1 ? { outMm: 10, inMm: 1.5, alongMm: 12 } : { outMm: 2, inMm: 0.3, alongMm: 2.5 });
     if (c.error) { rep.skip('G11', label, c.error); continue; }
-    const file = join(out, `r-${key}-efib${v}.png`);
+    const file = join(out, `r-${key}-efib${v}-S${S}.png`);
     savePng(file, c.raw);
-    crops.push({ label: `RENDERED  ${label}  (x8)`, file });
+    crops.push({ label: `RENDERED  ${label}  `, file });
   }
   if (cur !== 1) await setFibres(page, 1);
 });

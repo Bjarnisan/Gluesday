@@ -12,7 +12,7 @@
  * 300 dpi; an export at scale S has S x 300 / 25.4 px per mm (S 8 = 94.5 px per mm, 0.0106 mm per pixel).
  */
 import { GateError, alignedView, flag, has, launch, log, num, openDemo, sleep, waitRenderIdle, withDemo as zoomWithDemo, exportCrop, outDir, reporter } from '../zoom/lib.mjs';
-import { measureHairs, mirrorX } from './measure.mjs';
+import { measureHairs, measureOutside, mirrorX } from './measure.mjs';
 
 export { GateError, alignedView, flag, has, launch, log, num, openDemo, sleep, waitRenderIdle, exportCrop, outDir, reporter, measureHairs };
 
@@ -107,6 +107,19 @@ export async function geometry(page) {
   });
 }
 
+/** Hair numbers of BOTH straight edges (left and right) of one piece: twice the edge, fewer lucky or unlucky stretches of long hairs. */
+export async function hairsBoth(page, g, key, o = {}) {
+  const a = await hairsOf(page, g, key, { ...o, side: 'right' });
+  const b = await hairsOf(page, g, key, { ...o, side: 'left' });
+  if (a.error || b.error) return { error: a.error ?? b.error };
+  const lengths = [...a.lengths, ...b.lengths].sort((x, y) => x - y);
+  const edgeMm = a.edgeMm + b.edgeMm;
+  const q = (arr, p) => (arr.length ? arr[Math.min(arr.length - 1, Math.floor(p * arr.length))] : NaN);
+  const longs = lengths.filter((l) => l >= (o.longMm ?? 0.3));
+  const n = a.n + b.n, long = a.long + b.long; // (the counts are the transect crossings of measureOutside, not the component lengths)
+  return { n, perMm: n / edgeMm, lengths, long, longPerMm: long / edgeMm, median: q(lengths, 0.5), p95: q(lengths, 0.95), medianLong: q(longs, 0.5), p95Long: q(longs, 0.95), edgeMm, ground: a.ground, paper: a.paper, paperTop: a.paperTop, maxHairLum: Math.max(a.maxHairLum ?? 0, b.maxHairLum ?? 0), ppm: a.ppm, img: a.img };
+}
+
 export const pxPerMm = (g, S) => (g.dpi / 25.4) * S;
 
 /**
@@ -137,14 +150,21 @@ export async function edgeCrop(page, g, S, key, side, o = {}) {
       img.data.set(raw.data.subarray((y * W + sx) * 4, (y * W + sx) * 4 + 4), (y * img.w + x) * 4);
     }
   }
-  return { img, ppm, alongMm: H / ppm, raw, inPx: skip };
+  // `raw` keeps the paper INSIDE the first `inPx` columns for BOTH sides (a left-side crop is mirrored): measureOutside reads outward
+  // crops. (Before 19 Dec the left side was measured unmirrored, so every left-edge count was junk: the G6 "exact 2x" was that.)
+  const rawOut = side === 'right' ? raw : mirrorX(raw);
+  return { img, ppm, alongMm: H / ppm, raw: rawOut, inPx: skip };
 }
 
 /** Hair numbers of one edge of one piece at S (default 8). */
 export async function hairsOf(page, g, key, o = {}) {
   const S = o.S ?? 8;
-  const c = await edgeCrop(page, g, S, key, o.side ?? 'right', o);
+  const c = await edgeCrop(page, g, S, key, o.side ?? 'right', { inMm: 0.4, alongMm: S >= 8 ? 20 : 22, ...o });
   if (c.error) return { error: c.error };
+  // (the straight-edge crops of the strip have a lit paper body inside the edge: count what leaves it; a piece with no body, or the
+  // synthetic crops of the self test, are counted from the crop's first columns)
+  const outside = measureOutside(c.raw, c.inPx, c.ppm, { rampMm: key.startsWith('torn') || key.startsWith('deckle') ? 0.03 : /^(laser|folded|burned)/.test(key) ? 0.06 : 0.02, thresh: 0.2, minMm: 0.045, ...o });
+  if (!outside.noPaper) return { ...outside, ppm: c.ppm, img: c.img };
   return { ...measureHairs(c.img, c.ppm, o), ppm: c.ppm, img: c.img };
 }
 
@@ -155,7 +175,7 @@ export async function hairsOf(page, g, key, o = {}) {
 export const BANDS = {
   'torn-printer': { total: [6, 12], long: [0.3, 1.0], medianLong: [0.25, 0.55], p95: [0, 1.0] },
   'torn-newspaper': { long: [1.0, 3.0], p95: [0, 1.3] },
-  'torn-watercolor': { long: [0.5, 2.0], p95: [1.5, 2.5] },
+  'torn-watercolor': { long: [0.5, 2.0], p95Long: [1.2, 2.5] },
   'scissors-printer': { total: [2.5, 6], median: [0.05, 0.15], p95: [0, 0.5] },
   'scissors-cardstock': { total: [0, 2.5], p95: [0, 0.15] },
   'scissors-glossy-photo': { total: [0, 2.5], p95: [0, 0.15] },

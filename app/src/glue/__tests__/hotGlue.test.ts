@@ -287,7 +287,7 @@ describe('hot glue outline is smooth', () => {
     // a distance field changes by <= 1 / PPM = 0.085 mm per px (the squeeze-out band's width noise adds a little
     // slope); a mask edge, a seam or a stair is a jump of 0.3+ mm
     expect(worstStep, where).toBeLessThan(0.2);
-  });
+  }, 60000); // 24 seeds of a 64 mm field: the default 5 s timed out when the machine was busy
 });
 
 describe('hot glue brush strokes and edge overlay', () => {

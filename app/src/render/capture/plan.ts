@@ -8,7 +8,8 @@
  * texel = 2^(L+1) frame px. Every rendered origin and size is a multiple of alignPx, so every level's texel grid
  * has the same phase in every tile and in the viewport frame.
  */
-import type { CaptureProjectView, CaptureSettings } from '../../model/types';
+import type { CaptureProjectView, CaptureSettings, TapeKind } from '../../model/types';
+import { TAPE_RING_MAX_STEP_MM, edgeOcclusionTapeStepMm } from '../edgeOcclusion';
 import { captureLighting, scannerBlur } from '../../model/capture';
 import { captureLayout, captureRaster } from '../../model/captureLayout';
 import type { CapturePlan, Tile } from '../contracts';
@@ -205,6 +206,24 @@ export function viewReachMm(captureReach: number, sceneTransmits: boolean, frost
   return Math.max(0, captureReach) + Math.max(sceneTransmits ? Math.max(0, frostMm) : 0, Math.max(0, sceneStagesMm));
 }
 
+/**
+ * [U069] The tallest step of the scene for the edge-shadow ring's reach (edgeOcclusionSceneReach(hMax, soft)): the pieces' own steps,
+ * and every tape strip (its kind's thickness + its largest lifted end + what it drapes over: the tallest piece) and every corner tape
+ * of a piece (the style's roll, kind unknown on the CPU: the thickest, TAPE_RING_MAX_STEP_MM). The view plan and the export tile
+ * apron take the ring's reach from this, so a crop edge never lacks the ring of a thick lifted tape.
+ */
+export function ringSceneStepMm(
+  pieceStepsMm: readonly number[],
+  tapes: ReadonlyArray<{ kind: TapeKind | number; liftMm: number }>,
+  cornerTapeLiftsMm: readonly number[],
+): number {
+  let below = 0;
+  for (const s of pieceStepsMm) if (s > below) below = s;
+  let h = below;
+  for (const t of tapes) h = Math.max(h, edgeOcclusionTapeStepMm(t.kind, t.liftMm, below));
+  for (const l of cornerTapeLiftsMm) h = Math.max(h, TAPE_RING_MAX_STEP_MM + Math.max(l, 0) + below);
+  return h;
+}
 /**
  * [W2c D3] How far (mm on the card) the tape layer's tent field (glue/gluePass.ts drawTape, a jump flood over the height steps)
  * drapes tape over a raised piece: measured at 0.84 to 1.06 mm at the view (an export apron of 158 px differed from a 1400 px one

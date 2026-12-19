@@ -44,7 +44,8 @@ async function oneRun(reseed) {
       const core = inside.length ? inside[inside.length >> 1] : 255;
       let maxHair = 0;
       for (let i = 0; i < lum.length; i++) maxHair = Math.max(maxHair, lum[i]);
-      out[key] = { hash: hashOf(c.img), n: m.n, perMm: m.perMm, longPerMm: m.longPerMm, p95: m.p95, core8: core, maxLum: maxHair, ground: m.ground };
+      // (hairs only: the brightest pixel of a component rooted outside the paper body, against the 90th percentile of the paper face)
+      out[key] = { hash: hashOf(c.img), n: m.n, perMm: m.perMm, longPerMm: m.longPerMm, p95: m.p95, core8: core, maxLum: m.maxHairLum ?? maxHair, paperLin: m.paperTop ?? null, ground: m.ground };
     }
   });
   return out;
@@ -60,7 +61,7 @@ for (const key of KEYS) {
   const band = BANDS[key];
   if (band?.total) rep.check('G3', `${key}: the reseeded statistics stay inside the band`, inBand(c[key].perMm, band.total), { perMm: +c[key].perMm.toFixed(3) });
   // G2: the brightest pixel of the crop is the hair, the lit core of the sheet is the inside median (8-bit value of the core)
-  const coreLin = (() => { const v = a[key].core8 / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); })();
+  const coreLin = a[key].paperLin ?? (() => { const v = a[key].core8 / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); })();
   rep.check('G2', `${key}: no hair brighter than the lit core of the sheet (+2 %)`, a[key].maxLum <= coreLin * 1.02, { maxLum: +a[key].maxLum.toFixed(4), core: +coreLin.toFixed(4) });
   const rel = (a[key].maxLum - a[key].ground) / Math.max(1e-6, coreLin);
   rep.check('G2', `${key}: the brightest hair on the dark ground reads at 25 to 90 % of the paper`, rel >= 0.25 && rel <= 0.9, { rel: +rel.toFixed(3) });

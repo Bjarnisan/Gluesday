@@ -9,7 +9,8 @@
  * the pixel (centre shifted toward the key light) and K the project's Edge shadow setting (Finish.edgeOcclusion).
  * Everything here is in millimetres; the shader converts with u_pxPerMm, so the ring is the same size at every zoom.
  */
-import type { CaptureSettings, Finish, RenderVariant } from '../model/types';
+import type { CaptureSettings, Finish, RenderVariant, TapeKind } from '../model/types';
+import { tapeThicknessMm } from './edgeFibres';
 
 // ---- constants (docs/EDGE_OCCLUSION.md 3.1 to 3.3 and 4.2). Starting values: calibration step B3 may move them.
 /** Edge standoff (mm): a hand-glued edge is not on the surface. Enters ONLY the width law R(h). */
@@ -195,6 +196,43 @@ export function edgeShadowText(v: number): string {
   return w === 'none' ? w : `${w} ${v.toFixed(2)}×`;
 }
 
+// ---- the tape's edge shadow (docs/EDGE_FIBRES.md section 9, owner request U069): the same laws, the receiver is what the strip lies on
+/** Tape kind ids in the glue shaders' order (glue/tapeLook.TAPE_KIND_ID: clear 0, masking 1, washi 2, duct 3, electrical 4). */
+export const TAPE_RING_KINDS: readonly TapeKind[] = ['clear', 'masking', 'washi', 'duct', 'electrical'];
+
+/** The step height (mm) a tape of this kind makes over what it lies on: its thickness (film plus adhesive, edgeFibres.TAPE_THICKNESS_MM). */
+export function tapeRingStepMm(kind: TapeKind | number): number {
+  const k = typeof kind === 'number' ? TAPE_RING_KINDS[kind] ?? 'clear' : kind;
+  return tapeThicknessMm(k);
+}
+
+/**
+ * The step a tape strip adds to the SCENE reach of the ring: its thickness, its largest lifted end (mm) and what it drapes over
+ * (`belowMm`: the tallest piece the tent can bridge; 0 for tape on the bare card). The Renderer takes the maximum of this and
+ * the pieces' steps as hMax of edgeOcclusionSceneReach, so the view plan and the export tile apron keep the tape ring's reach.
+ */
+export function edgeOcclusionTapeStepMm(kind: TapeKind | number, liftMm = 0, belowMm = 0): number {
+  return tapeRingStepMm(kind) + Math.max(liftMm, 0) + Math.max(belowMm, 0);
+}
+
+/** The thickest tape (duct): the step used when the kind is not known on the CPU (tape corners drawn from the style's roll). */
+export const TAPE_RING_MAX_STEP_MM = Math.max(...TAPE_RING_KINDS.map((k) => tapeThicknessMm(k)));
+
+/** Per-axis ramp of the tape ring: the coverage of a disc of radius r centred s mm outside an edge (the 1-D factor of the strip's disc coverage). */
+export const tapeRingRamp = discCoverage;
+
+/**
+ * `ao` of a tape strip at a point of its x-axis profile (a straight long edge): distance x mm outside the edge, step h = thickness
+ * (+ gap), the key's shift toward the strip on the shadow side. The GPU row of tests/edgeao/tape.mjs compares the shader with this.
+ */
+export function tapeRingAo(kind: TapeKind | number, x: number, side: 'shadow' | 'lit', K: number, soft: number, tl: number, gapMm = 0, across = 1): number {
+  const h = tapeRingStepMm(kind) + gapMm;
+  // `across` = cosine of the angle between the key's horizontal direction and the edge normal (1: the key is perpendicular to the edge)
+  const shift = edgeOcclusionShift(h, soft, tl) * clamp(across, -1, 1);
+  const s = side === 'shadow' ? x - shift : x + shift;
+  return edgeOcclusionAo(discCoverage(s, edgeOcclusionR(h)), h, 0, K);
+}
+
 // ---- GLSL: the same constants and laws as shader text (interpolated like HEADER; lane E1 appends the covAt call)
 const glf = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 
@@ -224,5 +262,17 @@ vec2 eoDir(vec2 tau) { return tau / max(length(tau), EO_DIR_EPS); }
 float eoAo(float c, float h, float k) {
   float n = min(2.0 * clamp(c, 0.0, 1.0), EO_TOP) / EO_TOP;
   return min(eoO0(h) * pow(n, EO_GAMMA) * k, EO_CAP);
+}`;
+}
+
+/**
+ * GLSL text of the tape ring's one extra law: the coverage of a disc of radius R centred s outside a straight edge (the exact
+ * half-plane profile, TS twin: discCoverage). The tape shader multiplies it across the width and at both ends, so a long edge
+ * reads the same profile as a piece edge and a corner gets the quarter-plane value 0.25.
+ */
+export function edgeOcclusionRampGlsl(): string {
+  return `float eoRamp(float s, float R) {
+  float t = clamp(s / max(R, 1e-4), -1.0, 1.0);
+  return (acos(t) - t * sqrt(max(1.0 - t * t, 0.0))) / 3.14159265;
 }`;
 }
