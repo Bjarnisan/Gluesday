@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 
 describe('Edge shadow: the control', () => {
-  it('is the first row of the Paper section, above Paper texture and Handling marks', () => {
+  it('is the first row of the Paper section, above Edge fibres, Paper texture and Handling marks', () => {
     const h = panel();
     const edge = at(h, '>Edge shadow<');
     const tex = at(h, '>Paper texture<');
@@ -66,10 +66,12 @@ describe('Edge shadow: the control', () => {
     expect(edge).toBeGreaterThan(0);
     expect(edge).toBeLessThan(tex);
     expect(tex).toBeLessThan(hand);
-    // the Edge shadow is the only slider between the Paper heading and Paper texture
+    // the Edge shadow and the Edge fibres (the second row) are the only sliders between the Paper heading and Paper texture
     const heading = h.lastIndexOf('>Paper', edge);
     expect(heading).toBeGreaterThan(0);
-    expect(h.slice(heading, tex).match(/pk-slider-value/g)).toHaveLength(1); // the Edge shadow's own value, then Paper texture starts
+    expect(h.slice(heading, tex).match(/pk-slider-value/g)).toHaveLength(2);
+    expect(at(h, '>Edge fibres<')).toBeGreaterThan(edge);
+    expect(at(h, '>Edge fibres<')).toBeLessThan(tex);
   });
 
   it('declares level "all", carries the knob effect key and the plain hint, ends None / Deep, range 0 to 2 step 0.05', () => {

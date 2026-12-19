@@ -78,7 +78,7 @@ async function check(page, width, height, theme) {
   const tag = `${width}x${height}${theme ? ` ${theme}` : ''}`;
   const r = await readRow(page);
   if (!r.found) { rep.fail('G14', `${tag}: the Edge shadow slider is not on the Render tab`, { labels: r.labels.slice(0, 40).join(' | ') }); return; }
-  rep.check('G14', `${tag}: first row of the Paper section (next sliders are Paper texture, Handling marks)`, r.next === 'Paper texture' && r.nextNext === 'Handling marks', { prev: r.prev, next: r.next, section: (r.secText ?? '').slice(0, 20) });
+  rep.check('G14', `${tag}: first row of the Paper section (next sliders are Edge fibres, then Paper texture)`, r.next === 'Edge fibres' && r.nextNext === 'Paper texture', { prev: r.prev, next: r.next, section: (r.secText ?? '').slice(0, 20) });
   rep.check('G14', `${tag}: declares level "all" (the Setting wrapper)`, r.level === 'all', { level: r.level });
   rep.check('G14', `${tag}: knob effect key edgeShadow`, r.fxKey === 'edgeShadow', { fxKey: r.fxKey });
   rep.check('G14', `${tag}: range 0 to 2, step 0.05`, r.min === '0' && r.max === '2' && r.step === '0.05', { min: r.min, max: r.max, step: r.step });

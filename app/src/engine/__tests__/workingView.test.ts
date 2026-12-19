@@ -164,6 +164,16 @@ describe('workingView: what it renders (G15)', () => {
     const bare: Project = { ...p, finish: { mode: 'photo', vignette: 0.2, grain: 0.1, showSurface: true } };
     expect(workingView(bare).finish.edgeOcclusion).toBeUndefined();
   });
+
+  it('keeps the Edge fibres (finish.edgeFibres): the fuzz still draws with the Render view off', () => {
+    const p = project();
+    for (const v of [0, 1, 2]) {
+      const src: Project = { ...p, finish: { ...withCap(p, 'film', { film: { stock: 'bw' } }, true).finish, edgeFibres: v } };
+      expect(workingView(src).finish.edgeFibres, String(v)).toBe(v);
+    }
+    const bare: Project = { ...p, finish: { mode: 'photo', vignette: 0.2, grain: 0.1, showSurface: true } };
+    expect(workingView(bare).finish.edgeFibres).toBeUndefined();
+  });
 });
 
 describe('WORK_LIGHTING', () => {

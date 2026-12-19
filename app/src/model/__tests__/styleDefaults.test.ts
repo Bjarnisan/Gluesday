@@ -128,7 +128,7 @@ describe('Cut & Glue is the default style (G4)', () => {
     // scene: even daylight, neutral grade, calm paper, a sharp camera
     expect(STYLE_SCENES.cutglue).toEqual({ preset: 'daylight-window', az: 120, el: 55, int: 1, soft: 0.8, amb: 0.5, grade: 0, unevenness: 0.3 });
     expect(LEGACY_STYLE_LIGHTING.cutglue).toEqual({ azimuthDeg: 120, elevationDeg: 55, intensity: 1, ambient: 0.5, warmth: 0, softness: 0.8 });
-    expect(STYLE_FINISH_EXTRA.cutglue).toEqual([0.8, 0.25, 0.7]);
+    expect(STYLE_FINISH_EXTRA.cutglue).toEqual([0.8, 0.25, 0.7, 1]);
     expect(LEGACY_STYLE_FINISH.cutglue).toEqual({ mode: 'photo', vignette: 0.12, grain: 0.08, showSurface: false });
     expect(s.lighting.rig?.grade).toBe(0);
     const c = STYLE_CAPTURE.cutglue;

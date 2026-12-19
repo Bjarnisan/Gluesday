@@ -466,7 +466,7 @@ export function makeMain(d: Lighting, id: string): void {
 //   mood:   autoWhiteBalance, whiteBalanceK, grade, exposureEv, the capture's white-balance choice [RV3]
 //   camera: the capture (resolved, without its white-balance choice) + table flag (cameraSectionValue),
 //           background.surface
-//   paper:  finish.paperTexture, finish.handling, finish.edgeOcclusion
+//   paper:  finish.paperTexture, finish.handling, finish.edgeOcclusion, finish.edgeFibres
 // (the photographer is part of the room: presets set it (lead decision 8) and presets never touch the
 // camera (lead decision 6), so a preset must not make the camera look hand-picked)
 // A camera is compared with a STYLE's through isCameraFromStyle (model/captureStyles.ts), never through
@@ -497,7 +497,7 @@ function sectionValue(s: SceneState, sec: SceneSection, withPhotographer: boolea
     case 'camera':
       return [cameraSectionValue(s.finish), s.surface];
     case 'paper':
-      return [s.finish.paperTexture ?? 1, s.finish.handling ?? 0, s.finish.edgeOcclusion ?? 1];
+      return [s.finish.paperTexture ?? 1, s.finish.handling ?? 0, s.finish.edgeOcclusion ?? 1, s.finish.edgeFibres ?? 1];
   }
 }
 
@@ -531,6 +531,7 @@ export function copySection(d: SceneState, src: SceneState, sec: SceneSection): 
     d.finish.paperTexture = src.finish.paperTexture ?? 1;
     d.finish.handling = src.finish.handling ?? 0;
     d.finish.edgeOcclusion = src.finish.edgeOcclusion ?? 1;
+    d.finish.edgeFibres = src.finish.edgeFibres ?? 1;
     return;
   }
   const s = resolveRig(src.lighting);

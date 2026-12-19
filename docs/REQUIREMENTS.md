@@ -4,7 +4,7 @@ This file lists everything Gluesday is meant to do, and how far along each item 
 
 It holds two kinds of requirement:
 
-- **user**: something the user asked for. Every message is kept word for word in [Appendix A](#appendix-a-original-requests), numbered U001 to U053, and each requirement names the messages it comes from.
+- **user**: something the user asked for. Every message is kept word for word in [Appendix A](#appendix-a-original-requests), numbered U001 to U070, and each requirement names the messages it comes from.
 - **deduced**: something we worked out ourselves because a user request, a constraint or an obvious quality bar needs it, for example a number taken from research or a design decision. Each one says where it was deduced from and why. Deduced requirements are things we actually decided, not a wish list.
 
 How this file is kept current:
@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 18 Dec 2026. Totals: 1172 requirements, 192 user and 980 deduced.
+Snapshot: 18 Dec 2026. Totals: 1184 requirements, 194 user and 990 deduced.
 
 ### Status words
 
@@ -47,16 +47,16 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | CUT | 42 | 51 | 0 | 47 | 25 | 0 | 0 | 6 | 171 | 36 | 135 |
 | SKL | 7 | 5 | 0 | 39 | 9 | 0 | 1 | 8 | 69 | 13 | 56 |
 | PAP | 20 | 13 | 0 | 4 | 17 | 0 | 0 | 1 | 55 | 7 | 48 |
-| GLU | 8 | 16 | 0 | 92 | 5 | 0 | 0 | 0 | 121 | 21 | 100 |
+| GLU | 14 | 26 | 0 | 76 | 5 | 0 | 0 | 0 | 121 | 21 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 75 | 33 | 0 | 17 | 24 | 0 | 1 | 3 | 153 | 31 | 122 |
+| RND | 75 | 40 | 0 | 24 | 21 | 0 | 1 | 3 | 164 | 33 | 131 |
 | TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 16 | 2 | 14 |
 | DOC | 50 | 42 | 0 | 148 | 2 | 0 | 0 | 1 | 243 | 29 | 214 |
 | UI | 21 | 10 | 3 | 53 | 0 | 0 | 8 | 7 | 102 | 19 | 83 |
 | REF | 35 | 1 | 0 | 4 | 0 | 1 | 8 | 0 | 49 | 12 | 37 |
-| NFR | 54 | 12 | 0 | 43 | 3 | 1 | 30 | 4 | 147 | 16 | 131 |
-| **Total** | **337** | **187** | **3** | **478** | **85** | **2** | **49** | **31** | **1172** | **192** | **980** |
+| NFR | 54 | 14 | 0 | 42 | 3 | 1 | 30 | 4 | 148 | 16 | 132 |
+| **Total** | **343** | **206** | **3** | **468** | **82** | **2** | **49** | **31** | **1184** | **194** | **990** |
 
 ### Gaps (Not started)
 
@@ -484,6 +484,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: In a God-like contact sheet every tool is still recognisable by its edge.
 - Evidence: the edge shader keeps one material look per tool at every skill (app/src/render/shaders/paper.ts cutEdge :411-525, u_tool and u_skill) and the geometry keeps the physical edge at God-like (torn fibre roughness x physics, torn.ts:13; burned crumbly roughness, burned.ts:366; knife blade-chatter floor, knife.ts:33; laser kerf x0.75, laser.ts:15); G14 God-like over Master local roughness is 0.29 knife, 0.40 burned, 0.90 torn, 0.91 folded, 0.89 pinking, 0.90 deckle, so the edges are not smoothed away. Missing: no recorded God-like contact-sheet review or blind recognisability test, and God-like scissors, knife and laser are near-exact polygons told apart only by margin and shader.
 - Note: Checked 18 Dec: I looked at the owner's nine-level sheet (design notes, pre-final fixes): torn, burned, pinking, deckle and folded stay recognisable at God-like; scissors, knife and laser look alike.
+- Note: 19 Dec (U070): the edge's character now includes its fibres and fuzz (rim grain, hairs beyond the cut line, ash flakes for burned); the God-like contact sheet must still tell tools apart by edge. See RND-158 to RND-164 and `docs/EDGE_FIBRES.md`.
 
 **CUT-019 · Edge effects defined in millimetres** — *Partly met* (owner: build order) · deduced
 
@@ -523,6 +524,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: Deduced from `PAPER_MECHANICS.md` §1.4, §12 change 4; insights_contact C6 (research notes, not in repo); `RENDERING.md` §0 item 1: Today the torn fibre lattice is tied to pixMm and re-arranges with zoom [M].
 - Check: Compare 300 and 600 dpi exports and two viewport zooms of the same torn piece.
 - Evidence: build order D15 C6 -> cut-scale-grain W2 (design notes, not in repo); today: `app/src/render/shaders/paper.ts:455` fibre noise scaled by pixMm (rearranges with zoom). Missing: Zoom/dpi-independent fibre placement; 300 vs 600 dpi gate.
+- Note: 19 Dec (U070): the new edge hairs (RND-159) are keyed to piece millimetres (every cell size, root and length is fixed in mm; only the stroke width follows the true pixel footprint, so a hair resolves at high zoom and no pattern re-arranges), so they are zoom independent; they replace today's zoom-tied torn haze (`tornFibres`). See `docs/EDGE_FIBRES.md` section 3.1.
 
 **CUT-024 · Cut outlines are always valid** — *Met* · deduced
 
@@ -1190,6 +1192,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: U020, 18 Dec.
 - Check: The same cut on different paper types gives different edges (fibres, coating, tearing).
 - Evidence: `app/src/cut/torn.ts:45, :232-233` tear fibre and core width from the paper table; `app/src/model/papers.ts` dyedThrough / coreColor per paper; `app/src/render/Renderer.ts:912, :928` u_coreC; `app/src/render/shaders/paper.ts:487` burned curl uses u_stiff. Missing: Per-paper grain ratio (C1, model-mixer W1 PAPER_CONTACT), fibre-dependent edges for the non-torn tools, per-paper burned look (CUT-148).
+- Note: 19 Dec (U070): the paper table gains a per-paper edge-fuzz density factor next to `tearFiberMm` (RND-160); this row stays about the edge band and tooth. See `docs/EDGE_FIBRES.md` section 5.1.
 
 **CUT-115 · Lit core wall width at cuts** — *Designed* (owner: build order) · deduced
 
@@ -1256,6 +1259,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Harness: low Materials channel shows whiskers 0.2-0.4 mm; high shows none.
 - Evidence: Blade sharpness follows skill: bladeSharpnessFor gives 0.15 at Daycare, 0.95 at Master and 1 at God-like (scale.ts:260-261, passed as ctx.bladeSharpness at cut/index.ts:150; scale.test.ts 'blade sharpness follows the level'), and a dull blade adds chewed notches, torn-ahead stretches and folded-over lips on soft papers and a wider lateral error (snips.ts:183, :209, :225-226). Missing: no single-fibre whiskers of 0.2-0.4 mm exist in the cut geometry or the shader, and the crush band is set by skill, not blade sharpness (paper.ts:515-526), so a low Materials value shows neither whiskers nor a wider crush band.
 - Note: Checked 18 Dec: The Materials override of ctx.bladeSharpness is csg W2 (D25); whiskers up to about 1 mm are [E].
+- Note: 19 Dec (U070): the dull-blade fuzz now also has a shader-side part (many short hairs along the whole edge, scaled by blade sharpness and the paper's dull-fuzz factor, RND-161); the 0.2 to 0.4 mm geometry whiskers of this row stay as discrete mistakes. See `docs/EDGE_FIBRES.md` sections 4.1 and 6.
 
 **CUT-124 · Grain: easier to cut along it** — *Partly met* (owner: build order) · user
 
@@ -1343,6 +1347,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Fringe length per paper matches table; across/along fringe ratio >1 on newsprint and wrapping.
 - Evidence: `app/src/cut/torn.ts:45, :233` fiberMm = paper.tearFiberMm (from the paper table). Missing: The 0.5-0.9 x fibre-length rule and a longer, denser fringe across the grain on newsprint and wrapping paper (C7 cut-scale-grain W2; M8 in M3a W2).
 - Note: Do not shorten printer tearFiberMm 0.9 without photos.
+- Note: 19 Dec (U070): the fringe length of every edge (torn, deckle and now cuts) is drawn by the shader hair field (RND-159, RND-160), still from the paper's fibre length; the grain factor of this row moves into the hair table (`docs/EDGE_FIBRES.md` section 5.3).
 
 **CUT-136 · Tears bend toward the grain** — *Planned* (owner: build order) · deduced
 
@@ -2505,7 +2510,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 
 ## Glue, layer contact, glitter and stickers (GLU)
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 121 requirements (8 met, 16 partly met, 92 designed, 5 planned).
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 121 requirements (14 met, 26 partly met, 76 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -3244,7 +3249,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Glitter glints are deterministic and never flicker: no time input, byte-identical renders with fixed ids, a 1 px pan never changes which flakes glint, zoom changes glint energy by ≤ 15 %, and export tiles have no seams.
 - Source: Deduced from U031 (18 Dec); glitter brief (no flicker); glitter design §6.7, G-D3-G-D6: Glints that do not flicker when nothing moves.
 - Check: G-D3, G-D4 (viewport vs export ≤ 2/255, seams ≤ 1/255), G-D5, G-D6.
-- Evidence: glitter design §6.7, G-D3 to G-D6 (design notes, not in repo). Missing: No code.
+- Evidence: glitter design §6.7, G-D3 to G-D6 (design notes, not in repo). Missing: No code. Lane DET (19 Dec): ONE export taken right after Undo, Redo or reopening a card with a glitter layer is final. The cause of the old stale frame was that the draw only ASKS for a decode of a deposit that is not in memory and skips the layer, and `Engine.whenIdle` did not start or wait for it (the first fix of that was written with literal `\n` characters and so was one long comment, i.e. dead code). `whenIdle` now starts the decode of every visible glitter layer's deposit that is not cached and waits for all decodes in flight (`src/engine/Engine.ts`); `src/engine/__tests__/whenIdleGlitter.test.ts` (4 tests; the evicted-deposit test fails without the fix); `tests/ui/glitter.mjs` compares single exports again (no `settledExport`), and a new check compares the export right after the last Redo with the one before the Undos. A picture asset after undo was checked the same way (`tests/diag/undo-export.mjs --kind image --mode remove`): its exports at once and 1.5 s later are equal. The GPU driver's own 1 LSB flips (NFR-072) are the only remaining differences between exports of one state, so the glitter test settles the GPU first and compares its single exports (before the Undos vs after the last Redo, before saving vs after reopening) at 2 LSB in under 0.2 % of the pixels, while hiding the layer must change the picture by more than that (a stale or missing glitter layer moves thousands of pixels).
 
 **GLU-099 · Glitter flake size and anti-aliasing** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
@@ -3650,7 +3655,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 
 ## Rendering (RND)
 
-Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 153 requirements (75 met, 36 partly met, 17 designed, 21 planned, 1 standing rule, 3 superseded).
+Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 164 requirements (75 met, 40 partly met, 24 designed, 21 planned, 1 standing rule, 3 superseded).
 
 **RND-001 · Hand-crafted look through shaders** — *Partly met* (owner: build order) · user
 
@@ -4656,6 +4661,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Draw count 0 at zoom <= 1.06; E_fine per CSS px between 0.6 and 1.7 of its zoom-1 value at zoom 2, 4, 8; side-by-side with the two real macro photos; compile <= 150 ms idle.
 - Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+- Note: 19 Dec (U070): the loose-fibre part (`detailHairs`, `hairParamsFor`, the `u_dHair` uniforms) moves out of the detail pass into the base piece shader (RND-159), because the owner wants fibres at the default view, not only at high zoom; the pass keeps tooth, fibres in the face, pores. See `docs/EDGE_FIBRES.md` section 4.2.
 
 **RND-137 · Pixel-anchored noise lattices are frozen at one canvas pixel** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
@@ -4669,7 +4675,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - For zoom x dpr <= 1 the frame texture and the card interior of the presented image, and every export at scale <= 1, do not change when the infinite-zoom lanes land. Only the desk and exports above scale 1 change, by design.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Identity script (demo plus three probe projects, ?ids=fixed, scales 0.25-1.0): 0 LSB; frame-edge AA of the present composite at most 1 LSB.
-- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. Identity note (lane E1, 19 Dec): the identity baseline `tests/zoom/golden/identity-baseline.json` was re-recorded twice in fresh browsers on purpose, because the DEFAULT LOOK changed (the edge shadow, RND-151 to RND-153): 76 of 175 entries (every probe with a piece on the card: demo, edges, print, tape) have new hashes, with a note in the file. A new `bare` probe (no layers, the card alone) is in the baseline and is byte-identical before and after the shader (35 entries; `tests/edgeao/bare-card.mjs --check` too), which is the proof that a card without overlapping pieces is unchanged. `identity.mjs --check` passes 175 of 175 after the re-record. The pixel-identity rule of this requirement holds against the NEW baseline from now on.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. Identity note (lane E1, 19 Dec): the identity baseline `tests/zoom/golden/identity-baseline.json` was re-recorded twice in fresh browsers on purpose, because the DEFAULT LOOK changed (the edge shadow, RND-151 to RND-153): 76 of 175 entries (every probe with a piece on the card: demo, edges, print, tape) have new hashes, with a note in the file. A new `bare` probe (no layers, the card alone) is in the baseline and is byte-identical before and after the shader (35 entries; `tests/edgeao/bare-card.mjs --check` too), which is the proof that a card without overlapping pieces is unchanged. `identity.mjs --check` passes 175 of 175 after the re-record. The pixel-identity rule of this requirement holds against the NEW baseline from now on. Determinism note (lane DET, 19 Dec): the gate failed 15 of 175 (all `bare`) about every second run because the driver's code variant of the capture programs changes in a page's first seconds (NFR-072); the E1 baseline had recorded the bare probe in two variants at once (scale 0.25 and 0.354 in the first-use variant A, scale 0.5 and up, the exports and the present zooms in the transient variant B), and `bare-card.json` held B. Now `identity.mjs` and `bare-card.mjs` settle the GPU before measuring (`settleGpu`, `tests/zoom/lib.mjs`) and both files were re-recorded twice in fresh browsers holding variant A (bit-identical to the first-use variant) for every entry; 160 of 175 identity entries are unchanged, the 15 `bare` entries changed, the other four probes did not. Result after the change: `npm run zoom:identity` 175 of 175 on each of 10 runs in fresh processes, `bare-card.mjs --check` 4 of 4 on each of 10 runs. The gate is not loosened: the tolerance is still 0 LSB.
 
 **RND-139 · Supported zoom range and its limits** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
@@ -4778,6 +4784,83 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Deduced from U067 (19 Dec) and the standing rule that defaults look good untouched.
 - Check: Headless: default off versus on at several zooms; viewport equals export crop; no change to cards without overlapping pieces.
 - Evidence: Setting built by lane E0: "Edge shadow" is the first row of the Render tab's Paper section (`ScenePanel.tsx`, `data-level="all"`, fx key `edgeShadow`, 0 to 2, plain words, one undo step), stored as `Finish.edgeOcclusion` with per-style defaults (`STYLE_FINISH_EXTRA`, Cut & Glue 0.85), in the scene key, the Paper compare/copy and the working view; the dead `render.occlusion` capture slider is removed. Tests: `model/__tests__/edgeOcclusionModel.test.ts`, `ui/panels/__tests__/edgeShadow.test.tsx`, `render/__tests__/edgeOcclusionText.test.ts` (no "occlusion"/"AO" in user text); headless `tests/edgeao/ui-gate.mjs` G14 (24 PASS on the real app at 1440x900 and 1024x700). Viewport-equals-export `tests/edgeao/parity.mjs` G5 and the bare-card identity probe `tests/edgeao/bare-card.mjs` are ready; they and the shader are lane E1's to run. **Run by lane E1 (19 Dec):** Cut & Glue default Edge shadow 0.7 after calibration against the REAL references (the design 0.85 was too strong for glued flat pieces; `STYLE_FINISH_EXTRA.cutglue`, tests `edgeOcclusionModel.test.ts`, `styleDefaults.test.ts`, `edgeShadow.test.tsx`, UI gate G14 now "natural 0.70×"); G5 parity 36 PASS (viewport region equals the export crop, max 1 LSB, S 2, 4, 8, ring on and Edge shadow 0); cards without overlapping pieces unchanged: `bare-card.mjs --check` equals its recorded baseline byte for byte (render scale 0.25, 0.5, 1 and the default export; the bare probe also in `identity.mjs`), Edge shadow 0 removes the ring (G9) and Render view off keeps it (G11, the capture trim applies in the render view only). Open: the owner's own look at the default, and a flake in the bare-card/identity bare probe (two states of 151 isolated 1-LSB pixels when scales 0.25 and 0.354 render before 0.5; present before the shader landed, root cause not found, `--record` retries until two runs agree). Status Partly met until the owner has seen it.
+
+**RND-154 · The tape has the same soft edge shadow as a piece** — *Designed* (owner: edge fibres job, tape lane T1) · user
+
+- Tape strips throw the same slight, one-sided, soft darkening on whatever they lie on (card, piece, other tape), hugging the strip's edge, as paper pieces do; its strength follows the tape's thickness; it uses the existing "Edge shadow" setting (no second slider). This reverses the "tape gets no ring" line of `docs/EDGE_OCCLUSION.md` (3.6 and open question 5).
+- Source: U069 (19 Dec): "the tape also needs edge shadow".
+- Check: Headless strip scene with one tape of each kind on a card: a measured, one-sided ring outside each strip that grows with thickness (clear < washi < masking < electrical < duct), none under or inside the strip, none beyond 3.3 mm, setting 0 removes it; viewport equals export.
+- Evidence: Designed on 19 Dec in `docs/EDGE_FIBRES.md` section 9 (the ring is a second term in the tape fragment shader using the edgeOcclusion laws and the tape's own coverage function). Nothing is built yet.
+
+**RND-155 · The tape ring is drawn in the glue-pass tape shader with the paper ring's laws** — *Designed* (owner: edge fibres job, tape lane T1) · deduced
+
+- One implementation of the width and strength laws (`edgeOcclusion.ts` constants and GLSL text) serves paper and tape: `tapeFS` gets `u_edgeK` and the ambient share, the strip quad margin grows by the ring reach (3.3 mm), the ring is zero where the tape is, and tape-on-tape and tape-over-piece use the receiver's height.
+- Source: Deduced from U069.
+- Check: Pure test: the GLSL text equals the TS model (as for the paper ring); headless: the ring profile of a tape strip equals the paper ring profile of a sheet of the same thickness within 0.01; no NaN with an overhead light; five tape program variants compile within +15 ms each.
+- Evidence: Designed in `docs/EDGE_FIBRES.md` section 9.1. Nothing is built yet.
+
+**RND-156 · Tape has a thickness per kind** — *Designed* (owner: edge fibres job, tape lane T1) · deduced
+
+- Today every tape is 0.05 mm. The glue pass uses one table: clear 0.06, washi 0.09, masking 0.13, electrical 0.15, duct 0.20 mm (clear, washi and masking from the REAL references' notes; electrical and duct are estimates until measured); it sets the tape's ring strength, its cast-shadow fade and the height that pieces lying on it see.
+- Source: Deduced from U069 (strength follows thickness) and `references/07-tapes-fasteners/NOTES.md`.
+- Check: Pure test of the table and of ring monotonicity in thickness; a piece over masking tape reads a taller step than over clear tape.
+- Evidence: Designed in `docs/EDGE_FIBRES.md` section 9.2 (with the computed ring foot per kind). Nothing is built yet.
+
+**RND-157 · The tape ring changes the look once, and is gated** — *Designed* (owner: edge fibres job, tape lane T1) · deduced
+
+- Cards without tape are unchanged by the tape ring; the tape identity probe is re-recorded once (together with the edge-fibre change), after the determinism lane; the ring has gates for one-sidedness, thickness monotonicity, far-field identity with the setting at 0, and viewport equals export.
+- Source: Deduced from U069 and the identity rules in `docs/ZOOM_TEXTURES.md`.
+- Check: `identity.mjs --check` before the change equals the baseline; after the change only the demo, edges, print, tape and bare-card probes differ; gates G13 of `docs/EDGE_FIBRES.md` pass.
+- Evidence: Designed in `docs/EDGE_FIBRES.md` sections 9.3 and 11.4. Nothing is built yet.
+
+**RND-158 · Every edge has a little fibre texture: loose fibres and fuzz stick out** — *Designed* (owner: edge fibres job) · user
+
+- Cut and torn edges are not smooth vector lines: real paper edges have a fine fuzz, loose fibres sticking out beyond the cut line and a slightly lighter, grainy rim, more on soft papers and torn edges, less on coated card and photo paper, none on laser or burned edges (which have ash flakes instead). This applies to every edge: pieces, the card's own edge and the long edges and torn ends of tape.
+- Source: U070 (19 Dec): "and all the edges need a little bit of texture. right now they are smooth, but in reality there would be some fibers and stuff sticking out".
+- Check: Headless strip scene (every tool on every paper) RENDERED beside REAL crops: hairs per mm, length and brightness inside the bands measured on the REAL references (`docs/EDGE_FIBRES.md` sections 1.3 and 11.2 G1, G2); the owner's own look at the default.
+- Evidence: Designed on 19 Dec in `docs/EDGE_FIBRES.md` (measurements of 18 REAL photographs, one by script; why edges are smooth today; the model; the table per paper and tool; gates). Related rows: CUT-012, CUT-018, CUT-023, CUT-114, CUT-123, CUT-135, RND-136, RND-137. Lane F0 built on 19 Dec (the pure law, the setting, the gate scripts); no edge draws a fibre yet, the shader is lane F1, so this stays Designed. F0 pieces: `render/edgeFibres.ts` (tables, `fibreK`, the TypeScript reference of the hair field, the GLSL text, the tape thickness table; 53 tests in `render/__tests__/edgeFibres.test.ts`, 26 more in the model, UI and plain-words tests), the strip card `harness/fibresStrip.ts` with the scene `fibres` (and the harness parameter `efib=<n>`), and `tests/fibres/` (profile G1/G7/G8, determinism G2/G3, parity G4 to G6, mutations G14, resize G15, sheet G11, UI gate G12, selftest); the GPU scripts print SKIP with the reason until F1 lands. Measured on the reference at setting 1: torn printer about 9 hairs per mm (about 0.85 long, long median about 0.52 mm), scissors Master on printer about 4.5, knife about 3.4, scissors on cardstock about 2.1; known gaps for F3: torn newsprint long hairs about 0.9 per mm (band 1.0 to 3.0) and torn watercolour long about 0.5 (band 0.5 to 2), because the probability cap of 1 per cell leaves the zones no room on soft papers.
+
+**RND-159 · The fibres are a shader-side hair field in paper millimetres, not geometry** — *Designed* (owner: edge fibres job, lane F1) · deduced
+
+- Hairs are hashed, tapered capsules rooted on the edge, drawn in the piece shader outside the silhouette (the reach and the piece quad grow to at most 2.7 mm) with a short dense fuzz class and a long hair class, tuft zones along the edge, rim micro-roughness and an inside lightening band. They depend only on piece-local position, the piece seed and the paper: the same at every zoom, dpi, export tile, frame origin, rotation and mirror. The old torn haze (`tornFibres`, tied to the pixel footprint) is replaced; the zoom detail pass gives up its hairs. Fibres are not in the shadow mask or the height, so they cast no ring.
+- Source: Deduced from U070 and from CUT-023, CUT-094, CUT-098, RND-135, RND-137 (no pattern may re-arrange with zoom or tile).
+- Check: Gates G3 to G6, G9, G10, G15 of `docs/EDGE_FIBRES.md`: determinism, hair-mask correlation >= 0.95 across S 1 to 16 and 300 to 600 dpi, tile and frame equality, rotation and mirror, no hair beyond the reach, straight mean cut line (RND-148 as amended).
+- Evidence: Designed in `docs/EDGE_FIBRES.md` sections 3, 4 and 10 (shader against geometry with the cost at 300 and 600 dpi). Lane F0 (19 Dec) built the TypeScript reference of the hair field in `render/edgeFibres.ts` (hash mirrored from the NOISE chunk; the GLSL text `edgeFibresGlsl()` has one nested constant loop and one call site of the capsule, and its float helpers are evaluated as JavaScript and equal the reference within 1e-5 on 10 000 points); property tests: determinism, nested sets, orientation within 10 % at 0, 22.5 and 45 degrees, zoom and dpi independent footprint rule, rotation and mirror invariance, no coverage beyond the reach. Mutation checks (no orientation divisor, no footprint rule) fail 3 and 2 tests. The shader and the quad extension are not written (lane F1), so the old `tornFibres` still draws.
+
+**RND-160 · Edge fibre length, density and angle come from the paper and the tool** — *Designed* (owner: edge fibres job, lane F0 tables) · deduced
+
+- One table per paper (fibre length `tearFiberMm`, a new density factor, foil and glitter none) and per tool (torn, deckle, scissors, pinking, knife, clean, burned ash flakes, laser and folded none) gives hairs per mm, median and maximum length, width, lean, opacity, tuft rate and rim roughness; across the grain newsprint and wrapping fringe longer. Starting values are fitted to the REAL references (torn printer 6 to 12 hairs per mm with 0.3 to 1 long hairs per mm; scissors fuzz 2.5 to 6 per mm; coated card and photo nearly clean) and calibrated in lane F3.
+- Source: Deduced from U070 and CUT-114, CUT-135.
+- Check: Pure table tests (every paper and tool has a row, reach cap, nested density) and the profile gate G1 against REAL bands.
+- Evidence: Designed in `docs/EDGE_FIBRES.md` sections 1.3, 5.1 to 5.3. Lane F0 (19 Dec) built the tables: `TOOL_ROWS` for 9 tools in `render/edgeFibres.ts` (a short dense class and a long class per tool, paper length scales for construction, parchment and the torn-cardboard bonus, a sticker density) and the per-paper field `edgeFuzz` in `model/papers.ts` (printer 1, newsprint and construction 1.4, glossy photo 0.25, foil and glitter 0, a table test that all 16 papers have one). Deviations from the design table, each commented in the code: deckle short class C 0.26 and p 0.78 (the 0.2 mm cell cannot hold a 0.3 mm hair), burned short p 0.22, length exponent 1.0 instead of 1.5 (the long median would sit at 0.62, above the band), lean uniform not gaussian. Starting values, not yet calibrated against the GPU render (lane F3).
+
+**RND-161 · Edge fibres follow the maker's blade sharpness; God-like keeps the paper's floor** — *Designed* (owner: edge fibres job, lane F1 with the cut agent) · deduced
+
+- Scissors, pinking, knife and deckle edges are fuzzier with a dull blade (the skill ladder's blade sharpness, later the Materials channel, times the paper's dull-fuzz factor): about 3x the hairs of Master at Daycare, with tufts; God-like is clean but never a vector line (a little under Master, a non-zero rim roughness); torn edges barely change with skill because the fibres are the paper's. No gating.
+- Source: Deduced from U070 and the skill ladder rule (skill also sets material quality), CUT-123.
+- Check: Gate G7 of `docs/EDGE_FIBRES.md`: counts per mm descend Daycare to God-like, Daycare to Master ratio 2 to 4.5, God-like 0.7 to 1.0 times Master, torn within 0.85 to 1.15.
+- Evidence: Designed in `docs/EDGE_FIBRES.md` section 6. Lane F0 (19 Dec) built `fibreK(sharpness, paper, tool)` (cut tools clamp(0.5 + 2 (1 - sharpness) x dull factor x paper fuzz, 0.5, 3); torn through the anchors 1.15 / 1.0 / 0.85; burned, laser and folded 1) with tests F3 (non-increasing in sharpness, Daycare : Master in 2 to 4.5, God-like 0.7 to 1.0 of Master, torn inside 0.85 to 1.15). The gate G7 script is written and SKIPs until the shader (F1).
+
+**RND-162 · An "Edge fibres" setting in the Render tab** — *Designed* (owner: edge fibres job, lane F0 UI) · deduced
+
+- A plain setting under "Edge shadow" in the Paper section, 0 to 2, 1 = like real paper, ends None and Fuzzy (right = more), interface level all, a knob with a ragged-edge effect, per-style defaults (Cut & Glue 1.0, Cartoon 0.3, Kindergarten 1.4), stored as a finish value in the scene key; 0 skips the whole term. Skill never scales it.
+- Source: Deduced from U070 and the rules: defaults look good untouched, right = more of what the title says, highest-impact settings first, no blur.
+- Check: Headless UI gate (row second in the Paper section, `all`, one undo step, reset to the style value, knob key exists); setting 0 is identical to today for non-torn tools; hair set at 0.5 is a subset of the set at 1.
+- Evidence: Designed in `docs/EDGE_FIBRES.md` section 7. Lane F0 built the control (19 Dec): `Finish.edgeFibres` 0 to 2 step 0.05 (missing = 1, clamped on file load, in `finishSceneKey`, kept by the working view, the file default seam is the style value as for the Edge shadow), style defaults as the fourth element of `STYLE_FINISH_EXTRA` (Cut & Glue 1.0, Cartoon 0.3, Kindergarten 1.4, Diorama 0.8, Scrapbook 1.1, Rustic 1.2, Zine 1.0, Victorian 0.9, Matisse 0.8, Silhouette 0.6, Tissue 0.8), the second row of the Paper section under Edge shadow (label "Edge fibres", ends None and Fuzzy, plain hint, `<Setting level="all">`, knob key `edgeFibres` as kind ragged, one undo step labelled "Edge fibres", changed mark and reset), `edgeFibresStrength` with the capture trim (studio 1, clay 0.3, early 3D 0). Tests: `model/__tests__/edgeFibresModel.test.ts`, `ui/panels/__tests__/edgeFibres.test.tsx`, a source scan for jargon `render/__tests__/edgeFibresText.test.ts`, and the headless real-mouse gate `tests/fibres/ui-gate.mjs` (73 PASS, 0 FAIL: 1440x900 and 1024x700 in kraft, midnight and newsprint; with `--looks` all six themes). The setting changes nothing on screen until the shader lands (F1).
+
+**RND-163 · Printed, photo, card and tape edges get fibres by the same model** — *Designed* (owner: edge fibres job, lanes F1 and F2) · deduced
+
+- Printed and photo pieces use the sheet's core colour (never the picture) and their paper row (coated and RC papers nearly clean); the card's own edge shows a faint guillotine fuzz and rim grain when the table is on; masking and washi tape get fuzz on their long edges, duct a light yarn fuzz, clear film and electrical vinyl none; tape torn ends keep their profile fibres (GLU-006, GLU-119) scaled by the setting.
+- Source: Deduced from U070 ("all the edges").
+- Check: Gate G13 of `docs/EDGE_FIBRES.md`; torn-end gates of GLU-006 and GLU-119 stay green.
+- Evidence: Designed in `docs/EDGE_FIBRES.md` section 8. Lane F0 (19 Dec) built the tape thickness table in `render/edgeFibres.ts` (`TAPE_THICKNESS_MM`: clear 0.06, washi 0.09, masking 0.13, electrical 0.15, duct 0.20 mm, `tapeThicknessMm(kind)`) and the per-kind long-edge fuzz table `TAPE_EDGE_FIBRES`, with tests; the sticker density `EDGE_FIBRE_STICKER_RHO` and the paper rows for printed and photo sheets are in the same module. Nothing draws tape fibres yet (lanes T1 and F2).
+
+**RND-164 · The fibres are gated, change the look once, and stay inside the compile budget** — *Designed* (owner: edge fibres job, lane F3) · deduced
+
+- Gates G1 to G15 (profile bands, brightness, determinism, zoom, dpi, tile and view independence, rotation, skill, setting, reach and no-ring, straight edge, contact sheet, UI, mutations, resize and stretch), one identity re-record (demo, edges, print, tape and bare-card probes) proved against `edgeFibres = 0` first and re-recorded in two fresh browsers after the determinism lane, and a compile budget of at most +120 ms on `render-piece` (NFR-147 ceiling 2946 ms, measured 2578 ms).
+- Source: Deduced from U070 and the performance and identity rules.
+- Check: `tests/fibres/` scripts, `identity.mjs`, `compilebench.mjs --program render-piece,render-detail,render-tape-0..4`.
+- Evidence: Designed in `docs/EDGE_FIBRES.md` sections 11 and 12 (build lanes F0 to F4, T1, with file ownership and order). Lane F0 (19 Dec) wrote the gate scripts in `tests/fibres/` (profile G1/G7/G8, determinism G2/G3, parity G4/G5/G6, mutations G14 with ten faults and the gate each must fail, resize G15, sheet G11 RENDERED beside REAL, UI gate G12, and `selftest.mjs`, the measuring proved on synthetic images, 13 PASS today); every GPU row prints SKIP with "lane F1 has not landed" until the shader is served, and `--force` runs the machinery against today's shader (checked: the strip card builds, exports and measures; the numbers are the old haze, not the design). The identity re-record, the compile budget and the calibration are lane F3.
 
 ## Lettering (TXT)
 
@@ -7907,7 +7990,7 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 
 ## Process and non-functional (NFR)
 
-Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 147 requirements (54 met, 12 partly met, 43 designed, 3 planned, 1 not started, 30 standing rules, 4 superseded).
+Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 148 requirements (54 met, 14 partly met, 42 designed, 3 planned, 1 not started, 30 standing rules, 4 superseded).
 
 **NFR-001 · Paper-craft image editor** — *Met* · user
 
@@ -8436,6 +8519,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: Render the same scene twice and export at viewport zoom: pixel-identical.
 - Evidence: `references/research/RENDER_REALISM.md` §0 (constraints); build plan (design notes, not in repo) §7 step 8.
 - Note: Per-wave baseline compare.
+- Note: Lane DET (19 Dec), a limit found and measured: on the NVIDIA RTX 3080 (ANGLE, Direct3D 11) the same project, the same GL commands and the same input bytes give two or more answers in a fresh page, 1 LSB in about 0.2 % of the half-float texels (885 isolated 1-LSB pixels on the bare card at scale 1). The state is time and use dependent, not order dependent: a first render gives variant A, a transient variant B arrives at a random moment (2 to about 30 renders after the first full-size use) and lasts a few seconds of work, and after sustained use plus an idle pause variant A is back. Every capture program flips (square and sqrt replacing `pow`, frozen inputs, a copy of the target as input all still flip), the app's own state is identical (`tests/diag/render-state.mjs --inter`, `lin-state.mjs --gllog`), own canary programs on the same page never flip (`lin-state.mjs --canary`, `gpu-variant.mjs`), and SwiftShader (`GLUESDAY_ANGLE=swiftshader`) gives ONE answer in every page. So it is the driver's float code generation, not something the app can remove by changing its state. The byte gates (identity, bare card, glitter) therefore settle the GPU first (`settleGpu` in `tests/zoom/lib.mjs`: 24 renders and an export at the gate's scale, a drain, 1.5 s), which landed on variant A in 14 of 14 fresh pages (3 repeats of the 3-render order: 12 of 12); an app user sees at worst a 1 LSB change of a few pixels, never a different picture.
 
 **NFR-073 · Tests deterministic** — *Met* · deduced
 
@@ -9550,3 +9634,15 @@ Evidence (lane E1, 19 Dec): built. The edge shadow is in the shadow shader (one-
 > also, what happened to the glitter? I don't see a way of actually adding glitter
 
 Carried by: GLU-076 to GLU-100, GLU-113. The owner wanted it now: scoped on 19 Dec as a first slice on the current code in `docs/GLITTER.md`. Built since: the tool (key J) with Glue, Pour and Blow, the glitter layer in the Layers list (icon, thumbnail, right-click menu), Properties with the three actions on top, the simulation calibrated on the five skill levels, and the drawing (`glitter-slots`). Evidence: `app/tests/ui/glitter.mjs` (G1-G10, 463 checks, real mouse and keys), `app/tests/glitter/` (render gates G-W1..G-K1, sim gates, calibration), `app/src/glitter/__tests__`. Not in the slice: stickers (GLU-113), Dry-fit and For-keeps behaviours, glitter following moved pieces (GLU-089).
+
+### U069 · 19 Dec 2026 (time not recorded)
+
+> the tape also needs edge shadow
+
+Carried by: RND-154, RND-155, RND-156, RND-157. Decided: tape strips get the same soft one-sided edge shadow on what they lie on, strength by tape thickness; this reverses `docs/EDGE_OCCLUSION.md` open question 5 (a one-line amendment of that file is for its owner). Designed in `docs/EDGE_FIBRES.md` section 9. The build lane follows the determinism lane.
+
+### U070 · 19 Dec 2026 (time not recorded)
+
+> and all the edges need a little bit of texture. right now they are smooth, but in reality there would be some fibers and stuff sticking out
+
+Carried by: RND-158 to RND-164. Designed in `docs/EDGE_FIBRES.md`; measured on 18 REAL photographs (one by script). Nothing is built yet.

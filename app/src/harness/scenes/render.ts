@@ -18,7 +18,7 @@
  *   preset=<id>      p.lighting = presetLighting(id) (lights, room, mood). Camera and table stay as the
  *                    scene set them (lead decision 6: presets never change camera/table): add finish=scan etc.
  *   env=<id>, grade=<n>, uneven=<n>, refl=<n>, ev=<n>   patch p.lighting.rig (created via rigFromLegacy if absent)
- *   handling=<n>, ptex=<n>, eao=<n>                      patch p.finish (handling, paperTexture, edgeOcclusion = the Edge shadow)
+ *   handling=<n>, ptex=<n>, eao=<n>, efib=<n>            patch p.finish (handling, paperTexture, edgeOcclusion = the Edge shadow, edgeFibres = the Edge fibres)
  *   ids=fixed        project.id 'p0', layer ids 'l0', 'l1'.., layer seeds 0, 1.. in order. Without it every
  *                    scene is still deterministic (harness/determinism.ts); harness main applies ids=fixed
  *                    to every scene too
@@ -354,6 +354,8 @@ export function applySceneParams(p: Project, params: URLSearchParams): void {
   if (ptex !== null) p.finish = { ...p.finish, paperTexture: ptex };
   const eao = numParam(params, 'eao');
   if (eao !== null) p.finish = { ...p.finish, edgeOcclusion: eao };
+  const efib = numParam(params, 'efib');
+  if (efib !== null) p.finish = { ...p.finish, edgeFibres: efib };
   Renderer.debugFlags.noSss = params.get('sss') === '0';
   if (params.get('ids') === 'fixed') {
     p.id = 'p0';

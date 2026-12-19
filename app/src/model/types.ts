@@ -466,6 +466,12 @@ export interface Finish {
    * no field at all reads 1 at render time.
    */
   edgeOcclusion?: number;
+  /**
+   * 0..2 "Edge fibres": the loose paper fibres and fuzz along cut and torn edges (render/edgeFibres.ts). 1 = like real paper,
+   * 0 = off (clean edges). A new card or a file without the field gets the style's value (STYLE_FINISH_EXTRA); a finish built
+   * with no field at all reads 1 at render time.
+   */
+  edgeFibres?: number;
   /** Absent in files saved before capture modes; resolveCapture() derives it (memoised). */
   capture?: CaptureSettings;
 }
@@ -834,6 +840,11 @@ export interface PaperType {
   inkAbsorption: number;
   /** Length of loose fibres at torn edges (mm). */
   tearFiberMm: number;
+  /**
+   * Edge fuzz density factor (docs/EDGE_FIBRES.md 5.1): the multiplier of the loose-fibre count along cut and torn edges.
+   * 1 = printer paper (the reference), 0 = no fibres at the face (foil, glitter), 0.25 = coated photo base, 1.4 = soft pulp.
+   */
+  edgeFuzz: number;
   /** Width of the white core band at torn edges (mm). */
   tearCoreMm: number;
   /** 0..1 how much it buckles/wrinkles under wet glue. */
