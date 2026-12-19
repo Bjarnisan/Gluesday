@@ -1,0 +1,48 @@
+{
+ "recorded": "2026-12-19",
+ "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+ "note": "bare card (no piece, table shown), recorded BEFORE the edge shadow shader (lane E1)",
+ "layers": 0,
+ "renders": {
+  "scale-0.25": {
+   "scale": 0.25,
+   "texW": 448,
+   "texH": 640,
+   "sha256Padded": "627e8f07bf1d54d812ca99d9a355b0b3834a8a376b848dfa027882f7e4aa8491"
+  },
+  "scale-0.5": {
+   "scale": 0.5,
+   "texW": 896,
+   "texH": 1216,
+   "sha256Padded": "72b576e27714fb1f512c76489303408adb8e2cae2ca628812489336a53db9e52"
+  },
+  "scale-1": {
+   "scale": 1,
+   "texW": 1792,
+   "texH": 2432,
+   "sha256Padded": "e7718900651142c715a910f5629544d5528a7cdec3a503fd40eaaa5502bb6d2c"
+  }
+ },
+ "exports": {
+  "default@1": {
+   "scale": 1,
+   "width": 1770,
+   "height": 2370,
+   "sha256": "f1bd2776f6e5dc16e108bffe7b2544b1a3450af74abf57274638eb6bde702d30"
+  }
+ },
+ "env": {
+  "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "maxTex": 16384,
+  "floatTargets": true,
+  "canvas": [
+   1524,
+   1089
+  ],
+  "client": [
+   1524,
+   1089
+  ],
+  "dpr": 1
+ }
+}

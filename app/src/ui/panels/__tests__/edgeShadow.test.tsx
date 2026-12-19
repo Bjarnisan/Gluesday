@@ -90,8 +90,8 @@ describe('Edge shadow: the control', () => {
     expect('occlusion' in THUMB_FX).toBe(false);
   });
 
-  it('shows the style value in plain words: Cut & Glue "natural 0.85×", 2.5D "deep 1.25×", Cartoon "faint"/"natural"', () => {
-    expect(panel()).toContain('natural 0.85×');
+  it('shows the style value in plain words: Cut & Glue "natural 0.70×", 2.5D "deep 1.25×", Cartoon "faint"/"natural"', () => {
+    expect(panel()).toContain('natural 0.70×');
     st().updateProject((d) => void (d.finish = { ...d.finish, edgeOcclusion: 1.25 }));
     expect(panel()).toContain('natural 1.25×');
     st().updateProject((d) => void (d.finish = { ...d.finish, edgeOcclusion: 1.5 }));

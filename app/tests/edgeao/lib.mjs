@@ -11,9 +11,9 @@
  * first, then the strip replaces the project through the store (ids and seeds fixed). Millimetres on the card are canvas px at
  * 300 dpi; an export at scale S has S x 300 / 25.4 px per mm.
  */
-import { GateError, flag, has, launch, log, num, openDemo, sleep, waitRenderIdle, withDemo as zoomWithDemo, exportCrop, outDir, reporter } from '../zoom/lib.mjs';
+import { GateError, alignedView, flag, has, launch, log, num, openDemo, sleep, waitRenderIdle, withDemo as zoomWithDemo, exportCrop, outDir, reporter } from '../zoom/lib.mjs';
 
-export { GateError, flag, has, launch, log, num, openDemo, sleep, waitRenderIdle, exportCrop, outDir, reporter };
+export { GateError, alignedView, flag, has, launch, log, num, openDemo, sleep, waitRenderIdle, exportCrop, outDir, reporter };
 
 export const BASE = String(flag('base', 'http://localhost:5173')).replace(/\/$/, '');
 export const FORCE = has('force');
@@ -79,6 +79,11 @@ export async function openStrip(page, o = {}) {
     const m = await import('/src/harness/edgeaoStrip.ts');
     const p = m.buildStrip({ style: o.style, preset: o.preset, eao: o.eao, bg: o.bg, cardPaper: o.cardPaper, only: o.only });
     if (o.rig === false && p.lighting.rig) { const { rig: _r, ...classic } = p.lighting; p.lighting = classic; }
+    if (typeof o.azimuth === 'number') { // the key's azimuth (180 = from the left, perpendicular to the strip's vertical edges)
+      const rig = p.lighting.rig;
+      if (rig) p.lighting = { ...p.lighting, azimuthDeg: o.azimuth, rig: { ...rig, key: { ...rig.key, azimuthDeg: o.azimuth } } };
+      else p.lighting = { ...p.lighting, azimuthDeg: o.azimuth };
+    }
     if (o.overhead) {
       const rig = p.lighting.rig;
       if (rig) p.lighting = { ...p.lighting, elevationDeg: 90, rig: { ...rig, key: { ...rig.key, elevationDeg: 90 } } };

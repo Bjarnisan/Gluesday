@@ -11,7 +11,7 @@ import {
 } from '../viewRegion';
 import { bucketDims } from '../frameLru';
 import { COARSEST_LEVEL, TAPE_TENT_REACH_MM, alignFor, apronFor, gatherLevel, viewApron } from '../capture/plan';
-import { EDGE_AO_REACH_MM } from '../edgeOcclusion';
+import { EDGE_AO_REACH_MM, edgeOcclusionSceneReach } from '../edgeOcclusion';
 
 /** mulberry32: a small deterministic generator for the property runs. */
 function rng(seed: number) {
@@ -377,6 +377,8 @@ describe('W2c D1: the pan-draft threshold on the owner windows', () => {
 
 describe('W2c D3: the view reach and the S_eff magnification table of docs/ZOOM_TEXTURES.md Z18', () => {
   const PPM = 300 / 25.4;
+  // the rows of the scene-derived ring (Z19 re-derived): a flat card (1.68 mm) and the demo card (2.575 mm: its lifted lettering corner)
+  const FLAT_ROW = [1, 1, 1.06, 1.3], DEMO_ROW = [1, 1, 1.15, 1.44], FLAT_ROW_2560 = [1, 1.06, 1.18, 1.35], DEMO_ROW_2560 = [1.02, 1.11, 1.27, 1.56];
   /** The Renderer's plan for the demo card at a canvas size and scene: capture 0.225 mm, frost 3.5 mm, the scene stages' reach, a pan margin of 256 on top. */
   const mag = (w: number, h: number, S: number, transmits: boolean, stageMm: number) => {
     const ap = viewApron(0.225, transmits, 3.5, stageMm, PPM);
@@ -408,6 +410,26 @@ describe('W2c D3: the view reach and the S_eff magnification table of docs/ZOOM_
   it('the owner window 2164 x 1329 stays exact up to S 4 (1.02) and passes 1.2 at S 8 with the full 3.3 mm ring; a scene-derived ring of 2 mm would keep it at 1.08', () => {
     expect(mag(2164, 1329, 8, false, EDGE_AO_REACH_MM)).toBeGreaterThan(1.2);
     expect(mag(2164, 1329, 8, false, 2.0)).toBeLessThanOrEqual(1.2);
+  });
+  it('Z19 remedy: the ring reach comes from the scene (edgeOcclusionSceneReach), so a flat card pays less than the 3.3 mm worst case', () => {
+    const flat = edgeOcclusionSceneReach(0.34, 0.8); // one cardstock sheet on the card, the default soft key
+    const demo = edgeOcclusionSceneReach(1.45, 0.8); // the demo card's tallest step: a lifted corner (0.138 + 3 mm x 0.438)
+    const board = edgeOcclusionSceneReach(1.84, 0.8); // the strip's cardboard
+    expect(flat).toBeGreaterThan(1.6); // 1.68 mm under the default soft key; a hard key (soft 0) 1.9 mm
+    expect(flat).toBeLessThan(2.1);
+    expect(edgeOcclusionSceneReach(0.34, 0)).toBeGreaterThan(1.7);
+    expect(edgeOcclusionSceneReach(0.34, 0)).toBeLessThan(2.1);
+    expect(demo).toBeLessThan(EDGE_AO_REACH_MM);
+    expect(board).toBeLessThan(EDGE_AO_REACH_MM);
+    expect(board).toBeGreaterThan(demo);
+    // the owner window at S 8: the full ring 1.22, the demo's scene ring less, a flat card less still
+    expect(mag(2164, 1329, 8, false, EDGE_AO_REACH_MM)).toBe(1.22);
+    expect(mag(2164, 1329, 8, false, demo)).toBeLessThan(1.22);
+    expect(mag(2164, 1329, 8, false, flat)).toBeLessThan(mag(2164, 1329, 8, false, demo) + 1e-9);
+    expect(row(2164, 1329, false, flat)).toEqual(FLAT_ROW);
+    expect(row(2164, 1329, false, demo)).toEqual(DEMO_ROW);
+    expect(row(2560, 1440, false, flat)).toEqual(FLAT_ROW_2560);
+    expect(row(2560, 1440, false, demo)).toEqual(DEMO_ROW_2560);
   });
   it('the scene stages are the largest of tent, ring and frost, never their sum', () => {
     const ap = (tr: boolean, st: number) => viewApron(0.225, tr, 3.5, st, PPM);

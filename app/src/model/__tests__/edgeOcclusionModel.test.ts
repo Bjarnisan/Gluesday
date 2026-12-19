@@ -28,7 +28,7 @@ const FIN: Finish = { mode: 'photo', vignette: 0.25, grain: 0.15, showSurface: f
 describe('style values (STYLE_FINISH_EXTRA third element)', () => {
   it('the table of section 5', () => {
     const want: Record<string, number> = {
-      cutglue: 0.85,
+      cutglue: 0.7, // calibrated against the real glued-flat pieces (the 0.85 of the design is 2 to 3x their hairline)
       diorama: 1.25,
       cartoon: 0.6,
       kindergarten: 1.1,
@@ -126,7 +126,7 @@ describe('scene key and Paper section', () => {
     expect(changedSections(edited, def, 'cutglue')).toContain('paper');
     const d = { lighting: edited.lighting, finish: { ...edited.finish }, surface: edited.surface };
     copySection(d, def, 'paper');
-    expect(d.finish.edgeOcclusion).toBe(0.85);
+    expect(d.finish.edgeOcclusion).toBe(STYLE_FINISH_EXTRA.cutglue[2]);
     // a style value of a card with no field compares as 1
     expect(sectionEquals({ ...here, finish: { ...here.finish, edgeOcclusion: undefined } }, { ...def, finish: { ...def.finish, edgeOcclusion: 1 } }, 'paper')).toBe(true);
   });
@@ -134,7 +134,7 @@ describe('scene key and Paper section', () => {
   it('the capture trim is not part of the finish: moving the capture does not move the setting', () => {
     const p = createProject({ styleId: 'cutglue' });
     const f = withCapture(p.finish, captureFor('render', { render: { variant: 'clay' } }));
-    expect(f.edgeOcclusion).toBe(0.85);
+    expect(f.edgeOcclusion).toBe(STYLE_FINISH_EXTRA.cutglue[2]);
   });
 });
 

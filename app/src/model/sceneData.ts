@@ -225,7 +225,7 @@ export const STYLE_SCENES: Record<string, { preset: ScenePresetId; az: number; e
 
 /** Style finish additions: [paperTexture, handling, edgeOcclusion (the Edge shadow, docs/EDGE_OCCLUSION.md section 5)]. */
 export const STYLE_FINISH_EXTRA: Record<string, [number, number, number]> = {
-  cutglue: [0.8, 0.25, 0.85], // calm paper texture, few handling marks
+  cutglue: [0.8, 0.25, 0.7], // calm paper texture, few handling marks; Edge shadow 0.7 (was the design's 0.85: REAL glued-flat pieces show a faint hairline, E1 calibration)
   diorama: [0.9, 0.35, 1.25],
   cartoon: [0.6, 0.2, 0.6],
   kindergarten: [1.35, 0.8, 1.1],

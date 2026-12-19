@@ -37,10 +37,11 @@ for (const [preset, tag] of [[undefined, 'default light'], ['christmas-evening',
     const g = await geometry(h.page);
     const k = g.dpi / 25.4;
     const top = g.pieces.find((p) => p.key === 'stack-top');
+    const defK = await h.page.evaluate(() => window.__engine.project.finish.edgeOcclusion ?? 1); // the style's own value (Cut & Glue)
     for (const [S, what] of [[1, 'whole stack'], [4, 'corner'], [8, 'corner, close']]) {
       for (const eao of [1, 0]) {
         if (S === 8 && eao === 0 && preset) continue;
-        await setEdge(h.page, eao === 1 ? 0.85 : 0);
+        await setEdge(h.page, eao === 1 ? defK : 0);
         const cx = (top.cx + top.w / 2) * k, cy = (top.cy + top.h / 2) * k;
         const x0 = Math.round((cx - g.frameRect[0]) * S - CW / 2), y0 = Math.round((cy - g.frameRect[1]) * S - CH / 2);
         const c = await exportCrop(h.page, { S, x0, y0, w: CW, h: CH });

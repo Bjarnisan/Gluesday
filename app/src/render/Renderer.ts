@@ -39,7 +39,7 @@ import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '
 import type { CaptureSettings } from '../model/types';
 import { layoutOf, renderedCapture } from './capture/caps';
 import { COARSEST_LEVEL, alignFor, apronFor, gatherLevel, planCapture, regionReachMm, tileGrid, viewApron, TAPE_TENT_REACH_MM } from './capture/plan';
-import { EDGE_AO_REACH_MM, edgeOcclusionOn, edgeOcclusionStrength } from './edgeOcclusion';
+import { EDGE_AO_REACH_MM, edgeOcclusionOn, edgeOcclusionSceneReach, edgeOcclusionSoft, edgeOcclusionStrength } from './edgeOcclusion';
 import {
   CAPTURE_IDLE_PROGRAMS_SRC, CAPTURE_PROGRAMS_SRC, OpticalCapture, idleProgramsFor, setCaptureProgramsReady, setIdleProgramReady, type GlowSource,
 } from './capture/CaptureStage';
@@ -252,7 +252,7 @@ export class Renderer {
    * `capmask=1`); presentParts = which half of present() draws ('desk' = world pass only, 'card' / 'cardWhite' = card composite only
    * over a black / white clear, from which the coverage is recovered on a canvas without alpha; tests/zoom/identity.mjs checks the frame-edge composite law with them). (The gate P reference, today's FINISH_FS, retired after gate P: see the A2 hand-off.)
    */
-  static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1 };
+  static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false };
   /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
   lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
   readonly kit: GLKit;
@@ -734,6 +734,48 @@ export class Renderer {
     return input.layers.some((rl) => rl.layer.kind === 'tape' || rl.layer.kind === 'glue');
   }
 
+  /** The largest lift field value (0..1) of a built piece, scanned once per built piece (the lift raises a corner's step height). */
+  private pieceLift = new WeakMap<BuiltPiece, number>();
+  private maxLiftOf(p: BuiltPiece): number {
+    let v = this.pieceLift.get(p);
+    if (v === undefined) {
+      v = 0;
+      const f = p.fields;
+      for (let i = 3; i < f.length; i += 4) if (f[i] > v) v = f[i];
+      this.pieceLift.set(p, v);
+    }
+    return v;
+  }
+
+  /** The softness 0..1 of the key (shadow slot 0), cached per lighting / finish / card thickness. */
+  private ringSoftCache: { lighting: unknown; finish: unknown; card: number; soft: number } | null = null;
+  private keySoftness(project: Project, cardThick: number): number {
+    const c = this.ringSoftCache;
+    if (c && c.lighting === project.lighting && c.finish === project.finish && c.card === cardThick) return c.soft;
+    const soft = edgeOcclusionSoft(computeLight(project, { cardThickMm: cardThick }).rig!.shadow.par[0]);
+    this.ringSoftCache = { lighting: project.lighting, finish: project.finish, card: cardThick, soft };
+    return soft;
+  }
+
+  /**
+   * [Z19 remedy] The reach (mm) the edge-shadow ring really needs in this scene: from the tallest step any piece has (its top over
+   * the card plus its largest lift) and the key's softness (edgeOcclusionSceneReach), not the 3.3 mm worst case of a 2 mm board.
+   * 0 when the ring is off or no piece draws.
+   */
+  private edgeRingReachMm(input: RenderInput, project: Project): number {
+    const bgp = project.background;
+    const cardThick = bgp.paper.thicknessMm ?? getPaperType(bgp.paper.type).thicknessMm;
+    let hMax = 0;
+    for (const rl of input.layers) {
+      if (!rl.built || rl.layer.kind === 'tape' || rl.layer.kind === 'glue') continue;
+      for (const p of rl.built.pieces) {
+        const step = rl.baseHeightMm + rl.elevationMm + p.elevationMm + (p.look.paper.thicknessMm ?? p.paper.thicknessMm) + LIFT_MM * this.maxLiftOf(p);
+        if (step > hMax) hMax = step;
+      }
+    }
+    return edgeOcclusionSceneReach(hMax, this.keySoftness(project, cardThick));
+  }
+
   /** [W2] True when some piece of the scene shows (and frosts) what lies below it: the view frame then keeps the frost reach. */
   private sceneTransmits(input: RenderInput): boolean {
     for (const rl of input.layers) {
@@ -770,7 +812,9 @@ export class Renderer {
     // W2c D3: the scene stages that read round a pixel besides the frost: the tape's tent over a raised piece (when a tape or glue
     // layer exists) and the edge-shadow ring (while the Edge shadow setting is above 0). The view keeps the largest of them with the
     // frost, as the export's apron does (viewReachMm). debugFlags.viewReachShort scales it: the NEGATIVE CONTROL of gate G2's tape row.
-    const stagesMm = Math.max(this.sceneHasTape(input) ? TAPE_TENT_REACH_MM : 0, edgeOcclusionOn(edgeOcclusionStrength(project.finish, rc)) ? EDGE_AO_REACH_MM : 0) * Renderer.debugFlags.viewReachShort;
+    // (the ring's reach is the scene's own, edgeOcclusionSceneReach: 3.3 mm only for steps of about 2 mm and more)
+    const ringMm = edgeOcclusionOn(this.edgeStrength(project)) ? (Renderer.debugFlags.viewRingFull ? EDGE_AO_REACH_MM : this.edgeRingReachMm(input, project)) : 0;
+    const stagesMm = Math.max(this.sceneHasTape(input) ? TAPE_TENT_REACH_MM : 0, ringMm) * Renderer.debugFlags.viewReachShort;
     // the view apron: the export's formula (reach + 3 texels of the coarsest mip the gather reads + 8) without its rounding; the mip term follows the capture and frost blur only
     const apron = viewApron(capReach, transmits, SCENE_REACH_MM, stagesMm, pxPerMm);
     const planArgs = { S, vpW, vpH, frameW, frameH, budgetPx: VIEW_FRAME_MAX_PX, align: VIEW_ALIGN };
@@ -1860,6 +1904,16 @@ export class Renderer {
     return u;
   }
 
+  /** The Edge shadow strength of a project (finish.edgeOcclusion times the capture-variant trim), cached per finish object. */
+  private edgeKCache: { finish: Project['finish']; k: number } | null = null;
+  private edgeStrength(project: Project): number {
+    const c = this.edgeKCache;
+    if (c && c.finish === project.finish) return c.k;
+    const k = edgeOcclusionStrength(project.finish, renderedCapture(project));
+    this.edgeKCache = { finish: project.finish, k };
+    return k;
+  }
+
   private drawPiece(
     ctx: PassContext,
     f: Frame,
@@ -1930,10 +1984,12 @@ export class Renderer {
     const softMul = clamp(style.shadowSoftness, 0.1, 4);
     const maxDh = top + LIFT_MM;
     const strength = clamp(style.shadowStrength, 0, 2) * opacity;
+    // the edge shadow (docs/EDGE_OCCLUSION.md): its own setting, independent of the cast shadow's strength
+    const edgeK = this.edgeStrength(project) * opacity;
     const rig = light.rig!;
-    if (strength > 0.001) {
+    if (strength > 0.001 || edgeK > 0.001) {
       // shadow of slot k lands at p = q - dir*dh (away from its light): its quad spans the bbox
-      // corners' offsets (finite lights fan out). Slot 0 also carries the AO ring; later slots do not.
+      // corners' offsets (finite lights fan out). Slot 0 also carries the edge shadow ring; later slots do not.
       const sh = rig.shadow;
       const quad = (k: number): [number, number, number, number] => {
         // (penumbra slope >= 0.32, the classic quad: a tighter quad clips the faint outer penumbra / AO)
@@ -1950,7 +2006,7 @@ export class Renderer {
             : [(rot[0] * offC[0] + rot[1] * offC[1]) / ps, (rot[2] * offC[0] + rot[3] * offC[1]) / ps];
           ox0 = Math.min(ox0, offT[0]); oy0 = Math.min(oy0, offT[1]); ox1 = Math.max(ox1, offT[0]); oy1 = Math.max(oy1, offT[1]);
         }
-        const pen = ((0.12 + maxDh * penK * softMul) * 1.4 + (k === 0 ? 0.12 + maxDh * 0.45 : 0)) * pxPerMm / psMin + 2;
+        const pen = ((0.12 + maxDh * penK * softMul) * 1.4 + (k === 0 ? EDGE_AO_REACH_MM : 0)) * pxPerMm / psMin + 2;
         return [bx0 + ox0 - pen, by0 + oy0 - pen, bx1 + ox1 + pen, by1 + oy1 + pen];
       };
       const [qx0, qy0, qx1, qy1] = quad(0);
@@ -1974,7 +2030,7 @@ export class Renderer {
         .f('u_liftMm', LIFT_MM)
         .f('u_strength', strength)
         .f('u_softMul', softMul)
-        .f('u_aoStrength', clamp(style.shadowStrength, 0, 2) * opacity)
+        .f('u_edgeK', edgeK)
         .tex('u_albedo', tex.albedo)
         .f('u_imgMap', 0, 0, 1 / piece.width, 1 / piece.height)
         .f('u_Tw', so.T)
@@ -1988,10 +2044,10 @@ export class Renderer {
         .f('u_clip', this.clip[0], this.clip[1], this.clip[2]);
       this.setShadowSlot(shadowProg, rig, 0);
       kit.drawQuad();
-      // the fill that casts a shadow: a second multiplicative pass (its own caster point, no 2nd AO)
-      for (let k = 1; k < rig.shadow.n; k++) {
+      // the fill that casts a shadow: a second multiplicative pass (its own caster point, no 2nd edge shadow)
+      for (let k = 1; strength > 0.001 && k < rig.shadow.n; k++) {
         const qk = quad(k);
-        shadowProg.f('u_aoStrength', 0).f('u_quadMin', qk[0], qk[1]).f('u_quadMax', qk[2], qk[3]);
+        shadowProg.f('u_edgeK', 0).f('u_quadMin', qk[0], qk[1]).f('u_quadMax', qk[2], qk[3]);
         this.setShadowSlot(shadowProg, rig, k);
         kit.drawQuad();
       }
