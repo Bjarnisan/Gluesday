@@ -7944,6 +7944,12 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 20 Dec. "I get this error when trying to start a new card from a picture: 00001IMG_00001_BURST20170807225124_COVER.jpg: This file could not be read as a picture."
 - Check: sniffMime knows jpeg/png/gif/webp/bmp/avif and flags HEIC; unknown bytes give null.
 - Evidence: `project/photos.ts` (`sniffMime`, `decodeViaImg`), 3 tests in `project/__tests__/sniffMime.test.ts`. Missing: the owner's actual file was not available here, so the fallback was not run on it; if it still fails the message now names the reason.
+**GLU-141 · How a piece is stuck down changes the piece itself (wetting, foam show-through, lift)** — *Partly met* (owner: this session) · user
+
+- Wet glue wets and buckles the paper, more when the hand is unskilled (Daycare 1.5x, Weekend crafter 1x, God-like 0.5x) and most on thin absorbent paper; dry adhesives (hot glue, foam, tape) never wet it. Foam pads lift the piece by their thickness and show as pale squares through thin or translucent paper. The complete list of effects (adhesives, papers, tools) with what is built and missing is docs/ATTACH_EFFECTS.md.
+- Source: 20 Dec. "the method of sticking something down should have more effect on what's being stuck down. Glue makes paper a bit wet, especially when done by someone not skilled. using foam pads can be seen through some papers where the pads are. it also lifts the paper up from the card since it has thickness" and "you should go though all the things and think about these types of effects".
+- Check: wetSkillMult(0.5) = 1, Daycare above God-like; dry glues give 0; thin paper wetter than card; foamPadShow 0 for card and other glues, rising with translucency, capped 0.4.
+- Evidence: `glue/glueMap.ts` (`wetSkillMult`, `foamPadShow`, `glueCockleFactor`), `render/shaders/piece.ts` (`u_padShow`), `render/Renderer.ts`; 4 tests in `glue/__tests__/attachEffects.test.ts`. Missing: not yet seen in the app; foam sag and corner dimples, hot-glue show-through, tide-marks, ink feather, big-sheet bow, ageing stains, press bubbles (docs/ATTACH_EFFECTS.md, M rows).
 ## References, research and explainer (REF)
 
 Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 50 requirements (35 met, 2 partly met, 3 designed, 1 planned, 1 not started, 8 standing rules).

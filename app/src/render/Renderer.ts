@@ -35,7 +35,7 @@ import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PR
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
 import { WEAR_BAKE_FS } from './shaders/imperfections';
 import { imperfections, scratchGlint, setImperfections, type ImperfUniforms } from './imperfections';
-import { glueCockleFactor } from '../glue/glueMap';
+import { foamPadShow, glueCockleFactor } from '../glue/glueMap';
 import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook } from '../model/capture';
@@ -2226,6 +2226,7 @@ export class Renderer {
       .tex('u_glue', tex.glue ?? dummy)
       .f('u_hasGlue', tex.glue ? 1 : 0)
       .f('u_wet', tex.glue ? clamp(glueCockleFactor(look, paper), 0, 1.5) : 0)
+      .f('u_padShow', tex.glue ? foamPadShow(look, paper) : 0)
       .mat3('u_view', ctx.view)
       .mat3('u_piece', m)
       .f('u_texSize', piece.width, piece.height)

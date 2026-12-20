@@ -103,7 +103,8 @@ uniform vec4 u_marginC;       // rgb: flat margin fill of the albedo (sRGB), w =
 uniform sampler2D u_fields;
 uniform sampler2D u_glue;
 uniform float u_hasGlue;
-uniform float u_wet;          // glue cockle factor (wetness x paper cockle), glue/glueMap.ts glueCockleFactor
+uniform float u_padShow;      // foam pad under thin paper: how much the white pad lightens the spot above it (glueMap foamPadShow; 0 = off, exact)
+uniform float u_wet;        // glue cockle factor (wetness x paper cockle), glue/glueMap.ts glueCockleFactor
 uniform vec4 u_clip;          // card w, h (canvas px), on, card edge tool. Pieces: overhangs trimmed flush with the card.
                               // Card: its own cut edge (on = table shown).
 uniform float u_transmit;     // 1: the sheet transmits what is below (T >= 0.18; reads u_below / u_hread)
@@ -411,6 +412,11 @@ void main() {
     // where it got wet: glue coverage blurred over ~4 mm (damp patches, not the individual strokes)
     float wl = max(lodF, log2(4.0 / mmPerTex));
     float w0 = textureLod(u_glue, uv, wl).r;
+    // a foam pad shows as a pale square through thin paper (crisp: the pad has hard cut edges, so no blur)
+    if (u_padShow > 0.0) {
+      float pad = textureLod(u_glue, uv, lodF).r;
+      col = mix(col, max(col, vec3(0.55, 0.53, 0.48)), pad * u_padShow);
+    }
     // soaked glue makes a thin sheet a little clearer: soft damp patches, at most +8 % transmission
     // (the strokes themselves read as ruled bands through vellum / tissue: critic paper-C)
     twLoc = u_Tw * (1.0 + min(2.5 * w0 * u_glueT, 0.08));

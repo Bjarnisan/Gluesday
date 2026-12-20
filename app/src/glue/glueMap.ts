@@ -128,7 +128,24 @@ export function glueHeightMm(type: GlueTypeId): number {
  */
 export function glueCockleFactor(look: PieceLook, paper: PaperType): number {
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
-  return wet * paper.cockle * (0.5 + 0.5 * look.glue.amount) * (0.6 + 0.4 * paper.inkAbsorption);
+  return wet * paper.cockle * (0.5 + 0.5 * look.glue.amount) * (0.6 + 0.4 * paper.inkAbsorption) * wetSkillMult(look.cut.skill);
+}
+
+/**
+ * How much wetter a clumsy hand makes the job: too much glue, spread unevenly, left to soak. Weekend crafter (0.5) is 1,
+ * the value every earlier look was tuned at; Daycare 1.5; God-like 0.5 (even a perfect hand cannot make water dry).
+ */
+export function wetSkillMult(skill: number): number {
+  return 0.5 + (1 - Math.min(1, Math.max(0, skill)));
+}
+
+/**
+ * How much of a foam pad shows through the paper above it (0 = nothing, the opaque papers): thin and translucent paper
+ * lets the white pad lighten the spot. Only foam pads; the pad's footprint comes from the glue map's R channel.
+ */
+export function foamPadShow(look: PieceLook, paper: PaperType): number {
+  if (look.glue.type !== 'foam-pads') return 0;
+  return Math.min(0.4, (paper.translucency * 0.5 + paper.showThrough) * 0.7);
 }
 
 /**

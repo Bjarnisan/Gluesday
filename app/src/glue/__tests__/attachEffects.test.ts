@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { foamPadShow, glueCockleFactor, wetSkillMult } from '../glueMap';
+import { getPaperType } from '../../model/papers';
+import type { PieceLook } from '../../model/types';
+
+const look = (type: string, skill: number): PieceLook =>
+  ({ glue: { type, amount: 0.5, mess: 0.2, lift: 0 }, cut: { skill } }) as unknown as PieceLook;
+
+describe('how the way a piece is stuck down changes the piece', () => {
+  it('a clumsy hand wets the paper more: Daycare > Weekend crafter > God-like, Weekend unchanged', () => {
+    expect(wetSkillMult(0.5)).toBe(1);
+    expect(wetSkillMult(0)).toBeGreaterThan(wetSkillMult(0.5));
+    expect(wetSkillMult(1)).toBeLessThan(wetSkillMult(0.5));
+    const p = getPaperType('printer');
+    expect(glueCockleFactor(look('pva', 0), p)).toBeGreaterThan(glueCockleFactor(look('pva', 1), p));
+  });
+  it('dry adhesives never wet the paper, whatever the skill', () => {
+    const p = getPaperType('printer');
+    for (const t of ['hot-glue', 'foam-pads', 'tape-corners']) expect(glueCockleFactor(look(t, 0), p)).toBe(0);
+  });
+  it('thin paper wets more than card', () => {
+    expect(glueCockleFactor(look('pva', 0.5), getPaperType('newspaper'))).toBeGreaterThan(glueCockleFactor(look('pva', 0.5), getPaperType('cardstock')));
+  });
+  it('foam pads show through thin or translucent paper, not through opaque card or with other glues', () => {
+    expect(foamPadShow(look('foam-pads', 0.5), getPaperType('cardstock'))).toBe(0);
+    expect(foamPadShow(look('foam-pads', 0.5), getPaperType('newspaper'))).toBeGreaterThan(foamPadShow(look('foam-pads', 0.5), getPaperType('printer')));
+    expect(foamPadShow(look('foam-pads', 0.5), getPaperType('tissue'))).toBeGreaterThan(0.2);
+    expect(foamPadShow(look('glue-stick', 0.5), getPaperType('tissue'))).toBe(0);
+    for (const id of ['cardstock', 'tissue', 'vellum', 'magazine'] as const) expect(foamPadShow(look('foam-pads', 0.5), getPaperType(id))).toBeLessThanOrEqual(0.4);
+  });
+});

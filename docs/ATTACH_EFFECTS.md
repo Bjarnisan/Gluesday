@@ -1,0 +1,48 @@
+# What the way a piece is made and stuck down does to the piece
+
+Owner, 20 Dec: "the method of sticking something down should have more effect on what's being stuck down. Glue makes paper a bit wet,
+especially when done by someone not skilled. using foam pads can be seen through some papers where the pads are. it also lifts the
+paper up from the card since it has thickness" and "you should go through all the things and think about these types of effects".
+
+Rule: every method (glue, tape, tool, paper) has a physical side effect on the piece, not only a look of its own. Effects scale with
+skill (clumsy = more, God-like = the physical minimum) and with the paper (thin and absorbent = most). Status: B built, P partly, M missing.
+
+## Adhesives (GLU-141..)
+| Method | Effect on the piece | Skill | Status |
+|---|---|---|---|
+| Wet glue (PVA, glue stick, glitter glue) | paper cockles (buckles) and darkens a touch where wet; thin absorbent paper worst | clumsy hand = wetter (x1.5 Daycare, x1 Weekend, x0.5 God-like) | B 20 Dec (`glueCockleFactor`, `wetSkillMult`, seen: no) |
+| Wet glue | wet patch dries to a faint tide-mark / stiffer paper; ink on newsprint/inkjet can bleed | by skill | M |
+| Wet glue | paper stretches then shrinks: a big glued sheet pulls the card into a gentle bow | by size and skill | M |
+| Glue stick | dry-ish: little cockle, streaks telegraph through thin paper; lumps raise the paper | by skill | P (streak bumps built) |
+| Spray / rubber cement | very thin film, almost no wetting; rubber cement yellows and stains thin paper with age | age | M (stain) |
+| Foam pads | lift the piece by the pad thickness (2 mm) with a hard shadow gap and visible pad edges | pad size and placement by skill | B (lift + pads poking out) |
+| Foam pads | white pads show through thin or translucent paper as pale squares | paper only | B 20 Dec (`foamPadShow`, shader `u_padShow`, seen: no) |
+| Foam pads | the middle of a big piece sags between pads; thin paper dimples at pad corners | paper stiffness | M |
+| Hot glue | blobs lift the piece 0.8 mm; strings and hairs at the edge; the glue shows as a lump or a dark spot through thin paper; hot glue can melt and warp thin plastic/foil | by skill | P (lift, blobs, strings built; show-through, warp M) |
+| Tape (corners, loops) | flat; the piece lies on the card; tape shows through thin paper only on the sticky side | by skill (cut, laid) | B (GLU-135) |
+| Glue under glitter | wet glue under glitter makes thin paper curl toward the glued side | by skill | M |
+| Loose (dry fit) | no effect; pieces can lift, slide, curl at the edges | none | P |
+
+## Papers (what each paper does when it is stuck)
+| Paper | Effect | Status |
+|---|---|---|
+| Tissue, vellum | glue shows through as darker/clearer patches; wrinkles easily; tears when wet | P (4 % transmission patches built) |
+| Newspaper, magazine, printer, wrapping | thin: cockle most, pads and glue show through, ink may feather | B (cockle, pads), M (ink feather) |
+| Construction paper | absorbent: glue soaks in and darkens | P |
+| Cardstock, cardboard, foil | rigid or non-absorbent: almost no wet effect; foil shows every lump and wrinkle as a bright ridge | P |
+| Glossy photo paper | glue does not soak in: stays wet longer, slides when pressed; can mark the print | M |
+
+## Tools and handling (CUT / glue skill)
+| Tool | Effect | Status |
+|---|---|---|
+| Scissors, knife, torn | edge quality by skill (built); torn edges curl a little as they dry | B / M |
+| Pressing the piece down | an unskilled press traps air bubbles and wrinkles; a skilled press is flat | P (tape bubbles built; glue bubbles M) |
+| Time under a heavy book | flatter; wet-glue cockle relaxes | M |
+| Age | wet-glue tide-marks and foam yellow; tape and rubber cement yellow | P (tape yellows) |
+
+## Next build order
+1. Seen check of the two built effects in the running app (wet cockle at Daycare vs God-like; pads under newspaper/tissue).
+2. Foam: sag and corner dimples; hot-glue show-through.
+3. Wet glue: tide-mark when dry, ink feather on newsprint, big-sheet bow.
+4. Rubber cement / foam / tape yellowing with age.
+5. Pressing and bubbles under glued paper.
