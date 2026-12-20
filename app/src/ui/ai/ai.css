@@ -960,3 +960,30 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---------------------------------------------------------------- a note placed on the desk (UI-31): 160 ms, transform and opacity only */
+.cm-note:not(.cm-note-inline) {
+  animation: cm-note-in 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+.cm-note.cm-note-inline {
+  animation: cm-note-inline-in 0.16s ease-out both;
+}
+@keyframes cm-note-in {
+  from {
+    opacity: 0;
+    transform: translateX(-60%) translateY(-10px) rotate(-2deg);
+  }
+}
+@keyframes cm-note-inline-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) rotate(-0.8deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-note,
+  .cm-note:not(.cm-note-inline),
+  .cm-note.cm-note-inline {
+    animation: none;
+  }
+}

@@ -272,3 +272,21 @@
 .ld-ray { stroke: rgba(210, 150, 40, 0.7); stroke-width: 1.5; stroke-dasharray: 3 3; }
 .ld-sun-ray { stroke: #d99a1c; stroke-width: 2; stroke-linecap: round; }
 .ld-sun-core { fill: #f6c445; stroke: #b07a10; stroke-width: 1.5; }
+
+/* ---------------------------------------------------------------- tab change: the new page slides in like paper (UI-23)
+   Only transform and opacity, 180 ms, starts at 0.55 opacity so content is visible from the first frame and nothing reflows.
+   Panes mount on a tab change, so the animation plays on each switch; pointer events are never blocked. */
+.rp-body > * {
+  animation: rp-slide-in 0.18s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes rp-slide-in {
+  from {
+    opacity: 0.55;
+    transform: translateX(10px) rotate(0.2deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-body > * {
+    animation: none;
+  }
+}
