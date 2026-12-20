@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import { buildGlueMap, glueOutsetMm } from '../glueMap';
 import { planTapeStrips } from '../tapePlan';
 import { signedDistance, rasterizeRings } from '../sdf';
 import { getPaperType } from '../../model/papers';
 import type { GlueTypeId, PieceLook } from '../../model/types';
 import type { Ring } from '../../build/types';
+import { GlueField } from '../field';
+import { paintGlitterGlue, paintPva, type PaintArgs } from '../painters';
 
 const PPM = 300 / 25.4;
 
@@ -117,3 +119,35 @@ describe('glue map', () => {
     expect(small.length).toBe(1);
   });
 });
+
+describe('squeeze-out bead minimum width takes the God-like physics scale (SKL-42)', () => {
+  function paint(fn: typeof paintPva, skill: number | undefined, seed = 5, mess = 0.9): Uint8ClampedArray {
+    const ring = rect(30, 24);
+    const pad = Math.ceil(8 * PPM);
+    const width = Math.ceil(30 * PPM) + 2 * pad, height = Math.ceil(24 * PPM) + 2 * pad;
+    const f = new GlueField({ width, height, pxPerMm: PPM, maxCells: 170_000 });
+    f.setShape([ring], -pad, -pad);
+    const a: PaintArgs = { amount: 0.6, mess, seed, paper: getPaperType('cardstock'), ...(skill === undefined ? {} : { skill }) };
+    fn(f, a);
+    return f.toRGBA()!;
+  }
+  const same = (a: Uint8ClampedArray, b: Uint8ClampedArray) => a.length === b.length && a.every((v, i) => v === b[i]);
+  const outside = (a: Uint8ClampedArray) => { let n = 0; for (let i = 1; i < a.length; i += 4) if (a[i] > 0) n++; return n; };
+  for (const [name, fn] of [['pva', paintPva], ['glitter-glue', paintGlitterGlue]] as const) {
+    it(`${name}: skill <= 0.75 is byte-identical to no skill (the pre-change maps); God-like thins the minimum bead`, () => {
+      let differs = 0;
+      for (const [seed, mess] of [[5, 0.9], [6, 0.3], [7, 0.12], [8, 0.05], [9, 0.15], [10, 0.2], [11, 0.25], [12, 0.4], [13, 0.5], [14, 0.6]]) {
+        const base = paint(fn, undefined, seed, mess);
+        for (const s of [0, 0.25, 0.5, 0.75]) expect(same(paint(fn, s, seed, mess), base), `skill ${s}`).toBe(true);
+        const god = paint(fn, 1, seed, mess);
+        if (!same(god, base)) differs++;
+        expect(outside(god)).toBeGreaterThanOrEqual(outside(base)); // thinner minimum: beads reach further along the edge
+      }
+      if (name === 'glitter-glue') expect(differs).toBeGreaterThan(0); // pva's 0.12 mm floor sits below one glue-map cell: scaled, but no cell centre falls in the band
+    });
+  }
+});
+
+
+
+

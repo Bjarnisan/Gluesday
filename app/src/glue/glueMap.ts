@@ -263,6 +263,7 @@ export function buildGlueMap(args: GlueMapArgs): Uint8ClampedArray | null {
     paper: args.paper,
     count: messCountScale(f.area),
     size: messSizeScale(f.area),
+    skill: args.look.cut.skill, // a LADDER value, passed on (painters: beyondPhysicsScale)
   };
   switch (type) {
     case 'glue-stick':

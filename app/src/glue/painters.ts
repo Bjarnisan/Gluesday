@@ -12,6 +12,7 @@ import type { PaperType } from '../model/types';
 import { Rng } from '../util/random';
 import type { GlueField } from './field';
 import { lobeTail, renderHot, type HotBlob, type HotLobe, type HotTail } from './hotGlue';
+import { beyondPhysicsScale } from '../model/skill';
 import { clamp01, lerp, noise1, noise2, smoothstep } from './noise';
 import { edt } from './sdf';
 
@@ -27,7 +28,17 @@ export interface PaintArgs {
   count?: number;
   /** Linear size factor 0.25..1 (messSizeScale): small pieces get shorter smears. Default 1. */
   size?: number;
+  /**
+   * The maker's skill as a LADDER value (0 Daycare .. 1 God-like; look.cut.skill passed on unconverted: beyondPhysicsScale
+   * converts it). Default 0.5. Up to Master (0.75) the tool limits are untouched; at God-like the squeeze-out bead's
+   * minimum width is x0.75 (SKL-42). The beads' width variation is the glue's own flow (noise of mess/amount), not a
+   * hand jitter, so there is nothing for beyondHumanScale to remove here.
+   */
+  skill?: number;
 }
+
+/** Tool-limit scale (1 up to Master, 0.75 at God-like) for the painters' physical minimums. */
+const physicsOf = (a: PaintArgs): number => beyondPhysicsScale(a.skill ?? 0.5);
 
 /** Reference piece area (mm^2) for mess counts: a ~35 x 35 mm piece. */
 export const MESS_REF_AREA_MM2 = 1200;
@@ -142,12 +153,12 @@ function squeezeBead(
   f: GlueField,
   P: Float32Array,
   widthMm: number,
-  opts: { seed: number; hNorm: number; surf?: number; glit?: number; lumpy?: number; minW?: number; gate?: number },
+  opts: { seed: number; hNorm: number; surf?: number; glit?: number; lumpy?: number; minW?: number; gate?: number; physics?: number },
 ): void {
   if (widthMm <= 0.02) return;
   const maxW = widthMm * 1.8 + f.mm;
   const lumpy = opts.lumpy ?? 0.6;
-  const minW = opts.minW ?? 0.12;
+  const minW = (opts.minW ?? 0.12) * (opts.physics ?? 1);
   // gate < 1: only about that fraction of the perimeter oozes (segments of a few mm that taper
   // out), whatever the glue under it; references 06: squeeze-out shows on 30-70 % of the edge
   const gate = opts.gate ?? 1;
@@ -638,7 +649,7 @@ export function paintPva(f: GlueField, a: PaintArgs): void {
   // squeeze-out bead: glue pushed out where the spread patch meets the edge
   // (a small piece gets a small dot of glue: a narrower bead)
   const bw = lerp(0.18, 2.3, M) * lerp(0.7, 1.2, A) * (1 - 0.35 * porous) * lerp(0.55, 1, sz);
-  squeezeBead(f, P, bw, { seed: rng.int(0, 1 << 30), hNorm: lerp(0.35, 1, M), lumpy: 0.3, minW: 0.12 });
+  squeezeBead(f, P, bw, { seed: rng.int(0, 1 << 30), hNorm: lerp(0.35, 1, M), lumpy: 0.3, minW: 0.12, physics: physicsOf(a) });
   edgeLine(f, P, 0.25 * (0.3 + M), 0.2);
   const edges = edgeCells(f);
   smudges(f, rng, edges, countOf(rng, M * rng.range(0.5, 3.5) * cnt), 0.45, sz);
@@ -763,7 +774,7 @@ export function paintGlitterGlue(f: GlueField, a: PaintArgs): void {
   // narrow pieces: the bead breaks up into segments on part of the outline (a word must not come
   // out with every letter outlined in a continuous glitter rim)
   const gate = nar >= 1 ? 1 : lerp(0.4, 1, (nar - 0.35) / 0.65);
-  squeezeBead(f, P, bw, { seed: rng.int(0, 1 << 30), hNorm: lerp(0.4, 1, M), glit: 1, lumpy: 0.8, minW: 0.25, gate });
+  squeezeBead(f, P, bw, { seed: rng.int(0, 1 << 30), hNorm: lerp(0.4, 1, M), glit: 1, lumpy: 0.8, minW: 0.25, gate, physics: physicsOf(a) });
   const edges = edgeCells(f);
   // a few gel blobs that stayed attached to the bead (not loose dots on the card: those read as confetti)
   drops(f, rng, edges, countOf(rng, M * rng.range(0.5, 2.5) * cnt), 0.45, 1.1, 0.85, 1, lerp(0.8, 2.2, M) * lerp(0.6, 1, sz) + bw * 0.6);
