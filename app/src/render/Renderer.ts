@@ -35,7 +35,7 @@ import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PR
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
 import { WEAR_BAKE_FS } from './shaders/imperfections';
 import { imperfections, scratchGlint, setImperfections, type ImperfUniforms } from './imperfections';
-import { foamPadShow, glueCockleFactor, hotGlueShow, inkFeatherShow } from '../glue/glueMap';
+import { adhesiveAgeTint, foamPadShow, glueCockleFactor, hotGlueShow, inkFeatherShow } from '../glue/glueMap';
 import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook } from '../model/capture';
@@ -2230,6 +2230,7 @@ export class Renderer {
       .f('u_padShow', tex.glue ? foamPadShow(look, paper) : 0)
       .f('u_hotShow', tex.glue ? hotGlueShow(look, paper) : 0)
       .f('u_feather', tex.glue ? inkFeatherShow(look, paper) : 0)
+      .f('u_ageTint', tex.glue ? adhesiveAgeTint(look) : 0)
       .mat3('u_view', ctx.view)
       .mat3('u_piece', m)
       .f('u_texSize', piece.width, piece.height)

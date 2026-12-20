@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { foamPadShow, glueCockleFactor, hotGlueShow, inkFeatherShow, wetSkillMult } from '../glueMap';
+import { adhesiveAgeTint, foamPadShow, glueCockleFactor, hotGlueShow, inkFeatherShow, wetSkillMult } from '../glueMap';
 import { getPaperType } from '../../model/papers';
 import type { PieceLook } from '../../model/types';
 
@@ -35,6 +35,17 @@ describe('how the way a piece is stuck down changes the piece', () => {
     expect(inkFeatherShow(look('pva', 0), n)).toBeGreaterThan(inkFeatherShow(look('pva', 1), n));
     for (const t of ['hot-glue', 'foam-pads', 'tape-corners', 'glue-stick']) expect(inkFeatherShow(look(t, 0.5), n)).toBe(0);
     for (const id of ['cardstock', 'tissue', 'vellum', 'printer'] as const) expect(inkFeatherShow(look('pva', 0.5), getPaperType(id))).toBe(0);
+  });
+  it('adhesives yellow with age: rubber cement most, foam and tape medium, others never, nothing at aging 0', () => {
+    const aged = (type: string, aging: number): PieceLook =>
+      ({ glue: { type, amount: 0.5, mess: 0.2, lift: 0 }, cut: { skill: 0.5 }, paper: { aging } }) as unknown as PieceLook;
+    for (const t of ['rubber-cement', 'foam-pads', 'tape-corners', 'pva']) expect(adhesiveAgeTint(aged(t, 0))).toBe(0);
+    expect(adhesiveAgeTint(aged('rubber-cement', 1))).toBeGreaterThan(adhesiveAgeTint(aged('foam-pads', 1)));
+    expect(adhesiveAgeTint(aged('foam-pads', 1))).toBeGreaterThan(0);
+    expect(adhesiveAgeTint(aged('tape-corners', 1))).toBeGreaterThan(0);
+    expect(adhesiveAgeTint(aged('rubber-cement', 0.5))).toBeLessThan(adhesiveAgeTint(aged('rubber-cement', 1)));
+    for (const t of ['glue-stick', 'pva', 'hot-glue']) expect(adhesiveAgeTint(aged(t, 1))).toBe(0);
+    expect(adhesiveAgeTint(aged('rubber-cement', 5))).toBeLessThanOrEqual(0.5);
   });
   it('hot glue lumps show through thin paper only, weaker than foam pads', () => {
     expect(hotGlueShow(look('hot-glue', 0.5), getPaperType('cardstock'))).toBe(0);

@@ -14,7 +14,7 @@ skill (clumsy = more, God-like = the physical minimum) and with the paper (thin 
 | Wet glue | wet patch dries to a faint tide-mark / stiffer paper; ink on newsprint/inkjet can bleed | by skill | P 20 Dec: faint darker tide line at the rim of damp patches built (seen: renders, too faint to judge); ink feather B 20 Dec (`inkFeatherShow`, `u_feather` in piece.ts: wet PVA on newsprint-like paper, one wider print sample plus slight darkening; seen: no) |
 | Wet glue | paper stretches then shrinks: a big glued sheet pulls the card into a gentle bow | by size and skill | M |
 | Glue stick | dry-ish: little cockle, streaks telegraph through thin paper; lumps raise the paper | by skill | P (streak bumps built) |
-| Spray / rubber cement | very thin film, almost no wetting; rubber cement yellows and stains thin paper with age | age | M (stain) |
+| Spray / rubber cement | very thin film, almost no wetting; rubber cement yellows and stains thin paper with age | age | P 20 Dec: footprint yellow-brown tint built (`adhesiveAgeTint`, shader `u_ageTint`; rubber cement 0.5, foam and tape 0.3, scaled by paper aging; seen: no); paper stain around it M |
 | Foam pads | lift the piece by the pad thickness (2 mm) with a hard shadow gap and visible pad edges | pad size and placement by skill | B (lift + pads poking out) |
 | Foam pads | white pads show through thin or translucent paper as pale squares | paper only | B 20 Dec (`foamPadShow`, shader `u_padShow`, seen: no) |
 | Foam pads | the middle of a big piece sags between pads; thin paper dimples at pad corners | paper stiffness | B 20 Dec (soft dimple at each pad rim, up to 0.12 mm on thin paper; seen: too subtle to judge at fit zoom) |
@@ -38,7 +38,7 @@ skill (clumsy = more, God-like = the physical minimum) and with the paper (thin 
 | Scissors, knife, torn | edge quality by skill (built); torn edges curl a little as they dry | B / M |
 | Pressing the piece down | an unskilled press traps air bubbles and wrinkles; a skilled press is flat | P (tape bubbles built; glue bubbles M) |
 | Time under a heavy book | flatter; wet-glue cockle relaxes | M |
-| Age | wet-glue tide-marks and foam yellow; tape and rubber cement yellow | P (tape yellows) |
+| Age | wet-glue tide-marks and foam yellow; tape and rubber cement yellow | P (tape yellows in the glue layer; rubber cement / foam / tape footprint tint under the paper built 20 Dec, seen: no) |
 
 ## Next build order
 1. Seen check of the two built effects in the running app (wet cockle at Daycare vs God-like; pads under newspaper/tissue).

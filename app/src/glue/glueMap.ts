@@ -168,6 +168,18 @@ export function inkFeatherShow(look: PieceLook, paper: PaperType): number {
 }
 
 /**
+ * Adhesive yellowing with age: how strongly the glue footprint under the paper turns yellow-brown (0 = nothing).
+ * Rubber cement yellows most, foam pads and tape adhesive medium, glue stick / PVA / hot glue not at all. Scales with the
+ * paper's aging slider; exactly 0 when aging is 0. Capped at 0.5.
+ */
+export function adhesiveAgeTint(look: PieceLook): number {
+  const aging = look.paper?.aging ?? 0;
+  if (!(aging > 0)) return 0;
+  const k = look.glue.type === 'rubber-cement' ? 0.5 : look.glue.type === 'foam-pads' || look.glue.type === 'tape-corners' ? 0.3 : 0;
+  return Math.min(0.5, k * Math.min(1, aging));
+}
+
+/**
  * How far (mm) visible glue may extend outside the piece edge. Rasterizers can use
  * max(pad, glueOutsetMm(glue)) for the texture padding so overspray / smears are not clipped.
  */

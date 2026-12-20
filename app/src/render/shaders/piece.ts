@@ -105,7 +105,8 @@ uniform sampler2D u_glue;
 uniform float u_hasGlue;
 uniform float u_padShow;      // foam pad under thin paper: how much the white pad lightens the spot above it (glueMap foamPadShow; 0 = off, exact)
 uniform float u_hotShow;      // hot glue under thin paper: how much the clear lump darkens the spot above it (glueMap hotGlueShow; 0 = off, exact)
-uniform float u_feather;      // wet glue on newsprint: how far the printed ink bleeds and the paper darkens where wet (glueMap inkFeatherShow; 0 = off, exact)
+uniform float u_ageTint;      // aged rubber cement / foam / tape adhesive: yellow-brown tint of the glue footprint (glueMap adhesiveAgeTint; 0 = off, exact)
+uniform float u_feather;     // wet glue on newsprint: how far the printed ink bleeds and the paper darkens where wet (glueMap inkFeatherShow; 0 = off, exact)
 uniform float u_wet;     // glue cockle factor (wetness x paper cockle), glue/glueMap.ts glueCockleFactor
 uniform vec4 u_clip;          // card w, h (canvas px), on, card edge tool. Pieces: overhangs trimmed flush with the card.
                               // Card: its own cut edge (on = table shown).
@@ -428,6 +429,10 @@ void main() {
     // a hot-glue lump shows through thin paper as a slightly darker spot (R = its footprint under the paper)
     if (u_hotShow > 0.0) {
       col *= 1.0 - g0 * u_hotShow * 0.35;
+    }
+    // aged rubber cement / foam / tape adhesive yellows the glue footprint (reuses g0; u_ageTint = 0 skips it exactly)
+    if (u_ageTint > 0.0) {
+      col *= mix(vec3(1.0), vec3(0.95, 0.88, 0.70), clamp(g0, 0.0, 1.0) * u_ageTint);
     }
     // wet glue on newsprint: the printed ink bleeds a little where it got wet (one wider sample of the print, mixed in by
     // the damp-patch coverage) and the paper darkens slightly. u_feather = 0 skips all of it exactly.
