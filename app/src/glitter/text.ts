@@ -48,6 +48,23 @@ export const GLITTER_TEXT = {
     normal: { label: 'Normal', hint: 'A good steady blow' },
     hard: { label: 'Hard', hint: 'A big blow. It clears more of the loose glitter.' },
   },
+  /** The direction pad of the Blow step (owner answer glitter-blow-direction: eight directions). */
+  dir: 'Blow direction',
+  dirHint: 'Which way the glitter is blown. Use the arrow keys to move round the pad.',
+  /** Index = BLOW_DIRS (degrees / 45): the button's arrow, its plain name, and where the glitter goes. */
+  dirs: [
+    { arrow: '↑', label: 'Up', where: 'towards the top of the card' },
+    { arrow: '↗', label: 'Up right', where: 'towards the top right corner' },
+    { arrow: '→', label: 'Right', where: 'towards the right of the card' },
+    { arrow: '↘', label: 'Down right', where: 'towards the bottom right corner' },
+    { arrow: '↓', label: 'Down', where: 'towards the bottom of the card' },
+    { arrow: '↙', label: 'Down left', where: 'towards the bottom left corner' },
+    { arrow: '←', label: 'Left', where: 'towards the left of the card' },
+    { arrow: '↖', label: 'Up left', where: 'towards the top left corner' },
+  ],
+  /** Daycare never blows towards you: a downward pick is blown sideways (a hint on the pad and the status line). */
+  daycareSideways: 'At Daycare the blow cannot go down the card. It blew sideways.',
+  daycareDirHint: 'At Daycare a blow never goes down the card. It goes sideways instead.',
   blow: 'Blow',
   blowHint: 'Blow the loose glitter off towards the top of the card (B)',
   blowAgain: 'Blow again',
@@ -106,9 +123,16 @@ export function approxCount(n: number): string {
   return `about ${r.toLocaleString('en-US')} grains`;
 }
 
+const dirText = (dirDeg: number) => GLITTER_TEXT.dirs[(((Math.round(dirDeg / 45) % 8) + 8) % 8)];
+/** "Blow the loose glitter off towards the top of the card." for the top direction, the same sentence for the others. */
+export const blowStepHintFor = (dirDeg: number): string => `Blow the loose glitter off ${dirText(dirDeg).where}.`;
+/** The status line after a blow. The top direction keeps its original line. */
+export const blownTo = (dirDeg: number): string => (dirText(dirDeg) === GLITTER_TEXT.dirs[0] ? GLITTER_TEXT.blown : `Blown. The loose glitter went off ${dirText(dirDeg).where.replace(/^towards /, '')}.`);
+
 /** The hint under the steps: the step's own sentence, or the busy line while a pour or a blow runs. */
-export function stepHint(step: GlitterStep, busy: 'pour' | 'blow' | null): string {
+export function stepHint(step: GlitterStep, busy: 'pour' | 'blow' | null, dirDeg = 0): string {
   if (busy === 'pour') return GLITTER_TEXT.busyPour;
   if (busy === 'blow') return GLITTER_TEXT.busyBlow;
+  if (step === 'blow') return blowStepHintFor(dirDeg);
   return GLITTER_TEXT.steps[step].hint;
 }

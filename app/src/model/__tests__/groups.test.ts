@@ -286,12 +286,12 @@ describe('GRP-20 unitFor: the click rule', () => {
     expect(unitFor(p, 'c', ['a', 'c'], { alt: true, shift: true }).up).toEqual(['a']);
   });
 
-  it('nested groups at depth 3: each click on the picked set narrows one level', () => {
+  it('nested groups at depth 3: a second click on the picked set picks only that piece (owner note), whatever the level', () => {
     const n = mk([['O', 'a', ['M', 'b', ['I', 'c', 'd']], 'e'], 'f']);
     const all = ['a', 'b', 'c', 'd', 'e'];
     expect(unitFor(n, 'c', [], {})).toMatchObject({ unit: 'O', down: all });
-    expect(unitFor(n, 'c', all, {}).up).toEqual(['b', 'c', 'd']);
-    expect(unitFor(n, 'c', ['b', 'c', 'd'], {}).up).toEqual(['c', 'd']);
+    expect(unitFor(n, 'c', all, {}).up).toEqual(['c']);
+    expect(unitFor(n, 'c', ['b', 'c', 'd'], {}).up).toEqual(['c']);
     expect(unitFor(n, 'c', ['c', 'd'], {}).up).toEqual(['c']);
     expect(unitFor(n, 'c', ['c'], {}).up).toBeNull();
     expect(unitFor(n, 'e', all, {}).up).toEqual(['e']);

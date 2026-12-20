@@ -6,6 +6,7 @@
 import type { ProjectStyle, RGB, TapeKind } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { fbm1, noise1 } from './noise';
+import { MAX_WRINKLES, type TapeHand } from './tapeSkill';
 
 export const TAPE_KIND_ID: Record<TapeKind, number> = { clear: 0, masking: 1, washi: 2, duct: 3, electrical: 4 };
 
@@ -47,6 +48,14 @@ export interface TapeSpec {
   bubbles: [number, number, number, number][];
   /** 0 glossy .. 1 matte (clear tape: glossy vs "magic" frosted). */
   matte: number;
+  /** Skill (glue/tapeSkill.ts): torn-end raggedness multiplier (1 = the plain look), scissors cut wobble (mm), long-edge waviness (mm). */
+  tear?: number;
+  waver?: number;
+  wave?: number;
+  /** Skill: jaggedness (mm) of cut and torn ends, signed taper (mm) of the half width from one end to the other, uneven pressure slope. */
+  jag?: number;
+  taper?: number;
+  press?: number;
 }
 
 export const DEFAULT_TAPE_COLORS: Record<TapeKind, RGB> = {
@@ -57,7 +66,7 @@ export const DEFAULT_TAPE_COLORS: Record<TapeKind, RGB> = {
   electrical: '#1c1c1e',
 };
 
-export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, color: RGB, pattern: number, seed: number, liftAmount = 0.35): TapeSpec {
+export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, color: RGB, pattern: number, seed: number, liftAmount = 0.35, hand?: TapeHand): TapeSpec {
   const rng = new Rng(hashSeed(seed, 'tape', kind));
   // duct tape draws its end styles from its own generator, so every other draw of `rng` (angles, lifts,
   // creases, bubbles) stays exactly where it was
@@ -77,20 +86,24 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
         return rng.chance(0.5) ? 0 : 3;
     }
   };
-  const e0 = end();
-  const e1 = end();
+  // (a hand that lays the strip: God-like cuts both ends cleanly with scissors, nothing torn)
+  const clean = !!hand?.clean;
+  const e0: EndStyle = clean ? (end(), 0) : end();
+  const e1: EndStyle = clean ? (end(), 0) : end();
+  const skew = hand ? hand.skew : 1;
   // (a scrim tear follows a thread: about 1 degree off square)
-  const ang = (e: EndStyle) => rng.gauss() * (e === 0 ? 0.12 : e === 1 ? 0.16 : e === 4 ? 0.017 : 0.14);
+  const ang = (e: EndStyle) => rng.gauss() * (e === 0 ? 0.12 : e === 1 ? 0.16 : e === 4 ? 0.017 : 0.14) * skew + 0;
   const lift = (): [number, number] => (rng.chance(0.25 + liftAmount * 0.5) ? [rng.range(0.1, 0.35 + liftAmount * 0.9), rng.range(3, 9)] : [0, 4]);
   const l0 = lift();
   const l1 = lift();
-  const creases: [number, number, number, number][] = [];
+  let creases: [number, number, number, number][] = [];
   const nC = rng.chance(0.55) ? rng.int(1, 2) : 0;
   for (let i = 0; i < nC; i++) {
     creases.push([rng.range(-lengthMm * 0.45, lengthMm * 0.45), rng.range(-widthMm * 0.3, widthMm * 0.3), rng.range(0.6, 2.5), rng.range(0.25, 0.8)]);
   }
+  if (hand) creases = wrinkles(hand, lengthMm, widthMm, seed, kind);
   const bubbles: [number, number, number, number][] = [];
-  if (kind === 'clear' || kind === 'electrical' || kind === 'duct') {
+  if (!clean && (kind === 'clear' || kind === 'electrical' || kind === 'duct')) {
     const nB = rng.chance(0.35) ? rng.int(1, 2) : 0;
     for (let i = 0; i < nB; i++) {
       const r = rng.range(0.4, 1.4);
@@ -107,11 +120,50 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
     seed: (seed % 997) + rng.float(),
     ends: [e0, e1],
     endAngles: [ang(e0), ang(e1)],
-    lift: [l0[0], l0[1], l1[0], l1[1]],
+    lift: clean ? [0, 4, 0, 4] : hand ? [l0[0] * hand.curl, l0[1] * (0.8 + 0.2 * hand.curl), l1[0] * hand.curl, l1[1] * (0.8 + 0.2 * hand.curl)] : [l0[0], l0[1], l1[0], l1[1]],
     creases,
-    bubbles,
+    bubbles: hand ? handBubbles(hand, lengthMm, widthMm, seed, kind) : bubbles,
     matte: kind === 'clear' ? (rng.chance(0.25) ? 0.6 : 0) : 0,
+    ...(hand ? { tear: hand.tear, waver: hand.waver, wave: hand.wave, jag: hand.jag, taper: hand.taper === 0 ? 0 : hand.taper * (new Rng(hashSeed(seed, 'tape-lay', kind)).chance(0.5) ? 1 : -1), press: hand.press } : {}),
   };
+}
+
+/**
+ * The wrinkles of a strip laid by `hand`: creases mostly across the strip (angle about square to its length, wandering
+ * with the skill), more of them on a longer strip, drawn from their own hash of the seed so the end styles and lifts of
+ * the strip do not move. The count is floor(expected + u) with u a fixed hash of the seed: for one strip it is monotone in
+ * the skill, and 0 at God-like.
+ */
+export function wrinkles(hand: TapeHand, lengthMm: number, widthMm: number, seed: number, kind: TapeKind): [number, number, number, number][] {
+  if (hand.wrinkles <= 0) return [];
+  const r = new Rng(hashSeed(seed, 'tape-wrinkles', kind));
+  const expect = hand.wrinkles * Math.min(2.5, Math.max(0.5, lengthMm / 40));
+  const n = Math.min(MAX_WRINKLES, Math.floor(expect + r.float()));
+  const out: [number, number, number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const x = r.range(-lengthMm * 0.45, lengthMm * 0.45);
+    const y = r.range(-widthMm * 0.3, widthMm * 0.3);
+    const a = Math.PI / 2 + r.gauss() * (0.3 + 0.5 * (1 - hand.skill));
+    const str = hand.wrinkleStrength * r.range(0.6, 1);
+    out.push([x, y, a, str]);
+    // bunched film: a clumsy hand leaves a second crease alongside (a fixed draw per wrinkle, so the total only grows as the skill drops)
+    const ub = r.float(), dx = r.range(0.8, 2.2) * (r.chance(0.5) ? 1 : -1), da = r.gauss() * 0.15, dy = r.range(-1, 1);
+    if (ub < hand.bunch && out.length < MAX_WRINKLES) out.push([x + dx, y + dy, a + da, str * 0.8]);
+  }
+  return out.slice(0, MAX_WRINKLES);
+}
+
+/** Air bubbles trapped by a hand that laid the strip badly (any kind of tape): count floor(expected + u), monotone in the skill. */
+export function handBubbles(hand: TapeHand, lengthMm: number, widthMm: number, seed: number, kind: TapeKind): [number, number, number, number][] {
+  if (hand.bubbles <= 0) return [];
+  const r = new Rng(hashSeed(seed, 'tape-bubbles', kind));
+  const n = Math.min(3, Math.floor(hand.bubbles * Math.min(1.5, Math.max(0.5, lengthMm / 40)) + r.float()));
+  const out: [number, number, number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const rad = r.range(0.5, 1.5);
+    out.push([r.range(-lengthMm * 0.4, lengthMm * 0.4), r.range(-widthMm * 0.3, widthMm * 0.3), rad * r.range(1, 2.4), rad]);
+  }
+  return out;
 }
 
 /**
@@ -138,19 +190,36 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
   const iseed = Math.floor(spec.seed * 7919) | 0;
   const endAt = (y: number, style: EndStyle, ang: number, s: number): number => {
     const base = Math.tan(ang) * y;
+    const tear = spec.tear ?? 1;
+    const waver = spec.waver ?? 0;
+    const jag = spec.jag ?? 0;
+    const jg = jag > 0 ? jagged(y, s + 21, style === 4 ? 0.6 : 2.4) * jag * (style === 0 ? 1 : style === 1 ? 0.5 : 0.6) : 0;
     switch (style) {
       case 0:
-        return base + (noise1(y * 0.7, s) - 0.5) * 0.12;
+        // a scissors cut: nearly straight; a careless hand wobbles the line (spec.waver mm)
+        return base + jg + (noise1(y * 0.7, s) - 0.5) * 0.12 * tear + (waver > 0 ? (fbm1(y * 0.3, s + 11, 3) - 0.5) * 2 * waver : 0);
       case 1: {
         // dispenser teeth: sharp zig-zag, ~1.15 mm pitch
         const t = Math.abs(((y / 1.15 + (s % 97) * 0.013) % 1 + 1) % 1 - 0.5) * 2;
-        return base + t * 0.5 + (noise1(y * 3.0, s + 5) - 0.5) * 0.08;
+        return base + jg + (t * 0.5 + (noise1(y * 3.0, s + 5) - 0.5) * 0.08) * tear;
       }
       case 2:
-        return base + (fbm1(y * 0.5, s, 3) - 0.5) * 2.8 + (noise1(y * 3.7, s + 7) - 0.5) * 0.45 + (noise1(y * 14, s + 9) - 0.5) * 0.12;
+        return base + jg + ((fbm1(y * 0.5, s, 3) - 0.5) * 2.8 + (noise1(y * 3.7, s + 7) - 0.5) * 0.45 + (noise1(y * 14, s + 9) - 0.5) * 0.12) * tear;
       default:
-        return base + (fbm1(y * 0.8, s + 3, 3) - 0.5) * 1.2;
+        return base + jg + (fbm1(y * 0.8, s + 3, 3) - 0.5) * 1.2 * tear;
     }
+  };
+  // a scrim tear (duct tape) scaled about its straight line: the steps and lip shrink or grow with spec.tear
+  const scaleScrim = (sc: ScrimEnd | null, ang: number): ScrimEnd | null => {
+    const tr = spec.tear ?? 1;
+    if (!sc || tr === 1) return sc;
+    const tan = Math.tan(ang);
+    for (let i = 0; i < n; i++) {
+      const y = -halfH + ((i + 0.5) / n) * 2 * halfH;
+      sc.off[i] = tan * y + (sc.off[i] - tan * y) * tr;
+      sc.fib[i] *= tr;
+    }
+    return sc;
   };
   // fibres for torn paper ends (duct tape threads: scrimEnd)
   const fibres = (style: EndStyle, s: number): Float32Array => {
@@ -160,21 +229,22 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
     if (spec.kind === 'masking' || spec.kind === 'washi') {
       const maxL = spec.kind === 'washi' ? 1.5 : 0.65;
       const prob = spec.kind === 'washi' ? 0.22 : 0.3;
-      for (let i = 0; i < n; i++) out[i] = r.chance(prob) ? Math.pow(r.float(), 2) * maxL : 0;
+      for (let i = 0; i < n; i++) out[i] = (r.chance(prob) ? Math.pow(r.float(), 2) * maxL : 0) * (spec.tear ?? 1);
     }
     return out;
   };
   const s0 = iseed, s1 = iseed + 37;
+  const jagScrim = (y: number, s: number): number => ((spec.jag ?? 0) > 0 ? jagged(y, s + 21, 0.6) * (spec.jag ?? 0) * 0.5 : 0);
   // scrim tears (duct tape) are generated over the physical y of the strip, both ends on the same cloth
   const rowPhase = hashUnit(iseed, 77);
-  const sc0 = spec.ends[0] === 4 ? scrimEnd(n, halfH, spec.endAngles[0], s0, rowPhase) : null;
-  const sc1 = spec.ends[1] === 4 ? scrimEnd(n, halfH, spec.endAngles[1], s1, rowPhase) : null;
+  const sc0 = spec.ends[0] === 4 ? scaleScrim(scrimEnd(n, halfH, spec.endAngles[0], s0, rowPhase), spec.endAngles[0]) : null;
+  const sc1 = spec.ends[1] === 4 ? scaleScrim(scrimEnd(n, halfH, spec.endAngles[1], s1, rowPhase), spec.endAngles[1]) : null;
   const f0 = sc0 ? sc0.fib : fibres(spec.ends[0], s0);
   const f1 = sc1 ? sc1.fib : fibres(spec.ends[1], s1);
   for (let i = 0; i < n; i++) {
     const y = -halfH + ((i + 0.5) / n) * 2 * halfH;
-    data[i * 4] = sc0 ? sc0.off[i] : endAt(y, spec.ends[0], spec.endAngles[0], s0);
-    data[i * 4 + 1] = sc1 ? sc1.off[i] : endAt(-y, spec.ends[1], spec.endAngles[1], s1);
+    data[i * 4] = sc0 ? sc0.off[i] + jagScrim(y, s0) : endAt(y, spec.ends[0], spec.endAngles[0], s0);
+    data[i * 4 + 1] = sc1 ? sc1.off[i] + jagScrim(-y, s1) : endAt(-y, spec.ends[1], spec.endAngles[1], s1);
     data[i * 4 + 2] = f0[i];
     data[i * 4 + 3] = f1[i];
   }
@@ -272,6 +342,14 @@ export function profileMips(data: Float32Array, n: number): Float32Array[] {
     w = nw;
   }
   return levels;
+}
+
+/** A polyline of straight bits (each seg mm long) with random heights in -0.5..0.5: the snips of a careless cut. */
+function jagged(y: number, s: number, seg: number): number {
+  const t = y / seg + 100000;
+  const i = Math.floor(t);
+  const f = t - i;
+  return hashUnit(i, s) * (1 - f) + hashUnit(i + 1, s) * f - 0.5;
 }
 
 function hashUnit(i: number, s: number): number {

@@ -107,6 +107,7 @@ uniform float u_wet;          // glue cockle factor (wetness x paper cockle), gl
 uniform vec4 u_clip;          // card w, h (canvas px), on, card edge tool. Pieces: overhangs trimmed flush with the card.
                               // Card: its own cut edge (on = table shown).
 uniform float u_transmit;     // 1: the sheet transmits what is below (T >= 0.18; reads u_below / u_hread)
+uniform float u_seeThru;      // thin non-transmitting paper: fraction of what lies below that the blend lets through (papers.ts thinPaperSeeThrough; 0 = opaque, exact)
 uniform float u_legacyTr;     // classic projects, non-transmitting translucent papers: the old alpha see-through
 uniform sampler2D u_below;    // read copy of the colour target (sRGB-encoded, premultiplied, opaque)
 uniform sampler2D u_hread;    // read copy of the height buffer
@@ -663,7 +664,9 @@ void main() {
     geomA *= cm;
   }
   // ---------------- output ----------------
-  float aOut = clamp(alpha * u_opacity * (1.0 - u_legacyTr * 0.82 * (1.0 - flap * 0.5)), 0.0, 1.0);
+  // u_seeThru: the cheap see-through of thin office / magazine / wrapping paper: the fixed-function blend (ONE, ONE_MINUS_SRC_ALPHA)
+  // keeps this fraction of the framebuffer below (no read copy, no blur, no apron); exactly x 1.0 when 0
+  float aOut = clamp(alpha * u_opacity * (1.0 - u_legacyTr * 0.82 * (1.0 - flap * 0.5)) * (1.0 - u_seeThru), 0.0, 1.0);
   if (u_transmit > 0.5) {
     // what is below shows through the sheet: diffused by it (more when it sits higher above), filtered
     // by the sheet + print (Tsh) on the way in when it lies on it, and by Tsh again on the way out;

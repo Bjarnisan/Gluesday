@@ -15,6 +15,7 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { AssetMeta, ID, Layer, Project } from '../model/types';
 import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
 import { normalizeRig, rigFromLegacy } from '../model/scene';
+import { normalizeFraming } from '../model/cardFraming';
 import { migrateFinish } from '../model/capture';
 import { legacyStyleFinish } from '../model/captureStyles';
 import { DEFAULT_STYLE_ID } from '../model/styleIds';
@@ -246,6 +247,10 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
   if (isObj(json.background) && isObj(json.background.paper)) {
     p.background.paper = { ...def.background.paper, ...(json.background.paper as object) };
   }
+  // the card picture's zoom and place (card-picture-move): absent = centred cover; anything odd is cleaned (model/cardFraming.ts)
+  delete p.background.imageZoom;
+  delete p.background.imageOffset;
+  Object.assign(p.background, normalizeFraming(json.background));
   // Render environment migration (CONTRACT v1 section 4; CURRENT_VERSION stays 1).
   if (isObj(json.lighting) && !isObj(json.lighting.rig)) delete p.lighting.rig; // pre-scene file: stay classic
   else if (p.lighting.rig) p.lighting.rig = normalizeRig(p.lighting.rig, def.lighting.rig ?? rigFromLegacy(p.lighting), warnings);

@@ -2,8 +2,17 @@
  * Layer groups: turn the picked pieces about the centre of their box ("Turn left 15" / "Turn right 15" on the Properties
  * group card). Lane S's API (state/groupOps.ts) has Flip but no Turn, so this is the existing multi-selection rotate
  * of ui/viewport/Viewport.tsx (case 'rotate', several pieces) as one operation: each piece's own position is turned about the
- * centre, each piece's own rotation grows by the angle (glue smears only change position, as in a multi-pick today, since
- * their strokes do not turn: the known limit of docs/LAYER_GROUPS.md section 5). Baked per member: no group transform exists.
+ * centre, each piece's own rotation grows by the angle. Glue smears turn with them (owner answer layers-glue-turn): a glue layer
+ * keeps its strokes in layer-local px and places them with its own transform (x, y, rotation, scale; Engine `layerMatrix`),
+ * so turning, scaling and moving a group only rewrites that transform, the strokes themselves never change, undo is exact and
+ * the export draws the same matrix as the view. A glue layer is a layer of its own: there is no link from a piece to "its"
+ * glue, so glue turns with a GROUP (or a pick that holds it), never because a single piece beside it was moved.
+ *
+ * SEAM for glitter-follow-glue (lane L, not built here): glitter sits on glue in absolute card mm. To follow, read the glue
+ * layer's matrix `layerMatrix(glueLayer, null)` before and after the edit; the map `after * inverse(before)` carries every
+ * deposit point. Everything that edits a glue layer's transform from a group goes through `state/groupTurn` (turn),
+ * `ui/viewport/groupCanvas` `rotateTo` / `scaleTo` / `moveTo` (drag), and `model/groupsOps` `applyFlip` (mirror, which negates
+ * the stroke points instead). Baked per member: no group transform exists.
  *
  * Same shape as `flipPicked`: the CANVAS measures the centre (it needs the viewport geometry), this file imports the model and
  * the store only. One `updateProject` call on success, none on a refusal; the status line says what happened (amendments G3,
@@ -67,7 +76,9 @@ export function turnPicked(angle: number, centre: readonly [number, number] | nu
         const ry = l.transform.y - cy;
         l.transform.x = cx + rx * cs - ry * sn;
         l.transform.y = cy + rx * sn + ry * cs;
-        if (l.kind !== 'glue') l.transform.rotation = wrap(l.transform.rotation + angle);
+        // a glue smear turns too (owner answer layers-glue-turn): its strokes are layer-local, so the layer's own rotation
+        // turns them about the layer origin, exactly like a piece
+        l.transform.rotation = wrap(l.transform.rotation + angle);
       }
     },
     { label: single !== null ? `Turn group “${labelName(gi.group(single)!.name)}”` : `Turn ${movable.length} ${movable.length === 1 ? 'piece' : 'pieces'}` },

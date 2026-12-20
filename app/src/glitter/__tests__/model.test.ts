@@ -49,7 +49,7 @@ describe('createGlitterLayer', () => {
     const p = createProject();
     const l = createGlitterLayer(p);
     expect(l).toMatchObject({
-      kind: 'glitter', v: 1, name: 'Glitter', visible: true, locked: false, depositId: null, actions: [], inks: [], seq: 0,
+      kind: 'glitter', v: 2, name: 'Glitter', visible: true, locked: false, depositId: null, actions: [], inks: [], seq: 0,
       stats: { held: 0, stray: 0, seam: 0, offCard: 0 }, elevationMm: 0, opacity: 1,
     });
     expect(l.transform).toEqual({ x: 0, y: 0, rotation: 0, scale: 1, flipX: false });
@@ -157,7 +157,7 @@ describe('normalizeGlitterLayer', () => {
   it('turns garbage into a plain empty layer instead of throwing', () => {
     for (const junk of [null, undefined, 5, 'x', [], {}]) {
       const l = normalizeGlitterLayer(junk, {});
-      expect(l).toMatchObject({ kind: 'glitter', v: 1, depositId: null, actions: [], inks: [], seq: 0, visible: true, locked: false });
+      expect(l).toMatchObject({ kind: 'glitter', v: 2, depositId: null, actions: [], inks: [], seq: 0, visible: true, locked: false });
       expect(typeof l.id).toBe('string');
     }
   });
@@ -232,9 +232,23 @@ describe('the project file', () => {
   it('a partial glitter layer gets its defaults and is clamped after the defaults spread', () => {
     const json = { format: 'gluesday', version: 1, layers: [{ kind: 'glitter', id: 'l_g', transform: { x: 50, y: 60, rotation: 2, scale: 3, flipX: true }, actions: [{ k: 'blow', seed: 1, strength: 'hard', dirDeg: 90, skill: 9 }] }], assets: {} };
     const l = normalizeProject(json).layers[0] as GlitterLayer;
-    expect(l).toMatchObject({ kind: 'glitter', id: 'l_g', v: 1, depositId: null, inks: [], seq: 0, name: 'glitter' });
+    expect(l).toMatchObject({ kind: 'glitter', id: 'l_g', v: 2, depositId: null, inks: [], seq: 0, name: 'glitter' });
     expect(l.transform).toEqual({ x: 0, y: 0, rotation: 0, scale: 1, flipX: false });
-    expect(l.actions).toEqual([{ k: 'blow', seed: 1, strength: 'hard', dirDeg: 0, skill: 1 }]);
+    expect(l.actions).toEqual([{ k: 'blow', seed: 1, strength: 'hard', dirDeg: 90, skill: 1 }]);
+  });
+
+  it('a stored blow direction is one of the eight, anything else is the top', () => {
+    const dirOf = (dirDeg: unknown) => {
+      const json = { format: 'gluesday', version: 1, layers: [{ kind: 'glitter', id: 'l_g', actions: [{ k: 'blow', seed: 1, strength: 'normal', dirDeg, skill: 0.5 }] }], assets: {} };
+      return ((normalizeProject(json).layers[0] as GlitterLayer).actions[0] as { dirDeg: number }).dirDeg;
+    };
+    expect([0, 45, 90, 135, 180, 225, 270, 315].map(dirOf)).toEqual([0, 45, 90, 135, 180, 225, 270, 315]);
+    expect(dirOf(100)).toBe(90);
+    expect(dirOf(-45)).toBe(315);
+    expect(dirOf(720)).toBe(0);
+    expect(dirOf('up')).toBe(0);
+    expect(dirOf(null)).toBe(0);
+    expect(dirOf(undefined)).toBe(0);
   });
 
   it('an unknown kind is still skipped with a warning (an old build\'s rule is unchanged)', () => {

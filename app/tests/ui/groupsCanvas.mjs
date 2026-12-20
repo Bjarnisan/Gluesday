@@ -531,6 +531,81 @@ await scenario(browser, 'C1B', 'double-click picks the piece of a group', async 
   check('C1B', 'the double-click made no undo step beyond the grouping', s.past === 1 && s.label === 'Group 2 pieces', `${s.past} ${s.label}`);
 });
 
+// Owner answer layers-pick-inside (note): inside a group a first click picks the group; a second click on an already picked
+// item picks only that piece; clicking elsewhere resets; Esc leaves.
+await scenario(browser, 'C1C', 'pick inside a group: first click the group, second click only that piece, elsewhere resets, Esc leaves', async (ctx) => {
+  const page = await openCard(ctx, { groups: true });
+  const tree = await pointOn(page, 'l3');
+  const bauble = await pointOn(page, 'l4');
+  const moon = await pointOn(page, 'l0');
+  const star = await pointOn(page, 'l1');
+  check('C1C', 'found clean points on the tree, bauble, moon and star', !!(tree && bauble && moon && star), { tree, bauble, moon, star });
+  let s = await snap(page);
+  // first click: the whole group; second click on the BAUBLE (another piece of the picked group): only the bauble
+  await clickAt(page, tree);
+  s = await snap(page);
+  check('C1C', 'first click picks the whole group', sameSet(s.sel, ['l3', 'l4']), s.sel);
+  await clickAt(page, bauble);
+  s = await snap(page);
+  check('C1C', 'a second click on the bauble picks only the bauble', same(s.sel, ['l4']), s.sel);
+  // clicking elsewhere (a loose piece) resets: the next click on the group picks the whole group again
+  await clickAt(page, moon);
+  s = await snap(page);
+  check('C1C', 'a click on a loose piece picks just that piece', same(s.sel, ['l0']), s.sel);
+  await clickAt(page, tree);
+  s = await snap(page);
+  check('C1C', 'back on the group the first click picks the whole group again', sameSet(s.sel, ['l3', 'l4']), s.sel);
+  // Esc leaves: nothing picked, and the next click is a first click again
+  await clickAt(page, tree);
+  s = await snap(page);
+  check('C1C', 'second click: only the tree', same(s.sel, ['l3']), s.sel);
+  await page.keyboard.press('Escape');
+  await nextFrames(page, 3);
+  s = await snap(page);
+  check('C1C', 'Esc leaves: nothing is picked', s.sel.length === 0, s.sel);
+  await clickAt(page, tree);
+  s = await snap(page);
+  check('C1C', 'the next click on the group is a first click: the whole group', sameSet(s.sel, ['l3', 'l4']), s.sel);
+  // a loose (ungrouped) piece: the second click keeps just that piece
+  await clickAt(page, star);
+  await clickAt(page, star);
+  s = await snap(page);
+  check('C1C', 'a second click on a loose piece keeps just that piece', same(s.sel, ['l1']), s.sel);
+  // a drag between the two clicks still moves the whole group (the narrowing waits for a click without a drag)
+  await setSel(page, []);
+  await clickAt(page, tree);
+  const before = await snap(page);
+  await dragFrom(page, tree, [tree[0] + 40, tree[1] + 6]);
+  s = await snap(page);
+  check('C1C', 'a drag on the picked group moves both pieces and keeps the group picked', sameSet(s.sel, ['l3', 'l4']) && s.xf.l3.x !== before.xf.l3.x && s.xf.l4.x !== before.xf.l4.x, { sel: s.sel });
+  check('C1C', 'picking made no undo step of its own', s.past === before.past + 1, `${s.past} ${before.past}`);
+});
+
+// Owner answer layers-delete-locked: a pick that holds a locked piece is refused whole.
+await scenario(browser, 'C12', 'Delete on a group holding a locked piece refuses the whole delete and names the piece', async (ctx) => {
+  const page = await openCard(ctx, { groups: true });
+  await setup(page, "d.layers.find((l) => l.id === 'l4').locked = true;");
+  const start = await snap(page);
+  const tree = await pointOn(page, 'l3');
+  await clickAt(page, tree);
+  let s = await snap(page);
+  check('C12', 'the group is picked (tree and the locked bauble)', sameSet(s.sel, ['l3', 'l4']), s.sel);
+  await page.keyboard.press('Delete');
+  await nextFrames(page, 3);
+  s = await snap(page);
+  check('C12', 'nothing was deleted and no undo step was made', s.order.length === start.order.length && s.past === start.past && s.dirty === start.dirty, `${s.order.length} ${s.past} ${s.dirty}`);
+  check('C12', 'the line names the locked piece in plain words', /^Nothing was deleted: “.+” is locked — unlock it first$/.test(s.status), s.status);
+  check('C12', 'the pick is unchanged', sameSet(s.sel, ['l3', 'l4']), s.sel);
+  // unlock the piece, then the same Delete goes through in one step
+  await setup(page, "d.layers.find((l) => l.id === 'l4').locked = false;");
+  await setSel(page, ['l3', 'l4']);
+  const mid = await snap(page);
+  await page.keyboard.press('Delete');
+  await nextFrames(page, 3);
+  s = await snap(page);
+  check('C12', 'unlocked, Delete removes the group in one undo step', !s.order.includes('l3') && !s.order.includes('l4') && s.past === mid.past + 1, `${s.order} ${s.past}`);
+});
+
 // ================================================================================================ C2 marquee
 await scenario(browser, 'C2', 'marquee over a group, over part of it, with Alt and Shift; hidden and locked members', async (ctx) => {
   const page = await openCard(ctx, { groups: true });
@@ -893,6 +968,67 @@ await scenario(browser, 'C6', 'glue and tape picked with a group move as one rig
   // (the model's flip is exact for a given mirror line; the app measures the line from the drawn frames, which drift by a few
   // hundredths of a pixel per flip: half a pixel of the 300 dpi card is the bound)
   check('C6', 'flipping twice puts the tree, the tape and the glue back within half a pixel', ['l2', 'l3', 'l5'].every((id) => near(s.xf[id].x, f0.xf[id].x, 0.5) && near(s.xf[id].y, f0.xf[id].y, 0.5) && near(s.xf[id].r, f0.xf[id].r, 1e-9) && s.xf[id].f === f0.xf[id].f), { l3: s.xf.l3, was: f0.xf.l3, l2: s.xf.l2, l2was: f0.xf.l2, l5: s.xf.l5, l5was: f0.xf.l5 });
+});
+
+// Owner answer layers-glue-turn: a glue smear in a group turns, scales and moves with it; undo is exact.
+await scenario(browser, 'C6B', 'a glue smear turns and scales with its group (real drags), undo exact', async (ctx) => {
+  const page = await openCard(ctx, { groups: false });
+  await setSel(page, ['l2', 'l3', 'l5']);
+  await press(page, 'Control+g', 4);
+  const tree = await pointOn(page, 'l3');
+  await setSel(page, []);
+  await clickAt(page, tree);
+  const glueRing = () => page.evaluate(() => (window.__engine.outlines('l2')[0] ?? []).filter((_, i) => i % 7 === 0).slice(0, 12));
+  const dist = (ring, o) => ring.map(([x, y]) => Math.hypot(x - o.x, y - o.y));
+  const start = await snap(page);
+  const r0 = await glueRing();
+  check('C6B', 'the glue smear has an outline on the card', r0.length >= 3, r0.length);
+  const d0 = dist(r0, start.xf.l3);
+  // --- turn with the rotate pin
+  const pin = await centreOf(page, '.vp-rot-pin');
+  const box = await boxOnScreen(page);
+  const a0 = Math.atan2(pin[1] - box.cy, pin[0] - box.cx);
+  const rad = Math.hypot(pin[0] - box.cx, pin[1] - box.cy);
+  await dragFrom(page, pin, [box.cx + rad * Math.cos(a0 + 0.5), box.cy + rad * Math.sin(a0 + 0.5)]);
+  let s = await snap(page);
+  check('C6B', 'one undo step labelled "Rotate"', s.label === 'Rotate' && s.past === start.past + 1, `${s.past} ${s.label}`);
+  const turned = s.xf.l3.r - start.xf.l3.r;
+  check('C6B', 'the tree turned', Math.abs(turned) > 0.2, turned);
+  check('C6B', 'the glue smear turned by the same angle as the tree', near(s.xf.l2.r - start.xf.l2.r, turned, 1e-9), { glue: s.xf.l2.r - start.xf.l2.r, tree: turned });
+  const r1 = await glueRing();
+  const d1 = dist(r1, s.xf.l3);
+  check('C6B', 'the smear kept its distances to the tree (it turned rigidly with it)', d0.length === d1.length && d0.every((v, i) => near(v, d1[i], 0.05)), { d0: d0.slice(0, 4), d1: d1.slice(0, 4) });
+  check('C6B', 'the smear really moved on the card', r0.some(([x, y], i) => Math.hypot(x - r1[i][0], y - r1[i][1]) > 5), r1.slice(0, 2));
+  // --- scale with a corner chip
+  const mid = await snap(page);
+  const c2 = await centreOf(page, '[data-handle=corner2] .vp-corner-chip');
+  const b2 = await boxOnScreen(page);
+  await dragFrom(page, c2, [c2[0] - 30, c2[1] - 30 * ((c2[1] - b2.cy) / Math.max(1, c2[0] - b2.cx))]);
+  s = await snap(page);
+  const f = s.xf.l3.s / mid.xf.l3.s;
+  check('C6B', 'a scale shrinks the tree', f < 0.97, f);
+  check('C6B', 'the glue smear scaled by the same factor', near(s.xf.l2.s / mid.xf.l2.s, f, 1e-9), { glue: s.xf.l2.s / mid.xf.l2.s, f });
+  const r2 = await glueRing();
+  const d2 = dist(r2, s.xf.l3);
+  check('C6B', 'its distances to the tree shrank by that factor', d1.every((v, i) => near(d2[i], v * f, 0.1)), { want: d1.slice(0, 3).map((v) => v * f), got: d2.slice(0, 3) });
+  // --- undo twice, exactly; redo once
+  await press(page, 'Control+z');
+  await press(page, 'Control+z');
+  s = await snap(page);
+  check('C6B', 'two undos put every transform back exactly', ['l2', 'l3', 'l5'].every((id) => JSON.stringify(s.xf[id]) === JSON.stringify(start.xf[id])), { now: s.xf.l2, was: start.xf.l2 });
+  await press(page, 'Control+y');
+  s = await snap(page);
+  check('C6B', 'redo brings the turn back', near(s.xf.l2.r - start.xf.l2.r, turned, 1e-9), s.xf.l2.r);
+  // --- the Turn button of the group card turns the glue too
+  await setSel(page, ['l2', 'l3', 'l5']);
+  const before = await snap(page);
+  const btn = page.getByRole('button', { name: /turn right/i }).first();
+  if (await btn.count()) {
+    await btn.click();
+    await nextFrames(page, 4);
+    s = await snap(page);
+    check('C6B', 'the Turn right button turns the glue smear with the tree', near(s.xf.l2.r - before.xf.l2.r, s.xf.l3.r - before.xf.l3.r, 1e-9) && Math.abs(s.xf.l2.r - before.xf.l2.r) > 0.1, { glue: s.xf.l2.r - before.xf.l2.r, tree: s.xf.l3.r - before.xf.l3.r });
+  } else check('C6B', 'a Turn right button is on the group card', false, 'no button found');
 });
 
 // ================================================================================================ C7 drawing

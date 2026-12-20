@@ -30,7 +30,7 @@ import { area, hasSelfIntersections, lineIntersection, orient, rdpIndices, remov
 import { noise1D } from '../geometry/noise';
 import { hashSeed, Rng } from '../util/random';
 import { grainFactor, lerp, type ToolContext } from './context';
-import { grossAmplitudeScale, grossHalfBandMm, hashU01, TOOL_FACTOR, type Level7 } from './scale';
+import { grossAmplitudeScale, grossHalfBandMm, hashU01, TOOL_FACTOR, roughFactor, type Level7 } from './scale';
 import { grossPool, row, toolSkill } from './toolRegion';
 
 /** Folded tables by level (LEVELS 0 .. .75). */
@@ -245,7 +245,7 @@ export function foldedCut(rings: Ring[], ctx: ToolContext): CutResult {
   const mm = ctx.pxPerMm;
   const ks = toolSkill(ctx);
   const sk = ks.r;
-  const rf = 0.6 + 0.8 * ctx.rough;
+  const rf = roughFactor(ctx.rough);
   const J = (v: Level7) => row(ks, 'J', v) * rf;
   const out: CutResult = { rings: [], slits: [], creases: [], flaps: [] };
   const size = ctx.sizeMm ?? 100;

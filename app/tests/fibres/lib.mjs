@@ -184,6 +184,24 @@ export const BANDS = {
   'folded-printer': { total: [0, 0] },
 };
 
+/**
+ * The bands at the NORMAL view (--S 1), where the visibility floor (EDGE_FIBRES.md 14, owner answer "a little bolder") draws every hair
+ * at least 0.4 px wide: the component counter sees the torn hairs (about a pixel long at S 1, so fewer and rounder than the honest S 8)
+ * and, by design, no sub-pixel scissors or knife fuzz (the G4 integral row of parity.mjs gates the floor itself). Measured 19 Dec on the
+ * strip card; a band is the measurement with a margin, NOT a REAL number: the honest bands above are for S >= 2.
+ */
+export const BANDS_S1 = {
+  'torn-printer': { total: [0.4, 2.0], long: [0.4, 1.4], p95: [0, 1.3] },
+  'torn-newspaper': { total: [0.5, 2.2], long: [0.4, 1.4], p95: [0, 1.4] },
+  'torn-watercolor': { total: [0.4, 2.0], long: [0.4, 1.5], p95Long: [0.8, 2.0] },
+  'scissors-printer': { total: [0, 1.0] },
+  'scissors-cardstock': { total: [0, 1.0] },
+  'scissors-glossy-photo': { total: [0, 1.0] },
+  'knife-printer': { total: [0, 1.0] },
+  'laser-printer': { total: [0, 0] },
+  'folded-printer': { total: [0, 0] },
+};
+
 export const inBand = (v, band) => Number.isFinite(v) && v >= band[0] && v <= band[1];
 
 export { mirrorX };

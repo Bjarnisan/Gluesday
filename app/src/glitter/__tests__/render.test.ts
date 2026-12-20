@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GLITTER_SLOTS_FS, GLITTER_SLOTS_VS } from '../render/shaders';
 import { GLITTER_SHEEN, hexRgb, latticeSalt, occupiedBox, presenceTexels, sheenOf, sizeClass, STAT_BELOW_PX, toLinear } from '../render/look';
-import { glueProgramList } from '../../glue/gluePass';
+import { createGluePass, glitterProgramEntry, glueProgramList } from '../../glue/gluePass';
+import type { GLKit } from '../../render/glkit';
 
 describe('glitter render look helpers', () => {
   it('finds the occupied box of a lattice, or null when empty', () => {
@@ -55,10 +56,34 @@ describe('glitter-slots program', () => {
     expect(GLITTER_SLOTS_VS).toContain('u_box');
   });
 
-  it('is registered in the glue warm-up list', () => {
-    const entry = glueProgramList().find((p) => p[0] === 'glitter-slots');
-    expect(entry).toBeDefined();
-    expect(entry![1]).toBe(GLITTER_SLOTS_VS);
-    expect(entry![2]).toBe(GLITTER_SLOTS_FS);
+  it('is NOT in the card warm-up list (glitter-startup-cost): it compiles at the first glitter use', () => {
+    expect(glueProgramList().find((p) => p[0] === 'glitter-slots')).toBeUndefined();
+    expect(glueProgramList().length).toBeGreaterThan(5);
+    const entry = glitterProgramEntry();
+    expect(entry[0]).toBe('glitter-slots');
+    expect(entry[1]).toBe(GLITTER_SLOTS_VS);
+    expect(entry[2]).toBe(GLITTER_SLOTS_FS);
+    expect(entry[3]).toBe(2);
+  });
+
+  it('a pass whose primeGlitter ran compiles the program once and primes it (stub kit)', async () => {
+    const calls: string[] = [];
+    const fakeGl = {
+      isContextLost: () => false,
+      colorBufferFloat: false,
+    };
+    const kit = {
+      gl: new Proxy(fakeGl, { get: (t: Record<string, unknown>, k: string) => (k in t ? t[k] : typeof k === 'string' && k === k.toUpperCase() ? 1 : () => null) }),
+      colorBufferFloat: false,
+      programAsync: async (n: string) => void calls.push(`async:${n}`),
+      isReady: () => false,
+      program: (n: string) => void calls.push(`sync:${n}`),
+    } as unknown as GLKit;
+    const pass = createGluePass(kit);
+    const a = pass.primeGlitter();
+    const b = pass.primeGlitter();
+    expect(a).toBe(b);
+    await a;
+    expect(calls).toEqual(['async:glitter-slots']);
   });
 });

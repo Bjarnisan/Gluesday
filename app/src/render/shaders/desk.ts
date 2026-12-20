@@ -159,6 +159,13 @@ export const DESK_UNIFORMS: readonly { readonly name: string; readonly type: 'fl
   { name: 'u_ambCol', type: 'vec3' },
   { name: 'u_lightDist', type: 'float' },
   { name: 'u_post', type: 'vec4' },
+  { name: 'u_capMisc', type: 'vec4' },
+  { name: 'u_capTone', type: 'vec4' },
+  { name: 'u_capTone2', type: 'vec4' },
+  { name: 'u_capWb', type: 'vec3' },
+  { name: 'u_capGrade', type: 'vec3' },
+  { name: 'u_capNoise', type: 'vec4' },
+  { name: 'u_capShape', type: 'vec4' },
 ];
 
 const DESK_UNIFORM_BLOCK = `
@@ -181,6 +188,13 @@ uniform vec3 u_lightCol;    // key light irradiance on a flat surface facing it 
 uniform vec3 u_ambCol;      // ambient irradiance (linear)
 uniform float u_lightDist;  // key light distance above the card centre (mm): only the highlight uses it
 uniform vec4 u_post;        // x vignette strength, y dither amplitude (LSB), z edge ramp (device px), w unused
+uniform vec4 u_capMisc;     // x capture finishing on (0: the desk is exactly the plain desk), y push contrast about 0.42
+uniform vec4 u_capTone;     // tone curve (encoded): x S-curve strength, y black lift, z scale, w shoulder on
+uniform vec4 u_capTone2;    // x fade lift, y fade scale, z saturation (linear), w phone shadow lift
+uniform vec3 u_capWb;       // white-balance gain (linear, before the tone)
+uniform vec3 u_capGrade;    // mood grade (gain on the encoded result)
+uniform vec4 u_capNoise;    // luma uniform amp, luma triangular amp, chroma uniform amp (encoded), unused
+uniform vec4 u_capShape;    // noise gain over the encoded luma L: x + y * max(0, 1 - z * |L - w|)
 `;
 
 const DESK_VARS = `
@@ -266,6 +280,33 @@ vec3 lightSurf(vec3 alb, vec3 N, vec2 occ, float spec, float shin) {
   vec3 ambt = u_ambCol * (1.0 - 0.75 * occ.y);
   float sp = spec * pow(max(dot(N, gH), 0.0), shin) * (1.0 - occ.x);
   return alb * (direct + ambt) + gLc * sp;
+}
+// The capture finishing of the view (docs/ZOOM_TEXTURES.md Z13 Q8 as amended): white balance and saturation (linear), the tone curve
+// of the project's capture (the card's own curves, fitted by deskPass.ts deskToneFit), the sensor noise per DEVICE pixel (fine at every
+// zoom, like the card's noise at an 8x export). The lens parts (vignette, blur, glow, CA) stay off the desk.
+vec3 deskTone(vec3 e) {
+  e = max(vec3(0.42) + (max(e, vec3(0.0)) - vec3(0.42)) * u_capMisc.y, vec3(0.0));
+  vec3 ec = min(e, vec3(1.0));
+  e += ec * (1.0 - ec) * (1.0 - ec) * u_capTone2.w;
+  ec = min(e, vec3(1.0));
+  e += (ec * ec * (3.0 - 2.0 * ec) - e) * u_capTone.x * (1.0 - step(vec3(1.0), e));
+  e = u_capTone.y + u_capTone.z * e;
+  vec3 sh = mix(e, vec3(0.86) + (1.0 - exp(-(e - 0.86) * 4.0)) * 0.14, step(vec3(0.86), e) * u_capTone.w);
+  return (u_capTone2.x + u_capTone2.y * sh) * u_capGrade;
+}
+vec3 deskCapture(vec3 lin, vec2 fd) {
+  vec3 l = max(lin * u_capWb, vec3(0.0));
+  float y = dot(l, vec3(0.2126, 0.7152, 0.0722));
+  l = vec3(y) + (l - vec3(y)) * u_capTone2.z;
+  vec3 e = deskTone(toSrgb(max(l, vec3(0.0))));
+  float L = dot(e, vec3(0.2126, 0.7152, 0.0722));
+  float k = u_capShape.x + u_capShape.y * max(0.0, 1.0 - u_capShape.z * abs(L - u_capShape.w));
+  vec2 p = floor(fd);
+  vec4 h = hash42(p + vec2(61.3, 17.9));
+  vec3 hc = hash42(p + vec2(7.7, 93.1)).xyz;
+  float lum = (h.x - 0.5) * u_capNoise.x + (h.x + h.y - 1.0) * u_capNoise.y;
+  e += (vec3(lum) + (hc - 0.5) * u_capNoise.z) * k;
+  return clamp(e, 0.0, 1.0);
 }
 `;
 
@@ -523,7 +564,7 @@ void main() {
   // ---- vignette, deterministic triangular dither, output
   vec2 vc = fd / u_vp * 2.0 - 1.0;
   float vig = 1.0 - u_post.x * smoothstep(0.4, 1.5, length(vc));
-  vec3 c = toSrgb(col * vig);
+  vec3 c = u_capMisc.x > 0.5 ? deskCapture(col * vig, fd) : toSrgb(col * vig);
   vec4 r = hash42(floor(fd));
   c += (r.x + r.y - 1.0) * u_post.y / 255.0;
   o_color = vec4(c, 1.0);
@@ -594,6 +635,34 @@ export interface DeskPost {
 
 export const DESK_POST_DEFAULT: Readonly<DeskPost> = { vignette: 0.12, ditherLsb: 1.0, edgePx: DESK_EDGE_PX };
 
+type V4 = readonly [number, number, number, number];
+type V3 = readonly [number, number, number];
+
+/**
+ * The capture finishing of the desk (chosen default: noise, tone and white balance reach the desk in the Render view; the
+ * lens parts do not). All numbers come from deskPass.ts deskCaptureFor; OFF = the plain desk, bit for bit.
+ */
+export interface DeskCapture {
+  /** x on (0 / 1), y push contrast. */
+  misc: V4;
+  tone: V4;
+  tone2: V4;
+  wb: V3;
+  grade: V3;
+  noise: V4;
+  shape: V4;
+}
+
+export const DESK_CAPTURE_OFF: Readonly<DeskCapture> = {
+  misc: [0, 1, 0, 0],
+  tone: [0, 0, 1, 0],
+  tone2: [0, 1, 1, 0],
+  wb: [1, 1, 1],
+  grade: [1, 1, 1],
+  noise: [0, 0, 0, 0],
+  shape: [1, 0, 1, 0.5],
+};
+
 /**
  * The work light of the editing view, used until the rig light of the project is wired in (W1): about 55 degrees of
  * elevation from the upper left, a flat surface facing it gets 0.62 x 0.819 + 0.34 = 0.85 (the old fixed desk level).
@@ -619,7 +688,7 @@ export function splitOrigin(v: number): [number, number] {
 export type DeskUniformValue = number | readonly number[];
 
 /** The uniform values for one frame. Every name of DESK_UNIFORMS is present (a test checks it). */
-export function deskUniforms(spec: WorkSurface, view: DeskView, light: DeskLight = DESK_WORK_LIGHT, post: DeskPost = DESK_POST_DEFAULT, cardHeightMm: number = DESK_CARD_HEIGHT_MM): Record<string, DeskUniformValue> {
+export function deskUniforms(spec: WorkSurface, view: DeskView, light: DeskLight = DESK_WORK_LIGHT, post: DeskPost = DESK_POST_DEFAULT, cardHeightMm: number = DESK_CARD_HEIGHT_MM, capture: Readonly<DeskCapture> = DESK_CAPTURE_OFF): Record<string, DeskUniformValue> {
   const [hx, lx] = splitOrigin(view.panX * view.dpr);
   const [hy, ly] = splitOrigin(view.panY * view.dpr);
   const m = spec.mat;
@@ -644,6 +713,13 @@ export function deskUniforms(spec: WorkSurface, view: DeskView, light: DeskLight
     u_ambCol: light.amb,
     u_lightDist: light.dist,
     u_post: [post.vignette, post.ditherLsb, post.edgePx, 0],
+    u_capMisc: capture.misc,
+    u_capTone: capture.tone,
+    u_capTone2: capture.tone2,
+    u_capWb: capture.wb,
+    u_capGrade: capture.grade,
+    u_capNoise: capture.noise,
+    u_capShape: capture.shape,
   };
 }
 

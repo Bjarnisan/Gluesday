@@ -14,7 +14,7 @@
  */
 import { decodeDeposit, depositCounts, emptyDeposit, encodeDeposit, tryDecodeDeposit, addLattice, type Deposit } from '../deposit/format';
 import { depositIdOf } from '../deposit/hash';
-import { glitterSkillEffects, clingClassOfPaper } from '../skill';
+import { glitterSkillEffects, clingClassOfPaper, CLING_CLASS_TAPE } from '../skill';
 import type { BlowAction, BlowJob as BlowJobIn, PourAction, PourJob as PourJobIn, RunOptions, SimOutcome, SimScene } from '../simPort';
 import { BlowJob } from './blow';
 import { buildField, type FieldLayerSpec, type FieldSpec } from './field';
@@ -47,7 +47,7 @@ export function sceneToFieldSpec(scene: SimScene): FieldSpec {
     });
   }
   for (const pc of scene.pieces) {
-    items.push({ order: pc.order, seq: seq++, layer: { kind: 'pieces', pieces: [{ rings: pc.rings, stepMm: pc.stepMm, cling: clingClassOfPaper(pc.paperId) }] } });
+    items.push({ order: pc.order, seq: seq++, layer: { kind: 'pieces', pieces: [{ rings: pc.rings, stepMm: pc.stepMm, cling: pc.tape ? CLING_CLASS_TAPE : clingClassOfPaper(pc.paperId), onTop: pc.tape }] } });
   }
   items.sort((a, b) => a.order - b.order || a.seq - b.seq);
   return { wMm: scene.widthMm, hMm: scene.heightMm, layers: items.map((i) => i.layer) };
@@ -101,7 +101,7 @@ export async function runBlow(job: BlowJobIn, opts: RunOptions = {}): Promise<Si
   const a: BlowAction = job.action;
   const field = buildField(sceneToFieldSpec(job.scene));
   const deposit = depositForJob(job.deposit, job.scene);
-  const sim = new BlowJob(deposit, field, { seed: a.seed, strength: a.strength, effects: glitterSkillEffects(a.skill) });
+  const sim = new BlowJob(deposit, field, { seed: a.seed, strength: a.strength, effects: glitterSkillEffects(a.skill), dirDeg: a.dirDeg });
   await runSliced(sim, sched, { sliceMs: opts.sliceMs ?? SLICE_MS });
   sim.deposit.offCard += sim.stats.offCard;
   return outcomeOf(sim.deposit);

@@ -12,7 +12,7 @@
  * (first pass only; it replaces the old contact-shadow AO).
  */
 import { HEADER } from './common';
-import { edgeOcclusionGlsl } from '../edgeOcclusion';
+import { edgeOcclusionGlsl, edgeOcclusionTintGlsl } from '../edgeOcclusion';
 
 export const SHADOW_VS = /* glsl */ `${HEADER}
 layout(location=0) in vec2 a_unit;
@@ -50,11 +50,14 @@ uniform sampler2D u_albedo;  // piece albedo (mipmapped): colour of the light pa
 uniform vec4 u_imgMap;        // texel -> albedo uv
 uniform float u_Tw, u_dyeP, u_dyed, u_transmit, u_thick;
 uniform vec3 u_paperLin;
+uniform sampler2D u_below;    // read copy of the colour target (the receiver): the edge shadow takes a little of its colour (eoTint)
+uniform float u_tintOn;       // 1 when u_below holds the receiver copy (edge shadow on, slot 0)
 
 uniform vec3 u_clip;          // card w, h (canvas px), on: overhangs are trimmed flush with the card
 uniform float u_covPad;       // empty border (texels) around the piece rect in u_cov
 uniform float u_maxLod;       // keeps mip blocks inside the empty border
 ${edgeOcclusionGlsl()}
+${edgeOcclusionTintGlsl()}
 vec2 covUv(vec2 t) { return (t + u_covPad) / (u_texSize + 2.0 * u_covPad); }
 float covTap(vec2 t, float lod) {
   vec2 uv = covUv(t);
@@ -131,7 +134,9 @@ void main() {
     vec2 eoTau = d / u_pxPerMm;                           // the key's horizontal reach per mm of height (0 overhead)
     float eoShift = eoShiftMm(eoH, eoSoft(u_sPar[0].x), length(eoTau));
     float eoC = covAt(v_canvas + eoDir(eoTau) * (eoShift * u_pxPerMm), eoR(eoH) * u_pxPerMm);
-    ao = eoAo(eoC, eoH, u_edgeK);
+    // omnidirectional floor (owner 20 Dec): the same ring with the centre ON the pixel (symmetric on every side, also the lit one)
+    float eoC0 = covAt(v_canvas, eoR(eoH) * u_pxPerMm);
+    ao = eoAoFloor(eoAo(eoC, eoH, u_edgeK), eoC0, eoH, u_edgeK);
   }
   if (u_clip.z > 0.5) { vec2 bd = abs(v_canvas - u_clip.xy * 0.5) - u_clip.xy * 0.5; ao *= 1.0 - step(0.0, max(bd.x, bd.y)); }
   if (u_transmit > 0.5) {                                // a sheet lying on its backing filters light, it casts no own shadow there
@@ -145,7 +150,10 @@ void main() {
   // long shadows get filled in by ambient / bounce light
   vec3 rem = u_sTint[0] * (s * u_strength * mix(1.0, 0.62, 1.0 - exp(-dh2 / 14.0)));
   // the cast shadow removes direct light, the edge shadow only the ambient share (1 - sTint): nothing is counted twice
-  vec3 f = vec3(1.0) - rem * (1.0 - Tq) - (vec3(1.0) - u_sTint[0]) * ao;
+  // the receiver's colour tints the ring (saturation-limited, exactly 1 on neutral paper); only the ambient term, never the cast shadow
+  vec3 aoT = vec3(ao);
+  if (u_tintOn > 0.5 && ao > 0.0) aoT *= eoTint(texture(u_below, gl_FragCoord.xy / u_targetSize).rgb);
+  vec3 f = vec3(1.0) - rem * (1.0 - Tq) - (vec3(1.0) - u_sTint[0]) * aoT;
   f = clamp(f, 0.0, 1.0);
   if (min(f.r, min(f.g, f.b)) > 0.999) discard;
   o = vec4(pow(f, vec3(1.0 / 2.2)), 1.0);

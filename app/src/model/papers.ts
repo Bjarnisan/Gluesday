@@ -226,6 +226,26 @@ export function getPaperSurface(id: PaperTypeId): PaperSurface {
   return PAPER_SURFACES[id] ?? PAPER_SURFACES.cardstock;
 }
 
+/** Thickest sheet (mm) that lets the card below show faintly through (office 0.1, magazine 0.07, wrapping 0.06). */
+export const SEE_THROUGH_MAX_THICK_MM = 0.1;
+/** Sheets with T below this stay exactly opaque (kraft 0.06, cardstock 0.04). */
+export const SEE_THROUGH_MIN_T = 0.1;
+/** Hard cap on the fraction of the layer below that shows through (a few percent). */
+export const SEE_THROUGH_MAX = 0.04;
+
+/**
+ * The cheap see-through of thin office, magazine and wrapping paper (owner: "Let light through"):
+ * the fraction of what lies below that the framebuffer blend keeps, T^2 (light goes in and out of the
+ * sheet) capped at SEE_THROUGH_MAX. Printer 0.14 -> 1.96 %, magazine 0.15 -> 2.25 %, wrapping 0.12 ->
+ * 1.44 %. 0 for thick sheets (cardstock, kraft, construction ...) and for sheets that transmit
+ * (tissue, vellum, newspaper, parchment: the costly frost path). T is the sheet's transmittance at
+ * its actual thickness (render/Renderer sheetOptics). Pure and deterministic.
+ */
+export function thinPaperSeeThrough(paper: PaperType, T: number): number {
+  if (!(T >= SEE_THROUGH_MIN_T) || paper.thicknessMm > SEE_THROUGH_MAX_THICK_MM) return 0;
+  return Math.min(SEE_THROUGH_MAX, T * T);
+}
+
 /** Render-only susceptibility to handling marks (render/imperfections.ts), multiplied by Finish.handling. */
 export interface PaperImperf {
   /** whole-piece bow (1 = curls like photo paper) */ bow: number;

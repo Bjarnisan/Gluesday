@@ -181,6 +181,8 @@ export interface PassContext {
    * for the tape's ring (docs/EDGE_FIBRES.md section 9). Absent or 0: no ring.
    */
   edgeK?: number;
+  /** The Edge fibres strength of the project (finish.edgeFibres x the capture-variant trim), for the tape's fuzzy long edges. Absent or 0: no hairs. */
+  fibreK?: number;
   /** The card rectangle (canvas px w, h) and 1 when the table shows (a piece's ring stops at the card edge; the tape's ring too). */
   edgeClip?: [number, number, number];
 }
@@ -211,6 +213,8 @@ export interface GluePassApi {
   drawGlitterLayer?(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer): void;
   /** Compile/prime the glue programs ahead of the first frame (Renderer.warmUp awaits it). */
   warmUp?(): Promise<void>;
+  /** Compile/prime the glitter program once, off the card warm-up (glitter-startup-cost): on the first use of the glitter tool. */
+  primeGlitter?(): Promise<void>;
   dispose(): void;
 }
 

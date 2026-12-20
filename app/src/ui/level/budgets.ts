@@ -31,13 +31,13 @@ export interface BudgetTarget {
 
 export const TARGETS: readonly BudgetTarget[] = [
   // Properties, by kind of piece (Settings)
-  { surface: 'props:image', name: 'Photo piece', simple: 11, allToday: 23, unit: 'settings', note: 'Not shown: Height' },
-  { surface: 'props:text', name: 'Lettering', simple: 13, unit: 'settings', note: 'Letter chips and swatches are dynamic and not counted' },
-  { surface: 'props:shape', name: 'Paper shape', simple: 7, unit: 'settings' },
+  { surface: 'props:image', name: 'Photo piece', simple: 12, allToday: 23, unit: 'settings', note: '11 on a flat style; 12 on a depth style, where Simple also shows Height (owner answer interface-height-simple)' },
+  { surface: 'props:text', name: 'Lettering', simple: 14, unit: 'settings', note: 'Letter chips and swatches are dynamic and not counted; 13 on a flat style, 14 on a depth style (Height)' },
+  { surface: 'props:shape', name: 'Paper shape', simple: 8, unit: 'settings', note: '7 on a flat style, 8 on a depth style (Height)' },
   { surface: 'props:tape', name: 'Tape', simple: 6, unit: 'settings' },
   { surface: 'props:glue', name: 'Glue smear layer', simple: 4, unit: 'settings' },
   { surface: 'props:glitter', name: 'Glitter layer', simple: 3, unit: 'settings', note: 'Colour, Blow again, Remove glitter; All adds Flake size and Pour more' },
-  { surface: 'props:multi', name: 'Several pieces', simple: 9, unit: 'settings' },
+  { surface: 'props:multi', name: 'Several pieces', simple: 10, unit: 'settings', note: '9 on a flat style, 10 on a depth style (Height)' },
   // the other panels
   { surface: 'layers', name: 'Layers', simple: 8, unit: 'interactive', note: 'Fixed controls; Group and Ungroup count once they exist (A9)' },
   { surface: 'tabs', name: 'Tabs', simple: 5, unit: 'interactive' },

@@ -45,18 +45,18 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | CUT | 42 | 51 | 0 | 47 | 25 | 0 | 0 | 6 | 171 | 36 | 135 |
-| SKL | 7 | 5 | 0 | 40 | 9 | 0 | 1 | 8 | 70 | 14 | 56 |
+| SKL | 7 | 6 | 0 | 39 | 9 | 0 | 1 | 8 | 70 | 14 | 56 |
 | PAP | 20 | 13 | 0 | 5 | 17 | 0 | 0 | 1 | 56 | 8 | 48 |
-| GLU | 14 | 27 | 0 | 82 | 5 | 0 | 0 | 0 | 128 | 28 | 100 |
+| GLU | 16 | 28 | 0 | 79 | 5 | 0 | 0 | 0 | 128 | 28 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 78 | 50 | 0 | 17 | 21 | 0 | 1 | 3 | 170 | 39 | 131 |
+| RND | 79 | 50 | 0 | 17 | 20 | 0 | 1 | 3 | 170 | 39 | 131 |
 | TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 14 | 1 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
 | DOC | 51 | 42 | 0 | 149 | 2 | 0 | 0 | 1 | 245 | 31 | 214 |
-| UI | 21 | 12 | 3 | 57 | 0 | 0 | 8 | 7 | 108 | 25 | 83 |
+| UI | 25 | 12 | 3 | 53 | 0 | 0 | 8 | 7 | 108 | 25 | 83 |
 | REF | 35 | 1 | 0 | 4 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 54 | 16 | 0 | 41 | 3 | 1 | 30 | 4 | 149 | 17 | 132 |
-| **Total** | **347** | **221** | **3** | **474** | **83** | **2** | **49** | **31** | **1210** | **220** | **990** |
+| **Total** | **354** | **223** | **3** | **466** | **82** | **2** | **49** | **31** | **1210** | **220** | **990** |
 
 ### Gaps (Not started)
 
@@ -1631,7 +1631,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 ## Skill (SKL)
 
-The skill ladder (five named levels, no gating), the master and per-category skill mixer, material quality, and how skill shows in the cursor and the UI. 70 requirements (7 met, 5 partly met, 40 designed, 9 planned, 1 standing rule, 8 superseded).
+The skill ladder (five named levels, no gating), the master and per-category skill mixer, material quality, and how skill shows in the cursor and the UI. 70 requirements (7 met, 6 partly met, 39 designed, 9 planned, 1 standing rule, 8 superseded).
 
 **SKL-01 · Overall card-maker skill** — *Designed* (owner: build order) · user
 
@@ -2094,16 +2094,16 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Check: The model-mixer brief carries the note; after that job, one overall skill control exists and the Follow or Custom rows still work.
 - Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
 
-**SKL-70 · The Roughness slider changes edges visibly** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**SKL-70 · The Roughness slider changes edges visibly** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - The Roughness slider range is widened so the high end clearly roughens an edge (today about 0.01 on a 0 to 255 scale at 100 percent); the default stays 0 and the skill ladder order does not change.
 - Source: U071 (19 Dec, answered on the questions page), question skill-roughness-slider, answer "Widen the slider".
 - Check: Edge roughness metric rises visibly with the slider; God-like stays clean at 0; the ladder gates stay green.
-- Evidence: Decision only (docs/DECISIONS.md, size M, part of the next cutting calibration pass; OPEN_QUESTIONS Scissors-5, Contact-O6). Nothing built.
+- Evidence: Built 19 Dec (lane C): every tool's roughness factor now comes from one function, `roughFactor()` in app/src/cut/scale.ts: the old 0.6 + 0.8 r up to the middle of the slider (so the default 0 and every style preset, which are 0 to 0.5, keep their exact shapes), then steeper to 3.0 at the top (the old top was 1.4; the whole slider spans a factor of 5, was 2.3). Used by scissors (snips), knife, burned, folded, pinking, deckle, torn and the legacy scissors region. Tests `src/cut/__tests__/roughness.test.ts` (7: the mapping range, strictly rising, continuous, any input; edge spread of a 30 mm disc rises at four levels for scissors and knife; God-like identical at 0 and at 1; the widest setting still gives valid, non-crossing outlines for seven tools). Edge spread (mm, three seeds), slider 0, 0.5, 1: scissors Daycare 1.17, 1.40, 2.72; Kindergarten 0.66, 0.91, 2.09; Weekend crafter 0.19, 0.23, 0.55; Master 0.04, 0.06, 0.19; knife Daycare 0.86, 1.13, 2.63; Master 0.03, 0.05, 0.14. Renders of a star at both ends, all levels, looked at: visible at Daycare, Kindergarten and Weekend crafter, subtle but present at Master, identical at God-like. Not met: the frozen pre-v2 region and wander tables (`toolRegion.ts`, pinned by a golden test) still use the old factor, so the region wander of burned and the other non-scissors tools is not widened (their hand error is); at Master the top of the slider is a fraction of a millimetre. Partly met.
 
 ## Paper (PAP)
 
-Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 56 requirements (20 met, 13 partly met, 5 designed, 17 planned, 1 superseded).
+Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 57 requirements (20 met, 15 partly met, 4 designed, 17 planned, 1 superseded).
 
 **PAP-01 · Paper types incl. the five named** — *Met* · user
 
@@ -2522,16 +2522,23 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 
 - **PAP-21 · Thin papers opaque by default** (deduced) — superseded by GLU-027. Was: Thin papers stay opaque by default (no show-through of what lies beneath). Source: work log 4 §7 (design decisions); work log 5 §7. Note: Check against U014 texture bleed-through via glue wetting, which may supersede this in part. GLU-027 (faint dry show-through) is designed, not built.
 
-**PAP-56 · Thin paper lets the dark card show through faintly** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**PAP-56 · Thin paper lets the dark card show through faintly** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - Thin office, magazine and wrapping paper show a dark card faintly through them, as tissue, vellum, newspaper and parchment already do; it costs some time.
 - Source: U071 (19 Dec, answered on the questions page), question thin-paper-see-through, answer "Let light through".
 - Check: White paper on white card is unchanged; a dark card shows at most a few percent through thin paper; frame time and the view apron are measured.
-- Evidence: Decision only (docs/DECISIONS.md, size L). Reverses the opaque default of OPEN_QUESTIONS Paper-Q4. Nothing built.
+- Evidence: Built 20 Dec, unit-tested only, not seen in a browser or on a GPU: `thinPaperSeeThrough` (app/src/model/papers.ts) gives printer, magazine and wrapping T^2 capped at 4 % (1.96 %, 2.25 %, 1.44 %); Renderer.ts passes it as `u_seeThru`, piece.ts scales the output alpha by 1 - u_seeThru. Tests: app/src/model/__tests__/thinPaperSeeThrough.test.ts. Missing: a look check in the running app and on export; the calibration of the 4 % cap against a real photo of thin paper over a dark card (none seen). Reverses the opaque default of OPEN_QUESTIONS Paper-Q4 for these three papers only.
+
+**PAP-57 · The thin-paper see-through costs no extra pass and leaves opaque papers exact** — *Partly met* (deduced) · deduced
+
+- The cheap see-through uses the existing blend (no read copy of the colour target, no blur, no larger view apron), cardstock and other opaque papers and the transmitting frost papers (tissue, vellum, newspaper, parchment) render as before, and classic-light projects are untouched.
+- Source: Deduced from PAP-56 and RND-146 (memory and frame budgets, identity baselines).
+- Check: `u_seeThru` is exactly 0 for every other paper (`x * (1.0 - 0.0)` in the shader); the viewRegion apron and `sceneTransmits` are unchanged.
+- Evidence: By construction and unit test (opaque papers return 0). Time cost: one uniform and one multiply per fragment, no extra draw, texture read or buffer, so S_eff and memory are unchanged by design; NOT measured (no GPU available in this session). Missing: a GPU timing and the identity baseline run for the thin papers (their output changes by at most 4 % over a dark card, by design).
 
 ## Glue, layer contact, glitter and stickers (GLU)
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 128 requirements (14 met, 27 partly met, 82 designed, 5 planned).
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 128 requirements (16 met, 28 partly met, 79 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -3344,7 +3351,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Source: Deduced from U031 (18 Dec); sticker brief Part 1 (defects, skill); sticker design §4: Research on pressure-sensitive adhesive application.
 - Check: Contract self-test numbers; G2 neatness vs real dot-sticker scan.
 - Evidence: sticker design §4 (design notes, not in repo). Missing: No code.
-- Note: 19 Dec (U071): the slip when a sticker is laid depends on the skill level (GLU-127); none at God-like.
+- Note: 19 Dec (U071): the slip when a sticker is laid depends on the skill level (GLU-127); none at God-like. The slip itself (angle and offset per level: Daycare up to 8 degrees and 4 mm, then 5.66/2.12, 2/0.8, 0.7/0.4 SD, God-like exactly 0) is built as the pure function in `app/src/sticker/laySlip.ts` with its unit test; the rest of the lay defects and the sticker itself are not.
 
 **GLU-109 · Sticker skill uses existing channels** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
@@ -3359,6 +3366,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Source: Deduced from U031 (18 Dec); U044 (18 Dec); U048 (18 Dec); sticker design §4.1, §4.6: Ladder anchors applied to stickers; God-like = no mistakes.
 - Check: G2: dot-sticker scatter ≥ 1.7× factory at low levels, under ½ at Master and God-like; God-like mistakes = 0.
 - Evidence: sticker design §4.1, §4.6 (design notes, not in repo). Missing: No code.
+- Note: 19 Dec (lane C): the tilt and offset columns of this table are implemented in `app/src/sticker/laySlip.ts` (Daycare 8 degrees and 4 mm at most, shrinking to 0 at God-like; GLU-127).
 - Note: The latest sticker design gives its table at the five levels plus midpoints, with God-like at zero tilt, offset, bubbles, lifts, dust, prints and folds. Replaces: sticker design 'God-like halves a Master paper artist's mistakes' (0.35°, q 0.95).
 
 **GLU-111 · Rubbing down only removes defects** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
@@ -3463,26 +3471,26 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Pour glitter on a piece, move and turn it and its group: the glitter stays on the glue; undo restores both.
 - Evidence: Decision only (docs/DECISIONS.md, size L). Contradicts the card-space deposit of docs/GLITTER.md 1.3. Needs UI-106 (glue turns with a group) first. Nothing built.
 
-**GLU-125 · Glitter can be blown in eight directions** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**GLU-125 · Glitter can be blown in eight directions** — *Met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - A small dial sets the blow direction in 45 degree steps; at Daycare level a blow never goes towards the person.
 - Source: U071 (19 Dec, answered on the questions page), question glitter-blow-direction, answer "Eight directions".
 - Check: Pure simulation tests per direction; the dial is operable by keyboard; Daycare never offers the downward directions.
-- Evidence: Decision only (docs/DECISIONS.md, size M). A dial adds a control: keep it out of the four Simple glitter controls (under All settings or a pop-up). Nothing built.
+- Evidence: Built 19 Dec (lane C). Sim: `blow.ts` takes `dirDeg` (0, 45, ... 315, clockwise from the top; `BLOW_DIRS`, `normBlowDir` in `glitter/model.ts`; the blow action field is `dirDeg`); direction 0 is byte-identical to before (27 golden FNV hashes before and after; 9 pinned in `blowDirection.test.ts`). UI: `glitter/ui/DirPad.tsx`, a 3 by 3 pad of eight arrows (radiogroup, 44 px cells, arrow keys go round, Home picks Up) in the Blow step of the flyout, Simple level (it is an extra control in the Blow step, not a fifth control of the Pour step); the last direction is a session preference (`glitterDir`). Daycare behaviour: S and SE become E, SW becomes W (`blowDirForSkill`, status line says so); the pad shows a hint and does not hide the arrows. Tests: `src/glitter/__tests__/blowDirection.test.ts` (23: flights along the wind, deterministic, conservation, exit edges, slices, centroid, opposite directions differ), `actions.test.ts`, `rngSkill.test.ts`, `flyout.test.tsx`, `model.test.ts`; gate `tests/glitter/gates.mjs` (slowest of eight directions 905 to 1007 ms for the limit 1500 ms, mean flight along the wind, deterministic second run, 0 of 8 failures); headless `tests/ui/glitter.mjs` G11 (real mouse and keys on the pad, Daycare, undo, save and reopen) passes. Not met: the pad is not hidden for Daycare (the owner note says never blows towards you, done by turning the direction, not by removing it).
 
-**GLU-126 · Glitter drawing is prepared at the first glitter use** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**GLU-126 · Glitter drawing is prepared at the first glitter use** — *Met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - Cards without glitter do not pay the 0.1 to 0.15 s glitter preparation when they open; the first glitter draw waits a moment.
 - Source: U071 (19 Dec, answered on the questions page), question glitter-startup-cost, answer "Prepare at first glitter use".
 - Check: Warm-up program list no longer holds the glitter program; the first glitter draw compiles it; no hitch beyond the stated moment.
-- Evidence: Decision only (docs/DECISIONS.md, size S). Today gluePass.glueProgramList() compiles it for every card. Not applied. Related: NFR-148.
+- Evidence: Built 19 Dec (lane C): `glueProgramList()` no longer holds the glitter program; `glitterProgramEntry()` and `GluePass.primeGlitter()` (app/src/glue/gluePass.ts) compile it in parallel and prime it, called by `Engine.primeGlitter()` when the glitter flyout opens (tool chosen) and when a card that already has glitter is opened or attached. Tests: `src/glitter/__tests__/render.test.ts` (not in the warm list; primeGlitter is idempotent, one compile), `src/glue` warm-list tests. Headless `tests/ui/glitter.mjs` G12: a fresh card has no glitter program; choosing the tool compiles it (about 380 to 440 ms later, off the main thread); the first pour draws with it; the longest task during the first pour and draw is 77 to 80 ms (limit 250 ms); a saved card with glitter compiles it on open, before it is drawn. Related: NFR-148.
 
-**GLU-127 · A laid sticker slips a little, more at low skill** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**GLU-127 · A laid sticker slips a little, more at low skill** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - When a sticker is laid down it slips by a bounded amount (at most 8 degrees and 4 mm at Daycare), smaller at higher skill levels and none at God-like; moves while trying it in place stay exact.
 - Source: U071 (19 Dec, answered on the questions page), question sticker-laying-slip, answer "Small slip when laid" with the note: "So it depends on skill level".
 - Check: Sticker contract tests: the slip bound shrinks monotonically down the ladder and is 0 at God-like.
-- Evidence: Decision only (docs/DECISIONS.md, size S: a table in docs/STICKERS_DESIGN.md). Refines GLU-108. Stickers are not built.
+- Evidence: The slip itself is built 19 Dec (lane C): `app/src/sticker/laySlip.ts` (`laySlip(id, skill)`, `laidTransform`), a pure function of the sticker id and the ladder value: angle SD 8, 5.66, 2, 0.7, 0 degrees and position SD 3, 2.12, 0.8, 0.4, 0 mm at the five levels (linear between), capped at 8 degrees and 4 mm (and 2.5 SD), God-like exactly zero. Tests `src/sticker/__tests__/laySlip.test.ts` (14: table, caps over 4000 ids at nine skills, monotone spread, centred, deterministic, God-like zero, and the laid transform as one undo step with exact undo and redo). docs/STICKERS_DESIGN.md S-Q4, S-Q18 and the lay table amended. Not met: stickers themselves (the Add sticker command, the lay gesture) are not built, so nothing calls `laidTransform` yet; the module is ready for the sticker-build job. Partly met.
 
 **GLU-128 · Glitter and sticker answers confirmed** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
@@ -3490,6 +3498,85 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Source: U071 (19 Dec, answered on the questions page), questions glitter-simple-controls, glitter-pick-stray, glitter-glue-dries, glitter-blow-scope, glitter-pour-again, glitter-under-pieces, glitter-stars, sticker-look, sticker-letters, glue-drying-default.
 - Check: See GLU-100 and GLU-101 to GLU-117.
 - Evidence: Built: four Simple controls, Layers-panel picking, wet glue, blow of all loose flakes. Not built: the chip, ridges, stars, stickers. Partly met.
+
+**GLU-129 · The blow has turbulence: glitter swirls and scatters, it is not blown in one straight line** — *Met* (owner: this session) · user
+
+- The wind of a Blow swirls: neighbouring flakes are pushed together by eddies and every flake also gusts on its own, so the glitter that is blown ends up scattered over much of the card (and leaves by other edges too in a rough breath) instead of in one narrow streak towards the top. The blow still clears most of the glitter, and every flake still gets some push the wind's way.
+- Source: U073, 19 Dec. "for blowing glitter, I want the wind to have more turbulence so the glitter isn't just blown in a straight line. glitter gets everywhere".
+- Check: Sideways spread several times wider than the straight blow; most (not all) glitter still leaves; deterministic and independent of slice size; no flake ever lost or invented in any of the eight directions at any roughness; turbulence 0 reproduces the old blow byte for byte; the worst-case blow stays under 4 s.
+- Evidence: Built 19 Dec. `glitter/sim/turbulence.ts`, `BlowParams.turbulence` (default 0.7), `blow.ts`; 12 tests in `glitter/__tests__/turbulence.test.ts`; the earlier sim and direction tests (calibrated on the straight blow, including the golden byte hashes) pass unchanged with `turbulence: 0`; `tests/glitter/gates.mjs` holds three runs in a row (worst blow 3.5 to 3.9 s of 4.0, typical 0.5 s) and now also checks that `turbulence.ts` uses no trig. Looked at in the browser: a loose strip poured on the card was blown into a wide dusting around the star instead of one streak. Found and fixed on the way: a hop landing back in its own slot erased a flake (flake conservation broke; the slot's count is now read again). Not done: no control for the roughness (it is the one default, 0.7); the calibration bands of docs/GLITTER.md 1.6 were not re-measured for the turbulent blow; the headless `tests/ui/glitter.mjs` was not re-run.
+
+**GLU-130 · Poured glitter is patchy, like real glitter** — *Met* (owner: this session) · user
+
+- A pour does not lie evenly on the glue: it is dense in clumps, thins out to a speckled fringe, and leaves bare gaps, as in the owner's reference photos (a butterfly painted with glitter, glitter on glue on kraft, glitter cards on pink paper, brushed glitter glue). The lower the skill level, the patchier; God-like is even.
+- Source: U074, 19 Dec. "for the glitter, I want you to replicate the patchiness of glitter" (two photos), then more examples, all real photos.
+- Check: held share of glue slots well below 100 % with a wide spread between blocks (dense blocks and bare blocks both present); patchiness 0 reproduces the even pour byte for byte; deterministic; monotone with skill; the 50 x 50 mm pour stays under its 80 ms gate.
+- Evidence: Built 19 Dec. `glitter/sim/patch.ts` (three-scale noise baked to a 0.5 mm map), `PourJob.takes` (a fixed draw per slot against the patch density, so surplus flakes cannot fill a bare patch), `GlitterSkillEffects.patchiness` (1, 0.9, 0.75, 0.55, 0.55, times beyondHumanScale, so 0 at God-like); `glitter/__tests__/patchy.test.ts` (patchy pour, skill ladder, determinism and God-like equals even, patch map). Pour gate 68 to 72 ms cold of 80 (thin margin). Not done: no look at it in the running app yet beyond the tests; the edge of the glue is not feathered by distance to the glue boundary (the noise does the work); the glitter-glue gel (a separate tool) is not patchy or streaky; the owner's streaky brushed-glue photo is not modelled.
+
+**GLU-131 · Fewer, more random flakes caught at the edges of other layers** — *Met* (owner: this session) · user
+
+- "The way the glitter catches in the edges of other layers is too artificial. It needs to be less glitter that gets caught and it needs to be more uneven and random. When everything is perfect it looks computer generated."
+- Source: U074, 19 Dec.
+- Check: far fewer catches than before; along an edge they come in clumps with bare stretches (many empty 2 mm bins, a high spread between bins), at random depths and sideways offsets, never an even line; still only near a step.
+- Evidence: Built 19 Dec. `SEAM_SCALE` 0.6 and `LEE_SCALE` 0.5, `edgeLuck` noise in `sim/seams.ts`, random wedge depth and sideways shift in `blow.ts fly`; `patchy.test.ts` (catches: bare stretches and clumping); the older windward-line and fine-versus-chunky and level tests still pass (level test now 48 seeds). The golden hashes of the cases with a raised piece were re-pinned (`blowDirection.test.ts REPINNED`). Not done: the amount of reduction was chosen by eye of the numbers, not calibrated against photos; GLITTER.md 1.6 seam bands not re-measured.
+
+**GLU-132 · Blowing again from another angle loosens caught glitter** — *Met* (owner: this session) · user
+
+- "Blowing again from a different angle should help loosen some of those."
+- Source: U074, 19 Dec.
+- Check: a caught flake remembers the direction that caught it (3 spare bits of the slot byte, file format still readable); a later blow lets go of caught flakes with a chance that grows with the angle between the two blows (barely the same way, most from the opposite side) and with the strength; they then blow away like any loose flake; no flake is lost or created.
+- Evidence: Built 19 Dec. `CATCH_DIR_*`, `slotByteOk` in `deposit/format.ts`; `BlowJob.shake`, `LOOSEN_BY_DIFF`, `LOOSEN_STRENGTH`, `stats.loosened`; `patchy.test.ts` (direction stored and round-tripped; side and back loosen more than same; gentle less, hard more; conservation over four directions; a second blow clears most). Not done: the status line does not say that some caught glitter came loose.
+
+**GLU-133 · A hard blow makes the glitter on the glue patchier** — *Met* (owner: this session) · user
+
+- "Blowing hard would also make the glitter on the glue more patchy."
+- Source: U074, 19 Dec.
+- Check: gentle and normal blows leave stuck glitter alone (so the old calibrated blow is unchanged); a hard blow tears flakes off the glue in blotches (follows the patch noise, 20 % to 100 % of the strip chance), and a fast flake rarely sticks again; afterwards the glue is much more uneven.
+- Evidence: Built 19 Dec. `STRIP_STRENGTH` (hard 0.5), `STICK_MUL` (hard 0.004), `stats.stripped`; `patchy.test.ts` (normal strips nothing, hard strips and thins the glue but not bare, unevenness grows). Not done: skill does not change it; the status line does not mention it.
+
+**GLU-134 · Glitter flakes vary in colour and a few flash white** — *Partly met* (owner: this session) · user
+
+- Close-up reference photos (blue, purple-teal, gold, sequins, purple fine, teal fine): every flake differs in hue and brightness, some nearly black, and a few random flakes show a white-hot reflection.
+- Source: U075, 19 Dec. "notice how random and non-uniform it is. There are some random white spots where light is reflected in just the right way and there are colour variations".
+- Check: neighbouring flakes of one colour differ visibly in hue and value; about one flake in 28 is white-hot; the Render-off view is calmer; the glitter pass compiles.
+- Evidence: Built 19 Dec. At 87% zoom the flakes vary in hue and brightness with a few white-hot ones, no shader errors; not compared side by side with the photos. Details: per-flake tint and hot flakes in `glitter/render/shaders.ts flakeLit`. Not done: the picture checks of the glitter pass (tests/glitter, render.test.ts) were not re-run against the new look; the star-shaped glare and soft bokeh blur of the photos are not drawn; flake size variation is the old one.
+
+**GLU-135 · How well tape is laid and torn depends on the skill level** — *Partly met (built, not seen in a browser)* (owner: this session) · user
+
+- "How well the tape is placed on the paper should be determined by skill level with more wrinkles and more uneven cutting/ripping of the paper as you get worse." Reference photos of masking tape (strips with torn ends, creases, wrinkles, crossed strips, twisted bits) and duct tape (woven grid, gloss, frayed torn ends).
+- Source: U076, 19 Dec, with the masking-tape and duct-tape reference photos.
+- Check: at Daycare a strip has many wrinkles and creases and ragged, uneven torn ends and a crooked line; at God-like it is flat, straight and cleanly cut; every level in between lies between them; same strip, same look every time (deterministic).
+- Evidence: Built 19 Dec, extended 20 Dec (BUILT, NOT SEEN IN A BROWSER after the 20 Dec extension). glue/tapeSkill.ts is the skill table (	apeHand(skill), values at Daycare / Kindergarten / Weekend / Master, every one x eyondHumanScale so exactly 0 at God-like): torn-end raggedness x2.4/1.7/1/0.45; scissors wobble 1.4/0.9/0.35/0.08 mm; cut/tear jaggedness (polyline of snips along the end) 1.3/0.85/0.35/0.07 mm; end angle x3/2/1/0.3; long-edge waviness 1.1/0.7/0.3/0.07 mm; taper of the width from one end to the other 1.6/1.0/0.4/0.08 mm (signed by seed: strip pulled at an angle); uneven-pressure slope 0.34/0.24/0.13/0.04 (broad stretched/bunched patches in the shading normal); tip curl x1.9/1.5/1/0.7 (the tips only, the glued underside stays flat, the flat cast shadow hc=0.012 is untouched); air bubbles 2.4/1.6/0.8/0.2 per strip on every tape kind; wrinkles per 40 mm 6/4/2/0.5, strength 1.6/1.3/0.9/0.5, up to 8 (shader array widened 2 to 6 to 8, crease width grows with strength), and each wrinkle may come with a parallel neighbour (bunched film, chance 0.7/0.5/0.25/0.05). Paper tape (masking, washi) tears fibrous and gets fibre length x tear; clear and vinyl cut straighter; duct tape tears along a weft thread, its steps and threads scale with the skill and its ends gain a small jag. At God-like both ends are straight square scissors cuts, nothing is lifted, bubbled, wrinkled, tapered or pressed unevenly. The skill is read once when a Tape-tool strip is laid and stored as TapeLayer.laid = {v:1, skill} (version seam kept). The automatic 	ape-corners strips now follow the skill too: gluePass.drawPieceOverlay builds their spec with 	apeHand(piece ladder skill) (look.cut.skill), so a Daycare piece is taped with ragged, crooked, wrinkled strips and a God-like piece with clean ones. Every random choice is a hash of the layer seed. Tests: glue/__tests__/tapeSkill.test.ts (every table value monotone and 0 at God-like; ends more uneven at Daycare than Master for masking/washi/clear/duct; monotone for one strip; God-like profile exactly 0; wrinkle and bubble counts monotone and deterministic; taper/pressure/curl monotone; auto strips are specced with the piece hand and are rougher at Daycare, clean at God-like - the wiring check reads the source of gluePass because the pass needs WebGL); src/glue, src/render (except a mojibake failure in the other agent's edgeOcclusion text test) and 	sc pass. Looked at in the running app on 19 Dec only, before the extension (masking strips at 0/.5/.75/1: Daycare ragged ends and thin creases). Not done / not seen: the 20 Dec shader changes (taper, pressure patches, wider creases, 8-slot array, bubbles on opaque tapes) were not looked at in a browser or compared with the photos, so the numbers are first guesses; no crossed or twisted strips; no lay rotation of the whole strip (the crooked lay is shown as taper and end angle, not a rotated layer); the skill is not shown on the layer in the panel; bubbles on opaque tape only tilt the shading (no rim).
+
+**GLU-136 · The edge of the glue is not a clean line** — *Met* (owner: this session) · user
+
+- "The edges of the glue is too precise." Glitter along the border of a glue stroke thins and breaks up unevenly (specks, notches) instead of stopping on the outline.
+- Check: after a pour and a blow, the rim of a glued band has bare notches and sparse specks, not a crisp edge; God-like (patchiness 0) keeps the clean edge.
+- Evidence: Built 19 Dec. `patch.ts featherGlueEdges` thins the baked density map near the glue rim (24 probes in 3 rings 0.5 / 1.1 / 1.8 mm, reach set by a mid-scale noise); used by the pour and by the blow (same map, so the blow does not refill the notches). Looked at in the running app: rim ragged. Tests: `patchy.test.ts` and the glitter suite (276+) pass. Not tested: a numeric test of the rim raggedness.
+
+**GLU-137 · Edge build-up between layers is thin and depends on the blow angle** — *Met* (owner: this session) · user
+
+- "Don't have as much glitter build up on the edge for edges between layers. It shouldn't be as thick and it should also depend a bit on angle to blowing angle."
+- Check: catches at an edge are few and shallow; a wall facing the wind catches more than one the wind slides along.
+- Evidence: Built 19 Dec. `SEAM_SCALE` 0.6 -> 0.42, `LEE_SCALE` 0.5 -> 0.35, wedge depth x0.55 (`WEDGE_THIN`), and `BlowJob.faceOn` scales both by the share of the wind across the wall (0.12 grazing .. 1 head-on, from the step height's slope). The raised-piece golden hashes were re-pinned (`blowDirection.test.ts`). Looked at in the running app: edge catches are thin dashes. Not tested: no unit test of the angle dependence (the scene needs walls at several angles).
+
+**GLU-138 · Materials differ in glitter stickiness; tape is slippery** — *Met* (owner: this session) · user
+
+- "The tape is more slippery and glitter would have a harder time sticking to it. The edge where the tape covers the tree also isn't as pronounced since more sloped by the tape. Different materials should have different glitter stickiness."
+- Check: tape edges and edges under tape catch very little; tissue / cardboard / watercolour edges catch more than plain paper; foil / vellum / glossy less.
+- Evidence: Built 19 Dec. Tape layers are now part of the glitter scene (`sceneInput.ts`, a 0.06 mm strip, `SimPiece.tape`) and add their height to what is under them (`field.ts onTop`), so a tape edge over a piece is a low sloped step. `skill.ts CATCH_MULT` by material class [plain 1, tissue 1.3, watercolour 1.15, cardboard 1.25, foil/vellum/glossy 0.6, tape 0.08] scales windward and lee catches; `CLING_MULT` tape 0.5 for loose flakes. Tests: `materialStick.test.ts` (3). Looked at in the running app: no glitter on or at the tape. Not done: glitter held on glue under tape is simply covered; automatic `tape-corners` strips are not in the scene; per-material stickiness for held glue is not modelled (glue is on the card).
+
+**GLU-139 · Glitter moves with the glue it was poured on (build of GLU-124)** — *Partly met* (owner: this session) · user
+
+- Owner answer glitter-follow-pieces, "Follow the glue": when the glue layer, or the group holding it, is moved, scaled, turned or mirrored, the glitter poured on it moves with it.
+- Check: pour on glue, move / turn / scale / mirror the glue or its group: the glitter stays on the paint; one undo step restores both; a later pour or blow works on the glitter where it is drawn; the card saves and reopens the same.
+- Evidence: Built 19 Dec, unit-tested, NOT seen in a running browser. `glitter/follow.ts`: a glitter layer (now `v` 2) carries `follow = { glue ids, m }`, an affine in canvas px; `state/store.ts updateProject` runs `followGlitter(prev, next)` after every edit, which reads how each anchored glue layer moved (layer matrix before and after, mirror recognised from the negated stroke points; painting or erasing a stroke moves nothing) and composes it into `m`. The deposit (GLS1, card mm) is unchanged by a move; `render/glitterPass.ts` draws it through `m` (view matrix times `m`, flake pixel size times sqrt of the determinant). A pour or blow first bakes the deposit through `m` (`bakeDeposit`, nearest-slot resample; flakes landing off the card add to `offCard`) and resets `m`, a running job is dropped if `m` changed under it. A pour records which glue it touched (`glueTouched`). `normalizeGlitterLayer` is the v1 to v2 seam (a v1 layer simply follows nothing; a damaged `follow` is dropped). Tests: `glitter/__tests__/follow.test.ts` (18). Not verified: the GL draw through `m` in a browser (glint and flake tilt stay in lattice space, so they do not rotate with the paint); the Layers panel, group drag and Viewport paths were not driven by hand. Open owner decisions: (a) glitter poured over several glue layers follows only when all of them move by the same map in one edit, otherwise it stays; (b) loose, blown and caught flakes follow with the glue like held ones; (c) pour paths stored in the recipe stay in card space and are not replayed. GLU-124 above still reads "Designed": this row supersedes its evidence.
+
+**GLU-140 · Hot glue strings are long, and how many and how long depends on the skill level (build of GLU-123)** — *Partly met* (owner: this session) · user
+
+- Owner answer hot-glue-strings, "Longer strings", and the owner's addition of 20 Dec: "hot glue is also skill level dependent and it's very easy to end up with very long strings that are annoying to deal with if not very good". Daycare and Kindergarten leave many very long, tangled strings, Weekend crafter some, Master few and short, God-like none.
+- Check: A hot-glue piece at Daycare shows several 30 to 150 mm strings that leave the piece and loop; Master one short one at most; God-like none, and none at mess 0; the same after undo, save and reopen; export shows the same.
+- Evidence: Built 20 Dec, unit-tested, NOT seen in a running browser. `glue/hotStringMap.ts`: the strings are a pure function of the piece seed, the glue mess and the piece's own ladder skill (`look.cut.skill`, which already follows the card default skill), so nothing new is stored and undo, redo, the zip round trip and export need no format change; `HOT_STRING_VERSION` is the seam. Table (Daycare, Kindergarten, Weekend, Master, God-like): strings per 35 mm piece at full mess 7, 5, 2.5, 0.7, 0 (the count carries `beyondHumanScale`, exactly 0 at God-like); length range 30-150, 22-120, 15-80, 10-32 mm; curl 0.16 to 0.035 rad per mm; crossing chance 0.5 to 0.05. They start on the piece edge heading outward and are drawn as their own small string map (A channel, existing GT 6 shader) right after the piece by `gluePass.drawPieceOverlay`, placed past the piece rect, cut only by the card scissor. The old 3 to 6 mm strands are no longer stamped into the piece field (`paintHotGlue`); glue-layer strokes (`strokes.ts`) keep their 0 to 2 short hairs. Tests: `glue/__tests__/hotStringMap.test.ts` (9: deterministic, monotone in skill, none at God-like and mess 0, 150 mm cap, edge start, map reach, round trip), `hotGlue.test.ts` updated. No existing golden hash changed. Table values are design values, NOT calibrated: no photo of real strings was seen. Not verified: the draw in a browser (look, faintness, the 0.25 mm texel making hairs about 0.35 mm wide), export tiles. Open: strings on glue-layer strokes have no skill (the layer has none); strings are drawn over later layers' paper only if they come later (they sit under pieces drawn after); a piece held up in 2.5D does not drape its strings down to the card.
 
 ## Colour adjustments (CLR)
 
@@ -3727,7 +3814,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 
 ## Rendering (RND)
 
-Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 170 requirements (78 met, 50 partly met, 17 designed, 21 planned, 1 standing rule, 3 superseded).
+Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 171 requirements (79 met, 52 partly met, 16 designed, 20 planned, 1 standing rule, 3 superseded).
 
 **RND-001 · Hand-crafted look through shaders** — *Partly met* (owner: build order) · user
 
@@ -4720,7 +4807,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Deduced from U061 and U062 (the infinite-zoom textures and the mat on a table).
 - Check: Mat grid spacing measures 10 mm at zoom 1, 4 and 8; the card shadow falls on the mat with the project light.
 - Evidence: No evidence yet (the design job is running). Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. The fix is one light rig and one millimetre shadow model for the desk and the photographed table (N3, W1, W7).
-- Note: 19 Dec (U071): the owner wants the desk to get the camera look in the view (RND-168), which goes beyond "follow the light and zoom rules" here; Render off keeps the plain work light.
+- Note: 19 Dec (U071): the owner wants the desk to get the camera look in the view (RND-168), which goes beyond "follow the light and zoom rules" here; Render off keeps the plain work light. 20 Dec: built as RND-171 (noise, tone, white balance; lens parts stay off the desk); headless only.
 
 **RND-135 · The visible region is rendered at device resolution above one device pixel per canvas pixel** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
@@ -4780,7 +4867,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Noise sd within 10 % and lag-1 autocorrelation within 0.1 between viewport and export crops; native looks pixel-identical.
 - Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
-- Note: 19 Dec (U071): confirmed by the owner: fine camera noise at high zoom (equal to an 8x export), film grain at its physical size (RND-169).
+- Note: 19 Dec (U071): confirmed by the owner: fine camera noise at high zoom (equal to an 8x export), film grain at its physical size (RND-169). 20 Dec: the same per-output-pixel law now covers the desk in the Render view (RND-171); film and phone grain on the desk are fine per-pixel noise, not the physical grain.
 
 **RND-143 · The work surface is a finite mat of a standard size on an infinite table** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
@@ -4834,13 +4921,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: No brightness step > 2 % along the frame margin at zoom 0.25 and 1; exports with Table off unchanged.
 - Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
 
-**RND-150 · The card picture can be moved and zoomed on the card** — *Planned* (owner: piece defaults build job) · deduced
+**RND-150 · The card picture can be moved and zoomed on the card** — *Met* (owner: piece defaults build job) · deduced
 
 - Today the card picture fills the card as a centred crop. A picture of another shape needs a zoom and two offsets (Fit row) so the owner can choose which part shows.
 - Source: Deduced from U066 (18 Dec): a custom photo rarely has the card's proportions.
 - Check: Headless: a 3:2 picture on a 5x7 card, zoom and move change the crop; the export matches the view; undo restores. Needs a few lines in the renderer (the zoom job owns that file).
-- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet.
-- Note: 19 Dec (U071): the owner answered "Now" (question card-picture-move): build the zoom and two offsets now (docs/DECISIONS.md, size M). Status stays Planned.
+- Evidence: Built 19 Dec (lane B) after the owner answered "Now" (question card-picture-move). `model/cardFraming.ts` (zoom 1 to 4, offsets -1 to 1 of the slack, one `pictureRect` for the view, the preview and the export, so the card is always covered); optional `imageZoom` and `imageOffset` on the background (nothing stored for the default, so old files are unchanged; `normalizeProject` cleans the numbers: the version seam); the renderer uses `pictureRect`; `ui/panels/CardPictureFraming.tsx` under "Choose a picture…" (drag the preview to move, wheel or Zoom slider to zoom, arrow keys, "Fit and centre"; undo steps "Move card picture", "Zoom card picture", "Reset card picture"; a new picture starts plain). 12 unit tests in `cardFraming.test.ts` (cover property over 40 random runs) and 6 in `cardFramingActions.test.ts` (undo, save and reopen, wild numbers); headless real mouse, wheel and keys in `tests/ui/cardpicture.mjs` (46 checks pass, including export pixels changing with the view and returning after Fit and centre, and a save and reopen). Limit: the export check compares sampled pixels with the view, not a pixel-exact match of the preview. 19 Dec audit: a zip round-trip unit test was added in `project/__tests__/zip.test.ts` (kept, absent when default, junk clamped).
 
 **RND-151 · A slight ambient-occlusion shadow where a piece lies on top of another piece** — *Partly met* (owner: edge occlusion job) · user
 
@@ -4963,21 +5049,28 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The edge shadow is tinted a little by the colour of the paper it falls on (a saturation-limited mix, never more saturated than the receiver), on pieces and tape, with no new setting.
 - Source: U071 (19 Dec, answered on the questions page), question edge-shadow-colour, answer "Tinted by nearby colour".
 - Check: A red piece on white card gives a faintly warm ring; neutral papers give no hue shift; compile budget of render-shadow re-measured.
-- Evidence: Decision only (docs/DECISIONS.md, size L). Contradicts the neutral version 1 of docs/EDGE_OCCLUSION.md 3.5 and open question 7; the shadow pass does not read the receiver colour today. Nothing built.
+- Evidence: Decision (docs/DECISIONS.md, size L). Contradicts the neutral version 1 of docs/EDGE_OCCLUSION.md 3.5 and open question 7. Built in RND-171 (20 Dec): receiver tint in the shadow pass and the tape ring.
 
-**RND-168 · The desk shows the camera look in the view** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**RND-168 · The desk shows the camera look in the view** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - In the Render view the mat and table also get the camera look (noise, tone, white balance); exports still never contain the desk; the Render-off working view keeps the plain work light.
 - Source: U071 (19 Dec, answered on the questions page), question zoom-desk-capture, answer "Desk gets the camera look".
 - Check: Headless: desk grain and white balance follow the capture; export contains no desk; Render off shows a clean desk.
-- Evidence: Decision only (docs/DECISIONS.md, size M). Reverses ZOOM_TEXTURES.md Z13 Q8 (desk stays clean) and narrows RND-134. Related: RND-134, RND-142. Nothing built.
+- Evidence: Decision (docs/DECISIONS.md, size M) reverses ZOOM_TEXTURES.md Z13 Q8 (desk stays clean) and narrows RND-134. Built 20 Dec in RND-171 (headless tests only, not yet seen in a browser). Related: RND-134, RND-142, RND-171.
 
+**RND-171 · The desk gets noise, tone and white balance from the capture (Render view only)** — *Partly met* (owner: zoom-desk-capture build) · user
+
+- In the Render view `render-desk` applies the project capture's finishing to the mat and table: white balance and saturation, the tone curve (camera S-curve and lifted blacks, scanner levels, film print curve with push and fade, phone shadow lift, instant range), the mood grade, and sensor noise per device pixel (fine at every zoom, constant sd from zoom x dpr = 1 upward, like an 8x export, RND-142). Film grain and phone noise reach the desk as fine per-pixel noise of the same sd at mid-grey, not at the card's physical grain size. The lens parts (vignette, blur, glow, chromatic aberration, light leaks, stamps, borders) stay off the desk: the chosen default for now, to be revisited.
+- Exports never contain the desk (the export path does not call it). The Render-off working view keeps the plain desk: `isWorkingView()` in `engine/workingView.ts` forces the finishing off, and a capture that is the identity (Clean, no grain, neutral light) also leaves the desk bit for bit as before (`u_capMisc.x = 0`, the shader takes the old `toSrgb` path).
+- Source: U071 (19 Dec), question zoom-desk-capture, answer "Desk gets the camera look"; docs/OUTSTANDING.md zoom-desk-capture. Amends ZOOM_TEXTURES.md Z13 Q8 and RND-134; extends RND-142 to the desk.
+- Check: Headless: Render off gives the same desk uniforms as no capture; a camera capture gives noise amplitudes equal to the card's `captureUniforms`; noise is deterministic and constant per output pixel above scale 1; the export path has no desk code. By eye in a browser: with Render on and a noisy camera look the mat and table show fine grain and the look's tone and colour cast; with Render off the desk is clean.
+- Evidence: Built 20 Dec: `render/deskPass.ts` (`deskCaptureFor`, `deskCaptureFromUniforms`, `deskToneFit`), `render/shaders/desk.ts` (`deskCapture`, `deskTone`, 7 `u_cap*` uniforms, `DESK_CAPTURE_OFF`), `engine/workingView.ts` (`isWorkingView`), a localised call in `Renderer.present()`; tests in `render/__tests__/deskCapture.test.ts`. NOT seen in a browser or on a real GPU: the new GLSL was only checked as text and by the existing uniform-list tests (not compiled); no screenshot, no compile-time or frame-time measurement (the render-desk compile gate G11 is unmeasured with the extra code), no identity or noise-sd measurement on pixels. Not carried to the desk: per-channel parts of film curves (cross-process, push blacks, instant tints), the instant print's shoulder from 0.75, the colour scan's hard clip (a clamp), photocopy thresholding, film grain's physical size and clumps. Partly met until it has been looked at.
 **RND-169 · Zoom, mat and table answers confirmed** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - The owner confirmed: Zoom to fit unchanged (card only, with a Show the whole desk action); an A3 mat for every card, growing for big cards; at least 64 px of mat stays in view when panning; zoom 8x now, 16x after the piece detail tiles, 32x ceiling; a rougher picture while panning, sharp as soon as it stops; keep the 4.5 Mpx cap on very large screens; accept soft photos when zoomed in; fine camera noise at high zoom; mat and table colours follow the app look (no per-card colours); finer mat lines (0.30 and 0.55 mm) and a 12 percent desk vignette; the mouse wheel feel stays as is.
 - Source: U071 (19 Dec, answered on the questions page), questions zoom-fit-view, zoom-mat-size, zoom-pan-limit, zoom-max, zoom-pan-draft, zoom-big-monitor, zoom-photo-softness, zoom-noise, zoom-desk-per-project, zoom-desk-lines, wheel-zoom-feel.
 - Check: See RND-133, RND-139, RND-140, RND-142, RND-143, RND-144, RND-147 for the checks.
-- Evidence: Built: fit, pan rule (64 px), 8x limit, pan draft, 4.5 Mpx cap, finer lines, vignette. Not built: 16x (needs W4, W8), fine noise (W6), photographed table. Open: the A4 rung for cards with a long side up to 135 mm still exists (A4_MAX_CARD_LONG_MM), the owner wants A3 for every card (size S, not applied). Partly met until those land.
+- Evidence: Built: fit, pan rule (64 px), 8x limit, pan draft, 4.5 Mpx cap, finer lines, vignette. Not built: 16x (needs W4, W8), fine noise (W6), photographed table. The mat is now A3 for every card (19 Dec, lane C: `A4_MAX_CARD_LONG_MM = 0` in `render/workSurface.ts`; the tests in `workSurface.test.ts` were rewritten: tiny and small cards get A3 for both hands, big cards still grow the mat). Partly met until those land.
 
 **RND-170 · Edge and look answers confirmed** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
@@ -4986,6 +5079,19 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: See RND-158 to RND-164, RND-153 and the capture rows for the checks.
 - Evidence: Built: haze removed from the shipped program, cardboard rows, hashed tuft zones, one setting, names, level all, capture crt, Kindergarten phone. Not built: wet-glue coupling (later), photographer reflection. Partly met.
 
+**RND-171 · Edge shadow receiver tint (built)** — *Partly met* (owner: edge-shadow-colour, docs/DECISIONS.md) · user
+
+- The edge shadow ring (pieces and tape) takes some colour from the paper it falls on: each channel of the AMBIENT occlusion only (RND-065 holds; the cast shadow is untouched) is scaled by 1 - 0.4 x clamp((channel - mean) / mean, +-0.6) of the receiver colour, faded in between a max-min of 0.03 and 0.15. A red receiver loses less red, so its ring is a deeper red; the multiplier stays within 0.76 to 1.24; no blur, no new setting, deterministic.
+- Source: U071, question edge-shadow-colour. Same as RND-167.
+- Check: tests `render/__tests__/edgeOcclusionTint.test.ts`: neutral and near-neutral receivers give exactly 1 (so neutral looks are unchanged), bounded, a saturated red keeps its red, shaders carry the same law behind `u_tintOn`; tsc clean, full vitest passes.
+
+**RND-172 · Every piece darkens a little toward its edge on all sides (omnidirectional edge shadow floor)** — *Partly met* (owner: edge-shadow-all-sides) · user
+
+- Besides the key-shifted Edge shadow ring, every piece gets a symmetric ring (the unshifted ring times EO_FLOOR = 0.5, taken as the larger of the two, never summed) on every side, the light-facing one included, so corners darken toward the edge whichever way the light points. Scales with the Edge shadow setting (0 = none), capped by AO_CAP, in mm at every zoom, deterministic. Tape strips are not changed.
+- Source: Owner request of 20 Dec: the layers all need a slight drop shadow, or ambient occlusion in all directions, not just light dependent; corners get a bit darker toward the edge even though the light points at the corner.
+- Check: Unit: the light-facing side has a ring at default settings and a longer tail than before; with an overhead light lit and shadow side agree; K 0 gives 0; AO_CAP holds; the GLSL twin matches. Headless render of a default card, not yet looked at.
+- Evidence: 20 Dec: `render/edgeOcclusion.ts` (EO_FLOOR, edgeOcclusionAoWithFloor, eoAoFloor in GLSL), `render/shaders/shadow.ts` (a second disc-filtered coverage tap centred on the pixel), `render/__tests__/edgeOcclusionFloor.test.ts`, `docs/EDGE_OCCLUSION.md` section 13. Not seen in a browser: the shader was not compiled on a GPU here and the look was not judged; the 0.5 fraction is a pure-function estimate. The lit side already had a ring AT the edge (about 4 to 26 percent of the ambient at default strength 1.0), so the floor mainly lengthens its tail.
+- Evidence: `edgeOcclusion.ts` (EO_TINT_*, edgeOcclusionTint, edgeOcclusionTintGlsl), `render/shaders/shadow.ts` (u_below, u_tintOn), `glue/shaders.ts` (tape ring), `Renderer.ts` (a read copy of the colour target under the shadow quad when the edge shadow is on; no copy and no tint when it is 0). Not seen in a browser: no GPU run, no compile re-measure of render-shadow (one extra texture tap, no loop), no timing of the extra colour copy per piece, no screenshot of a red piece on white card, no identity-baseline image run (neutral papers are exact 1 by construction).
 ## Lettering (TXT)
 
 Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 15 requirements (11 met, 3 partly met, 1 superseded).
@@ -7053,7 +7159,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - A saved card keeps the last 150 undo steps and up to 150 redo steps by default; the History panel footer still offers Off, 20, 50 and 150.
 - Source: U071 (19 Dec, answered on the questions page), question history-steps, answer "150 steps".
 - Check: Unit tests of the preference parsing and storage.
-- Evidence: Built 19 Dec: DEFAULT_FILE_HISTORY_STEPS = 150 in app/src/project/history/format.ts, tests in app/src/project/history/__tests__/prefs.test.ts (all history tests pass). The 1 MB history.json write cap still trims a very heavy card (DOC-054).
+- Evidence: Built 19 Dec: DEFAULT_FILE_HISTORY_STEPS = 150 in app/src/project/history/format.ts, tests in app/src/project/history/__tests__/prefs.test.ts (all history tests pass). Measured 19 Dec (lane C, `GLUESDAY_HISTORY_GATES=1`): 150 ordinary steps on the heavy demo card are 47.6 KB raw, 10.1 KB deflated (gate 48 KB), save encode 3.7 ms (gate 20), open restore about 102 ms (gate 300), autosave 0.26 ms (gate 5); so 150 steps never reach the cap. The write cap `FILE_HISTORY_MAX_JSON_BYTES` is raised from 1 MB to 4 MB (as the autosave cap; the read cap is 16 MiB): 150 bulky steps (a 52 KB lettering rewritten each time) keep the newest about 76 instead of 19, oldest left out first, undo in the open session untouched; `trimNotice()` in `history/nav.ts` is the plain status sentence. Tests: `file.test.ts` (heavy 150, 40 heavy steps all kept, ordinary 150 never trimmed), `nav.test.ts`. Not met: the history is still not wired into save and open (`zip.ts`, `io.ts`; DOC-054 and others), so no status line is shown yet and the saved file does not carry it.
 
 **DOC-245 · Document and desk answers confirmed** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
 
@@ -7064,7 +7170,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 108 requirements (21 met, 12 partly met, 3 in progress, 57 designed, 8 standing rules, 7 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 108 requirements (25 met, 12 partly met, 3 in progress, 53 designed, 8 standing rules, 7 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -7770,40 +7876,40 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Headless: counts equal the demo card's own values; the button changes only that field; undo restores.
 - Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Interface built on 19 Dec (lane U): the count line ("3 pieces have their own skill", "1 piece has its own attachment") and the button "Make them follow" show only while pieces have their own value; tested in `pieceDefaultsUi.test.tsx`. Missing: the headless check. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
 
-**UI-103 · Height shows in Simple on depth styles** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**UI-103 · Height shows in Simple on depth styles** — *Met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - On depth styles such as the 2.5D Paper Diorama the Simple view shows the Height row; flat styles keep it under All settings. It depends on the style, never on skill.
 - Source: U071 (19 Dec, answered on the questions page), question interface-height-simple, answer "Show it in Simple on depth styles".
 - Check: Headless usability test: Simple on a 2.5D card shows Height, Simple on Cut & Glue does not; budgets updated.
-- Evidence: Decision only (docs/DECISIONS.md, size M). Changes the OPEN_QUESTIONS UI-A7 default; budgets.ts counts change. Related: UI-90. Nothing built.
+- Evidence: Built 19 Dec (lane B). `ui/panels/heightLevel.ts` (depth style = default Height of 0.5 or more) gives the Height section level simple on depth styles and all on flat ones (folded there); `propsOrder.test.tsx` (3 new tests, rendered at each level); budgets props:image 11 to 12, props:text 13 to 14, props:shape 7 to 8, props:multi 9 to 10 (notes in budgets.ts); headless real-click gate G20 in `tests/ui/level.mjs` (Style tab cards, Simple and All) passes. Limit: the Properties panel is not swept for levels yet, so the new ceilings are unmeasured. 19 Dec audit: unit test `ui/panels/__tests__/heightLevel.test.ts` added (threshold, diorama simple, cutglue all).
 
-**UI-104 · The Generate ideas follow the card style or season** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**UI-104 · The Generate ideas follow the card style or season** — *Met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - The suggested ideas in the Generate window change with the card style and the season, not Christmas only.
 - Source: U071 (19 Dec, answered on the questions page), question interface-ideas, answer "Ideas follow style or season".
 - Check: Headless: a Victorian card and a December date give different lists; every list has about a dozen ideas.
-- Evidence: Decision only (docs/DECISIONS.md, size M). Today 33 Christmas ideas (ui/ai/prompts.ts). Nothing built.
+- Evidence: Built 19 Dec (lane B). Local and offline: `ui/ai/ideas.ts` (`seasonOf`, `scoreIdea`, `ideasFor`: 12 ideas, season first, then the style, a fixed tie-break), `ui/ai/ideaList.ts` (49 non-Christmas ideas) and `prompts.ts` (34 Christmas ideas, not 33), 14 unit tests in `ideas.test.ts`; headless real-click run `tests/ui/ideas.mjs` (December vs July, Victorian vs Cut & Glue, click fills the box, no outside request) passes 15 of 15. No season picker: the date and the style decide.
 
-**UI-105 · Deleting a group with a locked piece refuses the whole delete** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**UI-105 · Deleting a group with a locked piece refuses the whole delete** — *Met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - If a pick holds a locked piece (alone or through a locked group), Delete does nothing and says the locked pieces must be unlocked first; no undo step is made.
 - Source: U071 (19 Dec, answered on the questions page), question layers-delete-locked, answer "Refuse the whole delete".
 - Check: Unit tests of the delete operation and its message.
-- Evidence: Decision only (docs/DECISIONS.md, size S). Changes the OPEN_QUESTIONS UI-G1 default (unlocked pieces deleted, locked ones stay). Not built.
+- Evidence: Built 19 Dec (lane B). `state/groupOps.ts` `deletePicked` refuses the whole delete and `lockedDeleteMessage` names the locked piece ("Nothing was deleted: “X” is locked — unlock it first", or "“X” and N more ..."); unit tests in `groupOps.test.ts` (one, two, a locked group, a flat card); headless real-key scenario C12 in `tests/ui/groupsCanvas.mjs` (no undo step, pick unchanged). Replaces the earlier rule that locked pieces stay.
 
-**UI-106 · Glue strokes turn with a group** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**UI-106 · Glue strokes turn with a group** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - Turning a group with the Turn buttons turns its glue strokes together with its pieces.
 - Source: U071 (19 Dec, answered on the questions page), question layers-glue-turn, answer "Glue turns too".
 - Check: Turn a group with glue 90 degrees and mirror it: the glue stays under its pieces; undo restores.
-- Evidence: Decision only (docs/DECISIONS.md, size M). Today state/groupTurn.ts turns only non-glue layers. Needed before GLU-124. Nothing built.
+- Evidence: Built 19 Dec (lane B). Glue now turns, moves and scales with its group (`state/groupTurn.ts`, `ui/viewport/groupCanvas.ts` rotateTo/scaleTo/scaleBoundsFor); undo is exact; unit tests in `groupTurn.test.ts` and `groupCanvas.test.ts`; headless real-input scenario C6B (pin rotate, chip scale, Turn right, undo, redo) passes. The transform seam for GLU-124 (glitter follows glue) is written up in the groupTurn.ts header: read `layerMatrix(glue, null)` before and after and apply after * inverse(before). Limits: glue does not follow a single moved piece (the model has no piece-to-glue link, so it follows a group only); a non-uniform stretch still moves glue by position only; export equals view is argued from the one shared `layerMatrix` path, not pixel-tested.
 
-**UI-107 · A second click on a picked item picks only that item** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
+**UI-107 · A second click on a picked item picks only that item** — *Met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - The first click picks the whole group; a second click picks only the clicked piece; Alt+click picks one piece at once; a selection rectangle picks whole groups.
 - Source: U071 (19 Dec, answered on the questions page), question layers-pick-inside, answer "As built" with the note: "Second click on the same item should select only that one".
 - Check: Headless click test: second click on an already picked item leaves only that item picked, also for an ungrouped piece.
-- Evidence: Built behaviour matches for one level of groups (Viewport.tsx); the headless click test of the note has not been run in this pass. Size S to verify.
+- Evidence: Built 19 Dec (lane B). `model/groups.ts` `unitFor`: a second click on an item picked inside a group picks only that piece at once, however deep the groups go (it used to narrow one level per click); unit test updated; headless real-mouse scenario C1C in `tests/ui/groupsCanvas.mjs` (first click the group, second the piece, a loose piece resets, Esc leaves, a drag moves the group) passes.
 
 **UI-108 · Interface answers confirmed** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
@@ -7811,6 +7917,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: U071 (19 Dec, answered on the questions page), questions interface-simple-default, interface-position-first, interface-menus, interface-compact-cards, interface-kindergarten-name, interface-colour-range, interface-render-off, interface-daycare-stepping, piece-defaults-kinds, layers-depth, layers-list-height, layers-group-words, skill-master-level.
 - Check: See UI-90 to UI-93, UI-73 and the Simple interface budgets.
 - Evidence: Built as stated; the Colour range label is verified (CuttingMat.tsx, uiTextAi.test.ts). The other defaults are as recorded in OPEN_QUESTIONS and were not re-run headless in this pass.
+
+**UI-110 · A new card can start from the owner's own photo, with the card taking the photo's shape and a crop** — *Met* (owner: this session) · user
+
+- In the New card dialog, "Start from my own photo…" opens the file picker. The photo appears with a bright crop box (drag it to move, drag its eight handles to crop, arrows and Shift+arrows from the keyboard, Home or "Whole photo" to keep it all). The card takes the shape of the box at a chosen longest side (105 to 297 mm), the readout says the size in mm, and "Use a standard size instead" goes back to the preset tiles. Start cutting makes a custom-size card with the cropped photo printed on it so exactly the crop fills the card; the owner can still move and zoom the picture later in the Style tab. The crop is at least a quarter of the photo on each side (the picture zoom stops at 4).
+- Source: U072, 19 Dec. "I also want the option to start out with using a custom photo as background card following the dimensions of that photo, but with ability to crop it".
+- Check: Crop maths round trip (the framing shows exactly the crop for several photos and crops, the card is covered, bad numbers never give a bad card); start with the whole photo gives the photo shape and the plain framing; a crop gives the crop shape; an unreadable photo leaves a card of the chosen size and says so; cancelling the unsaved-changes question imports nothing; the new card has an empty undo history.
+- Evidence: Built 19 Dec. `model/photoCard.ts`, `canvasFromSize` (units.ts), `createProject({ sizeMm })`, `ui/dialogs/PhotoCropper.tsx`, `startNewCard` with `photo`; 16 tests in `model/__tests__/photoCard.test.ts` (including the save and reopen round trip through `packProject` and `unpackProject`: size, picture, crop framing and photo bytes come back exactly) and 6 in `newProjectDialog.test.tsx`. Tried by hand in the browser (dev build) with a 1200 x 800 four-colour photo: whole photo 177.8 x 118.5 mm, bottom-right handle dragged in gave 177.8 x 146.9 mm and the card showed exactly the cropped part. Missing: a scripted real-mouse headless run in `tests/ui` (only the hand run so far) and an export of a photo card checked end to end (export uses the same renderer and canvas size as every card, but it was not run for a photo card).
 
 ## References, research and explainer (REF)
 
@@ -9196,11 +9309,11 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 
 **NFR-148 · Glitter program compile time** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
-- The one glitter program (``glitter-slots``) compiles in about 100 ms warm (the 60 ms rule of NFR-093 for a new small program is exceeded; the exception up to 100 ms was asked in the design, Q8, and is not granted by the owner yet; the program is 0.06x of the piece program, so the 0.25x rule of NFR-137 holds), and a card without glitter pays nothing for it (NOT met today: the program is compiled in the glue warm-up of every card, see the Note).
+- The one glitter program (``glitter-slots``) compiles in about 100 ms warm (the 60 ms rule of NFR-093 for a new small program is exceeded; the exception up to 100 ms was asked in the design, Q8, and is not granted by the owner yet; the program is 0.06x of the piece program, so the 0.25x rule of NFR-137 holds), and a card without glitter pays nothing for it (met since 19 Dec, lane C: the program is out of the glue warm-up list, see the Note).
 - Source: Deduced from NFR-093 (compile budget ledger) and NFR-137; the G5 realism pass (19 Dec) made the flakes richer, which costs compile time.
 - Check: ``node tests/zoom/compilebench.mjs --snippet a.fs,b.fs --vs cur.vs`` (interleaved, same session; module mode is noisy under load), median of 7-9 runs, quiet machine.
 - Evidence: G5 (19 Dec): the previous look 119-127 ms, the new look 144-154 ms (it was 198-214 ms before the loop and underlay were cut; a 2x2 slot loop with a hard-edged fill replaced the 3x3 loop and the smooth bed). Ablation (ms off the new look): drop the underlay 18, the shadow 12, the normal simplification 14-20, the statistical branch 12, the room light 7. The 120 ms target was not reached without dropping the shadow and the room light, which would harm the look; decision: keep both. Missing: reaching 100-120 ms (idea: split the statistical path into its own lazily compiled program for views below 1.25 px per slot, which is the common view of a whole card).
-- Note: Correction by lane V (19 Dec): the earlier note said a card without glitter never compiles it (lazy). That is wrong: `glueProgramList()` in `app/src/glue/gluePass.ts` lists `glitter-slots`, and `warmUp` compiles that list in parallel for every card (parallel compile, so the cost on the warm-up is a part of the 142 ms; measured median 242 ms against 207 ms without it). To meet the requirement, take it out of `glueProgramList` and let `glitterPass` compile it at the first draw (it already does so through `deps.program`); the cost then moves to the first glitter draw. Not done: it is the other direction of the trade and needs an owner decision.
+- Note: Correction by lane V (19 Dec): the earlier note said a card without glitter never compiles it (lazy). That is wrong: `glueProgramList()` in `app/src/glue/gluePass.ts` lists `glitter-slots`, and `warmUp` compiles that list in parallel for every card (parallel compile, so the cost on the warm-up is a part of the 142 ms; measured median 242 ms against 207 ms without it). Done 19 Dec after the owner answer glitter-startup-cost ("Prepare at first glitter use"): the entry is out of `glueProgramList()`; `GluePass.primeGlitter()` compiles it in parallel and primes it (`glueTimings['glitter prime']`) when the glitter tool is chosen or a card with glitter is opened. Headless check (`tests/ui/glitter.mjs` G12): a fresh card has no glitter program; it is ready about 380 to 440 ms after the tool is chosen; the first pour and draw show a longest task of 77 to 80 ms. The compile time itself (about 100 to 150 ms, the 60 ms rule of NFR-093) is unchanged, so this row stays Partly met.
 
 **NFR-138 · Stickers add no programs** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 

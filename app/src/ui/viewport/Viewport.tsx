@@ -20,6 +20,8 @@ import type { ViewState } from '../../render/Renderer';
 import type { GlueLayer, GlueTypeId, ID, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { getGlueType } from '../../model/glues';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
+import { effectiveDefault } from '../../state/pieceDefaults';
+import { tapeLaid } from '../../glue/tapeSkill';
 import { groupIndex, unitFor } from '../../model/groups';
 import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBoundsFor, scaleTo, sideHandlesAllowed, singlePickedGroup, snapshotOf, transformPlan, type ScaleBounds, type Snapshot } from './groupCanvas';
 import { mmToPx, pxToMm } from '../../model/units';
@@ -893,6 +895,8 @@ export function Viewport() {
         l.widthMm = g.widthMm;
         l.lengthMm = click ? 40 : Math.max(8, pxToMm(len, dpi));
         l.name = `${tapeKindDef(g.tape).name} tape`;
+        // how well it is laid and torn is the skill at this moment, read once and kept with the strip (GLU-135)
+        l.laid = tapeLaid(effectiveDefault(s.project, 'skill'));
         s.addLayer(l);
         s.setUi({ tool: 'select' });
         return;

@@ -26,7 +26,7 @@ import { analyzeRaw, arcAt, planStrokes } from './path';
 import { grainFactor, type ToolContext } from './context';
 import { insideField, ringHalfWidths } from './width';
 import { inradius } from './region';
-import { grainAlong, grossAmplitudeScale, grossHalfBandMm, TOOL_FACTOR, type Level7 } from './scale';
+import { grainAlong, grossAmplitudeScale, grossHalfBandMm, TOOL_FACTOR, roughFactor, type Level7 } from './scale';
 import { ArcDrift, bumpProfile, grossPool, legacyWander, LATERAL_CAP_FRAC, nearestVertex, row, softCap, toolSkill } from './toolRegion';
 
 /** Fractions of the local paper width the tear may use (each side). */
@@ -67,7 +67,7 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
   const mm = ctx.pxPerMm;
   const k = toolSkill(ctx);
   const { h, ps } = k;
-  const rf = 0.6 + 0.8 * ctx.rough;
+  const rf = roughFactor(ctx.rough);
   const paper = ctx.paper;
   const fibre = Math.max(0.3, paper.tearFiberMm);
   const rng = ctx.rng;

@@ -58,7 +58,7 @@ export const bareField = (w = A6.w, h = A6.h): SimField => buildField({ wMm: w, 
 
 export const fx = (skill: number): GlitterSkillEffects => glitterSkillEffects(skill);
 
-export function pourCover(field: SimField, seed: number, opts: { size?: FlakeSize; amount?: number; skill?: number; ink?: string; stream?: number; deposit?: Deposit } = {}) {
+export function pourCover(field: SimField, seed: number, opts: { size?: FlakeSize; amount?: number; skill?: number; ink?: string; stream?: number; deposit?: Deposit; patchiness?: number } = {}) {
   return pourNow(opts.deposit ?? emptyDeposit(field.wMm, field.hMm), field, {
     seed,
     ink: opts.ink ?? 'gold',
@@ -66,11 +66,11 @@ export function pourCover(field: SimField, seed: number, opts: { size?: FlakeSiz
     amount: opts.amount ?? 2,
     streamMm: opts.stream ?? 10,
     path: null,
-    effects: fx(opts.skill ?? 0.5),
+    effects: opts.patchiness === undefined ? fx(opts.skill ?? 0.5) : { ...fx(opts.skill ?? 0.5), patchiness: opts.patchiness },
   });
 }
 
-export function pourAlong(field: SimField, seed: number, path: [number, number][], opts: { size?: FlakeSize; amount?: number; skill?: number; ink?: string; stream?: number; deposit?: Deposit } = {}) {
+export function pourAlong(field: SimField, seed: number, path: [number, number][], opts: { size?: FlakeSize; amount?: number; skill?: number; ink?: string; stream?: number; deposit?: Deposit; patchiness?: number } = {}) {
   return pourNow(opts.deposit ?? emptyDeposit(field.wMm, field.hMm), field, {
     seed,
     ink: opts.ink ?? 'gold',
@@ -78,12 +78,12 @@ export function pourAlong(field: SimField, seed: number, path: [number, number][
     amount: opts.amount ?? 2,
     streamMm: opts.stream ?? 10,
     path,
-    effects: fx(opts.skill ?? 0.5),
+    effects: opts.patchiness === undefined ? fx(opts.skill ?? 0.5) : { ...fx(opts.skill ?? 0.5), patchiness: opts.patchiness },
   });
 }
 
 export const blow = (d: Deposit, field: SimField, seed: number, skill: number, strength: Strength = 'normal', maxBreaths?: number) =>
-  blowNow(d, field, { seed, strength, effects: fx(skill), maxBreaths });
+  blowNow(d, field, { seed, turbulence: 0, strength, effects: fx(skill), maxBreaths });
 
 /** Slots whose centre is on a glue cell (not covered), and how many of them hold a flake. */
 export function glueSlotCoverage(d: Deposit, field: SimField): { slots: number; held: number; heldOffGlue: number; heldTotal: number } {

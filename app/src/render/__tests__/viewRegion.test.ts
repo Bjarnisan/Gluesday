@@ -377,8 +377,8 @@ describe('W2c D1: the pan-draft threshold on the owner windows', () => {
 
 describe('W2c D3: the view reach and the S_eff magnification table of docs/ZOOM_TEXTURES.md Z18', () => {
   const PPM = 300 / 25.4;
-  // the rows of the scene-derived ring (Z19 re-derived): a flat card (1.68 mm) and the demo card (2.575 mm: its lifted lettering corner)
-  const FLAT_ROW = [1, 1, 1.06, 1.3], DEMO_ROW = [1, 1, 1.15, 1.44], FLAT_ROW_2560 = [1, 1.06, 1.18, 1.35], DEMO_ROW_2560 = [1.02, 1.11, 1.27, 1.56];
+  // the rows of the scene-derived ring (Z19 re-derived): a flat card (1.23 mm) and the demo card (1.88 mm: its lifted lettering corner); the 2.34 mm worst case replaced 3.3 mm (owner note: quicker fade)
+  const FLAT_ROW = [1, 1, 1, 1.22], DEMO_ROW = [1, 1, 1.08, 1.35], FLAT_ROW_2560 = [1, 1.04, 1.15, 1.33], DEMO_ROW_2560 = [1, 1.08, 1.2, 1.41];
   /** The Renderer's plan for the demo card at a canvas size and scene: capture 0.225 mm, frost 3.5 mm, the scene stages' reach, a pan margin of 256 on top. */
   const mag = (w: number, h: number, S: number, transmits: boolean, stageMm: number) => {
     const ap = viewApron(0.225, transmits, 3.5, stageMm, PPM);
@@ -388,12 +388,12 @@ describe('W2c D3: the view reach and the S_eff magnification table of docs/ZOOM_
     return +(S / p.scale).toFixed(2);
   };
   const row = (w: number, h: number, transmits: boolean, stageMm: number) => [2, 4, 8, 16].map((S) => mag(w, h, S, transmits, stageMm));
-  it('default scene (tape and glue layers, Edge shadow on: the stage reach is the ring 3.3 mm)', () => {
-    expect(row(2560, 1440, false, EDGE_AO_REACH_MM)).toEqual([1.04, 1.15, 1.33, 1.69]);
-    expect(row(2164, 1329, false, EDGE_AO_REACH_MM)).toEqual([1.0, 1.02, 1.22, 1.56]);
-    expect(row(2408, 1778, false, EDGE_AO_REACH_MM)).toEqual([1.13, 1.2, 1.38, 1.73]);
-    expect(row(3840, 2160, false, EDGE_AO_REACH_MM)).toEqual([1.27, 1.62, 1.8, 2.2]);
-    expect(row(1967, 1274, false, EDGE_AO_REACH_MM)).toEqual([1.0, 1.0, 1.18, 1.5]);
+  it('default scene (tape and glue layers, Edge shadow on: the stage reach is the ring 2.34 mm)', () => {
+    expect(row(2560, 1440, false, EDGE_AO_REACH_MM)).toEqual([1.02, 1.11, 1.25, 1.5]);
+    expect(row(2164, 1329, false, EDGE_AO_REACH_MM)).toEqual([1.0, 1.0, 1.13, 1.38]);
+    expect(row(2408, 1778, false, EDGE_AO_REACH_MM)).toEqual([1.08, 1.15, 1.3, 1.56]);
+    expect(row(3840, 2160, false, EDGE_AO_REACH_MM)).toEqual([1.27, 1.56, 1.69, 1.99]);
+    expect(row(1967, 1274, false, EDGE_AO_REACH_MM)).toEqual([1.0, 1.0, 1.06, 1.35]);
   });
   it('tent only (a tape layer, Edge shadow 0: the stage reach is 1.2 mm)', () => {
     expect(row(2560, 1440, false, TAPE_TENT_REACH_MM)).toEqual([1.0, 1.04, 1.13, 1.33]);
@@ -407,24 +407,24 @@ describe('W2c D3: the view reach and the S_eff magnification table of docs/ZOOM_
     expect(row(2164, 1329, true, EDGE_AO_REACH_MM)).toEqual([1.15, 1.25, 1.47, 1.91]);
     expect(row(2560, 1440, true, EDGE_AO_REACH_MM)).toEqual([1.22, 1.35, 1.62, 2.03]);
   });
-  it('the owner window 2164 x 1329 stays exact up to S 4 (1.02) and passes 1.2 at S 8 with the full 3.3 mm ring; a scene-derived ring of 2 mm would keep it at 1.08', () => {
-    expect(mag(2164, 1329, 8, false, EDGE_AO_REACH_MM)).toBeGreaterThan(1.2);
-    expect(mag(2164, 1329, 8, false, 2.0)).toBeLessThanOrEqual(1.2);
+  it('the owner window 2164 x 1329 stays exact up to S 4 and is 1.13 at S 8 with the full 2.34 mm ring (1.22 with the old 3.3 mm); a scene-derived ring of 1.5 mm would keep it at 1.04', () => {
+    expect(mag(2164, 1329, 8, false, EDGE_AO_REACH_MM)).toBe(1.13);
+    expect(mag(2164, 1329, 8, false, 1.5)).toBeLessThanOrEqual(1.05);
   });
-  it('Z19 remedy: the ring reach comes from the scene (edgeOcclusionSceneReach), so a flat card pays less than the 3.3 mm worst case', () => {
+  it('Z19 remedy: the ring reach comes from the scene (edgeOcclusionSceneReach), so a flat card pays less than the 2.34 mm worst case', () => {
     const flat = edgeOcclusionSceneReach(0.34, 0.8); // one cardstock sheet on the card, the default soft key
     const demo = edgeOcclusionSceneReach(1.45, 0.8); // the demo card's tallest step: a lifted corner (0.138 + 3 mm x 0.438)
     const board = edgeOcclusionSceneReach(1.84, 0.8); // the strip's cardboard
-    expect(flat).toBeGreaterThan(1.6); // 1.68 mm under the default soft key; a hard key (soft 0) 1.9 mm
-    expect(flat).toBeLessThan(2.1);
-    expect(edgeOcclusionSceneReach(0.34, 0)).toBeGreaterThan(1.7);
-    expect(edgeOcclusionSceneReach(0.34, 0)).toBeLessThan(2.1);
+    expect(flat).toBeGreaterThan(1.2); // 1.23 mm under the default soft key; a hard key (soft 0) 1.44 mm
+    expect(flat).toBeLessThan(1.3);
+    expect(edgeOcclusionSceneReach(0.34, 0)).toBeGreaterThan(1.35);
+    expect(edgeOcclusionSceneReach(0.34, 0)).toBeLessThan(1.55);
     expect(demo).toBeLessThan(EDGE_AO_REACH_MM);
     expect(board).toBeLessThan(EDGE_AO_REACH_MM);
     expect(board).toBeGreaterThan(demo);
-    // the owner window at S 8: the full ring 1.22, the demo's scene ring less, a flat card less still
-    expect(mag(2164, 1329, 8, false, EDGE_AO_REACH_MM)).toBe(1.22);
-    expect(mag(2164, 1329, 8, false, demo)).toBeLessThan(1.22);
+    // the owner window at S 8: the full ring 1.13, the demo's scene ring less, a flat card less still
+    expect(mag(2164, 1329, 8, false, EDGE_AO_REACH_MM)).toBe(1.13);
+    expect(mag(2164, 1329, 8, false, demo)).toBeLessThan(1.13);
     expect(mag(2164, 1329, 8, false, flat)).toBeLessThan(mag(2164, 1329, 8, false, demo) + 1e-9);
     expect(row(2164, 1329, false, flat)).toEqual(FLAT_ROW);
     expect(row(2164, 1329, false, demo)).toEqual(DEMO_ROW);
@@ -435,7 +435,7 @@ describe('W2c D3: the view reach and the S_eff magnification table of docs/ZOOM_
     const ap = (tr: boolean, st: number) => viewApron(0.225, tr, 3.5, st, PPM);
     for (const S of [1, 4, 16]) {
       expect(ap(false, EDGE_AO_REACH_MM)(S)).toBeGreaterThan(ap(false, TAPE_TENT_REACH_MM)(S));
-      expect(ap(true, EDGE_AO_REACH_MM)(S)).toBeGreaterThan(ap(false, EDGE_AO_REACH_MM)(S)); // frost 3.5 > ring 3.3
+      expect(ap(true, EDGE_AO_REACH_MM)(S)).toBeGreaterThan(ap(false, EDGE_AO_REACH_MM)(S)); // frost 3.5 > ring 2.34
       expect(ap(true, EDGE_AO_REACH_MM)(S)).toBe(ap(true, 0)(S)); // the ring adds nothing to a frosted scene
     }
   });
@@ -453,8 +453,8 @@ describe('W2c D3: the pan draft falls back to a smaller scale when 0.5 S leaves 
     expect(panDraftScaleFor(12, planAtFor(1967, 1274, 12))).toBe(6);
     expect(panDraftScaleFor(1.5, planAtFor(2164, 1329, 1.5))).toBe(1);
   });
-  it('falls back (0.7, then 0.5 of the half scale) at S = 16 on a 2408 x 1778 canvas, where the half-scale draft re-rendered every ten frames', () => {
-    const planAt = planAtFor(2408, 1778, 16);
+  it('falls back (0.7, then 0.5 of the half scale) at S = 16 on a 2560 x 1900 canvas (2408 x 1778 held its half scale once the ring fell to 2.34 mm), where the half-scale draft re-rendered every ten frames', () => {
+    const planAt = planAtFor(2560, 1900, 16);
     const half = planAt(8);
     expect(half.margin - half.reach).toBeLessThan(VIEW_PAN_MIN_SLACK);
     const sc = panDraftScaleFor(16, planAt);

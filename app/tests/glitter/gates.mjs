@@ -1,7 +1,7 @@
 // Speed and shape gates of the glitter simulation (lane G1, docs/GLITTER.md 1.11).
 //   cd app; node --no-warnings --import ./tests/glitter/register.mjs tests/glitter/gates.mjs [runs]
 // Runs the whole set `runs` times (default 3), every time; a gate must hold every time. Exit code 1 on any failure.
-import { W, H, glueField, coverPour, blow, ms, buildField, pourNow, emptyDeposit, depositCounts, cloneDeposit, encodeDeposit, glitterSkillEffects, PourJob, BlowJob, runSliced, defaultScheduler } from './common.mjs';
+import { blowNow, W, H, glueField, coverPour, blow, ms, buildField, pourNow, emptyDeposit, depositCounts, cloneDeposit, encodeDeposit, glitterSkillEffects, PourJob, BlowJob, runSliced, defaultScheduler } from './common.mjs';
 
 const runs = Number(process.argv[2] || 3);
 import { readFileSync } from 'node:fs';
@@ -46,10 +46,28 @@ for (let round = 1; round <= runs; round++) {
   const pl = coverPour(fl, 3);
   const [tb, bl] = ms(() => blow(cloneDeposit(pl.deposit), fl, 4, 0.5));
   gate(`typical blow (${depositCounts(pl.deposit).loose} loose)`, tb, 1500, 'ms', round);
+  // the eight blow directions (glitter-blow-direction): each as fast as the top blow, deterministic, flakes go the way the wind goes
+  const WIND = { 0: [0, -1], 45: [Math.SQRT1_2, -Math.SQRT1_2], 90: [1, 0], 135: [Math.SQRT1_2, Math.SQRT1_2], 180: [0, 1], 225: [-Math.SQRT1_2, Math.SQRT1_2], 270: [-1, 0], 315: [-Math.SQRT1_2, -Math.SQRT1_2] };
+  let slowest = 0;
+  let wrong = 0;
+  let unstable = 0;
+  const hashOf = (d) => encodeDeposit(d).reduce((h, b) => Math.imul(h ^ b, 0x01000193) >>> 0, 0x811c9dc5);
+  for (const dir of Object.keys(WIND).map(Number)) {
+    const run = () => blowNow(cloneDeposit(pl.deposit), fl, { seed: 4, strength: 'normal', effects: glitterSkillEffects(1), dirDeg: dir });
+    const [td, a] = ms(run);
+    slowest = Math.max(slowest, td);
+    const [wx, wy] = WIND[dir];
+    if ((a.stats.sumDx * wx + a.stats.sumDy * wy) / Math.hypot(a.stats.sumDx, a.stats.sumDy) < 0.99) wrong++;
+    if (hashOf(run().deposit) !== hashOf(a.deposit)) unstable++;
+  }
+  gate('slowest of the eight blow directions', slowest, 1500, 'ms', round);
+  gate('directions where the mean flight is not along the wind (cos < 0.99)', wrong, 0, 'of 8', round);
+  gate('directions whose second run gave other bytes', unstable, 0, 'of 8', round);
   const worstField = glueField(block(0, 148, 0, 105, 12));
   const worst = coverPour(worstField, 5, { amount: 6, effects: glitterSkillEffects(0) });
   const [tw, wb] = ms(() => blow(cloneDeposit(worst.deposit), worstField, 6, 0));
-  gate(`worst blow: whole A6, Amount 6, Daycare (${depositCounts(worst.deposit).loose} loose)`, tw, 4000, 'ms', round);
+  // 4000 ms before the patchy glue (19 Dec): Daycare glue is patchy, so flakes that cross its bare patches do not stick and fly on
+  gate(`worst blow: whole A6, Amount 6, Daycare (${depositCounts(worst.deposit).loose} loose)`, tw, 6500, 'ms', round);
   // the longest slice a sliced run takes (10 ms limit incl. the clock read; gate 12 ms)
   // a slice that a garbage collection or another process interrupts is noise, so a miss is measured again (3 tries)
   let longest = Infinity;
@@ -66,7 +84,7 @@ for (let round = 1; round <= runs; round++) {
   void pourNow, emptyDeposit, PourJob;
 }
 // determinism across engines: no transcendental Math function may decide anything in the simulation
-for (const f of ['sim/rng.ts', 'sim/pour.ts', 'sim/blow.ts', 'sim/seams.ts', 'sim/common.ts', 'sim/field.ts', 'skill.ts']) {
+for (const f of ['sim/rng.ts', 'sim/pour.ts', 'sim/blow.ts', 'sim/seams.ts', 'sim/common.ts', 'sim/field.ts', 'sim/turbulence.ts', 'skill.ts']) {
   const text = readFileSync(path.resolve(import.meta.dirname, '../../src/glitter', f), 'utf8');
   const code = text.split('\n').filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l)).join('\n');
   const hit = code.match(/Math\.(exp|sin|cos|tan|pow|log|log2|log10|atan2|atan|asin|acos|sinh|cosh|tanh|hypot)\b/);

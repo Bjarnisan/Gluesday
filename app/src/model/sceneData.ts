@@ -228,17 +228,17 @@ export const STYLE_SCENES: Record<string, { preset: ScenePresetId; az: number; e
  * edgeFibres (the loose fibres at every edge, docs/EDGE_FIBRES.md section 7)].
  */
 export const STYLE_FINISH_EXTRA: Record<string, [number, number, number, number]> = {
-  cutglue: [0.8, 0.25, 0.7, 1.0], // calm paper texture, few handling marks; Edge shadow 0.7 (was the design's 0.85: REAL glued-flat pieces show a faint hairline, E1 calibration)
-  diorama: [0.9, 0.35, 1.25, 0.8],
-  cartoon: [0.6, 0.2, 0.6, 0.3],
-  kindergarten: [1.35, 0.8, 1.1, 1.4],
-  zine: [1.1, 0.55, 0.9, 1.0],
-  scrapbook: [1.0, 0.5, 1.0, 1.1],
-  victorian: [0.8, 0.45, 0.9, 0.9],
-  rustic: [1.0, 0.4, 1.0, 1.2], // (was 1.25 / 0.6: about twice the texture of a real tea-stained parchment scan, critic F4)
-  matisse: [0.75, 0.3, 0.8, 0.8], // (was 1.1: the white ground read grey and mottled)
-  silhouette: [0.8, 0.25, 0.8, 0.6],
-  tissue: [0.75, 0.3, 0.8, 0.8], // (was 1.1, as matisse)
+  cutglue: [0.8, 0.25, 1.0, 1.0], // calm paper texture, few handling marks; Edge shadow 1.0 (owner: darker, quicker fade; was 0.7, EDGE_OCCLUSION.md 12)
+  diorama: [0.9, 0.35, 1.75, 0.8], // the Edge shadow of every style below is the old value times about 1.4 (owner: darker)
+  cartoon: [0.6, 0.2, 0.85, 0.3],
+  kindergarten: [1.35, 0.8, 1.55, 1.4],
+  zine: [1.1, 0.55, 1.25, 1.0],
+  scrapbook: [1.0, 0.5, 1.4, 1.1],
+  victorian: [0.8, 0.45, 1.25, 0.9],
+  rustic: [1.0, 0.4, 1.4, 1.2], // (was 1.25 / 0.6: about twice the texture of a real tea-stained parchment scan, critic F4)
+  matisse: [0.75, 0.3, 1.1, 0.8], // (was 1.1: the white ground read grey and mottled)
+  silhouette: [0.8, 0.25, 1.1, 0.6],
+  tissue: [0.75, 0.3, 1.1, 0.8], // (was 1.1, as matisse)
 };
 
 /** EXACT lighting each style had before scenes existed (copied from styles.ts); used to recognise untouched legacy cards. */

@@ -1,0 +1,144 @@
+/** GLU-135: the skill table of a tape strip and the torn ends / wrinkles it drives. */
+import { describe, expect, it } from 'vitest';
+import { tapeHand, tapeLaid, MAX_WRINKLES } from '../tapeSkill';
+import { tapeProfile, tapeSpec } from '../tapeLook';
+import type { TapeKind } from '../../model/types';
+import gluePassSource from '../gluePass.ts?raw';
+
+const LEVELS = [0, 0.25, 0.5, 0.75, 1];
+const KEYS = ['tear', 'waver', 'skew', 'wave', 'wrinkles', 'wrinkleStrength', 'jag', 'taper', 'press', 'curl', 'bubbles', 'bunch'] as const;
+
+describe('tape skill table', () => {
+  it('never rises with the level and is exactly zero at God-like', () => {
+    for (const k of KEYS) {
+      const v = LEVELS.map((s) => tapeHand(s)[k]);
+      for (let i = 1; i < v.length; i++) expect(v[i]).toBeLessThanOrEqual(v[i - 1]);
+      expect(v[0]).toBeGreaterThan(v[3]);
+      expect(v[4]).toBe(0);
+    }
+    expect(tapeHand(1).clean).toBe(true);
+    expect(tapeHand(0.75).clean).toBe(false);
+  });
+
+  it('is deterministic and stores a versioned record', () => {
+    expect(tapeHand(0.3)).toEqual(tapeHand(0.3));
+    expect(tapeLaid(0.5)).toEqual({ v: 1, skill: 0.5 });
+    expect(tapeLaid(7).skill).toBe(1);
+    expect(tapeLaid(NaN).skill).toBe(0.5);
+  });
+});
+
+const rough = (spec: ReturnType<typeof tapeSpec>): number => {
+  // spread of both end lines about their straight fit-free mean: range of the offsets (mm) averaged over both ends
+  const d = tapeProfile(spec).data;
+  const range = (c: number) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = c; i < d.length; i += 4) {
+      lo = Math.min(lo, d[i]);
+      hi = Math.max(hi, d[i]);
+    }
+    return hi - lo;
+  };
+  return (range(0) + range(1)) / 2;
+};
+
+describe('tape laid by a hand', () => {
+  const kinds: TapeKind[] = ['masking', 'washi', 'clear', 'duct'];
+  const mk = (kind: TapeKind, seed: number, s: number) => tapeSpec(kind, 60, 19, '#e6d9b3', 0, seed, 0.35, tapeHand(s));
+
+  it('has more uneven ends at Daycare than at Master, on average over strips of every kind', () => {
+    for (const kind of kinds) {
+      let d = 0, m = 0;
+      for (let seed = 1; seed <= 24; seed++) {
+        d += rough(mk(kind, seed, 0));
+        m += rough(mk(kind, seed, 0.75));
+      }
+      expect(d, kind).toBeGreaterThan(m * 1.5);
+    }
+  });
+
+  it('is monotone for one torn strip: Daycare > Kindergarten > Weekend > Master', () => {
+    const r = [0, 0.25, 0.5, 0.75].map((s) => rough(mk('masking', 5, s)));
+    for (let i = 1; i < r.length; i++) expect(r[i]).toBeLessThan(r[i - 1]);
+  });
+
+  it('is exactly straight and square at God-like: no tear, no angle, no wrinkles, no lifted end', () => {
+    for (const kind of kinds)
+      for (let seed = 1; seed <= 12; seed++) {
+        const spec = mk(kind, seed, 1);
+        expect(spec.ends).toEqual([0, 0]);
+        expect(spec.endAngles).toEqual([0, 0]);
+        expect(spec.creases).toEqual([]);
+        expect(spec.bubbles).toEqual([]);
+        expect(spec.lift[0]).toBe(0);
+        expect(spec.lift[2]).toBe(0);
+        const d = tapeProfile(spec).data;
+        for (let i = 0; i < d.length; i++) expect(d[i]).toBe(0);
+      }
+  });
+
+  it('shows more and stronger wrinkles the worse the hand, the same wrinkles every time', () => {
+    let n0 = 0, n1 = 0, n3 = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      const a = mk('masking', seed, 0).creases;
+      const b = mk('masking', seed, 0.5).creases;
+      const c = mk('masking', seed, 0.75).creases;
+      expect(a.length).toBeLessThanOrEqual(MAX_WRINKLES);
+      expect(a.length).toBeGreaterThanOrEqual(b.length);
+      expect(b.length).toBeGreaterThanOrEqual(c.length);
+      expect(mk('masking', seed, 0).creases).toEqual(a);
+      n0 += a.length;
+      n1 += b.length;
+      n3 += c.length;
+    }
+    expect(n0).toBeGreaterThan(n1);
+    expect(n1).toBeGreaterThan(n3);
+  });
+
+  it('has more jagged ends, more bubbles, a stronger taper, more pressure unevenness and more curl as the skill drops', () => {
+    let j0 = 0, j2 = 0, b0 = 0, b2 = 0, c0 = 0, c2 = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const a = mk('masking', seed, 0), b = mk('masking', seed, 0.5), c = mk('masking', seed, 0.75);
+      expect(Math.abs(a.taper!)).toBeGreaterThan(Math.abs(b.taper!));
+      expect(Math.abs(b.taper!)).toBeGreaterThan(Math.abs(c.taper!));
+      expect(a.press!).toBeGreaterThan(b.press!);
+      expect(a.bubbles.length).toBeGreaterThanOrEqual(b.bubbles.length);
+      expect(b.bubbles.length).toBeGreaterThanOrEqual(c.bubbles.length);
+      j0 += rough(a); j2 += rough(b);
+      b0 += a.bubbles.length; b2 += c.bubbles.length;
+      c0 += a.lift[0] + a.lift[2]; c2 += c.lift[0] + c.lift[2];
+    }
+    expect(j0).toBeGreaterThan(j2);
+    expect(b0).toBeGreaterThan(b2);
+    expect(c0).toBeGreaterThan(c2);
+  });
+
+  it('keeps the same strip, bubbles and taper every time (deterministic) and none at God-like', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      expect(mk('clear', seed, 0.2)).toEqual(mk('clear', seed, 0.2));
+      const g = mk('clear', seed, 1);
+      expect([g.taper, g.press, g.jag, g.bubbles.length]).toEqual([0, 0, 0, 0]);
+    }
+  });
+
+  it('leaves a strip without a hand exactly as before (no hand fields at all)', () => {
+    const s = tapeSpec('masking', 60, 19, '#e6d9b3', 0, 7);
+    expect([s.tear, s.waver, s.wave]).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe('automatic tape-corners strips follow the skill', () => {
+  it('are specced with the hand of the piece skill (not the plain look)', () => {
+    expect(gluePassSource).toMatch(/tapeHand\(ladder\)/);
+    expect(gluePassSource).toMatch(/tapeSpec\(feel\.kind[^\n]*, hand\)/);
+  });
+
+  it('look rougher at Daycare than at Master and exactly clean at God-like', () => {
+    const a = tapeSpec('clear', 30, 12, '#f4f1e6', 0, 9, 0.4, tapeHand(0));
+    const m = tapeSpec('clear', 30, 12, '#f4f1e6', 0, 9, 0.4, tapeHand(0.75));
+    const g = tapeSpec('clear', 30, 12, '#f4f1e6', 0, 9, 0.4, tapeHand(1));
+    expect(rough(a)).toBeGreaterThan(rough(m));
+    expect(g.creases).toEqual([]);
+    expect(g.endAngles).toEqual([0, 0]);
+  });
+});

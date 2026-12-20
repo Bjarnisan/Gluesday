@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryEntryV2, StepMeta } from '../format';
-import { historyRows, isCleanState, offsetOf, originLabel, shiftHistory, shiftHistoryClamped } from '../nav';
+import { historyRows, isCleanState, offsetOf, originLabel, trimNotice, shiftHistory, shiftHistoryClamped } from '../nav';
 
 type S = { n: number };
 const states: S[] = Array.from({ length: 8 }, (_, n) => ({ n }));
@@ -146,5 +146,17 @@ describe('isCleanState (contract D9)', () => {
     expect(isCleanState(sP, [], { project: sP, futureHead: null })).toBe(true);
     expect(isCleanState(sP, [], null)).toBe(false);
     expect(isCleanState({ n: 1 }, [], { project: sP, futureHead: null })).toBe(false);
+  });
+});
+
+describe('trimNotice', () => {
+  it('says nothing when nothing was left out', () => {
+    expect(trimNotice(null, 150)).toBeNull();
+    expect(trimNotice({ undo: 0, redo: 2, reason: 'bytes' }, 150)).toBeNull();
+  });
+  it('says plainly how many steps were saved and how many were too big', () => {
+    expect(trimNotice({ undo: 74, redo: 0, reason: 'bytes' }, 76)).toBe('Saved the last 76 steps of undo. 74 steps before that were too big to keep. Undo in this window still has them all.');
+    expect(trimNotice({ undo: 1, redo: 0, reason: 'bytes' }, 1)).toContain('Saved the last 1 step of undo. 1 step before');
+    expect(trimNotice({ undo: 5, redo: 0, reason: 'pictures' }, 10)).toContain('need a photo you removed');
   });
 });

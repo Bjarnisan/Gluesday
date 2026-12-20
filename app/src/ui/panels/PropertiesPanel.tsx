@@ -18,6 +18,8 @@ import { GlueProps, ImageProps, ShapeProps, TapeProps, TextProps } from './KindP
 import { GlitterProps } from '../../glitter/ui/GlitterProps';
 import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
+import { Setting } from '../level/Setting';
+import { heightSectionLevel, isDepthStyle } from './heightLevel';
 import { deg as fmtDeg, mm } from './format';
 
 const r2d = (r: number) => (r * 180) / Math.PI;
@@ -243,18 +245,22 @@ function HeightSection(props: { project: Project; layers: Layer[] }) {
   const eff = effectiveElevationMm(project, first);
   // (one control, little effect on flat styles: it starts folded there; a clicked caret wins)
   return (
-    <Section title="Height" id="height" collapsible defaultCollapsed={style.depthScale < 0.5} className="pp-height">
-      <Slider
-        label="Raised above the card"
-        fx="raised"
-        value={first.elevationMm}
-        min={0}
-        max={10}
-        step={0.05}
-        format={mm}
-        hint="Height of this piece above whatever it is glued onto"
-        onChange={(v) => editLayers(layers.map((l) => l.id), (l) => void (l.elevationMm = v), 'Height', 'height')}
-      />
+    // owner answer interface-height-simple: Simple shows Height on depth styles (2.5D and the like); flat styles keep it under
+    // All settings. The style decides, never the skill (ui/panels/heightLevel.ts).
+    <Section title="Height" id="height" level={heightSectionLevel(style)} collapsible defaultCollapsed={!isDepthStyle(style)} className="pp-height">
+      <Setting level="simple">
+        <Slider
+          label="Raised above the card"
+          fx="raised"
+          value={first.elevationMm}
+          min={0}
+          max={10}
+          step={0.05}
+          format={mm}
+          hint="Height of this piece above whatever it is glued onto"
+          onChange={(v) => editLayers(layers.map((l) => l.id), (l) => void (l.elevationMm = v), 'Height', 'height')}
+        />
+      </Setting>
       <p className="pp-desc">
         Higher pieces cast longer, softer shadows onto what is underneath — like sticking them on foam pads. The <b>{style.name}</b> style multiplies height by{' '}
         {style.depthScale}× (now ≈ {mm(eff)} incl. glue).

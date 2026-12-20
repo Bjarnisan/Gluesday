@@ -114,6 +114,72 @@
   grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   gap: 14px 12px;
 }
+/* ---------------------------------------------------------------- start from my own photo (crop box) */
+.pk-photo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.pk-photo-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0.85;
+}
+.pk-photo-size {
+  margin: 8px 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pk-crop {
+  position: relative;
+  width: 100%;
+  max-height: 340px;
+  margin-top: 8px;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  background: #222;
+  border-radius: 3px;
+  outline-offset: 2px;
+}
+.pk-crop img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.pk-crop-dim {
+  position: absolute;
+  background: rgba(20, 16, 10, 0.55);
+  pointer-events: none;
+}
+.pk-crop-rect {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+  cursor: move;
+}
+.pk-crop-handle {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.7);
+  border-radius: 2px;
+}
+.pk-crop-nw { left: 0; top: 0; cursor: nwse-resize; }
+.pk-crop-n { left: 50%; top: 0; cursor: ns-resize; }
+.pk-crop-ne { left: 100%; top: 0; cursor: nesw-resize; }
+.pk-crop-e { left: 100%; top: 50%; cursor: ew-resize; }
+.pk-crop-se { left: 100%; top: 100%; cursor: nwse-resize; }
+.pk-crop-s { left: 50%; top: 100%; cursor: ns-resize; }
+.pk-crop-sw { left: 0; top: 100%; cursor: nesw-resize; }
+.pk-crop-w { left: 0; top: 50%; cursor: ew-resize; }
 .pk-style-caption {
   display: flex;
   flex-direction: column;

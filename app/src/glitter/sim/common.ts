@@ -23,6 +23,9 @@ export interface SimStats {
   lee: number;
   /** Loose flakes that were on the card when the blow started. */
   looseAtStart: number;
+  /** Caught flakes this blow shook loose, and glued flakes a hard breath tore off (blow). */
+  loosened: number;
+  stripped: number;
 }
 
 export function newStats(): SimStats {
@@ -38,6 +41,8 @@ export function newStats(): SimStats {
     windward: 0,
     lee: 0,
     looseAtStart: 0,
+    loosened: 0,
+    stripped: 0,
   };
 }
 

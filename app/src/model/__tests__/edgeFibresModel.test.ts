@@ -98,7 +98,7 @@ describe('the default seam', () => {
     delete old.finish.edgeOcclusion;
     delete old.finish.edgeFibres;
     const up = unpackProject(zipSync({ 'project.json': strToU8(JSON.stringify(old)) })).project;
-    expect([up.finish.paperTexture, up.finish.handling, up.finish.edgeOcclusion, up.finish.edgeFibres]).toEqual([1, 0, 1.25, 0.8]);
+    expect([up.finish.paperTexture, up.finish.handling, up.finish.edgeOcclusion, up.finish.edgeFibres]).toEqual([1, 0, 1.75, 0.8]);
   });
 });
 

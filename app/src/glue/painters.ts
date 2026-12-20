@@ -11,7 +11,7 @@
 import type { PaperType } from '../model/types';
 import { Rng } from '../util/random';
 import type { GlueField } from './field';
-import { hotStrings, lobeTail, renderHot, type HotBlob, type HotLobe, type HotTail } from './hotGlue';
+import { lobeTail, renderHot, type HotBlob, type HotLobe, type HotTail } from './hotGlue';
 import { clamp01, lerp, noise1, noise2, smoothstep } from './noise';
 import { edt } from './sdf';
 
@@ -857,14 +857,9 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
     }
   }
   renderHot(f, { lobes, tails, band: { bw, seed: seed + 1, blobs }, seed: seed + 2, wobble: lerp(0.3, 0.55, M), tuck: true });
-  // angel hair: only a few, thin, curling; most trail from a nozzle tail
-  const nStr = Math.min(8, countOf(rng, (M * rng.range(0.8, 3.5) + (M > 0.2 ? 0.6 : 0)) * cnt));
-  const starts: [number, number, number][] = tips.slice();
-  for (let i = 0; i < 3 && edges.length; i++) {
-    const p = pointOutside(f, rng, edges, 0.3, 1.5);
-    if (p) starts.push([p[0], p[1], Math.atan2(p[3], p[2])]);
-  }
-  hotStrings(f, rng, { count: nStr, starts, lenScale: lerp(0.5, 1, sz) * lerp(0.6, 1.1, M) });
+  // angel hair is no longer stamped here (3-6 mm strands inside the piece field): real strings are 20-150 mm and leave the
+  // piece, so they are their own skill-dependent map (hotStringMap.ts, drawn by gluePass.ts). `tips` stays for the lobes' tails.
+  void tips;
 }
 
 // ---------------------------------------------------------------------------

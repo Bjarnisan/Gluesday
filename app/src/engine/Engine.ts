@@ -93,6 +93,8 @@ export class Engine {
   private kit: GLKit | null = null;
   private renderer: Renderer | null = null;
   private capturePrefetch = false;
+  /** The glitter tool was used on this engine: a re-attached renderer (lost context) primes the glitter program again. */
+  private glitterWanted = false;
   private project: Project | null = null;
   /**
    * Render view (the viewport switch, ui.renderOn): on = the card photographed with the Render tab's lights, room,
@@ -153,6 +155,7 @@ export class Engine {
     this.listenPointers();
     this.startWarmUp(this.renderer as WarmableRenderer);
     if (this.capturePrefetch) this.renderer.prefetchCapturePrograms();
+    if (this.glitterWanted) this.primeGlitter();
     this.requestRender();
   }
 
@@ -312,6 +315,15 @@ export class Engine {
     this.renderer?.prefetchCapturePrograms();
   }
 
+  /**
+   * The glitter tool was chosen (or a card with glitter is shown): compile and prime the glitter program now, so the
+   * first pour does not hitch (glitter-startup-cost). Idempotent per renderer; a no-op before the canvas is attached.
+   */
+  primeGlitter(): void {
+    this.glitterWanted = true;
+    void this.renderer?.primeGlitter().then(() => this.requestRender());
+  }
+
   setInteracting(on: boolean): void {
     this.interacting = on;
     if (!on) this.requestRender();
@@ -324,6 +336,8 @@ export class Engine {
     this.builder.prune(ids);
     const gi = groupIndex(p); // (a piece hidden by its group is not built either)
     for (const l of p.layers) if (gi.visible(l)) void this.builder.ensure(p, l);
+    // a card that has glitter on it compiles the flake program ahead of its first draw (a card without glitter never does)
+    if (!this.glitterWanted && p.layers.some((l) => l.kind === 'glitter')) this.primeGlitter();
     if (p.background.imageAssetId && this.bgImage?.id !== p.background.imageAssetId) {
       const id = p.background.imageAssetId;
       getAssetBitmap(id).then((bmp) => {

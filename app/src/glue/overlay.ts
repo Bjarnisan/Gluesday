@@ -155,7 +155,7 @@ export function buildOverlayMap(piece: BuiltPiece, pxPerMm: number): OverlayMap 
 }
 
 /** Even-odd point-in-rings test (mm). */
-function pointInRings(rings: [number, number][][], x: number, y: number): boolean {
+export function pointInRings(rings: [number, number][][], x: number, y: number): boolean {
   let inside = false;
   for (const r of rings) {
     for (let i = 0, j = r.length - 1; i < r.length; j = i++) {

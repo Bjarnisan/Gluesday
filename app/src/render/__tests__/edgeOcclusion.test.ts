@@ -12,9 +12,11 @@ import {
   EO_DH_MIN,
   EO_E0,
   EO_RCAP,
+  EO_RK,
   EO_REACH_PAD,
   EO_RMIN,
   EO_SCENE_REACH_MM,
+  EO_TOP,
   EO_VARIANT_TRIM,
   discCoverage,
   edgeOcclusionAo,
@@ -66,8 +68,8 @@ const PAPER_H: ReadonlyArray<readonly [string, number]> = [
   ['cardboard', 1.838],
 ];
 
-/** The default Cut & Glue light of section 3.3 (daylight window): soft 0.8, tl 0.70, ambient share 0.45, K 0.85. */
-const CG = { K: 0.85, ambient: 0.45, soft: 0.8, tl: 0.7 };
+/** The default Cut & Glue light of section 3.3 (daylight window): soft 0.8, tl 0.70, ambient share 0.45, K 1.0 (the Cut & Glue Edge shadow since the owner asked for a darker, quicker-fading shadow; was 0.85 here and 0.7 in the style). */
+const CG = { K: 1.0, ambient: 0.45, soft: 0.8, tl: 0.7 };
 const prof = (h: number, x: number, side: 'shadow' | 'lit', over: Partial<EdgeProfileInput> = {}) => edgeOcclusionProfile({ h, x, side, ...CG, ...over });
 
 /** First distance (mm) at which the darkening has recovered to `frac` of the foot, by bisection (the profile is monotone). */
@@ -87,13 +89,13 @@ function recovery(h: number, frac: number, over: Partial<EdgeProfileInput> = {})
 describe('the two laws (G1)', () => {
   it('match the table of section 3.2', () => {
     const rows: Array<[number, number, number]> = [
-      [0.068, 0.92, 0.15],
-      [0.138, 1.01, 0.34],
-      [0.188, 1.07, 0.45],
-      [0.338, 1.21, 0.67],
-      [0.488, 1.33, 0.8],
-      [1.138, 1.71, 0.98],
-      [1.838, 2.0, 1.0],
+      [0.068, 0.66, 0.15],
+      [0.138, 0.72, 0.34],
+      [0.188, 0.76, 0.45],
+      [0.338, 0.87, 0.67],
+      [0.488, 0.95, 0.8],
+      [1.138, 1.23, 0.98],
+      [1.838, 1.4, 1.0],
     ];
     for (const [h, R, O0] of rows) {
       expect(edgeOcclusionR(h), `R(${h})`).toBeCloseTo(R, 1);
@@ -183,12 +185,12 @@ describe('zero where nothing is underneath (G2)', () => {
 });
 
 describe('bounds (G3)', () => {
-  it('R stays in [0.50, 2.00]', () => {
+  it('R stays in [0.35, 1.40]', () => {
     for (const h of [0, 0.001, 0.1, 1, 5, 100, 1e6]) {
       expect(edgeOcclusionR(h)).toBeGreaterThanOrEqual(EO_RMIN);
       expect(edgeOcclusionR(h)).toBeLessThanOrEqual(EO_RCAP);
     }
-    expect(edgeOcclusionR(0)).toBeCloseTo(EO_RMIN + 1.1 * Math.sqrt(EO_E0), 12);
+    expect(edgeOcclusionR(0)).toBeCloseTo(EO_RMIN + EO_RK * Math.sqrt(EO_E0), 12);
   });
 
   it('property: reach R + shift never exceeds EDGE_AO_REACH_MM <= the tile apron of 3.5 mm', () => {
@@ -200,8 +202,8 @@ describe('bounds (G3)', () => {
       const reach = edgeOcclusionReach(h, r(), r() * 3);
       expect(reach).toBeLessThanOrEqual(EDGE_AO_REACH_MM);
     }
-    // the worst case is 3.2 mm on the shadow side
-    expect(edgeOcclusionReach(5, 0, 1)).toBeCloseTo(3.2, 6);
+    // the worst case is 2.24 mm on the shadow side (3.2 mm before the darker, quicker-fading plan)
+    expect(edgeOcclusionReach(5, 0, 1)).toBeCloseTo(2.24, 6);
   });
 
   it('property: ao is in [0, min(K, AO_CAP)] and the factor never drops below 1 - ambient * AO_CAP', () => {
@@ -301,16 +303,16 @@ describe('sidedness (G4)', () => {
 });
 
 describe('the profile against the design (section 3.3 tables, the real ranges of section 8)', () => {
-  it('matches the daylight-window table (K 0.85, A 0.45, soft 0.8, tl 0.70) within 0.004', () => {
+  it('matches the daylight-window table (K 1.0, A 0.45, soft 0.8, tl 0.70) within 0.005', () => {
     const table: Array<[string, number, 'shadow' | 'lit', number[]]> = [
-      ['printer', 0.138, 'shadow', [0.902, 0.908, 0.921, 0.934, 0.957, 0.98, 0.995, 1]],
-      ['printer', 0.138, 'lit', [0.953, 0.958, 0.968, 0.977, 0.991, 1, 1, 1]],
-      ['kraft', 0.188, 'shadow', [0.87, 0.878, 0.894, 0.91, 0.939, 0.969, 0.99, 1]],
-      ['cardstock', 0.338, 'shadow', [0.804, 0.814, 0.836, 0.857, 0.896, 0.939, 0.972, 1]],
-      ['cardstock', 0.338, 'lit', [0.908, 0.916, 0.933, 0.948, 0.974, 0.994, 1, 1]],
-      ['printer on foam', 1.138, 'shadow', [0.705, 0.716, 0.738, 0.76, 0.803, 0.852, 0.897, 0.966]],
-      ['cardboard', 1.838, 'shadow', [0.694, 0.704, 0.723, 0.742, 0.78, 0.825, 0.867, 0.937]],
-      ['tissue', 0.068, 'shadow', [0.958, 0.961, 0.967, 0.973, 0.983, 0.994, 0.999, 1]],
+      ['printer', 0.138, 'shadow', [0.9, 0.913, 0.937, 0.957, 0.985, 0.999, 1, 1]],
+      ['printer', 0.138, 'lit', [0.965, 0.973, 0.985, 0.993, 1, 1, 1, 1]],
+      ['kraft', 0.188, 'shadow', [0.867, 0.883, 0.913, 0.939, 0.976, 0.998, 1, 1]],
+      ['cardstock', 0.338, 'shadow', [0.798, 0.819, 0.859, 0.895, 0.951, 0.989, 1, 1]],
+      ['cardstock', 0.338, 'lit', [0.931, 0.943, 0.965, 0.98, 0.997, 1, 1, 1]],
+      ['printer on foam', 1.138, 'shadow', [0.689, 0.712, 0.755, 0.795, 0.866, 0.933, 0.975, 1]],
+      ['cardboard', 1.838, 'shadow', [0.676, 0.696, 0.736, 0.773, 0.84, 0.908, 0.956, 0.998]],
+      ['tissue', 0.068, 'shadow', [0.957, 0.963, 0.974, 0.984, 0.996, 1, 1, 1]],
     ];
     const xs = [0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5];
     for (const [name, h, side, want] of table) {
@@ -318,11 +320,11 @@ describe('the profile against the design (section 3.3 tables, the real ranges of
     }
   });
 
-  it('the Christmas evening lamp (soft 0.45, tl 1, A 0.25, K 0.85) leaves the lit side almost untouched', () => {
+  it('the Christmas evening lamp (soft 0.45, tl 1, A 0.25, K 1.0) leaves the lit side almost untouched', () => {
     const o = { soft: 0.45, tl: 1, ambient: 0.25 };
-    expect(prof(0.138, 0.05, 'shadow', o)).toBeCloseTo(0.931, 2);
-    expect(prof(0.338, 0.05, 'shadow', o)).toBeCloseTo(0.862, 2);
-    expect(prof(1.138, 0.05, 'shadow', o)).toBeCloseTo(0.792, 2);
+    expect(prof(0.138, 0.05, 'shadow', o)).toBeCloseTo(0.923, 2);
+    expect(prof(0.338, 0.05, 'shadow', o)).toBeCloseTo(0.844, 2);
+    expect(prof(1.138, 0.05, 'shadow', o)).toBeCloseTo(0.775, 2);
     expect(prof(0.138, 0.5, 'lit', o)).toBeGreaterThan(0.998);
   });
 
@@ -338,18 +340,18 @@ describe('the profile against the design (section 3.3 tables, the real ranges of
     }
   });
 
-  it('the d90/d50 of the thin papers is 2.0 to 2.1 under the hard-side light of the design; the capped foam and board 1.8 to 2.0', () => {
+  it('the d90/d50 of the thin papers is 2.2 to 2.3 under the hard-side light (2.0 to 2.1 before the quicker-fading plan: the distances shrank, the ratio did not); the capped foam and board 1.9 to 2.05', () => {
     const o = { soft: 0.4, tl: 1, ambient: 0.5, K: 1 };
     for (const h of [0.138, 0.188, 0.338]) {
       const ratio = recovery(h, 0.9, o) / recovery(h, 0.5, o);
-      expect(ratio).toBeGreaterThan(2.0);
-      expect(ratio).toBeLessThan(2.1);
+      expect(ratio).toBeGreaterThan(2.15);
+      expect(ratio).toBeLessThan(2.3);
     }
     // AO_CAP flattens the top of the profile where K * O0 exceeds 0.9 (section 3.3): the tail is a little shorter against the d50
     for (const h of [1.138, 1.838]) {
       const ratio = recovery(h, 0.9, o) / recovery(h, 0.5, o);
-      expect(ratio).toBeGreaterThan(1.8);
-      expect(ratio).toBeLessThan(2.0);
+      expect(ratio).toBeGreaterThan(1.9);
+      expect(ratio).toBeLessThan(2.05);
     }
   });
 
@@ -361,7 +363,7 @@ describe('the profile against the design (section 3.3 tables, the real ranges of
     expect(foot(0.338)).toBeCloseTo(0.66, 1);
     expect(foot(1.138)).toBeCloseTo(1 - 0.5 * AO_CAP, 12);
     expect(foot(1.838)).toBeCloseTo(1 - 0.5 * AO_CAP, 12);
-    const d50 = [0.52, 0.55, 0.63]; // the thin ones are not touched by the cap
+    const d50 = [0.29, 0.31, 0.35]; // (0.52, 0.55, 0.63 before the quicker-fading plan) the thin ones are not touched by the cap
     [0.138, 0.188, 0.338].forEach((h, i) => expect(recovery(h, 0.5, o), String(h)).toBeCloseTo(d50[i], 1));
   });
 
@@ -433,7 +435,7 @@ describe('the profile against the design (section 3.3 tables, the real ranges of
     expect(edgeOcclusionShape(0)).toBe(0);
     expect(edgeOcclusionShape(0.75)).toBeCloseTo(1, 12);
     expect(edgeOcclusionShape(1)).toBeCloseTo(1, 12);
-    expect(edgeOcclusionShape(0.5)).toBeCloseTo(Math.pow(1 / 1.5, 1.3), 12);
+    expect(edgeOcclusionShape(0.5)).toBeCloseTo(Math.pow(1 / 1.5, 1.8), 12);
   });
 });
 
@@ -559,7 +561,7 @@ describe('the GLSL text (interpolated into the shadow shader by lane E1)', () =>
   });
 });
 
-describe('the scene-derived reach of the ring (Z19 remedy: the view plan keeps what the scene needs, not 3.3 mm)', () => {
+describe('the scene-derived reach of the ring (Z19 remedy: the view plan keeps what the scene needs, not the 2.34 mm worst case)', () => {
   it('EDGE_AO_REACH_MM is the exact worst case plus EO_REACH_PAD: R cap + the shift of a tall step under a hard low key', () => {
     expect(edgeOcclusionReach(50, 0, 1) + EO_REACH_PAD).toBeCloseTo(EDGE_AO_REACH_MM, 12);
   });
@@ -575,12 +577,12 @@ describe('the scene-derived reach of the ring (Z19 remedy: the view plan keeps w
     }
   });
 
-  it('flat paper needs 1.7 to 2.3 mm under a hard key, 3.3 only from a step of about 2 mm and more', () => {
-    expect(edgeOcclusionSceneReach(0.34, 0)).toBeGreaterThan(1.7);
-    expect(edgeOcclusionSceneReach(0.34, 0)).toBeLessThan(2.1);
-    expect(edgeOcclusionSceneReach(0.49, 0)).toBeLessThan(2.3);
-    expect(edgeOcclusionSceneReach(0.14, 0)).toBeLessThan(1.8);
-    expect(edgeOcclusionSceneReach(2.0, 0)).toBeGreaterThan(3.25);
+  it('flat paper needs 1.2 to 1.6 mm under a hard key, 2.34 only from a step of about 1.6 mm and more', () => {
+    expect(edgeOcclusionSceneReach(0.34, 0)).toBeGreaterThan(1.3);
+    expect(edgeOcclusionSceneReach(0.34, 0)).toBeLessThan(1.6);
+    expect(edgeOcclusionSceneReach(0.49, 0)).toBeLessThan(1.75);
+    expect(edgeOcclusionSceneReach(0.14, 0)).toBeLessThan(1.3);
+    expect(edgeOcclusionSceneReach(2.0, 0)).toBeGreaterThan(2.33);
     expect(edgeOcclusionSceneReach(6, 0)).toBeCloseTo(EDGE_AO_REACH_MM, 9);
   });
 
@@ -603,5 +605,37 @@ describe('the scene-derived reach of the ring (Z19 remedy: the view plan keeps w
       const at = edgeOcclusionProfileAo({ h, x: reach, side: 'shadow', K: 2, ambient: 1, soft: s, tl: 1 });
       expect(at).toBe(0);
     }
+  });
+});
+
+describe('darker and quicker-fading (owner note edge-shadow-strength, docs/EDGE_OCCLUSION.md 12)', () => {
+  /** The old laws (before the owner's note), kept here as a number reference only: R = 0.5 + 1.1 sqrt(h + 0.08) capped 2.0, gamma 1.3, K 0.7. */
+  const oldProfile = (h: number, x: number) => {
+    const R = Math.min(Math.max(0.5 + 1.1 * Math.sqrt(h + EO_E0), 0.5), 2.0);
+    const shift = (0.45 + (0.15 * R) / 2.0) * (1 - 0.55 * 0.8) * 0.7 * R;
+    const c = discCoverage(x - shift, R);
+    const n = Math.min(2 * c, EO_TOP) / EO_TOP;
+    return 1 - 0.45 * Math.min(edgeOcclusionO0(h) * Math.pow(n, 1.3) * 0.7, AO_CAP);
+  };
+
+  it('the Cut & Glue shadow at the edge is darker than the old default (K 0.7) for every paper', () => {
+    for (const [name, h] of PAPER_H) expect(1 - prof(h, 0.02, 'shadow'), name).toBeGreaterThan((1 - oldProfile(h, 0.02)) * 1.2);
+  });
+
+  it('and it is gone sooner: the 99 percent recovery is under 2 mm for every paper in the hard-side light, and shorter than before for each', () => {
+    const o = { soft: 0, tl: 1, ambient: 0.5, K: 1 };
+    for (const [name, h] of PAPER_H) {
+      expect(recovery(h, 0.99, o), name).toBeLessThan(2.0);
+      let oldEnd = 0;
+      for (let x = 0; x < 6; x += 0.01) if (1 - oldProfile(h, x) > 0.003) oldEnd = x;
+      let newEnd = 0;
+      for (let x = 0; x < 6; x += 0.01) if (1 - prof(h, x, 'shadow', { soft: 0.8, tl: 0.7 }) > 0.003) newEnd = x;
+      expect(newEnd, name).toBeLessThan(oldEnd);
+    }
+  });
+
+  it('the worst reach (tall step, hard low key) is 2.24 mm and the view reach 2.34 mm', () => {
+    expect(edgeOcclusionReach(50, 0, 1)).toBeCloseTo(2.24, 9);
+    expect(EDGE_AO_REACH_MM).toBe(2.34);
   });
 });

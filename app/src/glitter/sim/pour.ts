@@ -11,10 +11,13 @@
  * Pure and DOM-free.
  */
 import { SLOT_HELD, SIZE_PITCH_MM, latticeKey, addLattice, type Deposit, type FlakeSize, type Lattice } from '../deposit/format';
-import { BELL3_PEAK, bell3, draw, hash4, noise1 } from './rng';
+import { BELL3_PEAK, bell3, draw, hash4, mix32, noise1 } from './rng';
+
+const INV_2_32 = 1 / 4294967296;
 import { addLoose, newStats, type SimJob, type SimStats } from './common';
 import { dilatedGlueCells, type SimField } from './field';
 import type { GlitterSkillEffects } from '../skill';
+import { buildPatchMap, featherGlueEdges, patchAt, patchSeedOf, type PatchMap } from './patch';
 
 /** Flakes per mm2 of one full layer, by size (pitch 0.2 / 0.5 / 1.0 mm). */
 export const MONOLAYER_PER_MM2: Record<FlakeSize, number> = { fine: 25, medium: 4, chunky: 1 };
@@ -67,6 +70,9 @@ export class PourJob implements SimJob {
   // cover mode
   private cells: Int32Array = new Int32Array(0);
   private perCell = 0;
+  /** Where the glue holds glitter thickly or hardly at all (null = evenly: patchiness 0). */
+  private patch: PatchMap | null = null;
+  private slotSeed = 0;
   /** Test hook: flake indices to leave out (locality tests). */
   skip: ReadonlySet<number> | null = null;
 
@@ -114,6 +120,51 @@ export class PourJob implements SimJob {
       }
     }
     this.stats.poured = 0;
+    this.bakePatches();
+  }
+
+  /** Bakes the patch map over the part of the card this pour can reach (nothing when the pour is not patchy). */
+  private bakePatches(): void {
+    const patchiness = this.p.effects.patchiness ?? 0;
+    if (!(patchiness > 0)) return;
+    const f = this.f;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    if (this.mode === 'cover') {
+      for (let q = 0; q < this.cells.length; q++) {
+        const ci = this.cells[q];
+        const cx = ci % f.fw;
+        const cy = (ci - cx) / f.fw;
+        if (cx < x0) x0 = cx;
+        if (cx > x1) x1 = cx;
+        if (cy < y0) y0 = cy;
+        if (cy > y1) y1 = cy;
+      }
+      x0 *= f.cell;
+      y0 *= f.cell;
+      x1 = (x1 + 1) * f.cell;
+      y1 = (y1 + 1) * f.cell;
+    } else {
+      const m = this.radius + this.p.effects.wanderMm + 2;
+      for (let k = 0; k < this.px.length; k++) {
+        x0 = Math.min(x0, this.px[k] - m);
+        x1 = Math.max(x1, this.px[k] + m);
+        y0 = Math.min(y0, this.py[k] - m);
+        y1 = Math.max(y1, this.py[k] + m);
+      }
+    }
+    if (!(x1 > x0 && y1 > y0)) return;
+    x0 = Math.max(0, x0);
+    y0 = Math.max(0, y0);
+    x1 = Math.min(f.wMm, x1);
+    y1 = Math.min(f.hMm, y1);
+    if (!(x1 > x0 && y1 > y0)) return;
+    const ps = patchSeedOf(this.lat.key);
+    this.slotSeed = mix32((ps ^ 0x2f6b1d93) >>> 0);
+    this.patch = buildPatchMap(ps, patchiness, x0, y0, x1, y1);
+    featherGlueEdges(this.patch, ps, f.grab, f.fw, f.fh, f.cell);
   }
 
   progress(): number {
@@ -194,6 +245,15 @@ export class PourJob implements SimJob {
     this.next = end;
   }
 
+  /**
+   * Whether slot (i, j) can hold a flake at all in this pour: a fixed draw of the slot against the patch density there, so
+   * a bare patch stays bare however many flakes fall on it (a per-flake chance would fill every gap with the surplus).
+   */
+  private takes(patch: PatchMap, i: number, j: number, lat: Lattice): boolean {
+    const dens = patchAt(patch, (i + 0.5) * lat.pitchMm, (j + 0.5) * lat.pitchMm);
+    return dens >= 1 || mix32(((j * lat.w + i) ^ this.slotSeed) >>> 0) * INV_2_32 < dens;
+  }
+
   /** One flake lands at (x, y) mm. */
   private land(h: number, x: number, y: number): void {
     const lat = this.lat;
@@ -209,8 +269,9 @@ export class PourJob implements SimJob {
     // the glue is read at the slot's centre, so a held flake always sits on a glue cell
     const ci = Math.min(f.fh - 1, Math.floor(((j + 0.5) * lat.pitchMm) / f.cell)) * f.fw + Math.min(f.fw - 1, Math.floor(((i + 0.5) * lat.pitchMm) / f.cell));
     const g = f.grab[ci];
+    const patch = this.patch;
     if (g) {
-      if (!(d[j * lat.w + i] & SLOT_HELD) && draw(h, 6) < GRAB2[g]) {
+      if (!(d[j * lat.w + i] & SLOT_HELD) && draw(h, 6) < GRAB2[g] && (!patch || this.takes(patch, i, j, lat))) {
         d[j * lat.w + i] |= SLOT_HELD;
         this.stats.stuck++;
         return;
@@ -227,7 +288,7 @@ export class PourJob implements SimJob {
         const cx = Math.floor(((i2 + 0.5) * lat.pitchMm) / f.cell);
         const cy = Math.floor(((j2 + 0.5) * lat.pitchMm) / f.cell);
         const g2 = f.grab[Math.min(f.fh - 1, cy) * f.fw + Math.min(f.fw - 1, cx)];
-        if (g2 && draw(h, 10 + 3 * t) < GRAB2[g2]) {
+        if (g2 && draw(h, 10 + 3 * t) < GRAB2[g2] && (!patch || this.takes(patch, i2, j2, lat))) {
           d[k2] |= SLOT_HELD;
           this.stats.stuck++;
           return;

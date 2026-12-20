@@ -10,7 +10,8 @@
  *
  * Pure and DOM-free; no Math.tan / exp in here (the aim slope is a short series).
  */
-import { MASTER_LEVEL, beyondHumanScale, beyondPhysicsScale } from '../model/skill';
+import { MASTER_LEVEL, beyondHumanScale, beyondPhysicsScale, nearestStop } from '../model/skill';
+import type { BlowDir } from './model';
 
 /** Table values at the five levels, in ladder order (Daycare .. God-like). */
 export const LEVEL_KNOTS = [0, 0.25, 0.5, 0.75, 1] as const;
@@ -29,6 +30,11 @@ export const PUFF_COVERAGE = [0.82, 0.87, 0.92, 0.97, 0.97] as const;
 export const CLING_P = [0.25, 0.25, 0.23, 0.16, 0.16] as const;
 /** How much of the seam catch the level keeps (design: 1 / 0.9 / 0.7 / 0.6 / 0.5). */
 export const SEAM_CATCH = [1, 0.9, 0.7, 0.6, 0.5] as const;
+/**
+ * How patchy a pour lies on its glue, 0 (even) .. 1 (dense clumps, bare gaps, a speckled fringe: owner request 19 Dec 2026,
+ * from photos of real glitter). A careless hand and a quick shake leave more gaps; God-like has none (beyondHumanScale).
+ */
+export const PATCHINESS = [1, 0.7, 0.375, 0.2, 0.2] as const;
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -62,6 +68,8 @@ export interface GlitterSkillEffects {
   clingP: number;
   /** Multiplier of every seam catch, 0.5..1. */
   seamCatch: number;
+  /** How patchy the pour lies on the glue, 0..1 (0 at God-like). */
+  patchiness: number;
 }
 
 /** The effects at a ladder value: monotone in `skill` for every field (checked by the tests). */
@@ -79,12 +87,33 @@ export function glitterSkillEffects(skill: number): GlitterSkillEffects {
     puffCoverage: 1 - (1 - cov) * human,
     clingP: lerpKnots(CLING_P, Math.min(s, MASTER_LEVEL)) * physics,
     seamCatch: lerpKnots(SEAM_CATCH, s),
+    patchiness: lerpKnots(PATCHINESS, Math.min(s, MASTER_LEVEL)) * human,
   };
+}
+
+/**
+ * "Daycare never blows towards you" (owner answer glitter-blow-direction): at the Daycare level a blow with a downward
+ * part (S, SE, SW) is blown sideways instead, on the same side (S goes to the right). Every other level, and every
+ * other direction, is as chosen. The result is what the action stores, so the recipe replays exactly. This is a
+ * behaviour of the level, not a lock: the pad still offers all eight and says what Daycare does with them.
+ */
+export function blowDirForSkill(dirDeg: BlowDir, skill: number): { dir: BlowDir; changed: boolean } {
+  if (nearestStop(skill).id !== 'daycare') return { dir: dirDeg, changed: false };
+  const to: Partial<Record<BlowDir, BlowDir>> = { 135: 90, 180: 90, 225: 270 };
+  const dir = to[dirDeg];
+  return dir === undefined ? { dir: dirDeg, changed: false } : { dir, changed: true };
 }
 
 /** Paper under a flake changes how much it clings (design G-Q6). Index = `ClingClass`. */
 export const CLING_CLASS_BARE = 0;
-export const CLING_MULT: readonly number[] = [1, 1.5, 1.3, 1.2, 0.8];
+export const CLING_MULT: readonly number[] = [1, 1.5, 1.3, 1.2, 0.8, 0.5];
+/** Tape: slippery, so a loose flake clings little, and an edge under or at it catches little (see `CATCH_MULT`). */
+export const CLING_CLASS_TAPE = 5;
+/**
+ * How readily an edge of this material catches a flake, by the same index: fibrous papers hold flakes (tissue, cardboard,
+ * watercolour), foil / vellum / glossy are smooth, tape is slippery and its low, sloped edge hardly holds any.
+ */
+export const CATCH_MULT: readonly number[] = [1, 1.3, 1.15, 1.25, 0.6, 0.08];
 /** Paper type id -> cling class (tissue x1.5, watercolour x1.3, cardboard x1.2, foil / vellum / glossy x0.8, else x1). */
 export function clingClassOfPaper(paperTypeId: string): number {
   switch (paperTypeId) {

@@ -216,19 +216,20 @@ describe('the mat for every canvas preset', () => {
     }
   });
 
-  it('A6 and 6x4 in would fit A4 by geometry alone: only the tiny-card rule keeps them on A3', () => {
+  it('A6 and 6x4 in would fit A4 by geometry alone: the A3-for-every-card rule keeps them on A3', () => {
     for (const id of ['a6-portrait', 'a6-landscape', '4x6-landscape']) {
       const p = CANVAS_PRESETS.find((c) => c.id === id)!;
       const need = requiredRoomMm(p.widthMm, p.heightMm);
       expect(need.w, id).toBeLessThanOrEqual(WORK_MAT_RUNGS[0].w);
       expect(need.h, id).toBeLessThanOrEqual(WORK_MAT_RUNGS[0].h);
-      expect(Math.max(p.widthMm, p.heightMm), id).toBeGreaterThan(A4_MAX_CARD_LONG_MM);
+      expect(workSurfaceFor(p.widthMm, p.heightMm, 'right', 'kraft').rung.id, id).toBe('A3');
     }
   });
 });
 
-describe('A4 and portrait mats', () => {
-  it('A4 only when the card is tiny AND the room really fits', () => {
+describe('A3 for every card, and portrait mats', () => {
+  it('owner answer zoom-mat-size: no card, however tiny, gets an A4 mat; the A3 landscape mat holds the room', () => {
+    expect(A4_MAX_CARD_LONG_MM).toBe(0);
     const tiny: [number, number][] = [
       [100, 70],
       [70, 100],
@@ -240,30 +241,29 @@ describe('A4 and portrait mats', () => {
     ];
     for (const [w, h] of tiny) {
       const s = workSurfaceFor(w, h, 'right', 'kraft');
-      expect(s.rung.id, `${w}x${h}`).toBe('A4');
+      expect(s.rung.id, `${w}x${h}`).toBe('A3');
+      expect(s.orientation, `${w}x${h}`).toBe('landscape');
+      expect(s.mat.w, `${w}x${h}`).toBe(450);
+      expect(s.mat.h, `${w}x${h}`).toBe(300);
       expectRoom(s, `${w}x${h}`);
     }
   });
 
-  it('every card up to the cap fits A4 (the cap is a safe sufficient rule: no tiny card ever needs a bigger rung)', () => {
-    for (let w = 10; w <= A4_MAX_CARD_LONG_MM; w += 5) {
-      for (let h = 10; h <= A4_MAX_CARD_LONG_MM; h += 5) {
+  it('every small card (10 to 135 mm, both hands) gets the A3 mat, never A4', () => {
+    for (let w = 10; w <= 135; w += 25) {
+      for (let h = 10; h <= 135; h += 25) {
         for (const hand of HANDS) {
           const s = workSurfaceFor(w, h, hand, 'midnight');
-          expect(s.rung.id, `${w}x${h} ${hand}`).toBe('A4');
+          expect(s.rung.id, `${w}x${h} ${hand}`).toBe('A3');
           expectRoom(s, `${w}x${h} ${hand}`);
         }
       }
     }
   });
 
-  it('a card just over the cap goes to A3 although A4 would still hold it by geometry', () => {
-    const w = A4_MAX_CARD_LONG_MM + 1;
-    const h = 95;
-    const need = requiredRoomMm(w, h);
-    expect(need.w).toBeLessThanOrEqual(300);
-    expect(need.h).toBeLessThanOrEqual(220);
-    expect(workSurfaceFor(w, h, 'right', 'kraft').rung.id).toBe('A3');
+  it('a card that needs more room than A3 still grows the mat (the mat is a floor, not a cap)', () => {
+    expect(workSurfaceFor(400, 100, 'right', 'kraft').rung.id).not.toBe('A4');
+    expect(workSurfaceFor(500, 300, 'right', 'kraft').rung.index).toBeGreaterThan(1);
   });
 
   it('portrait only when it fits a smaller rung than landscape', () => {
@@ -281,7 +281,7 @@ describe('A4 and portrait mats', () => {
         if (pick.orientation !== 'portrait') continue;
         const need = requiredRoomMm(w, h);
         for (let i = 0; i <= pick.rung.index; i++) {
-          if (i === 0 && Math.max(w, h) > A4_MAX_CARD_LONG_MM) continue;
+          if (i === 0) continue; // A4 is never chosen
           const r = workMatRung(i);
           expect(r.w >= need.w - EPS && r.h >= need.h - EPS, `${w}x${h}: landscape rung ${r.id} must not fit`).toBe(false);
         }

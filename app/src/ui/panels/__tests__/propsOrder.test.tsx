@@ -42,6 +42,8 @@ vi.mock('../../../state/store', async (importOriginal) => {
 });
 
 import { useStore } from '../../../state/store';
+import { LevelOverride } from '../../level/useInterfaceLevel';
+import type { InterfaceLevel } from '../../level/levels';
 import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../../model/factory';
 import type { Layer } from '../../../model/types';
 import { PROPS_SECTION_ORDER, PropertiesPanel } from '../PropertiesPanel';
@@ -75,13 +77,20 @@ function setup(styleId = 'cutglue') {
   useStore.getState().setProject({ ...p, layers }, { resetHistory: true });
   return { img, txt, shp, tape, glue };
 }
+/** The interface level the panel renders at (the store's initial state is what a static render sees, so the level is forced). */
+let atLevel: InterfaceLevel = 'simple';
 const render = (ids: string[]) => {
   useStore.getState().select(ids);
-  return html(<PropertiesPanel />);
+  return html(
+    <LevelOverride level={atLevel}>
+      <PropertiesPanel />
+    </LevelOverride>,
+  );
 };
 
 beforeEach(() => {
   storage.data.clear();
+  atLevel = 'simple';
 });
 
 describe('section order (plan 1.1, P13)', () => {
@@ -94,7 +103,7 @@ describe('section order (plan 1.1, P13)', () => {
     ['text', 'pp-text'],
     ['shape', 'pp-shape'],
   ] as const)('%s: the kind section, then Paper, Cut, Position, Glue, Height', (kind, kindCls) => {
-    const L = setup();
+    const L = setup('diorama'); // (Height shows in Simple on a depth style only)
     const id = kind === 'image' ? L.img.id : kind === 'text' ? L.txt.id : L.shp.id;
     const h = render([id]);
     const pos = [kindCls, 'pp-paper', 'pp-cut', 'pp-transform', 'pp-glue', 'pp-height'].map((c) => h.indexOf(`pp-section ${c}`));
@@ -103,12 +112,14 @@ describe('section order (plan 1.1, P13)', () => {
   });
 
   it('Glue and Height start folded on a flat style; open on diorama; a clicked caret wins', () => {
+    atLevel = 'all';
     let L = setup('cutglue');
     let h = render([L.img.id]);
     expect(sectionOf(h, 'pp-glue')).toContain('is-collapsed');
     expect(sectionOf(h, 'pp-height')).toContain('is-collapsed');
     expect(h).not.toContain('>Mess<');
     expect(h).not.toContain('>Raised above the card<');
+    atLevel = 'simple';
     expect(sectionOf(h, 'pp-paper')).not.toContain('is-collapsed');
     L = setup('diorama');
     h = render([L.img.id]);
@@ -124,6 +135,42 @@ describe('section order (plan 1.1, P13)', () => {
   });
 });
 
+describe('Height in Simple (owner answer interface-height-simple)', () => {
+  it('Simple: a depth style shows the Height section with its slider; a flat style does not show it at all', () => {
+    let L = setup('diorama');
+    let h = render([L.img.id]);
+    expect(sectionOf(h, 'pp-height')).toContain('>Raised above the card<');
+    expect(sectionOf(h, 'pp-height')).not.toContain('is-collapsed');
+    L = setup('cutglue');
+    h = render([L.img.id]);
+    expect(h).not.toContain('pp-section pp-height');
+    expect(h).not.toContain('>Raised above the card<');
+  });
+
+  it('All settings: Height is there on both, folded on the flat style; the skill never decides', () => {
+    atLevel = 'all';
+    let L = setup('cutglue');
+    expect(render([L.img.id])).toContain('pp-section pp-height');
+    L = setup('diorama');
+    expect(sectionOf(render([L.img.id]), 'pp-height')).toContain('>Raised above the card<');
+    // a master crafter and a beginner see the same on a flat style in Simple
+    atLevel = 'simple';
+    for (const skill of [0.05, 0.95]) {
+      L = setup('cutglue');
+      useStore.getState().updateProject((d) => {
+        const t = d.layers.find((l) => l.id === L.img.id)!;
+        t.look = { ...t.look, cut: { skill } };
+      });
+      expect(render([L.img.id])).not.toContain('pp-section pp-height');
+    }
+  });
+
+  it('tape and glue smears have no Height section either way (as before)', () => {
+    const L = setup('diorama');
+    expect(render([L.tape.id])).not.toContain('pp-section pp-height');
+    expect(render([L.glue.id])).not.toContain('pp-section pp-height');
+  });
+});
 describe('photo: Paper, Cut, Glue, Position bodies (P2, P5, P10, P14)', () => {
   it('Paper: Print, Paper colour, Printed on, Age, Wrinkles; 3 paper columns; Age New … Old', () => {
     const L = setup('diorama');

@@ -10,6 +10,7 @@
  * Output coordinates are mask px.
  */
 import type { PieceSource } from '../build/types';
+import { roughFactor } from './scale';
 import type { CutToolId, Vec2 } from '../model/types';
 import { area, bounds, normalizeOrientation, perimeter, pointInRing, resample, signedArea, smoothRing, type Ring } from '../geometry/polygon';
 import { boxDownsample, rasterizeCoverage, rasterizeInside } from '../geometry/raster';
@@ -53,7 +54,7 @@ export function regionParams(tool: CutToolId, skill: number, roughness: number, 
   if (tool !== 'scissors') return toolRegionParams(tool, skill, roughness, marginMm, fillHoles, featureMm, opts);
   const sk = clamp01(skill);
   const ro = clamp01(roughness);
-  const rf = 0.6 + 0.8 * ro;
+  const rf = roughFactor(ro);
   // margin unevenness scales down for tiny margins (lettering cut on the line still wobbles);
   // cutting well inside the subject there is no line to follow either, so it wobbles like a margin
   const mscale = Math.min(1, 0.4 + Math.abs(marginMm) / 4);

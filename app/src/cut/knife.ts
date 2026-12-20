@@ -20,7 +20,7 @@ import { analyze } from './path';
 import { clipSlitsToPaper, strokeCut, type StrokeHand, type StrokeParams, type StrokeCutResult } from './strokes';
 import { grainFactor, type ToolContext } from './context';
 import { hashSeed, Rng } from '../util/random';
-import { dullness, grainAlong, grossAmplitudeScale, grossHalfBandMm, TOOL_FACTOR, type Level7 } from './scale';
+import { dullness, grainAlong, grossAmplitudeScale, grossHalfBandMm, TOOL_FACTOR, roughFactor, type Level7 } from './scale';
 import { EVENT_CAP_FRAC, grossPool, LATERAL_CAP_FRAC, row, toolSkill, type GrossEvent, type ToolSkill } from './toolRegion';
 
 const D2R = Math.PI / 180;
@@ -72,7 +72,7 @@ export const KNIFE = {
 
 /** Legacy-compatible parameters (research index r; kept for callers that only know r). */
 export function knifeParams(skill: number, rough: number, mm: number, marginMm: number, k: ToolSkill = toolSkill({ skill })): StrokeParams {
-  const rf = 0.6 + 0.8 * rough;
+  const rf = roughFactor(rough);
   const J = (v: Level7) => row(k, 'J', v) * rf;
   const M = (v: Level7) => Math.min(1, row(k, 'M', v));
   const F = (v: Level7) => row(k, 'F', v);
@@ -136,7 +136,7 @@ function ringSizeMm(ring: Ring, mm: number): number {
 /** The knife's hand for one ring (gross events: the piece's pool, filtered to this ring). */
 function knifeHand(ring: Ring, ctx: ToolContext, k: ToolSkill, gross: GrossEvent[], seed: number): StrokeHand {
   const mm = ctx.pxPerMm;
-  const rf = 0.6 + 0.8 * ctx.rough;
+  const rf = roughFactor(ctx.rough);
   const size = ctx.sizeMm ?? ringSizeMm(ring, mm);
   const ringSize = ringSizeMm(ring, mm);
   // the low-frequency hand drift scales with the piece like the gross band (small things are cut slowly)
@@ -230,7 +230,7 @@ export function knifeCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
   const params: StrokeParams = { ...knifeParams(ctx.skill, ctx.rough, mm, ctx.marginMm, k), halfWidthAt: ctx.halfWidthAt, hand: knifeHand(ring, ctx, k, gross, seed) };
   const res = strokeCut(ring, params, ctx.rng, seed);
   const rng = ctx.rng;
-  const rf = 0.6 + 0.8 * ctx.rough;
+  const rf = roughFactor(ctx.rough);
   const info = analyze(res.ring, 0.25 * mm);
   const ev = (kind: string, q: Vec2) => ctx.debug?.events.push({ kind, x: q[0], y: q[1] });
   const hw = (q: Vec2, nn: Vec2, max: number) => (ctx.halfWidthAt ? ctx.halfWidthAt(q[0], q[1], nn[0], nn[1], max) : max);

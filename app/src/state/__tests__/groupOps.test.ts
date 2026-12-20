@@ -448,23 +448,36 @@ describe('Delete', () => {
     expect(st().project.groups).toBeUndefined();
   });
 
-  it('locked pieces stay (G3): "Deleted 2 pieces; 1 locked piece stayed", they stay in their group', () => {
-    open(['a', ['G', 'b', 'c', 'd'], 'e'], { layers: { b: { locked: true } } });
+  it('a pick that holds a locked piece is refused whole (owner answer): nothing changes, no undo step, the line names the piece', () => {
+    open(['a', ['G', 'b', 'c', 'd'], 'e'], { layers: { b: { locked: true } }, groups: { G: { name: 'Sleigh' } } });
     st().select(['b', 'c', 'd']);
-    const r = oneStep('Delete group “G”', () => deletePicked());
-    expect(r.message).toBe('Deleted 2 pieces; 1 locked piece stayed');
-    expect(r.removed).toEqual(['c', 'd']);
+    const r = noStep(() => deletePicked());
+    refusedWith(r, 'Nothing was deleted: “b” is locked — unlock it first');
+    expect(r.removed).toEqual([]);
     expect(r.keptLocked).toEqual(['b']);
-    expect(order()).toEqual(['a', 'b', 'e']);
-    expect(st().project.groups!.parent).toEqual({ b: 'G' });
-    expect(st().selection).toEqual(['b']);
+    expect(order()).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(st().selection).toEqual(['b', 'c', 'd']);
+    // the same pick again: the same refusal, still no step
+    refusedWith(noStep(() => deletePicked()), 'Nothing was deleted: “b” is locked — unlock it first');
+    // once it is unlocked the group goes in one step
+    setUnitsLocked(['b'], false);
+    oneStep('Delete group “Sleigh”', () => deletePicked());
+    expect(order()).toEqual(['a', 'e']);
   });
 
-  it('a locked group keeps everything: the plain refusal, nothing changes', () => {
+  it('two locked pieces: the line says how many more', () => {
+    open(['a', ['G', 'b', 'c', 'd']], { layers: { b: { locked: true }, c: { locked: true }, d: { locked: true } } });
+    st().select(['b', 'c', 'd']);
+    refusedWith(noStep(() => deletePicked()), 'Nothing was deleted: “b” and 2 more pieces are locked — unlock them first');
+    st().select(['b', 'c']);
+    refusedWith(noStep(() => deletePicked()), 'Nothing was deleted: “b” and 1 more piece is locked — unlock both first');
+  });
+
+  it('a locked group keeps everything: the refusal names the first locked piece, nothing changes', () => {
     open(['a', ['G', 'b', 'c']], { groups: { G: { locked: true } } });
     st().select(['b', 'c']);
     const r = noStep(() => deletePicked());
-    refusedWith(r, OP_MESSAGES.lockedCannotDelete);
+    refusedWith(r, 'Nothing was deleted: “b” and 1 more piece is locked — unlock both first');
     expect(r.keptLocked).toEqual(['b', 'c']);
     expect(st().selection).toEqual(['b', 'c']);
   });
@@ -480,23 +493,20 @@ describe('Delete', () => {
     expect(order()).toEqual(['d']);
   });
 
-  it('a card without groups keeps today\'s lines word for word, locked pieces included', () => {
+  it('a flat card: the same whole refusal (a locked piece in the pick stops the delete); an unlocked pick deletes as ever', () => {
     open(['a', 'b', 'c', 'd'], { layers: { a: { locked: true } } });
     st().select(['a', 'b', 'c']);
-    const r = oneStep('Delete', () => deleteSelection());
-    expect(status()).toBe('Deleted 2 pieces'); // (no mention of the locked one: as ever)
-    expect(order()).toEqual(['a', 'd']);
-    expect(st().selection).toEqual(['a']);
-    expect(r).toBeUndefined();
-    st().select(['a']);
     const before = st().project;
     deleteSelection();
     expect(st().project).toBe(before);
-    expect(status()).toBe('Locked pieces cannot be deleted (unlock them first)');
+    expect(status()).toBe('Nothing was deleted: “a” is locked — unlock it first');
+    st().select(['b', 'c']);
+    oneStep('Delete', () => deleteSelection());
+    expect(status()).toBe('Deleted 2 pieces');
+    expect(order()).toEqual(['a', 'd']);
     st().select([]);
     expect(noStep(() => deletePicked()).ok).toBe(true);
-  });
-});
+  });});
 
 const clones2 = (clones: Map<string, Layer>, id: string): Layer => [...clones.values()].find((c) => c.id === id)!;
 

@@ -13,7 +13,7 @@ import { createGlueLayer, createProject } from '../../model/factory';
 import type { AssetMeta } from '../../model/types';
 import { blowGlitter, blowableLayers, pourGlitter, pourTarget, removeGlitter, setGlitterEnv } from '../actions';
 import { createGlitterLayer, DEPOSIT_ID_RE, GLITTER_MIME } from '../model';
-import { GLITTER_TEXT } from '../text';
+import { blownTo, GLITTER_TEXT } from '../text';
 import { mat3Identity } from '../../render/glkit';
 
 const st = () => useStore.getState();
@@ -28,7 +28,7 @@ function freshCard(withGlue = true) {
     p.layers.push(g);
   }
   st().setProject(p);
-  useToolPrefs.getState().set({ glitterBusy: null, glitterStep: 'glue', glitterInk: 'gold', glitterSize: 'fine', glitterAmount: 2, glitterStreamMm: 10, glitterStrength: 'normal' });
+  useToolPrefs.getState().set({ glitterBusy: null, glitterStep: 'glue', glitterInk: 'gold', glitterSize: 'fine', glitterAmount: 2, glitterStreamMm: 10, glitterStrength: 'normal', glitterDir: 0 });
   st().setUi({ status: 'Ready' });
   return p;
 }
@@ -286,6 +286,58 @@ describe('blow', () => {
     const l = glitterLayers()[0];
     if (l.kind !== 'glitter') throw new Error('kind');
     expect(l.actions[1]).toMatchObject({ k: 'blow', strength: 'hard' });
+  });
+
+  it('the direction pad value is the one stored in the action, with its own status line, and undo is exact', async () => {
+    for (const dir of [90, 180, 315] as const) {
+      freshCard();
+      await pourGlitter({ path: [[10, 25], [60, 25]] });
+      await settle();
+      const before = glitterLayers()[0];
+      if (before.kind !== 'glitter') throw new Error('kind');
+      useToolPrefs.getState().set({ glitterDir: dir });
+      expect(await blowGlitter()).toBe('done');
+      const l = glitterLayers()[0];
+      if (l.kind !== 'glitter') throw new Error('kind');
+      expect(l.actions[1], `dir ${dir}`).toMatchObject({ k: 'blow', dirDeg: dir });
+      expect(st().ui.status).toBe(blownTo(dir));
+      expect(st().ui.status).not.toBe(GLITTER_TEXT.blown);
+      st().undo();
+      const undone = glitterLayers()[0];
+      if (undone.kind !== 'glitter') throw new Error('kind');
+      expect(undone.depositId).toBe(before.depositId);
+      expect(undone.actions).toHaveLength(1);
+    }
+  });
+
+  it('Daycare never blows towards you: a downward pick is stored and blown sideways, and the status says so', async () => {
+    const want: [number, number][] = [[135, 90], [180, 90], [225, 270], [0, 0], [90, 90], [270, 270], [315, 315]];
+    for (const [pick, stored] of want) {
+      freshCard();
+      st().updateProject((d) => void ((d.pieceDefaults ??= {}).skill = 0), { label: 'Default skill', noHistory: true });
+      await pourGlitter({ path: [[10, 25], [60, 25]] });
+      await settle();
+      useToolPrefs.getState().set({ glitterDir: pick as 0 });
+      await blowGlitter();
+      const l = glitterLayers()[0];
+      if (l.kind !== 'glitter') throw new Error('kind');
+      expect(l.actions[1], `pick ${pick}`).toMatchObject({ k: 'blow', dirDeg: stored, skill: 0 });
+      expect(st().ui.status).toBe(stored !== pick ? GLITTER_TEXT.daycareSideways : blownTo(stored as 0));
+    }
+  });
+
+  it('other levels blow every direction as picked, God-like included', async () => {
+    for (const skill of [0.25, 0.5, 0.75, 1]) {
+      freshCard();
+      st().updateProject((d) => void ((d.pieceDefaults ??= {}).skill = skill), { label: 'Default skill', noHistory: true });
+      await pourGlitter({ path: [[10, 25], [60, 25]] });
+      await settle();
+      useToolPrefs.getState().set({ glitterDir: 225 });
+      await blowGlitter();
+      const l = glitterLayers()[0];
+      if (l.kind !== 'glitter') throw new Error('kind');
+      expect(l.actions[1], `skill ${skill}`).toMatchObject({ dirDeg: 225, skill });
+    }
   });
 
   it('with no glitter on the card it says so and leaves no step', async () => {

@@ -82,8 +82,12 @@ vec3 flakeNormal(int v, vec4 k) {
  */
 vec3 flakeLit(vec3 nb, vec3 nf, vec3 V, vec4 k, vec2 lc) {
   vec4 q = fract(k * vec4(23.1, 17.7, 31.3, 11.9) + k.wxyz * vec4(5.3, 9.1, 3.7, 13.3));    // a second set of numbers per flake
-  vec3 body = mix(u_body, u_glint * 0.6, 0.35 * k.z);
   float am = u_flat > 0.5 ? 0.5 : 1.0;                                  // the working view keeps the spread calmer
+  // real glitter is not one colour (owner request, 19 Dec 2026, close-up photos): every flake leans its own way in hue and
+  // value, a blue one towards cyan or violet, a gold one towards amber or pale straw, a few nearly black
+  vec3 tint = clamp(vec3(1.0) + (q.yzw - 0.5) * (0.9 * am + 0.35), 0.3, 1.7);
+  tint *= 1.0 / max(0.6, dot(tint, vec3(0.3333)));                      // the shift changes colour, not overall brightness
+  vec3 body = mix(u_body, u_glint * 0.6, 0.35 * k.z) * tint;
   float t = dot(lc, q.xy * 2.0 - 1.0);                                  // a gradient across the flake
   float fold = dot(lc, q.zw * 2.0 - 1.0) - 0.45 * (q.w - 0.5);
   float facet = step(0.45, q.z) * step(0.0, fold);                      // about half of the flakes are folded
@@ -92,13 +96,20 @@ vec3 flakeLit(vec3 nb, vec3 nf, vec3 V, vec4 k, vec2 lc) {
   float rad = u_flat > 0.5 ? 0.11 : mix(0.07, 0.26, u_soft);
   float gl = ss(cos(rad + 0.025), cos(rad), dot(reflect(-V, nf), u_L));
   // the glint keeps its colour: the ink's saturated glint, only a small white core
-  vec3 gc = u_glint / max(max(u_glint.r, u_glint.g), u_glint.b);
+  vec3 gc = u_glint * mix(vec3(1.0), tint, 0.7);
+  gc /= max(max(gc.r, gc.g), gc.b);
   vec3 spark = (gc * gc * gl + vec3(0.18, 0.16, 0.14) * gl * gl * gl * gl) * u_Lcol * u_int;
   float spread = u_flat > 0.5 ? 0.6 + 0.5 * k.y : 0.2 + 1.9 * k.y * k.y;      // brightness of the flake against the room
   vec3 lit = u_flat > 0.5 ? diffuseL(vec3(0.0, 0.0, 1.0)) * 0.9 : diffuseL(nb) * 0.55 + roomL(reflect(-V, nb)) * 0.9;
   vec3 c = body * spread * sh * lit;
   c /= max(1.0, max(c.r, max(c.g, c.b)));                               // a bright flake keeps its colour instead of clipping towards white
-  return c + spark * (u_flat > 0.5 ? 1.2 : 2.4);
+  c += spark * (u_flat > 0.5 ? 1.2 : 2.4);
+  // the odd flake sits at just the angle that throws the lamp (or the window) straight at the eye: a white-hot spot, about
+  // one in 28, brighter and whiter than anything its neighbours do, with a little warmth or cool of the ink left in it
+  float hot = step(0.965, fract(q.x * 47.3 + q.z * 29.1 + k.z * 7.7));
+  float hotK = hot * (0.45 + 0.55 * am) * (0.6 + 0.4 * q.w);
+  vec3 white = mix(vec3(1.0, 0.98, 0.94), gc, 0.18) * (0.9 + 0.7 * q.y);
+  return mix(c, white, clamp(hotK, 0.0, 1.0));
 }
 void main() {
   vec2 q = v_mm / u_pitch;

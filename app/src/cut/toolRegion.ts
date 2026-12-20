@@ -61,7 +61,7 @@ export function bladeScale(featureMm: number | undefined): number {
 export function legacyToolRegionParams(tool: NonScissorsTool, skill: number, roughness: number, marginMm: number, fillHoles: boolean | 'auto', featureMm = Infinity): RegionParams {
   const sk = clamp01(skill);
   const ro = clamp01(roughness);
-  const rf = 0.6 + 0.8 * ro;
+  const rf = 0.6 + 0.8 * ro; // frozen pre-v2 table (golden): the widened slider mapping is roughFactor(), not used here
   // margin unevenness scales down for tiny margins (lettering cut on the line still wobbles);
   // cutting well inside the subject there is no line to follow either, so it wobbles like a margin
   const mscale = Math.min(1, 0.4 + Math.abs(marginMm) / 4);

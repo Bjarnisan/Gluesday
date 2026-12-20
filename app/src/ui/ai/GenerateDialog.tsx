@@ -12,6 +12,7 @@ import { randomSeed } from '../../util/random';
 import { hasAsset } from '../../assets/assetStore';
 import { useAiStatus } from './useAiStatus';
 import { QUICK_PICKS, STYLE_MODS, buildPrompt, nameFor, sizeFor, type Aspect, type QuickPick } from './prompts';
+import { ideasFor } from './ideas';
 import { addGeneratedAsset, setCardBackground } from './assetActions';
 import { cropGeneratedToSubject } from './genCrop';
 import { openCuttingMat } from './actions';
@@ -145,6 +146,9 @@ export function GenerateDialog() {
   }, [busy]);
 
   const pick = QUICK_PICKS.find((p) => p.id === pickId) ?? null;
+  // the dozen ideas follow the card's style and the season (owner answer interface-ideas; local, no setting)
+  const cardStyleId = useStore((s) => s.project.styleId);
+  const ideas = useMemo(() => ideasFor(cardStyleId, new Date()), [cardStyleId]);
   const negIgnored = /negative[^.]{0,40}ignored/i.test(genModel?.note ?? '');
   const qualities = genModel?.qualities as Record<string, { available?: boolean; loaded?: boolean; name?: string }> | undefined;
   const built = useMemo(() => buildPrompt(subject || pick?.subject || '', styleId, cutout, negIgnored ? '' : negative), [subject, pick, styleId, cutout, negative, negIgnored]);
@@ -285,7 +289,7 @@ export function GenerateDialog() {
             />
             <div className="cm-label">Ideas</div>
             <div className="gen-picks">
-              {QUICK_PICKS.map((p) => (
+              {ideas.map((p) => (
                 <button key={p.id} type="button" className={`gen-pick ${pickId === p.id ? 'is-active' : ''}`} onClick={() => choosePick(p)} title={p.subject}>
                   <span className="gen-pick-emoji" aria-hidden>
                     {p.emoji}

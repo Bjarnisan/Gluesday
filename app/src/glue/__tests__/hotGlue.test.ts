@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Hot glue (GT == 6): the geometry the CPU fields write (hotGlue.ts), its map codes (hotGlueCodec.ts)
  * and the behaviour rules that must survive tuning: a smooth outline (no stair steps at any zoom),
  * a few very thin strings, deterministic by seed, realistic sizes in mm, and amount / mess keeping
@@ -86,45 +86,12 @@ describe('hot glue map codes', () => {
 describe('hot glue strings', () => {
   const strings = (f: GlueField) => f.stamps.filter((s) => s.kind === 'hotstring') as Extract<GlueField['stamps'][number], { kind: 'hotstring' }>[];
 
-  it('are few, very thin and not long; none without mess', () => {
-    let tot = 0, most = 0, withAny = 0;
-    for (let seed = 1; seed <= 30; seed++) {
+  it('the piece field no longer stamps the old 3-6 mm strands: strings are long and skill dependent (hotStringMap.ts)', () => {
+    for (let seed = 1; seed <= 10; seed++) {
       const f = fieldFor(rect(40, 40, 12), 40, 12);
       paint(f, 1, seed);
-      const s = strings(f);
-      tot += s.length;
-      most = Math.max(most, s.length);
-      if (s.length) withAny++;
-      for (const h of s) {
-        // angel hair: 0.04-0.1 mm wide, a few mm to a few cm long
-        expect(h.widthMm).toBeGreaterThanOrEqual(0.04);
-        expect(h.widthMm).toBeLessThanOrEqual(0.1);
-        let len = 0;
-        for (let i = 1; i < h.pts.length; i++) len += Math.hypot(h.pts[i][0] - h.pts[i - 1][0], h.pts[i][1] - h.pts[i - 1][1]);
-        expect(len).toBeGreaterThanOrEqual(2.5 - 1e-6);
-        expect(len).toBeLessThan(35);
-      }
+      expect(strings(f).length).toBe(0);
     }
-    expect(most).toBeLessThanOrEqual(8);
-    expect(tot / 30).toBeGreaterThan(0.8);   // present at full mess ...
-    expect(tot / 30).toBeLessThan(5);        // ... but a few, not a web
-    expect(withAny).toBeGreaterThan(20);
-    const clean = fieldFor(rect(40, 40, 12), 40, 12);
-    paint(clean, 0, 5);
-    expect(strings(clean).length).toBe(0);
-  });
-
-  it('more mess gives more strings', () => {
-    const mean = (mess: number) => {
-      let n = 0;
-      for (let seed = 1; seed <= 30; seed++) {
-        const f = fieldFor(rect(40, 40, 12), 40, 12);
-        paint(f, mess, seed);
-        n += strings(f).length;
-      }
-      return n / 30;
-    };
-    expect(mean(0.9)).toBeGreaterThan(mean(0.25));
   });
 
   it('are written as a distance code: 1 on the line, falling to 0 within ~2 texels, so they stay smooth at any zoom', () => {

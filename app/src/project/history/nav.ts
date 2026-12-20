@@ -71,6 +71,17 @@ export function historyRows(past: readonly StepMeta[], future: readonly StepMeta
   return rows;
 }
 
+/**
+ * The plain status line after a save that left steps out (null = nothing was left out). `kept` is how many undo steps went
+ * into the file. Only the saved copy is trimmed, oldest first; undo in the open session still has every step.
+ */
+export function trimNotice(left: HistoryLeftOut | null | undefined, kept: number): string | null {
+  if (!left || left.undo <= 0) return null;
+  const steps = (n: number): string => `${n} ${n === 1 ? 'step' : 'steps'}`;
+  const why = left.reason === 'bytes' ? 'were too big to keep' : left.reason === 'pictures' ? 'need a photo you removed' : 'were over the limit';
+  return `Saved the last ${steps(kept)} of undo. ${steps(left.undo)} before that ${why}. Undo in this window still has them all.`;
+}
+
 /** The origin row's label: a trimmed history says so. */
 export function originLabel(left: HistoryLeftOut | null | undefined): string {
   if (!left || left.undo <= 0) return 'Start of the undo history';

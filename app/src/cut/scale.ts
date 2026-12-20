@@ -160,6 +160,20 @@ export function minFeatureMm(tool: CutToolId, r: number): MinFeature {
 export const LEVELS: readonly number[] = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75];
 export type Level7 = readonly [number, number, number, number, number, number, number];
 
+/**
+ * The roughness factor every cut tool multiplies its hand error by (owner answer skill-roughness-slider: widen the slider so
+ * it changes shapes visibly at every skill level). `rough` is look.cut.roughness 0..1.
+ *
+ * 0 .. 0.5: the long-standing 0.6 + 0.8 rough (0.6 .. 1.0), unchanged, so every style preset (roughness 0 .. 0.5) and the
+ * default look keep their exact shapes. 0.5 .. 1: a steeper second half, up to 3.0 at 1 (the old top was 1.4), so the top of the
+ * slider is a wildly ragged hand at Daycare and still clearly rougher at Master. God-like multiplies it by a human scale of 0:
+ * its hand error stays zero whatever the slider says. Continuous at 0.5, strictly rising, finite for any input.
+ */
+export function roughFactor(rough: number): number {
+  const r = Number.isFinite(rough) ? (rough < 0 ? 0 : rough > 1 ? 1 : rough) : 0;
+  return r <= 0.5 ? 0.6 + 0.8 * r : 1.0 + 4 * (r - 0.5);
+}
+
 /** Piecewise-linear lookup of a 7-value table at LEVELS by ladder value s (clamped to [0, .75]). */
 export function atLevel(s: number, v: Level7): number {
   const x = Math.min(0.75, Math.max(0, Number.isFinite(s) ? s : 0)) * 8; // 0..6

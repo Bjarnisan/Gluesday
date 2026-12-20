@@ -1,7 +1,9 @@
 /** The counter-based RNG and the skill table (lane G1). */
 import { describe, expect, it } from 'vitest';
 import { bell3, draw, hash4, mix32, noise1, rnd } from '../sim/rng';
-import { AIM_ERR_DEG, CLING_MULT, clingClassOfPaper, glitterSkillEffects, tanSmall, WANDER_MM } from '../skill';
+import { AIM_ERR_DEG, blowDirForSkill, CLING_MULT, clingClassOfPaper, glitterSkillEffects, tanSmall, WANDER_MM } from '../skill';
+import { BLOW_DIRS } from '../model';
+import { blowsDown } from '../sim/blow';
 import { SKILL_LADDER } from '../../model/skill';
 
 describe('rng', () => {
@@ -143,5 +145,24 @@ describe('skill table', () => {
     expect(m('glossy-photo')).toBe(0.8);
     expect(m('cardstock')).toBe(1);
     expect(m('nonsense')).toBe(1);
+  });
+});
+
+describe('Daycare never blows towards you (glitter-blow-direction)', () => {
+  it('S, SE and SW become E, E and W at Daycare; every other direction and every other level is as picked', () => {
+    expect(blowDirForSkill(135, 0)).toEqual({ dir: 90, changed: true });
+    expect(blowDirForSkill(180, 0)).toEqual({ dir: 90, changed: true });
+    expect(blowDirForSkill(225, 0)).toEqual({ dir: 270, changed: true });
+    for (const d of [0, 45, 90, 270, 315] as const) expect(blowDirForSkill(d, 0)).toEqual({ dir: d, changed: false });
+    for (const skill of [0.25, 0.5, 0.75, 1]) for (const d of BLOW_DIRS) expect(blowDirForSkill(d, skill), `${skill} ${d}`).toEqual({ dir: d, changed: false });
+  });
+
+  it('Daycare means the Daycare stop (the nearest of the five), not only exactly 0', () => {
+    expect(blowDirForSkill(180, 0.1).changed).toBe(true);
+    expect(blowDirForSkill(180, 0.14).changed).toBe(false);
+  });
+
+  it('the result never has a downward part at Daycare, whatever is picked', () => {
+    for (const d of BLOW_DIRS) expect(blowsDown(blowDirForSkill(d, 0).dir), `${d}`).toBe(false);
   });
 });

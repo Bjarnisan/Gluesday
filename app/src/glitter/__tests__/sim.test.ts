@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 // several of these run a real blow over hundreds of thousands of flakes
 vi.setConfig({ testTimeout: 90000 });
 import { mulberry32 } from '../../util/random';
-import { COUNT_MASK, COUNT_SHIFT, SLOT_CAUGHT, SLOT_HELD, cloneDeposit, depositCounts, emptyDeposit, encodeDeposit, type Deposit } from '../deposit/format';
+import { COUNT_MASK, COUNT_SHIFT, SLOT_CAUGHT, SLOT_HELD, slotByteOk, cloneDeposit, depositCounts, emptyDeposit, encodeDeposit, type Deposit } from '../deposit/format';
 import { BlowJob, looseFootprint, planBreaths, STRENGTH_MM } from '../sim/blow';
 import { PourJob } from '../sim/pour';
 import { runSliced, runToEnd, type Scheduler } from '../sim/run';
@@ -122,7 +122,7 @@ describe('determinism', () => {
     const start = pourCover(field, 4).deposit;
     const ref = blow(cloneDeposit(start), field, 8, 0.25).deposit;
     for (const units of [1, 13]) {
-      const job = new BlowJob(cloneDeposit(start), field, { seed: 8, strength: 'normal', effects: fx(0.25) });
+      const job = new BlowJob(cloneDeposit(start), field, { seed: 8, turbulence: 0, strength: 'normal', effects: fx(0.25) });
       while (!job.step(units)) {
         /* slices */
       }
@@ -132,7 +132,7 @@ describe('determinism', () => {
     const clock: Scheduler = { now: () => (t += 0.3), yieldNow: () => Promise.resolve() };
     for (const sliceMs of [1, 50]) {
       t = 0;
-      const job = new BlowJob(cloneDeposit(start), field, { seed: 8, strength: 'normal', effects: fx(0.25) });
+      const job = new BlowJob(cloneDeposit(start), field, { seed: 8, turbulence: 0, strength: 'normal', effects: fx(0.25) });
       let slices = 0;
       await runSliced(job, clock, { sliceMs, onSlice: () => void slices++ });
       expect(bytesEqual(job.deposit, ref), `sliceMs ${sliceMs}`).toBe(true);
@@ -213,7 +213,7 @@ describe('pour', () => {
     const onGlue: number[] = [];
     const cover: number[] = [];
     for (let seed = 1; seed <= 8; seed++) {
-      const p = pourCover(field, seed);
+      const p = pourCover(field, seed, { patchiness: 0 }); // an even pour: patchy pours are tested in patchy.test.ts
       const g = glueSlotCoverage(p.deposit, field);
       onGlue.push(g.held / g.heldTotal);
       cover.push(g.held / g.slots);
@@ -383,9 +383,9 @@ describe('blow', () => {
   it('plans 4 breaths on a full A6 card, never more than 6, at least 1', () => {
     const p = pourCover(fieldOfGlue([{ points: [[0, 10], [105, 10]], widthMm: 20 }, { points: [[0, 70], [105, 70]], widthMm: 20 }, { points: [[0, 130], [105, 130]], widthMm: 20 }]), 1);
     const fp = looseFootprint(p.deposit)!;
-    expect(planBreaths(fp, { seed: 1, strength: 'normal', effects: fx(0.5) }, A6.h)).toHaveLength(4);
-    expect(planBreaths({ x0: 0, y0: 0, x1: 900, y1: 100 }, { seed: 1, strength: 'normal', effects: fx(0.5) }, 148)).toHaveLength(6);
-    expect(planBreaths({ x0: 10, y0: 10, x1: 11, y1: 12 }, { seed: 1, strength: 'normal', effects: fx(0.5) }, 148)).toHaveLength(1);
+    expect(planBreaths(fp, { seed: 1, turbulence: 0, strength: 'normal', effects: fx(0.5) }, A6.h)).toHaveLength(4);
+    expect(planBreaths({ x0: 0, y0: 0, x1: 900, y1: 100 }, { seed: 1, turbulence: 0, strength: 'normal', effects: fx(0.5) }, 148)).toHaveLength(6);
+    expect(planBreaths({ x0: 10, y0: 10, x1: 11, y1: 12 }, { seed: 1, turbulence: 0, strength: 'normal', effects: fx(0.5) }, 148)).toHaveLength(1);
   });
 
   it('paper changes cling: the same pour blown over tissue keeps more than over foil', () => {
@@ -475,10 +475,10 @@ describe('seams', () => {
     expect(per('fine')).toBeGreaterThanOrEqual(5 * per('chunky'));
   }, 60000);
 
-  it('the level lowers the catch: a thin chunky stream is caught more at Daycare than at God-like (12 seeds)', () => {
+  it('the level lowers the catch: a thin chunky stream is caught more at Daycare than at God-like (48 seeds)', () => {
     const total = (lvl: number) => {
       let c = 0;
-      for (let seed = 1; seed <= 12; seed++) c += seamRun(seed, lvl, 'chunky', 0.6, 4).b.stats.windward;
+      for (let seed = 1; seed <= 48; seed++) c += seamRun(seed, lvl, 'chunky', 0.6, 4).b.stats.windward;
       return c;
     };
     const day = total(0);
@@ -527,12 +527,12 @@ describe('property: random pours and blows keep every invariant', () => {
       expect(c0.held + c0.loose + p.stats.offCard + p.stats.dropped, `pour ${k}`).toBe(p.stats.poured);
       const b = blow(cloneDeposit(p.deposit), f, k + 1000, skill, (['gentle', 'normal', 'hard'] as const)[Math.floor(r() * 3)]);
       const c1 = depositCounts(b.deposit);
-      expect(c1.loose + b.stats.stuck + b.stats.windward + b.stats.lee + b.stats.offCard + b.stats.dropped, `blow ${k}`).toBe(c0.loose);
+      expect(c1.loose + b.stats.stuck + b.stats.windward + b.stats.lee + b.stats.offCard + b.stats.dropped, `blow ${k}`).toBe(c0.loose + b.stats.loosened + b.stats.stripped);
       for (const d of [p.deposit, b.deposit]) {
         for (const l of d.lattices) {
           for (let i = 0; i < l.data.length; i++) {
             const v = l.data[i];
-            if (v & 0xe0) throw new Error(`reserved bits in case ${k}`);
+            if (!slotByteOk(v)) throw new Error(`reserved bits in case ${k}`);
             if (v & SLOT_HELD) {
               const ci = Math.min(f.fh - 1, Math.floor((Math.floor(i / l.w) + 0.5) * l.pitchMm / f.cell)) * f.fw + Math.min(f.fw - 1, Math.floor(((i % l.w) + 0.5) * l.pitchMm / f.cell));
               if (!f.grab[ci]) throw new Error(`held flake off the glue in case ${k}`);

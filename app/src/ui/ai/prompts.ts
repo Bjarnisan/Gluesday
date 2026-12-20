@@ -3,15 +3,22 @@
  * Phrased for Stable-Diffusion-family models (comma separated tags). OWNER: AI frontend agent.
  */
 
+import { MORE_IDEAS, type IdeaTheme } from './ideaList';
+
 export interface QuickPick {
   id: string;
   label: string;
   emoji: string;
   /** Subject phrase inserted into the prompt. */
   subject: string;
+  /** Where the idea belongs (the Generate window picks its dozen by season and card style: ./ideas.ts). */
+  themes: IdeaTheme[];
+  /** Card styles (model/styles.ts ids) the idea leans to; absent = no leaning. */
+  styles?: string[];
 }
 
-export const QUICK_PICKS: QuickPick[] = [
+/** The 33 Christmas ideas as they were written; themes and style leanings are added below. */
+const CHRISTMAS_BASE: Omit<QuickPick, 'themes' | 'styles'>[] = [
   { id: 'ornament', label: 'Ornament', emoji: '🔴', subject: 'a shiny red glass christmas bauble ornament with a gold cap and ribbon loop' },
   { id: 'santa-hat', label: 'Santa hat', emoji: '🎅', subject: 'a red velvet santa hat with white fluffy fur trim and pompom' },
   { id: 'santa', label: 'Santa Claus', emoji: '🎅', subject: 'jolly santa claus with a white beard, red suit and a sack of presents, full body' },
@@ -48,6 +55,31 @@ export const QUICK_PICKS: QuickPick[] = [
   { id: 'village', label: 'Snowy village', emoji: '🏘️', subject: 'a cosy snowy village with lit windows and a church at night' },
 ];
 
+/** Which card styles each Christmas idea leans to (ids of model/styles.ts). */
+const CHRISTMAS_STYLES: Record<string, string[]> = {
+  victorian: ['angel', 'robin', 'holly', 'bells', 'poinsettia', 'wreath', 'candle', 'mistletoe', 'village', 'stocking'],
+  kindergarten: ['gingerbread', 'snowman', 'penguin', 'teddy', 'polar-bear', 'santa-hat', 'candy-cane', 'gift'],
+  rustic: ['pinecone', 'fox', 'mittens', 'cocoa', 'reindeer', 'holly'],
+  silhouette: ['tree', 'reindeer', 'snowflake', 'sleigh', 'village', 'star', 'angel'],
+  diorama: ['village', 'gingerbread-house', 'tree', 'sleigh', 'snowman', 'train'],
+  scrapbook: ['teddy', 'train', 'rocking-horse', 'nutcracker', 'stocking', 'bells'],
+  zine: ['nutcracker', 'santa', 'star'],
+  cartoon: ['santa', 'reindeer', 'snowman', 'elf', 'gingerbread'],
+  matisse: ['star', 'holly', 'poinsettia', 'bells'],
+  tissue: ['poinsettia', 'snowflake', 'wreath', 'gift'],
+};
+
+/** Christmas ideas that also suit the rest of the winter. */
+const ALSO_WINTER = new Set(['snowflake', 'polar-bear', 'penguin', 'fox', 'mittens', 'cocoa', 'snowman', 'pinecone', 'village', 'robin']);
+
+const CHRISTMAS_PICKS: QuickPick[] = CHRISTMAS_BASE.map((p) => ({
+  ...p,
+  themes: ALSO_WINTER.has(p.id) ? ['christmas', 'winter'] : ['christmas'],
+  styles: Object.entries(CHRISTMAS_STYLES).filter(([, ids]) => ids.includes(p.id)).map(([style]) => style),
+}));
+
+/** Every idea there is (Christmas first, as ever); the Generate window shows a dozen of them (ideasFor in ./ideas.ts). */
+export const QUICK_PICKS: QuickPick[] = [...CHRISTMAS_PICKS, ...MORE_IDEAS];
 export interface StyleMod {
   id: string;
   label: string;

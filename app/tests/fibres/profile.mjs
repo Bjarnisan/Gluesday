@@ -9,7 +9,7 @@
  *
  * SKIPS every row with the reason until lane F1 (the shader) lands. The measuring itself is proved by selftest.mjs (runs today).
  */
-import { BANDS, flag, gpuBlocked, geometry, hairsBoth, hairsOf, inBand, log, openFibres, reporter, setFibres, withDemo } from './lib.mjs';
+import { BANDS, BANDS_S1, flag, gpuBlocked, geometry, hairsBoth, hairsOf, inBand, log, openFibres, reporter, setFibres, withDemo } from './lib.mjs';
 import { farthestMm, subsetFraction } from './measure.mjs';
 
 const rep = reporter('fibres-profile');
@@ -40,12 +40,13 @@ await withDemo({ width: 1000, height: 700, dpr: 1, setup: (h) => openFibres(h.pa
   };
 
   if (want('G1')) {
-    for (const [key, band] of Object.entries(BANDS)) {
+    // (at the normal view S 1 the visibility floor makes the hairs bolder than the REAL numbers: BANDS_S1, measured; S >= 2 the REAL bands)
+    for (const [key, band] of Object.entries(S <= 1 ? BANDS_S1 : BANDS)) {
       const r = await measure(key);
       if (!r) continue;
       const nums = { total: round(r.perMm), long: round(r.longPerMm), median: round(r.median), medianLong: round(r.medianLong), p95: round(r.p95), p95Long: round(r.p95Long) };
       const bad = Object.entries(band).filter(([k, b]) => !inBand(k === 'long' ? r.longPerMm : k === 'total' ? r.perMm : r[k], b)).map(([k]) => k);
-      rep.check('G1', `${key}: ${Object.keys(band).join(', ')} inside the REAL band`, bad.length === 0, { ...nums, outside: bad.join(',') || 'none' });
+      rep.check('G1', `${key}: ${Object.keys(band).join(', ')} inside the ${S <= 1 ? 'S 1 (floor)' : 'REAL'} band`, bad.length === 0, { ...nums, outside: bad.join(',') || 'none' });
     }
   }
 

@@ -909,6 +909,88 @@ async function gateG15(browser) {
   }
 }
 
+// ------------------------------------------------------------------------------------------------ gate G20
+/**
+ * G20 (owner answer interface-height-simple): Simple shows the Height section of a piece on DEPTH styles (2.5D Paper Diorama)
+ * and not on flat ones (Cut & Glue); All settings shows it on both. Real clicks on the Style tab and on a layer row; the style
+ * decides, never the skill (the skill is changed to Daycare and to God-like and the answer stays).
+ */
+async function gateG20(browser) {
+  const G = 'G20';
+  const ctx = await newContext(browser, { width: 1440, height: 900 });
+  try {
+    const page = await openApp(ctx, 'demo=1&ids=fixed', { demo: true });
+    check(G, 'the run starts in Simple', (await levelOf(page)) === 'simple');
+    const heightRow = () => page.evaluate(() => ({ section: !!document.querySelector('.rp-body .pp-height'), slider: !!document.querySelector('.rp-body .pp-height input[type=range][aria-label="Raised above the card"]'), collapsed: !!document.querySelector('.rp-body .pp-height.is-collapsed') }));
+    const pickPiece = async () => {
+      await page.getByRole('tab', { name: /^Layers/ }).click();
+      await frames(page, 3);
+      const row = page.locator('.lp-row[data-node-id="l3"]').first();
+      await row.click({ position: { x: 60, y: 10 } });
+      await frames(page, 4);
+    };
+    const chooseStyle = async (id) => {
+      await page.getByRole('tab', { name: /^Style/ }).click();
+      await frames(page, 3);
+      await page.locator(`.sp-card-${id}`).first().click();
+      await frames(page, 6);
+    };
+    // --- the flat default style
+    await chooseStyle('cutglue');
+    await pickPiece();
+    let h = await heightRow();
+    check(G, 'Simple on Cut & Glue (flat): the Height section is not there', !h.section && !h.slider, JSON.stringify(h));
+    // --- a depth style
+    await chooseStyle('diorama');
+    await pickPiece();
+    h = await heightRow();
+    check(G, 'Simple on the 2.5D Paper Diorama: the Height section and its slider are there, open', h.section && h.slider && !h.collapsed, JSON.stringify(h));
+    const top = await page.evaluate(() => {
+      const el = document.querySelector('.rp-body .pp-height');
+      const r = el?.getBoundingClientRect();
+      return r ? { h: r.height, w: r.width } : null;
+    });
+    check(G, 'the Height section has a real size on screen', !!top && top.h > 30 && top.w > 100, JSON.stringify(top));
+    // order: Paper, Cut, Position, Glue, Height (the top-down order of the sections)
+    const order = await page.evaluate(() => [...document.querySelectorAll('.rp-body .pp > section.pp-section')].map((s) => [...s.classList].find((c) => /^pp-(paper|cut|transform|glue|height)$/.test(c))).filter(Boolean));
+    check(G, 'the sections keep their order with Height last', JSON.stringify(order) === JSON.stringify(['pp-paper', 'pp-cut', 'pp-transform', 'pp-glue', 'pp-height']), JSON.stringify(order));
+    // the slider works with a real drag-free key press: one step up changes the height, one undo step
+    const before = await page.evaluate(() => ({ e: window.__store.getState().project.layers.find((l) => l.id === 'l3').elevationMm, past: window.__store.getState().past.length }));
+    const slider = page.locator('.rp-body .pp-height input[type=range][aria-label="Raised above the card"]').first();
+    await slider.focus();
+    await page.keyboard.press('ArrowRight');
+    await frames(page, 3);
+    const after = await page.evaluate(() => ({ e: window.__store.getState().project.layers.find((l) => l.id === 'l3').elevationMm, past: window.__store.getState().past.length, label: window.__store.getState().past.at(-1)?.label }));
+    check(G, 'a key press on the Height slider raises the piece in one undo step labelled "Height"', after.e > before.e && after.past === before.past + 1 && after.label === 'Height', JSON.stringify({ before, after }));
+    // --- the skill never decides
+    for (const skill of [0.02, 0.98]) {
+      await page.evaluate((s) => window.__store.getState().updateProject((d) => void d.layers.forEach((l) => (l.look = { ...l.look, cut: { ...(l.look?.cut ?? {}), skill: s } }))), skill);
+      await frames(page, 3);
+      h = await heightRow();
+      check(G, `at skill ${skill} the Height section is still there on the depth style`, h.section && h.slider, JSON.stringify(h));
+    }
+    // --- All settings shows it on both
+    await page.locator(SWITCH).click();
+    check(G, 'the switch went to All settings', await waitLevel(page, 'all'));
+    await frames(page, 4);
+    h = await heightRow();
+    check(G, 'All settings on the depth style: Height is there', h.section && h.slider, JSON.stringify(h));
+    await chooseStyle('cutglue');
+    await pickPiece();
+    h = await heightRow();
+    check(G, 'All settings on the flat style: Height is there, folded', h.section && h.collapsed, JSON.stringify(h));
+    // --- back to Simple: gone again on the flat style (nothing was stored on the card)
+    await page.locator(SWITCH).click();
+    check(G, 'the switch went back to Simple', await waitLevel(page, 'simple'));
+    await frames(page, 4);
+    h = await heightRow();
+    check(G, 'Simple on the flat style again: no Height section', !h.section, JSON.stringify(h));
+    check(G, 'no page errors', (page.__errors ?? []).length === 0, JSON.stringify(page.__errors));
+  } finally {
+    await ctx.close();
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ skipped gates
 // Written down now, switched on by the lane that lands the surfaces (every panel, flyout and dialog declares its levels).
 // Each prints one SKIP line with its reason and does nothing else.
@@ -1001,6 +1083,7 @@ const GATES = [
   ['G11', gateG11],
   ['G12', gateG12],
   ['G15', gateG15],
+  ['G20', gateG20],
 ];
 const SKIPPED = [gateG2_ceilings, gateG3_firstCardJourney, gateG4_allUnchanged, gateG6_cardUnchangedWithHiddenValues, gateG8_orderPreserved, gateG9_hiddenButChanged, gateG10_panelStability, gateG11_panelFocusRepair, gateG12_chipLooks, gateG13_independence, gateG14_menusComplete, gateG17_hiddenValuesReachTheResult, gateG18_stateEscapes, gateG19_footnote];
 

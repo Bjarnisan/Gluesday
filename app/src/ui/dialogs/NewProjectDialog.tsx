@@ -1,10 +1,14 @@
 /** New card: name, card size, project style. OWNER: UI theme agent. */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { Button, Dialog, Field, StickyNote, TextInput, Toggle } from '../kit';
+import { Button, Dialog, Field, Select, StickyNote, TextInput, Toggle } from '../kit';
 import { DEFAULT_STYLE_ID, STYLES } from '../../model/styles';
 import { CANVAS_PRESETS } from '../../model/units';
 import { createProject, DEFAULT_PROJECT_NAME } from '../../model/factory';
+import type { AssetMeta } from '../../model/types';
+import { writeFraming } from '../../model/cardFraming';
+import { DEFAULT_PHOTO_LONG_SIDE_MM, PHOTO_CARD_LONG_SIDES_MM, WHOLE_PHOTO, cardMmForCrop, framingForCrop, isWholePhoto, type Crop } from '../../model/photoCard';
+import { PhotoCropper } from './PhotoCropper';
 import { getUiTheme } from '../theme/themes';
 import { confirmDiscardChanges } from '../../project/io';
 import { checkpoint } from '../../project/autosave';
@@ -44,12 +48,46 @@ export function radioTarget(key: string, index: number, count: number): number |
   }
 }
 
+/** A card that starts from the owner's own photo: the photo, the part of it kept, and the card's long side. */
+export interface PhotoStart {
+  file: File;
+  /** The photo's pixel size (for the card's shape). */
+  imgW: number;
+  imgH: number;
+  crop: Crop;
+  longSideMm: number;
+}
+
 export interface NewCardChoice {
   name: string;
   styleId: string;
   presetId: string;
   /** The UI theme to switch the app to (null: keep the current one). */
   themeId: string | null;
+  /** When set, the card takes the shape of the (cropped) photo and the photo is printed on it; presetId is then not used. */
+  photo?: PhotoStart | null;
+}
+
+/** Imports the photo into the new card and prints it so exactly the crop fills the card. Returns a problem in plain words, or null. */
+async function printPhotoOnCard(photo: PhotoStart): Promise<string | null> {
+  const { importImages } = await import('../ai/sources');
+  const { setCardBackground } = await import('../ai/assetActions');
+  let res: { metas: AssetMeta[]; errors: string[] };
+  try {
+    res = await importImages([photo.file]);
+  } catch {
+    return `Couldn't read ${photo.file.name || 'that photo'} (unsupported format?).`;
+  }
+  const meta = res.metas[0];
+  if (!meta) return res.errors.find((e) => e && e.trim()) ?? `Couldn't read ${photo.file.name || 'that photo'} (unsupported format?).`;
+  setCardBackground(meta.id);
+  const st = useStore.getState();
+  const { widthPx: W, heightPx: H } = st.project.canvas;
+  const f = framingForCrop(meta.width || photo.imgW, meta.height || photo.imgH, photo.crop, W, H);
+  st.updateProject((d) => writeFraming(d.background, f), { label: 'Fit photo to card' });
+  // the card starts here: one clean history, so undo cannot leave a card with the right size and no picture
+  useStore.setState({ past: [], future: [] });
+  return null;
 }
 
 /**
@@ -71,9 +109,16 @@ export async function startNewCard(choice: NewCardChoice): Promise<boolean> {
   }
   const name = choice.name.trim() || DEFAULT_PROJECT_NAME;
   const st = useStore.getState();
-  st.setProject(createProject({ name, styleId: choice.styleId, presetId: choice.presetId }));
+  const photo = choice.photo ?? null;
+  const sizeMm = photo ? cardMmForCrop(photo.imgW, photo.imgH, photo.crop, photo.longSideMm) : undefined;
+  st.setProject(createProject({ name, styleId: choice.styleId, presetId: choice.presetId, sizeMm }));
   if (choice.themeId) st.setUi({ theme: choice.themeId });
-  st.setUi({ status: `New card “${name}” in ${STYLES.find((s) => s.id === choice.styleId)?.name ?? choice.styleId} style` });
+  const styleName = STYLES.find((s) => s.id === choice.styleId)?.name ?? choice.styleId;
+  st.setUi({ status: `New card “${name}” in ${styleName} style` });
+  if (photo) {
+    const problem = await printPhotoOnCard(photo);
+    useStore.getState().setUi({ status: problem ?? `New card “${name}” from your photo, ${sizeMm!.w} × ${sizeMm!.h} mm, in ${styleName} style` });
+  }
   st.closeDialog();
   // re-fit the view to the new card size once the viewport has the new project
   requestAnimationFrame(() => zoomFit());
@@ -103,6 +148,39 @@ export function NewProjectDialog() {
   const [style, setStyle] = useState(STYLES[0]?.id ?? DEFAULT_STYLE_ID);
   const [preset, setPreset] = useState('5x7-portrait');
   const [matchTheme, setMatchTheme] = useState(false);
+  // start from the owner's own photo: the file, its preview address and pixel size, the part kept and the card's long side
+  const [photo, setPhoto] = useState<{ file: File; url: string; w: number; h: number } | null>(null);
+  const [crop, setCrop] = useState<Crop>({ ...WHOLE_PHOTO });
+  const [longSide, setLongSide] = useState(DEFAULT_PHOTO_LONG_SIDE_MM);
+  const [photoProblem, setPhotoProblem] = useState<string | null>(null);
+  const photoUrl = useRef<string | null>(null);
+  const dropPhoto = () => {
+    if (photoUrl.current) URL.revokeObjectURL(photoUrl.current);
+    photoUrl.current = null;
+    setPhoto(null);
+    setCrop({ ...WHOLE_PHOTO });
+  };
+  useEffect(() => () => void (photoUrl.current && URL.revokeObjectURL(photoUrl.current)), []);
+  const choosePhoto = async () => {
+    const { pickImageFiles } = await import('../ai/sources');
+    const file = (await pickImageFiles(false))[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      if (photoUrl.current) URL.revokeObjectURL(photoUrl.current);
+      photoUrl.current = url;
+      setPhotoProblem(null);
+      setCrop({ ...WHOLE_PHOTO });
+      setPhoto({ file, url, w: img.naturalWidth, h: img.naturalHeight });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setPhotoProblem(`Couldn't read ${file.name || 'that file'} as a picture (unsupported format?).`);
+    };
+    img.src = url;
+  };
+  const photoMm = photo ? cardMmForCrop(photo.w, photo.h, crop, longSide) : null;
   const chosen = STYLES.find((s) => s.id === style) ?? STYLES[0];
   const suggestedTheme = chosen?.uiTheme ? getUiTheme(chosen.uiTheme) : null;
 
@@ -112,7 +190,13 @@ export function NewProjectDialog() {
     if (starting.current) return;
     starting.current = true;
     try {
-      await startNewCard({ name, styleId: style, presetId: preset, themeId: matchTheme && suggestedTheme ? suggestedTheme.id : null });
+      await startNewCard({
+        name,
+        styleId: style,
+        presetId: preset,
+        themeId: matchTheme && suggestedTheme ? suggestedTheme.id : null,
+        photo: photo ? { file: photo.file, imgW: photo.w, imgH: photo.h, crop, longSideMm: longSide } : null,
+      });
     } finally {
       starting.current = false;
     }
@@ -158,12 +242,51 @@ export function NewProjectDialog() {
           <Field label="Card name">
             <TextInput value={name} onChange={setName} onEnter={() => void create()} maxLength={80} placeholder={DEFAULT_PROJECT_NAME} autoFocus />
           </Field>
-          <div className="pk-field-label pk-np-label">Card size</div>
-          <div className="pk-size-grid">
-            {CANVAS_PRESETS.map((c) => (
-              <SizeCard key={c.id} id={c.id} name={c.name} w={c.widthMm} h={c.heightMm} active={c.id === preset} onPick={() => setPreset(c.id)} />
-            ))}
-          </div>
+          <div className="pk-field-label pk-np-label">{photo ? 'Card from your photo' : 'Card size'}</div>
+          {photo && photoMm ? (
+            <div className="pk-photo" data-photo-card>
+              <PhotoCropper url={photo.url} imgW={photo.w} imgH={photo.h} crop={crop} onChange={setCrop} />
+              <div className="pk-photo-size" aria-live="polite">
+                The card will be {photoMm.w} × {photoMm.h} mm
+              </div>
+              <Select
+                label="Longest side"
+                value={String(longSide)}
+                options={PHOTO_CARD_LONG_SIDES_MM.map((v) => ({ value: String(v), label: `${v} mm` }))}
+                onChange={(v) => setLongSide(Number(v))}
+              />
+              <div className="pk-photo-row">
+                <Button size="sm" icon="refresh" onClick={() => setCrop({ ...WHOLE_PHOTO })} disabled={isWholePhoto(crop)}>
+                  Whole photo
+                </Button>
+                <Button size="sm" onClick={() => void choosePhoto()}>
+                  Choose another photo…
+                </Button>
+                <Button size="sm" variant="plain" onClick={dropPhoto}>
+                  Use a standard size instead
+                </Button>
+              </div>
+              <p className="pk-photo-note">Drag the bright box to move it and its handles to crop. The card gets the shape of the box. You can still move and zoom the picture later in the Style tab.</p>
+            </div>
+          ) : (
+            <>
+              <div className="pk-size-grid">
+                {CANVAS_PRESETS.map((c) => (
+                  <SizeCard key={c.id} id={c.id} name={c.name} w={c.widthMm} h={c.heightMm} active={c.id === preset} onPick={() => setPreset(c.id)} />
+                ))}
+              </div>
+              <div className="pk-photo-row">
+                <Button icon="image" onClick={() => void choosePhoto()} title="Use one of your own photos as the card, with the card taking the photo's shape. You can crop it.">
+                  Start from my own photo…
+                </Button>
+              </div>
+              {photoProblem && (
+                <p className="pk-dlg-warn" role="alert">
+                  {photoProblem}
+                </p>
+              )}
+            </>
+          )}
           <StickyNote seed="np-note">You can switch the style any time later from the <b>Style</b> menu — every piece re-cuts and re-glues itself in the new look.</StickyNote>
         </div>
         <div className="pk-np-main">

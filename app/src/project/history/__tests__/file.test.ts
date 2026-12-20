@@ -323,25 +323,49 @@ describe('file codec: limits', () => {
     expect(res.past[res.past.length - 1].id).toBe('h_199');
   });
 
-  it('the 1 MB cap: 52 KB lettering edited 40 times keeps about 19 steps', () => {
+  /** A 52 KB lettering rewritten `n` times (a heavy step each: its text is stored per step). */
+  function longLettering(n: number): Sim {
     const p = smallCard();
     const t = createTextLayer(p, 'x');
     t.id = 'l_long';
     p.layers.push(t);
     const sim = new Sim(p);
-    for (let i = 0; i < 40; i++)
+    for (let i = 0; i < n; i++)
       sim.edit('Edit text', (d) => {
         const l = d.layers.find((x) => x.id === 'l_long');
         if (l && l.kind === 'text') l.text = `${i}${'lorem ipsum '.repeat(4400)}`.slice(0, 52_000);
       });
+    return sim;
+  }
+
+  it('the 4 MB cap: 150 heavy steps (52 KB lettering each) keep the newest ~76, oldest left out, reason bytes', () => {
+    const sim = longLettering(150);
+    expect(sim.past.length).toBe(150); // the session itself keeps every step
     const enc = encodeFileHistory(sim.project, sim.past, [], opts(sim.project))!;
     expect(enc.left.reason).toBe('bytes');
-    expect(enc.kept.undo).toBeGreaterThanOrEqual(17);
-    expect(enc.kept.undo).toBeLessThanOrEqual(19);
+    expect(enc.kept.undo).toBeGreaterThanOrEqual(70);
+    expect(enc.kept.undo).toBeLessThanOrEqual(78);
+    expect(enc.kept.undo + enc.left.undo).toBe(150);
     const files = unzipSync(zipWithHistory(sim.project, cardAssets(sim.project), enc));
     expect(files['history.json'].length).toBeLessThanOrEqual(FILE_HISTORY_MAX_JSON_BYTES);
-  });
+    expect(FILE_HISTORY_MAX_JSON_BYTES).toBe(4_000_000);
+    // the newest steps are the ones kept, and the file reopens with them
+    const { res } = open(zipWithHistory(sim.project, cardAssets(sim.project), enc));
+    expect(res.past.length).toBe(enc.kept.undo);
+    expect(res.past[res.past.length - 1].id).toBe(sim.past[sim.past.length - 1].id);
+    expect(sim.past.length).toBe(150); // saving did not touch the session's undo
+  }, 60000);
 
+  it('40 heavy steps (2 MB) were over the old 1 MB cap and are now all kept; ordinary 150 steps are never trimmed', () => {
+    const sim = longLettering(40);
+    const enc = encodeFileHistory(sim.project, sim.past, [], opts(sim.project))!;
+    expect(enc.left.undo).toBe(0);
+    expect(enc.kept.undo).toBe(40);
+    const ord = edited(150, 0);
+    const e2 = encodeFileHistory(ord.project, ord.past, [], opts(ord.project))!;
+    expect(e2.left.reason).toBeNull();
+    expect(e2.kept.undo).toBe(150);
+  }, 60000);
   it('more than 16 MB is refused before inflating (and by size if a reader inflated it anyway)', () => {
     const sim = edited(3, 0);
     const base = unzipSync(zipWithHistory(sim.project, cardAssets(sim.project), null));

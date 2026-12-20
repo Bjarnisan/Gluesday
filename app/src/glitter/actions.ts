@@ -20,11 +20,13 @@ import type { Mat3 } from '../render/glkit';
 import { effectiveDefault } from '../state/pieceDefaults';
 import { useStore } from '../state/store';
 import { useToolPrefs } from '../ui/panels/toolPrefs';
-import { createGlitterLayer, depositMeta, GLITTER_MIME, POUR_AMOUNT_MAX, POUR_AMOUNT_MIN, POUR_STREAM_MM_MAX, POUR_STREAM_MM_MIN } from './model';
+import { createGlitterLayer, depositMeta, GLITTER_MIME, normBlowDir, POUR_AMOUNT_MAX, POUR_AMOUNT_MIN, POUR_STREAM_MM_MAX, POUR_STREAM_MM_MIN } from './model';
+import { blowDirForSkill } from './skill';
+import { bakeBytes, followKey, glueTouched, isIdentity, mergeAnchors } from './follow';
 import { actionSeed, simplifyPourPath, type Pt } from './pourPath';
 import { buildSimScene, sceneHasGlue, type BuiltLike } from './sceneInput';
 import { depositIdOf, looseCountOf, runBlow, runPour, type SimOutcome, type SimScene } from './simPort';
-import { GLITTER_TEXT, GLITTER_UNDO } from './text';
+import { blownTo, GLITTER_TEXT, GLITTER_UNDO } from './text';
 
 /** What a pour, blow or removal came to. */
 export type GlitterResult = 'done' | 'nothing' | 'busy' | 'cancelled' | 'failed';
@@ -137,13 +139,17 @@ export async function pourGlitter(req: PourRequest): Promise<GlitterResult> {
     }
     const e = env();
     await e.whenIdle();
-    const scene = sceneOf(st().project);
+    const sceneProject = st().project;
+    const scene = sceneOf(sceneProject);
     if (path === null && !sceneHasGlue(scene)) {
       say(GLITTER_TEXT.noGlue);
       end();
       return 'nothing';
     }
-    const bytes = startDeposit ? await e.bytesOf(startDeposit) : null;
+    let bytes = startDeposit ? await e.bytesOf(startDeposit) : null;
+    // glitter that followed its glue is drawn through a map: put it where it is drawn before more is poured on it
+    const startFollow = target ? followKey(target) : '';
+    if (bytes && target?.follow && !isIdentity(target.follow.m)) bytes = bakeBytes(bytes, target.follow.m, start.canvas.dpi);
     const layerSeed = target?.seed ?? 0;
     const seq = target?.seq ?? 0;
     const action: Extract<GlitterAction, { k: 'pour' }> = {
@@ -161,12 +167,12 @@ export async function pourGlitter(req: PourRequest): Promise<GlitterResult> {
     action.seed = actionSeed(target ? layerSeed : fresh!.seed, seq);
     const outcome = await runPour({ scene, deposit: bytes, inks: target?.inks ?? [], action });
     const now = st().project;
-    if (now.id !== start.id || (target && !(now.layers.find((l) => l.id === target.id && isGlitter(l) && l.depositId === startDeposit)))) {
+    if (now.id !== start.id || (target && !(now.layers.find((l) => l.id === target.id && isGlitter(l) && l.depositId === startDeposit && followKey(l) === startFollow)))) {
       say(GLITTER_TEXT.changedPour);
       end();
       return 'cancelled';
     }
-    commitPour(target, fresh, action, outcome);
+    commitPour(target, fresh, action, outcome, glueTouched(scene, sceneProject, path, action.streamMm));
     say(GLITTER_TEXT.poured);
     end();
     return 'done';
@@ -178,7 +184,7 @@ export async function pourGlitter(req: PourRequest): Promise<GlitterResult> {
   }
 }
 
-function commitPour(target: GlitterLayer | null, fresh: GlitterLayer | null, action: Extract<GlitterAction, { k: 'pour' }>, outcome: SimOutcome): void {
+function commitPour(target: GlitterLayer | null, fresh: GlitterLayer | null, action: Extract<GlitterAction, { k: 'pour' }>, outcome: SimOutcome, touched: readonly string[]): void {
   const id = depositIdOf(outcome.bytes);
   const meta = depositMeta(id);
   env().register(meta, blobOf(outcome.bytes));
@@ -197,6 +203,10 @@ function commitPour(target: GlitterLayer | null, fresh: GlitterLayer | null, act
       layer.inks = outcome.inks.slice();
       layer.seq += 1;
       layer.stats = { ...outcome.stats };
+      // the deposit is in card space again (baked above); it follows the glue it now sits on, from this moment
+      const glue = mergeAnchors(layer.follow?.glue, touched);
+      if (glue.length) layer.follow = { glue, m: [1, 0, 0, 1, 0, 0] };
+      else delete layer.follow;
       d.assets[id] = meta;
       if (old && old !== id && !usedElsewhere(d.layers, layer.id, old)) delete d.assets[old];
     },
@@ -222,21 +232,24 @@ export async function blowGlitter(): Promise<GlitterResult> {
   }
   if (!begin('blow')) return 'busy';
   try {
-    const picked = blowableLayers(start).map((l) => ({ id: l.id, deposit: l.depositId as string, seed: l.seed, seq: l.seq, inks: l.inks.slice() }));
+    const picked = blowableLayers(start).map((l) => ({ id: l.id, deposit: l.depositId as string, seed: l.seed, seq: l.seq, inks: l.inks.slice(), fk: followKey(l), m: l.follow && !isIdentity(l.follow.m) ? l.follow.m : null }));
     const strength = prefs().glitterStrength;
     const skill = effectiveDefault(start, 'skill');
+    // the direction of the pad; at Daycare a downward pick is blown sideways (the action stores what was really blown)
+    const { dir, changed: dirChanged } = blowDirForSkill(normBlowDir(prefs().glitterDir), skill);
     const e = env();
     await e.whenIdle();
     const scene = sceneOf(st().project);
     const results: { id: string; deposit: string; action: Extract<GlitterAction, { k: 'blow' }>; outcome: SimOutcome }[] = [];
     for (const l of picked) {
-      const bytes = await e.bytesOf(l.deposit);
+      let bytes = await e.bytesOf(l.deposit);
       if (!bytes || looseCountOf(bytes) === 0) continue;
-      const action: Extract<GlitterAction, { k: 'blow' }> = { k: 'blow', seed: actionSeed(l.seed, l.seq), strength, dirDeg: 0, skill };
+      if (l.m) bytes = bakeBytes(bytes, l.m, start.canvas.dpi); // blow the glitter where it is drawn now
+      const action: Extract<GlitterAction, { k: 'blow' }> = { k: 'blow', seed: actionSeed(l.seed, l.seq), strength, dirDeg: dir, skill };
       results.push({ id: l.id, deposit: l.deposit, action, outcome: await runBlow({ scene, deposit: bytes, inks: l.inks, action }) });
     }
     const now = st().project;
-    const same = now.id === start.id && picked.every((l) => now.layers.some((x) => x.id === l.id && isGlitter(x) && x.depositId === l.deposit));
+    const same = now.id === start.id && picked.every((l) => now.layers.some((x) => x.id === l.id && isGlitter(x) && x.depositId === l.deposit && followKey(x) === l.fk));
     if (!same) {
       say(GLITTER_TEXT.changedBlow);
       end();
@@ -264,13 +277,14 @@ export async function blowGlitter(): Promise<GlitterResult> {
           layer.inks = m.outcome.inks.slice();
           layer.seq += 1;
           layer.stats = { ...m.outcome.stats };
+          if (layer.follow) layer.follow = { glue: layer.follow.glue.slice(), m: [1, 0, 0, 1, 0, 0] }; // baked above
           d.assets[m.newId] = m.meta;
         }
         for (const m of made) if (m.deposit !== m.newId && !d.layers.some((l) => isGlitter(l) && l.depositId === m.deposit)) delete d.assets[m.deposit];
       },
       { label: GLITTER_UNDO.blow },
     );
-    say(GLITTER_TEXT.blown);
+    say(dirChanged ? GLITTER_TEXT.daycareSideways : blownTo(dir));
     end();
     return 'done';
   } catch (err) {

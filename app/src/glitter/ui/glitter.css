@@ -35,3 +35,14 @@
 .gl-props-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 2px 0 8px; }
 .gl-props-top .pk-btn { width: 100%; justify-content: center; min-height: 44px; font-size: 15px; padding-left: 6px; padding-right: 6px; }
 .gl-props-top > .lv-setting:last-child:nth-child(odd) > .pk-btn { grid-column: 1 / -1; }
+
+/* the blow direction pad: eight 44 px buttons round a centre that names the picked direction (no blur, text 13 px or more) */
+.gl-dirpad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); gap: 4px; justify-content: center; margin: 4px 0 2px; }
+.gl-dir {
+  box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0; cursor: pointer; font-size: 22px; line-height: 1;
+  color: var(--ui-ink, #2b2119); background: var(--ui-paper, #fffdf6);
+  border: 2px solid var(--ui-ink, #2b2119); border-radius: 6px 9px 7px 10px / 9px 6px 10px 7px; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+.gl-dir:focus-visible { outline: 3px solid var(--ui-accent, #b3202a); outline-offset: 2px; }
+.gl-dir.is-active { border-color: var(--ui-accent, #b3202a); background: var(--ui-accent, #b3202a); color: var(--ui-paper, #fffdf6); box-shadow: 0 0 0 2px var(--ui-paper, #fffdf6), 0 0 0 4px var(--ui-accent, #b3202a); }
+.gl-dir-name { display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13px; line-height: 1.1; color: var(--ui-ink-soft, #6b5a48); }

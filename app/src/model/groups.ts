@@ -465,14 +465,9 @@ export function unitFor(p: StructureSource, pieceId: ID, selection: readonly ID[
     }
   }
   if (at >= 0) {
-    for (let i = at - 1; i >= -1; i--) {
-      const child = i >= 0 ? chain[i] : pieceId;
-      const cp = piecesOf(p, child);
-      if (!whole(cp)) {
-        narrowed = cp;
-        break;
-      }
-    }
+    // owner answer layers-pick-inside (note): a second click on an item that is picked inside a group picks ONLY that piece,
+    // straight away, however deep the groups go (it used to narrow one group level per click)
+    if (!whole([pieceId])) narrowed = [pieceId];
   } else if (selection.length > 1 && !whole(pieces)) narrowed = pieces;
   return { unit, pieces, down: sel, up: narrowed };
 }

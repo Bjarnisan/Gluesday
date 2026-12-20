@@ -2,6 +2,7 @@
 import { getAssetMeta, putAsset } from '../../assets/assetStore';
 import type { AssetMeta, Background, ID, PaperTypeId, RGB } from '../../model/types';
 import { getPaperType } from '../../model/papers';
+import { DEFAULT_FRAMING, writeFraming } from '../../model/cardFraming';
 import { getStyle } from '../../model/styles';
 import { useStore } from '../../state/store';
 import type { GeneratedImage } from '../../ai/client';
@@ -145,10 +146,12 @@ export function setCardBackground(assetId: ID | null): string | null {
           const prev = bg.imageAssetId ? paperSwapOf(bg, d.styleId) : null;
           bg.paperBeforePicture = prev && samePaper(prev.to, paper) ? prev : null;
         }
+        if (bg.imageAssetId !== assetId) writeFraming(bg, DEFAULT_FRAMING); // a new picture starts centred and just covering
         bg.imageAssetId = assetId;
       } else {
         if (restoreSwappedPaper(bg, d.styleId)) note = 'The card is back to its own colour.';
         bg.imageAssetId = null;
+        writeFraming(bg, DEFAULT_FRAMING);
       }
     },
     { label: assetId ? 'Picture as card background' : 'Remove card background picture' },
@@ -173,6 +176,7 @@ export function removePictureAsset(assetId: ID, withLayers: boolean): void {
       if (d.background.imageAssetId === assetId) {
         restoreSwappedPaper(d.background as BackgroundWithSwap, d.styleId);
         d.background.imageAssetId = null;
+        writeFraming(d.background, DEFAULT_FRAMING);
       }
       d.referenceAssetIds = d.referenceAssetIds.filter((x) => x !== assetId);
     },

@@ -3,7 +3,7 @@
  * Gates G4, G5 and G6 of docs/EDGE_FIBRES.md section 11.2 (the tile / origin / zoom independence of the hair field).
  *   G4  the same torn edge at S 2, 4, 8, 16: after the footprint blur (every render blurred to the coarsest footprint and
  *       resampled to one grid) the hair masks correlate >= 0.95; the coverage integral outside the edge differs by at most 10 %
- *       between S 1 and S 8; the count of LONG hairs per mm differs by at most 15 % between S 2 and S 8; the same piece at 300
+ *       between S 2 and S 8 (S 1 carries the visibility floor: 1.8 to 3.6 times); the count of LONG hairs per mm differs by at most 15 % between S 2 and S 8; the same piece at 300
  *       and 600 dpi (the export at S 1 and S 2 of a 300 dpi card) agrees the same way.
  *   G5  an export tile whose border cuts through a tuft equals the same region of a single-tile export (1 LSB with the origin
  *       shifted by 32 px); the frame origin shifted gives the same hairs.
@@ -76,7 +76,10 @@ await withDemo({ width: 1000, height: 700, dpr: 1, setup: (h) => openFibres(h.pa
   await setFibres(page, 1);
   const hi = (S) => hairInteg[S][1] - hairInteg[S][0];
   const i8 = hi(8);
-  for (const S of [1, 2, 4]) rep.check('G4', `hair coverage integral outside the edge, S ${S} vs S 8: between 0.8 and 1.15 (area preserving, no halo)`, hi(S) / i8 >= 0.8 && hi(S) / i8 <= 1.15, { [`S${S}`]: +hi(S).toFixed(4), S8: +i8.toFixed(4), ratio: +(hi(S) / i8).toFixed(3) });
+  for (const S of [2, 4]) rep.check('G4', `hair coverage integral outside the edge, S ${S} vs S 8: between 0.8 and 1.15 (area preserving, no halo)`, hi(S) / i8 >= 0.8 && hi(S) / i8 <= 1.15, { [`S${S}`]: +hi(S).toFixed(4), S8: +i8.toFixed(4), ratio: +(hi(S) / i8).toFixed(3) });
+  // S 1 carries the visibility floor (EDGE_FIBRES.md 14, owner answer "a little bolder"): 1.8 to 3.6 times the honest S 8 integral (about 2.7 measured), no more: it must
+  // not be a halo; with the floor off it is 1.0 (the mutation M8 makes this row fail)
+  rep.check('G4', 'hair coverage integral outside the edge, S 1 vs S 8: 1.8 to 3.6 times (the visibility floor: a little bolder, no halo)', hi(1) / i8 >= 1.8 && hi(1) / i8 <= 3.6, { S1: +hi(1).toFixed(4), S8: +i8.toFixed(4), ratio: +(hi(1) / i8).toFixed(3) });
   const long = async (S) => (await hairsOf(page, g, KEY, { S, side: 'right', alongMm: 22 })).longPerMm; // 22 mm: about 20 hairs, not 3
   const l2 = await long(2), l8 = await long(8);
   rep.check('G4', 'long hairs per mm, S 2 vs S 8: within 15 %', Math.abs(l2 / l8 - 1) <= 0.15, { l2, l8 });

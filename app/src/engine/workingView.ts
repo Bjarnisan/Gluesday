@@ -57,6 +57,15 @@ export const WORK_CAPTURE = deepFreeze(captureFor('clean', { clean: { vignette: 
 
 const finishMemo = new WeakMap<Finish, Finish>();
 const viewMemo = new WeakMap<Project, Project>();
+const viewMade = new WeakSet<Project>();
+
+/**
+ * True for a project object made by workingView() (Render view off). The viewport's desk reads it: the working view keeps
+ * the plain desk, with none of the capture finishing the Render view gives the desk (docs/ZOOM_TEXTURES.md Z13 Q8).
+ */
+export function isWorkingView(p: Project): boolean {
+  return viewMade.has(p);
+}
 
 /** The working view's finish: Clean, no table; paperTexture and handling (the Paper section) are the source's. */
 function workingFinish(f: Finish): Finish {
@@ -74,6 +83,7 @@ export function workingView(p: Project): Project {
   if (!out) {
     out = { ...p, finish: workingFinish(p.finish), lighting: WORK_LIGHTING as Lighting };
     viewMemo.set(p, out);
+    viewMade.add(out);
   }
   return out;
 }

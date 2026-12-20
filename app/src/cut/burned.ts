@@ -26,7 +26,7 @@ import { analyze, analyzeRaw, type PathInfo } from './path';
 import { contourGrid, filterRings, makeGrid } from './region';
 import { lap, now, type ToolContext } from './context';
 import { ringHalfWidths, type InsideField } from './width';
-import { grossHalfBandMm, TOOL_FACTOR, type Level7 } from './scale';
+import { grossHalfBandMm, TOOL_FACTOR, roughFactor, type Level7 } from './scale';
 import { grossPool, legacyWander, row, toolSkill } from './toolRegion';
 
 /** Burned tables by level (LEVELS 0 .. .75). */
@@ -59,7 +59,7 @@ export function burnedCut(rings: Ring[], ctx: ToolContext): CutResult {
   const mm = ctx.pxPerMm;
   const k = toolSkill(ctx);
   const { s, h, ps } = k;
-  const rf = 0.6 + 0.8 * ctx.rough;
+  const rf = roughFactor(ctx.rough);
   const J = (v: Level7) => row(k, 'J', v) * rf;
   const M = (v: Level7) => row(k, 'M', v) * rf;
   const F = (v: Level7) => row(k, 'F', v);

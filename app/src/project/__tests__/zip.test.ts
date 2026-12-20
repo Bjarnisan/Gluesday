@@ -104,6 +104,24 @@ describe('project zip', () => {
     for (const l of old.layers) expect('aspect' in l.transform).toBe(false);
   });
 
+  it('keeps the card picture zoom and place (card-picture-move); a file without them is the centred cover', () => {
+    const p = sampleProject();
+    p.background.imageZoom = 2.5;
+    p.background.imageOffset = [0.25, -0.5];
+    const up = unpackProject(packProject(p, []));
+    expect(up.project.background.imageZoom).toBe(2.5);
+    expect(up.project.background.imageOffset).toEqual([0.25, -0.5]);
+    const plain = unpackProject(packProject(sampleProject(), [])).project.background;
+    expect('imageZoom' in plain).toBe(false);
+    expect('imageOffset' in plain).toBe(false);
+    const junk = JSON.parse(JSON.stringify(p));
+    junk.background.imageZoom = 99;
+    junk.background.imageOffset = [5, 'x'];
+    const fixed = normalizeProject(junk).background;
+    expect(fixed.imageZoom).toBe(4);
+    expect(fixed.imageOffset).toEqual([1, 0]);
+  });
+
   it('clamps a stored aspect to its limits and drops values that are not a stretch', () => {
     const json = JSON.parse(JSON.stringify(sampleProject()));
     const set = (i: number, v: unknown) => (json.layers[i].transform.aspect = v);

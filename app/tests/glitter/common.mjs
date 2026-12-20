@@ -32,7 +32,7 @@ export const lettering = () => [
 export const glueField = (strokes = lettering(), grab = 0.95) => buildField({ wMm: W, hMm: H, layers: [{ kind: 'glue', grab, strokes }] });
 export const coverPour = (field, seed, over = {}) =>
   pourNow(emptyDeposit(W, H), field, { seed, ink: 'gold', size: 'fine', amount: 2, streamMm: 10, path: null, effects: glitterSkillEffects(0.5), ...over });
-export const blow = (d, field, seed, level, strength = 'normal') => blowNow(d, field, { seed, strength, effects: glitterSkillEffects(level) });
+export const blow = (d, field, seed, level, strength = 'normal', dirDeg = 0) => blowNow(d, field, { seed, strength, effects: glitterSkillEffects(level), dirDeg });
 export const ms = (f) => {
   const t = performance.now();
   const r = f();

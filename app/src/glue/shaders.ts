@@ -15,7 +15,8 @@
 
 import { HOT_GLUE_MAIN } from './hotGlueShader';
 import { DUCT_FIB_MAX, DUCT_THREAD_MM, DUCT_WARP_MM, DUCT_WEFT_MM } from './tapeLook';
-import { edgeOcclusionGlsl, edgeOcclusionRampGlsl, tapeRingStepMm } from '../render/edgeOcclusion';
+import { TAPE_RING_KINDS, edgeOcclusionGlsl, edgeOcclusionRampGlsl, edgeOcclusionTintGlsl, tapeRingStepMm } from '../render/edgeOcclusion';
+import { edgeFibresCapsuleGlsl, tapeEdgeDefinesGlsl } from '../render/edgeFibres';
 
 export const G_HEADER = /* glsl */ `#version 300 es
 precision highp float;
@@ -609,7 +610,10 @@ uniform vec3 u_col, u_col2;  // sRGB
 uniform int u_pattern;
 uniform vec4 u_lift;         // lift0 mm, len0 mm, lift1 mm, len1 mm
 uniform float u_matte;
-uniform vec4 u_crease[2];
+uniform vec4 u_crease[8];    // x, y (tape mm), angle, strength: the wrinkles (tapeLook.wrinkles; skill, glue/tapeSkill.ts)
+uniform float u_wave;        // mm: waviness of the long edges (skill; 0 = dead straight)
+uniform float u_taper;       // mm: signed difference of the half width between the two ends (a strip pulled at an angle; skill)
+uniform float u_press;       // slope of the uneven pressure: low-frequency stretch and bunching of the film (skill; 0 = pressed flat)
 uniform vec4 u_bubble[3];
 uniform float u_porosity, u_aging, u_hasHeight, u_opacity;
 uniform sampler2D u_tent;    // tent field (see TENT_*): r = surface mm, g = tape mm
@@ -625,7 +629,14 @@ out vec4 o;
 ${G_COMMON}
 ${G_LIGHT}
 ${edgeOcclusionGlsl()}
+${edgeOcclusionTintGlsl()}
 ${edgeOcclusionRampGlsl()}
+// the long-edge hairs of this kind (render/edgeFibres.TAPE_EDGE_FIBRES / TAPE_EDGE_LOOK, docs/EDGE_FIBRES.md 14); u_efK = Edge fibres strength, 0 = off
+${tapeEdgeDefinesGlsl(TAPE_RING_KINDS[kind | 0] ?? 'clear')}
+#if TEF_ON
+uniform float u_efK;
+${edgeFibresCapsuleGlsl()}
+#endif
 // the step the strip makes over what it lies on: its thickness (render/edgeFibres.TAPE_THICKNESS_MM), mm
 #define EO_TAPE_H ${tapeRingStepMm(kind).toFixed(3)}
 
@@ -678,6 +689,9 @@ float halfW(float x) {
 #if TK == 1 || TK == 2
   hw += (vn(vec2(x * 1.7, u_seed)) - 0.5) * 0.07;
 #endif
+  // a strip that was not pulled straight: slow waviness of the long edges (skill)
+  if (u_wave > 0.0) hw += (vn(vec2(x * 0.22 + u_seed * 1.7, u_seed * 0.37)) - 0.5) * 2.0 * u_wave;
+  if (u_taper != 0.0) hw += u_taper * (x / u_len);
   return hw;
 }
 
@@ -816,6 +830,43 @@ void main() {
     }
   }
 #endif
+  // ---- fuzzy long edges (owner answer fibres-tape-edges): short hairs along both long sides, the shared hair law (render/edgeFibres
+  // efCapsule: the same capsule, bend and visibility floor as a paper edge). Roots are hashed per cell along the tape (mm), so a hair is
+  // the same at every zoom; none past the torn ends (those keep their own fibres above)
+  float hA = 0.0;
+#if TEF_ON
+  {
+    // (branch-free: a nested if here costs compile time per variant on ANGLE/D3D11; the gate is a product)
+    float dE = abs(p.y) - hw;
+    float pixMm = 1.0 / u_tpmm;
+    float side = p.y < 0.0 ? 1.0 : 0.0;
+    float sk = floor(mod(u_seed, 997.0)) * 211.0;
+    float pres = min(1.0, u_efK);
+    float hcov = 0.0;
+    // one hair per cell of 1 / TEF_PERMM mm along the edge; a share TEF_PL of them are the long class (washi's kozo hairs)
+    float C = 1.0 / TEF_PERMM;
+    float cx0 = floor(p.x / C);
+    for (int k = 0; k < 3; k++) {
+      float cx = cx0 + float(k - 1);
+      vec4 h = h42(vec2(cx + sk, 600.0 + side));
+      vec4 h2 = fract(h.wxyz * 37.31 + h.yzwx * 11.77 + 0.5);
+      float rootx = (cx + h.x) * C;
+      float len = mix(TEF_S_LMIN, TEF_S_LMAX, h2.x * h2.y);
+      float lw = TEF_W, lb = TEF_BEND_S, lm = TEF_S_LMAX;
+#if TEF_HASL
+      float lg = step(1.0 - TEF_PL, fract(h.y * 5.13 + h2.z));
+      len = mix(len, min(TEF_L_LMAX, TEF_L_LMED * exp(h2.x + h2.y + h2.z - 1.5)), lg);
+      lw *= mix(1.0, EF_LONGW, lg);
+      lb = mix(lb, TEF_BEND_L, lg);
+      lm = mix(lm, TEF_L_LMAX, lg);
+#endif
+      float hc = efCapsule(p.x - rootx, dE, len, (2.0 * h.z - 1.0) * TEF_ANG, h2.w, lw, pixMm, lb, lm);
+      hc *= step(h.w, pres) * step(e0, rootx) * step(rootx, e1);
+      hcov = hcov + hc - hcov * hc;
+    }
+    hA = min(1.0, hcov * TEF_OP * min(1.4, 0.6 + 0.4 * u_efK)) * (1.0 - cov) * step(0.0001, u_efK) * step(-aa, dE);
+  }
+#endif
   float lift = liftAt(p.x);
   vec2 uvT = gl_FragCoord.xy / u_targetSize;
 
@@ -884,7 +935,8 @@ void main() {
     }
     shadow = occ * shOp * (1.0 - 0.4 * u_soft);
   } else {
-    float hc = 0.05 + gapAll;
+    // tape is glued down along its whole underside: lying flat it casts (almost) nothing; only a real gap or a lifted end does
+    float hc = 0.012 + gapAll;
     float soft = hc * (0.25 + 0.6 * u_soft) + aa;
     vec2 ps = p + ldir * hc / max(tanE, 0.2);
     float sc = covAt(ps, soft);
@@ -908,12 +960,13 @@ void main() {
     vec2 bd = abs(v_canvas - u_eoClip.xy * 0.5) - u_eoClip.xy * 0.5;
     ringAo *= 1.0 - u_eoClip.z * step(0.0, max(bd.x, bd.y));
   }
-  float tot = clamp(cov + fib, 0.0, 1.0);
+  float tot = clamp(cov + fib + hA, 0.0, 1.0);
   if (tot < 0.002 && shadow < 0.002 && ringAo < 0.002) discard;
 
   vec3 C = toLin(texture(u_backdrop, uvT).rgb);
   vec3 Cs = C * (1.0 - shadow);
-  if (ringAo > 0.0) Cs = C * clamp(vec3(1.0 - shadow) - u_eoAmb * ringAo, 0.0, 1.0);
+  // the receiver (the backdrop) tints the ring a little: eoTint is exactly 1 on neutral paper
+  if (ringAo > 0.0) Cs = C * clamp(vec3(1.0 - shadow) - u_eoAmb * ringAo * eoTint(texture(u_backdrop, uvT).rgb), 0.0, 1.0);
 
   // ---- tape surface normal (tape frame)
   vec3 n = vec3(-grad * 0.85, 1.0);
@@ -941,7 +994,7 @@ void main() {
     n.xy += tg * sin(ph) * wamp * wr * present;
   }
   float creaseLine = 0.0;
-  for (int k = 0; k < 2; k++) {
+  for (int k = 0; k < 8; k++) {
     vec4 c = u_crease[k];
     if (c.w <= 0.0) continue;
     vec2 cd = vec2(cos(c.z), sin(c.z));
@@ -949,9 +1002,14 @@ void main() {
     float d = dot(p - c.xy, nd);
     float along = dot(p - c.xy, cd);
     float fade = ss(u_wid * 0.9, u_wid * 0.2, abs(along)) * (0.6 + 0.4 * vn(vec2(along * 0.8, c.x)));
-    float w = 0.22;
+    float w = 0.16 + 0.12 * clamp(c.w, 0.0, 1.6);
     n.xy += nd * (d / w) * exp(-(d / w) * (d / w)) * c.w * 1.0 * fade;
     creaseLine = max(creaseLine, exp(-pow(d / max(0.05, aa), 2.0)) * c.w * fade);
+  }
+  // uneven pressure: the film is stretched and bunched in broad low patches (skill; none when pressed flat)
+  if (u_press > 0.0) {
+    vec2 pq = p * 0.3 + u_seed * 2.3;
+    n.xy += (vec2(vn(pq), vn(pq + vec2(5.1, 2.7))) - 0.5) * 2.0 * u_press;
   }
   // bubbles (raised, air underneath)
   float bubble = 0.0, bubbleRim = 0.0;
@@ -964,7 +1022,7 @@ void main() {
     float inside = ss(1.0, 0.8, r);
     bubble = max(bubble, inside);
     bubbleRim = max(bubbleRim, exp(-pow((r - 1.0) * b.w / max(0.06, aa), 2.0)));
-    n.xy += q * inside * 0.08;
+    n.xy += q * inside * 0.12;
   }
   n = normalize(n);
   vec3 N = normalize(vec3(u_rot * n.xy, n.z));
@@ -1143,6 +1201,17 @@ void main() {
   col = alb * diffuseL(Nm);
   float F = fres(dot(Nm, V), 0.05);
   col = col * (1.0 - F) + F * envL(reflect(-V, Nm), 0.08, 2.5);
+#endif
+#if TEF_ON
+  {
+    // the hair colour: the tape's own paper (masking, washi), or WHITE (duct scrim yarn, a faint glint on clear film), lit like the surface
+#if TEF_WHITE
+    vec3 hcol = vec3(0.92) * diffuseL(vec3(0.0, 0.0, 1.0));
+#else
+    vec3 hcol = toLin(u_col) * diffuseL(vec3(0.0, 0.0, 1.0));
+#endif
+    col = mix(col, hcol, hA / max(cov + fib + hA, 1e-3));
+  }
 #endif
 #if TK != 0
   // lifted, unstuck parts are a touch lighter (no contact shadowing)

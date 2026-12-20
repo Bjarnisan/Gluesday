@@ -17,12 +17,39 @@
  *
  * Pure and DOM-free.
  */
-import { COUNT_MASK, COUNT_SHIFT, SLOT_CAUGHT, SLOT_HELD, type Deposit, type Lattice } from '../deposit/format';
-import { CLING_MULT, type GlitterSkillEffects } from '../skill';
+import { CATCH_DIR_MASK, CATCH_DIR_SHIFT, COUNT_MASK, COUNT_SHIFT, MAX_LOOSE, SLOT_CAUGHT, SLOT_HELD, type Deposit, type Lattice } from '../deposit/format';
+import { BLOW_DIRS, normBlowDir, type BlowDir } from '../model';
+import { CATCH_MULT, CLING_MULT, type GlitterSkillEffects } from '../skill';
 import { addLoose, newStats, type SimJob, type SimStats } from './common';
 import type { SimField } from './field';
-import { draw, hash4, rnd } from './rng';
-import { catchWindward, LEE_BAND_PER_MM, LEE_POCKET_FILL, LEE_TRAP_P, STEP_MIN_CENTI, wedgeDepth } from './seams';
+import { draw, hash4, mix32, rnd } from './rng';
+
+const INV_2_32 = 1 / 4294967296;
+/** Share of the catch left where the wind grazes a wall, and how much of the old wedge depth a catch uses (thinner build-up). */
+const FACE_MIN = 0.12;
+const WEDGE_THIN = 0.55;
+import { buildPatchMap, featherGlueEdges, luck, patchAt, patchNoise, patchSeedOf, type PatchMap } from './patch';
+import { JET_WIDEN_HALF, JET_WIDEN_SPREAD, turbulenceOf, turbulentFlight } from './turbulence';
+import { catchWindward, edgeLuck, LEE_BAND_PER_MM, LEE_POCKET_FILL, LEE_SCALE, LEE_TRAP_P, SEAM_SCALE, STEP_MIN_CENTI, wedgeDepth } from './seams';
+
+/**
+ * Shaking caught flakes loose (owner request, 19 Dec 2026: "blowing again from a different angle should help loosen some of
+ * those"): at the start of a blow every caught flake lets go with a probability that grows with the angle between this
+ * blow and the one that caught it (index = steps of 45 degrees apart, 0..4: the same way barely moves it, the other side
+ * shakes the most), times the strength. They then lie loose and this blow carries them off like any other loose flake.
+ */
+const LOOSEN_BY_DIFF = [0.14, 0.3, 0.5, 0.62, 0.68] as const;
+/** A blow that starts with flakes already caught at edges (a repeat blow): they are not glued, so new catches stick this much less. */
+const REPEAT_CATCH = 0.55;
+const LOOSEN_STRENGTH: Record<Strength, number> = { gentle: 0.5, normal: 1, hard: 1.5 };
+/**
+ * A hard breath also tears flakes off the glue, in blotches (owner request: "blowing hard would make the glitter on the glue
+ * more patchy"): the chance is this times 0.2 (bare stretch) to 1 (inside a patch of the patch noise, sim/patch.ts).
+ * Gentle and normal breaths leave what is stuck alone.
+ */
+const STRIP_STRENGTH: Record<Strength, number> = { gentle: 0, normal: 0, hard: 0.5 };
+/** A fast flake bounces off wet glue more than a slow one sticks: the stick chance of a flying flake is this times grab squared. */
+const STICK_MUL: Record<Strength, number> = { gentle: 1, normal: 1, hard: 0.004 };
 
 export type Strength = 'gentle' | 'normal' | 'hard';
 /** Hop length and reach (mm) of one station by strength: Gentle 6, Normal 12, Hard 25 m/s at the mouth. */
@@ -46,23 +73,53 @@ const FLAKES_PER_UNIT = 1500;
 /** Half-width gained per mm downwind of the apex (each side). */
 const JET_SPREAD = 0.15;
 
+/**
+ * The eight blow directions (owner answer glitter-blow-direction, 19 Dec 2026): degrees clockwise from the top of the
+ * card, N NE E SE S SW W NW. 0 (towards the top) is the original blow and gives exactly the bytes it always gave.
+ */
+export { BLOW_DIRS, normBlowDir, type BlowDir };
+const R2 = Math.SQRT1_2;
+/** Unit wind vector (x right, y down the card) of each direction. */
+const WINDS: Record<BlowDir, readonly [number, number]> = {
+  0: [0, -1],
+  45: [R2, -R2],
+  90: [1, 0],
+  135: [R2, R2],
+  180: [0, 1],
+  225: [-R2, R2],
+  270: [-1, 0],
+  315: [-R2, -R2],
+};
+/** The unit vector the breaths blow along (card mm, y down). */
+export function windOf(dirDeg: number): readonly [number, number] {
+  return WINDS[normBlowDir(dirDeg)];
+}
+/** True for the three directions with a component towards the bottom of the card (S, SE, SW: "towards you"). */
+export function blowsDown(dirDeg: number): boolean {
+  return windOf(dirDeg)[1] > 0;
+}
+
 export interface BlowParams {
   seed: number;
   strength: Strength;
   effects: GlitterSkillEffects;
+  /** The direction (BLOW_DIRS); missing = 0, towards the top. */
+  dirDeg?: number;
+  /** How rough the breath is, 0 to 1 (sim/turbulence.ts); missing = DEFAULT_TURBULENCE; 0 = the old straight blow, byte for byte. */
+  turbulence?: number;
   /** Test hook: run only the first n breaths. */
   maxBreaths?: number;
 }
 
 export interface Breath {
-  /** Centre of the row at the apex, mm. */
+  /** Centre of the row at the apex, mm, across the wind (s = x for the top direction). */
   cx: number;
   /** Half width of the part of the row this breath really covers, mm. */
   halfW: number;
-  /** Lean: x change per mm going up the card. */
+  /** Lean: sideways change per mm downwind. */
   tilt: number;
-  /** y of the first station's apex (mm); the stations go up from there. */
-  apexY: number;
+  /** Position along the wind (t = -y for the top direction) of the first station's apex (mm); the stations go downwind from there. */
+  apexT: number;
   stations: number;
 }
 
@@ -99,24 +156,49 @@ export function looseFootprint(d: Deposit): { x0: number; y0: number; x1: number
   return count ? { x0, y0, x1, y1, count } : null;
 }
 
-/** The breaths of a blow over a footprint (pure of the deposit's contents beyond the footprint). */
-export function planBreaths(fp: { x0: number; y0: number; x1: number; y1: number }, p: BlowParams, cardH: number): Breath[] {
-  const fpW = Math.max(1, fp.x1 - fp.x0);
+/**
+ * The breaths of a blow over a footprint (pure of the deposit's contents beyond the footprint). The wind runs along t,
+ * the rows of breaths lie across it along s (for the top direction t = -y and s = x, exactly). `cardW` is only read for
+ * the other directions (where the card's far corner decides how long the mouth keeps moving).
+ */
+export function planBreaths(fp: { x0: number; y0: number; x1: number; y1: number }, p: BlowParams, cardH: number, cardW = 0): Breath[] {
+  const [wx, wy] = windOf(p.dirDeg ?? 0);
+  const nx = -wy;
+  const ny = wx;
+  let sMin = Infinity;
+  let sMax = -Infinity;
+  let tMinFp = Infinity;
+  for (const [x, y] of [[fp.x0, fp.y0], [fp.x1, fp.y0], [fp.x0, fp.y1], [fp.x1, fp.y1]]) {
+    const s = x * nx + y * ny;
+    const t = x * wx + y * wy;
+    if (s < sMin) sMin = s;
+    if (s > sMax) sMax = s;
+    if (t < tMinFp) tMinFp = t;
+  }
+  let tMinCard = Infinity;
+  let tMaxCard = -Infinity;
+  for (const [x, y] of [[0, 0], [cardW, 0], [0, cardH], [cardW, cardH]]) {
+    const t = x * wx + y * wy;
+    if (t < tMinCard) tMinCard = t;
+    if (t > tMaxCard) tMaxCard = t;
+  }
+  const fpW = Math.max(1, sMax - sMin);
   const rows = Math.max(1, Math.ceil(fpW / ROW_MM));
   const n = Math.min(MAX_BREATHS, rows + (rows >= 2 ? 1 : 0), p.maxBreaths ?? MAX_BREATHS);
   const rowW = fpW / rows;
-  const apexY = Math.min(cardH + APEX_UPWIND_MM, fp.y1 + APEX_UPWIND_MM);
+  // the first apex starts APEX_UPWIND_MM upwind of the loose glitter, but never further upwind than that from the card
+  const apexT = Math.max(tMinCard - APEX_UPWIND_MM, tMinFp - APEX_UPWIND_MM);
   const fx = p.effects;
   const out: Breath[] = [];
   for (let b = 0; b < n; b++) {
     const rb = hash4(p.seed, 900 + b, 0, 0);
     // rows first, then breaths on the boundaries between rows
-    const cx0 = b < rows ? fp.x0 + (b + 0.5) * rowW : fp.x0 + (b - rows + 1) * rowW;
+    const cx0 = b < rows ? sMin + (b + 0.5) * rowW : sMin + (b - rows + 1) * rowW;
     const wob = (draw(rb, 1) * 2 - 1) * fx.aimTan * 15;
-    const halfW0 = Math.max(10, rowW / 2);
+    const halfW0 = Math.max(10, rowW / 2) * (1 + JET_WIDEN_HALF * turbulenceOf(p));
     const tilt = (draw(rb, 0) * 2 - 1) * fx.aimTan;
-    const stations = Math.min(MAX_STATIONS_PER_BREATH, Math.max(1, Math.floor(apexY / STATION_MM) + 1));
-    out.push({ cx: cx0 + wob, halfW: halfW0 * fx.puffCoverage, tilt, apexY, stations });
+    const stations = Math.min(MAX_STATIONS_PER_BREATH, Math.max(1, Math.floor((tMaxCard - apexT) / STATION_MM) + 1));
+    out.push({ cx: cx0 + wob, halfW: halfW0 * fx.puffCoverage, tilt, apexT, stations });
   }
   return out;
 }
@@ -133,6 +215,23 @@ export class BlowJob implements SimJob {
   private readonly hop: number;
   private readonly reach: number;
   private readonly rowLoose: Int32Array[];
+  /** The unit wind vector, and the unit vector across it (n = (-wy, wx)). */
+  private readonly wx: number;
+  private readonly wy: number;
+  private readonly nx: number;
+  private readonly ny: number;
+  /** The top direction: the original code path (and bytes) are kept for it. */
+  private readonly up: boolean;
+  /** How rough the breath is (0 = every hop is a straight line along the breath's own heading). */
+  private readonly turb: number;
+  /** Half-width gained per mm downwind of the apex, each side (JET_SPREAD, wider in a rough breath). */
+  private readonly spread: number;
+  /** Last position along the wind (t) any corner of the card has; a mouth beyond it has left the card. */
+  private readonly tMaxCard: number;
+  /** Rows are visited downwind first (a hopped flake then lands in a row that is already done): -1 = bottom row first. */
+  private readonly jStep: 1 | -1;
+  /** Columns of a row are visited downwind first when the wind is along the row (towards the right = from the right). */
+  private readonly colDesc: boolean;
   // cursor
   private b = 0;
   private k = 0;
@@ -149,9 +248,30 @@ export class BlowJob implements SimJob {
     this.deposit = deposit;
     this.f = field;
     this.p = params;
+    const [wx, wy] = windOf(params.dirDeg ?? 0);
+    this.wx = wx;
+    this.wy = wy;
+    this.nx = -wy;
+    this.ny = wx;
+    this.up = wx === 0 && wy === -1;
+    this.turb = turbulenceOf(params);
+    this.spread = JET_SPREAD * (1 + JET_WIDEN_SPREAD * this.turb);
+    let tMax = -Infinity;
+    for (const [x, y] of [[0, 0], [field.wMm, 0], [0, field.hMm], [field.wMm, field.hMm]]) tMax = Math.max(tMax, x * wx + y * wy);
+    this.tMaxCard = tMax;
+    this.jStep = wy > 0 ? -1 : 1;
+    this.colDesc = wy === 0 && wx > 0;
     const s = STRENGTH_MM[params.strength] ?? STRENGTH_MM.normal;
     this.hop = s.hop;
     this.reach = s.reach;
+    this.dirIdx = (normBlowDir(params.dirDeg ?? 0) / 45) & 7;
+    this.stickMul = STICK_MUL[params.strength] ?? 1;
+    this.patchiness = params.effects.patchiness ?? 0;
+    this.patchSeeds = deposit.lattices.map((l) => patchSeedOf(l.key));
+    this.patchSlotSeeds = this.patchSeeds.map((s) => mix32((s ^ 0x2f6b1d93) >>> 0));
+    this.patchMaps = deposit.lattices.map(() => null);
+    this.catchRepeat = deposit.lattices.some((l) => l.data.some((v) => v & SLOT_CAUGHT)) ? REPEAT_CATCH : 1;
+    this.shake(params.strength);
     this.rowLoose = deposit.lattices.map((l) => {
       const r = new Int32Array(l.h);
       for (let j = 0; j < l.h; j++) {
@@ -168,8 +288,89 @@ export class BlowJob implements SimJob {
       return;
     }
     this.stats.looseAtStart = fp.count;
-    this.breaths = planBreaths(fp, params, field.hMm);
+    this.breaths = planBreaths(fp, params, field.hMm, field.wMm);
     for (const br of this.breaths) this.totalStations += br.stations;
+  }
+
+  /** Where this blow comes from as a catch-direction index 0..7 (45 degree steps). */
+  private readonly catchRepeat: number;
+  private readonly dirIdx: number;
+  private readonly stickMul: number;
+  /** How patchy the glue is (the skill's), and the patch seed of each lattice: where a flying flake may not stick (bare patches stay bare). */
+  private readonly patchiness: number;
+  private readonly patchSeeds: number[];
+  private readonly patchMaps: (PatchMap | null)[];
+  private readonly patchSlotSeeds: number[];
+
+  /**
+   * How square the wind meets the step at (cx, cy): the step height's slope gives the wall's direction, and the share of the
+   * wind across it (0 = the wind slides along the wall, 1 = head on) sets the catch, FACE_MIN at the grazing end.
+   */
+  private faceOn(f: SimField, ci: number, cx: number, cy: number, ux: number, uy: number): number {
+    const c = f.cell;
+    const ix = Math.min(f.fw - 1, Math.floor(cx / c));
+    const iy = Math.min(f.fh - 1, Math.floor(cy / c));
+    const s = f.step;
+    const gx = s[iy * f.fw + Math.min(f.fw - 1, ix + 2)] - s[iy * f.fw + Math.max(0, ix - 2)];
+    const gy = s[Math.min(f.fh - 1, iy + 2) * f.fw + ix] - s[Math.max(0, iy - 2) * f.fw + ix];
+    const gl = Math.sqrt(gx * gx + gy * gy);
+    if (gl < 1) return 1;
+    const across = Math.abs(gx * ux + gy * uy) / gl;
+    return FACE_MIN + (1 - FACE_MIN) * across * across;
+  }
+
+  /** The pour's own rule (a fixed draw per slot against the baked patch density), read from a baked map: cheap enough for the stick loop. */
+  private takes(li: number, x: number, y: number, k: number): boolean {
+    let m = this.patchMaps[li];
+    if (!m) {
+      const lat = this.deposit.lattices[li];
+      m = buildPatchMap(this.patchSeeds[li], this.patchiness, 0, 0, lat.w * lat.pitchMm, lat.h * lat.pitchMm);
+      featherGlueEdges(m, this.patchSeeds[li], this.f.grab, this.f.fw, this.f.fh, this.f.cell);
+      this.patchMaps[li] = m;
+    }
+    const dens = patchAt(m, x, y);
+    return dens >= 1 || mix32(((k ^ this.patchSlotSeeds[li]) >>> 0)) * INV_2_32 < dens;
+  }
+
+  /** The start of a blow: caught flakes may let go (by the angle to the blow that caught them), a hard breath strips glue patchily. */
+  private shake(strength: Strength): void {
+    const kc = LOOSEN_STRENGTH[strength] ?? 1;
+    const strip = STRIP_STRENGTH[strength] ?? 0;
+    const seed = this.p.seed;
+    const dir = this.dirIdx;
+    this.deposit.lattices.forEach((lat, li) => {
+      const data = lat.data;
+      const w = lat.w;
+      const ls = (seed + Math.imul(li + 1, 0x2545f491)) >>> 0;
+      const ps = lat.pitchMm;
+      for (let k = 0; k < data.length; k++) {
+        const v0 = data[k];
+        if (!v0) continue;
+        if (v0 & SLOT_CAUGHT) {
+          let diff = Math.abs(((v0 & CATCH_DIR_MASK) >> CATCH_DIR_SHIFT) - dir);
+          if (diff > 4) diff = 8 - diff;
+          const pl = Math.min(0.9, LOOSEN_BY_DIFF[diff] * kc);
+          if (rnd(ls, k, 0, 93) < pl && ((v0 & COUNT_MASK) >> COUNT_SHIFT) < MAX_LOOSE) {
+            data[k] = (v0 & ~(SLOT_CAUGHT | CATCH_DIR_MASK)) + (1 << COUNT_SHIFT);
+            this.stats.loosened++;
+          }
+        }
+        if (strip > 0 && data[k] & SLOT_HELD) {
+          const i = k % w;
+          const j = (k - i) / w;
+          const s = luck(patchNoise(ls ^ 0x7a3f19c5, (i + 0.5) * ps, (j + 0.5) * ps));
+          if (rnd(ls, k, 0, 94) < strip * (0.2 + 0.8 * s)) {
+            data[k] &= ~SLOT_HELD;
+            if (addLoose(lat, null, i, j, hash4(ls, k, 0, 95)) < 0) data[k] |= SLOT_HELD;
+            else this.stats.stripped++;
+          }
+        }
+      }
+    });
+  }
+
+  private jOk(): boolean {
+    return this.jStep > 0 ? this.j <= this.jEnd : this.j >= this.jEnd;
   }
 
   progress(): number {
@@ -186,9 +387,69 @@ export class BlowJob implements SimJob {
     return this.done;
   }
 
-  /** Station state: the apex of station k of breath b. */
+  /** Station state: the apex (position along the wind, t) of station k of breath b. */
   private apexOf(b: Breath, k: number): number {
-    return b.apexY - k * STATION_MM;
+    return b.apexT + k * STATION_MM;
+  }
+
+  /** The lattice rows a station can touch (first, last), clipped to the lattice; first > last means none. */
+  private stationRows(lat: Lattice, br: Breath, ta: number): [number, number] {
+    const p = lat.pitchMm;
+    if (this.up) {
+      const ya = -ta;
+      return [Math.max(0, Math.floor((ya - this.reach) / p)), Math.min(lat.h - 1, Math.floor(ya / p))];
+    }
+    // the corners of the station's trapezoid (the jet widens downwind and leans by the breath's tilt)
+    let yMin = Infinity;
+    let yMax = -Infinity;
+    for (const d of [0, this.reach]) {
+      const tt = ta + d;
+      const sc = br.cx + br.tilt * d;
+      const hw = br.halfW + this.spread * d;
+      for (const s of [sc - hw, sc + hw]) {
+        const y = tt * this.wy + s * this.ny;
+        if (y < yMin) yMin = y;
+        if (y > yMax) yMax = y;
+      }
+    }
+    return [Math.max(0, Math.floor(yMin / p)), Math.min(lat.h - 1, Math.floor(yMax / p))];
+  }
+
+  /** The columns of row `yRow` inside a station's trapezoid (i0 > i1 means none). */
+  private columnSpan(lat: Lattice, br: Breath, ta: number, yRow: number): [number, number] {
+    const p = lat.pitchMm;
+    if (this.up) {
+      const ya = -ta;
+      const xc = br.cx + br.tilt * (ya - yRow);
+      const hw = br.halfW + this.spread * Math.max(0, ya - yRow);
+      return [Math.max(0, Math.floor((xc - hw) / p)), Math.min(lat.w - 1, Math.floor((xc + hw) / p))];
+    }
+    // every limit is linear in x on this row: a*x + b >= 0
+    let lo = 0;
+    let hi = this.f.wMm;
+    const { wx, wy, nx, ny } = this;
+    const reach = this.reach;
+    const clip = (a: number, b: number): void => {
+      if (Math.abs(a) < 1e-12) {
+        if (b < 0) hi = -Infinity;
+        return;
+      }
+      const x = -b / a;
+      if (a > 0) lo = Math.max(lo, x);
+      else hi = Math.min(hi, x);
+    };
+    // d = along the wind from the apex = wx*x + (wy*yRow - ta); s - centre = nx*x + ny*yRow - cx - tilt*d
+    const d0 = wy * yRow - ta;
+    clip(wx, d0); // d >= 0
+    clip(-wx, reach - d0); // d <= reach
+    // |s - centre| <= halfW + spread*d  <=>  both of: halfW + spread*d -+ (s - centre) >= 0
+    const q0 = ny * yRow - br.cx - br.tilt * d0;
+    const qa = nx - br.tilt * wx;
+    const sp = this.spread;
+    clip(sp * wx - qa, br.halfW + sp * d0 - q0);
+    clip(sp * wx + qa, br.halfW + sp * d0 + q0);
+    if (hi < lo) return [1, 0];
+    return [Math.max(0, Math.floor(lo / p)), Math.min(lat.w - 1, Math.floor(hi / p))];
   }
 
   /** Moves the cursor to the next (station, lattice) and sets its row range; returns false when the whole blow is done. */
@@ -212,8 +473,8 @@ export class BlowJob implements SimJob {
         continue;
       }
       const lat = this.deposit.lattices[this.li];
-      const ya = this.apexOf(br, this.k);
-      if (ya < 0) {
+      const ta = this.apexOf(br, this.k);
+      if (ta > this.tMaxCard) {
         // the apex has left the card: the rest of the breath's stations do nothing
         this.doneStations += br.stations - this.k;
         this.b++;
@@ -221,8 +482,7 @@ export class BlowJob implements SimJob {
         this.li = 0;
         continue;
       }
-      const jTop = Math.max(0, Math.floor((ya - this.reach) / lat.pitchMm));
-      const jBot = Math.min(lat.h - 1, Math.floor(ya / lat.pitchMm));
+      const [jTop, jBot] = this.stationRows(lat, br, ta);
       // inert station: nothing loose in the rows it reaches (an exact skip, it could not change anything)
       let any = false;
       const rl = this.rowLoose[this.li];
@@ -236,8 +496,14 @@ export class BlowJob implements SimJob {
         this.li++;
         continue;
       }
-      this.j = jTop;
-      this.jEnd = jBot;
+      // downwind rows first: a flake that hops lands in a row that is already done this station
+      if (this.jStep > 0) {
+        this.j = jTop;
+        this.jEnd = jBot;
+      } else {
+        this.j = jBot;
+        this.jEnd = jTop;
+      }
       this.stationActive = true;
       return true;
     }
@@ -248,40 +514,38 @@ export class BlowJob implements SimJob {
     const br = this.breaths[this.b];
     const lat = this.deposit.lattices[this.li];
     const rl = this.rowLoose[this.li];
-    const ya = this.apexOf(br, this.k);
+    const ta = this.apexOf(br, this.k);
     const stationId = this.b * 64 + this.k;
     let budget = FLAKES_PER_UNIT;
-    while (this.j <= this.jEnd && budget > 0) {
+    while (this.jOk() && budget > 0) {
       const j = this.j;
       if (!rl[j]) {
-        this.j++;
+        this.j += this.jStep;
         continue;
       }
-      budget -= this.row(lat, rl, this.li, j, br, ya, stationId, budget);
-      if (this.rowI < 0) this.j++;
+      budget -= this.row(lat, rl, this.li, j, br, ta, stationId, budget);
+      if (this.rowI < 0) this.j += this.jStep;
     }
-    if (this.j > this.jEnd) {
+    if (!this.jOk()) {
       this.stationActive = false;
       this.li++;
     }
   }
 
   /** One row of one station. Returns the number of flakes looked at. */
-  private row(lat: Lattice, rl: Int32Array, li: number, j: number, br: Breath, ya: number, stationId: number, budget: number): number {
+  private row(lat: Lattice, rl: Int32Array, li: number, j: number, br: Breath, ta: number, stationId: number, budget: number): number {
     const p = lat.pitchMm;
     const yRow = (j + 0.5) * p;
-    const xc = br.cx + br.tilt * (ya - yRow);
     // the jet widens downwind (design: lateral spread 0.27 of the distance; a share of it is kept here)
-    const hw = br.halfW + JET_SPREAD * Math.max(0, ya - yRow);
-    const i0 = Math.max(0, Math.floor((xc - hw) / p));
-    const i1 = Math.min(lat.w - 1, Math.floor((xc + hw) / p));
+    const [i0, i1] = this.columnSpan(lat, br, ta, yRow);
+    const desc = this.colDesc;
     const data = lat.data;
     const base = j * lat.w;
     const fx = this.p.effects;
     const seed = (this.p.seed + Math.imul(li + 1, 0x9e3779b1)) >>> 0;
     const f = this.f;
     let looked = 0;
-    for (let i = this.rowI < 0 ? i0 : Math.max(i0, this.rowI); i <= i1; i++) {
+    for (let i = this.rowI < 0 ? (desc ? i1 : i0) : desc ? Math.min(i1, this.rowI) : Math.max(i0, this.rowI); desc ? i >= i0 : i <= i1; desc ? i-- : i++) {
       if (looked >= budget) {
         this.rowI = i; // resume here in the next unit (the order of the flakes is the same, so the result is too)
         return looked;
@@ -302,11 +566,13 @@ export class BlowJob implements SimJob {
         const pc = Math.min(0.98, fx.clingP * mult * (k > 0 ? HEAP_CLING : 1));
         if (draw(fh, 0) < pc) continue;
         moved++;
-        this.fly(lat, rl, li, (i + draw(fh, 1)) * p, (j + draw(fh, 2)) * p, br.tilt, fh);
+        this.fly(lat, rl, li, (i + draw(fh, 1)) * p, (j + draw(fh, 2)) * p, br.tilt, fh, stationId);
       }
       if (moved) {
-        // the flight may have changed bits of other slots only; this slot's own count drops by `moved`
-        data[idx] = (data[idx] & ~COUNT_MASK) | ((c - moved) << COUNT_SHIFT);
+        // this slot's own count drops by `moved`. Read it again: a short turbulent hop (or a neighbour's) can land a flake back in
+        // this very slot, and writing back `c - moved` would erase it (a straight hop never does, so the bytes are the same then)
+        const now = (data[idx] & COUNT_MASK) >> COUNT_SHIFT;
+        data[idx] = (data[idx] & ~COUNT_MASK) | ((now - moved) << COUNT_SHIFT);
         rl[j] -= moved;
       }
     }
@@ -315,14 +581,22 @@ export class BlowJob implements SimJob {
   }
 
   /** One hop of one flake from (x0, y0) mm. */
-  private fly(lat: Lattice, rl: Int32Array, li: number, x0: number, y0: number, tilt: number, fh: number): void {
+  private fly(lat: Lattice, rl: Int32Array, li: number, x0: number, y0: number, tilt: number, fh: number, stationId: number): void {
     const f = this.f;
     const st = this.stats;
     const dxs = tilt + (draw(fh, 3) - 0.5) * 0.12;
     const inv = 1 / Math.sqrt(1 + dxs * dxs);
-    const ux = dxs * inv;
-    const uy = -inv;
-    const dist = this.hop * (0.6 + 0.8 * draw(fh, 4));
+    // the flight: `inv` along the wind and `dxs * inv` across it (for the top direction exactly (dxs * inv, -inv))
+    let ux = this.wx * inv + this.nx * (dxs * inv);
+    let uy = this.wy * inv + this.ny * (dxs * inv);
+    let dist = this.hop * (0.6 + 0.8 * draw(fh, 4));
+    if (this.turb > 0) {
+      // the breath swirls: eddies turn and speed up neighbouring flakes together, each flake gusts on its own
+      const tf = turbulentFlight(this.p.seed, x0, y0, stationId, fh, ux, uy, this.turb);
+      ux = tf.ux;
+      uy = tf.uy;
+      dist *= tf.len;
+    }
     const xe = x0 + ux * dist;
     const ye = y0 + uy * dist;
     st.moves++;
@@ -331,7 +605,7 @@ export class BlowJob implements SimJob {
     const p = lat.pitchMm;
     if (!f.hasGlue && !f.hasSteps) {
       // bare card: nothing to touch on the way
-      if (ye < 0 || xe < 0 || xe >= f.wMm) this.exit(x0, y0, ux, uy, dist);
+      if (ye < 0 || xe < 0 || xe >= f.wMm || (uy > 0 && ye >= f.hMm)) this.exit(x0, y0, ux, uy, dist);
       else this.land(lat, rl, xe, ye, fh);
       return;
     }
@@ -348,7 +622,8 @@ export class BlowJob implements SimJob {
     const cell = f.cell;
     let x = x0;
     let y = y0;
-    let hPrev = f.step[((y0 * inv4) | 0) * fw + ((x0 * inv4) | 0)];
+    let hPrevCi = (this.up ? (y0 * inv4) | 0 : Math.min(f.fh - 1, (y0 * inv4) | 0)) * fw + (this.up ? (x0 * inv4) | 0 : Math.min(fw - 1, (x0 * inv4) | 0));
+    let hPrev = f.step[hPrevCi];
     const seam = this.p.effects.seamCatch;
     const hsx = 0.5 * sx;
     const hsy = 0.5 * sy;
@@ -362,7 +637,7 @@ export class BlowJob implements SimJob {
     for (let m = 1; m <= n; m++) {
       x += sx;
       y += sy;
-      if (y < 0 || x < 0 || x >= wMm) {
+      if (y < 0 || x < 0 || x >= wMm || (uy > 0 && y >= hMm)) {
         this.exit(x0, y0, ux, uy, dist);
         return;
       }
@@ -382,7 +657,7 @@ export class BlowJob implements SimJob {
           if (!(data[k] & SLOT_HELD)) {
             // the glue is read at the slot's centre, so a held flake always sits on a glue cell
             const g = grab[Math.min(fh1, (((j + 0.5) * p) * inv4) | 0) * fw + Math.min(fw1, (((i + 0.5) * p) * inv4) | 0)];
-            if (g && draw(fh, 16 + ms) < (g / 255) * (g / 255)) {
+            if (g && draw(fh, 16 + ms) < (g / 255) * (g / 255) * this.stickMul && (this.patchiness <= 0 || this.takes(li, (i + 0.5) * p, (j + 0.5) * p, k))) {
               data[k] |= SLOT_HELD;
               st.stuck++;
               return;
@@ -394,17 +669,26 @@ export class BlowJob implements SimJob {
         if (dh >= STEP_MIN_CENTI) {
           // windward up-step
           const h = dh / 100;
-          if (draw(fh, 300 + ms) < catchWindward(h, p, seam)) {
-            const depth = wedgeDepth(h, p);
-            for (let q = 0; q < depth; q++) {
-              const wx = xp - ux * q * p;
-              const wy = yp - uy * q * p;
-              if (wx < 0 || wy < 0 || wx >= wMm || wy >= hMm) break;
+          // far fewer catches than the rule alone (SEAM_SCALE), and in clumps with bare stretches between (edgeLuck)
+          // and by the angle: a wall facing the wind catches most, one the wind slides along catches little
+          const face = this.faceOn(f, ci, cx, cy, ux, uy);
+          const pw = catchWindward(h, p, seam) * SEAM_SCALE * face * this.catchRepeat * (CATCH_MULT[f.mat[ci]] ?? 1);
+          const rw = draw(fh, 300 + ms);
+          if (rw < pw && rw < pw * edgeLuck(this.p.seed, cx, cy)) {
+            const depth = Math.max(1, Math.round(wedgeDepth(h, p) * WEDGE_THIN));
+            // not a neat line against the edge: a random depth in the wedge (nearer more often) and a random sideways shift
+            const q0 = Math.floor(draw(fh, 310 + ms) * draw(fh, 311 + ms) * depth);
+            const jit = (draw(fh, 312 + ms) - 0.5) * 3 * p;
+            for (let t = 0; t < depth; t++) {
+              const q = (q0 + t) % depth;
+              const wx = xp - ux * q * p - uy * jit;
+              const wy = yp - uy * q * p + ux * jit;
+              if (wx < 0 || wy < 0 || wx >= wMm || wy >= hMm) continue;
               const i = Math.min(lat.w - 1, (wx / p) | 0);
               const j = Math.min(lat.h - 1, (wy / p) | 0);
               const k = j * lat.w + i;
               if (!(lat.data[k] & SLOT_CAUGHT) && f.step[((wy * inv4) | 0) * fw + ((wx * inv4) | 0)] < hCur) {
-                lat.data[k] |= SLOT_CAUGHT;
+                lat.data[k] |= SLOT_CAUGHT | (this.dirIdx << CATCH_DIR_SHIFT);
                 st.windward++;
                 return;
               }
@@ -413,7 +697,9 @@ export class BlowJob implements SimJob {
         } else if (dh <= -STEP_MIN_CENTI) {
           // lee of a down-step: a flake may stop in the band behind it, in a sparse pocket
           const h = -dh / 100;
-          if (draw(fh, 600 + ms) < LEE_TRAP_P * seam) {
+          const pl = LEE_TRAP_P * seam * LEE_SCALE * this.catchRepeat * this.faceOn(f, ci, cx, cy, ux, uy) * (CATCH_MULT[f.mat[hPrevCi]] ?? 1);
+          const rl2 = draw(fh, 600 + ms);
+          if (rl2 < pl && rl2 < pl * edgeLuck(this.p.seed, cx, cy)) {
             const t = draw(fh, 601 + ms) * LEE_BAND_PER_MM * h;
             const lx = cx + ux * t;
             const ly = cy + uy * t;
@@ -422,7 +708,7 @@ export class BlowJob implements SimJob {
               const j = Math.min(lat.h - 1, (ly / p) | 0);
               const k = j * lat.w + i;
               if (!(lat.data[k] & SLOT_CAUGHT) && rnd(this.p.seed, k, li, 77) < LEE_POCKET_FILL) {
-                lat.data[k] |= SLOT_CAUGHT;
+                lat.data[k] |= SLOT_CAUGHT | (this.dirIdx << CATCH_DIR_SHIFT);
                 st.lee++;
                 return;
               }
@@ -430,6 +716,7 @@ export class BlowJob implements SimJob {
           }
         }
         hPrev = hCur;
+        hPrevCi = ci;
       }
     }    this.land(lat, rl, xe, ye, fh);
   }
@@ -452,6 +739,13 @@ export class BlowJob implements SimJob {
       if (tt < t) {
         t = tt;
         edge = 'top';
+      }
+    }
+    if (uy > 0) {
+      const tt = (f.hMm - y0) / uy;
+      if (tt < t) {
+        t = tt;
+        edge = 'bottom';
       }
     }
     if (ux < 0) {

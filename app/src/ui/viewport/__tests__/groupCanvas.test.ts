@@ -15,7 +15,7 @@ vi.hoisted(() => {
   });
 });
 
-import { mk, mkLayer, mkTape, type MkOpts, type Spec } from '../../../model/__tests__/groupsKit';
+import { mk, mkGlue, mkLayer, mkTape, type MkOpts, type Spec } from '../../../model/__tests__/groupsKit';
 import { groupIndex, piecesOf, selectionUnits, unitFor, validateGroups } from '../../../model/groups';
 import type { Project, ShapeLayer, TapeLayer } from '../../../model/types';
 import {
@@ -287,6 +287,48 @@ describe('the recipes of the gestures', () => {
     rotateTo(m, snapshotOf(m), [100, 100], 0.3, true, (15 * Math.PI) / 180);
     expect(m.transform.rotation).toBeCloseTo((15 * Math.PI) / 180, 9);
     expect(m.transform.x).toBe(200);
+  });
+
+  it('a glue smear turns and scales with a pick of several (owner answer layers-glue-turn); its strokes never change', () => {
+    const g = mkGlue('g', { transform: { x: 200, y: 100, rotation: 0, scale: 1, flipX: false } });
+    const strokes = g.strokes;
+    const pt = (l: typeof g): [number, number] => {
+      const t = l.transform;
+      const [px, py] = g.strokes[0].points[1];
+      const x = px * t.scale;
+      const y = py * t.scale;
+      return [t.x + x * Math.cos(t.rotation) - y * Math.sin(t.rotation), t.y + x * Math.sin(t.rotation) + y * Math.cos(t.rotation)];
+    };
+    const w0 = pt(g);
+    const a = (90 * Math.PI) / 180;
+    rotateTo(g, snapshotOf(g), [100, 100], a, false, null);
+    // a quarter turn about (100, 100): (x, y) -> (100 - (y - 100), 100 + (x - 100))
+    const w1 = pt(g);
+    expect(w1[0]).toBeCloseTo(100 - (w0[1] - 100), 9);
+    expect(w1[1]).toBeCloseTo(100 + (w0[0] - 100), 9);
+    expect(g.transform.rotation).toBeCloseTo(a, 9);
+    // scale: every point moves away from the centre by the factor
+    const h = mkGlue('h', { transform: { x: 200, y: 100, rotation: 0, scale: 1, flipX: false } });
+    const v0 = pt(h);
+    expect(scaleTo(h, snapshotOf(h), [100, 100], 2, false)).toBe(2);
+    const v1 = pt(h);
+    expect(v1[0]).toBeCloseTo(100 + (v0[0] - 100) * 2, 9);
+    expect(v1[1]).toBeCloseTo(100 + (v0[1] - 100) * 2, 9);
+    // a lone smear has no scale handle: the single path leaves its scale
+    const s = mkGlue('s');
+    scaleTo(s, snapshotOf(s), [0, 0], 3, true);
+    expect(s.transform.scale).toBe(1);
+    expect(g.strokes).toBe(strokes);
+    // glue counts for the factor bounds and for the side-handle rule like any piece
+    const small = mkGlue('k', { transform: { x: 0, y: 0, rotation: 0, scale: 0.1, flipX: false } });
+    expect(scaleBoundsFor([small], new Map([['k', snapshotOf(small)]])).min).toBeCloseTo(0.2, 9);
+  });
+
+  it('a group turned a little by a smear: side handles stay off (the smear is not a quarter turn)', () => {
+    const p = mk(['star', ['G', 'a', 'g']], { layers: { a: at(10, 10) }, objects: { g: mkGlue('g', { transform: { x: 0, y: 0, rotation: 0.4, scale: 1, flipX: false } }) } });
+    expect(sideHandlesAllowed(p, ['a', 'g'])).toBe(false);
+    const q = mk(['star', ['G', 'a', 'g']], { layers: { a: at(10, 10) }, objects: { g: mkGlue('g') } });
+    expect(sideHandlesAllowed(q, ['a', 'g'])).toBe(true);
   });
 
   it('wrapAngle keeps the angle in (-PI, PI]', () => {

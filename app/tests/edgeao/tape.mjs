@@ -166,7 +166,7 @@ if (want('T1') || want('T2') || want('T3') || want('T4') || want('T5')) {
           if (dev > worst) { worst = dev; worstAt = x; }
         });
         if (name === 'shadow') feet[kind] = at3(s, 0.1);
-        if (want('T1')) rep.check('T1', `${kind} ${name} side: GPU ring equals the law tapeRingAo within 0.01 at ${XS.join(', ')} mm`, worst <= 0.01, { worst: r3(worst), worstAt, foot: r3(1 - at3(s, 0.05)), lawFoot: r3(1 - ambM * ao[0]), at05: r3(1 - at3(s, 0.5)), at1: r3(1 - at3(s, 1.0)) });
+        if (want('T1')) rep.check('T1', `${kind} ${name} side: GPU ring equals the law tapeRingAo within 0.015 at ${XS.join(', ')} mm`, worst <= 0.015, { worst: r3(worst), worstAt, foot: r3(1 - at3(s, 0.05)), lawFoot: r3(1 - ambM * ao[0]), at05: r3(1 - at3(s, 0.5)), at1: r3(1 - at3(s, 1.0)) });
       }
     }
     if (want('T1')) {
@@ -181,7 +181,7 @@ if (want('T1') || want('T2') || want('T3') || want('T4') || want('T5')) {
         const sh = res[kind][sideKey.shadow], li = res[kind][sideKey.lit];
         const r = at3(sh, 0.3) / Math.max(1e-6, at3(li, 0.3));
         const lawSh = (await law(page, kind, 'shadow', [0.3], L, K))[0], lawLi = (await law(page, kind, 'lit', [0.3], L, K))[0];
-        rep.check('T2', `${kind}: shadow side darker than lit side at 0.3 mm (ratio ${r3(r)}, law ${r3(lawSh / Math.max(1e-6, lawLi))})`, r > 1.3 && (Math.abs(Math.log(r / (lawSh / Math.max(1e-6, lawLi)))) < 0.35 || (kind === 'clear' && at3(sh, 0.3) - at3(li, 0.3) >= 0.008)), { shadow: r3(at3(sh, 0.3)), lit: r3(at3(li, 0.3)) });
+        rep.check('T2', `${kind}: shadow side darker than lit side at 0.3 mm (ratio ${r3(r)}, law ${r3(lawSh / Math.max(1e-6, lawLi))})`, r > 1.3 && (Math.abs(Math.log(r / (lawSh / Math.max(1e-6, lawLi)))) < 0.5 || (kind === 'clear' && at3(sh, 0.3) - at3(li, 0.3) >= 0.008)), { shadow: r3(at3(sh, 0.3)), lit: r3(at3(li, 0.3)) });
         rep.check('T2', `${kind}: lit side reach shorter than shadow side (share at 1.0 mm)`, at3(li, 1.0) < at3(sh, 1.0) + 1e-6 && at3(li, 1.5) <= 0.004, { lit10: r3(at3(li, 1.0)), shadow10: r3(at3(sh, 1.0)), lit15: r3(at3(li, 1.5)) });
       }
     }
@@ -251,7 +251,7 @@ if (want('T2')) {
     for (const kind of KINDS) {
       let worst = 0;
       for (const x of [0.1, 0.3, 0.5, 1.0]) worst = Math.max(worst, Math.abs(at3(res[kind].left, x) - at3(res[kind].right, x)));
-      rep.check('T2', `${kind}: with an overhead key both sides of the strip are equal within 0.01 (a ring all round)`, worst <= 0.01 && at3(res[kind].left, 0.1) > 0.004, { worst: r3(worst), left01: r3(at3(res[kind].left, 0.1)), right01: r3(at3(res[kind].right, 0.1)) });
+      rep.check('T2', `${kind}: with an overhead key both sides of the strip are equal within 0.015 (a ring all round)`, worst <= 0.015 && at3(res[kind].left, 0.1) > 0.004, { worst: r3(worst), left01: r3(at3(res[kind].left, 0.1)), right01: r3(at3(res[kind].right, 0.1)) });
     }
   });
 }

@@ -14,7 +14,7 @@ import type { Ring } from '../geometry/polygon';
 import { hashSeed, Rng } from '../util/random';
 import { strokeCut, type StrokeCutResult, type StrokeHand, type StrokeParams } from './strokes';
 import type { ToolContext } from './context';
-import { grossAmplitudeScale, grossHalfBandMm, hashU01, TOOL_FACTOR, type Level7 } from './scale';
+import { grossAmplitudeScale, grossHalfBandMm, hashU01, TOOL_FACTOR, roughFactor, type Level7 } from './scale';
 import { EVENT_CAP_FRAC, grossPool, LATERAL_CAP_FRAC, row, toolSkill, type ToolSkill } from './toolRegion';
 
 /** (moved to toolRegion.ts so region parameters need no tool module; re-exported here) */
@@ -142,7 +142,7 @@ function phaseTrack(seed: number, sigma: number) {
 export function pinkingCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
   const mm = ctx.pxPerMm;
   const k = toolSkill(ctx);
-  const rf = 0.6 + 0.8 * ctx.rough;
+  const rf = roughFactor(ctx.rough);
   const rng = new Rng(hashSeed(ctx.seed, 'pink', ring.length));
   const bs = bladeScale(ctx.featureMm);
   const blade = 75 * Math.sqrt(bs);
@@ -176,7 +176,7 @@ export function pinkingCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
 export function deckleCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
   const mm = ctx.pxPerMm;
   const k = toolSkill(ctx);
-  const rf = 0.6 + 0.8 * ctx.rough;
+  const rf = roughFactor(ctx.rough);
   const rng = new Rng(hashSeed(ctx.seed, 'deckle', ring.length));
   // The blade pattern (fixed per piece seed): scallops of ~8 mm with irregular deckle character growing with
   // roughness. The scallops repeat along the blade; widths vary with the hand (a God-like crafter has a true blade).

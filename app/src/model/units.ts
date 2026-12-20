@@ -30,6 +30,16 @@ export const CANVAS_PRESETS: CanvasPreset[] = [
   { id: '4x6-landscape', name: '6 × 4 in photo (landscape)', widthMm: 152.4, heightMm: 101.6 },
 ];
 
+/** A card of any size (the photo card): presetId 'custom', rounded to whole pixels and never smaller than 1 px. */
+export function canvasFromSize(widthMm: number, heightMm: number, dpi = 300): CanvasSpec {
+  return {
+    presetId: 'custom',
+    dpi,
+    widthPx: Math.max(1, Math.round(mmToPx(widthMm, dpi))),
+    heightPx: Math.max(1, Math.round(mmToPx(heightMm, dpi))),
+  };
+}
+
 export function canvasFromPreset(presetId: string, dpi = 300): CanvasSpec {
   const p = CANVAS_PRESETS.find((c) => c.id === presetId) ?? CANVAS_PRESETS[0];
   return {

@@ -1,26 +1,26 @@
 {
  "recorded": "2026-12-19",
  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
- "note": "bare card (no piece, table shown), recorded BEFORE the edge shadow shader (lane E1); re-recorded by lane DET with the GPU settle burn-in (tests/zoom/lib.mjs settleGpu): the earlier file held the scale-1 render and the export in the transient driver code variant, this one holds the steady variant (bit-identical to the first-use variant) | 19 Dec joint calibration F1b+T1: re-recorded (two fresh browsers) with Edge fibres on by default: the card own guillotine edge carries the fine class-S fuzz and the rim roughness (docs/EDGE_FIBRES.md section 8) | 19 Dec fragMap fix: the piece position now comes from gl_FragCoord, so every piece pixel moved by float noise; re-recorded twice in fresh browsers",
+ "note": "bare card (no piece, table shown), recorded BEFORE the edge shadow shader (lane E1); re-recorded by lane DET with the GPU settle burn-in (tests/zoom/lib.mjs settleGpu): the earlier file held the scale-1 render and the export in the transient driver code variant, this one holds the steady variant (bit-identical to the first-use variant)",
  "layers": 0,
  "renders": {
   "scale-0.25": {
    "scale": 0.25,
    "texW": 448,
    "texH": 640,
-   "sha256Padded": "9e00876a2f6103c7577908d0749706c0562180daba4f4f38db432c07a3ec6ff3"
+   "sha256Padded": "a5de3b12d00f36718dd5437fb2025b35d79ada1e4ecf028ec6fbcf7e55c04de1"
   },
   "scale-0.5": {
    "scale": 0.5,
    "texW": 896,
    "texH": 1216,
-   "sha256Padded": "237032bbfb666fda1ffea8588cfd817411ce7b58e7f51cab03265f5dc373af9a"
+   "sha256Padded": "1e04cf9386e03c3a780a564952ca18dcdcfb421dfb1e749a79975f8c16eeb592"
   },
   "scale-1": {
    "scale": 1,
    "texW": 1792,
    "texH": 2432,
-   "sha256Padded": "038a8d3513c4fab82fc4557fc7c85091c51aeaaf265acfb46d346de0fe48cc64"
+   "sha256Padded": "38c0754b4f325a48d6dcb5e404ac6ca9410c838f5df4d640df5332ac20962b6c"
   }
  },
  "exports": {
@@ -28,7 +28,7 @@
    "scale": 1,
    "width": 1770,
    "height": 2370,
-   "sha256": "de1a33b6bd24cf7a0e85495445e6b2a61cb6ae8258f9d50a45bb288d06e6be4e"
+   "sha256": "85f05db88ce402c1118528b8253595d4f516edb55054d1ef4485f8f2edeaf1d4"
   }
  },
  "env": {

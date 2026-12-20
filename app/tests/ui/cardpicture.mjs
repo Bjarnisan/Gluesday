@@ -211,9 +211,151 @@ try {
     // Choose again with another file: the second picture replaces the first on the card
     await chooseWith(page, page.getByRole('button', { name: 'Choose again', exact: true }), PNG2_PATH);
     await page.waitForFunction(() => /second-picture/.test(document.querySelector('.sp-pic-name')?.textContent ?? ''), null, { timeout: 30000 }).catch(() => {});
-    const again = await snap(page);
+    let again = await snap(page);
     check('Choose again prints the second picture and the name changes', again.imageAssetId !== set.imageAssetId && /second-picture/.test(again.asset?.name ?? '') && (await page.locator('.sp-pic-name').textContent()).trim() === 'second-picture', JSON.stringify(again));
 
+    // ---- card-picture-move (owner answer): move and zoom the picture, real mouse and keys; the export follows the view
+    const fr = () =>
+      page.evaluate(() => {
+        const s = window.__store.getState();
+        const b = s.project.background;
+        const box = document.querySelector('.sp-frame-box');
+        return {
+          zoom: b.imageZoom ?? null,
+          off: b.imageOffset ?? null,
+          has: 'imageZoom' in b || 'imageOffset' in b,
+          past: s.past.length,
+          label: s.past.at(-1)?.label ?? null,
+          dirty: s.dirty,
+          status: s.ui.status,
+          boxZoom: box?.getAttribute('data-zoom'),
+          canvas: { w: s.project.canvas.widthPx, h: s.project.canvas.heightPx },
+          imgs: [...document.querySelectorAll('.sp-frame-box img')].map((i) => ({ l: i.style.left, t: i.style.top, w: i.style.width, h: i.style.height })),
+        };
+      });
+    /** What the export (the same pixels a saved file gets) shows at card positions given as fractions (the red disc sits in the middle of the test picture). */
+    const exportAt = (pts) =>
+      page.evaluate(async (pts) => {
+        const blob = await window.__engine.exportPng(0.25);
+        const bmp = await createImageBitmap(blob);
+        const c = document.createElement('canvas');
+        c.width = bmp.width;
+        c.height = bmp.height;
+        const g = c.getContext('2d');
+        g.drawImage(bmp, 0, 0);
+        return pts.map(([fx, fy]) => [...g.getImageData(Math.min(bmp.width - 1, Math.round(fx * bmp.width)), Math.min(bmp.height - 1, Math.round(fy * bmp.height)), 1, 1).data].slice(0, 3));
+      }, pts);
+const GRID = []; for (let gy = 1; gy < 10; gy++) for (let gx = 1; gx < 14; gx++) GRID.push([gx / 14, gy / 10]);
+    const sigDiff = (a, b) => a.reduce((n, p, i) => n + (Math.abs(p[0] - b[i][0]) + Math.abs(p[1] - b[i][1]) + Math.abs(p[2] - b[i][2]) > 24 ? 1 : 0), 0);
+    const isRed = ([r, g, b]) => r > 140 && g < 110 && b < 120;
+    const boxEl = page.locator('.sp-frame-box').first();
+    await boxEl.scrollIntoViewIfNeeded();
+    const f0 = await fr();
+    check('the picture row shows the framing preview, plain at first: no framing fields in the project', (await boxEl.count()) === 1 && f0.boxZoom === '1.000' && !f0.has, JSON.stringify(f0));
+    check('the preview shows the picture covering the card (one image, at least the whole box)', f0.imgs.length === 1 && parseFloat(f0.imgs[0].w) >= 99.9 && parseFloat(f0.imgs[0].h) >= 99.9, JSON.stringify(f0.imgs));
+    const resetBtn = page.getByRole('button', { name: 'Fit and centre', exact: true });
+    check('"Fit and centre" is there, 44 px high or more, and waits (disabled) while the picture is plain', (await resetBtn.isDisabled()) && (await resetBtn.boundingBox()).height >= 44, '');
+    const pic0 = await exportAt(GRID);
+    check('the export of the plain picture is steady (the same twice)', sigDiff(pic0, await exportAt(GRID)) === 0, '');
+    // wheel over the preview zooms (one run of wheel turns = one undo step)
+    const bb = await boxEl.boundingBox();
+    await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -100);
+    await page.waitForTimeout(250);
+    let f1 = await fr();
+    check('the wheel over the preview zooms in (about 2.1 times after eight turns)', f1.zoom > 2 && f1.zoom < 2.3, JSON.stringify(f1));
+    check('the wheel run is one undo step "Zoom card picture"', f1.past === f0.past + 1 && f1.label === 'Zoom card picture', `${f1.past} ${f0.past} ${f1.label}`);
+    check('the page did not scroll while the wheel turned over the preview', (await page.evaluate(() => document.scrollingElement.scrollTop)) === 0, '');
+    // a real drag moves the picture: the red disc leaves the middle of the export
+    await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(bb.x + bb.width / 2 - bb.width * 0.15, bb.y + bb.height / 2, { steps: 6 });
+    await page.mouse.move(bb.x + bb.width / 2 - bb.width * 0.3, bb.y + bb.height / 2 + bb.height * 0.1, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    const f2 = await fr();
+    check('the drag moved the picture left and down (the offset changed, still inside -1 to 1)', f2.off && f2.off[0] < 0 && f2.off[1] > 0 && Math.abs(f2.off[0]) <= 1 && Math.abs(f2.off[1]) <= 1, JSON.stringify(f2.off));
+    check('the whole drag is one undo step "Move card picture"', f2.past === f1.past + 1 && f2.label === 'Move card picture', `${f2.past} ${f1.past} ${f2.label}`);
+    check('the zoom stayed what it was', f2.zoom === f1.zoom, `${f2.zoom} ${f1.zoom}`);
+    // the preview image rectangle tells where the disc is: the centre of the picture, as a fraction of the box
+    const disc = await page.evaluate(() => {
+      const i = document.querySelector('.sp-frame-box img');
+      const p = (v) => parseFloat(v) / 100;
+      return { x: p(i.style.left) + p(i.style.width) / 2, y: p(i.style.top) + p(i.style.height) / 2 };
+    });
+    check('the disc is now left of the middle in the preview', disc.x < 0.45, JSON.stringify(disc));
+    const pic1 = await exportAt(GRID);
+    const changed = sigDiff(pic0, pic1);
+    check('the export follows the view: moving and zooming changed the printed card (many sampled points differ)', changed >= 12, 'only ' + changed + ' of ' + GRID.length + ' points changed');
+    // a drag far past the end stops at the edge: the card stays covered
+    await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(bb.x - 400, bb.y - 400, { steps: 8 });
+    await page.mouse.up();
+    const f3 = await fr();
+    check('a drag far past the end stops at the edge (offset -1 or 1), never beyond', f3.off.every((v) => Math.abs(v) <= 1) && f3.off.some((v) => Math.abs(v) === 1), JSON.stringify(f3.off));
+    const edge = await page.evaluate(() => {
+      const i = document.querySelector('.sp-frame-box img');
+      const p = (v) => parseFloat(v);
+      return { l: p(i.style.left), t: p(i.style.top), r: p(i.style.left) + p(i.style.width), b: p(i.style.top) + p(i.style.height) };
+    });
+    check('the picture still covers the whole card in the preview (left and top at most 0, right and bottom at least 100)', edge.l <= 0.01 && edge.t <= 0.01 && edge.r >= 99.99 && edge.b >= 99.99, JSON.stringify(edge));
+    const corners = await exportAt([[0.01, 0.01], [0.99, 0.01], [0.01, 0.99], [0.99, 0.99]]);
+    check('the export corners show the picture, not bare card (blue sky or snow, not the card paper)', corners.every(([r, g, b]) => b > r - 40 || r > 140), JSON.stringify(corners));
+    // the Zoom slider with the keyboard
+    const zoomSlider = page.locator('.sp-frame input[type=range][aria-label="Zoom"]').first();
+    await zoomSlider.focus();
+    const zBefore = (await fr()).zoom;
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(200);
+    const f4 = await fr();
+    check('the Zoom slider: right is more (zoom grows with the arrow keys)', f4.zoom > zBefore, `${zBefore} -> ${f4.zoom}`);
+    // the keys on the preview itself
+    await boxEl.focus();
+    const offBefore = (await fr()).off;
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(150);
+    const f5 = await fr();
+    check('an arrow key on the preview slides the picture one small step', f5.off && (f5.off[0] !== offBefore[0] || f5.off[1] !== offBefore[1]), JSON.stringify({ offBefore, now: f5.off }));
+    // Fit and centre: back to the plain cover, nothing stored, one undo step; undo brings the place back exactly
+    const placed = await fr();
+    await resetBtn.click();
+    await page.waitForTimeout(250);
+    const f6 = await fr();
+    check('Fit and centre puts the picture back: no fields in the project, one undo step "Reset card picture"', !f6.has && f6.past === placed.past + 1 && f6.label === 'Reset card picture', JSON.stringify(f6));
+    check('the status line says so, and the button waits again', /back to fit the card, centred/.test(f6.status) && (await resetBtn.isDisabled()), f6.status);
+    const pic2 = await exportAt(GRID);
+    check('the export is the plain picture again after Fit and centre (same pixels as at the start)', sigDiff(pic0, pic2) === 0, 'points that differ: ' + sigDiff(pic0, pic2));
+    await page.evaluate(() => window.__store.getState().undo());
+    await page.waitForTimeout(250);
+    const f7 = await fr();
+    check('undo brings the place back exactly', f7.zoom === placed.zoom && JSON.stringify(f7.off) === JSON.stringify(placed.off), JSON.stringify({ placed, f7 }));
+    // save and reopen keeps the place
+    const savedF = await page.evaluate(async () => {
+      const { io, store } = window.__projectIO;
+      const { bytes } = await io.buildProjectZip(store.useStore.getState().project, { thumbnail: false });
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      return btoa(bin);
+    });
+    const pjF = JSON.parse(strFromU8(unzipSync(new Uint8Array(Buffer.from(savedF, 'base64')))['project.json']));
+    check('the saved project holds the zoom and the place', pjF.background.imageZoom === placed.zoom && JSON.stringify(pjF.background.imageOffset) === JSON.stringify(placed.off), JSON.stringify({ z: pjF.background.imageZoom, o: pjF.background.imageOffset }));
+    await page.evaluate(async (arr) => {
+      await window.__projectIO.io.openProjectBytes(new Uint8Array(arr), { savedName: null });
+    }, [...Buffer.from(savedF, 'base64')]);
+    await page.waitForSelector('.sp-frame-box img', { timeout: 30000 }).catch(() => {});
+    const f8 = await fr();
+    check('the reopened project shows the same zoom and place in the preview', f8.zoom === placed.zoom && JSON.stringify(f8.off) === JSON.stringify(placed.off) && f8.boxZoom === placed.zoom.toFixed(3), JSON.stringify(f8));
+    // a new picture starts plain
+    await chooseWith(page, page.getByRole('button', { name: 'Choose again', exact: true }), PNG_PATH);
+    await page.waitForFunction(() => /card-picture-600x400/.test(document.querySelector('.sp-pic-name')?.textContent ?? ''), null, { timeout: 30000 }).catch(() => {});
+    const f9 = await fr();
+    check('another picture starts centred and just covering', !f9.has && f9.boxZoom === '1.000', JSON.stringify(f9));
+    await chooseWith(page, page.getByRole('button', { name: 'Choose again', exact: true }), PNG2_PATH);
+    await page.waitForFunction(() => /second-picture/.test(document.querySelector('.sp-pic-name')?.textContent ?? ''), null, { timeout: 30000 }).catch(() => {});
+
+    again = await snap(page); // (the picture was chosen again above: a new library entry)
     // Remove: the picture leaves the card, stays in the library, one undo step, undo brings it back
     const pr = (await snap(page)).past;
     await page.getByRole('button', { name: 'Remove', exact: true }).click();

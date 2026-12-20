@@ -17,7 +17,8 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
-import { getPaperSurface, getPaperType } from '../model/papers';
+import { getPaperSurface, getPaperType, thinPaperSeeThrough } from '../model/papers';
+import { framingOf, pictureRect } from '../model/cardFraming';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { TRANSMIT_MIN_T, ambientColor, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
 import { HEIGHT_FS, PIECE_FS, PIECE_FS_LEGACY_TORN, PIECE_VS, legacyTornRequested } from './shaders/piece';
@@ -27,7 +28,8 @@ import { bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
 import { TABLE_FS, TABLE_VS } from './shaders/surface';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
-import { deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
+import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
+import { isWorkingView } from '../engine/workingView';
 import type { WorkSurface } from './workSurface';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
@@ -391,6 +393,12 @@ export class Renderer {
         if (this.prefetchWanted) this.prefetchCapturePrograms();
       });
     return this.warming;
+  }
+
+  /** The glitter program is compiled and primed at the first use of the glitter tool, not in every card's warm-up (glitter-startup-cost). */
+  primeGlitter(): Promise<void> {
+    const p = this.glue.primeGlitter?.();
+    return p ? p.then(() => this.invalidate()) : Promise.resolve();
   }
 
   /**
@@ -1084,9 +1092,15 @@ export class Renderer {
       gl.clear(gl.COLOR_BUFFER_BIT);
     } else if (deskReady) {
       const spec = surfaceForView(view.workSurface, project.canvas);
+      const li = computeLight(project);
+      // the camera look of the desk (noise, tone, white balance); the working view (Render off) keeps the plain desk
+      const capture = deskCaptureFor({
+        capture: renderedCapture(project), rig: li.rig, lightDir: li.dir, working: isWorkingView(project), zoom: view.zoom, dpr: view.dpr,
+        canvas: project.canvas, legacy: legacyLook(project.finish),
+      });
       const u = deskFrameUniforms({
         spec, zoom: view.zoom, panX, panY, dpr: view.dpr, vpW: W, vpH: H, canvas: project.canvas,
-        frameRect: fr as [number, number, number, number], tableInRender: showTable, light: deskLightFor(computeLight(project)),
+        frameRect: fr as [number, number, number, number], tableInRender: showTable, light: deskLightFor(li), capture,
       });
       const d = this.prog('render-desk').use();
       for (const { name, type } of DESK_UNIFORMS) {
@@ -1603,10 +1617,10 @@ export class Renderer {
       else if (print === 'none') print = 'photo';
       let imgMap: [number, number, number, number] = [0, 0, 1, 1];
       if (img) {
-        const s = Math.max(W / img.w, H / img.h);
-        const dw = img.w * s;
-        const dh = img.h * s;
-        imgMap = [(W - dw) / 2, (H - dh) / 2, 1 / dw, 1 / dh];
+        // the card picture's place: covers the card, zoomed and slid by the project's framing (model/cardFraming.ts: the same
+        // function the Style tab's preview uses; no framing = the old centred cover)
+        const pr = pictureRect(img.w, img.h, W, H, framingOf(bgp));
+        imgMap = [pr.x, pr.y, 1 / pr.w, 1 / pr.h];
       }
       const edge = onSurface ? bgp.edge : 'clean';
       this.clip = [W, H, onSurface ? 1 : 0, TOOL_ID[edge] ?? 8];
@@ -1698,6 +1712,7 @@ export class Renderer {
       camera: cam,
       // [U069] the tape's edge shadow: the Edge shadow strength and the card rectangle (the ring stops at the card edge with the table shown)
       edgeK: this.edgeStrength(project),
+      fibreK: this.fibreStrength(project),
       edgeClip: [this.clip[0], this.clip[1], this.clip[2]],
     };
 
@@ -2097,6 +2112,18 @@ export class Renderer {
         return [bx0 + ox0 - pen, by0 + oy0 - pen, bx1 + ox1 + pen, by1 + oy1 + pen];
       };
       const [qx0, qy0, qx1, qy1] = quad(0);
+      // edge shadow tint: the receiver's colour (a read copy of the colour target under the quad); none when the edge shadow is off
+      const tintOn = edgeK > 0.001;
+      if (tintOn) {
+        const qc = [mat3Apply(m, qx0, qy0), mat3Apply(m, qx1, qy0), mat3Apply(m, qx0, qy1), mat3Apply(m, qx1, qy1)];
+        const tb = [
+          clamp(Math.floor((Math.min(...qc.map((c) => c[0])) - reg.cx0) * reg.scale) - 1, 0, reg.w),
+          clamp(Math.floor((Math.min(...qc.map((c) => c[1])) - reg.cy0) * reg.scale) - 1, 0, reg.h),
+          clamp(Math.ceil((Math.max(...qc.map((c) => c[0])) - reg.cx0) * reg.scale) + 1, 0, reg.w),
+          clamp(Math.ceil((Math.max(...qc.map((c) => c[1])) - reg.cy0) * reg.scale) + 1, 0, reg.h),
+        ] as [number, number, number, number];
+        if (tb[2] > tb[0] && tb[3] > tb[1]) this.copyColor(f, tb);
+      }
       restore();
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.DST_COLOR, gl.ZERO);
@@ -2118,6 +2145,8 @@ export class Renderer {
         .f('u_strength', strength)
         .f('u_softMul', softMul)
         .f('u_edgeK', edgeK)
+        .f('u_tintOn', tintOn ? 1 : 0)
+        .tex('u_below', tintOn ? this.colorRead(f).textures[0] : this.cache.dummyTex())
         .tex('u_albedo', tex.albedo)
         .f('u_imgMap', 0, 0, 1 / piece.width, 1 / piece.height)
         .f('u_Tw', so.T)
@@ -2134,7 +2163,7 @@ export class Renderer {
       // the fill that casts a shadow: a second multiplicative pass (its own caster point, no 2nd edge shadow)
       for (let k = 1; strength > 0.001 && k < rig.shadow.n; k++) {
         const qk = quad(k);
-        shadowProg.f('u_edgeK', 0).f('u_quadMin', qk[0], qk[1]).f('u_quadMax', qk[2], qk[3]);
+        shadowProg.f('u_edgeK', 0).f('u_tintOn', 0).f('u_quadMin', qk[0], qk[1]).f('u_quadMax', qk[2], qk[3]);
         this.setShadowSlot(shadowProg, rig, k);
         kit.drawQuad();
       }
@@ -2180,6 +2209,7 @@ export class Renderer {
       .f('u_glueT', glueT)
       // classic projects keep their old alpha see-through on papers that do not transmit
       .f('u_legacyTr', rig.classic && !transmit ? paper.translucency : 0)
+      .f('u_seeThru', rig.classic || transmit ? 0 : thinPaperSeeThrough(paper, so.T))
       .f('u_targetSize', reg.w, reg.h)
       .f('u_frostMax', FROST_MAX_MM)
       .f('u_card', 0)

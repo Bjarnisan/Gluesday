@@ -5,6 +5,7 @@
  * Interface level: basic (a Setting declared "simple").
  */
 import type { Project } from '../../model/types';
+import { CardPictureFraming } from './CardPictureFraming';
 import { Button } from '../kit';
 import { setCardBackground } from '../ai/assetActions';
 import { cardPictureOf, chooseCardPicture, useCardPictureThumb } from '../ai/cardPicture';
@@ -12,10 +13,11 @@ import { Setting } from '../level/Setting';
 import { CHOOSE_AGAIN, CHOOSE_PICTURE, CHOOSE_PICTURE_HINT, REMOVE_PICTURE, REMOVE_PICTURE_HINT } from './defaultsText';
 import './defaults.css';
 
-export function CardPictureRow(props: { project: Pick<Project, 'background' | 'assets'> }) {
+export function CardPictureRow(props: { project: Pick<Project, 'background' | 'assets' | 'canvas'> }) {
   const pic = cardPictureOf(props.project);
   const thumb = useCardPictureThumb(pic?.assetId);
   return (
+    <>
     <Setting level="simple">
       <div className="sp-pic">
         {pic && (
@@ -38,5 +40,8 @@ export function CardPictureRow(props: { project: Pick<Project, 'background' | 'a
         </div>
       </div>
     </Setting>
+    {/* where the picture sits and how far it is zoomed (owner answer card-picture-move) */}
+    {pic && <CardPictureFraming project={props.project} />}
+    </>
   );
 }

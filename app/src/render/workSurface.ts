@@ -64,8 +64,11 @@ export const MAT_MARGIN_MM = 25;
 export const SCRAP_LANE_FRACTION = 0.6;
 /** The card's corner snaps to the printed 5 mm half-line grid (design 3.7). */
 export const CARD_SNAP_MM = 5;
-/** A4 is for tiny cards only: with a card long side up to this value every shape, lanes and margins included, fits 300 x 220 (design 3.7). */
-export const A4_MAX_CARD_LONG_MM = 135;
+/**
+ * A4 is never chosen: the owner answer "zoom-mat-size" (19 Dec 2026) is A3 for every card. 0 keeps the A4 rung in the
+ * table (the rung list and its index stay) but no card is small enough to be given it. Bigger cards still grow the mat.
+ */
+export const A4_MAX_CARD_LONG_MM = 0;
 /** Rung growth after A0: real mats stop at A0, bigger cards get 150 mm per step on both sides (design 3.7). */
 export const WORK_MAT_STEP_MM = 150;
 /** "Show the whole desk" frames the mat plus this much table at the least (Q3). */
@@ -358,7 +361,7 @@ export function requiredRoomMm(cardWmm: number, cardHmm: number): { w: number; h
 /**
  * The smallest rung that holds the room; landscape first, portrait only when it fits a smaller rung (at one rung
  * both orientations are tried landscape first, and a portrait fit before any landscape fit is a smaller rung).
- * A4 is skipped unless the card is tiny.
+ * A4 is always skipped (A3 is the floor for every card).
  */
 export function chooseMatRung(cardWmm: number, cardHmm: number): { rung: WorkMatRung; orientation: MatOrientation; w: number; h: number } {
   const need = requiredRoomMm(cardWmm, cardHmm);

@@ -29,18 +29,24 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(async (_o: { title: string; message: string }) => true),
   checkpoint: vi.fn(async (_reason: string, _o?: { keepAsEarlier?: boolean }) => true),
   clearAssets: vi.fn(),
+  importImages: vi.fn(),
 }));
 // the question sheet (the real confirmDiscardChanges decides whether to ask) and the storage-touching modules
 vi.mock('../../project/overlays', () => ({ confirmBox: mocks.confirm, askText: async () => null, toast: () => undefined, showRestoreNote: async () => 'later' }));
 vi.mock('../../../project/autosave', async (orig) => ({ ...(await orig<typeof import('../../../project/autosave')>()), checkpoint: mocks.checkpoint }));
 vi.mock('../../../assets/assetStore', async (orig) => ({ ...(await orig<typeof import('../../../assets/assetStore')>()), clearAssets: mocks.clearAssets }));
 vi.mock('../../../engine/Engine', () => ({ effectiveElevationMm: () => 0, engine: {} }));
+// the picture import (it talks to the backend and the asset store): a fake that registers the photo like the real one does
+vi.mock('../../ai/sources', async (orig) => ({ ...(await orig<typeof import('../../ai/sources')>()), importImages: mocks.importImages }));
 
 import { useStore } from '../../../state/store';
 import { createProject, createShapeLayer } from '../../../model/factory';
 import { STYLES } from '../../../model/styles';
 import { CANVAS_PRESETS } from '../../../model/units';
+import { framingOf } from '../../../model/cardFraming';
+import { cropShownBy } from '../../../model/photoCard';
 import { NewProjectDialog, radioTarget, sizeLabel, sizeName, startNewCard } from '../NewProjectDialog';
+import { PhotoCropper } from '../PhotoCropper';
 
 const st = () => useStore.getState();
 const choice = { name: 'Snow day', styleId: 'diorama', presetId: 'a5-landscape', themeId: null as string | null };
@@ -65,6 +71,7 @@ beforeEach(() => {
   mocks.confirm.mockReset().mockResolvedValue(true);
   mocks.checkpoint.mockClear();
   mocks.clearAssets.mockClear();
+  mocks.importImages.mockReset();
   vi.stubGlobal('requestAnimationFrame', vi.fn());
   st().setProject(createProject(), { resetHistory: true });
   st().setUi({ status: 'Ready', dialog: null });
@@ -202,5 +209,75 @@ describe('the name box and the size tiles', () => {
     expect(html).toContain('title="6 × 6 in square — 152.4 × 152.4 mm"');
     expect(html).toContain('title="5 × 7 in (portrait) — 127 × 177.8 mm"');
     expect(html).not.toContain('Square 6');
+  });
+});
+
+describe('a card that starts from the owner\'s own photo (UI-110)', () => {
+  const file = new File([new Uint8Array([1, 2, 3])], 'beach.jpg', { type: 'image/jpeg' });
+  /** The fake import: registers a 3000 x 2000 photo in the new card's library, as the real import does. */
+  function fakeImport(w = 3000, h = 2000) {
+    mocks.importImages.mockImplementation(async (files: File[]) => {
+      const meta = { id: 'a_photo', kind: 'source', name: files[0].name, mime: 'image/jpeg', width: w, height: h, createdAt: Date.now() };
+      st().updateProject((d) => void (d.assets[meta.id] = meta as never), { label: 'Import beach.jpg' });
+      return { metas: [meta], errors: [] };
+    });
+  }
+  const photoChoice = (crop = { x: 0, y: 0, w: 1, h: 1 }, longSideMm = 210) => ({ ...choice, photo: { file, imgW: 3000, imgH: 2000, crop, longSideMm } });
+
+  it('the whole photo: the card has the photo shape, the photo is printed on it, centred and just covering, and there is nothing to undo', async () => {
+    fakeImport();
+    expect(await startNewCard(photoChoice())).toBe(true);
+    const p = st().project;
+    expect(p.canvas.presetId).toBe('custom');
+    expect(p.canvas.widthPx / p.canvas.heightPx).toBeCloseTo(1.5, 2); // 3:2
+    expect(Math.max(p.canvas.widthPx, p.canvas.heightPx)).toBe(Math.round((210 / 25.4) * 300));
+    expect(p.background.imageAssetId).toBe('a_photo');
+    expect(p.background.imageZoom).toBeUndefined(); // the default framing is stored as no fields
+    expect(st().past).toHaveLength(0);
+    expect(st().ui.status).toContain('210 × 140 mm');
+  });
+
+  it('a crop: the card takes the crop shape and the framing shows exactly the crop', async () => {
+    fakeImport();
+    const crop = { x: 0.25, y: 0.1, w: 0.5, h: 0.8 }; // 1500 x 1600 px of the photo: a little taller than wide
+    expect(await startNewCard(photoChoice(crop, 200))).toBe(true);
+    const { canvas, background } = st().project;
+    expect(canvas.widthPx / canvas.heightPx).toBeCloseTo(1500 / 1600, 2);
+    const f = framingOf(background);
+    expect(f.zoom).toBeGreaterThan(1.2); // zoomed in on the crop
+    const shown = cropShownBy(3000, 2000, canvas.widthPx, canvas.heightPx, f);
+    for (const k of ['x', 'y', 'w', 'h'] as const) expect(shown[k]).toBeCloseTo(crop[k], 2);
+  });
+
+  it('without a photo nothing changes: the preset card, no picture', async () => {
+    expect(await startNewCard(choice)).toBe(true);
+    expect(st().project.canvas.presetId).toBe('a5-landscape');
+    expect(st().project.background.imageAssetId).toBeNull();
+    expect(mocks.importImages).not.toHaveBeenCalled();
+  });
+
+  it('a photo that cannot be read: the card still starts at the chosen size and the status line says what went wrong', async () => {
+    mocks.importImages.mockResolvedValue({ metas: [], errors: ['beach.jpg is not a picture.'] });
+    expect(await startNewCard(photoChoice())).toBe(true);
+    expect(st().project.canvas.presetId).toBe('custom');
+    expect(st().project.background.imageAssetId).toBeNull();
+    expect(st().ui.status).toBe('beach.jpg is not a picture.');
+  });
+
+  it('cancelling the "unsaved changes" question keeps the old card and never imports the photo', async () => {
+    makeDirtyCard();
+    mocks.confirm.mockResolvedValue(false);
+    expect(await startNewCard(photoChoice())).toBe(false);
+    expect(mocks.importImages).not.toHaveBeenCalled();
+    expect(st().project.name).toBe('Old card');
+  });
+
+  it('the dialog offers it, and the crop box and its eight handles are real controls', () => {
+    const html = renderToStaticMarkup(<NewProjectDialog />);
+    expect(html).toContain('Start from my own photo…');
+    const crop = renderToStaticMarkup(<PhotoCropper url="blob:x" imgW={3000} imgH={2000} crop={{ x: 0.1, y: 0.1, w: 0.5, h: 0.5 }} onChange={() => undefined} />);
+    expect(crop).toContain('data-crop="0.1000,0.1000,0.5000,0.5000"');
+    expect((crop.match(/data-grip=/g) ?? []).length).toBe(8);
+    expect(crop).toContain('aspect-ratio:3000 / 2000');
   });
 });

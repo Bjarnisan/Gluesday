@@ -255,6 +255,11 @@ export interface TapeLayer extends LayerBase {
   color: RGB;
   /** For washi: pattern variant. */
   pattern: number;
+  /**
+   * The hand that laid it (GLU-135): the skill ladder value, read once when the strip was laid, with a version seam.
+   * Absent = the plain look (automatic strips, older cards). See glue/tapeSkill.ts.
+   */
+  laid?: { v: 1; skill: number };
 }
 
 export interface GlueStroke {
@@ -283,7 +288,7 @@ export type GlitterAction =
       path: [number, number][] | null;
       skill: number;
     }
-  | { k: 'blow'; seed: number; strength: 'gentle' | 'normal' | 'hard'; dirDeg: 0; skill: number };
+  | { k: 'blow'; seed: number; strength: 'gentle' | 'normal' | 'hard'; dirDeg: 0 | 45 | 90 | 135 | 180 | 225 | 270 | 315; skill: number };
 
 /**
  * Poured and blown glitter (the glitter tool). Its flakes live in one binary deposit asset (kind 'glitter'), in absolute
@@ -293,7 +298,13 @@ export type GlitterAction =
  */
 export interface GlitterLayer extends LayerBase {
   kind: 'glitter';
-  v: 1;
+  /** Layer version: 2 adds `follow` (glitter follows its glue, glitter/follow.ts). */
+  v: 2;
+  /**
+   * The glue layers the glitter sits on and the map (canvas px, [a b c d e f]) from where the deposit was made to where it is
+   * drawn now; the deposit itself stays in card mm until a pour or blow bakes it. Absent = glitter that follows nothing.
+   */
+  follow?: { glue: ID[]; m: [number, number, number, number, number, number] };
   /** 'gd' + 16 hex of the deposit's content hash (asset 'assets/<id>.glitter'); null = nothing poured yet. */
   depositId: ID | null;
   /** The recipe, at most 200 actions. */
@@ -319,6 +330,10 @@ export interface Background {
   color: RGB;
   /** Optional picture printed full-bleed on the card base. */
   imageAssetId: ID | null;
+  /** How far the card picture is zoomed in: 1 (the default, absent) just covers the card, up to 4. See model/cardFraming.ts. */
+  imageZoom?: number;
+  /** Where the zoomed card picture sits, [x, y] each -1 to 1 (0 = centred, absent = centred); the card always stays covered. */
+  imageOffset?: [number, number];
   /** How the card's own outline is finished. */
   edge: CutToolId | 'clean';
   /** What the card lies on when the table is shown (Finish showSurface, see model/captureLayout.ts). */

@@ -10,6 +10,7 @@ import { produce, type Draft } from 'immer';
 import type { ID, Layer, Project } from '../model/types';
 import { createProject } from '../model/factory';
 import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
+import { followGlitter } from '../glitter/follow';
 
 export type ToolId =
   | 'select' // move / rotate / scale pieces
@@ -221,10 +222,11 @@ export const useStore = create<AppState>((set, get) => ({
   updateProject(recipe, opts) {
     const prev = get().project;
     // (healAfterProduce: one property read on a card without groups; it keeps the layers and groups in step otherwise)
-    const next = healAfterProduce(prev, produce(prev, (d) => {
+    // (followGlitter: glitter poured on glue moves with that glue; returns the same object when nothing follows)
+    const next = followGlitter(prev, healAfterProduce(prev, produce(prev, (d) => {
       recipe(d);
       d.updatedAt = Date.now();
-    }));
+    })));
     if (next === prev) return;
     if (opts?.noHistory) {
       set({ project: next, dirty: true });

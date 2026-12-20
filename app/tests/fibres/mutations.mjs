@@ -45,6 +45,8 @@ export const MUTATIONS = [
     from: 'bool efBand(float b, float C) { return abs(b) <= 0.5 * C; }', to: 'bool efBand(float b, float C) { return true; }', gates: ['G1'], script: 'profile.mjs' },
   { id: 'M10', what: 'swap the skill factor sign (Daycare cuts cleaner than God-like)', target: LAW,
     from: 'clamp(.5 + 2 * (1 - s) * row.dullK * fuzzOf(paper), .5, 3)', to: 'clamp(.5 + 2 * s * row.dullK * fuzzOf(paper), .5, 3)', gates: ['G7'], script: 'profile.mjs' },
+  { id: 'M11', what: 'switch the visibility floor off (S 1 is as faint as before the owner answer fibres-default-zoom)', target: LAW,
+    from: 'float fl = efFloor(pixMm);', to: 'float fl = 0.0;', gates: ['G4'], script: 'parity.mjs' },
 ];
 
 if (await gpuBlocked(rep, MUTATIONS.map((m) => [m.id, `${m.what} -> ${m.gates.join('/')} must FAIL`]))) {

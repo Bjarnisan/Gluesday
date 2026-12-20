@@ -392,6 +392,17 @@ export const setUnitsLocked = (ids: readonly ID[], locked: boolean, label?: stri
 // Delete
 // ---------------------------------------------------------------------------
 
+/**
+ * The line for a refused delete: `Nothing was deleted: “Star” is locked — unlock it first`, or with more
+ * (`“Star” and 2 more pieces are locked — unlock them first`).
+ */
+export function lockedDeleteMessage(project: Project, locked: readonly ID[]): string {
+  const first = quoted(nameOf(project, locked[0]));
+  if (locked.length === 1) return `Nothing was deleted: ${first} is locked — unlock it first`;
+  const more = locked.length - 1;
+  return `Nothing was deleted: ${first} and ${more} more ${more === 1 ? 'piece is' : 'pieces are'} locked — unlock ${more === 1 ? 'both' : 'them'} first`;
+}
+
 export interface DeleteOutcome extends OpResult {
   /** Pieces that were removed, bottom to top: report each to the desk when it exists (none for the group itself). */
   removed: ID[];
@@ -405,6 +416,10 @@ export interface DeleteOutcome extends OpResult {
  * keeps `Delete`. Status: `Deleted “Sleigh” and its 4 pieces — Ctrl+Z brings them back`, `Deleted 3 pieces; 1 locked piece
  * stayed`; a pick without groups keeps today's `Deleted 3 pieces` / `Locked pieces cannot be deleted (unlock them first)`.
  * (The desk: every id of `removed` is one scrap; no desk exists yet, so nothing is reported.)
+ *
+ * REPLACED (owner answer layers-delete-locked): a pick that holds a locked piece, alone or through a locked group, is refused
+ * whole: nothing changes, no undo step, the line names the locked piece (`lockedDeleteMessage`). The "locked pieces stay"
+ * wording above is history.
  */
 export function deletePicked(): DeleteOutcome {
   const { project, selection } = st();
@@ -414,11 +429,13 @@ export function deletePicked(): DeleteOutcome {
   const run = (d: Draft<Project>) => applyDeleteGroups(d, selection);
   const r = rehearse(project, run);
   const { removed, keptLocked, groupsRemoved } = r.result;
-  if (!removed.length) {
-    if (!keptLocked.length) return empty;
-    const out = refuse(OP_MESSAGES.lockedCannotDelete);
-    return { ...out, removed, keptLocked };
+  // Owner answer layers-delete-locked: a pick that holds a locked piece (alone or through a locked group) is refused whole.
+  // Nothing changes and no undo step is made; the line names the first locked piece.
+  if (keptLocked.length) {
+    const out = refuse(lockedDeleteMessage(project, keptLocked));
+    return { ...out, removed: [], keptLocked };
   }
+  if (!removed.length) return empty;
   const units = selectionUnits(project, selection);
   const pickedGroups = units.filter((u) => gi.group(u) !== undefined);
   const onlyGroups = pickedGroups.length > 0 && pickedGroups.length === units.length;

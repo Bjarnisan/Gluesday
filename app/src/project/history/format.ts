@@ -39,8 +39,14 @@ export const DEFAULT_FILE_HISTORY_STEPS = 150;
 export const FILE_HISTORY_KEEP_REMOVED_PREF_KEY = 'gluesday.historyKeepsRemovedPhotos';
 export const DEFAULT_FILE_HISTORY_KEEP_REMOVED = false;
 
-/** Write cap: the raw UTF-8 size of history.json. Older steps are left out beyond it. */
-export const FILE_HISTORY_MAX_JSON_BYTES = 1_000_000;
+/**
+ * Write cap: the raw UTF-8 size of history.json. Older steps are left out beyond it, oldest first (undo in the open session is
+ * never trimmed by it). Owner answer history-steps (default 150 steps): 4 MB, was 1 MB. Measured: 150 ordinary steps on the
+ * heavy demo card are 48 KB raw (10 KB deflated), so only bulky steps (a long lettering edited again and again, about 52 KB
+ * each) ever reach it: at 1 MB those kept 19 steps, at 4 MB they keep about 76. It matches AUTOSAVE_HISTORY_MAX_BYTES and is
+ * far under FILE_HISTORY_READ_MAX_BYTES (16 MiB). The text repeats heavily, so the deflated file grows by a fraction of it.
+ */
+export const FILE_HISTORY_MAX_JSON_BYTES = 4_000_000;
 /** Read cap: a bigger history.json is not parsed (checked before inflating, and again on the text). */
 export const FILE_HISTORY_READ_MAX_BYTES = 16 * 1024 * 1024;
 /** Removed photos kept for undo (only with the opt-in, undo side only): at most this many bytes per file. */

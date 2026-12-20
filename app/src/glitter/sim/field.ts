@@ -27,7 +27,7 @@ export interface FieldGlue {
 /** One layer of pieces: rings in card mm (even-odd), a surface height and a cling class per piece. */
 export interface FieldPieces {
   kind: 'pieces';
-  pieces: { rings: [number, number][][]; stepMm: number; cling: number }[];
+  pieces: { rings: [number, number][][]; stepMm: number; cling: number; /** lies on top: its height adds to what is under it */ onTop?: boolean }[];
 }
 export type FieldLayerSpec = FieldGlue | FieldPieces;
 
@@ -175,7 +175,7 @@ export function buildField(spec: FieldSpec): SimField {
         const st = Math.max(0, Math.min(65535, Math.round(pc.stepMm * 100)));
         eachCellInRings(f, pc.rings, (idx) => {
           f.grab[idx] = 0; // a piece above the glue covers it
-          f.step[idx] = st;
+          f.step[idx] = pc.onTop ? Math.min(65535, f.step[idx] + st) : st;
           f.mat[idx] = pc.cling;
         });
       }

@@ -156,6 +156,37 @@ describe('what each step shows', () => {
     expect(buttons(html(<GlitterFlyout />)).map((b) => b.text)).toContain('Blow again');
   });
 
+  it('Blow in Simple has the direction pad: eight radios in ring order, the picked one checked, the hint follows the pick', () => {
+    step('blow');
+    prefs().set({ glitterDir: 0 });
+    const s = html(<GlitterFlyout />, 'simple');
+    const dirs = chips(s).filter((c) => 'data-dir' in c.attrs);
+    expect(dirs.map((c) => c.attrs['aria-label'])).toEqual(['Up', 'Up right', 'Right', 'Down right', 'Down', 'Down left', 'Left', 'Up left']);
+    expect(dirs.map((c) => c.attrs['data-dir'])).toEqual(['0', '45', '90', '135', '180', '225', '270', '315']);
+    expect(dirs.map((c) => c.attrs['aria-checked'])).toEqual(['true', 'false', 'false', 'false', 'false', 'false', 'false', 'false']);
+    expect(dirs.map((c) => c.attrs.tabindex)).toEqual(['0', '-1', '-1', '-1', '-1', '-1', '-1', '-1']);
+    expect(text(s)).toContain('Blow direction');
+    expect(text(s)).toContain('Blow the loose glitter off towards the top of the card.');
+    prefs().set({ glitterDir: 135 });
+    const e = html(<GlitterFlyout />, 'simple');
+    expect(chips(e).filter((c) => 'data-dir' in c.attrs).map((c) => c.attrs['aria-checked']).indexOf('true')).toBe(3);
+    expect(text(e)).toContain('Blow the loose glitter off towards the bottom right corner.');
+    prefs().set({ glitterDir: 0 });
+  });
+
+  it('at Daycare a downward pick says it goes sideways; at other levels there is no such line', () => {
+    step('blow');
+    prefs().set({ glitterDir: 180 });
+    useStore.getState().updateProject((d) => void ((d.pieceDefaults ??= {}).skill = 0), { label: 'Default skill', noHistory: true });
+    expect(text(html(<GlitterFlyout />, 'simple'))).toContain(GLITTER_TEXT.daycareDirHint);
+    prefs().set({ glitterDir: 0 });
+    expect(text(html(<GlitterFlyout />, 'simple'))).not.toContain(GLITTER_TEXT.daycareDirHint);
+    prefs().set({ glitterDir: 180 });
+    useStore.getState().updateProject((d) => void ((d.pieceDefaults ??= {}).skill = 0.5), { label: 'Default skill', noHistory: true });
+    expect(text(html(<GlitterFlyout />, 'simple'))).not.toContain(GLITTER_TEXT.daycareDirHint);
+    prefs().set({ glitterDir: 0 });
+  });
+
   it('the action buttons are disabled while a job runs, so a second press cannot start', () => {
     step('pour');
     prefs().set({ glitterBusy: 'pour' });

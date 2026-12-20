@@ -7,6 +7,8 @@
  *
  * Every control declares its level. Words come from ../text.ts.
  */
+import { useEffect } from 'react';
+import { engine } from '../../engine/Engine';
 import { useStore } from '../../state/store';
 import { Button, ChoiceChips, Slider, type IconName } from '../../ui/kit';
 import { LevelScope } from '../../ui/level/LevelScope';
@@ -17,16 +19,26 @@ import { GLITTER_SIZES, GLITTER_STRENGTHS, POUR_AMOUNT_MAX, POUR_AMOUNT_MIN, POU
 import { blowGlitter, pourGlitter } from '../actions';
 import { checklistKey, parseChecklistKey } from '../steps';
 import { GLITTER_STEP_IDS, GLITTER_TEXT, stepHint, type GlitterStep } from '../text';
+import { effectiveDefault } from '../../state/pieceDefaults';
+import { blowDirForSkill } from '../skill';
+import { DirPad } from './DirPad';
 import { InkPicker } from './InkPicker';
 import './glitter.css';
 
 export function GlitterFlyout() {
+  // The glitter tool was chosen: compile the flake program now, so the first pour does not hitch (glitter-startup-cost)
+  useEffect(() => {
+    engine.primeGlitter();
+  }, []);
   const step = useToolPrefs((s) => s.glitterStep);
   const ink = useToolPrefs((s) => s.glitterInk);
   const size = useToolPrefs((s) => s.glitterSize);
   const amount = useToolPrefs((s) => s.glitterAmount);
   const streamMm = useToolPrefs((s) => s.glitterStreamMm);
   const strength = useToolPrefs((s) => s.glitterStrength);
+  const dir = useToolPrefs((s) => s.glitterDir);
+  // At Daycare a blow never goes down the card: say so when a downward direction is picked
+  const daycareDown = useStore((s) => blowDirForSkill(dir, effectiveDefault(s.project, 'skill')).changed);
   const busy = useToolPrefs((s) => s.glitterBusy);
   const set = useToolPrefs((s) => s.set);
   const brush = useStore((s) => s.ui.glueBrushMm);
@@ -101,6 +113,11 @@ export function GlitterFlyout() {
 
       {step === 'blow' && (
         <>
+          <Setting level="simple">
+            <div className="pp-sub">{T.dir}</div>
+            <DirPad value={dir} onChange={(d) => set({ glitterDir: d })} />
+            {daycareDown && <p className="tb-hint">{T.daycareDirHint}</p>}
+          </Setting>
           <Setting level="all">
             <div className="pp-sub">{T.strength}</div>
             <ChoiceChips<GlitterStrength>
@@ -118,7 +135,7 @@ export function GlitterFlyout() {
               className="gl-action"
               icon="glitter"
               disabled={busy !== null}
-              title={T.blowHint}
+              title={`Blow the loose glitter off ${T.dirs[dir / 45].where} (B)`}
               onClick={() => {
                 set({ glitterStep: 'blow' });
                 void blowGlitter();
@@ -131,7 +148,7 @@ export function GlitterFlyout() {
       )}
 
       <p className="tb-hint" role="status">
-        {stepHint(step, busy)}
+        {stepHint(step, busy, dir)}
       </p>
     </LevelScope>
   );

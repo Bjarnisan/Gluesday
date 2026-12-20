@@ -91,7 +91,7 @@ describe('budgets', () => {
   it('the ceilings of section 7 are there, once each', () => {
     const ids = TARGETS.map((t) => t.surface);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(targetFor('props:image')?.simple).toBe(11);
+    expect(targetFor('props:image')?.simple).toBe(12); // 11 + Height on depth styles (owner answer interface-height-simple)
     expect(targetFor('render')?.simple).toBe(12);
     expect(targetFor('dialog:mat')?.simple).toBe(18);
     expect(targetFor('menubar')?.simple).toBe(12);
@@ -102,8 +102,8 @@ describe('budgets', () => {
   });
 
   it('over the ceiling, over half of All, and more than All are all findings; a good count is none', () => {
-    expect(checkBudget('props:image', 11, 23)).toEqual([]);
-    expect(checkBudget('props:image', 12, 30).map((f) => f.message).join()).toMatch(/ceiling is 11/);
+    expect(checkBudget('props:image', 12, 24)).toEqual([]); // (12 of 23 would be over half of All: the share rule still applies)
+    expect(checkBudget('props:image', 13, 30).map((f) => f.message).join()).toMatch(/ceiling is 12/);
     expect(checkBudget('props:tape', 5, 9)).toEqual([]); // under 10 controls in All: no share rule
     expect(SHARE_FROM_ALL_COUNT).toBe(10);
     expect(MAX_SIMPLE_SHARE).toBe(0.5);

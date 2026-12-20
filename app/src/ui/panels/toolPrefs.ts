@@ -5,7 +5,7 @@
  */
 import { create } from 'zustand';
 import type { GlueTypeId, RGB, TapeKind } from '../../model/types';
-import { DEFAULT_GLITTER_INK, GLITTER_AMOUNT_DEFAULT, GLITTER_STREAM_DEFAULT_MM, type GlitterSize, type GlitterStrength } from '../../glitter/model';
+import { DEFAULT_GLITTER_INK, GLITTER_AMOUNT_DEFAULT, GLITTER_STREAM_DEFAULT_MM, type BlowDir, type GlitterSize, type GlitterStrength } from '../../glitter/model';
 import type { GlitterStep } from '../../glitter/text';
 
 export interface ToolPrefs {
@@ -27,6 +27,8 @@ export interface ToolPrefs {
   /** Stream width in mm, 4 to 30. */
   glitterStreamMm: number;
   glitterStrength: GlitterStrength;
+  /** The blow direction (degrees clockwise from the top, one of eight); the last one used is kept for the session. */
+  glitterDir: BlowDir;
   /** The checklist step that is open. The tool never moves it by itself after a step finishes. */
   glitterStep: GlitterStep;
   /** One pour or blow runs at a time: what is running now (null = idle). */
@@ -45,6 +47,7 @@ export const useToolPrefs = create<ToolPrefs>((set) => ({
   glitterAmount: GLITTER_AMOUNT_DEFAULT,
   glitterStreamMm: GLITTER_STREAM_DEFAULT_MM,
   glitterStrength: 'normal',
+  glitterDir: 0,
   glitterStep: 'glue',
   glitterBusy: null,
   set(patch) {

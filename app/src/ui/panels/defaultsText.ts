@@ -120,3 +120,14 @@ export const CHOOSE_AGAIN = 'Choose again';
 export const REMOVE_PICTURE = 'Remove';
 export const CHOOSE_PICTURE_HINT = 'Pick a picture file from your computer and print it on the card';
 export const REMOVE_PICTURE_HINT = 'Take the picture off the card (the picture stays in your library)';
+
+// ---------------------------------------------------------------------------------------------- the card picture's place (card-picture-move)
+
+export const FRAMING_HINT = 'Drag the picture to move it, turn the wheel to zoom. The picture always covers the whole card.';
+export const FRAMING_ZOOM = 'Zoom';
+export const FRAMING_ZOOM_HINT = '100% shows the whole picture cut to the card; more zooms in on the middle of it';
+export const FRAMING_RESET = 'Fit and centre';
+export const FRAMING_RESET_HINT = 'Put the picture back: just covering the card, in the middle';
+export const FRAMING_RESET_STATUS = 'The card picture is back to fit the card, centred.';
+/** The spoken value of the Zoom slider: "150 percent". */
+export const zoomWords = (v: number): string => `${Math.round(v * 100)} percent`;

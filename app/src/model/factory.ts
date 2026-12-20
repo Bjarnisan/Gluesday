@@ -11,7 +11,7 @@ import type {
   TapeLayer,
   TextLayer,
 } from './types';
-import { canvasFromPreset } from './units';
+import { canvasFromPreset, canvasFromSize } from './units';
 import { getStyle, letteringPalette } from './styles';
 import { LEGACY_STYLE_LIGHTING } from './sceneData';
 import { restyleScene, type SceneState } from './scene';
@@ -44,7 +44,7 @@ export const PROJECT_FORMAT = 'gluesday' as const;
 /** Name of a new card until the user names it. */
 export const DEFAULT_PROJECT_NAME = 'My card';
 
-export function createProject(opts: { name?: string; styleId?: string; presetId?: string; dpi?: number } = {}): Project {
+export function createProject(opts: { name?: string; styleId?: string; presetId?: string; dpi?: number; /** A card of any size in mm (the photo card); wins over presetId. */ sizeMm?: { w: number; h: number } } = {}): Project {
   const style = getStyle(opts.styleId ?? DEFAULT_STYLE_ID);
   const now = Date.now();
   const background: Background = {
@@ -63,7 +63,7 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
     createdAt: now,
     updatedAt: now,
     styleId: style.id,
-    canvas: canvasFromPreset(opts.presetId ?? '5x7-portrait', opts.dpi ?? 300),
+    canvas: opts.sizeMm ? canvasFromSize(opts.sizeMm.w, opts.sizeMm.h, opts.dpi ?? 300) : canvasFromPreset(opts.presetId ?? '5x7-portrait', opts.dpi ?? 300),
     background,
     // deep copy: the style's rig must never be shared (immer would freeze the STYLES data)
     lighting: structuredClone({ ...DEFAULT_LIGHTING, ...style.lighting }),

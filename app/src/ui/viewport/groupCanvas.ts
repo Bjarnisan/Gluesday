@@ -124,7 +124,7 @@ export function isQuarterTurn(rotation: number): boolean {
 export function sideHandlesAllowed(p: Project, selection: readonly ID[]): boolean {
   if (!pickedHasGroup(p, selection)) return true;
   const ids = new Set(transformPlan(p, selection).ids);
-  return p.layers.every((l) => !ids.has(l.id) || l.kind === 'glue' || isQuarterTurn(l.transform.rotation));
+  return p.layers.every((l) => !ids.has(l.id) || isQuarterTurn(l.transform.rotation));
 }
 
 // ---------------------------------------------------------------------------
@@ -255,7 +255,7 @@ export function moveTo(l: Writable, t: Snapshot, dx: number, dy: number): void {
 
 /**
  * Scale by `f` about `c` from the snapshot: a piece's own scale, a tape's lengths, and (for a pick of several) its position about
- * the centre; glue smears follow by position only. Returns the piece's new scale (for the readout).
+ * the centre; glue smears scale too when several are picked (their own scale), a lone smear has no scale handle. Returns the piece's new scale (for the readout).
  */
 export function scaleTo(l: Writable, t: Snapshot, c: readonly [number, number], f: number, single: boolean): number {
   if (!single) {
@@ -265,7 +265,9 @@ export function scaleTo(l: Writable, t: Snapshot, c: readonly [number, number], 
   if (l.kind === 'tape') {
     l.lengthMm = Math.max(3, (t.lengthMm ?? l.lengthMm ?? 3) * f);
     l.widthMm = Math.max(2, (t.widthMm ?? l.widthMm ?? 2) * f);
-  } else if (l.kind !== 'glue') {
+  } else if (l.kind !== 'glue' || !single) {
+    // (glue smears scale with a pick of several, owner answer layers-glue-turn: the layer's own scale scales the strokes and
+    // their widths about the layer origin, which the position step above has already put in the right place)
     l.transform.scale = Math.max(0.02, Math.min(20, t.scale * f));
   }
   return l.transform.scale;
@@ -273,8 +275,7 @@ export function scaleTo(l: Writable, t: Snapshot, c: readonly [number, number], 
 
 /**
  * Turn by `a` radians about `c` from the snapshot. One piece turns about its own origin (`single`: Shift snaps its final turn to
- * `snap`); several turn their positions about the centre and grow each piece's own turn (glue smears only change position, as in
- * any multi-pick). Returns the angle for the readout.
+ * `snap`); several turn their positions about the centre and grow each piece's own turn (glue smears turn like the rest). Returns the angle for the readout.
  */
 export function rotateTo(l: Writable, t: Snapshot, c: readonly [number, number], a: number, single: boolean, snap: number | null): number {
   if (single) {
@@ -290,7 +291,7 @@ export function rotateTo(l: Writable, t: Snapshot, c: readonly [number, number],
   const ry = t.y - c[1];
   l.transform.x = c[0] + rx * cs - ry * sn;
   l.transform.y = c[1] + rx * sn + ry * cs;
-  if (l.kind !== 'glue') l.transform.rotation = wrapAngle(t.rotation + aa);
+  l.transform.rotation = wrapAngle(t.rotation + aa); // (glue smears turn too: see state/groupTurn)
   return aa;
 }
 
@@ -315,7 +316,7 @@ export function scaleBoundsFor(layers: readonly Layer[], t0: ReadonlyMap<ID, Sna
       const wid = t.widthMm ?? l.widthMm;
       if (len > 0) min = Math.max(min, 3 / len);
       if (wid > 0) min = Math.max(min, 2 / wid);
-    } else if (l.kind !== 'glue' && t.scale > 0) {
+    } else if (t.scale > 0) {
       min = Math.max(min, 0.02 / t.scale);
       max = Math.min(max, 20 / t.scale);
     }

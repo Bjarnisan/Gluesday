@@ -733,7 +733,7 @@ await scenario(browser, 'G4', 'Simple and All: what each level shows; every cont
     await nextFrames(page, 2);
     const count = async () => page.locator('.tb-flyout .lv-setting').count();
     const levels = async () => page.locator('.tb-flyout .lv-setting').evaluateAll((els) => els.map((e) => e.dataset.level));
-    const want = { simple: { Glue: 2, Pour: 4, Blow: 2 }, all: { Glue: 2, Pour: 6, Blow: 3 } }[level];
+    const want = { simple: { Glue: 2, Pour: 4, Blow: 3 }, all: { Glue: 2, Pour: 6, Blow: 4 } }[level];
     for (const st of ['Glue', 'Pour', 'Blow']) {
       await step(page, st);
       await nextFrames(page, 2);
@@ -1079,6 +1079,197 @@ for (const [w, h] of SIZES) {
     { width: w, height: h },
   );
 }
+
+// ================================================================================================ G11
+/** The loose flakes of the first glitter layer: their count and mean position (card mm), read with the app's own decoder. */
+const looseCentroid = (page) =>
+  page.evaluate(async () => {
+    const { assets, store } = window.__projectIO;
+    const l = store.useStore.getState().project.layers.find((x) => x.kind === 'glitter');
+    if (!l || !l.depositId) return null;
+    const fmt = await import('/src/glitter/deposit/format.ts');
+    const d = fmt.decodeDeposit(new Uint8Array(await assets.getAssetBlob(l.depositId).arrayBuffer()));
+    let n = 0;
+    let sx = 0;
+    let sy = 0;
+    for (const lat of d.lattices) {
+      for (let j = 0; j < lat.h; j++) {
+        for (let i = 0; i < lat.w; i++) {
+          const c = (lat.data[j * lat.w + i] >> 2) & 7;
+          if (!c) continue;
+          n += c;
+          sx += c * (i + 0.5) * lat.pitchMm;
+          sy += c * (j + 0.5) * lat.pitchMm;
+        }
+      }
+    }
+    return { n, x: n ? sx / n : 0, y: n ? sy / n : 0, cardW: d.wMm, cardH: d.hMm };
+  });
+const dirRadios = (page) => page.locator('.tb-flyout [role=radiogroup][aria-label="Blow direction"] [role=radio]');
+
+await scenario(browser, 'G11', 'the blow direction pad: eight directions, real mouse and keys, Daycare, undo', async (ctx) => {
+  const page = await openCard(ctx);
+  const card = await cardMm(page);
+  await page.keyboard.press('j');
+  await nextFrames(page, 2);
+  const glue = lineAt(card, 0.55, 0.3, 0.7);
+  await dragMm(page, glue, { steps: 4 });
+  await step(page, 'Pour');
+  await dragMm(page, glue, { steps: 4 });
+  await jobDone(page);
+  await step(page, 'Blow');
+  // the pad: eight radios named in words, in ring order, Up picked, every one 44 px or more, the first control of the step
+  const names = await dirRadios(page).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  check('G11', 'the Blow step has a pad of eight buttons named in plain words, in ring order', same(names, ['Up', 'Up right', 'Right', 'Down right', 'Down', 'Down left', 'Left', 'Up left']), names);
+  const sizes = await dirRadios(page).evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; }));
+  check('G11', 'every pad button is 44 px or more', sizes.every(([w, h]) => w >= 44 && h >= 44), sizes);
+  const order = await page.locator('.tb-flyout .lv-setting').evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim().slice(0, 24)));
+  check('G11', 'the pad comes before the Blow button (the biggest choice first)', order.findIndex((t) => /Blow direction/.test(t)) >= 0 && order.findIndex((t) => /Blow direction/.test(t)) < order.findIndex((t) => /^Blow( again)?$/.test(t)), order);
+  check('G11', 'Up is picked to begin with, and the hint says towards the top', (await page.locator('.tb-flyout [role=radio][aria-label=Up]').getAttribute('aria-checked')) === 'true' && /towards the top of the card/.test(await page.locator('.tb-flyout .tb-hint').last().innerText()));
+  const c0 = await looseCentroid(page);
+  const n0 = (await snap(page)).past.length;
+
+  // --- 1. mouse: click Right, then the Blow button
+  await page.locator('.tb-flyout [role=radio][aria-label=Right]').click();
+  await nextFrames(page, 2);
+  let s = await snap(page);
+  check('G11', 'clicking a direction only picks it: no undo step, no change to the card', s.past.length === n0 && (await page.locator('.tb-flyout [role=radio][aria-label=Right]').getAttribute('aria-checked')) === 'true', s.past.length);
+  check('G11', 'the hint now says towards the right of the card', /towards the right of the card/.test(await page.locator('.tb-flyout .tb-hint').last().innerText()));
+  await page.getByRole('button', { name: 'Blow', exact: true }).click();
+  await jobDone(page);
+  s = await snap(page);
+  const blow1 = s.glitter[0].actions.at(-1);
+  check('G11', 'one blow is one step "Blow"; its recipe stores Right (90) and the status says where the glitter went', s.past.length === n0 + 1 && s.past.at(-1) === 'Blow' && blow1.k === 'blow' && blow1.dirDeg === 90 && /right of the card/.test(s.status), `${s.past.at(-1)} ${JSON.stringify(blow1)} ${s.status}`);
+  const c1 = await looseCentroid(page);
+  info('G11', `loose flakes: ${c0.n} at (${fix(c0.x)}, ${fix(c0.y)}) mm before, ${c1.n} at (${fix(c1.x)}, ${fix(c1.y)}) mm after a blow to the right`);
+  check('G11', 'blown to the right: what stays loose lies further right than before, and about as high', c1.n < c0.n && c1.x > c0.x + 2 && Math.abs(c1.y - c0.y) < 6, `${JSON.stringify(c0)} ${JSON.stringify(c1)}`);
+  check('G11', 'some glitter went off the right edge, none off the top or the left', s.glitter[0].stats.offCard > 0, s.glitter[0].stats);
+  // undo is exact, the pad keeps its pick
+  const afterBlow = await proj(page);
+  await press(page, 'Control+z', 4);
+  s = await snap(page);
+  check('G11', 'Ctrl+Z undoes it and the pad still says Right', s.past.length === n0 && (await page.locator('.tb-flyout [role=radio][aria-label=Right]').getAttribute('aria-checked')) === 'true');
+  await press(page, 'Control+Shift+z', 4);
+  check('G11', 'Ctrl+Shift+Z redoes exactly the same blow', (await proj(page)) === afterBlow);
+  await press(page, 'Control+z', 4);
+
+  // --- 2. keys: Tab reaches the picked button, the arrow keys go round the ring, B blows
+  const projKeys = await proj(page);
+  const selKeys = (await snap(page)).sel.slice();
+  await page.locator('.tb-flyout [role=radio][aria-label=Right]').focus();
+  await page.keyboard.press('ArrowRight');
+  await nextFrames(page, 2);
+  const picked = async () => page.locator('.tb-flyout [role=radiogroup][aria-label="Blow direction"] [role=radio][aria-checked=true]').getAttribute('aria-label');
+  check('G11', 'ArrowRight goes one step round the ring (Right to Down right) and moves the focus with it', (await picked()) === 'Down right' && (await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'Down right', await picked());
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  check('G11', 'ArrowLeft twice goes back past Right to Up right', (await picked()) === 'Up right', await picked());
+  await page.keyboard.press('Home');
+  check('G11', 'Home picks Up', (await picked()) === 'Up');
+  check('G11', 'the pad has one Tab stop (only the picked button)', (await dirRadios(page).evaluateAll((els) => els.filter((e) => e.tabIndex === 0).length)) === 1);
+  check('G11', 'the arrow keys on the pad moved nothing else: the same card and the same picked layer', (await proj(page)) === projKeys && same((await snap(page)).sel, selKeys));
+  await page.locator('.tb-flyout [role=radio][aria-label="Up left"]').click();
+  await press(page, 'b', 4);
+  await jobDone(page);
+  s = await snap(page);
+  check('G11', 'B blows in the picked direction (Up left, 315)', s.glitter[0].actions.at(-1).dirDeg === 315 && s.past.at(-1) === 'Blow', JSON.stringify(s.glitter[0].actions.at(-1)));
+  await press(page, 'Control+z', 4);
+
+  // --- 3. Daycare never blows towards you
+  await page.evaluate(() => window.__store.getState().updateProject((d) => void ((d.pieceDefaults ??= {}).skill = 0), { label: 'Default skill' }));
+  await nextFrames(page, 2);
+  await page.locator('.tb-flyout [role=radio][aria-label=Down]').click();
+  await nextFrames(page, 2);
+  const flyTxt = await page.locator('.tb-flyout').innerText();
+  check('G11', 'at Daycare, picking Down says that a Daycare blow goes sideways', /never goes down the card/.test(flyTxt), flyTxt.replace(/\s+/g, ' ').slice(-200));
+  const nD = (await snap(page)).past.length;
+  await page.getByRole('button', { name: 'Blow', exact: true }).click();
+  await jobDone(page);
+  s = await snap(page);
+  const bd = s.glitter[0].actions.at(-1);
+  check('G11', 'at Daycare a Down pick is stored and blown as Right (90), and the status says so', bd.dirDeg === 90 && bd.skill === 0 && /cannot go down the card/.test(s.status) && s.past.length === nD + 1, `${JSON.stringify(bd)} ${s.status}`);
+  await press(page, 'Control+z', 4);
+  // at God-like the same pick is blown down the card
+  await page.evaluate(() => window.__store.getState().updateProject((d) => void ((d.pieceDefaults ??= {}).skill = 1), { label: 'Default skill' }));
+  await nextFrames(page, 2);
+  check('G11', 'at God-like the Daycare line is gone', !/never goes down the card/.test(await page.locator('.tb-flyout').innerText()));
+  await page.getByRole('button', { name: 'Blow', exact: true }).click();
+  await jobDone(page);
+  s = await snap(page);
+  const bg = s.glitter[0].actions.at(-1);
+  check('G11', 'at God-like Down is blown down (180), and nothing is lost off the top', bg.dirDeg === 180 && bg.skill === 1 && /bottom of the card/.test(s.status), `${JSON.stringify(bg)} ${s.status}`);
+  const c2 = await looseCentroid(page);
+  info('G11', `after a God-like blow down: ${c2.n} loose at y ${fix(c2.y)} mm (the pour was at y about ${fix(c0.y)})`);
+  check('G11', 'blown down: almost all the loose glitter left the card (God-like clings least) and the count off the card went up', c2.n < c0.n * 0.1 && s.glitter[0].stats.offCard > 0, `${c0.n} -> ${c2.n} ${JSON.stringify(s.glitter[0].stats)}`);
+  // save and reopen: the direction is part of the recipe
+  const bytes = await saveBytes(page);
+  const gl = JSON.parse(strFromU8(unzipSync(bytes)['project.json'])).layers.find((l) => l.kind === 'glitter');
+  check('G11', 'the saved card keeps the direction of every blow in the recipe', gl.actions.filter((a) => a.k === 'blow').every((a) => typeof a.dirDeg === 'number') && gl.actions.at(-1).dirDeg === 180, gl.actions.map((a) => a.dirDeg));
+  await reopen(page, bytes);
+  await nextFrames(page, 3);
+  check('G11', 'reopened, the recipe still says 180', (await snap(page)).glitter[0].actions.at(-1).dirDeg === 180);
+});
+
+// ================================================================================================ G12
+await scenario(browser, 'G12', 'start-up cost: the glitter program is compiled when the glitter tool is first chosen, not with every card', async (ctx) => {
+  const page = await openCard(ctx);
+  const probe = () =>
+    page.evaluate(async () => {
+      const sh = await import('/src/glitter/render/shaders.ts');
+      const gp = await import('/src/glue/gluePass.ts');
+      const e = window.__engine;
+      return {
+        ready: e.kit.isReady('glitter-slots', sh.GLITTER_SLOTS_VS, sh.GLITTER_SLOTS_FS),
+        inWarmList: gp.glueProgramList().some((p) => p[0] === 'glitter-slots'),
+        gluesReady: gp.glueProgramList().every(([n, vs, fs]) => e.kit.isReady(n, vs, fs)),
+        timings: Object.fromEntries(Object.entries(gp.glueTimings).filter(([k]) => /glitter/.test(k)).map(([k, v]) => [k, Math.round(v)])),
+      };
+    });
+  let p = await probe();
+  info('G12', `glue programs all ready on a fresh card: ${p.gluesReady}`);
+  check('G12', 'a fresh card with no glitter: the glitter program is not in the card warm-up list and is not compiled', !p.ready && !p.inWarmList, p);
+  await page.keyboard.press('j');
+  const t0 = Date.now();
+  while (Date.now() - t0 < 20000 && !(p = await probe()).ready) await sleep(50);
+  info('G12', `J pressed: the glitter program was compiled after ${Date.now() - t0} ms`);
+  check('G12', 'choosing the glitter tool (J) compiles it, before any pour', p.ready, p);
+  // a long task watcher over the first pour: nothing in it may take long (no shader compile at the first draw)
+  const card = await cardMm(page);
+  await dragMm(page, lineAt(card, 0.3), { steps: 4 });
+  await step(page, 'Pour');
+  await page.evaluate(() => {
+    window.__long = [];
+    new PerformanceObserver((l) => l.getEntries().forEach((x) => window.__long.push(Math.round(x.duration)))).observe({ entryTypes: ['longtask'] });
+  });
+  await dragMm(page, lineAt(card, 0.3), { steps: 4 });
+  await jobDone(page);
+  await renderIdle(page);
+  p = await probe();
+  const long = await page.evaluate(() => window.__long);
+  info('G12', `long tasks during the first pour and its first draw (ms): ${JSON.stringify(long)}`);
+  check('G12', 'the first pour was drawn with the program that was already compiled', p.ready, p);
+  check('G12', 'no task of the first pour and its draw held the page for 250 ms or more', long.every((d) => d < 250), long);
+  // a card that already has glitter prepares the program as soon as it is shown
+  const bytes = await saveBytes(page);
+  const page2 = await ctx.newPage();
+  page2.setDefaultTimeout(30000);
+  watch(page2);
+  await page2.goto(`${BASE}/?demo=1&ids=fixed&theme=kraft`, { waitUntil: 'load', timeout: 90000 });
+  await page2.waitForFunction(() => window.__store?.getState().project.name === 'Demo card' && window.__engine && window.__projectIO, null, { timeout: 120000 });
+  await renderIdle(page2);
+  const before = await page2.evaluate(async () => {
+    const sh = await import('/src/glitter/render/shaders.ts');
+    return window.__engine.kit.isReady('glitter-slots', sh.GLITTER_SLOTS_VS, sh.GLITTER_SLOTS_FS);
+  });
+  await reopen(page2, bytes);
+  const tR = Date.now();
+  const ready2 = () => page2.evaluate(async () => {
+    const sh = await import('/src/glitter/render/shaders.ts');
+    return window.__engine.kit.isReady('glitter-slots', sh.GLITTER_SLOTS_VS, sh.GLITTER_SLOTS_FS);
+  });
+  while (Date.now() - tR < 20000 && !(await ready2())) await sleep(50);
+  check('G12', 'a second page: the demo card alone does not compile it; opening a saved card with glitter does, before it is drawn', before === false && (await ready2()));
+});
 
 console.log(`\n${passes} passed, ${failures} failed, ${skips} skipped`);
 process.exit(failures ? 1 : 0);

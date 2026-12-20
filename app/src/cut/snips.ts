@@ -26,7 +26,7 @@ import { signedArea, type Ring } from '../geometry/polygon';
 import { noise1D } from '../geometry/noise';
 import { Rng } from '../util/random';
 import { grainFactor } from './context';
-import { atLevel, bladeSharpnessFor, fuzzOf, grainAlong, hash32, hashU01, minFeatureMm, overcutSpec, type Level7 } from './scale';
+import { atLevel, bladeSharpnessFor, fuzzOf, grainAlong, hash32, hashU01, minFeatureMm, overcutSpec, roughFactor, type Level7 } from './scale';
 import { PK_CHORD, PK_FLAT, PK_MITRE, PK_SHOULDER, PK_V, type PlanRing, type ScissorsPlan } from './planTypes';
 import type { Slit } from './path';
 
@@ -71,7 +71,7 @@ export interface SnipParams {
   r: number;
   h: number;
   ps: number;
-  /** Roughness factor 0.6 + 0.8 roughness (section 2.3). */
+  /** Roughness factor, roughFactor() (scale.ts): 0.6 + 0.8 roughness up to 0.5, steeper above (section 2.3). */
   rf: number;
   /** Blade sharpness 0..1, dullness (1 - sharpness) x fuzz(paper), and dullness^2 clamped for rates. */
   sharpness: number;
@@ -160,7 +160,7 @@ export function snipParams(o: SnipParamInput): SnipParams {
   const Q = (v: Level7): number => 1 - (1 - L(v)) * h;
   /** P (physical limit): x ps. */
   const Pk = (v: Level7): number => L(v) * ps;
-  const rf = 0.6 + 0.8 * clamp01(o.rough);
+  const rf = roughFactor(o.rough);
   const sharpness = clamp01(Number.isFinite(o.sharpness) ? (o.sharpness as number) : bladeSharpnessFor(s));
   const fuzz = fuzzOf(o.paper);
   const dull = (1 - sharpness) * fuzz;

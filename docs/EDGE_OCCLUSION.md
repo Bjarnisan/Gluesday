@@ -358,3 +358,11 @@ Other findings that were wrong or unverifiable in the first draft, now corrected
 ## 11. Ledger text (proposed; `docs/REQUIREMENTS.md` is not edited here)
 
 See the lane answer. In short: refine RND-151/152/153 with the numbers above, add rows for the pure function and its constants, the control, the capture slider removal, the identity re-record, the gates and the compile budget; add notes to RND-065, RND-066, RND-067, RND-068, GLU-065 and NFR-093.
+
+## 13. Omnidirectional floor (owner request, 20 Dec)
+
+Owner: layers need a slight ambient-occlusion darkening toward every edge, not only away from the key.
+
+Finding at the defaults (Cut & Glue K 1.0, soft 0.8, tl 0.7, pure functions): the light-facing side was NOT empty. At the edge the ambient occlusion is about 0.04 (tissue, 0.07 mm), 0.10 (printer), 0.19 (cardstock), 0.26 (foam, cardboard) against 0.11 to 0.77 on the shadow side, but it dies within about 0.5 mm (0.00 to 0.05), because the filter centre is shifted toward the key (EO_SHIFT0, EO_SHIFTR). With an overhead light (tl 0) there is no shift and both sides already agree.
+
+Change: `ao = max(eoAo(shifted coverage), EO_FLOOR * eoAo(coverage centred on the pixel))` (TS twin `edgeOcclusionAoWithFloor`, `edgeOcclusionProfileAoFloored`; GLSL `eoAoFloor`; one extra `covAt` tap set in the shadow shader, so about 13 more texture reads per ring pixel). max, not sum: the shadow side is unchanged. EO_FLOOR = 0.5 (the brief suggested 0.25 to 0.4; at 0.3 the floor sat below the ring already at the edge and only lifted the tail, so it was raised). Same R(h), same profile, no extra blur; K scales it, K 0 and a step under EO_DH_MIN give 0; AO_CAP holds; reach is inside the existing ring reach, so the quad margin and tile apron do not change. Tape strips (glue shader) are not changed. Not yet judged visually or compiled on a GPU; EO_FLOOR may move at calibration.

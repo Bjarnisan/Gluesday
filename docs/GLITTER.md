@@ -178,6 +178,28 @@ Blow (simulated in queued slices of at most 8 ms, one undo step "Blow" committed
 - Each breath moves every loose flake in its reach one hop towards the top; a flake that clings (probability by level,
   see skill) does not move. A moving flake ends in one of: held (lands on glue, grab squared), caught (seam rule),
   loose again, or off the card at the top edge (counted).
+- Patchy glue (19 Dec 2026, GLU-130..138; `sim/patch.ts`, skill `patchiness` 1 / .9 / .75 / .55 / 0 at God-like): a baked
+  noise map (12 / 4.5 / 1.6 mm octaves) thins the glue's density and a fixed draw per slot decides if the slot can hold a
+  flake, so bare patches stay bare; the same map (seeded by the lattice key) is used by the blow's stick test. The rim of the
+  glue is thinned unevenly (`featherGlueEdges`). A second blow lets caught flakes go by how far the new direction is from the
+  catch direction (stored in bits 5-7 of the slot byte); a hard breath also strips held flakes, more where the glue is thin.
+  Edge catches: `SEAM_SCALE` .42, `LEE_SCALE` .35, clumped by `edgeLuck`, thinner wedge, scaled by the wall's angle to the wind
+  (`faceOn`) and by the material (`CATCH_MULT`; tape is slippery and a tape edge is a low sloped step). Pours with patchiness 0
+  are byte-identical to the old pour.
+- Turbulence (owner request, 19 Dec 2026: "the wind should have more turbulence so the glitter isn't just blown in a
+  straight line; glitter gets everywhere"; `glitter/sim/turbulence.ts`, `BlowParams.turbulence`, default
+  `DEFAULT_TURBULENCE` 0.7, 0 = the straight blow above, byte for byte). A breath swirls: per station two smooth eddy
+  fields (16 mm features) push neighbouring flakes together, one sideways and one along the wind, and every flake also
+  gusts on its own; the hop is the wind plus these pushes, so its heading fans out (about 70 degrees at most at the
+  default, no flake is blown back) and its length varies (0.25 to 2.5 times). A rough breath is also a little wider
+  (`JET_WIDEN_*`), so flakes the swirls scatter are still inside a later breath's reach. No trig is used (a shear of the
+  heading and one sqrt), so the determinism rule below holds. Measured on a 30 mm strip on a bare A6 card, normal strength,
+  mean of six seeds: sideways spread of what is left 4 mm straight, 17 mm at the default (about four times wider); the
+  straight blow leaves 9 % of the glitter on the card, the default about 30 to 40 %. A rough hop can land back in its own
+  slot: the slot's count is read again after the hops (a latent flake-conservation bug the straight blow could never
+  trigger). Cost: the worst blow (whole A6, Amount 6, Daycare) is 3.5 to 3.9 s against 2.5 s straight (limit 4 s;
+  gates.mjs); a typical blow 0.5 s. The calibration bands of 1.6 and the sim tests that pin aim, exit share and retention
+  describe the straight blow and run with `turbulence: 0`.
 - Seam rules (from the design, kept as is): windward up-step: catch probability = clamp((h/L - 0.1) / 0.4) with h the
   step height and L the flake size; lee band behind a raise: `leeTrapP` 0.12 x `seamCatch`, `leeFill` 0.075; a
   lifted edge is skipped in the slice. `seamCatch` by level: 1 / 0.9 / 0.7 / 0.6 / 0.5. Fine glitter catches at least

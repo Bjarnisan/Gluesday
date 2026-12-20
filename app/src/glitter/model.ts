@@ -11,7 +11,7 @@ import { newId, randomSeed } from '../util/random';
 export type { GlitterAction, GlitterLayer };
 
 /** Version written into `GlitterLayer.v`; normalizeGlitterLayer is where an older one would be migrated. */
-export const GLITTER_LAYER_VERSION = 1 as const;
+export const GLITTER_LAYER_VERSION = 2 as const;
 
 /** Layer name in the Layers panel until the person renames it. */
 export const GLITTER_LAYER_NAME = 'Glitter';
@@ -31,6 +31,17 @@ export const POUR_STREAM_MM_MAX = 30;
 
 export const GLITTER_SIZES = ['fine', 'medium', 'chunky'] as const;
 export const GLITTER_STRENGTHS = ['gentle', 'normal', 'hard'] as const;
+/**
+ * The eight blow directions (owner answer glitter-blow-direction): degrees clockwise from the top of the card, N NE E SE
+ * S SW W NW. A blow stores one in its action; 0 (towards the top) is the original blow.
+ */
+export const BLOW_DIRS = [0, 45, 90, 135, 180, 225, 270, 315] as const;
+export type BlowDir = (typeof BLOW_DIRS)[number];
+/** A stored direction made one of the eight (the nearest; anything that is not a number is 0, towards the top). */
+export function normBlowDir(v: unknown): BlowDir {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 0;
+  return ((((Math.round(v / 45) * 45) % 360) + 360) % 360) as BlowDir;
+}
 export type GlitterSize = (typeof GLITTER_SIZES)[number];
 export type GlitterStrength = (typeof GLITTER_STRENGTHS)[number];
 /** Defaults of the Amount and Stream width sliders (docs/GLITTER.md 1.5). */
@@ -126,7 +137,7 @@ function normalizeAction(raw: unknown): GlitterAction | null {
     };
   }
   if (raw.k === 'blow') {
-    return { k: 'blow', seed: u32(raw.seed), strength: oneOf(raw.strength, GLITTER_STRENGTHS, 'normal'), dirDeg: 0, skill };
+    return { k: 'blow', seed: u32(raw.seed), strength: oneOf(raw.strength, GLITTER_STRENGTHS, 'normal'), dirDeg: normBlowDir(raw.dirDeg), skill };
   }
   return null;
 }
@@ -155,6 +166,14 @@ export function normalizeGlitterLayer(layer: unknown, assets: Readonly<Record<st
       if (typeof k === 'string' && k && k.length <= 24 && !inks.includes(k) && inks.length < MAX_GLITTER_INKS) inks.push(k);
     }
   }
+  // follow (layer v2): glue ids and a finite, invertible map; anything else (a v1 layer has none) is no follow. The seam for
+  // v3 is here: read `l.v` before this line.
+  let follow: GlitterLayer['follow'];
+  if (isObj(l.follow) && Array.isArray(l.follow.glue) && Array.isArray(l.follow.m) && l.follow.m.length === 6 && l.follow.m.every(fin)) {
+    const m = l.follow.m as [number, number, number, number, number, number];
+    const glue = l.follow.glue.filter((g): g is string => typeof g === 'string' && g.length > 0 && g.length <= 64).slice(0, 32);
+    if (glue.length && Math.abs(m[0] * m[3] - m[1] * m[2]) > 1e-9) follow = { glue, m };
+  }
   const st = isObj(l.stats) ? l.stats : {};
   const stats = depositId
     ? { held: count(st.held), stray: count(st.stray), seam: count(st.seam), offCard: count(st.offCard) }
@@ -177,5 +196,7 @@ export function normalizeGlitterLayer(layer: unknown, assets: Readonly<Record<st
     inks,
     seq: count(l.seq, 0x7fffffff),
     stats,
+    // (no deposit, nothing to follow)
+    follow: depositId ? follow : undefined,
   } as GlitterLayer;
 }

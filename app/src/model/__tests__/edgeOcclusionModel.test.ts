@@ -28,17 +28,17 @@ const FIN: Finish = { mode: 'photo', vignette: 0.25, grain: 0.15, showSurface: f
 describe('style values (STYLE_FINISH_EXTRA third element)', () => {
   it('the table of section 5', () => {
     const want: Record<string, number> = {
-      cutglue: 0.7, // calibrated against the real glued-flat pieces (the 0.85 of the design is 2 to 3x their hairline)
-      diorama: 1.25,
-      cartoon: 0.6,
-      kindergarten: 1.1,
-      scrapbook: 1.0,
-      rustic: 1.0,
-      zine: 0.9,
-      victorian: 0.9,
-      matisse: 0.8,
-      silhouette: 0.8,
-      tissue: 0.8,
+      cutglue: 1.0, // owner note: darker and quicker fade (was 0.7, calibrated on real glued-flat hairlines); every other style is its old value x about 1.4
+      diorama: 1.75,
+      cartoon: 0.85,
+      kindergarten: 1.55,
+      scrapbook: 1.4,
+      rustic: 1.4,
+      zine: 1.25,
+      victorian: 1.25,
+      matisse: 1.1,
+      silhouette: 1.1,
+      tissue: 1.1,
     };
     expect(Object.keys(want).sort()).toEqual([...STYLE_IDS].sort());
     for (const id of STYLE_IDS) {
@@ -102,7 +102,7 @@ describe('the default seam', () => {
     delete old.finish.handling;
     delete old.finish.edgeOcclusion;
     const up = unpackProject(zipSync({ 'project.json': strToU8(JSON.stringify(old)) })).project;
-    expect([up.finish.paperTexture, up.finish.handling, up.finish.edgeOcclusion]).toEqual([1, 0, 1.25]);
+    expect([up.finish.paperTexture, up.finish.handling, up.finish.edgeOcclusion]).toEqual([1, 0, 1.75]);
   });
 });
 

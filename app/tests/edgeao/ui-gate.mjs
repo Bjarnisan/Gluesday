@@ -99,8 +99,8 @@ async function check(page, width, height, theme) {
     const page = h.page;
     const st = () => page.evaluate(() => { const s = window.__store.getState(); return { v: s.project.finish.edgeOcclusion, past: s.past.length, label: s.past.length ? s.past[s.past.length - 1].label : null, style: s.project.styleId }; });
     const s0 = await st();
-    rep.check('G14', `starts at the style value (Cut & Glue 0.7, "${s0.v}")`, s0.style === 'cutglue' && s0.v === 0.7, s0);
-    rep.check('G14', 'the value text says natural 0.70×', /natural 0\.70×/.test(r0?.text ?? ''), null);
+    rep.check('G14', `starts at the style value (Cut & Glue 1.0, "${s0.v}")`, s0.style === 'cutglue' && s0.v === 1, s0);
+    rep.check('G14', 'the value text says natural 1.00×', /natural 1\.00×/.test(r0?.text ?? ''), null);
     // keyboard: three steps right = one undo step "Edge shadow", value +0.15
     const slider = page.locator('input[type="range"][aria-label="Edge shadow"]');
     await slider.focus();
@@ -109,7 +109,7 @@ async function check(page, width, height, theme) {
     const s1 = await st();
     rep.check('G14', 'three key steps move it by 0.15 in ONE undo step labelled "Edge shadow"', Math.abs(s1.v - (s0.v + 0.15)) < 1e-6 && s1.past === s0.past + 1 && s1.label === 'Edge shadow', { ...s1, was: s0.past });
     const r1 = await readRow(page);
-    rep.check('G14', 'a changed value marks the row (data-changed) and reads in plain words', r1.changed === 'true' && /natural 1\.00×|1\.00/.test(r1.text), { changed: r1.changed });
+    rep.check('G14', 'a changed value marks the row (data-changed) and reads in plain words', r1.changed === 'true' && /natural 1\.15×/.test(r1.text), { changed: r1.changed });
     // undo restores
     await page.evaluate(() => window.__store.getState().undo());
     await sleep(150);

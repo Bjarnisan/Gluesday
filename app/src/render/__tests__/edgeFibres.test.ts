@@ -14,9 +14,18 @@ import {
   EDGE_FIBRES_STEP,
   EF_CAPK,
   EF_CAPS,
+  EF_FLOORW,
+  EF_PIXW,
+  efFloor,
+  EF_FLOOR_OP,
   EF_LONGW,
   EF_REACH_MAX_MM,
   TAPE_EDGE_FIBRES,
+  TAPE_EDGE_LOOK,
+  tapeEdgeDefinesGlsl,
+  tapeEdgeReachMm,
+  edgeFibresCapsuleGlsl,
+  EF_BEND_S,
   TAPE_THICKNESS_MM,
   TOOL_ROWS,
   edgeFibreColourLin,
@@ -817,7 +826,7 @@ describe('properties of the hair field (seeded random)', () => {
     expect(Math.max(...[0.3, 0.45, 0.6, 0.75].map((tt) => Math.abs(centre(0.8, 0.95, tt))))).toBeGreaterThan(0.1);
   });
 
-  it('area preserving: the integral of a hair across its width is the same at every pixel footprint (a sub-pixel hair is fainter, not lost)', () => {
+  it('area preserving: the integral of a hair across its width is the same at every pixel footprint up to the zoom of the floor (a sub-pixel hair is fainter, not lost); above it the visibility floor counts it as 0.4 px wide', () => {
     const W = 0.017, len = 0.5;
     const area = (pix: number) => {
       let s = 0;
@@ -826,12 +835,15 @@ describe('properties of the hair field (seeded random)', () => {
       return s;
     };
     const a0 = area(0.0106); // 0.6 px wide: below the floor of 0.8 px? 0.017 / 0.0106 = 1.6 px: resolved
-    for (const pix of [0.0211, 0.0423, 0.0846, 0.17]) expect(Math.abs(area(pix) - a0) / a0, `pix ${pix}`).toBeLessThan(0.12);
+    for (const pix of [0.0211, 0.0423]) expect(Math.abs(area(pix) - a0) / a0, `pix ${pix}`).toBeLessThan(0.12);
+    // the visibility floor (EDGE_FIBRES.md 14): a hair thinner than 0.4 px counts as 0.4 px wide where the pixel is big (the normal view)
+    for (const pix of [0.0846, 0.17]) expect(Math.abs(area(pix) / a0 - (EF_FLOORW * pix) / W) / ((EF_FLOORW * pix) / W), `loor pix ${pix}`).toBeLessThan(0.12);
     // a resolved hair is no wider than its own width plus the shoulder
     expect(efCapsule(0, 0.2, len, 0, 0.5, W, 0.001)).toBeGreaterThan(0.95);
     expect(efCapsule(0.05, 0.2, len, 0, 0.5, W, 0.001)).toBe(0);
-    // thinner than a pixel: fainter
-    expect(efCapsule(0, 0.2, len, 0, 0.5, W, 0.17)).toBeLessThan(0.15);
+    // thinner than a pixel: fainter, but never below the floor's weight (0.15) and no stronger than half at the normal view
+    expect(efCapsule(0, 0.2, len, 0, 0.5, W, 0.17)).toBeLessThan(0.55);
+    expect(efCapsule(0, 0.2, len, 0, 0.5, W, 0.17)).toBeGreaterThan(EF_FLOOR_OP);
     // a hair shorter than its width stays visible as a dot of correspondingly lower amplitude
     expect(efCapsule(0, 0.0, 0.01, 0, 0.5, 0.017, 0.0106)).toBeGreaterThan(0.3);
   });
@@ -970,9 +982,12 @@ describe('tape: thickness table and edge fibres', () => {
     expect(tapeThicknessMm('masking')).toBe(0.13);
   });
 
-  it('long-edge fuzz: masking and washi (washi also long kozo hairs), duct a light fuzz, clear film and electrical vinyl none', () => {
-    expect(TAPE_EDGE_FIBRES.clear).toEqual({ S: null, L: null });
+  it('long-edge fuzz: masking and washi (washi also long kozo hairs), duct a light fuzz, clear film a very faint glint, electrical vinyl none', () => {
+    expect(TAPE_EDGE_FIBRES.clear.L).toBeNull();
+    expect(TAPE_EDGE_FIBRES.clear.S!.perMm).toBeLessThanOrEqual(1);
+    expect(TAPE_EDGE_LOOK.clear!.opacity).toBeLessThanOrEqual(0.15);
     expect(TAPE_EDGE_FIBRES.electrical).toEqual({ S: null, L: null });
+    expect(TAPE_EDGE_LOOK.electrical).toBeNull();
     expect(TAPE_EDGE_FIBRES.masking.S).not.toBeNull();
     expect(TAPE_EDGE_FIBRES.masking.L).toBeNull();
     expect(TAPE_EDGE_FIBRES.masking.S!.perMm).toBeGreaterThanOrEqual(2);
@@ -980,6 +995,44 @@ describe('tape: thickness table and edge fibres', () => {
     expect(TAPE_EDGE_FIBRES.washi.L).not.toBeNull();
     expect(TAPE_EDGE_FIBRES.washi.L!.lenMax).toBe(1);
     expect(TAPE_EDGE_FIBRES.duct.S!.perMm).toBeLessThanOrEqual(2);
+  });
+
+  it('the look (owner answer fibres-tape-edges): duct threads WHITE, strongly bent, little lean; masking and washi paper colour; clear much fainter than the rest', () => {
+    expect(TAPE_EDGE_LOOK.duct!.colour).toBe('white');
+    expect(TAPE_EDGE_LOOK.duct!.bend).toBeGreaterThanOrEqual(2 * EF_BEND_S);
+    expect(TAPE_EDGE_LOOK.duct!.maxAng).toBeLessThanOrEqual(0.3);
+    for (const k of ['masking', 'washi'] as const) {
+      expect(TAPE_EDGE_LOOK[k]!.colour).toBe('paper');
+      expect(TAPE_EDGE_LOOK[k]!.maxAng).toBeGreaterThanOrEqual(0.7);
+    }
+    expect(TAPE_EDGE_LOOK.clear!.opacity).toBeLessThan(0.25 * TAPE_EDGE_LOOK.masking!.opacity);
+    for (const k of ['clear', 'masking', 'washi', 'duct'] as const) {
+      const r = TAPE_EDGE_FIBRES[k];
+      expect(tapeEdgeReachMm(k)).toBeGreaterThan(Math.max(r.S!.lenMax, r.L ? r.L.lenMax : 0));
+      expect(tapeEdgeReachMm(k)).toBeLessThan(1.5); // inside the tape quad margin (3.2 mm)
+    }
+  });
+
+  it('the #defines a tape program gets carry the table exactly; electrical has none (no code)', () => {
+    expect(tapeEdgeDefinesGlsl('electrical')).toBe('#define TEF_ON 0');
+    const def = (k: TapeKind, n: string) => Number(tapeEdgeDefinesGlsl(k).match(new RegExp(`#define ${n} ([\\d.]+)`))![1]);
+    expect(def('masking', 'TEF_PERMM')).toBe(3);
+    expect(def('masking', 'TEF_PL')).toBe(0);
+    expect(def('washi', 'TEF_PERMM')).toBe(2.8);
+    expect(def('washi', 'TEF_PL')).toBeCloseTo(0.8 / 2.8, 3);
+    expect(def('washi', 'TEF_L_LMAX')).toBe(1);
+    expect(def('duct', 'TEF_WHITE')).toBe(1);
+    expect(def('masking', 'TEF_WHITE')).toBe(0);
+    expect(def('duct', 'TEF_BEND_S')).toBe(TAPE_EDGE_LOOK.duct!.bend);
+    expect(def('duct', 'TEF_ANG')).toBe(TAPE_EDGE_LOOK.duct!.maxAng);
+  });
+
+  it('the capsule text a tape program includes is the piece shader\'s own (the same helper text), with only its own constants', () => {
+    const cap = edgeFibresCapsuleGlsl();
+    const full = edgeFibresScalarGlsl();
+    expect(cap.endsWith(full.slice(full.indexOf('float efFloor(')))).toBe(true);
+    for (const n of ['EF_PIXW', 'EF_FLOORW', 'EF_FLOOR_OP', 'EF_WCORE', 'EF_WSOFT', 'EF_TIP0', 'EF_LONGW']) expect(cap, n).toContain(`const float ${n} = `);
+    expect(cap).not.toContain('EF_SEEDK');
   });
 });
 
@@ -995,5 +1048,29 @@ describe('hair colour (section 3.5)', () => {
       expect(c).toBeGreaterThanOrEqual(0);
       expect(c).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe('the visibility floor (owner answer fibres-default-zoom, EDGE_FIBRES.md 14)', () => {
+  it('weight 1 from the zoom-2 pixel and up, 0 from the zoom-4 pixel and down, monotone between', () => {
+    expect(efFloor(0.0846)).toBe(1);
+    expect(efFloor(0.12)).toBe(1);
+    expect(efFloor(0.0423)).toBe(1);
+    expect(efFloor(0.0212)).toBe(0);
+    expect(efFloor(0.0106)).toBe(0);
+    let prev = -1;
+    for (let p = 0.01; p < 0.2; p += 0.001) {
+      const v = efFloor(p);
+      expect(v).toBeGreaterThanOrEqual(prev);
+      prev = v;
+    }
+  });
+  it('a scissors hair at the normal view (0.12 mm pixel) is several times stronger than without the floor, and the same from zoom 4', () => {
+    const W = 0.014, len = 0.08;
+    const noFloor = (W / Math.max(W, EF_PIXW * 0.12)) * (len / Math.max(len, EF_PIXW * 0.12));
+    expect(efCapsule(0, 0.02, len, 0, 0.5, W, 0.12)).toBeGreaterThan(2.5 * noFloor);
+    // from the zoom-4 pixel (0.0212 mm) down the law is the old area-preserving one: a resolved hair at full strength
+    expect(efCapsule(0, 0.0, len, 0, 0.5, W, 0.0106)).toBeGreaterThan(0.9);
+    expect(efCapsule(0, 0.0, len, 0, 0.5, W, 0.0212)).toBeCloseTo((W / Math.max(W, EF_PIXW * 0.0212)) * (len / Math.max(len, EF_PIXW * 0.0212)), 6);
   });
 });

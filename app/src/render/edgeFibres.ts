@@ -30,6 +30,17 @@ export const EF_REACH_MAX_MM = 2.7;
 export const EF_REACH_PAD_MM = 0.15;
 /** Capsule width floor in pixels: a hair thinner than 0.8 px is drawn 0.8 px wide and correspondingly fainter (area preserving). */
 export const EF_PIXW = 0.8;
+/**
+ * The visibility floor (owner answer fibres-default-zoom "a little bolder", docs/EDGE_FIBRES.md 13.1 and 14): at the normal view
+ * every hair counts as at least EF_FLOORW pixels wide (about 0.4 px) and is never fainter than EF_FLOOR_OP (about 0.15) before the
+ * tool's opacity. The floor is a weight that fades with the pixel size: 1 for a pixel of EF_FLOOR_FULL_MM or larger (zoom 2 of the
+ * 300 dpi frame and below), 0 from EF_FLOOR_ZERO_MM down (zoom 4 and up), so a zoomed view is as honest as before and a hair is the
+ * same hair at every zoom (only its brightness at the small zooms differs, as the area-preserving law already did).
+ */
+export const EF_FLOORW = 0.4;
+export const EF_FLOOR_OP = 0.15;
+export const EF_FLOOR_FULL_MM = 0.0423;
+export const EF_FLOOR_ZERO_MM = 0.0212;
 /** The cell must hold a leaning hair: C >= cap * (sin(maxAng) + EF_CAPS) / EF_CAPK (detail.ts used the same guard). */
 export const EF_CAPK = 0.95;
 export const EF_CAPS = 0.25;
@@ -169,6 +180,8 @@ const smoothstep = (a: number, b: number, x: number): number => {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
+/** The weight of the visibility floor at a pixel of `pixMm` mm: 1 at EF_FLOOR_FULL_MM and larger, 0 at EF_FLOOR_ZERO_MM and smaller. */
+export const efFloor = (pixMm: number): number => smoothstep(EF_FLOOR_ZERO_MM, EF_FLOOR_FULL_MM, pixMm);
 /**
  * Coverage of ONE hair at the pixel: (rx, ry) = (distance along the edge from the root's projection, distance outside the edge)
  * in mm; len, lean a, curl draw bw (0..1), width W and the TRUE pixel footprint pixMm. Area preserving: a hair thinner or shorter
@@ -177,7 +190,9 @@ const smoothstep = (a: number, b: number, x: number): number => {
 export function efCapsule(rx: number, ry: number, len: number, a: number, bw: number, W: number, pixMm: number, bend: number = EF_BEND_S, lref: number = len): number {
   const wE = Math.max(W, EF_PIXW * pixMm);
   const lenE = Math.max(len, wE);
-  const amp = (W / wE) * (len / lenE);
+  const fl = efFloor(pixMm);
+  // (the visibility floor: the hair counts as at least EF_FLOORW px wide, and is at least EF_FLOOR_OP strong, while fl > 0)
+  const amp = Math.max((Math.max(W, EF_FLOORW * pixMm * fl) / wE) * (len / lenE), EF_FLOOR_OP * fl);
   const ux = Math.sin(a);
   const uy = Math.cos(a);
   const t = clamp(rx * ux + ry * uy, 0, lenE);
@@ -678,19 +693,47 @@ export interface TapeEdgeRow {
   L: { perMm: number; lenMed: number; lenMax: number } | null;
 }
 export const TAPE_EDGE_FIBRES: Readonly<Record<TapeKind, TapeEdgeRow>> = {
-  clear: { S: null, L: null },
+  // (clear: owner answer fibres-tape-edges "very faint": a sparse, short, almost transparent glint along the cut, not paper fibres)
+  clear: { S: { perMm: 1, lenMin: 0.04, lenMax: 0.15 }, L: null },
   electrical: { S: null, L: null },
   masking: { S: { perMm: 3, lenMin: 0.05, lenMax: 0.3 }, L: null },
   washi: { S: { perMm: 2, lenMin: 0.1, lenMax: 0.6 }, L: { perMm: 0.8, lenMed: 0.2, lenMax: 1 } },
   duct: { S: { perMm: 1.5, lenMin: 0.2, lenMax: 0.6 }, L: null },
 };
 
+/**
+ * How a tape's long-edge hairs look (owner answer fibres-tape-edges, docs/EDGE_FIBRES.md 14): the colour of the hair (the tape's own
+ * paper colour for masking and washi; WHITE for duct, the scrim yarn and not the grey film; a faint white glint for clear), the width
+ * W (mm), the largest lean from the edge normal (rad), the curl as a share of the length (`bend`, `bendL` for the long class) and the
+ * opacity at full coverage. Duct threads are soft, strongly bent and lean little: they are cloth, they lie over rather than stand out.
+ */
+export interface TapeEdgeLook {
+  colour: 'paper' | 'white';
+  W: number;
+  maxAng: number;
+  bend: number;
+  bendL: number;
+  opacity: number;
+}
+export const TAPE_EDGE_LOOK: Readonly<Record<TapeKind, TapeEdgeLook | null>> = {
+  clear: { colour: 'white', W: 0.01, maxAng: 0.8, bend: 0.25, bendL: 0.5, opacity: 0.12 },
+  electrical: null,
+  masking: { colour: 'paper', W: 0.014, maxAng: 0.8, bend: 0.25, bendL: 0.5, opacity: 0.55 },
+  washi: { colour: 'paper', W: 0.012, maxAng: 0.8, bend: 0.3, bendL: 0.5, opacity: 0.55 },
+  duct: { colour: 'white', W: 0.045, maxAng: 0.25, bend: 0.7, bendL: 0.7, opacity: 0.6 },
+};
+/** How far past the long edge a tape hair can reach (mm): the longest hair of the row plus the tip pad. */
+export function tapeEdgeReachMm(kind: TapeKind): number {
+  const r = TAPE_EDGE_FIBRES[kind];
+  return Math.max(r.S ? r.S.lenMax : 0, r.L ? r.L.lenMax : 0) + EF_REACH_PAD_MM;
+}
+
 // ------------------------------------------------------------------------------------------------------------------ GLSL
 const glf = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 
 /** [GLSL name, value] of every constant the shader needs (the unit test reads them back from the shader text). */
 export const EDGE_FIBRE_GLSL_CONSTANTS: ReadonlyArray<readonly [string, number]> = [
-  ['EF_PIXW', EF_PIXW], ['EF_CAPK', EF_CAPK], ['EF_CAPS', EF_CAPS], ['EF_LENEXP', EF_LENEXP], ['EF_WCORE', EF_WCORE], ['EF_WSOFT', EF_WSOFT],
+  ['EF_PIXW', EF_PIXW], ['EF_FLOORW', EF_FLOORW], ['EF_FLOOR_OP', EF_FLOOR_OP], ['EF_FLOOR_FULL_MM', EF_FLOOR_FULL_MM], ['EF_FLOOR_ZERO_MM', EF_FLOOR_ZERO_MM], ['EF_CAPK', EF_CAPK], ['EF_CAPS', EF_CAPS], ['EF_LENEXP', EF_LENEXP], ['EF_WCORE', EF_WCORE], ['EF_WSOFT', EF_WSOFT],
   ['EF_TIP0', EF_TIP0], ['EF_SEEDK', EF_SEEDK], ['EF_SEEDY', EF_SEEDY], ['EF_CLS', EF_CLS], ['EF_KEY_Y0', EF_KEY_Y0],
   ['EF_J0', EF_J0], ['EF_J1', EF_J1], ['EF_J2', EF_J2], ['EF_J3', EF_J3], ['EF_H2A', EF_H2A], ['EF_H2B', EF_H2B],
   ['EF_ZONE_MM', EF_ZONE_MM], ['EF_ZONE_U0', EF_ZONE_U0], ['EF_ZONE_LEN', EF_ZONE_LEN], ['EF_ZONE_CLS', EF_ZONE_CLS],
@@ -715,10 +758,12 @@ float efGrain(float tx, float ty, float gx, float gy, float aniso) { float acros
 float efZoneU(float zh, float rate) { return zh < rate ? EF_ZONE_U0 + (1.0 - EF_ZONE_U0) * zh / max(rate, 0.0001) : 0.0; }
 float efZoneP(float u, float mult) { return 1.0 + (mult - 1.0) * u; }
 float efZoneLen(float u) { return 1.0 + EF_ZONE_LEN * u; }
+float efFloor(float pixMm) { return smoothstep(EF_FLOOR_ZERO_MM, EF_FLOOR_FULL_MM, pixMm); }
 float efCapsule(float rx, float ry, float len, float a, float bw, float W, float pixMm, float bend, float lref) {
   float wE = max(W, EF_PIXW * pixMm);
   float lenE = max(len, wE);
-  float amp = (W / wE) * (len / lenE);
+  float fl = efFloor(pixMm);
+  float amp = max((max(W, EF_FLOORW * pixMm * fl) / wE) * (len / lenE), EF_FLOOR_OP * fl);
   float ux = sin(a), uy = cos(a);
   float t = clamp(rx * ux + ry * uy, 0.0, lenE);
   float tn = t / lenE;
@@ -732,6 +777,42 @@ float efCapsule(float rx, float ry, float len, float a, float bw, float W, float
   float s = clamp((sqrt(qx * qx + qy * qy) - EF_WCORE * wT) / (EF_WSOFT * wT), 0.0, 1.0);
   return amp * (1.0 - s * s * (3.0 - 2.0 * s)) * (1.0 - smoothstep(EF_TIP0, 1.0, tn));
 }`;
+}
+
+/** The capsule law alone (constants it needs, efFloor, efCapsule): what the TAPE fragment shader includes (docs/EDGE_FIBRES.md 14). */
+const CAPSULE_CONSTS = ['EF_PIXW', 'EF_FLOORW', 'EF_FLOOR_OP', 'EF_FLOOR_FULL_MM', 'EF_FLOOR_ZERO_MM', 'EF_WCORE', 'EF_WSOFT', 'EF_TIP0', 'EF_LONGW'];
+export function edgeFibresCapsuleGlsl(): string {
+  const full = edgeFibresScalarGlsl();
+  const consts = EDGE_FIBRE_GLSL_CONSTANTS.filter(([n]) => CAPSULE_CONSTS.includes(n)).map(([n, v]) => `const float ${n} = ${glf(v)};`).join('\n');
+  return `${consts}\n${full.slice(full.indexOf('float efFloor('))}`;
+}
+
+/**
+ * The #defines of one tape kind's long-edge hairs for the tape fragment shader (TEF_ON 0 for electrical: no code at all). Classes:
+ * TEF_PERMM hairs per mm (S plus L), TEF_PL the share of them that are the long class (washi's kozo hairs); per class the length range (S) or median and cap (L); the look.
+ */
+export function tapeEdgeDefinesGlsl(kind: TapeKind): string {
+  const row = TAPE_EDGE_FIBRES[kind];
+  const look = TAPE_EDGE_LOOK[kind];
+  if (!look || !row.S) return '#define TEF_ON 0';
+  const L = row.L;
+  return [
+    '#define TEF_ON 1',
+    `#define TEF_HASL ${L ? 1 : 0}`,
+    `#define TEF_PERMM ${glf(row.S.perMm + (L ? L.perMm : 0))}`,
+    `#define TEF_PL ${glf(L ? Math.round((1000 * L.perMm) / (row.S.perMm + L.perMm)) / 1000 : 0)}`,
+    `#define TEF_S_LMIN ${glf(row.S.lenMin)}`,
+    `#define TEF_S_LMAX ${glf(row.S.lenMax)}`,
+    `#define TEF_L_LMED ${glf(L ? L.lenMed : 0.2)}`,
+    `#define TEF_L_LMAX ${glf(L ? L.lenMax : 0.5)}`,
+    `#define TEF_W ${glf(look.W)}`,
+    `#define TEF_ANG ${glf(look.maxAng)}`,
+    `#define TEF_BEND_S ${glf(look.bend)}`,
+    `#define TEF_BEND_L ${glf(look.bendL)}`,
+    `#define TEF_OP ${glf(look.opacity)}`,
+    `#define TEF_WHITE ${look.colour === 'white' ? 1 : 0}`,
+    `#define TEF_REACH ${glf(Math.round(tapeEdgeReachMm(kind) * 1000) / 1000)}`,
+  ].join('\n');
 }
 
 /**

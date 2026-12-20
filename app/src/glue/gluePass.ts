@@ -17,12 +17,15 @@ import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
 import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
 import { EDGE_AO_REACH_MM, edgeOcclusionSoft } from '../render/edgeOcclusion';
+import { effectiveDefault } from '../state/pieceDefaults';
 import { hashSeed } from '../util/random';
 import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
+import { buildStringMap } from './hotStringMap';
 import { buildStrokeMap } from './strokes';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { DUCT_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeProfile, tapeSpec, type TapeSpec } from './tapeLook';
+import { MAX_WRINKLES, tapeHand } from './tapeSkill';
 import { COPY_FS, COPY_VS, GLUE_VS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
 
 /** Size of the (reused) tent field textures. */
@@ -104,10 +107,17 @@ export function glueProgramList(): [string, string, string, 1 | 2][] {
     ['glue-tent-jfa', COPY_VS, TENT_JFA_FS, 1],
     ['glue-tent-final', COPY_VS, TENT_FINAL_FS, 1],
     ['glue-tent-stiff', COPY_VS, TENT_STIFF_FS, 1],
-    // glitter slice (docs/GLITTER.md 1.2): the one small flake program, compiled with the glue ones
-    [GLITTER_PROGRAM, GLITTER_SLOTS_VS, GLITTER_SLOTS_FS, 2],
   );
   return list;
+}
+
+/**
+ * The glitter flake program (docs/GLITTER.md 1.2). Owner answer glitter-startup-cost (19 Dec 2026): it is NOT in
+ * glueProgramList(), so a card that never uses glitter never compiles it; it is compiled and primed by
+ * GluePass.primeGlitter() when the glitter tool is first chosen (or a card with glitter is shown), else at the first draw.
+ */
+export function glitterProgramEntry(): [string, string, string, 2] {
+  return [GLITTER_PROGRAM, GLITTER_SLOTS_VS, GLITTER_SLOTS_FS, 2];
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -156,6 +166,8 @@ interface StrokeEntry extends TexEntry {
  */
 export type GluePass = GluePassApi & {
   warmUp(): Promise<void>;
+  /** Compiles and primes the glitter program once (glitter-startup-cost); the same promise on every later call. */
+  primeGlitter(): Promise<void>;
   drawGlitterLayer?(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer): void;
 };
 
@@ -169,6 +181,7 @@ export function createGluePass(kit: GLKit): GluePass {
   /** BuiltLayer.version -> piece key -> the tape-corners assembly the piece belongs to. */
   const assemblies = new Map<string, Map<string, BuiltPiece[]>>();
   const strokes = new Map<string, StrokeEntry | null>();
+  const hotStrs = new Map<string, StrokeEntry | null>();
   /** Glue-layer stroke slot (`layer id|stroke index`) -> its current key in `strokes`. */
   const strokeSlots = new Map<string, string>();
   const profiles = new Map<string, TexEntry & { halfH: number }>();
@@ -520,7 +533,9 @@ export function createGluePass(kit: GLKit): GluePass {
     const margin = Math.max(3.2 + (reach > 0 ? Math.min(5, reach * TENT_SLOPE * 0.8) : 0), ring.k > 0 ? EDGE_AO_REACH_MM : 0);
     // a scrim tear (duct tape) steps up to 2 weft threads out of line and leaves threads up to DUCT_FIB_MAX poking out
     const endReach = spec.ends[0] === 4 || spec.ends[1] === 4 ? DUCT_FIB_MAX + 2 * DUCT_WEFT_MM + 1 : 0;
-    const x0 = -spec.lengthMm / 2 - margin - endReach, x1 = spec.lengthMm / 2 + margin + endReach;
+    // a clumsy hand's ends reach further out of line (tear depth, cut wobble, a crooked cut over half the width)
+    const handReach = spec.tear !== undefined ? Math.max(0, 3 * spec.tear + (spec.waver ?? 0) + (spec.jag ?? 0) + 0.5 * spec.widthMm * Math.max(...spec.endAngles.map((a) => Math.abs(Math.tan(a)))) - 3) : 0;
+    const x0 = -spec.lengthMm / 2 - margin - endReach - handReach, x1 = spec.lengthMm / 2 + margin + endReach + handReach;
     const y0 = -spec.widthMm / 2 - margin, y1 = spec.widthMm / 2 + margin;
     const corners: [number, number][] = [mat3Apply(m, x0, y0), mat3Apply(m, x1, y0), mat3Apply(m, x0, y1), mat3Apply(m, x1, y1)];
     const box = targetBox(ctx, corners, 2);
@@ -536,8 +551,8 @@ export function createGluePass(kit: GLKit): GluePass {
     grab(ctx, box);
     const col = hexToRgb(spec.color);
     const col2 = hexToRgb(spec.color2);
-    const creases = new Float32Array(8);
-    spec.creases.slice(0, 2).forEach((c, i) => creases.set(c, i * 4));
+    const creases = new Float32Array(MAX_WRINKLES * 4);
+    spec.creases.slice(0, MAX_WRINKLES).forEach((c, i) => creases.set(c, i * 4));
     const bubbles = new Float32Array(12);
     spec.bubbles.slice(0, 3).forEach((b, i) => bubbles.set(b, i * 4));
     const kid = TAPE_KIND_ID[spec.kind] ?? 0;
@@ -566,6 +581,9 @@ export function createGluePass(kit: GLKit): GluePass {
       .i('u_pattern', Math.max(0, Math.floor(spec.pattern)))
       .f('u_lift', spec.lift[0], spec.lift[1], spec.lift[2], spec.lift[3])
       .f('u_matte', spec.matte)
+      .f('u_wave', spec.wave ?? 0)
+      .f('u_taper', spec.taper ?? 0)
+      .f('u_press', spec.press ?? 0)
       .f('u_porosity', surfacePorosity(ctx))
       .f('u_aging', 0)
       .f('u_opacity', opacity)
@@ -575,6 +593,7 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_tentN', ...(tent ? tent.n : [1, 1]))
       .f('u_tentTex', TENT_TEX)
       .f('u_eoK', ring.k)
+      .f('u_efK', Math.max(0, ctx.fibreK ?? 0))
       .f('u_eoSoft', ring.soft)
       .f('u_eoAmb', ring.amb[0], ring.amb[1], ring.amb[2])
       .f('u_eoClip', ring.clip[0], ring.clip[1], ring.clip[2]);
@@ -589,7 +608,7 @@ export function createGluePass(kit: GLKit): GluePass {
   }
 
   function profileFor(spec: TapeSpec): { tex: WebGLTexture; halfH: number } {
-    const key = `${spec.kind}|${spec.seed}|${spec.widthMm}|${spec.ends.join(',')}|${spec.endAngles.join(',')}`;
+    const key = `${spec.kind}|${spec.seed}|${spec.widthMm}|${spec.ends.join(',')}|${spec.endAngles.join(',')}|${spec.tear}|${spec.waver}|${spec.jag}`;
     let e = profiles.get(key);
     if (e) {
       e.used = ++serial;
@@ -635,6 +654,23 @@ export function createGluePass(kit: GLKit): GluePass {
     const e = om ? { tex: uploadRGBA(om.data, om.w, om.h), w: om.w, h: om.h, used: ++serial, cell: om.cell } : null;
     overlays.set(key, e as TexEntry | null);
     evict(overlays, 96);
+    return e;
+  }
+
+  /** The long hot-glue strings of a piece (hotStringMap.ts): own small map, placed past the piece rect. */
+  function stringsFor(piece: BuiltPiece, pxPerMm: number): StrokeEntry | null {
+    const g = piece.look.glue;
+    const { skill } = piece.look.cut;
+    const key = `${piece.version}|${g.mess}|${skill}|${pxPerMm}`;
+    if (hotStrs.has(key)) {
+      const e = hotStrs.get(key)!;
+      if (e) e.used = ++serial;
+      return e;
+    }
+    const sm = timed('hot string map', () => buildStringMap(piece, pxPerMm));
+    const e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: ++serial } : null;
+    hotStrs.set(key, e);
+    evict(hotStrs, 48);
     return e;
   }
 
@@ -741,7 +777,30 @@ export function createGluePass(kit: GLKit): GluePass {
     }
   }
 
+  let glitterPrimed: Promise<void> | null = null;
+
   return {
+    primeGlitter(): Promise<void> {
+      if (glitterPrimed) return glitterPrimed;
+      const entry = glitterProgramEntry();
+      const k = kit as GLKit & { programAsync?: GLKit['programAsync'] };
+      glitterPrimed = (async () => {
+        const t0 = performance.now();
+        try {
+          if (typeof k.programAsync === 'function') await k.programAsync(entry[0], entry[1], entry[2]);
+          else {
+            await sleep(0);
+            kit.program(entry[0], entry[1], entry[2]);
+          }
+          await prime([entry]);
+        } catch (e) {
+          console.error(`[glue] glitter program: ${e instanceof Error ? e.message.split('\n')[0] : e}`);
+        }
+        glueTimings['glitter prime'] = performance.now() - t0;
+      })();
+      return glitterPrimed;
+    },
+
     /**
      * Compiles every glue/tape program without blocking (GLKit.programAsync: in parallel on the
      * driver's threads with KHR_parallel_shader_compile, else one per tick), then primes them with
@@ -805,8 +864,11 @@ export function createGluePass(kit: GLKit): GluePass {
           const elev = Math.max(...group.map((q) => q.elevationMm));
           const step = layer.elevationMm + elev + (piece.look.paper.thicknessMm ?? piece.paper.thicknessMm);
           const reach = step > 0.7 ? step / TENT_SLOPE + 1.5 : 0;
+          // the strips are laid by the hand of the piece's skill (a LADDER value, passed on: tapeHand takes the ladder), as the Tape tool's strips are (GLU-135)
+          const { skill: ladder } = piece.look.cut;
+          const hand = tapeHand(ladder);
           for (const s of list) {
-            const spec = tapeSpec(feel.kind, s.lengthMm, s.widthMm, feel.color, feel.pattern, s.seed, piece.look.glue.lift);
+            const spec = tapeSpec(feel.kind, s.lengthMm, s.widthMm, feel.color, feel.pattern, s.seed, piece.look.glue.lift, hand);
             let m = mat3Mul(gpu.matrix, mat3Translate(s.cx, s.cy));
             m = mat3Mul(m, mat3Rotate(s.angle));
             m = mat3Mul(m, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
@@ -819,6 +881,13 @@ export function createGluePass(kit: GLKit): GluePass {
             const m = mat3Mul(gpu.matrix, mat3Scale(cell, cell));
             drawGlueTex(ctx, ov.tex, ov.w, ov.h, m, type, { seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed });
           }
+          if (type === 'hot-glue') {
+            const hs = stringsFor(piece, ctx.pxPerMm);
+            if (hs) {
+              const m = mat3Mul(mat3Mul(gpu.matrix, mat3Translate(hs.x0, hs.y0)), mat3Scale(hs.cell, hs.cell));
+              drawGlueTex(ctx, hs.tex, hs.w, hs.h, m, type, { seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed });
+            }
+          }
         }
       } finally {
         leave(ctx);
@@ -829,7 +898,7 @@ export function createGluePass(kit: GLKit): GluePass {
       enter();
       try {
         const lift = layer.look.glue?.lift ?? 0.3;
-        const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift);
+        const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift, tapeHand(layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill')));
         const m = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
         drawTape(ctx, spec, m, layer.opacity, TENT_REACH_LAYER);
       } finally {
@@ -888,8 +957,10 @@ export function createGluePass(kit: GLKit): GluePass {
       for (const e of strokes.values()) if (e) gl.deleteTexture(e.tex);
       for (const e of profiles.values()) gl.deleteTexture(e.tex);
       profiles.clear();
+      for (const e of hotStrs.values()) if (e) gl.deleteTexture(e.tex);
       overlays.clear();
       strokes.clear();
+      hotStrs.clear();
       strokeSlots.clear();
       strips.clear();
       assemblies.clear();

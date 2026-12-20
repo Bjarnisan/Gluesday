@@ -37,6 +37,8 @@ export interface SimPiece {
   /** Paper thickness plus the piece's raise, mm: the height of the step at its edge. */
   stepMm: number;
   paperId: string;
+  /** A strip of tape: its height is added to whatever lies under it, and it is slippery (little glitter sticks to it). */
+  tape?: boolean;
 }
 export interface SimScene {
   widthMm: number;

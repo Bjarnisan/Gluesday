@@ -15,7 +15,8 @@
 import { WORK_LIGHTING } from '../../engine/workingView';
 import { getAssetBlob } from '../../assets/assetStore';
 import type { PassContext, RenderLayer } from '../../render/contracts';
-import type { GLKit, Program } from '../../render/glkit';
+import { mat3Mul, type GLKit, type Program } from '../../render/glkit';
+import { affDet, isIdentity } from '../follow';
 import type { GlitterLayer } from '../../model/types';
 import { depositCache, startDecode } from '../deposit/cache';
 import type { Lattice } from '../deposit/format';
@@ -105,7 +106,11 @@ export function createGlitterPass(kit: GLKit, deps: GlitterPassDeps): GlitterPas
       }
       if (!dep.lattices.length) return;
       deps.restore(ctx);
-      const tpmm = deps.targetPxPerCanvasPx(ctx) * ctx.pxPerMm;
+      // glitter that follows its glue (glitter/follow.ts): the lattice is placed through the layer's map, so the view matrix
+      // takes it first; a scale in the map scales the flakes' pixel size with it
+      const fm = layer.follow?.m;
+      const view = fm && !isIdentity(fm) ? mat3Mul(ctx.view, new Float32Array([fm[0], fm[1], 0, fm[2], fm[3], 0, fm[4], fm[5], 1])) : ctx.view;
+      const tpmm = deps.targetPxPerCanvasPx(ctx) * ctx.pxPerMm * (fm && !isIdentity(fm) ? Math.sqrt(Math.abs(affDet(fm))) : 1);
       const flat = ctx.project.lighting === (WORK_LIGHTING as unknown) ? 1 : 0;
       const opacity = Math.max(0, Math.min(1, layer.opacity));
       for (const lat of dep.lattices) {
@@ -117,7 +122,7 @@ export function createGlitterPass(kit: GLKit, deps: GlitterPassDeps): GlitterPas
         const [x0, y0, x1, y1] = e.box;
         const p = deps.program(GLITTER_PROGRAM, GLITTER_SLOTS_VS, GLITTER_SLOTS_FS);
         p.use()
-          .mat3('u_view', ctx.view)
+          .mat3('u_view', view)
           .f('u_box', x0 - 1.5, y0 - 1.5, x1 + 1.5, y1 + 1.5)
           .f('u_pitch', lat.pitchMm)
           .f('u_pxPerMm', ctx.pxPerMm)

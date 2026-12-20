@@ -15,9 +15,9 @@ vi.hoisted(() => {
 });
 
 import { endCoalesce, useStore } from '../store';
-import { mk, type MkOpts, type Spec } from '../../model/__tests__/groupsKit';
+import { mk, mkGlue, type MkOpts, type Spec } from '../../model/__tests__/groupsKit';
 import { turnPicked } from '../groupTurn';
-import { OP_MESSAGES } from '../groupOps';
+import { flipPicked, OP_MESSAGES } from '../groupOps';
 
 const st = () => useStore.getState();
 const layer = (id: string) => st().project.layers.find((l) => l.id === id)!;
@@ -138,6 +138,85 @@ describe('turnPicked', () => {
     expect(turnPicked(RIGHT, [0, 0])).toMatchObject({ ok: true, changed: false, turned: [] });
     expect(st().past).toHaveLength(0);
     expect(st().ui.status).toBe('Ready');
+  });
+
+  describe('glue smears turn with the group (owner answer layers-glue-turn)', () => {
+    type L = ReturnType<typeof layer>;
+    /** Where a layer-local point lands on the card: T(x, y) R(rotation) S(scale) point, like Engine `layerMatrix`. */
+    const world = (l: L, [px, py]: [number, number]): [number, number] => {
+      const t = l.transform;
+      const sx = (t.flipX ? -1 : 1) * t.scale * (t.aspect ?? 1);
+      const sy = t.scale;
+      const x = px * sx;
+      const y = py * sy;
+      return [t.x + x * Math.cos(t.rotation) - y * Math.sin(t.rotation), t.y + x * Math.sin(t.rotation) + y * Math.cos(t.rotation)];
+    };
+    const PT: [number, number] = [30, 25];
+    const turnAbout = ([x, y]: [number, number], [cx, cy]: [number, number], a: number): [number, number] => [
+      cx + (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a),
+      cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a),
+    ];
+    const withGlue = () =>
+      open(['star', ['G', 'a', 'g'], 'moon'], {
+        groups: { G: { name: 'Snowman' } },
+        layers: { a: at(100, 0) },
+        objects: { g: mkGlue('g', { transform: { x: 150, y: 40, rotation: 0, scale: 1, flipX: false } }) },
+      });
+
+    it('every point of the smear turns about the same centre as the pieces; the strokes themselves never change', () => {
+      withGlue();
+      st().select(['a', 'g']);
+      const strokes = layer('g').kind === 'glue' ? (layer('g') as { strokes: unknown }).strokes : null;
+      const before = world(layer('g'), PT);
+      const r = turnPicked(RIGHT, [200, 0]);
+      expect(r).toMatchObject({ ok: true, changed: true, turned: ['a', 'g'] });
+      const after = world(layer('g'), PT);
+      const want = turnAbout(before, [200, 0], RIGHT);
+      expect(after[0]).toBeCloseTo(want[0], 9);
+      expect(after[1]).toBeCloseTo(want[1], 9);
+      expect(layer('g').transform.rotation).toBeCloseTo(RIGHT, 9);
+      expect((layer('g') as { strokes: unknown }).strokes).toBe(strokes); // (same object: nothing was rewritten)
+      expect(st().past).toHaveLength(1);
+    });
+
+    it('left then right comes back, and undo gives the very same project back', () => {
+      withGlue();
+      st().select(['a', 'g']);
+      const start = st().project;
+      const before = world(layer('g'), PT);
+      turnPicked(-RIGHT, [200, 0]);
+      turnPicked(RIGHT, [200, 0]);
+      const after = world(layer('g'), PT);
+      expect(after[0]).toBeCloseTo(before[0], 9);
+      expect(after[1]).toBeCloseTo(before[1], 9);
+      st().undo();
+      st().undo();
+      expect(st().project).toEqual(start);
+    });
+
+    it('a turn of 90 degrees and then a mirror keep the smear at the same place relative to its piece', () => {
+      withGlue();
+      st().select(['a', 'g']);
+      const rel = (p: [number, number]) => {
+        const a = layer('a').transform;
+        const w = world(layer('g'), p);
+        return Math.hypot(w[0] - a.x, w[1] - a.y);
+      };
+      const d0 = rel(PT);
+      turnPicked(Math.PI / 2, [200, 0]);
+      expect(rel(PT)).toBeCloseTo(d0, 9);
+      // the mirror of the same pick keeps the distance too (glue mirrors by negating its stroke points: PT becomes [-30, 25])
+      flipPicked(200);
+      expect(rel([-PT[0], PT[1]])).toBeCloseTo(d0, 9);
+    });
+
+    it('a locked smear stays; a smear alone turns about its own place', () => {
+      open(['a', 'g'], { layers: { a: at(100, 0) }, objects: { g: mkGlue('g', { locked: true, transform: { x: 150, y: 40, rotation: 0, scale: 1, flipX: false } }) } });
+      st().select(['a', 'g']);
+      turnPicked(RIGHT, [200, 0]);
+      expect(layer('g').transform).toMatchObject({ x: 150, y: 40, rotation: 0 });
+      expect(st().ui.status).toBe('1 locked piece stayed');
+    });
   });
 
   it('hidden pieces of the group turn with it', () => {

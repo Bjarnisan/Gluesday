@@ -37,7 +37,10 @@ export interface SceneDeps<B extends BuiltLike> {
   matrix(layer: Layer, built: B | null): Mat3;
 }
 
-const PIECE_KINDS = new Set(['image', 'text', 'shape']);
+/** A strip of tape is about this thick: its own edge is a step the wind barely feels. */
+const TAPE_THICKNESS_MM = 0.06;
+
+const PIECE_KINDS =new Set(['image', 'text', 'shape']);
 
 export function buildSimScene<B extends BuiltLike>(project: Project, deps: SceneDeps<B>): SimScene {
   const dpi = project.canvas.dpi;
@@ -61,6 +64,25 @@ export function buildSimScene<B extends BuiltLike>(project: Project, deps: Scene
           widthMm: s.widthMm * layer.transform.scale,
         }));
       if (strokes.length) glue.push({ order, grab, strokes });
+      return;
+    }
+    if (layer.kind === 'tape') {
+      // a strip of tape lies on top of whatever is under it: a thin, slippery step (the sim adds it to the height below)
+      const m = deps.matrix(layer, null);
+      const hl = (Math.max(1, layer.lengthMm) / 2) * (dpi / 25.4);
+      const hw = (Math.max(1, layer.widthMm) / 2) * (dpi / 25.4);
+      const ring = (
+        [
+          [-hl, -hw],
+          [hl, -hw],
+          [hl, hw],
+          [-hl, hw],
+        ] as const
+      ).map(([x, y]) => {
+        const [cx, cy] = mat3Apply(m, x, y);
+        return [mm(cx), mm(cy)] as Pt;
+      });
+      pieces.push({ order, rings: [ring], stepMm: TAPE_THICKNESS_MM, paperId: 'tape', tape: true });
       return;
     }
     if (!PIECE_KINDS.has(layer.kind)) return;

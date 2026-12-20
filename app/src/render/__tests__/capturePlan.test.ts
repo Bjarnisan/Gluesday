@@ -104,8 +104,8 @@ describe('the view frame reach [W2]', () => {
   it('W2c D3: the scene stages (frost, tape tent, edge-shadow ring) add their LARGEST reach, not their sum, to the capture reach (the export apron is one 3.5 mm constant)', () => {
     expect(TAPE_TENT_REACH_MM).toBe(1.2);
     expect(viewReachMm(0.3, false, 3.5, TAPE_TENT_REACH_MM)).toBeCloseTo(1.5, 12);
-    expect(viewReachMm(0.3, false, 3.5, EDGE_AO_REACH_MM)).toBeCloseTo(3.6, 12);
-    expect(viewReachMm(0.3, true, 3.5, EDGE_AO_REACH_MM)).toBeCloseTo(3.8, 12); // frost 3.5 holds the ring 3.3
+    expect(viewReachMm(0.3, false, 3.5, EDGE_AO_REACH_MM)).toBeCloseTo(2.64, 12); // the ring 2.34 (was 3.3 mm: 3.6)
+    expect(viewReachMm(0.3, true, 3.5, EDGE_AO_REACH_MM)).toBeCloseTo(3.8, 12); // frost 3.5 holds the ring 2.34
     expect(viewReachMm(0.3, true, 3.5, 0)).toBeCloseTo(3.8, 12);
     expect(viewReachMm(0.3, false, 3.5, -1)).toBe(0.3);
     // never beyond the export's scene apron on top of the capture's reach

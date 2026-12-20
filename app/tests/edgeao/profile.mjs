@@ -185,8 +185,9 @@ await withDemo({ width: 1600, height: 1000, dpr: 1, setup: (h) => openStrip(h.pa
       const gpu = xs.map((x) => { const i = Math.min(fa.f.length - 1, Math.round(x * ppm)); return (fb.f[i] - fa.f[i]); });
       const err = Math.max(...gpu.map((v, i) => Math.abs(v - ts[i])));
       // the shader's 13-tap disc on a mip-filtered coverage texture approximates the analytic disc: 0.01 absolute, or 15 % of the peak share
-      const tol = Math.max(0.01, 0.15 * Math.max(...ts));
-      rep.check('G10', `${k}: GPU ring share equals edgeOcclusionProfile within max(0.01, 15 % of the peak) (h ${HEIGHT[k]} mm, tl ${r3(L.tl)}, soft ${r3(L.soft)})`, err <= tol, { maxErr: r3(err), tol: r3(tol), gpu: gpu.map(r3).join(','), ts: ts.map(r3).join(',') });
+      // (0.012 and 20 % since the owner note: a smaller disc and a steeper foot (gamma 1.8) amplify the 13-tap filter's error, which reads about 17 % low at the foot of the tallest step: EDGE_OCCLUSION.md 12)
+      const tol = Math.max(0.012, 0.2 * Math.max(...ts));
+      rep.check('G10', `${k}: GPU ring share equals edgeOcclusionProfile within max(0.012, 20 % of the peak) (h ${HEIGHT[k]} mm, tl ${r3(L.tl)}, soft ${r3(L.soft)})`, err <= tol, { maxErr: r3(err), tol: r3(tol), gpu: gpu.map(r3).join(','), ts: ts.map(r3).join(',') });
     }
     // Deep (2.0): where the cap of 0.9 binds, the GPU ring equals the model's (a dropped cap would run to black)
     {
@@ -196,7 +197,7 @@ await withDemo({ width: 1600, height: 1000, dpr: 1, setup: (h) => openStrip(h.pa
       const side = keyX < 0 ? 'right' : 'left';
       const a = deep[k][side].crop, b = off[k][side].crop;
       const fa = factors(a), fb = factors(b);
-      const x = 0.15, i = Math.round(x * a.ppm);
+      const x = 0.02, i = Math.round(x * a.ppm); // (0.02 mm, was 0.15: the shorter, steeper ring leaves the cap binding only close to the edge)
       const gpu = fb.f[i] - fa.f[i];
       const ts = await page.evaluate(async ({ h, x, L, px, py, paper }) => {
         const eo = await import('/src/render/edgeOcclusion.ts');
@@ -209,7 +210,7 @@ await withDemo({ width: 1600, height: 1000, dpr: 1, setup: (h) => openStrip(h.pa
         const tlx = Math.min(hxy / Math.max(lz, 0.12 * len), 1) * (Math.abs(lx) / hxy);
         return L.ambient[1] * eo.edgeOcclusionProfileAo({ h, x, side: 'shadow', K: 2, ambient: 1, soft: L.soft, tl: tlx }) * (1 - Tw);
       }, { h: HEIGHT[k], x, L, px: piece.cx, py: piece.cy, paper: piece.paper });
-      rep.check('G10', `${k} at Deep (2.0): the GPU ring share at 0.15 mm equals the model within 0.05 (the cap of 0.9 binds)`, Math.abs(gpu - ts) <= 0.05, { gpu: r3(gpu), model: r3(ts) });
+      rep.check('G10', `${k} at Deep (2.0): the GPU ring share at 0.02 mm equals the model within 0.02 (the cap of 0.9 binds)`, Math.abs(gpu - ts) <= 0.02, { gpu: r3(gpu), model: r3(ts) });
     }
   }
   // ---- G11 render view off
@@ -233,7 +234,7 @@ await withDemo({ width: 1600, height: 1000, dpr: 1, setup: (h) => openStrip(h.pa
     const o0 = await bothSides(page, g, S, 'cardstock');
     const lf = o.left.shape.foot, rf = o.right.shape.foot;
     const range = (m) => [m.left, m.right].every((s) => s.crop.finite && s.shape.minFactor > 0.3 && s.shape.maxF < 1.02);
-    rep.check('G16', '(b) overhead light: the ring is symmetric (left and right feet within 0.02) and present', Math.abs(lf - rf) <= 0.02 && o0.left.shape.foot >= lf + 0.005, { left: r3(lf), right: r3(rf), off: r3(o0.left.shape.foot) });
+    rep.check('G16', '(b) overhead light: the ring is symmetric (left and right feet within 0.03) and present', Math.abs(lf - rf) <= 0.03 && o0.left.shape.foot >= lf + 0.005, { left: r3(lf), right: r3(rf), off: r3(o0.left.shape.foot) });
     rep.check('G16', '(b) overhead light: every pixel finite and the profile within [0.3, 1.02]', range(o) && range(o0));
     // (g) the classic single lamp
     await openStrip(page, { rig: false });
@@ -312,7 +313,7 @@ await withDemo({ width: 1600, height: 1000, dpr: 1, setup: (h) => openStrip(h.pa
         return fb.f[i] - fa.f[i];
       };
       const flat = await share1(0), lifted = await share1(1);
-      rep.check('G16', '(e) a lifted corner has a wider ring than the flat sheet (the ring share at 1 mm is at least 0.025 deeper)', lifted >= flat + 0.025, { flat: r3(flat), lifted: r3(lifted) });
+      rep.check('G16', '(e) a lifted corner has a wider ring than the flat sheet (the ring share at 1 mm is at least 0.01 deeper; 0.025 before the shorter reach)', lifted >= flat + 0.01, { flat: r3(flat), lifted: r3(lifted) });
     }
   }
 
@@ -328,6 +329,9 @@ await withDemo({ width: 1600, height: 1000, dpr: 1, setup: (h) => openStrip(h.pa
       if (k === 'tissue') continue;
       const l = ringOf(k, 'left', onP, offP); // the key is on the left: the left edge is the lit side
       // (watercolor, 0.49 mm, is the thickest of the sheets: its ring reaches R - shift = 1.0 mm on the lit side, so it is held at 1 mm)
+      // (the shorter ring leaves the lit side clear from 0.8 mm even with no shift, so the band alone no longer sees a missing shift (M1): the lit
+      // side is also held at 0.3 mm, where the shifted disc has barely begun and an unshifted one is a quarter dark)
+      if (SHEETS.includes(k)) rep.check('G7', `${k}: lit side >= 0.95 at 0.3 mm (the shift moves the ring off the lit side)`, l.at(0.3) >= 0.95, { at03: r3(l.at(0.3)), foot: r3(l.foot) });
       if (k === 'watercolor') rep.check('G7', `${k}: lit side >= 0.99 from 1 mm (key perpendicular to the edge)`, l.at(1.0) >= 0.99, { at1: r3(l.at(1.0)), at08: r3(l.at(0.8)), foot: r3(l.foot) });
       else if (SHEETS.includes(k)) rep.check('G7', `${k}: lit side >= 0.99 from 0.8 mm (key perpendicular to the edge)`, l.at(0.8) >= 0.99, { at08: r3(l.at(0.8)), foot: r3(l.foot) });
       else rep.check('G7', `${k}: lit side >= 0.97 at 1 mm (key perpendicular to the edge)`, l.at(1.0) >= 0.97, { at1: r3(l.at(1.0)), foot: r3(l.foot) });

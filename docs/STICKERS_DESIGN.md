@@ -266,7 +266,7 @@ Never touched by sticker roles:
 | S-Q1 | Face for "Make it a sticker" | **Vinyl**: the white-bordered glossy sticker people picture. |
 | S-Q2 | Border default | **1.5 mm white**; 2.5 % of the smaller side for small stickers; ≥ 0.6 mm. |
 | S-Q3 | Lettering | **Each letter its own sticker** (alphabet stickers). One outline around the whole word is P2. |
-| S-Q4 | Misalignment in Dry fit | **None.** Dry-fit moves are exact. The error is applied at each lay and bounded (±8°, ±4 mm, soft-capped). It replaces the factory jitter. |
+| S-Q4 | Misalignment in Dry fit | **None.** Dry-fit moves are exact. The error is applied at each lay and bounded by the skill level (owner answer sticker-laying-slip, 19 Dec: "so it depends on skill level"): at most 8° and 4 mm at Daycare, shrinking down the ladder (the bound is min(8°, 2.5 SD) and min(4 mm, 2.5 SD) of the lay table below) to exactly 0 at God-like. Soft-capped, deterministic from the sticker id and the skill (`app/src/sticker/laySlip.ts`). It replaces the factory jitter. |
 | S-Q5 | Removable by default at low levels? | **No.** Skill never changes options; **Permanent** everywhere. |
 | S-Q6 | Die vs laser | **Settled:** `'die'` ("Die cut") by default. "Laser cut" is printadjust's real-laser look. |
 | S-Q7 | A full sticker sheet on the desk | **No** in v1: a sheet piece with one gap (kiss-cut liner, pad 3-6 mm). |
@@ -280,7 +280,7 @@ Never touched by sticker roles:
 | S-Q15 | Laser on vinyl | A note only, plus a melted-bead edge. Never a gate. |
 | S-Q16 | Should markdesign's cardstock Z rise for sticker peels? Ripped vinyl gives 100 % fibre tear, but Zhao's data are on filter paper. | **Keep** markdesign's row. The patchy fibre-tear look (`FIBRE_TEAR_LOOK`, cover 0.35-0.7) removes the stencil effect. Revisit with a real photo of ripped vinyl on card. |
 | S-Q17 | Default foil colour | **Gold** `#d9a640` (the real seals); silver via the tint `#cfd3d6`. |
-| S-Q18 | Factory jitter for Add → Sticker… | **Skipped** (`jitter: false`). The lay's bounded delta is the only misalignment. |
+| S-Q18 | Factory jitter for Add → Sticker… | **Skipped** (`jitter: false`). The lay's skill-sized bounded delta (8° and 4 mm at Daycare, 0 at God-like) is the only misalignment. |
 | S-Q19 | Puffy float threshold | **0.8 mm**: steps below it do not tent the pillow (contact row `floatsBelowStepMm`). |
 | S-Q20 | AI prompt for Add → Sticker… | The subject plus ", flat illustration, bold outline". "sticker", "die-cut" and "transparent" are stripped. The white border is added in the app. |
 | S-Q21 | Undersides on curls past 90° at low levels | On: the back colour and adhesive band show where a curl rolls past vertical (Daycare only in practice). |

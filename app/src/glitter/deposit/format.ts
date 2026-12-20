@@ -7,7 +7,8 @@
  *   bit 0       a flake held in glue
  *   bit 1       a flake caught at a seam
  *   bits 2-4    loose flakes in the slot, 0..7 (7 = a deep drift)
- *   bits 5-7    reserved, always 0
+ *   bits 5-7    with bit 1 set: the blow direction that caught the flake (0..7 = N NE E SE S SW W NW), so a later blow from
+ *               another side can shake it loose; otherwise reserved, always 0
  * One flake is drawn per occupied slot; a loose count above 1 draws the slot larger and denser (a drift).
  *
  * File: magic "GLS1", a version byte, the card width and height in 0.01 mm (u32), the number of flakes that have left the card\n * in all the actions so far (u32, saturating), the lattice count, then per lattice:
@@ -32,6 +33,11 @@ export const COUNT_SHIFT = 2;
 export const COUNT_MASK = 0x1c;
 export const MAX_LOOSE = 7;
 export const RESERVED_MASK = 0xe0;
+/** Bits 5-7 of a caught slot: the blow direction (index 0..7) that caught it. */
+export const CATCH_DIR_SHIFT = 5;
+export const CATCH_DIR_MASK = 0xe0;
+/** True when a slot byte is legal: the top three bits are used only by a caught slot. */
+export const slotByteOk = (v: number): boolean => !(v & RESERVED_MASK) || (v & SLOT_CAUGHT) !== 0;
 
 /** Limits (a hostile file can claim anything: nothing past these is ever allocated). */
 export const MAX_LATTICES = 8;
@@ -278,7 +284,7 @@ function rleDecode(p: Uint8Array, total: number): Uint8Array {
   let i = 0;
   while (i < p.length) {
     const v = p[i++];
-    if (v & RESERVED_MASK) throw new DepositError('bad slot value');
+    if (!slotByteOk(v)) throw new DepositError('bad slot value');
     let run = 0;
     let mul = 1;
     let k = 0;
@@ -328,7 +334,7 @@ function decodeV1(r: Reader): Deposit {
     else if (mode === 1) {
       if (len !== w * h) throw new DepositError('raw lattice has the wrong size');
       data = payload.slice();
-      for (let i = 0; i < data.length; i++) if (data[i] & RESERVED_MASK) throw new DepositError('bad slot value');
+      for (let i = 0; i < data.length; i++) if (!slotByteOk(data[i])) throw new DepositError('bad slot value');
     } else throw new DepositError('bad lattice mode');
     lattices.push({ key, ink, pitchMm: pc / 100, w, h, data });
   }
