@@ -415,6 +415,19 @@ describe('after a crash or close: recovery', () => {
     expect(prev('s-b')?.assetIds.sort()).toEqual(['p1', 'p2']);
   });
 
+  it('DOC-024: the restored card goes through normalizeProject (a malformed autosave gets its defaults)', async () => {
+    await crashedSessionWithEarlierCopy();
+    const { canvas: _c, styleId: _s, ...broken } = main('s-a')!.project as unknown as Record<string, unknown>;
+    fake.state.records.set('autosave:s-a', { ...main('s-a')!, project: broken });
+    const b = await newSession('s-b');
+    expect(await b.as.restoreRecoveryNow('recovery')).toBe(true);
+    const p = b.store.useStore.getState().project;
+    expect(p.canvas.widthPx).toBeGreaterThan(0);
+    expect(typeof p.styleId).toBe('string');
+    expect(p.name).toBe('Crashed card');
+    expect(Object.keys(p.assets).sort()).toEqual(['p2', 'p3']);
+  });
+
   it('restoring the earlier copy keeps the later card (not lost) and its pictures', async () => {
     await crashedSessionWithEarlierCopy();
     const b = await newSession('s-b');

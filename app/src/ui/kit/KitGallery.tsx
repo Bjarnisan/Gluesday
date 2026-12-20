@@ -32,6 +32,7 @@ import {
 } from './index';
 import { UI_THEMES } from '../theme/themes';
 import { useStore } from '../../state/store';
+import { SKILL_END_NAMES } from '../../model/skill';
 import './gallery.css';
 
 /** The values each knob is shown at: the left end, the middle and the right end of its track. */
@@ -107,7 +108,7 @@ export function KitGallery() {
               { value: 'laser', label: 'Laser', icon: 'laser' },
             ]}
           />
-          <Slider label="Skill" fx="skill" value={skill} min={0} max={1} onChange={setSkill} ends={['Daycare', 'God-like']} hint="How carefully the piece is cut" />
+          <Slider label="Skill" fx="skill" value={skill} min={0} max={1} onChange={setSkill} ends={SKILL_END_NAMES} hint="How carefully the piece is cut" />
           <Slider label="Margin (mm)" fx="margin" value={2.5} min={0} max={10} onChange={() => {}} />
           <Slider label="Disabled" fx="age" value={0.7} min={0} max={1} disabled onChange={() => {}} />
           <Toggle label="Fill holes" checked={on} onChange={setOn} />

@@ -3,7 +3,7 @@
  * Design: the scissors v2 design notes (not in repo), sections 2.2, 2.3, 5 and 7.
  *
  * A plan ring (cut/plan.ts) is the line the hand intends. Along it the hand
- *  - re-aims only when its heading has drifted theta_turn from the plan: FACETS (a toddler every 10-17 mm on a
+ *  - re-aims only when its heading has drifted theta_turn from the plan: FACETS (a Daycare hand every 10-17 mm on a
  *    40 mm disc, a master paper artist every 1-3 mm and steered in between; even God-like cuts chords where no
  *    blade can steer);
  *  - wanders sideways with a mean-reverting drift (an Ornstein-Uhlenbeck process whose sd and correlation length

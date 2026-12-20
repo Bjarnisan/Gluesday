@@ -6,7 +6,7 @@ export interface ToolContext {
   /** Mask px per mm. */
   pxPerMm: number;
   /**
-   * RESEARCH skill index r = ladderToResearch(look.cut.skill) (0 = toddler .. 1 = expert; the research-calibrated
+   * RESEARCH skill index r = ladderToResearch(look.cut.skill) (0 = Daycare hand .. 1 = expert; the research-calibrated
    * tables take it). The ladder value itself is `ladder`.
    */
   skill: number;

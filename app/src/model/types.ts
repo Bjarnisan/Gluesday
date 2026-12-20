@@ -74,7 +74,7 @@ export type PrintModeId =
 
 export interface CutParams {
   tool: CutToolId;
-  /** 0 = toddler with safety scissors ... 1 = professional. */
+  /** 0 = Daycare hand with safety scissors ... 1 = Master paper artist or better. */
   skill: number;
   /** Average margin (mm) left around the subject when cutting it out. */
   marginMm: number;

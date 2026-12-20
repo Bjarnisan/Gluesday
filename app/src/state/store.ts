@@ -173,15 +173,31 @@ function keepExisting(sel: ID[], p: Project): ID[] {
 
 const initialTheme = (typeof localStorage !== 'undefined' && localStorage.getItem('ui-theme')) || 'kraft';
 
-/**
- * The Render view at start: `?render=0` starts with it off, `?render=1` (or no parameter) on (tests, screenshots).
- * Read once when the store is created; never read from or written to storage.
- */
-export function initialRenderOn(search: string | null = typeof location !== 'undefined' ? location.search : null): boolean {
-  if (!search) return true;
-  return new URLSearchParams(search).get('render') !== '0';
+/** localStorage key of the Render view switch ('1' on, '0' off). Absent = the default (on). */
+export const RENDER_VIEW_KEY = 'gluesday.renderView';
+
+function readStoredRenderOn(): boolean | null {
+  try {
+    const v = typeof localStorage !== 'undefined' ? localStorage.getItem(RENDER_VIEW_KEY) : null;
+    return v === '0' ? false : v === '1' ? true : null;
+  } catch {
+    return null;
+  }
 }
 
+/**
+ * The Render view at start: `?render=0` starts with it off, `?render=1` on (tests, screenshots); without the parameter the
+ * remembered choice (localStorage `gluesday.renderView`), and on a fresh browser on. Read once when the store is created.
+ */
+export function initialRenderOn(
+  search: string | null = typeof location !== 'undefined' ? location.search : null,
+  stored: boolean | null = readStoredRenderOn(),
+): boolean {
+  const q = search ? new URLSearchParams(search).get('render') : null;
+  if (q === '0') return false;
+  if (q === '1') return true;
+  return stored ?? true;
+}
 export const useStore = create<AppState>((set, get) => ({
   project: createProject(),
   savedName: null,
@@ -286,6 +302,13 @@ export const useStore = create<AppState>((set, get) => ({
     if (patch.theme) {
       try {
         localStorage.setItem('ui-theme', patch.theme);
+      } catch {
+        /* ignore */
+      }
+    }
+    if (patch.renderOn !== undefined) {
+      try {
+        localStorage.setItem(RENDER_VIEW_KEY, patch.renderOn ? '1' : '0');
       } catch {
         /* ignore */
       }

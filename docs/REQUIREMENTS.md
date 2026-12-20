@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 18 Dec 2026. Totals: 1210 requirements, 220 user and 990 deduced.
+Snapshot: 20 Dec 2026 (after the feature audit). Totals: 1228 requirements, 237 user and 991 deduced.
 
 ### Status words
 
@@ -44,19 +44,19 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 42 | 51 | 0 | 47 | 25 | 0 | 0 | 6 | 171 | 36 | 135 |
-| SKL | 7 | 6 | 0 | 39 | 9 | 0 | 1 | 8 | 70 | 14 | 56 |
-| PAP | 20 | 13 | 0 | 5 | 17 | 0 | 0 | 1 | 56 | 8 | 48 |
-| GLU | 16 | 28 | 0 | 79 | 5 | 0 | 0 | 0 | 128 | 28 | 100 |
+| CUT | 37 | 66 | 0 | 37 | 25 | 0 | 0 | 6 | 171 | 36 | 135 |
+| SKL | 6 | 10 | 0 | 41 | 4 | 0 | 1 | 8 | 70 | 14 | 56 |
+| PAP | 15 | 22 | 0 | 4 | 15 | 0 | 0 | 1 | 57 | 8 | 49 |
+| GLU | 23 | 39 | 0 | 73 | 5 | 0 | 0 | 0 | 140 | 40 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 79 | 50 | 0 | 17 | 20 | 0 | 1 | 3 | 170 | 39 | 131 |
-| TXT | 11 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
-| AI | 14 | 1 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 51 | 42 | 0 | 149 | 2 | 0 | 0 | 1 | 245 | 31 | 214 |
-| UI | 25 | 12 | 3 | 53 | 0 | 0 | 8 | 7 | 108 | 25 | 83 |
-| REF | 35 | 1 | 0 | 4 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
-| NFR | 54 | 16 | 0 | 41 | 3 | 1 | 30 | 4 | 149 | 17 | 132 |
-| **Total** | **354** | **223** | **3** | **466** | **82** | **2** | **49** | **31** | **1210** | **220** | **990** |
+| RND | 78 | 63 | 0 | 8 | 20 | 0 | 1 | 3 | 173 | 42 | 131 |
+| TXT | 10 | 4 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
+| AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
+| DOC | 48 | 47 | 0 | 147 | 2 | 0 | 0 | 1 | 245 | 31 | 214 |
+| UI | 24 | 18 | 3 | 50 | 0 | 0 | 8 | 7 | 110 | 27 | 83 |
+| REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
+| NFR | 55 | 17 | 0 | 39 | 3 | 1 | 30 | 4 | 149 | 17 | 132 |
+| **Total** | **344** | **290** | **3** | **434** | **75** | **2** | **49** | **31** | **1228** | **237** | **991** |
 
 ### Gaps (Not started)
 
@@ -359,7 +359,7 @@ Each entry gives the ID and title, the status (with owner), whether the user ask
 
 ## Cutting (CUT)
 
-Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 171 requirements (42 met, 51 partly met, 47 designed, 25 planned, 6 superseded).
+Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 171 requirements (37 met, 66 partly met, 37 designed, 25 planned, 6 superseded).
 
 **CUT-001 · Scissors cut tool** — *Met* · user
 
@@ -433,7 +433,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: U001, 17 Dec.
 - Check: A skill control changes how clumsy or neat the cut edge is.
 - Evidence: `app/src/ui/panels/LookSections.tsx:123-135` per-piece Skill slider (ladder names, stops); `app/src/ui/ai/CuttingMat.tsx:982` skill on the cutting mat; commit 8ec6e3d.
-- Note: Later shaped by the skill mixer (U014) and the named ladder (U034, U050). Works as a control, but the value is labelled on the five-level ladder while `app/src/cut/index.ts:51` reads it raw as a research index, so a piece labelled Master paper artist (0.75) cuts like an ordinary adult (see SKL-40, SKL-41).
+- Note: Later shaped by the skill mixer (U014) and the named ladder (U034, U050). Audit 20 Dec: the old raw-read mismatch is fixed: `app/src/cut/index.ts:84` converts the ladder value once through skillScales (see CUT-045; `model/__tests__/cutSkillReads.test.ts`).
 
 **CUT-012 · Imperfect cut edges** — *Met* · user
 
@@ -508,12 +508,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: contact design §5.3 one physical-units rule, gate G25 (design notes, not in repo); build order cut-scale-grain W2 (design notes, not in repo). Missing: cutPxPerMm / cutScale are not in the code (grep: no cutScale in `app/src`).
 - Note: Shapes and lettering previously grew their edge features with the piece. Possible GAP.
 
-**CUT-021 · Gross and fine edge bands** — *Designed* (owner: build order) · deduced
+**CUT-021 · Gross and fine edge bands** — *Partly met* (owner: build order) · deduced
 
 - Edge deviation is split into a gross band set by the hand and tool (wobble, drift, overshoot, missed line) and a fine band set by the paper (fringe, teeth, process-zone jumps, burr, char); the crossover is about one tool stroke, 10-30 mm.
 - Source: Deduced from `PAPER_MECHANICS.md` §1.1, §1.5; insights_contact C3, C4 (research notes, not in repo); build order D15: C3, C4 to cut-scale-grain W2 (design notes, not in repo): Needed so U026-U028 (resize rules) can treat hand mistakes and paper texture differently; literature: steering law for the hand, fibre/process-zone sizes for the paper.
 - Check: Edge spectrum of a resized piece: band below 3 mm unchanged; band above 10-30 mm follows the size law.
-- Evidence: contact design §5.3 gross vs fine bands (alpha 0.6, beta 0.4, crossover 15 mm) (design notes, not in repo); build order D15 C3, C4 -> cut-scale-grain W2 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §5.3 gross vs fine bands (alpha 0.6, beta 0.4, crossover 15 mm) (design notes, not in repo); build order D15 C3, C4 -> cut-scale-grain W2 (design notes, not in repo). Audit 20 Dec: `app/src/cut/scale.ts:73-85` CUT_SCALE carries alpha 0.6, beta 0.4 and crossoverMm 15; the gross pool is built from rings of at least pi x 15 mm perimeter (scissors.ts:48, toolRegion.ts:283). Missing: no edge-spectrum test of the two bands under a resize; fine features are not all fixed in mm (CUT-019).
 - Note: Crossover value is [E].
 
 **CUT-022 · No visible repetition in edges or noise** — *Planned* (owner: build order) · deduced
@@ -575,12 +575,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Font harness with pinking: teeth fit the letter strokes.
 - Evidence: `app/src/cut/decorative.ts:56` bladeScale(featureMm); test 'pinking / deckle teeth on a 4 mm letter stroke stay small next to the stroke' (`cutfixes.test.ts`); test 'blade scale follows the stroke width with a floor' (`cutfixes.test.ts`).
 
-**CUT-030 · Scissor slits render without aliasing** — *Met* · deduced
+**CUT-030 · Scissor slits render without aliasing** — *Partly met* · deduced
 
 - Scissor overcut slits at inside corners render cleanly, without dashed white lines from sub-pixel aliasing.
 - Source: Deduced from work log 5 §5 (flaw found); work log 5 §7 (leftovers): Visible artefact found by the developer.
 - Check: Crop of a scissor-cut star at scale 1: slits are continuous.
-- Evidence: `app/src/render/shaders/piece.ts:526-527` slit hairline; commit bbc5286.
+- Evidence: `app/src/render/shaders/piece.ts:526-527` slit hairline; commit bbc5286. Audit 20 Dec: shader-only, no test or recorded browser crop; built, not seen.
 - Note: Assigned to capture phase A leftovers. A residual short-slit dot is planned (build order D14 A-11, glue-build W4 stampSlit).
 
 **CUT-031 · Negative margin around the subject** — *Met* · user
@@ -871,14 +871,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Scissors accidental slits occur at a rate within ±30 % of the design table (about 4 per metre of contour at Daycare).
 - Source: Deduced from `PAPER_MECHANICS.md` §4.3 item 1, §12 change 5; insights_contact C8 (research notes, not in repo); `references/01-scissors-cuts/NOTES.md` §2: Measured rate was 19.4 per metre at skill 0, about 5× the design table.
 - Check: Count slits over 1 m of contour, ≥10 seeds per level.
-- Evidence: `app/src/cut/scissors.ts:53` slit table 4 / 2.5 / 0.8 / 0 / 0 per metre x roughness; insights_contact C8: measured 19.4 per metre at skill 0 (research notes, not in repo). Missing: Measured rate is about 5x the table; fix to within ±30 % (build order D15 C8, cut-scale-grain W2).
+- Evidence: Audit 20 Dec: the old `scissors.ts:53` slit table is gone (scissors.ts is now a wrapper); accidental slits now come from the gross pool (`scissors.ts:52-72`, grossCount 5 / 2.75 / 0.5 / 0.2 / 0.02 per 100 mm, 0 at God-like, `scale.ts:91-95`) and the snip executor (snips.test.ts:253 caps slit length on strokes). Missing: no per-metre slit-rate gate within ±30 % (G14 scissors gross counts are 31 vs 67-103 at Daycare, so the rate is about a third of target), and slits are not counted separately from other gross events.
 
 **CUT-070 · Overcuts only at concave corners** — *Partly met* (owner: build order) · deduced
 
 - Scissor overcuts (slits) are 0.3-2 mm long, appear only at concave corners and are seeded by arc length.
 - Source: Deduced from contact design §6.5 Cutting row; contact design §11.3 G18; contact design brief cut-scale-grain; `PAPER_MECHANICS.md` §5.3 item 3; insights_contact C8 (research notes, not in repo): Serves U001/U041 (realistic scissor cuts).
 - Check: Gate G18 against 01 preschool cutting photo.
-- Evidence: `app/src/cut/scissors.ts:62-66` concave-corner overcuts. Missing: Lengths up to 6 mm at low skill (target 0.3-2 mm) and RNG-order seeding instead of arc-length seeding (contact design §6.5, gate G18; cut-scale-grain W2).
+- Evidence: Audit 20 Dec: overcuts come from overcutSpec (`scale.ts:53-57`: probability 0.6 to 0.05, mean 1.6 to 0.35 mm, max 2 mm) applied at concave corners by snips.ts:216; G10 overcut mean 0.366 mm at Master and 0 at God-like (gates.test.ts). The old 6 mm length gap is closed. Missing: no unit test of the 0.3-2 mm range or concave-only placement outside the opt-in gates, and seeding is not arc-length (gate G18 not built).
 
 **CUT-071 · Skill sets the cut detail level** — *Met* · user
 
@@ -886,29 +886,29 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: U028, 18 Dec.
 - Check: Below a skill-dependent minimum feature size, details are bridged over; higher skill keeps smaller details.
 - Evidence: `app/src/cut/region.ts:48-126` per-tool, per-skill closing and hole radii; test 'follows the concave notches of a tree at high skill, bridges them at low skill' (`local.test.ts`); test 'a skilled knife keeps a 0.5 mm counter, a beginner fills it' (`local.test.ts`); test 'keeps the notches of an 8 mm E for every tool at skill >= 0.5' (`local.test.ts`).
-- Note: Implicit through region closing; the explicit mm table (CUT-072) and restore-on-enlarge (CUT-073) are not built.
+- Note: The explicit mm table (CUT-072) is built for scissors, knife and laser; restore-on-enlarge (CUT-073) follows from re-cutting at a new scale bucket.
 
-**CUT-072 · Detail limits per tool and level** — *Designed* (owner: build order) · deduced
+**CUT-072 · Detail limits per tool and level** — *Partly met* (owner: build order) · deduced
 
 - Each cut tool has a skill-dependent detail limit in mm (tightest radius / narrowest spike / narrowest gap / smallest hole): scissors 12-15 / 10-12 / 8-10 / no holes at Daycare, 5-6 / 3-4 / 3 / ≥12 mm at ladder 0.375, 1.5-3 / 0.8-1 / 1-1.5 / ≥3-5 mm at Master paper artist; knife 3-4 / 4-5 / 1 / ≥4, then 1-1.5 / 1.5-2 / 0.6 / ≥1.5, then 0.3-0.5 / 0.5 / 0.3 / ≥0.6-1 mm; tear 25-30 / 15-20, then 10-15 / 8-10, then 5-8 / 4-6 mm (no holes); every tool reads one table.
 - Source: Deduced from U028 (18 Dec); U041 (18 Dec); `PAPER_MECHANICS.md` §1.3, §1.5 item 3; insights_contact C5 (research notes, not in repo); build order D15: C5 to cut-scale-grain W2 (design notes, not in repo); contact design §5.3 detail level; contact design §11.3 G27; work log 7 §5 (hand-precision): U028 asks for 'a detail level for how detailed things can be cut out depending on skill level'; U041 asks scissors to cut holes with enough skill. Values anchored on hand-precision studies (Higashi 2020, Ratcliffe 2011, Faber 2025, Indreica 2023).
 - Check: Harness: a test star with spikes, gaps and holes of graded sizes cut at each ladder level; features above the limit are kept, features below are bridged or skipped.
-- Evidence: contact design §5.3 minFeatureMm detail table, gate G27 (design notes, not in repo); build order D15 C5 -> cut-scale-grain W2 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §5.3 minFeatureMm detail table, gate G27 (design notes, not in repo); build order D15 C5 -> cut-scale-grain W2 (design notes, not in repo). Audit 20 Dec: the table is built: `app/src/cut/scale.ts:129-148` minFeatureMm (scissors, knife, torn/burned, pinking/deckle, laser; 0.3 mm hand floor) is read by plan.ts:90, snips.ts:192, holePlan.ts:355 and toolRegion.ts:141,167; test 'scissors minimum features (research midpoints)' (`scale.test.ts:90`). Missing: torn and burned never read their rows, no graded-star harness per level (gate G27), and only the scissors rows are pinned by a test.
 - Note: All values [E]. Research index 0.5 (age 7-8) now sits at ladder 0.375. God-like goes beyond via beyondPhysicsScale (×0.75 on physical limits). Do not derive scissors radius from facet length (circular). Real-human limits never go below the 0.3 mm hand floor (laser excepted); at God-like the limits are multiplied by beyondPhysicsScale 0.75 (see the God-like requirement). God-like beats these physical limits slightly (beyondPhysicsScale). The realistic-cutting shared precision curve also covers min detail and hole size; both must read one table. Replaces: `PAPER_MECHANICS.md` §1.3 column mapping to the 10-level ladder (index 0.5 = Elementary school 0.36, 1 = Master paper artist 0.90).
 
-**CUT-073 · Too-small features bridged, restored on enlarge** — *Designed* (owner: build order) · deduced
+**CUT-073 · Too-small features bridged, restored on enlarge** — *Partly met* (owner: build order) · deduced
 
 - Features smaller than the tool's detail limit are bridged or skipped when a piece is shrunk, and reappear when it is enlarged again.
 - Source: Deduced from U028 (18 Dec); `PAPER_MECHANICS.md` §1.2 (tool minimum features); insights_contact C5 (research notes, not in repo): Follows from a fixed detail limit in mm combined with resizing.
 - Check: Shrink a piece with a 4 mm gap below the scissors limit at its level: gap bridged; enlarge back: gap restored.
-- Evidence: contact design §5.3 detail level and seeded ranks (design notes, not in repo); build order cut-scale-grain W2 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §5.3 detail level and seeded ranks (design notes, not in repo); build order cut-scale-grain W2 (design notes, not in repo). Audit 20 Dec: the detail limits are physical mm (CUT-072) and a piece re-cuts at a new 1/8-octave scale bucket (`build/builder.ts:37-41`), so a shrunk piece bridges and an enlarged one regains the detail by construction; plan.test.ts:124 pins the small-work params. Missing: no shrink-then-enlarge test and no ±13 % hysteresis (CUT-081).
 
 **CUT-074 · Detail rule applies to letters and shapes** — *Designed* (owner: build order) · deduced
 
 - The detail-level rule applies to letters and small shapes as well as photo cut-outs.
 - Source: Deduced from U028 (18 Dec); contact design open questions O22; build order: build_plan D13 (contact O22): Serves U028 with one consistent physical model.
 - Check: A small cut-out letter at low skill loses notches; enlarging restores them.
-- Evidence: contact design open question O22 (design notes, not in repo); build order D13: O22 physical (design notes, not in repo). Missing: Not built.
+- Evidence: contact design open question O22 (design notes, not in repo); build order D13: O22 physical (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: An optional legibility guard (never bridge a letter's counter) can be added if wanted. Legibility guard deferred.
 
 **CUT-075 · Skilled scissors cut interior holes** — *Met* (owner: none) · user
@@ -956,7 +956,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Resizing a piece within ±13 % of the scale its edges were cut at only magnifies the existing cut; crossing the threshold re-cuts it exactly once, never during a drag, and the new scale becomes the reference.
 - Source: Deduced from U026 (18 Dec); U027 (18 Dec); contact design §5.3 re-cut threshold (D23); contact design open questions O28; contact design §11.3 G28; work log 7 §3 (build-order decisions resize rule); work log 7 §5 (contact design O28); contact design O28 (design notes, not in repo); `PAPER_MECHANICS.md` §1.5 item 1 (±12-15 %); build order D5 (design notes, not in repo): Serves U027 ('only for changes above a threshold').
 - Check: Gate G28: 0 rebuilds within ±13 %, exactly 1 per crossing; a 60-step scale drag gives one re-cut per crossing (`scale.test.ts`).
-- Evidence: contact design §5.3 re-cut threshold (D23), O28, gate G28 (design notes, not in repo); build order D5 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §5.3 re-cut threshold (D23), O28, gate G28 (design notes, not in repo); build order D5 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: The 1/8-octave bucketScale stays a rasterisation-resolution matter only. Layer.cutScale stored with the layer. For glued pieces in Dry fit / Stuck down / For keeps: a resize inside the threshold is free (no replace, no peel marks); beyond it, it counts as a replacement (build order D5, build-order decisions 5 and 9).
 
 **CUT-082 · Resizing inside the band is free** — *Planned* (owner: build order) · deduced
@@ -972,72 +972,72 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Crossing the ±13 % band re-cuts the edges once; in Stuck down and For keeps that re-cut counts as a replace and leaves peel marks.
 - Source: Deduced from U016 (18 Dec); U026 (18 Dec); U027 (18 Dec); build order: build_plan D5: A new cut means a new print and cut, so in glued modes the old piece was peeled off.
 - Check: One-shot 1.5× scale in Stuck down: one history entry, one re-cut, one replace event.
-- Evidence: build order D5 (design notes, not in repo). Missing: Not built.
+- Evidence: build order D5 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **CUT-084 · Scale-drag re-cut at release** — *Planned* (owner: build order) · deduced
 
 - A scale drag that ends outside the ±13 % band re-cuts once at release, inside the same undo entry as the drag (no extra undo step); a drag that leaves the band and comes back before release re-cuts nothing.
 - Source: Deduced from U027 (18 Dec); build order: build_plan D5 path 2; build order: review_changes C4: Avoids re-cutting on every drag step and keeps undo clean.
 - Check: 60-step drag crossing +13 % (steps < 1.2 s apart): 1 history entry, 1 builder job after release, 1 replace; drag inside band: none.
-- Evidence: build order D5 path 2, gesture-end hook (design notes, not in repo); build order review C4 (design notes, not in repo). Missing: Not built.
+- Evidence: build order D5 path 2, gesture-end hook (design notes, not in repo); build order review C4 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **CUT-085 · Missing cut scale set on first resize** — *Planned* (owner: build order) · deduced
 
 - A piece with no recorded cut scale gets it set from its pre-edit scale on the first scaling edit, which never causes a re-cut.
 - Source: Deduced from build order: build_plan D5: Older/new pieces need a reference scale for the threshold without a spurious re-cut.
 - Check: Materialising an absent cutScale at the same value is classified free (M1 test).
-- Evidence: build order D5 (design notes, not in repo). Missing: Not built.
+- Evidence: build order D5 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **CUT-086 · Cut scale stored on the layer** — *Designed* (owner: build order) · deduced
 
 - The scale a piece's edges were cut at is stored on the layer, so undo, redo, saved history, reopening and export reproduce exactly the same edges.
 - Source: Deduced from contact design §5.3; contact design §9 D-4: Serves U027 and U015 (history must reproduce the card).
 - Check: Determinism check D-4: same layer and cutScale give identical rings after undo/redo/reopen.
-- Evidence: contact design §5.3, §9 D-4 (design notes, not in repo); grep: no cutScale field in `app/src`. Missing: Not built.
+- Evidence: contact design §5.3, §9 D-4 (design notes, not in repo); grep: no cutScale field in `app/src`. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
-**CUT-087 · Lowest-skill shape stays consistent on rescale** — *Designed* (owner: build order) · user
+**CUT-087 · Lowest-skill shape stays consistent on rescale** — *Partly met* (owner: build order) · user
 
 - At the lowest skill, rescaling keeps the piece's overall shape consistent, with no massive changes.
 - Source: U027, 18 Dec.
 - Check: At the lowest skill, a re-cut after doubling keeps most of the outline (designed gate: at least 70% identity per doubling).
-- Evidence: contact design §5.3 arcSeed, seeded ranks, gross band size^alpha (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §5.3 arcSeed, seeded ranks, gross band size^alpha (design notes, not in repo). Audit 20 Dec: gross mistakes are rank-nested across a re-cut (`scale.ts:108-113`; test `scale.test.ts:73`, at least 70 % kept) and plan.ts:1054 seeds bows by arcSeed. Missing: no whole-outline identity gate at Daycare after a doubling; snip-level events are still RNG-ordered.
 - Note: Today a re-cut at a new scale bucket re-runs the RNG-order generators, so low-skill shapes can change a lot.
 
-**CUT-088 · Most edge features survive a doubling** — *Designed* (owner: build order) · deduced
+**CUT-088 · Most edge features survive a doubling** — *Partly met* (owner: build order) · deduced
 
 - At least 70 % of edge features keep their identity (position along the outline) per doubling or halving of piece size, so even a Daycare-level piece keeps its overall shape when resized.
 - Source: Deduced from U027 (18 Dec); `PAPER_MECHANICS.md` §1.5 gates; insights_contact C4 (research notes, not in repo): U027 asks for consistency so the overall shape does not change massively when a lowest-skill cut-out is resized.
 - Check: Feature-matching test across a doubling: ≥70 % matched features at every skill level.
-- Evidence: contact design §5.3 seeded ranks (design notes, not in repo); insights_contact C4 gate >= 70 % feature identity per doubling (research notes, not in repo). Missing: Not built or gated.
+- Evidence: contact design §5.3 seeded ranks (design notes, not in repo); insights_contact C4 gate >= 70 % feature identity per doubling (research notes, not in repo). Audit 20 Dec: only the gross-mistake part is gated: `scale.test.ts:73` asserts a halved piece keeps at least 70 % of its mistakes, in the same places. Missing: the feature-matching test across a doubling for fine and snip-level features at every skill.
 
-**CUT-089 · Big mistakes scale less than the piece** — *Designed* (owner: build order) · user
+**CUT-089 · Big mistakes scale less than the piece** — *Partly met* (owner: build order) · user
 
 - Big clumsy mistakes grow or shrink somewhat with scaling, but less than the piece.
 - Source: U028, 18 Dec.
 - Check: A gross mistake's size follows the piece size to a power below 1 (designed: size^0.6, within 15%).
-- Evidence: contact design §5.3 gross band (alpha 0.6) (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §5.3 gross band (alpha 0.6) (design notes, not in repo). Audit 20 Dec: built as CUT-090 (grossAmplitudeScale, `scale.ts:86`). Missing: no test pins the exponent.
 
-**CUT-090 · Gross amplitude scales as size^0.6** — *Designed* (owner: build order) · deduced
+**CUT-090 · Gross amplitude scales as size^0.6** — *Partly met* (owner: build order) · deduced
 
 - When a piece is resized, the gross-deviation amplitude scales as (size / 100 mm)^0.6, i.e. ×1.52 per doubling, within ±15 %.
 - Source: Deduced from U028 (18 Dec); `PAPER_MECHANICS.md` §1.1, §1.5 item 1, §12 change 2; insights_contact C4 (research notes, not in repo); hand-precision verify report (research notes, not in repo); build order: build_plan D15 C4; build order: integration context req 4; work log 7 §5 (hand-precision research, contact design): U028: 'the big clumsy mistakes should shrink a bit or grow with scaling'. Steering-law research supports growth slower than the piece (alpha 0.6).
 - Check: Harness: same seed and skill cut at 50, 100 and 200 mm; gross amplitude ratio per doubling 1.52 ±15 %.
-- Evidence: contact design §5.3 gross band (alpha 0.6) (design notes, not in repo); build order D15 C4 -> cut-scale-grain `cut/scale.ts` W2 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §5.3 gross band (alpha 0.6) (design notes, not in repo); build order D15 C4 -> cut-scale-grain `cut/scale.ts` W2 (design notes, not in repo). Audit 20 Dec: built: `app/src/cut/scale.ts:73-86` CUT_SCALE alpha 0.6, refSize 100 mm and grossAmplitudeScale, used by scissors.ts:67, knife.ts:143-145, torn.ts:82, decorative.ts:93 (clamped 0.25-1 for the hand tools) and by the G14 gate (gates.test.ts:209). Missing: no test asserts the 1.52 per doubling ratio within 15 %, folded and burned do not read it, and the clamps flatten it at small and large sizes.
 - Note: alpha = 0.6 is [E] (plausible 0.35-0.8); PAPER_MECHANICS §13 Q7 proposes a real test.
 
-**CUT-091 · Rescaling adds or removes mistakes** — *Designed* (owner: build order) · user
+**CUT-091 · Rescaling adds or removes mistakes** — *Partly met* (owner: build order) · user
 
 - Scaling up or down can add or remove some mistakes.
 - Source: U028, 18 Dec.
 - Check: Enlarging adds a few mistakes and shrinking drops some, roughly in proportion to edge length.
-- Evidence: contact design §5.3 event count (beta 0.4) with seeded ranks (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §5.3 event count (beta 0.4) with seeded ranks (design notes, not in repo). Audit 20 Dec: built as CUT-092 (grossCount beta 0.4 plus nested seeded ranks, `scale.test.ts:73`); a re-cut at a new scale bucket adds or drops mistakes. Missing: only exercised through the opt-in gates and the nesting test, no end-to-end enlarge/shrink check on a cut piece.
 
-**CUT-092 · Gross mistake count scales as size^0.4** — *Designed* (owner: build order) · deduced
+**CUT-092 · Gross mistake count scales as size^0.4** — *Partly met* (owner: build order) · deduced
 
 - The number of visible gross events per piece (slits, overcuts, bites, restarts) scales as size^0.4 (×1.32 per doubling); each event keeps a seeded rank, so enlarging adds new events and shrinking removes the lowest-ranked ones while the others stay where they were.
 - Source: Deduced from U028 (18 Dec); `PAPER_MECHANICS.md` §1.5 item 2; insights_contact C4 (research notes, not in repo); contact design §5.3 gross vs fine bands; contact design §11.3 G26; work log 7 §3 (contact REFINEMENT 2); work log 7 §5 (hand-precision): U028: 'scaling up or down can add or remove some as well'. Keeping ranks keeps the overall shape stable (U027).
 - Check: Harness: count events at 50/100/200 mm over 10 seeds (×1.32 ±15 % per doubling); events present at the smaller size are still present, in place, at the larger size.
-- Evidence: contact design §5.3 gross vs fine bands, gate G26 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §5.3 gross vs fine bands, gate G26 (design notes, not in repo). Audit 20 Dec: built: `app/src/cut/scale.ts:91-113` grossCount (perimeter^0.4) with seeded ranks grossCandidates / keepCandidate, used by scissors.ts:68 and toolRegion.ts:304; test 'gross candidates: a smaller re-cut keeps >= 70 % of its mistakes (same places, fewer)' (`scale.test.ts:73`, nested sets). Missing: no test of the 1.32 per doubling count over 10 seeds, and the pool is ranked per piece, not per arc-length cell.
 - Note: Crossover between gross and fine bands about one tool stroke (15 mm). Exponents from the hand-precision research (α 0.6, β 0.4). Replaces: The developer's first reading that gross mistakes scale fully WITH the piece (contact design context REFINEMENT, replaced by REFINEMENT 2).
 
 **CUT-093 · Fine band keeps its size in mm** — *Partly met* (owner: build order) · deduced
@@ -1047,12 +1047,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Spectrum of the 0.05-3 mm band at 50 mm vs 200 mm piece size within ±10 %.
 - Evidence: `app/src/build/builder.ts:531` image pieces cut at canvas px per mm (fine band stays in mm). Missing: Shapes and lettering scale edge features with buildScale (`app/src/build/shapes.ts:621`, `app/src/fonts/lettering.ts:30`); no spectrum gate (cut-scale-grain W2).
 
-**CUT-094 · Fine features seeded per arc length** — *Designed* (owner: build order) · deduced
+**CUT-094 · Fine features seeded per arc length** — *Partly met* (owner: build order) · deduced
 
 - Fine edge features (fibre fringe, chatter, notches, tear roughness, char, pinking teeth) are seeded per arc-length cell in mm, so a re-cut keeps them in place and a scale drag shows no boiling.
 - Source: Deduced from contact design §5.3 fine features; contact design brief cut-scale-grain: Serves U026/U027 (stable edges when resizing).
 - Check: A 5 % resize changes at most a small fraction of fine features; visual check: no boiling during a scale drag.
-- Evidence: contact design §5.3 fine features seeded per arc-length cell (arcSeed) (design notes, not in repo). Missing: Not built; today fine features are RNG-order seeded.
+- Evidence: contact design §5.3 fine features seeded per arc-length cell (arcSeed) (design notes, not in repo). Audit 20 Dec: `scale.ts:115` arcSeed exists but only the scissors chord bows use it (plan.ts:1054). Missing: the other fine features (chatter, tear roughness, char, pinking teeth) are still RNG-order seeded, and no 5 % resize test.
 
 **CUT-095 · Enlarging past build cap only magnifies** — *Met* · deduced
 
@@ -1077,12 +1077,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/build/builder.ts:59-63` buildKey excludes the transform (rotation, flipX); test 'ignores placement but not scale buckets' (`builder.test.ts`); `app/src/render/Renderer.ts:1615-1618` render grain turns with the layer.
 - Note: Also recorded as: "Cuts are computed in piece space so rotating a piece never changes them; only the sheet's grain direction may orient anything." Wall-side lighting rules from contact design §5.4 are part of the edges role (W4).
 
-**CUT-098 · Edge noise anchored in piece millimetres** — *Met* · deduced
+**CUT-098 · Edge noise anchored in piece millimetres** — *Partly met* · deduced
 
 - All edge noise and fibre placement are anchored in piece-local paper mm and hashed by the piece seed, so rotating or mirroring a piece rotates its edge and grain with it and never re-rolls them.
 - Source: Deduced from U029 (18 Dec); insights_contact C6 (research notes, not in repo); contact design ADDED REQUIREMENT 4 (design notes, not in repo); build order D15 gate V20 (design notes, not in repo): U029: rotating a cut-out must not change its edges; this is the implementation rule that guarantees it.
 - Check: Rotation sweep (V20): edges identical after any rotation; transform not in the build key.
-- Evidence: `app/src/render/shaders/piece.ts:181` noise in piece-local mm (v_tex \* mmPerTex + u_seedOff); `app/src/render/Renderer.ts:1609` u_seedOff hashed from piece seed and key; `app/src/build/builder.ts:59-63` no rebuild on rotation or mirror.
+- Evidence: `app/src/render/shaders/piece.ts:181` noise in piece-local mm (v_tex \* mmPerTex + u_seedOff); `app/src/render/Renderer.ts:1609` u_seedOff hashed from piece seed and key; `app/src/build/builder.ts:59-63` no rebuild on rotation or mirror. Audit 20 Dec: the shader noise anchoring has no test or recorded rotation check (only the cut side is pinned: plan.test.ts:363 rotation); the V20 rotation sweep is not run.
 - Note: The render grain is hashed from the layer id (`Renderer.ts:1615-1618`) while the cut grain comes from the paper seed (`cut/index.ts:80-81`); one grain per piece is build order D15 C6 (cut-scale-grain W2).
 
 **CUT-099 · Mirroring mirrors the existing cut** — *Partly met* (owner: build order) · deduced
@@ -1099,19 +1099,19 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Gate G23 on V20.
 - Evidence: contact design §5.4 shimmer, gate G23 (design notes, not in repo); build order edges S3 W4, gate V20 (design notes, not in repo). Missing: Not built or measured.
 
-**CUT-101 · Copies are not exact** — *Met* · user
+**CUT-101 · Copies are not exact** — *Partly met* · user
 
 - Copying a piece does not produce an exact copy.
 - Source: U019, 18 Dec.
 - Check: A duplicated piece's cut outline differs from the original.
-- Evidence: `app/src/ui/panels/layerOps.ts:32-43` cloneLayer draws a new cut seed; `app/src/ui/viewport/shortcuts.ts:266-281` paste uses cloneLayer.
+- Evidence: `app/src/ui/panels/layerOps.ts:32-43` cloneLayer draws a new cut seed; `app/src/ui/viewport/shortcuts.ts:266-281` paste uses cloneLayer. Audit 20 Dec: code only, no test asserts a copy's cut seed differs (groups.test.ts and groupOps.test.ts call cloneLayer but check ids and transforms); the reseed also runs only when look.cut.seed is set.
 
-**CUT-102 · Copies share defect kinds, not places** — *Met* · user
+**CUT-102 · Copies share defect kinds, not places** — *Partly met* · user
 
 - A copy has the same kinds of skill-dependent defects as the original, but placed differently.
 - Source: U019, 18 Dec. The user wrote 'Three cutout': the cut-out.
 - Check: Original and copy show the same defect types and rates at the same skill, at different positions along the outline.
-- Evidence: `app/src/ui/panels/layerOps.ts:32-43` new cut seed, same tool and skill.
+- Evidence: `app/src/ui/panels/layerOps.ts:36-47` new cut seed, same tool and skill. Audit 20 Dec: no test pins it (same gap as CUT-101); the statistics gate is CUT-105.
 - Note: cloneLayer also re-rolls layer.seed, so a copied snowflake or ransom word changes its design; CUT-104 fixes that.
 
 **CUT-103 · Cuts deterministic per seed** — *Met* · deduced
@@ -1185,12 +1185,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Copy a damaged piece: copy shows no marks.
 - Evidence: UI motion design §2.9 (design notes, not in repo). Missing: Copies start without wear; take-off on undo in For keeps.
 
-**CUT-113 · Edges reflect paper thickness** — *Met* · user
+**CUT-113 · Edges reflect paper thickness** — *Partly met* · user
 
 - Cut edges take the paper's thickness into account.
 - Source: U020, 18 Dec.
 - Check: Thick card shows a visible edge wall and different cut behaviour from thin paper.
-- Evidence: `app/src/render/shaders/paper.ts:418` bevel width from u_thick; `app/src/render/shaders/paper.ts:507-513` fold width from u_thick; `app/src/render/shaders/paper.ts:419-447` torn height step from u_thick; `app/src/render/Renderer.ts:930` u_thick per paper (`app/src/model/papers.ts` thicknessMm).
+- Evidence: `app/src/render/shaders/paper.ts:418` bevel width from u_thick; `app/src/render/shaders/paper.ts:507-513` fold width from u_thick; `app/src/render/shaders/paper.ts:419-447` torn height step from u_thick; `app/src/render/Renderer.ts:930` u_thick per paper (`app/src/model/papers.ts` thicknessMm). Audit 20 Dec: shader-only; no test or recorded browser check of the thick-card wall was found, so it is built but not seen.
 - Note: The lit core wall t x tan(phi) (CUT-115) is the designed refinement.
 
 **CUT-114 · Edges reflect paper properties** — *Partly met* (owner: build order) · user
@@ -1206,7 +1206,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - A cut edge shows a lit core wall whose visible width is thickness × tan(cut angle) (scissors about 28° falling to 10°, knife 12° to 4°, laser 2°), clamped to 0.02-0.15 mm: ≤ 0.10 mm on 80-120 gsm paper and ≤ 0.15 mm on card, covering 30-70 % of the perimeter by Cutting skill.
 - Source: Deduced from contact design §5.1 #2 white core; contact design §11.3 G13: Serves U014 ('the edges still don't look quite right') and U020 (thickness and properties differ).
 - Check: Gate G13 on V1/V7 under GATE_RIGS, against 02 stacked coloured paper corners and 01 printed hearts white core.
-- Evidence: contact design §5.1 #2 white core, gate G13 (design notes, not in repo); build order edges S3 W4 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §5.1 #2 white core, gate G13 (design notes, not in repo); build order edges S3 W4 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **CUT-116 · Exposed core drawn as sub-pixel wall** — *Planned* (owner: build order) · deduced
 
@@ -1243,7 +1243,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Cut edges have a skill-dependent bevel 0.015-0.15 mm wide (knife ×0.4): the away side is ≤ 3 L\* darker and the lip ≤ +8 L\* and ≤ 0.15 mm wide.
 - Source: Deduced from contact design §5.1 #6 bevel; contact design §11.3 G14: Serves U014 edges.
 - Check: Gate G14 on red cardstock under the rake light.
-- Evidence: contact design §5.1 #6 bevel, gate G14 (design notes, not in repo); build order edges S3 W4 (design notes, not in repo); today: `app/src/render/shaders/paper.ts:418` bevel width from thickness only, not skill. Missing: Not built.
+- Evidence: contact design §5.1 #6 bevel, gate G14 (design notes, not in repo); build order edges S3 W4 (design notes, not in repo); today: `app/src/render/shaders/paper.ts:418` bevel width from thickness only, not skill. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **CUT-121 · Edge glow chroma limits** — *Designed* (owner: build order) · deduced
 
@@ -1273,7 +1273,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Paper with a grain, such as wrapping paper, cuts much more easily along the grain than across it.
 - Source: U020, 18 Dec.
 - Check: On wrapping paper, cuts and tears along the grain are smoother than across it.
-- Evidence: `app/src/cut/torn.ts:165` grainFactor on tear wander; `app/src/cut/folded.ts:281, :501` grainFactor; `app/src/cut/context.ts:35-39` grainFactor (across x1.15). Missing: Scissors and knife ignore the grain, so wrapping paper is not easier to cut along it (contact design §5.2 GRAIN_EFFECTS; cut-scale-grain W2).
+- Evidence: `app/src/cut/torn.ts:165` grainFactor on tear wander; `app/src/cut/folded.ts:281, :501` grainFactor; `app/src/cut/context.ts:35-39` grainFactor (across x1.15). Audit 20 Dec: this has moved on: scissors read the grain (snips.ts:715-723 grainFactor per direction, plan.ts:1212 awkwardness across the grain), knife pull-out tags (knife.ts:152,182) and laser torn-free stretches (laser.ts:195) do too, with a per-paper anisotropy table (`scale.ts:227-246` PAPER_ANISOTROPY). Missing: burned, pinking and deckle ignore the grain, and no test compares along vs across (no grain.test.ts).
 - Note: Replaces: CUT-128 (Research: only tearing depends on grain).
 
 **CUT-125 · Cross-grain wander at least 1.5x** — *Partly met* (owner: build order) · deduced
@@ -1281,7 +1281,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Edge wander across the grain is ≥ 1.5x the wander along the grain for wrapping paper and newsprint at equal skill, 1.1-1.5x for printer paper and 1.0 for foil, for both tearing and scissors.
 - Source: Deduced from contact design §11.3 G24; contact design brief cut-scale-grain; work log 7 §3 (contact design ADDED REQUIREMENT 2): Measurable gate for U020.
 - Check: Gate G24 on V22 against 03, 08 and 14 grain reference photos.
-- Evidence: `app/src/cut/torn.ts:50` along = 0.4 for newspaper, 0.55 for every other paper. Missing: Per-paper ratios (foil 1.0, printer 1.1-1.5), scissors response and gate G24 (cut-scale-grain W2).
+- Evidence: `app/src/cut/torn.ts:50` along = 0.4 for newspaper, 0.55 for every other paper. Audit 20 Dec: per-paper anisotropy now exists (`scale.ts:227-246`, along factor 1 - 0.6 x anisotropy; torn.ts:77 keeps 0.4 for newspaper) and scissors respond to it (snips.ts:715). Missing: the ratios are not checked against the 1.5 / 1.1-1.5 / 1.0 targets and gate G24 is not built.
 - Note: Replaces: CUT-128 (Research: only tearing depends on grain).
 
 **CUT-126 · Every cut tool responds to grain** — *Partly met* (owner: build order) · deduced
@@ -1289,7 +1289,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Every cut tool responds to the angle between the edge and the grain: scissors drift and chatter, knife fibre pull-out, tear wander and lip width, burn char spreading along the grain, fold cracking across the grain, pinking and deckle tooth irregularity; the laser shows only a heat fringe at 0.2x the anisotropy.
 - Source: Deduced from contact design §5.2 GRAIN_EFFECTS; contact design context ADDED REQUIREMENT 2: Serves U020.
 - Check: `grain.test.ts` per tool; gate G24.
-- Evidence: `app/src/cut/torn.ts:165` and `app/src/cut/folded.ts:281, :501` respond to the grain. Missing: Scissors drift, knife pull-out, burned char spread, pinking/deckle irregularity and laser heat fringe have no grain response (contact design §5.2 GRAIN_EFFECTS; cut-scale-grain W2).
+- Evidence: `app/src/cut/torn.ts:165` and `app/src/cut/folded.ts:281, :501` respond to the grain. Audit 20 Dec: scissors (snips.ts:715), knife (knife.ts:152), torn, folded and laser tab tears (laser.ts:195) now respond to the grain via GRAIN_EFFECTS (`scale.ts:62`). Missing: burned char spread and pinking/deckle irregularity have no grain response, and there is no grain.test.ts or gate G24.
 - Note: The laser part (heat fringe at 0.2x anisotropy) is replaced by CUT-168 (laser kerf and heat band isotropic).
 
 **CUT-127 · Skill never removes the grain effect** — *Partly met* (owner: build order) · deduced
@@ -1297,7 +1297,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Skill scales a tool's own error but never removes the grain effect: a top-level maker still tears straighter along the grain than across it.
 - Source: Deduced from contact design §5.2; contact design open questions O6: Serves U020 together with U044/U048 (near-perfect top levels stay recognisably paper).
 - Check: At ladder 0.75 and 1, the across/along wander ratio on wrapping paper stays > 1.
-- Evidence: `app/src/cut/torn.ts:165-170` grainFactor multiplies wander independent of skill. Missing: No test; tools without a grain effect (CUT-126) cannot show it.
+- Evidence: `app/src/cut/torn.ts:165-170` grainFactor multiplies wander independent of skill. Audit 20 Dec: scissors and knife grain factors (snips.ts:715, knife.ts:152) also act at every level. Missing: No test; tools without a grain effect (CUT-126) cannot show it.
 - Note: At God-like the tear's grain deflection is multiplied by beyondPhysicsScale (0.75) but not removed.
 
 **CUT-129 · Torn edges show a white fibre core** — *Met* · deduced
@@ -1631,7 +1631,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 ## Skill (SKL)
 
-The skill ladder (five named levels, no gating), the master and per-category skill mixer, material quality, and how skill shows in the cursor and the UI. 70 requirements (7 met, 6 partly met, 39 designed, 9 planned, 1 standing rule, 8 superseded).
+The skill ladder (five named levels, no gating), the master and per-category skill mixer, material quality, and how skill shows in the cursor and the UI. 70 requirements (6 met, 10 partly met, 41 designed, 4 planned, 1 standing rule, 8 superseded).
 
 **SKL-01 · Overall card-maker skill** — *Designed* (owner: build order) · user
 
@@ -1645,14 +1645,14 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - The user can also set skill per category with individual faders, like a volume mixer, alongside the overall skill.
 - Source: U014, 18 Dec. 'a bit like a volume control where you can set a slider for overall skill level as well as individual category'.
 - Check: A skill mixer shows a master fader plus per-category faders (e.g. cutting, gluing); moving one category changes only that aspect.
-- Evidence: contact design §6.2 channel faders (design notes, not in repo); build order ui-mixer W3 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §6.2 channel faders (design notes, not in repo); build order ui-mixer W3 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-03 · Master plus additive channel trims** — *Designed* (owner: build order) · deduced
 
 - The card-maker skill is one master fader plus per-category channel faders combined additively: each channel = clamp(master + its trim), trims are stored in [−1, 1], and moving the master away and back restores every channel exactly.
 - Source: Deduced from contact design §6.2 (D13); contact design open questions O4: Direct design of U014 ('overall skill ... as well as individual category, a bit like a volume control').
 - Check: `maker.test.ts`: additive combine, reversible master moves, channels reach 0 and 1.
-- Evidence: contact design §6.2 (D13), O4 additive trims (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §6.2 (D13), O4 additive trims (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-05 · Seven natural channels incl. Materials** — *Planned* (owner: build order) · deduced
 
@@ -1675,7 +1675,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - The skill mixer has no separate Peeling fader; how carefully a piece is peeled comes from the Tidiness channel.
 - Source: Deduced from U014 (18 Dec); build order: build_plan D8 A1; build-order decision 9 A1: The user wants a volume-control mixer; fewer faders are easier to use.
 - Check: Mixer shows Cutting, Gluing, Spreading, Pressing, Placing, Tidiness (+ Materials); peel care follows Tidiness.
-- Evidence: build order D8 A1; model-mixer amendment 4 (design notes, not in repo). Missing: Not built.
+- Evidence: build order D8 A1; model-mixer amendment 4 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Replaces: SKL-08 (Peeling care from a Peeling channel); mark design assumption A1 (a Peeling channel).
 
 **SKL-09 · Fader re-follows master when dropped near** — *Designed* (owner: build order) · deduced
@@ -1683,28 +1683,28 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Dragging a channel fader and dropping it within 0.04 of the master returns it to following the master, with a click and a follow pip.
 - Source: Deduced from contact design §6.2; contact design brief ui-mixer: Serves U014's mixer usability.
 - Check: CardMakerSection test: follow snap at 0.04.
-- Evidence: contact design §6.2 0.04 follow snap; ui-mixer brief (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §6.2 0.04 follow snap; ui-mixer brief (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-10 · Ghost tick for pinned channels** — *Designed* (owner: build order) · deduced
 
 - A channel pinned at 0 or 1 by the master shows a ghost tick at its wanted value and returns there when the master comes back.
 - Source: Deduced from contact design §6.2 (CR-18): Serves U014's mixer behaviour.
 - Check: `maker.test.ts` 'pinned ghost value'; UI shows the ghost tick with no 'held' text.
-- Evidence: contact design §6.2 ghost tick (CR-18) (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §6.2 ghost tick (CR-18) (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-11 · Made-by presets move only the master** — *Designed* (owner: build order) · deduced
 
 - 'Made by' preset chips move only the master (keeping trims); 'Reset channels' and 'Reset to style' are separate explicit actions.
 - Source: Deduced from contact design §6.2 (CR-15); contact design §6.6: Serves U014; presets must not silently wipe per-category choices.
 - Check: CardMakerSection test: chips move the master only; Reset channels clears trims.
-- Evidence: contact design §6.2 (CR-15), §6.6 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §6.2 (CR-15), §6.6 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-12 · Mixed marker on the master** — *Designed* (owner: build order) · deduced
 
 - When the mean of the channels differs from the master by more than 0.2, the master shows a mixed marker and offers 'Move overall to match'.
 - Source: Deduced from contact design §6.2 (CR-19): Serves U014: the overall level stays truthful when channels are trimmed.
 - Check: `maker.test.ts` mixed marker; UI test.
-- Evidence: contact design §6.2 mixed marker (CR-19) (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §6.2 mixed marker (CR-19) (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-13 · Continuous master, soft-snap on release** — *Designed* (owner: build order) · deduced
 
@@ -1719,21 +1719,21 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - A per-piece skill field (cut skill, glue pressure, glue evenness) replaces that channel for the piece, and a per-piece physical field (amount, mess, lift, wrinkle) replaces the parameter with the note 'Set here: Card maker ignored for this piece'.
 - Source: Deduced from contact design §6.4 per-layer rule (D16): Serves U014 alongside existing per-piece controls.
 - Check: `maker.test.ts` per-layer fields; LookSections shows the override note.
-- Evidence: contact design §6.4 per-layer rule (D16) (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §6.4 per-layer rule (D16) (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-15 · Style looks like itself at its profile** — *Designed* (owner: build order) · deduced
 
 - Each style looks exactly like itself at its own maker profile: a card with no maker settings builds identically to one whose maker equals the style profile.
 - Source: Deduced from contact design §6.4 pivot (F19, D14); contact design §11.4 M1: Serves U001 (styles) and U039 (defaults usable untouched).
 - Check: Gate M1: all 10 styles × 3 kinds give the same build keys; applyMaker at the profile is Object.is-identical.
-- Evidence: contact design §6.4 pivot, gate M1 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §6.4 pivot, gate M1 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-16 · No maker settings means no change** — *Planned* (owner: build order) · deduced
 
 - With no maker settings on a card, the resolved look of every style, layer kind and layer override is exactly what it was before the skill mixer existed.
 - Source: Deduced from build order: build_plan D10, D18; build order: wave-1 model-mixer brief gates (lookParity): The mixer must not change existing cards until the user moves a fader.
 - Check: `lookParity.test.ts` deep-equals a fixture; pivots return Object.is-identical values at the profile.
-- Evidence: build order D10 lookParity gate (model-mixer W1), D18 (design notes, not in repo). Missing: Not built.
+- Evidence: build order D10 lookParity gate (model-mixer W1), D18 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-17 · Style masters placed by who makes them** — *Partly met* (owner: build order: W1 model-mixer S0a) · deduced
 
@@ -1748,14 +1748,14 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - While a mixer fader is dragged, render-time effects update every frame and build-time effects wait for release: a master drag on the biggest demo causes 0 rebuilds while moving, and build-time rows settle within 300 ms of release.
 - Source: Deduced from contact design §6.5 drag rule (F1, F2, D26); contact design §11.4 M4: Serves U014 (a live 'volume control').
 - Check: Gate M4 per row type.
-- Evidence: contact design §6.5 drag rule, gate M4 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §6.5 drag rule, gate M4 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-19 · One mixer drag is one undo step** — *Designed* (owner: build order) · deduced
 
 - A mixer fader drag previews live and commits once on release as one undo step; Escape cancels the drag.
 - Source: Deduced from U014 (18 Dec); build order: wave-1 model-mixer brief task 3-4; contact design §11.4 M7: Volume-control style faders need live feedback without flooding history.
 - Check: `tests/ui/mixer.mjs`: drag commits once, keys work, soft snap on release only.
-- Evidence: contact design §11.4 M7 (design notes, not in repo); build order wave-1 model-mixer brief tasks 3-4 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §11.4 M7 (design notes, not in repo); build order wave-1 model-mixer brief tasks 3-4 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: makerSignal drag events at most 1 per 50 ms.
 
 **SKL-20 · Master moves every channel** — *Designed* (owner: build order) · deduced
@@ -1763,21 +1763,21 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Moving only the master from 0 to 1 moves every channel; none is stuck.
 - Source: Deduced from contact design §11.4 M9: Serves U014 (overall skill).
 - Check: Gate M9 on every style.
-- Evidence: contact design §11.4 M9 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §11.4 M9 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-21 · Raising the master never adds mess** — *Designed* (owner: build order) · deduced
 
 - Raising the master never increases raggedness, squeeze-out, blotch or lift area, and ridge contrast never decreases with more Pressing.
 - Source: Deduced from contact design §11.4 M2: Serves U014: higher skill must look more skilled.
 - Check: Gate M2 master sweep on the kindergarten and cartoon demos.
-- Evidence: contact design §11.4 M2 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §11.4 M2 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-22 · Each channel changes only its own rows** — *Designed* (owner: build order) · deduced
 
 - Each channel, moved alone, changes only its own parameter rows.
 - Source: Deduced from contact design §11.4 M3; contact design §6.5 CHANNEL_PARAMS: Serves U014 (independent categories).
 - Check: Gate M3 unit test.
-- Evidence: contact design §11.4 M3, §6.5 CHANNEL_PARAMS (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §11.4 M3, §6.5 CHANNEL_PARAMS (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-23 · Skill effect clearly visible** — *Designed* (owner: build order) · deduced
 
@@ -1791,14 +1791,14 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - The New card dialog has a 'Made by' skill slider that writes the maker only when it is changed; new projects store maker settings only once the mixer or that slider is touched.
 - Source: Deduced from contact design §6.6; contact design §8 new projects: Serves U014 and U022 (new fields absent by default).
 - Check: New card created without touching the slider has no maker field.
-- Evidence: contact design §6.6, §8 new projects (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §6.6, §8 new projects (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-25 · Character maker presets** — *Designed* (owner: build order) · deduced
 
 - 'More makers' offers 'Like &lt;style>' presets and three character presets: 'Neat cutter, messy gluer', 'Rushed grown-up' and 'Patient model maker'.
 - Source: Deduced from contact design §6.6 presets; contact design open questions O13; build order: build_plan D13 (contact O13): Serves U014 (per-category skill made approachable).
 - Check: Presets set master + trims; UI test.
-- Evidence: contact design §6.6 presets, O13 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §6.6 presets, O13 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Build order D13 defers O13, so these presets have no wave yet.
 
 **SKL-26 · Placing affects only new layers** — *Designed* (owner: build order) · deduced
@@ -1806,14 +1806,14 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - The Placing channel affects only newly added layers; existing pieces never move when it changes.
 - Source: Deduced from contact design open questions O5: Serves U014 without moving the user's layout.
 - Check: Changing Placing leaves existing layer transforms unchanged.
-- Evidence: contact design open question O5 (design notes, not in repo). Missing: Not built.
+- Evidence: contact design open question O5 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-27 · Untouched maker follows a style switch** — *Designed* (owner: build order) · deduced
 
 - On a style switch, maker parts the user left untouched (skill, drying) follow the new style, and touched parts stay.
 - Source: Deduced from contact design §8 style switch: Serves U001 (swap style after starting) with U014.
 - Check: styleSwitchMaker unit tests.
-- Evidence: contact design §8 style switch (design notes, not in repo). Missing: Not built.
+- Evidence: contact design §8 style switch (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **SKL-29 · Lowest level is Daycare** — *Met* · user
 
@@ -1850,7 +1850,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Use the renamed skill levels everywhere; never the old slider labels such as 'Toddler' or 'Pro'.
 - Source: U034, 18 Dec; U035, 18 Dec; U046, 18 Dec; U050, 18 Dec (also: realistic-cutting brief ADDED REQUIREMENTS ladder names; standing-rules note skill-ladder-no-gating; build order skill-name copies table (design notes, not in repo)). 'Remember that we re-named the skill levels'.
 - Check: No 'Toddler', 'Kid', 'Grown-up', 'Crafter' or 'Pro' skill label in UI, code comments or tests.
-- Evidence: The UI shows only the five ladder names: the stops and the Skill slider ends read model/skill.ts (LookSections.tsx:12,20,180-185; CuttingMat.tsx:1017). Tests: 'the skill stops are the five ladder names in order, nothing else' (uiTextPanels.test.ts:86-92, which bans Novice, Beginner, Expert, Pro and Crafter in panel text), 'has five named levels, Daycare to God-like, evenly spaced' (skill.test.ts:8-13, which bans Toddler, Pro and the dropped names inside SKILL_LADDER), and app/scripts/cut-usability.mjs:39 flags old names in UI text; commit 8ec6e3d. Missing: the old words survive in code comments and test names: model/types.ts:76 ('0 = toddler with safety scissors ... 1 = professional'), cut/context.ts:9, cut/snips.ts:6, cut/burned.ts:13, cut/region.ts:62, render/imperfections.ts:57, model/skill.ts:9 and :71, and the Daycare tooltip text in skill.ts:42 begins 'A toddler:'. Test names still say 'pro scissors keep the requested average margin' (cut.test.ts:62), 'kids leave a wider, uneven margin; pros an even one' (cut.test.ts:119), 'pro scissors / knife follow letter bowls at margin 0' (local.test.ts:150) and describe 'pro scissors' (local.test.ts:188). No repo-wide deny-list test exists yet.
+- Evidence: The UI shows only the five ladder names: the stops and the Skill slider ends read model/skill.ts (LookSections.tsx:12,20,180-185; CuttingMat.tsx:1017). Tests: 'the skill stops are the five ladder names in order, nothing else' (uiTextPanels.test.ts:86-92, which bans Novice, Beginner, Expert, Pro and Crafter in panel text), 'has five named levels, Daycare to God-like, evenly spaced' (skill.test.ts:8-13, which bans Toddler, Pro and the dropped names inside SKILL_LADDER), and app/scripts/cut-usability.mjs:39 flags old names in UI text; commit 8ec6e3d. Fixed 20 Dec: the word 'toddler' is gone from all of app/src (types.ts, cut/context.ts, snips.ts, burned.ts, region.ts, render/imperfections.ts, model/skill.ts), pinned by the deny-list test 'SKL-35' in model/__tests__/skillNames.test.ts (scans app/src recursively outside that file). Missing: the old word 'pro' survives in test names:  Test names still say 'pro scissors keep the requested average margin' (cut.test.ts:62), 'kids leave a wider, uneven margin; pros an even one' (cut.test.ts:119), 'pro scissors / knife follow letter bowls at margin 0' (local.test.ts:150) and describe 'pro scissors' (local.test.ts:188). The deny-list test covers 'toddler' only, not 'pro'.
 - Note: Checked 18 Dec: Several of the 'toddler' comments describe the research index (0 = toddler .. 1 = expert), not the ladder, but the check bans the word in code comments too. The UI follow-up already rewords the skill.ts tooltip in the working tree; that is not committed.
 
 **SKL-36 · Skill names live in one table** — *Partly met* (owner: build order) · deduced
@@ -1858,7 +1858,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Skill level names exist in exactly one table (`model/skill.ts`) and every UI string reads them from there; the old 'Toddler'/'Pro' labels and duplicated name lists are removed.
 - Source: Deduced from U034 (18 Dec); U050 (18 Dec); build order: build_plan D6; build-order decision 6, 16; work log 7 §3 (`CuttingMat.tsx:1079`); work log 8 §2 (SKILL_STOPS); contact design §6.1 one table; contact design §11.4 M11; contact design brief ui-mixer `skillNames.test.ts`: Names changed twice; copies drift.
 - Check: `skillNames.test.ts`: no skill-name literal outside `model/skill.ts`; grep finds no 'Toddler'/'Pro' labels.
-- Evidence: `app/src/model/skill.ts` single name table (SKILL_CHIPS, skillName). Missing: `app/src/ui/kit/KitGallery.tsx:67` and `app/src/ui/kit/galleryMain.tsx:91` hardcode ['Daycare','God-like']; the hint at `app/src/ui/panels/LookSections.tsx:132` hardcodes names; the skillNames test is ui-mixer W3 (build order D6).
+- Evidence: `app/src/model/skill.ts` single name table (SKILL_LADDER, skillName, skillLabel). Fixed 20 Dec: `SKILL_END_NAMES` (model/skill.ts) feeds the Skill slider ends in `KitGallery.tsx` and `galleryMain.tsx` and the hints in `LookSections.tsx` and `EveryPiece.tsx`; `model/__tests__/skillNames.test.ts` pins it. Missing: other comments and text (glitter/text.ts, test fixtures) still spell 'Daycare' directly; no test bans a name literal outside model/skill.ts.
 - Note: Dropped names now include Preschool, Elementary school, Middle school, Scrapbook club regular and Paper engineer (U050). Replaces: CuttingMat 'Toddler'/'Pro' end labels.
 
 **SKL-37 · One shared ladder, no second ladder** — *Partly met* (owner: build order) · deduced
@@ -1866,7 +1866,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - One shared skill ladder in `app/src/model/skill.ts` feeds the master skill slider, every per-category mixer channel, the cutting mat and the UI craft level; no second ladder is created.
 - Source: Deduced from U050 (18 Dec); standing-rules note skill-ladder-no-gating; build-order decisions items 16, 20 (design notes, not in repo); build-order decision 20: Several ad-hoc ladders (SKILL_STOPS, skillName copies) drifted out of date.
 - Check: Code search: all skill names and stops import from `model/skill.ts`.
-- Evidence: `app/src/model/skill.ts` imported by `app/src/ui/ai/CuttingMat.tsx:13` and `app/src/ui/panels/LookSections.tsx:12`. Missing: Master slider, mixer channels and UI craft do not exist yet; the wave-1 model-mixer brief still ports a 10-stop ladder (build-order decision 20 patch not applied), a risk of a second ladder.
+- Evidence: `app/src/model/skill.ts` imported by `app/src/ui/ai/CuttingMat.tsx:13` and `app/src/ui/panels/LookSections.tsx:12`. Pinned 20 Dec: `model/__tests__/skillNames.test.ts` asserts the five names in one module. Missing: Master slider, mixer channels and UI craft do not exist yet; the wave-1 model-mixer brief still ports a 10-stop ladder (build-order decision 20 patch not applied), a risk of a second ladder.
 - Note: Replaces: build_plan/model-mixer brief: port a ladder from the contact contract with 10 stops.
 
 **SKL-38 · Ladder to research-index mapping** — *Met* · deduced
@@ -1875,7 +1875,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from U050 (18 Dec); `app/src/model/skill.ts` RESEARCH_KNOTS, ladderToResearch; standing-rules note skill-ladder-no-gating; `PAPER_MECHANICS.md` §1.3 'Re-key to the ladder'; build order: integration context OVERRIDE five levels; build-order decision 19: Hand-precision data are indexed by who is cutting; the five-level ladder (U050) must reuse them consistently in every tool.
 - Check: `skill.ts` unit test: ladderToResearch(0.25) = 0.25, (0.5) = 0.75, (0.75) = 1; every generator converts through this one function.
 - Evidence: `app/src/model/skill.ts` RESEARCH_KNOTS [[0,0],[.25,.25],[.5,.75],[.75,1],[1,1]], ladderToResearch, researchToLadder; test 'places the research anchors by who is cutting and round-trips below God-like' (`skill.test.ts`).
-- Note: `PAPER_MECHANICS.md` still prints the 10-level names; the code is the source of truth. The mapping exists but no pipeline uses it yet (SKL-40, SKL-41). Replaces: SKL-39 (Ten-level research mapping); `PAPER_MECHANICS.md` and insights_contact mapping to the 10-level ladder (Kindergarten 0.24, Elementary school 0.36, Weekend crafter 0.60, Master paper artist 0.90); 10-level ladder (Daycare, Preschool, Kindergarten, Elementary school, Middle school, Weekend crafter, Scrapbook club regular, Paper engineer, Master paper artist, God-like) and every '.9 = Master', '.6 = Weekend crafter', '.24 = Kindergarten'.
+- Note: `PAPER_MECHANICS.md` still prints the 10-level names; the code is the source of truth. Stale 'no pipeline uses it yet' removed: SKL-40 and SKL-41 show every cut reader converts through it (cutSkillReads.test.ts passes, 20 Dec). Replaces: SKL-39 (Ten-level research mapping); `PAPER_MECHANICS.md` and insights_contact mapping to the 10-level ladder (Kindergarten 0.24, Elementary school 0.36, Weekend crafter 0.60, Master paper artist 0.90); 10-level ladder (Daycare, Preschool, Kindergarten, Elementary school, Middle school, Weekend crafter, Scrapbook club regular, Paper engineer, Master paper artist, God-like) and every '.9 = Master', '.6 = Weekend crafter', '.24 = Kindergarten'.
 
 **SKL-40 · Ladder converted at a single point** — *Met* (owner: none) · deduced
 
@@ -1901,45 +1901,45 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Evidence: The scales exist and are pinned: model/skill.ts:89 beyondHumanScale, :91 GOD_LIKE_PHYSICS = 0.75, :97 beyondPhysicsScale. Tests: 'God-like: no mistakes, and slightly better than the tool physically allows; Master paper artist unchanged' (skill.test.ts:25) and 'row kinds: God-like follows from Master' (cut/scale.test.ts:50-54: beyondHumanScale(1) = 0, beyondPhysicsScale(1) = 0.75, both 1 at Master); the scale.test.ts and tools.test.ts God-like tests pass today. Every cut tool applies them: skillScales (scale.ts:204-207) feeds the ToolContext, skillRow kinds (scale.ts:170-191), toolRegion.ts:149-158, plan.ts:89-124, snips.ts:188-192, and torn, burned, knife, folded, decorative and laser all read physics. tools.test.ts:145 'God-like: no mistakes at all' holds for knife, torn, burned, folded, pinking, deckle and laser, and scissors gate G7 (45 of 45 pass) shows 0 tags, bites and accidental slits; commit 0f93b40. Missing: nothing outside cut/ calls either scale (only ladderToResearch is used in build/shapes.ts, fonts/paperFonts.ts, render/Renderer.ts and render/imperfections.ts), so glue, pressing, placing, paper thickness variation and print resolution have no God-like rule. The burned char width also stays at its Master value (burned.ts:396, a fixed-habit row), so not every physical limit is x0.75.
 - Note: Checked 18 Dec: Stale wording: 'nothing outside skill.ts uses the scales, so God-like cuts still make mistakes' is no longer true for cuts. The glue, pressing and placing part is build-order decision 17 and belongs to the mixer and glue waves.
 
-**SKL-44 · No skill gating of anything** — *Met* · user
+**SKL-44 · No skill gating of anything** — *Partly met* · user
 
 - All tools are available at every skill level; skill never gates a tool or feature.
 - Source: U034, 18 Dec (also: contact design §6.1; contact design §11.4 M11; contact design brief ui-mixer `noGating.test.ts`; standing-rules note skill-ladder-no-gating; UI design §5.1, gate A5). 'While it doesn't make sense logically, all tools should be available for all skill levels. Anything else just becomes messy'.
 - Check: At Daycare and at God-like, every tool, material and feature can be picked; nothing is hidden or disabled by skill.
-- Evidence: `app/src/ui/panels/LookSections.tsx:113-120` every CUT_TOOLS chip, none disabled; `app/src/ui/ai/CuttingMat.tsx:978` every tool offered; commit 8ec6e3d.
-- Note: Also recorded as: "No tool, paper, glue or option is disabled, hidden or swapped by skill anywhere in the UI or styles; look thresholds inside generators are allowed." No test guards it yet (SKL-45).
+- Evidence: `app/src/ui/panels/LookSections.tsx:113-120` every CUT_TOOLS chip, none disabled; `app/src/ui/ai/CuttingMat.tsx:978` every tool offered; commit 8ec6e3d. Pinned 20 Dec: `app/src/ui/level/__tests__/noGating.test.ts` (registries have no level/lock fields and do not import model/skill; no UI line combines a skill read with disabled/hidden/filter). Missing: the test is a static code pin, not a run of every tool at every level in every mode.
+- Note: Also recorded as: "No tool, paper, glue or option is disabled, hidden or swapped by skill anywhere in the UI or styles; look thresholds inside generators are allowed." Guarded by noGating.test.ts (static pin, SKL-45).
 
-**SKL-45 · Standing no-gating test** — *Planned* (owner: build order) · deduced
+**SKL-45 · Standing no-gating test** — *Partly met* (owner: build order) · deduced
 
 - Every tool is enabled in all three editing modes at every skill level (modes are not skill levels), checked by a standing noGating test in every later wave.
 - Source: Deduced from U034 (18 Dec); build order: build_plan D6: No gating applies to modes and skill alike.
 - Check: `noGating.test.ts` and M4's E-gate: every tool enabled in 3 modes × every ladder stop.
-- Evidence: build order D6 noGating test from ui-mixer W3 as a standing gate (design notes, not in repo). Missing: Not built.
+- Evidence: build order D6 noGating test from ui-mixer W3 as a standing gate (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: The D6 wording '3 modes x 10 ladder stops' must become 5 stops. Replaces: build_plan D6 wording '3 modes × 10 ladder stops' (ladder is now 5 levels).
 
-**SKL-46 · Skill sets material quality** — *Planned* (owner: build order) · user
+**SKL-46 · Skill sets material quality** — *Partly met* (pure model + plain-words UI line; not yet read by the renderer, 20 Dec) · user
 
 - Skill level also sets the quality of the materials used.
 - Source: U049, 18 Dec. It sets the grade of the chosen material (paper, print, glue, blades), never swaps the chosen type.
 - Check: Moving skill changes material quality while the chosen paper type, glue and tool stay the same.
-- Evidence: build-order decisions 18, 20 (design notes, not in repo); render-defaults design C.6 (design notes, not in repo); print-adjust context routes material quality to a Materials channel (design notes, not in repo). Missing: No design; the wave-1 model-mixer brief is not patched.
+- Evidence: build-order decisions 18, 20 (design notes, not in repo); render-defaults design C.6 (design notes, not in repo); print-adjust context routes material quality to a Materials channel (design notes, not in repo). Built 20 Dec: `app/src/model/materials.ts` (`materialsOf(ladderSkill)`, versioned MATERIALS_VERSION 1, derived not stored; `applyMaterials(look, skill, own)` never overrides an explicit field; tests `model/__tests__/materials.test.ts`); 'Materials:' line under the Every piece skill slider (`ui/panels/MaterialsNote.tsx`). Missing: NOT wired into `resolveLook` (it would shift every existing default render); the wave-1 model-mixer brief is not patched.
 - Note: The developer added a 'Materials' channel to the skill mixer.
 
-**SKL-47 · Material quality along the ladder** — *Planned* (owner: build order) · deduced
+**SKL-47 · Material quality along the ladder** — *Designed* (first curves in code, linear in the ladder value, untuned by eye) · deduced
 
 - Material quality along the ladder: Daycare = cheap, thin, uneven paper and a streaky home print; Weekend crafter = decent office or craft supplies; Master paper artist = archival, perfectly uniform stock and a pro print; God-like = flawless, slightly better than a real material allows.
 - Source: Deduced from U048 (18 Dec); U049 (18 Dec); build order: integration context ADDED REQUIREMENT materials: Anchors for tuning the Materials channel.
 - Check: Renders at the four anchors reviewed against this description.
-- Evidence: build-order decision 18 (design notes, not in repo). Missing: No design.
+- Evidence: build-order decision 18 (design notes, not in repo); `materials.ts` MATERIALS_WORST (Daycare worst case, God-like exactly zero). Missing: renders at the anchors not reviewed.
 
-**SKL-48 · Skill sets glue grade and blade sharpness** — *Planned* (owner: build order) · deduced
+**SKL-48 · Skill sets glue grade and blade sharpness** — *Partly met* (blade sharpness existed; glue grade added as pure model only, 20 Dec) · deduced
 
 - Skill sets glue grade (cheap sticks that dry lumpy, lose tack or wrinkle thin paper at low skill; even, acid-free adhesive at high skill) and tool sharpness (blunt safety scissors or a dull blade with chewed or snagged edges at low skill; fresh sharp blades at high skill; a poorly set-up laser).
 - Source: Deduced from U049 (18 Dec); build order: integration context ADDED REQUIREMENT materials: Concrete list for glue and tool quality.
 - Check: Low-skill glue shows lumps/wrinkling; low-skill scissors show chewed edges.
 - Evidence: build-order decision 18 (design notes, not in repo); realistic-cutting brief: materials quality: blunt scissors, dull blade (design notes, not in repo). Missing: Glue grade not designed. The tool-sharpness part is designed in the realistic-cutting final design (blunt safety scissors at Daycare to a fresh blade at Master paper artist, with one override point for the future Materials channel) but not built.
 
-**SKL-49 · Material-quality effects subtle, never blurry** — *Planned* (owner: build order) · deduced
+**SKL-49 · Material-quality effects subtle, never blurry** — *Designed* (by construction: only existing parameters, no shader; not yet rendered) · deduced
 
 - Material-quality effects are subtle at middle skill, never blurry, and feed the existing paper, print and glue models through parameters (existing uniforms) rather than new shaders where possible.
 - Source: Deduced from U039 (18 Dec); U049 (18 Dec); build order: integration context ADDED REQUIREMENT materials; build-order decision 18: Defaults must stay usable and render-piece is at its compile cap.
@@ -2103,7 +2103,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 
 ## Paper (PAP)
 
-Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 57 requirements (20 met, 15 partly met, 4 designed, 17 planned, 1 superseded).
+Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 57 requirements (15 met, 22 partly met, 4 designed, 15 planned, 1 superseded).
 
 **PAP-01 · Paper types incl. the five named** — *Met* · user
 
@@ -2127,20 +2127,20 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: Print chooser lists each mode; each renders differently.
 - Evidence: `app/src/model/types.ts:62-72`; `app/src/ui/panels/LookSections.tsx:59-70, 222-232`; `app/src/render/shaders/piece.ts:219-300` (a branch per print mode); `app/src/render/shaders/paper.ts:270-398` (print models).
 
-**PAP-04 · Silhouette print mode** — *Met* · deduced
+**PAP-04 · Silhouette print mode** — *Partly met* · deduced
 
 - The silhouette print mode prints nothing (the piece is plain paper cut to the subject's outline), and the silhouette style uses it for image-filled shapes too.
 - Source: Deduced from work log 2 §3; work log 3 §5 item (j): Needed for the silhouette style; the photo showed through on shapes.
 - Check: Silhouette style: no photo visible on any piece.
-- Evidence: `app/src/render/shaders/piece.ts:229-231` (silhouette prints nothing); `app/src/model/styles.ts:323-335` (silhouette style; shapes use printMode silhouette); `app/src/render/Renderer.ts:1468-1473`; commit 6d15ec5.
+- Evidence: `app/src/render/shaders/piece.ts:229-231` (silhouette prints nothing); `app/src/model/styles.ts:323-335` (silhouette style; shapes use printMode silhouette); `app/src/render/Renderer.ts:1468-1473`; commit 6d15ec5. Audited 20 Dec: the style data and the shader branch exist, but no test pins that nothing is printed and no recorded browser or GPU look check is in the repo; built, not seen in a browser.
 - Note: `styles.ts` has uncommitted edits by the render-defaults job; the silhouette entries are unchanged.
 
-**PAP-05 · Posterize in a perceptual colour space** — *Met* · deduced
+**PAP-05 · Posterize in a perceptual colour space** — *Partly met* · deduced
 
 - Posterize reduces colours in a perceptual colour space (OKLab).
 - Source: Deduced from work log 2 §7 (round 2 render); work log 3 §3 (PRINT OKLab posterizeC): Perceptual posterizing gives even-looking colour steps (cartoon style).
 - Check: Code review; posterize harness scene.
-- Evidence: `app/src/render/shaders/paper.ts:363-398` (linToOklab, posterizeC quantised in OKLab); `app/src/render/shaders/piece.ts:234-268`.
+- Evidence: `app/src/render/shaders/paper.ts:363-398` (linToOklab, posterizeC quantised in OKLab); `app/src/render/shaders/piece.ts:234-268`. Audited 20 Dec: shader code only; no unit test and no recorded browser or GPU check in the repo (built, not seen in a browser).
 
 **PAP-06 · More paper surface texture** — *Met* · user
 
@@ -2172,12 +2172,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: Mean colour of a textured swatch vs untextured.
 - Evidence: `app/src/model/papers.ts:177-182` (texture mean-preserving; 'tone' factor); `app/src/render/shaders/piece.ts:309-324` (inclusions normalised to keep the base colour). Missing: No measured mean-colour check. The 'tone' factors shift the average on purpose (construction x1.006, kraft x0.989, newspaper x0.997; `papers.ts:204, 212, 213`); construction's +0.6 % may exceed the 1-level limit.
 
-**PAP-10 · Formation via Kubelka-Munk mixing** — *Met* · deduced
+**PAP-10 · Formation via Kubelka-Munk mixing** — *Partly met* · deduced
 
 - Paper formation (cloudiness) uses Kubelka-Munk mixing and a second baked texture.
 - Source: Deduced from work log 4 §5 (paper design plan): Design choice to answer U002 (more texture, slight imperfections).
 - Check: Code review of the paper shaders; papers scene.
-- Evidence: `app/src/render/shaders/paper.ts:25-26` (u_paperTex2), 101-135 (paperForm, kmScale); `app/src/render/shaders/piece.ts:303-308`; `app/src/render/shaders/finish.ts:354-369`; commit c535f82.
+- Evidence: `app/src/render/shaders/paper.ts:25-26` (u_paperTex2), 101-135 (paperForm, kmScale); `app/src/render/shaders/piece.ts:303-308`; `app/src/render/shaders/finish.ts:354-369`; commit c535f82. Audited 20 Dec: code only; no test and no recorded browser or GPU check in the repo.
 
 **PAP-11 · Formation contrast scales with grammage** — *Planned* (owner: build order) · deduced
 
@@ -2232,7 +2232,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Source: Deduced from paper design plan §1B; paper design open questions (kids' trace toggle): Serves U001 (hand-crafted look) for low skill.
 - Check: Visual check at skill 0.25 vs 0.75.
 - Evidence: `app/src/render/imperfections.ts:75-85`; `app/src/render/shaders/piece.ts:467-481` (line 0-2 mm inside the cut, wandering, on part of the perimeter); test `render/__tests__/imperfections.test.ts` 'trace line only for dyed shapes / text cut at skill < 0.5'.
-- Note: Whether it needs its own toggle was left as a user question. Tension with PAP-18 (pencil traces only in the kindergarten style); see contradictions. Needs handling > 0. RISK: the threshold compares look.cut.skill unconverted (`Renderer.ts:1406`). The render-defaults job's uncommitted ladder values (`app/src/model/styleIds.ts:38-50`: zine .4, rustic .425, cartoon .475, tissue .475) fall below 0.5, so those styles would start showing pencil traces unless the renderer converts the ladder to research (build order D18, rc S1 W3). Conflicts with PAP-18.
+- Note: Whether it needs its own toggle was left as a user question. Tension with PAP-18 (pencil traces only in the kindergarten style); see contradictions. Needs handling > 0. The old RISK (threshold compared look.cut.skill unconverted) is resolved: imperfections.ts:57-61 converts with ladderToResearch (see PAP-18; tests pass 20 Dec). Conflicts with PAP-18 only in wording.
 
 **PAP-18 · Pencil traces only in kindergarten style** — *Met* (owner: none) · deduced
 
@@ -2242,12 +2242,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: Pencil traces follow skill, not style, as decided on 18 Dec (Req-OD2, docs/OPEN_QUESTIONS.md:109). render/imperfections.ts:57-61 converts the ladder skill with ladderToResearch and :83 draws a trace only for dyed shapes and text when the research value is below 0.5, which is ladder below .375. Tests: 'trace line only for dyed shapes / text cut below ladder .375 (research .5)' (imperfections.test.ts:103) and 'skill is a LADDER value: traces follow skill, not style (PAP-17/18)' (:113: Kindergarten .25 traces; every style at .375 or above, including Cut & Glue .5, zine .40, rustic .425, cartoon and tissue .475, shows none). Both test files (imperfections and cutSkillReads, 13 tests) pass on HEAD today. Of the 11 styles only Kindergarten Art Time (.25, styleIds.ts:38-50) is below the cut-off, so the style gallery still shows pencil lines only there by default; commit 0f93b40.
 - Note: Checked 18 Dec: The requirement text still says 'only in the kindergarten style'; reword it to 'follow skill, not style' (PAP-17 wins). The cut-off is ladder .375 (research .5), not Weekend crafter .5, so skills between .375 and .5 show none; if the owner meant every skill below .5, the threshold moves. The pencil band width of 0.3-0.4 mm (F3) was never checked: pencil traceW is 0.15-0.23 mm and marker 0.30-0.45 mm (imperfections.ts:86).
 
-**PAP-19 · Paper subsurface scattering** — *Met* · user
+**PAP-19 · Paper subsurface scattering** — *Partly met* · user
 
 - The paper shader simulates subsurface scattering (light entering and spreading inside the paper).
 - Source: U002, 17 Dec. The user wrote 'maybe sub surface scattering'.
 - Check: Thin paper glows softly where light passes through, and edges of light pieces look translucent rather than flat.
-- Evidence: `app/src/model/papers.ts:132-142` (PaperSss), 203-222 (per-paper values); `app/src/render/Renderer.ts:176-189` sheetOptics; `app/src/render/shaders/paper.ts:19-22, 554-570` (Kubelka-Munk sheet optics); `app/src/render/shaders/piece.ts:564-583` (diffuse relief MTF, light through lifted parts, edge glow); `app/src/render/shaders/rig.ts:108`; commit c535f82.
+- Evidence: `app/src/model/papers.ts:132-142` (PaperSss), 203-222 (per-paper values); `app/src/render/Renderer.ts:176-189` sheetOptics; `app/src/render/shaders/paper.ts:19-22, 554-570` (Kubelka-Munk sheet optics); `app/src/render/shaders/piece.ts:564-583` (diffuse relief MTF, light through lifted parts, edge glow); `app/src/render/shaders/rig.ts:108`; commit c535f82. Audited 20 Dec: the model and shader exist and the transmit/opaque split is pinned (thinPaperSeeThrough.test.ts), but the glow and softness have no test or recorded browser or GPU look check in the repo (built, not seen in a browser).
 - Note: User requirement U002. Refined later by the contact design's transmit rule.
 
 **PAP-20 · Translucent papers let light through** — *Met* · deduced
@@ -2344,12 +2344,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: build order D15 R-19 -> realism-a W5 (`papers.ts` oba), realism-b W6 (`light.ts` per-light UV), rc S2c W6; gate RG20 (design notes, not in repo); print-adjust design §10 P3 (design notes, not in repo). Missing: No OBA or per-light UV in code.
 - Note: Δb\* target and per-paper values are unverified/est. Third release; same topic as research insight R-19. Also recorded as: "Papers with optical brighteners look bluer and brighter only under lights with UV (daylight and window most, LEDs, candles and fairy lights almost none), and fluorescent paper may reflect slightly more blue than falls on it."
 
-**PAP-33 · Old projects get the new paper texture** — *Met* · deduced
+**PAP-33 · Old projects get the new paper texture** — *Partly met* · deduced
 
 - Old projects get the new paper texture (no look parity with older versions).
 - Source: Deduced from work log 4 §7 (design decisions); work log 5 §5 (F7 by design): Design decision; later backed by U022 (no backward compatibility yet).
 - Check: Open an old card: it renders with the new texture.
-- Evidence: `app/src/render/Renderer.ts:1619-1622` (texture strength = finish.paperTexture ?? 1: files without the setting get the calibrated texture); `app/src/render/shaders/paper.ts:50-128` (no legacy texture path); design decision (work log 4 §7; work log 5 F7 by design); commit c535f82.
+- Evidence: `app/src/render/Renderer.ts:1619-1622` (texture strength = finish.paperTexture ?? 1: files without the setting get the calibrated texture); `app/src/render/shaders/paper.ts:50-128` (no legacy texture path); design decision (work log 4 §7; work log 5 F7 by design); commit c535f82. Audited 20 Dec: the fallback is `project.finish.paperTexture ?? 1` (Renderer.ts:1669, 2251; line numbers drifted from the 1619-1622 above); no test opens a project without the field.
 
 **PAP-34 · Grain gives direction-dependent properties** — *Partly met* (owner: build order) · user
 
@@ -2419,7 +2419,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: `papers.ts` thickness per paper within these ranges; harness shows wall/bump changes with thickness.
 - Evidence: `app/src/model/papers.ts` thicknessMm (newspaper .07, magazine .07, printer .1, construction .22, cardstock .3, glossy photo .25: all in range); `app/src/render/shaders/paper.ts:418, 445, 509` (cut-wall bevel, torn core step, fold width from thickness); `app/src/render/Renderer.ts:170-174, 184-185` (stack height; transmittance scales with thickness); `app/src/engine/Engine.ts:364`. Missing: No bump through upper sheets (contact design §3, rc S1 W3); the burned-edge char step does not use thickness.
 
-**PAP-43 · Thickness uniformity depends on skill** — *Planned* (owner: build order) · user
+**PAP-43 · Thickness uniformity depends on skill** — *Partly met* (thickness factor and `evenness` derived in `materials.ts`; no renderer reads evenness, 20 Dec) · user
 
 - How uniform the paper's thickness is depends on skill.
 - Source: U049, 18 Dec. Cheap paper shows cloudy formation, thin spots and show-through.
@@ -2427,7 +2427,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: build-order decisions 18 and 20: a 'Materials' channel in the maker mixer (W1 model-mixer amendment; not yet in the W1 brief) (design notes, not in repo); render-defaults final design §C.6: seam and print-path gate reserved, not built by that job (design notes, not in repo). Missing: No code: paper evenness does not depend on skill (`papers.ts` surfaces are fixed; `imperfections.ts` uses skill only for fingerprints, scuffs, traces and bends). Not designed in detail.
 - Note: User requirement U049.
 
-**PAP-44 · Paper quality within its type by skill** — *Planned* (owner: build order) · deduced
+**PAP-44 · Paper quality within its type by skill** — *Partly met* (thickness, wrinkle/curl, aging, show-through adds derived; coating, specks, squareness not) · deduced
 
 - Skill sets paper quality inside the chosen paper type: thickness/density evenness (cloudy formation, thin spots, show-through at low skill), flatness (cockle, curl, waviness), coating and gloss evenness, squareness of stock edges, specks, colour evenness/brightness, and how much it yellows or fades.
 - Source: Deduced from U049 (18 Dec); build order: integration context ADDED REQUIREMENT materials; build-order decision 18: Concrete list of what 'quality of the materials' means for paper.
@@ -2538,7 +2538,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 
 ## Glue, layer contact, glitter and stickers (GLU)
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 128 requirements (16 met, 28 partly met, 79 designed, 5 planned).
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 140 requirements (23 met, 39 partly met, 73 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -2562,12 +2562,12 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Tape tool offers the five kinds.
 - Evidence: `app/src/model/types.ts:238-249` (TapeKind clear|masking|washi|duct|electrical); `app/src/ui/panels/toolPrefs.ts:39-46` (TAPE_KINDS); `app/src/ui/panels/Toolbar.tsx:87`; `app/src/ui/panels/KindProps.tsx:334`.
 
-**GLU-004 · Foam pads and hot glue lift pieces** — *Met* · deduced
+**GLU-004 · Foam pads and hot glue lift pieces** — *Partly met* · deduced
 
 - Foam pads lift a piece by 2 × max(0.5, depthScale / 2) mm and hot glue by 0.8 mm, on top of its elevation.
 - Source: Deduced from work log 1 §3 (Engine effectiveElevationMm): Physical thickness of these fasteners drives shadows.
 - Check: Engine tests or code review of effectiveElevationMm.
-- Evidence: `app/src/engine/Engine.ts:38-47` effectiveElevationMm (HEAD :36-45): foam +2\*max(0.5, depthScale/2) mm, hot glue +0.8 mm.
+- Evidence: `app/src/engine/Engine.ts:46-55` effectiveElevationMm: foam +2\*max(0.5, depthScale/2) mm, hot glue +0.8 mm. Missing (audit 20 Dec): code exists but no unit test calls effectiveElevationMm or pins the 0.8 / foam values (only UI tests mock it), so it is Partly met until one is added.
 - Note: `Engine.ts` has uncommitted edits by the render-defaults job; the function is unchanged. The contact design's stage S0 (GLU-009/010) changes which glues keep the style elevation.
 
 **GLU-005 · Glue-stick crumbs small and attached** — *Met* · deduced
@@ -2582,15 +2582,15 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Torn tape ends render without aliasing (finding paper-J).
 - Source: Deduced from work log 5 §5; work log 5 §7 (leftovers): Review finding.
 - Check: Zoomed tape end screenshot: smooth fibres, no stair steps.
-- Evidence: `app/src/glue/tapeLook.ts:170-175` (pre-filtered tape profile mips); `app/src/glue/shaders.ts:633-634, 732` (torn end filtered over about 2 px); test `glue/__tests__/tapeLook.test.ts:31` 'smooths the hand-torn end: the sample-to-sample jitter shrinks level by level'; commit bbc5286 (round-2 leftovers: tape tear).
+- Evidence: `app/src/glue/tapeLook.ts:170-175` (pre-filtered tape profile mips); `app/src/glue/shaders.ts:633-634, 732` (torn end filtered over about 2 px); test `glue/__tests__/tapeLook.test.ts:44` 'smooths the hand-torn end: the sample-to-sample jitter shrinks level by level'; commit bbc5286 (round-2 leftovers: tape tear).
 - Note: Assigned to capture phase A leftovers.
 
-**GLU-007 · Tape responds to Pressing and Placing** — *Designed* (owner: build order) · deduced
+**GLU-007 · Tape responds to Pressing and Placing** — *Partly met* (owner: build order) · deduced
 
 - Tape responds to Pressing as 'Rubbed down' (bubble and crease chance) and to Placing as the strip angle.
 - Source: Deduced from contact design §4.7; contact design §6.6 per-piece Glue section: Serves U014 (skill per category) for tape.
 - Check: tapeLook/tapePlan unit tests: bubble chance falls with Pressing; strip angle jitter falls with Placing.
-- Evidence: contact design §4.7 and §6.6 (design notes, not in repo); build order W4 glue-build owns `glue/tapePlan.ts` and `glue/tapeLook.ts`; Pressing/Placing channels from model-mixer W1 and ui-mixer W3 (design notes, not in repo). Missing: No Pressing or Placing channel exists; tape bubbles and angles are seeded only (`app/src/glue/tapeLook.ts`).
+- Evidence: contact design §4.7 and §6.6 (design notes, not in repo); build order W4 glue-build owns `glue/tapePlan.ts` and `glue/tapeLook.ts`; Pressing/Placing channels from model-mixer W1 and ui-mixer W3 (design notes, not in repo). Audit 20 Dec: tape bubbles, wrinkles, end angle and taper now follow the maker's skill (`app/src/glue/tapeSkill.ts` tapeHand, tests `glue/__tests__/tapeSkill.test.ts`, see GLU-135), so the effect exists, driven by the one skill value. Missing: no separate Pressing ('Rubbed down') or Placing channel exists, and the skill effect is not seen in a browser since 20 Dec.
 
 **GLU-008 · More realistic contact between layers** — *Partly met* (owner: build order) · user
 
@@ -3114,7 +3114,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Glitter can be added by putting glue down first and then pouring glitter over it.
 - Source: U031, 18 Dec.
 - Check: A glitter tool requires a glue area, then a pour step.
-- Evidence: glitter design §1 (design notes, not in repo); build order §5 later wave L5 (design notes, not in repo); no pour/blow glitter in code: LayerKind is image|text|shape|tape|glue (`app/src/model/types.ts:144`). Missing: No code. Today there is only a glitter-glue glue type (`app/src/model/glues.ts:9`) and glitter card paper. G4 (19 Dec): built and tested end to end in the real app (headless, real mouse and keys): app/tests/ui/glitter.mjs G1-G2 (glue smear, then Pour along it, one step each; Cover all glue). G5 (19 Dec): the glitter is drawn now (Renderer glitter pass in; tests/ui/glitter.mjs G2 exports the card: the picture is the same after save and reopen, and hiding the layer changes it).
+- Evidence: glitter design §1 (design notes, not in repo); build order §5 later wave L5 (design notes, not in repo); Audit 20 Dec: the early 'no code' note is obsolete; the glitter layer kind, pour and blow exist (`app/src/glitter/`), pinned by the 31-file glitter/glue vitest run (420 tests pass). G4 (19 Dec): built and tested end to end in the real app (headless, real mouse and keys): app/tests/ui/glitter.mjs G1-G2 (glue smear, then Pour along it, one step each; Cover all glue). G5 (19 Dec): the glitter is drawn now (Renderer glitter pass in; tests/ui/glitter.mjs G2 exports the card: the picture is the same after save and reopen, and hiding the layer changes it).
 - Note: User requirement U031.
 
 **GLU-077 · Glitter blown toward the top of the screen** — *Met* (owner: build order: L5, glitter and sticker design) · user
@@ -3122,7 +3122,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - After pouring, loose glitter is blown off, towards the top of the screen.
 - Source: U031, 18 Dec. The user wrote 'blow it gets blown off'.
 - Check: The blow step animates loose glitter moving toward the top of the screen and off the card.
-- Evidence: glitter design §1.3 (design notes, not in repo); build order §5 L5. Missing: No code. G4 (19 Dec): app/tests/ui/glitter.mjs G2: Blow (button and B) sends loose glitter off the top edge (offCard counted), the loose flakes that remain sit higher, none lower; sim gates in app/tests/glitter/gates.mjs, app/src/glitter/__tests__/sim.test.ts. G5 (19 Dec): drawn now; the blow itself is not animated (GLU-093). Worst-case blow (whole A6, Amount 6, Daycare) 3.3 s before, 2.5-2.6 s now (limit 4 s) by an exact speed-up of the flake loop (output byte-identical, calibration unchanged); typical blow 0.36-0.39 s.
+- Evidence: glitter design §1.3 (design notes, not in repo); build order §5 L5. G4 (19 Dec): app/tests/ui/glitter.mjs G2: Blow (button and B) sends loose glitter off the top edge (offCard counted), the loose flakes that remain sit higher, none lower; sim gates in app/tests/glitter/gates.mjs, app/src/glitter/__tests__/sim.test.ts. G5 (19 Dec): drawn now; the blow itself is not animated (GLU-093). Worst-case blow (whole A6, Amount 6, Daycare) 3.3 s before, 2.5-2.6 s now (limit 4 s) by an exact speed-up of the flake loop (output byte-identical, calibration unchanged); typical blow 0.36-0.39 s.
 - Note: User requirement U031.
 
 **GLU-078 · Glitter stays mostly on the glue** — *Met* (owner: build order: L5, glitter and sticker design) · user
@@ -3130,7 +3130,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - After blowing, glitter stays mostly where the glue was.
 - Source: U031, 18 Dec. The user wrote 'the party with glue': the part.
 - Check: Most remaining glitter lies inside the glue area.
-- Evidence: glitter design §0 D5, §3.2 (design notes, not in repo); build order §5 L5. Missing: No code. G4 (19 Dec): stored deposit measured in app/tests/ui/glitter.mjs G2: 99.9 % of the held flakes lie on glue, held never falls in a blow, 98 %+ held on glue and 90 %+ of glue slots covered in sim.test.ts.
+- Evidence: glitter design §0 D5, §3.2 (design notes, not in repo); build order §5 L5. G4 (19 Dec): stored deposit measured in app/tests/ui/glitter.mjs G2: 99.9 % of the held flakes lie on glue, held never falls in a blow, 98 %+ held on glue and 90 %+ of glue slots covered in sim.test.ts.
 - Note: User requirement U031.
 
 **GLU-079 · Some stray glitter remains** — *Met* (owner: build order: L5, glitter and sticker design) · user
@@ -3138,7 +3138,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Some stray glitter remains elsewhere on the card.
 - Source: U031, 18 Dec.
 - Check: A few glitter particles remain outside the glue area.
-- Evidence: glitter design §3.2, §8 G-R9 (design notes, not in repo); build order §5 L5. Missing: No code. G4 (19 Dec): app/tests/ui/glitter.mjs G2: strays stay after the blow (about 0.4-0.7 % of the loose flakes at the default level on the demo card, more at lower skill, G5); retention bands in GLU-086. G5 (19 Dec): the Daycare/Kindergarten order is noise at three pours (a different seed per run), so the UI gate holds the order of the groups, not of neighbours; the calibrated bands are held by calibrate.mjs on the 8-seed means.
+- Evidence: glitter design §3.2, §8 G-R9 (design notes, not in repo); build order §5 L5. G4 (19 Dec): app/tests/ui/glitter.mjs G2: strays stay after the blow (about 0.4-0.7 % of the loose flakes at the default level on the demo card, more at lower skill, G5); retention bands in GLU-086. G5 (19 Dec): the Daycare/Kindergarten order is noise at three pours (a different seed per run), so the UI gate holds the order of the groups, not of neighbours; the calibrated bands are held by calibrate.mjs on the 8-seed means.
 - Note: User requirement U031.
 
 **GLU-080 · Glitter caught in layer seams** — *Met* (owner: build order: L5, glitter and sticker design) · user
@@ -3146,7 +3146,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Glitter gets caught in the seams between layers.
 - Source: U031, 18 Dec.
 - Check: After blowing, glitter collects along piece edges and overlaps.
-- Evidence: glitter design §3.2 seams (design notes, not in repo); build order §5 L5. Missing: No code. G4 (19 Dec): app/tests/ui/glitter.mjs G2: flakes are caught at the edges of the pieces they are blown against (hundreds to thousands of caught flakes after a blow under the lettering); Properties says how many are caught at the edges. Seam gates in sim.test.ts: windward 22x to 620x the stray density below it at the five levels, lee line 0.11-0.14 of windward (limit 0.5), fine 5x chunky. G5 (19 Dec): drawn now.
+- Evidence: glitter design §3.2 seams (design notes, not in repo); build order §5 L5. G4 (19 Dec): app/tests/ui/glitter.mjs G2: flakes are caught at the edges of the pieces they are blown against (hundreds to thousands of caught flakes after a blow under the lettering); Properties says how many are caught at the edges. Seam gates in sim.test.ts: windward 22x to 620x the stray density below it at the five levels, lee line 0.11-0.14 of windward (limit 0.5), fine 5x chunky. G5 (19 Dec): drawn now.
 - Note: User requirement U031.
 
 **GLU-081 · Glitter tool with three steps** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
@@ -3157,33 +3157,33 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: glitter design §1 (design notes, not in repo); build order §5 L5. G3 (19 Dec): the tool, flyout and steps are built (`app/src/glitter/ui/GlitterFlyout.tsx`, `app/src/glitter/steps.ts`, `app/src/ui/panels/Toolbar.tsx`, key J, B to blow); the steps do NOT advance by themselves (first-slice scope: each step has a tick, the person picks the next). The simulation behind it is a stub until G1 lands. Tests: `app/src/glitter/__tests__/flyout.test.tsx`, `keys.test.ts`. G5 (19 Dec): this row CONFLICTS with the slice and the slice wins: no auto-advance (decision kept, the person picks the next step; the tick marks a done step); the requirement text stays as the long-term wish. The simulation is no longer a stub (G1/G4). Glitter rows in the Layers list have the card's right-click menu (Rename, Pour more, Blow, Remove glitter, Duplicate, Group greyed when fewer than two are picked, Lock in place, Hide, Delete; one shared builder, `pieceItems` in `app/src/ui/viewport/ContextMenu.tsx`): tests/ui/glitter.mjs G3, `app/src/glitter/__tests__/menu.test.ts`. The All-level Properties put Blow again, Pour more and Remove glitter on top, 44 px each, in view without scrolling at 1440x900 and 1024x700 on the six looks: tests/ui/glitter.mjs G10.
 - Note: Owner: glitter/sticker design (later wave L5; L6 is the workspace).
 
-**GLU-082 · Ways to lay glue for glitter** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
+**GLU-082 · Ways to lay glue for glitter** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glue for glitter can be put down with the brush, as a filled shape, as typed words written in glue strokes (glitter lettering), or on a piece ('Cover it' or 'Outline it'); glue on a piece moves, rotates, scales, restacks and is deleted with it.
 - Source: Deduced from U031 (18 Dec); glitter brief Part 2 (glitter lettering); glitter design §1.1: Classic glitter-lettering technique; glue must follow its host.
 - Check: Move a piece: its glue and held glitter follow in the same undo step.
-- Evidence: glitter design §1.1; glitter brief Part 2 (design notes, not in repo). Missing: No code.
+- Evidence: glitter design §1.1; glitter brief Part 2 (design notes, not in repo). Audit 20 Dec: glue brush strokes for glitter are built (Glue step of the flyout, `app/src/glitter/ui/GlitterFlyout.tsx`) and the glitter follows its glue when the glue layer or group moves (GLU-139, `follow.test.ts`). Missing: filled-shape glue, typed glitter lettering, and 'Cover it' / 'Outline it' on a piece.
 
 **GLU-083 · Pouring glitter controls** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Pouring is a drag over the card (holding still pours more) or a one-click 'Shake over the glue' over all fresh glue; controls are colour, flake size (Ultrafine to Chunky, Mix), Amount ('A pinch' to 'Loads') and stream width; spill comes from skill, not a slider; pouring with no fresh glue shows a one-time friendly warning but is allowed.
 - Source: Deduced from U031 (18 Dec); glitter design §1.2: Physical pour with sensible defaults.
 - Check: One pour gesture = one undo step 'Pour gold glitter'.
-- Evidence: glitter design §1.2 (design notes, not in repo). Missing: No code.
+- Evidence: glitter design §1.2 (design notes, not in repo). Audit 20 Dec: built and tested (`glitter/ui/GlitterFlyout.tsx`, `glitter/actions.ts`, `flyout.test.tsx`, `actions.test.ts`): drag pour with hold-still, 'Cover all glue', colour, flake size (three: fine, medium, chunky), Amount 0.6-6, stream width 4-30 mm, one undo step, 'There is no glue to cover' warning. Missing: Ultrafine and Mix sizes, 'A pinch'/'Loads' wording, and the one-time warning for pouring with no fresh glue by drag.
 
 **GLU-084 · Blowing glitter controls** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Blowing sends loose glitter towards the top of the screen by default (8-way dial plus free angle, converted through the view), with Gentle/Normal/Hard strength inside the measured range of human breath, an aimed blow by dragging, 'Blow again' on what is left and 'Tap off the extra'.
 - Source: Deduced from U031 (18 Dec); glitter design §1.3: 'Blow it gets blown off towards the top of the screen.'
 - Check: Default blow direction is up the screen at any view rotation.
-- Evidence: glitter design §1.3 (design notes, not in repo). Missing: No code.
+- Evidence: glitter design §1.3 (design notes, not in repo). Audit 20 Dec: built and tested: eight-way direction pad (GLU-125, `DirPad.tsx`, `blowDirection.test.ts`), Gentle/Normal/Hard (`GLITTER_STRENGTHS`), 'Blow again', turbulence (GLU-129). Missing: free blow angle, aimed blow by dragging, 'Tap off the extra', and conversion of the default direction through a rotated view.
 
 **GLU-085 · Where glitter ends up** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter mostly stays on wet glue (wet glue holds the first layer and is never moved by a blow); some strays remain elsewhere, more downwind with streaks, and glitter is caught at seams: windward up-steps fill with a wedge, lee bands behind down-steps catch some, lifted edges trap flakes; fine glitter catches much more than chunky.
 - Source: Deduced from U031 (18 Dec); glitter design §0 D5, §3.2: Aeolian-transport research applied to the user's description.
 - Check: G-S1 wet holds under hard blows; G-S2 windward line ≥ 5× strays below, lee line present and thinner; G-S3 fine ≥ 5× chunky per mm of edge.
-- Evidence: glitter design §0 D5, §3.2 (design notes, not in repo). Missing: No code. G4 (19 Dec): seam numbers by level, 8 seeds, 0.3 mm piece, fine, Weekend crafter pour: windward line per mm2 6.6-8.0, stray density below 0.29 (Daycare) to 0.01 (God-like), ratio 22-620 (gate 5), lee/windward 0.11-0.14 (gate 0.5).
+- Evidence: glitter design §0 D5, §3.2 (design notes, not in repo). Missing: lee and windward strengths are estimates (no seam photo), so it stays partly met. G4 (19 Dec): seam numbers by level, 8 seeds, 0.3 mm piece, fine, Weekend crafter pour: windward line per mm2 6.6-8.0, stray density below 0.29 (Daycare) to 0.01 (God-like), ratio 22-620 (gate 5), lee/windward 0.11-0.14 (gate 0.5).
 - Note: Lee/windward strengths are estimates (no seam photo yet).
 
 **GLU-086 · Off-glue glitter by skill** — *Met* (owner: build order: L5, glitter and sticker design) · deduced
@@ -3206,7 +3206,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Glitter is a new z-ordered layer kind that stores both the recipe (pours and blows with seeds) and the resulting flakes as a compact binary deposit asset with the card, so undo, redo, reopening and export reproduce it exactly; the app never re-simulates on its own, and 'Redo the glitter' replays the recipe on the card as it is now as one undo step.
 - Source: Deduced from U015 (18 Dec); U031 (18 Dec); glitter brief simulation; glitter design §0 D1-D2, §2: Results stored as data; one pour lands on many things at once.
 - Check: G-D1: worker and main thread produce byte-identical deposits; reopen gives identical render.
-- Evidence: glitter design §0 D1-D2, §2 (design notes, not in repo); build order §5 L5 (new layer kind via LAYER_KINDS and a normalize guard). Missing: No code.
+- Evidence: glitter design §0 D1-D2, §2 (design notes, not in repo); build order §5 L5 (new layer kind via LAYER_KINDS and a normalize guard). Audit 20 Dec: built: layer kind, recipe (actions with seeds), GLS1 binary deposit asset with save and reopen (`glitter/model.ts`, `glitter/deposit/format.ts`, `deposit.test.ts`, `model.test.ts`; headless `tests/ui/glitter.mjs` G2 round trip). Missing: 'Redo the glitter' replay command, and a byte-identical worker-versus-main check (G-D1) was not seen.
 
 **GLU-089 · Glitter follows changes beneath it** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
@@ -3234,7 +3234,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Glitter colours are Gold, Silver, Red, Green, Blue, Copper, Pink, Purple, Holographic, Holographic gold, Iridescent, Snow white and Any colour, plus Christmas mix and Snowfall mixes; re-colouring is render-only and one undo step; no brand names.
 - Source: Deduced from U031 (18 Dec); glitter design §6.6: Colour choices the brief listed, with plain names.
 - Check: String grep gate for brands.
-- Evidence: glitter design §6.6 (design notes, not in repo). Missing: No code.
+- Evidence: glitter design §6.6 (design notes, not in repo). Audit 20 Dec: nine plain-named solid colours are built (`GLITTER_INKS` in `app/src/glitter/model.ts`: Gold, Silver, Red, Green, Blue, Copper, Pink, Purple, Snow white; `InkPicker.tsx`; `model.test.ts`). Missing: Holographic, Holographic gold, Iridescent, Any colour, Christmas mix and Snowfall mixes; re-colour as one undo step not checked.
 
 **GLU-093 · Pour and blow animations** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
@@ -3258,12 +3258,12 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Duplicate glitter: different glint set.
 - Evidence: glitter design §2.1 (design notes, not in repo). Missing: No code.
 
-**GLU-096 · Glitter cannot be dragged** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
+**GLU-096 · Glitter cannot be dragged** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter layers cannot be dragged or transformed directly ('Glitter stays where it landed. Blow it, tap it off or brush it off.').
 - Source: Deduced from glitter design §2.1: Physical behaviour; glitter is not a movable piece.
 - Check: Drag attempt shows the message.
-- Evidence: glitter design §2.1 (design notes, not in repo). Missing: No code.
+- Evidence: glitter design §2.1 (design notes, not in repo). Audit 20 Dec: glitter has no handles or outline and is picked only from the Layers panel (`ui/viewport/geometry.ts:85`, `groupCanvas.ts` isTransformable false; group move, turn, flip and stretch skip it, pinned by `glitter/__tests__/groups.test.ts`). Missing: the friendly 'Glitter stays where it landed...' message on a drag attempt.
 
 **GLU-097 · Glitter renders as glinting facets** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
@@ -3277,7 +3277,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Glitter glints are deterministic and never flicker: no time input, byte-identical renders with fixed ids, a 1 px pan never changes which flakes glint, zoom changes glint energy by ≤ 15 %, and export tiles have no seams.
 - Source: Deduced from U031 (18 Dec); glitter brief (no flicker); glitter design §6.7, G-D3-G-D6: Glints that do not flicker when nothing moves.
 - Check: G-D3, G-D4 (viewport vs export ≤ 2/255, seams ≤ 1/255), G-D5, G-D6.
-- Evidence: glitter design §6.7, G-D3 to G-D6 (design notes, not in repo). Missing: No code. Lane DET (19 Dec): ONE export taken right after Undo, Redo or reopening a card with a glitter layer is final. The cause of the old stale frame was that the draw only ASKS for a decode of a deposit that is not in memory and skips the layer, and `Engine.whenIdle` did not start or wait for it (the first fix of that was written with literal `\n` characters and so was one long comment, i.e. dead code). `whenIdle` now starts the decode of every visible glitter layer's deposit that is not cached and waits for all decodes in flight (`src/engine/Engine.ts`); `src/engine/__tests__/whenIdleGlitter.test.ts` (4 tests; the evicted-deposit test fails without the fix); `tests/ui/glitter.mjs` compares single exports again (no `settledExport`), and a new check compares the export right after the last Redo with the one before the Undos. A picture asset after undo was checked the same way (`tests/diag/undo-export.mjs --kind image --mode remove`): its exports at once and 1.5 s later are equal. The GPU driver's own 1 LSB flips (NFR-072) are the only remaining differences between exports of one state, so the glitter test settles the GPU first and compares its single exports (before the Undos vs after the last Redo, before saving vs after reopening) at 2 LSB in under 0.2 % of the pixels, while hiding the layer must change the picture by more than that (a stale or missing glitter layer moves thousands of pixels).
+- Evidence: glitter design §6.7, G-D3 to G-D6 (design notes, not in repo). Missing (audit 20 Dec): the viewport-versus-export tile gate G-D4 and the 1 px pan and zoom-energy gates G-D5/G-D6 are not measured; determinism by construction (no time input) and the export-after-undo fix are built. Lane DET (19 Dec): ONE export taken right after Undo, Redo or reopening a card with a glitter layer is final. The cause of the old stale frame was that the draw only ASKS for a decode of a deposit that is not in memory and skips the layer, and `Engine.whenIdle` did not start or wait for it (the first fix of that was written with literal `\n` characters and so was one long comment, i.e. dead code). `whenIdle` now starts the decode of every visible glitter layer's deposit that is not cached and waits for all decodes in flight (`src/engine/Engine.ts`); `src/engine/__tests__/whenIdleGlitter.test.ts` (4 tests; the evicted-deposit test fails without the fix); `tests/ui/glitter.mjs` compares single exports again (no `settledExport`), and a new check compares the export right after the last Redo with the one before the Undos. A picture asset after undo was checked the same way (`tests/diag/undo-export.mjs --kind image --mode remove`): its exports at once and 1.5 s later are equal. The GPU driver's own 1 LSB flips (NFR-072) are the only remaining differences between exports of one state, so the glitter test settles the GPU first and compares its single exports (before the Undos vs after the last Redo, before saving vs after reopening) at 2 LSB in under 0.2 % of the pixels, while hiding the layer must change the picture by more than that (a stale or missing glitter layer moves thousands of pixels).
 
 **GLU-099 · Glitter flake size and anti-aliasing** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
@@ -3291,7 +3291,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Glitter controls are keyboard reachable (Blow takes Enter, the direction dial steps by 45° with arrows), status goes to the live region, and the properties panel shows a plain stats line (flakes on glue, loose, caught at edges, on the desk).
 - Source: Deduced from glitter design §9: Accessibility and clarity.
 - Check: Keyboard UI test.
-- Evidence: glitter design §9 (design notes, not in repo). G3-G5 (19 Dec): the stats line (stuck, loose, caught at the edges, blown off) and the live-region status are built; every Properties and flyout button is 44 px or more (tests/ui/glitter.mjs G3, G10). Missing: the direction dial (the Blow button has the key B).
+- Evidence: glitter design §9 (design notes, not in repo). G3-G5 (19 Dec): the stats line (stuck, loose, caught at the edges, blown off) and the live-region status are built; every Properties and flyout button is 44 px or more (tests/ui/glitter.mjs G3, G10). Audit 20 Dec: the direction dial now exists (`glitter/ui/DirPad.tsx`, a radiogroup whose arrow keys go round, 44 px cells; tests `flyout.test.tsx`, `keys.test.ts`, `ui.test.tsx`), so the earlier 'dial missing' note is obsolete. Missing: a dedicated keyboard UI test of Blow on Enter and a 45 degree step per arrow is only covered through those component tests.
 
 **GLU-101 · Sticker as a cut-out option** — *Designed* (owner: build order: L5, glitter and sticker design) · user
 
@@ -3450,26 +3450,26 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Note: Before: grey puddles with a dark, stair-stepped outline and bubble-like blobs over piece edges (headless render on 18 Dec).
 - Note: 19 Dec (U071): the owner wants longer hot glue strings (20 to 150 mm) that can leave the piece (GLU-123); this row stays about the strings inside the piece.
 
-**GLU-122 · Tape long edges are fuzzy; duct threads are white and bend** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**GLU-122 · Tape long edges are fuzzy; duct threads are white and bend** — *Partly met (built, not seen in a browser)* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - The long edges of masking and washi tape show a fine fibre fuzz and duct tape a light one; the duct threads are white and soft, so they bend instead of sticking straight out; torn ends stay as they are; clear film and electrical vinyl stay clean.
 - Source: U071 (19 Dec, answered on the questions page), question fibres-tape-edges, answer "Fuzzy long edges" with the note: "The threads for duct tape are white and don't stick straight out but have bend since it's a soft these" (the owner's words, typos included).
 - Check: Headless tape strip of each kind: fuzz density per mm in the TAPE_EDGE_FIBRES bands, duct hairs white and curved, none on clear and electrical.
-- Evidence: Decision only (docs/DECISIONS.md, size M). The table exists in render/edgeFibres.ts but no tape shader draws it. Related: RND-163. Nothing built.
+- Evidence: Related: RND-163. Audit 20 Dec: the tape shader now draws the long-edge hairs (`app/src/glue/shaders.ts:833-` 'fuzzy long edges', TEF_* defines from the TAPE_EDGE_FIBRES table in `render/edgeFibres.ts`; table and defines pinned by `render/__tests__/edgeFibres.test.ts`). Missing: no recorded browser look at the hairs on a real strip, and the duct-white-bent colour rule is not confirmed against the shader; docs/OUTSTANDING.md still lists fibres-tape-edges as open.
 
-**GLU-123 · Hot glue strings can be long** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**GLU-123 · Hot glue strings can be long** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - Hot glue strings can run 20 to 150 mm and leave the piece; on white paper clear glue stays nearly invisible at low mess, as in real photos.
 - Source: U071 (19 Dec, answered on the questions page), question hot-glue-strings, answer "Longer strings".
 - Check: A piece with hot glue shows strings beyond its edge; export matches the view; undo and file round trip work.
-- Evidence: Decision only (docs/DECISIONS.md, size L). Today strings are 3 to 6 mm inside the piece glue field (GLU-121). Needs a card-level string overlay and a longer view and export reach. Nothing built.
+- Evidence: Decision only (docs/DECISIONS.md, size L). Today strings are 3 to 6 mm inside the piece glue field (GLU-121). Needs a card-level string overlay and a longer view and export reach. Audit 20 Dec: now built as GLU-140 (`glue/hotStringMap.ts`, 9 unit tests, drawn by `gluePass.drawPieceOverlay`), unit-tested but not seen in a browser; this row follows GLU-140.
 
-**GLU-124 · Glitter follows the glue it sits on** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**GLU-124 · Glitter follows the glue it sits on** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - When a glued piece or group moves, turns or scales, the glitter on its glue moves with it.
 - Source: U071 (19 Dec, answered on the questions page), question glitter-follow-pieces, answer "Follow the glue".
 - Check: Pour glitter on a piece, move and turn it and its group: the glitter stays on the glue; undo restores both.
-- Evidence: Decision only (docs/DECISIONS.md, size L). Contradicts the card-space deposit of docs/GLITTER.md 1.3. Needs UI-106 (glue turns with a group) first. Nothing built.
+- Evidence: Decision only (docs/DECISIONS.md, size L). Contradicts the card-space deposit of docs/GLITTER.md 1.3. Needs UI-106 (glue turns with a group) first. Audit 20 Dec: built as GLU-139 (`glitter/follow.ts`, 18 tests in `follow.test.ts`), unit-tested but not seen in a browser; this row follows GLU-139.
 
 **GLU-125 · Glitter can be blown in eight directions** — *Met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
@@ -3546,7 +3546,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - "How well the tape is placed on the paper should be determined by skill level with more wrinkles and more uneven cutting/ripping of the paper as you get worse." Reference photos of masking tape (strips with torn ends, creases, wrinkles, crossed strips, twisted bits) and duct tape (woven grid, gloss, frayed torn ends).
 - Source: U076, 19 Dec, with the masking-tape and duct-tape reference photos.
 - Check: at Daycare a strip has many wrinkles and creases and ragged, uneven torn ends and a crooked line; at God-like it is flat, straight and cleanly cut; every level in between lies between them; same strip, same look every time (deterministic).
-- Evidence: Built 19 Dec, extended 20 Dec (BUILT, NOT SEEN IN A BROWSER after the 20 Dec extension). glue/tapeSkill.ts is the skill table (	apeHand(skill), values at Daycare / Kindergarten / Weekend / Master, every one x eyondHumanScale so exactly 0 at God-like): torn-end raggedness x2.4/1.7/1/0.45; scissors wobble 1.4/0.9/0.35/0.08 mm; cut/tear jaggedness (polyline of snips along the end) 1.3/0.85/0.35/0.07 mm; end angle x3/2/1/0.3; long-edge waviness 1.1/0.7/0.3/0.07 mm; taper of the width from one end to the other 1.6/1.0/0.4/0.08 mm (signed by seed: strip pulled at an angle); uneven-pressure slope 0.34/0.24/0.13/0.04 (broad stretched/bunched patches in the shading normal); tip curl x1.9/1.5/1/0.7 (the tips only, the glued underside stays flat, the flat cast shadow hc=0.012 is untouched); air bubbles 2.4/1.6/0.8/0.2 per strip on every tape kind; wrinkles per 40 mm 6/4/2/0.5, strength 1.6/1.3/0.9/0.5, up to 8 (shader array widened 2 to 6 to 8, crease width grows with strength), and each wrinkle may come with a parallel neighbour (bunched film, chance 0.7/0.5/0.25/0.05). Paper tape (masking, washi) tears fibrous and gets fibre length x tear; clear and vinyl cut straighter; duct tape tears along a weft thread, its steps and threads scale with the skill and its ends gain a small jag. At God-like both ends are straight square scissors cuts, nothing is lifted, bubbled, wrinkled, tapered or pressed unevenly. The skill is read once when a Tape-tool strip is laid and stored as TapeLayer.laid = {v:1, skill} (version seam kept). The automatic 	ape-corners strips now follow the skill too: gluePass.drawPieceOverlay builds their spec with 	apeHand(piece ladder skill) (look.cut.skill), so a Daycare piece is taped with ragged, crooked, wrinkled strips and a God-like piece with clean ones. Every random choice is a hash of the layer seed. Tests: glue/__tests__/tapeSkill.test.ts (every table value monotone and 0 at God-like; ends more uneven at Daycare than Master for masking/washi/clear/duct; monotone for one strip; God-like profile exactly 0; wrinkle and bubble counts monotone and deterministic; taper/pressure/curl monotone; auto strips are specced with the piece hand and are rougher at Daycare, clean at God-like - the wiring check reads the source of gluePass because the pass needs WebGL); src/glue, src/render (except a mojibake failure in the other agent's edgeOcclusion text test) and 	sc pass. Looked at in the running app on 19 Dec only, before the extension (masking strips at 0/.5/.75/1: Daycare ragged ends and thin creases). Not done / not seen: the 20 Dec shader changes (taper, pressure patches, wider creases, 8-slot array, bubbles on opaque tapes) were not looked at in a browser or compared with the photos, so the numbers are first guesses; no crossed or twisted strips; no lay rotation of the whole strip (the crooked lay is shown as taper and end angle, not a rotated layer); the skill is not shown on the layer in the panel; bubbles on opaque tape only tilt the shading (no rim).
+- Evidence: Built 19 Dec, extended 20 Dec (BUILT, NOT SEEN IN A BROWSER after the 20 Dec extension). glue/tapeSkill.ts is the skill table (tapeHand(skill), values at Daycare / Kindergarten / Weekend / Master, every one x beyondHumanScale so exactly 0 at God-like): torn-end raggedness x2.4/1.7/1/0.45; scissors wobble 1.4/0.9/0.35/0.08 mm; cut/tear jaggedness (polyline of snips along the end) 1.3/0.85/0.35/0.07 mm; end angle x3/2/1/0.3; long-edge waviness 1.1/0.7/0.3/0.07 mm; taper of the width from one end to the other 1.6/1.0/0.4/0.08 mm (signed by seed: strip pulled at an angle); uneven-pressure slope 0.34/0.24/0.13/0.04 (broad stretched/bunched patches in the shading normal); tip curl x1.9/1.5/1/0.7 (the tips only, the glued underside stays flat, the flat cast shadow hc=0.012 is untouched); air bubbles 2.4/1.6/0.8/0.2 per strip on every tape kind; wrinkles per 40 mm 6/4/2/0.5, strength 1.6/1.3/0.9/0.5, up to 8 (shader array widened 2 to 6 to 8, crease width grows with strength), and each wrinkle may come with a parallel neighbour (bunched film, chance 0.7/0.5/0.25/0.05). Paper tape (masking, washi) tears fibrous and gets fibre length x tear; clear and vinyl cut straighter; duct tape tears along a weft thread, its steps and threads scale with the skill and its ends gain a small jag. At God-like both ends are straight square scissors cuts, nothing is lifted, bubbled, wrinkled, tapered or pressed unevenly. The skill is read once when a Tape-tool strip is laid and stored as TapeLayer.laid = {v:1, skill} (version seam kept). The automatic tape-corners strips now follow the skill too: gluePass.drawPieceOverlay builds their spec with tapeHand(piece ladder skill) (look.cut.skill), so a Daycare piece is taped with ragged, crooked, wrinkled strips and a God-like piece with clean ones. Every random choice is a hash of the layer seed. Tests: glue/__tests__/tapeSkill.test.ts (every table value monotone and 0 at God-like; ends more uneven at Daycare than Master for masking/washi/clear/duct; monotone for one strip; God-like profile exactly 0; wrinkle and bubble counts monotone and deterministic; taper/pressure/curl monotone; auto strips are specced with the piece hand and are rougher at Daycare, clean at God-like - the wiring check reads the source of gluePass because the pass needs WebGL); src/glue, src/render (except a mojibake failure in the other agent's edgeOcclusion text test) and tsc pass. Looked at in the running app on 19 Dec only, before the extension (masking strips at 0/.5/.75/1: Daycare ragged ends and thin creases). Not done / not seen: the 20 Dec shader changes (taper, pressure patches, wider creases, 8-slot array, bubbles on opaque tapes) were not looked at in a browser or compared with the photos, so the numbers are first guesses; no crossed or twisted strips; no lay rotation of the whole strip (the crooked lay is shown as taper and end angle, not a rotated layer); the skill is not shown on the layer in the panel; bubbles on opaque tape only tilt the shading (no rim).
 
 **GLU-136 · The edge of the glue is not a clean line** — *Met* (owner: this session) · user
 
@@ -3814,7 +3814,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 
 ## Rendering (RND)
 
-Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 171 requirements (79 met, 52 partly met, 16 designed, 20 planned, 1 standing rule, 3 superseded).
+Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 173 requirements (78 met, 63 partly met, 8 designed, 20 planned, 1 standing rule, 3 superseded).
 
 **RND-001 · Hand-crafted look through shaders** — *Partly met* (owner: build order) · user
 
@@ -4135,13 +4135,13 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Evidence: The switch lives in `ViewControls.tsx:28`; `ui.renderOn` is session UI state in `app/src/state/store.ts:55,143` and is not in the project. `renderView.test.ts:72-77` checks the saved project JSON has no renderOn; `setProject` (store.ts) never touches `ui`, so opening or reopening a card leaves the switch alone. Committed in 0f93b40.
 - Note: Checked 18 Dec: The physical-UI design restyles the switch later (L1-L3), not a gap.
 
-**RND-043 · Render switch default and memory** — *Partly met* (owner: owner decision (OPEN_QUESTIONS Render-D2)) · deduced
+**RND-043 · Render switch default and memory** — *Met* (owner: owner decision (OPEN_QUESTIONS Render-D2)) · deduced
 
 - The render switch defaults to on, is remembered between sessions like the UI theme, can be overridden with ?render=0|1 for tests (not remembered), is not saved in the card and adds no undo history entry.
 - Source: Deduced from U039 (18 Dec); render defaults design §D: It is a working-view preference, not part of the card.
 - Check: `renderView.test.ts`: default true, localStorage persistence, URL override, no history entry, project untouched.
-- Evidence: Working: it defaults to on, `?render=0|1` overrides it and is read once at store creation (`store.ts:117-120`), it is never written into the card, and a toggle adds no undo entry; `renderView.test.ts:47-78` (default true, URL override) and `:80-105` (no history entry, project untouched) pass. Missing: it is not remembered between sessions; the code and test `renderView.test.ts:63-70` make it session-only (final design F11: a stored 'off' would open the next session flat). If the user wants it remembered, one localStorage key in `store.ts` closes it.
-- Note: Waiting for the owner: the requirement says remembered like the UI theme; the design and code keep it session only, because a stored "off" would open the next session flat.
+- Evidence: Working: it defaults to on, `?render=0|1` overrides it and is read once at store creation (`store.ts:117-120`), it is never written into the card, and a toggle adds no undo entry; `renderView.test.ts:47-78` (default true, URL override) and `:80-105` (no history entry, project untouched) pass. Fixed 20 Dec: it is remembered in one localStorage key (`gluesday.renderView` '1'/'0', written by `setUi` in `store.ts`, read once by `initialRenderOn`; ?render=0|1 still wins, a fresh browser starts on); test `renderView.test.ts` 'RND-043'. Risk (final design F11): a stored 'off' opens the next session flat.
+- Note: Implemented as the requirement says (remembered like the UI theme); the owner may still revisit the F11 concern (Render-D2).
 
 **RND-044 · What render-off shows and drops** — *Met* (owner: none) · deduced
 - Note: Checked 18 Dec: Render off still shows the app's own desk and the card's drop shadow (editor chrome, final design D.3 note).
@@ -4218,7 +4218,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Card-wide light falloff follows inverse-square physics, capped per light kind (candle 0.50, lamp and fire 0.25, window and softbox 0.15, scanner 0): on a 127×178 mm card the range is within ±25 % of the physical range for the preset's own lamp azimuth (lamp 10-17 %, fire 16-27 %, candle 49-78 %, window and softbox 10-18 %), at least 35 % for candle, with warm R/B rising toward the dark end.
 - Source: Deduced from U003 (17 Dec); U004 (17 Dec); U024 (18 Dec); `RENDER_REALISM.md` §1 item 8, §5 R-03, §6 RG5; insights_render R-03 (research notes, not in repo); build order D15: R-03 W5 (design notes, not in repo); work log 7 §5 (mechresearch top 10, item 5); build-order decision 10; build order: build_plan D15 R-03: Today the cap at `model/scene.ts:186` holds falloff to 0.8-2.9 %; the ground-truth night-lamp photo shows 43 %.
 - Check: RG5 per preset; scene tests bound ≤0.5·capFor·unevenness.
-- Evidence: build order W5 render-realism-a R-03 (`model/scene.ts:186` falloff caps, RG5); W6 render-realism-b (`light.ts` tau tempering). Missing: Not built.
+- Evidence: build order W5 render-realism-a R-03 (`model/scene.ts:186` falloff caps, RG5); W6 render-realism-b (`light.ts` tau tempering). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: TENSION with U003 ('lighting not completely uniform... that effect should be subtle') and U039 (usable defaults): strong falloff should stay in mood presets (Candlelight 1.0, Fireside 0.9, Christmas evening 0.8 unevenness) while the default preset stays subtle; needs a design decision. Worst-case candle (78 %) and fire (27 %) exceed the proposed caps: measure each preset's actual range first. Tension with U003 and the 12 % cap; a decision is needed. Tension with U003 ('subtle') and RND-052: a candle falloff of 49-78 % across the card is not subtle; see contradictions. Conflicts with RND-052's 12 % cap and the 'subtle' wording of RND-051; one of them must give.
 
 **RND-054 · A flat sheet renders at its albedo** — *Met* · deduced
@@ -4276,7 +4276,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Each light has one physical source size that sets both its shadow penumbra and its highlight (candle about 6 mm radius, fairy bulb about 3 mm, flash its own size; lamp, window, softbox and fire from distance and softness); shadows are not made sharper than about 2.3° full angle unless the source really is tiny, and the penumbra floor is 0.04 mm.
 - Source: Deduced from U004 (17 Dec); U024 (18 Dec); `RENDER_REALISM.md` §1 item 2, §2 (light-size table), §5 R-02; insights_render R-02 (research notes, not in repo); build order: build_plan D15 R-02; work log 7 §5 (mechresearch top 10, item 4): Today shadows are 0.6-0.8× as soft as the highlights imply; shadows sharper than about 1.5° read as fake (Rademacher 2001).
 - Check: `light.test.ts`: for every light kind tan(u_lShp.x) equals sPar within 1e-6; RG3 and RG6.
-- Evidence: build order W3 rc S1 R-02 (`shadow.ts:116` floor 0.12 -> 0.04 mm); W6 render-realism-b (source size in `light.ts`); gates RG3, RG6. Missing: Not built.
+- Evidence: build order W3 rc S1 R-02 (`shadow.ts:116` floor 0.12 -> 0.04 mm); W6 render-realism-b (source size in `light.ts`); gates RG3, RG6. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Also recorded as: "One light-source size drives both the shadow penumbra and the highlight size, and no shadow is sharper than a 1.5° source." Replaces: `RENDERING.md` §6.2 penumbra-only light-size table; separate 0.1 + 0.3·soft highlight formula.
 
 **RND-062 · Subtle photographer's shade** — *Met* · deduced
@@ -4313,7 +4313,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The lit side next to a step is not darkened (≥0.99 of open paper at 0.5-2 mm from the edge), and ambient occlusion beside a step is one-sided under a key light and takes colour bounce from the caster (kb about 0.6).
 - Source: Deduced from `RENDER_REALISM.md` §2 (ambient lobe), §5 R-07, §6 RG2; insights_render R-07 (research notes, not in repo): Today the lit side drops to 0.96 and AO is grey and omnidirectional.
 - Check: RG2 ≥0.99; colour-bounce visible beside a red caster.
-- Evidence: build order W3 rc S1 R-07 (one-sided AO, colour bounce); W6 render-realism-b R-01 (RG2). Missing: Not built.
+- Evidence: build order W3 rc S1 R-07 (one-sided AO, colour bounce); W6 render-realism-b R-01 (RG2). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Needs one coarse u_albedo tap in SHADOW_FS within the 70 ms ledger. Replaces: `RENDERING.md` §6.3 ambient lobe 'strength 0.1-0.3, all-round'.
 
 **RND-067 · Shadow recovery beside steps** — *Planned* (owner: build order) · deduced
@@ -4321,7 +4321,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Outside an edge on the shadow side, shadow recovers to 50 % at about 1.5 mm and 90 % at about 3 mm (±30 %) for a matched step height, with no hard outer edge.
 - Source: Deduced from `RENDER_REALISM.md` §6 RG3; insights_render R-01, R-02, R-07 (research notes, not in repo): Today the shadow is a plateau with a 0.17-0.25 mm hard edge.
 - Check: RG3 on 16 ground-truth photos (estimate the photo's step height first).
-- Evidence: build order W3 rc S1 R-02 floor and R-07; W6 render-realism-b R-02 source size (RG3). Missing: Not built.
+- Evidence: build order W3 rc S1 R-02 floor and R-07; W6 render-realism-b R-02 source size (RG3). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **RND-068 · Glued flat pieces cast almost no shadow** — *Designed* (owner: build order) · deduced
 
@@ -4342,7 +4342,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Each glued flat piece gets a seeded micro-tilt on its shading normal (δ = min(|N(0, 1°)|, 3°), uniform azimuth, seeded by piece id), giving 1-6 % tone spread between adjacent same-paper pieces under a 42° key; shadows are unchanged.
 - Source: Deduced from `RENDER_REALISM.md` §1 item 3, §5 R-11, §6 RG17; insights_render R-11 (research notes, not in repo); build order D15: R-11 W3 (design notes, not in repo): Real glued pieces are never perfectly coplanar; glossy glints need tilt.
 - Check: RG17: 1-6 % coplanar tone spread on 16/stack ground truth (26 % is an upper bound).
-- Evidence: build order W3 rc S1 R-11 micro-tilt (`piece.ts` u_tilt + CPU, RG17); no u_tilt in `app/src` today. Missing: Not built.
+- Evidence: build order W3 rc S1 R-11 micro-tilt (`piece.ts` u_tilt + CPU, RG17); no u_tilt in `app/src` today. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: How much of the photo's spread is tilt vs curl is open (RENDER_REALISM Q8).
 
 **RND-071 · Glints from micro-tilted facets** — *Planned* (owner: build order) · deduced
@@ -4350,14 +4350,14 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Specular glints on paper come from micro-tilt of the sheet, not a flat mirror.
 - Source: Deduced from U024 (18 Dec); build-order decision 10; build order: build_plan D15 R-11; work log 7 §5 (mechresearch top 10, item 8): Research insight: glints need micro-tilt.
 - Check: Gates RG17, RG6.
-- Evidence: build order W3 rc S1 R-11 (RG17, RG6). Missing: Not built.
+- Evidence: build order W3 rc S1 R-11 (RG17, RG6). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **RND-072 · Glossy pieces can catch lamp glints** — *Planned* (owner: build order) · deduced
 
 - Glossy pieces can show lamp glints: in the Kitchen preset with the lamp azimuth along a card diagonal, a glossy-photo piece at the corner toward the lamp shows ≥0.1 % clipped pixels, and in other presets zenith reflections modulate glossy pieces by ≥10 % luminance.
 - Source: Deduced from `RENDER_REALISM.md` §1 item 3, §6 RG6; insights_render R-11, R-14 (research notes, not in repo): Missing glints are mostly geometry: the camera sits 305 mm above a 5×7 card so lamps mirror off the card.
 - Check: RG6 against 16/postcard-photo-print glossy ground truth.
-- Evidence: build order W3 rc S1 R-11; W5 render-realism-a R-14 room zenith (RG6, RG7). Missing: Not built.
+- Evidence: build order W3 rc S1 R-11; W5 render-realism-a R-14 room zenith (RG6, RG7). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: An oblique camera (R-23) is deferred.
 
 **RND-073 · Highlights do not shimmer** — *Planned* (owner: build order) · deduced
@@ -4365,7 +4365,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Highlights do not shimmer: frame-to-frame highlight flicker on a moving glossy bevel stays ≤2 % luma (geometric specular anti-aliasing).
 - Source: Deduced from `RENDER_REALISM.md` §3.10, §5 R-12, §6 RG19; insights_render R-12 (research notes, not in repo): Needed once pieces move (curls, animations, micro-tilt).
 - Check: RG19 on an animation capture.
-- Evidence: build order W5 render-realism-a R-12 specular AA in `rig.ts` (RG19); no specular AA in the rig today. Missing: Not built.
+- Evidence: build order W5 render-realism-a R-12 specular AA in `rig.ts` (RG19); no specular AA in the rig today. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **RND-074 · Sub-pixel detail averages, never aliases** — *Partly met* (owner: build order) · deduced
 
@@ -4520,7 +4520,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - A capture mode simulates VHS video.
 - Source: U006, 17 Dec.
 - Check: Picking VHS shows tape artefacts (chroma bleed, noise, tracking).
-- Evidence: build order W1 capture-B (VHS); capture pipeline design (design notes, not in repo); `app/src/ui/panels/scene/captureUi.ts:48` (label already in data). Missing: Not built.
+- Evidence: build order W1 capture-B (VHS); capture pipeline design (design notes, not in repo); `app/src/ui/panels/scene/captureUi.ts:48` (label already in data). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Soft looks must use the crisper end of their range (U039).
 
 **RND-096 · CRT capture** — *Planned* (owner: build order) · user
@@ -4528,7 +4528,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - A capture mode simulates a CRT screen.
 - Source: U006, 17 Dec (also: work log 3 §1; work log 4 §7). The user wrote 'vet': read as CRT (keys one off).
 - Check: Picking CRT shows scanlines or phosphor mask and screen curvature or glow.
-- Evidence: build order W1 capture-B (CRT); capture pipeline design (design notes, not in repo). Missing: Not built.
+- Evidence: build order W1 capture-B (CRT); capture pipeline design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Phase B pending.
 
 **RND-097 · Digital camera capture** — *Met* · user
@@ -4557,14 +4557,14 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Render modes include a 90s computer art look.
 - Source: U008, 17 Dec.
 - Check: Picking it gives a low-colour, dithered or pixelated early-computer look.
-- Evidence: build order W4 capture C (retro); capture pipeline design (design notes, not in repo). Missing: Not built.
+- Evidence: build order W4 capture C (retro); capture pipeline design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **RND-101 · Digital render look** — *Planned* (owner: build order) · user
 
 - Render modes include a digital (CG) render look.
 - Source: U008, 17 Dec.
 - Check: Picking it gives a clean computer-rendered look of the paper scene.
-- Evidence: build order W4 capture C (render). Missing: Not built.
+- Evidence: build order W4 capture C (render). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **RND-102 · More capture looks of our choosing** — *Met* · user
 
@@ -4608,7 +4608,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Digital render Studio and Clay, and 90s computer art 256 colours, 16 colours and 1-bit, are never cut from the capture work.
 - Source: Deduced from capture design musts: Serves U008 directly.
 - Check: These modes ship in phase A.
-- Evidence: build order W4 capture C (C1-C9); `app/src/ui/panels/__tests__/captureUi.test.ts:177` 'phase A: no screen modes, no toy camera, no framing chips'. Missing: Not built.
+- Evidence: build order W4 capture C (C1-C9); `app/src/ui/panels/__tests__/captureUi.test.ts:177` 'phase A: no screen modes, no toy camera, no framing chips'. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Acceptance wrongly says these ship in phase A; they are phase C (W4).
 
 **RND-108 · Capture UI kept small** — *Met* · deduced
@@ -4682,7 +4682,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The phone camera's white-balance reference is about 4600 K.
 - Source: Deduced from U006 (17 Dec); build order: build_plan D14 A-10: Calibrates the phone capture look.
 - Check: DEVICE_WB phone refK ≈ 4600 in `model/capture.ts`.
-- Evidence: `app/src/model/capture.ts` @HEAD e5443d1 :787 (phone refK null today); build order W1 capture-B A-10 (phone refK about 4600). Missing: Not built.
+- Evidence: `app/src/model/capture.ts` @HEAD e5443d1 :787 (phone refK null today); build order W1 capture-B A-10 (phone refK about 4600). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **RND-119 · Film grain strength without tiling** — *Partly met* (owner: build order: W1 capture-B (grain.ts); the lead restates the 7/255 bar first (RND-031 tension)) · deduced
 
@@ -4697,7 +4697,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Capture noise follows a raw Poisson-Gaussian model through the white-balance gains: its SD falls from shadows to highlights (mid-grey 7.6-8.0/255 at Noise 1), blue is noisiest under tungsten, and chroma grain partly correlates with luma.
 - Source: Deduced from U006 (17 Dec); `RENDER_REALISM.md` §2 (noise), §3.12, §5 R-20, §6 RG21; insights_render R-20 (research notes, not in repo); build order D15: R-20 to capture-B W1 (design notes, not in repo); build order: build_plan D15 R-20; build order: wave-1 capture-B brief amendment 3: U006 digital and phone camera capture modes; Foi 2008, Brooks 2019.
 - Check: RG21: SD curve monotonically falling; B−G SD > R−G SD under tungsten.
-- Evidence: build order W1 capture-B R-20 (camera noise shape, RG21). Missing: Not built.
+- Evidence: build order W1 capture-B R-20 (camera noise shape, RG21). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Replaces: `RENDERING.md` §8.2 'grain peaking in the midtones'.
 
 **RND-121 · Early digicam JPEG artefacts** — *Met* · deduced
@@ -4722,12 +4722,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Evidence: `app/src/render/capture/` has no geometric distortion stage (no 'distort' in render/capture).
 - Note: Met by absence; no test guards it.
 
-**RND-124 · An unready capture shows the last frame** — *Met* · deduced
+**RND-124 · An unready capture shows the last frame** — *Partly met* · deduced
 
 - Choosing a capture mode that is not ready shows the last frame with 'Preparing…', never a blank view; grain is baked by the first frame, idle programs compile only when needed, and the app falls back to 8-bit buffers when float targets are missing.
 - Source: Deduced from capture design §7 readiness: Serves U006 and U032 (live preview).
 - Check: Mode switch test on a cold start.
-- Evidence: `app/src/render/Renderer.ts:239, :568` (lastResult), :250-251 (settlePending draft); `app/src/ui/panels/scene/CaptureGallery.tsx:322` ('Preparing...').
+- Evidence: `app/src/render/Renderer.ts:239, :568` (lastResult), :250-251 (settlePending draft); `app/src/ui/panels/scene/CaptureGallery.tsx:322` ('Preparing...'). Missing (audit 20 Dec): no unit test names lastResult, settlePending or the cold-start mode switch; only the zoom gates `tests/zoom/glide.mjs` and `perf.mjs` touch the last-frame path indirectly, so the 'Mode switch test on a cold start' check does not exist.
 - Note: The gallery tile shows 'Preparing'; the viewport draws a draft frame.
 
 **RND-125 · Scanner lamp setup** — *Planned* (owner: build order) · deduced
@@ -4735,7 +4735,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The scanner preset uses a one-sided lamp at about 45° perpendicular to the scan axis (softness about 0.25) with ambient about 0.25 and a dark lid, so watercolour paper relief contrast (hp5) is ≥3.5.
 - Source: Deduced from U006 (17 Dec); `RENDER_REALISM.md` §1 item 10, §5 R-06, §6 RG10; insights_render R-06 (research notes, not in repo): U006 scanner capture mode; today scanner relief is 20× too low (hp5 0.27-0.31 vs scan 6.7).
 - Check: RG10 on the 14/watercolour directional-tooth scan.
-- Evidence: build order W5 render-realism-a R-06 scanner preset (`sceneData.ts`, RG10); `app/src/ui/panels/scene/ScenePanel.tsx` @HEAD e5443d1 :93-108 (scanner lamp note today). Missing: Not built.
+- Evidence: build order W5 render-realism-a R-06 scanner preset (`sceneData.ts`, RG10); `app/src/ui/panels/scene/ScenePanel.tsx` @HEAD e5443d1 :93-108 (scanner lamp note today). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Scanner geometry has no verified source (RENDER_REALISM Q5): calibrate on the scan only.
 
 **RND-126 · Clay capture shows shape only** — *Planned* (owner: build order) · deduced
@@ -4779,34 +4779,34 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - **RND-089 · Render tab named Scene** (deduced) — superseded by RND-088. Was: The render settings tab was named 'Scene'. Source: paper design brief_ui. Note: Superseded: the tab is now the Render tab (render environment scope rule).
 - **RND-111 · Zine defaults to colour photocopy** (deduced) — superseded by RND-033. Was: New Punk Zine cards default to colour photocopy capture. Source: work log 4 §7; work log 5 §7.
 
-**RND-131 · Textures stay sharp and detailed at every zoom** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · user
+**RND-131 · Textures stay sharp and detailed at every zoom** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · user
 
 - At every zoom, from the smallest to the largest, the card shows real surface detail: zooming in shows finer fibres, grain and print dots instead of magnified pixels, cut edges stay crisp, and zooming out does not shimmer, alias or go flat.
 - Source: U059, 18 Dec. "can you make sure textures can handle all zoom levels? They look off when zoomed in a lot".
 - Check: Headless sweep at zoom 0.03 to 8 (dpr 1 and 2): texture energy per screen pixel stays inside a band, a cut edge is at most about 1.5 screen pixels wide at zoom 8, no seams or popping while zooming, frame time and memory inside budget; the default view stays pixel-identical.
-- Evidence: Reproduced on 18 Dec: above zoom 0.8 the frame is a bilinear magnification of a render capped at one render pixel per canvas pixel (`Engine.frame` scale = min(1, zoom x dpr x 1.25)); at zoom 8 the paper, the felt, the tape edge and the lettering are soft and blocky. Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. The fix is the view-region render at scale = zoom x dpr (lane W2), the footprint-gated detail pass (N4, W3) and the piece detail tiles (W4).
+- Evidence: Reproduced on 18 Dec: above zoom 0.8 the frame is a bilinear magnification of a render capped at one render pixel per canvas pixel (`Engine.frame` scale = min(1, zoom x dpr x 1.25)); at zoom 8 the paper, the felt, the tape edge and the lettering are soft and blocky. Designed on 18 Dec in `docs/ZOOM_TEXTURES.md`. Audit 20 Dec: the view-region render at scale = zoom x dpr is BUILT (lane W2, see RND-135/139/140: `render/viewRegion.ts`, 32 tests in `render/__tests__/viewRegion.test.ts`, gates in `tests/zoom/`), so magnified pixels are gone for what the paper bakes already hold. NOT built or not wired: the footprint-gated detail pass (`render/detailParams.ts`, `render/shaders/detail.ts` exist with tests but nothing in `Renderer.ts` calls them) and the piece detail tiles (W4), so no new fibre or grain detail appears beyond the existing bakes.
 
-**RND-132 · Textures are infinite-zoom textures** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · user
+**RND-132 · Textures are infinite-zoom textures** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · user
 
 - Every texture (paper grain and fibres, felt and card tooth, print dots, tape cloth and film, glue, the mat and the table, cut-edge fringes) is a procedural, band-limited function of physical position in mm and of the pixel footprint, so zooming in never runs out of detail, nothing repeats visibly at any scale, and zooming out fades detail out smoothly while keeping the average colour. No texture is limited by a baked bitmap resolution.
 - Source: U061, 18 Dec. "the textures should be one of those infinate zoom algorithams".
 - Check: A per-texture table of the algorithm, its physical sizes in mm and its footprint fade; headless zoom sweep (RND-131); float precision checked at the largest zoom; identical output in the viewport, in tiles and in exports.
-- Evidence: No evidence yet (the design job is running). Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. The fix is the integer-hash noise core (N1), the freeze rule for the pixel-anchored lattices (W3), the analytic mat and table (N3, W1) and the detail pass.
+- Evidence: Audit 20 Dec: the integer-hash noise core (N1) is built (`render/shaders/noiseH.ts`, `noiseHRef.ts`, 25 tests in `render/__tests__/noiseH.test.ts`, GPU check `tests/zoom/noiseh-gpu.mjs`) and the mat and table are analytic, footprint-faded functions of millimetres (`render/shaders/desk.ts`, 23 tests in `desk.test.ts`, drawn by `Renderer.present()`). NOT built: the card's paper, felt, tape and print textures are still baked bitmaps (`render/resources.ts`); the freeze rule for pixel-anchored lattices (W3) and the wired detail pass are missing (see RND-131, RND-136, RND-137).
 
-**RND-133 · The cutting mat is a limited-size mat lying on a table** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · user
+**RND-133 · The cutting mat is a limited-size mat lying on a table** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · user
 
 - The work surface is a cutting mat of limited physical size (large enough for the card with a margin; A4, A3 or A2 as the smallest) with rounded corners, a visible thickness and edge, printed grid lines, ruler numbers and angle lines, lying on a table with its own texture (for example wood or laminate) and a soft contact shadow, so that zooming out or panning shows the table. Offcuts can land on the mat and on the table.
 - Source: U062, 18 Dec. "the cutting board background should be a limited size and be on a table so it's more realistic".
 - Check: Headless: zoomed out far enough the whole mat and the table are visible in the six app looks; the mat edge, thickness and shadow read as real at zoom 4 and 8; the mat grows for large cards; Render view on and off both look right.
-- Evidence: No evidence yet (the design job is running). Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. The fix is a finite mat of a standard size (A3 450x300 mm for a 5x7 card, rungs A2, A1, A0) on an infinite table (N2, N3, W1).
+- Evidence: Audit 20 Dec: BUILT as `render/workSurface.ts` (finite mat, size rungs, scrap lane, 43 tests in `render/__tests__/workSurface.test.ts`; A3 for every card, RND-169) and `render/shaders/desk.ts` (mat on an infinite table; 23 tests in `desk.test.ts`; `deskPass.ts` 17 tests; drawn by `Renderer.present()`). Not seen by the audit in a browser or on a GPU (the desk GLSL is exercised only by `tests/zoom/desk-harness.mjs` and `desk-live.mjs`, which this audit did not run). Photographed table (RND-149) not built.
 - Note: 19 Dec (U071): the owner chose an A3 mat for every card (RND-169); the A4 rung for tiny cards (A4_MAX_CARD_LONG_MM 135 mm) is then never used.
 
-**RND-134 · The mat and the table follow the light and the zoom rules** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+**RND-134 · The mat and the table follow the light and the zoom rules** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
 - The mat and the table use the same infinite-zoom textures (RND-132) and the same light rig as the card, so the shadows and highlights are consistent; their grid lines and ruler numbers keep their physical size in mm at every zoom.
 - Source: Deduced from U061 and U062 (the infinite-zoom textures and the mat on a table).
 - Check: Mat grid spacing measures 10 mm at zoom 1, 4 and 8; the card shadow falls on the mat with the project light.
-- Evidence: No evidence yet (the design job is running). Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. The fix is one light rig and one millimetre shadow model for the desk and the photographed table (N3, W1, W7).
+- Evidence: Audit 20 Dec: the desk takes the project's light (`render/deskPass.ts` `deskLightFor`: rig direction, 50 percent colour tint, Render-off work light; 17 tests in `deskPass.test.ts`), uses one millimetre shadow model (`DESK_SHADOW` in `shaders/desk.ts`) and the footprint rule (`desk.test.ts`), and since RND-171 the capture finishing. Missing: the shared model for the photographed table (W7, RND-149 not built); no recorded browser or GPU look in this audit.
 - Note: 19 Dec (U071): the owner wants the desk to get the camera look in the view (RND-168), which goes beyond "follow the light and zoom rules" here; Render off keeps the plain work light. 20 Dec: built as RND-171 (noise, tone, white balance; lens parts stay off the desk); headless only.
 
 **RND-135 · The visible region is rendered at device resolution above one device pixel per canvas pixel** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
@@ -4821,7 +4821,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - A new small program render-detail, drawn after each piece only when the pixel footprint is below 0.08 mm, adds analytic, band-limited paper detail (tooth octaves down to about 6 um, capsule fibres 12-40 um wide, pores and flecks, loose fibres at cut and torn edges) in physical mm, faded by footprint, mean preserving. It is skipped entirely at default views and at 300 dpi exports.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Draw count 0 at zoom <= 1.06; E_fine per CSS px between 0.6 and 1.7 of its zoom-1 value at zoom 2, 4, 8; side-by-side with the two real macro photos; compile <= 150 ms idle.
-- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md`. Audit 20 Dec: lane N4 modules exist and are unit-tested (`render/detailParams.ts`, 20 tests in `detailParams.test.ts`; `render/shaders/detail.ts`, 10 tests in `detail.test.ts`; harness `tests/zoom/detail-harness.mjs`), but nothing in `Renderer.ts` or `Engine.ts` imports or draws them, so the user sees no change. Stays Designed until the pass is wired (wave Z2 / W3).
 - Note: 19 Dec (U070): the loose-fibre part (`detailHairs`, `hairParamsFor`, the `u_dHair` uniforms) moves out of the detail pass into the base piece shader (RND-159), because the owner wants fibres at the default view, not only at high zoom; the pass keeps tooth, fibres in the face, pores. See `docs/EDGE_FIBRES.md` section 4.2.
 
 **RND-137 · Pixel-anchored noise lattices are frozen at one canvas pixel** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
@@ -4831,12 +4831,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: Identity baseline hashes equal before and after; pattern cross-correlation >= 0.95 between zoom 2, 4, 8 and exports at 2x, 4x, 8x.
 - Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
 
-**RND-138 · Default views and exports at 300 dpi or below are pixel-identical after the zoom work** — *Designed* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
+**RND-138 · Default views and exports at 300 dpi or below are pixel-identical after the zoom work** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
 - For zoom x dpr <= 1 the frame texture and the card interior of the presented image, and every export at scale <= 1, do not change when the infinite-zoom lanes land. Only the desk and exports above scale 1 change, by design.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Identity script (demo plus three probe projects, ?ids=fixed, scales 0.25-1.0): 0 LSB; frame-edge AA of the present composite at most 1 LSB.
-- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet. Identity note (lane E1, 19 Dec): the identity baseline `tests/zoom/golden/identity-baseline.json` was re-recorded twice in fresh browsers on purpose, because the DEFAULT LOOK changed (the edge shadow, RND-151 to RND-153): 76 of 175 entries (every probe with a piece on the card: demo, edges, print, tape) have new hashes, with a note in the file. A new `bare` probe (no layers, the card alone) is in the baseline and is byte-identical before and after the shader (35 entries; `tests/edgeao/bare-card.mjs --check` too), which is the proof that a card without overlapping pieces is unchanged. `identity.mjs --check` passes 175 of 175 after the re-record. The pixel-identity rule of this requirement holds against the NEW baseline from now on. Determinism note (lane DET, 19 Dec): the gate failed 15 of 175 (all `bare`) about every second run because the driver's code variant of the capture programs changes in a page's first seconds (NFR-072); the E1 baseline had recorded the bare probe in two variants at once (scale 0.25 and 0.354 in the first-use variant A, scale 0.5 and up, the exports and the present zooms in the transient variant B), and `bare-card.json` held B. Now `identity.mjs` and `bare-card.mjs` settle the GPU before measuring (`settleGpu`, `tests/zoom/lib.mjs`) and both files were re-recorded twice in fresh browsers holding variant A (bit-identical to the first-use variant) for every entry; 160 of 175 identity entries are unchanged, the 15 `bare` entries changed, the other four probes did not. Result after the change: `npm run zoom:identity` 175 of 175 on each of 10 runs in fresh processes, `bare-card.mjs --check` 4 of 4 on each of 10 runs. The gate is not loosened: the tolerance is still 0 LSB. **19 Dec (Edge fibres view == export fix):** the piece position now comes from gl_FragCoord (render/fragMap.ts), which moves every piece pixel by float noise; identity-baseline.json re-recorded (two fresh browsers identical, 95 of 175 entries new, note in the file) and npm run zoom:identity green 6 of 6; tests/edgeao/golden/bare-card.json re-recorded twice too (4 hashes, bare-card --check green 3 of 3).
+- Evidence: Audit 20 Dec: the gate exists and was recorded green (`tests/zoom/identity.mjs`, `npm run zoom:identity` 175 of 175 at 0 LSB against `tests/zoom/golden/identity-baseline.json`; a browser gate, not run in this audit and not a vitest), but the later zoom lanes (detail pass, W3 freeze, piece tiles) have not landed, so 'after the zoom work' is not yet tested. Identity note (lane E1, 19 Dec): the identity baseline `tests/zoom/golden/identity-baseline.json` was re-recorded twice in fresh browsers on purpose, because the DEFAULT LOOK changed (the edge shadow, RND-151 to RND-153): 76 of 175 entries (every probe with a piece on the card: demo, edges, print, tape) have new hashes, with a note in the file. A new `bare` probe (no layers, the card alone) is in the baseline and is byte-identical before and after the shader (35 entries; `tests/edgeao/bare-card.mjs --check` too), which is the proof that a card without overlapping pieces is unchanged. `identity.mjs --check` passes 175 of 175 after the re-record. The pixel-identity rule of this requirement holds against the NEW baseline from now on. Determinism note (lane DET, 19 Dec): the gate failed 15 of 175 (all `bare`) about every second run because the driver's code variant of the capture programs changes in a page's first seconds (NFR-072); the E1 baseline had recorded the bare probe in two variants at once (scale 0.25 and 0.354 in the first-use variant A, scale 0.5 and up, the exports and the present zooms in the transient variant B), and `bare-card.json` held B. Now `identity.mjs` and `bare-card.mjs` settle the GPU before measuring (`settleGpu`, `tests/zoom/lib.mjs`) and both files were re-recorded twice in fresh browsers holding variant A (bit-identical to the first-use variant) for every entry; 160 of 175 identity entries are unchanged, the 15 `bare` entries changed, the other four probes did not. Result after the change: `npm run zoom:identity` 175 of 175 on each of 10 runs in fresh processes, `bare-card.mjs --check` 4 of 4 on each of 10 runs. The gate is not loosened: the tolerance is still 0 LSB. **19 Dec (Edge fibres view == export fix):** the piece position now comes from gl_FragCoord (render/fragMap.ts), which moves every piece pixel by float noise; identity-baseline.json re-recorded (two fresh browsers identical, 95 of 175 entries new, note in the file) and npm run zoom:identity green 6 of 6; tests/edgeao/golden/bare-card.json re-recorded twice too (4 hashes, bare-card --check green 3 of 3).
 
 **RND-139 · Supported zoom range and its limits** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
 
@@ -4874,7 +4874,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The mat size is chosen from A4 (small cards only), A3 450x300 mm (default for 5x7), A2 600x450, A1, A0 as the smallest that holds the card, its clear zone, 25 mm margins and a scrap lane on the dominant-hand side; the viewport pan keeps the view rectangle overlapping the mat by at least 64 CSS px on each axis (amended 19 Dec by lane F: the first rule, the view centre inside the mat inflated by max(100 mm, half the short side), let a diagonal drag at Fit show only table); the table is infinite.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: workSurface unit tests; headless: whole mat and table visible at zoom <= 0.15 in the six app looks; 12x16 in card gets A2.
-- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md`; built since (audit 20 Dec: `render/workSurface.ts` 43 tests in `workSurface.test.ts`, panLimit and clamp as below).
 - Evidence (lane W1, 19 Dec, desk in the live app): the Viewport hands the engine `workSurfaceFor(canvas, hand, look)` through one hook (`ui/viewport/workSurfaceView.ts`); `Renderer.present()` draws the work surface (`render-desk`) full frame, then the card composite. Pan is clamped to the surface's `panLimit` on wheel zoom, drag and sideways wheel (`ui/viewport/panClamp.ts`, `viewActions.clampPan`); Fit and the minimum zoom are unchanged. `tests/zoom/desk-live.mjs` (G7, live app, headless Edge, six looks x zoom 0.15 / 0.334 / 1 / 4 / 8 x dpr 1 and 2): 218 PASS, 0 FAIL (whole mat plus at least 10 px of table at 0.15, mat edge within 3 px of the spec, mat and bare-table states at every zoom, the real middle-button drag stops at the limit, wheel zoom at a far corner stays inside). Still open: the 12x16 in card (A2) check in the live app, the mat sizes other than A3 and the left-handed scrap lane in the live app.
 
 **RND-144 · The mat shows its thickness, grid, rulers and angle lines at every zoom** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
@@ -4882,7 +4882,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Rounded corners (8 mm), a 3 mm thick edge read through a bevel band, rim line, side face and a cast shadow, a printed 10 mm / 50 mm grid with ruler numbers every 10 mm in centimetres, 30/45/60 degree rays and a protractor arc, rubber micro-grain and healed scars: all analytic, physical mm, one device pixel of anti-aliasing, fading to the mean colour when zoomed out (no moire).
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Grid 10 mm +-1 % and edge <= 1.5 px at zoom 1, 4, 8; alias index <= 0.12 at zoom 0.03-0.25; digits legible at >= 3 px.
-- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md`; built since (audit 20 Dec: `render/shaders/desk.ts`, 23 tests in `desk.test.ts`).
 - Evidence (lane W1, 19 Dec): the mat (rounded corners, rim, thick edge, printed grid, ruler numerals, angle rays, grain, scars) is drawn by `render-desk` in the live viewport at every zoom; RENDERED headless screenshots of the demo card in all six looks at Fit, zoom 0.15 (whole A3 mat on the table) and zoom 4 / 8 (mat origin, a mat corner, the grid and the card corner) show the printed lines crisp and the rubber grain at zoom 8, no moire at 0.15, compared by eye with the REAL mat photo `references/13-ui-paper-craft/craft-desk__rotary-mat-ruler-cutters__commons.jpg`. Pixel gates of this requirement (grid 10 mm +-1 %, alias index) remain open (`tests/zoom/edges.mjs`, `shimmer.mjs`).
 
 **RND-145 · The table has its own texture and light** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
@@ -4890,7 +4890,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The table is wood planks, laminate or a painted bench with its own pores, rings, sheen and seam grooves; plank seams never lie on the card or mat edge; the mat casts a soft contact shadow (0.6 mm and 9 mm scales) and an AO band onto it; the desk uses the light direction of the rig (Render view off: the work light) and one shared millimetre card-shadow model replaces the fixed 2.2 mm offset.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: Headless crops at zoom 4 and 8 show pores, rings and a mat rim shadow; the card shadow direction follows the light pad.
-- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md`; built since (audit 20 Dec: `render/shaders/desk.ts`, `render/deskPass.ts`, tests `desk.test.ts` and `deskPass.test.ts`).
 - Evidence (lane W1, 19 Dec): the live viewport's desk is now the table of the look (laminate, wood or bench, per `workSurface.ts`) drawn by `render-desk`, lit by the rig's light direction (`deskLightFor` from `computeLight`; Render view off gives the work light) with the card's cast shadow from the frame rectangle (or the card rectangle when the render has its own table). The old fixed light, `deskDim` and the 25 % vignette are gone from the present shader and the Viewport (`VIEWPORT_DESK` removed). The card composite is byte-identical: `npm run zoom:identity` 140 / 140 at 0 LSB (frame-edge ring checked against the composite law over the desk-only pass). RENDERED headless screenshots: the table around the mat at zoom 0.15 in all six looks (warm-grey laminate, two woods, dark wood, navy bench) with the mat's cast shadow on it; at Fit a soft dark shadow right and below the card. Compared by eye with the REAL photo `references/16-paper-on-tables-lighting/single-sheet__blank-sheet-on-wood-laminate__commons.jpg` (real: oblique phone photo, strong plank grain and a visible blurred contact shadow; rendered: top-down; bare table at zoom 1 and 4 shows a soft speckled laminate, long streaky wood grain with a seam groove and no plank-edge colour jumps like the real laminate floor, and speckle dust on the navy bench; the wood grain reads as blurry streaks rather than crisp pores, and only one seam is visible, so the wood is not yet photographic). Compile: `render-desk` 0.47 x `render-table` (gate 0.50), present + desk 0.57 x the old present (gate 1.05). Present GPU time (timer query, `presentcost.mjs`): Fit 0.22 ms at dpr 1, 0.91 ms at dpr 2; zoom 8 under 0.08 ms. The remaining checks (pore and ring crops at zoom 4 / 8, shadow direction follows the light pad in the live app) are open.
 
 **RND-146 · Zoomed-in views stay inside memory and frame budgets** — *Partly met* (owner: zoom, mat and table build job (lanes N1 to N7, W1 to W9)) · deduced
@@ -4972,12 +4972,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: Pure test of the table and of ring monotonicity in thickness; a piece over masking tape reads a taller step than over clear tape.
 - Evidence: The table (`tapeThicknessMm`, `edgeFibres.ts`) now sets the ring strength (`tapeRingStepMm`) and the view reach (`edgeOcclusionTapeStepMm` in the Renderer `edgeRingReachMm` hunk; `capture/plan.ts` NOT edited, the lead must make its reach use it). Not yet: the tape cast-shadow fade still uses 0.05 mm (kept so the cast shadow is unchanged), and a piece over tape still sees no tape step (no tape height pass). Pure test: feet 0.97, 0.95, 0.93, 0.92, 0.90 (+/-0.03) and monotonic in thickness. Status Partly met. **Lane F1b (19 Dec):** the scene reach now uses `edgeOcclusionTapeStepMm` through `ringSceneStepMm` (`capture/plan.ts`), a duct lift of 0.89 over a 2 mm board raises the reach (test in `edgeOcclusionTape.test.ts`). Still open: no tape height pass (a piece over tape sees no step).
 
-**RND-157 · The tape ring changes the look once, and is gated** — *Met* (owner: edge fibres job, tape lane T1) · deduced
+**RND-157 · The tape ring changes the look once, and is gated** — *Partly met* (owner: edge fibres job, tape lane T1) · deduced
 
 - Cards without tape are unchanged by the tape ring; the tape identity probe is re-recorded once (together with the edge-fibre change), after the determinism lane; the ring has gates for one-sidedness, thickness monotonicity, far-field identity with the setting at 0, and viewport equals export.
 - Source: Deduced from U069 and the identity rules in `docs/ZOOM_TEXTURES.md`.
 - Check: `identity.mjs --check` before the change equals the baseline; after the change only the demo, edges, print, tape and bare-card probes differ; gates G13 of `docs/EDGE_FIBRES.md` pass.
-- Evidence: Designed in `docs/EDGE_FIBRES.md` sections 9.3 and 11.4. Nothing is built yet. **Lane F1b (19 Dec):** identity re-recorded twice in fresh browsers (`identity-baseline.json`, `bare-card.json`, notes name the changes); `npm run zoom:identity` and `bare-card --check` green 6 of 6; the old baseline kept as `identity-baseline.pre-fibres.json` for `tests/fibres/identity-off.mjs`: 172 of 175 equal with the legacy torn haze, fibres 0 and the tape ring off (3 tape probes, 1 LSB, not re-measured). **19 Dec (position from gl_FragCoord):** identity-baseline.pre-fibres.json re-recorded with the patched identity script (two fresh browsers identical, 95 of 175 entries new, because the piece position noise changed everywhere); tests/fibres/identity-off.mjs 175 of 175 against it.
+- Evidence: Designed in `docs/EDGE_FIBRES.md` sections 9.3 and 11.4. Audit 20 Dec: downgraded from Met: the evidence is only browser gates (no vitest pins identity), recorded on 19 Dec, and the 20 Dec edge-shadow changes (RND-166 constants, RND-172 floor, RND-173 tint, all of which touch the default look) have no recorded identity re-run in the requirement text, so the baseline may be stale. **Lane F1b (19 Dec):** identity re-recorded twice in fresh browsers (`identity-baseline.json`, `bare-card.json`, notes name the changes); `npm run zoom:identity` and `bare-card --check` green 6 of 6; the old baseline kept as `identity-baseline.pre-fibres.json` for `tests/fibres/identity-off.mjs`: 172 of 175 equal with the legacy torn haze, fibres 0 and the tape ring off (3 tape probes, 1 LSB, not re-measured). **19 Dec (position from gl_FragCoord):** identity-baseline.pre-fibres.json re-recorded with the patched identity script (two fresh browsers identical, 95 of 175 entries new, because the piece position noise changed everywhere); tests/fibres/identity-off.mjs 175 of 175 against it.
 
 **RND-158 · Every edge has a little fibre texture: loose fibres and fuzz stick out** — *Partly met* (owner: edge fibres job) · user
 
@@ -5030,26 +5030,26 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: `tests/fibres/` scripts, `identity.mjs`, `compilebench.mjs --program render-piece,render-detail,render-tape-0..4`.
 - Evidence: Designed in `docs/EDGE_FIBRES.md` sections 11 and 12 (build lanes F0 to F4, T1, with file ownership and order). Lane F0 (19 Dec) wrote the gate scripts in `tests/fibres/` (profile G1/G7/G8, determinism G2/G3, parity G4/G5/G6, mutations G14 with ten faults and the gate each must fail, resize G15, sheet G11 RENDERED beside REAL, UI gate G12, and `selftest.mjs`, the measuring proved on synthetic images, 13 PASS today); every GPU row prints SKIP with "lane F1 has not landed" until the shader is served, and `--force` runs the machinery against today's shader (checked: the strip card builds, exports and measures; the numbers are the old haze, not the design). The identity re-record, the compile budget and the calibration are lane F3. **Lane F1b (19 Dec):** gates G1 to G15 run; compile: render-piece 2603 ms (1.06 x the old reference, ceiling 2946 ms), reference re-recorded with a note; known red/skip rows named in the lane report.
 
-**RND-165 · Edge hairs are a little bolder at the normal view** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**RND-165 · Edge hairs are a little bolder at the normal view** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - At the normal view every edge hair is drawn at least a little visible (a floor of about 0.4 px wide at about 0.15 opacity) so edges look fuzzy without zooming; above about 2x the floor fades out so hairs stay the same at every zoom (RND-159); no halo.
 - Source: U071 (19 Dec, answered on the questions page), question fibres-default-zoom, answer "A little bolder".
 - Check: Headless strip scene at S 1: hairs visible at the normal view; hair-mask correlation 0.95 across S 1 to 16 still holds above 2x; hair integral shows no halo.
-- Evidence: Decision only (docs/DECISIONS.md, size M). Today EF_PIXW 0.8 px with area-preserving fading gives only a faint rim. Related: RND-158, RND-159, RND-160. Nothing built.
+- Evidence: Decision only (docs/DECISIONS.md, size M). Today EF_PIXW 0.8 px with area-preserving fading gives only a faint rim. Related: RND-158, RND-159, RND-160. Built 20 Dec: render/edgeFibres.ts has EF_FLOORW 0.4 px, EF_FLOOR_OP 0.15 and the efFloor weight (1 from the 0.0423 mm pixel up, 0 from 0.0212 mm down) in the TS twin and the GLSL text; the tape shader (glue/shaders.ts) includes the same efCapsule text. No baseline moved (the floor already existed). Unit tests (edgeFibres.test.ts): floor present at the normal view and never fainter than without it, absent at Edge fibres 0 (no classes, no reach), efFloor monotone, TS twin = GLSL within 1e-6. Not seen in a browser or on a GPU; G1 recalibration and the identity re-record are not done.
 
-**RND-166 · The edge shadow is darker and falls off quicker** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**RND-166 · The edge shadow is darker and falls off quicker** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - Every style gets a darker edge shadow that fades over a shorter distance: Cut & Glue strength 0.7 to 1.0 and the other style presets times about 1.4 (slider maximum 2, cap 0.9); width law R(h) = clamp(0.35 + 0.80 sqrt(h + 0.08), 0.35, 1.40) mm; falloff exponent 1.3 to 1.8; worst shadow-side reach about 2.2 mm instead of 3.2 mm. The tape ring follows the same constants.
 - Source: U071 (19 Dec, answered on the questions page), question edge-shadow-strength, answer "Faint (0.7, as built)" with the note: "They all need a darker shadow with quicker fade". The note overrides the chosen option.
 - Check: Edge occlusion gates G5 to G10 re-pinned; the profile at zoom 4 and 8 shows no halo and no dark outline; viewport equals export.
-- Evidence: Decision only (docs/DECISIONS.md, size M; numbers derived from the EDGE_OCCLUSION.md 3.2 and 3.3 laws). Supersedes the 0.7 calibration of RND-153 as the target. Related: RND-153, RND-154, RND-155. Nothing built.
+- Evidence: Decision only (docs/DECISIONS.md, size M; numbers derived from the EDGE_OCCLUSION.md 3.2 and 3.3 laws). Supersedes the 0.7 calibration of RND-153 as the target. Related: RND-153, RND-154, RND-155. Audit 20 Dec: BUILT in code: `render/edgeOcclusion.ts` has EO_RMIN 0.35, EO_RK 0.8, EO_E0 0.08, EO_RCAP 1.4 and EO_GAMMA 1.8 (was 1.3), and `model/sceneData.ts:231` sets Cut & Glue Edge shadow 1.0 (was 0.7); `edgeOcclusion.test.ts` (48 tests) pass. Not shown: the other styles at about 1.4 x their old strength, the re-pinned browser gates G5 to G10 (`tests/edgeao/`, not run in this audit) and a look at the result; RND-153 and RND-068 evidence still quote the old 0.85 and 0.7.
 
-**RND-167 · The edge shadow takes some colour from the nearby pieces** — *Designed* (owner: owner decisions build, docs/DECISIONS.md) · user
+**RND-167 · The edge shadow takes some colour from the nearby pieces** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - The edge shadow is tinted a little by the colour of the paper it falls on (a saturation-limited mix, never more saturated than the receiver), on pieces and tape, with no new setting.
 - Source: U071 (19 Dec, answered on the questions page), question edge-shadow-colour, answer "Tinted by nearby colour".
 - Check: A red piece on white card gives a faintly warm ring; neutral papers give no hue shift; compile budget of render-shadow re-measured.
-- Evidence: Decision (docs/DECISIONS.md, size L). Contradicts the neutral version 1 of docs/EDGE_OCCLUSION.md 3.5 and open question 7. Built in RND-171 (20 Dec): receiver tint in the shadow pass and the tape ring.
+- Evidence: Decision (docs/DECISIONS.md, size L). Contradicts the neutral version 1 of docs/EDGE_OCCLUSION.md 3.5 and open question 7. Built in RND-173 (20 Dec, was misnumbered a second RND-171): receiver tint in the shadow pass and the tape ring; unit-tested (`edgeOcclusionTint.test.ts`, 7 tests pass in the 20 Dec audit), not seen on a GPU or in a browser, so Partly met.
 
 **RND-168 · The desk shows the camera look in the view** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
@@ -5079,11 +5079,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: See RND-158 to RND-164, RND-153 and the capture rows for the checks.
 - Evidence: Built: haze removed from the shipped program, cardboard rows, hashed tuft zones, one setting, names, level all, capture crt, Kindergarten phone. Not built: wet-glue coupling (later), photographer reflection. Partly met.
 
-**RND-171 · Edge shadow receiver tint (built)** — *Partly met* (owner: edge-shadow-colour, docs/DECISIONS.md) · user
+**RND-173 · Edge shadow receiver tint (built; was a second RND-171, renumbered in the 20 Dec audit)** — *Partly met* (owner: edge-shadow-colour, docs/DECISIONS.md) · user
 
 - The edge shadow ring (pieces and tape) takes some colour from the paper it falls on: each channel of the AMBIENT occlusion only (RND-065 holds; the cast shadow is untouched) is scaled by 1 - 0.4 x clamp((channel - mean) / mean, +-0.6) of the receiver colour, faded in between a max-min of 0.03 and 0.15. A red receiver loses less red, so its ring is a deeper red; the multiplier stays within 0.76 to 1.24; no blur, no new setting, deterministic.
 - Source: U071, question edge-shadow-colour. Same as RND-167.
 - Check: tests `render/__tests__/edgeOcclusionTint.test.ts`: neutral and near-neutral receivers give exactly 1 (so neutral looks are unchanged), bounded, a saturated red keeps its red, shaders carry the same law behind `u_tintOn`; tsc clean, full vitest passes.
+- Evidence: `edgeOcclusion.ts` (EO_TINT_*, edgeOcclusionTint, edgeOcclusionTintGlsl), `render/shaders/shadow.ts` (u_below, u_tintOn), `glue/shaders.ts` (tape ring), `Renderer.ts` (a read copy of the colour target under the shadow quad when the edge shadow is on; no copy and no tint when it is 0); 7 tests in `edgeOcclusionTint.test.ts` pass (audit 20 Dec). Not seen in a browser: no GPU run, no compile re-measure of render-shadow (one extra texture tap, no loop), no timing of the extra colour copy per piece, no screenshot of a red piece on white card, no identity-baseline image run (neutral papers are exact 1 by construction).
 
 **RND-172 · Every piece darkens a little toward its edge on all sides (omnidirectional edge shadow floor)** — *Partly met* (owner: edge-shadow-all-sides) · user
 
@@ -5091,10 +5092,9 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Owner request of 20 Dec: the layers all need a slight drop shadow, or ambient occlusion in all directions, not just light dependent; corners get a bit darker toward the edge even though the light points at the corner.
 - Check: Unit: the light-facing side has a ring at default settings and a longer tail than before; with an overhead light lit and shadow side agree; K 0 gives 0; AO_CAP holds; the GLSL twin matches. Headless render of a default card, not yet looked at.
 - Evidence: 20 Dec: `render/edgeOcclusion.ts` (EO_FLOOR, edgeOcclusionAoWithFloor, eoAoFloor in GLSL), `render/shaders/shadow.ts` (a second disc-filtered coverage tap centred on the pixel), `render/__tests__/edgeOcclusionFloor.test.ts`, `docs/EDGE_OCCLUSION.md` section 13. Not seen in a browser: the shader was not compiled on a GPU here and the look was not judged; the 0.5 fraction is a pure-function estimate. The lit side already had a ring AT the edge (about 4 to 26 percent of the ambient at default strength 1.0), so the floor mainly lengthens its tail.
-- Evidence: `edgeOcclusion.ts` (EO_TINT_*, edgeOcclusionTint, edgeOcclusionTintGlsl), `render/shaders/shadow.ts` (u_below, u_tintOn), `glue/shaders.ts` (tape ring), `Renderer.ts` (a read copy of the colour target under the shadow quad when the edge shadow is on; no copy and no tint when it is 0). Not seen in a browser: no GPU run, no compile re-measure of render-shadow (one extra texture tap, no loop), no timing of the extra colour copy per piece, no screenshot of a red piece on white card, no identity-baseline image run (neutral papers are exact 1 by construction).
 ## Lettering (TXT)
 
-Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 15 requirements (11 met, 3 partly met, 1 superseded).
+Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 15 requirements (10 met, 4 partly met, 1 superseded).
 
 **TXT-01 · Six to twelve cut-out fonts** — *Met* · user
 
@@ -5160,13 +5160,13 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: Code review; panel swatches match the render.
 - Evidence: `app/src/fonts/lettering.ts:74` (resolveLayerLetterColors), used by `app/src/ui/panels/LetterColors.tsx:71` and `letterColorOps.ts:31`; `app/src/fonts/fonts.test.ts:197` 'resolveLetterColors matches the rendered colours in every mode'.
 
-**TXT-10 · Letter backings** — *Met* · deduced
+**TXT-10 · Letter backings** — *Partly met* (owner: tests-gates) · deduced
 
 - Letters can have a backing: none, font default, chip or outline.
 - Source: Deduced from work log 1 §3 (TextLayer backing): Cut-out lettering is often glued on a backing chip.
 - Check: Each backing option renders.
 - Evidence: `app/src/fonts/backings.ts:2-42` (chip, outline); `app/src/ui/panels/KindProps.tsx:234-250` (Backing section).
-- Note: No dedicated test renders each backing option.
+- Note: Audit 20 Dec: code exists; `fonts/__tests__/backings.test.ts` (13 tests) pins only the automatic backing paper colour. Missing: no test or recorded browser check renders each of none, font default, chip and outline.
 
 **TXT-11 · Punch Dots keeps its dots** — *Met* · deduced
 
@@ -5203,7 +5203,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 
 ## AI (AI)
 
-AI selection for cut-out masks, and a local generative AI for quickly making extra assets. 17 requirements (14 met, 1 partly met, 1 designed, 1 standing rule).
+AI selection for cut-out masks, and a local generative AI for quickly making extra assets. 17 requirements (13 met, 2 partly met, 1 designed, 1 standing rule).
 
 **AI-01 · AI selection for cut-outs** — *Met* · user
 
@@ -5242,13 +5242,13 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 - Evidence: `backend/ai/segment.py:6, :28, :148-178` (LRU embedding cache of 12, image_id = content hash); `backend/server.py:236-245` (prepare returns cached).
 - Note: The hash is a truncated SHA-1 of the uploaded bytes.
 
-**AI-06 · Masks pick pixels; tools make the outline** — *Met* · deduced
+**AI-06 · Masks pick pixels; tools make the outline** — *Partly met* (owner: tests-gates) · deduced
 
 - AI masks only decide which pixels are the subject; the final outline comes from the tool and skill simulation (margin offset, hole closing, bridging concavities, tool jitter), never from following single hairs.
 - Source: Deduced from `LOCAL_AI.md` §2.3, §3 recommendation 4; `RENDERING.md` §3: A person with scissors cuts a simplified outline; hair-perfect alpha is irrelevant to the paper look.
 - Check: Cut a furry subject at any level: outline is a tool path, not the matte's hair.
 - Evidence: `app/src/cut/region.ts:4-6, :27, :303` (mask -> coverage -> distance field -> closing -> tool path).
-- Note: No test with a furry subject.
+- Note: Audit 20 Dec: code exists (mask -> coverage -> tool path) but Missing: no test or recorded check with a furry subject shows the outline is a tool path, not the matte's hair.
 
 **AI-07 · Selection stays interactive while generating** — *Met* · deduced
 
@@ -5334,7 +5334,7 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 
 ## Document and editing (DOC)
 
-Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 245 requirements (51 met, 42 partly met, 149 designed, 2 planned, 1 superseded).
+Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 245 requirements (48 met, 47 partly met, 147 designed, 2 planned, 1 superseded).
 
 **DOC-001 · Layers** — *Met* · user
 
@@ -5506,12 +5506,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Picker test: the suspect step and later have no preview.
 - Evidence: history design (design notes, not in repo). Missing: No "Go back further" picker yet.
 
-**DOC-024 · Recovery runs the project normaliser** — *Partly met* (owner: build order: H3b, W2) · deduced
+**DOC-024 · Recovery runs the project normaliser** — *Met* (owner: build order: H3b, W2) · deduced
 
 - Crash recovery runs normalizeProject on the recovered card, like a normal open.
 - Source: Deduced from work log 6 §5 (history design hazards): restoreRecoveryNow skipped normalizeProject, so recovered cards could be malformed.
 - Check: Code review and a test: recovery output equals normalizeProject(recovered).
-- Evidence: `app/src/project/history/record.ts:174` and `file.ts:229` (restored snapshots go through normalizeProject); `app/src/project/autosave.ts:821` (restoreRecoveryNow calls setProject(rec.project) without normalizeProject). Missing: Autosave recovery skips normalizeProject today.
+- Evidence: `app/src/project/history/record.ts:174` and `file.ts:229` (restored snapshots go through normalizeProject); `app/src/project/autosave.ts:821` (restoreRecoveryNow now runs normalizeProject on the recovered project before setProject, 20 Dec; if it throws, the stored project is used and a warning is logged). Test: autosave.test.ts 'DOC-024'.
 
 **DOC-025 · Crash restore is snapshot-based** — *Designed* (owner: build order: H3b W2, M-waves) · deduced
 
@@ -5542,20 +5542,20 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: DEV crash hook per region.
 - Evidence: `app/src/ui/diag/RegionBoundary.tsx:3,85-121` ('This panel came unglued.', Try again, View log); `app/src/ui/App.tsx` (regions).
 
-**DOC-029 · WebGL context loss note and checkpoint** — *Met* · deduced
+**DOC-029 · WebGL context loss note and checkpoint** — *Partly met* (owner: tests-gates) · deduced
 
 - On WebGL context loss the app shows a toast and writes a checkpoint if the context has not recovered within 5 s.
 - Source: Deduced from crash-log brief §D WebGL: Serves U013.
 - Check: Forced context loss test.
-- Evidence: `app/src/diag/install.ts:171-190` (CONTEXT_RESTORE_WAIT 5 s, toast, checkpoint).
+- Evidence: `app/src/diag/install.ts:171-190` (CONTEXT_RESTORE_WAIT 5 s, toast, checkpoint). Missing (audit 20 Dec): no test or recorded browser check forces a context loss (`install.test.ts` and `tests/diag/crash.mjs` do not cover it).
 - Note: Restoring the context itself is left to the renderer (open). The context is not restored in place; see NFR-100.
 
-**DOC-030 · Backend crash note** — *Met* · deduced
+**DOC-030 · Backend crash note** — *Partly met* (owner: tests-gates) · deduced
 
 - When the local backend crashed, the app shows a separate backend-crash note.
 - Source: Deduced from crash-log brief §E backend: Serves U013 for the local server process.
 - Check: previous_crash in /api/health triggers the note.
-- Evidence: `app/src/ui/diag/CrashNote.tsx:234` (backendCrash); `app/src/diag/startup.ts:122` (previous_crash).
+- Evidence: `app/src/ui/diag/CrashNote.tsx:234` (backendCrash); `app/src/diag/startup.ts:122` (previous_crash); the server side is pinned by `backend/tests/applog_test.py`. Missing (audit 20 Dec): no app test or browser check shows the note appearing from a previous_crash health answer.
 
 **DOC-031 · Log file for crashes** — *Met* · user
 
@@ -5636,13 +5636,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: applog tests with the backend down and up.
 - Evidence: `app/src/diag/log.ts:41-66` (shipMs 2000, queue 500, burst 2000, backoff 2000-60000); `backend/applog.py:49-54`.
 
-**DOC-042 · Session header and captured events** — *Met* · deduced
+**DOC-042 · Session header and captured events** — *Partly met* (owner: tests-gates) · deduced
 
 - Each session's log starts with a header (build id, browser, screen, cores, memory, WebGL2 support) and captures window errors, unhandled rejections, console warnings and errors, WebGL context loss, long tasks over 1 s, memory every 60 s (warning above 80 %) and coarse breadcrumbs.
 - Source: Deduced from crash-log brief §B capture: Serves U013.
 - Check: applog tests; header present in app.log.
 - Evidence: `app/src/diag/install.ts:213-219` (long tasks), :228-233 (memory), :301-303 (listeners); `app/src/diag/log.ts`.
-- Note: Not installed in the test harness.
+- Note: Not installed in the test harness. Audit 20 Dec: `install.test.ts` pins only the header formatting and toast gap; Missing: no test covers the window error, rejection, long-task (1 s) and memory (60 s, 80 %) listeners.
 
 **DOC-043 · Backend log files and crash marker** — *Met* · deduced
 
@@ -6951,12 +6951,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: GRP-01, GRP-02, GRP-06: types, byte-identical round trip of a card without groups, invariant fuzz.
 - Evidence: Built and tested on 18 Dec (commits 37aa548 and d594393): `app/src/model/groups.ts`, `groupsHeal.ts`, `groupsOps.ts` with 153 group tests including an invariant fuzz of 3000 runs of 40 steps at depth 1 and 3. `Project.groups` is optional in `types.ts`, written to the file only when it has groups (never an empty set), and a card without groups loads without the key (`zip.test.ts`). Missing: the byte-identical round trip of every fixture and demo card (GRP-02).
 
-**DOC-215 · Grouping and ungrouping change no render** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-215 · Grouping and ungrouping change no render** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - Grouping pieces that are next to each other, and ungrouping them, leaves the card pixel-identical and rebuilds no piece; only hiding a group changes pixels. Grouping pieces that are not next to each other gathers them at the topmost one, may change what covers what, and the status line says so.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-03, GRP-04, GRP-05: layer objects identical, buildKey identical, zero builds, sceneKey unchanged.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Audit 20 Dec: grouping and ungrouping are built (`app/src/model/groupsOps.ts`, `state/groupOps.ts`); `groupsOps.test.ts:88,:131` and `groupsHeal.test.ts:19` pin the gathering at the topmost piece, and the engine reads group visibility only through `groupIndex` (`groupsEngine.test.ts`). Missing: no test compares buildKey, build count or pixels of a card before and after grouping (GRP-03 to GRP-05), and the status line saying pieces were gathered is unverified.
 
 **DOC-216 · Group and Ungroup commands** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -7005,7 +7005,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Moving, nudging, turning, scaling or flipping a picked group moves its unlocked pieces and leaves locked ones where they are, with a status line ("2 locked pieces stayed"), as a plain multi-pick does today; a locked group is not moved at all. Deleting a picked group removes its unlocked pieces and leaves the locked ones in the group, and says so.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-16, GRP-31 (as amended by G3).
-- Evidence: Built on 19 Dec (lane G3): `transformPlan` in `groupCanvas.ts` decides what a drag, turn, scale or stretch acts on: every effectively unlocked picked piece (hidden ones ride along), locked ones stay and the status line says `2 locked pieces stayed`; a locked group is refused with `“Sleigh” is locked — unlock it to move it`. Delete, Turn, Flip and nudge use the same rule in `state/groupOps.ts` and `groupTurn.ts` (G2). Tested in `groupCanvas.test.ts` (plan cases and a 60-seed property test: locked pieces are identical after move, scale and turn). Headless on 19 Dec (lane H, `groupsCanvas.mjs` C5): a locked member stays behind a drag, a turn and a nudge with the line `1 locked piece stayed` and one step with the plain label; a locked group does not move (arrow key: `
+- Evidence: Built on 19 Dec (lane G3): `transformPlan` in `groupCanvas.ts` decides what a drag, turn, scale or stretch acts on: every effectively unlocked picked piece (hidden ones ride along), locked ones stay and the status line says `2 locked pieces stayed`; a locked group is refused with `“Sleigh” is locked — unlock it to move it`. Delete, Turn, Flip and nudge use the same rule in `state/groupOps.ts` and `groupTurn.ts` (G2). Tested in `groupCanvas.test.ts` (plan cases and a 60-seed property test: locked pieces are identical after move, scale and turn). Headless on 19 Dec (lane H, `groupsCanvas.mjs` C5): a locked member stays behind a drag, a turn and a nudge with the line `1 locked piece stayed` and one step with the plain label; a locked group does not move (arrow key presses leave it where it is; the exact status text was cut off in this row and should be re-read from `groupsCanvas.mjs` C5).
 
 **DOC-223 · The Layers list is a tree** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -7063,12 +7063,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: GRP-08, GRP-21: fuzz and fixture round trips.
 - Evidence: Saving and opening are built and tested on 18 Dec (commit d594393): `zip.ts` runs `normalizeGroups` on every load, so damaged or hostile groups (wrong types, duplicate ids, cycles, stale keys, a piece id used as a group id, an own `__proto__` key, a newer version) load repaired with one warning and never throw; undo and redo carry groups (`groupsStore.test.ts`); `setProject` repairs a recovered autosave. Missing: the headless file round trip with the real interface (scenario S9) and the saved history check (GRP-11).
 
-**DOC-231 · Group steps are in saved history, autosave and crash restore** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**DOC-231 · Group steps are in saved history, autosave and crash restore** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - Group, ungroup, rename, hide, lock and move-in steps are ordinary steps in the undo history saved in the file and in the autosave; restored snapshots equal the normalised snapshot; a crash restore keeps the groups.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-11: diff, validateStepNode, restoreHistory, autosave round trip.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Audit 20 Dec: at codec level it is built and tested: `app/src/model/__tests__/groupsHistory.test.ts` (group, rename, hide, lock, ungroup steps diff, survive JSON and apply back deep-equal; 300 x 16 random steps at depth 3; hostile groups), and `setProject` repairs a recovered autosave's groups. Missing: the history codec is not wired into saving, opening or autosave (DOC-046, DOC-057), so no group step is yet stored in a file or crash record.
 
 **DOC-232 · One user action is one undo step with a plain label** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -7131,30 +7131,30 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Project.pieceDefaults (skill, attachment type) is optional and never written empty; on load skill is clamped to 0..1 and an unknown attachment id is dropped; every change is one undo step, a slider drag coalesces into one.
 - Source: Deduced from U065 (18 Dec): the project file must keep the owner's choice; no reader for older shapes is needed (no users yet).
 - Check: zip round trip; garbage values repaired; a second pass of the normaliser returns the same object; an old project without the field is byte-identical after a save.
-- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`; tests `project/__tests__/pieceDefaultsFile.test.ts`, `state/__tests__/pieceDefaults.test.ts`. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
 
 **DOC-241 · A piece's look resolves: own value, then project default, then font, then style per kind, then style** — *Met* (owner: piece defaults build job) · deduced
 
 - The project default beats the style's per-kind values (a default of foam pads also reaches shapes in a style that uses another glue for shapes) and the font's suggestion; the panel and the builder use one shared rule, so the panel never shows what the builder does not use. With no defaults every look is unchanged.
 - Source: Deduced from U065 (18 Dec): "default" must mean the same for every piece.
 - Check: Parity fixture for every style x kind x overrides deep-equals the old look with no defaults; a precedence table test; a source scan finds no caller that passes only a style id without the project (or lists it on a commented allow-list).
-- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`; tests `model/__tests__/pieceDefaultsParity.test.ts`, `resolveLookCallers.test.ts`. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
 
 **DOC-242 · Follow or custom is the piece's own stored value and nothing else** — *Met* (owner: piece defaults build job) · deduced
 
 - Custom means the piece stores the value; follow means it stores nothing. No new layer field, so every saved project keeps its meaning. A style switch and a change of default keep custom pieces; new pieces store no look and follow.
 - Source: Deduced from U065 (18 Dec).
 - Check: A unit test over the follow state of one, several and mixed selections; a new piece's look is empty.
-- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`; tests `model/__tests__/pieceDefaults.test.ts`, `ui/panels/__tests__/pieceDefaultsUi.test.tsx`. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
 
 **DOC-243 · Changing a default rebuilds only the pieces that follow it** — *Met* (owner: piece defaults build job) · deduced
 
 - A piece's build key comes from its resolved look, so a changed default rebuilds the following pieces and leaves custom pieces and tape alone.
 - Source: Deduced from U065 (18 Dec): dragging the default skill slider must stay responsive.
 - Check: Headless on the demo card: build keys before and after; a render crop of a following piece differs, of a custom piece does not.
-- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Nothing is built yet. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`; test `build/__tests__/pieceDefaultsBuildKey.test.ts`. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
 
-**DOC-244 · Saved cards keep 150 undo steps by default** — *Met* · user
+**DOC-244 · Saved cards keep 150 undo steps by default** — *Partly met* (owner: build order: H3a, W2) · user
 
 - A saved card keeps the last 150 undo steps and up to 150 redo steps by default; the History panel footer still offers Off, 20, 50 and 150.
 - Source: U071 (19 Dec, answered on the questions page), question history-steps, answer "150 steps".
@@ -7170,7 +7170,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 108 requirements (25 met, 12 partly met, 3 in progress, 53 designed, 8 standing rules, 7 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 110 requirements (24 met, 18 partly met, 3 in progress, 50 designed, 8 standing rules, 7 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -7199,7 +7199,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Every UI control (buttons, chips, tabs, fields, badges, toggles, sliders, tooltips, menus, dialogs, toasts, panels) is drawn as a cut piece of paper with a visible cut edge, a little thickness on its lower-right side, a paper texture and a shadow.
 - Source: Deduced from U001 (17 Dec); U019 (18 Dec); UI design (physical paper UI) §0, §2 (design notes, not in repo): Concrete form of 'all UI buttons should look like real physical pieces of paper'.
 - Check: Kit gallery snapshots (6 themes × craft levels) show paper edges, thickness and shadow on every control.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Owner: UI design (build order L1-L3).
 
 **UI-05 · Hover lifts, press flattens the paper** — *Designed* (owner: build order: L1-L3, UI design) · deduced
@@ -7207,56 +7207,56 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Hovering a control lifts its paper toward the viewer (shadow grows, 100 ms in, 140 ms out, never stepped) and pressing presses it flat (60 ms down, 140 ms up); selected controls are a different paper glued on with a tick.
 - Source: Deduced from U019 (18 Dec); UI design §2.4: Physical feedback for paper buttons.
 - Check: Interaction snapshots of hover, press and selected states.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **UI-06 · Control boxes never move** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - A control's box (its hit target and label) never moves, transforms or is filtered in any state or at any craft level; only the paper layer behind it moves.
 - Source: Deduced from U019 (18 Dec); UI design §2.1 D1, §8 gate H1: Hover used to move the button box 1.5-5 px, making the pointer flicker at the edge.
 - Check: Gate H1: control boxes identical within ±0.5 px at every craft level and state; source scan T5: no transform/filter on control boxes.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **UI-07 · Labels barely move** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - Label text never moves more than ±1 px across craft levels and states, and the paper under a label never moves more than 4.5 px.
 - Source: Deduced from U019 (18 Dec); UI design §2.1, §8 gate H2: The UI must stay readable and stable at every skill.
 - Check: Gate H2 rect measurements; contract checks every control size at every craft level.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **UI-08 · Paper tilt and offset caps** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - Paper tilt is capped per control size (≤ 4° for tiny controls down to 0.66° for wide ones), label tilt at 0.6° (hard cap 1°), paper offset at 1.5 px, chip edge amplitude at 5 px, scissor snip depth at 1.6 px and panel offset at 2.5 px.
 - Source: Deduced from U019 (18 Dec); UI design §2.1, §5.5 CRAFT_LIMITS: Keeps the low-skill UI usable.
 - Check: `craft.test.ts`: knobs capped.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **UI-09 · Paper thickness constant in pixels** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - Paper thickness, shadow and edge features of UI controls stay a constant size in CSS px whatever the control's size.
 - Source: Deduced from U026 (18 Dec); UI design §2.2; UI design context ADDED NOTE scale: Physical features keep their physical size, as with card pieces.
 - Check: Paper classes define thickness in px; large and small buttons show the same edge size.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **UI-10 · Desk text sits on paper slips** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - Text that sits directly on the desk (e.g. status texts) is always placed on a paper slip.
 - Source: Deduced from U019 (18 Dec); UI design §2.6: Paper everywhere, and cork desk text failed contrast.
 - Check: Flat-sweep review: no text directly on desk texture.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **UI-11 · Paper listbox replaces the native select** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - The native select popup is replaced by a paper listbox with full keyboard parity (open with Alt+Down/Enter/Space, arrows, Home/End, type-ahead, Esc, Tab commits); the OS colour picker, scrollbars and file dialogs stay native.
 - Source: Deduced from U019 (18 Dec); UI design §2.5, §2.8: Paper everywhere the app can draw it.
 - Check: Interaction test I5.
-- Evidence: `app/src/ui/kit/index.tsx:359` (Select still uses the native &lt;select>). Missing: Not built.
+- Evidence: `app/src/ui/kit/index.tsx:359` (Select still uses the native &lt;select>). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **UI-12 · Layer rows as paper slips** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - Layer rows become keyboard-reachable paper slips in a multi-select listbox (arrows, Shift, Ctrl, Space).
 - Source: Deduced from U001 (17 Dec); U019 (18 Dec); UI design §2.6: Layer rows were translucent rectangles not reachable by keyboard.
 - Check: Interaction test I5 layer list listbox.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **UI-13 · Accessible cut-paper switch** — *Met* (owner: none) · deduced
 
@@ -7271,14 +7271,14 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Small tab-like choices (e.g. the Dry fit / Stuck down / For keeps mode chip) use a 'ticket strip' segmented control whose segments fold only at the perforation and whose active ticket is pressed flat.
 - Source: Deduced from U016 (18 Dec); UI design §2.5, §13: Physical metaphor for segmented choices.
 - Check: Segmented component in the kit gallery.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **UI-15 · Toasts peel off, never crumple** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - Toasts are dismissed by peeling, never crumpling; crumpling is reserved for deleting pieces.
 - Source: Deduced from U019 (18 Dec); UI design §12 Q9, §13: Keeps the delete language distinct.
 - Check: Toast exit animation review.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **UI-16 · Choice of UI themes** — *Met* · user
 
@@ -7301,12 +7301,12 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Snapshots in all six themes.
 - Evidence: `app/src/ui/theme/themes.ts:118-120` kraft, :170-172 construction, :221-223 newsprint, :271-273 holiday, :321-323 midnight, :372-374 corkboard.
 
-**UI-19 · The UI theme persists** — *Met* · deduced
+**UI-19 · The UI theme persists** — *Partly met* · deduced
 
 - The chosen UI theme persists between sessions.
 - Source: Deduced from work log 1 §3 (localStorage ui-theme): Basic usability.
 - Check: Switch theme, reload: the theme is kept.
-- Evidence: `app/src/state/store.ts:111` (initialTheme reads localStorage 'ui-theme'), :223 (setItem).
+- Evidence: `app/src/state/store.ts:174` (initialTheme reads localStorage 'ui-theme'), :288 (setItem). Missing: audit 20 Dec: no unit test or recorded browser check of switch-then-reload (the only test mentions of 'ui-theme' are the level prefs test and a default in `styleDefaults.test.ts`); built, not pinned.
 
 **UI-20 · Logo legible in every theme** — *Met* · deduced
 
@@ -7328,7 +7328,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - UI look preferences are stored locally with a version field and one normalising entry point, and nothing about the UI look is saved in card files or autosave records.
 - Source: Deduced from U022 (18 Dec); UI design §5.1, Compatibility to add later: Migration seam for later; the UI look is derived, not card data.
 - Check: normalizeUiLookPrefs tests (defaults, clamps, unknown version).
-- Evidence: `app/src/state/store.ts:111,223` (theme kept in localStorage 'ui-theme', not in card files). Missing: No version field and no single normalising entry point for UI prefs.
+- Evidence: `app/src/state/store.ts:111,223` (theme kept in localStorage 'ui-theme', not in card files). Audit 20 Dec: the Simple/All level pref is versioned with one normalising entry point (`ui/level/levelPrefs.ts` `normalizeLevelPrefs`, `LEVEL_PREFS_VERSION`, `levelPrefs.test.ts`), but the look prefs (theme, motion) are not: no `normalizeUiLookPrefs` exists. Missing: version field and single normaliser for the look prefs.
 
 **UI-23 · Quick tab-change animation** — *Designed* (owner: build order: L1-L3, UI design) · user
 
@@ -7471,14 +7471,14 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Keyboard focus shows as a contrasting double paper mat behind the control, with at least 3:1 contrast against every surface in all six themes.
 - Source: Deduced from UI design §2.4 D10, §8 gate A2: Theme focus colours alone reached only 1.06-3.0:1 on their worst surface.
 - Check: `contrast.test.ts` focus ring per surface; V6 snapshots.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **UI-43 · Disabled controls stay readable** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - Disabled controls look like faded, unglued paper with labels still at ≥ 3:1 contrast (no opacity on the label).
 - Source: Deduced from UI design §2.4, §8 gate A3: Accessible disabled state in the paper language.
 - Check: Source scan T6; contrast test.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **UI-44 · Forced-colours mode** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
@@ -7492,7 +7492,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Every label pair has at least 4.5:1 contrast in all six themes, even at the worst-case marker ink mottle of low craft; labels on accent and danger papers are never mottled.
 - Source: Deduced from UI design §8 gate A1, contrast fixes: Skill-driven messy lettering must not break readability.
 - Check: `contrast.test.ts` across themes and craft.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Includes fixes: darker kraft soft ink, midnight key tags, corkboard desk text moved onto slips.
 
 **UI-46 · Hit targets at least 24 px** — *Designed* (owner: build order: L1-L3, UI design) · deduced
@@ -7500,20 +7500,20 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Every migrated control has a hit target of at least 24 × 24 CSS px.
 - Source: Deduced from UI design §5.5: WCAG 2.5.8 target size.
 - Check: Playwright rect measurement.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
-**UI-47 · Warm-up overlay while compiling** — *Met* · deduced
+**UI-47 · Warm-up overlay while compiling** — *Partly met* · deduced
 
 - While shaders compile, the app shows a warm-up overlay or status instead of a frozen or blank canvas.
 - Source: Deduced from work log 2 §7 (round 2 ui: warm-up overlay): First launch compile takes seconds.
 - Check: Cold launch screenshot shows the warm-up indicator.
-- Evidence: `app/src/ui/viewport/EngineStatus.tsx:3,85-104` (warm-up overlay).
+- Evidence: `app/src/ui/viewport/EngineStatus.tsx:3,85-104` (warm-up overlay). Missing: audit 20 Dec: built, not seen in a recorded browser check of its own; no unit test (only `app/tests/diag/crash.mjs` waits for the warm-up card).
 
 **UI-49 · Keep control names when flipping** — *Met* · user
 
 - Keep each control's own name (e.g. Wonkiness) and only flip its direction; do not rename controls to 'Neatness' and similar.
 - Source: U043, 18 Dec (also: standing-rules note neat-on-the-right). 'I preferred the name wonkeyness'. The shown number is still the amount the name describes; end labels show the direction.
-- Check: Controls are labelled Wonkiness, Roughness, Wrinkles, Mess, Lifted edges, Handling marks, with neat on the right.
+- Check: Controls are labelled Wonkiness, Roughness, Wrinkles, Mess, Lifted edges, Handling marks (right = more of the named quality, UI-96; the 'neat on the right' half is withdrawn).
 - Evidence: commit 91908a1 (keep slider names, flip direction); `app/src/ui/panels/KindProps.tsx:229` (Wonkiness keeps its name).
 - Note: Reverses the developer's renaming, not an earlier user request. Replaces: UI-50 (Flipped sliders renamed to neatness). U064 (18 Dec) withdrew only the direction half of this rule: names are still kept; the direction now follows the title (UI-96).
 
@@ -7522,7 +7522,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Skill-type faders (the mixer channels, Tidiness, Pressed, Spread) store skill directly, so more is neater with no flip, and every mixer fader runs low skill (left/bottom) to high skill (right/top).
 - Source: Deduced from U014 (18 Dec); U042 (18 Dec); build order: build_plan D4: Consistent direction with the master Skill slider.
 - Check: `labels.test.ts` checks every mixer fader's ends run low → high skill.
-- Evidence: build plan (design notes, not in repo) D4 (skill-type faders store skill, no flip).
+- Evidence: build plan (design notes, not in repo) D4 (skill-type faders store skill, no flip). Missing: audit 20 Dec: `labels.test.ts` named in the Check does not exist in the repo (nor do UI-56 and UI-60's); nothing enforces this rule by test yet (the nearest is the `1 -` source scan in `ui/kit/thumbFx.test.tsx`).
 - Note: Enforced in the ui-mixer role (W3) and its labels test. U064: titles of skill faders name the skill (for example "Cutting skill") so that right = more still matches the title (UI-96).
 
 **UI-56 · Skill faders read 'up = more skilled'** — *Standing rule* · deduced
@@ -7538,7 +7538,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - The Gluing fader's ends read 'Gloopy or skimpy' (left) and 'Just right' (right).
 - Source: Deduced from build order: build_plan D4: Too little glue is as unskilled as too much; 'dry' clashes with glue states.
 - Check: Mixer UI shows these end labels.
-- Evidence: contact design (design notes, not in repo) (ui-mixer brief). Missing: Not built.
+- Evidence: contact design (design notes, not in repo) (ui-mixer brief). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Replaces: UI-57 (Gluing fader 'Gloopy or dry'); contact design O24 'Gloopy or dry ↔ Just right'.
 
 **UI-59 · Per-piece glue section labels** — *Designed* (owner: build order: ui-mixer, W3) · deduced
@@ -7546,7 +7546,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - The per-piece Glue section shows 'Glue used: A dab ↔ Lots', 'Pressed: Lightly ↔ Firmly' and 'Spread: Blotchy ↔ Even' (tape: 'Rubbed down'); Pressed and Spread are hidden for loose pieces, foam pads and hot glue.
 - Source: Deduced from contact design §6.4; contact design §6.6: Serves U014 per piece (U042's neat-on-the-right direction was withdrawn by U064).
 - Check: LookSections screenshot and label test.
-- Evidence: contact design (design notes, not in repo) (ui-mixer brief). Missing: Not built.
+- Evidence: contact design (design notes, not in repo) (ui-mixer brief). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **UI-60 · Slider labels never use mode names** — *Standing rule* · deduced
 
@@ -7709,28 +7709,28 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Every setting and section declares one of three values: simple (always shown), more (hidden until its section chip is opened) or all (only in All settings). Once every surface is done the declaration is required: a missing one fails the type check and a coverage test names the control.
 - Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 3 and 4.
 - Check: Unit tests of the tier table and the components; the coverage test renders every surface at both levels.
-- Evidence: The kit is built and tested (`ui/level/`: tier table `levels.ts`, `Setting`, `LevelScope`, `LevelRoot`, `MoreSettings` chip, footnote, `PeekLink`, budgets; 11 baseline cases prove an undeclared Section renders byte-identical markup). No surface declares levels yet, so the coverage test warns "no fixture yet" for all 31 surfaces and runs in warn mode. Missing: the declarations (phase S2) and the switch from warn to fail.
+- Evidence: The kit is built and tested (`ui/level/`: tier table `levels.ts`, `Setting`, `LevelScope`, `LevelRoot`, `MoreSettings` chip, footnote, `PeekLink`, budgets; 11 baseline cases prove an undeclared Section renders byte-identical markup). Audit 20 Dec: a few surfaces now declare levels (Properties Height section via `heightLevel.ts`, "Every piece" in the Style tab, the Layers tree, group card, the glitter section fixture `__tests__/surfaces/props-glitter.tsx`, two `all` rows in the Render tab), but most of the 31 surfaces do not, and the coverage test still runs in warn mode (`WARN_MODE = true`). 12 level test files (182 tests with thumbFx) pass. Missing: the remaining declarations (phase S2) and the switch from warn to fail.
 
-**UI-80 · A "more settings" chip in every section that hides settings** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+**UI-80 · A "more settings" chip in every section that hides settings** — *Partly met* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
 
 - A section that hides at least two settings ends in a 44 px paper chip: "3 more settings" (one setting is shown instead of a chip). Opening it shows the section's extra rows in their normal order; it says "Fewer settings" when open. Opening is for this session only. Sections with nothing basic (Lights, Paper, Room) show a header and the chip.
 - Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 3.
 - Check: Unit tests of wording, singular and plural, accessible names and the at-least-two rule; headless open and close.
-- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+- Evidence: Audit 20 Dec: the chip component is built and unit-tested: `ui/level/MoreSettings.tsx`, `LevelScope.test.tsx` ('the chip: exact words and names', 'MoreSettingsView markup': real button, aria-expanded, 44 px class, "Fewer settings" when open). Missing: only the few surfaces that declare levels (UI-79) can show it; never seen in a live panel in a browser; design in `docs/SIMPLE_INTERFACE.md`.
 
-**UI-81 · A footnote says what Simple hides** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+**UI-81 · A footnote says what Simple hides** — *Partly met* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
 
 - At the end of each panel one quiet line names the hidden sections ("Not shown here: Glue and Height.") and says when a few more settings are only in All settings, with a button "Show all settings". Nothing is shown when nothing is hidden.
 - Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 3.
 - Check: Exact strings in unit tests (section 3 of the design); absent when nothing is hidden.
-- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+- Evidence: Audit 20 Dec: the footnote component is built and unit-tested (`LevelScope.test.tsx` 'the panel footnote: exact strings': whole sections hidden, changed hidden section, only `all` settings, both, nothing hidden gives no footnote; 44 px "Show all settings" button; `LevelRoot` wrapper). Missing: only a few surfaces declare levels (UI-79), so it rarely has anything to say; never seen in a live panel.
 
-**UI-82 · Hidden but changed settings are never invisible** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
+**UI-82 · Hidden but changed settings are never invisible** — *Partly met* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
 
 - On a piece, a hidden setting that differs from the style is counted by the chip ("3 more settings, 1 changed") and can be opened. On the Render tab and the card section the chip says the section differs from the style (the code has no per-setting baseline there). "Reset to style" on a section also resets its hidden values and its hint says so. No toast, banner or dialog.
 - Source: Deduced from U055 (the Simple interface design, docs/SIMPLE_INTERFACE.md), section 5 and amendment A2.
 - Check: Headless: change a hidden piece setting, see the count, open it, reset.
-- Evidence: Design only: `docs/SIMPLE_INTERFACE.md` (reviewed against the real code on 18 Dec). Nothing built for this yet.
+- Evidence: Audit 20 Dec: kit support is built and unit-tested: `Setting` takes `changed` (`Setting.test.tsx`: a changed hidden `all` setting counts as `more`), the chip says "N more settings, M changed" and the section-differs wording (A2) (`LevelScope.test.tsx`), and the reset note exists. Missing: only the Render tab's two `all` rows pass `changed`; no piece section does; the reset-also-resets-hidden behaviour and the headless check are not built.
 - Note: Per-setting baselines for the scene and the card are a later item.
 
 **UI-83 · State and explanations are never hidden** — *Designed* (owner: build order: Simple interface, phase S2 (surface sweep)) · deduced
@@ -7839,42 +7839,42 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - The slider's button (the thumb or knob) is itself changed by the setting as it moves, live: a Wonkiness button tilts and jitters more, a Roughness button gets a more ragged edge, a Wrinkles button crumples, a Mess button smears glue, a Lifted edges button curls, a Blur button blurs, a Warmth or colour button takes the colour, an Age button yellows, a Shadow button casts a longer shadow, and so on. It never changes the button's hit box (44 px target), the layout, or the keyboard focus ring.
 - Source: U064, 18 Dec. "It would also be great if the effect the slider controls is applied to the slider button itself as it's moved."
 - Check: Screenshots of the button at minimum, middle and maximum for every slider (the three differ measurably); the effect follows the pointer on every frame without layout work; Less motion setting respected; works in all six app looks and at every App look (wobble) level.
-- Evidence: Designed and prototyped on 18 Dec (`docs/SLIDERS.md`): a custom `.pk-knob` paper chip with a gold brad over a transparent native thumb, 18 effect kinds for about 40 slider meanings, contact sheets in all six looks looked at, a real drag, keyboard and focus check, layout identical (0 differences over 15 sliders), about +1.3 ms per frame for the dragged knob at 60 fps. Kit built on 18 Dec (lane K): `ui/kit/thumbFx.ts` (18 kinds, 42 meanings in `THUMB_FX`), `ui/kit/thumbFx.css`, the Slider's required `fx` prop and its `.pk-knob` after the input, the old native thumb paint deleted from `kit.css` (the thumb is transparent and still 22 by 22), the Warmth track declared once as `--k-track` in `scene.css`, a "Slider knobs" block in the kit gallery (every key at 0, 0.5 and 1). Checked in headless Edge: a real drag, a click on the track, Home, End, arrows and page keys, an upright round focus ring on a torn knob, hover and press, disabled, Less motion (transition off), forced colours, no console errors; every effect looked at at minimum, middle and maximum in kraft and midnight (and the other four looks); slider and input rectangles and the panel scroll heights identical before and after (0 differences over 41 sliders, Style, Render and Properties); drag cost 0.24 ms per frame on average and 0.6 ms at worst over the 42 meanings, 60 fps. Missing: the production sliders do not name their `fx` yet (45 call sites fail the compiler and the source scan until the call-site lane lands), so in the app they draw the plain chip.
+- Evidence: Designed and prototyped on 18 Dec (`docs/SLIDERS.md`): a custom `.pk-knob` paper chip with a gold brad over a transparent native thumb, 18 effect kinds for about 40 slider meanings, contact sheets in all six looks looked at, a real drag, keyboard and focus check, layout identical (0 differences over 15 sliders), about +1.3 ms per frame for the dragged knob at 60 fps. Kit built on 18 Dec (lane K): `ui/kit/thumbFx.ts` (18 kinds, 42 meanings in `THUMB_FX`), `ui/kit/thumbFx.css`, the Slider's required `fx` prop and its `.pk-knob` after the input, the old native thumb paint deleted from `kit.css` (the thumb is transparent and still 22 by 22), the Warmth track declared once as `--k-track` in `scene.css`, a "Slider knobs" block in the kit gallery (every key at 0, 0.5 and 1). Checked in headless Edge: a real drag, a click on the track, Home, End, arrows and page keys, an upright round focus ring on a torn knob, hover and press, disabled, Less motion (transition off), forced colours, no console errors; every effect looked at at minimum, middle and maximum in kraft and midnight (and the other four looks); slider and input rectangles and the panel scroll heights identical before and after (0 differences over 41 sliders, Style, Render and Properties); drag cost 0.24 ms per frame on average and 0.6 ms at worst over the 42 meanings, 60 fps. Audit 20 Dec: the call-site lane has landed: every production `<Slider>` now names an `fx` (179 `fx=` uses in 24 files under `ui/`) and the source scan in `thumbFx.test.tsx` passes. Missing: no recorded look at the production sliders' knobs in the live app (the headless checks above were on the kit gallery and prototypes).
 
 **UI-98 · Every slider has a button effect or a stated reason for none** — *Standing rule* (owner: every wave) · deduced
 
 - Each slider is registered with the effect its button shows, or with a one-line reason that none fits (for example a slider whose value has no visible meaning). A test fails when a slider has neither, so new sliders cannot skip it.
 - Source: Deduced from U064 (18 Dec): "the effect the slider controls is applied to the slider button itself".
 - Check: A registry test lists every Slider id and its effect or reason; a new slider without one fails the test.
-- Evidence: Designed on 18 Dec (`docs/SLIDERS.md`): a required `fx` prop on Slider (a key of the `THUMB_FX` registry), a registry-versus-CSS test, a markup test, and a source scan of every `<Slider` that fails one without a valid `fx` (run against the repo today it reported 48 of 48 sliders). Built on 18 Dec (lane K) in `ui/kit/thumbFx.test.tsx`: the registry-versus-CSS test (every kind and mode has CSS, every kind is used), the polygon test, the markup test (the knob after one input, `aria-hidden`), the native-thumb test, and the source scan, which fails today on the 45 production call sites that have no `fx` yet (the call-site lane fixes them). Missing: the call sites.
+- Evidence: Designed on 18 Dec (`docs/SLIDERS.md`): a required `fx` prop on Slider (a key of the `THUMB_FX` registry), a registry-versus-CSS test, a markup test, and a source scan of every `<Slider` that fails one without a valid `fx` (run against the repo today it reported 48 of 48 sliders). Built on 18 Dec (lane K) in `ui/kit/thumbFx.test.tsx`: the registry-versus-CSS test (every kind and mode has CSS, every kind is used), the polygon test, the markup test (the knob after one input, `aria-hidden`), the native-thumb test, and the source scan, which now passes (audit 20 Dec: all production call sites name an `fx`; `thumbFx.test.tsx` passes). Nothing missing but the live-app look (UI-97).
 
 **UI-99 · The Style tab sets the default skill level and attachment type for every piece** — *Met* (owner: piece defaults build job) · user
 
 - The Style tab has a section for the defaults of every piece: the skill level (the five-level ladder) and the attachment type (what the piece is stuck down with: glue stick, white glue, hot glue, foam pads, tape...). Every piece follows them unless it has its own value. A style switch keeps them.
 - Source: U065, 18 Dec. "in the style section I want to be able to set default attachment type and skill level and for each of the layer I can choose between following the default setting or a custom one".
 - Check: Headless: set the default skill and the default attachment in the Style tab; pieces that follow change, pieces with their own value and tape do not; undo restores; the section exists in all six app looks at 1440x900 and 1024x700.
-- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Interface built on 19 Dec (lane U): the section "Every piece" (`ui/panels/EveryPiece.tsx`, `defaultsText.ts`) sits under the style cards and above "The card", basic level, with the Skill slider (ends from the ladder, the five stops, right = more skilled, a drag is one undo step), the "Stuck down with" chips, the source note under each and a reset that clears both; tested as markup in `pieceDefaultsUi.test.tsx` and `defaultsText.test.ts`. Missing: the headless check in the six app looks. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes. Small open items: the "(Style tab)" link shows gaps inside its brackets, setting a default prints no status line, "Reset all pieces to style" keeps the owner's defaults without saying so.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Interface built on 19 Dec (lane U): the section "Every piece" (`ui/panels/EveryPiece.tsx`, `defaultsText.ts`) sits under the style cards and above "The card", basic level, with the Skill slider (ends from the ladder, the five stops, right = more skilled, a drag is one undo step), the "Stuck down with" chips, the source note under each and a reset that clears both; tested as markup in `pieceDefaultsUi.test.tsx` and `defaultsText.test.ts`. (Audit 20 Dec: the headless check now exists, see below; files `app/tests/ui/defaults.mjs` and `cardpicture.mjs` are in the repo; not re-run in this audit.) Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes. Small open items: the "(Style tab)" link shows gaps inside its brackets, setting a default prints no status line, "Reset all pieces to style" keeps the owner's defaults without saying so.
 
 **UI-100 · Each piece chooses between following the default and a custom value** — *Met* (owner: piece defaults build job) · user
 
 - For skill and for attachment type, every piece has an explicit choice: Follow default or Custom. A custom value stays when the default changes (also when it equals the default today); Follow puts the default back. Several selected pieces show the common state, or none when they differ.
 - Source: U065, 18 Dec. "in the style section I want to be able to set default attachment type and skill level and for each of the layer I can choose between following the default setting or a custom one".
 - Check: Chips named and in the Tab order; touching the control while following switches to Custom in one undo step; Follow clears the stored value; mixed selection shows no chip; the line under the chip names the default and its value.
-- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Interface built on 19 Dec (lane U): `FollowRow.tsx` above the Skill slider (Cut) and "Stuck down with" (Glue) with the chips Follow default and Custom, the line "Using the default: ... (Style tab)" with a link that opens the Style tab, a slightly quieter control while following, no round reset mark on those two labels, the status lines, and the Properties panel redraws when only the defaults change (`lookEqual`); tested as markup and state in `pieceDefaultsUi.test.tsx`. Missing: the headless check. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Interface built on 19 Dec (lane U): `FollowRow.tsx` above the Skill slider (Cut) and "Stuck down with" (Glue) with the chips Follow default and Custom, the line "Using the default: ... (Style tab)" with a link that opens the Style tab, a slightly quieter control while following, no round reset mark on those two labels, the status lines, and the Properties panel redraws when only the defaults change (`lookEqual`); tested as markup and state in `pieceDefaultsUi.test.tsx` (audit 20 Dec: the old "missing headless check" is closed by `tests/ui/defaults.mjs`, in the repo, not re-run now). Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
 
 **UI-101 · The card can use a custom picture chosen from the computer** — *Met* (owner: piece defaults build job) · user
 
 - In the Style tab, "The card" has a Choose a picture button that opens the file picker; the chosen file is added to the project and printed on the card (undoable), with a thumbnail and name, Choose again and Remove.
 - Source: U066, 18 Dec. "for the card, I want to be able to choose a custom picture as an option".
 - Check: Headless with a real generated PNG: the picture appears on the card and in the library, undo removes the print, a non-picture file shows a message, cancelling changes nothing, the saved project contains the file and reloads with it.
-- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Interface built on 19 Dec (lane U): `CardPictureRow.tsx` under the picture list ("Choose a picture…", then the 56 px thumbnail, the name, "Choose again" and "Remove"), the list's empty text from `cardPictureEmptyText`; markup tested in `pieceDefaultsUi.test.tsx`. Missing: the headless check `tests/ui/cardpicture.mjs` (it skipped until the button existed). Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Interface built on 19 Dec (lane U): `CardPictureRow.tsx` under the picture list ("Choose a picture…", then the 56 px thumbnail, the name, "Choose again" and "Remove"), the list's empty text from `cardPictureEmptyText`; markup tested in `pieceDefaultsUi.test.tsx`; the headless check `tests/ui/cardpicture.mjs` now runs for real (audit 20 Dec: in the repo, not re-run now). Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
 
 **UI-102 · The Style tab shows how many pieces have their own value and can make them follow** — *Met* (owner: piece defaults build job) · deduced
 
 - Under each default the Style tab says how many pieces have their own value ("3 pieces have their own skill") and offers "make them follow", which clears that one field on every piece in one undo step; the line is absent when no piece has its own value.
 - Source: Deduced from U065 (18 Dec): without it a changed default seems to do nothing for pieces with their own values, and there is no bulk way back.
 - Check: Headless: counts equal the demo card's own values; the button changes only that field; undo restores.
-- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Interface built on 19 Dec (lane U): the count line ("3 pieces have their own skill", "1 piece has its own attachment") and the button "Make them follow" show only while pieces have their own value; tested in `pieceDefaultsUi.test.tsx`. Missing: the headless check. Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
+- Evidence: Designed on 18 Dec in `docs/PIECE_DEFAULTS.md`. Interface built on 19 Dec (lane U): the count line ("3 pieces have their own skill", "1 piece has its own attachment") and the button "Make them follow" show only while pieces have their own value; tested in `pieceDefaultsUi.test.tsx` (audit 20 Dec: headless check is `tests/ui/defaults.mjs`, in the repo, not re-run now). Model side built 18 Dec (commits d63df8d, 5f5f288); interface side built 19 Dec (commit d64b49d); headless real-click runs `app/tests/ui/defaults.mjs` (700 checks) and `app/tests/ui/cardpicture.mjs` (22 checks) pass in six looks at two window sizes.
 
 **UI-103 · Height shows in Simple on depth styles** — *Met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
@@ -7925,16 +7925,22 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Crop maths round trip (the framing shows exactly the crop for several photos and crops, the card is covered, bad numbers never give a bad card); start with the whole photo gives the photo shape and the plain framing; a crop gives the crop shape; an unreadable photo leaves a card of the chosen size and says so; cancelling the unsaved-changes question imports nothing; the new card has an empty undo history.
 - Evidence: Built 19 Dec. `model/photoCard.ts`, `canvasFromSize` (units.ts), `createProject({ sizeMm })`, `ui/dialogs/PhotoCropper.tsx`, `startNewCard` with `photo`; 16 tests in `model/__tests__/photoCard.test.ts` (including the save and reopen round trip through `packProject` and `unpackProject`: size, picture, crop framing and photo bytes come back exactly) and 6 in `newProjectDialog.test.tsx`. Tried by hand in the browser (dev build) with a 1200 x 800 four-colour photo: whole photo 177.8 x 118.5 mm, bottom-right handle dragged in gave 177.8 x 146.9 mm and the card showed exactly the cropped part. Missing: a scripted real-mouse headless run in `tests/ui` (only the hand run so far) and an export of a photo card checked end to end (export uses the same renderer and canvas size as every card, but it was not run for a photo card).
 
+**UI-111 · Always show whether I am in Dry fit or gluing stuff down** — *Partly met* (owner: this session) · user
+
+- The status bar always carries a mode label: "Dry fit: nothing stuck, pieces move freely" (outlined, no piece has a glue), "Stuck down: every piece is held" or "Stuck down: n of m" (filled paper), and an amber "Gluing: <glue>" / "Gluing: glitter" / "Taping" while the glue, glitter or tape tool is in hand. Each Layers row has a small chip (Loose, Glued, Taped, Foam; Smear, Tape, Glitter for the glue layers), and the selected-piece panel opens with a line such as "Glued: Glue stick · stuck down (change under "Stuck down with")". All have tooltips in plain words that also say moving is free for now.
+- Source: 20 Dec. "it's not clear to me when I'm in Dry fit mode and when I'm gluing stuff down".
+- Check: An empty card or one whose pieces all have the glue "Loose" reads Dry fit; any piece with a glue reads Stuck down; picking the glue/tape/glitter tool reads Gluing and going back to Select clears it; the Layers chip and the piece panel agree with the status bar.
+- Evidence: `ui/panels/holdState.ts` (pieceHold, cardMode: derived from `look.glue.type` via effectiveLook and the active tool; no new field, no file change), `ui/panels/HoldNote.tsx`, chip in `ui/menus/StatusBar.tsx`, row chip in `ui/panels/LayersPanel.tsx`; 7 tests in `ui/panels/__tests__/holdState.test.tsx`. Seen in the dev build (demo card: "Stuck down: every piece is held", row chips "Glued", glue tool gave amber "Gluing: Glue stick"). Missing: the real Dry fit / Stuck down / For keeps modes of DOC-079..139 are not built (no mode switch, no peel marks, no glue clock): every default style gives every piece a glue, so a fresh card reads Stuck down, and moving a piece is always free. A scripted real-mouse headless run in `tests/ui` was not done.
 ## References, research and explainer (REF)
 
-Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 50 requirements (35 met, 1 partly met, 4 designed, 1 planned, 1 not started, 8 standing rules).
+Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 50 requirements (35 met, 2 partly met, 3 designed, 1 planned, 1 not started, 8 standing rules).
 
 **REF-01 · Research cutting and collect references** — *Met* · user
 
 - Do extensive research on cutting styles and collect plenty of reference photos for them.
 - Source: U001, 17 Dec. 'Do a ton of research and find plenty of reference photos'.
 - Check: The references folder holds many cutting-style photos with a manifest and notes, and a research summary exists.
-- Evidence: `references/01-scissors-cuts` .. 05-folds-creases (`manifest.json` + `NOTES.md`; about 235 entries); `references/research/PAPER_MECHANICS.md` §3-5; commits c5f5aa5, bc5554f.
+- Evidence: `references/01-scissors-cuts` .. 05-folds-creases (`manifest.json` + `NOTES.md`; 226 entries at audit 20 Dec); `references/research/PAPER_MECHANICS.md` §3-5; commits c5f5aa5, bc5554f.
 
 **REF-02 · Glue reference photos** — *Met* · user
 
@@ -7971,7 +7977,7 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Reference photos live in references/&lt;NN-topic>/ folders, each with a `manifest.json` and `NOTES.md`.
 - Source: Deduced from work log 1 §7; work log 2 §3: Organises U001's 'ton of reference photos' for review.
 - Check: Every `references/NN-*` folder has both files.
-- Evidence: `references/01..27` each have `manifest.json` and `NOTES.md` (26 uses glitter/ and stickers/ subfolders).
+- Evidence: `references/01..28` plus `06b-hot-glue` each have `manifest.json` and `NOTES.md` (26 uses glitter/ and stickers/ subfolders with their own manifests). Audit 20 Dec: checked by script over 1368 entries; 2 entries lack a `title`.
 - Note: Folders 01-21 committed; 22-23 committed (6ec7084); 24-27 from design jobs pending.
 
 **REF-07 · Real vs rendered labels** — *Met* · user
@@ -8016,28 +8022,28 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Laser realism is calibrated by measuring named real photos (band widths, colours, smoke profiles) first; gates compare to those numbers, and photos with unknown operator skill are bracket gates (the photo must fall inside the skill sweep); every rendered output is labelled rendered.
 - Source: Deduced from U005 (17 Dec); U006 (17 Dec); laser design §9.2: Calibrate realism on real photos only.
 - Check: Photo-measurement section in the laser references notes; gates L1-L12 reference it.
-- Evidence: `references/25-laser-cut-paper` (32 entries, untracked). Missing: Laser not built.
+- Evidence: `references/25-laser-cut-paper` (32 entries, manifest and notes tracked). Audit 20 Dec: the laser cut core exists (`app/src/cut/laser.ts`, kerf and registration meta) but no photo-measurement section or gates L1-L12 tie it to these photos. Missing: calibration against the named photos.
 
-**REF-13 · Glitter checked on real photos** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
+**REF-13 · Glitter checked on real photos** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Glitter realism is checked against real photos and scans (glitter lettering postcards, classroom card, pour halo, brightness spread), with missing evidence (seam and blow-off photos) listed as a reference gap.
 - Source: Deduced from U005 (17 Dec); U031 (18 Dec); glitter design §11, §15: Calibrate on real photos only.
 - Check: G-R1-G-R5 side-by-side reviews.
-- Evidence: `references/26-glitter-and-stickers` (41 entries, untracked). Missing: Not built.
+- Evidence: `references/26-glitter-and-stickers` (41 entries, `glitter/` and `stickers/` manifests tracked). Audit 20 Dec: the glitter slice is built (`app/src/glitter/`, G5 numbers under NFR-137) and `docs/GLITTER.md` §1.8, G-R1 to G-R5 name the REAL photos it is judged against. Missing: no recorded G-R1 to G-R5 side-by-side sheet found in the repo; the full photo review (G4) is not done.
 
 **REF-14 · Sticker gates use real photos** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Sticker realism gates use named real photos only (ground-truth for numbers, mood-only for shape); defects with no open-licence photo (bubbles, wrinkles over a layer, lifted paper corners, fingerprints, vinyl stretch and others) are held to physics numbers and a review pass, never to a render.
 - Source: Deduced from U005 (17 Dec); U031 (18 Dec); sticker design §12.2: Calibrate realism on real photos only.
 - Check: G1-G12; reference gaps listed in notes.
-- Evidence: `references/26-glitter-and-stickers` (41 entries, untracked). Missing: Not built.
+- Evidence: `references/26-glitter-and-stickers` (41 entries, manifests tracked). Audit 20 Dec: only the lay-plan seam exists (`app/src/sticker/laySlip.ts` and its test); stickers are not built. Missing: the sticker feature and its gates.
 
 **REF-15 · Desk realism from real photos** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Desk realism is calibrated on real workspace photos only (ratios of spread messy/tidy and average/tidy), not absolute distances.
 - Source: Deduced from U005 (17 Dec); U033 (18 Dec); workspace design §1, gate G12: Calibrate on real photos only.
 - Check: G12 side-by-side with ground-truth photos.
-- Evidence: `references/27-craft-workspace-mess` (25 entries, untracked). Missing: Not built.
+- Evidence: `references/27-craft-workspace-mess` (25 entries, tracked). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **REF-16 · Licensing of reference images** — *Standing rule* · deduced
 
@@ -8067,7 +8073,7 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Reference folders made by design jobs (22-27) are committed only after a privacy scan.
 - Source: Deduced from work log 8 §7 item 5: Work items' notes may contain local paths.
 - Check: Privacy grep over the folders before commit.
-- Evidence: 22-23 committed in 6ec7084; 24-27 and 01-scissors-cuts/2026-12-holes-and-outlines are untracked; build plan (design notes, not in repo) §7 steps 1 and 10 (whitelist, privacy grep).
+- Evidence: 22-23 committed in 6ec7084; 24-27 are tracked since (audit 20 Dec: manifests and notes only, no image tracked); build plan (design notes, not in repo) §7 steps 1 and 10 (whitelist, privacy grep).
 - Note: 24-27 wait for the privacy scan before commit.
 
 **REF-20 · Reference gallery page** — *Met* · deduced
@@ -8097,7 +8103,7 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Ask the user, without blocking, for a few real phone photos for calibration: a tissue collage under a desk lamp, a warm lamp plus a window giving two shadows, foil or glossy paper under tree lights.
 - Source: Deduced from work log 4 §7; work log 5 §7: No open-licence references exist for these lighting cases.
 - Check: The final report or `OPEN_QUESTIONS.md` contains the request.
-- Evidence: `docs/OPEN_QUESTIONS.md` "Photos that would help" (not committed yet): how to shoot (normal phone camera, filters and HDR off, a ruler and a white or grey card in frame), Photo-1 (tissue collage under a desk lamp), Photo-2 (warm lamp plus window, two shadows), Photo-3 (foil or glossy paper under tree lights), Photo-4 to Photo-7 for REF-24, and an "Also useful" list that includes glossy photo and magazine close-ups and a paused tape frame on a TV. Nothing waits for the photos.
+- Evidence: `docs/OPEN_QUESTIONS.md` "Photos that would help" (tracked): how to shoot (normal phone camera, filters and HDR off, a ruler and a white or grey card in frame), Photo-1 (tissue collage under a desk lamp), Photo-2 (warm lamp plus window, two shadows), Photo-3 (foil or glossy paper under tree lights), Photo-4 to Photo-7 for REF-24, and an "Also useful" list that includes glossy photo and magazine close-ups and a paused tape frame on a TV. Nothing waits for the photos.
 - Note: The user is also asked in the lead's report in chat.
 
 **REF-24 · Open calibrations need new photos** — *Not started* (owner: user photos (REF-23)) · deduced
@@ -8141,7 +8147,7 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Research how print media and printing techniques affect colour and brightness.
 - Source: U030, 18 Dec.
 - Check: A research note on print media, techniques and colour exists and feeds the adjustment design.
-- Evidence: `references/research/PRINT_COLOUR.md` (new, not committed yet), written in plain words from the verified print-adjust colour research and design (design notes, not in repo): §0 the short version; §2 what soft-proofing simulates (paper white, black and black-point compensation, gamut, dot gain, viewing light); §3 numbers per medium (registered print conditions, Gluesday paper × print → condition, screen ruling, misregistration); §4 why newsprint cannot print bright, saturated colours; §5 how edits survive printing; §6 the model; §7 the seven controls; §8 the Materials channel; §9 brighteners; §10 today's code (checked: `app/src/render/shaders/piece.ts:272` 6 % saturation boost, `paper.ts:338` inkjet black floor, `piece.ts:292` newsprint grey mix); §11-§14 disagreements, open questions, illustration ideas and a Sources list. No quotations from sources; the only quote is the user's own request. `references/09-print-halftone` (47 entries) for texture.
+- Evidence: `references/research/PRINT_COLOUR.md` (tracked; audit 20 Dec), written in plain words from the verified print-adjust colour research and design (design notes, not in repo): §0 the short version; §2 what soft-proofing simulates (paper white, black and black-point compensation, gamut, dot gain, viewing light); §3 numbers per medium (registered print conditions, Gluesday paper × print → condition, screen ruling, misregistration); §4 why newsprint cannot print bright, saturated colours; §5 how edits survive printing; §6 the model; §7 the seven controls; §8 the Materials channel; §9 brighteners; §10 today's code (checked: `app/src/render/shaders/piece.ts:272` 6 % saturation boost, `paper.ts:338` inkjet black floor, `piece.ts:292` newsprint grey mix); §11-§14 disagreements, open questions, illustration ideas and a Sources list. No quotations from sources; the only quote is the user's own request. `references/09-print-halftone` (47 entries) for texture.
 
 **REF-30 · Colour constants from verified research** — *Standing rule* (owner: build order: L4, print-adjust design) · deduced
 
@@ -8188,14 +8194,14 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - The explainer site has lots of illustrations.
 - Source: U025, 18 Dec.
 - Check: Most sections have a diagram or illustration.
-- Evidence: `docs/explainer/index.html`, `site.js`, `site.css` and 13 ch-\*.js (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
+- Evidence: `docs/explainer/index.html`, `site.js`, `site.css` and 13 ch-\*.js (tracked, 17 files at audit 20 Dec). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
 **REF-36 · Explainer after research, no rush** — *Met* · user
 
 - Finish the research before building the explainer site; there is no rush.
 - Source: U025, 18 Dec.
 - Check: The site was started after the research reports were done.
-- Evidence: research committed in 6ec7084 before the explainer work began (`docs/explainer` is newer and untracked).
+- Evidence: research committed in 6ec7084 before the explainer work began (`docs/explainer` is newer; tracked since).
 
 **REF-37 · Explainer chapters** — *Met* (owner: none) · deduced
 
@@ -8210,7 +8216,7 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Every claim on the explainer site comes only from the project's verified research documents and research reports, with their numbers, citations and hedges: estimates are shown as estimates, Gluesday measurements are labelled 'Gluesday today' (never 'paper'), derived numbers say 'derived', and drawing-style values are never stated as numbers; no number, paper or result is invented.
 - Source: Deduced from U025 (18 Dec); explainer brief Sources and rules for claims; explainer site plan (tags); work log 7 §8; work log 8 §5; explainer brief (design notes, not in repo); mechresearch brief (research notes, not in repo): The user wants to learn what was actually found.
 - Check: Review: every number traced to a source section; estimate tags present.
-- Evidence: `docs/explainer/` (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
+- Evidence: `docs/explainer/` (tracked, 17 files). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 - Note: Also recorded as: "Explainer claims come only from the research documents and verified research notes, keep their hedges ([E], estimate, unconfirmed), cite sources per section as plain links, never copy or trace a paper's figure, and use the five ladder names." Replaces: explainer brief's 10-level ladder list.
 
 **REF-39 · Explainer sources and own figures** — *Met* (owner: none) · deduced
@@ -8225,28 +8231,28 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Each explainer chapter opens with a heading that states its point, has 3-6 illustrations of which at least half are interactive (sliders, drag, toggles) showing a mechanism with its real numbers, and ends with a short concrete 'What changes in Gluesday' and a 'Sources' line.
 - Source: Deduced from U025 (18 Dec); explainer brief Design direction; explainer brief, design direction (design notes, not in repo): 'Lots of illustrations to help explain.'
 - Check: Per-chapter figure count and interactive share.
-- Evidence: `docs/explainer/` (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
+- Evidence: `docs/explainer/` (tracked, 17 files). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
 **REF-41 · Interactive tear hero** — *Met* (owner: none) · deduced
 
 - The explainer opens with an interactive hero that fills 35-55 % of the first screen: a sheet you tear by dragging, whose tear swings toward the grain by the research rule (e.g. a 45° pull runs 28-34° off course for r 2-3), with grain angle, paper and pull-length controls, forbidden directions shown, a white fibre lip on one half, a keyboard alternative and a pre-drawn tear at load.
 - Source: Deduced from U020 (18 Dec); U025 (18 Dec); explainer brief (hero); explainer site plan Hero: The hero is the mechanism working.
 - Check: Hero works by pointer and keyboard; readout reports the deflection.
-- Evidence: `docs/explainer/` (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
+- Evidence: `docs/explainer/` (tracked, 17 files). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
 **REF-42 · Explainer looks like paper** — *Met* (owner: none) · deduced
 
 - The explainer looks like a well-made paper object: flat real-paper colour fields (white card, kraft, deep red, dark green), cut and torn edges drawn from the research's own rules, soft correct contact shadows and one light direction across all drawings; it avoids cream with a serif and rust and other listed clichés.
 - Source: Deduced from U025 (18 Dec); explainer brief Design direction and Leave out: The subject has its own world: paper on a desk.
 - Check: Design review against the rules list.
-- Evidence: `docs/explainer/` (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
+- Evidence: `docs/explainer/` (tracked, 17 files). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
 **REF-43 · Explainer page rules** — *Met* (owner: none) · deduced
 
 - The explainer page meets the artifact page rules: a 2-4 word sentence-case title with a search description (no personal names, under 600 characters), works at 400 px and about 700 px without sideways scroll, reads well in light, dark and system themes, shows all text at load, has 44 px controls with visible focus, stops every animation under reduced motion with a still alternative, uses figures with captions stating their claim and aria labels, and isolates each chapter's script so one error cannot blank the page.
 - Source: Deduced from U025 (18 Dec); explainer brief Page rules; work log 7 §2 (artifact rules); explainer brief, page rules (design notes, not in repo): Hard rules of the artifact server and accessibility.
 - Check: Checks at 400/700 px in three themes; reduced-motion check; console free of errors.
-- Evidence: `docs/explainer/` (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
+- Evidence: `docs/explainer/` (tracked, 17 files). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 - Note: Also recorded as: "The explainer works at 400 px and about 700 px wide without sideways scrolling, reads well in light, dark and unset themes, turns every animation off under prefers-reduced-motion with a still alternative, and runs from file:// with classic scripts."
 
 **REF-44 · Explainer without console errors** — *Met* (owner: none) · deduced
@@ -8254,7 +8260,7 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - The explainer site shows no console errors at 400, 720 and 1280 px in light, dark and unset themes.
 - Source: Deduced from work log 7 §8 (QA reviewer): Quality bar for the site.
 - Check: Playwright QA run log.
-- Evidence: `docs/explainer/` (untracked). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
+- Evidence: `docs/explainer/` (tracked, 17 files). Done and checked 18 Dec: Built from the research in `references/research/PAPER_MECHANICS.md` and `RENDER_REALISM.md`, then fact-checked (28 findings fixed), tested headless (14 of 14 runs clean at 400, 720 and 1280 px in light, dark and both auto themes, plus reduced motion: 0 console errors, 54 of 54 figures drawn, no sideways scroll, every target at least 44 px, no text under 13 px, keyboard check) and design-reviewed (22 findings, 17 fixed).
 
 **REF-45 · Explainer source and publishing** — *Met* (owner: none) · deduced
 
@@ -8303,7 +8309,7 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 
 ## Process and non-functional (NFR)
 
-Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 149 requirements (54 met, 16 partly met, 41 designed, 3 planned, 1 not started, 30 standing rules, 4 superseded).
+Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 149 requirements (55 met, 17 partly met, 39 designed, 3 planned, 1 not started, 30 standing rules, 4 superseded).
 
 **NFR-001 · Paper-craft image editor** — *Met* · user
 
@@ -8406,7 +8412,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - `docs/OPEN_QUESTIONS.md` lists the open questions from research and design, each with the default chosen, and records the developer's decisions.
 - Source: Deduced from work log 2 §7; work log 5 §7; work log 6 §7; work log 8 §7 item 6: U001: research should find the feedback the developer needs without stopping to wait; the defaults chosen must be reviewable.
 - Check: `docs/OPEN_QUESTIONS.md` exists and covers research, paper, capture, history, contact and mark questions.
-- Evidence: `docs/OPEN_QUESTIONS.md` (new, not committed yet): 214 questions in 11 areas (cutting, skill, paper and print, glue and contact, colour, rendering and capture, lettering, document and history, UI, workspace, process), each with the default we build and a one-line reason, plus "Photos that would help". Sources: the contact, mark, history, UI, print-adjust, laser, workspace, capture, render-defaults, glitter and sticker designs and the build order (design notes, not in repo), and `PAPER_MECHANICS.md` §13, `RENDER_REALISM.md` §8, `RENDERING.md` and `LOCAL_AI.md` §7. Spot check of 26 defaults against the design notes (contact, workspace, mark, history, print-adjust, laser, UI, glitter): all match, with later build-order decisions winning (D4 for the glue words, D1 for tearing, render defaults B.2 for the style ladder).
+- Evidence: `docs/OPEN_QUESTIONS.md` (tracked; audit 20 Dec): 214 questions in 11 areas (cutting, skill, paper and print, glue and contact, colour, rendering and capture, lettering, document and history, UI, workspace, process), each with the default we build and a one-line reason, plus "Photos that would help". Sources: the contact, mark, history, UI, print-adjust, laser, workspace, capture, render-defaults, glitter and sticker designs and the build order (design notes, not in repo), and `PAPER_MECHANICS.md` §13, `RENDER_REALISM.md` §8, `RENDERING.md` and `LOCAL_AI.md` §7. Spot check of 26 defaults against the design notes (contact, workspace, mark, history, print-adjust, laser, UI, glitter): all match, with later build-order decisions winning (D4 for the glue words, D1 for tearing, render defaults B.2 for the style ladder).
 - Note: The glitter and sticker rows are marked draft; the glitter and sticker design has since written its final open questions (revision 2): the defaults match, but five IDs moved (Glitter-Q13 is now shared S1, Glitter-Q14 and Q15 are G-Q13 and G-Q14, Sticker-Q19 and Q20 are S-Q18 and S-Q19) and a few new questions are not listed yet. The paper design's own early questions (default warmth, thin-paper show-through, presets changing the camera, the photographer, fairy-light colours, one grain per layer) are not listed; they are built as defaults today.
 
 **NFR-014 · Large work split into parallel work items** — *Standing rule* · deduced
@@ -8422,21 +8428,21 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Document all requirements so it is possible to check that each one is met.
 - Source: U049, 18 Dec.
 - Check: `docs/REQUIREMENTS.md` lists every requirement with status and evidence, and is kept current.
-- Evidence: `docs/REQUIREMENTS.md` (this file); requirements ledger (design notes, not in repo). Missing: This file is written but not committed yet; it must be kept current with every new request.
+- Evidence: `docs/REQUIREMENTS.md` (this file); requirements ledger (design notes, not in repo). Audit 20 Dec: the file is tracked in git; it must be kept current with every new request.
 
 **NFR-016 · Include deduced requirements** — *Met* (owner: this requirements file) · user
 
 - The requirements document also includes the requirements the developer deduced, not only the ones the user stated.
 - Source: U052, 18 Dec.
 - Check: `docs/REQUIREMENTS.md` has deduced entries, each with its source and reason, clearly marked apart from user-stated ones.
-- Evidence: `docs/REQUIREMENTS.md` (this file): every entry is tagged user or deduced, and deduced entries give their source and reason. Missing: This file is written but not committed yet.
+- Evidence: `docs/REQUIREMENTS.md` (this file): every entry is tagged user or deduced, and deduced entries give their source and reason. Audit 20 Dec: the file is tracked in git.
 
 **NFR-017 · Requirements ledger contents and use** — *Met* (owner: this requirements file) · deduced
 
 - `docs/REQUIREMENTS.md` lists every user-stated and deduced requirement with ID, source, status, evidence and acceptance check, keeps a superseded log and a gaps list, is updated on the same day a new request arrives, and wave verifications check against its IDs.
 - Source: Deduced from U049 (18 Dec); U052 (18 Dec); standing-rules note requirements-ledger; build-order decision 20 (design notes, not in repo); build-order decision 20: Requests arrive fast and override each other; things were lost or applied with stale wording.
 - Check: Ledger exists; each wave's gate list cites ledger IDs.
-- Evidence: `docs/REQUIREMENTS.md` (this file): IDs, sources, status, evidence, checks, superseded lists, gaps list. Missing: Not committed yet; wave checks do not cite these IDs yet.
+- Evidence: `docs/REQUIREMENTS.md` (this file): IDs, sources, status, evidence, checks, superseded lists, gaps list. Audit 20 Dec: the file is tracked in git. Missing: wave checks do not cite these IDs yet.
 - Note: The repo doc must not contain the user's email, Windows user name or local temporary paths.
 
 **NFR-018 · Push only with an explicit OK** — *Standing rule* · deduced
@@ -8444,7 +8450,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Nothing is pushed to the public GitHub repo (Bjarnisan/Gluesday, SHA-256 object format) without the user's explicit OK for that push; pushes run in a visible terminal tab through the user's own sign-in.
 - Source: Deduced from U010 (18 Dec); U011 (18 Dec); standing-rules note github-repo; work log 4 §1, §8; work logs 5-8 standing constraints; standing-rules note github-repo: Public repo; one OK covered one push only.
 - Check: Each push in the session has a matching user OK.
-- Evidence: local main is 7 commits ahead of origin/main (19ef103); nothing pushed since; build plan (design notes, not in repo) §7 step 11.
+- Evidence: audit 20 Dec: local main equals origin/main (0 commits ahead, `git status -sb`), so pushes did happen after the earlier note (7 ahead at 19ef103); whether each push had an explicit OK is not recorded in the repo; build plan (design notes, not in repo) §7 step 11.
 - Note: Standing rule. Pushes so far: after U011 and U022. Push only after the user OKs it.
 
 **NFR-019 · Bjarnisan noreply commit identity** — *Met* · deduced
@@ -8468,7 +8474,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - The user's real email and Windows user name never appear in commits, tracked files or git history.
 - Source: Deduced from work log 4 §1, §4; U011 (the user's yes to rewriting history and crediting them as author): A user name leaked into `references/13` NOTES and an old commit; history was rewritten with the user's approval.
 - Check: git log -p --all grep for the user name, email and user-profile paths: no hits.
-- Evidence: git grep over all revisions: no Windows user name and no user-profile path.
+- Evidence: git grep over all revisions (re-run 20 Dec): no Windows user name. Caveat: the first commit cb1321f ("Initial commit", made on GitHub) carries the owner's real full name as author; every other commit uses the Bjarnisan noreply identity. Fixing it needs a history rewrite and a force-push, so it is the owner's call.
 - Note: Standing rule.
 
 **NFR-022 · SHA-256 repository** — *Met* · deduced
@@ -8678,7 +8684,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Peel log breadcrumbs record only the action, phase and glue state, never names, positions or ids.
 - Source: Deduced from mark design §3.4 status line: Privacy standing rule for the crash log (U013).
 - Check: Log entries from peel contain only act/ph/st.
-- Evidence: mark design (design notes, not in repo). Missing: Not built.
+- Evidence: mark design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-049 · Windows PC without admin rights** — *Met* · deduced
 
@@ -8746,7 +8752,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Project files, autosave records, saved undo history and peel state each carry a format version field (e.g. Project.version, PeelState v:1).
 - Source: Deduced from standing-rules note no-backward-compat-yet; work log 7 §3, §5 (markdesign PeelState v:1); work log 8 standing constraints: No backward compatibility now (U022), but it must be addable later.
 - Check: Inspect saved files and autosave records: every top-level record has a version.
-- Evidence: `app/src/project/zip.ts:218` (version 1); `app/src/project/autosave.ts:75` (v:1); `app/src/project/history/format.ts:24-26`. Missing: Peel state does not exist yet; UI prefs have no version.
+- Evidence: `app/src/project/zip.ts:218` (version 1); `app/src/project/autosave.ts:75` (v:1); `app/src/project/history/format.ts:24-26`. Audit 20 Dec: the Simple/All level pref is versioned (`ui/level/levelPrefs.ts`, `{"v":1}`). Missing: Peel state does not exist yet; the theme pref (`ui-theme`) has no version.
 
 **NFR-058 · One migration seam on load** — *Partly met* (owner: build order (H3b W2; M1 W1 for normalizePeel)) · deduced
 
@@ -8776,7 +8782,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - New contact and mixer fields are optional with clear defaults, and the single project migration entry point (normalizeProject) only guards them (clamp, two decimals, drop non-finite, keep unknown numeric channel keys); old cards are not converted.
 - Source: Deduced from contact design §8 (D19); contact design open questions 'Compatibility to add later': Serves U022 (no backward compatibility yet, but keep it possible).
 - Check: normalizeMaker / normalizeLayerContact unit tests; version field present.
-- Evidence: contact design (design notes, not in repo) (model-mixer brief). Missing: Not built.
+- Evidence: contact design (design notes, not in repo) (model-mixer brief). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Later work: maker migration, cut.skill meaning of saved cards, old look parity, cutScale/grain pinning, history snapshot conversion, gate M8.
 
 **NFR-062 · Normalisers never throw** — *Designed* (owner: build order: model-mixer, W1) · deduced
@@ -8784,14 +8790,14 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Project normalisers for new fields never throw: 10 000 random JSON values give valid output, unknown fields are dropped, and a second pass returns the same object by reference.
 - Source: Deduced from U022 (18 Dec); build order: wave-1 model-mixer brief gates; build order: wave-1 M1 brief (U11): With no migrations, normalizeProject guards are the only protection against bad files and the seam for later compatibility.
 - Check: Fuzz tests for normalizeMaker, normalizeLayerContact, normalizePeel.
-- Evidence: contact design (design notes, not in repo) (model-mixer brief). Missing: Not built.
+- Evidence: contact design (design notes, not in repo) (model-mixer brief). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-063 · Peel data migration seam** — *Designed* (owner: build order: M1, W1) · deduced
 
 - Peel data loads only through one migration seam (normalizePeel) that never throws, returns valid data by reference, repairs or drops bad records, and refuses to load peel data from a newer format version with a warning.
 - Source: Deduced from mark design §3.8; mark design §6.1 U11; mark design open questions 'Compatibility to add later': Serves U022 (no backward compatibility yet, keep a seam) and robustness.
 - Check: U11 fuzz: 10 000 random JSON trees never throw, output valid, idempotent by reference.
-- Evidence: mark design (design notes, not in repo) (M1 brief). Missing: Not built.
+- Evidence: mark design (design notes, not in repo) (M1 brief). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Later: version bump policy, chained migrations, fixtures per release, read-only newer data, rules version per event.
 
 **NFR-064 · Default changes affect new cards only** — *Met* (owner: none) · deduced
@@ -8807,7 +8813,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Pieces that are not copies derive all their looks exactly as before the copy seeds were introduced (new optional fields absent = old behaviour), so no migration is needed.
 - Source: Deduced from U022 (18 Dec); UI motion design §2.2: Keeps existing cards stable while adding the seed split.
 - Check: Self-test 'non-copies derive exactly as today'.
-- Evidence: build plan (design notes, not in repo) L3 (imperfect copies). Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L3 (imperfect copies). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-070 · All randomness seeded** — *Met* · deduced
 
@@ -8853,7 +8859,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Peel-mark and editing-mode code is deterministic: no Math.random or Date.now; seeds come from hashSeed and times are passed in as arguments.
 - Source: Deduced from build order: wave-1 M1 brief gates: Saved history and undo must replay identically.
 - Check: Source scan of peel/\*; identical outputs across runs.
-- Evidence: mark design (design notes, not in repo) (M1 brief). Missing: Not built.
+- Evidence: mark design (design notes, not in repo) (M1 brief). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-076 · Defaults a pure function of style and skill** — *Met* (owner: none) · deduced
 
@@ -8867,21 +8873,21 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Copies are reproducible: their seeds are a pure function of the source, the new id, the mode and the skill, so undo, redo, history jumps and reopening rebuild them bit-identically; nothing uses Math.random after the id is created.
 - Source: Deduced from U019 (18 Dec); UI motion design §2.8, gate G-C4: Determinism for history and files.
 - Check: G-C4.
-- Evidence: build plan (design notes, not in repo) L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-078 · Sticker lay plan deterministic** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Sticker rendering is deterministic: the lay plan is a pure function of seed, lay counter, skill, face, grain and outline and is not stored; only misalignment (in the transform) and wear (in the peel store) are stored.
 - Source: Deduced from U021 (18 Dec); sticker design §2, T2: Reopen and replay identically.
 - Check: T2: same fields and glue-map hash twice and across a worker restart.
-- Evidence: build plan (design notes, not in repo) L5. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L5. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-079 · Glitter simulation deterministic and local** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
 - The glitter simulation is deterministic and local (counter-based randomness per particle; no Math.exp/sin/pow/log/atan2 in decisions) and runs in its own worker with a main-thread fallback in ≤ 8 ms slices; it never competes with piece rebuilds.
 - Source: Deduced from U031 (18 Dec); glitter design §3.2-§3.3, G-D2: Same bytes on every machine and thread.
 - Check: G-D1, G-D2 locality test.
-- Evidence: build plan (design notes, not in repo) L5. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L5. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-080 · Physical millimetres at 300 dpi** — *Met* · deduced
 
@@ -8924,14 +8930,14 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - A 5×7 card (1500×2100 px) with about 30 pieces re-renders in under 50 ms on the RTX 3080, and building a piece from a full-card photo takes under 400 ms.
 - Source: Deduced from `docs/ARCHITECTURE.md` (quality bar); work log 1 §3 (ARCHITECTURE quality bar): Interactive editing.
 - Check: Perf harness timings on the RTX 3080.
-- Evidence: `app/src/harness/scenes/render.ts:12,659` (perf scene; median 10.7 ms recorded). Missing: No gate for the 400 ms piece build from a full-card photo.
+- Evidence: `app/src/harness/scenes/render.ts:12,659` (perf scene; median 10.7 ms recorded once, in a run not kept in the repo and not repeated in the 20 Dec audit). Missing: no automated gate on frame time (the perf scene only prints a number) and no gate for the 400 ms piece build from a full-card photo; never measured by the audit.
 
 **NFR-086 · 60 fps while editing** — *Standing rule* · deduced
 
 - The demo card holds 60 fps while editing; the 32-piece perf scene is re-run after every render change (median 10.7 ms today on the RTX 3080).
 - Source: Deduced from mechresearch brief constraints (research notes, not in repo); insights_render C2 (research notes, not in repo); `RENDER_REALISM.md` §0: Realism additions must not cost interactivity.
 - Check: Perf scene median frame time recorded per wave; demo card ≤16.7 ms.
-- Evidence: `app/src/harness/scenes/render.ts:659` (perf scene); build plan (design notes, not in repo) §7 step 7. Missing: 60 fps on the demo card is not measured.
+- Evidence: `app/src/harness/scenes/render.ts:659` (perf scene); build plan (design notes, not in repo) §7 step 7. Missing: 60 fps on the demo card has never been measured (audit 20 Dec: no frame-rate test or recorded number exists).
 - Note: Perf scene re-run after render changes.
 
 **NFR-087 · Glue map under 100 ms** — *Partly met* (owner: build order: tests-gates) · deduced
@@ -8953,7 +8959,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - The first frame after a cold start appears in under 5 s, using KHR_parallel_shader_compile warm-up.
 - Source: Deduced from work log 2 §5, §7; work log 3 §2; work log 5 §5: First-launch shader compiles took 26-40 s on ANGLE/D3D11.
 - Check: Cold launch timing: warm-up under 5 s (measured 3.12 s).
-- Evidence: `app/src/render/glkit.ts:25,35-39` (KHR_parallel_shader_compile); `app/src/engine/Engine.ts:68`. Missing: No recorded cold-start < 5 s measurement.
+- Evidence: `app/src/render/glkit.ts:25,35-39` (KHR_parallel_shader_compile); `app/src/engine/Engine.ts:68`. Missing: no recorded cold-start < 5 s measurement; never measured (audit 20 Dec), and shader compile is known to be slow on the HLSL path (see NFR-093 ledger).
 
 **NFR-090 · Reduce the piece shader warm compile** — *Planned* (owner: build order: perf role) · deduced
 
@@ -9044,7 +9050,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Render realism additions to the piece shader are ALU-only (no new texture samplers), add at most 0.5 ms GPU in total, stay deterministic and keep one output per program; the shadow render stays ≤ 70 ms.
 - Source: Deduced from build order: build_plan D15 constraints, §3.1; `RENDER_REALISM.md` §0; insights_render C2 (research notes, not in repo): Research insights must fit the GPU and compile budget.
 - Check: Per-role compilebench delta and GPU timing in hand-over.
-- Evidence: render realism spec R-01..R-25 (design notes, not in repo); `references/research/RENDER_REALISM.md` §5. Missing: Not built.
+- Evidence: render realism spec R-01..R-25 (design notes, not in repo); `references/research/RENDER_REALISM.md` §5. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-102 · Zero uniforms reproduce the old output** — *Standing rule* · deduced
 
@@ -9059,70 +9065,70 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - The contact 'render-under' program compiles in the parallel pool in ≤ 0.25x the piece program's time and is ready before it; the height pass grows by ≤ 20 ms and the shadow pass stays ≤ 70 ms; the warm-up critical path grows by ≤ 2 %.
 - Source: Deduced from contact design §9 P2-P5: Shader compile cap while adding U014's under-map.
 - Check: warmTimes measurements.
-- Evidence: contact design (design notes, not in repo). Missing: Not built.
+- Evidence: contact design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-104 · Contact frame cost** — *Designed* (owner: build order: rc S0b-S2c, T1-T6, W1-W6) · deduced
 
 - Contact realism costs ≤ +1.5 ms per frame at scale 0.5 and ≤ +2.5 ms at scale 1 on scene=perf, ≤ +4 ms on the 30-piece contact stress scene, and a mixer drag ≤ +2 ms per frame at scale 0.5.
 - Source: Deduced from contact design §9 P6-P8: Performance bar for U014.
 - Check: Frame-time gates P6-P8.
-- Evidence: contact design (design notes, not in repo). Missing: Not built.
+- Evidence: contact design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-105 · Contact VRAM budget** — *Designed* (owner: build order: rc S0b-S2c, T1-T6, W1-W6) · deduced
 
 - Contact realism adds ≤ 16 MB of VRAM per viewport and per export tile, and ≤ 96 MB at the peak of a 6000 px export of the stress scene.
 - Source: Deduced from contact design §9 P9, P10: Memory bar for U014's contact effects.
 - Check: Gates P9, P10.
-- Evidence: contact design (design notes, not in repo). Missing: Not built.
+- Evidence: contact design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-106 · Contact effects tile-safe** — *Designed* (owner: build order: rc S0b-S2c, T1-T6, W1-W6) · deduced
 
 - Contact effects are tile-safe: forced 1000 px tiles differ by ≤ 1/255 at seams and the viewport differs from the export by ≤ 2/255.
 - Source: Deduced from contact design §9 P11, D-2, D-3: Viewport must match export for U014's contact effects.
 - Check: Gates P11, D-2, D-3 including the three-deep stack and foam rake case.
-- Evidence: contact design (design notes, not in repo). Missing: Not built.
+- Evidence: contact design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-107 · Contact cut order if over budget** — *Designed* (owner: build order: rc S0b-S2c, T1-T6, W1-W6) · deduced
 
 - If a budget gate fails, effects are cut in a fixed order (coarse relief, cockle rim derivative, wet mottle, dry transmit over lowers, ring dilation, under-map cache), but the floating fix, the drape, wet see-through, the mixer and the grain/scale rules are never cut.
 - Source: Deduced from contact design §9 cut order and never-cut list: Protects U014's core under the compile cap.
 - Check: Handoffs state which cuts were applied, if any.
-- Evidence: contact design (design notes, not in repo). Missing: Not built.
+- Evidence: contact design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-108 · Contact harness scene** — *Designed* (owner: build order: rc S0b-S2c, T1-T6, W1-W6) · deduced
 
 - A harness scene 'contact' provides the variants V1-V22 (including the butted pair, foam standoff, starved maker, rotation, scale and grain sweeps) with URL parameters for press, spread, amount, wet, maker, light, rotation, scale and stress.
 - Source: Deduced from contact design §11 Harness: Needed to verify U014, U020, U026-U029.
 - Check: `harness.html`?scene=contact renders every variant.
-- Evidence: contact design (design notes, not in repo). Missing: Not built.
+- Evidence: contact design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-109 · Peel event size budget** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - 100 peel events take ≤ 72 KB raw (≤ 15 KB deflated) and one history step at 1000 events adds ≤ 1.5 KB.
 - Source: Deduced from mark design §3.2; mark design §6.4 P9, P10: Serves U015/U017: marks travel in files and history.
 - Check: P9, P10 measured with real clips and lettering.
-- Evidence: mark design (design notes, not in repo). Missing: Not built.
+- Evidence: mark design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-110 · No wall-clock time in peel events** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Peel events store no wall-clock time; only a wet deposit's time is kept until its glue would have set, and it is stripped for sharing.
 - Source: Deduced from mark design §3.2; mark design open questions Q11: Privacy standing rule applied to U016's recorded moves.
 - Check: Event JSON has no 'at' field; stripForShare removes peel.wet.
-- Evidence: mark design (design notes, not in repo). Missing: Not built.
+- Evidence: mark design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-111 · Peel recording cost** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Recording peel events costs ≤ 2 ms per update synchronously, the deferred footprint split ≤ 30 ms at idle, a flush ≤ 8 ms and a put-down ≤ 0.2 ms.
 - Source: Deduced from mark design §3.4; mark design §6.4 P1-P3: Performance bar so U016's recording never slows editing.
 - Check: E7 performance gates.
-- Evidence: mark design (design notes, not in repo). Missing: Not built.
+- Evidence: mark design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-112 · Peel marks render budget** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Peel marks appear on screen ≤ 150 ms after a peel and cost ≤ 0.5 ms per frame at 20 marked targets and ≤ 0.05 ms with none; their program compiles in ≤ 150 ms (≤ 0.3x the table program, idle-warmed) and uses ≤ 32 MB of tiles, with the piece shader's compile ratio unchanged.
 - Source: Deduced from mark design §4.2; mark design §6.4 P5-P8, P11: Shader compile cap and frame budget for U016's marks.
 - Check: E7 gates.
-- Evidence: mark design (design notes, not in repo). Missing: Not built.
+- Evidence: mark design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Dry fit cards and cards without marks never compile the peel program.
 
 **NFR-113 · Peel restore budget** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
@@ -9130,14 +9136,14 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Restoring 1000 peel events across 150 history steps takes ≤ 1.5 s, a For keeps step takes ≤ 30 ms, 'As if glued all along' with 300 events shows first marks in ≤ 0.5 s and all in ≤ 5 s, and a 300-move Dry fit session grows the deflated autosave by ≤ 40 KB.
 - Source: Deduced from mark design §6.4 P4b, P12, P14, P15: Performance bars for U015-U019.
 - Check: E7, E13.
-- Evidence: mark design (design notes, not in repo). Missing: Not built.
+- Evidence: mark design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-114 · Peel event recording budget** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Recording a peel event and labelling it takes ≤ 0.2 ms; classifying the footprint of 50 letters over 3 surfaces takes ≤ 30 ms.
 - Source: Deduced from build order: wave-1 M1 brief gates P1, P1b: Mark tracking must not slow edits.
 - Check: Medians and p95 in the M1 hand-over.
-- Evidence: mark design (design notes, not in repo). Missing: Not built.
+- Evidence: mark design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-115 · History cost budgets** — *Partly met* (owner: build order: H2 W1, H3 W2) · deduced
 
@@ -9235,70 +9241,70 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Skill-change waves stay smooth: frames ≤ 33 ms (p95 ≤ 20 ms), at most 48 pose changes and 3 sheet swaps per frame, ≤ 250 ms main-thread work in total, no long task over 50 ms, and no sheet-outline computation over 1 ms on the main thread.
 - Source: Deduced from UI design §6.3, §8 gates P2-P4: The UI has 150-300 controls; an unbudgeted wave would stall.
 - Check: CDP traces for waves 0.24 → 0.8 and 0.8 → 0 with interruptions.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-128 · The physical UI stays light** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - The physical UI stays light: at most 1.5× today's DOM node count, hover style and paint ≤ 4 ms per control, paper textures generated off the main thread in ≤ 30 ms per variant, and no long task over 50 ms during tab switches, skill waves or theme switches.
 - Source: Deduced from UI design §8 gates P2, P5-P7: Paper layers add nodes and paint cost.
 - Check: Performance traces on the demo card at 1600 × 1000.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-129 · Delete animation overlay program** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - Delete animations run on a separate overlay canvas with its own small GPU program, created lazily in idle time, so the main piece shader is untouched; compile ≤ 150 ms off the critical path and engine warm-up regresses ≤ 2 %; a 2D fallback animates if the GPU path is not ready.
 - Source: Deduced from UI motion design §1.8, gate G-P4: The piece shader is at its compile cap; nothing may wait for the GPU.
 - Check: G-P4; PIECE_FS unchanged.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-130 · Delete animations keep frame rate** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - Delete animations do not drop frames: synchronous work ≤ 4 ms per piece p95 and ≤ 10 ms for a 12-piece delete; overlay ≤ 1 ms JS and ≤ 2 ms GPU per frame with 10 sprites; frame intervals p95 ≤ 17.5 ms with at most one frame over 25 ms; fx GPU memory ≤ 64 MB.
 - Source: Deduced from UI motion design §5 gates G-P1, G-P2, G-P3, G-P5: Animations must feel smooth on the demo card.
 - Check: Performance gates on Windows/ANGLE.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-131 · Exports exclude delete animations** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - Exports never include delete animations (an export during an animation is byte-identical to one after it), and the deterministic harness turns these effects off.
 - Source: Deduced from UI motion design §1.13, gates G-E1, G-E2: Animations are a view effect only.
 - Check: G-E1, G-E2.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-132 · Copies appear instantly** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - A copy appears instantly by showing the source's build until its own build is ready, then swaps with a 100 ms crossfade (skipped while it is being dragged).
 - Source: Deduced from UI motion design §2.7, gate G-C8: Imperfect copies need a new build (20-200 ms).
 - Check: G-C8.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L1-L3. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-133 · Adjustments never rebuild pieces** — *Designed* (owner: build order: L4, print-adjust design) · deduced
 
 - Adjustments never rebuild a piece: they run in a small separate GPU pre-pass per printed piece using a per-condition colour lookup table, and the piece shader gains no new uniforms (compile ratio +0.005 at most; pass ≤ 3 ms per 3.3 MP piece and compiled in ≤ 15 ms).
 - Source: Deduced from U032 (18 Dec); print-adjust design §4, PA-G16, budgets: Rebuilds take hundreds of ms, too slow for a slider; the piece shader is at its compile cap.
 - Check: PA-G9: 0 rebuilds; PA-G16 compile.
-- Evidence: build plan (design notes, not in repo) L4. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L4. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-134 · Colour adjustments deterministic, seamless** — *Designed* (owner: build order: L4, print-adjust design) · deduced
 
 - Colour adjustment renders are deterministic and tile-seam free in export (byte-identical with fixed ids; seams ≤ 1/255).
 - Source: Deduced from print-adjust design PA-G15: Standing determinism and export rules.
 - Check: PA-G15.
-- Evidence: build plan (design notes, not in repo) L4. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L4. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-135 · Laser marks budget** — *Designed* (owner: build order: L4, print-adjust design) · deduced
 
 - Laser marks render in a small separate program (compile ≤ 0.25× the piece program, idle-warmed); the piece shader's size and ALU do not grow (ratio ≤ +0.005); marks bake ≤ 25 ms per A6 piece; ≤ 0.3 ms GPU per frame for 30 letters; ≤ 6 MB per A6 piece.
 - Source: Deduced from laser design §6.4, gate L18: Compile cost is the bottleneck.
 - Check: Gate L18.
-- Evidence: build plan (design notes, not in repo) L4. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L4. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-136 · Laser updates live while dragging** — *Designed* (owner: build order: L4, print-adjust design) · deduced
 
 - Dragging Cutting or Tidiness updates the laser band and smoke every frame without a rebuild; release rebuilds once.
 - Source: Deduced from U032 (18 Dec); laser design gate L19: Live preview rule applied to the laser.
 - Check: Gate L19.
-- Evidence: build plan (design notes, not in repo) L4. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L4. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-137 · Glitter performance budget** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
@@ -9320,28 +9326,28 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Sticker rendering adds no new programs and no piece-shader growth in the first stages (defects are written into existing build-time height, crease and bond data); only a tiny lazily compiled program is added later for wrinkle fans.
 - Source: Deduced from sticker design §11, T6: Compile cost is the bottleneck.
 - Check: T6: linkProgram count and PIECE_FS hash unchanged through stage S5.
-- Evidence: build plan (design notes, not in repo) L5. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L5. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-139 · Desk storage stays small** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Desk storage stays small: a typical 50-action session ≤ 25 KB (≤ 1 KB per history step), caps hold at 1000 actions with idempotent compaction into a 'settled' heap (with a one-time note), and loading a bad desk never throws.
 - Source: Deduced from U033 (18 Dec); workspace design §5.5, §5.7, gate G8: Never slow saving; fits file history and autosave caps.
 - Check: G8 file gates; 200 fuzzed desks.
-- Evidence: build plan (design notes, not in repo) L6. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L6. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-140 · Removed photos purged from the desk** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Removing a photo from the library purges every desk scrap printed with it, so a saved file never carries a removed photo; compacted 'settled' scraps carry no photo references.
 - Source: Deduced from U033 (18 Dec); workspace design §5.6, gate G9: Privacy of removed images.
 - Check: G9: save, reload, inspect the zip.
-- Evidence: build plan (design notes, not in repo) L6. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L6. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-141 · Desk rendering cached** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - The desk renders from a cached worker-baked layer that is re-baked only when the scrap plan changes (incremental bakes byte-identical to a full bake), with no new GPU program, idle frame cost 0, plan ≤ 3 ms warm / 15 ms cold, full bake ≤ 300 ms, incremental ≤ 40 ms, present ≤ +0.1 ms, compile ≤ +5 %, VRAM ≤ 24 MB.
 - Source: Deduced from U033 (18 Dec); workspace brief (never cost frame rate); workspace design §6, gates G4, G7: Scraps must never cost frame rate.
 - Check: G4 incremental = full; G7 budgets including 0 frames over 5 s idle.
-- Evidence: build plan (design notes, not in repo) L6. Missing: Not built.
+- Evidence: build plan (design notes, not in repo) L6. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
 **NFR-142 · Use Sonnet by default for agent work** — *Standing rule* · user
 
@@ -9358,19 +9364,19 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: GRP-10: scan with an empty allowlist after the canvas wave.
 - Evidence: Built and tested on 19 Dec (lane G3): `app/src/model/__tests__/groupReads.test.ts` reads every non-test source file and fails on a raw `.visible` / `.locked` read or write that is neither in a file that owns the flags (the model, the saved-file reader, the tree rows and the group operations, each listed with its reason) nor marked `// own flag` on its line; `PENDING_FILES` is empty and the test asserts it stays so. The last raw reads (hit test glue loop, Select all, marquee, selection frame, hover, right-click box, glue-stroke start, Overlay cut lines) now go through `groupIndex(project).visible(l)` / `.locked(l)`.
 
-**NFR-144 · Groups cost nothing when unused and little when used** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**NFR-144 · Groups cost nothing when unused and little when used** — *Partly met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - With no groups every site is one property read and the commit hook returns its input; with 200 pieces in 40 nested groups the index builds in under 0.2 ms, the commit fast path takes under 20 microseconds, a validity pass under 0.3 ms, and a drag frame rebuilds neither the index nor the row list.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-17 benchmark tests.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Audit 20 Dec: the fast paths exist and are tested for behaviour (`groupsHeal.test.ts` 'healAfterProduce': no groups gives the very same object and one property read; same groups object and layer ids trusts the previous card). Missing: no GRP-17 benchmark test exists, so the 0.2 ms, 20 microsecond and 0.3 ms budgets were never measured. Design: `docs/LAYER_GROUPS.md`.
 
-**NFR-145 · Group membership repairs itself** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
+**NFR-145 · Group membership repairs itself** — *Met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
 - Code that deletes or adds layers without knowing about groups cannot leave stale membership, empty groups or a split group: after every edit a repair step in the store (and when a card opens or is recovered) moves as little as possible: members outside the best window of consecutive members leave the group and stay where they are, other pieces inside it move just above it, empty groups are dropped, in the same undo step.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-06, GRP-07, GRP-13: fuzz with deliberate corruption; picture removal inside a group; each writer that edits the layer list directly.
-- Evidence: Design only: `docs/LAYER_GROUPS.md` (reviewed against the real code on 18 Dec, amendments G1 to G17). Nothing built yet.
+- Evidence: Audit 20 Dec: built and tested: `app/src/model/groupsHeal.ts` (window rule, relinearise, `healAfterProduce` commit hook, `normalizeGroups` on load) with `model/__tests__/groupsHeal.test.ts` (window rule, cycles, depth, fast paths, repairs wholesale layer rewrites), `groupsFuzz.test.ts` (GRP-06 random sessions, GRP-07 heal after random damage) and `groupsHistory.test.ts`; the full vitest run passes. Design: `docs/LAYER_GROUPS.md`.
 
 **NFR-146 · Group work stays out of the hot files** — *Designed* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 

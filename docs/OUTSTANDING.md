@@ -106,7 +106,7 @@ Conflicts or needs: UI-G15 default accept for now; needed before glitter-follow-
 ### fibres-default-zoom (M, Edges)
 Owner answer: A little bolder
 
-Status 19 Dec: PARTLY/BUILT in the TS reference. render/edgeFibres.ts has EF_FLOORW 0.4, EF_FLOOR_OP 0.15 and a zoom fade (edgeFibres.test.ts). Not verified here: GLSL parity in a browser, G1 recalibration, identity re-record.
+Status 19 Dec: PARTLY/BUILT in the TS reference. render/edgeFibres.ts has EF_FLOORW 0.4, EF_FLOOR_OP 0.15 and a zoom fade (edgeFibres.test.ts). 20 Dec: floor, tape path and unit tests (presence, strength 0, monotone fade, TS = GLSL text) done and passing. Not verified: any browser or GPU view, G1 recalibration, identity re-record.
 
 Work: EF_PIXW 0.8 px area-preserving floor gives only a faint rim. Add a visibility floor (about 0.4 px wide, about 0.15 opacity) in the TS reference and GLSL text, fade it out above about 2x zoom, recalibrate G1 at S 1, re-record identity.
 

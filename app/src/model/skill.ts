@@ -6,7 +6,7 @@
  * Skill sets how well things are made AND the quality of the materials and kit used (paper uniformity, print
  * quality, glue grade, blade sharpness, laser setup), never which paper, glue or tool is allowed.
  *
- * The physical generators are calibrated on the hand-precision study's RESEARCH index (0 = toddler .. 1 = expert):
+ * The physical generators are calibrated on the hand-precision study's RESEARCH index (0 = Daycare hand .. 1 = expert):
  * r = ladderToResearch(s), converted once where a value leaves the model (cut/index.ts).
  *
  * God-like means NO mistakes and slightly better than the tool physically allows (the user: "God like means no
@@ -66,7 +66,7 @@ function piecewise(knots: readonly (readonly [number, number])[], x: number): nu
 
 /**
  * Research anchors placed by WHO is cutting (hand-precision research notes, not in repo):
- * research 0 = toddler = Daycare; 0.25 = age 5 = Kindergarten; 0.75 = ordinary adult = Weekend crafter;
+ * research 0 = Daycare; 0.25 = age 5 = Kindergarten; 0.75 = ordinary adult = Weekend crafter;
  * 1 = expert = Master paper artist. God-like keeps research 1 plus beyondHumanScale / beyondPhysicsScale.
  */
 export const RESEARCH_KNOTS: readonly (readonly [number, number])[] = [
@@ -101,6 +101,8 @@ export function nearestStop(v: number): SkillStop {
   for (const s of SKILL_LADDER) if (Math.abs(s.value - v) < Math.abs(best.value - v) - 1e-9) best = s;
   return best;
 }
+/** The names of the lowest and highest level: the labels under the ends of a skill slider (the one source for them). */
+export const SKILL_END_NAMES: [string, string] = [SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name];
 /** Nearest stop name (ties go to the lower stop). */
 export const skillName = (v: number): string => nearestStop(v).name;
 /** "Weekend crafter +" between stops (|v - stop| >= 0.03), the bare name on a stop. */

@@ -38,6 +38,7 @@ import {
 import { DROP_BEHIND, TREE_ARIA_LABEL, eyeAriaLabel, eyeTitle, lockAriaLabel, lockTitle, rowAriaLabel } from './treeWords';
 import { useToolPrefs } from './toolPrefs';
 import { mmNum } from './format';
+import { pieceHold } from './holdState';
 import './layersTree.css';
 
 const openCardStyle = () => useStore.getState().setUi({ rightTab: 'style' });
@@ -114,6 +115,9 @@ const rowPropsEqual = (a: RowProps, b: RowProps) =>
 const LayerRow = memo(function LayerRow(props: RowProps) {
   const { layer: l, row, pick } = props;
   const shown = l.name || KIND_LABEL[l.kind];
+  const styleId = useStore((s) => s.project.styleId);
+  const pieceDefaults = useStore((s) => s.project.pieceDefaults);
+  const hold = pieceHold({ styleId, pieceDefaults }, l);
   // (to 0.05 mm, the Height slider's step: 0.15 + 0.5 = 0.65, not 0.7)
   const bump = (d: number) => editLayers([l.id], (x) => void (x.elevationMm = Math.max(0, Math.round((x.elevationMm + d) * 20) / 20)), 'Height', `h-${l.id}`);
   const toggleVisible = () => editLayers([l.id], (d) => void (d.visible = !d.visible), l.visible ? 'Hide' : 'Show');
@@ -168,6 +172,9 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
           if (commit && value.trim() && value !== l.name) editLayers([l.id], (d) => void (d.name = value.trim()), 'Rename');
         }}
       />
+      <span className={`lp-hold lp-hold-${hold.kind}`} title={hold.tip}>
+        {hold.short}
+      </span>
       {l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' ? (
         // tape, glue and glitter lie flat on whatever is below: no height
         <span className="lp-height" aria-hidden />

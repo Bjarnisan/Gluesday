@@ -10,7 +10,7 @@
  * the burned edge lands on the line. The PHYSICS part (x beyondPhysicsScale) is the crumbly roughness and a
  * shallow scallop floor. God-like: no bites, no burn-through, the low-passed edge within .08 mm (mean) of the line.
  *
- * Thin parts: anyone but a toddler (ladder >= .15) blows the flame out before it eats through a tree trunk or a
+ * Thin parts: anyone but a Daycare hand (ladder >= .15) blows the flame out before it eats through a tree trunk or a
  * letter stroke, so every burn depth is capped at a fraction of the LOCAL width of the paper (ray-marched widths at
  * the outline, carried into the grid by a nearest-seed transform). Below that the caps relax and thin parts may
  * burn through.

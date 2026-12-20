@@ -18,6 +18,7 @@ import { GlueProps, ImageProps, ShapeProps, TapeProps, TextProps } from './KindP
 import { GlitterProps } from '../../glitter/ui/GlitterProps';
 import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
+import { HoldNote } from './HoldNote';
 import { Setting } from '../level/Setting';
 import { heightSectionLevel, isDepthStyle } from './heightLevel';
 import { deg as fmtDeg, mm } from './format';
@@ -302,6 +303,7 @@ export function PropertiesPanel() {
     <div className="pp" key={single?.id ?? 'multi'}>
       {marker}
       <GroupCard project={project} selection={selection} />
+      <HoldNote project={project} layers={layers} />
       {/* the kind's own section first: the beginner's primary input (the text box, the shape, the photo) */}
       {single?.kind === 'text' && <TextPropsM project={project} layer={single} />}
       {single?.kind === 'image' && <ImagePropsM project={project} layer={single} />}

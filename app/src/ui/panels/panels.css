@@ -159,6 +159,9 @@
 /* 4-column chip grids: slightly smaller labels so names like "Watercolour" fit */
 .pp-paper .pk-chip, .pp-cut-tools .pk-chip { font-size: 14px; padding-left: 3px; padding-right: 3px; }
 .pp-cut-tools .pk-chip .pk-icon { font-size: 20px; }
+.pp-hold { margin: 2px 14px 6px; padding: 3px 8px; font-size: 14px; color: var(--ui-ink, #2b2119); border: 1px solid var(--ui-ink-soft, #6b5a48); background: transparent; }
+.pp-hold-glued, .pp-hold-taped, .pp-hold-foam { background: var(--ui-chip, #e8d9b5); border-color: transparent; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
+.pp-hold-sub { color: var(--ui-ink-soft, #6b5a48); }
 .pp-kind-note { margin: 2px 14px; font-size: 12px; text-align: right; color: var(--ui-ink-soft, #6b5a48); opacity: 0.6; }
 /* photo cut-out: the button and the print resolution on one row */
 .pp-image-row { align-items: center; justify-content: flex-start; gap: 8px; }

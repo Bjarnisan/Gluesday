@@ -1074,3 +1074,44 @@ describe('the visibility floor (owner answer fibres-default-zoom, EDGE_FIBRES.md
     expect(efCapsule(0, 0.0, len, 0, 0.5, W, 0.0212)).toBeCloseTo((W / Math.max(W, EF_PIXW * 0.0212)) * (len / Math.max(len, EF_PIXW * 0.0212)), 6);
   });
 });
+
+describe('the visibility floor: presence, strength 0, twin (RND-165)', () => {
+  it('present at the normal view: every hair peaks at no less than the floor opacity, and never fainter than without the floor at any pixel size', () => {
+    const noFloorPeak = (len: number, W: number, pix: number) => (W / Math.max(W, EF_PIXW * pix)) * (len / Math.max(len, EF_PIXW * pix));
+    for (const W of [0.006, 0.014, 0.03]) for (const len of [0.04, 0.08, 0.3]) {
+      for (const pix of [0.0423, 0.0846, 0.12, 0.17]) {
+        const peak = efCapsule(0, 0, len, 0, 0.5, W, pix);
+        expect(peak, `W ${W} len ${len} pix ${pix}`).toBeGreaterThanOrEqual(Math.min(1, EF_FLOOR_OP) - 1e-9);
+      }
+      for (let pix = 0.005; pix < 0.2; pix += 0.0037) {
+        expect(efCapsule(0, 0, len, 0, 0.5, W, pix)).toBeGreaterThanOrEqual(noFloorPeak(len, W, pix) - 1e-9);
+      }
+    }
+  });
+  it('a pixel-floor: from the zoom-2 pixel up the floored hair is as wide as EF_FLOORW pixels at any pixel size (not a fixed mm width)', () => {
+    const W = 0.006, len = 0.5;
+    for (const pix of [0.0423, 0.0846, 0.17]) {
+      // half-width at which the soft shoulder starts scales with the pixel size (wide in mm where the pixel is big)
+      const inside = efCapsule(0, 0.2 * EF_FLOORW * pix, len, 0, 0.5, W, pix);
+      expect(inside).toBeGreaterThan(0.1);
+    }
+  });
+  it('absent at Edge fibres 0: no hair class, no reach, nothing drawn', () => {
+    for (const tool of ['scissors', 'torn', 'knife', 'deckle', 'clean'] as const) {
+      const r = q(tool, 'printer', 0.95, 0);
+      expect(r.S.p, tool).toBe(0);
+      expect(r.L.p, tool).toBe(0);
+      expect(r.reachMm, tool).toBe(0);
+      expect(edgeFibresOn(0), tool).toBe(false);
+    }
+  });
+  it('the twin: the GLSL efFloor and efCapsule equal the TS laws across the fade and at the normal view', () => {
+    const g = new Function(`${LIB}\n${jsOf(edgeFibresScalarGlsl())}\nreturn { efFloor, efCapsule };`)() as Record<string, (...a: number[]) => number>;
+    for (let pix = 0.005; pix < 0.2; pix += 0.0011) {
+      expect(Math.abs(g.efFloor(pix) - efFloor(pix))).toBeLessThan(1e-9);
+      for (const [W, len] of [[0.006, 0.05], [0.014, 0.08], [0.03, 0.4]]) {
+        expect(Math.abs(g.efCapsule(0.01, 0.01, len, 0.2, 0.3, W, pix, 0.25, len) - efCapsule(0.01, 0.01, len, 0.2, 0.3, W, pix, 0.25, len))).toBeLessThan(1e-6);
+      }
+    }
+  });
+});

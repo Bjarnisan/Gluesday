@@ -18,6 +18,7 @@ import { NewProjectDialog } from '../dialogs/NewProjectDialog';
 import { ExportDialog } from '../dialogs/ExportDialog';
 import { AboutDialog } from '../dialogs/AboutDialog';
 import { useStore } from '../../state/store';
+import { SKILL_END_NAMES } from '../../model/skill';
 import { ChoiceChips, IconButton, Panel, Slider, Tabs, Toggle, type IconName } from './index';
 
 const q = new URLSearchParams(location.search);
@@ -88,7 +89,7 @@ function FakeShell() {
                 { value: 'burned', label: 'Burned', icon: 'flame' },
               ]}
             />
-            <Slider label="Skill" fx="skill" value={skill} min={0} max={1} onChange={setSkill} ends={['Daycare', 'God-like']} />
+            <Slider label="Skill" fx="skill" value={skill} min={0} max={1} onChange={setSkill} ends={SKILL_END_NAMES} />
             <Toggle label="Lift corners" checked={lift} onChange={setLift} />
           </Panel>
         </div>

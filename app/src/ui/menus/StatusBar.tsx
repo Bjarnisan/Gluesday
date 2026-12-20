@@ -17,6 +17,9 @@ import { AI_PART_NAMES } from '../dialogs/AiStatusDialog';
 import { aiSummary, listModels, useMenuUi } from './menuStore';
 import * as A from './actions';
 import { pickSummary } from './groupMenu';
+import { cardMode } from '../panels/holdState';
+import { useToolPrefs } from '../panels/toolPrefs';
+import { getGlueType } from '../../model/glues';
 import './menus.css';
 
 export function StatusBar() {
@@ -28,6 +31,13 @@ export function StatusBar() {
   // what is picked, counted as a person sees it: a whole group is one thing (`Snowman (group of 4) picked`), not four
   const sel = useStore((s) => pickSummary(s.project, s.selection).units);
   const selText = useStore((s) => pickSummary(s.project, s.selection).text);
+  // Dry fit / Stuck down / Gluing: derived from the pieces' glue and the tool in hand (panels/holdState.ts)
+  const glueType = useToolPrefs((s) => s.glueType);
+  const modeKey = useStore((s) => {
+    const m = cardMode(s.project, s.ui.tool, getGlueType(glueType).name);
+    return `${m.id}|${m.text}|${m.tip}`;
+  });
+  const [modeId, modeText, ...modeTipParts] = modeKey.split('|');
   const aiStatus = useAiStatus();
   // undefined = not known yet, null = offline (the shapes aiSummary / the tooltip expect)
   const health = aiStatus.state === 'online' ? aiStatus.health : aiStatus.state === 'offline' ? null : undefined;
@@ -64,6 +74,9 @@ export function StatusBar() {
           </>
         )}
       </div>
+      <span className={`pk-status-mode pk-mode-${modeId}`} role="note" aria-label={`Mode: ${modeText}`} title={modeTipParts.join('|')} data-testid="mode-chip">
+        {modeText}
+      </span>
       <span className="pk-status-count" title={`${layers} piece${layers === 1 ? '' : 's'} on the card${sel ? `, ${selText}` : ''}`}>
         <Icon name="layers" /> {layers}
         {sel ? <span className="pk-status-sel"> · {sel} sel.</span> : null}

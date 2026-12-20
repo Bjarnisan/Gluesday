@@ -1,7 +1,7 @@
 /**
  * Simple is independent of the skill ladder (docs/SIMPLE_INTERFACE.md section 1 rule 1, G13): the ladder (Daycare ...
- * God-like) is never gated, and what Simple shows is a function of the declarations and the switch only. Extend
- * noGating.test.ts with the same rule when the skill lane creates it.
+ * God-like) is never gated, and what Simple shows is a function of the declarations and the switch only. The standing
+ * no-gating pin is noGating.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import { CONTROL_LEVELS, INTERFACE_LEVELS, effectiveTier, isShown } from '../levels';

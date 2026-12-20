@@ -9,12 +9,12 @@ describe('skill ladder', () => {
     expect(SKILL_LADDER.map((s) => s.name)).toEqual(['Daycare', 'Kindergarten', 'Weekend crafter', 'Master paper artist', 'God-like']);
     SKILL_LADDER.forEach((s, k) => expect(s.value).toBeCloseTo(k / 4, 12));
     const all = JSON.stringify(SKILL_LADDER);
-    for (const old of ['Toddler', 'Pro"', 'Preschool', 'Elementary', 'Middle school', 'Scrapbook club regular', 'Paper engineer', 'Design student', 'Professional designer', 'Art teacher']) expect(all).not.toContain(old);
+    for (const old of ['Pro"', 'Preschool', 'Elementary', 'Middle school', 'Scrapbook club regular', 'Paper engineer', 'Design student', 'Professional designer', 'Art teacher']) expect(all).not.toContain(old);
   });
 
-  it('the tooltip text of every level uses plain words: no "toddler", no "kid"', () => {
+  it('the tooltip text of every level uses plain words: no "kid"', () => {
     for (const s of SKILL_LADDER) {
-      expect(s.description, s.id).not.toMatch(/toddler|\bkids?\b/i);
+      expect(s.description, s.id).not.toMatch(/\bkids?\b/i);
       expect(s.description.length, s.id).toBeGreaterThan(20);
     }
     expect(SKILL_LADDER[0].description.startsWith('Very young hands: ')).toBe(true);

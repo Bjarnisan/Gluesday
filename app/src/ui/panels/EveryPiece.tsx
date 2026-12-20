@@ -9,7 +9,7 @@
 import { endCoalesce, useStore } from '../../state/store';
 import { GLUE_TYPES } from '../../model/glues';
 import { hasPieceDefaults, styleDefaultOf, styleDefaultVariesByKind } from '../../model/pieceDefaults';
-import { formatSkill, SKILL_LADDER } from '../../model/skill';
+import { formatSkill, SKILL_END_NAMES, SKILL_LADDER } from '../../model/skill';
 import { getStyle } from '../../model/styles';
 import type { Project } from '../../model/types';
 import { effectiveDefault, makePiecesFollow, ownCount, setPieceDefault } from '../../state/pieceDefaults';
@@ -29,6 +29,7 @@ import {
   ownCountLine,
 } from './defaultsText';
 import { GLUE_SHORT, SKILL_STOPS } from './LookSections';
+import { MaterialsNote } from './MaterialsNote';
 import { glueSwatch } from './swatches';
 import './defaults.css';
 
@@ -110,13 +111,14 @@ export function EveryPieceSection(props: { project: Project }) {
           ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]}
           format={formatSkill}
           valueText={formatSkill}
-          hint="Who cut the pieces that follow the default: Daycare = wobbly, chunky, notched, uneven margins; God-like = no mistakes at all"
+          hint={`Who cut the pieces that follow the default: ${SKILL_END_NAMES[0]} = wobbly, chunky, notched, uneven margins; ${SKILL_END_NAMES[1]} = no mistakes at all`}
           // one undo step for a whole drag: it ends when the pointer lets go
           onGesture={(on) => (on ? undefined : endCoalesce())}
           onChange={(v) => setPieceDefault('skill', v, { coalesce: true })}
         />
         <Stops stops={SKILL_STOPS} value={skill} onPick={(v) => setPieceDefault('skill', v)} />
         <p className="pp-desc sp-every-note">{skillNote}</p>
+        <MaterialsNote skill={skill} />
         {skillOwn > 0 && <OwnLine field="skill" n={skillOwn} />}
       </Setting>
       <Setting level="simple">

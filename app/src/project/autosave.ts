@@ -35,7 +35,7 @@ import type { AssetMeta, ID, Project } from '../model/types';
 import { useStore } from '../state/store';
 import { clearAssets, getAssetBlob, getAssetMeta, registerAsset } from '../assets/assetStore';
 import { getBlobRecord, getRecord, idbAvailable, openDb, writeBatch } from './idb';
-import { referencedAssetIds } from './zip';
+import { normalizeProject, referencedAssetIds } from './zip';
 import { confirmBox, showRestoreNote, toast } from '../ui/project/overlays';
 import { formatTs, log } from '../diag/log';
 import { aliveSessionIds, currentSessionId, previousCrash, updateSession } from '../diag/session';
@@ -802,13 +802,21 @@ export async function getRecoveryDetails(): Promise<{ card: RecoveryInfo | null;
 export async function restoreRecoveryNow(which: 'recovery' | 'recovery-prev' = 'recovery'): Promise<boolean> {
   await prepareRecovery();
   const off = offered;
-  const rec = off ? (which === 'recovery' ? off.main : off.prev) : null;
-  if (!off || !rec) return false;
+  const recRaw = off ? (which === 'recovery' ? off.main : off.prev) : null;
+  if (!off || !recRaw) return false;
   // a write in flight must not land after the restore
   while (writing) await writing.catch(() => false);
   if (offered !== off) return false; // answered meanwhile
   restoring = true;
   try {
+    // like a normal open: validate and fill defaults, so a malformed autosave cannot break the editor (DOC-024)
+    let project = recRaw.project;
+    try {
+      project = normalizeProject(recRaw.project);
+    } catch (e) {
+      log.warn('autosave', `recovered card failed normalisation, using it as stored: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const rec = { ...recRaw, project };
     const missing: string[] = [];
     const blobs: [AssetMeta, Blob][] = [];
     for (const id of rec.assetIds) {

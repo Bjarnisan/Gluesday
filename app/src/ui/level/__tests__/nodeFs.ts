@@ -30,3 +30,18 @@ export async function readFolder(rel: string): Promise<[string, string][]> {
   }
   return out;
 }
+
+/** Every .ts / .tsx / .css file under a folder of src/ ('' = all of src/), recursively, as [relative path, text]. */
+export async function walkSrc(rel: string): Promise<[string, string][]> {
+  const fs = await nodeFs();
+  const out: [string, string][] = [];
+  const go = (dir: string): void => {
+    for (const e of fs.readdirSync(`${SRC}/${dir}`, { withFileTypes: true })) {
+      const p = dir ? `${dir}/${e.name}` : e.name;
+      if (e.isDirectory()) go(p);
+      else if (/\.(tsx?|css)$/.test(e.name)) out.push([p, fs.readFileSync(`${SRC}/${p}`, 'utf8')]);
+    }
+  };
+  go(rel);
+  return out;
+}

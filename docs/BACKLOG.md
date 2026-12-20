@@ -9,9 +9,11 @@ Work continues down this list without being asked; the only things that wait are
 Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter gates held twice).
 
 ## Running
-| Item | Owner's words | Who |
-|---|---|---|
-| Audit every feature against REQUIREMENTS.md | "check all features up against the requirements and continue work on the backlog" | 6 audit agents (Sonnet), one per area: CUT / SKL+PAP / GLU / CLR+RND / TXT+AI+DOC / UI+REF+NFR. Each returns a punch list of unbuilt/partly built rows; I then build down those lists |
+| Item | Who |
+|---|---|
+| Dry fit / gluing mode indicator | agent a90a6ae1 |
+| Skill sets material quality (paper, glue, blade) | agent a9dc0e16 |
+| Recompute REQUIREMENTS.md count lines | agent a040eb92 |
 
 ## Built, not yet seen in the running app (look next)
 | Item | Row |
@@ -19,6 +21,7 @@ Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter g
 | Tape without a stored skill (demo card, older tapes) now uses the project default skill (the owner saw it unaffected: "the tape is still unaffected by skill level") | GLU-135 |
 | Tape cut/tear jaggedness, taper, uneven pressure, bubbles, wrinkles, tip curl all by skill; auto strips follow skill (God-like exactly clean) | GLU-135 |
 | Ambient occlusion floor on every side (EO_FLOOR 1.0, light-facing side gets the full unshifted ring; tape strips not included) | RND-172 |
+| Small fixes: autosave recovery now normalises (DOC-024, Met); render switch remembered between sessions (RND-043, Met); level names from one source, noGating + skillNames tests, word 'toddler' removed (SKL-35..37, 44, 45 partly) | DOC-024, RND-043, SKL-3x |
 | Thin printer/magazine/wrapping paper lets 1.4 to 2.3 % of the layer below through (no extra pass; opaque papers exactly unchanged; values uncalibrated) | PAP-56, PAP-57 |
 | Hot-glue strings, skill dependent, long and tangled at low skill | GLU-140 |
 | Glitter follows the glue when pieces move | GLU-139 |
@@ -31,11 +34,31 @@ Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter g
 ## Open
 | Item | Notes |
 |---|---|
-| fibres-default-zoom: hairs a little bolder at normal view | needs a browser run and an identity baseline re-record |
+| OWNER DECISION NEEDED: hand-error floor vs committed Master scissors | CUT-043 asks for a 0.15 mm RMS floor below God-like; CUT-047 and the committed Master measure 0.058 mm RMS (p95 0.093-0.109 mm), inside CUT-047's 0.1-0.2 mm band but under the floor. Not decided (default so far: keep the committed Master; OPEN_QUESTIONS Scissors-6). Owner picks one: raise Master to the 0.15 mm floor, or relax CUT-043 to 0.058 mm. S |
+| Skill sets material quality (paper, print, glue, blade quality by skill) | First version built 20 Dec: model/materials.ts + 'Materials:' line (SKL-46..49, PAP-43/44 partly). DEFERRED: (1) wire applyMaterials into resolveLook as a new step (owner decision: changes every default look; identity baselines need re-record); (2) renderer reading `evenness`; (3) glue `tack` has no consumer; (4) cut/index.ts taking sharpness from materialsOf (same value as bladeSharpnessFor today); (5) print quality PAP-45/46 not started; (6) tune curves by eye at the four anchors. M-L |
+| God-like rule reaches glue, pressing, placing, paper thickness, print resolution | SKL-42, M |
+| Grain used by scissors, knife, curl, cockle (per-paper grain data, per-layer angle) | PAP-34..40, M |
+| Skill-driven UI craft and hand-made cursors; card-level master skill and mixer | SKL-01..27, SKL-50..68, L |
+| Small SKL/PAP fixes: noGating test, skillNames test, remove hardcoded level names, 'toddler' wording, SKL-70 wander tables | S each |
+| fibres-default-zoom: hairs a little bolder at normal view (RND-165) | floor already in code (EF_FLOORW 0.4 px, 0.15 opacity, fades out from zoom 4); 4 tests added 20 Dec; STILL needs a look in the app and the identity re-record (tests/fibres) |
 | Hot-glue strokes in a glue layer: long strings (needs skill on the glue layer) | owner decision wanted: store skill on the layer? |
 | Pour speed gate has a thin margin | optional speed-up |
 | Re-run tests/ui/glitter.mjs, tests/glitter picture checks, tests/edgeao, identity baselines | not re-run since the glitter edits |
 | Re-check glitter speed gates after the repeat-blow change | 2 gates failed once while agents loaded the machine; confirm idle |
+
+| Start a project from a picture: card takes the picture's aspect ratio, with crop | owner asked again 20 Dec; already built as UI-110 (New card dialog, button 'Start from my own photo...'). Seen: the button is in the dialog. Not re-driven end to end today. Ask owner what is missing |
+| Audit punch lists (TXT/AI/DOC): peel marks and Dry fit/Stuck down (L), delete animations (L), desk scraps (L), undo history saved in the file (M), History panel (M-L), autosave recovery skips normalizeProject (S) | audit 20 Dec |
+
+| Audit punch list (CUT): scissors realism (blind judge flagged 34 of 35 tiles as computer-drawn) L; God-like/burn evenness M; Master hand-error floor 0.15 vs 0.058 mm (owner decision, S); laser/die render side L; grain and torn physics M-L; edge rendering L; resize/mirror re-cut rules M; imperfect copies M | audit 20 Dec; CUT 37 met / 66 partly / 37 designed / 25 planned |
+
+| Audit punch list (CLR+RND): edge hairs a little bolder at normal view RND-165 (owner answer, M); high-zoom detail pass not wired RND-136 (L); crevice/source-size shadows RND-065..069 (L); linear-light compositing RND-075; micro-tilt glints RND-070..072; VHS/CRT capture shaders (L); render switch not remembered RND-043 (S); CLR-01..31 colour adjustments no code (L) | audit 20 Dec; RND 77 met / 63 partly / 9 designed / 20 planned; duplicate RND-171 id fixed (tint is RND-173) |
+
+| Real Dry fit / Stuck down / For keeps (DOC-079..139): a mode switch, new pieces start Dry fit (loose, no glue marks) until stuck down, peel marks and tearing on moving stuck pieces, glue clock | L. Stopgap built 20 Dec (UI-111): status-bar mode label, Layers row chip and piece-panel line derived from look.glue.type + the tool in hand. Delta: today every style gives every piece a glue, so a fresh card reads 'Stuck down' and moving is always free; the honest fix is a per-piece stuck flag (version-seamed) plus the marks. Owner question: should new pieces start Loose until you press 'stick down'? |
+| Audit punch list (GLU): tape/hot-glue/glitter-follow need a look in the app; duct tape lengthwise rip GLU-118 M; glitter controls (ultrafine, free blow angle, holographic, mixes) M; stickers L (only laySlip built); contact realism GLU-008..075 L (render-under prepass etc.); GLU-081 wording conflict S | audit 20 Dec; GLU 23 met / 39 partly / 73 designed / 5 planned |
+
+| Audit punch list (UI/REF/NFR): physical paper UI not built UI-01..15 (L, biggest gap vs goal); tab/overlay animations UI-23..33 (L); skill-change wave + card maker UI-34..40 (L); finish Simple-interface sweep UI-79..93 (M-L); measure and gate frame/compile/VRAM budgets NFR-085..123 (S each, never measured); look at production slider knobs UI-97 (S); theme persistence test UI-19, warm-up overlay UI-47 (S) | audit 20 Dec; UI 24 met / 17 partly / 50 designed |
+| PRIVACY decision: the first git commit cb1321f carries the owner's real full name as author (NFR-021); removing it needs a history rewrite and force-push on the public repo | OWNER DECISION, not done |
+| Recompute the 'At a glance' counts and section header counts in REQUIREMENTS.md from the rows | the six audits changed statuses; counts are stale |
 
 ## Blocked
 | Item | Needs |

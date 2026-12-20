@@ -13,7 +13,7 @@ import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, ma
 import { PAPER_TYPES, getPaperType } from '../../model/papers';
 import { GLUE_TYPES, getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
-import { formatSkill, skillName, SKILL_LADDER } from '../../model/skill';
+import { formatSkill, skillName, SKILL_END_NAMES, SKILL_LADDER } from '../../model/skill';
 import { Button, ChoiceChips, ColorSwatch, Select, Slider, type IconName } from '../kit';
 import { ovrLabel, Section, Stops } from './controls';
 import { customNowStatus, defaultValueName, followAgainStatus, isNoopPick, type FollowChoice } from './defaultsText';
@@ -250,7 +250,7 @@ export function CutSection(props: Props) {
           step={0.01}
           ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]}
           {...fmt('skill', formatSkill, formatSkill)}
-          hint="Who cut it: Daycare = wobbly, chunky, notched, uneven margins; God-like = no mistakes at all, slightly better than the tool physically allows"
+          hint={`Who cut it: ${SKILL_END_NAMES[0]} = wobbly, chunky, notched, uneven margins; ${SKILL_END_NAMES[1]} = no mistakes at all, slightly better than the tool physically allows`}
           onChange={(v) => set({ skill: v }, 'skill')}
         />
         <Stops stops={SKILL_STOPS} value={look.skill} onPick={(v) => (isNoopPick(skillState, mixed('skill'), Math.abs(v - look.skill) < 1e-9) ? undefined : set({ skill: v }))} />

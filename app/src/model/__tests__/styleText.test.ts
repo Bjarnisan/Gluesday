@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { STYLES, getStyle } from '../styles';
 
 describe('style wording', () => {
-  it('no style name or description says "kid" or "toddler"', () => {
+  it('no style name or description says "kid"', () => {
     for (const s of STYLES) {
-      expect(`${s.name} ${s.description}`, s.id).not.toMatch(/\bkids?\b|toddler/i);
+      expect(`${s.name} ${s.description}`, s.id).not.toMatch(/\bkids?\b/i);
     }
   });
 

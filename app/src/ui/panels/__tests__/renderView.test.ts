@@ -1,5 +1,5 @@
 /**
- * The Render view switch (gate G14): ui.renderOn is session UI state (default on, ?render=0|1, never stored, never in
+ * The Render view switch (gate G14): ui.renderOn is UI state (default on, ?render=0|1, remembered in localStorage 'gluesday.renderView' (RND-043), never in
  * the project or the undo history); toggleRenderView and its status texts; Render-tab edits turn it back on, Paper
  * edits do not; the R key toggles it, but not while typing, with a dialog open, or with Ctrl / Alt / Shift / Meta.
  */
@@ -60,15 +60,19 @@ describe('state', () => {
     expect(initialRenderOn('?render=1&demo=1')).toBe(true);
   });
 
-  it('is session-only: never read from or written to localStorage', () => {
-    expect(storage.log.get.filter((k) => /render/i.test(k))).toEqual([]);
-    toggleRenderView();
-    toggleRenderView();
+  it('RND-043: is remembered between sessions in one localStorage key; a fresh browser starts on', () => {
+    expect(initialRenderOn('', null)).toBe(true); // nothing stored: on
     setRenderView(false);
-    expect(storage.log.set).toEqual([]);
-    expect([...storage.data.keys()].filter((k) => /render/i.test(k))).toEqual([]);
+    expect(storage.data.get('gluesday.renderView')).toBe('0');
+    expect(initialRenderOn('')).toBe(false); // the next session reads it back
+    setRenderView(true);
+    expect(storage.data.get('gluesday.renderView')).toBe('1');
+    expect(initialRenderOn('')).toBe(true);
+    expect(initialRenderOn('?render=0')).toBe(false); // the URL parameter wins
+    expect(initialRenderOn('?render=1', false)).toBe(true);
+    expect(initialRenderOn('', false)).toBe(false);
+    expect([...storage.data.keys()].filter((k) => /render/i.test(k))).toEqual(['gluesday.renderView']);
   });
-
   it('is not part of the project (nor of its saved JSON)', () => {
     setRenderView(false);
     const json = JSON.stringify(st().project);

@@ -60,7 +60,7 @@ export function regionParams(tool: CutToolId, skill: number, roughness: number, 
   const mscale = Math.min(1, 0.4 + Math.abs(marginMm) / 4);
   // references/01-scissors-cuts NOTES section 2: concave detail skipped below 20 / 10 / 5 / 2 /
   // 0.3 mm (closing radius ~ half of that), margin noise 5 / 3 / 1.5 / 0.3 / 0.1 mm at
-  // wavelengths 20 / 30 / 40 / 60 / 80 mm (toddler .. expert)
+  // wavelengths 20 / 30 / 40 / 60 / 80 mm (Daycare .. expert)
   const p: RegionParams = {
     cellMm: lerp(0.45, 0.14, sk),
     closeMm: skillTable(sk, [7, 4, 2, 0.8, 0.35]),

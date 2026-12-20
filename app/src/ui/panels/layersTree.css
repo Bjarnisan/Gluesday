@@ -123,3 +123,12 @@
 .lp-card-row { position: relative; min-height: 44px; box-sizing: border-box; }
 .lp-card-row.drop-card { outline: 2px dashed var(--ui-accent, #b3202a); outline-offset: -2px; opacity: 1; color: var(--ui-ink, #2b2119); }
 .lp-card-row .lp-dropline.is-above { top: -2px; }
+
+/* the hold chip: Loose (dry fit, nothing sticks it) / Glued / Taped / Foam. A little paper label; loose is outlined and empty
+   (nothing is holding it), the stuck ones are filled. Same states as the status bar's mode chip (holdState.ts). */
+.lp-tree .lp-hold {
+  flex: none; font-size: 13px; line-height: 16px; padding: 0 5px; border-radius: 2px; white-space: nowrap;
+  color: var(--ui-ink, #2b2119); border: 1px solid var(--ui-ink-soft, #6b5a48); background: transparent;
+}
+.lp-tree .lp-hold-glued, .lp-tree .lp-hold-taped, .lp-tree .lp-hold-foam { background: var(--ui-chip, #e8d9b5); border-color: transparent; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
+.lp-tree .lp-hold-smear, .lp-tree .lp-hold-tape-strip, .lp-tree .lp-hold-glitter { opacity: 0.65; border-style: dashed; }

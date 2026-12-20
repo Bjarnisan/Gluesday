@@ -54,7 +54,7 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
   const h = clamp(i.handling, 0, 1);
   if (!(h > 0.001)) return IMPERF_OFF;
   const P = getPaperImperf(i.paper.id);
-  // research index (0 toddler .. 1 expert): the amounts and the trace threshold below are calibrated on it. Pencil
+  // research index (0 Daycare hand .. 1 expert): the amounts and the trace threshold below are calibrated on it. Pencil
   // traces (k < .5) therefore show below ladder .375 (between Kindergarten and Weekend crafter) and never at the
   // Cut & Glue default (Weekend crafter .5 = research .75)
   const k = ladderToResearch(i.skill);

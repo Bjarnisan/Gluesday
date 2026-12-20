@@ -546,3 +546,10 @@ html[data-theme='midnight'] .pk-unsaved {
   }
 }
 /* (the status bar has no zoom group: zoom lives in the viewport's view controls) */
+/* the mode label: Dry fit (outlined, empty: nothing is stuck) / Stuck down (filled paper) / Gluing (a loud sticker while a glue tool is in hand) */
+.pk-status-mode {
+  white-space: nowrap; padding: 1px 9px 2px; font-size: 15px; color: var(--ui-ink);
+  border: 1.5px dashed var(--ui-ink-soft); background: transparent; cursor: help;
+}
+.pk-status-mode.pk-mode-stuck, .pk-status-mode.pk-mode-mixed { border: 0; background: var(--ui-chip); color: var(--ui-chip-ink); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+.pk-status-mode.pk-mode-gluing { border: 0; background: #e3a21a; color: #2b2119; font-weight: 700; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
