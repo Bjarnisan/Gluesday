@@ -202,6 +202,9 @@ function edit(c: Ctx, ids?: string[]): void {
       }
     }
   });
+  // these tests are about records, pairs and the blob GC: the undo steps (which keep removed pictures
+  // alive, DOC-057) are tested on their own at the end of the file
+  c.store.useStore.setState({ past: [], future: [] });
 }
 
 type Rec = { project: Project; assetIds: string[]; clean: boolean; savedAt: number; session?: string };
@@ -699,5 +702,97 @@ describe('change debounce (fake timers)', () => {
     expect(run).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(1);
     expect(run).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('autosave keeps the undo history too (DOC-057) and restores it (DOC-024)', () => {
+  type HRec = Rec & { history?: { v: 1; undo: unknown[]; redo: unknown[] } };
+  const hmain = (id: string) => rec(`autosave:${id}`) as HRec | undefined;
+
+  /** A crashed window with 3 edits, one of them undone (so one redo step), and a picture removed by the first edit. */
+  async function crashedWithSteps(): Promise<void> {
+    const a = await newSession('s-a');
+    setCard(a, 'Steps card', ['p1']);
+    const st = () => a.store.useStore.getState();
+    st().updateProject((d) => void (d.name = 'One'), { label: 'Rename one' });
+    st().updateProject((d) => void delete d.assets.p1, { label: 'Remove photo' });
+    st().updateProject((d) => void (d.name = 'Three'), { label: 'Rename three' });
+    st().undo();
+    expect(await a.as.autosaveNow()).toBe(true);
+  }
+
+  it('an unsaved card stores its undo and redo steps; the pictures only the steps need stay in the blobs', async () => {
+    await crashedWithSteps();
+    const h = hmain('s-a')!.history!;
+    expect(h.v).toBe(1);
+    expect(h.undo.length).toBe(2);
+    expect(h.redo.length).toBe(1);
+    // p1 was removed from the card by the second step but the first undo step still shows it
+    expect(main('s-a')!.assetIds).toContain('p1');
+    expect(blobKeys()).toContain('p1');
+  });
+
+  it('a clean (saved) card stores no history', async () => {
+    const a = await newSession('s-a');
+    setCard(a, 'Saved card', ['p1'], { dirty: false });
+    a.store.useStore.getState().updateProject((d) => void (d.name = 'x'), { label: 'Edit' });
+    a.store.useStore.setState({ dirty: false });
+    expect(await a.as.autosaveNow(true)).toBe(true);
+    expect(main('s-a')!.clean).toBe(true);
+    expect(hmain('s-a')!.history).toBeUndefined();
+  });
+
+  it('restoring brings back the same undo and redo steps and the removed picture; Undo and Redo work', async () => {
+    await crashedWithSteps();
+    const b = await newSession('s-b', { crashed: 's-a' });
+    expect(await b.as.restoreRecoveryNow('recovery')).toBe(true);
+    const st = () => b.store.useStore.getState();
+    expect(st().project.name).toBe('One');
+    expect(st().past.map((e) => e.label)).toEqual(['Rename one', 'Remove photo']);
+    expect(st().future.map((e) => e.label)).toEqual(['Rename three']);
+    expect(st().dirty).toBe(true);
+    expect(b.assets.getAssetBlob('p1')).toBeDefined();
+    st().undo(); // undo "Remove photo": the picture is back on the card
+    expect(Object.keys(st().project.assets)).toEqual(['p1']);
+    st().redo();
+    st().redo();
+    expect(st().project.name).toBe('Three');
+  });
+
+  it('a record without history (older version) restores with empty history', async () => {
+    await crashedWithSteps();
+    const { history: _h, ...noHistory } = hmain('s-a')!;
+    fake.state.records.set('autosave:s-a', noHistory);
+    const b = await newSession('s-b', { crashed: 's-a' });
+    expect(await b.as.restoreRecoveryNow('recovery')).toBe(true);
+    expect(b.store.useStore.getState().past).toEqual([]);
+    expect(b.store.useStore.getState().future).toEqual([]);
+  });
+
+  it('an unreadable history still restores the card (normalised) without steps', async () => {
+    await crashedWithSteps();
+    fake.state.records.set('autosave:s-a', { ...hmain('s-a')!, history: { v: 1, undo: 'junk', redo: null } });
+    const b = await newSession('s-b', { crashed: 's-a' });
+    expect(await b.as.restoreRecoveryNow('recovery')).toBe(true);
+    expect(b.store.useStore.getState().project.name).toBe('One');
+    expect(b.store.useStore.getState().past).toEqual([]);
+  });
+
+  it('recovery normalises the card and its steps (a card missing its defaults gets them)', async () => {
+    await crashedWithSteps();
+    const r = hmain('s-a')!;
+    const { canvas: _c, ...broken } = r.project as unknown as Record<string, unknown>;
+    fake.state.records.set('autosave:s-a', { ...r, project: broken });
+    const b = await newSession('s-b', { crashed: 's-a' });
+    expect(await b.as.restoreRecoveryNow('recovery')).toBe(true);
+    expect(b.store.useStore.getState().project.canvas.widthPx).toBeGreaterThan(0);
+  });
+
+  it('after restoring, this window’s record carries the history again (a second crash keeps it)', async () => {
+    await crashedWithSteps();
+    const b = await newSession('s-b', { crashed: 's-a' });
+    await b.as.restoreRecoveryNow('recovery');
+    expect(hmain('s-b')!.history!.undo.length).toBe(2);
+    expect(hmain('s-b')!.history!.redo.length).toBe(1);
   });
 });

@@ -5,10 +5,11 @@
  *
  * `HistoryList` is pure markup (tested as static markup); `HistoryPanel` wires it to the store.
  */
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { useStore } from '../../state/store';
 import { historyRows, originLabel } from '../../project/history/nav';
-import type { HistoryLeftOut, HistoryRow, StepMeta } from '../../project/history/format';
+import { FILE_HISTORY_STEP_CHOICES, type HistoryLeftOut, type HistoryRow, type StepMeta } from '../../project/history/format';
+import { getHistoryPrefs, setFileHistorySteps, setKeepRemovedPictures, subscribeHistoryPrefs, type HistoryPrefs } from '../../project/history/prefs';
 import './history.css';
 
 /** "14:05" for a step with a known time, else ''. */
@@ -45,6 +46,34 @@ export function rowsFor(past: readonly StepMeta[], future: readonly StepMeta[], 
   return historyRows(past, future, { label: originLabel(left), at: null });
 }
 
+/** The two file-history preferences (DOC-054 "Saved cards keep", DOC-056 "Also keep photos you removed"); pure markup. */
+export function HistoryPrefsControls(props: { prefs: HistoryPrefs; onSteps: (n: number) => void; onKeepRemoved: (on: boolean) => void }) {
+  return (
+    <div className="hist-prefs" data-testid="history-prefs">
+      <label className="hist-pref">
+        <span>Saved cards keep</span>
+        <select value={props.prefs.steps} onChange={(e) => props.onSteps(Number(e.target.value))} aria-label="Saved cards keep">
+          {FILE_HISTORY_STEP_CHOICES.map((n) => (
+            <option key={n} value={n}>
+              {n === 0 ? 'Off' : `${n} steps`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="hist-pref">
+        <input type="checkbox" checked={props.prefs.keepRemovedPictures} onChange={(e) => props.onKeepRemoved(e.target.checked)} />
+        <span>Also keep photos you removed, so removing them can be undone</span>
+      </label>
+      <p className="hist-note">Applies to saved files. A kept photo travels with the file (up to 8 MB).</p>
+    </div>
+  );
+}
+
+function HistoryPrefsPanel() {
+  const prefs = useSyncExternalStore(subscribeHistoryPrefs, getHistoryPrefs, getHistoryPrefs);
+  return <HistoryPrefsControls prefs={prefs} onSteps={setFileHistorySteps} onKeepRemoved={setKeepRemovedPictures} />;
+}
+
 export function HistoryPanel() {
   const past = useStore((s) => s.past);
   const future = useStore((s) => s.future);
@@ -63,6 +92,7 @@ export function HistoryPanel() {
     <div className="hist-panel" data-testid="history-panel">
       <p className="hist-note">Click a step to go there. Edit from there and the steps after it are replaced.</p>
       <HistoryList rows={rows} onJump={(o) => jumpBy(o)} />
+      <HistoryPrefsPanel />
     </div>
   );
 }

@@ -137,11 +137,33 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
   }
 
   let actions: React.ReactNode;
+  // "without the last change" (planCrashRestore): the lead button when the timing suggests the last change, else a link below
+  const withoutChoice: CrashNoteChoice | null = !copy.withoutLabel ? null : copy.variant === 'saved' ? 'open-without-last' : copy.variant === 'card' || copy.variant === 'loop' ? 'restore-without-last' : null;
+  const withoutLead = withoutChoice && copy.withoutLeads;
+  const withoutButton = withoutLead ? (
+    <Button variant="primary" icon="undo" onClick={() => done(withoutChoice)} disabled={busy} title={info.steps?.without?.label ? `Leaves out: ${info.steps.without.label}` : undefined}>
+      {copy.withoutLabel}
+    </Button>
+  ) : null;
+  const lead = (v: 'primary' | 'plain' | 'chip' = 'primary'): 'primary' | 'plain' | 'chip' => (withoutLead ? 'plain' : v);
   switch (copy.variant) {
+    case 'file':
+      actions = (
+        <>
+          <Button variant="primary" icon="open" onClick={() => done('choose-file')} disabled={busy}>
+            Choose the file…
+          </Button>
+          <Button variant="plain" onClick={() => done('fresh')} disabled={busy}>
+            Start fresh
+          </Button>
+        </>
+      );
+      break;
     case 'loop':
       actions = (
         <>
-          <Button variant="primary" icon="refresh" onClick={() => done('restore')} disabled={busy}>
+          {withoutButton}
+          <Button variant={lead()} icon="refresh" onClick={() => done('restore')} disabled={busy}>
             Restore anyway
           </Button>
           {info.earlier && (
@@ -158,7 +180,8 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
     case 'card':
       actions = (
         <>
-          <Button variant="primary" icon="refresh" onClick={() => done('restore')} disabled={busy}>
+          {withoutButton}
+          <Button variant={lead()} icon="refresh" onClick={() => done('restore')} disabled={busy}>
             Restore my card
           </Button>
           <Button variant="plain" onClick={() => done('fresh')} disabled={busy} title="Your autosave is kept: you can still restore it next time">
@@ -170,7 +193,8 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
     case 'saved':
       actions = (
         <>
-          <Button variant="primary" icon="open" onClick={() => done('reopen-saved')} disabled={busy}>
+          {withoutButton}
+          <Button variant={lead()} icon="open" onClick={() => done('reopen-saved')} disabled={busy}>
             Open {quoted(info.savedCard ?? 'card')} again
           </Button>
           <Button variant="plain" onClick={() => done('fresh')} disabled={busy}>
@@ -193,6 +217,7 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
   }
   const showEarlierLink = copy.variant === 'card' && !!info.earlier;
   const canDiscard = !!info.card || (copy.variant === 'earlier' && !!info.earlier);
+  const showWithoutLink = !!withoutChoice && !withoutLead;
   return (
     <NoteFrame modal seed={`crash-note-${copy.variant}`} labelledBy={`${uid}-t`} describedBy={`${uid}-d`} escape={!busy} onEscape={() => done('fresh')} className={`dg-crash dg-crash-${copy.variant}`} testId="crash-note">
       <div className="dg-note-head">
@@ -204,9 +229,15 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
       <p id={`${uid}-d`} className="dg-note-text">
         {copy.text}
       </p>
+      {copy.detail && <p className="dg-note-text dg-note-also">{copy.detail}</p>}
       <div className="dg-note-actions">{actions}</div>
-      {(showEarlierLink || canDiscard) && (
+      {(showEarlierLink || canDiscard || showWithoutLink) && (
         <div className="dg-note-links">
+          {showWithoutLink && (
+            <button type="button" className="dg-link" onClick={() => done(withoutChoice)} disabled={busy} title={info.steps?.without?.label ? `Leaves out: ${info.steps.without.label}` : undefined}>
+              {copy.withoutLabel}
+            </button>
+          )}
           {showEarlierLink && (
             <button type="button" className="dg-link" onClick={() => done('restore-earlier')} disabled={busy}>
               {copy.earlierLabel}

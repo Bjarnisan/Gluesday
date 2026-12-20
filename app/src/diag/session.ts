@@ -17,6 +17,7 @@
  *
  * assessPrevious() is pure (tests); the runtime part below only reads/writes the map.
  */
+import type { MarkerStep } from '../project/history/format';
 
 export const SESSIONS_KEY = 'gluesday.sessions';
 export const LOCK_PREFIX = 'gluesday.session.';
@@ -58,6 +59,8 @@ export interface SessionRecord {
   /** The browser froze the page (a background tab): if it is gone later, it was discarded, not crashed. */
   frozen?: boolean;
   build?: string;
+  /** The card's last history step / load (diag/stepMarker.ts): what the crash note's plan reads. */
+  step?: MarkerStep;
 }
 
 export type SessionMap = Record<string, SessionRecord>;

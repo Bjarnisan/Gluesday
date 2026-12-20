@@ -19,8 +19,14 @@
 import { formatTs, log } from './log';
 import { previousCrash, type CrashReport } from './session';
 import { crashNoteCards } from './crashCard';
-import { claimRestoreOffer, confirmReplaceForRestore, discardRecovery, getRecoveryDetails, getRecoveryInfo, offerRestoreNote, restoreAutosaveIfAny, restoreRecoveryNow } from '../project/autosave';
-import { loadProjectFromBackend } from '../project/io';
+import { SAVED_CARD_PEEK_TIMEOUT_MS } from '../project/history/format';
+import { claimRestoreOffer, confirmReplaceForRestore, discardRecovery, getRecoveryDetails, getRecoveryHistory, getRecoveryInfo, offerRestoreNote, restoreAutosaveIfAny, restoreRecoveryNow } from '../project/autosave';
+import { fetchSavedCardBytes, loadProjectFromBackend, peekCardHistory, pickAndOpenProjectFile } from '../project/io';
+import { armOpenGuard } from '../project/history/openGuard';
+import { crashSubject } from '../project/history/plan';
+import type { CrashContext, CrashSubject, RecoverySummary } from '../project/history/format';
+import { useStore } from '../state/store';
+import { buildCrashSteps, offsetFor, type CrashStepsResult } from './crashSteps';
 import { askViewLog, openLogViewer, showCrashNote, type BackendCrashInfo, type CrashNoteChoice } from '../ui/diag';
 
 export const BACKEND_CRASH_ACK_KEY = 'gluesday.backendCrashAck';
@@ -69,10 +75,40 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
     { lastAutosaveAt: s.lastAutosaveAt ? formatTs(s.lastAutosaveAt).slice(0, 19) : null, project: s.project ?? null, lastError: s.lastError ?? null, others: crash.others },
   );
   const details = await getRecoveryDetails();
-  const { card, earlier, savedCard, unrelated } = crashNoteCards(details, s);
+  const { card, earlier, unrelated } = crashNoteCards(details, s);
+  let { savedCard } = crashNoteCards(details, s);
   const sp = s.project;
   let restored = false;
-  if (card || earlier || savedCard) {
+  // the card the note leads with, and what can be done to it without the last change (planCrashRestore)
+  const marker = s.step ?? null;
+  const ctx: CrashContext = { loop: crash.loop, stoppedAt: crash.stoppedAt, crashKind: typeof s.crashedAt === 'number' ? 'render' : 'process' };
+  const recSummary = card ? await getRecoveryHistory('recovery') : null;
+  const subject: CrashSubject = crashSubject(marker, recSummary, s.id, sp);
+  let savedBytes: Uint8Array | undefined;
+  let summary: RecoverySummary | null = recSummary;
+  let cardName = card?.name ?? marker?.name ?? sp?.name ?? '';
+  let result: CrashStepsResult | null = null;
+  if (subject.kind === 'saved' && !card) {
+    savedCard = subject.savedName;
+    cardName = subject.name;
+    summary = null;
+    try {
+      savedBytes = await fetchSavedCardBytes(subject.savedName, { timeoutMs: SAVED_CARD_PEEK_TIMEOUT_MS });
+      summary = peekCardHistory(savedBytes);
+    } catch (e) {
+      log.info('app', `the saved card could not be read for the crash note (${(e as Error).message}); offering to open it as saved`);
+      savedBytes = undefined;
+    }
+    result = buildCrashSteps({ subject, marker, summary, ctx, cardName });
+  } else if (subject.kind === 'file' && !card && !earlier) {
+    cardName = subject.name;
+    result = buildCrashSteps({ subject, marker, summary: null, ctx, cardName });
+  } else if (subject.kind === 'record' && card) {
+    result = buildCrashSteps({ subject, marker, summary, ctx, cardName });
+  }
+  const opensFromNote = subject.kind === 'file' && !!result;
+  let handled = false; // the user restored or opened the card from the note: the open guard stays off
+  if (card || earlier || savedCard || opensFromNote) {
     for (;;) {
       const choice: CrashNoteChoice = await showCrashNote({
         stoppedAt: crash.stoppedAt,
@@ -82,25 +118,38 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
         savedCard,
         sessionCard: sp ? { name: sp.name, layers: sp.layers } : null,
         reason: crash.reason,
+        steps: result?.steps ?? null,
       });
       log.info('app', `crash note answered: ${choice}`);
-      if (choice === 'restore' || choice === 'restore-earlier') {
+      if (choice === 'restore' || choice === 'restore-earlier' || choice === 'restore-without-last') {
         if (!(await confirmReplaceForRestore())) continue; // keep the current card: ask again
-        restored = await restoreRecoveryNow(choice === 'restore' ? 'recovery' : 'recovery-prev');
+        const offset = choice === 'restore-earlier' ? undefined : offsetFor(choice, result);
+        restored = await restoreRecoveryNow(choice === 'restore-earlier' ? 'recovery-prev' : 'recovery', { offset });
+        handled = restored;
       } else if (choice === 'discard') {
         await discardRecovery();
-      } else if (choice === 'reopen-saved' && savedCard) {
+      } else if ((choice === 'reopen-saved' || choice === 'open-without-last') && savedCard) {
         try {
-          await loadProjectFromBackend(savedCard, { skipConfirm: true });
+          await loadProjectFromBackend(savedCard, { skipConfirm: true, bytes: savedBytes, offset: offsetFor(choice, result) });
+          handled = true;
         } catch {
           /* loadProjectFromBackend already told the user */
         }
+      } else if (choice === 'choose-file' && subject.kind === 'file') {
+        // the file picker is the only way to a disk file: the guard asks "Open without the last change?" once it is read
+        armOpenGuard({ card: subject.card, marker: marker!, ctx });
+        const seq = useStore.getState().loaded.seq;
+        await pickAndOpenProjectFile();
+        restored = useStore.getState().loaded.seq !== seq;
+        handled = restored;
       }
       break;
     }
   } else if (unrelated) {
     log.info('app', `the crashed session left no card to restore; an unsaved card of another session (${details.card?.name ?? details.earlier?.name}) is offered with the corner note`);
   }
+  // not restored or opened from the note: the next open of that card in this session asks about its last change (DOC-022)
+  if (!handled && marker && (marker.savedName || marker.fileName)) armOpenGuard({ card: marker.card, marker, ctx });
   const backend = await backendCrash();
   const which = await askViewLog({ appCrash: true, backendCrash: backend });
   log.info('app', `"view the log?" answered: ${which ?? 'not now'}`);

@@ -20,6 +20,7 @@ import { mountReferenceLibraryHost } from '../ui/references/ReferenceLibrary';
 import { installDevHooks } from './devHooks';
 import { installStyleFollow } from './styleFollow';
 import { installBreadcrumbs } from '../diag/breadcrumbs';
+import { installStepMarker } from '../diag/stepMarker';
 import { runStartupRecovery } from '../diag/startup';
 
 /** Dialogs that start risky work (big renders, AI): a forced autosave right before they open. */
@@ -99,6 +100,7 @@ export function installProjectLifecycle(): void {
   installedOnce = true;
   installDevHooks();
   installBreadcrumbs();
+  installStepMarker();
   installStyleFollow();
   startAutosave();
   installCheckpoints();

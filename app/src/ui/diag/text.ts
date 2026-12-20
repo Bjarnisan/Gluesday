@@ -55,10 +55,12 @@ export function quoted(name: string): string {
  *   card     an autosave to restore
  *   saved    the card was saved and had nothing new: offer to open it again
  *   earlier  only an earlier copy is left
+ *   file     the card was opened from a file on disk: choose that file again
  */
-export type CrashNoteVariant = 'loop' | 'card' | 'saved' | 'earlier';
+export type CrashNoteVariant = 'loop' | 'card' | 'saved' | 'earlier' | 'file';
 
 export function crashNoteVariant(info: CrashNoteInfo): CrashNoteVariant {
+  if (!info.card && info.steps?.subject === 'file') return 'file';
   if (info.card && info.loop) return 'loop';
   if (info.card) return 'card';
   if (info.savedCard) return 'saved';
@@ -71,6 +73,31 @@ export interface CrashNoteCopy {
   text: string;
   /** "Restore the earlier copy (from 21:35)", '' when there is none. */
   earlierLabel: string;
+  /** "The last thing you did was “Move”, 4 seconds before it closed." ('' when unknown). */
+  detail: string;
+  /** "Restore without the last change" / "Open … without the last change"; '' when not offered. */
+  withoutLabel: string;
+  /** Lead with the "without" button (crash loop, right after opening, a render error right after a change). */
+  withoutLeads: boolean;
+}
+
+/** The "last thing you did" sentence of the crash note, only claims what the step marker knows. */
+export function lastChangeText(info: CrashNoteInfo): string {
+  const s = info.steps;
+  if (!s) return '';
+  if (s.justLoaded && s.loadedAgoMs != null) return `It closed ${spanText(s.loadedAgoMs)} after the card was opened.`;
+  const l = s.last;
+  if (!l || l.action === 'load') return '';
+  const how = l.action === 'edit' ? 'The last thing you did was' : l.action === 'undo' ? 'The last thing you did was undo' : l.action === 'redo' ? 'The last thing you did was redo' : 'The last thing you did was go to';
+  const when = info.stoppedAt >= l.t ? `, ${spanText(info.stoppedAt - l.t)} before it closed` : '';
+  return l.label ? `${how} ${quoted(l.label)}${when}.` : `${how} a change${when}.`;
+}
+
+function withoutText(info: CrashNoteInfo): string {
+  const s = info.steps;
+  if (!s?.without) return '';
+  const verb = s.subject === 'record' ? 'Restore' : 'Open';
+  return `${verb} without the last change`;
 }
 
 /** The words of step 1 of the crash note. */
@@ -79,34 +106,44 @@ export function crashNoteCopy(info: CrashNoteInfo, now: number = Date.now()): Cr
   const at = clockTime(info.stoppedAt, now);
   const earlierLabel = info.earlier ? `Restore the earlier copy (from ${clockTime(info.earlier.savedAt, now)})` : '';
   const name = info.card?.name ?? info.sessionCard?.name ?? info.savedCard ?? info.earlier?.name ?? null;
+  const extra = { earlierLabel, detail: lastChangeText(info), withoutLabel: withoutText(info), withoutLeads: !!info.steps?.without && info.steps.recommendWithout };
   switch (variant) {
     case 'loop':
       return {
         variant,
         title: 'Gluesday closed again',
         text: `Gluesday closed again soon after restoring ${quoted(info.card!.name)}. The card itself may be causing it.`,
-        earlierLabel,
+        ...extra,
       };
     case 'card':
       return {
         variant,
         title: 'Gluesday closed unexpectedly',
         text: `Last time, Gluesday stopped at ${at} while you were working on ${quoted(info.card!.name)}. Your card was ${autosavedBefore(info.card!.savedAt, info.stoppedAt)} (${pieces(info.card!.layers)}).`,
-        earlierLabel,
+        ...extra,
       };
     case 'saved':
       return {
         variant,
         title: 'Gluesday closed unexpectedly',
         text: `Last time, Gluesday stopped at ${at} while you were working on ${quoted(info.sessionCard?.name ?? info.savedCard!)}. It was saved, so nothing was lost.`,
-        earlierLabel,
+        ...extra,
       };
+    case 'file': {
+      const s = info.steps!;
+      return {
+        variant,
+        title: 'Gluesday closed unexpectedly',
+        text: `Last time, Gluesday stopped at ${at} while you were working on ${quoted(s.cardName)}${s.fileName ? ` (the file ${s.fileName})` : ''}. It was opened from a file, so Gluesday can't open it again by itself: choose the file${s.without || s.hasSavedSteps ? ', and it can open without the last change' : ''}.`,
+        ...extra,
+      };
+    }
     default:
       return {
         variant,
         title: 'Gluesday closed unexpectedly',
         text: `Last time, Gluesday stopped at ${at}${name ? ` while you were working on ${quoted(name)}` : ''}. An earlier autosave of the card was kept${info.earlier ? ` (${pieces(info.earlier.layers)})` : ''}.`,
-        earlierLabel,
+        ...extra,
       };
   }
 }

@@ -32,10 +32,12 @@
  * Two failures in a row show ONE toast (again only after a success and new failures).
  */
 import type { AssetMeta, ID, Project } from '../model/types';
-import { useStore } from '../state/store';
-import { clearAssets, getAssetBlob, getAssetMeta, registerAsset } from '../assets/assetStore';
+import { useStore, withStepIds } from '../state/store';
+import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, registerAsset } from '../assets/assetStore';
 import { getBlobRecord, getRecord, idbAvailable, openDb, writeBatch } from './idb';
-import { normalizeProject, referencedAssetIds } from './zip';
+import { referencedAssetIds } from './zip';
+import type { AutosaveHistoryV1, RecoverySummary } from './history/format';
+import { encodeRecordHistory, restoreRecordHistory, summarizeRecordHistory } from './history/record';
 import { confirmBox, showRestoreNote, toast } from '../ui/project/overlays';
 import { formatTs, log } from '../diag/log';
 import { aliveSessionIds, currentSessionId, previousCrash, updateSession } from '../diag/session';
@@ -81,6 +83,8 @@ export interface AutosaveRecord {
   assetIds: ID[];
   /** Session (window) that wrote it (diag/session; absent in older records). */
   session?: string;
+  /** The undo / redo steps (DOC-057): absent on clean records, records of older versions and cards without steps. */
+  history?: AutosaveHistoryV1;
 }
 
 interface BlobRecord {
@@ -323,6 +327,19 @@ function assetIdsToKeep(p: Project): ID[] {
   return [...ids].filter((id) => !!getAssetBlob(id));
 }
 
+/**
+ * What an autosave record stores of the current card: its pictures plus those only the kept undo steps need
+ * (so the blob GC keeps them), and the steps. A clean card (nothing to recover) carries no history.
+ */
+function recordContent(st: ReturnType<typeof useStore.getState>, project: Project, clean: boolean): { ids: ID[]; history?: AutosaveHistoryV1 } {
+  const ids = assetIdsToKeep(project);
+  if (clean) return { ids };
+  const r = encodeRecordHistory(project, withStepIds(st.past), withStepIds(st.future), { assetSize: (id) => getAssetBlob(id)?.size ?? null });
+  const all = new Set<ID>(ids);
+  for (const id of r.assetIds) if (getAssetBlob(id)) all.add(id);
+  return { ids: [...all], history: r.history };
+}
+
 /** Whether the current project has changes that are not yet in IndexedDB. */
 export function hasUnautosavedChanges(): boolean {
   const st = useStore.getState();
@@ -460,7 +477,7 @@ export function autosaveNow(force = false): Promise<boolean> {
       const clean = !st.dirty;
       if (!force && project === lastProject && clean === lastClean) return false;
       const t0 = performance.now();
-      const ids = assetIdsToKeep(project);
+      const { ids, history } = recordContent(st, project, clean);
       const prepMs = performance.now() - t0;
       // read the keys every time: another window may have added or removed records and blobs
       const keys = await withTimeout(readStoreKeys(), WRITE_TIMEOUT_MS, 'reading the autosave');
@@ -478,7 +495,7 @@ export function autosaveNow(force = false): Promise<boolean> {
       const now = Date.now();
       const me = ownerId();
       const slot = pairKeys(me);
-      const rec: AutosaveRecord = { v: 1, project, savedName: st.savedName, savedAt: now, clean, assetIds: ids, session: me };
+      const rec: AutosaveRecord = { v: 1, project, savedName: st.savedName, savedAt: now, clean, assetIds: ids, session: me, ...(history ? { history } : {}) };
       const records: Record<string, unknown> = { [slot.main]: rec };
       // the earlier copy: the record being overwritten, at most every 5 minutes
       let prevIds = keepPrevIds;
@@ -552,11 +569,11 @@ function writeOnHide(): void {
     const project = st.project;
     const clean = !st.dirty;
     if (project === lastProject && clean === lastClean) return;
-    const ids = assetIdsToKeep(project);
+    const { ids, history } = recordContent(st, project, clean);
     const known = knownBlobs ?? new Set<string>();
     const now = Date.now();
     const me = ownerId();
-    const rec: AutosaveRecord = { v: 1, project, savedName: st.savedName, savedAt: now, clean, assetIds: ids, session: me };
+    const rec: AutosaveRecord = { v: 1, project, savedName: st.savedName, savedAt: now, clean, assetIds: ids, session: me, ...(history ? { history } : {}) };
     const tx = db.transaction(['records', 'blobs'], 'readwrite');
     let pictures = 0;
     if (!clean) {
@@ -793,13 +810,20 @@ export async function getRecoveryDetails(): Promise<{ card: RecoveryInfo | null;
   };
 }
 
+/** The steps of the offered card or its earlier copy, without decoding any snapshot (the crash note's plan). null = none offered. */
+export async function getRecoveryHistory(which: 'recovery' | 'recovery-prev' = 'recovery'): Promise<RecoverySummary | null> {
+  await prepareRecovery();
+  const rec = offered ? (which === 'recovery' ? offered.main : offered.prev) : null;
+  return summarizeRecordHistory(rec);
+}
+
 /**
  * Loads the offered card into the editor (no prompt).
  *   'recovery'       the card (default); its earlier copy carries over as this window's earlier
  *                    copy, so a crash right after restoring still has it
  *   'recovery-prev'  the earlier copy; the later card is kept (not lost) for a later start
  */
-export async function restoreRecoveryNow(which: 'recovery' | 'recovery-prev' = 'recovery'): Promise<boolean> {
+export async function restoreRecoveryNow(which: 'recovery' | 'recovery-prev' = 'recovery', opts: { offset?: number } = {}): Promise<boolean> {
   await prepareRecovery();
   const off = offered;
   const recRaw = off ? (which === 'recovery' ? off.main : off.prev) : null;
@@ -809,28 +833,25 @@ export async function restoreRecoveryNow(which: 'recovery' | 'recovery-prev' = '
   if (offered !== off) return false; // answered meanwhile
   restoring = true;
   try {
-    // like a normal open: validate and fill defaults, so a malformed autosave cannot break the editor (DOC-024)
-    let project = recRaw.project;
-    try {
-      project = normalizeProject(recRaw.project);
-    } catch (e) {
-      log.warn('autosave', `recovered card failed normalisation, using it as stored: ${e instanceof Error ? e.message : String(e)}`);
-    }
-    const rec = { ...recRaw, project };
+    const rec = recRaw;
     const missing: string[] = [];
     const blobs: [AssetMeta, Blob][] = [];
     for (const id of rec.assetIds) {
       const b = await getBlobRecord<BlobRecord>(id);
-      if (b?.blob) blobs.push([rec.project.assets[id] ?? b.meta, b.blob]);
-      else missing.push(rec.project.assets[id]?.name ?? id);
+      if (b?.blob) blobs.push([rec.project.assets?.[id] ?? b.meta, b.blob]);
+      else missing.push(rec.project.assets?.[id]?.name ?? id);
     }
     clearAssets();
     for (const [m, b] of blobs) registerAsset(m, b);
-    useStore.getState().setProject(rec.project, { savedName: rec.savedName });
+    // like a normal open: normalizeProject validates and fills defaults, so a malformed autosave cannot break the
+    // editor (DOC-024); the steps are restored the same way, after the pictures (a step whose picture is gone is cut)
+    const back = restoreRecordHistory(rec, opts.offset ?? 0, { isRegistered: (id) => hasAsset(id) });
+    useStore.getState().installHistory(back.project, { past: back.past, future: back.future }, { savedName: rec.savedName, left: back.left, kind: 'restore', offset: back.offset });
     useStore.setState({ dirty: true });
     const now = Date.now();
     const me = ownerId();
     const slot = pairKeys(me);
+    // (as stored: the steps are a chain from the stored card, so the record keeps both unchanged)
     const restored: AutosaveRecord = { ...rec, savedAt: now, session: me };
     const records: Record<string, unknown> = { [slot.main]: restored };
     // the earlier copy of this window: the restored card's own earlier copy (a crash right after
@@ -853,13 +874,13 @@ export async function restoreRecoveryNow(which: 'recovery' | 'recovery-prev' = '
     }
     lastWritten = restored;
     lastRotationAt = now;
-    lastProject = rec.project;
+    lastProject = back.project;
     lastClean = false;
     lastAutosaveAt = now;
-    restoredProjectId = rec.project.id;
-    updateSession({ restoredAt: now, project: { name: rec.project.name, layers: rec.project.layers.length, savedName: rec.savedName, dirty: true }, lastAutosaveAt: now });
-    log.info('autosave', `restored “${rec.project.name}” from ${which === 'recovery' ? 'the autosave' : 'the earlier copy'} (${rec.project.layers.length} pieces${missing.length ? `, ${missing.length} picture(s) missing` : ''})`);
-    useStore.getState().setUi({ status: `Restored “${rec.project.name}” from ${which === 'recovery' ? 'autosave' : 'an earlier autosave'}${missing.length ? ` (${missing.length} picture(s) missing)` : ''}` });
+    restoredProjectId = back.project.id;
+    updateSession({ restoredAt: now, project: { name: back.project.name, layers: back.project.layers.length, savedName: rec.savedName, dirty: true }, lastAutosaveAt: now });
+    log.info('autosave', `restored “${back.project.name}” from ${which === 'recovery' ? 'the autosave' : 'the earlier copy'} (${back.project.layers.length} pieces${missing.length ? `, ${missing.length} picture(s) missing` : ''})`);
+    useStore.getState().setUi({ status: `Restored “${back.project.name}” from ${which === 'recovery' ? 'autosave' : 'an earlier autosave'}${missing.length ? ` (${missing.length} picture(s) missing)` : ''}` });
     if (missing.length) toast(`Restored, but ${missing.length} picture(s) were missing from the autosave.`, 'warn');
     return true;
   } finally {

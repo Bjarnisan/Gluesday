@@ -18,9 +18,12 @@
 import type { AssetMeta, ID, Project } from '../model/types';
 import { useStore, withStepIds } from '../state/store';
 import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, putAsset, registerAsset } from '../assets/assetStore';
-import { encodeFileHistory, readFileHistory } from './history/file';
+import { encodeFileHistory, peekFileHistory, readFileHistory } from './history/file';
+import { takeOpenGuard } from './history/openGuard';
+import { planCrashRestore } from './history/plan';
+import { shiftHistoryClamped } from './history/nav';
 import { getHistoryPrefs } from './history/prefs';
-import { HISTORY_FILE_NAME, type HistoryAssetMeta } from './history/format';
+import { HISTORY_FILE_NAME, SAVED_CARD_PEEK_TIMEOUT_MS, type HistoryAssetMeta, type HistoryEntryV2, type RecoverySummary } from './history/format';
 import {
   docForWrite,
   formatBytes,
@@ -413,8 +416,11 @@ export function fitCardInView(): void {
 }
 
 /** Opens .gluesday / .xmascard bytes: validates, replaces the asset store and the document. */
-export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: string | null; fileName?: string }): Promise<Project> {
+export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: string | null; fileName?: string; offset?: number }): Promise<Project> {
   const up = unpackProject(bytes);
+  // the open guard (DOC-022): the card the crash note led with, opened again without an explicit offset
+  let offset = opts.offset;
+  if (offset === undefined) offset = await guardedOffset(up.project.id, up.project.name, peekFileHistory(up.raw));
   // a card the user never named (old default 'Christmas card' or new 'My card') takes the file's name
   let renamedFrom: string | null = null;
   if (opts.fileName && isDefaultProjectName(up.project.name)) {
@@ -426,15 +432,59 @@ export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: str
   // the saved undo history: never blocks opening (readFileHistory does not throw; problems only shorten it)
   const hist = readFileHistory(up.raw, up.project, { renamedFrom, isRegistered: (id) => hasAsset(id), now: () => performance.now() });
   for (const x of hist.extraAssets) registerAsset(x.meta as unknown as AssetMeta, new Blob([x.bytes as Uint8Array<ArrayBuffer>], { type: x.mime }));
+  const shifted = shiftHistoryClamped<Project>(hist.past, hist.future, up.project, offset ?? 0);
   const st = useStore.getState();
-  st.installHistory(up.project, { past: hist.past, future: hist.future }, { savedName: opts.savedName, left: hist.left });
+  st.installHistory(shifted.project, { past: shifted.past as HistoryEntryV2<Project>[], future: shifted.future as HistoryEntryV2<Project>[] }, { savedName: opts.savedName, left: hist.left, kind: 'open', fileName: opts.fileName ?? null, offset: shifted.offset });
+  // not the saved state any more: the redo list holds the step that was left out
+  if (shifted.offset !== 0) useStore.setState({ dirty: true });
   st.closeDialog();
   fitCardInView();
   const msg = `Opened “${up.project.name}” — ${up.project.layers.length} piece(s)`;
   log.info('io', `opened “${up.project.name}” (${up.project.layers.length} pieces, ${up.assets.size} pictures, ${formatBytes(bytes.length)})${up.warnings.length ? ` with ${up.warnings.length} problem(s)` : ''}`, up.warnings.length ? { problems: up.warnings.slice(0, 5) } : undefined);
   status(up.warnings.length ? `${msg}; ${up.warnings.length} problem(s): ${up.warnings[0]}` : msg);
   if (up.warnings.length) toast(`Opened with ${up.warnings.length} problem(s): ${up.warnings.slice(0, 2).join(' ')}`, 'warn', 9000);
-  return up.project;
+  return shifted.project;
+}
+
+/**
+ * The open guard's question: when the guard is armed for this card and its saved history has a step to leave out, asks
+ * "Open without the last change?" and returns the offset to open at (the redo list keeps the step). 0 / undefined = as saved.
+ */
+async function guardedOffset(card: string, name: string, summary: RecoverySummary | null): Promise<number | undefined> {
+  const g = takeOpenGuard(card);
+  if (!g) return undefined;
+  const plan = planCrashRestore(g.marker, summary, g.ctx);
+  if (!plan.without) return undefined;
+  const what = plan.without.label ? ` The change was “${plan.without.label}”.` : '';
+  const yes = await confirmBox({
+    title: 'Open without the last change?',
+    message: `Gluesday closed unexpectedly while “${name}” was open.${what} Open it without that change? The change stays in Redo.`,
+    confirmLabel: 'Open without the last change',
+    cancelLabel: 'Open as saved',
+  });
+  log.info('io', `open guard for “${name}”: ${yes ? 'opened without the last change' : 'opened as saved'}`);
+  return yes ? plan.without.offset : 0;
+}
+
+/** Fetches a saved card's file without the busy overlay (the crash note's peek); rejects after `timeoutMs`. */
+export async function fetchSavedCardBytes(name: string, opts: { timeoutMs?: number } = {}): Promise<Uint8Array> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? SAVED_CARD_PEEK_TIMEOUT_MS);
+  try {
+    const r = await backendFetch(projectUrl(name), { signal: ctrl.signal });
+    return new Uint8Array(await r.arrayBuffer());
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The step list of a saved card's bytes without decoding any snapshot (null: no readable history, or not a card). */
+export function peekCardHistory(bytes: Uint8Array): RecoverySummary | null {
+  try {
+    return peekFileHistory(unpackProject(bytes).raw);
+  } catch {
+    return null;
+  }
 }
 
 /** Open a .gluesday / .xmascard file chosen by the user. Asks first if the current card has unsaved changes. */
@@ -472,16 +522,15 @@ export function pickAndOpenProjectFile(): Promise<void> {
   });
 }
 
-export async function loadProjectFromBackend(name: string, opts: { skipConfirm?: boolean } = {}): Promise<void> {
+export async function loadProjectFromBackend(name: string, opts: { skipConfirm?: boolean; offset?: number; bytes?: Uint8Array } = {}): Promise<void> {
   if (!opts.skipConfirm && !(await confirmDiscardChanges())) return;
   log.info('io', `opening the saved card “${name}”`);
   await checkpointBeforeOpening();
   busy(`Opening “${name}”…`);
   try {
-    const r = await backendFetch(projectUrl(name));
-    const bytes = new Uint8Array(await r.arrayBuffer());
+    const bytes = opts.bytes ?? new Uint8Array(await (await backendFetch(projectUrl(name))).arrayBuffer());
     // fileName: a never-named card (e.g. an old "Christmas card" .xmascard copied into projects\) takes its file's name
-    await openProjectBytes(bytes, { savedName: name, fileName: `${name}${PROJECT_EXT}` });
+    await openProjectBytes(bytes, { savedName: name, fileName: `${name}${PROJECT_EXT}`, offset: opts.offset });
   } catch (e) {
     const msg = e instanceof BackendUnavailableError ? 'The local backend is not running — use Open file… instead.' : `Could not open “${name}”: ${(e as Error).message}`;
     log.error('io', `opening the saved card “${name}” failed: ${msg}`, e);

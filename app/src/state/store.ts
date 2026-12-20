@@ -13,7 +13,7 @@ import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 import { followGlitter } from '../glitter/follow';
 import { newId } from '../util/random';
 import { offsetOf, shiftHistory } from '../project/history/nav';
-import type { HistoryEntryV2, HistoryLeftOut, HistoryTarget } from '../project/history/format';
+import type { HistoryEntryV2, HistoryLeftOut, HistoryTarget, LoadKind } from '../project/history/format';
 
 export type ToolId =
   | 'select' // move / rotate / scale pieces
@@ -92,10 +92,12 @@ export interface AppState {
   future: HistoryEntry[];
   /** Steps a loaded file's history could not bring (older ones were not saved or not readable); null = none / unknown. */
   historyLeft: HistoryLeftOut | null;
+  /** Bumped by setProject and installHistory: a card was just loaded (read by the crash step marker, diag/stepMarker.ts). */
+  loaded: { seq: number; at: number; kind: LoadKind; fileName: string | null; offset: number; steps: number };
 
-  setProject(p: Project, opts?: { savedName?: string | null; resetHistory?: boolean }): void;
+  setProject(p: Project, opts?: { savedName?: string | null; resetHistory?: boolean; kind?: LoadKind; fileName?: string | null }): void;
   /** Opens a card together with the undo / redo steps read from its file. Same as setProject, then the steps. */
-  installHistory(p: Project, h: { past: HistoryEntry[]; future: HistoryEntry[] }, opts: { savedName: string | null; left?: HistoryLeftOut | null }): void;
+  installHistory(p: Project, h: { past: HistoryEntry[]; future: HistoryEntry[] }, opts: { savedName: string | null; left?: HistoryLeftOut | null; kind?: LoadKind; fileName?: string | null; offset?: number }): void;
   /** n undos (offset < 0) or n redos (offset > 0) at once, like pressing Undo / Redo n times. False if out of range. */
   jumpBy(offset: number): boolean;
   /** Goes to the state before the oldest kept step ("origin") or right after a step. False if the step is unknown. */
@@ -244,9 +246,12 @@ export const useStore = create<AppState>((set, get) => ({
   past: [],
   future: [],
   historyLeft: null,
+  loaded: { seq: 0, at: 0, kind: 'new', fileName: null, offset: 0, steps: 0 },
 
   setProject(p, opts) {
+    const was = get().loaded;
     set({
+      loaded: { seq: was.seq + 1, at: Date.now(), kind: opts?.kind ?? 'new', fileName: opts?.fileName ?? null, offset: 0, steps: 0 },
       project: normalizeProjectGroups(p), // (an opened or recovered card never carries invalid groups; the same object when valid)
       savedName: opts?.savedName ?? null,
       dirty: false,
@@ -259,8 +264,9 @@ export const useStore = create<AppState>((set, get) => ({
 
   installHistory(p, h, opts) {
     lastCoalesce = null;
-    get().setProject(p, { savedName: opts.savedName });
-    set({ past: h.past.slice(-MAX_HISTORY), future: h.future.slice(0, MAX_HISTORY), historyLeft: opts.left ?? null });
+    get().setProject(p, { savedName: opts.savedName, kind: opts.kind ?? 'open', fileName: opts.fileName });
+    const loaded = get().loaded;
+    set({ past: h.past.slice(-MAX_HISTORY), future: h.future.slice(0, MAX_HISTORY), historyLeft: opts.left ?? null, loaded: { ...loaded, offset: opts.offset ?? 0, steps: h.past.length + h.future.length } });
   },
 
   jumpBy(offset) {

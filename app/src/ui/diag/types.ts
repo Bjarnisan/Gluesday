@@ -2,6 +2,7 @@
  * The startup / crash UI API (stable: the startup flow in diag/startup.ts and diag/install.ts call
  * these through ui/diag/index.ts; the UI can restyle or re-host everything behind them).
  */
+import type { CrashNoteSteps } from '../../project/history/format';
 
 export interface CrashNoteCard {
   name: string;
@@ -28,6 +29,8 @@ export interface CrashNoteInfo {
   sessionCard?: { name: string; layers: number } | null;
   /** The crash reason as recorded (may be technical). */
   reason?: string;
+  /** What the note leads with and offers (planCrashRestore, from the step marker); absent = the plain note. */
+  steps?: CrashNoteSteps | null;
 }
 
 /**
@@ -36,8 +39,10 @@ export interface CrashNoteInfo {
  *   fresh            [Start fresh] / [Start fresh (keep the autosave)] / Esc: keeps the autosave
  *   discard          "Throw the autosave away", AFTER the user confirmed it in the UI
  *   reopen-saved     [Open “Name” again] (savedCard)
+ *   restore-without-last / open-without-last   the same without the user's last change (steps.without)
+ *   choose-file      [Choose the file…]: the card was opened from a file on disk
  */
-export type CrashNoteChoice = 'restore' | 'restore-earlier' | 'fresh' | 'discard' | 'reopen-saved';
+export type CrashNoteChoice = 'restore' | 'restore-earlier' | 'fresh' | 'discard' | 'reopen-saved' | 'restore-without-last' | 'open-without-last' | 'choose-file';
 
 export interface BackendCrashInfo {
   /** When the AI helper crashed (as /api/health previous_crash.at reports it). */

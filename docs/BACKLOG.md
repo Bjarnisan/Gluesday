@@ -9,7 +9,8 @@ Work continues down this list without being asked; the only things that wait are
 Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter gates held twice).
 
 ## Running
-(nothing running; next: History follow-ups below, then the Open rows)
+- Agent (Sonnet): why glitter UI checks G2 and G11 fail (493 pass, 2 fail), fix if a real bug
+- Me: next Open rows
 
 ## Built, not yet seen in the running app (look next)
 | Item | Row |
@@ -28,6 +29,7 @@ Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter g
 | Glitter patchy / thin angle-dependent edge catches / material stickiness incl. tape | GLU-130..138 |
 
 ## Open
+| Crash note + open guard wired (agent, 20 Dec; DOC-020..022, 048 now mostly built: 'restore without the last change', open guard, step marker writer; 4 test files). Still open: 'Go back further...' step picker (DOC-023), 'Restore the unsaved X instead' (alsoRecord), once-per-session guard detail. Also built: History tab prefs footer (DOC-054/056) and autosave stores history (DOC-057). DOC-062 (dirty vs redo head) NOT done: needs an owner decision, 'save, edit, undo' is clean today and a strict rule would make it dirty (skipped, not asked) | not seen in a browser |
 | History follow-ups (agent report 20 Dec): saved history is wired in (history.json in the file, History tab, jump to a step; 13 tests, DOC-046/047/050/052/053/060/061 now built) | still open: preferences UI for Saved cards keep / photos you removed (DOC-054/056), autosave does not store history (DOC-057), crash-note and open-guard (DOC-020..022, 048), dirty against the redo head (DOC-062), selection after a jump; History tab not looked at in the browser beyond the tab being there |
 | Item | Notes |
 | "you should go though all the things and think about these types of effects" (owner, 20 Dec) | docs/ATTACH_EFFECTS.md written (adhesives, papers, tools; status B/P/M). Next: (foam sag built 20 Dec, subtle) hot-glue show-through (hot glue is a signed distance in the glue map G channel, hotGlueCodec.ts, so it needs decoding first), tide-marks, ink feather, bow, aging, bubbles. Running: me |
