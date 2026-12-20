@@ -3169,14 +3169,14 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Pouring is a drag over the card (holding still pours more) or a one-click 'Shake over the glue' over all fresh glue; controls are colour, flake size (Ultrafine to Chunky, Mix), Amount ('A pinch' to 'Loads') and stream width; spill comes from skill, not a slider; pouring with no fresh glue shows a one-time friendly warning but is allowed.
 - Source: Deduced from U031 (18 Dec); glitter design §1.2: Physical pour with sensible defaults.
 - Check: One pour gesture = one undo step 'Pour gold glitter'.
-- Evidence: glitter design §1.2 (design notes, not in repo). Audit 20 Dec: built and tested (`glitter/ui/GlitterFlyout.tsx`, `glitter/actions.ts`, `flyout.test.tsx`, `actions.test.ts`): drag pour with hold-still, 'Cover all glue', colour, flake size (three: fine, medium, chunky), Amount 0.6-6, stream width 4-30 mm, one undo step, 'There is no glue to cover' warning. Missing: Ultrafine and Mix sizes, 'A pinch'/'Loads' wording, and the one-time warning for pouring with no fresh glue by drag.
+- Evidence: glitter design §1.2 (design notes, not in repo). Audit 20 Dec: built and tested (`glitter/ui/GlitterFlyout.tsx`, `glitter/actions.ts`, `flyout.test.tsx`, `actions.test.ts`): drag pour with hold-still, 'Cover all glue', colour, flake size (three: fine, medium, chunky), Amount 0.6-6, stream width 4-30 mm, one undo step, 'There is no glue to cover' warning. Built 20 Dec (not seen in the app): Ultrafine (0.1 mm, 100 flakes per mm2 at Amount 1, `SIZE_PITCH_MM`, a fourth chip; `addLattice` now refuses a deposit over 12 million slots) and a Mix of two colours in one pour (Mix slider 0 to 50 percent at All, default Off, second colour picker; `PourParams.mix`, `normalizeMix`; 28 tests in `controls.test.tsx`). Missing: the Mix flake size of the design (one size mixed with another), 'A pinch'/'Loads' wording, and the one-time warning for pouring with no fresh glue by drag.
 
 **GLU-084 · Blowing glitter controls** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
 - Blowing sends loose glitter towards the top of the screen by default (8-way dial plus free angle, converted through the view), with Gentle/Normal/Hard strength inside the measured range of human breath, an aimed blow by dragging, 'Blow again' on what is left and 'Tap off the extra'.
 - Source: Deduced from U031 (18 Dec); glitter design §1.3: 'Blow it gets blown off towards the top of the screen.'
 - Check: Default blow direction is up the screen at any view rotation.
-- Evidence: glitter design §1.3 (design notes, not in repo). Audit 20 Dec: built and tested: eight-way direction pad (GLU-125, `DirPad.tsx`, `blowDirection.test.ts`), Gentle/Normal/Hard (`GLITTER_STRENGTHS`), 'Blow again', turbulence (GLU-129). Missing: free blow angle, aimed blow by dragging, 'Tap off the extra', and conversion of the default direction through a rotated view.
+- Evidence: glitter design §1.3 (design notes, not in repo). Audit 20 Dec: built and tested: eight-way direction pad (GLU-125, `DirPad.tsx`, `blowDirection.test.ts`), Gentle/Normal/Hard (`GLITTER_STRENGTHS`), 'Blow again', turbulence (GLU-129). Built 20 Dec (not seen in the app): a free blow angle, any whole degree 0 to 359 (Angle slider at All in the Blow step, `normBlowAngle`, `windOf` with an arithmetic-only series so the no-trig gate holds; the pad and its eight directions give the same bytes as before; Daycare turns a free angle with a downward part sideways; `controls.test.tsx`). Missing: aimed blow by dragging, 'Tap off the extra', and conversion of the default direction through a rotated view.
 
 **GLU-085 · Where glitter ends up** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
 
@@ -3234,7 +3234,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Glitter colours are Gold, Silver, Red, Green, Blue, Copper, Pink, Purple, Holographic, Holographic gold, Iridescent, Snow white and Any colour, plus Christmas mix and Snowfall mixes; re-colouring is render-only and one undo step; no brand names.
 - Source: Deduced from U031 (18 Dec); glitter design §6.6: Colour choices the brief listed, with plain names.
 - Check: String grep gate for brands.
-- Evidence: glitter design §6.6 (design notes, not in repo). Audit 20 Dec: nine plain-named solid colours are built (`GLITTER_INKS` in `app/src/glitter/model.ts`: Gold, Silver, Red, Green, Blue, Copper, Pink, Purple, Snow white; `InkPicker.tsx`; `model.test.ts`). Missing: Holographic, Holographic gold, Iridescent, Any colour, Christmas mix and Snowfall mixes; re-colour as one undo step not checked.
+- Evidence: glitter design §6.6 (design notes, not in repo). Audit 20 Dec: nine plain-named solid colours are built (`GLITTER_INKS` in `app/src/glitter/model.ts`: Gold, Silver, Red, Green, Blue, Copper, Pink, Purple, Snow white; `InkPicker.tsx`; `model.test.ts`). Built 20 Dec (not seen in the app): Holographic as a tenth ink (`holo`, rainbow chip, `isHoloInk`, sheen entry; pours, blows, saves and mixes like any ink). NOT built: the colour shift with the view angle in the glitter shader (it draws as pale silver for now; `glitter/render/shaders.ts` unchanged, GLU-148). Missing: Holographic gold, Iridescent, Any colour, Christmas mix and Snowfall presets; re-colour as one undo step not checked.
 
 **GLU-093 · Pour and blow animations** — *Designed* (owner: build order: L5, glitter and sticker design) · deduced
 
@@ -3590,6 +3590,12 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Source: 20 Dec. "notice how it reflects the light. It should also distort the colors under it", "more glue gun examples", "the current hot glue looks very 2D", "in your squigle, the glues should merge and melt together" (three REAL photos of hot glue on cardboard, felt and a white board).
 - Check: a hot-glue squiggle on card next to the photos: clear body, strong glints, bent colours, joined beads.
 - Evidence: glue/hotGlueShader.ts (lens offset 0.8 with colour split, glints x1.9 / x1.3, steeper dome normals x2.2, flank darkening, contact line, amber cut to a faint warmth), glue/hotGlue.ts (finishHot merge: strokes blend into older glue). Seen 20 Dec on the demo bauble blobs and a 4-stroke squiggle: rounder, clear, joints melt. Missing: a faint darker patch still shows where two beads cross; no side-by-side with the photos at 200 percent; the colours are not measured against the photos.
+
+**GLU-148 · Holographic glitter shifts colour with the view angle** — *Designed* (owner: this session, backlog "glitter controls") · user
+
+- The Holographic ink is a real ink (pours, blows, saves, mixes); its flakes should show at least three hues under one light, shifting as the camera or lamp moves (docs/GLITTER.md 6.3, gate G-R6).
+- Check: pour Holographic, orbit the camera or move the lamp: the flake colours change; three or more hue bins among glinting flakes under one light.
+- Evidence: data, picker chip and sheen entry built 20 Dec (`glitter/model.ts` `holo`, `isHoloInk`, `controls.test.tsx`). The shader part is NOT built: `glitter/render/shaders.ts` is unchanged and the ink draws as pale silver. Could not be compiled or looked at in this pass, so no GLSL was risked.
 ## Colour adjustments (CLR)
 
 Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 31 requirements (31 designed).

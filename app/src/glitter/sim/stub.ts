@@ -126,7 +126,7 @@ export function depositIdOf(bytes: Uint8Array): string {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** Flakes per mm2 of a single layer, by flake size (docs/GLITTER.md 1.5). */
-const MONOLAYER: Record<PourAction['size'], number> = { fine: 25, medium: 4, chunky: 1 };
+const MONOLAYER: Record<PourAction['size'], number> = { ultrafine: 100, fine: 25, medium: 4, chunky: 1 };
 
 const segDist = (p: Pt, a: Pt, b: Pt): number => {
   const dx = b[0] - a[0];
@@ -193,7 +193,8 @@ export function runPour(job: PourJob, _opts?: RunOptions): Promise<SimOutcome> {
   // a monolayer of the glue the stream reached sticks (the doc's prototype: 99.6 % of the glue ends up covered)
   const held = Math.min(flakes, Math.round(reach.reached * MONOLAYER[a.size] * 0.996));
   const c: Counts = { held: before.held + held, loose: before.loose + (flakes - held), seam: before.seam, off: before.off };
-  const inks = job.inks.includes(a.ink) ? job.inks.slice() : [...job.inks, a.ink].slice(0, 8);
+  const inks = job.inks.slice();
+  for (const k of a.mix ? [a.ink, a.mix.ink] : [a.ink]) if (!inks.includes(k) && inks.length < 8) inks.push(k);
   return Promise.resolve({ bytes: encode(c), inks, stats: { held: c.held, stray: c.loose, seam: c.seam, offCard: c.off } });
 }
 

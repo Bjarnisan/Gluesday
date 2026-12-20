@@ -281,14 +281,16 @@ export type GlitterAction =
       k: 'pour';
       seed: number;
       ink: string;
-      size: 'fine' | 'medium' | 'chunky';
+      size: 'ultrafine' | 'fine' | 'medium' | 'chunky';
       amount: number;
       streamMm: number;
       /** Card mm; null = over all the glue. */
       path: [number, number][] | null;
       skill: number;
+      /** A second colour in the same pour: `share` (0.05 to 0.5) of the flakes are `ink` instead. Absent = one colour. */
+      mix?: { ink: string; share: number };
     }
-  | { k: 'blow'; seed: number; strength: 'gentle' | 'normal' | 'hard'; dirDeg: 0 | 45 | 90 | 135 | 180 | 225 | 270 | 315; skill: number };
+  | { k: 'blow'; seed: number; strength: 'gentle' | 'normal' | 'hard'; /** Degrees clockwise from the top of the card, a whole number 0..359 (the pad gives multiples of 45). */ dirDeg: number; skill: number };
 
 /**
  * Poured and blown glitter (the glitter tool). Its flakes live in one binary deposit asset (kind 'glitter'), in absolute

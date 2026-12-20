@@ -71,7 +71,7 @@ export function GlitterProps(props: { layer: GlitterLayer }) {
         <ChoiceChips<GlitterSize>
           ariaLabel={T.size}
           value={size}
-          columns={3}
+          columns={2}
           options={GLITTER_SIZES.map((s) => ({ value: s, label: T.sizes[s].label, hint: T.sizes[s].hint }))}
           onChange={(v) => set({ glitterSize: v })}
         />

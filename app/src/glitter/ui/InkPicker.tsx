@@ -1,5 +1,5 @@
 /**
- * The nine glitter colours as one radio group of 44 px chips (the flyout and the Properties section share it). Tab reaches
+ * The glitter colours (nine plain ones and Holographic) as one radio group of 44 px chips (the flyout and the Properties section share it). Tab reaches
  * the picked chip, the arrow keys, Home and End move and pick; the picked colour's name is written under the chips.
  */
 import { GLITTER_INKS } from '../model';
@@ -33,7 +33,7 @@ export function InkPicker(props: { value: string; onChange: (id: string) => void
             title={ink.name}
             tabIndex={i === picked ? 0 : -1}
             className={`gl-ink ${i === picked ? 'is-active' : ''}`}
-            style={{ background: ink.hex }}
+            style={{ background: ink.swatch ?? ink.hex }}
             onClick={() => props.onChange(ink.id)}
           />
         ))}

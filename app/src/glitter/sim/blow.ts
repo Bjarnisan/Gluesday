@@ -18,7 +18,7 @@
  * Pure and DOM-free.
  */
 import { CATCH_DIR_MASK, CATCH_DIR_SHIFT, COUNT_MASK, COUNT_SHIFT, MAX_LOOSE, SLOT_CAUGHT, SLOT_HELD, type Deposit, type Lattice } from '../deposit/format';
-import { BLOW_DIRS, normBlowDir, type BlowDir } from '../model';
+import { BLOW_DIRS, normBlowAngle, normBlowDir, type BlowDir } from '../model';
 import { CATCH_MULT, CLING_MULT, type GlitterSkillEffects } from '../skill';
 import { addLoose, newStats, type SimJob, type SimStats } from './common';
 import type { SimField } from './field';
@@ -77,7 +77,7 @@ const JET_SPREAD = 0.15;
  * The eight blow directions (owner answer glitter-blow-direction, 19 Dec 2026): degrees clockwise from the top of the
  * card, N NE E SE S SW W NW. 0 (towards the top) is the original blow and gives exactly the bytes it always gave.
  */
-export { BLOW_DIRS, normBlowDir, type BlowDir };
+export { BLOW_DIRS, normBlowAngle, normBlowDir, type BlowDir };
 const R2 = Math.SQRT1_2;
 /** Unit wind vector (x right, y down the card) of each direction. */
 const WINDS: Record<BlowDir, readonly [number, number]> = {
@@ -92,7 +92,27 @@ const WINDS: Record<BlowDir, readonly [number, number]> = {
 };
 /** The unit vector the breaths blow along (card mm, y down). */
 export function windOf(dirDeg: number): readonly [number, number] {
-  return WINDS[normBlowDir(dirDeg)];
+  const a = normBlowAngle(dirDeg);
+  // the eight pad directions keep their exact table (so their blows give the bytes they always gave); any other angle is its own unit vector
+  if (a % 45 === 0) return WINDS[a as BlowDir];
+  // no Math.sin / Math.cos in the sim (they may differ between engines; the gate scans this file): a series in + - * / only
+  const q = Math.floor(a / 90);
+  const t = ((a - 90 * q) * 3.141592653589793) / 180; // 0 .. pi/2
+  const t2 = t * t;
+  let s = t;
+  let c = 1;
+  let ts = t;
+  let tc = 1;
+  for (let n = 1; n <= 9; n++) {
+    tc = (-tc * t2) / ((2 * n - 1) * (2 * n));
+    ts = (-ts * t2) / ((2 * n) * (2 * n + 1));
+    c += tc;
+    s += ts;
+  }
+  // sin(90 q + t) and cos(90 q + t)
+  const sinA = q === 0 ? s : q === 1 ? c : q === 2 ? -s : -c;
+  const cosA = q === 0 ? c : q === 1 ? -s : q === 2 ? -c : s;
+  return [sinA, -cosA];
 }
 /** True for the three directions with a component towards the bottom of the card (S, SE, SW: "towards you"). */
 export function blowsDown(dirDeg: number): boolean {
@@ -260,7 +280,8 @@ export class BlowJob implements SimJob {
     for (const [x, y] of [[0, 0], [field.wMm, 0], [0, field.hMm], [field.wMm, field.hMm]]) tMax = Math.max(tMax, x * wx + y * wy);
     this.tMaxCard = tMax;
     this.jStep = wy > 0 ? -1 : 1;
-    this.colDesc = wy === 0 && wx > 0;
+    // (a wind that is nearly along the rows, 60 to 120 degrees, visits columns downwind first too; 90 is exactly as before)
+    this.colDesc = wy === 0 ? wx > 0 : normBlowAngle(params.dirDeg ?? 0) % 45 !== 0 && wx > 0 && Math.abs(wy) < 0.5;
     const s = STRENGTH_MM[params.strength] ?? STRENGTH_MM.normal;
     this.hop = s.hop;
     this.reach = s.reach;

@@ -32,10 +32,17 @@ export const GLITTER_TEXT = {
   colourHint: 'The colour of the glitter you pour next',
   size: 'Flake size',
   sizes: {
+    ultrafine: { label: 'Ultrafine', hint: 'The tiniest flakes, like a fine sparkly powder' },
     fine: { label: 'Fine', hint: 'Tiny flakes, like sparkly dust' },
     medium: { label: 'Medium', hint: 'Small flakes you can just make out' },
     chunky: { label: 'Chunky', hint: 'Big flakes you can see one by one' },
   },
+  /** A second colour in the same pour. Off at 0. */
+  mixShare: 'Mix in a second colour',
+  mixShareHint: 'How much of the pour is the second colour. Zero pours one colour only.',
+  mixColour: 'Second colour',
+  mixOff: 'Off',
+  mixPercent: (share: number): string => `${Math.round(share * 100)}%`,
   amount: 'Amount',
   amountHint: 'How much glitter comes out. More glitter covers the glue better and leaves more to blow off.',
   stream: 'Stream width',
@@ -51,6 +58,9 @@ export const GLITTER_TEXT = {
   /** The direction pad of the Blow step (owner answer glitter-blow-direction: eight directions). */
   dir: 'Blow direction',
   dirHint: 'Which way the glitter is blown. Use the arrow keys to move round the pad.',
+  /** The free angle: any whole degree, clockwise from the top of the card. */
+  angle: 'Blow angle',
+  angleHint: 'Any angle round the card. Zero blows towards the top, 90 towards the right, 180 towards the bottom.',
   /** Index = BLOW_DIRS (degrees / 45): the button's arrow, its plain name, and where the glitter goes. */
   dirs: [
     { arrow: '↑', label: 'Up', where: 'towards the top of the card' },
@@ -123,7 +133,12 @@ export function approxCount(n: number): string {
   return `about ${r.toLocaleString('en-US')} grains`;
 }
 
-const dirText = (dirDeg: number) => GLITTER_TEXT.dirs[(((Math.round(dirDeg / 45) % 8) + 8) % 8)];
+const wholeDeg = (dirDeg: number): number => (Number.isFinite(dirDeg) ? ((Math.round(dirDeg) % 360) + 360) % 360 : 0);
+/** The words of a direction: the pad's own for the eight, "at 30 degrees" style for a free angle. */
+const dirText = (dirDeg: number): { where: string } => {
+  const a = wholeDeg(dirDeg);
+  return a % 45 === 0 ? GLITTER_TEXT.dirs[a / 45] : { where: `towards ${a} degrees, clockwise from the top of the card` };
+};
 /** "Blow the loose glitter off towards the top of the card." for the top direction, the same sentence for the others. */
 export const blowStepHintFor = (dirDeg: number): string => `Blow the loose glitter off ${dirText(dirDeg).where}.`;
 /** The status line after a blow. The top direction keeps its original line. */

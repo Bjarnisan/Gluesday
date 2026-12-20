@@ -58,7 +58,7 @@ describe('createGlitterLayer', () => {
 
   it('the ink list leads with gold and has no brand names', () => {
     expect(DEFAULT_GLITTER_INK).toBe('gold');
-    expect(GLITTER_INKS.map((i) => i.id)).toEqual(['gold', 'silver', 'red', 'green', 'blue', 'copper', 'pink', 'purple', 'snow']);
+    expect(GLITTER_INKS.map((i) => i.id)).toEqual(['gold', 'silver', 'red', 'green', 'blue', 'copper', 'pink', 'purple', 'snow', 'holo']);
     for (const i of GLITTER_INKS) expect(i.hex).toMatch(/^#[0-9a-f]{6}$/);
   });
 
@@ -243,7 +243,8 @@ describe('the project file', () => {
       return ((normalizeProject(json).layers[0] as GlitterLayer).actions[0] as { dirDeg: number }).dirDeg;
     };
     expect([0, 45, 90, 135, 180, 225, 270, 315].map(dirOf)).toEqual([0, 45, 90, 135, 180, 225, 270, 315]);
-    expect(dirOf(100)).toBe(90);
+    expect(dirOf(100)).toBe(100); // a free angle is kept (20 Dec: it used to snap to the nearest of eight)
+    expect(dirOf(100.4)).toBe(100);
     expect(dirOf(-45)).toBe(315);
     expect(dirOf(720)).toBe(0);
     expect(dirOf('up')).toBe(0);

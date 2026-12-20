@@ -91,6 +91,7 @@ export async function runPour(job: PourJobIn, opts: RunOptions = {}): Promise<Si
     streamMm: a.streamMm,
     path: a.path,
     effects: glitterSkillEffects(a.skill),
+    mix: a.mix,
   });
   await runSliced(sim, sched, { sliceMs: opts.sliceMs ?? SLICE_MS });
   sim.deposit.offCard += sim.stats.offCard;

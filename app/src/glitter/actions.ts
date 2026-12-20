@@ -20,7 +20,7 @@ import type { Mat3 } from '../render/glkit';
 import { effectiveDefault } from '../state/pieceDefaults';
 import { useStore } from '../state/store';
 import { useToolPrefs } from '../ui/panels/toolPrefs';
-import { createGlitterLayer, depositMeta, GLITTER_MIME, normBlowDir, POUR_AMOUNT_MAX, POUR_AMOUNT_MIN, POUR_STREAM_MM_MAX, POUR_STREAM_MM_MIN } from './model';
+import { createGlitterLayer, depositMeta, GLITTER_MIME, normalizeMix, normBlowAngle, POUR_AMOUNT_MAX, POUR_AMOUNT_MIN, POUR_STREAM_MM_MAX, POUR_STREAM_MM_MIN } from './model';
 import { blowDirForSkill } from './skill';
 import { bakeBytes, followKey, glueTouched, isIdentity, mergeAnchors } from './follow';
 import { actionSeed, simplifyPourPath, type Pt } from './pourPath';
@@ -162,6 +162,9 @@ export async function pourGlitter(req: PourRequest): Promise<GlitterResult> {
       path,
       skill: effectiveDefault(start, 'skill'),
     };
+    // a second colour in the same pour (only when the Mix slider is above zero and it is another colour than the first)
+    const mix = normalizeMix({ ink: p.glitterMixInk, share: p.glitterMixShare }, p.glitterInk);
+    if (mix) action.mix = mix;
     // a new layer gets its seed now so the recipe is the same whenever it is replayed
     const fresh = target ? null : createGlitterLayer(start);
     action.seed = actionSeed(target ? layerSeed : fresh!.seed, seq);
@@ -236,7 +239,7 @@ export async function blowGlitter(): Promise<GlitterResult> {
     const strength = prefs().glitterStrength;
     const skill = effectiveDefault(start, 'skill');
     // the direction of the pad; at Daycare a downward pick is blown sideways (the action stores what was really blown)
-    const { dir, changed: dirChanged } = blowDirForSkill(normBlowDir(prefs().glitterDir), skill);
+    const { dir, changed: dirChanged } = blowDirForSkill(normBlowAngle(prefs().glitterDir), skill);
     const e = env();
     await e.whenIdle();
     const scene = sceneOf(st().project);

@@ -29,7 +29,13 @@ export const POUR_AMOUNT_MAX = 6;
 export const POUR_STREAM_MM_MIN = 4;
 export const POUR_STREAM_MM_MAX = 30;
 
-export const GLITTER_SIZES = ['fine', 'medium', 'chunky'] as const;
+/** Smallest to largest: ultrafine 0.1 mm (dust), fine 0.2 mm (the default), medium 0.5 mm, chunky 1 mm. */
+export const GLITTER_SIZES = ['ultrafine', 'fine', 'medium', 'chunky'] as const;
+/** A second colour in one pour: the share of the flakes it takes (the first colour keeps the rest). */
+export const MIX_SHARE_MIN = 0.05;
+export const MIX_SHARE_MAX = 0.5;
+/** Default of the mix slider in the flyout: 0 = no mix at all (the pour is one colour, as always). */
+export const MIX_SHARE_OFF = 0;
 export const GLITTER_STRENGTHS = ['gentle', 'normal', 'hard'] as const;
 /**
  * The eight blow directions (owner answer glitter-blow-direction): degrees clockwise from the top of the card, N NE E SE
@@ -41,6 +47,14 @@ export type BlowDir = (typeof BLOW_DIRS)[number];
 export function normBlowDir(v: unknown): BlowDir {
   if (typeof v !== 'number' || !Number.isFinite(v)) return 0;
   return ((((Math.round(v / 45) * 45) % 360) + 360) % 360) as BlowDir;
+}
+/**
+ * A free blow angle (owner request: not only the eight compass points): degrees clockwise from the top, rounded to a whole
+ * degree and wrapped into 0..359. Anything that is not a number is 0. The eight pad directions come out unchanged.
+ */
+export function normBlowAngle(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 0;
+  return ((Math.round(v) % 360) + 360) % 360;
 }
 export type GlitterSize = (typeof GLITTER_SIZES)[number];
 export type GlitterStrength = (typeof GLITTER_STRENGTHS)[number];
@@ -54,6 +68,10 @@ export interface GlitterInk {
   name: string;
   /** Sheen colour (a stand-in for the thumbnail swatch; the render's own table refines it). */
   hex: string;
+  /** Holographic: the colour is meant to shift with the view angle (the picker swatch is a rainbow; see `swatch`). */
+  holo?: true;
+  /** CSS background of the picker chip when a flat `hex` does not say it (the holographic rainbow). */
+  swatch?: string;
 }
 export const GLITTER_INKS: readonly GlitterInk[] = [
   { id: 'gold', name: 'Gold', hex: '#f0b030' },
@@ -65,7 +83,28 @@ export const GLITTER_INKS: readonly GlitterInk[] = [
   { id: 'pink', name: 'Pink', hex: '#e87aa8' },
   { id: 'purple', name: 'Purple', hex: '#7a3fb0' },
   { id: 'snow', name: 'Snow white', hex: '#f4f4f6' },
+  {
+    id: 'holo',
+    name: 'Holographic',
+    hex: '#9fc6e0',
+    holo: true,
+    swatch: 'linear-gradient(135deg, #ff7ac8 0%, #ffd36a 22%, #7aff9c 45%, #6ad0ff 68%, #b07aff 100%)',
+  },
 ];
+/** True for an ink (or lattice key such as 'holo:chunky') whose colour is meant to shift with the view angle. */
+export const isHoloInk = (idOrKey: string): boolean => GLITTER_INKS.some((i) => i.holo && (idOrKey === i.id || idOrKey.startsWith(`${i.id}:`)));
+/** A usable ink id: a known one, else null. */
+export const knownInk = (id: unknown): string | null => (typeof id === 'string' && GLITTER_INKS.some((i) => i.id === id) ? id : null);
+/**
+ * The second colour of a pour, made safe: a known ink that is not the first, with its share clamped to 5..50 percent. Anything
+ * else (no ink, the same ink, a share under 5 percent that is not worth a second lattice) is no mix (undefined).
+ */
+export function normalizeMix(raw: unknown, firstInk: string): { ink: string; share: number } | undefined {
+  if (!isObj(raw)) return undefined;
+  const ink = knownInk(raw.ink);
+  if (!ink || ink === firstInk || !fin(raw.share) || raw.share < MIX_SHARE_MIN * 0.999) return undefined;
+  return { ink, share: clamp(raw.share, MIX_SHARE_MIN, MIX_SHARE_MAX) };
+}
 export const DEFAULT_GLITTER_INK = GLITTER_INKS[0].id;
 
 /** Asset id of a deposit: 'gd' + 16 hex digits (two FNV-1a passes over the bytes, glitter/deposit/asset.ts). */
@@ -125,19 +164,22 @@ function normalizeAction(raw: unknown): GlitterAction | null {
       if (!pts.length) return null;
       path = pts.length > MAX_POUR_PATH_POINTS ? pts.slice(0, MAX_POUR_PATH_POINTS) : pts;
     }
+    const ink = typeof raw.ink === 'string' && raw.ink && raw.ink.length <= 24 ? raw.ink : DEFAULT_GLITTER_INK;
+    const mix = normalizeMix(raw.mix, ink);
     return {
       k: 'pour',
       seed: u32(raw.seed),
-      ink: typeof raw.ink === 'string' && raw.ink && raw.ink.length <= 24 ? raw.ink : DEFAULT_GLITTER_INK,
+      ink,
       size: oneOf(raw.size, GLITTER_SIZES, 'fine'),
       amount: fin(raw.amount) ? clamp(raw.amount, POUR_AMOUNT_MIN, POUR_AMOUNT_MAX) : 2,
       streamMm: fin(raw.streamMm) ? clamp(raw.streamMm, POUR_STREAM_MM_MIN, POUR_STREAM_MM_MAX) : 10,
       path,
       skill,
+      ...(mix ? { mix } : {}),
     };
   }
   if (raw.k === 'blow') {
-    return { k: 'blow', seed: u32(raw.seed), strength: oneOf(raw.strength, GLITTER_STRENGTHS, 'normal'), dirDeg: normBlowDir(raw.dirDeg), skill };
+    return { k: 'blow', seed: u32(raw.seed), strength: oneOf(raw.strength, GLITTER_STRENGTHS, 'normal'), dirDeg: normBlowAngle(raw.dirDeg), skill };
   }
   return null;
 }

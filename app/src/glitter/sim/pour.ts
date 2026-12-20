@@ -20,7 +20,7 @@ import type { GlitterSkillEffects } from '../skill';
 import { buildPatchMap, featherGlueEdges, patchAt, patchSeedOf, type PatchMap } from './patch';
 
 /** Flakes per mm2 of one full layer, by size (pitch 0.2 / 0.5 / 1.0 mm). */
-export const MONOLAYER_PER_MM2: Record<FlakeSize, number> = { fine: 25, medium: 4, chunky: 1 };
+export const MONOLAYER_PER_MM2: Record<FlakeSize, number> = { ultrafine: 100, fine: 25, medium: 4, chunky: 1 };
 /** One action never pours more than this many flakes. */
 export const MAX_POUR_FLAKES = 4_000_000;
 const PATH_FLAKES_PER_UNIT = 4096;
@@ -41,6 +41,8 @@ export interface PourParams {
   /** Path in card mm; null = over all the glue. */
   path: [number, number][] | null;
   effects: GlitterSkillEffects;
+  /** A second colour in the same pour: `share` of the flakes (a per-flake draw) go in its lattice. Absent = one colour, byte for byte as before. */
+  mix?: { ink: string; share: number };
 }
 
 // squared grab as a probability, per glue byte
@@ -55,6 +57,9 @@ export class PourJob implements SimJob {
   private readonly p: PourParams;
   private readonly f: SimField;
   private readonly lat: Lattice;
+  /** The lattice of the second colour of a mix (same pitch as `lat`, so a slot index means the same place in both), and its share of the flakes. */
+  private lat2: Lattice | null = null;
+  private share2 = 0;
   private readonly invP: number;
   private readonly mode: 'path' | 'disc' | 'cover';
   private next = 0;
@@ -84,6 +89,12 @@ export class PourJob implements SimJob {
     let lat = deposit.lattices.find((l) => l.key === key);
     if (!lat) lat = addLattice(deposit, key, params.ink, SIZE_PITCH_MM[params.size]);
     this.lat = lat;
+    const mix = params.mix;
+    if (mix && mix.ink !== params.ink && mix.share > 0) {
+      const key2 = latticeKey(mix.ink, params.size);
+      this.lat2 = deposit.lattices.find((l) => l.key === key2) ?? addLattice(deposit, key2, mix.ink, SIZE_PITCH_MM[params.size]);
+      this.share2 = Math.min(1, mix.share);
+    }
     this.invP = 1 / lat.pitchMm;
     this.radius = params.streamMm / 2;
     const mono = MONOLAYER_PER_MM2[params.size];
@@ -256,12 +267,16 @@ export class PourJob implements SimJob {
 
   /** One flake lands at (x, y) mm. */
   private land(h: number, x: number, y: number): void {
-    const lat = this.lat;
     const f = this.f;
     if (!(x >= 0 && y >= 0 && x < f.wMm && y < f.hMm)) {
       this.stats.offCard++;
       return;
     }
+    // a mix: this flake is the second colour with the share's chance (one draw of the flake, so slicing never changes it)
+    const second = this.lat2 !== null && draw(h, 20) < this.share2;
+    const lat = second ? (this.lat2 as Lattice) : this.lat;
+    // the other colour's flake at the same slot also holds the glue's room there
+    const other = this.lat2 === null ? null : second ? this.lat : this.lat2;
     const inv = this.invP;
     const i = Math.min(lat.w - 1, Math.floor(x * inv));
     const j = Math.min(lat.h - 1, Math.floor(y * inv));
@@ -271,7 +286,7 @@ export class PourJob implements SimJob {
     const g = f.grab[ci];
     const patch = this.patch;
     if (g) {
-      if (!(d[j * lat.w + i] & SLOT_HELD) && draw(h, 6) < GRAB2[g] && (!patch || this.takes(patch, i, j, lat))) {
+      if (!(d[j * lat.w + i] & SLOT_HELD) && !(other && other.data[j * lat.w + i] & SLOT_HELD) && draw(h, 6) < GRAB2[g] && (!patch || this.takes(patch, i, j, lat))) {
         d[j * lat.w + i] |= SLOT_HELD;
         this.stats.stuck++;
         return;
@@ -284,7 +299,7 @@ export class PourJob implements SimJob {
         const j2 = j + dj;
         if (i2 < 0 || j2 < 0 || i2 >= lat.w || j2 >= lat.h) continue;
         const k2 = j2 * lat.w + i2;
-        if (d[k2] & SLOT_HELD) continue;
+        if (d[k2] & SLOT_HELD || (other && other.data[k2] & SLOT_HELD)) continue;
         const cx = Math.floor(((i2 + 0.5) * lat.pitchMm) / f.cell);
         const cy = Math.floor(((j2 + 0.5) * lat.pitchMm) / f.cell);
         const g2 = f.grab[Math.min(f.fh - 1, cy) * f.fw + Math.min(f.fw - 1, cx)];

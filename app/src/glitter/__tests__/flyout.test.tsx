@@ -232,10 +232,10 @@ describe('level budgets', () => {
     expect(rep.findings.map((f) => f.message)).toEqual([]);
   });
 
-  it('the busiest step (Pour) has exactly four in Simple and six in All', () => {
+  it('the busiest step (Pour) has exactly four in Simple and seven in All (20 Dec: the Mix slider joined Flake size and Stream width)', () => {
     const r = render('pour');
     const rep = analyzeSurface({ id: 'flyout:glitter', unit: 'settings' }, { simple: r('simple'), all: r('all') });
-    expect([rep.simpleCount, rep.allCount]).toEqual([4, 6]);
+    expect([rep.simpleCount, rep.allCount]).toEqual([4, 7]);
   });
 
   it('every control of the flyout sits in a Setting (declared level)', () => {
@@ -261,7 +261,7 @@ describe('the ink picker', () => {
   it('is a radio group with a name on every chip and exactly one in the tab order', () => {
     const h = renderToStaticMarkup(<InkPicker value="red" onChange={() => {}} />);
     const radios = parseMarkup(h).filter((e) => e.attrs.role === 'radio');
-    expect(radios).toHaveLength(9);
+    expect(radios).toHaveLength(GLITTER_INKS.length); // nine plain colours and Holographic
     expect(radios.map((r) => r.attrs.tabindex)).toEqual(radios.map((r) => (r.attrs['aria-label'] === 'Red' ? '0' : '-1')));
     expect(text(h)).toContain('Red');
   });

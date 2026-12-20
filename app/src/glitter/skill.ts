@@ -97,11 +97,14 @@ export function glitterSkillEffects(skill: number): GlitterSkillEffects {
  * other direction, is as chosen. The result is what the action stores, so the recipe replays exactly. This is a
  * behaviour of the level, not a lock: the pad still offers all eight and says what Daycare does with them.
  */
-export function blowDirForSkill(dirDeg: BlowDir, skill: number): { dir: BlowDir; changed: boolean } {
+export function blowDirForSkill(dirDeg: number, skill: number): { dir: number; changed: boolean } {
   if (nearestStop(skill).id !== 'daycare') return { dir: dirDeg, changed: false };
   const to: Partial<Record<BlowDir, BlowDir>> = { 135: 90, 180: 90, 225: 270 };
-  const dir = to[dirDeg];
-  return dir === undefined ? { dir: dirDeg, changed: false } : { dir, changed: true };
+  const dir = to[dirDeg as BlowDir];
+  if (dir !== undefined) return { dir, changed: true };
+  // a free angle with a downward part (91 to 269 degrees) goes sideways on the same side, like its nearest pad direction
+  if (dirDeg > 90 && dirDeg < 270 && dirDeg % 45 !== 0) return { dir: dirDeg < 180 ? 90 : 270, changed: true };
+  return { dir: dirDeg, changed: false };
 }
 
 /** Paper under a flake changes how much it clings (design G-Q6). Index = `ClingClass`. */

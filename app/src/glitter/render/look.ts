@@ -24,6 +24,9 @@ export const GLITTER_SHEEN: Readonly<Record<string, Sheen>> = {
   pink: { glint: '#f48cbc', body: '#ac4676' },
   purple: { glint: '#a05cd8', body: '#512180' },
   snow: { glint: '#fbfbfd', body: '#b8bac4' },
+  // holographic: drawn as a cool pale silver for now. The shift of colour with the view angle is NOT built in the shader yet
+  // (GLU-148); the ink exists, pours, blows, saves and mixes like any other.
+  holo: { glint: '#d6ecff', body: '#7d8aa6' },
 };
 const FALLBACK = GLITTER_SHEEN.gold;
 
@@ -81,7 +84,7 @@ export function presenceTexels(data: Uint8Array, n: number): Uint8Array {
   return out;
 }
 
-/** 0 (fine, 0.2 mm) .. 1 (chunky, 1 mm): how large the flakes of a lattice are. Tilt spread and the cupped normal follow it. */
+/** 0 (fine, 0.2 mm, and ultrafine below it) .. 1 (chunky, 1 mm): how large the flakes of a lattice are. Tilt spread and the cupped normal follow it. */
 export function sizeClass(pitchMm: number): number {
   return Math.max(0, Math.min(1, (pitchMm - 0.2) / 0.8));
 }

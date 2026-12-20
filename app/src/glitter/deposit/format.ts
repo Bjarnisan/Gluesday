@@ -48,7 +48,7 @@ export const MAX_TOTAL_SLOTS = 12_000_000;
 export const MAX_ID_LENGTH = 24;
 
 /** Flake sizes of the slice: pitch in mm. */
-export const SIZE_PITCH_MM = { fine: 0.2, medium: 0.5, chunky: 1.0 } as const;
+export const SIZE_PITCH_MM = { ultrafine: 0.1, fine: 0.2, medium: 0.5, chunky: 1.0 } as const;
 export type FlakeSize = keyof typeof SIZE_PITCH_MM;
 
 export class DepositError extends Error {
@@ -106,6 +106,10 @@ export function addLattice(d: Deposit, key: string, ink: string, pitchMm: number
   if (d.lattices.length >= MAX_LATTICES) throw new DepositError('too many kinds of glitter in one layer');
   const pc = centi(pitchMm);
   const { w, h } = latticeDims(centi(d.wMm), centi(d.hMm), pc);
+  // never build a deposit the reader would refuse (ultrafine on a big card is the way to reach this)
+  let used = w * h;
+  for (const o of d.lattices) used += o.w * o.h;
+  if (used > MAX_TOTAL_SLOTS) throw new DepositError('the glitter data is too big');
   const lat: Lattice = { key, ink, pitchMm: pc / 100, w, h, data: new Uint8Array(w * h) };
   d.lattices.push(lat);
   return lat;
