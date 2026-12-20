@@ -4533,21 +4533,23 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: Picking the film capture mode shows visible film grain and film colour.
 - Evidence: `app/src/render/capture/caps.ts:16-20` (film colour, tungsten, bw, highspeed, disposable, instant); `app/src/render/__tests__/captureChain.test.ts:227` 'Lots of grain: k = ... = 138 at 1920'; commit bbc5286.
 
-**RND-095 · VHS capture** — *Planned* (owner: build order) · user
+**RND-095 · VHS capture** — *Partly met* (owner: build order) · user
 
 - A capture mode simulates VHS video.
 - Source: U006, 17 Dec.
 - Check: Picking VHS shows tape artefacts (chroma bleed, noise, tracking).
 - Evidence: build order W1 capture-B (VHS); capture pipeline design (design notes, not in repo); `app/src/ui/panels/scene/captureUi.ts:48` (label already in data). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Soft looks must use the crisper end of their range (U039).
+- Built 20 Dec (viewport only): VHS composite look in the card present pass, a separate lazily compiled program (`app/src/render/shaders/screenLook.ts` PRESENT_LOOK_FS / PRESENT_LOOK_VIEW_FS; uniforms `app/src/render/capture/screenLook.ts`; wired in `Renderer.present`): horizontal chroma smear (4 taps), per-scan-line luma wobble and jitter, tape noise, a soft tracking bar, slight desaturation; 5 taps. Tests `app/src/render/__tests__/screenLook.test.ts`. Seen: headless screenshot of the demo card in VHS mode shows the snow/tracking bar, softened colour and line wobble. Missing: the look is not in the export path (`renderToPixels`) nor the capture chain (vhs is not in SHIPPED_FEATURES), no date stamp / OSD (RND-115/116), tracking bar position fixed, no animation, no budget numbers (NFR-123).
 
-**RND-096 · CRT capture** — *Planned* (owner: build order) · user
+**RND-096 · CRT capture** — *Partly met* (owner: build order) · user
 
 - A capture mode simulates a CRT screen.
 - Source: U006, 17 Dec (also: work log 3 §1; work log 4 §7). The user wrote 'vet': read as CRT (keys one off).
 - Check: Picking CRT shows scanlines or phosphor mask and screen curvature or glow.
 - Evidence: build order W1 capture-B (CRT); capture pipeline design (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 - Note: Phase B pending.
+- Built 20 Dec (viewport only): CRT composite look in the card present pass (same program pair as VHS, u_look = 2): barrel curvature (corners fixed, middle magnified), glow from 4 taps, scan lines (beam fades with brightness, faded out below 1.5 device px per line), RGB aperture-mask triads (faded when sub-pixel), vignette, a faint glass sheen from the reflections value; 5 taps. Tests `app/src/render/__tests__/screenLook.test.ts`. Seen: headless screenshot shows scan lines, curved-corner vignette and dimmed edges. Missing: export path and capture chain, signal 'composite'/'vhs' softening, refreshBand, real room reflections, bezel/rounded glass corners, budget numbers (NFR-123).
 
 **RND-097 · Digital camera capture** — *Met* · user
 

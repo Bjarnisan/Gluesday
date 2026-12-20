@@ -32,13 +32,15 @@ import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from 
 import { isWorkingView } from '../engine/workingView';
 import type { WorkSurface } from './workSurface';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
+import { PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS } from './shaders/screenLook';
+import { screenLookFor, type ScreenLook } from './capture/screenLook';
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
 import { WEAR_BAKE_FS } from './shaders/imperfections';
 import { imperfections, scratchGlint, setImperfections, type ImperfUniforms } from './imperfections';
 import { adhesiveAgeTint, foamPadShow, glueCockleFactor, hotGlueShow, inkFeatherShow, pressBubbleShow } from '../glue/glueMap';
 import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
-import { captureSceneKey, finishSceneKey, legacyLook } from '../model/capture';
+import { captureSceneKey, finishSceneKey, legacyLook, resolveCapture } from '../model/capture';
 import { glitterEpoch } from '../glitter/deposit/cache';
 import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
 import type { CaptureSettings } from '../model/types';
@@ -88,6 +90,9 @@ export const RENDER_PROGRAMS: readonly [string, string, string][] = [
   ['render-env-filter', FULLSCREEN_VS, ENV_FILTER_FS],
 ];
 const PROG: Record<string, [string, string, string]> = Object.fromEntries(RENDER_PROGRAMS.map((p) => [p[0], p]));
+/** The VHS / CRT look composites: not in RENDER_PROGRAMS (never warmed, never in the first frame); compiled on first use. */
+const LOOK_PRESENT = 'render-present-look';
+const LOOK_PRESENT_VIEW = 'render-present-view-look';
 /** [A7] [A8] The capture's 'idle' programs (compiled after the first frame, or when a capture needs them). */
 const IDLE_PROG: Record<string, [string, string, string]> = Object.fromEntries(CAPTURE_IDLE_PROGRAMS_SRC.map((p) => [p[0], p]));
 /** Idle programs start compiling this long after the warm-up finished (the first frame is on screen by then). */
@@ -1054,6 +1059,10 @@ export class Renderer {
   /** [A3] Draw counters (harness `capture-edit`: proof that a capture-only edit does not re-render the scene). */
   readonly stats: RenderStats & { captureDraws: number } = { sceneRenders: 0, pieceDraws: 0, capturePasses: 0, captureDraws: 0, lastCaptureMs: 0 };
 
+  private setLook(p: Program, look: ScreenLook): void {
+    p.f('u_look', look.kind).f('u_lookA', ...look.a).f('u_lookB', ...look.b).f('u_lookLines', look.lines);
+  }
+
   present(result: RenderResult, view: ViewState, input: RenderInput): void {
     const gl = this.kit.gl;
     const W = Math.max(1, Math.round(view.viewportW * view.dpr));
@@ -1118,6 +1127,27 @@ export class Renderer {
     // (2) the CARD composite over it: premultiplied (rgb x coverage, coverage), so the card interior is the frame's own pixel
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    // VHS / CRT capture: the look composites (uniform-free for every other mode: the plain programs below run untouched).
+    // Mode comes from the resolved capture, not renderedCapture: vhs / crt are not shipped capture-chain features yet.
+    const look = screenLookFor(resolveCapture(project.finish));
+    if (look.kind > 0) {
+      const lp = vr && origin
+        ? this.kit.program(LOOK_PRESENT_VIEW, PRESENT_VS, PRESENT_LOOK_VIEW_FS)
+        : this.kit.program(LOOK_PRESENT, PRESENT_VS, PRESENT_LOOK_FS);
+      lp.use().tex('u_tex', result.texture)
+        .f('u_frameRect', fr[0], fr[1], fr[2], fr[3])
+        .f('u_pan', view.panX, view.panY).f('u_zoom', view.zoom).f('u_dpr', view.dpr).f('u_vp', W, H)
+        .f('u_pxPerMm', dpi / 25.4).f('u_tableFade', showTable ? 1 : 0);
+      if (vr && origin) {
+        lp.f('u_region', vr.tileX, vr.tileY, vr.w, vr.h)
+          .f('u_devOrigin', origin[0] + Renderer.debugFlags.viewSnapOffset, origin[1] + Renderer.debugFlags.viewSnapOffset)
+          .f('u_k', vr.scale / S);
+      } else lp.f('u_texRect', rect[0], rect[1], rect[2], rect[3]);
+      this.setLook(lp, look);
+      this.kit.drawQuad();
+      gl.disable(gl.BLEND);
+      return;
+    }
     if (vr && origin) {
       this.prog('render-present-view')
         .use()
