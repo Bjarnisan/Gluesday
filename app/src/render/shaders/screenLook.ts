@@ -6,6 +6,7 @@
  * them by swapping the one place the card colour is fetched for screenLook(), and are only compiled and used while the
  * project's capture mode is VHS or CRT (Renderer.present). u_look picks the look (1 VHS, 2 CRT); at most 8 texture taps.
  */
+import { HEADER } from './common';
 import { PRESENT_FS, PRESENT_VIEW_FS } from './finish';
 
 /** Taps and look, shared by both composites. `lookTap(f)`: the frame colour at frame uv f (0..1 over the picture). */
@@ -22,7 +23,7 @@ vec3 lookVhs(vec2 f) {
   float bleed = u_lookA.x, wear = u_lookA.y, trk = u_lookA.z, des = u_lookA.w;
   float n = floor(f.y * u_lookLines);
   float h = lkHash(vec2(n, 7.0));
-  float amt = min(1.0, trk * 8.0);
+  float amt = smoothstep(0.0, 0.6, trk);   // tracking 0.05 -> ~0.02 (a faint trace), 0.5 -> ~0.9
   float bar = smoothstep(0.03 + 0.1 * trk, 0.0, abs(f.y - 0.8)) * amt;
   float jit = (h - 0.5) * wear * 0.006 + bar * (lkHash(vec2(n, 3.0)) - 0.5) * 0.04;
   vec3 c0 = lookTap(vec2(f.x + jit, f.y));
@@ -31,7 +32,7 @@ vec3 lookVhs(vec2 f) {
   vec3 c = lkY(c0) + (cs - lkY(cs));
   c *= 1.0 + (h - 0.5) * wear * 0.12;
   float nz = lkHash(floor(vec2(f.x * u_lookLines * 1.3, n))) - 0.5;
-  c += nz * (wear * 0.1 + bar * 0.35) + bar * 0.12;
+  c += nz * (wear * 0.1 + bar * 0.25) + bar * 0.05;
   c = mix(vec3(lkY(c)), c, 1.0 - des);
   return clamp(c, 0.0, 1.0);
 }
@@ -107,6 +108,22 @@ export const PRESENT_LOOK_VIEW_FS: string = (() => {
   s = swap(s, '  o = vec4(card * a, a);', `  ${LOOK_CALL}`);
   return swap(s, 'void main() {', `${LOOK_TAP_VIEW}${LOOK_COMMON}void main() {`);
 })();
+
+/**
+ * The look as a post pass over a finished, whole export frame (Renderer.renderToPixels): u_tex is the frame at its output
+ * size (row 0 = the picture's top row), u_size its size in px. Same screenLook() as the viewport, so a VHS / CRT card exports
+ * with the look it shows. The frame's own alpha is kept.
+ */
+export const LOOK_EXPORT_FS: string = `${HEADER}
+out vec4 o;
+uniform sampler2D u_tex;
+uniform vec2 u_size;
+vec3 lookTap(vec2 f) { return texture(u_tex, f).rgb; }
+${LOOK_COMMON}
+void main() {
+  vec2 f = gl_FragCoord.xy / u_size;
+  o = vec4(screenLook(clamp(f, 0.0, 1.0), u_size), texture(u_tex, f).a);
+}`;
 
 /** The uniform names the look programs add to the plain composite's (Renderer.present sets them from screenLookFor). */
 export const SCREEN_LOOK_UNIFORMS = ['u_look', 'u_lookA', 'u_lookB', 'u_lookLines'] as const;

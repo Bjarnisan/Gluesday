@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import { DEFAULT_CAPTURE } from '../../model/capture';
 import type { CaptureMode, CaptureSettings } from '../../model/types';
 import { CAPTURE_MODES } from '../../model/types';
 import { NO_LOOK, screenLookFor } from '../capture/screenLook';
 import { PRESENT_FS, PRESENT_VIEW_FS } from '../shaders/finish';
-import { PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS, SCREEN_LOOK_UNIFORMS } from '../shaders/screenLook';
+import { LOOK_EXPORT_FS, PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS, SCREEN_LOOK_UNIFORMS } from '../shaders/screenLook';
 
 const mode = (m: CaptureMode, patch: Partial<CaptureSettings> = {}): CaptureSettings => ({ ...DEFAULT_CAPTURE, mode: m, ...patch });
 
@@ -68,5 +68,20 @@ describe('look composites are separate programs: the plain present shaders are u
   it('the plain composite fetch is replaced in the look shaders, not duplicated', () => {
     expect(PRESENT_LOOK_FS).not.toContain('vec3 card = textureGrad(u_tex, tuv, dx, dy).rgb;');
     expect(PRESENT_LOOK_VIEW_FS).not.toContain('texelFetch(');
+  });
+});
+
+describe('export look pass and the tracking bar', () => {
+  it('LOOK_EXPORT_FS shares the screenLook code of the viewport and keeps the frame alpha', () => {
+    for (const u of SCREEN_LOOK_UNIFORMS) expect(LOOK_EXPORT_FS, u).toContain(u);
+    expect(LOOK_EXPORT_FS).toContain('u_look > 1.5 ? lookCrt(f, px) : lookVhs(f)');
+    expect(LOOK_EXPORT_FS).toContain('texture(u_tex, f).a');
+    expect(LOOK_EXPORT_FS.startsWith('#version 300 es')).toBe(true);
+  });
+  it('the tracking bar scales with tracking: faint at the default, strong when asked', () => {
+    expect(PRESENT_LOOK_FS).toContain('smoothstep(0.0, 0.6, trk)');
+    const s = (t: number): number => { const x = Math.min(1, Math.max(0, t / 0.6)); return x * x * (3 - 2 * x); };
+    expect(s(DEFAULT_CAPTURE.vhs.tracking)).toBeLessThan(0.05);
+    expect(s(0.5)).toBeGreaterThan(0.8);
   });
 });

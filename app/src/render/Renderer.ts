@@ -32,7 +32,7 @@ import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from 
 import { isWorkingView } from '../engine/workingView';
 import type { WorkSurface } from './workSurface';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
-import { PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS } from './shaders/screenLook';
+import { LOOK_EXPORT_FS, PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS } from './shaders/screenLook';
 import { screenLookFor, type ScreenLook } from './capture/screenLook';
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
 import { WEAR_BAKE_FS } from './shaders/imperfections';
@@ -93,6 +93,7 @@ const PROG: Record<string, [string, string, string]> = Object.fromEntries(RENDER
 /** The VHS / CRT look composites: not in RENDER_PROGRAMS (never warmed, never in the first frame); compiled on first use. */
 const LOOK_PRESENT = 'render-present-look';
 const LOOK_PRESENT_VIEW = 'render-present-view-look';
+const LOOK_EXPORT = 'render-look-export';
 /** [A7] [A8] The capture's 'idle' programs (compiled after the first frame, or when a capture needs them). */
 const IDLE_PROG: Record<string, [string, string, string]> = Object.fromEntries(CAPTURE_IDLE_PROGRAMS_SRC.map((p) => [p[0], p]));
 /** Idle programs start compiling this long after the warm-up finished (the first frame is on screen by then). */
@@ -1237,7 +1238,37 @@ export class Renderer {
       for (const f of frames.values()) this.disposeFrame(f);
     }
     this.lastExport = { tiles, apronPx, alignPx, width: fullW, height: fullH };
+    // VHS / CRT: the screen look over the finished whole frame (every other mode returns the tiles untouched, as before)
+    const look = screenLookFor(resolveCapture(project.finish));
+    if (look.kind > 0) this.lookPixels(data, fullW, fullH, look, maxTex);
     return { width: fullW, height: fullH, data };
+  }
+
+  /**
+   * The VHS / CRT look over a finished export frame, in place: the pixels go up as one texture, the look program draws them
+   * into a target, and they are read back. The look reads neighbours across the whole frame (curvature, glow, smear), so it
+   * cannot run per tile; a frame larger than the GPU's texture limit keeps its plain pixels.
+   */
+  private lookPixels(data: Uint8Array, w: number, h: number, look: ScreenLook, maxTex: number): void {
+    if (w > maxTex || h > maxTex) return;
+    const gl = this.kit.gl;
+    const src = this.kit.texture({ width: w, height: h, data });
+    const out = this.kit.target(w, h, [{ internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE }]);
+    try {
+      out.bind();
+      gl.disable(gl.BLEND);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.disable(gl.DEPTH_TEST);
+      const p = this.kit.program(LOOK_EXPORT, PRESENT_VS, LOOK_EXPORT_FS);
+      p.use().tex('u_tex', src).f('u_size', w, h);
+      this.setLook(p, look);
+      this.kit.drawQuad();
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      out.dispose();
+      gl.deleteTexture(src);
+    }
   }
 
   /**
