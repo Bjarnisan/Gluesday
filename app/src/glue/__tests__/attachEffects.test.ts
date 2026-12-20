@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adhesiveAgeTint, foamPadShow, glueCockleFactor, hotGlueShow, inkFeatherShow, wetSkillMult } from '../glueMap';
+import { adhesiveAgeTint, foamPadShow, glueCockleFactor, hotGlueShow, inkFeatherShow, pressBubbleShow, wetSkillMult } from '../glueMap';
 import { getPaperType } from '../../model/papers';
 import type { PieceLook } from '../../model/types';
 
@@ -27,6 +27,14 @@ describe('how the way a piece is stuck down changes the piece', () => {
     expect(foamPadShow(look('foam-pads', 0.5), getPaperType('tissue'))).toBeGreaterThan(0.2);
     expect(foamPadShow(look('glue-stick', 0.5), getPaperType('tissue'))).toBe(0);
     for (const id of ['cardstock', 'tissue', 'vellum', 'magazine'] as const) expect(foamPadShow(look('foam-pads', 0.5), getPaperType(id))).toBeLessThanOrEqual(0.4);
+  });
+  it('press bubbles: only wet glue, none at God-like, more when clumsy, capped', () => {
+    for (const t of ['hot-glue', 'foam-pads', 'tape-corners', 'spray', 'rubber-cement']) expect(pressBubbleShow(look(t, 0))).toBe(0);
+    expect(pressBubbleShow(look('pva', 1))).toBe(0);
+    expect(pressBubbleShow(look('pva', 0))).toBeGreaterThan(pressBubbleShow(look('pva', 0.5)));
+    expect(pressBubbleShow(look('pva', 0.5))).toBeGreaterThan(pressBubbleShow(look('pva', 0.9)));
+    expect(pressBubbleShow(look('pva', 0))).toBeGreaterThan(pressBubbleShow(look('glue-stick', 0)));
+    expect(pressBubbleShow(look('pva', 0))).toBeLessThanOrEqual(0.6);
   });
   it('ink feathers only with wet glue on thin absorbent paper, small and capped', () => {
     const n = getPaperType('newspaper');

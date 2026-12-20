@@ -36,7 +36,7 @@ skill (clumsy = more, God-like = the physical minimum) and with the paper (thin 
 | Tool | Effect | Status |
 |---|---|---|
 | Scissors, knife, torn | edge quality by skill (built); torn edges curl a little as they dry | B / M |
-| Pressing the piece down | an unskilled press traps air bubbles and wrinkles; a skilled press is flat | P (tape bubbles built; glue bubbles M) |
+| Pressing the piece down | an unskilled press traps air bubbles and wrinkles; a skilled press is flat | P (tape bubbles built; wet-glue bubbles B 20 Dec: `pressBubbleShow`, shader `u_bubble`, sparse soft blisters that lift and lighten a hair, 0 for dry glues and at God-like, capped 0.6; seen: no) |
 | Time under a heavy book | flatter; wet-glue cockle relaxes | M |
 | Age | wet-glue tide-marks and foam yellow; tape and rubber cement yellow | P (tape yellows in the glue layer; rubber cement / foam / tape footprint tint under the paper built 20 Dec, seen: no) |
 
@@ -45,4 +45,4 @@ skill (clumsy = more, God-like = the physical minimum) and with the paper (thin 
 2. Hot-glue warp of foil / thin plastic.
 3. Wet glue: tide-mark when dry, ink feather on newsprint, big-sheet bow.
 4. Rubber cement / foam / tape yellowing with age.
-5. Pressing and bubbles under glued paper.
+5. Pressing and bubbles under glued paper (built 20 Dec, unseen).

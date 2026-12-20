@@ -106,7 +106,8 @@ uniform float u_hasGlue;
 uniform float u_padShow;      // foam pad under thin paper: how much the white pad lightens the spot above it (glueMap foamPadShow; 0 = off, exact)
 uniform float u_hotShow;      // hot glue under thin paper: how much the clear lump darkens the spot above it (glueMap hotGlueShow; 0 = off, exact)
 uniform float u_ageTint;      // aged rubber cement / foam / tape adhesive: yellow-brown tint of the glue footprint (glueMap adhesiveAgeTint; 0 = off, exact)
-uniform float u_feather;     // wet glue on newsprint: how far the printed ink bleeds and the paper darkens where wet (glueMap inkFeatherShow; 0 = off, exact)
+uniform float u_bubble;      // pressed on wet glue: sparse soft air blisters (glueMap pressBubbleShow; 0 = off, exact)
+uniform float u_feather;    // wet glue on newsprint: how far the printed ink bleeds and the paper darkens where wet (glueMap inkFeatherShow; 0 = off, exact)
 uniform float u_wet;     // glue cockle factor (wetness x paper cockle), glue/glueMap.ts glueCockleFactor
 uniform vec4 u_clip;          // card w, h (canvas px), on, card edge tool. Pieces: overhangs trimmed flush with the card.
                               // Card: its own cut edge (on = table shown).
@@ -433,6 +434,21 @@ void main() {
     // aged rubber cement / foam / tape adhesive yellows the glue footprint (reuses g0; u_ageTint = 0 skips it exactly)
     if (u_ageTint > 0.0) {
       col *= mix(vec3(1.0), vec3(0.95, 0.88, 0.70), clamp(g0, 0.0, 1.0) * u_ageTint);
+    }
+    // pressed down on wet glue by a hurried hand: a few sparse soft round air blisters that lift the sheet a hair and read a
+    // touch lighter (one jittered blister per 11 mm cell, only where the glue is; reuses w0, no new sample; u_bubble = 0 skips it exactly)
+    if (u_bubble > 0.0) {
+      vec2 bq = pmm / 11.0;
+      vec2 bc = floor(bq);
+      vec2 bh = hash22(bc + 417.0);
+      float bOn = step(0.6, hash12(bc + 91.0)) * clamp(w0 * 2.0, 0.0, 1.0);
+      float bR = mix(1.0, 2.2, bh.x);
+      vec2 bd = (bq - bc - (0.25 + 0.5 * bh)) * 11.0;
+      float bk = max(0.0, 1.0 - dot(bd, bd) / (bR * bR));
+      float bAmp = 0.06 * u_bubble * bOn;
+      hgt += bk * bk * bAmp;
+      grad += -4.0 * bk * bd / (bR * bR) * bAmp;
+      col *= 1.0 + bk * bk * bOn * u_bubble * 0.1;
     }
     // wet glue on newsprint: the printed ink bleeds a little where it got wet (one wider sample of the print, mixed in by
     // the damp-patch coverage) and the paper darkens slightly. u_feather = 0 skips all of it exactly.

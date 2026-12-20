@@ -75,6 +75,7 @@ Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter g
 | NFR budgets measured (agent, 20 Dec): app/tests/budget/budget.mjs + golden (static frame ~1.5 ms, first card 6.2-6.5 s on the dev server = over the 5 s NFR-089 budget, not a production number; frame targets 21.9 MB; cold compile). Unmeasured: 30-piece 1500x2100 card, GPU timers, VHS/CRT, exports, bundle size, production cold start | NFR-085..123 |
 | Holographic glitter shader (GLU-148) built 20 Dec: per-flake rainbow from the mirror direction (u_holo in glitter/render/shaders.ts); seen at fit zoom: multicolour speckle, a bit dark/blue; the angle-dependence while orbiting the view not checked | GLU-148 |
 | Re-cut / copy rules wired (agents, 20 Dec): Duplicate/Paste/Alt-drag = imperfect copy, Ctrl+Shift+D / Ctrl+Shift+V = exact copy, resize crossing +-13 % band re-cuts (one undo entry), mirror never re-cuts. NOT seen in the app. Open: Shift-click on the Layers Duplicate button (IconButton passes no event; needs a pinned a11y test update), Exact copy in the context menu (pinned menu tests), grain quarter-turn field (CUT-107), separate defect seed (CUT-104), AI cut-out re-cut (CUT-108), copy status texts (CUT-110) | CUT-081..112 |
+| Press bubbles under wet-glued paper (agent, 20 Dec): pressBubbleShow + u_bubble in piece.ts, 0 at God-like; compile gate ok 1.02x; look unseen and untuned | ATTACH_EFFECTS |
 | Item | Needs |
 |---|---|
 | ai-models (Z-Image-Turbo, 33 GB) | owner said: do not do it now |

@@ -44,6 +44,7 @@
  */
 import type { CutResult, Ring } from '../build/types';
 import type { GlueParams, GlueTypeId, PaperType, PieceLook } from '../model/types';
+import { beyondHumanScale } from '../model/skill';
 import { hashSeed } from '../util/random';
 import { GlueField } from './field';
 import { HOT_HEIGHT_MM } from './hotGlueCodec';
@@ -165,6 +166,17 @@ export function inkFeatherShow(look: PieceLook, paper: PaperType): number {
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
   if (wet < 0.9 || paper.inkAbsorption < 0.6 || paper.stiffness > 0.3) return 0;
   return Math.min(0.35, (paper.inkAbsorption - 0.4) * (0.5 + 0.5 * look.glue.amount) * wetSkillMult(look.cut.skill) * 0.8);
+}
+
+/**
+ * Pressing paper onto wet glue traps a few small air blisters (0 = none: dry adhesives, and a God-like hand that presses
+ * perfectly flat). Scales with how wet the glue is, how much was spread and how clumsy the press; capped at 0.6.
+ */
+export function pressBubbleShow(look: PieceLook): number {
+  const wet = GLUE_WETNESS[look.glue.type] ?? 0;
+  if (wet < 0.3) return 0;
+  const clumsy = beyondHumanScale(look.cut.skill) * (1 - Math.min(1, Math.max(0, look.cut.skill)) * 0.6);
+  return Math.min(0.6, wet * (0.4 + 0.6 * look.glue.amount) * clumsy * 0.8);
 }
 
 /**
