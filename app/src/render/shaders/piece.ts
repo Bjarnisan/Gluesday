@@ -456,6 +456,10 @@ void main() {
       // wet glue darkens thin, absorbent paper a touch (dried: faint mottled patches; the mottle is
       // the sheet's formation, 3-6 mm flocs, instead of an extra noise call: compile cost)
       col *= 1.0 - w0 * u_wet * 0.07 * (1.0 - u_stiff) * (0.6 + 0.8 * pf.f);
+      // tide-mark: where a damp patch dried, its rim keeps a faint darker line (the dissolved size and dirt
+      // collect at the edge of the wet area); only where the damp patch has an edge, thin paper only
+      float tide = clamp(length(vec2(wx - w0, wy - w0)) * 3.0, 0.0, 1.0);
+      col *= 1.0 - tide * u_wet * 0.05 * (1.0 - u_stiff);
     }
   }
 

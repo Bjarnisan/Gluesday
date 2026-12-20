@@ -11,7 +11,7 @@ skill (clumsy = more, God-like = the physical minimum) and with the paper (thin 
 | Method | Effect on the piece | Skill | Status |
 |---|---|---|---|
 | Wet glue (PVA, glue stick, glitter glue) | paper cockles (buckles) and darkens a touch where wet; thin absorbent paper worst | clumsy hand = wetter (x1.5 Daycare, x1 Weekend, x0.5 God-like) | B 20 Dec (`glueCockleFactor`, `wetSkillMult`, seen: no) |
-| Wet glue | wet patch dries to a faint tide-mark / stiffer paper; ink on newsprint/inkjet can bleed | by skill | M |
+| Wet glue | wet patch dries to a faint tide-mark / stiffer paper; ink on newsprint/inkjet can bleed | by skill | P 20 Dec: faint darker tide line at the rim of damp patches built (seen: renders, too faint to judge); ink feather M |
 | Wet glue | paper stretches then shrinks: a big glued sheet pulls the card into a gentle bow | by size and skill | M |
 | Glue stick | dry-ish: little cockle, streaks telegraph through thin paper; lumps raise the paper | by skill | P (streak bumps built) |
 | Spray / rubber cement | very thin film, almost no wetting; rubber cement yellows and stains thin paper with age | age | M (stain) |
