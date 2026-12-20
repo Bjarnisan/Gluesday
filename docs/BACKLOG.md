@@ -9,11 +9,7 @@ Work continues down this list without being asked; the only things that wait are
 Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter gates held twice).
 
 ## Running
-| Item | Who |
-|---|---|
-| Dry fit / gluing mode indicator | agent a90a6ae1 |
-| Skill sets material quality (paper, glue, blade) | agent a9dc0e16 |
-| Recompute REQUIREMENTS.md count lines | agent a040eb92 |
+(nothing running)
 
 ## Built, not yet seen in the running app (look next)
 | Item | Row |
@@ -68,4 +64,6 @@ Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter g
 ## Done and seen
 | Tape lies flat, no cast shadow, torn end visible (demo card, 85% zoom, 20 Dec) | GLU-135 (flat part only) |
 
-Still to look at: tape at each skill level, ambient occlusion on the light-facing side, hot glue strings, glitter follow, desk camera look, edge shadow tint, thin paper.
+Seen 20 Dec in the running app (demo card): tape at Daycare (jagged, wrinkled, torn tips), Weekend crafter (slightly ragged), God-like (clean rectangle), so GLU-135 skill effect is visible; Dry fit status bar reads 'Stuck down: every piece is held' (UI-111).
+
+Still to look at: ambient occlusion on the light-facing side, hot glue strings, glitter follow, desk camera look, edge shadow tint, thin paper.
