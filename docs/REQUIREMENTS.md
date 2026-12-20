@@ -951,20 +951,20 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/build/builder.ts:37-41` 1/8-octave scale buckets. Missing: No hysteresis: a tiny change across a bucket boundary (about 9 %) re-cuts, and drags re-cut while moving. The ±13 % band with a stored cutScale is build order D5 (cut-scale-grain W2).
 - Note: Qualifies U026; U026 still holds above the threshold.
 
-**CUT-081 · Re-cut threshold of 13 per cent** — *Designed* (owner: build order) · deduced
+**CUT-081 · Re-cut threshold of 13 per cent** — *Partly met* (owner: build order) · deduced
 
 - Resizing a piece within ±13 % of the scale its edges were cut at only magnifies the existing cut; crossing the threshold re-cuts it exactly once, never during a drag, and the new scale becomes the reference.
 - Source: Deduced from U026 (18 Dec); U027 (18 Dec); contact design §5.3 re-cut threshold (D23); contact design open questions O28; contact design §11.3 G28; work log 7 §3 (build-order decisions resize rule); work log 7 §5 (contact design O28); contact design O28 (design notes, not in repo); `PAPER_MECHANICS.md` §1.5 item 1 (±12-15 %); build order D5 (design notes, not in repo): Serves U027 ('only for changes above a threshold').
 - Check: Gate G28: 0 rebuilds within ±13 %, exactly 1 per crossing; a 60-step scale drag gives one re-cut per crossing (`scale.test.ts`).
-- Evidence: contact design §5.3 re-cut threshold (D23), O28, gate G28 (design notes, not in repo); build order D5 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
+- Evidence: contact design §5.3 re-cut threshold (D23), O28, gate G28 (design notes, not in repo); build order D5 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate). Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 - Note: The 1/8-octave bucketScale stays a rasterisation-resolution matter only. Layer.cutScale stored with the layer. For glued pieces in Dry fit / Stuck down / For keeps: a resize inside the threshold is free (no replace, no peel marks); beyond it, it counts as a replacement (build order D5, build-order decisions 5 and 9).
 
-**CUT-082 · Resizing inside the band is free** — *Planned* (owner: build order) · deduced
+**CUT-082 · Resizing inside the band is free** — *Partly met* (owner: build order) · deduced
 
 - Resizing a piece within ±13 % of the scale its edges were cut at is free: no re-cut, no replace event and no peel marks; the existing cut is simply magnified.
 - Source: Deduced from U026 (18 Dec); U027 (18 Dec); build order: build_plan D5; build-order decision 5, 9; contact design O28: The user asked for re-calculation only above a threshold; the contact design set the band at ±13 %.
 - Check: Scale ×1.10 in Stuck down: edges byte-identical, no history replace, no marks (M1 test: scale ×1.10 with cutScale unchanged → free).
-- Evidence: build order D5 (design notes, not in repo); build-order decisions 5, 9 (design notes, not in repo). Missing: Not built; replace/peel classification depends on the mark roles.
+- Evidence: build order D5 (design notes, not in repo); build-order decisions 5, 9 (design notes, not in repo). Missing: Not built; replace/peel classification depends on the mark roles. Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 - Note: Replaces: mark design: any scale change 'replaces'.
 
 **CUT-083 · Crossing the band re-cuts once** — *Planned* (owner: build order) · deduced
@@ -981,19 +981,19 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: 60-step drag crossing +13 % (steps < 1.2 s apart): 1 history entry, 1 builder job after release, 1 replace; drag inside band: none.
 - Evidence: build order D5 path 2, gesture-end hook (design notes, not in repo); build order review C4 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
 
-**CUT-085 · Missing cut scale set on first resize** — *Planned* (owner: build order) · deduced
+**CUT-085 · Missing cut scale set on first resize** — *Partly met* (owner: build order) · deduced
 
 - A piece with no recorded cut scale gets it set from its pre-edit scale on the first scaling edit, which never causes a re-cut.
 - Source: Deduced from build order: build_plan D5: Older/new pieces need a reference scale for the threshold without a spurious re-cut.
 - Check: Materialising an absent cutScale at the same value is classified free (M1 test).
-- Evidence: build order D5 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
+- Evidence: build order D5 (design notes, not in repo). Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate). Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 
-**CUT-086 · Cut scale stored on the layer** — *Designed* (owner: build order) · deduced
+**CUT-086 · Cut scale stored on the layer** — *Partly met* (owner: build order) · deduced
 
 - The scale a piece's edges were cut at is stored on the layer, so undo, redo, saved history, reopening and export reproduce exactly the same edges.
 - Source: Deduced from contact design §5.3; contact design §9 D-4: Serves U027 and U015 (history must reproduce the card).
 - Check: Determinism check D-4: same layer and cutScale give identical rings after undo/redo/reopen.
-- Evidence: contact design §5.3, §9 D-4 (design notes, not in repo); grep: no cutScale field in `app/src`. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate).
+- Evidence: contact design §5.3, §9 D-4 (design notes, not in repo); grep: no cutScale field in `app/src`. Built 20 Dec as a static pin: `app/src/ui/level/__tests__/noGating.test.ts`. Missing: it does not enable every tool in 3 editing modes x 5 ladder stops (the M4 E-gate). Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 
 **CUT-087 · Lowest-skill shape stays consistent on rescale** — *Partly met* (owner: build order) · user
 
@@ -1090,7 +1090,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Mirroring a piece mirrors its existing cut without re-cutting; the grain angle maps to −θ in the piece frame, and the white tear lip, print side and glued face stay on the front.
 - Source: Deduced from contact design §5.4 (D25); contact design open questions O27; contact design §11.3 G30; work log 7 §3 (contact ADDED REQUIREMENT 4): Serves U029 (transforms must not change the edges).
 - Check: Gate G30: identical mirrored rings; lip and print on the front face.
-- Evidence: `app/src/build/builder.ts:59-63` mirror (flipX) does not re-cut. Missing: Grain angle mapped to -theta, tear lip / print side / glued face kept on the front, gate G30 (contact design §5.4, O27; build order D13).
+- Evidence: `app/src/build/builder.ts:59-63` mirror (flipX) does not re-cut. Missing: Grain angle mapped to -theta, tear lip / print side / glued face kept on the front, gate G30 (contact design §5.4, O27; build order D13). Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 
 **CUT-100 · No edge shimmer when rotating** — *Designed* (owner: build order) · deduced
 
@@ -1121,12 +1121,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Same seed twice: identical rings; two copies: different defect positions, same defect statistics.
 - Evidence: test 'is deterministic per seed and changes with the seed' (`cut.test.ts`); `app/src/cut/index.ts:39-41` cutSeed = hashSeed(src.seed, cut.seed, tool, key).
 
-**CUT-104 · Duplicate and Paste make imperfect copies** — *Designed* (owner: build order: L1-L3, UI design) · deduced
+**CUT-104 · Duplicate and Paste make imperfect copies** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
 - Duplicate and Paste make an imperfect copy: the same design (shape, snowflake, ransom faces, letter colours), from the same sheet (dye lot, grain axis with a small wobble), but with new defect and placement seeds (cut wobble, overcuts, torn and deckle edges, letter jitter, freehand warp, glue pattern, lift and curl, tape ends, paper texture spot, handling marks, print misregistration, crooked placement).
 - Source: Deduced from U019 (18 Dec); UI motion design §2.1-§2.2; `references/24-paper-motion-and-ui/NOTES.md` §7 (imperfect copies); insights_motion U9 (research notes, not in repo): 'Copying an item shouldn't produce an exact copy.' The old copy re-rolled the design too.
 - Check: G-C1: copy keeps all design derivations, changes all defect derivations, keeps the sheet.
-- Evidence: UI motion design §2.1-§2.2 (design notes, not in repo); today: `app/src/ui/panels/layerOps.ts:32-43` cloneLayer re-rolls layer.seed (changes the design). Missing: Same design, same sheet, new defect and placement seeds.
+- Evidence: UI motion design §2.1-§2.2 (design notes, not in repo); today: `app/src/ui/panels/layerOps.ts:32-43` cloneLayer re-rolls layer.seed (changes the design). Missing: Same design, same sheet, new defect and placement seeds. Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 - Note: Replaces: old cloneLayer re-rolled layer.seed (changed the design).
 
 **CUT-105 · Copy defect statistics match the original** — *Designed* (owner: build order: L1-L3, UI design) · deduced
@@ -1136,19 +1136,19 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: G-C2.
 - Evidence: UI motion design §2.3, gate G-C2 (design notes, not in repo). Missing: Copy statistics gate.
 
-**CUT-106 · Copies placed slightly crooked, no drift** — *Designed* (owner: build order: L1-L3, UI design) · deduced
+**CUT-106 · Copies placed slightly crooked, no drift** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
 - A copy is placed slightly crooked by the Placing skill (about ±6.4° at Daycare, ±1.3° at Weekend crafter, ±0.2° at God-like), and chained copies never drift: 200 chained pastes at Daycare stay within one wobble of the original angle.
 - Source: Deduced from U019 (18 Dec); UI motion design §2.3, gate G-C5: Hand-placed copies, without accumulating error.
 - Check: G-C5.
-- Evidence: UI motion design §2.3, gate G-C5 (design notes, not in repo); today: `app/src/ui/panels/layerOps.ts:32-43` fixed 4 mm offset, no crooked placement. Missing: Crooked placement by Placing skill without drift.
+- Evidence: UI motion design §2.3, gate G-C5 (design notes, not in repo); today: `app/src/ui/panels/layerOps.ts:32-43` fixed 4 mm offset, no crooked placement. Missing: Crooked placement by Placing skill without drift. Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 
-**CUT-107 · Low-skill copies sometimes grain-turned** — *Designed* (owner: build order: L1-L3, UI design) · deduced
+**CUT-107 · Low-skill copies sometimes grain-turned** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
 - At low Cutting skill a copy is sometimes cut with the template turned 90° on the sheet (grain quarter-turn): 35 % at Daycare, never from Master paper artist.
 - Source: Deduced from U019 (18 Dec); U020 (18 Dec); UI motion design §2.3, O6: Realistic careless copying changes grain direction.
 - Check: Copy statistics at Daycare.
-- Evidence: UI motion design §2.3, O6 (design notes, not in repo). Missing: Grain quarter-turn on low-skill copies.
+- Evidence: UI motion design §2.3, O6 (design notes, not in repo). Missing: Grain quarter-turn on low-skill copies. Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 
 **CUT-108 · Copied AI cut-outs re-cut by hand** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
@@ -1157,19 +1157,19 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Copy of an AI cut-out: same subject, different edge wander.
 - Evidence: UI motion design §2.5 (design notes, not in repo). Missing: Hand re-cut of copied AI cut-outs.
 
-**CUT-109 · Explicit exact-copy commands** — *Designed* (owner: build order: L1-L3, UI design) · deduced
+**CUT-109 · Explicit exact-copy commands** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
 - An explicit 'Exact copy' (Ctrl+Shift+D) and 'Paste exact copy' (Ctrl+Shift+V), plus Shift-click on the Layers panel Duplicate button, make a pixel-identical twin; it is available at every skill.
 - Source: Deduced from U019 (18 Dec); UI motion design §2.7, gate G-C3: Sometimes a perfect clone is needed (symmetric border, test print).
 - Check: G-C3: exact copy pixel-identical in a harness render.
-- Evidence: UI motion design §2.7, gate G-C3 (design notes, not in repo); grep: no exact-copy command in `app/src`. Missing: Exact copy / Paste exact copy commands.
+- Evidence: UI motion design §2.7, gate G-C3 (design notes, not in repo); grep: no exact-copy command in `app/src`. Missing: Exact copy / Paste exact copy commands. Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 
 **CUT-110 · Copy commands explain themselves** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
 - Copy commands explain themselves: Duplicate's hint says it is a hand-made copy with its own small differences; undo labels read 'Duplicate', 'Exact copy', 'Paste', 'Paste exact copy'; the status says e.g. 'Duplicated 3 pieces, each cut again by hand'.
 - Source: Deduced from U019 (18 Dec); UI motion design §2.7: The user should understand why copies differ.
 - Check: Menu hints, undo labels and status text.
-- Evidence: UI motion design §2.7 (design notes, not in repo); today: `app/src/ui/panels/layerOps.ts:46-65` undo label 'Duplicate' only. Missing: Hints, undo labels and status text.
+- Evidence: UI motion design §2.7 (design notes, not in repo); today: `app/src/ui/panels/layerOps.ts:46-65` undo label 'Duplicate' only. Update 20 Dec (partly wired, not seen): undo labels 'Exact copy' and 'Paste exact copy' and their status lines are set (`layerOps.ts`, `shortcuts.ts`; tested in `recutWiring.test.ts`). Missing: the Duplicate hint text, the 'each cut again by hand' status (existing tests pin 'Pasted 3 pieces'), and any menu entry for Exact copy.
 
 **CUT-111 · Cut then first paste is a move** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 

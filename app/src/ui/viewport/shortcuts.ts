@@ -6,11 +6,11 @@
  * Every handler checks `e.defaultPrevented` first, and marks keys it handles, so menus that
  * also listen on window don't double-handle. OWNER: panels/viewport agent.
  */
-import { useStore, type ToolId } from '../../state/store';
+import { continueLastStep, useStore, type ToolId } from '../../state/store';
 import type { Layer } from '../../model/types';
 import { groupIndex, selectionUnits } from '../../model/groups';
 import { copyPicked, groupSelection, pasteClipboard, putInGroupAbove, takeOutOfGroup, ungroupSelection, type Clipboard } from '../../state/groupOps';
-import { cloneLayer, deleteSelection, duplicateSelection, nudgeSelection, restackSelection } from '../panels/layerOps';
+import { cloneLayer, deleteSelection, duplicateSelection, exactDuplicateSelection, nudgeSelection, restackSelection } from '../panels/layerOps';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { zoom100, zoomBy, zoomToFit } from './viewActions';
 import { toggleInterfaceLevel, toggleRenderView } from '../menus/actions';
@@ -121,7 +121,13 @@ export function installShortcuts(h: ShortcutHooks): () => void {
       const k = e.key.toLowerCase();
       if (k === 'd') {
         e.preventDefault();
-        duplicateSelection();
+        if (e.shiftKey) exactDuplicateSelection();
+        else duplicateSelection();
+      } else if (k === 'v' && e.shiftKey) {
+        // Paste exact copy (the plain Ctrl+V comes through the paste event, which also carries pictures)
+        if (!hasClipboard()) return;
+        e.preventDefault();
+        pastePieces(undefined, true);
       } else if (k === 'a') {
         e.preventDefault();
         const gi = groupIndex(s.project);
@@ -320,13 +326,14 @@ function layerCentre(l: Layer): [number, number] {
  * Pastes the internally copied pieces on top, slightly offset, and selects them.
  * With `at` (canvas px) the pasted group is centred there instead.
  */
-export function pastePieces(at?: [number, number]): void {
+export function pastePieces(at?: [number, number], exact = false): void {
   const s = useStore.getState();
   if (!clipboard || !clipboard.layers.length) return;
-  // (whole groups come back as new groups, "X copy"; the copies get fresh ids and seeds from `cloneLayer`, outside the recipe)
+  // (whole groups come back as new groups, "X copy"; the copies get fresh ids and seeds from `cloneLayer`, outside the recipe;
+  // imperfect copies unless `exact`: Ctrl+Shift+V, CUT-109)
   const r = pasteClipboard(
     clipboard,
-    (l) => cloneLayer(s.project, l, at ? 0 : 6),
+    (l) => cloneLayer(s.project, l, at ? 0 : 6, exact ? 'exact' : 'imperfect'),
     at
       ? (copies) => {
           const centres = copies.map(layerCentre);
@@ -338,4 +345,8 @@ export function pastePieces(at?: [number, number]): void {
   );
   // the next paste lands a bit further along
   if (r.clipboard) clipboard = r.clipboard;
+  if (exact && r.pasted.length) {
+    continueLastStep('Paste exact copy', `paste-exact:${r.pasted.join(',')}`);
+    useStore.getState().setUi({ status: `Pasted ${r.pasted.length === 1 ? '1 piece' : `${r.pasted.length} pieces`} as an exact copy` });
+  }
 }

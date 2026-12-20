@@ -13,6 +13,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import type { ID, Layer, Project, ShapeKind, Vec2 } from '../../model/types';
+import { mirrorLayer } from '../../state/recutRules';
 import { isPieceLayer } from '../../build/builder';
 import { createShapeLayer } from '../../model/factory';
 import { deepMembers, groupIndex, selectionUnits, type GroupIndex } from '../../model/groups';
@@ -236,7 +237,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
       items.push({
         id: 'flip',
         label: 'Flip (mirror)',
-        action: () => editLayers(flippable.map((l) => l.id), (d) => void (d.transform.flipX = !d.transform.flipX), 'Flip'),
+        action: () => editLayers(flippable.map((l) => l.id), (d) => void (d.transform.flipX = mirrorLayer(d as Layer).transform.flipX), 'Flip'),
       });
       items.push({
         id: 'straight',

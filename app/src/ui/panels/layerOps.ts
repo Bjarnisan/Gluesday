@@ -3,7 +3,8 @@
  * viewport. Everything goes through the store (undoable). OWNER: panels/viewport agent.
  */
 import type { Draft } from 'immer';
-import { useStore } from '../../state/store';
+import { continueLastStep, useStore } from '../../state/store';
+import { exactCopy, imperfectCopy } from '../../state/recutRules';
 import { deletePicked, duplicatePicked, lockedStayedMessage, moveRelative, restackWithinParent } from '../../state/groupOps';
 import { groupIndex } from '../../model/groups';
 import { transformPlan } from '../viewport/groupCanvas';
@@ -32,32 +33,58 @@ export function selectedInOrder(): Layer[] {
   return project.layers.filter((l) => selection.includes(l.id));
 }
 
-/** Deep copy with a fresh id + seed (so the copy gets its own cut), offset a little. */
-export function cloneLayer(p: Project, l: Layer, offsetMm = 4): Layer {
-  const c = structuredClone(l) as Layer;
-  c.id = newId('l_');
-  c.seed = randomSeed();
-  if (c.look.cut?.seed !== undefined) c.look = { ...c.look, cut: { ...c.look.cut, seed: randomSeed() } };
-  c.name = /copy( \d+)?$/.test(l.name) ? l.name : `${l.name} copy`;
+/** The angle each copy's chain started from (CUT-106): a copy of a copy is anchored to the first original, so it never drifts. */
+const chainRoot = new Map<ID, number>();
+
+export type CopyMode = 'imperfect' | 'exact';
+
+/**
+ * A copy of a layer, offset a little. 'imperfect' (the default: Duplicate, Paste, Alt-drag; CUT-104) keeps the design, paper and
+ * sheet, but has its own cut seed, a crooked placement by the Placing skill without drift, and a cut scale of its own
+ * (state/recutRules imperfectCopy). 'exact' (CUT-109) changes only the id and the offset (exactCopy).
+ */
+export function cloneLayer(p: Project, l: Layer, offsetMm = 4, mode: CopyMode = 'imperfect'): Layer {
   // (for glue layers the transform is an origin offset, so this moves the strokes too)
   // (a glitter layer keeps the identity transform: its deposit is in absolute card mm; the copy shares the immutable deposit)
-  const d = c.kind === 'glitter' ? 0 : mmToPx(offsetMm, p.canvas.dpi);
-  c.transform = { ...c.transform, x: c.transform.x + d, y: c.transform.y + d };
-  c.locked = false; // own flag: a copy starts unlocked
+  const d = l.kind === 'glitter' ? 0 : mmToPx(offsetMm, p.canvas.dpi);
+  const id = newId('l_');
+  if (mode === 'exact') {
+    const c = exactCopy(l, id, d);
+    c.name = /copy( \d+)?$/.test(l.name) ? l.name : `${l.name} copy`;
+    return c;
+  }
+  // (the ladder value of the piece's cutting skill is passed on as the Placing skill; recutRules wants the 0..1 ladder)
+  const { skill: ladder } = l.kind === 'glitter' ? { skill: 0.5 } : effectiveLook(p, l).cut;
+  const skill = ladder ?? 0.5;
+  const anchor = chainRoot.get(l.id) ?? l.transform.rotation;
+  const { layer: c } = imperfectCopy(l, { id, copySeed: randomSeed(), offsetPx: d, skill, anchorRotation: anchor });
+  // glitter and glue strokes live in card / origin space: a crooked turn would swing them, so they keep the source's turn
+  if (c.kind === 'glitter') c.transform = { ...l.transform };
+  else if (c.kind === 'glue') c.transform = { ...c.transform, rotation: l.transform.rotation };
+  if (c.kind === 'glitter' || c.kind === 'glue') delete c.cutScale;
+  else chainRoot.set(c.id, anchor);
   return c;
 }
 
 /**
  * Duplicates the selected layers (each copy directly above its original) and selects the copies. Group-aware (state/groupOps):
  * a picked group is copied as a new group, a loose copy of a member joins the member's group. A card without groups gives the
- * same pieces, order, ids and undo step ('Duplicate') as ever.
+ * same pieces, order, ids and undo step ('Duplicate') as ever. `exact` makes pixel-identical twins (CUT-109: undo step 'Exact copy').
  */
-export function duplicateSelection(offsetMm = 4): ID[] {
+export function duplicateSelection(offsetMm = 4, exact = false): ID[] {
   const { project, selection } = st();
   if (!selection.length) return [];
   // (the cloner clones from the committed, frozen originals: structuredClone can't copy immer drafts)
-  return duplicatePicked((l) => cloneLayer(project, l, offsetMm)).clones;
+  const clones = duplicatePicked((l) => cloneLayer(project, l, offsetMm, exact ? 'exact' : 'imperfect')).clones;
+  if (exact && clones.length) {
+    continueLastStep('Exact copy', `exact-copy:${clones.join(',')}`);
+    st().setUi({ status: `Exact copy of ${clones.length === 1 ? '1 piece' : `${clones.length} pieces`}, identical to the original` });
+  }
+  return clones;
 }
+
+/** Duplicate with the exact-copy rule (Ctrl+Shift+D, Shift-click on the Layers panel Duplicate button). */
+export const exactDuplicateSelection = (offsetMm = 4): ID[] => duplicateSelection(offsetMm, true);
 
 /**
  * Deletes the selection in one undo step. Group-aware (state/groupOps): a picked group goes with its unlocked pieces, locked

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import { createProject, createShapeLayer } from '../../model/factory';
+import type { Layer } from '../../model/types';
 import { buildKey, buildScaleFor } from '../../build/builder';
 import {
   applyScaleEdit,
@@ -14,7 +15,7 @@ import {
 
 const mkLayer = () => {
   const p = createProject();
-  return { p, l: createShapeLayer(p, 'star') };
+  return { p, l: createShapeLayer(p, 'star') as Layer };
 };
 
 describe('resize re-cut band (CUT-081..085)', () => {

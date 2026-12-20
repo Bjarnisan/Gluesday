@@ -5,6 +5,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GlueLayer, Layer, Project } from '../../model/types';
 import { useStore } from '../../state/store';
+import { mirrorLayer, setScaleEdit } from '../../state/recutRules';
 import { isPieceLayer } from '../../build/builder';
 import { effectiveElevationMm, engine } from '../../engine/Engine';
 import { layerFrame } from '../viewport/geometry';
@@ -125,7 +126,7 @@ function SizeFields(props: { project: Project; layer: Layer }) {
       (l) => {
         l.transform.x = r.x;
         l.transform.y = r.y;
-        l.transform.scale = r.scale;
+        setScaleEdit(l as Layer, r.scale); // inside +-13 % of the cut scale the cut is only magnified; beyond it, one re-cut
         if (r.aspect === undefined) delete l.transform.aspect;
         else l.transform.aspect = r.aspect;
       },
@@ -178,7 +179,7 @@ function TransformSection(props: { project: Project; layer: Layer }) {
           step={0.5}
           format={(v) => `${v.toFixed(0)}%`}
           hint="Uniform scale of the piece (cutting detail is kept at real-world size)"
-          onChange={(v) => set((l) => void (l.transform.scale = Math.max(0.02, v / 100)), 'Scale', 'scale')}
+          onChange={(v) => set((l) => void setScaleEdit(l, Math.max(0.02, v / 100)), 'Scale', 'scale')}
         />
       )}
       {isPieceLayer(layer) && <SizeFields project={project} layer={layer} />}
@@ -215,7 +216,7 @@ function TransformSection(props: { project: Project; layer: Layer }) {
       )}
       {!glue && (
         <div className="pp-frow">
-          <Toggle label="Flipped (mirror)" checked={t.flipX} onChange={(v) => set((l) => void (l.transform.flipX = v), 'Flip', 'flip')} />
+          <Toggle label="Flipped (mirror)" checked={t.flipX} onChange={(v) => set((l) => void (l.transform.flipX !== v && (l.transform.flipX = mirrorLayer(l).transform.flipX)), 'Flip', 'flip')} />
           <Button
             size="sm"
             variant="plain"
@@ -224,7 +225,7 @@ function TransformSection(props: { project: Project; layer: Layer }) {
               editLayers(ids, (l) => {
                 l.transform.rotation = 0;
                 if (l.kind !== 'tape') {
-                  l.transform.scale = 1;
+                  setScaleEdit(l as Layer, 1);
                   delete l.transform.aspect;
                 }
               }, 'Straighten')

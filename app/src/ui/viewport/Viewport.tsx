@@ -13,11 +13,12 @@
  *  - drag & drop or paste photos -> import + cutting mat
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { commitRecuts, holdCut, scaleStartOf, type ScaleStart } from './recutEdit';
 import { continueLastStep, markHistory, rewindTo, useStore, type AppState, type HistoryMark } from '../../state/store';
 import { engine, layerMatrix } from '../../engine/Engine';
 import { mat3Apply, mat3Invert } from '../../render/glkit';
 import type { ViewState } from '../../render/Renderer';
-import type { GlueLayer, GlueTypeId, ID, ShapeKind, TapeKind, Vec2 } from '../../model/types';
+import type { GlueLayer, GlueTypeId, ID, Layer, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { getGlueType } from '../../model/glues';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
 import { effectiveDefault } from '../../state/pieceDefaults';
@@ -78,7 +79,7 @@ type Gesture =
       /** Last pointer position (re-applied when a modifier key changes mid-drag). */
       last?: { p: Vec2; sx: number; sy: number; shift: boolean; alt: boolean; ctrl: boolean };
     }
-  | { kind: 'scale'; ids: ID[]; c: Vec2; start: Vec2; t0: Map<ID, Snapshot>; key: string; mark: HistoryMark; single: boolean; bounds: ScaleBounds }
+  | { kind: 'scale'; ids: ID[]; c: Vec2; start: Vec2; t0: Map<ID, Snapshot>; key: string; mark: HistoryMark; single: boolean; bounds: ScaleBounds; starts: Map<ID, ScaleStart>; changed?: boolean }
   | {
       /** An edge chip: width or height only (see stretch.ts). */
       kind: 'stretch';
@@ -90,6 +91,9 @@ type Gesture =
       key: string;
       mark: HistoryMark;
       single: boolean;
+      /** The scale and cut scale of each piece at pointerdown (the re-cut at release, recutEdit.ts). */
+      starts: Map<ID, ScaleStart>;
+      changed?: boolean;
       /** Last pointer position (re-applied when Shift / Alt change mid-drag). */
       last?: { p: Vec2; sx: number; sy: number; shift: boolean; alt: boolean };
     }
@@ -342,13 +346,13 @@ export function Viewport() {
         return { id: l.id, kind: l.kind === 'tape' ? 'tape' : l.kind === 'glue' ? 'glue' : 'piece', base, lengthMm: t.lengthMm, widthMm: t.widthMm };
       });
       engine.setInteracting(true);
-      begin({ kind: 'stretch', layers: sl, geom, start: p, key, mark: markHistory(), single });
+      begin({ kind: 'stretch', layers: sl, geom, start: p, key, mark: markHistory(), single, starts: new Map(layers.map((l) => [l.id, scaleStartOf(l)])) });
       return;
     }
     const mark = markHistory();
     engine.setInteracting(true);
     if (handle === 'rotate') begin({ kind: 'rotate', ids: layers.map((l) => l.id), c, a0: Math.atan2(p[1] - c[1], p[0] - c[0]), t0, key, mark, single });
-    else begin({ kind: 'scale', ids: layers.map((l) => l.id), c, start: p, t0, key, mark, single, bounds: scaleBoundsFor(layers, t0) });
+    else begin({ kind: 'scale', ids: layers.map((l) => l.id), c, start: p, t0, key, mark, single, bounds: scaleBoundsFor(layers, t0), starts: new Map(layers.map((l) => [l.id, scaleStartOf(l)])) });
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -605,6 +609,7 @@ export function Viewport() {
       results = r.layers;
       text = formatSizeMm(r.wPx, r.hPx, dpi);
     }
+    g.changed = true;
     s.updateProject(
       (draft) => {
         for (const l of draft.layers) {
@@ -617,6 +622,7 @@ export function Viewport() {
             l.widthMm = r.widthMm ?? l.widthMm;
           } else if (l.kind !== 'glue') {
             l.transform.scale = r.scale;
+            holdCut(l as Layer, g.starts.get(l.id)); // the edges stay as cut until release (CUT-084)
             if (r.aspect === undefined) delete l.transform.aspect;
             else l.transform.aspect = r.aspect;
           }
@@ -710,12 +716,14 @@ export function Viewport() {
         // one factor for every piece, clamped once against the most restrictive one so the shape of a group holds
         const f = clampScale(d0 > 1e-3 ? d1 / d0 : 1, g.bounds);
         let shown = f;
+        g.changed = true;
         s.updateProject(
           (d) => {
             for (const l of d.layers) {
               const t = g.t0.get(l.id);
               if (!t) continue;
               const now = scaleTo(l, t, g.c, f, g.single);
+              holdCut(l as Layer, g.starts.get(l.id)); // the edges stay as cut until release (CUT-084)
               if (g.single && l.kind !== 'tape' && l.kind !== 'glue') shown = now;
             }
           },
@@ -836,6 +844,10 @@ export function Viewport() {
         return;
       case 'scale':
       case 'stretch':
+        engine.setInteracting(false);
+        // the re-cut: a resize that crossed the +-13 % band is cut again once, in the drag's own undo step (CUT-083, CUT-084)
+        if (g.changed) commitRecuts(g.starts, g.key, g.kind === 'scale' ? 'Scale' : 'Stretch');
+        return;
       case 'rotate':
       case 'glue':
       case 'pan':

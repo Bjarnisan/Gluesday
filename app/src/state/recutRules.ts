@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Pure re-cut and copy rules (no store, no DOM). Requirements CUT-080..085, CUT-099, CUT-101..107, CUT-109, CUT-112.
  *
  * - Resize: a piece keeps the scale its edges were cut at (Layer.cutScale). A resize within +-13 % of it only magnifies the
@@ -55,6 +55,24 @@ export function applyScaleEdit(layer: Layer, newScale: number): { layer: Layer; 
   const edit = classifyScaleEdit(layer, layer.transform.scale, newScale);
   const next = { ...layer, transform: { ...layer.transform, scale: newScale }, cutScale: edit.cutScale } as Layer;
   return { layer: next, edit };
+}
+
+/** Kinds whose edges are cut by the builder at a scale (tape, glue and glitter have no scale-dependent cut). */
+export const canRecut = (layer: Pick<Layer, 'kind'>): boolean => layer.kind === 'image' || layer.kind === 'text' || layer.kind === 'shape';
+
+/**
+ * In-place form of applyScaleEdit for an immer draft inside an undo recipe: sets transform.scale and cutScale by the rule.
+ * A kind without a scale-dependent cut only gets the scale. Returns the classification (null when nothing was cut).
+ */
+export function setScaleEdit(layer: Layer, newScale: number): ScaleEdit | null {
+  if (!canRecut(layer)) {
+    layer.transform.scale = newScale;
+    return null;
+  }
+  const edit = classifyScaleEdit(layer, layer.transform.scale, newScale);
+  layer.transform.scale = newScale;
+  layer.cutScale = edit.cutScale;
+  return edit;
 }
 
 /** True when an edit changes the built pixels (the builder cuts again): only a re-cut moves cutScale to a new value. */
@@ -143,7 +161,7 @@ export function imperfectCopy(src: Layer, o: CopyOptions): ImperfectCopy {
     rotation: anchor + (rnd() * 2 - 1) * w,
   };
   c.cutScale = c.transform.scale;
-  c.locked = false;
+  c.locked = false; // own flag: a copy starts unlocked
   return { layer: c, grainQuarterTurn: quarter };
 }
 
@@ -152,6 +170,6 @@ export function exactCopy(src: Layer, id: string, offsetPx: number): Layer {
   const c = structuredClone(src) as Layer;
   c.id = id;
   c.transform = { ...c.transform, x: c.transform.x + offsetPx, y: c.transform.y + offsetPx };
-  c.locked = false;
+  c.locked = false; // own flag: a copy starts unlocked
   return c;
 }
