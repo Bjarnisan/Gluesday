@@ -17,7 +17,7 @@ skill (clumsy = more, God-like = the physical minimum) and with the paper (thin 
 | Spray / rubber cement | very thin film, almost no wetting; rubber cement yellows and stains thin paper with age | age | M (stain) |
 | Foam pads | lift the piece by the pad thickness (2 mm) with a hard shadow gap and visible pad edges | pad size and placement by skill | B (lift + pads poking out) |
 | Foam pads | white pads show through thin or translucent paper as pale squares | paper only | B 20 Dec (`foamPadShow`, shader `u_padShow`, seen: no) |
-| Foam pads | the middle of a big piece sags between pads; thin paper dimples at pad corners | paper stiffness | M |
+| Foam pads | the middle of a big piece sags between pads; thin paper dimples at pad corners | paper stiffness | B 20 Dec (soft dimple at each pad rim, up to 0.12 mm on thin paper; seen: too subtle to judge at fit zoom) |
 | Hot glue | blobs lift the piece 0.8 mm; strings and hairs at the edge; the glue shows as a lump or a dark spot through thin paper; hot glue can melt and warp thin plastic/foil | by skill | P (lift, blobs, strings built; show-through, warp M) |
 | Tape (corners, loops) | flat; the piece lies on the card; tape shows through thin paper only on the sticky side | by skill (cut, laid) | B (GLU-135) |
 | Glue under glitter | wet glue under glitter makes thin paper curl toward the glued side | by skill | M |
@@ -42,7 +42,7 @@ skill (clumsy = more, God-like = the physical minimum) and with the paper (thin 
 
 ## Next build order
 1. Seen check of the two built effects in the running app (wet cockle at Daycare vs God-like; pads under newspaper/tissue).
-2. Foam: sag and corner dimples; hot-glue show-through.
+2. Hot-glue show-through (needs the signed-distance code in hotGlueCodec.ts decoded).
 3. Wet glue: tide-mark when dry, ink feather on newsprint, big-sheet bow.
 4. Rubber cement / foam / tape yellowing with age.
 5. Pressing and bubbles under glued paper.
