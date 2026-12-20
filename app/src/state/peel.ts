@@ -26,11 +26,15 @@ function lockForKeeps(prev: Project, next: Project): Project {
     if (!l || l === n || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape')) return n;
     if (!liftedBy(l, after.get(l.id)) || resolveLook(prev, l).glue.type === 'none') return n;
     refused = true;
-    return { ...n, transform: l.transform };
+    const back = { ...n, transform: l.transform };
+    // nothing else changed: the very layer the card had (so a refused move is a true no-op the store can skip)
+    const same = (Object.keys(back) as (keyof typeof back)[]).every((k) => back[k] === (l as typeof back)[k]) && Object.keys(l).length === Object.keys(back).length;
+    return same ? l : back;
   });
   if (!refused) return next;
   reportTug();
-  return { ...next, layers };
+  const unchanged = layers.length === prev.layers.length && layers.every((x, i) => x === prev.layers[i]);
+  return { ...next, layers: unchanged ? prev.layers : layers };
 }
 
 /** The marks the edit prev -> next leaves (no list when none). */

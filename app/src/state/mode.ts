@@ -27,6 +27,30 @@ export const isEditMode = (v: unknown): v is EditMode => v === 'dry-fit' || v ==
 /** The mode stored on the card, or undefined when it never chose one (the mode is then derived from the glue). */
 export const storedMode = (project: Pick<Project, 'editMode'>): EditMode | undefined => (isEditMode(project.editMode) ? project.editMode : undefined);
 
+// ---- "New cards start in" (DOC-090): an app preference, kept in localStorage; default Dry fit ----------------------------
+
+export const NEW_CARD_MODE_KEY = 'gluesday.newCardsStartIn';
+let memoryNewMode: EditMode | null = null;
+
+export function getNewCardMode(): EditMode {
+  if (memoryNewMode) return memoryNewMode;
+  try {
+    const v = typeof localStorage !== 'undefined' ? localStorage.getItem(NEW_CARD_MODE_KEY) : null;
+    return isEditMode(v) ? v : 'dry-fit';
+  } catch {
+    return 'dry-fit';
+  }
+}
+export function setNewCardMode(m: EditMode): void {
+  if (!isEditMode(m)) return;
+  memoryNewMode = m;
+  try {
+    localStorage.setItem(NEW_CARD_MODE_KEY, m);
+  } catch {
+    /* kept for this session */
+  }
+}
+
 // ---- the "tug" warning: For keeps refused a move ---------------------------------------------------------------------
 
 export const TUG_MESSAGE = 'For keeps: that piece is stuck down for good. Switch to Stuck down or Dry fit to move it.';

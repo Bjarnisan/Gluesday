@@ -16,6 +16,9 @@ import { NotepadMenu, type MenuItem } from './NotepadMenu';
 import { groupEditItems, groupMenuState } from './groupMenu';
 import { useMenuUi } from './menuStore';
 import * as A from './actions';
+import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP } from '../../state/mode';
+import { cardMode } from '../panels/holdState';
+import { requestEditMode } from './ModeSwitch';
 import { AiStatusDialog } from '../dialogs/AiStatusDialog';
 import { useInterfaceLevel } from '../level/useInterfaceLevel';
 import { LevelSwitch } from '../level/LevelSwitch';
@@ -79,6 +82,20 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'sep3', label: '', separator: true },
         { id: 'all', label: 'Select all', icon: 'select', accel: 'Ctrl+A', action: A.selectAll, disabled: layerCount === 0 },
         { id: 'none', label: 'Select none', icon: 'close', accel: 'Esc', action: A.selectNone, disabled: selCount === 0 },
+        { id: 'sep4', label: '', separator: true },
+        // the same choice as the status-bar chip (DOC-092); only the open menu reads the card
+        { id: 'modeh', label: 'Editing — switch any time', heading: true },
+        ...EDIT_MODES.map(
+          (m): MenuItem => ({
+            id: `mode-${m}`,
+            label: EDIT_MODE_NAME[m],
+            description: EDIT_MODE_TIP[m],
+            compact: true,
+            radio: true,
+            checked: card ? cardMode(card, 'select', '').id === m : false,
+            action: () => void requestEditMode(m),
+          }),
+        ),
       ];
     }
     case 'style':

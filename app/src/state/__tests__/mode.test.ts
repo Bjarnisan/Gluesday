@@ -1,10 +1,14 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createProject, createShapeLayer, startLoose } from '../../model/factory';
 import { useStore } from '../store';
 import { fixInPlace } from '../pieceDefaults';
-import { onTug, tugs } from '../mode';
+import { getNewCardMode, onTug, setNewCardMode, tugs } from '../mode';
 import { cardMode } from '../../ui/panels/holdState';
-import { setEditMode } from '../../ui/menus/ModeSwitch';
+import { requestEditMode, setEditMode } from '../../ui/menus/ModeSwitch';
+
+const answer = vi.hoisted(() => ({ v: true }));
+let asked = 0;
+vi.mock('../../ui/project/overlays', () => ({ confirmBox: async () => (asked++, answer.v) }));
 
 const st = () => useStore.getState();
 
@@ -61,9 +65,33 @@ describe('editing modes (DOC-079..092)', () => {
     expect(st().project.peels).toBeUndefined();
     expect(heard).toBe(1);
     expect(tugs()).toBe(n + 1);
-    st().undo(); // the (empty) move step
+    expect(st().past.length).toBe(steps + 1); // the refused move added no undo step
     st().undo(); // the mode switch
     expect(st().project.editMode).toBeUndefined();
+  });
+
+  it('leaving Dry fit asks first; "start from here" glues the pieces down, "keep dry fitting" changes nothing', async () => {
+    const p = startLoose(createProject({ styleId: 'cutglue' }));
+    const a = createShapeLayer(p, 'star', '#e8b23a');
+    p.layers.push(a);
+    st().setProject(p);
+    answer.v = false;
+    expect(await requestEditMode('stuck')).toBe(false);
+    expect(asked).toBe(1);
+    expect(st().project.editMode).toBeUndefined();
+    answer.v = true;
+    expect(await requestEditMode('stuck')).toBe(true);
+    expect(st().project.editMode).toBe('stuck');
+    expect(cardMode(st().project, 'select', 'g').id).toBe('stuck');
+    expect(await requestEditMode('keeps')).toBe(true); // nothing loose now: no question
+    expect(asked).toBe(2);
+  });
+
+  it('"New cards start in" defaults to Dry fit and is remembered', () => {
+    expect(getNewCardMode()).toBe('dry-fit');
+    setNewCardMode('keeps');
+    expect(getNewCardMode()).toBe('keeps');
+    setNewCardMode('dry-fit');
   });
 
   it('For keeps leaves a loose piece free to move', () => {

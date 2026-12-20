@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
 import type { ID, Layer, Project } from '../model/types';
 import { createProject, startLoose } from '../model/factory';
+import { tugs } from './mode';
 import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 import { followGlitter } from '../glitter/follow';
 import { withPeels } from './peel';
@@ -123,6 +124,14 @@ export interface AppState {
 
 const MAX_HISTORY = 150;
 let lastCoalesce: { key: string; t: number } | null = null;
+
+/** Every field of the two cards is the very same value (structural sharing), except maybe updatedAt. */
+function sameIgnoringUpdatedAt(a: Project, b: Project): boolean {
+  if (a === b) return true;
+  const ka = Object.keys(a) as (keyof Project)[];
+  if (ka.length !== Object.keys(b).length) return false;
+  return ka.every((k) => k === 'updatedAt' || a[k] === b[k]);
+}
 
 /**
  * Ends the current coalescing run: the next coalescing edit starts a new undo step even within 1.2 s (UI-L5: a
@@ -310,7 +319,10 @@ export const useStore = create<AppState>((set, get) => ({
       d.updatedAt = Date.now();
     })));
     if (edited === prev) return;
+    const tugsBefore = tugs();
     const next = withPeels(prev, edited, !!coalesce);
+    // (a move refused in For keeps changed nothing but updatedAt: no undo step, nothing to save)
+    if (tugs() !== tugsBefore && sameIgnoringUpdatedAt(prev, next)) return;
     if (opts?.noHistory) {
       set({ project: next, dirty: true });
       return;
