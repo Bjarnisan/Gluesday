@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { exportSize } from '../../render/capture/caps';
 import { Button, ChoiceChips, Dialog, Field, Slider, Spinner, StickyNote, TextInput } from '../kit';
+import { LevelScope } from '../level/LevelScope';
+import { Setting } from '../level/Setting';
 import './dialogs.css';
 
 type Fmt = 'png' | 'jpeg';
@@ -132,6 +134,7 @@ export function ExportDialog() {
           </div>
         </div>
         <div className="pk-export-form">
+          <LevelScope id="dialog:export" title="Export" level="simple" contains="JPEG quality">
           <Field label="File name">
             <TextInput value={name} onChange={setName} onEnter={() => void doExport()} maxLength={100} autoFocus ariaLabel="File name" />
           </Field>
@@ -146,7 +149,11 @@ export function ExportDialog() {
             ]}
           />
           <p className="pk-dlg-hint">{fmt === 'png' ? 'Best quality, keeps every paper fibre — use this for printing.' : 'Much smaller file — good for sending by message or e-mail.'}</p>
-          {fmt === 'jpeg' && <Slider label="JPEG quality" fx="jpeg" value={quality} min={0.6} max={1} step={0.01} onChange={setQuality} format={(v) => `${Math.round(v * 100)}%`} ends={['Smaller file', 'Sharper']} />}
+          {fmt === 'jpeg' && (
+            <Setting level="more">
+              <Slider label="JPEG quality" fx="jpeg" value={quality} min={0.6} max={1} step={0.01} onChange={setQuality} format={(v) => `${Math.round(v * 100)}%`} ends={['Smaller file', 'Sharper']} />
+            </Setting>
+          )}
           <div className="pk-field-label pk-np-label">Size</div>
           <ChoiceChips<Scale>
             value={scale}
@@ -161,6 +168,7 @@ export function ExportDialog() {
             {outW} × {outH} px · prints at {inches}
             {scale === '2' ? ' — extra crisp, takes a little longer' : ''}
           </p>
+          </LevelScope>
           {result && (
             <StickyNote seed="export-done" color="#d9f2c4">
               Saved <b>{result.file}</b> ({fmtBytes(result.size)}) to your downloads.{' '}

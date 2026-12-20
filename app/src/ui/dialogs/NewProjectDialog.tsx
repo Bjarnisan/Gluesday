@@ -15,6 +15,8 @@ import { confirmDiscardChanges } from '../../project/io';
 import { checkpoint } from '../../project/autosave';
 import { StyleThumb } from './StyleThumb';
 import { save, zoomFit } from '../menus/actions';
+import { LevelScope } from '../level/LevelScope';
+import { Setting } from '../level/Setting';
 import './dialogs.css';
 
 /** A card size's full name, the size first like the others: "Square 6 × 6 in" reads "6 × 6 in square". */
@@ -347,7 +349,13 @@ export function NewProjectDialog() {
               <span className="pk-style-caption-desc">{chosen.description}</span>
             </div>
           )}
-          {suggestedTheme && suggestedTheme.id !== currentTheme && <Toggle label={`Also switch the app to the “${suggestedTheme.name}” look`} checked={matchTheme} onChange={setMatchTheme} />}
+          {suggestedTheme && suggestedTheme.id !== currentTheme && (
+            <LevelScope id="dialog:new-card" title="New card" level="simple" contains="switching the app look">
+              <Setting level="more">
+                <Toggle label={`Also switch the app to the “${suggestedTheme.name}” look`} checked={matchTheme} onChange={setMatchTheme} />
+              </Setting>
+            </LevelScope>
+          )}
         </div>
       </div>
     </Dialog>

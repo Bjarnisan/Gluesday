@@ -1,0 +1,140 @@
+/**
+ * The Simple interface sweep of dialogs, flyouts and Letter colours (ledger UI-87, UI-89, UI-90): what renders at Simple and
+ * at All settings, read from static markup (no DOM). Same approach as simpleSweep.test.tsx: basic rows at Simple, polish rows
+ * behind the chip, All settings shows everything. Nothing a dialog needs to finish its job is hidden.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+vi.hoisted(() => {
+  const data = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: { getItem: (k: string) => (data.has(k) ? data.get(k)! : null), setItem: (k: string, v: string) => void data.set(k, String(v)), removeItem: (k: string) => void data.delete(k), clear: () => data.clear() },
+    configurable: true,
+    writable: true,
+  });
+});
+
+vi.mock('../../../engine/Engine', () => ({
+  effectiveElevationMm: () => 0.15,
+  engine: { builder: { latest: () => undefined, onBuilt: () => () => {} }, setInteracting: () => {}, prefetchCapturePrograms: () => () => {} },
+}));
+vi.mock('../../../state/store', async (importOriginal) => {
+  const m = await importOriginal<typeof import('../../../state/store')>();
+  const real = m.useStore;
+  const hook = ((sel?: (s: ReturnType<typeof real.getState>) => unknown) => (sel ? sel(real.getState()) : real.getState())) as typeof real;
+  Object.assign(hook, real);
+  return { ...m, useStore: hook };
+});
+
+import { useStore } from '../../../state/store';
+import { LevelOverride } from '../../level/useInterfaceLevel';
+import type { InterfaceLevel } from '../../level/levels';
+import { createProject, createTextLayer } from '../../../model/factory';
+import { LetterColors } from '../LetterColors';
+import { Toolbar } from '../Toolbar';
+import { ExportDialog } from '../../dialogs/ExportDialog';
+import { NewProjectDialog } from '../../dialogs/NewProjectDialog';
+import generateSrc from '../../ai/GenerateDialog.tsx?raw';
+import matSrc from '../../ai/CuttingMat.tsx?raw';
+import settingSrc from '../../level/Setting.tsx?raw';
+import scopeSrc from '../../level/LevelScope.tsx?raw';
+import levelsSrc from '../../level/levels.ts?raw';
+import storeSrc from '../../level/levelStore.ts?raw';
+import prefsSrc from '../../level/levelPrefs.ts?raw';
+import useLevelSrc from '../../level/useInterfaceLevel.tsx?raw';
+import registrySrc from '../../level/registry.ts?raw';
+
+const unescape = (s: string) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const at = (level: InterfaceLevel, el: ReactElement) => unescape(renderToStaticMarkup(<LevelOverride level={level}>{el}</LevelOverride>));
+const has = (h: string, label: string) => h.includes(`>${label}<`) || h.includes(`aria-label="${label}"`);
+const moreByScope = (all: string): Record<string, number> => {
+  const out: Record<string, number> = {};
+  for (const m of all.matchAll(/data-level="more"[^>]*data-level-scope="([^"]+)"/g)) out[m[1]] = (out[m[1]] ?? 0) + 1;
+  return out;
+};
+
+beforeEach(() => {
+  useStore.getState().setProject(createProject(), { resetHistory: true });
+  useStore.getState().setUi({ tool: 'select' });
+});
+
+describe('Letter colours (UI-85, UI-87)', () => {
+  it('Simple: the letters, presets, mode and Shuffle / One colour; the palette editor and Clear behind the chip', () => {
+    const p = createProject();
+    const layer = createTextLayer(p, 'MERRY');
+    const el = <LetterColors project={p} layer={layer} />;
+    const s = at('simple', el);
+    const a = at('all', el);
+    for (const l of ['Palette', 'How letters get their colour', 'Shuffle', 'One colour…']) expect(has(s, l), l).toBe(true);
+    expect(s).toContain('aria-label="Colour of each letter"');
+    expect(s).not.toContain('class="pp-palette"');
+    expect(has(s, 'Clear')).toBe(false);
+    expect(a).toContain('class="pp-palette"');
+    expect(has(a, 'Clear')).toBe(true);
+    expect(moreByScope(a)['text-colors']).toBe(2);
+  });
+});
+
+describe('Tool flyouts (UI-87)', () => {
+  it('every flyout shows all of its options at Simple (the active tool\'s options are basic)', () => {
+    const cases: [string, string[]][] = [
+      ['shape', ['Paper colour']],
+      ['lasso', ['Paper colour']],
+      ['tape', ['Kind of tape', 'Colour']],
+      ['glue', ['Glue', 'Brush size']],
+    ];
+    for (const [tool, labels] of cases) {
+      useStore.getState().setUi({ tool: tool as never });
+      const s = at('simple', <Toolbar />);
+      const a = at('all', <Toolbar />);
+      for (const l of labels) {
+        expect(s.includes(l), `${tool}: ${l} at Simple`).toBe(true);
+        expect(a.includes(l), `${tool}: ${l} at All`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('Dialogs (UI-87)', () => {
+  it('Export: file name, format, size and the Export button are basic at both levels; JPEG quality is `more` (alone, so it still shows)', () => {
+    for (const level of ['simple', 'all'] as const) {
+      const h = at(level, <ExportDialog />);
+      for (const l of ['Format', 'Size']) expect(h.includes(`>${l}<`), `${l} at ${level}`).toBe(true);
+      expect(h).toContain('File name');
+      expect(h).toContain('Export PNG');
+      expect(h).toContain('1× · ');
+    }
+  });
+
+  it('New card: name, size, photo, paper, style and Start cutting are basic at both levels', () => {
+    for (const level of ['simple', 'all'] as const) {
+      const h = at(level, <NewProjectDialog />);
+      for (const l of ['Card name', 'Card size', 'Card paper', 'Style', 'Start cutting']) expect(h.includes(l), `${l} at ${level}`).toBe(true);
+    }
+  });
+});
+
+describe('Dialogs: declared in source (the heavy ones are not rendered here)', () => {
+  it('Make a picture with AI: the seed, new-seed and extras rows are `more`; subject, style, shape, quality, count and Make it are not', () => {
+    const src = generateSrc;
+    expect(src).toContain('<LevelScope id="dialog:generate"');
+    expect(src.match(/<Setting level="more">/g)?.length).toBe(3);
+    // the hidden values still reach the request: the request is built from state, not from what is on screen
+    expect(src).toContain('seed: useSeed');
+    expect(src).toContain('negative: built.negative');
+  });
+  it('Cutting mat: smoothing and the view colour are `more`; selection, brush, cut tool, margin, skill, paper and the commit button are not', () => {
+    const src = matSrc;
+    expect(src).toContain('<LevelScope id="dialog:mat-touchup"');
+    expect(src.match(/<Setting level="more">/g)?.length).toBe(2);
+  });
+});
+
+describe('Simple is not a skill gate (UI-90)', () => {
+  it('the level kit never imports the skill model', () => {
+    const files: Record<string, string> = { 'Setting.tsx': settingSrc, 'LevelScope.tsx': scopeSrc, 'levels.ts': levelsSrc, 'levelStore.ts': storeSrc, 'levelPrefs.ts': prefsSrc, 'useInterfaceLevel.tsx': useLevelSrc, 'registry.ts': registrySrc };
+    for (const [f, src] of Object.entries(files)) expect(src, f).not.toMatch(/from '[^']*(skill|SKILL)[^']*'/);
+  });
+});

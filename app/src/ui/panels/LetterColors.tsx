@@ -14,6 +14,7 @@ import { getFont } from '../../fonts/registry';
 import { LETTERING_PRESET_COLOURS, getStyle, letteringPalette } from '../../model/styles';
 import { Button, ChoiceChips, ColorSwatch, CHRISTMAS_SWATCHES, type SwatchGroup } from '../kit';
 import { Section } from './controls';
+import { Setting } from '../level/Setting';
 import { editLayers, luminance } from './layerOps';
 
 function edit(layer: TextLayer, recipe: (l: Draft<TextLayer>) => void, label: string, coalesce?: string) {
@@ -141,7 +142,7 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
   const activePreset = presets.find((p) => p.colors.length === palette.length && p.colors.every((c, i) => same(c, palette[i])))?.id;
 
   return (
-    <Section title="Letter colours" id="text-colors" collapsible className="pp-text-colors">
+    <Section title="Letter colours" id="text-colors" level="simple" collapsible className="pp-text-colors">
       <div className="pp-letters" role="group" aria-label="Colour of each letter">
         {letterTokens(chars).map((tok) =>
           tok.kind === 'break' ? (
@@ -213,6 +214,7 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
           <PresetStrip key={p.id} name={p.name} colors={p.colors} active={activePreset === p.id} onPick={() => setPalette(p.colors, `Palette: ${p.name}`)} />
         ))}
       </div>
+      <Setting level="more">
       <div className="pp-palette">
         {palette.map((c, i) => (
           <span key={i} className="pp-pal-item">
@@ -233,6 +235,7 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
           />
         )}
       </div>
+      </Setting>
       <div className="pp-sub">How letters get their colour</div>
       <ChoiceChips<TextColorMode> value={layer.colorMode} columns={2} options={COLOR_MODES} onChange={(v) => edit(layer, (l) => void (l.colorMode = v), 'Colour mode')} />
       <div className="pp-actions pp-letter-actions">
@@ -260,6 +263,7 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
         >
           <span className="pp-onecolour-label">One colour…</span>
         </ColorSwatch>
+        <Setting level="more">
         <Button
           size="sm"
           variant="plain"
@@ -278,6 +282,7 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
         >
           Clear
         </Button>
+        </Setting>
       </div>
     </Section>
   );

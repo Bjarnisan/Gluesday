@@ -7,6 +7,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
+import { LevelScope } from '../level/LevelScope';
+import { Setting } from '../level/Setting';
 import { Button, ChoiceChips, Dialog, IconButton, Panel, Select, Slider, Spinner, TextInput, Toggle, type IconName } from '../kit';
 import type { CutToolId, ImageLayer, PaperTypeId, PieceLook } from '../../model/types';
 import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
@@ -921,6 +923,7 @@ export function CuttingMat() {
               </Panel>
 
               <Panel title="Touch up" className="cm-sec">
+                <LevelScope id="dialog:mat-touchup" title="Touch up" level="simple" contains="smoothing, view colour, dotted outline">
                 {(tool === 'brush' || tool === 'eraser') && <Slider label="Brush size" fx="brush" value={brushPx} min={2} max={BRUSH_MAX_PX} step={1} onChange={setBrushPx} format={(v) => `${Math.round(v)} px`} />}
                 {tool === 'wand' && (
                   <>
@@ -965,6 +968,7 @@ export function CuttingMat() {
                     Clear
                   </Button>
                 </div>
+                <Setting level="more">
                 <Slider label="Feather / smooth outline" fx="feather" value={smoothAmt} min={1} max={12} step={0.5} onChange={setSmoothAmt} format={(v) => v.toFixed(1)} hint="Rounds off jaggies and AI noise in the outline" />
                 <div className="cm-row">
                   <Button size="sm" disabled={empty} onClick={() => op('Smooth', (d) => smoothMask(d.mask, smoothAmt * Math.max(1, d.W / 900)))}>
@@ -974,6 +978,8 @@ export function CuttingMat() {
                     Clean specks
                   </Button>
                 </div>
+                </Setting>
+                <Setting level="more">
                 <div className="cm-row cm-view">
                   <span className="cm-label">View</span>
                   {(['blue', 'magenta', 'yellow', 'dim'] as TintId[]).map((t) => {
@@ -982,6 +988,8 @@ export function CuttingMat() {
                   })}
                   <Toggle label="Dotted outline" hint="Moving dotted line around the selection" checked={showAnts} onChange={setShowAnts} />
                 </div>
+                </Setting>
+                </LevelScope>
               </Panel>
 
             </div>

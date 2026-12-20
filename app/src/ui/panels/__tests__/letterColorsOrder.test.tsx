@@ -18,12 +18,13 @@ vi.mock('../../../engine/Engine', () => ({ effectiveElevationMm: () => 0, engine
 
 import { createProject, createTextLayer } from '../../../model/factory';
 import { LetterColors } from '../LetterColors';
+import { LevelOverride } from '../../level/useInterfaceLevel';
 
 describe('LetterColors order (P35)', () => {
   it('letters, presets, palette, "How letters get their colour", Shuffle', () => {
     const p = createProject();
     const layer = createTextLayer(p, 'MERRY');
-    const h = renderToStaticMarkup(<LetterColors project={p} layer={layer} />);
+    const h = renderToStaticMarkup(<LevelOverride level="all"><LetterColors project={p} layer={layer} /></LevelOverride>);
     const pos = [
       h.indexOf('aria-label="Colour of each letter"'),
       h.indexOf('>Palette<'),
@@ -41,7 +42,7 @@ describe('LetterColors order (P35)', () => {
   it('the palette × buttons are named', () => {
     const p = createProject();
     const layer = { ...createTextLayer(p, 'NOEL'), palette: ['#b3202a', '#1f6b3a'] };
-    const h = renderToStaticMarkup(<LetterColors project={p} layer={layer} />);
+    const h = renderToStaticMarkup(<LevelOverride level="all"><LetterColors project={p} layer={layer} /></LevelOverride>);
     expect(h).toContain('aria-label="Remove palette colour 1"');
   });
 });

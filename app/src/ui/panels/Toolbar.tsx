@@ -16,6 +16,8 @@ import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { paperColorCycle } from './layerOps';
 import { setTool, TOOL_HINTS } from '../viewport/shortcuts';
+import { LevelScope } from '../level/LevelScope';
+import { Setting } from '../level/Setting';
 import { GlitterFlyout } from '../../glitter/ui/GlitterFlyout';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { mm } from './format';
@@ -66,7 +68,8 @@ function ShapeFlyout() {
   const pal = getStyle(styleId).palette;
   const cycle = paperColorCycle(styleId, card);
   return (
-    <>
+    <LevelScope id="flyout:shape" title="Paper shape" level="simple" chip="none">
+      <Setting level="simple">
       <div className="tb-shapes">
         {SHAPE_TOOL_KINDS.map((k) => (
           <Button key={k} className="tb-shape" active={shapeKind === k} title={SHAPE_NAMES[k]} onClick={() => setUi({ shapeKind: k })}>
@@ -75,10 +78,13 @@ function ShapeFlyout() {
           </Button>
         ))}
       </div>
+      </Setting>
+      <Setting level="simple">
       <div className="pp-sub">Paper colour</div>
       <ColourPick value={color} auto={cycle[0] ?? pal[0]} mix={cycle} swatches={[...new Set([...pal, ...CHRISTMAS_SWATCHES])]} autoLabel="mix it up" onChange={(c) => set({ shapeColor: c })} />
+      </Setting>
       <p className="tb-hint">Drag on the card. Shift = square.</p>
-    </>
+    </LevelScope>
   );
 }
 
@@ -90,11 +96,13 @@ function LassoFlyout() {
   const pal = getStyle(styleId).palette;
   const cycle = paperColorCycle(styleId, card);
   return (
-    <>
+    <LevelScope id="flyout:lasso" title="Freehand cut" level="simple" chip="none">
+      <Setting level="simple">
       <div className="pp-sub">Paper colour</div>
       <ColourPick value={color} auto={cycle[0] ?? pal[0]} mix={cycle} swatches={[...new Set([...pal, ...CHRISTMAS_SWATCHES])]} autoLabel="mix it up" onChange={(c) => set({ shapeColor: c })} />
+      </Setting>
       <p className="tb-hint">Draw a loop on the card — a piece of paper is cut along your line.</p>
-    </>
+    </LevelScope>
   );
 }
 
@@ -104,7 +112,8 @@ function TapeFlyout() {
   const color = useToolPrefs((s) => s.tapeColor);
   const set = useToolPrefs((s) => s.set);
   return (
-    <>
+    <LevelScope id="flyout:tape" title="Tape" level="simple" chip="none">
+      <Setting level="simple">
       <div className="pp-sub">Kind of tape</div>
       <ChoiceChips<TapeKind>
         ariaLabel="Kind of tape"
@@ -113,10 +122,13 @@ function TapeFlyout() {
         options={TAPE_KINDS.map((t) => ({ value: t.id, label: t.name, hint: t.hint, swatch: tapeSwatch(t.id, t.color) }))}
         onChange={(v) => setUi({ tapeKind: v })}
       />
+      </Setting>
+      <Setting level="simple">
       <div className="pp-sub">Colour</div>
       <ColourPick value={color} auto={tapeKindDef(tapeKind).color} swatches={[...TAPE_KINDS.map((t) => t.color), ...CHRISTMAS_SWATCHES]} autoLabel="natural" onChange={(c) => set({ tapeColor: c })} />
+      </Setting>
       <p className="tb-hint">Drag from one end of the strip to the other. Click = a short piece.</p>
-    </>
+    </LevelScope>
   );
 }
 
@@ -126,7 +138,8 @@ function GlueFlyout() {
   const brush = useStore((s) => s.ui.glueBrushMm);
   const setUi = useStore((s) => s.setUi);
   return (
-    <>
+    <LevelScope id="flyout:glue" title="Glue brush" level="simple" chip="none">
+      <Setting level="simple">
       <div className="pp-sub">Glue</div>
       <ChoiceChips<GlueTypeId>
         ariaLabel="Glue"
@@ -135,9 +148,12 @@ function GlueFlyout() {
         options={PAINTABLE_GLUES.map((g) => ({ value: g, label: GLUE_SHORT[g], swatch: glueSwatch(g), hint: getGlueType(g).description }))}
         onChange={(v) => set({ glueType: v })}
       />
+      </Setting>
+      <Setting level="simple">
       <Slider label="Brush size" fx="brush" value={brush} min={2} max={40} step={0.5} format={mm} hint="Size of the glue brush" onChange={(v) => setUi({ glueBrushMm: v })} />
+      </Setting>
       <p className="tb-hint">Paint smears on the card. A new glue layer starts for each glue type.</p>
-    </>
+    </LevelScope>
   );
 }
 

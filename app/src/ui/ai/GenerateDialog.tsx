@@ -17,6 +17,8 @@ import { addGeneratedAsset, setCardBackground } from './assetActions';
 import { cropGeneratedToSubject } from './genCrop';
 import { openCuttingMat } from './actions';
 import { MatBackdrop } from './mat/MatBackdrop';
+import { LevelScope } from '../level/LevelScope';
+import { Setting } from '../level/Setting';
 import './ai.css';
 
 type Quality = 'fast' | 'quality';
@@ -317,6 +319,8 @@ export function GenerateDialog() {
                 { value: 'wide', label: 'Wide' },
               ]}
             />
+            <LevelScope id="dialog:generate" title="Make a picture" level="simple" contains="the random seed, things to avoid, the full prompt">
+            <Setting level="more">
             <div className="cm-row gen-seed">
               <span className="cm-label">Seed</span>
               <TextInput value={String(seed)} onChange={(v) => setSeed(Math.max(0, parseInt(v.replace(/\D/g, '') || '0', 10)))} ariaLabel="Seed (number for the random pattern)" />
@@ -324,7 +328,11 @@ export function GenerateDialog() {
                 Roll
               </Button>
             </div>
+            </Setting>
+            <Setting level="more">
             <Toggle label="New seed every time" checked={newSeedEachTime} onChange={setNewSeedEachTime} hint="Off = the same seed gives the same picture again" />
+            </Setting>
+            <Setting level="more">
             <Button size="sm" variant="plain" onClick={() => setShowAdvanced((v) => !v)}>
               {showAdvanced ? '▾ Hide extras' : '▸ Extras (avoid…, full prompt)'}
             </Button>
@@ -342,6 +350,8 @@ export function GenerateDialog() {
                 </div>
               </>
             )}
+            </Setting>
+            </LevelScope>
           </Panel>
           </div>
           <Panel className="gen-go" seed="gen-go" tape="none">
