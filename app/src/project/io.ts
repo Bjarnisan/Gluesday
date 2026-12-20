@@ -16,9 +16,13 @@
  * When the backend (FastAPI on :8765) is not running, saving falls back to a browser download.
  */
 import type { AssetMeta, ID, Project } from '../model/types';
-import { useStore } from '../state/store';
-import { clearAssets, getAssetBlob, getAssetMeta, putAsset, registerAsset } from '../assets/assetStore';
+import { useStore, withStepIds } from '../state/store';
+import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, putAsset, registerAsset } from '../assets/assetStore';
+import { encodeFileHistory, readFileHistory } from './history/file';
+import { getHistoryPrefs } from './history/prefs';
+import { HISTORY_FILE_NAME, type HistoryAssetMeta } from './history/format';
 import {
+  docForWrite,
   formatBytes,
   isDefaultProjectName,
   nameFromFileName,
@@ -192,7 +196,11 @@ export async function makeThumbnail(project: Project): Promise<Uint8Array | null
  * Serialises a project + its asset blobs into .gluesday bytes. Assets the layers reference but
  * whose meta was never added to project.assets are added from the asset store (robustness).
  */
-export async function buildProjectZip(project: Project, opts: { thumbnail?: boolean } = {}): Promise<{ bytes: Uint8Array; missing: string[] }> {
+export async function buildProjectZip(project: Project, opts: { thumbnail?: boolean; history?: boolean } = {}): Promise<{ bytes: Uint8Array; missing: string[] }> {
+  // the undo / redo lists are read in the same tick as the card (before any await), so they match it
+  const live = useStore.getState();
+  const histPast = opts.history === false ? [] : withStepIds(live.past);
+  const histFuture = opts.history === false ? [] : withStepIds(live.future);
   const assets: Record<ID, AssetMeta> = { ...project.assets };
   for (const id of referencedAssetIds(project)) {
     if (!assets[id]) {
@@ -213,7 +221,33 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
   }
   const doc: Project = assets === project.assets ? project : { ...project, assets };
   const thumb = opts.thumbnail === false ? null : await makeThumbnail(project);
-  return { bytes: packProject(doc, packed, thumb), missing };
+  // the undo history (history.json): never fatal, a card that cannot carry its history is saved without it
+  let extraEntries: ((projectJson: Uint8Array) => Record<string, Uint8Array>) | undefined;
+  try {
+    const prefs = getHistoryPrefs();
+    const enc = encodeFileHistory(docForWrite(doc), histPast, histFuture, {
+      maxSteps: prefs.steps,
+      keepRemovedPictures: prefs.keepRemovedPictures,
+      packedAssetIds: new Set(packed.map((a) => a.id)),
+      missingAssetIds: new Set(Object.keys(assets).filter((id) => !getAssetBlob(id))),
+      assetSize: (id) => getAssetBlob(id)?.size ?? null,
+      assetMeta: (id) => (getAssetMeta(id) as unknown as HistoryAssetMeta | undefined) ?? null,
+      now: Date.now(),
+    });
+    if (enc) {
+      for (const id of enc.extraAssetIds) {
+        const blob = getAssetBlob(id);
+        const meta = getAssetMeta(id);
+        if (!blob || packed.some((a) => a.id === id)) continue;
+        const mime = meta?.mime && meta.mime !== 'application/octet-stream' ? meta.mime : blob.type || 'application/octet-stream';
+        packed.push({ id, mime, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      }
+      extraEntries = (projectJson) => ({ [HISTORY_FILE_NAME]: enc.finish(projectJson) });
+    }
+  } catch (e) {
+    log.warn('io', `the undo history was not saved: ${(e as Error).message}`);
+  }
+  return { bytes: packProject(doc, packed, thumb, extraEntries), missing };
 }
 
 function triggerDownload(bytes: Uint8Array, fileName: string): void {
@@ -382,11 +416,18 @@ export function fitCardInView(): void {
 export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: string | null; fileName?: string }): Promise<Project> {
   const up = unpackProject(bytes);
   // a card the user never named (old default 'Christmas card' or new 'My card') takes the file's name
-  if (opts.fileName && isDefaultProjectName(up.project.name)) up.project.name = nameFromFileName(opts.fileName);
+  let renamedFrom: string | null = null;
+  if (opts.fileName && isDefaultProjectName(up.project.name)) {
+    renamedFrom = up.project.name;
+    up.project.name = nameFromFileName(opts.fileName);
+  }
   clearAssets();
   for (const [id, a] of up.assets) registerAsset(up.project.assets[id], new Blob([a.bytes as Uint8Array<ArrayBuffer>], { type: a.mime }));
+  // the saved undo history: never blocks opening (readFileHistory does not throw; problems only shorten it)
+  const hist = readFileHistory(up.raw, up.project, { renamedFrom, isRegistered: (id) => hasAsset(id), now: () => performance.now() });
+  for (const x of hist.extraAssets) registerAsset(x.meta as unknown as AssetMeta, new Blob([x.bytes as Uint8Array<ArrayBuffer>], { type: x.mime }));
   const st = useStore.getState();
-  st.setProject(up.project, { savedName: opts.savedName });
+  st.installHistory(up.project, { past: hist.past, future: hist.future }, { savedName: opts.savedName, left: hist.left });
   st.closeDialog();
   fitCardInView();
   const msg = `Opened “${up.project.name}” — ${up.project.layers.length} piece(s)`;

@@ -130,7 +130,7 @@ describe('tape laid by a hand', () => {
 describe('automatic tape-corners strips follow the skill', () => {
   it('are specced with the hand of the piece skill (not the plain look)', () => {
     expect(gluePassSource).toMatch(/tapeHand\(ladder\)/);
-    expect(gluePassSource).toMatch(/tapeSpec\(feel\.kind[^\n]*, hand\)/);
+    expect(gluePassSource).toMatch(/tapeSpec\(feel\.kind[^\n]*, hand(, ductLongTearPick\(s\.seed\))?\)/);
   });
 
   it('look rougher at Daycare than at Master and exactly clean at God-like', () => {

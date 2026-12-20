@@ -417,22 +417,16 @@ void main() {
     if (u_padShow > 0.0) {
       float pad = textureLod(u_glue, uv, lodF).r;
       col = mix(col, max(col, vec3(0.55, 0.53, 0.48)), pad * u_padShow);
-      // between and around the pads a flexible sheet sags toward the card: the pad map blurred over ~3 mm is a
-      // soft plateau over each pad, its rim a gentle dimple (up to ~0.12 mm on thin paper, none on stiff card)
-      float sl = max(lodF, log2(3.0 / mmPerTex));
-      float sgs = max(stepT, 1.5 / mmPerTex);
-      float p0 = textureLod(u_glue, uv, sl).r;
-      float px = textureLod(u_glue, uv + vec2(sgs / u_texSize.x, 0.0), sl).r;
-      float py = textureLod(u_glue, uv + vec2(0.0, sgs / u_texSize.y), sl).r;
-      float sag = 0.12 * (1.0 - u_stiff);
-      vec2 sg = vec2(px - p0, py - p0) / (sgs * mmPerTex) * sag;
+      // around each pad a flexible sheet sags toward the card: the same blurred pad map as the streak bumps above (no
+      // extra texture reads: compile cost) with a much larger amplitude, up to ~0.1 mm on thin paper, none on stiff card
+      float sag = 0.1 * (1.0 - u_stiff);
+      vec2 sg = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * sag;
       grad += sg * min(1.0, 0.1 / max(length(sg), 1e-4));
-      hgt += p0 * sag;
+      hgt += g0 * sag;
     }
     // a hot-glue lump shows through thin paper as a slightly darker spot (R = its footprint under the paper)
     if (u_hotShow > 0.0) {
-      float lump = textureLod(u_glue, uv, glod).r;
-      col *= 1.0 - lump * u_hotShow * 0.35;
+      col *= 1.0 - g0 * u_hotShow * 0.35;
     }
     // soaked glue makes a thin sheet a little clearer: soft damp patches, at most +8 % transmission
     // (the strokes themselves read as ruled bands through vellum / tissue: critic paper-C)

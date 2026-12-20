@@ -24,6 +24,7 @@ import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model
 import { newId } from '../util/random';
 import { ASPECT_MAX, ASPECT_MIN } from '../engine/layerGeometry';
 import { createGlitterLayer, GLITTER_MIME, normalizeGlitterLayer } from '../glitter/model';
+import { FILE_HISTORY_READ_MAX_BYTES, type UnpackedRaw, type ZipHooks } from './history/format';
 
 /** Extension of the project files Gluesday writes. */
 export const PROJECT_EXT = '.gluesday';
@@ -110,13 +111,34 @@ export function assetPath(id: ID, mime: string): string {
   return `assets/${id}.${extForMime(mime)}`;
 }
 
-/** Builds the zip bytes. `assets` should contain one entry per project.assets id (missing ones are skipped). */
-export function packProject(project: Project, assets: PackedAsset[], thumbnail?: Uint8Array | null): Uint8Array {
-  const files: Zippable = {};
+/** The card exactly as packProject writes it to project.json (current format id, no empty group set). */
+export function docForWrite(project: Project): Project {
   // always write the current format id (a card restored from an old autosave may still say 'xmascard')
   let doc: Project = project.format === PROJECT_FORMAT ? project : { ...project, format: PROJECT_FORMAT };
   if (doc.groups && !doc.groups.list?.length) doc = Object.assign({}, doc, { groups: undefined }); // (never write an empty set)
-  files[PROJECT_JSON] = [strToU8(JSON.stringify(doc)), { level: 6 }];
+  return doc;
+}
+
+/**
+ * Builds the zip bytes. `assets` should contain one entry per project.assets id (missing ones are skipped).
+ * `extraEntries` (generic hook, zip.ts knows nothing about history) receives the exact project.json bytes and
+ * returns more entries to store, e.g. `{ 'history.json': bytes }`.
+ */
+export function packProject(
+  project: Project,
+  assets: PackedAsset[],
+  thumbnail?: Uint8Array | null,
+  extraEntries?: ZipHooks['extraEntries'],
+): Uint8Array {
+  const files: Zippable = {};
+  const doc = docForWrite(project);
+  const projectJson = strToU8(JSON.stringify(doc));
+  files[PROJECT_JSON] = [projectJson, { level: 6 }];
+  if (extraEntries) {
+    for (const [name, bytes] of Object.entries(extraEntries(projectJson))) {
+      if (name !== PROJECT_JSON && !name.startsWith('assets/')) files[name] = [bytes, { level: 6 }];
+    }
+  }
   for (const a of assets) {
     const ext = extForMime(a.mime);
     files[`assets/${a.id}.${ext}`] = [a.bytes, { level: levelFor(ext) }];
@@ -132,6 +154,8 @@ export interface UnpackedProject {
   thumbnail: Uint8Array | null;
   /** Human-readable problems that did not prevent opening (missing assets...). */
   warnings: string[];
+  /** What the unzip already inflated, for readers of extra entries (the saved undo history). */
+  raw: UnpackedRaw;
 }
 
 function isZip(bytes: Uint8Array): boolean {
@@ -141,9 +165,20 @@ function isZip(bytes: Uint8Array): boolean {
 /** Parses a .gluesday / .xmascard file (zip) — or a bare project.json — into a validated project + asset bytes. */
 export function unpackProject(bytes: Uint8Array): UnpackedProject {
   let files: Record<string, Uint8Array>;
+  const skipped: string[] = [];
   if (isZip(bytes)) {
     try {
-      files = unzipSync(bytes);
+      // entries that are not the card (project.json, assets/) and are huge are not inflated (a hostile history.json)
+      files = unzipSync(bytes, {
+        filter: (f) => {
+          const card = f.name === PROJECT_JSON || f.name.endsWith('/' + PROJECT_JSON) || /(^|\/)assets\//.test(f.name);
+          if (!card && f.originalSize > FILE_HISTORY_READ_MAX_BYTES) {
+            skipped.push(f.name);
+            return false;
+          }
+          return true;
+        },
+      });
     } catch (e) {
       throw new ProjectFileError(`The file is damaged (could not unzip: ${(e as Error).message}).`);
     }
@@ -161,9 +196,11 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
     prefix = pj.slice(0, -PROJECT_JSON.length);
   }
   let json: unknown;
+  let projectJsonText = '';
   try {
     let text = strFromU8(files[prefix + PROJECT_JSON]);
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+    projectJsonText = text;
     json = JSON.parse(text);
   } catch (e) {
     throw new ProjectFileError(`project.json is not valid JSON (${(e as Error).message}).`);
@@ -191,7 +228,18 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
     assets.set(id, { mime, bytes: files[f.path] });
   }
   const thumb = files[prefix + THUMBNAIL_PATH] ?? null;
-  return { project, assets, thumbnail: thumb, warnings };
+  const raw: UnpackedRaw = {
+    prefix,
+    projectJson: files[prefix + PROJECT_JSON],
+    projectJsonText,
+    entry: (path) => files[path] ?? null,
+    assetFile: (id) => {
+      const f = byId.get(id);
+      return f ? { ext: f.ext, bytes: files[f.path] } : null;
+    },
+    skipped,
+  };
+  return { project, assets, thumbnail: thumb, warnings, raw };
 }
 
 // ---------------------------------------------------------------------------

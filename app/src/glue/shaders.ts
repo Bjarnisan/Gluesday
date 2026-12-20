@@ -606,6 +606,11 @@ uniform mat2 u_rot;          // tape frame -> canvas frame
 uniform float u_tpmm;        // target px per mm
 uniform float u_pxPerMm;
 uniform float u_len, u_wid, u_seed, u_profH;
+#if TK == 3
+uniform sampler2D u_long;    // duct lengthwise rip (tapeLook.tapeLongEdges), see longAt
+uniform float u_longOn;      // 1 = this strip has a lengthwise rip, 0 = none (the default)
+uniform vec2 u_longSides;    // which long edge is torn: x = the one at y < 0, y = the one at y > 0
+#endif
 uniform vec3 u_col, u_col2;  // sRGB
 uniform int u_pattern;
 uniform vec4 u_lift;         // lift0 mm, len0 mm, lift1 mm, len1 mm
@@ -695,9 +700,27 @@ float halfW(float x) {
   return hw;
 }
 
+#if TK == 3
+// Lengthwise rip of a duct strip (GLU-118, tapeLook.tapeLongEdges): R,G = inward offset and loose-thread stub length (mm) of the edge at
+// y < 0, B,A the same for y > 0, over x in [-len/2, len/2]. Returns (offset, stub) of the edge under p; 0 unless the strip has the flag
+// and that side is torn (u_longOn = 0 by default: every other strip takes the old path untouched).
+vec2 longAt(vec2 p) {
+  if (u_longOn < 0.5) return vec2(0.0);
+  float s = p.y < 0.0 ? 0.0 : 1.0;
+  if ((s < 0.5 ? u_longSides.x : u_longSides.y) < 0.5) return vec2(0.0);
+  float N = float(textureSize(u_long, 0).x);
+  float lod = clamp(log2(N / (u_len * u_tpmm)) - 0.5, 0.0, 4.0);
+  vec4 t = textureLod(u_long, vec2((p.x + u_len * 0.5) / u_len, 0.5), lod);
+  return s < 0.5 ? t.rg : t.ba;
+}
+#endif
+
 float covAt(vec2 p, float aa) {
   vec4 pr = prof(p.y);
   float hw = halfW(p.x);
+#if TK == 3
+  hw -= longAt(p).x;
+#endif
   float e0 = -u_len * 0.5 + pr.r, e1 = u_len * 0.5 - pr.g;
   return ss(hw + aa, hw - aa, abs(p.y)) * ss(e0 - aa, e0 + aa, p.x) * ss(e1 + aa, e1 - aa, p.x);
 }
@@ -770,6 +793,10 @@ void main() {
   vec3 Lt = normalize(vec3(transpose(u_rot) * u_L.xy, u_L.z));
   vec4 pr = prof(p.y);
   float hw = halfW(p.x);
+#if TK == 3
+  vec2 lg = longAt(p);
+  hw -= lg.x;
+#endif
   float e0 = -u_len * 0.5 + pr.r, e1 = u_len * 0.5 - pr.g;
   // ends: pixel-footprint coverage. Each end's distance over its screen gradient is the distance in px
   // across the (pre-filtered) end line, so a slanted or wavy torn end is anti-aliased across itself,
@@ -828,6 +855,13 @@ void main() {
       fib = max(fib, 0.85 * ss(lw + aa, lw - aa, b) * (1.0 - (left ? c0 : c1)) * ss(hw + aa, hw - aa, abs(p.y)));
 #endif
     }
+  }
+#endif
+#if TK == 3
+  // the loose weft threads of a lengthwise rip: cloth colour beyond the film edge, no film gloss (drawn through fib)
+  if (lg.y > 0.0) {
+    float dd = hw - abs(p.y);
+    fib = max(fib, ss(aa, -aa, dd) * ss(-lg.y - aa, -lg.y + aa, dd) * ss(0.0, 2.0 * aa, lg.y));
   }
 #endif
   // ---- fuzzy long edges (owner answer fibres-tape-edges): short hairs along both long sides, the shared hair law (render/edgeFibres

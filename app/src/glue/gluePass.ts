@@ -24,7 +24,7 @@ import { buildOverlayMap } from './overlay';
 import { buildStringMap } from './hotStringMap';
 import { buildStrokeMap } from './strokes';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
-import { DUCT_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeProfile, tapeSpec, type TapeSpec } from './tapeLook';
+import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, ductLongTearPick, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
 import { MAX_WRINKLES, tapeHand } from './tapeSkill';
 import { COPY_FS, COPY_VS, GLUE_VS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
 
@@ -536,7 +536,10 @@ export function createGluePass(kit: GLKit): GluePass {
     // a clumsy hand's ends reach further out of line (tear depth, cut wobble, a crooked cut over half the width)
     const handReach = spec.tear !== undefined ? Math.max(0, 3 * spec.tear + (spec.waver ?? 0) + (spec.jag ?? 0) + 0.5 * spec.widthMm * Math.max(...spec.endAngles.map((a) => Math.abs(Math.tan(a)))) - 3) : 0;
     const x0 = -spec.lengthMm / 2 - margin - endReach - handReach, x1 = spec.lengthMm / 2 + margin + endReach + handReach;
-    const y0 = -spec.widthMm / 2 - margin, y1 = spec.widthMm / 2 + margin;
+    // a lengthwise-torn duct strip (GLU-118) has loose threads up to DUCT_LONG_FIB_MAX beyond the nominal long edge
+    const longEdges = tapeLongEdges(spec);
+    const longReach = longEdges ? DUCT_LONG_FIB_MAX : 0;
+    const y0 = -spec.widthMm / 2 - margin - longReach, y1 = spec.widthMm / 2 + margin + longReach;
     const corners: [number, number][] = [mat3Apply(m, x0, y0), mat3Apply(m, x1, y0), mat3Apply(m, x0, y1), mat3Apply(m, x1, y1)];
     const box = targetBox(ctx, corners, 2);
     if (!box) return;
@@ -569,6 +572,9 @@ export function createGluePass(kit: GLKit): GluePass {
       .tex('u_height', ht.tex)
       .tex('u_prof', prof.tex)
       .f('u_profH', prof.halfH)
+      .tex('u_long', longEdges ? longEdgeTex(spec, longEdges) : dummy())
+      .f('u_longOn', longEdges ? 1 : 0)
+      .f('u_longSides', longEdges?.edges[0] ? 1 : 0, longEdges?.edges[1] ? 1 : 0)
       .f('u_hasHeight', ht.has)
       .f('u_targetSize', ctx.targetSize[0], ctx.targetSize[1])
       .f('u_tpmm', tpmm)
@@ -627,6 +633,34 @@ export function createGluePass(kit: GLKit): GluePass {
     profiles.set(key, e);
     evict(profiles, 256);
     return e;
+  }
+
+  /** The lengthwise rip of a duct strip as a 1-D RGBA16F texture (R,G = off, fib of the y < 0 edge; B,A = those of the y > 0 edge) with a mip chain. */
+  function longEdgeTex(spec: TapeSpec, le: TapeLongEdges): WebGLTexture {
+    const key = `long|${spec.seed}|${spec.lengthMm}|${spec.tear}|${spec.longTear?.join(',')}`;
+    let e = profiles.get(key);
+    if (e) {
+      e.used = ++serial;
+      return e.tex;
+    }
+    const data = new Float32Array(le.n * 4);
+    for (let i = 0; i < le.n; i++) {
+      const a = le.edges[0], b = le.edges[1];
+      data[i * 4] = a ? a.off[i] : 0;
+      data[i * 4 + 1] = a ? a.fib[i] : 0;
+      data[i * 4 + 2] = b ? b.off[i] : 0;
+      data[i * 4 + 3] = b ? b.fib[i] : 0;
+    }
+    const tex = kit.texture({ width: le.n, height: 1, internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data, filter: gl.LINEAR });
+    const mips = profileMips(data, le.n);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (let k = 1; k < mips.length; k++) gl.texImage2D(gl.TEXTURE_2D, k, gl.RGBA16F, mips[k].length / 4, 1, 0, gl.RGBA, gl.FLOAT, mips[k]);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    e = { tex, w: le.n, h: 1, used: ++serial, halfH: 0 };
+    profiles.set(key, e);
+    evict(profiles, 256);
+    return tex;
   }
 
   function uploadRGBA(data: Uint8ClampedArray, w: number, h: number): WebGLTexture {
@@ -868,7 +902,7 @@ export function createGluePass(kit: GLKit): GluePass {
           const { skill: ladder } = piece.look.cut;
           const hand = tapeHand(ladder);
           for (const s of list) {
-            const spec = tapeSpec(feel.kind, s.lengthMm, s.widthMm, feel.color, feel.pattern, s.seed, piece.look.glue.lift, hand);
+            const spec = tapeSpec(feel.kind, s.lengthMm, s.widthMm, feel.color, feel.pattern, s.seed, piece.look.glue.lift, hand, ductLongTearPick(s.seed));
             let m = mat3Mul(gpu.matrix, mat3Translate(s.cx, s.cy));
             m = mat3Mul(m, mat3Rotate(s.angle));
             m = mat3Mul(m, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
@@ -898,7 +932,7 @@ export function createGluePass(kit: GLKit): GluePass {
       enter();
       try {
         const lift = layer.look.glue?.lift ?? 0.3;
-        const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift, tapeHand(layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill')));
+        const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift, tapeHand(layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill')), ductLongTearPick(layer.seed));
         const m = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
         drawTape(ctx, spec, m, layer.opacity, TENT_REACH_LAYER);
       } finally {

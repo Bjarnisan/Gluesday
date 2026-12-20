@@ -11,6 +11,9 @@ import type { ID, Layer, Project } from '../model/types';
 import { createProject, startLoose } from '../model/factory';
 import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 import { followGlitter } from '../glitter/follow';
+import { newId } from '../util/random';
+import { offsetOf, shiftHistory } from '../project/history/nav';
+import type { HistoryEntryV2, HistoryLeftOut, HistoryTarget } from '../project/history/format';
 
 export type ToolId =
   | 'select' // move / rotate / scale pieces
@@ -61,12 +64,21 @@ export interface UiState {
 export interface HistoryEntry {
   project: Project;
   label: string;
+  /** Stable step id (`h_…`), kept through undo / redo / save / reopen. Absent only on entries made by hand (tests). */
+  id?: string;
+  /** Wall-clock ms when the step was made (0 / absent = unknown). */
+  at?: number;
   /**
    * What was selected while `project` was the current card: an Undo entry keeps the selection from before the
    * step, a Redo entry the one from after it. Undo and Redo put it back (pieces that no longer exist are dropped).
-   * Not saved with the card: the history is never written to a file.
+   * Not saved with the card: the selection is not part of the saved history (only labels, ids, times and states are).
    */
   selection?: ID[];
+}
+
+/** An entry with the id and time the saved-history code needs (made up for entries built by hand). */
+export function withStepIds(entries: readonly HistoryEntry[]): HistoryEntryV2<Project>[] {
+  return entries.map((e, i) => ({ id: e.id ?? `h_x${i}`, at: e.at ?? 0, label: e.label, project: e.project }));
 }
 
 export interface AppState {
@@ -78,8 +90,16 @@ export interface AppState {
   ui: UiState;
   past: HistoryEntry[];
   future: HistoryEntry[];
+  /** Steps a loaded file's history could not bring (older ones were not saved or not readable); null = none / unknown. */
+  historyLeft: HistoryLeftOut | null;
 
   setProject(p: Project, opts?: { savedName?: string | null; resetHistory?: boolean }): void;
+  /** Opens a card together with the undo / redo steps read from its file. Same as setProject, then the steps. */
+  installHistory(p: Project, h: { past: HistoryEntry[]; future: HistoryEntry[] }, opts: { savedName: string | null; left?: HistoryLeftOut | null }): void;
+  /** n undos (offset < 0) or n redos (offset > 0) at once, like pressing Undo / Redo n times. False if out of range. */
+  jumpBy(offset: number): boolean;
+  /** Goes to the state before the oldest kept step ("origin") or right after a step. False if the step is unknown. */
+  jumpTo(target: HistoryTarget): boolean;
   /**
    * Edit the project. `label` names the undo step. Pass `coalesce` (a key) to merge rapid
    * consecutive edits (slider drags, moves) into a single undo step.
@@ -223,6 +243,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
   past: [],
   future: [],
+  historyLeft: null,
 
   setProject(p, opts) {
     set({
@@ -232,7 +253,42 @@ export const useStore = create<AppState>((set, get) => ({
       selection: [],
       past: opts?.resetHistory === false ? get().past : [],
       future: [],
+      historyLeft: null,
     });
+  },
+
+  installHistory(p, h, opts) {
+    lastCoalesce = null;
+    get().setProject(p, { savedName: opts.savedName });
+    set({ past: h.past.slice(-MAX_HISTORY), future: h.future.slice(0, MAX_HISTORY), historyLeft: opts.left ?? null });
+  },
+
+  jumpBy(offset) {
+    const { past, future, project, selection } = get();
+    if (offset === 0) return true;
+    const r = shiftHistory(past as HistoryEntryV2<Project>[], future as HistoryEntryV2<Project>[], project, offset);
+    if (!r) return false;
+    lastCoalesce = null;
+    // the selection that went with the step now current: before the oldest undone step, or after the last redone one
+    const sel = offset < 0 ? past[past.length + offset]?.selection : future[offset - 1]?.selection;
+    const noSel = (e: HistoryEntryV2<Project> & { selection?: ID[] }): HistoryEntry => ({ ...e, selection: undefined });
+    const label = offset < 0 ? past[past.length + offset].label : future[offset - 1].label;
+    set({
+      project: r.project,
+      past: r.past.map(noSel),
+      future: r.future.map(noSel),
+      dirty: r.project !== savedProject,
+      selection: keepExisting(sel ?? selection, r.project),
+      ui: { ...get().ui, status: offset < 0 ? `Went back to before: ${label}` : `Went forward to: ${label}` },
+    });
+    return true;
+  },
+
+  jumpTo(target) {
+    const { past, future } = get();
+    const ids = (l: HistoryEntry[]): string[] => l.map((e) => e.id ?? '');
+    const o = offsetOf(ids(past), ids(future), target);
+    return o === null ? false : get().jumpBy(o);
   },
 
   updateProject(recipe, opts) {
@@ -254,7 +310,7 @@ export const useStore = create<AppState>((set, get) => ({
     if (coalesce) {
       set({ project: next, dirty: true, future: [] });
     } else {
-      const past = [...get().past, { project: prev, label: opts?.label ?? 'Edit', selection: get().selection }];
+      const past = [...get().past, { project: prev, label: opts?.label ?? 'Edit', selection: get().selection, id: newId('h_'), at: Date.now() }];
       if (past.length > MAX_HISTORY) past.shift();
       set({ project: next, dirty: true, past, future: [] });
     }
@@ -331,7 +387,7 @@ export const useStore = create<AppState>((set, get) => ({
     set({
       project: e.project,
       past: past.slice(0, -1),
-      future: [{ project, label: e.label, selection }, ...future],
+      future: [{ project, label: e.label, selection, id: e.id, at: e.at }, ...future],
       dirty: e.project !== savedProject,
       selection: keepExisting(e.selection ?? selection, e.project),
       ui: { ...ui, status: `Undid: ${e.label}` },
@@ -345,7 +401,7 @@ export const useStore = create<AppState>((set, get) => ({
     set({
       project: e.project,
       future: future.slice(1),
-      past: [...past, { project, label: e.label, selection }],
+      past: [...past, { project, label: e.label, selection, id: e.id, at: e.at }],
       dirty: e.project !== savedProject,
       selection: keepExisting(e.selection ?? selection, e.project),
       ui: { ...ui, status: `Redid: ${e.label}` },

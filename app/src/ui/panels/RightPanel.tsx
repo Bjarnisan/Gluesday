@@ -11,13 +11,14 @@ import { boardEdgeKind } from '../theme/themes';
 import { AssetsPanel } from '../ai/AssetsPanel';
 import { ReferencesPanel } from '../references/ReferencesPanel';
 import { LayersPanel } from './LayersPanel';
+import { HistoryPanel } from './HistoryPanel';
 import { PropertiesPanel } from './PropertiesPanel';
 import { StylePanel } from './StylePanel';
 import { ScenePanel } from './scene/ScenePanel';
 import './panels.css';
 
-type TabId = 'layers' | 'style' | 'scene' | 'assets' | 'references';
-const TAB_IDS: TabId[] = ['layers', 'style', 'scene', 'assets', 'references'];
+type TabId = 'layers' | 'style' | 'scene' | 'assets' | 'references' | 'history';
+const TAB_IDS: TabId[] = ['layers', 'style', 'scene', 'assets', 'references', 'history'];
 
 const LIST_H_KEY = 'rp-list-h';
 
@@ -128,6 +129,7 @@ export function RightPanel() {
             { id: 'scene', label: 'Render', icon: 'light', title: 'Render environment: lights, room, mood, camera and table' },
             { id: 'assets', label: 'Assets', icon: 'image', title: 'Pictures: import and AI' },
             { id: 'references', label: 'Refs', icon: 'book', title: 'Reference photos of real paper' },
+            { id: 'history', label: 'History', icon: 'undo', title: 'Every step you made: click one to go there' },
           ]}
           active={tab}
           onChange={(id) => setUi({ rightTab: id })}
@@ -155,6 +157,7 @@ export function RightPanel() {
         {tab === 'scene' && <ScenePanel />}
         {tab === 'assets' && <AssetsPanel />}
         {tab === 'references' && <ReferencesPanel />}
+        {tab === 'history' && <HistoryPanel />}
       </div>
     </div>
   );

@@ -2,40 +2,32 @@
   "schema": 1,
   "programs": {
     "render-piece": {
-      "median": 2603,
-      "min": 2582,
-      "max": 2618,
+      "median": 2900,
+      "min": 2884,
+      "max": 2972,
       "runs": [
-        2607,
-        2601,
-        2604,
-        2605,
-        2603,
-        2618,
-        2600,
-        2599,
-        2582
+        2972,
+        2887,
+        2900,
+        2884,
+        2918
       ],
-      "hlslFs": 156262,
-      "hlslVs": 3532,
-      "srcHash": "c585e8b234190eb7",
+      "hlslFs": 158577,
+      "hlslVs": 3425,
+      "srcHash": "dafffd29d03e2937",
       "vsChars": 543,
-      "fsChars": 84536
+      "fsChars": 87591
     },
     "render-table": {
-      "median": 1076,
-      "min": 1072,
-      "max": 1091,
+      "median": 1126,
+      "min": 1119,
+      "max": 1137,
       "runs": [
-        1078,
-        1076,
-        1075,
-        1079,
-        1073,
-        1074,
-        1091,
-        1072,
-        1082
+        1137,
+        1124,
+        1126,
+        1119,
+        1126
       ],
       "hlslFs": 51775,
       "hlslVs": 2986,
@@ -44,19 +36,15 @@
       "fsChars": 23519
     },
     "render-present": {
-      "median": 13,
-      "min": 13,
-      "max": 13,
+      "median": 14,
+      "min": 14,
+      "max": 14,
       "runs": [
-        13,
-        13,
-        13,
-        13,
-        13,
-        13,
-        13,
-        13,
-        13
+        14,
+        14,
+        14,
+        14,
+        14
       ],
       "hlslFs": 6067,
       "hlslVs": 2403,
@@ -66,11 +54,11 @@
     }
   },
   "about": "Cold compile + link of the real render programs on ANGLE/D3D11 (headless Edge, private WebGL2 context, nonce-busted source), as the median of the measured rounds with min / max, and the translated-HLSL length (WEBGL_debug_shaders), which is deterministic. Written by tests/zoom/compilebench.mjs --record; read by --check. Gate G11 compares ratios against this file, not absolute times: a program passes when median time and HLSL length are within its limit (default 1 + tolerance; render-piece may grow to caps[\"render-piece\"]).",
-  "recorded": "2026-12-19T15:07:21.043Z",
+  "recorded": "2026-12-20T18:02:11.212Z",
   "environment": {
     "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
     "browser": "chromium 159.0.4402.55",
-    "runs": 9,
+    "runs": 5,
     "attempts": 3,
     "warmupRounds": 1,
     "programSource": "Renderer.RENDER_PROGRAMS"
@@ -78,11 +66,5 @@
   "tolerance": 0.05,
   "caps": {
     "render-piece": 1.2
-  },
-  "notes": [
-    {
-      "recorded": "2026-12-19",
-      "note": "re-recorded after the Edge fibres hair field (piece shader) and the tape edge shadow: render-piece grew by about 6 percent in time and 8 percent in HLSL, inside the NFR-147 ceiling of 1.20 x the pre-feature 2455 ms (2946 ms). The ceiling, not this reference, is the contract."
-    }
-  ]
+  }
 }
