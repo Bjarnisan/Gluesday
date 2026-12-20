@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "about": "Measured headless on this machine (software/ANGLE GL, NOT an RTX 3080). Limits are the recorded value x margin; tests/budget/budget.mjs exits 1 when a measurement is over its limit.",
+  "recorded": "2026-12-20T21:24:42.269Z",
+  "margin": 2,
+  "absolute": {
+    "staticFrameMedianMs": 50,
+    "dirtyFrameMedianMs": 50
+  },
+  "measured": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "browser": "chromium 159.0.4402.55",
+    "layers": 7,
+    "canvas": [
+      1044,
+      789
+    ],
+    "timeToFirstCardMs": 6531,
+    "staticFrameMedianMs": 1.5,
+    "staticFrameP95Ms": 3.5,
+    "staticFrameMinMs": 0.9,
+    "dirtyFrameMedianMs": 0.4,
+    "dirtyFrameP95Ms": 0.7,
+    "gpuSteadyBytes": 22935733,
+    "gpuPeakBytes": 22935733,
+    "gpuByKind": {
+      "whole": 16056320,
+      "view": 0,
+      "other": 0,
+      "cread": 4587520,
+      "lin": 1529173,
+      "glow": 762720,
+      "native": 0
+    },
+    "compileRenderPieceMs": 2900,
+    "compileRenderTableMs": 1111,
+    "compileRenderPresentMs": 13,
+    "compileTableOverPiece": 0.38,
+    "compileHlslFsPiece": 159341,
+    "compileRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  }
+}

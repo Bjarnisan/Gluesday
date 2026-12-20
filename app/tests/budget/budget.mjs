@@ -18,13 +18,15 @@
  *                         does not count piece textures, so it is a lower bound) (NFR-118, 120, 123 VRAM rows).
  *   - compile*            tests/zoom/compilebench.mjs medians (cold compile + link of render-piece / table / present),
  *                         and the table / piece ratio (NFR-093, 118, 120, 123).
- * These are software-GL numbers (headless Edge, SwiftShader or whatever ANGLE picks here), NOT RTX 3080 numbers.
+ * Headless Edge here picked ANGLE/D3D11 on the machine's GPU (the renderer string is recorded in the golden). Numbers
+ * from another machine or a software renderer are not comparable.
  * The golden file records the renderer string; a different renderer only warns. Limits = golden x margin, and
  * the absolute budgets of the NFR rows where they can be judged on this renderer.
  */
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -40,12 +42,14 @@ const opt = (k, d) => {
   return i < 0 ? d : argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true;
 };
 const BASE = String(opt('base', 'http://localhost:5173')).replace(/\/$/, '');
-const GOLDEN = join(HERE, 'golden', 'budget.json');
+const GOLDEN = resolve(String(opt('golden', join(HERE, 'golden', 'budget.json'))));
 const FRAMES = 60;
 /** Margin over the recorded golden before a regression is flagged (software GL on a shared machine is noisy). */
 const MARGIN = 2.0;
 /** Absolute budgets from the NFR rows; null = cannot be judged headless. */
-const ABS = { timeToFirstCardMs: 5000, staticFrameMedianMs: 50 };
+// timeToFirstCardMs is NOT an absolute gate: on the Vite dev server it includes on-the-fly transpiling (budget 5 s is for a
+// production build); it is only held to golden x margin.
+const ABS = { staticFrameMedianMs: 50, dirtyFrameMedianMs: 50 };
 
 const median = (a) => {
   const s = [...a].sort((x, y) => x - y);
@@ -86,17 +90,37 @@ async function measurePage() {
       const renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'unknown';
       const proj = e.getProject();
       const c = e.canvas;
+      // gl.finish() does not wait on ANGLE/D3D11: a 1 px readback forces the GPU to complete the frame
+      const px = new Uint8Array(4);
+      const sync = (g) => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
       const frameMs = [];
       for (let i = 0; i < 5; i++) e.frame(); // warm
-      gl.finish();
+      sync(gl);
       for (let i = 0; i < FRAMES; i++) {
         const t = performance.now();
         e.frame();
-        gl.finish();
+        sync(gl);
         frameMs.push(performance.now() - t);
       }
+      // dirty redraws: the view is nudged by a pixel each time, so the renderer cannot reuse the last result
+      const v0 = e.getView();
+      const dirtyMs = [];
+      for (let i = 0; i < 5; i++) {
+        e.view = { ...v0, panX: v0.panX + i };
+        e.frame();
+      }
+      sync(gl);
+      for (let i = 0; i < FRAMES; i++) {
+        e.view = { ...v0, panX: v0.panX + (i % 2 ? 3 : 7) + i };
+        const t = performance.now();
+        e.frame();
+        sync(gl);
+        dirtyMs.push(performance.now() - t);
+      }
+      e.view = v0;
+      e.frame();
       const acct = e.renderer.gpuAccounting();
-      return { renderer, layers: proj.layers.length, canvas: [c.width, c.height], frameMs, acct };
+      return { renderer, layers: proj.layers.length, canvas: [c.width, c.height], frameMs, dirtyMs, acct };
     }, FRAMES);
     const sorted = [...out.frameMs].sort((a, b) => a - b);
     return {
@@ -108,6 +132,8 @@ async function measurePage() {
       staticFrameMedianMs: r2(median(out.frameMs)),
       staticFrameP95Ms: r2(sorted[Math.floor(sorted.length * 0.95)]),
       staticFrameMinMs: r2(sorted[0]),
+      dirtyFrameMedianMs: r2(median(out.dirtyMs)),
+      dirtyFrameP95Ms: r2([...out.dirtyMs].sort((a, b) => a - b)[Math.floor(out.dirtyMs.length * 0.95)]),
       gpuSteadyBytes: out.acct.steadyBytes,
       gpuPeakBytes: out.acct.peakBytes,
       gpuByKind: out.acct.byKind,
@@ -118,8 +144,7 @@ async function measurePage() {
 }
 
 function measureCompile() {
-  const tmp = join(HERE, 'golden', '.compile-run.json');
-  mkdirSync(dirname(tmp), { recursive: true });
+  const tmp = join(tmpdir(), `gluesday-budget-compile-${process.pid}.json`);
   const r = spawnSync(process.execPath, [join(APP, 'tests', 'zoom', 'compilebench.mjs'), '--runs', '5', '--json', tmp, '--base', BASE], { encoding: 'utf8', cwd: APP });
   if (r.status !== 0 || !existsSync(tmp)) throw new Error('compilebench failed: ' + (r.stdout + r.stderr).slice(-600));
   const j = JSON.parse(readFileSync(tmp, 'utf8'));
@@ -141,8 +166,9 @@ try {
   const m = await measurePage();
   console.log(`renderer ${m.renderer}; ${m.browser}; canvas ${m.canvas.join('x')}; ${m.layers} layers`);
   if (!has('no-compile')) Object.assign(m, measureCompile());
-  console.log(`time to first card   ${m.timeToFirstCardMs} ms (budget ${ABS.timeToFirstCardMs})`);
+  console.log(`time to first card   ${m.timeToFirstCardMs} ms (NFR-089 budget 5000 ms is for a production build; this is the dev server)`);
   console.log(`static redraw        median ${m.staticFrameMedianMs} ms, p95 ${m.staticFrameP95Ms}, min ${m.staticFrameMinMs} (budgets 50 / 16.7)`);
+  console.log(`dirty redraw (pan)  median ${m.dirtyFrameMedianMs} ms, p95 ${m.dirtyFrameP95Ms}`);
   console.log(`frame-target memory  steady ${fmtB(m.gpuSteadyBytes)}, peak ${fmtB(m.gpuPeakBytes)} ${JSON.stringify(m.gpuByKind)}`);
   if (m.compileRenderPieceMs !== undefined) console.log(`cold compile         piece ${m.compileRenderPieceMs} ms, table ${m.compileRenderTableMs} ms, present ${m.compileRenderPresentMs} ms, table/piece ${m.compileTableOverPiece}`);
 
@@ -166,10 +192,11 @@ try {
     const bad = [];
     const lim = (key, ratio = g.margin) => {
       if (m[key] === undefined || g.measured[key] === undefined) return;
-      const limit = g.measured[key] * ratio;
+      // frame times of ~1 ms are timer-noise dominated: allow 3 ms of slack on top of the ratio
+      const limit = Math.max(g.measured[key] * ratio, /^(static|dirty)Frame/.test(key) ? g.measured[key] + 3 : 0);
       if (m[key] > limit) bad.push(`${key} ${m[key]} is over the limit ${r2(limit)} (golden ${g.measured[key]} x ${ratio})`);
     };
-    for (const k of ['timeToFirstCardMs', 'staticFrameMedianMs', 'staticFrameP95Ms', 'compileRenderPieceMs', 'compileRenderTableMs', 'compileRenderPresentMs']) lim(k);
+    for (const k of ['timeToFirstCardMs', 'staticFrameMedianMs', 'staticFrameP95Ms', 'dirtyFrameMedianMs', 'dirtyFrameP95Ms', 'compileRenderPieceMs', 'compileRenderTableMs', 'compileRenderPresentMs']) lim(k);
     lim('gpuSteadyBytes', 1.1);
     lim('gpuPeakBytes', 1.1);
     lim('compileTableOverPiece', 1.25);
@@ -184,3 +211,4 @@ try {
   code = 2;
 }
 process.exit(code);
+

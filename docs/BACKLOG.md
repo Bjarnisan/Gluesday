@@ -70,7 +70,8 @@ Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter g
 
 | "and the hot glue isnt merged together when layerd. also, hot glue should also be more reactive to environment light and sky box so it looks more integrated" (owner, 20 Dec) | (1) hot glue on separate glue layers must melt into one mass too (today merge only works inside one layer); (2) hot glue shader reads the environment: skybox reflection and ambient tint (u_env / roomL) so it sits in the scene. Running: me |
 ## Blocked
-| Ink feather on newsprint (agent, 20 Dec): built (inkFeatherShow, u_feather in piece.ts, 1 sample in a branch; 6 tests); NOT seen in the app yet; compile gate: HLSL 1.005x, time 1.09x while another agent was loading the machine, recheck when quiet | ATTACH_EFFECTS |
+| Ink feather on newsprint (agent, 20 Dec): built (inkFeatherShow, u_feather in piece.ts, 1 sample in a branch; 6 tests); NOT seen in the app yet; compile gate: HLSL 1.005x, time 1.09x while another agent was loading the machine, compile gate re-run when quiet: ok 0.98x | ATTACH_EFFECTS |
+| NFR budgets measured (agent, 20 Dec): app/tests/budget/budget.mjs + golden (static frame ~1.5 ms, first card 6.2-6.5 s on the dev server = over the 5 s NFR-089 budget, not a production number; frame targets 21.9 MB; cold compile). Unmeasured: 30-piece 1500x2100 card, GPU timers, VHS/CRT, exports, bundle size, production cold start | NFR-085..123 |
 | Item | Needs |
 |---|---|
 | ai-models (Z-Image-Turbo, 33 GB) | owner said: do not do it now |

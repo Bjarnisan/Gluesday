@@ -8963,14 +8963,14 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - A 5×7 card (1500×2100 px) with about 30 pieces re-renders in under 50 ms on the RTX 3080, and building a piece from a full-card photo takes under 400 ms.
 - Source: Deduced from `docs/ARCHITECTURE.md` (quality bar); work log 1 §3 (ARCHITECTURE quality bar): Interactive editing.
 - Check: Perf harness timings on the RTX 3080.
-- Evidence: `app/src/harness/scenes/render.ts:12,659` (perf scene; median 10.7 ms recorded once, in a run not kept in the repo and not repeated in the 20 Dec audit). Missing: no automated gate on frame time (the perf scene only prints a number) and no gate for the 400 ms piece build from a full-card photo; never measured by the audit.
+- Evidence: `app/src/harness/scenes/render.ts:12,659` (perf scene; median 10.7 ms recorded once, in a run not kept in the repo and not repeated in the 20 Dec audit). Missing: no automated gate on frame time (the perf scene only prints a number) and no gate for the 400 ms piece build from a full-card photo; never measured by the audit. Measured 20 Dec by `app/tests/budget/budget.mjs` (golden `tests/budget/golden/budget.json`; headless Edge, ANGLE/D3D11 on the RTX 3080 of this machine, dev server, 1044x789 canvas, demo card of 7 layers, not the 30-piece 1500x2100 card): a static redraw of Engine.frame() with a 1-px readback to force GPU completion takes a median 1.5 ms (p95 3.5); gate: over 50 ms or over 2x the golden fails (exit 1). Piece build from a full-card photo is still not measured.
 
 **NFR-086 · 60 fps while editing** — *Standing rule* · deduced
 
 - The demo card holds 60 fps while editing; the 32-piece perf scene is re-run after every render change (median 10.7 ms today on the RTX 3080).
 - Source: Deduced from mechresearch brief constraints (research notes, not in repo); insights_render C2 (research notes, not in repo); `RENDER_REALISM.md` §0: Realism additions must not cost interactivity.
 - Check: Perf scene median frame time recorded per wave; demo card ≤16.7 ms.
-- Evidence: `app/src/harness/scenes/render.ts:659` (perf scene); build plan (design notes, not in repo) §7 step 7. Missing: 60 fps on the demo card has never been measured (audit 20 Dec: no frame-rate test or recorded number exists).
+- Evidence: `app/src/harness/scenes/render.ts:659` (perf scene); build plan (design notes, not in repo) §7 step 7. Missing: 60 fps on the demo card has never been measured (audit 20 Dec: no frame-rate test or recorded number exists). Measured 20 Dec by `app/tests/budget/budget.mjs`: a static redraw of the demo card is a median 1.5 ms, p95 3.5 ms (budget 16.7 ms), a redraw with the view nudged 0.4 ms (pan mode, probably reuses the last render and only presents, so it is no proof of a full re-render); headless, one machine, real RTX 3080 via ANGLE/D3D11, no interaction, no 30-piece card. Not a measured 60 fps while editing.
 - Note: Perf scene re-run after render changes.
 
 **NFR-087 · Glue map under 100 ms** — *Partly met* (owner: build order: tests-gates) · deduced
@@ -8992,7 +8992,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - The first frame after a cold start appears in under 5 s, using KHR_parallel_shader_compile warm-up.
 - Source: Deduced from work log 2 §5, §7; work log 3 §2; work log 5 §5: First-launch shader compiles took 26-40 s on ANGLE/D3D11.
 - Check: Cold launch timing: warm-up under 5 s (measured 3.12 s).
-- Evidence: `app/src/render/glkit.ts:25,35-39` (KHR_parallel_shader_compile); `app/src/engine/Engine.ts:68`. Missing: no recorded cold-start < 5 s measurement; never measured (audit 20 Dec), and shader compile is known to be slow on the HLSL path (see NFR-093 ledger).
+- Evidence: `app/src/render/glkit.ts:25,35-39` (KHR_parallel_shader_compile); `app/src/engine/Engine.ts:68`. Missing: no recorded cold-start < 5 s measurement; never measured (audit 20 Dec), and shader compile is known to be slow on the HLSL path (see NFR-093 ledger). Measured 20 Dec by `app/tests/budget/budget.mjs`: navigation to demo card loaded, warm-up finished and 3 frames drawn takes about 6.2-6.5 s (3 runs) on the Vite DEV server (includes on-the-fly transpiling, browser start excluded), so the 5 s budget is NOT met in that setup; it has not been measured on a production build, so the row stays open. The script holds it only to 2x its golden, not to 5 s. Cold compile (compilebench, 5 runs): render-piece about 2.8-3.0 s, render-table 1.1 s, render-present 13 ms.
 
 **NFR-090 · Reduce the piece shader warm compile** — *Planned* (owner: build order: perf role) · deduced
 
@@ -9205,7 +9205,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Paper and lighting work keeps the piece compile ≤ +20 %, the shadow render ≤ 60 ms, frames ≤ +3 ms, 30 pieces under 50 ms, environment baking only on change, and ≤ 12 MB extra VRAM.
 - Source: Deduced from paper design review checklist (performance): Performance bar for U002-U004.
 - Check: Performance gates.
-- Evidence: commit c535f82 (paper and lights); `app/src/harness/scenes/render.ts:659`. Missing: No recorded numbers for compile +20 %, shadow 60 ms, 12 MB.
+- Evidence: commit c535f82 (paper and lights); `app/src/harness/scenes/render.ts:659`. Missing: No recorded numbers for compile +20 %, shadow 60 ms, 12 MB. Baselines recorded 20 Dec by `app/tests/budget/budget.mjs` (golden `tests/budget/golden/budget.json`, RTX 3080 via ANGLE/D3D11, headless): piece compile 2.8-3.0 s, table 1.1 s, frame targets 21.9 MB (Renderer.gpuAccounting(); piece textures not counted), static frame 1.5 ms; the gate fails above 2x those numbers. These are baselines to compare a later change against, not a before/after of paper and lighting work, so +20 %, the 60 ms shadow render and +12 MB remain unproven.
 
 **NFR-119 · Export matches the viewport** — *Partly met* (owner: build order: W1 capture-B (G8 viewport-against-export gate, with RND-127 and RND-128)) · deduced
 - Note: Checked 18 Dec: No build-order owner (build plan 3.2: closed by the finished render-defaults job, which did not build the delta L* check). The natural home is W1 capture-B, whose G8 gate (viewport against export, delta E mean 0.5) and seam script cover the same ground as RND-127 and RND-128. The old evidence calls workingView.test.ts untracked; it is committed.
@@ -9220,14 +9220,14 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Capture costs stay within limits: the capture program compiles in ≤ 1.0x the table program and ≤ 2.5 s, the first frame grows ≤ 5 %, Clean costs ≤ 0.5 ms, optical modes ≤ 3 ms and native modes ≤ 2-3 ms per frame, exports take ≤ 1.25x today's time, VRAM grows by ≤ 48-96 MB depending on mode, and the bundle by ≤ 300 KB.
 - Source: Deduced from capture design gates G1-G7: Shader compile cap and performance for U006/U008.
 - Check: Capture gates G1-G7.
-- Evidence: commit bbc5286 (capture phase A); capture design (design notes, not in repo). Missing: No recorded compile and frame-cost numbers; gate scripts come in W1/W4.
+- Evidence: commit bbc5286 (capture phase A); capture design (design notes, not in repo). Missing: No recorded compile and frame-cost numbers; gate scripts come in W1/W4. Partial 20 Dec (`app/tests/budget/budget.mjs`, RTX 3080 via ANGLE/D3D11, headless): render-table cold compile 1.1 s, render-piece 2.8-3.0 s, so table/piece is 0.37-0.39; the capture program itself is not measured (it is not in compilebench's default set; compilebench `--program` can take it), nor Clean's cost per frame, exports, bundle size or capture VRAM. Whole-card frame targets with the default capture: 21.9 MB.
 
 **NFR-121 · Clean capture cost** — *Partly met* (owner: build order: capture B W1, capture C W4) · deduced
 
 - The Clean capture mode costs at most 0.5 ms per frame on the GPU (median of 30 frames, timer queries where available).
 - Source: Deduced from build order: build_plan D14 A-2: The default capture must not slow the viewport.
 - Check: GPU timer measurement in the capture-B hand-over; if over, a decision is made.
-- Evidence: commit bbc5286 (capture phase A); capture design (design notes, not in repo). Missing: No recorded compile and frame-cost numbers; gate scripts come in W1/W4.
+- Evidence: commit bbc5286 (capture phase A); capture design (design notes, not in repo). Missing: No recorded compile and frame-cost numbers; gate scripts come in W1/W4. Partial 20 Dec: `app/tests/budget/budget.mjs` measures the whole static frame of the demo card (Clean is the default capture), a median 1.5 ms with CPU wall time plus a 1-px GPU readback; that includes everything, so Clean's own share is at most that, but the 0.5 ms GPU-timer median (EXT_disjoint_timer_query) of this row is not measured.
 
 **NFR-122 · Capture programs prefetched** — *Met* · deduced
 
@@ -9241,7 +9241,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - VHS and CRT capture stay fast: VHS stage ≤ 2.5 ms, CRT final ≤ 1.5 ms, pan/zoom re-runs only the final pass; native targets use ≤ +80 MB and are freed on leaving the mode; capture programs compile within 0.8× (video) and 1.0× (native) of the table program.
 - Source: Deduced from build order: wave-1 capture-B brief gates G1, G2, G6: Capture modes must not make the editor sluggish.
 - Check: Gate numbers in the capture-B hand-over.
-- Evidence: `app/src/model/__tests__/capture.test.ts` (VHS and CRT modes exist); capture design (design notes, not in repo). Missing: No recorded VHS/CRT costs or VRAM numbers.
+- Evidence: `app/src/model/__tests__/capture.test.ts` (VHS and CRT modes exist); capture design (design notes, not in repo). Missing: No recorded VHS/CRT costs or VRAM numbers. 20 Dec: `app/tests/budget/budget.mjs` only measures the default (Clean) capture, so VHS stage, CRT final, native +80 MB and the 0.8x/1.0x compile ratios are still unmeasured; it would need the scene switched to VHS/CRT.
 
 **NFR-124 · Render-off at least as fast** — *Met* (owner: none) · deduced
 - Note: Checked 18 Dec: The default card gains only about 1-11 % (below the 15 % bar), so the UI deliberately makes no 'faster' claim. The timing numbers live in the render-defaults work notes, not in the repo.
