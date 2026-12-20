@@ -8,7 +8,13 @@ import { tapeFS } from '../shaders';
 import {
   DEFAULT_TAPE_COLORS,
   DUCT_FIB_MAX,
+  DUCT_LONG_FIB_MAX,
+  DUCT_THREAD_MM,
   DUCT_WARP_MM,
+  LONG_EDGE_N,
+  ductLongEdge,
+  ductLongTearPick,
+  tapeLongEdges,
   DUCT_WEFT_MM,
   PROFILE_N,
   profileMips,
@@ -319,5 +325,140 @@ describe('duct tape scrim tear (EndStyle 4)', () => {
   it('the duct shader and the CPU profile agree on the longest thread', () => {
     expect(tapeFS(3)).toContain(`#define FIB_MAX ${DUCT_FIB_MAX.toFixed(1)}`);
     for (let k = 0; k <= 4; k++) expect(tapeFS(k)).toContain(`#define TK ${k}`);
+  });
+});
+describe('duct tape lengthwise rip (GLU-118, CPU side)', () => {
+  const longSpec = (seed: number, len = 70) => tapeSpec('duct', len, 50, DEFAULT_TAPE_COLORS.duct, 0, seed, 0.35, undefined, true);
+  const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
+
+  it('is off by default: no flag, no longTear key, no edges; the spec equals the one made before', () => {
+    for (const seed of SEEDS) {
+      const plain = tapeSpec('duct', 70, 50, DEFAULT_TAPE_COLORS.duct, 0, seed);
+      expect('longTear' in plain).toBe(false);
+      expect(tapeLongEdges(plain)).toBeNull();
+      const flagged = longSpec(seed);
+      const { longTear, ...rest } = flagged;
+      expect(longTear).toBeDefined();
+      expect(JSON.stringify(rest)).toBe(JSON.stringify(plain)); // the flag moves no other draw
+      expect(Array.from(tapeProfile(flagged).data)).toEqual(Array.from(tapeProfile(plain).data));
+    }
+  });
+
+  it('other kinds ignore the flag entirely (byte-identical specs)', () => {
+    for (const kind of ['clear', 'masking', 'washi', 'electrical'] as TapeKind[])
+      for (const seed of [1, 2, 3, 7, 11, 23]) {
+        const a = tapeSpec(kind, 70, widthFor(kind), DEFAULT_TAPE_COLORS[kind], seed % 5, seed);
+        const b = tapeSpec(kind, 70, widthFor(kind), DEFAULT_TAPE_COLORS[kind], seed % 5, seed, 0.35, undefined, true);
+        expect(JSON.stringify(b)).toBe(JSON.stringify(a));
+        expect(tapeLongEdges(b)).toBeNull();
+      }
+  });
+
+  it('picks a small share of seeds, and every flagged strip tears at least one side', () => {
+    let hits = 0, both = 0, one = 0;
+    for (let seed = 1; seed <= 1000; seed++) if (ductLongTearPick(seed)) hits++;
+    expect(hits / 1000).toBeGreaterThan(0.07);
+    expect(hits / 1000).toBeLessThan(0.18);
+    for (let seed = 1; seed <= 400; seed++) {
+      const lt = longSpec(seed).longTear!;
+      expect(lt[0] || lt[1]).toBe(true);
+      if (lt[0] && lt[1]) both++; else one++;
+    }
+    expect(one).toBeGreaterThan(both);
+    expect(both).toBeGreaterThan(40);
+  });
+
+  it('edges exist exactly for the flagged sides, with LONG_EDGE_N samples', () => {
+    for (const seed of SEEDS) {
+      const spec = longSpec(seed);
+      const le = tapeLongEdges(spec)!;
+      expect(le.n).toBe(LONG_EDGE_N);
+      for (const side of [0, 1]) {
+        const e = le.edges[side];
+        expect(e !== null).toBe(spec.longTear![side]);
+        if (e) { expect(e.off.length).toBe(LONG_EDGE_N); expect(e.fib.length).toBe(LONG_EDGE_N); }
+      }
+    }
+  });
+
+  it('is deterministic by seed, and different seeds and the two sides differ', () => {
+    const a = tapeLongEdges(longSpec(5))!, b = tapeLongEdges(longSpec(5))!, c = tapeLongEdges(longSpec(6))!;
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+    expect(JSON.stringify(a)).not.toBe(JSON.stringify(c));
+    const both = SEEDS.map((s) => tapeLongEdges(longSpec(s))!).find((l) => l.edges[0] && l.edges[1])!;
+    expect(Array.from(both.edges[0]!.fib)).not.toEqual(Array.from(both.edges[1]!.fib));
+  });
+
+  it('the edge is mostly straight along x: offsets are warp-pitch levels 0..3 plus a faint lip', () => {
+    for (let s = 1; s <= 40; s++) {
+      const { off } = ductLongEdge(LONG_EDGE_N, 120, s);
+      let risers = 0;
+      for (let i = 0; i < off.length; i++) {
+        expect(off[i]).toBeGreaterThanOrEqual(0);
+        const lv = Math.round(off[i] / DUCT_WARP_MM);
+        expect(lv).toBeGreaterThanOrEqual(0);
+        expect(lv).toBeLessThanOrEqual(3);
+        expect(Math.abs(off[i] - lv * DUCT_WARP_MM)).toBeLessThan(0.2);
+        if (i > 0 && Math.abs(off[i] - off[i - 1]) > 0.5 * DUCT_WARP_MM) {
+          risers++;
+          const k = Math.abs(off[i] - off[i - 1]) / DUCT_WARP_MM;
+          expect(Math.abs(k - Math.round(k))).toBeLessThan(0.25);
+        }
+      }
+      expect(risers).toBeLessThanOrEqual(12); // 120 mm, a step every 15+ mm at the very most
+    }
+  });
+
+  it('carries a dense fringe: stubs at the weft pitch, DUCT_THREAD_MM wide, up to a few mm, skewed short', () => {
+    const lengths: number[] = [];
+    for (let s = 1; s <= 30; s++) {
+      const len = 100;
+      const { fib } = ductLongEdge(LONG_EDGE_N, len, s);
+      const dx = len / LONG_EDGE_N;
+      const centres: number[] = [];
+      let i = 0;
+      while (i < fib.length) {
+        if (fib[i] <= 0) { i++; continue; }
+        let j = i;
+        while (j + 1 < fib.length && fib[j + 1] > 0) j++;
+        const width = (j - i + 1) * dx;
+        expect(width).toBeLessThan(0.6); // a thread, not a flap
+        for (let k = i; k <= j; k++) {
+          expect(fib[k]).toBeGreaterThanOrEqual(0.4 - 1e-6);
+          expect(fib[k]).toBeLessThanOrEqual(DUCT_LONG_FIB_MAX + 1e-6);
+        }
+        lengths.push(fib[i]);
+        centres.push(-len / 2 + 0.5 * (i + j + 1) * dx);
+        i = j + 1;
+      }
+      // dense: most weft positions carry a stub (100 mm / 1.7 mm = 59 positions)
+      expect(centres.length).toBeGreaterThan(40);
+      expect(centres.length).toBeLessThan(62);
+      // spacing is a whole number of weft pitches (within jitter)
+      for (let k = 1; k < centres.length; k++) {
+        const m = (centres[k] - centres[k - 1]) / DUCT_WEFT_MM;
+        expect(Math.abs(m - Math.round(m))).toBeLessThan(0.3);
+      }
+      expect(DUCT_THREAD_MM).toBeLessThan(DUCT_WEFT_MM);
+    }
+    lengths.sort((a, b) => a - b);
+    expect(lengths[Math.floor(lengths.length / 2)]).toBeLessThan(DUCT_LONG_FIB_MAX * 0.5);
+    expect(lengths[lengths.length - 1]).toBeGreaterThan(2.5);
+  });
+
+  it('spec.tear scales the fringe and the steps; tear 0 gives a clean straight edge', () => {
+    const z = ductLongEdge(LONG_EDGE_N, 80, 9, 0);
+    expect(Math.max(...z.fib)).toBe(0);
+    expect(Math.max(...z.off)).toBe(0);
+    const one = ductLongEdge(LONG_EDGE_N, 80, 9, 1), half = ductLongEdge(LONG_EDGE_N, 80, 9, 0.5);
+    for (let i = 0; i < one.fib.length; i += 7) expect(half.fib[i]).toBeCloseTo(one.fib[i] * 0.5, 5);
+  });
+
+  it('works for any strip length (stubs run to both ends, nothing out of range)', () => {
+    for (const len of [8, 30, 250]) {
+      const { off, fib } = ductLongEdge(LONG_EDGE_N, len, 3);
+      expect(off.every((v) => Number.isFinite(v) && v >= 0)).toBe(true);
+      expect(fib.every((v) => Number.isFinite(v) && v >= 0 && v <= DUCT_LONG_FIB_MAX + 1e-6)).toBe(true);
+    }
   });
 });

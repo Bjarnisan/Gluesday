@@ -19,13 +19,16 @@
  */
 import type { Rng } from '../util/random';
 import type { GlueField } from './field';
-import { HOT_DR, HOT_HEIGHT_MM, hotEncodeD, hotProfile } from './hotGlueCodec';
+import { HOT_DR, HOT_HEIGHT_MM, hotDecodeD, hotEncodeD, hotProfile } from './hotGlueCodec';
 import { clamp01, noise1, noise2, smoothstep } from './noise';
 
 const NEG = -1e3;
 /** Smooth-union radius (mm) of the outlines and of the thickness. */
 const K_D = 0.55;
 const K_H = 0.4;
+/** Wider fillets where a new bead melts into older glue (the field codes D within +-1 mm, so this stays inside the code). */
+const K_MELT_D = 0.95;
+const K_MELT_H = 0.9;
 
 /** Elliptical blob: semi-axes a (along ang) and b, thickness T (mm) at the crest. */
 export interface HotLobe {
@@ -301,7 +304,7 @@ export function addBand(f: GlueField, acc: HotAcc, o: HotBand): void {
 }
 
 /** Write the accumulated outline / thickness into the field (G = coded D, B = thickness). */
-export function finishHot(f: GlueField, acc: HotAcc, o: { tuck: boolean }): void {
+export function finishHot(f: GlueField, acc: HotAcc, o: { tuck: boolean; /** Melt into glue already in the field (strokes laid one after another) instead of replacing it. */ merge?: boolean }): void {
   const { D, H } = acc;
   const W = f.widthMm, Hm = f.heightMm;
   for (let j = 0, k = 0; j < f.h; j++) {
@@ -322,6 +325,14 @@ export function finishHot(f: GlueField, acc: HotAcc, o: { tuck: boolean }): void
           d = Math.min(d, 0.5 - s);
           h *= smoothstep(0.95, 0.45, s);
         }
+      }
+      if (o.merge && f.surf[k] > 0) {
+        // hot glue is one liquid: where a new bead meets or crosses an older one the outlines and thicknesses
+        // blend with a wide fillet, so they melt into one mass (no seam, no second rope on top)
+        const dOld = hotDecodeD(f.surf[k]);
+        const hOld = f.height[k] * HOT_HEIGHT_MM;
+        d = smax(dOld, d, K_MELT_D);
+        h = hOld > 0 && h > 0 ? smax(hOld, h, K_MELT_H) : Math.max(hOld, h);
       }
       f.surf[k] = hotEncodeD(d);
       f.height[k] = clamp01(h / HOT_HEIGHT_MM);
@@ -439,5 +450,5 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
     if (d < -HOT_DR * 1.05) continue;
     put(acc, k, d, d > 0 ? Tm * Math.min(1, 0.35 + w / Math.max(halfW, 0.3) * 0.65) * hotProfile(d / Math.max(w, 0.2)) : 0);
   }
-  finishHot(f, acc, { tuck: false });
+  finishHot(f, acc, { tuck: false, merge: true });
 }

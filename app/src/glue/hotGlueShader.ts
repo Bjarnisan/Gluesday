@@ -80,7 +80,8 @@ void main() {
     toLin(texture(u_backdrop, (fc + off) / u_targetSize).rgb).g,
     toLin(texture(u_backdrop, (fc + off * 1.08) / u_targetSize).rgb).b);
   // clear amber: the blue goes first (round trip through the glue)
-  vec3 absorb = exp(-vec3(0.016, 0.06, 0.2) * (2.0 * H * (1.0 + 0.5 * gl)));
+  // (owner's photos: hot glue is almost colourless; a faint warmth only where it is thick)
+  vec3 absorb = exp(-vec3(0.005, 0.02, 0.07) * (2.0 * H * (1.0 + 0.5 * gl)));
   // glue wets the fibres: the card looks a touch deeper under it
   vec3 body = satur(Cr, 1.0 + 0.12 * u_porosity) * (1.0 - 0.05 * u_porosity) * absorb;
   // milky veil: light scattered inside the gel

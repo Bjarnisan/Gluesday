@@ -56,6 +56,11 @@ export interface TapeSpec {
   jag?: number;
   taper?: number;
   press?: number;
+  /**
+   * Duct tape only, absent unless the strip was made with the lengthwise-tear flag (GLU-118): which long edges were
+   * ripped along the cloth, [edge at y = -width/2, edge at y = +width/2]. Read the edges with tapeLongEdges(spec).
+   */
+  longTear?: [boolean, boolean];
 }
 
 export const DEFAULT_TAPE_COLORS: Record<TapeKind, RGB> = {
@@ -66,7 +71,17 @@ export const DEFAULT_TAPE_COLORS: Record<TapeKind, RGB> = {
   electrical: '#1c1c1e',
 };
 
-export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, color: RGB, pattern: number, seed: number, liftAmount = 0.35, hand?: TapeHand): TapeSpec {
+/** Does this seed rip its duct strip lengthwise? A small share (about 12 percent) of strips; the caller decides whether to ask at all. */
+export function ductLongTearPick(seed: number): boolean {
+  return new Rng(hashSeed(seed, 'tape-duct-long-pick')).chance(0.12);
+}
+
+/**
+ * `longTear` (default false = every look stays as it was): a duct strip whose long edge(s) were ripped along the
+ * cloth. Which side(s) comes from its own hash of the seed (one edge 70 percent, both 30 percent), so no other draw moves.
+ * Ignored for other kinds. Pass ductLongTearPick(seed) to get the usual small share.
+ */
+export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, color: RGB, pattern: number, seed: number, liftAmount = 0.35, hand?: TapeHand, longTear = false): TapeSpec {
   const rng = new Rng(hashSeed(seed, 'tape', kind));
   // duct tape draws its end styles from its own generator, so every other draw of `rng` (angles, lifts,
   // creases, bubbles) stays exactly where it was
@@ -125,7 +140,14 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
     bubbles: hand ? handBubbles(hand, lengthMm, widthMm, seed, kind) : bubbles,
     matte: kind === 'clear' ? (rng.chance(0.25) ? 0.6 : 0) : 0,
     ...(hand ? { tear: hand.tear, waver: hand.waver, wave: hand.wave, jag: hand.jag, taper: hand.taper === 0 ? 0 : hand.taper * (new Rng(hashSeed(seed, 'tape-lay', kind)).chance(0.5) ? 1 : -1), press: hand.press } : {}),
+    ...(longTear && kind === 'duct' ? { longTear: ductLongSides(seed) } : {}),
   };
+}
+
+function ductLongSides(seed: number): [boolean, boolean] {
+  const r = new Rng(hashSeed(seed, 'tape-duct-long-sides'));
+  if (r.chance(0.3)) return [true, true];
+  return r.chance(0.5) ? [true, false] : [false, true];
 }
 
 /**
@@ -315,6 +337,86 @@ export function scrimEnd(n: number, halfH: number, ang: number, s: number, rowPh
       const i1 = Math.min(n - 1, Math.floor((yk + wT / 2 + halfH) / dy - 0.5));
       for (let i = i0; i <= i1; i++) fib[i] = Math.max(fib[i], len);
     }
+  }
+  return { off, fib };
+}
+
+/** Longest loose weft stub (mm) on a lengthwise-torn duct edge: "a few mm". */
+export const DUCT_LONG_FIB_MAX = 4;
+/** Samples along x of a lengthwise-torn edge. */
+export const LONG_EDGE_N = 2048;
+
+/** One lengthwise-ripped long edge of a duct strip, sampled at LONG_EDGE_N points over x in [-len/2, len/2]. */
+export interface LongEdge {
+  /** Inward offset (mm, >= 0) of the edge from the nominal long edge at that x: the film edge is at y = -/+(width/2 - off). */
+  off: Float32Array;
+  /** Length (mm) of the loose weft thread poking out beyond the film edge at that x (outward, along y); 0 between threads. */
+  fib: Float32Array;
+}
+
+export interface TapeLongEdges {
+  n: number;
+  lengthMm: number;
+  /** [edge at y = -width/2, edge at y = +width/2]; null where that edge is not torn. */
+  edges: [LongEdge | null, LongEdge | null];
+}
+
+/**
+ * The lengthwise rip of a duct strip (GLU-118), null unless spec.longTear is set.
+ *
+ * The tear follows a warp yarn, so along x the edge is nearly straight and wanders sideways only by stepping from one
+ * warp row to the next (DUCT_WARP_MM, level 0..3, a step every 15..100 mm). The weft yarns it cuts through (one per
+ * DUCT_WEFT_MM) leave a dense fringe of loose stubs poking out across the edge: ~85 percent of weft positions carry a
+ * stub DUCT_THREAD_MM wide, 0.4..DUCT_LONG_FIB_MAX mm long, skewed short, neighbours alike. spec.tear scales stub length
+ * and the steps. Deterministic from spec.seed.
+ *
+ * How the shader reads it (upload each non-null edge as a 1-D RGBA/RG float texture of LONG_EDGE_N texels over
+ * x in [-len/2, len/2], R = off, G = fib, mipmapped like profileMips): for a fragment at (x, y) on the side s,
+ *   d = (width/2 - off(x)) - |y|           // > 0 inside the film (|y| measured toward that edge)
+ *   film where d >= 0, discard otherwise, except the thread:
+ *   thread where -fib(x) <= d < 0 (the stub continues the film outward by fib mm, DUCT_THREAD_MM wide because fib is
+ *   only non-zero within the thread's x range); draw it as cloth colour with the warp-weave shading, no film gloss.
+ * Samples beyond the nominal half height (halfH = width/2 + 0.6 in tapeProfile) have room for fib up to 0.6 mm only,
+ * so the quad must be widened by DUCT_LONG_FIB_MAX when spec.longTear is set.
+ */
+export function tapeLongEdges(spec: TapeSpec): TapeLongEdges | null {
+  if (!spec.longTear || spec.kind !== 'duct') return null;
+  const iseed = Math.floor(spec.seed * 7919) | 0;
+  const mk = (on: boolean, side: number): LongEdge | null =>
+    on ? ductLongEdge(LONG_EDGE_N, spec.lengthMm, iseed + 101 * (side + 1), spec.tear ?? 1) : null;
+  return { n: LONG_EDGE_N, lengthMm: spec.lengthMm, edges: [mk(spec.longTear[0], 0), mk(spec.longTear[1], 1)] };
+}
+
+/** One lengthwise-torn long edge over n samples across x in [-lengthMm/2, lengthMm/2]; see tapeLongEdges. */
+export function ductLongEdge(n: number, lengthMm: number, s: number, tear = 1): LongEdge {
+  const r = new Rng(hashSeed(s, 'duct-long-edge'));
+  const off = new Float32Array(n);
+  const fib = new Float32Array(n);
+  const dx = lengthMm / n;
+  let level = r.int(0, 1);
+  let nextAt = -lengthMm / 2 + 8 + r.float() * 40;
+  for (let i = 0; i < n; i++) {
+    const x = -lengthMm / 2 + (i + 0.5) * dx;
+    while (x >= nextAt) {
+      level = level === 0 ? 1 : level === 3 ? 2 : level + (r.chance(0.5) ? 1 : -1);
+      nextAt += 15 + -Math.log(1 - r.float() * 0.999) * 30;
+    }
+    const lip = (noise1(x * 0.9, s + 3) - 0.5) * 0.12 + (noise1(x * 5.1, s + 4) - 0.5) * 0.06;
+    off[i] = Math.max(0, (level * DUCT_WARP_MM + lip) * tear);
+  }
+  // loose weft stubs, one per weft pitch
+  const phase = r.float() * DUCT_WEFT_MM;
+  const wT = Math.max(DUCT_THREAD_MM, 2.2 * dx);
+  const k0 = Math.floor((-lengthMm / 2 - phase) / DUCT_WEFT_MM) - 1;
+  const k1 = Math.ceil((lengthMm / 2 - phase) / DUCT_WEFT_MM) + 1;
+  for (let k = k0; k <= k1; k++) {
+    if (hashUnit(k + 16384, s) > 0.85) continue;
+    const xk = phase + k * DUCT_WEFT_MM + (hashUnit(k + 4096, s + 1) - 0.5) * 0.2;
+    const mood = 0.65 + 0.55 * noise1(xk * 0.12, s + 6);
+    const len = Math.min(DUCT_LONG_FIB_MAX, Math.max(0.4, (0.4 + (DUCT_LONG_FIB_MAX - 0.4) * Math.pow(hashUnit(k + 32768, s + 2), 1.8)) * mood)) * tear;
+    const i0 = Math.max(0, Math.ceil((xk - wT / 2 + lengthMm / 2) / dx - 0.5));
+    const i1 = Math.min(n - 1, Math.floor((xk + wT / 2 + lengthMm / 2) / dx - 0.5));
+    for (let i = i0; i <= i1; i++) fib[i] = Math.max(fib[i], len);
   }
   return { off, fib };
 }
