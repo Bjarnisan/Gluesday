@@ -133,6 +133,7 @@ export function createGlitterPass(kit: GLKit, deps: GlitterPassDeps): GlitterPas
           .f('u_salt', latticeSalt(id, lat.key))
           .f('u_chunk', sizeClass(lat.pitchMm))
           .f('u_flat', flat)
+          .f('u_holo', lat.ink === 'holo' ? 1 : 0)
           .f('u_opacity', opacity);
         const ld = p.loc('u_dim');
         if (ld) gl.uniform2i(ld, e.w, e.h);

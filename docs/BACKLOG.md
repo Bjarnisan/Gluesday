@@ -73,6 +73,7 @@ Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter g
 | Ink feather on newsprint (agent, 20 Dec): built (inkFeatherShow, u_feather in piece.ts, 1 sample in a branch; 6 tests); NOT seen in the app yet; compile gate: HLSL 1.005x, time 1.09x while another agent was loading the machine, compile gate re-run when quiet: ok 0.98x | ATTACH_EFFECTS |
 | Adhesive yellowing with age (agent, 20 Dec): built (adhesiveAgeTint in glueMap.ts, u_ageTint in piece.ts glue branch, reuses g0, no new sample, exact when 0; rubber cement 0.5, foam/tape 0.3; test added); glue-layer shaders already take aging via u_aging, unchanged; NOT seen in the app, compile gate not re-run | ATTACH_EFFECTS |
 | NFR budgets measured (agent, 20 Dec): app/tests/budget/budget.mjs + golden (static frame ~1.5 ms, first card 6.2-6.5 s on the dev server = over the 5 s NFR-089 budget, not a production number; frame targets 21.9 MB; cold compile). Unmeasured: 30-piece 1500x2100 card, GPU timers, VHS/CRT, exports, bundle size, production cold start | NFR-085..123 |
+| Holographic glitter shader (GLU-148) built 20 Dec: per-flake rainbow from the mirror direction (u_holo in glitter/render/shaders.ts); seen at fit zoom: multicolour speckle, a bit dark/blue; the angle-dependence while orbiting the view not checked | GLU-148 |
 | Item | Needs |
 |---|---|
 | ai-models (Z-Image-Turbo, 33 GB) | owner said: do not do it now |

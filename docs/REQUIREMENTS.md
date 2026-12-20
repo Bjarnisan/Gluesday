@@ -3591,7 +3591,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: a hot-glue squiggle on card next to the photos: clear body, strong glints, bent colours, joined beads.
 - Evidence: glue/hotGlueShader.ts (lens offset 0.8 with colour split, glints x1.9 / x1.3, steeper dome normals x2.2, flank darkening, contact line, amber cut to a faint warmth), glue/hotGlue.ts (finishHot merge: strokes blend into older glue). Seen 20 Dec on the demo bauble blobs and a 4-stroke squiggle: rounder, clear, joints melt. Missing: a faint darker patch still shows where two beads cross; no side-by-side with the photos at 200 percent; the colours are not measured against the photos.
 
-**GLU-148 · Holographic glitter shifts colour with the view angle** — *Designed* (owner: this session, backlog "glitter controls") · user
+**GLU-148 · Holographic glitter shifts colour with the view angle** — *Partly met* (owner: this session, backlog "glitter controls") · user
 
 - The Holographic ink is a real ink (pours, blows, saves, mixes); its flakes should show at least three hues under one light, shifting as the camera or lamp moves (docs/GLITTER.md 6.3, gate G-R6).
 - Check: pour Holographic, orbit the camera or move the lamp: the flake colours change; three or more hue bins among glinting flakes under one light.

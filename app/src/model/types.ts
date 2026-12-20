@@ -169,6 +169,12 @@ export interface LayerBase {
   look: LookOverrides;
   /** Base seed for any randomness of this layer (placement jitter, letter jitter...). */
   seed: number;
+  /**
+   * The transform.scale this piece's edges were cut at (CUT-081, CUT-086). Absent = the current scale (a project without it
+   * is byte-identical to one written before it existed). While set, the builder cuts at this scale and the renderer just
+   * magnifies the existing cut; state/recutRules.ts moves it when a resize crosses the +-13 % band.
+   */
+  cutScale?: number;
 }
 
 export interface CropRect {

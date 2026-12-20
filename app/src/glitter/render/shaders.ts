@@ -59,6 +59,7 @@ uniform float u_salt;      // per layer ink, an integer
 uniform float u_chunk;     // 0 fine .. 1 chunky
 uniform float u_flat;      // 1 = Render view off
 uniform float u_opacity;
+uniform float u_holo;      // 1 = holographic ink: the flake colour is a rainbow that follows the view angle
 out vec4 o;
 ${G_COMMON}
 ${G_LIGHT}
@@ -98,6 +99,17 @@ vec3 flakeLit(vec3 nb, vec3 nf, vec3 V, vec4 k, vec2 lc) {
   // the glint keeps its colour: the ink's saturated glint, only a small white core
   vec3 gc = u_glint * mix(vec3(1.0), tint, 0.7);
   gc /= max(max(gc.r, gc.g), gc.b);
+  if (u_holo > 0.5) {
+    // holographic foil (GLU-148): a diffraction grating, so each flake throws a rainbow colour that depends on the angle between
+    // the eye and its own tilt (hue follows where the flake's mirror direction points), a little different per flake
+    vec3 Rh = reflect(-V, nf);
+    float hue = fract(dot(Rh.xy, vec2(2.6, 1.7)) * 1.6 + q.x * 0.35 + k.z * 0.2);
+    vec3 rb = clamp(0.5 + 0.5 * cos(6.2831853 * (hue + vec3(0.0, 0.3333, 0.6667))), 0.0, 1.0);
+    rb = mix(vec3(dot(rb, vec3(0.3333))), rb, 1.25);
+    rb = max(rb, 0.0) / max(max(rb.r, max(rb.g, rb.b)), 1e-3);
+    gc = rb;
+    body = mix(body, rb * 0.55, 0.65);
+  }
   vec3 spark = (gc * gc * gl + vec3(0.18, 0.16, 0.14) * gl * gl * gl * gl) * u_Lcol * u_int;
   float spread = u_flat > 0.5 ? 0.6 + 0.5 * k.y : 0.2 + 1.9 * k.y * k.y;      // brightness of the flake against the room
   vec3 lit = u_flat > 0.5 ? diffuseL(vec3(0.0, 0.0, 1.0)) * 0.9 : diffuseL(nb) * 0.55 + roomL(reflect(-V, nb)) * 0.9;

@@ -48,7 +48,9 @@ export function bucketScale(s: number): number {
  */
 export function buildScaleFor(layer: Layer): number {
   const t = layer.transform;
-  let s = bucketScale(t.aspect !== undefined && t.aspect > 1 ? t.scale * t.aspect : t.scale);
+  // (cutScale: the scale the edges were cut at; inside the +-13 % band the existing cut is only magnified, CUT-081)
+  const base = layer.cutScale !== undefined && layer.cutScale > 0 ? layer.cutScale : t.scale;
+  let s = bucketScale(t.aspect !== undefined && t.aspect > 1 ? base * t.aspect : base);
   if (layer.kind === 'image') s = Math.min(s, imageBuildScaleCap(layer));
   return s;
 }
