@@ -674,9 +674,9 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: the opt-in gate suite (app/src/cut/__tests__/gates.test.ts, CUT_GATES=1) checks God-like per tool: G7 passes 45 of 45 (scissors RMS 0.005-0.009 mm, knife mean 0.005, torn 0.052 with p95 0.152, burned 0.040 with p95 0.097, laser 0.012, re-run at HEAD), G13 laser 36 of 36, zero mistakes in tools.test.ts:145 and G10; limits x0.75 as in CUT-041. Missing: G8 God-like chords on tight curves 0 (want 0.5-1.0), G10 God-like mitred share 0.867 (want 1.0), G14 God-like over Master roughness and blotchiness ratios miss for torn, folded, pinking and deckle (0.82-1.24, want at most 0.5-0.8), char width x0.75, and no reviewed God-like contact sheet.
 - Note: Checked 18 Dec: Overlaps CUT-041 and CUT-049; D19 puts the per-tool God-like gate (zero mistakes per 100 mm) in csg's W2 gate list.
 
-**CUT-043 · Hand-error floor below God-like** — *Partly met* (owner: owner decision (OPEN_QUESTIONS Scissors-6)) · deduced
+**CUT-043 · Hand-error floor below God-like** — *Met* (owner: decided 20 Dec, "0.058") · user
 
-- Below God-like (Master paper artist and below) hand error along a cut never falls below about 0.15 mm RMS; only God-like has no hand error.
+- Below God-like (Master paper artist and below) hand error along a cut never falls below 0.058 mm RMS (the committed Master); only God-like has no hand error. Owner chose 0.058 over raising Master to 0.15 mm.
 - Source: Deduced from U048 (18 Dec); `PAPER_MECHANICS.md` §4.3 item 3, §5.3 item 2, §12 change 5; `app/src/model/skill.ts` beyondHumanScale; work log 7 §5 (hand-precision: hand floor): The best measured human floor is 0.17 mm RMS (Peral-Gutierrez 2004); God-like must be beyond human (U048) while Master paper artist is the best real human.
 - Check: Harness: line-error RMS at Master paper artist ≥0.15 mm; at God-like hand error 0.
 - Evidence: God-like has no hand error (snips.test.ts:74 sets sigma to 0; G7 God-like scissors RMS 0.005-0.009 mm). Missing: below God-like the hand error does fall under 0.15 mm RMS: Master scissors RMS is 0.058 mm and p95 0.093-0.109 mm (G10, G7), snips.test.ts:193 asserts a mean under 0.1 mm, the committed SHARED_CURVE puts Master at 0.076 mm (scale.ts:293) and knife Master mean is 0.033 mm; either the Master table is raised or the requirement is lowered.
