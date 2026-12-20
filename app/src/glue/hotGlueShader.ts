@@ -57,7 +57,8 @@ void main() {
   vec2 g = vec2(hr - hl, hd - hu) / (2.0 * e * u_mmPerTexel);   // uphill gradient, texel frame
   float gl = length(g);
   vec2 gdir = g / max(gl, 1e-4);
-  vec3 N = normalize(vec3(u_rot * (-g), 1.0));
+  // shading normals are steeper than the stored height slope: a real bead is a tall, round dome (owner: "looks very 2D")
+  vec3 N = normalize(vec3(u_rot * (-g * 2.2), 1.0));
   vec2 pmm = v_tex * u_mmPerTexel + vec2(u_seed * 3.7, u_seed * 1.9);
   vec3 P = vec3(v_canvas / u_pxPerMm, H);
   vec3 V = normalize(u_cam - P);
@@ -94,6 +95,12 @@ void main() {
   float F = fres(nv, 0.045);
   // bright, sharp glints along the crest of the bead and its flanks (the photo's most obvious cue)
   vec3 spec = specL(R, 0.018, 12.0) * 1.9 + specL(R, 0.075, 4.5) * 1.3 + roomL(R) * 0.75;
+  // dome shading: the flanks refract the dark surroundings in (darker), the crest focuses light (brighter), and the
+  // side facing the lamp is brighter than the far side, so the bead reads as a round solid, not a flat decal
+  float flank = ss(0.05, 0.7, gl);
+  float lit = 0.5 + 0.5 * dot(-gdir, ldir) * flank;
+  body *= (1.0 - 0.38 * flank) * (0.8 + 0.4 * lit);
+  body += Cr * absorb * (1.0 - flank) * ss(0.2, 1.0, H) * 0.22;
   vec3 gcol = body * (1.0 - F) + F * spec;
 
   // ---- rim: refracted light entering the steep flank, bright on the lit side (not an outline all round)
@@ -155,7 +162,7 @@ void main() {
   vec3 col = mix(Cbg, gcol, cov);
   // the faintest thin edge line where the gel meets the card (meniscus), never a heavy outline
   float sg = 0.025 + 0.4 / tpmm;
-  col *= 1.0 - 0.05 * exp(-(D * D) / (2.0 * sg * sg));
+  col *= 1.0 - 0.2 * exp(-(D * D) / (2.0 * sg * sg));
   col = mix(col, strC, sc * 0.8);
   col = mix(C, col, clamp(u_opacity, 0.0, 1.0));
   o = vec4(toSrgb(col), 1.0);}`;
