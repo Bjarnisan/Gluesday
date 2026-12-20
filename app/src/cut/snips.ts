@@ -188,7 +188,9 @@ export function snipParams(o: SnipParamInput): SnipParams {
     thetaTurn: L([38, 34, 30, 20, 12, 10, 8]) * DEG,
     lTight: Pk([4, 3.5, 3, 2, 1.4, 1.2, 1.0]),
     steer: Q([0.05, 0.15, 0.3, 0.55, 0.85, 0.92, 0.96]) * (thick ? 0.85 : 1),
-    bow: J([0.05, 0.045, 0.04, 0.02, 0, 0, 0]),
+    // (blind-judge computer-drawn pass: a kid's straight snip barely sags; a deep bow ate the joint turn and a disc
+    // read as a smooth wobbly circle instead of 8-13 flat facets)
+    bow: J([0.03, 0.028, 0.025, 0.014, 0, 0, 0]),
     rMin: minFeatureMm('scissors', r).radiusMm * ps * (thick ? 1.3 : 1),
     L50: L([8, 9, 10, 15, 25, 22, 20]) * (safety ? 0.7 : 1) * (thick ? 0.75 : 1),
     spread: L([0.4, 0.4, 0.38, 0.3, 0.25, 0.2, 0.15]),
@@ -683,6 +685,19 @@ export function executeRing(o: ExecOpts): ExecRing {
     ANG[k] = Math.atan2(ty, tx);
   }
   const isChord = (k: number): boolean => KIND[W(k)] === PK_CHORD;
+  // The turn a facet's budget is spent on is the line's real heading change, not its pixel jaggies: a traced disc's
+  // |turn| sums to ~2.2 x 360 deg, which cut every kid facet in half (blind judge: 18 flat facets on a 40 mm disc
+  // read as a smooth wobbly circle). TURN_S is TURN averaged over +-1 mm, so jaggies cancel and corners keep their sum.
+  const TURN_S = new Float64Array(n);
+  {
+    // (God-like, h = 0, keeps the raw turn: its facets sit 96 % steered and are the only seed-dependent trace of its line)
+    const w = p.h > 0 ? clamp(Math.round(1 / Math.max(0.05, P / n)), 1, 6) : 0;
+    for (let k = 0; k < n; k++) {
+      let s = 0;
+      for (let j = -w; j <= w; j++) s += TURN[W(k + j)];
+      TURN_S[k] = s / (2 * w + 1);
+    }
+  }
 
   // ---- widths along the normal (plan index), cached per query size ----
   const widthMm = (k: number, side: 'paper' | 'waste', maxMm: number): number => {
@@ -844,7 +859,7 @@ export function executeRing(o: ExecOpts): ExecRing {
           while (k + 1 <= nb) {
             const len = U[k + 1] - U[c];
             if (len > lMax && k > c) break;
-            if (k > c) acc += Math.abs(TURN[k]);
+            if (k > c) acc += Math.abs(TURN_S[k]);
             k++;
             if (acc >= thF && len >= lMin) break;
           }
@@ -899,7 +914,9 @@ export function executeRing(o: ExecOpts): ExecRing {
       regripK.push(pick);
       const cell = Math.floor(AA[pick] * 4);
       if (!kid && p.kinkSigma > 0) {
-        const th = Math.abs(gaussH(hash32(o.seed, S_KINK), cell)) * p.kinkSigma;
+        // (computer-drawn pass: a skilled hand's regrip kink is never a hair's-breadth bend, at least .8 sigma, so
+        // Master's few regrips still show as a visible joint instead of a perfectly smooth sweep; God-like has sigma 0)
+        const th = Math.max(1.4, Math.abs(gaussH(hash32(o.seed, S_KINK), cell)) * 1.6) * p.kinkSigma;
         if (RAD[pick] < 100) {
           // a local unsteered kink on curves: two straight chords meeting at the regrip, the joint bent off the
           // curve by th (the re-aimed blade's heading error). Chords of >= 2.2 mm (a measurable joint needs 2 mm of
@@ -923,7 +940,28 @@ export function executeRing(o: ExecOpts): ExecRing {
     buildFacets();
   }
   const nf = FS.length - 1;
-
+  // A kid's straight snip across a convex run cuts outside the line, not through the paper: with the longer facets of
+  // the real turn budget a chord on a 40 mm disc would otherwise run ~1 mm inside the subject (G10 disc margin). Each
+  // facet end is pushed out by .7 of the plan arc's sagitta over its facet (the chord then straddles the line).
+  const KP = new Float64Array(n);
+  if (p.steer < 0.5 && !hole) {
+    for (let f = 0; f < nf; f++) {
+      const ka = FS[f], kb = FS[f + 1];
+      if (kb - ka < 2 || isChord(ka + 1)) continue;
+      const a = W(ka), b = W(kb);
+      const cx = X[b] - X[a], cy = Y[b] - Y[a];
+      const cl = Math.hypot(cx, cy);
+      if (cl < 1e-6) continue;
+      let s = 0;
+      for (let k = ka + 1; k < kb; k++) {
+        const j = W(k);
+        s = Math.max(s, ((X[j] - X[a]) * cy - (Y[j] - Y[a]) * cx) / cl);
+      }
+      const push = Math.min(1.5, (0.7 * s) / mm);
+      KP[a] = Math.max(KP[a], push);
+      KP[b] = Math.max(KP[b], push);
+    }
+  }
   // ---- lateral error per vertex (section 5.2) ----
   const E = new Float64Array(n);
   {
@@ -951,7 +989,7 @@ export function executeRing(o: ExecOpts): ExecRing {
       const t = f - i;
       const xv = lerp(ls.x[i], ls.x[i + 1], t);
       const wv = lerp(ls.w[i], ls.w[i + 1], t);
-      let e = FA_[k] * G_[k] * SW[k] * (xv + wv) + p.cA * sizeK * AW[k];
+      let e = FA_[k] * G_[k] * SW[k] * (xv + wv) + p.cA * sizeK * AW[k] + KP[k];
       if (ovalAmp) e += ovalAmp * Math.cos((4 * Math.PI * U[k]) / P + ovalPh);
       for (const g of gross) {
         if (g.type === 'lurch') continue;
