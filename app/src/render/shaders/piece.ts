@@ -104,7 +104,8 @@ uniform sampler2D u_fields;
 uniform sampler2D u_glue;
 uniform float u_hasGlue;
 uniform float u_padShow;      // foam pad under thin paper: how much the white pad lightens the spot above it (glueMap foamPadShow; 0 = off, exact)
-uniform float u_wet;        // glue cockle factor (wetness x paper cockle), glue/glueMap.ts glueCockleFactor
+uniform float u_hotShow;      // hot glue under thin paper: how much the clear lump darkens the spot above it (glueMap hotGlueShow; 0 = off, exact)
+uniform float u_wet;      // glue cockle factor (wetness x paper cockle), glue/glueMap.ts glueCockleFactor
 uniform vec4 u_clip;          // card w, h (canvas px), on, card edge tool. Pieces: overhangs trimmed flush with the card.
                               // Card: its own cut edge (on = table shown).
 uniform float u_transmit;     // 1: the sheet transmits what is below (T >= 0.18; reads u_below / u_hread)
@@ -427,6 +428,11 @@ void main() {
       vec2 sg = vec2(px - p0, py - p0) / (sgs * mmPerTex) * sag;
       grad += sg * min(1.0, 0.1 / max(length(sg), 1e-4));
       hgt += p0 * sag;
+    }
+    // a hot-glue lump shows through thin paper as a slightly darker spot (R = its footprint under the paper)
+    if (u_hotShow > 0.0) {
+      float lump = textureLod(u_glue, uv, glod).r;
+      col *= 1.0 - lump * u_hotShow * 0.35;
     }
     // soaked glue makes a thin sheet a little clearer: soft damp patches, at most +8 % transmission
     // (the strokes themselves read as ruled bands through vellum / tissue: critic paper-C)

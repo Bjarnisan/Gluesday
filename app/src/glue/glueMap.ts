@@ -149,6 +149,15 @@ export function foamPadShow(look: PieceLook, paper: PaperType): number {
 }
 
 /**
+ * Hot glue under thin paper: a clear lump that reads as a slightly darker, glossier spot (0 = nothing, opaque papers).
+ * Same paper dependence as the foam pads, weaker, and it follows the glue's R footprint.
+ */
+export function hotGlueShow(look: PieceLook, paper: PaperType): number {
+  if (look.glue.type !== 'hot-glue') return 0;
+  return Math.min(0.3, (paper.translucency * 0.5 + paper.showThrough) * 0.5);
+}
+
+/**
  * How far (mm) visible glue may extend outside the piece edge. Rasterizers can use
  * max(pad, glueOutsetMm(glue)) for the texture padding so overspray / smears are not clipped.
  */
