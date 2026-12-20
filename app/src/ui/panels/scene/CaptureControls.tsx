@@ -14,6 +14,8 @@ import { isStampDate, isStampTime } from '../../../model/capture';
 import { ColorSwatch, Select, Slider, TextInput, Toggle } from '../../kit';
 import { chipPolygon, hash32, strHash } from '../../kit/paperGeometry';
 import { useUiTheme } from '../../theme/useUiTheme';
+import { Setting } from '../../level/Setting';
+import { useInterfaceLevel } from '../../level/useInterfaceLevel';
 import { setCamera, setCapture } from './sceneOps';
 import { coalesceKey, undoLabel, type CameraLayout, type CapControl, type ChipsCtl, type StampCtl } from './captureUi';
 
@@ -263,16 +265,38 @@ export function CaptureControls(props: { L: CameraLayout; surface: SurfaceKind }
       /* ignore */
     }
   };
-  const table = <TableRow on={L.table.on} surface={props.surface} />;
-  const hasMore = L.more.length > 0 || (L.table.show && L.table.inMore);
+  const { level } = useInterfaceLevel();
+  // Simple (docs/SIMPLE_INTERFACE.md section 7, A5): the type and framing rows, the first two primary controls, the Table and
+  // anything that is on by default (the date stamp) are basic; the rest of the primary list and the rows of the More... fold
+  // are more, behind the section's chip. The old fold is an All-settings device: a chip and the fold never show together.
+  const simple = level === 'simple';
+  const tableRow = <TableRow on={L.table.on} surface={props.surface} />;
+  const table = <Setting level="simple">{tableRow}</Setting>;
+  const hasMore = !simple && (L.more.length > 0 || (L.table.show && L.table.inMore));
   return (
     <div className="sc-cap-rows">
-      {L.typeRow && <ChipsRow L={L} ctl={L.typeRow} bare />}
-      {L.framingRow && <ChipsRow L={L} ctl={L.framingRow} bare />}
-      {L.primary.map((c) => (
-        <CaptureControl key={c.id} L={L} ctl={c} />
+      {L.typeRow && (
+        <Setting level="simple">
+          <ChipsRow L={L} ctl={L.typeRow} bare />
+        </Setting>
+      )}
+      {L.framingRow && (
+        <Setting level="simple">
+          <ChipsRow L={L} ctl={L.framingRow} bare />
+        </Setting>
+      )}
+      {L.primary.map((c, i) => (
+        <Setting key={c.id} level={i < 2 || c.kind === 'stamp' ? 'simple' : 'more'}>
+          <CaptureControl L={L} ctl={c} />
+        </Setting>
       ))}
-      {L.table.show && !L.table.inMore && table}
+      {L.table.show && (!L.table.inMore || simple) && table}
+      {simple &&
+        L.more.map((c) => (
+          <Setting key={c.id} level="more">
+            <CaptureControl L={L} ctl={c} />
+          </Setting>
+        ))}
       {hasMore && (
         <>
           <button type="button" className="pk-btn pk-btn-plain pk-size-sm sc-more-btn" aria-expanded={more} aria-controls={moreId} onClick={toggleMore} title={more ? 'Hide the extra settings' : 'More settings for this look'}>
@@ -284,7 +308,9 @@ export function CaptureControls(props: { L: CameraLayout; surface: SurfaceKind }
           {more && (
             <div className="sc-more" id={moreId}>
               {L.more.map((c) => (
-                <CaptureControl key={c.id} L={L} ctl={c} />
+                <Setting key={c.id} level="more">
+                  <CaptureControl L={L} ctl={c} />
+                </Setting>
               ))}
               {L.table.show && L.table.inMore && table}
             </div>

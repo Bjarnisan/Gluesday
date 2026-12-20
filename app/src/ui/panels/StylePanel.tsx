@@ -18,6 +18,8 @@ import { cardPictureEmptyText } from '../ai/cardPicture';
 import { UI_THEMES } from '../theme/themes';
 import { Button, ColorSwatch, Select, Slider, CHRISTMAS_SWATCHES } from '../kit';
 import { Section } from './controls';
+import { Setting } from '../level/Setting';
+import { LevelRoot } from '../level/LevelRoot';
 import { CardPictureRow } from './CardPictureRow';
 import { EveryPieceSection } from './EveryPiece';
 import { pct, pctText } from './format';
@@ -58,7 +60,8 @@ function StyleCards(props: { project: Project }) {
   const overridden = project.layers.filter((l) => Object.keys(l.look).some((k) => Object.keys((l.look as Record<string, object>)[k] ?? {}).length)).length;
   const themeDef = style.uiTheme ? UI_THEMES.find((t) => t.id === style.uiTheme) : undefined;
   return (
-    <Section title="Project style" id="style-cards" className="sp-styles">
+    <Section title="Project style" id="style-cards" level="simple" className="sp-styles">
+      <Setting level="simple">
       <p className="pp-desc">Switch any time — every piece follows the style unless you changed it by hand.</p>
       <div className="sp-cards">
         {STYLES.map((s, i) => (
@@ -80,7 +83,9 @@ function StyleCards(props: { project: Project }) {
       <p className="pp-desc sp-active-desc">
         <b>{style.name}:</b> {style.description}
       </p>
+      </Setting>
       <div className="pp-actions">
+        <Setting level="simple">
         <Button
           size="sm"
           icon="refresh"
@@ -94,10 +99,13 @@ function StyleCards(props: { project: Project }) {
         >
           Reset all pieces to style{overridden ? ` (${overridden})` : ''}
         </Button>
+        </Setting>
         {themeDef && theme !== themeDef.id && (
+          <Setting level="all">
           <Button size="sm" variant="plain" icon="palette" onClick={() => st().setUi({ theme: themeDef.id })} title="Switch the app's look to the theme that suits this style">
             UI: {themeDef.name}
           </Button>
+          </Setting>
         )}
       </div>
     </Section>
@@ -118,6 +126,8 @@ function BackgroundSection(props: { project: Project }) {
     <Section
       title="The card"
       id="style-bg"
+      level="simple"
+      sectionChanged={cardDiffersFromStyle(project)}
       collapsible
       onReset={() =>
         // (a printed picture stays on printable card; the old card's picture-swap memory is dropped;
@@ -130,6 +140,7 @@ function BackgroundSection(props: { project: Project }) {
       resetHint="Use the style's card colour, paper, edge, wrinkles and age again"
       canReset={cardDiffersFromStyle(project)}
     >
+      <Setting level="simple">
       <div className="pp-frow pp-tint">
         <span className="pp-sub">Card colour</span>
         <ColorSwatch
@@ -149,6 +160,8 @@ function BackgroundSection(props: { project: Project }) {
           }
         />
       </div>
+      </Setting>
+      <Setting level="simple">
       <Select
         label="Picture printed on the card"
         value={bg.imageAssetId ?? ''}
@@ -156,7 +169,9 @@ function BackgroundSection(props: { project: Project }) {
         onChange={(v) => void setCardBackground(v || null)}
         hint="A picture printed full-bleed on the card itself (dark or coloured card is swapped for white card so the print shows)"
       />
+      </Setting>
       <CardPictureRow project={project} />
+      <Setting level="simple">
       <Select<PaperTypeId>
         label="Card paper"
         value={bg.paper.type}
@@ -171,10 +186,16 @@ function BackgroundSection(props: { project: Project }) {
           )
         }
       />
+      </Setting>
       {/* Age is a plain amount (more to the right) */}
+      <Setting level="more">
       <Slider label="Age" fx="age" value={bg.paper.aging} min={0} max={1} step={0.01} ends={['New', 'Old']} format={pct} valueText={pctText} hint="Yellowing, fading and wear" onChange={(v) => set((b) => void (b.paper.aging = v), 'Card age', 'aging')} />
+      </Setting>
       {/* right = more crumpled, like the title says (UI-96) */}
+      <Setting level="more">
       <Slider label="Wrinkles" fx="wrinkles" value={bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} format={pct} valueText={pctText} hint="Crumples and handling creases" onChange={(v) => set((b) => void (b.paper.wrinkle = v), 'Card wrinkles', 'wrinkle')} />
+      </Setting>
+      <Setting level="more">
       <Select<CutToolId | 'clean'>
         label="Card edge"
         value={bg.edge}
@@ -182,6 +203,7 @@ function BackgroundSection(props: { project: Project }) {
         onChange={(v) => set((b) => void (b.edge = v), 'Card edge')}
         hint={edgeShows ? 'How the card itself was cut' : 'Shows only when the card lies on the table or the scanner bed (Render tab › Camera)'}
       />
+      </Setting>
       {!edgeShows && bg.edge !== 'clean' && <p className="pp-desc sp-edge-note">Not visible now: the picture is just the card. Turn on the table in the Render tab to see the edge.</p>}
     </Section>
   );
@@ -203,6 +225,7 @@ export function StylePanel() {
   const project = useStore((s) => s.project);
   return (
     <div className="sp">
+      <LevelRoot id="style" sectionOrder={['style-cards', 'style-defaults', 'style-bg']}>
       <StyleCards project={project} />
       {/* what every piece follows (skill, stuck down with): above the card, which changes less than it does */}
       <EveryPieceSection project={project} />
@@ -210,6 +233,7 @@ export function StylePanel() {
       <div className="sp-render-wrap">
         <RenderTabLink />
       </div>
+      </LevelRoot>
     </div>
   );
 }

@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { LevelOverride } from '../../level/useInterfaceLevel';
 
 const hoisted = vi.hoisted(() => {
   const data = new Map<string, string>();
@@ -45,7 +46,8 @@ import { ScenePanel } from '../scene/ScenePanel';
 import { THUMB_FX } from '../../kit/thumbFx';
 
 const st = () => useStore.getState();
-const html = (el: ReactElement) => renderToStaticMarkup(el);
+// These tests pin the ALL SETTINGS panel (every row, in order); Simple hides some rows by design (UI-79), covered by simpleSweep.test.tsx.
+const html = (el: ReactElement) => renderToStaticMarkup(<LevelOverride level="all">{el}</LevelOverride>);
 const unescape = (s: string) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const panel = () => unescape(html(<ScenePanel />));
 const at = (h: string, text: string, from = 0) => h.indexOf(text, from);

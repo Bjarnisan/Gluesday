@@ -56,7 +56,8 @@ import { LevelOverride } from '../../level/useInterfaceLevel';
 import { isNoopPick } from '../defaultsText';
 import { readSrc } from './readSources';
 
-const html = (el: ReactElement) => renderToStaticMarkup(el);
+// These tests pin the ALL SETTINGS panel (every row, in order); Simple hides some rows by design (UI-79), covered by simpleSweep.test.tsx.
+const html = (el: ReactElement) => renderToStaticMarkup(<LevelOverride level="all">{el}</LevelOverride>);
 const unescape = (s: string) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const st = () => useStore.getState();
 

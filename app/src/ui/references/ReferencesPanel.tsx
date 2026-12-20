@@ -17,6 +17,9 @@ import { FallbackImg, Lightbox, type LightboxItem } from './Lightbox';
 import { Credit, OfflineNote, openReferenceLibrary } from './ReferenceLibrary';
 import { CaptureBadge, CaptureNote } from './CaptureBadge';
 import { RealOnlyToggle } from './RealOnlyToggle';
+import { LevelRoot } from '../level/LevelRoot';
+import { LevelScope } from '../level/LevelScope';
+import { Setting } from '../level/Setting';
 import '../project/project.css';
 
 function tilt(i: number): string {
@@ -74,6 +77,7 @@ export function ReferencesPanel() {
   });
 
   return (
+    <LevelRoot id="refs">
     <div
       className={dropping ? 'pp-drop-hint' : ''}
       onDragOver={(e) => {
@@ -154,6 +158,9 @@ export function ReferencesPanel() {
               Pictures of cut, torn, burned and glued paper collected as references for the look.{' '}
               {labelled ? 'Badges tell real photos and scans from renders and other pictures: calibrate only on the real ones.' : ''}
             </p>
+            <LevelScope id="refs:library" title="Reference library" level="simple" chip="none">
+            {/* Simple (UI-86): 'Real photos only' and its counts are All settings; the categories are basic */}
+            <Setting level="all">
             <div className="rf-panel-tools">
               <RealOnlyToggle labelled={labelled} count={{ real: allCounts.real, total: allCounts.total }} />
               {labelled ? (
@@ -170,6 +177,8 @@ export function ReferencesPanel() {
                 <span className="rf-old-backend">Real / rendered labels need the updated helper (restart Gluesday).</span>
               )}
             </div>
+            </Setting>
+            <Setting level="simple">
             <div className="pp-cat-list">
               {lib.categories.map((c, i) => {
                 const shown = filterReal(c.images, realOnly, labelled);
@@ -196,6 +205,8 @@ export function ReferencesPanel() {
               })}
               {lib.categories.length === 0 && <p className="pp-hint">No reference categories yet.</p>}
             </div>
+            </Setting>
+            </LevelScope>
           </>
         )}
       </Panel>
@@ -234,5 +245,6 @@ export function ReferencesPanel() {
         />
       )}
     </div>
+    </LevelRoot>
   );
 }

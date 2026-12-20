@@ -21,6 +21,7 @@ import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
 import { HoldNote } from './HoldNote';
 import { Setting } from '../level/Setting';
+import { LevelRoot } from '../level/LevelRoot';
 import { heightSectionLevel, isDepthStyle } from './heightLevel';
 import { deg as fmtDeg, mm } from './format';
 
@@ -34,6 +35,9 @@ const d2r = (d: number) => (d * Math.PI) / 180;
  * start folded on flat styles. Swap entries here to change the order.
  */
 export const PROPS_SECTION_ORDER = ['paper', 'cut', 'position', 'glue', 'height'] as const;
+
+/** Scope ids of the sections in panel order, for the footnote (the Position section's scope id is "transform"). */
+const FOOTNOTE_ORDER = PROPS_SECTION_ORDER.map((s) => (s === 'position' ? 'transform' : s));
 
 /** Middle of a glue layer's strokes (layer-local px). */
 function strokesCentre(l: GlueLayer): [number, number] {
@@ -168,8 +172,9 @@ function TransformSection(props: { project: Project; layer: Layer }) {
   const [ox, oy] = layer.kind === 'glue' ? strokesCentre(layer) : [0, 0];
   // order: Size (the biggest single change), X / Y, Rotation, Flip + Straighten (plan 1.5)
   return (
-    <Section title="Position" id="transform" collapsible className="pp-transform">
+    <Section title="Position" id="transform" level={glue ? 'all' : 'simple'} collapsible className="pp-transform">
       {!glue && !tape && (
+        <Setting level="simple">
         <Slider
           label="Size"
           fx="size"
@@ -181,8 +186,10 @@ function TransformSection(props: { project: Project; layer: Layer }) {
           hint="Uniform scale of the piece (cutting detail is kept at real-world size)"
           onChange={(v) => set((l) => void setScaleEdit(l, Math.max(0.02, v / 100)), 'Scale', 'scale')}
         />
+        </Setting>
       )}
       {isPieceLayer(layer) && <SizeFields project={project} layer={layer} />}
+      <Setting level="more">
       <Row>
         <NumField
           label="X"
@@ -201,7 +208,9 @@ function TransformSection(props: { project: Project; layer: Layer }) {
           hint="Distance of the piece's centre from the top edge of the card"
         />
       </Row>
+      </Setting>
       {!glue && (
+        <Setting level="simple">
         <Slider
           label="Rotation"
           fx="rotation"
@@ -213,8 +222,10 @@ function TransformSection(props: { project: Project; layer: Layer }) {
           hint="Turn the piece (or drag the round handle on the card)"
           onChange={(v) => set((l) => void (l.transform.rotation = d2r(v)), 'Rotate', 'rot')}
         />
+        </Setting>
       )}
       {!glue && (
+        <Setting level="more">
         <div className="pp-frow">
           <Toggle label="Flipped (mirror)" checked={t.flipX} onChange={(v) => set((l) => void (l.transform.flipX !== v && (l.transform.flipX = mirrorLayer(l).transform.flipX)), 'Flip', 'flip')} />
           <Button
@@ -235,6 +246,7 @@ function TransformSection(props: { project: Project; layer: Layer }) {
             Straighten
           </Button>
         </div>
+        </Setting>
       )}
     </Section>
   );
@@ -302,6 +314,7 @@ export function PropertiesPanel() {
   const pieces = layers.filter(isPieceLayer);
   return (
     <div className="pp" key={single?.id ?? 'multi'}>
+      <LevelRoot id="props" sectionOrder={FOOTNOTE_ORDER}>
       {marker}
       <GroupCard project={project} selection={selection} />
       <HoldNote project={project} layers={layers} />
@@ -327,6 +340,7 @@ export function PropertiesPanel() {
         ),
       )}
       {single && <div className="pp-kind-note">{KIND_LABEL[single.kind]}</div>}
+      </LevelRoot>
     </div>
   );
 }

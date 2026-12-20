@@ -5,6 +5,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+// These tests pin the ALL SETTINGS panel (every row, in order); Simple hides some rows by design (UI-79), covered by simpleSweep.test.tsx.
+import { LevelOverride } from '../../level/useInterfaceLevel';
 
 const storage = vi.hoisted(() => {
   const data = new Map<string, string>();
@@ -54,12 +56,12 @@ beforeEach(() => {
 
 describe('Style › The card (P23-P26)', () => {
   it('order: Card colour, Picture printed on the card, Card paper, Age, Wrinkles, Card edge', () => {
-    const h = renderToStaticMarkup(<StylePanel />);
+    const h = renderToStaticMarkup(<LevelOverride level="all"><StylePanel /></LevelOverride>);
     expect(inOrder(h, 'Card colour', 'Picture printed on the card', 'Card paper', 'Age', 'Wrinkles', 'Card edge')).toBe(true);
   });
 
   it('Age and Wrinkles carry hints; Age ends New … Old; readouts in %', () => {
-    const h = cardSection(renderToStaticMarkup(<StylePanel />));
+    const h = cardSection(renderToStaticMarkup(<LevelOverride level="all"><StylePanel /></LevelOverride>));
     expect(h).toContain('title="Yellowing, fading and wear"');
     expect(h).toContain('title="Crumples and handling creases"');
     expect(inOrder(h, 'Age', 'New', 'Old', 'Wrinkles', 'Flat', 'Crumpled')).toBe(true);
@@ -69,15 +71,15 @@ describe('Style › The card (P23-P26)', () => {
 
   it('the card edge says when it can show; a non-clean edge without a table gets a note', () => {
     useStore.getState().updateProject((d) => void (d.finish = { ...d.finish, showSurface: false }));
-    let h = unescape(renderToStaticMarkup(<StylePanel />));
+    let h = unescape(renderToStaticMarkup(<LevelOverride level="all"><StylePanel /></LevelOverride>));
     expect(h).toContain('Shows only when the card lies on the table or the scanner bed');
     expect(h).not.toContain('sp-edge-note');
     useStore.getState().updateProject((d) => void (d.background.edge = 'torn'));
-    h = unescape(renderToStaticMarkup(<StylePanel />));
+    h = unescape(renderToStaticMarkup(<LevelOverride level="all"><StylePanel /></LevelOverride>));
     expect(h).toContain('sp-edge-note');
     expect(h).toContain('Not visible now');
     useStore.getState().updateProject((d) => void (d.finish = { ...d.finish, showSurface: true }));
-    h = unescape(renderToStaticMarkup(<StylePanel />));
+    h = unescape(renderToStaticMarkup(<LevelOverride level="all"><StylePanel /></LevelOverride>));
     expect(h).toContain('title="How the card itself was cut"');
     expect(h).not.toContain('sp-edge-note');
   });
@@ -85,10 +87,10 @@ describe('Style › The card (P23-P26)', () => {
   it('"Reset to style" is disabled on a fresh card and enabled after the card colour changes', () => {
     const reset = (h: string) => /<button[^>]*title="Use the style&#x27;s card colour[^"]*"[^>]*>/.exec(h)?.[0] ?? '';
     expect(cardDiffersFromStyle(useStore.getState().project)).toBe(false);
-    expect(reset(renderToStaticMarkup(<StylePanel />))).toContain('disabled');
+    expect(reset(renderToStaticMarkup(<LevelOverride level="all"><StylePanel /></LevelOverride>))).toContain('disabled');
     useStore.getState().updateProject((d) => void (d.background.color = '#123456'));
     expect(cardDiffersFromStyle(useStore.getState().project)).toBe(true);
-    expect(reset(renderToStaticMarkup(<StylePanel />))).not.toContain('disabled');
+    expect(reset(renderToStaticMarkup(<LevelOverride level="all"><StylePanel /></LevelOverride>))).not.toContain('disabled');
   });
 
   it('sameJson ignores key order and undefined keys', () => {
@@ -100,7 +102,7 @@ describe('Style › The card (P23-P26)', () => {
 
 describe('Project style (P27)', () => {
   it('the picked style\'s description is shown once in full under the cards', () => {
-    const h = unescape(renderToStaticMarkup(<StylePanel />));
+    const h = unescape(renderToStaticMarkup(<LevelOverride level="all"><StylePanel /></LevelOverride>));
     const style = getStyle(useStore.getState().project.styleId);
     const m = /<p class="pp-desc sp-active-desc"><b>([^<]*):<\/b> ([^<]*)<\/p>/.exec(h);
     expect(m?.[1]).toBe(style.name);

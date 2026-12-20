@@ -18,6 +18,7 @@ import { Button, ChoiceChips, ColorSwatch, Select, Slider, type IconName } from 
 import { ovrLabel, Section, Stops } from './controls';
 import { customNowStatus, defaultValueName, followAgainStatus, isNoopPick, type FollowChoice } from './defaultsText';
 import { FollowRow } from './FollowRow';
+import { Setting } from '../level/Setting';
 import { effectiveLook, recutLayers, resetLook, setLook } from './layerOps';
 import { glueSwatch, paperSwatch } from './swatches';
 import { DOT_PITCH_MAX_MM, DOT_PITCH_MIN_MM, DOT_STEP_MM, dotLpiForPitch, dotPitchText, dotSliderValue, pct, pctText } from './format';
@@ -192,9 +193,10 @@ export function CutSection(props: Props) {
   const shapesOnly = layers.every((l) => l.kind === 'shape');
   // order: measured impact x how often it is used; conditional controls sit under their parent
   return (
-    <Section title="Cut" id="cut" collapsible onReset={() => resetLook(ids, 'cut')} canReset={any} className="pp-cut">
+    <Section title="Cut" id="cut" level="simple" collapsible onReset={() => resetLook(ids, 'cut')} canReset={any} className="pp-cut">
       {isImage && (
         <>
+          <Setting level="simple" changed={ovr('marginMm')}>
           <Slider
             label={L('Margin around the subject', 'marginMm')}
             fx="margin"
@@ -208,6 +210,8 @@ export function CutSection(props: Props) {
             hint="Paper left around the subject when cutting it out. Below zero the cut goes inside the outline: trims a halo or a sloppy selection"
             onChange={(v) => set({ marginMm: v }, 'margin')}
           />
+          </Setting>
+          <Setting level="more" changed={ovr('marginFill')}>
           <div className="pp-sub">{L('Margin shows', 'marginFill')}</div>
           <ChoiceChips<CutParams['marginFill']>
             value={mixed('marginFill') ? ('' as CutParams['marginFill']) : look.marginFill}
@@ -219,8 +223,10 @@ export function CutSection(props: Props) {
             ]}
             onChange={(v) => set({ marginFill: v })}
           />
+          </Setting>
         </>
       )}
+      <Setting level="simple" changed={ovr('tool')}>
       <div className="pp-sub">{L('Cut with', 'tool')}</div>
       <div className="pp-cut-tools">
         <ChoiceChips<CutToolId>
@@ -231,6 +237,7 @@ export function CutSection(props: Props) {
         />
       </div>
       <p className="pp-desc">{mixed('tool') ? 'The selected pieces are cut with different tools: pick one for all of them.' : tool.description}</p>
+      </Setting>
       {/* Skill follows the card-wide default (Style tab) or is the piece's own: the chips replace the round reset mark here */}
       <FollowRow
         field="skill"
@@ -256,6 +263,7 @@ export function CutSection(props: Props) {
         <Stops stops={SKILL_STOPS} value={look.skill} onPick={(v) => (isNoopPick(skillState, mixed('skill'), Math.abs(v - look.skill) < 1e-9) ? undefined : set({ skill: v }))} />
       </div>
       {/* every slider reads like its title: more to the right (Roughness: Clean to Ragged) */}
+      <Setting level="more" changed={ovr('roughness')}>
       <Slider
         label={L('Roughness', 'roughness')}
         fx="roughness"
@@ -268,8 +276,9 @@ export function CutSection(props: Props) {
         hint="Extra raggedness on top of what the skill level gives"
         onChange={(v) => set({ roughness: v }, 'rough')}
       />
+      </Setting>
       {!shapesOnly && (
-        <>
+        <Setting level="more" changed={ovr('fillHoles')}>
           <div className="pp-sub">{L('Holes inside the shape', 'fillHoles')}</div>
           <ChoiceChips<'auto' | 'cut' | 'fill'>
             value={mixed('fillHoles') ? ('' as 'auto') : holes}
@@ -281,13 +290,15 @@ export function CutSection(props: Props) {
             ]}
             onChange={(v) => set({ fillHoles: v === 'auto' ? 'auto' : v === 'fill' })}
           />
-        </>
+        </Setting>
       )}
-      <div className="pp-actions">
-        <Button icon="refresh" onClick={() => recutLayers(ids)} title="Cut it again: same settings, a new random wobble">
-          New wobble
-        </Button>
-      </div>
+      <Setting level="more">
+        <div className="pp-actions">
+          <Button icon="refresh" onClick={() => recutLayers(ids)} title="Cut it again: same settings, a new random wobble">
+            New wobble
+          </Button>
+        </div>
+      </Setting>
     </Section>
   );
 }
@@ -309,7 +320,8 @@ export function PaperSection(props: Props) {
   const hasPrint = layers.some((l) => l.kind === 'image');
   // order: measured impact x how often it is used; Dot size sits under Print, which switches it on
   return (
-    <Section title="Paper" id="paper" collapsible onReset={() => resetLook(ids, 'paper')} canReset={any} className="pp-paper">
+    <Section title="Paper" id="paper" level="simple" collapsible onReset={() => resetLook(ids, 'paper')} canReset={any} className="pp-paper">
+      <Setting level="simple" changed={ovr('printMode')}>
       <Select<PrintModeId>
         label={L(mixed('printMode') ? 'Print (mixed)' : 'Print', 'printMode')}
         value={look.printMode}
@@ -321,7 +333,9 @@ export function PaperSection(props: Props) {
         onChange={(v) => set({ printMode: v })}
         hint={hasPrint ? 'How the picture is printed on the paper' : 'How the paper is printed (letters and shapes are usually unprinted coloured paper)'}
       />
+      </Setting>
       {halftone && (
+        <Setting level="simple" changed={ovr('halftoneLpi')}>
         // right = bigger dots (UI-96): the slider shows the dot pitch in mm (25.4 / lines per inch), the model keeps lines per inch
         <Slider
           label={L('Dot size', 'halftoneLpi')}
@@ -339,8 +353,10 @@ export function PaperSection(props: Props) {
             if (lpi !== look.halftoneLpi) set({ halftoneLpi: lpi }, 'lpi');
           }}
         />
+        </Setting>
       )}
       {hasPrint && (
+        <Setting level="simple" changed={ovr('tint')}>
         <div className="pp-frow pp-tint">
           <span className="pp-sub">{L(mixed('tint') ? 'Paper colour (mixed)' : 'Paper colour', 'tint')}</span>
           <ColorSwatch color={look.tint ?? pt.baseColor} label="Paper colour" swatches={getStyle(project.styleId).palette.concat(['#ffffff', '#f4efe2', '#111111', '#b58a5a'])} onChange={(c) => set({ tint: c }, 'tint')} />
@@ -348,7 +364,9 @@ export function PaperSection(props: Props) {
             natural
           </Button>
         </div>
+        </Setting>
       )}
+      <Setting level="simple" changed={ovr('type')}>
       <div className="pp-sub">{L('Printed on', 'type')}</div>
       <ChoiceChips<PaperTypeId>
         value={mixed('type') ? ('' as PaperTypeId) : look.type}
@@ -357,8 +375,13 @@ export function PaperSection(props: Props) {
         onChange={(v) => set({ type: v })}
       />
       <p className="pp-desc">{mixed('type') ? 'The selected pieces are on different papers: pick one for all of them.' : pt.description}</p>
+      </Setting>
+      <Setting level="more" changed={ovr('aging')}>
       <Slider label={L('Age', 'aging')} fx="age" value={look.aging} min={0} max={1} step={0.01} ends={['New', 'Old']} {...fmt('aging', pct, pctText)} hint="Yellowing, fading and wear" onChange={(v) => set({ aging: v }, 'aging')} />
+      </Setting>
+      <Setting level="more" changed={ovr('wrinkle')}>
       <Slider label={L('Wrinkles', 'wrinkle')} fx="wrinkles" value={look.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} {...fmt('wrinkle', pct, pctText)} hint="Crumples and handling creases" onChange={(v) => set({ wrinkle: v }, 'wrinkle')} />
+      </Setting>
     </Section>
   );
 }
@@ -377,9 +400,11 @@ export function GlueSection(props: Props) {
   const flat = getStyle(project.styleId).depthScale < 0.5;
   // order: "Stuck down with" first (it switches the sliders below on and off), then measured impact (plan 1.4)
   return (
-    <Section title="Glue" id="glue" collapsible defaultCollapsed={flat} onReset={() => resetLook(ids, 'glue')} canReset={any} className="pp-glue">
+    <Section title="Glue" id="glue" level="simple" collapsible defaultCollapsed={flat} onReset={() => resetLook(ids, 'glue')} canReset={any} className="pp-glue">
       {/* the label has no round reset mark: the Follow default / Custom chips below say whether it is the piece's own */}
+      <Setting level="simple">
       <div className="pp-sub">Stuck down with</div>
+      </Setting>
       <FollowRow
         field="glueType"
         state={glueState}
@@ -387,6 +412,7 @@ export function GlueSection(props: Props) {
         onChoose={(c) => chooseFollow(ids, 'glueType', glueState, c)}
         onOpenStyleTab={openStyleTab}
       />
+      <Setting level="simple">
       <div className={glueState === 'follow' ? 'pp-follow-on' : undefined}>
         <ChoiceChips<GlueTypeId>
           value={mixed('type') ? ('' as GlueTypeId) : look.type}
@@ -398,7 +424,9 @@ export function GlueSection(props: Props) {
         />
         <p className="pp-desc">{mixed('type') ? 'The selected pieces are stuck down with different glues: pick one for all of them.' : getGlueType(look.type).description}</p>
       </div>
+      </Setting>
       {!loose && (
+        <Setting level="more" changed={ovr('mess')}>
         <Slider
           label={L('Mess', 'mess')}
           fx="mess"
@@ -411,7 +439,9 @@ export function GlueSection(props: Props) {
           hint="Smears, squeeze-out and overspray beyond the edge"
           onChange={(v) => set({ mess: v }, 'mess')}
         />
+        </Setting>
       )}
+      <Setting level="more" changed={ovr('lift')}>
       <Slider
         label={L('Lifted edges', 'lift')}
         fx="liftedEdges"
@@ -424,9 +454,12 @@ export function GlueSection(props: Props) {
         hint="How much unglued edges and corners lift and curl off the card"
         onChange={(v) => set({ lift: v }, 'lift')}
       />
+      </Setting>
       {/* a plain amount: more to the right */}
       {!loose && (
+        <Setting level="more" changed={ovr('amount')}>
         <Slider label={L('Amount', 'amount')} fx="glueAmount" value={look.amount} min={0} max={1} step={0.01} ends={['A dab', 'Lots']} {...fmt('amount', pct, pctText)} hint="How much adhesive is under the piece (shows with Mess)" onChange={(v) => set({ amount: v }, 'amount')} />
+        </Setting>
       )}
     </Section>
   );

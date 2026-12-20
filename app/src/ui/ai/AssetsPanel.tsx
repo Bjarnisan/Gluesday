@@ -11,6 +11,9 @@ import { openCuttingMat, openGenerate } from './actions';
 import { filesFromDataTransfer, importImages, layersUsing, pickImageFiles, pictureAssets, useThumb } from './sources';
 import { aiMaskOf, removePictureAsset, setCardBackground } from './assetActions';
 import { useAiStatus } from './useAiStatus';
+import { LevelRoot } from '../level/LevelRoot';
+import { LevelScope } from '../level/LevelScope';
+import { Setting } from '../level/Setting';
 import './ai.css';
 
 export function AssetsPanel() {
@@ -41,6 +44,9 @@ export function AssetsPanel() {
       className={drop ? 'as-drop' : ''}
       actions={busy ? <Spinner /> : undefined}
     >
+      <LevelRoot id="assets">
+      {/* Simple interface (UI-79, UI-86): every control of this tab is basic (import, AI picture, the pictures, the AI status) */}
+      <LevelScope id="assets:pictures" title="Pictures" level="simple" chip="none">
       <div
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes('Files')) {
@@ -56,6 +62,7 @@ export function AssetsPanel() {
         }}
       >
         {/* two equal columns that never wrap: short labels, full text in the tooltip */}
+        <Setting level="simple">
         <div className="as-actions">
           <Button size="sm" variant="primary" icon="open" onClick={async () => void doImport(await pickImageFiles(true))} title="Import photos from your computer (or drop them on this panel)">
             Import
@@ -64,7 +71,9 @@ export function AssetsPanel() {
             AI picture
           </Button>
         </div>
+        </Setting>
         {msg && <div className="as-confirm">{msg}</div>}
+        <Setting level="simple">
         {pics.length === 0 ? (
           <div className="as-empty">
             No pictures yet. Import photos (or drop them here), or let the AI make some pictures to cut out.
@@ -76,6 +85,8 @@ export function AssetsPanel() {
             ))}
           </div>
         )}
+        </Setting>
+        <Setting level="simple">
         <div className="as-status" title={ai.state === 'offline' ? `${ai.message} — importing and cutting by hand still work.` : ai.message}>
           <span className={`cm-ai ${ai.state === 'online' ? 'is-on' : ai.state === 'offline' ? 'is-off' : 'is-wait'}`} style={{ display: 'inline-flex' }}>
             <span className="cm-dot" />
@@ -84,7 +95,10 @@ export function AssetsPanel() {
             {ai.state === 'online' ? 'AI ready' : ai.state === 'offline' ? 'AI helper off (restart Gluesday)' : 'Checking the AI helper…'}
           </span>
         </div>
+        </Setting>
       </div>
+      </LevelScope>
+      </LevelRoot>
     </Panel>
   );
 }

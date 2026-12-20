@@ -21,6 +21,7 @@ import { mmToPx, pxToMm } from '../../model/units';
 import { openCuttingMat } from '../ai/actions';
 import { getAssetMeta } from '../../assets/assetStore';
 import { NumField, Row, Section } from './controls';
+import { Setting } from '../level/Setting';
 import { editLayers, effectiveLook, fontOverride } from './layerOps';
 import { PAINTABLE_GLUES, TAPE_KINDS, tapeKindDef, useToolPrefs } from './toolPrefs';
 import { SHAPE_NAMES, SHAPE_TOOL_KINDS, ShapeGlyph } from './shapeIcons';
@@ -211,21 +212,31 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
   // the (tall) font grid, the font, Line spacing, Letter spacing, Align (only with several lines), Wonkiness
   return (
     <>
-      <Section title="Lettering" id="text" className="pp-text">
+      <Section title="Lettering" id="text" level="simple" className="pp-text">
+        <Setting level="simple">
         <div ref={box} className="pp-textbox">
           <TextArea value={layer.text} rows={Math.min(5, Math.max(2, layer.text.split('\n').length + 1))} placeholder="Type your text…" onChange={setText} />
         </div>
+        </Setting>
+        <Setting level="simple">
         <Slider label="Letter height" fx="letterHeight" value={layer.sizeMm} min={3} max={80} step={0.5} format={mm} hint="Cap height of the letters on the card" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Letter size', 'size')} />
+        </Setting>
+        <Setting level="simple">
         <div className="pp-sub">Font — {font.name}</div>
         <FontPicker project={project} layer={layer} />
         <LetteringOverrides project={project} layer={layer} />
+        </Setting>
         {multiLine && (
+          <Setting level="simple">
           <Slider label="Line spacing" fx="lineSpacing" value={layer.lineSpacing} min={0.7} max={3} step={0.05} format={mult} hint="Gap between the lines" onChange={(v) => edit(layer, (l) => void (l.lineSpacing = v), 'Line spacing', 'lines')} />
+          </Setting>
         )}
+        <Setting level="simple">
         <Slider label="Letter spacing" fx="letterSpacing" value={layer.letterSpacing} min={-0.3} max={1} step={0.01} format={(v) => `${Math.round(v * EM * 100)}%`} hint="Gap between the letters, as a share of the letter height" onChange={(v) => edit(layer, (l) => void (l.letterSpacing = v), 'Letter spacing', 'spacing')} />
+        </Setting>
         {/* alignment only matters with more than one line */}
         {multiLine && (
-          <>
+          <Setting level="more">
             <div className="pp-sub">Align</div>
             <ChoiceChips<TextLayer['align']>
               ariaLabel="Align"
@@ -238,14 +249,17 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
               ]}
               onChange={(v) => edit(layer, (l) => void (l.align = v), 'Align')}
             />
-          </>
+          </Setting>
         )}
+        <Setting level="more">
         <Slider label="Wonkiness" fx="wonkiness" value={layer.jitter} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} format={pct} valueText={(v) => `${Math.round(v * 100)} percent wonky`} hint="Random rotation, baseline and size per letter" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
+        </Setting>
       </Section>
 
       <LetterColors project={project} layer={layer} />
 
-      <Section title="Backing" id="text-backing" collapsible className="pp-text-backing">
+      <Section title="Backing" id="text-backing" level="simple" collapsible className="pp-text-backing">
+        <Setting level="more">
         <div className="pp-sub">Behind each letter</div>
         <ChoiceChips<TextLayer['backing']>
           ariaLabel="Behind each letter"
@@ -259,7 +273,9 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
           ]}
           onChange={(v) => edit(layer, (l) => void (l.backing = v), 'Backing')}
         />
+        </Setting>
         {effBacking !== 'none' && (
+          <Setting level="more">
           <div className="pp-frow pp-tint">
             <span className="pp-sub">Backing colour</span>
             <ColorSwatch color={layer.backingColor ?? autoBackingFor(layer, project)} swatches={swatches} label="Backing colour" onChange={(c) => edit(layer, (l) => void (l.backingColor = c), 'Backing colour')} />
@@ -267,6 +283,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
               auto
             </Button>
           </div>
+          </Setting>
         )}
       </Section>
     </>
@@ -301,7 +318,8 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
   const kinds: ShapeKind[] = layer.shape === 'polygon' ? ['polygon', ...SHAPE_TOOL_KINDS] : SHAPE_TOOL_KINDS;
   const color = layer.fill.kind === 'color' ? layer.fill.color : '#cccccc';
   return (
-    <Section title="Paper shape" id="shape" className="pp-shape">
+    <Section title="Paper shape" id="shape" level="simple" className="pp-shape">
+      <Setting level="simple">
       <div className="pp-shapes">
         {kinds.map((k) => (
           <Button key={k} className="pp-shape-btn" active={layer.shape === k} title={SHAPE_NAMES[k]} onClick={() => edit(layer, (l) => void (l.shape = k), 'Change shape')}>
@@ -309,11 +327,15 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
           </Button>
         ))}
       </div>
+      </Setting>
+      <Setting level="simple">
       <div className="pp-frow pp-tint">
         <span className="pp-sub">Paper colour</span>
         <ColorSwatch color={color} swatches={swatches} label="Shape colour" onChange={(c) => edit(layer, (l) => void (l.fill = { kind: 'color', color: c }), 'Shape colour', 'shape-color')} />
       </div>
+      </Setting>
       {/* sizes as they are on the card (natural size × the piece's scale) */}
+      <Setting level="more">
       <Row>
         <NumField
           label="W"
@@ -334,6 +356,7 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
           onChange={(v) => setSize(layer.width, mmToPx(v, dpi) / sc)}
         />
       </Row>
+      </Setting>
     </Section>
   );
 }
@@ -346,7 +369,8 @@ export function TapeProps(props: { layer: TapeLayer }) {
   const { layer } = props;
   // order (plan 1.9): Kind first (it sets the default colour and width), then measured impact: Length, Colour, Width
   return (
-    <Section title="Tape" id="tape" className="pp-tape">
+    <Section title="Tape" id="tape" level="simple" className="pp-tape">
+      <Setting level="simple">
       <div className="pp-sub">Kind of tape</div>
       <ChoiceChips<TapeKind>
         ariaLabel="Kind of tape"
@@ -368,7 +392,11 @@ export function TapeProps(props: { layer: TapeLayer }) {
           )
         }
       />
+      </Setting>
+      <Setting level="simple">
       <Slider label="Length" fx="length" value={layer.lengthMm} min={5} max={250} step={0.5} format={mm} hint="How long the strip is (or drag its ends on the card)" onChange={(v) => edit(layer, (l) => void (l.lengthMm = v), 'Tape length', 'tape-l')} />
+      </Setting>
+      <Setting level="simple">
       <div className="pp-frow pp-tint">
         <span className="pp-sub">Colour</span>
         <ColorSwatch
@@ -378,9 +406,14 @@ export function TapeProps(props: { layer: TapeLayer }) {
           onChange={(c) => edit(layer, (l) => void (l.color = c), 'Tape colour', 'tape-c')}
         />
       </div>
+      </Setting>
+      <Setting level="simple">
       <Slider label="Width" fx="width" value={layer.widthMm} min={4} max={60} step={0.5} format={mm} hint="How wide the strip is" onChange={(v) => edit(layer, (l) => void (l.widthMm = v), 'Tape width', 'tape-w')} />
+      </Setting>
       {layer.tape === 'washi' && (
+        <Setting level="simple">
         <Slider label="Pattern" fx="stripes" value={layer.pattern} min={0} max={7} step={1} format={(v) => `#${Math.round(v) + 1}`} onChange={(v) => edit(layer, (l) => void (l.pattern = Math.round(v)), 'Washi pattern', 'tape-p')} />
+        </Setting>
       )}
     </Section>
   );
@@ -395,7 +428,8 @@ export function GlueProps(props: { layer: GlueLayer }) {
   const brush = useStore((s) => s.ui.glueBrushMm);
   const setUi = useStore((s) => s.setUi);
   return (
-    <Section title="Glue smears" id="glue-layer" className="pp-gluelayer">
+    <Section title="Glue smears" id="glue-layer" level="simple" className="pp-gluelayer">
+      <Setting level="simple">
       <div className="pp-sub">Glue</div>
       <ChoiceChips
         ariaLabel="Glue"
@@ -410,7 +444,9 @@ export function GlueProps(props: { layer: GlueLayer }) {
       <p className="pp-desc">
         {layer.strokes.length} stroke{layer.strokes.length === 1 ? '' : 's'}. Paint with the glue brush (G) to add more.
       </p>
+      </Setting>
       <div className="pp-actions">
+        <Setting level="simple">
         <Button
           size="sm"
           icon="brush"
@@ -421,15 +457,22 @@ export function GlueProps(props: { layer: GlueLayer }) {
         >
           Paint more
         </Button>
+        </Setting>
+        <Setting level="more">
         <Button size="sm" icon="undo" disabled={!layer.strokes.length} onClick={() => edit(layer, (l) => void l.strokes.pop(), 'Remove glue stroke')}>
           Last stroke
         </Button>
+        </Setting>
+        <Setting level="simple">
         <Button size="sm" variant="danger" icon="eraser" disabled={!layer.strokes.length} onClick={() => edit(layer, (l) => void (l.strokes = []), 'Clear glue')}>
           Clear
         </Button>
+        </Setting>
       </div>
       {/* a tool setting, not part of this smear (it never changes it and is not undone): under "Paint more" */}
+      <Setting level="simple">
       <Slider label="Brush for new strokes" fx="brush" value={brush} min={2} max={40} step={0.5} format={mm} hint="Size of the glue brush for the next strokes you paint (G). It does not change this smear." onChange={(v) => setUi({ glueBrushMm: v })} />
+      </Setting>
     </Section>
   );
 }
@@ -448,7 +491,8 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
   const effDpi = Math.min(layer.crop.w / Math.max(0.1, wMm), layer.crop.h / Math.max(0.1, hMm)) * 25.4;
   return (
     // one row: the first look setting stays on screen at 1024 x 700; the details are in the tooltip
-    <Section title="Photo cut-out" id="image" className="pp-image">
+    <Section title="Photo cut-out" id="image" level="simple" className="pp-image">
+      <Setting level="simple">
       <div className="pp-frow pp-image-row">
         <Button size="sm" icon="magic" variant="primary" onClick={() => openCuttingMat({ layerId: layer.id })} title="Change what is cut out (AI selection) on the cutting mat">
           Edit cut-out (AI)…
@@ -460,6 +504,7 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
           {Math.round(effDpi)} dpi{effDpi < 150 ? ' · low-res, may look soft' : ''}
         </span>
       </div>
+      </Setting>
     </Section>
   );
 }

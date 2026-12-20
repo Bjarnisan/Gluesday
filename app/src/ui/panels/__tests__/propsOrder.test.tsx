@@ -51,7 +51,8 @@ import { SKILL_LADDER } from '../../../model/skill';
 import { autoBackingFor } from '../../../fonts/backings';
 import { contrastRatio } from '../../../fonts/common';
 
-const html = (el: ReactElement) => renderToStaticMarkup(el);
+// These tests pin the ALL SETTINGS panel (every row, in order); Simple hides some rows by design (UI-79), covered by simpleSweep.test.tsx.
+const html = (el: ReactElement) => renderToStaticMarkup(<LevelOverride level="all">{el}</LevelOverride>);
 /** Position of `>text<` (a label's text) in the markup, -1 when missing. */
 const at = (h: string, text: string) => h.indexOf(`>${text}<`);
 const inOrder = (h: string, ...texts: string[]) => {
@@ -78,7 +79,8 @@ function setup(styleId = 'cutglue') {
   return { img, txt, shp, tape, glue };
 }
 /** The interface level the panel renders at (the store's initial state is what a static render sees, so the level is forced). */
-let atLevel: InterfaceLevel = 'simple';
+// All settings by default: this file pins the full panel (rows and order). Tests of what Simple hides set 'simple' (and simpleSweep.test.tsx).
+let atLevel: InterfaceLevel = 'all';
 const render = (ids: string[]) => {
   useStore.getState().select(ids);
   return html(
@@ -90,7 +92,7 @@ const render = (ids: string[]) => {
 
 beforeEach(() => {
   storage.data.clear();
-  atLevel = 'simple';
+  atLevel = 'all';
 });
 
 describe('section order (plan 1.1, P13)', () => {
@@ -119,7 +121,7 @@ describe('section order (plan 1.1, P13)', () => {
     expect(sectionOf(h, 'pp-height')).toContain('is-collapsed');
     expect(h).not.toContain('>Mess<');
     expect(h).not.toContain('>Raised above the card<');
-    atLevel = 'simple';
+    // (UI-79: Mess is a more setting, hidden at Simple, so the fold test runs at All settings; the Simple rows are in simpleSweep.test.tsx)
     expect(sectionOf(h, 'pp-paper')).not.toContain('is-collapsed');
     L = setup('diorama');
     h = render([L.img.id]);
@@ -137,6 +139,7 @@ describe('section order (plan 1.1, P13)', () => {
 
 describe('Height in Simple (owner answer interface-height-simple)', () => {
   it('Simple: a depth style shows the Height section with its slider; a flat style does not show it at all', () => {
+    atLevel = 'simple';
     let L = setup('diorama');
     let h = render([L.img.id]);
     expect(sectionOf(h, 'pp-height')).toContain('>Raised above the card<');

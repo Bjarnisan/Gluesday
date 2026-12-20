@@ -5,6 +5,8 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+// These tests pin the ALL SETTINGS panel (every row, in order); Simple hides some rows by design (UI-79), covered by simpleSweep.test.tsx.
+import { LevelOverride } from '../../level/useInterfaceLevel';
 
 vi.hoisted(() => {
   const data = new Map<string, string>();
@@ -64,7 +66,7 @@ describe('the Holes chips in the Cut section', () => {
     const p = createProject({ styleId: 'cutglue' });
     const txt = createTextLayer(p, 'NOEL');
     txt.look = { ...txt.look, cut: { ...(txt.look.cut ?? {}), tool } };
-    const html = renderToStaticMarkup(<CutSection project={{ ...p, layers: [txt] }} layers={[txt]} />);
+    const html = renderToStaticMarkup(<LevelOverride level="all"><CutSection project={{ ...p, layers: [txt] }} layers={[txt]} /></LevelOverride>);
     const out: Record<string, string> = {};
     for (const label of ['Auto', 'Cut out', 'Leave']) {
       const m = new RegExp(`title="([^"]*)"[^>]*>(?:<[^>]*>)*<span class="pk-chip-label">${label}</span>`).exec(html);
