@@ -71,8 +71,13 @@ void main() {
   float aa = 0.5 / tpmm;
   float cov = clamp(D / (2.0 * aa) + 0.5, 0.0, 1.0);
   cov = cov * cov * (3.0 - 2.0 * cov);
-  vec2 off = u_t2t * (g * (0.33 * H / u_mmPerTexel));
-  vec3 Cr = toLin(texture(u_backdrop, (fc + off) / u_targetSize).rgb);
+  // a real bead is a strong lens (owner's photo of clear hot glue on cardboard, REAL, 20 Dec): the card's grain and colour
+  // under it are visibly shifted and magnified, a touch more for blue than red (dispersion)
+  vec2 off = u_t2t * (g * (0.8 * H / u_mmPerTexel));
+  vec3 Cr = vec3(
+    toLin(texture(u_backdrop, (fc + off * 0.92) / u_targetSize).rgb).r,
+    toLin(texture(u_backdrop, (fc + off) / u_targetSize).rgb).g,
+    toLin(texture(u_backdrop, (fc + off * 1.08) / u_targetSize).rgb).b);
   // clear amber: the blue goes first (round trip through the glue)
   vec3 absorb = exp(-vec3(0.016, 0.06, 0.2) * (2.0 * H * (1.0 + 0.5 * gl)));
   // glue wets the fibres: the card looks a touch deeper under it
@@ -87,7 +92,8 @@ void main() {
 
   // ---- reflections: a sharp glint and a broad soft lobe of the lamp, and the dim room
   float F = fres(nv, 0.045);
-  vec3 spec = specL(R, 0.018, 12.0) + specL(R, 0.075, 4.5) + roomL(R) * 0.55;
+  // bright, sharp glints along the crest of the bead and its flanks (the photo's most obvious cue)
+  vec3 spec = specL(R, 0.018, 12.0) * 1.9 + specL(R, 0.075, 4.5) * 1.3 + roomL(R) * 0.75;
   vec3 gcol = body * (1.0 - F) + F * spec;
 
   // ---- rim: refracted light entering the steep flank, bright on the lit side (not an outline all round)
@@ -98,6 +104,8 @@ void main() {
   vec3 Nh = normalize(vec3(u_rot * (-gdir) * 0.85, 0.55));
   vec3 rimTone = toLin(vec3(0.94)) * diffuseL(Nh) * 1.1;
   gcol = mix(gcol, rimTone, 0.5 * rimW);
+  // the photo shows a pale line along both edges of the bead (light caught in the flank), fainter on the far side
+  gcol = mix(gcol, toLin(vec3(0.95)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.22 * rimBand);
 
   // ---- air bubbles trapped in thick glue
   float bw = ss(0.45, 0.85, H) * ss(4.0, 8.0, tpmm);
