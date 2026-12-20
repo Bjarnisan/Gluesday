@@ -7931,6 +7931,19 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 20 Dec. "it's not clear to me when I'm in Dry fit mode and when I'm gluing stuff down".
 - Check: An empty card or one whose pieces all have the glue "Loose" reads Dry fit; any piece with a glue reads Stuck down; picking the glue/tape/glitter tool reads Gluing and going back to Select clears it; the Layers chip and the piece panel agree with the status bar.
 - Evidence: `ui/panels/holdState.ts` (pieceHold, cardMode: derived from `look.glue.type` via effectiveLook and the active tool; no new field, no file change), `ui/panels/HoldNote.tsx`, chip in `ui/menus/StatusBar.tsx`, row chip in `ui/panels/LayersPanel.tsx`; 7 tests in `ui/panels/__tests__/holdState.test.tsx`. Seen in the dev build (demo card: "Stuck down: every piece is held", row chips "Glued", glue tool gave amber "Gluing: Glue stick"). Missing: the real Dry fit / Stuck down / For keeps modes of DOC-079..139 are not built (no mode switch, no peel marks, no glue clock): every default style gives every piece a glue, so a fresh card reads Stuck down, and moving a piece is always free. A scripted real-mouse headless run in `tests/ui` was not done.
+**UI-112 · Choose what the card is printed on when starting a new card** — *Met* (owner: this session) · user
+
+- The New card dialog has a "Card paper" choice under the size tiles ("Print the photo on" once a photo is picked): the style's own card (default), Cardstock, Printer paper, Matte photo paper, Glossy photo paper, Watercolour paper, Magazine page, Parchment or Kraft paper. The pick becomes the card's paper (no dyed tint), so a photo printed on it follows that paper's print look (photo, inkjet, halftone).
+- Source: 20 Dec. "I also want to be able to select what the paper should be printed on when starting a new card".
+- Check: choosing Glossy photo paper makes the new card's background paper type glossy-photo with no tint; leaving the default keeps the style's own paper.
+- Evidence: ui/dialogs/NewProjectDialog.tsx (`PRINT_ON_PAPERS`, `NewCardChoice.paperId`), 1 test in `newProjectDialog.test.tsx`; seen in the running app (dialog shows the list, the card started). Missing: a look at the printed result of each paper with a real photo; dark or dyed papers (construction, foil) are left out on purpose because a print on them comes out nearly black.
+
+**UI-113 · A photo that createImageBitmap cannot read still imports** — *Met* (owner: this session) · user
+
+- A file the browser's bitmap decoder rejects (the owner's BURST cover JPEG) is tried again through an image element, re-encoded as a plain JPEG; the real format is taken from the first bytes, not the name; a HEIC with a .jpg name says so; other failures say what to try.
+- Source: 20 Dec. "I get this error when trying to start a new card from a picture: 00001IMG_00001_BURST20170807225124_COVER.jpg: This file could not be read as a picture."
+- Check: sniffMime knows jpeg/png/gif/webp/bmp/avif and flags HEIC; unknown bytes give null.
+- Evidence: `project/photos.ts` (`sniffMime`, `decodeViaImg`), 3 tests in `project/__tests__/sniffMime.test.ts`. Missing: the owner's actual file was not available here, so the fallback was not run on it; if it still fails the message now names the reason.
 ## References, research and explainer (REF)
 
 Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 50 requirements (35 met, 2 partly met, 3 designed, 1 planned, 1 not started, 8 standing rules).

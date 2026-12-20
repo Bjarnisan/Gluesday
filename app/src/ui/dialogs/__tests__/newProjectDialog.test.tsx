@@ -112,6 +112,14 @@ describe('New card asks before it discards unsaved work', () => {
     expect(st().ui.status).toContain('Snow day');
   });
 
+  it('"Card paper": the chosen paper becomes the card, with no dyed tint; none chosen keeps the style\'s own', async () => {
+    expect(await startNewCard({ ...choice, paperId: 'glossy-photo' })).toBe(true);
+    expect(st().project.background.paper.type).toBe('glossy-photo');
+    expect(st().project.background.paper.tint ?? null).toBeNull();
+    const own = (await startNewCard({ ...choice, paperId: null })) && st().project.background.paper.type;
+    expect(own).not.toBe('glossy-photo');
+  });
+
   it('a card with nothing unsaved is replaced without a question', async () => {
     st().openDialog('new-project');
     expect(await startNewCard({ ...choice, name: '   ' })).toBe(true);

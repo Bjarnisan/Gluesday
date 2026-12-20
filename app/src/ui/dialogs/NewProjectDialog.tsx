@@ -5,7 +5,8 @@ import { Button, Dialog, Field, Select, StickyNote, TextInput, Toggle } from '..
 import { DEFAULT_STYLE_ID, STYLES } from '../../model/styles';
 import { CANVAS_PRESETS } from '../../model/units';
 import { createProject, DEFAULT_PROJECT_NAME } from '../../model/factory';
-import type { AssetMeta } from '../../model/types';
+import type { AssetMeta, PaperTypeId } from '../../model/types';
+import { getPaperType } from '../../model/papers';
 import { writeFraming } from '../../model/cardFraming';
 import { DEFAULT_PHOTO_LONG_SIDE_MM, PHOTO_CARD_LONG_SIDES_MM, WHOLE_PHOTO, cardMmForCrop, framingForCrop, isWholePhoto, type Crop } from '../../model/photoCard';
 import { PhotoCropper } from './PhotoCropper';
@@ -66,7 +67,12 @@ export interface NewCardChoice {
   themeId: string | null;
   /** When set, the card takes the shape of the (cropped) photo and the photo is printed on it; presetId is then not used. */
   photo?: PhotoStart | null;
+  /** What the card is printed on (a paper type id from PRINT_ON_PAPERS); absent or null: the style's own card paper. */
+  paperId?: PaperTypeId | null;
 }
+
+/** Papers a picture can be printed on, the ones people actually put through a printer first (the rest come out dark or dyed). */
+export const PRINT_ON_PAPERS: PaperTypeId[] = ['cardstock', 'printer', 'matte-photo', 'glossy-photo', 'watercolor', 'magazine', 'parchment', 'kraft'];
 
 /** Imports the photo into the new card and prints it so exactly the crop fills the card. Returns a problem in plain words, or null. */
 async function printPhotoOnCard(photo: PhotoStart): Promise<string | null> {
@@ -111,7 +117,12 @@ export async function startNewCard(choice: NewCardChoice): Promise<boolean> {
   const st = useStore.getState();
   const photo = choice.photo ?? null;
   const sizeMm = photo ? cardMmForCrop(photo.imgW, photo.imgH, photo.crop, photo.longSideMm) : undefined;
-  st.setProject(createProject({ name, styleId: choice.styleId, presetId: choice.presetId, sizeMm }));
+  const project = createProject({ name, styleId: choice.styleId, presetId: choice.presetId, sizeMm });
+  if (choice.paperId) {
+    // the owner's pick of what the card (and a picture printed on it) is made of; plain, so no dyed tint stays
+    project.background.paper = { ...project.background.paper, type: choice.paperId, tint: null };
+  }
+  st.setProject(project);
   if (choice.themeId) st.setUi({ theme: choice.themeId });
   const styleName = STYLES.find((s) => s.id === choice.styleId)?.name ?? choice.styleId;
   st.setUi({ status: `New card “${name}” in ${styleName} style` });
@@ -153,6 +164,7 @@ export function NewProjectDialog() {
   const [crop, setCrop] = useState<Crop>({ ...WHOLE_PHOTO });
   const [longSide, setLongSide] = useState(DEFAULT_PHOTO_LONG_SIDE_MM);
   const [photoProblem, setPhotoProblem] = useState<string | null>(null);
+  const [paperId, setPaperId] = useState<PaperTypeId | ''>('');
   const photoUrl = useRef<string | null>(null);
   const dropPhoto = () => {
     if (photoUrl.current) URL.revokeObjectURL(photoUrl.current);
@@ -195,6 +207,7 @@ export function NewProjectDialog() {
         styleId: style,
         presetId: preset,
         themeId: matchTheme && suggestedTheme ? suggestedTheme.id : null,
+        paperId: paperId || null,
         photo: photo ? { file: photo.file, imgW: photo.w, imgH: photo.h, crop, longSideMm: longSide } : null,
       });
     } finally {
@@ -287,6 +300,12 @@ export function NewProjectDialog() {
               )}
             </>
           )}
+          <Select
+            label={photo ? 'Print the photo on' : 'Card paper'}
+            value={paperId}
+            options={[{ value: '', label: "The style's own card" }, ...PRINT_ON_PAPERS.map((id) => ({ value: id, label: getPaperType(id).name }))]}
+            onChange={(v) => setPaperId(v as PaperTypeId | '')}
+          />
           <StickyNote seed="np-note">You can switch the style any time later from the <b>Style</b> menu — every piece re-cuts and re-glues itself in the new look.</StickyNote>
         </div>
         <div className="pk-np-main">

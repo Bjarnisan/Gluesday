@@ -29,6 +29,8 @@ Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter g
 
 ## Open
 | Item | Notes |
+| "I also want to be able to select what the paper should be printed on when starting a new card" (owner, 20 Dec) | New card dialog gets a 'Printed on' choice (plain, photo, card...) from the existing paper list; applies to the starting picture and later prints. Built 20 Dec (UI-112), seen in dialog |
+| "I get this error when trying to start a new card from a picture: 00001IMG_00001_BURST20170807225124_COVER.jpg: This file could not be read as a picture." (owner, 20 Dec) | Fixed in code: photos.ts sniffs real format, falls back to <img> decode, clearer message. Built 20 Dec (UI-113); owner to retry the file | |
 |---|---|
 | OWNER DECISION NEEDED: hand-error floor vs committed Master scissors | CUT-043 asks for a 0.15 mm RMS floor below God-like; CUT-047 and the committed Master measure 0.058 mm RMS (p95 0.093-0.109 mm), inside CUT-047's 0.1-0.2 mm band but under the floor. Not decided (default so far: keep the committed Master; OPEN_QUESTIONS Scissors-6). Owner picks one: raise Master to the 0.15 mm floor, or relax CUT-043 to 0.058 mm. S |
 | Skill sets material quality (paper, print, glue, blade quality by skill) | First version built 20 Dec: model/materials.ts + 'Materials:' line (SKL-46..49, PAP-43/44 partly). DEFERRED: (1) wire applyMaterials into resolveLook as a new step (owner decision: changes every default look; identity baselines need re-record); (2) renderer reading `evenness`; (3) glue `tack` has no consumer; (4) cut/index.ts taking sharpness from materialsOf (same value as bladeSharpnessFor today); (5) print quality PAP-45/46 not started; (6) tune curves by eye at the four anchors. M-L |

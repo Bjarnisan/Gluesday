@@ -57,22 +57,62 @@ function hasAlpha(bmp: ImageBitmap): boolean {
   return false;
 }
 
+/** Real format from the first bytes ('heic' for HEIC/HEIF/AVIF-less ftyp heic brands), or null when unknown. */
+export function sniffMime(b: Uint8Array): string | null {
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif';
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45) return 'image/webp';
+  if (b.length >= 2 && b[0] === 0x42 && b[1] === 0x4d) return 'image/bmp';
+  if (b.length >= 12 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+    const brand = String.fromCharCode(b[8], b[9], b[10], b[11]);
+    return /^(avif|avis)$/.test(brand) ? 'image/avif' : 'heic';
+  }
+  return null;
+}
+
+/** Decode through an <img> element (more forgiving than createImageBitmap for some JPEGs). */
+async function decodeViaImg(file: Blob): Promise<ImageBitmap> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return await createImageBitmap(img);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /**
  * Returns a blob ready to store as a source asset: the original file when it is small enough
  * (keeps full quality + EXIF), otherwise a downscaled re-encode (JPEG, or PNG when transparent).
  */
 export async function preparePhoto(file: Blob & { name?: string }, maxSide = MAX_PHOTO_SIDE): Promise<Blob> {
-  const mime = guessMime(file);
+  let mime = guessMime(file);
+  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const sniffed = sniffMime(head);
+  if (sniffed === 'heic') throw new Error('This is a HEIC/HEIF photo (whatever its name says) — the browser cannot open those. Export it as JPEG first.');
+  if (sniffed && sniffed !== 'heic') mime = sniffed; // the bytes win over the file name
   let bmp: ImageBitmap;
+  let viaFallback = false;
   try {
     bmp = await createImageBitmap(file);
   } catch {
     if (isHeic(file)) throw new Error('HEIC/HEIF photos are not supported by the browser — export them as JPEG first.');
-    throw new Error('This file could not be read as a picture.');
+    // Some files (truncated or odd JPEGs, burst/motion covers) fail here but the page's own image decoder copes.
+    try {
+      bmp = await decodeViaImg(file);
+      viaFallback = true;
+    } catch {
+      const why = sniffed ? '' : ' Its first bytes do not look like a known picture format.';
+      throw new Error(`This file could not be read as a picture.${why} Try opening it in a photo app and saving it again as JPEG or PNG.`);
+    }
   }
   try {
     const long = Math.max(bmp.width, bmp.height);
-    const needsReencode = long > maxSide || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(mime);
+    const needsReencode =
+      viaFallback || long > maxSide || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(mime);
     if (!needsReencode) return file.type === mime ? file : new Blob([file], { type: mime });
     const k = Math.min(1, maxSide / long);
     const w = Math.max(1, Math.round(bmp.width * k));
