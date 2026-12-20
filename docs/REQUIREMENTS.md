@@ -47,7 +47,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | CUT | 38 | 65 | 0 | 37 | 25 | 0 | 0 | 6 | 171 | 37 | 134 |
 | SKL | 6 | 10 | 0 | 41 | 4 | 0 | 1 | 8 | 70 | 14 | 56 |
 | PAP | 15 | 22 | 0 | 4 | 15 | 0 | 0 | 1 | 57 | 8 | 49 |
-| GLU | 23 | 40 | 0 | 73 | 5 | 0 | 0 | 0 | 141 | 41 | 100 |
+| GLU | 24 | 39 | 0 | 73 | 5 | 0 | 0 | 0 | 141 | 41 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
 | RND | 78 | 63 | 0 | 8 | 20 | 0 | 1 | 3 | 173 | 42 | 131 |
 | TXT | 10 | 4 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
@@ -56,7 +56,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 27 | 18 | 3 | 50 | 0 | 0 | 8 | 7 | 113 | 30 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 55 | 17 | 0 | 39 | 3 | 1 | 30 | 4 | 149 | 17 | 132 |
-| **Total** | **348** | **290** | **3** | **434** | **75** | **2** | **49** | **31** | **1232** | **242** | **990** |
+| **Total** | **349** | **289** | **3** | **434** | **75** | **2** | **49** | **31** | **1232** | **242** | **990** |
 
 ### Gaps (Not started)
 
@@ -2538,7 +2538,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 
 ## Glue, layer contact, glitter and stickers (GLU)
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 141 requirements (23 met, 40 partly met, 73 designed, 5 planned).
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 141 requirements (24 met, 39 partly met, 73 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -3149,12 +3149,12 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: glitter design §3.2 seams (design notes, not in repo); build order §5 L5. G4 (19 Dec): app/tests/ui/glitter.mjs G2: flakes are caught at the edges of the pieces they are blown against (hundreds to thousands of caught flakes after a blow under the lettering); Properties says how many are caught at the edges. Seam gates in sim.test.ts: windward 22x to 620x the stray density below it at the five levels, lee line 0.11-0.14 of windward (limit 0.5), fine 5x chunky. G5 (19 Dec): drawn now.
 - Note: User requirement U031.
 
-**GLU-081 · Glitter tool with three steps** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
+**GLU-081 · Glitter tool with three steps** — *Met* (owner: build order: L5, glitter and sticker design) · deduced
 
-- Glitter is one tool (key J) with three steps shown as tabs, Glue · Pour · Blow, that advance by themselves after each step; each step also works on its own (pour without glue, blow any glitter layer).
+- Glitter is one tool (key J) with three steps shown as tabs, Glue · Pour · Blow; a done step gets a tick and the person picks the next one (no auto-advance, decided 19 Dec); each step also works on its own (pour without glue, blow any glitter layer).
 - Source: Deduced from U031 (18 Dec); glitter design §1 (design notes, not in repo): The user's sequence: glue first, pour, blow.
 - Check: Flyout tabs and auto-advance in a UI test.
-- Evidence: glitter design §1 (design notes, not in repo); build order §5 L5. G3 (19 Dec): the tool, flyout and steps are built (`app/src/glitter/ui/GlitterFlyout.tsx`, `app/src/glitter/steps.ts`, `app/src/ui/panels/Toolbar.tsx`, key J, B to blow); the steps do NOT advance by themselves (first-slice scope: each step has a tick, the person picks the next). The simulation behind it is a stub until G1 lands. Tests: `app/src/glitter/__tests__/flyout.test.tsx`, `keys.test.ts`. G5 (19 Dec): this row CONFLICTS with the slice and the slice wins: no auto-advance (decision kept, the person picks the next step; the tick marks a done step); the requirement text stays as the long-term wish. The simulation is no longer a stub (G1/G4). Glitter rows in the Layers list have the card's right-click menu (Rename, Pour more, Blow, Remove glitter, Duplicate, Group greyed when fewer than two are picked, Lock in place, Hide, Delete; one shared builder, `pieceItems` in `app/src/ui/viewport/ContextMenu.tsx`): tests/ui/glitter.mjs G3, `app/src/glitter/__tests__/menu.test.ts`. The All-level Properties put Blow again, Pour more and Remove glitter on top, 44 px each, in view without scrolling at 1440x900 and 1024x700 on the six looks: tests/ui/glitter.mjs G10.
+- Evidence: glitter design §1 (design notes, not in repo); build order §5 L5. G3 (19 Dec): the tool, flyout and steps are built (`app/src/glitter/ui/GlitterFlyout.tsx`, `app/src/glitter/steps.ts`, `app/src/ui/panels/Toolbar.tsx`, key J, B to blow); the steps do NOT advance by themselves (first-slice scope: each step has a tick, the person picks the next). The simulation behind it is a stub until G1 lands. Tests: `app/src/glitter/__tests__/flyout.test.tsx`, `keys.test.ts`. G5 (19 Dec): this row CONFLICTS with the slice and the slice wins: no auto-advance (decision kept, the person picks the next step; the tick marks a done step); the requirement text now matches (wording conflict closed 20 Dec). The simulation is no longer a stub (G1/G4). Glitter rows in the Layers list have the card's right-click menu (Rename, Pour more, Blow, Remove glitter, Duplicate, Group greyed when fewer than two are picked, Lock in place, Hide, Delete; one shared builder, `pieceItems` in `app/src/ui/viewport/ContextMenu.tsx`): tests/ui/glitter.mjs G3, `app/src/glitter/__tests__/menu.test.ts`. The All-level Properties put Blow again, Pour more and Remove glitter on top, 44 px each, in view without scrolling at 1440x900 and 1024x700 on the six looks: tests/ui/glitter.mjs G10.
 - Note: Owner: glitter/sticker design (later wave L5; L6 is the workspace).
 
 **GLU-082 · Ways to lay glue for glitter** — *Partly met* (owner: build order: L5, glitter and sticker design) · deduced
