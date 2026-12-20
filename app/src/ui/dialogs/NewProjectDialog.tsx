@@ -4,7 +4,7 @@ import { useStore } from '../../state/store';
 import { Button, Dialog, Field, Select, StickyNote, TextInput, Toggle } from '../kit';
 import { DEFAULT_STYLE_ID, STYLES } from '../../model/styles';
 import { CANVAS_PRESETS } from '../../model/units';
-import { createProject, DEFAULT_PROJECT_NAME } from '../../model/factory';
+import { createProject, DEFAULT_PROJECT_NAME, startLoose } from '../../model/factory';
 import type { AssetMeta, PaperTypeId } from '../../model/types';
 import { getPaperType } from '../../model/papers';
 import { writeFraming } from '../../model/cardFraming';
@@ -117,7 +117,7 @@ export async function startNewCard(choice: NewCardChoice): Promise<boolean> {
   const st = useStore.getState();
   const photo = choice.photo ?? null;
   const sizeMm = photo ? cardMmForCrop(photo.imgW, photo.imgH, photo.crop, photo.longSideMm) : undefined;
-  const project = createProject({ name, styleId: choice.styleId, presetId: choice.presetId, sizeMm });
+  const project = startLoose(createProject({ name, styleId: choice.styleId, presetId: choice.presetId, sizeMm }));
   if (choice.paperId) {
     // the owner's pick of what the card (and a picture printed on it) is made of; plain, so no dyed tint stays
     project.background.paper = { ...project.background.paper, type: choice.paperId, tint: null };

@@ -75,6 +75,16 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
   };
 }
 
+/**
+ * A card that starts as a dry fit: new pieces are laid down Loose (glue 'none') and stay movable until you press "Fix in
+ * place". Done through the card's piece default, so a piece that is fixed (its own glue) is not affected by later changes.
+ * Only the New card flow and the first blank card use it; harness scenes and the demo card keep the style's glue.
+ */
+export function startLoose(project: Project): Project {
+  project.pieceDefaults = { ...project.pieceDefaults, glueType: 'none' };
+  return project;
+}
+
 /** Dyed-through papers nobody would run through a printer for a full-bleed picture. */
 const UNPRINTABLE_CARD = new Set(['construction', 'tissue', 'wrapping', 'glitter', 'foil']);
 

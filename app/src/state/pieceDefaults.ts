@@ -164,6 +164,53 @@ export function setFollow<S extends LookSection>(ids: readonly ID[], section: S,
   );
 }
 
+/**
+ * "Fix in place": the pieces `ids` that are Loose get their own glue, the style's own for their kind (a plain glue stick
+ * when the style has none), so they are stuck down. Already stuck pieces are left alone. One undo step. Returns how many
+ * pieces were fixed.
+ */
+export function fixInPlace(ids: readonly ID[]): number {
+  const project = st().project;
+  const targets = project.layers.filter((l) => ids.includes(l.id) && followsPieceDefaults(l.kind) && effectiveLookOf(project, l).glue.type === 'none');
+  if (!targets.length) return 0;
+  const fix = new Map<ID, GlueTypeId>();
+  for (const l of targets) {
+    const own = styleDefaultOf(project.styleId, 'glueType', l.kind);
+    fix.set(l.id, own === 'none' ? 'glue-stick' : own);
+  }
+  st().updateProject(
+    (d) => {
+      for (const l of d.layers) {
+        const t = fix.get(l.id);
+        if (t === undefined) continue;
+        const sec = ((l.look as Record<string, unknown>).glue ??= {}) as Record<string, unknown>;
+        sec.type = t;
+      }
+    },
+    { label: fix.size === 1 ? 'Fix in place' : `Fix ${fix.size} pieces in place` },
+  );
+  return fix.size;
+}
+
+/** The other way: the pieces `ids` become Loose again (a dry fit). One undo step. Returns how many pieces changed. */
+export function loosen(ids: readonly ID[]): number {
+  const project = st().project;
+  const targets = project.layers.filter((l) => ids.includes(l.id) && followsPieceDefaults(l.kind) && effectiveLookOf(project, l).glue.type !== 'none');
+  if (!targets.length) return 0;
+  const set = new Set(targets.map((l) => l.id));
+  st().updateProject(
+    (d) => {
+      for (const l of d.layers) {
+        if (!set.has(l.id)) continue;
+        const sec = ((l.look as Record<string, unknown>).glue ??= {}) as Record<string, unknown>;
+        sec.type = 'none';
+      }
+    },
+    { label: set.size === 1 ? 'Make loose' : `Make ${set.size} pieces loose` },
+  );
+  return set.size;
+}
+
 /** How many pieces (image, text, shape) have their own value of a look field. */
 export function ownCount<S extends LookSection>(project: Pick<Project, 'layers'>, section: S, field: LookField<S>): number {
   return project.layers.filter((l) => followsPieceDefaults(l.kind) && stored(l, section, field as string) !== undefined).length;

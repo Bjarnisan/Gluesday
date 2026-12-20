@@ -44,7 +44,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 37 | 66 | 0 | 37 | 25 | 0 | 0 | 6 | 171 | 36 | 135 |
+| CUT | 38 | 65 | 0 | 37 | 25 | 0 | 0 | 6 | 171 | 37 | 134 |
 | SKL | 6 | 10 | 0 | 41 | 4 | 0 | 1 | 8 | 70 | 14 | 56 |
 | PAP | 15 | 22 | 0 | 4 | 15 | 0 | 0 | 1 | 57 | 8 | 49 |
 | GLU | 23 | 39 | 0 | 73 | 5 | 0 | 0 | 0 | 140 | 40 | 100 |
@@ -53,10 +53,10 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | TXT | 10 | 4 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
 | DOC | 48 | 47 | 0 | 147 | 2 | 0 | 0 | 1 | 245 | 31 | 214 |
-| UI | 24 | 18 | 3 | 50 | 0 | 0 | 8 | 7 | 110 | 27 | 83 |
+| UI | 27 | 19 | 3 | 50 | 0 | 0 | 8 | 7 | 114 | 31 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 55 | 17 | 0 | 39 | 3 | 1 | 30 | 4 | 149 | 17 | 132 |
-| **Total** | **344** | **290** | **3** | **434** | **75** | **2** | **49** | **31** | **1228** | **237** | **991** |
+| **Total** | **348** | **290** | **3** | **434** | **75** | **2** | **49** | **31** | **1232** | **242** | **990** |
 
 ### Gaps (Not started)
 
@@ -359,7 +359,7 @@ Each entry gives the ID and title, the status (with owner), whether the user ask
 
 ## Cutting (CUT)
 
-Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 171 requirements (37 met, 66 partly met, 37 designed, 25 planned, 6 superseded).
+Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 171 requirements (38 met, 65 partly met, 37 designed, 25 planned, 6 superseded).
 
 **CUT-001 · Scissors cut tool** — *Met* · user
 
@@ -7170,7 +7170,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 110 requirements (24 met, 18 partly met, 3 in progress, 50 designed, 8 standing rules, 7 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 114 requirements (27 met, 19 partly met, 3 in progress, 50 designed, 8 standing rules, 7 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -7931,6 +7931,14 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 20 Dec. "it's not clear to me when I'm in Dry fit mode and when I'm gluing stuff down".
 - Check: An empty card or one whose pieces all have the glue "Loose" reads Dry fit; any piece with a glue reads Stuck down; picking the glue/tape/glitter tool reads Gluing and going back to Select clears it; the Layers chip and the piece panel agree with the status bar.
 - Evidence: `ui/panels/holdState.ts` (pieceHold, cardMode: derived from `look.glue.type` via effectiveLook and the active tool; no new field, no file change), `ui/panels/HoldNote.tsx`, chip in `ui/menus/StatusBar.tsx`, row chip in `ui/panels/LayersPanel.tsx`; 7 tests in `ui/panels/__tests__/holdState.test.tsx`. Seen in the dev build (demo card: "Stuck down: every piece is held", row chips "Glued", glue tool gave amber "Gluing: Glue stick"). Missing: the real Dry fit / Stuck down / For keeps modes of DOC-079..139 are not built (no mode switch, no peel marks, no glue clock): every default style gives every piece a glue, so a fresh card reads Stuck down, and moving a piece is always free. A scripted real-mouse headless run in `tests/ui` was not done.
+
+**UI-114 · New pieces start Loose, with a "Fix in place" button** — *Partly met* (owner: this session) · user
+
+- A new card (New card dialog, and the blank card at start-up) sets the card's default "Stuck down with" to Loose, so every piece you add is a dry fit and can be moved freely. The piece panel's first line has a button: "Fix in place" sticks a Loose piece down with the style's own glue (a glue stick if the style has none), "Make loose" lifts it back; with several pieces picked it fixes the loose ones. A fixed piece keeps its glue when the card default changes later. Demo card and harness scenes keep the style's glue.
+- Source: 20 Dec. "yes, and add a button on the controls to make it fixed in place" (answer to: should new pieces start Loose).
+- Check: new card, add a piece, it reads Loose; press Fix in place, it reads Glued; undo returns it to Loose.
+- Evidence: `startLoose` (model/factory.ts), `fixInPlace` / `loosen` (state/pieceDefaults.ts), `ui/panels/HoldNote.tsx`; 4 tests in `state/__tests__/fixInPlace.test.ts`. Missing: a look in the running app; peel marks and a glue clock (DOC-079..139) are still not built, so a fixed piece can still be moved without marks.
+
 **UI-112 · Choose what the card is printed on when starting a new card** — *Met* (owner: this session) · user
 
 - The New card dialog has a "Card paper" choice under the size tiles ("Print the photo on" once a photo is picked): the style's own card (default), Cardstock, Printer paper, Matte photo paper, Glossy photo paper, Watercolour paper, Magazine page, Parchment or Kraft paper. The pick becomes the card's paper (no dyed tint), so a photo printed on it follows that paper's print look (photo, inkjet, halftone).

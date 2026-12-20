@@ -8,7 +8,7 @@
 import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
 import type { ID, Layer, Project } from '../model/types';
-import { createProject } from '../model/factory';
+import { createProject, startLoose } from '../model/factory';
 import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 import { followGlitter } from '../glitter/follow';
 
@@ -199,7 +199,7 @@ export function initialRenderOn(
   return stored ?? true;
 }
 export const useStore = create<AppState>((set, get) => ({
-  project: createProject(),
+  project: startLoose(createProject()),
   savedName: null,
   dirty: false,
   selection: [],
