@@ -21,16 +21,18 @@ import { create } from 'zustand';
 import { useStore } from '../../state/store';
 import { useMenuUi } from '../menus/menuStore';
 import { toast, useOverlayModalOpen, useRestoreNoteOpen } from '../project/overlays';
-import { AskLogCard, CrashNoteCard } from './CrashNote';
+import { AskLogCard, CrashNoteCard, StepPickerCard } from './CrashNote';
+import type { HistoryRow } from '../../project/history/format';
 import { LogViewer } from './LogViewer';
 import { useDiagEscape } from './escape';
 import { ERROR_TOAST_TEXT } from './text';
-import type { AskViewLogOptions, CrashNoteChoice, CrashNoteInfo, LogViewerOptions, ViewLogChoice } from './types';
+import type { AskViewLogOptions, CrashNoteChoice, CrashNoteInfo, LogViewerOptions, StepPickerOptions, ViewLogChoice } from './types';
 import '../project/project.css';
 import './diag.css';
 
 type Item =
   | { id: number; kind: 'crash'; info: CrashNoteInfo; resolve: (c: CrashNoteChoice) => void }
+  | { id: number; kind: 'pick'; rows: HistoryRow[]; opts: StepPickerOptions; resolve: (o: number | null) => void }
   | { id: number; kind: 'ask'; opts: AskViewLogOptions; resolve: (c: ViewLogChoice) => void }
   | { id: number; kind: 'viewer'; opts: LogViewerOptions };
 type NewItem = Item extends infer I ? (I extends Item ? Omit<I, 'id'> : never) : never;
@@ -74,6 +76,15 @@ function remove(id: number): void {
 /** The crash note (step 1). Resolves once with the user's choice ('discard' only after they confirmed). */
 export function showCrashNote(info: CrashNoteInfo): Promise<CrashNoteChoice> {
   return new Promise((resolve) => void push({ kind: 'crash', info, resolve }));
+}
+
+/**
+ * "Go back further…": the steps to continue from (rows newest first; the caller passes only steps before the suspected
+ * crashing step). Resolves with the picked row's offset, or null (Back / Esc).
+ */
+export function pickRecoveryStep(rows: HistoryRow[], opts: StepPickerOptions): Promise<number | null> {
+  if (!rows.length) return Promise.resolve(null);
+  return new Promise((resolve) => void push({ kind: 'pick', rows, opts, resolve }));
 }
 
 /** "Do you want to view the log file?" (step 2), and the AI helper's crash note. */
@@ -136,7 +147,7 @@ function DiagHost() {
   const promptOpen = useOverlayModalOpen();
   const restoreOpen = useRestoreNoteOpen();
   const viewer = list.find((o) => o.kind === 'viewer') as Extract<Item, { kind: 'viewer' }> | undefined;
-  const note = list.find((o) => o.kind === 'crash' || o.kind === 'ask') as Extract<Item, { kind: 'crash' | 'ask' }> | undefined;
+  const note = list.find((o) => o.kind === 'crash' || o.kind === 'ask' || o.kind === 'pick') as Extract<Item, { kind: 'crash' | 'ask' | 'pick' }> | undefined;
   const ready = useWarmupClear(!!note);
   const corner = note?.kind === 'ask' && !note.opts.appCrash;
   // a note waits (hidden) while a dialog, a prompt or the viewer is open; the AI helper's corner
@@ -160,7 +171,8 @@ function DiagHost() {
     <>
       {viewer && <ViewerSlot key={viewer.id} item={viewer} />}
       {note && showing && note.kind === 'crash' && <CrashNoteCard key={note.id} info={note.info} onAnswer={(c) => finish(note, c)} />}
-      {note && showing && note.kind === 'ask' && <AskLogCard key={note.id} opts={note.opts} onAnswer={(c) => finish(note, c)} />}
+      {note && showing && note.kind === 'pick' && <StepPickerCard key={note.id} rows={note.rows} opts={note.opts} onAnswer={(o) => finish(note, o)} />}
+      {note && showing && note.kind === 'ask' &&<AskLogCard key={note.id} opts={note.opts} onAnswer={(c) => finish(note, c)} />}
     </>
   );
 }

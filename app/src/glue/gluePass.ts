@@ -22,7 +22,7 @@ import { hashSeed } from '../util/random';
 import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
 import { buildStringMap } from './hotStringMap';
-import { buildStrokeMap } from './strokes';
+import { buildHotLayerMap, buildStrokeMap } from './strokes';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, ductLongTearPick, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
 import { MAX_WRINKLES, tapeHand } from './tapeSkill';
@@ -432,6 +432,11 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_lnorm', lightNorm(li));
     const c = ctx.camera ?? camera(ctx);
     p.f('u_cam', c[0], c[1], c[2]);
+    // the room environment, for the glossy hot glue only (declared in hotGlueShader.ts): u_envOn 0 keeps the old look
+    const env = ctx.env;
+    if (env) {
+      p.tex('u_envTex', env.tex).f('u_envFloor', env.floor[0], env.floor[1], env.floor[2]).f('u_envOn', 1).mat3('u_envM', env.m as Float32Array);
+    } else p.f('u_envOn', 0);
   }
 
   /**
@@ -945,6 +950,32 @@ export function createGluePass(kit: GLKit): GluePass {
       enter();
       try {
         const mess = glueLayerMess(ctx, layer);
+        if (layer.glue === 'hot-glue') {
+          // one liquid: every bead of the layer is one map, so crossing beads melt into one mass
+          const key = `hotlayer|${layer.seed}|${ctx.pxPerMm}|${layer.strokes.map((st) => `${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
+          let e = strokes.get(key);
+          if (e === undefined) {
+            const slot = `${layer.id}|hot`;
+            const prev = strokeSlots.get(slot);
+            if (prev !== undefined && prev !== key) {
+              const old = strokes.get(prev);
+              if (old) gl.deleteTexture(old.tex);
+              strokes.delete(prev);
+            }
+            strokeSlots.set(slot, key);
+            const sm = timed('stroke map', () => buildHotLayerMap(layer.strokes, ctx.pxPerMm, layer.seed));
+            e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0 } : null;
+            strokes.set(key, e);
+          }
+          if (e) {
+            e.used = ++serial;
+            let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
+            m = mat3Mul(m, mat3Scale(e.cell, e.cell));
+            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
+          }
+          evict(strokes, 256);
+          return;
+        }
         layer.strokes.forEach((st, i) => {
           const key = `${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${ctx.pxPerMm}|${mess}|${hashPoints(st.points)}`;
           let e = strokes.get(key);

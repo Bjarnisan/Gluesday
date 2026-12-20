@@ -28,7 +28,7 @@ import { mmToPx, pxToMm } from '../../model/units';
 import { importPhotos } from '../../project/io';
 import { openCuttingMat } from '../ai/actions';
 import { Overlay, selectionFrame, type Preview } from './Overlay';
-import { hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
+import { hitGlue, hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
 import { cancelSmoothZoom, clampPan, fitKey, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
 import { useWorkSurfaceSync } from './workSurfaceView';
 import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
@@ -510,10 +510,22 @@ export function Viewport() {
     engine.setInteracting(true);
     const gi = groupIndex(s.project);
     // (a picked glitter layer is never a glue layer, so a smear never joins it)
-    if (cur && cur.kind === 'glue' && !gi.locked(cur) && gi.visible(cur) && cur.glue === glue) {
-      const lp = mat3Apply(mat3Invert(layerMatrix(cur, null)), p[0], p[1]);
-      s.updateLayer(cur.id, (l) => void (l as GlueLayer).strokes.push({ points: [lp], widthMm }), { label: 'Glue stroke', coalesce: key });
-      begin({ kind: 'glue', layerId: cur.id, key, last: p });
+    // hot glue is one liquid: a bead that starts on or next to an older hot-glue smear joins that layer (even when it is
+    // not the selected one), so the two melt into one mass instead of lying on top of each other as separate layers
+    let target = cur && cur.kind === 'glue' && !gi.locked(cur) && gi.visible(cur) && cur.glue === glue ? cur : undefined;
+    if (!target && glue === 'hot-glue') {
+      const tol = mmToPx(widthMm * 3, s.project.canvas.dpi);
+      for (let i = s.project.layers.length - 1; i >= 0; i--) {
+        const l = s.project.layers[i];
+        if (l.kind === 'glue' && l.glue === glue && !gi.locked(l) && gi.visible(l) && hitGlue(s.project, l as GlueLayer, p[0], p[1], tol)) { target = l; break; }
+      }
+    }
+    if (target) {
+      const lp = mat3Apply(mat3Invert(layerMatrix(target, null)), p[0], p[1]);
+      const tid = target.id;
+      s.updateLayer(tid, (l) => void (l as GlueLayer).strokes.push({ points: [lp], widthMm }), { label: 'Glue stroke', coalesce: key });
+      if (s.selection.length !== 1 || s.selection[0] !== tid) s.select([tid]);
+      begin({ kind: 'glue', layerId: tid, key, last: p });
       return;
     }
     const l = createGlueLayer(s.project);

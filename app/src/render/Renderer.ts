@@ -1714,6 +1714,7 @@ export class Renderer {
       edgeK: this.edgeStrength(project),
       fibreK: this.fibreStrength(project),
       edgeClip: [this.clip[0], this.clip[1], this.clip[2]],
+      env: light.rig && light.rig.envOn > 0.5 && this.envFrame ? { tex: this.envFrame.tex, floor: this.envFrame.floor, m: light.rig.envM } : undefined,
     };
 
     const shadowProg = this.prog('render-shadow');

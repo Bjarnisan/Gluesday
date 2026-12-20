@@ -42,7 +42,26 @@ export interface CrashNoteInfo {
  *   restore-without-last / open-without-last   the same without the user's last change (steps.without)
  *   choose-file      [Choose the file…]: the card was opened from a file on disk
  */
-export type CrashNoteChoice = 'restore' | 'restore-earlier' | 'fresh' | 'discard' | 'reopen-saved' | 'restore-without-last' | 'open-without-last' | 'choose-file';
+export type CrashNoteChoice =
+  | 'restore'
+  | 'restore-earlier'
+  | 'fresh'
+  | 'discard'
+  | 'reopen-saved'
+  | 'restore-without-last'
+  | 'open-without-last'
+  | 'choose-file'
+  | 'choose-step'
+  | 'open-choose-step'
+  | 'restore-also';
+
+/** 'choose-step' / 'open-choose-step': "Go back further…" (the picker, pickRecoveryStep); 'restore-also': "Restore the unsaved “X” instead". */
+export interface StepPickerOptions {
+  cardName: string;
+  confirmLabel: string;
+  /** Row key → a short tag shown beside the row. */
+  tags?: Record<string, string>;
+}
 
 export interface BackendCrashInfo {
   /** When the AI helper crashed (as /api/health previous_crash.at reports it). */

@@ -446,6 +446,33 @@ export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: str
   return shifted.project;
 }
 
+const OPEN_GUARD_WARNED_KEY = 'gluesday.openGuardWarned';
+const warnedInMemory = new Set<string>();
+
+/** Whether the open guard already asked about this card + step in this browser session (sessionStorage, memory as a fallback). */
+export function openGuardWarned(key: string): boolean {
+  if (warnedInMemory.has(key)) return true;
+  try {
+    const raw = sessionStorage.getItem(OPEN_GUARD_WARNED_KEY);
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(list) && list.includes(key);
+  } catch {
+    return false;
+  }
+}
+
+function rememberOpenGuardWarned(key: string): void {
+  warnedInMemory.add(key);
+  try {
+    const raw = sessionStorage.getItem(OPEN_GUARD_WARNED_KEY);
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    const next = (Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []).concat(key).slice(-20);
+    sessionStorage.setItem(OPEN_GUARD_WARNED_KEY, JSON.stringify(next));
+  } catch {
+    /* no storage: the in-memory set still holds it for this page */
+  }
+}
+
 /**
  * The open guard's question: when the guard is armed for this card and its saved history has a step to leave out, asks
  * "Open without the last change?" and returns the offset to open at (the redo list keeps the step). 0 / undefined = as saved.
@@ -455,6 +482,10 @@ async function guardedOffset(card: string, name: string, summary: RecoverySummar
   if (!g) return undefined;
   const plan = planCrashRestore(g.marker, summary, g.ctx);
   if (!plan.without) return undefined;
+  // once per session (DOC-022): the same card and step is not asked about twice
+  const warnKey = `${card}|${g.marker.head.id}|${g.marker.did.t}`;
+  if (openGuardWarned(warnKey)) return undefined;
+  rememberOpenGuardWarned(warnKey);
   const what = plan.without.label ? ` The change was “${plan.without.label}”.` : '';
   const yes = await confirmBox({
     title: 'Open without the last change?',

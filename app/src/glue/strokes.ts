@@ -389,3 +389,60 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
     y0: minY * pxPerMm,
   };
 }
+
+/**
+ * All the hot-glue strokes of one layer in ONE map. Hot glue is a single liquid: where a bead crosses or touches an
+ * older one the outlines and thicknesses melt together (hotGlue.finishHot merge), which separate per-stroke maps drawn
+ * one over the other cannot do (they show as two beads lying on each other, with a dark band where they cross).
+ * Each stroke keeps the look it has alone (same per-stroke seed, same shape code).
+ */
+export function buildHotLayerMap(list: readonly GlueStroke[], pxPerMm: number, layerSeed: number): StrokeMap | null {
+  const items = list.filter((s) => s.points.length);
+  if (!items.length) return null;
+  const mm = items.map((s) => {
+    let p = s.points.map(([x, y]) => [x / pxPerMm, y / pxPerMm] as [number, number]);
+    if (p.length === 1) p = [p[0], [p[0][0] + 0.01, p[0][1]]];
+    return p;
+  });
+  const margin = Math.max(...items.map((s) => Math.max(0.3, s.widthMm / 2))) + 20;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of mm) for (const [x, y] of p) { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); }
+  minX -= margin; minY -= margin; maxX += margin; maxY += margin;
+  const f = new GlueField({ width: Math.ceil((maxX - minX) * pxPerMm), height: Math.ceil((maxY - minY) * pxPerMm), pxPerMm, maxCells: 600_000, cellMm: 0.22 });
+  f.setNoShape();
+  const n = f.w * f.h;
+  items.forEach((stroke, si) => {
+    const rng = new Rng(hashSeed(hashSeed(layerSeed, si), 'glue-stroke', 'hot-glue'));
+    const halfW = Math.max(0.3, stroke.widthMm / 2);
+    const pts = resample(mm[si].map(([x, y]) => [x - minX, y - minY] as [number, number]), 0.8);
+    const best = new Float32Array(n).fill(1e9);
+    const S = new Float32Array(n);
+    const reach = halfW * 1.9 + 2.5;
+    let cum = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1];
+      const [bx, by] = pts[i];
+      const vx = bx - ax, vy = by - ay;
+      const L = Math.hypot(vx, vy) || 1e-9;
+      const ux = vx / L, uy = vy / L;
+      const c0 = cum;
+      f.box(Math.min(ax, bx) - reach, Math.min(ay, by) - reach, Math.max(ax, bx) + reach, Math.max(ay, by) + reach, (k, x, y) => {
+        const px = x - ax, py = y - ay;
+        let t = px * ux + py * uy;
+        t = t < 0 ? 0 : t > L ? L : t;
+        const d = Math.hypot(px - ux * t, py - uy * t);
+        if (d < best[k]) { best[k] = d; S[k] = c0 + t; }
+      });
+      cum += L;
+    }
+    const total = Math.max(cum, 0.01);
+    const sd = rng.int(0, 1 << 30);
+    paintHotStroke(f, { best, S, total, halfW, seed: sd });
+    const nStr = rng.int(0, 2);
+    const [ex, ey] = pts[pts.length - 1];
+    const starts: [number, number, number][] = [];
+    for (let i = 0; i < nStr; i++) starts.push([ex, ey, rng.range(0, Math.PI * 2)]);
+    hotStrings(f, rng, { count: nStr, starts, lenScale: 0.6, margin: 1 });
+  });
+  return { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm };
+}

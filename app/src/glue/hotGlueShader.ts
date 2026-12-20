@@ -16,8 +16,16 @@
  * It uses the helpers and uniforms declared by glueFS (mapAt, hAt, G_COMMON, G_LIGHT).
  */
 import { HOT_DR, HOT_STR_TEXELS } from './hotGlueCodec';
+import { ENV_SAMPLE, ENV_UNIFORMS } from '../render/shaders/environment';
 
 export const HOT_GLUE_MAIN = /* glsl */ `
+${ENV_UNIFORMS}
+${ENV_SAMPLE}
+/** What the glossy bead mirrors: the baked room (skybox, windows, lamps, fairy lights) when there is one, else the plain room. */
+vec3 hgRoom(vec3 R, float sigma) {
+  if (u_envOn > 0.5) return u_envM * envSample(R, sigma);
+  return roomL(R) * 0.75;
+}
 const float HG_DR = ${HOT_DR.toFixed(4)};      // mm range of the distance code (G)
 const float HG_SR = ${HOT_STR_TEXELS.toFixed(4)};   // texel range of the string distance code (A)
 const float HG_BCELL = 1.6;                    // bubble cell (mm)
@@ -87,6 +95,8 @@ void main() {
   // milky veil: light scattered inside the gel
   float veil = 0.035 + 0.10 * (1.0 - exp(-H / 1.1));
   vec3 scat = toLin(vec3(0.93, 0.91, 0.85)) * (0.65 * diffuseL(vec3(0.0, 0.0, 1.0)) + 0.35 * diffuseL(N));
+  // the room's colour tints the gel's inner scatter (a warm room warms it, a cool window cools it)
+  if (u_envOn > 0.5) scat = mix(scat, scat * normalize(u_envM * envSample(N, 0.9) + 0.02) * 1.7, 0.5);
   body = mix(body, scat, veil);
   // light focused through the dome lands on the side away from the lamp
   float away = ss(0.1, 0.7, dot(gdir, ldir)) * ss(0.08, 0.45, gl);
@@ -95,7 +105,9 @@ void main() {
   // ---- reflections: a sharp glint and a broad soft lobe of the lamp, and the dim room
   float F = fres(nv, 0.045);
   // bright, sharp glints along the crest of the bead and its flanks (the photo's most obvious cue)
-  vec3 spec = specL(R, 0.018, 12.0) * 1.9 + specL(R, 0.075, 4.5) * 1.3 + roomL(R) * 0.75;
+  // (with a room environment the room's own lamps and windows are in the map: the glint of the key lamp stays, the rest is
+  // the skybox seen in the curved surface, sharper at the crest, blurrier on the flanks)
+  vec3 spec = specL(R, 0.018, 12.0) * 1.9 + specL(R, 0.075, 4.5) * 1.3 + hgRoom(R, 0.04 + 0.2 * (1.0 - nv));
   // dome shading: the flanks refract the dark surroundings in (darker), the crest focuses light (brighter), and the
   // side facing the lamp is brighter than the far side, so the bead reads as a round solid, not a flat decal
   float flank = ss(0.05, 0.7, gl);

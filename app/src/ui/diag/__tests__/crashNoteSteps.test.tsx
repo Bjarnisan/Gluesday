@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 
-import { CrashNoteCard } from '../CrashNote';
+import { CrashNoteCard, StepPickerCard } from '../CrashNote';
 import { crashNoteCopy, lastChangeText } from '../text';
 import type { CrashNoteInfo } from '../types';
 import type { CrashNoteSteps } from '../../../project/history/format';
@@ -78,6 +78,35 @@ describe('crash note: without the last change', () => {
     const b = buttons(html(saved));
     expect(b.find((x) => x.cls.includes('pk-btn-primary'))?.text).toBe('Open without the last change');
     expect(b.some((x) => x.text.startsWith('Open “Family card” again'))).toBe(true);
+  });
+
+  it('Go back further… is a link when there are steps to choose from (DOC-023)', () => {
+    const b = buttons(html(info()));
+    expect(b.find((x) => x.text === 'Go back further…')?.cls).toContain('dg-link');
+    const saved = buttons(html(info({ card: null, savedCard: 'Family card', steps: steps({ subject: 'saved', hasSavedSteps: true }) })));
+    expect(saved.some((x) => x.text === 'Go back further…')).toBe(true);
+    expect(buttons(html(info({ steps: steps({ canChoose: false }) }))).some((x) => x.text === 'Go back further…')).toBe(false);
+    expect(buttons(html(info({ steps: null }))).some((x) => x.text === 'Go back further…')).toBe(false);
+  });
+
+  it('Restore the unsaved “X” instead, next to a saved card (DOC-020)', () => {
+    const saved = info({ card: null, savedCard: 'Family card', steps: steps({ subject: 'saved', hasSavedSteps: true, alsoRecord: { name: 'Sketch', savedAt: T(21, 30) } }) });
+    expect(buttons(html(saved)).some((x) => x.text === 'Restore the unsaved “Sketch” instead')).toBe(true);
+    expect(buttons(html(info())).some((x) => x.text.includes('instead'))).toBe(false);
+  });
+
+  it('the step picker lists the given rows with the confirm label, newest first', () => {
+    const rows = [
+      { key: 'p:h4', offset: -1, label: 'Move', at: T(21, 40), state: 'done' as const },
+      { key: 'origin', offset: -2, label: 'Start of the undo history', at: null, state: 'done' as const },
+    ];
+    const h = renderToStaticMarkup(<StepPickerCard rows={rows} opts={{ cardName: 'Family card', confirmLabel: 'Restore this step', tags: { 'p:h4': 'before the crash' } }} onAnswer={() => {}} />);
+    expect(h).toContain('Go back further');
+    expect(h.indexOf('Move')).toBeLessThan(h.indexOf('Start of the undo history'));
+    expect(h).toContain('before the crash');
+    expect(h).toContain('Restore this step');
+    expect((h.match(/type="radio"/g) ?? []).length).toBe(2);
+    expect(h).toMatch(/checked/); // the newest allowed step is preselected
   });
 
   it('a card opened from a file: Choose the file…', () => {

@@ -24,7 +24,7 @@ import { docForWrite, packProject } from '../zip';
 import { encodeFileHistory } from '../history/file';
 import { HISTORY_FILE_NAME, type CrashContext, type FileEncodeOptions, type MarkerStep } from '../history/format';
 import { armOpenGuard, armedOpenGuard } from '../history/openGuard';
-import { openProjectBytes, peekCardHistory } from '../io';
+import { openGuardWarned, openProjectBytes, peekCardHistory } from '../io';
 
 const opts = (): FileEncodeOptions => ({ maxSteps: 150, keepRemovedPictures: false, packedAssetIds: new Set(), missingAssetIds: new Set(), assetSize: () => null, assetMeta: () => null, now: 1000 });
 
@@ -83,6 +83,29 @@ describe('the open guard in openProjectBytes (DOC-022)', () => {
     await openProjectBytes(bytes, { savedName: 'Gamma' });
     expect(ui.asked).toHaveLength(1);
     expect(useStore.getState().project.name).toBe('Gamma');
+  });
+
+  it('asks once per session: the same card and step is not asked again when the guard is armed again (sessionStorage)', async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+    const { bytes, marker, card } = savedCard();
+    armOpenGuard({ card, marker, ctx: ctx() });
+    await openProjectBytes(bytes, { savedName: 'Gamma' });
+    expect(ui.asked).toHaveLength(1);
+    expect(store.get('gluesday.openGuardWarned')).toContain(card);
+    expect(openGuardWarned(`${card}|${marker.head.id}|${marker.did.t}`)).toBe(true);
+    // the same crash armed again (e.g. the note shown twice): opens as saved without asking
+    armOpenGuard({ card, marker, ctx: ctx() });
+    await openProjectBytes(bytes, { savedName: 'Gamma' });
+    expect(ui.asked).toHaveLength(1);
+    expect(useStore.getState().project.name).toBe('Gamma');
+    expect(armedOpenGuard()).toBeNull();
+    // a different step of the same card (a new crash) is asked about
+    armOpenGuard({ card, marker: { ...marker, did: { ...marker.did, t: 6_000 } }, ctx: ctx({ stoppedAt: 6_500 }) });
+    await openProjectBytes(bytes, { savedName: 'Gamma' });
+    expect(ui.asked).toHaveLength(2);
+    vi.unstubAllGlobals();
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
   });
 
   it('"Open as saved" keeps the card as saved and still uses the guard up', async () => {

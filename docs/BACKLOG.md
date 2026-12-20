@@ -68,6 +68,7 @@ Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter g
 | "and work on the entire backlog" (owner, 20 Dec) | Work every Open row down this file, no check-ins; only Blocked waits |
 | Recompute the 'At a glance' counts and section header counts in REQUIREMENTS.md from the rows | the six audits changed statuses; counts are stale |
 
+| "and the hot glue isnt merged together when layerd. also, hot glue should also be more reactive to environment light and sky box so it looks more integrated" (owner, 20 Dec) | (1) hot glue on separate glue layers must melt into one mass too (today merge only works inside one layer); (2) hot glue shader reads the environment: skybox reflection and ambient tint (u_env / roomL) so it sits in the scene. Running: me |
 ## Blocked
 | Item | Needs |
 |---|---|

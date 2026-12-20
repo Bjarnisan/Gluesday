@@ -144,13 +144,13 @@ Each line says what is still missing. The full entry is in its area section.
 - **TXT-03** · Fonts legible at small sizes (owner: build order: tests-gates): No per-style legibility gate at the small size.
 - **TXT-15** · Copied words re-cut every letter (owner: build order: L1-L3, UI design): A fresh seed may also change ransom faces and random colours.
 - **AI-11** · Sticker outlines and sticker designs (owner: build order: L5, glitter and sticker design): No 0.5 alpha threshold, island drop or hole fill on the alpha.
-- **DOC-020** · Crash note leads with the card (owner: build order: H3b, W2): The decision code is not wired into the crash note.
-- **DOC-021** · When 'without the last change' leads (owner: build order: H3b, W2): Not wired into `CrashNote.tsx`.
-- **DOC-022** · Crashing saved card reopens one step back (owner: build order: H3b, W2): The open guard is not called from the open path.
+- **DOC-020** · Crash note leads with the card (owner: build order: H3b, W2): Wired; the real-crash walkthrough in a browser and a startup-flow test are still missing.
+- **DOC-021** · When 'without the last change' leads (owner: build order: H3b, W2): Wired into the crash note.
+- **DOC-022** · Crashing saved card reopens one step back (owner: build order: H3b, W2): Called from the open path, asked once per session.
 - **DOC-024** · Recovery runs the project normaliser (owner: build order: H3b, W2): Autosave recovery skips normalizeProject today.
 - **DOC-046** · Undo history saved in the file (owner: build order: H3a, W2): Not wired into `zip.ts` / `io.ts` save and open.
 - **DOC-047** · Undo after reopening (owner: build order: H3a, W2): Reopened files do not restore undo yet.
-- **DOC-048** · Reopen without the latest change (owner: build order: H3b, W2): No "without the latest change" option in the app yet.
+- **DOC-048** · Reopen without the latest change (owner: build order: H3b, W2): The crash note and the open guard offer it.
 - **DOC-050** · Undo entry contents (owner: build order: H2, W1): Store entries have no timestamp or stable id.
 - **DOC-051** · History stored as diffs (owner: build order: H3a, W2): In-memory undo and saved files do not use it yet.
 - **DOC-052** · `history.json` inside the project zip (owner: build order: H3a, W2): `zip.ts` does not write `history.json` yet.
@@ -1898,7 +1898,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - God-like has no gross mistakes and no hand jitter (beyondHumanScale(1) = 0) and multiplies each tool's and material's physical limits (minimum radius, kerf, char width, tear fibre wander, grain deflection, laser registration, thickness variation, print resolution) by 0.75 (beyondPhysicsScale(1)), while the tool's material character stays recognisable.
 - Source: Deduced from U046 (18 Dec); U048 (18 Dec); `app/src/model/skill.ts` beyondHumanScale, beyondPhysicsScale, GOD_LIKE_PHYSICS; standing-rules note skill-ladder-no-gating; build-order decisions items 14, 17 (design notes, not in repo): U048: 'no mistakes... slightly better than physically possible'. This is the committed numeric form.
 - Check: `skill.ts` tests: beyondHumanScale(1) = 0, beyondPhysicsScale(1) = 0.75, both 1 at ≤0.75; every generator applies them.
-- Evidence: The scales exist and are pinned: model/skill.ts:89 beyondHumanScale, :91 GOD_LIKE_PHYSICS = 0.75, :97 beyondPhysicsScale. Tests: 'God-like: no mistakes, and slightly better than the tool physically allows; Master paper artist unchanged' (skill.test.ts:25) and 'row kinds: God-like follows from Master' (cut/scale.test.ts:50-54: beyondHumanScale(1) = 0, beyondPhysicsScale(1) = 0.75, both 1 at Master); the scale.test.ts and tools.test.ts God-like tests pass today. Every cut tool applies them: skillScales (scale.ts:204-207) feeds the ToolContext, skillRow kinds (scale.ts:170-191), toolRegion.ts:149-158, plan.ts:89-124, snips.ts:188-192, and torn, burned, knife, folded, decorative and laser all read physics. tools.test.ts:145 'God-like: no mistakes at all' holds for knife, torn, burned, folded, pinking, deckle and laser, and scissors gate G7 (45 of 45 pass) shows 0 tags, bites and accidental slits; commit 0f93b40. Missing: nothing outside cut/ calls either scale (only ladderToResearch is used in build/shapes.ts, fonts/paperFonts.ts, render/Renderer.ts and render/imperfections.ts), so glue, pressing, placing, paper thickness variation and print resolution have no God-like rule. The burned char width also stays at its Master value (burned.ts:396, a fixed-habit row), so not every physical limit is x0.75.
+- Evidence: The scales exist and are pinned: model/skill.ts:89 beyondHumanScale, :91 GOD_LIKE_PHYSICS = 0.75, :97 beyondPhysicsScale. Tests: 'God-like: no mistakes, and slightly better than the tool physically allows; Master paper artist unchanged' (skill.test.ts:25) and 'row kinds: God-like follows from Master' (cut/scale.test.ts:50-54: beyondHumanScale(1) = 0, beyondPhysicsScale(1) = 0.75, both 1 at Master); the scale.test.ts and tools.test.ts God-like tests pass today. Every cut tool applies them: skillScales (scale.ts:204-207) feeds the ToolContext, skillRow kinds (scale.ts:170-191), toolRegion.ts:149-158, plan.ts:89-124, snips.ts:188-192, and torn, burned, knife, folded, decorative and laser all read physics. tools.test.ts:145 'God-like: no mistakes at all' holds for knife, torn, burned, folded, pinking, deckle and laser, and scissors gate G7 (45 of 45 pass) shows 0 tags, bites and accidental slits; commit 0f93b40. Missing: nothing outside cut/ calls either scale (only ladderToResearch is used in build/shapes.ts, fonts/paperFonts.ts, render/Renderer.ts and render/imperfections.ts), so glue, pressing, placing, paper thickness variation and print resolution have no God-like rule. The burned char width also stays at its Master value (burned.ts:396, a fixed-habit row), so not every physical limit is x0.75. Update 20 Dec: outside cut/, the tape strip hand (glue/tapeSkill.ts tapeHand) and the hot-glue string hand (glue/hotStringMap.ts stringHand) already multiply by beyondHumanScale (exactly 0 at God-like); the snowflake shape now also takes it (fonts/snowflake.ts designFlake `human`: layer slip 0 at God-like) and its scissors minimum snip is x beyondPhysicsScale (build/shapes.ts snowflakeMinCutMm: 1.8 mm at Master, 1.35 mm at God-like); test 'God-like: no layer slip...' in fonts/shapes.test.ts, unchanged at <= 0.75. Still missing: the glue bead minimum widths (glue/painters.ts squeezeBead minW), pressing, placing, paper thickness variation and print resolution have no God-like rule.
 - Note: Checked 18 Dec: Stale wording: 'nothing outside skill.ts uses the scales, so God-like cuts still make mistakes' is no longer true for cuts. The glue, pressing and placing part is build-order decision 17 and belongs to the mixer and glue waves.
 
 **SKL-44 · No skill gating of anything** — *Partly met* · user
@@ -5492,31 +5492,31 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - After a crash the note leads with the card the user was on (autosave, a saved card fetched with a 4 s timeout, or a disk file via 'Choose the file…') and offers '… without the last change', meaning the state before the last action, plus 'Go back further…' to pick an earlier step.
 - Source: Deduced from history design §4 crash note: Serves U015 ('crash restore without the last change, since that might be the cause').
 - Check: Crash test pages show the options; restoring 'without' gives the state before the last action.
-- Evidence: `app/src/project/history/plan.ts:27` (planCrashRestore), :91 (crashSubject); `app/src/project/history/format.ts:66-70` (SAVED_CARD_PEEK_TIMEOUT 4 s); `plan.test.ts` E1-E13. Missing: The decision code is not wired into the crash note; no saved-card fetch or "Choose the file" path in the UI yet.
-- Note: H1 history codec (commit 19ef103) is built and tested but not imported by any app module yet.
+- Evidence: plan.ts:27 (planCrashRestore), :91 (crashSubject); diag/startup.ts crashFlow (saved card fetched with the 4 s timeout, 'Choose the file…' via the open guard, alsoRecord filled when an unsaved autosave of another session sits next to the saved card/file -> 'Restore the unsaved 
+- Note: The note's steps come from the autosave record or the saved card's peeked history; a card opened from a file has no readable steps, so 'Go back further…' is not offered for it (the open guard handles it).
 
-**DOC-021 · When 'without the last change' leads** — *Partly met* (owner: build order: H3b, W2) · deduced
+**DOC-021 · When 'without the last change' leads** — *Met* (owner: build order: H3b, W2) · deduced
 
 - The crash note leads with 'without the last change' after a crash loop, a crash < 90 s after load, or a render error < 60 s after an action; otherwise that option is a secondary link when the last action was more than 60 s before the crash.
 - Source: Deduced from history design §4 rule: Serves U015: suspect the last change only when the timing suggests it.
 - Check: Unit tests for each timing case.
-- Evidence: `app/src/project/history/plan.ts:5-8`; test 'E11 a render error right after a change: lead with "without"' (`plan.test.ts`). Missing: Not wired into `CrashNote.tsx`.
-- Note: H1 history codec (commit 19ef103) is built and tested but not imported by any app module yet.
+- Evidence: plan.ts:5-8; test 'E11 a render error right after a change: lead with \
+- Note: Verified by unit tests and static rendering only.
 
-**DOC-022 · Crashing saved card reopens one step back** — *Partly met* (owner: build order: H3b, W2) · deduced
+**DOC-022 · Crashing saved card reopens one step back** — *Met* (owner: build order: H3b, W2) · deduced
 
 - A saved card that crashes when opened is offered again as 'Open it without the last change?' once per session, opening at one step back before the render engine sees the crashing state, with the crashing step left in Redo.
 - Source: Deduced from history design §4 open guard: Serves U015 for crashes caused by a saved card.
 - Check: Crash-on-open test: the card opens one step back; redo holds the crashing step.
-- Evidence: `app/src/project/history/openGuard.ts:16-46` (arm/take guard). Missing: The open guard is not called from the open path.
-- Note: H1 history codec (commit 19ef103) is built and tested but not imported by any app module yet.
+- Evidence: openGuard.ts:16-46; project/io.ts openProjectBytes -> guardedOffset (asks before anything is installed; once per session via sessionStorage key card|step|time, openGuardWarned); diag/startup.ts armOpenGuard; project/__tests__/openGuard.io.test.ts (opens one step back, step in Redo, asked once, not asked again for the same card+step, asked again for a new crash).
+- Note: Not run in a real browser; sessionStorage falls back to memory when unavailable.
 
-**DOC-023 · 'Go back further' previews earlier steps** — *Designed* (owner: build order: H3b, W2) · deduced
+**DOC-023 · 'Go back further' previews earlier steps** — *Met* (owner: build order: H3b, W2) · deduced
 
 - The crash note's 'Go back further…' picker previews only steps before the suspected crashing step.
 - Source: Deduced from history design brief H2 amendment: Joins U015 and U018 safely: previewing the crashing step could crash again.
 - Check: Picker test: the suspect step and later have no preview.
-- Evidence: history design (design notes, not in repo). Missing: No "Go back further" picker yet.
+- Evidence: diag/crashSteps.ts pickerRows (only offsets below the crashing step; it and redo have no row); ui/diag/CrashNote.tsx StepPickerCard; DiagHost.tsx pickRecoveryStep; diag/startup.ts choices 'choose-step' / 'open-choose-step' (Back returns to the note); tests crashSteps.test.ts ('Go back further lists only steps before…'), crashNoteSteps.test.tsx (link and picker). Note: 'previews' is a list of step names and times, no thumbnails.
 
 **DOC-024 · Recovery runs the project normaliser** — *Met* (owner: build order: H3b, W2) · deduced
 
@@ -5695,13 +5695,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: test 'h1-verify: real store sessions, file round trip' (`adversarial_store.test.ts`). Missing: Reopened files do not restore undo yet.
 - Note: H1 history codec (commit 19ef103) is built and tested but not imported by any app module yet.
 
-**DOC-048 · Reopen without the latest change** — *Partly met* (owner: build order: H3b, W2) · user
+**DOC-048 · Reopen without the latest change** — *Met* (owner: build order: H3b, W2) · user
 
 - When reopening after a crash, the user can open the project without the latest change, in case that change caused the crash.
 - Source: U015, 18 Dec (also: work log 6 §8). U015: 'not apply the latest change if that's what caused the crash'; the crash note offers this choice.
 - Check: Crash recovery offers restoring to the state before the last change, and that works.
-- Evidence: `app/src/project/history/plan.ts:27`; `app/src/project/history/openGuard.ts:16`. Missing: No "without the latest change" option in the app yet.
-- Note: Part of H3b (pending). H1 history codec (commit 19ef103) is built and tested but not imported by any app module yet.
+- Evidence: plan.ts:27; openGuard.ts:16; CrashNote.tsx ('Restore without the last change' / 'Open without the last change'); startup.ts crashFlow; io.ts guardedOffset; crashSteps.test.ts, crashNoteSteps.test.tsx, openGuard.io.test.ts.
+- Note: Unit-tested only; not yet walked through with a real crash in a browser.
 
 **DOC-049 · Undo depth and coalescing** — *Met* · deduced
 
@@ -7318,7 +7318,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - The chosen UI theme persists between sessions.
 - Source: Deduced from work log 1 §3 (localStorage ui-theme): Basic usability.
 - Check: Switch theme, reload: the theme is kept.
-- Evidence: `app/src/state/store.ts:174` (initialTheme reads localStorage 'ui-theme'), :288 (setItem). Pinned 20 Dec by `state/__tests__/themePersist.test.ts` (default kraft; switch stores it; a fresh module load starts on it).
+- Evidence: `app/src/state/store.ts:174` (initialTheme reads localStorage 'ui-theme'), :288 (setItem). Pinned 20 Dec by `state/__tests__/themePersist.test.ts` (default kraft; switch stores it; a fresh module load starts on it). UI-side pin 20 Dec: `app/src/ui/theme/__tests__/uiThemePersist.test.ts` (`setUiTheme` stores `ui-theme`; a fresh load starts on it; an unknown id falls back to a known theme).
 
 **UI-20 · Logo legible in every theme** — *Met* · deduced
 
@@ -7519,7 +7519,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - While shaders compile, the app shows a warm-up overlay or status instead of a frozen or blank canvas.
 - Source: Deduced from work log 2 §7 (round 2 ui: warm-up overlay): First launch compile takes seconds.
 - Check: Cold launch screenshot shows the warm-up indicator.
-- Evidence: `app/src/ui/viewport/EngineStatus.tsx:3,85-104` (warm-up overlay). Missing: audit 20 Dec: built, not seen in a recorded browser check of its own; no unit test (only `app/tests/diag/crash.mjs` waits for the warm-up card).
+- Evidence: `app/src/ui/viewport/EngineStatus.tsx:3,85-104` (warm-up overlay). Missing: audit 20 Dec: built, not seen in a recorded browser check of its own; unit test added 20 Dec (`app/src/ui/viewport/__tests__/engineStatus.test.tsx`: shown with title, text, spinner and `role=status` while warming; gone when ready; not shown for a build alone); `app/tests/diag/crash.mjs` also waits for the warm-up card. Still missing: a recorded cold-launch screenshot.
 
 **UI-49 · Keep control names when flipping** — *Met* · user
 
@@ -7851,7 +7851,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - The slider's button (the thumb or knob) is itself changed by the setting as it moves, live: a Wonkiness button tilts and jitters more, a Roughness button gets a more ragged edge, a Wrinkles button crumples, a Mess button smears glue, a Lifted edges button curls, a Blur button blurs, a Warmth or colour button takes the colour, an Age button yellows, a Shadow button casts a longer shadow, and so on. It never changes the button's hit box (44 px target), the layout, or the keyboard focus ring.
 - Source: U064, 18 Dec. "It would also be great if the effect the slider controls is applied to the slider button itself as it's moved."
 - Check: Screenshots of the button at minimum, middle and maximum for every slider (the three differ measurably); the effect follows the pointer on every frame without layout work; Less motion setting respected; works in all six app looks and at every App look (wobble) level.
-- Evidence: Designed and prototyped on 18 Dec (`docs/SLIDERS.md`): a custom `.pk-knob` paper chip with a gold brad over a transparent native thumb, 18 effect kinds for about 40 slider meanings, contact sheets in all six looks looked at, a real drag, keyboard and focus check, layout identical (0 differences over 15 sliders), about +1.3 ms per frame for the dragged knob at 60 fps. Kit built on 18 Dec (lane K): `ui/kit/thumbFx.ts` (18 kinds, 42 meanings in `THUMB_FX`), `ui/kit/thumbFx.css`, the Slider's required `fx` prop and its `.pk-knob` after the input, the old native thumb paint deleted from `kit.css` (the thumb is transparent and still 22 by 22), the Warmth track declared once as `--k-track` in `scene.css`, a "Slider knobs" block in the kit gallery (every key at 0, 0.5 and 1). Checked in headless Edge: a real drag, a click on the track, Home, End, arrows and page keys, an upright round focus ring on a torn knob, hover and press, disabled, Less motion (transition off), forced colours, no console errors; every effect looked at at minimum, middle and maximum in kraft and midnight (and the other four looks); slider and input rectangles and the panel scroll heights identical before and after (0 differences over 41 sliders, Style, Render and Properties); drag cost 0.24 ms per frame on average and 0.6 ms at worst over the 42 meanings, 60 fps. Audit 20 Dec: the call-site lane has landed: every production `<Slider>` now names an `fx` (179 `fx=` uses in 24 files under `ui/`) and the source scan in `thumbFx.test.tsx` passes. Missing: no recorded look at the production sliders' knobs in the live app (the headless checks above were on the kit gallery and prototypes).
+- Evidence: Designed and prototyped on 18 Dec (`docs/SLIDERS.md`): a custom `.pk-knob` paper chip with a gold brad over a transparent native thumb, 18 effect kinds for about 40 slider meanings, contact sheets in all six looks looked at, a real drag, keyboard and focus check, layout identical (0 differences over 15 sliders), about +1.3 ms per frame for the dragged knob at 60 fps. Kit built on 18 Dec (lane K): `ui/kit/thumbFx.ts` (18 kinds, 42 meanings in `THUMB_FX`), `ui/kit/thumbFx.css`, the Slider's required `fx` prop and its `.pk-knob` after the input, the old native thumb paint deleted from `kit.css` (the thumb is transparent and still 22 by 22), the Warmth track declared once as `--k-track` in `scene.css`, a "Slider knobs" block in the kit gallery (every key at 0, 0.5 and 1). Checked in headless Edge: a real drag, a click on the track, Home, End, arrows and page keys, an upright round focus ring on a torn knob, hover and press, disabled, Less motion (transition off), forced colours, no console errors; every effect looked at at minimum, middle and maximum in kraft and midnight (and the other four looks); slider and input rectangles and the panel scroll heights identical before and after (0 differences over 41 sliders, Style, Render and Properties); drag cost 0.24 ms per frame on average and 0.6 ms at worst over the 42 meanings, 60 fps. Audit 20 Dec: the call-site lane has landed: every production `<Slider>` now names an `fx` (179 `fx=` uses in 24 files under `ui/`) and the source scan in `thumbFx.test.tsx` passes. Unit pin 20 Dec: `ui/kit/thumbFxLive.test.tsx` (every key at 0, 0.5 and 1 differs only in `--pct`; every kind's CSS is driven by `--v`/`--e`; the knob has no inline size, ignores the pointer, and the focus ring and Less motion rules exist; the value is not mirrored by the component). Missing: no recorded look at the production sliders' knobs in the live app (the headless checks above were on the kit gallery and prototypes).
 
 **UI-98 · Every slider has a button effect or a stated reason for none** — *Standing rule* (owner: every wave) · deduced
 

@@ -15,7 +15,7 @@
  */
 import type { FillSpec, PieceSource, SourceContext } from './types';
 import type { PieceLook, RGB, ShapeKind, ShapeLayer, Vec2 } from '../model/types';
-import { ladderToResearch } from '../model/skill';
+import { beyondHumanScale, beyondPhysicsScale, ladderToResearch } from '../model/skill';
 import { getAssetBitmap } from '../assets/assetStore';
 import { hashSeed, Rng } from '../util/random';
 import { boundsOf, ellipseRing, noise2, normalizeEvenOdd, orientCW, rasterizeRings, rectRing, reverseRing, signedArea, traceMask, pointInRing, type Ring } from '../fonts/geom';
@@ -616,6 +616,14 @@ export async function shapeSources(layer: ShapeLayer, ctx: SourceContext): Promi
 // Snowflake
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * The smallest snip a pair of scissors manages (mm): the 1.8 + 2.8 mm rule is calibrated on the research index, wider
+ * for clumsy hands; the scissors' physical limit x beyondPhysicsScale (.75 at God-like, 1 up to Master paper artist).
+ */
+export function snowflakeMinCutMm(research: number, ladderSkill: number): number {
+  return (1.8 + (1 - research) * 2.8) * beyondPhysicsScale(ladderSkill);
+}
+
 function snowflakePiece(layer: ShapeLayer, ctx: SourceContext, W: number, H: number, main: RGB, look: PieceLook, seed: number): PieceSource | null {
   const rx = W / 2;
   const ry = H / 2;
@@ -624,10 +632,11 @@ function snowflakePiece(layer: ShapeLayer, ctx: SourceContext, W: number, H: num
   // the smallest snip a pair of scissors manages at this size (wider for clumsy hands). look.cut.skill is a LADDER
   // value (model/skill.ts); the 1.8 + 2.8 mm rule is calibrated on the research index
   const skill = ladderToResearch(look.cut.skill);
-  const minCutMm = 1.8 + (1 - skill) * 2.8;
+  const ladder = look.cut.skill; // the LADDER value, for beyondHumanScale / beyondPhysicsScale
+  const minCutMm = snowflakeMinCutMm(skill, ladder);
   const minW = Math.min(0.15, Math.max(0.045, minCutMm / Math.max(1, radiusMm)));
   const complexity = Math.max(0.25, Math.min(1, (radiusMm - 6) / 30));
-  const design = designFlake(hashSeed(layer.seed >>> 0, 'flake'), complexity, minW);
+  const design = designFlake(hashSeed(layer.seed >>> 0, 'flake'), complexity, minW, beyondHumanScale(ladder));
   const ox = Math.floor(-rx * 1.08) - MASK_PAD;
   const oy = Math.floor(-ry * 1.08) - MASK_PAD;
   const w = Math.ceil(rx * 1.08) - ox + MASK_PAD;

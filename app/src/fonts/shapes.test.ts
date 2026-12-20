@@ -1,6 +1,7 @@
 /** Unit tests for paper shapes and folded snowflakes (node environment, no canvas). */
 import { describe, expect, it } from 'vitest';
-import { shapeSources } from '../build/shapes';
+import { shapeSources, snowflakeMinCutMm } from '../build/shapes';
+import { beyondHumanScale, ladderToResearch } from '../model/skill';
 import { compileFlake, designFlake } from './snowflake';
 import { boundsOf, signedArea } from './geom';
 import type { SourceContext } from '../build/types';
@@ -94,6 +95,17 @@ describe('folded snowflake', () => {
       n += 2;
     }
     expect(mismatches / n).toBeLessThan(0.01);
+  });
+  it('God-like: no layer slip, same snips; Master keeps today\'s slip; scissors limit x0.75', () => {
+    const master = designFlake(1234, 0.8, 0.06);
+    const god = designFlake(1234, 0.8, 0.06, beyondHumanScale(1));
+    expect(master.slip.some((s) => s.rot !== 0 && s.scale !== 1)).toBe(true);
+    expect(god.slip.every((s) => s.rot === 0 && s.scale === 1)).toBe(true);
+    expect(god.cuts).toEqual(master.cuts);
+    expect(designFlake(1234, 0.8, 0.06, beyondHumanScale(0.75)).slip).toEqual(master.slip);
+    expect(snowflakeMinCutMm(ladderToResearch(0.75), 0.75)).toBeCloseTo(1.8, 9);
+    expect(snowflakeMinCutMm(ladderToResearch(1), 1)).toBeCloseTo(1.8 * 0.75, 9);
+    expect(snowflakeMinCutMm(ladderToResearch(0), 0)).toBeCloseTo(4.6, 9);
   });
   it('unfolds into one piece with holes', async () => {
     for (const seed of [1, 2, 3, 4, 5]) {

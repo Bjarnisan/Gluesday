@@ -26,8 +26,8 @@ import { armOpenGuard } from '../project/history/openGuard';
 import { crashSubject } from '../project/history/plan';
 import type { CrashContext, CrashSubject, RecoverySummary } from '../project/history/format';
 import { useStore } from '../state/store';
-import { buildCrashSteps, offsetFor, type CrashStepsResult } from './crashSteps';
-import { askViewLog, openLogViewer, showCrashNote, type BackendCrashInfo, type CrashNoteChoice } from '../ui/diag';
+import { buildCrashSteps, offsetFor, pickerRows, type CrashStepsResult } from './crashSteps';
+import { askViewLog, openLogViewer, pickRecoveryStep, showCrashNote, type BackendCrashInfo, type CrashNoteChoice } from '../ui/diag';
 
 export const BACKEND_CRASH_ACK_KEY = 'gluesday.backendCrashAck';
 
@@ -84,6 +84,9 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
   const ctx: CrashContext = { loop: crash.loop, stoppedAt: crash.stoppedAt, crashKind: typeof s.crashedAt === 'number' ? 'render' : 'process' };
   const recSummary = card ? await getRecoveryHistory('recovery') : null;
   const subject: CrashSubject = crashSubject(marker, recSummary, s.id, sp);
+  // an unsaved autosave of another card / session sits next to the saved card the note leads with: "Restore the unsaved X instead"
+  const other = unrelated ? (details.card ?? details.earlier) : null;
+  const alsoRecord = other ? { name: other.name, savedAt: other.savedAt } : null;
   let savedBytes: Uint8Array | undefined;
   let summary: RecoverySummary | null = recSummary;
   let cardName = card?.name ?? marker?.name ?? sp?.name ?? '';
@@ -99,10 +102,10 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
       log.info('app', `the saved card could not be read for the crash note (${(e as Error).message}); offering to open it as saved`);
       savedBytes = undefined;
     }
-    result = buildCrashSteps({ subject, marker, summary, ctx, cardName });
+    result = buildCrashSteps({ subject, marker, summary, ctx, cardName, alsoRecord });
   } else if (subject.kind === 'file' && !card && !earlier) {
     cardName = subject.name;
-    result = buildCrashSteps({ subject, marker, summary: null, ctx, cardName });
+    result = buildCrashSteps({ subject, marker, summary: null, ctx, cardName, alsoRecord });
   } else if (subject.kind === 'record' && card) {
     result = buildCrashSteps({ subject, marker, summary, ctx, cardName });
   }
@@ -126,6 +129,28 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
         const offset = choice === 'restore-earlier' ? undefined : offsetFor(choice, result);
         restored = await restoreRecoveryNow(choice === 'restore-earlier' ? 'recovery-prev' : 'recovery', { offset });
         handled = restored;
+      } else if (choice === 'choose-step' || choice === 'open-choose-step') {
+        // "Go back further…": only steps before the suspected crashing step; Back / Esc returns to the note
+        const rows = result ? pickerRows(summary, result.plan) : [];
+        const offset = await pickRecoveryStep(rows, { cardName, confirmLabel: choice === 'choose-step' ? 'Restore this step' : 'Open this step' });
+        if (offset === null) continue;
+        log.info('app', `crash note: going back to step offset ${offset}`);
+        if (choice === 'choose-step') {
+          if (!(await confirmReplaceForRestore())) continue;
+          restored = await restoreRecoveryNow('recovery', { offset });
+          handled = restored;
+        } else if (savedCard) {
+          try {
+            await loadProjectFromBackend(savedCard, { skipConfirm: true, bytes: savedBytes, offset });
+            handled = true;
+          } catch {
+            /* loadProjectFromBackend already told the user */
+          }
+        }
+      } else if (choice === 'restore-also') {
+        // the unsaved card of another session instead of the saved card: the saved card's open guard stays armed
+        if (!(await confirmReplaceForRestore())) continue;
+        restored = await restoreRecoveryNow('recovery');
       } else if (choice === 'discard') {
         await discardRecovery();
       } else if ((choice === 'reopen-saved' || choice === 'open-without-last') && savedCard) {

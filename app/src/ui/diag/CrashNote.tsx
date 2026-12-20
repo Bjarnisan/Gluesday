@@ -16,8 +16,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Button, CutoutTitle, Icon } from '../kit';
 import { PrintSheet } from '../project/paper';
 import type { EdgeSet } from '../kit';
-import { ASK_LOG_QUESTION, ASK_LOG_WHERE, ASK_LOG_WHERE_SERVER, ASK_LOG_WHY, BACKEND_CRASH_TEXT, crashNoteCopy, quoted } from './text';
-import type { AskViewLogOptions, CrashNoteChoice, CrashNoteInfo, ViewLogChoice } from './types';
+import { ASK_LOG_QUESTION, ASK_LOG_WHERE, ASK_LOG_WHERE_SERVER, ASK_LOG_WHY, BACKEND_CRASH_TEXT, clockTime, crashNoteCopy, quoted } from './text';
+import type { HistoryRow } from '../../project/history/format';
+import type { AskViewLogOptions, CrashNoteChoice, CrashNoteInfo, StepPickerOptions, ViewLogChoice } from './types';
 import { useDiagEscape } from './escape';
 
 /** Perforated top (torn off a notepad), a torn bottom. */
@@ -218,6 +219,9 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
   const showEarlierLink = copy.variant === 'card' && !!info.earlier;
   const canDiscard = !!info.card || (copy.variant === 'earlier' && !!info.earlier);
   const showWithoutLink = !!withoutChoice && !withoutLead;
+  // "Go back further…": the card's earlier steps (an autosave or a saved card with steps; a card from a file has none to read)
+  const stepsChoice: CrashNoteChoice | null = !info.steps?.canChoose ? null : copy.variant === 'saved' ? 'open-choose-step' : copy.variant === 'card' || copy.variant === 'loop' ? 'choose-step' : null;
+  const also = info.steps?.alsoRecord ?? null;
   return (
     <NoteFrame modal seed={`crash-note-${copy.variant}`} labelledBy={`${uid}-t`} describedBy={`${uid}-d`} escape={!busy} onEscape={() => done('fresh')} className={`dg-crash dg-crash-${copy.variant}`} testId="crash-note">
       <div className="dg-note-head">
@@ -231,11 +235,21 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
       </p>
       {copy.detail && <p className="dg-note-text dg-note-also">{copy.detail}</p>}
       <div className="dg-note-actions">{actions}</div>
-      {(showEarlierLink || canDiscard || showWithoutLink) && (
+      {(showEarlierLink || canDiscard || showWithoutLink || stepsChoice || also) && (
         <div className="dg-note-links">
           {showWithoutLink && (
             <button type="button" className="dg-link" onClick={() => done(withoutChoice)} disabled={busy} title={info.steps?.without?.label ? `Leaves out: ${info.steps.without.label}` : undefined}>
               {copy.withoutLabel}
+            </button>
+          )}
+          {stepsChoice && (
+            <button type="button" className="dg-link" onClick={() => done(stepsChoice)} disabled={busy}>
+              Go back further…
+            </button>
+          )}
+          {also && (
+            <button type="button" className="dg-link" onClick={() => done('restore-also')} disabled={busy} title={`Autosaved ${clockTime(also.savedAt)}`}>
+              Restore the unsaved {quoted(also.name)} instead
             </button>
           )}
           {showEarlierLink && (
@@ -250,6 +264,49 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
           )}
         </div>
       )}
+    </NoteFrame>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// "Go back further…" (DOC-023): the card's steps from before the suspected crashing step
+// ---------------------------------------------------------------------------
+
+export function StepPickerCard(props: { rows: HistoryRow[]; opts: StepPickerOptions; onAnswer: (offset: number | null) => void }) {
+  const { rows, opts } = props;
+  const uid = useId();
+  const [picked, setPicked] = useState<number | null>(rows[0]?.offset ?? null);
+  return (
+    <NoteFrame modal seed="step-picker-note" labelledBy={`${uid}-t`} describedBy={`${uid}-d`} escape onEscape={() => props.onAnswer(null)} className="dg-crash dg-steps" testId="step-picker">
+      <div className="dg-note-head">
+        <Icon name="undo" className="dg-note-icon" />
+        <h2 id={`${uid}-t`} className="dg-note-question">
+          Go back further
+        </h2>
+      </div>
+      <p id={`${uid}-d`} className="dg-note-text">
+        Pick the step of {quoted(opts.cardName)} to continue from. The steps after it stay in Redo.
+      </p>
+      <ul className="dg-steps-list" role="radiogroup" aria-labelledby={`${uid}-t`}>
+        {rows.map((r) => (
+          <li key={r.key}>
+            <label className="dg-steps-row">
+              <input type="radio" name={`${uid}-step`} checked={picked === r.offset} onChange={() => setPicked(r.offset)} />
+              <span className="dg-steps-label">{r.label}</span>
+              {r.at ? <span className="dg-steps-at">{clockTime(r.at)}</span> : null}
+              {opts.tags?.[r.key] ? <span className="dg-steps-tag">{opts.tags[r.key]}</span> : null}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="dg-note-actions">
+        <Button variant="primary" icon="refresh" disabled={picked === null} onClick={() => picked !== null && props.onAnswer(picked)}>
+          {opts.confirmLabel}
+        </Button>
+        <Button variant="plain" onClick={() => props.onAnswer(null)}>
+          Back
+        </Button>
+      </div>
     </NoteFrame>
   );
 }

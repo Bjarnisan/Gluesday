@@ -313,9 +313,9 @@ function mirroredOuter(wedge: Ring): Ring {
 /**
  * Generates a seeded design. `complexity` 0..1 sets the number of snips; `minW` is the smallest
  * cut / bridge width in units of the flake radius (so tiny flakes get fewer, bolder snips that
- * scissors can actually cut).
+ * scissors can actually cut). `human` (beyondHumanScale, default 1) scales the layer slip.
  */
-export function designFlake(seed: number, complexity: number, minW: number): FlakeDesign {
+export function designFlake(seed: number, complexity: number, minW: number, human = 1): FlakeDesign {
   const rng = new Rng(seed);
   const prof = outerProfile(rng);
   const style = prof.style;
@@ -374,7 +374,8 @@ export function designFlake(seed: number, complexity: number, minW: number): Fla
     placed++;
   }
   const slip: FlakeDesign['slip'] = [];
-  for (let k = 0; k < 12; k++) slip.push({ rot: rng.range(-0.55, 0.55), scale: 1 + rng.range(-0.012, 0.012) });
+  // the layers slip while cutting: a hand error, x beyondHumanScale (0 at God-like: the folds line up exactly)
+  for (let k = 0; k < 12; k++) slip.push({ rot: rng.range(-0.55, 0.55) * human, scale: 1 + rng.range(-0.012, 0.012) * human });
   return { style, outer, cuts, slip };
 }
 
