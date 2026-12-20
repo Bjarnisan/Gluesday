@@ -47,13 +47,13 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | CUT | 38 | 65 | 0 | 37 | 25 | 0 | 0 | 6 | 171 | 37 | 134 |
 | SKL | 6 | 10 | 0 | 41 | 4 | 0 | 1 | 8 | 70 | 14 | 56 |
 | PAP | 15 | 22 | 0 | 4 | 15 | 0 | 0 | 1 | 57 | 8 | 49 |
-| GLU | 23 | 39 | 0 | 73 | 5 | 0 | 0 | 0 | 140 | 40 | 100 |
+| GLU | 23 | 40 | 0 | 73 | 5 | 0 | 0 | 0 | 141 | 41 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
 | RND | 78 | 63 | 0 | 8 | 20 | 0 | 1 | 3 | 173 | 42 | 131 |
 | TXT | 10 | 4 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
 | DOC | 48 | 47 | 0 | 147 | 2 | 0 | 0 | 1 | 245 | 31 | 214 |
-| UI | 27 | 19 | 3 | 50 | 0 | 0 | 8 | 7 | 114 | 31 | 83 |
+| UI | 27 | 18 | 3 | 50 | 0 | 0 | 8 | 7 | 113 | 30 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 55 | 17 | 0 | 39 | 3 | 1 | 30 | 4 | 149 | 17 | 132 |
 | **Total** | **348** | **290** | **3** | **434** | **75** | **2** | **49** | **31** | **1232** | **242** | **990** |
@@ -2538,7 +2538,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 
 ## Glue, layer contact, glitter and stickers (GLU)
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 140 requirements (23 met, 39 partly met, 73 designed, 5 planned).
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 141 requirements (23 met, 40 partly met, 73 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -3578,6 +3578,12 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: A hot-glue piece at Daycare shows several 30 to 150 mm strings that leave the piece and loop; Master one short one at most; God-like none, and none at mess 0; the same after undo, save and reopen; export shows the same.
 - Evidence: Built 20 Dec, unit-tested, NOT seen in a running browser. `glue/hotStringMap.ts`: the strings are a pure function of the piece seed, the glue mess and the piece's own ladder skill (`look.cut.skill`, which already follows the card default skill), so nothing new is stored and undo, redo, the zip round trip and export need no format change; `HOT_STRING_VERSION` is the seam. Table (Daycare, Kindergarten, Weekend, Master, God-like): strings per 35 mm piece at full mess 7, 5, 2.5, 0.7, 0 (the count carries `beyondHumanScale`, exactly 0 at God-like); length range 30-150, 22-120, 15-80, 10-32 mm; curl 0.16 to 0.035 rad per mm; crossing chance 0.5 to 0.05. They start on the piece edge heading outward and are drawn as their own small string map (A channel, existing GT 6 shader) right after the piece by `gluePass.drawPieceOverlay`, placed past the piece rect, cut only by the card scissor. The old 3 to 6 mm strands are no longer stamped into the piece field (`paintHotGlue`); glue-layer strokes (`strokes.ts`) keep their 0 to 2 short hairs. Tests: `glue/__tests__/hotStringMap.test.ts` (9: deterministic, monotone in skill, none at God-like and mess 0, 150 mm cap, edge start, map reach, round trip), `hotGlue.test.ts` updated. No existing golden hash changed. Table values are design values, NOT calibrated: no photo of real strings was seen. Not verified: the draw in a browser (look, faintness, the 0.25 mm texel making hairs about 0.35 mm wide), export tiles. Open: strings on glue-layer strokes have no skill (the layer has none); strings are drawn over later layers' paper only if they come later (they sit under pieces drawn after); a piece held up in 2.5D does not drape its strings down to the card.
 
+**GLU-141 · How a piece is stuck down changes the piece itself (wetting, foam show-through, lift)** — *Partly met* (owner: this session) · user
+
+- Wet glue wets and buckles the paper, more when the hand is unskilled (Daycare 1.5x, Weekend crafter 1x, God-like 0.5x) and most on thin absorbent paper; dry adhesives (hot glue, foam, tape) never wet it. Foam pads lift the piece by their thickness and show as pale squares through thin or translucent paper. The complete list of effects (adhesives, papers, tools) with what is built and missing is docs/ATTACH_EFFECTS.md.
+- Source: 20 Dec. "the method of sticking something down should have more effect on what's being stuck down. Glue makes paper a bit wet, especially when done by someone not skilled. using foam pads can be seen through some papers where the pads are. it also lifts the paper up from the card since it has thickness" and "you should go though all the things and think about these types of effects".
+- Check: wetSkillMult(0.5) = 1, Daycare above God-like; dry glues give 0; thin paper wetter than card; foamPadShow 0 for card and other glues, rising with translucency, capped 0.4.
+- Evidence: `glue/glueMap.ts` (`wetSkillMult`, `foamPadShow`, `glueCockleFactor`), `render/shaders/piece.ts` (`u_padShow`), `render/Renderer.ts`; 4 tests in `glue/__tests__/attachEffects.test.ts`. Missing: not yet seen in the app; foam sag and corner dimples, hot-glue show-through, tide-marks, ink feather, big-sheet bow, ageing stains, press bubbles (docs/ATTACH_EFFECTS.md, M rows).
 ## Colour adjustments (CLR)
 
 Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 31 requirements (31 designed).
@@ -7170,7 +7176,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 114 requirements (27 met, 19 partly met, 3 in progress, 50 designed, 8 standing rules, 7 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 113 requirements (27 met, 18 partly met, 3 in progress, 50 designed, 8 standing rules, 7 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -7952,12 +7958,6 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 20 Dec. "I get this error when trying to start a new card from a picture: 00001IMG_00001_BURST20170807225124_COVER.jpg: This file could not be read as a picture."
 - Check: sniffMime knows jpeg/png/gif/webp/bmp/avif and flags HEIC; unknown bytes give null.
 - Evidence: `project/photos.ts` (`sniffMime`, `decodeViaImg`), 3 tests in `project/__tests__/sniffMime.test.ts`. Missing: the owner's actual file was not available here, so the fallback was not run on it; if it still fails the message now names the reason.
-**GLU-141 · How a piece is stuck down changes the piece itself (wetting, foam show-through, lift)** — *Partly met* (owner: this session) · user
-
-- Wet glue wets and buckles the paper, more when the hand is unskilled (Daycare 1.5x, Weekend crafter 1x, God-like 0.5x) and most on thin absorbent paper; dry adhesives (hot glue, foam, tape) never wet it. Foam pads lift the piece by their thickness and show as pale squares through thin or translucent paper. The complete list of effects (adhesives, papers, tools) with what is built and missing is docs/ATTACH_EFFECTS.md.
-- Source: 20 Dec. "the method of sticking something down should have more effect on what's being stuck down. Glue makes paper a bit wet, especially when done by someone not skilled. using foam pads can be seen through some papers where the pads are. it also lifts the paper up from the card since it has thickness" and "you should go though all the things and think about these types of effects".
-- Check: wetSkillMult(0.5) = 1, Daycare above God-like; dry glues give 0; thin paper wetter than card; foamPadShow 0 for card and other glues, rising with translucency, capped 0.4.
-- Evidence: `glue/glueMap.ts` (`wetSkillMult`, `foamPadShow`, `glueCockleFactor`), `render/shaders/piece.ts` (`u_padShow`), `render/Renderer.ts`; 4 tests in `glue/__tests__/attachEffects.test.ts`. Missing: not yet seen in the app; foam sag and corner dimples, hot-glue show-through, tide-marks, ink feather, big-sheet bow, ageing stains, press bubbles (docs/ATTACH_EFFECTS.md, M rows).
 ## References, research and explainer (REF)
 
 Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 50 requirements (35 met, 2 partly met, 3 designed, 1 planned, 1 not started, 8 standing rules).
