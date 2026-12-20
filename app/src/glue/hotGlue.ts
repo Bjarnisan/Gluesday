@@ -28,7 +28,6 @@ const K_D = 0.55;
 const K_H = 0.4;
 /** Wider fillets where a new bead melts into older glue (the field codes D within +-1 mm, so this stays inside the code). */
 const K_MELT_D = 0.95;
-const K_MELT_H = 0.9;
 
 /** Elliptical blob: semi-axes a (along ang) and b, thickness T (mm) at the crest. */
 export interface HotLobe {
@@ -332,7 +331,9 @@ export function finishHot(f: GlueField, acc: HotAcc, o: { tuck: boolean; /** Mel
         const dOld = hotDecodeD(f.surf[k]);
         const hOld = f.height[k] * HOT_HEIGHT_MM;
         d = smax(dOld, d, K_MELT_D);
-        h = hOld > 0 && h > 0 ? smax(hOld, h, K_MELT_H) : Math.max(hOld, h);
+        // (thickness: a plain max, the fillet's overshoot of the smooth max would raise a bump where beads cross,
+        // read as a dark box by the dome shading)
+        h = Math.max(hOld, h);
       }
       f.surf[k] = hotEncodeD(d);
       f.height[k] = clamp01(h / HOT_HEIGHT_MM);

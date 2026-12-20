@@ -47,7 +47,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | CUT | 38 | 65 | 0 | 37 | 25 | 0 | 0 | 6 | 171 | 37 | 134 |
 | SKL | 6 | 10 | 0 | 41 | 4 | 0 | 1 | 8 | 70 | 14 | 56 |
 | PAP | 15 | 22 | 0 | 4 | 15 | 0 | 0 | 1 | 57 | 8 | 49 |
-| GLU | 24 | 39 | 0 | 73 | 5 | 0 | 0 | 0 | 141 | 41 | 100 |
+| GLU | 24 | 40 | 0 | 73 | 5 | 0 | 0 | 0 | 142 | 42 | 100 |
 | CLR | 0 | 0 | 0 | 31 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
 | RND | 78 | 63 | 0 | 8 | 20 | 0 | 1 | 3 | 173 | 42 | 131 |
 | TXT | 10 | 4 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
@@ -56,7 +56,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 27 | 18 | 3 | 50 | 0 | 0 | 8 | 7 | 113 | 30 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 55 | 17 | 0 | 39 | 3 | 1 | 30 | 4 | 149 | 17 | 132 |
-| **Total** | **349** | **289** | **3** | **434** | **75** | **2** | **49** | **31** | **1232** | **242** | **990** |
+| **Total** | **349** | **290** | **3** | **434** | **75** | **2** | **49** | **31** | **1233** | **243** | **990** |
 
 ### Gaps (Not started)
 
@@ -2538,7 +2538,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 
 ## Glue, layer contact, glitter and stickers (GLU)
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 141 requirements (24 met, 39 partly met, 73 designed, 5 planned).
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 142 requirements (24 met, 40 partly met, 73 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -3584,6 +3584,12 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Source: 20 Dec. "the method of sticking something down should have more effect on what's being stuck down. Glue makes paper a bit wet, especially when done by someone not skilled. using foam pads can be seen through some papers where the pads are. it also lifts the paper up from the card since it has thickness" and "you should go though all the things and think about these types of effects".
 - Check: wetSkillMult(0.5) = 1, Daycare above God-like; dry glues give 0; thin paper wetter than card; foamPadShow 0 for card and other glues, rising with translucency, capped 0.4.
 - Evidence: `glue/glueMap.ts` (`wetSkillMult`, `foamPadShow`, `glueCockleFactor`), `render/shaders/piece.ts` (`u_padShow`), `render/Renderer.ts`; 4 tests in `glue/__tests__/attachEffects.test.ts`. Missing: not yet seen in the app; foam sag and corner dimples, hot-glue show-through, tide-marks, ink feather, big-sheet bow, ageing stains, press bubbles (docs/ATTACH_EFFECTS.md, M rows).
+**GLU-142 · Hot glue looks like clear 3D glue: glints, lens, melting beads** — *Partly met* (owner: this session) · user
+
+- Hot glue is almost colourless, a rounded dome: bright sharp glints along the crest and a pale line at both edges, dark flanks and a darker contact line, the card colours and grain under it bent and magnified like a lens (a touch more for blue), and where beads touch or cross they melt into one mass with no seam.
+- Source: 20 Dec. "notice how it reflects the light. It should also distort the colors under it", "more glue gun examples", "the current hot glue looks very 2D", "in your squigle, the glues should merge and melt together" (three REAL photos of hot glue on cardboard, felt and a white board).
+- Check: a hot-glue squiggle on card next to the photos: clear body, strong glints, bent colours, joined beads.
+- Evidence: glue/hotGlueShader.ts (lens offset 0.8 with colour split, glints x1.9 / x1.3, steeper dome normals x2.2, flank darkening, contact line, amber cut to a faint warmth), glue/hotGlue.ts (finishHot merge: strokes blend into older glue). Seen 20 Dec on the demo bauble blobs and a 4-stroke squiggle: rounder, clear, joints melt. Missing: a faint darker patch still shows where two beads cross; no side-by-side with the photos at 200 percent; the colours are not measured against the photos.
 ## Colour adjustments (CLR)
 
 Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 31 requirements (31 designed).
