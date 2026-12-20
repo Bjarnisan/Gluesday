@@ -11,6 +11,7 @@ import type { ID, Layer, Project } from '../model/types';
 import { createProject, startLoose } from '../model/factory';
 import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 import { followGlitter } from '../glitter/follow';
+import { withPeels } from './peel';
 import { newId } from '../util/random';
 import { offsetOf, shiftHistory } from '../project/history/nav';
 import type { HistoryEntryV2, HistoryLeftOut, HistoryTarget, LoadKind } from '../project/history/format';
@@ -301,17 +302,19 @@ export const useStore = create<AppState>((set, get) => ({
     const prev = get().project;
     // (healAfterProduce: one property read on a card without groups; it keeps the layers and groups in step otherwise)
     // (followGlitter: glitter poured on glue moves with that glue; returns the same object when nothing follows)
-    const next = followGlitter(prev, healAfterProduce(prev, produce(prev, (d) => {
+    const now = performance.now();
+    const coalesce = opts?.coalesce && lastCoalesce && lastCoalesce.key === opts.coalesce && now - lastCoalesce.t < 1200;
+    // (withPeels: a glued piece that is moved or removed leaves peel marks, in this same step; Loose pieces leave none)
+    const edited = followGlitter(prev, healAfterProduce(prev, produce(prev, (d) => {
       recipe(d);
       d.updatedAt = Date.now();
     })));
-    if (next === prev) return;
+    if (edited === prev) return;
+    const next = withPeels(prev, edited, !!coalesce);
     if (opts?.noHistory) {
       set({ project: next, dirty: true });
       return;
     }
-    const now = performance.now();
-    const coalesce = opts?.coalesce && lastCoalesce && lastCoalesce.key === opts.coalesce && now - lastCoalesce.t < 1200;
     lastCoalesce = opts?.coalesce ? { key: opts.coalesce, t: now } : null;
     if (coalesce) {
       set({ project: next, dirty: true, future: [] });

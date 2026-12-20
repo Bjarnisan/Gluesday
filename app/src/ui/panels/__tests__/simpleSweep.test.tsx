@@ -101,6 +101,22 @@ describe('Properties: a photo (UI-85)', () => {
     expect(moreByScope(a)).toMatchObject({ paper: 2, cut: 4, transform: 2 });
   });
 
+  it('Photo colour (CLR-08): Brightness, Contrast, Colour at Simple; the other four behind the chip; Reset only once something changed', () => {
+    const L = setup();
+    const s = props('simple', L.img.id);
+    const a = props('all', L.img.id);
+    for (const l of ['Brightness', 'Contrast', 'Colour']) expect(has(s, l), `${l} at Simple`).toBe(true);
+    for (const l of ['Warmth', 'Shadows', 'Highlights', 'Colour cast']) {
+      expect(has(s, l), `${l} hidden at Simple`).toBe(false);
+      expect(has(a, l), `${l} at All settings`).toBe(true);
+    }
+    expect(moreByScope(a)['photo-colour']).toBe(4);
+    expect(a).not.toContain('Reset colours');
+    const img = useStore.getState().project.layers.find((l) => l.id === L.img.id)!;
+    (img as typeof L.img).photoAdjust = { v: 1, brightness: 20 };
+    expect(props('simple', L.img.id)).toContain('Reset colours');
+  });
+
   it('opening the chip of a section shows its extra rows (the peek) and nothing else', () => {
     const L = setup();
     useStore.getState().select([L.img.id]);

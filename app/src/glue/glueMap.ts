@@ -180,6 +180,29 @@ export function pressBubbleShow(look: PieceLook): number {
 }
 
 /**
+ * Hot glue on thin metallic foil: the sheet buckles and dents over each bead and shows its outline as a raised bump with a
+ * bright edge (0 = nothing: other glues, non-metallic paper). Thin foil warps most; stiff foil card barely; clumsy hands lay
+ * fatter blobs. Capped at 1.
+ */
+export function hotGlueFoilWarp(look: PieceLook, paper: PaperType): number {
+  if (look.glue.type !== 'hot-glue') return 0;
+  const metal = paper.metallic ?? 0;
+  if (!(metal > 0)) return 0;
+  const clumsy = 0.7 + 0.3 * beyondHumanScale(look.cut.skill);
+  return Math.min(1, metal * (1 - 0.6 * paper.stiffness) * clumsy * (0.7 + 0.3 * look.glue.amount) * 1.1);
+}
+
+/**
+ * Glitter glue: a heavy dried layer shrinks and curls thin paper toward the glitter side (0 = nothing: other glues, none at
+ * God-like where beyondHumanScale is 0). Grows with the amount laid, falls with stiffness. Capped at 0.6.
+ */
+export function glitterGlueCurl(look: PieceLook, paper: PaperType): number {
+  if (look.glue.type !== 'glitter-glue') return 0;
+  const stiff = Math.min(1, Math.max(0, paper.stiffness));
+  return Math.min(0.6, look.glue.amount * look.glue.amount * (1 - stiff) * (1 - stiff) * beyondHumanScale(look.cut.skill) * 0.9);
+}
+
+/**
  * Adhesive yellowing with age: how strongly the glue footprint under the paper turns yellow-brown (0 = nothing).
  * Rubber cement yellows most, foam pads and tape adhesive medium, glue stick / PVA / hot glue not at all. Scales with the
  * paper's aging slider; exactly 0 when aging is 0. Capped at 0.5.

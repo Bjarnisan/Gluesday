@@ -18,9 +18,9 @@ skill (clumsy = more, God-like = the physical minimum) and with the paper (thin 
 | Foam pads | lift the piece by the pad thickness (2 mm) with a hard shadow gap and visible pad edges | pad size and placement by skill | B (lift + pads poking out) |
 | Foam pads | white pads show through thin or translucent paper as pale squares | paper only | B 20 Dec (`foamPadShow`, shader `u_padShow`, seen: no) |
 | Foam pads | the middle of a big piece sags between pads; thin paper dimples at pad corners | paper stiffness | B 20 Dec (soft dimple at each pad rim, up to 0.12 mm on thin paper; seen: too subtle to judge at fit zoom) |
-| Hot glue | blobs lift the piece 0.8 mm; strings and hairs at the edge; the glue shows as a lump or a dark spot through thin paper; hot glue can melt and warp thin plastic/foil | by skill | P (lift, blobs, strings, dark show-through under thin paper built 20 Dec, seen: too subtle to judge; warp M) |
+| Hot glue | blobs lift the piece 0.8 mm; strings and hairs at the edge; the glue shows as a lump or a dark spot through thin paper; hot glue can melt and warp thin plastic/foil | by skill | P (lift, blobs, strings, dark show-through under thin paper built 20 Dec, seen: too subtle to judge; foil warp B 20 Dec: `hotGlueFoilWarp`, shader `u_foilWarp`, raised bump over the bead footprint with a bright rim, foil only, thin more than stiff; seen: no; thin plastic M) |
 | Tape (corners, loops) | flat; the piece lies on the card; tape shows through thin paper only on the sticky side | by skill (cut, laid) | B (GLU-135) |
-| Glue under glitter | wet glue under glitter makes thin paper curl toward the glued side | by skill | M |
+| Glue under glitter | wet glue under glitter makes thin paper curl toward the glued side | by skill | P 20 Dec: glitter-glue curl built as a shading tilt/lift toward the glue (`glitterGlueCurl`, shader `u_gCurl`; grows with amount, falls with stiffness, 0 at God-like; no CPU geometry curl hook exists, so the piece outline does not actually bend; seen: no) |
 | Loose (dry fit) | no effect; pieces can lift, slide, curl at the edges | none | P |
 
 ## Papers (what each paper does when it is stuck)

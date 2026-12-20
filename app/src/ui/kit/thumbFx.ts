@@ -96,6 +96,12 @@ export const THUMB_FX = {
   strength: { kind: 'shadow', mode: 'dark' }, // Strength
   softness: { kind: 'shadow', mode: 'soft' }, // Softness
   reflections: { kind: 'gloss' }, // Reflections
+  // photo colour (Photo colour section of a picture)
+  photoBrightness: { kind: 'bright' }, // Brightness
+  photoContrast: { kind: 'shadow', mode: 'dark' }, // Contrast
+  photoColour: { kind: 'tint', b: '#e0345a' }, // Colour (muted to vivid)
+  photoWarmth: { kind: 'tint', a: '#7fb0f5', b: '#f5a94a', n: 0.5 }, // Warmth (cooler to warmer)
+  photoCast: { kind: 'tint', a: '#5cc46a', b: '#d65cc4', n: 0.5 }, // Colour cast (greener to pinker)
   // the capture looks (Camera section). They reuse a kind and mode; a look with no drawing of its own wears the nearest one.
   lens: { kind: 'blur', mode: 'feather' }, // Lens character: softer corners and fringes
   lowLight: { kind: 'tint', b: '#3c4668' }, // Low light: the chip dims towards a slate dusk

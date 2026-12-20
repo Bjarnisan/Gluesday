@@ -184,9 +184,31 @@ export interface CropRect {
   h: number;
 }
 
+/**
+ * Photo colour adjustments (CLR-08): the file sent to the printer is edited, the source picture is never changed.
+ * Every value is -100..100, 0 = unchanged; a missing field is 0. `v` is the version seam for later migrations.
+ */
+export interface PhotoAdjust {
+  v?: 1;
+  /** Darker <-> Lighter */
+  brightness?: number;
+  /** Softer <-> Punchier */
+  contrast?: number;
+  /** Muted <-> Vivid */
+  colour?: number;
+  /** Cooler <-> Warmer */
+  warmth?: number;
+  shadows?: number;
+  highlights?: number;
+  /** Colour cast: Greener <-> Pinker */
+  cast?: number;
+}
+
 /** A photo / generated picture printed on paper and cut out along a mask. */
 export interface ImageLayer extends LayerBase {
   kind: 'image';
+  /** Photo colour adjustments (CLR-10). Absent = unchanged. */
+  photoAdjust?: PhotoAdjust;
   /** Original image (kept in the project so the cut can be redone later). */
   sourceAssetId: ID;
   /** Greyscale mask asset (white = keep), same pixel size as the source. null = whole crop rectangle. */
@@ -802,6 +824,32 @@ export interface PieceDefaults {
   glueType?: GlueTypeId;
 }
 
+/** What a lifted piece left on the card: torn paper fibres, dried glue, or a pale scar where tape / foam sat. */
+export type PeelKind = 'fibre-tear' | 'residue' | 'scar';
+
+/**
+ * One peel mark (DOC-079..139): a glued piece was moved or removed and left this on the card. Positions are card mm
+ * (canvas px * 25.4 / dpi), the box is `w` x `h` mm in the lifted piece's own axes, centred on (x, y), turned by `rotation`
+ * (radians, clockwise like Transform). Pure data: deterministic from `seed`, nothing is baked.
+ */
+export interface PeelMark {
+  x: number;
+  y: number;
+  rotation: number;
+  w: number;
+  h: number;
+  kind: PeelKind;
+  /** 0..1 how visible. */
+  strength: number;
+  seed: number;
+  /** The glue that held the piece. */
+  glue: GlueTypeId;
+  /** The layer it came from (the layer may be gone). */
+  layerId: ID;
+  /** The skill (ladder 0..1) of the hand that lifted it. */
+  skill: number;
+}
+
 export interface Project {
   /** File format id: 'gluesday' is written; 'xmascard' = files/autosaves from before the rename (still read). */
   format: 'gluesday' | 'xmascard';
@@ -824,6 +872,8 @@ export interface Project {
    * (project/zip.ts normalizeProject removes it, state/pieceDefaults.ts removes the last field's key).
    */
   pieceDefaults?: PieceDefaults;
+  /** Peel marks left by lifted glued pieces (model/peelMarks.ts). Absent = none; never an empty list. Not rendered yet. */
+  peels?: PeelMark[];
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

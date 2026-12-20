@@ -22,6 +22,8 @@ import { openCuttingMat } from '../ai/actions';
 import { getAssetMeta } from '../../assets/assetStore';
 import { NumField, Row, Section } from './controls';
 import { Setting } from '../level/Setting';
+import { isNeutralAdjust, normalizeAdjust, type AdjustField } from '../../color/adjust';
+import type { ThumbFxKey } from '../kit/thumbFx';
 import { editLayers, effectiveLook, fontOverride } from './layerOps';
 import { PAINTABLE_GLUES, TAPE_KINDS, tapeKindDef, useToolPrefs } from './toolPrefs';
 import { SHAPE_NAMES, SHAPE_TOOL_KINDS, ShapeGlyph } from './shapeIcons';
@@ -490,7 +492,8 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
   const hMm = pxToMm(layer.crop.h * layer.sourceScale * layer.transform.scale, dpi);
   const effDpi = Math.min(layer.crop.w / Math.max(0.1, wMm), layer.crop.h / Math.max(0.1, hMm)) * 25.4;
   return (
-    // one row: the first look setting stays on screen at 1024 x 700; the details are in the tooltip
+    <>
+    {/* one row: the first look setting stays on screen at 1024 x 700; the details are in the tooltip */}
     <Section title="Photo cut-out" id="image" level="simple" className="pp-image">
       <Setting level="simple">
       <div className="pp-frow pp-image-row">
@@ -505,6 +508,63 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
         </span>
       </div>
       </Setting>
+    </Section>
+      <PhotoColourSection layer={layer} />
+    </>
+  );
+}
+
+const signed = (v: number) => (v > 0 ? `+${Math.round(v)}` : v < 0 ? `−${Math.round(-v)}` : '0');
+
+/** Photo colour (CLR-08, CLR-10): per-picture print adjustments, 0 = unchanged; the source picture is never changed. */
+function PhotoColourSection(props: { layer: ImageLayer }) {
+  const { layer } = props;
+  const a = layer.photoAdjust ?? {};
+  const set = (f: AdjustField, label: string) => (v: number) =>
+    edit(
+      layer,
+      (l) => {
+        const n = normalizeAdjust({ ...(l.photoAdjust ?? {}), [f]: v });
+        if (n) l.photoAdjust = n;
+        else delete l.photoAdjust;
+      },
+      `Photo colour: ${label}`,
+      `photoAdjust-${f}`,
+    );
+  const row = (f: AdjustField, label: string, fx: ThumbFxKey, ends: [string, string], level: 'simple' | 'more') => (
+    <Setting level={level} changed={!!a[f]}>
+      <Slider
+        label={label}
+        fx={fx}
+        value={a[f] ?? 0}
+        min={-100}
+        max={100}
+        step={1}
+        mark={0}
+        ends={ends}
+        format={signed}
+        valueText={(v) => `${signed(v)}, ${v === 0 ? 'unchanged' : v > 0 ? ends[1] : ends[0]}`}
+        hint={`${ends[0]} to ${ends[1]}. 0 leaves the picture as it is; the original photo is never changed.`}
+        onChange={set(f, label)}
+      />
+    </Setting>
+  );
+  return (
+    <Section title="Photo colour" id="photo-colour" level="simple" className="pp-photo-colour">
+      {row('brightness', 'Brightness', 'photoBrightness', ['Darker', 'Lighter'], 'simple')}
+      {row('contrast', 'Contrast', 'photoContrast', ['Softer', 'Punchier'], 'simple')}
+      {row('colour', 'Colour', 'photoColour', ['Muted', 'Vivid'], 'simple')}
+      {row('warmth', 'Warmth', 'photoWarmth', ['Cooler', 'Warmer'], 'more')}
+      {row('shadows', 'Shadows', 'photoBrightness', ['Darker', 'Lighter'], 'more')}
+      {row('highlights', 'Highlights', 'photoBrightness', ['Darker', 'Lighter'], 'more')}
+      {row('cast', 'Colour cast', 'photoCast', ['Greener', 'Pinker'], 'more')}
+      {!isNeutralAdjust(layer.photoAdjust) && (
+        <Setting level="simple">
+          <Button size="sm" variant="plain" title="Put every photo colour slider back to 0" onClick={() => edit(layer, (l) => void delete l.photoAdjust, 'Photo colour: reset')}>
+            Reset colours
+          </Button>
+        </Setting>
+      )}
     </Section>
   );
 }

@@ -1,6 +1,7 @@
 /** Image layer -> one paper piece cut along the (AI) mask. */
 import type { PieceSource, Raster, SourceContext } from './types';
-import type { ImageLayer } from '../model/types';
+import type { ImageLayer, PhotoAdjust } from '../model/types';
+import { adjustKey, applyAdjust } from '../color/adjust';
 import { getAssetBitmap, getMaskData } from '../assets/assetStore';
 import { DeferredMask, resampleMask } from './maskResample';
 import { hashSeed } from '../util/random';
@@ -14,8 +15,40 @@ export function imageBuildScaleCap(layer: ImageLayer): number {
   return MAX_IMAGE_BUILD_DIM / Math.max(1, natural);
 }
 
+/**
+ * The picture as sent to the printer (CLR-10, CLR-14): the source with the layer's photo colour adjustments applied on the CPU,
+ * once per (asset, values). Neutral / absent = the original bitmap itself (bit-identical). Where pixels cannot be read (headless
+ * tests) the original is used. The source asset is never changed.
+ */
+const adjustedCache = new Map<string, ImageBitmap>();
+const ADJUSTED_CACHE_MAX = 4;
+
+export async function adjustedSourceBitmap(assetId: string, bmp: ImageBitmap, adjust: PhotoAdjust | undefined): Promise<ImageBitmap> {
+  const key = adjustKey(adjust);
+  if (!key || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return bmp;
+  const ck = `${assetId}|${bmp.width}x${bmp.height}|${key}`;
+  const hit = adjustedCache.get(ck);
+  if (hit) {
+    adjustedCache.delete(ck);
+    adjustedCache.set(ck, hit); // most recent last
+    return hit;
+  }
+  const cv = new OffscreenCanvas(bmp.width, bmp.height);
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return bmp;
+  ctx.drawImage(bmp, 0, 0);
+  const img = ctx.getImageData(0, 0, bmp.width, bmp.height);
+  applyAdjust(img.data, adjust);
+  ctx.putImageData(img, 0, 0);
+  const out = await createImageBitmap(cv);
+  adjustedCache.set(ck, out);
+  // evicted bitmaps are left to the GC: a build in flight may still be drawing from one
+  while (adjustedCache.size > ADJUSTED_CACHE_MAX) adjustedCache.delete(adjustedCache.keys().next().value as string);
+  return out;
+}
+
 export async function imageSources(layer: ImageLayer, ctx: SourceContext): Promise<PieceSource[]> {
-  const bmp = await getAssetBitmap(layer.sourceAssetId);
+  const bmp = await adjustedSourceBitmap(layer.sourceAssetId, await getAssetBitmap(layer.sourceAssetId), layer.photoAdjust);
   const { crop } = layer;
   const k = layer.sourceScale * ctx.buildScale; // build px per source px
   const w = Math.max(2, Math.round(crop.w * k));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adhesiveAgeTint, foamPadShow, glueCockleFactor, hotGlueShow, inkFeatherShow, pressBubbleShow, wetSkillMult } from '../glueMap';
+import { adhesiveAgeTint, foamPadShow, glitterGlueCurl, glueCockleFactor, hotGlueFoilWarp, hotGlueShow, inkFeatherShow, pressBubbleShow, wetSkillMult } from '../glueMap';
 import { getPaperType } from '../../model/papers';
 import type { PieceLook } from '../../model/types';
 
@@ -54,6 +54,24 @@ describe('how the way a piece is stuck down changes the piece', () => {
     expect(adhesiveAgeTint(aged('rubber-cement', 0.5))).toBeLessThan(adhesiveAgeTint(aged('rubber-cement', 1)));
     for (const t of ['glue-stick', 'pva', 'hot-glue']) expect(adhesiveAgeTint(aged(t, 1))).toBe(0);
     expect(adhesiveAgeTint(aged('rubber-cement', 5))).toBeLessThanOrEqual(0.5);
+  });
+  it('hot glue warps metallic foil only, thin foil more than stiff, capped', () => {
+    const foil = getPaperType('foil');
+    expect(hotGlueFoilWarp(look('hot-glue', 0.5), foil)).toBeGreaterThan(0);
+    expect(hotGlueFoilWarp(look('hot-glue', 0.5), foil)).toBeLessThanOrEqual(1);
+    expect(hotGlueFoilWarp(look('hot-glue', 0.5), getPaperType('printer'))).toBe(0);
+    expect(hotGlueFoilWarp(look('pva', 0.5), foil)).toBe(0);
+    expect(hotGlueFoilWarp(look('hot-glue', 0.5), foil)).toBeGreaterThan(hotGlueFoilWarp(look('hot-glue', 0.5), { ...foil, stiffness: 1 }));
+  });
+  it('glitter glue curls thin paper: more with more glue, less with stiff paper, none at God-like or other glues', () => {
+    const n = getPaperType('printer');
+    const at = (amount: number, skill = 0.5, p = n): number =>
+      glitterGlueCurl({ glue: { type: 'glitter-glue', amount, mess: 0.2, lift: 0 }, cut: { skill } } as unknown as PieceLook, p);
+    expect(at(1)).toBeGreaterThan(at(0.4));
+    expect(at(1)).toBeLessThanOrEqual(0.6);
+    expect(at(1)).toBeGreaterThan(at(1, 0.5, getPaperType('cardstock')));
+    expect(at(1, 1)).toBe(0);
+    expect(glitterGlueCurl(look('pva', 0), n)).toBe(0);
   });
   it('hot glue lumps show through thin paper only, weaker than foam pads', () => {
     expect(hotGlueShow(look('hot-glue', 0.5), getPaperType('cardstock'))).toBe(0);

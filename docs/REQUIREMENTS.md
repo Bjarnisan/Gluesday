@@ -1,4 +1,4 @@
-﻿# Gluesday requirements
+# Gluesday requirements
 
 This file lists everything Gluesday is meant to do, and how far along each item is. It is the place to check that no request has been lost.
 
@@ -3605,7 +3605,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 - The user can adjust colour and brightness.
 - Source: U030, 18 Dec.
 - Check: Colour and brightness controls exist and change the printed image of a piece.
-- Evidence: print-adjust brief Part 1 and print-adjust design (design notes, not in repo); build order §5 later wave L4; no photo colour controls in `app/src` (`LookSections.tsx` PaperSection :194-248 has none). Missing: No code.
+- Evidence: print-adjust brief Part 1 and print-adjust design (design notes, not in repo); build order §5 later wave L4. First slice built 20 Dec (seen: no): `color/adjust.ts` (maths, tests in `color/__tests__/adjust.test.ts`), `ImageLayer.photoAdjust`, CPU apply in `build/imageSources.ts`, 'Photo colour' section in `KindProps.tsx`. Not looked at in a browser. Missing: paper/medium limits (CLR-02..04, 06, 07), live finished-look preview (CLR-17+), compare, quick picks, Card photo colour.
 - Note: User requirement U030.
 
 **CLR-02 · Adjustments respect medium and technique** — *Designed* (owner: build order: L4, print-adjust design) · user
@@ -3636,7 +3636,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 - Lightening rolls highlights into file white with a soft shoulder (white stays white, nothing clips), Contrast grows evenly along the track, Shadows/Highlights leave black and white fixed, positive Colour boosts dull colours most (vibrance) and −100 Colour gives black and white, and Warmth/Colour cast act like a printer's filter that never brightens white.
 - Source: Deduced from U030 (18 Dec); print-adjust design §1: Decided adjustment model (Oklab and linear light), backed by research on how prints keep edits.
 - Check: PA-G6: controls monotonic, ends fixed; PA-G5 identity at all-zero.
-- Evidence: print-adjust design §1; gates PA-G5, PA-G6 (design notes, not in repo). Missing: No code.
+- Evidence: print-adjust design §1; gates PA-G5, PA-G6 (design notes, not in repo). Partly built 20 Dec (seen: no): `color/adjust.ts` has identity at zero, fixed black/white, monotonic curves, white-safe warmth filter, vibrance (unit tests). Maths is linear light + sRGB-encoded tone curves, NOT Oklab; no paper limits.
 
 **CLR-06 · Black-point compensation and gamut clip** — *Designed* (owner: build order: L4, print-adjust design) · deduced
 
@@ -3659,7 +3659,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 - The adjustment controls are seven sliders from −100 to +100 (0 = unchanged) with plain photo-lab words at both ends: Brightness (Darker ↔ Lighter), Contrast (Softer ↔ Punchier), Colour (Muted ↔ Vivid), Warmth (Cooler ↔ Warmer), and under 'More': Shadows, Highlights, Colour cast (Greener ↔ Pinker); no levels or curves.
 - Source: Deduced from U030 (18 Dec); print-adjust design §2: Plain, physically made UI language; levels/curves add a big UI for little gain.
 - Check: Panel screenshot; control names and ends.
-- Evidence: print-adjust design §2 (design notes, not in repo). Missing: No code.
+- Evidence: print-adjust design §2 (design notes, not in repo). Built 20 Dec (seen: no): seven sliders with those names and end words in `KindProps.tsx` PhotoColourSection; Brightness/Contrast/Colour at Simple, the other four behind the chip (`simpleSweep.test.tsx`); 'Reset colours' button. Typed values/keyboard steps (CLR-22) not built.
 - Note: 'Colour cast' not 'Tint' because Tint already names the paper tint.
 
 **CLR-09 · Adjustments are not skill-dependent** — *Designed* (owner: build order: L4, print-adjust design) · deduced
@@ -3675,7 +3675,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 - Adjustment values are stored per picture layer and for the card's own photo (absent = neutral), not in looks or styles, so a style switch never wipes them; copies keep them; the built picture is never changed (non-destructive).
 - Source: Deduced from U030 (18 Dec); print-adjust design §9, D8: Non-destructive per-layer edits.
 - Check: Switch style: values kept; copy: values kept.
-- Evidence: print-adjust design §9, D8 (design notes, not in repo). Missing: No code.
+- Evidence: print-adjust design §9, D8 (design notes, not in repo). Partly built 20 Dec (seen: no): optional `ImageLayer.photoAdjust` (`v: 1`), source bitmap never changed, part of `buildKey` so edits rebuild. Missing: normalise on project load (`project/*` untouched; `normalizeAdjust` is ready), card's own photo, style-switch/copy checks.
 - Note: normalisePrintAdjust in normalizeProject; version field v: 1.
 
 **CLR-11 · Multi-picture adjustment behaviour** — *Designed* (owner: build order: L4, print-adjust design) · deduced
@@ -3704,7 +3704,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 - The wet glue, shadow colour and translucent papers all see the same adjusted picture as the visible print.
 - Source: Deduced from print-adjust design §10: One adjusted albedo at all binding sites keeps effects consistent.
 - Check: Adjusted picture under wet glue matches the adjusted print.
-- Evidence: print-adjust design §10 (design notes, not in repo). Missing: No code.
+- Evidence: print-adjust design §10 (design notes, not in repo). Partly (seen: no): adjustment is applied to the picture bitmap before piece build, so every consumer of the built albedo sees it. Not checked against wet glue.
 
 **CLR-15 · Laser marks unaffected by adjustments** — *Designed* (owner: build order: L4, print-adjust design) · deduced
 
@@ -5977,7 +5977,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - In persistent mode, changes leave marks: taking off or moving a piece leaves residue, like paint residue.
 - Source: U016, 18 Dec.
 - Check: In persistent mode, moving a glued piece leaves glue residue and torn fibres where it was; in standard mode it leaves nothing.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Started (not seen): model/peelMarks.ts peelMarksFor + state/peel.ts withPeels (called from store.updateProject): moving or deleting a glued piece adds Project.peels in the same undo step; Loose adds none. Tests: model/__tests__/peelMarks.test.ts, state/__tests__/peel.test.ts. Missing: no Dry fit / Stuck down mode (a piece counts as stuck when its own glue is not none), nothing is drawn, no look in the running app.
 
 **DOC-083 · Marks can be switched on and off** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
@@ -6329,14 +6329,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Peel marks are deterministic: each event stores its seed, noise is seeded by event seed and target millimetres, baking is byte-identical across runs and between worker and main thread, and undo, redo and reload give a hash-identical canvas.
 - Source: Deduced from mark design §2.8; mark design §6.1 U13; mark design §6.2 E1: Serves U017 (marks come back identical) and the determinism rule.
 - Check: U13; E1.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Started (not seen): marks are plain data seeded by hashSeed(layer seed, layer id, glue, event, i); same inputs give equal marks (peelMarks.test.ts). Missing: no baking, so no pixel-identity test.
 
 **DOC-132 · Peel event caps** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - A card keeps at most 1000 peel events or 400 KB and at most 200 uncounted dry-fit moves; visible marks are never dropped by compaction, and when the cap is reached the status says so once.
 - Source: Deduced from mark design §3.6; mark design §3.4 step 7: Serves U017 ('mind data growth').
 - Check: U12 compaction tests.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Started (not seen): capPeels keeps the strongest 1000 marks (PEEL_MAX), applied on write and on load (normalizePeels). Missing: the 400 KB cap, the dry-fit move cap and the one-time status.
 
 **DOC-133 · Sharing drops private peel data** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -6379,7 +6379,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - On a Dry fit card the peel code adds nothing: a contact preset render is pixel-identical with and without the peel feature.
 - Source: Deduced from mark design §6.2 E12: Keeps U017's off state truly off.
 - Check: E12 contact parity.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Started (not seen): a Loose piece (glue none) leaves no peel mark and the project has no peels key (peel.test.ts). Missing: the pixel-identical render check, nothing renders peels yet.
 
 **DOC-139 · Peel marks baked in a worker** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -7355,7 +7355,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Changing tabs plays a quick animation.
 - Source: U019, 18 Dec.
 - Check: Switching tabs plays a short paper-like transition (well under half a second) that does not slow down work.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built; tabs have only hover/active transitions today.
+- Evidence: build plan (design notes, not in repo) L1-L3; pp/src/ui/panels/panels.css (`rp-slide-in`, 180 ms, transform+opacity, off under prefers-reduced-motion), pp/src/ui/kit/paperMotion.test.ts. Partly built (seen: no): the new pane slides in; no exit animation, no skill-dependent feel, not yet viewed in a recording.
 
 **UI-24 · Tabs as index dividers** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
@@ -7412,7 +7412,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Every overlay has a paper-physical enter and exit animation: menus are torn off a notepad and slapped down, submenus slide from under the sheet, dialogs drop onto the desk and get taped, tooltips are sticky notes, toasts are slips stuck on and peeled off, sections fold away.
 - Source: Deduced from U019 (18 Dec); UI design §4.2 motion table: One motion language for the physical UI; there were no exit animations before.
 - Check: Motion table in code; snapshots of overlays in and out.
-- Evidence: build plan (design notes, not in repo) L1-L3. Missing: Not built; tabs have only hover/active transitions today.
+- Evidence: build plan (design notes, not in repo) L1-L3; dialogs/backdrop/tooltip/popover animate in <= 240 ms in kit.css (`pk-drop`, `pk-fade`, `pk-pop`, `pk-tip`), AI sticky notes in i.css (`cm-note-in`, 160 ms), all off under prefers-reduced-motion; paperMotion.test.ts (seen: no). Missing: exit animations, menus/toasts/sections, crash notes in ui/diag.
 
 **UI-32 · Animation durations same at every craft** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 

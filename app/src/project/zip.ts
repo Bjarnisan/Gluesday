@@ -20,6 +20,7 @@ import { migrateFinish } from '../model/capture';
 import { legacyStyleFinish } from '../model/captureStyles';
 import { DEFAULT_STYLE_ID } from '../model/styleIds';
 import { normalizePieceDefaults } from '../model/pieceDefaults';
+import { normalizePeels } from '../model/peelMarks';
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
 import { newId } from '../util/random';
 import { ASPECT_MAX, ASPECT_MIN } from '../engine/layerGeometry';
@@ -375,6 +376,10 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
   // piece defaults (skill, attachment): never trusted; an empty or garbage set leaves the key off the project
   const pd = normalizePieceDefaults(json.pieceDefaults);
   if (pd) p.pieceDefaults = pd;
+
+  // peel marks (model/peelMarks.ts): never trusted; none valid leaves the key off
+  const peels = normalizePeels(json.peels);
+  if (peels) p.peels = peels;
 
   if (Array.isArray(json.referenceAssetIds)) {
     p.referenceAssetIds = (json.referenceAssetIds as unknown[]).filter((x): x is string => typeof x === 'string' && x in p.assets);
