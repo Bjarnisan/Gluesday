@@ -42,7 +42,6 @@ Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter g
 | Hot-glue strokes in a glue layer: long strings (needs skill on the glue layer) | owner decision wanted: store skill on the layer? |
 | Pour speed gate has a thin margin | optional speed-up |
 | Re-run tests/ui/glitter.mjs, tests/glitter picture checks, tests/edgeao, identity baselines | not re-run since the glitter edits |
-| Re-check glitter speed gates after the repeat-blow change | 2 gates failed once while agents loaded the machine; confirm idle |
 
 | Start a project from a picture: card takes the picture's aspect ratio, with crop | owner asked again 20 Dec; already built as UI-110 (New card dialog, button 'Start from my own photo...'). Seen: the button is in the dialog. Not re-driven end to end today. Ask owner what is missing |
 | Audit punch lists (TXT/AI/DOC): peel marks and Dry fit/Stuck down (L), delete animations (L), desk scraps (L), undo history saved in the file (M), History panel (M-L), autosave recovery skips normalizeProject (S) | audit 20 Dec |
@@ -67,5 +66,9 @@ Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter g
 | Tape lies flat, no cast shadow, torn end visible (demo card, 85% zoom, 20 Dec) | GLU-135 (flat part only) |
 
 Seen 20 Dec in the running app (demo card): tape at Daycare (jagged, wrinkled, torn tips), Weekend crafter (slightly ragged), God-like (clean rectangle), so GLU-135 skill effect is visible; Dry fit status bar reads 'Stuck down: every piece is held' (UI-111).
+
+Glitter speed gates held 2 runs on an idle machine after the repeat-blow change (worst blow 5.8 s vs 6.5, slice 10.8 vs 12 ms).
+
+Seen 20 Dec: the red line on the glue smear is only the selection outline (gone when nothing is selected). Hot glue (GLU-140, Mess 100%) shows clear glossy blobs at the bauble's edge; at the default 5% Mess nothing shows at 48-82% zoom (long strings still need skill stored on glue layers, owner decision).
 
 Still to look at: ambient occlusion on the light-facing side, hot glue strings, glitter follow, desk camera look, edge shadow tint, thin paper.
