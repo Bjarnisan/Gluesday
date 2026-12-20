@@ -105,7 +105,8 @@ uniform sampler2D u_glue;
 uniform float u_hasGlue;
 uniform float u_padShow;      // foam pad under thin paper: how much the white pad lightens the spot above it (glueMap foamPadShow; 0 = off, exact)
 uniform float u_hotShow;      // hot glue under thin paper: how much the clear lump darkens the spot above it (glueMap hotGlueShow; 0 = off, exact)
-uniform float u_wet;      // glue cockle factor (wetness x paper cockle), glue/glueMap.ts glueCockleFactor
+uniform float u_feather;      // wet glue on newsprint: how far the printed ink bleeds and the paper darkens where wet (glueMap inkFeatherShow; 0 = off, exact)
+uniform float u_wet;     // glue cockle factor (wetness x paper cockle), glue/glueMap.ts glueCockleFactor
 uniform vec4 u_clip;          // card w, h (canvas px), on, card edge tool. Pieces: overhangs trimmed flush with the card.
                               // Card: its own cut edge (on = table shown).
 uniform float u_transmit;     // 1: the sheet transmits what is below (T >= 0.18; reads u_below / u_hread)
@@ -427,6 +428,14 @@ void main() {
     // a hot-glue lump shows through thin paper as a slightly darker spot (R = its footprint under the paper)
     if (u_hotShow > 0.0) {
       col *= 1.0 - g0 * u_hotShow * 0.35;
+    }
+    // wet glue on newsprint: the printed ink bleeds a little where it got wet (one wider sample of the print, mixed in by
+    // the damp-patch coverage) and the paper darkens slightly. u_feather = 0 skips all of it exactly.
+    if (u_feather > 0.0) {
+      vec3 wide = toLin(albedoAt(v_tex, pixTex, blur + 1.5).rgb);
+      float ratio = clamp((luma(wide) + 0.03) / (luma(img) + 0.03), 0.75, 1.3);
+      float fk = clamp(w0 * 1.5, 0.0, 1.0) * u_feather;
+      col *= mix(1.0, ratio, fk) * (1.0 - fk * 0.12);
     }
     // soaked glue makes a thin sheet a little clearer: soft damp patches, at most +8 % transmission
     // (the strokes themselves read as ruled bands through vellum / tissue: critic paper-C)

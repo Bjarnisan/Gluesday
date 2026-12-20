@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { foamPadShow, glueCockleFactor, hotGlueShow, wetSkillMult } from '../glueMap';
+import { foamPadShow, glueCockleFactor, hotGlueShow, inkFeatherShow, wetSkillMult } from '../glueMap';
 import { getPaperType } from '../../model/papers';
 import type { PieceLook } from '../../model/types';
 
@@ -27,6 +27,14 @@ describe('how the way a piece is stuck down changes the piece', () => {
     expect(foamPadShow(look('foam-pads', 0.5), getPaperType('tissue'))).toBeGreaterThan(0.2);
     expect(foamPadShow(look('glue-stick', 0.5), getPaperType('tissue'))).toBe(0);
     for (const id of ['cardstock', 'tissue', 'vellum', 'magazine'] as const) expect(foamPadShow(look('foam-pads', 0.5), getPaperType(id))).toBeLessThanOrEqual(0.4);
+  });
+  it('ink feathers only with wet glue on thin absorbent paper, small and capped', () => {
+    const n = getPaperType('newspaper');
+    expect(inkFeatherShow(look('pva', 0.5), n)).toBeGreaterThan(0);
+    expect(inkFeatherShow(look('pva', 0), n)).toBeLessThanOrEqual(0.35);
+    expect(inkFeatherShow(look('pva', 0), n)).toBeGreaterThan(inkFeatherShow(look('pva', 1), n));
+    for (const t of ['hot-glue', 'foam-pads', 'tape-corners', 'glue-stick']) expect(inkFeatherShow(look(t, 0.5), n)).toBe(0);
+    for (const id of ['cardstock', 'tissue', 'vellum', 'printer'] as const) expect(inkFeatherShow(look('pva', 0.5), getPaperType(id))).toBe(0);
   });
   it('hot glue lumps show through thin paper only, weaker than foam pads', () => {
     expect(hotGlueShow(look('hot-glue', 0.5), getPaperType('cardstock'))).toBe(0);

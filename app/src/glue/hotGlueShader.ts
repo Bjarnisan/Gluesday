@@ -96,7 +96,7 @@ void main() {
   float veil = 0.035 + 0.10 * (1.0 - exp(-H / 1.1));
   vec3 scat = toLin(vec3(0.93, 0.91, 0.85)) * (0.65 * diffuseL(vec3(0.0, 0.0, 1.0)) + 0.35 * diffuseL(N));
   // the room's colour tints the gel's inner scatter (a warm room warms it, a cool window cools it)
-  if (u_envOn > 0.5) scat = mix(scat, scat * normalize(u_envM * envSample(N, 0.9) + 0.02) * 1.7, 0.5);
+  if (u_envOn > 0.5) scat = mix(scat, scat * normalize(u_envM * envSample(N, 0.9) + 0.02) * 1.7, 0.85);
   body = mix(body, scat, veil);
   // light focused through the dome lands on the side away from the lamp
   float away = ss(0.1, 0.7, dot(gdir, ldir)) * ss(0.08, 0.45, gl);

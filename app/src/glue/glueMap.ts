@@ -158,6 +158,16 @@ export function hotGlueShow(look: PieceLook, paper: PaperType): number {
 }
 
 /**
+ * Wet glue on newsprint or other thin, absorbent printed paper: the ink feathers slightly and the paper darkens where wet
+ * (0 = nothing: dry adhesives, opaque or non-absorbent papers). Small by design, capped at 0.35.
+ */
+export function inkFeatherShow(look: PieceLook, paper: PaperType): number {
+  const wet = GLUE_WETNESS[look.glue.type] ?? 0;
+  if (wet < 0.9 || paper.inkAbsorption < 0.6 || paper.stiffness > 0.3) return 0;
+  return Math.min(0.35, (paper.inkAbsorption - 0.4) * (0.5 + 0.5 * look.glue.amount) * wetSkillMult(look.cut.skill) * 0.8);
+}
+
+/**
  * How far (mm) visible glue may extend outside the piece edge. Rasterizers can use
  * max(pad, glueOutsetMm(glue)) for the texture padding so overspray / smears are not clipped.
  */
