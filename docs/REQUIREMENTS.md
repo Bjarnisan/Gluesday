@@ -7301,12 +7301,12 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Snapshots in all six themes.
 - Evidence: `app/src/ui/theme/themes.ts:118-120` kraft, :170-172 construction, :221-223 newsprint, :271-273 holiday, :321-323 midnight, :372-374 corkboard.
 
-**UI-19 · The UI theme persists** — *Partly met* · deduced
+**UI-19 · The UI theme persists** — *Met* · deduced
 
 - The chosen UI theme persists between sessions.
 - Source: Deduced from work log 1 §3 (localStorage ui-theme): Basic usability.
 - Check: Switch theme, reload: the theme is kept.
-- Evidence: `app/src/state/store.ts:174` (initialTheme reads localStorage 'ui-theme'), :288 (setItem). Missing: audit 20 Dec: no unit test or recorded browser check of switch-then-reload (the only test mentions of 'ui-theme' are the level prefs test and a default in `styleDefaults.test.ts`); built, not pinned.
+- Evidence: `app/src/state/store.ts:174` (initialTheme reads localStorage 'ui-theme'), :288 (setItem). Pinned 20 Dec by `state/__tests__/themePersist.test.ts` (default kraft; switch stores it; a fresh module load starts on it).
 
 **UI-20 · Logo legible in every theme** — *Met* · deduced
 
