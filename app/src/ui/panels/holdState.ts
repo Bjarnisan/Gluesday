@@ -11,6 +11,7 @@ import { getGlueType } from '../../model/glues';
 import type { Layer, Project } from '../../model/types';
 import type { ToolId } from '../../state/store';
 import { effectiveLook } from './layerOps';
+import { EDIT_MODE_NAME, EDIT_MODE_TIP, storedMode } from '../../state/mode';
 
 export type HoldKind = 'loose' | 'glued' | 'taped' | 'foam' | 'smear' | 'tape-strip' | 'glitter';
 
@@ -42,7 +43,7 @@ export function pieceHold(project: Pick<Project, 'styleId' | 'pieceDefaults'>, l
 }
 
 export interface Mode {
-  id: 'dry-fit' | 'stuck' | 'mixed' | 'gluing';
+  id: 'dry-fit' | 'stuck' | 'keeps' | 'mixed' | 'gluing';
   /** Chip text. */
   text: string;
   tip: string;
@@ -55,10 +56,13 @@ const EXPLAIN =
  * The mode of the card right now. While the glue, tape or glitter tool is in hand you are gluing; otherwise it is Dry fit
  * when no cut piece has a glue ("Loose"), Stuck down when all have, and a count when it is a mix.
  */
-export function cardMode(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'layers'>, tool: ToolId, glueName: string): Mode {
+export function cardMode(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'layers' | 'editMode'>, tool: ToolId, glueName: string): Mode {
+  const chosen = storedMode(project);
   if (tool === 'glue') return { id: 'gluing', text: `Gluing: ${glueName}`, tip: `The glue brush is in your hand: you are painting ${glueName.toLowerCase()} onto the card. Pick the Select tool to go back to moving pieces. ${EXPLAIN}` };
   if (tool === 'glitter') return { id: 'gluing', text: 'Gluing: glitter', tip: `The glitter tool is in your hand: glue first, then pour. Pick the Select tool to go back. ${EXPLAIN}` };
   if (tool === 'tape') return { id: 'gluing', text: 'Taping', tip: `The tape tool is in your hand: you are laying strips of tape. Pick the Select tool to go back. ${EXPLAIN}` };
+  // a mode the card was switched to (state/mode.ts) wins over the derived one
+  if (chosen) return { id: chosen, text: EDIT_MODE_NAME[chosen], tip: `${EDIT_MODE_TIP[chosen]} ${EXPLAIN}` };
   const pieces = project.layers.filter(isStickable);
   const loose = pieces.filter((l) => pieceHold(project, l).kind === 'loose').length;
   if (pieces.length === 0 || loose === pieces.length) return { id: 'dry-fit', text: 'Dry fit: nothing stuck, pieces move freely', tip: `Dry fit: nothing is stuck, pieces move freely. ${EXPLAIN}` };

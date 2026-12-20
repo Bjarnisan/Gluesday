@@ -10,10 +10,34 @@ import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
 import { capPeels, liftedBy, peelMarksFor, pieceFootprint } from '../model/peelMarks';
 import type { PeelMark, Project } from '../model/types';
+import { reportTug, storedMode } from './mode';
+
+/**
+ * For keeps: a stuck-down piece (its glue is not 'none') cannot be moved. Its transform is put back (its other edits stay),
+ * and the tug warning is raised (state/mode.ts; the status bar shows it). Removal is not a move and still works.
+ * The same project object comes back when nothing was refused.
+ */
+function lockForKeeps(prev: Project, next: Project): Project {
+  if (storedMode(prev) !== 'keeps' || prev.layers === next.layers) return next;
+  const after = new Map(next.layers.map((l) => [l.id, l] as const));
+  let refused = false;
+  const layers = next.layers.map((n) => {
+    const l = prev.layers.find((x) => x.id === n.id);
+    if (!l || l === n || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape')) return n;
+    if (!liftedBy(l, after.get(l.id)) || resolveLook(prev, l).glue.type === 'none') return n;
+    refused = true;
+    return { ...n, transform: l.transform };
+  });
+  if (!refused) return next;
+  reportTug();
+  return { ...next, layers };
+}
 
 /** The marks the edit prev -> next leaves (no list when none). */
 export function peelsOfEdit(prev: Project, next: Project, continuing = false): PeelMark[] {
   if (continuing || prev.layers === next.layers) return [];
+  // Dry fit (DOC-084): every piece behaves as loose, so a move never leaves a mark (nothing is deleted; the data is just not made)
+  if (storedMode(prev) === 'dry-fit') return [];
   const after = new Map(next.layers.map((l) => [l.id, l] as const));
   const out: PeelMark[] = [];
   for (const l of prev.layers) {
@@ -34,6 +58,7 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false): P
 
 /** `next` with the marks of the edit added (the same object when it leaves none). */
 export function withPeels(prev: Project, next: Project, continuing = false): Project {
+  next = lockForKeeps(prev, next);
   const add = peelsOfEdit(prev, next, continuing);
   if (!add.length) return next;
   return { ...next, peels: capPeels([...(next.peels ?? []), ...add]) };

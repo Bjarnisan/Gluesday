@@ -20,6 +20,8 @@ import { pickSummary } from './groupMenu';
 import { cardMode } from '../panels/holdState';
 import { useToolPrefs } from '../panels/toolPrefs';
 import { getGlueType } from '../../model/glues';
+import { storedMode } from '../../state/mode';
+import { ModeSwitch } from './ModeSwitch';
 import './menus.css';
 
 export function StatusBar() {
@@ -38,6 +40,8 @@ export function StatusBar() {
     return `${m.id}|${m.text}|${m.tip}`;
   });
   const [modeId, modeText, ...modeTipParts] = modeKey.split('|');
+  // the part of the mode switch that is lit: the card's chosen mode, else the one the chip derives from the glue
+  const shownMode = useStore((s) => storedMode(s.project)) ?? (modeId === 'dry-fit' ? 'dry-fit' : 'stuck');
   const aiStatus = useAiStatus();
   // undefined = not known yet, null = offline (the shapes aiSummary / the tooltip expect)
   const health = aiStatus.state === 'online' ? aiStatus.health : aiStatus.state === 'offline' ? null : undefined;
@@ -77,6 +81,7 @@ export function StatusBar() {
       <span className={`pk-status-mode pk-mode-${modeId}`} role="note" aria-label={`Mode: ${modeText}`} title={modeTipParts.join('|')} data-testid="mode-chip">
         {modeText}
       </span>
+      <ModeSwitch shown={shownMode} />
       <span className="pk-status-count" title={`${layers} piece${layers === 1 ? '' : 's'} on the card${sel ? `, ${selText}` : ''}`}>
         <Icon name="layers" /> {layers}
         {sel ? <span className="pk-status-sel"> · {sel} sel.</span> : null}

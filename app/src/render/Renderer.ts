@@ -62,6 +62,8 @@ import {
   VIEW_PAN_MIN_SLACK, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, type ViewRegion,
 } from './viewRegion';
 import { ladderToResearch } from '../model/skill';
+import { bakePeelMarks, peelKey } from './peelBake';
+import { PEEL_FS, PEEL_VS } from './shaders/peel';
 
 /** The card's own edge and handling skill, a LADDER value (model/skill.ts): .475 = research .7, the pre-ladder look. */
 const CARD_EDGE_SKILL = 0.475;
@@ -277,6 +279,8 @@ export class Renderer {
   private crumpleTexture: WebGLTexture | null = null;
   /** Baked tileable wear texture: dust / lint, micro-scratches, dents (same lifecycle as paperTexture). */
   private wearTexture: WebGLTexture | null = null;
+  /** Baked peel marks of the card (render/peelBake.ts), by key of project.peels + card size; null key = none. */
+  private peelTex: { key: string; tex: WebGLTexture } | null = null;
   /** Per-piece handling-mark uniforms (BuiltPiece objects are replaced on rebuild: never stale). */
   private impCache = new WeakMap<BuiltPiece, { k: string; u: ImperfUniforms }>();
   /** Pending warmUp() (null: never started). */
@@ -510,6 +514,43 @@ export class Renderer {
   private paper2(): WebGLTexture {
     if (!this.paperTexture2) this.paperTexture2 = bakeFormationTexture(this.kit, this.noise);
     return this.paperTexture2;
+  }
+
+  /**
+   * Peel marks on the card (DOC-112..130, 139): multiplies the already drawn card by the baked factor texture
+   * (render/peelBake.ts). Own tiny program, compiled on first use; no peels = nothing drawn (bit-identical frame).
+   */
+  private drawPeelMarks(project: Project, W: number, H: number, pxPerMm: number, view: Float32Array): void {
+    const peels = project.peels;
+    if (!peels || peels.length === 0) {
+      if (this.peelTex) {
+        this.kit.gl.deleteTexture(this.peelTex.tex);
+        this.peelTex = null;
+      }
+      return;
+    }
+    const gl = this.kit.gl;
+    const wMm = W / pxPerMm, hMm = H / pxPerMm;
+    const key = peelKey(peels, wMm, hMm);
+    if (!this.peelTex || this.peelTex.key !== key) {
+      if (this.peelTex) gl.deleteTexture(this.peelTex.tex);
+      this.peelTex = null;
+      const bake = bakePeelMarks(peels, wMm, hMm);
+      if (bake) {
+        this.peelTex = { key, tex: this.kit.texture({ width: bake.width, height: bake.height, data: bake.data }) };
+      }
+    }
+    if (!this.peelTex) return;
+    try {
+      const p = this.kit.program('render-peel', PEEL_VS, PEEL_FS);
+      gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+      p.use().tex('u_peel', this.peelTex.tex).mat3('u_view', view).f('u_size', W, H);
+      this.kit.drawQuad();
+    } catch (e) {
+      console.error('peel marks failed', e);
+    } finally {
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    }
   }
 
   private crumple(): WebGLTexture {
@@ -1388,6 +1429,8 @@ export class Renderer {
     if (this.paperTexture2) gl.deleteTexture(this.paperTexture2);
     if (this.crumpleTexture) gl.deleteTexture(this.crumpleTexture);
     if (this.wearTexture) gl.deleteTexture(this.wearTexture);
+    if (this.peelTex) gl.deleteTexture(this.peelTex.tex);
+    this.peelTex = null;
     this.paperTexture = null;
     this.paperTexture2 = null;
     this.crumpleTexture = null;
@@ -1414,7 +1457,7 @@ export class Renderer {
     const k: unknown[] = [
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', layoutOf(p).frameRect.join(','),
-      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(),
+      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels,
     ];
     for (const rl of input.layers) {
       k.push(rl.layer, rl.built, rl.baseHeightMm, rl.elevationMm);
@@ -1754,6 +1797,7 @@ export class Renderer {
       });
       setImperfections(cp, cardImp, scratchGlint(cardImp, [1, 0, 0, 1], light.dir));
       kit.drawQuad();
+      this.drawPeelMarks(project, W, H, pxPerMm, view);
     }
     this.copyHeight(f, null);
 

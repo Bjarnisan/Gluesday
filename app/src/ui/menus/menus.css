@@ -552,4 +552,8 @@ html[data-theme='midnight'] .pk-unsaved {
   border: 1.5px dashed var(--ui-ink-soft); background: transparent; cursor: help;
 }
 .pk-status-mode.pk-mode-stuck, .pk-status-mode.pk-mode-mixed { border: 0; background: var(--ui-chip); color: var(--ui-chip-ink); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+.pk-status-mode.pk-mode-keeps { border: 0; background: var(--ui-chip); color: var(--ui-chip-ink); font-weight: 700; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.4); }
+.pk-mode-switch { display: inline-flex; gap: 2px; }
+.pk-mode-opt { font: inherit; font-size: 13px; padding: 1px 7px; border: 1.5px dashed var(--ui-ink-soft); background: transparent; color: var(--ui-ink); cursor: pointer; }
+.pk-mode-opt.on { border-style: solid; background: var(--ui-chip); color: var(--ui-chip-ink); }
 .pk-status-mode.pk-mode-gluing { border: 0; background: #e3a21a; color: #2b2119; font-weight: 700; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }

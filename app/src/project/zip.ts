@@ -380,6 +380,8 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
   // peel marks (model/peelMarks.ts): never trusted; none valid leaves the key off
   const peels = normalizePeels(json.peels);
   if (peels) p.peels = peels;
+  // the working mode the owner chose (state/mode.ts); anything else leaves it off (derived from the glue)
+  if (json.editMode === 'dry-fit' || json.editMode === 'stuck' || json.editMode === 'keeps') p.editMode = json.editMode;
 
   if (Array.isArray(json.referenceAssetIds)) {
     p.referenceAssetIds = (json.referenceAssetIds as unknown[]).filter((x): x is string => typeof x === 'string' && x in p.assets);

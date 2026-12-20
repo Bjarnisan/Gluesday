@@ -6051,6 +6051,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: Deduced from mark design §1.4: Serves U016/U017 discoverability.
 - Check: Screenshots in all UI themes.
 - Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Note: Started (not seen: no look in the running app): optional `Project.editMode` ('dry-fit' | 'stuck' | 'keeps'; absent = derived from the glue as before) in state/mode.ts; three-part switch in the status bar (ui/menus/ModeSwitch.tsx, a Setting at level simple); each switch is one labelled undo step (DOC-091); the status chip (cardMode) shows the chosen mode. Dry fit: state/peel.ts leaves no marks (DOC-079, DOC-084 partly: marks are not made rather than hidden). Stuck down: marks as before. For keeps: a move of a stuck-down piece is put back and the status line shows the tug warning (state/mode.ts onTug). Tests: state/__tests__/mode.test.ts. Missing: Edit-menu radio group, the 'switching from Dry fit asks first' dialog (DOC-087/088/089), a New-cards-start-in preference (DOC-090), project/zip.ts loader line so the mode survives a save (DOC-090), a refused For keeps move still adds one empty undo step, nothing drawn for marks.
 
 **DOC-093 · A piece in your hand is free** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -6190,7 +6191,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Peel marks have a natural spatial structure: no torn islands under 1 mm², mean torn island ≥ 4 mm² when ripped, the first 3 mm from the starting corner tearing ≥ 1.3x as much as the rest, and the rendered outcome mix within ±max(6 points, 0.5x) of the per-cell distribution.
 - Source: Deduced from mark design §2.4.1 (R2); mark design §6.3 C13: Quality bar for U016 marks against real photos.
 - Check: C13 / U13b spatial statistics against the 23 label-tear and album-remnant photos.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Started (not seen): the card draws fibre-tear marks as ragged islands from smooth noise (render/peelBake.ts); none of the numeric structure bars (island area, start-corner bias) is built or measured.
 
 **DOC-113 · Peel marks follow the grain** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -6204,14 +6205,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Torn-paper colours are physical: dyed-through paper tears lighter in the same hue (5-15 % toward white, matte, with whiskers); white and printed paper show the core colour below 20 µm and lose the print deeper than 30 µm.
 - Source: Deduced from mark design §2.4.3; mark design §6.3 C5a, C5b: Quality bar for U016.
 - Check: C5a/C5b against the 23 label-tear, stamp-ghost, postcard and sticker-tear photos.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Started (not seen): torn pulp bakes as a slightly warm pale factor over the lit card (a pale tear over white card changes nothing); no per-paper tint, no print-depth rule, no whiskers.
 
 **DOC-115 · Glue residue tints** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Glue residue has per-glue tints: fresh glue stick darkens 2-5 % and PVA 3-8 % with the blue drop ≥ the red drop, aged ghosts match the measured stamp-ghost colours, residue on dark bases reads as a light haze (up to 5 %), and on glossy bases it halves the gloss.
 - Source: Deduced from mark design §2.4.3 residue; mark design §6.3 C1, C2: Quality bar for U016 ('residue').
 - Check: C1 aged ghost colour (R 0.83-0.95, G 0.72-0.89, B 0.61-0.81); C2 fresh residue ranges.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Started (not seen): residue bakes 2-5 % darker with blue dropping most; no per-glue tints, aged ghosts, dark-base haze or gloss halving.
 - Note: C2 is an inference until a home photo shoot (Q6).
 
 **DOC-116 · Peel mark outline matches the piece** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
@@ -6219,14 +6220,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - A peel-mark outline matches where the piece was: IoU ≥ 0.95, edge error ≤ 0.2 mm and rotation error ≤ 0.3°.
 - Source: Deduced from mark design §6.3 C3: Quality bar for U016 ('leaves marks where it was').
 - Check: C3 against the 23 tilted yellow stamp ghost.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Started (not seen): marks are drawn from the mark box + rotation with ragged edges (up to about 1 mm for fibre-tear); IoU / edge-error / angle never measured.
 
 **DOC-117 · Glue residue tide line** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Glue residue shows a tide line: a rim 1-2 mm wide, 1.4-2.4x the interior darkening.
 - Source: Deduced from mark design §6.3 C4: Quality bar for U016.
 - Check: C4 against the dark tide-line stamp ghost.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Started (not seen): residue bakes a darker tide line along its edge (about 1.5 mm, up to 2.9x the interior); not measured against the 1.4-2.4x bar.
 
 **DOC-118 · Peeling from coated bases** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -6240,28 +6241,28 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Remnants and torn bits left behind are fibrous (coverage 0.4-0.85) with hard ragged edges 0.1-0.5 mm, a white core rim and whiskers, in the piece's own face colours.
 - Source: Deduced from mark design §2.4.3 deposits; mark design §6.3 C7: Quality bar for U016.
 - Check: C7 against the album-remnant and poster-tear photos.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Missing: no remnants on the piece that was lifted; only the base card shows marks.
 
 **DOC-120 · Lifting tape corners** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Lifting tape corners leaves ≥ 85 % clean when done carefully, tears base fibres when ripped, and leaves yellowish adhesive when aged.
 - Source: Deduced from mark design §2.4 tape (R7); mark design §2.5; mark design §6.3 C9: Serves U016 for tape.
 - Check: C9: corner stains about 0.89/0.85/0.75 aged; careful ≥ 85 % clean.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Started (not seen): tape scars draw as pale scuffed squares at the corners; no careful-vs-ripped split, no aged yellow adhesive.
 
 **DOC-121 · Lifting foam pads** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Lifting a cured foam pad splits the foam, leaving crumbs over 30-70 % of the bonded area as islands streaked along the peel.
 - Source: Deduced from mark design §2.5; mark design §6.3 C10: Serves U016 (foam-pad leftovers).
 - Check: C10 (shape only; the reference is mood-only).
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Started (not seen): a foam scar draws as one faint pale scuffed rectangle; no crumb islands.
 
 **DOC-122 · Dents from lifted pieces are subtle** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The dent a lifted piece leaves changes luminance by at most 2 %.
 - Source: Deduced from mark design §6.3 C11: Quality bar for U016 (edge marks), kept subtle without a real reference.
 - Check: C11 measurement.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Missing: lifted pieces leave no dent (the peel texture changes colour only, the card height is untouched).
 - Note: No real reference yet (gap); a home photo shoot is proposed (Q6).
 
 **DOC-123 · Peeled pieces carry damage** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
@@ -6322,7 +6323,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Peel remnants and torn deposits have torn edges with the paper's own fringe length from the paper table, and a remnant is about one fibre layer thick (about t/10: 0.01 mm printer paper, 0.03 mm card).
 - Source: Deduced from insights_marks M8 (research notes, not in repo); `references/23-peel-residue-marks/NOTES.md`: Peel marks (Stuck down / For keeps) must look like real fibre-tear residue.
 - Check: M8 gate: remnant edges use tearFiberMm of the paper; longer/denser fringe across the grain on newsprint and wrapping.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Missing: no remnant thickness or fringe.
 
 **DOC-131 · Peel marks are deterministic** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -6386,7 +6387,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Peel marks are baked in a worker and drawn by their own render-peel shader program.
 - Source: Deduced from work log 7 §5 (markdesign): render-piece is at its compile cap; baking off-thread keeps editing smooth.
 - Check: A render-peel program exists; peel bake runs in the worker pool.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: mark design (design notes, not in repo). Started (seen in a headless look): render/peelBake.ts bakes all project.peels into a small card-sized RGBA texture on the CPU (4 texels/mm, long side at most 1024), keyed by a hash of the marks + card size and drawn as a multiply over the card by its own tiny program (render/shaders/peel.ts, no sample added to the piece shader); no peels draws nothing (frame unchanged). Tests: render/__tests__/peelBake.test.ts. Missing: it bakes on the main thread, not in a worker; no pixel-identical render check; Dry fit parity not rendered.
 
 **DOC-140 · Rips can leave a glued scrap** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
