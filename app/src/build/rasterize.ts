@@ -120,6 +120,8 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   for (const s of cut.slits) stampSlit(s.points, s.widthPx, fields, w, h, ox, oy, mm);
   // ---- flaps (G) unioned into R
   for (const f of cut.flaps) stampFlap(f, fields, w, h, ox, oy);
+  // ---- the second line of a tear (G below 0; torn pieces have no flaps)
+  if (cut.front?.length && !cut.flaps.length) stampTornLine(cut.front, fields, w, h, ox, oy);
   // ---- creases (B)
   const creaseW = Math.min(0.8, Math.max(0.3, 0.3 + paper.thicknessMm * 1.2)) * mm;
   for (const c of cut.creases) stampCrease(c.a, c.b, c.strength, creaseW, fields, w, h, ox, oy);
@@ -172,6 +174,19 @@ export function rasterizeFinish(st: RasterStage, albedoBase?: Uint8ClampedArray)
     version,
   };
 }
+/** Offset of the torn front line in the G field (shaders/piece.ts TORN_LINE_BIAS is the same number): keeps G below 0. */
+export const TORN_LINE_BIAS = 24;
+const TORN_LINE_MIN = -7, TORN_LINE_MAX = 23;
+
+/** G = signed distance to the end of the printed skin (never outside the outline), clamped and biased below 0. */
+function stampTornLine(front: readonly Ring[], fields: Float32Array, w: number, h: number, ox: number, oy: number): void {
+  const d = signedDistance(front, w, h, ox, oy, TORN_LINE_MAX);
+  for (let i = 0, k = 0; i < d.length; i++, k += 4) {
+    const v = Math.min(d[i], fields[k]);
+    fields[k + 1] = (v < TORN_LINE_MIN ? TORN_LINE_MIN : v > TORN_LINE_MAX ? TORN_LINE_MAX : v) - TORN_LINE_BIAS;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Signed distance
 // ---------------------------------------------------------------------------
@@ -756,6 +771,7 @@ function contentVersion(src: PieceSource, cut: CutResult, w: number, h: number, 
   for (const s of cut.slits) for (const p of s.points) words.push(q(p[0]), q(p[1]), q(s.widthPx));
   for (const c of cut.creases) words.push(q(c.a[0]), q(c.a[1]), q(c.b[0]), q(c.b[1]), q(c.strength));
   for (const f of cut.flaps) for (const p of f) words.push(q(p[0]), q(p[1]));
+  for (const f of cut.front ?? []) for (const p of f) words.push(q(p[0]), q(p[1]));
   for (let i = 0; i < words.length; i++) hh = Math.imul(hh ^ words[i], 16777619);
   hh = hashWords(albedo, hh, 1);
   if (glue) hh = hashWords(glue, hh, 5);
