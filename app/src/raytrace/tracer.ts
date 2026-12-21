@@ -9,7 +9,7 @@
  */
 import { buildBvh } from './bvh';
 import { GUTTER, packAtlas, withGutter } from './atlas';
-import { flatten, flatWhite, luminance, type FlatScene, type RtScene } from './scene';
+import { flatten, flatWhite, luminance, type FlatScene, type RtCamera, type RtScene } from './scene';
 import { DENOISE_WGSL, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, TRACE_WGSL } from './shaders';
 
 export interface TraceOptions {
@@ -214,6 +214,8 @@ export class RayTracer {
     this.bufs = { nodes: store(bvh.nodes), tris: store(tris), attrs: store(attrs), scn: store(scn), atlas };
     this.sceneRes.push(atlas);
     this.scene = scene;
+    this.topMm = 1;
+    for (let i = 2; i < flat.verts.length; i += 3) if (flat.verts[i] > this.topMm) this.topMm = flat.verts[i];
     this.exposure = scene.exposure ?? 1 / Math.max(1e-9, luminance(flatWhite(scene, [scene.view.x + scene.view.width / 2, scene.view.y + scene.view.height / 2, 0])));
     this.opts = { ...DEFAULT_TRACE, ...opts };
     this.resize(width, height);
@@ -226,6 +228,14 @@ export class RayTracer {
   }
 
   private lightPower = 0;
+  private topMm = 1;
+
+  /** Same sheets, another part of the card (or another camera) or size. Restarts. */
+  setView(view: RtScene['view'], width: number, height: number, camera?: RtCamera): void {
+    if (!this.scene) throw new Error('setScene first');
+    this.scene = { ...this.scene, view, camera };
+    this.resize(width, height);
+  }
 
   /** Same scene, other picture size. Restarts. */
   resize(width: number, height: number): void {
@@ -272,15 +282,14 @@ export class RayTracer {
     const rows = Math.min(H - this.row, Math.max(8, Math.ceil((this.rate * budgetMs) / (W * this.spp) / 8) * 8));
     const buf = new ArrayBuffer(PARAMS_BYTES);
     const f = new Float32Array(buf), u = new Uint32Array(buf);
-    let top = 1;
-    for (const m of s.meshes) for (let i = 2; i < m.positions.length; i += 3) if (m.positions[i] > top) top = m.positions[i];
     u.set([W, H, this.row, this.samples], 0);
     f.set([s.view.x, s.view.y, s.view.width, s.view.height], 4);
     f.set([...s.env.zenith, s.cameraHeightMm, ...s.env.horizon, this.exposure], 8);
     f.set([...(s.env.side?.radiance ?? [0, 0, 0]), o.sinkMm, ...(s.env.side?.dir ?? [0, 0, 1])], 16);
     u.set([s.seed >>> 0, this.spp, o.bounces, s.lights.length + (s.rigLights?.length ?? 0), (s.env.sh ? 1 : 0) | (o.white ? 2 : 0)], 23);
-    f.set([top + 10, this.lightPower, 1e6 / this.exposure], 28);
+    f.set([this.topMm + 10, this.lightPower, 1e6 / this.exposure], 28);
     u[31] = rows;
+    if (s.camera) f.set([...s.camera.eye, 1, ...s.camera.forward, 0, ...s.camera.right, 0, ...s.camera.down, 0], 32);
     this.device.queue.writeBuffer(this.params, 0, buf);
     const enc = this.device.createCommandEncoder();
     const pass = enc.beginComputePass();

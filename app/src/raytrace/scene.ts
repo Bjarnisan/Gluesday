@@ -77,6 +77,14 @@ export interface RtEnv {
   sh?: Float32Array;
 }
 
+/** Perspective camera: the ray through picture point (a, b), both -1..1 from the top left, is forward + a * right + b * down. */
+export interface RtCamera {
+  eye: V3;
+  forward: V3;
+  right: V3;
+  down: V3;
+}
+
 export interface RtScene {
   meshes: RtMesh[];
   materials: RtMaterial[];
@@ -90,6 +98,8 @@ export interface RtScene {
   view: { x: number; y: number; width: number; height: number };
   /** Camera height above z = 0, mm; 0 = parallel rays (no perspective), like the standard renderer. */
   cameraHeightMm: number;
+  /** A tilted look instead of the straight-down view. */
+  camera?: RtCamera;
   seed: number;
 }
 

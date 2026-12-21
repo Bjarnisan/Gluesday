@@ -16,7 +16,7 @@
  */
 
 /** Bytes of the uniform block. */
-export const PARAMS_BYTES = 128;
+export const PARAMS_BYTES = 192;
 export const LIGHT_FLOATS = 20;
 export const MATERIAL_FLOATS = 16;
 export const MAX_LIGHTS = 8;
@@ -31,6 +31,7 @@ struct Params {
   envSideDir: vec3f, seed: u32,
   spp: u32, bounces: u32, lightCount: u32, flags: u32,
   farZ: f32, lightPowerSum: f32, clampL: f32, rowCount: u32,
+  eye: vec3f, tilted: f32, camFwd: vec3f, c0: f32, camRight: vec3f, c1: f32, camDown: vec3f, c2: f32,
 };
 @group(0) @binding(0) var<uniform> P: Params;
 `;
@@ -221,7 +222,10 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     let j = rand2();
     let xy = P.view.xy + (vec2f(px) + 0.5 + vec2f(tent(j.x), tent(j.y))) / vec2f(P.size) * P.view.zw;
     var o = vec3f(xy, P.farZ); var d = vec3f(0.0, 0.0, -1.0);
-    if (P.camHeight > 0.0) { o = vec3f(P.view.xy + P.view.zw * 0.5, P.camHeight); d = normalize(vec3f(xy, 0.0) - o); }
+    if (P.tilted > 0.5) {
+      let q = (xy - P.view.xy) / P.view.zw * 2.0 - 1.0;
+      o = P.eye; d = normalize(P.camFwd + P.camRight * q.x + P.camDown * q.y);
+    } else if (P.camHeight > 0.0) { o = vec3f(P.view.xy + P.view.zw * 0.5, P.camHeight); d = normalize(vec3f(xy, 0.0) - o); }
     var thr = vec3f(1.0); var L = vec3f(0.0); var pdfPrev = 0.0;
     for (var b = 0u; b <= P.bounces; b++) {
       let h = traceRay(o, d, 1e29, false);
