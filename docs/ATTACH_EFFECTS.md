@@ -40,6 +40,20 @@ skill (clumsy = more, God-like = the physical minimum) and with the paper (thin 
 | Time under a heavy book | flatter; wet-glue cockle relaxes | M |
 | Age | wet-glue tide-marks and foam yellow; tape and rubber cement yellow | P (tape yellows in the glue layer; rubber cement / foam / tape footprint tint under the paper built 20 Dec, seen: yes 21 Dec, faint) |
 
+## Strengthening pass, 21 Dec (agent, headless A/B at Daycare vs God-like / Master, normal zoom)
+The first look check found these effects too faint at 1x. Gains were raised (shader numeric constants in piece.ts only, no new code paths, piece HLSL stays 1.038x of reference) and re-seen:
+| Effect | Before | After (seen) |
+|---|---|---|
+| Ink feather (PVA, newsprint) | not pickable by eye | wider print sample (blur +3.0), x2.2 gain, darkening 0.2: Daycare newsprint tree and bauble show soft, darker, bled ink and dimmed edges; God-like crisp. Mean diff vs no glue on the tree 3.7 -> 8.7/255. Slightly heavy on busy photos but plausible |
+| Rubber cement / foam / tape yellowing | 2.5/255 | tint colour (0.90,0.74,0.44), k rubber 0.75, foam/tape 0.45, cap 0.75: aged rubber cement on printer paper now shows clear brown-yellow blotches where the cement lies (stain-like); on red tissue still only 3.6/255 (yellow on red hides) |
+| Press bubbles | invisible | blister density 55 % of 11 mm cells, radius 1.6-3.4 mm, lift x5 and lighten x1.0: pale soft round blots on printer paper at Daycare; at Master only a few faint ones; none at God-like. Pale blots on beige can read slightly spot-like |
+| Big-sheet bow | invisible | size ramp 80-200 mm (was 80-300), slope and lift x4: a 100 mm tree shows an uneven puffed tone between glue points; still shading only |
+| Torn-edge curl | a few levels | band 4 mm (was 2.5), lift and tilt x3-5: glued torn newsprint edge band shows a darker, lifted shadow fringe |
+| Hot-glue foil warp | lost in crinkle | slope x7, rim glint x4: bright raised bead outlines along the bead worm now show in the diff (up to 125/255) and faintly by eye in the foil crinkle; still the weakest effect |
+| Glitter-glue curl | 1.4/255 | slope x10, lift x6: soft bright streak and tilt along the glued rim; subtle by eye |
+| Glossy slide smear | 0.7/255 | band 4 mm (was 1.6), side width wider, brightness x5, lift x4: lighter squeeze-out band along one side of a glossy cut at Daycare; mean diff 0.7 -> 1.6/255, still modest |
+| Hot-glue strings | 30-150 mm (looked ~20 mm over-long) | length 4-18 mm at Daycare, 3-14 Kindergarten, 2-5 Master, cap 40 mm (HOT_STRING_VERSION 2): typical 6-10 mm at Daycare, shorter at Master, none at God-like |
+
 ## Next build order
 1. Seen check of the two built effects in the running app (wet cockle at Daycare vs God-like; pads under newspaper/tissue).
 2. Hot-glue warp of foil / thin plastic.

@@ -220,7 +220,7 @@ export function glitterGlueCurl(look: PieceLook, paper: PaperType): number {
 export function bigSheetBow(look: PieceLook, paper: PaperType, sizeMm: number): number {
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
   if (!(wet > 0.04) || !(sizeMm > 80)) return 0;
-  const size = Math.min(1, (sizeMm - 80) / 220);
+  const size = Math.min(1, (sizeMm - 80) / 120); // full bow from 200 mm (was 300: a 100 mm piece bowed only 9 %, invisible, look check 21 Dec)
   const thin = (1 - Math.min(1, Math.max(0, paper.stiffness))) ** 2;
   return Math.min(1, size * thin * (0.3 + 0.7 * wet) * (wetSkillMult(look.cut.skill) / 1.5) * 1.4);
 }
@@ -252,13 +252,13 @@ export function glossySlideSmear(look: PieceLook, paper: PaperType): number {
 /**
  * Adhesive yellowing with age: how strongly the glue footprint under the paper turns yellow-brown (0 = nothing).
  * Rubber cement yellows most, foam pads and tape adhesive medium, glue stick / PVA / hot glue not at all. Scales with the
- * paper's aging slider; exactly 0 when aging is 0. Capped at 0.5.
+ * paper's aging slider; exactly 0 when aging is 0. Capped at 0.75 (raised from 0.5 / k 0.5 and 0.3 after the 21 Dec look check: 2.5/255 was invisible).
  */
 export function adhesiveAgeTint(look: PieceLook): number {
   const aging = look.paper?.aging ?? 0;
   if (!(aging > 0)) return 0;
-  const k = look.glue.type === 'rubber-cement' ? 0.5 : look.glue.type === 'foam-pads' || look.glue.type === 'tape-corners' ? 0.3 : 0;
-  return Math.min(0.5, k * Math.min(1, aging));
+  const k = look.glue.type === 'rubber-cement' ? 0.75 : look.glue.type === 'foam-pads' || look.glue.type === 'tape-corners' ? 0.45 : 0;
+  return Math.min(0.75, k * Math.min(1, aging));
 }
 
 /**

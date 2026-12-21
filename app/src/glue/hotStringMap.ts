@@ -28,22 +28,22 @@ import { pointInRings } from './overlay';
 import type { OverlayMap } from './overlay';
 
 /** Version seam of the string generator (part of the seed). */
-export const HOT_STRING_VERSION = 1;
+export const HOT_STRING_VERSION = 2;
 
 /** Ladder values of the table knots (Daycare, Kindergarten, Weekend crafter, Master paper artist, God-like). */
 export const STRING_KNOTS = [0, 0.25, 0.5, 0.75, 1] as const;
 /** Expected strings on a reference piece (~35 x 35 mm) at full mess (before beyondHumanScale; God-like repeats Master). */
 export const STRINGS_PER_PIECE = [7, 5, 2.5, 0.7, 0.7] as const;
 /** Shortest string (mm) at each level. */
-export const STRING_LEN_LO_MM = [30, 22, 15, 10, 10] as const;
+export const STRING_LEN_LO_MM = [4, 3, 2.5, 2, 2] as const;
 /** Longest string (mm) at each level (never above STRING_LEN_MAX_MM). */
-export const STRING_LEN_HI_MM = [150, 120, 80, 32, 32] as const;
+export const STRING_LEN_HI_MM = [18, 14, 9, 5, 5] as const;
 /** Curl: curvature (rad per mm) of the thread: high = it loops and tangles. */
 export const STRING_CURL = [0.16, 0.11, 0.07, 0.035, 0.035] as const;
 /** Chance that a string starts on an earlier string instead of at the piece edge (crossing, tangling). */
 export const STRING_CROSS = [0.5, 0.4, 0.2, 0.05, 0.05] as const;
-/** Real strings top out at 150 mm. */
-export const STRING_LEN_MAX_MM = 150;
+/** Strings top out at 40 mm (owner look check 21 Dec: the earlier 20-150 mm read over-long; typical now 6-10 mm at Daycare/Kindergarten). */
+export const STRING_LEN_MAX_MM = 40;
 /** Most strings one piece gets. */
 export const STRING_MAX_COUNT = 14;
 
@@ -135,7 +135,7 @@ export function hotStringPaths(o: { seed: number; skill: number; mess: number; r
       y = v.y;
       ang = Math.atan2(v.ny, v.nx) + rng.gauss() * 0.6;
     }
-    // length: skewed short, but a bad hand's tail reaches the full 150 mm
+    // length: skewed short, a bad hand's tail is longer (see STRING_LEN_HI_MM)
     const len = hand.lenLo + (hand.lenHi - hand.lenLo) * Math.pow(rng.float(), 1.5);
     let curv = rng.gauss() * hand.curl * 0.5;
     const pts: [number, number][] = [[x, y]];

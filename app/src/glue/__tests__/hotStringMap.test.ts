@@ -65,17 +65,18 @@ describe('hot glue string hand (skill table)', () => {
     expect(kinder.meanLen).toBeGreaterThan(weekend.meanLen);
     expect(weekend.meanLen).toBeGreaterThan(master.meanLen);
     expect(master.perPiece).toBeLessThan(1.5);
-    expect(master.longest).toBeLessThan(40);
+    expect(master.longest).toBeLessThan(10); // strings shortened 21 Dec (look check: 20-150 mm read over-long)
     expect(daycare.perPiece).toBeGreaterThan(4);
-    expect(daycare.meanLen).toBeGreaterThan(50);
+    expect(daycare.meanLen).toBeGreaterThan(7); // typical 6-10 mm at Daycare
   });
 
-  it('strings are 20-150 mm for a weak hand (never above 150 mm, no 3-6 mm strands) and thin', () => {
+  it('strings are 4-40 mm for a weak hand (never above STRING_LEN_MAX_MM, typically 6-10 mm) and thin', () => {
     const s = stat(0, 1, 80);
-    expect(s.longest).toBeGreaterThan(100);
+    expect(s.longest).toBeGreaterThan(14);
+    expect(s.meanLen).toBeLessThan(12);
     expect(s.longest).toBeLessThanOrEqual(STRING_LEN_MAX_MM + 1);
     for (let seed = 1; seed <= 40; seed++) for (const p of paths(seed, 0)) {
-      expect(pathLengthMm(p.pts)).toBeGreaterThanOrEqual(29);
+      expect(pathLengthMm(p.pts)).toBeGreaterThanOrEqual(3);
       expect(p.widthMm).toBeGreaterThanOrEqual(0.04);
       expect(p.widthMm).toBeLessThanOrEqual(0.1);
     }
@@ -112,14 +113,14 @@ function piece(seed: number, skill: number, mess = 1): BuiltPiece {
 }
 
 describe('hot glue string map', () => {
-  it('reaches far outside the piece rect, with the string distance code in A and nothing else', () => {
+  it('reaches outside the piece outline, with the string distance code in A and nothing else', () => {
     let beyond = 0, made = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const m = buildStringMap(piece(seed, 0), PPM);
       if (!m) continue;
       made++;
       // the map is larger than the 60 mm piece rect, and reaches outside it (negative origin or past the far side)
-      if (m.x0 < -20 * PPM || m.y0 < -20 * PPM || m.x0 + m.w * m.cell > 80 * PPM || m.y0 + m.h * m.cell > 80 * PPM) beyond++;
+      if (m.x0 < 10 * PPM || m.y0 < 10 * PPM || m.x0 + m.w * m.cell > 50 * PPM || m.y0 + m.h * m.cell > 50 * PPM) beyond++;
       let any = 0, other = 0;
       for (let k = 0; k < m.w * m.h; k++) {
         other += m.data[k * 4] + m.data[k * 4 + 1] + m.data[k * 4 + 2];

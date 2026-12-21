@@ -53,7 +53,7 @@ describe('how the way a piece is stuck down changes the piece', () => {
     expect(adhesiveAgeTint(aged('tape-corners', 1))).toBeGreaterThan(0);
     expect(adhesiveAgeTint(aged('rubber-cement', 0.5))).toBeLessThan(adhesiveAgeTint(aged('rubber-cement', 1)));
     for (const t of ['glue-stick', 'pva', 'hot-glue']) expect(adhesiveAgeTint(aged(t, 1))).toBe(0);
-    expect(adhesiveAgeTint(aged('rubber-cement', 5))).toBeLessThanOrEqual(0.5);
+    expect(adhesiveAgeTint(aged('rubber-cement', 5))).toBeLessThanOrEqual(0.75); // cap raised 0.5 -> 0.75 on 21 Dec (look check: yellowing was invisible)
   });
   it('hot glue warps metallic foil only, thin foil more than stiff, capped', () => {
     const foil = getPaperType('foil');

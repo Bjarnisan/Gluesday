@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Paper piece shader (the heart of the realism). ONE program draws the background card (u_card = 1:
  * analytic outline instead of a fields texture, background photo as albedo), every piece, and the
  * translucent papers that transmit what is below them (u_transmit = 1). OWNER: renderer agent
@@ -439,41 +439,41 @@ void main() {
     // foil over hot glue: the soft sheet is pushed up over each bead (raised bump, steep rim) and dents around it; the rim
     // catches a bright specular glint (reuses g0/gx/gy: no new sample; u_foilWarp = 0 skips it exactly)
     if (u_foilWarp > 0.0) {
-      vec2 fg = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.12 * u_foilWarp);
-      grad += fg * min(1.0, 0.25 / max(length(fg), 1e-4));
-      hgt += g0 * 0.1 * u_foilWarp;
-      col *= 1.0 + clamp(length(vec2(gx - g0, gy - g0)) * 4.0, 0.0, 1.0) * 0.25 * u_foilWarp;
+      vec2 fg = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.9 * u_foilWarp);
+      grad += fg * min(1.0, 1.0 / max(length(fg), 1e-4));
+      hgt += g0 * 0.3 * u_foilWarp;
+      col *= 1.0 + clamp(length(vec2(gx - g0, gy - g0)) * 8.0, 0.0, 1.0) * 1.0 * u_foilWarp;
     }
     // dried glitter glue shrinks and pulls thin paper toward the glitter side: a broad, gentle tilt rising to the glued rim
     // and a slight lift (reuses g0/gx/gy; capped slope; u_gCurl = 0 skips it exactly)
     if (u_gCurl > 0.0) {
-      vec2 cu = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.08 * u_gCurl);
-      grad += cu * min(1.0, 0.08 / max(length(cu), 1e-4));
-      hgt += g0 * 0.15 * u_gCurl;
+      vec2 cu = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.8 * u_gCurl);
+      grad += cu * min(1.0, 0.45 / max(length(cu), 1e-4));
+      hgt += g0 * 0.9 * u_gCurl;
     }
     // big thin sheet glued only here and there: the unglued stretches puff up, sloping down into each glue point (reuses
     // g0/gx/gy; capped slope; u_sheetBow = 0 skips it exactly)
     if (u_sheetBow > 0.0) {
-      vec2 bw = -vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.1 * u_sheetBow);
-      grad += bw * min(1.0, 0.06 / max(length(bw), 1e-4));
-      hgt += (1.0 - clamp(g0 * 2.0, 0.0, 1.0)) * 0.12 * u_sheetBow;
+      vec2 bw = -vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.4 * u_sheetBow);
+      grad += bw * min(1.0, 0.2 / max(length(bw), 1e-4));
+      hgt += (1.0 - clamp(g0 * 2.0, 0.0, 1.0)) * 0.4 * u_sheetBow;
     }
     // torn edge lifts and curls slightly, most where no (or little) glue holds it down (reuses g0 and nOut; u_tornCurl = 0 skips it exactly)
     if (u_tornCurl > 0.0) {
-      float tk = smoothstep(2.5, 0.0, e) * (1.0 - 0.5 * clamp(g0 * 2.0, 0.0, 1.0)) * u_tornCurl;
-      hgt += tk * 0.12;
-      grad += nOut * (tk * 0.05);
+      float tk = smoothstep(4.0, 0.0, e) * (1.0 - 0.5 * clamp(g0 * 2.0, 0.0, 1.0)) * u_tornCurl;
+      hgt += tk * 0.4;
+      grad += nOut * (tk * 0.25);
     }
     // glossy paper slid on wet glue: a bright glossy squeeze-out smear along one (per-piece) side's edge (reuses w0 and nOut;
     // u_slide = 0 skips it exactly)
     if (u_slide > 0.0) {
-      float sq = smoothstep(0.3, 0.9, dot(nOut, normalize(vec2(sin(u_seedOff.x), cos(u_seedOff.y))))) * smoothstep(1.6, 0.0, e) * clamp(w0 * 3.0, 0.0, 1.0) * u_slide;
-      hgt += sq * 0.05;
-      col *= 1.0 + sq * 0.25;
+      float sq = smoothstep(0.0, 0.7, dot(nOut, normalize(vec2(sin(u_seedOff.x), cos(u_seedOff.y))))) * smoothstep(4.0, 0.0, e) * clamp(w0 * 3.0, 0.0, 1.0) * u_slide;
+      hgt += sq * 0.2;
+      col *= 1.0 + sq * 1.2;
     }
     // aged rubber cement / foam / tape adhesive yellows the glue footprint (reuses g0; u_ageTint = 0 skips it exactly)
     if (u_ageTint > 0.0) {
-      col *= mix(vec3(1.0), vec3(0.95, 0.88, 0.70), clamp(g0, 0.0, 1.0) * u_ageTint);
+      col *= mix(vec3(1.0), vec3(0.90, 0.74, 0.44), clamp(g0, 0.0, 1.0) * u_ageTint);
     }
     // pressed down on wet glue by a hurried hand: a few sparse soft round air blisters that lift the sheet a hair and read a
     // touch lighter (one jittered blister per 11 mm cell, only where the glue is; reuses w0, no new sample; u_bubble = 0 skips it exactly)
@@ -481,22 +481,22 @@ void main() {
       vec2 bq = pmm / 11.0;
       vec2 bc = floor(bq);
       vec2 bh = hash22(bc + 417.0);
-      float bOn = step(0.6, hash12(bc + 91.0)) * clamp(w0 * 2.0, 0.0, 1.0);
-      float bR = mix(1.0, 2.2, bh.x);
+      float bOn = step(0.45, hash12(bc + 91.0)) * clamp(w0 * 5.0, 0.0, 1.0);
+      float bR = mix(1.6, 3.4, bh.x);
       vec2 bd = (bq - bc - (0.25 + 0.5 * bh)) * 11.0;
       float bk = max(0.0, 1.0 - dot(bd, bd) / (bR * bR));
-      float bAmp = 0.06 * u_bubble * bOn;
+      float bAmp = 0.6 * u_bubble * bOn;
       hgt += bk * bk * bAmp;
       grad += -4.0 * bk * bd / (bR * bR) * bAmp;
-      col *= 1.0 + bk * bk * bOn * u_bubble * 0.1;
+      col *= 1.0 + bk * bk * bOn * u_bubble * 1.0;
     }
     // wet glue on newsprint: the printed ink bleeds a little where it got wet (one wider sample of the print, mixed in by
     // the damp-patch coverage) and the paper darkens slightly. u_feather = 0 skips all of it exactly.
     if (u_feather > 0.0) {
-      vec3 wide = toLin(albedoAt(v_tex, pixTex, blur + 1.5).rgb);
+      vec3 wide = toLin(albedoAt(v_tex, pixTex, blur + 3.0).rgb);
       float ratio = clamp((luma(wide) + 0.03) / (luma(img) + 0.03), 0.75, 1.3);
-      float fk = clamp(w0 * 1.5, 0.0, 1.0) * u_feather;
-      col *= mix(1.0, ratio, fk) * (1.0 - fk * 0.12);
+      float fk = clamp(w0 * 1.5, 0.0, 1.0) * min(u_feather * 2.2, 1.0);
+      col *= mix(1.0, ratio, fk) * (1.0 - fk * 0.2);
     }
     // soaked glue makes a thin sheet a little clearer: soft damp patches, at most +8 % transmission
     // (the strokes themselves read as ruled bands through vellum / tissue: critic paper-C)
