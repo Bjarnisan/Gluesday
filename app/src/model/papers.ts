@@ -299,7 +299,7 @@ export interface InkBleed {
   /** wet bleed along the paper grain, when known (0..1) */ aniso: number;
 }
 export const PAPER_INK_BLEED: Partial<Record<PaperTypeId, InkBleed>> = {
-  watercolor: { amount: 1, warpMm: 0.4, smoothMm: 0.5, flatten: 14, layers: 0.6, edgeMm: 0.4, edgeDark: 0.85, washMm: 0.8, gradient: 0.22, backrun: 0.6, mute: 0.1, lift: 0.1, granulation: 0.1, skips: 0.02, aniso: 0.6 },
+  watercolor: { amount: 1, warpMm: 0.4, smoothMm: 0.4, flatten: 10, layers: 0.4, edgeMm: 0.4, edgeDark: 0.85, washMm: 0.8, gradient: 0.22, backrun: 0.6, mute: 0.1, lift: 0.1, granulation: 0.1, skips: 0.02, aniso: 0.6 },
 };
 export function getInkBleed(id: PaperTypeId): InkBleed | undefined {
   return PAPER_INK_BLEED[id];

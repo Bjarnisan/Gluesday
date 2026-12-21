@@ -209,8 +209,9 @@ function washes(data: Uint8ClampedArray, out: Uint8ClampedArray, w: number, h: n
       }
       // strong darks (an eye, a nose, a drawn line) are painted again on the dry wash, so features survive
       const deeper = 0.3 * (out[k] - data[j]) + 0.59 * (out[k + 1] - data[j + 1]) + 0.11 * (out[k + 2] - data[j + 2]);
-      if (deeper > 14) {
-        const q = 0.85 * smooth(14, 55, deeper);
+      const from = 5 + 0.05 * (0.3 * out[k] + 0.59 * out[k + 1] + 0.11 * out[k + 2]);
+      if (deeper > from) {
+        const q = 0.9 * smooth(from, from + 28, deeper);
         for (let ch = 0; ch < 3; ch++) out[k + ch] += (data[j + ch] - out[k + ch]) * q;
       }
     }
@@ -223,7 +224,7 @@ function layerTones(d: Uint8ClampedArray, amount: number): void {
   const ratio = new Float32Array(256);
   for (let l = 0; l < 256; l++) {
     const dens = 255 - l, base = Math.floor(dens / STEP);
-    const q = (base + smooth(0.4, 0.6, dens / STEP - base)) * STEP;
+    const q = (base + smooth(0.36, 0.64, dens / STEP - base)) * STEP;
     ratio[l] = 1 + amount * ((q + 5) / (dens + 5) - 1);
   }
   for (let i = 0; i < d.length; i += 4) {
@@ -346,7 +347,7 @@ export function applyWatercolourPrint(data: Uint8ClampedArray, w: number, h: num
           }
           const here = (255 - Math.min(r, g, b)) / 255, there = (255 - Math.min(wet[j], wet[j + 1], wet[j + 2])) / 255;
           const apart = Math.abs(wet[j] - r) + Math.abs(wet[j + 1] - g) + Math.abs(wet[j + 2] - b);
-          const q = f[3] * a1 * smooth(0.1, 0.3, Math.min(here, there)) * (1 - smooth(70, 170, apart));
+          const q = f[3] * a1 * smooth(0.1, 0.3, Math.min(here, there)) * (1 - smooth(30, 100, apart));
           r += (wet[j] - r) * q;
           g += (wet[j + 1] - g) * q;
           b += (wet[j + 2] - b) * q;
@@ -372,11 +373,11 @@ export function applyWatercolourPrint(data: Uint8ClampedArray, w: number, h: num
       if (runs) k *= runs[y * w + x];
       // paper white on the high spots of the tooth, rare and clumped
       let white = gap * 0.6;
-      if (p.skips > 0 && dens > 0.25) {
+      if (p.skips > 0 && dens > 0.35) {
         const clump = valueNoise(px / clumpCell, py / clumpCell, seed ^ 0x846ca68b);
         if (clump > 0.6) {
           const v = valueNoise(px / (tooth * 6), py / (tooth * 2.2), seed ^ 0x72be5d74) * 0.7 + nz * 0.3;
-          white = Math.max(white, 0.6 * smooth(skipThr, skipThr + 0.05, v) * smooth(0.6, 0.72, clump));
+          white = Math.max(white, 0.5 * smooth(skipThr, skipThr + 0.05, v) * smooth(0.6, 0.72, clump));
         }
       }
       k *= 1 - white;
