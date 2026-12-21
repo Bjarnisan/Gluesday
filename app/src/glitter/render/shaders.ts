@@ -124,17 +124,18 @@ vec3 flakeLit(vec3 nb, vec3 nf, vec3 V, vec4 k, vec2 lc) {
     vec2 g = normalize(q.xy * 2.0 - 1.0 + vec2(1e-4));
     float along = dot(t2, g);
     vec3 rb = spectrum(along * 1.9 + k.z);
-    gc = mix(rb, vec3(1.0), 0.12);
-    body = mix(vec3(0.5, 0.52, 0.56), rb * 0.9, 0.8);                    // over a silver mirror, never a dark base
     // some flakes are in step with the lamp and flash their colour; which ones also follows light and view
     float on = 0.5 + 0.5 * cos(6.2831853 * (dot(t2, vec2(-g.y, g.x)) * 1.3 + q.w));
-    on *= on; on *= on; on *= on;
+    float tune = on * on;                                                // how much of its colour the flake shows
+    gc = mix(vec3(1.0), rb, 0.2 + 0.75 * tune);
+    body = mix(vec3(0.46, 0.48, 0.52), rb * 0.9, 0.1 + 0.85 * tune);     // a silver mirror where it is out of step, never dark
+    on = tune * tune; on *= on;
     fire = rb * on * u_Lcol * u_int * (u_flat > 0.5 ? 0.35 : 0.8);
   }
   vec3 spark = (gc * gc * gl + vec3(0.18, 0.16, 0.14) * gl * gl * gl * gl) * u_Lcol * u_int;
   float spread = u_flat > 0.5 ? 0.6 + 0.5 * k.y : 0.24 + 0.85 * k.y * k.y + 1.8 * k.y * k.y * k.y * k.y * k.y * k.y;      // brightness of the flake against the room
   vec3 lit = u_flat > 0.5 ? diffuseL(vec3(0.0, 0.0, 1.0)) * 0.9 : diffuseL(nb) * 0.55 + roomL(reflect(-V, nb)) * 0.9;
-  if (u_holo > 0.5) spread = 0.45 + 0.9 * spread;
+  if (u_holo > 0.5) spread = 0.2 + 0.95 * spread;
   vec3 c = body * spread * sh * lit;
   c /= max(1.0, max(c.r, max(c.g, c.b)));                               // a bright flake keeps its colour instead of clipping towards white
   c += spark * (u_flat > 0.5 ? 1.2 : 2.4) + fire;
@@ -221,7 +222,7 @@ void main() {
   vec3 cG = u_body * dl * (stat ? 0.26 : 0.07);
   if (ucov > 0.0) {
     vec3 uc = flakeTone(u_body, under.yxw, 1.0);
-    if (u_holo > 0.5) uc = mix(uc, spectrum(under.w + dot(u_L + V, vec3(under.x - 0.5, under.y - 0.5, 0.0)) * 1.9) * 0.7, 0.7);
+    if (u_holo > 0.5) uc = mix(uc, spectrum(under.w + dot(u_L + V, vec3(under.x - 0.5, under.y - 0.5, 0.0)) * 1.9) * 0.8, 0.45);
     cG = mix(cG, uc * dl * (0.08 + 0.9 * under.w * under.w), ucov);
   }
   float gA = max(gap, ucov) * (1.0 - cov);
