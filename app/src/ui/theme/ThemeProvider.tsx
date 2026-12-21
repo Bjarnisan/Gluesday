@@ -8,6 +8,7 @@ import { useStore, type DialogId } from '../../state/store';
 import { getUiTheme, UI_THEMES, type UiTheme } from './themes';
 import { getDeskTexture, getMottleTexture, getPaperTexture, getTapeTexture } from './textures';
 import { TooltipLayer } from './TooltipLayer';
+import { useCraftLook } from '../craft/craftRuntime';
 import { useMenuUi, LOCAL_DIALOGS, type LocalDialog } from '../menus/menuStore';
 import './theme.css';
 
@@ -113,6 +114,7 @@ export function ThemeProvider(props: { children: React.ReactNode }) {
     root.style.colorScheme = theme.dark ? 'dark' : 'light';
     for (const [k, v] of Object.entries(cssVars(theme))) root.style.setProperty(k, v);
   }, [theme]);
+  useCraftLook(theme); // tilt, edges, tape and pointers follow the card's skill (ui/craft)
 
   useEffect(() => {
     let cancelled = false;
