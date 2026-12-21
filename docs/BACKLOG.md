@@ -26,6 +26,7 @@ Updated: 21 Dec 2026 (3734 tests pass; tsc clean; identity 175/175). Reorganised
 | Owner answers on the review site, 22 Dec: push to GitHub "Yes, once it is tested"; cloud work "Yes, merge what passes"; start from my own photo "Everywhere it helps"; long text "Break into more lines"; approved: camera looks ("amazing. I love it"), photo colour, redo in the file | Followed; photo start and line breaks run on `team/ui-fixes` |
 | "I think Daycare is too good. I really liked how letters became really hard to read. Kindergarten can get a slight downgrade. the rest is good" (owner, review site, 22 Dec, on scissor-cut letters) | Running: cutting on `team/craft`, spacing and the rule itself on `team/skill-model`. Letters stay readable from Weekend crafter up |
 | Tearing as two cracks, front and back skin (from the edge research the owner asked for): band with two torn edges, grain rule, fringe | Running on `team/edge-sim`; research in `references/research/EDGE_SIMULATION.md` there |
+| "can you start a different agent that looks into, water and oil droplets. Ideally glue. to try to figure out how to better render glues of different types. Use a fable agent for this" (owner, 22 Dec) | Running on `team/droplets` (Fable) |
 | "And I want you to investigate the posibility of rendering the card using ray tracing" (owner, 21 Dec) | Branch `team/raytrace`: feasibility report with a working spike and measured times, `docs/RAYTRACING.md` |
 
 ## Open
