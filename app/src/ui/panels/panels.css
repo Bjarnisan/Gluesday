@@ -37,6 +37,8 @@
 /* keep the four flags on one row even with wide (typewriter) theme fonts */
 .rp-tabs .pk-tabs { flex-wrap: nowrap; padding-left: 6px; padding-right: 4px; }
 .rp-tabs .pk-tab { padding-left: 9px; padding-right: 9px; min-width: 0; white-space: nowrap; }
+/* the typewriter face is wide: "History" ran off the right edge of the flag row */
+html[data-theme='newsprint'] .rp-tabs .pk-tab { padding-left: 4px; padding-right: 4px; font-size: 14px; letter-spacing: -0.08em; }
 .rp-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 24px; scrollbar-width: thin; }
 .rp-body[data-tab='layers'] { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
 .rp-layers { flex: none; }

@@ -6,6 +6,8 @@
  * label ("Pour glitter", "Blow", "Remove glitter").
  */
 
+import { SKILL_END_NAMES } from '../model/skill';
+
 export type GlitterStep = 'glue' | 'pour' | 'blow';
 export const GLITTER_STEP_IDS: readonly GlitterStep[] = ['glue', 'pour', 'blow'];
 
@@ -73,8 +75,8 @@ export const GLITTER_TEXT = {
     { arrow: '↖', label: 'Up left', where: 'towards the top left corner' },
   ],
   /** Daycare never blows towards you: a downward pick is blown sideways (a hint on the pad and the status line). */
-  daycareSideways: 'At Daycare the blow cannot go down the card. It blew sideways.',
-  daycareDirHint: 'At Daycare a blow never goes down the card. It goes sideways instead.',
+  daycareSideways: `At ${SKILL_END_NAMES[0]} the blow cannot go down the card. It blew sideways.`,
+  daycareDirHint: `At ${SKILL_END_NAMES[0]} a blow never goes down the card. It goes sideways instead.`,
   blow: 'Blow',
   blowHint: 'Blow the loose glitter off towards the top of the card (B)',
   blowAgain: 'Blow again',

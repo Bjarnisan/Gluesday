@@ -24,13 +24,9 @@ describe('skillNames', () => {
     const names = /Daycare|Kindergarten|Weekend crafter|Master paper artist|God-like/;
     // a style's own title, not a level name
     const ALLOWED = [/'Kindergarten Art Time'/];
-    // KNOWN DEBT: glitter/text.ts (glitter module, off limits to this job) types 'At Daycare ...' into two UI strings;
-    // reword to take the name from SKILL_END_NAMES[0] and delete this entry.
-    const DEBT = ['glitter/text.ts'];
     const hits: string[] = [];
     let files = 0;
     for (const [path, text] of await walkSrc('')) {
-      if (DEBT.includes(path)) continue;
       if (path === 'model/skill.ts' || path.endsWith('.css') || path.includes('/__tests__/') || /\.test\.tsx?$/.test(path)) continue;
       files++;
       let inBlock = false;

@@ -128,6 +128,9 @@ uniform float u_frostMax;     // mm
 // general (width, maxAng, zoneRate, zoneMult); u_efA = (strength K, piece seed, hair opacity, reach mm: 0 = no hairs);
 // u_efB = (rim roughness mm, inside lightening, its width mm, 1 = ash flakes). K = 0 skips every term.
 uniform vec4 u_efS, u_efS2, u_efL, u_efL2, u_efGen, u_efA, u_efB;
+#ifndef PIECE_LEAN
+uniform float u_regScale;     // print plate misregistration x this (render/thickness.ts printRegistrationScale; 1 = the base offsets, 0 = perfectly registered)
+#endif
 ${COLOR}
 ${NOISE}
 ${PAPER_UNIFORMS}
@@ -319,7 +322,7 @@ void main() {
       bool news = pm == 4;
       vec3 i1 = img, i2 = img, i3 = img;
       if (pm != 3) {
-        float mr = (riso ? 0.28 : 0.09) / mmPerTex;
+        float mr = (riso ? 0.28 : 0.09) * u_regScale / mmPerTex;
         float bb = news ? blur + 0.5 : blur;
         i1 = toLin(albedoAt(v_tex + (riso ? vec2(mr, 0.3 * mr) : vec2(mr, -0.6 * mr)), pixTex, bb).rgb);
         i2 = toLin(albedoAt(v_tex + (riso ? vec2(-0.5 * mr, -0.8 * mr) : vec2(-0.7 * mr, 0.4 * mr)), pixTex, bb).rgb);

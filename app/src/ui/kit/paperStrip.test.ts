@@ -54,6 +54,17 @@ describe('paper strip titles', () => {
       expect(rule(s)).not.toMatch(/transition|animation/);
     }
   });
+  it('section titles: same chip ink on chip paper (>= 4.5:1 in all themes), a lighter and tighter strip, no layout change, no motion', () => {
+    for (const t of UI_THEMES) expect(ratio(t.colors.chipInk, t.colors.chip), t.id).toBeGreaterThanOrEqual(4.5);
+    const panelAlpha = Number(/rgba\(20, 10, 0, ([\d.]+)\)/.exec(rule('.pk-panel-title::before'))![1]);
+    const secAlpha = Number(/rgba\(20, 10, 0, ([\d.]+)\)/.exec(rule('.pp-section .pk-panel-title::before'))![1]);
+    expect(secAlpha).toBeLessThan(panelAlpha);
+    const ins = rule('.pp-section .pk-panel-title::before,\n.pp-section .pk-panel-title::after');
+    expect(ins).toContain('inset: -1px -4px -2px -6px'); // tighter than the panel title's -2px -6px -3px -9px
+    for (const s of ['.pp-section .pk-panel-title', '.pp-section .pk-panel-title::before,\n.pp-section .pk-panel-title::after', '.pp-section .pk-panel-title::before']) {
+      expect(rule(s)).not.toMatch(/transition|animation|padding|margin|width|height/);
+    }
+  });
   it('the active tab tape is decoration only', () => {
     const r = rule('.pk-tab.is-active::after');
     expect(r).toContain('pointer-events: none');

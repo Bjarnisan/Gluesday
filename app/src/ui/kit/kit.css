@@ -565,6 +565,19 @@ html[data-theme='newsprint'] .pk-chip {
   background-image: var(--chip-light), var(--tex-chip);
   background-size: 100% 100%, 256px 256px;
 }
+/* Section titles inside a panel (Cut, Glue, Paper ... and the toolbar flyout / group card, which are .pk-panel-title
+   too) use the same strip, but lighter: tighter insets so it hugs the words, a fainter edge, and a gentler tear. */
+.pp-section .pk-panel-title {
+  --strip-clip: polygon(0 18%, 3% 6%, 20% 10%, 44% 2%, 70% 8%, 93% 3%, 100% 24%, 98% 58%, 100% 88%, 96% 100%, 72% 94%, 46% 99%, 20% 94%, 3% 98%, 1% 66%);
+}
+.pp-section .pk-panel-title::before,
+.pp-section .pk-panel-title::after {
+  inset: -1px -4px -2px -6px;
+}
+.pp-section .pk-panel-title::before {
+  background: rgba(20, 10, 0, 0.22);
+  transform: translate(1px, 1px);
+}
 /* the active right-panel flag is taped to the panel: a short strip of tape across its top edge */
 .pk-tab.is-active::after {
   content: '';

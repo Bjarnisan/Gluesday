@@ -225,6 +225,8 @@ Row-level evidence of what was looked at, and when.
 
 | Clear sticker backing built and seen (agent, 21 Dec): 'Clear backing' toggle at level more, u_clear guarded, no new texture sample, white backing byte-identical. Open: peel-off liner polygon, shadow following ink (clear border looks darker than bare card), highlights dimmed by 12% alpha. Print registration (PAP-51) NOT wired: needs a uniform in piece.ts replacing hard-coded plate offsets (0.09 mm newsprint, 0.28 mm riso) + Renderer call to printRegistrationMm (shader edit, now allowed - do next) | GLU-128, PAP-51 |
 
+| Block 2b results (21 Dec): PAP-51 print misregistration wired (u_regScale, full program only; Daycare 1.6 / Kindergarten 1.3 / Weekend 1.0 / Master 0.8 / God-like 0; newsprint seen, riso only by pixel diff); handWander wired into cut/toolRegion.ts (Daycare-Master identical; SKL-70 still open: region wander uses frozen 0.6+0.8r factor, not roughFactor); glitter/text.ts strings use SKILL_END_NAMES; section-title strips (lighter) built and seen in construction/newsprint/holiday/corkboard, Newsprint History tab squeezed to fit (4 px margin); open: flyout/group card seen in those themes, Kraft/Midnight section titles after change, halftone/magazine misregistration, per-mode offset test | PAP-51, SKL-70, UI-01 |
+
 ## Waiting on owner decision
 
 | Decision | Exact question | Source rows |

@@ -64,7 +64,7 @@ import {
   VIEW_PAN_MIN_SLACK, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, type ViewRegion,
 } from './viewRegion';
 import { ladderToResearch } from '../model/skill';
-import { thicknessFor } from './thickness';
+import { printRegistrationScale, thicknessFor } from './thickness';
 import { bakePeelMarks, peelKey } from './peelBake';
 import { PEEL_FS, PEEL_VS } from './shaders/peel';
 
@@ -1594,6 +1594,7 @@ export class Renderer {
     thickSeed?: number, // per-piece caliper variation (render/thickness.ts); absent = the paper's constant
   ): void {
     const surf = getPaperSurface(paper.id);
+    const { skill: regLadder } = cut; // a LADDER value: printRegistrationScale takes the ladder (render/thickness.ts)
     const fs = paper.fiberScaleMm;
     // paper-texture strength: albedo amplitudes follow it, relief (lighting, not dye) at 70 %;
     // gloss mottle and coating peel are physical and unscaled
@@ -1657,6 +1658,7 @@ export class Renderer {
       .i('u_backPrint', surf.backPrint)
       .i('u_print', PRINT_ID[print])
       .f('u_lpi', pp.halftoneLpi || 85)
+      .f('u_regScale', printRegistrationScale(regLadder)) // plate misregistration by skill (full piece program only; the lean one has no such uniform)
       .f('u_wrinkle', clamp(pp.wrinkle, 0, 1))
       .f('u_aging', clamp(pp.aging, 0, 1))
       .i('u_tool', TOOL_ID[cut.tool] ?? 0)

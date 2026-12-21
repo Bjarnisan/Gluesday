@@ -24,6 +24,7 @@
 import type { CutToolId, Vec2 } from '../model/types';
 import { getCutTool } from '../model/cutTools';
 import { researchToLadder } from '../model/skill';
+import { handWander } from '../model/handWander';
 import { area, perimeter, signedArea, type Ring } from '../geometry/polygon';
 import { skillTable, type ToolContext } from './context';
 import type { RegionParams } from './region';
@@ -65,31 +66,33 @@ export function legacyToolRegionParams(tool: NonScissorsTool, skill: number, rou
   // margin unevenness scales down for tiny margins (lettering cut on the line still wobbles);
   // cutting well inside the subject there is no line to follow either, so it wobbles like a margin
   const mscale = Math.min(1, 0.4 + Math.abs(marginMm) / 4);
+  // SKL-70: the region wander (mm at roughness factor 1, bias) comes from the hand-wander table (model/handWander.ts)
+  const wd = (t: NonScissorsTool) => handWander(t, researchToLadder(sk));
   let p: RegionParams;
   switch (tool) {
     case 'knife':
-      p = { cellMm: lerp(0.2, 0.1, sk), closeMm: lerp(1.2, 0.15, sk), unevenMm: lerp(0.7, 0.04, sk) * rf * mscale, unevenWavelengthMm: 18, minIslandMm2: 1.2, keepHoleRadiusMm: lerp(3.5, 1.2, sk), unevenBias: lerp(0.6, 0, sk) };
+      p = { cellMm: lerp(0.2, 0.1, sk), closeMm: lerp(1.2, 0.15, sk), unevenMm: wd('knife').unevenMm * rf * mscale, unevenWavelengthMm: 18, minIslandMm2: 1.2, keepHoleRadiusMm: lerp(3.5, 1.2, sk), unevenBias: wd('knife').unevenBias };
       break;
     case 'laser':
       p = { cellMm: 0.1, closeMm: 0.25, unevenMm: 0, unevenWavelengthMm: 20, minIslandMm2: 0.6, keepHoleRadiusMm: 1.0 };
       break;
     case 'torn':
-      p = { cellMm: lerp(0.45, 0.25, sk), closeMm: lerp(5, 2.2, sk), unevenMm: lerp(2.5, 0.6, sk) * rf * mscale, unevenWavelengthMm: 30, minIslandMm2: 12, keepHoleRadiusMm: 14, unevenBias: lerp(0.5, 0, sk) };
+      p = { cellMm: lerp(0.45, 0.25, sk), closeMm: lerp(5, 2.2, sk), unevenMm: wd('torn').unevenMm * rf * mscale, unevenWavelengthMm: 30, minIslandMm2: 12, keepHoleRadiusMm: 14, unevenBias: wd('torn').unevenBias };
       break;
     case 'burned':
-      p = { cellMm: lerp(0.4, 0.25, sk), closeMm: lerp(3.5, 1.5, sk), unevenMm: lerp(2.2, 0.5, sk) * rf * mscale, unevenWavelengthMm: 22, minIslandMm2: 10, keepHoleRadiusMm: 14, unevenBias: lerp(0.5, 0, sk) };
+      p = { cellMm: lerp(0.4, 0.25, sk), closeMm: lerp(3.5, 1.5, sk), unevenMm: wd('burned').unevenMm * rf * mscale, unevenWavelengthMm: 22, minIslandMm2: 10, keepHoleRadiusMm: 14, unevenBias: wd('burned').unevenBias };
       break;
     case 'folded':
       // the fold tool decides itself which notches it can follow (short folds / a quick tear)
       // and which it bridges, so the region only removes what no hand could fold into
-      p = { cellMm: lerp(0.4, 0.25, sk), closeMm: lerp(4, 1.5, sk), unevenMm: lerp(1.5, 0.2, sk) * rf * mscale, unevenWavelengthMm: 40, minIslandMm2: 20, keepHoleRadiusMm: lerp(6, 2, sk) };
+      p = { cellMm: lerp(0.4, 0.25, sk), closeMm: lerp(4, 1.5, sk), unevenMm: wd('folded').unevenMm * rf * mscale, unevenWavelengthMm: 40, minIslandMm2: 20, keepHoleRadiusMm: lerp(6, 2, sk) };
       break;
     case 'pinking':
-      p = { cellMm: 0.3, closeMm: lerp(4, 2.5, sk), unevenMm: lerp(2.2, 0.3, sk) * rf * mscale, unevenWavelengthMm: 30, minIslandMm2: 12, keepHoleRadiusMm: 15, unevenBias: lerp(0.7, 0, sk) };
+      p = { cellMm: 0.3, closeMm: lerp(4, 2.5, sk), unevenMm: wd('pinking').unevenMm * rf * mscale, unevenWavelengthMm: 30, minIslandMm2: 12, keepHoleRadiusMm: 15, unevenBias: wd('pinking').unevenBias };
       break;
     case 'deckle':
     default:
-      p = { cellMm: 0.3, closeMm: lerp(4, 2.5, sk), unevenMm: lerp(2.2, 0.3, sk) * rf * mscale, unevenWavelengthMm: 30, minIslandMm2: 12, keepHoleRadiusMm: 15, unevenBias: lerp(0.7, 0, sk) };
+      p = { cellMm: 0.3, closeMm: lerp(4, 2.5, sk), unevenMm: wd('deckle').unevenMm * rf * mscale, unevenWavelengthMm: 30, minIslandMm2: 12, keepHoleRadiusMm: 15, unevenBias: wd('deckle').unevenBias };
       break;
   }
   // Cutting on the line (lettering, margin ~0): don't bridge the glyph's notches and counters
@@ -154,10 +157,10 @@ export function toolRegionParams(tool: NonScissorsTool, skill: number, roughness
   // (a) no 2D margin noise: the tools drift along the arc themselves (ArcDrift, x human)
   p.unevenMm = 0;
   p.unevenBias = 0;
-  // physical detail limit: the closing bridges what the tool cannot get into; God-like gets into a bit more
+  // physical detail limit: the closing bridges what the tool cannot get into; the top level gets into a bit more
   p.closeMm *= ps;
   if (tool === 'knife' && fillHoles === 'auto') {
-    // (b) the hand decides which holes to bother with: none below Kindergarten (amendment f)
+    // (b) the hand decides which holes to bother with: none below the second level (amendment f)
     const d = knifeAutoHoleMm(r, ladder, ps);
     p.keepHoleRadiusMm = Number.isFinite(d) ? d / 2 : Infinity;
   }
