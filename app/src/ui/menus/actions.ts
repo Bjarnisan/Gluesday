@@ -312,7 +312,7 @@ export function levelMenuItem(level: InterfaceLevel): MenuItem {
 
 export const HAND_CURSORS_ON_STATUS = 'Hand cursors on';
 export const HAND_CURSORS_OFF_STATUS = 'Hand cursors off';
-export const HAND_CURSORS_MENU_HINT = 'Draw the scissors, knife and hand pointers by hand; they shake more at low skill';
+export const HAND_CURSORS_MENU_HINT = 'Draw every pointer by hand: thick crayon at low skill, fine and precise at high skill';
 
 /** Hand cursors on / off (the View menu item; the lasso flyout toggle writes the same pref). A session preference: no undo step. */
 export function toggleHandCursors() {

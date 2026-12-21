@@ -114,7 +114,7 @@ export function ThemeProvider(props: { children: React.ReactNode }) {
     root.style.colorScheme = theme.dark ? 'dark' : 'light';
     for (const [k, v] of Object.entries(cssVars(theme))) root.style.setProperty(k, v);
   }, [theme]);
-  useCraftLook(theme); // tilt, edges, tape and pointers follow the card's skill (ui/craft)
+  useCraftLook(); // tilt, edges, tape and pointers follow the card's skill (ui/craft)
 
   useEffect(() => {
     let cancelled = false;

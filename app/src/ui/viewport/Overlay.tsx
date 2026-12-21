@@ -12,6 +12,7 @@ import { cornersBox, layerFrame, layerOutlineLocal, ringsToPath, svgMatrix, type
 import { SHAPE_ICONS } from '../panels/shapeIcons';
 import type { SnapGuide } from './snap';
 import { edgeHandles } from './stretch';
+import { cursorVar } from '../craft/cursors';
 import { frameMemberIds, groupTag, handlesLocked, hoverIdsFor, memberOutlineIds, sideHandlesAllowed, singlePickedGroup } from './groupCanvas';
 
 export type Preview =
@@ -354,7 +355,7 @@ function OverlayImpl(props: OverlayProps) {
           frame.canScale &&
           sideOk &&
           edgeHandles(h.corners).map((e) => (
-            <g key={`edge${e.edge}`} data-handle={`edge${e.edge}`} className="vp-edge" style={{ cursor: e.cursor }}>
+            <g key={`edge${e.edge}`} data-handle={`edge${e.edge}`} className="vp-edge" style={{ cursor: cursorVar(e.cursor) }}>
               <g transform={`translate(${e.at[0].toFixed(1)} ${e.at[1].toFixed(1)}) rotate(${e.angle.toFixed(1)})`} data-handle={`edge${e.edge}`}>
                 <rect className="vp-hit" x={-half(e.len)} y={-HIT_HALF} width={half(e.len) * 2} height={HIT_HALF * 2} data-handle={`edge${e.edge}`} />
                 <rect

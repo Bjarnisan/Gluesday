@@ -160,6 +160,6 @@ export function craftStyleText(): string {
       ? `@property ${v.name} { syntax: '*'; inherits: true; }`
       : `@property ${v.name} { syntax: '${v.unit === 'deg' ? '<angle>' : v.unit === 'px' ? '<length>' : '<number>'}'; inherits: true; initial-value: ${v.today}; }`,
   );
-  const fixed = CRAFT_VARS.filter((v) => v.when === 'cut' && v.knob !== 'skill' && v.knob !== 'ease').map((v) => `${v.name}: ${v.today};`);
+  const fixed = CRAFT_KNOBS.filter((k) => DEFS[k].when === 'cut').map((k) => `${DEFS[k].css}: ${DEFS[k].at[2]}${DEFS[k].unit};`);
   return `${reg.join('\n')}\n${FIXED_GEOMETRY_SELECTOR} { ${fixed.join(' ')} }\n`;
 }
