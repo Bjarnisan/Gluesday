@@ -1,0 +1,408 @@
+/**
+ * The '3D paper' renderer: the standard Renderer with its scene passes replaced by three.js drawing real sheets (scene3d). Everything
+ * around the scene is inherited: zoom and pan frames, the desk, capture looks, print borders, tiled exports.
+ *
+ * A picture is the average of many passes (AA offset + one light sample set each, lighting.ts). The viewport shows the first few at
+ * once and refines while nothing moves; exports run all of them.
+ */
+import * as THREE from 'three';
+import { createGluePass } from '../../glue/gluePass';
+import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../../engine/renderModes';
+import type { LightInfo, RenderInput } from '../../render/contracts';
+import { getPaperType } from '../../model/papers';
+import { layoutOf } from '../../render/capture/caps';
+import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
+import { SceneBuilder, hexLinear, type Scene3D } from '../scene3d';
+import { SampledLights, sample2, type Bounds2 } from './lighting';
+import { SheetSet } from './sheets';
+
+/** Passes of a settled viewport picture, of a kept export and of a small preview. */
+export const PASSES = { view: 64, final: 96, preview: 12 } as const;
+/** Passes before the first picture of a changed scene, and per refining frame. */
+const FIRST = 4;
+const STEP = 4;
+
+const RESOLVE_VS = `#version 300 es
+layout(location=0) in vec2 a_unit;
+void main() { gl_Position = vec4(a_unit * 2.0 - 1.0, 0.0, 1.0); }`;
+/** Mean of the passes over the surround, encoded; three draws y up, the app's frames have the top row first. */
+const RESOLVE_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_sum;
+uniform sampler2D u_z;
+uniform vec3 u_around;
+uniform float u_aroundH;
+uniform float u_h;
+uniform float u_flip;
+layout(location=0) out vec4 o_color;
+layout(location=1) out vec4 o_height;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  if (u_flip > 0.5) p.y = int(u_h) - 1 - p.y;
+  vec4 c = texelFetch(u_sum, p, 0);
+  vec3 v = max(c.rgb + u_around * (1.0 - c.a), vec3(0.0));
+  o_color = vec4(mix(v * 12.92, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v)), 1.0);
+  vec4 z = texelFetch(u_z, p, 0);
+  o_height = vec4(z.a > 0.5 ? z.r : u_aroundH, 0.0, 0.0, 1.0);
+}`;
+
+const TARGET: THREE.RenderTargetOptions = { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false };
+
+/** The running average of one view of one scene. */
+interface Sum {
+  key: string;
+  w: number;
+  h: number;
+  mean: THREE.WebGLRenderTarget;
+  z: THREE.WebGLRenderTarget;
+  n: number;
+  used: number;
+}
+
+export class ThreeRenderer extends Renderer implements EngineRenderer {
+  private three: THREE.WebGLRenderer;
+  private builder = new SceneBuilder();
+  private lights = new SampledLights();
+  private sheets = new SheetSet(this.lights.u);
+  private world = new THREE.Scene();
+  private ortho = new THREE.OrthographicCamera();
+  private eye = new THREE.PerspectiveCamera(30, 1, 10, 5000);
+  private one: THREE.WebGLRenderTarget | null = null;
+  private heightMat = new THREE.ShaderMaterial({
+    vertexShader: 'varying float vz; void main() { vz = position.z; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying float vz; void main() { gl_FragColor = vec4(vz, 0.0, 0.0, 1.0); }',
+  });
+  private blend: { mat: THREE.ShaderMaterial; quad: THREE.Mesh; scene: THREE.Scene; cam: THREE.OrthographicCamera };
+  private env3: THREE.ExternalTexture | null = null;
+  private sums: Sum[] = [];
+  private clock = 0;
+  private scene: { key: unknown; scene: Scene3D } | null = null;
+  /** Passes wanted now, and whether they may be spread over frames. */
+  private want: { passes: number; spread: boolean } = { passes: PASSES.view, spread: true };
+  private pending: { n: number; of: number } | null = null;
+  /** Timing of the last picture (ms of main thread) and what it drew (docs, tests). */
+  readonly info3 = { sceneMs: 0, passMs: 0, passes: 0, triangles: 0, bytes: 0 };
+
+  constructor(private host: RenderModeHost) {
+    super(host.kit, createGluePass(host.kit));
+    this.three = new THREE.WebGLRenderer({ canvas: host.canvas, context: host.gl, antialias: false, alpha: false, preserveDrawingBuffer: true });
+    this.three.outputColorSpace = THREE.LinearSRGBColorSpace;
+    this.three.toneMapping = THREE.NoToneMapping;
+    this.three.autoClear = false;
+    this.three.setClearColor(0x000000, 0);
+    this.three.info.autoReset = false;
+    this.world.matrixWorldAutoUpdate = false;
+    this.world.add(this.sheets.group);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { t: { value: null }, a: { value: 1 } },
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: 'uniform sampler2D t; uniform float a; void main() { gl_FragColor = vec4(texelFetch(t, ivec2(gl_FragCoord.xy), 0) * a); }',
+      depthTest: false, depthWrite: false, transparent: true,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusConstantAlphaFactor,
+    });
+    const scene = new THREE.Scene();
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+    quad.frustumCulled = false;
+    scene.add(quad);
+    this.blend = { mat, quad, scene, cam: new THREE.OrthographicCamera() };
+    host.gl.getExtension('EXT_float_blend');
+    this.three.resetState();
+  }
+
+  // ------------------------------------------------------------------ the scene, straight down
+  protected override drawScene(input: RenderInput, reg: Region, f: Frame): SceneInfo {
+    const { project } = input;
+    const gl = this.kit.gl;
+    const cardThick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
+    this.stats.sceneRenders++;
+    const { light, cam } = this.sceneLight(input, cardThick);
+    const scene = this.sceneFor(input, light, cardThick);
+    const k = 25.4 / project.canvas.dpi;
+    const b: Bounds2 = { x0: reg.cx0 * k, x1: reg.cx1 * k, y0: -reg.cy1 * k, y1: -reg.cy0 * k };
+    const c = this.ortho;
+    c.position.set(cam[0], -cam[1], cam[2]);
+    c.near = 1;
+    c.far = cam[2] + 10;
+    const aim = (jx: number, jy: number) => {
+      const px = (b.x1 - b.x0) / reg.w, py = (b.y1 - b.y0) / reg.h;
+      c.left = b.x0 - c.position.x + jx * px;
+      c.right = b.x1 - c.position.x + jx * px;
+      c.bottom = b.y0 - c.position.y + jy * py;
+      c.top = b.y1 - c.position.y + jy * py;
+      c.updateProjectionMatrix();
+      c.updateMatrixWorld();
+      return c;
+    };
+    const sum = this.accumulate(scene, [reg.cx0, reg.cy0, reg.cx1, reg.cy1].map((v) => v.toFixed(3)).join(), reg.w, reg.h, aim, shadowBounds(b, scene));
+    const around = this.surround(input, scene.topMm, cardThick);
+    f.acc.bind();
+    f.acc.bindDrawBuffers([true, true]);
+    this.resolve(sum, around.color, around.height, true);
+    f.acc.bindDrawBuffers([true, false]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const rig = light.rig!;
+    return {
+      maxH: scene.topMm, cardH: cardThick, lampFalloff: rig.lampFalloff, finishWbS: [...rig.finishWbS], lightDir: [light.dir[0], light.dir[1], light.dir[2]],
+      sceneWhite: [...rig.sceneWhite], mWhite: [...rig.mWhite], classic: rig.classic,
+    };
+  }
+
+  private sceneFor(input: RenderInput, light: LightInfo, cardThick: number): Scene3D {
+    const key = [...this.sceneKey(input, 0), light];
+    const old = this.scene;
+    if (old && Array.isArray(old.key) && old.key.length === key.length && key.every((v, i) => v === (old.key as unknown[])[i])) return old.scene;
+    const t0 = performance.now();
+    const scene = this.builder.build(input, { light });
+    this.three.resetState();
+    this.sheets.sync(scene);
+    this.scene = { key, scene };
+    this.info3.sceneMs = performance.now() - t0;
+    // room and bounce
+    const u = this.lights.u;
+    const rig = light.rig!;
+    const face = scene.sheets[0].material.picture ? ([0.5, 0.5, 0.5] as const) : scene.sheets[0].material.faceColor;
+    u.gdBounce.value.set(0.45 * face[0], 0.45 * face[1], 0.45 * face[2]);
+    const e = rig.envOn > 0.5 ? this.envFrame : null;
+    if (e) {
+      if (!this.env3 || this.env3.sourceTexture !== e.tex) this.env3 = new THREE.ExternalTexture(e.tex);
+      u.gdEnvTex.value = this.env3;
+      u.gdEnvFloor.value.set(e.floor[0], e.floor[1], e.floor[2]);
+      u.gdEnvM.value.fromArray(Array.from(rig.envM));
+    }
+    u.gdEnvOn.value = e ? 1 : 0;
+    u.gdLampSpec.value = e ? 0 : 1;
+    const amb = light.ambientColor ?? this.ambient;
+    u.gdRoom.value.set(amb[0], amb[1], amb[2], light.ambient);
+    u.gdKey.value.set(light.dir[0], -light.dir[1], light.dir[2], rig.roomWin);
+    void cardThick;
+    return scene;
+  }
+
+  /** What shows where there is no paper. */
+  private surround(input: RenderInput, top: number, cardThick: number): { color: [number, number, number]; height: number } {
+    const s = layoutOf(input.project).surround;
+    if (s === 'scanner-lid') return { color: [0.85, 0.85, 0.83], height: top };
+    if (s === 'scanner-void' || s === 'black') return { color: [0.003, 0.003, 0.0035], height: -200 };
+    return { color: hexLinear(input.project.background.color), height: s === 'table' ? 0 : cardThick };
+  }
+
+  /** Brings the average of this view up to what is wanted now. */
+  private accumulate(scene: Scene3D, view: string, w: number, h: number, aim: (jx: number, jy: number) => THREE.Camera, lit: Bounds2): Sum {
+    const t3 = this.three;
+    const key = `${scene.version}|${view}|${w}x${h}`;
+    let s = this.sums.find((x) => x.key === key);
+    if (!s) {
+      s = this.sums.find((x) => x.w === w && x.h === h) ?? this.newSum(w, h);
+      s.key = key;
+      s.n = 0;
+    }
+    s.used = ++this.clock;
+    const goal = this.want.passes;
+    const run = this.want.spread ? Math.min(goal - s.n, s.n === 0 ? FIRST : STEP) : goal - s.n;
+    if (run > 0) {
+      const t0 = performance.now();
+      t3.resetState();
+      t3.info.reset();
+      if (!this.one || this.one.width !== w || this.one.height !== h) {
+        this.one?.dispose();
+        this.one = new THREE.WebGLRenderTarget(w, h, { ...TARGET, type: THREE.HalfFloatType, depthBuffer: true });
+      }
+      if (s.n === 0) {
+        this.world.overrideMaterial = this.heightMat;
+        t3.setRenderTarget(s.z);
+        t3.clear(true, true, false);
+        t3.render(this.world, aim(0, 0));
+        this.world.overrideMaterial = null;
+      }
+      for (let i = 0; i < run; i++) {
+        const n = s.n;
+        this.lights.pass(t3, this.world, scene, n, lit);
+        // a soft pixel: offsets with a tent profile of one pixel each way
+        const [a, b] = sample2(n, 0);
+        const tent = (q: number) => (q < 0.5 ? Math.sqrt(2 * q) - 1 : 1 - Math.sqrt(2 - 2 * q));
+        t3.setRenderTarget(this.one);
+        t3.clear(true, true, false);
+        t3.render(this.world, aim(tent(a) * 0.8, tent(b) * 0.8));
+        const { mat, scene: q, cam } = this.blend;
+        mat.uniforms.t.value = this.one.texture;
+        mat.uniforms.a.value = 1 / (n + 1);
+        mat.blendAlpha = 1 / (n + 1);
+        t3.setRenderTarget(s.mean);
+        t3.render(q, cam);
+        s.n++;
+      }
+      t3.setRenderTarget(null);
+      this.info3.passMs = performance.now() - t0;
+      this.info3.passes = run;
+      this.info3.triangles = t3.info.render.triangles;
+      t3.resetState();
+    }
+    this.info3.bytes = this.bytes3();
+    this.pending = this.want.spread && s.n < goal ? { n: s.n, of: goal } : this.pending;
+    return s;
+  }
+
+  private newSum(w: number, h: number): Sum {
+    // (two views at most: the whole card and the zoomed region; an older one makes room)
+    while (this.sums.length >= 2) {
+      this.sums.sort((a, b) => a.used - b.used);
+      const o = this.sums.shift()!;
+      o.mean.dispose();
+      o.z.dispose();
+    }
+    const s: Sum = {
+      key: '', w, h, n: 0, used: 0,
+      mean: new THREE.WebGLRenderTarget(w, h, { ...TARGET, depthBuffer: false }),
+      z: new THREE.WebGLRenderTarget(w, h, { ...TARGET, type: THREE.HalfFloatType, depthBuffer: true }),
+    };
+    this.sums.push(s);
+    return s;
+  }
+
+  /** The average into the bound framebuffer. */
+  private resolve(s: Sum, around: readonly number[], aroundH: number, flip: boolean): void {
+    const raw = (t: THREE.Texture) => (this.three.properties.get(t) as { __webglTexture: WebGLTexture }).__webglTexture;
+    const gl = this.kit.gl;
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    gl.colorMask(true, true, true, true);
+    this.kit.program('three-resolve', RESOLVE_VS, RESOLVE_FS).use()
+      .tex('u_sum', raw(s.mean.texture))
+      .tex('u_z', raw(s.z.texture))
+      .f('u_around', around[0], around[1], around[2])
+      .f('u_aroundH', aroundH)
+      .f('u_h', s.h)
+      .f('u_flip', flip ? 1 : 0);
+    this.kit.drawQuad();
+  }
+
+  // ------------------------------------------------------------------ frames: refine while nothing moves
+  override render(input: RenderInput, scale: number): RenderResult {
+    this.beginView();
+    const r = super.render(input, scale);
+    this.keepRefining();
+    return r;
+  }
+
+  override renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult {
+    this.beginView();
+    const r = super.renderView(input, view, want);
+    this.keepRefining();
+    return r;
+  }
+
+  private beginView(): void {
+    this.want = { passes: PASSES.view, spread: true };
+    this.pending = null;
+  }
+
+  /** An unfinished picture must not count as drawn: the next frame adds passes to it. */
+  private keepRefining(): void {
+    if (!this.pending) return;
+    for (const f of this.frames) f.sceneKey = null;
+    if (this.viewFrame) this.viewFrame.sceneKey = null;
+  }
+
+  wantsFrame(): boolean {
+    return !!this.pending;
+  }
+
+  progress(): RenderProgress | null {
+    const p = this.pending;
+    return p ? { value: p.n / p.of, label: `${p.n} of ${p.of} light samples` } : { value: 1 };
+  }
+
+  override renderToPixels(input: RenderInput, scale: number, quality: ExportQuality = 'final'): PixelImage {
+    const keep = this.want;
+    const pending = this.pending;
+    this.want = { passes: PASSES[quality], spread: false };
+    try {
+      return super.renderToPixels(input, scale);
+    } finally {
+      this.want = keep;
+      this.pending = pending;
+      // (export tiles are big: free their sums at once)
+      for (const s of this.sums.splice(0)) {
+        s.mean.dispose();
+        s.z.dispose();
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ tilted view
+  renderOrbit(input: RenderInput, view: ViewState, opts: { interacting: boolean }): void {
+    if (!this.ready || !view.orbit) return;
+    const { project } = input;
+    const gl = this.kit.gl;
+    const w = Math.max(1, Math.round(view.viewportW * view.dpr));
+    const h = Math.max(1, Math.round(view.viewportH * view.dpr));
+    const cardThick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
+    this.want = { passes: PASSES.view, spread: true };
+    this.pending = null;
+    const { light } = this.sceneLight(input, cardThick);
+    const scene = this.sceneFor(input, light, cardThick);
+    const { yawDeg, tiltDeg, zoom } = view.orbit;
+    const c = this.eye;
+    const yaw = (yawDeg * Math.PI) / 180, tilt = (tiltDeg * Math.PI) / 180;
+    const diag = Math.hypot(scene.widthMm, scene.heightMm);
+    c.fov = 28;
+    c.aspect = w / h;
+    const fit = (0.56 * diag) / Math.tan((c.fov * Math.PI) / 360) / Math.min(1, c.aspect);
+    const dist = fit / zoom;
+    const target = new THREE.Vector3(...scene.camera.target);
+    // tilt 0 = straight down with the card's top up; yaw turns round the card's normal
+    c.position.set(target.x + dist * Math.sin(tilt) * Math.sin(yaw), target.y - dist * Math.sin(tilt) * Math.cos(yaw), target.z + dist * Math.cos(tilt));
+    c.up.set(-Math.sin(yaw), Math.cos(yaw), 0);
+    if (tilt > 0.02) c.up.set(0, 0, 1);
+    c.near = Math.max(2, dist - diag);
+    c.far = dist + 6 * diag;
+    c.lookAt(target);
+    c.updateMatrixWorld();
+    const aim = (jx: number, jy: number) => {
+      c.setViewOffset(w, h, jx, jy, w, h);
+      return c;
+    };
+    const m = 12;
+    const lit: Bounds2 = { x0: -m, x1: scene.widthMm + m, y0: -scene.heightMm - m, y1: m };
+    const sum = this.accumulate(scene, `orbit|${yawDeg.toFixed(2)}|${tiltDeg.toFixed(2)}|${zoom.toFixed(3)}`, w, h, aim, lit);
+    if (opts.interacting) this.pending = null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    this.resolve(sum, [0.045, 0.04, 0.035], 0, false);
+  }
+
+  // ------------------------------------------------------------------ memory
+  private bytes3(): number {
+    let n = this.lights.bytes + this.sheets.bytes;
+    for (const s of this.sums) n += s.w * s.h * (16 + 8 + 4);
+    if (this.one) n += this.one.width * this.one.height * 12;
+    return n;
+  }
+
+  override dispose(): void {
+    this.three.resetState();
+    this.three.setRenderTarget(null);
+    this.sheets.dispose();
+    this.lights.dispose();
+    for (const s of this.sums.splice(0)) {
+      s.mean.dispose();
+      s.z.dispose();
+    }
+    this.one?.dispose();
+    this.heightMat.dispose();
+    this.blend.mat.dispose();
+    this.blend.quad.geometry.dispose();
+    this.three.dispose();
+    this.three.resetState();
+    super.dispose();
+  }
+}
+
+/** The card-plane rectangle whose light matters for what is seen in `b`: paper above it is seen where its rays cross the plane. */
+function shadowBounds(b: Bounds2, s: Scene3D): Bounds2 {
+  // (a point at height z looks its light up at most 6 z further on, for the lowest light that matters)
+  const m = Math.min(25, 0.5 + 3 * (s.topMm - s.cardThicknessMm));
+  return { x0: Math.max(-30, b.x0 - m), y0: Math.max(-s.heightMm - 30, b.y0 - m), x1: Math.min(s.widthMm + 30, b.x1 + m), y1: Math.min(30, b.y1 + m) };
+}
