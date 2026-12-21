@@ -8,7 +8,7 @@
  *  - chips/buttons draw their paper in a ::before (size-agnostic hand-cut polygon, slight seeded
  *    rotation) so the label text itself is never rotated, clipped or filtered.
  */
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { chipPolygon, sheetOutline, strHash, tapePolygon, hash32, type EdgeKind, type EdgeSet } from './paperGeometry';
 import { Icon, type IconName } from './icons';
@@ -16,6 +16,7 @@ import { useUiTheme } from '../theme/useUiTheme';
 import './kit.css';
 import './thumbFx.css';
 import { setClosing, useExit } from './useExit';
+import { DialogHostContext } from './useDialogHost';
 import { thumbFxOf, thumbFxProps, type ThumbFxKey } from './thumbFx';
 
 export { Icon, ICON_NAMES } from './icons';
@@ -984,6 +985,16 @@ function firstFocusTarget(root: HTMLElement): HTMLElement | null {
   );
 }
 
+/** Supplied by every Dialog: a footer button calls `requestClose()` to play the exit, then the parent's onClose runs. */
+export interface DialogCloseValue {
+  requestClose: () => void;
+}
+export const DialogCloseContext = createContext<DialogCloseValue | null>(null);
+/** The close-with-exit of the enclosing Dialog (a no-op outside one). Use it from components rendered inside the Dialog. */
+export function useDialogClose(): () => void {
+  return useContext(DialogCloseContext)?.requestClose ?? (() => undefined);
+}
+
 export function Dialog(props: Children & { title: React.ReactNode; onClose: () => void; width?: number | string; footer?: React.ReactNode; className?: string; seed?: string | number; icon?: IconName; /** The owner already removed this sheet (a store-driven host keeps it for the exit): play the exit now. */ closing?: boolean; /** Called when the sheet's own controls (Esc, backdrop, X) start closing it, before the exit: the answer is given first. */ onCloseStart?: () => void }) {
   const theme = useUiTheme();
   const seedKey = props.seed ?? (textOf(props.title) || undefined);
@@ -998,17 +1009,21 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
   // UI-31/33: closing from the sheet's own controls (Esc, backdrop, the close button) plays the exit (the sheet is inert and
   // has returned the focus from its first frame), then the parent's onClose unmounts it
   const [open, setOpen] = useState(true);
-  const { mounted, closing } = useExit(open && !props.closing);
+  // the owner (props.closing) or the dialog host (the store closed it) already removed the sheet: only the exit is left
+  const hostClosing = useContext(DialogHostContext).closing;
+  const removed = !!props.closing || hostClosing;
+  const { mounted, closing } = useExit(open && !removed);
   const requestClose = () => {
-    if (props.closing) return;
+    if (removed) return;
     props.onCloseStart?.();
     setOpen(false);
   };
   const requestRef = useRef(requestClose);
   requestRef.current = requestClose;
   useEffect(() => {
-    if (!mounted) closeRef.current();
-  }, [mounted]);
+    // (a host-kept sheet is already closed in the store: calling onClose again could close a dialog opened since)
+    if (!mounted && !hostClosing) closeRef.current();
+  }, [mounted, hostClosing]);
   useEffect(() => {
     setClosing(backdropRef.current, closing);
     if (closing && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
@@ -1040,9 +1055,11 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
       to.focus();
     }
   };
+  const closeCtx = useMemo<DialogCloseValue>(() => ({ requestClose: () => requestRef.current() }), []);
   const titleText = textOf(props.title);
   const edges: EdgeSet | 'auto' = theme.edges.main === 'deckle' ? ['deckle', 'deckle', 'deckle', 'deckle'] : 'auto';
   return (
+    <DialogCloseContext.Provider value={closeCtx}>
     <div ref={backdropRef} className="pk-dialog-backdrop" data-state="open" onPointerDown={(e) => e.target === e.currentTarget && requestClose()}>
       <div ref={boxRef} tabIndex={-1} onKeyDown={onKeyDown} className={`pk-dialog ${props.className ?? ''}`} style={{ width: props.width ?? 560 }} role="dialog" aria-modal="true" aria-label={titleText || undefined}>
         <PaperSheet seed={seed} edges={edges} color={theme.colors.panelAlt} tape="corners" amp={theme.edges.amp + 1} />
@@ -1059,6 +1076,22 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
         {props.footer && <footer className="pk-dialog-foot">{props.footer}</footer>}
       </div>
     </div>
+    </DialogCloseContext.Provider>
+  );
+}
+
+/** A footer button that closes its dialog with the exit: `requestClose` first runs the actions (`onClick`), as Esc/X do. */
+export function DialogCloseButton(props: React.ComponentProps<typeof Button>) {
+  const requestClose = useDialogClose();
+  const { onClick, ...rest } = props;
+  return (
+    <Button
+      {...rest}
+      onClick={(e) => {
+        onClick?.(e);
+        requestClose();
+      }}
+    />
   );
 }
 

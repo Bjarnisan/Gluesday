@@ -112,3 +112,27 @@ Also removed 3 stray BEL (0x07) control characters in UI-23 and UI-31 (PowerShel
 File checks after writing: valid UTF-8, no BOM, 10085 CRLF endings and 10085 LF (no bare CR or LF), ends with CRLF as before. Line count was unchanged (10071) after the mojibake pass; it is 10085 now only because of the 14 lines of the two added rows.
 
 Nothing was committed, staged or checked out. Only `docs/REQUIREMENTS.md` was edited and this file was written. Working copies of the original (`req_orig.md`) and the mojibake-fixed file are in the session scratchpad.
+
+## 6. Follow-up pass (same day)
+
+Scripted edits to `docs/REQUIREMENTS.md` only (a copy of the file before this pass is in the session scratchpad as `REQUIREMENTS.before2.md`).
+
+Rows flagged in section 1 as questionable, decided from their own evidence (no Status word changed, because none is unambiguous):
+
+- Met rows with a residual "Missing:" clause stay Met: UI-110 (hand run done, scripted headless run and photo-card export not), UI-112 (look at each paper's print not done), UI-113 (owner's own file not available), CUT-043 (owner decided "0.058" on 20 Dec, so Met by decision), GLU-076 (the early no-code note is already marked obsolete), NFR-052, NFR-017 (wave checks do not cite IDs yet). The clause lists a residual check, not a missing feature.
+- Partly met rows TXT-10, AI-06 and DOC-042: section 1 said no gap was listed. That was wrong: each row's Note carries "Missing: no test ..." (a missing test or recorded check). Status Partly met is consistent. Left.
+- Designed or Planned rows UI-27 (not built, deliberately skipped), UI-36 (not built), RND-136 (modules exist but are not wired, explicit "stays Designed"), RND-068 (not built), RND-142 (nothing built), NFR-090, NFR-116: evidence matches the Status. Left.
+- DOC-075 stays Designed (its own behaviour has no evidence); its stale History sentence was already marked obsolete.
+- The 7 Partly met list entries that were Met in their row (DOC-021, DOC-022, DOC-024, DOC-048, RND-043, CUT-043, UI-107) are gone from the list because it was regenerated (below). Their rows remain Met.
+
+Repeated and stale sentences:
+
+- The no-gating sentence ("Built 20 Dec as a static pin ... Missing: it does not enable every tool in 3 editing modes x 5 ladder stops") appeared on 98 rows (section 2 said about 110; 5 more rows mention `noGating.test.ts` in their own evidence and were left alone). Each of the 98 now reads "No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence." The rest of each row's Evidence is untouched.
+- "Missing: No peel/ code in the app yet." on 40 rows (DOC-079 to DOC-139; DOC-092 was already fixed) now says the row's own behaviour has no evidence yet and names the peel code that exists (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`, all checked to exist) without claiming the row is built. Two other rows with "Missing: No code" (one mentions a peel/ module) were left, because they are specific to their rows.
+- "Missing: No History panel, hover preview or split Undo button ..." on 13 rows now names `app/src/ui/panels/HistoryPanel.tsx` (exists) and DOC-246/DOC-247, again without claiming the row is built. DOC-075 was already fixed.
+
+Index list: the "Partly met" list is a plain bullet list, so it was regenerated from the rows. It now holds all 333 Partly met rows, grouped by area with a heading line per area (CUT 74, SKL 13, PAP 24, GLU 45, CLR 5, RND 65, TXT 4, AI 2, DOC 49, UI 33, REF 2, NFR 17). 154 entries keep their existing hand-written "missing" text; 179 new entries take the first "Missing:" clause from the row (cut at a sentence end, 260 characters at most) or "See the row for what is still missing." where the row has none. The intro sentence about a "curated subset" was replaced.
+
+Counts: no Status word changed in this pass, so the At a glance table (checked per area against the rows: all 12 areas and the Total row match, 1208 rows plus 31 Superseded bullets = 1239), the per-area sentences and the snapshot totals are unchanged; one sentence was added to the snapshot line.
+
+Checks: the set of 1208 row headers is identical before and after; UTF-8, no BOM, 10292 CR and 10292 LF (all CRLF pairs), no mojibake, no BEL characters. BACKLOG.md untouched.

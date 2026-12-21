@@ -131,8 +131,24 @@ try {
     sync();
     for (let i = 0; i < 60; i++) { t = performance.now(); e.frame(); sync(); stat.push(performance.now() - t); }
     // forced full re-render (the renderer's own caches dropped): what a content change costs
+    // The first ~15 forced frames after idle run 2x slower on a discrete GPU (power-state ramp: CPU submit time is flat at ~4.6 ms
+    // while the wall time falls 14 -> 7 ms over ~200 ms), so they are reported on their own ('ramp'); the steady state is the
+    // next 100 frames after a 40-frame discarded warm-up (NFR-086: a 20-sample p95 was just the ramp's tail).
+    const ramp = [];
+    const cpuSubmit = [];
+    for (let i = 0; i < 15; i++) { e.renderer.invalidate(); t = performance.now(); e.frame(); sync(); ramp.push(performance.now() - t); }
+    for (let i = 0; i < 40; i++) { e.renderer.invalidate(); e.frame(); }
+    sync();
     const full = [];
-    for (let i = 0; i < 20; i++) { e.renderer.invalidate(); t = performance.now(); e.frame(); sync(); full.push(performance.now() - t); }
+    for (let i = 0; i < 100; i++) {
+      e.renderer.invalidate();
+      t = performance.now();
+      e.frame();
+      const tc = performance.now();
+      sync();
+      full.push(performance.now() - t);
+      cpuSubmit.push(tc - t);
+    }
     // GPU timer
     const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     let gpu = { available: !!tq };
@@ -154,17 +170,22 @@ try {
       gpu = { available: true, samples: times.length, disjoint, fullFrameGpuMsMedian: times.length ? median_(times) : null, fullFrameGpuMsMax: times.length ? Math.max(...times) : null };
     }
     function median_(a) { const s = [...a].sort((x, y) => x - y); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; }
-    return { renderer, canvas: [c.width, c.height], layers: layers.length, kinds, glueTypes: glues.length, pieces, buildMs, firstFramesMs, memBefore, memAfter, memNow: mem(), stat, full, gpu, acct: e.renderer.gpuAccounting() };
+    return { renderer, canvas: [c.width, c.height], layers: layers.length, kinds, glueTypes: glues.length, pieces, buildMs, firstFramesMs, memBefore, memAfter, memNow: mem(), stat, full, ramp, cpuSubmit, gpu, acct: e.renderer.gpuAccounting() };
   });
   const s = out.scene;
   const q = (a, f) => [...a].sort((x, y) => x - y)[Math.floor(a.length * f)];
   s.static = { medianMs: r2(median(s.stat)), p95Ms: r2(q(s.stat, 0.95)), minMs: r2(Math.min(...s.stat)) };
   s.fullRerender = { medianMs: r2(median(s.full)), p95Ms: r2(q(s.full, 0.95)), maxMs: r2(Math.max(...s.full)) };
+  s.rampFirst15 = { medianMs: r2(median(s.ramp)), maxMs: r2(Math.max(...s.ramp)) };
+  s.cpuSubmitMs = { medianMs: r2(median(s.cpuSubmit)), p95Ms: r2(q(s.cpuSubmit, 0.95)) };
   delete s.stat;
   delete s.full;
+  delete s.ramp;
+  delete s.cpuSubmit;
   console.log(`renderer ${s.renderer}; canvas ${s.canvas.join('x')}; ${s.layers} layers ${JSON.stringify(s.kinds)}; ${s.pieces} pieces`);
   console.log(`build time (setProject -> idle) ${r2(s.buildMs)} ms; first 3 frames ${r2(s.firstFramesMs)} ms`);
-  console.log(`static redraw median ${s.static.medianMs} ms p95 ${s.static.p95Ms}; forced full re-render median ${s.fullRerender.medianMs} ms p95 ${s.fullRerender.p95Ms} max ${s.fullRerender.maxMs}`);
+  console.log(`static redraw median ${s.static.medianMs} ms p95 ${s.static.p95Ms}; forced full re-render median ${s.fullRerender.medianMs} ms p95 ${s.fullRerender.p95Ms} max ${s.fullRerender.maxMs} (steady: 100 frames after a 40-frame warm-up)`);
+  console.log(`  first 15 forced frames after idle (GPU power-state ramp): median ${s.rampFirst15.medianMs} ms max ${s.rampFirst15.maxMs}; CPU submit median ${s.cpuSubmitMs.medianMs} ms p95 ${s.cpuSubmitMs.p95Ms}`);
   console.log(`heap before ${JSON.stringify(s.memBefore)} after ${JSON.stringify(s.memAfter)}`);
   console.log(`frame targets steady ${(s.acct.steadyBytes / 1048576).toFixed(1)} MB peak ${(s.acct.peakBytes / 1048576).toFixed(1)} MB`);
   console.log(`GPU timers ${JSON.stringify(s.gpu)}`);

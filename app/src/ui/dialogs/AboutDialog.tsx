@@ -1,6 +1,6 @@
 /** About / how-to. OWNER: UI theme agent. */
 import { useStore } from '../../state/store';
-import { APP_LOGO_SEED, APP_NAME, Button, CutoutTitle, Dialog, Icon, Kbd, StickyNote, type IconName } from '../kit';
+import { APP_LOGO_SEED, APP_NAME, Button, CutoutTitle, Dialog, DialogCloseButton, Icon, Kbd, StickyNote, type IconName } from '../kit';
 import { STYLES } from '../../model/styles';
 import { openReferenceLibrary } from '../references/ReferenceLibrary';
 import './dialogs.css';
@@ -57,9 +57,7 @@ export function AboutDialog() {
           >
             Reference library
           </Button>
-          <Button variant="primary" onClick={close}>
-            Let’s cut!
-          </Button>
+          <DialogCloseButton variant="primary">Let’s cut!</DialogCloseButton>
         </>
       }
     >

@@ -23,6 +23,7 @@ import { OpenProjectDialog } from './project/OpenProjectDialog';
 import { ReferenceLibraryDialog } from './references/ReferenceLibrary';
 import { RegionBoundary } from './diag/RegionBoundary';
 import { useProjectLifecycle } from '../project/lifecycle';
+import { DialogHostContext, useDialogHost } from './kit/useDialogHost';
 import './app.css';
 
 // DEV crash tests (__gluesdayDiag.crash('render' | 'region')): the probe is loaded lazily from
@@ -58,9 +59,13 @@ function DialogSwitch({ dialog }: { dialog: DialogId }) {
 
 function Dialogs() {
   const dialog = useStore((s) => s.ui.dialog);
+  // the store drops the dialog at once; the host keeps it mounted for the exit (UI-31/33)
+  const { shown, closing } = useDialogHost(dialog);
   return (
-    <RegionBoundary region={`dialog (${dialog ?? 'none'})`} kind="dialog" resetKey={dialog} onClose={() => useStore.getState().closeDialog()}>
-      <DialogSwitch dialog={dialog} />
+    <RegionBoundary region={`dialog (${shown ?? 'none'})`} kind="dialog" resetKey={shown} onClose={() => useStore.getState().closeDialog()}>
+      <DialogHostContext.Provider value={{ closing }}>
+        <DialogSwitch dialog={shown} />
+      </DialogHostContext.Provider>
     </RegionBoundary>
   );
 }

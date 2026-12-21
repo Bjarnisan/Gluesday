@@ -1,7 +1,7 @@
 /** New card: name, card size, project style. OWNER: UI theme agent. */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { Button, Dialog, Field, Select, StickyNote, TextInput, Toggle } from '../kit';
+import { Button, Dialog, DialogCloseButton, Field, Select, StickyNote, TextInput, Toggle } from '../kit';
 import { DEFAULT_STYLE_ID, STYLES } from '../../model/styles';
 import { CANVAS_PRESETS } from '../../model/units';
 import { createProject, DEFAULT_PROJECT_NAME, startLoose } from '../../model/factory';
@@ -257,9 +257,7 @@ export function NewProjectDialog() {
               </Button>
             </span>
           )}
-          <Button variant="plain" onClick={close}>
-            Cancel
-          </Button>
+          <DialogCloseButton variant="plain">Cancel</DialogCloseButton>
           <Button variant="primary" icon="scissors" size="lg" onClick={() => void create()}>
             Start cutting
           </Button>

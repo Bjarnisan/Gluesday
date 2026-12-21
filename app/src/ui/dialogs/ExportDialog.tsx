@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { exportSize } from '../../render/capture/caps';
-import { Button, ChoiceChips, Dialog, Field, Slider, Spinner, StickyNote, TextInput } from '../kit';
+import { Button, ChoiceChips, Dialog, DialogCloseButton, Field, Slider, Spinner, StickyNote, TextInput } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import './dialogs.css';
@@ -118,9 +118,7 @@ export function ExportDialog() {
       footer={
         <>
           {stage && <Spinner label={stage} />}
-          <Button variant="plain" onClick={close}>
-            {result ? 'Done' : 'Cancel'}
-          </Button>
+          <DialogCloseButton variant="plain">{result ? 'Done' : 'Cancel'}</DialogCloseButton>
           <Button variant="primary" icon="download" size="lg" onClick={() => void doExport()} disabled={!!stage}>
             {result ? 'Export again' : `Export ${fmt.toUpperCase()}`}
           </Button>

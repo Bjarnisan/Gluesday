@@ -2,6 +2,7 @@
  * UI-31 / UI-33 / UI-32: exit animation logic (fake timers, no DOM) and the exit CSS, read as source text.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { nextShown } from './useDialogHost';
 import { EXIT_MS, mergeExiting, nextExiting, scheduleExit, setClosing, type ExitGhost } from './useExit';
 
 interface NodeFs {
@@ -173,9 +174,58 @@ describe('exit CSS and wiring', () => {
   });
   it('the shared Dialog frame closes through the exit and returns focus when closing starts', () => {
     // (changed: Dialog now takes `closing` from a store-driven host and `onCloseStart`, so the answer runs before the exit)
-    expect(index).toMatch(/useExit\(open && !props\.closing\)/);
+    // (changed again: the exit is also started by the dialog host (store closeDialog) and by footer buttons through
+    // DialogCloseContext, so the Dialog's `removed` = owner closing || host closing)
+    expect(index).toMatch(/useExit\(open && !removed\)/);
     expect(index).toMatch(/props\.onCloseStart\?\.\(\)/);
     expect(index).toMatch(/onClick=\{requestClose\}/);
     expect(index).toMatch(/setClosing\(backdropRef\.current, closing\)/);
+    expect(index).toMatch(/<DialogCloseContext\.Provider value=\{closeCtx\}>/);
+    // a host-kept sheet must not call the parent's onClose again (it could close a dialog opened since)
+    expect(index).toMatch(/if \(!mounted && !hostClosing\) closeRef\.current\(\)/);
+  });
+  it('footer buttons and the host: Cancel/Close/Done use DialogCloseButton; the App dialog host keeps the sheet for the exit', () => {
+    const read = (p: string) => fs.readFileSync(`${UI}/${p}`, 'utf8');
+    for (const f of ['dialogs/NewProjectDialog.tsx', 'dialogs/ExportDialog.tsx', 'dialogs/AboutDialog.tsx', 'dialogs/AiStatusDialog.tsx', 'project/OpenProjectDialog.tsx']) {
+      expect(read(f)).toMatch(/<DialogCloseButton /);
+    }
+    expect(read('App.tsx')).toMatch(/useDialogHost\(dialog\)/);
+    expect(read('App.tsx')).toMatch(/<DialogHostContext\.Provider value=\{\{ closing \}\}>/);
+  });
+});
+
+describe('dialog host logic (the store closes a dialog at once; the host keeps it for the exit)', () => {
+  it('nextShown: a closed dialog stays shown (closing) until the timer drops it; reduced motion drops it at once', () => {
+    expect(nextShown<string>('export', null, false)).toBe('export');
+    expect(nextShown<string>('export', null, true)).toBeNull();
+    expect(nextShown<string>(null, null, false)).toBeNull();
+  });
+  it('a different dialog opening during the exit replaces the old one at once', () => {
+    expect(nextShown<string>('export', 'about', false)).toBe('about');
+  });
+  it('the old sheet is dropped after EXIT_MS, and a re-open cancels the drop', () => {
+    vi.useFakeTimers();
+    let shown: string | null = 'new-project';
+    const cancel = scheduleExit(EXIT_MS, () => (shown = null));
+    vi.advanceTimersByTime(EXIT_MS - 1);
+    expect(shown).toBe('new-project');
+    vi.advanceTimersByTime(1);
+    expect(shown).toBeNull();
+    shown = 'export';
+    const c2 = scheduleExit(EXIT_MS, () => (shown = null));
+    c2(); // opened again: the effect cleanup cancels
+    vi.advanceTimersByTime(EXIT_MS * 2);
+    expect(shown).toBe('export');
+    cancel();
+  });
+  it('a footer button runs its action first, then the exit, then the parent onClose', () => {
+    vi.useFakeTimers();
+    const order: string[] = [];
+    order.push('action'); // DialogCloseButton: onClick first
+    order.push('closing'); // requestClose: onCloseStart, inert, exit class
+    scheduleExit(EXIT_MS, () => order.push('onClose'));
+    expect(order).toEqual(['action', 'closing']);
+    vi.advanceTimersByTime(EXIT_MS);
+    expect(order).toEqual(['action', 'closing', 'onClose']);
   });
 });

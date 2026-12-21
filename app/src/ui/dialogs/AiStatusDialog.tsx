@@ -4,7 +4,7 @@
  * Friendly part names; the raw model names sit in a folded "Details" block. OWNER: UI theme agent.
  */
 import { useEffect, useState } from 'react';
-import { Button, Dialog, Spinner, StickyNote } from '../kit';
+import { Button, Dialog, DialogCloseButton, Spinner, StickyNote } from '../kit';
 import { refreshAiStatus } from '../../ai/status';
 import { useAiStatus } from '../ai/useAiStatus';
 import { aiSummary, listModels, useMenuUi } from '../menus/menuStore';
@@ -44,9 +44,7 @@ export function AiStatusDialog() {
           <Button icon="refresh" onClick={recheck} disabled={checking}>
             Check again
           </Button>
-          <Button variant="primary" onClick={close}>
-            Done
-          </Button>
+          <DialogCloseButton variant="primary">Done</DialogCloseButton>
         </>
       }
     >

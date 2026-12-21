@@ -6,7 +6,7 @@
 import '../../project/autoInstall'; // fallback until App.tsx calls useProjectLifecycle()
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../state/store';
-import { Button, Dialog, Kbd, Spinner, Tape, TextInput } from '../kit';
+import { Button, Dialog, DialogCloseButton, Kbd, Spinner, Tape, TextInput } from '../kit';
 import { NOTEPAD, PrintSheet, TORN_BOTTOM } from './paper';
 import {
   deleteBackendProject,
@@ -124,9 +124,7 @@ export function OpenProjectDialog() {
           <span className="pp-hint pp-spacer">
             Tip: drop a .gluesday (or older .xmascard) file anywhere to open it · <Kbd>Ctrl+S</Kbd> save · <Kbd>Ctrl+Shift+S</Kbd> save a copy
           </span>
-          <Button variant="plain" onClick={close}>
-            Close
-          </Button>
+          <DialogCloseButton variant="plain">Close</DialogCloseButton>
         </>
       }
     >
