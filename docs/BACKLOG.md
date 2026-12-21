@@ -1,4 +1,4 @@
-# Backlog (the one queue)
+﻿# Backlog (the one queue)
 
 Rule: every owner request goes in here the moment it is said, in the owner's words, with its REQUIREMENTS row. Nothing is
 "queued in my head". Each turn starts by reading this file and ends by updating it. States: **Open** (not started),
@@ -47,7 +47,7 @@ Updated: 20 Dec 2026 (all agents finished; tsc clean; 3146 tests pass; glitter g
 | Pour speed gate has a thin margin | optional speed-up |
 | Re-run tests/glitter picture checks, tests/edgeao, identity baselines | tests/ui/glitter.mjs re-run 20 Dec: 495 pass after two over-tight checks were loosened (G11 centroid height now 30 mm because blows are turbulent on purpose; G2 export noise bound; a pour-amount check 2..2.5) - not app regressions; compile gate re-recorded; picture checks, edgeao and identity still not re-run (identity/edgeao need the Vite dev server on 5173 and will differ by design where wet glue, hot glue and tape changed) |
 
-| Start a project from a picture: card takes the picture's aspect ratio, with crop | owner asked again 20 Dec; already built as UI-110 (New card dialog, button 'Start from my own photo...'). Seen: the button is in the dialog. Not re-driven end to end today. Ask owner what is missing |
+| Start a project from a picture: card takes the picture's aspect ratio, with crop | owner asked again 20 Dec; already built as UI-110 (New card dialog, button 'Start from my own photo...'). Seen: the button is in the dialog. Not re-driven end to end today. Ask owner what is missing. Checked 21 Dec in code: the photo is already set as the card sheet's background, not a cut-out piece (NewProjectDialog.printPhotoOnCard -> setCardBackground -> background.imageAssetId, framed to the crop, on the chosen 'Print the photo on' paper); 19 dialog tests pass incl. whole photo, crop, unreadable photo, no-photo unchanged. Seen: no (rendered look of the printed photo not looked at in a browser this turn) |
 | Audit punch lists (TXT/AI/DOC): peel marks and Dry fit/Stuck down (L), delete animations (L), desk scraps (L), undo history saved in the file (M), History panel (M-L), autosave recovery skips normalizeProject (S) | audit 20 Dec |
 
 | Audit punch list (CUT): scissors realism (blind judge flagged 34 of 35 tiles as computer-drawn) L; God-like/burn evenness M; Master hand-error floor 0.15 vs 0.058 mm (owner decision, S); laser/die render side L; grain and torn physics M-L; edge rendering L; resize/mirror re-cut rules M; imperfect copies M | audit 20 Dec; CUT 37 met / 66 partly / 37 designed / 25 planned |
@@ -106,3 +106,7 @@ Glitter speed gates held 2 runs on an idle machine after the repeat-blow change 
 Seen 20 Dec: the red line on the glue smear is only the selection outline (gone when nothing is selected). Hot glue (GLU-140, Mess 100%) shows clear glossy blobs at the bauble's edge; at the default 5% Mess nothing shows at 48-82% zoom (long strings still need skill stored on glue layers, owner decision).
 
 Still to look at: ambient occlusion on the light-facing side, hot glue strings, glitter follow, desk camera look, edge shadow tint, thin paper.
+
+| Tape realism helpers (agent, 21 Dec): app/src/glue/tapeSeam.ts built + tested (tapeSeam.test.ts): tapeOverlap (convex clip of two strips, seam darkening by kind, stronger for clumsy hands) and tapeLongFray (masking/washi long-edge fray, 0 at God-like). NOT consumed: no shader input exists for overlap or long-edge fray; shader work remaining = overlap-polygon darkening in the glue/tape pass and a long-edge fray texture in tapeFS (piece HLSL untouched). Lifting corners, wrinkles, misalignment, bubbles by skill already exist (GLU-135). seen: no | GLU-135, ATTACH_EFFECTS |
+| Dry-fit indicator check (agent, 21 Dec): already built (UI-111/UI-114 and the mode switch): status-bar mode chip, Dry fit/Stuck down/For keeps switch, per-piece Loose chip in the Layers row, HoldNote on the piece panel; no change needed. seen: no (this turn) | DOC-079..139 |
+| Glitter turbulence and clumping (21 Dec agent): turbulence already built (GLU-129), now tested against breath strength; cohesion added in the pour (flakes cling to touching neighbours, 0.6 at Daycare to 0 at God-like, patchy pours only). Unit tests, gates and 495 UI checks pass; not seen in the app; blown flakes do not clump on landing yet | GLU-CLUMP |

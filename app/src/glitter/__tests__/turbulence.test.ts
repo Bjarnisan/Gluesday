@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The turbulent blow (owner request, 19 Dec 2026: more turbulence so the glitter is not blown in a straight line and gets
  * everywhere). sim/turbulence.ts and its use in sim/blow.ts; docs/GLITTER.md 1.5.
  *
@@ -163,6 +163,15 @@ describe('the blow with turbulence', { timeout: 40000 }, () => {
     expect(share(0)).toBe(0);
     expect(share(1)).toBeGreaterThan(0.02);
     expect(share(1)).toBeGreaterThan(share(DEFAULT_TURBULENCE) - 1e-9);
+  });
+
+  it('the scatter depends on the strength of the breath: a harder blow throws flakes further sideways than a gentle one (never a straight line)', () => {
+    const sx = (st: 'gentle' | 'normal' | 'hard') => mean(seeds.map((s) => spreadX(blowWith(DEFAULT_TURBULENCE, s, { strength: st }).deposit).sx));
+    const straight = mean(seeds.map((s) => spreadX(blowWith(0, s, { strength: 'normal' }).deposit).sx));
+    const g = sx('gentle');
+    const n = sx('normal');
+    expect(n).toBeGreaterThan(g);
+    expect(n).toBeGreaterThan(2 * straight);
   });
 
   it('every blow is deterministic, and a run cut into slices of any size gives the same bytes', () => {

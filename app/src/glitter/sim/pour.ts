@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The pour (docs/GLITTER.md 1.5): flakes fall on the card along a dragged path, or over all the glue.
  *
  * A flake lands at a position drawn from the stream (a bell-shaped spread across the stream width, centred on the path
@@ -309,7 +309,51 @@ export class PourJob implements SimJob {
           return;
         }
       }
+      if (patch && this.clump(h, lat, other, i, j)) return;
     }
     if (addLoose(lat, null, i, j, h) < 0) this.stats.dropped++;
+  }
+
+  /**
+   * Cohesion (flakes clump): a flake that did not stick may cling to a free glue slot that touches a held flake, with the
+   * skill's cohesion times that glue's grab. Tries two opposite slots of the 8 around its own, from a start drawn from the flake, so it is
+   * deterministic and independent of slicing; only a patchy pour clumps (God-like and even pours are untouched).
+   */
+  private clump(h: number, lat: Lattice, other: Lattice | null, i: number, j: number): boolean {
+    const co = this.p.effects.cohesion ?? 0;
+    if (!(co > 0) || !(draw(h, 30) < co)) return false;
+    const f = this.f;
+    const d = lat.data;
+    const start = Math.floor(draw(h, 31) * 8);
+    for (let n = 0; n < 2; n++) {
+      const q = (start + n * 4) & 7;
+      const i2 = i + (q < 3 ? q - 1 : q === 3 ? -1 : q === 4 ? 1 : q - 6);
+      const j2 = j + (q < 3 ? -1 : q < 5 ? 0 : 1);
+      if (i2 < 0 || j2 < 0 || i2 >= lat.w || j2 >= lat.h) continue;
+      const k2 = j2 * lat.w + i2;
+      if (d[k2] & SLOT_HELD || (other && other.data[k2] & SLOT_HELD)) continue;
+      // the target must touch a held flake (it clumps), not just be free
+      let touch = false;
+      for (let dj = -1; dj <= 1 && !touch; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          const a = i2 + di;
+          const b = j2 + dj;
+          if ((di || dj) && a >= 0 && b >= 0 && a < lat.w && b < lat.h && d[b * lat.w + a] & SLOT_HELD) {
+            touch = true;
+            break;
+          }
+        }
+      }
+      if (!touch) continue;
+      const cx = Math.floor(((i2 + 0.5) * lat.pitchMm) / f.cell);
+      const cy = Math.floor(((j2 + 0.5) * lat.pitchMm) / f.cell);
+      const g2 = f.grab[Math.min(f.fh - 1, cy) * f.fw + Math.min(f.fw - 1, cx)];
+      if (g2 && draw(h, 32) < GRAB2[g2] && this.patch && this.takes(this.patch, i2, j2, lat)) {
+        d[k2] |= SLOT_HELD;
+        this.stats.stuck++;
+        return true;
+      }
+    }
+    return false;
   }
 }

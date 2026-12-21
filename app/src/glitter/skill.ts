@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The skill table of the glitter simulation (docs/GLITTER.md 1.6).
  *
  * The skill is a ladder value 0..1 (model/skill.ts: Daycare 0, Kindergarten .25, Weekend crafter .5, Master paper
@@ -35,6 +35,11 @@ export const SEAM_CATCH = [1, 0.9, 0.7, 0.6, 0.5] as const;
  * from photos of real glitter). A careless hand and a quick shake leave more gaps; God-like has none (beyondHumanScale).
  */
 export const PATCHINESS = [1, 0.7, 0.375, 0.2, 0.2] as const;
+/**
+ * How strongly a flake that did not stick on its own slot clings to a neighbour it can touch instead (cohesion: flakes clump, owner
+ * request), 0..1. A careless hand leaves clusters on the wet glue; God-like has none (beyondHumanScale). Acts only on a patchy pour.
+ */
+export const COHESION = [0.6, 0.45, 0.25, 0.12, 0.12] as const;
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -70,6 +75,8 @@ export interface GlitterSkillEffects {
   seamCatch: number;
   /** How patchy the pour lies on the glue, 0..1 (0 at God-like). */
   patchiness: number;
+  /** How strongly flakes land touching held neighbours, 0..1 (0 at God-like). Absent = 0. */
+  cohesion?: number;
 }
 
 /** The effects at a ladder value: monotone in `skill` for every field (checked by the tests). */
@@ -88,6 +95,7 @@ export function glitterSkillEffects(skill: number): GlitterSkillEffects {
     clingP: lerpKnots(CLING_P, Math.min(s, MASTER_LEVEL)) * physics,
     seamCatch: lerpKnots(SEAM_CATCH, s),
     patchiness: lerpKnots(PATCHINESS, Math.min(s, MASTER_LEVEL)) * human,
+    cohesion: lerpKnots(COHESION, Math.min(s, MASTER_LEVEL)) * human,
   };
 }
 
