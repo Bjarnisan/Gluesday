@@ -13,6 +13,7 @@ import { useStore } from '../../state/store';
 import { useMenuUi } from '../menus/menuStore';
 import { NOTEPAD, PRINT_PAPER, PrintSheet } from './paper';
 import './project.css';
+import { noticeShown } from '../../fx/notices';
 
 type PromptOverlay = {
   id: number;
@@ -113,6 +114,7 @@ export function showRestoreNote(info: { name: string; savedAt: number; layers: n
  * Returns a function that takes it away early.
  */
 export function toast(text: string, tone: 'ok' | 'warn' | 'error' = 'ok', ms = tone === 'ok' ? 2600 : 6000, action?: ToastAction, opts: { title?: string; detail?: string } = {}): () => void {
+  if (tone !== 'ok') noticeShown();
   const id = push({ kind: 'toast', text, tone, ms, action, title: opts.title, detail: opts.detail });
   return () => remove(id);
 }
