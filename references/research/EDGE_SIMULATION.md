@@ -288,6 +288,52 @@ spends nearly all its work on stresses that nobody sees, and would still need th
 
 Steps 1 and 2 belong together: a second line without the shader shows nothing.
 
+## E. Prototype: the torn model of C1
+
+Code: `references/prototypes/edge-tear/` (plain JavaScript, no dependencies, not imported by the app). `stats.mjs` prints the
+numbers below, and `render.mjs` makes the pictures. It follows C1, with one addition: small sideways skips when a clump of
+fibres comes out at once. Without them the fine edge was too smooth (exponent 0.81 over 0.1-1 mm, against 0.65 with
+skips of 0.07 mm) [M].
+
+One stretch of the black card, traced the same way in all three pictures. Both models were given the photo's coarse path,
+so the coarse correlation is not a result. The scale of 10 px per mm is assumed.
+
+| | Photo | Today | Prototype |
+|---|---|---|---|
+| Band width, mean (mm) | 1.37 | 0.55 | 1.22 |
+| Width variation (SD / mean) | 0.59 | 0.63 | 0.79 |
+| Fine correlation of the two lines | 0.25 | 0.53 | 0.39 |
+| Fine roughness of the outer line, SD (mm) | 0.33 | 0.13 | 0.26 |
+| Exponent, outer line, 2-12 px | 0.61 | 0.85 | 0.74 |
+
+Prototype alone [M], mean of 8 seeds:
+
+| Check | Result | Wanted |
+|---|---|---|
+| Exponent, 0.1-1 mm | 0.63 | 0.6-0.75: met |
+| Exponent, 1-10 mm | 0.46 | 0.6-0.7: **not met**, the known greedy-crack trap |
+| Across / along the grain, newspaper | 1.56 | at least 1.5: met, narrowly |
+| Across / along the grain, copy paper | 1.11 | 1.15-1.4: **just missed** |
+| Turn towards a 45° grain, newspaper | 28° | 25-35°: met, but this only checks that the rule is coded correctly |
+| Same seed gives the same result | yes | yes |
+
+**Time.** For a 286 mm heart outline, five runs of 12 tears gave medians of 14, 24, 36, 45 and 136 ms, on a machine at 100 %
+load from other work. The 50 ms target looks reachable, but should be timed again on a quiet machine. Today's `tornCut`
+took 82 ms for the same outline under the same conditions, though it does more (local width limits, tear-outs, over-tears).
+
+**What is better than today.** The band has two torn edges. It swells, pinches out, and changes side at pulls, and the
+part without a band looks like a real undercut edge.
+
+**What is still wrong.** The photo has a denser, combed fringe, and its band swells more often. The prototype loses its band
+completely in places where the photo keeps a thin one. It has no local-width limit, so it is not safe on narrow letters.
+Sharp points need rounding first, and crossing lines there leave crumbs that the picture code removes.
+
+**Limits of the comparison.** The settings were tuned against this photo and these measures, so the match is a fit, not
+independent proof. "Today" is the app's real `tornCut`, but its band is a transcription of the shader rule, with the
+prototype's hairs. It is not a screenshot of the app.
+
+**For the port.** Add the long-range part with the correlated noise the app already has (`LoopFbm`, exponent about 0.65-0.7)
+and use the two tips only below about 2 mm. That should repair the 1-10 mm exponent and cost less.
 ## Questions for the owner
 
 1. **Should the white band appear on only some sides of a torn piece?** Real tears do that. *Recommended: yes. Default to
