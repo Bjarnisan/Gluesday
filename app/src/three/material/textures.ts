@@ -1,0 +1,102 @@
+/**
+ * The four shared detail textures. Made once per page (about 0.3 s of CPU, on first use), shared by every piece and paper type:
+ * the papers differ only in scale and amplitude, pieces in offset and grain angle (uniforms).
+ *
+ *   fibre    1024^2, FIBRE_TILE_MM wide: crossing 40 um fibres            RG slope, B slope^2, A height
+ *   tooth    512^2, TOOTH_CELLS bumps per tile (felt tooth, cold press, coating peel)      same packing
+ *   form     1024^2, FORM_CELLS flocs per tile   R flocs, G light fibres, B dark shives, A large mottle
+ *   crumple  512^2, about 8 facets per tile                               same packing as fibre
+ */
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three';
+import type { Texture } from 'three';
+import { addNoise, blur, crumpleHeight, layFibres, mulberry32, packRelief, packScalar, strokes } from './noise';
+
+export const FIBRE_TILE_MM = 12.288;
+export const TOOTH_CELLS = 32;
+export const FORM_CELLS = 12;
+export const CRUMPLE_CELLS = 8;
+
+export interface PaperTextures {
+  fibre: Texture;
+  tooth: Texture;
+  form: Texture;
+  crumple: Texture;
+}
+
+function tex(data: Uint8Array<ArrayBuffer>, n: number, name: string): Texture {
+  const t = new DataTexture(data, n, n, RGBAFormat, UnsignedByteType);
+  t.name = name;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.colorSpace = NoColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+export function fibreData(n = 1024): Uint8Array<ArrayBuffer> {
+  const px = n / FIBRE_TILE_MM;
+  const h = layFibres(n, { count: 22000, minLen: 0.5 * px, maxLen: 2.4 * px, radius: Math.max(1.1, 0.022 * px), spread: 0.6, depth: 2.5 }, mulberry32(11));
+  // the slow part would repeat visibly over a card: keep only what is finer than ~0.5 mm
+  const low = blur(h, n, Math.round(0.25 * px));
+  for (let i = 0; i < h.length; i++) h[i] -= low[i];
+  return packRelief(blur(h, n, 1), n);
+}
+
+export function toothData(n = 512): Uint8Array<ArrayBuffer> {
+  const r = mulberry32(23);
+  const h = new Float32Array(n * n);
+  addNoise(h, n, TOOTH_CELLS, TOOTH_CELLS, 1, r);
+  addNoise(h, n, TOOTH_CELLS * 2, TOOTH_CELLS * 2, 0.35, r);
+  addNoise(h, n, TOOTH_CELLS / 2, TOOTH_CELLS / 2, 0.35, r);
+  // rounded hills with narrower valleys, as a felt leaves them
+  for (let i = 0; i < h.length; i++) h[i] = h[i] > 0 ? h[i] * 0.8 : h[i] * 1.25;
+  return packRelief(h, n);
+}
+
+export function formData(n = 1024): Uint8Array<ArrayBuffer> {
+  const r = mulberry32(37);
+  const out = new Uint8Array(n * n * 4);
+  const f = new Float32Array(n * n);
+  addNoise(f, n, FORM_CELLS, FORM_CELLS, 1, r);
+  addNoise(f, n, FORM_CELLS * 2, FORM_CELLS * 2, 0.7, r);
+  addNoise(f, n, FORM_CELLS * 4, FORM_CELLS * 4, 0.5, r);
+  addNoise(f, n, FORM_CELLS * 8, FORM_CELLS * 8, 0.4, r);
+  packScalar(f, out, 0);
+  const light = strokes(n, 1500, 10, 60, 1.3, r);
+  const dark = strokes(n, 260, 3, 26, 1.7, r);
+  for (let i = 0; i < f.length; i++) {
+    out[i * 4 + 1] = Math.round(Math.min(1, light[i]) * 255);
+    out[i * 4 + 2] = Math.round(Math.min(1, dark[i]) * 255);
+  }
+  const m = new Float32Array(n * n);
+  addNoise(m, n, 3, 3, 1, r);
+  addNoise(m, n, 7, 7, 0.7, r);
+  packScalar(m, out, 3);
+  return out;
+}
+
+export function crumpleData(n = 512): Uint8Array<ArrayBuffer> {
+  return packRelief(blur(crumpleHeight(n, mulberry32(51)), n, 1), n);
+}
+
+let shared: PaperTextures | null = null;
+
+/** The shared set (made on first use). Never disposed with a piece: call disposePaperTextures when the renderer goes away. */
+export function paperTextures(): PaperTextures {
+  shared ??= {
+    fibre: tex(fibreData(), 1024, 'paper-fibre'),
+    tooth: tex(toothData(), 512, 'paper-tooth'),
+    form: tex(formData(), 1024, 'paper-formation'),
+    crumple: tex(crumpleData(), 512, 'paper-crumple'),
+  };
+  return shared;
+}
+
+export function disposePaperTextures(): void {
+  if (!shared) return;
+  for (const t of Object.values(shared)) t.dispose();
+  shared = null;
+}

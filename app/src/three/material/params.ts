@@ -1,0 +1,153 @@
+/**
+ * PaperType + PaperSurface (model/papers.ts) -> the numbers the 3D paper material needs. Pure: no three.js, so a ray tracer
+ * can read the same table. Slopes are RMS lengths of the gradient (mm per mm), lengths are mm, colours are sRGB hex.
+ * Sources: references/research/RENDER_REALISM.md (R-05, R-09, R-13, R-16, R-18).
+ */
+import type { PaperType } from '../../model/types';
+import { getPaperSurface } from '../../model/papers';
+
+export type PaperSide = 'front' | 'back' | 'wall';
+/** Printing screen drawn on the albedo. 'ink' = continuous tone soaked into the fibres. */
+export type PaperPrint = 'none' | 'ink' | 'halftone' | 'newsprint';
+
+export interface PaperPbr {
+  colorHex: string;
+  /** Wide specular lobe: perceptual roughness (three.js convention) and strength (x F0 0.04). */
+  roughness: number;
+  specular: number;
+  metalness: number;
+  /** Narrow (mirror) lobe of coated stock: optical roughness in um, 0 = the sheet is not coated. */
+  coatSigmaUm: number;
+  coatRoughness: number;
+  /** Orange peel of the coating: slope, and cell size. */
+  peelSlope: number;
+  peelMm: number;
+  /** Roughness spread with formation (gloss mottle), relative. */
+  glossMottle: number;
+  /** Relief: crossing fibres and felt tooth. `*Diffuse` is what is left of it for diffuse light, which spreads inside the sheet. */
+  fibreScale: number;
+  fibreSlope: number;
+  fibreDiffuse: number;
+  toothMm: number;
+  toothSlope: number;
+  toothDiffuse: number;
+  /** Darkening of the valleys under soft light. */
+  cavity: number;
+  crumpleSlope: number;
+  crumpleMm: number;
+  /** Colour: coefficient of variation of the 1-20 mm formation mottle, of slow blotches and of single fibres. */
+  formMm: number;
+  mottleCv: number;
+  blotchCv: number;
+  fibreCv: number;
+  lightFibres: number;
+  darkFlecks: number;
+  fleckTint: [number, number, number];
+  /** Lightening and loss of colour toward grazing view. */
+  grazing: number;
+  /** One-way transmittance of the white sheet, how it falls with the dye, its formation contrast. 0 = opaque. */
+  transmittance: number;
+  dyePower: number;
+  transmissionCv: number;
+  /** Fraction of the card below that is seen through the sheet (needs the transmission pass); 0 = none. */
+  seeThrough: number;
+  /** Share of the back print that ghosts through under front light. */
+  showThrough: number;
+  thicknessMm: number;
+  print: PaperPrint;
+  lpi: number;
+  dotGain: number;
+  inkAbsorption: number;
+  /** Lightest reflectance a full black print reaches, relative to the paper (linear). */
+  inkFloor: number;
+  /** Glitter flakes: size in mm, 0 = none. */
+  flakeMm: number;
+  /** Cut wall only: 0..1 darker centre ply. */
+  darkCore: number;
+}
+
+const COAT_SIGMA_UM: Partial<Record<string, number>> = {
+  'glossy-photo': 0.03,
+  magazine: 0.18,
+  wrapping: 0.13,
+  'matte-photo': 0.45,
+  vellum: 0.35,
+};
+
+/** Share of relief of wavelength `mm` that survives sideways light spread `ell` (Lorentz MTF). */
+export function reliefMtf(mm: number, ell: number): number {
+  return 1 / Math.sqrt(1 + ((2 * Math.PI * ell) / mm) ** 2);
+}
+
+/** Mirror fraction of a coating at view angle cosine c (Oittinen 1981); the shader has the same line. */
+export function coherentFraction(sigmaUm: number, c: number): number {
+  return Math.exp(-(((4 * Math.PI * sigmaUm * c) / 0.55) ** 2));
+}
+
+const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
+
+export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { thicknessMm?: number; print?: PaperPrint } = {}): PaperPbr {
+  const s = getPaperSurface(paper.id);
+  const thick = opts.thicknessMm ?? paper.thicknessMm;
+  const coatedFront = COAT_SIGMA_UM[paper.id] !== undefined || (paper.metallic ?? 0) > 0;
+  // the back of a coated, foil or glitter sheet is its plain base paper (photo paper: resin coated on both sides, but satin)
+  const plainBack = side === 'back' && coatedFront && paper.id !== 'vellum';
+  const plain = plainBack || side === 'wall';
+  const metal = plain ? 0 : paper.id === 'glitter' ? 0 : (paper.metallic ?? 0);
+  const flakeMm = !plain && paper.sparkle ? 0.22 : 0;
+  const gloss = plain ? (side === 'back' && paper.id === 'glossy-photo' ? 0.15 : 0.03) : paper.gloss;
+  const fibre = side === 'wall' ? 0.8 : plainBack ? 0.2 : paper.fiberStrength;
+  const ell = Math.max(0.02, s.sss.ellMm);
+  // thinner or thicker than the paper's own sheet: 1/T - 1 adds up with thickness (Kubelka 1954)
+  const T = side === 'wall' || s.sss.T <= 0 ? 0 : 1 / (1 + (1 / s.sss.T - 1) * (thick / paper.thicknessMm));
+  const toothMm = clamp(paper.fiberScaleMm * 1.6, 0.35, 1.1);
+  const fibreScale = clamp(paper.fiberScaleMm / 0.35, 0.8, 1.6);
+  const bump = plain ? 0.06 : s.bump[0];
+  const isGlitter = flakeMm > 0;
+  const def: PaperPrint =
+    paper.defaultPrint === 'none' ? 'none' : paper.defaultPrint === 'halftone' ? 'halftone' : paper.defaultPrint === 'newsprint' ? 'newsprint' : 'ink';
+  const print = side === 'wall' ? 'none' : (opts.print ?? (metal > 0 || isGlitter ? 'none' : def));
+  return {
+    colorHex: side === 'front' ? paper.baseColor : side === 'back' ? paper.backColor : paper.coreColor,
+    roughness: metal > 0 ? 0.16 : isGlitter ? 0.55 : clamp(0.92 - 0.5 * Math.pow(gloss, 0.6), 0.4, 0.95),
+    specular: side === 'wall' ? 0.35 : 0.55 + 0.45 * Math.sqrt(gloss),
+    metalness: metal,
+    coatSigmaUm: plain || metal > 0 ? 0 : (COAT_SIGMA_UM[paper.id] ?? 0),
+    coatRoughness: paper.id === 'glossy-photo' ? 0.07 : 0.16,
+    peelSlope: plain ? 0 : s.peel,
+    peelMm: s.formMm * 0.45,
+    glossMottle: plain ? 0 : s.glossMottle,
+    fibreScale,
+    fibreSlope: metal > 0 || isGlitter ? 0 : 0.01 + 0.3 * fibre,
+    fibreDiffuse: reliefMtf(0.12 * fibreScale, ell),
+    toothMm,
+    toothSlope: metal > 0 || isGlitter ? 0 : 0.35 * bump + (plain ? 0 : 2 * s.bump[3]),
+    toothDiffuse: reliefMtf(toothMm, ell),
+    cavity: metal > 0 ? 0 : clamp(0.015 + 0.8 * (0.35 * bump + (plain ? 0 : 0.8 * s.bump[3])), 0.01, 0.07),
+    crumpleSlope: plain && !paper.dyedThrough && paper.id !== 'foil' && paper.id !== 'wrapping' ? 0 : s.crinkle * 0.3,
+    crumpleMm: metal > 0 ? 5 : 7,
+    formMm: s.formMm,
+    mottleCv: metal > 0 ? 0 : clamp(0.003 + 0.02 * s.albedo[0], 0.003, 0.008),
+    blotchCv: plain ? 0 : 0.15 * s.albedo[3],
+    fibreCv: metal > 0 ? 0 : clamp(0.045 * s.toothAlbedo, 0, 0.018),
+    lightFibres: plain ? 0 : s.albedo[1],
+    darkFlecks: plain ? 0 : s.albedo[2],
+    fleckTint: s.fleckTint,
+    grazing: metal > 0 || isGlitter ? 0 : clamp(0.55 + 0.5 * (s.sss.T / 0.2), 0.55, 1) * (gloss > 0.4 ? 0.5 : 1),
+    transmittance: T < 0.03 ? 0 : T,
+    dyePower: paper.dyedThrough ? 0.8 : 0.5,
+    // CV = F b s w; F falls with the square root of the grammage, 80 g/m2 office paper is the reference (Norman & Wahren 1973)
+    transmissionCv: clamp(0.08 * Math.sqrt(0.1 / Math.max(0.02, thick)), 0.03, 0.16),
+    // white tissue lets 10-15 % of a cloth's colour through (references/08 tissue-paper__translucent-sheets-overlap)
+    seeThrough: side === 'wall' || T < 0.3 ? 0 : paper.id === 'tissue' ? 0.4 * T * T : 0.9 * T * T,
+    showThrough: side === 'wall' ? 0 : paper.showThrough,
+    thicknessMm: thick,
+    print,
+    lpi: print === 'newsprint' ? 100 : 150,
+    dotGain: print === 'newsprint' ? 0.26 : print === 'halftone' ? 0.16 : 0,
+    inkAbsorption: paper.inkAbsorption,
+    inkFloor: print === 'newsprint' ? 0.14 : 0.012 + 0.05 * paper.inkAbsorption,
+    flakeMm,
+    darkCore: side === 'wall' && paper.id === 'cardboard' ? 0.35 : 0,
+  };
+}
