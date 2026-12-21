@@ -1,7 +1,8 @@
-/** Image layer -> one paper piece cut along the (AI) mask. */
+/** Image layer -> one paper piece cut along the (AI) mask. Photo colour adjustments are applied here (color/adjust.ts). */
 import type { PieceSource, Raster, SourceContext } from './types';
 import type { ImageLayer, PhotoAdjust } from '../model/types';
 import { adjustKey, applyAdjust } from '../color/adjust';
+import { conditionFor, type ConditionId } from '../color/media';
 import { getAssetBitmap, getMaskData } from '../assets/assetStore';
 import { DeferredMask, resampleMask } from './maskResample';
 import { hashSeed } from '../util/random';
@@ -18,16 +19,17 @@ export function imageBuildScaleCap(layer: ImageLayer): number {
 
 /**
  * The picture as sent to the printer (CLR-10, CLR-14): the source with the layer's photo colour adjustments applied on the CPU,
- * once per (asset, values). Neutral / absent = the original bitmap itself (bit-identical). Where pixels cannot be read (headless
- * tests) the original is used. The source asset is never changed.
+ * once per (asset, values, print condition: only what that paper can show of the change is kept, color/media.ts). Neutral /
+ * absent = the original bitmap itself (bit-identical). Where pixels cannot be read (headless tests) the original is used. The
+ * source asset is never changed.
  */
 const adjustedCache = new Map<string, ImageBitmap>();
 const ADJUSTED_CACHE_MAX = 4;
 
-export async function adjustedSourceBitmap(assetId: string, bmp: ImageBitmap, adjust: PhotoAdjust | undefined): Promise<ImageBitmap> {
+export async function adjustedSourceBitmap(assetId: string, bmp: ImageBitmap, adjust: PhotoAdjust | undefined, condition: ConditionId | null = null): Promise<ImageBitmap> {
   const key = adjustKey(adjust);
   if (!key || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return bmp;
-  const ck = `${assetId}|${bmp.width}x${bmp.height}|${key}`;
+  const ck = `${assetId}|${bmp.width}x${bmp.height}|${key}|${condition}`;
   const hit = adjustedCache.get(ck);
   if (hit) {
     adjustedCache.delete(ck);
@@ -39,7 +41,7 @@ export async function adjustedSourceBitmap(assetId: string, bmp: ImageBitmap, ad
   if (!ctx) return bmp;
   ctx.drawImage(bmp, 0, 0);
   const img = ctx.getImageData(0, 0, bmp.width, bmp.height);
-  applyAdjust(img.data, adjust);
+  applyAdjust(img.data, adjust, condition);
   ctx.putImageData(img, 0, 0);
   const out = await createImageBitmap(cv);
   adjustedCache.set(ck, out);
@@ -49,7 +51,9 @@ export async function adjustedSourceBitmap(assetId: string, bmp: ImageBitmap, ad
 }
 
 export async function imageSources(layer: ImageLayer, ctx: SourceContext): Promise<PieceSource[]> {
-  const bmp = await adjustedSourceBitmap(layer.sourceAssetId, await getAssetBitmap(layer.sourceAssetId), layer.photoAdjustBypass ? undefined : layer.photoAdjust);
+  const adjust = layer.photoAdjustBypass ? undefined : layer.photoAdjust;
+  const condition = conditionFor(ctx.look.paper.type, ctx.look.paper.printMode);
+  const bmp = await adjustedSourceBitmap(layer.sourceAssetId, await getAssetBitmap(layer.sourceAssetId), adjust, condition);
   const { crop } = layer;
   const k = layer.sourceScale * ctx.buildScale; // build px per source px
   const w = Math.max(2, Math.round(crop.w * k));
