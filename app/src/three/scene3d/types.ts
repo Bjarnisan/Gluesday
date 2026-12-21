@@ -38,7 +38,19 @@ export interface Mesh3D {
   groups: { part: SheetPart; start: number; count: number }[];
 }
 
-export type SheetKind = 'card' | 'paper' | 'flap' | 'tape';
+export type SheetKind = 'card' | 'paper' | 'flap' | 'tape' | 'film';
+
+/**
+ * A film whose look is painted by the app's own glue / tape / glitter passes (engine-side, needs GL): transparent where it is not.
+ * A renderer without them shows faceColor with `opacity`, or skips kind 'film'.
+ */
+export interface Decal {
+  /** 'layer': a tape, glue or glitter layer; 'under' / 'over': the glue under a piece's edge, and tape or beads on top of it. */
+  what: 'layer' | 'under' | 'over';
+  /** What the uv 0..1 covers, canvas mm (y down): x0, y0, x1, y1. */
+  rect: [number, number, number, number];
+  opacity: number;
+}
 
 /** What the surfaces of a sheet are made of. Colours are linear RGB, 0..1. */
 export interface SheetMaterial {
@@ -72,6 +84,7 @@ export interface SheetMaterial {
   /** 0 matte .. 1 mirror coating; metallic 0..1. */
   gloss: number;
   metallic: number;
+  decal: Decal | null;
   /** Offsets of procedural texture, so two sheets never show the same patch. */
   seed: number;
 }
@@ -87,6 +100,8 @@ export interface Sheet3D {
   /** Changes whenever the rasters or colours do. */
   materialVersion: string;
   material: SheetMaterial;
+  /** False for films lying on the paper (smears, glitter): they are far too thin, and their mesh is wider than what is painted. */
+  castsShadow: boolean;
   /** The build it came from (uploads can be keyed on piece.version). null for the card and tape. */
   piece: BuiltPiece | null;
 }
