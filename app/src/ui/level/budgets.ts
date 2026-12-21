@@ -10,7 +10,7 @@
  */
 
 /** 'warn' now (the runner prints what is over); 'fail' once the tier tables have settled. */
-export const BUDGET_MODE: 'warn' | 'fail' = 'warn';
+export const BUDGET_MODE: 'warn' | 'fail' = 'fail';
 
 /** A surface with this many controls in All, or more, must show at most MAX_SIMPLE_SHARE of them in Simple. */
 export const SHARE_FROM_ALL_COUNT = 10;

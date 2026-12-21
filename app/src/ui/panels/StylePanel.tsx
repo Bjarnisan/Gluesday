@@ -85,7 +85,9 @@ function StyleCards(props: { project: Project }) {
       </p>
       </Setting>
       <div className="pp-actions">
-        <Setting level="simple">
+        {/* All settings only at Simple (the Style tab's budget is 7; a lone `more` row would be shown, not chipped): it does nothing
+            until a piece was changed by hand, and then it stays */}
+        <Setting level="all" keepWhen={overridden > 0}>
         <Button
           size="sm"
           icon="refresh"

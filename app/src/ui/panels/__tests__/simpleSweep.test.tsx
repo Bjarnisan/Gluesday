@@ -149,6 +149,11 @@ describe('Properties: lettering, shapes, tape and glue (UI-85)', () => {
     expect(s).toContain('Paper colour');
     expect(has(s, 'Roughness')).toBe(false);
     expect(has(props('all', L.shp.id), 'Roughness')).toBe(true);
+    // budget 8 (firstcard.mjs): how a shape is printed, its paper and its glue are behind the chip (a changed one stays); pinned here
+    for (const l of ['Printed on', 'Stuck down with']) expect(has(s, l), `${l} hidden at Simple`).toBe(false);
+    expect(has(props('all', L.shp.id), 'Printed on')).toBe(true);
+    expect(props('all', L.shp.id)).toContain('pp-glue'); // (the Glue section starts folded on a flat style, so its rows are not drawn)
+    expect(s).toContain('Rotation');
   });
 
   it('tape: kind, length, colour and width are all basic; only the position details are not', () => {
@@ -181,6 +186,9 @@ describe('Style tab (UI-86)', () => {
       expect(a.includes(l), `${l} at All settings`).toBe(true);
     }
     expect(moreByScope(a)['style-bg']).toBe(3);
+    // budget 7 (firstcard.mjs): "Reset all pieces to style" is behind the chip until a piece was changed by hand
+    expect(s).not.toContain('Reset all pieces to style');
+    expect(a).toContain('Reset all pieces to style');
   });
 });
 

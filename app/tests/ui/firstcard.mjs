@@ -15,7 +15,7 @@
  *     it (the Properties fields), card colour (Style tab), change the style, export (the Export dialog), save (the project file
  *     builds), group (two pieces, Group in the Layers panel or Ctrl+G).
  * AI calls answer 503 and /api/projects writes are refused. The Vite HMR websocket is cut. Prints the counts of every surface.
- * Exit code 1 on any FAIL. Budget overruns are WARN lines (like BUDGET_MODE 'warn' in level/budgets.ts); --strict makes them FAIL.
+ * Exit code 1 on any FAIL. Budget overruns FAIL (BUDGET_MODE 'fail' in level/budgets.ts); --warn-only makes them WARN lines.
  */
 import { chromium } from 'playwright-core';
 
@@ -25,7 +25,8 @@ const flag = (k, d = null) => {
   return i < 0 ? d : args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true;
 };
 const HEADED = !!flag('headed');
-const STRICT = !!flag('strict');
+// strict by default now (BUDGET_MODE 'fail' in level/budgets.ts); --warn-only turns the overruns back into WARN lines
+const STRICT = !flag('warn-only');
 const BASE = String(flag('base') || 'http://localhost:5173').replace(/\/$/, '');
 const SIZES = [
   [1440, 900],

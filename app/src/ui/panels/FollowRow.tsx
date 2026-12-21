@@ -22,12 +22,14 @@ export interface FollowRowProps {
   valueName: string | null;
   onChoose: (choice: FollowChoice) => void;
   onOpenStyleTab: () => void;
+  /** Default `simple`. A paper shape's Glue section is `more` (the card-wide default decides; the piece keeps its row once it is custom). */
+  level?: 'simple' | 'more';
 }
 
 export function FollowRow(props: FollowRowProps) {
   const { state } = props;
   return (
-    <Setting level="simple">
+    <Setting level={props.level ?? 'simple'} keepWhen={state !== 'follow'}>
       <div className="pp-follow" data-follow={state}>
         <ChoiceChips<FollowChoice | ''>
           value={state === 'mixed' ? '' : state}

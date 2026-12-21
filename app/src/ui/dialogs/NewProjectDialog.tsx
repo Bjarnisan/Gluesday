@@ -18,6 +18,7 @@ import { StyleThumb } from './StyleThumb';
 import { save, zoomFit } from '../menus/actions';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
+import { MoreSettings } from '../level/MoreSettings';
 import './dialogs.css';
 
 /** A card size's full name, the size first like the others: "Square 6 × 6 in" reads "6 × 6 in square". */
@@ -144,8 +145,9 @@ function SizeCard(props: { id: string; name: string; w: number; h: number; activ
   const max = 34;
   const k = max / Math.max(props.w, props.h);
   const label = sizeLabel(props.name);
+  // a radio of the size group: the picked size is the one Tab stop, the arrows move between the others (like the style list)
   return (
-    <button type="button" className={`pk-size-card ${props.active ? 'is-active' : ''}`} onClick={props.onPick} aria-pressed={props.active} title={`${sizeName(props.name)} — ${props.w} × ${props.h} mm`}>
+    <button type="button" role="radio" aria-checked={props.active} tabIndex={props.active ? 0 : -1} className={`pk-size-card ${props.active ? 'is-active' : ''}`} onClick={props.onPick} title={`${sizeName(props.name)} — ${props.w} × ${props.h} mm`}>
       <span className="pk-size-shape" style={{ width: props.w * k, height: props.h * k }} />
       <span className="pk-size-name">{label}</span>
       <span className="pk-size-mm">
@@ -229,6 +231,15 @@ export function NewProjectDialog() {
     setStyle(STYLES[to].id);
     group.current?.querySelectorAll<HTMLElement>('[role="radio"]')[to]?.focus();
   };
+  const sizes = useRef<HTMLDivElement>(null);
+  const onSizeKey = (e: React.KeyboardEvent) => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    const to = radioTarget(e.key, CANVAS_PRESETS.findIndex((c) => c.id === preset), CANVAS_PRESETS.length);
+    if (to == null) return;
+    e.preventDefault();
+    setPreset(CANVAS_PRESETS[to].id);
+    sizes.current?.querySelectorAll<HTMLElement>('[role="radio"]')[to]?.focus();
+  };
 
   return (
     <Dialog
@@ -255,6 +266,9 @@ export function NewProjectDialog() {
         </>
       }
     >
+      {/* Simple (budget 7): name, size, style, Cancel, Start and the X, plus ONE chip for the rest (paper, your own photo, the
+          editing mode, the app look). Paper and the photo stay in view whenever the card needs them (a photo is chosen). */}
+      <LevelScope id="dialog:new-card" title="New card" level="simple" chip="manual" contains="card paper, your own photo, editing mode">
       <div className="pk-np">
         <div className="pk-np-side">
           <Field label="Card name">
@@ -288,16 +302,18 @@ export function NewProjectDialog() {
             </div>
           ) : (
             <>
-              <div className="pk-size-grid">
+              <div ref={sizes} className="pk-size-grid" role="radiogroup" aria-label="Card size" onKeyDown={onSizeKey}>
                 {CANVAS_PRESETS.map((c) => (
                   <SizeCard key={c.id} id={c.id} name={c.name} w={c.widthMm} h={c.heightMm} active={c.id === preset} onPick={() => setPreset(c.id)} />
                 ))}
               </div>
-              <div className="pk-photo-row">
-                <Button icon="image" onClick={() => void choosePhoto()} title="Use one of your own photos as the card, with the card taking the photo's shape. You can crop it.">
-                  Start from my own photo…
-                </Button>
-              </div>
+              <Setting level="more" keepWhen={!!photoProblem}>
+                <div className="pk-photo-row">
+                  <Button icon="image" onClick={() => void choosePhoto()} title="Use one of your own photos as the card, with the card taking the photo's shape. You can crop it.">
+                    Start from my own photo…
+                  </Button>
+                </div>
+              </Setting>
               {photoProblem && (
                 <p className="pk-dlg-warn" role="alert">
                   {photoProblem}
@@ -305,17 +321,18 @@ export function NewProjectDialog() {
               )}
             </>
           )}
-          <Select
-            label={photo ? 'Print the photo on' : 'Card paper'}
-            value={paperId}
-            options={[{ value: '', label: "The style's own card" }, ...PRINT_ON_PAPERS.map((id) => ({ value: id, label: getPaperType(id).name }))]}
-            onChange={(v) => setPaperId(v as PaperTypeId | '')}
-          />
-          <LevelScope id="dialog:new-card-mode" title="New card" level="simple" contains="the editing mode new cards start in">
-            <Setting level="more">
-              <Select label="New cards start in" value={startIn} options={EDIT_MODES.map((m) => ({ value: m, label: EDIT_MODE_NAME[m] }))} onChange={(v) => { setStartIn(v as EditMode); setNewCardMode(v as EditMode); }} />
-            </Setting>
-          </LevelScope>
+          <Setting level="more" keepWhen={!!photo || paperId !== ''}>
+            <Select
+              label={photo ? 'Print the photo on' : 'Card paper'}
+              value={paperId}
+              options={[{ value: '', label: "The style's own card" }, ...PRINT_ON_PAPERS.map((id) => ({ value: id, label: getPaperType(id).name }))]}
+              onChange={(v) => setPaperId(v as PaperTypeId | '')}
+            />
+          </Setting>
+          <Setting level="more">
+            <Select label="New cards start in" value={startIn} options={EDIT_MODES.map((m) => ({ value: m, label: EDIT_MODE_NAME[m] }))} onChange={(v) => { setStartIn(v as EditMode); setNewCardMode(v as EditMode); }} />
+          </Setting>
+          <MoreSettings />
           <StickyNote seed="np-note">You can switch the style any time later from the <b>Style</b> menu — every piece re-cuts and re-glues itself in the new look.</StickyNote>
         </div>
         <div className="pk-np-main">
@@ -358,14 +375,13 @@ export function NewProjectDialog() {
             </div>
           )}
           {suggestedTheme && suggestedTheme.id !== currentTheme && (
-            <LevelScope id="dialog:new-card" title="New card" level="simple" contains="switching the app look">
-              <Setting level="more">
-                <Toggle label={`Also switch the app to the “${suggestedTheme.name}” look`} checked={matchTheme} onChange={setMatchTheme} />
-              </Setting>
-            </LevelScope>
+            <Setting level="more" keepWhen={matchTheme}>
+              <Toggle label={`Also switch the app to the “${suggestedTheme.name}” look`} checked={matchTheme} onChange={setMatchTheme} />
+            </Setting>
           )}
         </div>
       </div>
+      </LevelScope>
     </Dialog>
   );
 }

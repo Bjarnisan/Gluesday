@@ -113,8 +113,8 @@ describe('budgets', () => {
     expect(checkBudget('unknown', 6, 5).map((f) => f.message).join()).toMatch(/more than All/);
   });
 
-  it('is a warning for now (the gate switches on when the tier tables settle)', () => {
-    expect(BUDGET_MODE).toBe('warn');
+  it('is a gate now (every surface firstcard.mjs counts is within its ceiling at both viewport sizes)', () => {
+    expect(BUDGET_MODE).toBe('fail');
   });
 });
 

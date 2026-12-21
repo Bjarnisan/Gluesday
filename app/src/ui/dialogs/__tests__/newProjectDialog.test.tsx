@@ -47,6 +47,7 @@ import { framingOf } from '../../../model/cardFraming';
 import { cropShownBy } from '../../../model/photoCard';
 import { NewProjectDialog, radioTarget, sizeLabel, sizeName, startNewCard } from '../NewProjectDialog';
 import { PhotoCropper } from '../PhotoCropper';
+import { LevelOverride } from '../../level/useInterfaceLevel';
 
 const st = () => useStore.getState();
 const choice = { name: 'Snow day', styleId: 'diorama', presetId: 'a5-landscape', themeId: null as string | null };
@@ -178,7 +179,7 @@ describe('the style list is a radio group', () => {
 
   it('only the checked style is a Tab stop (the others are reached with the arrows)', () => {
     const html = renderToStaticMarkup(<NewProjectDialog />);
-    const radios = [...html.matchAll(/<button type="button" role="radio" aria-checked="(true|false)" tabindex="(-?\d)"/g)];
+    const radios = [...html.matchAll(/<button type="button" role="radio" aria-checked="(true|false)" tabindex="(-?\d)" class="pk-style-card/g)]; // (the size tiles are a radio group too now)
     expect(radios).toHaveLength(STYLES.length);
     expect(radios.map((m) => [m[1], m[2]])).toEqual(STYLES.map((_, i) => (i === 0 ? ['true', '0'] : ['false', '-1'])));
     expect(html).toMatch(/role="radiogroup" aria-label="Card style"/);
@@ -281,7 +282,8 @@ describe('a card that starts from the owner\'s own photo (UI-110)', () => {
   });
 
   it('the dialog offers it, and the crop box and its eight handles are real controls', () => {
-    const html = renderToStaticMarkup(<NewProjectDialog />);
+    // (behind the Simple chip since the New card budget of 7: shown at All settings)
+    const html = renderToStaticMarkup(<LevelOverride level="all"><NewProjectDialog /></LevelOverride>);
     expect(html).toContain('Start from my own photo…');
     const crop = renderToStaticMarkup(<PhotoCropper url="blob:x" imgW={3000} imgH={2000} crop={{ x: 0.1, y: 0.1, w: 0.5, h: 0.5 }} onChange={() => undefined} />);
     expect(crop).toContain('data-crop="0.1000,0.1000,0.5000,0.5000"');

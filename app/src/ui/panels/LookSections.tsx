@@ -318,10 +318,13 @@ export function PaperSection(props: Props) {
   // the paper colour shows only under a printed photo: letters and shapes take their colour from the lettering
   // colours / the shape's paper colour
   const hasPrint = layers.some((l) => l.kind === 'image');
+  // a paper shape is plain coloured paper: how it is printed and what paper it is are polish (behind the chip), a changed one stays
+  const plainOnly = layers.every((l) => l.kind === 'shape');
+  const pl: 'simple' | 'more' = plainOnly ? 'more' : 'simple';
   // order: measured impact x how often it is used; Dot size sits under Print, which switches it on
   return (
     <Section title="Paper" id="paper" level="simple" collapsible onReset={() => resetLook(ids, 'paper')} canReset={any} className="pp-paper">
-      <Setting level="simple" changed={ovr('printMode')}>
+      <Setting level={pl} changed={ovr('printMode')} keepWhen={plainOnly && ovr('printMode')}>
       <Select<PrintModeId>
         label={L(mixed('printMode') ? 'Print (mixed)' : 'Print', 'printMode')}
         value={look.printMode}
@@ -366,7 +369,7 @@ export function PaperSection(props: Props) {
         </div>
         </Setting>
       )}
-      <Setting level="simple" changed={ovr('type')}>
+      <Setting level={pl} changed={ovr('type')} keepWhen={plainOnly && ovr('type')}>
       <div className="pp-sub">{L('Printed on', 'type')}</div>
       <ChoiceChips<PaperTypeId>
         value={mixed('type') ? ('' as PaperTypeId) : look.type}
@@ -398,21 +401,27 @@ export function GlueSection(props: Props) {
   // on flat styles the glue barely shows: the section starts folded (a caret the user
   // clicked is remembered and wins)
   const flat = getStyle(project.styleId).depthScale < 0.5;
+  // a paper shape's glue is the card-wide default (Style tab) unless it was changed by hand: behind the chip (the Simple
+  // budget of the Paper shape panel; a piece that is custom keeps its rows). Every other kind keeps it basic.
+  const shapesOnly = layers.every((l) => l.kind === 'shape');
+  const gl: 'simple' | 'more' = shapesOnly ? 'more' : 'simple';
+  const keep = shapesOnly && (glueState !== 'follow' || ovr('type'));
   // order: "Stuck down with" first (it switches the sliders below on and off), then measured impact (plan 1.4)
   return (
     <Section title="Glue" id="glue" level="simple" collapsible defaultCollapsed={flat} onReset={() => resetLook(ids, 'glue')} canReset={any} className="pp-glue">
       {/* the label has no round reset mark: the Follow default / Custom chips below say whether it is the piece's own */}
-      <Setting level="simple">
+      <Setting level={gl} keepWhen={keep}>
       <div className="pp-sub">Stuck down with</div>
       </Setting>
       <FollowRow
+        level={gl}
         field="glueType"
         state={glueState}
         valueName={mixed('type') ? null : defaultValueName('glueType', look.type)}
         onChoose={(c) => chooseFollow(ids, 'glueType', glueState, c)}
         onOpenStyleTab={openStyleTab}
       />
-      <Setting level="simple">
+      <Setting level={gl} keepWhen={keep}>
       <div className={glueState === 'follow' ? 'pp-follow-on' : undefined}>
         <ChoiceChips<GlueTypeId>
           value={mixed('type') ? ('' as GlueTypeId) : look.type}

@@ -111,11 +111,19 @@ describe('Dialogs (UI-87)', () => {
     }
   });
 
-  it('New card: name, size, photo, paper, style and Start cutting are basic at both levels', () => {
+  it('New card: name, size, style and Start cutting are basic at both levels; paper, your own photo and the start mode are behind the chip (budget 7, firstcard.mjs)', () => {
     for (const level of ['simple', 'all'] as const) {
       const h = at(level, <NewProjectDialog />);
-      for (const l of ['Card name', 'Card size', 'Card paper', 'Style', 'Start cutting']) expect(h.includes(l), `${l} at ${level}`).toBe(true);
+      for (const l of ['Card name', 'Card size', 'Style', 'Start cutting']) expect(h.includes(l), `${l} at ${level}`).toBe(true);
     }
+    // moved behind the chip to bring the dialog under its ceiling of 7 controls; All settings still shows them
+    const s = at('simple', <NewProjectDialog />);
+    const a = at('all', <NewProjectDialog />);
+    for (const l of ['Card paper', 'Start from my own photo…', 'New cards start in']) {
+      expect(s.includes(l), `${l} hidden at Simple`).toBe(false);
+      expect(a.includes(l), `${l} at All settings`).toBe(true);
+    }
+    expect(moreByScope(a)['dialog:new-card']).toBeGreaterThanOrEqual(3);
   });
 });
 
