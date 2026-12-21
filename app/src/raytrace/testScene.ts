@@ -126,7 +126,7 @@ export function testScene(light: 'lamp' | 'raking' = 'lamp'): RtScene {
   // green star on 1.5 mm foam
   meshes.push(...sheet({ outline: rect(68, 34, 9, 9), z: top + g, thick: 1.5, front: 8, back: 8, edge: 8, rings: 2 }));
   meshes.push(...sheet({ outline: star(68, 34, 16, 8, 5, -18), z: top + 2 * g + 1.5, thick: T.card, front: 4, back: 4, edge: 7, rings: 6 }));
-  meshes.push(...sheet({ outline: rect(30, 74, 30, 22, -12, 1), z: top + 2 * g + T.sheet, thick: T.thin, lift: corner, front: 5, back: 5, edge: 7, rings: 30 }));
+  meshes.push(...sheet({ outline: rect(30, 74, 30, 22, -12, 1), z: top + 2 * g + T.sheet, thick: T.thin, lift: (x, y) => corner(x, y) * 1.03, front: 5, back: 5, edge: 7, rings: 30 }));
   // a flat stack at the bottom: three cards, each 0.3 mm
   for (let i = 0; i < 3; i++) meshes.push(...sheet({ outline: rect(34, 114, 40 - i * 11, 22 - i * 6, 6 - i * 4), z: top + g + i * (T.card + g), thick: T.card, front: 1, back: 1, edge: 7, rings: 6 }));
   const lamp = (azDeg: number, elDeg: number, dist: number, half: number, rad: V3): RtScene['lights'][number] => {

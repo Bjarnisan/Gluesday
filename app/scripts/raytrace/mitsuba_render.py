@@ -166,7 +166,7 @@ for k, m in enumerate(drop_backs(sc)):
     q['vertex_normals'] = m['normals'].ravel()
     q['faces'] = m['indices'].ravel()
     if m['uvs'] is not None:
-        q['vertex_texcoords'] = (m['uvs'] * [1, -1] + [0, 1]).astype(np.float32).ravel()
+        q['vertex_texcoords'] = m['uvs'].ravel()
     q.update()
     d[f'mesh{k}'] = me
 for k in range(len(sc['materials'])):
