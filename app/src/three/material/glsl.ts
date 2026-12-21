@@ -6,7 +6,7 @@
  * transmission pass, and only the diffuse law and the surface inputs are ours. The price is a fixed three version: every splice
  * checks its anchor and throws with a clear message when three changed (patchShader; unit test in __tests__).
  *
- * Defines: P_WALL, P_ALBEDO, P_INK, P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_FLAKES, P_BACKINK, P_FIELDS, P_TORN.
+ * Defines: P_WALL, P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_FLAKES, P_BACKINK, P_FIELDS, P_TORN, P_NO_ENV_DIFFUSE.
  */
 import { ShaderChunk } from 'three';
 import { CRUMPLE_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS } from './textures';
@@ -15,11 +15,11 @@ import { MOMENT_RANGE, SLOPE_RANGE } from './noise';
 const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
 
 const VERT_PARS = /* glsl */ `
-attribute vec2 paperMm;
+attribute vec2 aPaperMm;
 varying vec2 vPaperMm;
 varying vec2 vSheetUv;
 #ifdef P_TORN
-attribute float edgeMm;
+attribute float aEdgeMm;
 varying float vEdgeMm;
 #endif
 #ifdef P_THIN
@@ -34,10 +34,10 @@ vec3 pShadowShift(mat4 m, vec3 n, float bias) {
 `;
 
 const VERT_MAIN = /* glsl */ `
-vPaperMm = paperMm;
+vPaperMm = aPaperMm;
 vSheetUv = uv;
 #ifdef P_TORN
-vEdgeMm = edgeMm;
+vEdgeMm = aEdgeMm;
 #endif
 `;
 
@@ -61,7 +61,6 @@ uniform vec4 pInk;         // absorption, floor, screen cell mm, dot gain
 #endif
 #ifdef P_BACKINK
 uniform sampler2D pBackAlbedo;
-uniform vec3 pBackCol;
 #endif
 #ifdef P_THIN
 uniform vec4 pThin;        // T, dye power, T formation CV, ambient light from behind 0..1
@@ -177,10 +176,12 @@ const FRAG_SURFACE = /* glsl */ `
   vec2 sDiff = sF * ( pFibre.y * pFibre.z ) + sT2 * ( pTooth.y * pTooth.z );
   #ifdef P_CRUMPLE
     vec4 tC = texture2D( pCrumpleTex, mm / pCrumple.x + pOffset.yz );
-    vec2 sC = pSlope( tC );
+    vec4 tD = texture2D( pCrumpleTex, R * mm / ( pCrumple.x * 1.37 ) + pOffset.wz );
+    vec2 sC1 = pSlope( tC ), sC2 = pSlope( tD );
+    vec2 sC = sC1 * 0.8 + ( sC2 * R ) * 0.6;
     sSpec += sC * pCrumple.y;
     sDiff += sC * pCrumple.y;
-    a2 += pCrumple.y * pCrumple.y * pRest( tC, sC );
+    a2 += pCrumple.y * pCrumple.y * ( 0.64 * pRest( tC, sC1 ) + 0.36 * pRest( tD, sC2 ) );
   #endif
 
   // --- formation
@@ -197,8 +198,23 @@ const FRAG_SURFACE = /* glsl */ `
   vec3 inkT = vec3( 1.0 );
   #ifdef P_ALBEDO
     vec3 printed = texture2D( pAlbedo, vSheetUv ).rgb;
+    #if !defined( P_INK ) && !defined( P_SCREEN )
+      col = printed;
+    #endif
+  #endif
+  // dye follows the fibre mass: more fibre = darker AND more saturated, so the change is an exponent. White stays white.
+  float od = max( - log( max( pLuma( col ), 1e-3 ) ), 0.35 );
+  float dye = ( pForm.y * form + pForm.z * blotch - pFibre.w * ( hF + 0.25 * hT ) ) / od;
+  col = pow( max( col, vec3( 1e-4 ) ), vec3( clamp( 1.0 + dye, 0.5, 1.5 ) ) );
+  col = mix( col, pow( max( col, vec3( 1e-4 ) ), vec3( 0.75 ) ), tM.g * pInclude.x );
+  col *= mix( vec3( 1.0 ), pFleckTint, min( tM.b * pInclude.y, 1.0 ) );
+  #ifdef P_ALBEDO
     #if defined( P_INK ) || defined( P_SCREEN )
-      inkT = clamp( printed / max( pSheetCol, vec3( 0.02 ) ), 0.0, 1.0 );
+      // as in the flat renderer: the picture is what the ink lets through, on this sheet's own colour
+      inkT = printed;
+      #ifdef P_COPY
+        inkT = vec3( smoothstep( 0.05, 0.4, pLuma( printed ) + 0.02 * hF ) );
+      #endif
       #ifdef P_SCREEN
         inkT = pScreen( inkT, mm, px );
       #endif
@@ -206,17 +222,12 @@ const FRAG_SURFACE = /* glsl */ `
       // ink wicks into the fibres: hills and dense clumps take a little less, valleys a little more
       inkT = pow( max( inkT, vec3( 1e-4 ) ), vec3( 1.0 - pInk.x * ( 0.05 * hF + 0.05 * hT + 0.04 * form ) ) );
       inkT = pInk.y + ( 1.0 - pInk.y ) * inkT;
-      // (the floor lifts only the darks: bare paper keeps its colour exactly)
-      col = pSheetCol * inkT;
-      // colours outside what this paper can reflect stay as given (coloured sheets carried in the albedo)
-      col = max( col, printed * step( vec3( 1.02 ), printed / max( pSheetCol, vec3( 0.02 ) ) ) );
-    #else
-      col = printed;
+      col *= inkT;
     #endif
   #endif
   #ifdef P_BACKINK
     // print on the other side, blurred by about one sheet thickness, dims what this side reflects
-    vec3 backInk = clamp( texture2D( pBackAlbedo, vSheetUv, 1.0 ).rgb / max( pBackCol, vec3( 0.02 ) ), 0.0, 1.0 );
+    vec3 backInk = texture2D( pBackAlbedo, vSheetUv, 1.0 ).rgb;
     col *= 1.0 - pCoat.w * ( 1.0 - backInk );
   #endif
   #ifdef P_TORN
@@ -228,12 +239,6 @@ const FRAG_SURFACE = /* glsl */ `
     col *= 1.0 - 0.35 * clamp( texture2D( pFields, vSheetUv ).b, 0.0, 1.0 );
   #endif
 
-  // dye follows the fibre mass: more fibre = darker AND more saturated, so the change is an exponent. White stays white.
-  float od = max( - log( max( pLuma( pSheetCol ), 1e-3 ) ), 0.35 );
-  float dye = ( pForm.y * form + pForm.z * blotch - pFibre.w * ( 0.7 * hF + 0.5 * hT ) ) / od;
-  col = pow( max( col, vec3( 1e-4 ) ), vec3( clamp( 1.0 + dye, 0.5, 1.5 ) ) );
-  col = mix( col, pow( max( col, vec3( 1e-4 ) ), vec3( 0.75 ) ), tM.g * pInclude.x );
-  col *= mix( vec3( 1.0 ), pFleckTint, tM.b * pInclude.y );
   #ifdef P_WALL
     // the bulk seen edge-on is paler than the face (Neuman et al. 2011); recycled board has a darker middle
     float mid = smoothstep( 0.12, 0.3, 0.5 - abs( mm.y / pWall.x - 0.5 ) );
@@ -265,7 +270,11 @@ const FRAG_SURFACE = /* glsl */ `
 
   // the surface reflection is part of a matte paper's measured colour: keep a flat, evenly lit sheet at its own colour
   #if !defined( P_FLAKES )
-    if ( metalness < 0.5 ) col = max( ( col - pInclude.w ) / ( 1.0 - pInclude.w ), 0.15 * col );
+    if ( metalness < 0.5 && pInclude.w > 0.0 ) {
+      vec2 fab = textureLod( dfgLUT, vec2( roughnessFactor, 1.0 ), 0.0 ).rg;
+      float e = pInclude.w * ( 0.04 * fab.x + fab.y );
+      col = max( ( col - e ) / ( 1.0 - e ), 0.15 * col );
+    }
   #endif
   diffuseColor.rgb = col;
 
@@ -301,8 +310,8 @@ const FRAG_SURFACE = /* glsl */ `
       float rr = sqrt( - 2.0 * log( 1.0 - 0.999 * h.x ) ) * pFlake.y * 0.7071;
       tilt += w * rr * vec2( cos( 6.2831853 * h.y ), sin( 6.2831853 * h.y ) ) / n;
       a2 += w * pFlake.y * pFlake.y * ( 1.0 - 1.0 / ( n * n ) );
-      dark += w * smoothstep( 0.2, 0.5, best ) / n;
-      bright += w * h.z;
+      dark += w * mix( 0.2, smoothstep( 0.2, 0.5, best ), 1.0 / n );
+      bright += w * mix( 0.5, h.z, 1.0 / n );
     }
     sSpec = tilt;
     sDiff = tilt * 0.3;
@@ -330,7 +339,8 @@ const FRAG_SURFACE = /* glsl */ `
   }
   normal = normalize( normal - gX * sSpec.x - gY * sSpec.y );
   // valleys are darker under soft light; fades by itself in distant mips, where the height averages to zero
-  pCav *= clamp( 1.0 + pTooth.w * min( 0.7 * hT + 0.4 * hF, 0.6 ), 0.6, 1.05 );
+  // (+ 0.1: its mean is 1, so it does not darken the sheet as a whole)
+  pCav *= clamp( 1.0 + pTooth.w * ( min( 0.7 * hT + 0.4 * hF, 0.6 ) + 0.1 ), 0.6, 1.05 );
 }
 `;
 
@@ -357,6 +367,7 @@ if ( pThin.w > 0.0 ) reflectedLight.indirectDiffuse += getIBLIrradiance( - pNd )
 const FRAG_SEE = /* glsl */ `
 #ifdef P_SEE
 {
+  material.transmissionAlpha = 1.0;
   vec4 ndc = projectionMatrix * vec4( - vViewPosition, 1.0 );
   vec2 suv = ndc.xy / ndc.w * 0.5 + 0.5;
   float pxMm = max( length( dFdx( vPaperMm ) ), length( dFdy( vPaperMm ) ) );
@@ -415,7 +426,7 @@ export function patchShader(shader: { vertexShader: string; fragmentShader: stri
   g = splice(g, '#include <normal_fragment_maps>', FRAG_SURFACE);
   g = splice(g, '#include <clearcoat_normal_fragment_maps>', '#ifdef USE_CLEARCOAT\n  clearcoatNormal = pCoatN;\n#endif');
   g = splice(g, '#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${FRAG_COAT}`);
-  g = splice(g, '#include <lights_fragment_maps>', splice(ShaderChunk.lights_fragment_maps, 'irradiance += getIBLIrradiance( geometryNormal );', 'irradiance += getIBLIrradiance( pNd );'));
+  g = splice(g, '#include <lights_fragment_maps>', splice(ShaderChunk.lights_fragment_maps, 'irradiance += getIBLIrradiance( geometryNormal );', '#ifndef P_NO_ENV_DIFFUSE\nirradiance += getIBLIrradiance( pNd );\n#endif'));
   g = splice(g, '#include <aomap_fragment>', `#include <aomap_fragment>\n${FRAG_AO}`);
   g = splice(g, '#include <transmission_fragment>', FRAG_SEE);
   shader.fragmentShader = g;

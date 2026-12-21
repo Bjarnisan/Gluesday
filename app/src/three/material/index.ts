@@ -6,15 +6,15 @@
  *   if (m.shadow) mesh.customDepthMaterial = m.shadow;            // thin sheets cast a partial shadow
  *   m.dispose();                                                 // the textures you passed in stay yours
  *
- * Geometry attributes: position, normal, uv (0..1 into the albedo), paperMm (vec2: mm on the flat sheet, x along the grain;
- * walls: x along the cut, y depth from the front face), and edgeMm (float) only for torn edges (tornBandMm > 0). World unit = mm.
+ * Geometry attributes: position, normal, uv (0..1 into the albedo), aPaperMm (vec2: mm on the flat sheet, x along the grain;
+ * walls: x along the cut, y depth from the front face), and aEdgeMm (float) only for torn edges (tornBandMm > 0). World unit = mm.
  *
  * COLOUR: colours and textures go in as sRGB (textures with colorSpace = SRGBColorSpace), shading is linear. A flat matte sheet
  * under uniform white light of radiance 1 comes out at its own colour. Tone mapping is the renderer's business.
  */
 import { Color, FrontSide, MeshDepthMaterial, MeshPhysicalMaterial, NoColorSpace, SRGBColorSpace, Vector2, Vector3, Vector4 } from 'three';
 import type { ColorRepresentation, IUniform, Texture } from 'three';
-import type { PaperType } from '../../model/types';
+import type { PaperType, PrintModeId } from '../../model/types';
 import { patchShader, tiles } from './glsl';
 import { mulberry32 } from './noise';
 import { paperPbr, type PaperPbr, type PaperPrint, type PaperSide } from './params';
@@ -31,12 +31,15 @@ export interface PaperMaterialOptions {
   sheetColor?: ColorRepresentation;
   coreColor?: ColorRepresentation;
   backColor?: ColorRepresentation;
-  /** Printed face (rgb = print including the bare paper; alpha is ignored). SRGBColorSpace, flipY to match your uv. */
+  /**
+   * Printed face (alpha is ignored). SRGBColorSpace, flipY to match your uv. Meaning as in the flat renderer: with a print model
+   * the picture is multiplied onto the sheet's colour (white = bare paper); with print 'none' it IS the colour of the sheet.
+   */
   albedo?: Texture | null;
   /** Print on the back. It also ghosts through thin sheets. */
   backAlbedo?: Texture | null;
-  /** Default: the paper type's own print model. 'none' shows the albedo as the colour of the sheet itself. */
-  print?: PaperPrint;
+  /** resolvePrintMode(...) of the piece; default: the paper type's own. riso is drawn as a coarse halftone, posterize as 'none'. */
+  print?: Exclude<PrintModeId, 'auto'>;
   thicknessMm?: number;
   /** Raster of BuiltPiece.fields; its B channel darkens creases and slits. */
   fields?: Texture | null;
@@ -44,6 +47,8 @@ export interface PaperMaterialOptions {
   tornBandMm?: number;
   /** 0..1: how freely ambient light reaches the back of a thin sheet (0 = lying on something, 1 = held up). */
   backLight?: number;
+  /** false: the environment map lights the gloss only (the renderer adds the soft light itself). Default true. */
+  envDiffuse?: boolean;
   /** Air gap to what lies below a tissue or vellum sheet: it blurs what is seen through. */
   gapMm?: number;
 }
@@ -61,7 +66,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined });
   const t = paperTextures();
   const color = (side === 'front' ? o.sheetColor : side === 'back' ? o.backColor : o.coreColor) ?? p.colorHex;
-  const albedo = side === 'front' ? o.albedo : side === 'back' ? o.backAlbedo : null;
+  const albedo = side === 'front' && o.print !== 'silhouette' ? o.albedo : side === 'back' ? o.backAlbedo : null;
   const other = side === 'front' ? o.backAlbedo : side === 'back' ? o.albedo : null;
   const r = mulberry32((o.seed ^ (side === 'front' ? 0 : side === 'back' ? 0x5bd1 : 0x2f0b)) >>> 0);
   const defines: Record<string, string> = {};
@@ -73,7 +78,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     pFibre: { value: new Vector4(tiles.fibre(p.fibreScale), p.fibreSlope, p.fibreDiffuse, p.fibreCv) },
     pTooth: { value: new Vector4(tiles.tooth(p.toothMm), p.toothSlope, p.toothDiffuse, p.cavity) },
     pForm: { value: new Vector4(tiles.form(p.formMm), p.mottleCv, p.blotchCv, p.glossMottle) },
-    pInclude: { value: new Vector4(p.lightFibres * 0.5, p.darkFlecks, p.grazing, p.coatSigmaUm > 0 && p.coatSigmaUm < 0.3 ? 0 : 0.04 * p.specular) },
+    pInclude: { value: new Vector4(p.lightFibres * 0.5, p.darkFlecks, p.grazing, p.coatSigmaUm > 0 && p.coatSigmaUm < 0.3 ? 0 : p.specular) },
     pFleckTint: { value: new Vector3(...p.fleckTint) },
     pCoat: { value: new Vector4(p.coatSigmaUm, p.peelSlope, tiles.tooth(p.peelMm), p.showThrough) },
     pSheetCol: { value: new Color(color) },
@@ -82,14 +87,14 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     defines.P_ALBEDO = '';
     uniforms.pAlbedo = { value: albedo };
     if (p.print !== 'none') {
-      defines[p.print === 'ink' ? 'P_INK' : 'P_SCREEN'] = '';
+      defines[p.print === 'halftone' || p.print === 'newsprint' ? 'P_SCREEN' : 'P_INK'] = '';
+      if (p.print === 'photocopy') defines.P_COPY = '';
       uniforms.pInk = { value: new Vector4(p.inkAbsorption, p.inkFloor, 25.4 / p.lpi, p.dotGain) };
     }
   }
   if (other && p.transmittance > 0) {
     defines.P_BACKINK = '';
     uniforms.pBackAlbedo = { value: other };
-    uniforms.pBackCol = { value: new Color((side === 'front' ? o.backColor : o.sheetColor) ?? paperPbr(o.paper, side === 'front' ? 'back' : 'front').colorHex) };
   }
   if (p.transmittance > 0) {
     defines.P_THIN = '';
@@ -112,6 +117,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     uniforms.pFlake = { value: new Vector2(p.flakeMm, 0.42) };
     uniforms.pFlakeCol = { value: new Color(color) };
   }
+  if (o.envDiffuse === false) defines.P_NO_ENV_DIFFUSE = '';
   if (side === 'wall') {
     defines.P_WALL = '';
     uniforms.pWall = { value: new Vector2(p.thicknessMm, p.darkCore) };
@@ -171,7 +177,7 @@ export function createPaperMaterials(o: PaperMaterialOptions): PaperMaterials {
   const back = build(o, 'back');
   const wall = build(o, 'wall');
   const T = (front.userData.paperPbr as PaperPbr).transmittance;
-  const shadow = T >= 0.1 ? shadowMaterial(T) : null;
+  const shadow = T >= 0.3 ? shadowMaterial(T) : null;
   return {
     front,
     back,

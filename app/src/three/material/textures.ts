@@ -61,12 +61,11 @@ export function formData(n = 1024): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(n * n * 4);
   const f = new Float32Array(n * n);
   addNoise(f, n, FORM_CELLS, FORM_CELLS, 1, r);
-  addNoise(f, n, FORM_CELLS * 2, FORM_CELLS * 2, 0.7, r);
-  addNoise(f, n, FORM_CELLS * 4, FORM_CELLS * 4, 0.5, r);
-  addNoise(f, n, FORM_CELLS * 8, FORM_CELLS * 8, 0.4, r);
+  // nearly the same power in every octave from flocs (some mm) down to speckle (some 0.1 mm)
+  for (const k of [2, 4, 8, 16]) addNoise(f, n, FORM_CELLS * k, FORM_CELLS * k, 0.8, r);
   packScalar(f, out, 0);
   const light = strokes(n, 1500, 10, 60, 1.3, r);
-  const dark = strokes(n, 260, 3, 26, 1.7, r);
+  const dark = strokes(n, 420, 2, 12, 1.25, r);
   for (let i = 0; i < f.length; i++) {
     out[i * 4 + 1] = Math.round(Math.min(1, light[i]) * 255);
     out[i * 4 + 2] = Math.round(Math.min(1, dark[i]) * 255);
@@ -79,7 +78,7 @@ export function formData(n = 1024): Uint8Array<ArrayBuffer> {
 }
 
 export function crumpleData(n = 512): Uint8Array<ArrayBuffer> {
-  return packRelief(blur(crumpleHeight(n, mulberry32(51)), n, 1), n);
+  return packRelief(blur(crumpleHeight(n, mulberry32(51)), n, Math.round(n / 200)), n);
 }
 
 let shared: PaperTextures | null = null;

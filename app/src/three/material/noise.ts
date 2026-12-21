@@ -100,6 +100,7 @@ export interface FibreOpts {
   /** length range and radius, px */ minLen: number;
   maxLen: number;
   radius: number;
+  /** fade-in at the ends, px */ taper?: number;
   /** spread of the angle around the machine direction (+x), rad; a third of the fibres lie anywhere */ spread: number;
   /** how deep the pile is, in fibre radii */ depth: number;
 }
@@ -112,6 +113,7 @@ export function layFibres(n: number, o: FibreOpts, rnd: () => number): Float32Ar
   const h = new Float32Array(n * n);
   const m = n - 1;
   const R = Math.max(1, Math.ceil(o.radius));
+  const taper = o.taper ?? 6;
   const ir2 = 1 / (o.radius * o.radius);
   for (let i = 0; i < o.count; i++) {
     let x = rnd() * n;
@@ -127,7 +129,7 @@ export function layFibres(n: number, o: FibreOpts, rnd: () => number): Float32Ar
       y += Math.sin(a);
       const cx = Math.round(x);
       const cy = Math.round(y);
-      const end = Math.min(1, Math.min(s, steps - s) / 6);
+      const end = Math.min(1, Math.min(s + 0.5, steps - s) / taper);
       for (let dy = -R; dy <= R; dy++) {
         const row = ((cy + dy) & m) * n;
         const ey = cy + dy - y;
@@ -147,44 +149,52 @@ export function layFibres(n: number, o: FibreOpts, rnd: () => number): Float32Ar
 
 /** Sparse strokes with soft edges (light fibres, dark shives): coverage 0..1. */
 export function strokes(n: number, count: number, minLen: number, maxLen: number, radius: number, rnd: () => number): Float32Array {
-  return layFibres(n, { count, minLen, maxLen, radius, spread: 0.8, depth: 0 }, rnd);
+  return layFibres(n, { count, minLen, maxLen, radius, spread: 0.8, depth: 0, taper: 1.5 }, rnd);
 }
 
 /**
- * Crumple: a sum of periodic triangle folds whose creases wander and whose strength varies over the tile. Between creases the
- * sheet stays flat, so it reads as facets (references/08 metallic-foil__crinkled-flattened-foil).
+ * Crumple: at four sizes, the lower envelope of shallow bowls around scattered points. Two bowls meet in a straight, sharp
+ * crease, and inside a facet the slope changes evenly, so every facet is a gradient (references/08
+ * metallic-foil__crinkled-flattened-foil). Every other size is turned over: ridges as well as valleys.
  */
 export function crumpleHeight(n: number, rnd: () => number): Float32Array {
   const h = new Float32Array(n * n);
-  const warp = new Float32Array(n * n);
-  const mask = new Float32Array(n * n);
-  addNoise(warp, n, 3, 3, 1, rnd);
-  addNoise(warp, n, 9, 9, 0.35, rnd);
-  addNoise(mask, n, 4, 4, 1, rnd);
-  addNoise(mask, n, 7, 7, 0.6, rnd);
-  for (let i = 0; i < 14; i++) {
-    const f = 1.5 + 6.5 * (i / 13);
-    const a = rnd() * 3.14159265;
-    let kx = Math.round(Math.cos(a) * f);
-    const ky = Math.round(Math.sin(a) * f);
-    if (kx === 0 && ky === 0) kx = 1;
-    const k = Math.hypot(kx, ky);
-    const ph = rnd() * 7;
-    const w = (rnd() - 0.5) * 3;
-    const ms = rnd() < 0.5 ? 3 : -3;
+  // creases wander a little; without this the facets look like cut glass
+  const wx = new Float32Array(n * n);
+  const wy = new Float32Array(n * n);
+  for (const [w, k, a] of [[wx, 5, 0.09], [wy, 5, 0.09], [wx, 14, 0.03], [wy, 14, 0.03]] as const) addNoise(w, n, k, k, a, rnd);
+  [3, 5, 9, 16].forEach((c, level) => {
+    const px = new Float32Array(c * c);
+    const py = new Float32Array(c * c);
+    const lift = new Float32Array(c * c);
+    for (let i = 0; i < px.length; i++) {
+      px[i] = rnd();
+      py[i] = rnd();
+      lift[i] = rnd() * 0.3;
+    }
+    const amp = ((level & 1 ? -1 : 1) * [1, 0.9, 0.6, 0.3][level]) / c;
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
-        const p = y * n + x;
-        const t = (kx * x + ky * y) / n + ph + w * warp[p];
-        const fr = t - Math.floor(t);
-        const m = Math.min(1, Math.max(0, 0.45 + ms * mask[p]));
-        h[p] += (m * Math.abs(fr * 2 - 1)) / k;
+        const v = (y / n + wy[y * n + x]) * c;
+        const cy = Math.floor(v);
+        const u = (x / n + wx[y * n + x]) * c;
+        const cx = Math.floor(u);
+        let best = 99;
+        for (let j = -1; j <= 1; j++) {
+          for (let i = -1; i <= 1; i++) {
+            const k = ((cy + j + 2 * c) % c) * c + ((cx + i + 2 * c) % c);
+            const dx = cx + i + px[k] - u;
+            const dy = cy + j + py[k] - v;
+            const d = dx * dx + dy * dy + lift[k];
+            if (d < best) best = d;
+          }
+        }
+        h[y * n + x] += amp * best;
       }
     }
-  }
+  });
   return h;
 }
-
 /** Slopes are stored as (value * 127 + 128) / 255 with this many RMS units at full scale. */
 export const SLOPE_RANGE = 4;
 /** Full scale of the squared slope length (RMS units squared; its mean is 1). */

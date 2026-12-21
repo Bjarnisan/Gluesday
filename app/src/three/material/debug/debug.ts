@@ -103,7 +103,7 @@ function sheet(w: number, h: number, t: number, bend: Bend, angle = 0): BufferGe
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
   g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-  g.setAttribute('paperMm', new BufferAttribute(new Float32Array(mm), 2));
+  g.setAttribute('aPaperMm', new BufferAttribute(new Float32Array(mm), 2));
   g.setIndex(idx);
   return g;
 }
@@ -134,10 +134,10 @@ function print(paperHex: string, w = 1000, h = 800): Texture {
   return t;
 }
 
-function sun(scene: Scene, dir: [number, number, number], power: number, area = 45): void {
+function sun(scene: Scene, dir: [number, number, number], power: number, area = 45, shadows = true): void {
   const l = new DirectionalLight(0xffffff, power * Math.PI);
   l.position.set(...dir).normalize().multiplyScalar(300);
-  l.castShadow = true;
+  l.castShadow = shadows;
   l.shadow.mapSize.set(2048, 2048);
   Object.assign(l.shadow.camera, { left: -area, right: area, top: area, bottom: -area, near: 50, far: 600 });
   l.shadow.normalBias = 0.05; l.shadow.bias = -0.0002; l.shadow.radius = 3;
@@ -194,9 +194,9 @@ function still(id: PaperTypeId): Scene {
   const s = new Scene();
   const p = getPaperType(id);
   table(s);
-  s.environment = room; s.environmentIntensity = 0.45;
-  sun(s, [-0.55, 0.45, 0.7], 0.75);
-  const base = paperMesh(sheet(62, 48, p.thicknessMm, flat), { paper: p, seed: 1, albedo: PRINTED.includes(id) ? print(p.baseColor) : null });
+  s.environment = room; s.environmentIntensity = 0.3;
+  sun(s, [-0.55, 0.45, 0.7], 0.6);
+  const base = paperMesh(sheet(62, 48, p.thicknessMm, flat), { paper: p, seed: 1, albedo: PRINTED.includes(id) ? print('#ffffff') : null });
   base.position.set(-2, 0, 0.02);
   const c = paperMesh(sheet(34, 13, p.thicknessMm, curl(-6, 13), 0.5), { paper: p, seed: 2, backLight: 0.5 });
   c.position.set(10, -13, p.thicknessMm + 0.06); c.rotation.z = 0.35;
@@ -227,7 +227,7 @@ const shots: Record<string, () => Promise<unknown>> = {
     PAPER_TYPES.forEach((p, i) => {
       const s = new Scene();
       s.environment = room; s.environmentIntensity = 0.3;
-      sun(s, [-0.9, 0.3, 0.34], 1.5, 20);
+      sun(s, [-0.9, 0.3, 0.34], 1.5, 20, false);
       s.add(paperMesh(sheet(40, 40, p.thicknessMm, flat, 0.3), { paper: p, seed: 5 }));
       const cam = new OrthographicCamera(-7, 7, 7 * h / w, -7 * h / w, 1, 100);
       cam.position.z = 50;
@@ -264,8 +264,8 @@ const shots: Record<string, () => Promise<unknown>> = {
       [0.012, 0.04, 0.12, 0.3, 0.8].forEach((mmpx, i) => {
         const p = getPaperType(id);
         const s = new Scene();
-        s.environment = room; s.environmentIntensity = 0.5;
-        sun(s, [-0.5, 0.5, 0.6], 0.7, 120);
+        s.environment = room; s.environmentIntensity = 0.3;
+        sun(s, [-0.5, 0.5, 0.6], 0.45, 120);
         s.add(paperMesh(sheet(210, 210, p.thicknessMm, flat, 0.4), { paper: p, seed: 9 }));
         const r = (mmpx * w) / 2;
         const cam = new OrthographicCamera(-r, r, r, -r, 1, 100);
@@ -287,7 +287,7 @@ const shots: Record<string, () => Promise<unknown>> = {
       let s = new Scene();
       s.environment = room; s.environmentIntensity = 0.25;
       sun(s, [0.2, 0.3, -1], 1.6);
-      const back = id === 'newspaper' || id === 'printer' ? print(p.backColor) : null;
+      const back = id === 'newspaper' || id === 'printer' ? print('#ffffff') : null;
       const m = paperMesh(sheet(60, 46, p.thicknessMm, flat), { paper: p, seed: 4, backLight: 1, backAlbedo: back });
       s.add(m);
       const block = new Mesh(new PlaneGeometry(14, 60), new MeshStandardMaterial({ color: '#222' }));
@@ -297,10 +297,10 @@ const shots: Record<string, () => Promise<unknown>> = {
       cam.position.z = 90;
       put(s, cam, i * w, 0, w, h, `${p.name}, lamp behind`);
       s = new Scene();
-      s.environment = room; s.environmentIntensity = 0.45;
-      sun(s, [-0.5, 0.5, 0.7], 0.75);
+      s.environment = room; s.environmentIntensity = 0.3;
+      sun(s, [-0.5, 0.5, 0.7], 0.6);
       table(s);
-      const under = paperMesh(sheet(60, 46, 0.3, flat), { paper: getPaperType('cardstock'), seed: 1, albedo: print('#f6f3ea') });
+      const under = paperMesh(sheet(60, 46, 0.3, flat), { paper: getPaperType('cardstock'), seed: 1, albedo: print('#ffffff') });
       const over = paperMesh(sheet(40, 34, p.thicknessMm, flat, 0.3), { paper: p, seed: 6 });
       over.position.set(6, 2, 0.36); over.rotation.z = 0.12;
       s.add(under, over);
@@ -317,8 +317,8 @@ const shots: Record<string, () => Promise<unknown>> = {
     ids.forEach((id, i) => {
       const p = getPaperType(id);
       const s = new Scene();
-      s.environment = room; s.environmentIntensity = 0.45;
-      sun(s, [-0.6, -0.4, 0.7], 0.75, 14);
+      s.environment = room; s.environmentIntensity = 0.3;
+      sun(s, [-0.6, -0.4, 0.7], 0.6, 14);
       table(s, '#8a8580');
       for (let k = 0; k < 4; k++) {
         const m = paperMesh(sheet(20, 16, p.thicknessMm, k === 3 ? curl(-1, 7) : flat, 0.2), { paper: p, seed: k });
@@ -352,9 +352,9 @@ const shots: Record<string, () => Promise<unknown>> = {
       const [id, hex, file, crop, mm, dir, env] = rows[i];
       const x = (i % 2) * 2 * w, y = Math.floor(i / 2) * h;
       const s = new Scene();
-      s.environment = room; s.environmentIntensity = env ?? 0.5;
+      s.environment = room; s.environmentIntensity = 0.6 * (env ?? 0.5);
       const len = Math.hypot(...dir);
-      sun(s, dir, (1 - (env ?? 0.5) * 0.7) / (dir[2] / len), 90);
+      sun(s, dir, (0.62 * (1 - (env ?? 0.5) * 0.7)) / (dir[2] / len), 90, id === 'tissue');
       if (id === 'tissue') table(s, '#c9a94a');
       const p = getPaperType(id);
       const m = paperMesh(sheet(150, 150, p.thicknessMm, flat, 0.1), { paper: p, seed: 12, sheetColor: hex, backLight: 0 });

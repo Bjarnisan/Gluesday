@@ -3,12 +3,16 @@
  * can read the same table. Slopes are RMS lengths of the gradient (mm per mm), lengths are mm, colours are sRGB hex.
  * Sources: references/research/RENDER_REALISM.md (R-05, R-09, R-13, R-16, R-18).
  */
-import type { PaperType } from '../../model/types';
+import type { PaperType, PrintModeId } from '../../model/types';
 import { getPaperSurface } from '../../model/papers';
 
 export type PaperSide = 'front' | 'back' | 'wall';
 /** Printing screen drawn on the albedo. 'ink' = continuous tone soaked into the fibres. */
-export type PaperPrint = 'none' | 'ink' | 'halftone' | 'newsprint';
+export type PaperPrint = 'none' | 'ink' | 'photocopy' | 'halftone' | 'newsprint';
+
+const PRINT: Record<Exclude<PrintModeId, 'auto'>, PaperPrint> = {
+  none: 'none', silhouette: 'none', posterize: 'none', inkjet: 'ink', photo: 'ink', photocopy: 'photocopy', halftone: 'halftone', riso: 'halftone', newsprint: 'newsprint',
+};
 
 export interface PaperPbr {
   colorHex: string;
@@ -66,6 +70,9 @@ export interface PaperPbr {
   darkCore: number;
 }
 
+/** Undyed wood pulp is visibly uneven: CV of formation and of single fibres (photos: kraft strip 3 %, box liner 4.5 %, newsprint). */
+const RAW_PULP: Partial<Record<string, [number, number]>> = { kraft: [0.018, 0.03], cardboard: [0.02, 0.03], newspaper: [0.009, 0.05], parchment: [0.012, 0.02] };
+
 const COAT_SIGMA_UM: Partial<Record<string, number>> = {
   'glossy-photo': 0.03,
   magazine: 0.18,
@@ -86,7 +93,7 @@ export function coherentFraction(sigmaUm: number, c: number): number {
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
-export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { thicknessMm?: number; print?: PaperPrint } = {}): PaperPbr {
+export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { thicknessMm?: number; print?: Exclude<PrintModeId, 'auto'> } = {}): PaperPbr {
   const s = getPaperSurface(paper.id);
   const thick = opts.thicknessMm ?? paper.thicknessMm;
   const coatedFront = COAT_SIGMA_UM[paper.id] !== undefined || (paper.metallic ?? 0) > 0;
@@ -104,9 +111,8 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
   const fibreScale = clamp(paper.fiberScaleMm / 0.35, 0.8, 1.6);
   const bump = plain ? 0.06 : s.bump[0];
   const isGlitter = flakeMm > 0;
-  const def: PaperPrint =
-    paper.defaultPrint === 'none' ? 'none' : paper.defaultPrint === 'halftone' ? 'halftone' : paper.defaultPrint === 'newsprint' ? 'newsprint' : 'ink';
-  const print = side === 'wall' ? 'none' : (opts.print ?? (metal > 0 || isGlitter ? 'none' : def));
+  const mode = opts.print ?? (paper.defaultPrint === 'auto' ? 'inkjet' : paper.defaultPrint);
+  const print = side === 'wall' ? 'none' : PRINT[mode];
   return {
     colorHex: side === 'front' ? paper.baseColor : side === 'back' ? paper.backColor : paper.coreColor,
     roughness: metal > 0 ? 0.16 : isGlitter ? 0.55 : clamp(0.92 - 0.5 * Math.pow(gloss, 0.6), 0.4, 0.95),
@@ -119,19 +125,19 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     glossMottle: plain ? 0 : s.glossMottle,
     fibreScale,
     fibreSlope: metal > 0 || isGlitter ? 0 : 0.01 + 0.3 * fibre,
-    fibreDiffuse: reliefMtf(0.12 * fibreScale, ell),
+    fibreDiffuse: reliefMtf(0.2 * fibreScale, ell),
     toothMm,
-    toothSlope: metal > 0 || isGlitter ? 0 : 0.35 * bump + (plain ? 0 : 2 * s.bump[3]),
+    toothSlope: metal > 0 || isGlitter ? 0 : 0.24 * bump + (plain ? 0 : 1.8 * s.bump[3]),
     toothDiffuse: reliefMtf(toothMm, ell),
     cavity: metal > 0 ? 0 : clamp(0.015 + 0.8 * (0.35 * bump + (plain ? 0 : 0.8 * s.bump[3])), 0.01, 0.07),
-    crumpleSlope: plain && !paper.dyedThrough && paper.id !== 'foil' && paper.id !== 'wrapping' ? 0 : s.crinkle * 0.3,
-    crumpleMm: metal > 0 ? 5 : 7,
+    crumpleSlope: plain && !paper.dyedThrough && paper.id !== 'foil' && paper.id !== 'wrapping' ? 0 : s.crinkle * (metal > 0 ? 0.07 : 0.18),
+    crumpleMm: metal > 0 ? 7 : 8,
     formMm: s.formMm,
-    mottleCv: metal > 0 ? 0 : clamp(0.003 + 0.02 * s.albedo[0], 0.003, 0.008),
+    mottleCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[0] ?? clamp(0.003 + 0.02 * s.albedo[0], 0.003, 0.008),
     blotchCv: plain ? 0 : 0.15 * s.albedo[3],
-    fibreCv: metal > 0 ? 0 : clamp(0.045 * s.toothAlbedo, 0, 0.018),
+    fibreCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[1] ?? clamp(0.045 * s.toothAlbedo, 0, 0.018),
     lightFibres: plain ? 0 : s.albedo[1],
-    darkFlecks: plain ? 0 : s.albedo[2],
+    darkFlecks: plain ? 0 : 2 * s.albedo[2],
     fleckTint: s.fleckTint,
     grazing: metal > 0 || isGlitter ? 0 : clamp(0.55 + 0.5 * (s.sss.T / 0.2), 0.55, 1) * (gloss > 0.4 ? 0.5 : 1),
     transmittance: T < 0.03 ? 0 : T,
@@ -143,11 +149,11 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     showThrough: side === 'wall' ? 0 : paper.showThrough,
     thicknessMm: thick,
     print,
-    lpi: print === 'newsprint' ? 100 : 150,
+    lpi: print === 'newsprint' ? 100 : mode === 'riso' ? 55 : 150,
     dotGain: print === 'newsprint' ? 0.26 : print === 'halftone' ? 0.16 : 0,
-    inkAbsorption: paper.inkAbsorption,
+    inkAbsorption: mode === 'photo' ? 0.3 * paper.inkAbsorption : paper.inkAbsorption,
     inkFloor: print === 'newsprint' ? 0.14 : 0.012 + 0.05 * paper.inkAbsorption,
     flakeMm,
-    darkCore: side === 'wall' && paper.id === 'cardboard' ? 0.35 : 0,
+    darkCore: side === 'wall' && paper.id === 'cardboard' ? 0.2 : 0,
   };
 }
