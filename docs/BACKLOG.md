@@ -227,6 +227,8 @@ Row-level evidence of what was looked at, and when.
 
 | Block 2b results (21 Dec): PAP-51 print misregistration wired (u_regScale, full program only; Daycare 1.6 / Kindergarten 1.3 / Weekend 1.0 / Master 0.8 / God-like 0; newsprint seen, riso only by pixel diff); handWander wired into cut/toolRegion.ts (Daycare-Master identical; SKL-70 still open: region wander uses frozen 0.6+0.8r factor, not roughFactor); glitter/text.ts strings use SKILL_END_NAMES; section-title strips (lighter) built and seen in construction/newsprint/holiday/corkboard, Newsprint History tab squeezed to fit (4 px margin); open: flyout/group card seen in those themes, Kraft/Midnight section titles after change, halftone/magazine misregistration, per-mode offset test | PAP-51, SKL-70, UI-01 |
 
+| Look check round 5 (21 Dec, seen): layer delete ghost, hand-cursor sprite + toggle + reduced motion, slider keys (no piece nudge), clear sticker, lazy demo, keep-mounted panes (second visits instant, mirrored back swap), VHS/CRT OK. Wrong/open: first visit to Render pane hitches ~340 ms even after 12 s idle (UI-27 50 ms claim NOT MET for Render; pre-run its effects during prewarm); layer ghost removed at ~26% opacity so list pops ~13 px at the end (start removal timer from animationend); ghost row is text-only and misaligned; History 'Go back to here' chip shows over the 'Start of the card' row while another row is hovered; newsprint History tab font 14->13 px | UI-27, UI-31, DOC-246 |
+
 ## Waiting on owner decision
 
 | Decision | Exact question | Source rows |
