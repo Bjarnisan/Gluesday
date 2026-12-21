@@ -34,6 +34,8 @@ import { Overlay, selectionFrame, type Preview } from './Overlay';
 import { hitGlue, hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
 import { cancelSmoothZoom, clampPan, fitKey, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
 import { useWorkSurfaceSync } from './workSurfaceView';
+import { primeRenderMode, useRenderModeSync } from './renderModeSync';
+import { OrbitLayer } from './OrbitLayer';
 import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
@@ -191,6 +193,7 @@ export function Viewport() {
 
   // ---- engine ------------------------------------------------------------------------------
   useEffect(() => {
+    primeRenderMode();
     if (canvas.current) engine.attach(canvas.current);
     registerViewportElement(wrap.current);
     const ro = new ResizeObserver(() => engine.requestRender());
@@ -232,6 +235,8 @@ export function Viewport() {
   // stays on the full project, so toggling never refits: zoom and pan are kept and the card does not move.
   const renderOn = useStore((s) => s.ui.renderOn);
   useEffect(() => engine.setRenderOn(renderOn), [renderOn]);
+  // which renderer draws, and the tilted view of the 3D ones (session / per-browser state, never the card)
+  useRenderModeSync();
   // the cutting mat on its table around the card follows the card size and the UI look (render-desk reads
   // ViewState.workSurface; one hook, ui/viewport/workSurfaceView.ts)
   useWorkSurfaceSync();
@@ -1064,6 +1069,7 @@ export function Viewport() {
         </div>
       )}
       {project.layers.length === 0 && !project.background.imageAssetId && !active && !menu && <EmptyState />}
+      <OrbitLayer />
       <ViewControls />
       <EngineStatusOverlay />
       {menu && <ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />}
