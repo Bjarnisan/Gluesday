@@ -54,6 +54,8 @@ export const INWARD: Level7 = [1.5, 1.25, 1, 0.5, 0.2, 0.15, 0.1];
 /** Entered V left short: probability (M) and max depth (mm, J). Applied by the executor at PK_V vertices. */
 export const UNDERSHOOT_P: Level7 = [0.25, 0.22, 0.2, 0.1, 0.05, 0.03, 0.01];
 export const UNDERSHOOT_MAX: Level7 = [3, 2.5, 2, 0.8, 0.3, 0.2, 0.1];
+/** Subjects whose typical stroke is at most this (mm) are lettering when cut on the line (30 mm capitals: ~9 mm). */
+export const LETTER_STROKE_MM = 12;
 
 export interface ScissorsPlanParams {
   /** Smallest radius the blade steers (mm): minFeatureMm x physics. */
@@ -83,6 +85,8 @@ export interface ScissorsPlanParams {
   /** Mitre limit factor: D_max = |m| x mitreK + .5 mm. */
   mitreK: number;
   smallWork: boolean;
+  /** Lettering cut on the line: every notch that shapes the letter is entered, whatever the hand (never bridged). */
+  letters: boolean;
 }
 
 /** The plan parameters at one ladder value (section 7 "Plan" plus the small-work limits of section 4.5). */
@@ -107,6 +111,10 @@ export function scissorsPlanParams(ladder: number, r: number, physics: number, f
     slack = Math.min(slack, Math.max(0.25, 0.4 * featureMm));
     if (ladder < 0.375) refine = Math.max(refine, lerp(0.7, 1, ladder / 0.375));
   }
+  // Lettering (on the line, stroke-sized features): a notch is part of the letter. A clumsy hand shows in how it is
+  // cut (the executor), never in whether it is there, so nothing deeper than a small dent is closed or bridged.
+  const letters = Math.abs(marginMm) < 0.5 && featureMm > 0 && featureMm <= LETTER_STROKE_MM;
+  if (letters) slack = Math.min(slack, Math.max(0.25, 0.12 * featureMm));
   const f = Number.isFinite(featureMm) && featureMm > 0 ? featureMm : Infinity;
   return {
     rMin: mf.radiusMm * physics,
@@ -121,11 +129,12 @@ export function scissorsPlanParams(ladder: number, r: number, physics: number, f
     betaLo: skillRow('J', ladder, BETA_LO),
     betaHi: skillRow('J', ladder, BETA_HI),
     cellMm: lerp(0.45, 0.14, r),
-    closeMm: ladder < 0.5 ? 0.5 * gapMin : 0,
+    closeMm: ladder < 0.5 ? (letters ? Math.min(0.5 * gapMin, 0.06 * featureMm) : 0.5 * gapMin) : 0,
     minIslandMm2: lerp(8, 2, r),
     spacingMm: Math.max(0.1, Math.min(0.5, f / 6)),
     mitreK: lerp(1.6, 3.2, r),
     smallWork,
+    letters,
   };
 }
 
@@ -1077,6 +1086,7 @@ function pocketStage(w: WRing, job: RingJob, ctx: StageCtx, ringSeed: number): W
     if (hMm < 0.15) return;
     let enter: 'no' | 'yes' | 'refine' = 'no';
     if (hMm < P0.slack) enter = 'no';
+    else if (P0.letters) enter = 'refine';
     else if (wMm >= P0.wRough) enter = 'yes';
     else if (wMm >= P0.gapMin) {
       // deeper levels are skipped more often; small work (lettering) goes into every notch it can
