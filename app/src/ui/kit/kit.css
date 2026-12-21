@@ -1191,6 +1191,19 @@ html[data-theme='newsprint'] .pk-chip {
   }
 }
 /* exits: the mirror of the enter, from the same tokens; a closing overlay is inert (UI-33) */
+@keyframes lp-row-out {
+  from {
+    opacity: 1;
+    height: 50px;
+    min-height: 50px;
+  }
+  to {
+    opacity: 0;
+    height: 0;
+    min-height: 0;
+    margin-bottom: -3px;
+  }
+}
 @keyframes pk-fade-out {
   to {
     opacity: 0;

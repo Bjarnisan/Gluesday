@@ -20,6 +20,40 @@ describe('skillNames', () => {
     }
   });
 
+  it('SKL-36: no level name is typed into code outside model/skill.ts (comments and tests aside): it comes from the table', async () => {
+    const names = /Daycare|Kindergarten|Weekend crafter|Master paper artist|God-like/;
+    // a style's own title, not a level name
+    const ALLOWED = [/'Kindergarten Art Time'/];
+    // KNOWN DEBT: glitter/text.ts (glitter module, off limits to this job) types 'At Daycare ...' into two UI strings;
+    // reword to take the name from SKILL_END_NAMES[0] and delete this entry.
+    const DEBT = ['glitter/text.ts'];
+    const hits: string[] = [];
+    let files = 0;
+    for (const [path, text] of await walkSrc('')) {
+      if (DEBT.includes(path)) continue;
+      if (path === 'model/skill.ts' || path.endsWith('.css') || path.includes('/__tests__/') || /\.test\.tsx?$/.test(path)) continue;
+      files++;
+      let inBlock = false;
+      text.split('\n').forEach((line, i) => {
+        let l = line;
+        if (inBlock) {
+          if (!l.includes('*/')) return;
+          l = l.slice(l.indexOf('*/') + 2);
+          inBlock = false;
+        }
+        l = l.replace(/\/\*.*?\*\//g, '');
+        if (l.includes('/*')) {
+          inBlock = true;
+          l = l.slice(0, l.indexOf('/*'));
+        }
+        l = l.replace(/(^|\s)\/\/.*$/, '');
+        if (names.test(l) && !ALLOWED.some((a) => a.test(l))) hits.push(`${path}:${i + 1}: ${line.trim()}`);
+      });
+    }
+    expect(files).toBeGreaterThan(100);
+    expect(hits).toEqual([]);
+  });
+
   it('SKL-35: the pre-rename word appears nowhere in app/src (code, comments, test names) except in this file', async () => {
     const word = ['tod', 'dler'].join('');
     const hits: string[] = [];

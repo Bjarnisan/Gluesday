@@ -50,7 +50,38 @@ export const BURN = {
   crumbMm: [0.3, 0.27, 0.24, 0.19, 0.15, 0.13, 0.12] as Level7, // P
   charMm: [1.3, 1.2, 1.1, 0.9, 0.75, 0.65, 0.55] as Level7, // F
   scorchMm: [6, 5.4, 4.8, 3.9, 3.2, 2.8, 2.5] as Level7, // F
+  charWidthCv: [0.5, 0.45, 0.4, 0.3, 0.2, 0.12, 0.08] as Level7, // J (char rim width wander; 0 at God-like)
+  charIntensityCv: [0.55, 0.5, 0.44, 0.33, 0.22, 0.14, 0.09] as Level7, // J (blotchy darkness of the char; 0 at God-like)
 };
+
+/**
+ * The char rim data a renderer can read: per-position width and intensity multipliers along `lengthMm` of burned
+ * edge, 1 = the even char. Width and intensity wander with the given coefficients of variation (both 0 at God-like
+ * through beyondHumanScale, so the profile is exactly constant there).
+ */
+export function charProfile(seed: number, lengthMm: number, widthCv: number, intensityCv: number, stepMm = 1): { width: Float32Array; intensity: Float32Array } {
+  const n = Math.max(1, Math.ceil(lengthMm / stepMm));
+  const width = new Float32Array(n).fill(1);
+  const intensity = new Float32Array(n).fill(1);
+  if (widthCv <= 0 && intensityCv <= 0) return { width, intensity };
+  const rng = new Rng(hashSeed(seed, 'charprofile'));
+  // smooth wander: linear blend between random knots 4-9 mm apart (unit-variance uniform knots)
+  const knots = (cv: number) => {
+    const out = new Float32Array(n);
+    if (cv <= 0) return out.fill(1);
+    let a = rng.range(-1, 1) * Math.sqrt(3), bb = rng.range(-1, 1) * Math.sqrt(3);
+    let left = 0, span = Math.max(1, Math.round(rng.range(4, 9) / stepMm));
+    for (let i = 0; i < n; i++) {
+      if (left >= span) { a = bb; bb = rng.range(-1, 1) * Math.sqrt(3); left = 0; span = Math.max(1, Math.round(rng.range(4, 9) / stepMm)); }
+      const t = left++ / span;
+      out[i] = Math.max(0.1, 1 + cv * (a + (bb - a) * t));
+    }
+    return out;
+  };
+  width.set(knots(widthCv));
+  intensity.set(knots(intensityCv));
+  return { width, intensity };
+}
 /** Expected |fbm2D| (3 octaves, gain .5): the mean of the noise retreat term, for the compensation. */
 const MEAN_ABS_FBM = 0.28;
 
@@ -395,6 +426,8 @@ export function burnedCut(rings: Ring[], ctx: ToolContext): CutResult {
   out.meta = {
     charWidthMm: F(BURN.charMm) * rf * (0.5 + 0.5 * onLine),
     scorchWidthMm: F(BURN.scorchMm) * rf * onLine,
+    charWidthCv: J(BURN.charWidthCv),
+    charIntensityCv: J(BURN.charIntensityCv),
     burnSeed: ctx.seed % 65536,
     edgeRoughMm: crumbMm,
   };

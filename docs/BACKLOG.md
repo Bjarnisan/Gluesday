@@ -217,6 +217,8 @@ Row-level evidence of what was looked at, and when.
 
 | Round 4 + wave 2 notes (21 Dec): dialog exit flash fixed, History current-row icon and narrow tab strip fixed; hand-cursor toggle lives in lasso flyout (no Settings dialog; needs a global home); knife cursor blocked on a 'knife' ToolId in state/store.ts; wobble sprite unseen; CLR-22 slider keys built, CLR-06 black-point maths unwired (needs verified per-medium blacks), Oklab sliders undecided; UI-27 keep-mounted panes + UI-30 back swap built, unseen (hidden History re-render cost unmeasured; reverse-before-60% and finish-running-swap open); testImages chunk is shared app code (cannot be removed), only the 33 KB demo chunk could be made lazy (EmptyState.tsx/Viewport.tsx import it statically); __projectIO is dev-only so the 8765 build cannot run the history harness; Pressing squeeze-out subtle at normal zoom | all |
 
+| Block 1 results (21 Dec): faint effects round 5 - glitter curl 0.8/0.45/0.9 -> 4.0/1.5/5.0 and sheet bow 0.7/0.3/0.7 -> 2.8/0.8/2.8 (still faint, bow weakest; bow 4.0 was too strong), foil warp/slide/strings/yellowing left; identity re-recorded; compilebench render-table timing flaky on this machine (HLSL 1.000, min 1.02). Skill tests: noGating +4 checks, skillNames ban, glitter/text.ts:76-77 'At Daycare' strings on DEBT list (needs glitter edit), handWander tables built but unwired (needs cut/toolRegion.ts edit). Layers row delete ghost built (unseen); card-side delete animation and desk scraps (DOC-185..206) need design + render overlay. Burn char width/intensity CV data built, no shader reads it, laser has none | all |
+
 ## Waiting on owner decision
 
 | Decision | Exact question | Source rows |

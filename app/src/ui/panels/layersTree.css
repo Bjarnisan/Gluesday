@@ -13,6 +13,11 @@
   padding: 0 0 0 calc(2px + var(--lp-depth, 0) * 10px);
 }
 .lp-tree .lp-row.is-selected { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.12), 0 2px 0 rgba(0, 0, 0, 0.1); }
+/* a deleted row's faded copy (UI-31): inert, collapses over the out token; Less motion drops it at once (useExitList) */
+.lp-tree .lp-row.lp-ghost { align-items: center; overflow: hidden; pointer-events: none; padding-left: calc(10px + var(--lp-depth, 0) * 10px); }
+.lp-tree .lp-row.lp-ghost[data-state='closing'] { animation: lp-row-out var(--pk-motion-out) ease-in both; }
+/* (the lp-row-out keyframes live in kit.css: this file only holds rules scoped to the tree) */
+@media (prefers-reduced-motion: reduce) { .lp-tree .lp-row.lp-ghost[data-state='closing'] { animation: none; } }
 .lp-tree .lp-grip { flex: none; }
 .lp-tree .lp-name { flex: 1 1 0; min-width: 0; font-size: 15px; }
 .lp-tree .lp-name-text { font-size: 15px; }

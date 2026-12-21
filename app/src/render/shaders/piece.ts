@@ -453,16 +453,16 @@ void main() {
     // dried glitter glue shrinks and pulls thin paper toward the glitter side: a broad, gentle tilt rising to the glued rim
     // and a slight lift (reuses g0/gx/gy; capped slope; u_gCurl = 0 skips it exactly)
     if (u_gCurl > 0.0) {
-      vec2 cu = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.8 * u_gCurl);
-      grad += cu * min(1.0, 0.45 / max(length(cu), 1e-4));
-      hgt += g0 * 0.9 * u_gCurl;
+      vec2 cu = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (4.0 * u_gCurl);
+      grad += cu * min(1.0, 1.5 / max(length(cu), 1e-4));
+      hgt += g0 * 5.0 * u_gCurl;
     }
     // big thin sheet glued only here and there: the unglued stretches puff up, sloping down into each glue point (reuses
     // g0/gx/gy; capped slope; u_sheetBow = 0 skips it exactly)
     if (u_sheetBow > 0.0) {
-      vec2 bw = -vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.7 * u_sheetBow);
-      grad += bw * min(1.0, 0.3 / max(length(bw), 1e-4));
-      hgt += (1.0 - clamp(g0 * 2.0, 0.0, 1.0)) * 0.7 * u_sheetBow;
+      vec2 bw = -vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (2.8 * u_sheetBow);
+      grad += bw * min(1.0, 0.8 / max(length(bw), 1e-4));
+      hgt += (1.0 - clamp(g0 * 2.0, 0.0, 1.0)) * 2.8 * u_sheetBow;
     }
     // torn edge lifts and curls slightly, most where no (or little) glue holds it down (reuses g0 and nOut; u_tornCurl = 0 skips it exactly)
     if (u_tornCurl > 0.0) {

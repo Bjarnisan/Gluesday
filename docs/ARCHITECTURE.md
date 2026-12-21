@@ -322,7 +322,7 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
 
 | Level | Value | Who |
 |---|---|---|
-| Daycare | 0 | A toddler: chops and tears more than cuts, cheap thin paper, a streaky print, glue everywhere |
+| Daycare | 0 | Very young hands: chops and tears more than cuts, cheap thin paper, a streaky print, glue everywhere |
 | Kindergarten | 0.25 | Age 5: follows a thick line with big wobbles, far too much glue |
 | Weekend crafter | 0.5 | An ordinary adult with decent supplies: neat enough, the odd slip and lifted corner |
 | Master paper artist | 0.75 | The best real hands with the best materials: almost perfect |
@@ -331,7 +331,7 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
 - **No gating.** Every tool, paper and glue is available at every level. Skill sets how well things are made AND the
   quality of the materials and kit (paper uniformity, print quality, glue grade, blade sharpness, laser set-up).
   Every cut tool spans clumsy (Daycare) to almost perfect (Master paper artist) to flawless (God-like).
-- **Calibration.** The cut generators are calibrated on the hand-precision research index (0 = toddler .. 1 = expert).
+- **Calibration.** The cut generators are calibrated on the hand-precision research index (0 = Daycare hand .. 1 = expert).
   `ladderToResearch(s)` converts a ladder value (knots `RESEARCH_KNOTS`; Weekend crafter = research 0.75, Master =
   research 1); the conversion happens once, where the value leaves the model (`app/src/cut/index.ts`).
 - **Above Master.** `beyondHumanScale(s)` scales gross mistakes and hand jitter: 1 up to Master, 0 at God-like.

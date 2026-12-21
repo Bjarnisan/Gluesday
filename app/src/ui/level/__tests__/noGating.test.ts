@@ -51,4 +51,56 @@ describe('no feature is gated by skill level (SKL-44, SKL-45)', () => {
     }
     expect(bad).toEqual([]);
   });
+
+  it('no registry row holds a function or a numeric threshold under any key (nothing can decide availability)', () => {
+    for (const [what, rows] of [['cut tool', CUT_TOOLS], ['paper', PAPER_TYPES], ['glue', GLUE_TYPES]] as const) {
+      for (const r of rows as readonly object[]) {
+        const fns = Object.entries(r).filter(([, v]) => typeof v === 'function').map(([k]) => k);
+        expect(fns, `${what} ${(r as { id?: string }).id}`).toEqual([]);
+      }
+    }
+  });
+
+  it('no statement that reads a skill also takes an option away, even split over a few lines (3-line window)', async () => {
+    const reads = /\bskill\b|\bladder\b|SKILL_|skillName|nearestStop/i;
+    const takesAway = /\bdisabled\s*[=:]|\bhidden\s*[=:]|\bhidden\b\s*\}|display:\s*['"]none|\blocked\b|\.filter\(/i;
+    const options = /CUT_TOOLS|PAPER_TYPES|GLUE_TYPES|STYLE_IDS|\btools?\b|\bpapers?\b|\bglues?\b|\boptions?\b/i;
+    const files = (await walkSrc('ui')).filter(([p]) => /\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p) && !p.includes('/__tests__/'));
+    const bad: string[] = [];
+    for (const [path, text] of files) {
+      const lines = text.split('\n').map((l) => (/^\s*(\*|\/\*)/.test(l) ? '' : l.replace(/\/\/.*$/, '').replace(/aria-hidden/g, '')));
+      for (let i = 0; i < lines.length; i++) {
+        const win = lines.slice(i, i + 3).join(' ');
+        if (reads.test(win) && takesAway.test(win) && options.test(win)) bad.push(`${path}:${i + 1}: ${lines[i].trim()}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('no stylesheet or style hook of the app switches anything on or off by skill level (no skill/level selectors that hide)', async () => {
+    const css = (await walkSrc('')).filter(([p]) => p.endsWith('.css'));
+    expect(css.length).toBeGreaterThan(3);
+    const bad: string[] = [];
+    for (const [path, text] of css) {
+      for (const m of text.matchAll(/([^{}]*\[data-(?:skill|level|ladder)[^\]]*\][^{]*)\{([^}]*)\}/gi)) {
+        if (/display:\s*none|visibility:\s*hidden|pointer-events:\s*none|opacity:\s*0\b/i.test(m[2])) bad.push(`${path}: ${m[1].trim()}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('no non-UI code outside cut/ and render/ filters an option list by a skill read (state, model, build, glue)', async () => {
+    const bad: string[] = [];
+    for (const dir of ['state', 'model', 'build', 'fonts', 'sticker']) {
+      for (const [path, text] of await walkSrc(dir)) {
+        if (!/\.tsx?$/.test(path) || /\.test\.tsx?$/.test(path) || path.includes('/__tests__/')) continue;
+        text.split('\n').forEach((line, i) => {
+          const code = line.replace(/\/\/.*$/, '');
+          if (/^\s*(\*|\/\*)/.test(line)) return;
+          if (/(CUT_TOOLS|PAPER_TYPES|GLUE_TYPES)[^;]*\.filter\(/.test(code) && /skill|ladder/i.test(code)) bad.push(`${path}:${i + 1}: ${line.trim()}`);
+        });
+      }
+    }
+    expect(bad).toEqual([]);
+  });
 });

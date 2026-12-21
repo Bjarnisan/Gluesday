@@ -36,6 +36,7 @@ import {
   type TreeKeyAction,
 } from './treeKeys';
 import { DROP_BEHIND, TREE_ARIA_LABEL, eyeAriaLabel, eyeTitle, lockAriaLabel, lockTitle, rowAriaLabel } from './treeWords';
+import { useExitList } from '../kit/useExit';
 import { useToolPrefs } from './toolPrefs';
 import { mmNum } from './format';
 import { pieceHold } from './holdState';
@@ -282,6 +283,9 @@ export function LayersPanel() {
   const struct = useMemo(() => ({ layers, groups }), [layers, groups]);
   const byId = useMemo(() => new Map(layers.map((l) => [l.id, l])), [layers]);
   const rowsById = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
+  // a deleted row leaves the store at once; the list keeps a faded copy for EXIT_MS (UI-31)
+  const shownRows = useExitList(rows, (r) => r.id);
+  const groupIds = useMemo(() => new Set((groups?.list ?? []).map((g) => g.id)), [groups]);
   const hasGroups = useMemo(() => rows.some((r) => r.kind === 'group'), [rows]);
   const states = useMemo(() => pickStates(struct, rows, selection), [struct, rows, selection]);
   const tabId = useMemo(() => tabStopId(struct, rows, selection), [struct, rows, selection]);
@@ -523,7 +527,24 @@ export function LayersPanel() {
                 if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null) && d && d.over !== 'card') updateDrag({ ...d, over: null, plan: null });
               }}
             >
-              {rows.map((row) => {
+              {shownRows.map(({ item: row, closing }) => {
+                if (closing) {
+                  // a deleted row: the store has already removed it (undo works at once); this is only a faded, inert copy
+                  if (byId.has(row.id) || groupIds.has(row.id)) return null; // (folded away, not deleted)
+                  return (
+                    <div
+                      key={row.id}
+                      className="lp-row lp-ghost"
+                      data-state="closing"
+                      data-testid="layer-row-ghost"
+                      aria-hidden="true"
+                      {...({ inert: '' } as object)}
+                      style={{ ['--lp-depth' as string]: row.depth } as React.CSSProperties}
+                    >
+                      <span className="lp-name-text">{row.name || (row.kind === 'group' ? 'Group' : '')}</span>
+                    </div>
+                  );
+                }
                 const common = {
                   pick: states.get(row.id) ?? ('none' as PickState),
                   renaming: renamingId === row.id,
