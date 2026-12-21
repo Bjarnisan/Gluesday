@@ -103,11 +103,13 @@ describe('menuPlacement (inside the viewport)', () => {
 describe('source-level wiring', () => {
   let tsx = '';
   let css = '';
+  let paper = '';
   let index = '';
   let history = '';
   beforeAll(async () => {
     tsx = await readSrc('ui/kit/PaperSelect.tsx');
     css = await readSrc('ui/kit/kit.css');
+    paper = await readSrc('ui/kit/paper.css');
     index = await readSrc('ui/kit/index.tsx');
     history = await readSrc('ui/panels/HistoryPanel.tsx');
   });
@@ -130,11 +132,12 @@ describe('source-level wiring', () => {
     return css.slice(i, css.indexOf('}', i));
   };
   it('the CSS uses the chip tokens, 44 px rows, a focus ring, and respects reduced motion', () => {
-    expect(rule('.pk-psel-btn::before')).toContain('var(--ui-chip)');
+    expect(rule('.pk-psel-btn')).toContain('--chip-paper: var(--ui-chip)');
     expect(rule('.pk-psel-btn')).toContain('var(--ui-chip-ink)');
-    expect(rule('.pk-psel-btn::before')).toContain('clip-path: var(--chip-clip)');
     expect(rule('.pk-psel-opt')).toContain('min-height: 44px');
-    expect(rule('.pk-psel-btn:focus-visible')).toContain('var(--ui-focus)');
+    // its paper and its focus stitches are the kit's (paper.css), shared with every button
+    expect(paper).toMatch(/\.pk-psel-btn[^{]*\)::before \{[^}]*background-color: var\(--chip-paper\)/);
+    expect(paper).toMatch(/\.pk-psel-btn[^{]*\):focus-visible \{[^}]*var\(--ui-focus\)/);
     const rm = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
     expect(rm).toMatch(/\.pk-psel-pop,[\s\S]*?animation: none/);
   });
