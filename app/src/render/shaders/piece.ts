@@ -217,7 +217,6 @@ void main() {
   }
 
   vec2 pmm = v_tex * mmPerTex + u_seedOff;
-  float stepMm = stepT * mmPerTex;
   float flap = clamp(F.g, 0.0, 1.0);
 
   // ---------------- paper surface (fibres, tooth, flecks) ----------------
@@ -347,7 +346,7 @@ void main() {
   //     Kubelka-Munk: more fibre / dye per area scales K/S; a saturated dye channel moves ~d, a white
   //     one barely ((1-R)/(1+R)): the hue/saturation mottle of dyed paper and of ink on uncoated stock
   //     (a deep dye saturates the fibres: K/S swings less there, or navy mottles 5 x as much as yellow; R-05)
-  float dens = ((pf.f - 0.5) * 2.0 * u_surfA.x + (ps.tooth - 0.5) * 2.0 * u_surfA2.x) * (0.45 + 0.55 * smoothstep(0.0, 0.35, luma(paperLin)));
+  float dens = ((pf.f - 0.5) * 2.0 * u_surfA.x + (ps.tooth - 0.5) * 2.0 * u_surfA2.x) * (0.45 + 0.55 * smoothstep(0.0, 0.35, luma(col)));
   col = kmScale(col, exp(dens));
   // achromatic part for white / undyed sheets (flocs: a little more opaque, lighter), and the felted
   // tooth on light sheets, where KM barely moves a near-white: albedo, so a soft, high key cannot
@@ -462,12 +461,16 @@ void main() {
       grad += cu * min(1.0, 1.5 / max(length(cu), 1e-4));
       hgt += g0 * 5.0 * u_gCurl;
     }
-    // big thin sheet glued only here and there: the unglued stretches puff up, sloping down into each glue point (reuses
-    // g0/gx/gy; capped slope; u_sheetBow = 0 skips it exactly)
+    // big thin sheet glued only here and there: the unglued stretches puff up a little between the glue points. The sheet is
+    // stiff over ~10 mm, so it reads the glue map blurred that far (the 0.5 mm map gave a cliff round every spot of glue and
+    // along every glue stick lane: contour lines, a washboard). u_sheetBow = 0 skips it exactly
     if (u_sheetBow > 0.0) {
-      vec2 bw = -vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (2.8 * u_sheetBow);
-      grad += bw * min(1.0, 0.8 / max(length(bw), 1e-4));
-      hgt += (1.0 - clamp(g0 * 2.0, 0.0, 1.0)) * 2.8 * u_sheetBow;
+      float bl = wl + 1.3, bs = 5.0 / mmPerTex;
+      float b0 = textureLod(u_glue, uv, bl).r;
+      vec2 bw = vec2(b0 - textureLod(u_glue, uv + vec2(bs / u_texSize.x, 0.0), bl).r, b0 - textureLod(u_glue, uv + vec2(0.0, bs / u_texSize.y), bl).r);
+      bw *= 0.2 * 1.6 * u_sheetBow;                 // per mm (5 mm steps) x mm of puff
+      grad += bw * min(1.0, 0.12 / max(length(bw), 1e-4));
+      hgt += (1.0 - b0) * 1.6 * u_sheetBow;
     }
     // torn edge lifts and curls slightly, most where no (or little) glue holds it down (reuses g0 and nOut; u_tornCurl = 0 skips it exactly)
     if (u_tornCurl > 0.0) {
@@ -521,10 +524,9 @@ void main() {
     // (b) cockle: wet glue swells thin paper into random buckles (5-50 mm, no single wavelength,
     //     elongated along the grain) wherever it got wet
     if (u_wet > 0.002) {
-      float cs = max(stepMm, 0.7);
-      vec2 cS = vec2(cs / mmPerTex) / u_texSize;
-      float wx = textureLod(u_glue, uv + vec2(cS.x, 0.0), wl).r;
-      float wy = textureLod(u_glue, uv + vec2(0.0, cS.y), wl).r;
+      // how wet the sheet got, over ~14 mm: water spreads in the sheet and a buckle is stiff, so it never traces the outline of
+      // a glue blob or the lanes of a glue stick (the 4 mm patch map drew both: a contour map, a washboard)
+      float wc = textureLod(u_glue, uv, wl + 1.8).r;
       float amp = u_wet * 0.8;
       vec3 ch;
       if (u_efS2.z > 0.0) {
@@ -536,18 +538,16 @@ void main() {
         ch = cockleHD(ps.q, u_wet);
       }
       ch.yz = grainToPmm(ch.yz);
-      // buckles are gentle: their slope is capped at ~6 deg, so the short wet ridges and the rim of a
-      // damp patch shade softly under the rig's full-relief channels instead of drawing dark veins
-      // across glued letters (critic regress-F3)
-      vec2 cg = (w0 * ch.yz + ch.x * vec2(wx - w0, wy - w0) / cs) * amp;
+      // buckles are gentle: their slope is capped at ~6 deg (critic regress-F3)
+      vec2 cg = ch.yz * (wc * amp);
       grad += cg * min(1.0, 0.1 / max(length(cg), 1e-4));
-      hgt += w0 * ch.x * amp;
+      hgt += wc * ch.x * amp;
       // wet glue darkens thin, absorbent paper a touch (dried: faint mottled patches; the mottle is
       // the sheet's formation, 3-6 mm flocs, instead of an extra noise call: compile cost)
       col *= 1.0 - w0 * u_wet * 0.07 * (1.0 - u_stiff) * (0.6 + 0.8 * pf.f);
       // tide-mark: where a damp patch dried, its rim keeps a faint darker line (the dissolved size and dirt
       // collect at the edge of the wet area); only where the damp patch has an edge, thin paper only
-      float tide = clamp(length(vec2(wx - w0, wy - w0)) * 3.0, 0.0, 1.0);
+      float tide = smoothstep(0.1, 0.3, w0) * (1.0 - smoothstep(0.3, 0.6, w0));
       col *= 1.0 - tide * u_wet * 0.05 * (1.0 - u_stiff);
     }
   }

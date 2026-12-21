@@ -335,7 +335,7 @@ vec3 inkjetT(vec3 lin, vec2 pmm, float tooth, float absorb, float pixMm) {
   vec3 T = mix(vec3(dmin), vec3(1.0), lin);
   T = satur(T, 1.0 - 0.15 * absorb);
   // ink density follows the paper formation a little (wicking into fibre clumps), no hard specks
-  T = pow(T, vec3(1.0 + (tooth - 0.5) * 0.25 * absorb));
+  T = pow(T, vec3(1.0 + (tooth - 0.5) * 0.12 * absorb));
   // print-head banding: faint, along the paper
   float band = (vnoise(vec2(0.0, pmm.y / 0.42)) - 0.5) * 0.03 + sin(pmm.y * 6.2832 / 2.54) * 0.006;
   T *= 1.0 + band * (1.0 - luma(T)) * 1.5;
