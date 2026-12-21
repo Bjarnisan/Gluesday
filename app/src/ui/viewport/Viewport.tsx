@@ -25,6 +25,7 @@ import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
 import { handCursorCss } from './handCursor';
 import { HandSprite } from './HandSprite';
+import { DeleteFx } from '../../fx/overlay/DeleteFx';
 import { groupIndex, unitFor } from '../../model/groups';
 import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBoundsFor, scaleTo, sideHandlesAllowed, singlePickedGroup, snapshotOf, transformPlan, type ScaleBounds, type Snapshot } from './groupCanvas';
 import { mmToPx, pxToMm } from '../../model/units';
@@ -1042,6 +1043,7 @@ export function Viewport() {
       data-testid="viewport"
     >
       <canvas ref={canvas} className="viewport-canvas" />
+      <DeleteFx />
       {showSprite && <HandSprite host={wrap} tool={tool} skill={handSkill} seed={1} onEngaged={setSpriteEngaged} />}
       <Overlay
         project={project}
