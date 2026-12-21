@@ -240,6 +240,8 @@ Row-level evidence of what was looked at, and when.
 
 | Ledger upkeep 21 Dec pass 3 (agent): 19 rows Designed to Partly met (list in REQUIREMENTS_AUDIT_21DEC.md section 7), counts rewritten: 1244 requirements (358 Met, 357 Partly met, 3 In progress, 373 Designed, 70 Planned, 2 Not started, 50 Standing rule, 31 Superseded; 253 user, 991 deduced); Partly met list regenerated (357); restored the missing UI heading and fixed a glued GLU heading; the bundled 'Unwired modules' owner request has no row of its own (items covered by SKL-60/63/64, GLU-033, GLU-103; NFR-151 only suggested) | all |
 
+| Round 7 (21 Dec, seen): all kit dropdowns OK (inside viewport, scroll, pick, exit), arrow Left/Right nudged the piece from PaperSelect: FIXED; Ink bleed 0/50/100% plausible (100% grey and heavy), save/reload of 30% restored; desk camera film/phone, thin-paper see-through OK; hot glue bead plausible BUT glue-brush skill has no effect on the bead (laid.skill read only by tape in gluePass.ts: OPEN, the owner's skill ladder should reach glue); edge-shadow tint NOT visible on flat glued pieces (RND-173: try a raised piece with a coloured neighbour); Camera-section selects (Light, Backdrop, Palette, Lying on) not looked at. Stickers: clear shadow follows ink, highlights kept, optional backing sheet built and seen; open: rim/glitter/fibre still fade on clear, liner as matte separate piece, shadow compile cost unmeasured | UI-11, RND-173, GLU |
+
 ## Waiting on owner decision
 
 | Decision | Exact question | Source rows |

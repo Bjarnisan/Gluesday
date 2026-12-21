@@ -171,6 +171,8 @@ export function PaperSelect<T extends string>(props: {
       e.preventDefault();
       e.stopPropagation();
       openAt(picked);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.stopPropagation(); // (a focused dropdown is a form control: its arrows must not nudge the selected piece)
     } else if (e.key.length === 1 && !e.altKey) {
       const i = typeKey(e.key, picked);
       if (i >= 0) {
@@ -190,6 +192,9 @@ export function PaperSelect<T extends string>(props: {
       e.preventDefault();
       e.stopPropagation();
       pick(hi);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'PageUp' || e.key === 'PageDown') {
+      e.preventDefault();
+      e.stopPropagation(); // (Left / Right do nothing in a list, but must not nudge the selected piece either)
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();

@@ -720,6 +720,10 @@ void main() {
   float backW = clamp(0.35 + F.a * u_liftMm / 0.8, 0.0, 1.0) * (1.0 - flap);   // lifted / curled parts get light through the back
   Rig rg;
   vec3 lit = shadePaper(col, N, Nd, Ns, P, gloss, rough, u_metal * (1.0 - flap), lostSlope, Tsh, backW, nOutC, u_sssWrap, rg);
+  // clear film (u_clear): the highlight is recovered here (shadePaper's lit = diffuse part + spec) so it can stay at full strength
+  // while the base colour fades to the see-through film; the unlit-by-fade part is added back at the output
+  vec3 clearHi = vec3(0.0);
+  if (u_clear > 0.0) clearHi = max(lit - (col * rg.diff + Tsh * rg.back * backW) * (1.0 - u_metal * (1.0 - flap) * 0.88) * (1.0 - 0.04 * gloss), vec3(0.0)) + impSpec;
   lit += impSpec;
   // rim: the crushed, rounded lip of a cut facing a lamp catches it (rough fibres scatter white light).
   // Printed paper: its white core lip; dyed paper: only near-black sheets, so black silhouettes on black
@@ -780,7 +784,8 @@ void main() {
   // u_seeThru: the cheap see-through of thin office / magazine / wrapping paper: the fixed-function blend (ONE, ONE_MINUS_SRC_ALPHA)
   // keeps this fraction of the framebuffer below (no read copy, no blur, no apron); exactly x 1.0 when 0
   float aOut = clamp(alpha * u_opacity * (1.0 - u_legacyTr * 0.82 * (1.0 - flap * 0.5)) * (1.0 - u_seeThru), 0.0, 1.0);
-  if (u_clear > 0.0) aOut *= mix(0.12, 1.0, A.a);   // clear film: opaque where inked, a faint sheen elsewhere
+  float aFull = aOut;
+  if (u_clear > 0.0) aOut *= mix(0.12, 1.0, A.a);   // clear film: the BASE colour is opaque where inked, a faint sheen elsewhere; highlights are added back below
 #ifndef PIECE_LEAN
   if (u_transmit > 0.5) {
     // what is below shows through the sheet: diffused by it (more when it sits higher above), filtered
@@ -804,9 +809,10 @@ void main() {
     lit += Tsh * Tin * backT * below / den;
   }
 #endif
-  if (aOut < 0.002) discard;
+  vec3 hiAdd = u_clear > 0.0 ? toSrgb(clearHi) * (aFull - aOut) : vec3(0.0);   // the film's glints do not fade with the ink (premultiplied: extra light, alpha unchanged)
+  if (aOut < 0.002 && max(hiAdd.r, max(hiAdd.g, hiAdd.b)) < 0.002) discard;
   vec3 srgb = toSrgb(lit);
-  o_color = vec4(srgb * aOut, aOut);
+  o_color = vec4(srgb * aOut + hiAdd, aOut);
 }`;
 
 /** The FULL program: every feature (all print modes, back-side print, glitter sparkle, transmitting sheets). */

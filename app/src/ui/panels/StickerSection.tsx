@@ -76,6 +76,19 @@ export function StickerSection(props: { layer: ImageLayer | ShapeLayer }) {
               onChange={(on) => change({ backing: on ? 'clear' : 'white' }, 'Sticker backing')}
             />
           </Setting>
+          <Setting level="more">
+            <Toggle
+              label="Show backing sheet"
+              checked={!!s.liner}
+              hint="Show the peel-off backing paper the sticker sits on: a little wider than the die cut, with a thin cut line"
+              onChange={(on) => {
+                const next: StickerAttr = { ...s };
+                if (on) next.liner = true;
+                else delete next.liner;
+                setSticker(layer.id, next, 'Sticker backing sheet');
+              }}
+            />
+          </Setting>
         </>
       )}
     </Section>

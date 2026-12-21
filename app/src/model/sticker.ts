@@ -19,6 +19,8 @@ export interface StickerAttr {
   backing: StickerBacking;
   /** Surface gloss 0..1 (matte vinyl .. glossy laminate). */
   gloss: number;
+  /** Show the peel-off backing sheet (liner) behind the die-cut; absent / false = no liner (byte-identical to before it existed). */
+  liner?: boolean;
 }
 
 export const STICKER_OUTLINE_MAX_MM = 10;
@@ -41,7 +43,8 @@ export function normalizeSticker(v: unknown): StickerAttr | undefined {
   if (s.backing !== 'white' && s.backing !== 'clear') return undefined;
   const g = s.gloss;
   if (typeof g !== 'number' || !Number.isFinite(g) || g < 0 || g > 1) return undefined;
-  return { outlineMm: o, backing: s.backing, gloss: g };
+  // liner: kept only when true (false / junk = absent, so an old project round-trips unchanged)
+  return { outlineMm: o, backing: s.backing, gloss: g, ...(s.liner === true ? { liner: true } : {}) };
 }
 
 /** Grid cell (mm) for the offset field: fine enough for the width, capped so big cards stay cheap. */

@@ -7,14 +7,17 @@
  */
 import type { PieceSource, Raster, Ring } from './types';
 import type { StickerAttr } from '../model/sticker';
-import { stickerOutline } from '../model/sticker';
+import { stickerOutline, stickerBacking, STICKER_LINER_MARGIN_MM } from '../model/sticker';
 import { contourFromAlpha } from '../model/stickerContour';
 import { rasterizeCoverage } from '../geometry';
 
 /** Colour of the backing (the border material). */
 export const STICKER_BACKING_COLOR: Record<StickerAttr['backing'], string> = { white: '#fbfbf8', clear: '#eef3f5' };
 
-const shift = (rings: readonly Ring[], d: number): Ring[] => rings.map((r) => r.map((p) => [p[0] + d, p[1] + d] as [number, number]));
+/** Colour of the peel-off backing sheet (white-ish paper). */
+export const STICKER_LINER_COLOR = '#f1eee6';
+
+const shift =(rings: readonly Ring[], d: number): Ring[] => rings.map((r) => r.map((p) => [p[0] + d, p[1] + d] as [number, number]));
 
 /** The picture's own contour in mask px: the exact outline when the source has one, else the cleaned trace of its mask. */
 export function sourceContour(src: PieceSource): Ring[] {
@@ -35,10 +38,16 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
   const mmRings = contour.map((r) => r.map((p) => [p[0] / pxPerMm, p[1] / pxPerMm] as [number, number]));
   const grown = stickerOutline(mmRings, sticker.outlineMm).map((r) => r.map((p) => [p[0] * pxPerMm, p[1] * pxPerMm] as [number, number]));
   if (!grown.length) return src;
-  const pad = Math.ceil(sticker.outlineMm * pxPerMm) + 3;
+  // peel-off liner (optional): the backing sheet, bigger than the die-cut by STICKER_LINER_MARGIN_MM; it becomes the piece's own
+  // outline, with the die-cut shown as a thin cut line on it (undefined = no liner: every output below is the old one)
+  const linerPx = sticker.liner
+    ? stickerBacking(mmRings, sticker).map((r) => r.map((p) => [p[0] * pxPerMm, p[1] * pxPerMm] as [number, number]))
+    : undefined;
+  const useLiner = !!linerPx && linerPx.length > 0;
+  const pad = Math.ceil((sticker.outlineMm + (useLiner ? STICKER_LINER_MARGIN_MM : 0)) * pxPerMm) + 3;
   const w = src.mask.width + 2 * pad;
   const h = src.mask.height + 2 * pad;
-  const outline = shift(grown, pad);
+  const outline = shift(useLiner ? linerPx! : grown, pad);
   const cov = rasterizeCoverage(outline, w, h);
   const data = new Uint8Array(w * h);
   for (let i = 0; i < data.length; i++) data[i] = Math.round(cov[i] * 255);
@@ -67,7 +76,33 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
   // so the edge carries intermediate alpha instead of stair-steps (the clip alone is a hard edge on some canvases). Very large
   // stickers skip it (memory); the output size and the mask are unchanged either way.
   const ss = stickerSupersample(w, h);
+  const ringPath = (rings: readonly Ring[]): Path2D => {
+    const path = new Path2D();
+    for (const r of rings) {
+      r.forEach((p, i) => (i ? path.lineTo(p[0], p[1]) : path.moveTo(p[0], p[1])));
+      path.closePath();
+    }
+    return path;
+  };
+  // the backing paper under the whole sticker: liner paper out to the liner outline, the vinyl border inside the die-cut (a clear
+  // film shows the liner through it), and the die-cut as a thin cut line
+  const paintLiner = (ctx: OffscreenCanvasRenderingContext2D) => {
+    ctx.save();
+    ctx.translate(pad, pad);
+    ctx.fillStyle = STICKER_LINER_COLOR;
+    ctx.fill(ringPath(linerPx!), 'nonzero');
+    const die = ringPath(grown);
+    if (sticker.backing === 'white') {
+      ctx.fillStyle = STICKER_BACKING_COLOR.white;
+      ctx.fill(die, 'nonzero');
+    }
+    ctx.strokeStyle = 'rgba(112,108,100,0.6)';
+    ctx.lineWidth = Math.max(1, 0.12 * pxPerMm);
+    ctx.stroke(die);
+    ctx.restore();
+  };
   const draw = (ctx: OffscreenCanvasRenderingContext2D) => {
+    if (useLiner) paintLiner(ctx);
     if (ss <= 1 || typeof OffscreenCanvas === 'undefined') return paintPicture(ctx);
     const big = new OffscreenCanvas(w * ss, h * ss);
     const bctx = big.getContext('2d');

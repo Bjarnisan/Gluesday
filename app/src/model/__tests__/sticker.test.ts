@@ -77,6 +77,8 @@ describe('normalizeSticker', () => {
   it('accepts a valid sticker and rejects bad ones', () => {
     expect(normalizeSticker(DEFAULT_STICKER)).toEqual(DEFAULT_STICKER);
     expect(normalizeSticker({ outlineMm: 0, backing: 'clear', gloss: 1 })).toEqual({ outlineMm: 0, backing: 'clear', gloss: 1 });
+    expect(normalizeSticker({ outlineMm: 1, backing: 'white', gloss: 0, liner: true })).toEqual({ outlineMm: 1, backing: 'white', gloss: 0, liner: true });
+    expect(normalizeSticker({ outlineMm: 1, backing: 'white', gloss: 0, liner: false })).toEqual({ outlineMm: 1, backing: 'white', gloss: 0 });
     expect(normalizeSticker({ outlineMm: 10.01, backing: 'white', gloss: 0 })).toBeUndefined();
     expect(normalizeSticker({ outlineMm: -1, backing: 'white', gloss: 0 })).toBeUndefined();
     expect(normalizeSticker({ outlineMm: Infinity, backing: 'white', gloss: 0 })).toBeUndefined();

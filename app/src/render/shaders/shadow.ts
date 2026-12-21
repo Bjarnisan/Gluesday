@@ -49,6 +49,7 @@ uniform float u_edgeK;        // Edge shadow strength (finish.edgeOcclusion * ca
 uniform sampler2D u_albedo;  // piece albedo (mipmapped): colour of the light passing through it
 uniform vec4 u_imgMap;        // texel -> albedo uv
 uniform float u_Tw, u_dyeP, u_dyed, u_transmit, u_thick;
+uniform float u_clear;        // clear-film sticker: the cast shadow follows the ink (albedo alpha), not the whole die-cut (0 = off, exact)
 uniform vec3 u_paperLin;
 uniform sampler2D u_below;    // read copy of the colour target (the receiver): the edge shadow takes a little of its colour (eoTint)
 uniform float u_tintOn;       // 1 when u_below holds the receiver copy (edge shadow on, slot 0)
@@ -125,6 +126,12 @@ void main() {
   if (u_Tw > 0.005 && s > 0.002) {
     vec2 tq = (u_toTex * vec3(q, 1.0)).xy;
     Tq = casterT(tq, clamp(log2(max(pen / u_pieceScale, 1.0)), 0.0, 10.0));
+  }
+  if (u_clear > 0.0 && s > 0.002) {
+    // clear-film sticker: the film (no ink) passes ~88 % of the light, so the shadow follows the ink, not the die-cut shape
+    vec2 tq = (u_toTex * vec3(q, 1.0)).xy;
+    float inkA = textureLod(u_albedo, (tq - u_imgMap.xy) * u_imgMap.zw, clamp(log2(max(pen / u_pieceScale, 1.0)), 0.0, 10.0)).a;
+    Tq = max(Tq, vec3(0.88 * (1.0 - inkA)));
   }
   // edge shadow (docs/EDGE_OCCLUSION.md 3.2, 3.3): the ambient share of the light, occluded by the step this piece makes
   // over what lies under it, one disc-filtered coverage tap whose centre leans toward the key (slot 0 only: u_edgeK 0 after)

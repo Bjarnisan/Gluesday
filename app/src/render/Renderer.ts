@@ -2320,6 +2320,7 @@ export class Renderer {
         .f('u_Tw', so.T)
         .f('u_dyeP', so.p)
         .f('u_dyed', so.dyed ? 1 : 0)
+        .f('u_clear', look.paper.clearFilm ? 1 : 0)
         .f('u_paperLin', Math.pow(base[0], 2.2), Math.pow(base[1], 2.2), Math.pow(base[2], 2.2))
         .f('u_transmit', so.transmit ? 1 : 0)
         .f('u_thick', thick)

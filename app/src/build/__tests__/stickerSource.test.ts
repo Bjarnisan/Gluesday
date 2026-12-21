@@ -59,6 +59,14 @@ describe('applySticker (GLU-128 build integration)', () => {
     expect('clearFilm' in white.look.paper).toBe(false);
   });
 
+  it('a liner grows the piece by the liner margin; without it the result is the old one', () => {
+    const plain = applySticker(discSource(0, true), { ...DEFAULT_STICKER, outlineMm: 1.5 }, MM);
+    const off = applySticker(discSource(0, true), { ...DEFAULT_STICKER, outlineMm: 1.5, liner: false }, MM);
+    expect(off.mask).toEqual(plain.mask);
+    const withLiner = applySticker(discSource(0, true), { ...DEFAULT_STICKER, outlineMm: 1.5, liner: true }, MM);
+    expect(withLiner.mask.width).toBeGreaterThan(plain.mask.width + Math.round(2 * 1.4 * MM));
+  });
+
   it('gloss 0..1 rides on the piece paper gloss override (clamped)', () => {
     expect(applySticker(discSource(0, true), { ...DEFAULT_STICKER, gloss: 0.3 }, MM).look.paper.gloss).toBe(0.3);
     expect(applySticker(discSource(0, true), { ...DEFAULT_STICKER, gloss: 1 }, MM).look.paper.gloss).toBe(1);
