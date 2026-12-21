@@ -107,7 +107,8 @@ void main() {
   // bright, sharp glints along the crest of the bead and its flanks (the photo's most obvious cue)
   // (with a room environment the room's own lamps and windows are in the map: the glint of the key lamp stays, the rest is
   // the skybox seen in the curved surface, sharper at the crest, blurrier on the flanks)
-  vec3 spec = specL(R, 0.018, 12.0) * 2.1 + specL(R, 0.075, 4.5) * 1.5 + specL(R, 0.22, 1.2) * 0.9 + hgRoom(R, 0.04 + 0.2 * (1.0 - nv)) * 1.15;
+  vec3 room = hgRoom(R, 0.07 + 0.22 * (1.0 - nv));
+  vec3 spec = specL(R, 0.018, 12.0) * 2.1 + specL(R, 0.075, 4.5) * 1.5 + specL(R, 0.22, 1.2) * 0.9 + room * 1.15;
   // dome shading: the flanks refract the dark surroundings in (darker), the crest focuses light (brighter), and the
   // side facing the lamp is brighter than the far side, so the bead reads as a round solid, not a flat decal
   float flank = ss(0.05, 0.7, gl);
@@ -118,6 +119,12 @@ void main() {
   body += scat * 0.09 * (1.0 - ss(0.05, 0.9, H)) * ss(0.0, 0.5, D) * (1.0 - ss(0.5, 1.5, D));
   body += Cr * absorb * (1.0 - flank) * ss(0.2, 1.0, H) * 0.22;
   vec3 gcol = body * (1.0 - F) + F * spec;
+  // the room must SHOW in the bead (GLU-149): against a bright card the 4 % Fresnel image is invisible, so the curved flanks
+  // carry more of the room's picture (its colour, its dark side) and its windows and lamps streak along them
+  if (u_envOn > 0.5) {
+    gcol = mix(gcol, room, 0.04 + 0.19 * flank);
+    gcol += min(max(room - 0.85, 0.0), 0.9) * (0.06 + 0.08 * flank);
+  }
 
   // ---- rim: refracted light entering the steep flank, bright on the lit side (not an outline all round)
   // (band edges at least ~1.5 px soft: a sharper band would alias into stair steps on a diagonal outline)
