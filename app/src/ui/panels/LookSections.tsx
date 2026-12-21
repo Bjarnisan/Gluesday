@@ -6,6 +6,7 @@
 import { useRef } from 'react';
 import type { CutParams, CutToolId, GlueParams, GlueTypeId, ID, Layer, PaperParams, PaperTypeId, PrintModeId, Project } from '../../model/types';
 import { isOverridden } from '../../model/look';
+import { inkBleedSliderShown } from '../../build/watercolour';
 import { PIECE_DEFAULT_LOOK, type PieceDefaultField } from '../../model/pieceDefaults';
 import { followState, setFollow, type FollowState } from '../../state/pieceDefaults';
 import { useStore } from '../../state/store';
@@ -380,7 +381,7 @@ export function PaperSection(props: Props) {
       />
       <p className="pp-desc">{mixed('type') ? 'The selected pieces are on different papers: pick one for all of them.' : pt.description}</p>
       </Setting>
-      {hasPrint && look.type === 'watercolor' && (
+      {inkBleedSliderShown(hasPrint, look.type) && (
         <Setting level="more" changed={ovr('inkBleed')}>
         <Slider label={L('Ink bleed', 'inkBleed')} fx="colourBleed" value={look.inkBleed ?? 0.5} min={0} max={1} step={0.01} ends={['Crisp', 'Bleeding']} {...fmt('inkBleed', pct, pctText)} hint="How far the printed colours soak into the watercolour paper: to the right the edges run and the colours mix more" onChange={(v) => set({ inkBleed: v }, 'inkBleed')} />
         </Setting>

@@ -1305,7 +1305,113 @@ html[data-theme='newsprint'] .pk-chip {
   .pk-dialog-backdrop[data-state='closing'] .pk-dialog {
     animation: none;
   }
+  .pk-psel-btn {
+    transition: none;
+  }
+  .pk-psel-pop,
+  .pk-psel-pop[data-state='closing'] {
+    animation: none;
+  }
   .pk-spinner-flake {
     animation-duration: 6s;
   }
+}
+
+/* PaperSelect (UI-11): a paper button that opens a paper listbox (kit/PaperSelect.tsx) */
+.pk-psel {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+.pk-psel-btn {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 120px;
+  min-height: 34px;
+  padding: 5px 10px 6px 14px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--ui-chip-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  line-height: 1.15;
+  filter: var(--ui-chip-shadow);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.pk-psel-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: var(--chip-clip);
+  background-color: var(--ui-chip);
+  background-image: var(--chip-light), var(--tex-chip);
+  background-size: 100% 100%, 256px 256px;
+}
+.pk-psel-btn:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  filter: var(--ui-chip-shadow-hover);
+}
+.pk-psel-btn:focus-visible {
+  outline: 2px dashed var(--ui-focus);
+  outline-offset: 3px;
+}
+.pk-psel-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pk-psel-arrow {
+  --ic-dark: var(--ui-chip-ink);
+  --ic-edge: transparent;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.pk-psel.is-open .pk-psel-arrow {
+  transform: rotate(180deg);
+}
+.pk-psel-pop {
+  position: fixed;
+  z-index: 410;
+  isolation: isolate;
+  overflow-y: auto;
+  padding: 8px 6px;
+  color: var(--ui-chip-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-font-size);
+  outline: none;
+  animation: pk-pop 0.12s ease-out;
+  background-color: var(--ui-chip);
+  background-image: var(--chip-light), var(--tex-chip);
+  background-size: 100% 100%, 256px 256px;
+  clip-path: var(--chip-clip);
+}
+.pk-psel-opt {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pk-psel-opt.is-picked {
+  font-weight: 700;
+}
+.pk-psel-opt.is-hi {
+  /* highlighter swipe, as a hovered plain button */
+  background: var(--ui-highlight);
+  clip-path: polygon(2px 8%, 99% 2%, 100% 94%, 1px 98%);
+}
+.pk-psel-pop:focus-visible {
+  outline: 2px dashed var(--ui-focus);
+  outline-offset: -4px;
+}
+.pk-psel-pop[data-state='closing'] {
+  pointer-events: none;
+  animation: pk-fade-out var(--pk-motion-out) ease-in both;
 }

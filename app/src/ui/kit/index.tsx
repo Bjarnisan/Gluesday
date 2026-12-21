@@ -24,6 +24,7 @@ export { THUMB_FX, THUMB_KINDS, type ThumbFx, type ThumbFxKey, type ThumbKind } 
 export type { IconName } from './icons';
 export type { EdgeKind, EdgeSet } from './paperGeometry';
 export { Switch, type SwitchProps } from './Switch';
+export { PaperSelect, type PaperSelectOption } from './PaperSelect';
 
 type Children = { children?: React.ReactNode };
 

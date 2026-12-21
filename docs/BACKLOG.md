@@ -234,6 +234,8 @@ Row-level evidence of what was looked at, and when.
 
 | Watercolour round 2 (21 Dec, seen at 150%/400%): wet-edge model (soft outer feather, darker pooled rim, transparent mixing, sparse paper-white skips ~1%, blooms, grain-following bleed) in build/watercolour.ts; 'Ink bleed' slider (level more, 0 = crisp/byte-identical, 50% default, 100% too heavy) via look.paper.inkBleed; 13 real references in references/29-watercolour/ + NOTES.md. Open: save/load of inkBleed untested, no slider usability test, 800% not looked at, Matisse style not judged separately, painted-paper collage reference missing, hard blooms barely visible on the soft demo pictures, flat shape layers unchanged | PAP-58..62 |
 
+| Round 6b (21 Dec): watercolour specks cut to ~0.4% coverage and tooth-aligned (seen at 150/400%), inkBleed save/load test + loader clamp (zip.ts), slider logic tests; PaperSelect built and seen (History 'Saved cards keep' only). OPEN: swap the kit Select in ui/kit/index.tsx (Scene, Style, Look, NewProject, CaptureControls) to PaperSelect; slider widget not driven in a browser; 800% and slider 0/100% not re-looked after speck change | UI-11, PAP-61/62 |
+
 ## Waiting on owner decision
 
 | Decision | Exact question | Source rows |

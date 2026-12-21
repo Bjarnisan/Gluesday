@@ -71,6 +71,22 @@ function valueNoise(x: number, y: number, seed: number): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + e) * u * v;
 }
 
+/** Paper-white skip threshold on the tooth value (0..1): higher = rarer; tuned for about 0.4 % coverage at skips 0.02. */
+const SKIP_THRESHOLD = 0.87;
+
+/**
+ * The slider value look.paper.inkBleed -> the multiplier of the designed amount: undefined / not a number = 1 (the designed
+ * look = 50 %), 0 = 0 (crisp), 1 = 2 (twice as much); out-of-range values are clamped.
+ */
+export function inkBleedScale(ink: number | undefined): number {
+  return ink === undefined || !Number.isFinite(ink) ? 1 : 2 * Math.min(1, Math.max(0, ink));
+}
+
+/** Whether the Ink bleed slider is offered: a picture in the selection and the watercolour paper. */
+export function inkBleedSliderShown(hasPrint: boolean, paperType: string): boolean {
+  return hasPrint && paperType === 'watercolor';
+}
+
 /** ln of a channel value as a transmittance (1..255 -> ln(v/255)); the geometric mean of two inks = transparent glazing. */
 const LN = new Float32Array(256);
 for (let v = 0; v < 256; v++) LN[v] = Math.log(Math.max(v, 1) / 255);
@@ -126,24 +142,23 @@ export function applyWatercolourPrint(data: Uint8ClampedArray, w: number, h: num
   const reach = Math.max(1, 0.18 * a * pxPerMm);
   const lineMix = hasGrain ? Math.min(0.6, p.aniso * a) : 0;
 
-  // paper-white skip map: tooth-sized blobs, clumped, softened by a small box blur so single pixels never show as dust
+  // paper-white skip map: the highest spots of the SAME tooth the granulation uses (so they line up with the grain), rare
+  // (about 0.4 % of the picture), clumped, soft-edged by a 3 x 3 box pass so a skip never reads as a white dust speck
   let skipMask: Float32Array = new Float32Array(0);
   if (skipP > 0) {
     skipMask = new Float32Array(n);
+    const thr = SKIP_THRESHOLD - 3 * (skipP - 0.02); // more skips (slider up) lowers the threshold
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const px = x + ox, py = y + oy;
-        const v = valueNoise(px / toothCell, py / toothCell, seed ^ 0x7feb352d);
-        const clump = valueNoise(px / (grainCell * 5), py / (grainCell * 5), seed ^ 0x846ca68b);
-        const thr = 0.885 - 2.4 * skipP * (0.3 + 1.4 * clump);
-        skipMask[y * w + x] = smooth(thr, thr + 0.12, v);
+        const v = valueNoise(px / grainCell, py / grainCell, seed) * 0.65 + valueNoise(px / (grainCell * 3.1), py / (grainCell * 3.1), seed ^ 0x5bd1e995) * 0.35;
+        const clump = valueNoise(px / (toothCell * 4), py / (toothCell * 4), seed ^ 0x846ca68b);
+        skipMask[y * w + x] = smooth(thr, thr + 0.07, v) * smooth(0.3, 0.7, clump);
       }
     }
     const t2 = new Float32Array(n);
-    for (let pass = 0; pass < 2; pass++) {
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) t2[y * w + x] = (skipMask[y * w + Math.max(0, x - 1)] + skipMask[y * w + x] + skipMask[y * w + Math.min(w - 1, x + 1)]) / 3;
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) skipMask[y * w + x] = (t2[Math.max(0, y - 1) * w + x] + t2[y * w + x] + t2[Math.min(h - 1, y + 1) * w + x]) / 3;
-    }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) t2[y * w + x] = (skipMask[y * w + Math.max(0, x - 1)] + skipMask[y * w + x] + skipMask[y * w + Math.min(w - 1, x + 1)]) / 3;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) skipMask[y * w + x] = (t2[Math.max(0, y - 1) * w + x] + t2[y * w + x] + t2[Math.min(h - 1, y + 1) * w + x]) / 3;
   }
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -202,7 +217,9 @@ export function applyWatercolourPrint(data: Uint8ClampedArray, w: number, h: num
       r *= gf; g *= gf; b *= gf;
       // paper-white skips: pigment misses the high spots of the tooth, mostly in saturated colour
       if (skipP > 0 && dens > 0.12) {
-        const sk = 0.42 * Math.min(1, skipMask[y * w + x] * 1.5) * Math.min(1, (dens - 0.12) * 2.2);
+        // soft everywhere (0.22); only inside very saturated colour a few get harder (up to 0.5)
+        const sat = smooth(0.55, 0.85, dens);
+        const sk = (0.22 + 0.28 * sat) * Math.min(1, skipMask[y * w + x] * 2) * Math.min(1, (dens - 0.12) * 2.2);
         if (sk > 0) {
           r += (pr - r) * sk; g += (pg - g) * sk; b += (pb - b) * sk;
         }

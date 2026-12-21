@@ -8,7 +8,7 @@
 import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../../state/store';
-import { Panel } from '../kit';
+import { Panel, PaperSelect } from '../kit';
 import { usePaneStore } from './paneActive';
 import type { Project } from '../../model/types';
 import type { HistoryEntryV2 } from '../../project/history/format';
@@ -77,13 +77,12 @@ export function HistoryPrefsControls(props: { prefs: HistoryPrefs; onSteps: (n: 
     <div className="hist-prefs" data-testid="history-prefs">
       <label className="hist-pref">
         <span>Saved cards keep</span>
-        <select value={props.prefs.steps} onChange={(e) => props.onSteps(Number(e.target.value))} aria-label="Saved cards keep">
-          {FILE_HISTORY_STEP_CHOICES.map((n) => (
-            <option key={n} value={n}>
-              {n === 0 ? 'Off' : `${n} steps`}
-            </option>
-          ))}
-        </select>
+        <PaperSelect
+          value={String(props.prefs.steps)}
+          onChange={(v) => props.onSteps(Number(v))}
+          ariaLabel="Saved cards keep"
+          options={FILE_HISTORY_STEP_CHOICES.map((n) => ({ value: String(n), label: n === 0 ? 'Off' : `${n} steps` }))}
+        />
       </label>
       <label className="hist-pref">
         <input type="checkbox" checked={props.prefs.keepRemovedPictures} onChange={(e) => props.onKeepRemoved(e.target.checked)} />

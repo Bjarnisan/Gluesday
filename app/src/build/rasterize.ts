@@ -18,7 +18,7 @@
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
-import { applyWatercolourPrint } from './watercolour';
+import { applyWatercolourPrint, inkBleedScale } from './watercolour';
 import { buildGlueMap, glueOutsetMm, type GlueMapArgs } from '../glue/glueMap';
 import { bounds, pointInRing } from '../geometry/polygon';
 import { rasterizeInside, boxBlur } from '../geometry/raster';
@@ -700,7 +700,7 @@ export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: n
     const pm = src.look.paper.printMode;
     // look.paper.inkBleed: undefined / 0.5 = the designed look, 0 = crisp (untouched), 1 = twice as much
     const ink = src.look.paper.inkBleed;
-    const inkScale = ink === undefined || !Number.isFinite(ink) ? 1 : 2 * Math.min(1, Math.max(0, ink));
+    const inkScale = inkBleedScale(ink);
     if (bleed && inkScale > 0 && pxPerMm && !clearFilm && (f.kind === 'image' || f.kind === 'printed') && pm !== 'none' && pm !== 'silhouette') {
       const [pr, pg, pb] = hexRgb(paperColor);
       applyWatercolourPrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, [pr, pg, pb], { ...bleed, amount: bleed.amount * inkScale }, src.grainAngle);

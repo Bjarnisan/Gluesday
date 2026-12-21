@@ -11,10 +11,11 @@ vi.stubGlobal('localStorage', {
 });
 
 import { HistoryPrefsControls } from '../HistoryPanel';
+import { PaperSelect } from '../../kit';
 import { getHistoryPrefs, getKeepRemovedPictures, setFileHistorySteps, setKeepRemovedPictures, getFileHistorySteps } from '../../../project/history/prefs';
 
 /** First element in the tree whose type is `type`. */
-function find(node: ReactNode, type: string): ReactElement<Record<string, unknown>> | null {
+function find(node: ReactNode, type: unknown): ReactElement<Record<string, unknown>> | null {
   if (!node || typeof node !== 'object') return null;
   if (Array.isArray(node)) {
     for (const n of node) {
@@ -39,10 +40,10 @@ describe('history preferences in the History tab (DOC-054, DOC-056)', () => {
   it('shows the defaults: 150 steps, removed photos not kept', () => {
     const html = renderToStaticMarkup(<HistoryPrefsControls prefs={getHistoryPrefs()} onSteps={() => {}} onKeepRemoved={() => {}} />);
     expect(html).toContain('Saved cards keep');
-    expect(html).toContain('Off');
-    expect(html).toContain('20 steps');
-    expect(html).toContain('50 steps');
-    expect(html).toMatch(/<option value="150" selected="">150 steps/);
+    // the paper listbox is closed: its button shows the current value; the rows are listed when opened (PaperSelect tests)
+    expect(html).toContain('aria-label="Saved cards keep"');
+    expect(html).toContain('aria-haspopup="listbox"');
+    expect(html).toMatch(/pk-psel-value">150 steps</);
     expect(html).toContain('Also keep photos you removed, so removing them can be undone');
     expect(html).not.toContain('checked');
   });
@@ -51,7 +52,7 @@ describe('history preferences in the History tab (DOC-054, DOC-056)', () => {
     setFileHistorySteps(20);
     setKeepRemovedPictures(true);
     const html = renderToStaticMarkup(<HistoryPrefsControls prefs={getHistoryPrefs()} onSteps={() => {}} onKeepRemoved={() => {}} />);
-    expect(html).toMatch(/<option value="20" selected="">20 steps/);
+    expect(html).toMatch(/pk-psel-value">20 steps</);
     expect(html).toContain('checked');
   });
 
@@ -59,7 +60,7 @@ describe('history preferences in the History tab (DOC-054, DOC-056)', () => {
     const steps: number[] = [];
     const keeps: boolean[] = [];
     const tree = HistoryPrefsControls({ prefs: getHistoryPrefs(), onSteps: (n) => steps.push(n), onKeepRemoved: (b) => keeps.push(b) });
-    (find(tree, 'select')!.props.onChange as (e: unknown) => void)({ target: { value: '0' } });
+    (find(tree, PaperSelect)!.props.onChange as (v: string) => void)('0');
     (find(tree, 'input')!.props.onChange as (e: unknown) => void)({ target: { checked: true } });
     expect(steps).toEqual([0]);
     expect(keeps).toEqual([true]);
@@ -67,7 +68,7 @@ describe('history preferences in the History tab (DOC-054, DOC-056)', () => {
 
   it('the handlers are the real setters: values land in the preferences the save path reads', () => {
     const tree = HistoryPrefsControls({ prefs: getHistoryPrefs(), onSteps: setFileHistorySteps, onKeepRemoved: setKeepRemovedPictures });
-    (find(tree, 'select')!.props.onChange as (e: unknown) => void)({ target: { value: '50' } });
+    (find(tree, PaperSelect)!.props.onChange as (v: string) => void)('50');
     (find(tree, 'input')!.props.onChange as (e: unknown) => void)({ target: { checked: true } });
     expect(getFileHistorySteps()).toBe(50);
     expect(getKeepRemovedPictures()).toBe(true);

@@ -1,5 +1,5 @@
-﻿import { describe, expect, it } from 'vitest';
-import { applyWatercolourPrint, boxRadiusFor } from '../watercolour';
+import { describe, expect, it } from 'vitest';
+import { applyWatercolourPrint, boxRadiusFor, inkBleedScale, inkBleedSliderShown } from '../watercolour';
 import { getInkBleed } from '../../model/papers';
 
 function tile(w: number, h: number): Uint8ClampedArray {
@@ -38,6 +38,50 @@ describe('watercolour print', () => {
     const i = row + 8 * 4;
     expect(Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2])).toBeLessThan(100);
     expect(d[row + 8 * 4 + 1]).toBeGreaterThan(d[row + 8 * 4]);
+  });
+  it('Ink bleed slider: shown only for a picture on watercolour paper', () => {
+    expect(inkBleedSliderShown(true, 'watercolor')).toBe(true);
+    expect(inkBleedSliderShown(false, 'watercolor')).toBe(false); // no picture
+    for (const t of ['cardstock', 'printer', 'matte-photo', 'tissue', 'kraft']) expect(inkBleedSliderShown(true, t)).toBe(false);
+  });
+  it('Ink bleed slider: 0 = crisp (byte-identical), default = 50 % look, 100 % = twice, right = more', () => {
+    const p = getInkBleed('watercolor')!;
+    expect(inkBleedScale(0)).toBe(0);
+    expect(inkBleedScale(undefined)).toBe(1);
+    expect(inkBleedScale(0.5)).toBe(1); // 50 % = the default look
+    expect(inkBleedScale(1)).toBe(2);
+    expect(inkBleedScale(0.75)).toBeGreaterThan(inkBleedScale(0.25));
+    // 0 -> the renderer scales amount to 0 -> pixels untouched
+    const d = tile(64, 32), before = Array.from(d);
+    applyWatercolourPrint(d, 64, 32, 3, 4, 12, 9, [245, 240, 230], { ...p, amount: p.amount * inkBleedScale(0) });
+    expect(Array.from(d)).toEqual(before);
+    // more slider = a softer edge (monotonic) and an undefined value equals 50 %
+    const jump = (ink: number | undefined) => {
+      const e = tile(64, 32);
+      applyWatercolourPrint(e, 64, 32, 0, 0, 12, 3, [245, 240, 230], { ...p, amount: p.amount * inkBleedScale(ink) });
+      const row = 16 * 64 * 4;
+      return Math.abs(e[row + 28 * 4] - e[row + 36 * 4]);
+    };
+    expect(jump(1)).toBeLessThan(jump(0.5));
+    expect(jump(0.5)).toBeLessThan(jump(0.1));
+    expect(jump(undefined)).toBe(jump(0.5));
+  });
+  it('paper-white skips are rare (about 0.4 %) and soft', () => {
+    const p = getInkBleed('watercolor')!;
+    const w = 400, h = 400;
+    const flat = () => {
+      const d = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < w * h; i++) { d[i * 4] = 30; d[i * 4 + 1] = 90; d[i * 4 + 2] = 200; d[i * 4 + 3] = 255; }
+      return d;
+    };
+    const a = flat(), b = flat();
+    applyWatercolourPrint(a, w, h, 0, 0, 12, 5, [245, 240, 230], p);
+    applyWatercolourPrint(b, w, h, 0, 0, 12, 5, [245, 240, 230], { ...p, skips: 0 });
+    let n = 0;
+    for (let i = 0; i < a.length; i += 4) if (a[i] - b[i] + (a[i + 1] - b[i + 1]) + (a[i + 2] - b[i + 2]) > 30) n++;
+    const cov = n / (w * h);
+    expect(cov).toBeGreaterThan(0.002);
+    expect(cov).toBeLessThan(0.007);
   });
   it('box radius grows with sigma', () => {
     expect(boxRadiusFor(0)).toBe(0);
