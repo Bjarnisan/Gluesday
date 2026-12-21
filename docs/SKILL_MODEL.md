@@ -405,7 +405,7 @@ outline, 1 to 5 mm [M: `references/06-glue-adhesives` notes; `kids-collage__chil
   trigger is let go, glue keeps oozing, and it is still liquid when the nozzle is pulled away. What is left is one
   of: a blunt lump (the gun stopped while still feeding), a peak pulled up where the nozzle lifted, or a short
   tail curled over to one side where the nozzle was wiped off sideways. Never a neat round tip. *Trigger:* every
-  bead end. *Rate:* 0.92 / 0.82 / 0.54 / 0.45 of ends; *size* up to 5.9 / 5.4 / 3.7 / 2.0 mm. The wipe-off tail is
+  bead end. *Rate:* 0.92 / 0.82 / 0.54 / 0.45 of ends; *size* up to 5.7 / 4.9 / 2.7 / 2.0 mm. The wipe-off tail is
   the Master's version: it is the cure for strings and it leaves its own small mark.
 - **Strings** (accident). When the nozzle is pulled straight away, a thread is drawn out between nozzle and bead;
   it cools in the air, breaks near the nozzle and falls across the card. *Trigger:* each lift-off; it starts at
