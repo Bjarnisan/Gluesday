@@ -7215,6 +7215,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Unit tests of the layout, difference line, hover timing and cache (`ui/panels/__tests__/historyPreview.test.ts`); look at it by hand in the History tab.
 - Evidence: Built 21 Dec, seen: no. `ui/panels/historyPreview.ts`, `HistoryPanel.tsx` (HistoryPreviewPopover), `history.css`. Partly met: the preview is a flat layout drawing (boxes, colours, text label), not a render with the paper, cut and glue look, because no offscreen render of a Project exists yet (needs engine work).
 
+**DOC-247 - History tab is themed and shows an icon for each step's kind of change** - *Met* (owner: history theme and icons) - user
+
+- The History tab uses the same paper look as the other tabs (a paper Panel, rows like the Layers rows with hover, the current step as the yellow note with the red tab, undone steps faded, a handwritten empty-state line), from theme tokens only so it works in every look, light and dark. Each step has a small icon for the kind of change (moved, resized, turned, added, removed, copied, pasted, recoloured, wording, glue, cut, look, grouping, order, shown or hidden, locked, mode, peel marks, picture brought in, start). The icon is not a control: it is aria-hidden with a hidden word ("Moved") for screen readers, and also shows in the hover preview. Same at every level.
+- Source: owner, 21 Dec: "the history section should also be themed and have a little icon next to each change to show the type of change".
+- Check: `ui/panels/__tests__/historyKind.test.ts` (every real undo label and its kind), `historyPanel.test.tsx` (one icon with data-kind per row, not a control); look at it by hand in each look.
+- Evidence: Built 21 Dec, seen: no. `ui/panels/historyKind.ts` (classifier from the label, because history entries carry only a label), `HistoryKindIcon.tsx` (stroke glyphs in currentColor), `HistoryPanel.tsx`, `history.css`. The kit's `Icon` set was not extended: it is multi-coloured paper cut-outs and a test pins its last icon.
+
 The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 113 requirements (27 met, 18 partly met, 3 in progress, 50 designed, 8 standing rules, 7 superseded).
 
 **UI-01 Ã‚Â· Whole UI in cut-out paper style** Ã¢â‚¬â€ *Partly met* (owner: build order: L1-L3, UI design) Ã‚Â· user

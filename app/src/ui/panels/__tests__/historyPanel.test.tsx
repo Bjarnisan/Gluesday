@@ -37,6 +37,20 @@ describe('HistoryPanel rows', () => {
     expect(html.indexOf('Delete')).toBeLessThan(html.indexOf('Move'));
   });
 
+  it('every row has a kind icon (aria-hidden, with a hidden word), and the start row has the flag', () => {
+    const rows = rowsFor([meta('a', 'Move'), meta('b', 'Hide group “Sleigh”')], [meta('c', 'Delete'), meta('d', 'Frobnicate')], null);
+    const html = renderToStaticMarkup(<HistoryList rows={rows} onJump={() => {}} />);
+    expect(html.match(/<button/g)).toHaveLength(rows.length);
+    expect(html.match(/data-testid="history-kind"/g)).toHaveLength(rows.length);
+    const kinds = [...html.matchAll(/data-kind="(\w+)"/g)].map((m) => m[1]);
+    expect(kinds).toEqual(['other', 'delete', 'visibility', 'move', 'start']);
+    expect(html.match(/<svg[^>]*aria-hidden="true"/g)).toHaveLength(rows.length);
+    expect(html).toContain('Removed');
+    expect(html).toContain('Shown or hidden');
+    // the icon is not a control: still one button per row and no nested interactive element
+    expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*<(button|a|input|select)\b/s);
+  });
+
   it('stepTime is empty for an unknown time', () => {
     expect(stepTime(0)).toBe('');
     expect(stepTime(null)).toBe('');

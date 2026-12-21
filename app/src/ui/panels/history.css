@@ -1,26 +1,68 @@
-.hist-panel { padding: 8px 10px; overflow: auto; height: 100%; }
-.hist-note { margin: 0 0 6px; font-size: 14px; line-height: 1.25; color: var(--ui-ink-soft, #6b5a48); }
-.hist-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.hist-row {
-  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; text-align: left;
-  padding: 4px 8px; border: 0; background: transparent; cursor: pointer; font: 15px/1.2 var(--ui-font-body, sans-serif); color: var(--ui-ink, #2b2119);
+/* History tab: a paper Panel of step rows that look like the Layers rows (hover, current = the yellow note with the red tab).
+   Every colour is a theme token (works in every look, light and dark); no blur anywhere (hard shadows only: blur 0). */
+.hist-panel { padding: 8px 6px; overflow: auto; height: 100%; display: flex; flex-direction: column; gap: 10px; }
+.hist-panel .pk-panel-body { padding: 4px 6px 8px; }
+.hist-note { margin: 0 0 6px; font-size: 14px; line-height: 1.25; color: var(--ui-ink-soft); }
+/* the empty state: a handwritten line, not a blank box */
+.hist-empty {
+  margin: 0 0 8px; padding: 6px 8px; font-size: 14px; line-height: 1.3; color: var(--ui-note-ink, var(--ui-ink));
+  background: var(--ui-note); box-shadow: 0 1px 0 color-mix(in srgb, var(--ui-ink) 15%, transparent), 2px 2px 0 color-mix(in srgb, var(--ui-ink) 10%, transparent);
+  transform: rotate(-0.6deg);
 }
-.hist-row:hover { background: rgba(255, 255, 255, 0.6); }
-.hist-row:focus-visible { outline: 2px solid var(--ui-accent, #b3202a); outline-offset: -2px; }
-.hist-row.is-current { background: var(--ui-note, #fff6a8); color: var(--ui-note-ink, #2b2119); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.18); }
-.hist-row.is-undone { opacity: 0.55; font-style: italic; }
-.hist-row.is-origin { color: var(--ui-ink-soft, #6b5a48); }
-.hist-prefs { margin-top: 12px; padding-top: 8px; border-top: 1px solid rgba(0, 0, 0, 0.15); display: flex; flex-direction: column; gap: 6px; }
-.hist-pref { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 1.25; color: var(--ui-ink, #2b2119); }
+
+.hist-list { list-style: none; margin: 0; padding: 2px 2px 4px; display: flex; flex-direction: column; gap: 3px; }
+.hist-item { margin: 0; }
+.hist-row {
+  position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; box-sizing: border-box; text-align: left;
+  padding: 3px 8px 3px 6px; border: 0; cursor: pointer; font: 15px/1.2 var(--ui-font, var(--ui-font-body, sans-serif)); color: var(--ui-ink);
+  background: color-mix(in srgb, var(--ui-input) 55%, transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--ui-ink) 12%, transparent); border-radius: var(--ui-radius, 2px);
+}
+.hist-row:hover { background: color-mix(in srgb, var(--ui-input) 90%, transparent); }
+.hist-row:focus { outline: none; }
+.hist-row:focus-visible { outline: 2px dashed var(--ui-focus, var(--ui-accent)); outline-offset: -2px; }
+.hist-row.is-current {
+  background: var(--ui-note); color: var(--ui-note-ink, var(--ui-ink)); cursor: default;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--ui-ink) 18%, transparent), 0 2px 0 color-mix(in srgb, var(--ui-ink) 12%, transparent);
+}
+.hist-row.is-current::before { content: ''; position: absolute; left: -4px; top: 5px; bottom: 5px; width: 4px; background: var(--ui-accent); }
+/* steps that were undone: still there above the current one, faded like a scrap lifted off the card */
+.hist-row.is-undone { opacity: 0.6; font-style: italic; }
+.hist-row.is-undone:hover, .hist-row.is-undone:focus-visible { opacity: 0.9; }
+.hist-row.is-origin { color: var(--ui-ink-soft); background: transparent; box-shadow: none; border-top: 1px dashed var(--ui-line); border-radius: 0; margin-top: 4px; }
+.hist-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hist-meta { flex: none; font-size: 12px; color: var(--ui-ink-soft); white-space: nowrap; }
+.hist-row.is-current .hist-meta { color: var(--ui-note-ink, var(--ui-ink)); opacity: 0.75; }
+
+/* the change-kind icon: a small paper chip, tinted per family by --hk */
+.hist-kind {
+  --hk: var(--ui-ink-soft);
+  position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; box-sizing: border-box;
+  color: color-mix(in srgb, var(--hk) 80%, var(--ui-ink)); background: color-mix(in srgb, var(--hk) 16%, transparent);
+  border-radius: var(--ui-radius, 2px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hk) 28%, transparent);
+}
+.hist-kind-svg { display: block; }
+.hist-kind-word { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.hist-kind[data-kind='add'], .hist-kind[data-kind='duplicate'], .hist-kind[data-kind='paste'], .hist-kind[data-kind='import'] { --hk: var(--ui-gold); }
+.hist-kind[data-kind='delete'], .hist-kind[data-kind='peel'] { --hk: var(--ui-accent); }
+.hist-kind[data-kind='colour'], .hist-kind[data-kind='style'], .hist-kind[data-kind='text'] { --hk: var(--ui-focus, var(--ui-accent)); }
+.hist-kind[data-kind='glue'], .hist-kind[data-kind='cut'], .hist-kind[data-kind='mode'] { --hk: var(--ui-ink); }
+.hist-kind[data-kind='start'] { --hk: var(--ui-ink-soft); background: transparent; box-shadow: none; }
+
+/* the saved-with-the-card preferences */
+.hist-prefs { display: flex; flex-direction: column; gap: 6px; }
+.hist-pref { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 1.25; color: var(--ui-ink); }
+
+/* the hover preview: a small paper card pinned beside the panel */
 .hist-preview {
   position: fixed; z-index: 60; pointer-events: none; box-sizing: border-box; padding: 8px 10px;
-  background: var(--ui-paper, #fffdf6); color: var(--ui-ink, #2b2119); border: 1px solid rgba(0, 0, 0, 0.25);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); font: 13px/1.25 var(--ui-font-body, sans-serif);
+  background: var(--ui-menu-paper, var(--ui-panel)); color: var(--ui-ink); border: 1px solid var(--ui-line);
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--ui-ink) 28%, transparent); font: 13px/1.25 var(--ui-font, var(--ui-font-body, sans-serif));
   animation: hist-preview-in 120ms ease-out;
 }
-.hist-preview-canvas { display: block; margin: 0 auto 6px; border: 1px solid rgba(0, 0, 0, 0.2); max-width: 100%; }
-.hist-preview-label { font-weight: 600; font-size: 14px; }
-.hist-preview-meta { font-size: 12px; color: var(--ui-ink-soft, #6b5a48); }
+.hist-preview-canvas { display: block; margin: 0 auto 6px; border: 1px solid var(--ui-line); max-width: 100%; }
+.hist-preview-label { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+.hist-preview-label .hist-kind { width: 22px; height: 22px; }
+.hist-preview-meta { font-size: 12px; color: var(--ui-ink-soft); }
 @keyframes hist-preview-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .hist-preview { animation: none; } }
-.hist-meta { font-size: 12px; color: var(--ui-ink-soft, #6b5a48); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .hist-preview { animation: none; } .hist-row, .hist-empty { transition: none; } }

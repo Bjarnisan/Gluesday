@@ -7,12 +7,15 @@
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../../state/store';
+import { Panel } from '../kit';
 import type { Project } from '../../model/types';
 import type { HistoryEntryV2 } from '../../project/history/format';
 import { createHoverGate, createPreviewCache, diffSummary, drawPreview, layoutPreview, stepProjectAt, type PreviewLayout } from './historyPreview';
 import { historyRows, originLabel } from '../../project/history/nav';
 import { FILE_HISTORY_STEP_CHOICES, type HistoryLeftOut, type HistoryRow, type StepMeta } from '../../project/history/format';
 import { getHistoryPrefs, setFileHistorySteps, setKeepRemovedPictures, subscribeHistoryPrefs, type HistoryPrefs } from '../../project/history/prefs';
+import { historyKind, type HistoryKind } from './historyKind';
+import { HistoryKindIcon } from './HistoryKindIcon';
 import './history.css';
 
 /** "14:05" for a step with a known time, else ''. */
@@ -47,6 +50,7 @@ export function HistoryList(props: {
             onBlur={props.onPreviewEnd}
             onPointerDown={props.onPreviewEnd}
           >
+            <HistoryKindIcon kind={r.state === 'origin' ? 'start' : historyKind(r.label)} />
             <span className="hist-label">{r.label}</span>
             <span className="hist-meta">{[STATE_WORD[r.state], stepTime(r.at)].filter(Boolean).join(' · ')}</span>
           </button>
@@ -99,7 +103,7 @@ interface Hover {
 }
 
 /** The floating preview: a vector layout thumbnail, the step's label and time, one line of difference from now. pointer-events: none, so it never blocks the button. */
-export function HistoryPreviewPopover(props: { layout: PreviewLayout; label: string; time: string; summary: string; rect: Hover['rect']; viewportW: number; viewportH: number }) {
+export function HistoryPreviewPopover(props: { layout: PreviewLayout; label: string; kind?: HistoryKind; time: string; summary: string; rect: Hover['rect']; viewportW: number; viewportH: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { layout } = props;
   useEffect(() => {
@@ -114,7 +118,10 @@ export function HistoryPreviewPopover(props: { layout: PreviewLayout; label: str
   return (
     <div className="hist-preview" role="tooltip" data-testid="history-preview" style={{ left, top, width: boxW }}>
       <canvas ref={ref} width={layout.width} height={layout.height} className="hist-preview-canvas" aria-hidden="true" />
-      <div className="hist-preview-label">{props.label}</div>
+      <div className="hist-preview-label">
+        {props.kind ? <HistoryKindIcon kind={props.kind} /> : null}
+        <span>{props.label}</span>
+      </div>
       {props.time ? <div className="hist-preview-meta">{props.time}</div> : null}
       {props.summary ? <div className="hist-preview-meta">{props.summary}</div> : null}
       <div className="hist-preview-meta">Layout only: the paper look shows once you go there.</div>
@@ -182,12 +189,21 @@ export function HistoryPanel() {
   );
   return (
     <div className="hist-panel" data-testid="history-panel">
-      <p className="hist-note">Click a step to go there. Edit from there and the steps after it are replaced.</p>
-      <HistoryList rows={rows} onJump={(o) => jumpBy(o)} onPreview={onPreview} onPreviewEnd={() => gate.current?.leave()} />
+      <Panel title={`History (${Math.max(0, rows.length - 1)})`} className="hist-steps">
+        {rows.length <= 1 ? (
+          <p className="hist-empty" data-testid="history-empty">
+            Nothing to undo yet. Move, cut or glue a piece and every step lands here, newest on top.
+          </p>
+        ) : (
+          <p className="hist-note">Click a step to go there. Edit from there and the steps after it are replaced.</p>
+        )}
+        <HistoryList rows={rows} onJump={(o) => jumpBy(o)} onPreview={onPreview} onPreviewEnd={() => gate.current?.leave()} />
+      </Panel>
       {hover && shown ? (
         <HistoryPreviewPopover
           layout={shown.layout}
           label={hover.row.label}
+          kind={hover.row.state === 'origin' ? 'start' : historyKind(hover.row.label)}
           time={stepTime(hover.row.at)}
           summary={diffSummary(shown.p, project)}
           rect={hover.rect}
@@ -195,7 +211,9 @@ export function HistoryPanel() {
           viewportH={window.innerHeight}
         />
       ) : null}
-      <HistoryPrefsPanel />
+      <Panel title="Saved with the card" tone="alt" className="hist-saved">
+        <HistoryPrefsPanel />
+      </Panel>
     </div>
   );
 }
