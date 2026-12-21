@@ -5,7 +5,7 @@
 import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
-import { hotStrings, paintHotStroke } from './hotGlue';
+import { addCrossingPools, hotStrings, paintHotStroke } from './hotGlue';
 import { clamp01, fbm2, lerp, noise1, noise2, smoothstep } from './noise';
 import { stampFoamPad } from './painters';
 import { beadHand, pressureFactor, type BeadHand } from './strokeHand';
@@ -415,6 +415,23 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   };
 }
 
+/** The points where two polylines cross. */
+function crossingsOf(a: [number, number][], b: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 1; i < a.length; i++) {
+    const [px, py] = a[i - 1], rx = a[i][0] - px, ry = a[i][1] - py;
+    for (let j = 1; j < b.length; j++) {
+      const [qx, qy] = b[j - 1], sx = b[j][0] - qx, sy = b[j][1] - qy;
+      const d = rx * sy - ry * sx;
+      if (Math.abs(d) < 1e-9) continue;
+      const t = ((qx - px) * sy - (qy - py) * sx) / d;
+      const u = ((qx - px) * ry - (qy - py) * rx) / d;
+      if (t >= 0 && t < 1 && u >= 0 && u < 1) out.push([px + rx * t, py + ry * t]);
+    }
+  }
+  return out;
+}
+
 /** A bead in a hot map that may hold the beads of several layers (hotMerge.ts): its own layer's seed, index and hand. */
 export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number };
 
@@ -439,6 +456,8 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   const f = new GlueField({ width: Math.ceil((maxX - minX) * pxPerMm), height: Math.ceil((maxY - minY) * pxPerMm), pxPerMm, maxCells: 600_000, cellMm: 0.22 });
   f.setNoShape();
   const n = f.w * f.h;
+  const laid: { pts: [number, number][]; halfW: number }[] = [];
+  const crossings: { x: number; y: number; halfW: number }[] = [];
   items.forEach((stroke, si) => {
     const hand = beadHand(stroke.skill ?? skill);
     const rng = new Rng(hashSeed(hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si), 'glue-stroke', 'hot-glue'));
@@ -467,11 +486,18 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     const total = Math.max(cum, 0.01);
     const sd = rng.int(0, 1 << 30);
     paintHotStroke(f, { best, S, total, halfW, seed: sd, hand });
+    for (const o of laid)
+      for (const c of crossingsOf(o.pts, pts)) {
+        const w = Math.min(o.halfW, halfW);
+        if (!crossings.some((q) => Math.hypot(q.x - c[0], q.y - c[1]) < w * 2)) crossings.push({ x: c[0], y: c[1], halfW: w });
+      }
+    laid.push({ pts, halfW });
     const nStr = stringCount(hand, rng.int(0, 2), sd);
     const [ex, ey] = pts[pts.length - 1];
     const starts: [number, number, number][] = [];
     for (let i = 0; i < nStr; i++) starts.push([ex, ey, rng.range(0, Math.PI * 2)]);
     hotStrings(f, rng, { count: nStr, starts, lenScale: 0.6, margin: 1 });
   });
+  addCrossingPools(f, crossings, layerSeed);
   return { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm };
 }

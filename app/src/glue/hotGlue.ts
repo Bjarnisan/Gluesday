@@ -460,7 +460,7 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
     if (hand.rag > 0 && tailT < 1) taper *= 1 + hand.rag * 2 * (noise1(s * 1.3, seed + 31) - 0.5) * (1 - tailT);
     // the pulse of the trigger and the hand's speed: swells and waists a few mm long. Surface tension smooths away anything
     // finer, so next to no short ripple (it read as a screw thread)
-    let lump = 0.66 + 0.56 * noise1(s * 0.17, seed) + 0.12 * noise1(s * 0.42 + 3, seed + 5);
+    let lump = 0.72 + 0.46 * noise1(s * 0.17, seed) + 0.1 * noise1(s * 0.42 + 3, seed + 5);
     if (hand.wobble !== 1) lump = 1 + (lump - 1) * hand.wobble;
     // uneven pressure: thin spots where the squeeze let up (the blobs where too much came out are round lobes, below)
     const press = pressureFactor(thinOnly, noise1(s * BLOB_FREQ, seed + 21));
@@ -516,4 +516,19 @@ function addPressureBlobs(f: GlueField, acc: HotAcc, P: HotStrokeParam, amount: 
     // (below the thickness the map can code: a clipped dome would have a flat white top)
     addLobe(f, acc, { x, y, a: r * 1.2, b: r, ang, T: Math.min(HOT_HEIGHT_MM * 0.92, Tm * (1 + 0.25 * Math.min(1, up))) });
   }
+}
+
+/**
+ * Where one bead is laid across another, the glue has nowhere to go but out: a small round puddle fills the four sharp
+ * inner corners and settles into one mass. Call after the beads are in the field; `at` = the crossing points (mm).
+ */
+export function addCrossingPools(f: GlueField, at: readonly { x: number; y: number; halfW: number }[], seed: number): void {
+  if (!at.length) return;
+  const acc = newHotAcc(f, seed, 0.12);
+  for (const c of at) {
+    const r = c.halfW * 1.5;
+    // (no thicker than the beads themselves: a taller dome would read as a blob dropped on the crossing)
+    addLobe(f, acc, { x: c.x, y: c.y, a: r, b: r, ang: 0, T: Math.min(2, Math.max(0.55, c.halfW * 0.85)) });
+  }
+  finishHot(f, acc, { tuck: false, merge: true });
 }
