@@ -120,6 +120,10 @@ describe('source-level wiring', () => {
   it('handles Up/Down/Home/End/Enter/Escape/Tab and outside clicks', () => {
     for (const s of ["'Escape'", "'Enter'", "'Tab'", "'ArrowDown'", 'listboxTarget', 'typeahead(', "'pointerdown'"]) expect(tsx).toContain(s);
   });
+  it('Alt+Down is not hidden from the menu bar, which else takes the released Alt for a tap and opens File', () => {
+    expect(tsx).toMatch(/if \(!e\.altKey\) e\.stopPropagation\(\);\s*openAt\(picked\);/);
+    expect(tsx).toMatch(/e\.altKey && e\.key === 'ArrowUp'/);
+  });
   it('the kit index re-exports it', () => expect(index).toContain("export { PaperSelect, type PaperSelectOption } from './PaperSelect';"));
   it('the History panel uses it, with its old label and no native select', () => {
     expect(history).toContain('<PaperSelect');

@@ -170,7 +170,8 @@ export function PaperSelect<T extends string>(props: {
     if (props.disabled || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      e.stopPropagation();
+      // (Alt+Down goes on to the menu bar: it must see that Alt was not tapped alone, or letting go of Alt opens the File menu)
+      if (!e.altKey) e.stopPropagation();
       openAt(picked);
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.stopPropagation(); // (a focused dropdown is a form control: its arrows must not nudge the selected piece)
@@ -184,10 +185,16 @@ export function PaperSelect<T extends string>(props: {
   };
   const onListKey = (e: React.KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey) return;
+    if (e.altKey && e.key === 'ArrowUp') {
+      // the other half of Alt+Down: take the highlighted row and close (not stopped, see onButtonKey)
+      e.preventDefault();
+      pick(hi);
+      return;
+    }
     const to = listboxTarget(e.key, hi, options.length);
     if (to !== null) {
       e.preventDefault();
-      e.stopPropagation(); // (arrows must not also nudge the selected piece on the card)
+      if (!e.altKey) e.stopPropagation(); // (arrows must not also nudge the selected piece on the card)
       setHi(to);
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
