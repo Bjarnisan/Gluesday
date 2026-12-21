@@ -5,8 +5,11 @@
  *
  * `HistoryList` is pure markup (tested as static markup); `HistoryPanel` wires it to the store.
  */
-import { useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../../state/store';
+import type { Project } from '../../model/types';
+import type { HistoryEntryV2 } from '../../project/history/format';
+import { createHoverGate, createPreviewCache, diffSummary, drawPreview, layoutPreview, stepProjectAt, type PreviewLayout } from './historyPreview';
 import { historyRows, originLabel } from '../../project/history/nav';
 import { FILE_HISTORY_STEP_CHOICES, type HistoryLeftOut, type HistoryRow, type StepMeta } from '../../project/history/format';
 import { getHistoryPrefs, setFileHistorySteps, setKeepRemovedPictures, subscribeHistoryPrefs, type HistoryPrefs } from '../../project/history/prefs';
@@ -20,7 +23,14 @@ export function stepTime(at: number | null, locale?: string): string {
 
 const STATE_WORD: Record<HistoryRow['state'], string> = { undone: 'undone', current: 'now', done: '', origin: '' };
 
-export function HistoryList(props: { rows: HistoryRow[]; onJump: (offset: number) => void }) {
+export function HistoryList(props: {
+  rows: HistoryRow[];
+  onJump: (offset: number) => void;
+  /** Pointer rests on / keyboard focus reaches a step button (never called for the current step). */
+  onPreview?: (row: HistoryRow, el: HTMLElement, immediate: boolean) => void;
+  /** Pointer left / focus left / pressed (a click or key goes on to jump). */
+  onPreviewEnd?: () => void;
+}) {
   return (
     <ol className="hist-list" aria-label="Undo history, newest first" data-testid="history-list">
       {props.rows.map((r) => (
@@ -31,6 +41,11 @@ export function HistoryList(props: { rows: HistoryRow[]; onJump: (offset: number
             aria-current={r.state === 'current' ? 'step' : undefined}
             title={r.state === 'current' ? 'This is where the card is now' : r.offset < 0 ? 'Go back to here' : 'Go forward to here'}
             onClick={() => props.onJump(r.offset)}
+            onPointerEnter={r.state === 'current' ? undefined : (e) => props.onPreview?.(r, e.currentTarget, false)}
+            onPointerLeave={props.onPreviewEnd}
+            onFocus={r.state === 'current' ? undefined : (e) => props.onPreview?.(r, e.currentTarget, true)}
+            onBlur={props.onPreviewEnd}
+            onPointerDown={props.onPreviewEnd}
           >
             <span className="hist-label">{r.label}</span>
             <span className="hist-meta">{[STATE_WORD[r.state], stepTime(r.at)].filter(Boolean).join(' · ')}</span>
@@ -74,11 +89,88 @@ function HistoryPrefsPanel() {
   return <HistoryPrefsControls prefs={prefs} onSteps={setFileHistorySteps} onKeepRemoved={setKeepRemovedPictures} />;
 }
 
+const PREVIEW_W = 220;
+const PREVIEW_H = 160;
+
+interface Hover {
+  row: HistoryRow;
+  /** Button rectangle (viewport px) when shown. */
+  rect: { left: number; top: number; bottom: number; right: number };
+}
+
+/** The floating preview: a vector layout thumbnail, the step's label and time, one line of difference from now. pointer-events: none, so it never blocks the button. */
+export function HistoryPreviewPopover(props: { layout: PreviewLayout; label: string; time: string; summary: string; rect: Hover['rect']; viewportW: number; viewportH: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const { layout } = props;
+  useEffect(() => {
+    const g = ref.current?.getContext('2d');
+    if (g) drawPreview(g, layout);
+  }, [layout]);
+  const boxW = PREVIEW_W + 20;
+  // beside the panel (to the left of the button), or to the right when there is no room; kept on screen
+  let left = props.rect.left - boxW - 8;
+  if (left < 8) left = Math.min(props.rect.right + 8, Math.max(8, props.viewportW - boxW - 8));
+  const top = Math.max(8, Math.min(props.rect.top, props.viewportH - PREVIEW_H - 90));
+  return (
+    <div className="hist-preview" role="tooltip" data-testid="history-preview" style={{ left, top, width: boxW }}>
+      <canvas ref={ref} width={layout.width} height={layout.height} className="hist-preview-canvas" aria-hidden="true" />
+      <div className="hist-preview-label">{props.label}</div>
+      {props.time ? <div className="hist-preview-meta">{props.time}</div> : null}
+      {props.summary ? <div className="hist-preview-meta">{props.summary}</div> : null}
+      <div className="hist-preview-meta">Layout only: the paper look shows once you go there.</div>
+    </div>
+  );
+}
+
 export function HistoryPanel() {
   const past = useStore((s) => s.past);
   const future = useStore((s) => s.future);
   const left = useStore((s) => s.historyLeft);
   const jumpBy = useStore((s) => s.jumpBy);
+  const project = useStore((s) => s.project);
+  const [hover, setHover] = useState<Hover | null>(null);
+  const cache = useRef(createPreviewCache<PreviewLayout>());
+  const gate = useRef<ReturnType<typeof createHoverGate> | null>(null);
+  const pendingRow = useRef<Hover | null>(null);
+  if (!gate.current) {
+    gate.current = createHoverGate({
+      timers: { set: (fn, ms) => window.setTimeout(fn, ms), clear: (h) => window.clearTimeout(h as number) },
+      onShow: () => setHover(pendingRow.current),
+      onHide: () => setHover(null),
+    });
+  }
+  // gone on Escape, scroll anywhere (the panel list included) and when the panel unmounts
+  useEffect(() => {
+    const g = gate.current as ReturnType<typeof createHoverGate>;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') g.cancel();
+    };
+    const onScroll = (): void => g.cancel();
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('wheel', onScroll, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('wheel', onScroll, true);
+      g.cancel();
+    };
+  }, []);
+  // the history moved under the pointer (a jump, an edit): the shown preview is stale
+  useEffect(() => {
+    gate.current?.cancel();
+  }, [past, future]);
+  const onPreview = (row: HistoryRow, el: HTMLElement, immediate: boolean): void => {
+    const r = el.getBoundingClientRect();
+    pendingRow.current = { row, rect: { left: r.left, top: r.top, bottom: r.bottom, right: r.right } };
+    gate.current?.enter(row.key, immediate);
+  };
+  const shown = useMemo(() => {
+    if (!hover) return null;
+    const p = stepProjectAt(past as HistoryEntryV2<Project>[], future as HistoryEntryV2<Project>[], project, hover.row.offset);
+    if (!p) return null;
+    return { p, layout: cache.current.get(hover.row.key, () => layoutPreview(p, PREVIEW_W, PREVIEW_H)) };
+  }, [hover, past, future, project]);
   const rows = useMemo(
     () =>
       rowsFor(
@@ -91,7 +183,18 @@ export function HistoryPanel() {
   return (
     <div className="hist-panel" data-testid="history-panel">
       <p className="hist-note">Click a step to go there. Edit from there and the steps after it are replaced.</p>
-      <HistoryList rows={rows} onJump={(o) => jumpBy(o)} />
+      <HistoryList rows={rows} onJump={(o) => jumpBy(o)} onPreview={onPreview} onPreviewEnd={() => gate.current?.leave()} />
+      {hover && shown ? (
+        <HistoryPreviewPopover
+          layout={shown.layout}
+          label={hover.row.label}
+          time={stepTime(hover.row.at)}
+          summary={diffSummary(shown.p, project)}
+          rect={hover.rect}
+          viewportW={window.innerWidth}
+          viewportH={window.innerHeight}
+        />
+      ) : null}
       <HistoryPrefsPanel />
     </div>
   );

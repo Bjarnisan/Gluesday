@@ -7208,7 +7208,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: See DOC-081, DOC-104, DOC-185, DOC-191 and DOC-192.
 - Evidence: All as designed; none of the modes or scraps are built, so no code default changed.
 
-## User interface (UI)
+**DOC-246 - History steps preview when hovering** - *Partly met* (owner: hover preview) - user
+
+- Resting the pointer on a step button in the History tab (or focusing it with the keyboard) shows a small preview of the card as it was at that step, with the step's label, time and one line of how it differs from now. It changes nothing: no undo step, the card is not marked changed, the live scene is untouched. It appears after about 250 ms (at once on keyboard focus), never blocks the button, is skipped for the current step, and goes away on leaving, scrolling, Escape or a click.
+- Source: owner, 21 Dec: "the history in the history tab should preview when hovering over the button".
+- Check: Unit tests of the layout, difference line, hover timing and cache (`ui/panels/__tests__/historyPreview.test.ts`); look at it by hand in the History tab.
+- Evidence: Built 21 Dec, seen: no. `ui/panels/historyPreview.ts`, `HistoryPanel.tsx` (HistoryPreviewPopover), `history.css`. Partly met: the preview is a flat layout drawing (boxes, colours, text label), not a render with the paper, cut and glue look, because no offscreen render of a Project exists yet (needs engine work).
 
 The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 113 requirements (27 met, 18 partly met, 3 in progress, 50 designed, 8 standing rules, 7 superseded).
 

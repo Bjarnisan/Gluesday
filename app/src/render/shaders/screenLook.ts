@@ -51,7 +51,7 @@ vec3 lookVhs(vec2 f) {
   float tk = floor(u_lookTime * 12.0);       // 12 jitter steps a second; 0 while still: the picture is then bit for bit the still look
   float n = floor(f.y * u_lookLines);
   float h = lkHash(vec2(n, 7.0 + tk));
-  float amt = smoothstep(0.0, 0.6, trk);   // tracking 0.05 -> ~0.02 (a faint trace), 0.5 -> ~0.9
+  float amt = smoothstep(0.0, 0.6, trk);   // tracking 0.22 (default) -> ~0.3 (visible when you look), 0.5 -> ~0.9
   float barY = fract(0.8 + u_lookTime * 0.025);   // the bar crosses the picture in 40 s; 0.8 while still
   float bd = abs(f.y - barY);
   bd = min(bd, 1.0 - bd);

@@ -181,13 +181,13 @@ export function inkFeatherShow(look: PieceLook, paper: PaperType): number {
 
 /**
  * Pressing paper onto wet glue traps a few small air blisters (0 = none: dry adhesives, and a God-like hand that presses
- * perfectly flat). Scales with how wet the glue is, how much was spread and how clumsy the press; capped at 0.6.
+ * perfectly flat). Scales with how wet the glue is, how much was spread and how clumsy the press; capped at 0.9 (gain raised in look check round 2).
  */
 export function pressBubbleShow(look: PieceLook): number {
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
   if (wet < 0.3) return 0;
   const clumsy = beyondHumanScale(look.cut.skill) * (1 - Math.min(1, Math.max(0, look.cut.skill)) * 0.6);
-  return Math.min(0.6, wet * (0.4 + 0.6 * look.glue.amount) * clumsy * 0.8);
+  return Math.min(0.9, wet * (0.4 + 0.6 * look.glue.amount) * clumsy * 1.25);
 }
 
 /**
@@ -223,7 +223,7 @@ export function bigSheetBow(look: PieceLook, paper: PaperType, sizeMm: number): 
   if (!(wet > 0.04) || !(sizeMm > 80)) return 0;
   const size = Math.min(1, (sizeMm - 80) / 120); // full bow from 200 mm (was 300: a 100 mm piece bowed only 9 %, invisible, look check 21 Dec)
   const thin = (1 - Math.min(1, Math.max(0, paper.stiffness))) ** 2;
-  return Math.min(1, size * thin * (0.3 + 0.7 * wet) * (wetSkillMult(look.cut.skill) / 1.5) * 1.4);
+  return Math.min(1, size * thin * (0.3 + 0.7 * wet) * (wetSkillMult(look.cut.skill) / 1.5) * 2.2);
 }
 
 /**
@@ -242,12 +242,12 @@ export function tornEdgeCurl(look: PieceLook, paper: PaperType): number {
  * Glossy / coated photo paper on wet glue slides when pressed: the glue cannot soak in, so it squeezes out along one side as
  * a bright smear (0 = nothing: matt papers, foil, dry adhesives, and exactly none at God-like where beyondHumanScale is 0).
  * No CPU placement hook exists outside the forbidden state/ files, so this is shading only: the piece does not move.
- * Capped at 0.7.
+ * Capped at 0.9 (gain raised in look check round 2).
  */
 export function glossySlideSmear(look: PieceLook, paper: PaperType): number {
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
   if (wet < 0.3 || paper.gloss < 0.85 || (paper.metallic ?? 0) > 0) return 0;
-  return Math.min(0.7, wet * (0.4 + 0.6 * look.glue.amount) * beyondHumanScale(look.cut.skill) * 0.9);
+  return Math.min(0.9, wet * (0.4 + 0.6 * look.glue.amount) * beyondHumanScale(look.cut.skill) * 1.3);
 }
 
 /**

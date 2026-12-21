@@ -74,7 +74,7 @@ export const DEFAULT_CAPTURE: CaptureSettings = {
     crossProcess: 0, flash: false, stamp: { ...FILM_STAMP_DEFAULT }, instant: 'auto',
   },
   vhs: {
-    wear: 0.15, colourBleed: 0.3, sharpening: 0.4, tracking: 0.05, tape: 'SP', system: 'ntsc',
+    wear: 0.15, colourBleed: 0.3, sharpening: 0.4, tracking: 0.22, tape: 'SP', system: 'ntsc',
     stamp: { ...VHS_STAMP_DEFAULT }, playOsd: false, animate: false, framing: 'card',
   },
   crt: {

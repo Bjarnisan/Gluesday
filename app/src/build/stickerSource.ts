@@ -62,7 +62,8 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
   const look = {
     ...src.look,
     cut: { ...src.look.cut, tool: 'laser' as const, skill: 1, roughness: 0, marginMm: 0, fillHoles: true as const },
-    paper: { ...src.look.paper, gloss: Math.min(1, Math.max(0, sticker.gloss)) },
+    // vinyl is a smooth film: no crumple, no wear, and the coated photo base (no fibre, no bump) so gloss reads as laminate not foil
+    paper: { ...src.look.paper, type: 'glossy-photo' as const, wrinkle: 0, aging: 0, gloss: Math.min(1, Math.max(0, sticker.gloss)) },
   };
   return {
     ...src,

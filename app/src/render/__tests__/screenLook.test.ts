@@ -81,7 +81,8 @@ describe('export look pass and the tracking bar', () => {
   it('the tracking bar scales with tracking: faint at the default, strong when asked', () => {
     expect(PRESENT_LOOK_FS).toContain('smoothstep(0.0, 0.6, trk)');
     const s = (t: number): number => { const x = Math.min(1, Math.max(0, t / 0.6)); return x * x * (3 - 2 * x); };
-    expect(s(DEFAULT_CAPTURE.vhs.tracking)).toBeLessThan(0.05);
+    expect(s(DEFAULT_CAPTURE.vhs.tracking)).toBeGreaterThan(0.15); // readable at the default (look check round 2)
+    expect(s(DEFAULT_CAPTURE.vhs.tracking)).toBeLessThan(0.45);    // but not heavy
     expect(s(0.5)).toBeGreaterThan(0.8);
   });
 });

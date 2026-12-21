@@ -8,7 +8,7 @@
  * the peel-off liner, a little wider than the die-cut.
  */
 import type { Vec2 } from './types';
-import { bounds, hasSelfIntersections, marchingSquares, rasterizeCoverage, sdfFromCoverage, signedArea, type Ring } from '../geometry';
+import { bounds, chaikin, hasSelfIntersections, rdp, marchingSquares, rasterizeCoverage, sdfFromCoverage, signedArea, type Ring } from '../geometry';
 
 export type StickerBacking = 'white' | 'clear';
 
@@ -47,7 +47,7 @@ export function normalizeSticker(v: unknown): StickerAttr | undefined {
 /** Grid cell (mm) for the offset field: fine enough for the width, capped so big cards stay cheap. */
 function cellFor(w: number, h: number, d: number): number {
   const fine = Math.max(0.02, Math.min(0.1, d / 10));
-  return Math.max(fine, Math.max(w, h) / 900);
+  return Math.max(fine, Math.max(w, h) / 1500);
 }
 
 /**
@@ -68,7 +68,9 @@ export function offsetOuter(rings: readonly Ring[], distMm: number): Ring[] {
   const cov = rasterizeCoverage(src, w, h, x0, y0, 1 / cell);
   const sdf = sdfFromCoverage(cov, w, h);
   const out = marchingSquares(sdf, w, h, -d / cell, { ox: x0 + 0.5 * cell, oy: y0 + 0.5 * cell, cell });
-  return out.filter((r) => signedArea(r) > 0 && !hasSelfIntersections(r));
+  // the traced iso-line follows the grid: thin it (RDP) then round the tiny steps off (one Chaikin pass) so no stair shows at zoom
+  const smooth = out.map((r) => (r.length >= 8 ? chaikin(rdp(r, cell * 0.3), 1) : r));
+  return smooth.filter((r) => signedArea(r) > 0 && !hasSelfIntersections(r));
 }
 
 /** The die-cut border: the cut contour grown by outlineMm (rounded corners). outlineMm 0 returns the contour's own outer. */

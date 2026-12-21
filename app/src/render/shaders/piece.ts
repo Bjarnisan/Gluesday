@@ -460,9 +460,9 @@ void main() {
     // big thin sheet glued only here and there: the unglued stretches puff up, sloping down into each glue point (reuses
     // g0/gx/gy; capped slope; u_sheetBow = 0 skips it exactly)
     if (u_sheetBow > 0.0) {
-      vec2 bw = -vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.4 * u_sheetBow);
-      grad += bw * min(1.0, 0.2 / max(length(bw), 1e-4));
-      hgt += (1.0 - clamp(g0 * 2.0, 0.0, 1.0)) * 0.4 * u_sheetBow;
+      vec2 bw = -vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.7 * u_sheetBow);
+      grad += bw * min(1.0, 0.3 / max(length(bw), 1e-4));
+      hgt += (1.0 - clamp(g0 * 2.0, 0.0, 1.0)) * 0.7 * u_sheetBow;
     }
     // torn edge lifts and curls slightly, most where no (or little) glue holds it down (reuses g0 and nOut; u_tornCurl = 0 skips it exactly)
     if (u_tornCurl > 0.0) {
@@ -474,8 +474,8 @@ void main() {
     // u_slide = 0 skips it exactly)
     if (u_slide > 0.0) {
       float sq = smoothstep(0.0, 0.7, dot(nOut, normalize(vec2(sin(u_seedOff.x), cos(u_seedOff.y))))) * smoothstep(4.0, 0.0, e) * clamp(w0 * 3.0, 0.0, 1.0) * u_slide;
-      hgt += sq * 0.2;
-      col *= 1.0 + sq * 1.2;
+      hgt += sq * 0.35;
+      col *= 1.0 + sq * 2.0;
     }
     // aged rubber cement / foam / tape adhesive yellows the glue footprint (reuses g0; u_ageTint = 0 skips it exactly)
     if (u_ageTint > 0.0) {
@@ -491,10 +491,10 @@ void main() {
       float bR = mix(1.6, 3.4, bh.x);
       vec2 bd = (bq - bc - (0.25 + 0.5 * bh)) * 11.0;
       float bk = max(0.0, 1.0 - dot(bd, bd) / (bR * bR));
-      float bAmp = 0.6 * u_bubble * bOn;
+      float bAmp = 0.8 * u_bubble * bOn;
       hgt += bk * bk * bAmp;
       grad += -4.0 * bk * bd / (bR * bR) * bAmp;
-      col *= 1.0 + bk * bk * bOn * u_bubble * 1.0;
+      col *= 1.0 + bk * bk * bOn * u_bubble * 1.4;
     }
     // wet glue on newsprint: the printed ink bleeds a little where it got wet (one wider sample of the print, mixed in by
     // the damp-patch coverage) and the paper darkens slightly. u_feather = 0 skips all of it exactly.

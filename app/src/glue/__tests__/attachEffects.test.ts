@@ -34,7 +34,7 @@ describe('how the way a piece is stuck down changes the piece', () => {
     expect(pressBubbleShow(look('pva', 0))).toBeGreaterThan(pressBubbleShow(look('pva', 0.5)));
     expect(pressBubbleShow(look('pva', 0.5))).toBeGreaterThan(pressBubbleShow(look('pva', 0.9)));
     expect(pressBubbleShow(look('pva', 0))).toBeGreaterThan(pressBubbleShow(look('glue-stick', 0)));
-    expect(pressBubbleShow(look('pva', 0))).toBeLessThanOrEqual(0.6);
+    expect(pressBubbleShow(look('pva', 0))).toBeLessThanOrEqual(0.9); // cap raised 0.6 -> 0.9 (look check round 2)
   });
   it('ink feathers only with wet glue on thin absorbent paper, small and capped', () => {
     const n = getPaperType('newspaper');
@@ -95,7 +95,7 @@ describe('how the way a piece is stuck down changes the piece', () => {
   it('glossy photo paper slides on wet glue: none at God-like, none on matt paper or dry adhesive', () => {
     const g = getPaperType('glossy-photo');
     expect(glossySlideSmear(look('pva', 0.2), g)).toBeGreaterThan(0);
-    expect(glossySlideSmear(look('pva', 0.2), g)).toBeLessThanOrEqual(0.7);
+    expect(glossySlideSmear(look('pva', 0.2), g)).toBeLessThanOrEqual(0.9); // cap raised 0.7 -> 0.9 (look check round 2)
     expect(glossySlideSmear(look('pva', 1), g)).toBe(0);
     expect(glossySlideSmear(look('pva', 0.2), g)).toBeGreaterThan(glossySlideSmear(look('pva', 0.9), g));
     expect(glossySlideSmear(look('pva', 0.2), getPaperType('printer'))).toBe(0);
