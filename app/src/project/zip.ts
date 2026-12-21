@@ -277,6 +277,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (typeof v === 'number' && Number.isFinite(v)) l.grainAngle = wrapGrainAngle(v);
     else delete l.grainAngle;
   }
+  delete l.photoAdjustBypass; // "Show original" is never a saved state
   if (l.photoAdjust !== undefined) {
     const n = layer.kind === 'image' && isObj(l.photoAdjust) ? normalizeAdjust(l.photoAdjust as PhotoAdjust) : undefined;
     if (n) l.photoAdjust = n;
