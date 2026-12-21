@@ -44,7 +44,7 @@ import {
   withCapture,
   withWhiteBalance,
 } from '../capture';
-import { captureLayout, captureRaster, captureShowsTable, osdNominalHeight, osdRect, outputSize, stampTextHeight } from '../captureLayout';
+import { captureLayout, nativeGrid as captureRaster, captureShowsTable, osdNominalHeight, osdRect, outputSize, stampTextHeight } from '../captureLayout';
 import {
   DEFAULT_STYLE_ID,
   LEGACY_STYLE_FINISH,
