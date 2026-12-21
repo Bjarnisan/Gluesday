@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { cutPiece } from '../../cut';
-import { rasterizePiece } from '../rasterize';
+import { drawFillBase, rasterizeFields, rasterizeFinish, rasterizePiece } from '../rasterize';
 import { BuildCancelledError, buildPieces, buildPiecesOnMain, mainGroupRings, type BuildPiecesStats } from '../pieceJobs';
 import { PieceWorkerPool } from '../worker/pool';
 import { groupRingsFor, packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, wireToPiece, type ToWorker } from '../worker/protocol';
@@ -85,6 +85,20 @@ describe('wire protocol', () => {
     const back = wireToPiece(structuredClone(w), src, piece.paper);
     expect(sig(back)).toEqual(sig(piece));
     expect(back.look).toBe(src.look);
+  });
+});
+
+describe('split raster (fields first, picture drawn elsewhere, then finish)', () => {
+  it('equals the one-shot rasterize byte for byte', () => {
+    for (const glue of ['pva', 'tape-corners'] as const) {
+      const src = sources(glue)[0];
+      const cut = cutPiece(src, pxPerMm);
+      const one = rasterizePiece(src, cut, pxPerMm);
+      const st = rasterizeFields(src, cut, pxPerMm);
+      const base = drawFillBase(src, st.paper, st.rect.w, st.rect.h, st.rect.ox, st.rect.oy);
+      expect(sig(rasterizeFinish(st, base))).toEqual(sig(one));
+      expect(sig(rasterizeFinish(rasterizeFields(src, cut, pxPerMm)))).toEqual(sig(one));
+    }
   });
 });
 

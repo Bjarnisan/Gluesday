@@ -149,6 +149,9 @@ function maskResource(pool: PieceWorkerPool, m: MaskBytes): PoolResource {
   return { id, install: () => ({ msg: { type: 'mask', maskId: id, width: m.width, height: m.height, data: m.data } }) };
 }
 
+/** Picture pieces whose mask has at least this many px draw their picture in a second worker while the first computes the fields. */
+const SPLIT_MIN_PX = 1_000_000;
+
 function toWire(src: PieceSource, pool: PieceWorkerPool): { wire: WireSource; needs: PoolResource[] } {
   const f = src.fill;
   let fill: WireFill;
@@ -238,11 +241,11 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
   };
 
   /** Phase 2 (same worker). */
-  const rasterJob = async (i: number, k: KeptCut, group?: { rings: PackedRings; dx: number; dy: number }[]): Promise<BuiltPiece> => {
+  const rasterJob = async (i: number, k: KeptCut, group?: { rings: PackedRings; dx: number; dy: number }[], base?: Uint8ClampedArray): Promise<BuiltPiece> => {
     // (a sibling job may have failed meanwhile: cancelAll already dropped the kept cut)
     if (aborted) throw new BuildCancelledError();
     const src = sources[i];
-    let albedoBase: Uint8ClampedArray | undefined;
+    let albedoBase: Uint8ClampedArray | undefined = base;
     if (src.fill.kind === 'printed') albedoBase = drawFillBase(src, paperOf(src), k.rect.w, k.rect.h, k.rect.ox, k.rect.oy);
     checkAbort(o.signal);
     if (aborted) throw new BuildCancelledError();
@@ -255,6 +258,23 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
     const r = await run(t);
     if (r.reply.type !== 'piece' || !r.reply.piece) throw new Error('piece worker: unexpected reply');
     return wireToPiece(r.reply.piece, src, paperOf(src));
+  };
+
+  /**
+   * Big picture piece on a pool of two or more: cut, then the fields in the cutting worker ('pre') while another worker draws the
+   * picture over the rect ('fill'), then the albedo + version ('raster'). Same code, same bytes as the one-shot build.
+   */
+  const splitJob = async (i: number): Promise<BuiltPiece | null> => {
+    const k = await cutJob(i);
+    if (!k) return null;
+    const { wire, needs } = wires[i];
+    const imageId = wire.fill.kind === 'image' ? wire.fill.imageId : -1;
+    const fillWire: WireSource = { ...wire, mask: { width: wire.mask.width, height: wire.mask.height, data: new Uint8Array(0) }, maskSpec: undefined };
+    const pre = pool.submit((id) => ({ type: 'pre', id, cutId: k.cutId }), { pin: k.slot, priority: prio + 1 });
+    const fill = pool.submit((id) => ({ type: 'fill', id, src: fillWire, rect: k.rect, pxPerMm: o.pxPerMm }), { needs: needs.filter((r) => r.id === imageId), priority: prio + 1 });
+    const [, fr] = await Promise.all([run(pre), run(fill)]);
+    if (fr.reply.type !== 'fill') throw new Error('piece worker: unexpected reply');
+    return rasterJob(i, k, undefined, fr.reply.albedo);
   };
 
   /** One-shot cut + rasterize. */
@@ -271,6 +291,7 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
     if (!o.group) {
       results = await Promise.all(
         sources.map(async (src, i) => {
+          if (src.fill.kind === 'image' && pool.size > 1 && src.mask.width * src.mask.height >= SPLIT_MIN_PX) return splitJob(i);
           if (src.fill.kind !== 'printed') return buildJob(i);
           const k = await cutJob(i);
           return k ? rasterJob(i, k) : null;

@@ -221,6 +221,8 @@ Row-level evidence of what was looked at, and when.
 
 | Block 2 results (21 Dec): NFR-123 measured - VHS +0.04 ms GPU static (whole static VHS frame 0.11 ms vs 2.5 ms budget), CRT +0.01 ms, VRAM 21.87 MB in every mode, passes by 10-100x; NFR-085 OVER budget - full-card photo piece build 587 ms first / 503 ms repeat / 420 ms added to the 30-piece card vs 400 ms (harness asset only 900x900, a real 12 MP photo likely costs more): OPEN - shave 100-190 ms in build/ (worker, resample); harness needs a large-asset injection hook; app/tests/budget/looks.mjs + golden/looks.json added. Paper strips on panel titles + tape on active tab built and seen in Kraft/Midnight; other four themes, section titles, native select popup (UI-11) open | NFR-085, NFR-123, UI-01 |
 
+| NFR-085 fixed (agent, 21 Dec): full-card photo piece build 328 ms cold / 298 repeat / 281 added to the 30-piece card (budget 400) via overlapped picture draw on a second worker (build/rasterize.ts split, pre/fill worker messages), lift upsample skip, sdf sqrt skip, albedo fast path; byte-identical (hash match, identity 175/175). Measured only with a 900x900 asset: a real 12 MP photo not measured; looks.mjs golden not re-recorded | NFR-085 |
+
 ## Waiting on owner decision
 
 | Decision | Exact question | Source rows |

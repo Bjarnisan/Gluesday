@@ -138,6 +138,13 @@ export type ToWorker =
   | { type: 'cut'; id: number; src: WireSource; pxPerMm: number }
   /** Phase 2 for the cut kept by job `cutId`. group[j] = rings of piece j with its offset into this piece's frame. */
   | { type: 'raster'; id: number; cutId: number; albedoBase?: Uint8ClampedArray; group?: { rings: PackedRings; dx: number; dy: number }[] }
+  /**
+   * Phase 2a for the cut kept by job 'cutId': everything of the raster except the albedo + version (reply 'pre'). The later 'raster'
+   * message (same worker) then only needs the picture drawn by a 'fill' job, so the drawing runs in another worker meanwhile.
+   */
+  | { type: 'pre'; id: number; cutId: number; group?: { rings: PackedRings; dx: number; dy: number }[] }
+  /** Draws the fill of 'src' (no mask needed) over the texture rect (drawFillBase), reply 'fill'. */
+  | { type: 'fill'; id: number; src: WireSource; rect: PieceRect; pxPerMm: number }
   /** Forget a kept cut (the build was cancelled between the phases). No reply. */
   | { type: 'drop'; cutId: number };
 
@@ -145,6 +152,8 @@ export type FromWorker =
   | { type: 'ready' }
   | { type: 'piece'; id: number; piece: WirePiece | null; ms: number }
   | { type: 'cut'; id: number; rings: PackedRings | null; rect: PieceRect | null; ms: number }
+  | { type: 'pre'; id: number; ms: number }
+  | { type: 'fill'; id: number; albedo: Uint8ClampedArray; ms: number }
   | { type: 'error'; id: number; message: string };
 
 export function pieceToWire(p: BuiltPiece): WirePiece {

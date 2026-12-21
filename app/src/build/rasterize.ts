@@ -76,11 +76,27 @@ export interface RasterizeOptions {
   groupRings?: Ring[][];
 }
 
+/** Everything rasterizePiece computes before the albedo (distance / flap / crease / glue / lift fields); the albedo needs only the rect. */
+export interface RasterStage {
+  src: PieceSource;
+  cut: CutResult;
+  paper: PaperType;
+  rect: PieceRect;
+  fields: Float32Array;
+  glue: Uint8ClampedArray | null;
+}
+
 export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number, opts: RasterizeOptions = {}): BuiltPiece {
+  return rasterizeFinish(rasterizeFields(src, cut, pxPerMm, opts), opts.albedoBase);
+}
+
+/** First half of rasterizePiece: everything but the albedo + version (the worker can overlap the picture drawing with it). */
+export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: number, opts: RasterizeOptions = {}): RasterStage {
   const paper = getPaperType(src.look.paper.type);
   const mm = pxPerMm;
   // ---- rect
-  const { ox, oy, w, h, pad } = pieceRect(src, cut, pxPerMm);
+  const rect = pieceRect(src, cut, pxPerMm);
+  const { ox, oy, w, h } = rect;
   const n = w * h;
   const T = lastRasterTimings;
   let t = now();
@@ -94,7 +110,7 @@ export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number
   const fields = new Float32Array(n * 4);
 
   // ---- signed distance (R)
-  signedDistance(cut.rings, w, h, ox, oy, pad, fields, 4);
+  signedDistance(cut.rings, w, h, ox, oy, rect.pad, fields, 4);
   lap('sdf');
 
   // ---- slits: subtract thin capsules, darken (B)
@@ -113,15 +129,27 @@ export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number
   lap('glue');
   computeLift(fields, glue, w, h, ox, oy, mm, src.look, paper, src.seed, cut);
   lap('lift');
+  return { src, cut, paper, rect, fields, glue };
+}
 
+/** Second half: albedo (the fill drawn over the rect + margin fill + alpha), rings, version hash. */
+export function rasterizeFinish(st: RasterStage, albedoBase?: Uint8ClampedArray): BuiltPiece {
+  const { src, cut, paper, rect, fields, glue } = st;
+  const { ox, oy, w, h, pad } = rect;
+  const T = lastRasterTimings;
+  let t = now();
+  const lap = (k: string) => {
+    const t2 = now();
+    T[k] = t2 - t;
+    t = t2;
+  };
   // ---- albedo
-  const albedo = buildAlbedo(src, paper, w, h, ox, oy, opts.albedoBase);
+  const albedo = buildAlbedo(src, paper, w, h, ox, oy, albedoBase);
   lap('albedo');
 
   const rings: Ring[] = cut.rings.map((r) => r.map(([x, y]) => [x + src.originX, y + src.originY] as Vec2));
   const version = contentVersion(src, cut, w, h, ox, oy, pad, albedo, glue);
   lap('hash');
-  void n;
   return {
     key: src.key,
     x: ox + src.originX,
@@ -141,7 +169,6 @@ export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number
     version,
   };
 }
-
 // ---------------------------------------------------------------------------
 // Signed distance
 // ---------------------------------------------------------------------------
@@ -250,6 +277,7 @@ export function signedDistance(rings: readonly Ring[], w: number, h: number, ox:
   propagateClosestPoints(cslot, qx, qy, cw, ch, f);
   sub('sdf.prop');
   const NEAR2 = 16 * 16;
+  const clampSq = clampPx * clampPx;
   for (let y = 0; y < h; y++) {
     const row = y * w;
     const cy = y + 0.5;
@@ -303,7 +331,8 @@ export function signedDistance(rings: readonly Ring[], w: number, h: number, ox:
               }
             }
           }
-          d = Math.sqrt(e);
+          // (beyond the clamp the exact root is not needed: sqrt is monotone, clampPx is an integer)
+          d = e >= clampSq ? clampPx : Math.sqrt(e);
         }
       }
       if (d > clampPx) d = clampPx;
@@ -513,26 +542,38 @@ function computeLift(
         coarse[k] = Math.min(1, L * 1.6 * shape * boost * nz * free);
       }
     // bilinear upsample (separable index tables)
-    const xi0 = new Int32Array(w), xi1 = new Int32Array(w), xf = new Float32Array(w);
+    const xi0 = new Int32Array(w), xf = new Float32Array(w);
     for (let x = 0; x < w; x++) {
       const gx = (x + 0.5) / c - 0.5;
       const i0 = Math.max(0, Math.min(cw - 1, Math.floor(gx)));
       xi0[x] = i0;
-      xi1[x] = Math.min(cw - 1, i0 + 1);
       xf[x] = Math.min(1, Math.max(0, gx - i0));
     }
+    // first pixel column of each coarse column (xi0 is non-decreasing, steps of at most 1)
+    const colStart = new Int32Array(cw + 1);
+    for (let i = 0, x = 0; i < cw; i++) {
+      colStart[i] = x;
+      while (x < w && xi0[x] === i) x++;
+    }
+    colStart[cw] = w;
     for (let y = 0; y < h; y++) {
       const gy = (y + 0.5) / c - 0.5;
       const j0 = Math.max(0, Math.min(ch - 1, Math.floor(gy))), j1 = Math.min(ch - 1, j0 + 1);
       const fy = Math.min(1, Math.max(0, gy - j0));
       const r0 = j0 * cw, r1 = j1 * cw;
       const row = y * w;
-      for (let x = 0; x < w; x++) {
-        const a = coarse[r0 + xi0[x]], b = coarse[r0 + xi1[x]], cc = coarse[r1 + xi0[x]], d = coarse[r1 + xi1[x]];
+      // per coarse column: the pixels with xi0 == i share the same four coarse neighbours; all-zero cells leave the field untouched
+      for (let i = 0; i < cw; i++) {
+        const xs = colStart[i], xe = colStart[i + 1];
+        if (xs >= xe) continue;
+        const i1 = i + 1 < cw ? i + 1 : cw - 1;
+        const a = coarse[r0 + i], b = coarse[r0 + i1], cc = coarse[r1 + i], d = coarse[r1 + i1];
         if (a === 0 && b === 0 && cc === 0 && d === 0) continue;
-        const fx = xf[x];
-        const top = a + (b - a) * fx, bot = cc + (d - cc) * fx;
-        F[(row + x) * 4 + 3] = top + (bot - top) * fy;
+        for (let x = xs; x < xe; x++) {
+          const fx = xf[x];
+          const top = a + (b - a) * fx, bot = cc + (d - cc) * fx;
+          F[(row + x) * 4 + 3] = top + (bot - top) * fy;
+        }
       }
     }
   }
@@ -583,6 +624,23 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   const mcol = mode === 'white' ? whiteFor(paper) : mode === 'paper' ? hexRgb(paperColor) : null;
   const { width: mw, height: mh, data: md } = src.mask;
   const mr = mcol ? mcol[0] : 0, mg = mcol ? mcol[1] : 0, mb = mcol ? mcol[2] : 0;
+  if (!mcol) {
+    // no margin fill: only the alpha channel (= the mask) is written
+    const xa = Math.min(w, Math.max(0, -ox)), xb = Math.max(xa, Math.min(w, mw - ox));
+    for (let y = 0; y < h; y++) {
+      const my = y + oy;
+      const k0 = y * w * 4 + 3;
+      if (my < 0 || my >= mh) {
+        for (let x = 0, k = k0; x < w; x++, k += 4) data[k] = 0;
+        continue;
+      }
+      const mrow = my * mw + ox;
+      for (let x = 0, k = k0; x < xa; x++, k += 4) data[k] = 0;
+      for (let x = xa, k = k0 + xa * 4; x < xb; x++, k += 4) data[k] = md[mrow + x];
+      for (let x = xb, k = k0 + xb * 4; x < w; x++, k += 4) data[k] = 0;
+    }
+    return data;
+  }
   for (let y = 0; y < h; y++) {
     const my = y + oy;
     const inRow = my >= 0 && my < mh;

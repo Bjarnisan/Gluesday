@@ -6,7 +6,8 @@
  */
 import type { CutResult, FillSpec, PieceSource } from '../types';
 import { cutPiece } from '../../cut';
-import { pieceRect, rasterizePiece } from '../rasterize';
+import { drawFillBase, pieceRect, rasterizeFields, rasterizeFinish, rasterizePiece, type RasterStage } from '../rasterize';
+import { getPaperType } from '../../model/papers';
 import { resampleMask, type MaskBytes } from '../maskResample';
 import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, type FromWorker, type ToWorker, type WireSource } from './protocol';
 
@@ -19,7 +20,7 @@ export type PostFn = (msg: FromWorker, transfer?: Transferable[]) => void;
 export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   const images = new Map<number, Promise<ImageBitmap>>();
   const masks = new Map<number, MaskBytes>();
-  const held = new Map<number, { src: PieceSource; cut: CutResult; pxPerMm: number }>();
+  const held = new Map<number, { src: PieceSource; cut: CutResult; pxPerMm: number; stage?: RasterStage }>();
   const now = () => performance.now();
 
   async function toSource(w: WireSource): Promise<PieceSource> {
@@ -109,8 +110,25 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
         if (!h) throw new Error(`piece worker: no cut kept for job ${m.cutId}`);
         held.delete(m.cutId);
         const groupRings = m.group?.map((g) => translateRings(unpackRings(g.rings), g.dx, g.dy));
-        const piece = pieceToWire(rasterizePiece(h.src, h.cut, h.pxPerMm, { albedoBase: m.albedoBase, groupRings }));
+        const piece = pieceToWire(h.stage ? rasterizeFinish(h.stage, m.albedoBase) : rasterizePiece(h.src, h.cut, h.pxPerMm, { albedoBase: m.albedoBase, groupRings }));
         post({ type: 'piece', id: m.id, piece, ms: now() - t0 }, pieceTransfer(piece));
+        return;
+      }
+      case 'pre': {
+        const t0 = now();
+        const h = held.get(m.cutId);
+        if (!h) throw new Error(`piece worker: no cut kept for job ${m.cutId}`);
+        const groupRings = m.group?.map((g) => translateRings(unpackRings(g.rings), g.dx, g.dy));
+        h.stage = rasterizeFields(h.src, h.cut, h.pxPerMm, { groupRings });
+        post({ type: 'pre', id: m.id, ms: now() - t0 });
+        return;
+      }
+      case 'fill': {
+        const t0 = now();
+        const src = await toSource(m.src);
+        const { rect } = m;
+        const albedo = drawFillBase(src, getPaperType(src.look.paper.type), rect.w, rect.h, rect.ox, rect.oy);
+        post({ type: 'fill', id: m.id, albedo, ms: now() - t0 }, [albedo.buffer as ArrayBuffer]);
         return;
       }
     }
@@ -120,7 +138,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   return (m: ToWorker) => {
     chain = chain.then(() =>
       handle(m).catch((e) => {
-        const id = m.type === 'build' || m.type === 'cut' || m.type === 'raster' ? m.id : -1;
+        const id = m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' ? m.id : -1;
         post({ type: 'error', id, message: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) });
       }),
     );
