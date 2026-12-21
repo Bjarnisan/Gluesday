@@ -443,6 +443,7 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
   const tailLen = Math.min(6, total * 0.4);
   const Tm = Math.min(2.1, Math.max(0.55, halfW * 0.95));
   const rt = Math.max(halfW * 1.7, 1) + 1.2;
+  const thinOnly: BeadHand = { ...hand, blob: 0 };
   for (let k = 0; k < best.length; k++) {
     if (best[k] > rt * 1.4) continue;
     const s = S[k];
@@ -453,14 +454,43 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
     if (hand.rag > 0 && tailT < 1) taper *= 1 + hand.rag * 2 * (noise1(s * 1.3, seed + 31) - 0.5) * (1 - tailT);
     let lump = 0.78 + 0.34 * noise1(s * 0.2, seed) + 0.16 * noise1(s * 0.7 + 3, seed + 5);
     if (hand.wobble !== 1) lump = 1 + (lump - 1) * hand.wobble;
-    // uneven pressure: blobs where too much came out, thin spots where it let up
-    const press = pressureFactor(hand, noise1(s * 0.11, seed + 21));
-    // (capped inside the cells the stroke parametrisation covers; only a clumsy hand's blob on top of the start blob gets there)
-    const w = Math.min(halfW * lump * startBlob * taper * press, halfW * 1.9);
+    // uneven pressure: thin spots where the squeeze let up (the blobs where too much came out are round lobes, below)
+    const press = pressureFactor(thinOnly, noise1(s * BLOB_FREQ, seed + 21));
+    const w = halfW * lump * startBlob * taper * press;
     let d = w - best[k];
     if (acc.N) d += (acc.N[k] - 0.5) * acc.nz;
     if (d < -HOT_DR * 1.05) continue;
-    put(acc, k, d, d > 0 ? Tm * Math.min(Math.max(1, press), 0.35 + w / Math.max(halfW, 0.3) * 0.65) * hotProfile(d / Math.max(w, 0.2)) : 0);
+    put(acc, k, d, d > 0 ? Tm * Math.min(1, 0.35 + w / Math.max(halfW, 0.3) * 0.65) * hotProfile(d / Math.max(w, 0.2)) : 0);
   }
+  if (hand.blob > 0) addPressureBlobs(f, acc, P, hand.blob, Tm);
   finishHot(f, acc, { tuck: false, merge: true });
+}
+
+/** Features per mm of the squeeze pressure along a bead: one possible blob or thin spot every ~9 mm. */
+const BLOB_FREQ = 0.11;
+
+/**
+ * The blobs of a clumsy squeeze: where the pressure noise peaks, too much glue came out and settled into a round dome
+ * sitting on the bead (surface tension: a puddle, never a kinked swelling of the outline). At the noise's knots, so they
+ * alternate with the thin spots of the same noise.
+ */
+function addPressureBlobs(f: GlueField, acc: HotAcc, P: HotStrokeParam, amount: number, Tm: number): void {
+  const { best, S, total, halfW, seed } = P;
+  for (let i = 1; i < total * BLOB_FREQ - 0.3; i++) {
+    const up = (noise1(i, seed + 21) - 0.62) / 0.38;
+    if (up <= 0) continue;
+    const s0 = i / BLOB_FREQ;
+    // the cell on the stroke's centre line nearest this arc length
+    let at = -1;
+    for (let k = 0; k < best.length; k++) if (Math.abs(S[k] - s0) < 0.4 && best[k] < 0.6 && (at < 0 || best[k] < best[at])) at = k;
+    if (at < 0) continue;
+    const x = f.X(at % f.w), y = f.Y(Math.floor(at / f.w));
+    // long axis along the bead: the direction to a centre-line cell a little further on
+    let next = -1;
+    for (let k = 0; k < best.length; k++) if (Math.abs(S[k] - s0 - 1.5) < 0.4 && best[k] < 0.6 && (next < 0 || best[k] < best[next])) next = k;
+    const ang = next < 0 ? 0 : Math.atan2(f.Y(Math.floor(next / f.w)) - y, f.X(next % f.w) - x);
+    const r = halfW * (1 + 1.4 * amount * Math.min(1, up));
+    // (below the thickness the map can code: a clipped dome would have a flat white top)
+    addLobe(f, acc, { x, y, a: r * 1.2, b: r, ang, T: Math.min(HOT_HEIGHT_MM * 0.92, Tm * (1 + 0.25 * Math.min(1, up))) });
+  }
 }
