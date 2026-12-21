@@ -346,7 +346,8 @@ void main() {
   // (a) fibre / dye density: flocs (formation, 2-10 mm) and felted fibre bundles (tooth, 0.2-1 mm).
   //     Kubelka-Munk: more fibre / dye per area scales K/S; a saturated dye channel moves ~d, a white
   //     one barely ((1-R)/(1+R)): the hue/saturation mottle of dyed paper and of ink on uncoated stock
-  float dens = (pf.f - 0.5) * 2.0 * u_surfA.x + (ps.tooth - 0.5) * 2.0 * u_surfA2.x;
+  //     (a deep dye saturates the fibres: K/S swings less there, or navy mottles 5 x as much as yellow; R-05)
+  float dens = ((pf.f - 0.5) * 2.0 * u_surfA.x + (ps.tooth - 0.5) * 2.0 * u_surfA2.x) * (0.45 + 0.55 * smoothstep(0.0, 0.35, luma(paperLin)));
   col = kmScale(col, exp(dens));
   // achromatic part for white / undyed sheets (flocs: a little more opaque, lighter), and the felted
   // tooth on light sheets, where KM barely moves a near-white: albedo, so a soft, high key cannot
@@ -633,7 +634,10 @@ void main() {
   vec3 coreLin = dyedLook
     ? (torn ? mix(col, vec3(1.0), 0.16 * mix(0.45, 1.0, smoothstep(0.0, 0.2, luma(col)))) : col)
     : coreC * (1.0 - u_aging * 0.15 * vec3(0.0, 0.1, 0.25));
-  float alpha = 1.0, bevel = 0.0, sheen = 0.0;
+  float alpha = 1.0, bevel = 0.0, sheen = 0.0, lip = 0.0;
+  vec2 nOutC = u_pieceRot * nOut;
+  // the wall shows only where it faces the camera (which stands over the card's middle): at most tan(20 deg) at a corner
+  float wallT = max(dot(nOutC, u_cam.xy - v_canvas / u_pxPerMm), 0.0) / u_cam.z;
   // torn core band / burned char: at most ~0.25 x the local half-width, so narrow strips and letter
   // strokes never turn entirely white / black. Half-width from up to 3 taps along the inward normal:
   // the SDF is 1-Lipschitz, so it equals the probe depth until the probe crosses the medial axis; the
@@ -653,18 +657,10 @@ void main() {
   }
   // edge fibres: the cut line itself is displaced by a hashed micro-roughness (the alpha ramp and the core band only: the
   // signed-distance field the shadow and glue passes read is untouched), and a thin band just inside the cut is a little
-  // lighter. Both skipped with Edge fibres 0 (u_efB.x = u_efB.y = 0): eC is then exactly e.
+  // lighter where it faces a lamp (below, with the lit wall). Both are 0 with Edge fibres 0: eC is then exactly e.
   float eC = e;
   if (efEdge && u_efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, u_efB.x);
-  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, col, alpha, grad, hgt, bevel, sheen);
-  if (efEdge && u_efB.y > 0.0) {
-    float eb = 1.0 - smoothstep(0.0, u_efB.z, eC);
-    col = col * (1.0 + u_efB.y * eb) + u_efB.y * eb * 0.02;
-  }
-  // a clean cut through dyed paper is nearly square: only a slight rounding of the lip (lit side a few %
-  // lighter, the far side a few % darker), never a bright stroke around the piece (critic paper-E;
-  // measured at scale 0.5, low key light: lit side +4.6 %, far side -2.1 % one px inside the cut)
-  if (dyedLook && (u_tool < 2 || u_tool > 4)) bevel *= 0.3;
+  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
   // the closed slit itself, fading towards its tip with B: a cut is a dark hairline (the shadow between
   // the lips); an over-tear shows its fibrous light core with the dark hairline in the middle
   float slitL = slitC * smoothstep(0.45, 0.9, F.b);
@@ -689,7 +685,6 @@ void main() {
   // ---------------- normal & lighting ----------------
   vec2 gC = u_pieceRot * grad;
   vec3 N = normalize(vec3(-gC, 1.0));
-  vec2 nOutC = u_pieceRot * nOut;
   N = normalize(N + vec3(nOutC * bevel, 0.0));
   float hTop = u_baseH + u_thick + hgt;
   vec3 P = vec3(v_canvas / u_pxPerMm, hTop);
@@ -725,11 +720,16 @@ void main() {
   vec3 clearHi = vec3(0.0);
   if (u_clear > 0.0) clearHi = max(lit - (col * rg.diff + Tsh * rg.back * backW) * (1.0 - u_metal * (1.0 - flap) * 0.88) * (1.0 - 0.04 * gloss), vec3(0.0)) + impSpec;
   lit += impSpec;
-  // rim: the crushed, rounded lip of a cut facing a lamp catches it (rough fibres scatter white light).
-  // Printed paper: its white core lip; dyed paper: only near-black sheets, so black silhouettes on black
-  // stay readable (a coloured sheet's lip is its own colour: no light outline)
-  float lipW = dyedLook ? 0.1 * (1.0 - smoothstep(0.0, 0.08, luma(col))) : 0.1 * (1.0 - luma(col) * 0.7);
-  lit += rg.rim * (bevel * lipW * (1.0 - flap));
+  // the cut wall (R-08): the sheet's core seen edge-on, LIT: bright toward a lamp (at most 1.25 x an open sheet: a photo of
+  // white cards measures that), a little sky light elsewhere and never brighter there than the face beside it. Dyed paper
+  // shows its own fibres edge-on: a shade paler and greyer (Neuman 2011), so a coloured sheet has no white outline.
+  // the band just inside the cut (edge fibres: nap raised by the blade) also lights up on the lamp's side only
+  vec3 wallC = dyedLook ? mix(col, vec3(luma(col)), 0.15) * 0.96 + 0.015 : coreC;
+  float side = clamp(luma(rg.rim) / max(luma(rg.eflat), 1e-3), 0.0, 1.0);
+  float nap = efEdge ? u_efB.y * (1.0 - smoothstep(0.0, max(u_efB.z, 1e-3), eC)) : 0.0;
+  lit *= 1.0 + nap * side;
+  vec3 wallL = min(wallC * min(rg.rim * 1.2 + rg.eflat * 0.3, rg.eflat * 1.25), mix(lit * 0.92, vec3(8.0), side));
+  lit = mix(lit, wallL, lip * (1.0 - flap));
   // edge glow: light entering the cut wall facing a lamp scatters inside the sheet and leaves near the edge
   if (u_edgeGlow > 0.0 && (!card || edgeOn)) {
     float rG = 0.5 * u_thick + u_sssMm;
