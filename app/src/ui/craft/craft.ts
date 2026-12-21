@@ -153,6 +153,23 @@ export function craftCssVars(skill: number, part: 'all' | 'live' = 'all'): Recor
 export const FIXED_GEOMETRY = ['.vp-overlay', '.pk-knob', 'input', 'textarea', '.cm-mat', '.dg-cs', "[data-craft-geometry='fixed']"] as const;
 export const FIXED_GEOMETRY_SELECTOR = FIXED_GEOMETRY.join(', ');
 
+/**
+ * What a piece holds on to until the wave reaches it: the shape amounts that differ between two levels, before and after. (The live
+ * ones have followed already, and the skill and the easing are not looks of their own.)
+ */
+export function craftShapeChange(from: number, to: number): [Record<string, string>, Record<string, string>] {
+  const [a, b] = [craftValues(from), craftValues(to)];
+  const before: Record<string, string> = {};
+  const after: Record<string, string> = {};
+  for (const k of CRAFT_KNOBS) {
+    const d = DEFS[k];
+    if (d.when !== 'cut' || a[k] === b[k]) continue;
+    before[d.css] = `${a[k]}${d.unit}`;
+    after[d.css] = `${b[k]}${d.unit}`;
+  }
+  return [before, after];
+}
+
 /** The sheet that registers the properties and holds the fixed-geometry rule. Installed once by craftRuntime.ts. */
 export function craftStyleText(): string {
   const reg = CRAFT_VARS.map((v) =>

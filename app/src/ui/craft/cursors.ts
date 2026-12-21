@@ -62,7 +62,8 @@ export function cursorColors(theme: Pick<UiTheme, 'colors'>): CursorColors {
 /** Width of the halo outside the ink, in grid units: the same at every skill. */
 const HALO = 1.5;
 const r1 = (v: number): string => String(Math.round(v * 10) / 10);
-const P = (p: Pt): string => `${r1(p[0])} ${r1(p[1])}`;
+const r2 = (v: number): string => String(Math.round(v * 100) / 100);
+const P = (p: Pt): string => `${r2(p[0])} ${r2(p[1])}`; // (0.01 of the grid: 0.02 px at the largest size)
 const half = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 
 function pathOf(p: Part): string {

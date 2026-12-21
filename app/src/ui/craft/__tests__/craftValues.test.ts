@@ -11,6 +11,7 @@ import {
   TODAY_LOOK_SKILL,
   craftCssVars,
   craftEase,
+  craftShapeChange,
   craftStyleText,
   craftValues,
   uiSkillOf,
@@ -143,6 +144,13 @@ describe('looks only: nothing that lays anything out (SKL-56, SKL-58)', () => {
 describe('live amounts and motion (UI-32, UI-38)', () => {
   it('only ink, marks and shadows may follow a drag', () => {
     expect(Object.keys(craftCssVars(0, 'live'))).toEqual(['--craft-ink-mottle', '--craft-smudge', '--craft-shadow-uneven', '--craft-lift']);
+  });
+  it('a wave carries only the shape amounts that differ', () => {
+    const [before, after] = craftShapeChange(0.5, 0.75);
+    expect(Object.keys(before)).toEqual(['--craft-tilt', '--craft-edge', '--craft-edge-along', '--craft-edge-across', '--craft-tape-neatness', '--craft-tape-tilt']);
+    for (const [k, v] of Object.entries(after)) expect(v).toBe(craftCssVars(0.75)[k]);
+    for (const [k, v] of Object.entries(before)) expect(v).toBe(craftCssVars(0.5)[k]);
+    expect(craftShapeChange(1, 1)).toEqual([{}, {}]);
   });
   it('only the easing follows skill, never a duration', () => {
     expect(craftEase(0)).toMatch(/^steps\(/);
