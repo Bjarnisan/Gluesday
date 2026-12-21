@@ -12,7 +12,9 @@
  * imported everywhere; new files are always written as `.gluesday` / format 'gluesday'.
  */
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import type { AssetMeta, ID, Layer, Project } from '../model/types';
+import type { AssetMeta, ID, Layer, PhotoAdjust, Project } from '../model/types';
+import { normalizeAdjust } from '../color/adjust';
+import { wrapGrainAngle } from '../model/grain';
 import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
 import { normalizeRig, rigFromLegacy } from '../model/scene';
 import { normalizeFraming } from '../model/cardFraming';
@@ -251,6 +253,30 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
 
+/**
+ * Optional per-layer fields that arrive with the raw spread: never trusted. A bad value is dropped (the key goes), so the
+ * layer loads as one written before the field existed. cutScale: finite > 0, clamped to a sane scale range. grainAngle:
+ * finite, wrapped to (-pi/2, pi/2]. photoAdjust: normalised (each slider clamped, neutral = absent; only picture layers).
+ */
+export function sanitizeLayerOptionals(layer: Layer): void {
+  const l = layer as unknown as Record<string, unknown>;
+  if (l.cutScale !== undefined) {
+    const v = l.cutScale;
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) l.cutScale = Math.min(1000, Math.max(0.001, v));
+    else delete l.cutScale;
+  }
+  if (l.grainAngle !== undefined) {
+    const v = l.grainAngle;
+    if (typeof v === 'number' && Number.isFinite(v)) l.grainAngle = wrapGrainAngle(v);
+    else delete l.grainAngle;
+  }
+  if (l.photoAdjust !== undefined) {
+    const n = layer.kind === 'image' && isObj(l.photoAdjust) ? normalizeAdjust(l.photoAdjust as PhotoAdjust) : undefined;
+    if (n) l.photoAdjust = n;
+    else delete l.photoAdjust;
+  }
+}
+
 const LAYER_KINDS = new Set(['image', 'text', 'shape', 'tape', 'glue', 'glitter']);
 
 /**
@@ -362,6 +388,7 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
       look: isObj(raw.look) ? raw.look : {},
       seed: num(raw.seed, 1) >>> 0,
     } as unknown as Layer;
+    sanitizeLayerOptionals(layer);
     // glitter: clamped on the ASSEMBLED layer (the spread above lets the raw fields override kindDefaults), after
     // p.assets is filled, so a deposit the file does not describe is dropped
     p.layers.push(layer.kind === 'glitter' ? normalizeGlitterLayer(layer, p.assets) : layer);

@@ -109,6 +109,28 @@ describe('copies (CUT-101..107, 109, 112)', () => {
     expect(lo / 2000).toBeLessThan(0.4);
     expect(hi).toBe(0);
   });
+  it('a quarter-turned copy stores the turned grain on the layer (CUT-107); an upright copy keeps the source grain untouched', () => {
+    const { l } = mkLayer();
+    let turned = 0;
+    for (let i = 0; i < 200; i++) {
+      const r = imperfectCopy(l, { id: 'x', copySeed: i, offsetPx: 0, skill: 0 });
+      if (r.grainQuarterTurn) {
+        turned++;
+        expect(r.layer.grainAngle).toBeCloseTo(Math.PI / 2, 9);
+      } else {
+        expect(r.layer.grainAngle).toBeUndefined();
+      }
+    }
+    expect(turned).toBeGreaterThan(0);
+    // a source with its own grain: the copy adds a quarter to it (wrapped), the source is not touched
+    const g = { ...l, grainAngle: 0.2 } as Layer;
+    const seed = Array.from({ length: 200 }, (_, i) => i).find((i) => imperfectCopy(g, { id: 'x', copySeed: i, offsetPx: 0, skill: 0 }).grainQuarterTurn)!;
+    const c = imperfectCopy(g, { id: 'x', copySeed: seed, offsetPx: 0, skill: 0 }).layer;
+    expect(c.grainAngle).toBeCloseTo(0.2 + Math.PI / 2 - Math.PI, 9);
+    expect(g.grainAngle).toBe(0.2);
+    // never from Master: no field at all
+    expect(imperfectCopy(l, { id: 'x', copySeed: seed, offsetPx: 0, skill: 0.75 }).layer.grainAngle).toBeUndefined();
+  });
   it('copy defect statistics: same tool and skill, only the seed differs', () => {
     const { l } = mkLayer();
     const a = imperfectCopy(l, { id: 'a', copySeed: 5, offsetPx: 0, skill: 0.5 }).layer;

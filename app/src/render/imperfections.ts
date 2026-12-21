@@ -7,7 +7,7 @@
  */
 import type { LayerKind, PaperParams, PaperType, PrintModeId } from '../model/types';
 import { getPaperImperf } from '../model/papers';
-import { ladderToResearch } from '../model/skill';
+import { beyondHumanScale, ladderToResearch } from '../model/skill';
 import type { Program } from './glkit';
 import { clamp, hash01 } from './util';
 
@@ -59,6 +59,10 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
   // Cut & Glue default (Weekend crafter .5 = research .75)
   const k = ladderToResearch(i.skill);
   const kid = 1 - k;
+  // hand-made marks (finger prints, pencil traces, handling bends) x beyondHumanScale: exactly 1 up to Master paper
+  // artist (output unchanged), 0 at God-like (a hand that makes no mistakes leaves no marks). Dust, scratches, dents,
+  // bow and dye lot are the paper's and the room's, not the hand's, so they stay.
+  const human = beyondHumanScale(i.skill);
   const card = i.kind === 'card';
   const dyed = i.print === 'none' || i.print === 'silhouette' || i.print === 'posterize';
   const r = (s: string) => hash01(i.pieceKey, 'imp', s);
@@ -67,7 +71,7 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
   // specks (~1 per 1000 mm^2 on the card, critic paper-G), a well-loved one (1) collects many
   const dust = Math.pow(h, 1.8) * P.dust * 0.8;
   const scratch = h * P.scratch;
-  const finger = h * P.finger * (card ? 0.5 : 0.4 + 0.6 * kid);
+  const finger = h * P.finger * (card ? 0.5 : 0.4 + 0.6 * kid) * human;
   const dent = Math.min(1, 2.5 * h * P.dent);
   // rubbed patches come with real wear: none to see on a handled card (0.35: under 1 % luminance on a
   // dark dyed card; they read as brown foxing spots under warm light, critic L11), growing in from ~0.6,
@@ -80,7 +84,7 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
   let trace = 0,
     traceW = 0.18,
     marker = 0;
-  if (!card && dyed && (i.kind === 'shape' || i.kind === 'text') && k < 0.5 && r('tr') < (1 - k / 0.5) * 0.7 * Math.min(1, 1.5 * h)) {
+  if (human > 0 && !card && dyed && (i.kind === 'shape' || i.kind === 'text') && k < 0.5 && r('tr') < (1 - k / 0.5) * 0.7 * Math.min(1, 1.5 * h)) {
     trace = 1;
     marker = k < 0.2 && h > 0.6 && r('mk') < 0.2 ? 1 : 0;
     traceW = marker ? 0.3 + 0.15 * r('tw') : 0.15 + 0.08 * r('tw');
@@ -104,7 +108,7 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
   // soft handling bend (thin paper, kids, pieces > 25 mm)
   let bend: V4 = [1, 0, 0, 0];
   let bendW = 2;
-  if (!card && !i.scan && L > 25 && r('bp') < h * (0.15 + 0.6 * kid) * (1 - 0.7 * i.paper.stiffness)) {
+  if (!card && !i.scan && L > 25 && r('bp') < h * (0.15 + 0.6 * kid) * (1 - 0.7 * i.paper.stiffness) * human) {
     const a = r('bn') * Math.PI * 2;
     bend = [Math.cos(a), Math.sin(a), (r('bd') - 0.5) * 0.6 * l, (0.012 + 0.018 * r('bm')) * (r('bv') < 0.5 ? 1 : -1)];
     bendW = 1.5 + 2.5 * r('bw');

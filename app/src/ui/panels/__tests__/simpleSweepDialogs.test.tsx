@@ -38,6 +38,9 @@ import { ExportDialog } from '../../dialogs/ExportDialog';
 import { NewProjectDialog } from '../../dialogs/NewProjectDialog';
 import generateSrc from '../../ai/GenerateDialog.tsx?raw';
 import matSrc from '../../ai/CuttingMat.tsx?raw';
+import libSrc from '../../references/ReferenceLibrary.tsx?raw';
+import logSrc from '../../diag/LogViewer.tsx?raw';
+import sceneSrc from '../scene/ScenePanel.tsx?raw';
 import settingSrc from '../../level/Setting.tsx?raw';
 import scopeSrc from '../../level/LevelScope.tsx?raw';
 import levelsSrc from '../../level/levels.ts?raw';
@@ -136,5 +139,26 @@ describe('Simple is not a skill gate (UI-90)', () => {
   it('the level kit never imports the skill model', () => {
     const files: Record<string, string> = { 'Setting.tsx': settingSrc, 'LevelScope.tsx': scopeSrc, 'levels.ts': levelsSrc, 'levelStore.ts': storeSrc, 'levelPrefs.ts': prefsSrc, 'useInterfaceLevel.tsx': useLevelSrc, 'registry.ts': registrySrc };
     for (const [f, src] of Object.entries(files)) expect(src, f).not.toMatch(/from '[^']*(skill|SKILL)[^']*'/);
+  });
+});
+
+describe('Reference library, Crash log, Warmth link (UI-83, UI-87), read from source', () => {
+  it('the full-screen Reference library declares its scope: filter and Reload basic, "Real photos only" all (kept while on)', () => {
+    expect(libSrc).toContain('id="dialog:references"');
+    expect(libSrc).toMatch(/<Setting level="all" keepWhen=\{realOnly\}>\s*<RealOnlyToggle/);
+    expect(libSrc).toMatch(/<Setting level="simple">\s*<TextInput/);
+    expect(libSrc).toMatch(/<Setting level="simple">\s*<Button variant="plain" icon="refresh"/);
+  });
+  it('the Crash log keeps Copy all, Save as .txt and Close basic; session, filter and refresh are behind the chip; file and helper-log rows are all', () => {
+    expect(logSrc).toContain('id="dialog:crash-log"');
+    expect(logSrc).toMatch(/<Setting level="simple">\s*<Button icon="duplicate"/);
+    expect(logSrc).toMatch(/<Setting level="simple">\s*<Button icon="download"/);
+    expect((logSrc.match(/<Setting level="more">/g) ?? []).length).toBe(4);
+    expect((logSrc.match(/<Setting level="all"/g) ?? []).length).toBe(3);
+    expect(logSrc).toContain('<MoreSettings />');
+  });
+  it('the Warmth "device decides" note links to the hidden White balance (the Mood scope)', () => {
+    expect(sceneSrc).toMatch(/<PeekLink scope="scene-mood">change in White balance<\/PeekLink>/);
+    expect(sceneSrc).toContain('id="scene-mood"');
   });
 });

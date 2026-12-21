@@ -6,6 +6,7 @@ import { getAssetBitmap, getMaskData } from '../assets/assetStore';
 import { DeferredMask, resampleMask } from './maskResample';
 import { hashSeed } from '../util/random';
 import { hash01 } from '../render/util';
+import { grainAngleFor } from '../model/grain';
 
 /** Largest piece dimension we rasterise (build px). The builder lowers buildScale to respect it. */
 export const MAX_IMAGE_BUILD_DIM = 3200;
@@ -74,9 +75,19 @@ export async function imageSources(layer: ImageLayer, ctx: SourceContext): Promi
       seed: ctx.look.cut.seed,
       // ...but the sheet the photo was printed on stays: grain direction and paper texture
       paperSeed: imagePaperSeed(layer),
-      grainAngle: layerGrainAngle(layer.id, 'main'),
+      grainAngle: layerCutGrain(layer) ?? layerGrainAngle(layer.id, 'main'),
     },
   ];
+}
+
+/**
+ * The cut's grain (piece / mask frame) when the layer sets one: model/grain.ts grainAngleFor with rotation and flip left out
+ * (the piece is cut unrotated and unmirrored; the card placement turns it afterwards, so the cut and the card agree). Absent or
+ * non-finite layer.grainAngle = undefined, and the seed-derived grain stays (outputs byte-identical).
+ */
+export function layerCutGrain(layer: { grainAngle?: number }): number | undefined {
+  if (!Number.isFinite(layer.grainAngle)) return undefined;
+  return grainAngleFor({ grainAngle: layer.grainAngle, transform: { rotation: 0 } });
 }
 
 /** Stable per-layer seed of the printed sheet (paper texture offset); independent of the cut seed. */

@@ -12,6 +12,7 @@
  */
 import type { Layer } from '../model/types';
 import { hashSeed, mulberry32 } from '../util/random';
+import { grainAngleFor } from '../model/grain';
 
 /** CUT-081: a resize within this fraction of cutScale is free. */
 export const RECUT_BAND = 0.13;
@@ -161,6 +162,10 @@ export function imperfectCopy(src: Layer, o: CopyOptions): ImperfectCopy {
     rotation: anchor + (rnd() * 2 - 1) * w,
   };
   c.cutScale = c.transform.scale;
+  if (quarter) {
+    // CUT-107: the template was turned a quarter on the sheet, so the copy's grain (piece frame) is the source's + pi/2
+    c.grainAngle = grainAngleFor({ grainAngle: src.grainAngle, transform: { rotation: 0 } }, { quarterTurn: true });
+  }
   c.locked = false; // own flag: a copy starts unlocked
   return { layer: c, grainQuarterTurn: quarter };
 }

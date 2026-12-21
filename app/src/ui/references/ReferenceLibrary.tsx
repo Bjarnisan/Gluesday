@@ -16,6 +16,8 @@ import { Markdown } from './Markdown';
 import { FallbackImg, Lightbox, type LightboxItem } from './Lightbox';
 import { CaptureBadge, CaptureNote, CaptureSummary } from './CaptureBadge';
 import { RealOnlyToggle } from './RealOnlyToggle';
+import { LevelScope } from '../level/LevelScope';
+import { Setting } from '../level/Setting';
 import { addLibraryImageToMoodBoard, findOnMoodBoard, removeFromMoodBoard } from '../../project/moodboard';
 import '../project/project.css';
 
@@ -183,6 +185,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
   const totalImages = cats.reduce((n, c) => n + c.images.length, 0);
 
   return (
+    <LevelScope id="dialog:references" title="Reference library" level="simple" chip="none">
     <div className="pp-lib-backdrop" onPointerDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <div ref={box} tabIndex={-1} className="pp-lib" role="dialog" aria-modal="true" aria-label="Reference library" onKeyDown={trapTab}>
         <header className="pp-lib-head pp-sheeted">
@@ -200,11 +203,21 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
             </span>
           )}
           <span className="pp-spacer" />
-          {lib.status === 'ok' && <RealOnlyToggle labelled={labelled} />}
-          {lib.status === 'ok' && <TextInput value={filter} onChange={setFilter} placeholder="Filter this category…" className="pp-lib-filter" ariaLabel="Filter pictures" />}
-          <Button variant="plain" icon="refresh" onClick={reload} title="Reload (research may still be adding photos)">
-            Reload
-          </Button>
+          {lib.status === 'ok' && (
+            <Setting level="all" keepWhen={realOnly}>
+              <RealOnlyToggle labelled={labelled} />
+            </Setting>
+          )}
+          {lib.status === 'ok' && (
+            <Setting level="simple">
+              <TextInput value={filter} onChange={setFilter} placeholder="Filter this category…" className="pp-lib-filter" ariaLabel="Filter pictures" />
+            </Setting>
+          )}
+          <Setting level="simple">
+            <Button variant="plain" icon="refresh" onClick={reload} title="Reload (research may still be adding photos)">
+              Reload
+            </Button>
+          </Setting>
           <Button variant="primary" onClick={props.onClose}>
             Done
           </Button>
@@ -319,6 +332,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
         />
       )}
     </div>
+    </LevelScope>
   );
 }
 

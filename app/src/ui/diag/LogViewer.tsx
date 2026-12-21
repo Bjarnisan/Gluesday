@@ -16,6 +16,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, ChoiceChips, Dialog, Field, IconButton, Select } from '../kit';
 import { toast } from '../project/overlays';
+import { LevelScope } from '../level/LevelScope';
+import { Setting } from '../level/Setting';
+import { MoreSettings } from '../level/MoreSettings';
 import { NOTEPAD, PrintSheet } from '../project/paper';
 import { getLogger } from '../../diag/log';
 import { currentSessionId, lastSessionAssessment, listSessions } from '../../diag/session';
@@ -215,6 +218,7 @@ export function LogViewer({ opts, onClose }: { opts: LogViewerOptions; onClose: 
   const lastErrRecord = lastErr >= 0 ? records[lastErr] : null;
 
   return (
+    <LevelScope id="dialog:crash-log" title="Crash log" level="simple" chip="manual" contains="session, filter, refresh">
     <Dialog
       title="Crash log"
       icon="file"
@@ -224,18 +228,26 @@ export function LogViewer({ opts, onClose }: { opts: LogViewerOptions; onClose: 
       seed="crash-log-viewer"
       footer={
         <>
-          <Button icon="open" onClick={() => void open(which === 'server' ? 'server' : 'app')} disabled={!fileOk} title={unavailable ?? 'Opens the log file in your text editor'}>
-            Open log file
-          </Button>
-          <Button onClick={() => void open('folder')} disabled={!fileOk} title={unavailable ?? 'Shows the log file in its folder'}>
-            Show in folder
-          </Button>
-          <Button icon="duplicate" onClick={() => void copyAll()} disabled={empty}>
-            Copy all
-          </Button>
-          <Button icon="download" onClick={save} disabled={empty} title="Saves what is shown here as a text file (works without the AI helper)">
-            Save as .txt
-          </Button>
+          <Setting level="all">
+            <Button icon="open" onClick={() => void open(which === 'server' ? 'server' : 'app')} disabled={!fileOk} title={unavailable ?? 'Opens the log file in your text editor'}>
+              Open log file
+            </Button>
+          </Setting>
+          <Setting level="all">
+            <Button onClick={() => void open('folder')} disabled={!fileOk} title={unavailable ?? 'Shows the log file in its folder'}>
+              Show in folder
+            </Button>
+          </Setting>
+          <Setting level="simple">
+            <Button icon="duplicate" onClick={() => void copyAll()} disabled={empty}>
+              Copy all
+            </Button>
+          </Setting>
+          <Setting level="simple">
+            <Button icon="download" onClick={save} disabled={empty} title="Saves what is shown here as a text file (works without the AI helper)">
+              Save as .txt
+            </Button>
+          </Setting>
           <span className="pp-spacer" />
           <Button variant="primary" onClick={onClose}>
             Close
@@ -247,7 +259,10 @@ export function LogViewer({ opts, onClose }: { opts: LogViewerOptions; onClose: 
         <div className="dg-viewer-bar">
           {which === 'app' ? (
             <>
-              <Select label="Session" value={session} options={sessionOptions} onChange={setSession} />
+              <Setting level="more">
+                <Select label="Session" value={session} options={sessionOptions} onChange={setSession} />
+              </Setting>
+              <Setting level="more">
               <Field label="Show">
                 <ChoiceChips
                   value={level}
@@ -260,16 +275,22 @@ export function LogViewer({ opts, onClose }: { opts: LogViewerOptions; onClose: 
                   onChange={(v) => setLevel(v as LevelFilter)}
                 />
               </Field>
+              </Setting>
             </>
           ) : (
             <p className="dg-viewer-what">The AI helper's own log: what the local AI server wrote, and its crash reports.</p>
           )}
           <span className="pp-spacer" />
           <span className="dg-viewer-tools">
-            <Button size="sm" icon={which === 'server' ? 'undo' : 'gear'} active={which === 'server'} onClick={() => setWhich(which === 'server' ? 'app' : 'server')} title={which === 'server' ? "Back to Gluesday's log" : "The AI helper's own log"}>
-              {which === 'server' ? "Gluesday's log" : 'AI helper log'}
-            </Button>
-            <IconButton icon="refresh" label="Read the log again" size="sm" onClick={() => void reload()} disabled={loading} />
+            <Setting level="all" keepWhen={which === 'server'}>
+              <Button size="sm" icon={which === 'server' ? 'undo' : 'gear'} active={which === 'server'} onClick={() => setWhich(which === 'server' ? 'app' : 'server')} title={which === 'server' ? "Back to Gluesday's log" : "The AI helper's own log"}>
+                {which === 'server' ? "Gluesday's log" : 'AI helper log'}
+              </Button>
+            </Setting>
+            <Setting level="more">
+              <IconButton icon="refresh" label="Read the log again" size="sm" onClick={() => void reload()} disabled={loading} />
+            </Setting>
+            <MoreSettings />
           </span>
         </div>
         <div className="dg-viewer-info">
@@ -288,9 +309,11 @@ export function LogViewer({ opts, onClose }: { opts: LogViewerOptions; onClose: 
             </span>
           )}
           {which === 'app' && lastErrRecord && (
-            <button type="button" className="dg-link" onClick={jumpToError}>
-              Go to the last error
-            </button>
+            <Setting level="more">
+              <button type="button" className="dg-link" onClick={jumpToError}>
+                Go to the last error
+              </button>
+            </Setting>
           )}
         </div>
         <div className="dg-log-paper pp-sheeted">
@@ -329,6 +352,7 @@ export function LogViewer({ opts, onClose }: { opts: LogViewerOptions; onClose: 
         </div>
       </div>
     </Dialog>
+    </LevelScope>
   );
 }
 

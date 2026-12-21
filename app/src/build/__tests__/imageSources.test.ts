@@ -9,7 +9,7 @@ vi.mock('../../assets/assetStore', () => ({
   getMaskData: async () => null,
 }));
 
-import { imagePaperSeed, imageSources, layerGrainAngle } from '../imageSources';
+import { imagePaperSeed, imageSources, layerCutGrain, layerGrainAngle } from '../imageSources';
 import { cutPiece } from '../../cut';
 import { rasterizePiece } from '../rasterize';
 import type { ImageLayer, PieceLook } from '../../model/types';
@@ -79,6 +79,19 @@ describe('image sources: sheet vs cut seed', () => {
     const r0b = cutPiece({ ...s, grainAngle: 0 }, MM).rings;
     expect(JSON.stringify(r0)).toBe(JSON.stringify(r0b));
     expect(JSON.stringify(r0)).not.toBe(JSON.stringify(r1));
+  });
+
+  it('layer.grainAngle sets the cut grain; absent keeps the seed-derived grain', async () => {
+    const look = lookFor('torn', 0.5, { seed: 11, marginMm: 2 });
+    const base = layer('img-1');
+    expect(layerCutGrain(base)).toBeUndefined();
+    expect((await source(base, look)).grainAngle).toBe(layerGrainAngle('img-1', 'main'));
+    // rotation / flip do not enter the piece-frame grain
+    const set = { ...base, grainAngle: 0.4, transform: { ...base.transform, rotation: 1, flipX: true } } as ImageLayer;
+    expect((await source(set, look)).grainAngle).toBeCloseTo(0.4, 12);
+    const quarter = { ...base, grainAngle: Math.PI / 2 + 0.1 } as ImageLayer;
+    expect((await source(quarter, look)).grainAngle).toBeCloseTo(0.1 - Math.PI / 2, 12);
+    expect(layerCutGrain({ grainAngle: Number.NaN })).toBeUndefined();
   });
 
   it('sources without a paperSeed keep BuiltPiece.seed = seed (lettering, shapes, old behaviour)', async () => {

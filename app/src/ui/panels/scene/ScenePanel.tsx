@@ -43,6 +43,7 @@ import { cameraLayout, type CapturePatch } from './captureUi';
 import { setRenderView } from '../../menus/actions';
 import { Setting } from '../../level/Setting';
 import { LevelRoot } from '../../level/LevelRoot';
+import { PeekLink } from '../../level/PeekLink';
 import { EDGE_SHADOW_MAX, EDGE_SHADOW_STEP, edgeShadowText, edgeShadowWord } from '../../../render/edgeOcclusion';
 import { EDGE_FIBRES_MAX, EDGE_FIBRES_STEP, edgeFibresText, edgeFibresWord } from '../../../render/edgeFibres';
 import {
@@ -360,7 +361,7 @@ function LightsSection(props: { scene: SceneState; changed: boolean; sel: string
         {getStyle(props.styleId).depthScale < 0.5 && <p className="pp-desc sc-note">Flat card: the light mostly sets the small edge shadows. Raised pieces (foam pads, 2.5D styles) show it more.</p>}
         </Setting>
         <Setting level="more">
-        <p className="pp-desc sc-uneven" data-level={word}>
+        <p className="pp-desc sc-uneven" data-evenness={word}>
           {L.rig ? `Across the card: ±${(props.unevenness * 100).toFixed(1)}% (${word})` : 'Classic lamp: perfectly even across the card'}
         </p>
         {/* the title names the even end: the thumb sits at 1 - the stored unevenness (how far the light may drift across the card), so right = more even */}
@@ -602,7 +603,11 @@ function MoodSection(props: { scene: SceneState; changed: boolean; deviceDrawn: 
         </div>
       </fieldset>
       </Setting>
-      {device && <p className="pp-desc sc-note sc-device-note">The device decides the colour.</p>}
+      {device && (
+        <p className="pp-desc sc-note sc-device-note">
+          The device decides the colour. <PeekLink scope="scene-mood">change in White balance</PeekLink>
+        </p>
+      )}
       <Setting level="more">
       <WhiteBalanceControl scene={props.scene} choice={choice} clean={!deviceWhiteBalanceAvailable(cap)} deviceDrawn={props.deviceDrawn} storedDevice={cap.whiteBalance === 'device'} />
       </Setting>

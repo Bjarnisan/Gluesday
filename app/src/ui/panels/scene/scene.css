@@ -65,7 +65,7 @@
 .sc-pad-side .pp-num .pk-field-label { font-size: 12.5px; }
 .sc-pad-side .pp-num-box .pk-input { width: 58px; padding: 1px 4px; font-size: 13px; }
 .sc-uneven { text-align: center; margin: 0 0 6px; font-size: 13px; }
-.sc-uneven[data-level='noticeable'], .sc-uneven[data-level='strong'] { color: var(--ui-accent, #b3202a); }
+.sc-uneven[data-evenness='noticeable'], .sc-uneven[data-evenness='strong'] { color: var(--ui-accent, #b3202a); }
 .sc-lights { display: flex; flex-direction: column; gap: 3px; outline: none; }
 .sc-lights:focus-visible { outline: 2px dashed var(--ui-focus, #c33); outline-offset: 2px; }
 .sc-light { min-height: 38px; gap: 7px; padding-left: 5px; }

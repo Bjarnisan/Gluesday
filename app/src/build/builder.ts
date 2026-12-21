@@ -23,7 +23,7 @@ import type { Layer, Project } from '../model/types';
 import { resolveLook } from '../model/look';
 import { getStyle } from '../model/styles';
 import { pxPerMm } from '../model/units';
-import { imageBuildScaleCap, imageSources } from './imageSources';
+import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
 import { letteringSources } from '../fonts/lettering';
 import { shapeSources } from './shapes';
 import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
@@ -527,6 +527,8 @@ export class LayerBuilder {
     if (layer.kind === 'image') sources = await imageSources(layer, ctx);
     else if (layer.kind === 'text') sources = await letteringSources(layer, ctx);
     else if (layer.kind === 'shape') sources = await shapeSources(layer, ctx);
+    const setGrain = layerCutGrain(layer);
+    if (setGrain !== undefined) for (const s of sources) s.grainAngle = setGrain;
     if (signal.aborted) throw new BuildCancelledError();
     const pool = this.useWorkers ? getPiecePool() : null;
     if (pool) await registerLayerImages(layer);

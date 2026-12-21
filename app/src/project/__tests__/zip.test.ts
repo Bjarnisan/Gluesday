@@ -63,6 +63,54 @@ function sampleProject(): Project {
   return p;
 }
 
+describe('optional layer fields in files (cutScale, photoAdjust, grainAngle)', () => {
+  const pack = (p: Project) => unpackProject(packProject(p, [], new Uint8Array(0)));
+
+  it('round-trips layers carrying cutScale, photoAdjust and grainAngle', () => {
+    const p = sampleProject();
+    const img = p.layers.find((l) => l.kind === 'image')!;
+    Object.assign(img, { cutScale: 1.4, grainAngle: 0.3, photoAdjust: { v: 1, brightness: 20, warmth: -15 } });
+    const shp = p.layers.find((l) => l.kind === 'shape')!;
+    Object.assign(shp, { cutScale: 0.8, grainAngle: -1.2 });
+    const up = pack(p);
+    const gi = up.project.layers.find((l) => l.id === img.id) as typeof img;
+    const gs = up.project.layers.find((l) => l.id === shp.id) as typeof shp;
+    expect(gi.cutScale).toBe(1.4);
+    expect(gi.grainAngle).toBeCloseTo(0.3, 12);
+    expect(gi.photoAdjust).toEqual({ v: 1, brightness: 20, warmth: -15 });
+    expect(gs.cutScale).toBe(0.8);
+    expect(gs.grainAngle).toBeCloseTo(-1.2, 12);
+  });
+
+  it('drops or clamps bad values and leaves absent fields absent', () => {
+    const p = sampleProject();
+    const img = p.layers.find((l) => l.kind === 'image')!;
+    const shp = p.layers.find((l) => l.kind === 'shape')!;
+    const txt = p.layers.find((l) => l.kind === 'text')!;
+    Object.assign(img, { cutScale: -2, grainAngle: Math.PI / 2 + Math.PI, photoAdjust: { v: 1, brightness: 900, contrast: Number.NaN } });
+    Object.assign(shp, { cutScale: 1e9, grainAngle: 'x' });
+    Object.assign(txt, { photoAdjust: { v: 1, brightness: 5 } });
+    const json = JSON.parse(strFromU8(unzipSync(packProject(p, [], new Uint8Array(0)))['project.json']!));
+    const L = (id: string) => json.layers.find((l: { id: string }) => l.id === id);
+    L(img.id).cutScale = -2;
+    L(shp.id).grainAngle = 'x';
+    const n = normalizeProject(json, []);
+    const gi = n.layers.find((l) => l.id === img.id) as typeof img;
+    const gs = n.layers.find((l) => l.id === shp.id) as typeof shp;
+    const gt = n.layers.find((l) => l.id === txt.id) as unknown as Record<string, unknown>;
+    expect(gi.cutScale).toBeUndefined();
+    expect(gi.grainAngle).toBeCloseTo(Math.PI / 2, 9);
+    expect(gi.photoAdjust).toEqual({ v: 1, brightness: 100 });
+    expect(gs.cutScale).toBe(1000);
+    expect(gs.grainAngle).toBeUndefined();
+    expect(gt.photoAdjust).toBeUndefined();
+    const plain = p.layers.find((l) => l.kind === 'tape')!;
+    const gp = n.layers.find((l) => l.id === plain.id) as unknown as Record<string, unknown>;
+    expect('cutScale' in gp).toBe(false);
+    expect('grainAngle' in gp).toBe(false);
+  });
+});
+
 describe('project zip', () => {
   it('round-trips project.json and every asset byte-for-byte', () => {
     const p = sampleProject();

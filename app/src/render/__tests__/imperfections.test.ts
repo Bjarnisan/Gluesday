@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_HANDLING, IMPERF_OFF, imperfections, type ImperfInput } from '../imperfections';
-import { getPaperType } from '../../model/papers';
+import { getPaperImperf, getPaperType } from '../../model/papers';
 import type { PaperParams, PaperTypeId } from '../../model/types';
 import { STYLE_IDS, STYLE_SKILL } from '../../model/styleIds';
 
@@ -26,7 +26,8 @@ function input(over: Partial<ImperfInput> = {}, paper: PaperTypeId = 'constructi
   };
 }
 
-const luma = (c: [number, number, number]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+const getPaperImperfFinger = (id: PaperTypeId) => getPaperImperf(id).finger;
+const luma =(c: [number, number, number]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
 describe('imperfections', () => {
   it('handling 0 is exactly IMPERF_OFF (bit-exact old render)', () => {
@@ -137,6 +138,28 @@ describe('imperfections', () => {
       for (let i = 0; i < 3; i++) expect(scan.bow[i]).toBeCloseTo(free.bow[i] * 0.3, 12);
     }
     expect(bends).toBeGreaterThan(20);
+  });
+
+  it('God-like (SKL-42): no finger marks, traces or handling bends; Master paper artist keeps them', () => {
+    let bendsMaster = 0;
+    for (let k = 0; k < 100; k++) {
+      const o = { handling: 1, pieceKey: `${k}:g`, sizeMm: [40, 30] as [number, number], glueAmount: 0 };
+      const god = imperfections(input({ ...o, skill: 1 }, 'tissue'));
+      const master = imperfections(input({ ...o, skill: 0.75 }, 'tissue'));
+      expect(god.imp[2]).toBe(0);
+      expect(god.bend[3]).toBe(0);
+      expect(god.imp2[3]).toBe(0);
+      expect(master.imp[2]).toBeGreaterThan(0);
+      if (master.bend[3] !== 0) bendsMaster++;
+      // paper and room terms (dust, scratches, bow, dye lot) do not depend on the hand
+      expect(god.imp[0]).toBe(master.imp[0]);
+      expect(god.bow).toEqual(master.bow);
+      expect(god.dyeMul).toEqual(master.dyeMul);
+    }
+    expect(bendsMaster).toBeGreaterThan(5);
+    // <= Master: the scale is exactly 1, nothing changes
+    const a = imperfections(input({ skill: 0.75, handling: 0.8 }));
+    expect(a.imp[2]).toBeCloseTo(0.8 * getPaperImperfFinger('construction') * 0.4, 12);
   });
 
   it('rubbed patches: nothing to see on a handled card (0.35), clear on a well-loved one (critic L11)', () => {
