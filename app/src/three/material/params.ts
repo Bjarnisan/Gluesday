@@ -71,7 +71,7 @@ export interface PaperPbr {
 }
 
 /** Undyed wood pulp is visibly uneven: CV of formation and of single fibres (photos: kraft strip 3 %, box liner 4.5 %, newsprint). */
-const RAW_PULP: Partial<Record<string, [number, number]>> = { kraft: [0.018, 0.03], cardboard: [0.02, 0.03], newspaper: [0.009, 0.05], parchment: [0.012, 0.02] };
+const RAW_PULP: Partial<Record<string, [number, number]>> = { kraft: [0.018, 0.03], cardboard: [0.02, 0.03], newspaper: [0.009, 0.08], parchment: [0.012, 0.02] };
 
 const COAT_SIGMA_UM: Partial<Record<string, number>> = {
   'glossy-photo': 0.03,

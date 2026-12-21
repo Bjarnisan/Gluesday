@@ -55,6 +55,7 @@ uniform vec4 pCoat;        // sigma um, peel slope, peel tile mm, show-through
 uniform vec3 pSheetCol;    // colour of the unprinted sheet (linear)
 #ifdef P_ALBEDO
 uniform sampler2D pAlbedo;
+uniform vec4 pAlbedoUv;    // offset, repeat
 #endif
 #if defined( P_INK ) || defined( P_SCREEN )
 uniform vec4 pInk;         // absorption, floor, screen cell mm, dot gain
@@ -155,7 +156,8 @@ const FRAG_SURFACE = /* glsl */ `
   gX *= min( 1.0, 1.5 / max( length( gX ), 1e-6 ) );
   gY *= min( 1.0, 1.5 / max( length( gY ), 1e-6 ) );
   float px = sqrt( max( length( mx ) * length( my ), 1e-12 ) );
-  vec3 V = isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( vViewPosition );
+  // (also in a parallel straight-down picture the eye is a camera above the card)
+  vec3 V = normalize( vViewPosition );
 
   // --- relief
   #ifdef P_WALL
@@ -197,7 +199,7 @@ const FRAG_SURFACE = /* glsl */ `
   vec3 col = pSheetCol;
   vec3 inkT = vec3( 1.0 );
   #ifdef P_ALBEDO
-    vec3 printed = texture2D( pAlbedo, vSheetUv ).rgb;
+    vec3 printed = texture2D( pAlbedo, vSheetUv * pAlbedoUv.zw + pAlbedoUv.xy ).rgb;
     #if !defined( P_INK ) && !defined( P_SCREEN )
       col = printed;
     #endif
@@ -236,7 +238,7 @@ const FRAG_SURFACE = /* glsl */ `
     col = mix( col, pTorn.rgb, tornK );
   #endif
   #ifdef P_FIELDS
-    col *= 1.0 - 0.35 * clamp( texture2D( pFields, vSheetUv ).b, 0.0, 1.0 );
+    col *= 1.0 - 0.35 * clamp( texture2D( pFields, vSheetUv ).r, 0.0, 1.0 );
   #endif
 
   #ifdef P_WALL

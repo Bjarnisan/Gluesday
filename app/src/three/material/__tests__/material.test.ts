@@ -4,6 +4,7 @@ import { PAPER_TYPES, getPaperType } from '../../../model/papers';
 import { coherentFraction, paperPbr, reliefMtf } from '../params';
 import { patchShader } from '../glsl';
 import { MOMENT_RANGE, SLOPE_RANGE } from '../noise';
+import { creaseBytes } from '../fromSheet';
 import { crumpleData, fibreData, toothData } from '../textures';
 
 const front = (id: Parameters<typeof getPaperType>[0]) => paperPbr(getPaperType(id));
@@ -83,6 +84,15 @@ describe('detail textures', () => {
   });
   it('are the same every time', () => {
     expect(toothData(64)).toEqual(toothData(64));
+  });
+});
+
+describe('sheet adapter', () => {
+  it('uploads creases only when the piece has some', () => {
+    const data = new Float32Array(2 * 1 * 4);
+    expect(creaseBytes({ width: 2, height: 1, data })).toBeNull();
+    data[6] = 0.5;
+    expect(Array.from(creaseBytes({ width: 2, height: 1, data })!)).toEqual([0, 128]);
   });
 });
 

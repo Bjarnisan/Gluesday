@@ -41,7 +41,7 @@ export interface PaperMaterialOptions {
   /** resolvePrintMode(...) of the piece; default: the paper type's own. riso is drawn as a coarse halftone, posterize as 'none'. */
   print?: Exclude<PrintModeId, 'auto'>;
   thicknessMm?: number;
-  /** Raster of BuiltPiece.fields; its B channel darkens creases and slits. */
+  /** Darkness of creases and slits, 0..1 in the red channel (BuiltPiece.fields B). */
   fields?: Texture | null;
   /** Width of the core-coloured band along a torn edge. */
   tornBandMm?: number;
@@ -86,6 +86,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   if (albedo) {
     defines.P_ALBEDO = '';
     uniforms.pAlbedo = { value: albedo };
+    uniforms.pAlbedoUv = { value: new Vector4(albedo.offset.x, albedo.offset.y, albedo.repeat.x, albedo.repeat.y) };
     if (p.print !== 'none') {
       defines[p.print === 'halftone' || p.print === 'newsprint' ? 'P_SCREEN' : 'P_INK'] = '';
       if (p.print === 'photocopy') defines.P_COPY = '';
