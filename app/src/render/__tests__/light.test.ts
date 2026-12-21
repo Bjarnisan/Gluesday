@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ambientColor, cameraMatrix, castShadowSoftTrim, castShadowStrength, computeLight, effectiveLighting, kelvinRgb, kelvinXYZ, legacyRig, lightColor, lightNorm, withKeyBounce } from '../light';
+import { ambientColor, cameraMatrix, castShadowSoftTrim, castShadowStrength, computeLight, effectiveLighting, kelvinRgb, kelvinXYZ, legacyRig, lightColor, lightNorm, pieceTilt, withKeyBounce } from '../light';
 import { createProject, DEFAULT_LIGHTING } from '../../model/factory';
 import { SCENE_PRESETS, cardUnevenness, falloffCap, presetLighting } from '../../model/scene';
 import type { Finish, Lighting, Project } from '../../model/types';
@@ -214,6 +214,18 @@ describe('rig projects', () => {
     const out = withKeyBounce(sh, 2700);
     for (let i = 0; i < 9; i++) expect(lum([out[i * 3], out[i * 3 + 1], out[i * 3 + 2]])).toBeCloseTo(lum([sh[i * 3], sh[i * 3 + 1], sh[i * 3 + 2]]), 5);
     expect(out[2] / out[0]).toBeLessThan(sh[2] / sh[0]);
+  });
+
+  it('micro-tilt: seeded, at most 3 degrees, about 0.8 degrees on average, in every direction, none at beyond-human skill', () => {
+    const deg = (t: number[]) => (Math.atan(Math.hypot(t[0], t[1])) * 180) / Math.PI;
+    expect(pieceTilt(7, 'a')).toEqual(pieceTilt(7, 'a'));
+    expect(deg(pieceTilt(7, 'a', 0))).toBe(0);
+    const ts = Array.from({ length: 2000 }, (_, i) => pieceTilt(i, 'p' + (i % 5)));
+    const d = ts.map(deg);
+    expect(Math.max(...d)).toBeLessThanOrEqual(3 + 1e-9);
+    expect(d.reduce((a, b) => a + b, 0) / d.length).toBeGreaterThan(0.7);
+    expect(d.reduce((a, b) => a + b, 0) / d.length).toBeLessThan(0.9);
+    for (const c of [0, 1]) expect(Math.abs(ts.reduce((a, t) => a + t[c], 0) / ts.length)).toBeLessThan(0.001);
   });
 
   it('a style only trims the shadow: +-20 % strength and softness, and 0 still turns it off', () => {

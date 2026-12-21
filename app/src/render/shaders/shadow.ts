@@ -59,6 +59,7 @@ uniform float u_covPad;       // empty border (texels) around the piece rect in 
 uniform float u_maxLod;       // keeps mip blocks inside the empty border
 ${edgeOcclusionGlsl()}
 ${edgeOcclusionTintGlsl()}
+#define BOUNCE_K 0.6              // share of the light in the crevice that has bounced off the sheet beside it
 vec2 covUv(vec2 t) { return (t + u_covPad) / (u_texSize + 2.0 * u_covPad); }
 float covTap(vec2 t, float lod) {
   vec2 uv = covUv(t);
@@ -161,6 +162,14 @@ void main() {
   // the receiver's colour tints the ring (saturation-limited, exactly 1 on neutral paper); only the ambient term, never the cast shadow
   vec3 aoT = vec3(ao);
   if (u_tintOn > 0.5 && ao > 0.0) aoT *= eoTint(texture(u_below, gl_FragCoord.xy / u_targetSize).rgb);
+  // colour bounce (R-07): next to a coloured sheet the light that still reaches the ring has bounced off that sheet, so the ring
+  // turns to its colour. Luminance is kept: the ring is as dark as before. (LOD about the ring's radius.)
+  if (ao > 0.0) {
+    vec2 tb = (u_toTex * vec3(v_canvas, 1.0)).xy;
+    vec4 cb = textureLod(u_albedo, (tb - u_imgMap.xy) * u_imgMap.zw, clamp(log2(max(eoR(dh2) * u_pxPerMm / u_pieceScale, 1.0)), 0.0, 10.0));
+    vec3 rc = pow(cb.rgb, vec3(2.2));
+    aoT *= 1.0 - BOUNCE_K * cb.a * (rc - dot(rc, vec3(0.2126, 0.7152, 0.0722)));
+  }
   vec3 f = vec3(1.0) - rem * (1.0 - Tq) - (vec3(1.0) - u_sTint[0]) * aoT;
   f = clamp(f, 0.0, 1.0);
   if (min(f.r, min(f.g, f.b)) > 0.999) discard;

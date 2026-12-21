@@ -146,6 +146,18 @@ export function castShadowSoftTrim(styleSoftness: number): number {
   return 0.8 + 0.2 * clamp(styleSoftness, 0, 2);
 }
 
+/**
+ * (R-11) No glued piece lies perfectly flat: a seeded tilt of |N(0, 1 degree)|, at most 3, in any direction, as a slope for the
+ * shading normal. It gives equal sheets slightly different tones. keep = 0 (beyond-human skill): dead flat.
+ */
+export function pieceTilt(seed: number | string, key: string, keep = 1): [number, number] {
+  const u = Math.max(1e-6, hash01(seed, key, 'tilt'));
+  const n = Math.abs(Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * hash01(seed, key, 'tilt2')));
+  const s = Math.tan((Math.min(n, 3) * keep * Math.PI) / 180);
+  const a = 2 * Math.PI * hash01(seed, key, 'tilta');
+  return [s * Math.cos(a), s * Math.sin(a)];
+}
+
 /** Unit vector towards a light at azimuth / elevation (degrees; elevation clamped 5..90). */
 function lightDir(azimuthDeg: number, elevationDeg: number): V3 {
   const az = (azimuthDeg * Math.PI) / 180;
