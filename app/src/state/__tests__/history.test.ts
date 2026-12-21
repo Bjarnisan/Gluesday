@@ -115,7 +115,7 @@ describe('the selection goes with the step', () => {
 });
 
 describe('unsaved changes are measured against the saved card', () => {
-  it('save, edit, undo: clean again; redo: changed', () => {
+  it('save, edit, undo: changed (a redo step the saved card lacks); saving again is clean', () => {
     const { star } = openCard();
     st().updateLayer(star.id, (l) => void (l.transform.x = 10), { label: 'Move' });
     expect(st().dirty).toBe(true);
@@ -126,8 +126,10 @@ describe('unsaved changes are measured against the saved card', () => {
     expect(st().dirty).toBe(true);
     endCoalesce();
     st().undo();
-    expect(st().dirty).toBe(false);
     expect(xOf(star.id)).toBe(10);
+    expect(st().dirty).toBe(true);
+    st().markSaved('History card');
+    expect(st().dirty).toBe(false);
     st().redo();
     expect(st().dirty).toBe(true);
     st().undo();
@@ -147,9 +149,11 @@ describe('unsaved changes are measured against the saved card', () => {
   it('a save that only clears the flag (a downloaded file) counts as the saved card too', () => {
     const { star } = openCard();
     st().updateLayer(star.id, (l) => void (l.transform.x = 10), { label: 'Move' });
-    useStore.setState({ dirty: false });
-    st().updateLayer(star.id, (l) => void (l.transform.x = 30), { label: 'Move again' });
     endCoalesce();
+    st().undo();
+    useStore.setState({ dirty: false });
+    st().redo();
+    expect(st().dirty).toBe(true);
     st().undo();
     expect(st().dirty).toBe(false);
   });
@@ -162,11 +166,13 @@ describe('unsaved changes are measured against the saved card', () => {
     endCoalesce();
     st().markSaved('Second name');
     expect(st().dirty).toBe(false);
+    st().undo(); // the card of "First name"
+    expect(st().dirty).toBe(true);
+    st().redo(); // back on "Second name"
+    expect(st().dirty).toBe(false);
     st().updateLayer(star.id, (l) => void (l.transform.x = 30), { label: 'Three' });
     endCoalesce();
-    st().undo(); // back on "Second name"
-    expect(st().dirty).toBe(false);
-    st().undo(); // the card of "First name"
+    st().undo(); // "Second name" again, but with a redo step that file lacks
     expect(st().dirty).toBe(true);
   });
 
@@ -182,7 +188,9 @@ describe('unsaved changes are measured against the saved card', () => {
     st().addLayer(piece);
     expect(st().dirty).toBe(true);
     st().undo();
-    expect(st().dirty).toBe(false); // back on the opened card, not "changed" against the earlier one
+    expect(st().dirty).toBe(true); // the opened card, but its file has no redo step for the star
+    st().redo();
+    expect(st().dirty).toBe(true);
 
     const fresh = createProject({ name: 'New card' });
     st().setProject(fresh);
@@ -223,6 +231,7 @@ describe('taking back a drag', () => {
     st().updateLayer(star.id, (l) => void (l.transform.x = 3), { label: 'Earlier' });
     endCoalesce();
     st().undo(); // leaves one step to redo
+    st().markSaved('History card');
     const before = st().project;
     const past = st().past;
     const future = st().future;
