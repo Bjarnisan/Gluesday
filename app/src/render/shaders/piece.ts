@@ -775,7 +775,7 @@ void main() {
   }
 #endif
   if (fibA > 0.0) {
-    vec3 fibCol = (u_efB.w > 0.5 ? vec3(0.3) : dyedLook ? mix(coreLin, vec3(0.9), 0.3) : coreLin * 0.96) * rg.eflat;
+    vec3 fibCol = (u_efB.w > 0.5 ? vec3(0.3) : dyedLook ? mix(coreLin, vec3(0.9), 0.3) : coreLin * 0.96) * rg.eflat * mix(0.5, 1.0, side);  // (on a wall away from the light they stand in the sheet's own shadow)
     float outA = alpha + fibA;
     lit = (lit * alpha + fibCol * fibA) / max(outA, 1e-4);
     alpha = outA;

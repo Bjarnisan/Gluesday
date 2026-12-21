@@ -59,6 +59,11 @@ export const EF_BEND_L = 0.5;
 /** The long class's cell must hold the curl too (EF_CAPS_L replaces EF_CAPS there); long hairs are finer than the fuzz (x width). */
 export const EF_CAPS_L = 0.5;
 export const EF_LONGW = 0.65;
+/**
+ * A long hair is one fine fibre against the dense fuzz at its foot: it draws at this share of the fuzz's strength (22 Dec, against the
+ * real torn sheet references/03 white-core__black-paper-jagged-tear-white-fibres: at full strength they read as drawn eyelashes).
+ */
+export const EF_LONGOP = 0.6;
 /** Regions (mm): the lean of a hair is mostly its own, partly its region's (tufts lean the same way); the density clumps by region. */
 export const EF_REG_MM = 0.5;
 export const EF_REG_CLS = 4;
@@ -253,25 +258,26 @@ export interface ToolRow {
   dullK: number | 'tear' | 'fixed';
 }
 
-const L_TORN: ClassL = { p: 1.043, med: (L) => L / 2.3, cap: (L) => Math.min(2.2, Math.max(0.3, L)) };
-const L_DECKLE: ClassL = { p: 0.809, med: (L) => L / 1.8, cap: (L) => Math.min(2.2, 1.2 * L) };
-const L_SCISSORS: ClassL = { p: 0.336, med: (L) => 0.06 + 0.04 * L, cap: (L) => 0.25 + 0.25 * L };
-const L_KNIFE: ClassL = { p: 0.366, med: (L) => 0.04 + 0.03 * L, cap: (L) => 0.15 + 0.15 * L };
+const L_TORN: ClassL = { p: 0.4, med: (L) => L / 2.3, cap: (L) => Math.min(2.2, Math.max(0.3, L)) };
+const L_DECKLE: ClassL = { p: 0.32, med: (L) => L / 1.8, cap: (L) => Math.min(2.2, 1.2 * L) };
+const L_SCISSORS: ClassL = { p: 0.2, med: (L) => 0.06 + 0.04 * L, cap: (L) => 0.25 + 0.25 * L };
+const L_KNIFE: ClassL = { p: 0.2, med: (L) => 0.04 + 0.03 * L, cap: (L) => 0.15 + 0.15 * L };
 
 /**
  * Per tool (section 5.2): base values at a reference blade (`fibreK` 1), printer paper, setting 1.
  * Deviation from the table (F1 test of 3.2, the cell must hold a leaning hair): deckle class S uses C 0.26 and p 0.78 (the design
  * said C 0.2 and p 0.6 with lengths to 0.3 mm, which a 0.2 mm cell cannot hold at maxAng 0.6); the density 0.78 x 3 / 0.26 = 9 per
- * mm is the design's 0.6 x 3 / 0.2. Burned flakes use p 0.22 (the design said 0.3, 2.4 per mm; its own gate G1 wants 0.5 to 2).
+ * mm is the design's 0.6 x 3 / 0.2. 22 Dec: torn and deckle S are 0.84 x 3 / 0.31 = 8.1 per mm (p leaves room for the slider above 1), longer and stronger, and the long class is
+ * about a third as dense: fitted to a real tear (0.13 to 0.27 hairs of 0.5 mm or more per mm of edge). Burned flakes use p 0.22 (the design said 0.3, 2.4 per mm; its own gate G1 wants 0.5 to 2).
  */
 export const TOOL_ROWS: Readonly<Record<EdgeFibreTool, ToolRow>> = {
   torn: {
-    S: { p: 0.85, n: 3, C: 0.2, lenMed: 0.1, lenMin: 0.04, lenMax: 0.19 }, L: L_TORN,
-    W: 0.017, maxAng: 0.8, opacity: 0.6, zoneRate: 0.35, zoneMult: 3, rimMm: 0, bandFrac: 0, bandMm: 0, colour: 'core', dullK: 'tear',
+    S: { p: 0.84, n: 3, C: 0.31, lenMed: 0.15, lenMin: 0.05, lenMax: 0.29 }, L: L_TORN,
+    W: 0.02, maxAng: 0.8, opacity: 1, zoneRate: 0.35, zoneMult: 3, rimMm: 0, bandFrac: 0, bandMm: 0, colour: 'core', dullK: 'tear',
   },
   deckle: {
-    S: { p: 0.78, n: 3, C: 0.26, lenMed: 0.12, lenMin: 0.05, lenMax: 0.25 }, L: L_DECKLE,
-    W: 0.018, maxAng: 0.8, opacity: 0.6, zoneRate: 0.4, zoneMult: 3, rimMm: 0, bandFrac: 0, bandMm: 0, colour: 'core', dullK: 0.5,
+    S: { p: 0.84, n: 3, C: 0.31, lenMed: 0.15, lenMin: 0.05, lenMax: 0.29 }, L: L_DECKLE,
+    W: 0.02, maxAng: 0.8, opacity: 0.8, zoneRate: 0.4, zoneMult: 3, rimMm: 0, bandFrac: 0, bandMm: 0, colour: 'core', dullK: 0.5,
   },
   scissors: {
     S: { p: 0.6, n: 2, C: 0.16, lenMed: 0.08, lenMin: 0.03, lenMax: 0.15 }, L: L_SCISSORS,
@@ -307,6 +313,8 @@ export const EF_ASH_LIN = 0.3;
 export const EDGE_FIBRE_LENGTH_SC: Readonly<Partial<Record<PaperTypeId, number>>> = { construction: 0.7, parchment: 0.8 };
 /** Cardboard's ply fuzz raises the long cap on tears (mm). */
 export const EDGE_FIBRE_TEAR_CAP_BONUS: Readonly<Partial<Record<PaperTypeId, number>>> = { cardboard: 0.6 };
+/** Newsprint is mechanical wood pulp, hardly bonded: a tear pulls out more long fibres than from office paper. */
+export const EDGE_FIBRE_LONG_K: Readonly<Partial<Record<PaperTypeId, number>>> = { newspaper: 1.5 };
 /** Density factor of a sticker's face (no paper fibres on vinyl, clear and foil; a paper sticker uses the printer paper row at 0.5). */
 export const EDGE_FIBRE_STICKER_RHO = { paper: 0.5, vinyl: 0, clear: 0, foil: 0 } as const;
 
@@ -410,7 +418,7 @@ export function resolveEdgeFibres(tool: EdgeFibreTool, paper: PaperTypeId, sharp
     // density is realised as n hairs per cell (1 to 3) at probability p = density C / n, so a large cell carries several.
     const cOf = (cp: number) => (cp * (Math.sin(row.maxAng) + EF_CAPS_L)) / EF_CAPK;
     const C = cOf(cap);
-    const densRef = row.L.p;
+    const densRef = row.L.p * (rough ? EDGE_FIBRE_LONG_K[paper] ?? 1 : 1);
     const want = densRef * densK * C;
     // (n depends on the paper only, never on the setting or the blade: the hair set at a smaller setting stays a subset)
     const nL = clamp(Math.ceil((densRef * rho * C) / 0.8), 1, EF_MAX_PER_CELL);
@@ -605,7 +613,7 @@ export function edgeHairsAt(foot: readonly [number, number], tng: readonly [numb
 /** Coverage of one hair at the pixel: the capsule of the TS reference (distance `d` outside the edge, true footprint `pixMm`). */
 export function hairCoverage(h: Hair, foot: readonly [number, number], tng: readonly [number, number], d: number, q: EdgeFibreParams, pixMm: number): number {
   const rx = (foot[0] - h.root[0]) * tng[0] + (foot[1] - h.root[1]) * tng[1];
-  return efCapsule(rx, d, h.len, h.a, h.bw, q.W * (h.cls === 1 ? EF_LONGW : 1), pixMm, h.cls === 1 ? q.L.bend : q.S.bend, h.cls === 1 ? q.L.lenMax : q.S.lenMax);
+  return (h.cls === 1 ? EF_LONGOP : 1) * efCapsule(rx, d, h.len, h.a, h.bw, q.W * (h.cls === 1 ? EF_LONGW : 1), pixMm, h.cls === 1 ? q.L.bend : q.S.bend, h.cls === 1 ? q.L.lenMax : q.S.lenMax);
 }
 
 /**
@@ -739,7 +747,7 @@ export const EDGE_FIBRE_GLSL_CONSTANTS: ReadonlyArray<readonly [string, number]>
   ['EF_ZONE_MM', EF_ZONE_MM], ['EF_ZONE_U0', EF_ZONE_U0], ['EF_ZONE_LEN', EF_ZONE_LEN], ['EF_ZONE_CLS', EF_ZONE_CLS],
   ['EF_GRAIN_K', EF_GRAIN_K], ['EF_GRAIN_MIN', EF_GRAIN_MIN],
   ['EF_RIM_L1', EF_RIM_L1], ['EF_RIM_L2', EF_RIM_L2], ['EF_RIM_W1', EF_RIM_W1], ['EF_RIM_W2', EF_RIM_W2],
-  ['EF_CAPS_L', EF_CAPS_L], ['EF_LONGW', EF_LONGW], ['EF_REG_MM', EF_REG_MM], ['EF_REG_CLS', EF_REG_CLS], ['EF_REG_LEAN', EF_REG_LEAN], ['EF_CLUMP0', EF_CLUMP0], ['EF_CLUMP1', EF_CLUMP1],
+  ['EF_CAPS_L', EF_CAPS_L], ['EF_LONGW', EF_LONGW], ['EF_LONGOP', EF_LONGOP], ['EF_REG_MM', EF_REG_MM], ['EF_REG_CLS', EF_REG_CLS], ['EF_REG_LEAN', EF_REG_LEAN], ['EF_CLUMP0', EF_CLUMP0], ['EF_CLUMP1', EF_CLUMP1],
   ['EF_REACH_MAX', EF_REACH_MAX_MM], ['EF_REACH_PAD', EF_REACH_PAD_MM],
 ];
 
@@ -848,7 +856,7 @@ float edgeHairs(vec2 foot, vec2 tng, float d, vec4 cs, vec4 cs2, vec4 cl, vec4 c
               vec4 zr = hash42(vec2(efKeyX(floor(root.x / EF_REG_MM), seed), efKeyY(floor(root.y / EF_REG_MM), EF_REG_CLS, seed)));
               if (efThr(q.y, efZoneP(zu, gen.w) * efClump(zr.y)) >= hj.w) {
                 float len = efLen(q.w, q2.x, q2.y, lg * (c == 1 ? efZoneLen(zu) : 1.0), h2.x, h2.y, h2.z);
-                float hc = efCapsule(dot(foot - root, tng), d, len, efLean(hj.z, zr.x, gen.y), h2.w, gen.x * (c == 1 ? EF_LONGW : 1.0), pixMm, q2.w, q2.y);
+                float hc = (c == 1 ? EF_LONGOP : 1.0) * efCapsule(dot(foot - root, tng), d, len, efLean(hj.z, zr.x, gen.y), h2.w, gen.x * (c == 1 ? EF_LONGW : 1.0), pixMm, q2.w, q2.y);
                 cov = cov + hc - cov * hc;
               }
             }
