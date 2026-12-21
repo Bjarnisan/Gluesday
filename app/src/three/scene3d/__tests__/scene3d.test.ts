@@ -1,0 +1,259 @@
+/**
+ * The 3D scene: closed sheets of the right thickness, lying on (never in) what is under them, the same bytes every time, built from
+ * real piece builds in node.
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { createProject, createShapeLayer } from '../../../model/factory';
+import type { Project, ShapeKind, ShapeLayer } from '../../../model/types';
+import type { RenderInput } from '../../../render/contracts';
+import { SceneBuilder, ambientAt, buildScene3D, irradianceAt, type Mesh3D, type Scene3D, type Sheet3D } from '..';
+import { triangulateSheet } from '../triangulate';
+import { bendRadiusMm, drape, makeGrid } from '../heightfield';
+
+type EngineModule = typeof import('../../../engine/Engine');
+let E: EngineModule;
+
+beforeAll(async () => {
+  const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number };
+  if (!g.requestAnimationFrame) g.requestAnimationFrame = () => 0;
+  E = await import('../../../engine/Engine');
+  E.engine.builder.setWorkers(false);
+});
+
+interface Put {
+  kind?: ShapeKind;
+  x: number;
+  y: number;
+  rotation?: number;
+  scale?: number;
+  flipX?: boolean;
+  tool?: string;
+  paper?: string;
+  lift?: number;
+}
+
+async function inputFor(puts: Put[], tweak?: (p: Project) => void): Promise<RenderInput> {
+  const p = createProject({ dpi: 100 });
+  p.id = 'scene-test';
+  p.layers = puts.map((q, i) => {
+    const l = createShapeLayer(p, q.kind ?? 'star', '#c03028') as ShapeLayer;
+    l.id = `layer-${i}`;
+    l.transform = { ...l.transform, x: q.x * p.canvas.widthPx, y: q.y * p.canvas.heightPx, rotation: q.rotation ?? 0, scale: q.scale ?? 0.5, flipX: !!q.flipX };
+    l.look = {
+      ...l.look,
+      cut: { ...l.look.cut, seed: 11 + i, ...(q.tool ? { tool: q.tool as never } : {}) },
+      paper: { ...l.look.paper, ...(q.paper ? { type: q.paper as never } : {}) },
+      glue: { ...l.look.glue, ...(q.lift !== undefined ? { lift: q.lift } : {}) },
+    };
+    return l;
+  });
+  tweak?.(p);
+  for (const l of p.layers) await E.engine.builder.ensure(p, l);
+  return E.engine.renderInput(p);
+}
+
+/** Every edge of the solid (by POSITION) is used exactly once in each direction. */
+function openEdges(m: Pick<Mesh3D, 'position' | 'index'>): number {
+  const ids = new Map<string, number>();
+  const id = (v: number) => {
+    const k = `${m.position[3 * v]},${m.position[3 * v + 1]},${m.position[3 * v + 2]}`;
+    let i = ids.get(k);
+    if (i === undefined) ids.set(k, (i = ids.size));
+    return i;
+  };
+  const e = new Map<string, number>();
+  for (let t = 0; t < m.index.length; t += 3) {
+    const c = [id(m.index[t]), id(m.index[t + 1]), id(m.index[t + 2])];
+    for (let k = 0; k < 3; k++) {
+      const a = c[k], b = c[(k + 1) % 3];
+      const key = a < b ? `${a}:${b}` : `${b}:${a}`;
+      e.set(key, (e.get(key) ?? 0) + (a < b ? 1 : -1));
+    }
+  }
+  return [...e.values()].filter((v) => v !== 0).length;
+}
+
+function volume(m: Pick<Mesh3D, 'position' | 'index'>): number {
+  let v = 0;
+  const p = m.position;
+  for (let t = 0; t < m.index.length; t += 3) {
+    const [a, b, c] = [3 * m.index[t], 3 * m.index[t + 1], 3 * m.index[t + 2]];
+    v += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c]);
+  }
+  return v / 6;
+}
+
+/** Height of one part of a sheet at (x, y), or null beside it. */
+function heightAt(s: Sheet3D, part: 'front' | 'back', x: number, y: number): number | null {
+  const m = s.mesh;
+  const g = m.groups.find((q) => q.part === part)!;
+  const p = m.position;
+  for (let t = g.start; t < g.start + g.count; t += 3) {
+    const [a, b, c] = [3 * m.index[t], 3 * m.index[t + 1], 3 * m.index[t + 2]];
+    const d = (p[b] - p[a]) * (p[c + 1] - p[a + 1]) - (p[b + 1] - p[a + 1]) * (p[c] - p[a]);
+    const u = ((p[b] - x) * (p[c + 1] - y) - (p[b + 1] - y) * (p[c] - x)) / d;
+    const v = ((p[c] - x) * (p[a + 1] - y) - (p[c + 1] - y) * (p[a] - x)) / d;
+    if (u >= 0 && v >= 0 && u + v <= 1) return u * p[a + 2] + v * p[b + 2] + (1 - u - v) * p[c + 2];
+  }
+  return null;
+}
+
+function deepest(scene: Scene3D): number {
+  let worst = Infinity;
+  for (let i = 1; i < scene.sheets.length; i++)
+    for (let j = 0; j < i; j++) {
+      const up = scene.sheets[i], low = scene.sheets[j];
+      for (let x = 0.7; x < scene.widthMm; x += 2.3)
+        for (let y = -0.9; y > -scene.heightMm; y -= 2.9) {
+          const zu = heightAt(up, 'back', x, y);
+          if (zu === null) continue;
+          const zl = heightAt(low, 'front', x, y);
+          if (zl !== null) worst = Math.min(worst, zu - zl);
+        }
+    }
+  return worst;
+}
+
+describe('sheets', () => {
+  it('are closed solids that face outwards, also when torn, mirrored, turned or trimmed at the card edge', async () => {
+    const input = await inputFor([
+      { x: 0.3, y: 0.3 },
+      { x: 0.55, y: 0.5, tool: 'torn', rotation: 0.6 },
+      { x: 0.4, y: 0.7, flipX: true, rotation: -0.3, kind: 'moon' as ShapeKind },
+      { x: 0.98, y: 0.4, tool: 'torn' },
+      { x: 0.02, y: 0.02, kind: 'rect' as ShapeKind },
+    ]);
+    const scene = buildScene3D(input);
+    expect(scene.sheets.length).toBeGreaterThanOrEqual(6);
+    for (const s of scene.sheets) {
+      expect(openEdges(s.mesh), s.id).toBe(0);
+      expect(volume(s.mesh), s.id).toBeGreaterThan(0);
+      for (const g of s.mesh.groups) expect(g.count, `${s.id} ${g.part}`).toBeGreaterThan(0);
+      for (let k = 0; k < s.mesh.position.length; k += 3) {
+        expect(s.mesh.position[k]).toBeGreaterThan(-0.01);
+        expect(s.mesh.position[k]).toBeLessThan(scene.widthMm + 0.01);
+      }
+    }
+  });
+
+  it('have the thickness of their paper and the area of their outline', async () => {
+    const input = await inputFor([{ x: 0.5, y: 0.5, kind: 'rect' as ShapeKind, paper: 'cardstock' }]);
+    const s = buildScene3D(input).sheets[1];
+    const n = s.mesh.edgeMm.length;
+    const g = s.mesh.groups[0];
+    const front = new Set(s.mesh.index.slice(g.start, g.start + g.count));
+    for (const v of front) expect(s.mesh.position[3 * v + 2] - s.mesh.position[3 * (v + front.size) + 2]).toBeCloseTo(s.material.thicknessMm, 4);
+    expect(n).toBeGreaterThan(2 * front.size);
+    expect(s.material.thicknessMm).toBeGreaterThan(0.28);
+    expect(s.material.thicknessMm).toBeLessThan(0.32);
+  });
+
+  it('match the piece outline to a few hundredths of a millimetre', async () => {
+    const input = await inputFor([{ x: 0.5, y: 0.5, rotation: 0.4 }]);
+    const s = buildScene3D(input).sheets[1];
+    const rl = input.layers[0];
+    const ppm = input.project.canvas.dpi / 25.4;
+    const m = rl.layerMatrix;
+    const world = rl.built!.pieces[0].rings.flat().map(([x, y]) => [(m[0] * x + m[3] * y + m[6]) / ppm, -(m[1] * x + m[4] * y + m[7]) / ppm]);
+    const w = s.mesh.groups[2];
+    const segs: number[][] = [];
+    const p = s.mesh.position;
+    for (let t = w.start; t < w.start + w.count; t += 6) {
+      const a = 3 * s.mesh.index[t], b = 3 * s.mesh.index[t + 5];
+      segs.push([p[a], p[a + 1], p[b], p[b + 1]]);
+    }
+    let worst = 0;
+    for (const [x, y] of world) {
+      let d = Infinity;
+      for (const [ax, ay, bx, by] of segs) {
+        const dx = bx - ax, dy = by - ay;
+        const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+        d = Math.min(d, Math.hypot(ax + t * dx - x, ay + t * dy - y));
+      }
+      worst = Math.max(worst, d);
+    }
+    expect(worst).toBeLessThan(0.04);
+  });
+
+  it('never go through each other: a stack of stiff, thin and lifted paper', async () => {
+    const scene = buildScene3D(
+      await inputFor([
+        { x: 0.45, y: 0.5, paper: 'cardstock', kind: 'rect' as ShapeKind },
+        { x: 0.55, y: 0.55, paper: 'printer', lift: 1 },
+        { x: 0.5, y: 0.45, paper: 'tissue', rotation: 0.5 },
+        { x: 0.6, y: 0.5, paper: 'cardstock', rotation: -0.4, scale: 0.7 },
+      ]),
+    );
+    expect(deepest(scene)).toBeGreaterThan(0);
+  });
+
+  it('are the same bytes for the same card, and an unchanged piece keeps its mesh object', async () => {
+    const input = await inputFor([{ x: 0.3, y: 0.3 }, { x: 0.7, y: 0.7, tool: 'torn' }]);
+    const a = buildScene3D(input);
+    const b = buildScene3D(input);
+    expect(b.version).toBe(a.version);
+    a.sheets.forEach((s, i) => {
+      expect(b.sheets[i].mesh.position).toEqual(s.mesh.position);
+      expect(b.sheets[i].mesh.index).toEqual(s.mesh.index);
+    });
+    const keep = new SceneBuilder();
+    const first = keep.build(input);
+    const moved: RenderInput = { ...input, layers: input.layers.map((l, i) => (i === 1 ? { ...l, layerMatrix: Float32Array.from(l.layerMatrix, (v, k) => (k === 6 ? v + 5 : v)) } : l)) };
+    const second = keep.build(moved);
+    expect(second.sheets[1].mesh).toBe(first.sheets[1].mesh);
+    expect(second.sheets[2].mesh).not.toBe(first.sheets[2].mesh);
+    expect(keep.stats).toMatchObject({ meshed: 1, triangulated: 0 });
+  });
+});
+
+describe('light', () => {
+  it('a flat white card in the middle shows 1', async () => {
+    const s = buildScene3D(await inputFor([]));
+    const up = [0, 0, 1];
+    const c = s.camera.target;
+    const e = ambientAt(s, up);
+    for (const l of s.lights) irradianceAt(l, c, up).forEach((v, k) => (e[k] += v));
+    const lum = 0.2126 * e[0] + 0.7152 * e[1] + 0.0722 * e[2];
+    expect(lum).toBeGreaterThan(0.85);
+    expect(lum).toBeLessThan(1.15);
+  });
+});
+
+describe('parts', () => {
+  it('triangulates a plate with a hole into good triangles', () => {
+    const r = (a: number): [number, number][] => [[-a, -a], [a, -a], [a, a], [-a, a]];
+    const t = triangulateSheet([r(10), r(4)], 1, (x, y) => Math.min(10 - Math.max(Math.abs(x), Math.abs(y)), Math.max(Math.abs(x), Math.abs(y)) - 4))!;
+    let area = 0;
+    let worst = 180;
+    for (let k = 0; k < t.index.length; k += 3) {
+      const p = [0, 1, 2].map((i) => [t.xy[2 * t.index[k + i]], t.xy[2 * t.index[k + i] + 1]]);
+      const a = ((p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0])) / 2;
+      expect(a).toBeGreaterThan(0);
+      area += a;
+      for (let i = 0; i < 3; i++) {
+        const u = [p[(i + 1) % 3][0] - p[i][0], p[(i + 1) % 3][1] - p[i][1]], v = [p[(i + 2) % 3][0] - p[i][0], p[(i + 2) % 3][1] - p[i][1]];
+        worst = Math.min(worst, (Math.acos((u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v))) * 180) / Math.PI);
+      }
+    }
+    expect(area).toBeCloseTo(400 - 64, 3);
+    expect(worst).toBeGreaterThan(12);
+  });
+
+  it('stiff card bridges a step further than tissue, neither dips into it', () => {
+    const step = () => {
+      const g = makeGrid(0, 0, 40, 4, 0);
+      for (let j = 0; j < g.h; j++) for (let i = 0; i * g.cell < 20; i++) g.z[j * g.w + i] = 0.3;
+      return g;
+    };
+    const reach = (stiff: number) => {
+      const s = step();
+      const b = drape(s, bendRadiusMm(stiff), 0.5);
+      for (let i = 0; i < b.z.length; i++) expect(b.z[i]).toBeGreaterThan(s.z[i]);
+      let n = 0;
+      for (let i = 0; i < b.w; i++) if (b.x0 + i * b.cell > 20 && b.z[2 * b.w + i] > 0.05) n++;
+      return n * b.cell;
+    };
+    expect(reach(0.95)).toBeGreaterThan(reach(0.05) + 2);
+    expect(reach(0.05)).toBeLessThan(4);
+  });
+});

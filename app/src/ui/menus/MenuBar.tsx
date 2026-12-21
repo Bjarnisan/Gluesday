@@ -18,6 +18,7 @@ import { groupEditItems, groupMenuState } from './groupMenu';
 import { useMenuUi } from './menuStore';
 import * as A from './actions';
 import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP } from '../../state/mode';
+import { useRenderMode } from '../../state/renderMode';
 import { cardMode } from '../panels/holdState';
 import { useToolPrefs } from '../panels/toolPrefs';
 import { requestEditMode } from './ModeSwitch';
@@ -52,6 +53,10 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const cutLines = useStore((s) => s.ui.showCutLines);
   const renderOn = useStore((s) => s.ui.renderOn);
   const handCursors = useToolPrefs((s) => s.handCursors);
+  const rendererWanted = useRenderMode((s) => s.wanted);
+  const canOrbit = useRenderMode((s) => s.status.canOrbit);
+  const tilted = useRenderMode((s) => !!s.orbit);
+  const rendererProblems = useRenderMode((s) => s.problems);
   const { level } = useInterfaceLevel();
   switch (id) {
     case 'file':
@@ -149,6 +154,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         // Simple / All settings: the menu's door to the switch in this bar (checked follows it, accelerator M)
         A.levelMenuItem(level),
         A.handCursorsMenuItem(handCursors),
+        { id: 'sepr', label: '', separator: true },
+        ...A.rendererMenuItems({ wanted: rendererWanted, canOrbit, tilted, problems: rendererProblems }),
         { id: 'sep', label: '', separator: true },
         { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: A.zoomFit },
         { id: 'zin', label: 'Zoom in', icon: 'zoom-in', accel: 'Ctrl++', action: () => A.zoomBy(1.25) },

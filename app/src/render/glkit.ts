@@ -291,6 +291,16 @@ export class GLKit {
     return new RenderTarget(gl, fbo, textures, width, height);
   }
 
+  /** Frees the programs and the quad (a render mode was switched off; the context lives on). The kit is unusable afterwards. */
+  dispose(): void {
+    if (this.pollTimer) clearTimeout(this.pollTimer);
+    this.pollTimer = 0;
+    for (const p of [...this.pending.values()]) this.dropPending(p);
+    for (const p of this.programs.values()) p.dispose();
+    this.programs.clear();
+    this.gl.deleteVertexArray(this.quadVao);
+  }
+
   /** True if the sized internal format is colour-renderable here (WebGL2 core + enabled extensions). */
   colorRenderable(internalFormat: number): boolean {
     const gl = this.gl;
