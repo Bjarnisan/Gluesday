@@ -813,7 +813,7 @@ export function letteringLimitsAt(ladder: number): LetteringLimits {
   const s = clamp01(finite(ladder, 0.5));
   if (s >= LETTERING_READABLE_FROM) return LETTERING_LIMITS;
   const [a, b, t] = s <= 0.25 ? [LETTERING_LIMITS_DAYCARE, LETTERING_LIMITS_KINDERGARTEN, s / 0.25] : [LETTERING_LIMITS_KINDERGARTEN, LETTERING_LIMITS, (s - 0.25) / (LETTERING_READABLE_FROM - 0.25)];
-  const out = {} as { [K in keyof LetteringLimits]: number };
+  const out = {} as { -readonly [K in keyof LetteringLimits]: number };
   for (const k of Object.keys(LETTERING_LIMITS) as (keyof LetteringLimits)[]) out[k] = a[k] + (b[k] - a[k]) * t;
   return out;
 }
