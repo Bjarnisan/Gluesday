@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The hand of a glue brush bead (strokeHand.ts, owner skill ladder): the same stroke squeezed by a worse hand has a more uneven
  * width; God-like is perfectly even; the Weekend crafter hand is the plain look the brush had before the hand existed.
  */
@@ -12,12 +12,12 @@ const PPM = 300 / 25.4;
 const stroke: GlueStroke = { points: [[5 * PPM, 20 * PPM], [65 * PPM, 20 * PPM]], widthMm: 3.4 };
 
 /** Bead width (cells with glue in a column) at each column of the middle stretch (10 mm in from both ends). */
-function widths(sm: { data: Uint8ClampedArray; w: number; h: number; cell: number; x0: number; y0: number }): number[] {
+function widths(sm: { data: Uint8ClampedArray; w: number; h: number; cell: number; x0: number; y0: number }, min = 128): number[] {
   const out: number[] = [];
   const c0 = Math.ceil((15 * PPM - sm.x0) / sm.cell), c1 = Math.floor((55 * PPM - sm.x0) / sm.cell);
   for (let x = c0; x < c1; x++) {
     let n = 0;
-    for (let y = 0; y < sm.h; y++) if (sm.data[(y * sm.w + x) * 4 + 1] > 128) n++;
+    for (let y = 0; y < sm.h; y++) if (sm.data[(y * sm.w + x) * 4 + 1] > min) n++;
     out.push(n);
   }
   return out;
@@ -62,9 +62,28 @@ describe('bead width by skill', () => {
       expect(v(0.5)).toBeGreaterThan(v(1));
     });
   }
+  it('glue stick: an even swath at God-like, swelling and pinched at Daycare', () => {
+    // (a low threshold finds the outline: the streaks inside the swath are the material, at every level)
+    const v = (s: number) => variance(widths(buildStrokeMap('glue-stick', { ...stroke, widthMm: 8 }, PPM, 7, 0.5, s)!, 16));
+    expect(v(1)).toBeLessThanOrEqual(v(0.5));
+    expect(v(0)).toBeGreaterThan(v(0.5) * 2 + 0.5);
+  });
   it('the default skill argument is the Weekend crafter hand (unchanged output)', () => {
     const a = buildHotLayerMap([stroke], PPM, 7)!;
     const b = buildHotLayerMap([stroke], PPM, 7, 0.5)!;
     expect(Array.from(a.data)).toEqual(Array.from(b.data));
+  });
+});
+
+describe('strays by skill', () => {
+  it('a flawless hand drags no strings off the bead, a clumsy one does', () => {
+    // string distance code (A channel) over many seeds
+    const strings = (s: number) => {
+      let n = 0;
+      for (let seed = 1; seed < 9; seed++) n += buildHotLayerMap([stroke], PPM, seed, s)!.data.filter((v, i) => i % 4 === 3 && v > 0).length;
+      return n;
+    };
+    expect(strings(1)).toBe(0);
+    expect(strings(0)).toBeGreaterThan(strings(0.5));
   });
 });

@@ -540,6 +540,8 @@ export function Viewport() {
     const l = createGlueLayer(s.project);
     l.glue = glue;
     l.name = `${glueName(glue)} smear`;
+    // the hand that squeezes it is kept with the layer, so a later change of the default skill leaves this glue alone
+    l.laid = { v: 1, skill: effectiveDefault(s.project, 'skill') };
     const lp = mat3Apply(mat3Invert(layerMatrix(l, null)), p[0], p[1]);
     l.strokes = [{ points: [lp], widthMm }];
     s.updateProject((d) => void d.layers.push(l as never), { label: 'Glue smear', coalesce: key });

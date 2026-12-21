@@ -294,6 +294,12 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (typeof v === 'number' && Number.isFinite(v)) paper.inkBleed = Math.min(1, Math.max(0, v));
     else delete paper.inkBleed;
   }
+  // the hand that laid a tape strip or squeezed a glue smear (skill ladder value): a bad value is dropped (= the project's default)
+  if (l.laid !== undefined) {
+    const v = l.laid;
+    if ((layer.kind === 'glue' || layer.kind === 'tape') && isObj(v) && v.v === 1 && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: 1, skill: Math.min(1, Math.max(0, v.skill)) };
+    else delete l.laid;
+  }
   if (l.sticker !== undefined) {
     const s = canBeSticker(layer.kind) ? normalizeSticker(l.sticker) : undefined;
     if (s) l.sticker = s;

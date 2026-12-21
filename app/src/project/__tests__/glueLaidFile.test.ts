@@ -1,0 +1,32 @@
+/** The hand kept with a glue smear (GlueLayer.laid): survives save and load, garbage is dropped, absent stays absent. */
+import { describe, expect, it } from 'vitest';
+import { createGlueLayer, createProject } from '../../model/factory';
+import type { GlueLayer } from '../../model/types';
+import { normalizeProject, packProject, unpackProject } from '../zip';
+
+const card = (laid?: unknown) => {
+  const p = createProject({ styleId: 'cutglue' });
+  const g = createGlueLayer(p);
+  g.strokes = [{ points: [[10, 10], [90, 30]], widthMm: 4 }];
+  if (laid !== undefined) g.laid = laid as GlueLayer['laid'];
+  p.layers.push(g);
+  return p;
+};
+const loaded = (laid: unknown) => (normalizeProject(JSON.parse(JSON.stringify(card(laid)))).layers[0] as GlueLayer).laid;
+
+describe('glue smear skill in the file', () => {
+  it('round trip', () => {
+    const out = unpackProject(packProject(card({ v: 1, skill: 0.25 }), []));
+    expect((out.project.layers[0] as GlueLayer).laid).toEqual({ v: 1, skill: 0.25 });
+    expect(out.warnings).toEqual([]);
+  });
+  it('a smear without it loads without the key', () => {
+    const out = unpackProject(packProject(card(), []));
+    expect('laid' in out.project.layers[0]).toBe(false);
+  });
+  it('garbage is dropped, numbers are clamped', () => {
+    for (const bad of [7, 'x', null, [], {}, { v: 2, skill: 0.5 }, { v: 1 }, { v: 1, skill: 'a' }]) expect(loaded(bad)).toBeUndefined();
+    expect(loaded({ v: 1, skill: 9, extra: 1 })).toEqual({ v: 1, skill: 1 });
+    expect(loaded({ v: 1, skill: -1 })).toEqual({ v: 1, skill: 0 });
+  });
+});

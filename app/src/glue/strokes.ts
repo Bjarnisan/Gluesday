@@ -44,9 +44,13 @@ function resample(pts: [number, number][], step: number): [number, number][] {
   return out;
 }
 
-/** Extra stray strings of a clumsy hand (its own hash of the stroke seed: the plain strings keep their draws). */
-function strayCount(hand: BeadHand, sd: number): number {
-  return hand.stray > 0 ? Math.floor(hand.stray + new Rng(hashSeed(sd, 'bead-stray')).float()) : 0;
+/**
+ * Strings dragged off the end of a hot-glue bead: the plain draw (0..2) plus a clumsy hand's extra strays (their own hash of
+ * the stroke seed: the plain strings keep their draws); none at all for a flawless hand.
+ */
+function stringCount(hand: BeadHand, plain: number, sd: number): number {
+  if (hand.perfect) return 0;
+  return plain + (hand.stray > 0 ? Math.floor(hand.stray + new Rng(hashSeed(sd, 'bead-stray')).float()) : 0);
 }
 
 interface StrokeParam {
@@ -96,7 +100,7 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
     let hFilm = 0.09 + 0.14 * streak + 0.24 * Math.exp(-(((w - 0.38 - av) / 0.3) ** 2));
     let sFilm = 0.6 + 0.4 * streak;
     const q = (s - (total - tail)) / tail;
-    if (q > 0 && beadness < 1) {
+    if (q > 0 && beadness < 1 && !hand.perfect) {
       const drop = smoothstep(0.25, 0.75, streak) < q * 0.95 ? 0.12 : 1;
       hFilm *= (1 - 0.55 * q) * drop;
       sFilm *= drop;
@@ -118,7 +122,8 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
   }
   // microbubbles trapped in the film: little domes on top of it
   const area = total * halfW * 2;
-  const nB = Math.min(80, Math.round(area / lerp(22, 60, beadness)));
+  // (no trapped air under a flawless hand)
+  const nB = hand.perfect ? 0 : Math.min(80, Math.round(area / lerp(22, 60, beadness)));
   for (let i = 0, placed = 0; i < nB * 6 && placed < nB; i++) {
     const k0 = Math.floor(rng.float() * n);
     if (best[k0] > halfW * 0.8 || f.surf[k0] < 0.3) continue;
@@ -241,23 +246,29 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
         if (best[k] > halfW + 0.5) continue;
         const s = S[k], lv = T[k];
         const av = Math.abs(lv);
-        const half = halfW * (1 + 0.03 * hand.wobble * (noise1(s * 0.35, sd) - 0.5));
+        // uneven pressure of a clumsy hand: a swath that swells and pinches (1 at Weekend crafter and above)
+        const press = pressureFactor(hand, noise1(s * 0.11, sd + 21));
+        const q = (s - (total - tail)) / tail;
+        let half = halfW * (1 + 0.03 * hand.wobble * (noise1(s * 0.35, sd) - 0.5)) * (1 + 0.6 * (press - 1));
+        if (hand.rag > 0 && q > 0) half *= 1 + hand.rag * 1.4 * (noise1(s * 1.1, sd + 31) - 0.5) * Math.min(1, q);
         const e = smoothstep(half, half - Math.min(0.45, half * 0.3), av);
         if (e <= 0) continue;
         const ridge = Math.exp(-(((half - 0.7 - av) / 0.45) ** 2)) * 0.35;
         const st = 0.62 * noise2(lv * 1.5 + 11, s * 0.035, sd) + 0.38 * noise2(lv * 4.2 - 7, s * 0.07, sd + 1);
         let d = 0.8 * e * (0.3 + 0.85 * smoothstep(0.22, 0.62, st)) * (1 + ridge);
-        d *= 1 + 0.5 * Math.exp(-s / 1.6);
-        const q = (s - (total - tail)) / tail;
+        d *= 1 + 0.5 * hand.start * Math.exp(-s / 1.6);
+        // where the stick barely touched there is little glue (thin spots), where it was mashed down a fat patch
+        if (press !== 1) d *= press < 1 ? press * press : press;
         if (q > 0) {
           d *= smoothstep(1.05, 0.55, q);
-          if (st < q * 0.85) d *= 0.12;
+          // the dry end breaks up into patches; a flawless hand lifts off in one clean fade
+          if (!hand.perfect && st < q * 0.85 * (1 + 0.4 * hand.rag)) d *= 0.12;
         }
         f.surf[k] = clamp01(d);
       }
       // the odd small crumb ("glue booger") rolled off the stick, left at the side of the swath or
       // where it lifted off; small (0.4-1 mm) and rare, always attached to the smear
-      const nL = Math.floor(M * (0.4 + total / 45) + rng.float());
+      const nL = hand.perfect ? 0 : Math.floor(M * (0.4 + total / 45) + rng.float());
       for (let i = 0, placed = 0; i < nL * 30 && placed < nL; i++) {
         const k = Math.floor(rng.float() * n);
         const atEnd = S[k] > total - 1.5;
@@ -276,7 +287,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
       // a smooth rope with a nozzle blob at the start and a pointed tail (hotGlue.ts), and a hair or
       // two trailing from the end
       paintHotStroke(f, { best, S, total, halfW, seed: sd, hand });
-      const nStr = rng.int(0, 2) + strayCount(hand, sd);
+      const nStr = stringCount(hand, rng.int(0, 2), sd);
       const [ex, ey] = pts[pts.length - 1];
       const starts: [number, number, number][] = [];
       for (let i = 0; i < nStr; i++) starts.push([ex, ey, rng.range(0, Math.PI * 2)]);
@@ -452,7 +463,7 @@ export function buildHotLayerMap(list: readonly GlueStroke[], pxPerMm: number, l
     const total = Math.max(cum, 0.01);
     const sd = rng.int(0, 1 << 30);
     paintHotStroke(f, { best, S, total, halfW, seed: sd, hand });
-    const nStr = rng.int(0, 2) + strayCount(hand, sd);
+    const nStr = stringCount(hand, rng.int(0, 2), sd);
     const [ex, ey] = pts[pts.length - 1];
     const starts: [number, number, number][] = [];
     for (let i = 0; i < nStr; i++) starts.push([ex, ey, rng.range(0, Math.PI * 2)]);

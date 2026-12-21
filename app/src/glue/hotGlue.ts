@@ -455,11 +455,12 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
     if (hand.wobble !== 1) lump = 1 + (lump - 1) * hand.wobble;
     // uneven pressure: blobs where too much came out, thin spots where it let up
     const press = pressureFactor(hand, noise1(s * 0.11, seed + 21));
-    const w = halfW * lump * startBlob * taper * press;
+    // (capped inside the cells the stroke parametrisation covers; only a clumsy hand's blob on top of the start blob gets there)
+    const w = Math.min(halfW * lump * startBlob * taper * press, halfW * 1.9);
     let d = w - best[k];
     if (acc.N) d += (acc.N[k] - 0.5) * acc.nz;
     if (d < -HOT_DR * 1.05) continue;
-    put(acc, k, d, d > 0 ? Tm * Math.min(1, 0.35 + w / Math.max(halfW, 0.3) * 0.65) * hotProfile(d / Math.max(w, 0.2)) : 0);
+    put(acc, k, d, d > 0 ? Tm * Math.min(Math.max(1, press), 0.35 + w / Math.max(halfW, 0.3) * 0.65) * hotProfile(d / Math.max(w, 0.2)) : 0);
   }
   finishHot(f, acc, { tuck: false, merge: true });
 }
