@@ -2785,7 +2785,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - The layer-contact effects depend on the card maker's skill.
 - Source: U014, 18 Dec.
 - Check: Changing skill changes bump, lift and show-through on the same layout.
-- Evidence: contact design Â§6 (skill mixer), Â§6.5 category-to-parameter map, Â§11.4 (design notes, not in repo); build order W1 model-mixer, W3 ui-mixer, W4 glue-build. Missing: Glue has no skill input today (grep 'skill' in `app/src/glue` finds only test fixtures).
+- Evidence: contact design Â§6 (skill mixer), Â§6.5 category-to-parameter map, Â§11.4 (design notes, not in repo); build order W1 model-mixer, W3 ui-mixer, W4 glue-build. Missing: Glue has no skill input today (grep 'skill' in `app/src/glue` finds only test fixtures). CPU helpers now exist (not wired, seen: no): `app/src/glue/contact.ts` contactAreaFraction/airGapFraction/glueSpreadMm/glueEvenness by skill, tests `app/src/glue/__tests__/contact.test.ts`; still to do: feed them into the glue map and the bump/lift render.
 - Note: User requirement U014.
 
 **GLU-033 Â· Contact effects depend on pressing** â€” *Designed* (owner: build order) Â· user
@@ -2793,7 +2793,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - The layer-contact effects depend on how hard the maker pressed down when gluing.
 - Source: U014, 18 Dec.
 - Check: Harder pressing gives tighter contact and sharper bumps; light pressing gives lifted areas.
-- Evidence: contact design Â§6.5 Pressing, Â§3.1, Â§4.1 (design notes, not in repo); build order W1 model-mixer, W3 ui-mixer, W3 rc S1, W4 glue-build. Missing: No Pressing control or parameter exists.
+- Evidence: contact design Â§6.5 Pressing, Â§3.1, Â§4.1 (design notes, not in repo); build order W1 model-mixer, W3 ui-mixer, W3 rc S1, W4 glue-build. Missing: No Pressing control or parameter exists. A pure `defaultPressing(skill)` and a `pressing` argument on contactAreaFraction/glueSpreadMm exist in `app/src/glue/contact.ts` (unwired, seen: no).
 - Note: User requirement U014.
 
 **GLU-034 Â· Pressing alone visibly changes a piece** â€” *Designed* (owner: build order) Â· deduced
