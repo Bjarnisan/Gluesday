@@ -258,7 +258,9 @@ void main() {
   float blur = u_inkAbs * 0.9;
   // posterize rebuilds the picture from a smooth (~0.7 mm) version of it: flat areas, clean boundaries
   float aBlur = pm == 7 ? max(blur, log2(max(1.0, 0.7 / (mmPerTex * pixTex)))) : blur;
-  vec4 A = albedoAt(v_tex, pixTex, aBlur);
+  // ink wicks along the fibres of an absorbent sheet: the edge of a printed shape wanders by up to ~0.05 mm (0 on coated stock)
+  vec2 wick = pm > 1 && pm < 6 ? (vec2(ps.tooth, pf.f) - 0.5) * (0.14 * u_inkAbs / mmPerTex) : vec2(0.0);
+  vec4 A = albedoAt(v_tex + wick, pixTex, aBlur);
   vec3 img = toLin(A.rgb);
   vec3 paperLin = toLin(u_base);
   vec3 col;
@@ -320,16 +322,17 @@ void main() {
       bool riso = pm == 6;
       bool news = pm == 4;
       vec3 i1 = img, i2 = img, i3 = img;
-      if (pm != 3) {
-        float mr = (riso ? 0.28 : 0.09) * u_regScale / mmPerTex;
+      {
+        // plates off by about 0.03 mm (magazine, at most 0.1), 0.09 mm (newsprint, at most 0.15), 0.28 mm (riso)
+        float mr = (riso ? 0.28 : news ? min(0.09 * u_regScale, 0.11) : min(0.03 * u_regScale, 0.08)) / mmPerTex;
         float bb = news ? blur + 0.5 : blur;
         i1 = toLin(albedoAt(v_tex + (riso ? vec2(mr, 0.3 * mr) : vec2(mr, -0.6 * mr)), pixTex, bb).rgb);
         i2 = toLin(albedoAt(v_tex + (riso ? vec2(-0.5 * mr, -0.8 * mr) : vec2(-0.7 * mr, 0.4 * mr)), pixTex, bb).rgb);
-        if (news) i3 = toLin(albedoAt(v_tex + vec2(0.3 * mr, 1.1 * mr), pixTex, bb).rgb);
+        if (!riso) i3 = toLin(albedoAt(v_tex + vec2(0.3 * mr, 1.1 * mr), pixTex, bb).rgb);
       }
-      float cell = 25.4 / max(news ? u_lpi * 0.8 : u_lpi, 20.0);
-      T = screenT(riso, i1, i2, i3, img, pmm, cell, news ? 0.3 : 0.12 + 0.2 * u_inkAbs, news ? 0.22 : 0.0, pixMm);
-      if (news) T = mix(T, vec3(luma(T)), 0.12);
+      float cell = 25.4 / clamp(u_lpi, 20.0, news ? 85.0 : 175.0);   // (a newspaper press cannot hold a finer screen)
+      // (physical dot gain only; the optical share comes from the light spread in inkT)
+      T = screenT(riso, i1, i2, i3, img, pmm, cell, news ? 0.3 : 0.28 + 0.2 * u_inkAbs, news ? max(u_inkAbs, 0.75) : u_inkAbs, pixMm);
 #endif
     }
     // ink density drifts a little across a printed sheet (+-1-4 % on dense ink, ~13 mm patches)
