@@ -12,8 +12,8 @@
  *  - God-like (1) has exactly zero faults and zero hand error; physical limits are x beyondPhysicsScale (0.75);
  *  - how OFTEN a fault happens falls much faster with skill than how BIG it is: a Master slips rarely, but a slip
  *    still looks like a slip (every fault has a smallest visible size);
- *  - from Weekend crafter up, tape is laid straight (TAPE_GUARANTEE); at every level lettering stays readable
- *    (LETTERING_LIMITS);
+ *  - from Weekend crafter up, tape is laid straight (TAPE_GUARANTEE); lettering is readable from Weekend crafter up
+ *    (LETTERING_LIMITS from ladder 0.4; looser for the two child levels: letteringLimitsAt);
  *  - no randomness: the only "random" outputs are hashes of a caller's seed (makerTraits, pieceState).
  *
  * NOT WIRED IN: nothing imports this module yet. The tables in cut/, glue/, glitter/ and sticker/ stay the source of
@@ -470,7 +470,7 @@ export const TASKS = {
     },
     faults: {
       /** About 1 strip in 4 at Daycare, 1 in 8 at Kindergarten, 1 in 800 at Weekend crafter, never from Master up. */
-      foldedEnd: F('perStrip', [0.35, 0], [12, 4, 4], 'mm', 'leave', 'the free end swings round and its sticky side meets itself; it is pressed down folded over, askew, the sticky back showing and not stuck', { rateGamma: 1.6 }),
+      foldedEnd: F('perStrip', [0.35, 0], [12, 4, 4], 'mm', 'leave', 'the free end swings round and its sticky side meets itself; it is pressed down folded over, askew, the sticky back showing and not stuck', { rateGamma: 1.6, onlyAbove: 0.05 }),
       relaid: F('perStrip', [0.3, 0.01], [10, 3, 3], 'mm', 'relay', 'laid crooked, peeled back and laid again: a crease and lifted paper fibres under the tape'),
     },
   },
@@ -643,13 +643,13 @@ export const TASKS = {
     what: 'Setting cut-out letters in a line: spacing and baseline.',
     needs: { planning: 0.95, aim: 0.85, patience: 0.8 },
     measures: {
-      rotSdDeg: M(8, 0.5, 'deg', 'turn of each letter, SD', { gamma: 0.8, cap: 4.8 }),
-      baselineSdFrac: M(0.07, 0.005, 'frac', 'up-and-down scatter of each letter, as a share of the letter height, SD', { gamma: 0.8, cap: 0.048 }),
-      gapCv: M(0.45, 0.04, 'frac', 'how uneven the gaps between letters are', { gamma: 0.8, cap: 0.4 }),
-      baselineDriftFrac: M(0.25, 0.01, 'frac', 'climb or sag of the whole line over ten letters, as a share of the letter height', { habit: 1, cap: 0.25 }),
+      rotSdDeg: M(13, 0.5, 'deg', 'turn of each letter, SD', { gamma: 1.15 }),
+      baselineSdFrac: M(0.13, 0.005, 'frac', 'up-and-down scatter of each letter, as a share of the letter height, SD', { gamma: 1.15 }),
+      gapCv: M(0.6, 0.04, 'frac', 'how uneven the gaps between letters are'),
+      baselineDriftFrac: M(0.5, 0.01, 'frac', 'climb or sag of the whole line over ten letters, as a share of the letter height', { habit: 1, gamma: 1.5 }),
     },
     faults: {
-      ranOutOfRoom: F('perLine', [0.6, 0], [0.6, 0.2, 0.2], 'frac', 'leave', 'letters are set from the left with no dry fit; the last ones are squeezed together to fit', { onlyAbove: 0.2 }),
+      ranOutOfRoom: F('perLine', [0.85, 0], [0.9, 0.2, 0.2], 'frac', 'leave', 'letters are set from the left with no dry fit; the last ones are squeezed together to fit', { onlyAbove: 0.2 }),
     },
   },
   'place.sticker': {
@@ -747,7 +747,7 @@ export const TAPE_GUARANTEE = {
   /** Change of width along the strip in mm, at EVERY level: the roll is slit to one width. */
   widthVarMm: 0,
   /** From this ladder value up no end is ever folded over on itself, in any context. */
-  noFoldedEndFrom: MASTER_LEVEL,
+  noFoldedEndFrom: 0.5,
   /** Most creases on a 40 mm strip. */
   maxWrinklesPer40mm: 0.75,
 } as const;
@@ -756,8 +756,10 @@ export const TAPE_GUARANTEE = {
 export const SLIP_SD_LIMIT = 2.5;
 
 /**
- * Lettering stays readable at every level. No letter may be turned, shifted, resized or thinned past these, whatever
- * the level, the context or the user's jitter setting; letters never swap places and never cover one another.
+ * Lettering is readable from Weekend crafter up: from ladder 0.4 no letter may be turned, shifted or thinned past
+ * these, whatever the context or the user's jitter setting. The two child levels have looser limits
+ * (LETTERING_LIMITS_KINDERGARTEN, LETTERING_LIMITS_DAYCARE; letteringLimitsAt blends them): Kindergarten is clumsy
+ * but readable, Daycare may be really hard to read. At every level letters never swap places.
  */
 export const LETTERING_LIMITS = {
   /** Largest turn of one letter, degrees (the layout's existing limit at jitter 1). */
@@ -774,6 +776,47 @@ export const LETTERING_LIMITS = {
   /** A cutting fault on a letter is never longer than this share of the stroke (cut/toolRegion.ts EVENT_CAP_FRAC). */
   maxEventFrac: 0.4,
 } as const;
+
+export type LetteringLimits = { readonly [K in keyof typeof LETTERING_LIMITS]: number };
+
+/** Kindergarten (ladder 0.25): clumsy, crowded, but every word can still be read. */
+export const LETTERING_LIMITS_KINDERGARTEN: LetteringLimits = {
+  maxRotDeg: 18,
+  maxBaselineFrac: 0.18,
+  maxLineDriftFrac: 0.7,
+  minGapScale: 0.15,
+  maxGapScale: 2.4,
+  maxStrokeLossFrac: 0.45,
+  maxEventFrac: 0.5,
+};
+
+/**
+ * Daycare (ladder 0): letters may be really hard to read. Turn and height scatter are the real ranges for small
+ * children (up to 20 to 30 degrees, a third of the height); a gap may close to nothing (letters touch, but keep their
+ * order); a stroke may lose most of its width and a cutting fault may chop most of an arm.
+ */
+export const LETTERING_LIMITS_DAYCARE: LetteringLimits = {
+  maxRotDeg: 30,
+  maxBaselineFrac: 0.3,
+  maxLineDriftFrac: 1,
+  minGapScale: 0,
+  maxGapScale: 3,
+  maxStrokeLossFrac: 0.7,
+  maxEventFrac: 0.8,
+};
+
+/** From this ladder value up the full readability limits (LETTERING_LIMITS) hold. */
+export const LETTERING_READABLE_FROM = 0.4;
+
+/** The lettering limits at ladder: Daycare's at 0, Kindergarten's at 0.25, the strict ones from 0.4 up, blended between. */
+export function letteringLimitsAt(ladder: number): LetteringLimits {
+  const s = clamp01(finite(ladder, 0.5));
+  if (s >= LETTERING_READABLE_FROM) return LETTERING_LIMITS;
+  const [a, b, t] = s <= 0.25 ? [LETTERING_LIMITS_DAYCARE, LETTERING_LIMITS_KINDERGARTEN, s / 0.25] : [LETTERING_LIMITS_KINDERGARTEN, LETTERING_LIMITS, (s - 0.25) / (LETTERING_READABLE_FROM - 0.25)];
+  const out = {} as { [K in keyof LetteringLimits]: number };
+  for (const k of Object.keys(LETTERING_LIMITS) as (keyof LetteringLimits)[]) out[k] = a[k] + (b[k] - a[k]) * t;
+  return out;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // The function
@@ -934,7 +977,7 @@ export function taskSkill(ladder: number, task: TaskId, ctx: TaskContext = {}): 
     measures[name] = { value, habit: value * h, chance: value * Math.sqrt(1 - h * h), unit: m.unit };
   }
   const faults: Record<string, FaultValue> = {};
-  const smallCap = ctx.featureMm !== undefined && Number.isFinite(ctx.featureMm) && ctx.featureMm > 0 ? LETTERING_LIMITS.maxEventFrac * ctx.featureMm : Infinity;
+  const smallCap = ctx.featureMm !== undefined && Number.isFinite(ctx.featureMm) && ctx.featureMm > 0 ? letteringLimitsAt(s).maxEventFrac * ctx.featureMm : Infinity;
   for (const [name, f] of Object.entries(t.faults)) {
     const c0 = f.onlyAbove ?? 0;
     const ce = c0 > 0 ? clamp01((c - c0) / (1 - c0)) : c;
@@ -1027,18 +1070,20 @@ export interface LetteringPlacement {
   squeezeFrac: number;
 }
 
-/** How cut-out letters are set in a line at `ladder`, inside LETTERING_LIMITS at every level. */
+/** How cut-out letters are set in a line at `ladder`, inside letteringLimitsAt(ladder): readable from Weekend crafter up. */
 export function letteringPlacement(ladder: number, ctx: TaskContext = {}): LetteringPlacement {
   const r = taskSkill(ladder, 'place.lettering', ctx);
   const m = r.measures;
-  const L = LETTERING_LIMITS;
+  const L = letteringLimitsAt(ladder);
+  const rotSd = Math.min(m.rotSdDeg.value, L.maxRotDeg / SLIP_SD_LIMIT);
+  const baseSd = Math.min(m.baselineSdFrac.value, L.maxBaselineFrac / SLIP_SD_LIMIT);
   const gapCv = m.gapCv.value;
   const squeeze = r.faults.ranOutOfRoom;
   return {
-    rotSdDeg: m.rotSdDeg.value,
-    rotMaxDeg: Math.min(L.maxRotDeg, SLIP_SD_LIMIT * m.rotSdDeg.value),
-    baselineSdFrac: m.baselineSdFrac.value,
-    baselineMaxFrac: Math.min(L.maxBaselineFrac, SLIP_SD_LIMIT * m.baselineSdFrac.value),
+    rotSdDeg: rotSd,
+    rotMaxDeg: Math.min(L.maxRotDeg, SLIP_SD_LIMIT * rotSd),
+    baselineSdFrac: baseSd,
+    baselineMaxFrac: Math.min(L.maxBaselineFrac, SLIP_SD_LIMIT * baseSd),
     lineDriftFrac: m.baselineDriftFrac.value,
     lineDriftMaxFrac: Math.min(L.maxLineDriftFrac, 3 * m.baselineDriftFrac.value),
     gapCv,

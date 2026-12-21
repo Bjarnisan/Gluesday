@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   ABILITY_IDS,
   LETTERING_LIMITS,
+  LETTERING_LIMITS_DAYCARE,
+  LETTERING_LIMITS_KINDERGARTEN,
+  LETTERING_READABLE_FROM,
+  letteringLimitsAt,
   TAPE_GUARANTEE,
   TASKS,
   TASK_IDS,
@@ -182,43 +186,107 @@ describe('skillTasks: the tape guarantee', () => {
     expect(tapeLay(0.25, { lengthMm: 15 }).angleSdDeg).toBeGreaterThan(tapeLay(0.25, { lengthMm: 150 }).angleSdDeg);
   });
 
-  it('a folded-over end is for some strips only: about 1 in 4 at Daycare, 1 in 8 at Kindergarten, rare at Weekend crafter, never from Master', () => {
+  it('a folded-over end is for some strips only: about 1 in 4 at Daycare, 1 in 8 at Kindergarten, never from Weekend crafter up', () => {
     expect(tapeLay(0).foldedEndChance).toBeGreaterThan(0.2);
     expect(tapeLay(0).foldedEndChance).toBeLessThanOrEqual(0.35);
     expect(tapeLay(0.25).foldedEndChance).toBeGreaterThan(0.07);
     expect(tapeLay(0.25).foldedEndChance).toBeLessThan(0.18);
-    expect(tapeLay(0.5).foldedEndChance).toBeLessThan(0.01);
+    expect(tapeLay(0.5).foldedEndChance).toBe(0);
+    expect(taskSkill(0.5, 'tape.lay').faults.foldedEnd.rate).toBe(0);
     for (const ctx of Object.values(CONTEXTS)) {
       for (const s of LADDER.filter((v) => v >= TAPE_GUARANTEE.noFoldedEndFrom)) expect(tapeLay(s, ctx).foldedEndChance).toBe(0);
     }
   });
 });
 
-describe('skillTasks: lettering stays readable', () => {
-  it('holds every limit at every level and in every context', () => {
-    const L = LETTERING_LIMITS;
+describe('skillTasks: lettering is readable from Weekend crafter up', () => {
+  it('the limits are strict from ladder 0.4, looser at Kindergarten, loosest at Daycare, and never tighten downwards', () => {
+    expect(LETTERING_READABLE_FROM).toBeLessThan(0.5);
+    for (const s of LADDER.filter((v) => v >= LETTERING_READABLE_FROM)) expect(letteringLimitsAt(s)).toEqual(LETTERING_LIMITS);
+    expect(letteringLimitsAt(0)).toEqual(LETTERING_LIMITS_DAYCARE);
+    expect(letteringLimitsAt(0.25).maxRotDeg).toBeCloseTo(LETTERING_LIMITS_KINDERGARTEN.maxRotDeg, 9);
+    let prev = letteringLimitsAt(0);
+    for (const s of LADDER.slice(1)) {
+      const cur = letteringLimitsAt(s);
+      for (const k of ['maxRotDeg', 'maxBaselineFrac', 'maxLineDriftFrac', 'maxGapScale', 'maxStrokeLossFrac', 'maxEventFrac'] as const) expect(cur[k]).toBeLessThanOrEqual(prev[k] + EPS);
+      expect(cur.minGapScale).toBeGreaterThanOrEqual(prev.minGapScale - EPS);
+      prev = cur;
+    }
+  });
+
+  it('letters never swap places at any level: a gap never goes below zero', () => {
     for (const ctx of Object.values(CONTEXTS)) {
       for (const s of LADDER) {
         const p = letteringPlacement(s, ctx);
+        expect(p.gapMinScale).toBeGreaterThanOrEqual(0);
+        expect(1 - p.squeezeFrac).toBeGreaterThanOrEqual(-EPS);
+      }
+    }
+  });
+
+  it('Daycare is really hard to read, Kindergarten clumsy, each for its own reasons', () => {
+    const d = letteringPlacement(0);
+    const k = letteringPlacement(0.25);
+    const w = letteringPlacement(0.5);
+    expect(d.rotSdDeg).toBeGreaterThanOrEqual(10);
+    expect(d.rotMaxDeg).toBeGreaterThanOrEqual(25);
+    expect(d.baselineMaxFrac).toBeGreaterThanOrEqual(0.2);
+    expect(d.squeezeChance).toBeGreaterThan(0.6);
+    expect(d.gapMinScale).toBeLessThan(0.1);
+    expect(k.rotSdDeg).toBeGreaterThan(5);
+    expect(k.rotSdDeg).toBeLessThan(d.rotSdDeg);
+    expect(k.rotMaxDeg).toBeLessThanOrEqual(LETTERING_LIMITS_KINDERGARTEN.maxRotDeg + EPS);
+    expect(k.gapMinScale).toBeGreaterThanOrEqual(LETTERING_LIMITS_KINDERGARTEN.minGapScale - EPS);
+    expect(w.rotSdDeg).toBeLessThan(k.rotSdDeg);
+    // small letters: a Daycare cut may chop most of a stroke, an adult's never more than 40 %
+    const cutD = taskSkill(0, 'scissors.letters', { featureMm: 4 }).faults;
+    const cutW = taskSkill(0.5, 'scissors.letters', { featureMm: 4 }).faults;
+    for (const [name, f] of Object.entries(cutW)) {
+      if (!faultSpec('scissors.letters', name).smallWorkCap || f.sizeUnit !== 'mm') continue;
+      expect(f.sizeHi).toBeLessThanOrEqual(0.4 * 4 + EPS);
+      expect(cutD[name].sizeHi).toBeLessThanOrEqual(LETTERING_LIMITS_DAYCARE.maxEventFrac * 4 + EPS);
+    }
+  });
+
+  it('placement never gets worse with more skill', () => {
+    let prev = letteringPlacement(0);
+    for (const s of LADDER.slice(1)) {
+      const cur = letteringPlacement(s);
+      expect(cur.rotSdDeg).toBeLessThanOrEqual(prev.rotSdDeg + EPS);
+      expect(cur.rotMaxDeg).toBeLessThanOrEqual(prev.rotMaxDeg + EPS);
+      expect(cur.baselineSdFrac).toBeLessThanOrEqual(prev.baselineSdFrac + EPS);
+      expect(cur.lineDriftMaxFrac).toBeLessThanOrEqual(prev.lineDriftMaxFrac + EPS);
+      expect(cur.gapMinScale).toBeGreaterThanOrEqual(prev.gapMinScale - EPS);
+      expect(cur.squeezeChance).toBeLessThanOrEqual(prev.squeezeChance + EPS);
+      prev = cur;
+    }
+  });
+
+  it('holds every limit of its level in every context, and the strict ones from Weekend crafter up', () => {
+    for (const ctx of Object.values(CONTEXTS)) {
+      for (const s of LADDER) {
+        const L = letteringLimitsAt(s);
+        if (s >= 0.5) expect(L).toEqual(LETTERING_LIMITS);
+        const p = letteringPlacement(s, ctx);
         expect(p.rotMaxDeg).toBeLessThanOrEqual(L.maxRotDeg);
-        expect(p.rotSdDeg * 2.5).toBeLessThanOrEqual(L.maxRotDeg + EPS);
+        expect(p.rotSdDeg * 2.5).toBeLessThanOrEqual(L.maxRotDeg + 1e-6);
         expect(p.baselineMaxFrac).toBeLessThanOrEqual(L.maxBaselineFrac);
         expect(p.lineDriftMaxFrac).toBeLessThanOrEqual(L.maxLineDriftFrac);
         expect(p.gapMinScale).toBeGreaterThanOrEqual(L.minGapScale);
         expect(p.gapMaxScale).toBeLessThanOrEqual(L.maxGapScale);
         expect(p.gapMinScale).toBeLessThanOrEqual(1);
         expect(p.gapMaxScale).toBeGreaterThanOrEqual(1);
-        // a squeezed line end still leaves a quarter of every gap: letters never overlap
+        // a squeezed line end still leaves the level's smallest gap
         expect(1 - p.squeezeFrac).toBeGreaterThanOrEqual(L.minGapScale - EPS);
         expect(p.squeezeChance).toBeLessThanOrEqual(1);
       }
     }
   });
 
-  it('a cutting fault on a small letter is never longer than 40 % of its stroke', () => {
+  it('from Weekend crafter up a cutting fault on a small letter is never longer than 40 % of its stroke', () => {
     for (const task of ['scissors.letters', 'knife.letters'] as const) {
       for (const featureMm of [1, 2, 4, 8]) {
-        for (const s of LADDER) {
+        for (const s of LADDER.filter((v) => v >= LETTERING_READABLE_FROM)) {
           const r = taskSkill(s, task, { featureMm });
           for (const [k, f] of Object.entries(r.faults)) {
             if (faultSpec(task, k).smallWorkCap && f.sizeUnit === 'mm') expect(f.sizeHi, `${task} ${k}`).toBeLessThanOrEqual(L_EVENT * featureMm + EPS);
