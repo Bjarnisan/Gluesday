@@ -38,6 +38,8 @@ export interface ToolContext {
    * folds crisper along it.
    */
   grainAngle?: number;
+  /** Sideways deflection toward the grain, mm (model/grain.ts grainPullMm: 0 or absent = none, as before). */
+  grainPullMm?: number;
   /**
    * Local half width (px) of the ideal region at an outline point (x, y) with outward normal
    * (nx, ny), up to maxPx (the inside distance field of all rings, outers and holes, built on

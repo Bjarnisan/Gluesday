@@ -25,6 +25,7 @@ import type { PaperTypeId, Vec2 } from '../model/types';
 import { signedArea, type Ring } from '../geometry/polygon';
 import { noise1D } from '../geometry/noise';
 import { Rng } from '../util/random';
+import { grainPull } from '../model/grain';
 import { grainFactor } from './context';
 import { atLevel, bladeSharpnessFor, fuzzOf, grainAlong, hash32, hashU01, minFeatureMm, overcutSpec, roughFactor, type Level7 } from './scale';
 import { PK_CHORD, PK_FLAT, PK_MITRE, PK_SHOULDER, PK_V, type PlanRing, type ScissorsPlan } from './planTypes';
@@ -1096,6 +1097,7 @@ export function executeRing(o: ExecOpts): ExecRing {
       const xv = lerp(ls.x[i], ls.x[i + 1], t);
       const wv = lerp(ls.w[i], ls.w[i + 1], t);
       let e = FA_[k] * G_[k] * SW[k] * (xv + wv) + p.cA * sizeK * AW[k] + KP[k];
+      if (plan.grainPullMm) e += grainPull(Math.cos(ANG[k]), Math.sin(ANG[k]), NX[k], NY[k], plan.grainAngle, plan.grainPullMm);
       if (ovalAmp) e += ovalAmp * Math.cos((4 * Math.PI * U[k]) / P + ovalPh) + lobeAmp * Math.cos((6 * Math.PI * U[k]) / P + lobePh);
       for (const g of gross) {
         if (g.type === 'lurch') continue;

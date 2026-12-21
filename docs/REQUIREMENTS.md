@@ -2357,7 +2357,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Some paper types have properties that depend on direction (grain).
 - Source: U020, 18 Dec. The user wrote 'pine direction': the grain direction.
 - Check: Papers with grain store a grain direction, and that direction changes how they cut or tear.
-- Evidence: `app/src/cut/context.ts:17-22, 31-39` (grainFactor); `app/src/cut/torn.ts:49-50, 163-165` (tears straighter along the grain; newsprint 0.4, others 0.55); `app/src/cut/folded.ts:278-281, 491-501`; `app/src/cut/index.ts:77-81` (grain per sheet); `app/src/render/shaders/paper.ts:63-65` (texture in grain space). Missing: No per-paper anisotropy table (only newspaper vs the rest for tears); scissors and knife cuts ignore the grain ('wrapping paper is easier to cut one way'); curl, cockle and motion do not use per-paper grain data. Designed in contact design Â§5.2 (PAPER_CONTACT W1, csg W2-W3).
+- Evidence: `app/src/cut/context.ts:17-22, 31-39` (grainFactor); `app/src/cut/torn.ts:49-50, 163-165` (tears straighter along the grain; newsprint 0.4, others 0.55); `app/src/cut/folded.ts:278-281, 491-501`; `app/src/cut/index.ts:77-81` (grain per sheet); `app/src/render/shaders/paper.ts:63-65` (texture in grain space). Update 21 Dec (seen: no): per-paper grain table `PAPER_GRAIN` (strength + longFibre) in `app/src/model/grain.ts`; sideways pull toward the grain in scissors (`cut/snips.ts`), knife (`cut/strokes.ts` hand, set in `cut/knife.ts`) and torn (`cut/torn.ts`, long-fibre papers x1.5), scaled by strength x human (God-like 0); `glueCockleRidgeAngle` (`glue/glueMap.ts`) gives the cockle ridge direction. The pull is OFF (`GRAIN_PULL_ENABLED = false`) so pinned outputs are unchanged; tests `model/__tests__/grain.test.ts`, `cut/__tests__/grainPull.test.ts`. Missing: switching the pull on needs a golden refresh; curl and motion do not use the grain data; the cockle shader has no ridge-angle uniform. Designed in contact design Â§5.2 (PAPER_CONTACT W1, csg W2-W3).
 - Note: User requirement U020.
 
 **PAP-35 Â· One grain angle per piece** â€” *Partly met* (owner: build order) Â· deduced
@@ -2380,7 +2380,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Each paper type has an anisotropy strength: wrapping 1, newspaper 1, tissue 0.9, kraft 0.8, cardboard 0.7, magazine 0.6, printer and construction 0.5, cardstock and parchment 0.4, vellum 0.3, watercolour and matte 0.2, glossy 0.15, glitter 0.1, foil 0.
 - Source: Deduced from U020 (18 Dec); contact design Â§5.2 per-paper anisotropy; contact design context ADDED REQUIREMENT 2; build order: build_plan D16; build order: wave-1 model-mixer brief amendment 5: Serves U020 ('wrapping paper is much easier to cut in one direction').
 - Check: PAPER_CONTACT.anisotropy table unit test; grainFactor along = 1 âˆ’ 0.6Â·anisotropy.
-- Evidence: contact design Â§5.2 per-paper anisotropy (design notes, not in repo); build order D16 and D8 A3: model-mixer W1 adds PAPER_CONTACT.anisotropy in `model/contact.ts` (design notes, not in repo). Missing: `app/src/model/papers.ts` has no anisotropy field; `model/contact.ts` does not exist.
+- Evidence: contact design Â§5.2 per-paper anisotropy (design notes, not in repo); build order D16 and D8 A3: model-mixer W1 adds PAPER_CONTACT.anisotropy in `model/contact.ts` (design notes, not in repo). Update 21 Dec (seen: no): `PAPER_GRAIN[id].strength` in `app/src/model/grain.ts` holds these values (test keeps it equal to `cut/scale.ts` PAPER_ANISOTROPY). Missing: `model/contact.ts` does not exist; the table is not inside `papers.ts` and `grainAlong` (1 - 0.6 x strength) is still read from the cut table.
 - Note: Also recorded as: "Each paper type carries an anisotropy (grain ratio) and an aging (yellowing tendency 0..1) value."
 
 **PAP-38 Â· Grain data per paper type** â€” *Planned* (owner: build order) Â· deduced
@@ -2388,7 +2388,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Each paper type carries grain data: tear grain ratio r, roughness-exponent difference by direction, fringe across/along factor, bending stiffness MD/CD and hygroexpansion CD/MD (e.g. newspaper and wrapping r 2.2-3, kraft 2.0, printer and magazine 1.3, cardstock 1.5, tissue 1.2, mould-made watercolour and glossy photo, foil, vellum 1.0-1.1).
 - Source: Deduced from U020 (18 Dec); insights_contact C1 (research notes, not in repo); `PAPER_MECHANICS.md` Â§2.2; build order D16: PAPER_CONTACT anisotropy in `model/contact.ts` W1 (design notes, not in repo): U020 asks for thickness and orientation-dependent properties per paper type; one table feeds tears, curl, cockle and motion.
 - Check: PAPER_CONTACT has these fields for every paper id; unit test reads them in cut, wet and motion code.
-- Evidence: build order D15 C1 -> model-mixer W1 (PAPER_CONTACT) (design notes, not in repo); insight C1 table (research notes, not in repo). Missing: No grain data table in code.
+- Evidence: build order D15 C1 -> model-mixer W1 (PAPER_CONTACT) (design notes, not in repo); insight C1 table (research notes, not in repo). Update 21 Dec (seen: no): partial table `PAPER_GRAIN` (strength, longFibre) in `app/src/model/grain.ts`. Missing: tear grain ratio r, roughness-exponent difference, fringe factor, MD/CD stiffness and hygroexpansion.
 - Note: All values [E] starting points.
 
 **PAP-39 Â· Texture follows the grain direction** â€” *Partly met* (owner: build order: paper-texture gates with render-realism-a) Â· deduced
@@ -2404,7 +2404,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - There is no grain-direction control in the UI for now; the per-layer grain field exists for later use.
 - Source: Deduced from build order: build_plan D13 (contact O29): Keeps the UI simple; data is ready.
 - Check: No grain control in panels; Layer.grainAngle exists.
-- Evidence: no grain control in `app/src/ui/panels/LookSections.tsx` PaperSection (:194-248); build order D13 O29 (design notes, not in repo). Missing: The per-layer grain field does not exist yet (LayerBase in `app/src/model/types.ts:146-163` has none; only PieceSource.grainAngle in `app/src/build/types.ts:71`). Build csg W2.
+- Evidence: no grain control in `app/src/ui/panels/LookSections.tsx` PaperSection (:194-248); build order D13 O29 (design notes, not in repo). Update 21 Dec (seen: no): `LayerBase.grainAngle?` (absent = 0) in `app/src/model/types.ts` and `grainAngleFor(layer, { quarterTurn })` in `app/src/model/grain.ts` (adds rotation, mirror, quarter turn). Missing: nothing reads `layer.grainAngle` yet (build/imageSources.ts and Renderer still use their own angle; the zip loader may need a line to keep the field); no `BuiltPiece.grainAngle`.
 
 **PAP-41 Â· Paper bends more easily along the grain** â€” *Designed* (owner: build order: L1-L3, UI design) Â· deduced
 

@@ -45,6 +45,7 @@
 import type { CutResult, Ring } from '../build/types';
 import type { GlueParams, GlueTypeId, PaperType, PieceLook } from '../model/types';
 import { beyondHumanScale } from '../model/skill';
+import { cockleRidgeAngle } from '../model/grain';
 import { hashSeed } from '../util/random';
 import { GlueField } from './field';
 import { HOT_HEIGHT_MM } from './hotGlueCodec';
@@ -133,6 +134,15 @@ export function glueCockleFactor(look: PieceLook, paper: PaperType): number {
 }
 
 /**
+ * Direction the wet-glue cockle ridges run (radians, wrapped to (-pi/2, pi/2]): across the paper grain. Absent or zero
+ * strength gives the ridge angle of a grain at 0. For the shader to pick up once it has a ridge-angle uniform (none yet:
+ * u_wet is a scalar), and for any CPU consumer of the cockle direction.
+ */
+export function glueCockleRidgeAngle(grainAngle: number | undefined): number {
+  return cockleRidgeAngle(Number.isFinite(grainAngle) ? (grainAngle as number) : 0);
+}
+
+/**
  * How much wetter a clumsy hand makes the job: too much glue, spread unevenly, left to soak. Weekend crafter (0.5) is 1,
  * the value every earlier look was tuned at; Daycare 1.5; God-like 0.5 (even a perfect hand cannot make water dry).
  */
@@ -200,6 +210,43 @@ export function glitterGlueCurl(look: PieceLook, paper: PaperType): number {
   if (look.glue.type !== 'glitter-glue') return 0;
   const stiff = Math.min(1, Math.max(0, paper.stiffness));
   return Math.min(0.6, look.glue.amount * look.glue.amount * (1 - stiff) * (1 - stiff) * beyondHumanScale(look.cut.skill) * 0.9);
+}
+
+/**
+ * Big thin sheet glued only at the edges / centre: the unglued stretches between glue points bow up and puff (0 = nothing:
+ * small pieces, stiff paper, no adhesive, and the foam pads / tape which hold the sheet flat or lift it on purpose). More with
+ * thin paper and wet glue, more for a clumsy hand. sizeMm = the piece's longer side. Capped at 1.
+ */
+export function bigSheetBow(look: PieceLook, paper: PaperType, sizeMm: number): number {
+  const wet = GLUE_WETNESS[look.glue.type] ?? 0;
+  if (!(wet > 0.04) || !(sizeMm > 80)) return 0;
+  const size = Math.min(1, (sizeMm - 80) / 220);
+  const thin = (1 - Math.min(1, Math.max(0, paper.stiffness))) ** 2;
+  return Math.min(1, size * thin * (0.3 + 0.7 * wet) * (wetSkillMult(look.cut.skill) / 1.5) * 1.4);
+}
+
+/**
+ * Torn edge curl: a torn paper edge lifts and curls a little where glue is wet or missing near it (0 = nothing: other cut
+ * tools, no adhesive, stiff card). Thin paper curls most; wet glue adds a little; a skilled hand curls it least but never to
+ * zero (the fibres relax on their own). Capped at 1.
+ */
+export function tornEdgeCurl(look: PieceLook, paper: PaperType): number {
+  if (look.cut.tool !== 'torn' || look.glue.type === 'none') return 0;
+  const wet = GLUE_WETNESS[look.glue.type] ?? 0;
+  const thin = 1 - Math.min(1, Math.max(0, paper.stiffness));
+  return Math.min(1, thin * thin * (0.6 + 0.4 * wet) * (0.7 + 0.3 * beyondHumanScale(look.cut.skill)) * 1.2);
+}
+
+/**
+ * Glossy / coated photo paper on wet glue slides when pressed: the glue cannot soak in, so it squeezes out along one side as
+ * a bright smear (0 = nothing: matt papers, foil, dry adhesives, and exactly none at God-like where beyondHumanScale is 0).
+ * No CPU placement hook exists outside the forbidden state/ files, so this is shading only: the piece does not move.
+ * Capped at 0.7.
+ */
+export function glossySlideSmear(look: PieceLook, paper: PaperType): number {
+  const wet = GLUE_WETNESS[look.glue.type] ?? 0;
+  if (wet < 0.3 || paper.gloss < 0.85 || (paper.metallic ?? 0) > 0) return 0;
+  return Math.min(0.7, wet * (0.4 + 0.6 * look.glue.amount) * beyondHumanScale(look.cut.skill) * 0.9);
 }
 
 /**

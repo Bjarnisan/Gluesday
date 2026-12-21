@@ -13,6 +13,7 @@
  * treatment (mitred, chamfered, spiked, overcut, notched, filleted).
  */
 import type { Vec2 } from '../model/types';
+import { grainPull } from '../model/grain';
 import { dedupe, pointInRing, removeSelfIntersections, resample, signedArea, type Ring } from '../geometry/polygon';
 import { LoopNoise } from '../geometry/noise';
 import type { Rng } from '../util/random';
@@ -171,6 +172,8 @@ export interface StrokeHand {
   stab?: { prob: number; lenPx: Range };
   /** Blade-drag torn tags (dull blade): rate per px of outline, height and width; grain(tx, ty) multiplies the rate. */
   tags?: { perPx: number; heightPx: Range; widthPx: Range; grain?: (tx: number, ty: number) => number };
+  /** Sideways deflection toward the paper grain (model/grain.ts grainPull): amplitude in px and the grain angle. Absent = none. */
+  grainPull?: { px: number; angle: number };
   /** Rounded convex corners (the blade swung round instead of stopping): probability and size. */
   round?: { prob: number; sizePx: Range };
   /** Hanging tabs: the cuts did not meet mid-edge and the piece was torn free (count on this ring). */
@@ -723,6 +726,7 @@ function handModel(info: PathInfo, p: StrokeParams, hand: StrokeHand): HandModel
     // log-normal amplitude envelope, RMS-preserving on average
     if (bl) fine *= Math.exp(ba * (bl.at(s) / LOOP_NOISE_RMS) - ba * ba);
     offset[k] = o + fine;
+    if (hand.grainPull) offset[k] += grainPull(info.tan[k][0], info.tan[k][1], info.nrm[k][0], info.nrm[k][1], hand.grainPull.angle, hand.grainPull.px);
   }
   const grossAt: { q: Vec2; spanMm: number }[] = [];
   let grossMaxPx = 0;

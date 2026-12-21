@@ -24,7 +24,8 @@ import { bounds, pointInRings, signedArea, type Ring } from '../geometry/polygon
 import type { Vec2 } from '../model/types';
 import { clamp01, idealRegion, regionParams, subjectBounds, subjectFeatureMm } from './region';
 import { largestFeretMm, planScissors } from './plan';
-import { anisotropyOf, bladeSharpnessFor, skillScales } from './scale';
+import { grainPullMm } from '../model/grain';
+import { anisotropyOf,bladeSharpnessFor, skillScales } from './scale';
 import type { ScissorsPlan } from './planTypes';
 import { bladeScale } from './decorative';
 import { cutTimings, lap, now, skillTable } from './context';
@@ -110,6 +111,8 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   const grng = new Rng(hashSeed((src.paperSeed ?? src.seed) >>> 0, 'grain'));
   const grainAngle = Number.isFinite(src.grainAngle) ? (src.grainAngle as number) : (grng.chance(0.5) ? 0 : Math.PI / 2) + grng.range(-0.06, 0.06);
   const anisotropy = anisotropyOf(src.look.paper.type);
+  // sideways pull toward the grain (0 while GRAIN_PULL_ENABLED is off, at God-like and for a grainless paper)
+  const pullMm = grainPullMm(src.look.paper.type, sk.human);
   // scissors: the cut plan (plan.ts: field stage, holes, corners, pockets) is the line the hand follows; every other
   // tool follows the ideal region
   let plan: ScissorsPlan | null = null;
@@ -128,6 +131,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
       bounds: sb,
       grainAngle,
       anisotropy,
+      grainPullMm: pullMm || undefined,
       paper: src.look.paper.type,
     });
     lineRings = plan ? plan.rings.map((R) => R.pts) : [];
@@ -156,6 +160,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
     look: src.look,
     featureMm,
     grainAngle,
+    ...(pullMm > 0 ? { grainPullMm: pullMm } : {}),
     halfWidthAt: lazyHalfWidth(lineRings, pxPerMm),
   };
   if (cutDebugOn) {

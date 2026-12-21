@@ -23,6 +23,7 @@ import { area, removeSelfIntersections, resample, signedArea, smoothRingVar, typ
 import { LoopFbm, LoopNoise } from '../geometry/noise';
 import { hashSeed, mulberry32 } from '../util/random';
 import { analyzeRaw, arcAt, planStrokes } from './path';
+import { grainPull, getPaperGrain } from '../model/grain';
 import { grainFactor, type ToolContext } from './context';
 import { insideField, ringHalfWidths } from './width';
 import { inradius } from './region';
@@ -220,6 +221,8 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
       const tv = teeth.at(s);
       // hand: drift + wander + gross + bias, softly capped by the local width (small work)
       let handv = biasMm * mm + wander.at(s) * wanderAmp * gf + (drift ? drift.at(s) * gf : 0);
+      // the tear follows the fibres a little (long-fibre papers more: x1.5)
+      if (ctx.grainPullMm && ctx.grainAngle !== undefined) handv += grainPull(t[0], t[1], info.nrm[i][0], info.nrm[i][1], ctx.grainAngle, ctx.grainPullMm * mm * (ctx.paper.id && getPaperGrain(ctx.paper.id).longFibre ? 1.5 : 1));
       for (const { g, s0 } of gk) {
         let d = s - s0;
         if (d > L / 2) d -= L;

@@ -180,6 +180,7 @@ function knifeHand(ring: Ring, ctx: ToolContext, k: ToolSkill, gross: GrossEvent
     miterAll: true,
     stab: stabP > 0 ? { prob: stabP, lenPx: [Math.min(1, stabMax) * 0.5 * mm, stabMax * mm] } : undefined,
     tags: tagPer100 > 0 ? { perPx: tagPer100 / (100 * mm), heightPx: [0.3 * tagH * mm, tagH * mm], widthPx: [0.4 * mm, 1.2 * mm], grain: (tx, ty) => grainFactor(Math.atan2(ty, tx), ctx.grainAngle, along) / 0.8 } : undefined,
+    grainPull: ctx.grainPullMm && ctx.grainPullMm > 0 && ctx.grainAngle !== undefined ? { px: ctx.grainPullMm * mm, angle: ctx.grainAngle } : undefined,
     round: row(k, 'M', KNIFE.round) > 0 ? { prob: Math.min(1, row(k, 'M', KNIFE.round)), sizePx: [0.4 * row(k, 'J', KNIFE.roundMm) * mm, row(k, 'J', KNIFE.roundMm) * mm] } : undefined,
     tabs: tabs > 0 ? { count: tabs, heightPx: [0.6 * mm, (0.6 + 1.2 * k.h) * mm], lenPx: [1.5 * mm, 4 * mm], fibrePx: 0.12 * mm } : undefined,
     events: ctx.debug?.events,

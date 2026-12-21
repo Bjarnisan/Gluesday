@@ -175,6 +175,11 @@ export interface LayerBase {
    * magnifies the existing cut; state/recutRules.ts moves it when a resize crosses the +-13 % band.
    */
   cutScale?: number;
+  /**
+   * Paper grain angle of this piece (radians, piece frame; absent = 0, so a project without it is byte-identical to one
+   * written before it existed). model/grain.ts grainAngleFor adds the layer's rotation, flip and quarter turn. No UI yet (PAP-40).
+   */
+  grainAngle?: number;
 }
 
 export interface CropRect {

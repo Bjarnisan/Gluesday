@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adhesiveAgeTint, foamPadShow, glitterGlueCurl, glueCockleFactor, hotGlueFoilWarp, hotGlueShow, inkFeatherShow, pressBubbleShow, wetSkillMult } from '../glueMap';
+import { adhesiveAgeTint, bigSheetBow, glossySlideSmear, tornEdgeCurl, foamPadShow, glitterGlueCurl, glueCockleFactor, hotGlueFoilWarp, hotGlueShow, inkFeatherShow, pressBubbleShow, wetSkillMult } from '../glueMap';
 import { getPaperType } from '../../model/papers';
 import type { PieceLook } from '../../model/types';
 
@@ -72,6 +72,35 @@ describe('how the way a piece is stuck down changes the piece', () => {
     expect(at(1)).toBeGreaterThan(at(1, 0.5, getPaperType('cardstock')));
     expect(at(1, 1)).toBe(0);
     expect(glitterGlueCurl(look('pva', 0), n)).toBe(0);
+  });
+  it('big thin sheets bow between glue points: more when big, thin, wet; none when small, stiff or foam/tape', () => {
+    const n = getPaperType('newspaper');
+    expect(bigSheetBow(look('pva', 0.5), n, 60)).toBe(0);
+    expect(bigSheetBow(look('pva', 0.5), n, 300)).toBeGreaterThan(bigSheetBow(look('pva', 0.5), n, 150));
+    expect(bigSheetBow(look('pva', 0.5), n, 300)).toBeLessThanOrEqual(1);
+    expect(bigSheetBow(look('pva', 0.5), n, 300)).toBeGreaterThan(bigSheetBow(look('pva', 0.5), getPaperType('cardstock'), 300));
+    expect(bigSheetBow(look('pva', 0.5), n, 300)).toBeGreaterThan(bigSheetBow(look('glue-stick', 0.5), n, 300));
+    for (const t of ['none', 'foam-pads', 'tape-corners', 'hot-glue']) expect(bigSheetBow(look(t, 0.5), n, 300)).toBe(0);
+  });
+  it('torn edges curl: torn only, thin paper more, never from other tools', () => {
+    const tornLook = (tool: string, skill: number): PieceLook =>
+      ({ glue: { type: 'pva', amount: 0.5, mess: 0.2, lift: 0 }, cut: { skill, tool } }) as unknown as PieceLook;
+    const n = getPaperType('newspaper');
+    expect(tornEdgeCurl(tornLook('torn', 0.5), n)).toBeGreaterThan(0);
+    expect(tornEdgeCurl(tornLook('torn', 0.5), n)).toBeLessThanOrEqual(1);
+    expect(tornEdgeCurl(tornLook('scissors', 0.5), n)).toBe(0);
+    expect(tornEdgeCurl(tornLook('torn', 0.5), n)).toBeGreaterThan(tornEdgeCurl(tornLook('torn', 0.5), getPaperType('cardstock')));
+    expect(tornEdgeCurl(tornLook('torn', 0), n)).toBeGreaterThan(tornEdgeCurl(tornLook('torn', 1), n));
+  });
+  it('glossy photo paper slides on wet glue: none at God-like, none on matt paper or dry adhesive', () => {
+    const g = getPaperType('glossy-photo');
+    expect(glossySlideSmear(look('pva', 0.2), g)).toBeGreaterThan(0);
+    expect(glossySlideSmear(look('pva', 0.2), g)).toBeLessThanOrEqual(0.7);
+    expect(glossySlideSmear(look('pva', 1), g)).toBe(0);
+    expect(glossySlideSmear(look('pva', 0.2), g)).toBeGreaterThan(glossySlideSmear(look('pva', 0.9), g));
+    expect(glossySlideSmear(look('pva', 0.2), getPaperType('printer'))).toBe(0);
+    expect(glossySlideSmear(look('pva', 0.2), getPaperType('foil'))).toBe(0);
+    for (const t of ['hot-glue', 'foam-pads', 'tape-corners']) expect(glossySlideSmear(look(t, 0), g)).toBe(0);
   });
   it('hot glue lumps show through thin paper only, weaker than foam pads', () => {
     expect(hotGlueShow(look('hot-glue', 0.5), getPaperType('cardstock'))).toBe(0);

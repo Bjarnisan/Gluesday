@@ -40,7 +40,7 @@ export interface ScissorsPlan {
   marginMm: number;        // requested m
   aimMarginMm: number;     // m_a
   ladder: number; r: number; human: number; physics: number;
-  grainAngle: number; anisotropy: number; featureMm: number; smallWork: boolean;
+  grainAngle: number; anisotropy: number; grainPullMm?: number; featureMm: number; smallWork: boolean;
   widthAt(x: number, y: number, nx: number, ny: number, maxPx: number, side: 'paper' | 'waste'): number;
   holeStats: { subject: number; cut: number; filled: number; filledSmall: number; wallFilled: number };
 }

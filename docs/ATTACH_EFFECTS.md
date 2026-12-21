@@ -12,7 +12,7 @@ skill (clumsy = more, God-like = the physical minimum) and with the paper (thin 
 |---|---|---|---|
 | Wet glue (PVA, glue stick, glitter glue) | paper cockles (buckles) and darkens a touch where wet; thin absorbent paper worst | clumsy hand = wetter (x1.5 Daycare, x1 Weekend, x0.5 God-like) | B 20 Dec (`glueCockleFactor`, `wetSkillMult`, seen: no) |
 | Wet glue | wet patch dries to a faint tide-mark / stiffer paper; ink on newsprint/inkjet can bleed | by skill | P 20 Dec: faint darker tide line at the rim of damp patches built (seen: renders, too faint to judge); ink feather B 20 Dec (`inkFeatherShow`, `u_feather` in piece.ts: wet PVA on newsprint-like paper, one wider print sample plus slight darkening; seen: no) |
-| Wet glue | paper stretches then shrinks: a big glued sheet pulls the card into a gentle bow | by size and skill | M |
+| Wet glue | paper stretches then shrinks: a big glued sheet pulls the card into a gentle bow | by size and skill | P 21 Dec: big-sheet bow of the piece between glue points built as shading (`bigSheetBow`, shader `u_sheetBow`: unglued stretches puff up and slope into each glue point; pieces over 80 mm, thin paper and wet glue most, clumsy hand more; seen: no); the card itself does not bow M |
 | Glue stick | dry-ish: little cockle, streaks telegraph through thin paper; lumps raise the paper | by skill | P (streak bumps built) |
 | Spray / rubber cement | very thin film, almost no wetting; rubber cement yellows and stains thin paper with age | age | P 20 Dec: footprint yellow-brown tint built (`adhesiveAgeTint`, shader `u_ageTint`; rubber cement 0.5, foam and tape 0.3, scaled by paper aging; seen: no); paper stain around it M |
 | Foam pads | lift the piece by the pad thickness (2 mm) with a hard shadow gap and visible pad edges | pad size and placement by skill | B (lift + pads poking out) |
@@ -30,12 +30,12 @@ skill (clumsy = more, God-like = the physical minimum) and with the paper (thin 
 | Newspaper, magazine, printer, wrapping | thin: cockle most, pads and glue show through, ink may feather | B (cockle, pads, ink feather) |
 | Construction paper | absorbent: glue soaks in and darkens | P |
 | Cardstock, cardboard, foil | rigid or non-absorbent: almost no wet effect; foil shows every lump and wrinkle as a bright ridge | P |
-| Glossy photo paper | glue does not soak in: stays wet longer, slides when pressed; can mark the print | M |
+| Glossy photo paper | glue does not soak in: stays wet longer, slides when pressed; can mark the print | P 21 Dec: squeeze-out smear built as shading only (`glossySlideSmear`, shader `u_slide`: bright glossy smear along one per-piece side of the edge, wet glue on gloss >= 0.85 non-metal paper, 0 at God-like; no CPU placement hook outside state/, so the piece does not actually offset or rotate; seen: no) |
 
 ## Tools and handling (CUT / glue skill)
 | Tool | Effect | Status |
 |---|---|---|
-| Scissors, knife, torn | edge quality by skill (built); torn edges curl a little as they dry | B / M |
+| Scissors, knife, torn | edge quality by skill (built); torn edges curl a little as they dry | B / P 21 Dec: torn curl built as shading (`tornEdgeCurl`, shader `u_tornCurl`: edge band lifts and tilts outward within 2.5 mm, more where glue is absent, thin paper most; torn tool only; seen: no) |
 | Pressing the piece down | an unskilled press traps air bubbles and wrinkles; a skilled press is flat | P (tape bubbles built; wet-glue bubbles B 20 Dec: `pressBubbleShow`, shader `u_bubble`, sparse soft blisters that lift and lighten a hair, 0 for dry glues and at God-like, capped 0.6; seen: no) |
 | Time under a heavy book | flatter; wet-glue cockle relaxes | M |
 | Age | wet-glue tide-marks and foam yellow; tape and rubber cement yellow | P (tape yellows in the glue layer; rubber cement / foam / tape footprint tint under the paper built 20 Dec, seen: no) |

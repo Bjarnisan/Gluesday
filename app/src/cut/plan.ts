@@ -1309,6 +1309,8 @@ export interface PlanScissorsOptions {
   bounds?: { x0: number; y0: number; x1: number; y1: number } | null;
   grainAngle: number;
   anisotropy: number;
+  /** Sideways pull toward the grain, mm (model/grain.ts grainPullMm); absent or 0 = none. */
+  grainPullMm?: number;
   paper: PaperTypeId | string;
 }
 
@@ -1660,6 +1662,7 @@ export function planScissors(src: PieceSource, pxPerMm: number, o: PlanScissorsO
     physics: o.physics,
     grainAngle: ga,
     anisotropy: o.anisotropy,
+    ...(o.grainPullMm ? { grainPullMm: o.grainPullMm } : {}),
     featureMm: o.featureMm,
     smallWork: P.smallWork,
     widthAt,

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Card compositor (WebGL2). OWNER: renderer agent.
  *
  * Pass structure (see render/contracts.ts):
@@ -37,7 +37,7 @@ import { screenLookFor, type ScreenLook } from './capture/screenLook';
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
 import { WEAR_BAKE_FS } from './shaders/imperfections';
 import { imperfections, scratchGlint, setImperfections, type ImperfUniforms } from './imperfections';
-import { adhesiveAgeTint, foamPadShow, glitterGlueCurl, glueCockleFactor, hotGlueFoilWarp, hotGlueShow, inkFeatherShow, pressBubbleShow } from '../glue/glueMap';
+import { adhesiveAgeTint, bigSheetBow, glossySlideSmear, tornEdgeCurl, foamPadShow, glitterGlueCurl, glueCockleFactor, hotGlueFoilWarp, hotGlueShow, inkFeatherShow, pressBubbleShow } from '../glue/glueMap';
 import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook, resolveCapture } from '../model/capture';
@@ -2339,6 +2339,9 @@ export class Renderer {
       .f('u_bubble', tex.glue ? pressBubbleShow(look) : 0)
       .f('u_foilWarp', tex.glue ? hotGlueFoilWarp(look, paper) : 0)
       .f('u_gCurl', tex.glue ? glitterGlueCurl(look, paper) : 0)
+      .f('u_sheetBow', tex.glue ? bigSheetBow(look, paper, (Math.max(piece.width, piece.height) * ps) / pxPerMm) : 0)
+      .f('u_tornCurl', tex.glue ? tornEdgeCurl(look, paper) : 0)
+      .f('u_slide', tex.glue ? glossySlideSmear(look, paper) : 0)
       .mat3('u_view', ctx.view)
       .mat3('u_piece', m)
       .f('u_texSize', piece.width, piece.height)
