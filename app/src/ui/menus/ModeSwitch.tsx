@@ -8,6 +8,8 @@ import { useEffect } from 'react';
 import { useStore } from '../../state/store';
 import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP, TUG_MESSAGE, onTug, storedMode, type EditMode } from '../../state/mode';
 import { fixInPlace } from '../../state/pieceDefaults';
+import { clearRecordedMoves, recordedMoves, replayAsGlued } from '../../state/moveRecorder';
+import { capPeels } from '../../model/peelMarks';
 import { cardMode, isStickable, pieceHold } from '../panels/holdState';
 import { confirmBox } from '../project/overlays';
 import { Setting } from '../level/Setting';
@@ -30,7 +32,8 @@ function loosePieces(): string[] {
 /**
  * The switch as people use it: leaving Dry fit for Stuck down / For keeps with loose pieces on the card asks 'start from here'
  * (every placed piece is glued down now) or 'keep dry fitting'. Returns whether the card ended up in `mode`.
- * (The third answer, 'as if glued all along', needs the move recorder, which is not built yet.)
+ * A third answer, 'Yes, as if glued all along', shows when the move recorder holds dry-fit moves of those pieces: it adds the
+ * marks those moves would have left (as its own undo step). No hover preview or 'N marks' on the button yet.
  */
 export async function requestEditMode(mode: EditMode): Promise<boolean> {
   const s = useStore.getState();
@@ -38,16 +41,31 @@ export async function requestEditMode(mode: EditMode): Promise<boolean> {
   const leavingDry = mode !== 'dry-fit' && cardMode(s.project, 'select', '').id === 'dry-fit';
   const loose = leavingDry ? loosePieces() : [];
   if (loose.length) {
+    // 'Yes, as if glued all along': the dry-fit moves the recorder kept (state/moveRecorder.ts) count as peels (DOC-087)
+    const moves = recordedMoves(s.project.id).filter((m) => loose.includes(m.layerId));
+    let asIf = false;
     const ok = await confirmBox({
       title: `Switch to ${EDIT_MODE_NAME[mode]}?`,
       message: `${loose.length} ${loose.length === 1 ? 'piece is' : 'pieces are'} just laid down. Start from here: they are glued down now, and moving one later leaves a peel mark. Or keep dry fitting.`,
       confirmLabel: 'No, start from here',
       cancelLabel: 'Keep dry fitting',
+      extra: moves.length ? { label: 'Yes, as if glued all along', onPick: () => void (asIf = true) } : undefined,
     });
     if (!ok) return false;
     const n = fixInPlace(loose);
     setEditMode(mode);
-    useStore.getState().setUi({ status: `${n} ${n === 1 ? 'piece' : 'pieces'} glued down. ${EDIT_MODE_NAME[mode]} from here.` });
+    let marks = 0;
+    if (asIf) {
+      const add = replayAsGlued(useStore.getState().project, moves);
+      marks = add.length;
+      if (marks) {
+        useStore.getState().updateProject((d) => {
+          d.peels = capPeels([...(d.peels ?? []), ...add]);
+        }, { label: 'Peel marks from dry-fit moves' });
+      }
+    }
+    clearRecordedMoves(s.project.id);
+    useStore.getState().setUi({ status: `${n} ${n === 1 ? 'piece' : 'pieces'} glued down. ${EDIT_MODE_NAME[mode]} ${asIf ? `as if glued all along${marks ? `: ${marks} peel ${marks === 1 ? 'mark' : 'marks'}` : ''}` : 'from here'}.` });
     return true;
   }
   setEditMode(mode);

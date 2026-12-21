@@ -15,6 +15,7 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { AssetMeta, ID, Layer, PhotoAdjust, Project } from '../model/types';
 import { normalizeAdjust } from '../color/adjust';
 import { wrapGrainAngle } from '../model/grain';
+import { canBeSticker, normalizeSticker } from '../model/sticker';
 import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
 import { normalizeRig, rigFromLegacy } from '../model/scene';
 import { normalizeFraming } from '../model/cardFraming';
@@ -274,6 +275,11 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     const n = layer.kind === 'image' && isObj(l.photoAdjust) ? normalizeAdjust(l.photoAdjust as PhotoAdjust) : undefined;
     if (n) l.photoAdjust = n;
     else delete l.photoAdjust;
+  }
+  if (l.sticker !== undefined) {
+    const s = canBeSticker(layer.kind) ? normalizeSticker(l.sticker) : undefined;
+    if (s) l.sticker = s;
+    else delete l.sticker;
   }
 }
 

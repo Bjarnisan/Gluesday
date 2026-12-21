@@ -150,6 +150,41 @@ export function pieceFootprint(layer: Layer, dpi: number): PeelFootprint | null 
   return { x: t.x * mm, y: t.y * mm, rotation: t.rotation, w, h };
 }
 
+/** The upright bounding box of a turned box (card mm). */
+function boundsOf(x: number, y: number, rotation: number, w: number, h: number): { x0: number; y0: number; x1: number; y1: number } {
+  const c = Math.abs(Math.cos(rotation)), s = Math.abs(Math.sin(rotation));
+  const hw = (w * c + h * s) / 2, hh = (w * s + h * c) / 2;
+  return { x0: x - hw, y0: y - hh, x1: x + hw, y1: y + hh };
+}
+
+/** Below this overlap (mm squared) nothing is left on the piece beneath. */
+export const BENEATH_MIN_AREA = 1;
+/** How much of the strength the piece beneath keeps (the glue let go of it more easily than of the lifted piece). */
+export const BENEATH_STRENGTH = 0.6;
+
+/**
+ * The marks left on the piece BENEATH (the one the lifted piece was stuck to): each mark of the lifted piece, clipped to the
+ * beneath piece's box (an upright bound, rough), becomes a mark of the beneath layer where the two overlap. Weaker than the
+ * lifted piece's own marks. [] when nothing overlaps by BENEATH_MIN_AREA.
+ */
+export function beneathMarks(marks: readonly PeelMark[], beneathId: ID, beneath: PeelFootprint): PeelMark[] {
+  const b = boundsOf(beneath.x, beneath.y, beneath.rotation, beneath.w, beneath.h);
+  const out: PeelMark[] = [];
+  marks.forEach((m, i) => {
+    const a = boundsOf(m.x, m.y, m.rotation, m.w, m.h);
+    const x0 = Math.max(a.x0, b.x0), x1 = Math.min(a.x1, b.x1), y0 = Math.max(a.y0, b.y0), y1 = Math.min(a.y1, b.y1);
+    if (!(x1 > x0) || !(y1 > y0) || (x1 - x0) * (y1 - y0) < BENEATH_MIN_AREA) return;
+    out.push({
+      ...m,
+      x: r3((x0 + x1) / 2), y: r3((y0 + y1) / 2), rotation: 0, w: r3(x1 - x0), h: r3(y1 - y0),
+      strength: r3(clamp01(m.strength * BENEATH_STRENGTH)),
+      seed: hashSeed(m.seed, beneathId, 'beneath', i),
+      layerId: beneathId,
+    });
+  });
+  return out;
+}
+
 /** Did this edit lift the piece (a move, turn, flip, or a resize beyond the free band)? */
 export function liftedBy(prev: Layer, next: Layer | undefined): boolean {
   if (!next) return true; // removed

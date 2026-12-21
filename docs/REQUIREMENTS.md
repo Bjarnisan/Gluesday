@@ -1,4 +1,4 @@
-﻿# Gluesday requirements
+# Gluesday requirements
 
 This file lists everything Gluesday is meant to do, and how far along each item is. It is the place to check that no request has been lost.
 
@@ -626,7 +626,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - The laser cutter, sticker cutting and workspace offcuts respect negative margins; an offcut from a negative cut carries subject content (the inverse edge of the picture), not plain margin paper.
 - Source: Deduced from U030 (18 Dec); U031 (18 Dec); U033 (18 Dec); U038 (18 Dec); build-order decision 11; build order: build_plan D11: Later designs must inherit the margin rule.
 - Check: Cut with âˆ’3 mm margin: the offcut scrap on the desk shows the picture's edge.
-- Evidence: test 'a negative margin cuts inside the outline by that much (laser, pro knife and scissors)' (`cut.test.ts`). Missing: Sticker cutting (glitter-and-stickers job) and workspace offcuts carrying subject content (workspace job) per build order D11; the reworked laser (print-adjust) must keep it.
+- Evidence: test 'a negative margin cuts inside the outline by that much (laser, pro knife and scissors)' (`cut.test.ts`). Missing: Sticker cutting (glitter-and-stickers job) and workspace offcuts carrying subject content (workspace job) per build order D11; the reworked laser (print-adjust) must keep it. Sticker side: `stickerOutline`/`stickerBacking` in `app/src/model/sticker.ts` grow whatever contour they are given, so a negative-margin cut contour can be passed in; nothing calls them yet and no test covers a negative-margin sticker (seen: no).
 
 **CUT-037 Â· Margin fill choices** â€” *Met* Â· deduced
 
@@ -3499,7 +3499,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - The owner confirmed: four controls in the Simple glitter panel (steps, Colour, Amount and the action button); glitter is only picked from the Layers panel; glue painted for glitter stays wet; one Blow moves all loose glitter; a quiet "Pour and blow again?" chip when the pieces under glitter change; paper laid over glitter shows ridges; star-shaped glints later as a camera option; stickers are glossy vinyl with a 1.5 mm white border, one sticker per letter; glue shows set in every style until the wet look passes its check; wet glue flattening of edge hairs later.
 - Source: U071 (19 Dec, answered on the questions page), questions glitter-simple-controls, glitter-pick-stray, glitter-glue-dries, glitter-blow-scope, glitter-pour-again, glitter-under-pieces, glitter-stars, sticker-look, sticker-letters, glue-drying-default.
 - Check: See GLU-100 and GLU-101 to GLU-117.
-- Evidence: Built: four Simple controls, Layers-panel picking, wet glue, blow of all loose flakes. Not built: the chip, ridges, stars, stickers. Partly met.
+- Evidence: Built: four Simple controls, Layers-panel picking, wet glue, blow of all loose flakes. Not built: the chip, ridges, stars, stickers. Partly met. Sticker data foundation only: `app/src/model/sticker.ts` (StickerAttr outlineMm/backing/gloss, `stickerOutline`, `stickerBacking`, `normalizeSticker`), loader check in `project/zip.ts` sanitizeLayerOptionals; tests `model/__tests__/sticker.test.ts` and `zip.test.ts` (sticker attribute). No UI, no render, nothing sets the attribute yet (seen: no).
 
 **GLU-129 Â· The blow has turbulence: glitter swirls and scatters, it is not blown in one straight line** â€” *Met* (owner: this session) Â· user
 
@@ -5307,7 +5307,7 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 - Pictures with a transparent background make a sticker outline automatically (alpha â‰¥ 0.5, tiny islands dropped, small holes filled), and 'Add â†’ Stickerâ€¦' asks the image generator for a die-cut sticker design on a transparent background.
 - Source: Deduced from U001 (17 Dec); U031 (18 Dec); sticker design Â§6.5, Â§10.3: Easy path from a picture to a sticker.
 - Check: T8: Add â†’ Stickerâ€¦ with an alpha image selects the subject without user action.
-- Evidence: `app/src/ui/ai/mat/MatDoc.ts:162-167, :189-201` (a transparent picture selects itself); `backend/ai/imageutil.py:51-65` (alpha used as is). Missing: No 0.5 alpha threshold, island drop or hole fill on the alpha; no 'Add -> Sticker...' entry or die-cut sticker generation.
+- Evidence: `app/src/ui/ai/mat/MatDoc.ts:162-167, :189-201` (a transparent picture selects itself); `backend/ai/imageutil.py:51-65` (alpha used as is). Missing: No 0.5 alpha threshold, island drop or hole fill on the alpha; no 'Add -> Sticker...' entry or die-cut sticker generation. Foundation added: `app/src/model/sticker.ts` `stickerOutline` (constant-width rounded die-cut offset of a contour via the geometry SDF + marching squares; tested on circle and star, no self-intersection, deterministic); not wired to alpha or any UI (seen: no).
 
 **AI-12 Â· VRAM cap and idle unload** â€” *Met* Â· deduced
 
@@ -6015,7 +6015,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Switching from Dry fit to a marks mode when dry-fit moves exist asks 'No, start from here' (default), 'Yes, as if glued all along Â· N marks' or 'Keep dry fitting', and hovering 'Yes' previews the marks.
 - Source: Deduced from mark design Â§1.5: Serves U017 ('after the fact').
 - Check: E3: dry-fit moves then 'Yes' shows the marks; 'No' shows none.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: state/moveRecorder.ts (records the loose pieces' moves per card in memory, capped at 200, fed from withPeels in state/peel.ts; replayAsGlued / withAsGluedMarks replay them with each piece's glue now); the third answer 'Yes, as if glued all along' in ui/menus/ModeSwitch.tsx (confirmBox got an optional extra button, ui/project/overlays.tsx), one undo step 'Peel marks from dry-fit moves'; tests state/__tests__/moveRecorder.test.ts (seen: no, not run in the app). Missing: hover preview and 'N marks' on the button; the recorder is memory-only (not saved, not undone), so it is empty after reopening a card; the 'Count the dry-fit moves too' toggle later (DOC-089).
 - Note: '(the most recent 200)' appears only when the uncounted cap was reached.
 
 **DOC-088 Â· 'Start from here' glues pieces down** â€” *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) Â· deduced
@@ -6023,7 +6023,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Choosing 'No, start from here' glues every placed piece down at that moment, so its glue starts setting and the status line says how long (for example 'Glue is setting on 7 pieces: about 3 min').
 - Source: Deduced from mark design Â§1.5; mark design open questions Q3: Truthful reading of U016's persistent mode; tug protection keeps stray clicks from smearing.
 - Check: E3 status line; U15 'No, start from here starts clocks'.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: 'No, start from here' glues the loose pieces down (ModeSwitch.tsx requestEditMode, fixInPlace; seen: no). Missing: the glue-setting clock and its status line 'Glue is setting on N pieces: about 3 min'. There is no glue-age timestamp or cure model on a piece (model/ has none), so this needs a data decision first; not feasible as a small helper.
 - Note: Replaces: Revision 1's 'glue cured long ago' for this choice.
 
 **DOC-089 Â· Count the dry-fit moves option** â€” *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) Â· deduced
@@ -6031,7 +6031,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - A 'Count the dry-fit moves too' checkbox in the Peel marks section changes the after-the-fact choice later, in both directions.
 - Source: Deduced from mark design Â§1.5; mark design Â§5.5: Serves U017.
 - Check: E3: the checkbox hides and restores the dry-fit marks.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: the move recorder (DOC-087, state/moveRecorder.ts) is the data side. Missing: the checkbox and its Project field. It would need the recorded moves kept on the card (saved, not memory-only) so the choice can flip later; not built.
 
 **DOC-090 Â· Mode stored per card** â€” *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) Â· deduced
 
@@ -6053,7 +6053,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: Deduced from mark design Â§1.4: Serves U016/U017 discoverability.
 - Check: Screenshots in all UI themes.
 - Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
-- Note: Started (not seen: no look in the running app): optional `Project.editMode` ('dry-fit' | 'stuck' | 'keeps'; absent = derived from the glue as before) in state/mode.ts; three-part switch in the status bar (ui/menus/ModeSwitch.tsx, a Setting at level simple); each switch is one labelled undo step (DOC-091); the status chip (cardMode) shows the chosen mode. Dry fit: state/peel.ts leaves no marks (DOC-079, DOC-084 partly: marks are not made rather than hidden). Stuck down: marks as before. For keeps: a move of a stuck-down piece is put back and the status line shows the tug warning (state/mode.ts onTug). Tests: state/__tests__/mode.test.ts. Also built (seen: no): Edit menu radio group 'Editing â€” switch any time' (ui/menus/MenuBar.tsx, same `requestEditMode` as the chip); leaving Dry fit with loose pieces asks 'No, start from here' / 'Keep dry fitting' (confirmBox) and glues the pieces down (fixInPlace; DOC-087/088 partly); 'New cards start in' preference (state/mode.ts getNewCardMode, localStorage `gluesday.newCardsStartIn`, default Dry fit) as a Select at All level in the New card dialog, and startNewCard stores it on the card (DOC-090); zip.ts loads editMode; a refused For keeps move is no longer an undo step (store.ts skips when a tug changed nothing). Missing: the 'Yes, as if glued all along Â· N marks' answer with hover preview (needs the move recorder, DOC-086), the glue-setting clock line (DOC-088), 'Count the dry-fit moves too' checkbox (DOC-089), tug badge on the piece, nothing drawn for marks, no look in the running app.
+- Note: Started (not seen: no look in the running app): optional `Project.editMode` ('dry-fit' | 'stuck' | 'keeps'; absent = derived from the glue as before) in state/mode.ts; three-part switch in the status bar (ui/menus/ModeSwitch.tsx, a Setting at level simple); each switch is one labelled undo step (DOC-091); the status chip (cardMode) shows the chosen mode. Dry fit: state/peel.ts leaves no marks (DOC-079, DOC-084 partly: marks are not made rather than hidden). Stuck down: marks as before. For keeps: a move of a stuck-down piece is put back and the status line shows the tug warning (state/mode.ts onTug). Tests: state/__tests__/mode.test.ts. Also built (seen: no): Edit menu radio group 'Editing â€” switch any time' (ui/menus/MenuBar.tsx, same `requestEditMode` as the chip); leaving Dry fit with loose pieces asks 'No, start from here' / 'Keep dry fitting' (confirmBox) and glues the pieces down (fixInPlace; DOC-087/088 partly); 'New cards start in' preference (state/mode.ts getNewCardMode, localStorage `gluesday.newCardsStartIn`, default Dry fit) as a Select at All level in the New card dialog, and startNewCard stores it on the card (DOC-090); zip.ts loads editMode; a refused For keeps move is no longer an undo step (store.ts skips when a tug changed nothing). Missing: the 'Yes, as if glued all along Â· N marks' answer with hover preview (the recorder and the answer are now built, see DOC-087; a lifted glued piece also marks the piece beneath where they overlap: model/peelMarks.ts beneathMarks, state/peel.ts, state/__tests__/peelBeneath.test.ts; peels and mode round trip through pack/unpack: project/__tests__/peelsFile.test.ts; seen: no), the glue-setting clock line (DOC-088), 'Count the dry-fit moves too' checkbox (DOC-089), tug badge on the piece, nothing drawn for marks, no look in the running app.
 
 **DOC-093 Â· A piece in your hand is free** â€” *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) Â· deduced
 
@@ -6090,7 +6090,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Before a risky move of a glued piece, a tug badge reads 'Peels off Â· may tear' from 30 % predicted tear-through.
 - Source: Deduced from build order: build_plan D1; build order: wave-1 M1 brief amendment 1: Since the action is never refused, the user needs a warning before it tears.
 - Check: Hover/drag a glued piece with predicted tear-through 30-60 %: badge text shown; below 30 %: no badge.
-- Evidence: mark design (design notes, not in repo). Missing: No peel/ code in the app yet.
+- Evidence: only the For keeps 'tug' status line exists (state/mode.ts). Missing: the badge on the piece and the tear-through prediction it depends on (no prediction code yet).
 - Note: LIMITS.badgeTearThrough is UI-only.
 
 **DOC-099 Â· One-time first-tear note** â€” *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) Â· deduced

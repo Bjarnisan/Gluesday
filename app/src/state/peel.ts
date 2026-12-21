@@ -8,9 +8,10 @@
  */
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
-import { capPeels, liftedBy, peelMarksFor, pieceFootprint } from '../model/peelMarks';
+import { beneathMarks, capPeels, liftedBy, peelMarksFor, pieceFootprint } from '../model/peelMarks';
 import type { PeelMark, Project } from '../model/types';
 import { reportTug, storedMode } from './mode';
+import { recordLooseMoves } from './moveRecorder';
 
 /**
  * For keeps: a stuck-down piece (its glue is not 'none') cannot be moved. Its transform is put back (its other edits stay),
@@ -55,7 +56,21 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false): P
     if (!fp) continue;
     const event = (prev.peels?.length ?? 0) + out.length;
     const { skill } = look.cut; // (the ladder value, as peelMarksFor wants it)
-    out.push(...peelMarksFor({ layerId: l.id, glue: look.glue.type, skill,paper: getPaperType(look.paper.type), footprint: fp, seed: l.seed, event }));
+    const own = peelMarksFor({ layerId: l.id, glue: look.glue.type, skill, paper: getPaperType(look.paper.type), footprint: fp, seed: l.seed, event });
+    out.push(...own);
+    // the piece it was stuck to (the nearest stickable piece below it, unless that one moves too) keeps marks where they overlap
+    const i = prev.layers.indexOf(l);
+    for (let j = i - 1; j >= 0; j--) {
+      const under = prev.layers[j];
+      if (under.kind !== 'image' && under.kind !== 'text' && under.kind !== 'shape') continue;
+      const ufp = pieceFootprint(under, prev.canvas.dpi);
+      if (!ufp) continue;
+      const hit = beneathMarks(own, under.id, ufp);
+      if (!hit.length) continue; // not under this one: look further down
+      if (liftedBy(under, after.get(under.id))) break; // it leaves with it
+      out.push(...hit);
+      break;
+    }
   }
   return out;
 }
@@ -63,6 +78,7 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false): P
 /** `next` with the marks of the edit added (the same object when it leaves none). */
 export function withPeels(prev: Project, next: Project, continuing = false): Project {
   next = lockForKeeps(prev, next);
+  recordLooseMoves(prev, next, continuing); // loose pieces' moves, for 'as if glued all along' (state/moveRecorder.ts)
   const add = peelsOfEdit(prev, next, continuing);
   if (!add.length) return next;
   return { ...next, peels: capPeels([...(next.peels ?? []), ...add]) };

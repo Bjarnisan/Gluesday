@@ -60,8 +60,8 @@ describe('peel marks on move / delete', () => {
     st().updateLayer(a, (l) => { l.transform.scale *= 1.05; }, { label: 'Resize' });
     expect(st().project.peels).toBeUndefined();
     st().removeLayers([b]);
-    expect(st().project.peels!.every((m) => m.layerId === b)).toBe(true);
-    expect(st().project.peels!.length).toBeGreaterThan(0);
+    // (the piece beneath it, a, may keep marks where they overlapped: see peelBeneath.test.ts)
+    expect(st().project.peels!.some((m) => m.layerId === b)).toBe(true);
   });
 
   it('peels survive a save round trip; bad ones are dropped', () => {

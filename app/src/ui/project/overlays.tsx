@@ -34,6 +34,8 @@ type ConfirmOverlay = {
   confirmLabel: string;
   cancelLabel: string;
   danger?: boolean;
+  /** A third answer (between Cancel and the confirm button): runs `onPick`, then counts as a yes. */
+  extra?: { label: string; onPick: () => void };
   resolve: (v: boolean) => void;
 };
 export type RestoreChoice = 'restore' | 'discard' | 'later';
@@ -92,9 +94,9 @@ export function askText(opts: {
   });
 }
 
-export function confirmBox(opts: { title: string; message: React.ReactNode; confirmLabel?: string; cancelLabel?: string; danger?: boolean }): Promise<boolean> {
+export function confirmBox(opts: { title: string; message: React.ReactNode; confirmLabel?: string; cancelLabel?: string; danger?: boolean; extra?: { label: string; onPick: () => void } }): Promise<boolean> {
   return new Promise((resolve) => {
-    push({ kind: 'confirm', title: opts.title, message: opts.message, confirmLabel: opts.confirmLabel ?? 'OK', cancelLabel: opts.cancelLabel ?? 'Cancel', danger: opts.danger, resolve });
+    push({ kind: 'confirm', title: opts.title, message: opts.message, confirmLabel: opts.confirmLabel ?? 'OK', cancelLabel: opts.cancelLabel ?? 'Cancel', danger: opts.danger, extra: opts.extra, resolve });
   });
 }
 
@@ -292,6 +294,17 @@ function ConfirmBox({ o }: { o: ConfirmOverlay }) {
           <Button variant="plain" autoFocus={o.danger} onClick={() => finish(false)}>
             {o.cancelLabel}
           </Button>
+          {o.extra && (
+            <Button
+              variant="plain"
+              onClick={() => {
+                o.extra!.onPick();
+                finish(true);
+              }}
+            >
+              {o.extra.label}
+            </Button>
+          )}
           <Button variant={o.danger ? 'danger' : 'primary'} onClick={() => finish(true)}>
             {o.confirmLabel}
           </Button>
