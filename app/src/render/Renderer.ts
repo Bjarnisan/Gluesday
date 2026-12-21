@@ -21,7 +21,7 @@ import { getPaperSurface, getPaperType, thinPaperSeeThrough } from '../model/pap
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { TRANSMIT_MIN_T, ambientColor, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
-import { HEIGHT_FS, PIECE_FS, PIECE_FS_LEGACY_TORN, PIECE_VS, legacyTornRequested } from './shaders/piece';
+import { HEIGHT_FS, PIECE_FS, PIECE_FS_LEAN, PIECE_FS_LEGACY_TORN, PIECE_VS, legacyTornRequested, piecePathNeedsFull } from './shaders/piece';
 import { fragMap } from './fragMap';
 import { EF_REACH_MAX_MM, edgeFibresOn, edgeFibresStrength, packEdgeFibreUniforms, resolveEdgeFibres, type EdgeFibreParams } from './edgeFibres';
 import { bladeSharpnessFor } from '../cut/scale';
@@ -74,7 +74,9 @@ export { layoutOf, renderedCapture };
 
 /** Every program the renderer uses: [name, vertex, fragment]. Biggest first (warmUp starts them in this order). */
 export const RENDER_PROGRAMS: readonly [string, string, string][] = [
-  ['render-piece', PIECE_VS, legacyTornRequested() ? PIECE_FS_LEGACY_TORN : PIECE_FS],
+  // the LEAN piece program (shaders/piece.ts PIECE_FS_LEAN): the first-frame one; a piece that needs a feature it leaves out
+  // (PIECE_FULL, Renderer.pieceFor) draws with the full program, compiled in the background after the warm-up
+  ['render-piece', PIECE_VS, legacyTornRequested() ? PIECE_FS_LEGACY_TORN : PIECE_FS_LEAN],
   ['render-table', TABLE_VS, TABLE_FS],
   // the editing view's world pass (mat on a table, shaders/desk.ts): first frame, never on the export path (lane W1)
   ['render-desk', DESK_VS, DESK_FS],
@@ -94,6 +96,12 @@ export const RENDER_PROGRAMS: readonly [string, string, string][] = [
   ['render-env-filter', FULLSCREEN_VS, ENV_FILTER_FS],
 ];
 const PROG: Record<string, [string, string, string]> = Object.fromEntries(RENDER_PROGRAMS.map((p) => [p[0], p]));
+/** The full piece program (every print mode, back-side print, glitter sparkle, transmitting sheets): not warmed, see pieceFor. */
+const PIECE_FULL: [string, string, string] = ['render-piece-full', PIECE_VS, PIECE_FS];
+/** False with ?legacytorn=1 (the identity proof draws everything with its one full legacy program). */
+const LEAN_PIECE = !legacyTornRequested();
+/** The full piece program is compiled in the background this long after the warm-up (the first frame is on screen by then). */
+const PIECE_FULL_PREFETCH_MS = 4000;
 /** The VHS / CRT look composites: not in RENDER_PROGRAMS (never warmed, never in the first frame); compiled on first use. */
 const LOOK_PRESENT = 'render-present-look';
 const LOOK_PRESENT_VIEW = 'render-present-view-look';
@@ -400,6 +408,7 @@ export class Renderer {
         this.warmUpMs = performance.now() - t0;
         times.idle = Math.round(this.warmUpMs);
         this.invalidate();
+        if (LEAN_PIECE) setTimeout(() => this.prefetchFullPiece(), PIECE_FULL_PREFETCH_MS);
         console.info(`[renderer] shaders ready in ${Math.round(this.warmUpMs)} ms`, JSON.stringify(times));
         // [A7] [A8] (CP-10) the idle programs compile only when wanted: the Render tab opened before the warm-up ended
         if (this.prefetchWanted) this.prefetchCapturePrograms();
@@ -501,6 +510,23 @@ export class Renderer {
   /** True when no warmUp is running (render() draws the real image). */
   get ready(): boolean {
     return !this.warming || this.warmDone;
+  }
+
+  /**
+   * The piece program for one draw: the lean one (the first-frame program) unless the sheet needs a feature it leaves out (print
+   * modes 3-7, a printed back side, glitter sparkle, a transmitting sheet), then the full one. The full program is normally already
+   * compiled by the background prefetch; if not, kit.program() waits for / does its compile now.
+   */
+  private pieceFor(paper: PaperType, print: Exclude<PrintModeId, 'auto'>, transmit: boolean, lean: Program): Program {
+    if (!LEAN_PIECE) return lean;
+    const need = piecePathNeedsFull({ printId: PRINT_ID[print], backPrint: getPaperSurface(paper.id).backPrint, sparkle: paper.sparkle ?? 0, transmit });
+    return need ? this.kit.program(...PIECE_FULL) : lean;
+  }
+
+  /** Starts the full piece program's compile in the driver's worker threads (non-blocking), a little after the first frame. */
+  private prefetchFullPiece(): void {
+    if (!LEAN_PIECE || this.kit.gl.isContextLost() || this.kit.isReady(...PIECE_FULL)) return;
+    this.kit.programAsync(...PIECE_FULL).catch((e: unknown) => console.error('[renderer] full piece program', e));
   }
 
   private prog(name: string): Program {
@@ -1747,11 +1773,11 @@ export class Renderer {
     {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      const cp = pieceProg;
       const img = this.bgTexture(input.backgroundImage);
       let print = resolvePrintMode(bgp.paper, cardPaper);
       if (!img) print = 'none';
       else if (print === 'none') print = 'photo';
+      const cp = this.pieceFor(cardPaper, print, false, pieceProg);
       let imgMap: [number, number, number, number] = [0, 0, 1, 1];
       if (img) {
         // the card picture's place: covers the card, zoomed and slid by the project's framing (model/cardFraming.ts: the same
@@ -2329,7 +2355,7 @@ export class Renderer {
       const b = tbox(so.blur ? Math.ceil(FROST_MAX_MM * pxPerMm * reg.scale) + 2 : 2);
       if (b[2] > b[0] && b[3] > b[1]) this.copyColor(f, b);
     }
-    const prog = pieceProg;
+    const prog = this.pieceFor(paper, print, transmit, pieceProg);
     restore();
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

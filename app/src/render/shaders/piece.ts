@@ -75,7 +75,7 @@ vec2 cardNormal(vec2 t, vec2 sizePx) {
  * The piece program's fragment shader. `legacyTorn` (only the identity proof, ?legacytorn=1) keeps the old torn-edge haze on top
  * of the hair field, so that with Edge fibres 0 the output is bit-identical to the baseline of before the hair field existed.
  */
-const pieceFs = (legacyTorn: boolean): string => /* glsl */ `${HEADER}
+const pieceFs = (legacyTorn: boolean, lean = false): string => /* glsl */ `${HEADER}${lean ? '#define PIECE_LEAN\n' : ''}
 layout(location=0) out vec4 o_color;
 
 uniform vec2 u_texSize;
@@ -265,6 +265,7 @@ void main() {
     col = paperLin;
   } else if (pm == 0) {
     col = img;
+#ifndef PIECE_LEAN
   } else if (pm == 7) {
     // lightness from a ~0.7 mm blur, colour areas from a ~1.6 mm one. The blurs must not pull the
     // margin (outside the subject mask) into the picture: a fringe of the margin colour along every
@@ -300,12 +301,14 @@ void main() {
     float dMm = abs(fx) / fw * pixMm;
     float line = step(fx, 0.0) * exp(-dMm / max(lw, pixMm)) * min(1.0, lw / pixMm);
     col *= 1.0 - 0.32 * line;
+#endif
   } else {
     vec3 T;
     if (pm == 1) {
       T = satur(img, 1.06);
     } else if (pm == 2) {
       T = inkjetT(img, pmm, ps.tooth, u_inkAbs, pixMm);
+#ifndef PIECE_LEAN
     } else if (pm == 5) {
       T = photocopyT(img, pmm, pixMm);
     } else {
@@ -324,6 +327,7 @@ void main() {
       float cell = 25.4 / max(news ? u_lpi * 0.8 : u_lpi, 20.0);
       T = screenT(riso, i1, i2, i3, img, pmm, cell, news ? 0.3 : 0.12 + 0.2 * u_inkAbs, news ? 0.22 : 0.0, pixMm);
       if (news) T = mix(T, vec3(luma(T)), 0.12);
+#endif
     }
     // ink density drifts a little across a printed sheet (+-1-4 % on dense ink, ~13 mm patches)
     if (imp && u_imp2.z > 0.0) T = pow(max(T, vec3(1e-4)), vec3(1.0 + (hn.a - 0.5) * u_imp2.z));
@@ -363,11 +367,13 @@ void main() {
 
   // ---------------- printed back side: show-through, and on folded-back flaps ----------------
   vec3 backT = vec3(1.0);
+#ifndef PIECE_LEAN
   if (u_backPrint > 0 && (u_showThr > 0.001 || flap > 0.001)) {
     // seen through the sheet the print is scattered over ~0.4 mm; on a folded-back flap it is sharp
     backT = backPrintT(pmm, max(pixMm, mix(0.4, 0.05, flap)), u_backPrint);
     col *= mix(vec3(1.0), backT, u_showThr * (1.0 - flap));
   }
+#endif
 
   vec3 coreC = toLin(u_coreC);   // the white core of printed paper (one call site: compile cost)
   float lostSlope = 0.0;         // crumple facets finer than a pixel (reflection blur; ENVIRONMENT fills it in)
@@ -539,6 +545,7 @@ void main() {
   // sheet optics (Kubelka-Munk): transmittance of the sheet + print; a transmitting sheet's own
   // reflectance over black is R0 (what is below is added back in the output)
   vec3 Tsh = kmT(col, paperLin, inkT, dyedLook);
+#ifndef PIECE_LEAN
   if (u_transmit > 0.5) {
     // formation: flocs are thicker, so they transmit less and reflect more (the cloudy 5-20 mm look of
     // vellum and tissue; albedo KM alone barely moves a pale sheet: critic paper-C). Strongly mottled
@@ -547,6 +554,7 @@ void main() {
     col = kmR0(col, Tsh) * (1.0 - (twLoc - u_Tw) / max(1.0 - u_Tw, 0.2));
     Tsh *= twLoc / max(u_Tw, 1e-3);
   }
+#endif
   if (flap > 0.001) {
     // a folded-back flap: the back layer on top of the front one (KM two-layer composite)
     vec3 backLin = kmScale(toLin(u_backC), exp((pf.f - 0.5) * 2.0 * u_surfA.x)) * backT;
@@ -714,6 +722,7 @@ void main() {
     vec3 gc = dyedLook ? col : toLin(u_coreC) * sqrt(clamp(inkT, 0.0, 1.0));
     lit += rg.rim * (u_edgeGlow * band) * gc;
   }
+#ifndef PIECE_LEAN
   if (u_sparkle > 0.0) {
     // glitter: tiny cut flakes (two offset, rotated grids so no lattice shows), each a tilted mirror:
     // most are dark-ish or tinted, a few glint hard
@@ -742,6 +751,7 @@ void main() {
       lit += tint * min(sp * 9.0, 6.0) * u_int * edgeF * u_sparkle * (1.0 - flap) * u_lnorm;
     }
   }
+#endif
   if (fibA > 0.0) {
     vec3 fibCol = (u_efB.w > 0.5 ? vec3(0.3) : dyedLook ? mix(coreLin, vec3(0.9), 0.3) : coreLin * 0.96) * rg.eflat;
     float outA = alpha + fibA;
@@ -758,6 +768,7 @@ void main() {
   // u_seeThru: the cheap see-through of thin office / magazine / wrapping paper: the fixed-function blend (ONE, ONE_MINUS_SRC_ALPHA)
   // keeps this fraction of the framebuffer below (no read copy, no blur, no apron); exactly x 1.0 when 0
   float aOut = clamp(alpha * u_opacity * (1.0 - u_legacyTr * 0.82 * (1.0 - flap * 0.5)) * (1.0 - u_seeThru), 0.0, 1.0);
+#ifndef PIECE_LEAN
   if (u_transmit > 0.5) {
     // what is below shows through the sheet: diffused by it (more when it sits higher above), filtered
     // by the sheet + print (Tsh) on the way in when it lies on it, and by Tsh again on the way out;
@@ -779,12 +790,24 @@ void main() {
     vec3 den = max(vec3(1.0) - col * min(below, vec3(1.0)) * (1.0 - gT), vec3(0.05));
     lit += Tsh * Tin * backT * below / den;
   }
+#endif
   if (aOut < 0.002) discard;
   vec3 srgb = toSrgb(lit);
   o_color = vec4(srgb * aOut, aOut);
 }`;
 
+/** The FULL program: every feature (all print modes, back-side print, glitter sparkle, transmitting sheets). */
 export const PIECE_FS = pieceFs(false);
+/**
+ * The LEAN program (#define PIECE_LEAN): the same source with the rare feature blocks left out (print modes 3-7: halftone,
+ * newsprint, photocopy, riso, posterize; the printed back side; glitter sparkle; transmitting sheets). It is the first-frame program
+ * (shorter cold compile: NFR-089 / NFR-090). Renderer.pieceProgram() sends a piece to PIECE_FS exactly when it needs one of the
+ * left-out blocks (piecePathNeedsFull), so the output is the same as the full program's, bit for bit.
+ */
+export const PIECE_FS_LEAN = pieceFs(false, true);
+/** Pieces that need a feature the lean program lacks (the Renderer mirrors the shader's guards: print id, u_backPrint, u_sparkle, u_transmit). */
+export const piecePathNeedsFull = (a: { printId: number; backPrint: number; sparkle: number; transmit: boolean }): boolean =>
+  (a.printId >= 3 && a.printId <= 7) || a.backPrint > 0 || a.sparkle > 0 || a.transmit;
 /** The identity proof's program: the shipped one plus the old torn haze (?legacytorn=1 only; see pieceFs). */
 export const PIECE_FS_LEGACY_TORN = pieceFs(true);
 /** True when the page was opened with ?legacytorn=1 (tests/fibres/identity-off.mjs). Evaluated once, at module load. */
