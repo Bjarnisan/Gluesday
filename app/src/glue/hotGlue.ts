@@ -21,7 +21,7 @@ import type { Rng } from '../util/random';
 import type { GlueField } from './field';
 import { HOT_DR, HOT_HEIGHT_MM, hotDecodeD, hotEncodeD, hotProfile } from './hotGlueCodec';
 import { clamp01, hash1, noise1, noise2, smoothstep } from './noise';
-import { beadEnds, endKind, endWidth, nozzleDimple } from './hotEnds';
+import { beadEnds, endKind, endWidth, hotHand, nozzleDimple } from './hotEnds';
 import type { PressField } from './hotPress';
 import { beadHand, pressureFactor, type BeadHand } from './strokeHand';
 
@@ -459,8 +459,8 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
   const rt = Math.max(halfW * 1.7, 1) + 1.2;
   const { pts, T, press: flat } = P;
   const kind = pts && total >= halfW * 3 ? endKind(hand, seed) : null;
-  // how much the ridge wanders and swells: calm at God-like, never ruler straight
-  const amp = 0.35 + 0.65 * Math.min(1.2, hand.wobble);
+  const ridge = hotHand(hand.skill);
+  const pullMm = 15 + 25 * hash1(130, seed);
   const thinOnly: BeadHand = { ...hand, blob: 0 };
   for (let k = 0; k < best.length; k++) {
     const widen = flat ? flat.widen[k] : 1;
@@ -472,7 +472,7 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
     const least = kind ? endWidth[kind] : hand.tailMin;
     let taper = least + (1 - least) * smoothstep(0, 1, tailT);
     // a clumsy hand's tail wanders: ragged width over the last stretch
-    if (hand.rag > 0 && tailT < 1) taper *= 1 + hand.rag * 2 * (noise1(s * 1.3, seed + 31) - 0.5) * (1 - tailT);
+    if (hand.rag > 0 && tailT < 1) taper *= 1 + hand.rag * 1.1 * (noise1(s * 0.55, seed + 31) - 0.5) * (1 - tailT);
     // the pulse of the trigger and the hand's speed: swells and waists a few mm long. Surface tension smooths away anything
     // finer, so next to no short ripple (it read as a screw thread)
     let lump = 0.72 + 0.46 * noise1(s * 0.17, seed) + 0.1 * noise1(s * 0.42 + 3, seed + 5);
@@ -487,14 +487,17 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
       put(acc, k, d, 0);
       continue;
     }
-    // the ridge: its crest sits off centre by a slowly wandering amount and rises and falls along the bead, so the glint
-    // it catches weaves and breaks up
+    // the ridge: tall and fat where the trigger was just pulled or the hand was slow, thin between pulls; the crest wanders
+    // from one side to the other (nozzle held at an angle), so the glint weaves and breaks up (docs/SKILL_MODEL.md C.14)
     const u = ((T && T[k] < 0 ? -1 : 1) * best[k]) / Math.max(w, 0.2);
-    const c = Math.max(-0.65, Math.min(0.65, amp * (1.05 * (noise1(s * 0.14, seed + 41) - 0.5) + 0.2 * (noise1(s * 0.45, seed + 43) - 0.5))));
+    const c = Math.max(-0.7, Math.min(0.7, ridge.wander * (4.2 * (noise1(s / 9, seed + 41) - 0.5) + 1.2 * (noise1(s / 2.6, seed + 43) - 0.5)) + 0.08 * (noise1(s / 6, seed + 44) - 0.5)));
     const q = Math.min(1, Math.abs(u - c) / (u > c ? 1 - c : 1 + c));
-    const swell = 1 + amp * (0.36 * (noise1(s * 0.2, seed + 45) - 0.5) + 0.13 * (noise1(s * 0.6, seed + 47) - 0.5) + 0.04 * (noise2(s * 0.7, u * 1.6, seed + 49) - 0.5));
+    // one swell per trigger pull (the pull length differs from bead to bead and wavers along it)
+    const pull = Math.sin((2 * Math.PI * s) / pullMm + 3.2 * noise1(s / pullMm, seed + 45) + seed);
+    const swell = 1 + ridge.ridgeCv * (1.1 * pull + 1.2 * (noise1(s / 4, seed + 47) - 0.5)) + 0.05 * (noise2(s * 0.7, u * 1.6, seed + 49) - 0.5);
     const round = flat ? flat.round[k] : 1;
-    const h = Tm * Math.min(1, 0.35 + (w / widen / Math.max(halfW, 0.3)) * 0.65) * swell * (1 - q * q) * round + (flat ? flat.lift[k] : 0);
+    // (base below the thickness the map can code, so that the swells are not clipped flat)
+    const h = Tm * 0.8 * Math.min(1, 0.35 + (w / widen / Math.max(halfW, 0.3)) * 0.65) * Math.max(0.25, swell) * (1 - q * q) * round + (flat ? flat.lift[k] : 0);
     put(acc, k, d, Math.min(HOT_HEIGHT_MM * 0.95, h));
   }
   if (hand.blob > 0) addPressureBlobs(f, acc, P, hand.blob, Tm);

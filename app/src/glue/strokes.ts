@@ -522,11 +522,6 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
         if (!crossings.some((q) => Math.hypot(q.x - c[0], q.y - c[1]) < w * 2)) crossings.push({ x: c[0], y: c[1], halfW: w });
       }
     laid.push({ pts, halfW });
-    const nStr = stringCount(hand, rng.int(0, 2), sd);
-    const [ex, ey] = pts[pts.length - 1];
-    const starts: [number, number, number][] = [];
-    for (let i = 0; i < nStr; i++) starts.push([ex, ey, rng.range(0, Math.PI * 2)]);
-    hotStrings(f, rng, { count: nStr, starts, lenScale: 0.6, margin: 1 });
   });
   addCrossingPools(f, crossings, layerSeed);
   const out: HotMap = { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm };

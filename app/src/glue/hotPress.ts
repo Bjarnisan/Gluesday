@@ -75,26 +75,27 @@ export function pressField(f: GlueField, input: PressInput | undefined, ox: numb
   const shift = (rings: [number, number][][]) => rings.map((r) => r.map(([x, y]) => [x - ox, y - oy] as [number, number]));
   for (const piece of input.above) {
     const sd = signedDistance(f, shift(piece.rings));
-    const hard = 0.45 + 1.1 * Math.max(0, Math.min(1, piece.pressing));
+    const hard = Math.max(0, Math.min(1, piece.pressing));
+    // under the piece the bead is pressed to a thinner, wider film (about the same section); 0.5 = a normal press by hand
+    const spread = 0.35 + 0.7 * hard;
     for (let k = 0; k < n; k++) {
       const d = sd[k];
       if (d < -5) continue;
       const x = f.X(k % f.w), y = f.Y(Math.floor(k / f.w));
+      // a small bulge right where a bead runs out from under the edge, fading back into the round bead within a few mm
+      const bulge = spread * (0.5 + 0.35 * noise2(x * 0.25, y * 0.25, seed));
+      const t = smoothstep(0, 1.6, d);
+      const widen = d > 0 ? 1 + bulge + (spread - bulge) * t : 1 + bulge * Math.exp(-((d / 1.7) ** 2));
+      P.widen[k] = Math.max(P.widen[k], widen);
       if (d > 0) {
-        const t = smoothstep(0, 0.7, d);
-        P.widen[k] = Math.max(P.widen[k], 1 + 1.2 * hard);
-        P.round[k] = Math.min(P.round[k], 1 - t * Math.min(0.75, 0.55 * hard));
+        P.round[k] = Math.min(P.round[k], 1 - (spread / (1 + spread)) * t);
         P.under[k] = Math.max(P.under[k], smoothstep(0, 0.6, d));
-      } else {
-        // squeezed out past the edge: furthest right at the edge, unevenly along it
-        const lump = 0.3 + 1.5 * noise2(x * 0.45, y * 0.45, seed);
-        P.widen[k] = Math.max(P.widen[k], 1 + 1.7 * hard * lump * Math.exp(d / (0.9 + 0.8 * hard)));
       }
     }
   }
   for (const piece of input.below) {
     const sd = signedDistance(f, shift(piece.rings));
-    for (let k = 0; k < n; k++) if (sd[k] > -0.6) P.lift[k] = Math.max(P.lift[k], 0.28 * smoothstep(-0.45, 0.25, sd[k]));
+    for (let k = 0; k < n; k++) if (sd[k] > -2.6) P.lift[k] = Math.max(P.lift[k], 0.28 * smoothstep(-2.6, 0.5, sd[k]));
   }
   return P;
 }

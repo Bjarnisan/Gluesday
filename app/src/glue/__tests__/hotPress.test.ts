@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GlueField } from '../field';
-import { END_NEAT, endKind } from '../hotEnds';
+import { endKind } from '../hotEnds';
 import { pressField } from '../hotPress';
 import { beadHand } from '../strokeHand';
 import { buildHotLayerMap } from '../strokes';
@@ -30,16 +30,16 @@ describe('bead endings', () => {
     return n / 600;
   };
 
-  it('a neat taper is the exception, and commoner for a better hand', () => {
-    expect(share(0.5, 'neat')).toBeLessThan(0.25);
-    expect(share(0.75, 'neat')).toBeGreaterThan(share(0.5, 'neat'));
-    expect(share(0.75, 'neat')).toBeLessThan(0.5);
-    expect(END_NEAT[0]).toBeLessThan(END_NEAT[2]);
+  it('a worked end is common at every human level, less so for a better hand (task model)', () => {
+    expect(share(0, 'plain')).toBeLessThan(0.15);
+    expect(share(0.5, 'plain')).toBeGreaterThan(share(0, 'plain'));
+    expect(share(0.75, 'plain')).toBeGreaterThan(share(0.5, 'plain'));
+    expect(share(0.75, 'plain')).toBeLessThan(0.65);
   });
 
-  it('a Weekend hand has every kind of ending, God-like only clean ones', () => {
-    for (const k of ['neat', 'stub', 'curl', 'blob', 'string']) expect(share(0.5, k)).toBeGreaterThan(0.05);
-    for (const k of ['curl', 'blob', 'string']) expect(share(1, k)).toBe(0);
+  it('a Weekend hand has every kind of ending, God-like none of them', () => {
+    for (const k of ['stub', 'peak', 'curl', 'blob']) expect(share(0.5, k)).toBeGreaterThan(0.05);
+    expect(share(1, 'plain')).toBe(1);
   });
 });
 

@@ -1194,7 +1194,7 @@ void main() {
   float gx = texture(u_map, v_tex / u_size + vec2(t.x, 0.0)).r - texture(u_map, v_tex / u_size - vec2(t.x, 0.0)).r;
   float gy = texture(u_map, v_tex / u_size + vec2(0.0, t.y)).r - texture(u_map, v_tex / u_size - vec2(0.0, t.y)).r;
   vec2 g = u_rot * (vec2(gx, gy) * 2.4 / (4.0 * u_mmPerTexel));
-  float k = clamp(-dot(g, u_L.xy) / max(u_L.z, 0.35) * 0.6, -0.22, 0.2) * u_opacity;
+  float k = clamp(-dot(g, u_L.xy) / max(u_L.z, 0.35) * 0.32, -0.12, 0.11) * u_opacity;
   o = vec4(vec3(0.5 * (1.0 + k)), 0.5);
 }`;
 

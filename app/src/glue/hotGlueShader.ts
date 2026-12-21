@@ -133,9 +133,12 @@ void main() {
   float rimW = rimBand * (0.55 + 0.45 * ss(0.05, 0.4, gl));
   vec3 Nh = normalize(vec3(u_rot * (-gdir) * 0.85, 0.55));
   vec3 rimTone = toLin(vec3(0.94)) * diffuseL(Nh) * 1.1;
-  gcol = mix(gcol, rimTone, 0.5 * rimW);
+  // (on dark paper an even pale outline reads as a drawn line: there it only lights up where the edge faces the lamp)
+  float onDark = 1.0 - ss(0.06, 0.22, dot(Cr, vec3(0.2126, 0.7152, 0.0722)));
+  float rimLit = mix(1.0, 0.12 + 0.88 * ss(-0.2, 0.9, dot(-gdir, ldir)), onDark);
+  gcol = mix(gcol, rimTone, 0.5 * rimW * rimLit);
   // the photo shows a pale line along both edges of the bead (light caught in the flank), fainter on the far side
-  gcol = mix(gcol, toLin(vec3(0.95)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.22 * rimBand);
+  gcol = mix(gcol, toLin(vec3(0.95)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.22 * rimBand * rimLit);
 
   // ---- air bubbles trapped in thick glue
   float bw = ss(0.45, 0.85, H) * ss(4.0, 8.0, tpmm);
