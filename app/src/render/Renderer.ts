@@ -65,8 +65,7 @@ import {
 } from './viewRegion';
 import { ladderToResearch } from '../model/skill';
 import { printRegistrationScale, thicknessFor } from './thickness';
-import { bakePeelMarks, peelKey } from './peelBake';
-import { PEEL_FS, PEEL_VS } from './shaders/peel';
+import { drawPeels } from './peelDraw';
 
 /** The card's own edge and handling skill, a LADDER value (model/skill.ts): .475 = research .7, the pre-ladder look. */
 const CARD_EDGE_SKILL = 0.475;
@@ -543,43 +542,6 @@ export class Renderer {
   private paper2(): WebGLTexture {
     if (!this.paperTexture2) this.paperTexture2 = bakeFormationTexture(this.kit, this.noise);
     return this.paperTexture2;
-  }
-
-  /**
-   * Peel marks on the card (DOC-112..130, 139): multiplies the already drawn card by the baked factor texture
-   * (render/peelBake.ts). Own tiny program, compiled on first use; no peels = nothing drawn (bit-identical frame).
-   */
-  private drawPeelMarks(project: Project, W: number, H: number, pxPerMm: number, view: Float32Array): void {
-    const peels = project.peels;
-    if (!peels || peels.length === 0) {
-      if (this.peelTex) {
-        this.kit.gl.deleteTexture(this.peelTex.tex);
-        this.peelTex = null;
-      }
-      return;
-    }
-    const gl = this.kit.gl;
-    const wMm = W / pxPerMm, hMm = H / pxPerMm;
-    const key = peelKey(peels, wMm, hMm);
-    if (!this.peelTex || this.peelTex.key !== key) {
-      if (this.peelTex) gl.deleteTexture(this.peelTex.tex);
-      this.peelTex = null;
-      const bake = bakePeelMarks(peels, wMm, hMm);
-      if (bake) {
-        this.peelTex = { key, tex: this.kit.texture({ width: bake.width, height: bake.height, data: bake.data }) };
-      }
-    }
-    if (!this.peelTex) return;
-    try {
-      const p = this.kit.program('render-peel', PEEL_VS, PEEL_FS);
-      gl.blendFunc(gl.DST_COLOR, gl.ZERO);
-      p.use().tex('u_peel', this.peelTex.tex).mat3('u_view', view).f('u_size', W, H);
-      this.kit.drawQuad();
-    } catch (e) {
-      console.error('peel marks failed', e);
-    } finally {
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    }
   }
 
   private crumple(): WebGLTexture {
@@ -1859,7 +1821,11 @@ export class Renderer {
       });
       setImperfections(cp, cardImp, scratchGlint(cardImp, [1, 0, 0, 1], light.dir));
       kit.drawQuad();
-      this.drawPeelMarks(project, W, H, pxPerMm, view);
+      // peel marks on the card (render/peelDraw.ts)
+      this.peelTex = drawPeels(kit, project.peels, this.peelTex, {
+        width: W, height: H, pxPerMm, view, base: img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc,
+        core: hexToRgb(cardPaper.coreColor), dyedThrough: cardPaper.dyedThrough, light: light.dir, image: img ? img.tex : null, imgMap,
+      }, dummy);
     }
     this.copyHeight(f, null);
 
