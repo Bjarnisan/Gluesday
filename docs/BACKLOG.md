@@ -16,6 +16,7 @@ Updated: 21 Dec 2026 (3734 tests pass; tsc clean; identity 175/175). Reorganised
 | "spin up a team of agents to investigate the work done and if it should be improved" (owner, 21 Dec) | Three auditors (craft, rendering, UI and documents); their findings replace the stale rows in this file |
 | Failing edge-shadow, tape and fibre gates: look at the images before loosening any limits; "do that" (owner, 21 Dec) | Branch `team/gates` |
 | "cold start isn't a priority" (owner, 21 Dec) | NFR-089 and NFR-090 follow-ups go to the bottom of the queue |
+| "I want you to spin up a fable agent to really think about and define how skill level should effect how things are done. For example you don't need a high skill level before you're able to lay down tape straight. I'm sure other things should be equally adjusted. While at it it should also better define how exactly the faults occure" (owner, 22 Dec) | Branch `team/skill-model`: `docs/SKILL_MODEL.md` (difficulty per task, how each fault happens) plus an unwired pure module. Wiring per area follows, together with connecting materials to skill. SKL rows |
 | "And I want you to investigate the posibility of rendering the card using ray tracing" (owner, 21 Dec) | Branch `team/raytrace`: feasibility report with a working spike and measured times, `docs/RAYTRACING.md` |
 
 ## Open
