@@ -26,6 +26,7 @@ import { pxPerMm } from '../model/units';
 import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
 import { letteringSources } from '../fonts/lettering';
 import { shapeSources } from './shapes';
+import { applySticker } from './stickerSource';
 import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
@@ -529,6 +530,11 @@ export class LayerBuilder {
     else if (layer.kind === 'shape') sources = await shapeSources(layer, ctx);
     const setGrain = layerCutGrain(layer);
     if (setGrain !== undefined) for (const s of sources) s.grainAngle = setGrain;
+    // die-cut sticker (image / shape layers): the main piece gets the machine-clean sticker outline and its printed border
+    if ((layer.kind === 'image' || layer.kind === 'shape') && layer.sticker && sources.length) {
+      const k = Math.max(0, sources.findIndex((s) => s.key === 'main'));
+      sources[k] = applySticker(sources[k], layer.sticker, preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm);
+    }
     if (signal.aborted) throw new BuildCancelledError();
     const pool = this.useWorkers ? getPiecePool() : null;
     if (pool) await registerLayerImages(layer);

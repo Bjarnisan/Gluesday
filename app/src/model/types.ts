@@ -8,6 +8,7 @@
  * converted with model/units.ts. Angles are radians unless the name says Deg.
  */
 import type { GroupSet } from './groups'; // (type only: groups.ts imports these types back)
+import type { StickerAttr } from './sticker';
 
 export type ID = string;
 /** CSS hex colour '#rrggbb'. */
@@ -214,6 +215,8 @@ export interface ImageLayer extends LayerBase {
   kind: 'image';
   /** Photo colour adjustments (CLR-10). Absent = unchanged. */
   photoAdjust?: PhotoAdjust;
+  /** Die-cut sticker (model/sticker.ts). Absent = not a sticker. */
+  sticker?: StickerAttr;
   /** Original image (kept in the project so the cut can be redone later). */
   sourceAssetId: ID;
   /** Greyscale mask asset (white = keep), same pixel size as the source. null = whole crop rectangle. */
@@ -269,6 +272,8 @@ export type ShapeKind =
 /** A shape cut from (usually unprinted) coloured paper: South Park style building blocks. */
 export interface ShapeLayer extends LayerBase {
   kind: 'shape';
+  /** Die-cut sticker (model/sticker.ts). Absent = not a sticker. */
+  sticker?: StickerAttr;
   shape: ShapeKind;
   /** Layer-local px polygon for shape 'polygon' (freehand lasso cuts). */
   points?: Vec2[];

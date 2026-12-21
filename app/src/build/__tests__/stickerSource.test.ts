@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { cutPiece } from '../../cut';
+import { circleRing, lookFor, maskFromRings, MM, source } from '../../cut/__tests__/fixtures';
+import { distToPolyline, hasSelfIntersections, signedArea } from '../../geometry';
+import { DEFAULT_STICKER } from '../../model/sticker';
+import { applySticker, STICKER_BACKING_COLOR } from '../stickerSource';
+
+const R = 12 * MM;
+const W = Math.round(R * 3);
+const disc = circleRing(W / 2, W / 2, R);
+
+function discSource(skill: number, withOutline: boolean) {
+  const mask = maskFromRings([disc], W, W);
+  return source(mask, lookFor('scissors', skill, { marginMm: 2 }), withOutline ? { outline: [disc] } : {});
+}
+
+describe('applySticker (GLU-128 build integration)', () => {
+  it('cuts a clean outline outlineMm outside the contour at ANY skill, wobble-free', () => {
+    const outlines: number[][][][] = [];
+    for (const skill of [0, 0.5, 1]) {
+      const sticker = { ...DEFAULT_STICKER, outlineMm: 2 };
+      const src = applySticker(discSource(skill, true), sticker, MM);
+      const cut = cutPiece(src, MM);
+      expect(cut.rings.length).toBeGreaterThan(0);
+      const outer = cut.rings.reduce((m, r) => (Math.abs(signedArea(r)) > Math.abs(signedArea(m)) ? r : m));
+      expect(hasSelfIntersections(outer)).toBe(false);
+      // the cut lies 2 mm outside the contour, to within a quarter mm, all the way round
+      // (cut rings are in the sticker's own mask px; the contour was shifted by the pad: compare with the source outline)
+      const contour = src.outline!;
+      void contour;
+      const shifted = disc.map((p) => [p[0] + (src.mask.width - W) / 2, p[1] + (src.mask.height - W) / 2] as [number, number]);
+      for (const p of outer) expect(Math.abs(distToPolyline(p[0], p[1], shifted, true) / MM - 2)).toBeLessThan(0.25);
+      outlines.push(cut.rings);
+    }
+    // the same line at Daycare and God-like: no hand
+    expect(outlines[0]).toEqual(outlines[2]);
+    expect(outlines[1]).toEqual(outlines[2]);
+  });
+
+  it('traces the mask when the source has no exact outline, and prints the backing colour over the border', () => {
+    const src = applySticker(discSource(0, false), { ...DEFAULT_STICKER, outlineMm: 1.5, backing: 'clear' }, MM);
+    expect(src.fill.kind).toBe('printed');
+    if (src.fill.kind === 'printed') expect(src.fill.paperColor).toBe(STICKER_BACKING_COLOR.clear);
+    expect(src.look.cut.tool).toBe('laser');
+    expect(src.marginMm).toBe(0);
+    // the mask covers the picture and the border, and is empty in the corner
+    const m = src.mask;
+    expect(m.data[(m.height >> 1) * m.width + (m.width >> 1)]).toBe(255);
+    expect(m.data[0]).toBe(0);
+    // grown by the border on every side
+    expect(m.width).toBeGreaterThan(W + 2 * Math.round(1.5 * MM));
+    expect(src.originX).toBeLessThan(discSource(0, false).originX);
+  });
+
+  it('a border of 0 cuts right on the contour; an empty mask is returned unchanged', () => {
+    const src = applySticker(discSource(0, true), { ...DEFAULT_STICKER, outlineMm: 0 }, MM);
+    const cut = cutPiece(src, MM);
+    expect(cut.rings.length).toBeGreaterThan(0);
+    const empty = discSource(0, false);
+    empty.mask.data.fill(0);
+    expect(applySticker(empty, DEFAULT_STICKER, MM)).toBe(empty);
+  });
+});
