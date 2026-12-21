@@ -83,6 +83,35 @@ describe('watercolour print', () => {
     expect(cov).toBeGreaterThan(0.002);
     expect(cov).toBeLessThan(0.007);
   });
+  it('a painted colour is a smooth wash: no fine mottle, only a slow drift', () => {
+    const p = getInkBleed('watercolor')!;
+    const w = 240, h = 240;
+    const d = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) d.set([40, 120, 70, 255], i * 4);
+    applyWatercolourPrint(d, w, h, 0, 0, 12, 5, [245, 240, 230], { ...p, skips: 0, backrun: 0, granulation: 0 }, undefined, true);
+    // 2 mm block means next to each other differ by very little
+    const block = (bx: number, by: number) => {
+      let s = 0;
+      for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) s += d[((by * 24 + y) * w + bx * 24 + x) * 4 + 1];
+      return s / 576;
+    };
+    for (let by = 0; by < 10; by++) for (let bx = 1; bx < 10; bx++) expect(Math.abs(block(bx, by) - block(bx - 1, by))).toBeLessThan(6);
+  });
+  it('a dry edge keeps a darker rim on the pigmented side', () => {
+    const p = getInkBleed('watercolor')!;
+    const w = 240, h = 120;
+    const d = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d.set(x < 120 ? [60, 110, 180, 255] : [255, 255, 255, 255], (y * w + x) * 4);
+    applyWatercolourPrint(d, w, h, 0, 0, 12, 5, [245, 240, 230], { ...p, skips: 0, backrun: 0, granulation: 0, gradient: 0 });
+    let rim = 0, inner = 0;
+    for (let y = 10; y < h - 10; y++) {
+      let darkest = 255;
+      for (let x = 100; x < 135; x++) darkest = Math.min(darkest, d[(y * w + x) * 4]);
+      rim += darkest;
+      inner += d[(y * w + 40) * 4];
+    }
+    expect(rim).toBeLessThan(inner * 0.85);
+  });
   it('box radius grows with sigma', () => {
     expect(boxRadiusFor(0)).toBe(0);
     expect(boxRadiusFor(6)).toBeGreaterThan(boxRadiusFor(2));

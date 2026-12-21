@@ -695,15 +695,15 @@ export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: n
       ctx.restore();
     }
     data = ctx.getImageData(0, 0, w, h).data;
-    // pictures soak into absorbent watercolour paper (build/watercolour.ts); no row for any other paper = untouched
+    // pictures and painted colours soak into absorbent watercolour paper (build/watercolour.ts); no row = untouched
     const bleed = getInkBleed(paper.id);
     const pm = src.look.paper.printMode;
     // look.paper.inkBleed: undefined / 0.5 = the designed look, 0 = crisp (untouched), 1 = twice as much
     const ink = src.look.paper.inkBleed;
     const inkScale = inkBleedScale(ink);
-    if (bleed && inkScale > 0 && pxPerMm && !clearFilm && (f.kind === 'image' || f.kind === 'printed') && pm !== 'none' && pm !== 'silhouette') {
+    if (bleed && inkScale > 0 && pxPerMm && !clearFilm && pm !== 'none' && pm !== 'silhouette') {
       const [pr, pg, pb] = hexRgb(paperColor);
-      applyWatercolourPrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, [pr, pg, pb], { ...bleed, amount: bleed.amount * inkScale }, src.grainAngle);
+      applyWatercolourPrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, [pr, pg, pb], { ...bleed, amount: bleed.amount * inkScale }, src.grainAngle, f.kind === 'color');
     }
     if (clearFilm && f.kind === 'printed') {
       // under-ink colour = the film's own colour: rgb = film + (ink - film) x coverage; the alpha stays the coverage
