@@ -21,6 +21,7 @@ import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP } from '../../state/mode';
 import { cardMode } from '../panels/holdState';
 import { useToolPrefs } from '../panels/toolPrefs';
 import { requestEditMode } from './ModeSwitch';
+import { tidyItems, wholeDeskItem } from '../../desk/ui/actions';
 import { AiStatusDialog } from '../dialogs/AiStatusDialog';
 import { useInterfaceLevel } from '../level/useInterfaceLevel';
 import { LevelSwitch } from '../level/LevelSwitch';
@@ -53,6 +54,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const cutLines = useStore((s) => s.ui.showCutLines);
   const renderOn = useStore((s) => s.ui.renderOn);
   const handCursors = useToolPrefs((s) => s.handCursors);
+  const desk = useStore((s) => s.project.desk);
   const { level } = useInterfaceLevel();
   const appLook = useAppLookMenuItem();
   switch (id) {
@@ -90,6 +92,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'sep3', label: '', separator: true },
         { id: 'all', label: 'Select all', icon: 'select', accel: 'Ctrl+A', action: A.selectAll, disabled: layerCount === 0 },
         { id: 'none', label: 'Select none', icon: 'close', accel: 'Esc', action: A.selectNone, disabled: selCount === 0 },
+        { id: 'sep-desk', label: '', separator: true },
+        ...tidyItems({ desk }),
         { id: 'sep4', label: '', separator: true },
         // the same choice as the status-bar chip (DOC-092); only the open menu reads the card
         { id: 'modeh', label: 'Editing — switch any time', heading: true },
@@ -154,6 +158,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         appLook,
         { id: 'sep', label: '', separator: true },
         { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: A.zoomFit },
+        wholeDeskItem({ desk }),
         { id: 'zin', label: 'Zoom in', icon: 'zoom-in', accel: 'Ctrl++', action: () => A.zoomBy(1.25) },
         { id: 'zout', label: 'Zoom out', icon: 'zoom-out', accel: 'Ctrl+−', action: () => A.zoomBy(0.8) },
         { id: 'z100', label: 'Actual pixels (100%)', icon: 'image', accel: 'Ctrl+1', action: A.zoomActual },

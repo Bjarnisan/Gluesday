@@ -24,6 +24,7 @@ import { legacyStyleFinish } from '../model/captureStyles';
 import { DEFAULT_STYLE_ID } from '../model/styleIds';
 import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { normalizePeels } from '../model/peelMarks';
+import { normalizeDesk } from '../desk/log';
 import { normalizeDryFitMoves, recordedMoves, setRecordedMoves } from '../state/moveRecorder';
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
 import { newId } from '../util/random';
@@ -432,6 +433,9 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
   // peel marks (model/peelMarks.ts): never trusted; none valid leaves the key off
   const peels = normalizePeels(json.peels);
   if (peels) p.peels = peels;
+  // scraps on the desk (desk/log.ts, DOC-201): never trusted; nothing valid leaves the key off
+  const desk = normalizeDesk(json.desk, new Set(p.layers.map((l) => l.id)));
+  if (desk) p.desk = desk;
   // dry-fit moves kept with the card (DOC-089): never trusted; none valid leaves the key off
   const dry = normalizeDryFitMoves(json.dryFitMoves);
   if (dry) p.dryFitMoves = dry;
