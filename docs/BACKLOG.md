@@ -242,6 +242,8 @@ Row-level evidence of what was looked at, and when.
 
 | Round 7 (21 Dec, seen): all kit dropdowns OK (inside viewport, scroll, pick, exit), arrow Left/Right nudged the piece from PaperSelect: FIXED; Ink bleed 0/50/100% plausible (100% grey and heavy), save/reload of 30% restored; desk camera film/phone, thin-paper see-through OK; hot glue bead plausible BUT glue-brush skill has no effect on the bead (laid.skill read only by tape in gluePass.ts: OPEN, the owner's skill ladder should reach glue); edge-shadow tint NOT visible on flat glued pieces (RND-173: try a raised piece with a coloured neighbour); Camera-section selects (Light, Backdrop, Palette, Lying on) not looked at. Stickers: clear shadow follows ink, highlights kept, optional backing sheet built and seen; open: rim/glitter/fibre still fade on clear, liner as matte separate piece, shadow compile cost unmeasured | UI-11, RND-173, GLU |
 
+| Stopped by owner 21 Dec: glue-bead skill agent killed mid-way; WIP saved outside the repo (scratchpad glue-skill-wip), tree reverted. Summary of the day in docs/PROGRESS_21DEC.md | GLU |
+
 ## Waiting on owner decision
 
 | Decision | Exact question | Source rows |
