@@ -9,6 +9,7 @@
  */
 import { crtLines } from '../../model/capture';
 import type { CaptureSettings } from '../../model/types';
+import { NO_OSD, osdFor, type Osd } from './osd';
 
 export type ScreenLookKind = 0 | 1 | 2;
 export type Vec4 = [number, number, number, number];
@@ -18,9 +19,21 @@ export interface ScreenLook {
   b: Vec4;
   /** Raster lines over the frame height (scan phase of the wobble, the scan lines and the phosphor triads). */
   lines: number;
+  /** The on-screen display (PLAY marker, date stamp) as a small bitmap; empty for a look that prints none. */
+  osd: Osd;
+  /** The viewport may drift the tracking band over time (VHS 'Animate'). Exports ignore it: their time is 0. */
+  animate: boolean;
 }
 
-export const NO_LOOK: ScreenLook = { kind: 0, a: [0, 0, 0, 0], b: [0, 0, 0, 0], lines: 480 };
+export const NO_LOOK: ScreenLook = { kind: 0, a: [0, 0, 0, 0], b: [0, 0, 0, 0], lines: 480, osd: NO_OSD, animate: false };
+
+/**
+ * The clock the look shaders read (seconds). 0 unless the look animates, so a still look and every export are
+ * deterministic; wrapped so the float keeps its precision in a long session.
+ */
+export function lookTimeFor(look: ScreenLook, nowMs: number): number {
+  return look.animate && Number.isFinite(nowMs) ? (nowMs / 1000) % 3600 : 0;
+}
 
 const c01 = (x: number): number => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
 
@@ -33,6 +46,8 @@ export function screenLookFor(c: CaptureSettings): ScreenLook {
       a: [c01(v.colourBleed), c01(v.wear), c01(v.tracking), 0.1 + 0.18 * c01(v.wear)],
       b: [0, 0, 0, 0],
       lines: v.system === 'pal' ? 576 : 480,
+      osd: osdFor(c),
+      animate: v.animate,
     };
   }
   if (c.mode === 'crt') {
@@ -43,6 +58,8 @@ export function screenLookFor(c: CaptureSettings): ScreenLook {
       a: [c01(k.scanlines), c01(k.mask), curv, c01(k.glow)],
       b: [0.2 + 0.35 * curv, c01(k.reflections), 0, 0],
       lines: crtLines(k, c.vhs.system),
+      osd: osdFor(c),
+      animate: false,
     };
   }
   return NO_LOOK;

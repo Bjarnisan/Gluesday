@@ -206,7 +206,7 @@ describe('the Edit menu on screen', () => {
     initial().project = st().project;
     initial().selection = ['b'];
     const rows = edit();
-    expect(rows.slice(0, 5)).toEqual(['Undo', 'Redo', '—', 'Duplicate', 'Delete']);
+    expect(rows.slice(0, 6)).toEqual(['Undo', 'Redo', '—', 'Paste photo from clipboard', 'Duplicate', 'Delete']);
     expect(rows).toContain('Group');
     expect(rows).toContain('Ungroup');
     expect(rows).toContain('Put in a group');

@@ -524,6 +524,7 @@ function controlsFor(c: CaptureSettings): { primary: CapControl[]; more: CapCont
             { value: 'pal', label: 'PAL', hint: '576 lines, date as 24.12.1994' },
           ], { columns: 2 }),
           toggle(c, 'vhs', 'playOsd', 'PLAY marker', 'Show the PLAY marker in the top-left corner'),
+          toggle(c, 'vhs', 'animate', 'Animate', 'Let the tracking band drift and the picture jitter while you look at it. The saved and exported picture stays still'),
         ],
       };
     case 'crt': {

@@ -78,6 +78,8 @@ export const WARM_TIMEOUT_MS = 90_000;
 const KEY_INPUT_MS = 500;
 /** [RV5] Quiet time (ms) after the last frame before the renderer's settled-frame stage runs (Renderer.settle). */
 const SETTLE_MS = 150;
+/** Look animation: re-presents per second = 1000 / this (20 fps). */
+const LOOK_TICK_MS = 50;
 
 type WarmableRenderer = Renderer & { warmUp?: () => Promise<void> };
 
@@ -120,6 +122,8 @@ export class Engine {
   private gpuBusy = 0;
   /** Pending settle signal (SETTLE_MS after the last frame). */
   private settleTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  /** Pending look animation tick (VHS 'Animate': the card composite is presented again, nothing else is re-rendered). */
+  private lookTimer: ReturnType<typeof setTimeout> | 0 = 0;
   private listeners = new Set<() => void>();
   private statusListeners = new Set<(s: EngineStatus) => void>();
   private warming = false;
@@ -219,6 +223,8 @@ export class Engine {
   detach(): void {
     if (this.settleTimer) clearTimeout(this.settleTimer);
     this.settleTimer = 0;
+    if (this.lookTimer) clearTimeout(this.lookTimer);
+    this.lookTimer = 0;
     this.unlistenPointers?.();
     this.unlistenPointers = null;
     this.pointersDown.clear();
@@ -483,10 +489,36 @@ export class Engine {
       for (const rl of input.layers) rl.built?.pieces.forEach((p) => keep.add(p.version));
       this.renderer.gc(keep);
       this.scheduleSettle();
+      this.scheduleLookTick(input);
     } catch (e) {
       console.error('render failed', e);
     }
     this.listeners.forEach((f) => f());
+  }
+
+  /**
+   * VHS 'Animate' (viewport only, off by default): while the look in `input` animates and nothing is being dragged, the last
+   * rendered frame is presented again every LOOK_TICK_MS with a new look clock. Only the card composite and the desk are
+   * redrawn; the scene render, the capture passes and the exports never run for a tick.
+   */
+  private scheduleLookTick(input: RenderInput): void {
+    if (this.lookTimer) clearTimeout(this.lookTimer);
+    this.lookTimer = 0;
+    if (this.interacting || !this.renderer?.lookAnimates?.(input)) return;
+    this.lookTimer = setTimeout(() => {
+      this.lookTimer = 0;
+      const r = this.renderer;
+      const project = this.project;
+      if (!r || !project || !this.lastResult || this.raf || this.interacting || this.warming) return;
+      const next = this.renderInput(this.renderOn ? project : workingView(project));
+      try {
+        r.present(this.lastResult, this.view, next);
+      } catch (e) {
+        console.error('look tick failed', e);
+        return;
+      }
+      this.scheduleLookTick(next);
+    }, LOOK_TICK_MS);
   }
 
   /**

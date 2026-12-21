@@ -125,6 +125,31 @@ export async function importPhotos() {
   });
 }
 
+/** Edit > Paste photo from clipboard: reads the system clipboard (needs this click), then the same route as Import photos. */
+export async function pastePhotoFromClipboard() {
+  try {
+    const { readClipboardImage } = await import('./clipboardPaste');
+    const { file, denied } = await readClipboardImage();
+    if (!file) {
+      setStatus(denied ? "Couldn't read the clipboard here: allow clipboard access, or press Ctrl+V on the card" : 'The clipboard has no picture');
+      return;
+    }
+    await run('Pasting the photo…', 'Paste', async () => {
+      const io = await import('../../project/io');
+      const metas = await io.importPhotos([file]);
+      if (!metas.length) {
+        setStatus('No photos were imported');
+        return;
+      }
+      setStatus('Pasted photo — cut it out on the cutting mat');
+      const ai = await import('../ai/actions');
+      ai.openCuttingMat({ assetId: metas[0].id });
+    });
+  } catch (e) {
+    setStatus(`Paste failed: ${errMsg(e)}`);
+  }
+}
+
 /** Add > Sticker: a new die-cut sticker (a paper shape with the default sticker look), selected and ready to move. */
 export function addSticker(at?: [number, number]): string {
   const s = useStore.getState();

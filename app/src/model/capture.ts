@@ -75,7 +75,7 @@ export const DEFAULT_CAPTURE: CaptureSettings = {
   },
   vhs: {
     wear: 0.15, colourBleed: 0.3, sharpening: 0.4, tracking: 0.05, tape: 'SP', system: 'ntsc',
-    stamp: { ...VHS_STAMP_DEFAULT }, playOsd: false, framing: 'card',
+    stamp: { ...VHS_STAMP_DEFAULT }, playOsd: false, animate: false, framing: 'card',
   },
   crt: {
     screen: 'tv', signal: 'rgb', scanlines: 0.55, mask: 0.45, curvature: 0.35, glow: 0.25, reflections: 0.25,
@@ -469,6 +469,7 @@ export function normalizeCapture(v: unknown, fb: CaptureSettings): CaptureSettin
       system: oneOf(x.system, ['ntsc', 'pal'] as const, d.system),
       stamp: stamp(x.stamp, d.stamp),
       playOsd: bool(x.playOsd, d.playOsd),
+      animate: bool(x.animate, d.animate),
       framing: oneOf(x.framing, ['card', 'frame'] as const, d.framing),
     })),
     crt: block(o.crt, fb.crt, (x, d) => ({

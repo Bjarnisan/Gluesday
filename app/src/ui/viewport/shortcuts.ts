@@ -14,6 +14,7 @@ import { cloneLayer, deleteSelection, duplicateSelection, exactDuplicateSelectio
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { zoom100, zoomBy, zoomToFit } from './viewActions';
 import { toggleInterfaceLevel, toggleRenderView } from '../menus/actions';
+import { isRemoteImageOnly, pasteDecision, pickClipboardImage, shouldHandlePaste } from '../menus/clipboardPaste';
 import { useMenuUi } from '../menus/menuStore';
 import { LEVEL_KEY } from '../level/wording';
 import { blowGlitter } from '../../glitter/actions';
@@ -260,27 +261,20 @@ export function installShortcuts(h: ShortcutHooks): () => void {
   };
 
   const onPaste = (e: ClipboardEvent) => {
-    if (e.defaultPrevented || isTypingTarget(e.target) || useStore.getState().ui.dialog) return;
-    const files: File[] = [];
-    const dt = e.clipboardData;
-    if (dt) {
-      for (const f of Array.from(dt.files)) if (f.type.startsWith('image/')) files.push(f);
-      if (!files.length)
-        for (const it of Array.from(dt.items)) {
-          if (it.kind === 'file' && it.type.startsWith('image/')) {
-            const f = it.getAsFile();
-            if (f) files.push(f);
-          }
-        }
-    }
-    if (files.length) {
+    if (!shouldHandlePaste({ defaultPrevented: e.defaultPrevented, typingTarget: isTypingTarget(e.target), dialogOpen: !!useStore.getState().ui.dialog })) return;
+    const img = pickClipboardImage(e.clipboardData);
+    const what = pasteDecision(img, hasClipboard());
+    if (what === 'image') {
       e.preventDefault();
-      h.pasteFiles(files);
-      return;
-    }
-    if (hasClipboard()) {
+      h.pasteFiles([img!]);
+      useStore.getState().setUi({ status: 'Pasted photo — pick what to cut out' });
+    } else if (what === 'internal') {
       e.preventDefault();
       pastePieces();
+    } else if (isRemoteImageOnly(e.clipboardData)) {
+      useStore.getState().setUi({ status: 'That was a link to a picture, not the picture itself. Copy the image itself, or drop the file here' });
+    } else {
+      useStore.getState().setUi({ status: 'The clipboard has no picture' });
     }
   };
 

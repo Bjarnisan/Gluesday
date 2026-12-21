@@ -671,6 +671,8 @@ export interface VhsCapture {
   /** [R4][L6] Camcorder OSD. Default show, '1994-12-24' -> "DEC 24 1994" (NTSC) / "24.12.1994" (PAL). */
   stamp: CaptureStamp;
   playOsd: boolean;
+  /** Viewport only: the tracking band drifts and the picture jitters over time. Default off; exports never move (time 0). */
+  animate: boolean;
   framing: CaptureFraming;
 }
 

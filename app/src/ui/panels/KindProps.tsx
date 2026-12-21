@@ -541,6 +541,7 @@ function PhotoColourSection(props: { layer: ImageLayer }) {
         max={100}
         step={1}
         mark={0}
+        typed
         ends={ends}
         format={signed}
         valueText={(v) => `${signed(v)}, ${v === 0 ? 'unchanged' : v > 0 ? ends[1] : ends[0]}`}

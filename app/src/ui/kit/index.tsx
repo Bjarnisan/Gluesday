@@ -317,7 +317,81 @@ export function Field(props: Children & { label: React.ReactNode; hint?: string;
   );
 }
 
+/**
+ * Read a typed slider value ('+20', '−20', '-20', '20', ' 20 '): rounded to `step` (when given) and clamped to min..max.
+ * Returns null when the text is not a number (the edit is then reverted).
+ */
+export function parseTypedValue(text: string, min: number, max: number, step?: number): number | null {
+  const t = text.trim().replace(/[−–—]/g, '-').replace(/^\+/, '');
+  if (t === '' || !/^-?\d*\.?\d+$/.test(t)) return null;
+  let v = parseFloat(t);
+  if (!Number.isFinite(v)) return null;
+  if (step && step > 0) v = Math.round(v / step) * step;
+  return Math.min(max, Math.max(min, v)) + 0; // (+ 0 turns -0 into 0)
+}
+
+/** The readout of a Slider that can be typed into: click (or Enter/Space on) the value, type, Enter commits, Escape reverts. */
+function TypedValue(props: { value: number; shown: string; min: number; max: number; step?: number; label: string; onChange: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const done = useRef(false);
+  if (text === null) {
+    return (
+      <span className="pk-slider-value">
+        <button
+          type="button"
+          className="pk-slider-value-btn"
+          title="Click to type an exact value"
+          aria-label={`${props.label} value, ${props.shown}. Activate to type a number`}
+          onClick={() => {
+            done.current = false;
+            setText(String(Math.round(props.value * 100) / 100));
+          }}
+        >
+          {props.shown}
+        </button>
+      </span>
+    );
+  }
+  const finish = (commit: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    if (commit) {
+      const v = parseTypedValue(text, props.min, props.max, props.step);
+      if (v !== null && v !== props.value) props.onChange(v);
+    }
+    setText(null);
+  };
+  return (
+    <span className="pk-slider-value">
+      <input
+        className="pk-slider-value-input"
+        type="text"
+        inputMode="numeric"
+        autoFocus
+        size={5}
+        value={text}
+        aria-label={`${props.label} exact value`}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => finish(true)}
+        onKeyDown={(e) => {
+          e.stopPropagation(); // arrows and letters must not nudge the selected piece on the card
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            finish(true);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            finish(false);
+          }
+        }}
+      />
+    </span>
+  );
+}
+
 export function Slider(props: {
+  /** The value can be typed: click the readout, type, Enter commits (clamped to min..max), Escape reverts. */
+  typed?: boolean;
   label: React.ReactNode;
   value: number;
   min: number;
@@ -359,7 +433,11 @@ export function Slider(props: {
     <div className={`pk-slider ${props.disabled ? 'is-disabled' : ''}`} title={props.hint} data-fx-key={props.fx} data-mixed={props.mixed ? 'true' : undefined}>
       <div className="pk-slider-top">
         <span className="pk-field-label">{props.label}</span>
-        <span className="pk-slider-value">{fmt(props.value)}</span>
+        {props.typed && !props.disabled && !props.mixed ? (
+          <TypedValue value={props.value} shown={fmt(props.value)} min={props.min} max={props.max} step={props.step} label={textOf(props.label) || 'Value'} onChange={(v) => { props.onChange(v); props.onCommit?.(v); }} />
+        ) : (
+          <span className="pk-slider-value">{fmt(props.value)}</span>
+        )}
       </div>
       <div className="pk-range" style={{ ['--pct' as string]: pct, ['--strip-clip' as string]: chipPolygon(seed, 1.6, false), ['--fill-clip' as string]: chipPolygon(seed + 1, 1.2, false), ...thumbFxProps(props.fx) } as React.CSSProperties}>
         <span className="pk-range-paper" aria-hidden>

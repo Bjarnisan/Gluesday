@@ -76,6 +76,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'redo', label: canRedo && redoLabel ? `Redo ${redoLabel}` : 'Redo', icon: 'redo', accel: 'Ctrl+Y', action: A.redo, disabled: !canRedo },
         { id: 'sep1', label: '', separator: true },
         // (these keys are handled by the viewport shortcuts; the menu only labels them)
+        { id: 'pastephoto', label: 'Paste photo from clipboard', icon: 'image', action: () => void A.pastePhotoFromClipboard(), hint: 'Copy a picture in any app, then paste it here (or press Ctrl+V on the card)' },
         { id: 'dup', label: 'Duplicate', icon: 'duplicate', accel: 'Ctrl+D', action: A.duplicateSelection, disabled: selCount === 0 },
         { id: 'del', label: 'Delete', icon: 'trash', accel: 'Del', action: A.deleteSelection, disabled: selCount === 0 },
         { id: 'sep2', label: '', separator: true },

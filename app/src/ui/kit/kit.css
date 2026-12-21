@@ -627,6 +627,23 @@ html[data-theme='newsprint'] .pk-chip {
   min-width: 2.5em;
   text-align: right;
 }
+.pk-slider-value-btn {
+  all: unset;
+  cursor: text;
+  font: inherit;
+  color: inherit;
+  border-bottom: 1px dotted currentColor;
+}
+.pk-slider-value-btn:focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 2px; }
+.pk-slider-value-input {
+  font: inherit;
+  width: 5ch;
+  text-align: right;
+  color: var(--ui-ink);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+}
 .pk-range {
   position: relative;
   height: 24px;

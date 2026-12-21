@@ -8,6 +8,9 @@
  */
 import { HEADER } from './common';
 import { PRESENT_FS, PRESENT_VIEW_FS } from './finish';
+import { OSD_DOT_LINES, OSD_H, OSD_MARGIN_DOTS, OSD_W } from '../capture/osd';
+
+const glf = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 
 /** Taps and look, shared by both composites. `lookTap(f)`: the frame colour at frame uv f (0..1 over the picture). */
 const LOOK_COMMON = /* glsl */ `
@@ -15,23 +18,51 @@ uniform float u_look;       // 1 VHS, 2 CRT
 uniform vec4 u_lookA;       // VHS: bleed, wear, tracking, desat | CRT: scanlines, mask, curvature, glow
 uniform vec4 u_lookB;       // CRT: vignette, reflections
 uniform float u_lookLines;  // raster lines over the frame height
+uniform float u_lookTime;   // seconds; 0 = still (exports, and the viewport unless the look animates)
+uniform sampler2D u_osdTex; // on-screen display bitmap: R the dots, G their outline, one texel per font dot
+uniform vec4 u_osdPlay;     // top-left block: width, height (dots), first texture row; width 0 = none
+uniform vec4 u_osdStamp;    // bottom-right block, as above
 float lkHash(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
 float lkY(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+// On-screen display (camcorder text), part of the signal: it is read by every tap, so it smears, jitters and curves with the picture.
+vec2 g_lkPx;     // frame size in device px
+float g_lkDot;   // one font dot in device px (a fixed fraction of the frame height)
+vec2 osdFetch(vec2 p, vec2 org, vec3 blk) {
+  vec2 q = floor((p - org) / g_lkDot);
+  if (blk.x < 0.5 || q.x < 0.0 || q.y < 0.0 || q.x >= blk.x || q.y >= blk.y) return vec2(0.0);
+  return textureLod(u_osdTex, (vec2(q.x, q.y + blk.z) + 0.5) / vec2(${glf(OSD_W)}, ${glf(OSD_H)}), 0.0).rg;
+}
+vec3 osdOver(vec2 f, vec3 c) {
+  if (u_osdPlay.x + u_osdStamp.x < 0.5) return c;
+  vec2 p = f * g_lkPx;
+  float m = ${glf(OSD_MARGIN_DOTS)} * g_lkDot;
+  vec2 a = osdFetch(p, vec2(m), u_osdPlay.xyz);
+  vec2 b = osdFetch(p, g_lkPx - vec2(m) - u_osdStamp.xy * g_lkDot, u_osdStamp.xyz);
+  c = mix(c, vec3(0.0), 0.7 * max(a.y, b.y));
+  c = mix(c, vec3(0.96), a.x);
+  return mix(c, vec3(1.0, 0.93, 0.62), b.x);
+}
+vec3 lookTap(vec2 f) { return osdOver(f, lookTapRaw(f)); }
 
 // VHS: chroma smeared to the right (4 taps), a luma tap shifted per scan line (wobble), tape noise, a soft tracking bar
 vec3 lookVhs(vec2 f) {
   float bleed = u_lookA.x, wear = u_lookA.y, trk = u_lookA.z, des = u_lookA.w;
+  float tk = floor(u_lookTime * 12.0);       // 12 jitter steps a second; 0 while still: the picture is then bit for bit the still look
   float n = floor(f.y * u_lookLines);
-  float h = lkHash(vec2(n, 7.0));
+  float h = lkHash(vec2(n, 7.0 + tk));
   float amt = smoothstep(0.0, 0.6, trk);   // tracking 0.05 -> ~0.02 (a faint trace), 0.5 -> ~0.9
-  float bar = smoothstep(0.03 + 0.1 * trk, 0.0, abs(f.y - 0.8)) * amt;
+  float barY = fract(0.8 + u_lookTime * 0.025);   // the bar crosses the picture in 40 s; 0.8 while still
+  float bd = abs(f.y - barY);
+  bd = min(bd, 1.0 - bd);
+  float bar = smoothstep(0.03 + 0.1 * trk, 0.0, bd) * amt;
   float jit = (h - 0.5) * wear * 0.006 + bar * (lkHash(vec2(n, 3.0)) - 0.5) * 0.04;
   vec3 c0 = lookTap(vec2(f.x + jit, f.y));
   float w = (0.0008 + bleed * 0.0055) * 1.4;
   vec3 cs = (lookTap(vec2(f.x + jit - w, f.y)) + lookTap(vec2(f.x + jit, f.y)) + lookTap(vec2(f.x + jit + w, f.y)) + lookTap(vec2(f.x + jit + 2.0 * w, f.y))) * 0.25;
   vec3 c = lkY(c0) + (cs - lkY(cs));
   c *= 1.0 + (h - 0.5) * wear * 0.12;
-  float nz = lkHash(floor(vec2(f.x * u_lookLines * 1.3, n))) - 0.5;
+  float nz = lkHash(floor(vec2(f.x * u_lookLines * 1.3 + 31.0 * tk, n))) - 0.5;
   c += nz * (wear * 0.1 + bar * 0.25) + bar * 0.05;
   c = mix(vec3(lkY(c)), c, 1.0 - des);
   return clamp(c, 0.0, 1.0);
@@ -65,13 +96,15 @@ vec3 lookCrt(vec2 f, vec2 px) {
 }
 
 vec3 screenLook(vec2 f, vec2 px) {
+  g_lkPx = px;
+  g_lkDot = max(px.y * ${glf(OSD_DOT_LINES)} / 480.0, 0.001);
   return u_look > 1.5 ? lookCrt(f, px) : lookVhs(f);
 }
 `;
 
 const LOOK_TAP_FS = /* glsl */ `
 vec2 g_dx, g_dy;
-vec3 lookTap(vec2 f) {
+vec3 lookTapRaw(vec2 f) {
   vec2 cp = u_frameRect.xy + f * (u_frameRect.zw - u_frameRect.xy);
   return textureGrad(u_tex, (cp - u_texRect.xy) / (u_texRect.zw - u_texRect.xy), g_dx, g_dy).rgb;
 }
@@ -79,7 +112,7 @@ vec3 lookTap(vec2 f) {
 
 // view frame: the region is resampled bilinearly (the pixel-exact texelFetch of the plain view program is not kept under a look)
 const LOOK_TAP_VIEW = /* glsl */ `
-vec3 lookTap(vec2 f) {
+vec3 lookTapRaw(vec2 f) {
   vec2 dev = u_devOrigin + f * (u_frameRect.zw - u_frameRect.xy) * (u_zoom * u_dpr);
   return texture(u_tex, (dev * u_k - u_region.xy) / u_region.zw).rgb;
 }
@@ -118,7 +151,7 @@ export const LOOK_EXPORT_FS: string = `${HEADER}
 out vec4 o;
 uniform sampler2D u_tex;
 uniform vec2 u_size;
-vec3 lookTap(vec2 f) { return texture(u_tex, f).rgb; }
+vec3 lookTapRaw(vec2 f) { return texture(u_tex, f).rgb; }
 ${LOOK_COMMON}
 void main() {
   vec2 f = gl_FragCoord.xy / u_size;
@@ -126,4 +159,4 @@ void main() {
 }`;
 
 /** The uniform names the look programs add to the plain composite's (Renderer.present sets them from screenLookFor). */
-export const SCREEN_LOOK_UNIFORMS = ['u_look', 'u_lookA', 'u_lookB', 'u_lookLines'] as const;
+export const SCREEN_LOOK_UNIFORMS = ['u_look', 'u_lookA', 'u_lookB', 'u_lookLines', 'u_lookTime', 'u_osdTex', 'u_osdPlay', 'u_osdStamp'] as const;

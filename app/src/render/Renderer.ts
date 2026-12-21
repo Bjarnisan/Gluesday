@@ -33,7 +33,8 @@ import { isWorkingView } from '../engine/workingView';
 import type { WorkSurface } from './workSurface';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
 import { LOOK_EXPORT_FS, PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS } from './shaders/screenLook';
-import { screenLookFor, type ScreenLook } from './capture/screenLook';
+import { lookTimeFor, screenLookFor, type ScreenLook } from './capture/screenLook';
+import { OSD_H, OSD_W } from './capture/osd';
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
 import { WEAR_BAKE_FS } from './shaders/imperfections';
 import { imperfections, scratchGlint, setImperfections, type ImperfUniforms } from './imperfections';
@@ -1102,8 +1103,34 @@ export class Renderer {
   /** [A3] Draw counters (harness `capture-edit`: proof that a capture-only edit does not re-render the scene). */
   readonly stats: RenderStats & { captureDraws: number } = { sceneRenders: 0, pieceDraws: 0, capturePasses: 0, captureDraws: 0, lastCaptureMs: 0 };
 
-  private setLook(p: Program, look: ScreenLook): void {
-    p.f('u_look', look.kind).f('u_lookA', ...look.a).f('u_lookB', ...look.b).f('u_lookLines', look.lines);
+  /** The on-screen display bitmap of the look programs (RG8, one texel per font dot): re-uploaded only when its text changes. */
+  private osdTex: { key: string; tex: WebGLTexture } | null = null;
+
+  /**
+   * The OSD texture of a look. Call it BEFORE the program's textures are bound (creating a texture binds it on the active unit).
+   */
+  private osdTexture(look: ScreenLook): WebGLTexture {
+    const gl = this.kit.gl;
+    if (!this.osdTex || this.osdTex.key !== look.osd.key) {
+      if (this.osdTex) gl.deleteTexture(this.osdTex.tex);
+      const tex = this.kit.texture({ width: OSD_W, height: OSD_H, internalFormat: gl.RG8, format: gl.RG, type: gl.UNSIGNED_BYTE, data: look.osd.data, filter: gl.NEAREST, wrap: gl.CLAMP_TO_EDGE });
+      this.osdTex = { key: look.osd.key, tex };
+    }
+    return this.osdTex.tex;
+  }
+
+  /** `time` = the look clock in seconds (lookTimeFor in the viewport, always 0 in exports). `osdTex` from osdTexture(look). */
+  private setLook(p: Program, look: ScreenLook, time: number, osdTex: WebGLTexture): void {
+    const osd = look.osd;
+    p.f('u_look', look.kind).f('u_lookA', ...look.a).f('u_lookB', ...look.b).f('u_lookLines', look.lines).f('u_lookTime', time)
+      .f('u_osdPlay', osd.play?.w ?? 0, osd.play?.h ?? 0, osd.play?.row ?? 0, 0)
+      .f('u_osdStamp', osd.stamp?.w ?? 0, osd.stamp?.h ?? 0, osd.stamp?.row ?? 0, 0)
+      .tex('u_osdTex', osdTex);
+  }
+
+  /** True while the look in this input animates in the viewport (VHS with Animate on): the Engine then re-presents on a timer. */
+  lookAnimates(input: RenderInput): boolean {
+    return screenLookFor(resolveCapture(input.project.finish)).animate;
   }
 
   present(result: RenderResult, view: ViewState, input: RenderInput): void {
@@ -1174,6 +1201,7 @@ export class Renderer {
     // Mode comes from the resolved capture, not renderedCapture: vhs / crt are not shipped capture-chain features yet.
     const look = screenLookFor(resolveCapture(project.finish));
     if (look.kind > 0) {
+      const osdTex = this.osdTexture(look);
       const lp = vr && origin
         ? this.kit.program(LOOK_PRESENT_VIEW, PRESENT_VS, PRESENT_LOOK_VIEW_FS)
         : this.kit.program(LOOK_PRESENT, PRESENT_VS, PRESENT_LOOK_FS);
@@ -1186,7 +1214,7 @@ export class Renderer {
           .f('u_devOrigin', origin[0] + Renderer.debugFlags.viewSnapOffset, origin[1] + Renderer.debugFlags.viewSnapOffset)
           .f('u_k', vr.scale / S);
       } else lp.f('u_texRect', rect[0], rect[1], rect[2], rect[3]);
-      this.setLook(lp, look);
+      this.setLook(lp, look, lookTimeFor(look, performance.now()), osdTex);
       this.kit.drawQuad();
       gl.disable(gl.BLEND);
       return;
@@ -1294,6 +1322,7 @@ export class Renderer {
   private lookPixels(data: Uint8Array, w: number, h: number, look: ScreenLook, maxTex: number): void {
     if (w > maxTex || h > maxTex) return;
     const gl = this.kit.gl;
+    const osdTex = this.osdTexture(look);
     const src = this.kit.texture({ width: w, height: h, data });
     const out = this.kit.target(w, h, [{ internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE }]);
     try {
@@ -1303,7 +1332,7 @@ export class Renderer {
       gl.disable(gl.DEPTH_TEST);
       const p = this.kit.program(LOOK_EXPORT, PRESENT_VS, LOOK_EXPORT_FS);
       p.use().tex('u_tex', src).f('u_size', w, h);
-      this.setLook(p, look);
+      this.setLook(p, look, 0, osdTex); // exports are deterministic: the look clock stays at 0
       this.kit.drawQuad();
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
     } finally {
@@ -1432,6 +1461,8 @@ export class Renderer {
     if (this.wearTexture) gl.deleteTexture(this.wearTexture);
     if (this.peelTex) gl.deleteTexture(this.peelTex.tex);
     this.peelTex = null;
+    if (this.osdTex) gl.deleteTexture(this.osdTex.tex);
+    this.osdTex = null;
     this.paperTexture = null;
     this.paperTexture2 = null;
     this.crumpleTexture = null;
