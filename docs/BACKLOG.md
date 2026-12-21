@@ -47,8 +47,8 @@ Updated: 21 Dec 2026 (3734 tests pass; tsc clean; identity 175/175). Reorganised
 | Item | Notes / row IDs |
 |---|---|
 | "the water color needs work to be more realistic. The lines are too sharp and the colors should be more muted and blend into each other a bit. Look at some references" (owner, 21 Dec) | Built over several rounds, but still reads as a blotchy sponge print (audit, 22 Dec). Running on `team/watercolour`: smooth washes, dark dried rims, paper white; shapes too. PAP-58..62 |
-| Scissor-cut lettering fills its notches and becomes unreadable at the default skill, from about 14 mm (audit, 22 Dec) | Running on `team/craft`, first priority; likely cause `cut/plan.ts` notch bridging, not proven. Needs an always-on test |
-| Press bubbles show as bright white balls on glued paper, demo card included (audit, 22 Dec) | Running on `team/realism-paper`; `render/shaders/piece.ts` multiplies the colour. GLU-141 |
+| Scissor-cut lettering fills its notches and becomes unreadable at the default skill, from about 14 mm (audit, 22 Dec) | FIXED and seen 22 Dec (18 and 14 mm, Daycare to Weekend crafter); always-on test `lettering.test.ts` |
+| Press bubbles show as bright white balls on glued paper, demo card included (audit, 22 Dec) | FIXED and seen 22 Dec: relief only, wet glue only, none from Master. GLU-141 |
 | Peel marks barely visible on white card, invisible on dark card; tape blotches, ruler-straight creases and duct whiskers look drawn (audit, 22 Dec) | Running on `team/peel`. DOC-112..130, GLU-118, GLU-135 |
 | Hot glue around pieces looks like grey pebbles; hot glue under foil draws white rings; bead too opaque on white; crossings pinched (audit, 22 Dec) | Queued on `team/glue`. GLU-140..142, GLU-149 |
 | fibres-default-zoom: hairs a little bolder at normal view (RND-165) | floor already in code (EF_FLOORW 0.4 px, 0.15 opacity, fades out from zoom 4); 4 tests added 20 Dec; STILL needs a look in the app and the identity re-record (tests/fibres) |
