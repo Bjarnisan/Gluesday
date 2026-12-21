@@ -2,7 +2,7 @@
  * UI-31 / UI-33 / UI-32: exit animation logic (fake timers, no DOM) and the exit CSS, read as source text.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EXIT_MS, scheduleExit, setClosing } from './useExit';
+import { EXIT_MS, mergeExiting, nextExiting, scheduleExit, setClosing, type ExitGhost } from './useExit';
 
 interface NodeFs {
   readFileSync(p: string, enc: 'utf8'): string;
@@ -38,6 +38,56 @@ describe('scheduleExit', () => {
     const done = vi.fn();
     scheduleExit(0, done);
     expect(done).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useExitList logic (exiting copies of entries a store removed)', () => {
+  type N = { id: number };
+  const key = (n: N) => n.id;
+  const a = { id: 1 };
+  const b = { id: 2 };
+  const c = { id: 3 };
+
+  it('a removed entry stays rendered, closing, in its old place, for EXIT_MS, then drops', () => {
+    vi.useFakeTimers();
+    let ghosts: ExitGhost<N>[] = nextExiting([a, b, c], [a, c], [], key, false);
+    expect(mergeExiting([a, c], ghosts).map((r) => [r.item.id, r.closing])).toEqual([
+      [1, false],
+      [2, true],
+      [3, false],
+    ]);
+    // what the hook's timer does: drop the copy after EXIT_MS
+    scheduleExit(EXIT_MS, () => (ghosts = []));
+    vi.advanceTimersByTime(EXIT_MS - 1);
+    expect(mergeExiting([a, c], ghosts)).toHaveLength(3);
+    vi.advanceTimersByTime(1);
+    expect(mergeExiting([a, c], ghosts).map((r) => r.item.id)).toEqual([1, 3]);
+  });
+  it('an entry that comes back during its exit stops exiting and is not duplicated', () => {
+    const ghosts = nextExiting([a, b], [a], [], key, false);
+    const back = nextExiting([a], [a, b], ghosts, key, false);
+    expect(back).toEqual([]);
+    expect(mergeExiting([a, b], back).map((r) => [r.item.id, r.closing])).toEqual([
+      [1, false],
+      [2, false],
+    ]);
+  });
+  it('an entry already exiting is kept once; a second removal adds its own copy', () => {
+    const g1 = nextExiting([a, b], [a], [], key, false);
+    const g2 = nextExiting([a], [], g1, key, false);
+    expect(g2.map((g) => g.item.id).sort()).toEqual([1, 2]);
+    expect(nextExiting([a, b], [a], g1, key, false)).toHaveLength(1);
+  });
+  it('reduced motion (immediate) keeps no copy: removed at once', () => {
+    expect(nextExiting([a, b], [a], [], key, true)).toEqual([]);
+    expect(mergeExiting([a], [])).toEqual([{ item: a, closing: false }]);
+  });
+  it('a toast removed early (its cancel function) behaves like any other removal', () => {
+    const g = nextExiting([a, b], [b], [], key, false);
+    expect(mergeExiting([b], g).map((r) => [r.item.id, r.closing])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
   });
 });
 
@@ -81,7 +131,19 @@ describe('exit CSS and wiring', () => {
     expect(ctx).toMatch(/const onClose = useCallback\(\(\) => setOpen\(false\)/); // action first (NotepadMenu), then the exit
     expect(ctx).toMatch(/if \(!mounted\) parentClose\.current\(\)/);
     expect(read('theme/TooltipLayer.tsx')).toMatch(/useExit\(!!tip\)/);
-    expect(read('project/overlays.tsx')).toMatch(/if \(!mounted\) remove\(t\.id\)/);
+    // (changed: a toast used to run its own exit and then remove itself. Now it leaves the store at once and the host keeps an
+    // exiting copy, so a toast taken away early by its cancel function plays the exit too)
+    const overlays = read('project/overlays.tsx');
+    expect(overlays).toMatch(/useExitList\(list, \(o\) => o\.id\)/);
+    expect(overlays).toMatch(/window\.setTimeout\(\(\) => remove\(t\.id\)/);
+    expect(overlays).toMatch(/<ToastItem key=\{item\.id\} t=\{item\} i=\{i\} closing=\{closing\}/);
+    expect(overlays).toMatch(/<PromptBox key=\{item\.id\} o=\{item\} closing=\{closing\}/);
+    expect(overlays).toMatch(/<ConfirmBox key=\{item\.id\} o=\{item\} closing=\{closing\}/);
+    expect(overlays).toMatch(/<RestoreNote key=\{restore\.item\.id\}[^>]*closing=\{restore\.closing\}/);
+    expect(read('diag/DiagHost.tsx')).toMatch(/useExitList\(shownNotes, \(n\) => n\.id\)/);
+    expect(read('diag/CrashNote.tsx')).toMatch(/setClosing\(wrap\.current, closing\)/);
+    expect(read('diag/diag.css')).toMatch(/\.dg-scrim\[data-state='closing'\] \{ pointer-events: none; animation: dg-fade-out var\(--pk-motion-out\)/);
+    expect(read('project/project.css')).toMatch(/\.pp-restore\[data-state='closing'\] \{ pointer-events: none; animation: pp-restore-out var\(--pk-motion-out\)/);
     expect(index).toMatch(/useExit\(open\);\s*useLayoutEffect\(\(\) => \{\s*setClosing\(popRef\.current, popClosing\)/);
     const menus = read('menus/menus.css');
     expect(menus).toMatch(/\.pk-menu\[data-state='closing'\] \{\s*pointer-events: none;\s*animation: pk-fade-out var\(--pk-motion-out\)/);
@@ -110,7 +172,9 @@ describe('exit CSS and wiring', () => {
     cancel();
   });
   it('the shared Dialog frame closes through the exit and returns focus when closing starts', () => {
-    expect(index).toMatch(/useExit\(open\)/);
+    // (changed: Dialog now takes `closing` from a store-driven host and `onCloseStart`, so the answer runs before the exit)
+    expect(index).toMatch(/useExit\(open && !props\.closing\)/);
+    expect(index).toMatch(/props\.onCloseStart\?\.\(\)/);
     expect(index).toMatch(/onClick=\{requestClose\}/);
     expect(index).toMatch(/setClosing\(backdropRef\.current, closing\)/);
   });

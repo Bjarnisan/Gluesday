@@ -16,6 +16,8 @@ import { FILE_HISTORY_STEP_CHOICES, type HistoryLeftOut, type HistoryRow, type S
 import { getHistoryPrefs, setFileHistorySteps, setKeepRemovedPictures, subscribeHistoryPrefs, type HistoryPrefs } from '../../project/history/prefs';
 import { historyKind, type HistoryKind } from './historyKind';
 import { HistoryKindIcon } from './HistoryKindIcon';
+import { createRenderedPreviewService, type RenderedPreviewService } from './historyRender';
+import { createLivePreviewEngine } from './historyEngine';
 import './history.css';
 
 /** "14:05" for a step with a known time, else ''. */
@@ -103,13 +105,20 @@ interface Hover {
 }
 
 /** The floating preview: a vector layout thumbnail, the step's label and time, one line of difference from now. pointer-events: none, so it never blocks the button. */
-export function HistoryPreviewPopover(props: { layout: PreviewLayout; label: string; kind?: HistoryKind; time: string; summary: string; rect: Hover['rect']; viewportW: number; viewportH: number }) {
+export function HistoryPreviewPopover(props: { layout: PreviewLayout; rendered?: ImageBitmap | null; label: string; kind?: HistoryKind; time: string; summary: string; rect: Hover['rect']; viewportW: number; viewportH: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const { layout } = props;
+  const { layout, rendered } = props;
+  // the real render once it is ready (the card as photographed), the layout drawing until then or when it is unavailable
+  const cw = rendered ? rendered.width : layout.width;
+  const ch = rendered ? rendered.height : layout.height;
   useEffect(() => {
     const g = ref.current?.getContext('2d');
-    if (g) drawPreview(g, layout);
-  }, [layout]);
+    if (!g) return;
+    if (rendered) {
+      g.clearRect(0, 0, cw, ch);
+      g.drawImage(rendered, 0, 0);
+    } else drawPreview(g, layout);
+  }, [layout, rendered, cw, ch]);
   const boxW = PREVIEW_W + 20;
   // beside the panel (to the left of the button), or to the right when there is no room; kept on screen
   let left = props.rect.left - boxW - 8;
@@ -117,14 +126,14 @@ export function HistoryPreviewPopover(props: { layout: PreviewLayout; label: str
   const top = Math.max(8, Math.min(props.rect.top, props.viewportH - PREVIEW_H - 90));
   return (
     <div className="hist-preview" role="tooltip" data-testid="history-preview" style={{ left, top, width: boxW }}>
-      <canvas ref={ref} width={layout.width} height={layout.height} className="hist-preview-canvas" aria-hidden="true" />
+      <canvas ref={ref} width={cw} height={ch} className="hist-preview-canvas" aria-hidden="true" />
       <div className="hist-preview-label">
         {props.kind ? <HistoryKindIcon kind={props.kind} /> : null}
         <span>{props.label}</span>
       </div>
       {props.time ? <div className="hist-preview-meta">{props.time}</div> : null}
       {props.summary ? <div className="hist-preview-meta">{props.summary}</div> : null}
-      <div className="hist-preview-meta">Layout only: the paper look shows once you go there.</div>
+      {rendered ? null : <div className="hist-preview-meta">Layout only for now: the paper look shows once it is drawn.</div>}
     </div>
   );
 }
@@ -178,6 +187,31 @@ export function HistoryPanel() {
     if (!p) return null;
     return { p, layout: cache.current.get(hover.row.key, () => layoutPreview(p, PREVIEW_W, PREVIEW_H)) };
   }, [hover, past, future, project]);
+  // the rendered preview: one lazily created offscreen engine for the life of the panel (created on the first hover, idle time)
+  const svc = useRef<RenderedPreviewService<Project, ImageBitmap> | null>(null);
+  const [, bump] = useState(0);
+  useEffect(
+    () => () => {
+      svc.current?.dispose();
+      svc.current = null;
+    },
+    [],
+  );
+  const stepKey = hover ? (hover.row.key === 'origin' ? `origin:${past.length}` : hover.row.key) : null;
+  useEffect(() => {
+    if (!shown || !stepKey) return;
+    if (!svc.current) {
+      const idle = (fn: () => void): void => {
+        const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+        if (ric) ric(fn, { timeout: 1500 });
+        else window.setTimeout(fn, 50);
+      };
+      svc.current = createRenderedPreviewService<Project, ImageBitmap>({ create: createLivePreviewEngine, schedule: idle, onReady: () => bump((n) => n + 1) });
+    }
+    svc.current.request(stepKey, shown.p);
+    return () => svc.current?.cancel();
+  }, [stepKey, shown]);
+  const rendered = stepKey ? svc.current?.peek(stepKey) ?? null : null;
   const rows = useMemo(
     () =>
       rowsFor(
@@ -202,6 +236,7 @@ export function HistoryPanel() {
       {hover && shown ? (
         <HistoryPreviewPopover
           layout={shown.layout}
+          rendered={rendered}
           label={hover.row.label}
           kind={hover.row.state === 'origin' ? 'start' : historyKind(hover.row.label)}
           time={stepTime(hover.row.at)}

@@ -84,6 +84,15 @@ body[data-diag-note] .vp-empty { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .dg-scrim, .dg-note { animation: none; }
 }
+/* exit (UI-31/33): the note lifts away on the out token and the scrim fades; a closing note takes no pointer input */
+@keyframes dg-out { to { opacity: 0; transform: translateY(-22px) rotate(-3deg) scale(0.98); } }
+@keyframes dg-fade-out { to { opacity: 0; } }
+.dg-scrim[data-state='closing'] { pointer-events: none; animation: dg-fade-out var(--pk-motion-out) ease-in both; }
+.dg-corner[data-state='closing'] { pointer-events: none; animation: dg-fade-out var(--pk-motion-out) ease-in both; }
+.dg-scrim[data-state='closing'] .dg-note, .dg-corner[data-state='closing'] .dg-note { animation: dg-out var(--pk-motion-out) ease-in both; }
+@media (prefers-reduced-motion: reduce) {
+  .dg-scrim[data-state='closing'], .dg-corner[data-state='closing'], .dg-scrim[data-state='closing'] .dg-note, .dg-corner[data-state='closing'] .dg-note { animation: none; }
+}
 
 /* ------------------------------------------------------------------ Crash log viewer */
 .dg-viewer .pk-dialog-body { display: flex; flex-direction: column; min-height: 0; }

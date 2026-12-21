@@ -12,8 +12,9 @@
  * primary button and stays inside; Esc = the safe choice ("Start fresh" keeps the autosave /
  * "Not now").
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Button, CutoutTitle, Icon } from '../kit';
+import { setClosing } from '../kit/useExit';
 import { PrintSheet } from '../project/paper';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
@@ -42,9 +43,16 @@ function NoteFrame(props: {
   onEscape: () => void;
   className?: string;
   testId: string;
+  /** UI-31/33: the host has dropped this note and keeps it for the exit: inert, playing the exit, answers no key. */
+  closing?: boolean;
   children: React.ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const closing = !!props.closing;
+  useLayoutEffect(() => {
+    setClosing(wrap.current, closing);
+  }, [closing]);
   useEffect(() => {
     const el = box.current;
     if (props.modal) {
@@ -54,7 +62,7 @@ function NoteFrame(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useDiagEscape(() => {
-    if (!props.escape) return false;
+    if (!props.escape || closing) return false;
     // a corner note only answers Esc when it has the focus (it must not eat the app's Esc)
     if (!props.modal && !box.current?.contains(document.activeElement)) return false;
     props.onEscape();
@@ -88,14 +96,22 @@ function NoteFrame(props: {
       {props.children}
     </div>
   );
-  return props.modal ? <div className="dg-scrim">{card}</div> : <div className="dg-corner">{card}</div>;
+  return props.modal ? (
+    <div ref={wrap} className="dg-scrim" data-state="open">
+      {card}
+    </div>
+  ) : (
+    <div ref={wrap} className="dg-corner" data-state="open">
+      {card}
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------
 // Step 1
 // ---------------------------------------------------------------------------
 
-export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashNoteChoice) => void }) {
+export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashNoteChoice) => void; closing?: boolean }) {
   const { info } = props;
   const uid = useId();
   // "Throw the autosave away?" is asked inside the note (focus and Esc stay with the note)
@@ -104,7 +120,7 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
   const keepBtn = useRef<HTMLSpanElement>(null);
   const copy = crashNoteCopy(info);
   const busy = confirming;
-  const done = (c: CrashNoteChoice) => !busy && props.onAnswer(c);
+  const done = (c: CrashNoteChoice) => !busy && !props.closing && props.onAnswer(c);
   const keep = () => {
     setConfirming(false);
     // back to where the user was
@@ -115,7 +131,7 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
   }, [confirming]);
   if (confirming) {
     return (
-      <NoteFrame modal seed={`crash-note-${copy.variant}`} labelledBy={`${uid}-ct`} describedBy={`${uid}-cd`} escape onEscape={keep} className={`dg-crash dg-crash-${copy.variant} dg-crash-confirm`} testId="crash-note">
+      <NoteFrame closing={props.closing} modal seed={`crash-note-${copy.variant}`} labelledBy={`${uid}-ct`} describedBy={`${uid}-cd`} escape onEscape={keep} className={`dg-crash dg-crash-${copy.variant} dg-crash-confirm`} testId="crash-note">
         <div className="dg-note-head">
           <Icon name="warning" className="dg-note-icon" />
           <h2 id={`${uid}-ct`} className="dg-note-question">
@@ -227,7 +243,7 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
   const also = info.steps?.alsoRecord ?? null;
   return (
     <LevelScope id="dialog:crash-note" title="Crash note" level="simple" chip="manual" contains="older copies, going back further, deleting the autosave">
-    <NoteFrame modal seed={`crash-note-${copy.variant}`} labelledBy={`${uid}-t`} describedBy={`${uid}-d`} escape={!busy} onEscape={() => done('fresh')} className={`dg-crash dg-crash-${copy.variant}`} testId="crash-note">
+    <NoteFrame closing={props.closing} modal seed={`crash-note-${copy.variant}`} labelledBy={`${uid}-t`} describedBy={`${uid}-d`} escape={!busy} onEscape={() => done('fresh')} className={`dg-crash dg-crash-${copy.variant}`} testId="crash-note">
       <div className="dg-note-head">
         <Icon name="torn" className="dg-note-icon" />
         <h2 id={`${uid}-t`} className="dg-note-title" aria-label={copy.title}>
@@ -290,12 +306,12 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
 // "Go back further…" (DOC-023): the card's steps from before the suspected crashing step
 // ---------------------------------------------------------------------------
 
-export function StepPickerCard(props: { rows: HistoryRow[]; opts: StepPickerOptions; onAnswer: (offset: number | null) => void }) {
+export function StepPickerCard(props: { rows: HistoryRow[]; opts: StepPickerOptions; onAnswer: (offset: number | null) => void; closing?: boolean }) {
   const { rows, opts } = props;
   const uid = useId();
   const [picked, setPicked] = useState<number | null>(rows[0]?.offset ?? null);
   return (
-    <NoteFrame modal seed="step-picker-note" labelledBy={`${uid}-t`} describedBy={`${uid}-d`} escape onEscape={() => props.onAnswer(null)} className="dg-crash dg-steps" testId="step-picker">
+    <NoteFrame closing={props.closing} modal seed="step-picker-note" labelledBy={`${uid}-t`} describedBy={`${uid}-d`} escape onEscape={() => props.onAnswer(null)} className="dg-crash dg-steps" testId="step-picker">
       <div className="dg-note-head">
         <Icon name="undo" className="dg-note-icon" />
         <h2 id={`${uid}-t`} className="dg-note-question">
@@ -333,13 +349,14 @@ export function StepPickerCard(props: { rows: HistoryRow[]; opts: StepPickerOpti
 // Step 2 (and the AI helper's crash)
 // ---------------------------------------------------------------------------
 
-export function AskLogCard(props: { opts: AskViewLogOptions; onAnswer: (c: ViewLogChoice) => void }) {
+export function AskLogCard(props: { opts: AskViewLogOptions; onAnswer: (c: ViewLogChoice) => void; closing?: boolean }) {
   const { opts } = props;
   const uid = useId();
   const app = opts.appCrash;
   const backend = !!opts.backendCrash;
   return (
     <NoteFrame
+      closing={props.closing}
       modal={app}
       seed={app ? 'ask-log-note' : 'ai-helper-note'}
       labelledBy={`${uid}-t`}

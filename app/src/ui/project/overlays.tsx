@@ -5,7 +5,7 @@
  * the UI kit + theme CSS variables (themes set them on the document root).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { setClosing, useExit } from '../kit/useExit';
+import { setClosing, useExitList } from '../kit/useExit';
 import { createRoot, type Root } from 'react-dom/client';
 import { create } from 'zustand';
 import { Button, Dialog, TextInput } from '../kit';
@@ -131,19 +131,26 @@ export function useRestoreNoteOpen(): boolean {
 
 function OverlayHost() {
   const list = useOverlays((s) => s.list);
-  const modal = list.filter((o) => o.kind === 'prompt' || o.kind === 'confirm');
-  const top = modal[modal.length - 1];
-  const restore = list.find((o) => o.kind === 'restore') as RestoreOverlay | undefined;
-  const toasts = list.filter((o) => o.kind === 'toast') as ToastOverlay[];
+  // UI-31/33: an entry the store removes (answered, timed out, taken away early by a toast's cancel function) stays here for the
+  // exit, closing=true: inert, playing its exit, then dropped. The answer / action has already run by then.
+  const rendered = useExitList(list, (o) => o.id);
+  const modal = rendered.filter((r) => r.item.kind === 'prompt' || r.item.kind === 'confirm');
+  const liveModal = modal.filter((r) => !r.closing);
+  const top = liveModal[liveModal.length - 1]?.item;
+  // only the newest live prompt / confirm shows; the ones playing their exit stay until they are gone
+  const shownModal = modal.filter((r) => r.closing || r.item === top);
+  const restore = rendered.find((r) => r.item.kind === 'restore');
+  const toasts = rendered.filter((r) => r.item.kind === 'toast') as { item: ToastOverlay; closing: boolean }[];
   return (
     <>
-      {top?.kind === 'prompt' && <PromptBox key={top.id} o={top} />}
-      {top?.kind === 'confirm' && <ConfirmBox key={top.id} o={top} />}
-      {restore && <RestoreNote key={restore.id} o={restore} covered={!!top} />}
+      {shownModal.map(({ item, closing }) =>
+        item.kind === 'prompt' ? <PromptBox key={item.id} o={item} closing={closing} /> : item.kind === 'confirm' ? <ConfirmBox key={item.id} o={item} closing={closing} /> : null,
+      )}
+      {restore && <RestoreNote key={restore.item.id} o={restore.item as RestoreOverlay} covered={!!top} closing={restore.closing} />}
       {toasts.length > 0 && (
         <div className="pp-toasts" role="status" aria-live="polite">
-          {toasts.map((t, i) => (
-            <ToastItem key={t.id} t={t} i={i} />
+          {toasts.map(({ item, closing }, i) => (
+            <ToastItem key={item.id} t={item} i={i} closing={closing} />
           ))}
         </div>
       )}
@@ -151,25 +158,21 @@ function OverlayHost() {
   );
 }
 
-function ToastItem({ t, i }: { t: ToastOverlay; i: number }) {
+function ToastItem({ t, i, closing }: { t: ToastOverlay; i: number; closing: boolean }) {
   // the toast goes after `ms`; hovering or focusing it holds it (so its button can be reached)
   const [held, setHeld] = useState(false);
   const [extra, setExtra] = useState(0);
-  // UI-31/33: when its time is up (or its button is pressed) the toast plays its exit, inert, and is removed after it
-  const [open, setOpen] = useState(true);
-  const { mounted, closing } = useExit(open);
+  // UI-31/33: when its time is up (or its button is pressed, or it is taken away early) it leaves the store at once and the host
+  // keeps it for the exit: inert, playing the exit
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!mounted) remove(t.id);
-  }, [mounted, t.id]);
   useLayoutEffect(() => {
     setClosing(ref.current, closing);
   }, [closing]);
   useEffect(() => {
-    if (held || !open) return;
-    const timer = window.setTimeout(() => setOpen(false), extra ? 3000 : t.ms);
+    if (held || closing) return;
+    const timer = window.setTimeout(() => remove(t.id), extra ? 3000 : t.ms);
     return () => window.clearTimeout(timer);
-  }, [held, extra, open, t.id, t.ms]);
+  }, [held, extra, closing, t.id, t.ms]);
   const hold = (on: boolean) => {
     setHeld(on);
     if (!on) setExtra((n) => n + 1);
@@ -195,8 +198,8 @@ function ToastItem({ t, i }: { t: ToastOverlay; i: number }) {
           size="sm"
           className="pp-toast-action"
           onClick={() => {
-            setOpen(false);
-            t.action?.onClick();
+            t.action?.onClick(); // the action first, then the toast leaves
+            remove(t.id);
           }}
         >
           {t.action.label}
@@ -206,7 +209,9 @@ function ToastItem({ t, i }: { t: ToastOverlay; i: number }) {
   );
 }
 
-function PromptBox({ o }: { o: PromptOverlay }) {
+function PromptBox({ o, closing }: { o: PromptOverlay; closing: boolean }) {
+  const closingRef = useRef(closing);
+  closingRef.current = closing;
   const [value, setValue] = useState(o.initial);
   const [existing, setExisting] = useState<string[]>([]);
   useEffect(() => {
@@ -219,6 +224,7 @@ function PromptBox({ o }: { o: PromptOverlay }) {
   const error = o.validate?.(value) ?? null;
   const clash = !error && existing.some((n) => n.toLowerCase() === value.trim().toLowerCase());
   const finish = (v: string | null) => {
+    if (closingRef.current) return; // already answered; this sheet is only playing its exit
     remove(o.id);
     o.resolve(v);
   };
@@ -229,7 +235,7 @@ function PromptBox({ o }: { o: PromptOverlay }) {
   // window runs before every kit Dialog's own (bubble) Escape listener
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || closingRef.current) return;
       e.preventDefault();
       e.stopPropagation();
       finish(null);
@@ -242,6 +248,8 @@ function PromptBox({ o }: { o: PromptOverlay }) {
     <Dialog
       title={o.title}
       onClose={() => finish(null)}
+      onCloseStart={() => finish(null)}
+      closing={closing}
       width={440}
       className="pp-prompt"
       footer={
@@ -266,14 +274,18 @@ function PromptBox({ o }: { o: PromptOverlay }) {
   );
 }
 
-function ConfirmBox({ o }: { o: ConfirmOverlay }) {
+function ConfirmBox({ o, closing }: { o: ConfirmOverlay; closing: boolean }) {
+  const closingRef = useRef(closing);
+  closingRef.current = closing;
   const finish = (v: boolean) => {
+    if (closingRef.current) return; // already answered; this sheet is only playing its exit
     remove(o.id);
     o.resolve(v);
   };
   useEffect(() => {
     // capture phase: this sheet is on top, so it answers Escape / Enter before the dialog underneath
     const k = (e: KeyboardEvent) => {
+      if (closingRef.current) return;
       if (e.key === 'Enter') {
         // Enter on one of this sheet's own buttons presses that button (Cancel stays Cancel)
         const t = e.target as HTMLElement | null;
@@ -299,6 +311,8 @@ function ConfirmBox({ o }: { o: ConfirmOverlay }) {
     <Dialog
       title={o.title}
       onClose={() => finish(false)}
+      onCloseStart={() => finish(false)}
+      closing={closing}
       width={440}
       className="pp-confirm"
       footer={
@@ -328,17 +342,23 @@ function ConfirmBox({ o }: { o: ConfirmOverlay }) {
   );
 }
 
-function RestoreNote({ o, covered }: { o: RestoreOverlay; covered: boolean }) {
+function RestoreNote({ o, covered, closing }: { o: RestoreOverlay; covered: boolean; closing: boolean }) {
   // the note waits (hidden) while any dialog is open: it must never float over a modal sheet
   const appDialog = useStore((s) => s.ui.dialog);
   const menuDialog = useMenuUi((s) => s.local);
+  const ref = useRef<HTMLDivElement>(null);
+  // UI-31/33: answered = gone from the store at once (the answer has run); the host keeps it for the exit, inert
+  useLayoutEffect(() => {
+    setClosing(ref.current, closing);
+  });
   const finish = (v: RestoreChoice) => {
+    if (closing) return;
     remove(o.id);
     o.resolve(v);
   };
-  if (covered || appDialog || menuDialog) return null;
+  if ((covered && !closing) || appDialog || menuDialog) return null;
   return (
-    <div className="pp-restore pp-sheeted" role="alertdialog" aria-label="Restore unsaved work">
+    <div ref={ref} className="pp-restore pp-sheeted" role="alertdialog" aria-label="Restore unsaved work">
       <PrintSheet seed="restore-note" color="var(--ui-note)" edges={NOTEPAD} tape="corners" curl />
       <div className="pp-restore-text">
         <strong>Unsaved work found!</strong>

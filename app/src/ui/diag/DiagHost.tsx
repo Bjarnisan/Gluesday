@@ -15,7 +15,8 @@
  * Keys typed in here never reach the app's shortcuts (Delete must not delete a piece behind the
  * log viewer); Esc still reaches the dialogs' own handlers.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useExitList } from '../kit/useExit';
 import { createRoot, type Root } from 'react-dom/client';
 import { create } from 'zustand';
 import { useStore } from '../../state/store';
@@ -167,12 +168,21 @@ function DiagHost() {
     remove(item.id);
     item.resolve(c);
   };
+  // UI-31/33: an answered note leaves the store at once (the answer has run) and stays for the exit, inert (closing)
+  const shownNotes = useMemo(() => (note && showing ? [note] : []), [note, showing]);
+  const notes = useExitList(shownNotes, (n) => n.id);
   return (
     <>
       {viewer && <ViewerSlot key={viewer.id} item={viewer} />}
-      {note && showing && note.kind === 'crash' && <CrashNoteCard key={note.id} info={note.info} onAnswer={(c) => finish(note, c)} />}
-      {note && showing && note.kind === 'pick' && <StepPickerCard key={note.id} rows={note.rows} opts={note.opts} onAnswer={(o) => finish(note, o)} />}
-      {note && showing && note.kind === 'ask' &&<AskLogCard key={note.id} opts={note.opts} onAnswer={(c) => finish(note, c)} />}
+      {notes.map(({ item: n, closing }) =>
+        n.kind === 'crash' ? (
+          <CrashNoteCard key={n.id} info={n.info} closing={closing} onAnswer={(c) => finish(n, c)} />
+        ) : n.kind === 'pick' ? (
+          <StepPickerCard key={n.id} rows={n.rows} opts={n.opts} closing={closing} onAnswer={(o) => finish(n, o)} />
+        ) : (
+          <AskLogCard key={n.id} opts={n.opts} closing={closing} onAnswer={(c) => finish(n, c)} />
+        ),
+      )}
     </>
   );
 }

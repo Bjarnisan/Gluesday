@@ -139,7 +139,11 @@ export class Engine {
     return () => this.listeners.delete(fn);
   }
 
-  constructor() {
+  /**
+   * `viewport: false` = an offscreen engine (the History hover preview): it never draws viewport frames (requestRender is a
+   * no-op), only exportPng(). The live engine is `new Engine()` and behaves exactly as before.
+   */
+  constructor(private readonly opts: { viewport?: boolean } = {}) {
     this.builder.onBuilt(() => this.requestRender());
     onGlitterDecoded(() => this.requestRender()); // a glitter deposit finished decoding: draw it
     this.builder.onStatus(() => this.emitStatus());
@@ -372,8 +376,13 @@ export class Engine {
     return this.renderOn;
   }
 
+  /** Frees the GPU textures of every built piece (they upload again on the next draw). For an offscreen engine after a one-off render. */
+  releaseGpu(): void {
+    this.renderer?.gc(new Set());
+  }
+
   requestRender(): void {
-    if (this.raf) return;
+    if (this.raf || this.opts.viewport === false) return;
     this.raf = requestAnimationFrame(() => {
       this.raf = 0;
       this.frame();

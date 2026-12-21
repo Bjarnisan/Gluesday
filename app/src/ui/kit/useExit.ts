@@ -60,3 +60,101 @@ export function useExit(open: boolean, ms: number = EXIT_MS): { mounted: boolean
   }, [open, ms]);
   return { mounted: mounted || open, closing: mounted && !open };
 }
+
+// ---------------------------------------------------------------------------
+// Store-list-driven overlays (UI-31): the owner removes an entry at once; the host keeps an "exiting" copy for EXIT_MS.
+// ---------------------------------------------------------------------------
+
+/** One entry of a list rendered through `useExitList`: `closing` is true while a removed entry plays its exit. */
+export interface ExitListItem<T> {
+  item: T;
+  closing: boolean;
+}
+
+/** A removed entry kept for its exit, with the place it had in the list. */
+export interface ExitGhost<T> {
+  item: T;
+  index: number;
+}
+
+type Key = string | number;
+
+function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a === b || (a.length === b.length && a.every((x, i) => x === b[i]));
+}
+
+/**
+ * The exiting copies after the list went from `prev` to `items`: entries that were in `prev` but are gone now (and are not
+ * already exiting) start exiting; an entry that came back stops. `immediate` (reduced motion) keeps none.
+ */
+export function nextExiting<T>(prev: readonly T[], items: readonly T[], ghosts: readonly ExitGhost<T>[], keyOf: (t: T) => Key, immediate: boolean): ExitGhost<T>[] {
+  if (immediate) return [];
+  const live = new Set(items.map(keyOf));
+  const out = ghosts.filter((g) => !live.has(keyOf(g.item)));
+  const have = new Set(out.map((g) => keyOf(g.item)));
+  prev.forEach((item, index) => {
+    const k = keyOf(item);
+    if (!live.has(k) && !have.has(k)) {
+      have.add(k);
+      out.push({ item, index });
+    }
+  });
+  return out;
+}
+
+/** The live items in order (closing false) with each exiting copy put back where it was (closing true). */
+export function mergeExiting<T>(items: readonly T[], ghosts: readonly ExitGhost<T>[]): ExitListItem<T>[] {
+  const out: ExitListItem<T>[] = items.map((item) => ({ item, closing: false }));
+  [...ghosts]
+    .sort((a, b) => a.index - b.index)
+    .forEach((g) => out.splice(Math.min(g.index, out.length), 0, { item: g.item, closing: true }));
+  return out;
+}
+
+/**
+ * For a list a store owns (confirm / prompt / restore notes, toasts, crash notes): returns the items to render, each with a
+ * `closing` flag. An entry removed from `items` stays in the result with closing=true for `ms` (the host marks it inert and
+ * plays the exit), then drops. Reduced motion: dropped at once. `items` should keep its identity while nothing changed.
+ */
+export function useExitList<T>(items: readonly T[], keyOf: (t: T) => Key, ms: number = EXIT_MS): ExitListItem<T>[] {
+  const [prev, setPrev] = useState<readonly T[]>(items);
+  const [ghosts, setGhosts] = useState<ExitGhost<T>[]>([]);
+  const keyRef = useRef(keyOf);
+  keyRef.current = keyOf;
+  const timers = useRef(new Map<Key, () => void>());
+  let shown = ghosts;
+  if (!sameItems(prev, items)) {
+    // derived during render (no flash frame in which the removed entry is unmounted and remounted)
+    shown = nextExiting(prev, items, ghosts, keyOf, ms <= 0 || prefersReducedMotion());
+    setPrev(items);
+    setGhosts(shown);
+  }
+  useEffect(() => {
+    const k = keyRef.current;
+    const live = new Set(ghosts.map((g) => k(g.item)));
+    for (const [key, cancel] of timers.current) {
+      if (!live.has(key)) {
+        cancel();
+        timers.current.delete(key);
+      }
+    }
+    for (const key of live) {
+      if (timers.current.has(key)) continue;
+      timers.current.set(
+        key,
+        scheduleExit(ms, () => {
+          timers.current.delete(key);
+          setGhosts((cur) => cur.filter((g) => keyRef.current(g.item) !== key));
+        }),
+      );
+    }
+  }, [ghosts, ms]);
+  useEffect(
+    () => () => {
+      for (const cancel of timers.current.values()) cancel();
+      timers.current.clear();
+    },
+    [],
+  );
+  return mergeExiting(items, shown);
+}

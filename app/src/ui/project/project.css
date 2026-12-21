@@ -60,6 +60,10 @@
   from { opacity: 0; transform: translateX(-50%) translateY(-30px) rotate(-4deg); }
   to { opacity: 1; transform: translateX(-50%) rotate(-0.8deg); }
 }
+/* exit (UI-31/33): the note lifts away on the out token; it takes no pointer input while it goes; Less motion = removed at once */
+@keyframes pp-restore-out { to { opacity: 0; transform: translateX(-50%) translateY(-30px) rotate(-4deg); } }
+.pp-restore[data-state='closing'] { pointer-events: none; animation: pp-restore-out var(--pk-motion-out) ease-in both; }
+@media (prefers-reduced-motion: reduce) { .pp-restore[data-state='closing'] { animation: none; } }
 
 /* ---------- toasts (little paper labels, bottom right) ---------- */
 /* over the viewport, left of the right panel (340 px) and above the zoom bar: never over the panel's controls */

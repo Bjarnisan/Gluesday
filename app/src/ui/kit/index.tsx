@@ -984,7 +984,7 @@ function firstFocusTarget(root: HTMLElement): HTMLElement | null {
   );
 }
 
-export function Dialog(props: Children & { title: React.ReactNode; onClose: () => void; width?: number | string; footer?: React.ReactNode; className?: string; seed?: string | number; icon?: IconName }) {
+export function Dialog(props: Children & { title: React.ReactNode; onClose: () => void; width?: number | string; footer?: React.ReactNode; className?: string; seed?: string | number; icon?: IconName; /** The owner already removed this sheet (a store-driven host keeps it for the exit): play the exit now. */ closing?: boolean; /** Called when the sheet's own controls (Esc, backdrop, X) start closing it, before the exit: the answer is given first. */ onCloseStart?: () => void }) {
   const theme = useUiTheme();
   const seedKey = props.seed ?? (textOf(props.title) || undefined);
   const seed = useSeed(seedKey);
@@ -998,8 +998,12 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
   // UI-31/33: closing from the sheet's own controls (Esc, backdrop, the close button) plays the exit (the sheet is inert and
   // has returned the focus from its first frame), then the parent's onClose unmounts it
   const [open, setOpen] = useState(true);
-  const { mounted, closing } = useExit(open);
-  const requestClose = () => setOpen(false);
+  const { mounted, closing } = useExit(open && !props.closing);
+  const requestClose = () => {
+    if (props.closing) return;
+    props.onCloseStart?.();
+    setOpen(false);
+  };
   const requestRef = useRef(requestClose);
   requestRef.current = requestClose;
   useEffect(() => {

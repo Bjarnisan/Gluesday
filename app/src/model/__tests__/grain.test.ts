@@ -3,7 +3,7 @@ import { PAPER_TYPES } from '../papers';
 import { PAPER_ANISOTROPY } from '../../cut/scale';
 import { mirroredGrainAngle } from '../../state/recutRules';
 import { glueCockleRidgeAngle } from '../../glue/glueMap';
-import { GRAIN_PULL_ENABLED, GRAIN_PULL_MAX_MM, PAPER_GRAIN, cockleRidgeAngle, getPaperGrain, grainAngleFor, grainPull, grainPullMm } from '../grain';
+import { GRAIN_PULL_ENABLED, GRAIN_PULL_MAX_MM, PAPER_GRAIN, cockleRidgeAngle, getPaperGrain, grainAngleFor, grainPull, grainPullMm, roughnessExponentAt } from '../grain';
 
 const lay = (o: { grainAngle?: number; rotation?: number; flipX?: boolean }) => ({ grainAngle: o.grainAngle, transform: { rotation: o.rotation ?? 0, flipX: o.flipX ?? false } });
 
@@ -33,6 +33,26 @@ describe('paper grain table', () => {
     expect(PAPER_GRAIN.foil.tearRatio).toBe(1);
     expect(PAPER_GRAIN.newspaper.tearRatio).toBeGreaterThanOrEqual(2.2);
     expect(PAPER_GRAIN.kraft.tearRatio).toBe(2);
+  });
+});
+
+describe('roughnessExp', () => {
+  it('is neutral (0) for every paper and for an unknown paper', () => {
+    for (const p of PAPER_TYPES) expect(PAPER_GRAIN[p.id].roughnessExp, p.id).toBe(0);
+    expect(getPaperGrain('nope').roughnessExp).toBe(0);
+  });
+  it('roughnessExponentAt is the base at any angle when neutral, and blends by sin^2 otherwise', () => {
+    for (const a of [0, 0.4, Math.PI / 2, NaN]) expect(roughnessExponentAt('kraft', a)).toBe(0.7);
+    expect(roughnessExponentAt(undefined, 1, 0.5)).toBe(0.5);
+    const saved = PAPER_GRAIN.kraft.roughnessExp;
+    (PAPER_GRAIN.kraft as { roughnessExp: number }).roughnessExp = 0.2;
+    try {
+      expect(roughnessExponentAt('kraft', 0)).toBeCloseTo(0.7, 12);
+      expect(roughnessExponentAt('kraft', Math.PI / 2)).toBeCloseTo(0.9, 12);
+      expect(roughnessExponentAt('kraft', Math.PI)).toBeCloseTo(0.7, 12);
+    } finally {
+      (PAPER_GRAIN.kraft as { roughnessExp: number }).roughnessExp = saved;
+    }
   });
 });
 

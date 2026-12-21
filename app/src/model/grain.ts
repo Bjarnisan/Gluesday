@@ -23,15 +23,21 @@ export interface PaperGrain {
   mdCdStiffness: number;
   /** Hygroexpansion CD / MD (>= 1; wet paper swells more across the fibres; 1 = isotropic). Data only. */
   hygro: number;
+  /**
+   * Roughness (Hurst) exponent of a torn edge, across the grain minus along it (PAP-38). 0 = same both ways (neutral, every
+   * paper for now: no measured value yet). Read through roughnessExponentAt; cut/ does not consume it yet.
+   */
+  roughnessExp: number;
 }
 
-const G = (strength: number, longFibre: boolean, tearRatio: number, fringeFactor: number, mdCdStiffness: number, hygro: number): PaperGrain => ({
+const G = (strength: number, longFibre: boolean, tearRatio: number, fringeFactor: number, mdCdStiffness: number, hygro: number, roughnessExp = 0): PaperGrain => ({
   strength,
   longFibre,
   tearRatio,
   fringeFactor,
   mdCdStiffness,
   hygro,
+  roughnessExp,
 });
 
 export const PAPER_GRAIN: Readonly<Record<PaperTypeId, PaperGrain>> = {
@@ -54,11 +60,23 @@ export const PAPER_GRAIN: Readonly<Record<PaperTypeId, PaperGrain>> = {
 };
 
 /** Neutral: no grain, no direction preference in any field (ratios 1). */
-const NO_GRAIN: PaperGrain = { strength: 0, longFibre: false, tearRatio: 1, fringeFactor: 1, mdCdStiffness: 1, hygro: 1 };
+const NO_GRAIN: PaperGrain = { strength: 0, longFibre: false, tearRatio: 1, fringeFactor: 1, mdCdStiffness: 1, hygro: 1, roughnessExp: 0 };
 
 /** Grain data of a paper; an unknown or absent id has no grain (strength 0), so its outputs stay as they were. */
 export function getPaperGrain(id: PaperTypeId | string | undefined): PaperGrain {
   return (id && Object.prototype.hasOwnProperty.call(PAPER_GRAIN, id) ? PAPER_GRAIN[id as PaperTypeId] : undefined) ?? NO_GRAIN;
+}
+
+/**
+ * Torn-edge roughness exponent for an edge running at `angleToGrain` (radians; 0 = along the grain, pi/2 = across) on a paper:
+ * `base` plus the paper's across-minus-along difference blended by sin^2 of the angle. Equals `base` for any paper with
+ * roughnessExp 0 (all today), an unknown paper, or a non-finite angle. Pure helper; the tear code does not call it yet.
+ */
+export function roughnessExponentAt(paper: PaperTypeId | string | undefined, angleToGrain: number, base = 0.7): number {
+  const d = getPaperGrain(paper).roughnessExp;
+  if (!d || !Number.isFinite(angleToGrain)) return base;
+  const s = Math.sin(angleToGrain);
+  return base + d * s * s;
 }
 
 /** Wraps a grain angle (a line, no direction) to (-pi/2, pi/2]. */

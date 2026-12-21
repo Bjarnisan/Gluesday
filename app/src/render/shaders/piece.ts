@@ -515,7 +515,15 @@ void main() {
       float wx = textureLod(u_glue, uv + vec2(cS.x, 0.0), wl).r;
       float wy = textureLod(u_glue, uv + vec2(0.0, cS.y), wl).r;
       float amp = u_wet * 0.8;
-      vec3 ch = cockleHD(ps.q, u_wet);
+      vec3 ch;
+      if (u_efS2.z > 0.0) {
+        // grained paper (u_efS2.z = anisotropy): ridges run ACROSS the grain (glue/glueMap.ts glueCockleRidgeAngle):
+        // the buckle field is elongated along its own x, so feed it the grain frame turned a quarter, gradient turned back
+        ch = cockleHD(vec2(-ps.q.y, ps.q.x), u_wet);
+        ch.yz = vec2(ch.z, -ch.y);
+      } else {
+        ch = cockleHD(ps.q, u_wet);
+      }
       ch.yz = grainToPmm(ch.yz);
       // buckles are gentle: their slope is capped at ~6 deg, so the short wet ridges and the rim of a
       // damp patch shade softly under the rig's full-relief channels instead of drawing dark veins
