@@ -7,9 +7,12 @@
  * continues from the other face, `thickness` mm further along the inward normal, so a 0.1 mm sheet costs one hit and
  * the tracer never bounces around inside it.
  *
- * EPSILON. Every new ray starts from the hit point rebuilt from its triangle (error about 1e-5 mm at card size), moved
- * `eps` mm out along the FACE normal, and has no minimum distance otherwise. With eps = 0.002 mm a contact gap of
- * 0.02 mm between sheets is still seen; the usual relative epsilons (1e-4 of the scene) are thicker than that gap.
+ * STARTING RAYS (no epsilon). Sheets touch, and the meshes of touching sheets may even dip into each other by some
+ * hundredths of a mm, so the usual "start a little outside the surface" would start inside the next sheet and leak.
+ * Faces are therefore one-sided: a ray only meets faces that look towards it. A new ray starts INSIDE its own sheet,
+ * `sink` mm under the face (half the sheet at most), leaves it unseen and still meets a neighbour that touches or
+ * dips in by up to `sink`. Light going through starts in the middle of the sheet for the same reason. This also ends
+ * the shadow-terminator facets on curved sheets: a sheet cannot shade itself through its own back.
  */
 
 /** Bytes of the uniform block. */
@@ -24,7 +27,7 @@ struct Params {
   view: vec4f,          // x, y, width, height mm
   envZenith: vec3f, camHeight: f32,
   envHorizon: vec3f, exposure: f32,
-  envSide: vec3f, eps: f32,
+  envSide: vec3f, sink: f32,
   envSideDir: vec3f, seed: u32,
   spp: u32, bounces: u32, lightCount: u32, flags: u32,
   farZ: f32, lightPowerSum: f32, clampL: f32, rowCount: u32,
@@ -36,9 +39,14 @@ export const TRACE_WGSL = /* wgsl */ `${COMMON}
 struct Node { min0: vec3f, ref0: u32, max0: vec3f, n0: u32, min1: vec3f, ref1: u32, max1: vec3f, n1: u32 };
 struct Tri { v0: vec3f, mat: u32, e1: vec3f, pad1: f32, e2: vec3f, pad2: f32 };
 struct Attr { n0: vec3f, u0: f32, n1: vec3f, v0: f32, n2: vec3f, u1: f32, v1: f32, u2: f32, v2: f32, pad: f32 };
-struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32, rough: f32, f0: f32, tooth: f32, p0: f32, p1: f32, p2: f32 };
-struct Light { center: vec3f, power: f32, u: vec3f, area: f32, v: vec3f, p0: f32, dir: vec3f, p1: f32, rad: vec3f, p2: f32 };
-struct Scene { lights: array<Light, ${MAX_LIGHTS}>, mats: array<Mat> };
+struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32, rough: f32, f0: f32, tooth: f32, metal: f32, p1: f32, p2: f32 };
+/**
+ * kind 0: rectangle, u and v half extents, physical falloff. kind 1: a disc lamp of the card's light rig, dir towards it
+ * from the card centre, u = (radius, D^2 + a^2, a^2), v = (tau, dir.z, 0), rad = what a white flat sheet at the card centre
+ * shows (render/light.ts falloff, tempered by tau). kind 2: the same at infinity, u.x = sine of its half-angle.
+ */
+struct Light { center: vec3f, power: f32, u: vec3f, area: f32, v: vec3f, kind: f32, dir: vec3f, p1: f32, rad: vec3f, p2: f32 };
+struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, mats: array<Mat> };
 
 @group(0) @binding(1) var<storage, read> nodes: array<Node>;
 @group(0) @binding(2) var<storage, read> tris: array<Tri>;
@@ -50,7 +58,7 @@ struct Scene { lights: array<Light, ${MAX_LIGHTS}>, mats: array<Mat> };
 @group(0) @binding(8) var samp: sampler;
 
 const PI = 3.14159265358979;
-const F_SHIFT = 1u;    // Hanika's shadow terminator shift
+const F_SH = 1u;       // the room is 9 spherical harmonics (scn.sh) instead of the simple gradient
 const F_WHITE = 2u;    // debug: every material white and opaque
 
 // ---- random numbers: Owen-scrambled Sobol pairs, padded per dimension (Burley 2020) ----
@@ -99,7 +107,7 @@ fn traceRay(o: vec3f, d: vec3f, tmax: f32, any: bool) -> Hit {
         let e1 = tris[i].e1; let e2 = tris[i].e2;
         let p = cross(d, e2);
         let det = dot(e1, p);
-        if (abs(det) < 1e-20) { continue; }
+        if (det < 1e-20) { continue; }    // edge-on, or the face looks away
         let k = 1.0 / det;
         let tv = o - tris[i].v0;
         let u = dot(tv, p) * k;
@@ -126,7 +134,13 @@ fn traceRay(o: vec3f, d: vec3f, tmax: f32, any: bool) -> Hit {
 }
 
 // ---- room and lamps ----
-fn envL(d: vec3f) -> vec3f { return mix(P.envHorizon, P.envZenith, max(0.0, d.z)) + P.envSide * max(0.0, dot(d, P.envSideDir)); }
+fn envL(d: vec3f) -> vec3f {
+  if ((P.flags & F_SH) != 0u) {
+    let s = &scn.sh;
+    return max(vec3f(0.0), (*s)[0].rgb + (*s)[1].rgb * d.y + (*s)[2].rgb * d.z + (*s)[3].rgb * d.x + (*s)[4].rgb * d.x * d.y + (*s)[5].rgb * d.y * d.z
+      + (*s)[6].rgb * (3.0 * d.z * d.z - 1.0) + (*s)[7].rgb * d.x * d.z + (*s)[8].rgb * (d.x * d.x - d.y * d.y));
+  }
+  return mix(P.envHorizon, P.envZenith, max(0.0, d.z)) + P.envSide * max(0.0, dot(d, P.envSideDir)); }
 fn pickLight(r: f32) -> vec2f { // index, probability
   var x = r * P.lightPowerSum;
   for (var i = 0u; i < P.lightCount; i++) { let p = scn.lights[i].power; if (x < p || i + 1u == P.lightCount) { return vec2f(f32(i), p / P.lightPowerSum); } x -= p; }
@@ -138,7 +152,7 @@ fn lampHit(o: vec3f, d: vec3f, tmax: f32) -> vec4f {
   for (var i = 0u; i < P.lightCount; i++) {
     let L = scn.lights[i];
     let c = dot(d, L.dir);
-    if (c >= -1e-6) { continue; }
+    if (c >= -1e-6 || L.kind > 0.5) { continue; }
     let t = dot(L.center - o, L.dir) / c;
     if (t <= 0.0 || t >= best) { continue; }
     let q = o + d * t - L.center;
@@ -167,7 +181,8 @@ fn cosineDir(u: vec2f, n: vec3f) -> vec3f { let r = sqrt(u.x); let a = 2.0 * PI 
 fn ggxD(c: f32, a: f32) -> f32 { let k = c * c * (a * a - 1.0) + 1.0; return a * a / (PI * k * k); }
 fn ggxV(l: f32, v: f32, a: f32) -> f32 { let a2 = a * a; return 0.5 / max(1e-6, l * sqrt(v * v * (1.0 - a2) + a2) + v * sqrt(l * l * (1.0 - a2) + a2)); }
 
-struct Surf { R: vec3f, T: vec3f, n: vec3f, ng: vec3f, a: f32, f0: f32, pS: f32, pT: f32 };
+struct Surf { R: vec3f, T: vec3f, F0: vec3f, n: vec3f, ng: vec3f, a: f32, pS: f32, pT: f32 };
+fn schlick(f0: vec3f, c: f32) -> vec3f { return f0 + (min(vec3f(1.0), f0 * 25.0) - f0) * pow(1.0 - c, 5.0); }
 /** f * cos and the density of the direction, over the full sphere: reflection above the face, transmission below. */
 fn evalSurf(s: Surf, wo: vec3f, wi: vec3f, pdf: ptr<function, f32>) -> vec3f {
   let g = dot(wi, s.ng);
@@ -177,11 +192,11 @@ fn evalSurf(s: Surf, wo: vec3f, wi: vec3f, pdf: ptr<function, f32>) -> vec3f {
   let v = max(1e-3, dot(wo, s.n));
   let h = normalize(wi + wo);
   let nh = max(0.0, dot(s.n, h)); let vh = max(1e-4, dot(wo, h));
-  let F = s.f0 + (select(0.0, 1.0, s.f0 > 0.0) - s.f0) * pow(1.0 - vh, 5.0);
+  let F = schlick(s.F0, vh);
   let D = ggxD(nh, s.a);
   *pdf = (1.0 - s.pT) * (s.pS * D * nh / (4.0 * vh) + (1.0 - s.pS) * c / PI);
   // the ink and fibres under the surface get what the surface did not reflect
-  return (s.R * ((1.0 - F) / PI) + vec3f(F * D * ggxV(c, v, s.a))) * c;
+  return (s.R * (1.0 - F) / PI + F * D * ggxV(c, v, s.a)) * c;
 }
 fn sampleSurf(s: Surf, wo: vec3f) -> vec3f {
   let q = rand2(); let u = rand2();
@@ -220,9 +235,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       let w0 = 1.0 - h.u - h.v;
       let p = T.v0 + T.e1 * h.u + T.e2 * h.v;
       let nOut = normalize(A.n0 * w0 + A.n1 * h.u + A.n2 * h.v);
-      var ng = normalize(cross(T.e1, T.e2)); if (dot(ng, nOut) < 0.0) { ng = -ng; }
-      let inside = dot(ng, d) > 0.0;           // only reached through a crack: treat the face as two-sided
-      var ns = nOut; if (inside) { ng = -ng; ns = -ns; }
+      let ng = normalize(cross(T.e1, T.e2));   // outward: upload turns every triangle the right way round
+      var ns = nOut;
       var s: Surf;
       var col = m.color;
       if (m.layer >= 0) {
@@ -242,38 +256,44 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       let k1 = 1.0 + 0.8 * col;
       s.R = max(col * 0.02, (k1 - sqrt(max(vec3f(0.0), k1 * k1 - 3.2 * (col - 0.8 * s.T * s.T)))) / 1.6);
       if ((P.flags & F_WHITE) != 0u) { s.T = vec3f(0.0); s.R = col; }
-      s.n = ns; s.ng = ng; s.a = max(0.02, m.rough); s.f0 = m.f0;
+      s.F0 = mix(vec3f(m.f0), col, m.metal); s.R *= 1.0 - m.metal; s.T *= 1.0 - m.metal;
+      s.n = ns; s.ng = ng; s.a = max(0.02, m.rough);
       let wo = -d;
       let lr = max(s.R.x, max(s.R.y, s.R.z)); let lt = max(s.T.x, max(s.T.y, s.T.z));
-      let F = s.f0 + (1.0 - s.f0) * pow(1.0 - max(0.0, dot(wo, ns)), 5.0);
-      s.pS = select(0.0, clamp(F / (F + lr), 0.05, 0.9), s.f0 > 0.0);
-      s.pT = lt / (lt + lr + F);
+      let Fv = schlick(s.F0, clamp(dot(wo, ns), 0.0, 1.0)); let F = max(Fv.x, max(Fv.y, Fv.z));
+      s.pS = select(0.0, clamp(F / (F + lr), 0.05, 1.0), F > 0.0);
+      s.pT = lt / max(1e-6, lt + lr + F);
       if (b == 0u) { sA += vec4f(col, p.z); sN += vec4f(ns, 0.0); }
 
-      // start points of the next rays: on this face, or on the far face of the sheet
-      var pr = p;
-      if ((P.flags & F_SHIFT) != 0u && !inside) {
-        let a0 = p - T.v0; let a1 = a0 - T.e1; let a2 = a0 - T.e2;
-        let q = (a0 - min(0.0, dot(a0, A.n0)) * A.n0) * w0 + (a1 - min(0.0, dot(a1, A.n1)) * A.n1) * h.u + (a2 - min(0.0, dot(a2, A.n2)) * A.n2) * h.v;
-        pr = p + max(0.0, dot(q - a0 * w0 - a1 * h.u - a2 * h.v, ng)) * ng;
-      }
-      let up = pr + ng * P.eps; let down = p - ng * (m.thickness + P.eps);
+      let up = p - ng * min(P.sink, m.thickness * 0.5); let down = p - ng * (m.thickness * 0.5);
 
       if (P.lightCount > 0u) {
         let c = rand2(); let u = rand2();
         let pick = pickLight(c.x); let Lt = scn.lights[u32(pick.x)];
-        let lp = Lt.center + Lt.u * (2.0 * u.x - 1.0) + Lt.v * (2.0 * u.y - 1.0);
-        let org = select(down, up, dot(lp - p, ng) > 0.0);
-        let dv = lp - org; let r2 = dot(dv, dv); let r = sqrt(r2); let wi = dv / r;
-        let cl = -dot(wi, Lt.dir);
-        if (cl > 0.0) {
-          var pb = 0.0;
-          let f = evalSurf(s, wo, wi, &pb);
-          let pl = pick.y * r2 / (Lt.area * cl);
-          if (max(f.x, max(f.y, f.z)) > 0.0) {
-            let sh = traceRay(org, wi, r * 0.99999, true);
-            if (sh.tri == 0xffffffffu) { L += min(thr * f * Lt.rad * (pl / (pl * pl + pb * pb)), vec3f(P.clampL)); }
+        var target_ = vec3f(0.0); var gain = vec3f(0.0); var far = 1e29; var area = false;
+        if (Lt.kind < 0.5) {
+          target_ = Lt.center + Lt.u * (2.0 * u.x - 1.0) + Lt.v * (2.0 * u.y - 1.0); area = true;
+        } else {
+          var dc = Lt.dir; var flat_ = 1.0;
+          if (Lt.kind < 1.5) {
+            let q = Lt.center - p; let q2 = dot(q, q); dc = q / sqrt(q2);
+            flat_ = pow(max(1e-3, dc.z) / Lt.v.y * Lt.u.y / (q2 + Lt.u.z), Lt.v.x);
           }
+          let r = Lt.u.x * sqrt(u.x); let a = 2.0 * PI * u.y;
+          let disc = basis(dc) * vec3f(r * cos(a), r * sin(a), 0.0);
+          target_ = select(p + (dc + disc) * 1e5, Lt.center + disc, Lt.kind < 1.5);
+          gain = Lt.rad * (PI * flat_ / max(0.05, dc.z) / pick.y);
+        }
+        let org = select(down, up, dot(target_ - p, ng) > 0.0);
+        let dv = target_ - org; let r2 = dot(dv, dv); let r = sqrt(r2); let wi = dv / r;
+        var pb = 0.0;
+        let f = evalSurf(s, wo, wi, &pb);
+        if (area) {
+          let cl = -dot(wi, Lt.dir);
+          if (cl > 0.0) { let pl = pick.y * r2 / (Lt.area * cl); gain = Lt.rad * (pl / (pl * pl + pb * pb)); }
+        }
+        if (max(f.x, max(f.y, f.z)) > 0.0 && gain.x + gain.y + gain.z > 0.0) {
+          if (traceRay(org, wi, r * 0.99999, true).tri == 0xffffffffu) { L += min(thr * f * gain, vec3f(P.clampL)); }
         }
       }
       if (b == P.bounces) { break; }

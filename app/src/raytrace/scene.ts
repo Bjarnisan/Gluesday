@@ -33,6 +33,8 @@ export interface RtMaterial {
   f0: number;
   /** RMS slope of the paper tooth (0 = smooth). */
   tooth: number;
+  /** 0..1: the sheen takes the colour of the material (foil). */
+  metal?: number;
 }
 
 export interface RtMesh {
@@ -55,12 +57,24 @@ export interface RtLight {
   radiance: V3;
 }
 
+/** A lamp of the card's light rig (three/scene3d AreaLight3D, in canvas axes): the app's own even falloff, soft by its size. */
+export interface RtRigLight {
+  position: V3 | null;
+  direction: V3;
+  /** What a white flat sheet at the card centre shows from this lamp alone. */
+  color: V3;
+  radius: number;
+  falloff: { d2a2: number; a2: number; tau: number } | null;
+}
+
 export interface RtEnv {
   /** Radiance straight up and at the horizon; blended with the sine of the height. */
   zenith: V3;
   horizon: V3;
   /** Extra radiance towards the bright side of the room, times max(0, dot). */
   side?: { dir: V3; radiance: V3 };
+  /** Instead of all that: RADIANCE as 9 x rgb in the folded polynomial basis of render/contracts.ts EnvAmbient (canvas axes). */
+  sh?: Float32Array;
 }
 
 export interface RtScene {
@@ -68,7 +82,10 @@ export interface RtScene {
   materials: RtMaterial[];
   textures: RtTexture[];
   lights: RtLight[];
+  rigLights?: RtRigLight[];
   env: RtEnv;
+  /** Fixed output gain; without it a flat white sheet in the middle of the view shows as white. */
+  exposure?: number;
   /** What the straight-down picture shows, mm. */
   view: { x: number; y: number; width: number; height: number };
   /** Camera height above z = 0, mm; 0 = parallel rays (no perspective), like the standard renderer. */

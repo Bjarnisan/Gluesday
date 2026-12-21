@@ -9,19 +9,17 @@
  */
 import { buildBvh } from './bvh';
 import { GUTTER, packAtlas, withGutter } from './atlas';
-import { flatten, flatWhite, luminance, type RtScene } from './scene';
+import { flatten, flatWhite, luminance, type FlatScene, type RtScene } from './scene';
 import { DENOISE_WGSL, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, TRACE_WGSL } from './shaders';
 
 export interface TraceOptions {
   bounces: number;
-  /** Distance new rays start above a surface, mm. */
-  epsMm: number;
-  /** Shadow terminator shift for curved sheets. */
-  shift: boolean;
+  /** How deep inside its own sheet a new ray starts, mm (shaders.ts STARTING RAYS). */
+  sinkMm: number;
   /** Debug: everything white and opaque. */
   white: boolean;
 }
-export const DEFAULT_TRACE: TraceOptions = { bounces: 6, epsMm: 0.002, shift: true, white: false };
+export const DEFAULT_TRACE: TraceOptions = { bounces: 6, sinkMm: 0.05, white: false };
 
 export interface UploadStats {
   triangles: number;
@@ -39,6 +37,24 @@ export interface UploadStats {
 export class RayTraceUnavailable extends Error {}
 
 const PAGE = 4096;
+/** Where the materials start in the scene buffer: after the lamps and the 9 room coefficients. */
+const MATS_AT = MAX_LIGHTS * LIGHT_FLOATS + 9 * 4;
+
+/** Turns every triangle so that cross(b - a, c - a) points the way its vertex normals do: faces are one-sided. */
+function turnOutward(f: FlatScene): void {
+  const swap = (a: Float32Array, i: number, j: number, n: number): void => { for (let c = 0; c < n; c++) { const t = a[i + c]; a[i + c] = a[j + c]; a[j + c] = t; } };
+  const v = f.verts, n = f.normals;
+  for (let t = 0; t < f.count; t++) {
+    const o = t * 9;
+    const ax = v[o + 3] - v[o], ay = v[o + 4] - v[o + 1], az = v[o + 5] - v[o + 2];
+    const bx = v[o + 6] - v[o], by = v[o + 7] - v[o + 1], bz = v[o + 8] - v[o + 2];
+    const d = (ay * bz - az * by) * (n[o] + n[o + 3] + n[o + 6]) + (az * bx - ax * bz) * (n[o + 1] + n[o + 4] + n[o + 7]) + (ax * by - ay * bx) * (n[o + 2] + n[o + 5] + n[o + 8]);
+    if (d >= 0) continue;
+    swap(v, o + 3, o + 6, 3);
+    swap(n, o + 3, o + 6, 3);
+    swap(f.uvs, t * 6 + 2, t * 6 + 4, 2);
+  }
+}
 
 /** Null when WebGPU works here, else the reason in plain words. */
 export async function webgpuProblem(): Promise<string | null> {
@@ -118,7 +134,7 @@ export class RayTracer {
   setScene(scene: RtScene, width: number, height: number, opts: Partial<TraceOptions> = {}): UploadStats {
     const dev = this.device;
     const t0 = performance.now();
-    if (scene.lights.length > MAX_LIGHTS) throw new Error(`At most ${MAX_LIGHTS} lamps`);
+    if (scene.lights.length + (scene.rigLights?.length ?? 0) > MAX_LIGHTS) throw new Error(`At most ${MAX_LIGHTS} lamps`);
     this.sceneRes.forEach((r) => r.destroy());
     this.sceneRes = [];
     const flat = flatten(scene);
@@ -126,6 +142,7 @@ export class RayTracer {
     const bvh = buildBvh(flat.verts, flat.count);
     const t2 = performance.now();
 
+    turnOutward(flat);
     const tris = new Float32Array(Math.max(1, flat.count) * 12);
     const triU = new Uint32Array(tris.buffer);
     const attrs = new Float32Array(Math.max(1, flat.count) * 16);
@@ -158,9 +175,16 @@ export class RayTracer {
     });
     const t4 = performance.now();
 
-    const scn = new Float32Array(MAX_LIGHTS * LIGHT_FLOATS + scene.materials.length * MATERIAL_FLOATS);
+    const scn = new Float32Array(MATS_AT + scene.materials.length * MATERIAL_FLOATS);
     const scnI = new Int32Array(scn.buffer);
     let power = 0;
+    scene.rigLights?.forEach((l, k) => {
+      const w = Math.max(1e-9, luminance(l.color));
+      power += w;
+      const f = l.falloff;
+      scn.set([...(l.position ?? [0, 0, 0]), w, l.radius, f?.d2a2 ?? 1, f?.a2 ?? 0, 1, f?.tau ?? 0, Math.max(1e-3, l.direction[2]), 0, l.position ? 1 : 2, ...l.direction, 0, ...l.color, 0], (scene.lights.length + k) * LIGHT_FLOATS);
+    });
+    if (scene.env.sh) for (let i = 0; i < 9; i++) scn.set(scene.env.sh.subarray(i * 3, i * 3 + 3), MAX_LIGHTS * LIGHT_FLOATS + i * 4);
     scene.lights.forEach((l, k) => {
       const o = k * LIGHT_FLOATS;
       const area = 4 * Math.hypot(...l.u) * Math.hypot(...l.v);
@@ -170,7 +194,7 @@ export class RayTracer {
     });
     this.lightPower = power;
     scene.materials.forEach((m, k) => {
-      const o = MAX_LIGHTS * LIGHT_FLOATS + k * MATERIAL_FLOATS;
+      const o = MATS_AT + k * MATERIAL_FLOATS;
       scn.set([...m.color, m.transmit], o);
       const t = m.texture === undefined ? null : scene.textures[m.texture];
       if (t) {
@@ -178,7 +202,7 @@ export class RayTracer {
         scn.set([s.x / PAGE, s.y / PAGE, t.width / PAGE, t.height / PAGE], o + 4);
       }
       scnI[o + 8] = t ? slots[m.texture!].page : -1;
-      scn.set([m.thicknessMm, m.roughness, m.f0, m.tooth], o + 9);
+      scn.set([m.thicknessMm, m.roughness, m.f0, m.tooth, m.metal ?? 0], o + 9);
     });
 
     const store = (data: ArrayBuffer | Float32Array<ArrayBuffer>): GPUBuffer => {
@@ -190,7 +214,7 @@ export class RayTracer {
     this.bufs = { nodes: store(bvh.nodes), tris: store(tris), attrs: store(attrs), scn: store(scn), atlas };
     this.sceneRes.push(atlas);
     this.scene = scene;
-    this.exposure = 1 / Math.max(1e-9, luminance(flatWhite(scene, [scene.view.x + scene.view.width / 2, scene.view.y + scene.view.height / 2, 0])));
+    this.exposure = scene.exposure ?? 1 / Math.max(1e-9, luminance(flatWhite(scene, [scene.view.x + scene.view.width / 2, scene.view.y + scene.view.height / 2, 0])));
     this.opts = { ...DEFAULT_TRACE, ...opts };
     this.resize(width, height);
     const imageBytes = width * height * 48;
@@ -211,6 +235,7 @@ export class RayTracer {
       const mk = (bytes: number): GPUBuffer => this.device.createBuffer({ size: width * height * bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
       this.img = { acc: mk(16), aux: mk(32), a: null, b: null };
       this.imageRes = [this.img.acc, this.img.aux];
+      if (this.stats) this.stats.imageBytes = width * height * 48;
       this.width = width;
       this.height = height;
     }
@@ -252,8 +277,8 @@ export class RayTracer {
     u.set([W, H, this.row, this.samples], 0);
     f.set([s.view.x, s.view.y, s.view.width, s.view.height], 4);
     f.set([...s.env.zenith, s.cameraHeightMm, ...s.env.horizon, this.exposure], 8);
-    f.set([...(s.env.side?.radiance ?? [0, 0, 0]), o.epsMm, ...(s.env.side?.dir ?? [0, 0, 1])], 16);
-    u.set([s.seed >>> 0, this.spp, o.bounces, s.lights.length, (o.shift ? 1 : 0) | (o.white ? 2 : 0)], 23);
+    f.set([...(s.env.side?.radiance ?? [0, 0, 0]), o.sinkMm, ...(s.env.side?.dir ?? [0, 0, 1])], 16);
+    u.set([s.seed >>> 0, this.spp, o.bounces, s.lights.length + (s.rigLights?.length ?? 0), (s.env.sh ? 1 : 0) | (o.white ? 2 : 0)], 23);
     f.set([top + 10, this.lightPower, 1e6 / this.exposure], 28);
     u[31] = rows;
     this.device.queue.writeBuffer(this.params, 0, buf);
