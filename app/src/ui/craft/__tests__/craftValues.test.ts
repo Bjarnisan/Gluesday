@@ -1,0 +1,152 @@
+/**
+ * The craft amounts (SKL-50, 51, 52, 54, 55, 56, 57, 58, 59): pure numbers and the exported list of CSS properties.
+ */
+import { describe, expect, it } from 'vitest';
+import { SKILL_LADDER } from '../../../model/skill';
+import {
+  CRAFT_KNOBS,
+  CRAFT_VARS,
+  DEFAULT_UI_SKILL,
+  FIXED_GEOMETRY_SELECTOR,
+  TODAY_LOOK_SKILL,
+  craftCssVars,
+  craftEase,
+  craftStyleText,
+  craftValues,
+  uiSkillOf,
+  type CraftKnob,
+} from '../craft';
+
+const STEPS = Array.from({ length: 101 }, (_, i) => i / 100);
+const at = (id: string) => craftValues(SKILL_LADDER.find((s) => s.id === id)!.value);
+
+describe('which skill the interface follows (SKL-51, SKL-52)', () => {
+  const card = { by: 'card' } as const;
+  it('follows the open card', () => {
+    expect(uiSkillOf({ source: card, card: 0.25, last: 1 })).toBe(0.25);
+    expect(uiSkillOf({ source: card, card: 0, last: 1 })).toBe(0);
+  });
+  it('a pinned level beats the card', () => {
+    expect(uiSkillOf({ source: { by: 'fixed', skill: 1 }, card: 0, last: 0 })).toBe(1);
+    expect(uiSkillOf({ source: { by: 'fixed', skill: 0 }, card: 1 })).toBe(0);
+  });
+  it('with no card open: the last card, else Master paper artist', () => {
+    expect(uiSkillOf({ source: card, card: null, last: 0.25 })).toBe(0.25);
+    expect(uiSkillOf({ source: card, card: null, last: null })).toBe(DEFAULT_UI_SKILL);
+    expect(uiSkillOf({ source: card, card: null })).toBe(0.75);
+  });
+  it('garbage never gets through', () => {
+    expect(uiSkillOf({ source: { by: 'fixed', skill: NaN }, card: 0.5 })).toBe(0.5);
+    expect(uiSkillOf({ source: card, card: NaN, last: Infinity })).toBe(DEFAULT_UI_SKILL);
+    expect(uiSkillOf({ source: card, card: 7 })).toBe(1);
+    expect(uiSkillOf({ source: card, card: -1 })).toBe(0);
+  });
+});
+
+describe('every amount goes one way only (SKL-55)', () => {
+  it.each(CRAFT_KNOBS)('%s is monotonic over the whole ladder', (k) => {
+    const v = STEPS.map((s) => craftValues(s)[k]);
+    const up = v[v.length - 1] >= v[0];
+    for (let i = 1; i < v.length; i++) {
+      if (up) expect(v[i]).toBeGreaterThanOrEqual(v[i - 1]);
+      else expect(v[i]).toBeLessThanOrEqual(v[i - 1]);
+    }
+    expect(v[0]).not.toBe(v[v.length - 1]);
+  });
+  it('Weekend crafter is the look the app always had: multipliers 1, added flaws 0', () => {
+    const v = craftValues(TODAY_LOOK_SKILL);
+    const multipliers: CraftKnob[] = ['tilt', 'edge', 'edgeAlong', 'edgeAcross', 'tapeTilt', 'tapeShow', 'lift'];
+    const added: CraftKnob[] = ['offset', 'notch', 'tapeExtra', 'corners', 'labelTilt', 'labelShift', 'labelStroke', 'inkMottle', 'smudge', 'shadowUneven'];
+    for (const k of multipliers) expect(v[k], k).toBe(1);
+    for (const k of added) expect(v[k], k).toBe(0);
+    expect(new Set([...multipliers, ...added, 'tapeNeatness'])).toEqual(new Set(CRAFT_KNOBS));
+  });
+});
+
+describe('the two ends (SKL-50, SKL-54, SKL-57)', () => {
+  it('God-like makes no mistakes at all, yet its edges are still paper', () => {
+    const v = at('god');
+    for (const k of ['tilt', 'offset', 'notch', 'tapeTilt', 'tapeExtra', 'labelTilt', 'labelShift', 'labelStroke', 'inkMottle', 'smudge', 'shadowUneven'] as const) expect(v[k], k).toBe(0);
+    expect(v.edge).toBeGreaterThan(0);
+    expect(v.edge).toBeLessThan(0.3);
+    expect(v.lift).toBeGreaterThan(0);
+  });
+  it('Daycare is crooked, rough, smudged and taped everywhere; tape gives way to photo corners at the top', () => {
+    const v = at('daycare');
+    expect(v.tilt).toBeGreaterThan(2);
+    expect(v.edge).toBeGreaterThan(2);
+    expect([v.notch, v.smudge, v.tapeExtra, v.tapeShow, v.corners, v.tapeNeatness]).toEqual([1, 1, 1, 1, 0, 0]);
+    const g = at('god');
+    expect([g.tapeShow, g.corners, g.tapeNeatness]).toEqual([0, 1, 1]);
+  });
+});
+
+describe("edges follow the paper's grain at low skill (SKL-59)", () => {
+  it('across the grain is rougher than along it below Weekend crafter, and the same from there up', () => {
+    for (const s of STEPS) {
+      const v = craftValues(s);
+      if (s < 0.5) expect(v.edgeAcross).toBeGreaterThan(v.edgeAlong);
+      else expect(v.edgeAcross).toBeCloseTo(v.edgeAlong, 6);
+    }
+  });
+});
+
+describe('the exported list of properties', () => {
+  it('names are unique, clear and all published', () => {
+    const names = CRAFT_VARS.map((v) => v.name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const v of CRAFT_VARS) {
+      expect(v.name).toMatch(/^--craft-[a-z]+(-[a-z]+)*$/);
+      expect(v.use.length).toBeGreaterThan(20);
+    }
+    for (const s of [0, 0.5, 1]) expect(Object.keys(craftCssVars(s))).toEqual(names);
+  });
+  it('tilt, edge roughness, offset and tape neatness are there with their units', () => {
+    const v = craftCssVars(0);
+    expect(v['--craft-tilt']).toBe('2.6');
+    expect(v['--craft-edge']).toBe('2.4');
+    expect(v['--craft-offset']).toBe('2px');
+    expect(v['--craft-tape-neatness']).toBe('0');
+    expect(v['--craft-label-tilt']).toBe('1.1deg');
+  });
+  it('the value an unset property falls back to is the Weekend crafter value', () => {
+    const v = craftCssVars(TODAY_LOOK_SKILL);
+    for (const d of CRAFT_VARS) expect(v[d.name], d.name).toBe(d.today);
+  });
+  it('garbage gives the no-card level, never NaN', () => {
+    expect(craftCssVars(NaN)).toEqual(craftCssVars(DEFAULT_UI_SKILL));
+    expect(craftValues(9)).toEqual(craftValues(1));
+  });
+});
+
+describe('looks only: nothing that lays anything out (SKL-56, SKL-58)', () => {
+  it('no property is about a font, a size, spacing or a box', () => {
+    for (const v of CRAFT_VARS) expect(v.name).not.toMatch(/font|size|spacing|width|height|padding|margin|gap|inset/);
+  });
+  it('the sheet it installs only registers properties and sets craft properties', () => {
+    const css = craftStyleText();
+    const rules = css.replace(/@property [^{]*\{[^}]*\}/g, '');
+    for (const m of rules.matchAll(/[{;]\s*([a-z-]+)\s*:/g)) expect(m[1]).toMatch(/^--craft-/);
+    for (const v of CRAFT_VARS) expect(css).toContain(`@property ${v.name} {`);
+  });
+  it("precise parts keep today's shape at every level", () => {
+    expect(FIXED_GEOMETRY_SELECTOR).toContain("[data-craft-geometry='fixed']");
+    for (const s of ['.vp-overlay', '.pk-knob', 'input', '.dg-cs']) expect(FIXED_GEOMETRY_SELECTOR).toContain(s);
+    const rule = craftStyleText().split(`${FIXED_GEOMETRY_SELECTOR} {`)[1];
+    for (const v of CRAFT_VARS) {
+      if (v.when === 'cut' && v.knob !== 'skill' && v.knob !== 'ease') expect(rule).toContain(`${v.name}: ${v.today};`);
+      else expect(rule).not.toContain(`${v.name}:`);
+    }
+  });
+});
+
+describe('live amounts and motion (UI-32, UI-38)', () => {
+  it('only ink, marks and shadows may follow a drag', () => {
+    expect(Object.keys(craftCssVars(0, 'live'))).toEqual(['--craft-ink-mottle', '--craft-smudge', '--craft-shadow-uneven', '--craft-lift']);
+  });
+  it('only the easing follows skill, never a duration', () => {
+    expect(craftEase(0)).toMatch(/^steps\(/);
+    expect(craftEase(1)).toBe(craftEase(0.5));
+    for (const s of STEPS) expect(craftEase(s)).not.toMatch(/\d(ms|s)\b/);
+  });
+});
