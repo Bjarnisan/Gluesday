@@ -2019,7 +2019,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - The mouse pointer's look depends on the skill level.
 - Source: U037, 18 Dec.
 - Check: Changing skill changes the cursor (e.g. a chunky crayon-like pointer at Daycare, a fine precise one at God-like).
-- Evidence: UI design Â§7 (design notes, not in repo). Missing: Skill-dependent pointer.
+- Evidence: UI design Â§7 (design notes, not in repo). Partly built: pure module `app/src/ui/viewport/handCursor.ts` (scissors, knife, glue, hand; chunky/bigger at Daycare, fine at God-like; tested in `ui/viewport/__tests__/handCursor.test.ts`), not wired into the viewport yet (seen: no). Missing: wiring to the viewport tools and the card's UI skill; the other pointer kinds.
 
 **SKL-61 Â· One cursor module owns pointers** â€” *Designed* (owner: build order: L1-L3, UI design) Â· deduced
 
@@ -2041,14 +2041,14 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Pointers range from a chunky, wobbly crayon drawing with blunt safety scissors at Daycare to a crisp, precise pointer with precision scissors at God-like, drawn in the active theme's colours.
 - Source: Deduced from U037 (18 Dec); UI design Â§7.2; UI design context ADDED REQUIREMENT cursor: Defines the cursor ladder's ends.
 - Check: Cursor sheet ?cursors=1 per theme.
-- Evidence: UI design Â§7.2 (design notes, not in repo). Missing: Crayon-to-precise pointers.
+- Evidence: UI design Â§7.2 (design notes, not in repo). Partly built: stroke 3.2 -> 1.2 and size 40 -> 32 px with skill, and an indicator wobble of up to 3 px at Daycare falling to zero at God-like via beyondHumanScale (`handCursor.ts`, unit-tested, seen: no). Missing: theme colours, blunt safety scissors art, the cursor sheet.
 
 **SKL-64 Â· Pointer hotspot exact at every skill** â€” *Designed* (owner: build order: L1-L3, UI design) Â· deduced
 
 - The pointer hotspot is exact and identical at every skill, size and theme: wobble is zero at the tip, the ink edge touches the hotspot within 0.25 px, a click lands within 0.5 px of the drawn tip at device scale 1 and 2, and hit-testing never uses the drawing.
 - Source: Deduced from U037 (18 Dec); UI design Â§7.3; UI design context (precision is never compromised): A wobbly pointer must never make clicking imprecise.
 - Check: `cursors.test.ts` hotspot checks; interaction test I8.
-- Evidence: UI design Â§7.3 (design notes, not in repo). Missing: Exact hotspot gate.
+- Evidence: UI design Â§7.3 (design notes, not in repo). Partly built: `handCursorSpec` keeps the hot-spot at the same fraction of the image at every skill (unit-tested); `handWobble` only moves an on-canvas indicator, never the click point or the CSS cursor (seen: no). Missing: ink-edge-within-0.25 px check, click-landing interaction test I8.
 
 **SKL-65 Â· Real CSS cursors with a halo** â€” *Designed* (owner: build order: L1-L3, UI design) Â· deduced
 
