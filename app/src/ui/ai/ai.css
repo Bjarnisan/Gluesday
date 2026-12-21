@@ -987,3 +987,36 @@
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------- Simple / All settings
+   (a Setting wraps its row in a box-less .lv-setting, so a child combinator needs the second form) */
+.gen-go-row > .lv-setting > .gen-quality {
+  flex: 0 0 170px;
+}
+.gen-go-row > .lv-setting > .pk-slider {
+  flex: 1;
+}
+/* rows whose settings are all hidden leave no gap */
+.gen-go-row:empty,
+.cm-row:empty {
+  display: none;
+}
+/* the "5 more tools" chip in the narrow tool strip */
+.cm-tools .lv-more-wrap {
+  width: 48px;
+  margin: 2px 0 0;
+}
+.cm-tools .lv-more {
+  width: 48px;
+  min-width: 0;
+  padding: 4px 2px;
+  font-size: 13px;
+  line-height: 1.1;
+}
+.cm-tools .lv-more-text {
+  white-space: normal;
+  text-align: center;
+}
+.cm-tools .lv-more-caret {
+  display: none;
+}

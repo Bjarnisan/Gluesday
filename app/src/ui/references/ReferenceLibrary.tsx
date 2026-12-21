@@ -213,16 +213,19 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
               <TextInput value={filter} onChange={setFilter} placeholder="Filter this category…" className="pp-lib-filter" ariaLabel="Filter pictures" />
             </Setting>
           )}
-          <Setting level="simple">
+          <Setting level="all">
             <Button variant="plain" icon="refresh" onClick={reload} title="Reload (research may still be adding photos)">
               Reload
             </Button>
           </Setting>
-          <Button variant="primary" onClick={props.onClose}>
-            Done
-          </Button>
+          <span data-level-chrome="close" style={{ display: 'contents' }}>
+            <Button variant="primary" onClick={props.onClose}>
+              Done
+            </Button>
+          </span>
         </header>
         <nav className="pp-lib-side" aria-label="Categories">
+          <Setting level="simple">
           {cats.map((c, i) => {
             const shown = realOnly ? filterReal(c.images, true).length : c.images.length;
             return (
@@ -240,6 +243,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
               </button>
             );
           })}
+          </Setting>
         </nav>
         <main className="pp-lib-main">
           {lib.status === 'loading' && <Spinner label="Fetching the reference library…" />}
@@ -253,9 +257,11 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
                   <div className="pp-row">
                     <h3>Research notes</h3>
                     <span className="pp-spacer" />
-                    <Button size="sm" variant="plain" onClick={() => setNotesOpen(!notesOpen)}>
-                      {notesOpen ? 'Fold up' : 'Read all'}
-                    </Button>
+                    <Setting level="all" keepWhen={notesOpen}>
+                      <Button size="sm" variant="plain" onClick={() => setNotesOpen(!notesOpen)}>
+                        {notesOpen ? 'Fold up' : 'Read all'}
+                      </Button>
+                    </Setting>
                   </div>
                   <Markdown source={cat.notesMd} resolve={resolve} collapsed={!notesOpen} />
                 </section>
@@ -276,6 +282,8 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
               {cat.images.length > 0 && ordered.length === 0 && (
                 <p className="pp-lib-empty">{filter.trim() ? `No ${realOnly ? 'real ' : ''}picture matches “${filter}”.` : 'No real photos or scans in this category: switch off “Real photos only” to see the others.'}</p>
               )}
+              {/* the pictures: one control, however many there are (enlarge, pin) */}
+              <Setting level="simple">
               {groups.map((g) => (
                 <div key={g.title || '_'} className="pp-ref-group">
                   {g.title && (
@@ -309,6 +317,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
                   </div>
                 </div>
               ))}
+              </Setting>
             </>
           )}
         </main>
@@ -323,9 +332,11 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
             <>
               <PinButton cat={cat} img={ordered[i]} size="md" />
               {ordered[i].sourcePage && (
-                <Button variant="plain" onClick={() => window.open(ordered[i].sourcePage, '_blank', 'noopener')}>
-                  Source page ↗
-                </Button>
+                <Setting level="all">
+                  <Button variant="plain" onClick={() => window.open(ordered[i].sourcePage, '_blank', 'noopener')}>
+                    Source page ↗
+                  </Button>
+                </Setting>
               )}
             </>
           )}

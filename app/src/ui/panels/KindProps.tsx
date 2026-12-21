@@ -232,7 +232,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
           <Slider label="Line spacing" fx="lineSpacing" value={layer.lineSpacing} min={0.7} max={3} step={0.05} format={mult} hint="Gap between the lines" onChange={(v) => edit(layer, (l) => void (l.lineSpacing = v), 'Line spacing', 'lines')} />
           </Setting>
         )}
-        <Setting level="simple">
+        <Setting level="more">
         <Slider label="Letter spacing" fx="letterSpacing" value={layer.letterSpacing} min={-0.3} max={1} step={0.01} format={(v) => `${Math.round(v * EM * 100)}%`} hint="Gap between the letters, as a share of the letter height" onChange={(v) => edit(layer, (l) => void (l.letterSpacing = v), 'Letter spacing', 'spacing')} />
         </Setting>
         {/* alignment only matters with more than one line */}
@@ -335,8 +335,8 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
         <ColorSwatch color={color} swatches={swatches} label="Shape colour" onChange={(c) => edit(layer, (l) => void (l.fill = { kind: 'color', color: c }), 'Shape colour', 'shape-color')} />
       </div>
       </Setting>
-      {/* sizes as they are on the card (natural size × the piece's scale) */}
-      <Setting level="more">
+      {/* sizes as they are on the card (natural size × the piece's scale). `all`: Position has the same Width and Height */}
+      <Setting level="all">
       <Row>
         <NumField
           label="W"
@@ -459,12 +459,13 @@ export function GlueProps(props: { layer: GlueLayer }) {
           Paint more
         </Button>
         </Setting>
+        {/* taking glue away again: two buttons, one chip (Undo and the Delete key do the same) */}
         <Setting level="more">
         <Button size="sm" icon="undo" disabled={!layer.strokes.length} onClick={() => edit(layer, (l) => void l.strokes.pop(), 'Remove glue stroke')}>
           Last stroke
         </Button>
         </Setting>
-        <Setting level="simple">
+        <Setting level="more">
         <Button size="sm" variant="danger" icon="eraser" disabled={!layer.strokes.length} onClick={() => edit(layer, (l) => void (l.strokes = []), 'Clear glue')}>
           Clear
         </Button>

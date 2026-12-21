@@ -2,7 +2,7 @@
 /**
  * The first card, made at Simple without the switch (ledger UI-89, UI-93; docs/SIMPLE_INTERFACE.md section 8).
  *
- *   node tests/ui/firstcard.mjs [--headed] [--base http://localhost:5173] [--warn-only]
+ *   node tests/ui/firstcard.mjs [--headed] [--base http://localhost:5173] [--warn-only] [--browser <msedge|chrome|path>] [--size 1440x900]
  *
  * Run it from app/. Needs the Vite dev server on http://localhost:5173 (dev hooks window.__store and window.__projectIO).
  * It opens a fresh browser context at 1440x900 and then 1024x700 (nothing stored, no ?level= parameter: the first run
@@ -302,7 +302,9 @@ async function firstCard(browser, size) {
   }
 }
 
-const browser = await chromium.launch({ channel: 'msedge', headless: !HEADED }).catch(() => chromium.launch({ headless: !HEADED }));
+// Microsoft Edge by default; --browser names another channel or the path of a Chromium-based browser
+const BROWSER = flag('browser') && flag('browser') !== true ? String(flag('browser')) : 'msedge';
+const browser = await chromium.launch({ ...(/[\\/]/.test(BROWSER) ? { executablePath: BROWSER } : { channel: BROWSER }), headless: !HEADED });
 try {
   for (const size of SIZES) await firstCard(browser, size);
 } catch (e) {

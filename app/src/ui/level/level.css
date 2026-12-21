@@ -165,3 +165,19 @@
 .lv-switch {
   flex: none;
 }
+
+/* the section names of the footnote are links in running text: the hit box is 44 px high without pushing the lines apart */
+.lv-footnote-text .lv-peek-link {
+  display: inline;
+  min-height: 0;
+  padding: 13px 1px;
+  color: inherit;
+}
+.lv-footnote-text .lv-peek-link:hover {
+  color: var(--ui-ink);
+}
+/* "(changed)" after the title of a folded section */
+.lv-fold-note {
+  font-size: 13px;
+  font-weight: normal;
+}

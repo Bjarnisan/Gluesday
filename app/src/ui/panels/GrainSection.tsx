@@ -40,7 +40,7 @@ export function GrainSection(props: { layers: Layer[] }) {
   const first = degs.find((d) => d !== undefined) ?? 0;
   const mixed = degs.some((d) => d !== degs[0]);
   return (
-    <Section title="Grain" id="grain" level="all" className="pp-grain">
+    <Section title="Grain" id="grain" level="all" sectionChanged={set} className="pp-grain">
       <Setting level="more" changed={set}>
         <Toggle
           label="Set the grain by hand"

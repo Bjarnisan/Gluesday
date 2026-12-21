@@ -1,5 +1,5 @@
 /**
- * Rollout safety of the level kit: a panels/controls `Section` without a `level` renders BYTE-IDENTICAL markup to the
+ * The run-time net of the level kit: a panels/controls `Section` without a `level` renders BYTE-IDENTICAL markup to the
  * Section from before the kit landed (docs/SIMPLE_INTERFACE.md, amendment A1 and the rollout note of section 4).
  *
  * `sectionBaseline.json` was recorded from the Section of the commit before the level kit, BEFORE controls.tsx was
@@ -29,9 +29,12 @@ const storage = (() => {
   return { data };
 })();
 
-import { Section } from '../../panels/controls';
+import { Section as DeclaredSection } from '../../panels/controls';
 import { Button, Slider } from '../../kit';
 import baseline from './sectionBaseline.json';
+
+/** The old call shape: the types ask for a level now, the run time must still take a Section without one. */
+const Section = DeclaredSection as unknown as (p: Omit<Parameters<typeof DeclaredSection>[0], 'level'>) => ReactElement;
 
 function Probe(props: { name: string }) {
   const id = useId();
@@ -104,7 +107,7 @@ function renderAll(): Record<string, string> {
 
 beforeEach(() => storage.data.clear());
 
-describe('Section without a level (rollout safety)', () => {
+describe('Section without a level (the run-time net)', () => {
   it('records on demand', async () => {
     const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
     if (env.RECORD_SECTION_BASELINE !== '1') return;
