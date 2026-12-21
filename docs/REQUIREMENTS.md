@@ -6040,7 +6040,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Choosing 'No, start from here' glues every placed piece down at that moment, so its glue starts setting and the status line says how long (for example 'Glue is setting on 7 pieces: about 3 min').
 - Source: Deduced from mark design Ã‚Â§1.5; mark design open questions Q3: Truthful reading of U016's persistent mode; tug protection keeps stray clicks from smearing.
 - Check: E3 status line; U15 'No, start from here starts clocks'.
-- Evidence: 'No, start from here' glues the loose pieces down (ModeSwitch.tsx requestEditMode, fixInPlace; seen: no). Missing: the glue-setting clock and its status line 'Glue is setting on N pieces: about 3 min'. There is no glue-age timestamp or cure model on a piece (model/ has none), so this needs a data decision first; not feasible as a small helper.
+- Evidence: 'No, start from here' glues the loose pieces down (ModeSwitch.tsx requestEditMode, fixInPlace; seen: no). Built: model/glueCure.ts (cureFraction, peelStrength, settingSummary), optional LayerBase.gluedAt set by fixInPlace, young joins leave weaker/smaller marks (state/peel.ts ageOf), status line 'Glue is setting on N pieces: about X min' after 'start from here'; tests glueCure.test.ts (seen: no).
 - Note: Replaces: Revision 1's 'glue cured long ago' for this choice.
 
 **DOC-089 Ã‚Â· Count the dry-fit moves option** Ã¢â‚¬â€ *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) Ã‚Â· deduced
@@ -6048,7 +6048,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - A 'Count the dry-fit moves too' checkbox in the Peel marks section changes the after-the-fact choice later, in both directions.
 - Source: Deduced from mark design Ã‚Â§1.5; mark design Ã‚Â§5.5: Serves U017.
 - Check: E3: the checkbox hides and restores the dry-fit marks.
-- Evidence: the move recorder (DOC-087, state/moveRecorder.ts) is the data side. Missing: the checkbox and its Project field. It would need the recorded moves kept on the card (saved, not memory-only) so the choice can flip later; not built.
+- Evidence: the move recorder (DOC-087, state/moveRecorder.ts) is the data side. Built: Project.dryFitMoves (docForWrite writes the recorder's moves, normalizeDryFitMoves validates/caps 200, unpackProject seeds the recorder), 'Count the dry-fit moves too' checkbox in the confirm dialog (default off), button shows '(N moves)'; tests dryFitPersist.test.ts (seen: no). Not built: the checkbox in a Peel marks section that flips the choice later; hover preview.
 
 **DOC-090 Ã‚Â· Mode stored per card** Ã¢â‚¬â€ *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) Ã‚Â· deduced
 
@@ -6107,7 +6107,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Before a risky move of a glued piece, a tug badge reads 'Peels off Ã‚Â· may tear' from 30 % predicted tear-through.
 - Source: Deduced from build order: build_plan D1; build order: wave-1 M1 brief amendment 1: Since the action is never refused, the user needs a warning before it tears.
 - Check: Hover/drag a glued piece with predicted tear-through 30-60 %: badge text shown; below 30 %: no badge.
-- Evidence: only the For keeps 'tug' status line exists (state/mode.ts). Missing: the badge on the piece and the tear-through prediction it depends on (no prediction code yet).
+- Evidence: only the For keeps 'tug' status line exists (state/mode.ts). Built: tugRisk(paper, glue, skill) 0..1 in model/glueCure.ts; a 'may tear' badge in the Layers row in For keeps when risk > 0.5 (threshold 0.5, not the 30% of the row; text not 'Peels off . may tear'; not on hover/drag) (seen: no).
 - Note: LIMITS.badgeTearThrough is UI-only.
 
 **DOC-099 Ã‚Â· One-time first-tear note** Ã¢â‚¬â€ *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) Ã‚Â· deduced

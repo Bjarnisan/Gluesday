@@ -10,6 +10,8 @@ import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP, TUG_MESSAGE, onTug, storedMo
 import { fixInPlace } from '../../state/pieceDefaults';
 import { clearRecordedMoves, recordedMoves, replayAsGlued } from '../../state/moveRecorder';
 import { capPeels } from '../../model/peelMarks';
+import { settingSummary } from '../../model/glueCure';
+import { resolveLook } from '../../model/look';
 import { cardMode, isStickable, pieceHold } from '../panels/holdState';
 import { confirmBox } from '../project/overlays';
 import { Setting } from '../level/Setting';
@@ -44,15 +46,29 @@ export async function requestEditMode(mode: EditMode): Promise<boolean> {
     // 'Yes, as if glued all along': the dry-fit moves the recorder kept (state/moveRecorder.ts) count as peels (DOC-087)
     const moves = recordedMoves(s.project.id).filter((m) => loose.includes(m.layerId));
     let asIf = false;
+    let countToo = false; // the 'Count the dry-fit moves too' checkbox (DOC-089), off by default
+    const text = `${loose.length} ${loose.length === 1 ? 'piece is' : 'pieces are'} just laid down. Start from here: they are glued down now, and moving one later leaves a peel mark. Or keep dry fitting.`;
     const ok = await confirmBox({
       title: `Switch to ${EDIT_MODE_NAME[mode]}?`,
-      message: `${loose.length} ${loose.length === 1 ? 'piece is' : 'pieces are'} just laid down. Start from here: they are glued down now, and moving one later leaves a peel mark. Or keep dry fitting.`,
+      message: moves.length ? (
+        <>
+          {text}
+          <label style={{ display: 'block', marginTop: 8 }}>
+            <input type="checkbox" data-testid="count-dry-fit-moves" onChange={(e) => void (countToo = e.target.checked)} /> Count the dry-fit moves too
+          </label>
+        </>
+      ) : (
+        text
+      ),
       confirmLabel: 'No, start from here',
       cancelLabel: 'Keep dry fitting',
-      extra: moves.length ? { label: 'Yes, as if glued all along', onPick: () => void (asIf = true) } : undefined,
+      // (the count is of the moves; how many marks they leave depends on the glue each piece gets, known once they are glued)
+      extra: moves.length ? { label: `Yes, as if glued all along (${moves.length} ${moves.length === 1 ? 'move' : 'moves'})`, onPick: () => void (asIf = true) } : undefined,
     });
     if (!ok) return false;
+    asIf = asIf || countToo;
     const n = fixInPlace(loose);
+    const settling = settingSummary(useStore.getState().project.layers.filter((l) => loose.includes(l.id)).map((l) => resolveLook(useStore.getState().project, l).glue.type));
     setEditMode(mode);
     let marks = 0;
     if (asIf) {
@@ -65,7 +81,7 @@ export async function requestEditMode(mode: EditMode): Promise<boolean> {
       }
     }
     clearRecordedMoves(s.project.id);
-    useStore.getState().setUi({ status: `${n} ${n === 1 ? 'piece' : 'pieces'} glued down. ${EDIT_MODE_NAME[mode]} ${asIf ? `as if glued all along${marks ? `: ${marks} peel ${marks === 1 ? 'mark' : 'marks'}` : ''}` : 'from here'}.` });
+    useStore.getState().setUi({ status: `${n} ${n === 1 ? 'piece' : 'pieces'} glued down. ${EDIT_MODE_NAME[mode]} ${asIf ? `as if glued all along${marks ? `: ${marks} peel ${marks === 1 ? 'mark' : 'marks'}` : ''}` : 'from here'}.${settling ? ` ${settling}.` : ''}` });
     return true;
   }
   setEditMode(mode);

@@ -26,7 +26,8 @@ import { buildHotLayerMap, buildStrokeMap } from './strokes';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, ductLongTearPick, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
 import { MAX_WRINKLES, tapeHand } from './tapeSkill';
-import { COPY_FS, COPY_VS, GLUE_VS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
+import { paperFrayEdges, seamInTopFrame, tapeOverlap, type StripFrame } from './tapeSeam';
+import { COPY_FS, COPY_VS, GLUE_VS, SEAM_FS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
 
 /** Size of the (reused) tent field textures. */
 const TENT_TEX = 512;
@@ -102,6 +103,7 @@ export function glueProgramList(): [string, string, string, 1 | 2][] {
   for (const tid of [...new Set(Object.values(GLUE_TYPE_ID))] as number[]) list.push([`glue-surface-${tid}`, GLUE_VS, glueFS(tid), 2]);
   for (const kid of [...new Set(Object.values(TAPE_KIND_ID))] as number[]) list.push([`glue-tape-${kid}`, TAPE_VS, tapeFS(kid, 0), 2]);
   list.push(
+    ['glue-seam', TAPE_VS, SEAM_FS, 2],
     ['glue-copy', COPY_VS, COPY_FS, 1],
     ['glue-tent-init', COPY_VS, TENT_INIT_FS, 1],
     ['glue-tent-jfa', COPY_VS, TENT_JFA_FS, 1],
@@ -542,8 +544,9 @@ export function createGluePass(kit: GLKit): GluePass {
     const handReach = spec.tear !== undefined ? Math.max(0, 3 * spec.tear + (spec.waver ?? 0) + (spec.jag ?? 0) + 0.5 * spec.widthMm * Math.max(...spec.endAngles.map((a) => Math.abs(Math.tan(a)))) - 3) : 0;
     const x0 = -spec.lengthMm / 2 - margin - endReach - handReach, x1 = spec.lengthMm / 2 + margin + endReach + handReach;
     // a lengthwise-torn duct strip (GLU-118) has loose threads up to DUCT_LONG_FIB_MAX beyond the nominal long edge
-    const longEdges = tapeLongEdges(spec);
-    const longReach = longEdges ? DUCT_LONG_FIB_MAX : 0;
+    const longEdges = tapeLongEdges(spec) ?? paperFrayEdges(spec.kind, spec.lengthMm, spec.seed, spec.tear ?? 0);
+    // (a paper fray stands out at most 0.5 mm: inside the margin)
+    const longReach = longEdges && spec.kind === 'duct' ? DUCT_LONG_FIB_MAX : 0;
     const y0 = -spec.widthMm / 2 - margin - longReach, y1 = spec.widthMm / 2 + margin + longReach;
     const corners: [number, number][] = [mat3Apply(m, x0, y0), mat3Apply(m, x1, y0), mat3Apply(m, x0, y1), mat3Apply(m, x1, y1)];
     const box = targetBox(ctx, corners, 2);
@@ -618,6 +621,33 @@ export function createGluePass(kit: GLKit): GluePass {
     kit.drawQuad();
   }
 
+  /**
+   * The doubled film where strip `top` (already drawn, matrix `m`: tape mm to canvas px) lies over strip `under`:
+   * tapeSeam.tapeOverlap says whether and how much, SEAM_FS darkens it (multiply) with a faint line at the under strip's edge.
+   */
+  /** The tape layers already laid in this frame's pass (strip frames in canvas mm), for the overlap seams. */
+  const tapeFrames = new WeakMap<PassContext, StripFrame[]>();
+
+  function drawSeam(ctx: PassContext, top: StripFrame, under: StripFrame, kind: TapeSpec['kind'], skill: number, m: Mat3, opacity: number) {
+    const ov = tapeOverlap(top, under, kind, { skill });
+    if (!ov.polygon.length) return;
+    const hw = top.widthMm / 2, hl = top.lengthMm / 2;
+    const corners: [number, number][] = [mat3Apply(m, -hl, -hw), mat3Apply(m, hl, -hw), mat3Apply(m, -hl, hw), mat3Apply(m, hl, hw)];
+    if (!targetBox(ctx, corners, 2)) return;
+    const tpmm = Math.sqrt(Math.abs(det2(mul2(viewToTarget(ctx), lin(m)))));
+    const u = seamInTopFrame(top, under);
+    kit.program('glue-seam', TAPE_VS, SEAM_FS).use()
+      .mat3('u_view', ctx.view)
+      .mat3('u_mat', m)
+      .f('u_quad', -hl, -hw, hl, hw)
+      .f('u_under', u.dx, u.dy, u.cos, u.sin)
+      .f('u_half', u.hl, u.hw)
+      .f('u_topHalf', hl, hw)
+      .f('u_dark', ov.darken * Math.max(0, Math.min(1, opacity)))
+      .f('u_tpmm', tpmm);
+    kit.drawQuad();
+  }
+
   function profileFor(spec: TapeSpec): { tex: WebGLTexture; halfH: number } {
     const key = `${spec.kind}|${spec.seed}|${spec.widthMm}|${spec.ends.join(',')}|${spec.endAngles.join(',')}|${spec.tear}|${spec.waver}|${spec.jag}`;
     let e = profiles.get(key);
@@ -642,7 +672,7 @@ export function createGluePass(kit: GLKit): GluePass {
 
   /** The lengthwise rip of a duct strip as a 1-D RGBA16F texture (R,G = off, fib of the y < 0 edge; B,A = those of the y > 0 edge) with a mip chain. */
   function longEdgeTex(spec: TapeSpec, le: TapeLongEdges): WebGLTexture {
-    const key = `long|${spec.seed}|${spec.lengthMm}|${spec.tear}|${spec.longTear?.join(',')}`;
+    const key = `long|${spec.kind}|${spec.seed}|${spec.lengthMm}|${spec.tear}|${spec.longTear?.join(',')}`;
     let e = profiles.get(key);
     if (e) {
       e.used = ++serial;
@@ -906,12 +936,17 @@ export function createGluePass(kit: GLKit): GluePass {
           // the strips are laid by the hand of the piece's skill (a LADDER value, passed on: tapeHand takes the ladder), as the Tape tool's strips are (GLU-135)
           const { skill: ladder } = piece.look.cut;
           const hand = tapeHand(ladder);
+          const laid: StripFrame[] = [];
           for (const s of list) {
             const spec = tapeSpec(feel.kind, s.lengthMm, s.widthMm, feel.color, feel.pattern, s.seed, piece.look.glue.lift, hand, ductLongTearPick(s.seed));
             let m = mat3Mul(gpu.matrix, mat3Translate(s.cx, s.cy));
             m = mat3Mul(m, mat3Rotate(s.angle));
             m = mat3Mul(m, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
             drawTape(ctx, spec, m, layer.layer.opacity, reach);
+            // strips that cross an earlier one of this assembly: the doubled film is denser (tapeSeam)
+            const frame: StripFrame = { cx: s.cx, cy: s.cy, angle: s.angle, lengthMm: s.lengthMm, widthMm: s.widthMm };
+            for (const under of laid) drawSeam(ctx, frame, under, spec.kind, hand.skill, m, layer.layer.opacity);
+            laid.push(frame);
           }
         } else {
           const ov = overlayFor(piece, ctx.pxPerMm);
@@ -940,6 +975,14 @@ export function createGluePass(kit: GLKit): GluePass {
         const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift, tapeHand(layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill')), ductLongTearPick(layer.seed));
         const m = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
         drawTape(ctx, spec, m, layer.opacity, TENT_REACH_LAYER);
+        // a tape strip laid across an earlier tape layer of this frame: the doubled film is denser (tapeSeam). Frames in mm of this render.
+        const o = mat3Apply(m, 0, 0), ax = mat3Apply(m, 1, 0);
+        const k = ctx.pxPerMm;
+        const frame: StripFrame = { cx: o[0] / k, cy: o[1] / k, angle: Math.atan2(ax[1] - o[1], ax[0] - o[0]), lengthMm: spec.lengthMm, widthMm: spec.widthMm };
+        const laid = tapeFrames.get(ctx) ?? [];
+        for (const under of laid) drawSeam(ctx, frame, under, spec.kind, tapeHand(layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill')).skill, m, layer.opacity);
+        laid.push(frame);
+        tapeFrames.set(ctx, laid);
       } finally {
         leave(ctx);
       }

@@ -160,6 +160,8 @@ export type LayerKind = 'image' | 'text' | 'shape' | 'tape' | 'glue' | 'glitter'
 
 export interface LayerBase {
   id: ID;
+  /** When the piece was glued down (ms since the epoch; set by Fix in place). Absent = long ago, glue set (DOC-088). */
+  gluedAt?: number;
   kind: LayerKind;
   name: string;
   visible: boolean;
@@ -893,6 +895,8 @@ export interface Project {
   pieceDefaults?: PieceDefaults;
   /** Peel marks left by lifted glued pieces (model/peelMarks.ts). Absent = none; never an empty list. Not rendered yet. */
   peels?: PeelMark[];
+  /** Dry-fit moves kept with the card (DOC-089): where loose pieces sat when a move began. Capped at 200; absent = none. */
+  dryFitMoves?: { layerId: ID; footprint: { x: number; y: number; rotation: number; w: number; h: number } }[];
   /** Editing mode (state/mode.ts): 'dry-fit' | 'stuck' | 'keeps'. Absent = derived from the pieces' glue as before. */
   editMode?: 'dry-fit' | 'stuck' | 'keeps';
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */

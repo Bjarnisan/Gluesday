@@ -12,6 +12,7 @@
  */
 import type { GlueTypeId, ID, Layer, PaperType, PeelKind, PeelMark, Project } from './types';
 import { GLUE_TYPES } from './glues';
+import { peelStrength } from './glueCure';
 import { hashSeed, mulberry32 } from '../util/random';
 import { layerScaleXY } from '../engine/layerGeometry';
 
@@ -44,6 +45,8 @@ export interface PeelArgs {
   seed: number;
   /** Which lift of this card this is (0, 1, 2 ...): two lifts of one piece differ. */
   event?: number;
+  /** Seconds since the piece was glued (DOC-088): a young join leaves weaker, smaller marks. Absent = set glue. */
+  ageSeconds?: number;
 }
 
 /** 1 for the clumsiest hand, 0.25 for God-like. */
@@ -76,7 +79,9 @@ export function peelMarksFor(a: PeelArgs): PeelMark[] {
   const rng = mulberry32(hashSeed(a.seed, a.layerId, a.glue, a.event ?? 0));
   const f = a.footprint;
   let kind = base.kind;
-  let strength = base.strength * clumsy;
+  const cure = a.ageSeconds === undefined ? 1 : peelStrength(a.glue, a.ageSeconds);
+  const sz = 0.5 + 0.5 * cure; // 1 for set glue: marks are unchanged
+  let strength = base.strength * clumsy * cure;
   if (kind === 'fibre-tear') {
     if (skill >= 0.95) kind = 'scar'; // a perfect hand peels it off clean, leaving only a faint scar
     const fuzz = Math.min(1.4, Math.max(0, a.paper.edgeFuzz));
@@ -86,8 +91,8 @@ export function peelMarksFor(a: PeelArgs): PeelMark[] {
     x: r3(x),
     y: r3(y),
     rotation: r3(f.rotation),
-    w: r3(w),
-    h: r3(h),
+    w: r3(w * sz),
+    h: r3(h * sz),
     kind: k,
     strength: r3(clamp01(str)),
     seed: hashSeed(a.seed, a.layerId, a.glue, a.event ?? 0, i),

@@ -178,11 +178,13 @@ export function fixInPlace(ids: readonly ID[]): number {
     const own = styleDefaultOf(project.styleId, 'glueType', l.kind);
     fix.set(l.id, own === 'none' ? 'glue-stick' : own);
   }
+  const now = Date.now();
   st().updateProject(
     (d) => {
       for (const l of d.layers) {
         const t = fix.get(l.id);
         if (t === undefined) continue;
+        l.gluedAt = now;
         const sec = ((l.look as Record<string, unknown>).glue ??= {}) as Record<string, unknown>;
         sec.type = t;
       }

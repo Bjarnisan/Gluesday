@@ -27,6 +27,35 @@ export const recordedMoves = (projectId: ID): readonly LooseMove[] => byCard.get
 export const clearRecordedMoves = (projectId: ID): void => void byCard.delete(projectId);
 export const clearAllRecordedMoves = (): void => byCard.clear();
 
+/** Seeds a card's recorded moves (when a saved card loads, DOC-089); capped at RECORD_MAX. An empty list forgets them. */
+export function setRecordedMoves(projectId: ID, moves: readonly LooseMove[] | undefined): void {
+  if (!moves || !moves.length) byCard.delete(projectId);
+  else byCard.set(projectId, moves.slice(-RECORD_MAX));
+}
+
+const COORD_MAX = 100000;
+const finN = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const clampN = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+
+/** Validates an untrusted `dryFitMoves` value: bad entries dropped, numbers clamped, the last RECORD_MAX kept; empty = undefined. */
+export function normalizeDryFitMoves(raw: unknown): LooseMove[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: LooseMove[] = [];
+  for (const e of raw as Record<string, unknown>[]) {
+    const f = e && typeof e === 'object' ? (e.footprint as Record<string, unknown> | undefined) : undefined;
+    if (!f || typeof e.layerId !== 'string') continue;
+    if (!finN(f.x) || !finN(f.y) || !finN(f.rotation) || !finN(f.w) || !finN(f.h)) continue;
+    out.push({
+      layerId: e.layerId,
+      footprint: {
+        x: clampN(f.x, -COORD_MAX, COORD_MAX), y: clampN(f.y, -COORD_MAX, COORD_MAX),
+        rotation: clampN(f.rotation, -1000, 1000), w: clampN(f.w, 0, COORD_MAX), h: clampN(f.h, 0, COORD_MAX),
+      },
+    });
+  }
+  return out.length ? out.slice(-RECORD_MAX) : undefined;
+}
+
 /** Notes the loose pieces lifted by the edit prev -> next. Cheap when nothing moved (the layers array is the same). */
 export function recordLooseMoves(prev: Project, next: Project, continuing = false): void {
   if (continuing || prev.layers === next.layers) return;

@@ -21,13 +21,14 @@ describe('lengthwise duct rip wiring (GLU-118)', () => {
     expect(flagged).toBeGreaterThan(10);
   });
 
-  it('only the duct shader carries the long-edge branch', () => {
+  it('only the duct, masking and washi shaders carry the long-edge branch', () => {
     expect(tapeFS(3)).toContain('u_longOn');
     expect(tapeFS(3)).toContain('longAt');
-    // (the source is shared and the branch sits behind `#if TK == 3`, so other kinds compile it out)
-    expect(tapeFS(3)).toMatch(/#if TK == 3\nuniform sampler2D u_long;/);
-    expect(tapeFS(3)).toMatch(/#if TK == 3\n(\/\/[^\n]*\n)+vec2 longAt/);
-    expect(tapeFS(3)).toMatch(/#if TK == 3\n {2}vec2 lg = longAt\(p\);/);
+    // (the source is shared and the branch sits behind `#if TK == 1 || TK == 2 || TK == 3` (duct rip, paper fray), so clear and electrical compile it out)
+    const gate = '#if TK == 1 \\|\\| TK == 2 \\|\\| TK == 3';
+    expect(tapeFS(3)).toMatch(new RegExp(`${gate}\\nuniform sampler2D u_long;`));
+    expect(tapeFS(3)).toMatch(new RegExp(`${gate}\\n(\\/\\/[^\\n]*\\n)+vec2 longAt`));
+    expect(tapeFS(3)).toMatch(new RegExp(`${gate}\\n {2}vec2 lg = longAt\\(p\\);`));
     for (const k of [0, 1, 2, 4]) expect(tapeFS(k)).toContain(`#define TK ${k}`);
   });
 });

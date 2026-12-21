@@ -39,6 +39,9 @@ import { DROP_BEHIND, TREE_ARIA_LABEL, eyeAriaLabel, eyeTitle, lockAriaLabel, lo
 import { useToolPrefs } from './toolPrefs';
 import { mmNum } from './format';
 import { pieceHold } from './holdState';
+import { TUG_BADGE_RISK, tugRisk } from '../../model/glueCure';
+import { getPaperType } from '../../model/papers';
+import { resolveLook } from '../../model/look';
 import './layersTree.css';
 
 const openCardStyle = () => useStore.getState().setUi({ rightTab: 'style' });
@@ -118,6 +121,13 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
   const styleId = useStore((s) => s.project.styleId);
   const pieceDefaults = useStore((s) => s.project.pieceDefaults);
   const hold = pieceHold({ styleId, pieceDefaults }, l);
+  // DOC-098: in For keeps, a glued piece that would probably tear through when lifted wears a small badge (a number: cheap to select)
+  const tug = useStore((s) => {
+    if (s.project.editMode !== 'keeps' || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape')) return 0;
+    const look = resolveLook(s.project, l);
+    const { skill } = look.cut; // (the ladder value, as state/peel.ts reads it)
+    return tugRisk(getPaperType(look.paper.type), look.glue.type, skill);
+  });
   // (to 0.05 mm, the Height slider's step: 0.15 + 0.5 = 0.65, not 0.7)
   const bump = (d: number) => editLayers([l.id], (x) => void (x.elevationMm = Math.max(0, Math.round((x.elevationMm + d) * 20) / 20)), 'Height', `h-${l.id}`);
   const toggleVisible = () => editLayers([l.id], (d) => void (d.visible = !d.visible), l.visible ? 'Hide' : 'Show');
@@ -175,6 +185,11 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
       <span className={`lp-hold lp-hold-${hold.kind}`} title={hold.tip}>
         {hold.short}
       </span>
+      {tug > TUG_BADGE_RISK && (
+        <span className="lp-tug" data-testid="tug-badge" title="Peels off, may tear: thin paper and strong glue">
+          may tear
+        </span>
+      )}
       {l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' ? (
         // tape, glue and glitter lie flat on whatever is below: no height
         <span className="lp-height" aria-hidden />

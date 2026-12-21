@@ -24,6 +24,7 @@ import { legacyStyleFinish } from '../model/captureStyles';
 import { DEFAULT_STYLE_ID } from '../model/styleIds';
 import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { normalizePeels } from '../model/peelMarks';
+import { normalizeDryFitMoves, recordedMoves, setRecordedMoves } from '../state/moveRecorder';
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
 import { newId } from '../util/random';
 import { ASPECT_MAX, ASPECT_MIN } from '../engine/layerGeometry';
@@ -120,6 +121,10 @@ export function docForWrite(project: Project): Project {
   // always write the current format id (a card restored from an old autosave may still say 'xmascard')
   let doc: Project = project.format === PROJECT_FORMAT ? project : { ...project, format: PROJECT_FORMAT };
   if (doc.groups && !doc.groups.list?.length) doc = Object.assign({}, doc, { groups: undefined }); // (never write an empty set)
+  // the move recorder's dry-fit moves travel with the card (DOC-089); none = the key is left off
+  const moves = recordedMoves(doc.id);
+  if (moves.length) doc = { ...doc, dryFitMoves: moves.slice() };
+  else if (doc.dryFitMoves) doc = Object.assign({}, doc, { dryFitMoves: undefined });
   return doc;
 }
 
@@ -211,6 +216,7 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
   }
   const warnings: string[] = [];
   const project = normalizeProject(json, warnings);
+  setRecordedMoves(project.id, project.dryFitMoves); // the saved dry-fit moves go back into the recorder (DOC-089)
 
   // index asset files by id
   const byId = new Map<string, { path: string; ext: string }>();
@@ -419,6 +425,9 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
   // peel marks (model/peelMarks.ts): never trusted; none valid leaves the key off
   const peels = normalizePeels(json.peels);
   if (peels) p.peels = peels;
+  // dry-fit moves kept with the card (DOC-089): never trusted; none valid leaves the key off
+  const dry = normalizeDryFitMoves(json.dryFitMoves);
+  if (dry) p.dryFitMoves = dry;
   // the working mode the owner chose (state/mode.ts); anything else leaves it off (derived from the glue)
   if (json.editMode === 'dry-fit' || json.editMode === 'stuck' || json.editMode === 'keeps') p.editMode = json.editMode;
 

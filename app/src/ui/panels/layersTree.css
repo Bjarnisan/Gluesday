@@ -131,4 +131,5 @@
   color: var(--ui-ink, #2b2119); border: 1px solid var(--ui-ink-soft, #6b5a48); background: transparent;
 }
 .lp-tree .lp-hold-glued, .lp-tree .lp-hold-taped, .lp-tree .lp-hold-foam { background: var(--ui-chip, #e8d9b5); border-color: transparent; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
+.lp-tree .lp-tug { flex: none; font-size: 13px; line-height: 16px; padding: 0 5px; border-radius: 2px; white-space: nowrap; color: var(--ui-token); border: 1px dashed var(--ui-token); }
 .lp-tree .lp-hold-smear, .lp-tree .lp-hold-tape-strip, .lp-tree .lp-hold-glitter { opacity: 0.65; border-style: dashed; }

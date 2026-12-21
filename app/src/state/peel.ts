@@ -38,8 +38,12 @@ function lockForKeeps(prev: Project, next: Project): Project {
   return { ...next, layers: unchanged ? prev.layers : layers };
 }
 
+/** Seconds since a piece was glued (undefined when unknown: its glue counts as set). */
+const ageOf = (l: { gluedAt?: number }, now: number): number | undefined =>
+  typeof l.gluedAt === 'number' && Number.isFinite(l.gluedAt) ? Math.max(0, (now - l.gluedAt) / 1000) : undefined;
+
 /** The marks the edit prev -> next leaves (no list when none). */
-export function peelsOfEdit(prev: Project, next: Project, continuing = false): PeelMark[] {
+export function peelsOfEdit(prev: Project, next: Project, continuing = false, now: number = Date.now()): PeelMark[] {
   if (continuing || prev.layers === next.layers) return [];
   // Dry fit (DOC-084): every piece behaves as loose, so a move never leaves a mark (nothing is deleted; the data is just not made)
   if (storedMode(prev) === 'dry-fit') return [];
@@ -56,7 +60,7 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false): P
     if (!fp) continue;
     const event = (prev.peels?.length ?? 0) + out.length;
     const { skill } = look.cut; // (the ladder value, as peelMarksFor wants it)
-    const own = peelMarksFor({ layerId: l.id, glue: look.glue.type, skill, paper: getPaperType(look.paper.type), footprint: fp, seed: l.seed, event });
+    const own = peelMarksFor({ layerId: l.id, glue: look.glue.type, skill, paper: getPaperType(look.paper.type), footprint: fp, seed: l.seed, event, ageSeconds: ageOf(l, now) });
     out.push(...own);
     // the piece it was stuck to (the nearest stickable piece below it, unless that one moves too) keeps marks where they overlap
     const i = prev.layers.indexOf(l);

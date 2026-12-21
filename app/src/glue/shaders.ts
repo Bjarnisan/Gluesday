@@ -590,6 +590,32 @@ void main() {
   gl_Position = vec4((u_view * vec3(c.xy, 1.0)).xy, 0.0, 1.0);
 }`;
 
+/**
+ * Overlap seam of two tape strips (tapeSeam.tapeOverlap): drawn with TAPE_VS over the TOP strip's rect after both strips are down.
+ * Where the top strip lies over the under strip's rectangle (given in the top strip's frame) the doubled film passes less light:
+ * output (0,0,0,a) with blend (ONE, ONE_MINUS_SRC_ALPHA) multiplies what is below by (1 - a). A thin darker line marks the under
+ * strip's edge seen through the top film.
+ */
+export const SEAM_FS = /* glsl */ `${G_HEADER}
+in vec2 v_mm;
+uniform vec4 u_under;   // under strip centre (x, y) in the top frame, rotation (cos, sin)
+uniform vec2 u_half;    // under strip half length, half width (mm)
+uniform vec2 u_topHalf; // top strip half length, half width (mm)
+uniform float u_dark;   // fraction of light lost in the overlap
+uniform float u_tpmm;
+out vec4 o;
+void main() {
+  float aa = 0.7 / u_tpmm;
+  vec2 q = v_mm - u_under.xy;
+  vec2 l = vec2(u_under.z * q.x + u_under.w * q.y, -u_under.w * q.x + u_under.z * q.y);
+  vec2 d = u_half - abs(l);
+  float inU = smoothstep(-aa, aa, min(d.x, d.y));
+  vec2 t = u_topHalf - abs(v_mm);
+  float inT = smoothstep(-aa, aa, min(t.x, t.y));
+  float edge = exp(-pow(min(d.x, d.y) / max(0.05, aa), 2.0)) * inT;
+  o = vec4(0.0, 0.0, 0.0, clamp(u_dark * (inU * inT + 0.8 * edge * step(0.0, min(d.x, d.y) + aa)), 0.0, 0.5));
+}`;
+
 /** Tape fragment shader for one kind (0 clear 1 masking 2 washi 3 duct 4 electrical). */
 export function tapeFS(kind: number, debug = 0): string {
   return /* glsl */ `${G_HEADER}
@@ -606,8 +632,8 @@ uniform mat2 u_rot;          // tape frame -> canvas frame
 uniform float u_tpmm;        // target px per mm
 uniform float u_pxPerMm;
 uniform float u_len, u_wid, u_seed, u_profH;
-#if TK == 3
-uniform sampler2D u_long;    // duct lengthwise rip (tapeLook.tapeLongEdges), see longAt
+#if TK == 1 || TK == 2 || TK == 3
+uniform sampler2D u_long;    // duct lengthwise rip (tapeLook.tapeLongEdges) or masking/washi long-edge fray (tapeSeam.paperFrayEdges), see longAt
 uniform float u_longOn;      // 1 = this strip has a lengthwise rip, 0 = none (the default)
 uniform vec2 u_longSides;    // which long edge is torn: x = the one at y < 0, y = the one at y > 0
 #endif
@@ -700,7 +726,7 @@ float halfW(float x) {
   return hw;
 }
 
-#if TK == 3
+#if TK == 1 || TK == 2 || TK == 3
 // Lengthwise rip of a duct strip (GLU-118, tapeLook.tapeLongEdges): R,G = inward offset and loose-thread stub length (mm) of the edge at
 // y < 0, B,A the same for y > 0, over x in [-len/2, len/2]. Returns (offset, stub) of the edge under p; 0 unless the strip has the flag
 // and that side is torn (u_longOn = 0 by default: every other strip takes the old path untouched).
@@ -718,7 +744,7 @@ vec2 longAt(vec2 p) {
 float covAt(vec2 p, float aa) {
   vec4 pr = prof(p.y);
   float hw = halfW(p.x);
-#if TK == 3
+#if TK == 1 || TK == 2 || TK == 3
   hw -= longAt(p).x;
 #endif
   float e0 = -u_len * 0.5 + pr.r, e1 = u_len * 0.5 - pr.g;
@@ -793,7 +819,7 @@ void main() {
   vec3 Lt = normalize(vec3(transpose(u_rot) * u_L.xy, u_L.z));
   vec4 pr = prof(p.y);
   float hw = halfW(p.x);
-#if TK == 3
+#if TK == 1 || TK == 2 || TK == 3
   vec2 lg = longAt(p);
   hw -= lg.x;
 #endif
