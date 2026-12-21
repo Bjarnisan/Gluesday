@@ -202,6 +202,16 @@ html[data-theme='midnight'] .pk-unsaved {
     transform: translateY(-6px) rotate(-0.8deg);
   }
 }
+/* exit (UI-31/33): the mirror of the enter; a closing menu takes no pointer input; Less motion = no animation (it is also unmounted at once) */
+.pk-menu[data-state='closing'] {
+  pointer-events: none;
+  animation: pk-fade-out var(--pk-motion-out) ease-in both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-menu[data-state='closing'] {
+    animation: none;
+  }
+}
 .pk-menu {
   position: relative;
   isolation: isolate;

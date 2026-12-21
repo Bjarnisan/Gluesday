@@ -75,7 +75,7 @@ export const DEFAULT_CAPTURE: CaptureSettings = {
   },
   vhs: {
     wear: 0.15, colourBleed: 0.3, sharpening: 0.4, tracking: 0.22, tape: 'SP', system: 'ntsc',
-    stamp: { ...VHS_STAMP_DEFAULT }, playOsd: false, animate: false, framing: 'card',
+    stamp: { ...VHS_STAMP_DEFAULT }, playOsd: false, stampCorner: 'bottom-right', stampScale: 1, animate: false, framing: 'card',
   },
   crt: {
     screen: 'tv', signal: 'rgb', scanlines: 0.55, mask: 0.45, curvature: 0.35, glow: 0.25, reflections: 0.25,
@@ -375,6 +375,8 @@ export function finishSceneKey(f: Finish): string {
   return `${f.showSurface}|${f.paperTexture ?? 1}|${f.handling ?? 0}|${f.edgeOcclusion ?? 1}|${f.edgeFibres ?? 1}`;
 }
 
+export const STAMP_CORNERS = ['bottom-right', 'bottom-left', 'top-right', 'top-left'] as const;
+
 // ---- normalisation of untrusted JSON (file load, clipboard, harness params)
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 function oneOf<T extends string>(v: unknown, opts: readonly T[], d: T): T {
@@ -469,6 +471,8 @@ export function normalizeCapture(v: unknown, fb: CaptureSettings): CaptureSettin
       system: oneOf(x.system, ['ntsc', 'pal'] as const, d.system),
       stamp: stamp(x.stamp, d.stamp),
       playOsd: bool(x.playOsd, d.playOsd),
+      stampCorner: oneOf(x.stampCorner, STAMP_CORNERS, d.stampCorner),
+      stampScale: typeof x.stampScale === 'number' && Number.isFinite(x.stampScale) ? Math.min(2, Math.max(0.5, x.stampScale)) : d.stampScale,
       animate: bool(x.animate, d.animate),
       framing: oneOf(x.framing, ['card', 'frame'] as const, d.framing),
     })),

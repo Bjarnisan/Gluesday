@@ -284,8 +284,8 @@ describe('normalizeCapture (fuzz x500)', () => {
       const walk = (o: object, path: string): void => {
         for (const [k, v] of Object.entries(o)) {
           if (v && typeof v === 'object') walk(v, `${path}.${k}`);
-          else if (typeof v === 'number' && !['seed', 'megapixels', 'push', 'generations'].includes(k)) {
-            expect(Number.isFinite(v) && v >= 0 && v <= 1, `${i}${path}.${k}=${v}`).toBe(true);
+          else if (typeof v === 'number' && !['seed', 'megapixels', 'push', 'generations', 'stampScale'].includes(k)) {
+            expect(Number.isFinite(v) && v >= 0 && v <= 1,`${i}${path}.${k}=${v}`).toBe(true);
           }
         }
       };

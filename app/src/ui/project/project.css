@@ -85,6 +85,10 @@
 /* the toast is light paper in every theme: a light chip too (dark themes have dark chips) */
 .pp-toast-action { flex: none; --ui-chip: #f1e6cc; }
 @keyframes pp-toast-in { from { opacity: 0; transform: translateY(14px) rotate(var(--r, 0deg)); } }
+/* exit (UI-31/33): the mirror of the enter; a closing toast takes no pointer input; Less motion = unmounted at once */
+@keyframes pp-toast-out { to { opacity: 0; transform: translateY(14px) rotate(var(--r, 0deg)); } }
+.pp-toast[data-state='closing'] { pointer-events: none; animation: pp-toast-out var(--pk-motion-out) ease-in both; }
+@media (prefers-reduced-motion: reduce) { .pp-toast[data-state='closing'] { animation: none; } }
 
 /* ---------- open project dialog ---------- */
 .pp-open .pk-dialog-body { min-height: 300px; }

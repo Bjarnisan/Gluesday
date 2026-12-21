@@ -89,12 +89,12 @@ void main() {
     toLin(texture(u_backdrop, (fc + off * 1.08) / u_targetSize).rgb).b);
   // clear amber: the blue goes first (round trip through the glue)
   // (owner's photos: hot glue is almost colourless; a faint warmth only where it is thick)
-  vec3 absorb = exp(-vec3(0.005, 0.02, 0.07) * (2.0 * H * (1.0 + 0.5 * gl)));
+  vec3 absorb = exp(-vec3(0.006, 0.026, 0.095) * (2.0 * H * (1.0 + 0.5 * gl)));
   // glue wets the fibres: the card looks a touch deeper under it
   vec3 body = satur(Cr, 1.0 + 0.12 * u_porosity) * (1.0 - 0.05 * u_porosity) * absorb;
   // milky veil: light scattered inside the gel
   float veil = 0.035 + 0.10 * (1.0 - exp(-H / 1.1));
-  vec3 scat = toLin(vec3(0.93, 0.91, 0.85)) * (0.65 * diffuseL(vec3(0.0, 0.0, 1.0)) + 0.35 * diffuseL(N));
+  vec3 scat = toLin(vec3(0.95, 0.92, 0.82)) * (0.65 * diffuseL(vec3(0.0, 0.0, 1.0)) + 0.35 * diffuseL(N));
   // the room's colour tints the gel's inner scatter (a warm room warms it, a cool window cools it)
   if (u_envOn > 0.5) scat = mix(scat, scat * normalize(u_envM * envSample(N, 0.9) + 0.02) * 1.7, 0.85);
   body = mix(body, scat, veil);
@@ -107,12 +107,15 @@ void main() {
   // bright, sharp glints along the crest of the bead and its flanks (the photo's most obvious cue)
   // (with a room environment the room's own lamps and windows are in the map: the glint of the key lamp stays, the rest is
   // the skybox seen in the curved surface, sharper at the crest, blurrier on the flanks)
-  vec3 spec = specL(R, 0.018, 12.0) * 1.9 + specL(R, 0.075, 4.5) * 1.3 + hgRoom(R, 0.04 + 0.2 * (1.0 - nv));
+  vec3 spec = specL(R, 0.018, 12.0) * 2.1 + specL(R, 0.075, 4.5) * 1.5 + specL(R, 0.22, 1.2) * 0.9 + hgRoom(R, 0.04 + 0.2 * (1.0 - nv)) * 1.15;
   // dome shading: the flanks refract the dark surroundings in (darker), the crest focuses light (brighter), and the
   // side facing the lamp is brighter than the far side, so the bead reads as a round solid, not a flat decal
   float flank = ss(0.05, 0.7, gl);
   float lit = 0.5 + 0.5 * dot(-gdir, ldir) * flank;
-  body *= (1.0 - 0.38 * flank) * (0.8 + 0.4 * lit);
+  body *= (1.0 - 0.46 * flank) * (0.74 + 0.52 * lit);
+  // thick middle: more body colour; a faint warm subsurface glow where the gel thins out towards the edge
+  body *= 1.0 - 0.07 * ss(0.5, 2.5, H);
+  body += scat * 0.09 * (1.0 - ss(0.05, 0.9, H)) * ss(0.0, 0.5, D) * (1.0 - ss(0.5, 1.5, D));
   body += Cr * absorb * (1.0 - flank) * ss(0.2, 1.0, H) * 0.22;
   vec3 gcol = body * (1.0 - F) + F * spec;
 
@@ -179,3 +182,4 @@ void main() {
   col = mix(col, strC, sc * 0.8);
   col = mix(C, col, clamp(u_opacity, 0.0, 1.0));
   o = vec4(toSrgb(col), 1.0);}`;
+

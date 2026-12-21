@@ -4,7 +4,8 @@
  * works from anywhere (menus, shortcuts, startup) without a slot in App.tsx. Styling comes from
  * the UI kit + theme CSS variables (themes set them on the document root).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { setClosing, useExit } from '../kit/useExit';
 import { createRoot, type Root } from 'react-dom/client';
 import { create } from 'zustand';
 import { Button, Dialog, TextInput } from '../kit';
@@ -154,17 +155,28 @@ function ToastItem({ t, i }: { t: ToastOverlay; i: number }) {
   // the toast goes after `ms`; hovering or focusing it holds it (so its button can be reached)
   const [held, setHeld] = useState(false);
   const [extra, setExtra] = useState(0);
+  // UI-31/33: when its time is up (or its button is pressed) the toast plays its exit, inert, and is removed after it
+  const [open, setOpen] = useState(true);
+  const { mounted, closing } = useExit(open);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (held) return;
-    const timer = window.setTimeout(() => remove(t.id), extra ? 3000 : t.ms);
+    if (!mounted) remove(t.id);
+  }, [mounted, t.id]);
+  useLayoutEffect(() => {
+    setClosing(ref.current, closing);
+  }, [closing]);
+  useEffect(() => {
+    if (held || !open) return;
+    const timer = window.setTimeout(() => setOpen(false), extra ? 3000 : t.ms);
     return () => window.clearTimeout(timer);
-  }, [held, extra, t.id, t.ms]);
+  }, [held, extra, open, t.id, t.ms]);
   const hold = (on: boolean) => {
     setHeld(on);
     if (!on) setExtra((n) => n + 1);
   };
   return (
     <div
+      ref={ref}
       className={`pp-toast pp-sheeted pp-toast-${t.tone} ${t.action ? 'pp-toast-has-action' : ''}`}
       style={{ ['--r' as string]: `${(((t.id * 37) % 5) - 2) * 0.6}deg`, ['--i' as string]: i } as React.CSSProperties}
       title={t.title}
@@ -183,7 +195,7 @@ function ToastItem({ t, i }: { t: ToastOverlay; i: number }) {
           size="sm"
           className="pp-toast-action"
           onClick={() => {
-            remove(t.id);
+            setOpen(false);
             t.action?.onClick();
           }}
         >

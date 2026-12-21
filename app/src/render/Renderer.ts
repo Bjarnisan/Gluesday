@@ -1150,8 +1150,8 @@ export class Renderer {
   private setLook(p: Program, look: ScreenLook, time: number, osdTex: WebGLTexture): void {
     const osd = look.osd;
     p.f('u_look', look.kind).f('u_lookA', ...look.a).f('u_lookB', ...look.b).f('u_lookLines', look.lines).f('u_lookTime', time)
-      .f('u_osdPlay', osd.play?.w ?? 0, osd.play?.h ?? 0, osd.play?.row ?? 0, 0)
-      .f('u_osdStamp', osd.stamp?.w ?? 0, osd.stamp?.h ?? 0, osd.stamp?.row ?? 0, 0)
+      .f('u_osdPlay', osd.play?.w ?? 0, osd.play?.h ?? 0, osd.play?.row ?? 0, look.osdPlace[0])
+      .f('u_osdStamp', osd.stamp?.w ?? 0, osd.stamp?.h ?? 0, osd.stamp?.row ?? 0, look.osdPlace[1])
       .tex('u_osdTex', osdTex);
   }
 

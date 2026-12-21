@@ -13,6 +13,7 @@ import { STYLES } from '../../model/styles';
 import { UI_THEMES } from '../theme/themes';
 import { useUiTheme } from '../theme/useUiTheme';
 import { NotepadMenu, type MenuItem } from './NotepadMenu';
+import { useExit } from '../kit/useExit';
 import { groupEditItems, groupMenuState } from './groupMenu';
 import { useMenuUi } from './menuStore';
 import * as A from './actions';
@@ -166,6 +167,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
 
 function TopMenu(props: { id: string; label: string; open: boolean; onOpen: (id: string | null, kb?: boolean) => void; kb: boolean; onSideways: (d: -1 | 1) => void }) {
   const items = useMenuItems(props.id, props.open);
+  const { mounted, closing } = useExit(props.open);
   return (
     <div className={`pk-topmenu ${props.open ? 'is-open' : ''}`}>
       <button
@@ -197,7 +199,8 @@ function TopMenu(props: { id: string; label: string; open: boolean; onOpen: (id:
         <span className="pk-mn">{props.label[0]}</span>
         {props.label.slice(1)}
       </button>
-      {props.open && <NotepadMenu items={items} seed={props.id} onClose={() => props.onOpen(null)} autoFocus={props.kb} onSideways={props.onSideways} className="pk-dropdown" wide={props.id === 'style'} ariaLabel={props.label} />}
+      {/* UI-31/33: closing (Esc, outside click, an item chosen, switching to another menu) plays the exit; the item's action has already run */}
+      {mounted && <NotepadMenu items={items} seed={props.id} onClose={() => props.onOpen(null)} autoFocus={props.kb} onSideways={props.onSideways} className="pk-dropdown" wide={props.id === 'style'} ariaLabel={props.label} closing={closing} />}
     </div>
   );
 }

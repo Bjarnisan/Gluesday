@@ -9,7 +9,7 @@
  */
 import { crtLines } from '../../model/capture';
 import type { CaptureSettings } from '../../model/types';
-import { NO_OSD, osdFor, type Osd } from './osd';
+import { NO_OSD, osdFor, stampCornerCode, type Osd } from './osd';
 
 export type ScreenLookKind = 0 | 1 | 2;
 export type Vec4 = [number, number, number, number];
@@ -21,11 +21,13 @@ export interface ScreenLook {
   lines: number;
   /** The on-screen display (PLAY marker, date stamp) as a small bitmap; empty for a look that prints none. */
   osd: Osd;
+  /** Stamp placement: [corner code (stampCornerCode), size scale]. */
+  osdPlace: [number, number];
   /** The viewport may drift the tracking band over time (VHS 'Animate'). Exports ignore it: their time is 0. */
   animate: boolean;
 }
 
-export const NO_LOOK: ScreenLook = { kind: 0, a: [0, 0, 0, 0], b: [0, 0, 0, 0], lines: 480, osd: NO_OSD, animate: false };
+export const NO_LOOK: ScreenLook = { kind: 0, a: [0, 0, 0, 0], b: [0, 0, 0, 0], lines: 480, osd: NO_OSD, osdPlace: [0, 1], animate: false };
 
 /**
  * The clock the look shaders read (seconds). 0 unless the look animates, so a still look and every export are
@@ -47,6 +49,7 @@ export function screenLookFor(c: CaptureSettings): ScreenLook {
       b: [0, 0, 0, 0],
       lines: v.system === 'pal' ? 576 : 480,
       osd: osdFor(c),
+      osdPlace: [stampCornerCode(v.stampCorner), v.stampScale],
       animate: v.animate,
     };
   }
@@ -59,6 +62,7 @@ export function screenLookFor(c: CaptureSettings): ScreenLook {
       b: [0.2 + 0.35 * curv, c01(k.reflections), 0, 0],
       lines: crtLines(k, c.vhs.system),
       osd: osdFor(c),
+      osdPlace: [stampCornerCode(c.vhs.stampCorner), c.vhs.stampScale],
       animate: false,
     };
   }

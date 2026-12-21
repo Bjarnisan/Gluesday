@@ -467,3 +467,13 @@ describe('Vignette and number style', () => {
         if (c.kind === 'slider') expect(c.format(0.4), `${name} ${c.id}`).not.toMatch(/\d\s%/);
   });
 });
+
+describe('VHS stamp rows (RND-095/096)', () => {
+  it('Stamp corner (4 choices) and Stamp size (0.5..2) are declared in the More list', () => {
+    const L = cameraLayout(captureFor('vhs'), captureFinish(captureFor('vhs'), false), ALL, 'mood');
+    const corner = L.more.find((x) => x.id === 'vhs.stampCorner');
+    const size = L.more.find((x) => x.id === 'vhs.stampScale');
+    expect(corner && corner.kind === 'chips' && corner.options.map((o) => o.value)).toEqual(['bottom-right', 'bottom-left', 'top-right', 'top-left']);
+    expect(size && size.kind === 'slider' && [size.min, size.max, size.value]).toEqual([0.5, 2, 1]);
+  });
+});

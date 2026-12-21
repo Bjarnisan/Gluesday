@@ -10,7 +10,8 @@
  * Menus never follow the Simple / All level (docs/SIMPLE_INTERFACE.md section 10).
  * OWNER: panels/viewport agent.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useExit } from '../kit/useExit';
 import { useStore } from '../../state/store';
 import type { ID, Layer, Project, ShapeKind, Vec2 } from '../../model/types';
 import { mirrorLayer } from '../../state/recutRules';
@@ -356,8 +357,18 @@ function pieceUnder(project: Project, at: Vec2, zoom: number): ID | null {
 }
 
 export function ContextMenu(props: { state: ContextMenuState; onClose: () => void }) {
-  const { state, onClose } = props;
+  const { state } = props;
   const ref = useRef<HTMLDivElement>(null);
+  // UI-31/33: Esc, a click outside, the wheel or an item chosen play the exit (the item's action has already run; the menu is
+  // inert while it fades); the parent's onClose unmounts it afterwards
+  const [open, setOpen] = useState(true);
+  const { mounted, closing } = useExit(open);
+  const onClose = useCallback(() => setOpen(false), []);
+  const parentClose = useRef(props.onClose);
+  parentClose.current = props.onClose;
+  useEffect(() => {
+    if (!mounted) parentClose.current();
+  }, [mounted]);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   // freeze the items (and the menu's name) at open time (the selection was just set by the right-click)
   const [{ items, name }] = useState<{ items: MenuItem[]; name: string }>(() => {
@@ -418,7 +429,7 @@ export function ContextMenu(props: { state: ContextMenuState; onClose: () => voi
       }}
       data-testid="vp-context-menu"
     >
-      <NotepadMenu items={items} seed="vp-ctx" onClose={onClose} autoFocus ariaLabel={name} />
+      <NotepadMenu items={items} seed="vp-ctx" onClose={onClose} autoFocus ariaLabel={name} closing={closing} />
     </div>
   );
 }

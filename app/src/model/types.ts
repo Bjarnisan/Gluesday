@@ -665,6 +665,8 @@ export interface FilmCapture {
   instant: InstantFormat;
 }
 
+export type StampCorner = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
+
 export interface VhsCapture {
   wear: number;
   colourBleed: number;
@@ -675,6 +677,10 @@ export interface VhsCapture {
   /** [R4][L6] Camcorder OSD. Default show, '1994-12-24' -> "DEC 24 1994" (NTSC) / "24.12.1994" (PAL). */
   stamp: CaptureStamp;
   playOsd: boolean;
+  /** Which corner the date/time stamp sits in (default bottom-right). The PLAY marker stays top-left; a top-left stamp sits below it. */
+  stampCorner: StampCorner;
+  /** Size of the stamp, 0.5 .. 2 (default 1). */
+  stampScale: number;
   /** Viewport only: the tracking band drifts and the picture jitters over time. Default off; exports never move (time 0). */
   animate: boolean;
   framing: CaptureFraming;

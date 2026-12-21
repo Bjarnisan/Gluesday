@@ -70,6 +70,45 @@ describe('exit CSS and wiring', () => {
     const reduce = kit.slice(kit.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
     expect(reduce).toMatch(/\.pk-dialog-backdrop\[data-state='closing'\] \.pk-dialog \{\s*animation: none/);
   });
+  it('menus, popovers, tooltips and toasts adopt the exit (UI-31/33): inert while closing, out token, Less motion off', () => {
+    const read = (p: string) => fs.readFileSync(`${UI}/${p}`, 'utf8');
+    const menu = read('menus/NotepadMenu.tsx');
+    expect(menu).toMatch(/closing\?: boolean/);
+    expect(menu).toMatch(/setClosing\(ref\.current, true\)/);
+    expect(read('menus/MenuBar.tsx')).toMatch(/useExit\(props\.open\)[\s\S]*mounted &&[\s\S]*closing=\{closing\}/);
+    const ctx = read('viewport/ContextMenu.tsx');
+    expect(ctx).toMatch(/useExit\(open\)/);
+    expect(ctx).toMatch(/const onClose = useCallback\(\(\) => setOpen\(false\)/); // action first (NotepadMenu), then the exit
+    expect(ctx).toMatch(/if \(!mounted\) parentClose\.current\(\)/);
+    expect(read('theme/TooltipLayer.tsx')).toMatch(/useExit\(!!tip\)/);
+    expect(read('project/overlays.tsx')).toMatch(/if \(!mounted\) remove\(t\.id\)/);
+    expect(index).toMatch(/useExit\(open\);\s*useLayoutEffect\(\(\) => \{\s*setClosing\(popRef\.current, popClosing\)/);
+    const menus = read('menus/menus.css');
+    expect(menus).toMatch(/\.pk-menu\[data-state='closing'\] \{\s*pointer-events: none;\s*animation: pk-fade-out var\(--pk-motion-out\)/);
+    expect(menus).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.pk-menu\[data-state='closing'\] \{\s*animation: none/);
+    expect(kit).toMatch(/\.pk-color-pop\[data-state='closing'\],\s*\.pk-tooltip\[data-state='closing'\] \{\s*pointer-events: none;\s*animation: pk-fade-out var\(--pk-motion-out\)/);
+    expect(read('project/project.css')).toMatch(/\.pp-toast\[data-state='closing'\] \{ pointer-events: none; animation: pp-toast-out var\(--pk-motion-out\)/);
+  });
+  it('a menu choice runs its action first, then the exit (logic): action at t=0, unmount after EXIT_MS, re-open cancels', () => {
+    vi.useFakeTimers();
+    const order: string[] = [];
+    const action = () => order.push('action');
+    const el = { setAttribute: () => undefined, removeAttribute: () => undefined } as unknown as HTMLElement;
+    // what NotepadMenu's click does: action, then onClose (= start the exit); the owner unmounts when the exit is done
+    action();
+    setClosing(el, true);
+    const cancel = scheduleExit(EXIT_MS, () => order.push('unmount'));
+    expect(order).toEqual(['action']);
+    vi.advanceTimersByTime(EXIT_MS);
+    expect(order).toEqual(['action', 'unmount']);
+    const done = vi.fn();
+    const c2 = scheduleExit(EXIT_MS, done);
+    vi.advanceTimersByTime(EXIT_MS / 2);
+    c2(); // re-opened during the exit
+    vi.advanceTimersByTime(EXIT_MS);
+    expect(done).not.toHaveBeenCalled();
+    cancel();
+  });
   it('the shared Dialog frame closes through the exit and returns focus when closing starts', () => {
     expect(index).toMatch(/useExit\(open\)/);
     expect(index).toMatch(/onClick=\{requestClose\}/);

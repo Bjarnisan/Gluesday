@@ -738,6 +738,11 @@ export function ColorSwatch(props: {
     }
     return '0:0';
   })();
+  // UI-31/33: closing (Esc, outside click, a swatch picked) keeps the popover for the exit; it is inert from the first frame
+  const { mounted: popMounted, closing: popClosing } = useExit(open);
+  useLayoutEffect(() => {
+    setClosing(popRef.current, popClosing);
+  }, [popClosing]);
   /** Closes the popover and puts the focus back on the chip that opened it. */
   const closeToChip = () => {
     setOpen(false);
@@ -824,7 +829,7 @@ export function ColorSwatch(props: {
       >
         {props.children}
       </button>
-      {open &&
+      {popMounted &&
         pos &&
         createPortal(
           <div

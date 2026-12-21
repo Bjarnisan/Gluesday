@@ -5,6 +5,7 @@
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon, PaperSheet, type IconName } from '../kit';
+import { setClosing } from '../kit/useExit';
 
 export interface MenuItem {
   id: string;
@@ -48,8 +49,14 @@ export function NotepadMenu(props: {
   nested?: boolean;
   /** Accessible name of the menu (e.g. the title of its menu-bar button). */
   ariaLabel?: string;
+  /** UI-31/33: the menu is playing its exit: it is inert, hidden from assistive tech and fades out (the owner unmounts it after). */
+  closing?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (props.closing) setClosing(ref.current, true);
+    else if (ref.current?.getAttribute('data-state') === 'closing') setClosing(ref.current, false); // re-opened during the exit
+  }, [props.closing]);
   const [sub, setSub] = useState<string | null>(null);
   /** The open submenu was opened from the keyboard: move focus into it. */
   const [subKb, setSubKb] = useState(false);

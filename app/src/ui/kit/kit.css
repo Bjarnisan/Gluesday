@@ -1209,6 +1209,11 @@ html[data-theme='newsprint'] .pk-chip {
 .pk-dialog-backdrop[data-state='closing'] .pk-dialog {
   animation: pk-lift var(--pk-motion-out) ease-in both;
 }
+.pk-color-pop[data-state='closing'],
+.pk-tooltip[data-state='closing'] {
+  pointer-events: none;
+  animation: pk-fade-out var(--pk-motion-out) ease-in both;
+}
 @media (prefers-reduced-motion: reduce) {
   .pk-dialog,
   .pk-dialog-backdrop,
@@ -1216,6 +1221,8 @@ html[data-theme='newsprint'] .pk-chip {
   .pk-color-pop {
     animation: none;
   }
+  .pk-color-pop[data-state='closing'],
+  .pk-tooltip[data-state='closing'],
   .pk-dialog-backdrop[data-state='closing'],
   .pk-dialog-backdrop[data-state='closing'] .pk-dialog {
     animation: none;

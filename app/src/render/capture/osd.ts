@@ -10,7 +10,7 @@
  * `widest line + 2` dots wide (a 1 dot outline border). One font dot is OSD_DOT_LINES raster lines high on screen.
  */
 import { activeStamp, stampLines } from '../../model/capture';
-import type { CaptureSettings } from '../../model/types';
+import type { CaptureSettings, StampCorner } from '../../model/types';
 
 export const OSD_W = 128;
 export const OSD_H = 32;
@@ -20,6 +20,30 @@ export const OSD_DOT_LINES = 3;
 export const OSD_MARGIN_DOTS = 8;
 /** Longest line the bitmap holds (6 dots per character). */
 export const OSD_MAX_CHARS = 20;
+
+/** Gap between the PLAY marker and a top-left stamp, in font dots. */
+export const OSD_PLAY_GAP_DOTS = 2;
+
+/** Shader code of a stamp corner (u_osdPlay.w): 0 bottom-right, 1 bottom-left, 2 top-right, 3 top-left. */
+export function stampCornerCode(corner: StampCorner): number {
+  return corner === 'bottom-left' ? 1 : corner === 'top-right' ? 2 : corner === 'top-left' ? 3 : 0;
+}
+
+/**
+ * Where the stamp block lands, in frame pixels (top-left origin). `osdW` x `osdH` is the block in font dots, a font dot is
+ * OSD_DOT_LINES / 480 of the frame height times `scale`; the margin stays unscaled. A top-left stamp sits below the PLAY
+ * marker (`playH` dots high, 0 = no marker). The shader (shaders/screenLook.ts) does the same sum.
+ */
+export function osdRect(corner: StampCorner, scale: number, frameW: number, frameH: number, osdW: number, osdH: number, playH = 0): { x: number; y: number; w: number; h: number } {
+  const dot = Math.max((frameH * OSD_DOT_LINES) / 480, 0.001);
+  const m = OSD_MARGIN_DOTS * dot;
+  const w = osdW * dot * scale;
+  const h = osdH * dot * scale;
+  const right = corner === 'bottom-right' || corner === 'top-right';
+  const top = corner === 'top-right' || corner === 'top-left';
+  const below = corner === 'top-left' && playH > 0 ? (playH + OSD_PLAY_GAP_DOTS) * dot : 0;
+  return { x: right ? frameW - m - w : m, y: top ? m + below : frameH - m - h, w, h };
+}
 
 const PLAY_ROW = 0;
 const STAMP_ROW = 9;

@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import rendererSrc from '../Renderer.ts?raw';
 import { DEFAULT_CAPTURE, normalizeCapture } from '../../model/capture';
 import type { CaptureMode, CaptureSettings } from '../../model/types';
 import { CAPTURE_MODES } from '../../model/types';
-import { GLYPH_CHARS, OSD_H, OSD_W, glyphRows, osdFor, osdText, textWidthDots } from '../capture/osd';
+import { GLYPH_CHARS, OSD_H, OSD_W, glyphRows, osdFor, osdRect, osdText, stampCornerCode, textWidthDots } from '../capture/osd';
 import { NO_LOOK, lookTimeFor, screenLookFor } from '../capture/screenLook';
 import { LOOK_EXPORT_FS, PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS } from '../shaders/screenLook';
 
@@ -154,3 +154,40 @@ describe('OSD in the look programs', () => {
     }
   });
 });
+
+describe('stamp corner and size (RND-095/096)', () => {
+  it('defaults keep the stamp bottom-right at 100 %', () => {
+    expect(DEFAULT_CAPTURE.vhs.stampCorner).toBe('bottom-right');
+    expect(DEFAULT_CAPTURE.vhs.stampScale).toBe(1);
+  });
+  it('normalizeCapture validates the corner and clamps the size', () => {
+    const n = (v: object) => normalizeCapture({ vhs: v }, DEFAULT_CAPTURE).vhs;
+    expect(n({ stampCorner: 'top-left' }).stampCorner).toBe('top-left');
+    expect(n({ stampCorner: 'middle' }).stampCorner).toBe('bottom-right');
+    expect(n({ stampScale: 9 }).stampScale).toBe(2);
+    expect(n({ stampScale: 0.1 }).stampScale).toBe(0.5);
+    expect(n({ stampScale: 1.5 }).stampScale).toBe(1.5);
+    expect(n({ stampScale: 'big' }).stampScale).toBe(1);
+    expect(n({ stampScale: NaN }).stampScale).toBe(1);
+  });
+  it('osdRect places the block in each corner and scales it', () => {
+    const W = 640, H = 480, dot = 3, m = 8 * dot;
+    expect(osdRect('bottom-right', 1, W, H, 50, 9)).toEqual({ x: W - m - 150, y: H - m - 27, w: 150, h: 27 });
+    expect(osdRect('bottom-left', 1, W, H, 50, 9)).toMatchObject({ x: m, y: H - m - 27 });
+    expect(osdRect('top-right', 1, W, H, 50, 9)).toMatchObject({ x: W - m - 150, y: m });
+    expect(osdRect('top-left', 1, W, H, 50, 9)).toMatchObject({ x: m, y: m });
+    expect(osdRect('bottom-right', 2, W, H, 50, 9)).toMatchObject({ w: 300, h: 54, x: W - m - 300 });
+    expect(osdRect('bottom-right', 0.5, W, H, 50, 9).w).toBe(75);
+  });
+  it('a top-left stamp sits below the PLAY marker', () => {
+    const below = osdRect('top-left', 1, 640, 480, 50, 9, 9);
+    expect(below.y).toBe(24 + (9 + 2) * 3);
+    expect(osdRect('top-right', 1, 640, 480, 50, 9, 9).y).toBe(24);
+  });
+  it('the corner codes and the look carry the placement', () => {
+    expect(['bottom-right', 'bottom-left', 'top-right', 'top-left'].map((c) => stampCornerCode(c as never))).toEqual([0, 1, 2, 3]);
+    expect(screenLookFor(vhs({ stampCorner: 'top-left', stampScale: 2 })).osdPlace).toEqual([3, 2]);
+    expect(screenLookFor(vhs()).osdPlace).toEqual([0, 1]);
+  });
+});
+

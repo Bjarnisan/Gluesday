@@ -4,7 +4,8 @@
  * native title is parked in data-pk-title (so the browser's grey tooltip does not appear too).
  * OWNER: UI theme agent.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { setClosing, useExit } from '../kit/useExit';
 
 interface Tip {
   text: string;
@@ -145,16 +146,24 @@ export function TooltipLayer() {
     if (dx) n.style.marginLeft = `${dx}px`;
   }, [tip]);
 
-  if (!tip) return null;
+  // UI-31/33: a hidden note fades out (inert) instead of vanishing; it keeps the last note's text and place while it does
+  const lastTip = useRef<Tip | null>(null);
+  if (tip) lastTip.current = tip;
+  const { mounted, closing } = useExit(!!tip);
+  useLayoutEffect(() => {
+    setClosing(noteRef.current, closing);
+  }, [closing, mounted]);
+  const shown = tip ?? (mounted ? lastTip.current : null);
+  if (!shown) return null;
   return (
     <div
       ref={noteRef}
-      className={`pk-tooltip ${tip.below ? 'is-below' : 'is-above'}`}
-      style={{ left: tip.x, top: tip.y, ['--rot' as string]: `${tip.rot}deg` }}
+      className={`pk-tooltip ${shown.below ? 'is-below' : 'is-above'}`}
+      style={{ left: shown.x, top: shown.y, ['--rot' as string]: `${shown.rot}deg` }}
       role="tooltip"
     >
       <span className="pk-tooltip-paper" aria-hidden />
-      <span className="pk-tooltip-text">{tip.text}</span>
+      <span className="pk-tooltip-text">{shown.text}</span>
     </div>
   );
 }
