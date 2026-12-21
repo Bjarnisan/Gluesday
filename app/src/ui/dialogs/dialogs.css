@@ -132,17 +132,24 @@
   font-size: 13px;
   font-weight: 600;
 }
+/* the box keeps the photo's own shape: its height is capped by capping the width (a max-height would stretch the photo) */
 .pk-crop {
+  --crop-h: 340px;
   position: relative;
-  width: 100%;
-  max-height: 340px;
-  margin-top: 8px;
+  width: min(100%, calc(var(--crop-h) * var(--ar, 1)));
+  margin: 8px auto 0;
   overflow: hidden;
   user-select: none;
   touch-action: none;
   background: #222;
   border-radius: 3px;
   outline-offset: 2px;
+}
+/* a short window: room for the size and the buttons under the photo */
+@media (max-height: 760px) {
+  .pk-crop {
+    --crop-h: 230px;
+  }
 }
 .pk-crop img {
   position: absolute;

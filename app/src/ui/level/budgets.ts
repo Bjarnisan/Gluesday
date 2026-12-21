@@ -58,7 +58,7 @@ export const TARGETS: readonly BudgetTarget[] = [
   { surface: 'toolstrip', name: 'Tool strip', simple: 8, unit: 'interactive' },
   { surface: 'viewbar', name: 'View bar', simple: 6, unit: 'interactive' },
   // dialogs: every interactive element at once, including the X and chips
-  { surface: 'dialog:new-card', name: 'New card', simple: 7, unit: 'interactive' },
+  { surface: 'dialog:new-card', name: 'New card', simple: 8, unit: 'interactive' }, // 7 + the photo start (the owner: show it at Simple)
   { surface: 'dialog:about', name: 'About', simple: 3, unit: 'interactive' },
   { surface: 'dialog:open', name: 'Open a card', simple: 6, unit: 'interactive' },
   { surface: 'dialog:ai-status', name: 'AI server', simple: 4, unit: 'interactive' },

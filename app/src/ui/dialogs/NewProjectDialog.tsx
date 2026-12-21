@@ -10,6 +10,7 @@ import { getPaperType } from '../../model/papers';
 import { writeFraming } from '../../model/cardFraming';
 import { DEFAULT_PHOTO_LONG_SIDE_MM, PHOTO_CARD_LONG_SIDES_MM, WHOLE_PHOTO, cardMmForCrop, framingForCrop, isWholePhoto, type Crop } from '../../model/photoCard';
 import { PhotoCropper } from './PhotoCropper';
+import { takePendingPhoto } from './photoStart';
 import { getUiTheme } from '../theme/themes';
 import { confirmDiscardChanges } from '../../project/io';
 import { checkpoint } from '../../project/autosave';
@@ -183,7 +184,14 @@ export function NewProjectDialog() {
   const choosePhoto = async () => {
     const { pickImageFiles } = await import('../ai/sources');
     const file = (await pickImageFiles(false))[0];
-    if (!file) return;
+    if (file) loadPhoto(file);
+  };
+  // opened with a photo already picked (File menu, the note on an empty card)
+  useEffect(() => {
+    const file = takePendingPhoto();
+    if (file) loadPhoto(file);
+  }, []);
+  const loadPhoto = (file: File) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
@@ -264,9 +272,9 @@ export function NewProjectDialog() {
         </>
       }
     >
-      {/* Simple (budget 7): name, size, style, Cancel, Start and the X, plus ONE chip for the rest (paper, your own photo, the
+      {/* Simple (budget 7): name, size, style, Cancel, Start and the X, the photo button, plus ONE chip for the rest (paper, the
           editing mode, the app look). Paper and the photo stay in view whenever the card needs them (a photo is chosen). */}
-      <LevelScope id="dialog:new-card" title="New card" level="simple" chip="manual" contains="card paper, your own photo, editing mode">
+      <LevelScope id="dialog:new-card" title="New card" level="simple" chip="manual" contains="card paper, editing mode">
       <div className="pk-np">
         <div className="pk-np-side">
           <Field label="Card name">
@@ -305,7 +313,7 @@ export function NewProjectDialog() {
                   <SizeCard key={c.id} id={c.id} name={c.name} w={c.widthMm} h={c.heightMm} active={c.id === preset} onPick={() => setPreset(c.id)} />
                 ))}
               </div>
-              <Setting level="more" keepWhen={!!photoProblem}>
+              <Setting level="simple">
                 <div className="pk-photo-row">
                   <Button icon="image" onClick={() => void choosePhoto()} title="Use one of your own photos as the card, with the card taking the photo's shape. You can crop it.">
                     Start from my own photo…

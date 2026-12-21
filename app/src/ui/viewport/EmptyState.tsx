@@ -4,6 +4,7 @@ import { Button, CutoutTitle, Panel } from '../kit';
 import { openCuttingMat, openGenerate } from '../ai/actions';
 import { addLettering } from '../panels/layerOps';
 import { setTool } from './shortcuts';
+import { startCardFromPhoto } from '../dialogs/photoStart';
 
 export const EmptyState = memo(function EmptyState() {
   const addText = () => void addLettering();
@@ -20,6 +21,9 @@ export const EmptyState = memo(function EmptyState() {
         <div className="vp-empty-actions">
           <Button icon="scissors" variant="primary" onClick={() => openCuttingMat({})}>
             Cut out a photo…
+          </Button>
+          <Button icon="image" onClick={() => void startCardFromPhoto()} title="A new card the shape of your photo, with the photo printed on it. You can crop it.">
+            Start from my own photo…
           </Button>
           <Button icon="text" onClick={addText}>
             Add lettering
