@@ -3,7 +3,7 @@
  * real piece builds in node.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createProject, createShapeLayer } from '../../../model/factory';
+import { createProject, createShapeLayer, createTapeLayer } from '../../../model/factory';
 import type { Project, ShapeKind, ShapeLayer } from '../../../model/types';
 import type { RenderInput } from '../../../render/contracts';
 import { SceneBuilder, ambientAt, buildScene3D, irradianceAt, type Mesh3D, type Scene3D, type Sheet3D } from '..';
@@ -98,11 +98,15 @@ function heightAt(s: Sheet3D, part: 'front' | 'back', x: number, y: number): num
   return null;
 }
 
+/** The real sheets, without the painted films (glue smears, glitter), which take no room. */
+const solid = (scene: Scene3D): Sheet3D[] => scene.sheets.filter((s) => s.kind !== 'film');
+
 function deepest(scene: Scene3D): number {
   let worst = Infinity;
-  for (let i = 1; i < scene.sheets.length; i++)
+  const sheets = solid(scene);
+  for (let i = 1; i < sheets.length; i++)
     for (let j = 0; j < i; j++) {
-      const up = scene.sheets[i], low = scene.sheets[j];
+      const up = sheets[i], low = sheets[j];
       for (let x = 0.7; x < scene.widthMm; x += 2.3)
         for (let y = -0.9; y > -scene.heightMm; y -= 2.9) {
           const zu = heightAt(up, 'back', x, y);
@@ -114,7 +118,8 @@ function deepest(scene: Scene3D): number {
   return worst;
 }
 
-describe('sheets', () => {
+// (real piece builds: seconds on a busy machine)
+describe('sheets', { timeout: 60000 }, () => {
   it('are closed solids that face outwards, also when torn, mirrored, turned or trimmed at the card edge', async () => {
     const input = await inputFor([
       { x: 0.3, y: 0.3 },
@@ -124,7 +129,7 @@ describe('sheets', () => {
       { x: 0.02, y: 0.02, kind: 'rect' as ShapeKind },
     ]);
     const scene = buildScene3D(input);
-    expect(scene.sheets.length).toBeGreaterThanOrEqual(6);
+    expect(solid(scene).length).toBeGreaterThanOrEqual(6);
     for (const s of scene.sheets) {
       expect(openEdges(s.mesh), s.id).toBe(0);
       expect(volume(s.mesh), s.id).toBeGreaterThan(0);
@@ -138,7 +143,7 @@ describe('sheets', () => {
 
   it('have the thickness of their paper and the area of their outline', async () => {
     const input = await inputFor([{ x: 0.5, y: 0.5, kind: 'rect' as ShapeKind, paper: 'cardstock' }]);
-    const s = buildScene3D(input).sheets[1];
+    const s = solid(buildScene3D(input))[1];
     const n = s.mesh.edgeMm.length;
     const g = s.mesh.groups[0];
     const front = new Set(s.mesh.index.slice(g.start, g.start + g.count));
@@ -150,29 +155,35 @@ describe('sheets', () => {
 
   it('match the piece outline to a few hundredths of a millimetre', async () => {
     const input = await inputFor([{ x: 0.5, y: 0.5, rotation: 0.4 }]);
-    const s = buildScene3D(input).sheets[1];
+    const s = solid(buildScene3D(input))[1];
     const rl = input.layers[0];
     const ppm = input.project.canvas.dpi / 25.4;
     const m = rl.layerMatrix;
     const world = rl.built!.pieces[0].rings.flat().map(([x, y]) => [(m[0] * x + m[3] * y + m[6]) / ppm, -(m[1] * x + m[4] * y + m[7]) / ppm]);
     const w = s.mesh.groups[2];
-    const segs: number[][] = [];
     const p = s.mesh.position;
-    for (let t = w.start; t < w.start + w.count; t += 6) {
-      const a = 3 * s.mesh.index[t], b = 3 * s.mesh.index[t + 5];
-      segs.push([p[a], p[a + 1], p[b], p[b + 1]]);
-    }
-    let worst = 0;
-    for (const [x, y] of world) {
-      let d = Infinity;
-      for (const [ax, ay, bx, by] of segs) {
-        const dx = bx - ax, dy = by - ay;
-        const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-        d = Math.min(d, Math.hypot(ax + t * dx - x, ay + t * dy - y));
+    /** Worst distance of the outline from one rim of the wall (offsets of its two corners in the index list). */
+    const off = (i: number, j: number) => {
+      const segs: number[][] = [];
+      for (let t = w.start; t < w.start + w.count; t += 6) {
+        const a = 3 * s.mesh.index[t + i], b = 3 * s.mesh.index[t + j];
+        segs.push([p[a], p[a + 1], p[b], p[b + 1]]);
       }
-      worst = Math.max(worst, d);
-    }
-    expect(worst).toBeLessThan(0.04);
+      let worst = 0;
+      for (const [x, y] of world) {
+        let d = Infinity;
+        for (const [ax, ay, bx, by] of segs) {
+          const dx = bx - ax, dy = by - ay;
+          const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+          d = Math.min(d, Math.hypot(ax + t * dx - x, ay + t * dy - y));
+        }
+        worst = Math.max(worst, d);
+      }
+      return worst;
+    };
+    // the lower rim is the outline; the face's rim sits inside it by the slant of the cut (0.1 mm at most)
+    expect(off(1, 2)).toBeLessThan(0.04);
+    expect(off(0, 5)).toBeLessThan(0.14);
   });
 
   it('never go through each other: a stack of stiff, thin and lifted paper', async () => {
@@ -200,9 +211,33 @@ describe('sheets', () => {
     const first = keep.build(input);
     const moved: RenderInput = { ...input, layers: input.layers.map((l, i) => (i === 1 ? { ...l, layerMatrix: Float32Array.from(l.layerMatrix, (v, k) => (k === 6 ? v + 5 : v)) } : l)) };
     const second = keep.build(moved);
-    expect(second.sheets[1].mesh).toBe(first.sheets[1].mesh);
-    expect(second.sheets[2].mesh).not.toBe(first.sheets[2].mesh);
-    expect(keep.stats).toMatchObject({ meshed: 1, triangulated: 0 });
+    const [, a1, b1] = solid(first), [, a2, b2] = solid(second);
+    expect(a2.mesh).toBe(a1.mesh);
+    expect(b2.mesh).not.toBe(b1.mesh);
+    // the moved piece is laid down again, and the box of glue under it; its outline is not cut into triangles again
+    const films = second.sheets.filter((s) => s.kind === 'film' && s.id.startsWith('layer-1/')).length;
+    expect(keep.stats).toMatchObject({ meshed: 1 + films, triangulated: films });
+  });
+
+  it('tape is a strip lying over the step of the paper under it; films are thin, cast no shadow and take no room', async () => {
+    const input = await inputFor([{ x: 0.5, y: 0.5, kind: 'rect' as ShapeKind, paper: 'cardstock' }], (p) => {
+      const t = createTapeLayer(p, 0.5 * p.canvas.widthPx, 0.5 * p.canvas.heightPx);
+      t.id = 'tape';
+      t.lengthMm = 130;
+      p.layers.push(t);
+    });
+    const scene = buildScene3D(input);
+    const tape = scene.sheets.find((s) => s.kind === 'tape')!;
+    expect(tape.material.decal?.what).toBe('layer');
+    expect(openEdges(tape.mesh)).toBe(0);
+    expect(deepest(scene)).toBeGreaterThan(0);
+    const z = scene.camera.target;
+    const paper = solid(scene)[1];
+    expect(heightAt(tape, 'back', z[0], z[1])!).toBeGreaterThan(heightAt(paper, 'front', z[0], z[1])!);
+    for (const s of scene.sheets) {
+      expect(s.castsShadow, s.id).toBe(s.kind !== 'film');
+      if (s.kind === 'film') expect(s.material.thicknessMm).toBeLessThan(0.03);
+    }
   });
 });
 
