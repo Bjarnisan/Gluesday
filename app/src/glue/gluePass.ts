@@ -24,9 +24,9 @@ import { buildOverlayMap } from './overlay';
 import { buildStringMap } from './hotStringMap';
 import { buildHotLayerMap, buildStrokeMap } from './strokes';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
-import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, ductLongTearPick, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
+import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
 import { MAX_WRINKLES, tapeHand } from './tapeSkill';
-import { paperFrayEdges, seamInTopFrame, tapeOverlap, type StripFrame } from './tapeSeam';
+import { seamInTopFrame, tapeOverlap, type StripFrame } from './tapeSeam';
 import { COPY_FS, COPY_VS, GLUE_VS, SEAM_FS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
 
 /** Size of the (reused) tent field textures. */
@@ -544,8 +544,8 @@ export function createGluePass(kit: GLKit): GluePass {
     const handReach = spec.tear !== undefined ? Math.max(0, 3 * spec.tear + (spec.waver ?? 0) + (spec.jag ?? 0) + 0.5 * spec.widthMm * Math.max(...spec.endAngles.map((a) => Math.abs(Math.tan(a)))) - 3) : 0;
     const x0 = -spec.lengthMm / 2 - margin - endReach - handReach, x1 = spec.lengthMm / 2 + margin + endReach + handReach;
     // a lengthwise-torn duct strip (GLU-118) has loose threads up to DUCT_LONG_FIB_MAX beyond the nominal long edge
-    const longEdges = tapeLongEdges(spec) ?? paperFrayEdges(spec.kind, spec.lengthMm, spec.seed, spec.tear ?? 0);
-    // (a paper fray stands out at most 0.5 mm: inside the margin)
+    // (no paper fray along the sides: tape comes off the roll with two straight edges at one width)
+    const longEdges = tapeLongEdges(spec);
     const longReach = longEdges && spec.kind === 'duct' ? DUCT_LONG_FIB_MAX : 0;
     const y0 = -spec.widthMm / 2 - margin - longReach, y1 = spec.widthMm / 2 + margin + longReach;
     const corners: [number, number][] = [mat3Apply(m, x0, y0), mat3Apply(m, x1, y0), mat3Apply(m, x0, y1), mat3Apply(m, x1, y1)];
@@ -595,8 +595,7 @@ export function createGluePass(kit: GLKit): GluePass {
       .i('u_pattern', Math.max(0, Math.floor(spec.pattern)))
       .f('u_lift', spec.lift[0], spec.lift[1], spec.lift[2], spec.lift[3])
       .f('u_matte', spec.matte)
-      .f('u_wave', spec.wave ?? 0)
-      .f('u_taper', spec.taper ?? 0)
+      .f('u_fold', spec.fold?.[0] ?? 0, spec.fold?.[1] ?? 0, spec.fold?.[2] ?? 0, spec.fold ? 1 : 0)
       .f('u_press', spec.press ?? 0)
       .f('u_porosity', surfacePorosity(ctx))
       .f('u_aging', 0)
@@ -938,7 +937,7 @@ export function createGluePass(kit: GLKit): GluePass {
           const hand = tapeHand(ladder);
           const laid: StripFrame[] = [];
           for (const s of list) {
-            const spec = tapeSpec(feel.kind, s.lengthMm, s.widthMm, feel.color, feel.pattern, s.seed, piece.look.glue.lift, hand, ductLongTearPick(s.seed));
+            const spec = tapeSpec(feel.kind, s.lengthMm, s.widthMm, feel.color, feel.pattern, s.seed, piece.look.glue.lift, hand);
             let m = mat3Mul(gpu.matrix, mat3Translate(s.cx, s.cy));
             m = mat3Mul(m, mat3Rotate(s.angle));
             m = mat3Mul(m, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
@@ -972,7 +971,7 @@ export function createGluePass(kit: GLKit): GluePass {
       enter();
       try {
         const lift = layer.look.glue?.lift ?? 0.3;
-        const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift, tapeHand(layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill')), ductLongTearPick(layer.seed));
+        const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift, tapeHand(layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill')));
         const m = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
         drawTape(ctx, spec, m, layer.opacity, TENT_REACH_LAYER);
         // a tape strip laid across an earlier tape layer of this frame: the doubled film is denser (tapeSeam). Frames in mm of this render.

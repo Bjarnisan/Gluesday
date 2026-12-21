@@ -48,19 +48,19 @@ export interface TapeSpec {
   bubbles: [number, number, number, number][];
   /** 0 glossy .. 1 matte (clear tape: glossy vs "magic" frosted). */
   matte: number;
-  /** Skill (glue/tapeSkill.ts): torn-end raggedness multiplier (1 = the plain look), scissors cut wobble (mm), long-edge waviness (mm). */
+  /** Skill (glue/tapeSkill.ts): torn-end raggedness multiplier (1 = the plain look), scissors cut wobble (mm). The long edges never change: tape comes off a roll at one width. */
   tear?: number;
   waver?: number;
-  wave?: number;
-  /** Skill: jaggedness (mm) of cut and torn ends, signed taper (mm) of the half width from one end to the other, uneven pressure slope. */
+  /** Skill: jaggedness (mm) of cut and torn ends, uneven pressure slope. */
   jag?: number;
-  taper?: number;
   press?: number;
   /**
    * Duct tape only, absent unless the strip was made with the lengthwise-tear flag (GLU-118): which long edges were
    * ripped along the cloth, [edge at y = -width/2, edge at y = +width/2]. Read the edges with tapeLongEdges(spec).
    */
   longTear?: [boolean, boolean];
+  /** An end folded in on itself, absent on most strips: the fold line nx*x + ny*y = c (tape mm); what lies beyond it (> c) is turned over onto the strip, sticky side up. */
+  fold?: [number, number, number];
 }
 
 export const DEFAULT_TAPE_COLORS: Record<TapeKind, RGB> = {
@@ -125,23 +125,80 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
       bubbles.push([rng.range(-lengthMm * 0.4, lengthMm * 0.4), rng.range(-widthMm * 0.35, widthMm * 0.35), r * rng.range(1, 2.2), r]);
     }
   }
+  const lifts: [number, number, number, number] = clean ? [0, 4, 0, 4] : hand ? [l0[0] * hand.curl, l0[1] * (0.8 + 0.2 * hand.curl), l1[0] * hand.curl, l1[1] * (0.8 + 0.2 * hand.curl)] : [l0[0], l0[1], l1[0], l1[1]];
+  // (the draws of rng keep their order: ink, sheet seed, end angles)
+  const color2 = washiInk(color, rng);
+  const sheet = (seed % 997) + rng.float();
+  const endAngles: [number, number] = [ang(e0), ang(e1)];
+  const folded = hand ? endFold(hand, lengthMm, widthMm, seed, kind, endAngles) : null;
+  // (a folded end does not stick: it stands a little off the paper)
+  if (folded) {
+    const i = folded.end * 2;
+    lifts[i] = Math.max(lifts[i], folded.lift);
+    lifts[i + 1] = Math.max(lifts[i + 1], folded.reach);
+  }
   return {
     kind,
     lengthMm,
     widthMm,
     color,
-    color2: washiInk(color, rng),
+    color2,
     pattern,
-    seed: (seed % 997) + rng.float(),
+    seed: sheet,
     ends: [e0, e1],
-    endAngles: [ang(e0), ang(e1)],
-    lift: clean ? [0, 4, 0, 4] : hand ? [l0[0] * hand.curl, l0[1] * (0.8 + 0.2 * hand.curl), l1[0] * hand.curl, l1[1] * (0.8 + 0.2 * hand.curl)] : [l0[0], l0[1], l1[0], l1[1]],
+    endAngles,
+    lift: lifts,
+    ...(folded ? { fold: folded.line } : {}),
     creases,
     bubbles: hand ? handBubbles(hand, lengthMm, widthMm, seed, kind) : bubbles,
     matte: kind === 'clear' ? (rng.chance(0.25) ? 0.6 : 0) : 0,
-    ...(hand ? { tear: hand.tear, waver: hand.waver, wave: hand.wave, jag: hand.jag, taper: hand.taper === 0 ? 0 : hand.taper * (new Rng(hashSeed(seed, 'tape-lay', kind)).chance(0.5) ? 1 : -1), press: hand.press } : {}),
+    ...(hand ? { tear: hand.tear, waver: hand.waver, jag: hand.jag, press: hand.press } : {}),
     ...(longTear && kind === 'duct' ? { longTear: ductLongSides(seed) } : {}),
   };
+}
+
+/** Chance that a strip has an end folded in on itself, at the ladder knots (Daycare .. God-like). */
+export const END_FOLD_CHANCE = [0.25, 0.1, 0.03, 0, 0] as const;
+
+/**
+ * The end a clumsy hand let touch itself: mostly one corner turned over, sometimes the whole end a little askew.
+ * Its own hash of the seed; the chance falls with the skill, so for one strip a fold only goes away as the hand gets better.
+ */
+function endFold(hand: TapeHand, lengthMm: number, widthMm: number, seed: number, kind: TapeKind, angles: [number, number]): { line: [number, number, number]; end: 0 | 1; lift: number; reach: number } | null {
+  const t = Math.min(1, Math.max(0, hand.skill)) * 4;
+  const k = Math.min(3, Math.floor(t));
+  const chance = END_FOLD_CHANCE[k] + (END_FOLD_CHANCE[k + 1] - END_FOLD_CHANCE[k]) * (t - k);
+  const r = new Rng(hashSeed(seed, 'tape-end-fold', kind));
+  if (hand.clean || r.float() >= chance) return null;
+  const end: 0 | 1 = r.chance(0.5) ? 0 : 1;
+  const out = end === 0 ? -1 : 1;
+  const xEnd = (y: number): number => out * (lengthMm / 2) + Math.tan(angles[end]) * y;
+  const hw = widthMm / 2;
+  const whole = r.chance(0.3);
+  const cs = r.chance(0.5) ? 1 : -1;
+  let a: number, p1: [number, number], p2: [number, number], tip: [number, number];
+  if (whole) {
+    a = Math.min(lengthMm * 0.2, r.range(3, 6));
+    const slant = r.range(0.25, 0.7);
+    p1 = [xEnd(cs * hw) - out * a, cs * hw];
+    p2 = [xEnd(-cs * hw) - out * a * (1 - slant), -cs * hw];
+    tip = [xEnd(0), 0];
+  } else {
+    a = Math.min(lengthMm * 0.25, r.range(4, 9));
+    const b = widthMm * r.range(0.4, 0.8);
+    p1 = [xEnd(cs * hw) - out * a, cs * hw];
+    p2 = [xEnd(cs * (hw - b)), cs * (hw - b)];
+    tip = [xEnd(cs * hw), cs * hw];
+  }
+  let nx = p2[1] - p1[1], ny = p1[0] - p2[0];
+  const len = Math.hypot(nx, ny) || 1;
+  nx /= len;
+  ny /= len;
+  if (nx * (tip[0] - p1[0]) + ny * (tip[1] - p1[1]) < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  return { line: [nx, ny, nx * p1[0] + ny * p1[1]], end, lift: r.range(0.35, 0.8), reach: a + 3 };
 }
 
 function ductLongSides(seed: number): [boolean, boolean] {

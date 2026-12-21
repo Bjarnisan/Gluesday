@@ -42,6 +42,30 @@ const rough = (spec: ReturnType<typeof tapeSpec>): number => {
   return (range(0) + range(1)) / 2;
 };
 
+describe('tape width and folded ends', () => {
+  it('folds an end over on some strips only: about a quarter at Daycare, fewer as the hand gets better, never from Master up', () => {
+    const count = (s: number): number => {
+      let n = 0;
+      for (let seed = 1; seed <= 800; seed++) if (tapeSpec('masking', 60, 19, '#e6d9b3', 0, seed, 0.35, tapeHand(s)).fold) n++;
+      return n / 800;
+    };
+    expect(count(0)).toBeGreaterThan(0.19);
+    expect(count(0)).toBeLessThan(0.31);
+    expect(count(0.25)).toBeGreaterThan(0.06);
+    expect(count(0.25)).toBeLessThan(0.14);
+    expect(count(0.5)).toBeLessThan(0.06);
+    expect(count(0.75)).toBe(0);
+    expect(count(1)).toBe(0);
+  });
+
+  it('never carries a width change: no spec has waviness or taper', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = tapeSpec('duct', 60, 48, '#a7abb0', 0, seed, 0.35, tapeHand(0));
+      expect('wave' in s || 'taper' in s || 'longTear' in s).toBe(false);
+    }
+  });
+});
+
 describe('tape laid by a hand', () => {
   const kinds: TapeKind[] = ['masking', 'washi', 'clear', 'duct'];
   const mk = (kind: TapeKind, seed: number, s: number) => tapeSpec(kind, 60, 19, '#e6d9b3', 0, seed, 0.35, tapeHand(s));
@@ -99,8 +123,6 @@ describe('tape laid by a hand', () => {
     let j0 = 0, j2 = 0, b0 = 0, b2 = 0, c0 = 0, c2 = 0;
     for (let seed = 1; seed <= 30; seed++) {
       const a = mk('masking', seed, 0), b = mk('masking', seed, 0.5), c = mk('masking', seed, 0.75);
-      expect(Math.abs(a.taper!)).toBeGreaterThan(Math.abs(b.taper!));
-      expect(Math.abs(b.taper!)).toBeGreaterThan(Math.abs(c.taper!));
       expect(a.press!).toBeGreaterThan(b.press!);
       expect(a.bubbles.length).toBeGreaterThanOrEqual(b.bubbles.length);
       expect(b.bubbles.length).toBeGreaterThanOrEqual(c.bubbles.length);
@@ -117,13 +139,13 @@ describe('tape laid by a hand', () => {
     for (let seed = 1; seed <= 10; seed++) {
       expect(mk('clear', seed, 0.2)).toEqual(mk('clear', seed, 0.2));
       const g = mk('clear', seed, 1);
-      expect([g.taper, g.press, g.jag, g.bubbles.length]).toEqual([0, 0, 0, 0]);
+      expect([g.press, g.jag, g.bubbles.length]).toEqual([0, 0, 0]);
     }
   });
 
   it('leaves a strip without a hand exactly as before (no hand fields at all)', () => {
     const s = tapeSpec('masking', 60, 19, '#e6d9b3', 0, 7);
-    expect([s.tear, s.waver, s.wave]).toEqual([undefined, undefined, undefined]);
+    expect([s.tear, s.waver, s.fold]).toEqual([undefined, undefined, undefined]);
   });
 });
 

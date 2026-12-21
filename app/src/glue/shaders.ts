@@ -642,8 +642,7 @@ uniform int u_pattern;
 uniform vec4 u_lift;         // lift0 mm, len0 mm, lift1 mm, len1 mm
 uniform float u_matte;
 uniform vec4 u_crease[8];    // x, y (tape mm), angle, strength: the wrinkles (tapeLook.wrinkles; skill, glue/tapeSkill.ts)
-uniform float u_wave;        // mm: waviness of the long edges (skill; 0 = dead straight)
-uniform float u_taper;       // mm: signed difference of the half width between the two ends (a strip pulled at an angle; skill)
+uniform vec4 u_fold;         // an end folded onto itself (tapeLook.endFold): line n.p = c (xy n, z c), w = on
 uniform float u_press;       // slope of the uneven pressure: low-frequency stretch and bunching of the film (skill; 0 = pressed flat)
 uniform vec4 u_bubble[3];
 uniform float u_porosity, u_aging, u_hasHeight, u_opacity;
@@ -715,16 +714,8 @@ vec2 tentAt(vec2 q) {
   return vec2(t.r, max(t.r, t.g));
 }
 
-float halfW(float x) {
-  float hw = u_wid * 0.5;
-#if TK == 1 || TK == 2
-  hw += (vn(vec2(x * 1.7, u_seed)) - 0.5) * 0.07;
-#endif
-  // a strip that was not pulled straight: slow waviness of the long edges (skill)
-  if (u_wave > 0.0) hw += (vn(vec2(x * 0.22 + u_seed * 1.7, u_seed * 0.37)) - 0.5) * 2.0 * u_wave;
-  if (u_taper != 0.0) hw += u_taper * (x / u_len);
-  return hw;
-}
+// the roll's width, everywhere: tape does not stretch or neck (only a fold takes something off the outline)
+float halfW(float x) { return u_wid * 0.5; }
 
 #if TK == 1 || TK == 2 || TK == 3
 // Lengthwise rip of a duct strip (GLU-118, tapeLook.tapeLongEdges): R,G = inward offset and loose-thread stub length (mm) of the edge at
@@ -741,7 +732,10 @@ vec2 longAt(vec2 p) {
 }
 #endif
 
-float covAt(vec2 p, float aa) {
+// the part of the strip beyond its end-fold line: it is not there any more (it lies turned over on the strip)
+float foldCut(vec2 p, float aa) { return u_fold.w * ss(-aa, aa, dot(u_fold.xy, p) - u_fold.z); }
+
+float covFlat(vec2 p, float aa) {
   vec4 pr = prof(p.y);
   float hw = halfW(p.x);
 #if TK == 1 || TK == 2 || TK == 3
@@ -750,6 +744,7 @@ float covAt(vec2 p, float aa) {
   float e0 = -u_len * 0.5 + pr.r, e1 = u_len * 0.5 - pr.g;
   return ss(hw + aa, hw - aa, abs(p.y)) * ss(e0 - aa, e0 + aa, p.x) * ss(e1 + aa, e1 - aa, p.x);
 }
+float covAt(vec2 p, float aa) { return covFlat(p, aa) * (1.0 - foldCut(p, aa)); }
 
 // The coverage of the strip inside a disc of radius R around q (mm): the exact half-plane disc profile (eoRamp) across the width
 // and at each end, multiplied, so a long edge has the piece ring's profile and a corner the quarter-plane value. The slit edge (hw)
@@ -927,6 +922,23 @@ void main() {
     hA = min(1.0, hcov * TEF_OP * min(1.4, 0.6 + 0.4 * u_efK)) * (1.0 - cov) * step(0.0001, u_efK) * step(-aa, dE);
   }
 #endif
+  // ---- the folded end: cut off beyond the line, and the cut piece mirrored back onto the strip (the flap)
+  float fd = dot(u_fold.xy, p) - u_fold.z;
+  float flap = 0.0, flapSh = 0.0;
+  if (u_fold.w > 0.5) {
+    float kept = 1.0 - foldCut(p, aa);
+    cov *= kept;
+    fib *= kept;
+    hA *= kept;
+    if (fd < 0.5) {
+      float inW = ss(hw + aa, hw - aa, abs(p.y));
+      flap = covFlat(p - 2.0 * min(fd, 0.0) * u_fold.xy, aa) * inW * kept;
+      // the flap stands a hair off the strip: a soft shadow along its free edges, away from the light
+      vec2 q = p + normalize(Lt.xy + vec2(1e-4)) * 0.45;
+      float fq = dot(u_fold.xy, q) - u_fold.z;
+      flapSh = covFlat(q - 2.0 * min(fq, 0.0) * u_fold.xy, aa + 0.25) * step(fq, 0.0) * (1.0 - flap) * cov;
+    }
+  }
   float lift = liftAt(p.x);
   vec2 uvT = gl_FragCoord.xy / u_targetSize;
 
@@ -1020,7 +1032,8 @@ void main() {
     vec2 bd = abs(v_canvas - u_eoClip.xy * 0.5) - u_eoClip.xy * 0.5;
     ringAo *= 1.0 - u_eoClip.z * step(0.0, max(bd.x, bd.y));
   }
-  float tot = clamp(cov + fib + hA, 0.0, 1.0);
+  ringAo *= 1.0 - foldCut(p, aa);
+  float tot = clamp(max(cov + fib + hA, flap), 0.0, 1.0);
   if (tot < 0.002 && shadow < 0.002 && ringAo < 0.002) discard;
 
   vec3 C = toLin(texture(u_backdrop, uvT).rgb);
@@ -1084,8 +1097,30 @@ void main() {
     bubbleRim = max(bubbleRim, exp(-pow((r - 1.0) * b.w / max(0.06, aa), 2.0)));
     n.xy += q * inside * 0.12;
   }
+  // ---- pleats: the strongest wrinkles of a clumsy hand are folds, the tape doubled over on itself in a narrow band
+  float pleat = 0.0, pleatSh = 0.0, pleatHi = 0.0;
+  int pleats = 0;                                      // (two at most: more read as a net)
+  for (int k = 0; k < 8; k++) {
+    vec4 c = u_crease[k];
+    float ch = fract(c.x * 7.31 + c.y * 3.17);
+    float pk = ss(0.85, 1.2, c.w) * step(fract(ch * 9.7), 0.45);
+    if (pk <= 0.0 || pleats >= 2) continue;
+    pleats++;
+    vec2 cd = vec2(cos(c.z), sin(c.z));
+    vec2 nd = vec2(-cd.y, cd.x);
+    float along = dot(p - c.xy, cd);
+    float d = dot(p - c.xy, nd) + (vn(vec2(along * 0.28, c.x * 3.1)) - 0.5) * 0.5;
+    // (a pleat opens towards one side of the tape: wider there, pinched to nothing at the other)
+    float bw = max(0.0, 0.5 + 1.8 * fract(ch * 3.3) + (ch - 0.5) * 3.2 * along / u_wid);
+    float inB = ss(-aa, aa, d) * ss(bw + aa, bw - aa, d) * step(0.05, bw);
+    float side = dot(nd, Lt.xy);                       // > 0: the light comes from the +d side
+    float e0d = exp(-pow(max(-d, 0.0) / 0.4, 2.0)) * step(d, 0.0), e1d = exp(-pow(max(d - bw, 0.0) / 0.4, 2.0)) * step(bw, d);
+    pleat = max(pleat, inB * pk);
+    pleatSh = max(pleatSh, pk * (e0d * (0.45 + 0.55 * max(side, 0.0)) + e1d * (0.45 + 0.55 * max(-side, 0.0))) * step(0.05, bw));
+    pleatHi = max(pleatHi, pk * inB * (exp(-pow(d / 0.3, 2.0)) * max(-side, 0.0) + exp(-pow((d - bw) / 0.3, 2.0)) * max(side, 0.0)));
+  }
   n = normalize(n);
-  vec3 N = normalize(vec3(u_rot * n.xy, n.z));
+  vec3 N =normalize(vec3(u_rot * n.xy, n.z));
   vec3 P = vec3(v_canvas / u_pxPerMm, hU + gapAll + 0.05);
   vec3 V = normalize(u_cam - P);
   vec3 R = reflect(-V, N);
@@ -1262,6 +1297,41 @@ void main() {
   float F = fres(dot(Nm, V), 0.05);
   col = col * (1.0 - F) + F * envL(reflect(-V, Nm), 0.08, 2.5);
 #endif
+  // the doubled band: less shows through, a touch darker, a step with its shadow and lit edge
+  if (pleat + pleatSh > 0.0) {
+#if TK == 0
+    col = mix(col, toLin(vec3(0.82, 0.83, 0.82)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.2 * pleat);
+#else
+    col = mix(col, toLin(u_col) * diffuseL(n), 0.55 * pleat * (TK == 4 ? 0.0 : 1.0));
+#endif
+    col *= (1.0 - 0.07 * pleat) * (1.0 - 0.28 * pleatSh);
+    col += vec3(0.09) * pleatHi * diffuseL(vec3(0.0, 0.0, 1.0));
+  }
+  // ---- the turned-over end: the sticky back (no print on it), its rounded fold, a bit of lint
+  if (u_fold.w > 0.5) {
+    col *= 1.0 - 0.3 * flapSh;
+    float lit = diffuseL(vec3(0.0, 0.0, 1.0)).g;
+    vec3 gloss = envL(reflect(-V, N), 0.3, 1.0);
+#if TK == 0
+    vec3 back = mix(col, toLin(vec3(0.86, 0.87, 0.86)) * lit, 0.3) + 0.06 * gloss;
+#elif TK == 1
+    vec3 back = toLin(u_col * vec3(0.95, 0.9, 0.76)) * lit + 0.035 * gloss;
+#elif TK == 2
+    vec3 back = mix(toLin(mix(u_col, vec3(0.93, 0.91, 0.84), 0.45)) * lit, Cs, 0.2) + 0.03 * gloss;
+#elif TK == 3
+    vec3 back = toLin(vec3(0.7, 0.68, 0.62)) * lit * (0.92 + 0.16 * vn(p * vec2(1.2, 2.5) + u_seed)) + 0.05 * gloss;
+#else
+    vec3 back = toLin(vec3(0.17, 0.16, 0.15)) * lit + 0.07 * gloss;
+#endif
+    // lint and a hair or two caught on the adhesive
+    float lint = ss(0.8, 0.9, vn(p * vec2(3.1, 2.6) + u_seed * 7.0)) * 0.5
+      + ss(0.05, 0.0, abs(vn(p * 0.55 + u_seed * 11.0) - 0.5)) * ss(0.62, 0.72, vn(p * 0.4 + u_seed * 5.0)) * 0.7;
+    back = mix(back, toLin(vec3(0.3, 0.27, 0.24)) * lit, lint * mv);
+    // the fold itself is round: it catches the light on one side of the line
+    float ridge = exp(-pow((fd + 0.3) / 0.3, 2.0));
+    back *= 1.0 + 0.22 * ridge * dot(u_fold.xy, Lt.xy) - 0.05 * ridge;
+    col = mix(col, back, flap);
+  }
 #if TEF_ON
   {
     // the hair colour: the tape's own paper (masking, washi), or WHITE (duct scrim yarn, a faint glint on clear film), lit like the surface
