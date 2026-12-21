@@ -18,6 +18,8 @@ import * as layerOps from '../panels/layerOps';
 import * as view from '../viewport/viewActions';
 import { useToolPrefs } from '../panels/toolPrefs';
 import type { MenuItem } from './NotepadMenu';
+import { renderModeList, type RenderModeId } from '../../engine/renderModes';
+import { ORBIT_START, useRenderMode } from '../../state/renderMode';
 import { createShapeLayer } from '../../model/factory';
 import { DEFAULT_STICKER } from '../../model/sticker';
 
@@ -324,6 +326,44 @@ export function toggleHandCursors() {
 /** The "Hand cursors" item of the View menu: checked follows the toolPrefs pref (shared with the lasso flyout). */
 export function handCursorsMenuItem(on: boolean): MenuItem {
   return { id: 'handcursors', label: 'Hand cursors', checked: on, action: toggleHandCursors, hint: HAND_CURSORS_MENU_HINT };
+}
+
+// ---------------------------------------------------------------------------
+// Renderer (engine/renderModes.ts): how the card is drawn. No undo step, never part of the card.
+// ---------------------------------------------------------------------------
+export function setRenderMode(id: RenderModeId): void {
+  useRenderMode.getState().choose(id);
+}
+
+export function toggleTilt(): void {
+  const s = useRenderMode.getState();
+  s.setOrbit(s.orbit ? null : { ...ORBIT_START });
+}
+
+/** The renderer choice of the View menu: one radio item per registered mode, then the tilted view of the 3D ones. */
+export function rendererMenuItems(m: { wanted: RenderModeId; canOrbit: boolean; tilted: boolean; problems: Partial<Record<RenderModeId, string>> }): MenuItem[] {
+  return [
+    { id: 'rendererh', label: 'Renderer: how the card is drawn', heading: true },
+    ...renderModeList().map(
+      (d): MenuItem => ({
+        id: `renderer-${d.id}`,
+        label: d.label,
+        description: m.problems[d.id],
+        hint: d.hint,
+        radio: true,
+        checked: d.id === m.wanted,
+        action: () => setRenderMode(d.id),
+      }),
+    ),
+    {
+      id: 'tilt',
+      label: 'Tilt the card',
+      checked: m.tilted,
+      disabled: !m.canOrbit,
+      action: toggleTilt,
+      hint: m.canOrbit ? 'Drag to look at the card from the side. Esc goes back to straight down.' : 'Only the 3D renderers can tilt the card.',
+    },
+  ];
 }
 
 // ---------------------------------------------------------------------------

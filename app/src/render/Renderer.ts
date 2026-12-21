@@ -131,6 +131,8 @@ export interface ViewState {
   dpr: number;
   /** The mat and table the card lies on in the viewport (render/workSurface.ts; follows the UI look; missing = the Kraft look's). */
   workSurface?: WorkSurface;
+  /** Tilted look at the card (3D render modes only, engine/renderModes.ts). Absent = straight down. */
+  orbit?: { yawDeg: number; tiltDeg: number; zoom: number };
 }
 
 export interface RenderResult {

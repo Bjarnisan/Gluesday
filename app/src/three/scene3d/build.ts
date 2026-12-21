@@ -1,0 +1,587 @@
+/**
+ * RenderInput (the project and its built pieces, engine/Engine.ts renderInput) -> Scene3D: every piece a real sheet of paper with
+ * thickness, lying on whatever is really under it. Pure and deterministic; the same input gives the same bytes.
+ *
+ *   const builder = new SceneBuilder();          // keeps meshes between calls: only what changed is rebuilt
+ *   const scene = builder.build(input, { light });
+ *
+ * or `buildScene3D(input)` for one scene.
+ */
+import type { BuiltPiece } from '../../build/types';
+import { fbm2D } from '../../geometry/noise';
+import { marchingSquares } from '../../geometry/contour';
+import type { Ring } from '../../geometry/polygon';
+import { framingOf, pictureRect } from '../../model/cardFraming';
+import { getPaperSurface, getPaperType } from '../../model/papers';
+import type { RGB3 } from '../../model/types';
+import type { LightInfo, RenderInput, RenderLayer, RigGpu } from '../../render/contracts';
+import { mat3Mul, mat3Translate, type Mat3 } from '../../render/glkit';
+import { computeLight } from '../../render/light';
+import { paperGrainAngle } from '../../render/paperGrainAngle';
+import { layoutOf } from '../../render/capture/caps';
+import { cameraFor, resolvePrintMode } from '../../render/Renderer';
+import { hash01 } from '../../render/util';
+import { thicknessFor } from '../../render/thickness';
+import { hashSeed } from '../../util/random';
+import { bendRadiusMm, drape, makeGrid, sampleGrid, stamp, supportUnder, type Grid } from './heightfield';
+import { cleanRings, clipRing, triangulateSheet, type Tri2D } from './triangulate';
+import type { AreaLight3D, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
+
+/** Height (mm) of a fully lifted corner (fields.A = 1), as the standard renderer lights it. */
+const LIFT_MM = 3;
+/** Outline error (mm): well under a pixel of a 600 dpi export. */
+const OUTLINE_EPS_MM = 0.015;
+/** From this elevation on a piece is held up by something (foam pads) and stays flat instead of following the paper under it. */
+const RAISED_MM = 1;
+
+export const srgbToLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+export function hexLinear(hex: string): RGB3 {
+  const h = hex.replace('#', '');
+  const s = h.length === 3 ? h.replace(/./g, '$&$&') : h;
+  const n = parseInt(s.slice(0, 6), 16) || 0;
+  return [srgbToLinear(((n >> 16) & 255) / 255), srgbToLinear(((n >> 8) & 255) / 255), srgbToLinear((n & 255) / 255)];
+}
+
+const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** One raster channel of the fields, bilinear, in texel coordinates (texel centres at .5). */
+function fieldAt(p: BuiltPiece, ch: number, tx: number, ty: number): number {
+  const w = p.width, h = p.height, d = p.fields;
+  const fx = Math.min(w - 1.001, Math.max(0, tx - 0.5));
+  const fy = Math.min(h - 1.001, Math.max(0, ty - 0.5));
+  const i = Math.floor(fx), j = Math.floor(fy);
+  const u = fx - i, v = fy - j;
+  const k = 4 * (j * w + i) + ch;
+  const r = 4 * w;
+  return (d[k] * (1 - u) + d[k + 4] * u) * (1 - v) + (d[k + r] * (1 - u) + d[k + r + 4] * u) * v;
+}
+
+/**
+ * The flat sheet's own frame: "sheet mm" (u, v) = texel (x, y) scaled to millimetres with v UP, so it differs from the world only
+ * by a turn, a shift and possibly a mirror.
+ */
+interface Frame {
+  /** mm per texel along x and y. */
+  sx: number;
+  sy: number;
+  /** World = (a u + c v + e, b u + d v + f). */
+  a: number; b: number; c: number; d: number; e: number; f: number;
+  mirrored: boolean;
+}
+
+function frameOf(m: Mat3, pxPerMm: number): Frame {
+  const sx = Math.hypot(m[0], m[1]) / pxPerMm;
+  const sy = Math.hypot(m[3], m[4]) / pxPerMm;
+  const k = 1 / pxPerMm;
+  // canvas: X = (m0 x + m3 y + m6) k, Y = -(m1 x + m4 y + m7) k;  x = u / sx, y = -v / sy
+  const a = (m[0] * k) / sx, b = (-m[1] * k) / sx, c = (-m[3] * k) / sy, d = (m[4] * k) / sy;
+  return { sx, sy, a, b, c, d, e: m[6] * k, f: -m[7] * k, mirrored: a * d - b * c < 0 };
+}
+
+interface SheetSpec {
+  id: string;
+  layerId: string | null;
+  kind: Sheet3D['kind'];
+  piece: BuiltPiece | null;
+  frame: Frame;
+  /** Rings in sheet mm. */
+  rings: Ring[];
+  /** Same outline = same string. */
+  outlineKey: string;
+  spacing: number;
+  /** Distance to the outline (mm, + inside) at sheet mm. */
+  edge: (u: number, v: number) => number;
+  /** uv of a point of the sheet. */
+  uvScale: [number, number];
+  /** Grain direction in sheet mm (radians). */
+  grain: number;
+  thickness: (edgeMm: number) => number;
+}
+
+const cross2 = (ax: number, ay: number, bx: number, by: number) => ax * by - ay * bx;
+
+/** Extrudes a flat mesh between the two height functions. */
+function sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number): Mesh3D {
+  const n = tri.xy.length / 2;
+  const nb = tri.boundary.length / 2;
+  const { frame: F } = s;
+  const nv = 2 * n + 4 * nb;
+  const nt = tri.index.length;
+  const position = new Float32Array(3 * nv);
+  const normal = new Float32Array(3 * nv);
+  const uv = new Float32Array(2 * nv);
+  const paperMm = new Float32Array(2 * nv);
+  const edgeMm = new Float32Array(nv);
+  const index = new Uint32Array(2 * nt + 6 * nb);
+  const onRim = new Uint8Array(n);
+  for (const k of tri.boundary) onRim[k] = 1;
+  const cg = Math.cos(s.grain), sg = Math.sin(s.grain);
+  const zAt = (X: number, Y: number) => (typeof bottom === 'number' ? bottom : sampleGrid(bottom, X, Y));
+  const taper = Math.abs(s.thickness(0) - s.thickness(100)) > 1e-6;
+  const H = 0.35;
+  for (let i = 0; i < n; i++) {
+    const u = tri.xy[2 * i], v = tri.xy[2 * i + 1];
+    const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
+    const d = onRim[i] ? 0 : Math.max(0, s.edge(u, v));
+    const z = zAt(X, Y);
+    position.set([X, Y, z + s.thickness(d)], 3 * i);
+    position.set([X, Y, z], 3 * (n + i));
+    let gx = 0, gy = 0;
+    if (typeof bottom !== 'number') {
+      gx = (zAt(X + H, Y) - zAt(X - H, Y)) / (2 * H);
+      gy = (zAt(X, Y + H) - zAt(X, Y - H)) / (2 * H);
+    }
+    let l = 1 / Math.hypot(gx, gy, 1);
+    normal.set([gx * l, gy * l, -l], 3 * (n + i));
+    if (taper) {
+      // the torn bevel tilts the face: slope of the thickness along the way in from the edge
+      const gu = (s.edge(u + H, v) - s.edge(u - H, v)) / (2 * H), gv = (s.edge(u, v + H) - s.edge(u, v - H)) / (2 * H);
+      const st = (s.thickness(d + H) - s.thickness(Math.max(0, d - H))) / (d < H ? H + d : 2 * H);
+      gx += st * (F.a * gu + F.c * gv);
+      gy += st * (F.b * gu + F.d * gv);
+      l = 1 / Math.hypot(gx, gy, 1);
+    }
+    normal.set([-gx * l, -gy * l, l], 3 * i);
+    const tu = u * s.uvScale[0], tv = -v * s.uvScale[1];
+    uv.set([tu, tv], 2 * i);
+    uv.set([tu, tv], 2 * (n + i));
+    const px = u * cg + v * sg, py = -u * sg + v * cg;
+    paperMm.set([px, py], 2 * i);
+    paperMm.set([px, py], 2 * (n + i));
+    edgeMm[i] = edgeMm[n + i] = d;
+  }
+  // front (counter-clockwise from above) and back; a mirrored sheet turns every triangle round
+  const flip = F.mirrored;
+  for (let t = 0; t < nt; t += 3) {
+    const [a, b, c] = [tri.index[t], tri.index[t + 1], tri.index[t + 2]];
+    index.set(flip ? [a, c, b] : [a, b, c], t);
+    index.set(flip ? [n + a, n + b, n + c] : [n + a, n + c, n + b], nt + t);
+  }
+  // walls, 4 vertices per outline edge
+  const nx = new Float32Array(nb), ny = new Float32Array(nb), len = new Float32Array(nb);
+  const prev = new Int32Array(nb).fill(-1), next = new Int32Array(nb).fill(-1);
+  let loop = 0;
+  for (let k = 0; k < nb; k++) {
+    const a = tri.boundary[2 * k], b = tri.boundary[2 * k + 1];
+    const dx = position[3 * b] - position[3 * a], dy = position[3 * b + 1] - position[3 * a + 1];
+    len[k] = Math.hypot(dx, dy);
+    const o = (flip ? -1 : 1) / Math.max(1e-9, len[k]);
+    nx[k] = dy * o;
+    ny[k] = -dx * o;
+    if (k > loop && tri.boundary[2 * k - 1] === a) {
+      prev[k] = k - 1;
+      next[k - 1] = k;
+    } else loop = k;
+    if (b === tri.boundary[2 * loop] && (k + 1 === nb || tri.boundary[2 * k + 2] !== b)) {
+      prev[loop] = k;
+      next[k] = loop;
+      loop = k + 1;
+    }
+  }
+  const joint = (k: number, o: number): [number, number] => {
+    if (o < 0 || nx[k] * nx[o] + ny[k] * ny[o] < 0.6) return [nx[k], ny[k]];
+    const x = nx[k] + nx[o], y = ny[k] + ny[o];
+    const l = Math.hypot(x, y) || 1;
+    return [x / l, y / l];
+  };
+  let run = 0;
+  for (let k = 0; k < nb; k++) {
+    const a = tri.boundary[2 * k], b = tri.boundary[2 * k + 1];
+    if (prev[k] !== k - 1) run = 0;
+    const q = 2 * n + 4 * k;
+    const na = joint(k, prev[k]), nB = joint(k, next[k]);
+    const put = (at: number, src: number, nn: [number, number], along: number, depth: number) => {
+      position.copyWithin(3 * at, 3 * src, 3 * src + 3);
+      normal.set([nn[0], nn[1], 0], 3 * at);
+      uv.copyWithin(2 * at, 2 * src, 2 * src + 2);
+      paperMm.set([along, depth], 2 * at);
+    };
+    const ta = position[3 * a + 2] - position[3 * (n + a) + 2], tb = position[3 * b + 2] - position[3 * (n + b) + 2];
+    put(q, a, na, run, 0);
+    put(q + 1, n + a, na, run, ta);
+    put(q + 2, n + b, nB, run + len[k], tb);
+    put(q + 3, b, nB, run + len[k], 0);
+    index.set(flip ? [q, q + 2, q + 1, q, q + 3, q + 2] : [q, q + 1, q + 2, q, q + 2, q + 3], 2 * nt + 6 * k);
+    run += len[k];
+  }
+  return {
+    position, normal, uv, paperMm, edgeMm, index,
+    groups: [
+      { part: 'front', start: 0, count: nt },
+      { part: 'back', start: nt, count: nt },
+      { part: 'wall', start: 2 * nt, count: 6 * nb },
+    ],
+  };
+}
+
+interface Cached<T> {
+  key: string;
+  value: T;
+}
+
+export interface SceneOptions {
+  /** The light to use (e.g. with the baked room's ambient). Default: computeLight(project). */
+  light?: LightInfo;
+}
+
+export class SceneBuilder {
+  private tris = new Map<string, Cached<Tri2D | null>>();
+  private meshes = new Map<string, Cached<{ mesh: Mesh3D; top: Grid | null }>>();
+  /** What the last build did (tests, status). */
+  stats = { meshed: 0, triangulated: 0, ms: 0 };
+
+  build(input: RenderInput, opts: SceneOptions = {}): Scene3D {
+    const t0 = typeof performance === 'undefined' ? 0 : performance.now();
+    this.stats = { meshed: 0, triangulated: 0, ms: 0 };
+    const { project } = input;
+    const ppm = project.canvas.dpi / 25.4;
+    const W = project.canvas.widthPx / ppm;
+    const H = project.canvas.heightPx / ppm;
+    const cardPaper = getPaperType(project.background.paper.type);
+    const cardThick = project.background.paper.thicknessMm ?? cardPaper.thicknessMm;
+    const ground = makeGrid(-2, -H - 2, W + 2, 2, 0);
+    const inCard = (x: number, y: number) => x >= -1e-6 && x <= W + 1e-6 && y <= 1e-6 && y >= -H - 1e-6;
+    for (let j = 0; j < ground.h; j++) for (let i = 0; i < ground.w; i++) if (inCard(ground.x0 + i * ground.cell, ground.y0 + j * ground.cell)) ground.z[j * ground.w + i] = cardThick;
+    const used = new Set<string>();
+    const sheets: Sheet3D[] = [this.cardSheet(input, W, H, cardThick, used)];
+    const solids: Solid3D[] = [];
+    /** World boxes of what is placed, for "what lies under this piece" in the mesh keys. */
+    const placed: { x0: number; y0: number; x1: number; y1: number; version: string }[] = [];
+    let topMm = cardThick;
+
+    for (const rl of input.layers) {
+      if (!rl.built) continue;
+      if ((rl.layer.opacity ?? 1) <= 0.001) continue;
+      for (const piece of rl.built.pieces) {
+        const m = mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y));
+        const F = frameOf(m, ppm);
+        if (!(F.sx > 0) || !(F.sy > 0)) continue;
+        for (const spec of this.specs(rl, piece, F, W, H)) {
+          const box = worldBox(spec);
+          if (!box || box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H) continue;
+          const under = placed.filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
+          const raise = spec.kind === 'flap' ? 0 : rl.elevationMm + piece.elevationMm;
+          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, W, H, ...under].join('|');
+          used.add(spec.id);
+          let hit = this.meshes.get(spec.id);
+          if (!hit || hit.key !== key) {
+            const made = this.layDown(spec, piece, raise, ground, box);
+            hit = { key, value: made ?? { mesh: EMPTY_MESH, top: null } };
+            this.meshes.set(spec.id, hit);
+          }
+          const { mesh, top } = hit.value;
+          if (!mesh.index.length || !top) continue;
+          stamp(ground, top, coverOf(spec, 0.5 * ground.cell));
+          const version = String(hashSeed(key));
+          placed.push({ ...box, version });
+          for (let k = 2; k < mesh.position.length; k += 3) if (mesh.position[k] > topMm) topMm = mesh.position[k];
+          const material = pieceMaterial(rl, piece, spec, F);
+          sheets.push({
+            id: spec.id, layerId: rl.layer.id, kind: spec.kind, mesh, meshVersion: version,
+            materialVersion: [piece.version, material.faceColor, material.thicknessMm, material.backUp].join('|'), material, piece,
+          });
+        }
+      }
+    }
+    for (const map of [this.tris, this.meshes] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
+
+    const light = opts.light ?? computeLight(project, { cardThickMm: cardThick });
+    const rig = light.rig!;
+    const cam = cameraFor(project);
+    this.stats.ms = typeof performance === 'undefined' ? 0 : performance.now() - t0;
+    return {
+      version: String(hashSeed(...sheets.map((s) => `${s.id}:${s.meshVersion}:${s.materialVersion}`), rigKey(rig))),
+      widthMm: W, heightMm: H, cardThicknessMm: cardThick, topMm,
+      table: layoutOf(project).surround === 'table',
+      sheets, solids,
+      lights: areaLights(rig, W, H, cardThick),
+      ambientSh: rig.sh.slice(),
+      rig,
+      camera: { position: [cam[0], -cam[1], cam[2]], target: [W / 2, -H / 2, cardThick] },
+    };
+  }
+
+  private triFor(spec: SheetSpec): Tri2D | null {
+    const hit = this.tris.get(spec.id);
+    if (hit && hit.key === spec.outlineKey) return hit.value;
+    this.stats.triangulated++;
+    const value = triangulateSheet(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge);
+    this.tris.set(spec.id, { key: spec.outlineKey, value });
+    return value;
+  }
+
+  /** Lays one sheet on what is there; `top` = its upper face on the ground lattice. */
+  private layDown(spec: SheetSpec, piece: BuiltPiece, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }): { mesh: Mesh3D; top: Grid } | null {
+    const tri = this.triFor(spec);
+    if (!tri) return null;
+    this.stats.meshed++;
+    const F = spec.frame;
+    const paper = piece.paper;
+    const support = supportUnder(ground, box.x0, box.y0, box.x1, box.y1, coverOf(spec, ground.cell));
+    const raised = raise >= RAISED_MM;
+    // held up on pads it stays as flat as the highest thing under it asks for; glued down it follows
+    const b = drape(support, raised ? 4000 : bendRadiusMm(paper.stiffness), spec.spacing * 0.5);
+    const liftMm = LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness));
+    const seed = hashSeed(piece.seed, piece.key, 'warp');
+    // paper is never quite flat: a slow wave, and a hair of air under loosely glued parts
+    const wave = (raised ? 0.05 : 0.03 + 0.1 * paper.cockle) + (raised ? 0 : 0.45 * raise);
+    const wl = 22 + 26 * paper.stiffness;
+    const lifted = spec.kind === 'flap';
+    for (let j = 0; j < b.h; j++)
+      for (let i = 0; i < b.w; i++) {
+        const X = b.x0 + i * b.cell, Y = b.y0 + j * b.cell;
+        const [u, v] = toSheet(F, X, Y);
+        const tx = u / F.sx, ty = -v / F.sy;
+        const flap = fieldAt(piece, 1, tx, ty);
+        const A = Math.max(0, fieldAt(piece, 3, tx, ty));
+        const up = lifted ? A : A * (1 - smooth(0.05, 0.6, flap));
+        const w = Math.max(0, 0.5 + 0.6 * fbm2D(u, v, seed, wl, 2));
+        b.z[j * b.w + i] += wave * w + liftMm * up + (raised ? raise : 0);
+      }
+    const mesh = sheetMesh(tri, spec, b);
+    const top: Grid = { ...b, z: new Float32Array(b.z.length) };
+    for (let j = 0; j < b.h; j++)
+      for (let i = 0; i < b.w; i++) {
+        const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
+        top.z[j * b.w + i] = b.z[j * b.w + i] + spec.thickness(Math.max(0, spec.edge(u, v)));
+      }
+    return { mesh, top };
+  }
+
+  private cardSheet(input: RenderInput, W: number, H: number, thick: number, used: Set<string>): Sheet3D {
+    const { project } = input;
+    const bg = project.background;
+    const paper = getPaperType(bg.paper.type);
+    const spec: SheetSpec = {
+      id: 'card', layerId: null, kind: 'card', piece: null,
+      frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
+      rings: [[[0, 0], [W, 0], [W, -H], [0, -H]]],
+      outlineKey: `card|${W}|${H}`,
+      spacing: 6,
+      edge: (u, v) => Math.min(u, W - u, -v, H + v),
+      uvScale: [1 / W, 1 / H],
+      // the card's machine direction runs along its long side
+      grain: W >= H ? 0 : Math.PI / 2,
+      thickness: () => thick,
+    };
+    used.add('card');
+    const key = `${spec.outlineKey}|${thick}`;
+    let hit = this.meshes.get('card');
+    if (!hit || hit.key !== key) {
+      this.stats.meshed++;
+      hit = { key, value: { mesh: sheetMesh(this.triFor(spec)!, spec, 0), top: null } };
+      this.meshes.set('card', hit);
+    }
+    const img = input.backgroundImage;
+    const face = hexLinear(img ? bg.paper.tint ?? paper.baseColor : bg.color);
+    let picture: SheetMaterial['picture'] = null;
+    if (img) {
+      const r = pictureRect(img.width, img.height, project.canvas.widthPx, project.canvas.heightPx, framingOf(bg));
+      const cw = project.canvas.widthPx, ch = project.canvas.heightPx;
+      picture = { image: img, offset: [-r.x / r.w, -r.y / r.h], scale: [cw / r.w, ch / r.h] };
+    }
+    const material: SheetMaterial = {
+      paper, thicknessMm: thick, faceColor: face,
+      coreColor: paper.dyedThrough ? face : hexLinear(paper.coreColor),
+      backColor: paper.dyedThrough ? face : hexLinear(paper.backColor),
+      albedo: null, picture, fields: null, mmPerTexel: 1, backUp: false, cut: bg.edge, tornBandMm: 0,
+      translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'),
+    };
+    return {
+      id: 'card', layerId: null, kind: 'card', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)),
+      materialVersion: JSON.stringify([bg, project.id, img ? project.background.imageAssetId : null]), material, piece: null,
+    };
+  }
+
+  /** The sheets of a piece: itself, then its folded-over flaps. */
+  private specs(rl: RenderLayer, piece: BuiltPiece, F: Frame, W: number, H: number): SheetSpec[] {
+    const paper = piece.paper;
+    const look = piece.look;
+    const thick = thicknessFor(paper, look.cut.skill, piece.seed, look.paper.thicknessMm ?? paper.thicknessMm);
+    const torn = look.cut.tool === 'torn';
+    const band = torn ? tornBand(paper) : 0;
+    // torn paper thins out towards the edge: fibres pull out of the sheet instead of ending in a wall
+    const thickness = torn ? (d: number) => thick * (0.22 + 0.78 * smooth(0, band, d)) : () => thick;
+    const mm = Math.sqrt(F.sx * F.sy);
+    const toMm = (r: readonly (readonly number[])[], ox: number, oy: number): Ring => r.map(([x, y]) => [(x - ox) * F.sx, -(y - oy) * F.sy]);
+    const id = `${rl.layer.id}/${piece.key}`;
+    const size = Math.max(piece.width * F.sx, piece.height * F.sy);
+    const spacing = Math.min(1.6, Math.max(0.7, size / 45));
+    // (the standard renderer's angle, in this y-up frame)
+    const lid = rl.layer.id;
+    const grain = -paperGrainAngle(piece, (hash01(lid, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(lid, piece.key, 'gw') - 0.5) * 0.07);
+    const base = { layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, spacing };
+    // the card's edge trims what hangs over it
+    let rings = piece.rings.filter((r) => r.length > 2).map((r) => toMm(r, piece.x, piece.y));
+    const { clipped, key: clipKey } = trim(rings, F, W, H);
+    rings = clipped;
+    const shape = `${piece.version}|${F.sx}|${F.sy}|${clipKey}`;
+    const out: SheetSpec[] = [];
+    const edge = (u: number, v: number) => {
+      const d = fieldAt(piece, 0, u / F.sx, -v / F.sy) * mm;
+      if (!clipKey) return d;
+      const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
+      return Math.min(d, X, W - X, -Y, H + Y);
+    };
+    out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge });
+    if (hasFlap(piece)) {
+      const g = new Float32Array(piece.width * piece.height);
+      for (let i = 0; i < g.length; i++) g[i] = piece.fields[4 * i + 1];
+      const fr = trim(marchingSquares(g, piece.width, piece.height, 0.5, { minVertices: 4 }).map((r) => toMm(r, 0, 0)), F, W, H).clipped;
+      const flapEdge = (u: number, v: number) => (fieldAt(piece, 1, u / F.sx, -v / F.sy) - 0.5) * 2 * spacing;
+      if (fr.length) out.push({ ...base, id: `${id}#flap`, kind: 'flap', rings: fr, outlineKey: `${shape}|flap`, edge: flapEdge, thickness: () => thick });
+    }
+    return out;
+  }
+}
+
+const EMPTY_MESH: Mesh3D = {
+  position: new Float32Array(0), normal: new Float32Array(0), uv: new Float32Array(0), paperMm: new Float32Array(0), edgeMm: new Float32Array(0), index: new Uint32Array(0),
+  groups: [{ part: 'front', start: 0, count: 0 }, { part: 'back', start: 0, count: 0 }, { part: 'wall', start: 0, count: 0 }],
+};
+
+function tornBand(paper: { tearCoreMm: number }): number {
+  return Math.max(0.3, paper.tearCoreMm);
+}
+
+const flapCache = new WeakMap<BuiltPiece, boolean>();
+function hasFlap(p: BuiltPiece): boolean {
+  let v = flapCache.get(p);
+  if (v === undefined) {
+    let n = 0;
+    for (let i = 1; i < p.fields.length; i += 4) if (p.fields[i] > 0.5) n++;
+    flapCache.set(p, (v = n > 30));
+  }
+  return v;
+}
+
+/** Trims rings (sheet mm) at the card rectangle. `key` is empty when nothing hangs over. */
+function trim(rings: Ring[], F: Frame, W: number, H: number): { clipped: Ring[]; key: string } {
+  let over = false;
+  const world = rings.map((r) =>
+    r.map(([u, v]) => {
+      const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
+      if (X < 0 || X > W || Y > 0 || Y < -H) over = true;
+      return [X, Y] as [number, number];
+    }),
+  );
+  if (!over) return { clipped: rings, key: '' };
+  const clipped = world
+    .map((r) => clipRing(r, 0, -H, W, 0))
+    .filter((r) => r.length > 2)
+    .map((r) => r.map(([X, Y]) => toSheet(F, X, Y)) as Ring);
+  return { clipped, key: [F.a, F.b, F.c, F.d, F.e, F.f, W, H].join(',') };
+}
+
+function toSheet(F: Frame, X: number, Y: number): [number, number] {
+  const x = X - F.e, y = Y - F.f;
+  const det = cross2(F.a, F.b, F.c, F.d);
+  return [(F.d * x - F.c * y) / det, (F.a * y - F.b * x) / det];
+}
+
+function coverOf(s: SheetSpec, grow: number): (X: number, Y: number) => boolean {
+  return (X, Y) => {
+    const [u, v] = toSheet(s.frame, X, Y);
+    // (the rasters end at the piece's rect: outside it there is no paper)
+    const tx = u * s.uvScale[0], ty = -v * s.uvScale[1];
+    return tx > -0.01 && ty > -0.01 && tx < 1.01 && ty < 1.01 && s.edge(u, v) > -grow;
+  };
+}
+
+function worldBox(s: SheetSpec): { x0: number; y0: number; x1: number; y1: number } | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const F = s.frame;
+  for (const r of s.rings)
+    for (const [u, v] of r) {
+      const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
+      x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y);
+    }
+  return x1 > x0 ? { x0, y0, x1, y1 } : null;
+}
+
+function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: Frame): SheetMaterial {
+  const { look, paper } = piece;
+  const lay = rl.layer;
+  // a colour-filled silhouette shape on dyed-through paper is cut from paper of its fill colour (as in the standard renderer)
+  const print = resolvePrintMode(look.paper, paper);
+  const fill = print === 'silhouette' && paper.dyedThrough && !lay.look.paper?.tint && lay.kind === 'shape' && lay.fill.kind === 'color' ? lay.fill.color : null;
+  const own = fill ?? look.paper.tint;
+  const face = hexLinear(own ?? paper.baseColor);
+  const thick = spec.thickness(100);
+  const T = getPaperSurface(paper.id).sss.T;
+  return {
+    paper, thicknessMm: thick, faceColor: face,
+    coreColor: paper.dyedThrough ? face : hexLinear(paper.coreColor),
+    backColor: paper.dyedThrough ? face : hexLinear(paper.backColor),
+    albedo: piece.albedo,
+    picture: null,
+    fields: { width: piece.width, height: piece.height, data: piece.fields },
+    mmPerTexel: Math.sqrt(F.sx * F.sy),
+    backUp: spec.kind === 'flap',
+    cut: look.cut.tool,
+    tornBandMm: look.cut.tool === 'torn' ? tornBand(paper) : 0,
+    translucency: T > 0 ? 1 / (1 + (1 / T - 1) * (thick / paper.thicknessMm)) : 0,
+    gloss: look.paper.gloss ?? paper.gloss,
+    metallic: paper.metallic ?? 0,
+    seed: hashSeed(piece.seed, piece.key),
+  };
+}
+
+function rigKey(r: RigGpu): string {
+  return [r.n, ...r.pos, ...r.col, ...r.fall, ...r.sh].map((v) => Math.fround(v)).join(',');
+}
+
+function areaLights(r: RigGpu, W: number, H: number, z: number): AreaLight3D[] {
+  const out: AreaLight3D[] = [];
+  for (let i = 0; i < r.n; i++) {
+    const finite = r.pos[4 * i + 3] > 0.5;
+    const p: [number, number, number] = [r.pos[4 * i], -r.pos[4 * i + 1], r.pos[4 * i + 2]];
+    const v = finite ? [p[0] - W / 2, p[1] + H / 2, p[2] - z] : p;
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    out.push({
+      position: finite ? p : null,
+      direction: [v[0] / l, v[1] / l, v[2] / l],
+      color: [r.col[4 * i], r.col[4 * i + 1], r.col[4 * i + 2]],
+      // (a lamp at infinity has no size in the rig: its highlight's half-angle says how soft it is)
+      radius: finite ? Math.sqrt(Math.max(0, r.fall[4 * i + 1])) : Math.sin(r.shape[4 * i] * 0.5),
+      falloff: finite ? { d2a2: r.fall[4 * i], a2: r.fall[4 * i + 1], tau: r.fall[4 * i + 3] } : null,
+    });
+  }
+  return out;
+}
+
+/** Linear RGB a white surface with unit normal `n` shows at `p` from light `l` alone, nothing in the way (the app's own falloff). */
+export function irradianceAt(l: AreaLight3D, p: readonly number[], n: readonly number[]): RGB3 {
+  let d: readonly number[] = l.direction;
+  const lz0 = Math.max(1e-3, l.direction[2]);
+  let flat = 1;
+  if (l.position && l.falloff) {
+    const v = [l.position[0] - p[0], l.position[1] - p[1], l.position[2] - p[2]];
+    const d2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    const len = Math.sqrt(d2) || 1;
+    d = [v[0] / len, v[1] / len, v[2] / len];
+    // how much a flat surface here gets, against the card centre (tempered by tau)
+    flat = Math.pow(((Math.max(1e-3, d[2]) / lz0) * l.falloff.d2a2) / (d2 + l.falloff.a2), l.falloff.tau);
+  }
+  const c = (Math.max(0, d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) / Math.max(0.05, d[2])) * flat;
+  return [l.color[0] * c, l.color[1] * c, l.color[2] * c];
+}
+
+/** Ambient light on a white surface with unit normal `n`, nothing in the way (linear RGB). */
+export function ambientAt(s: Pick<Scene3D, 'ambientSh'>, n: readonly number[]): RGB3 {
+  const x = n[0], y = -n[1], z = n[2], c = s.ambientSh;
+  const b = [1, y, z, x, x * y, y * z, 3 * z * z - 1, x * z, x * x - y * y];
+  const e: RGB3 = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {
+    for (let i = 0; i < 9; i++) e[k] += c[3 * i + k] * b[i];
+    e[k] = Math.max(0, e[k]);
+  }
+  return e;
+}
+
+export function buildScene3D(input: RenderInput, opts: SceneOptions = {}): Scene3D {
+  return new SceneBuilder().build(input, opts);
+}
