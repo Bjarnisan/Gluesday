@@ -17,6 +17,7 @@ import { NumField, Row, Section } from './controls';
 import { CutSection, GlueSection, PaperSection } from './LookSections';
 import { GlueProps, ImageProps, ShapeProps, TapeProps, TextProps } from './KindProps';
 import { StickerSection } from './StickerSection';
+import { GrainSection } from './GrainSection';
 import { GlitterProps } from '../../glitter/ui/GlitterProps';
 import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
@@ -324,6 +325,7 @@ export function PropertiesPanel() {
       {single?.kind === 'image' && <ImagePropsM project={project} layer={single} />}
       {single?.kind === 'shape' && <ShapePropsM project={project} layer={single} />}
       {(single?.kind === 'image' || single?.kind === 'shape') && <StickerSection layer={single} />}
+      {pieces.length > 0 && <GrainSection layers={pieces} />}
       {single?.kind === 'tape' && <TapePropsM layer={single} />}
       {single?.kind === 'glue' && <GluePropsM layer={single} />}
       {single?.kind === 'glitter' && <GlitterProps layer={single} />}

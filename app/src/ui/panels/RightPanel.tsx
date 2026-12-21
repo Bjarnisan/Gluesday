@@ -3,7 +3,8 @@
  * mood, camera), Assets (AI), Refs (reference photos). `?tab=<id>` opens a tab (read once on mount).
  * OWNER: panels/viewport agent.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { registerSwap, type SwapClock } from '../kit/tabSwap';
 import { useStore } from '../../state/store';
 import { PaperSheet, Tabs } from '../kit';
 import { useUiTheme } from '../theme/useUiTheme';
@@ -105,6 +106,19 @@ export function RightPanel() {
   const setUi = useStore((s) => s.setUi);
   const [listH, setListH] = useState<number | null>(loadListH);
   const body = useRef<HTMLDivElement>(null);
+  // UI-23/30: motion only after a user switch, snapping when switches come < 90 ms apart; UI-28: keep each pane's scroll
+  const clock = useRef<SwapClock>({ last: null });
+  const motion = useRef<'on' | 'off'>('off');
+  const scrolls = useRef<Partial<Record<TabId, number>>>({});
+  const changeTab = (id: TabId) => {
+    if (id === tab) return;
+    scrolls.current[tab] = body.current?.scrollTop ?? 0;
+    motion.current = registerSwap(clock.current, performance.now()) ? 'on' : 'off';
+    setUi({ rightTab: id });
+  };
+  useLayoutEffect(() => {
+    if (body.current) body.current.scrollTop = scrolls.current[tab] ?? 0;
+  }, [tab]);
   // dev / link parameter ?tab=scene (also accepts 'render' and 'refs'), read once
   useEffect(() => {
     try {
@@ -132,12 +146,13 @@ export function RightPanel() {
             { id: 'history', label: 'History', icon: 'undo', title: 'Every step you made: click one to go there' },
           ]}
           active={tab}
-          onChange={(id) => setUi({ rightTab: id })}
+          onChange={changeTab}
         />
       </div>
       <div
         className="rp-body"
         data-tab={tab}
+        data-motion={motion.current}
         ref={body}
         style={listH ? ({ ['--lp-list-h' as string]: `${listH}px` } as React.CSSProperties) : undefined}
       >

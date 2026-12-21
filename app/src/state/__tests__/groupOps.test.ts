@@ -530,7 +530,7 @@ describe('Duplicate', () => {
       expect(got).toEqual(wantNew);
       expect(order()).toEqual(want);
       expect(st().selection).toEqual(wantNew);
-      expect(status()).toBe(`Duplicated ${wantNew.length} piece${wantNew.length > 1 ? 's' : ''}`);
+      expect(status()).toBe(`Copied by hand: ${wantNew.length} piece${wantNew.length > 1 ? 's' : ''}, slightly different`);
       for (const l of p1.layers) expect(st().project.layers.find((x) => x.id === l.id)).toBe(l); // (the originals are the very same objects)
       expect(st().project.groups).toBeUndefined();
       // the copies equal what the old implementation made from the same seed

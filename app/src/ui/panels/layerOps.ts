@@ -38,6 +38,12 @@ const chainRoot = new Map<ID, number>();
 
 export type CopyMode = 'imperfect' | 'exact';
 
+/** The status line after a copy (CUT-110): says why copies differ. */
+export function copyStatus(n: number, exact: boolean): string {
+  const pieces = n === 1 ? '1 piece' : `${n} pieces`;
+  return exact ? `Copied exactly: ${pieces}, identical to the original` : `Copied by hand: ${pieces}, slightly different`;
+}
+
 /**
  * A copy of a layer, offset a little. 'imperfect' (the default: Duplicate, Paste, Alt-drag; CUT-104) keeps the design, paper and
  * sheet, but has its own cut seed, a crooked placement by the Placing skill without drift, and a cut scale of its own
@@ -76,10 +82,8 @@ export function duplicateSelection(offsetMm = 4, exact = false): ID[] {
   if (!selection.length) return [];
   // (the cloner clones from the committed, frozen originals: structuredClone can't copy immer drafts)
   const clones = duplicatePicked((l) => cloneLayer(project, l, offsetMm, exact ? 'exact' : 'imperfect')).clones;
-  if (exact && clones.length) {
-    continueLastStep('Exact copy', `exact-copy:${clones.join(',')}`);
-    st().setUi({ status: `Exact copy of ${clones.length === 1 ? '1 piece' : `${clones.length} pieces`}, identical to the original` });
-  }
+  if (exact && clones.length) continueLastStep('Exact copy', `exact-copy:${clones.join(',')}`);
+  if (clones.length) st().setUi({ status: copyStatus(clones.length, exact) });
   return clones;
 }
 

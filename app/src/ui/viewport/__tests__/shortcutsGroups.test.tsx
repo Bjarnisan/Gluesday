@@ -300,7 +300,7 @@ describe('copy, cut and paste carry groups', () => {
     expect(p.layers).toHaveLength(8);
     expect(p.groups!.list.map((g) => g.name)).toEqual(['Snowman', 'Snowman copy']);
     expect(lastLabel()).toBe('Paste');
-    expect(st().ui.status).toBe('Pasted 3 pieces');
+    expect(st().ui.status).toBe('Copied by hand: 3 pieces, slightly different');
     // the pasted pieces are new, picked, and the new group holds exactly them
     expect(st().selection).toHaveLength(3);
     expect(st().selection.every((id) => !['a', 'b', 'c', 'star', 'moon'].includes(id))).toBe(true);

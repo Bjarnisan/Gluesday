@@ -206,7 +206,7 @@ describe('the right-click menu', () => {
     expect(labels(html)).toContain('New wobble');
     expect(html).not.toContain('Re-cut');
     expect(html).toContain('Cut it again: same settings, a new random wobble');
-    expect(accels(html)).toEqual(['Ctrl+D', 'Ctrl+C', 'Ctrl+X', 'Shift+]', ']', '[', 'Shift+[', 'Del']);
+    expect(accels(html)).toEqual(['Ctrl+D', 'Ctrl+Shift+D', 'Ctrl+C', 'Ctrl+X', 'Shift+]', ']', '[', 'Shift+[', 'Del']);
   });
 
   it('on the empty card: "Fit card" with Ctrl+0, named "Card menu"', () => {

@@ -21,7 +21,7 @@ import { flipPicked, labelName, setUnitsLocked, setUnitsVisible } from '../../st
 import { NotepadMenu, type MenuItem } from '../menus/NotepadMenu';
 import { GROUP_WORDS, groupMenuItems, groupMenuState } from '../menus/groupMenu';
 import { openCuttingMat } from '../ai/actions';
-import { addLettering, deleteSelection, duplicateSelection, editLayers, KIND_LABEL, nextPaperColor, recutLayers, restackSelection } from '../panels/layerOps';
+import { addLettering, deleteSelection, duplicateSelection, editLayers, exactDuplicateSelection, KIND_LABEL, nextPaperColor, recutLayers, restackSelection } from '../panels/layerOps';
 import { pickedBoxCentre } from '../panels/groupBox';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { SHAPE_NAMES } from '../panels/shapeIcons';
@@ -195,6 +195,14 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
   items.push(
     { id: 's1', label: '', separator: true },
     { id: 'dup', label: 'Duplicate', icon: 'duplicate', accel: 'Ctrl+D', action: () => duplicateSelection() },
+    {
+      id: 'dupx',
+      label: 'Duplicate exactly',
+      accel: 'Ctrl+Shift+D',
+      description: 'A pixel-identical twin: same cut, same wobble',
+      compact: true,
+      action: () => exactDuplicateSelection(),
+    },
     { id: 'copy', label: 'Copy', accel: 'Ctrl+C', action: () => copySelection(false) },
     { id: 'cut', label: 'Cut', accel: 'Ctrl+X', disabled: !unlocked.length, action: () => copySelection(true) },
     { id: 's2', label: '', separator: true },

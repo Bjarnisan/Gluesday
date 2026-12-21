@@ -210,6 +210,16 @@
   align-items: center;
 }
 
+/* ------------------------------------------------------------------ paper motion tokens (UI-32)
+   One token set for UI motion, the same at every craft level (only easing/stepping may differ by level, never duration).
+   In <= 260 ms, out <= 180 ms, a paper button presses down in < 100 ms. Tab swaps, panes and flags read these. */
+:root {
+  --pk-motion-in: 180ms;
+  --pk-motion-out: 140ms;
+  --pk-motion-press: 80ms;
+  --pk-motion-ease: cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
 /* ------------------------------------------------------------------ chips (buttons, icon buttons, choice chips, tabs) */
 .pk-btn,
 .pk-iconbtn,
@@ -501,6 +511,24 @@ html[data-theme='newsprint'] .pk-chip {
 .pk-tab .pk-icon {
   width: 20px;
   height: 20px;
+}
+/* flag swap (UI-24/25): the old flag drops, the new one rises; transform + filter only, from the shared tokens.
+   No transition on first paint (the transition only runs when a state changes) and none under Less motion. */
+.pk-tab {
+  transition: transform var(--pk-motion-in) var(--pk-motion-ease), filter var(--pk-motion-in) var(--pk-motion-ease);
+}
+.pk-tab:not(.is-active) {
+  transition-duration: var(--pk-motion-out);
+}
+.pk-tab:active {
+  transition-duration: var(--pk-motion-press);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-tab,
+  .pk-tab:not(.is-active),
+  .pk-tab:active {
+    transition: none;
+  }
 }
 
 /* ------------------------------------------------------------------ fields */

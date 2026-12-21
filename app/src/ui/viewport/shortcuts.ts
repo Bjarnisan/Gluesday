@@ -10,7 +10,7 @@ import { continueLastStep, useStore, type ToolId } from '../../state/store';
 import type { Layer } from '../../model/types';
 import { groupIndex, selectionUnits } from '../../model/groups';
 import { copyPicked, groupSelection, pasteClipboard, putInGroupAbove, takeOutOfGroup, ungroupSelection, type Clipboard } from '../../state/groupOps';
-import { cloneLayer, deleteSelection, duplicateSelection, exactDuplicateSelection, nudgeSelection, restackSelection } from '../panels/layerOps';
+import { cloneLayer, copyStatus, deleteSelection, duplicateSelection, exactDuplicateSelection, nudgeSelection, restackSelection } from '../panels/layerOps';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { zoom100, zoomBy, zoomToFit } from './viewActions';
 import { toggleInterfaceLevel, toggleRenderView } from '../menus/actions';
@@ -339,8 +339,6 @@ export function pastePieces(at?: [number, number], exact = false): void {
   );
   // the next paste lands a bit further along
   if (r.clipboard) clipboard = r.clipboard;
-  if (exact && r.pasted.length) {
-    continueLastStep('Paste exact copy', `paste-exact:${r.pasted.join(',')}`);
-    useStore.getState().setUi({ status: `Pasted ${r.pasted.length === 1 ? '1 piece' : `${r.pasted.length} pieces`} as an exact copy` });
-  }
+  if (exact && r.pasted.length) continueLastStep('Paste exact copy', `paste-exact:${r.pasted.join(',')}`);
+  if (r.pasted.length) useStore.getState().setUi({ status: copyStatus(r.pasted.length, exact) });
 }

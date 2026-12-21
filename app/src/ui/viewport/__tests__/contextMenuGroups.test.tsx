@@ -62,7 +62,7 @@ beforeEach(() => {
   st().setUi({ status: 'Ready' });
 });
 
-const TODAY = ['New wobble', 'Duplicate', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Flip (mirror)', 'Straighten', 'Lock in place', 'Hide', 'Delete'];
+const TODAY = ['New wobble', 'Duplicate', 'Duplicate exactly', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Flip (mirror)', 'Straighten', 'Lock in place', 'Hide', 'Delete'];
 
 describe('a flat card keeps today\'s menu', () => {
   it('one piece: the same items, in the same order, with the same keys', () => {
@@ -70,14 +70,14 @@ describe('a flat card keeps today\'s menu', () => {
     const it = items(['b']);
     expect(heading(it)).toBe('b');
     expect(labels(it)).toEqual(TODAY);
-    expect(accels(it)).toEqual(['Ctrl+D', 'Ctrl+C', 'Ctrl+X', 'Shift+]', ']', '[', 'Shift+[', 'Del']);
+    expect(accels(it)).toEqual(['Ctrl+D', 'Ctrl+Shift+D', 'Ctrl+C', 'Ctrl+X', 'Shift+]', ']', '[', 'Shift+[', 'Del']);
   });
 
   it('two pieces: the same plus Group (Ctrl+G) after the restack items; no Ungroup, no pick items', () => {
     open(['a', 'b', 'c']);
     const it = items(['a', 'b']);
     expect(heading(it)).toBe('2 pieces');
-    expect(labels(it)).toEqual(['New wobble', 'Duplicate', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Group', 'Flip (mirror)', 'Straighten', 'Lock in place', 'Hide', 'Delete']);
+    expect(labels(it)).toEqual(['New wobble', 'Duplicate', 'Duplicate exactly', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Group', 'Flip (mirror)', 'Straighten', 'Lock in place', 'Hide', 'Delete']);
     expect(byId(it, 'group')).toMatchObject({ accel: 'Ctrl+G', hint: 'Keep the picked pieces together so they move as one' });
   });
 
@@ -102,7 +102,7 @@ describe('Group, Ungroup and the picks', () => {
     snow();
     const it = items(['a', 'b', 'c']);
     expect(heading(it)).toBe('Snowman · 3 pieces');
-    expect(labels(it)).toEqual(['New wobble', 'Duplicate', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Ungroup', 'Flip group', 'Lock in place', 'Hide', 'Delete']);
+    expect(labels(it)).toEqual(['New wobble', 'Duplicate', 'Duplicate exactly', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Ungroup', 'Flip group', 'Lock in place', 'Hide', 'Delete']);
     expect(byId(it, 'ungroup')).toMatchObject({ accel: 'Ctrl+Shift+G', hint: 'Let the pieces in this group go their own ways again' });
   });
 
@@ -124,7 +124,7 @@ describe('Group, Ungroup and the picks', () => {
   it('one piece of a group: Take out of “Snowman”, Pick the whole group, Ungroup; the one-piece Flip and Straighten stay', () => {
     snow();
     const it = items(['b']);
-    expect(labels(it)).toEqual(['New wobble', 'Duplicate', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Ungroup', 'Take out of “Snowman”', 'Pick the whole group', 'Flip (mirror)', 'Straighten', 'Lock in place', 'Hide', 'Delete']);
+    expect(labels(it)).toEqual(['New wobble', 'Duplicate', 'Duplicate exactly', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Ungroup', 'Take out of “Snowman”', 'Pick the whole group', 'Flip (mirror)', 'Straighten', 'Lock in place', 'Hide', 'Delete']);
     byId(it, 'pick-group').action!();
     expect(st().selection).toEqual(['a', 'b', 'c']);
   });

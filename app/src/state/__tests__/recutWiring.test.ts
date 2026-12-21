@@ -13,7 +13,7 @@ vi.hoisted(() => {
   });
 });
 
-import { createProject, createShapeLayer } from '../../model/factory';
+import { createImageLayer, createProject, createShapeLayer } from '../../model/factory';
 import type { ID, Layer, Project } from '../../model/types';
 import { endCoalesce, useStore } from '../store';
 import { mirrorLayer, placingWobbleDeg, setScaleEdit } from '../recutRules';
@@ -84,6 +84,34 @@ describe('Duplicate and Exact copy through the store', () => {
     expect(st().past[0]!.label).toBe('Exact copy');
     expect(byId(ids[0]!).look).toEqual(byId('a').look);
     expect(byId(ids[0]!).transform.rotation).toBe(byId('a').transform.rotation);
+  });
+});
+
+describe('copy status lines (CUT-110)', () => {
+  beforeEach(() => open(star().p));
+  it('Duplicate says it was copied by hand; Exact copy says it was copied exactly', () => {
+    st().select(['a']);
+    duplicateSelection();
+    expect(st().ui.status).toBe('Copied by hand: 1 piece, slightly different');
+    st().select(['a']);
+    exactDuplicateSelection();
+    expect(st().ui.status).toBe('Copied exactly: 1 piece, identical to the original');
+  });
+});
+
+describe('copy of an AI cut-out (CUT-108) and design vs defect seed (CUT-104)', () => {
+  it('keeps picture, mask and crop; redraws the cut (new cut seed) on its own sheet (new id)', () => {
+    const { p } = star();
+    const img = createImageLayer(p, { sourceAssetId: 'src1', maskAssetId: 'mask1', crop: { x: 0, y: 0, w: 100, h: 80 } }) as Layer;
+    const c = cloneLayer(p, img, 4);
+    expect(c.kind).toBe('image');
+    if (c.kind !== 'image' || img.kind !== 'image') throw new Error('image');
+    expect(c.sourceAssetId).toBe('src1');
+    expect(c.maskAssetId).toBe('mask1');
+    expect(c.crop).toEqual(img.crop);
+    expect(c.seed).toBe(img.seed); // design stays
+    expect(c.look.cut?.seed).not.toBe(img.look.cut?.seed); // defects differ
+    expect(c.id).not.toBe(img.id); // paper spot / marks are keyed by id
   });
 });
 

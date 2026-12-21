@@ -276,9 +276,12 @@
 /* ---------------------------------------------------------------- tab change: the new page slides in like paper (UI-23)
    Only transform and opacity, 180 ms, starts at 0.55 opacity so content is visible from the first frame and nothing reflows.
    Panes mount on a tab change, so the animation plays on each switch; pointer events are never blocked. */
-.rp-body > * {
-  animation: rp-slide-in 0.18s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+/* Only after the user changes tab (data-motion='on'): no animation on first paint, none for switches < 90 ms apart (UI-30). */
+.rp-body[data-motion='on'] > * {
+  animation: rp-slide-in var(--pk-motion-in) var(--pk-motion-ease) both;
 }
+/* UI-26: the flags sit in equal fixed slots, so a tab change never changes a flag's width or position. */
+.rp-tabs .pk-tab { flex: 1 1 0; }
 @keyframes rp-slide-in {
   from {
     opacity: 0.55;
@@ -286,7 +289,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rp-body > * {
+  .rp-body[data-motion='on'] > * {
     animation: none;
   }
 }

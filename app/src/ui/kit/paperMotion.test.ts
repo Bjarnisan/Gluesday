@@ -27,10 +27,8 @@ const reduced = (css: string) => css.slice(css.lastIndexOf('@media (prefers-redu
 
 describe('paper motion (tabs, dialogs, notes)', () => {
   it('the right panel slides a new tab in, quickly, with transform and opacity only', () => {
-    expect(panels).toMatch(/\.rp-body > \* \{\s*animation: rp-slide-in/);
-    const d = durations(panels, 'rp-slide-in');
-    expect(d.length).toBe(1);
-    expect(d[0]).toBeLessThanOrEqual(250);
+    expect(panels).toMatch(/\.rp-body\[data-motion='on'\] > \* \{\s*animation: rp-slide-in var\(--pk-motion-in\)/);
+    expect(kit).toMatch(/--pk-motion-in:\s*180ms/);
     const kf = panels.match(/@keyframes rp-slide-in \{[\s\S]*?\n\}/)![0];
     expect(kf).toMatch(/opacity/);
     expect(kf).toMatch(/transform/);
@@ -52,7 +50,7 @@ describe('paper motion (tabs, dialogs, notes)', () => {
     }
   });
   it('Less motion switches each of them off', () => {
-    expect(reduced(panels)).toMatch(/\.rp-body > \* \{\s*animation: none/);
+    expect(reduced(panels)).toMatch(/\.rp-body\[data-motion='on'\] > \* \{\s*animation: none/);
     expect(reduced(ai)).toMatch(/\.cm-note:not\(\.cm-note-inline\),[\s\S]*?animation: none/);
     expect(reduced(kit)).toMatch(/\.pk-dialog,[\s\S]*?\.pk-dialog-backdrop,[\s\S]*?\.pk-tooltip,[\s\S]*?animation: none/);
   });
