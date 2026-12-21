@@ -104,6 +104,15 @@ export interface SnipParams {
   G: number;
   sigmaR: number;
   kinkSigma: number; // rad
+  /** Share of a skilled hand's regrips that leave a real chord-and-kink (>= ~8 deg joint) rather than a hairline heading change. */
+  kinkP: number;
+  /** Chance a regrip also leaves one tiny tag (a sliver of waste the blade did not quite sever). */
+  regripTag: number;
+  /** Height (mm) of that tag: about half a mm, a nub rather than a spur. */
+  tagMm: number;
+  /** Roundish holes: the oval and three-lobe irregularity as a share of the hole radius. */
+  holeOval: number;
+  holeLobe: number;
   hangnail: number;
   hangLen: [number, number];
   hangWidth: [number, number];
@@ -204,6 +213,13 @@ export function snipParams(o: SnipParamInput): SnipParams {
     G: L([20, 22, 25, 35, 50, 55, 60]),
     sigmaR: J([1, 0.8, 0.6, 0.3, 0.12, 0.08, 0.05]) * rf,
     kinkSigma: J([20, 18, 16, 13, 12, 11, 10]) * DEG,
+    // the skilled hand's regrip trace (owner: Master = small but visible imperfections; God-like none, J scales to 0)
+    kinkP: J([0, 0, 0, 0, 1, 1, 0.85]),
+    regripTag: J([0, 0, 0, 0, 1, 0.35, 0.12]),
+    tagMm: L([0.5, 0.5, 0.5, 0.5, 0.4, 0.48, 0.45]),
+    // a hand-cut round hole is never a true circle (x h: none at God-like)
+    holeOval: J([0.015, 0.015, 0.015, 0.02, 0.03, 0.035, 0.035]),
+    holeLobe: J([0, 0, 0, 0.01, 0.015, 0.02, 0.02]),
     hangnail: J([0.25, 0.2, 0.15, 0.06, 0.02, 0.01, 0]) * rf,
     hangLen: pair([1, 0.9, 0.8, 0.6, 0.45, 0.35, 0.3], [3.2, 2.8, 2.5, 1.8, 1, 0.8, 0.6]),
     hangWidth: pair([0.35, 0.32, 0.3, 0.2, 0.12, 0.1, 0.08], [0.9, 0.8, 0.7, 0.5, 0.3, 0.2, 0.15]),
@@ -578,6 +594,10 @@ interface OffEvent {
  */
 const JOG_SHARE = 0.35;
 
+/** A skilled hand's regrip kink: chord length on either side of the regrip (mm of arc) and the plain line it needs. */
+const JOG_RISE_MM = 2.3;
+const JOG_SPAN_MM = 2 * JOG_RISE_MM;
+
 const BREAK_KINDS = (k: number): boolean => k === PK_MITRE || k === PK_FLAT || k === PK_V || k === PK_SHOULDER;
 
 /**
@@ -878,12 +898,42 @@ export function executeRing(o: ExecOpts): ExecRing {
   const regripK: number[] = [];
   const kinkU: number[] = [];
   const kinkBend: { k: number; d: number }[] = [];
-  const straightKinks: { u: number; phi: number }[] = [];
+  const straightKinks: { u: number; phi: number; rel?: number }[] = [];
+  const tagRegrips: number[] = [];
   {
     const sR = hash32(o.seed, S_RG);
     const kid = p.steer < 0.5;
     if (kid) buildFacets();
     const facetEnds = kid ? FS.slice() : [];
+    // Skilled hands (kinkP > 0): regrips are placed on the arc measured from a LANDMARK of the outline (the vertex
+    // farthest from its centre), not from the plan ring's start, so a piece turned on the mat gets its regrips,
+    // kinks and tags at the same places on the outline (the rotation gate: the start vertex follows the raster)
+    const skilled = !kid && p.kinkP > 0;
+    let aLM = 0;
+    if (skilled) {
+      let cx = 0, cy = 0;
+      for (let k = 0; k < n; k++) {
+        cx += X[k];
+        cy += Y[k];
+      }
+      cx /= n;
+      cy /= n;
+      let bd = -1, lm = 0;
+      for (let k = 0; k < n; k++) {
+        const d = (X[k] - cx) ** 2 + (Y[k] - cy) ** 2;
+        if (d > bd + 1e-6) {
+          bd = d;
+          lm = k;
+        }
+      }
+      aLM = AA[lm];
+    }
+    const uOfT = (t: number): number => mod(t + aLM - aS, P);
+    const tOfU = (u: number): number => mod(u + aS - aLM, P);
+    const cdist = (a: number, b: number): number => {
+      const d = Math.abs(a - b);
+      return Math.min(d, P - d);
+    };
     let target = p.G * (0.7 + 0.6 * hashU01(sR, 0));
     let guard = 0;
     while (target < P - 0.3 * p.G && guard++ < 10000) {
@@ -901,29 +951,77 @@ export function executeRing(o: ExecOpts): ExecRing {
       }
       if (pick < 0) {
         let br = -1;
-        for (let k = vAt(target - win); U[k] <= target + win && k < n; k++) {
-          if (k <= 0 || BREAK_KINDS(KIND[k]) || isChord(k)) continue;
-          if (RAD[k] > br) {
-            br = RAD[k];
+        // a skilled hand re-grips on a clear run: room for a measurable chord-and-kink either side (no corner, V or
+        // chord end within 3.6 mm) when the window has one
+        const roomy = (k: number): boolean => {
+          // (a jog needs ~7 mm of plain line ahead of the regrip and a mm or two behind it)
+          const ahead = p.kinkP > 0 ? JOG_SPAN_MM + 1 : 3.6;
+          for (let j = k; j > 0 && U[k] - U[j] < 2; j--) if (BRK[j] && j !== k) return false;
+          for (let j = k + 1; j < n && U[j] - U[k] < ahead; j++) if (BRK[j]) return false;
+          if (p.kinkP > 0) {
+            // a plain, straightish stretch: little turning (smoothed over +-1 mm) from 2 mm behind to the jog's end
+            let ta = 0;
+            for (let j = k; j > 0 && U[k] - U[j] < 2; j--) ta += Math.abs(TURN_S[j]);
+            for (let j = k + 1; j < n && U[j] - U[k] < JOG_SPAN_MM; j++) ta += Math.abs(TURN_S[j]);
+            if (ta > 10 * DEG) return false;
+          }
+          return true;
+        };
+        // (picked by ARC, not by radius: positions that follow the plan's pixel jaggies would move when the piece is
+        // turned; kinkP > 0 hands choose the roomy vertex nearest the target arc)
+        let bdist = Infinity;
+        if (skilled) {
+          const uT = uOfT(target);
+          for (let k = 1; k < n; k++) {
+            const dd = cdist(U[k], uT);
+            if (dd > win || dd >= bdist || BREAK_KINDS(KIND[k]) || isChord(k) || !roomy(k)) continue;
+            bdist = dd;
             pick = k;
           }
+          if (pick < 0)
+            for (let k = 1; k < n; k++) {
+              if (cdist(U[k], uT) > win || BREAK_KINDS(KIND[k]) || isChord(k)) continue;
+              if (RAD[k] > br) {
+                br = RAD[k];
+                pick = k;
+              }
+            }
+          if (pick < 0) pick = Math.min(n - 1, Math.max(1, nearestV(uT)));
+        } else {
+          for (let k = vAt(target - win); U[k] <= target + win && k < n; k++) {
+            if (k <= 0 || BREAK_KINDS(KIND[k]) || isChord(k)) continue;
+            if (RAD[k] > br) {
+              br = RAD[k];
+              pick = k;
+            }
+          }
+          if (pick < 0) pick = Math.min(n - 1, Math.max(1, nearestV(target)));
         }
-        if (pick < 0) pick = Math.min(n - 1, Math.max(1, nearestV(target)));
       }
       regripsU.push(U[pick]);
       regripK.push(pick);
-      const cell = Math.floor(AA[pick] * 4);
+      const cell = Math.floor((skilled ? tOfU(U[pick]) : AA[pick]) * 4);
       if (!kid && p.kinkSigma > 0) {
         // (computer-drawn pass: a skilled hand's regrip kink is never a hair's-breadth bend, at least .8 sigma, so
         // Master's few regrips still show as a visible joint instead of a perfectly smooth sweep; God-like has sigma 0)
         const th = Math.max(1.4, Math.abs(gaussH(hash32(o.seed, S_KINK), cell)) * 1.6) * p.kinkSigma;
-        if (RAD[pick] < 100) {
-          // a local unsteered kink on curves: two straight chords meeting at the regrip, the joint bent off the
-          // curve by th (the re-aimed blade's heading error). Chords of >= 2.2 mm (a measurable joint needs 2 mm of
-          // straight on both sides); the regrip point moves off the line by th l / 2 (about .2 mm at Master).
+        // a skilled hand's regrip often leaves a real chord-and-kink, on a straight run as much as on a curve: two
+        // straight chords meeting at the regrip, the joint bent off the line by th (the re-aimed blade's heading
+        // error) and gone again a couple of mm further on; the rest are hairline heading changes (kinkP is 0 at
+        // God-like). A measurable joint needs >= 2 mm of straight on both sides, so the chords are >= 2.6 mm (real) or
+        // 2.2 mm (curve picks); the regrip point moves off the line by th l / 2 (about .15 mm at Master).
+        const real = !hole && hashU01(hash32(o.seed, S_KINK ^ 0x31), cell) < p.kinkP;
+        if (real || RAD[pick] < 100) {
+          // a real kink: two straight chords meeting at the regrip, the joint bent off the line by about phi (the
+          // re-aimed blade's heading error) and gone again a couple of mm further on: three facet joints (phi, -2 phi,
+          // phi) of ~10 deg at Master, ~.4 mm off the line at most: the slight chord-and-kink trace of a skilled hand
+          // (a measurable joint needs >= 2 mm of straight on both sides). Curve picks keep the older, smaller bend.
+          // The side of a real kink comes from the hash alone: a side that followed the plan's pixel noise would flip
+          // when the piece is turned
           const sagMax = 0.3;
-          const l = clamp(Math.max(2.2, p.lTight), p.lTight, Math.min(0.4 * p.G, Math.sqrt(8 * RAD[pick] * sagMax)));
+          const l = clamp(Math.max(real ? JOG_RISE_MM : 2.2, p.lTight), p.lTight, Math.min(0.4 * p.G, Math.sqrt(8 * Math.min(RAD[pick], 1e4) * sagMax)));
           const ka = vAt(U[pick] - l), kb = nearestV(U[pick] + l);
+          let placed = false;
           if (ka > 0 && kb > pick && kb < n && !BRK[ka] && !BRK[kb]) {
             BRK[ka] = 1;
             BRK[pick] = 1;
@@ -931,12 +1029,18 @@ export function executeRing(o: ExecOpts): ExecRing {
             UNST[ka] = 1;
             UNST[pick] = 1;
             kinkU.push(U[pick]);
-            kinkBend.push({ k: pick, d: ((th * l) / 2) * (hashU01(hash32(o.seed, S_KINK ^ 0x77), cell) < 0.5 ? 1 : -1) });
+            const sgn = hashU01(hash32(o.seed, S_KINK ^ 0x77), cell) < (real ? 0.6 : 0.5) ? 1 : -1;
+            const phi = real ? p.kinkSigma * (1.1 + 0.3 * Math.min(1, Math.abs(gaussH(hash32(o.seed, S_KINK ^ 0x21), cell)))) : th / 2;
+            kinkBend.push({ k: pick, d: l * Math.tan(phi) * sgn });
+            placed = true;
           }
-        } else straightKinks.push({ u: U[pick], phi: gaussH(hash32(o.seed, S_KINK ^ 0x55), cell) * (p.kinkSigma / 4) });
+          if (!placed && RAD[pick] >= 100) straightKinks.push({ u: U[pick], phi: gaussH(hash32(o.seed, S_KINK ^ 0x55), cell) * (p.kinkSigma / 4) });        } else straightKinks.push({ u: U[pick], phi: gaussH(hash32(o.seed, S_KINK ^ 0x55), cell) * (p.kinkSigma / 4) });
+        // the odd tiny tag where the blade was reset (a skilled hand's one sliver per few dozen regrips)
+        if (!hole && hashU01(hash32(o.seed, S_KINK ^ 0x41), cell) < p.regripTag) tagRegrips.push(pick);
       } else if (kid) BRK[pick] = 1;
-      target = U[pick] + p.G * (0.7 + 0.6 * hashU01(sR, cell + 1));
+      target = (skilled ? target : U[pick]) + p.G * (0.7 + 0.6 * hashU01(sR, skilled ? Math.floor(target * 4) + 1 : cell + 1));
     }
+    if (skilled) regripsU.sort((a, b) => a - b);
     buildFacets();
   }
   const nf = FS.length - 1;
@@ -981,8 +1085,10 @@ export function executeRing(o: ExecOpts): ExecRing {
     });
     const gross = (o.gross ?? []).map((g) => ({ ...g, u: mod(g.a - aS, P) }));
     // a hole cut by hand is never a perfect circle: a slight oval (axis ratio 2-4 %), hand-made, so x h (F6)
-    const ovalAmp = hole && p.h > 0 ? (0.01 + 0.01 * hashU01(o.seed, 0x0a1)) * holeRmm * p.h : 0;
+    const ovalAmp = hole && p.h > 0 ? p.holeOval * (0.7 + 0.6 * hashU01(o.seed, 0x0a1)) * holeRmm : 0;
     const ovalPh = 2 * Math.PI * hashU01(o.seed, 0x0a2);
+    const lobeAmp = hole && p.h > 0 ? p.holeLobe * (0.6 + 0.8 * hashU01(o.seed, 0x0a3)) * holeRmm : 0;
+    const lobePh = 2 * Math.PI * hashU01(o.seed, 0x0a4);
     for (let k = 0; k < n; k++) {
       const f = U[k] / ls.step;
       const i = Math.min(ls.n - 1, Math.floor(f));
@@ -990,7 +1096,7 @@ export function executeRing(o: ExecOpts): ExecRing {
       const xv = lerp(ls.x[i], ls.x[i + 1], t);
       const wv = lerp(ls.w[i], ls.w[i + 1], t);
       let e = FA_[k] * G_[k] * SW[k] * (xv + wv) + p.cA * sizeK * AW[k] + KP[k];
-      if (ovalAmp) e += ovalAmp * Math.cos((4 * Math.PI * U[k]) / P + ovalPh);
+      if (ovalAmp) e += ovalAmp * Math.cos((4 * Math.PI * U[k]) / P + ovalPh) + lobeAmp * Math.cos((6 * Math.PI * U[k]) / P + lobePh);
       for (const g of gross) {
         if (g.type === 'lurch') continue;
         let du = U[k] - (g.u - g.lenMm / 2);
@@ -1082,7 +1188,7 @@ export function executeRing(o: ExecOpts): ExecRing {
     addOff({ u0: u, span: rise + conv, type: 2, v: step, rel: rise });
     extraSamples.push(u, u + rise);
   };
-  for (const sk of straightKinks) if (sk.phi !== 0 && !quietAt(sk.u)) addOff({ u0: sk.u, span: 5 * Math.max(0.5, 0.5 * p.ell), type: 1, v: sk.phi, rel: Math.max(0.5, 0.5 * p.ell) });
+  for (const sk of straightKinks) if (sk.phi !== 0 && !quietAt(sk.u)) addOff({ u0: sk.u, span: 5 * (sk.rel ?? Math.max(0.5, 0.5 * p.ell)), type: 1, v: sk.phi, rel: sk.rel ?? Math.max(0.5, 0.5 * p.ell) });
   const JZu: number[] = [], JZ: number[] = [];
   /** The join polyline (piecewise linear between the joins' offsets, cyclic). */
   const zAt = (u: number): number => {
@@ -1373,15 +1479,17 @@ export function executeRing(o: ExecOpts): ExecRing {
   }
 
   // ---- snips and joins (section 5.3) ----
-  function hangnailAt(u: number, k: number, rng: Rng): boolean {
+  function hangnailAt(u: number, k: number, rng: Rng, tiny = false): boolean {
     const dIn = dirAt(u, 0.6);
     const nO = normalAt(u);
-    const len = Math.min(evCap(k, rng.range(p.hangLen[0], p.hangLen[1])), markLenCap);
-    const wd = Math.min(len, rng.range(p.hangWidth[0], p.hangWidth[1]));
+    // (tiny: a skilled hand's regrip sliver, short and narrow but still a visible nub of waste)
+    const len = tiny ? Math.min(evCap(k, rng.range(p.tagMm - 0.005, p.tagMm + 0.005)), markLenCap) : Math.min(evCap(k, rng.range(p.hangLen[0], p.hangLen[1])), markLenCap);
+    const wd = tiny ? Math.min(len, rng.range(0.03, 0.07)) : Math.min(len, rng.range(p.hangWidth[0], p.hangWidth[1]));
     if (len < 0.05) return false;
-    const back = len * rng.range(0.45, 0.85);
+    // (a tiny tag is a slim near-vertical nub about half a mm tall: measured along the arc it stays under .6 mm wide)
+    const back = len * (tiny ? rng.range(0.05, 0.1) : rng.range(0.45, 0.85));
     const B0 = evalU(u - back);
-    const ang = rng.range(0.15, 0.6);
+    const ang = tiny ? rng.range(1.3, 1.5) : rng.range(0.15, 0.6);
     const ca = Math.cos(ang), sa = Math.sin(ang);
     const tip: Vec2 = [B0[0] + (dIn[0] * ca + nO[0] * sa) * len * mm, B0[1] + (dIn[1] * ca + nO[1] * sa) * len * mm];
     const root: Vec2 = [B0[0] - nO[0] * wd * mm, B0[1] - nO[1] * wd * mm];
@@ -1470,6 +1578,12 @@ export function executeRing(o: ExecOpts): ExecRing {
         ev('overshoot', u, J);
       }
     }
+  }
+  // regrip slivers (skilled hands): one tiny tag where the blade was reset, never next to another mark
+  for (const k of tagRegrips) {
+    const u = U[k];
+    if (quietAt(u) || p.h <= 0 || tagsLeft <= 0) continue;
+    if (hangnailAt(u, k, site(o.seed, S_JOIN ^ 0x1d, Math.floor(AA[k] * 4)), true)) tagsLeft--;
   }
   // a hole's closure step (closure mark / access-slit step): the loop end arrives off its start, ramping over
   // the last rho_s mm
