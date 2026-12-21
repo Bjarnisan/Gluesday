@@ -531,6 +531,58 @@ html[data-theme='newsprint'] .pk-chip {
   }
 }
 
+/* ------------------------------------------------------------------ paper strips and tape tab (UI-01..04)
+   Panel titles are a torn strip of chip paper glued on the sheet (1 px paper-edge shadow, per-theme colour from
+   --ui-chip / --ui-chip-ink, contrast pinned by paperStrip.test.ts). The strip is drawn in ::before/::after with
+   negative insets, so the title's box, padding and the panel layout do not change. No motion. */
+.pk-panel {
+  --strip-clip: polygon(0 14%, 2% 3%, 14% 8%, 31% 0, 49% 6%, 68% 1%, 86% 7%, 98% 2%, 100% 26%, 97% 52%, 100% 78%, 99% 100%, 80% 93%, 58% 100%, 36% 94%, 15% 100%, 1% 94%, 3% 70%, 0 46%);
+}
+.pk-panel:nth-child(even) {
+  --strip-clip: polygon(1% 8%, 18% 0, 40% 7%, 64% 2%, 83% 8%, 100% 1%, 98% 30%, 100% 60%, 97% 92%, 84% 100%, 62% 95%, 41% 100%, 20% 93%, 0 99%, 2% 64%, 0 34%);
+}
+.pk-panel-title {
+  position: relative;
+  isolation: isolate;
+  color: var(--ui-chip-ink);
+}
+.pk-panel-title::before,
+.pk-panel-title::after {
+  content: '';
+  position: absolute;
+  inset: -2px -6px -3px -9px;
+  z-index: -1;
+  pointer-events: none;
+  clip-path: var(--strip-clip);
+}
+.pk-panel-title::before {
+  /* the strip's edge: 1 px of shadow low and to the right */
+  background: rgba(20, 10, 0, 0.4);
+  transform: translate(1px, 1px);
+}
+.pk-panel-title::after {
+  background-color: var(--ui-chip);
+  background-image: var(--chip-light), var(--tex-chip);
+  background-size: 100% 100%, 256px 256px;
+}
+/* the active right-panel flag is taped to the panel: a short strip of tape across its top edge */
+.pk-tab.is-active::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 30px;
+  height: 10px;
+  margin-left: -15px;
+  z-index: 1;
+  pointer-events: none;
+  transform: rotate(-4deg);
+  background-color: var(--ui-tape);
+  background-image: var(--tex-tape);
+  background-size: 96px 48px;
+  clip-path: polygon(0 10%, 6% 0, 12% 12%, 100% 4%, 94% 50%, 100% 94%, 8% 100%, 3% 88%, 0 90%, 4% 50%);
+}
+
 /* ------------------------------------------------------------------ fields */
 .pk-field {
   display: flex;

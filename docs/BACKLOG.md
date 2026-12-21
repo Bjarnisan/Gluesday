@@ -219,6 +219,8 @@ Row-level evidence of what was looked at, and when.
 
 | Block 1 results (21 Dec): faint effects round 5 - glitter curl 0.8/0.45/0.9 -> 4.0/1.5/5.0 and sheet bow 0.7/0.3/0.7 -> 2.8/0.8/2.8 (still faint, bow weakest; bow 4.0 was too strong), foil warp/slide/strings/yellowing left; identity re-recorded; compilebench render-table timing flaky on this machine (HLSL 1.000, min 1.02). Skill tests: noGating +4 checks, skillNames ban, glitter/text.ts:76-77 'At Daycare' strings on DEBT list (needs glitter edit), handWander tables built but unwired (needs cut/toolRegion.ts edit). Layers row delete ghost built (unseen); card-side delete animation and desk scraps (DOC-185..206) need design + render overlay. Burn char width/intensity CV data built, no shader reads it, laser has none | all |
 
+| Block 2 results (21 Dec): NFR-123 measured - VHS +0.04 ms GPU static (whole static VHS frame 0.11 ms vs 2.5 ms budget), CRT +0.01 ms, VRAM 21.87 MB in every mode, passes by 10-100x; NFR-085 OVER budget - full-card photo piece build 587 ms first / 503 ms repeat / 420 ms added to the 30-piece card vs 400 ms (harness asset only 900x900, a real 12 MP photo likely costs more): OPEN - shave 100-190 ms in build/ (worker, resample); harness needs a large-asset injection hook; app/tests/budget/looks.mjs + golden/looks.json added. Paper strips on panel titles + tape on active tab built and seen in Kraft/Midnight; other four themes, section titles, native select popup (UI-11) open | NFR-085, NFR-123, UI-01 |
+
 ## Waiting on owner decision
 
 | Decision | Exact question | Source rows |
