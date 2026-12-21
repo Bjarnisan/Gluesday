@@ -11,6 +11,12 @@ Updated: 21 Dec 2026 (3734 tests pass; tsc clean; identity 175/175). Reorganised
 | "and the hot glue isnt merged together when layerd. also, hot glue should also be more reactive to environment light and sky box so it looks more integrated" (owner, 20 Dec) | (1) hot glue on separate glue layers must melt into one mass too (today merge only works inside one layer); (2) hot glue shader reads the environment: skybox reflection and ambient tint (u_env / roomL) so it sits in the scene. Running: me |
 | "I want to try to up the realism. I want one group of agents to continue on the backlog. I also want you to investigate and impliment what more can be done to up the realism. Work as much in parallel as you can." (owner, 21 Dec) | Backlog group: branches `team/glue` (glue-bead skill, GLU-149) and `team/craft` (cutting, skill, UI rows). Realism: lead investigates against the real reference photos, then branches `team/realism-*`. Rows: RND/PAP/GLU as touched |
 | "I want a second team to re-create the program using threejs for rendering. Hopefully actually creating in 3D will help." (owner, 21 Dec) | Branch `team/three`: same document, cutting and UI, new renderer with real 3D paper geometry in `app/src/three/` |
+| "Being able to swap between render modes is the best option" (owner, 21 Dec) | One app, one card, one render mode switch (View menu and URL): Standard, Three.js, Ray traced. Ray traced belongs in the same switch even if it runs in the local backend. `team/three` owns the switch, `team/raytrace` plugs into it |
+| "I want to add the forward history to the save file." (owner, 21 Dec) | DOC-062: redo steps saved and restored; save, edit, undo counts as unsaved. Branch `team/history` |
+| "spin up a team of agents to investigate the work done and if it should be improved" (owner, 21 Dec) | Three auditors (craft, rendering, UI and documents); their findings replace the stale rows in this file |
+| Failing edge-shadow, tape and fibre gates: look at the images before loosening any limits; "do that" (owner, 21 Dec) | Branch `team/gates` |
+| "cold start isn't a priority" (owner, 21 Dec) | NFR-089 and NFR-090 follow-ups go to the bottom of the queue |
+| "I want you to spin up a fable agent to really think about and define how skill level should effect how things are done. For example you don't need a high skill level before you're able to lay down tape straight. I'm sure other things should be equally adjusted. While at it it should also better define how exactly the faults occure" (owner, 22 Dec) | Branch `team/skill-model`: `docs/SKILL_MODEL.md` (difficulty per task, how each fault happens) plus an unwired pure module. Wiring per area follows, together with connecting materials to skill. SKL rows |
 | "And I want you to investigate the posibility of rendering the card using ray tracing" (owner, 21 Dec) | Branch `team/raytrace`: feasibility report with a working spike and measured times, `docs/RAYTRACING.md` |
 
 ## Open
@@ -19,7 +25,7 @@ Updated: 21 Dec 2026 (3734 tests pass; tsc clean; identity 175/175). Reorganised
 
 | Item | Notes / row IDs |
 |---|---|
-| Skill sets material quality (paper, print, glue, blade quality by skill) | First version built 20 Dec: model/materials.ts + 'Materials:' line (SKL-46..49, PAP-43/44 partly). DEFERRED: (1) wire applyMaterials into resolveLook as a new step (owner decision: changes every default look; identity baselines need re-record); (2) renderer reading `evenness`; (3) glue `tack` has no consumer; (4) cut/index.ts taking sharpness from materialsOf (same value as bladeSharpnessFor today); (5) print quality PAP-45/46 not started; (6) tune curves by eye at the four anchors. M-L |
+| Skill sets material quality (paper, print, glue, blade quality by skill) | First version built 20 Dec: model/materials.ts + 'Materials:' line (SKL-46..49, PAP-43/44 partly). DECIDED 22 Dec ("Yes, connect it", owner): connect paper and glue quality to skill, AFTER the `team/realism-*` branches are merged so the look is tuned once; until then `MaterialsNote.tsx` promises effects the card does not show. To do: (1) wire applyMaterials into resolveLook as a new step (changes existing looks; judge images, then re-record identity); (2) renderer reading `evenness`; (3) glue `tack` has no consumer; (4) cut/index.ts taking sharpness from materialsOf (same value as bladeSharpnessFor today); (5) print quality PAP-45/46 not started; (6) tune curves by eye at the four anchors. M-L |
 | God-like rule reaches glue, pressing, placing, paper thickness, print resolution | SKL-42, M |
 | Grain used by scissors, knife, curl, cockle (per-paper grain data, per-layer angle) | PAP-34..40, M |
 | Small SKL/PAP fixes: noGating test, skillNames test, remove hardcoded level names, 'toddler' wording, SKL-70 wander tables | S each |
@@ -251,7 +257,6 @@ Row-level evidence of what was looked at, and when.
 | Decision | Exact question | Source rows |
 |---|---|---|
 | Hot-glue strings on glue layers | "Hot-glue strokes in a glue layer: long strings (needs skill on the glue layer) ... owner decision wanted: store skill on the layer?" Seen 20 Dec: at the default 5% Mess nothing shows; long strings need skill stored on glue layers. | GLU-140 |
-| Materials by skill into the default look | Wire applyMaterials into resolveLook as a new step? It changes every default look and the identity baselines need re-recording. | SKL-46..49, PAP-43/44 |
 | Dirty against the redo head | DOC-062: "save, edit, undo" is clean today and a strict rule would make it dirty. Skipped, not asked: which rule do you want? | DOC-062 |
 | Start-from-picture | UI-110 already exists (New card dialog, "Start from my own photo..."); the owner asked again 20 Dec: what is missing? | UI-110 |
 | Failing gate thresholds | Still failing, not caused by recent effects: edgeao/profile G7, edgeao/tape T1/T2, fibres/tape-edges G17, fibres/identity-off, edgeao/identity-tape-off. Accept, loosen, or fix? | gates |
