@@ -22,9 +22,7 @@ import { openCuttingMat } from '../ai/actions';
 import { getAssetMeta } from '../../assets/assetStore';
 import { NumField, Row, Section } from './controls';
 import { Setting } from '../level/Setting';
-import { isNeutralAdjust, normalizeAdjust, type AdjustField } from '../../color/adjust';
-import type { ThumbFxKey } from '../kit/thumbFx';
-import { beginCompareOriginal, endCompareOriginal, useCompareOriginal } from './compareOriginal';
+import { PhotoColourSection } from './PhotoColourSection';
 import { editLayers,effectiveLook, fontOverride } from './layerOps';
 import { PAINTABLE_GLUES, TAPE_KINDS, tapeKindDef, useToolPrefs } from './toolPrefs';
 import { SHAPE_NAMES, SHAPE_TOOL_KINDS, ShapeGlyph } from './shapeIcons';
@@ -510,93 +508,7 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
       </div>
       </Setting>
     </Section>
-      <PhotoColourSection layer={layer} />
+      <PhotoColourSection project={project} layer={layer} />
     </>
-  );
-}
-
-/** Hold to compare (CLR-24): shows the picture without its colour adjustments while pressed (Space / Enter also work). */
-function ShowOriginalButton(props: { layerId: string }) {
-  const { layerId } = props;
-  const on = useCompareOriginal(layerId);
-  // a stuck flag is never left behind: release anywhere, losing focus, or leaving the panel ends it
-  useEffect(() => {
-    window.addEventListener('pointerup', endCompareOriginal);
-    window.addEventListener('blur', endCompareOriginal);
-    return () => {
-      window.removeEventListener('pointerup', endCompareOriginal);
-      window.removeEventListener('blur', endCompareOriginal);
-      endCompareOriginal();
-    };
-  }, []);
-  return (
-    <span
-      className="pp-show-original"
-      onPointerDown={() => beginCompareOriginal(layerId)}
-      onKeyDown={(e: React.KeyboardEvent) => (e.key === ' ' || e.key === 'Enter') && !e.repeat && beginCompareOriginal(layerId)}
-      onKeyUp={() => endCompareOriginal()}
-    >
-      <Button size="sm" variant="plain" active={on} title="Hold to see the original photo, without the colour sliders">
-        Show original
-      </Button>
-    </span>
-  );
-}
-
-const signed = (v: number) => (v > 0 ? `+${Math.round(v)}` : v < 0 ? `−${Math.round(-v)}` : '0');
-
-/** Photo colour (CLR-08, CLR-10): per-picture print adjustments, 0 = unchanged; the source picture is never changed. */
-function PhotoColourSection(props: { layer: ImageLayer }) {
-  const { layer } = props;
-  const a = layer.photoAdjust ?? {};
-  const set = (f: AdjustField, label: string) => (v: number) =>
-    edit(
-      layer,
-      (l) => {
-        const n = normalizeAdjust({ ...(l.photoAdjust ?? {}), [f]: v });
-        if (n) l.photoAdjust = n;
-        else delete l.photoAdjust;
-      },
-      `Photo colour: ${label}`,
-      `photoAdjust-${f}`,
-    );
-  const row = (f: AdjustField, label: string, fx: ThumbFxKey, ends: [string, string], level: 'simple' | 'more') => (
-    <Setting level={level} changed={!!a[f]}>
-      <Slider
-        label={label}
-        fx={fx}
-        value={a[f] ?? 0}
-        min={-100}
-        max={100}
-        step={1}
-        mark={0}
-        typed
-        defaultValue={0}
-        ends={ends}
-        format={signed}
-        valueText={(v) => `${signed(v)}, ${v === 0 ? 'unchanged' : v > 0 ? ends[1] : ends[0]}`}
-        hint={`${ends[0]} to ${ends[1]}. 0 leaves the picture as it is; the original photo is never changed.`}
-        onChange={set(f, label)}
-      />
-    </Setting>
-  );
-  return (
-    <Section title="Photo colour" id="photo-colour" level="simple" className="pp-photo-colour">
-      {row('brightness', 'Brightness', 'photoBrightness', ['Darker', 'Lighter'], 'simple')}
-      {row('contrast', 'Contrast', 'photoContrast', ['Softer', 'Punchier'], 'simple')}
-      {row('colour', 'Colour', 'photoColour', ['Muted', 'Vivid'], 'simple')}
-      {row('warmth', 'Warmth', 'photoWarmth', ['Cooler', 'Warmer'], 'more')}
-      {row('shadows', 'Shadows', 'photoBrightness', ['Darker', 'Lighter'], 'more')}
-      {row('highlights', 'Highlights', 'photoBrightness', ['Darker', 'Lighter'], 'more')}
-      {row('cast', 'Colour cast', 'photoCast', ['Greener', 'Pinker'], 'more')}
-      {!isNeutralAdjust(layer.photoAdjust) && (
-        <Setting level="simple">
-          <ShowOriginalButton layerId={layer.id} />
-          <Button size="sm" variant="plain" title="Put every photo colour slider back to 0" onClick={() => edit(layer, (l) => void delete l.photoAdjust, 'Photo colour: reset')}>
-            Reset colours
-          </Button>
-        </Setting>
-      )}
-    </Section>
   );
 }
