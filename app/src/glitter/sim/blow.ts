@@ -25,6 +25,8 @@ import type { SimField } from './field';
 import { draw, hash4, mix32, rnd } from './rng';
 
 const INV_2_32 = 1 / 4294967296;
+/** The eight neighbour steps of a slot. */
+const AROUND: readonly (readonly [number, number])[] = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
 /** Share of the catch left where the wind grazes a wall, and how much of the old wedge depth a catch uses (thinner build-up). */
 const FACE_MIN = 0.12;
 const WEDGE_THIN = 0.55;
@@ -742,11 +744,28 @@ export class BlowJob implements SimJob {
     }    this.land(lat, rl, xe, ye, fh);
   }
 
-  /** The flake lies loose at (x, y). */
+  /**
+   * The flake lies loose at (x, y). Flakes that come down close to each other cling and lie touching in clumps (the skill's
+   * cohesion, as in the pour; none at God-like): when another flake lies two slots away, this one settles in the free slot
+   * between, so it touches it. (Into the free slot, not onto the pile: a slot draws one flake, a heap would hide it.)
+   */
   private land(lat: Lattice, rl: Int32Array, x: number, y: number, fh: number): void {
     const p = lat.pitchMm;
-    const i = Math.min(lat.w - 1, Math.floor(x / p));
-    const j = Math.min(lat.h - 1, Math.floor(y / p));
+    let i = Math.min(lat.w - 1, Math.floor(x / p));
+    let j = Math.min(lat.h - 1, Math.floor(y / p));
+    const co = this.p.effects.cohesion ?? 0;
+    if (co > 0 && !lat.data[j * lat.w + i] && draw(fh, 900) < co) {
+      const start = Math.floor(draw(fh, 901) * 8);
+      for (let t = 0; t < 8; t++) {
+        const [di, dj] = AROUND[(start + t) % 8];
+        const ni = i + 2 * di;
+        const nj = j + 2 * dj;
+        if (ni < 0 || nj < 0 || ni >= lat.w || nj >= lat.h || !lat.data[nj * lat.w + ni] || lat.data[(j + dj) * lat.w + i + di]) continue;
+        i += di;
+        j += dj;
+        break;
+      }
+    }
     if (addLoose(lat, rl, i, j, fh) < 0) this.stats.dropped++;
   }
 
