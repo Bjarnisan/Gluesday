@@ -87,3 +87,36 @@ describe('strays by skill', () => {
     expect(strings(0)).toBeGreaterThan(strings(0.5));
   });
 });
+describe('bead ends and dabs (GLU-142)', () => {
+  /** Glue cells in the column at x mm (stroke map, threshold on the signed-distance code: inside = above the middle). */
+  const widthAt = (sm: Parameters<typeof widths>[0], mm: number) => {
+    const x = Math.floor((mm * PPM - sm.x0) / sm.cell);
+    let n = 0;
+    for (let y = 0; y < sm.h; y++) if (sm.data[(y * sm.w + x) * 4 + 1] > 128) n++;
+    return (n * sm.cell) / PPM;
+  };
+  it('a steady hand leaves a full, rounded end; a clumsy one drags it out thin', () => {
+    // 0.5 mm before the lift-off point (x = 65 mm) of the 3.4 mm bead
+    const end = (s: number) => widthAt(buildHotLayerMap([stroke], PPM, 7, s)!, 64.5);
+    expect(end(0.5)).toBeGreaterThan(1.3);
+    expect(end(0)).toBeLessThan(end(0.5) * 0.7);
+  });
+  it('a dab is a whole dome, not half of one', () => {
+    const dab: GlueStroke = { points: [[20 * PPM, 20 * PPM]], widthMm: 4 };
+    const sm = buildHotLayerMap([dab], PPM, 7, 1)!;
+    expect(widthAt(sm, 18.5)).toBeGreaterThan(2);
+    expect(widthAt(sm, 21.5)).toBeCloseTo(widthAt(sm, 18.5), 0);
+  });
+});
+describe('a click leaves a dab of glue', () => {
+  const dab: GlueStroke = { points: [[20 * PPM, 20 * PPM]], widthMm: 4 };
+  for (const t of ['pva', 'glue-stick', 'hot-glue'] as const) {
+    it(t, () => {
+      const sm = buildStrokeMap(t, dab, PPM, 7, 0.05, 0.5)!;
+      // cells with glue: coverage / density (G) well above nothing
+      let n = 0;
+      for (let i = 0; i < sm.w * sm.h; i++) if (sm.data[i * 4 + 1] > (t === 'hot-glue' ? 128 : 40)) n++;
+      expect(n).toBeGreaterThan(50);
+    });
+  }
+});

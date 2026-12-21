@@ -31,8 +31,8 @@ export const BEAD_THIN = [0.45, 0.25, 0, 0, 0] as const;
 export const BEAD_RAG = [0.5, 0.3, 0, 0, 0] as const;
 /** Multiplier on the nozzle-start blob. */
 export const BEAD_START = [1.4, 1.2, 1, 0.6, 0.6] as const;
-/** Narrowest the tail gets (fraction of the width): a skilled hand leaves a rounded end, not a needle. */
-export const BEAD_TAIL_MIN = [0.12, 0.14, 0.16, 0.3, 0.3] as const;
+/** Narrowest the end gets (fraction of the width): a steady hand leaves a rounded end, a clumsy one drags it out to a needle. */
+export const BEAD_TAIL_MIN = [0.14, 0.26, 0.55, 0.75, 0.75] as const;
 /** Expected extra stray strings dragged off the end of a bead. */
 export const BEAD_STRAY = [1.6, 0.8, 0, 0, 0] as const;
 

@@ -40,7 +40,8 @@ function resample(pts: [number, number][], step: number): [number, number][] {
   }
   const last = pts[pts.length - 1];
   const pl = out[out.length - 1];
-  if (Math.hypot(last[0] - pl[0], last[1] - pl[1]) > step * 0.2) out.push([last[0], last[1]]);
+  // (out.length < 2: a dab, or a stroke shorter than that: it must keep one segment or nothing is drawn)
+  if (out.length < 2 || Math.hypot(last[0] - pl[0], last[1] - pl[1]) > step * 0.2) out.push([last[0], last[1]]);
   return out;
 }
 
@@ -85,7 +86,7 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
     const s = S[k], lv = T[k];
     // bottle line: lumpy width, a blob where the nozzle touched down, thinner tail
     const startBlob = 1 + 0.35 * hand.start * Math.exp(-s / 1.5) * beadness;
-    const tailT = clamp01((total - s) / Math.min(4, total * 0.3));
+    const tailT = total < halfW ? 1 : clamp01((total - s) / Math.min(4, total * 0.3));
     const wob = (2 * (noise1(s * 0.22, sd) - 0.5) * lerp(0.1, 0.25, beadness) + 2 * (noise1(s * 0.9, sd + 7) - 0.5) * 0.04 * (1 - beadness)) * hand.wobble;
     const rag = hand.rag > 0 && tailT < 1 ? 1 + hand.rag * 2 * (noise1(s * 1.3, sd + 31) - 0.5) * (1 - tailT) * beadness : 1;
     const w = halfW * (1 + wob) * startBlob * lerp(1, 0.5 + 0.5 * tailT, beadness) * rag * pressureFactor(hand, noise1(s * 0.11, sd + 21)) ;
@@ -99,7 +100,7 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
     // (brush ridges ~0.1 mm high: their slopes swing the reflection of the lamp in and out: streaky gloss)
     let hFilm = 0.09 + 0.14 * streak + 0.24 * Math.exp(-(((w - 0.38 - av) / 0.3) ** 2));
     let sFilm = 0.6 + 0.4 * streak;
-    const q = (s - (total - tail)) / tail;
+    const q = total < halfW ? 0 : (s - (total - tail)) / tail;
     if (q > 0 && beadness < 1 && !hand.perfect) {
       const drop = smoothstep(0.25, 0.75, streak) < q * 0.95 ? 0.12 : 1;
       hFilm *= (1 - 0.55 * q) * drop;
@@ -248,7 +249,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
         const av = Math.abs(lv);
         // uneven pressure of a clumsy hand: a swath that swells and pinches (1 at Weekend crafter and above)
         const press = pressureFactor(hand, noise1(s * 0.11, sd + 21));
-        const q = (s - (total - tail)) / tail;
+        const q = total < halfW ? 0 : (s - (total - tail)) / tail;
         let half = halfW * (1 + 0.03 * hand.wobble * (noise1(s * 0.35, sd) - 0.5)) * (1 + 0.6 * (press - 1));
         if (hand.rag > 0 && q > 0) half *= 1 + hand.rag * 1.4 * (noise1(s * 1.1, sd + 31) - 0.5) * Math.min(1, q);
         const e = smoothstep(half, half - Math.min(0.45, half * 0.3), av);
@@ -303,7 +304,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
         const s = S[k], lv = T[k];
         // a blob where the nozzle first touched down, a thinner tail where it lifted off
         const startBlob = 1 + 0.35 * Math.exp(-s / 1.5);
-        const tailT = clamp01((total - s) / Math.min(4, total * 0.3));
+        const tailT = total < halfW ? 1 : clamp01((total - s) / Math.min(4, total * 0.3));
         const w = halfW * (1 - lumpy + 2 * lumpy * noise1(s * 0.22, sd)) * startBlob * (0.5 + 0.5 * tailT);
         const av = Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3);
         if (av < w) {

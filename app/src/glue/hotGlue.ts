@@ -20,7 +20,7 @@
 import type { Rng } from '../util/random';
 import type { GlueField } from './field';
 import { HOT_DR, HOT_HEIGHT_MM, hotDecodeD, hotEncodeD, hotProfile } from './hotGlueCodec';
-import { clamp01, noise1, noise2, smoothstep } from './noise';
+import { clamp01, hash1, noise1, noise2, smoothstep } from './noise';
 import { beadHand, pressureFactor, type BeadHand } from './strokeHand';
 
 const NEG = -1e3;
@@ -440,8 +440,14 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
   // the hand that squeezed it (strokeHand.ts; the ladder value 0.5 hand is the plain look)
   const hand = P.hand ?? beadHand(0.5);
   const acc = newHotAcc(f, seed, 0.25 * hand.wobble);
-  const tailLen = Math.min(6, total * 0.4);
+  const tailLen = Math.min(4.5, total * 0.35);
   const Tm = Math.min(2.1, Math.max(0.55, halfW * 0.95));
+  // a dab (the gun did not move): a round dome, not a stroke of no length
+  if (total < halfW) {
+    addDab(f, acc, P, hand, Tm);
+    finishHot(f, acc, { tuck: false, merge: true });
+    return;
+  }
   const rt = Math.max(halfW * 1.7, 1) + 1.2;
   const thinOnly: BeadHand = { ...hand, blob: 0 };
   for (let k = 0; k < best.length; k++) {
@@ -452,7 +458,9 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
     let taper = hand.tailMin + (1 - hand.tailMin) * smoothstep(0, 1, tailT);
     // a clumsy hand's tail wanders: ragged width over the last stretch
     if (hand.rag > 0 && tailT < 1) taper *= 1 + hand.rag * 2 * (noise1(s * 1.3, seed + 31) - 0.5) * (1 - tailT);
-    let lump = 0.78 + 0.34 * noise1(s * 0.2, seed) + 0.16 * noise1(s * 0.7 + 3, seed + 5);
+    // the pulse of the trigger and the hand's speed: swells and waists a few mm long. Surface tension smooths away anything
+    // finer, so next to no short ripple (it read as a screw thread)
+    let lump = 0.66 + 0.56 * noise1(s * 0.17, seed) + 0.12 * noise1(s * 0.42 + 3, seed + 5);
     if (hand.wobble !== 1) lump = 1 + (lump - 1) * hand.wobble;
     // uneven pressure: thin spots where the squeeze let up (the blobs where too much came out are round lobes, below)
     const press = pressureFactor(thinOnly, noise1(s * BLOB_FREQ, seed + 21));
@@ -464,6 +472,21 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
   }
   if (hand.blob > 0) addPressureBlobs(f, acc, P, hand.blob, Tm);
   finishHot(f, acc, { tuck: false, merge: true });
+}
+
+/** One squeeze without moving: a round dome with the short pointed pip the nozzle pulled up (none from a flawless hand). */
+function addDab(f: GlueField, acc: HotAcc, P: HotStrokeParam, hand: BeadHand, Tm: number): void {
+  const { best, halfW, seed } = P;
+  let at = 0;
+  for (let k = 1; k < best.length; k++) if (best[k] < best[at]) at = k;
+  const x = f.X(at % f.w), y = f.Y(Math.floor(at / f.w));
+  const r = halfW * (1.2 + 0.5 * hand.blob);
+  const ang = hash1(7, seed) * Math.PI * 2;
+  const oval = hand.perfect ? 1 : 1 + 0.12 * hand.wobble * hash1(8, seed);
+  addLobe(f, acc, { x, y, a: r * oval, b: r, ang, T: Math.min(HOT_HEIGHT_MM * 0.92, Tm * 1.1) });
+  if (hand.perfect) return;
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  addTail(f, acc, { x0: x + ca * r * 0.5, y0: y + sa * r * 0.5, x1: x + ca * r * 1.75, y1: y + sa * r * 1.75, r0: r * 0.42, r1: 0.1, T: Tm * 0.55 });
 }
 
 /** Features per mm of the squeeze pressure along a bead: one possible blob or thin spot every ~9 mm. */
