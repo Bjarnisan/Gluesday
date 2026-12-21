@@ -1,4 +1,4 @@
-﻿import type { PaperType, PaperTypeId } from './types';
+import type { PaperType, PaperTypeId } from './types';
 
 /**
  * Paper type registry. Values are physical-ish and drive both the cut builder
@@ -290,9 +290,12 @@ export interface InkBleed {
   /** lift toward the paper white (0..1): blacks come out soft */ lift: number;
   /** pooling just inside dark edges (0..1) */ edgeDark: number;
   /** pigment settling into the paper tooth (0..1) */ granulation: number;
+  /** share of pixels in saturated colour where paper white skips through (0..1) */ skips: number;
+  /** blooms: slow density variation inside flat colour (+- fraction) */ bloom: number;
+  /** bleed along the paper grain, when the grain is known (0..1) */ aniso: number;
 }
 export const PAPER_INK_BLEED: Partial<Record<PaperTypeId, InkBleed>> = {
-  watercolor: { amount: 1, edgeMm: 0.15, washMm: 0.6, wash: 0.3, mute: 0.25, lift: 0.08, edgeDark: 0.3, granulation: 0.15 },
+  watercolor: { amount: 1, edgeMm: 0.2, washMm: 0.6, wash: 0.3, mute: 0.25, lift: 0.08, edgeDark: 0.3, granulation: 0.15, skips: 0.02, bloom: 0.08, aniso: 0.45 },
 };
 export function getInkBleed(id: PaperTypeId): InkBleed | undefined {
   return PAPER_INK_BLEED[id];

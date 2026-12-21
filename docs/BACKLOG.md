@@ -232,6 +232,8 @@ Row-level evidence of what was looked at, and when.
 
 | Round 6 (21 Dec): Render first reveal 61-73 -> 28-34 ms (cause: hidden-mounted PaperSheets measured 0x0; prewarm now mounts shown for one commit), layer ghost tail pop fixed, History chip was the app tooltip (rows use aria-description), View > Hand cursors menu item built. Watercolour (owner 21 Dec): pictures on watercolor paper now bleed softly (0.15 mm), colours mute 25% + diffuse 0.6 mm, granulation (build/watercolour.ts, PAPER_INK_BLEED); only 3 of 10 real references downloaded (Wikimedia 429), no wet-in-wet/backrun refs. Looks soft/slightly out of focus at 400%: OPEN - paper-white skips, pooled wet rims, anisotropic/grain-following bleed, Ink bleed slider, cut outline bleed, flat shape layers (Matisse) unchanged, re-gather references | PAP-58..60 |
 
+| Watercolour round 2 (21 Dec, seen at 150%/400%): wet-edge model (soft outer feather, darker pooled rim, transparent mixing, sparse paper-white skips ~1%, blooms, grain-following bleed) in build/watercolour.ts; 'Ink bleed' slider (level more, 0 = crisp/byte-identical, 50% default, 100% too heavy) via look.paper.inkBleed; 13 real references in references/29-watercolour/ + NOTES.md. Open: save/load of inkBleed untested, no slider usability test, 800% not looked at, Matisse style not judged separately, painted-paper collage reference missing, hard blooms barely visible on the soft demo pictures, flat shape layers unchanged | PAP-58..62 |
+
 ## Waiting on owner decision
 
 | Decision | Exact question | Source rows |

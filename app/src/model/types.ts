@@ -104,6 +104,8 @@ export interface PaperParams {
   thicknessMm?: number;
   gloss?: number;
   showThrough?: number;
+  /** Watercolour paper only: how far a printed picture bleeds into the paper, 0..1 (0 = crisp, undefined / 0.5 = the designed look, 1 = twice as much). */
+  inkBleed?: number;
   /**
    * Build-time only (never saved): the piece is a sticker on clear film. The albedo alpha then carries the printed-ink coverage
    * (the film is see-through where there is no ink), and the shader's u_clear turns that into the piece's own alpha.

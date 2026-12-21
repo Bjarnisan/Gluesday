@@ -78,7 +78,7 @@ export const PRINT_MODES: { value: PrintModeId; label: string; hint: string }[] 
   // (the id stays 'riso': stored projects keep working; the shown name is generic, no trade names: NFR-036)
   { value: 'riso', label: 'Stencil print (two inks)', hint: 'Two or three bright inks, grainy, slightly out of line' },
   { value: 'posterize', label: 'Flat colours', hint: 'Posterised flat colour areas (construction-paper cartoon)' },
-  { value: 'silhouette', label: 'Plain paper — not printed', hint: 'The picture is not printed: the piece is plain paper (its own colour and texture) cut to the outline' },
+  { value: 'silhouette', label: 'Plain paper â€” not printed', hint: 'The picture is not printed: the piece is plain paper (its own colour and texture) cut to the outline' },
   { value: 'none', label: 'As-is (no print effect)', hint: 'Colours and pictures shown exactly as they are; colour fills look like dyed paper' },
 ];
 
@@ -380,6 +380,11 @@ export function PaperSection(props: Props) {
       />
       <p className="pp-desc">{mixed('type') ? 'The selected pieces are on different papers: pick one for all of them.' : pt.description}</p>
       </Setting>
+      {hasPrint && look.type === 'watercolor' && (
+        <Setting level="more" changed={ovr('inkBleed')}>
+        <Slider label={L('Ink bleed', 'inkBleed')} fx="colourBleed" value={look.inkBleed ?? 0.5} min={0} max={1} step={0.01} ends={['Crisp', 'Bleeding']} {...fmt('inkBleed', pct, pctText)} hint="How far the printed colours soak into the watercolour paper: to the right the edges run and the colours mix more" onChange={(v) => set({ inkBleed: v }, 'inkBleed')} />
+        </Setting>
+      )}
       <Setting level="more" changed={ovr('aging')}>
       <Slider label={L('Age', 'aging')} fx="age" value={look.aging} min={0} max={1} step={0.01} ends={['New', 'Old']} {...fmt('aging', pct, pctText)} hint="Yellowing, fading and wear" onChange={(v) => set({ aging: v }, 'aging')} />
       </Setting>

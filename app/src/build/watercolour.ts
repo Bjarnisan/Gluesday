@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Watercolour print (owner, 21 Dec: "the water color needs work to be more realistic. The lines are too sharp and the colors
  * should be more muted and blend into each other a bit"). A picture printed on absorbent cotton watercolour paper does not
  * sit on the surface: the pigment soaks into the tooth, bleeds a fraction of a millimetre sideways, neighbouring colours
@@ -71,52 +71,149 @@ function valueNoise(x: number, y: number, seed: number): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + e) * u * v;
 }
 
+/** ln of a channel value as a transmittance (1..255 -> ln(v/255)); the geometric mean of two inks = transparent glazing. */
+const LN = new Float32Array(256);
+for (let v = 0; v < 256; v++) LN[v] = Math.log(Math.max(v, 1) / 255);
+
+function smooth(e0: number, e1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
 /**
  * The printed picture as it ends up in watercolour paper. data = RGBA of the w x h tile whose top-left is (ox, oy) in the
- * piece frame (so the granulation lines up between tiles), px/mm of that tile, the sheet's seed and its colour.
+ * piece frame (so the paper tooth and the blooms line up between tiles), px/mm of that tile, the sheet's seed and its colour.
+ * grainAngle (radians, optional): the paper's machine direction; the wet bleed runs a little further along it.
+ *
+ * What it models (references/29-watercolour/NOTES.md): a gaussian blur only looks out of focus, so the edge is built from
+ * wet-paint behaviour instead:
+ *  - wet edge: pigment spreads OUT of a dark shape into the lighter neighbour (soft feather there) while the dark side stays
+ *    defined, and a thin pooled rim just inside the dark edge comes out darker;
+ *  - transparent mixing: the diffused neighbour colour is combined multiplicatively (geometric mean), so overlaps darken
+ *    instead of greying;
+ *  - blooms: slow density variation inside flat colour plus a few hard-edged back-run blooms with a darker rim;
+ *  - paper-white skips where the tooth is high, granulation in the hollows, muting toward a warm grey.
  */
-export function applyWatercolourPrint(data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, pxPerMm: number, seed: number, paperRgb: [number, number, number], p: InkBleed): void {
+export function applyWatercolourPrint(data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, pxPerMm: number, seed: number, paperRgb: [number, number, number], p: InkBleed, grainAngle?: number): void {
   const n = w * h;
   if (n === 0 || !(p.amount > 0)) return;
   const a = p.amount;
   const tmp = new Uint8ClampedArray(data.length);
-  // soft = the pigment bled sideways a little (edges); wash = colours running into their neighbours (low frequency)
-  const soft = data; // result accumulates here
+  const orig = data.slice();
+  // soft = outer feather; mid = the rim scale; wash = colours running into their neighbours (low frequency)
+  const soft = data.slice();
   const sigSoft = p.edgeMm * a * pxPerMm;
+  const sigMid = Math.sqrt(sigSoft * sigSoft + (0.1 * a * pxPerMm) ** 2);
   const sigWash = p.washMm * a * pxPerMm;
   if (sigSoft >= 0.4) gaussBlur(soft, tmp, w, h, sigSoft);
-  const wash = soft.slice();
-  if (sigWash >= 0.6) gaussBlur(wash, tmp, w, h, Math.max(sigWash - sigSoft, 0.6));
-  const grainCell = Math.max(1, 0.16 * pxPerMm); // paper tooth: ~0.16 mm
+  const mid = soft.slice();
+  if (sigMid > sigSoft + 0.3) gaussBlur(mid, tmp, w, h, Math.sqrt(sigMid * sigMid - sigSoft * sigSoft));
+  const wash = mid.slice();
+  if (sigWash >= 0.6) gaussBlur(wash, tmp, w, h, Math.max(Math.sqrt(Math.max(sigWash * sigWash - sigMid * sigMid, 0)), 0.6));
+  const out = data; // result goes to data (orig, soft, mid, wash are separate buffers)
+
+  const toothCell = Math.max(3, 0.16 * pxPerMm); // tooth peaks and valleys ~0.1 mm
+  const grainCell = Math.max(1, 0.16 * pxPerMm);
+  const bloomCell = Math.max(2, 2.2 * pxPerMm), bloomCell2 = bloomCell * 2.7;
   const gMul = p.granulation * a;
-  const mute = p.mute * a, lift = p.lift * a, dark = p.edgeDark * a, mixW = p.wash * a;
+  const mute = Math.min(0.9, p.mute * a), lift = Math.min(0.6, p.lift * a), mixW = Math.min(0.9, p.wash * a);
+  const rim = Math.min(0.45, p.edgeDark * a * 1.0);
+  const skipP = p.skips * a, bloomAmt = p.bloom * a;
   const [pr, pg, pb] = paperRgb;
+  // bleed runs further along the grain: a short line average along it (taps in px), only when the grain is known
+  const hasGrain = grainAngle !== undefined && Number.isFinite(grainAngle) && sigSoft >= 0.4;
+  const gdx = hasGrain ? Math.cos(grainAngle as number) : 0, gdy = hasGrain ? Math.sin(grainAngle as number) : 0;
+  const reach = Math.max(1, 0.18 * a * pxPerMm);
+  const lineMix = hasGrain ? Math.min(0.6, p.aniso * a) : 0;
+
+  // paper-white skip map: tooth-sized blobs, clumped, softened by a small box blur so single pixels never show as dust
+  let skipMask: Float32Array = new Float32Array(0);
+  if (skipP > 0) {
+    skipMask = new Float32Array(n);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const px = x + ox, py = y + oy;
+        const v = valueNoise(px / toothCell, py / toothCell, seed ^ 0x7feb352d);
+        const clump = valueNoise(px / (grainCell * 5), py / (grainCell * 5), seed ^ 0x846ca68b);
+        const thr = 0.885 - 2.4 * skipP * (0.3 + 1.4 * clump);
+        skipMask[y * w + x] = smooth(thr, thr + 0.12, v);
+      }
+    }
+    const t2 = new Float32Array(n);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) t2[y * w + x] = (skipMask[y * w + Math.max(0, x - 1)] + skipMask[y * w + x] + skipMask[y * w + Math.min(w - 1, x + 1)]) / 3;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) skipMask[y * w + x] = (t2[Math.max(0, y - 1) * w + x] + t2[y * w + x] + t2[Math.min(h - 1, y + 1) * w + x]) / 3;
+    }
+  }
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      let r = soft[i], g = soft[i + 1], b = soft[i + 2];
-      const wr = wash[i], wg = wash[i + 1], wb = wash[i + 2];
-      // colours run into each other
-      r += (wr - r) * mixW; g += (wg - g) * mixW; b += (wb - b) * mixW;
-      // pigment pools just inside the edge of a dark shape: darker than its surroundings -> a touch darker still
-      const lumS = 0.3 * soft[i] + 0.59 * soft[i + 1] + 0.11 * soft[i + 2];
-      const lumW = 0.3 * wr + 0.59 * wg + 0.11 * wb;
-      const dd = lumW - lumS;
+      const oR = orig[i], oG = orig[i + 1], oB = orig[i + 2];
+      let sR = soft[i], sG = soft[i + 1], sB = soft[i + 2];
+      if (lineMix > 0) {
+        let lr = sR, lg = sG, lb = sB;
+        for (const t of [-1, -0.5, 0.5, 1]) {
+          const xx = Math.min(w - 1, Math.max(0, Math.round(x + gdx * reach * t))), yy = Math.min(h - 1, Math.max(0, Math.round(y + gdy * reach * t)));
+          const j = (yy * w + xx) * 4;
+          lr += soft[j]; lg += soft[j + 1]; lb += soft[j + 2];
+        }
+        sR += (lr / 5 - sR) * lineMix; sG += (lg / 5 - sG) * lineMix; sB += (lb / 5 - sB) * lineMix;
+      }
+      // wet edge: dark pigment spreads into its lighter neighbour (full feather), the dark side itself keeps most of its edge
+      const lumO = 0.3 * oR + 0.59 * oG + 0.11 * oB;
+      const lumS = 0.3 * sR + 0.59 * sG + 0.11 * sB;
+      const k0 = lumS < lumO ? 1 : 0.35;
+      let r = oR + (sR - oR) * k0, g = oG + (sG - oG) * k0, b = oB + (sB - oB) * k0;
+      const lum1 = 0.3 * r + 0.59 * g + 0.11 * b;
+      // pooled rim: just inside a dark edge the pigment is denser than the local mean
+      const lumM = 0.3 * mid[i] + 0.59 * mid[i + 1] + 0.11 * mid[i + 2];
+      const dd = lumM - lum1;
       if (dd > 0) {
-        const k = 1 - Math.min(0.35, (dark * dd) / 255 * 1.6);
-        r *= k; g *= k; b *= k;
+        const kk = 1 - rim * Math.min(1, (dd / (lumM + 12)) * 3.2);
+        r *= kk; g *= kk; b *= kk;
+      }
+      // transparent mixing: the diffused neighbour colour multiplies in (geometric mean) instead of averaging
+      if (mixW > 0) {
+        const wr = wash[i], wg = wash[i + 1], wb = wash[i + 2];
+        r = Math.exp((1 - mixW) * Math.log(Math.max(r, 1) / 255) + mixW * LN[wr | 0]) * 255;
+        g = Math.exp((1 - mixW) * Math.log(Math.max(g, 1) / 255) + mixW * LN[wg | 0]) * 255;
+        b = Math.exp((1 - mixW) * Math.log(Math.max(b, 1) / 255) + mixW * LN[wb | 0]) * 255;
+      }
+      // how much pigment there is here (0 = paper white .. 1 = dense)
+      const lum = 0.3 * r + 0.59 * g + 0.11 * b;
+      const dens = Math.min(1, Math.max(0, (255 - Math.min(r, g, b)) / 200));
+      const px = x + ox, py = y + oy;
+      // blooms: slow density variation inside colour, and a few hard-edged back-run blooms (lighter inside, dark rim)
+      if (bloomAmt > 0 && dens > 0.02) {
+        const n1 = valueNoise(px / bloomCell, py / bloomCell, seed ^ 0x2545f491);
+        const n2 = valueNoise(px / bloomCell2, py / bloomCell2, seed ^ 0x68e31da4);
+        const nn = n1 * 0.6 + n2 * 0.4;
+        let d = (nn - 0.5) * 2 * bloomAmt; // +-8 % pigment density
+        const wob = valueNoise(px / (bloomCell * 0.22), py / (bloomCell * 0.22), seed ^ 0x1b873593) - 0.5; // scalloped, cauliflower edge
+        const e = nn + wob * 0.11 - 0.6;
+        const edge = smooth(-0.02, 0.0, e) * (1 - smooth(0.0, 0.022, e)); // thin dark rim at the front
+        const inside = smooth(0.0, 0.05, e);
+        d += (-0.55 * inside + 0.9 * edge) * bloomAmt * Math.min(1, dens * 2);
+        r = pr - (pr - r) * (1 + d); g = pg - (pg - g) * (1 + d); b = pb - (pb - b) * (1 + d);
       }
       // granulation: pigment collects in the hollows of the tooth; shows most in the dense (dark) colours
-      const lum = 0.3 * r + 0.59 * g + 0.11 * b;
-      const nz = valueNoise((x + ox) / grainCell, (y + oy) / grainCell, seed) * 0.65 + valueNoise((x + ox) / (grainCell * 3.1), (y + oy) / (grainCell * 3.1), seed ^ 0x5bd1e995) * 0.35;
+      const nz = valueNoise(px / grainCell, py / grainCell, seed) * 0.65 + valueNoise(px / (grainCell * 3.1), py / (grainCell * 3.1), seed ^ 0x5bd1e995) * 0.35;
       const gf = 1 + gMul * (0.5 - nz) * 2 * (0.35 + 0.65 * (1 - lum / 255));
       r *= gf; g *= gf; b *= gf;
+      // paper-white skips: pigment misses the high spots of the tooth, mostly in saturated colour
+      if (skipP > 0 && dens > 0.12) {
+        const sk = 0.42 * Math.min(1, skipMask[y * w + x] * 1.5) * Math.min(1, (dens - 0.12) * 2.2);
+        if (sk > 0) {
+          r += (pr - r) * sk; g += (pg - g) * sk; b += (pb - b) * sk;
+        }
+      }
       // muted: chroma toward a warm grey of the same lightness...
       const l2 = 0.3 * r + 0.59 * g + 0.11 * b;
       r += (l2 * 1.02 - r) * mute; g += (l2 * 0.99 - g) * mute; b += (l2 * 0.93 - b) * mute;
       // ...and lighter: the paper's white shows through the thin pigment (blacks lift)
       r += (pr - r) * lift; g += (pg - g) * lift; b += (pb - b) * lift;
-      soft[i] = r; soft[i + 1] = g; soft[i + 2] = b;
+      out[i] = r; out[i + 1] = g; out[i + 2] = b;
     }
   }
 }
+
