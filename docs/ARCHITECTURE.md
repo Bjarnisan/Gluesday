@@ -645,10 +645,13 @@ download when the backend is not running; dropping a project file opens it, drop
 a temporary file, checks that it is a zip with a `project.json` and no unsafe paths, and keeps the previous version in
 `projects\.backups\`; a delete moves the file to `projects\.trash\` (newest 40 entries, 30 days).
 
-### Undo history in the file: built, not wired in yet
+### Undo and redo history in the file
 
-Today undo lives only in memory ([section 4](#undo)). The codec for history in saved files and in the autosave is
-built and unit-tested in `app/src/project/history/` but no app module imports it yet:
+Saved files and the autosave carry the undo and redo steps (`project/io.ts`, `project/autosave.ts`, History panel). A
+card counts as unchanged only when both its state and its redo list equal what was saved or opened (`isCleanState`;
+DOC-062): save, edit, undo is "unsaved". With "Saved cards keep: Off" the file holds no redo steps, so they are not
+compared. A redo step that would bring back a picture the card no longer has is not written. The code is in
+`app/src/project/history/`:
 
 | Module | What |
 |---|---|
@@ -660,8 +663,7 @@ built and unit-tested in `app/src/project/history/` but no app module imports it
 | `nav.ts`, `prefs.ts` | Undo / redo by n steps, History list rows; the "Saved cards keep: Off / 20 / 50 / 150 steps" preference (default 150 since 19 Dec, owner decision history-steps) |
 | `plan.ts`, `openGuard.ts` | Crash restore: offering the card "without the last change", and asking before opening a card that crashed |
 
-The wiring (save and open, autosave, the store API and the History panel) is tracked as DOC-046 to DOC-061 in the
-ledger, and the panel is part of the history design ([section 14](#14-designed-not-built-yet)).
+Requirements: DOC-046 to DOC-063 in the ledger.
 
 ### Versions and compatibility
 
