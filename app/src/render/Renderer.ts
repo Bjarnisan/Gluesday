@@ -2140,7 +2140,8 @@ export class Renderer {
   private edgeStrength(project: Project): number {
     const c = this.edgeKCache;
     if (c && c.finish === project.finish) return c.k;
-    const k = edgeOcclusionStrength(project.finish, renderedCapture(project));
+    // (flat light has no shadow of any kind; all of it is ambient, so the ring would draw as a black outline)
+    const k = lightRoleOf(project).flat ? 0 : edgeOcclusionStrength(project.finish, renderedCapture(project));
     this.edgeKCache = { finish: project.finish, k };
     return k;
   }

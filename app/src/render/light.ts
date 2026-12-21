@@ -44,6 +44,8 @@ export const FLASH_KIND_INDEX = LIGHT_KIND_ORDER.length;
 export interface CaptureLightRole {
   /** The capture's own lamp replaces the room's lights (flatbed scanner / copier). */
   lamp: 'scanner' | 'copier' | null;
+  /** Flat light (90s computer art, captureLighting 'flat'): even ambient from everywhere, no lamp, no shadow. Absent = off. */
+  flat?: true;
   /** The photographer's soft shade from the near edge (hand-held captures; rig projects only). */
   photographer: boolean;
   /** On-camera flash (captureLighting().cameraFlash). */
@@ -54,6 +56,7 @@ export interface CaptureLightRole {
 export function captureLightRole(c: CaptureSettings): CaptureLightRole {
   const req = captureLighting(c);
   const lamp = req.replaceWith === 'scanner-lamp' ? 'scanner' : req.replaceWith === 'copier-lamp' ? 'copier' : null;
+  if (req.replaceWith === 'flat') return { lamp: null, flat: true, photographer: false, flash: null };
   return { lamp, photographer: lamp === null && HANDHELD.has(c.mode), flash: lamp ? null : req.cameraFlash };
 }
 
@@ -65,7 +68,7 @@ export function lightRoleOf(project: Pick<Project, 'finish'>): CaptureLightRole 
 /** Value key of a role (computeLight memo, Renderer scene key). */
 export function lightRoleKey(r: CaptureLightRole): string {
   const f = r.flash;
-  return `${r.lamp ?? '-'}|${r.photographer ? 1 : 0}|${f ? `${f.kelvin},${f.sizeMm},${f.intensity},${f.offsetMm}` : '-'}`;
+  return `${r.lamp ?? (r.flat ? 'flat' : '-')}|${r.photographer ? 1 : 0}|${f ? `${f.kelvin},${f.sizeMm},${f.intensity},${f.offsetMm}` : '-'}`;
 }
 
 /**
@@ -91,7 +94,10 @@ const FLASH_SHAPE = { half: 0.03, glowK: 12 } as const;
 /** Effective lighting: a flatbed scanner (or copier) replaces the room light with its own lamp. */
 export function effectiveLighting(project: Project): Lighting {
   const l = project.lighting;
-  if (lightRoleOf(project).lamp) {
+  const role = lightRoleOf(project);
+  // flat light: the lamp is off and straight overhead, the ambient alone lights the card
+  if (role.flat) return { azimuthDeg: 90, elevationDeg: 90, intensity: 0, ambient: 1, warmth: 0, softness: 1 };
+  if (role.lamp) {
     // Scanner lamp: a bar sweeping under the glass. Light comes from one side of the bar
     // (screen top), fairly steep, quite soft, neutral-cool white.
     return { azimuthDeg: 90, elevationDeg: 58, intensity: 1, ambient: 0.62, warmth: -0.08, softness: 0.4 };
@@ -264,6 +270,13 @@ function domeSh(rgbA: readonly number[]): Float32Array {
   return sh;
 }
 
+/** Folded SH9 of light that is the same from every direction (flat light): no normal is lit differently from another. */
+function evenSh(rgbA: readonly number[]): Float32Array {
+  const sh = new Float32Array(27);
+  for (let c = 0; c < 3; c++) sh[c] = Math.max(0, rgbA[c]);
+  return sh;
+}
+
 /**
  * The exact classic mapping of the old single lamp (CONTRACT v1 section 6, brief LIGHTS 3.3). Old
  * projects (no rig) render through it unchanged; scan finish uses the old scanner lamp.
@@ -275,7 +288,7 @@ export function legacyRig(project: Project): RigGpu {
   const l = effectiveLighting(project);
   const li = classicLight(l);
   const amb = ambientColor(l.warmth);
-  const flash = lightRoleOf(project).flash;
+  const { flash, flat: flatLight } = lightRoleOf(project);
   const L = li.dir;
   const Lz = L[2];
   const Lz2 = li.intensity * Lz;
@@ -311,7 +324,7 @@ export function legacyRig(project: Project): RigGpu {
     n = 2;
   }
   padLights(n, pos, col, fall, shape);
-  const sh = domeSh(scale3(amb, li.ambient * ln));
+  const sh = (flatLight ? evenSh : domeSh)(scale3(amb, li.ambient * ln));
   const tint = new Float32Array(6);
   const tot = (c: number) => Math.max(1e-3, amb[c] * li.ambient + li.color[c] * Lz2 + fc[c] * Ef);
   for (let c = 0; c < 3; c++) tint[c] = (li.color[c] * Lz2) / tot(c);
@@ -343,7 +356,7 @@ export function legacyRig(project: Project): RigGpu {
     shape,
     sh,
     occ: [0, 0, 0, 0],
-    roomWin: 1,
+    roomWin: flatLight ? 0 : 1,
     envGain: 1,
     emit,
     envM: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]),
@@ -355,7 +368,7 @@ export function legacyRig(project: Project): RigGpu {
     shadow: { n: flash ? 2 : 1, pos: sPos, par: sPar, tint },
     finishWb,
     finishWbS: [1, 1, 1],
-    lampFalloff: 1,
+    lampFalloff: flatLight ? 0 : 1,
     orthoCamera: false,
     classic: true,
     k: ln,
@@ -432,6 +445,16 @@ export function gradeRgb(grade: number): [number, number, number] {
 function rigLights(project: Project, role: CaptureLightRole): { lights: RigLightIn[]; ambient: number; unevenness: number; photographer: boolean; envId: EnvironmentId } {
   const l = project.lighting;
   const r = l.rig!;
+  if (role.flat) {
+    // flat light: the lamp is off (its shadow removes nothing), the ambient is all there is; no room to reflect
+    return {
+      lights: [{ id: 'key', kind: 'lamp', K: 6504, az: 90, el: 90, soft: 1, I: 0, D: FAR_MM, exact: true }],
+      ambient: 1,
+      unevenness: 0,
+      photographer: false,
+      envId: 'plain',
+    };
+  }
   if (role.lamp) {
     // a flatbed scanner: its own lamp bar (directional, steep, neutral), even, no photographer
     return {
@@ -529,7 +552,7 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
   else {
     const meta = environmentMeta(envId);
     const aK = meta.ambientK ?? clamp(1e6 / (154 - 0.35 * (1e6 / clamp(lin[0].K, 1000, 15000) - 154)), 1800, 12000);
-    sh9N = domeSh(kelvinRgb(aK));
+    sh9N = role.flat ? evenSh([1, 1, 1]) : domeSh(kelvinRgb(aK));
   }
   const ambUp = shEval(sh9N, [0, 0, 1]);
 
@@ -559,7 +582,7 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
   Ec = scale3(Ec, occC);
   // M: the mood / manual matrix (auto: neutral at the card centre, flash included). The device white balance is
   // NOT in M [RV4]: the capture pass applies it to sceneWhite (pre-M) as linear gains.
-  const M = r.autoWhiteBalance || role.lamp ? cameraMatrix(mv(RGB2XYZ, Ec), 0) : cameraMatrix(kelvinXYZ(r.whiteBalanceK), 0);
+  const M = r.autoWhiteBalance || role.lamp || role.flat ? cameraMatrix(mv(RGB2XYZ, Ec), 0) : cameraMatrix(kelvinXYZ(r.whiteBalanceK), 0);
   const lumEc = Math.max(lum(Ec), 1e-6);
   const k = Math.pow(2, clamp(r.exposureEv, -1, 1)) / Math.max(lum(mv(M, Ec)), 1e-6);
 
@@ -644,7 +667,7 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
   for (const c of colV) Etot = add3(Etot, c);
   const slots = [0];
   if (L.length > nRoom) slots.push(nRoom);
-  else if (!role.lamp) {
+  else if (!role.lamp && !role.flat) {
     const fi = L.findIndex((x, i) => i > 0 && x.kd.canShadow && !!r.fills.find((f) => f.id === x.s.id)?.shadows);
     if (fi > 0) slots.push(fi);
   }
@@ -669,7 +692,7 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
     shape,
     sh,
     occ,
-    roomWin: envOn || L.some((x) => x.s.kind === 'window') ? 0 : 1,
+    roomWin: envOn || role.flat || L.some((x) => x.s.kind === 'window') ? 0 : 1,
     envGain: clamp(r.reflection, 0, 1.5),
     emit,
     envM,
