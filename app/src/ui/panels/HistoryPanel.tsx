@@ -5,6 +5,7 @@
  *
  * `HistoryList` is pure markup (tested as static markup); `HistoryPanel` wires it to the store.
  */
+import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../../state/store';
 import { Panel } from '../kit';
@@ -233,7 +234,7 @@ export function HistoryPanel() {
         )}
         <HistoryList rows={rows} onJump={(o) => jumpBy(o)} onPreview={onPreview} onPreviewEnd={() => gate.current?.leave()} />
       </Panel>
-      {hover && shown ? (
+      {hover && shown ? createPortal(
         <HistoryPreviewPopover
           layout={shown.layout}
           rendered={rendered}
@@ -244,7 +245,9 @@ export function HistoryPanel() {
           rect={hover.rect}
           viewportW={window.innerWidth}
           viewportH={window.innerHeight}
-        />
+        />,
+        // to the page body: a transformed ancestor in the side panel would otherwise make this fixed box relative to itself (off screen)
+        document.body,
       ) : null}
       <Panel title="Saved with the card" tone="alt" className="hist-saved">
         <HistoryPrefsPanel />

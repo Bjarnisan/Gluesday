@@ -40,10 +40,13 @@ vec3 osdOver(vec2 f, vec3 c) {
   vec2 a = osdFetch(p, vec2(m), u_osdPlay.xyz, g_lkDot);
   // stamp corner in u_osdPlay.w (0 bottom-right, 1 bottom-left, 2 top-right, 3 top-left), size scale in u_osdStamp.w; mirrors osdRect()
   float cc = u_osdPlay.w;
-  float ds = g_lkDot * u_osdStamp.w;
+  // never wider than the frame inside its margins; a top stamp sits below PLAY (top-left always, top-right when it would run into it)
+  float ds = g_lkDot * min(u_osdStamp.w, max(g_lkPx.x - 2.0 * m, g_lkDot) / max(u_osdStamp.x * g_lkDot, 0.001));
   vec2 sz = u_osdStamp.xy * ds;
   float sx = (cc < 0.5 || (cc > 1.5 && cc < 2.5)) ? g_lkPx.x - m - sz.x : m;
-  float sy = cc > 1.5 ? m + (cc > 2.5 ? (u_osdPlay.y + ${glf(OSD_PLAY_GAP_DOTS)}) * (u_osdPlay.x > 0.5 ? g_lkDot : 0.0) : 0.0) : g_lkPx.y - m - sz.y;
+  float playGap = (u_osdPlay.y + ${glf(OSD_PLAY_GAP_DOTS)}) * (u_osdPlay.x > 0.5 ? g_lkDot : 0.0);
+  bool clash = cc > 2.5 || (cc > 1.5 && sx < m + (u_osdPlay.x + ${glf(OSD_PLAY_GAP_DOTS)}) * g_lkDot);
+  float sy = cc > 1.5 ? m + (clash ? playGap : 0.0) : g_lkPx.y - m - sz.y;
   vec2 b = osdFetch(p, vec2(sx, sy), u_osdStamp.xyz, ds);
   c = mix(c, vec3(0.0), 0.7 * max(a.y, b.y));
   c = mix(c, vec3(0.96), a.x);

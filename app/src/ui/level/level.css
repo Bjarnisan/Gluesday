@@ -43,6 +43,45 @@
   text-align: left;
   white-space: normal;
 }
+/* UI-91 look: a paper tab with a strip of tape on its left edge (theme tape token), a dashed fold line under the caret, a
+   slightly darker, lifted tab while open. Only tokens; the strip stays inside the hand-cut outline so the clip never cuts it. */
+.lv-more-wrap .lv-more.pk-btn {
+  position: relative;
+  padding-left: 22px;
+}
+.lv-more-wrap .lv-more.pk-btn::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 8px;
+  bottom: 8px;
+  width: 9px;
+  background: var(--ui-tape);
+  border-radius: 1px;
+  opacity: 0.9;
+  pointer-events: none;
+  z-index: 0;
+}
+.lv-more-wrap .lv-more.pk-btn > * {
+  position: relative;
+  z-index: 1;
+}
+.lv-more-wrap .lv-more.is-open.pk-btn::after {
+  background: var(--ui-highlight);
+}
+.lv-more-caret {
+  border-left: 1px dashed var(--ui-ink-soft);
+  padding-left: 10px;
+}
+/* Less motion: the caret turns without a transition (there is none), and nothing else on the chip animates */
+@media (prefers-reduced-motion: reduce) {
+  .lv-more-wrap .lv-more.pk-btn,
+  .lv-more-caret,
+  .lv-peek-link {
+    transition: none;
+    animation: none;
+  }
+}
 .lv-more-text {
   display: flex;
   flex-direction: column;

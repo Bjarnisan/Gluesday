@@ -112,14 +112,14 @@ type CaptureSettingsView = ReturnType<typeof resolveCapture>;
  * Banner of the Lights / Room sections while the capture brings its own light (the scanner's lamp and lid; in later
  * phases the studio light of Digital render and the flat light of 90s computer art).
  */
-function LampNote(props: { info: LampInfo; shipped: ReadonlySet<CaptureFeature> }) {
+function LampNote(props: { info: LampInfo; shipped: ReadonlySet<CaptureFeature>; scope: 'scene-lights' | 'scene-room'; linkText: string }) {
   const { info } = props;
   // "Use a camera" picks the camera like its gallery tile (a shipped camera type)
   const go = () => (info.button.patch.mode === 'camera' ? pickCaptureMode('camera', props.shipped) : setCapture(info.button.patch, info.button.undo));
   return (
     <StickyNote className="sc-scan-note" seed="scan-note">
       <span>
-        <b>{info.title}</b> {info.text}
+        <b>{info.title}</b> {info.text} <PeekLink scope={props.scope}>{props.linkText}</PeekLink>
       </span>
       <Button size="sm" onClick={go} title={info.button.hint}>
         {info.button.label}
@@ -343,7 +343,7 @@ function LightsSection(props: { scene: SceneState; changed: boolean; sel: string
       canReset={props.changed}
       resetHint="Use the style's lights again"
     >
-      {props.lamp && <LampNote info={props.lamp} shipped={props.shipped} />}
+      {props.lamp && <LampNote info={props.lamp} shipped={props.shipped} scope="scene-lights" linkText="show my lights" />}
       {flashTakesSlot && <p className="pp-desc sc-note sc-flash-note">The flash uses one light slot: your dimmest extra light is off while it is on.</p>}
       <fieldset className="sc-fieldset" disabled={scanned}>
         <Setting level="more">
@@ -455,7 +455,7 @@ function RoomSection(props: { scene: SceneState; changed: boolean; lamp: LampInf
   const handheld = mode === 'camera' || mode === 'phone' || mode === 'film';
   return (
     <Section title={sectionTitle('Room', 'room', props.changed)} id="scene-room" level="simple" sectionChanged={props.changed} collapsible className="sc-sec" onReset={() => resetScene('room')} canReset={props.changed} resetHint="Use the style's room again">
-      {props.lamp && <LampNote info={props.lamp} shipped={props.shipped} />}
+      {props.lamp && <LampNote info={props.lamp} shipped={props.shipped} scope="scene-room" linkText="show my room" />}
       <fieldset className="sc-fieldset" disabled={!!props.lamp}>
         <p className="pp-desc">The room around the card: it tints the shadows and is what foil, glitter and glossy paper reflect.</p>
         <Setting level="more">

@@ -14,7 +14,9 @@ import './level.css';
 
 export function PeekLink(props: { scope: string; children: ReactNode }) {
   const { level } = useInterfaceLevel();
-  if (level === 'all') return null;
+  const open = useLevel((s) => s.peeked.has(props.scope));
+  // the link is for a hidden cause: at All, or once the chip is open, the cause is on screen already
+  if (level === 'all' || open) return null;
   return (
     <button type="button" className="lv-peek-link" data-level-peek-link={props.scope} onClick={() => useLevel.getState().peek(props.scope, true)}>
       {props.children}

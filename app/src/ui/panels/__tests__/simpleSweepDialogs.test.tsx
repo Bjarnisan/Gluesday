@@ -42,6 +42,9 @@ import libSrc from '../../references/ReferenceLibrary.tsx?raw';
 import logSrc from '../../diag/LogViewer.tsx?raw';
 import crashNoteSrc from '../../diag/CrashNote.tsx?raw';
 import sceneSrc from '../scene/ScenePanel.tsx?raw';
+import layersSrc from '../LayersPanel.tsx?raw';
+import toolbarSrc from '../Toolbar.tsx?raw';
+import peekSrc from '../../level/PeekLink.tsx?raw';
 import settingSrc from '../../level/Setting.tsx?raw';
 import scopeSrc from '../../level/LevelScope.tsx?raw';
 import levelsSrc from '../../level/levels.ts?raw';
@@ -175,5 +178,24 @@ describe('Reference library, Crash log, Warmth link (UI-83, UI-87), read from so
   it('the Warmth "device decides" note links to the hidden White balance (the Mood scope)', () => {
     expect(sceneSrc).toMatch(/<PeekLink scope="scene-mood">change in White balance<\/PeekLink>/);
     expect(sceneSrc).toContain('id="scene-mood"');
+  });
+});
+
+describe('Peek links for explained state (UI-83, UI-91), read from source', () => {
+  it('the lamp note (a camera or scanner replaces the lights) links to the hidden Lights and Room chips', () => {
+    expect(sceneSrc).toMatch(/<LampNote [^>]*scope="scene-lights" linkText="show my lights" \/>/);
+    expect(sceneSrc).toMatch(/<LampNote [^>]*scope="scene-room" linkText="show my room" \/>/);
+    expect(sceneSrc).toMatch(/<PeekLink scope=\{props\.scope\}>\{props\.linkText\}<\/PeekLink>/);
+    expect(sceneSrc).toContain('id="scene-lights"');
+    expect(sceneSrc).toContain('id="scene-room"');
+  });
+  it('the layer lock and the tool strip are never level-declared, so no hidden-cause note (and no link) is needed for them', () => {
+    expect(layersSrc).not.toMatch(/<Setting\b/);
+    expect(toolbarSrc).not.toMatch(/<Setting level="(more|all)"/);
+  });
+  it('the link is drawn only while its chip is closed and not at All; opening is session-only', () => {
+    expect(peekSrc).toMatch(/level === 'all' \|\| open/);
+    expect(peekSrc).toMatch(/peeked\.has\(props\.scope\)/);
+    expect(peekSrc).toContain('peek(props.scope, true)');
   });
 });

@@ -34,15 +34,20 @@ export function stampCornerCode(corner: StampCorner): number {
  * OSD_DOT_LINES / 480 of the frame height times `scale`; the margin stays unscaled. A top-left stamp sits below the PLAY
  * marker (`playH` dots high, 0 = no marker). The shader (shaders/screenLook.ts) does the same sum.
  */
-export function osdRect(corner: StampCorner, scale: number, frameW: number, frameH: number, osdW: number, osdH: number, playH = 0): { x: number; y: number; w: number; h: number } {
+export function osdRect(corner: StampCorner, scale: number, frameW: number, frameH: number, osdW: number, osdH: number, playH = 0, playW = 0): { x: number; y: number; w: number; h: number } {
   const dot = Math.max((frameH * OSD_DOT_LINES) / 480, 0.001);
   const m = OSD_MARGIN_DOTS * dot;
-  const w = osdW * dot * scale;
-  const h = osdH * dot * scale;
+  // the stamp never grows wider than the frame inside its margins (a 200 % stamp on a narrow card would be cut off)
+  const sc = Math.min(scale, Math.max(frameW - 2 * m, dot) / Math.max(osdW * dot, 0.001));
+  const w = osdW * dot * sc;
+  const h = osdH * dot * sc;
   const right = corner === 'bottom-right' || corner === 'top-right';
   const top = corner === 'top-right' || corner === 'top-left';
-  const below = corner === 'top-left' && playH > 0 ? (playH + OSD_PLAY_GAP_DOTS) * dot : 0;
-  return { x: right ? frameW - m - w : m, y: top ? m + below : frameH - m - h, w, h };
+  const x = right ? frameW - m - w : m;
+  // a top stamp sits below the PLAY marker: always at the left; at the right only when it would run into the marker (narrow card, big stamp)
+  const clash = corner === 'top-left' || (corner === 'top-right' && playW > 0 && x < m + (playW + OSD_PLAY_GAP_DOTS) * dot);
+  const below = clash && playH > 0 ? (playH + OSD_PLAY_GAP_DOTS) * dot : 0;
+  return { x, y: top ? m + below : frameH - m - h, w, h };
 }
 
 const PLAY_ROW = 0;

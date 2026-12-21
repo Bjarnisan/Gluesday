@@ -184,6 +184,15 @@ describe('stamp corner and size (RND-095/096)', () => {
     expect(below.y).toBe(24 + (9 + 2) * 3);
     expect(osdRect('top-right', 1, 640, 480, 50, 9, 9).y).toBe(24);
   });
+  it('a narrow card: the stamp is kept inside the frame and a top-right stamp drops below PLAY instead of covering it', () => {
+    const W = 360, H = 504, dot = (H * 3) / 480, m = 8 * dot; // a 5 x 7 card
+    const big = osdRect('top-right', 2, W, H, 67, 17, 9, 37);
+    expect(big.x).toBeGreaterThanOrEqual(m - 1e-9);
+    expect(big.x + big.w).toBeLessThanOrEqual(W - m + 1e-9);
+    expect(osdRect('top-left', 2, W, H, 67, 17, 9, 37).x + osdRect('top-left', 2, W, H, 67, 17, 9, 37).w).toBeLessThanOrEqual(W - m + 1e-9);
+    expect(osdRect('top-right', 1, W, H, 67, 17, 9, 37).y).toBe(m + 11 * dot); // runs into PLAY: below it
+    expect(osdRect('top-right', 1, 1000, 480, 67, 17, 9, 37).y).toBe(8 * 3); // wide frame: stays on the top row
+  });
   it('the corner codes and the look carry the placement', () => {
     expect(['bottom-right', 'bottom-left', 'top-right', 'top-left'].map((c) => stampCornerCode(c as never))).toEqual([0, 1, 2, 3]);
     expect(screenLookFor(vhs({ stampCorner: 'top-left', stampScale: 2 })).osdPlace).toEqual([3, 2]);
