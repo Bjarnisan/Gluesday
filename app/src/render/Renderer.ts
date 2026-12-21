@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Card compositor (WebGL2). OWNER: renderer agent.
  *
  * Pass structure (see render/contracts.ts):

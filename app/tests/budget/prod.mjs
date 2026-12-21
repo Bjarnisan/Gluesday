@@ -3,7 +3,7 @@
  * Production-build measurements (docs/REQUIREMENTS.md NFR-085, 086, 089, GPU timers). Needs the BUILT app served, e.g.
  * `.\start.ps1 -NoBrowser` (127.0.0.1:8765, serves app\dist). Report only (no golden gate): numbers go into the NFR rows.
  *
- *   node tests/budget/prod.mjs [--base http://127.0.0.1:8765] [--runs 3] [--json out.json] [--headed]
+ *   node tests/budget/prod.mjs [--base http://127.0.0.1:8765] [--runs 3] [--json out.json] [--headed] [--no-proxy]
  *
  *   cold start   a FRESH headless Edge (empty profile: no HTTP or shader cache) per run; navigation start -> demo card in the
  *                store, renderer warm-up done, 3 frames drawn (same definition as budget.mjs timeToFirstCardMs).
@@ -27,7 +27,9 @@ const opt = (k, d) => {
 };
 const BASE = String(opt('base', 'http://127.0.0.1:8765')).replace(/\/$/, '');
 const RUNS = Number(opt('runs', 3));
-const ARGS = ['--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-unsafe-swiftshader'];
+// --no-proxy-server: a fresh Chromium profile spends ~0.86 s on proxy auto-detection (WPAD) before its first request, even to 127.0.0.1;
+// that is an environment cost, not the app's. Default (without the flag) keeps it in the number, as the NFR rows always did.
+const ARGS = ['--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-unsafe-swiftshader', ...(argv.includes('--no-proxy') ? ['--no-proxy-server'] : [])];
 const r2 = (v) => Math.round(v * 100) / 100;
 const median = (a) => {
   const s = [...a].sort((x, y) => x - y);
