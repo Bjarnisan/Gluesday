@@ -2,9 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Layer, Project } from '../../model/types';
 import { DEFAULT_STICKER } from '../../model/sticker';
-import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
+import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, startLoose } from '../../model/factory';
 import { docForWrite, normalizeProject } from '../../project/zip';
+import { createGlitterLayer } from '../../glitter/model';
 import { useStore } from '../../state/store';
+import { fixInPlace } from '../../state/pieceDefaults';
 import { cleanDesk, normalizeDesk, setSwitch, tidyDesk } from '../log';
 import { deskScene } from '../scene';
 import { fromHand, handFollows, keepInHand, setPileUp, startDesk, stopDesk } from '../session';
@@ -80,6 +82,29 @@ describe('DOC-185 / DOC-188 the desk fills as you work', () => {
     expect(kinds()).toEqual(['film']);
     const [film] = scene().scraps;
     expect(film.discs!.every(([x]) => x < 0)).toBe(true);
+  });
+  it('glitter blown over the edge leaves specks on the side it went; glitter that stays on the card leaves none', () => {
+    const g = createGlitterLayer(st().project);
+    const pour = { k: 'pour', ink: 'red', seed: 5 } as never, blow = { k: 'blow', dirDeg: 90, seed: 6 } as never;
+    st().addLayer({ ...g, inks: ['red'], actions: [pour], stats: { held: 900, stray: 0, seam: 0, offCard: 0 } });
+    expect(kinds()).toEqual([]);
+    st().updateLayer(g.id, (l) => { if (l.kind === 'glitter') { l.actions.push(blow); l.stats.offCard = 150; } });
+    expect(desk()!.events).toMatchObject([{ k: 'specks', n: 150, dir: 90 }]);
+    const [s] = scene().scraps;
+    const right = s.discs!.filter(([x]) => x > scene().card.w).length;
+    expect(right / s.discs!.length).toBeGreaterThan(0.7);
+  });
+  it('gluing with a wet glue drips beside the card for a messy hand, once per gluing; a glue stick does not drip', () => {
+    const go = (glue: 'pva' | 'glue-stick') => {
+      st().setProject(startLoose({ ...createProject(), pieceDefaults: { ...createProject().pieceDefaults, skill: 0 } } as Project));
+      const id = add();
+      st().updateLayer(id, (l) => { l.look.glue = { ...l.look.glue, type: glue }; });
+      const film = desk()!.events.filter((e) => e.k === 'film').length;
+      fixInPlace([id]);
+      return [film, desk()!.events.filter((e) => e.k === 'film').length];
+    };
+    expect(go('glue-stick')).toEqual([0, 0]);
+    expect(go('pva')).toEqual([1, 1]);
   });
   it('switching the style of the whole card leaves nothing', () => {
     add();
@@ -262,6 +287,14 @@ describe('DOC-201 a seeded log', () => {
     const back = reopen(docForWrite(st().project));
     expect(back.desk).toEqual(desk());
     expect(deskScene(back)).toEqual(scene());
+  });
+  it('saving an opened card again changes no byte of the desk, balls thrown in a temper included', () => {
+    st().updateProject((d) => { d.pieceDefaults = { ...d.pieceDefaults, skill: 0 }; });
+    const ids = Array.from({ length: 12 }, () => add());
+    st().addLayer(createTapeLayer(st().project, 300, 300));
+    ids.forEach((id) => st().removeLayers([id]));
+    expect(desk()!.events.some((e) => e.k === 'discard' && e.far)).toBe(true);
+    expect(JSON.stringify(reopen(docForWrite(st().project)).desk)).toBe(JSON.stringify(desk()));
   });
   it('a card without a desk is written byte for byte as before: no key', () => {
     const p = createProject();
