@@ -165,10 +165,11 @@ void main() {
   // colour bounce (R-07): next to a coloured sheet the light that still reaches the ring has bounced off that sheet, so the ring
   // turns to its colour. Luminance is kept: the ring is as dark as before. (LOD about the ring's radius.)
   if (ao > 0.0) {
+    // (squared: near enough to linear light for a tint, and shorter to compile)
     vec2 tb = (u_toTex * vec3(v_canvas, 1.0)).xy;
-    vec4 cb = textureLod(u_albedo, (tb - u_imgMap.xy) * u_imgMap.zw, clamp(log2(max(eoR(dh2) * u_pxPerMm / u_pieceScale, 1.0)), 0.0, 10.0));
-    vec3 rc = pow(cb.rgb, vec3(2.2));
-    aoT *= 1.0 - BOUNCE_K * cb.a * (rc - dot(rc, vec3(0.2126, 0.7152, 0.0722)));
+    vec3 rc = textureLod(u_albedo, (tb - u_imgMap.xy) * u_imgMap.zw, log2(1.0 + eoR(dh2) * u_pxPerMm / u_pieceScale)).rgb;
+    rc *= rc;
+    aoT *= 1.0 - BOUNCE_K * (rc - dot(rc, vec3(0.2126, 0.7152, 0.0722)));
   }
   vec3 f = vec3(1.0) - rem * (1.0 - Tq) - (vec3(1.0) - u_sTint[0]) * aoT;
   f = clamp(f, 0.0, 1.0);
