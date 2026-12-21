@@ -219,7 +219,7 @@ describe('the panel footnote: exact strings', () => {
   });
 
   it('Footnote markup: the sentence, then the 44 px button "Show all settings"', () => {
-    const h = html(<Footnote text="Not shown here: Glue and Height." />);
+    const h = html(<Footnote data={{ sections: [{ title: 'Glue', changed: false }, { title: 'Height', changed: false }], settings: false }} />);
     expect(h).toContain('class="lv-footnote"');
     expect(h).toContain('data-level-chrome="footnote"');
     expect(h).toContain('<p class="lv-footnote-text">Not shown here: Glue and Height.</p>');

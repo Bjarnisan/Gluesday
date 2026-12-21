@@ -10,7 +10,7 @@ import { isPieceLayer } from '../../build/builder';
 import { effectiveElevationMm, engine } from '../../engine/Engine';
 import { layerFrame } from '../viewport/geometry';
 import { edgeGeometry, stretchSingle } from '../viewport/stretch';
-import { getStyle } from '../../model/styles';
+import { getStyle, STYLES } from '../../model/styles';
 import { mmToPx, pxToMm } from '../../model/units';
 import { Button, Panel, Slider, Toggle } from '../kit';
 import { NumField, Row, Section } from './controls';
@@ -142,11 +142,15 @@ function SizeFields(props: { project: Project; layer: Layer }) {
   };
   return (
     <>
-      {/* level: basic (Width, Height and Keep proportions: what a beginner reaches for next to Size) */}
+      {/* level: behind the chip. A beginner sizes a piece on the card (its corner and side handles) or with Size; typed
+          millimetres are for matching something */}
+      <Setting level="more">
       <Row>
         <NumField label="Width" suffix="mm" value={pxToMm(gw.w, dpi)} min={1} step={1} onChange={(v) => resize('w', v)} hint="Width of the piece on the card (or drag the chips on its left and right sides)" />
         <NumField label="Height" suffix="mm" value={pxToMm(gh.h, dpi)} min={1} step={1} onChange={(v) => resize('h', v)} hint="Height of the piece on the card (or drag the chips on its top and bottom sides)" />
       </Row>
+      </Setting>
+      <Setting level="more">
       <div className="pp-frow">
         <Toggle
           label="Keep proportions"
@@ -157,6 +161,7 @@ function SizeFields(props: { project: Project; layer: Layer }) {
           }}
         />
       </div>
+      </Setting>
     </>
   );
 }
@@ -259,11 +264,13 @@ function HeightSection(props: { project: Project; layers: Layer[] }) {
   const style = getStyle(project.styleId);
   const first = layers[0];
   const eff = effectiveElevationMm(project, first);
+  // changed by hand: not the height a new piece gets in this style (nor in any other: a style switch keeps a piece's height)
+  const changed = layers.some((l) => !STYLES.some((s) => Math.abs(s.defaultElevationMm - l.elevationMm) < 1e-6));
   // (one control, little effect on flat styles: it starts folded there; a clicked caret wins)
   return (
     // owner answer interface-height-simple: Simple shows Height on depth styles (2.5D and the like); flat styles keep it under
     // All settings. The style decides, never the skill (ui/panels/heightLevel.ts).
-    <Section title="Height" id="height" level={heightSectionLevel(style)} collapsible defaultCollapsed={!isDepthStyle(style)} className="pp-height">
+    <Section title="Height" id="height" level={heightSectionLevel(style)} sectionChanged={changed} collapsible defaultCollapsed={!isDepthStyle(style)} className="pp-height">
       <Setting level="simple">
         <Slider
           label="Raised above the card"

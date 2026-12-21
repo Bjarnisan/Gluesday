@@ -69,14 +69,15 @@ const fixtures: SurfaceFixture[] = Object.entries(modules)
   .flatMap(([, m]) => [...(m.surface ? [m.surface] : []), ...(m.surfaces ?? [])]);
 
 const warnings: string[] = [];
-/** Simple of All per surface; printed with LEVEL_COUNTS=1. */
+/** `LEVEL_COUNTS=1 npx vitest run --silent=false <this file>` prints Simple of All per surface, `LEVEL_COUNTS=labels` also what each one shows at Simple. */
+const countsMode = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env.LEVEL_COUNTS;
 const counts: string[] = [];
 const report = (msg: string) => {
   if (WARN_MODE) warnings.push(msg);
 };
 
 afterAll(() => {
-  if ((globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env.LEVEL_COUNTS) console.info(counts.join('\n'));
+  if (countsMode) console.info(counts.join('\n'));
   if (warnings.length) console.warn(`[level coverage] ${warnings.length} finding(s) (warn mode):\n  - ${warnings.join('\n  - ')}`);
 });
 
@@ -101,9 +102,10 @@ describe('level coverage runner', () => {
         const render = (level: 'simple' | 'all') => renderToStaticMarkup(<LevelOverride level={level}>{state.render()}</LevelOverride>);
         let findings: Finding[];
         try {
-          const r = analyzeSurface(fx, { simple: render('simple'), all: render('all') });
+          const r = analyzeSurface(fx, { simple: render('simple'), all: render('all') }, state.name === '');
           findings = r.findings;
           counts.push(`${fx.id}${state.name ? ` (${state.name})` : ''}: ${r.simpleCount} of ${r.allCount}, ceiling ${targetFor(fx.id)?.simple}`);
+          if (countsMode === 'labels') counts.push(...r.simpleLabels.map((l) => `    ${l.slice(0, 90)}`));
         } catch (e) {
           findings = [{ surface: fx.id, rule: 'render', message: `could not render: ${(e as Error).message}` }];
         }

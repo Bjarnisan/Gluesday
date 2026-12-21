@@ -15,6 +15,8 @@ export function setCard(pick: readonly PieceKind[] = [], styleId = 'cutglue', ch
     tape: createTapeLayer(p, 300, 300),
     glue: createGlueLayer(p),
   };
+  // new pieces land a little crooked at random: straight ones, so two renders can be compared
+  for (const l of Object.values(layers)) l.transform.rotation = 0;
   change?.(layers);
   useStore.getState().setProject({ ...p, layers: Object.values(layers) }, { resetHistory: true });
   useStore.getState().select(pick.map((k) => layers[k].id));

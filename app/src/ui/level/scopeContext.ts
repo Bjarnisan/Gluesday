@@ -23,6 +23,8 @@ export interface SettingScope {
   lone: string | null;
   /** The scope has no chip (`chip="none"`): what it hides can only be opened by All settings. */
   noChip?: boolean;
+  /** The whole section is declared `all`: Simple shows none of it until its footnote link is used. */
+  sectionAll?: boolean;
   /** Where Settings register (only while the interface is Simple). */
   store: ScopeStore | null;
 }
@@ -45,6 +47,8 @@ export interface ScopeInfo {
   /** The section differs from the style (A2: where only the section, not each field, is known to differ). */
   sectionChanged: boolean;
   peeked: boolean;
+  /** Simple, and a section declared `all` that its footnote link opened for now: it ends in a "Hide Height" button. */
+  opened: boolean;
   /** What the registered Settings add up to (empty at All). */
   summary: ScopeSummary;
   /** The chip is drawn: Simple, at least two `more` settings, and the scope has a chip. */
@@ -65,6 +69,7 @@ export const INERT_SCOPE_INFO: ScopeInfo = Object.freeze({
   chip: 'none',
   sectionChanged: false,
   peeked: false,
+  opened: false,
   summary: EMPTY_SUMMARY,
   showChip: false,
   chipOnly: false,

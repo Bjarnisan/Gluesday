@@ -31,6 +31,8 @@ export interface MarkupEl {
   text: string;
   /** Index just after its closing tag (or the end of the open tag for a void element). */
   end: number;
+  /** The whole markup it was read from. */
+  src: string;
 }
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
@@ -72,7 +74,7 @@ export function parseMarkup(html: string): MarkupEl[] {
     ATTR.lastIndex = 0;
     let a: RegExpExecArray | null;
     while ((a = ATTR.exec(attrText))) attrs[a[1]] = a[2] === undefined ? '' : decodeEntities(a[2]);
-    const el: MarkupEl = { tag, attrs, ancestors: stack.map((s) => s.el), start: m.index, text: '', end: m.index + whole.length };
+    const el: MarkupEl = { tag, attrs, ancestors: stack.map((s) => s.el), start: m.index, text: '', end: m.index + whole.length, src: html };
     out.push(el);
     if (!VOID.has(tag) && !selfClose) stack.push({ el, contentStart: m.index + whole.length });
   }
@@ -87,9 +89,14 @@ const INTERACTIVE_ROLES = new Set(['button', 'switch', 'tab', 'menuitem', 'menui
 /** A box that takes the focus only so the keyboard can scroll it (the crash log's lines): something to read, not a control. */
 const READING_ROLES = new Set(['log', 'document', 'region']);
 
+/** Fold buttons inside a log are the lines themselves: something to read. */
+const inLog = (el: MarkupEl) => el.ancestors.some((a) => a.attrs.role === 'log');
+
 /** Buttons, fields, links with an href, summaries, anything with an interactive role or a tab stop. */
 export function isInteractive(el: MarkupEl): boolean {
+  if (hasAttr(el, 'hidden')) return false; // not drawn: a file picker that a button opens
   if (el.tag === 'input') return el.attrs.type !== 'hidden';
+  if (inLog(el)) return false;
   if (el.tag === 'button' || el.tag === 'select' || el.tag === 'textarea' || el.tag === 'summary') return true;
   if (el.tag === 'a') return hasAttr(el, 'href');
   if (el.attrs.role && INTERACTIVE_ROLES.has(el.attrs.role)) return true;
@@ -100,9 +107,11 @@ export function isInteractive(el: MarkupEl): boolean {
 
 /**
  * Kit chrome that needs no `data-level-chrome` of its own: the section header with its caret and Reset button, tab rows,
- * dialog header and its close X. Lanes add to this list only for chrome of the kit itself.
+ * dialog header and its close X, and a dialog's footer (its action buttons are never level-declared unless a dialog says so).
+ * Lanes add to this list only for chrome of the kit itself. `sc-more-btn` is the old "More…" fold of the camera controls: it is
+ * drawn only at All, where the chips are not (A5).
  */
-export const EXEMPT_CLASSES: readonly string[] = ['pk-panel-head', 'pk-tabs', 'pk-dialog-head', 'pk-dialog-close'];
+export const EXEMPT_CLASSES: readonly string[] = ['pk-panel-head', 'pk-tabs', 'pk-dialog-head', 'pk-dialog-close', 'pk-dialog-foot', 'sc-more-btn'];
 
 const isLevelMarked = (el: MarkupEl) => hasAttr(el, 'data-level') || hasAttr(el, 'data-level-chrome');
 const isExempt = (el: MarkupEl) => classes(el).some((c) => EXEMPT_CLASSES.includes(c));
@@ -118,13 +127,27 @@ export function describeEl(el: MarkupEl): string {
   return `<${el.tag}${cls}> "${name.slice(0, 40)}"`;
 }
 
+/** The text of a Setting without the Settings inside it (the ✕ on every saved card is a Setting inside the list of cards). */
+function ownText(els: readonly MarkupEl[], el: MarkupEl): string {
+  const inner = els.filter((e) => e.start > el.start && e.end <= el.end && hasAttr(e, 'data-level'));
+  if (!inner.length) return el.text;
+  let out = '';
+  let at = el.start;
+  for (const e of inner) {
+    if (e.start < at) continue; // inside one that is already cut out
+    out += el.src.slice(at, e.start);
+    at = e.end;
+  }
+  return textOfMarkup(out + el.src.slice(at, el.end));
+}
+
 /** The labels of the Settings shown, in order (the text of each `[data-level]` wrapper, else the first control's name). */
 export function settingLabels(els: readonly MarkupEl[]): string[] {
   const out: string[] = [];
   for (const el of els) {
     if (!hasAttr(el, 'data-level')) continue;
     const inner = els.find((e) => e.start > el.start && e.end <= el.end && isInteractive(e) && e.attrs['aria-label']);
-    out.push(el.text || inner?.attrs['aria-label'] || '(unnamed)');
+    out.push(ownText(els, el) || inner?.attrs['aria-label'] || '(unnamed)');
   }
   return out;
 }
@@ -136,12 +159,19 @@ export function isOrderedSubset(small: readonly string[], big: readonly string[]
   return i === small.length;
 }
 
-/** Section frames (`pp-section`, not folded, not a note) with no control in their body. */
-export function emptySections(els: readonly MarkupEl[]): MarkupEl[] {
+const within = (els: readonly MarkupEl[], el: MarkupEl) => els.filter((e) => e.start > el.start && e.end <= el.end);
+const headOf = (els: readonly MarkupEl[], section: MarkupEl) => within(els, section).find((e) => classes(e).includes('pk-panel-head'))?.text ?? '';
+
+/**
+ * Section frames (`pp-section`, not folded, not a note) with nothing in their body at Simple. A section whose settings are all
+ * `more` is a header plus its chip in the live app (Lights, Room): `all`, the markup at All settings, tells the two apart.
+ */
+export function emptySections(els: readonly MarkupEl[], all: readonly MarkupEl[] = []): MarkupEl[] {
+  const chipOnly = (el: MarkupEl) => all.some((s) => classes(s).includes('pp-section') && headOf(all, s) === headOf(els, el) && within(all, s).some((e) => e.attrs['data-level'] === 'more'));
   return els.filter((el) => {
     const c = classes(el);
     if (!c.includes('pp-section') || c.includes('is-collapsed') || c.includes('pk-tone-note')) return false;
-    return !els.some((e) => e.start > el.start && e.end <= el.end && (isInteractive(e) || hasAttr(e, 'data-level')) && ![e, ...e.ancestors].some((a) => classes(a).includes('pk-panel-head')));
+    return !els.some((e) => e.start > el.start && e.end <= el.end && (isInteractive(e) || hasAttr(e, 'data-level')) && ![e, ...e.ancestors].some((a) => classes(a).includes('pk-panel-head'))) && !chipOnly(el);
   });
 }
 
@@ -177,6 +207,8 @@ export interface HiddenScope {
   all: MarkupEl[];
   /** The scope has no chip at all (`chip="none"`). */
   noChip: boolean;
+  /** The whole section is `all`: Simple shows none of it, and the panel footnote names it. */
+  section: boolean;
 }
 
 /** What each scope hides at Simple while its chip is closed, read from the All markup. */
@@ -187,7 +219,7 @@ export function hiddenByScope(all: readonly MarkupEl[]): HiddenScope[] {
     const scope = el.attrs['data-level-scope'];
     if (scope === undefined || el.attrs['data-level'] === 'simple' || el.attrs['data-keep'] === 'true') continue;
     let h = out.get(scope);
-    if (!h) out.set(scope, (h = { scope, more: [], all: [], noChip: el.attrs['data-level-chips'] === 'none' }));
+    if (!h) out.set(scope, (h = { scope, more: [], all: [], noChip: el.attrs['data-level-chips'] === 'none', section: el.attrs['data-level-section'] === 'all' }));
     (el.attrs['data-level'] === 'more' || el.attrs['data-changed'] === 'true' ? h.more : h.all).push(el);
   }
   return [...out.values()];
@@ -235,8 +267,11 @@ export interface SurfaceReport {
   allLabels: string[];
 }
 
-/** Runs every rule on one surface, given a function that renders it at a level. */
-export function analyzeSurface(fx: Pick<SurfaceFixture, 'id' | 'unit' | 'only' | 'chrome'>, markup: { simple: string; all: string }): SurfaceReport {
+/**
+ * Runs every rule on one surface, given its markup at both levels. `ownState`: the surface as it opens. Another state must keep the ceiling too, but "at most half of All" is
+ * about the first look.
+ */
+export function analyzeSurface(fx: Pick<SurfaceFixture, 'id' | 'unit' | 'only' | 'chrome'>, markup: { simple: string; all: string }, ownState = true): SurfaceReport {
   const part = (html: string) => {
     const els = parseMarkup(html);
     if (!fx.only) return els;
@@ -263,7 +298,7 @@ export function analyzeSurface(fx: Pick<SurfaceFixture, 'id' | 'unit' | 'only' |
   const simpleLabels = settingLabels(simpleEls);
   const allLabels = settingLabels(allEls);
   if (!isOrderedSubset(simpleLabels, allLabels)) add('order', `Simple is not an ordered subset of All (Simple: ${simpleLabels.join(' | ')}; All: ${allLabels.join(' | ')})`);
-  for (const el of emptySections(simpleEls)) add('empty-section', `Simple: the section "${el.text.slice(0, 30)}" is empty`);
+  for (const el of emptySections(simpleEls, allEls)) add('empty-section', `Simple: the section "${el.text.slice(0, 30)}" is empty`);
   for (const [name, els] of [['Simple', simpleEls], ['All', allEls]] as const) {
     for (const el of chipAndFoldSections(els)) add('chip-and-fold', `${name}: a section shows a chip and an old fold at once (${el.text.slice(0, 30)})`);
   }
@@ -272,7 +307,7 @@ export function analyzeSurface(fx: Pick<SurfaceFixture, 'id' | 'unit' | 'only' |
   const unit = fx.unit ?? (targetFor(fx.id)?.unit === 'interactive' ? 'interactive' : 'settings');
   const count = unit === 'interactive' ? countControls : countSettings;
   // the chips and the lone rows that the live app adds once its layout effects have run
-  const scopes = hiddenByScope(allEls);
+  const scopes = hiddenByScope(allEls).filter((h) => !h.section);
   const shown = scopes.filter((h) => simpleEls.some((e) => e.attrs['data-level-scope'] === h.scope) || !h.noChip);
   const lone = shown.filter((h) => h.more.length === 1).length;
   const chips = shown.filter((h) => h.more.length >= 2 && !h.noChip).length;
@@ -281,7 +316,7 @@ export function analyzeSurface(fx: Pick<SurfaceFixture, 'id' | 'unit' | 'only' |
   }
   const simpleCount = count(simpleEls) + lone + (unit === 'interactive' ? chips : 0);
   const allCount = count(allEls);
-  for (const f of checkBudget(fx.id, simpleCount, allCount)) add('budget', f.message);
+  for (const f of checkBudget(fx.id, simpleCount, allCount)) if (ownState || !f.share) add('budget', f.message);
   return { surface: fx.id, findings, simpleCount, allCount, simpleLabels, allLabels };
 }
 

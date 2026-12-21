@@ -217,7 +217,13 @@ describe('Layers tree (P39, P40, P42; LAYER_GROUPS 6.1)', () => {
     useStore.getState().select([layers[1].id]);
     const h = html(<LayersPanel />);
     const eyes = h.match(/<button[^>]*aria-label="(?:Hide|Show) [^"]+"[^>]*>/g) ?? [];
-    const locks = h.match(/<button[^>]*aria-label="(?:Lock|Unlock) [^"]+"[^>]*>/g) ?? [];
+    // (a piece row's lock is an All settings control: at Simple only a locked row shows one)
+    const all = html(
+      <LevelOverride level="all">
+        <LayersPanel />
+      </LevelOverride>,
+    );
+    const locks = all.match(/<button[^>]*aria-label="(?:Lock|Unlock) [^"]+"[^>]*>/g) ?? [];
     expect(eyes).toHaveLength(3);
     expect(locks).toHaveLength(3);
     for (const b of [...eyes, ...locks]) {
@@ -226,10 +232,10 @@ describe('Layers tree (P39, P40, P42; LAYER_GROUPS 6.1)', () => {
     }
     // the tooltip keeps the plain words of before (and the old names are gone)
     expect(h).toContain('title="Hide"');
-    expect(h).toContain('title="Lock (stops accidental moves)"');
+    expect(all).toContain('title="Lock (stops accidental moves)"');
     expect(h).not.toMatch(/aria-label="(?:Hide|Show|Unlock|Lock \(stops accidental moves\))"/);
     // the ▲ / ▼ buttons are out of the Tab order; one shortcut style; the panel's own action buttons stay in it
-    expect(h).toContain('tabindex="-1" aria-label="Raise piece"');
+    expect(all).toContain('tabindex="-1" aria-label="Raise piece"');
     expect(h).toContain('aria-label="Duplicate (Ctrl+D)"');
     expect(h).toContain('aria-label="Bring forward (])"');
     expect(h).not.toMatch(/aria-label="Duplicate \(Ctrl\+D\)"[^>]*tabindex/);
@@ -371,10 +377,26 @@ describe('Layers tree levels (UI-92)', () => {
       expect(h, level).toContain('aria-label="Hide Group 1"');
       expect(h, level).toContain('aria-label="Lock Group 1"');
       // one level wrapper for each of the three controls of the one group row
-      expect(h.match(/class="lv-setting"/g) ?? [], level).toHaveLength(3);
+      const groupRow = h.slice(h.indexOf('aria-label="Close “Group 1”"') - 400, h.indexOf('aria-label="Lock Group 1"'));
+      expect(groupRow.match(/class="lv-setting" data-level="simple"/g) ?? [], level).toHaveLength(3);
+      // a piece row: its lock and the raise and lower buttons are All settings only; at Simple they are in the right-click menu and in Height
+      expect(/aria-label="Lock (?!Group)/.test(h), level).toBe(level === 'all');
+      expect(h.includes('aria-label="Raise piece"'), level).toBe(level === 'all');
       // the fixed columns are always there, whatever a Setting does
       for (const col of ['lp-cell-caret', 'lp-cell-eye', 'lp-cell-lock']) expect(h, `${level} ${col}`).toContain(col);
     }
+  });
+
+  it('Simple: a locked piece shows its lock, and so does a piece whose group is locked', () => {
+    grouped();
+    const p = useStore.getState().project;
+    useStore.getState().setProject({ ...p, layers: p.layers.map((l, i) => (i === 2 ? { ...l, locked: true } : l)) }, { resetHistory: true });
+    const h = html(
+      <LevelOverride level="simple">
+        <LayersPanel />
+      </LevelOverride>,
+    );
+    expect(h.match(/aria-label="Unlock [^"]+"/g) ?? []).toHaveLength(1);
   });
 
   it('the tree is one quiet scope (no "more settings" chip on a list)', () => {
