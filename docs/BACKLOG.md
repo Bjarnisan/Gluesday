@@ -238,6 +238,8 @@ Row-level evidence of what was looked at, and when.
 
 | Kit Select swapped to PaperSelect (agent, 21 Dec): every Select call site now shows the paper menu (no native select left), rows 44 px (box-sizing bug fixed), seen: Style Card paper (16 rows, opens upward, scrolls) in construction and Render 'Add a light' in newsprint. OPEN: look at Look/NewProject/CuttingMat/LogViewer/CaptureControls dropdowns, other Style menus, per-level row height, Alt+Down interaction test | UI-11 |
 
+| Ledger upkeep 21 Dec pass 3 (agent): 19 rows Designed to Partly met (list in REQUIREMENTS_AUDIT_21DEC.md section 7), counts rewritten: 1244 requirements (358 Met, 357 Partly met, 3 In progress, 373 Designed, 70 Planned, 2 Not started, 50 Standing rule, 31 Superseded; 253 user, 991 deduced); Partly met list regenerated (357); restored the missing UI heading and fixed a glued GLU heading; the bundled 'Unwired modules' owner request has no row of its own (items covered by SKL-60/63/64, GLU-033, GLU-103; NFR-151 only suggested) | all |
+
 ## Waiting on owner decision
 
 | Decision | Exact question | Source rows |

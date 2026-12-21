@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 21 Dec 2026 (after the ledger audit; see docs/REQUIREMENTS_AUDIT_21DEC.md). Totals: 1239 requirements, 249 user and 990 deduced. Second pass 21 Dec: repeated no-gating sentence, stale peel and History notes and the Partly met list regenerated from the rows; no Status word changed, so the counts are unchanged.
+Snapshot: 21 Dec 2026 (after the ledger audit; see docs/REQUIREMENTS_AUDIT_21DEC.md). Totals: 1244 requirements, 253 user and 991 deduced. Second pass 21 Dec: repeated no-gating sentence, stale peel and History notes and the Partly met list regenerated from the rows; no Status word changed, so the counts are unchanged. Third pass 21 Dec: 19 Status words moved from Designed to Partly met (section 7 of that file), the table, area sentences and Partly met list were recomputed from the rows, and two damaged area headings (GLU, UI) and 15 bare line feeds were repaired.
 
 ### Status words
 
@@ -46,17 +46,17 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | CUT | 38 | 74 | 0 | 30 | 23 | 0 | 0 | 6 | 171 | 37 | 134 |
 | SKL | 6 | 13 | 0 | 38 | 4 | 0 | 1 | 8 | 70 | 14 | 56 |
-| PAP | 15 | 24 | 0 | 3 | 14 | 0 | 0 | 1 | 57 | 8 | 49 |
-| GLU | 24 | 45 | 0 | 70 | 5 | 0 | 0 | 0 | 144 | 44 | 100 |
-| CLR | 1 | 5 | 0 | 25 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
+| PAP | 15 | 29 | 0 | 3 | 14 | 0 | 0 | 1 | 62 | 12 | 50 |
+| GLU | 24 | 47 | 0 | 68 | 5 | 0 | 0 | 0 | 144 | 44 | 100 |
+| CLR | 1 | 7 | 0 | 23 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
 | RND | 78 | 65 | 0 | 8 | 18 | 0 | 1 | 3 | 173 | 42 | 131 |
 | TXT | 10 | 4 | 0 | 0 | 0 | 0 | 0 | 1 | 15 | 3 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 54 | 49 | 0 | 141 | 2 | 0 | 0 | 1 | 247 | 33 | 214 |
-| UI | 29 | 33 | 3 | 34 | 0 | 0 | 8 | 7 | 114 | 31 | 83 |
+| DOC | 54 | 61 | 0 | 129 | 2 | 0 | 0 | 1 | 247 | 33 | 214 |
+| UI | 29 | 36 | 3 | 31 | 0 | 0 | 8 | 7 | 114 | 31 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 55 | 17 | 0 | 39 | 3 | 1 | 31 | 4 | 150 | 18 | 132 |
-| **Total** | **358** | **333** | **3** | **392** | **70** | **2** | **50** | **31** | **1239** | **249** | **990** |
+| **Total** | **358** | **357** | **3** | **373** | **70** | **2** | **50** | **31** | **1244** | **253** | **991** |
 
 ### Gaps (Not started)
 
@@ -162,7 +162,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **SKL-64** · Pointer hotspot exact at every skill (owner: build order: L1-L3, UI design): ink-edge-within-0.25 px check, click-landing interaction test I8.
 - **SKL-70** · The Roughness slider changes edges visibly (owner: owner decisions build, docs/DECISIONS.md): See the row for what is still missing.
 
-**Paper (PAP)**: 24 rows
+**Paper (PAP)**: 29 rows
 
 - **PAP-04** · Silhouette print mode: See the row for what is still missing.
 - **PAP-05** · Posterize in a perceptual colour space: See the row for what is still missing.
@@ -188,8 +188,13 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **PAP-51** · Plate misregistration values (owner: build order): Halftone/magazine have no misregistration at all.
 - **PAP-56** · Thin paper lets the dark card show through faintly (owner: owner decisions build, docs/DECISIONS.md): a look check in the running app and on export; the calibration of the 4 % cap against a real photo of thin paper over a dark card (none seen). Reverses the opaque default of OPEN_QUESTIONS Paper-Q4 for these three papers only.
 - **PAP-57** · The thin-paper see-through costs no extra pass and leaves opaque papers exact: a GPU timing and the identity baseline run for the thin papers (their output changes by at most 4 % over a dark card, by design).
+- **PAP-58** · Pictures on watercolour paper look like real watercolour: soft bleeding edges (owner: 21 Dec): edges of the cut outline itself do not bleed (only the picture inside);
+- **PAP-59** · Watercolour pictures are muted and let the paper white through (owner: 21 Dec): calibration of the numbers against measured pigment chroma of a real print on cotton paper (references are paintings, not prints).
+- **PAP-60** · Pigment settles into the paper tooth (granulation) on watercolour paper: a stronger pigment-dependent granulation (only some pigments granulate) and a close-up comparison at 800 %.
+- **PAP-61** · Watercolour edges read as wet paint, not as blur (owner: 21 Dec round 2): not seen at 800 %; the hard cauliflower blooms are subtle in the demo picture (little flat colour);
+- **PAP-62** · Ink bleed slider and grain-following bleed (owner: 21 Dec round 2): the anisotropy is not visible in the demo at 400 % (little contrast to show direction).
 
-**Glue, layer contact, glitter and stickers (GLU)**: 45 rows
+**Glue, layer contact, glitter and stickers (GLU)**: 47 rows
 
 - **GLU-004** · Foam pads and hot glue lift pieces: See the row for what is still missing.
 - **GLU-007** · Tape responds to Pressing and Placing (owner: build order): no separate Pressing ('Rubbed down') or Placing channel exists, and the skill effect is not seen in a browser since 20 Dec.
@@ -200,7 +205,9 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **GLU-031** · When real see-through is used (owner: build order): No T >= 0.10 rule for pieces overlapping a lower piece, no wettest-area rule, no Clay dry rule.
 - **GLU-032** · Contact effects depend on skill (owner: build order): Glue has no skill input today (grep 'skill' in `app/src/glue` finds only test fixtures).
 - **GLU-033** · Contact effects depend on pressing (owner: build order): not yet drawn as contact area / lift / ridge sharpness in the shader (no render change); never looked at in the app.
+- **GLU-035** · Unpressed glued edges lift (owner: build order): Today's 'Lifted edges' slider (`app/src/ui/panels/LookSections.tsx:286-297`) changes lift through a rebuild (`build/rasterize.ts` computeLift), not live from Pressing.
 - **GLU-038** · Contact effects depend on glue use (owner: build order): No evenness control (Gluing/Spreading), no glue load map, no calibrated wet darkening.
+- **GLU-040** · Glue-stick lumps at low Gluing (owner: build order): No Gluing channel (21 Dec: `glueEvenness(skill)` exists and now scales wet cockle only for an explicit pressing;
 - **GLU-045** · Wet glue darkens paper (owner: build order): No albedo-dependent film ratio (GLU-046), no wet/tacky/set state or glue clock, no calibration (G9, G9c).
 - **GLU-054** · Wet glue lets more texture through (owner: build order): No wet show-through for printer-weight papers.
 - **GLU-056** · PVA squeeze-out beads (owner: build order): No wet milky bead state, coverage not tied to Gluing mess (20-60 % at 0.5-1), backdrop-relative limits not checked, gate G17.
@@ -235,15 +242,17 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **GLU-141** · How a piece is stuck down changes the piece itself (wetting, foam show-through, lift) (owner: this session): not yet seen in the app; foam sag and corner dimples, hot-glue show-through, tide-marks, ink feather, big-sheet bow, ageing stains, press bubbles (docs/ATTACH_EFFECTS.md, M rows).
 - **GLU-142** · Hot glue looks like clear 3D glue: glints, lens, melting beads (owner: this session): a faint darker patch still shows where two beads cross; no side-by-side with the photos at 200 percent; the colours are not measured against the photos.
 - **GLU-148** · Holographic glitter shifts colour with the view angle (owner: this session, backlog "glitter controls"): See the row for what is still missing.
-- **GLU-149** · Hot glue melts together across layers and reflects the room (owner: this session): See the row for what is still missing.
+- **GLU-149** · Hot glue melts together across layers and reflects the room (owner: this session): the cross-layer merge of hot glue has no evidence yet (the room reflection exists in code, seen: no).
 
-**Colour adjustments (CLR)**: 5 rows
+**Colour adjustments (CLR)**: 7 rows
 
 - **CLR-01** · Adjust colour and brightness (owner: build order: L4, print-adjust design): paper/medium limits (CLR-02..04, 06, 07), live finished-look preview (CLR-17+), compare, quick picks, Card photo colour.
 - **CLR-05** · How each adjustment behaves (owner: build order: L4, print-adjust design): See the row for what is still missing.
+- **CLR-06** · Black-point compensation and gamut clip (owner: build order: L4, print-adjust design): no black-point compensation and no per-medium gamut.
 - **CLR-10** · Adjustments stored per picture (owner: build order: L4, print-adjust design): card's own photo, style-switch/copy checks.
 - **CLR-14** · Glue and shadows see the adjusted print (owner: build order: L4, print-adjust design): See the row for what is still missing.
 - **CLR-22** · Typed values and keyboard steps (owner: build order: L4, print-adjust design): See the row for what is still missing.
+- **CLR-24** · Before/after compare (owner: build order: L4, print-adjust design): the '\' key and the aria-pressed toggle (the button is hold-only), looking at it in the running app.
 
 **Rendering (RND)**: 65 rows
 
@@ -325,7 +334,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **AI-06** · Masks pick pixels; tools make the outline (owner: tests-gates): no test or recorded check with a furry subject shows the outline is a tool path, not the matte's hair.
 - **AI-11** · Sticker outlines and sticker designs (owner: build order: L5, glitter and sticker design): No 0.5 alpha threshold, island drop or hole fill on the alpha.
 
-**Document and editing (DOC)**: 49 rows
+**Document and editing (DOC)**: 61 rows
 
 - **DOC-020** · Crash note leads with the card (owner: build order: H3b, W2): Wired; the real-crash walkthrough in a browser and a startup-flow test are still missing.
 - **DOC-029** · WebGL context loss note and checkpoint (owner: tests-gates): See the row for what is still missing.
@@ -344,10 +353,22 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **DOC-060** · History never blocks opening (owner: build order: H3a, W2): The open path does not read history yet.
 - **DOC-061** · History snapshots pass the migration seam (owner: build order: H3a, W2): Not wired.
 - **DOC-062** · Clean only when state and redo match (owner: build order: H2, W1): The store dirty flag does not use it yet.
+- **DOC-082** · Persistent mode leaves marks (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): no Dry fit / Stuck down mode (a piece counts as stuck when its own glue is not none), nothing is drawn, no look in the running app.
 - **DOC-089** · Count the dry-fit moves option (owner: build order: mark design waves M1 (W1): See the row for what is still missing.
 - **DOC-092** · Editing-mode switch controls (owner: build order: mark design waves M1 (W1): the 'Yes, as if glued all along · N marks' answer with hover preview (the recorder and the answer are now built, see DOC-087; a lifted glued piece also marks the piece beneath where they overlap: model/peelMarks.ts beneathMarks, state/peel.ts, state/__tests__/...
 - **DOC-098** · Tug badge before risky moves (owner: build order: mark design waves M1 (W1): See the row for what is still missing.
 - **DOC-112** · Peel marks spatial structure (owner: build order: mark design waves M1 (W1): See the row for what is still missing.
+- **DOC-114** · Torn paper colours are physical (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): no per-paper tint, no print-depth rule, no whiskers.
+- **DOC-115** · Glue residue tints (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): no per-glue tints, aged ghosts, dark-base haze or gloss halving.
+- **DOC-116** · Peel mark outline matches the piece (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): IoU, edge error and angle were never measured.
+- **DOC-117** · Glue residue tide line (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): not measured against the 1.4-2.4x bar.
+- **DOC-120** · Lifting tape corners (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): no careful-versus-ripped split and no aged yellow adhesive.
+- **DOC-121** · Lifting foam pads (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): no crumb islands.
+- **DOC-131** · Peel marks are deterministic (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): no baking, so no pixel-identity test.
+- **DOC-132** · Peel event caps (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): the 400 KB cap, the dry-fit move cap and the one-time status.
+- **DOC-138** · Dry fit gets nothing from peel code (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): the pixel-identical render check, nothing renders peels yet.
+- **DOC-139** · Peel marks baked in a worker (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): it bakes on the main thread, not in a worker;
+- **DOC-142** · Delete animations rip, bend, crumple (owner: build order: L1-L3, UI design): Not built; no fx/ code in the app.
 - **DOC-209** · Stretched pieces stay sharp; old cards unchanged (owner: stretch polish (later): no byte-for-byte pixel diff of an unstretched card against the build before the change (the indirect evidence is the pinned goldens, bit-exact matrix tests and the render gates passing); cut features (margin, rim, wobble) across the squeezed axis shrink at lar...
 - **DOC-211** · Side handles for several pieces and for tape (owner: stretch polish (later): a rotated piece in a stretched group is approximated without shear (the union's anchored edge can drift about 3 px); on a thin tape strip the end chips hide below 44 screen px at small zoom (the corner chips still work); the glue lane decides whether glue dots...
 - **DOC-212** · Group layers (owner: build order: layer groups G1 to G3 (before Wave 1): See the row for what is still missing.
@@ -377,18 +398,21 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **DOC-244** · Saved cards keep 150 undo steps by default (owner: build order: H3a, W2): See the row for what is still missing.
 - **DOC-246** · History steps preview when hovering (owner: hover preview): See the row for what is still missing.
 
-**User interface (UI)**: 33 rows
+**User interface (UI)**: 36 rows
 
 - **UI-01** · Whole UI in cut-out paper style (owner: build order: L1-L3, UI design): Native select popup (`ui/kit/index.tsx:359`) and other native-looking controls remain.
+- **UI-02** · UI looks physically made (owner: build order: L1-L3, UI design): Not built (the physical paper UI design is final).
+- **UI-11** · Paper listbox replaces the native select (owner: build order: L1-L3, UI design): no per-level row height, no live Alt+Down interaction test, and the Look, NewProject, CuttingMat and LogViewer dropdowns were not looked at.
 - **UI-22** · UI look preferences stored locally (owner: build order: L1-L3, UI design): No version field and no single normalising entry point for UI prefs.
-- **UI-23** · Quick tab-change animation (owner: build order: L1-L3, UI design): See the row for what is still missing.
-- **UI-24** · Tabs as index dividers (owner: build order: L1-L3, UI design): See the row for what is still missing.
-- **UI-25** · Tab animation feel by skill (owner: build order: L1-L3, UI design): See the row for what is still missing.
-- **UI-28** · Panes keep their scroll position (owner: build order: L1-L3, UI design): See the row for what is still missing.
-- **UI-30** · Rapid tab switching behaves (owner: build order: L1-L3, UI design): See the row for what is still missing.
-- **UI-31** · Paper enter and exit for overlays (owner: build order: L1-L3, UI design): See the row for what is still missing.
-- **UI-32** · Animation durations same at every craft (owner: build order: L1-L3, UI design): See the row for what is still missing.
-- **UI-33** · Closing overlays are inert (owner: build order: L1-L3, UI design): See the row for what is still missing.
+- **UI-23** · Quick tab-change animation (owner: build order: L1-L3, UI design): Not verified: the full trace for all 20 tab pairs, a mid-range or low-end machine and a real display with a scrollbar.
+- **UI-24** · Tabs as index dividers (owner: build order: L1-L3, UI design): Not verified: the full trace for all 20 tab pairs, a mid-range or low-end machine and a real display with a scrollbar.
+- **UI-25** · Tab animation feel by skill (owner: build order: L1-L3, UI design): Not verified: the full trace for all 20 tab pairs, a mid-range or low-end machine and a real display with a scrollbar.
+- **UI-27** · Prewarmed tabs open fast (owner: build order: L1-L3, UI design): Not verified: the full trace for all 20 tab pairs, a mid-range or low-end machine and a real display with a scrollbar.
+- **UI-28** · Panes keep their scroll position (owner: build order: L1-L3, UI design): Not verified: the full trace for all 20 tab pairs, a mid-range or low-end machine and a real display with a scrollbar.
+- **UI-30** · Rapid tab switching behaves (owner: build order: L1-L3, UI design): Not verified: the full trace for all 20 tab pairs, a mid-range or low-end machine and a real display with a scrollbar.
+- **UI-31** · Paper enter and exit for overlays (owner: build order: L1-L3, UI design): Not verified: the full trace for all 20 tab pairs, a mid-range or low-end machine and a real display with a scrollbar.
+- **UI-32** · Animation durations same at every craft (owner: build order: L1-L3, UI design): Not verified: the full trace for all 20 tab pairs, a mid-range or low-end machine and a real display with a scrollbar.
+- **UI-33** · Closing overlays are inert (owner: build order: L1-L3, UI design): Not verified: the full trace for all 20 tab pairs, a mid-range or low-end machine and a real display with a scrollbar.
 - **UI-41** · Less motion setting (owner: build order: L1-L3, UI design): No in-app 'Less motion' setting.
 - **UI-47** · Warm-up overlay while compiling: audit 20 Dec: built, not seen in a recorded browser check of its own; unit test added 20 Dec (`app/src/ui/viewport/__tests__/engineStatus.test.tsx`: shown with title, text, spinner and `role=status` while warming; gone when ready; not shown for a build alone);...
 - **UI-63** · Plain laser and die descriptions (owner: build order: L4, print-adjust design): No separate laser and die tools with their own plain descriptions yet.
@@ -2328,7 +2352,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 
 ## Paper (PAP)
 
-Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 57 requirements (15 met, 24 partly met, 3 designed, 14 planned, 1 superseded).
+Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 62 requirements (15 met, 29 partly met, 3 designed, 14 planned, 1 superseded).
 
 **PAP-01 · Paper types incl. the five named** — *Met* · user
 
@@ -2795,9 +2819,11 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Source: U (owner request 21 Dec, round 2).
 - Check: look.paper.inkBleed in model/types.ts; build/rasterize.ts drawFillBase scales `amount`; LookSections.tsx PaperSection. The project loader (project/*) was not touched: it does not whitelist paper fields, so a saved inkBleed round-trips as is. Tested (22 Dec) through the real packProject / unpackProject / normalizeProject: 0, 0.3, 1 and absent survive. FINDING: unlike glue.pressing, the loader (sanitizeLayerOptionals) does not clamp or drop a hand-edited out-of-range / non-number look.paper.inkBleed; the renderer is the guard (`inkBleedScale` in build/watercolour.ts clamps 0..1 and treats non-finite / non-number as the default). Optional hardening in project/zip.ts sanitizeLayerOptionals (not done, project/* is off limits): clamp look.paper.inkBleed to 0..1 or delete it when not finite.
 - Evidence: Seen: yes, 0 % / default / 100 % in looks13 r5zero, r5, r5full (400 %). Slider LOGIC tested (22 Dec, build/__tests__/watercolour.test.ts, inkBleedSaveLoad.test.ts): shown only for a picture on watercolour paper (`inkBleedSliderShown`, used by LookSections.tsx), 0 = amount 0 = pixels byte-identical to the input, undefined = 50 % = the designed look, 100 % = 2x, a bigger value gives a softer edge (right = more bleed). The slider widget itself was still not operated in a browser. Missing: the anisotropy is not visible in the demo at 400 % (little contrast to show direction).
-## Glue, layer contact, glitter and stickers (GLU) Update 21 Dec (lead): project/zip.ts sanitizeLayerOptionals now clamps look.paper.inkBleed to 0..1 and drops non-finite values (like glue.pressing).
+- Note: Update 21 Dec (lead): project/zip.ts sanitizeLayerOptionals now clamps look.paper.inkBleed to 0..1 and drops non-finite values (like glue.pressing).
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 144 requirements (24 met, 45 partly met, 70 designed, 5 planned).
+## Glue, layer contact, glitter and stickers (GLU)
+
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 144 requirements (24 met, 47 partly met, 68 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -3060,7 +3086,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Gate M2b: Pressing 0 vs 1 with other channels fixed.
 - Evidence: contact design §11.4 M2b, §4.1 (design notes, not in repo); build order W1 model-mixer (M gates), W4 glue-build. Missing: No code.
 
-**GLU-035 · Unpressed glued edges lift** — *Designed* (owner: build order) · deduced
+**GLU-035 · Unpressed glued edges lift** — *Partly met* (owner: build order) · deduced
 
 - Unpressed glued edges lift 0.2-1 mm at Pressing 0 (stiffer sheets more) and ≤ 0.02 mm at Pressing 1, and the lift height updates every frame while the Pressing fader is dragged.
 - Source: Deduced from contact design §3.3 Lift (F2, CR-06); contact design §11.3 G16b: Serves U014 (pressing) and the live-mixer feel of U014's 'volume control'.
@@ -3096,7 +3122,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Gate G9b: the wet patch follows the load map with correlation ≥ 0.8.
 - Evidence: contact design §4.1 (CR-01, D8), G9b (design notes, not in repo); build order W4 glue-build (load channel, GLUE_PAINTER_VERSION bump). Missing: Wetness today comes from the blurred bond channel R (`app/src/render/shaders/piece.ts:387-392`), not a load map.
 
-**GLU-040 · Glue-stick lumps at low Gluing** — *Designed* (owner: build order) · deduced
+**GLU-040 · Glue-stick lumps at low Gluing** — *Partly met* (owner: build order) · deduced
 
 - At Gluing 0, glue-stick lumps are smears along the stroke with aspect 2-4, 2-8 mm long and 0.05-0.3 mm high, and a wet lump never darkens more than 10 L\* below the sheet's single-layer colour.
 - Source: Deduced from contact design §4.1 Strokes; contact design §11.2 G12b: Quality bar for U014 glue unevenness.
@@ -3868,7 +3894,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: Environment reflection exists in code: `app/src/glue/hotGlueShader.ts:24-27, 99` (u_envOn, envSample, roomL), seen: no. Cross-layer merge: not checked here, no evidence yet (the backlog says the merge works only inside one layer). Row added in the 21 Dec ledger audit (docs/REQUIREMENTS_AUDIT_21DEC.md).
 ## Colour adjustments (CLR)
 
-Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 31 requirements (1 met, 5 partly met, 25 designed).
+Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 31 requirements (1 met, 7 partly met, 23 designed).
 
 **CLR-01 · Adjust colour and brightness** — *Partly met* (owner: build order: L4, print-adjust design) · user
 
@@ -3908,7 +3934,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 - Check: PA-G6: controls monotonic, ends fixed; PA-G5 identity at all-zero.
 - Evidence: print-adjust design §1; gates PA-G5, PA-G6 (design notes, not in repo). Partly built 20 Dec (seen: no): `color/adjust.ts` has identity at zero, fixed black/white, monotonic curves, white-safe warmth filter, vibrance (unit tests). Maths is linear light + sRGB-encoded tone curves, NOT Oklab; no paper limits. 21 Dec (seen: no): separate Oklab maths built, not wired into the sliders (kept byte-identical): `color/oklab.ts` (lightness / chroma / hue, gamut clip by chroma reduction, known-value tests in `color/__tests__/oklab.test.ts`).
 
-**CLR-06 · Black-point compensation and gamut clip** — *Designed* (owner: build order: L4, print-adjust design) · deduced
+**CLR-06 · Black-point compensation and gamut clip** — *Partly met* (owner: build order: L4, print-adjust design) · deduced
 
 - File black prints as the medium's black with shadow detail kept (black-point compensation), and out-of-gamut colours are softly clipped to the measured gamut of that print condition (ISO 15339 reference conditions per technique and paper surface).
 - Source: Deduced from U030 (18 Dec); print-adjust design §1 step 6, §1.1, §3: Soft-proofing as professional software does.
@@ -4041,7 +4067,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 - Check: PA-G17 exact labels, one step each.
 - Evidence: print-adjust design §9 Undo labels; gate PA-G17 (design notes, not in repo). Missing: No code.
 
-**CLR-24 · Before/after compare** — *Designed* (owner: build order: L4, print-adjust design) · deduced
+**CLR-24 · Before/after compare** — *Partly met* (owner: build order: L4, print-adjust design) · deduced
 
 - Holding '\\' or the Compare button (or clicking it as a toggle) shows the print without your colour changes on the same paper, light and capture.
 - Source: Deduced from U032 (18 Dec); print-adjust brief before/after; print-adjust design §6; work log 7 §3 (printadjust ADDED REQUIREMENT): Before/after removes guessing; toggle for users who cannot hold a key.
@@ -5625,7 +5651,7 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 
 ## Document and editing (DOC)
 
-Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 247 requirements (54 met, 49 partly met, 141 designed, 2 planned, 1 superseded).
+Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 247 requirements (54 met, 61 partly met, 129 designed, 2 planned, 1 superseded).
 
 **DOC-001 · Layers** — *Met* · user
 
@@ -6243,7 +6269,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Note: Pending implementation (markdesign M1-M5). Replaces: U016 working names 'Standard' and 'persistent'; Working names 'Dry fit' / 'Glued down' (work log 6 §1).; Working names 'Dry fit' / 'Glued down' in the mark design brief.
 - Note: 19 Dec (U071): new cards start in Dry fit (DOC-245).
 
-**DOC-082 · Persistent mode leaves marks** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
+**DOC-082 · Persistent mode leaves marks** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
 - In persistent mode, changes leave marks: taking off or moving a piece leaves residue, like paint residue.
 - Source: U016, 18 Dec.
@@ -6471,14 +6497,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: C13 grain aspect; grainTearFactor unit test.
 - Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
 
-**DOC-114 · Torn paper colours are physical** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-114 · Torn paper colours are physical** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Torn-paper colours are physical: dyed-through paper tears lighter in the same hue (5-15 % toward white, matte, with whiskers); white and printed paper show the core colour below 20 µm and lose the print deeper than 30 µm.
 - Source: Deduced from mark design §2.4.3; mark design §6.3 C5a, C5b: Quality bar for U016.
 - Check: C5a/C5b against the 23 label-tear, stamp-ghost, postcard and sticker-tear photos.
 - Evidence: mark design (design notes, not in repo). Started (not seen): torn pulp bakes as a slightly warm pale factor over the lit card (a pale tear over white card changes nothing); no per-paper tint, no print-depth rule, no whiskers.
 
-**DOC-115 · Glue residue tints** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-115 · Glue residue tints** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Glue residue has per-glue tints: fresh glue stick darkens 2-5 % and PVA 3-8 % with the blue drop ≥ the red drop, aged ghosts match the measured stamp-ghost colours, residue on dark bases reads as a light haze (up to 5 %), and on glossy bases it halves the gloss.
 - Source: Deduced from mark design §2.4.3 residue; mark design §6.3 C1, C2: Quality bar for U016 ('residue').
@@ -6486,14 +6512,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: mark design (design notes, not in repo). Started (not seen): residue bakes 2-5 % darker with blue dropping most; no per-glue tints, aged ghosts, dark-base haze or gloss halving.
 - Note: C2 is an inference until a home photo shoot (Q6).
 
-**DOC-116 · Peel mark outline matches the piece** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-116 · Peel mark outline matches the piece** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - A peel-mark outline matches where the piece was: IoU ≥ 0.95, edge error ≤ 0.2 mm and rotation error ≤ 0.3°.
 - Source: Deduced from mark design §6.3 C3: Quality bar for U016 ('leaves marks where it was').
 - Check: C3 against the 23 tilted yellow stamp ghost.
 - Evidence: mark design (design notes, not in repo). Started (not seen): marks are drawn from the mark box + rotation with ragged edges (up to about 1 mm for fibre-tear); IoU / edge-error / angle never measured.
 
-**DOC-117 · Glue residue tide line** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-117 · Glue residue tide line** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Glue residue shows a tide line: a rim 1-2 mm wide, 1.4-2.4x the interior darkening.
 - Source: Deduced from mark design §6.3 C4: Quality bar for U016.
@@ -6514,14 +6540,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: C7 against the album-remnant and poster-tear photos.
 - Evidence: mark design (design notes, not in repo). Missing: no remnants on the piece that was lifted; only the base card shows marks.
 
-**DOC-120 · Lifting tape corners** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-120 · Lifting tape corners** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Lifting tape corners leaves ≥ 85 % clean when done carefully, tears base fibres when ripped, and leaves yellowish adhesive when aged.
 - Source: Deduced from mark design §2.4 tape (R7); mark design §2.5; mark design §6.3 C9: Serves U016 for tape.
 - Check: C9: corner stains about 0.89/0.85/0.75 aged; careful ≥ 85 % clean.
 - Evidence: mark design (design notes, not in repo). Started (not seen): tape scars draw as pale scuffed squares at the corners; no careful-vs-ripped split, no aged yellow adhesive.
 
-**DOC-121 · Lifting foam pads** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-121 · Lifting foam pads** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Lifting a cured foam pad splits the foam, leaving crumbs over 30-70 % of the bonded area as islands streaked along the peel.
 - Source: Deduced from mark design §2.5; mark design §6.3 C10: Serves U016 (foam-pad leftovers).
@@ -6596,14 +6622,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: M8 gate: remnant edges use tearFiberMm of the paper; longer/denser fringe across the grain on newsprint and wrapping.
 - Evidence: mark design (design notes, not in repo). Missing: no remnant thickness or fringe.
 
-**DOC-131 · Peel marks are deterministic** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-131 · Peel marks are deterministic** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Peel marks are deterministic: each event stores its seed, noise is seeded by event seed and target millimetres, baking is byte-identical across runs and between worker and main thread, and undo, redo and reload give a hash-identical canvas.
 - Source: Deduced from mark design §2.8; mark design §6.1 U13; mark design §6.2 E1: Serves U017 (marks come back identical) and the determinism rule.
 - Check: U13; E1.
 - Evidence: mark design (design notes, not in repo). Started (not seen): marks are plain data seeded by hashSeed(layer seed, layer id, glue, event, i); same inputs give equal marks (peelMarks.test.ts). Missing: no baking, so no pixel-identity test.
 
-**DOC-132 · Peel event caps** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-132 · Peel event caps** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - A card keeps at most 1000 peel events or 400 KB and at most 200 uncounted dry-fit moves; visible marks are never dropped by compaction, and when the cap is reached the status says so once.
 - Source: Deduced from mark design §3.6; mark design §3.4 step 7: Serves U017 ('mind data growth').
@@ -6646,14 +6672,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
 - Note: Optional; needs the export dialog owner's agreement.
 
-**DOC-138 · Dry fit gets nothing from peel code** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-138 · Dry fit gets nothing from peel code** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - On a Dry fit card the peel code adds nothing: a contact preset render is pixel-identical with and without the peel feature.
 - Source: Deduced from mark design §6.2 E12: Keeps U017's off state truly off.
 - Check: E12 contact parity.
 - Evidence: mark design (design notes, not in repo). Started (not seen): a Loose piece (glue none) leaves no peel mark and the project has no peels key (peel.test.ts). Missing: the pixel-identical render check, nothing renders peels yet.
 
-**DOC-139 · Peel marks baked in a worker** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-139 · Peel marks baked in a worker** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Peel marks are baked in a worker and drawn by their own render-peel shader program.
 - Source: Deduced from work log 7 §5 (markdesign): render-piece is at its compile cap; baking off-thread keeps editing smooth.
@@ -6676,7 +6702,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: build plan (design notes, not in repo) L1-L3 (uidesign FX-CORE, FX-OVERLAY, FX-WATCH). Missing: Not built; no fx/ code in the app.
 - Note: Undo and For keeps parts must agree with the mark design.
 
-**DOC-142 · Delete animations rip, bend, crumple** — *Designed* (owner: build order: L1-L3, UI design) · user
+**DOC-142 · Delete animations rip, bend, crumple** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
 - Deleting a piece plays an animation showing it ripped, bent or sometimes crumpled as it is removed.
 - Source: U019, 18 Dec. The user wrote 'bendt' (bent) and 'crumbled' (crumpled).
@@ -7475,7 +7501,9 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: `ui/panels/__tests__/historyKind.test.ts` (every real undo label and its kind), `historyPanel.test.tsx` (one icon with data-kind per row, not a control); look at it by hand in each look.
 - Evidence: Built 21 Dec, seen: yes (21 Dec round 4: icons for move, rotate, colour, glue, text, add, hide, delete, start in Kraft and Midnight; the icon on the yellow current row was pale on yellow in Midnight, fixed in `history.css`). `ui/panels/historyKind.ts` (classifier from the label, because history entries carry only a label), `HistoryKindIcon.tsx` (stroke glyphs in currentColor), `HistoryPanel.tsx`, `history.css`. The kit's `Icon` set was not extended: it is multi-coloured paper cut-outs and a test pins its last icon.
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 114 requirements (29 met, 33 partly met, 3 in progress, 34 designed, 8 standing rules, 7 superseded).
+## User interface (UI)
+
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 114 requirements (29 met, 36 partly met, 3 in progress, 31 designed, 8 standing rules, 7 superseded).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -7487,7 +7515,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Update 21 Dec round 5: panel titles are now torn strips of chip paper with a 1 px paper-edge shadow, and the active right-panel tab has a strip of tape across its top (`ui/kit/kit.css`, section "paper strips and tape tab"; pure CSS, no layout change, no motion). Per-theme: chip/chip-ink tokens, contrast >= 4.5:1 in all six themes pinned by `ui/kit/paperStrip.test.ts`. seen: yes (21 Dec round 5: Layers title strip and the red Layers tab with tape in Kraft and Midnight). Not seen: the other four themes, other panels' titles. Still missing: native select popup, per-element random strip shape (CSS cannot hash; only two fixed shapes by even/odd panel).
 - Update 21 Dec round 5 (strips part 2): section titles inside panels (Photo cut-out, Photo colour, Cut, Glue ...), the toolbar flyout and the group card all use `.pk-panel-title`, so they already carried the strip; section titles now get a lighter, tighter one (`.pp-section .pk-panel-title` in `ui/kit/kit.css`: insets -1/-4/-2/-6 px, edge shadow 0.22 vs 0.4, own tear shape; contrast pinned for all six themes in `paperStrip.test.ts`). Also fixed: newsprint "History" tab ran off the right edge (`ui/panels/panels.css`). seen: yes (21 Dec round 5, headless 1440x900 `looks9`: Layers title and Properties section titles with a piece selected, in Construction, Newsprint, Holiday and Corkboard; all titles readable, none clipped, strips do not cover controls). Not seen: flyout and group card in these themes, Kraft/Midnight/other section titles after this change.
 
-**UI-02 · UI looks physically made** — *Designed* (owner: build order: L1-L3, UI design) · user
+**UI-02 · UI looks physically made** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
 - The user interface looks physically made.
 - Source: U019, 18 Dec.
@@ -7551,7 +7579,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Flat-sweep review: no text directly on desk texture.
 - Evidence: build plan (design notes, not in repo) L1-L3. No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
 
-**UI-11 · Paper listbox replaces the native select** — *Designed* (owner: build order: L1-L3, UI design) · deduced
+**UI-11 · Paper listbox replaces the native select** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
 - The native select popup is replaced by a paper listbox with full keyboard parity (open with Alt+Down/Enter/Space, arrows, Home/End, type-ahead, Esc, Tab commits); the OS colour picker, scrollbars and file dialogs stay native.
 - Source: Deduced from U019 (18 Dec); UI design §2.5, §2.8: Paper everywhere the app can draw it.
@@ -7666,7 +7694,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Gate H4: flag rects identical across tab changes.
 - Evidence: `app/src/ui/panels/panels.css` (`.rp-tabs .pk-tab { flex: 1 1 0 }`, equal fixed slots so the hidden-icon change no longer resizes flags), `tabMotion.test.ts` (source check). Built (seen: no); gate H4 rect comparison not run.
 
-**UI-27 · Prewarmed tabs open fast** — *Designed* (owner: build order: L1-L3, UI design) · deduced
+**UI-27 · Prewarmed tabs open fast** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
 - Switching to a prewarmed tab shows its first frame within 50 ms, keeps later frames ≤ 25 ms and stays at ≥ 55 fps; right-panel panes stay mounted and are prewarmed in idle time.
 - Source: Deduced from U019 (18 Dec); UI design §3.2, §8 gate P1: Render tab took 170 ms to mount on first visit.

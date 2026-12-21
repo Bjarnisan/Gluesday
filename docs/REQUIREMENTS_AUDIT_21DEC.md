@@ -136,3 +136,49 @@ Index list: the "Partly met" list is a plain bullet list, so it was regenerated 
 Counts: no Status word changed in this pass, so the At a glance table (checked per area against the rows: all 12 areas and the Total row match, 1208 rows plus 31 Superseded bullets = 1239), the per-area sentences and the snapshot totals are unchanged; one sentence was added to the snapshot line.
 
 Checks: the set of 1208 row headers is identical before and after; UTF-8, no BOM, 10292 CR and 10292 LF (all CRLF pairs), no mojibake, no BEL characters. BACKLOG.md untouched.
+## 7. Third pass (same day): Status words, counts, list, headings
+
+Scripted edits to `docs/REQUIREMENTS.md` only (copy of the file before this pass: session scratchpad `REQUIREMENTS.before3.md`). Rows with Status Designed whose latest Evidence says something is built or seen, with a stated gap, were moved to Partly met. No row was moved to Met (every one still names a gap). 19 Status words changed:
+
+| Row | Was | Now | Reason |
+|---|---|---|---|
+| GLU-035 | Designed | Partly met | `contactLiftMm` built and tested, not fed into the shader; Lifted edges slider still not live from Pressing |
+| GLU-040 | Designed | Partly met | `glueEvenness(skill)` exists and scales wet cockle for an explicit pressing; no stroke lumps |
+| CLR-06 | Designed | Partly met | `oklabToLinearClipped` and `color/blackpoint.ts` built and tested; not wired, no per-medium values |
+| CLR-24 | Designed | Partly met | Hold-to-compare "Show original" built and seen (21 Dec round 3); no `\` key or aria-pressed toggle |
+| UI-02 | Designed | Partly met | Round 5 slice built and seen (panel title strips, tape tab, Layers panel only) |
+| UI-11 | Designed | Partly met | PaperSelect built, seen and used at every call site; row height per level and some dropdowns still missing |
+| UI-27 | Designed | Partly met | Prewarm built and seen on the built app (22 Dec round 6); full P1 trace, slow machines, scrollbar not verified |
+| DOC-082 | Designed | Partly met | "Started": `peelMarksFor` and `withPeels` write `Project.peels` with tests |
+| DOC-114 | Designed | Partly met | "Started": torn pulp bakes as a pale factor over the card |
+| DOC-115 | Designed | Partly met | "Started": residue bakes 2-5 % darker |
+| DOC-116 | Designed | Partly met | "Started": marks drawn from mark box and rotation with ragged edges |
+| DOC-117 | Designed | Partly met | "Started": residue bakes a tide line along its edge |
+| DOC-120 | Designed | Partly met | "Started": tape scars drawn at corners |
+| DOC-121 | Designed | Partly met | "Started": foam scar drawn as a faint rectangle |
+| DOC-131 | Designed | Partly met | "Started": marks seeded by `hashSeed`, equal for equal inputs (`peelMarks.test.ts`) |
+| DOC-132 | Designed | Partly met | "Started": `capPeels` keeps the strongest 1000 marks |
+| DOC-138 | Designed | Partly met | "Started": a Loose piece leaves no peel mark (`peel.test.ts`) |
+| DOC-139 | Designed | Partly met | "Started (seen in a headless look)": `render/peelBake.ts` bakes and draws marks, on the main thread not a worker |
+| DOC-142 | Designed | Partly met | Layers panel row exit built (`useExitList`, `layerRowExit.test.ts`); card rip, bend and crumple not built |
+
+Left alone, evidence agrees with the Status: RND-136 (modules exist, not wired, stays Designed), CUT-023 and CUT-157 ("today:" describes old behaviour), UI-79 and UI-97 (In progress), UI-67, REF-12, REF-14, DOC-245, DOC-065 to DOC-078 and the other DOC-079 to DOC-129 rows that say their own behaviour has no evidence. No Met row says "not built" in its latest Evidence (NFR-052 only mentions a missing check). PAP-58 to PAP-62, GLU-149 and NFR-150 (added 21 Dec) have Status words that match their evidence.
+
+Counts recomputed from the rows by script (1213 row headers plus 31 Superseded bullets = 1244):
+
+| | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Total | 358 | 357 | 3 | 373 | 70 | 2 | 50 | 31 | 1244 | 253 | 991 |
+
+Rewritten: the At a glance table (areas PAP, GLU, CLR, DOC, UI and the Total row changed; PAP also gained 5 rows, PAP-58 to PAP-62, since the previous table), the 12 area-intro count sentences, and the snapshot line (1244 requirements, 253 user, 991 deduced, plus one sentence for this pass). The Partly met list was regenerated for all 357 rows: 333 existing entries kept verbatim, 24 added (PAP-58 to PAP-62, the 19 rows above) with their first "Missing:" clause, or a short hand-written gap where the row had none; the area counts in the list match the table.
+
+Repairs found while doing this (all in `docs/REQUIREMENTS.md`, no row header changed):
+
+- The "## Glue, layer contact, glitter and stickers (GLU)" heading had a sentence ("Update 21 Dec (lead): project/zip.ts sanitizeLayerOptionals ...") glued on to it, which broke the contents link. The heading is clean again and the sentence is now a "- Note:" line at the end of PAP-62, where it belongs (inkBleed clamp).
+- The "## User interface (UI)" heading was missing (the UI intro sentence followed the DOC section directly, so the contents link had no target). Restored.
+- 15 bare LF line endings (in PAP-61, PAP-62 and around the GLU heading, from rows written with LF only) were changed to CRLF. The file now has CRLF throughout.
+- Not owner-quoted missing rows: every "(owner," quote in BACKLOG.md was checked against rows (see the results at the end of this section).
+
+Checks: UTF-8, no BOM, no bare CR or LF, no mojibake, no BEL; the set of 1213 row headers is identical before and after (the new "## User interface (UI)" is a section heading, not a row).
+
+Owner quotes in BACKLOG.md: 18 lines carry "(owner," (lines 11, 29, 36, 44, 89, 90, 103, 139 to 143, 161, 164, 179, 180, 196, 197, 215). A text search of REQUIREMENTS.md found each quoted phrase in a row (GLU-149, CUT-043, PAP-58 to PAP-61, GLU-141, NFR-150, GLU-142, UI-113, UI-115, DOC-246, DOC-247, UI-112, UI-114, NFR-021). The one exception is line 103 ("Unwired modules ... can you work on these?"): the individual items have rows (hand cursors SKL-60/63/64, pressing GLU-033, stickers GLU-103), but the bundled instruction has no row of its own. Not added in this pass, because it is not clearly a distinct requirement; the suggestion NFR-151 from section 4 still stands. No rows were added in this pass.
