@@ -24,6 +24,8 @@ import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp,
 import { TRANSMIT_MIN_T, ambientColor, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
 import { HEIGHT_FS, PIECE_FS, PIECE_FS_LEAN, PIECE_FS_LEGACY_TORN, PIECE_VS, legacyTornRequested, piecePathNeedsFull } from './shaders/piece';
 import { fragMap } from './fragMap';
+import { setFilmContact } from '../sticker/filmContact';
+import { defaultPressing } from '../glue/contact';
 import { EF_REACH_MAX_MM, edgeFibresOn, edgeFibresStrength, packEdgeFibreUniforms, resolveEdgeFibres, type EdgeFibreParams } from './edgeFibres';
 import { bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
@@ -518,9 +520,9 @@ export class Renderer {
    * modes 3-7, a printed back side, glitter sparkle, a transmitting sheet), then the full one. The full program is normally already
    * compiled by the background prefetch; if not, kit.program() waits for / does its compile now.
    */
-  private pieceFor(paper: PaperType, print: Exclude<PrintModeId, 'auto'>, transmit: boolean, lean: Program): Program {
+  private pieceFor(paper: PaperType, print: Exclude<PrintModeId, 'auto'>, transmit: boolean, lean: Program, clear = false): Program {
     if (!LEAN_PIECE) return lean;
-    const need = piecePathNeedsFull({ printId: PRINT_ID[print], backPrint: getPaperSurface(paper.id).backPrint, sparkle: paper.sparkle ?? 0, transmit });
+    const need = piecePathNeedsFull({ printId: PRINT_ID[print], backPrint: getPaperSurface(paper.id).backPrint, sparkle: paper.sparkle ?? 0, transmit, clear });
     return need ? this.kit.program(...PIECE_FULL) : lean;
   }
 
@@ -2359,7 +2361,7 @@ export class Renderer {
       const b = tbox(so.blur ? Math.ceil(FROST_MAX_MM * pxPerMm * reg.scale) + 2 : 2);
       if (b[2] > b[0] && b[3] > b[1]) this.copyColor(f, b);
     }
-    const prog = this.pieceFor(paper, print, transmit, pieceProg);
+    const prog = this.pieceFor(paper, print, transmit, pieceProg, look.paper.clearFilm === true);
     restore();
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -2420,6 +2422,16 @@ export class Renderer {
       .f('u_liftMm', LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)))
       .f('u_opacity', opacity)
       .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
+    // a clear sticker touches the card sheet's bumps: the same offset and grain as the card draw
+    if (look.paper.clearFilm) {
+      setFilmContact(prog, {
+        paper: project.background.paper,
+        seedOff: [hash01(project.id, 'bx') * 300, hash01(project.id, 'by') * 300],
+        grain: project.canvas.widthPx >= project.canvas.heightPx ? [1, 0] : [0, 1],
+        textureStrength: project.finish.paperTexture ?? 1,
+        pressing: look.glue.pressing ?? defaultPressing(rl.layer.look?.cut?.skill ?? 0.5),
+      });
+    }
     this.setLight(prog, light, cam);
     this.setEdgeFibres(prog, fib, Math.floor(hash01(piece.seed, piece.key, 'ef') * 4093));
     this.setFragMap(prog, m, reg);
