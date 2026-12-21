@@ -84,7 +84,6 @@ export class SampledLights {
   readonly u: LightUniforms = lightUniforms();
   private rt: THREE.WebGLRenderTarget;
   private cam = new THREE.Camera();
-  private caster = new THREE.MeshBasicMaterial({ side: THREE.BackSide, colorWrite: false });
   private skyScale: [number, number, number] = [1, 1, 1];
   private skyKey = '';
 
@@ -120,7 +119,7 @@ export class SampledLights {
   }
 
   /** Chooses the light samples of pass `i` and draws their shadow maps for what is seen inside `view` (world mm, card plane). */
-  pass(gl: THREE.WebGLRenderer, scene: THREE.Scene, s: Scene3D, i: number, view: Bounds2): void {
+  pass(gl: THREE.WebGLRenderer, casters: THREE.Scene, s: Scene3D, i: number, view: Bounds2): void {
     const { u } = this;
     this.calibrate(s.ambientSh);
     const lamps = s.lights.slice(0, MAX_SAMPLES - SKY_SAMPLES);
@@ -135,8 +134,6 @@ export class SampledLights {
     u.gdLamps.value = lamps.length;
     u.gdTexel.value = texel;
     u.gdOcc.value.set(s.rig.occ[0], -s.rig.occ[1], s.rig.occ[2], s.rig.occ[3]);
-    const old = scene.overrideMaterial;
-    scene.overrideMaterial = this.caster;
     const autoClear = gl.autoClear;
     gl.autoClear = false;
     for (let k = 0; k < n; k++) {
@@ -160,9 +157,8 @@ export class SampledLights {
       this.rt.scissor.set(cx * TILE, cy * TILE, TILE, TILE);
       gl.setRenderTarget(this.rt);
       gl.clear(false, true, false);
-      gl.render(scene, this.cam);
+      gl.render(casters, this.cam);
     }
-    scene.overrideMaterial = old;
     gl.autoClear = autoClear;
   }
 
@@ -190,7 +186,6 @@ export class SampledLights {
   dispose(): void {
     this.rt.depthTexture?.dispose();
     this.rt.dispose();
-    this.caster.dispose();
   }
 }
 

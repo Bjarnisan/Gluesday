@@ -56,7 +56,8 @@ vec3 gdRoomAt(vec3 R, float rough) {
 
 const LOOP = /* glsl */ `
 #include <lights_fragment_begin>
-vec3 gdNw = normalize((vec4(geometryNormal, 0.0) * viewMatrix).xyz);
+// the sheet itself, without the relief of its fibres: what light can reach it at all
+vec3 gdNw = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
 float gdSky = 0.0;
 {
   vec2 gdo = gdW.xy - gdOcc.xy;
@@ -78,16 +79,28 @@ float gdSky = 0.0;
     dl.color = v * E * (PI / max(L.z, 0.05));
     dl.visible = true;
     vec3 keep = reflectedLight.directSpecular;
+    #ifdef USE_CLEARCOAT
+    vec3 keepCoat = clearcoatSpecularDirect;
+    #endif
     RE_Direct(dl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     // the sky's reflection comes from the room map; so do the lamps' when they are painted in it
-    if (sky || gdLampSpec < 0.5) reflectedLight.directSpecular = keep;
+    if (sky || gdLampSpec < 0.5) {
+      reflectedLight.directSpecular = keep;
+      #ifdef USE_CLEARCOAT
+      clearcoatSpecularDirect = keepCoat;
+      #endif
+    }
   }
   // light from below: off the card and the table
   irradiance += PI * gdBounce * (0.5 - 0.5 * gdNw.z) * gdDim;
 }
 {
   vec3 Vw = (vec4(geometryViewDir, 0.0) * viewMatrix).xyz;
-  radiance += gdRoomAt(reflect(-Vw, gdNw), material.roughness) * mix(0.35, 1.0, gdSky);
+  float gdOpen = mix(0.35, 1.0, gdSky);
+  radiance += gdRoomAt(reflect(-Vw, normalize((vec4(geometryNormal, 0.0) * viewMatrix).xyz)), material.roughness) * gdOpen;
+  #ifdef USE_CLEARCOAT
+  clearcoatRadiance += gdRoomAt(reflect(-Vw, normalize((vec4(geometryClearcoatNormal, 0.0) * viewMatrix).xyz)), material.clearcoatRoughness) * gdOpen;
+  #endif
 }
 `;
 

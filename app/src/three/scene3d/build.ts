@@ -528,7 +528,9 @@ export class SceneBuilder {
     }
     if (l.kind !== 'tape') return [];
     const hu = 0.5 * Math.max(1, l.lengthMm) * ppm * F.sx, hv = 0.5 * Math.max(1, l.widthMm) * ppm * F.sy;
-    const { clipped, key } = trim([[[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv]]], F, W, H);
+    // (torn ends and frayed sides reach past the nominal strip: room for them, the film says where the tape ends)
+    const mu = hu + 3, mv = hv + 1;
+    const { clipped, key } = trim([[[-mu, -mv], [mu, -mv], [mu, mv], [-mu, mv]]], F, W, H);
     if (!clipped.length) return [];
     const thick = TAPE_MM[l.tape] ?? 0.1;
     const edge = (u: number, v: number) => {
