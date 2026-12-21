@@ -80,7 +80,7 @@ beforeEach(() => {
 });
 
 describe('View menu', () => {
-  it('Render view and Show cut lines first, then All settings, Fit card, the zooms and Print size', () => {
+  it('Render view and Show cut lines first, then All settings, Fit card, the whole desk, the zooms and Print size', () => {
     expect(dropdown('view')).toEqual([
       'Render view | R',
       'Show cut lines',
@@ -88,6 +88,7 @@ describe('View menu', () => {
       'Hand cursors',
       '—',
       'Fit card | Ctrl+0',
+      'Show the whole desk',
       'Zoom in | Ctrl++',
       'Zoom out | Ctrl+−',
       'Actual pixels (100%) | Ctrl+1',

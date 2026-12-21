@@ -12,8 +12,9 @@ import { engine } from '../../engine/Engine';
 import { workSurfaceForCanvas, type Handedness, type WorkSurface } from '../../render/workSurface';
 import { useStore } from '../../state/store';
 
-/** The dominant hand of the user; there is no setting for it yet, so the right-handed layout (scrap lane on the right). */
+/** The right-handed layout (scrap lane on the right) unless the card says 'I cut with my left hand' (DOC-196, desk/). */
 const HANDED: Handedness = 'right';
+const handOf = (p: { desk?: { left?: true } }): Handedness => (p.desk?.left ? 'left' : HANDED);
 
 type CanvasLike = { widthPx: number; heightPx: number; dpi: number };
 
@@ -31,7 +32,7 @@ export function workSurfaceOf(canvas: CanvasLike, look: string, handed: Handedne
 /** The surface of the open card in the current UI look. */
 export function currentWorkSurface(): WorkSurface {
   const s = useStore.getState();
-  return workSurfaceOf(s.project.canvas, s.ui.theme);
+  return workSurfaceOf(s.project.canvas, s.ui.theme, handOf(s.project));
 }
 
 /** Pushes the surface to the engine whenever the card size, its dpi or the UI look changes. */
@@ -40,5 +41,6 @@ export function useWorkSurfaceSync(): void {
   const h = useStore((s) => s.project.canvas.heightPx);
   const dpi = useStore((s) => s.project.canvas.dpi);
   const look = useStore((s) => s.ui.theme);
-  useEffect(() => engine.setView({ workSurface: workSurfaceOf({ widthPx: w, heightPx: h, dpi }, look) }), [w, h, dpi, look]);
+  const hand = useStore((s) => handOf(s.project));
+  useEffect(() => engine.setView({ workSurface: workSurfaceOf({ widthPx: w, heightPx: h, dpi }, look, hand) }), [w, h, dpi, look, hand]);
 }

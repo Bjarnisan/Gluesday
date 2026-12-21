@@ -38,6 +38,8 @@ import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
 import { ViewControls } from './ViewControls';
+import { DeskLayer } from '../../desk/ui/DeskLayer';
+import { DeskBroom } from '../../desk/ui/DeskBroom';
 import { EngineStatusOverlay } from './EngineStatus';
 import { cardTargets, pieceTargets, snapMove, type SnapGuide, type SnapTarget } from './snap';
 import { edgeGeometry, edgeTravel, formatSizeMm, stretchMulti, stretchSingle, type EdgeGeom, type EdgeIndex, type MultiLayer, type StretchBase } from './stretch';
@@ -1042,6 +1044,7 @@ export function Viewport() {
       data-testid="viewport"
     >
       <canvas ref={canvas} className="viewport-canvas" />
+      <DeskLayer />
       {showSprite && <HandSprite host={wrap} tool={tool} skill={handSkill} seed={1} onEngaged={setSpriteEngaged} />}
       <Overlay
         project={project}
@@ -1065,6 +1068,7 @@ export function Viewport() {
       )}
       {project.layers.length === 0 && !project.background.imageAssetId && !active && !menu && <EmptyState />}
       <ViewControls />
+      <DeskBroom />
       <EngineStatusOverlay />
       {menu && <ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />}
       {dropHint && (
