@@ -8,7 +8,7 @@
  * BLEND enabled, blendFunc(ONE, ONE_MINUS_SRC_ALPHA), target bound with drawBuffers [true,false].
  */
 import type { GluePassApi, PassContext, PieceGpu, RenderLayer } from '../render/contracts';
-import { type GLKit, type Mat3, type Program, mat3Apply, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
+import { type GLKit, type Mat3, type Program, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
 import type { BuiltPiece } from '../build/types';
 import type { GlitterLayer, GlueLayer, GlueTypeId, TapeLayer } from '../model/types';
 import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPass';
@@ -18,6 +18,9 @@ import { resolveLook } from '../model/look';
 import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
 import { EDGE_AO_REACH_MM, edgeOcclusionSoft } from '../render/edgeOcclusion';
 import { effectiveDefault } from '../state/pieceDefaults';
+import { boxesOverlap, layerFootprints } from '../engine/stacking';
+import { effectivePressing } from './contact';
+import type { PressInput } from './hotPress';
 import { hashSeed } from '../util/random';
 import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
@@ -161,6 +164,8 @@ interface StrokeEntry extends TexEntry {
   cell: number;
   x0: number;
   y0: number;
+  /** The rise a covering piece makes over this glue (hot glue only). */
+  dome?: WebGLTexture | null;
 }
 
 /**
@@ -187,6 +192,8 @@ export function createGluePass(kit: GLKit): GluePass {
   const hotStrs = new Map<string, StrokeEntry | null>();
   /** Glue-layer stroke slot (`layer id|stroke index`) -> its current key in `strokes`. */
   const strokeSlots = new Map<string, string>();
+  /** This frame's rises over hot glue, drawn after all layers. */
+  const domes = new WeakMap<PassContext, { tex: WebGLTexture; w: number; h: number; m: Mat3; mmPerTexel: number; opacity: number }[]>();
   const profiles = new Map<string, TexEntry & { halfH: number }>();
   let tentTex: { tex: WebGLTexture; fbo: WebGLFramebuffer }[] | null = null;
   let serial = 0;
@@ -703,11 +710,16 @@ export function createGluePass(kit: GLKit): GluePass {
     return kit.texture({ width: w, height: h, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), filter: gl.LINEAR });
   }
 
+  function freeStroke(e: TexEntry & { dome?: WebGLTexture | null }) {
+    gl.deleteTexture(e.tex);
+    if (e.dome) gl.deleteTexture(e.dome);
+  }
+
   function evict<T extends TexEntry>(map: Map<string, T | null>, max: number) {
     if (map.size <= max) return;
     const entries = [...map.entries()].sort((a, b) => (a[1]?.used ?? 0) - (b[1]?.used ?? 0));
     for (const [k, v] of entries.slice(0, map.size - max)) {
-      if (v) gl.deleteTexture(v.tex);
+      if (v) freeStroke(v);
       map.delete(k);
     }
   }
@@ -1002,19 +1014,20 @@ export function createGluePass(kit: GLKit): GluePass {
           const cluster = hotCluster(ctx.project, layer.id, ctx.pxPerMm, (l) => (l.laid ? l.laid.skill : effectiveDefault(ctx.project, 'skill')));
           if (!cluster) return;
           const beads = cluster.strokes.length ? cluster.strokes : layer.strokes;
-          const key = `hotlayer|${layer.seed}|${skill}|${ctx.pxPerMm}|${beads.map((st: HotStroke) => `${st.layerSeed}.${st.index}.${st.skill}.${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
+          const press = hotPress(ctx, layer, beads, rl);
+          const key = `hotlayer|${press.key}|${layer.seed}|${skill}|${ctx.pxPerMm}|${beads.map((st: HotStroke) => `${st.layerSeed}.${st.index}.${st.skill}.${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
           let e = strokes.get(key);
           if (e === undefined) {
             const slot = `${layer.id}|hot`;
             const prev = strokeSlots.get(slot);
             if (prev !== undefined && prev !== key) {
               const old = strokes.get(prev);
-              if (old) gl.deleteTexture(old.tex);
+              if (old) freeStroke(old);
               strokes.delete(prev);
             }
             strokeSlots.set(slot, key);
-            const sm = timed('stroke map', () => buildHotLayerMap(beads, ctx.pxPerMm, layer.seed, skill));
-            e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0 } : null;
+            const sm = timed('stroke map', () => buildHotLayerMap(beads, ctx.pxPerMm, layer.seed, skill, press.input));
+            e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0, dome: sm.dome ? uploadRGBA(sm.dome, sm.w, sm.h) : null } : null;
             strokes.set(key, e);
           }
           if (e) {
@@ -1022,6 +1035,11 @@ export function createGluePass(kit: GLKit): GluePass {
             let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
             m = mat3Mul(m, mat3Scale(e.cell, e.cell));
             drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
+            if (e.dome) {
+              const list = domes.get(ctx) ?? [];
+              list.push({ tex: e.dome, w: e.w, h: e.h, m, mmPerTexel: (e.cell / ctx.pxPerMm) * Math.sqrt(Math.abs(det2(lin(rl.layerMatrix)))), opacity: layer.opacity });
+              domes.set(ctx, list);
+            }
           }
           evict(strokes, 256);
           return;
@@ -1057,6 +1075,32 @@ export function createGluePass(kit: GLKit): GluePass {
       }
     },
 
+    drawGlueDomes(ctx: PassContext) {
+      const list = domes.get(ctx);
+      if (!list) return;
+      domes.delete(ctx);
+      enter();
+      try {
+        // multiply blend around 1 (result = 2 * source * destination): slopes facing the light brighten, the others darken
+        gl.blendFunc(gl.DST_COLOR, gl.SRC_COLOR);
+        const p = kit.program('glue-dome', GLUE_VS, DOME_FS);
+        for (const d of list) {
+          p.use()
+            .mat3('u_view', ctx.view)
+            .mat3('u_mat', d.m)
+            .f('u_size', d.w, d.h)
+            .tex('u_map', d.tex)
+            .f('u_mmPerTexel', d.mmPerTexel)
+            .f('u_opacity', d.opacity);
+          setMat2(p, 'u_rot', normRot(lin(d.m)));
+          setLight(p, ctx);
+          kit.drawQuad();
+        }
+      } finally {
+        leave(ctx);
+      }
+    },
+
     drawGlitterLayer(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer) {
       enter();
       try {
@@ -1069,7 +1113,7 @@ export function createGluePass(kit: GLKit): GluePass {
     dispose() {
       glitter.dispose();
       for (const e of overlays.values()) if (e) gl.deleteTexture(e.tex);
-      for (const e of strokes.values()) if (e) gl.deleteTexture(e.tex);
+      for (const e of strokes.values()) if (e) freeStroke(e);
       for (const e of profiles.values()) gl.deleteTexture(e.tex);
       profiles.clear();
       for (const e of hotStrs.values()) if (e) gl.deleteTexture(e.tex);
@@ -1101,6 +1145,58 @@ export function createGluePass(kit: GLKit): GluePass {
     },
   };
 }
+
+/**
+ * The pieces above and below a hot-glue layer (in the draw order) that its beads reach, as rings in the layer's local mm.
+ * `key` changes when any of them moves or is pressed differently.
+ */
+function hotPress(ctx: PassContext, layer: GlueLayer, beads: readonly HotStroke[], rl: RenderLayer): { input: PressInput; key: string } {
+  const input: PressInput = { above: [], below: [] };
+  const at = ctx.layers?.indexOf(rl) ?? -1;
+  if (at < 0) return { input, key: '' };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of beads.length ? beads : layer.strokes)
+    for (const [x, y] of s.points) {
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+  const pad = 12 * ctx.pxPerMm;
+  const box = { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad };
+  const inv = mat3Invert(rl.layerMatrix);
+  let key = '';
+  ctx.layers!.forEach((other, i) => {
+    const built = other.built;
+    if (!built || i === at) return;
+    const toLocal = mat3Mul(inv, other.layerMatrix);
+    built.pieces.forEach((piece, n) => {
+      const g = layerFootprints({ ...built, pieces: [piece] }, toLocal)[0];
+      if (!g || !boxesOverlap(g.box, box)) return;
+      const rings = g.rings.map((r) => r.map(([x, y]) => [x / ctx.pxPerMm, y / ctx.pxPerMm] as [number, number]));
+      const pressing = effectivePressing(piece.look);
+      (i > at ? input.above : input.below).push({ rings, pressing });
+      key += `${i > at ? 'a' : 'b'}${built.version}.${n}.${pressing.toFixed(2)}.${Array.from(toLocal, (v) => Math.round(v * 100)).join(',')};`;
+    });
+  });
+  return { input, key };
+}
+
+/** The soft rise of paper over the glue under it, as a lighting factor around 0.5 (blended 2 * source * destination). */
+const DOME_FS = `#version 300 es
+precision highp float;
+in vec2 v_tex;
+uniform sampler2D u_map;
+uniform vec2 u_size;
+uniform float u_mmPerTexel, u_opacity;
+uniform mat2 u_rot;
+uniform vec3 u_L;
+out vec4 o;
+void main() {
+  vec2 t = 2.0 / u_size;
+  float gx = texture(u_map, v_tex / u_size + vec2(t.x, 0.0)).r - texture(u_map, v_tex / u_size - vec2(t.x, 0.0)).r;
+  float gy = texture(u_map, v_tex / u_size + vec2(0.0, t.y)).r - texture(u_map, v_tex / u_size - vec2(0.0, t.y)).r;
+  vec2 g = u_rot * (vec2(gx, gy) * 2.4 / (4.0 * u_mmPerTexel));
+  float k = clamp(-dot(g, u_L.xy) / max(u_L.z, 0.35) * 0.6, -0.22, 0.2) * u_opacity;
+  o = vec4(vec3(0.5 * (1.0 + k)), 0.5);
+}`;
 
 /**
  * Mess of a glue brush layer: its look override, else the project style's (0.5 if unknown).

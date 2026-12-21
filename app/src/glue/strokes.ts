@@ -6,6 +6,7 @@ import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
 import { addCrossingPools, hotStrings, paintHotStroke } from './hotGlue';
+import { pressField, type PressInput } from './hotPress';
 import { clamp01, fbm2, lerp, noise1, noise2, smoothstep } from './noise';
 import { stampFoamPad } from './painters';
 import { beadHand, pressureFactor, type BeadHand } from './strokeHand';
@@ -287,7 +288,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
     case 'hot-glue': {
       // a smooth rope with a nozzle blob at the start and a pointed tail (hotGlue.ts), and a hair or
       // two trailing from the end
-      paintHotStroke(f, { best, S, total, halfW, seed: sd, hand });
+      paintHotStroke(f, { best, S, total, halfW, seed: sd, hand, pts, T });
       const nStr = stringCount(hand, rng.int(0, 2), sd);
       const [ex, ey] = pts[pts.length - 1];
       const starts: [number, number, number][] = [];
@@ -415,6 +416,33 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   };
 }
 
+export type HotMap = StrokeMap & { dome?: Uint8ClampedArray };
+
+/** Three box blurs of radius r cells (close to a Gaussian); the blurred height goes to R. */
+function domeMap(h: Float32Array, w: number, rows: number, r: number): Uint8ClampedArray {
+  let src = h;
+  const tmp = new Float32Array(h.length);
+  const pre = new Float64Array(Math.max(w, rows) + 1);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < w; x++) pre[x + 1] = pre[x] + src[y * w + x];
+      for (let x = 0; x < w; x++) tmp[y * w + x] = (pre[Math.min(w, x + r + 1)] - pre[Math.max(0, x - r)]) / (2 * r + 1);
+    }
+    const out = new Float32Array(h.length);
+    for (let x = 0; x < w; x++) {
+      for (let y = 0; y < rows; y++) pre[y + 1] = pre[y] + tmp[y * w + x];
+      for (let y = 0; y < rows; y++) out[y * w + x] = (pre[Math.min(rows, y + r + 1)] - pre[Math.max(0, y - r)]) / (2 * r + 1);
+    }
+    src = out;
+  }
+  const data = new Uint8ClampedArray(h.length * 4);
+  for (let k = 0; k < h.length; k++) {
+    data[k * 4] = src[k] * 255;
+    data[k * 4 + 3] = 255;
+  }
+  return data;
+}
+
 /** The points where two polylines cross. */
 function crossingsOf(a: [number, number][], b: [number, number][]): [number, number][] {
   const out: [number, number][] = [];
@@ -441,7 +469,7 @@ export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill
  * one over the other cannot do (they show as two beads lying on each other, with a dark band where they cross).
  * Each stroke keeps the look it has alone (same per-stroke seed, same shape code).
  */
-export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill = 0.5): StrokeMap | null {
+export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill = 0.5, press?: PressInput): HotMap | null {
   const items = list.filter((s) => s.points.length);
   if (!items.length) return null;
   const mm = items.map((s) => {
@@ -449,13 +477,14 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     if (p.length === 1) p = [p[0], [p[0][0] + 0.01, p[0][1]]];
     return p;
   });
-  const margin = Math.max(...items.map((s) => Math.max(0.3, s.widthMm / 2))) + 20;
+  const margin = Math.max(...items.map((s) => Math.max(0.3, s.widthMm / 2))) + 22;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of mm) for (const [x, y] of p) { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); }
   minX -= margin; minY -= margin; maxX += margin; maxY += margin;
   const f = new GlueField({ width: Math.ceil((maxX - minX) * pxPerMm), height: Math.ceil((maxY - minY) * pxPerMm), pxPerMm, maxCells: 600_000, cellMm: 0.22 });
   f.setNoShape();
   const n = f.w * f.h;
+  const flat = pressField(f, press, minX, minY, layerSeed);
   const laid: { pts: [number, number][]; halfW: number }[] = [];
   const crossings: { x: number; y: number; halfW: number }[] = [];
   items.forEach((stroke, si) => {
@@ -465,7 +494,8 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     const pts = resample(mm[si].map(([x, y]) => [x - minX, y - minY] as [number, number]), 0.8);
     const best = new Float32Array(n).fill(1e9);
     const S = new Float32Array(n);
-    const reach = halfW * 1.9 + 2.5;
+    const T = new Float32Array(n);
+    const reach = halfW * (flat ? 3.4 : 1.9) + 2.5;
     let cum = 0;
     for (let i = 1; i < pts.length; i++) {
       const [ax, ay] = pts[i - 1];
@@ -479,13 +509,13 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
         let t = px * ux + py * uy;
         t = t < 0 ? 0 : t > L ? L : t;
         const d = Math.hypot(px - ux * t, py - uy * t);
-        if (d < best[k]) { best[k] = d; S[k] = c0 + t; }
+        if (d < best[k]) { best[k] = d; S[k] = c0 + t; T[k] = (px - ux * t) * -uy + (py - uy * t) * ux >= 0 ? d : -d; }
       });
       cum += L;
     }
     const total = Math.max(cum, 0.01);
     const sd = rng.int(0, 1 << 30);
-    paintHotStroke(f, { best, S, total, halfW, seed: sd, hand });
+    paintHotStroke(f, { best, S, total, halfW, seed: sd, hand, pts, T, press: flat });
     for (const o of laid)
       for (const c of crossingsOf(o.pts, pts)) {
         const w = Math.min(o.halfW, halfW);
@@ -499,5 +529,18 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     hotStrings(f, rng, { count: nStr, starts, lenScale: 0.6, margin: 1 });
   });
   addCrossingPools(f, crossings, layerSeed);
-  return { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm };
+  const out: HotMap = { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm };
+  // the soft dome a covering piece makes over the glue under it: the thickness there, blurred out over a couple of mm
+  if (flat && press?.above.length) {
+    const h = new Float32Array(n);
+    let any = false;
+    for (let k = 0; k < n; k++)
+      if (flat.under[k] > 0 && out.data[k * 4 + 1] > 128) {
+        h[k] = (out.data[k * 4 + 2] / 255) * flat.under[k];
+        any = true;
+      }
+    if (any) out.dome = domeMap(h, f.w, f.h, Math.max(1, Math.round(1.1 / f.mm)));
+  }
+
+  return out;
 }

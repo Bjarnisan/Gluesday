@@ -95,11 +95,11 @@ describe('bead ends and dabs (GLU-142)', () => {
     for (let y = 0; y < sm.h; y++) if (sm.data[(y * sm.w + x) * 4 + 1] > 128) n++;
     return (n * sm.cell) / PPM;
   };
-  it('a steady hand leaves a full, rounded end; a clumsy one drags it out thin', () => {
+  it('the bead ends differently from seed to seed, and never just stops short of the lift-off point', () => {
     // 0.5 mm before the lift-off point (x = 65 mm) of the 3.4 mm bead
-    const end = (s: number) => widthAt(buildHotLayerMap([stroke], PPM, 7, s)!, 64.5);
-    expect(end(0.5)).toBeGreaterThan(1.3);
-    expect(end(0)).toBeLessThan(end(0.5) * 0.7);
+    const ends = Array.from({ length: 12 }, (_, seed) => widthAt(buildHotLayerMap([stroke], PPM, seed + 1, 0.5)!, 64.5));
+    for (const w of ends) expect(w).toBeGreaterThan(0);
+    expect(Math.max(...ends) - Math.min(...ends)).toBeGreaterThan(1);
   });
   it('a dab is a whole dome, not half of one', () => {
     const dab: GlueStroke = { points: [[20 * PPM, 20 * PPM]], widthMm: 4 };

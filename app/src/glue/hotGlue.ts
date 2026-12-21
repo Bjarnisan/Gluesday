@@ -21,6 +21,8 @@ import type { Rng } from '../util/random';
 import type { GlueField } from './field';
 import { HOT_DR, HOT_HEIGHT_MM, hotDecodeD, hotEncodeD, hotProfile } from './hotGlueCodec';
 import { clamp01, hash1, noise1, noise2, smoothstep } from './noise';
+import { beadEnds, endKind, endWidth, nozzleDimple } from './hotEnds';
+import type { PressField } from './hotPress';
 import { beadHand, pressureFactor, type BeadHand } from './strokeHand';
 
 const NEG = -1e3;
@@ -429,6 +431,12 @@ export interface HotStrokeParam {
   seed: number;
   /** The hand's table (default: Weekend crafter, the plain look). */
   hand?: BeadHand;
+  /** The centre line in field mm: given, the bead gets its pooled start and seeded ending (hotEnds.ts). */
+  pts?: readonly (readonly [number, number])[];
+  /** Signed offset (mm) of each cell from the centre line: given, the ridge wanders from side to side. */
+  T?: Float32Array;
+  /** Pieces lying on or under this glue (hotPress.ts). */
+  press?: PressField | null;
 }
 
 /**
@@ -449,13 +457,20 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
     return;
   }
   const rt = Math.max(halfW * 1.7, 1) + 1.2;
+  const { pts, T, press: flat } = P;
+  const kind = pts && total >= halfW * 3 ? endKind(hand, seed) : null;
+  // how much the ridge wanders and swells: calm at God-like, never ruler straight
+  const amp = 0.35 + 0.65 * Math.min(1.2, hand.wobble);
   const thinOnly: BeadHand = { ...hand, blob: 0 };
   for (let k = 0; k < best.length; k++) {
-    if (best[k] > rt * 1.4) continue;
+    const widen = flat ? flat.widen[k] : 1;
+    if (best[k] > rt * 1.4 * widen) continue;
     const s = S[k];
-    const startBlob = 1 + 0.4 * hand.start * Math.exp(-(s * s) / 4);
+    // (with a centre line the start pool is its own lopsided lumps, not a swelling of the rope)
+    const startBlob = pts ? 1 : 1 + 0.4 * hand.start * Math.exp(-(s * s) / 4);
     const tailT = clamp01((total - s) / tailLen);
-    let taper = hand.tailMin + (1 - hand.tailMin) * smoothstep(0, 1, tailT);
+    const least = kind ? endWidth[kind] : hand.tailMin;
+    let taper = least + (1 - least) * smoothstep(0, 1, tailT);
     // a clumsy hand's tail wanders: ragged width over the last stretch
     if (hand.rag > 0 && tailT < 1) taper *= 1 + hand.rag * 2 * (noise1(s * 1.3, seed + 31) - 0.5) * (1 - tailT);
     // the pulse of the trigger and the hand's speed: swells and waists a few mm long. Surface tension smooths away anything
@@ -464,14 +479,32 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
     if (hand.wobble !== 1) lump = 1 + (lump - 1) * hand.wobble;
     // uneven pressure: thin spots where the squeeze let up (the blobs where too much came out are round lobes, below)
     const press = pressureFactor(thinOnly, noise1(s * BLOB_FREQ, seed + 21));
-    const w = halfW * lump * startBlob * taper * press;
+    const w = halfW * lump * startBlob * taper * press * widen;
     let d = w - best[k];
     if (acc.N) d += (acc.N[k] - 0.5) * acc.nz;
     if (d < -HOT_DR * 1.05) continue;
-    put(acc, k, d, d > 0 ? Tm * Math.min(1, 0.35 + w / Math.max(halfW, 0.3) * 0.65) * hotProfile(d / Math.max(w, 0.2)) : 0);
+    if (d <= 0) {
+      put(acc, k, d, 0);
+      continue;
+    }
+    // the ridge: its crest sits off centre by a slowly wandering amount and rises and falls along the bead, so the glint
+    // it catches weaves and breaks up
+    const u = ((T && T[k] < 0 ? -1 : 1) * best[k]) / Math.max(w, 0.2);
+    const c = Math.max(-0.65, Math.min(0.65, amp * (1.05 * (noise1(s * 0.14, seed + 41) - 0.5) + 0.2 * (noise1(s * 0.45, seed + 43) - 0.5))));
+    const q = Math.min(1, Math.abs(u - c) / (u > c ? 1 - c : 1 + c));
+    const swell = 1 + amp * (0.36 * (noise1(s * 0.2, seed + 45) - 0.5) + 0.13 * (noise1(s * 0.6, seed + 47) - 0.5) + 0.04 * (noise2(s * 0.7, u * 1.6, seed + 49) - 0.5));
+    const round = flat ? flat.round[k] : 1;
+    const h = Tm * Math.min(1, 0.35 + (w / widen / Math.max(halfW, 0.3)) * 0.65) * swell * (1 - q * q) * round + (flat ? flat.lift[k] : 0);
+    put(acc, k, d, Math.min(HOT_HEIGHT_MM * 0.95, h));
   }
   if (hand.blob > 0) addPressureBlobs(f, acc, P, hand.blob, Tm);
+  if (pts) {
+    const ends = beadEnds(f, pts, halfW, total, Tm, hand, seed);
+    for (const L of ends.lobes) addLobe(f, acc, L);
+    for (const t of ends.tails) addTail(f, acc, t);
+  }
   finishHot(f, acc, { tuck: false, merge: true });
+  if (pts) nozzleDimple(f, pts, halfW, hand, seed);
 }
 
 /** One squeeze without moving: a round dome with the short pointed pip the nozzle pulled up (none from a flawless hand). */
