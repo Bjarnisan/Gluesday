@@ -68,6 +68,16 @@ export const surfaces: SurfaceFixture[] = [
       useStore.getState().openDialog('cutting-mat', { assetId: 'a_src' });
       return <CuttingMat initialDoc={photoOnMat()} />;
     },
+    also: [
+      {
+        name: 'choosing the picture',
+        render: () => {
+          setCard();
+          useStore.getState().openDialog('cutting-mat', {});
+          return <CuttingMat />;
+        },
+      },
+    ],
   },
   { id: 'dialog:references', title: 'References', render: () => <ReferenceLibraryView onClose={noop} /> },
   { id: 'dialog:crash-log', title: 'Crash log', render: () => <LogViewer opts={{ session: 's1' }} onClose={noop} initialData={LOG} /> },

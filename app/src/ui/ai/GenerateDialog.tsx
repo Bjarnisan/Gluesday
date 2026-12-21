@@ -18,6 +18,7 @@ import { cropGeneratedToSubject } from './genCrop';
 import { openCuttingMat } from './actions';
 import { MatBackdrop } from './mat/MatBackdrop';
 import { LevelScope } from '../level/LevelScope';
+import { MoreSettings } from '../level/MoreSettings';
 import { Setting } from '../level/Setting';
 import './ai.css';
 
@@ -106,6 +107,14 @@ async function cutoutPreview(img: Blob, mask: Blob): Promise<string> {
   a.close();
   m.close();
   return URL.createObjectURL(await c.convertToBlob({ type: 'image/png' }));
+}
+
+/** What the hidden options of the picture maker are set to, in one line ("Cut-out ready, square, fast, 2 pictures"). */
+export function generateRecap(o: { cutout: boolean; aspect: Aspect; quality: Quality; count: number; negative: string; seed: number | null }): string {
+  const parts = [o.cutout ? 'Cut-out ready' : 'Full picture', o.aspect, o.quality === 'fast' ? 'fast' : 'best quality', `${o.count} ${o.count === 1 ? 'picture' : 'pictures'}`];
+  if (o.negative.trim()) parts.push(`avoiding ${o.negative.trim()}`);
+  if (o.seed != null) parts.push(`always seed ${o.seed}`);
+  return parts.join(', ');
 }
 
 export function GenerateDialog() {
@@ -275,11 +284,14 @@ export function GenerateDialog() {
 
   return (
     <Dialog title="Make a picture with AI" icon="sparkle" onClose={close} width="95vw" className="gen-dialog">
+      {/* Simple: the idea, a style, Make. The rest is behind ONE chip in Options; its recap says what the hidden ones are set to */}
+      <LevelScope id="dialog:generate" title="Make a picture" level="simple" chip="manual" contains="ready to cut out, shape, things to avoid, quality, how many" recap={generateRecap({ cutout, aspect, quality, count, negative: negIgnored ? '' : negative, seed: newSeedEachTime ? null : seed })}>
       <div className="gen-root">
         <MatBackdrop seed={77} />
         <div className="gen-left">
           <div className="gen-left-scroll">
           <Panel title="What should it make?">
+            <Setting level="simple">
             <TextArea
               value={subject}
               onChange={(v) => {
@@ -289,6 +301,8 @@ export function GenerateDialog() {
               rows={3}
               placeholder="e.g. a snowman with a red scarf"
             />
+            </Setting>
+            <Setting level="simple">
             <div className="cm-label">Ideas</div>
             <div className="gen-picks">
               {ideas.map((p) => (
@@ -300,14 +314,20 @@ export function GenerateDialog() {
                 </button>
               ))}
             </div>
+            </Setting>
           </Panel>
           <Panel title="Style" tone="alt">
+            <Setting level="simple">
             <div className="gen-styles">
               <ChoiceChips value={styleId} onChange={setStyleId} columns={3} options={STYLE_MODS.map((s) => ({ value: s.id, label: s.label, hint: s.phrase || 'Just the subject' }))} />
             </div>
+            </Setting>
           </Panel>
           <Panel title="Options" tone="note">
+            <Setting level="more">
             <Toggle label="Ready to cut out (plain background + mask)" checked={cutout} onChange={setCutout} hint="Asks for a single object on a plain background and returns a cut-out mask" />
+            </Setting>
+            <Setting level="more">
             <div className="cm-label">Shape</div>
             <ChoiceChips<Aspect>
               value={aspect}
@@ -319,8 +339,15 @@ export function GenerateDialog() {
                 { value: 'wide', label: 'Wide' },
               ]}
             />
-            <LevelScope id="dialog:generate" title="Make a picture" level="simple" contains="the random seed, things to avoid, the full prompt">
-            <Setting level="more">
+            </Setting>
+            {!negIgnored && (
+              <Setting level="more">
+                <div className="cm-label">Things to avoid</div>
+                <TextInput value={negative} onChange={setNegative} placeholder="e.g. people, snow" ariaLabel="Things to avoid" />
+              </Setting>
+            )}
+            {/* a kept seed makes the same picture again: then both rows join the chip and count as changed */}
+            <Setting level="all" changed={!newSeedEachTime}>
             <div className="cm-row gen-seed">
               <span className="cm-label">Seed</span>
               <TextInput value={String(seed)} onChange={(v) => setSeed(Math.max(0, parseInt(v.replace(/\D/g, '') || '0', 10)))} ariaLabel="Seed (number for the random pattern)" />
@@ -329,21 +356,15 @@ export function GenerateDialog() {
               </Button>
             </div>
             </Setting>
-            <Setting level="more">
+            <Setting level="all" changed={!newSeedEachTime}>
             <Toggle label="New seed every time" checked={newSeedEachTime} onChange={setNewSeedEachTime} hint="Off = the same seed gives the same picture again" />
             </Setting>
-            <Setting level="more">
+            <Setting level="all">
             <Button size="sm" variant="plain" onClick={() => setShowAdvanced((v) => !v)}>
-              {showAdvanced ? '▾ Hide extras' : '▸ Extras (avoid…, full prompt)'}
+              {showAdvanced ? '▾ Hide the full prompt' : '▸ Show the full prompt'}
             </Button>
             {showAdvanced && (
               <>
-                {!negIgnored && (
-                  <>
-                    <div className="cm-label">Things to avoid</div>
-                    <TextInput value={negative} onChange={setNegative} placeholder="e.g. people, snow" />
-                  </>
-                )}
                 <div className="cm-label">What the AI is told{cutout ? ' (+ “isolated on plain white”)' : ''}</div>
                 <div className="cm-muted" style={{ userSelect: 'text' }}>
                   {built.prompt}
@@ -351,11 +372,12 @@ export function GenerateDialog() {
               </>
             )}
             </Setting>
-            </LevelScope>
+            <MoreSettings />
           </Panel>
           </div>
           <Panel className="gen-go" seed="gen-go" tape="none">
             <div className="gen-go-row">
+              <Setting level="more">
               <div className="gen-quality">
                 <div className="cm-label">Quality</div>
                 <ChoiceChips<Quality>
@@ -368,12 +390,17 @@ export function GenerateDialog() {
                   ]}
                 />
               </div>
+              </Setting>
+              <Setting level="more">
               <Slider label="How many" fx="count" value={count} min={1} max={4} step={1} onChange={(v) => setCount(Math.round(v))} format={(v) => String(Math.round(v))} />
+              </Setting>
             </div>
             <div className="gen-go-row">
+              <Setting level="simple">
               <Button variant="primary" size="lg" icon="sparkle" onClick={() => void run()} disabled={busy || !genOk}>
                 {busy ? 'Making…' : count > 1 ? `Make ${count} pictures` : 'Make it'}
               </Button>
+              </Setting>
               {!busy && genOk && <span className="cm-muted">≈ {Math.max(1, Math.round(estimate / 1000))} s</span>}
             </div>
           </Panel>
@@ -386,7 +413,7 @@ export function GenerateDialog() {
           {!genOk && ai.state !== 'checking' && ai.state !== 'unknown' && (
             <div className="gen-progress">
               {ai.state === 'online' ? `Picture generation isn't available: ${genModel?.note ?? 'no generator model is installed in the AI helper.'}` : AI_OFFLINE_MESSAGE}
-              <div className="cm-row">
+              <div className="cm-row" data-level-chrome="note">
                 <Button size="sm" icon="refresh" onClick={() => void refreshAiStatus()}>
                   Check again
                 </Button>
@@ -400,7 +427,7 @@ export function GenerateDialog() {
               <div className="gen-bar">
                 <span style={{ width: `${pct}%` }} />
               </div>
-              <div className="cm-row">
+              <div className="cm-row" data-level-chrome="note">
                 <Button size="sm" variant="plain" onClick={cancel}>
                   Cancel
                 </Button>
@@ -408,7 +435,7 @@ export function GenerateDialog() {
             </div>
           )}
           {error && (
-            <div className="cm-note is-error cm-note-inline" role="alert">
+            <div className="cm-note is-error cm-note-inline" role="alert" data-level-chrome="note">
               <span>{error}</span>
               <button type="button" className="cm-chip-x" onClick={() => setError(null)} aria-label="Dismiss">
                 ×
@@ -442,6 +469,7 @@ export function GenerateDialog() {
           ))}
         </div>
       </div>
+      </LevelScope>
     </Dialog>
   );
 }
@@ -450,15 +478,17 @@ function ResultCard(props: { r: Result; onCut: () => void; onBackground: () => v
   const { r } = props;
   const [showCut, setShowCut] = useState(!!r.cutoutUrl);
   return (
-    <div className="gen-card">
+    <div className="gen-card" data-level-chrome="row">
       <div className="gen-card-img" onClick={() => r.cutoutUrl && setShowCut((v) => !v)} title={r.cutoutUrl ? 'Click to toggle the cut-out preview' : undefined}>
         <img src={showCut && r.cutoutUrl ? r.cutoutUrl : r.url} alt="" />
         {r.cutoutUrl && <span className="gen-badge">{showCut ? '✂ cut-out mask' : 'original'}</span>}
       </div>
       <div className="gen-card-meta">
-        <button type="button" className="cm-chip-x" style={{ fontSize: 13 }} onClick={props.onSeed} title="Use this seed again">
-          seed {r.seed}
-        </button>
+        <Setting level="all">
+          <button type="button" className="cm-chip-x" style={{ fontSize: 13 }} onClick={props.onSeed} title="Use this seed again">
+            seed {r.seed}
+          </button>
+        </Setting>
         {r.usedAs ? (
           <span>✓ {r.usedAs}</span>
         ) : r.assetId ? (
