@@ -182,35 +182,30 @@ float dsmooth(float a, float b, float x) {
   return 6.0 * t * (1.0 - t) / (b - a);
 }
 
+/** Value noise in the turned, stretched frame M (1/mm): value and its gradient per mm. */
+vec3 vnoiseM(vec2 p, mat2 M, vec2 o) { vec3 n = vnoised(M * p + o); return vec3(n.x, n.yz * M); }
 /**
- * Glue cockle height field (about -0.5..0.5) and its gradient (per mm) in one evaluation (analytic
- * noise derivatives; the slow domain warp's own derivative is ignored): domain-warped, elongated
- * along the paper grain (x), buckles of 5-50 mm; very wet thin paper also gets a few short sharp
- * ridges (3-8 mm apart).
+ * Glue cockle height field (about -0.5..0.5) and its gradient (per mm; the slow domain warp's own derivative is
+ * ignored). Real cockle (references/17 raking-light sheet, references/06 glued collages) is a tangle of buckles that only
+ * LEAN one way: each octave has its own direction (-20, +24, -52 deg about the ridge axis) and length (26 x 13, 13 x 8,
+ * 7 x 5 mm), the warp bends them, and a slow envelope leaves flat areas between the buckled ones. (One axis-aligned
+ * stretched lattice drew ruled horizontal bands: a washboard.) Very wet paper adds a few short soft ridges.
  */
+const mat2 CK_A = mat2(0.0361, 0.0263, -0.0132, 0.0723);
+const mat2 CK_B = mat2(0.0703, -0.0508, 0.0313, 0.1142);
+const mat2 CK_C = mat2(0.0880, 0.1576, -0.1126, 0.1231);
 vec3 cockleHD(vec2 pmm, float wet) {
-  vec2 w = (vnoise4(pmm / 23.0 + 5.0).xy - 0.5) * 1.4;
-  vec2 sc = 1.0 / vec2(15.0, 6.5);
-  vec2 q = pmm * sc + w;
-  vec3 a = vnoised(q + 3.7);
-  vec3 b = vnoised(q * 2.3 + 1.3);
-  vec3 c = vnoised(q * 5.1 + 8.1);
-  float h = a.x * 0.6 + b.x * 0.28 + c.x * 0.12 - 0.5;
-  vec2 g = (a.yz * 0.6 + b.yz * (0.28 * 2.3) + c.yz * (0.12 * 5.1)) * sc;
-  // short ridges (ridged noise), only for wet glue on thin paper
-  float rk = smoothstep(0.25, 0.6, wet);
-  if (rk > 0.0) {
-    vec2 rs = 1.0 / vec2(9.0, 3.2);
-    vec3 r = vnoised(pmm * rs + w * 0.6 + 17.0);
-    float sg = r.x * 2.0 - 1.0;
-    float rid = 1.0 - abs(sg);
-    vec2 drid = -sign(sg) * 2.0 * r.yz * rs;
-    float m = smoothstep(0.45, 0.7, a.x * 0.5 + c.x * 0.5) * 0.35 * rk;
-    // (a broad crest, not a crease line: critic regress-F3)
-    h += (smoothstep(0.6, 0.98, rid) - 0.1) * m;
-    g += dsmooth(0.6, 0.98, rid) * drid * m;
-  }
-  return vec3(h, g);
+  vec4 wv = vnoise4(pmm / 31.0 + 5.0);
+  vec2 w = (wv.xy - 0.5) * 2.2;
+  vec3 a = vnoiseM(pmm, CK_A, w + 3.7);
+  vec3 b = vnoiseM(pmm, CK_B, w * 1.6 + 1.3);
+  vec3 c = vnoiseM(pmm, CK_C, w.yx * 2.4 + 8.1);
+  vec3 h = a * 0.62 + b * 0.28 + c * 0.1 - vec3(0.5, 0.0, 0.0);
+  // a broad soft crest along the middle level of the second octave, only where the first one is high
+  float sg = b.x * 2.0 - 1.0, rid = 1.0 - abs(sg);
+  float m = smoothstep(0.45, 0.75, a.x) * 0.3 * smoothstep(0.25, 0.6, wet);
+  h += vec3(smoothstep(0.55, 1.0, rid) - 0.15, dsmooth(0.55, 1.0, rid) * -sign(sg) * 2.0 * b.yz) * m;
+  return h * (0.35 + 1.1 * smoothstep(0.25, 0.7, wv.z));
 }
 
 /** Brown age spots (sparse, irregular, 0.3-2 mm): thresholded warped noise, no loops. */
@@ -340,7 +335,7 @@ vec3 inkjetT(vec3 lin, vec2 pmm, float tooth, float absorb, float pixMm) {
   vec3 T = mix(vec3(dmin), vec3(1.0), lin);
   T = satur(T, 1.0 - 0.15 * absorb);
   // ink density follows the paper formation a little (wicking into fibre clumps), no hard specks
-  T = pow(T, vec3(1.0 + (tooth - 0.5) * 0.25 * absorb));
+  T = pow(T, vec3(1.0 + (tooth - 0.5) * 0.12 * absorb));
   // print-head banding: faint, along the paper
   float band = (vnoise(vec2(0.0, pmm.y / 0.42)) - 0.5) * 0.03 + sin(pmm.y * 6.2832 / 2.54) * 0.006;
   T *= 1.0 + band * (1.0 - luma(T)) * 1.5;
@@ -407,14 +402,18 @@ float bandAA(float e, float w, float pix) { return clamp((w - e) / pix + 0.5, 0.
  * e: signed distance to the cut (mm, + inside). nOut: outward edge normal (paper space).
  * bandMax: widest torn core band / burned char allowed here (mm; ~0.25 x the local half-width of the
  * piece, huge for wide pieces) so narrow pieces and letter strokes never turn entirely white / black.
- * Modifies colour (linear), coverage alpha, height gradient/height; returns bevel (outward normal tilt) and sheen.
+ * wallT: tan of the view angle onto this wall (0 = seen from straight above or facing away from the camera).
+ * Modifies colour (linear), coverage alpha, height gradient/height; returns bevel (outward normal tilt), sheen and lip: the
+ * share of this pixel's paper that is cut WALL (the crushed lip + the projected wall, sub-pixel on most papers). The
+ * piece shader LIGHTS it (R-08); it is never mixed into the albedo, so it cannot glow on the shadow side.
  */
-void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, vec3 coreLin, float bandMax,
-             inout vec3 col, inout float alpha, inout vec2 grad, inout float hgt, out float bevel, out float sheen) {
+void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, vec3 coreLin, float bandMax, float wallT,
+             inout vec3 col, inout float alpha, inout vec2 grad, inout float hgt, out float bevel, out float sheen, out float lip) {
   float sk = 1.0 - u_skill;
   float aaW = pixMm * 0.5;
   bevel = 0.0;
   sheen = 0.0;
+  lip = 0.0;
   // the cut wall itself is vertical (invisible from above); only its crushed/rounded lip shows
   float bevW = clamp(u_thick * 1.3, 0.07, 0.35);
   if (tool == 2) {
@@ -429,6 +428,8 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
     float eF = e + fz * 0.08 + (nC.r - 0.5) * 0.07;
     alpha = clamp(eF / pixMm + 0.5, 0.0, 1.0);
     float bw = min(u_tearCore * (0.12 + 1.3 * nT * nT) * (0.25 + 0.75 * smoothstep(0.12, 0.5, nT2)), bandMax);
+    // a tear shears the sheet to ONE side: the core shows where the top layer was pulled back, hardly at all opposite (RG13b)
+    bw *= 0.12 + 0.88 * smoothstep(-0.45, 0.55, dot(nOut, sin(u_seedOff + vec2(0.0, 1.57))) + (nT2 - 0.5) * 1.2);
     // ragged inner boundary of the core band: fine jitter fades out before it would alias
     float jVis = 1.0 - smoothstep(0.05, 0.13, pixMm);
     float jit = ((nC.g - 0.5) * jVis + (nB.r - 0.5) * 0.6) * 0.45 * u_tearCore * (0.5 + nT)
@@ -513,17 +514,11 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
     col *= 1.0 + t * 0.04;
     return;
   }
-  // ---- SCISSORS (0) / KNIFE (1) / PINKING (5) / DECKLE (6): thin bright core bevel + crushed shadow
-  float bw, bi;
-  if (tool == 1) { bw = 0.02 + 0.035 * sk; bi = 0.5; }
-  else { bw = (0.05 + 0.16 * sk + 0.1 * u_cutRough) * (0.45 + 1.1 * n1); bi = 0.65 + 0.3 * n1; }
-  float band = bandAA(e, bw, pixMm) * bi;
-  col = mix(col, coreLin, band);
-  if (tool != 1) {
-    float crush = smoothstep(bw, bw + 0.08, e) * (1.0 - smoothstep(bw + 0.1, bw + 0.4, e));
-    col *= 1.0 - crush * 0.06 * (0.4 + sk) * min(1.0, 0.25 / pixMm);
-  }
-  bevel = bandAA(e, bevW, pixMm) * (tool == 1 ? 0.3 : 0.55);
+  // ---- SCISSORS (0) / KNIFE (1) / PINKING (5) / DECKLE (6): the crushed lip (mm) plus the wall as the camera sees it,
+  // t tan(view): box-filtered over the paper in this pixel, so its light is right at every zoom
+  float bw = (tool == 1 ? 0.012 + 0.02 * sk : (0.03 + 0.09 * sk + 0.05 * u_cutRough) * (0.45 + 1.1 * n1)) + u_thick * wallT;
+  lip = clamp((min(bw, e + aaW) - max(e - aaW, 0.0)) / (pixMm * max(alpha, 0.1)), 0.0, 1.0);
+  bevel = lip * 0.3;
 }
 
 // Edge fibres (docs/EDGE_FIBRES.md): the analytic hair field edgeHairs and the rim roughness edgeRim. It REPLACES the old

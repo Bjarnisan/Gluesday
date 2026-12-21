@@ -111,7 +111,7 @@ uniform float u_sheetBow;         // big thin sheet glued only at points: unglue
 uniform float u_tornCurl;    // torn edge lifts/curls where glue is absent or wet (glueMap tornEdgeCurl; 0 = off, exact)
 uniform float u_slide;       // glossy paper slid on wet glue: bright squeeze-out smear on one side (glueMap glossySlideSmear; 0 = off, exact)
 uniform float u_gCurl;      // heavy glitter glue shrinks as it dries and curls thin paper toward the glitter side (glueMap glitterGlueCurl; 0 = off, exact)
-uniform float u_bubble;     // pressed on wet glue: sparse soft air blisters (glueMap pressBubbleShow; 0 = off, exact)
+uniform float u_bubble;     // pressed on wet glue: share of 15 mm cells with a low blister / crease (glueMap pressBubbleShow; 0 = off, exact)
 uniform float u_feather;    // wet glue on newsprint: how far the printed ink bleeds and the paper darkens where wet (glueMap inkFeatherShow; 0 = off, exact)
 uniform float u_wet;     // glue cockle factor (wetness x paper cockle), glue/glueMap.ts glueCockleFactor
 uniform vec4 u_clip;          // card w, h (canvas px), on, card edge tool. Pieces: overhangs trimmed flush with the card.
@@ -217,7 +217,6 @@ void main() {
   }
 
   vec2 pmm = v_tex * mmPerTex + u_seedOff;
-  float stepMm = stepT * mmPerTex;
   float flap = clamp(F.g, 0.0, 1.0);
 
   // ---------------- paper surface (fibres, tooth, flecks) ----------------
@@ -346,7 +345,8 @@ void main() {
   // (a) fibre / dye density: flocs (formation, 2-10 mm) and felted fibre bundles (tooth, 0.2-1 mm).
   //     Kubelka-Munk: more fibre / dye per area scales K/S; a saturated dye channel moves ~d, a white
   //     one barely ((1-R)/(1+R)): the hue/saturation mottle of dyed paper and of ink on uncoated stock
-  float dens = (pf.f - 0.5) * 2.0 * u_surfA.x + (ps.tooth - 0.5) * 2.0 * u_surfA2.x;
+  //     (a deep dye saturates the fibres: K/S swings less there, or navy mottles 5 x as much as yellow; R-05)
+  float dens = ((pf.f - 0.5) * 2.0 * u_surfA.x + (ps.tooth - 0.5) * 2.0 * u_surfA2.x) * (0.45 + 0.55 * smoothstep(0.0, 0.35, luma(col)));
   col = kmScale(col, exp(dens));
   // achromatic part for white / undyed sheets (flocs: a little more opaque, lighter), and the felted
   // tooth on light sheets, where KM barely moves a near-white: albedo, so a soft, high key cannot
@@ -461,12 +461,16 @@ void main() {
       grad += cu * min(1.0, 1.5 / max(length(cu), 1e-4));
       hgt += g0 * 5.0 * u_gCurl;
     }
-    // big thin sheet glued only here and there: the unglued stretches puff up, sloping down into each glue point (reuses
-    // g0/gx/gy; capped slope; u_sheetBow = 0 skips it exactly)
+    // big thin sheet glued only here and there: the unglued stretches puff up a little between the glue points. The sheet is
+    // stiff over ~10 mm, so it reads the glue map blurred that far (the 0.5 mm map gave a cliff round every spot of glue and
+    // along every glue stick lane: contour lines, a washboard). u_sheetBow = 0 skips it exactly
     if (u_sheetBow > 0.0) {
-      vec2 bw = -vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (2.8 * u_sheetBow);
-      grad += bw * min(1.0, 0.8 / max(length(bw), 1e-4));
-      hgt += (1.0 - clamp(g0 * 2.0, 0.0, 1.0)) * 2.8 * u_sheetBow;
+      float bl = wl + 1.3, bs = 5.0 / mmPerTex;
+      float b0 = textureLod(u_glue, uv, bl).r;
+      vec2 bw = vec2(b0 - textureLod(u_glue, uv + vec2(bs / u_texSize.x, 0.0), bl).r, b0 - textureLod(u_glue, uv + vec2(0.0, bs / u_texSize.y), bl).r);
+      bw *= 0.2 * 1.6 * u_sheetBow;                 // per mm (5 mm steps) x mm of puff
+      grad += bw * min(1.0, 0.12 / max(length(bw), 1e-4));
+      hgt += (1.0 - b0) * 1.6 * u_sheetBow;
     }
     // torn edge lifts and curls slightly, most where no (or little) glue holds it down (reuses g0 and nOut; u_tornCurl = 0 skips it exactly)
     if (u_tornCurl > 0.0) {
@@ -485,20 +489,26 @@ void main() {
     if (u_ageTint > 0.0) {
       col *= mix(vec3(1.0), vec3(0.90, 0.74, 0.44), clamp(g0, 0.0, 1.0) * u_ageTint);
     }
-    // pressed down on wet glue by a hurried hand: a few sparse soft round air blisters that lift the sheet a hair and read a
-    // touch lighter (one jittered blister per 11 mm cell, only where the glue is; reuses w0, no new sample; u_bubble = 0 skips it exactly)
+    // pressed down on wet glue by a hurried hand: a few low, bent, elongated blisters and creases where air stayed under the
+    // sheet (at most one per 15 mm cell; u_bubble is the share of cells: glueMap pressBubbleShow). RELIEF ONLY: the light
+    // shows them, the colour never changes (references/06 cockling__torn-collage-glue-wrinkles-bubbles). 0 skips it exactly
     if (u_bubble > 0.0) {
-      vec2 bq = pmm / 11.0;
+      vec2 bq = pmm / 15.0;
       vec2 bc = floor(bq);
-      vec2 bh = hash22(bc + 417.0);
-      float bOn = step(0.45, hash12(bc + 91.0)) * clamp(w0 * 5.0, 0.0, 1.0);
-      float bR = mix(1.6, 3.4, bh.x);
-      vec2 bd = (bq - bc - (0.25 + 0.5 * bh)) * 11.0;
-      float bk = max(0.0, 1.0 - dot(bd, bd) / (bR * bR));
-      float bAmp = 0.8 * u_bubble * bOn;
+      vec4 bh = hash42(bc + 417.0);
+      float bOn = step(hash12(bc + 91.0), u_bubble) * smoothstep(0.15, 0.4, w0);
+      float ba = bh.z * 6.2831853;
+      vec2 bu = vec2(cos(ba), sin(ba));
+      vec2 bd = (bq - bc - (0.35 + 0.3 * bh.xy)) * 15.0;
+      vec2 bl = vec2(dot(bd, bu), dot(bd, vec2(-bu.y, bu.x)));
+      float bend = (bh.w - 0.5) * 0.22;                           // 1/mm: it curves
+      vec2 bi = 1.0 / vec2(2.6 + 2.2 * bh.x, 0.55 + 0.75 * bh.y); // half length, half width (mm)
+      float by = bl.y + bend * bl.x * bl.x + (pf.f - 0.5) * 0.5;  // and its outline is irregular
+      float bk = max(0.0, 1.0 - bl.x * bl.x * bi.x * bi.x - by * by * bi.y * bi.y);
+      float bAmp = (0.025 + 0.035 * bh.y) * bOn;                  // mm: a hair, slope at most ~5 deg
+      vec2 bg = -4.0 * bk * bAmp * vec2(bl.x * bi.x * bi.x + 2.0 * bend * bl.x * by * bi.y * bi.y, by * bi.y * bi.y);
       hgt += bk * bk * bAmp;
-      grad += -4.0 * bk * bd / (bR * bR) * bAmp;
-      col *= 1.0 + bk * bk * bOn * u_bubble * 1.4;
+      grad += bg.x * bu + bg.y * vec2(-bu.y, bu.x);
     }
     // wet glue on newsprint: the printed ink bleeds a little where it got wet (one wider sample of the print, mixed in by
     // the damp-patch coverage) and the paper darkens slightly. u_feather = 0 skips all of it exactly.
@@ -514,10 +524,9 @@ void main() {
     // (b) cockle: wet glue swells thin paper into random buckles (5-50 mm, no single wavelength,
     //     elongated along the grain) wherever it got wet
     if (u_wet > 0.002) {
-      float cs = max(stepMm, 0.7);
-      vec2 cS = vec2(cs / mmPerTex) / u_texSize;
-      float wx = textureLod(u_glue, uv + vec2(cS.x, 0.0), wl).r;
-      float wy = textureLod(u_glue, uv + vec2(0.0, cS.y), wl).r;
+      // how wet the sheet got, over ~14 mm: water spreads in the sheet and a buckle is stiff, so it never traces the outline of
+      // a glue blob or the lanes of a glue stick (the 4 mm patch map drew both: a contour map, a washboard)
+      float wc = textureLod(u_glue, uv, wl + 1.8).r;
       float amp = u_wet * 0.8;
       vec3 ch;
       if (u_efS2.z > 0.0) {
@@ -529,18 +538,16 @@ void main() {
         ch = cockleHD(ps.q, u_wet);
       }
       ch.yz = grainToPmm(ch.yz);
-      // buckles are gentle: their slope is capped at ~6 deg, so the short wet ridges and the rim of a
-      // damp patch shade softly under the rig's full-relief channels instead of drawing dark veins
-      // across glued letters (critic regress-F3)
-      vec2 cg = (w0 * ch.yz + ch.x * vec2(wx - w0, wy - w0) / cs) * amp;
+      // buckles are gentle: their slope is capped at ~6 deg (critic regress-F3)
+      vec2 cg = ch.yz * (wc * amp);
       grad += cg * min(1.0, 0.1 / max(length(cg), 1e-4));
-      hgt += w0 * ch.x * amp;
+      hgt += wc * ch.x * amp;
       // wet glue darkens thin, absorbent paper a touch (dried: faint mottled patches; the mottle is
       // the sheet's formation, 3-6 mm flocs, instead of an extra noise call: compile cost)
       col *= 1.0 - w0 * u_wet * 0.07 * (1.0 - u_stiff) * (0.6 + 0.8 * pf.f);
       // tide-mark: where a damp patch dried, its rim keeps a faint darker line (the dissolved size and dirt
       // collect at the edge of the wet area); only where the damp patch has an edge, thin paper only
-      float tide = clamp(length(vec2(wx - w0, wy - w0)) * 3.0, 0.0, 1.0);
+      float tide = smoothstep(0.1, 0.3, w0) * (1.0 - smoothstep(0.3, 0.6, w0));
       col *= 1.0 - tide * u_wet * 0.05 * (1.0 - u_stiff);
     }
   }
@@ -633,7 +640,10 @@ void main() {
   vec3 coreLin = dyedLook
     ? (torn ? mix(col, vec3(1.0), 0.16 * mix(0.45, 1.0, smoothstep(0.0, 0.2, luma(col)))) : col)
     : coreC * (1.0 - u_aging * 0.15 * vec3(0.0, 0.1, 0.25));
-  float alpha = 1.0, bevel = 0.0, sheen = 0.0;
+  float alpha = 1.0, bevel = 0.0, sheen = 0.0, lip = 0.0;
+  vec2 nOutC = u_pieceRot * nOut;
+  // the wall shows only where it faces the camera (which stands over the card's middle): at most tan(20 deg) at a corner
+  float wallT = max(dot(nOutC, u_cam.xy - v_canvas / u_pxPerMm), 0.0) / u_cam.z;
   // torn core band / burned char: at most ~0.25 x the local half-width, so narrow strips and letter
   // strokes never turn entirely white / black. Half-width from up to 3 taps along the inward normal:
   // the SDF is 1-Lipschitz, so it equals the probe depth until the probe crosses the medial axis; the
@@ -653,18 +663,10 @@ void main() {
   }
   // edge fibres: the cut line itself is displaced by a hashed micro-roughness (the alpha ramp and the core band only: the
   // signed-distance field the shadow and glue passes read is untouched), and a thin band just inside the cut is a little
-  // lighter. Both skipped with Edge fibres 0 (u_efB.x = u_efB.y = 0): eC is then exactly e.
+  // lighter where it faces a lamp (below, with the lit wall). Both are 0 with Edge fibres 0: eC is then exactly e.
   float eC = e;
   if (efEdge && u_efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, u_efB.x);
-  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, col, alpha, grad, hgt, bevel, sheen);
-  if (efEdge && u_efB.y > 0.0) {
-    float eb = 1.0 - smoothstep(0.0, u_efB.z, eC);
-    col = col * (1.0 + u_efB.y * eb) + u_efB.y * eb * 0.02;
-  }
-  // a clean cut through dyed paper is nearly square: only a slight rounding of the lip (lit side a few %
-  // lighter, the far side a few % darker), never a bright stroke around the piece (critic paper-E;
-  // measured at scale 0.5, low key light: lit side +4.6 %, far side -2.1 % one px inside the cut)
-  if (dyedLook && (u_tool < 2 || u_tool > 4)) bevel *= 0.3;
+  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
   // the closed slit itself, fading towards its tip with B: a cut is a dark hairline (the shadow between
   // the lips); an over-tear shows its fibrous light core with the dark hairline in the middle
   float slitL = slitC * smoothstep(0.45, 0.9, F.b);
@@ -689,7 +691,6 @@ void main() {
   // ---------------- normal & lighting ----------------
   vec2 gC = u_pieceRot * grad;
   vec3 N = normalize(vec3(-gC, 1.0));
-  vec2 nOutC = u_pieceRot * nOut;
   N = normalize(N + vec3(nOutC * bevel, 0.0));
   float hTop = u_baseH + u_thick + hgt;
   vec3 P = vec3(v_canvas / u_pxPerMm, hTop);
@@ -725,11 +726,16 @@ void main() {
   vec3 clearHi = vec3(0.0);
   if (u_clear > 0.0) clearHi = max(lit - (col * rg.diff + Tsh * rg.back * backW) * (1.0 - u_metal * (1.0 - flap) * 0.88) * (1.0 - 0.04 * gloss), vec3(0.0)) + impSpec;
   lit += impSpec;
-  // rim: the crushed, rounded lip of a cut facing a lamp catches it (rough fibres scatter white light).
-  // Printed paper: its white core lip; dyed paper: only near-black sheets, so black silhouettes on black
-  // stay readable (a coloured sheet's lip is its own colour: no light outline)
-  float lipW = dyedLook ? 0.1 * (1.0 - smoothstep(0.0, 0.08, luma(col))) : 0.1 * (1.0 - luma(col) * 0.7);
-  lit += rg.rim * (bevel * lipW * (1.0 - flap));
+  // the cut wall (R-08): the sheet's core seen edge-on, LIT: bright toward a lamp (at most 1.25 x an open sheet: a photo of
+  // white cards measures that), a little sky light elsewhere and never brighter there than the face beside it. Dyed paper
+  // shows its own fibres edge-on: a shade paler and greyer (Neuman 2011), so a coloured sheet has no white outline.
+  // the band just inside the cut (edge fibres: nap raised by the blade) also lights up on the lamp's side only
+  vec3 wallC = dyedLook ? mix(col, vec3(luma(col)), 0.15) * 0.96 + 0.015 : coreC;
+  float side = clamp(luma(rg.rim) / max(luma(rg.eflat), 1e-3), 0.0, 1.0);
+  float nap = efEdge ? u_efB.y * (1.0 - smoothstep(0.0, max(u_efB.z, 1e-3), eC)) : 0.0;
+  lit *= 1.0 + nap * side;
+  vec3 wallL = min(wallC * min(rg.rim * 1.2 + rg.eflat * 0.3, rg.eflat * 1.25), mix(lit * 0.92, vec3(8.0), side));
+  lit = mix(lit, wallL, lip * (1.0 - flap));
   // edge glow: light entering the cut wall facing a lamp scatters inside the sheet and leaves near the edge
   if (u_edgeGlow > 0.0 && (!card || edgeOn)) {
     float rG = 0.5 * u_thick + u_sssMm;
@@ -769,7 +775,7 @@ void main() {
   }
 #endif
   if (fibA > 0.0) {
-    vec3 fibCol = (u_efB.w > 0.5 ? vec3(0.3) : dyedLook ? mix(coreLin, vec3(0.9), 0.3) : coreLin * 0.96) * rg.eflat;
+    vec3 fibCol = (u_efB.w > 0.5 ? vec3(0.3) : dyedLook ? mix(coreLin, vec3(0.9), 0.3) : coreLin * 0.96) * rg.eflat * mix(0.5, 1.0, side);  // (on a wall away from the light they stand in the sheet's own shadow)
     float outA = alpha + fibA;
     lit = (lit * alpha + fibCol * fibA) / max(outA, 1e-4);
     alpha = outA;

@@ -203,8 +203,9 @@ describe('F1 tables: every paper and tool has a row, reach and cell rules hold',
       const r = TOOL_ROWS[tool];
       return { s: r.S ? (r.S.p * r.S.n) / r.S.C : 0 };
     };
-    expect(dens('torn').s).toBeCloseTo(12.75, 6); // F1b calibration: 0.85 x 3 / 0.2 (the design 0.6: 9 per mm; a person sees about half of the drawn hairs at S 8: the G1 count is 6.4 per mm)
-    expect(dens('deckle').s).toBeCloseTo(9, 6); // the design's 9 per mm, on the wider cell the leaning-hair rule needs
+    // 22 Dec, fitted to a real tear: fewer but longer and stronger than before (12.75 and 9 per mm of 0.1 mm fuzz), 0.84 x 3 / 0.31
+    expect(dens('torn').s).toBeCloseTo(8.13, 2);
+    expect(dens('deckle').s).toBeCloseTo(8.13, 2);
     expect(dens('scissors').s).toBeCloseTo(7.5, 5); // F1 calibration: 0.6 x 2 / 0.16 (cell 0.16, median 0.08: the design's 0.03 to 0.14 mm fuzz was below the resolved floor)
     expect(dens('pinking').s).toBeCloseTo((0.7 / 0.6) * dens('scissors').s, 5);
     expect(dens('knife').s).toBeCloseTo(6, 5); // 0.42 x 2 / 0.14
@@ -479,7 +480,7 @@ describe('F4 the GLSL text (interpolated into the piece shader by lane F1)', () 
     expect(u.cs).toHaveLength(4);
     expect(u.gen).toEqual([TOOL_ROWS.torn.W, TOOL_ROWS.torn.maxAng, q('torn', 'printer').zoneRate, TOOL_ROWS.torn.zoneMult]);
     expect(u.cs[2]).toBe(3);
-    expect(u.cl[2]).toBe(2);
+    expect(u.cl[2]).toBe(1); // the long hairs are rare: one candidate per cell
   });
 });
 
@@ -538,6 +539,10 @@ describe('F5 statistics of the reference against the REAL bands of section 11.2 
     expect(s.medLong).toBeGreaterThanOrEqual(0.25);
     expect(s.medLong).toBeLessThanOrEqual(0.55);
     expect(s.p95).toBeLessThanOrEqual(1.0);
+    // the real tear (references/03 white-core__black-paper-jagged-tear-white-fibres): 0.13 to 0.27 hairs of 0.5 mm or more per mm
+    const half = expectedHairsPerMm(q('torn', 'printer', 0.8, 1), 0.5).long;
+    expect(half).toBeGreaterThanOrEqual(0.13);
+    expect(half).toBeLessThanOrEqual(0.27);
   });
 
   it('scissors Master on printer: 2.5 to 6 per mm, median length 0.05 to 0.15, p95 <= 0.5', () => {
