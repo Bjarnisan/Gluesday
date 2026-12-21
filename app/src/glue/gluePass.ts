@@ -993,9 +993,11 @@ export function createGluePass(kit: GLKit): GluePass {
       enter();
       try {
         const mess = glueLayerMess(ctx, layer);
+        // the hand that squeezed the beads: the layer's stored skill if it has one, else the project's default (as the tape strips do)
+        const skill = layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill');
         if (layer.glue === 'hot-glue') {
           // one liquid: every bead of the layer is one map, so crossing beads melt into one mass
-          const key = `hotlayer|${layer.seed}|${ctx.pxPerMm}|${layer.strokes.map((st) => `${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
+          const key = `hotlayer|${layer.seed}|${skill}|${ctx.pxPerMm}|${layer.strokes.map((st) => `${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
           let e = strokes.get(key);
           if (e === undefined) {
             const slot = `${layer.id}|hot`;
@@ -1006,7 +1008,7 @@ export function createGluePass(kit: GLKit): GluePass {
               strokes.delete(prev);
             }
             strokeSlots.set(slot, key);
-            const sm = timed('stroke map', () => buildHotLayerMap(layer.strokes, ctx.pxPerMm, layer.seed));
+            const sm = timed('stroke map', () => buildHotLayerMap(layer.strokes, ctx.pxPerMm, layer.seed, skill));
             e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0 } : null;
             strokes.set(key, e);
           }
@@ -1020,7 +1022,7 @@ export function createGluePass(kit: GLKit): GluePass {
           return;
         }
         layer.strokes.forEach((st, i) => {
-          const key = `${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${ctx.pxPerMm}|${mess}|${hashPoints(st.points)}`;
+          const key = `${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${ctx.pxPerMm}|${mess}|${skill}|${hashPoints(st.points)}`;
           let e = strokes.get(key);
           if (e === undefined) {
             // the stroke changed (mess slider, edit): free its previous map now instead of keeping up
@@ -1034,7 +1036,7 @@ export function createGluePass(kit: GLKit): GluePass {
             }
             strokeSlots.set(slot, key);
             if (strokeSlots.size > 1024) strokeSlots.delete(strokeSlots.keys().next().value as string);
-            const sm = timed('stroke map', () => buildStrokeMap(layer.glue, st, ctx.pxPerMm, hashSeed(layer.seed, i), mess));
+            const sm = timed('stroke map', () => buildStrokeMap(layer.glue, st, ctx.pxPerMm, hashSeed(layer.seed, i), mess, skill));
             e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0 } : null;
             strokes.set(key, e);
           }

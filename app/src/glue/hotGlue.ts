@@ -21,6 +21,7 @@ import type { Rng } from '../util/random';
 import type { GlueField } from './field';
 import { HOT_DR, HOT_HEIGHT_MM, hotDecodeD, hotEncodeD, hotProfile } from './hotGlueCodec';
 import { clamp01, noise1, noise2, smoothstep } from './noise';
+import { beadHand, pressureFactor, type BeadHand } from './strokeHand';
 
 const NEG = -1e3;
 /** Smooth-union radius (mm) of the outlines and of the thickness. */
@@ -426,6 +427,8 @@ export interface HotStrokeParam {
   total: number;
   halfW: number;
   seed: number;
+  /** The hand's table (default: Weekend crafter, the plain look). */
+  hand?: BeadHand;
 }
 
 /**
@@ -434,18 +437,25 @@ export interface HotStrokeParam {
  */
 export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
   const { best, S, total, halfW, seed } = P;
-  const acc = newHotAcc(f, seed, 0.25);
+  // the hand that squeezed it (strokeHand.ts; the ladder value 0.5 hand is the plain look)
+  const hand = P.hand ?? beadHand(0.5);
+  const acc = newHotAcc(f, seed, 0.25 * hand.wobble);
   const tailLen = Math.min(6, total * 0.4);
   const Tm = Math.min(2.1, Math.max(0.55, halfW * 0.95));
   const rt = Math.max(halfW * 1.7, 1) + 1.2;
   for (let k = 0; k < best.length; k++) {
     if (best[k] > rt * 1.4) continue;
     const s = S[k];
-    const startBlob = 1 + 0.4 * Math.exp(-(s * s) / 4);
+    const startBlob = 1 + 0.4 * hand.start * Math.exp(-(s * s) / 4);
     const tailT = clamp01((total - s) / tailLen);
-    const taper = 0.16 + 0.84 * smoothstep(0, 1, tailT);
-    const lump = 0.78 + 0.34 * noise1(s * 0.2, seed) + 0.16 * noise1(s * 0.7 + 3, seed + 5);
-    const w = halfW * lump * startBlob * taper;
+    let taper = hand.tailMin + (1 - hand.tailMin) * smoothstep(0, 1, tailT);
+    // a clumsy hand's tail wanders: ragged width over the last stretch
+    if (hand.rag > 0 && tailT < 1) taper *= 1 + hand.rag * 2 * (noise1(s * 1.3, seed + 31) - 0.5) * (1 - tailT);
+    let lump = 0.78 + 0.34 * noise1(s * 0.2, seed) + 0.16 * noise1(s * 0.7 + 3, seed + 5);
+    if (hand.wobble !== 1) lump = 1 + (lump - 1) * hand.wobble;
+    // uneven pressure: blobs where too much came out, thin spots where it let up
+    const press = pressureFactor(hand, noise1(s * 0.11, seed + 21));
+    const w = halfW * lump * startBlob * taper * press;
     let d = w - best[k];
     if (acc.N) d += (acc.N[k] - 0.5) * acc.nz;
     if (d < -HOT_DR * 1.05) continue;

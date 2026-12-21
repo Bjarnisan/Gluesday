@@ -329,6 +329,8 @@ export interface GlueLayer extends LayerBase {
   kind: 'glue';
   glue: GlueTypeId;
   strokes: GlueStroke[];
+  /** The hand that squeezed the beads: the skill ladder value, version seam. Absent = the project's default skill (glue/strokeHand.ts). */
+  laid?: { v: 1; skill: number };
 }
 
 /** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */

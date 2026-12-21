@@ -8,6 +8,7 @@ import { GlueField } from './field';
 import { hotStrings, paintHotStroke } from './hotGlue';
 import { clamp01, fbm2, lerp, noise1, noise2, smoothstep } from './noise';
 import { stampFoamPad } from './painters';
+import { beadHand, pressureFactor, type BeadHand } from './strokeHand';
 import { edt } from './sdf';
 
 export interface StrokeMap {
@@ -43,6 +44,11 @@ function resample(pts: [number, number][], step: number): [number, number][] {
   return out;
 }
 
+/** Extra stray strings of a clumsy hand (its own hash of the stroke seed: the plain strings keep their draws). */
+function strayCount(hand: BeadHand, sd: number): number {
+  return hand.stray > 0 ? Math.floor(hand.stray + new Rng(hashSeed(sd, 'bead-stray')).float()) : 0;
+}
+
 interface StrokeParam {
   pts: [number, number][];
   /** Distance (mm) to the polyline, arc length s and signed offset t of the nearest point, per cell. */
@@ -53,6 +59,8 @@ interface StrokeParam {
   halfW: number;
   total: number;
   sd: number;
+  /** The hand that squeezed it (default Weekend crafter: the plain look). */
+  hand?: BeadHand;
 }
 
 /**
@@ -65,17 +73,19 @@ interface StrokeParam {
  */
 function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
   const { best, S, T, n, halfW, total, sd } = P;
+  const hand = P.hand ?? beadHand(0.5);
   const beadness = smoothstep(6, 3.5, halfW * 2);
   const tail = Math.min(total * 0.35, rng.range(4, 8));
   for (let k = 0; k < n; k++) {
     if (best[k] > halfW * 1.35 + 1) continue;
     const s = S[k], lv = T[k];
     // bottle line: lumpy width, a blob where the nozzle touched down, thinner tail
-    const startBlob = 1 + 0.35 * Math.exp(-s / 1.5) * beadness;
+    const startBlob = 1 + 0.35 * hand.start * Math.exp(-s / 1.5) * beadness;
     const tailT = clamp01((total - s) / Math.min(4, total * 0.3));
-    const wob = 2 * (noise1(s * 0.22, sd) - 0.5) * lerp(0.1, 0.25, beadness) + 2 * (noise1(s * 0.9, sd + 7) - 0.5) * 0.04 * (1 - beadness);
-    const w = halfW * (1 + wob) * startBlob * lerp(1, 0.5 + 0.5 * tailT, beadness);
-    const av = Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3);
+    const wob = (2 * (noise1(s * 0.22, sd) - 0.5) * lerp(0.1, 0.25, beadness) + 2 * (noise1(s * 0.9, sd + 7) - 0.5) * 0.04 * (1 - beadness)) * hand.wobble;
+    const rag = hand.rag > 0 && tailT < 1 ? 1 + hand.rag * 2 * (noise1(s * 1.3, sd + 31) - 0.5) * (1 - tailT) * beadness : 1;
+    const w = halfW * (1 + wob) * startBlob * lerp(1, 0.5 + 0.5 * tailT, beadness) * rag * pressureFactor(hand, noise1(s * 0.11, sd + 21)) ;
+    const av = Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3 * hand.wobble);
     if (av > w + 0.2) continue;
     // coverage edge in mm (not relative to the width): a wide smear still has a crisp edge
     let cov = smoothstep(w + 0.12, w - 0.28, av);
@@ -161,8 +171,10 @@ function farField(f: GlueField, best: Float32Array, S: Float32Array, T: Float32A
 /**
  * @param mess 0..1 (the layer's resolved look.glue.mess; default 0.5): lumps / crumbs / overspray
  *   mist around the stroke. Include it in any cache key.
+ * @param skill the LADDER value of the hand that laid it (model/skill.ts; default Weekend crafter = the plain look). Include it
+ *   in any cache key.
  */
-export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: number, seed: number, mess = 0.5): StrokeMap | null {
+export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: number, seed: number, mess = 0.5, skill = 0.5): StrokeMap | null {
   if (type === 'none' || type === 'tape-corners' || !stroke.points.length) return null;
   const M = Math.max(0, Math.min(1, Number.isFinite(mess) ? mess : 0.5));
   const rng = new Rng(hashSeed(seed, 'glue-stroke', type));
@@ -221,6 +233,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   const total = Math.max(cum, 0.01);
   if (type === 'spray') farField(f, best, S, T, reach);
   const sd = rng.int(0, 1 << 30);
+  const hand = beadHand(skill);
   switch (type) {
     case 'glue-stick': {
       const tail = Math.min(total * 0.4, rng.range(3, 8));
@@ -228,7 +241,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
         if (best[k] > halfW + 0.5) continue;
         const s = S[k], lv = T[k];
         const av = Math.abs(lv);
-        const half = halfW * (1 + 0.03 * (noise1(s * 0.35, sd) - 0.5));
+        const half = halfW * (1 + 0.03 * hand.wobble * (noise1(s * 0.35, sd) - 0.5));
         const e = smoothstep(half, half - Math.min(0.45, half * 0.3), av);
         if (e <= 0) continue;
         const ridge = Math.exp(-(((half - 0.7 - av) / 0.45) ** 2)) * 0.35;
@@ -256,14 +269,14 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
       break;
     }
     case 'pva': {
-      paintPvaStroke(f, rng, { pts, best, S, T, n, halfW, total, sd });
+      paintPvaStroke(f, rng, { pts, best, S, T, n, halfW, total, sd, hand });
       break;
     }
     case 'hot-glue': {
       // a smooth rope with a nozzle blob at the start and a pointed tail (hotGlue.ts), and a hair or
       // two trailing from the end
-      paintHotStroke(f, { best, S, total, halfW, seed: sd });
-      const nStr = rng.int(0, 2);
+      paintHotStroke(f, { best, S, total, halfW, seed: sd, hand });
+      const nStr = rng.int(0, 2) + strayCount(hand, sd);
       const [ex, ey] = pts[pts.length - 1];
       const starts: [number, number, number][] = [];
       for (let i = 0; i < nStr; i++) starts.push([ex, ey, rng.range(0, Math.PI * 2)]);
@@ -396,7 +409,8 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
  * one over the other cannot do (they show as two beads lying on each other, with a dark band where they cross).
  * Each stroke keeps the look it has alone (same per-stroke seed, same shape code).
  */
-export function buildHotLayerMap(list: readonly GlueStroke[], pxPerMm: number, layerSeed: number): StrokeMap | null {
+export function buildHotLayerMap(list: readonly GlueStroke[], pxPerMm: number, layerSeed: number, skill = 0.5): StrokeMap | null {
+  const hand = beadHand(skill);
   const items = list.filter((s) => s.points.length);
   if (!items.length) return null;
   const mm = items.map((s) => {
@@ -437,8 +451,8 @@ export function buildHotLayerMap(list: readonly GlueStroke[], pxPerMm: number, l
     }
     const total = Math.max(cum, 0.01);
     const sd = rng.int(0, 1 << 30);
-    paintHotStroke(f, { best, S, total, halfW, seed: sd });
-    const nStr = rng.int(0, 2);
+    paintHotStroke(f, { best, S, total, halfW, seed: sd, hand });
+    const nStr = rng.int(0, 2) + strayCount(hand, sd);
     const [ex, ey] = pts[pts.length - 1];
     const starts: [number, number, number][] = [];
     for (let i = 0; i < nStr; i++) starts.push([ex, ey, rng.range(0, Math.PI * 2)]);
