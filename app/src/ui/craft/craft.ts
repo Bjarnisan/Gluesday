@@ -107,9 +107,9 @@ export interface CraftVar {
  * registered with the browser, so `var(--craft-tilt)` always has a value even before the first card is read.
  */
 export const CRAFT_VARS: readonly CraftVar[] = [
-  { name: CRAFT_SKILL_VAR, knob: 'skill', unit: '', when: 'cut', today: String(TODAY_LOOK_SKILL), use: 'The skill itself, 0 = Daycare to 1 = God-like. Prefer the amounts below' },
+  { name: CRAFT_SKILL_VAR, knob: 'skill', unit: '', when: 'cut', today: String(TODAY_LOOK_SKILL), use: 'The skill itself, from 0 (lowest level) to 1 (highest). Prefer the amounts below' },
   ...CRAFT_KNOBS.map((k): CraftVar => ({ name: DEFS[k].css, knob: k, unit: DEFS[k].unit, when: DEFS[k].when, today: `${DEFS[k].at[2]}${DEFS[k].unit}`, use: DEFS[k].use })),
-  { name: CRAFT_EASE_VAR, knob: 'ease', unit: '', when: 'cut', today: craftEase(TODAY_LOOK_SKILL), use: 'Easing for paper motion: jerky stop-motion at Daycare, smooth from Weekend crafter up' },
+  { name: CRAFT_EASE_VAR, knob: 'ease', unit: '', when: 'cut', today: craftEase(TODAY_LOOK_SKILL), use: 'Easing for paper motion: jerky stop-motion at the lowest level, smooth from the middle level up' },
 ];
 
 /** The amounts at a skill: straight lines between the five levels, so each one only ever goes one way. */
