@@ -39,6 +39,7 @@ import type { MenuItem } from '../NotepadMenu';
 import * as A from '../actions';
 import { LevelOverride } from '../../level/useInterfaceLevel';
 import { useLevel } from '../../level/levelStore';
+import { useToolPrefs } from '../../panels/toolPrefs';
 import { LEVEL_KEY, LEVEL_MENU_HINT } from '../../level/wording';
 import { readSrc } from '../../level/__tests__/nodeFs';
 
@@ -84,6 +85,7 @@ describe('View menu', () => {
       'Render view | R',
       'Show cut lines',
       'All settings | M',
+      'Hand cursors',
       '—',
       'Fit card | Ctrl+0',
       'Zoom in | Ctrl++',
@@ -91,6 +93,38 @@ describe('View menu', () => {
       'Actual pixels (100%) | Ctrl+1',
       'Print size',
     ]);
+  });
+});
+
+describe('View menu: Hand cursors', () => {
+  const itemHtml = (): string => {
+    openMenu('view');
+    return renderToStaticMarkup(<MenuBar />).split('<button').find((c) => c.includes('class="pk-menu-label">Hand cursors<')) ?? '';
+  };
+  beforeEach(() => {
+    useToolPrefs.getInitialState().handCursors = true; // server rendering reads the initial state
+    useToolPrefs.getState().set({ handCursors: true });
+  });
+
+  it('is a check item that follows the pref', () => {
+    expect(itemHtml()).toContain('role="menuitemcheckbox" aria-checked="true"');
+    useToolPrefs.getInitialState().handCursors = false;
+    expect(itemHtml()).toContain('aria-checked="false"');
+  });
+
+  it('toggles the shared pref and says so on the status line, with no undo step', () => {
+    const past = st().past.length;
+    A.handCursorsMenuItem(true).action?.();
+    expect(useToolPrefs.getState().handCursors).toBe(false);
+    expect(st().ui.status).toBe('Hand cursors off');
+    A.handCursorsMenuItem(false).action?.();
+    expect(useToolPrefs.getState().handCursors).toBe(true);
+    expect(st().ui.status).toBe('Hand cursors on');
+    expect(st().past.length).toBe(past);
+  });
+
+  it('the lasso flyout toggle writes the same pref (both stay in sync)', async () => {
+    expect(await readSrc('ui/panels/Toolbar.tsx')).toContain('set({ handCursors: v })');
   });
 });
 

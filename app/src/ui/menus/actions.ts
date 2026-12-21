@@ -16,6 +16,7 @@ import { LEVEL_KEY, LEVEL_MENU_HINT, LEVEL_MENU_LABEL } from '../level/wording';
 // light modules (store-only dependencies), shared with the keyboard shortcuts and panels
 import * as layerOps from '../panels/layerOps';
 import * as view from '../viewport/viewActions';
+import { useToolPrefs } from '../panels/toolPrefs';
 import type { MenuItem } from './NotepadMenu';
 import { createShapeLayer } from '../../model/factory';
 import { DEFAULT_STICKER } from '../../model/sticker';
@@ -307,6 +308,22 @@ setLevelAnnouncer(setStatus);
 /** The "All settings" item of the View menu: checked follows the level (like `renderViewMenuItem`), accelerator M. */
 export function levelMenuItem(level: InterfaceLevel): MenuItem {
   return { id: 'level', label: LEVEL_MENU_LABEL, checked: level === 'all', accel: LEVEL_KEY, action: toggleInterfaceLevel, hint: LEVEL_MENU_HINT };
+}
+
+export const HAND_CURSORS_ON_STATUS = 'Hand cursors on';
+export const HAND_CURSORS_OFF_STATUS = 'Hand cursors off';
+export const HAND_CURSORS_MENU_HINT = 'Draw the scissors, knife and hand pointers by hand; they shake more at low skill';
+
+/** Hand cursors on / off (the View menu item; the lasso flyout toggle writes the same pref). A session preference: no undo step. */
+export function toggleHandCursors() {
+  const next = !useToolPrefs.getState().handCursors;
+  useToolPrefs.getState().set({ handCursors: next });
+  setStatus(next ? HAND_CURSORS_ON_STATUS : HAND_CURSORS_OFF_STATUS);
+}
+
+/** The "Hand cursors" item of the View menu: checked follows the toolPrefs pref (shared with the lasso flyout). */
+export function handCursorsMenuItem(on: boolean): MenuItem {
+  return { id: 'handcursors', label: 'Hand cursors', checked: on, action: toggleHandCursors, hint: HAND_CURSORS_MENU_HINT };
 }
 
 // ---------------------------------------------------------------------------

@@ -36,7 +36,7 @@ import {
   type TreeKeyAction,
 } from './treeKeys';
 import { DROP_BEHIND, TREE_ARIA_LABEL, eyeAriaLabel, eyeTitle, lockAriaLabel, lockTitle, rowAriaLabel } from './treeWords';
-import { useExitList } from '../kit/useExit';
+import { EXIT_MS, useExitList } from '../kit/useExit';
 import { useToolPrefs } from './toolPrefs';
 import { mmNum } from './format';
 import { pieceHold } from './holdState';
@@ -284,7 +284,9 @@ export function LayersPanel() {
   const byId = useMemo(() => new Map(layers.map((l) => [l.id, l])), [layers]);
   const rowsById = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   // a deleted row leaves the store at once; the list keeps a faded copy for EXIT_MS (UI-31)
-  const shownRows = useExitList(rows, (r) => r.id);
+  // (the copy is kept past the CSS animation, not just for it: the timer starts at the commit but the animation a frame or two later,
+  // and a timer that fires first removed the row at ~26 % opacity, a 13 px pop. The copy ends the animation at height 0, so lingering costs nothing)
+  const shownRows = useExitList(rows, (r) => r.id, EXIT_MS + 120);
   const groupIds = useMemo(() => new Set((groups?.list ?? []).map((g) => g.id)), [groups]);
   const hasGroups = useMemo(() => rows.some((r) => r.kind === 'group'), [rows]);
   const states = useMemo(() => pickStates(struct, rows, selection), [struct, rows, selection]);

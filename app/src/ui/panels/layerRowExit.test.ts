@@ -23,7 +23,8 @@ describe('layer row exit', () => {
   });
   it('the panel renders ghosts inert, ignores folded (not deleted) rows, and the CSS uses the out token', () => {
     const panel = read('panels/LayersPanel.tsx');
-    expect(panel).toMatch(/useExitList\(rows, \(r\) => r\.id\)/);
+    // the copy outlives the CSS animation (it ends at height 0), so removal never pops a half-faded row
+    expect(panel).toMatch(/useExitList\(rows, \(r\) => r\.id, EXIT_MS \+ 120\)/);
     expect(panel).toMatch(/byId\.has\(row\.id\) \|\| groupIds\.has\(row\.id\)/);
     expect(panel).toMatch(/aria-hidden="true"/);
     expect(panel).toMatch(/inert: ''/);

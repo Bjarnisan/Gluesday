@@ -46,7 +46,9 @@ export function HistoryList(props: {
             type="button"
             className={`hist-row is-${r.state}`}
             aria-current={r.state === 'current' ? 'step' : undefined}
-            title={r.state === 'current' ? 'This is where the card is now' : r.offset < 0 ? 'Go back to here' : 'Go forward to here'}
+            // (not a `title`: the sticky-note tooltip drops below the hovered row and so sat on the NEXT row, "Go back to here" over the
+            // Start row; the hover preview already says what the row is, and the screen-reader description stays)
+            aria-description={r.state === 'current' ? 'This is where the card is now' : r.offset < 0 ? 'Go back to here' : 'Go forward to here'}
             onClick={() => props.onJump(r.offset)}
             onPointerEnter={r.state === 'current' ? undefined : (e) => props.onPreview?.(r, e.currentTarget, false)}
             onPointerLeave={props.onPreviewEnd}

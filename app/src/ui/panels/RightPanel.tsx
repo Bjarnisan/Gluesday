@@ -4,6 +4,7 @@
  * OWNER: panels/viewport agent.
  */
 import { Activity, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { nextToWarm, registerSwap, swapDirection, type SwapClock } from '../kit/tabSwap';
 import { useStore } from '../../state/store';
 import { PaperSheet, Tabs } from '../kit';
@@ -115,6 +116,10 @@ export function RightPanel() {
   // UI-27: panes mount on first visit and then stay mounted (hidden by <Activity>: state kept, effects and
   // listeners paused, display none); idle time mounts the rest one at a time so a first visit is warm too
   const [mounted, setMounted] = useState<ReadonlySet<TabId>>(() => new Set<TabId>([tab]));
+  // the pane being warmed right now: shown (laid out, so its paper sheets measure their real size) and hidden again in the same task, no paint between
+  const [warming, setWarming] = useState<TabId | null>(null);
+  const mountedRef = useRef(mounted);
+  mountedRef.current = mounted;
   useEffect(() => {
     setMounted((m) => (m.has(tab) ? m : new Set(m).add(tab)));
   }, [tab]);
@@ -136,10 +141,17 @@ export function RightPanel() {
     const run = () => {
       // a drag in progress: try again later instead of competing with it
       if (down) return schedule();
-      setMounted((m) => {
-        const n = nextToWarm(TAB_IDS, m);
-        return n ? new Set(m).add(n) : m;
-      });
+      const n = nextToWarm(TAB_IDS, mountedRef.current);
+      if (n) {
+        // A pane first mounted hidden (display: none) measures every PaperSheet as 0 x 0, so its first reveal re-measured and
+        // re-drew each sheet one after the other (a forced layout per sheet: ~340 ms on Render). Mounting it visible for one
+        // synchronous commit lets the sheets measure for real, and hiding it at once keeps that work out of the first reveal.
+        flushSync(() => {
+          setMounted((m) => new Set(m).add(n));
+          setWarming(n);
+        });
+        flushSync(() => setWarming(null));
+      }
       schedule();
     };
     const first = window.requestAnimationFrame(schedule); // after first paint
@@ -154,7 +166,7 @@ export function RightPanel() {
   }, []);
   const pane = (id: TabId, node: React.ReactNode) =>
     mounted.has(id) || id === tab ? (
-      <Activity mode={id === tab ? 'visible' : 'hidden'} key={id}>
+      <Activity mode={id === tab || id === warming ? 'visible' : 'hidden'} key={id}>
         <PaneActiveContext.Provider value={id === tab}>{node}</PaneActiveContext.Provider>
       </Activity>
     ) : null;

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Rasterises a cut into GPU-ready textures. OWNER: geometry/cut agent.
  *
  *  rect    = bounds(rings, flaps, slits) + pad (room for shadows, fibres, glue smears; at least
@@ -17,7 +17,8 @@
  */
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
-import { getPaperType } from '../model/papers';
+import { getInkBleed, getPaperType } from '../model/papers';
+import { applyWatercolourPrint } from './watercolour';
 import { buildGlueMap, glueOutsetMm, type GlueMapArgs } from '../glue/glueMap';
 import { bounds, pointInRing } from '../geometry/polygon';
 import { rasterizeInside, boxBlur } from '../geometry/raster';
@@ -84,6 +85,8 @@ export interface RasterStage {
   rect: PieceRect;
   fields: Float32Array;
   glue: Uint8ClampedArray | null;
+  /** px per mm of this build (the print stage's physical sizes). */
+  pxPerMm: number;
 }
 
 export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number, opts: RasterizeOptions = {}): BuiltPiece {
@@ -129,7 +132,7 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   lap('glue');
   computeLift(fields, glue, w, h, ox, oy, mm, src.look, paper, src.seed, cut);
   lap('lift');
-  return { src, cut, paper, rect, fields, glue };
+  return { src, cut, paper, rect, fields, glue, pxPerMm };
 }
 
 /** Second half: albedo (the fill drawn over the rect + margin fill + alpha), rings, version hash. */
@@ -144,7 +147,7 @@ export function rasterizeFinish(st: RasterStage, albedoBase?: Uint8ClampedArray)
     t = t2;
   };
   // ---- albedo
-  const albedo = buildAlbedo(src, paper, w, h, ox, oy, albedoBase);
+  const albedo = buildAlbedo(src, paper, w, h, ox, oy, albedoBase, st.pxPerMm);
   lap('albedo');
 
   const rings: Ring[] = cut.rings.map((r) => r.map(([x, y]) => [x + src.originX, y + src.originY] as Vec2));
@@ -615,10 +618,10 @@ function hexRgb(hex: string): [number, number, number] {
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
 }
 
-function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, base?: Uint8ClampedArray): Uint8ClampedArray {
+function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, base?: Uint8ClampedArray, pxPerMm?: number): Uint8ClampedArray {
   const look = src.look;
   const paperColor = look.paper.tint ?? paper.baseColor;
-  const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
+  const data = base ?? drawFillBase(src, paper, w, h, ox, oy, pxPerMm);
   // margin fill + alpha = subject mask
   const mode = look.cut.marginFill;
   const mcol = mode === 'white' ? whiteFor(paper) : mode === 'paper' ? hexRgb(paperColor) : null;
@@ -666,7 +669,7 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
 }
 
 /** The piece's fill (picture / colour / printed) drawn over its texture rect, RGBA, before margin fill + alpha. */
-export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number): Uint8ClampedArray {
+export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, pxPerMm?: number): Uint8ClampedArray {
   const paperColor = src.look.paper.tint ?? paper.baseColor;
   let data: Uint8ClampedArray;
   const f = src.fill;
@@ -692,6 +695,13 @@ export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: n
       ctx.restore();
     }
     data = ctx.getImageData(0, 0, w, h).data;
+    // pictures soak into absorbent watercolour paper (build/watercolour.ts); no row for any other paper = untouched
+    const bleed = getInkBleed(paper.id);
+    const pm = src.look.paper.printMode;
+    if (bleed && pxPerMm && !clearFilm && (f.kind === 'image' || f.kind === 'printed') && pm !== 'none' && pm !== 'silhouette') {
+      const [pr, pg, pb] = hexRgb(paperColor);
+      applyWatercolourPrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, [pr, pg, pb], bleed);
+    }
     if (clearFilm && f.kind === 'printed') {
       // under-ink colour = the film's own colour: rgb = film + (ink - film) x coverage; the alpha stays the coverage
       const [fr, fg, fb] = hexRgb(f.paperColor);

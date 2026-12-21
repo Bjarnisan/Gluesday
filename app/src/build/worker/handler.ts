@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The piece worker's message handler (worker side of protocol.ts), separate from the worker entry
  * (pieceWorker.ts) so tests can run it in-process behind a fake Worker.
  * Runs exactly the same cutPiece / rasterizePiece code as the main-thread fallback. Messages are
@@ -127,7 +127,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
         const t0 = now();
         const src = await toSource(m.src);
         const { rect } = m;
-        const albedo = drawFillBase(src, getPaperType(src.look.paper.type), rect.w, rect.h, rect.ox, rect.oy);
+        const albedo = drawFillBase(src, getPaperType(src.look.paper.type), rect.w, rect.h, rect.ox, rect.oy, m.pxPerMm);
         post({ type: 'fill', id: m.id, albedo, ms: now() - t0 }, [albedo.buffer as ArrayBuffer]);
         return;
       }

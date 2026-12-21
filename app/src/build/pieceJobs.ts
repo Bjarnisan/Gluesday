@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Cut + rasterize the pieces of one layer, in the piece workers when available, otherwise on the
  * main thread. Both paths run the same cutPiece / rasterizePiece code and produce bit-identical
  * pieces (same albedo, fields, glue map and version hash).
@@ -246,7 +246,7 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
     if (aborted) throw new BuildCancelledError();
     const src = sources[i];
     let albedoBase: Uint8ClampedArray | undefined = base;
-    if (src.fill.kind === 'printed') albedoBase = drawFillBase(src, paperOf(src), k.rect.w, k.rect.h, k.rect.ox, k.rect.oy);
+    if (src.fill.kind === 'printed') albedoBase = drawFillBase(src, paperOf(src), k.rect.w, k.rect.h, k.rect.ox, k.rect.oy, o.pxPerMm);
     checkAbort(o.signal);
     if (aborted) throw new BuildCancelledError();
     const t = pool.submit((id) => ({ type: 'raster', id, cutId: k.cutId, albedoBase, group }), {

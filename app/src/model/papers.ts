@@ -1,4 +1,4 @@
-import type { PaperType, PaperTypeId } from './types';
+﻿import type { PaperType, PaperTypeId } from './types';
 
 /**
  * Paper type registry. Values are physical-ish and drive both the cut builder
@@ -276,6 +276,28 @@ export const PAPER_IMPERFECTIONS: Record<PaperTypeId, PaperImperf> = {
   wrapping:       IMP(0.3,  0.6, 0.7, 0.9, 1.0, 0.2, 0.8),
   parchment:      IMP(0.4,  0,   0.4, 0.4, 1.0, 0.5, 0.5),
 };
+/**
+ * How a printed picture soaks into an absorbent sheet (build/watercolour.ts; owner, 21 Dec: "the water color needs work to be
+ * more realistic. The lines are too sharp and the colors should be more muted and blend into each other a bit"). Only papers
+ * with a row here are touched; every other paper prints exactly as before. A material behaviour: independent of skill.
+ */
+export interface InkBleed {
+  /** overall strength, 1 = the values below, 0 = off */ amount: number;
+  /** sideways bleed of the pigment (gaussian sigma, mm): soft edges */ edgeMm: number;
+  /** reach of the colour-into-colour diffusion (sigma, mm) */ washMm: number;
+  /** share of that wide diffusion mixed in (0..1) */ wash: number;
+  /** chroma removed toward a warm grey (0..1) */ mute: number;
+  /** lift toward the paper white (0..1): blacks come out soft */ lift: number;
+  /** pooling just inside dark edges (0..1) */ edgeDark: number;
+  /** pigment settling into the paper tooth (0..1) */ granulation: number;
+}
+export const PAPER_INK_BLEED: Partial<Record<PaperTypeId, InkBleed>> = {
+  watercolor: { amount: 1, edgeMm: 0.15, washMm: 0.6, wash: 0.3, mute: 0.25, lift: 0.08, edgeDark: 0.3, granulation: 0.15 },
+};
+export function getInkBleed(id: PaperTypeId): InkBleed | undefined {
+  return PAPER_INK_BLEED[id];
+}
+
 export function getPaperImperf(id: PaperTypeId): PaperImperf {
   return PAPER_IMPERFECTIONS[id] ?? PAPER_IMPERFECTIONS.cardstock;
 }
