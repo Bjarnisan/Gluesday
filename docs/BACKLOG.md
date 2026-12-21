@@ -24,7 +24,7 @@ Updated: 21 Dec 2026 (3734 tests pass; tsc clean; identity 175/175). Reorganised
 
 | Item | Notes / row IDs |
 |---|---|
-| Skill sets material quality (paper, print, glue, blade quality by skill) | First version built 20 Dec: model/materials.ts + 'Materials:' line (SKL-46..49, PAP-43/44 partly). DEFERRED: (1) wire applyMaterials into resolveLook as a new step (owner decision: changes every default look; identity baselines need re-record); (2) renderer reading `evenness`; (3) glue `tack` has no consumer; (4) cut/index.ts taking sharpness from materialsOf (same value as bladeSharpnessFor today); (5) print quality PAP-45/46 not started; (6) tune curves by eye at the four anchors. M-L |
+| Skill sets material quality (paper, print, glue, blade quality by skill) | First version built 20 Dec: model/materials.ts + 'Materials:' line (SKL-46..49, PAP-43/44 partly). DECIDED 22 Dec ("Yes, connect it", owner): connect paper and glue quality to skill, AFTER the `team/realism-*` branches are merged so the look is tuned once; until then `MaterialsNote.tsx` promises effects the card does not show. To do: (1) wire applyMaterials into resolveLook as a new step (changes existing looks; judge images, then re-record identity); (2) renderer reading `evenness`; (3) glue `tack` has no consumer; (4) cut/index.ts taking sharpness from materialsOf (same value as bladeSharpnessFor today); (5) print quality PAP-45/46 not started; (6) tune curves by eye at the four anchors. M-L |
 | God-like rule reaches glue, pressing, placing, paper thickness, print resolution | SKL-42, M |
 | Grain used by scissors, knife, curl, cockle (per-paper grain data, per-layer angle) | PAP-34..40, M |
 | Small SKL/PAP fixes: noGating test, skillNames test, remove hardcoded level names, 'toddler' wording, SKL-70 wander tables | S each |
@@ -256,7 +256,6 @@ Row-level evidence of what was looked at, and when.
 | Decision | Exact question | Source rows |
 |---|---|---|
 | Hot-glue strings on glue layers | "Hot-glue strokes in a glue layer: long strings (needs skill on the glue layer) ... owner decision wanted: store skill on the layer?" Seen 20 Dec: at the default 5% Mess nothing shows; long strings need skill stored on glue layers. | GLU-140 |
-| Materials by skill into the default look | Wire applyMaterials into resolveLook as a new step? It changes every default look and the identity baselines need re-recording. | SKL-46..49, PAP-43/44 |
 | Dirty against the redo head | DOC-062: "save, edit, undo" is clean today and a strict rule would make it dirty. Skipped, not asked: which rule do you want? | DOC-062 |
 | Start-from-picture | UI-110 already exists (New card dialog, "Start from my own photo..."); the owner asked again 20 Dec: what is missing? | UI-110 |
 | Failing gate thresholds | Still failing, not caused by recent effects: edgeao/profile G7, edgeao/tape T1/T2, fibres/tape-edges G17, fibres/identity-off, edgeao/identity-tape-off. Accept, loosen, or fix? | gates |
