@@ -415,14 +415,16 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   };
 }
 
+/** A bead in a hot map that may hold the beads of several layers (hotMerge.ts): its own layer's seed, index and hand. */
+export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number };
+
 /**
- * All the hot-glue strokes of one layer in ONE map. Hot glue is a single liquid: where a bead crosses or touches an
+ * All the hot-glue strokes of one layer (or of several melted layers) in ONE map. Hot glue is a single liquid: where a bead crosses or touches an
  * older one the outlines and thicknesses melt together (hotGlue.finishHot merge), which separate per-stroke maps drawn
  * one over the other cannot do (they show as two beads lying on each other, with a dark band where they cross).
  * Each stroke keeps the look it has alone (same per-stroke seed, same shape code).
  */
-export function buildHotLayerMap(list: readonly GlueStroke[], pxPerMm: number, layerSeed: number, skill = 0.5): StrokeMap | null {
-  const hand = beadHand(skill);
+export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill = 0.5): StrokeMap | null {
   const items = list.filter((s) => s.points.length);
   if (!items.length) return null;
   const mm = items.map((s) => {
@@ -438,7 +440,8 @@ export function buildHotLayerMap(list: readonly GlueStroke[], pxPerMm: number, l
   f.setNoShape();
   const n = f.w * f.h;
   items.forEach((stroke, si) => {
-    const rng = new Rng(hashSeed(hashSeed(layerSeed, si), 'glue-stroke', 'hot-glue'));
+    const hand = beadHand(stroke.skill ?? skill);
+    const rng = new Rng(hashSeed(hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si), 'glue-stroke', 'hot-glue'));
     const halfW = Math.max(0.3, stroke.widthMm / 2);
     const pts = resample(mm[si].map(([x, y]) => [x - minX, y - minY] as [number, number]), 0.8);
     const best = new Float32Array(n).fill(1e9);

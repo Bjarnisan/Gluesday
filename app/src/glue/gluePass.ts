@@ -22,7 +22,8 @@ import { hashSeed } from '../util/random';
 import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
 import { buildStringMap } from './hotStringMap';
-import { buildHotLayerMap, buildStrokeMap } from './strokes';
+import { hotCluster } from './hotMerge';
+import { buildHotLayerMap, buildStrokeMap, type HotStroke } from './strokes';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, ductLongTearPick, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
 import { MAX_WRINKLES, tapeHand } from './tapeSkill';
@@ -996,8 +997,12 @@ export function createGluePass(kit: GLKit): GluePass {
         // the hand that squeezed the beads: the layer's stored skill if it has one, else the project's default (as the tape strips do)
         const skill = layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill');
         if (layer.glue === 'hot-glue') {
-          // one liquid: every bead of the layer is one map, so crossing beads melt into one mass
-          const key = `hotlayer|${layer.seed}|${skill}|${ctx.pxPerMm}|${layer.strokes.map((st) => `${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
+          // one liquid: every bead of the layer is one map, so crossing beads melt into one mass. Beads of the smears next to
+          // it in the draw order that touch these melt in too (hotMerge.ts); then only the topmost of them draws.
+          const cluster = hotCluster(ctx.project, layer.id, ctx.pxPerMm, (l) => (l.laid ? l.laid.skill : effectiveDefault(ctx.project, 'skill')));
+          if (!cluster) return;
+          const beads = cluster.strokes.length ? cluster.strokes : layer.strokes;
+          const key = `hotlayer|${layer.seed}|${skill}|${ctx.pxPerMm}|${beads.map((st: HotStroke) => `${st.layerSeed}.${st.index}.${st.skill}.${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
           let e = strokes.get(key);
           if (e === undefined) {
             const slot = `${layer.id}|hot`;
@@ -1008,7 +1013,7 @@ export function createGluePass(kit: GLKit): GluePass {
               strokes.delete(prev);
             }
             strokeSlots.set(slot, key);
-            const sm = timed('stroke map', () => buildHotLayerMap(layer.strokes, ctx.pxPerMm, layer.seed, skill));
+            const sm = timed('stroke map', () => buildHotLayerMap(beads, ctx.pxPerMm, layer.seed, skill));
             e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0 } : null;
             strokes.set(key, e);
           }
