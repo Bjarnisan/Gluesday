@@ -236,6 +236,8 @@ Row-level evidence of what was looked at, and when.
 
 | Round 6b (21 Dec): watercolour specks cut to ~0.4% coverage and tooth-aligned (seen at 150/400%), inkBleed save/load test + loader clamp (zip.ts), slider logic tests; PaperSelect built and seen (History 'Saved cards keep' only). OPEN: swap the kit Select in ui/kit/index.tsx (Scene, Style, Look, NewProject, CaptureControls) to PaperSelect; slider widget not driven in a browser; 800% and slider 0/100% not re-looked after speck change | UI-11, PAP-61/62 |
 
+| Kit Select swapped to PaperSelect (agent, 21 Dec): every Select call site now shows the paper menu (no native select left), rows 44 px (box-sizing bug fixed), seen: Style Card paper (16 rows, opens upward, scrolls) in construction and Render 'Add a light' in newsprint. OPEN: look at Look/NewProject/CuttingMat/LogViewer/CaptureControls dropdowns, other Style menus, per-level row height, Alt+Down interaction test | UI-11 |
+
 ## Waiting on owner decision
 
 | Decision | Exact question | Source rows |

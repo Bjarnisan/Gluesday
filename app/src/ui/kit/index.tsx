@@ -24,6 +24,7 @@ export { THUMB_FX, THUMB_KINDS, type ThumbFx, type ThumbFxKey, type ThumbKind } 
 export type { IconName } from './icons';
 export type { EdgeKind, EdgeSet } from './paperGeometry';
 export { Switch, type SwitchProps } from './Switch';
+import { PaperSelect } from './PaperSelect';
 export { PaperSelect, type PaperSelectOption } from './PaperSelect';
 
 type Children = { children?: React.ReactNode };
@@ -552,19 +553,9 @@ export interface Option<T extends string> {
 }
 
 export function Select<T extends string>(props: { label?: React.ReactNode; value: T; options: Option<T>[]; onChange: (v: T) => void; hint?: string; disabled?: boolean }) {
-  const theme = useUiTheme();
-  const seed = useSeed(textOf(props.label) || undefined);
+  // UI-11: the paper listbox replaces the native popup (same props; no option groups or disabled options are used anywhere)
   const sel = (
-    <span className="pk-select-wrap" style={chipVars(seed, theme.edges.chipAmp * 0.7, 0)}>
-      <select className="pk-select" value={props.value} onChange={(e) => props.onChange(e.target.value as T)} title={props.hint} disabled={props.disabled}>
-        {props.options.map((o) => (
-          <option key={o.value} value={o.value} title={o.hint}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <Icon name="chevron-down" className="pk-select-arrow" />
-    </span>
+    <PaperSelect<T> className="pk-select-paper" value={props.value} options={props.options} onChange={props.onChange} ariaLabel={textOf(props.label) || props.hint} hint={props.hint} disabled={props.disabled} />
   );
   return props.label ? <Field label={props.label}>{sel}</Field> : sel;
 }

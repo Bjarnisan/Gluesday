@@ -474,7 +474,7 @@ describe('The card: a picture of your own', () => {
     open();
     const bg = unescape(styleTab());
     expect(bg).toMatch(/<button type="button"[^>]*>(?:(?!<button).)*?<span class="pk-btn-label">Choose a picture…<\/span><\/button>/);
-    expect(bg).toContain('>None</option>');
+    expect(bg).toContain('<span class="pk-psel-value">None</span>'); // the paper select button shows the current row
     expect(bg).not.toContain('import or generate a picture first');
     expect(bg).not.toContain('>Remove<');
     expect(bg).not.toContain('Choose again');

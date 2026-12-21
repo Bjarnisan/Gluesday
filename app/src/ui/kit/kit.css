@@ -1323,6 +1323,21 @@ html[data-theme='newsprint'] .pk-chip {
   display: inline-block;
   max-width: 100%;
 }
+/* the kit Select fills its row like the native select did */
+.pk-psel.pk-select-paper,
+.pk-psel.pk-select-paper .pk-psel-btn {
+  display: flex;
+  width: 100%;
+}
+.pk-psel.pk-select-paper .pk-psel-btn {
+  min-height: 36px;
+}
+.pk-psel.pk-select-paper .pk-psel-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .pk-psel-btn {
   position: relative;
   isolation: isolate;
@@ -1394,6 +1409,7 @@ html[data-theme='newsprint'] .pk-chip {
 .pk-psel-opt {
   display: flex;
   align-items: center;
+  box-sizing: border-box;
   min-height: 44px;
   padding: 4px 12px;
   cursor: pointer;
