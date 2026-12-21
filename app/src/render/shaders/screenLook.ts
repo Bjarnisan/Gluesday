@@ -8,13 +8,14 @@
  */
 import { HEADER } from './common';
 import { PRESENT_FS, PRESENT_VIEW_FS } from './finish';
+import { LOOK_OTHER } from './screenLookOther';
 import { OSD_DOT_LINES, OSD_H, OSD_MARGIN_DOTS, OSD_PLAY_GAP_DOTS, OSD_W } from '../capture/osd';
 
 const glf = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 
 /** Taps and look, shared by both composites. `lookTap(f)`: the frame colour at frame uv f (0..1 over the picture). */
 const LOOK_COMMON = /* glsl */ `
-uniform float u_look;       // 1 VHS, 2 CRT
+uniform float u_look;       // 1 VHS, 2 CRT, 3 90s art, 4 Studio render, 5 old photo (screenLookOther.ts)
 uniform vec4 u_lookA;       // VHS: bleed, wear, tracking, desat | CRT: scanlines, mask, curvature, glow
 uniform vec4 u_lookB;       // CRT: vignette, reflections
 uniform float u_lookLines;  // raster lines over the frame height
@@ -104,15 +105,32 @@ vec3 lookCrt(vec2 f, vec2 px) {
   return clamp(c, 0.0, 1.0);
 }
 
+${LOOK_OTHER}
+// the camcorder's red recording dot, right of "REC" (u_lookB.w = the block's width in dots)
+vec3 recDot(vec2 f, vec3 c) {
+  if (u_lookB.w < 0.5) return c;
+  vec2 at = vec2(${glf(OSD_MARGIN_DOTS)} + u_lookB.w + 4.0, ${glf(OSD_MARGIN_DOTS)} + 4.5) * g_lkDot;
+  float a = clamp(3.5 * g_lkDot - length(f * g_lkPx - at) + 0.5, 0.0, 1.0);
+  return mix(c, vec3(0.93, 0.08, 0.06), a);
+}
+
 vec3 screenLook(vec2 f, vec2 px) {
   g_lkPx = px;
   g_lkDot = max(px.y * ${glf(OSD_DOT_LINES)} / 480.0, 0.001);
-  return u_look > 1.5 ? lookCrt(f, px) : lookVhs(f);
+  if (u_look > 4.5) return lookOld(f, px);
+  if (u_look > 3.5) return lookStudio(f, px);
+  if (u_look > 2.5) return lookRetro(f, px);
+  return recDot(f, u_look > 1.5 ? lookCrt(f, px) : lookVhs(f));
 }
 `;
 
 const LOOK_TAP_FS = /* glsl */ `
 vec2 g_dx, g_dy;
+// the mip footprint (frame uv) of the looks that average over their own pixel
+void lookFootprint(vec2 df) {
+  vec2 k = (u_frameRect.zw - u_frameRect.xy) / (u_texRect.zw - u_texRect.xy);
+  g_dx = vec2(df.x * k.x, 0.0); g_dy = vec2(0.0, df.y * k.y);
+}
 vec3 lookTapRaw(vec2 f) {
   vec2 cp = u_frameRect.xy + f * (u_frameRect.zw - u_frameRect.xy);
   return textureGrad(u_tex, (cp - u_texRect.xy) / (u_texRect.zw - u_texRect.xy), g_dx, g_dy).rgb;
@@ -121,6 +139,7 @@ vec3 lookTapRaw(vec2 f) {
 
 // view frame: the region is resampled bilinearly (the pixel-exact texelFetch of the plain view program is not kept under a look)
 const LOOK_TAP_VIEW = /* glsl */ `
+void lookFootprint(vec2 df) {}
 vec3 lookTapRaw(vec2 f) {
   vec2 dev = u_devOrigin + f * (u_frameRect.zw - u_frameRect.xy) * (u_zoom * u_dpr);
   return texture(u_tex, (dev * u_k - u_region.xy) / u_region.zw).rgb;
@@ -160,6 +179,7 @@ export const LOOK_EXPORT_FS: string = `${HEADER}
 out vec4 o;
 uniform sampler2D u_tex;
 uniform vec2 u_size;
+void lookFootprint(vec2 df) {}
 vec3 lookTapRaw(vec2 f) { return texture(u_tex, f).rgb; }
 ${LOOK_COMMON}
 void main() {

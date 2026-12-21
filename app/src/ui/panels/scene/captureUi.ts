@@ -535,6 +535,7 @@ function controlsFor(c: CaptureSettings): { primary: CapControl[]; more: CapCont
             min: 0.5, max: 2, step: 0.05,
           },
           toggle(c, 'vhs', 'playOsd', 'PLAY marker', 'Show the PLAY marker in the top-left corner'),
+          toggle(c, 'vhs', 'recOsd', 'REC marker', 'Show the red recording dot and REC in the top-left corner, in place of PLAY'),
           toggle(c, 'vhs', 'animate', 'Animate', 'Let the tracking band drift and the picture jitter while you look at it. The saved and exported picture stays still'),
         ],
       };
@@ -574,7 +575,7 @@ function controlsFor(c: CaptureSettings): { primary: CapControl[]; more: CapCont
       const outlines = c.retro.variant === 'paint' || c.retro.variant === 'pixel';
       const pal = RETRO_PALETTES[c.retro.variant];
       const PAL_NAMES: Record<string, [string, string]> = {
-        adaptive: ['Best 256 for this card', 'The 256 colours that suit this card best'],
+        adaptive: ['Smooth 256', 'An even spread of about 256 colours'],
         system256: ['Standard 256', 'A fixed standard 256-colour palette'],
         web216: ['Web safe', 'The 216 colours of early web pages'],
         desktop16: ['Desktop 16', 'The 16 colours of an early desktop'],

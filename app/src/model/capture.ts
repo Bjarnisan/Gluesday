@@ -47,6 +47,13 @@ const normLum = (c: readonly number[]): RGB3 => {
   return [c[0] / l, c[1] / l, c[2] / l];
 };
 
+/** The camcorder's REC marker (a red dot and "REC", top left; it takes the PLAY marker's place). Belongs in types.ts. */
+declare module './types' {
+  interface VhsCapture {
+    recOsd: boolean;
+  }
+}
+
 /** [L6] Nostalgic defaults, editable, can be turned off. */
 export const VHS_STAMP_DEFAULT: CaptureStamp = { show: true, date: '1994-12-24', time: '' };
 export const FILM_STAMP_DEFAULT: CaptureStamp = { show: false, date: '1998-12-24', time: '' };
@@ -75,7 +82,7 @@ export const DEFAULT_CAPTURE: CaptureSettings = {
   },
   vhs: {
     wear: 0.15, colourBleed: 0.3, sharpening: 0.4, tracking: 0.22, tape: 'SP', system: 'ntsc',
-    stamp: { ...VHS_STAMP_DEFAULT }, playOsd: false, stampCorner: 'bottom-right', stampScale: 1, animate: false, framing: 'card',
+    stamp: { ...VHS_STAMP_DEFAULT }, playOsd: false, recOsd: false, stampCorner: 'bottom-right', stampScale: 1, animate: false, framing: 'card',
   },
   crt: {
     screen: 'tv', signal: 'rgb', scanlines: 0.55, mask: 0.45, curvature: 0.35, glow: 0.25, reflections: 0.25,
@@ -86,7 +93,7 @@ export const DEFAULT_CAPTURE: CaptureSettings = {
     copier: 'bw', toner: 0.5, grit: 0.35, generations: 1,
   },
   render: {
-    variant: 'studio', light: 'softbox', backdrop: 'cove', backdropColour: '#d8dde3', cleanliness: 0.4,
+    variant: 'studio', light: 'mine', backdrop: 'cove', backdropColour: '#d8dde3', cleanliness: 0.4,
     depthOfField: 0, focus: 'card', shininess: 0.5, colourDepth: 'thousands',
   },
   retro: {
@@ -124,7 +131,7 @@ export const CAMERA_BODY_PRESETS: Record<CameraBody, Partial<CameraCapture>> = {
 };
 
 export const RENDER_VARIANT_PRESETS: Record<RenderVariant, Partial<RenderCapture>> = {
-  studio: { light: 'softbox', backdrop: 'cove', cleanliness: 0.4, depthOfField: 0 },
+  studio: { light: 'mine', backdrop: 'cove', cleanliness: 0.4, depthOfField: 0 },
   clay: { light: 'softbox', backdrop: 'cove', cleanliness: 1, depthOfField: 0 },
   early3d: { light: 'mine', backdrop: 'checker', cleanliness: 1, depthOfField: 0, shininess: 0.5, colourDepth: 'thousands' },
 };
@@ -471,6 +478,7 @@ export function normalizeCapture(v: unknown, fb: CaptureSettings): CaptureSettin
       system: oneOf(x.system, ['ntsc', 'pal'] as const, d.system),
       stamp: stamp(x.stamp, d.stamp),
       playOsd: bool(x.playOsd, d.playOsd),
+      recOsd: bool(x.recOsd, d.recOsd),
       stampCorner: oneOf(x.stampCorner, STAMP_CORNERS, d.stampCorner),
       stampScale: typeof x.stampScale === 'number' && Number.isFinite(x.stampScale) ? Math.min(2, Math.max(0.5, x.stampScale)) : d.stampScale,
       animate: bool(x.animate, d.animate),
