@@ -17,7 +17,7 @@ export const FIXED_PALETTES = {
   // the 16 colours of an early home-computer graphics card
   classic16: ['000000', '0000aa', '00aa00', '00aaaa', 'aa0000', 'aa00aa', 'aa5500', 'aaaaaa', '555555', '5555ff', '55ff55', '55ffff', 'ff5555', 'ff55ff', 'ffff55', 'ffffff'],
   // an old paint program's box of 28
-  paintbox28: ['000000', '808080', '800000', '808000', '008000', '008080', '000080', '800080', '808040', '004040', '0080ff', '004080', '8000ff', '804000', 'ffffff', 'c0c0c0', 'ff0000', 'ffff00', '00ff00', '00ffff', '0000ff', 'ff00ff', 'ffff80', '00ff80', '80ffff', '8080ff', 'ff0080', 'ff8040'],
+  paintbox28: ['000000', '808080', '800000', '808000', '008000', '008080', '000080', '800080', '408040', '004040', '0080ff', '004080', '8000ff', '804000', 'ffffff', 'c0c0c0', 'ff0000', 'ffff00', '00ff00', '00ffff', '0000ff', 'ff00ff', 'ffff80', '00ff80', '80ffff', '8080ff', 'ff0080', 'ff8040'],
 } as const;
 
 const vec3Of = (hex: string): string => `vec3(${[0, 2, 4].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(4)).join(', ')})`;
@@ -35,15 +35,18 @@ vec3 retroQuant(vec3 c, vec2 cell) {
   float kind = u_lookA.y, amt = u_lookA.z;
   c = clamp(c * 1.06 - 0.008, 0.0, 1.0);       // auto levels of the converters: paper white becomes white
   float t = 0.5;
-  if (kind > 1.5) t = fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715))));
+  // scattered dots: white noise minus its neighbourhood (blue-noise like, no visible weave)
+  if (kind > 1.5) t = clamp(0.5 + 0.6 * (lkHash(cell) - 0.25 * (lkHash(cell + vec2(1.0, 0.0)) + lkHash(cell - vec2(1.0, 0.0)) + lkHash(cell + vec2(0.0, 1.0)) + lkHash(cell - vec2(0.0, 1.0)))), 0.0, 1.0);
   else if (kind > 0.5) t = bayer8(cell);
   float d = (t - 0.5) * amt;
+  // hundreds of colours need little dithering, and near-white paper none: flats stay clean
+  if (pid <= 2) d *= 0.65 * smoothstep(0.03, 0.14, 1.0 - min(c.r, min(c.g, c.b)));
   if (pid <= 2 || pid == 8) {
-    vec3 n = pid == 0 ? vec3(6.0, 7.0, 6.0) : pid == 1 ? vec3(8.0, 8.0, 4.0) : pid == 2 ? vec3(6.0) : vec3(5.0);
+    vec3 n = pid == 0 ? vec3(6.0, 7.0, 6.0) : pid == 1 ? vec3(8.0, 8.0, 4.0) : pid == 2 ? vec3(6.0) : vec3(8.0);   // 16-bit console: 3 bits a channel
     return clamp(floor(c * (n - 1.0) + 0.5 + d) / (n - 1.0), 0.0, 1.0);
   }
   if (pid == 6 || pid == 7) {
-    float v = step(0.5, lum3(c) + d * 0.999);
+    float v = step(0.5, pow(lum3(c), 0.75) + d * 0.999);   // lifted mids keep dark flats readable
     return pid == 6 ? vec3(v) : mix(vec3(0.11), vec3(0.79, 0.78, 0.73), v);
   }
   if (pid == 9) {
@@ -76,7 +79,7 @@ vec3 retroPixel(vec2 ij, vec2 grid) {
       vec2 n = min(ij + (k == 0 ? vec2(1.0, 0.0) : vec2(0.0, 1.0)), grid - 1.0);
       edge = max(edge, distance(s, lookTap((n + 0.5) / grid)));
     }
-    if (edge > 0.22) return vec3(0.0);
+    if (edge > 0.27) return vec3(0.0);
   }
   return retroQuant(s, ij);
 }
@@ -128,7 +131,8 @@ vec3 lookStudio(vec2 f, vec2 px) {
   if (outside <= 0.0) return c;
   // the margin is the flat clear colour: its corner is the reference, so anything overhanging the card stays
   vec3 ref = lookTap(vec2(0.003));
-  float bg = 1.0 - smoothstep(0.015, 0.07, distance(c0, ref));
+  // (a shaded margin is the same colour darker: the card's own edge shadow goes with the backdrop)
+  float bg = 1.0 - smoothstep(0.02, 0.07, distance(c0, ref * clamp(dot(c0, ref) / max(dot(ref, ref), 1e-4), 0.35, 1.25)));
   vec3 base = mode > 0.5 ? u_lookB.xyz : vec3(0.847, 0.867, 0.89);
   vec2 lamp = f - vec2(0.25, 0.1);
   float light = 1.06 - 0.17 * f.y + 0.07 * exp(-dot(lamp, lamp) * 3.0);
@@ -179,7 +183,7 @@ vec3 lookOld(vec2 f, vec2 px) {
     float x = lkHash(vec2(fk, 1.0)) * asp.x + (lkNoise(vec2(u.y * 3.0, fk)) - 0.5) * 0.03;
     float along = smoothstep(0.35, 0.55, lkNoise(vec2(u.y * 2.2, fk + 4.0)));
     float hair = 1.0 - smoothstep(0.0, max(1.2 / min(px.x, px.y), 0.0008), abs(u.x - x));
-    o = mix(o, lt, hair * along * marks * 0.8);
+    o = mix(o, lt, hair * along * marks * 0.55);
   }
   o += (lkHash(floor(u * 700.0) + seed) - 0.5) * (0.02 + 0.05 * age);
   return clamp(o, 0.0, 1.0);

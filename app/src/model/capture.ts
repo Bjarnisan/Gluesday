@@ -98,7 +98,7 @@ export const DEFAULT_CAPTURE: CaptureSettings = {
   },
   retro: {
     variant: 'colours256', resolution: 'medium', pixelShape: 'tall', palette: 'adaptive', dither: 'diffusion',
-    ditherAmount: 0.85, outlines: false, framing: 'card', surround: 'black', light: 'flat',
+    ditherAmount: 0.5, outlines: false, framing: 'card', surround: 'black', light: 'flat',
   },
   antique: { process: 'sepia', toning: 0.7, age: 0.4, marks: 0.3, border: false, vignette: 0.4, sensitivity: 1 },
 };
@@ -146,10 +146,10 @@ export const RETRO_PALETTES: Record<RetroVariant, readonly RetroPalette[]> = {
 };
 
 export const RETRO_VARIANT_PRESETS: Record<RetroVariant, Partial<RetroCapture>> = {
-  colours256: { resolution: 'medium', pixelShape: 'tall', palette: 'adaptive', dither: 'diffusion', ditherAmount: 0.85, outlines: false },
+  colours256: { resolution: 'medium', pixelShape: 'tall', palette: 'adaptive', dither: 'diffusion', ditherAmount: 0.5, outlines: false },
   colours16: { resolution: 'medium', pixelShape: 'square', palette: 'desktop16', dither: 'ordered', ditherAmount: 1, outlines: false },
   paint: { resolution: 'medium', pixelShape: 'square', palette: 'paintbox28', dither: 'none', ditherAmount: 0, outlines: true },
-  onebit: { resolution: 'medium', pixelShape: 'square', palette: 'mono', dither: 'diffusion', ditherAmount: 1, outlines: false },
+  onebit: { resolution: 'medium', pixelShape: 'square', palette: 'mono', dither: 'ordered', ditherAmount: 1, outlines: false },
   pixel: { resolution: 'medium', pixelShape: 'square', palette: 'console', dither: 'none', ditherAmount: 0, outlines: true },
 };
 

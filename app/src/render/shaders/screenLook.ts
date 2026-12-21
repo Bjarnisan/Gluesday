@@ -109,7 +109,7 @@ ${LOOK_OTHER}
 // the camcorder's red recording dot, right of "REC" (u_lookB.w = the block's width in dots)
 vec3 recDot(vec2 f, vec3 c) {
   if (u_lookB.w < 0.5) return c;
-  vec2 at = vec2(${glf(OSD_MARGIN_DOTS)} + u_lookB.w + 4.0, ${glf(OSD_MARGIN_DOTS)} + 4.5) * g_lkDot;
+  vec2 at = vec2(${glf(OSD_MARGIN_DOTS)} + u_lookB.w + 5.5, ${glf(OSD_MARGIN_DOTS)} + 4.5) * g_lkDot;
   float a = clamp(3.5 * g_lkDot - length(f * g_lkPx - at) + 0.5, 0.0, 1.0);
   return mix(c, vec3(0.93, 0.08, 0.06), a);
 }
