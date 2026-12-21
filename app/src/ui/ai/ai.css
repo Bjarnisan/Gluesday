@@ -1001,22 +1001,24 @@
 .cm-row:empty {
   display: none;
 }
-/* the "5 more tools" chip in the narrow tool strip */
+/* the "5 more tools" chip in the narrow tool strip: no tape strip and no caret, the words centred */
 .cm-tools .lv-more-wrap {
-  width: 48px;
+  width: 50px;
   margin: 2px 0 0;
 }
-.cm-tools .lv-more {
-  width: 48px;
+.cm-tools .lv-more-wrap .lv-more.pk-btn {
+  justify-content: center;
   min-width: 0;
-  padding: 4px 2px;
-  font-size: 13px;
-  line-height: 1.1;
+  padding: 5px 2px 6px;
 }
-.cm-tools .lv-more-text {
-  white-space: normal;
-  text-align: center;
-}
+.cm-tools .lv-more-wrap .lv-more.pk-btn::after,
 .cm-tools .lv-more-caret {
   display: none;
+}
+.cm-tools .lv-more-text {
+  align-items: center;
+}
+.cm-tools .lv-more-main {
+  font-size: 13px;
+  text-align: center;
 }
