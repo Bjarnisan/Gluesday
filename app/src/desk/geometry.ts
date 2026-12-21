@@ -269,10 +269,10 @@ export function ripPiece(rings: readonly (readonly Vec2[])[], seed: number): Rin
 export function ballRing(areaMm2: number, thicknessMm: number, seed: number): Ring {
   const rnd = mulberry32(seed);
   const r = Math.max(2, 0.105 * Math.sqrt(Math.max(0, areaMm2)) * (1 + 0.8 * Math.min(0.6, Math.max(0, thicknessMm - 0.1))));
-  const n = 15;
+  const n = 24, turn = rnd() * 6;
   return Array.from({ length: n }, (_, i) => {
     const a = ((i + (rnd() - 0.5) * 0.7) / n) * Math.PI * 2;
-    const d = r * (0.84 + 0.24 * rnd());
+    const d = r * (0.88 + 0.17 * rnd() + 0.05 * Math.sin(a * 2 + turn) + 0.035 * Math.sin(a * 5 - turn));
     return [Math.cos(a) * d, Math.sin(a) * d] as Vec2;
   });
 }

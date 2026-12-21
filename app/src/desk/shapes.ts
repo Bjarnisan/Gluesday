@@ -134,6 +134,27 @@ export function cutScraps(ev: Pick<DeskEvent, 'id' | 'sd'>, src: CutSource, skil
   return finish(ev, paper, tool, raw);
 }
 
+/** The stretches of a half that are not the old outline of the piece: the rip. Rings are turned so that none starts inside one. */
+function ripSpans(half: Ring[], piece: Ring[]): NonNullable<ScrapShape['rip']> {
+  const old = new Set(piece.flat().map((p) => `${p[0]},${p[1]}`));
+  const out: NonNullable<ScrapShape['rip']> = [];
+  half.forEach((r, ring) => {
+    const mine = (p: Vec2): boolean => old.has(`${p[0]},${p[1]}`);
+    const first = r.findIndex(mine);
+    if (first > 0) r.push(...r.splice(0, first)); // (now it starts on the old outline)
+    let from = -1;
+    for (let i = 0; i <= r.length; i++) {
+      const torn = i < r.length && !mine(r[i]);
+      if (torn && from < 0) from = i;
+      if (!torn && from >= 0) {
+        if (i - from > 1) out.push({ ring, from, to: i - 1 });
+        from = -1;
+      }
+    }
+  });
+  return out;
+}
+
 /** A deleted piece on the desk. */
 export function discardScraps(ev: DiscardEvent): ScrapShape[] {
   const pieces = unpackOutline(ev.out);
@@ -145,7 +166,7 @@ export function discardScraps(ev: DiscardEvent): ScrapShape[] {
   if (ev.how === 'wad') return finish(ev, ev.paper, ev.tool, [{ kind: 'wad', rings: [ballRing(total * 0.45, 0.1, ev.sd)], span: 'none', side: 'piece' }]);
   if (ev.how === 'ripped') {
     const raw = pieces.flatMap((p, part) => ripPiece(p, hashSeed(ev.sd, 'rip', part)).map((rings): Raw => ({ kind: 'half', rings, span: 'all', side: 'piece', part })));
-    return finish(ev, ev.paper, ev.tool, raw);
+    return finish(ev, ev.paper, ev.tool, raw, (r) => ({ rip: ripSpans(r.rings, pieces[r.part ?? 0]) }));
   }
   return finish(ev, ev.paper, ev.tool, pieces.map((rings, part): Raw => ({ kind: ev.how === 'scattered' ? 'letter' : 'piece', rings, span: 'all', side: 'piece', part })));
 }

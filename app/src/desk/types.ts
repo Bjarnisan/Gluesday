@@ -177,6 +177,8 @@ export interface ScrapShape {
   /** Paper area, mm². */
   area: number;
   edge: ScrapEdge;
+  /** A ripped piece: where on its outline it was ripped (always bare torn paper, whatever cut the rest). */
+  rip?: { ring: number; from: number; to: number }[];
   paper: DeskPaper;
   /** Which piece of the layer it came from (picks the colour of lettering). */
   part: number;
@@ -201,6 +203,8 @@ export interface PlacedScrap extends ScrapShape {
   z: number;
   /** Stacked or heaped by Tidy up. */
   tidied: boolean;
+  /** Only while it is moving: 0 gone .. 1 there (absent = 1). */
+  alpha?: number;
 }
 
 export interface DeskScene {
@@ -229,8 +233,10 @@ export interface DeskView {
   width: number;
   height: number;
   dpr: number;
-  /** Unit vector (screen, y down) pointing the way shadows fall, and how long they are per mm of height. */
-  shadow: { x: number; y: number; perMm: number };
+  /** The desk's light: unit vector towards the lamp (x right, y down, z up) and what a flat white sheet reflects (linear). */
+  light: { dir: readonly [number, number, number]; rgb: readonly [number, number, number] };
   /** Card mm rectangle that is not painted on (the photographed picture, unless scraps belong in it); null = only the card. */
   keepOut: { x0: number; y0: number; x1: number; y1: number } | null;
+  /** Something is moving (a zoom, a tidy-up): a quick picture will do, a full one follows when it rests. */
+  draft?: boolean;
 }
