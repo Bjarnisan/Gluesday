@@ -76,6 +76,22 @@ vec3 flakeNormal(int v, vec4 k) {
   tl = mix(tl, vec2(0.0, 0.6 + 0.9 * k.x), float((v & 2) != 0) * step(0.5, r));   // caught at a seam: half lean on it
   return normalize(vec3(tl, 1.0));
 }
+/** A saturated spectral colour, of about even brightness (blue and red are lifted so no hue reads as a dark flake). */
+vec3 spectrum(float h) {
+  vec3 rb = clamp(0.5 + 0.62 * cos(6.2831853 * (h + vec3(0.0, 0.6667, 0.3333))), 0.0, 1.0);
+  return rb * (1.25 - 0.55 * luma(rb));
+}
+/**
+ * The colour of one flake: a small hue turn towards a neighbour of the ink (a channel rotation, so a neutral ink such as
+ * silver is unmoved), some flakes paler, a slight warm or cool cast and its own value. r = three random numbers.
+ */
+vec3 flakeTone(vec3 c, vec3 r, float am) {
+  float h = (r.x - 0.5) * 0.2 * (0.5 + 0.5 * am);
+  c = mix(c, h > 0.0 ? c.brg : c.gbr, h > 0.0 ? 0.4 * h : -h);
+  c = mix(c, vec3(luma(c)), 0.12 * r.y * r.y);
+  c *= 1.0 + (r.z - 0.5) * vec3(0.1, 0.0, -0.1);
+  return c * (1.0 + (r.z - 0.5) * 0.4 * am);
+}
 /**
  * Linear colour of one flake. A foil flake is a mirror: it shows a different part of the room than its neighbours, so its
  * brightness has a wide spread (a few near black, a few near the lamp), a gradient runs across it, a fold splits some into two
@@ -85,43 +101,53 @@ vec3 flakeLit(vec3 nb, vec3 nf, vec3 V, vec4 k, vec2 lc) {
   vec4 q = fract(k * vec4(23.1, 17.7, 31.3, 11.9) + k.wxyz * vec4(5.3, 9.1, 3.7, 13.3));    // a second set of numbers per flake
   float am = u_flat > 0.5 ? 0.5 : 1.0;                                  // the working view keeps the spread calmer
   // real glitter is not one colour (owner request, 19 Dec 2026, close-up photos): every flake leans its own way in hue and
-  // value, a blue one towards cyan or violet, a gold one towards amber or pale straw, a few nearly black
-  vec3 tint = clamp(vec3(1.0) + (q.yzw - 0.5) * (0.9 * am + 0.35), 0.3, 1.7);
-  tint *= 1.0 / max(0.6, dot(tint, vec3(0.3333)));                      // the shift changes colour, not overall brightness
-  vec3 body = mix(u_body, u_glint * 0.6, 0.35 * k.z) * tint;
+  // value, but only to the neighbours of the ink (gold towards amber or pale straw, never green; silver stays neutral)
+  vec3 foil = flakeTone(satur(mix(u_body, u_glint * 0.8, 0.25 + 0.5 * k.z), 1.15), q.yzw, am);
+  vec3 body = foil;
   float t = dot(lc, q.xy * 2.0 - 1.0);                                  // a gradient across the flake
   float fold = dot(lc, q.zw * 2.0 - 1.0) - 0.45 * (q.w - 0.5);
   float facet = step(0.45, q.z) * step(0.0, fold);                      // about half of the flakes are folded
   float rim = ss(0.78, 0.97, hexD(lc));
-  float sh = max((1.0 + am * 1.5 * (q.x - 0.5) * t) * mix(1.0, 0.45 + 1.15 * q.w, facet * am) * (1.0 + 0.55 * am * rim), 0.1);
+  float sh = max((1.0 + am * 1.5 * (q.x - 0.5) * t) * mix(1.0, 0.45 + 1.15 * q.w, facet * am) * (1.0 + 0.3 * am * rim), 0.1);
   float rad = u_flat > 0.5 ? 0.11 : mix(0.07, 0.26, u_soft);
   float gl = ss(cos(rad + 0.025), cos(rad), dot(reflect(-V, nf), u_L));
   // the glint keeps its colour: the ink's saturated glint, only a small white core
-  vec3 gc = u_glint * mix(vec3(1.0), tint, 0.7);
+  vec3 gc = flakeTone(u_glint, q.yzw, 0.5);
   gc /= max(max(gc.r, gc.g), gc.b);
+  vec3 fire = vec3(0.0);
   if (u_holo > 0.5) {
-    // holographic foil (GLU-148): a diffraction grating, so each flake throws a rainbow colour that depends on the angle between
-    // the eye and its own tilt (hue follows where the flake's mirror direction points), a little different per flake
-    vec3 Rh = reflect(-V, nf);
-    float hue = fract(dot(Rh.xy, vec2(2.6, 1.7)) * 1.6 + q.x * 0.35 + k.z * 0.2);
-    vec3 rb = clamp(0.5 + 0.5 * cos(6.2831853 * (hue + vec3(0.0, 0.3333, 0.6667))), 0.0, 1.0);
-    rb = mix(vec3(dot(rb, vec3(0.3333))), rb, 1.25);
-    rb = max(rb, 0.0) / max(max(rb.r, max(rb.g, rb.b)), 1e-3);
-    gc = rb;
-    body = mix(body, rb * 0.55, 0.65);
+    // holographic foil (GLU-148): every flake is a small diffraction grating with its own line direction g. The colour it
+    // sends to the eye is set by how far the half way vector of lamp and eye lies across those lines, so it runs through
+    // the spectrum when the light or the view moves, and neighbouring flakes show unrelated colours
+    vec3 H = u_L + V;
+    vec2 t2 = (H - nf * dot(H, nf)).xy;                                  // across the flake's own plane
+    vec2 g = normalize(q.xy * 2.0 - 1.0 + vec2(1e-4));
+    float along = dot(t2, g);
+    vec3 rb = spectrum(along * 1.9 + k.z);
+    gc = mix(rb, vec3(1.0), 0.12);
+    body = mix(vec3(0.5, 0.52, 0.56), rb * 0.9, 0.8);                    // over a silver mirror, never a dark base
+    // some flakes are in step with the lamp and flash their colour; which ones also follows light and view
+    float on = 0.5 + 0.5 * cos(6.2831853 * (dot(t2, vec2(-g.y, g.x)) * 1.3 + q.w));
+    on *= on; on *= on; on *= on;
+    fire = rb * on * u_Lcol * u_int * (u_flat > 0.5 ? 0.35 : 0.8);
   }
   vec3 spark = (gc * gc * gl + vec3(0.18, 0.16, 0.14) * gl * gl * gl * gl) * u_Lcol * u_int;
-  float spread = u_flat > 0.5 ? 0.6 + 0.5 * k.y : 0.2 + 1.9 * k.y * k.y;      // brightness of the flake against the room
+  float spread = u_flat > 0.5 ? 0.6 + 0.5 * k.y : 0.24 + 0.85 * k.y * k.y + 1.8 * k.y * k.y * k.y * k.y * k.y * k.y;      // brightness of the flake against the room
   vec3 lit = u_flat > 0.5 ? diffuseL(vec3(0.0, 0.0, 1.0)) * 0.9 : diffuseL(nb) * 0.55 + roomL(reflect(-V, nb)) * 0.9;
+  if (u_holo > 0.5) spread = 0.45 + 0.9 * spread;
   vec3 c = body * spread * sh * lit;
   c /= max(1.0, max(c.r, max(c.g, c.b)));                               // a bright flake keeps its colour instead of clipping towards white
-  c += spark * (u_flat > 0.5 ? 1.2 : 2.4);
+  c += spark * (u_flat > 0.5 ? 1.2 : 2.4) + fire;
   // the odd flake sits at just the angle that throws the lamp (or the window) straight at the eye: a white-hot spot, about
   // one in 28, brighter and whiter than anything its neighbours do, with a little warmth or cool of the ink left in it
-  float hot = step(0.965, fract(q.x * 47.3 + q.z * 29.1 + k.z * 7.7));
+  float hot = step(0.93, fract(q.x * 47.3 + q.z * 29.1 + k.z * 7.7));
   float hotK = hot * (0.45 + 0.55 * am) * (0.6 + 0.4 * q.w);
-  vec3 white = mix(vec3(1.0, 0.98, 0.94), gc, 0.18) * (0.9 + 0.7 * q.y);
-  return mix(c, white, clamp(hotK, 0.0, 1.0));
+  // about half of them burn in the ink's own colour; the others have the white on one side of the flake and the colour on
+  // the other (a flat white hexagon reads as paper)
+  float core = ss(-0.5, 0.7, dot(lc, q.zx * 2.0 - 1.0));
+  float pale = step(0.65, fract(q.y * 13.7 + k.x * 5.1));
+  vec3 flash = mix(gc * (1.5 + 0.5 * q.y) + 0.02, vec3(1.0, 0.98, 0.94), pale * (0.1 + 0.75 * core));
+  return mix(c, flash, clamp(hotK, 0.0, 1.0));
 }
 void main() {
   vec2 q = v_mm / u_pitch;
@@ -129,6 +155,8 @@ void main() {
   bool stat = spx < ${STAT_BELOW_PX.toFixed(2)};
   float cov = 0.0;                              // flake coverage
   float gap = 0.0;                              // flakes underneath the top ones (sub-pixel beds: a density)
+  vec4 under = vec4(0.5);                       // the flake underneath: its random numbers
+  float ucov = 0.0;                             // and its coverage
   float shd = 0.0;                              // crisp contact shadow of the flakes on whatever is under them
   vec4 k = vec4(0.5);                           // the winning flake's random numbers
   vec2 lc = vec2(0.0);                          // the winning flake's local coordinates (rim at about 1)
@@ -149,21 +177,33 @@ void main() {
         if (v == 0) continue;
         uint hq = g_uh(g_cu(cell + u_salt));
         vec4 h = vec4(float(hq & 255u), float((hq >> 8) & 255u), float((hq >> 16) & 255u), float(hq >> 24)) * (1.0 / 255.0);
-        float size = u_pitch * 0.5 * (1.0 + 0.2 * (h.z - 0.5)) * min(1.0 + 0.12 * float(max(((v >> 2) & 7) - 1, 0)), 1.6);
+        float size = u_pitch * 0.5 * (1.0 + 0.32 * (h.z - 0.5)) * min(1.0 + 0.12 * float(max(((v >> 2) & 7) - 1, 0)), 1.6);
         vec2 d = v_mm - (cell + 0.5 + (h.xy - 0.5) * 0.8) * u_pitch;
         float a = h.w * 1.0472;
         float ca = cos(a), sa = sin(a);
-        vec2 rr = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
-        float c = clamp((size - hexD(rr)) * u_tpmm + 0.5, 0.0, 1.0);
+        float sq = fract(h.y * 29.7 + h.x * 7.3);
+        float fs = 1.0 + 0.35 * sq * sq + 1.5 * step(0.93, sq);    // tilted flakes look foreshortened; a few stand almost on edge
+        vec2 rr = vec2(ca * d.x + sa * d.y, (-sa * d.x + ca * d.y) * fs);        float c = clamp((size - hexD(rr)) * u_tpmm + 0.5, 0.0, 1.0);
         cov = max(cov, c);
-        float cs = clamp((size - hexD(rr + vec2(ca * away.x + sa * away.y, -sa * away.x + ca * away.y) * (-0.2 * u_pitch))) * u_tpmm + 0.5, 0.0, 1.0);
+        float cs = clamp((size - hexD(rr + vec2(ca * away.x + sa * away.y, (-sa * away.x + ca * away.y) * fs) * (-0.2 * u_pitch))) * u_tpmm + 0.5, 0.0, 1.0);
         shd = max(shd, cs);                     // the flake's hard-edged shadow: a copy of it pushed away from the lamp
         float score = c > 0.55 ? 1.0 + fract(h.x * 17.31 + h.y * 5.77) : c;
         if (score > best && c > 0.0) { best = score; bh = h; sv = v; lc = rr / size; }
       }
     }
-    gap = step(0.6, dens);                      // inside a dense bed, flakes lie under the top ones: a hard-edged dark fill between them, never a soft one
-    if (best < 0.0 && shd < 0.004 && gap < 0.004) discard;
+    // inside a dense bed, flakes lie under the top ones: a second, half offset lattice of dimmer flakes (one is tested,
+    // the nearest), and only the crevices left between those are a hard-edged dark fill, never a soft one
+    gap = 0.9 * step(0.9, dens);
+    if (dens > 0.45) {
+      vec2 cu = floor(q + 0.5);
+      uint hu = g_uh(g_cu(cu + u_salt + 517.0));
+      under = vec4(float(hu & 255u), float((hu >> 8) & 255u), float((hu >> 16) & 255u), float(hu >> 24)) * (1.0 / 255.0);
+      vec2 d = v_mm - (cu + (under.xy - 0.5) * 0.08) * u_pitch;
+      float a = under.z * 1.0472;
+      float ca = cos(a), sa = sin(a);
+      ucov = clamp((0.49 * u_pitch - hexD(vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y))) * u_tpmm + 0.5, 0.0, 1.0);
+    }
+    if (best < 0.0 && shd < 0.004 && gap < 0.004 && ucov < 0.004) discard;
     k = fract(bh.wxyz * vec4(37.7, 91.1, 53.3, 29.9) + bh.yzwx * vec4(7.3, 13.1, 3.7, 17.3));
   } else {
     // slots smaller than a pixel: the presence channel (G) is mip-mapped, so one lookup is the density under the pixel
@@ -177,8 +217,14 @@ void main() {
   vec3 nb = stat ? vec3(0.0, 0.0, 1.0) : nf;     // the statistical path averages the body over many flat flakes
   vec3 V = normalize(u_cam - vec3(v_mm, 0.0));
   vec3 cF = flakeLit(nb, nf, V, k, lc);
-  vec3 cG = u_body * diffuseL(vec3(0.0, 0.0, 1.0)) * 0.26;
-  float gA = gap * (1.0 - cov);
+  vec3 dl = diffuseL(vec3(0.0, 0.0, 1.0));
+  vec3 cG = u_body * dl * (stat ? 0.26 : 0.07);
+  if (ucov > 0.0) {
+    vec3 uc = flakeTone(u_body, under.yxw, 1.0);
+    if (u_holo > 0.5) uc = mix(uc, spectrum(under.w + dot(u_L + V, vec3(under.x - 0.5, under.y - 0.5, 0.0)) * 1.9) * 0.7, 0.7);
+    cG = mix(cG, uc * dl * (0.08 + 0.9 * under.w * under.w), ucov);
+  }
+  float gA = max(gap, ucov) * (1.0 - cov);
   float sA = 0.5 * shd * (1.0 - cov) * (1.0 - gA);   // the shadow darkens what is below; it adds no colour
   float A = cov + gA + sA;
   if (A < 0.004) discard;
