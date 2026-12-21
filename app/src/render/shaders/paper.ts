@@ -264,19 +264,34 @@ vec3 backPrintT(vec2 pmm, float pixMm, int kind) {
 
 /** Needs PAPER_SURFACE. Print models return the ink TRANSMITTANCE (linear) to multiply with the paper colour. */
 export const PRINT = /* glsl */ `
-const vec3 INK_C = vec3(0.0, 0.42, 0.87);
-const vec3 INK_M = vec3(0.85, 0.02, 0.27);
-const vec3 INK_Y = vec3(1.0, 0.88, 0.02);
-const vec3 INK_K = vec3(0.022, 0.02, 0.024);
+// Measured solid inks over their paper (linear): coated offset (FOGRA39) and coldset newsprint (IFRA26); a stock in between by
+// its ink absorption (PAP-48, PAP-49: newsprint black is only 0.14 of the paper, a soft dark grey)
+const vec3 INK_C = vec3(0.0, 0.354, 0.772), NEWS_C = vec3(0.026, 0.501, 0.852);
+const vec3 INK_M = vec3(0.798, 0.004, 0.216), NEWS_M = vec3(0.882, 0.175, 0.399);
+const vec3 INK_Y = vec3(1.0, 0.851, 0.0), NEWS_Y = vec3(1.0, 0.861, 0.124);
+const vec3 INK_K = vec3(0.024), NEWS_K = vec3(0.150, 0.140, 0.132);
 
 vec4 lin2cmyk(vec3 lin) {
   float k = 1.0 - max(max(lin.r, lin.g), lin.b);
   float ik = 1.0 / max(1.0 - k, 1e-3);
   return clamp(vec4((1.0 - lin.r - k) * ik, (1.0 - lin.g - k) * ik, (1.0 - lin.b - k) * ik, k), 0.0, 1.0);
 }
-vec3 inkT(vec4 cov, float dull) {
-  vec3 c = mix(INK_C, vec3(0.3), dull), m = mix(INK_M, vec3(0.3), dull), y = mix(INK_Y, vec3(0.4), dull * 0.6), k = mix(INK_K, vec3(0.08), dull);
-  return mix(vec3(1.0), c, cov.x) * mix(vec3(1.0), m, cov.y) * mix(vec3(1.0), y, cov.z) * mix(vec3(1.0), k, cov.w);
+vec3 inkMul(mat4x3 ink, vec4 cov) {
+  return mix(vec3(1.0), ink[0], cov.x) * mix(vec3(1.0), ink[1], cov.y) * mix(vec3(1.0), ink[2], cov.z) * mix(vec3(1.0), ink[3], cov.w);
+}
+/**
+ * The screened print as seen: the light that comes out where it went in reads the dots; the rest has spread in the sheet (d mm,
+ * against the screen cell) and crossed the ink twice at unrelated places (Yule-Nielsen): that is the optical dot gain, and it
+ * softens the dots on absorbent paper (PAP-52). a = the tint, cov = its dots; both parts are linear in cov, so the colour is the
+ * same whether or not the dots are resolved. Newsprint inks trap badly: the darkest overprint stays at 0.12 of the paper.
+ */
+vec3 inkT(vec4 cov, vec4 a, float absorb, float cellMm) {
+  float w = smoothstep(0.1, 0.75, absorb);
+  mat4x3 ink = mat4x3(mix(INK_C, NEWS_C, w), mix(INK_M, NEWS_M, w), mix(INK_Y, NEWS_Y, w), mix(INK_K, NEWS_K, w));
+  mat4x3 rt = mat4x3(sqrt(ink[0]), sqrt(ink[1]), sqrt(ink[2]), sqrt(ink[3]));
+  float q = 6.2831853 * mix(0.041, 0.083, smoothstep(0.1, 0.4, absorb)) / cellMm;
+  vec3 T = mix(inkMul(rt, cov) * inkMul(rt, a), inkMul(ink, cov), 1.0 / sqrt(1.0 + q * q));
+  return T + max(0.0, 0.12 * w - luma(T));
 }
 /** Threshold for the cos spot so its covered area equals a. */
 float spotThr(float a) {
@@ -289,8 +304,9 @@ float htScreen(vec2 pmm, float cellMm, float ang, float a, float pixMm) {
   float s = sin(ang), c = cos(ang);
   vec2 q = mat2(c, s, -s, c) * pmm / cellMm;
   float spot = 0.5 + 0.25 * (cos(6.2831853 * q.x) + cos(6.2831853 * q.y));
-  float v = spotThr(a);
   float aa = pixMm / cellMm * 1.8;
+  // (the ends move out by the filter width: no ink prints no dots, a solid has no pinholes; the tones between keep their area)
+  float v = spotThr(a) + aa * (smoothstep(0.94, 1.0, a) + smoothstep(0.0, 0.06, a) - 1.0);
   float cov = smoothstep(-aa, aa, spot - (1.0 - v));
   // micro-roughness of real dots (ink on paper)
   float fade = smoothstep(0.28, 0.5, pixMm / cellMm);
@@ -305,7 +321,7 @@ const vec3 RISO_C = vec3(1.0, 0.80, 0.0);   // yellow
  *  riso = true : risograph, soy inks on a stencil drum: pink from i1, blue from i2, yellow from img;
  *                tints are a coarse 55 lpi screen, solids mottled with tiny white skips.
  */
-vec3 screenT(bool riso, vec3 i1, vec3 i2, vec3 i3, vec3 img, vec2 pmm, float cellMm, float gain, float dull, float pixMm) {
+vec3 screenT(bool riso, vec3 i1, vec3 i2, vec3 i3, vec3 img, vec2 pmm, float cellMm, float gain, float absorb, float pixMm) {
   vec4 d;
   vec4 ang = vec4(0.2618, 1.309, 0.0, 0.7854);
   if (riso) {
@@ -322,7 +338,7 @@ vec3 screenT(bool riso, vec3 i1, vec3 i2, vec3 i3, vec3 img, vec2 pmm, float cel
   }
   vec4 cov = vec4(htScreen(pmm, cellMm, ang.x, d.x, pixMm), htScreen(pmm, cellMm, ang.y, d.y, pixMm),
                   htScreen(pmm, cellMm, ang.z, d.z, pixMm), htScreen(pmm, cellMm, ang.w, d.w, pixMm));
-  if (!riso) return inkT(cov, dull);
+  if (!riso) return inkT(cov, d, absorb, cellMm);
   // ink mottle + white speckle skips (grain), faded out when sub-pixel; one noise channel per ink
   float detail = 1.0 - smoothstep(0.05, 0.14, pixMm);
   vec3 mot = vnoise4(pmm / 0.35 + 3.0).rgb * 0.6 + vnoise4(pmm / 1.4 + 6.0).rgb * 0.4;

@@ -51,7 +51,7 @@ export const PAPER_TYPES: PaperType[] = [
   },
   {
     id: 'newspaper', name: 'Newspaper', description: 'Grey-cream newsprint, coarse halftone, ink gain, text bleeding through.',
-    baseColor: '#e2dccd', coreColor: '#e9e4d7', backColor: '#dcd6c6', dyedThrough: false,
+    baseColor: '#dad4cb', coreColor: '#e9e4d7', backColor: '#dcd6c6', dyedThrough: false,
     thicknessMm: 0.07, gloss: 0, roughness: 0.45, fiberScaleMm: 0.35, fiberStrength: 0.45,
     translucency: 0.08, showThrough: 0.22, defaultPrint: 'newsprint', inkAbsorption: 0.75,
     tearFiberMm: 1.1, edgeFuzz: 1.4, tearCoreMm: 0.8, cockle: 1, stiffness: 0.12,
