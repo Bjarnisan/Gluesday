@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "recorded": "2026-12-21T10:05:34.195Z",
+  "margin": 1.1,
+  "measured": {
+    "fileCount": 206,
+    "totalRawBytes": 8538690,
+    "totalGzipBytes": 6804980,
+    "jsRawBytes": 2429204,
+    "jsGzipBytes": 852639,
+    "cssRawBytes": 201128,
+    "cssGzipBytes": 44628,
+    "mainChunkRawBytes": 969861,
+    "mainChunkGzipBytes": 318428,
+    "sourceMapBytes": 10133756,
+    "largestJs": [
+      {
+        "file": "assets/testImages-DuGc7bn9.js",
+        "raw": 1059666,
+        "gzip": 385596
+      },
+      {
+        "file": "assets/main-BGjjfM_z.js",
+        "raw": 969861,
+        "gzip": 318428
+      },
+      {
+        "file": "assets/pieceWorker-Cy0zxSD9.js",
+        "raw": 246292,
+        "gzip": 93408
+      },
+      {
+        "file": "assets/harness-ROdilSch.js",
+        "raw": 91470,
+        "gzip": 31758
+      },
+      {
+        "file": "assets/demo-CLh8PdVu.js",
+        "raw": 33428,
+        "gzip": 11629
+      }
+    ]
+  }
+}
