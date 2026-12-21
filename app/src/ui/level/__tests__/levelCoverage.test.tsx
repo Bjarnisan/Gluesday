@@ -31,7 +31,7 @@ vi.hoisted(() => {
     writable: true,
   });
 });
-vi.mock('../../../engine/Engine', () => ({ effectiveElevationMm: () => 0.15, engine: { builder: { latest: () => undefined, onBuilt: () => () => {} }, setInteracting: () => {} } }));
+vi.mock('../../../engine/Engine', () => ({ effectiveElevationMm: () => 0.15, engine: { builder: { latest: () => undefined, onBuilt: () => () => {} }, setInteracting: () => {}, prefetchCapturePrograms: () => () => {}, primeGlitter: () => {} } }));
 vi.mock('../../../build/builder', () => ({ isPieceLayer: (l: { kind: string }) => l.kind === 'image' || l.kind === 'text' || l.kind === 'shape' }));
 vi.mock('../../ai/actions', () => ({ openCuttingMat: () => {}, openGenerate: () => {} }));
 vi.mock('../../../state/store', async (importOriginal) => {
@@ -41,8 +41,19 @@ vi.mock('../../../state/store', async (importOriginal) => {
   Object.assign(hook, real);
   return { ...m, useStore: hook };
 });
+// the reference library comes from the backend: a small one with real photos and renders
+vi.mock('../../references/library', async (importOriginal) => {
+  const m = await importOriginal<typeof import('../../references/library')>();
+  const categories = m.normalizeLibrary({
+    categories: [
+      { slug: 'torn', title: 'Torn paper', notes_md: 'How a tear looks.', images: [{ file: 'a.jpg', title: 'A tear', capture: 'photo', source_page: 'https://example.org' }, { file: 'b.jpg', title: 'A render', capture: 'render' }] },
+      { slug: 'glue', title: 'Glue', images: [{ file: 'c.jpg', title: 'Glue stick', capture: 'scan' }] },
+    ],
+  });
+  return { ...m, useLibrary: () => [{ status: 'ok' as const, categories }, () => {}] };
+});
 
-import { BUDGET_MODE, TARGETS } from '../budgets';
+import { TARGETS, targetFor } from '../budgets';
 import { LevelOverride } from '../useInterfaceLevel';
 import { missingDeclarations, resetDeclarationWarnings } from '../warn';
 import { analyzeSurface, renderToStaticMarkup, type Finding, type SurfaceFixture } from './coverageKit';
@@ -58,11 +69,14 @@ const fixtures: SurfaceFixture[] = Object.entries(modules)
   .flatMap(([, m]) => [...(m.surface ? [m.surface] : []), ...(m.surfaces ?? [])]);
 
 const warnings: string[] = [];
+/** Simple of All per surface; printed with LEVEL_COUNTS=1. */
+const counts: string[] = [];
 const report = (msg: string) => {
   if (WARN_MODE) warnings.push(msg);
 };
 
 afterAll(() => {
+  if ((globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env.LEVEL_COUNTS) console.info(counts.join('\n'));
   if (warnings.length) console.warn(`[level coverage] ${warnings.length} finding(s) (warn mode):\n  - ${warnings.join('\n  - ')}`);
 });
 
@@ -82,26 +96,22 @@ describe('level coverage runner', () => {
   });
 
   for (const fx of fixtures) {
-    it(`surface ${fx.id}: coverage, order, empty sections, budgets, disabled-by-hidden, chip vs fold`, () => {
-      const render = (level: 'simple' | 'all') => renderToStaticMarkup(<LevelOverride level={level}>{fx.render()}</LevelOverride>);
-      let findings: Finding[];
-      try {
-        const r = analyzeSurface(fx, { simple: render('simple'), all: render('all') });
-        findings = r.findings;
-      } catch (e) {
-        findings = [{ surface: fx.id, rule: 'render', message: `could not render: ${(e as Error).message}` }];
-      }
-      const line = (f: Finding) => `${f.surface} [${f.rule}] ${f.message}`;
-      // budgets are a warning until budgets.ts BUDGET_MODE says 'fail', whatever the runner's own mode
-      const soft = findings.filter((f) => f.rule === 'budget' && BUDGET_MODE === 'warn');
-      const hard = findings.filter((f) => !soft.includes(f));
-      if (WARN_MODE) findings.map(line).forEach(report);
-      else {
-        soft.map(line).forEach(report);
-        expect(hard.map(line)).toEqual([]);
-      }
-      expect(Array.isArray(findings)).toBe(true);
-    });
+    for (const state of [{ name: '', render: fx.render }, ...(fx.also ?? [])]) {
+      it(`surface ${fx.id}${state.name ? ` ${state.name}` : ''}: coverage, order, empty sections, budgets, disabled-by-hidden, chip vs fold, stranded settings`, () => {
+        const render = (level: 'simple' | 'all') => renderToStaticMarkup(<LevelOverride level={level}>{state.render()}</LevelOverride>);
+        let findings: Finding[];
+        try {
+          const r = analyzeSurface(fx, { simple: render('simple'), all: render('all') });
+          findings = r.findings;
+          counts.push(`${fx.id}${state.name ? ` (${state.name})` : ''}: ${r.simpleCount} of ${r.allCount}, ceiling ${targetFor(fx.id)?.simple}`);
+        } catch (e) {
+          findings = [{ surface: fx.id, rule: 'render', message: `could not render: ${(e as Error).message}` }];
+        }
+        const lines = findings.map((f) => `${f.surface} [${f.rule}] ${f.message}`);
+        if (WARN_MODE) lines.forEach(report);
+        else expect(lines).toEqual([]);
+      });
+    }
   }
 
   it('declarations: nothing that was rendered above is missing a level or an id (a warning now)', () => {

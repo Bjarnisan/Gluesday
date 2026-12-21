@@ -136,7 +136,8 @@ function useDocTick(doc: MatDoc | null): number {
   return tick;
 }
 
-export function CuttingMat() {
+/** `initialDoc`: a picture that is already on the mat (the level coverage test renders the mat without loading one). */
+export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   const storeArgs = useStore((s) => s.ui.dialogArgs) as MatArgs;
   const matOpen = useStore((s) => s.ui.dialog === 'cutting-mat');
   // the store resets dialogArgs to {} the moment the mat closes; the dialog host keeps this sheet mounted for its exit, which
@@ -156,7 +157,7 @@ export function CuttingMat() {
   );
 
   const [sourceId, setSourceId] = useState<string | null>(editLayer?.sourceAssetId ?? args.assetId ?? null);
-  const [doc, setDoc] = useState<MatDoc | null>(null);
+  const [doc, setDoc] = useState<MatDoc | null>(props.initialDoc ?? null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const tick = useDocTick(doc);

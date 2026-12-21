@@ -58,7 +58,7 @@ export function Setting(props: SettingProps) {
   const shown = ruleShown || (active && scope.lone === key);
   if (!shown) return null;
   return (
-    <div className="lv-setting" data-level={declared} data-changed={changed ? 'true' : undefined} data-keep={props.keepWhen ? 'true' : undefined} data-level-scope={active ? scope.id : undefined}>
+    <div className="lv-setting" data-level={declared} data-changed={changed ? 'true' : undefined} data-keep={props.keepWhen ? 'true' : undefined} data-level-scope={active ? scope.id : undefined} data-level-chips={active && scope.noChip ? 'none' : undefined}>
       {props.children}
     </div>
   );

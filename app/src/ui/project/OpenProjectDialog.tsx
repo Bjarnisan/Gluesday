@@ -28,10 +28,11 @@ function tilt(i: number): string {
   return `${(((i * 47) % 7) - 3) * 0.55}deg`;
 }
 
-export function OpenProjectDialog() {
+/** `initialListing`: a list that is already there (the level coverage test renders the dialog without a backend). */
+export function OpenProjectDialog(props: { initialListing?: BackendListing } = {}) {
   const close = useStore((s) => s.closeDialog);
   const savedName = useStore((s) => s.savedName);
-  const [listing, setListing] = useState<BackendListing | null>(null);
+  const [listing, setListing] = useState<BackendListing | null>(props.initialListing ?? null);
   const [recovery, setRecovery] = useState<{ name: string; savedAt: number; layers: number } | null>(null);
   const [filter, setFilter] = useState('');
   const [opening, setOpening] = useState<string | null>(null);

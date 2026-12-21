@@ -76,14 +76,15 @@ function backendNote(state: BackendLogState | undefined, which: 'app' | 'server'
   return '';
 }
 
-export function LogViewer({ opts, onClose }: { opts: LogViewerOptions; onClose: () => void }) {
+/** `initialData`: lines that are already read (the level coverage test renders the viewer without reading a log). */
+export function LogViewer({ opts, onClose, initialData }: { opts: LogViewerOptions; onClose: () => void; initialData?: SessionLog }) {
   const me = currentSessionId();
   const crashed = opts.crashedSession ?? lastSessionAssessment()?.crash?.session.id ?? null;
   const sessions = useMemo(() => listSessions(), []);
   const [session, setSession] = useState<string>(opts.session ?? me ?? crashed ?? sessions[0]?.id ?? '');
   const [which, setWhich] = useState<'app' | 'server'>(opts.which ?? 'app');
   const [level, setLevel] = useState<LevelFilter>('all');
-  const [data, setData] = useState<SessionLog | null>(null);
+  const [data, setData] = useState<SessionLog | null>(initialData ?? null);
   const [server, setServer] = useState<ServerLog | null>(null);
   const [cap, setCap] = useState(RENDER_CAP);
   const [loading, setLoading] = useState(false);

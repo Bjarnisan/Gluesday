@@ -100,7 +100,7 @@ function ActiveScope(p: LevelScopeProps & { id: string; level: SectionLevel }) {
     [root, p.id],
   );
 
-  const settingScope = useMemo<SettingScope>(() => ({ id: p.id, inert: false, level: ui, peeked, lone: summary.lone, store }), [p.id, ui, peeked, summary.lone, store]);
+  const settingScope = useMemo<SettingScope>(() => ({ id: p.id, inert: false, level: ui, peeked, lone: summary.lone, noChip: chip === 'none', store }), [p.id, ui, peeked, summary.lone, chip, store]);
   const info = useMemo<ScopeInfo>(
     () => ({ id: p.id, title: p.title, inert: false, declared: p.level, level: ui, noun, contains: p.contains, recap: p.recap, chip, sectionChanged, peeked, summary, showChip, chipOnly, frameHidden }),
     [p.id, p.title, p.level, ui, noun, p.contains, p.recap, chip, sectionChanged, peeked, summary, showChip, chipOnly, frameHidden],

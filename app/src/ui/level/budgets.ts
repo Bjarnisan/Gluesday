@@ -77,6 +77,8 @@ export function targetFor(surface: string): BudgetTarget | undefined {
 export interface BudgetFinding {
   surface: string;
   message: string;
+  /** The rule "at most half of All" (the others are about the ceiling). */
+  share?: boolean;
 }
 
 /**
@@ -88,7 +90,7 @@ export function checkBudget(surface: string, simpleCount: number, allCount: numb
   const t = targetFor(surface);
   if (t && simpleCount > t.simple) out.push({ surface, message: `${t.name}: ${simpleCount} controls in Simple, the ceiling is ${t.simple}` });
   if (allCount >= SHARE_FROM_ALL_COUNT && simpleCount > allCount * MAX_SIMPLE_SHARE) {
-    out.push({ surface, message: `${t?.name ?? surface}: Simple shows ${simpleCount} of ${allCount} (more than ${Math.round(MAX_SIMPLE_SHARE * 100)} percent of All)` });
+    out.push({ surface, message: `${t?.name ?? surface}: Simple shows ${simpleCount} of ${allCount} (more than ${Math.round(MAX_SIMPLE_SHARE * 100)} percent of All)`, share: true });
   }
   if (simpleCount > allCount) out.push({ surface, message: `${t?.name ?? surface}: Simple (${simpleCount}) shows more than All (${allCount})` });
   return out;

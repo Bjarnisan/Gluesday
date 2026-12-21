@@ -21,6 +21,8 @@ export interface SettingScope {
   peeked: boolean;
   /** The key of the only `more` setting, shown instead of a one-row chip (A10). */
   lone: string | null;
+  /** The scope has no chip (`chip="none"`): what it hides can only be opened by All settings. */
+  noChip?: boolean;
   /** Where Settings register (only while the interface is Simple). */
   store: ScopeStore | null;
 }

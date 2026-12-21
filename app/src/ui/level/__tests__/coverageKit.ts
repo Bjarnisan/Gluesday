@@ -7,7 +7,14 @@
  *  - no Section frame is empty at Simple;
  *  - counts within budgets.ts, and at most half of All on a surface with 10 or more controls;
  *  - no Simple control is disabled by a hidden one (its reason must not name a hidden label without a peek link);
- *  - a chip and the old folds (Camera "More...", Room's <details>) never show at the same level (A5).
+ *  - a chip and the old folds (Camera "More...", Room's <details>) never show at the same level (A5);
+ *  - no hidden setting is stranded: a scope without a chip never hides `more` settings or a changed one.
+ *
+ * WHAT IS COUNTED (amendments A9 and A10). Static markup never runs the layout effects that draw the chips, so the runner
+ * works them out from the All markup: a scope that hides two or more `more` settings has one chip, a scope that hides
+ * exactly one shows that row instead. One unit everywhere: a Setting is ONE control however many options, chips or buttons
+ * its row has. Panels count Settings. Dialogs and flyouts count Settings, chips and every other Tab stop (the X, the footer
+ * buttons, anything that is not inside a Setting).
  */
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -77,12 +84,16 @@ const hasAttr = (el: MarkupEl, a: string) => a in el.attrs;
 
 const INTERACTIVE_ROLES = new Set(['button', 'switch', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'checkbox', 'radio', 'slider', 'textbox', 'combobox', 'searchbox', 'spinbutton', 'link']);
 
+/** A box that takes the focus only so the keyboard can scroll it (the crash log's lines): something to read, not a control. */
+const READING_ROLES = new Set(['log', 'document', 'region']);
+
 /** Buttons, fields, links with an href, summaries, anything with an interactive role or a tab stop. */
 export function isInteractive(el: MarkupEl): boolean {
   if (el.tag === 'input') return el.attrs.type !== 'hidden';
   if (el.tag === 'button' || el.tag === 'select' || el.tag === 'textarea' || el.tag === 'summary') return true;
   if (el.tag === 'a') return hasAttr(el, 'href');
   if (el.attrs.role && INTERACTIVE_ROLES.has(el.attrs.role)) return true;
+  if (el.attrs.role && READING_ROLES.has(el.attrs.role)) return false;
   const ti = el.attrs.tabindex;
   return ti !== undefined && Number(ti) >= 0 && el.tag !== 'body';
 }
@@ -156,6 +167,41 @@ export function disabledByHidden(simple: readonly MarkupEl[], hiddenLabels: read
   });
 }
 
+// ------------------------------------------------------------------------------------------------ hidden settings
+
+export interface HiddenScope {
+  scope: string;
+  /** `more` settings (and changed `all` ones, which count as `more`) that Simple hides. */
+  more: MarkupEl[];
+  /** Unchanged `all` settings: named by the panel footnote only. */
+  all: MarkupEl[];
+  /** The scope has no chip at all (`chip="none"`). */
+  noChip: boolean;
+}
+
+/** What each scope hides at Simple while its chip is closed, read from the All markup. */
+export function hiddenByScope(all: readonly MarkupEl[]): HiddenScope[] {
+  const out = new Map<string, HiddenScope>();
+  for (const el of all) {
+    if (!hasAttr(el, 'data-level')) continue;
+    const scope = el.attrs['data-level-scope'];
+    if (scope === undefined || el.attrs['data-level'] === 'simple' || el.attrs['data-keep'] === 'true') continue;
+    let h = out.get(scope);
+    if (!h) out.set(scope, (h = { scope, more: [], all: [], noChip: el.attrs['data-level-chips'] === 'none' }));
+    (el.attrs['data-level'] === 'more' || el.attrs['data-changed'] === 'true' ? h.more : h.all).push(el);
+  }
+  return [...out.values()];
+}
+
+const inSetting = (el: MarkupEl) => el.ancestors.some((a) => hasAttr(a, 'data-level'));
+/** A Tab stop: what the keyboard walks through (a row of roving options is one stop; the tabs of a tab row count one by one). */
+const isStop = (el: MarkupEl) => isInteractive(el) && (el.attrs.tabindex !== '-1' || el.attrs.role === 'tab' || el.attrs.role === 'menuitem');
+
+/** Settings on screen (outermost ones). */
+export const countSettings = (els: readonly MarkupEl[]) => els.filter((e) => hasAttr(e, 'data-level') && !inSetting(e)).length;
+/** Settings plus every other Tab stop outside them. */
+export const countControls = (els: readonly MarkupEl[]) => countSettings(els) + els.filter((e) => isStop(e) && !hasAttr(e, 'data-level') && !inSetting(e)).length;
+
 // ------------------------------------------------------------------------------------------------ surfaces
 
 export interface SurfaceFixture {
@@ -164,13 +210,19 @@ export interface SurfaceFixture {
   title: string;
   /** The surface's markup WITHOUT a LevelOverride: the runner renders it at All and at Simple. */
   render: () => ReactElement;
-  /** How the Simple count is taken: `settings` = `[data-level]` wrappers (panels, default), `interactive` = every interactive element (dialogs, flyouts). */
+  /** The same surface in other states: every rule holds there too. */
+  also?: { name: string; render: () => ReactElement }[];
+  /** Look only at the element with this class (a flyout inside the tool strip, the tab row of the right panel). */
+  only?: string;
+  /** A bar that never follows the Simple / All switch (UI-84): it must be the same at both levels, and only its number of controls is checked. */
+  chrome?: boolean;
+  /** How the Simple count is taken: `settings` = Settings (panels, default), `interactive` = Settings, chips and every other Tab stop (dialogs, flyouts). */
   unit?: 'settings' | 'interactive';
 }
 
 export interface Finding {
   surface: string;
-  rule: 'uncovered' | 'order' | 'empty-section' | 'budget' | 'disabled-by-hidden' | 'chip-and-fold' | 'render';
+  rule: 'uncovered' | 'order' | 'empty-section' | 'budget' | 'disabled-by-hidden' | 'chip-and-fold' | 'stranded' | 'render';
   message: string;
 }
 
@@ -184,11 +236,27 @@ export interface SurfaceReport {
 }
 
 /** Runs every rule on one surface, given a function that renders it at a level. */
-export function analyzeSurface(fx: Pick<SurfaceFixture, 'id' | 'unit'>, markup: { simple: string; all: string }): SurfaceReport {
-  const simpleEls = parseMarkup(markup.simple);
-  const allEls = parseMarkup(markup.all);
+export function analyzeSurface(fx: Pick<SurfaceFixture, 'id' | 'unit' | 'only' | 'chrome'>, markup: { simple: string; all: string }): SurfaceReport {
+  const part = (html: string) => {
+    const els = parseMarkup(html);
+    if (!fx.only) return els;
+    const root = els.find((e) => classes(e).includes(fx.only!));
+    if (!root) throw new Error(`no element with the class ${fx.only}`);
+    return els.filter((e) => e.start > root.start && e.end <= root.end);
+  };
+  const simpleEls = part(markup.simple);
+  const allEls = part(markup.all);
   const findings: Finding[] = [];
   const add = (rule: Finding['rule'], message: string) => findings.push({ surface: fx.id, rule, message });
+  if (fx.chrome) {
+    const names = (els: MarkupEl[]) => els.filter(isStop).map(describeEl);
+    const simple = names(simpleEls);
+    const all = names(allEls);
+    if (simple.join('\n') !== all.join('\n')) add('order', `a bar must be the same at Simple and at All (Simple: ${simple.join(' | ')}; All: ${all.join(' | ')})`);
+    const n = countControls(simpleEls);
+    for (const f of checkBudget(fx.id, n, n)) if (!f.share) add('budget', f.message);
+    return { surface: fx.id, findings, simpleCount: n, allCount: countControls(allEls), simpleLabels: simple, allLabels: all };
+  }
   for (const [name, els] of [['Simple', simpleEls], ['All', allEls]] as const) {
     for (const el of uncoveredControls(els)) add('uncovered', `${name}: ${describeEl(el)} has no [data-level] or [data-level-chrome] ancestor`);
   }
@@ -202,9 +270,17 @@ export function analyzeSurface(fx: Pick<SurfaceFixture, 'id' | 'unit'>, markup: 
   const hidden = allLabels.filter((l) => !simpleLabels.includes(l));
   for (const el of disabledByHidden(simpleEls, hidden)) add('disabled-by-hidden', `Simple: ${describeEl(el)} is disabled and its reason names a hidden setting`);
   const unit = fx.unit ?? (targetFor(fx.id)?.unit === 'interactive' ? 'interactive' : 'settings');
-  const count = (els: MarkupEl[], labels: string[]) => (unit === 'interactive' ? els.filter(isInteractive).length : labels.length);
-  const simpleCount = count(simpleEls, simpleLabels);
-  const allCount = count(allEls, allLabels);
+  const count = unit === 'interactive' ? countControls : countSettings;
+  // the chips and the lone rows that the live app adds once its layout effects have run
+  const scopes = hiddenByScope(allEls);
+  const shown = scopes.filter((h) => simpleEls.some((e) => e.attrs['data-level-scope'] === h.scope) || !h.noChip);
+  const lone = shown.filter((h) => h.more.length === 1).length;
+  const chips = shown.filter((h) => h.more.length >= 2 && !h.noChip).length;
+  for (const h of scopes) {
+    if (h.noChip && h.more.length >= 2) add('stranded', `Simple: "${h.scope}" has no chip but hides ${h.more.map((e) => `"${(e.text || 'a setting').slice(0, 30)}"`).join(', ')}`);
+  }
+  const simpleCount = count(simpleEls) + lone + (unit === 'interactive' ? chips : 0);
+  const allCount = count(allEls);
   for (const f of checkBudget(fx.id, simpleCount, allCount)) add('budget', f.message);
   return { surface: fx.id, findings, simpleCount, allCount, simpleLabels, allLabels };
 }
