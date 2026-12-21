@@ -89,7 +89,7 @@ function makeProbe(name) {
   } else if (name === 'bare') {
     // no piece at all: every layer removed, the table shown (the one definition lives in tests/edgeao/bare-card.mjs)
     store().removeLayers(store().project.layers.map((l) => l.id));
-    store().updateProject((d) => { d.finish = { ...d.finish, showSurface: true }; });
+    store().updateProject((d) => { d.finish = { ...d.finish, showSurface: true }; delete d.peels; }); // removing glued pieces leaves peel marks (from 20 Dec): a bare card has none
   } else if (name !== 'demo') throw new Error(`unknown probe ${name}`);
 }
 

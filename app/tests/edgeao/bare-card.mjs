@@ -29,7 +29,7 @@ const SCALES = [0.25, 0.5, 1];
 export function makeBareProbe() {
   const s = window.__store.getState();
   s.removeLayers(s.project.layers.map((l) => l.id));
-  window.__store.getState().updateProject((d) => { d.finish = { ...d.finish, showSurface: true }; });
+  window.__store.getState().updateProject((d) => { d.finish = { ...d.finish, showSurface: true }; delete d.peels; }); // removing glued pieces leaves peel marks (from 20 Dec): a bare card has none
 }
 
 async function capturePage(spec) {

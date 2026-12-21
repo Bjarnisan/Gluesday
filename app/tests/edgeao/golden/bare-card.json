@@ -1,5 +1,5 @@
 {
- "recorded": "2026-12-19",
+ "recorded": "2026-12-21",
  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
  "note": "bare card (no piece, table shown), recorded BEFORE the edge shadow shader (lane E1); re-recorded by lane DET with the GPU settle burn-in (tests/zoom/lib.mjs settleGpu): the earlier file held the scale-1 render and the export in the transient driver code variant, this one holds the steady variant (bit-identical to the first-use variant)",
  "layers": 0,
@@ -8,19 +8,19 @@
    "scale": 0.25,
    "texW": 448,
    "texH": 640,
-   "sha256Padded": "a5de3b12d00f36718dd5437fb2025b35d79ada1e4ecf028ec6fbcf7e55c04de1"
+   "sha256Padded": "ddacfb2010f4f27e3ebeddc42205f4c7bb4597ebc9b6596e8e21cbe42354238d"
   },
   "scale-0.5": {
    "scale": 0.5,
    "texW": 896,
    "texH": 1216,
-   "sha256Padded": "1e04cf9386e03c3a780a564952ca18dcdcfb421dfb1e749a79975f8c16eeb592"
+   "sha256Padded": "8936520f8be09e1652472314f18dbefaf78567f0cac579fa98d21407d3a3a007"
   },
   "scale-1": {
    "scale": 1,
    "texW": 1792,
    "texH": 2432,
-   "sha256Padded": "38c0754b4f325a48d6dcb5e404ac6ca9410c838f5df4d640df5332ac20962b6c"
+   "sha256Padded": "64e858235bae8a99c6817b5423a80fe135930bcb3a9128b5b864058eb79ffd2a"
   }
  },
  "exports": {
@@ -28,7 +28,7 @@
    "scale": 1,
    "width": 1770,
    "height": 2370,
-   "sha256": "85f05db88ce402c1118528b8253595d4f516edb55054d1ef4485f8f2edeaf1d4"
+   "sha256": "4f96e4042f7cea335cb04f19077f73bb9fb22ffd3c94d95822ddf6e8d2eeac86"
   }
  },
  "env": {

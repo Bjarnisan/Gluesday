@@ -159,11 +159,21 @@ export async function edgeCrop(page, g, S, key, side, o = {}) {
 /** Hair numbers of one edge of one piece at S (default 8). */
 export async function hairsOf(page, g, key, o = {}) {
   const S = o.S ?? 8;
-  const c = await edgeCrop(page, g, S, key, o.side ?? 'right', { inMm: 0.4, alongMm: S >= 8 ? 20 : 22, ...o });
-  if (c.error) return { error: c.error };
+  const base = { inMm: 0.4, alongMm: S >= 8 ? 20 : 22, ...o };
+  const side = o.side ?? 'right';
   // (the straight-edge crops of the strip have a lit paper body inside the edge: count what leaves it; a piece with no body, or the
   // synthetic crops of the self test, are counted from the crop's first columns)
-  const outside = measureOutside(c.raw, c.inPx, c.ppm, { rampMm: key.startsWith('torn') || key.startsWith('deckle') ? 0.03 : /^(laser|folded|burned)/.test(key) ? 0.06 : 0.02, thresh: 0.2, minMm: 0.045, ...o });
+  // The crop is placed at the NOMINAL edge. A hand-cut edge (Daycare scissors since 21 Dec) can wander more than the 0.4 mm of body in the
+  // crop, and then the crop holds no paper and only the hairs that cross the nominal line would be counted (Daycare read half of its
+  // real count and the G7 ladder failed). When the crop has no paper, widen it inward (and outward by the same amount, the hairs
+  // still reach 2.7 mm from the real edge) before giving up: the boundary of the body is what measureOutside counts from.
+  let c = null, outside = null;
+  for (const extra of [0, 1.6, 3.6]) {
+    c = await edgeCrop(page, g, S, key, side, { ...base, inMm: base.inMm + extra, outMm: (o.outMm ?? 4) + extra });
+    if (c.error) return { error: c.error };
+    outside = measureOutside(c.raw, c.inPx, c.ppm, { rampMm: key.startsWith('torn') || key.startsWith('deckle') ? 0.03 : /^(laser|folded|burned)/.test(key) ? 0.06 : 0.02, thresh: 0.2, minMm: 0.045, ...o });
+    if (!outside.noPaper) break;
+  }
   if (!outside.noPaper) return { ...outside, ppm: c.ppm, img: c.img };
   return { ...measureHairs(c.img, c.ppm, o), ppm: c.ppm, img: c.img };
 }

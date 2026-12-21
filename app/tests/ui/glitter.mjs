@@ -744,7 +744,8 @@ await scenario(browser, 'G4', 'Simple and All: what each level shows; every cont
     await nextFrames(page, 2);
     const count = async () => page.locator('.tb-flyout .lv-setting').count();
     const levels = async () => page.locator('.tb-flyout .lv-setting').evaluateAll((els) => els.map((e) => e.dataset.level));
-    const want = { simple: { Glue: 2, Pour: 4, Blow: 3 }, all: { Glue: 2, Pour: 6, Blow: 4 } }[level];
+    // All level: the Pour step gained Mix share / Ultrafine / holographic ink and the Blow step the free blow angle (20 Dec, f52fee4 e059a glitter controls)
+    const want = { simple: { Glue: 2, Pour: 4, Blow: 3 }, all: { Glue: 2, Pour: 7, Blow: 5 } }[level];
     for (const st of ['Glue', 'Pour', 'Blow']) {
       await step(page, st);
       await nextFrames(page, 2);
