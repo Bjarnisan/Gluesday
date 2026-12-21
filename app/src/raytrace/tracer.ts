@@ -1,0 +1,376 @@
+/**
+ * Progressive path tracer on WebGPU compute. Browsers do not expose the graphics card's ray-tracing cores (WebGPU has
+ * only open proposals for that, December 2026), so rays walk our own BVH in a compute shader.
+ *
+ *   const t = await RayTracer.create();
+ *   t.setScene(scene, w, h);
+ *   while (t.samples < 256) await t.step(30);
+ *   const px = await t.readPixels(true);
+ */
+import { buildBvh } from './bvh';
+import { GUTTER, packAtlas, withGutter } from './atlas';
+import { flatten, flatWhite, luminance, type RtScene } from './scene';
+import { DENOISE_WGSL, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, TRACE_WGSL } from './shaders';
+
+export interface TraceOptions {
+  bounces: number;
+  /** Distance new rays start above a surface, mm. */
+  epsMm: number;
+  /** Shadow terminator shift for curved sheets. */
+  shift: boolean;
+  /** Debug: everything white and opaque. */
+  white: boolean;
+}
+export const DEFAULT_TRACE: TraceOptions = { bounces: 6, epsMm: 0.002, shift: true, white: false };
+
+export interface UploadStats {
+  triangles: number;
+  nodes: number;
+  bvhDepth: number;
+  flattenMs: number;
+  bvhMs: number;
+  textureMs: number;
+  totalMs: number;
+  atlasPages: number;
+  sceneBytes: number;
+  imageBytes: number;
+}
+
+export class RayTraceUnavailable extends Error {}
+
+const PAGE = 4096;
+
+/** Null when WebGPU works here, else the reason in plain words. */
+export async function webgpuProblem(): Promise<string | null> {
+  if (typeof navigator === 'undefined' || !navigator.gpu) return 'This browser has no WebGPU, which ray tracing needs. Use a current Edge or Chrome.';
+  const a = await navigator.gpu.requestAdapter();
+  if (!a) return 'No graphics card is available for ray tracing.';
+  if (a.info.isFallbackAdapter) return 'Ray tracing needs a graphics card, and only software drawing is available here.';
+  return null;
+}
+
+export class RayTracer {
+  /** Samples per pixel in the picture so far. */
+  samples = 0;
+  stats: UploadStats | null = null;
+  width = 0;
+  height = 0;
+  /** Set when the device is lost: the tracer cannot be used any more. */
+  lost: string | null = null;
+  onLost: (() => void) | null = null;
+  private opts: TraceOptions = DEFAULT_TRACE;
+  private scene: RtScene | null = null;
+  private exposure = 1;
+  private sceneRes: { destroy(): void }[] = [];
+  private imageRes: GPUBuffer[] = [];
+  private bufs: { nodes: GPUBuffer; tris: GPUBuffer; attrs: GPUBuffer; scn: GPUBuffer; atlas: GPUTexture } | null = null;
+  private img: { acc: GPUBuffer; aux: GPUBuffer; a: GPUBuffer | null; b: GPUBuffer | null } | null = null;
+  private bind: GPUBindGroup | null = null;
+  private readonly params: GPUBuffer;
+  private row = 0;
+  private spp = 1;
+  /** Measured speed, pixel samples per ms; sizes the next dispatch. */
+  private rate = 20000;
+  /** Bumped by every restart; a step that was under way when it changed does not count. */
+  private epoch = 0;
+
+  private constructor(
+    readonly device: GPUDevice,
+    readonly adapterName: string,
+    private readonly tracePipe: GPUComputePipeline,
+    private readonly denoisePipe: GPUComputePipeline,
+    private readonly presentPipe: GPURenderPipeline,
+    private readonly sampler: GPUSampler,
+  ) {
+    this.params = device.createBuffer({ size: PARAMS_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    void device.lost.then((i) => {
+      if (i.reason === 'destroyed') return;
+      this.lost = i.message || 'the graphics device was lost';
+      this.onLost?.();
+    });
+  }
+
+  static async create(): Promise<RayTracer> {
+    const problem = await webgpuProblem();
+    if (problem) throw new RayTraceUnavailable(problem);
+    const adapter = (await navigator.gpu.requestAdapter())!;
+    const L = adapter.limits;
+    const device = await adapter.requestDevice({
+      requiredLimits: { maxStorageBufferBindingSize: Math.min(L.maxStorageBufferBindingSize, 1 << 30), maxBufferSize: Math.min(L.maxBufferSize, 1 << 30) },
+    });
+    const mod = async (code: string, label: string): Promise<GPUShaderModule> => {
+      const m = device.createShaderModule({ code, label });
+      const bad = (await m.getCompilationInfo()).messages.filter((x) => x.type === 'error');
+      if (bad.length) throw new Error(`${label}: ${bad.map((x) => `${x.lineNum}:${x.linePos} ${x.message}`).join('\n')}`);
+      return m;
+    };
+    const [t, d, p] = await Promise.all([mod(TRACE_WGSL, 'trace'), mod(DENOISE_WGSL, 'denoise'), mod(PRESENT_WGSL, 'present')]);
+    const [tp, dp, pp] = await Promise.all([
+      device.createComputePipelineAsync({ layout: 'auto', compute: { module: t, entryPoint: 'main' } }),
+      device.createComputePipelineAsync({ layout: 'auto', compute: { module: d, entryPoint: 'main' } }),
+      device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: p, entryPoint: 'vs' }, fragment: { module: p, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] }, primitive: { topology: 'triangle-list' } }),
+    ]);
+    const i = adapter.info;
+    return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }));
+  }
+
+  /** Uploads the scene and restarts. */
+  setScene(scene: RtScene, width: number, height: number, opts: Partial<TraceOptions> = {}): UploadStats {
+    const dev = this.device;
+    const t0 = performance.now();
+    if (scene.lights.length > MAX_LIGHTS) throw new Error(`At most ${MAX_LIGHTS} lamps`);
+    this.sceneRes.forEach((r) => r.destroy());
+    this.sceneRes = [];
+    const flat = flatten(scene);
+    const t1 = performance.now();
+    const bvh = buildBvh(flat.verts, flat.count);
+    const t2 = performance.now();
+
+    const tris = new Float32Array(Math.max(1, flat.count) * 12);
+    const triU = new Uint32Array(tris.buffer);
+    const attrs = new Float32Array(Math.max(1, flat.count) * 16);
+    for (let i = 0; i < flat.count; i++) {
+      const s = bvh.order[i];
+      const v = s * 9, o = i * 12, a = i * 16, q = s * 6;
+      for (let c = 0; c < 3; c++) {
+        tris[o + c] = flat.verts[v + c];
+        tris[o + 4 + c] = flat.verts[v + 3 + c] - flat.verts[v + c];
+        tris[o + 8 + c] = flat.verts[v + 6 + c] - flat.verts[v + c];
+        attrs[a + c] = flat.normals[v + c];
+        attrs[a + 4 + c] = flat.normals[v + 3 + c];
+        attrs[a + 8 + c] = flat.normals[v + 6 + c];
+      }
+      triU[o + 3] = flat.material[s];
+      attrs[a + 3] = flat.uvs[q];
+      attrs[a + 7] = flat.uvs[q + 1];
+      attrs[a + 11] = flat.uvs[q + 2];
+      attrs[a + 12] = flat.uvs[q + 3];
+      attrs[a + 13] = flat.uvs[q + 4];
+      attrs[a + 14] = flat.uvs[q + 5];
+    }
+
+    const t3 = performance.now();
+    const { slots, pages } = packAtlas(scene.textures, PAGE);
+    const atlas = dev.createTexture({ size: [PAGE, scene.textures.length ? PAGE : 1, Math.max(1, pages)].map((x, k) => (k === 0 && !scene.textures.length ? 1 : x)), format: 'rgba8unorm-srgb', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    scene.textures.forEach((t, k) => {
+      const w = t.width + 2 * GUTTER, h = t.height + 2 * GUTTER;
+      dev.queue.writeTexture({ texture: atlas, origin: [slots[k].x - GUTTER, slots[k].y - GUTTER, slots[k].page] }, withGutter(t), { bytesPerRow: w * 4 }, [w, h]);
+    });
+    const t4 = performance.now();
+
+    const scn = new Float32Array(MAX_LIGHTS * LIGHT_FLOATS + scene.materials.length * MATERIAL_FLOATS);
+    const scnI = new Int32Array(scn.buffer);
+    let power = 0;
+    scene.lights.forEach((l, k) => {
+      const o = k * LIGHT_FLOATS;
+      const area = 4 * Math.hypot(...l.u) * Math.hypot(...l.v);
+      const w = Math.max(1e-9, luminance(flatWhite({ lights: [l], env: { zenith: [0, 0, 0], horizon: [0, 0, 0] } }, [scene.view.x + scene.view.width / 2, scene.view.y + scene.view.height / 2, 0])));
+      power += w;
+      scn.set([...l.center, w, ...l.u, area, ...l.v, 0, ...l.dir, 0, ...l.radiance, 0], o);
+    });
+    this.lightPower = power;
+    scene.materials.forEach((m, k) => {
+      const o = MAX_LIGHTS * LIGHT_FLOATS + k * MATERIAL_FLOATS;
+      scn.set([...m.color, m.transmit], o);
+      const t = m.texture === undefined ? null : scene.textures[m.texture];
+      if (t) {
+        const s = slots[m.texture!];
+        scn.set([s.x / PAGE, s.y / PAGE, t.width / PAGE, t.height / PAGE], o + 4);
+      }
+      scnI[o + 8] = t ? slots[m.texture!].page : -1;
+      scn.set([m.thicknessMm, m.roughness, m.f0, m.tooth], o + 9);
+    });
+
+    const store = (data: ArrayBuffer | Float32Array<ArrayBuffer>): GPUBuffer => {
+      const b = dev.createBuffer({ size: Math.max(64, data.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      dev.queue.writeBuffer(b, 0, data);
+      this.sceneRes.push(b);
+      return b;
+    };
+    this.bufs = { nodes: store(bvh.nodes), tris: store(tris), attrs: store(attrs), scn: store(scn), atlas };
+    this.sceneRes.push(atlas);
+    this.scene = scene;
+    this.exposure = 1 / Math.max(1e-9, luminance(flatWhite(scene, [scene.view.x + scene.view.width / 2, scene.view.y + scene.view.height / 2, 0])));
+    this.opts = { ...DEFAULT_TRACE, ...opts };
+    this.resize(width, height);
+    const imageBytes = width * height * 48;
+    this.stats = {
+      triangles: flat.count, nodes: bvh.nodeCount, bvhDepth: bvh.depth, flattenMs: t1 - t0, bvhMs: t2 - t1, textureMs: t4 - t3, totalMs: performance.now() - t0,
+      atlasPages: pages, sceneBytes: bvh.nodes.byteLength + tris.byteLength + attrs.byteLength + scn.byteLength + pages * PAGE * PAGE * 4, imageBytes,
+    };
+    return this.stats;
+  }
+
+  private lightPower = 0;
+
+  /** Same scene, other picture size. Restarts. */
+  resize(width: number, height: number): void {
+    if (!this.bufs) throw new Error('setScene first');
+    if (width !== this.width || height !== this.height || !this.img) {
+      this.imageRes.forEach((b) => b.destroy());
+      const mk = (bytes: number): GPUBuffer => this.device.createBuffer({ size: width * height * bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+      this.img = { acc: mk(16), aux: mk(32), a: null, b: null };
+      this.imageRes = [this.img.acc, this.img.aux];
+      this.width = width;
+      this.height = height;
+    }
+    const b = this.bufs, r = (buffer: GPUBuffer): GPUBufferBinding => ({ buffer });
+    this.bind = this.device.createBindGroup({
+      layout: this.tracePipe.getBindGroupLayout(0),
+      entries: [r(this.params), r(b.nodes), r(b.tris), r(b.attrs), r(b.scn), r(this.img.acc), r(this.img.aux), b.atlas.createView({ dimension: '2d-array' }), this.sampler].map((resource, binding) => ({ binding, resource })),
+    });
+    this.restart();
+  }
+
+  /** Start the picture again (same scene). */
+  restart(): void {
+    this.samples = 0;
+    this.row = 0;
+    this.spp = 1;
+    this.epoch++;
+  }
+
+  /** Whether readPixels / present have a whole picture to show. */
+  get hasImage(): boolean {
+    return this.samples > 0;
+  }
+
+  /**
+   * Traces for about `budgetMs` of graphics time, then resolves. Big pictures go in bands so that the desktop stays
+   * responsive (Windows resets a driver that is busy for 2 s). `samples` moves when a pass over the whole picture ends.
+   */
+  async step(budgetMs = 30, maxSamples = Infinity): Promise<void> {
+    if (!this.bind || !this.scene || this.lost) return;
+    const { width: W, height: H, scene: s, opts: o, epoch } = this;
+    const room = Math.max(1, Math.min(maxSamples - this.samples, 64));
+    if (this.row === 0) this.spp = Math.max(1, Math.min(room, Math.floor((this.rate * budgetMs) / (W * H)), this.samples || 1));
+    const rows = Math.min(H - this.row, Math.max(8, Math.ceil((this.rate * budgetMs) / (W * this.spp) / 8) * 8));
+    const buf = new ArrayBuffer(PARAMS_BYTES);
+    const f = new Float32Array(buf), u = new Uint32Array(buf);
+    let top = 1;
+    for (const m of s.meshes) for (let i = 2; i < m.positions.length; i += 3) if (m.positions[i] > top) top = m.positions[i];
+    u.set([W, H, this.row, this.samples], 0);
+    f.set([s.view.x, s.view.y, s.view.width, s.view.height], 4);
+    f.set([...s.env.zenith, s.cameraHeightMm, ...s.env.horizon, this.exposure], 8);
+    f.set([...(s.env.side?.radiance ?? [0, 0, 0]), o.epsMm, ...(s.env.side?.dir ?? [0, 0, 1])], 16);
+    u.set([s.seed >>> 0, this.spp, o.bounces, s.lights.length, (o.shift ? 1 : 0) | (o.white ? 2 : 0)], 23);
+    f.set([top + 10, this.lightPower, 1e6 / this.exposure], 28);
+    u[31] = rows;
+    this.device.queue.writeBuffer(this.params, 0, buf);
+    const enc = this.device.createCommandEncoder();
+    const pass = enc.beginComputePass();
+    pass.setPipeline(this.tracePipe);
+    pass.setBindGroup(0, this.bind);
+    pass.dispatchWorkgroups(Math.ceil(W / 8), Math.ceil(rows / 8));
+    pass.end();
+    const t0 = performance.now();
+    this.device.queue.submit([enc.finish()]);
+    await this.device.queue.onSubmittedWorkDone();
+    const ms = Math.max(0.5, performance.now() - t0);
+    this.rate = Math.max(200, this.rate * 0.5 + ((W * rows * this.spp) / ms) * 0.5);
+    if (epoch !== this.epoch) return;
+    this.row += rows;
+    if (this.row >= H) {
+      this.row = 0;
+      this.samples += this.spp;
+    }
+  }
+
+  /** Filters the current average into a buffer of its own; the running average is untouched. */
+  private denoise(enc: GPUCommandEncoder, samples: number, passes = 5): GPUBuffer {
+    const { device, width, height } = this;
+    const img = this.img!;
+    if (!img.a || !img.b) {
+      const mk = (): GPUBuffer => device.createBuffer({ size: width * height * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+      img.a = mk();
+      img.b = mk();
+      this.imageRes.push(img.a, img.b);
+    }
+    let src = img.a, dst = img.b;
+    for (let k = 0; k < passes; k++) {
+      const ub = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+      const m = ub.getMappedRange();
+      new Uint32Array(m).set([width, height, 1 << k]);
+      new Float32Array(m).set([samples], 3);
+      new Uint32Array(m)[4] = k === 0 ? 1 : 0;
+      new Float32Array(m).set([3, 0.05], 5);
+      new Uint32Array(m)[7] = k === passes - 1 ? 1 : 0;
+      ub.unmap();
+      const pass = enc.beginComputePass();
+      pass.setPipeline(this.denoisePipe);
+      pass.setBindGroup(0, device.createBindGroup({ layout: this.denoisePipe.getBindGroupLayout(0), entries: [ub, img.acc, img.aux, src, dst].map((buffer, binding) => ({ binding, resource: { buffer } })) }));
+      pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(height / 8));
+      pass.end();
+      [src, dst] = [dst, src];
+    }
+    return src;
+  }
+
+  /** Draws the picture into `ctx` (configured with format rgba8unorm on this.device, canvas = picture size). */
+  present(ctx: GPUCanvasContext, denoised: boolean): void {
+    const enc = this.device.createCommandEncoder();
+    this.draw(enc, ctx.getCurrentTexture().createView(), denoised);
+    this.device.queue.submit([enc.finish()]);
+  }
+
+  private draw(enc: GPUCommandEncoder, view: GPUTextureView, denoised: boolean): void {
+    const src = denoised ? this.denoise(enc, this.samples) : this.img!.acc;
+    const ub = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+    const m = ub.getMappedRange();
+    new Uint32Array(m).set([this.width, this.height]);
+    new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
+    ub.unmap();
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+    pass.setPipeline(this.presentPipe);
+    pass.setBindGroup(0, this.device.createBindGroup({ layout: this.presentPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: src } }] }));
+    pass.draw(3);
+    pass.end();
+  }
+
+  /** RGBA8, row 0 = the top. */
+  async readPixels(denoised: boolean): Promise<Uint8Array<ArrayBuffer>> {
+    const { width: W, height: H, device } = this;
+    const tex = device.createTexture({ size: [W, H], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+    const bpr = Math.ceil((W * 4) / 256) * 256;
+    const rb = device.createBuffer({ size: bpr * H, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = device.createCommandEncoder();
+    this.draw(enc, tex.createView(), denoised);
+    enc.copyTextureToBuffer({ texture: tex }, { buffer: rb, bytesPerRow: bpr }, [W, H]);
+    device.queue.submit([enc.finish()]);
+    await rb.mapAsync(GPUMapMode.READ);
+    const src = new Uint8Array(rb.getMappedRange());
+    const out = new Uint8Array(W * H * 4);
+    for (let y = 0; y < H; y++) out.set(src.subarray(y * bpr, y * bpr + W * 4), y * W * 4);
+    rb.destroy();
+    tex.destroy();
+    return out;
+  }
+
+  /** Linear rgb (float), noisy or filtered: for measuring. */
+  async readLinear(denoised: boolean): Promise<Float32Array> {
+    const { width: W, height: H, device } = this;
+    const enc = device.createCommandEncoder();
+    const src = denoised ? this.denoise(enc, this.samples) : this.img!.acc;
+    const rb = device.createBuffer({ size: W * H * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    enc.copyBufferToBuffer(src, 0, rb, 0, W * H * 16);
+    device.queue.submit([enc.finish()]);
+    await rb.mapAsync(GPUMapMode.READ);
+    const s = new Float32Array(rb.getMappedRange());
+    const out = new Float32Array(W * H * 3);
+    const k = denoised ? 1 : 1 / this.samples;
+    for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) out[i * 3 + c] = s[i * 4 + c] * k;
+    rb.destroy();
+    return out;
+  }
+
+  dispose(): void {
+    this.epoch++;
+    this.sceneRes.forEach((r) => r.destroy());
+    this.imageRes.forEach((b) => b.destroy());
+    this.params.destroy();
+    this.device.destroy();
+    this.bufs = null;
+    this.bind = null;
+    this.img = null;
+  }
+}

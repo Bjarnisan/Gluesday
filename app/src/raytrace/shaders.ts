@@ -1,0 +1,354 @@
+/**
+ * WGSL of the ray tracer. One compute kernel: camera ray, up to `bounces` surface hits, one lamp sample per hit with
+ * multiple importance sampling against the scattered ray, room light when a ray leaves the scene.
+ *
+ * THE PAPER MODEL. A sheet reflects diffusely (R), lets light through diffusely (T) and has a rough surface sheen
+ * (GGX). R is solved so that a pile of the same sheet shows exactly the material colour. Light that goes through
+ * continues from the other face, `thickness` mm further along the inward normal, so a 0.1 mm sheet costs one hit and
+ * the tracer never bounces around inside it.
+ *
+ * EPSILON. Every new ray starts from the hit point rebuilt from its triangle (error about 1e-5 mm at card size), moved
+ * `eps` mm out along the FACE normal, and has no minimum distance otherwise. With eps = 0.002 mm a contact gap of
+ * 0.02 mm between sheets is still seen; the usual relative epsilons (1e-4 of the scene) are thicker than that gap.
+ */
+
+/** Bytes of the uniform block. */
+export const PARAMS_BYTES = 128;
+export const LIGHT_FLOATS = 20;
+export const MATERIAL_FLOATS = 16;
+export const MAX_LIGHTS = 8;
+
+const COMMON = /* wgsl */ `
+struct Params {
+  size: vec2u, rowStart: u32, sampleStart: u32,
+  view: vec4f,          // x, y, width, height mm
+  envZenith: vec3f, camHeight: f32,
+  envHorizon: vec3f, exposure: f32,
+  envSide: vec3f, eps: f32,
+  envSideDir: vec3f, seed: u32,
+  spp: u32, bounces: u32, lightCount: u32, flags: u32,
+  farZ: f32, lightPowerSum: f32, clampL: f32, rowCount: u32,
+};
+@group(0) @binding(0) var<uniform> P: Params;
+`;
+
+export const TRACE_WGSL = /* wgsl */ `${COMMON}
+struct Node { min0: vec3f, ref0: u32, max0: vec3f, n0: u32, min1: vec3f, ref1: u32, max1: vec3f, n1: u32 };
+struct Tri { v0: vec3f, mat: u32, e1: vec3f, pad1: f32, e2: vec3f, pad2: f32 };
+struct Attr { n0: vec3f, u0: f32, n1: vec3f, v0: f32, n2: vec3f, u1: f32, v1: f32, u2: f32, v2: f32, pad: f32 };
+struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32, rough: f32, f0: f32, tooth: f32, p0: f32, p1: f32, p2: f32 };
+struct Light { center: vec3f, power: f32, u: vec3f, area: f32, v: vec3f, p0: f32, dir: vec3f, p1: f32, rad: vec3f, p2: f32 };
+struct Scene { lights: array<Light, ${MAX_LIGHTS}>, mats: array<Mat> };
+
+@group(0) @binding(1) var<storage, read> nodes: array<Node>;
+@group(0) @binding(2) var<storage, read> tris: array<Tri>;
+@group(0) @binding(3) var<storage, read> attrs: array<Attr>;
+@group(0) @binding(4) var<storage, read> scn: Scene;
+@group(0) @binding(5) var<storage, read_write> acc: array<vec4f>;   // sum rgb, sum of luminance squared
+@group(0) @binding(6) var<storage, read_write> aux: array<vec4f>;   // 2 per pixel: albedo + height, normal + spare
+@group(0) @binding(7) var atlas: texture_2d_array<f32>;
+@group(0) @binding(8) var samp: sampler;
+
+const PI = 3.14159265358979;
+const F_SHIFT = 1u;    // Hanika's shadow terminator shift
+const F_WHITE = 2u;    // debug: every material white and opaque
+
+// ---- random numbers: Owen-scrambled Sobol pairs, padded per dimension (Burley 2020) ----
+fn hash(x0: u32) -> u32 { var x = x0; x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }
+fn lk(x0: u32, s: u32) -> u32 { var x = x0 + s; x ^= (x * 0x6c50b47cu); x ^= (x * 0xb82f1e52u); x ^= (x * 0xc7afe638u); x ^= (x * 0x8d22f6e6u); return x; }
+fn owen(x: u32, s: u32) -> u32 { return reverseBits(lk(reverseBits(x), s)); }
+fn sobol1(i0: u32) -> u32 { var i = i0; var c = 0x80000000u; var r = 0u; loop { if (i == 0u) { break; } if ((i & 1u) != 0u) { r ^= c; } i >>= 1u; c ^= c >> 1u; } return r; }
+var<private> pixSeed: u32;
+var<private> sampleIx: u32;
+var<private> dim: u32;
+fn rand2() -> vec2f {
+  dim++;
+  let h = hash(pixSeed ^ (dim * 0x9e3779b9u));
+  let i = owen(sampleIx, h);
+  let x = owen(reverseBits(i), hash(h ^ 0xa511e9b3u));
+  let y = owen(sobol1(i), hash(h ^ 0x63d83595u));
+  return min(vec2f(f32(x), f32(y)) * 2.3283064365386963e-10, vec2f(0.99999994));
+}
+
+// ---- geometry ----
+struct Hit { t: f32, tri: u32, u: f32, v: f32 };
+fn boxHit(lo: vec3f, hi: vec3f, o: vec3f, inv: vec3f, tmax: f32) -> f32 {
+  let a = (lo - o) * inv; let b = (hi - o) * inv;
+  let mn = min(a, b); let mx = max(a, b);
+  let t0 = max(max(mn.x, mn.y), max(mn.z, 0.0));
+  let t1 = min(min(mx.x, mx.y), mx.z) * 1.0000005;
+  return select(1e30, t0, t0 <= t1 && t0 < tmax);
+}
+fn traceRay(o: vec3f, d: vec3f, tmax: f32, any: bool) -> Hit {
+  var h = Hit(tmax, 0xffffffffu, 0.0, 0.0);
+  let sd = select(vec3f(1e-12), d, abs(d) > vec3f(1e-12));
+  let inv = 1.0 / sd;
+  var stack: array<u32, 48>;
+  var sp = 0u;
+  var cur = 0u;
+  loop {
+    let n = nodes[cur];
+    var t0 = boxHit(n.min0, n.max0, o, inv, h.t);
+    var t1 = boxHit(n.min1, n.max1, o, inv, h.t);
+    for (var s = 0u; s < 2u; s++) {
+      let cnt = select(n.n1, n.n0, s == 0u);
+      if (cnt == 0u) { continue; }
+      if (select(t1, t0, s == 0u) >= 1e30) { continue; }
+      let first = select(n.ref1, n.ref0, s == 0u);
+      for (var i = first; i < first + cnt; i++) {
+        let e1 = tris[i].e1; let e2 = tris[i].e2;
+        let p = cross(d, e2);
+        let det = dot(e1, p);
+        if (abs(det) < 1e-20) { continue; }
+        let k = 1.0 / det;
+        let tv = o - tris[i].v0;
+        let u = dot(tv, p) * k;
+        if (u < 0.0 || u > 1.0) { continue; }
+        let q = cross(tv, e1);
+        let v = dot(d, q) * k;
+        if (v < 0.0 || u + v > 1.0) { continue; }
+        let t = dot(e2, q) * k;
+        if (t > 0.0 && t < h.t) { h = Hit(t, i, u, v); if (any) { return h; } }
+      }
+      if (s == 0u) { t0 = 1e30; } else { t1 = 1e30; }
+    }
+    if (n.n0 != 0u) { t0 = 1e30; }
+    if (n.n1 != 0u) { t1 = 1e30; }
+    if (t0 < 1e30 && t1 < 1e30) {
+      let nearFirst = t0 <= t1;
+      stack[sp] = select(n.ref0, n.ref1, nearFirst); sp++;
+      cur = select(n.ref1, n.ref0, nearFirst);
+    } else if (t0 < 1e30) { cur = n.ref0; }
+    else if (t1 < 1e30) { cur = n.ref1; }
+    else { if (sp == 0u) { break; } sp--; cur = stack[sp]; }
+  }
+  return h;
+}
+
+// ---- room and lamps ----
+fn envL(d: vec3f) -> vec3f { return mix(P.envHorizon, P.envZenith, max(0.0, d.z)) + P.envSide * max(0.0, dot(d, P.envSideDir)); }
+fn pickLight(r: f32) -> vec2f { // index, probability
+  var x = r * P.lightPowerSum;
+  for (var i = 0u; i < P.lightCount; i++) { let p = scn.lights[i].power; if (x < p || i + 1u == P.lightCount) { return vec2f(f32(i), p / P.lightPowerSum); } x -= p; }
+  return vec2f(0.0, 0.0);
+}
+/** Lamp a ray meets before tmax: radiance, and the density with which lamp sampling would have picked it. */
+fn lampHit(o: vec3f, d: vec3f, tmax: f32) -> vec4f {
+  var best = tmax; var r = vec4f(0.0);
+  for (var i = 0u; i < P.lightCount; i++) {
+    let L = scn.lights[i];
+    let c = dot(d, L.dir);
+    if (c >= -1e-6) { continue; }
+    let t = dot(L.center - o, L.dir) / c;
+    if (t <= 0.0 || t >= best) { continue; }
+    let q = o + d * t - L.center;
+    if (abs(dot(q, L.u)) > dot(L.u, L.u) || abs(dot(q, L.v)) > dot(L.v, L.v)) { continue; }
+    best = t; r = vec4f(L.rad, (L.power / P.lightPowerSum) * t * t / (L.area * -c));
+  }
+  return r;
+}
+
+// ---- paper ----
+fn vhash(p: vec2f) -> f32 { let q = vec2u(bitcast<u32>(i32(p.x)), bitcast<u32>(i32(p.y))); return f32(hash((q.x * 0x9e3779b1u) ^ hash(q.y ^ P.seed))) * 2.3283064365386963e-10; }
+fn vnoise(p: vec2f) -> f32 {
+  let i = floor(p); let f = p - i; let w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return mix(mix(vhash(i), vhash(i + vec2f(1.0, 0.0)), w.x), mix(vhash(i + vec2f(0.0, 1.0)), vhash(i + vec2f(1.0, 1.0)), w.x), w.y);
+}
+/** Height of the paper tooth, mm-ish (scaled so its slope has an RMS of about 1): felt marks and fibre clumps. */
+fn tooth(p: vec2f) -> f32 {
+  let r = mat2x2f(0.8, 0.6, -0.6, 0.8) * p;
+  return vnoise(p / 0.62) * 0.46 + vnoise(r / 0.27 + 37.0) * 0.17 + vnoise(p / 0.13 + 91.0) * 0.055;
+}
+fn basis(n: vec3f) -> mat3x3f {
+  let s = select(-1.0, 1.0, n.z >= 0.0); let a = -1.0 / (s + n.z); let b = n.x * n.y * a;
+  return mat3x3f(vec3f(1.0 + s * n.x * n.x * a, s * b, -s * n.x), vec3f(b, s + n.y * n.y * a, -n.y), n);
+}
+fn cosineDir(u: vec2f, n: vec3f) -> vec3f { let r = sqrt(u.x); let a = 2.0 * PI * u.y; return normalize(basis(n) * vec3f(r * cos(a), r * sin(a), sqrt(max(0.0, 1.0 - u.x)))); }
+fn ggxD(c: f32, a: f32) -> f32 { let k = c * c * (a * a - 1.0) + 1.0; return a * a / (PI * k * k); }
+fn ggxV(l: f32, v: f32, a: f32) -> f32 { let a2 = a * a; return 0.5 / max(1e-6, l * sqrt(v * v * (1.0 - a2) + a2) + v * sqrt(l * l * (1.0 - a2) + a2)); }
+
+struct Surf { R: vec3f, T: vec3f, n: vec3f, ng: vec3f, a: f32, f0: f32, pS: f32, pT: f32 };
+/** f * cos and the density of the direction, over the full sphere: reflection above the face, transmission below. */
+fn evalSurf(s: Surf, wo: vec3f, wi: vec3f, pdf: ptr<function, f32>) -> vec3f {
+  let g = dot(wi, s.ng);
+  if (g <= 0.0) { let c = max(0.0, -dot(wi, s.ng)); *pdf = s.pT * c / PI; return s.T * c / PI; }
+  let c = dot(wi, s.n);
+  if (c <= 0.0) { *pdf = 0.0; return vec3f(0.0); }
+  let v = max(1e-3, dot(wo, s.n));
+  let h = normalize(wi + wo);
+  let nh = max(0.0, dot(s.n, h)); let vh = max(1e-4, dot(wo, h));
+  let F = s.f0 + (select(0.0, 1.0, s.f0 > 0.0) - s.f0) * pow(1.0 - vh, 5.0);
+  let D = ggxD(nh, s.a);
+  *pdf = (1.0 - s.pT) * (s.pS * D * nh / (4.0 * vh) + (1.0 - s.pS) * c / PI);
+  // the ink and fibres under the surface get what the surface did not reflect
+  return (s.R * ((1.0 - F) / PI) + vec3f(F * D * ggxV(c, v, s.a))) * c;
+}
+fn sampleSurf(s: Surf, wo: vec3f) -> vec3f {
+  let q = rand2(); let u = rand2();
+  if (q.x < s.pT) { return cosineDir(u, -s.ng); }
+  if (q.y < s.pS) {
+    let c = sqrt((1.0 - u.x) / (1.0 + (s.a * s.a - 1.0) * u.x)); let r = sqrt(max(0.0, 1.0 - c * c)); let a = 2.0 * PI * u.y;
+    return reflect(-wo, normalize(basis(s.n) * vec3f(r * cos(a), r * sin(a), c)));
+  }
+  return cosineDir(u, s.n);
+}
+fn tent(x: f32) -> f32 { return select(1.0 - sqrt(2.0 - 2.0 * x), sqrt(2.0 * x) - 1.0, x < 0.5); }
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let px = vec2u(gid.x, gid.y + P.rowStart);
+  if (px.x >= P.size.x || px.y >= P.size.y || gid.y >= P.rowCount) { return; }
+  let id = px.y * P.size.x + px.x;
+  pixSeed = hash(id ^ hash(P.seed));
+  var sum = vec4f(0.0); var sA = vec4f(0.0); var sN = vec4f(0.0);
+  for (var k = 0u; k < P.spp; k++) {
+    sampleIx = P.sampleStart + k; dim = 0u;
+    let j = rand2();
+    let xy = P.view.xy + (vec2f(px) + 0.5 + vec2f(tent(j.x), tent(j.y))) / vec2f(P.size) * P.view.zw;
+    var o = vec3f(xy, P.farZ); var d = vec3f(0.0, 0.0, -1.0);
+    if (P.camHeight > 0.0) { o = vec3f(P.view.xy + P.view.zw * 0.5, P.camHeight); d = normalize(vec3f(xy, 0.0) - o); }
+    var thr = vec3f(1.0); var L = vec3f(0.0); var pdfPrev = 0.0;
+    for (var b = 0u; b <= P.bounces; b++) {
+      let h = traceRay(o, d, 1e29, false);
+      if (b > 0u) {
+        let l = lampHit(o, d, h.t);
+        if (l.w > 0.0) { let w = pdfPrev * pdfPrev / (pdfPrev * pdfPrev + l.w * l.w); L += min(thr * l.rgb * w, vec3f(P.clampL)); }
+        if (l.w > 0.0) { break; }
+      }
+      if (h.tri == 0xffffffffu) { L += min(thr * envL(d), vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
+      let T = tris[h.tri]; let A = attrs[h.tri]; let m = scn.mats[T.mat];
+      let w0 = 1.0 - h.u - h.v;
+      let p = T.v0 + T.e1 * h.u + T.e2 * h.v;
+      let nOut = normalize(A.n0 * w0 + A.n1 * h.u + A.n2 * h.v);
+      var ng = normalize(cross(T.e1, T.e2)); if (dot(ng, nOut) < 0.0) { ng = -ng; }
+      let inside = dot(ng, d) > 0.0;           // only reached through a crack: treat the face as two-sided
+      var ns = nOut; if (inside) { ng = -ng; ns = -ns; }
+      var s: Surf;
+      var col = m.color;
+      if (m.layer >= 0) {
+        let uv = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
+        col *= textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).rgb;
+      }
+      col = min(col, vec3f(0.97));
+      if ((P.flags & F_WHITE) != 0u) { col = vec3f(0.8); }
+      if (m.tooth > 0.0 && b == 0u) {
+        let e = 0.03; let q = p.xy; let h0 = tooth(q);
+        let g = vec2f(tooth(q + vec2f(e, 0.0)) - h0, tooth(q + vec2f(0.0, e)) - h0) / e * m.tooth;
+        ns = normalize(ns - vec3f(g, 0.0));
+      }
+      // ink sits on one side, so light crossing the sheet passes it once, light coming back passes it twice
+      s.T = m.transmit * sqrt(col);
+      // one sheet alone is darker than a pile: R solves col = R + T^2 q / (1 - R q), a sheet over paper of reflectance q = 0.8
+      let k1 = 1.0 + 0.8 * col;
+      s.R = max(col * 0.02, (k1 - sqrt(max(vec3f(0.0), k1 * k1 - 3.2 * (col - 0.8 * s.T * s.T)))) / 1.6);
+      if ((P.flags & F_WHITE) != 0u) { s.T = vec3f(0.0); s.R = col; }
+      s.n = ns; s.ng = ng; s.a = max(0.02, m.rough); s.f0 = m.f0;
+      let wo = -d;
+      let lr = max(s.R.x, max(s.R.y, s.R.z)); let lt = max(s.T.x, max(s.T.y, s.T.z));
+      let F = s.f0 + (1.0 - s.f0) * pow(1.0 - max(0.0, dot(wo, ns)), 5.0);
+      s.pS = select(0.0, clamp(F / (F + lr), 0.05, 0.9), s.f0 > 0.0);
+      s.pT = lt / (lt + lr + F);
+      if (b == 0u) { sA += vec4f(col, p.z); sN += vec4f(ns, 0.0); }
+
+      // start points of the next rays: on this face, or on the far face of the sheet
+      var pr = p;
+      if ((P.flags & F_SHIFT) != 0u && !inside) {
+        let a0 = p - T.v0; let a1 = a0 - T.e1; let a2 = a0 - T.e2;
+        let q = (a0 - min(0.0, dot(a0, A.n0)) * A.n0) * w0 + (a1 - min(0.0, dot(a1, A.n1)) * A.n1) * h.u + (a2 - min(0.0, dot(a2, A.n2)) * A.n2) * h.v;
+        pr = p + max(0.0, dot(q - a0 * w0 - a1 * h.u - a2 * h.v, ng)) * ng;
+      }
+      let up = pr + ng * P.eps; let down = p - ng * (m.thickness + P.eps);
+
+      if (P.lightCount > 0u) {
+        let c = rand2(); let u = rand2();
+        let pick = pickLight(c.x); let Lt = scn.lights[u32(pick.x)];
+        let lp = Lt.center + Lt.u * (2.0 * u.x - 1.0) + Lt.v * (2.0 * u.y - 1.0);
+        let org = select(down, up, dot(lp - p, ng) > 0.0);
+        let dv = lp - org; let r2 = dot(dv, dv); let r = sqrt(r2); let wi = dv / r;
+        let cl = -dot(wi, Lt.dir);
+        if (cl > 0.0) {
+          var pb = 0.0;
+          let f = evalSurf(s, wo, wi, &pb);
+          let pl = pick.y * r2 / (Lt.area * cl);
+          if (max(f.x, max(f.y, f.z)) > 0.0) {
+            let sh = traceRay(org, wi, r * 0.99999, true);
+            if (sh.tri == 0xffffffffu) { L += min(thr * f * Lt.rad * (pl / (pl * pl + pb * pb)), vec3f(P.clampL)); }
+          }
+        }
+      }
+      if (b == P.bounces) { break; }
+      let wi = sampleSurf(s, wo);
+      var pb = 0.0; let f = evalSurf(s, wo, wi, &pb);
+      if (pb <= 1e-8) { break; }
+      thr *= f / pb; pdfPrev = pb;
+      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, thr.z)), 0.05, 1.0); if (rand2().x >= q) { break; } thr /= q; }
+      o = select(down, up, dot(wi, ng) > 0.0); d = wi;
+    }
+    L *= P.exposure;
+    if (!(L.x + L.y + L.z < 1e6)) { L = vec3f(0.0); }
+    let y = dot(L, vec3f(0.2126, 0.7152, 0.0722));
+    sum += vec4f(L, y * y);
+  }
+  if (P.sampleStart == 0u) { acc[id] = sum; aux[id * 2u] = sA; aux[id * 2u + 1u] = sN; }
+  else { acc[id] += sum; aux[id * 2u] += sA; aux[id * 2u + 1u] += sN; }
+}
+`;
+
+/**
+ * Edge-stopping a-trous wavelet filter (the spatial half of SVGF, Schied 2017) on light divided by paper colour, so
+ * print stays sharp. It smooths only as far as the measured noise of the pixel allows: a finished image passes through.
+ */
+export const DENOISE_WGSL = /* wgsl */ `
+struct D { size: vec2u, step: u32, samples: f32, first: u32, sigmaL: f32, zMm: f32, last: u32 };
+@group(0) @binding(0) var<uniform> D0: D;
+@group(0) @binding(1) var<storage, read> acc: array<vec4f>;
+@group(0) @binding(2) var<storage, read> aux: array<vec4f>;
+@group(0) @binding(3) var<storage, read> src: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> dst: array<vec4f>;
+fn alb(i: u32) -> vec3f { return max(aux[i * 2u].rgb / D0.samples, vec3f(0.02)); }
+fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
+fn load(i: u32) -> vec4f {
+  if (D0.first == 0u) { return src[i]; }
+  let c = acc[i].rgb / D0.samples; let y = lum(c);
+  let a = alb(i); let la = lum(a);
+  return vec4f(c / a, max(0.0, acc[i].w / D0.samples - y * y) / max(1.0, D0.samples - 1.0) / (la * la));
+}
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) g: vec3u) {
+  if (g.x >= D0.size.x || g.y >= D0.size.y) { return; }
+  let i = g.y * D0.size.x + g.x; let c = load(i);
+  let n = normalize(aux[i * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let z = aux[i * 2u].w / D0.samples;
+  // the variance estimate is noisy itself: average it over 3 x 3 first
+  var vs = 0.0; var vw = 0.0;
+  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
+    let q = vec2i(g.xy) + vec2i(x, y); if (any(q < vec2i(0)) || any(q >= vec2i(D0.size))) { continue; }
+    let w = f32((2 - abs(x)) * (2 - abs(y))); vs += w * load(u32(q.y) * D0.size.x + u32(q.x)).w; vw += w;
+  } }
+  let sl = D0.sigmaL * sqrt(vs / vw) + 1e-5; let l0 = lum(c.rgb);
+  var sum = vec4f(0.0); var ws = 0.0;
+  var K = array<f32, 3>(0.375, 0.25, 0.0625);
+  for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
+    let q = vec2i(g.xy) + vec2i(x, y) * i32(D0.step); if (any(q < vec2i(0)) || any(q >= vec2i(D0.size))) { continue; }
+    let k = u32(q.y) * D0.size.x + u32(q.x); let s = load(k);
+    let nq = normalize(aux[k * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let zq = aux[k * 2u].w / D0.samples;
+    let w = K[abs(x)] * K[abs(y)] * exp(-abs(lum(s.rgb) - l0) / sl - abs(zq - z) / D0.zMm) * pow(max(0.0, dot(n, nq)), 64.0);
+    sum += vec4f(s.rgb * w, s.w * w * w); ws += w;
+  } }
+  var r = vec4f(sum.rgb / ws, sum.w / (ws * ws));
+  if (D0.last != 0u) { r = vec4f(r.rgb * alb(i), 1.0); }
+  dst[i] = r;
+}
+`;
+
+/** Shows the running average (or the filtered image) on a canvas, sRGB-encoded, no tone curve: white paper = its colour. */
+export const PRESENT_WGSL = /* wgsl */ `
+struct V { size: vec2u, scale: f32, pad: u32 };
+@group(0) @binding(0) var<uniform> V0: V;
+@group(0) @binding(1) var<storage, read> img: array<vec4f>;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0); }
+@fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
+  let q = min(vec2u(p.xy), V0.size - 1u);
+  let c = clamp(img[q.y * V0.size.x + q.x].rgb * V0.scale, vec3f(0.0), vec3f(1.0));
+  return vec4f(select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308)), 1.0);
+}
+`;
