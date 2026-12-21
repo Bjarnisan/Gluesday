@@ -9,7 +9,9 @@ Updated: 21 Dec 2026 (3734 tests pass; tsc clean; identity 175/175). Reorganised
 | Item | Notes / row IDs |
 |---|---|
 | "and the hot glue isnt merged together when layerd. also, hot glue should also be more reactive to environment light and sky box so it looks more integrated" (owner, 20 Dec) | (1) hot glue on separate glue layers must melt into one mass too (today merge only works inside one layer); (2) hot glue shader reads the environment: skybox reflection and ambient tint (u_env / roomL) so it sits in the scene. Running: me |
-| Me: next Open rows (standing rule, see Ledger upkeep) | works down Open without asking |
+| "I want to try to up the realism. I want one group of agents to continue on the backlog. I also want you to investigate and impliment what more can be done to up the realism. Work as much in parallel as you can." (owner, 21 Dec) | Backlog group: branches `team/glue` (glue-bead skill, GLU-149) and `team/craft` (cutting, skill, UI rows). Realism: lead investigates against the real reference photos, then branches `team/realism-*`. Rows: RND/PAP/GLU as touched |
+| "I want a second team to re-create the program using threejs for rendering. Hopefully actually creating in 3D will help." (owner, 21 Dec) | Branch `team/three`: same document, cutting and UI, new renderer with real 3D paper geometry in `app/src/three/` |
+| "And I want you to investigate the posibility of rendering the card using ray tracing" (owner, 21 Dec) | Branch `team/raytrace`: feasibility report with a working spike and measured times, `docs/RAYTRACING.md` |
 
 ## Open
 
@@ -253,7 +255,7 @@ Row-level evidence of what was looked at, and when.
 | Dirty against the redo head | DOC-062: "save, edit, undo" is clean today and a strict rule would make it dirty. Skipped, not asked: which rule do you want? | DOC-062 |
 | Start-from-picture | UI-110 already exists (New card dialog, "Start from my own photo..."); the owner asked again 20 Dec: what is missing? | UI-110 |
 | Failing gate thresholds | Still failing, not caused by recent effects: edgeao/profile G7, edgeao/tape T1/T2, fibres/tape-edges G17, fibres/identity-off, edgeao/identity-tape-off. Accept, loosen, or fix? | gates |
-| NFR-089 cold start 5 s budget | Production cold start is about 5.8 s (budget 5 s). To get under: shrink the render-piece compile itself (NFR-090, shader change, owner call) or accept the budget for a cold GPU cache only. Which? | NFR-089, NFR-090 |
+| NFR-089 cold start 5 s budget | Probably moot: the lean first-frame shader (5c05899) measured a 4.83 s median, under the 5 s budget by about 0.2 s. The shader has changed since, so re-measure with `prod.mjs` before asking the owner anything. | NFR-089, NFR-090 |
 
 ## Blocked
 
