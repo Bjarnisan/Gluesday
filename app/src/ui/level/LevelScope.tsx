@@ -15,9 +15,9 @@
  *    fails it).
  *  - `peeked` (the chip is open) is session-only state of the level store; it is cleared whenever the level changes.
  *
- * ROLLOUT SAFETY: `level` and `id` are optional for now. A scope with no `level` is INERT: it renders only its children (no
- * markup, no chip) and every Setting inside shows, so nothing hides before a surface has been swept. It is noted once
- * (warn.ts).
+ * `level` and `id` are required (every surface is declared: levelCoverage.test.tsx fails otherwise). Should one be missing at
+ * run time all the same, the scope is INERT: it renders only its children (no markup, no chip) and every Setting inside shows,
+ * so a mistake shows too much and never hides anything. It is noted once (warn.ts).
  */
 import { useContext, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { isSectionShown, type SectionLevel } from './levels';
@@ -29,12 +29,12 @@ import { warnMissingDeclaration } from './warn';
 import './level.css';
 
 export interface LevelScopeProps {
-  /** ROLLOUT-OPTIONAL: the scope id (`props:paper`, `render:mood`, `dialog:generate`). Default: the title. */
-  id?: string;
+  /** The scope id (`props:paper`, `render:mood`, `dialog:generate`): unique, it never changes. */
+  id: string;
   /** Plain words, used in the chip's accessible name ("Show 3 more settings in Paper") and the panel footnote. */
   title: string;
-  /** ROLLOUT-OPTIONAL: `simple` (shown) or `all` (not shown in Simple). A scope without one is inert. */
-  level?: SectionLevel;
+  /** `simple` (shown) or `all` (not shown in Simple). */
+  level: SectionLevel;
   /** What the chip counts, as a plural: 'settings' (default), 'tools', 'options'. */
   noun?: string;
   /** A short plain list shown muted under the chip's count and in its tooltip (for dialogs): "shape, quality, how many". */

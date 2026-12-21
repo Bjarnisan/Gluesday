@@ -168,9 +168,9 @@ export interface SectionProps {
   defaultCollapsed?: boolean;
   /**
    * Simple / All settings (docs/SIMPLE_INTERFACE.md): `simple` is shown at both levels, `all` is not shown in Simple at all.
-   * ROLLOUT-OPTIONAL: while surfaces are swept this may be missing; the section then hides nothing and is noted once (level/warn.ts).
+   * Required: a section that lost it at run time hides nothing and is noted once (level/warn.ts).
    */
-  level?: SectionLevel;
+  level: SectionLevel;
   /** What the "more" chip counts, as a plural ('settings' default, 'tools', 'options'). */
   noun?: string;
   /** A short plain list under the chip's count (dialogs). */

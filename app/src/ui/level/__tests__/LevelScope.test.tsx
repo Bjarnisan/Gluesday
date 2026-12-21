@@ -25,6 +25,9 @@ const text = (h: string) => h.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').rep
 
 beforeEach(() => resetDeclarationWarnings({ echo: false }));
 
+/** What the types no longer allow, and the run time must survive: no level, no id. */
+const UNDECLARED = {} as { id: string; level: 'simple' };
+
 describe('LevelScope', () => {
   it('a hidden scope (level all, at Simple) renders nothing: its children never mount', () => {
     const scope = <LevelScope id="props:height" title="Height" level="all"><p>child</p></LevelScope>;
@@ -38,15 +41,15 @@ describe('LevelScope', () => {
     expect(at('all', scope)).toBe('<p>child</p>');
   });
 
-  it('rollout: a scope with no level is inert (renders its children, nothing else) and is noted once', () => {
-    const scope = <LevelScope id="props:old" title="Old"><p>child</p></LevelScope>;
+  it('a scope that has no level at run time is inert (renders its children, nothing else) and is noted once', () => {
+    const scope = <LevelScope {...UNDECLARED} id="props:old" title="Old"><p>child</p></LevelScope>;
     expect(at('simple', scope)).toBe('<p>child</p>');
     expect(at('simple', scope)).toBe('<p>child</p>');
     expect(missingDeclarations().filter((m) => m.startsWith('scope-level:props:old'))).toHaveLength(1);
   });
 
-  it('rollout: a scope with no id uses its title and is noted once', () => {
-    at('simple', <LevelScope title="Paper" level="simple"><p>x</p></LevelScope>);
+  it('a scope that has no id at run time uses its title and is noted once', () => {
+    at('simple', <LevelScope {...UNDECLARED} title="Paper" level="simple"><p>x</p></LevelScope>);
     expect(missingDeclarations().some((m) => m.startsWith('scope-id:Paper'))).toBe(true);
   });
 
@@ -96,6 +99,10 @@ describe('the chip: exact words and names', () => {
     expect(chipWords({ count: 3, changed: 1, open: false, title: 'Paper' })).toEqual({ label: '3 more settings, 1 changed', name: 'Show 3 more settings in Paper, 1 of them changed from the style' });
     expect(chipWords({ count: 4, changed: 2, open: false, title: 'Cut' })).toEqual({ label: '4 more settings, 2 changed', name: 'Show 4 more settings in Cut, 2 of them changed from the style' });
     expect(chipWords({ count: 3, changed: 0, open: false, title: 'Paper' }).label).toBe('3 more settings');
+  });
+
+  it('a dialog has no style to differ from: the name says only that they changed', () => {
+    expect(chipWords({ count: 7, changed: 2, open: false, title: 'Make a picture', from: null }).name).toBe('Show 7 more settings in Make a picture, 2 of them changed');
   });
 
   it('closed, only the section is known to differ (A2): the suffix, never a count of changed settings', () => {
@@ -181,7 +188,7 @@ describe('MoreSettingsView markup', () => {
 
   it('MoreSettings outside a scope, in an inert one, or with nothing hidden renders nothing', () => {
     expect(html(<MoreSettings />)).toBe('');
-    expect(at('simple', <LevelScope id="x" title="X"><MoreSettings /></LevelScope>)).toBe('');
+    expect(at('simple', <LevelScope {...UNDECLARED} id="x" title="X"><MoreSettings /></LevelScope>)).toBe('');
     expect(at('simple', <LevelScope id="x" title="X" level="simple" chip="manual"><MoreSettings /></LevelScope>)).toBe(''); // nothing registered
   });
 });
@@ -225,6 +232,13 @@ describe('the panel footnote: exact strings', () => {
     expect(h).toContain('<p class="lv-footnote-text">Not shown here: Glue and Height.</p>');
     expect(h).toMatch(/<button type="button" class="pk-btn pk-btn-chip pk-size-lg\s+lv-footnote-btn[^"]*"[^>]*>.*Show all settings.*<\/button>/);
     expect(h.indexOf('lv-footnote-text')).toBeLessThan(h.indexOf('Show all settings'));
+  });
+
+  it('the name of a hidden section is a link that opens it in place; "(changed)" is part of the link, and the sentence reads the same', () => {
+    const h = html(<Footnote data={{ sections: [{ title: 'Glue', changed: false, opens: 'glue' }, { title: 'Height', changed: true, opens: 'height' }], settings: false }} />);
+    expect(h).toMatch(/<button type="button" class="lv-peek-link" data-level-open="glue" title="Show Glue here\.">Glue<\/button>/);
+    expect(h).toMatch(/<button type="button" class="lv-peek-link" data-level-open="height" title="Height was changed on this card\. Show it here\.">Height \(changed\)<\/button>/);
+    expect(h.replace(/<[^>]*>/g, '')).toMatch(/^Not shown here: Glue and Height \(changed\)\./);
   });
 
   it('LevelRoot: the wrapper carries data-level-root, and with nothing registered (static markup) there is no footnote', () => {
@@ -271,14 +285,14 @@ describe('Section (panels/controls.tsx) with a declared level', () => {
   });
 
   it('a Section with no level does not warn about the id when it has one, and warns once about the level', () => {
-    at('simple', <Section title="Cut" id="cut"><p>x</p></Section>);
-    at('simple', <Section title="Cut" id="cut"><p>x</p></Section>);
+    at('simple', <Section {...UNDECLARED} title="Cut" id="cut"><p>x</p></Section>);
+    at('simple', <Section {...UNDECLARED} title="Cut" id="cut"><p>x</p></Section>);
     expect(missingDeclarations().filter((m) => m.startsWith('scope-level:cut'))).toHaveLength(1);
     expect(missingDeclarations().some((m) => m.startsWith('scope-id'))).toBe(false);
   });
 
   it('a Section with no level shows its Settings whatever they declare (nothing hides yet)', () => {
-    const h = at('simple', <Section title="Cut" id="cut2"><Setting level="all"><u>Dust</u></Setting></Section>);
+    const h = at('simple', <Section {...UNDECLARED} title="Cut" id="cut2"><Setting level="all"><u>Dust</u></Setting></Section>);
     expect(h).toContain('<u>Dust</u>');
   });
 
@@ -288,6 +302,38 @@ describe('Section (panels/controls.tsx) with a declared level', () => {
       expect(h).toContain('<u>Skill</u>');
       expect(h).not.toContain('lv-more');
     }
+  });
+});
+
+describe('a section opened from the footnote (level all, its id peeked)', () => {
+  const height = (
+    <Section title="Height" id="height" level="all" collapsible defaultCollapsed>
+      <Setting level="simple"><i>row</i></Setting>
+      <Setting level="more"><i>second</i></Setting>
+    </Section>
+  );
+  const opened = html(<LevelOverride level="simple" peeked={['height']}>{height}</LevelOverride>);
+
+  it('is drawn at Simple with every row, unfolded and without a caret (there is one way to close it)', () => {
+    expect(opened).toContain('<i>row</i>');
+    expect(opened).toContain('<i>second</i>');
+    expect(opened).not.toContain('is-collapsed');
+    expect(opened).not.toContain('pp-caret');
+  });
+  it('ends in one button that puts it away', () => {
+    expect(opened).toMatch(/aria-expanded="true" aria-label="Hide Height"/);
+  });
+  it('another id does not open it, and at All it is the plain section', () => {
+    expect(html(<LevelOverride level="simple" peeked={['glue']}>{height}</LevelOverride>)).toBe('');
+    expect(at('all', height)).not.toContain('Hide Height');
+  });
+});
+
+describe('a folded section still says that it holds changes', () => {
+  const fold = (canReset: boolean) => at('simple', <Section title="Glue" id="glue2" level="simple" collapsible defaultCollapsed onReset={() => {}} canReset={canReset}><Setting level="simple"><i>x</i></Setting></Section>);
+  it('"(changed)" beside the title only when something differs from the style', () => {
+    expect(fold(true)).toMatch(/lv-fold-note[^>]*>\s*\(changed\)/);
+    expect(fold(false)).not.toContain('lv-fold-note');
   });
 });
 

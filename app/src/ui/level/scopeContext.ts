@@ -13,7 +13,7 @@ import { EMPTY_SUMMARY, type RootStore, type ScopeStore, type ScopeSummary } fro
 /** What a Setting needs from the scope above it. */
 export interface SettingScope {
   id: string;
-  /** No declared level: the scope hides nothing (rollout safety). */
+  /** No declared level: the scope hides nothing (a mistake shows too much, it never hides). */
   inert: boolean;
   /** The interface level in force. */
   level: InterfaceLevel;

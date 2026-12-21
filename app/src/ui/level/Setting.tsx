@@ -13,7 +13,7 @@
  *  - hidden: renders null (so the control is out of the Tab order and the accessibility tree) and, only while the interface
  *    is Simple, tells its scope what it is from a LAYOUT effect, so the chip count is right before paint;
  *  - a pure context consumer: it never subscribes to a store. Outside a scope (or in a scope with no declared level) it is
- *    always shown: the fail-safe that makes the rollout safe.
+ *    always shown: the fail-safe: a mistake shows too much, it never hides.
  *
  * Conditional controls stay conditional in the parent's JSX: an unmounted Setting is not counted, so counts equal what All
  * would show for that selection. Disabled controls count normally. Required inputs (anything a primary button needs) are
@@ -26,8 +26,8 @@ import { warnMissingDeclaration } from './warn';
 import './level.css';
 
 export interface SettingProps {
-  /** ROLLOUT-OPTIONAL: required once every surface declares its levels (a missing one is `simple` and is noted once). */
-  level?: ControlLevel;
+  /** Required. (Should it be missing at run time, the row shows, as `simple`, and that is noted once.) */
+  level: ControlLevel;
   /** Differs from the style (the round-arrow dot). A hidden `all` setting that changed is promoted to `more`. Only where the code has a per-field baseline. */
   changed?: boolean;
   /** Stays visible in Simple while its state is not the default (a locked layer's lock, the options of the active tool). */

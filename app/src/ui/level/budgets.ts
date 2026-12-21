@@ -1,16 +1,12 @@
 /**
  * The ceilings of the Simple interface (docs/SIMPLE_INTERFACE.md sections 7 and 12, amendments A9 and A13): how many
- * controls each surface may show in Simple at 1440x900 in its default state. A WARNING test until the tier tables settle
- * (BUDGET_MODE), then a gate. A number may go down freely; it goes up only with the owner's OK.
+ * controls each surface may show in Simple at 1440x900 in its default state. A gate (levelCoverage.test.tsx). A number may go down freely; it goes up only with the owner's OK.
  *
  * Counting unit (A9): a Setting is one labelled control however many options it has; dynamic children (letter chips,
  * palette swatches, the pictures of the grid) are not counted. Panels count `Setting`s (`[data-level]`); chips, section
  * headers, tabs and list rows are chrome and counted separately. Dialogs and flyouts count every interactive element
  * visible at once (`unit: 'interactive'`), including the close X, footer buttons and chips.
  */
-
-/** 'warn' now (the runner prints what is over); 'fail' once the tier tables have settled. */
-export const BUDGET_MODE: 'warn' | 'fail' = 'fail';
 
 /** A surface with this many controls in All, or more, must show at most MAX_SIMPLE_SHARE of them in Simple. */
 export const SHARE_FROM_ALL_COUNT = 10;

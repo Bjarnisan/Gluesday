@@ -59,7 +59,7 @@ beforeEach(() => storage.data.clear());
 describe('Section caret (P19)', () => {
   it('is a real button with aria-expanded', () => {
     const h = html(
-      <Section title="Cut" id="cut" collapsible>
+      <Section level="simple" title="Cut" id="cut" collapsible>
         <p>body</p>
       </Section>,
     );
@@ -69,7 +69,7 @@ describe('Section caret (P19)', () => {
 
   it('defaultCollapsed folds it while nothing is stored; a stored choice wins', () => {
     let h = html(
-      <Section title="Glue" id="glue" collapsible defaultCollapsed>
+      <Section level="simple" title="Glue" id="glue" collapsible defaultCollapsed>
         <p>body</p>
       </Section>,
     );
@@ -78,7 +78,7 @@ describe('Section caret (P19)', () => {
     expect(h).not.toContain('<p>body</p>');
     storage.data.set('pp-collapsed:glue', '0');
     h = html(
-      <Section title="Glue" id="glue" collapsible defaultCollapsed>
+      <Section level="simple" title="Glue" id="glue" collapsible defaultCollapsed>
         <p>body</p>
       </Section>,
     );
@@ -86,7 +86,7 @@ describe('Section caret (P19)', () => {
     expect(h).toContain('<p>body</p>');
     storage.data.set('pp-collapsed:cut', '1');
     h = html(
-      <Section title="Cut" id="cut" collapsible>
+      <Section level="simple" title="Cut" id="cut" collapsible>
         <p>body</p>
       </Section>,
     );
