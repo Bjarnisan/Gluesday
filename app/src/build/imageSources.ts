@@ -49,7 +49,7 @@ export async function adjustedSourceBitmap(assetId: string, bmp: ImageBitmap, ad
 }
 
 export async function imageSources(layer: ImageLayer, ctx: SourceContext): Promise<PieceSource[]> {
-  const bmp = await adjustedSourceBitmap(layer.sourceAssetId, await getAssetBitmap(layer.sourceAssetId), layer.photoAdjust);
+  const bmp = await adjustedSourceBitmap(layer.sourceAssetId, await getAssetBitmap(layer.sourceAssetId), layer.photoAdjustBypass ? undefined : layer.photoAdjust);
   const { crop } = layer;
   const k = layer.sourceScale * ctx.buildScale; // build px per source px
   const w = Math.max(2, Math.round(crop.w * k));

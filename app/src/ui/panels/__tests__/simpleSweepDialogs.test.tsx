@@ -40,6 +40,7 @@ import generateSrc from '../../ai/GenerateDialog.tsx?raw';
 import matSrc from '../../ai/CuttingMat.tsx?raw';
 import libSrc from '../../references/ReferenceLibrary.tsx?raw';
 import logSrc from '../../diag/LogViewer.tsx?raw';
+import crashNoteSrc from '../../diag/CrashNote.tsx?raw';
 import sceneSrc from '../scene/ScenePanel.tsx?raw';
 import settingSrc from '../../level/Setting.tsx?raw';
 import scopeSrc from '../../level/LevelScope.tsx?raw';
@@ -164,6 +165,12 @@ describe('Reference library, Crash log, Warmth link (UI-83, UI-87), read from so
     expect((logSrc.match(/<Setting level="more">/g) ?? []).length).toBe(4);
     expect((logSrc.match(/<Setting level="all"/g) ?? []).length).toBe(3);
     expect(logSrc).toContain('<MoreSettings />');
+  });
+  it('the crash note keeps its answer buttons basic; the older-copy, go-back-further, other-autosave and throw-away links are behind the chip (UI-87)', () => {
+    expect(crashNoteSrc).toContain('id="dialog:crash-note"');
+    expect(crashNoteSrc).toMatch(/<Setting level="simple">\s*<div className="dg-note-actions">/);
+    expect((crashNoteSrc.match(/<Setting level="more">/g) ?? []).length).toBe(5);
+    expect(crashNoteSrc).toContain('<MoreSettings />');
   });
   it('the Warmth "device decides" note links to the hidden White balance (the Mood scope)', () => {
     expect(sceneSrc).toMatch(/<PeekLink scope="scene-mood">change in White balance<\/PeekLink>/);

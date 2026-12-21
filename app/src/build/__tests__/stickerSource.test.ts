@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+﻿import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cutPiece } from '../../cut';
 import { circleRing, lookFor, maskFromRings, MM, source } from '../../cut/__tests__/fixtures';
 import { distToPolyline, hasSelfIntersections, signedArea } from '../../geometry';
 import { DEFAULT_STICKER } from '../../model/sticker';
-import { applySticker, STICKER_BACKING_COLOR } from '../stickerSource';
+import { applySticker, stickerSupersample, STICKER_BACKING_COLOR } from '../stickerSource';
 
 const R = 12 * MM;
 const W = Math.round(R * 3);
@@ -64,5 +64,47 @@ describe('applySticker (GLU-128 build integration)', () => {
     const empty = discSource(0, false);
     empty.mask.data.fill(0);
     expect(applySticker(empty, DEFAULT_STICKER, MM)).toBe(empty);
+  });
+});
+
+describe('sticker picture edge supersampling', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('draws the clipped picture on a 2x canvas and scales it down onto the sheet; output size unchanged', () => {
+    const made: { w: number; h: number; calls: string[] }[] = [];
+    class FakeCanvas {
+      rec = { w: 0, h: 0, calls: [] as string[] };
+      constructor(w: number, h: number) {
+        this.rec.w = w;
+        this.rec.h = h;
+        made.push(this.rec);
+      }
+      getContext() {
+        const calls = this.rec.calls;
+        return new Proxy({}, { get: (_t, k) => (k === 'drawImage' || k === 'clip' || k === 'scale' ? () => void calls.push(String(k)) : () => {}), set: () => true });
+      }
+    }
+    vi.stubGlobal('OffscreenCanvas', FakeCanvas);
+    vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
+    const base = discSource(0, true);
+    const src = applySticker(base, { ...DEFAULT_STICKER, outlineMm: 2 }, MM);
+    const { width: w, height: h } = src.mask;
+    expect(src.fill.kind).toBe('printed');
+    const target = new FakeCanvas(w, h);
+    const outer: string[] = [];
+    const ctx = target.getContext() as unknown as OffscreenCanvasRenderingContext2D;
+    if (src.fill.kind === 'printed') src.fill.draw(ctx, w, h);
+    void outer;
+    const big = made.find((m) => m.w === w * 2 && m.h === h * 2);
+    expect(big, 'a 2x canvas was made').toBeTruthy();
+    expect(big!.calls).toContain('scale');
+    expect(big!.calls).toContain('clip');
+    expect(target.rec.calls).toContain('drawImage'); // the 2x canvas is scaled down onto the sheet
+    expect(src.mask.width).toBe(base.mask.width + 2 * (Math.ceil(2 * MM) + 3));
+  });
+
+  it('skips the supersample for very large stickers', () => {
+    expect(stickerSupersample(1000, 1000)).toBe(2);
+    expect(stickerSupersample(3000, 3000)).toBe(1);
   });
 });

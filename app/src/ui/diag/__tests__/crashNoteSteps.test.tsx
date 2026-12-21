@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 
 import { CrashNoteCard, StepPickerCard } from '../CrashNote';
+import { LevelOverride } from '../../level/useInterfaceLevel';
 import { crashNoteCopy, lastChangeText } from '../text';
 import type { CrashNoteInfo } from '../types';
 import type { CrashNoteSteps } from '../../../project/history/format';
@@ -39,7 +40,13 @@ const info = (p: Partial<CrashNoteInfo> = {}): CrashNoteInfo => ({
   steps: steps(),
   ...p,
 });
-const html = (i: CrashNoteInfo) => renderToStaticMarkup(<CrashNoteCard info={i} onAnswer={() => {}} />);
+// the links are more settings (UI-87): these tests read the note at All settings
+const html = (i: CrashNoteInfo) =>
+  renderToStaticMarkup(
+    <LevelOverride level="all">
+      <CrashNoteCard info={i} onAnswer={() => {}} />
+    </LevelOverride>,
+  );
 const buttons = (h: string) => [...h.matchAll(/<button[^>]*class="([^"]*)"[^>]*>(.*?)<\/button>/g)].map((m) => ({ cls: m[1], text: m[2].replace(/<[^>]*>/g, '') }));
 
 describe('crash note: without the last change', () => {

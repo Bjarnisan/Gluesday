@@ -24,7 +24,8 @@ import { NumField, Row, Section } from './controls';
 import { Setting } from '../level/Setting';
 import { isNeutralAdjust, normalizeAdjust, type AdjustField } from '../../color/adjust';
 import type { ThumbFxKey } from '../kit/thumbFx';
-import { editLayers, effectiveLook, fontOverride } from './layerOps';
+import { beginCompareOriginal, endCompareOriginal, useCompareOriginal } from './compareOriginal';
+import { editLayers,effectiveLook, fontOverride } from './layerOps';
 import { PAINTABLE_GLUES, TAPE_KINDS, tapeKindDef, useToolPrefs } from './toolPrefs';
 import { SHAPE_NAMES, SHAPE_TOOL_KINDS, ShapeGlyph } from './shapeIcons';
 import { glueSwatch, tapeSwatch } from './swatches';
@@ -514,6 +515,34 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
   );
 }
 
+/** Hold to compare (CLR-24): shows the picture without its colour adjustments while pressed (Space / Enter also work). */
+function ShowOriginalButton(props: { layerId: string }) {
+  const { layerId } = props;
+  const on = useCompareOriginal(layerId);
+  // a stuck flag is never left behind: release anywhere, losing focus, or leaving the panel ends it
+  useEffect(() => {
+    window.addEventListener('pointerup', endCompareOriginal);
+    window.addEventListener('blur', endCompareOriginal);
+    return () => {
+      window.removeEventListener('pointerup', endCompareOriginal);
+      window.removeEventListener('blur', endCompareOriginal);
+      endCompareOriginal();
+    };
+  }, []);
+  return (
+    <span
+      className="pp-show-original"
+      onPointerDown={() => beginCompareOriginal(layerId)}
+      onKeyDown={(e: React.KeyboardEvent) => (e.key === ' ' || e.key === 'Enter') && !e.repeat && beginCompareOriginal(layerId)}
+      onKeyUp={() => endCompareOriginal()}
+    >
+      <Button size="sm" variant="plain" active={on} title="Hold to see the original photo, without the colour sliders">
+        Show original
+      </Button>
+    </span>
+  );
+}
+
 const signed = (v: number) => (v > 0 ? `+${Math.round(v)}` : v < 0 ? `−${Math.round(-v)}` : '0');
 
 /** Photo colour (CLR-08, CLR-10): per-picture print adjustments, 0 = unchanged; the source picture is never changed. */
@@ -561,6 +590,7 @@ function PhotoColourSection(props: { layer: ImageLayer }) {
       {row('cast', 'Colour cast', 'photoCast', ['Greener', 'Pinker'], 'more')}
       {!isNeutralAdjust(layer.photoAdjust) && (
         <Setting level="simple">
+          <ShowOriginalButton layerId={layer.id} />
           <Button size="sm" variant="plain" title="Put every photo colour slider back to 0" onClick={() => edit(layer, (l) => void delete l.photoAdjust, 'Photo colour: reset')}>
             Reset colours
           </Button>

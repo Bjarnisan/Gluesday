@@ -22,6 +22,11 @@ export function sourceContour(src: PieceSource): Ring[] {
   return contourFromAlpha(src.mask.data, src.mask.width, src.mask.height);
 }
 
+/** Supersampling of the picture's clip: 2x, 1 (none) once the 2x canvas would pass about 16 megapixels. */
+export function stickerSupersample(w: number, h: number): number {
+  return w * h * 4 <= 16_000_000 ? 2 : 1;
+}
+
 /** A copy of `src` as a die-cut sticker; `src` itself when no contour can be found. */
 export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: number): PieceSource {
   const contour = sourceContour(src);
@@ -39,10 +44,10 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
   for (let i = 0; i < data.length; i++) data[i] = Math.round(cov[i] * 255);
   const mask: Raster = { width: w, height: h, data };
   const f = src.fill;
-  const draw = (ctx: OffscreenCanvasRenderingContext2D) => {
+  // the picture only inside its own contour; the rest of the sticker shows the backing
+  const paintPicture = (ctx: OffscreenCanvasRenderingContext2D) => {
     ctx.save();
     ctx.translate(pad, pad);
-    // the picture only inside its own contour; the rest of the sticker shows the backing
     const path = new Path2D();
     for (const r of contour) {
       r.forEach((p, i) => (i ? path.lineTo(p[0], p[1]) : path.moveTo(p[0], p[1])));
@@ -56,6 +61,23 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
       ctx.fillStyle = f.color;
       ctx.fillRect(-pad, -pad, w, h);
     } else f.draw(ctx, src.mask.width, src.mask.height);
+    ctx.restore();
+  };
+  // The inner picture / border edge: the picture is clipped and drawn at STICKER_SUPERSAMPLE x, then scaled down onto the sheet,
+  // so the edge carries intermediate alpha instead of stair-steps (the clip alone is a hard edge on some canvases). Very large
+  // stickers skip it (memory); the output size and the mask are unchanged either way.
+  const ss = stickerSupersample(w, h);
+  const draw = (ctx: OffscreenCanvasRenderingContext2D) => {
+    if (ss <= 1 || typeof OffscreenCanvas === 'undefined') return paintPicture(ctx);
+    const big = new OffscreenCanvas(w * ss, h * ss);
+    const bctx = big.getContext('2d');
+    if (!bctx) return paintPicture(ctx);
+    bctx.scale(ss, ss);
+    paintPicture(bctx);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(big, 0, 0, w * ss, h * ss, 0, 0, w, h);
     ctx.restore();
   };
   // gloss 0..1 rides on the paper's existing gloss override (the renderer reads paper.gloss ?? the paper type's own)

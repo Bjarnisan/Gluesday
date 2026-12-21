@@ -558,6 +558,7 @@ export class LayerBuilder {
       },
       stats,
     );
+    if (setGrain !== undefined) for (const p of pieces) p.grainAngle = setGrain;
     const t3 = nowMs();
     Object.assign(timing, { path: stats.path, piecesMs: t3 - t2, workerMs: stats.workerMs, totalMs: t3 - t0, pieces: pieces.length });
     return { layerId: layer.id, buildScale, pieces, version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };

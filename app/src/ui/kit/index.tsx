@@ -15,6 +15,7 @@ import { Icon, type IconName } from './icons';
 import { useUiTheme } from '../theme/useUiTheme';
 import './kit.css';
 import './thumbFx.css';
+import { setClosing, useExit } from './useExit';
 import { thumbFxOf, thumbFxProps, type ThumbFxKey } from './thumbFx';
 
 export { Icon, ICON_NAMES } from './icons';
@@ -985,12 +986,27 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
   const boxRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   // what had the focus before the sheet opened, read while rendering: a field inside with `autoFocus` takes the focus
   // as it mounts, before any effect runs
   const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
+  // UI-31/33: closing from the sheet's own controls (Esc, backdrop, the close button) plays the exit (the sheet is inert and
+  // has returned the focus from its first frame), then the parent's onClose unmounts it
+  const [open, setOpen] = useState(true);
+  const { mounted, closing } = useExit(open);
+  const requestClose = () => setOpen(false);
+  const requestRef = useRef(requestClose);
+  requestRef.current = requestClose;
+  useEffect(() => {
+    if (!mounted) closeRef.current();
+  }, [mounted]);
+  useEffect(() => {
+    setClosing(backdropRef.current, closing);
+    if (closing && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
+  }, [closing, opener]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) closeRef.current();
+      if (e.key === 'Escape' && !e.defaultPrevented) requestRef.current();
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
@@ -1018,7 +1034,7 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
   const titleText = textOf(props.title);
   const edges: EdgeSet | 'auto' = theme.edges.main === 'deckle' ? ['deckle', 'deckle', 'deckle', 'deckle'] : 'auto';
   return (
-    <div className="pk-dialog-backdrop" onPointerDown={(e) => e.target === e.currentTarget && props.onClose()}>
+    <div ref={backdropRef} className="pk-dialog-backdrop" data-state="open" onPointerDown={(e) => e.target === e.currentTarget && requestClose()}>
       <div ref={boxRef} tabIndex={-1} onKeyDown={onKeyDown} className={`pk-dialog ${props.className ?? ''}`} style={{ width: props.width ?? 560 }} role="dialog" aria-modal="true" aria-label={titleText || undefined}>
         <PaperSheet seed={seed} edges={edges} color={theme.colors.panelAlt} tape="corners" amp={theme.edges.amp + 1} />
         <header className="pk-dialog-head">
@@ -1026,7 +1042,7 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
             {props.icon && <Icon name={props.icon} />}
             {typeof props.title === 'string' ? <CutoutTitle text={props.title} variant="strip" /> : props.title}
           </h2>
-          <button type="button" className="pk-dialog-close" onClick={props.onClose} aria-label="Close" title="Close (Esc)">
+          <button type="button" className="pk-dialog-close" onClick={requestClose} aria-label="Close" title="Close (Esc)">
             <Icon name="close" />
           </button>
         </header>

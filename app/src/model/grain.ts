@@ -12,30 +12,49 @@ export interface PaperGrain {
   strength: number;
   /** Long visible fibres that lie along the machine direction: tears and wet cockle prefer that axis. */
   longFibre: boolean;
+  /**
+   * Tear grain ratio r (>= 1): tear length / effort across the grain over along it (PAP-38). 1 = no preference.
+   * Starting points [E]; data only, the torn edge (cut/torn.ts) does not read it yet.
+   */
+  tearRatio: number;
+  /** Fringe (torn-edge fibre) width, across over along the grain (>= 1; 1 = same both ways). Data only. */
+  fringeFactor: number;
+  /** Bending stiffness MD / CD (>= 1; 1 = same both ways). Data only. */
+  mdCdStiffness: number;
+  /** Hygroexpansion CD / MD (>= 1; wet paper swells more across the fibres; 1 = isotropic). Data only. */
+  hygro: number;
 }
 
-const G = (strength: number, longFibre = false): PaperGrain => ({ strength, longFibre });
+const G = (strength: number, longFibre: boolean, tearRatio: number, fringeFactor: number, mdCdStiffness: number, hygro: number): PaperGrain => ({
+  strength,
+  longFibre,
+  tearRatio,
+  fringeFactor,
+  mdCdStiffness,
+  hygro,
+});
 
 export const PAPER_GRAIN: Readonly<Record<PaperTypeId, PaperGrain>> = {
-  cardstock: G(0.4),
-  construction: G(0.5, true),
-  printer: G(0.5),
-  'glossy-photo': G(0.15),
-  'matte-photo': G(0.2),
-  magazine: G(0.6),
-  newspaper: G(1, true),
-  kraft: G(0.8, true),
-  cardboard: G(0.7, true),
-  tissue: G(0.9, true),
-  watercolor: G(0.2, true),
-  foil: G(0),
-  glitter: G(0.1),
-  vellum: G(0.3),
-  wrapping: G(1),
-  parchment: G(0.4, true),
+  cardstock: G(0.4, false, 1.5, 1.3, 1.8, 2),
+  construction: G(0.5, true, 1.6, 1.4, 1.8, 2.2),
+  printer: G(0.5, false, 1.3, 1.2, 1.6, 2),
+  'glossy-photo': G(0.15, false, 1.05, 1.05, 1.2, 1.3),
+  'matte-photo': G(0.2, false, 1.1, 1.1, 1.3, 1.5),
+  magazine: G(0.6, false, 1.3, 1.2, 1.7, 2),
+  newspaper: G(1, true, 2.6, 2, 2.5, 3.2),
+  kraft: G(0.8, true, 2, 1.7, 2.2, 2.8),
+  cardboard: G(0.7, true, 1.8, 1.5, 2, 2.5),
+  tissue: G(0.9, true, 1.2, 1.3, 1.4, 2.5),
+  watercolor: G(0.2, true, 1.05, 1.1, 1.2, 1.4),
+  foil: G(0, false, 1, 1, 1, 1),
+  glitter: G(0.1, false, 1.05, 1.05, 1.2, 1.3),
+  vellum: G(0.3, false, 1.1, 1.1, 1.3, 1.5),
+  wrapping: G(1, false, 2.8, 2, 2.5, 3.2),
+  parchment: G(0.4, true, 1.4, 1.3, 1.5, 2),
 };
 
-const NO_GRAIN: PaperGrain = { strength: 0, longFibre: false };
+/** Neutral: no grain, no direction preference in any field (ratios 1). */
+const NO_GRAIN: PaperGrain = { strength: 0, longFibre: false, tearRatio: 1, fringeFactor: 1, mdCdStiffness: 1, hygro: 1 };
 
 /** Grain data of a paper; an unknown or absent id has no grain (strength 0), so its outputs stay as they were. */
 export function getPaperGrain(id: PaperTypeId | string | undefined): PaperGrain {

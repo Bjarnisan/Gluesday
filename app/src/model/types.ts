@@ -222,6 +222,8 @@ export interface ImageLayer extends LayerBase {
   kind: 'image';
   /** Photo colour adjustments (CLR-10). Absent = unchanged. */
   photoAdjust?: PhotoAdjust;
+  /** Transient (CLR-24 "Show original", hold to compare): build the picture without photoAdjust. Never kept: set and cleared with no undo step. */
+  photoAdjustBypass?: true;
   /** Die-cut sticker (model/sticker.ts). Absent = not a sticker. */
   sticker?: StickerAttr;
   /** Original image (kept in the project so the cut can be redone later). */

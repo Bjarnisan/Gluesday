@@ -121,6 +121,11 @@ export interface BuiltPiece {
   /** Cut outline in layer-local build px (hit testing, outline overlay). */
   rings: Ring[];
   seed: number;
+  /**
+   * The layer's stored grain angle in the piece frame (radians; layerCutGrain, no rotation or flip because the paper texture
+   * lives in piece texel space). Absent when the layer sets none: the renderer then keeps its seed-derived angle.
+   */
+  grainAngle?: number;
   /** Changes whenever any pixel content changes (texture cache key). */
   version: string;
 }

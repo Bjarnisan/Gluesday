@@ -1190,11 +1190,34 @@ html[data-theme='newsprint'] .pk-chip {
     margin-top: -3px;
   }
 }
+/* exits: the mirror of the enter, from the same tokens; a closing overlay is inert (UI-33) */
+@keyframes pk-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes pk-lift {
+  to {
+    opacity: 0;
+    transform: translateY(-10px) rotate(0.8deg) scale(0.98);
+  }
+}
+.pk-dialog-backdrop[data-state='closing'] {
+  pointer-events: none;
+  animation: pk-fade-out var(--pk-motion-out) ease-in both;
+}
+.pk-dialog-backdrop[data-state='closing'] .pk-dialog {
+  animation: pk-lift var(--pk-motion-out) ease-in both;
+}
 @media (prefers-reduced-motion: reduce) {
   .pk-dialog,
   .pk-dialog-backdrop,
   .pk-tooltip,
   .pk-color-pop {
+    animation: none;
+  }
+  .pk-dialog-backdrop[data-state='closing'],
+  .pk-dialog-backdrop[data-state='closing'] .pk-dialog {
     animation: none;
   }
   .pk-spinner-flake {

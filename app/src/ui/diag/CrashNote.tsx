@@ -15,6 +15,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button, CutoutTitle, Icon } from '../kit';
 import { PrintSheet } from '../project/paper';
+import { LevelScope } from '../level/LevelScope';
+import { Setting } from '../level/Setting';
+import { MoreSettings } from '../level/MoreSettings';
 import type { EdgeSet } from '../kit';
 import { ASK_LOG_QUESTION, ASK_LOG_WHERE, ASK_LOG_WHERE_SERVER, ASK_LOG_WHY, BACKEND_CRASH_TEXT, clockTime, crashNoteCopy, quoted } from './text';
 import type { HistoryRow } from '../../project/history/format';
@@ -223,6 +226,7 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
   const stepsChoice: CrashNoteChoice | null = !info.steps?.canChoose ? null : copy.variant === 'saved' ? 'open-choose-step' : copy.variant === 'card' || copy.variant === 'loop' ? 'choose-step' : null;
   const also = info.steps?.alsoRecord ?? null;
   return (
+    <LevelScope id="dialog:crash-note" title="Crash note" level="simple" chip="manual" contains="older copies, going back further, deleting the autosave">
     <NoteFrame modal seed={`crash-note-${copy.variant}`} labelledBy={`${uid}-t`} describedBy={`${uid}-d`} escape={!busy} onEscape={() => done('fresh')} className={`dg-crash dg-crash-${copy.variant}`} testId="crash-note">
       <div className="dg-note-head">
         <Icon name="torn" className="dg-note-icon" />
@@ -234,37 +238,51 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
         {copy.text}
       </p>
       {copy.detail && <p className="dg-note-text dg-note-also">{copy.detail}</p>}
-      <div className="dg-note-actions">{actions}</div>
+      <Setting level="simple">
+        <div className="dg-note-actions">{actions}</div>
+      </Setting>
       {(showEarlierLink || canDiscard || showWithoutLink || stepsChoice || also) && (
         <div className="dg-note-links">
           {showWithoutLink && (
+            <Setting level="more">
             <button type="button" className="dg-link" onClick={() => done(withoutChoice)} disabled={busy} title={info.steps?.without?.label ? `Leaves out: ${info.steps.without.label}` : undefined}>
               {copy.withoutLabel}
             </button>
+            </Setting>
           )}
           {stepsChoice && (
+            <Setting level="more">
             <button type="button" className="dg-link" onClick={() => done(stepsChoice)} disabled={busy}>
               Go back further…
             </button>
+            </Setting>
           )}
           {also && (
+            <Setting level="more">
             <button type="button" className="dg-link" onClick={() => done('restore-also')} disabled={busy} title={`Autosaved ${clockTime(also.savedAt)}`}>
               Restore the unsaved {quoted(also.name)} instead
             </button>
+            </Setting>
           )}
           {showEarlierLink && (
+            <Setting level="more">
             <button type="button" className="dg-link" onClick={() => done('restore-earlier')} disabled={busy}>
               {copy.earlierLabel}
             </button>
+            </Setting>
           )}
           {canDiscard && (
+            <Setting level="more">
             <button ref={discardLink} type="button" className="dg-link dg-link-quiet" onClick={() => setConfirming(true)}>
               Throw the autosave away
             </button>
+            </Setting>
           )}
+          <MoreSettings />
         </div>
       )}
     </NoteFrame>
+    </LevelScope>
   );
 }
 

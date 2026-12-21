@@ -21,6 +21,19 @@ describe('paper grain table', () => {
     expect(getPaperGrain('nope').strength).toBe(0);
     expect(getPaperGrain('toString').strength).toBe(0);
   });
+  it('an unknown paper has neutral ratios and every listed paper has ratios >= 1', () => {
+    for (const id of [undefined, 'nope', 'toString']) {
+      const g = getPaperGrain(id);
+      expect([g.tearRatio, g.fringeFactor, g.mdCdStiffness, g.hygro]).toEqual([1, 1, 1, 1]);
+    }
+    for (const p of PAPER_TYPES) {
+      const g = PAPER_GRAIN[p.id];
+      for (const v of [g.tearRatio, g.fringeFactor, g.mdCdStiffness, g.hygro]) expect(v, p.id).toBeGreaterThanOrEqual(1);
+    }
+    expect(PAPER_GRAIN.foil.tearRatio).toBe(1);
+    expect(PAPER_GRAIN.newspaper.tearRatio).toBeGreaterThanOrEqual(2.2);
+    expect(PAPER_GRAIN.kraft.tearRatio).toBe(2);
+  });
 });
 
 describe('grainAngleFor', () => {
