@@ -105,7 +105,22 @@ export const FAR_MM = 20_000;
  */
 export function leftOf(path: readonly Pt[]): (p: Pt) => boolean {
   const poly = [sidePolygon(path, FAR_MM, true)];
-  return (p) => inRings(poly, p[0], p[1]);
+  // away from the wiggles the side of the straight line through both ends decides (the same answer, much sooner)
+  const [ax, ay] = path[0], [bx, by] = path[path.length - 1];
+  const l = Math.hypot(bx - ax, by - ay) || 1;
+  const nx = (by - ay) / l, ny = -(bx - ax) / l;
+  let lo = 0, hi = 0;
+  for (const [x, y] of path) {
+    const d = (x - ax) * nx + (y - ay) * ny;
+    if (d < lo) lo = d;
+    if (d > hi) hi = d;
+  }
+  return (p) => {
+    const d = (p[0] - ax) * nx + (p[1] - ay) * ny;
+    if (d > hi + 1e-6) return true;
+    if (d < lo - 1e-6) return false;
+    return inRings(poly, p[0], p[1]);
+  };
 }
 export const leftOfPath = (path: readonly Pt[], p: Pt): boolean => leftOf(path)(p);
 
@@ -159,7 +174,7 @@ export function ripToShare(a: { rings: readonly (readonly Pt[])[]; from: Pt; sha
   const pts = areaSamples(a.rings, 24);
   if (!pts.length) return path;
   let lo = -diag, hi = diag;
-  for (let k = 0; k < 14; k++) {
+  for (let k = 0; k < 11; k++) {
     const m = (lo + hi) / 2;
     const left = leftOf(shift(path, Math.cos(pull) * m, Math.sin(pull) * m));
     const got = pts.reduce((n, q) => n + (left(q) ? 1 : 0), 0) / pts.length;

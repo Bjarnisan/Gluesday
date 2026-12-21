@@ -22,8 +22,9 @@ export interface Rest {
 export function restOf(o: Pick<Outcome, 'seed' | 'disposal'>, from: Pt, radiusMm: number, card: { wMm: number; hMm: number }, part = 0): Rest {
   const rng = mulberry32(hashSeed(o.seed, 'rest', part));
   const thrown = o.disposal === 'crumple' || o.disposal === 'flick' || o.disposal === 'wad' || o.disposal === 'fold';
-  // the nearest side is the likely one; the bottom is where the hands are
-  const gap = [from[0], card.wMm - from[0], from[1], card.hMm - from[1]].map((d, i) => (d + 20) * (0.55 + 0.9 * rng()) * (i === 3 ? 0.85 : i === 2 ? 1.25 : 1));
+  // the nearest side is the likely one; the bottom is where the hands are. All parts of a torn piece go the same way
+  const way = mulberry32(hashSeed(o.seed, 'way'));
+  const gap = [from[0], card.wMm - from[0], from[1], card.hMm - from[1]].map((d, i) => (d + 20) * (0.55 + 0.9 * way()) * (i === 3 ? 0.85 : i === 2 ? 1.25 : 1));
   const side = gap.indexOf(Math.min(...gap));
   const out = Math.max(0, radiusMm) + CLEAR_MM + (thrown ? 14 + 60 * rng() : 6 + 22 * rng());
   const along = (thrown ? 90 : 36) * (rng() - 0.5);

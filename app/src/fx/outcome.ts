@@ -146,3 +146,18 @@ export function decodeOutcome(code: unknown): Outcome | null {
   if (scrap > SCRAP_MAX) return null;
   return { removal: REMOVALS[+m[1]], disposal: DISPOSALS[+m[2]], corner: +m[3] as Corner, parts: +m[4] as Outcome['parts'], scrap, seed: parseInt(m[6], 36) >>> 0, tempo: 0 };
 }
+
+/**
+ * One letter of deleted lettering (DOC-180): the word goes the way that was chosen for it, each letter with its own small
+ * variation. Small letters bend off, no letter is crumpled, and in a rip only some letters tear.
+ */
+export function letterOutcome(word: Outcome, key: string, minMm: number): Outcome {
+  const seed = hashSeed(word.seed, 'letter', key);
+  const rng = mulberry32(seed);
+  const [uRip, uCorner, uScrap, uFlick] = Array.from({ length: 4 }, rng);
+  const tears = word.removal === 'rip' && uRip < 0.45;
+  const removal: Removal = tears ? 'rip' : word.removal === 'lift' ? 'lift' : minMm < SMALL_MM || word.removal === 'rip' ? 'bend' : word.removal;
+  const keep = word.disposal === 'aside' || word.disposal === 'hand' || word.disposal === 'fold';
+  const scrap = tears && word.scrap > 0 ? clamp(word.scrap * (0.6 + 0.8 * uScrap), SCRAP_MIN, SCRAP_MAX) : 0;
+  return { ...word, seed, removal, disposal: keep ? word.disposal : uFlick < 0.8 ? 'flick' : 'aside', corner: Math.floor(uCorner * 4) as Corner, scrap, parts: tears && !scrap ? 2 : 1 };
+}
