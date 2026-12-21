@@ -85,8 +85,8 @@ describe('normalizeSticker', () => {
     expect(normalizeSticker([])).toBeUndefined();
     expect(normalizeSticker(undefined)).toBeUndefined();
   });
-  it('only image and shape layers can be stickers', () => {
-    expect(canBeSticker('image') && canBeSticker('shape')).toBe(true);
-    expect(canBeSticker('text') || canBeSticker('tape') || canBeSticker('glue') || canBeSticker('glitter')).toBe(false);
+  it('only image, shape and text layers can be stickers', () => {
+    expect(canBeSticker('image') && canBeSticker('shape') && canBeSticker('text')).toBe(true);
+    expect(canBeSticker('tape') || canBeSticker('glue') || canBeSticker('glitter')).toBe(false);
   });
 });

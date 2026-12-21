@@ -47,6 +47,7 @@ import type { GlueParams, GlueTypeId, PaperType, PieceLook } from '../model/type
 import { beyondHumanScale } from '../model/skill';
 import { cockleRidgeAngle } from '../model/grain';
 import { hashSeed } from '../util/random';
+import { pressingSpreadScale, pressingWetScale } from './contact';
 import { GlueField } from './field';
 import { HOT_HEIGHT_MM } from './hotGlueCodec';
 import {
@@ -130,7 +131,7 @@ export function glueHeightMm(type: GlueTypeId): number {
  */
 export function glueCockleFactor(look: PieceLook, paper: PaperType): number {
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
-  return wet * paper.cockle * (0.5 + 0.5 * look.glue.amount) * (0.6 + 0.4 * paper.inkAbsorption) * wetSkillMult(look.cut.skill);
+  return wet * paper.cockle * (0.5 + 0.5 * look.glue.amount) * (0.6 + 0.4 * paper.inkAbsorption) * wetSkillMult(look.cut.skill) * pressingWetScale(look);
 }
 
 /**
@@ -311,6 +312,7 @@ export function buildGlueMap(args: GlueMapArgs): Uint8ClampedArray | null {
     count: messCountScale(f.area),
     size: messSizeScale(f.area),
     skill: args.look.cut.skill, // a LADDER value, passed on (painters: beyondPhysicsScale)
+    spread: pressingSpreadScale(args.look), // 1 unless pressing is set explicitly (squeeze-out width of wet glues)
   };
   switch (type) {
     case 'glue-stick':

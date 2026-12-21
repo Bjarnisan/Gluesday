@@ -15,7 +15,7 @@ export function setSticker(layerId: string, next: StickerAttr | undefined, label
   editLayers(
     [layerId],
     (l) => {
-      if (l.kind !== 'image' && l.kind !== 'shape') return;
+      if (l.kind !== 'image' && l.kind !== 'shape' && l.kind !== 'text') return;
       if (next) l.sticker = { ...next };
       else delete l.sticker;
     },
@@ -52,6 +52,20 @@ export function StickerSection(props: { layer: ImageLayer | ShapeLayer }) {
               format={mm}
               hint="Width of the printed border between the picture and the die cut (0 = cut right on the picture)"
               onChange={(v) => change({ outlineMm: Math.min(STICKER_OUTLINE_MAX_MM, Math.max(0, v)) }, 'Sticker border', 'sticker-border')}
+            />
+          </Setting>
+          <Setting level="more">
+            <Slider
+              label="Glossy"
+              fx="reflections"
+              value={s.gloss}
+              min={0}
+              max={1}
+              step={0.05}
+              ends={['Matte', 'Glossy']}
+              format={(v) => `${Math.round(v * 100)}%`}
+              hint="Matte vinyl on the left, shiny laminate on the right"
+              onChange={(v) => change({ gloss: Math.min(1, Math.max(0, v)) }, 'Sticker gloss', 'sticker-gloss')}
             />
           </Setting>
           <Setting level="more">

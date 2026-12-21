@@ -62,6 +62,7 @@ import {
   VIEW_PAN_MIN_SLACK, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, type ViewRegion,
 } from './viewRegion';
 import { ladderToResearch } from '../model/skill';
+import { thicknessFor } from './thickness';
 import { bakePeelMarks, peelKey } from './peelBake';
 import { PEEL_FS, PEEL_VS } from './shaders/peel';
 
@@ -1532,6 +1533,7 @@ export class Renderer {
     base: [number, number, number],
     print: Exclude<PrintModeId, 'auto'>,
     tex: { strength: number; grain: [number, number] },
+    thickSeed?: number, // per-piece caliper variation (render/thickness.ts); absent = the paper's constant
   ): void {
     const surf = getPaperSurface(paper.id);
     const fs = paper.fiberScaleMm;
@@ -1563,7 +1565,7 @@ export class Renderer {
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
       .f('u_coreC', core[0], core[1], core[2])
       .f('u_backC', back[0], back[1], back[2])
-      .f('u_thick', pp.thicknessMm ?? paper.thicknessMm)
+      .f('u_thick', thicknessFor(paper, cut['skill'], thickSeed, pp.thicknessMm ?? paper.thicknessMm))
       .f('u_gloss', gloss)
       .f('u_rough', specRough)
       .f('u_fibScale', fs)
@@ -2366,7 +2368,7 @@ export class Renderer {
     this.setPaper(prog, paper, look.paper, look.cut, base, print, {
       strength: project.finish.paperTexture ?? 1,
       grain: [Math.cos(ga), Math.sin(ga)],
-    });
+    }, hash01(piece.seed, piece.key, 'caliper'));
     const imp = this.pieceImperf(project, rl, piece, print, mmPerTex);
     setImperfections(prog, imp, scratchGlint(imp, rot, light.dir));
     kit.drawQuad();

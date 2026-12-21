@@ -109,7 +109,7 @@ describe('optional layer fields in files (cutScale, photoAdjust, grainAngle)', (
     expect('cutScale' in gp).toBe(false);
     expect('grainAngle' in gp).toBe(false);
   });
-  it('round-trips a valid sticker attribute and drops bad ones (image/shape only)', () => {
+  it('round-trips a valid sticker attribute and drops bad ones (image/shape/text only)', () => {
     const p = sampleProject();
     const img = p.layers.find((l) => l.kind === 'image')!;
     const shp = p.layers.find((l) => l.kind === 'shape')!;
@@ -121,7 +121,7 @@ describe('optional layer fields in files (cutScale, photoAdjust, grainAngle)', (
     const get = (id: string) => n.layers.find((l) => l.id === id) as unknown as Record<string, unknown>;
     expect(get(img.id).sticker).toEqual({ outlineMm: 2, backing: 'clear', gloss: 0.5 });
     expect(get(shp.id).sticker).toBeUndefined();
-    expect(get(txt.id).sticker).toBeUndefined();
+    expect(get(txt.id).sticker).toEqual({ outlineMm: 1, backing: 'white', gloss: 0.5 }); // text layers: one sticker per letter
     for (const bad of [{ outlineMm: Number.NaN, backing: 'white', gloss: 0 }, { outlineMm: 1, backing: 'red', gloss: 0 }, { outlineMm: 1, backing: 'white', gloss: 2 }, 'x', null]) {
       Object.assign(img, { sticker: bad });
       const m = pack(p).project.layers.find((l) => l.id === img.id) as unknown as Record<string, unknown>;

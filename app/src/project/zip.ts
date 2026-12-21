@@ -256,7 +256,7 @@ const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
 
 /**
  * Optional per-layer fields that arrive with the raw spread: never trusted. A bad value is dropped (the key goes), so the
- * layer loads as one written before the field existed. cutScale: finite > 0, clamped to a sane scale range. grainAngle:
+ * layer loads as one written before the field existed. look.glue.pressing: finite, clamped 0..1. cutScale: finite > 0, clamped to a sane scale range. grainAngle:
  * finite, wrapped to (-pi/2, pi/2]. photoAdjust: normalised (each slider clamped, neutral = absent; only picture layers).
  */
 export function sanitizeLayerOptionals(layer: Layer): void {
@@ -275,6 +275,12 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     const n = layer.kind === 'image' && isObj(l.photoAdjust) ? normalizeAdjust(l.photoAdjust as PhotoAdjust) : undefined;
     if (n) l.photoAdjust = n;
     else delete l.photoAdjust;
+  }
+  const glue = isObj(l.look) && isObj((l.look as Record<string, unknown>).glue) ? ((l.look as Record<string, unknown>).glue as Record<string, unknown>) : undefined;
+  if (glue && glue.pressing !== undefined) {
+    const v = glue.pressing;
+    if (typeof v === 'number' && Number.isFinite(v)) glue.pressing = Math.min(1, Math.max(0, v));
+    else delete glue.pressing;
   }
   if (l.sticker !== undefined) {
     const s = canBeSticker(layer.kind) ? normalizeSticker(l.sticker) : undefined;

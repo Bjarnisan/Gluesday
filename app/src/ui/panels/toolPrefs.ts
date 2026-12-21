@@ -17,6 +17,8 @@ export interface ToolPrefs {
   tapeColor: RGB | null;
   /** Incremented to ask the text properties to focus (and select) their text field. */
   focusTextReq: number;
+  /** Hand-drawn scissors/knife/glue/hand pointers that follow the skill (SKL-60). Default on; Settings level 'all'. */
+  handCursors: boolean;
   /** Layer currently being renamed in the layer list (double-click). */
   renamingId: string | null;
   /** The glitter tool (docs/GLITTER.md 1.7): the last-used values, kept for the session. Defaults: gold, Fine, 2, 10 mm, Normal. */
@@ -45,6 +47,7 @@ export const useToolPrefs = create<ToolPrefs>((set) => ({
   tapeColor: null,
   focusTextReq: 0,
   renamingId: null,
+  handCursors: true,
   glitterInk: DEFAULT_GLITTER_INK,
   glitterSize: 'fine',
   glitterAmount: GLITTER_AMOUNT_DEFAULT,

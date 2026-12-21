@@ -29,7 +29,7 @@ export const DEFAULT_STICKER: StickerAttr = { outlineMm: 1.5, backing: 'white', 
 
 /** Whether a layer kind may carry the sticker attribute. */
 export function canBeSticker(kind: string): boolean {
-  return kind === 'image' || kind === 'shape';
+  return kind === 'image' || kind === 'shape' || kind === 'text';
 }
 
 /** Validates an untrusted value; returns a clean StickerAttr or undefined (drop the key). */

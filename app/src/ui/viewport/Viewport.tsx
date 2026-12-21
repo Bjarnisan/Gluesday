@@ -23,6 +23,7 @@ import { getGlueType } from '../../model/glues';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
+import { handCursorCss } from './handCursor';
 import { groupIndex, unitFor } from '../../model/groups';
 import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBoundsFor, scaleTo, sideHandlesAllowed, singlePickedGroup, snapshotOf, transformPlan, type ScaleBounds, type Snapshot } from './groupCanvas';
 import { mmToPx, pxToMm } from '../../model/units';
@@ -165,6 +166,7 @@ export function Viewport() {
   const showCutLines = useStore((s) => s.ui.showCutLines);
   const glueBrushMm = useStore((s) => s.ui.glueBrushMm);
   const glitterStep = useToolPrefs((s) => s.glitterStep);
+  const handCursors = useToolPrefs((s) => s.handCursors);
   const glitterStreamMm = useToolPrefs((s) => s.glitterStreamMm);
 
   const [tick, setTick] = useState(0);
@@ -1008,11 +1010,14 @@ export function Viewport() {
     active === 'move' ? 'is-moving' : '',
     tool === 'select' && hoverId && !active ? 'is-over-piece' : '',
   ].join(' ');
+  // hand-drawn pointer that follows the project's skill (SKL-60); the CSS class stays the fallback
+  const handCss = handCursors ? handCursorCss(tool, effectiveDefault(project, 'skill')) : undefined;
   const brush = ringMm > 0 && pointer && !spaceDown ? { at: pointer, radiusPx: mmToPx(ringMm, project.canvas.dpi) / 2 } : null;
 
   return (
     <div
       className={cls}
+      style={handCss && !spaceDown && !panning ? { cursor: handCss } : undefined}
       ref={wrap}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

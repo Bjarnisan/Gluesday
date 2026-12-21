@@ -35,6 +35,8 @@ export interface PaintArgs {
    * hand jitter, so there is nothing for beyondHumanScale to remove here.
    */
   skill?: number;
+  /** Multiplier on the squeeze-out bead width of wet glues from an explicit pressing (contact.pressingSpreadScale). Default 1. */
+  spread?: number;
 }
 
 /** Tool-limit scale (1 up to Master, 0.75 at God-like) for the painters' physical minimums. */
@@ -648,7 +650,7 @@ export function paintPva(f: GlueField, a: PaintArgs): void {
   const porous = a.paper.inkAbsorption;
   // squeeze-out bead: glue pushed out where the spread patch meets the edge
   // (a small piece gets a small dot of glue: a narrower bead)
-  const bw = lerp(0.18, 2.3, M) * lerp(0.7, 1.2, A) * (1 - 0.35 * porous) * lerp(0.55, 1, sz);
+  const bw = lerp(0.18, 2.3, M) * lerp(0.7, 1.2, A) * (1 - 0.35 * porous) * lerp(0.55, 1, sz) * (a.spread ?? 1);
   squeezeBead(f, P, bw, { seed: rng.int(0, 1 << 30), hNorm: lerp(0.35, 1, M), lumpy: 0.3, minW: 0.12, physics: physicsOf(a) });
   edgeLine(f, P, 0.25 * (0.3 + M), 0.2);
   const edges = edgeCells(f);
@@ -770,7 +772,7 @@ export function paintGlitterGlue(f: GlueField, a: PaintArgs): void {
   const P0 = wetPatches(f, rng, A, M, pattern, 0.7 * lerp(0.5, 1, sz));
   const P = spreadPatches(f, P0, lerp(0.5, 3, A) * lerp(0.6, 1.4, M) * lerp(0.6, 1, sz) * lerp(0.5, 1, nar), rng.int(0, 1 << 30));
   writeUnder(f, P);
-  const bw = lerp(0.1, 2.6, M) * lerp(0.7, 1.15, A) * lerp(0.55, 1, sz) * nar;
+  const bw = lerp(0.1, 2.6, M) * lerp(0.7, 1.15, A) * lerp(0.55, 1, sz) * nar * (a.spread ?? 1);
   // narrow pieces: the bead breaks up into segments on part of the outline (a word must not come
   // out with every letter outlined in a continuous glitter rim)
   const gate = nar >= 1 ? 1 : lerp(0.4, 1, (nar - 0.35) / 0.65);

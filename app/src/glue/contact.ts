@@ -3,8 +3,9 @@
  * No DOM, no shader, no state. Not yet wired into glueMap/rasterize, so rendered output is unchanged;
  * these are the numbers the later glue-build stage reads. Skill is the 0..1 ladder (model/skill.ts).
  */
-import type { GlueTypeId, PaperType } from '../model/types';
+import type { GlueTypeId, PaperType, PieceLook } from '../model/types';
 import { beyondHumanScale } from '../model/skill';
+import { hashSeed } from '../util/random';
 import { GLUE_WETNESS } from './glueMap';
 
 const clamp01 = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
@@ -51,4 +52,68 @@ export function glueSpreadMm(type: GlueTypeId, amount: number, skill: number, pr
   const a = clamp01(amount);
   const clumsy = 0.5 + (1 - clamp01(skill)) * beyondHumanScale(skill);
   return wet * (0.3 + 1.7 * a) * (0.5 + p) * clumsy * beyondHumanScale(skill);
+}
+
+/** The piece's pressing: its own explicit value (clamped 0..1), else the default of its maker's skill. */
+export function effectivePressing(look: PieceLook): number {
+  const { skill } = look.cut;
+  const p = look.glue.pressing;
+  return typeof p === 'number' && Number.isFinite(p) ? clamp01(p) : defaultPressing(skill);
+}
+
+/**
+ * Multiplier on the squeeze-out / spread width of wet glue for an EXPLICIT pressing, relative to what the maker's default
+ * pressing gives (so exactly 1 when pressing is absent or equal to the default: existing cards are untouched). Reads
+ * glueSpreadMm; 1 where that is 0 (dry glue, God-like: only the laid width).
+ */
+export function pressingSpreadScale(look: PieceLook): number {
+  const raw = look.glue.pressing;
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 1;
+  const { skill } = look.cut;
+  const { type, amount } = look.glue;
+  const base = glueSpreadMm(type, amount, skill);
+  if (!(base > 0)) return 1;
+  return glueSpreadMm(type, amount, skill, clamp01(raw)) / base;
+}
+
+/**
+ * Multiplier on wet-through / cockle strength for an EXPLICIT pressing, relative to the default pressing. Uneven glue
+ * (low glueEvenness) pools where pressed hard and soaks through; an even film does not care. Exactly 1 when pressing is
+ * absent or equal to the default.
+ */
+export function pressingWetScale(look: PieceLook): number {
+  const raw = look.glue.pressing;
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 1;
+  const { skill } = look.cut;
+  const dp = defaultPressing(skill);
+  const p = clamp01(raw);
+  return Math.max(0.2, 1 + (1 - glueEvenness(skill)) * 0.8 * (p - dp) * (p === dp ? 0 : 1));
+}
+
+/**
+ * How far (mm) the unglued stretches of a piece stand off the card because the contact left an air gap (GLU-035): the air
+ * gap fraction times how much the paper wants to lift (the Lifted edges slider) and how limp it is. 0 for no glue. Not
+ * used by bigSheetBow (it would move outputs at the default skills); for the later glue-build stage.
+ */
+export function contactLiftMm(look: PieceLook, paper: Pick<PaperType, 'stiffness'>): number {
+  const { skill } = look.cut;
+  const { type, lift } = look.glue;
+  if (type === 'none') return 0;
+  const gap = airGapFraction(type, paper, skill, look.glue.pressing);
+  const limp = 1 - 0.6 * clamp01(paper.stiffness);
+  return gap * (0.2 + 1.8 * clamp01(lift)) * limp;
+}
+
+/**
+ * Placing slip (SKL-42 'placing'): how far (mm) a piece lands off where it was meant to, deterministic from the seed.
+ * Up to ~0.6 mm at Daycare, falling with skill, exactly 0 at God-like (beyondHumanScale). Nothing applies it yet: no
+ * glue-side hook moves a piece against its glue (the piece position is state/, which this stage must not touch).
+ */
+export function placementSlipMm(skill: number, seed: number): [number, number] {
+  const k = 0.6 * (1 - clamp01(skill)) * beyondHumanScale(skill);
+  if (!(k > 0)) return [0, 0];
+  const h = hashSeed(seed, 'placing');
+  const a = ((h & 0xffff) / 0xffff) * Math.PI * 2;
+  const r = (0.4 + 0.6 * (((h >>> 16) & 0xffff) / 0xffff)) * k;
+  return [Math.cos(a) * r, Math.sin(a) * r];
 }

@@ -59,6 +59,7 @@ export const THUMB_FX = {
   mess: { kind: 'smear' }, // Mess
   glueAmount: { kind: 'smear' }, // Amount (glue)
   liftedEdges: { kind: 'curl' }, // Lifted edges
+  pressing: { kind: 'smear' }, // Pressing (glue: how hard the piece is pressed down)
   age: { kind: 'age' }, // Age
   paperTexture: { kind: 'grain', mode: 'tooth' }, // Paper texture
   // geometry

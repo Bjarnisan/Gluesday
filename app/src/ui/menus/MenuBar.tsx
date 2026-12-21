@@ -63,6 +63,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'openfile', label: 'Open project file…', icon: 'upload', accel: 'Ctrl+Shift+O', action: () => void A.openProjectFromFile(), hint: 'Open a .gluesday (or older .xmascard) file from your computer' },
         { id: 'sep3', label: '', separator: true },
         { id: 'import', label: 'Import photos…', icon: 'image', accel: 'Ctrl+I', action: () => void A.importPhotos() },
+        // there is no Add menu: Add sticker sits with the other things that bring something onto the card (same at every level)
+        { id: 'sticker', label: 'Add sticker', icon: 'shape', action: () => void A.addSticker(), hint: 'A die-cut sticker with a white border (Add > Sticker)' },
         { id: 'export', label: 'Export image…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage },
       ];
     case 'edit': {

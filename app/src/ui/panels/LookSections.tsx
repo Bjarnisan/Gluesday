@@ -13,6 +13,7 @@ import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, ma
 import { PAPER_TYPES, getPaperType } from '../../model/papers';
 import { GLUE_TYPES, getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
+import { defaultPressing } from '../../glue/contact';
 import { formatSkill, skillName, SKILL_END_NAMES, SKILL_LADDER } from '../../model/skill';
 import { Button, ChoiceChips, ColorSwatch, Select, Slider, type IconName } from '../kit';
 import { ovrLabel, Section, Stops } from './controls';
@@ -391,7 +392,9 @@ export function PaperSection(props: Props) {
 
 export function GlueSection(props: Props) {
   const { project, layers } = props;
-  const look = effectiveLook(project, layers[0]).glue;
+  const full = effectiveLook(project, layers[0]);
+  const look = full.glue;
+  const { skill: cutSkill } = full.cut; // ladder value, only to show the maker's default pressing
   const { ids, ovr, any, mixed, fmt } = useSection(props, 'glue');
   const set = (patch: Partial<GlueParams>, key?: string) => setLook(ids, 'glue', patch, key);
   const reset = (f: keyof GlueParams) => () => setLook(ids, 'glue', { [f]: undefined } as Partial<GlueParams>);
@@ -464,6 +467,22 @@ export function GlueSection(props: Props) {
         onChange={(v) => set({ lift: v }, 'lift')}
       />
       </Setting>
+      {!loose && (
+        <Setting level="more" changed={ovr('pressing')}>
+        <Slider
+          label={L('Pressing', 'pressing')}
+          fx="pressing"
+          value={look.pressing ?? defaultPressing(cutSkill)}
+          min={0}
+          max={1}
+          step={0.01}
+          ends={['Barely', 'Pressed hard']}
+          {...fmt('pressing', pct, pctText)}
+          hint="How hard the piece is pressed down: more contact and less lift, but more squeeze-out of wet glue"
+          onChange={(v) => set({ pressing: v }, 'pressing')}
+        />
+        </Setting>
+      )}
       {/* a plain amount: more to the right */}
       {!loose && (
         <Setting level="more" changed={ovr('amount')}>

@@ -534,6 +534,11 @@ export class LayerBuilder {
     if ((layer.kind === 'image' || layer.kind === 'shape') && layer.sticker && sources.length) {
       const k = Math.max(0, sources.findIndex((s) => s.key === 'main'));
       sources[k] = applySticker(sources[k], layer.sticker, preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm);
+    } else if (layer.kind === 'text' && layer.sticker && sources.length) {
+      // lettering: every letter (keys g<N> / g<N>.<part>) is its own die-cut sticker; letter backings (b<N>) stay as they are
+      const pxmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
+      const st = layer.sticker;
+      sources = sources.map((s) => (/^g\d/.test(s.key) ? applySticker(s, st, pxmm) : s));
     }
     if (signal.aborted) throw new BuildCancelledError();
     const pool = this.useWorkers ? getPiecePool() : null;

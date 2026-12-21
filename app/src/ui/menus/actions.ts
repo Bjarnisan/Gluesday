@@ -17,6 +17,8 @@ import { LEVEL_KEY, LEVEL_MENU_HINT, LEVEL_MENU_LABEL } from '../level/wording';
 import * as layerOps from '../panels/layerOps';
 import * as view from '../viewport/viewActions';
 import type { MenuItem } from './NotepadMenu';
+import { createShapeLayer } from '../../model/factory';
+import { DEFAULT_STICKER } from '../../model/sticker';
 
 const st = () => useStore.getState();
 
@@ -121,6 +123,18 @@ export async function importPhotos() {
     const ai = await import('../ai/actions');
     ai.openCuttingMat({ assetId: metas[0].id });
   });
+}
+
+/** Add > Sticker: a new die-cut sticker (a paper shape with the default sticker look), selected and ready to move. */
+export function addSticker(at?: [number, number]): string {
+  const s = useStore.getState();
+  const l = createShapeLayer(s.project, 'star', layerOps.nextPaperColor());
+  l.width = l.height = Math.round(s.project.canvas.widthPx * 0.22);
+  l.transform = { ...l.transform, x: at ? at[0] : s.project.canvas.widthPx / 2, y: at ? at[1] : s.project.canvas.heightPx / 2 };
+  l.sticker = { ...DEFAULT_STICKER };
+  s.addLayer(l);
+  setStatus('Sticker added: change its look in the panel on the right');
+  return l.id;
 }
 
 export function exportImage() {

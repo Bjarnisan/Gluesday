@@ -27,7 +27,27 @@ export interface HandCursorSpec {
   css: string;
 }
 
-const clamp01 = (v: number): number => (Number.isFinite(v) ? (v < 0 ? 0 : v > 1 ? 1 : v) : 0);
+const cursorCache = new Map<string, string>();
+/**
+ * The inline CSS cursor for a viewport tool at a skill, or undefined when the tool has no hand cursor (the CSS class
+ * stays the fallback). Memoised per tool and skill rounded to 0.05.
+ */
+export function handCursorCss(tool: string, skill: number): string | undefined {
+  const hand = VIEWPORT_HAND_TOOL[tool];
+  if (!hand) return undefined;
+  const q = Math.round(clamp01(skill) * 20) / 20;
+  const key = `${hand}:${q}`;
+  let css = cursorCache.get(key);
+  if (!css) {
+    css = handCursorSpec(hand, q).css;
+    cursorCache.set(key, css);
+  }
+  return css;
+}
+/** Viewport tool id -> hand cursor. The glue tool is absent on purpose: its own ring is its pointer (cursor: none). */
+const VIEWPORT_HAND_TOOL: Record<string, HandTool | undefined> = { lasso: 'scissors', knife: 'knife', pan: 'hand' };
+
+const clamp01 =(v: number): number => (Number.isFinite(v) ? (v < 0 ? 0 : v > 1 ? 1 : v) : 0);
 
 /** Hot-spots at the 32 px design size (the tip of each tool); scaled with the image. */
 const HOT32: Record<HandTool, readonly [number, number]> = {

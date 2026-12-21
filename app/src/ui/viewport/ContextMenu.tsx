@@ -28,7 +28,7 @@ import { SHAPE_NAMES } from '../panels/shapeIcons';
 import { copySelection, hasClipboard, pastePieces, setTool } from './shortcuts';
 import { hitTestAll } from './geometry';
 import { zoomToFit } from './viewActions';
-import { renderViewMenuItem } from '../menus/actions';
+import { addSticker, renderViewMenuItem } from '../menus/actions';
 import { blowGlitter, removeGlitter } from '../../glitter/actions';
 import { GLITTER_TEXT } from '../../glitter/text';
 
@@ -304,6 +304,7 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
       },
     },
     { id: 'photo', label: 'Cut out a photo…', icon: 'scissors', action: () => openCuttingMat({}) },
+    { id: 'sticker', label: 'Add a sticker here', icon: 'shape', action: () => void addSticker(at) },
     { id: 's1', label: '', separator: true },
     {
       id: 'all',

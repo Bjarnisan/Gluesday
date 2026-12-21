@@ -52,6 +52,11 @@ describe('applySticker (GLU-128 build integration)', () => {
     expect(src.originX).toBeLessThan(discSource(0, false).originX);
   });
 
+  it('gloss 0..1 rides on the piece paper gloss override (clamped)', () => {
+    expect(applySticker(discSource(0, true), { ...DEFAULT_STICKER, gloss: 0.3 }, MM).look.paper.gloss).toBe(0.3);
+    expect(applySticker(discSource(0, true), { ...DEFAULT_STICKER, gloss: 1 }, MM).look.paper.gloss).toBe(1);
+  });
+
   it('a border of 0 cuts right on the contour; an empty mask is returned unchanged', () => {
     const src = applySticker(discSource(0, true), { ...DEFAULT_STICKER, outlineMm: 0 }, MM);
     const cut = cutPiece(src, MM);

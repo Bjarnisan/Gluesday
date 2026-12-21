@@ -69,6 +69,28 @@ describe('Sticker section', () => {
     expect(shape().sticker).toBeUndefined();
   });
 
+  it('has a Glossy slider (0..1, right = glossier) that edits gloss in one undo step', () => {
+    setSticker(shape().id, { ...DEFAULT_STICKER }, 'Make sticker');
+    const all = at('all', <StickerSection layer={shape()} />);
+    expect(all).toContain('Glossy');
+    expect(all).toContain('<span>Matte</span><span>Glossy</span>');
+    expect(all).toContain('80%');
+    setSticker(shape().id, { ...shape().sticker!, gloss: 0.2 }, 'Sticker gloss');
+    expect(shape().sticker?.gloss).toBe(0.2);
+    st().undo();
+    expect(shape().sticker?.gloss).toBe(0.8);
+  });
+
+  it('Add sticker adds a selected shape layer with the default sticker', async () => {
+    const { addSticker } = await import('../../menus/actions');
+    const id = addSticker();
+    const l = st().project.layers.find((x) => x.id === id) as ShapeLayer;
+    expect(l.kind).toBe('shape');
+    expect(l.sticker).toEqual(DEFAULT_STICKER);
+    expect(st().selection).toEqual([id]);
+    expect(st().past.at(-1)?.label).toMatch(/^Add /);
+  });
+
   it('removing it deletes the key (the layer is byte-identical to one without a sticker)', () => {
     const before = JSON.stringify(shape());
     setSticker(shape().id, { ...DEFAULT_STICKER }, 'Make sticker');

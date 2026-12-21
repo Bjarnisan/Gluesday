@@ -58,7 +58,12 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
     } else f.draw(ctx, src.mask.width, src.mask.height);
     ctx.restore();
   };
-  const look = { ...src.look, cut: { ...src.look.cut, tool: 'laser' as const, skill: 1, roughness: 0, marginMm: 0, fillHoles: true as const } };
+  // gloss 0..1 rides on the paper's existing gloss override (the renderer reads paper.gloss ?? the paper type's own)
+  const look = {
+    ...src.look,
+    cut: { ...src.look.cut, tool: 'laser' as const, skill: 1, roughness: 0, marginMm: 0, fillHoles: true as const },
+    paper: { ...src.look.paper, gloss: Math.min(1, Math.max(0, sticker.gloss)) },
+  };
   return {
     ...src,
     mask,

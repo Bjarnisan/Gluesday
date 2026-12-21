@@ -114,6 +114,11 @@ export interface GlueParams {
   mess: number;
   /** 0..1 how much unglued edges and corners lift and curl. */
   lift: number;
+  /**
+   * 0..1 how hard the piece was pressed down (optional). Absent = the default of the maker's skill (glue/contact.ts
+   * defaultPressing); an explicit value equal to that default changes nothing.
+   */
+  pressing?: number;
 }
 
 export interface PieceLook {
@@ -232,6 +237,8 @@ export type TextColorMode = 'single' | 'alternate' | 'palette-random' | 'custom'
 /** Cut-out lettering: every glyph becomes its own paper piece. */
 export interface TextLayer extends LayerBase {
   kind: 'text';
+  /** Die-cut sticker (model/sticker.ts): every letter becomes its own die-cut sticker piece. Absent = not a sticker. */
+  sticker?: StickerAttr;
   text: string; // may contain \n
   fontId: string;
   /** Cap height in mm. */
