@@ -13,6 +13,7 @@ import { AssetsPanel } from '../ai/AssetsPanel';
 import { ReferencesPanel } from '../references/ReferencesPanel';
 import { LayersPanel } from './LayersPanel';
 import { HistoryPanel } from './HistoryPanel';
+import { PaneActiveContext } from './paneActive';
 import { PropertiesPanel } from './PropertiesPanel';
 import { StylePanel } from './StylePanel';
 import { ScenePanel } from './scene/ScenePanel';
@@ -154,7 +155,7 @@ export function RightPanel() {
   const pane = (id: TabId, node: React.ReactNode) =>
     mounted.has(id) || id === tab ? (
       <Activity mode={id === tab ? 'visible' : 'hidden'} key={id}>
-        {node}
+        <PaneActiveContext.Provider value={id === tab}>{node}</PaneActiveContext.Provider>
       </Activity>
     ) : null;
   const changeTab = (id: TabId) => {

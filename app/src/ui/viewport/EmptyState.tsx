@@ -2,7 +2,6 @@
 import { memo } from 'react';
 import { Button, CutoutTitle, Panel } from '../kit';
 import { openCuttingMat, openGenerate } from '../ai/actions';
-import { loadDemoProject } from '../panels/demo';
 import { addLettering } from '../panels/layerOps';
 import { setTool } from './shortcuts';
 
@@ -31,7 +30,7 @@ export const EmptyState = memo(function EmptyState() {
           <Button icon="magic" onClick={() => openGenerate({})}>
             Make a picture with AI…
           </Button>
-          <Button icon="sparkle" variant="plain" size="sm" onClick={() => void loadDemoProject()} title="Load a sample card to play with">
+          <Button icon="sparkle" variant="plain" size="sm" onClick={() => void import('../panels/demo').then((m) => m.loadDemoProject()).catch((e) => console.error('demo card failed to load', e))} title="Load a sample card to play with">
             Show me an example
           </Button>
         </div>

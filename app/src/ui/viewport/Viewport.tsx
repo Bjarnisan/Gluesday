@@ -44,7 +44,6 @@ import { edgeGeometry, edgeTravel, formatSizeMm, stretchMulti, stretchSingle, ty
 import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { requestTextFocus, tapeKindDef, useToolPrefs } from '../panels/toolPrefs';
 import { addLettering, duplicateSelection, nextPaperColor } from '../panels/layerOps';
-import { loadDemoProject } from '../panels/demo';
 import { pourGlitter } from '../../glitter/actions';
 import { GLITTER_INKS } from '../../glitter/model';
 import { dwellAmount, dwellEnd, dwellMove, pointsToMm, startDwell, type Dwell } from '../../glitter/pourPath';
@@ -215,7 +214,9 @@ export function Viewport() {
     }
     if (params.get('demo') === '1' && !demoLoaded) {
       demoLoaded = true;
-      void loadDemoProject(params.get('style') ?? undefined, { fixedIds: params.get('ids') === 'fixed' });
+      const demoStyle = params.get('style') ?? undefined;
+      const demoFixed = params.get('ids') === 'fixed';
+      void import('../panels/demo').then((m) => m.loadDemoProject(demoStyle, { fixedIds: demoFixed })).catch((e) => console.error('demo card failed to load', e));
     }
     return () => {
       ro.disconnect();

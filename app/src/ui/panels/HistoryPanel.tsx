@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../../state/store';
 import { Panel } from '../kit';
+import { usePaneStore } from './paneActive';
 import type { Project } from '../../model/types';
 import type { HistoryEntryV2 } from '../../project/history/format';
 import { createHoverGate, createPreviewCache, diffSummary, drawPreview, layoutPreview, stepProjectAt, type PreviewLayout } from './historyPreview';
@@ -140,11 +141,12 @@ export function HistoryPreviewPopover(props: { layout: PreviewLayout; rendered?:
 }
 
 export function HistoryPanel() {
-  const past = useStore((s) => s.past);
-  const future = useStore((s) => s.future);
-  const left = useStore((s) => s.historyLeft);
+  // frozen while this tab is hidden (Activity would still re-render it on every store change)
+  const past = usePaneStore((s) => s.past);
+  const future = usePaneStore((s) => s.future);
+  const left = usePaneStore((s) => s.historyLeft);
   const jumpBy = useStore((s) => s.jumpBy);
-  const project = useStore((s) => s.project);
+  const project = usePaneStore((s) => s.project);
   const [hover, setHover] = useState<Hover | null>(null);
   const cache = useRef(createPreviewCache<PreviewLayout>());
   const gate = useRef<ReturnType<typeof createHoverGate> | null>(null);

@@ -1,29 +1,29 @@
 {
   "schema": 1,
-  "recorded": "2026-12-21T16:35:31.124Z",
-  "note": "21 Dec follow-up: re-recorded from a scratch build. No size change by design: the chunk named testImages-*.js is shared app code (render, cut, glue, glitter, fonts; testImages.ts itself is 5.7 KB) that main preloads, so it is not dev-only. harness-*.js (91 KB) is reached only from harness.html and is never fetched by a normal start.",
+  "recorded": "2026-12-21T16:57:14.051Z",
+  "note": "21 Dec: demo.ts (its own chunk) is now loaded with await import() from EmptyState and Viewport, so index.html no longer modulepreloads it; scratch build, app/dist untouched.",
   "margin": 1.1,
   "measured": {
-    "fileCount": 206,
-    "totalRawBytes": 8585652,
-    "totalGzipBytes": 6820848,
-    "jsRawBytes": 2469477,
-    "jsGzipBytes": 867333,
-    "cssRawBytes": 207817,
-    "cssGzipBytes": 45797,
-    "mainChunkRawBytes": 994724,
-    "mainChunkGzipBytes": 327490,
-    "sourceMapBytes": 10332236,
+    "fileCount": 208,
+    "totalRawBytes": 8587940,
+    "totalGzipBytes": 6822255,
+    "jsRawBytes": 2471503,
+    "jsGzipBytes": 868694,
+    "cssRawBytes": 208018,
+    "cssGzipBytes": 45831,
+    "mainChunkRawBytes": 996393,
+    "mainChunkGzipBytes": 328079,
+    "sourceMapBytes": 10339826,
     "largestJs": [
       {
-        "file": "assets/testImages-CVq3-TIB.js",
-        "raw": 1074571,
-        "gzip": 391034
+        "file": "assets/port-oL0DDAX7.js",
+        "raw": 1071692,
+        "gzip": 390103
       },
       {
-        "file": "assets/main-CPpRdVqi.js",
-        "raw": 994724,
-        "gzip": 327490
+        "file": "assets/main-1h1QxNur.js",
+        "raw": 996393,
+        "gzip": 328079
       },
       {
         "file": "assets/pieceWorker-jmb4bH_6.js",
@@ -31,14 +31,14 @@
         "gzip": 93557
       },
       {
-        "file": "assets/harness-P_LH0z4c.js",
-        "raw": 91467,
-        "gzip": 31738
+        "file": "assets/harness-DbY154UH.js",
+        "raw": 91501,
+        "gzip": 31814
       },
       {
-        "file": "assets/demo-CVQ8pwzN.js",
-        "raw": 33531,
-        "gzip": 11695
+        "file": "assets/layerOps-jMfZlbie.js",
+        "raw": 31298,
+        "gzip": 10771
       }
     ]
   }
