@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bakePeelMarks, peelKey } from '../peelBake';
+import { bakePeelMarks, peelKey, PEEL_MAX_SIDE } from '../peelBake';
 import type { PeelMark } from '../../model/types';
 
 const mark = (o: Partial<PeelMark> = {}): PeelMark => ({
@@ -33,30 +33,41 @@ describe('bakePeelMarks', () => {
         const i = (Math.floor(ymm * bk.pxPerMm) * bk.width + Math.floor(xmm * bk.pxPerMm)) * 4;
         return [...bk.data.subarray(i, i + 4)];
       };
-      expect(at(5, 5)).toEqual([128, 128, 128, 0]);
-      expect(at(90, 60)).toEqual([128, 128, 128, 0]);
+      expect(at(5, 5)).toEqual([0, 0, 128, 0]);
+      expect(at(90, 60)).toEqual([0, 0, 128, 0]);
       let touched = 0;
-      for (let i = 3; i < bk.data.length; i += 4) if (bk.data[i]) touched++;
+      for (let i = 0; i < bk.data.length; i += 4) if (bk.data[i] || bk.data[i + 1] || bk.data[i + 2] !== 128 || bk.data[i + 3]) touched++;
       expect(touched).toBeGreaterThan(0);
       // nothing beyond the box plus its ragged edge: area at most ~ (w+3)*(h+3) mm
       expect(touched / (bk.pxPerMm * bk.pxPerMm)).toBeLessThan(23 * 17);
     }
   });
 
-  it('scars come out paler, residue darker', () => {
-    const lum = (kind: PeelMark['kind']): number => {
-      const bk = bakePeelMarks([mark({ kind, rotation: 0, strength: 1 })], 100, 70)!;
-      let s = 0, n = 0;
-      for (let i = 0; i < bk.data.length; i += 4) if (bk.data[i + 3]) { s += bk.data[i + 1]; n++; }
-      return s / n;
-    };
-    expect(lum('scar')).toBeGreaterThan(128);
-    expect(lum('residue')).toBeLessThan(128);
+  const mean = (m: Partial<PeelMark>, channel: number): number => {
+    const bk = bakePeelMarks([mark({ rotation: 0, strength: 0.8, ...m })], 100, 70)!;
+    let s = 0;
+    for (let i = channel; i < bk.data.length; i += 4) s += bk.data[i];
+    return s / (bk.pxPerMm * bk.pxPerMm);
+  };
+
+  it('a fibre tear shows torn pulp, a dry residue only stain', () => {
+    expect(mean({ kind: 'fibre-tear' }, 0)).toBeGreaterThan(100 * mean({ kind: 'residue', glue: 'glue-stick' }, 0));
+    expect(mean({ kind: 'residue', glue: 'glue-stick' }, 1)).toBeGreaterThan(0);
   });
 
+  it('draws each glue its own way, and more strength leaves more', () => {
+    const bytes = (glue: PeelMark['glue'], kind: PeelMark['kind']): string => bakePeelMarks([mark({ glue, kind })], 100, 70)!.data.join();
+    const all = [
+      bytes('pva', 'fibre-tear'), bytes('pva', 'scar'), bytes('glue-stick', 'residue'), bytes('rubber-cement', 'residue'),
+      bytes('spray', 'residue'), bytes('hot-glue', 'residue'), bytes('foam-pads', 'scar'), bytes('tape-corners', 'scar'),
+    ];
+    expect(new Set(all).size).toBe(all.length);
+    expect(mean({ strength: 1 }, 0)).toBeGreaterThan(mean({ strength: 0.3 }, 0));
+    expect(peelKey([mark()], 100, 70)).not.toBe(peelKey([mark({ glue: 'glue-stick' })], 100, 70));
+  });
   it('caps the texture size and skips zero-strength marks', () => {
     const big = bakePeelMarks([mark()], 600, 400)!;
-    expect(Math.max(big.width, big.height)).toBeLessThanOrEqual(1025);
+    expect(Math.max(big.width, big.height)).toBeLessThanOrEqual(PEEL_MAX_SIDE + 1);
     expect(bakePeelMarks([mark({ strength: 0 })], 100, 70)).toBeNull();
   });
 });
