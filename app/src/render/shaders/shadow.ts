@@ -41,10 +41,10 @@ uniform float u_pxPerMm;
 uniform float u_casterH;      // mm, top of the (unlifted) piece
 uniform float u_liftMm;
 uniform vec4 u_sPos[1];       // this pass's shadow slot: light position mm (w 1) or direction (w 0)
-uniform vec4 u_sPar[1];       // x: penumbra slope (0.06 + 0.26 softness)
+uniform vec4 u_sPar[1];       // x: penumbra slope (tangent of the source's half-angle)
 uniform vec3 u_sTint[1];      // per-channel fraction of that light a full shadow removes
-uniform float u_strength;     // style shadow strength * opacity
-uniform float u_softMul;      // style shadow softness
+uniform float u_strength;     // light.ts castShadowStrength: about 1 x opacity
+uniform float u_softMul;      // light.ts castShadowSoftTrim: 0.8 .. 1.2
 uniform float u_edgeK;        // Edge shadow strength (finish.edgeOcclusion * capture trim * opacity); 0 after the first slot
 uniform sampler2D u_albedo;  // piece albedo (mipmapped): colour of the light passing through it
 uniform vec4 u_imgMap;        // texel -> albedo uv
@@ -120,7 +120,7 @@ void main() {
   float lift = u_liftMm > 0.0 ? liftAt(v_canvas + d * dh) * u_liftMm : 0.0;
   float dh2 = dh + lift;
   vec2 q = v_canvas + d * dh2;
-  float pen = (0.12 + dh2 * u_sPar[0].x * u_softMul) * u_pxPerMm;
+  float pen = (0.04 + dh2 * u_sPar[0].x * u_softMul) * u_pxPerMm;
   float s = u_strength > 0.0 ? covAt(q, pen) * clipFade(q, pen) : 0.0;   // (strength 0: only the edge shadow draws)
   vec3 Tq = vec3(0.0);                                   // light through the caster (translucent sheets)
   if (u_Tw > 0.005 && s > 0.002) {
@@ -154,8 +154,9 @@ void main() {
     s *= 1.0 - own; ao *= 1.0 - own;
   }
   ao *= 1.0 - u_Tw;                                  // ambient light passes through a translucent sheet
-  // long shadows get filled in by ambient / bounce light
-  vec3 rem = u_sTint[0] * (s * u_strength * mix(1.0, 0.62, 1.0 - exp(-dh2 / 14.0)));
+  // under a high sheet, light bounced around the room fills the shadow in: by the ambient share of this light, not by a constant
+  float fill = 0.5 * (1.0 - dot(u_sTint[0], vec3(0.2126, 0.7152, 0.0722))) * (1.0 - exp(-dh2 / 14.0));
+  vec3 rem = u_sTint[0] * (s * u_strength * (1.0 - fill));
   // the cast shadow removes direct light, the edge shadow only the ambient share (1 - sTint): nothing is counted twice
   // the receiver's colour tints the ring (saturation-limited, exactly 1 on neutral paper); only the ambient term, never the cast shadow
   vec3 aoT = vec3(ao);

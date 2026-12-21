@@ -6,8 +6,8 @@
  *  - classic (no project.lighting.rig: old projects, harness rig=0): legacyRig, an exactly equivalent
  *    1-light rig of the old single lamp (old lightColor / ambientColor / lightNorm / finish white balance);
  *  - rig: the main light + up to 3 fills, each a blackbody of its Kelvin (Krystek + Bradford), seeded
- *    colour / intensity jitter, finite distance with a falloff tempered so the flat-white luminance range
- *    over the card stays <= 12 % x unevenness, the photographer's soft near-edge shade (photo finish),
+ *    colour / intensity jitter, finite distance with inverse-square falloff, tempered only where the flat-white
+ *    luminance range over the card would pass the main light's cap (model/scene.ts falloffCap), the photographer's soft near-edge shade (photo finish),
  *    the camera white balance and the exposure folded into the light colours on the CPU. A flat,
  *    unshadowed paper at the card centre reproduces its albedo (lightNorm promise).
  *  - ENVIRONMENT (opts.env, a rig in a baked room): the room's SH9 is the ambient's colour and
@@ -25,7 +25,7 @@
 import type { CaptureMode, CaptureSettings, EnvironmentId, LightKind, Lighting, Project } from '../model/types';
 import type { EnvAmbient, LightInfo, RigGpu } from './contracts';
 import { AUTHOR_KEY_AZ, FAR_MM, LIGHT_KINDS, LIGHT_KIND_ORDER, environmentMeta } from '../model/sceneData';
-import { envYawDeg } from '../model/scene';
+import { envYawDeg, falloffCap, lightSourceTan } from '../model/scene';
 import { getPaperType } from '../model/papers';
 import { hash01 } from './util';
 import { captureLighting, type CaptureLightingRequest } from '../model/capture';
@@ -131,6 +131,19 @@ export function lightNorm(li: LightInfo): number {
 export function directFraction(li: LightInfo): number {
   const d = li.intensity * li.dir[2];
   return d / Math.max(0.05, li.ambient + d);
+}
+
+/**
+ * How much of the lamp's light a cast shadow removes (R-01). The rig's shadow tint already holds the lamp's share of the light, so
+ * an opaque sheet removes all of it; the style's shadow strength is only a +-20 % artistic trim (0 still turns the shadow off).
+ */
+export function castShadowStrength(styleStrength: number, opacity = 1): number {
+  const s = clamp(styleStrength, 0, 1);
+  return s <= 0.001 ? 0 : (0.8 + 0.2 * s) * opacity;
+}
+/** The style's shadow softness as a +-20 % trim of the penumbra, whose width belongs to the light (R-02). */
+export function castShadowSoftTrim(styleSoftness: number): number {
+  return 0.8 + 0.2 * clamp(styleSoftness, 0, 2);
 }
 
 /** Unit vector towards a light at azimuth / elevation (degrees; elevation clamped 5..90). */
@@ -270,6 +283,23 @@ function domeSh(rgbA: readonly number[]): Float32Array {
   return sh;
 }
 
+/**
+ * Share of the room's ambient that is the main light itself, bounced off the walls. The baked room leaves the main light's own
+ * element out (the rig lights the card with it), and with it this bounce: without it a warm lamp left lilac shadows on cream paper.
+ */
+export const KEY_BOUNCE = 0.7;
+/** The ambient SH with KEY_BOUNCE of it in the main light's colour; the luminance in every direction is unchanged. */
+export function withKeyBounce(sh: ArrayLike<number>, keyK: number): Float32Array {
+  const kc = kelvinRgb(keyK).map((v) => Math.max(0, v)); // (blue < 0 below ~1900 K: the lights clip it too)
+  const kl = Math.max(lum(kc), 1e-6);
+  const out = new Float32Array(27);
+  for (let i = 0; i < 9; i++) {
+    const y = lum([sh[i * 3], sh[i * 3 + 1], sh[i * 3 + 2]]);
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = (1 - KEY_BOUNCE) * sh[i * 3 + c] + (KEY_BOUNCE * y * kc[c]) / kl;
+  }
+  return out;
+}
+
 /** Folded SH9 of light that is the same from every direction (flat light): no normal is lit differently from another. */
 function evenSh(rgbA: readonly number[]): Float32Array {
   const sh = new Float32Array(27);
@@ -374,6 +404,7 @@ export function legacyRig(project: Project): RigGpu {
     k: ln,
     tau: 0,
     flatRange: 0,
+    physRange: 0,
     sceneWhite,
     mWhite: sceneWhite,
     flashDropped: null,
@@ -478,7 +509,7 @@ function rigLights(project: Project, role: CaptureLightRole): { lights: RigLight
 /**
  * GPU rig of a project with `lighting.rig` (brief LIGHTS 3.2): flat irradiance per light at the card
  * centre after the camera white balance M and the exposure k, falloff tempered by tau so the flat-white
- * range over the card (5x5 grid) is <= 12 % x unevenness, photographer occluder, ambient SH, 2 shadow slots.
+ * range over the card (5x5 grid) is <= falloffCap(main light, unevenness), photographer occluder, ambient SH, 2 shadow slots.
  */
 function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { rig: RigGpu; li: LightInfo } {
   const l = project.lighting;
@@ -502,10 +533,12 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
     const soft = clamp(s.soft, 0, 1);
     const finite = s.D < 1e6;
     const D = finite ? Math.max(1, s.D) : 0;
-    const a = s.flash ? s.flash.aMm : D * (0.06 + 0.26 * soft);
+    // (R-02) one physical source size: the shadow penumbra, the highlight and the near-field falloff all come from it
+    const srcTan = s.flash ? s.flash.penumbra : lightSourceTan(s.kind, soft, s.D);
+    const a = s.flash ? s.flash.aMm : D * srcTan;
     const pos: V3 = finite ? [C[0] + dir[0] * D, C[1] + dir[1] * D, C[2] + dir[2] * D] : dir;
     const lz = dir[2];
-    return { s, kd, K, I, rgb: kelvinRgb(K), dir, soft, finite, D2a2: D * D + a * a, a2: a * a, pos, lz };
+    return { s, kd, K, I, rgb: kelvinRgb(K), dir, soft, srcTan, finite, D2a2: D * D + a * a, a2: a * a, pos, lz };
   };
   const L = lin.map(light);
 
@@ -532,7 +565,7 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
   };
 
   // ---- photographer: a soft shade from beyond the near (bottom) edge, inside the cap
-  const cap = 0.12 * unevenness;
+  const cap = falloffCap(lin[0].kind, unevenness);
   let occ: [number, number, number, number] = [0, 0, 0, 0];
   if (photographer && cap > 0) {
     // just beyond the near edge (0.15 H), sigma 0.3 H: the near edge is ~2-3 % darker than the centre
@@ -554,6 +587,7 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
     const aK = meta.ambientK ?? clamp(1e6 / (154 - 0.35 * (1e6 / clamp(lin[0].K, 1000, 15000) - 154)), 1800, 12000);
     sh9N = role.flat ? evenSh([1, 1, 1]) : domeSh(kelvinRgb(aK));
   }
+  if (!role.lamp && !role.flat) sh9N = withKeyBounce(sh9N, lin[0].K);
   const ambUp = shEval(sh9N, [0, 0, 1]);
 
   // ---- centre irradiance (pre-camera) -> camera white balance M, exposure k. The shader shades the
@@ -613,7 +647,8 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
   // (a small margin under the cap: the rendered card also has points between the grid nodes)
   const capFit = cap * 0.96;
   let tau = 1;
-  let flatRange = range(1);
+  const physRange = range(1);
+  let flatRange = physRange;
   if (flatRange > capFit) {
     let lo = 0, hi = 1;
     for (let it = 0; it < 24; it++) {
@@ -645,7 +680,7 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
       emit.set([(x.I * x.rgb[0]) / lumEc, (x.I * x.rgb[1]) / lumEc, (x.I * x.rgb[2]) / lumEc, FLASH_KIND_INDEX], i * 4);
       continue;
     }
-    const half = x.s.kind === 'fairy' ? 0.04 : x.s.kind === 'candle' ? 0.05 : 0.1 + 0.3 * x.soft;
+    const half = Math.atan(x.srcTan);
     const rect = x.kd.highlight === 'rect';
     shape.set([half, x.kd.glowK, rect ? 1 : 0, x.s.kind === 'window' ? 0.8 : x.s.kind === 'fire' ? 2 : 1], i * 4);
     emit.set([(x.I * x.rgb[0]) / lumEc, (x.I * x.rgb[1]) / lumEc, (x.I * x.rgb[2]) / lumEc, Math.max(0, LIGHT_KIND_ORDER.indexOf(x.s.kind))], i * 4);
@@ -676,7 +711,7 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
   const sTint = new Float32Array(6);
   slots.forEach((i, kk) => {
     sPos.set(pos.subarray(i * 4, i * 4 + 4), kk * 4);
-    sPar[kk * 4] = L[i].s.flash ? L[i].s.flash!.penumbra : clamp(0.06 + 0.26 * L[i].soft, 0.02, 0.6);
+    sPar[kk * 4] = L[i].s.flash ? L[i].s.flash!.penumbra : L[i].srcTan;
     for (let c = 0; c < 3; c++) sTint[kk * 3 + c] = clamp(colV[i][c] / Math.max(Etot[c], 1e-6), 0, 1);
   });
 
@@ -713,6 +748,7 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
     k,
     tau,
     flatRange,
+    physRange,
     // [RV4] pre-M centre white (flash included) and what M makes of it (neutral under auto white balance)
     sceneWhite: normLum3(Ec),
     mWhite: normLum3(mv(M, Ec)),

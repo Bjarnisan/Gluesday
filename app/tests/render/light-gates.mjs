@@ -34,8 +34,10 @@ await withDemo({}, async ({ page }) => {
         console.log(`  ${key}: ${r.error}`);
         continue;
       }
-      const sh = smooth(r[r.shadow].prof.f, 3);
-      const lt = smooth(r[r.lit].prof.f, 3);
+      // (azimuth 180: the key comes from the left, so the right side is the shadow side; the darker foot would pick the wrong side of a
+      // raised piece, whose shadow starts away from its edge)
+      const sh = smooth(r.right.prof.f, 3);
+      const lt = smooth(r.left.prof.f, 3);
       const ppm = r.left.prof.ppm;
       const i0 = Math.max(1, Math.round(0.03 * ppm));
       let min = 9;
@@ -54,7 +56,7 @@ await withDemo({}, async ({ page }) => {
       console.log(`  ${key.padEnd(10)} RG1 ${f3(min)}  RG2 ${f3(lit)} (lit foot ${f3(row.foot)})  RG3 50% ${f3(row.d50)} 90% ${f3(row.d90)} mm  max slope ${f3(grad)}/mm`);
     }
   }
-  console.log('\nRG5 falloff over a flat white 127 x 178 mm card (max - min) / mean');
+  console.log('\nRG5 falloff over a flat mid-grey 127 x 178 mm card (max - min) / mean');
   for (const preset of FALL) {
     const r = await page.evaluate(async (preset) => {
       const F = await import('/src/model/factory.ts');
@@ -65,7 +67,7 @@ await withDemo({}, async ({ page }) => {
       p.id = 'rg5';
       p.layers = [];
       p.canvas = { widthPx: 1500, heightPx: 2102, dpi: 300, presetId: 'custom' };
-      p.background = { ...p.background, color: '#e8e8e8' };
+      p.background = { ...p.background, color: '#a8a8a8' }; // below the tone shoulder (encoded 0.86), which flattens paper white: the light is measured, not the camera
       if (preset !== 'style') p.lighting = S.presetLighting(preset);
       p.finish = C.captureFinish(C.captureFor('clean', { clean: { vignette: 0, grain: 0 } }), false, { paperTexture: 0, handling: 0, edgeOcclusion: 1 });
       const st = window.__store.getState();
