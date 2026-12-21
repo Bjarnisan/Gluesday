@@ -111,7 +111,7 @@ uniform float u_sheetBow;         // big thin sheet glued only at points: unglue
 uniform float u_tornCurl;    // torn edge lifts/curls where glue is absent or wet (glueMap tornEdgeCurl; 0 = off, exact)
 uniform float u_slide;       // glossy paper slid on wet glue: bright squeeze-out smear on one side (glueMap glossySlideSmear; 0 = off, exact)
 uniform float u_gCurl;      // heavy glitter glue shrinks as it dries and curls thin paper toward the glitter side (glueMap glitterGlueCurl; 0 = off, exact)
-uniform float u_bubble;     // pressed on wet glue: sparse soft air blisters (glueMap pressBubbleShow; 0 = off, exact)
+uniform float u_bubble;     // pressed on wet glue: share of 15 mm cells with a low blister / crease (glueMap pressBubbleShow; 0 = off, exact)
 uniform float u_feather;    // wet glue on newsprint: how far the printed ink bleeds and the paper darkens where wet (glueMap inkFeatherShow; 0 = off, exact)
 uniform float u_wet;     // glue cockle factor (wetness x paper cockle), glue/glueMap.ts glueCockleFactor
 uniform vec4 u_clip;          // card w, h (canvas px), on, card edge tool. Pieces: overhangs trimmed flush with the card.
@@ -486,20 +486,26 @@ void main() {
     if (u_ageTint > 0.0) {
       col *= mix(vec3(1.0), vec3(0.90, 0.74, 0.44), clamp(g0, 0.0, 1.0) * u_ageTint);
     }
-    // pressed down on wet glue by a hurried hand: a few sparse soft round air blisters that lift the sheet a hair and read a
-    // touch lighter (one jittered blister per 11 mm cell, only where the glue is; reuses w0, no new sample; u_bubble = 0 skips it exactly)
+    // pressed down on wet glue by a hurried hand: a few low, bent, elongated blisters and creases where air stayed under the
+    // sheet (at most one per 15 mm cell; u_bubble is the share of cells: glueMap pressBubbleShow). RELIEF ONLY: the light
+    // shows them, the colour never changes (references/06 cockling__torn-collage-glue-wrinkles-bubbles). 0 skips it exactly
     if (u_bubble > 0.0) {
-      vec2 bq = pmm / 11.0;
+      vec2 bq = pmm / 15.0;
       vec2 bc = floor(bq);
-      vec2 bh = hash22(bc + 417.0);
-      float bOn = step(0.45, hash12(bc + 91.0)) * clamp(w0 * 5.0, 0.0, 1.0);
-      float bR = mix(1.6, 3.4, bh.x);
-      vec2 bd = (bq - bc - (0.25 + 0.5 * bh)) * 11.0;
-      float bk = max(0.0, 1.0 - dot(bd, bd) / (bR * bR));
-      float bAmp = 0.8 * u_bubble * bOn;
+      vec4 bh = hash42(bc + 417.0);
+      float bOn = step(hash12(bc + 91.0), u_bubble) * smoothstep(0.15, 0.4, w0);
+      float ba = bh.z * 6.2831853;
+      vec2 bu = vec2(cos(ba), sin(ba));
+      vec2 bd = (bq - bc - (0.35 + 0.3 * bh.xy)) * 15.0;
+      vec2 bl = vec2(dot(bd, bu), dot(bd, vec2(-bu.y, bu.x)));
+      float bend = (bh.w - 0.5) * 0.22;                           // 1/mm: it curves
+      vec2 bi = 1.0 / vec2(2.6 + 2.2 * bh.x, 0.55 + 0.75 * bh.y); // half length, half width (mm)
+      float by = bl.y + bend * bl.x * bl.x + (pf.f - 0.5) * 0.5;  // and its outline is irregular
+      float bk = max(0.0, 1.0 - bl.x * bl.x * bi.x * bi.x - by * by * bi.y * bi.y);
+      float bAmp = (0.025 + 0.035 * bh.y) * bOn;                  // mm: a hair, slope at most ~5 deg
+      vec2 bg = -4.0 * bk * bAmp * vec2(bl.x * bi.x * bi.x + 2.0 * bend * bl.x * by * bi.y * bi.y, by * bi.y * bi.y);
       hgt += bk * bk * bAmp;
-      grad += -4.0 * bk * bd / (bR * bR) * bAmp;
-      col *= 1.0 + bk * bk * bOn * u_bubble * 1.4;
+      grad += bg.x * bu + bg.y * vec2(-bu.y, bu.x);
     }
     // wet glue on newsprint: the printed ink bleeds a little where it got wet (one wider sample of the print, mixed in by
     // the damp-patch coverage) and the paper darkens slightly. u_feather = 0 skips all of it exactly.
