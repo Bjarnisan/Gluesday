@@ -624,7 +624,11 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   const mcol = mode === 'white' ? whiteFor(paper) : mode === 'paper' ? hexRgb(paperColor) : null;
   const { width: mw, height: mh, data: md } = src.mask;
   const mr = mcol ? mcol[0] : 0, mg = mcol ? mcol[1] : 0, mb = mcol ? mcol[2] : 0;
+  // clear-film sticker: drawFillBase already left the printed-ink coverage in the alpha channel (the shader's u_clear reads it);
+  // the cut outline comes from the fields, so the alpha is not overwritten with the mask
+  const keepInkAlpha = look.paper.clearFilm === true;
   if (!mcol) {
+    if (keepInkAlpha) return data;
     // no margin fill: only the alpha channel (= the mask) is written
     const xa = Math.min(w, Math.max(0, -ox)), xb = Math.max(xa, Math.min(w, mw - ox));
     for (let y = 0; y < h; y++) {
@@ -655,7 +659,7 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
         data[k + 1] = mg + (data[k + 1] - mg) * t;
         data[k + 2] = mb + (data[k + 2] - mb) * t;
       }
-      data[k + 3] = a;
+      if (!keepInkAlpha) data[k + 3] = a;
     }
   }
   return data;
@@ -669,8 +673,12 @@ export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: n
   if (typeof OffscreenCanvas !== 'undefined') {
     const cv = new OffscreenCanvas(w, h);
     const ctx = cv.getContext('2d', { willReadFrequently: true })!;
-    ctx.fillStyle = f.kind === 'printed' ? f.paperColor : paperColor;
-    ctx.fillRect(0, 0, w, h);
+    // clear film: the printed picture is drawn on a transparent canvas, so its alpha is the ink coverage (filled with film colour below)
+    const clearFilm = f.kind === 'printed' && src.look.paper.clearFilm === true;
+    if (!clearFilm) {
+      ctx.fillStyle = f.kind === 'printed' ? f.paperColor : paperColor;
+      ctx.fillRect(0, 0, w, h);
+    }
     if (f.kind === 'color') {
       ctx.fillStyle = f.color;
       ctx.fillRect(0, 0, w, h);
@@ -684,6 +692,18 @@ export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: n
       ctx.restore();
     }
     data = ctx.getImageData(0, 0, w, h).data;
+    if (clearFilm && f.kind === 'printed') {
+      // under-ink colour = the film's own colour: rgb = film + (ink - film) x coverage; the alpha stays the coverage
+      const [fr, fg, fb] = hexRgb(f.paperColor);
+      for (let i = 0; i < data.length; i += 4) {
+        const a = data[i + 3];
+        if (a === 255) continue;
+        const t = a / 255;
+        data[i] = fr + (data[i] - fr) * t;
+        data[i + 1] = fg + (data[i + 1] - fg) * t;
+        data[i + 2] = fb + (data[i + 2] - fb) * t;
+      }
+    }
   } else {
     // headless (tests): flat colour
     data = new Uint8ClampedArray(w * h * 4);

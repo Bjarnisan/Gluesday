@@ -2372,6 +2372,7 @@ export class Renderer {
       .tex('u_below', transmit ? this.colorRead(f).textures[0] : dummy)
       .tex('u_hread', f.hread.textures[0])
       .f('u_transmit', transmit ? 1 : 0)
+      .f('u_clear', look.paper.clearFilm ? 1 : 0)
       .f('u_glueT', glueT)
       // classic projects keep their old alpha see-through on papers that do not transmit
       .f('u_legacyTr', rig.classic && !transmit ? paper.translucency : 0)

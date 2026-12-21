@@ -52,6 +52,13 @@ describe('applySticker (GLU-128 build integration)', () => {
     expect(src.originX).toBeLessThan(discSource(0, false).originX);
   });
 
+  it('marks only a clear-film sticker for the see-through shader (white backing leaves the look untouched)', () => {
+    const clear = applySticker(discSource(0, false), { ...DEFAULT_STICKER, backing: 'clear' }, MM);
+    const white = applySticker(discSource(0, false), { ...DEFAULT_STICKER, backing: 'white' }, MM);
+    expect(clear.look.paper.clearFilm).toBe(true);
+    expect('clearFilm' in white.look.paper).toBe(false);
+  });
+
   it('gloss 0..1 rides on the piece paper gloss override (clamped)', () => {
     expect(applySticker(discSource(0, true), { ...DEFAULT_STICKER, gloss: 0.3 }, MM).look.paper.gloss).toBe(0.3);
     expect(applySticker(discSource(0, true), { ...DEFAULT_STICKER, gloss: 1 }, MM).look.paper.gloss).toBe(1);

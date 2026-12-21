@@ -223,6 +223,8 @@ Row-level evidence of what was looked at, and when.
 
 | NFR-085 fixed (agent, 21 Dec): full-card photo piece build 328 ms cold / 298 repeat / 281 added to the 30-piece card (budget 400) via overlapped picture draw on a second worker (build/rasterize.ts split, pre/fill worker messages), lift upsample skip, sdf sqrt skip, albedo fast path; byte-identical (hash match, identity 175/175). Measured only with a 900x900 asset: a real 12 MP photo not measured; looks.mjs golden not re-recorded | NFR-085 |
 
+| Clear sticker backing built and seen (agent, 21 Dec): 'Clear backing' toggle at level more, u_clear guarded, no new texture sample, white backing byte-identical. Open: peel-off liner polygon, shadow following ink (clear border looks darker than bare card), highlights dimmed by 12% alpha. Print registration (PAP-51) NOT wired: needs a uniform in piece.ts replacing hard-coded plate offsets (0.09 mm newsprint, 0.28 mm riso) + Renderer call to printRegistrationMm (shader edit, now allowed - do next) | GLU-128, PAP-51 |
+
 ## Waiting on owner decision
 
 | Decision | Exact question | Source rows |

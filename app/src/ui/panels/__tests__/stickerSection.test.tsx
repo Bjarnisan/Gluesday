@@ -64,7 +64,7 @@ describe('Sticker section', () => {
     expect(all).toMatch(/min="0"[^>]*max="5"|max="5"[^>]*min="0"/);
     expect(all).toContain('<span>None</span><span>Wide</span>'); // right = wider
     expect(all).toContain('1.5 mm');
-    expect(all).toContain('Sticker backing');
+    expect(all).toContain('Clear backing');
     st().undo();
     expect(shape().sticker).toBeUndefined();
   });

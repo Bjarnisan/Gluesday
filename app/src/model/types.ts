@@ -104,6 +104,11 @@ export interface PaperParams {
   thicknessMm?: number;
   gloss?: number;
   showThrough?: number;
+  /**
+   * Build-time only (never saved): the piece is a sticker on clear film. The albedo alpha then carries the printed-ink coverage
+   * (the film is see-through where there is no ink), and the shader's u_clear turns that into the piece's own alpha.
+   */
+  clearFilm?: boolean;
 }
 
 export interface GlueParams {

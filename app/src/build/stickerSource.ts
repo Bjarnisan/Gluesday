@@ -2,7 +2,7 @@
  * Die-cut sticker (GLU-128): turns a piece source into a sticker source. The cut outline becomes stickerOutline(contour,
  * outlineMm), machine-clean at every skill (a die does the cutting, not a hand: laser tool, top skill, no roughness, no margin),
  * and the border between the picture's contour and that outline is printed on the backing (white vinyl, or clear film shown as
- * a faint cool white: the renderer has no see-through paper, so no shader work is needed). Layers without a sticker never get
+ * a faint cool white that is see-through where there is no ink: look.paper.clearFilm, read by the piece shader's u_clear). Layers without a sticker never get
  * here, so their outputs are unchanged.
  */
 import type { PieceSource, Raster, Ring } from './types';
@@ -85,7 +85,15 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
     ...src.look,
     cut: { ...src.look.cut, tool: 'laser' as const, skill: 1, roughness: 0, marginMm: 0, fillHoles: true as const },
     // vinyl is a smooth film: no crumple, no wear, and the coated photo base (no fibre, no bump) so gloss reads as laminate not foil
-    paper: { ...src.look.paper, type: 'glossy-photo' as const, wrinkle: 0, aging: 0, gloss: Math.min(1, Math.max(0, sticker.gloss)) },
+    paper: {
+      ...src.look.paper,
+      type: 'glossy-photo' as const,
+      wrinkle: 0,
+      aging: 0,
+      gloss: Math.min(1, Math.max(0, sticker.gloss)),
+      // clear film: the albedo alpha keeps the ink coverage (see drawFillBase / buildAlbedo) and the shader makes the rest see-through
+      ...(sticker.backing === 'clear' ? { clearFilm: true } : {}),
+    },
   };
   return {
     ...src,

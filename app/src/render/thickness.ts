@@ -35,8 +35,8 @@ const REGISTRATION_DEFAULT_MM = 0.12;
 
 /**
  * Misregistration of the printed plates (mm). The printer is physical, so only beyondPhysicsScale applies (x0.75 at
- * God-like). NOT consumed by the renderer yet: the plate offsets live only in GLSL (render/shaders), which has no
- * registration uniform to feed.
+ * God-like). NOT consumed by the renderer yet: the plate offsets are hard-coded samples of one albedo in GLSL
+ * (piece.ts mr), so a CPU build-time shift cannot make them; it needs a shader uniform (offset scale) to feed.
  */
 export function printRegistrationMm(skill: number, paperKind?: string): number {
   return (REGISTRATION_MM[paperKind ?? ''] ?? REGISTRATION_DEFAULT_MM) * beyondPhysicsScale(skill);

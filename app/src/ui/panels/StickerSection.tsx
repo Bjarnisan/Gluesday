@@ -3,8 +3,8 @@
  * by a machine). Section level "all" (its settings are "more"): a beginner never meets it. Border width: right = wider border.
  */
 import type { ImageLayer, ShapeLayer } from '../../model/types';
-import { DEFAULT_STICKER, STICKER_OUTLINE_MAX_MM, type StickerAttr, type StickerBacking } from '../../model/sticker';
-import { ChoiceChips, Slider, Toggle } from '../kit';
+import { DEFAULT_STICKER, STICKER_OUTLINE_MAX_MM, type StickerAttr } from '../../model/sticker';
+import { Slider, Toggle } from '../kit';
 import { Section } from './controls';
 import { Setting } from '../level/Setting';
 import { editLayers } from './layerOps';
@@ -69,16 +69,11 @@ export function StickerSection(props: { layer: ImageLayer | ShapeLayer }) {
             />
           </Setting>
           <Setting level="more">
-            <div className="pp-sub">Backing</div>
-            <ChoiceChips<StickerBacking>
-              ariaLabel="Sticker backing"
-              value={s.backing}
-              columns={2}
-              options={[
-                { value: 'white', label: 'White', hint: 'Opaque white vinyl border' },
-                { value: 'clear', label: 'Clear', hint: 'Clear film: only a faint cool tint shows in the border' },
-              ]}
-              onChange={(v) => change({ backing: v }, 'Sticker backing')}
+            <Toggle
+              label="Clear backing"
+              checked={s.backing === 'clear'}
+              hint="Print on clear film: the card shows through everywhere the picture has no ink, with only a faint sheen of film left (off = opaque white vinyl border)"
+              onChange={(on) => change({ backing: on ? 'clear' : 'white' }, 'Sticker backing')}
             />
           </Setting>
         </>
