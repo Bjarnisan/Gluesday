@@ -4,7 +4,7 @@
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore, type ToolId } from '../../state/store';
-import { Button, ChoiceChips, ColorSwatch, IconButton, PaperSheet, Panel, Slider, CHRISTMAS_SWATCHES, type IconName } from '../kit';
+import { Button, ChoiceChips, ColorSwatch, IconButton, PaperSheet, Panel, Slider, Toggle, CHRISTMAS_SWATCHES, type IconName } from '../kit';
 import { useUiTheme } from '../theme/useUiTheme';
 import { boardEdgeKind } from '../theme/themes';
 import type { GlueTypeId, ShapeKind, TapeKind } from '../../model/types';
@@ -92,6 +92,7 @@ function LassoFlyout() {
   const styleId = useStore((s) => s.project.styleId);
   const card = useStore((s) => s.project.background.color);
   const color = useToolPrefs((s) => s.shapeColor);
+  const handCursors = useToolPrefs((s) => s.handCursors);
   const set = useToolPrefs((s) => s.set);
   const pal = getStyle(styleId).palette;
   const cycle = paperColorCycle(styleId, card);
@@ -100,6 +101,9 @@ function LassoFlyout() {
       <Setting level="simple">
       <div className="pp-sub">Paper colour</div>
       <ColourPick value={color} auto={cycle[0] ?? pal[0]} mix={cycle} swatches={[...new Set([...pal, ...CHRISTMAS_SWATCHES])]} autoLabel="mix it up" onChange={(c) => set({ shapeColor: c })} />
+      </Setting>
+      <Setting level="simple">
+        <Toggle label="Hand cursors" checked={handCursors} onChange={(v) => set({ handCursors: v })} hint="Draw the scissors, knife and hand pointers by hand; they shake more at low skill" />
       </Setting>
       <p className="tb-hint">Draw a loop on the card — a piece of paper is cut along your line.</p>
     </LevelScope>

@@ -3,8 +3,8 @@
  * mood, camera), Assets (AI), Refs (reference photos). `?tab=<id>` opens a tab (read once on mount).
  * OWNER: panels/viewport agent.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { registerSwap, type SwapClock } from '../kit/tabSwap';
+import { Activity, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { nextToWarm, registerSwap, swapDirection, type SwapClock } from '../kit/tabSwap';
 import { useStore } from '../../state/store';
 import { PaperSheet, Tabs } from '../kit';
 import { useUiTheme } from '../theme/useUiTheme';
@@ -110,10 +110,58 @@ export function RightPanel() {
   const clock = useRef<SwapClock>({ last: null });
   const motion = useRef<'on' | 'off'>('off');
   const scrolls = useRef<Partial<Record<TabId, number>>>({});
+  const dir = useRef<'fwd' | 'back'>('fwd');
+  // UI-27: panes mount on first visit and then stay mounted (hidden by <Activity>: state kept, effects and
+  // listeners paused, display none); idle time mounts the rest one at a time so a first visit is warm too
+  const [mounted, setMounted] = useState<ReadonlySet<TabId>>(() => new Set<TabId>([tab]));
+  useEffect(() => {
+    setMounted((m) => (m.has(tab) ? m : new Set(m).add(tab)));
+  }, [tab]);
+  useEffect(() => {
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number;
+      cancelIdleCallback?: (h: number) => void;
+    };
+    let h = 0;
+    let down = false;
+    const onDown = () => (down = true);
+    const onUp = () => (down = false);
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
+    const schedule = () => {
+      h = w.requestIdleCallback ? w.requestIdleCallback(run, { timeout: 2000 }) : window.setTimeout(run, 200);
+    };
+    const run = () => {
+      // a drag in progress: try again later instead of competing with it
+      if (down) return schedule();
+      setMounted((m) => {
+        const n = nextToWarm(TAB_IDS, m);
+        return n ? new Set(m).add(n) : m;
+      });
+      schedule();
+    };
+    const first = window.requestAnimationFrame(schedule); // after first paint
+    return () => {
+      window.cancelAnimationFrame(first);
+      if (w.cancelIdleCallback && w.requestIdleCallback) w.cancelIdleCallback(h);
+      else window.clearTimeout(h);
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+    };
+  }, []);
+  const pane = (id: TabId, node: React.ReactNode) =>
+    mounted.has(id) || id === tab ? (
+      <Activity mode={id === tab ? 'visible' : 'hidden'} key={id}>
+        {node}
+      </Activity>
+    ) : null;
   const changeTab = (id: TabId) => {
     if (id === tab) return;
     scrolls.current[tab] = body.current?.scrollTop ?? 0;
     motion.current = registerSwap(clock.current, performance.now()) ? 'on' : 'off';
+    dir.current = swapDirection(TAB_IDS, tab, id);
     setUi({ rightTab: id });
   };
   useLayoutEffect(() => {
@@ -153,10 +201,12 @@ export function RightPanel() {
         className="rp-body"
         data-tab={tab}
         data-motion={motion.current}
+        data-dir={dir.current}
         ref={body}
         style={listH ? ({ ['--lp-list-h' as string]: `${listH}px` } as React.CSSProperties) : undefined}
       >
-        {tab === 'layers' && (
+        {pane(
+          'layers',
           <>
             {/* the layer list stays put; only the properties below it scroll */}
             <div className="rp-layers">
@@ -166,13 +216,13 @@ export function RightPanel() {
             <div className="rp-props">
               <PropertiesPanel />
             </div>
-          </>
+          </>,
         )}
-        {tab === 'style' && <StylePanel />}
-        {tab === 'scene' && <ScenePanel />}
-        {tab === 'assets' && <AssetsPanel />}
-        {tab === 'references' && <ReferencesPanel />}
-        {tab === 'history' && <HistoryPanel />}
+        {pane('style', <StylePanel />)}
+        {pane('scene', <ScenePanel />)}
+        {pane('assets', <AssetsPanel />)}
+        {pane('references', <ReferencesPanel />)}
+        {pane('history', <HistoryPanel />)}
       </div>
     </div>
   );

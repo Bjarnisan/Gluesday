@@ -47,6 +47,8 @@
 .hist-kind[data-kind='delete'], .hist-kind[data-kind='peel'] { --hk: var(--ui-accent); }
 .hist-kind[data-kind='colour'], .hist-kind[data-kind='style'], .hist-kind[data-kind='text'] { --hk: var(--ui-focus, var(--ui-accent)); }
 .hist-kind[data-kind='glue'], .hist-kind[data-kind='cut'], .hist-kind[data-kind='mode'] { --hk: var(--ui-ink); }
+/* on the yellow current note the chip takes the note's own ink (a light-ink theme would otherwise put pale on yellow) */
+.hist-row.is-current .hist-kind { --hk: var(--ui-note-ink, var(--ui-ink)); color: var(--ui-note-ink, var(--ui-ink)); }
 .hist-kind[data-kind='start'] { --hk: var(--ui-ink-soft); background: transparent; box-shadow: none; }
 
 /* the saved-with-the-card preferences */

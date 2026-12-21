@@ -24,6 +24,7 @@ import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
 import { handCursorCss } from './handCursor';
+import { HandSprite } from './HandSprite';
 import { groupIndex, unitFor } from '../../model/groups';
 import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBoundsFor, scaleTo, sideHandlesAllowed, singlePickedGroup, snapshotOf, transformPlan, type ScaleBounds, type Snapshot } from './groupCanvas';
 import { mmToPx, pxToMm } from '../../model/units';
@@ -174,6 +175,7 @@ export function Viewport() {
   const [preview, setPreview] = useState<Preview>(null);
   const [pointer, setPointer] = useState<Vec2 | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
+  const [spriteEngaged, setSpriteEngaged] = useState(false);
   const [active, setActive] = useState<Gesture['kind'] | null>(null);
   const [hud, setHud] = useState<{ x: number; y: number; text: string } | null>(null);
   const [dropHint, setDropHint] = useState(false);
@@ -1011,13 +1013,15 @@ export function Viewport() {
     tool === 'select' && hoverId && !active ? 'is-over-piece' : '',
   ].join(' ');
   // hand-drawn pointer that follows the project's skill (SKL-60); the CSS class stays the fallback
-  const handCss = handCursors ? handCursorCss(tool, effectiveDefault(project, 'skill')) : undefined;
+  const handSkill = effectiveDefault(project, 'skill');
+  const handCss = handCursors ? handCursorCss(tool, handSkill) : undefined;
+  const showSprite = !!handCss && !spaceDown && !panning;
   const brush = ringMm > 0 && pointer && !spaceDown ? { at: pointer, radiusPx: mmToPx(ringMm, project.canvas.dpi) / 2 } : null;
 
   return (
     <div
       className={cls}
-      style={handCss && !spaceDown && !panning ? { cursor: handCss } : undefined}
+      style={showSprite ? { cursor: spriteEngaged ? 'none' : handCss } : undefined}
       ref={wrap}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -1037,6 +1041,7 @@ export function Viewport() {
       data-testid="viewport"
     >
       <canvas ref={canvas} className="viewport-canvas" />
+      {showSprite && <HandSprite host={wrap} tool={tool} skill={handSkill} seed={1} onEngaged={setSpriteEngaged} />}
       <Overlay
         project={project}
         selection={selection}

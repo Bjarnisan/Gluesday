@@ -89,6 +89,27 @@ export function handCursorSpec(tool: HandTool, skill: number): HandCursorSpec {
   return { tool, size, hotspot, dataUri, css: `url("${dataUri}") ${hotspot[0]} ${hotspot[1]}, ${FALLBACK[tool]}` };
 }
 
+/** The hand cursor spec for a viewport tool at a skill (skill rounded to 0.05), or undefined when the tool has none. */
+export function handSpecForTool(tool: string, skill: number): HandCursorSpec | undefined {
+  const hand = VIEWPORT_HAND_TOOL[tool];
+  return hand ? handCursorSpec(hand, Math.round(clamp01(skill) * 20) / 20) : undefined;
+}
+
+/** The sprite never strays further than this from the true pointer (px, per axis). */
+export const HAND_SPRITE_MAX_PX = 1.5;
+/** How long (ms) the sprite keeps jittering after the pointer last moved. */
+export const HAND_SPRITE_IDLE_MS = 160;
+
+/** Does the jittering sprite replace the plain CSS cursor? Only when the hand shakes (not God-like) and motion is allowed. */
+export const handSpriteActive = (skill: number, reducedMotion: boolean): boolean => !reducedMotion && handWobbleAmplitude(skill) > 0;
+
+/** Sprite offset in px: handWobble scaled so Daycare reaches +-1.5 px, clamped, exactly 0 at God-like. */
+export function handSpriteOffset(skill: number, t: number, seed: number): { dx: number; dy: number } {
+  const w = handWobble(skill, t, seed);
+  const c = (v: number): number => Math.max(-HAND_SPRITE_MAX_PX, Math.min(HAND_SPRITE_MAX_PX, v * 0.5)) + 0;
+  return { dx: c(w.dx), dy: c(w.dy) };
+}
+
 /** Largest wobble radius in px: 3 at Daycare, shrinking with skill, zero at God-like. */
 export const handWobbleAmplitude = (skill: number): number => 3 * (1 - clamp01(skill)) * beyondHumanScale(skill);
 

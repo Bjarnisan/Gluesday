@@ -1,6 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Slider, parseTypedValue } from './index';
+import { Slider, parseTypedValue, keyboardSliderValue } from './index';
+
+describe('keyboardSliderValue (CLR-22)', () => {
+  const k = (key: string, shift: boolean, v: number, def?: number) => keyboardSliderValue(key, shift, v, -100, 100, 1, def);
+  it('arrows step by 1, Shift+arrow and PgUp/PgDn by 10', () => {
+    expect(k('ArrowRight', false, 5)).toBe(6);
+    expect(k('ArrowLeft', false, 5)).toBe(4);
+    expect(k('ArrowUp', true, 5)).toBe(15);
+    expect(k('ArrowDown', true, 5)).toBe(-5);
+    expect(k('PageUp', false, 5)).toBe(15);
+    expect(k('PageDown', false, 5)).toBe(-5);
+  });
+  it('clamps, Home/End go to the ends, 0 resets only with a default', () => {
+    expect(k('ArrowUp', true, 95)).toBe(100);
+    expect(k('ArrowDown', true, -95)).toBe(-100);
+    expect(k('Home', false, 5)).toBe(-100);
+    expect(k('End', false, 5)).toBe(100);
+    expect(k('0', false, 40, 0)).toBe(0);
+    expect(k('0', false, 40)).toBeNull();
+    expect(k('a', false, 40, 0)).toBeNull();
+  });
+  it('fractional steps snap cleanly', () => {
+    expect(keyboardSliderValue('ArrowUp', true, 0.1, 0, 1, 0.05)).toBe(0.6);
+  });
+});
 
 describe('parseTypedValue (CLR-22)', () => {
   it('reads signed, unicode-minus and plain numbers and clamps', () => {

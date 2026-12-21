@@ -332,6 +332,46 @@ export function parseTypedValue(text: string, min: number, max: number, step?: n
   return Math.min(max, Math.max(min, v)) + 0; // (+ 0 turns -0 into 0)
 }
 
+/**
+ * Keyboard stepping for a Slider (CLR-22): arrows ±step, Shift+arrow / PageUp / PageDown ±10 steps, Home / End to the ends,
+ * '0' back to `defaultValue` (when given). Returns the new value, or null when the key is not one of ours.
+ * The result is snapped to the step grid (from min) and clamped.
+ */
+export function keyboardSliderValue(key: string, shift: boolean, value: number, min: number, max: number, step: number, defaultValue?: number): number | null {
+  const big = step * 10;
+  let v: number;
+  switch (key) {
+    case 'ArrowUp':
+    case 'ArrowRight':
+      v = value + (shift ? big : step);
+      break;
+    case 'ArrowDown':
+    case 'ArrowLeft':
+      v = value - (shift ? big : step);
+      break;
+    case 'PageUp':
+      v = value + big;
+      break;
+    case 'PageDown':
+      v = value - big;
+      break;
+    case 'Home':
+      v = min;
+      break;
+    case 'End':
+      v = max;
+      break;
+    case '0':
+      if (defaultValue === undefined) return null;
+      v = defaultValue;
+      break;
+    default:
+      return null;
+  }
+  if (step > 0) v = min + Math.round((v - min) / step) * step;
+  return Math.min(max, Math.max(min, Math.round(v * 1e6) / 1e6)) + 0;
+}
+
 /** The readout of a Slider that can be typed into: click (or Enter/Space on) the value, type, Enter commits, Escape reverts. */
 function TypedValue(props: { value: number; shown: string; min: number; max: number; step?: number; label: string; onChange: (v: number) => void }) {
   const [text, setText] = useState<string | null>(null);
@@ -394,6 +434,8 @@ function TypedValue(props: { value: number; shown: string; min: number; max: num
 export function Slider(props: {
   /** The value can be typed: click the readout, type, Enter commits (clamped to min..max), Escape reverts. */
   typed?: boolean;
+  /** The slider's default: the key 0 and a double-click on the track put it back here (CLR-22). */
+  defaultValue?: number;
   label: React.ReactNode;
   value: number;
   min: number;
@@ -457,6 +499,21 @@ export function Slider(props: {
           aria-label={props.ariaLabel ?? (textOf(props.label) || undefined)}
           aria-valuetext={props.valueText?.(props.value) ?? spokenValue(fmt(props.value))}
           onChange={(e) => props.onChange(parseFloat(e.target.value))}
+          onKeyDown={(e) => {
+            if (e.altKey || e.ctrlKey || e.metaKey) return;
+            const v = keyboardSliderValue(e.key, e.shiftKey, props.value, props.min, props.max, props.step ?? span / 100, props.defaultValue);
+            if (v === null) return;
+            e.preventDefault();
+            if (v !== props.value) props.onChange(v);
+          }}
+          onDoubleClick={
+            props.defaultValue !== undefined
+              ? () => {
+                  if (props.defaultValue !== props.value) props.onChange(props.defaultValue as number);
+                  props.onCommit?.(props.defaultValue as number);
+                }
+              : undefined
+          }
           onPointerDown={props.onGesture ? () => props.onGesture?.(true) : undefined}
           onPointerUp={(e) => {
             props.onGesture?.(false);
@@ -1025,9 +1082,10 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
     if (!mounted && !hostClosing) closeRef.current();
   }, [mounted, hostClosing]);
   useEffect(() => {
-    setClosing(backdropRef.current, closing);
+    // once the exit has played (!mounted) the sheet stays closed until the owner / host unmounts it: it must not flash back
+    setClosing(backdropRef.current, closing || !mounted);
     if (closing && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
-  }, [closing, opener]);
+  }, [closing, mounted, opener]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) requestRef.current();

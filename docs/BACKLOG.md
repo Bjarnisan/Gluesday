@@ -215,6 +215,8 @@ Row-level evidence of what was looked at, and when.
 
 | NFR-086 full re-render p95 (agent, 21 Dec): the miss was the GPU power-state ramp after idle (first ~15 frames 10-18 ms), not the render path. CPU submit 4.2 ms, GPU 5.6 ms, steady wall 7.0-7.2 ms median, p95 7.9-9.6 ms. prod.mjs now measures steady state and ramp separately. Open: ramp affects the first frames of an edit after idle; no interactive-editing measurement | NFR-086 |
 
+| Round 4 + wave 2 notes (21 Dec): dialog exit flash fixed, History current-row icon and narrow tab strip fixed; hand-cursor toggle lives in lasso flyout (no Settings dialog; needs a global home); knife cursor blocked on a 'knife' ToolId in state/store.ts; wobble sprite unseen; CLR-22 slider keys built, CLR-06 black-point maths unwired (needs verified per-medium blacks), Oklab sliders undecided; UI-27 keep-mounted panes + UI-30 back swap built, unseen (hidden History re-render cost unmeasured; reverse-before-60% and finish-running-swap open); testImages chunk is shared app code (cannot be removed), only the 33 KB demo chunk could be made lazy (EmptyState.tsx/Viewport.tsx import it statically); __projectIO is dev-only so the 8765 build cannot run the history harness; Pressing squeeze-out subtle at normal zoom | all |
+
 ## Waiting on owner decision
 
 | Decision | Exact question | Source rows |

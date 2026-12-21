@@ -280,6 +280,16 @@
 .rp-body[data-motion='on'] > * {
   animation: rp-slide-in var(--pk-motion-in) var(--pk-motion-ease) both;
 }
+/* UI-30: going to a tab on the LEFT mirrors the motion (enters from the left). */
+.rp-body[data-motion='on'][data-dir='back'] > * {
+  animation-name: rp-slide-in-back;
+}
+@keyframes rp-slide-in-back {
+  from {
+    opacity: 0.55;
+    transform: translateX(-10px) rotate(-0.2deg);
+  }
+}
 /* UI-26: the flags sit in equal fixed slots, so a tab change never changes a flag's width or position. */
 .rp-tabs .pk-tab { flex: 1 1 0; }
 @keyframes rp-slide-in {
@@ -290,6 +300,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .rp-body[data-motion='on'] > * {
+    animation: none;
+  }
+  .rp-body[data-motion='on'][data-dir='back'] > * {
     animation: none;
   }
 }

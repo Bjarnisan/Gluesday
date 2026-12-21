@@ -137,7 +137,13 @@ function useDocTick(doc: MatDoc | null): number {
 }
 
 export function CuttingMat() {
-  const args = useStore((s) => s.ui.dialogArgs) as MatArgs;
+  const storeArgs = useStore((s) => s.ui.dialogArgs) as MatArgs;
+  const matOpen = useStore((s) => s.ui.dialog === 'cutting-mat');
+  // the store resets dialogArgs to {} the moment the mat closes; the dialog host keeps this sheet mounted for its exit, which
+  // must still show the same picture (not flash to an empty / error mat): keep the args the mat had while it was open
+  const keptArgs = useRef(storeArgs);
+  if (matOpen) keptArgs.current = storeArgs;
+  const args = keptArgs.current;
   const closeStore = useStore((s) => s.closeDialog);
   /** Leave without cutting (back to the generator if it sent us here). */
   const closeDialog = useCallback(() => (args.returnTo === 'generate' ? openGenerate() : closeStore()), [args.returnTo, closeStore]);

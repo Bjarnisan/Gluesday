@@ -2,7 +2,7 @@
  * UI-24..UI-30, UI-32: tab motion rules, read as source text (no DOM, no server).
  */
 import { describe, expect, it } from 'vitest';
-import { SNAP_MS, registerSwap } from './tabSwap';
+import { SNAP_MS, nextToWarm, registerSwap, swapDirection } from './tabSwap';
 
 interface NodeFs {
   readFileSync(p: string, enc: 'utf8'): string;
@@ -50,7 +50,23 @@ describe('tab motion', () => {
     expect(registerSwap(c, 1000 + SNAP_MS - 1)).toBe(false);
     expect(registerSwap(c, 1000 + SNAP_MS - 1 + SNAP_MS)).toBe(true);
   });
-  it('only the active pane is mounted, so at most one page is ever visible (UI-30)', () => {
-    expect((rp.match(/\{tab === '/g) ?? []).length).toBe(6);
+  it('panes stay mounted hidden in <Activity>, only the active one visible (UI-27, UI-30)', () => {
+    expect((rp.match(/\{pane\(/g) ?? []).length).toBe(6);
+    expect(rp).toMatch(/mode=\{id === tab \? 'visible' : 'hidden'\}/);
+  });
+  it('prewarms idle, one pane at a time, 2000 ms timeout (UI-27)', () => {
+    expect(rp).toMatch(/requestIdleCallback\(run, \{ timeout: 2000 \}\)/);
+    const order = ['a', 'b', 'c'];
+    expect(nextToWarm(order, new Set(['b']))).toBe('a');
+    expect(nextToWarm(order, new Set(['a', 'b']))).toBe('c');
+    expect(nextToWarm(order, new Set(order))).toBeNull();
+  });
+  it('a swap to the left mirrors the motion (UI-30)', () => {
+    const o = ['a', 'b', 'c'];
+    expect(swapDirection(o, 'a', 'c')).toBe('fwd');
+    expect(swapDirection(o, 'c', 'b')).toBe('back');
+    expect(panels).toMatch(/\[data-dir='back'\] > \*\s*\{\s*animation-name: rp-slide-in-back/);
+    expect(panels).toMatch(/translateX\(-10px\)/);
+    expect(rp).toMatch(/data-dir=\{dir\.current\}/);
   });
 });

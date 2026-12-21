@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+﻿#!/usr/bin/env node
 /**
  * Bundle size report and gate (docs/REQUIREMENTS.md, NFR bundle rows).
  *
@@ -16,10 +16,11 @@ import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DIST = resolve(HERE, '..', '..', 'dist');
+const argv = process.argv.slice(2);
+const argOf = (k) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : undefined; };
+const DIST = argOf('dist') ? resolve(argOf('dist')) : resolve(HERE, '..', '..', 'dist'); // --dist <dir>: measure a scratch build (never touches app/dist)
 const GOLDEN = join(HERE, 'golden', 'bundle.json');
 const MARGIN = 1.1;
-const argv = process.argv.slice(2);
 const has = (k) => argv.includes(`--${k}`);
 
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
@@ -65,7 +66,7 @@ if (has('record')) {
     process.exit(2);
   }
   mkdirSync(dirname(GOLDEN), { recursive: true });
-  writeFileSync(GOLDEN, JSON.stringify({ schema: 1, recorded: new Date().toISOString(), margin: MARGIN, measured: m }, null, 2) + '\n');
+  writeFileSync(GOLDEN, JSON.stringify({ schema: 1, recorded: new Date().toISOString(), note: argOf('note') ?? undefined, margin: MARGIN, measured: m }, null, 2) + '\n');
   console.log(`recorded -> ${GOLDEN}`);
 } else if (existsSync(GOLDEN)) {
   const g = JSON.parse(readFileSync(GOLDEN, 'utf8'));
@@ -77,3 +78,4 @@ if (has('record')) {
   } else console.log('bundle gate: ok (golden x 1.10; no absolute NFR ceiling exists)');
 } else console.log('no golden; run with --record');
 process.exit(code);
+

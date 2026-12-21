@@ -179,7 +179,7 @@ describe('exit CSS and wiring', () => {
     expect(index).toMatch(/useExit\(open && !removed\)/);
     expect(index).toMatch(/props\.onCloseStart\?\.\(\)/);
     expect(index).toMatch(/onClick=\{requestClose\}/);
-    expect(index).toMatch(/setClosing\(backdropRef\.current, closing\)/);
+    expect(index).toMatch(/setClosing\(backdropRef\.current, closing \|\| !mounted\)/);
     expect(index).toMatch(/<DialogCloseContext\.Provider value=\{closeCtx\}>/);
     // a host-kept sheet must not call the parent's onClose again (it could close a dialog opened since)
     expect(index).toMatch(/if \(!mounted && !hostClosing\) closeRef\.current\(\)/);
