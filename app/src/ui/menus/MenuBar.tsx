@@ -24,6 +24,7 @@ import { requestEditMode } from './ModeSwitch';
 import { AiStatusDialog } from '../dialogs/AiStatusDialog';
 import { useInterfaceLevel } from '../level/useInterfaceLevel';
 import { LevelSwitch } from '../level/LevelSwitch';
+import { useAppLookMenuItem } from '../craft/craftMenu';
 import './menus.css';
 
 /** Top menus; `code` is the Alt+letter mnemonic (by key position, so it works on any layout). */
@@ -53,6 +54,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const renderOn = useStore((s) => s.ui.renderOn);
   const handCursors = useToolPrefs((s) => s.handCursors);
   const { level } = useInterfaceLevel();
+  const appLook = useAppLookMenuItem();
   switch (id) {
     case 'file':
       return [
@@ -149,6 +151,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         // Simple / All settings: the menu's door to the switch in this bar (checked follows it, accelerator M)
         A.levelMenuItem(level),
         A.handCursorsMenuItem(handCursors),
+        appLook,
         { id: 'sep', label: '', separator: true },
         { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: A.zoomFit },
         { id: 'zin', label: 'Zoom in', icon: 'zoom-in', accel: 'Ctrl++', action: () => A.zoomBy(1.25) },

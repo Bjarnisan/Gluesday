@@ -341,6 +341,14 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
 - **UI.** `SKILL_CHIPS` (stop chips with the full name and description as tooltip), `skillLabel` ("Weekend crafter +"
   between stops) and `formatSkill` ("Weekend crafter · 50"). Like every slider, skill reads like its title: more
   skill is on the right.
+- **UI craft** (`app/src/ui/craft/`). The app's own paper looks as well made as the card's skill, or as a level pinned in
+  View > App look (`gluesday.ui.look`). `craft.ts` turns the skill into named amounts and publishes them as CSS custom
+  properties on `<html>`; `CRAFT_VARS` is the one list of them. Weekend crafter is the plain look: multipliers 1, flaws 0. They
+  are for looks only, never for a box, a font or a hit area; `data-craft-geometry="fixed"` keeps a part out of it. Changes play as a
+  paper wave (`makerSignal.ts` decides when, `wave.ts` how); a new kit piece whose paper is its `::before` joins with
+  `data-craft-piece`.
+- **Pointers.** `app/src/ui/craft/cursors.ts` owns every mouse pointer. Write plain CSS (`cursor: pointer`): a Vite plugin in
+  `cursorWords.ts` routes the word through a custom property. Inline styles use `cursorVar('pointer')`. A test scans for others.
 
 ---
 

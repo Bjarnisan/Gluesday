@@ -86,6 +86,7 @@ describe('View menu', () => {
       'Show cut lines',
       'All settings | M',
       'Hand cursors',
+      'App look',
       '—',
       'Fit card | Ctrl+0',
       'Zoom in | Ctrl++',

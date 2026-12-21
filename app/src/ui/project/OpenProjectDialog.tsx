@@ -22,6 +22,7 @@ import { getRecoveryInfo, restoreRecoveryNow, discardRecovery } from '../../proj
 import { confirmBox, timeAgo } from './overlays';
 import { isProjectFile } from '../../project/photos';
 import { PROJECT_FILE_ACCEPT } from '../../project/zip';
+import { cursorVar } from '../craft/cursors';
 import './project.css';
 
 function tilt(i: number): string {
@@ -173,7 +174,7 @@ export function OpenProjectDialog() {
             {recovery && (
               <div className="pp-card pp-sheeted" style={{ ['--r' as string]: '-1.5deg' } as React.CSSProperties}>
                 <PrintSheet seed="recovery" color="var(--ui-note)" edges={NOTEPAD} curl />
-                <button type="button" className="pp-card-thumb" style={{ cursor: 'pointer' }} onClick={restore} title="Restore the unsaved autosave">
+                <button type="button" className="pp-card-thumb" style={{ cursor: cursorVar('pointer') }} onClick={restore} title="Restore the unsaved autosave">
                   <span className="pp-card-ph">↻</span>
                 </button>
                 <span className="pp-card-name">{recovery.name}</span>
