@@ -79,13 +79,13 @@ export function describeCondition(id: ConditionId | null, paperName: string): st
     case 'crpc7':
     case 'crpc6':
     case 'crpc5':
-      return `Printed on ${p}: deep blacks and rich colour, so your changes show almost in full.`;
+      return `Printed on ${p}: your changes show almost in full.`;
     case 'crpc4':
-      return `Printed on ${p}: softer blacks, so some of a strong change is lost.`;
+      return `Printed on ${p}: a strong change shows a little less than you ask for.`;
     case 'crpc3':
-      return `Printed on ${p}: black prints as dark grey and extra colour only partly shows.`;
+      return `Printed on ${p}: brighter and more colourful changes only partly show.`;
     case 'crpc1':
-      return `Printed on ${p}: black prints as a mid grey and colours stay muted.`;
+      return `Printed on ${p}: it can't show all of a change, above all extra colour.`;
     default:
       return 'This look has no measured print limits, so your changes show in full.';
   }
