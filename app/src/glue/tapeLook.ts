@@ -27,7 +27,7 @@ export const DUCT_WEFT_MM = 1.7;
 /** Width (mm) of one broken warp yarn. */
 export const DUCT_THREAD_MM = 0.28;
 /** Longest poking thread (mm): the fibre length cap of the duct tape shader. */
-export const DUCT_FIB_MAX = 6;
+export const DUCT_FIB_MAX = 1.8;
 
 export interface TapeSpec {
   kind: TapeKind;
@@ -283,6 +283,8 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
         return base + jg + (t * 0.5 + (noise1(y * 3.0, s + 5) - 0.5) * 0.08) * tear;
       }
       case 2:
+        // laid by a hand: an uneven tear (a scoop or two, ragged stretches between quieter ones), not a row of even teeth
+        if (spec.tear !== undefined) return base + raggedTear(y, s, tear, jag);
         return base + jg + ((fbm1(y * 0.5, s, 3) - 0.5) * 2.8 + (noise1(y * 3.7, s + 7) - 0.5) * 0.45 + (noise1(y * 14, s + 9) - 0.5) * 0.12) * tear;
       default:
         return base + jg + (fbm1(y * 0.8, s + 3, 3) - 0.5) * 1.2 * tear;
@@ -296,7 +298,7 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
     for (let i = 0; i < n; i++) {
       const y = -halfH + ((i + 0.5) / n) * 2 * halfH;
       sc.off[i] = tan * y + (sc.off[i] - tan * y) * tr;
-      sc.fib[i] *= tr;
+      sc.fib[i] = Math.min(DUCT_FIB_MAX, sc.fib[i] * tr);
     }
     return sc;
   };
@@ -308,7 +310,7 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
     if (spec.kind === 'masking' || spec.kind === 'washi') {
       const maxL = spec.kind === 'washi' ? 1.5 : 0.65;
       const prob = spec.kind === 'washi' ? 0.22 : 0.3;
-      for (let i = 0; i < n; i++) out[i] = (r.chance(prob) ? Math.pow(r.float(), 2) * maxL : 0) * (spec.tear ?? 1);
+      for (let i = 0; i < n; i++) out[i] = (r.chance(prob) ? Math.pow(r.float(), 2) * maxL : 0) * Math.min(1.2, spec.tear ?? 1); // (a clumsy tear is more uneven, its fibres are no longer)
     }
     return out;
   };
@@ -343,7 +345,7 @@ export interface ScrimEnd {
  *    next at a few places: piecewise constant steps of one weft pitch (DUCT_WEFT_MM) in a bounded random
  *    walk (|level| <= 2 threads), plus a faint ragged lip of the film (a few hundredths of a mm);
  *  - a handful of warp yarns (DUCT_THREAD_MM wide, on the warp rows DUCT_WARP_MM apart) stay poking out
- *    straight along x: 1..3 clusters of 1..3 neighbours, lengths skewed short (0.5..DUCT_FIB_MAX mm).
+ *    straight along x: 1..5 clusters of 1..3 neighbours, lengths skewed short (0.5..DUCT_FIB_MAX mm, about 1 mm; the shader curls them).
  * rowPhase [0,1) places the warp rows (shared by both ends of a strip: it is one cloth).
  */
 export function scrimEnd(n: number, halfH: number, ang: number, s: number, rowPhase = 0): ScrimEnd {
@@ -380,12 +382,12 @@ export function scrimEnd(n: number, halfH: number, ang: number, s: number, rowPh
     if (Math.abs(yk) < halfH - 0.3) rows.push(yk);
   }
   const u = r.float();
-  const nCl = u < 0.06 ? 0 : u < 0.48 ? 1 : u < 0.84 ? 2 : 3;
+  const nCl = u < 0.06 ? 0 : 1 + Math.floor(((u - 0.06) / 0.94) * 4.999);
   const wT = Math.max(DUCT_THREAD_MM, 2.2 * dy);
   for (let c = 0; c < nCl && rows.length; c++) {
     const v = r.float();
     const size = v < 0.45 ? 1 : v < 0.8 ? 2 : 3;
-    const lc = 0.9 + (DUCT_FIB_MAX - 0.9) * Math.pow(r.float(), 2.3);
+    const lc = 0.7 + (DUCT_FIB_MAX - 0.7) * Math.pow(r.float(), 1.8);
     const first = r.int(0, rows.length - 1);
     for (let m = 0; m < size && first + m < rows.length; m++) {
       const len = Math.min(DUCT_FIB_MAX, Math.max(0.5, lc * r.range(0.55, 1)));
@@ -501,6 +503,15 @@ export function profileMips(data: Float32Array, n: number): Float32Array[] {
     w = nw;
   }
   return levels;
+}
+
+/** A paper tape end torn by a hand (mm inward): tear and jag are the skill's amounts, 0 = a straight line. */
+function raggedTear(y: number, s: number, tear: number, jag: number): number {
+  const w = y + (noise1(y * 0.31, s + 31) - 0.5) * 3.2; // warped: no even spacing anywhere
+  const rough = noise1(y * 0.19, s + 33) ** 2 * 2.2;
+  const scoop = (fbm1(w * 0.13, s, 2) - 0.5) * 2.4 * tear + (noise1(w * 0.24, s + 21) - 0.5) * 2.2 * jag;
+  const bite = (fbm1(w * 0.62, s + 1, 3) - 0.5) * 1.5 * tear * rough;
+  return scoop + bite + ((noise1(w * 3.3, s + 7) - 0.5) * 0.4 + (noise1(w * 13, s + 9) - 0.5) * 0.14) * Math.min(1.4, tear);
 }
 
 /** A polyline of straight bits (each seg mm long) with random heights in -0.5..0.5: the snips of a careless cut. */

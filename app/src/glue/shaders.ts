@@ -846,7 +846,9 @@ void main() {
       // read the two samples around p.y without filtering (lengths) and ramp the yarn's coverage across the
       // sample boundary (anti-aliasing: a ramp over one sample is a px or so at export scale)
       float pn = float(textureSize(u_prof, 0).x);
-      float fy = (p.y + u_profH) / (2.0 * u_profH) * pn - 0.5;
+      // (the yarn is limp: it wanders and hooks as it leaves the cloth)
+      float curl = (vn(vec2(b * 2.2, p.y * 0.7 + (left ? 0.0 : 13.0) + u_seed)) - 0.5) * 1.0 * ss(0.05, 0.5, b);
+      float fy = (p.y + curl + u_profH) / (2.0 * u_profH) * pn - 0.5;
       int j0 = int(floor(fy));
       float jt = fy - float(j0);
       int jm = int(pn) - 1;
@@ -1072,17 +1074,35 @@ void main() {
     if (c.w <= 0.0) continue;
     vec2 cd = vec2(cos(c.z), sin(c.z));
     vec2 nd = vec2(-cd.y, cd.x);
-    float d = dot(p - c.xy, nd);
     float along = dot(p - c.xy, cd);
-    float fade = ss(u_wid * 0.9, u_wid * 0.2, abs(along)) * (0.6 + 0.4 * vn(vec2(along * 0.8, c.x)));
-    float w = 0.16 + 0.12 * clamp(c.w, 0.0, 1.6);
-    n.xy += nd * (d / w) * exp(-(d / w) * (d / w)) * c.w * 1.0 * fade;
-    creaseLine = max(creaseLine, exp(-pow(d / max(0.05, aa), 2.0)) * c.w * fade);
+    // a wrinkle is not a ruled line: it bows, wanders, has its own length and dies out in the sheet
+    float ch = fract(c.x * 7.31 + c.y * 3.17);
+    float d = dot(p - c.xy, nd) + (ch - 0.5) * 0.16 * along * along / max(u_wid * 0.2, 1.0)
+      + (vn(vec2(along * 0.32, c.x * 3.1)) - 0.5) * 1.5 + (vn(vec2(along * 1.4, c.y * 5.3 + 7.0)) - 0.5) * 0.3;
+    float reach = u_wid * (0.2 + 0.45 * fract(ch * 5.7));
+    float fade = ss(reach, reach * 0.15, abs(along + (fract(ch * 13.0) - 0.5) * u_wid * 0.5)) * (0.3 + 0.7 * vn(vec2(along * 0.6, c.x)));
+    float w = (0.16 + 0.12 * clamp(c.w, 0.0, 1.6)) * (0.6 + 0.8 * vn(vec2(along * 0.45, c.y + 3.0)));
+#if TK == 4
+    // soft vinyl dimples rather than creases (a sharp one drew a white scratch in its gloss)
+    w *= 2.6;
+    float ck = 0.2;
+#elif TK == 3
+    float ck = 0.6;
+#else
+    float ck = 0.75;
+#endif
+    n.xy += nd * (d / w) * exp(-(d / w) * (d / w)) * c.w * ck * fade;
+#if TK != 4
+    creaseLine = max(creaseLine, exp(-pow(d / max(0.05, aa), 2.0)) * c.w * fade * ss(0.3, 0.65, vn(vec2(along * 0.9, c.x + 11.0))));
+#endif
   }
   // uneven pressure: the film is stretched and bunched in broad low patches (skill; none when pressed flat)
   if (u_press > 0.0) {
-    vec2 pq = p * 0.3 + u_seed * 2.3;
-    n.xy += (vec2(vn(pq), vn(pq + vec2(5.1, 2.7))) - 0.5) * 2.0 * u_press;
+    // (ripples running across the pull, in places only: round soft noise here read as grey cloud blotches)
+    float px = p.x + 0.35 * p.y + 1.2 * vn(p * 0.21 + u_seed);
+    float where = ss(0.45, 0.75, vn(p * vec2(0.11, 0.17) + u_seed * 5.0));
+    n.x += (vn(vec2(px * 0.8, p.y * 0.13 + u_seed * 2.3)) - 0.5) * 0.9 * u_press * where;
+    n.y += (vn(vec2(p.x * 0.07 + u_seed, p.y * 0.45)) - 0.5) * 0.25 * u_press;
   }
   // bubbles (raised, air underneath)
   float bubble = 0.0, bubbleRim = 0.0;
@@ -1095,7 +1115,7 @@ void main() {
     float inside = ss(1.0, 0.8, r);
     bubble = max(bubble, inside);
     bubbleRim = max(bubbleRim, exp(-pow((r - 1.0) * b.w / max(0.06, aa), 2.0)));
-    n.xy += q * inside * 0.12;
+    n.xy += q * inside * (TK == 4 ? 0.04 : 0.12);   // (glossy black vinyl mirrored the lamp in the bulge as a pale hole)
   }
   // ---- pleats: the strongest wrinkles of a clumsy hand are folds, the tape doubled over on itself in a narrow band
   float pleat = 0.0, pleatSh = 0.0, pleatHi = 0.0;
@@ -1109,9 +1129,9 @@ void main() {
     vec2 cd = vec2(cos(c.z), sin(c.z));
     vec2 nd = vec2(-cd.y, cd.x);
     float along = dot(p - c.xy, cd);
-    float d = dot(p - c.xy, nd) + (vn(vec2(along * 0.28, c.x * 3.1)) - 0.5) * 0.5;
+    float d = dot(p - c.xy, nd) + (vn(vec2(along * 0.28, c.x * 3.1)) - 0.5) * 1.0 + (vn(vec2(along * 1.3, c.y)) - 0.5) * 0.2;
     // (a pleat opens towards one side of the tape: wider there, pinched to nothing at the other)
-    float bw = max(0.0, 0.5 + 1.8 * fract(ch * 3.3) + (ch - 0.5) * 3.2 * along / u_wid);
+    float bw = max(0.0, 0.3 + 1.0 * fract(ch * 3.3) + (ch - 0.5) * 3.0 * along / u_wid);
     float inB = ss(-aa, aa, d) * ss(bw + aa, bw - aa, d) * step(0.05, bw);
     float side = dot(nd, Lt.xy);                       // > 0: the light comes from the +d side
     float e0d = exp(-pow(max(-d, 0.0) / 0.4, 2.0)) * step(d, 0.0), e1d = exp(-pow(max(d - bw, 0.0) / 0.4, 2.0)) * step(bw, d);
@@ -1282,7 +1302,7 @@ void main() {
   col += Fv * (specL(Rs, 0.34, 1.3) + roomL(Rs)) * aniso;
   // the scrim threads at a torn end are greyish cotton (some whiter than others)
   float cotN = 0.8 + 0.25 * vn(vec2(p.y * 17.0, u_seed + 31.0)) + 0.15 * vn(vec2(p.y * 5.0, u_seed + 7.0));
-  vec3 cot = toLin(vec3(0.74, 0.74, 0.72)) * cotN * diffuseL(vec3(0.0, 0.0, 1.0));
+  vec3 cot = toLin(vec3(0.68, 0.68, 0.66)) * cotN * diffuseL(vec3(0.0, 0.0, 1.0));
   col = mix(col, cot, fib * (1.0 - cov));
   col *= 1.0 - 0.12 * creaseLine;
   col += 0.25 * envL(R, 0.1, 2.0) * creaseLine * Fv;
@@ -1300,12 +1320,12 @@ void main() {
   // the doubled band: less shows through, a touch darker, a step with its shadow and lit edge
   if (pleat + pleatSh > 0.0) {
 #if TK == 0
-    col = mix(col, toLin(vec3(0.82, 0.83, 0.82)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.2 * pleat);
+    col = mix(col, toLin(vec3(0.82, 0.83, 0.82)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.08 * pleat);
 #else
-    col = mix(col, toLin(u_col) * diffuseL(n), 0.55 * pleat * (TK == 4 ? 0.0 : 1.0));
+    col = mix(col, toLin(u_col) * diffuseL(n), (TK == 2 ? 0.25 : TK == 4 ? 0.0 : 0.45) * pleat);
 #endif
     col *= (1.0 - 0.07 * pleat) * (1.0 - 0.28 * pleatSh);
-    col += vec3(0.09) * pleatHi * diffuseL(vec3(0.0, 0.0, 1.0));
+    col += vec3(TK == 0 ? 0.04 : 0.09) * pleatHi * diffuseL(vec3(0.0, 0.0, 1.0));
   }
   // ---- the turned-over end: the sticky back (no print on it), its rounded fold, a bit of lint
   if (u_fold.w > 0.5) {
@@ -1324,7 +1344,7 @@ void main() {
     vec3 back = toLin(vec3(0.17, 0.16, 0.15)) * lit + 0.07 * gloss;
 #endif
     // lint and a hair or two caught on the adhesive
-    float lint = ss(0.8, 0.9, vn(p * vec2(3.1, 2.6) + u_seed * 7.0)) * 0.5
+    float lint = ss(0.86, 0.94, vn(p * vec2(3.7, 3.1) + u_seed * 7.0)) * 0.4
       + ss(0.05, 0.0, abs(vn(p * 0.55 + u_seed * 11.0) - 0.5)) * ss(0.62, 0.72, vn(p * 0.4 + u_seed * 5.0)) * 0.7;
     back = mix(back, toLin(vec3(0.3, 0.27, 0.24)) * lit, lint * mv);
     // the fold itself is round: it catches the light on one side of the line
