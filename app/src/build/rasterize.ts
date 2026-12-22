@@ -582,6 +582,9 @@ function heuristicAdhesive(type: GlueTypeId, amount: number, dMm: number, open: 
   switch (type) {
     case 'none':
       return 0;
+    case 'stitched':
+      // the middle cannot lift: the seam goes all round it (the seam itself: computeLift)
+      return smoothstep(2.6, 3.4, dMm) * 0.8;
     case 'foam-pads':
       return 1;
     case 'glue-stick': {
@@ -650,6 +653,8 @@ function computeLift(
           const px = ox + (i + 0.5) * c, py = oy + (j + 0.5) * c;
           const nz = fbm2D(px, py, ns ^ 0x51ed27, 18 * mm, 2);
           adh[k] = heuristicAdhesive(type, look.glue.amount, dmm[k], 1 - open[k], nz);
+          // held at the stitches, a few mm apart: the edge between them can lift a little
+          if (type === 'stitched' && dmm[k] > 1.2 && dmm[k] <= 3) adh[k] = smoothstep(-0.15, 0.2, fbm2D(px, py, ns ^ 0x2c9, 5 * mm, 1));
         }
     }
     // distance from glue: blur the adhesive

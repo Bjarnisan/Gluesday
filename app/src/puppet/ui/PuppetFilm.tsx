@@ -24,6 +24,8 @@ import './puppet.css';
 
 const safeName = (s: string): string => s.trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ') || 'card';
 
+const STAND_IN = 'The recordings could not be read, so the computer’s voice sings instead.';
+
 /** Where the eyes and mouth seem to be on this picture piece. */
 async function guess(layer: Sitter): Promise<{ face: Face; found: boolean }> {
   const bmp = await getAssetBitmap(layer.assetId);
@@ -71,6 +73,7 @@ interface Made {
   size: number;
   seconds: number;
   sound: boolean;
+  standIn: boolean;
 }
 
 export function PuppetFilm() {
@@ -229,7 +232,9 @@ export function PuppetFilm() {
     try {
       const [{ soundTrack }, { singerOf }] = await Promise.all([import('../sound'), import('../film')]);
       const t = timing(settings.tune, falls);
-      const { track } = soundTrack(t, await singerOf(settings));
+      const who = await singerOf(settings);
+      if (who.kind === 'computer' && who.standIn) setError(STAND_IN);
+      const { track } = soundTrack(t, who);
       const from = Math.round(((t.sing - 2) / 12) * SR);
       play(track[0].subarray(from), track[1].subarray(from));
     } catch (e) {
@@ -252,7 +257,7 @@ export function PuppetFilm() {
       // (for the look of it from outside: tests read what was measured)
       (window as unknown as { __puppetReport?: unknown }).__puppetReport = { ...r.report, ms: r.ms, frames: r.frames };
       const url = URL.createObjectURL(new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: r.mime }));
-      setMade({ url, file: `${safeName(project.name)} - singing.${r.ext}`, ext: r.ext, size: r.bytes.length, seconds: r.seconds, sound: r.sound });
+      setMade({ url, file: `${safeName(project.name)} - singing.${r.ext}`, ext: r.ext, size: r.bytes.length, seconds: r.seconds, sound: r.sound, standIn: r.standIn });
     } catch (e) {
       if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -290,14 +295,32 @@ export function PuppetFilm() {
             ariaLabel="Voice"
             value={settings.voice}
             onChange={(voice) => (voice !== 'mine' || settings.mine ? set({ voice }, 'Choose the voice') : file.current?.click())}
-            columns={3}
+            columns={2}
             options={[
-              { value: 'dog', label: 'Dog', hint: 'Made by the computer' },
-              { value: 'cat', label: 'Cat', hint: 'Made by the computer' },
+              { value: 'dog', label: 'Dog', hint: 'Real barks' },
+              { value: 'cat', label: 'Cat', hint: 'Real meows' },
               { value: 'mine', label: 'My own pet', hint: 'From a sound file or the microphone' },
+              { value: 'computer', label: 'Other animal', hint: 'A voice made by the computer' },
             ]}
           />
-          {settings.voice !== 'mine' && <p className="pk-dlg-hint">This {settings.voice} voice is made by the computer, not a recording.</p>}
+          {(settings.voice === 'dog' || settings.voice === 'cat') && <p className="pk-dlg-hint">Recordings of real {settings.voice}s, moved to the tune.</p>}
+          {settings.voice === 'computer' && <p className="pk-dlg-hint">This voice is made by the computer, not a recording.</p>}
+          {settings.voice !== 'mine' && (
+            <>
+              <div className="pk-field-label pk-np-label">How big is your pet?</div>
+              <ChoiceChips<PuppetSettings['size']>
+                ariaLabel="How big is your pet?"
+                value={settings.size}
+                onChange={(size) => set({ size }, 'Size of the pet')}
+                columns={3}
+                options={[
+                  { value: 'small', label: 'Small', hint: 'Sings high' },
+                  { value: 'middle', label: 'In between' },
+                  { value: 'big', label: 'Big', hint: 'Sings low' },
+                ]}
+              />
+            </>
+          )}
           <div className="film-row">
             <Button onClick={() => file.current?.click()} disabled={busy || busyVoice || recording}>
               Use a sound file…
@@ -383,6 +406,7 @@ export function PuppetFilm() {
       {made && (
         <div className="film-result">
           <video src={made.url} controls autoPlay loop muted playsInline aria-label="Preview of the film" />
+          {made.standIn && <p className="pk-dlg-hint">{STAND_IN}</p>}
           {made.sound && <p className="pk-dlg-hint">The preview is muted. Press its speaker button to hear it.</p>}
           <p>
             <a href={made.url} download={made.file}>

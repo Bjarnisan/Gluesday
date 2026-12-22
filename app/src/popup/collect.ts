@@ -127,7 +127,7 @@ async function read(engine: Engine, project: Project): Promise<Read> {
 }
 
 /** The page of a folded card the pieces come from: the inside one being looked at, else the fuller inside page. */
-function source(project: Project): PageId | undefined {
+export function source(project: Project): PageId | undefined {
   if (!project.opening) return;
   const count = (p: PageId) => pageContent(project, p).layers.length;
   const open = openPage(project);
@@ -138,7 +138,7 @@ function source(project: Project): PageId | undefined {
 }
 
 /** A card page as an ordinary single card. */
-function single(project: Project, page: PageId | undefined): Project {
+export function single(project: Project, page: PageId | undefined): Project {
   const out = { ...(page ? pageProject(project, page) : project) };
   delete out.opening;
   // (where a piece was pulled off and moved is not printed, so it is not shown either)
@@ -148,7 +148,7 @@ function single(project: Project, page: PageId | undefined): Project {
   return out;
 }
 
-const plainly = (p: Project): Project => exportProject(p, 'home', { ...defaultOptions('home', p), table: false, look: 'plain' });
+export const plainly = (p: Project): Project => exportProject(p, 'home', { ...defaultOptions('home', p), table: false, look: 'plain' });
 
 export async function cardParts(project: Project): Promise<CardParts> {
   await document.fonts?.ready;

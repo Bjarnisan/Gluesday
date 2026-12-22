@@ -60,6 +60,39 @@ export function cutFilm(data: Uint8Array, width: number, height: number, skin?: 
   return { tex: part(px), ...(sk ? { skin: part(sk) } : {}), crop: [x0 / width, y0 / height, w / width, h / height], cells };
 }
 
+/** Loose glitter: a flake is about this wide, leans this much (RMS slope, as on glitter card) and mirrors this sharply. */
+const LOOSE_FLAKE_MM = 0.4, LOOSE_TILT = 0.42, LOOSE_ALPHA = 0.05;
+const flakeSkins = new WeakMap<Uint8Array | Uint8ClampedArray, { mm: number; skin: RtTexture }>();
+const chance = (x: number, y: number, k: number): number => {
+  let h = Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1) ^ Math.imul(k, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+};
+/**
+ * A skin for a painted film of loose glitter: every flake leans its own way, so its glint comes and goes as the card is tilted.
+ * `mm`: how wide the picture is on the card. (The flakes of the skin are not the painted ones; at this size the eye cannot tell.)
+ */
+export function flakeSkin(tex: RtTexture, mm: number): RtTexture {
+  const old = flakeSkins.get(tex.data);
+  if (old && old.mm === mm) return old.skin;
+  const { width, height, data } = tex, out = new Uint8Array(width * height * 4);
+  const per = mm / width / LOOSE_FLAKE_MM; // flakes per texel
+  for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i += 4) {
+    if (!data[i + 3]) continue;
+    const gx = (x + 0.5) * per, gy = (y + 0.5) * per, cx = Math.floor(gx), cy = Math.floor(gy);
+    let best = 9, fx = 0, fy = 0;
+    for (let v = cy - 1; v <= cy + 1; v++) for (let u = cx - 1; u <= cx + 1; u++) {
+      const dx = gx - u - chance(u, v, 1), dy = gy - v - chance(u, v, 2), d = dx * dx + dy * dy;
+      if (d < best) { best = d; fx = u; fy = v; }
+    }
+    const r = LOOSE_TILT * Math.sqrt(-Math.log(1 - 0.999 * chance(fx, fy, 3))), a = 2 * Math.PI * chance(fx, fy, 4), l = Math.hypot(r, 1);
+    skinTexel(out, i, (r * Math.cos(a)) / l, (r * Math.sin(a)) / l, 0, LOOSE_ALPHA);
+  }
+  const skin = { width, height, data: out };
+  flakeSkins.set(tex.data, { mm, skin });
+  return skin;
+}
+
 const inkFilms = new WeakMap<object, { key: string; film: RtFilm | null }>();
 /**
  * Handwriting and drawing as a film. The app lays ink over paper in sRGB, the tracer in linear light: the coverage is worked out for the

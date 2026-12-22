@@ -43,6 +43,9 @@ const DevProbe = import.meta.env.DEV ? lazy(() => import('../diag/devCrash')) : 
 // the pop-up card (popup/): loaded when it is asked for
 const PopupDialog = lazy(() => import('./popup/PopupDialog'));
 const SnowflakeDialog = lazy(() => import('../snowflake/SnowflakeDialog'));
+const AdventDialog = lazy(() => import('../advent/ui/AdventDialog'));
+// the toy theatre (theatre/): nothing of it is loaded until a show is asked for
+const ShowDialog = lazy(() => import('../theatre/ui/ShowDialog'));
 const QuickApp = lazy(() => import('../quick/QuickApp').then((m) => ({ default: m.QuickApp })));
 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
@@ -73,10 +76,22 @@ function DialogSwitch({ dialog }: { dialog: DialogId }) {
       );
     case 'export':
       return <ExportDialog />;
+    case 'advent':
+      return (
+        <Suspense fallback={null}>
+          <AdventDialog />
+        </Suspense>
+      );
     case 'popup':
       return (
         <Suspense fallback={null}>
           <PopupDialog />
+        </Suspense>
+      );
+    case 'show':
+      return (
+        <Suspense fallback={null}>
+          <ShowDialog />
         </Suspense>
       );
     case 'about':

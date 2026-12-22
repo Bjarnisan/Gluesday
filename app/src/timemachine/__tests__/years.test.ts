@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PAPER_TYPES } from '../../model/papers';
-import { fallPlan, type Unit } from '../maps';
+import { fallPlan, hangPlan, type Unit } from '../maps';
 import * as M from '../model';
 
 const fridge = M.STORIES.fridge;
@@ -8,7 +8,7 @@ const fridge = M.STORIES.fridge;
 /** A square piece `size` px wide at (x, y). */
 function unit(layerId: string, x: number, y: number, size: number, holds: number, skill = 0.5): Unit {
   const rgba = new Uint8ClampedArray(size * size * 4).fill(255);
-  return { layerId, piece: 0, patches: [{ x, y, w: size, h: size, rgba, edge: null }], cls: 0, ink: 0, skill, fix: 0, holds, heavy: 0, lit: false, drawn: false, glitter: false, what: '' };
+  return { layerId, piece: 0, patches: [{ x, y, w: size, h: size, rgba, edge: null }], cls: 0, ink: 0, skill, fix: 0, holds, heavy: 0, stay: 1, lit: false, drawn: false, glitter: false, what: '' };
 }
 const card = (units: Unit[]) => ({ project: { id: 'card' } as never, units });
 
@@ -48,18 +48,38 @@ describe('skill', () => {
 
 describe('falling', () => {
   it('is the same every time', () => {
-    const units = Array.from({ length: 20 }, (_, i) => unit(`l${i}`, i * 40, 0, 20, 30));
+    const units = Array.from({ length: 20 }, (_, i) => unit(`l${i}`, i * 40, 0, 20, 80));
     expect([...fallPlan(card(units), fridge).values()]).toEqual([...fallPlan(card(units), fridge).values()]);
   });
 
   it('keeps a piece until what is stuck on it has gone', () => {
     const under = unit('under', 0, 0, 100, 1);
     const held = unit('on', 20, 20, 40, Infinity);
+    expect(fallPlan(card([under]), fridge).has(under)).toBe(true);
     expect(fallPlan(card([under, held]), fridge).has(under)).toBe(false);
-    const tape = unit('tape', 20, 20, 40, 30);
+    const tape = unit('tape', 20, 20, 40, 80);
     const plan = fallPlan(card([under, tape]), fridge);
     if (plan.has(tape)) expect(plan.get(under)).toBeGreaterThanOrEqual(plan.get(tape)!);
     else expect(plan.has(under)).toBe(false);
+  });
+});
+
+describe('staying on', () => {
+  it('keeps small things and letters longer than large sheets', () => {
+    expect(M.stickiness(80, false)).toBeGreaterThan(M.stickiness(4000, false));
+    expect(M.stickiness(80, true)).toBeGreaterThan(M.stickiness(80, false));
+  });
+
+  it('lets some of what stays hang by a corner, never what has something on it or what God-like made', () => {
+    const units = Array.from({ length: 60 }, (_, i) => ({ ...unit(`l${i}`, i * 40, 0, 20, 160), piece: 0 }));
+    const fallen = fallPlan(card(units), fridge);
+    const hanging = hangPlan(card(units), fridge, fallen);
+    expect(hanging.size).toBeGreaterThan(0);
+    for (const u of hanging.keys()) expect(fallen.has(u)).toBe(false);
+    const covered = units.flatMap((u, i) => [u, { ...unit(`on${i}`, i * 40, 0, 20, Infinity), piece: 0 }]);
+    expect(hangPlan(card(covered), fridge, fallPlan(card(covered), fridge)).size).toBe(0);
+    const fine = units.map((u) => ({ ...u, skill: 1 }));
+    expect(hangPlan(card(fine), fridge, fallPlan(card(fine), fridge)).size).toBe(0);
   });
 });
 

@@ -14,10 +14,11 @@ const v3 = (a: readonly number[]): V3 => [a[0], a[1], a[2]];
 const dec = (v: number): number => (v <= 10.31 ? v / 3294.6 : Math.pow((v / 255 + 0.055) / 1.055, 2.4));
 const enc = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)));
 
-/** How much of a foil is mirror, and how much deeper its crumples are drawn than in the 3D paper mode. */
-const FOIL_METAL = 0.5, FOIL_CRUMPLE = 4;
+/** How much of a foil is mirror (the rest keeps a facet that looks into a dark corner from going black), and how much deeper its crumples
+ * are drawn than in the 3D paper mode: the eye looks straight down with parallel rays, so only the crumples tell the facets apart. */
+const FOIL_METAL = 0.93, FOIL_CRUMPLE = 1.3;
 /** Glitter chips are partly mirror: the paper type's own metallic share. */
-const GLITTER_METAL = 0.6;
+const GLITTER_METAL = 0.65;
 
 const faces = new WeakMap<object, { key: string; tex: RtTexture }>();
 
@@ -104,8 +105,6 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
     const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print });
     const coated = p.coatSigmaUm > 0;
     const paper = side === 'wall' ? undefined : paperDetailOf(p, m.seed);
-    // (the tracer's room is smooth, nine numbers: a mirror shows little of it and none of its contrast. Some diffuse light and
-    // deeper crumples make foil read as it does in the 3D paper mode, which has a sharp environment picture)
     if (paper && p.metalness > 0) paper.crumple.slope *= FOIL_CRUMPLE;
     return {
       thicknessMm: m.thicknessMm, tooth: 0, metal: p.metalness * FOIL_METAL,
@@ -113,7 +112,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
       netColor: !(coated && p.coatSigmaUm < 0.3),
       roughness: p.roughness ** 2,
       f0: 0.04 * p.specular,
-      coat: coated ? { sigmaUm: p.coatSigmaUm, alpha: p.coatRoughness ** 2, peelSlope: p.peelSlope, peelTileMm: TOOTH_CELLS * p.peelMm } : undefined,
+      coat: coated ? { sigmaUm: p.coatSigmaUm, alpha: p.coatRoughness ** 2, peelSlope: p.peelSlope, peelTileMm: TOOTH_CELLS * p.peelMm, waveSlope: p.waveSlope } : undefined,
       flakeMm: p.flakeMm,
       ...(p.flakeMm > 0 ? { metal: GLITTER_METAL } : {}),
       transmit: side === 'wall' || dense ? 0 : p.transmittance,

@@ -29,7 +29,7 @@ import { FULLSCREEN_VS } from '../render/shaders/finish';
 import { PIECE_VS } from '../render/shaders/piece';
 import { GLUE_TRANSLUCENCY, clamp, hexToRgb, matScale } from '../render/util';
 import { hashSeed, Rng } from '../util/random';
-import { paintFlat } from './flat';
+import { paintFlat, paintShine } from './flat';
 import { tissueRings } from './tissue';
 import type { Flame } from './flame';
 import { BURN_FS, CARD_FS, CREASES_FS, DESK_FS, FLAT_FS, HOLE_FS, INK_FS, LIGHT_BENT_FS, LIGHT_FS, SEEN_FS, SHEET_FS, SMEAR_FS, TISSUE_FS, WINDOW_FS } from './shaders';
@@ -41,6 +41,8 @@ export interface CandleHost {
   noise(): WebGLTexture;
   picture(input: RenderInput): { tex: WebGLTexture; w: number; h: number } | null;
   creases(project: Project): ReturnType<CreasePass['sheet']>;
+  /** The card's cocoa stain as the flat picture multiplies by it; null on a clean card. */
+  spill(project: Project): WebGLTexture | null;
   /** The card's burn as a texture over the card (rgb multiplies, a = hole); null for a card that was never on fire. */
   burn(project: Project): WebGLTexture | null;
 }
@@ -264,15 +266,16 @@ export class CandlePass {
   }
 
   /** Tape and craft things of these layers as one picture of the card (kept while they stay the same). */
-  private flat(project: Project, layers: readonly RenderLayer[], what: 'stop' | 'cover', slot: string): WebGLTexture | null {
-    const list = layers.map((r) => r.layer).filter((l) => l.kind === 'tape' || l.kind === 'craft');
+  private flat(project: Project, layers: readonly RenderLayer[], what: 'stop' | 'cover' | 'shine', slot: string): WebGLTexture | null {
+    const holed = what === 'shine' ? layers.filter((r) => r.built?.craft?.holes) : [];
+    const list = what === 'shine' ? [] : layers.map((r) => r.layer).filter((l) => l.kind === 'tape' || l.kind === 'craft');
     const name = `${what}:${slot}`;
-    const key = [project.canvas, ...list];
+    const key = [project.canvas, ...list, ...holed.map((r) => r.built)];
     const old = this.flats.get(name);
     if (old && old.key.length === key.length && old.key.every((v, i) => v === key[i])) return old.tex;
     const gl = this.host.kit.gl;
     if (old?.tex) gl.deleteTexture(old.tex);
-    const c = list.length ? paintFlat(project, list, what) : null;
+    const c = what === 'shine' ? (holed.length ? paintShine(project, holed) : null) : list.length ? paintFlat(project, list, what) : null;
     const tex = c ? this.host.kit.texture({ width: c.width, height: c.height, source: c, mipmap: true }) : null;
     this.flats.set(name, { key, tex });
     return tex;
@@ -385,6 +388,7 @@ export class CandlePass {
     this.card(input, view, W, H, k);
     gl.enable(gl.BLEND);
     if (project.crease) this.creases(project, view, W, H, k);
+    if (project.spill) this.stained(project, view, W, H);
     if (project.burn) this.burnt(project, view, W, H);
     let from = 0;
     c.windows.forEach((w, i) => {
@@ -457,6 +461,19 @@ export class CandlePass {
     }
   }
 
+  /** A cocoa stain stops more of the light than it looks to by day (as a scorch does; no holes: the alpha is opaque). */
+  private stained(project: Project, view: Mat3, W: number, H: number): void {
+    const { kit } = this.host;
+    const gl = kit.gl;
+    const tex = this.host.spill(project);
+    if (!tex) return;
+    const p = this.quad(kit.program('candle-burn', PIECE_VS, BURN_FS), view, mat3Translate(0, 0), W, H).tex('u_burn', tex).f('u_card', W, H);
+    gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+    p.f('u_pass', 0);
+    kit.drawQuad();
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
   /** Holes and scorched paper of a card that was on fire. (Pieces have theirs in their own pictures.) */
   private burnt(project: Project, view: Mat3, W: number, H: number): void {
     const { kit } = this.host;
@@ -495,6 +512,11 @@ export class CandlePass {
     }
     const stop = this.flat(project, layers, 'stop', slot);
     if (stop) this.drawFlat(project, view, stop);
+    const shine = this.flat(project, layers, 'shine', slot);
+    if (shine) {
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.drawFlat(project, view, shine);
+    }
     gl.blendFunc(gl.DST_COLOR, gl.ONE);
     for (const rl of layers) if (rl.layer.kind === 'glue') this.smear(project, rl, view);
   }

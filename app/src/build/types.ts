@@ -160,6 +160,8 @@ export interface BuiltPiece {
 }
 
 export interface BuiltLayer {
+  /** A sewn (or once sewn) piece: its thread and needle holes, a craft sprite of their own (craftbox/sewn.ts). */
+  seam?: import('../craftbox/sprites').Sprite;
   /** Craft box layers (no paper pieces): the thing as a relief sprite, in build px around the layer's origin. */
   craft?: import('../craftbox/sprites').Sprite;
   layerId: ID;

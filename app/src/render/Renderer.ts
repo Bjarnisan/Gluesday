@@ -81,6 +81,9 @@ import { BurnCardPass } from './burnCard';
 import { hasHoles } from '../model/burn';
 import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
 import { EdgeWarp, wavyEdge } from './edgeWarp';
+import { SpillCardPass } from './spillCard';
+import { spillRelief } from '../spill/relief';
+import { hasSpill } from '../model/spill';
 import { creaseEpoch } from '../crumple/maps';
 
 /** The card's own edge and handling skill, a LADDER value (model/skill.ts): .475 = research .7, the pre-ladder look. */
@@ -319,6 +322,8 @@ export class Renderer {
   /** Baked peel marks of the card (render/peelBake.ts), by key of project.peels + card size; null key = none. */
   protected peelTex: { key: string; tex: WebGLTexture } | null = null;
   private burnPass: BurnCardPass | null = null;
+  /** The cocoa stain of the card (render/spillCard.ts); null until a card has one. */
+  private spillPass: SpillCardPass | null = null;
   /** The creases of a crumpled card (render/creaseDraw.ts); null until a card has any. */
   private creases: CreasePass | null = null;
   private edgeWarp: EdgeWarp | null = null;
@@ -723,7 +728,7 @@ export class Renderer {
     const c = input.candle;
     const code = c ? candleCode() : null;
     if (c && code) {
-      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic) : null });
+      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic) : null, spill: (p) => p.spill ? (this.spillPass ??= new SpillCardPass(this.kit)).mask(p.spill, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4) : null });
       if (this.bentCandle) [this.candlePass.bent, this.bentCandle] = [this.bentCandle, null];
       this.candlePass.after(input, c, reg, f, info.lightDir, this.flame);
       f.flame = this.flame;
@@ -1643,6 +1648,8 @@ export class Renderer {
     if (this.wearTexture) gl.deleteTexture(this.wearTexture);
     if (this.peelTex) gl.deleteTexture(this.peelTex.tex);
     this.peelTex = null;
+    this.spillPass?.dispose();
+    this.spillPass = null;
     this.burnPass?.dispose();
     this.burnPass = null;
     this.creases?.rest();
@@ -1677,7 +1684,7 @@ export class Renderer {
     const k: unknown[] = [
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', layoutOf(p).frameRect.join(','),
-      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels, p.burn, input.underImage,
+      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels, p.burn, p.spill, input.underImage,
     ];
     if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);
     for (const rl of input.layers) {
@@ -1695,9 +1702,37 @@ export class Renderer {
 
   /** What draws the creases of a crumpled card, called before each layer and after the last; null for every other card. */
   private creasesFor(project: Project, input: RenderInput, f: Frame, view: Mat3, pxPerMm: number, rig: RigGpu, restore: () => void): ((next: number) => void) | null {
+    // a card that was wet stands in waves (spill/relief.ts): drawn after the last layer, with or without creases
+    const waves = hasSpill(project) ? spillRelief(project) : null;
+    if (!waves) return this.foldsFor(project, input, f, view, pxPerMm, rig, restore);
+    const folds = this.foldsFor(project, input, f, view, pxPerMm, rig, restore);
+    const pass = (this.creases ??= new CreasePass(this.kit, this.floatTargets));
+    return (next) => {
+      folds?.(next);
+      if (next !== input.layers.length) return;
+      restore();
+      this.cardScissor();
+      this.copyHeight(f, null);
+      this.cardScissor();
+      pass.drawWaves(
+        {
+          project, view, pxPerMm,
+          heights: f.hread.textures[0],
+          size: [f.w, f.h],
+          cardH: 0,
+          setRig: (p) => this.setRig(p, rig),
+          copyHeights: () => {},
+        },
+        waves,
+      );
+      restore();
+    };
+  }
+
+  private foldsFor(project: Project, input: RenderInput, f: Frame, view: Mat3, pxPerMm: number, rig: RigGpu, restore: () => void): ((next: number) => void) | null {
     if (!project.crease) {
-      if (this.creases) this.creases.rest();
-      this.creases = null;
+      if (this.creases && !hasSpill(project)) this.creases.rest();
+      if (!hasSpill(project)) this.creases = null;
       return null;
     }
     const pass = (this.creases ??= new CreasePass(this.kit, this.floatTargets));
@@ -2150,6 +2185,8 @@ export class Renderer {
         width: W, height: H, pxPerMm, view, base: img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc,
         core: hexToRgb(cardPaper.coreColor), dyedThrough: cardPaper.dyedThrough, light: light.dir, image: img ? img.tex : null, imgMap,
       }, dummy);
+      // what spilt cocoa left on the card (render/spillCard.ts)
+      if (project.spill) (this.spillPass ??= new SpillCardPass(kit)).draw(project.spill, { view, widthPx: W, heightPx: H, pxPerMm });
       // what fire left on the card (render/burnCard.ts)
       if (project.burn) {
         try {

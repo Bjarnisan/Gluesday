@@ -1,6 +1,8 @@
 /** Tape and craft things as flat shapes on the card: how much light they stop. (Glue is drawn from its own maps, pass.ts.) */
-import { craftRings } from '../craftbox/model';
+import { craftRings, threadStrokes } from '../craftbox/model';
 import { layerMatrix } from '../engine/Engine';
+import { strokeOutline } from '../engine/layerGeometry';
+import type { RenderLayer } from '../render/contracts';
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { TAPE_T } from '../model/transmission';
 import type { Layer, Project, Vec2 } from '../model/types';
@@ -24,9 +26,39 @@ export function flatShapes(p: Project, l: Layer): FlatShape[] {
     const c = hexToRgb(l.color).map((v) => 1 - op + op * T * Math.pow(Math.min(1, Math.pow(v, 2.2) / 0.9), 0.5));
     return [{ rings: [ring], rgb: [c[0], c[1], c[2]] }];
   }
+  // thread stops little light, and only where it lies
+  if (l.kind === 'craft' && l.craft === 'thread') return threadStrokes(l, k).map((s) => ({ rings: [at(strokeOutline(s, (l.sizeMm / 2) * k))], rgb: [0.12, 0.12, 0.12] }));
   // a button, eyes, wool: nothing comes through
   if (l.kind === 'craft') return [{ rings: craftRings(p, l, k).map(at), rgb: [0, 0, 0] }];
   return [];
+}
+
+/** The light that comes through needle holes, white on black over the whole card; null when nothing is pricked. */
+export function paintShine(p: Project, layers: readonly RenderLayer[]): OffscreenCanvas | null {
+  const pricked = layers.filter((r) => r.built?.craft?.holes);
+  if (!pricked.length) return null;
+  const { widthPx: W, heightPx: H } = p.canvas;
+  const k = Math.min(1, 1600 / Math.max(W, H));
+  const c = new OffscreenCanvas(Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k)));
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'lighter';
+  const r = (0.45 * p.canvas.dpi) / 25.4;
+  for (const { built, layerMatrix: m } of pricked) {
+    const holes = built!.craft!.holes!;
+    g.setTransform(c.width / W, 0, 0, c.height / H, 0, 0);
+    g.fillStyle = '#c8c8c8';
+    g.beginPath();
+    for (let i = 0; i < holes.length; i += 2) {
+      // (sprites are in build px: the layer's matrix takes those to the card)
+      const [x, y] = mat3Apply(m, holes[i], holes[i + 1]);
+      g.moveTo(x + r, y);
+      g.arc(x, y, r, 0, 2 * Math.PI);
+    }
+    g.fill();
+  }
+  return c;
 }
 
 /** Painted over the whole card, square roots of the values so that 8 bits hold the dark ones; null when there is nothing. */

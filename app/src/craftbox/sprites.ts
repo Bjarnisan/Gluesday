@@ -4,6 +4,8 @@
  * (craftPass.ts) light it with the card's own light rig and march its heights for the shadows.
  */
 import { eyePair, type CraftSpec } from './model';
+import { STITCH_MM } from './stitches';
+import { threadSprite } from './thread';
 
 export interface Sprite {
   /** Build px of the sprite's top left corner, around the layer's origin. */
@@ -21,6 +23,8 @@ export interface Sprite {
   ext: Uint8Array;
   /** true: it follows the height under each pixel (yarn drapes over paper edges). */
   drape: boolean;
+  /** Needle holes through the paper, x, y pairs in the sprite's px space (build px): a candle shines through them. */
+  holes?: Float32Array;
 }
 
 type Rgb = [number, number, number];
@@ -32,7 +36,7 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-function rng(seed: number): () => number {
+export function rng(seed: number): () => number {
   let s = (seed * 2654435761) >>> 0 || 1;
   return () => {
     s = (s + 0x6d2b79f5) >>> 0;
@@ -47,7 +51,7 @@ function rng(seed: number): () => number {
 const own = (seed: number, s: number, k: number) => rng((Math.imul(seed + 1, 73856093) ^ Math.imul(s + 1, 19349663) ^ Math.imul(k + 1, 83492791)) >>> 0);
 
 /** Value noise in [-1, 1]. */
-function noise(x: number, y: number, seed: number): number {
+export function noise(x: number, y: number, seed: number): number {
   const xi = Math.floor(x);
   const yi = Math.floor(y);
   const fx = x - xi;
@@ -68,7 +72,7 @@ export function hexRgb(hex: string): Rgb {
 }
 
 /** Working buffers: premultiplied-over compositing of fragments, back to front. */
-class Canvas {
+export class Canvas {
   readonly n: number;
   /** Below 1 in a coarse first look: widths given in full-size px shrink with it, so the thing keeps its density. */
   fine = 1;
@@ -333,7 +337,7 @@ function button(it: CraftSpec, ppm: number): Sprite {
   const offD = R * 0.34 * slop * slop * (0.5 + rand());
   const c = mid + Math.cos(offA) * offD;
   const cy = mid + Math.sin(offA) * offD;
-  glueSquish(cv, mid, mid, R, slop, it.seed + 11);
+  if (!it.sewn) glueSquish(cv, mid, mid, R, slop, it.seed + 11);
   const holeA = (rand() - 0.5) * 2.6 * slop;
   const holeD = R * 0.23;
   const holeR = R * 0.105;
@@ -385,7 +389,7 @@ function button(it: CraftSpec, ppm: number): Sprite {
   const light = colour[0] + colour[1] + colour[2] > 2.2;
   const drawn = rand() < 0.6 || light ? ([0.2, 0.19, 0.22] as Rgb) : ([0.94, 0.91, 0.83] as Rgb);
   // matching thread: the button's own colour, a shade apart so the stitch still reads
-  const thread: Rgb = neat ? (colour.map((v) => v * (light ? 0.74 : 0.62)) as Rgb) : drawn;
+  const thread: Rgb = it.sewn ? hexRgb(it.sewn) : neat ? (colour.map((v) => v * (light ? 0.74 : 0.62)) as Rgb) : drawn;
   const lift = tilt + T * 0.6 + gap;
   const sew = (ax: number, ay: number, bx: number, by: number, bow: number, h0: number, h1: number, width = 0.42, tied = false) => {
     const dx = bx - ax, dy = by - ay;
@@ -414,7 +418,8 @@ function button(it: CraftSpec, ppm: number): Sprite {
       cv.sy[i] = cv.ny[i];
     });
   };
-  const pairs = neat ? ([[0, 2], [1, 3]] as const) : slop > 0.55 && rand() < 0.6 ? ([[0, 2]] as const) : ([[0, 1], [3, 2]] as const);
+  // (a button that is really sewn on has thread through all four holes)
+  const pairs = neat ? ([[0, 2], [1, 3]] as const) : !it.sewn && slop > 0.55 && rand() < 0.6 ? ([[0, 2]] as const) : ([[0, 1], [3, 2]] as const);
   // an everyday hand pulls one plain stitch through each pair of holes; a master and a small child double it
   const plain = !neat && slop <= 0.55;
   for (const [a, b] of pairs)
@@ -913,5 +918,11 @@ export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
       return cotton(it, pxPerMm, fine);
     case 'pin':
       return pin(it, pxPerMm);
+    case 'thread':
+      return threadSprite(
+        { strokes: it.strokes ?? [], stitch: it.stitch ?? 'back', color: it.color, sizeMm: it.sizeMm, skill: it.skill, seed: it.seed, len: it.len ?? STITCH_MM, room: it.room ?? 40, seam: it.seam, show: it.show },
+        pxPerMm,
+        fine,
+      );
   }
 }

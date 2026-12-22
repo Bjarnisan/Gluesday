@@ -11,6 +11,7 @@ import { ringBounds } from '../rip';
 import { clamp01, smooth, type Pt } from '../types';
 import { patchOf, ringsPath, spriteOf, takeShot, type Canvas, type Sprite, type View } from './sprites';
 import type { StageHost } from './stage';
+import { drawNeedle, sewMs } from './needle';
 
 const WAIT_MS = 600;
 /** The picture from before gives way at the end, so the piece's own shadow does not pop in. */
@@ -25,13 +26,14 @@ interface Piece {
   glue: boolean;
   tape: number | null; // the turn of a strip that is rolled down
   how: How;
-  line: { points: Pt[]; widthMm: number } | null;
+  line: { points: Pt[]; widthMm: number; thread?: string } | null;
+  ms: number;
 }
 
 /** Pen ink is not a thing that is put down (ink on a piece comes and goes with that piece's own picture). */
 const isInk = (l: Layer): boolean => l.kind === 'text' && !!l.written;
 
-const howOf = (l: Layer, line: boolean): How => (l.kind === 'craft' ? (line ? 'lay' : 'drop') : (l.kind === 'image' || l.kind === 'text' || l.kind === 'shape') && l.sticker ? 'stick' : 'hand');
+const howOf = (l: Layer, line: boolean): How => (l.kind === 'craft' ? (l.craft === 'thread' && line ? 'sew' : line ? 'lay' : 'drop') : (l.kind === 'image' || l.kind === 'text' || l.kind === 'shape') && l.sticker ? 'stick' : 'hand');
 
 /** The first `share` of a line as a band: what of a thread is down already. */
 function laid(line: { points: Pt[]; widthMm: number }, share: number): Path2D {
@@ -60,6 +62,8 @@ interface Arrival {
   manner: Manner;
   bornAt: number;
   pieces: Piece[] | null;
+  /** The pieces were there already: they are only being sewn on. */
+  sewing?: boolean;
   t0: number;
   totalMs: number;
 }
@@ -91,6 +95,20 @@ export class Arrivals {
     if (!src || src.width <= 1) return;
     this.arrival = { ids, project, before: takeShot(src), view: this.view(project.canvas.dpi), manner: mannerOf(skill), bornAt: this.host.now(), pieces: null, t0: 0, totalMs: 0 };
     this.start();
+  }
+
+  /** Pieces that lay there have just been sewn on: the needle goes round them. */
+  sew(project: Project, ids: ID[], skill: number): void {
+    this.arrive(project, ids, skill);
+    if (this.arrival) this.arrival.sewing = true;
+  }
+
+  /** A press anywhere ends the sewing at once (it takes longer than the other animations). */
+  skipSewing(): void {
+    if (this.arrival?.pieces?.some((p) => p.how === 'sew')) {
+      this.arrival = null;
+      this.draw();
+    }
   }
 
   grab(project: Project, ids: ID[], stuck: boolean): void {
@@ -142,12 +160,12 @@ export class Arrivals {
     const src = this.host.source();
     if (!src || !shown || !a.ids.every((id) => shown.layers.some((l) => l.id === id)) || !this.host.built(a.ids)) return;
     const seen = this.host.visible(shown);
-    const found = shown.layers.filter((l) => a.ids.includes(l.id) && seen(l) && !isInk(l)).flatMap((layer) => this.host.pieces(shown, layer).map((piece) => ({ layer, piece })));
+    const found = shown.layers.filter((l) => a.ids.includes(l.id) && seen(l) && !isInk(l)).flatMap((layer) => (a.sewing && layer.kind !== 'craft' ? (this.host.seam?.(shown, layer) ?? []) : this.host.pieces(shown, layer)).map((piece) => ({ layer, piece })));
     if (!found.length) return;
     const starts = arriveStarts(found.length, a.manner);
     const shot = takeShot(src);
     a.pieces = found.map(({ layer, piece }, i): Piece => {
-      const how = howOf(layer, !!piece.line);
+      const how: How = a.sewing ? 'sew' : howOf(layer, !!piece.line);
       // (a sticker has its own glue; craft box things are dabbed where it cannot be seen)
       const glued = how === 'hand' && layer.kind !== 'tape' && layer.kind !== 'glue' && shown.editMode !== 'dry-fit' && resolveLook(shown, layer).glue.type !== 'none';
       return {
@@ -159,10 +177,12 @@ export class Arrivals {
         tape: layer.kind === 'tape' ? layer.transform.rotation : null,
         how,
         line: piece.line ?? null,
+        // (the hand's pace: a careful one is slower)
+        ms: how === 'sew' && piece.line ? sewMs(piece.line.points, a.manner.ms / 500) : a.manner.ms,
       };
     });
     a.t0 = now;
-    a.totalMs = Math.max(...a.pieces.map((p) => p.startMs)) + a.manner.ms;
+    a.totalMs = Math.max(...a.pieces.map((p) => p.startMs + p.ms));
   }
 
   private paint(now: number, engineDrew: boolean): void {
@@ -206,7 +226,7 @@ export class Arrivals {
     const dpr = this.host.view().dpr;
     for (const p of a.pieces!) {
       const b = ringBounds(p.rings);
-      const u = (t - p.startMs) / a.manner.ms;
+      const u = (t - p.startMs) / p.ms;
       if (p.glue && u < IN_AIR) {
         const box = { x: b.x0 * v.k + v.ox, y: b.y0 * v.k + v.oy, w: (b.x1 - b.x0) * v.k, h: (b.y1 - b.y0) * v.k };
         const line = lineUpTo(glueZigzag(box, Math.round(b.x0 * 31 + b.y0 * 17)), clamp01((t - p.startMs + GLUE_MS) / GLUE_MS));
@@ -238,6 +258,17 @@ export class Arrivals {
         x.clip(ringsPath([[at(lo, y0), at(hi, y0), at(hi, y1), at(lo, y1)]]));
         still(s, 1);
         x.restore();
+        continue;
+      }
+      if (p.how === 'sew') {
+        const share = clamp01(u / 0.94);
+        x.save();
+        mm();
+        x.clip(laid(p.line!, share));
+        still(s, 1);
+        x.restore();
+        mm();
+        drawNeedle(x, p.line!.points, share, p.line!.thread ?? '#b3262c');
         continue;
       }
       if (p.how === 'lay') {

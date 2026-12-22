@@ -134,7 +134,7 @@ Same card, light from low on the left, pieces glued loosely. Compared with real 
 
 **Still behind Standard**
 - Wrinkles from wet glue and creases in tape that lies over an edge are weaker or missing: the shared 3D scene has no such shapes.
-- Foil has fewer creases, and glitter paper is darker.
+- Glitter card is darker than in Standard in the dim rooms (studio, fireside, candles, flatbed scanner).
 - Curved thin paper can show small flat facets close up (the scene's triangles are about 1 mm).
 
 Some of what Standard has more of is not realism. Its pale scratches on dyed letters are listed as a fault in
@@ -156,6 +156,20 @@ hardly any falloff to compute. With a near window the light has the range of rea
 of it. Both causes are shared by all modes, so fixing the lamps and the curve helps all three at once. The 600 mm row goes past the
 owner's 15 % limit on uneven light and needs the owner's decision.
 
+### What shiny things mirror
+
+The room light above is nine smooth numbers: enough for matte paper, nothing to see in a mirror. So there is a second, sharp picture of
+a room (256 x 256, `room.ts`), baked by Standard's own environment code when the lights or the room change. It is the Light tab's room
+(its lamps follow the rig's direction, colour and strength, and Reflections scales it); "Plain grey" gets a photographer's desk room:
+a window where the key lamp is, a ceiling lamp, walls, a floor and two dark things. Only the sharp part of a surface's mirror
+reflection looks into it (roughness under 0.15 fully, over 0.4 not at all), and only bounces that left a mirror do. Matte paper and
+the white card are unchanged. Lamps are still sampled directly, so the room adds the window frame and walls round their highlights.
+
+Straight down, the rays are parallel, but the room is looked up as a mirror seen from Standard's camera above the card would
+(`away` in `shaders.ts`). Three things are matched by eye to Standard and are not physics: a photo print takes in a little less of a
+bright window than a mirror (`soft`), some chips of glitter card are turned to the main lamp and whitened (`GLINT_SHARE`), and
+glitter glue keeps less of its painted colour (`GEL_DEEP`, `GEL_TINT`). Foil uses the facet field of 3D paper and Standard.
+
 ## What ray tracing cannot fix
 
 - Wrong shapes: cut lines, tears, curls and glue ridges come from the geometry. More detail there helps every 3D mode.
@@ -167,13 +181,14 @@ owner's 15 % limit on uneven light and needs the owner's decision.
 No kind of layer is left out. `everyKind.test.ts` checks that each one reaches the tracer, `scripts/raytrace-kinds.mjs` that it shows
 in the picture. What has no shape in the shared 3D scene (clear stickers, the marks of lifted pieces, any new kind) is a flat picture
 made by Standard, with its shadow painted in. Buttons, eyes, yarn and wool have their real shape (`craft.ts`); the way a clear dome bends the
-light over an eye is left out, and the eye mirrors the lamp but not the window's panes: the traced room is nine smooth numbers.
+light over an eye is left out.
 
 - **Flat glue, tape and glitter are pictures, not shapes.** (Hot glue, thick white glue and glitter glue are real shapes: tinted by
   their thickness, with a shine; they do not bend the light behind them.) The app's own passes paint the pictures, and the tracer lays them on the card as
   see-through films. They cast and receive shadows, and their highlights are traced, so they move when the card is tilted. Their
   relief is still painted for the card's light, and glue ridges throw no shadow.
-- The glints of poured glitter and of clear stickers are painted: they stay when the card is tilted.
+- Poured glitter keeps its painted colours, and each flake also gets a mirror of its own direction (`flakeSkin` in `films.ts`), so glints
+  move with the tilt. The mirrors are not the very flakes that were painted. The glints of clear stickers are still painted.
 - Cotton wool has no real light inside it. Its walls away from the lamp are lit as if they faced up, and its loose fibres shade half as much.
 - On a folded corner the print on its hidden side does not tint the light that comes through.
 - The thin ghost of the back print, and paler paper at grazing angles.

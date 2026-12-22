@@ -20,6 +20,7 @@ import { mat3Mul, mat3Translate } from '../render/glkit';
 import { SceneBuilder, type Scene3D } from '../three/scene3d';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, type AdapterOptions } from './fromScene3d';
+import { RoomBaker } from './room';
 import type { RtCamera, RtScene, RtTexture } from './scene';
 import { RayTracer } from './tracer';
 
@@ -88,6 +89,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   /** The job the tracer holds, and the picture made from it. */
   private traced: { job: Job; scene: unknown[] } | null = null;
   private films: FilmReader;
+  private rooms: RoomBaker;
   /** The sheets the tracer holds, the films painted for them, and how sharp those are (px per mm). */
   private held: { sheets: Scene3D; films: Map<string, RtFilm>; pxPerMm: number } | null = null;
   private pic: { pic: Pic; job: Job; samples: number } | null = null;
@@ -114,6 +116,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   constructor(private host: RenderModeHost) {
     super(host.kit, createGluePass(host.kit));
     this.films = new FilmReader(this.kit, this.glue, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f), () => !!this.pieceWait());
+    this.rooms = new RoomBaker(this.kit, () => this.prog('render-env-bake'));
     RayTracer.create().then(
       (t) => {
         if (this.gone) return t.dispose();
@@ -317,7 +320,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0) };
     if (kept) t.setView(view, w, h, j.camera);
     else {
-      const rt = fromScene3D(scene, { view, films, seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
+      const rt = fromScene3D(scene, { view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
       const t3 = performance.now();
       if (sameSheets && rt.materials.length === t.materialCount) {
         t.setLook(rt);

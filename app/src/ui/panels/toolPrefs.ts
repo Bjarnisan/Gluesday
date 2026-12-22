@@ -4,7 +4,7 @@
  * OWNER: panels/viewport agent.
  */
 import { create } from 'zustand';
-import type { CraftKind, GlueTypeId, RGB, TapeKind } from '../../model/types';
+import type { CraftKind, GlueTypeId, RGB, StitchKind, TapeKind } from '../../model/types';
 import { DEFAULT_GLITTER_INK, GLITTER_AMOUNT_DEFAULT, GLITTER_STREAM_DEFAULT_MM, MIX_SHARE_OFF, type GlitterSize, type GlitterStrength } from '../../glitter/model';
 import type { GlitterStep } from '../../glitter/text';
 import { TISSUE_YELLOW } from '../../model/candle';
@@ -47,6 +47,8 @@ export interface ToolPrefs {
   craftSizes: Partial<Record<CraftKind, number>>;
   craftColors: Partial<Record<CraftKind, RGB>>;
   craftYarn: 'cord' | 'wool';
+  craftStitch: StitchKind;
+  craftWord: string;
   set(patch: Partial<Omit<ToolPrefs, 'set'>>): void;
 }
 
@@ -62,6 +64,8 @@ export const useToolPrefs = create<ToolPrefs>((set) => ({
   craftSizes: {},
   craftColors: {},
   craftYarn: 'wool',
+  craftStitch: 'back',
+  craftWord: '',
   handCursors: true,
   glitterInk: DEFAULT_GLITTER_INK,
   glitterSize: 'fine',

@@ -23,9 +23,10 @@ import { wavSamples } from './clips';
 import type { Face, P } from './face';
 import { jawShape, turnAbout, type Jaw } from './jaw';
 import type { PuppetSettings } from './model';
+import { CENTRE, loadRecorded } from './recordings';
 import { mouthOpen, timing, TUNES, type Timing } from './score';
 import { letterings, sitters } from './sitters';
-import { measure, soundTrack, type Singer, type SoundReport } from './sound';
+import { measure, sounding, soundTrack, type Singer, type SoundReport } from './sound';
 
 export interface PuppetOptions {
   project: Project;
@@ -42,6 +43,8 @@ export interface PuppetResult extends Video {
   ms: number;
   /** Measured on the sound that went into the film. */
   report: SoundReport;
+  /** The recordings could not be read, so the computer sang. */
+  standIn: boolean;
 }
 
 const W = 1280, H = 896;
@@ -140,9 +143,19 @@ async function makeBits(eng: Engine, like: Project, res: number): Promise<Record
   return out;
 }
 
-/** The person's barks out of the project, ready to be tuned. */
+const SCALE = { small: 1.35, middle: 1, big: 0.75 } as const;
+
+/** Who sings: the recordings that come along, the computer, or the person's barks out of the project, ready to be tuned. */
 export async function singerOf(s: PuppetSettings): Promise<Singer> {
-  if (s.voice !== 'mine' || !s.mine) return { kind: 'computer', animal: s.voice === 'cat' ? 'cat' : 'dog' };
+  if (s.voice === 'dog' || s.voice === 'cat') {
+    try {
+      return { kind: 'barks', barks: await loadRecorded(s.voice, s.size), centre: CENTRE[s.voice][s.size] };
+    } catch {
+      // never a reason to lose the film
+      return { kind: 'computer', animal: s.voice, scale: SCALE[s.size], standIn: true };
+    }
+  }
+  if (s.voice !== 'mine' || !s.mine) return { kind: 'computer', animal: 'dog', scale: SCALE[s.size] };
   const blob = getAssetBlob(s.mine.assetId);
   const all = blob ? wavSamples(await blob.arrayBuffer()) : new Float32Array(0);
   const used = s.mine.used.length ? s.mine.used : s.mine.clips.map((_, i) => i);
@@ -451,8 +464,12 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
     const brad = PIN_MM * pxPerMm;
 
     /** The jaw at picture n: how far turned, where its rest point `jaw.pin` is, and how high it floats. */
+    const who = o.sound ? await singerOf(s) : null;
+    const sound = who ? soundTrack(t, who) : null;
+    // with real barks the mouth is shut while nothing is heard: it opens again for the second one
+    const heard = (n: number): number => (who?.kind === 'barks' && sound ? (sounding(sound.notes, n) ? 1 : 0) : 1);
     const jawAt = (n: number): { rot: number; at: P; lift: number } => {
-      const open = n < t.cutDone ? 0 : n === t.cutDone ? 0.45 : n === t.cutDone + 1 ? 0.6 : n === t.cutDone + 2 ? 0.2 : mouthOpen(t, n);
+      const open = n < t.cutDone ? 0 : n === t.cutDone ? 0.45 : n === t.cutDone + 1 ? 0.6 : n === t.cutDone + 2 ? 0.2 : mouthOpen(t, n) * heard(n);
       // a young hand does not get it quite shut
       const shut = n >= t.cutDone ? rough * 0.06 : 0;
       const a = jaw.turn * (open + shut);
@@ -506,8 +523,6 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
       g.restore();
       g.restore();
     };
-
-    const sound = o.sound ? soundTrack(t, await singerOf(s)) : null;
     const snipsDone = (n: number): number => {
       const count = t.snips.filter((q) => n >= q).length;
       return clamp((count - 1 + Math.min(1, (n - (t.snips[count - 1] ?? n)) / 2 + 0.55)) / t.snips.length);
@@ -657,7 +672,7 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
 
     const video = await sink.finish(sound?.track);
     o.onProgress?.(1);
-    return { ...video, frames: t.end, seconds: t.end / FPS, ms: performance.now() - t0, report: sound ? measure(t, sound) : { notes: [], peakDb: -Infinity, clipped: 0, edgeStep: 0 } };
+    return { ...video, frames: t.end, seconds: t.end / FPS, ms: performance.now() - t0, report: sound ? measure(t, sound) : { notes: [], peakDb: -Infinity, clipped: 0, edgeStep: 0 }, standIn: who?.kind === 'computer' && !!who.standIn };
   } finally {
     sink.close();
     eng.releaseGpu();

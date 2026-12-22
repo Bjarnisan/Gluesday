@@ -54,7 +54,7 @@ export interface RtMaterial {
     texture: number;
     /** 'own': the relief shades too (ink). 'painted': its shading is in the colour already. 'whole': the picture's normal takes the place of the mesh's, but on
      *  steep walls; 'soft': there too. */
-    relief: 'own' | 'painted' | 'whole' | 'soft';
+    relief: 'own' | 'painted' | 'tape' | 'whole' | 'soft';
     /** Share of the light that comes straight from above whatever way the surface faces: it goes round inside (wool, clear glue). */
     round?: number;
     /** This share of its colour is mirrored on top (the aluminium in duct tape). */
@@ -115,6 +115,8 @@ export interface RtCoat {
   alpha: number;
   peelSlope: number;
   peelTileMm: number;
+  /** RMS slope of the gentle waves of a photo print (0 = flat): they give what it mirrors a broad, soft shape. */
+  waveSlope?: number;
 }
 
 export interface RtMesh {
@@ -145,6 +147,14 @@ export interface RtRigLight {
   color: V3;
   radius: number;
   falloff: { d2a2: number; a2: number; tau: number } | null;
+}
+
+/** What mirrors see (room.ts): the upper hemisphere, hemi-octahedral, linear rgb in output units, 4 floats a texel. */
+export interface RtRoom {
+  size: number;
+  data: Float32Array<ArrayBuffer>;
+  /** Where the standard renderer's camera is (card mm): the straight-down picture mirrors the room as seen from there. */
+  eye: [number, number, number];
 }
 
 export interface RtEnv {
@@ -190,6 +200,8 @@ export interface RtScene {
   lights: RtLight[];
   rigLights?: RtRigLight[];
   env: RtEnv;
+  /** Sharp reflections see this instead of `env`; diffuse light and matte paper do not. */
+  room?: RtRoom;
   /** Fixed output gain; without it a flat white sheet in the middle of the view shows as white. */
   exposure?: number;
   /** What the straight-down picture shows, mm. */

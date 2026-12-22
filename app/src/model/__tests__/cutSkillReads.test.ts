@@ -83,6 +83,9 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'craftbox/model.ts': /return layer\.look\.cut\?\.skill \?\?/,
   // a mechanism: how it jams, catches or glides is told per ladder level (mech/physics.ts)
   'mech/art.ts': /skill: resolveLook\(p, main\)\.cut\.skill \?\? 0\.5,/,
+  // sewing: how even the stitches are is told per ladder level (craftbox/stitches.ts); the kit plans the same holes
+  'craftbox/sewn.ts': /skill: look\.cut\.skill,/,
+  'export/kitDraw.ts': /look\.cut\.skill, layer\.seed/,
   'fx/director.ts': /skill:\s*look\.cut\.skill\s*,/,
   // the card comes alive: how far a piece gets is a matter of the ladder itself (God-like 1: no mistakes, alive/plan.ts)
   'alive/plan.ts': /skill: look\.cut\.skill, glue,/,
