@@ -245,7 +245,7 @@ function play(vp: HTMLElement, stage: Stage, project: Project, dpr: () => number
       const p = s.player;
       if (p.until !== undefined && t < p.until) continue;
       const end = point(placed.get(p)!, s.u, s.v);
-      const thick = Math.min(2.4, 1.3 + Math.min(p.actor.w, p.actor.h) / 34);
+      const thick = Math.min(1.8, 1.0 + Math.min(p.actor.w, p.actor.h) / 40);
       if (f < s.broke) {
         const gap = Math.hypot(...sub(end, s.from));
         if (gap < 0.8) continue;
@@ -255,7 +255,7 @@ function play(vp: HTMLElement, stage: Stage, project: Project, dpr: () => number
           return [s.from[0] + (end[0] - s.from[0]) * u, s.from[1] + (end[1] - s.from[1]) * u, Math.max(0.15, s.from[2] + (end[2] - s.from[2]) * u - sag * 4 * u * (1 - u))];
         });
         const thin = Math.max(0.4, 1 - gap / 34);
-        out.push(ribbon(pts, (i) => ((1.2 + 3.4 * Math.pow(Math.abs(i / 12 - 0.5) * 2, 3)) * thin + 0.5) * thick));
+        out.push(ribbon(pts, (i) => ((1.4 + 2.0 * Math.pow(Math.abs(i / 12 - 0.5) * 2, 4)) * thin + 0.5) * thick));
         out.push(dab(s.from[0], s.from[1], 0.25, 0.9 * thick));
       } else {
         // snapped: a curl of glue stays on the card, a tail hangs from the piece and draws back
