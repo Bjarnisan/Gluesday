@@ -85,7 +85,7 @@ export function catItems(b: Body, p: Pose, at: Place): Item[] {
     on('muzzle', 2 * c, R * 0.33);
     on('nose', 2 * c, R * 0.33 - 8, 0.25 * c);
     on('mouth', 2 * c, R * 0.33 + 6, -0.12 * c);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       on(`whiskL${i}`, -22, R * 0.3 + i * 3, 0, 1.4);
       on(`whiskR${i}`, 22, R * 0.3 + i * 3, 0, 1.4);
     }
@@ -95,6 +95,7 @@ export function catItems(b: Body, p: Pose, at: Place): Item[] {
       else {
         const rr = b.eyeR[i];
         on(`eye${i}`, ex, ey, 0, 1);
+        on(`iris${i}`, ex + at.face * p.look[0] * rr * 0.4, ey + (p.look[1] * 0.4) * rr, 0, 0.3);
         // googly: the pupil hangs a little low when nothing is looked at
         on(`pupil${i}`, ex + at.face * p.look[0] * rr * 0.4, ey + (p.look[1] * 0.4 + 0.08 * c) * rr, 0, 0.9);
       }
@@ -109,7 +110,7 @@ export function catItems(b: Body, p: Pose, at: Place): Item[] {
     const bodyY = hipY - 14 + bob;
     const leg = (i: number, x: number, off: number, z: number, front: boolean) => {
       let a = Math.sin(p.phase + off) * swing;
-      if (front && i === 1 && p.swat > 0) a = -1.9 * p.swat + 0.1;
+      if (front && i === 1 && p.swat !== 0) a = -Math.abs(p.swat) * (p.swat > 0 ? 1.2 : 2.3);
       const lift = p.moving ? -Math.max(0, Math.cos(p.phase + off)) * 8 : 0;
       put(`leg${i}`, x, hipY + bob * 0.6 + lift, a, z);
       put(`paw${i}`, x, hipY + bob * 0.6 + lift, a, 0.5);
@@ -122,20 +123,24 @@ export function catItems(b: Body, p: Pose, at: Place): Item[] {
     put('belly', 4, bodyY + 27 - 4 * g, lean, 0.4);
     for (let i = 0; i < 3; i++) put(`stripeB${i}`, -42 + i * 30, bodyY - 36 + 4 * g, lean + (i - 1) * 0.1, 0.4);
     leg(3, -L * 0.72, 0, 1.8, false);
-    leg(1, L * 0.42, Math.PI, 1.8, true);
+    if (!p.swat) leg(1, L * 0.42, Math.PI, 1.8, true);
     head(L * 0.95 + p.sniff * 26, bodyY - 36 + p.sniff * 70 + bob * 0.4 + p.sniff * Math.sin(p.t * 14) * 4, p.tilt + p.sniff * 0.2);
+    // the batting paw comes round in front of the face
+    if (p.swat) leg(1, L * 0.62, 0, 3.5, true);
   } else if (p.name === 'sit') {
     const sh = 142 + 10 * g;
-    tail(-44, -14, 2.85, -0.04, 0.05, 0.8);
+    
     put('sit', 0, 0, 0, 2.6);
     put('bib', 0, 0, 0, 0.5);
-    for (let i = 0; i < 3; i++) put(`stripeB${i}`, -52 + i * 2, -sh * 0.62 + i * 24, 1.35, 0.4);
+    for (let i = 0; i < 3; i++) put(`stripeB${i}`, -38 - i * 5, -sh * 0.66 + i * 20, -1.3, 0.4);
     put('haunch', -30, -38, 0, 1.6);
     const front = (i: number, x: number) => {
       const a = i === 1 ? -1.6 * p.swat : 0;
       put(`leg${i}`, x, -b.legLen - 4, a, 1.6);
       put(`paw${i}`, x, -b.legLen - 4, a, 0.7);
     };
+    // the tail laid round the feet
+    tail(-58, -10, 0.14, -0.11, 0.02, 1.4);
     front(2, 12);
     front(1, 42);
     put('paw0', -32, -b.legLen * (1 + 0.14 * c), 0, 1);

@@ -16,8 +16,8 @@ const item = (id: string, x: number, y: number, r = 0, z = 1, s = 1): Item => ({
 
 export const ballItems = (x: number, y: number, r: number, s = 1): Item[] => [item('ball', x, y, r, 4, s), ...[0, 1, 2, 3, 4].map((i) => item(`facet${i}`, x, y, r, 0.2, s))];
 export const printItems = (x: number, y: number, r: number): Item[] => [
-  item('pad', x + Math.sin(r) * -7, y + Math.cos(r) * 7, r, 0.4, 0.95),
-  ...TOES.map(([tx, ty], i) => item(`toe${i}`, x + tx * Math.cos(r) - ty * Math.sin(r), y + tx * Math.sin(r) + ty * Math.cos(r), r, 0.4, 0.95)),
+  item('pad', x + Math.sin(r) * -9, y + Math.cos(r) * 9, r, 0.4, 1.25),
+  ...TOES.map(([tx, ty], i) => item(`toe${i}`, x + 1.3 * (tx * Math.cos(r) - ty * Math.sin(r)), y + 1.3 * (tx * Math.sin(r) + ty * Math.cos(r)), r, 0.4, 1.2)),
 ];
 
 function pointer(g: OffscreenCanvasRenderingContext2D, x: number, y: number, down: boolean): void {
@@ -52,7 +52,7 @@ interface Shot {
 /** The cat at time t (seconds). */
 function catAt(t: number): Shot {
   const pose = restPose({ t });
-  const place: Place = { x: 0, y: 612, face: 1, size: 1, up: 0 };
+  const place: Place = { x: 0, y: 612, face: 1, size: 1.12, up: 0 };
   const walk = (x0: number, y0: number, x1: number, y1: number, a: number, b: number) => {
     const v = span(t, a, b);
     place.x = mix(x0, x1, v);
@@ -63,19 +63,20 @@ function catAt(t: number): Shot {
     place.face = x1 >= x0 ? 1 : -1;
   };
   if (t < 3.4) {
-    walk(-200, 612, 228, 612, 0.7, 3.4);
+    walk(-200, 612, 258, 612, 0.7, 3.4);
     pose.look = [1, t > 2.4 ? 0.8 : 0];
   } else if (t < 4.2) {
-    walk(228, 612, 228, 612, 3.4, 4.2);
+    walk(258, 612, 258, 612, 3.4, 4.2);
     pose.sniff = ease(span(t, 3.4, 3.75)) * (1 - ease(span(t, 4.0, 4.2)));
     pose.look = [1, 1];
   } else if (t < 5.6) {
-    walk(228, 612, 228, 612, 4.2, 5.6);
-    pose.swat = t < 4.55 ? ease(span(t, 4.2, 4.45)) : 1 - span(t, 4.55, 4.75);
+    walk(258, 612, 258, 612, 4.2, 5.6);
+    // the paw goes up (negative), then comes down on the ball (positive)
+    pose.swat = t < 4.5 ? -Math.max(0.05, ease(span(t, 4.2, 4.42))) : t < 4.95 ? 1 : 0;
     pose.look = [1, mix(1, 0.2, span(t, 4.7, 5.2))];
     pose.tilt = -0.14 * span(t, 4.9, 5.2);
   } else if (t < 7.0) {
-    walk(228, 612, 640, 560, 5.6, 6.55);
+    walk(258, 612, 640, 560, 5.6, 6.55);
     if (t >= 6.55) {
       const v = span(t, 6.55, 7.0);
       place.x = mix(640, 800, v);
@@ -119,7 +120,7 @@ const PRINTS: [number, number, number, number][] = (() => {
   const out: [number, number, number, number][] = [];
   const x0 = 610, y0 = 652, x1 = 1470, y1 = 560, len = Math.hypot(x1 - x0, y1 - y0);
   const ang = Math.atan2(y1 - y0, x1 - x0) + Math.PI / 2;
-  for (let d = 74, i = 0; d < len; d += 56, i++) {
+  for (let d = 80, i = 0; d < len; d += 68, i++) {
     const v = d / len, side = i % 2 ? 13 : -13;
     out.push([11.75 + v * (14.6 - 11.75) + 0.1, mix(x0, x1, v) - 12 + Math.cos(ang) * side, mix(y0, y1, v) + 3 + Math.sin(ang) * side, ang + rand(300 + i)() * 0.2]);
   }
@@ -128,14 +129,15 @@ const PRINTS: [number, number, number, number][] = (() => {
 
 function cursorAt(t: number): [number, number, boolean] {
   // at work on the star until the cat arrives, then over to the cat
-  const home: [number, number] = [962, 208];
-  if (t < 7.6) {
-    const w = t < 6.5 ? Math.sin(t * 2.4) : 0;
-    return [home[0] + w * 16, home[1] + Math.cos(t * 2.4) * (t < 6.5 ? 8 : 0), t > 1.2 && t < 5.5];
+  const home: [number, number] = [868, 488];
+  if (t < 7.8) {
+    // at work on the lettering; once the cat is on it, tugging at what is underneath
+    const w = t < 6.9 ? Math.sin(t * 2.4) : Math.sin(t * 21) * 1.2;
+    return [home[0] + w * 16, home[1] + Math.cos(t * 2.4) * (t < 6.5 ? 8 : 0), t > 1.2];
   }
-  const v = ease(span(t, 7.6, 8.35));
+  const v = ease(span(t, 7.8, 8.4));
   const away = ease(span(t, 10.1, 10.7));
-  const x = mix(mix(home[0], 815, v), 1010, away), y = mix(mix(home[1], 352, v), 250, away);
+  const x = mix(mix(home[0], 826, v), 1010, away), y = mix(mix(home[1], 268, v), 250, away);
   const stroke = t > 8.55 && t < 10 ? Math.sin((t - 8.55) * 6) * 22 : 0;
   return [x + stroke, y, t > 8.4 && t < 10];
 }

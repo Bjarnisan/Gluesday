@@ -20,7 +20,7 @@ export const COL = {
   pink: '#e4868c',
   ink: '#2b2320',
   white: '#fbf8f0',
-  gold: '#e2b23c',
+  gold: '#d3992a',
   brass: '#c9a24a',
 };
 
@@ -138,12 +138,13 @@ export function catParts(s: number): PartDef[] {
   add('muzzle', COL.cream, h(4, [[0, -13], [22, -15], [34, 0], [24, 15], [6, 12], [0, 18], [-6, 12], [-24, 15], [-34, 0], [-22, -15]], 0.8));
   add('nose', COL.pink, spline([[-9, -5], [0, -7], [9, -5], [2, 6], [-2, 6]], 4), 'fine');
   add('mouth', COL.ink, spline([[-14, 0], [-7, 6], [0, -1], [0, -6], [2, -1], [7, 6], [14, 0], [8, 10], [0, 5], [-8, 10]], 4), 'fine');
-  const wn = c > 0.6 ? 2 : 3;
+  const god = s > 0.9;
+  const wn = c > 0.6 ? 2 : god ? 5 : 3;
   for (const [id, side] of [['whiskL', -1], ['whiskR', 1]] as const) {
     for (let i = 0; i < wn; i++) {
-      const ang = (i - (wn - 1) / 2) * 0.26 + rand(20 + i + side)() * 0.2 * c;
-      const len = R * (0.75 + 0.3 * g) * (1 + rand(40 + i)() * 0.25 * c);
-      const th = 1.6 + 3 * c;
+      const ang = (i - (wn - 1) / 2) * (god ? 0.17 : 0.26) + rand(20 + i + side)() * 0.2 * c;
+      const len = R * (0.75 + 0.3 * g + (god ? 0.25 : 0)) * (1 + rand(40 + i)() * 0.25 * c);
+      const th = god ? 1 : 1.6 + 3 * c;
       const x = Math.cos(ang) * len * side, y = Math.sin(ang) * len;
       add(`${id}${i}`, c > 0.5 ? COL.ink : COL.white, [[0, -th], [x * 0.55, y * 0.55 - th * 0.8 - 3], [x, y], [x * 0.55, y * 0.55 + th * 0.4 - 3], [0, th]], 'fine');
     }
@@ -151,6 +152,8 @@ export function catParts(s: number): PartDef[] {
   b.eyeR.forEach((r, i) => {
     const almond = 1 - 0.18 * g;
     add(`eye${i}`, COL.white, h(30 + i, oval(0, 0, r * (1 + 0.12 * g), r * almond, 9), 0.5), 'small');
+    // God-like cuts the green of the eye too
+    if (god) add(`iris${i}`, '#7fae4a', spline(oval(0, 0, r * 0.7, r * 0.74, 8), 5), 'fine');
     add(`pupil${i}`, COL.ink, spline(oval(0, 0, r * (0.55 - 0.18 * g), r * (0.55 + 0.2 * g) * almond, 8), 5), 'fine');
     add(`lid${i}`, COL.ink, spline([[-r, -1], [0, 6], [r, -1], [r * 0.9, 4], [0, 12], [-r * 0.9, 4]], 5), 'fine');
   });
