@@ -1,0 +1,20 @@
+/** EXPERIMENT (exp/crayon): hand-drawn marks on a piece of paper. */
+export type MarkTool = 'crayon' | 'felt' | 'pencil' | 'poster';
+
+export interface MarkStroke {
+  tool: MarkTool;
+  color: string;
+  /** Tip width, mm. */
+  widthMm: number;
+  /** [x mm, y mm, pressure 0..1 (optional)], relative to the piece's mask (its bounding box). */
+  points: number[][];
+  /** Skill ladder 0..1: how steady the hand is. Default 0.5. */
+  skill?: number;
+  seed?: number;
+}
+
+export interface Marks {
+  strokes: MarkStroke[];
+  /** Direction the light comes from (deg, as Lighting.azimuthDeg), for the baked wax / paint relief. */
+  azimuthDeg?: number;
+}
