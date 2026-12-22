@@ -131,7 +131,7 @@ export const OCCASIONS: Occasion[] = [
 ];
 
 export interface Motif {
-  /** One closed path, 100 x 100 box. */
+  /** M L C Q Z, 100 x 100 box. One closed path; a second sub-path is a hole (star-hole). */
   d: string;
   /** Smallest size (mm, the 100-unit box) at which every neck and opening is at least 2 mm. */
   minSizeMm: number;
@@ -152,9 +152,9 @@ export const MOTIFS: Record<string, Motif> = {
   house: { minSizeMm: 20, d: 'M50 5 L66 18.9 L66 8 L81 8 L81 32 L97 46 L85 46 L85 95 L61 95 L61 65 L39 65 L39 95 L15 95 L15 46 L3 46 Z' },
   bird: { minSizeMm: 25, d: 'M97 39 L80 33 C76 21 63 17 54 23 C47 28 47 37 43 43 C32 43 19 37 3 28 C7 45 13 57 23 66 C32 76 46 82 60 81 C76 79 87 66 82 46 Z' },
   boat: { minSizeMm: 25, d: 'M3 66 L40 66 L40 5 L53 5 L91 56 L53 56 L53 66 L97 66 L81 93 L19 93 Z' },
-  'star-hole': { minSizeMm: 25, d: 'M50 4 L62.3 37 L97.6 38.5 L70 60.5 L79.4 94.5 L50 75 L20.6 94.5 L30 60.5 L2.4 38.5 L37.7 37 Z M50 75 L50 64 C56 64 61 59 61 53 C61 47 56 42 50 42 C44 42 39 47 39 53 C39 59 44 64 50 64 Z' },
+  'star-hole': { minSizeMm: 25, d: 'M50 4 L62.3 37 L97.6 38.5 L70 60.5 L79.4 94.5 L50 75 L20.6 94.5 L30 60.5 L2.4 38.5 L37.7 37 Z M50 42 C56 42 61 47 61 53 C61 59 56 64 50 64 C44 64 39 59 39 53 C39 47 44 42 50 42 Z' },
   crescent: { minSizeMm: 20, d: 'M63 4 C34 5 11 26 11 52 C11 78 33 97 58 97 C73 97 86 91 94 80 C65 85 40 71 40 46 C40 27 48 13 63 4 Z' },
-  lantern: { minSizeMm: 25, d: 'M40 3 L60 3 L60 14 L69 14 L69 22 C84 28 93 39 93 50 C93 62 84 73 69 79 L69 87 L57 87 L57 97 L43 97 L43 87 L31 87 L31 79 C16 73 7 62 7 50 C7 39 16 28 31 22 L31 14 L40 14 Z' },
+  lantern: { minSizeMm: 25, d: 'M50 2 L56 13 C68 17 78 24 82 35 L72 35 L81 66 L69 83 L77 98 L23 98 L31 83 L19 66 L28 35 L18 35 C22 24 32 17 44 13 Z' },
   present: { minSizeMm: 25, d: 'M16 95 L16 54 L8 54 L8 36 L40 36 C18 34 5 4 28 4 C40 5 46 17 50 30 C54 17 60 5 72 4 C95 4 82 34 60 36 L92 36 L92 54 L84 54 L84 95 Z' },
   diya: { minSizeMm: 25, d: 'M50 4 C61 18 66 31 56 42 L56 52 L92 52 C95 52 97 54 96 57 C90 74 76 85 62 87 L68 97 L32 97 L38 87 C24 85 10 74 4 57 C3 54 5 52 8 52 L44 52 L44 42 C34 31 39 18 50 4 Z' },
   mortarboard: { minSizeMm: 25, d: 'M50 14 L97 35 L89 39 L89 66 L95 84 L71 84 L77 66 L77 44 L65 49 L65 72 C55 81 35 81 25 72 L25 47 L3 35 Z' },

@@ -39,7 +39,7 @@ describe('editing modes (DOC-079..092)', () => {
     setEditMode('dry-fit');
     nudge(a);
     expect(st().project.peels).toBeUndefined();
-    expect(cardMode(st().project, 'select', 'g')).toMatchObject({ id: 'dry-fit', text: 'Dry fit' });
+    expect(cardMode(st().project, 'select', 'g')).toMatchObject({ id: 'dry-fit', text: 'Dry fit: every piece held' });
   });
 
   it('Stuck down: moves leave marks', () => {

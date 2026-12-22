@@ -63,7 +63,7 @@ export function PhotoCropper(props: { url: string; imgW: number; imgH: number; c
       role="group"
       tabIndex={0}
       aria-label="Crop: drag the bright rectangle to move it, drag its handles to resize it. Arrow keys move it, Shift and arrows resize it, Home keeps the whole photo."
-      style={{ aspectRatio: `${imgW} / ${imgH}` }}
+      style={{ aspectRatio: `${imgW} / ${imgH}`, ['--ar' as string]: imgW / Math.max(1, imgH) }}
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={end}

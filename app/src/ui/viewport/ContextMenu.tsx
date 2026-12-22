@@ -34,6 +34,8 @@ import { zoomToFit } from './viewActions';
 import { addSticker, renderViewMenuItem } from '../menus/actions';
 import { blowGlitter, removeGlitter } from '../../glitter/actions';
 import { GLITTER_TEXT } from '../../glitter/text';
+import { isStickable, pieceHold } from '../panels/holdState';
+import { fixPieces, loosenPieces } from '../panels/holdActions';
 
 export interface ContextMenuState {
   /** Viewport px where the menu opens. */
@@ -150,7 +152,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
     });
   }
   if (single?.kind === 'image') {
-    items.push({ id: 'edit-cut', label: 'Edit cut-out (AI)…', icon: 'magic', action: () => openCuttingMat({ layerId: single.id }) });
+    items.push({ id: 'edit-cut', label: 'Change the cut-out…', icon: 'magic', action: () => openCuttingMat({ layerId: single.id }) });
   }
   if (single?.kind === 'glue') {
     items.push({
@@ -207,7 +209,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
       action: () => exactDuplicateSelection(),
     },
     { id: 'copy', label: 'Copy', accel: 'Ctrl+C', action: () => copySelection(false) },
-    { id: 'cut', label: 'Cut', accel: 'Ctrl+X', disabled: !unlocked.length, action: () => copySelection(true) },
+    { id: 'cut', label: 'Cut', accel: 'Ctrl+X', hint: 'Takes it off the card so you can paste it (Ctrl+V). Not the scissors.', disabled: !unlocked.length, action: () => copySelection(true) },
     { id: 's2', label: '', separator: true },
     { id: 'front', label: 'Bring to front', icon: 'up', accel: 'Shift+]', action: () => restackSelection('top') },
     { id: 'fwd', label: 'Bring forward', accel: ']', action: () => restackSelection(1) },
@@ -263,6 +265,19 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
   // --- lock and hide: a piece held only by its group reads `Unlock “Snowman”` / `Show “Snowman”` and acts on the group -----
   const lockP = flagPlan(units, gi, (id) => layerById.get(id), 'locked');
   const hideP = flagPlan(units, gi, (id) => layerById.get(id), 'visible');
+  // --- stick down / make loose: the same button as at the top of the piece's panel. Not for a group or a piece of one: that menu
+  // is already as tall as a 700 px window (tests/ui/groupsCanvas.mjs C11), and the panel has the button
+  const stickable = layers.filter(isStickable);
+  const loose = stickable.filter((l) => pieceHold(project, l).kind === 'loose');
+  if (stickable.length && !groupPicked && !partial.length) {
+    items.push({
+      id: 'hold',
+      label: loose.length ? 'Fix in place' : 'Make loose',
+      icon: loose.length ? 'glue' : undefined,
+      hint: loose.length ? 'Stick it down where it is' : 'Lift it off again, free to move',
+      action: () => void (loose.length ? fixPieces(ids) : loosenPieces(ids)),
+    });
+  }
   items.push(
     {
       id: 'lock',
