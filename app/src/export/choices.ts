@@ -8,13 +8,16 @@ import type { ExportFinish } from '../model/captureLayout';
 import type { Project } from '../model/types';
 import { CANVAS_PRESETS, MM_PER_INCH, mmToPx, pxToMm } from '../model/units';
 import { exportSize, renderedCapture } from '../render/capture/caps';
-import { BLEED_MM, SHEETS, type SheetId } from './fold';
+import { pageProject, SHEET, type PageId } from '../model/pages';
+import { BLEED_MM, SHEETS, type Face, type SheetId } from './fold';
 import { envelopeText, paperPlan, type PaperPlan } from './paperPlan';
 
 export type ExportChoice = 'send' | 'post' | 'home' | 'photo' | 'shop' | 'picture';
 export type ExportFormat = 'png' | 'jpeg' | 'pdf';
 export type PostShape = '4:5' | '1:1' | '3:4' | '9:16';
 export type PhotoPaper = '10x15' | '13x18';
+/** Which pages of a card that opens go into a picture. */
+export type Pages = 'front' | 'spread' | 'all';
 /** How a printed card is made: one flat piece, folded once, or (home) cut out and glued like the original. */
 export type Make = 'flat' | 'folded' | 'kit';
 
@@ -32,6 +35,8 @@ export interface ExportOptions {
   small: boolean;
   shape: PostShape;
   paper: PhotoPaper;
+  /** A card with pages, sent or saved as pictures. */
+  pages: Pages;
   /** Home and print shop. */
   make: Make;
   /** The paper in the home printer. */
@@ -104,8 +109,10 @@ export function defaultSheet(language = typeof navigator === 'undefined' ? '' : 
 export function defaultOptions(choice: ExportChoice, project: Project): ExportOptions {
   const [w, h] = cardSizeMm(project.canvas);
   const print = isPrint(choice);
+  // a card with pages is printed as the folded card it is
+  const make: Make = project.opening && (choice === 'home' || choice === 'shop') ? 'folded' : 'flat';
   return {
-    format: formatsFor(choice)[0],
+    format: formatsFor(choice, make)[0],
     quality: print ? 0.95 : choice === 'send' ? 0.9 : 0.92,
     table: choice === 'send' || choice === 'post' ? true : choice === 'picture' ? project.finish.showSurface : false,
     look: print ? 'plain' : 'card',
@@ -113,7 +120,8 @@ export function defaultOptions(choice: ExportChoice, project: Project): ExportOp
     small: true,
     shape: h > w ? '4:5' : '1:1',
     paper: Math.max(w, h) <= PHOTO_PAPERS['10x15'].longMm + 0.5 ? '10x15' : '13x18',
-    make: 'flat',
+    pages: 'front',
+    make,
     sheet: defaultSheet(),
     message: '',
     bleed: true,
@@ -175,9 +183,73 @@ export interface ExportPlan {
   paper: PaperPlan | null;
   /** Home: a cut-out kit (export/kitDraw.ts); `width`/`height` and the mm are then the paper's. */
   kit: { sheet: SheetId; cardMm: [number, number] } | null;
+  /** A folded print of a card with pages: the copies rendered for its back and inside. */
+  faces: Partial<Record<Exclude<Face, 'front'>, Project>> | null;
+  /** The card opened: its two inside pages, joined at the fold. */
+  spread: { pages: [Project, Project]; side: boolean } | null;
+  /** A zip with a picture of every page: the whole card, set up for the choice. */
+  zip: Project | null;
 }
 
+/** Is there anything of its own on a page of a card that opens? (A page never used is not stored.) */
+function used(card: Project, page: PageId): boolean {
+  const o = card.opening!;
+  if (page !== o.open) return !!o.parked[page];
+  const front = o.parked.front?.face.color ?? card.background.color;
+  return card.layers.length > 0 || !!card.background.imageAssetId || card.background.color !== front;
+}
+
+const OTHER_FACES: [Exclude<Face, 'front'>, PageId][] = [
+  ['back', 'back'],
+  ['insideLeft', 'inside-left'],
+  ['insideRight', 'inside-right'],
+];
+
+/** The plan for a choice. A card that opens gives its front, unless other pages are asked for or it is printed folded. */
 export function planExport(project: Project, choice: ExportChoice, options: ExportOptions): ExportPlan {
+  const opening = project.opening;
+  if (!opening) return planOne(project, choice, options);
+  const front = pageProject(project, 'front');
+  const pictures = choice === 'send' || choice === 'post' || choice === 'picture';
+  if (pictures && options.pages === 'all' && choice !== 'post') return { ...planOne(front, choice, options), zip: exportProject(project, choice, options) };
+  if (pictures && options.pages !== 'front') return planSpread(project, choice, options);
+  if ((choice !== 'home' && choice !== 'shop') || options.make !== 'folded') return planOne(front, choice, options);
+  const own = OTHER_FACES.filter(([, page]) => used(project, page));
+  const plan = planOne(front, choice, options, { fold: opening.fold, pages: own.map(([face]) => face) });
+  return { ...plan, faces: Object.fromEntries(own.map(([face, page]) => [face, exportProject(pageProject(project, page), choice, options)])) };
+}
+
+/** The two inside pages, flat, as one picture. */
+function planSpread(whole: Project, choice: ExportChoice, options: ExportOptions): ExportPlan {
+  const side = whole.opening!.fold === 'side';
+  const flat: ExportOptions = { ...options, table: false, look: 'plain' };
+  const pages = SHEET[whole.opening!.fold].inside.map((page) => exportProject(pageProject(whole, page), choice, flat)) as [Project, Project];
+  const base = exportSize(pages[0], 1);
+  const [cardW, cardH] = cardSizeMm(pages[0].canvas);
+  const w = side ? 2 * base.w : base.w;
+  const h = side ? base.h : 2 * base.h;
+  const post = choice === 'post' ? POST_SHAPES[options.shape] : null;
+  const renderScale = post ? Math.min(MAX_SCALE, post.w / w, post.h / h) : choice === 'send' && options.small ? Math.min(1, SEND_LONG_PX / Math.max(w, h)) : options.detail;
+  const size = exportSize(pages[0], renderScale);
+  const sw = side ? 2 * size.w : size.w;
+  const sh = side ? size.h : 2 * size.h;
+  const widthMm = side ? 2 * cardW : cardW;
+  const heightMm = side ? cardH : 2 * cardH;
+  return {
+    ...planOne(pages[0], choice, flat),
+    options,
+    renderScale,
+    width: post?.w ?? sw,
+    height: post?.h ?? sh,
+    place: post ? { x: Math.round((post.w - sw) / 2), y: Math.round((post.h - sh) / 2), w: sw, h: sh } : null,
+    widthMm,
+    heightMm,
+    dpi: (sw / widthMm) * MM_PER_INCH,
+    spread: { pages, side },
+  };
+}
+
+function planOne(project: Project, choice: ExportChoice, options: ExportOptions, leaves: { fold?: 'side' | 'top'; pages?: Exclude<Face, 'front'>[] } = {}): ExportPlan {
   const p = exportProject(project, choice, options);
   const base = exportSize(p, 1);
   const [cardW, cardH] = cardSizeMm(p.canvas);
@@ -190,7 +262,7 @@ export function planExport(project: Project, choice: ExportChoice, options: Expo
     const heightMm = flat ? cardH : pxToMm(base.h, cardDpi);
     const width = over.width ?? size.w;
     const height = over.height ?? size.h;
-    return { choice, options, project: p, renderScale, width, height, place: null, dpi: (width / widthMm) * MM_PER_INCH, widthMm, heightMm, card: null, paper: null, kit: null, ...over };
+    return { choice, options, project: p, renderScale, width, height, place: null, dpi: (width / widthMm) * MM_PER_INCH, widthMm, heightMm, card: null, paper: null, kit: null, faces: null, spread: null, zip: null, ...over };
   };
 
   if (choice === 'photo') {
@@ -219,7 +291,7 @@ export function planExport(project: Project, choice: ExportChoice, options: Expo
 
   const folded = (choice === 'home' || choice === 'shop') && options.make === 'folded';
   if (folded || (choice === 'shop' && (options.bleed || options.marks))) {
-    const paper = paperPlan(cardW, cardH, { folded, sheet: choice === 'home' ? options.sheet : null, bleed: options.bleed, marks: options.marks, message: options.message });
+    const paper = paperPlan(cardW, cardH, { folded, sheet: choice === 'home' ? options.sheet : null, bleed: options.bleed, marks: options.marks, message: options.message, ...leaves });
     // the front at 300 dpi (or 600) at the size it is printed, which is smaller when the card had to shrink to fit
     const renderScale = Math.min(MAX_SCALE, mmToPx(paper.front.w, PHOTO_DPI * options.detail) / base.w);
     const size = exportSize(p, renderScale);
@@ -257,7 +329,11 @@ export function describePlan(project: Project, plan: ExportPlan): string {
   const out: string[] = [];
   const left = o.look === 'plain' ? cameraLookName(project) : null;
   const table = o.table ? 'The card on its table, with its shadow.' : 'The card alone, flat to its edges.';
-  if (choice === 'photo') {
+  if (plan.zip) {
+    out.push('A zip file with a picture of each of the four pages and one of the card opened.');
+  } else if (plan.spread) {
+    out.push(`The card opened: its two inside pages together, ${plan.spread.side ? 'side by side' : 'one above the other'}.`);
+  } else if (choice === 'photo') {
     const c = plan.card!;
     out.push(`A photo print of ${PHOTO_PAPERS[o.paper].name}. The whole card is on it, ${sizeText(c.widthMm, c.heightMm)}${c.of < 0.995 ? `, ${Math.round(c.of * 100)}% of its real size` : ''}, with a white border.`);
     out.push('Ask the shop not to enlarge or fill. The dashed line shows how much they may trim.');
@@ -269,10 +345,12 @@ export function describePlan(project: Project, plan: ExportPlan): string {
     const small = layout.scale < 0.995 ? `, ${Math.round(layout.scale * 100)}% of the card’s size so that it fits` : '';
     out.push(`A folded card, ${sizeText(front.w, front.h)} when closed${small}.`);
     if (choice === 'home') {
-      out.push(message ? `Two pages for one sheet of ${SHEETS[o.sheet].name}: print on both sides and choose “flip on ${layout.flip} edge”.` : `One sheet of ${SHEETS[o.sheet].name}, blank inside.`);
+      const two = !!message || plan.paper.others.some((f) => f.page === 1);
+      if (plan.paper.others.length) out.push('The back and inside are the card’s own pages.');
+      out.push(two ? `Two pages for one sheet of ${SHEETS[o.sheet].name}: print on both sides and choose “flip on ${layout.flip} edge”.` : `One sheet of ${SHEETS[o.sheet].name}, blank inside.`);
       out.push('In the print window choose “Actual size”. Cut at the corner marks, then fold at the dashed marks.');
     } else {
-      out.push(`${message ? 'Outside and inside pages' : 'The outside, blank inside'}${o.bleed ? `, with ${BLEED_MM} mm extra around it (“bleed”)` : ''}${o.marks ? ' and cutting and fold marks' : ''}. Tell the shop it is folded.`);
+      out.push(`${message || plan.paper.others.some((f) => f.page === 1) ? 'Outside and inside pages' : 'The outside, blank inside'}${o.bleed ? `, with ${BLEED_MM} mm extra around it (“bleed”)` : ''}${o.marks ? ' and cutting and fold marks' : ''}. Tell the shop it is folded.`);
     }
     out.push(envelopeText(front.w, front.h));
   } else if (choice === 'home') {
@@ -292,6 +370,7 @@ export function describePlan(project: Project, plan: ExportPlan): string {
     out.push(`${table}`);
     out.push(choice === 'send' ? 'A picture that is small enough to send.' : `Printed at 100% it is ${sizeText(plan.widthMm, plan.heightMm)}.`);
   }
+  if (project.opening && !plan.zip && !plan.spread && !plan.paper?.layout) out.push('Only the front of the card is in it.');
   if (left && isPrint(choice)) out.push(`Left out for printing: the card’s ${left} look.`);
   return out.join(' ');
 }
@@ -299,6 +378,7 @@ export function describePlan(project: Project, plan: ExportPlan): string {
 /** What the hidden settings are set to, in one line. */
 export function exportRecap(plan: ExportPlan): string {
   const o = plan.options;
+  if (plan.zip) return 'ZIP with 5 PNG pictures';
   if (plan.kit) return `PDF, ${SHEETS[plan.kit.sheet].name} sheets, ${PHOTO_DPI} dpi, picture quality ${Math.round(o.quality * 100)}%`;
   const q =o.format === 'png' ? '' : `, ${o.format === 'pdf' ? 'picture' : 'JPEG'} quality ${Math.round(o.quality * 100)}%`;
   return `${FORMAT_NAME[o.format]}, ${plan.width} × ${plan.height} px, ${Math.round(plan.dpi)} dpi${q}`;

@@ -70,8 +70,9 @@ export interface FoldLayout {
  * Lay a folded card out. `sheet` null = the page is the unfolded card itself (a print shop trims it).
  * Never enlarges, never crops: a card too large for the sheet is made smaller.
  */
-export function foldLayout(cardW: number, cardH: number, sheet: SheetId | null, margin = SHEET_MARGIN_MM): FoldLayout {
-  const fold = cardW > cardH ? 'top' : 'side';
+export function foldLayout(cardW: number, cardH: number, sheet: SheetId | null, margin = SHEET_MARGIN_MM, how?: 'side' | 'top'): FoldLayout {
+  // (a card with pages says how it opens; otherwise a wide card lifts open and the others open like a book)
+  const fold = how ?? (cardW > cardH ? 'top' : 'side');
   const flatW = fold === 'side' ? cardW * 2 : cardW;
   const flatH = fold === 'side' ? cardH : cardH * 2;
   let sheetW = flatW;

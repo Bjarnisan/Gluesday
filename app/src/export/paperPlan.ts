@@ -2,7 +2,16 @@
  * A printed card as paper: the page(s) of a folded card, or of a flat card with bleed and cutting marks for a print
  * shop. Pure: millimetres in, millimetres out. choices.ts decides when it applies, run.ts draws it.
  */
-import { BLEED_MM, MARK_MM, cropMarks, envelopeFor, foldLayout, foldMarks, panelOf, type Edges, type FoldLayout, type Line, type Rect, type SheetId } from './fold';
+import { BLEED_MM, MARK_MM, SHEET_MARGIN_MM, cropMarks, envelopeFor, foldLayout, foldMarks, panelOf, type Edges, type Face, type FoldLayout, type Line, type Rect, type SheetId } from './fold';
+
+/** A face besides the front that has a picture of its own (a real page of the card). */
+export interface FacePlan {
+  face: Exclude<Face, 'front'>;
+  page: 0 | 1;
+  box: Rect;
+  turned: boolean;
+  cut: Edges;
+}
 
 export interface PaperPlan {
   pageW: number;
@@ -17,6 +26,8 @@ export interface PaperPlan {
   bleed?: Rect;
   /** Typed message on the inside, as the second page. */
   message: { box: Rect; text: string } | null;
+  /** The card's own other pages, in place of the message. */
+  others: FacePlan[];
   layout: FoldLayout | null;
 }
 
@@ -30,15 +41,17 @@ const moveLine = (l: Line, d: number): Line => ({ ...l, x1: l.x1 + d, y1: l.y1 +
  * `sheet` = the paper in the home printer; null = a print shop, whose page is the card plus room for bleed and marks.
  * A flat card at home needs none of this (its page is the card): callers ask only for folded or shop.
  */
-export function paperPlan(cardW: number, cardH: number, o: { folded: boolean; sheet: SheetId | null; bleed: boolean; marks: boolean; message: string }): PaperPlan {
+export function paperPlan(cardW: number, cardH: number, o: { folded: boolean; sheet: SheetId | null; bleed: boolean; marks: boolean; message: string; fold?: 'side' | 'top'; pages?: readonly Exclude<Face, 'front'>[] }): PaperPlan {
   const pad = o.sheet ? 0 : o.marks ? BLEED_MM + MARK_MM : o.bleed ? BLEED_MM : 0;
-  const layout = o.folded ? foldLayout(cardW, cardH, o.sheet) : null;
+  const layout = o.folded ? foldLayout(cardW, cardH, o.sheet, SHEET_MARGIN_MM, o.fold) : null;
+  const others: FacePlan[] = layout ? (o.pages ?? []).map((face) => ({ ...panelOf(layout, face), face })).map((f) => ({ face: f.face, page: f.page, turned: f.turned, cut: f.cut, box: move(f.box, pad) })) : [];
   const flat: Rect = layout ? layout.flat : { x: 0, y: 0, w: cardW, h: cardH };
   const trim = move(flat, pad);
   const panel = layout ? panelOf(layout, 'front') : null;
   const front = move(panel ? panel.box : flat, pad);
   const marks = o.marks || !!o.sheet;
-  const text = o.folded ? o.message.trim() : '';
+  // words go where nothing of the card's own is
+  const text = o.folded && !others.some((f) => f.page === 1) ? o.message.trim() : '';
   return {
     pageW: (layout ? layout.sheetW : cardW) + 2 * pad,
     pageH: (layout ? layout.sheetH : cardH) + 2 * pad,
@@ -49,16 +62,17 @@ export function paperPlan(cardW: number, cardH: number, o: { folded: boolean; sh
     trim: o.sheet ? undefined : trim,
     bleed: !o.sheet && o.bleed ? grow(trim, BLEED_MM) : undefined,
     message: text && layout ? { box: move(panelOf(layout, 'insideRight').box, pad), text } : null,
+    others,
     layout,
   };
 }
 
-/** The front's box with its bleed: where the grown picture goes. */
-export function bledBox(p: PaperPlan): Rect {
+/** A face's box with its bleed: where the grown picture goes. */
+export function bledBox(p: PaperPlan, face: { box: Rect; cut: Edges } = { box: p.front, cut: p.cut }): Rect {
   const b = p.bleedMm;
-  const l = p.cut.left ? b : 0;
-  const t = p.cut.top ? b : 0;
-  return { x: p.front.x - l, y: p.front.y - t, w: p.front.w + l + (p.cut.right ? b : 0), h: p.front.h + t + (p.cut.bottom ? b : 0) };
+  const l = face.cut.left ? b : 0;
+  const t = face.cut.top ? b : 0;
+  return { x: face.box.x - l, y: face.box.y - t, w: face.box.w + l + (face.cut.right ? b : 0), h: face.box.h + t + (face.cut.bottom ? b : 0) };
 }
 
 /** "It fits a C6 envelope." */

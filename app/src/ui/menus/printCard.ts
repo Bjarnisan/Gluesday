@@ -1,9 +1,9 @@
 /**
- * File > Print (Ctrl+P): prints the card itself, not the page around it. The picture is the same one Export makes (card dpi),
- * put alone on a page in a hidden frame at its real size in millimetres, and made smaller only when it does not fit the paper.
+ * Printing from the browser: the card itself, not the program around it, from a hidden frame at its real size in
+ * millimetres. File > Print and Ctrl+P open the Save or send dialog on printing; its "Print…" button ends up here.
  */
+import type { PdfSheet } from '../../export/pdf';
 import { useStore } from '../../state/store';
-import { exportSize } from '../../render/capture/caps';
 
 export interface PrintSize {
   wMm: number;
@@ -27,28 +27,29 @@ export function printCss({ wMm, hMm }: PrintSize): string {
 }
 
 let frame: HTMLIFrameElement | null = null;
-let url: string | null = null;
+let urls: string[] = [];
 let printing = false;
 
 function clear(): void {
   frame?.remove();
   frame = null;
-  if (url) URL.revokeObjectURL(url);
-  url = null;
+  urls.forEach((u) => URL.revokeObjectURL(u));
+  urls = [];
 }
 
-export async function printCard(): Promise<void> {
-  if (printing) return; // a second Ctrl+P while the picture is being made
+const urlOf = (b: Blob): string => {
+  const u = URL.createObjectURL(b);
+  urls.push(u);
+  return u;
+};
+
+/** Fills a hidden frame with `css` and what `body` adds, waits for the pictures and opens the print window. */
+async function printFrame(title: string, css: string, body: (doc: Document) => HTMLImageElement[], status: string): Promise<void> {
+  if (printing) return; // a second press while the pages are being made
   printing = true;
-  const { setUi, project } = useStore.getState();
+  const { setUi } = useStore.getState();
   try {
-    setUi({ busy: 'Getting the card ready to print…' });
-    const { engine } = await import('../../engine/Engine');
-    await new Promise((r) => setTimeout(r, 30)); // (lets the spinner show)
-    const blob = await engine.exportPng(1);
-    const size = printSize(exportSize(project, 1), project.canvas.dpi);
     clear(); // the frame of the last print: some browsers never say that printing ended
-    url = URL.createObjectURL(blob);
     const f = document.createElement('iframe');
     frame = f;
     f.setAttribute('aria-hidden', 'true');
@@ -57,25 +58,82 @@ export async function printCard(): Promise<void> {
     f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
     document.body.appendChild(f);
     const doc = f.contentDocument!;
-    doc.title = project.name;
+    doc.title = title;
     const style = doc.createElement('style');
-    style.textContent = printCss(size);
+    style.textContent = css;
     doc.head.appendChild(style);
-    const img = doc.createElement('img');
-    img.alt = project.name;
-    img.src = url;
-    doc.body.appendChild(img);
-    await img.decode();
+    await Promise.all(body(doc).map((img) => img.decode()));
     const w = f.contentWindow!;
     w.addEventListener('afterprint', () => setTimeout(() => frame === f && clear(), 0));
-    setUi({ busy: null, status: `Printing at ${size.wMm} × ${size.hMm} mm. For the real size, choose 100 % or “Actual size” in the print window.` });
+    setUi({ status });
     w.print(); // (no w.focus(): the keys would go to the hidden frame, and every shortcut would be dead afterwards)
     window.focus();
   } catch (e) {
     clear();
     setUi({ status: `Printing failed: ${e instanceof Error ? e.message : String(e)}` });
   } finally {
-    setUi({ busy: null });
     printing = false;
   }
+}
+
+/** A flat card: the picture alone, at its real size, smaller only when it does not fit the paper. */
+export async function printPicture(blob: Blob, size: PrintSize, title: string): Promise<void> {
+  const mm = { wMm: Math.round(size.wMm * 10) / 10, hMm: Math.round(size.hMm * 10) / 10 };
+  await printFrame(
+    title,
+    printCss(mm),
+    (doc) => {
+      const img = doc.createElement('img');
+      img.alt = title;
+      img.src = urlOf(blob);
+      doc.body.appendChild(img);
+      return [img];
+    },
+    `Printing at ${mm.wMm} × ${mm.hMm} mm. For the real size, choose 100 % or “Actual size” in the print window.`,
+  );
+}
+
+/** Whole pages (a folded card, a cut-out kit), laid out as in the PDF: pictures and thin marks, in millimetres. */
+export async function printSheets(sheets: PdfSheet[], title: string): Promise<void> {
+  const [first] = sheets;
+  await printFrame(
+    title,
+    [
+      `@page { size: ${first.widthMm}mm ${first.heightMm}mm; margin: 0; }`,
+      'html, body { margin: 0; padding: 0; }',
+      `section { position: relative; width: ${first.widthMm}mm; height: ${first.heightMm - 0.5}mm; overflow: hidden; break-after: page; }`,
+      'section:last-child { break-after: auto; }',
+      'img, svg { position: absolute; display: block; }',
+      'svg { left: 0; top: 0; }',
+    ].join('\n'),
+    (doc) => {
+      const images: HTMLImageElement[] = [];
+      for (const s of sheets) {
+        const page = doc.createElement('section');
+        for (const p of s.pictures) {
+          const img = doc.createElement('img');
+          img.alt = '';
+          img.src = urlOf(new Blob([p.jpeg as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }));
+          img.style.cssText = `left:${p.box.x}mm;top:${p.box.y}mm;width:${p.box.w}mm;height:${p.box.h}mm${p.turned ? ';transform:rotate(180deg)' : ''}`;
+          page.appendChild(img);
+          images.push(img);
+        }
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', `0 0 ${s.widthMm} ${s.heightMm}`);
+        svg.style.cssText = `width:${s.widthMm}mm;height:${s.heightMm}mm`;
+        for (const l of s.lines ?? []) {
+          const line = doc.createElementNS('http://www.w3.org/2000/svg', 'line');
+          for (const k of ['x1', 'y1', 'x2', 'y2'] as const) line.setAttribute(k, String(l[k]));
+          line.setAttribute('stroke', '#000');
+          line.setAttribute('stroke-width', '0.1');
+          if (l.dashed) line.setAttribute('stroke-dasharray', '1 0.7');
+          svg.appendChild(line);
+        }
+        page.appendChild(svg);
+        doc.body.appendChild(page);
+      }
+      return images;
+    },
+    'In the print window choose 100 % or “Actual size”.',
+  );
 }

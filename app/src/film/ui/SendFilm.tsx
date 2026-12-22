@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
+import { pageProject } from '../../model/pages';
 import { Button, Toggle } from '../../ui/kit';
 import { filmScript } from '../plan';
 import './sendFilm.css';
@@ -22,7 +23,8 @@ const safeName = (s: string): string => s.trim().replace(/[\\/:*?"<>|]+/g, '-').
 export function SendFilm() {
   const project = useStore((s) => s.project);
   const past = useStore((s) => s.past);
-  const history = useMemo(() => [...past.map((e) => e.project), project], [past, project]);
+  // a card that opens: the film is of its front, whichever page was open at each step
+  const history = useMemo(() => [...past.map((e) => e.project), project].map((p) => pageProject(p, 'front')), [past, project]);
   const [mistakes, setMistakes] = useState(false);
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(new Set());
   const [progress, setProgress] = useState<number | null>(null);

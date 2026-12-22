@@ -4,9 +4,10 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { CHOICES, FORMAT_NAME, PHOTO_PAPERS, PHOTO_TRIM_MM, POST_SHAPES, defaultOptions, describePlan, exportRecap, formatsFor, isPrint, planExport, type ExportChoice, type ExportFormat, type ExportOptions, type Make, type PhotoPaper, type PostShape } from '../../export/choices';
+import { CHOICES, FORMAT_NAME, PHOTO_PAPERS, PHOTO_TRIM_MM, POST_SHAPES, defaultOptions, describePlan, exportRecap, formatsFor, isPrint, planExport, type ExportChoice, type ExportFormat, type ExportOptions, type Make, type Pages, type PhotoPaper, type PostShape } from '../../export/choices';
 import { SHEETS, type SheetId } from '../../export/fold';
-import { canCopy, canShare, copyPicture, download, fmtBytes, makeFile, previewBlob, safeName, shareFile, type MadeFile } from '../../export/run';
+import { openingChoice, openExportOn } from '../../export/opening';
+import { canCopy, canShare, copyPicture, download, fmtBytes, makeFile, previewBlob, printPlan, safeName, shareFile, type MadeFile } from '../../export/run';
 import { SendFilm } from '../../film/ui/SendFilm';
 import { Button, ChoiceChips, Dialog, DialogCloseButton, Field, Slider, Spinner, StickyNote, TextArea, TextInput, Toggle } from '../kit';
 import { LevelScope } from '../level/LevelScope';
@@ -24,8 +25,14 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const close = useStore((s) => s.closeDialog);
   const project = useStore((s) => s.project);
   const [name, setName] = useState(safeName(project.name));
-  const [choice, setChoice] = useState<ExportChoice | null>(props.initialChoice ?? null);
-  const [last, setLast] = useState<ExportChoice>(props.initialChoice ?? 'send');
+  // (File > Print opens straight on printing at home)
+  const [first] = useState<ExportChoice | null>(() => props.initialChoice ?? openingChoice());
+  useEffect(() => {
+    openExportOn(null);
+    return () => void import('../../export/engineFor').then((m) => m.releaseSpare());
+  }, []);
+  const [choice, setChoice] = useState<ExportChoice | null>(first);
+  const [last, setLast] = useState<ExportChoice>(first ?? 'send');
   const [changed, setChanged] = useState<Partial<ExportOptions>>({});
   const [what, setWhat] = useState<'picture' | 'film'>('picture');
   const [stage, setStage] = useState<string | null>(null);
@@ -124,6 +131,9 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
       useStore.getState().setUi({ status: `Exported ${f.file} (${f.width}×${f.height}, ${fmtBytes(f.blob.size)})` });
     });
 
+  const doPrint = () =>
+    plan && run('Getting the card ready to print…', () => printPlan(plan, name));
+
   const doCopy = () => {
     if (!plan) return;
     // the clipboard is asked at once (inside the click); the picture follows
@@ -144,6 +154,9 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const title = CHOICES.find((c) => c.id === choice)?.title;
   // the making-of film has its own button and its own save link: the picture's settings give way to it
   const film = choice === 'send' && what === 'film';
+  // at home the card goes to the printer; a file is the other way
+  const home = choice === 'home';
+  const whole = !!plan?.zip;
 
   return (
     <Dialog
@@ -162,8 +175,13 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
             </Button>
             {(result || film) && <DialogCloseButton variant="plain">Done</DialogCloseButton>}
             {!film && (
-              <Button variant="primary" icon="download" size="lg" onClick={() => void doExport()} disabled={!!stage}>
-                {result ? 'Export again' : `Export ${FORMAT_NAME[plan.options.format]}`}
+              <Button variant={home ? 'plain' : 'primary'} icon={home ? undefined : 'download'} size={home ? undefined : 'lg'} onClick={() => void doExport()} disabled={!!stage}>
+                {result ? 'Export again' : `Export ${whole ? 'ZIP' : FORMAT_NAME[plan.options.format]}`}
+              </Button>
+            )}
+            {home && (
+              <Button variant="primary" size="lg" autoFocus onClick={() => void doPrint()} disabled={!!stage}>
+                Print…
               </Button>
             )}
           </>
@@ -213,11 +231,27 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                 </Setting>
               ) : (
               <>
-              <Setting level="simple">
+              <Setting level={home ? 'more' : 'simple'}>
                 <Field label="File name">
-                  <TextInput value={name} onChange={setName} onEnter={() => void doExport()} maxLength={100} autoFocus ariaLabel="File name" />
+                  <TextInput value={name} onChange={setName} onEnter={() => void doExport()} maxLength={100} autoFocus={!home} ariaLabel="File name" />
                 </Field>
               </Setting>
+              {project.opening && (choice === 'send' || choice === 'post' || choice === 'picture') && (
+                <Setting level="simple">
+                  <div className="pk-field-label pk-np-label">Which pages?</div>
+                  <ChoiceChips<Pages>
+                    ariaLabel="Which pages?"
+                    value={choice === 'post' && options.pages === 'all' ? 'spread' : options.pages}
+                    onChange={(pages) => set({ pages })}
+                    columns={choice === 'post' ? 2 : 3}
+                    options={[
+                      { value: 'front', label: 'Front' },
+                      { value: 'spread', label: 'Open card', hint: 'The two inside pages together' },
+                      ...(choice === 'post' ? [] : [{ value: 'all' as const, label: 'All pages', hint: 'A zip with every page and the open card' }]),
+                    ]}
+                  />
+                </Setting>
+              )}
               {choice === 'post' && (
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">Shape of the post</div>
@@ -246,14 +280,14 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                   />
                 </Setting>
               )}
-              {(choice === 'home' || choice === 'shop') && options.make === 'folded' && (
+              {(choice === 'home' || choice === 'shop') && options.make === 'folded' && !plan.paper?.others.some((f) => f.page === 1) && (
                 <Setting level="simple">
                   <Field label="Message inside (or leave it blank)">
                     <TextArea value={options.message} onChange={(v) => set({ message: v.slice(0, 500) })} rows={3} placeholder="Merry Christmas! Love from all of us." />
                   </Field>
                 </Setting>
               )}
-              {!isPrint(choice) && (canCopy() || share) && (
+              {!isPrint(choice) && !whole && (canCopy() || share) && (
                 <Setting level="simple">
                   <div className="pk-exp-pass">
                     <span className="pk-dlg-hint">Or without a file:</span>
@@ -270,10 +304,12 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                   </div>
                 </Setting>
               )}
+              {!whole && (
               <Setting level="more">
                 <div className="pk-field-label pk-np-label">File type</div>
                 <ChoiceChips<ExportFormat> ariaLabel="File type" value={options.format} onChange={(format) => set({ format })} columns={formatsFor(choice, options.make).length} options={formatsFor(choice, options.make).map((v) => ({ value: v, label: FORMAT_NAME[v], hint: FORMAT_HINT[v] }))} />
               </Setting>
+              )}
               <Setting level="more">
                 <Slider label="JPEG quality" fx="jpeg" value={options.quality} min={0.6} max={1} step={0.01} onChange={(quality) => set({ quality })} format={(v) => `${Math.round(v * 100)}%`} ends={['Smaller file', 'Sharper']} disabled={options.format === 'png'} hint={options.format === 'png' ? 'Only for JPEG: a PNG keeps everything' : undefined} />
               </Setting>

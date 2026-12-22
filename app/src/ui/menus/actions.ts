@@ -5,6 +5,7 @@
  * and reports to the status bar.
  */
 import { useStore } from '../../state/store';
+import { openExportOn } from '../../export/opening';
 import { groupIndex } from '../../model/groups';
 import { applyProjectStyle as sharedApplyProjectStyle } from '../../project/styleSwitch';
 import { useMenuUi } from './menuStore';
@@ -164,12 +165,14 @@ export function addSticker(at?: [number, number]): string {
 }
 
 export function exportImage() {
+  openExportOn(null);
   st().openDialog('export');
 }
 
-/** Print the card itself (Ctrl+P would otherwise print the whole program window). */
-export async function print() {
-  await (await import('./printCard')).printCard();
+/** File > Print (Ctrl+P): the Save or send dialog, opened on printing at home. */
+export function print(): void {
+  openExportOn('home');
+  st().openDialog('export');
 }
 
 // ---------------------------------------------------------------------------
@@ -432,7 +435,7 @@ export function handleAccelerator(e: KeyboardEvent): boolean {
       return act(exportImage);
     case 'p':
       if (e.shiftKey) return false;
-      return act(() => void print());
+      return act(print);
     case 'i':
       if (e.shiftKey) return false;
       return act(() => void importPhotos());

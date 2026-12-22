@@ -2,7 +2,8 @@
  * Draws the cut-out kit: the sheets of pieces (printed colours only, no shadows, a thin cutting line outside each), the
  * card's own face when it is not plain white, and a guide with a picture of the finished card that shows the numbers.
  */
-import { engine, layerMatrix } from '../engine/Engine';
+import { layerMatrix, type Engine } from '../engine/Engine';
+import { onEngine } from './engineFor';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { groupIndex } from '../model/groups';
 import type { Project } from '../model/types';
@@ -12,7 +13,7 @@ import type { BuiltPiece } from '../build/types';
 import { SHEETS, SHEET_MARGIN_MM, type SheetId } from './fold';
 import { setJpegDpi } from './imageMeta';
 import { KIT_LABEL_MM, kitScale, packKit } from './kit';
-import { makePdfDoc, type PdfSheet } from './pdf';
+import type { PdfSheet } from './pdf';
 
 const DPI = 300;
 const FONT = "'Patrick Hand', 'Segoe UI', sans-serif";
@@ -33,7 +34,7 @@ interface KitPiece {
 }
 
 /** The pieces of the card, bottom first: that is the order they are glued in. */
-async function collect(project: Project): Promise<{ pieces: KitPiece[]; extras: string[] }> {
+async function collect(engine: Engine, project: Project): Promise<{ pieces: KitPiece[]; extras: string[] }> {
   await engine.whenIdle();
   const seen = groupIndex(project);
   const dpi = project.canvas.dpi;
@@ -158,7 +159,7 @@ export interface Kit {
  */
 export async function makeKit(project: Project, cardMm: [number, number], sheet: SheetId): Promise<Kit> {
   await document.fonts?.load(`24px ${FONT}`).catch(() => undefined);
-  const { pieces, extras } = await collect(project);
+  const { pieces, extras } = await onEngine(project, (e) => collect(e, project));
   const [cw, ch] = cardMm;
   const sizes = pieces.map((k) => ({ n: k.n, w: k.box.w * k.kx, h: k.box.h * k.ky }));
   const scale = kitScale([...sizes, { w: cw, h: ch }], sheet);
@@ -170,7 +171,7 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
   const s = SHEETS[sheet];
 
   // ---- the guide: the finished card with the numbers, then what else is needed
-  const shot = async (p: Project) => createImageBitmap(await engine.exportPng(Math.min(1, 1600 / Math.max(p.canvas.widthPx, p.canvas.heightPx)), p));
+  const shot = async (p: Project) => createImageBitmap(await onEngine(p, (e) => e.exportPng(Math.min(1, 1600 / Math.max(p.canvas.widthPx, p.canvas.heightPx)), p)));
   const finished = await shot(project);
   const face = await shot({ ...project, layers: [] });
   const printFace = !isPlain(face);
@@ -242,7 +243,7 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
   return { pages, pieces: pieces.length, scale };
 }
 
-export async function kitPdf(kit: Kit, sheet: SheetId, quality: number): Promise<Uint8Array<ArrayBuffer>> {
+export async function kitSheets(kit: Kit, sheet: SheetId, quality: number): Promise<PdfSheet[]> {
   const s = SHEETS[sheet];
   const sheets: PdfSheet[] = [];
   for (const c of kit.pages) {
@@ -250,5 +251,5 @@ export async function kitPdf(kit: Kit, sheet: SheetId, quality: number): Promise
     const jpeg = setJpegDpi(new Uint8Array(await blob.arrayBuffer()), DPI);
     sheets.push({ widthMm: s.shortMm, heightMm: s.longMm, pictures: [{ jpeg, widthPx: c.width, heightPx: c.height, box: { x: 0, y: 0, w: s.shortMm, h: s.longMm } }] });
   }
-  return makePdfDoc(sheets);
+  return sheets;
 }

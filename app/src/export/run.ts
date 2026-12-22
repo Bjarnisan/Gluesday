@@ -1,8 +1,9 @@
 /** The browser side of an export: render the plan, put the picture together, encode it, hand it over. */
 import { FORMAT_EXT, type ExportPlan } from './choices';
+import { onEngine } from './engineFor';
 import { setJpegDpi, setPngDpi } from './imageMeta';
-import { paperPdf, paperPreview, withBleed } from './paperDraw';
-import { makePdf } from './pdf';
+import { paperPreview, paperSheets, withBleed, type Faces } from './paperDraw';
+import { makePdf, makePdfDoc, type PdfSheet } from './pdf';
 
 export interface MadeFile {
   blob: Blob;
@@ -24,8 +25,7 @@ export function fmtBytes(n: number): string {
 
 /** The plan's picture on a canvas, or the engine's own PNG when nothing has to be added. `shrink` < 1 = a preview. */
 async function picture(plan: ExportPlan, flatten: boolean, shrink: number): Promise<OffscreenCanvas | Blob> {
-  const { engine } = await import('../engine/Engine');
-  const png = await engine.exportPng(plan.renderScale * shrink, plan.project);
+  const png = await onEngine(plan.project, (e) => e.exportPng(plan.renderScale * shrink, plan.project));
   if (!flatten && !plan.place && shrink === 1) return png;
   const bmp = await createImageBitmap(png);
   const k = shrink;
@@ -50,10 +50,56 @@ async function encode(src: OffscreenCanvas | Blob, type: 'image/png' | 'image/jp
   return bytes(await src.convertToBlob({ type, quality }));
 }
 
-/** The rendered front of a paper plan (folded card, print-shop file). */
-async function front(plan: ExportPlan, shrink: number): Promise<ImageBitmap> {
-  const { engine } = await import('../engine/Engine');
-  return createImageBitmap(await engine.exportPng(plan.renderScale * shrink, plan.project));
+async function photograph(plan: ExportPlan, project: ExportPlan['project'], shrink: number): Promise<ImageBitmap> {
+  return createImageBitmap(await onEngine(project, (e) => e.exportPng(plan.renderScale * shrink, project)));
+}
+
+/** The rendered faces of a paper plan: the front, and the other pages of a card that has them. */
+async function facesOf(plan: ExportPlan, shrink: number): Promise<Faces> {
+  const faces: Faces = { front: await photograph(plan, plan.project, shrink) };
+  for (const [face, project] of Object.entries(plan.faces ?? {})) faces[face as keyof Faces] = await photograph(plan, project, shrink);
+  return faces;
+}
+
+const closeAll = (faces: Faces) => Object.values(faces).forEach((b) => b.close());
+
+/** The card opened: the two inside pages with a soft valley at the fold, on white where a post needs a border. */
+async function spreadPicture(plan: ExportPlan, shrink: number): Promise<OffscreenCanvas> {
+  const [a, b] = [await photograph(plan, plan.spread!.pages[0], shrink), await photograph(plan, plan.spread!.pages[1], shrink)];
+  const side = plan.spread!.side;
+  const w = side ? a.width + b.width : a.width;
+  const h = side ? a.height : a.height + b.height;
+  const c = new OffscreenCanvas(plan.place ? Math.max(w, Math.round(plan.width * shrink)) : w, plan.place ? Math.max(h, Math.round(plan.height * shrink)) : h);
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, c.width, c.height);
+  const x = Math.round((c.width - w) / 2);
+  const y = Math.round((c.height - h) / 2);
+  g.drawImage(a, x, y);
+  g.drawImage(b, x + (side ? a.width : 0), y + (side ? 0 : a.height));
+  const d = Math.max(2, Math.round((side ? a.width : a.height) * 0.012));
+  const at = side ? x + a.width : y + a.height;
+  const shade = side ? g.createLinearGradient(at - d, 0, at + d, 0) : g.createLinearGradient(0, at - d, 0, at + d);
+  shade.addColorStop(0, 'rgba(0,0,0,0)');
+  shade.addColorStop(0.5, 'rgba(0,0,0,0.16)');
+  shade.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = shade;
+  g.fillRect(side ? at - d : x, side ? y : at - d, side ? 2 * d : w, side ? h : 2 * d);
+  a.close();
+  b.close();
+  return c;
+}
+
+/** The pages of a plan that is printed on sheets: a folded card or print-shop file, or a cut-out kit. */
+async function sheetsOf(plan: ExportPlan): Promise<PdfSheet[]> {
+  if (plan.kit) {
+    const { makeKit, kitSheets } = await import('./kitDraw');
+    return kitSheets(await makeKit(plan.project, plan.kit.cardMm, plan.kit.sheet), plan.kit.sheet, plan.options.quality);
+  }
+  const faces = await facesOf(plan, 1);
+  const sheets = await paperSheets(plan.paper!, faces, plan.options.quality);
+  closeAll(faces);
+  return sheets;
 }
 
 /** The first pages of a cut-out kit side by side: the guide and the first sheets of pieces. */
@@ -73,11 +119,12 @@ async function kitPreview(plan: ExportPlan, longPx: number): Promise<Blob> {
 export async function previewBlob(plan: ExportPlan, longPx: number): Promise<Blob> {
   if (plan.kit) return kitPreview(plan, longPx);
   if (plan.paper) {
-    const bmp = await front(plan, Math.min(1, longPx / Math.max(plan.width, plan.height)));
-    const page = await paperPreview(plan.paper, bmp, bmp.width, bmp.height, longPx);
-    bmp.close();
+    const faces = await facesOf(plan, Math.min(1, longPx / Math.max(plan.width, plan.height)));
+    const page = await paperPreview(plan.paper, faces, longPx);
+    closeAll(faces);
     return page.convertToBlob({ type: 'image/png' });
   }
+  if (plan.spread) return (await spreadPicture(plan, Math.min(1, longPx / Math.max(plan.width, plan.height)))).convertToBlob({ type: 'image/png' });
   const src = await picture(plan, false, Math.min(1, longPx / Math.max(plan.width, plan.height)));
   return src instanceof Blob ? src : src.convertToBlob({ type: 'image/png' });
 }
@@ -85,24 +132,39 @@ export async function previewBlob(plan: ExportPlan, longPx: number): Promise<Blo
 export async function makeFile(plan: ExportPlan, name: string): Promise<MadeFile> {
   const { format, quality } = plan.options;
   let out: Uint8Array<ArrayBuffer>;
-  if (plan.kit) {
-    const { makeKit, kitPdf } = await import('./kitDraw');
-    out = await kitPdf(await makeKit(plan.project, plan.kit.cardMm, plan.kit.sheet), plan.kit.sheet, quality);
+  if (plan.zip) {
+    const [{ renderPages }, { zipSync }] = await Promise.all([import('../ui/pages/savePages'), import('fflate')]);
+    const files = await renderPages(plan.zip);
+    for (const k of Object.keys(files)) files[k] = setPngDpi(files[k] as Uint8Array<ArrayBuffer>, plan.zip.canvas.dpi);
+    // (the pictures are compressed already)
+    const zip = zipSync(files, { level: 0 }) as Uint8Array<ArrayBuffer>;
+    return { blob: new Blob([zip], { type: 'application/zip' }), file: `${safeName(name)} - pages.zip`, width: plan.width, height: plan.height };
+  }
+  if (plan.kit || (plan.paper && format === 'pdf')) {
+    out = makePdfDoc(await sheetsOf(plan));
   } else if (plan.paper) {
-    const bmp = await front(plan, 1);
-    if (format === 'pdf') out = await paperPdf(plan.paper, bmp, bmp.width, bmp.height, quality);
-    else {
-      const grown = withBleed(bmp, bmp.width, bmp.height, plan.paper);
-      out = format === 'png' ? setPngDpi(await encode(grown, 'image/png'), plan.dpi) : setJpegDpi(await encode(grown, 'image/jpeg', quality), plan.dpi);
-    }
-    bmp.close();
+    const faces = await facesOf(plan, 1);
+    const grown = withBleed(faces.front, plan.paper);
+    out = format === 'png' ? setPngDpi(await encode(grown, 'image/png'), plan.dpi) : setJpegDpi(await encode(grown, 'image/jpeg', quality), plan.dpi);
+    closeAll(faces);
   } else if (format === 'png') {
-    out = setPngDpi(await encode(await picture(plan, false, 1), 'image/png'), plan.dpi);
+    const src = plan.spread ? await spreadPicture(plan, 1) : await picture(plan, false, 1);
+    out = setPngDpi(await encode(src, 'image/png'), plan.dpi);
   } else {
-    const jpeg = setJpegDpi(await encode(await picture(plan, true, 1), 'image/jpeg', quality), plan.dpi);
+    const jpeg = setJpegDpi(await encode(plan.spread ? await spreadPicture(plan, 1) : await picture(plan, true, 1), 'image/jpeg', quality), plan.dpi);
     out = format === 'jpeg' ? jpeg : makePdf({ jpeg, widthPx: plan.width, heightPx: plan.height }, { widthMm: plan.widthMm, heightMm: plan.heightMm });
   }
   return { blob: new Blob([out], { type: MIME[format] }), file: `${safeName(name)}.${FORMAT_EXT[format]}`, width: plan.width, height: plan.height };
+}
+
+/** "Print…": the same pages the PDF would hold, straight to the browser's print window. */
+export async function printPlan(plan: ExportPlan, title: string): Promise<void> {
+  const { printPicture, printSheets } = await import('../ui/menus/printCard');
+  if (plan.kit || plan.paper) return printSheets(await sheetsOf(plan), title);
+  // a flat card: at its real size in the middle of whatever paper the printer holds
+  const src = await picture(plan, false, 1);
+  const blob = src instanceof Blob ? src : await src.convertToBlob({ type: 'image/png' });
+  return printPicture(blob, { wMm: plan.widthMm, hMm: plan.heightMm }, title);
 }
 
 export function download(url: string, file: string): void {
