@@ -59,7 +59,10 @@ export function backrun(dx: number, dy: number, r: number, s: number): number {
   const d2 = dx * dx + dy * dy, lim = r * 1.7;
   if (d2 > lim * lim) return 1;
   const d = Math.sqrt(d2) + 1e-6, cx = dx / d, cy = dy / d;
-  const edge = r * (0.72 + 0.5 * valueNoise(cx * 1.3 + 7, cy * 1.3 + 7, s) + 0.4 * Math.abs(valueNoise(cx * 4.5 + 9, cy * 4.5 + 9, s ^ 5) - 0.5) + 0.07 * valueNoise(cx * 13, cy * 13, s ^ 9));
+  // its shape is a circle with two, three and five bulges; noise on the lattice, or four of them, would come out square
+  const c2 = cx * cx - cy * cy, s2 = 2 * cx * cy, c3 = c2 * cx - s2 * cy, s3 = s2 * cx + c2 * cy, c5 = c3 * c2 - s3 * s2, s5 = s3 * c2 + c3 * s2;
+  const bulge = (k: number, c: number, v: number): number => (lattice(k, 1, s) - 0.5) * c + (lattice(k, 2, s) - 0.5) * v;
+  const edge = r * (0.92 + 0.26 * bulge(2, c2, s2) + 0.2 * bulge(3, c3, s3) + 0.12 * bulge(5, c5, s5) + 0.4 * Math.abs(valueNoise(cx * 4.5 + 9, cy * 4.5 + 9, s ^ 5) - 0.5) + 0.07 * valueNoise(cx * 13, cy * 13, s ^ 9));
   const e = edge - d; // > 0 inside
   if (e <= 0) return 1;
   const part = smooth(0.25, 0.62, valueNoise(cx * 1.1 + 3, cy * 1.1 + 3, s ^ 77)), out = clamp01(1 - e / (0.8 * r));

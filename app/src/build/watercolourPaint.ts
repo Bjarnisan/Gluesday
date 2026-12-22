@@ -836,7 +836,7 @@ export function paintPicture(job: PaintJob): void {
     }
   };
   /** Coverage of areas split by colour: wet neighbours run into each other, dry ones keep a sliver of paper between them. */
-  const cover = (m: Uint8Array, sigma: number, wetBias: number): Float32Array => {
+  const cover = (m: Uint8Array, sigma: number, wetBias: number, apart = 0): Float32Array => {
     const f = new Float32Array(n * 4), sum = g.make(), top = g.make(), t = g.make();
     for (let k = 0; k < K; k++) {
       let any = 0;
@@ -848,7 +848,8 @@ export function paintPicture(job: PaintJob): void {
         if (t[i] > top[i]) top[i] = t[i];
       }
     }
-    for (let i = 0; i < n; i++) f[i * 4] = Math.min(1, lerp(top[i], sum[i], smooth(0.42, 0.58, wetF[i] + wetBias)));
+    // apart = 1: either they touch or the paper between them is wide enough to be meant: nothing in between, that would be a row of dots
+    for (let i = 0; i < n; i++) f[i * 4] = Math.min(1, Math.max(0, lerp(top[i] - apart * (0.1 + 0.3 * mid[i]) * (sum[i] - top[i]), sum[i], smooth(0.44, 0.5, wetF[i] + wetBias))));
     return f;
   };
   const edgeAt = (i: number): number => {
@@ -872,7 +873,7 @@ export function paintPicture(job: PaintJob): void {
       for (let i = 0; i < n; i++) m[i] = label[i] >= nCol && M[i] > 0.35 && (l === 0 ? back[i] > 0 : back[i] > 0.24 && mid[i] + 0.7 * tone[i] > 0.78) ? 1 : 0;
       tidy(m, gw, gh, cells(30 * few), cells(12 * few));
       const sigma = (l === 0 ? 1.1 : 0.8) * brush;
-      const f = cover(m, sigma, 0.2);
+      const f = cover(m, sigma, 1); // wet into wet
       colour(f, 0.75, 0.55, 0.8, l === 0 ? 0.24 : 0.3, (i) => (0.25 + 1.1 * smooth(0, 0.34, back[i])) * (1 + 1.1 * (tone[i] - 0.5)) * lerp(1.5, 0.75, flatL[i]));
       layers.push({ f, sigma, dx: 0, dy: 0, wet: l === 0 ? 0.62 : 0.75, rim: 0.9, gap: 0.1 * U, dry: 1 });
     }
@@ -888,7 +889,7 @@ export function paintPicture(job: PaintJob): void {
     tidy(m, gw, gh, cells(9 * few), cells(3.2 * few));
     const sigma = 0.55 * brush;
     const pool = 1.1 * clamp01(1 - skill / 0.4);
-    const f = cover(m, sigma, bySkill(skill, [0.12, 0.06, 0, 0.1, 0.3]));
+    const f = cover(m, sigma, bySkill(skill, [0.12, 0.06, 0.03, 0.14, 0.3]), 1);
     const lift = g.blur(flatL.slice(), 1.2 * brush);
     const near = g.blur(L.slice(), 0.5 * brush);
     colour(f, 0.72, 0.3, 0.9, dens[0], (i) => {
@@ -965,7 +966,10 @@ export function paintPicture(job: PaintJob): void {
   }
 
   // ---- eyes: two dark spots, the light in them kept clear of every layer ----
-  const eyes = skill > 0.12 ? findEyes(L, S, gw, gh, q, 0.55 * U, 5 * U, (a, v) => g.blur(a, v)) : null;
+  // sizes go by the picture and not by millimetres, so resizing it never moves them; without a subject a face has to
+  // be clearer
+  const side = Math.sqrt(bw * bh) / q;
+  const eyes = skill > 0.12 ? findEyes(L, S, gw, gh, q, 0.0046 * side, 0.042 * side, (a, v) => g.blur(a, v), open || !whole ? 0.12 : 0.15) : null;
   const glints: { x: number; y: number; r: number }[] = [], pupils: { x: number; y: number; r: number }[] = [];
   if (eyes) {
     const f = new Float32Array(n * 4), t = g.make(), fine = g.blur(L.slice(), 0.12 * U);
@@ -1009,6 +1013,21 @@ export function paintPicture(job: PaintJob): void {
     for (const e of eyes) glints.push({ x: (e.x + 0.5 + hx * e.r) / q, y: (e.y + 0.5 + hy * e.r) / q, r: Math.max(0.17 * U, (0.2 * e.r * big) / q) });
   }
 
+  // ---- the very first wash: what is light but not white (skin, cream fur) gets a breath of its colour; only the brightest spots
+  // and what is white stay paper. Last in the list because glazes add up in any order, and the others keep their hand ----
+  const last = layers.length - 1;
+  const breath = smooth(0.35, 0.5, skill);
+  if (breath > 0) {
+    const near = g.blur(L.slice(), 0.7 * brush), f = new Float32Array(n * 4), t = g.make();
+    const top = quantiles(near, [0.965])[0];
+    for (let i = 0; i < n; i++) t[i] = label[i] < nCol && M[i] > 0.35 && (!whole || !(p.fade > 0) || edgeAt(i) >= Math.min(edgeMax, (0.8 + 10 * slow[i] * mid[i]) * U) * p.fade) ? 1 : 0;
+    const sigma = 0.5 * brush;
+    g.blur(t, sigma);
+    for (let i = 0; i < n; i++) f[i * 4] = Math.min(1, t[i]);
+    colour(f, 0.72, 0.25, 0.5, breath, (i) => Math.min(0.17, 0.72 * Math.max(0, -Math.log(0.07 + 0.95 * near[i]))) * (1 - 0.92 * smooth(top - 0.05, top + 0.015, near[i])) * (1 + 0.5 * (tone[i] - 0.5)));
+    layers.push({ f, sigma, dx: 0, dy: 0, wet: 0.8, rim: 0.35, gap: 0, dry: 0.2 });
+  }
+
   // ---- backruns: a drop of water pushes the pigment outwards and leaves a hard, scalloped edge ----
   const blooms: { x: number; y: number; r: number; s: number }[] = [];
   const nBloom = Math.round(bySkill(skill, [5, 4, 2, 1, 0]) * Math.min(1.5, water));
@@ -1050,7 +1069,7 @@ export function paintPicture(job: PaintJob): void {
     }
     return a;
   });
-  const maxX = gw - 1.001, maxY = gh - 1.001, last = layers.length - 1;
+  const maxX = gw - 1.001, maxY = gh - 1.001;
   // a line is drawn in a dark brown-grey, by a sure hand in the colour of the shape it runs over
   const ink = new Float32Array([1.04, 1.0, 0.84]), inkOf = grade > 0 ? new Float32Array(n * 4) : null;
   if (inkOf) colour(inkOf, 0.25, 0.45, 0.4, 1, () => 1);
@@ -1135,6 +1154,51 @@ export function paintPicture(job: PaintJob): void {
       data[o] = ar > 0 ? pr * Math.exp(-ar) : pr;
       data[o + 1] = ag > 0 ? pg * Math.exp(-ag) : pg;
       data[o + 2] = ab > 0 ? pb * Math.exp(-ab) : pb;
+    }
+  }  closeGaps(data, w, h, pxPerMm, paperRgb, glints);
+}
+
+/**
+ * Bare spots and slivers narrower than 0.3 mm with paint all around them: a wet brush does not leave those, they read as white dots.
+ * Each gets the mean colour of the paint at its edge. Wider ones are left, and so is the light in the eyes.
+ */
+function closeGaps(data: Uint8ClampedArray, w: number, h: number, ppm: number, paper: readonly number[], keep: readonly { x: number; y: number }[]): void {
+  const n = w * h, seen = new Uint8Array(n), st = new Int32Array(n), lim = paper.map((v) => v * 0.955);
+  const bare = (i: number): boolean => data[i * 4] > lim[0] && data[i * 4 + 1] > lim[1] && data[i * 4 + 2] > lim[2];
+  for (const e of keep) seen[Math.min(h - 1, Math.max(0, Math.floor(e.y * ppm))) * w + Math.min(w - 1, Math.max(0, Math.floor(e.x * ppm)))] = 2;
+  for (let s = 0; s < n; s++) {
+    if (seen[s] === 1 || !bare(s)) continue;
+    let top = 0, head = 0, rim = 0, r = 0, g = 0, b = 0, open = false;
+    st[top++] = s;
+    open = seen[s] === 2;
+    seen[s] = 1;
+    while (head < top) {
+      const c = st[head++], x = c % w;
+      if (x === 0 || x === w - 1 || c < w || c >= n - w) {
+        open = true;
+        continue;
+      }
+      for (const e of [c - 1, c + 1, c - w, c + w]) {
+        if (bare(e)) {
+          if (seen[e] === 1) continue;
+          if (seen[e] === 2) open = true;
+          seen[e] = 1;
+          st[top++] = e;
+        } else {
+          rim++;
+          r += data[e * 4];
+          g += data[e * 4 + 1];
+          b += data[e * 4 + 2];
+        }
+      }
+    }
+    // mean width of a sliver = 2 x area / outline; a pixel outline is about a quarter too long
+    if (open || rim === 0 || (2.5 * top) / rim > 0.3 * ppm) continue;
+    for (let i = 0; i < top; i++) {
+      const o = st[i] * 4;
+      data[o] = r / rim;
+      data[o + 1] = g / rim;
+      data[o + 2] = b / rim;
     }
   }
 }

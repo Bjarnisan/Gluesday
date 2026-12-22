@@ -1,11 +1,13 @@
 /**
  * EXPERIMENT (exp/crayon):
  *   crayon-media  the four media on printer, construction and watercolour paper (skill=, el=, only=<paper>)
+ *   crayon-painted  strokes over a painted picture and a painted colour on watercolour paper, and on the bare paper beside them
  *   crayon-card   a whole card: drawings and handwriting among cut paper pieces (skill=, el=)
  */
 import type { SceneFn } from '../main';
 import { packStroke } from '../../build/drawing';
-import { createProject, createShapeLayer, createTextLayer } from '../../model/factory';
+import { createImageLayer, createProject, createShapeLayer, createTextLayer } from '../../model/factory';
+import { samplePhoto } from '../testImages';
 import type { Layer, PaperTypeId, Project } from '../../model/types';
 import type { Marks, MarkStroke } from '../../build/marks/types';
 import { writeText } from '../../fonts/handwriting/write';
@@ -139,6 +141,35 @@ export const scenes: Record<string, SceneFn> = {
         piece(p, 'rect', color, type, 43, 41, 82, 78, 0, swatches(skill));
         return { label: type, project: p };
       });
+  },
+
+  async 'crayon-painted'(q) {
+    const skill = parseFloat(q.get('skill') ?? '0.5');
+    const p = card('crayon_painted', 150, 100, '#8a8f98', parseFloat(q.get('el') ?? '35'));
+    const a = await samplePhoto('dog-corgi.jpg');
+    if (!a) throw new Error('no sample picture');
+    p.assets[a.image.id] = a.image;
+    const w = a.image.width ?? 900, h = a.image.height ?? 1350;
+    const pic = createImageLayer(p, { sourceAssetId: a.image.id, maskAssetId: null, crop: { x: 0, y: 0, w, h }, fitFraction: 0.9 });
+    pic.sourceScale = mm(88) / h;
+    pic.transform = { ...pic.transform, x: mm(35), y: mm(50), rotation: 0, scale: 1 };
+    const over = (cw: number, ch: number): Marks => fromCorner([
+      line('crayon', '#c8202c', 2.4, [[6, 12], [cw * 0.35, 6], [cw * 0.65, 13], [cw - 6, 7]], skill, 5),
+      line('felt', '#1c4aa8', 1.4, [[6, ch * 0.5], [cw * 0.5, ch * 0.46], [cw - 6, ch * 0.52]], skill, 7),
+      line('pencil', '#2a2a80', 0.9, [[6, ch * 0.7], [cw * 0.5, ch * 0.66], [cw - 6, ch * 0.72]], skill, 9),
+      line('poster', '#e8b400', 4, [[8, ch - 8], [cw * 0.5, ch - 11], [cw - 8, ch - 7]], skill, 11),
+    ], cw, ch);
+    pic.look = {
+      cut: { ...pic.look.cut, tool: 'scissors', skill, marginMm: 0 },
+      paper: { ...pic.look.paper, type: 'watercolor', tint: null, printMode: 'auto', wrinkle: 0, aging: 0, marks: over((88 * w) / h, 88) },
+      glue: { ...pic.look.glue, type: 'glue-stick', amount: 0.4, mess: 0, lift: 0 },
+    };
+    p.layers.push(pic);
+    for (const [k, mode] of (['inkjet', 'none'] as const).entries()) {
+      const s = piece(p, 'rect', mode === 'none' ? '#f7f3e8' : '#5a9bc4', 'watercolor', 110, 27 + k * 46, 66, 42);
+      s.look = { ...s.look, paper: { ...s.look.paper, printMode: mode, marks: over(66, 42) } };
+    }
+    return p;
   },
 
   'crayon-card'(q) {
