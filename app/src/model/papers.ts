@@ -232,6 +232,18 @@ export function getPaperSurface(id: PaperTypeId): PaperSurface {
   return PAPER_SURFACES[id] ?? PAPER_SURFACES.cardstock;
 }
 
+/** A sheet is see-through (it shows what lies under it) from this transmittance on: tissue, vellum, newspaper, parchment. */
+export const TRANSMIT_MIN_T = 0.18;
+
+/** The share of light that gets through a sheet of this paper at this thickness (Kubelka-Munk: S X grows with the thickness). */
+export function sheetTransmittance(paper: PaperType, thicknessMm: number = paper.thicknessMm): number {
+  const T = getPaperSurface(paper.id).sss.T;
+  return T > 0 ? 1 / (1 + (1 / T - 1) * (thicknessMm / paper.thicknessMm)) : 0;
+}
+
+/** Opaque paper: what holds a piece up (a foam pad) never shows on its face. */
+export const isOpaqueSheet = (paper: PaperType, thicknessMm?: number): boolean => sheetTransmittance(paper, thicknessMm) < TRANSMIT_MIN_T;
+
 /** The tooth contrast of a sheet of this colour (linear luminance): PaperSurface.toothDyed on a deep colour, toothAlbedo on white. */
 export function toothOf(s: PaperSurface, baseLum: number): number {
   if (s.toothDyed === undefined) return s.toothAlbedo;

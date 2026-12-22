@@ -215,6 +215,41 @@ describe('scissors plan', () => {
     for (const k of [kid, master, god]) expect(k.mitre + k.flat / 2).toBeGreaterThanOrEqual(7);
   });
 
+  it('God-like points end by their width, never by their length; the levels a hand can reach keep their limit', () => {
+    // thin triangles lying on their side: the border's point must reach where the two edges meet
+    const wedge = (deg: number): { src: PieceSource; tipX: number } => {
+      const L = 40 * MM, H = 2 * L * Math.tan((deg * Math.PI) / 360), x = 20 * MM, W = Math.round(L + 30 * MM), h = Math.round(H + 20 * MM);
+      return { src: designedSrc([[[x, h / 2], [x + L, h / 2 - H / 2], [x + L, h / 2 + H / 2]]], W, h), tipX: x };
+    };
+    const reach = (deg: number, s: number, m = 1): { mm: number; full: number; endMm: number } => {
+      const { src, tipX } = wedge(deg);
+      const p = planScissors(src, MM, opts(src, s, m))!;
+      expect(validity(p), `${deg} deg at ${s}`).toEqual([]);
+      const pts = p.rings.find((r) => !r.hole)!.pts, x0 = Math.min(...pts.map((q) => q[0]));
+      const end = pts.filter((q) => q[0] < x0 + 0.03 * MM).map((q) => q[1]);
+      return { mm: (tipX - x0) / MM, full: m / Math.sin((deg * Math.PI) / 360), endMm: (Math.max(...end) - Math.min(...end)) / MM };
+    };
+    for (const deg of [32, 36, 40, 45, 60]) {
+      const g = reach(deg, 1);
+      if (env.PLAN_LOG) console.log('point', deg, JSON.stringify(g), JSON.stringify(reach(deg, 0.75)));
+      expect(g.mm, `${deg} deg`).toBeGreaterThan(g.full - 0.35);
+      expect(g.endMm, `${deg} deg`).toBeLessThan(0.1);
+    }
+    // sharper than about 29 deg it ends where the paper is 0.34 mm wide
+    for (const deg of [16, 20, 25]) {
+      const g = reach(deg, 1);
+      if (env.PLAN_LOG) console.log('point', deg, JSON.stringify(g), JSON.stringify(reach(deg, 0.75)));
+      expect(g.endMm, `${deg} deg`).toBeGreaterThan(0.25);
+      expect(g.endMm, `${deg} deg`).toBeLessThan(0.42);
+      expect(g.mm, `${deg} deg`).toBeGreaterThan(reach(deg, 0.75).mm + 0.3);
+    }
+    for (const s of [0, 0.25, 0.5, 0.75]) {
+      const q = scissorsPlanParams(s, ladderToResearch(s), 1, Infinity, 1);
+      expect(q.mitreK).toBe(1.6 + (3.2 - 1.6) * ladderToResearch(s));
+      expect(q.fineTips).toBe(false);
+    }
+  });
+
   it('notchFollow (tree 80, m 1.5): the plan reaches the notch bottoms from Weekend crafter up', () => {
     const src = treeSrc(80);
     const S = Math.round(80 * MM), pad = Math.round(S * 0.25);

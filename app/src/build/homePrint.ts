@@ -1,10 +1,11 @@
 /**
  * What a home printer and a careless hand do to a picture (ledger PAP-45; references/09-print-halftone, inkjet and laser):
- *   - an ink that is running out: the whole picture leans towards the other two, more so further down the sheet;
  *   - bands across the sheet, one per pass of the print head (about 5 mm, measured on a ruler), and a few thin white lines where
  *     a nozzle is clogged;
  *   - inks that do not land on each other: a thin coloured edge on one side of everything;
  *   - too little ink on plain paper: pale, no real black.
+ * No ink ever runs out (the user, 22 Dec: "Stripes and shifted colours, but no ink running out"): apart from the bands and the
+ * coloured edges a picture keeps its hues, so what takes ink away takes the same share of all three.
  * A photocopy has one ink: worn stripes along the sheet and pale patches instead.
  *
  * `amount` is look.paper.printFaults (model/materials.ts: 1 at Daycare, less at Kindergarten, 0 from Weekend crafter up); at 0
@@ -16,13 +17,10 @@ import { hashSeed, Rng } from '../util/random';
 
 /** Height of one pass of the print head (mm). */
 const PASS_MM = 5;
-/** Ink taken away at amount 1, as a share: the ink that runs out at the top and the bottom of a sheet, a band, a clogged nozzle, all inks. */
-const LOW_INK = [0.12, 0.42] as const;
+/** Ink taken away at amount 1, as a share: a band, a clogged nozzle, everywhere. */
 const BAND = 0.2;
 const CLOGGED = 0.5;
 const PALE = 0.14;
-/** Over how much of the sheet (mm) an ink runs out. */
-const RUNS_OUT_MM = 90;
 /** How far the inks miss each other (mm). */
 const MISS_MM = 0.24;
 /** Yellow bands cannot be seen on white paper (measured). */
@@ -59,8 +57,8 @@ export function applyHomePrint(data: Uint8ClampedArray, w: number, h: number, ox
   const rng = new Rng(hashSeed(seed, 'home-print'));
   if (kind === 'toner') return worn(data, w, h, ox, oy, pxPerMm, seed, paperRgb, a);
 
-  // one of the inks is nearly empty; yellow seldom: it is hard to see and leaves a picture merely blue
-  const low = rng.chance(0.45) ? 0 : rng.chance(0.75) ? 1 : 2;
+  // (one or two draws that used to choose the empty ink: without them every sheet's bands and coloured edges would move)
+  if (!rng.chance(0.45)) rng.float();
   const turn = rng.range(0, 2 * Math.PI);
   const phase = rng.float();
   const pass = noiseLine(hashSeed(seed, 'pass'));
@@ -82,13 +80,10 @@ export function applyHomePrint(data: Uint8ClampedArray, w: number, h: number, ox
     const n = Math.floor(at), f = at - n;
     const strength = 0.35 + 0.65 * pass(n * 1.37);
     const seam = smooth(0.62, 0.68, f) * (1 - smooth(0.94, 1, f));
-    const band = BAND * a * (seam * strength + 0.25 * pass(n * 0.71 + 40));
+    const band = BAND * a * seam * strength, whole = 1 - BAND * a * 0.25 * pass(n * 0.71 + 40);
     // a clogged nozzle leaves one hair line per pass, always at the same height
     const line = Math.abs(f - 0.31) * PASS_MM < 0.11 && clog(n * 0.9) > 0.65 ? CLOGGED * a * a : 0;
-    const empty = a * (LOW_INK[0] + (LOW_INK[1] - LOW_INK[0]) * smooth(-RUNS_OUT_MM / 2, RUNS_OUT_MM / 2, mm + (pass(mm / 9) - 0.5) * 12));
-    for (let c = 0; c < 3; c++) {
-      keep[c] = (1 - PALE * a) * (1 - band * BAND_SEEN[c]) * (1 - (c === low ? empty : 0)) * (1 - (c === low ? line : 0));
-    }
+    for (let c = 0; c < 3; c++) keep[c] = (1 - PALE * a) * whole * (1 - line) * (1 - band * BAND_SEEN[c]);
     for (let c = 0; c < 3; c++) {
       const [dx, dy] = moved[c];
       const row = Math.min(h - 1, Math.max(0, y - dy)) * w;

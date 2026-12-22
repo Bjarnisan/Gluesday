@@ -17,7 +17,7 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
-import { getPaperSurface, getPaperType, thinPaperSeeThrough, toothOf } from '../model/papers';
+import { getPaperSurface, getPaperType, sheetTransmittance, thinPaperSeeThrough, toothOf } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { paperGrainAngle } from './paperGrainAngle';
 import { InkPass } from './inkPass';
@@ -256,9 +256,8 @@ function sceneMaxH(input: RenderInput, cardThick: number): number {
  * opaque) and blurs it (T >= 0.25).
  */
 function sheetOptics(paper: PaperType, pp: PaperParams, print: Exclude<PrintModeId, 'auto'>) {
-  const s = Renderer.debugFlags.noSss ? { T: 0, ellMm: 0, wrap: 0, edgeGlow: 0 } : getPaperSurface(paper.id).sss;
-  const thick = pp.thicknessMm ?? paper.thicknessMm;
-  const T = s.T > 0 ? 1 / (1 + (1 / s.T - 1) * (thick / paper.thicknessMm)) : 0;
+  const s = Renderer.debugFlags.noSss ? { ellMm: 0, wrap: 0, edgeGlow: 0 } : getPaperSurface(paper.id).sss;
+  const T = Renderer.debugFlags.noSss ? 0 : sheetTransmittance(paper, pp.thicknessMm);
   const dyed = print === 'none' || print === 'posterize' || print === 'silhouette';
   const pKM = Math.min(12, 0.6 + 0.45 * (1 / Math.max(T, 0.02) - 1));
   return { T, p: dyed ? Math.min(2.5, pKM) : pKM, dyed, transmit: T >= TRANSMIT_MIN_T, blur: T >= 0.25, ellMm: s.ellMm, wrap: s.wrap, edgeGlow: s.edgeGlow };
@@ -2596,7 +2595,7 @@ export class Renderer {
       .f('u_padShow', tex.glue ? foamPadShow(look, paper) : 0)
       .f('u_hotShow', tex.glue ? hotGlueShow(look, paper) : 0)
       .f('u_feather', tex.glue ? inkFeatherShow(look, paper) : 0)
-      .f('u_ageTint', tex.glue ? adhesiveAgeTint(look) : 0)
+      .f('u_ageTint', tex.glue ? adhesiveAgeTint(look, paper) : 0)
       .f('u_bubble', tex.glue ? pressBubbleShow(look) : 0)
       .f('u_foilWarp', tex.glue ? hotGlueFoilWarp(look, paper) : 0)
       .f('u_gCurl', tex.glue ? glitterGlueCurl(look, paper) : 0)
