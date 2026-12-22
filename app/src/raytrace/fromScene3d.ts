@@ -15,8 +15,8 @@ import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
 import { finish } from '../util/steps';
 import { edgeSteps, type EdgeBody } from './shape/edges';
-import { filmSide, withoutPaintedHairs } from './shape/film';
-import { edgeLookOf } from './shape/look';
+import { filmSide, rimOf, withoutPaintedHairs } from './shape/film';
+import { edgeLookOf, feltColour } from './shape/look';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
 export interface AdapterOptions {
@@ -204,6 +204,8 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     // (dye takes from the light what it takes from a sheet of this colour: inkFilm)
     if (ink && photo) Object.assign(material, film.skin ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
     if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
+    // (a tape takes its colour from its picture; here goes how opaque that must be for the strip to be there: meetClear in matter/clear.ts)
+    if (photo && !ink && s.kind === 'tape') { const rim = rimOf(film.tex.data, 3, 4) / 255; material.color = [rim, rim, rim]; }
     if (!ink && s.layerId && o.glitter?.has(s.layerId)) {
       const [x0, , x1] = s.material.decal!.rect;
       material.skin = { texture: tex(flakeSkin(film.tex, cw * (x1 - x0))), relief: 'painted' };
@@ -278,7 +280,8 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back });
     const edge = photo ? yield* edgeOf(s) : null;
     out.push({ ...(edge?.side ?? ms[2]), material: wall });
-    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: paleFibres(look.wall.color) } : {}) }) });
+    if (edge?.felt) out.push({ ...edge.felt, material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.02)) }) });
+    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: feltColour(paleFibres(look.wall.color)) } : {}) }) });
   }
   yield;
   addInks(Infinity);

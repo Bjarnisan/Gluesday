@@ -281,15 +281,22 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
 
   it('are hollow below where the back skin came away: the face stays up, the sheet is thin', () => {
     // a straight tear at u = 0, the skin on the other side ends at u = 0.5 mm; texels of 0.1 mm
-    const lines = (back: number) => (ch: number, u: number): number => [u * 10, (u - 0.5) * 10 - TORN_LINE_BIAS, -back, 0][ch];
-    const gone = tearOf(lines(1), 0.1, 7), front = tearOf(lines(0), 0.1, 7);
+    const lines = (back: number, gap = 0.5) => (ch: number, u: number): number => [u * 10, (u - gap) * 10 - TORN_LINE_BIAS, -back, 0][ch];
+    const gone = tearOf(lines(1), 0.1, 7), front = tearOf(lines(0), 0.1, 7), wide = tearOf(lines(0, 1.5), 0.1, 7);
     for (let v = 0; v < 20; v += 0.7) {
       expect(gone.share(0, v)).toBeGreaterThan(0.6); // (its face hardly sinks)
       expect(gone.share(0, v) - gone.hollow(0, v)).toBeLessThan(0.45);
       expect(gone.share(2.5, v) - gone.hollow(2.5, v)).toBe(1);
       expect(gone.fine(0.2, v)).toBe(false);
       expect(front.hollow(0, v)).toBe(0);
-      expect(front.share(0.1, v)).toBeLessThan(0.6);
+      // (a narrow band lies high and runs out as a small wall, else it reads as a bevel; a wide one runs out thin)
+      expect(front.share(0.1, v)).toBeGreaterThan(0.45);
+      expect(front.share(0.1, v)).toBeLessThan(0.8);
+      expect(wide.share(0.1, v)).toBeLessThan(0.45);
+      // felt, not lumps: from one 0.6 mm to the next the band hardly changes
+      let a = 0, b = 0;
+      for (let k = 0; k < 24; k++) { a += wide.share(0.7, v + k * 0.025) / 24; b += wide.share(0.7, v + 0.6 + k * 0.025) / 24; }
+      expect(Math.abs(a - b)).toBeLessThan(0.08);
       expect(front.fine(0.2, v)).toBe(true);
     }
   });
@@ -304,6 +311,16 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
     expect([a(20, 31), a(21, 34), out.skin!.data[4 * (31 * W + 20) + 2]]).toEqual([0, 0, 0]);
     for (let y = 10; y < 30; y++) for (let x = 5; x < 75; x++) expect(a(x, y)).toBe(255);
     expect(out.tex.data[4 * (29 * W + 40)]).toBe(100);
+    // a strip that lies askew keeps a straight side: no steps of a texel
+    const lean = new Uint8Array(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = Math.min(1, Math.max(0, y - 6 - 0.28 * x + 0.5)) * Math.min(1, Math.max(0, 0.28 * x + 15 - y + 0.5)); lean.set([100, 100, 100, Math.round(255 * c)], 4 * (y * W + x)); }
+    const cut = withoutPaintedHairs({ tex: { width: W, height: H, data: lean }, crop: [0, 0, 1, 1] } as unknown as RtFilm, 80 * 0.045).tex.data;
+    for (let x = 20; x < 60; x++) {
+      let y = Math.floor(6 + 0.28 * x) - 3;
+      while (cut[4 * ((y + 1) * W + x) + 3] < 127.5) y++;
+      const p = cut[4 * (y * W + x) + 3], q = cut[4 * ((y + 1) * W + x) + 3];
+      expect(Math.abs(y + (127.5 - p) / (q - p) - (6 + 0.28 * x))).toBeLessThan(0.2);
+    }
     // (the picture other modes use is left alone)
     expect(data[4 * (31 * W + 20) + 3]).toBe(255);
   });

@@ -1,5 +1,6 @@
 /** How the edge of each sheet was made, in numbers for edges.ts: from the tool, the hand and the paper. */
 import type { Sheet3D } from '../../three/scene3d';
+import type { V3 } from '../scene';
 import type { EdgeLook } from './edges';
 import { messOf } from './life';
 import { bandAt } from './tear';
@@ -32,3 +33,13 @@ export function edgeLookOf(s: Sheet3D): EdgeLook {
     hairs: 2.6 * fuzz * some * clean, hairMm: 0.075, hairMax: 0.45, hairR: 0.006, band: 0, seed,
   };
 }
+
+/**
+ * The dye of fibres that lie in a felt, linear. Light goes from one to the next and takes the dye on each time: with the paper's own colour
+ * the band came out a deeper hue than the sheet (yellow turned orange), which reference 03 rainbow-dyed-through does not show. Never lifted
+ * by more than a third: a green with hardly any red in it went grey.
+ */
+export const feltColour = (c: readonly number[]): V3 => {
+  const top = Math.max(c[0], c[1], c[2], 1e-4);
+  return [0, 1, 2].map((i) => Math.min(1.35 * c[i], top * (c[i] / top) ** 0.55)) as V3;
+};

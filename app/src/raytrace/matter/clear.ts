@@ -72,6 +72,8 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     let k = skinAt(*m, q, nOut); // (wax is a few hundredths of a mm high, the app's map draws it taller to be seen; paint, the glossier of the two, stands higher)
     n = normalize(mix(nOut, k.n, select(M.seed, mix(0.7, 0.26, ramp(0.25, 0.7, k.alpha)), M.kind > 4.5))); if (n.z < 0.05) { n = nOut; }
     milk = c.a; own = c.rgb / max(c.a, 1e-3); f0 = k.f0; k0A = k.alpha; there = select(0.0, 1.0, c.a > 0.004 || k.f0 > 0.002);
+    // (a tape ends where its side stands, not a texel further on: that was a pale stepped line along it)
+    if (M.kind < 3.5 && c.a < (*m).color.x) { return 0u; }
   }
   if (M.kind > 3.5 && film) {
     // drawn on: the fibres of the paper decide how it takes (fine ones, whatever the sheet)
