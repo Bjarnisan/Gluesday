@@ -13,6 +13,7 @@ import { deskLightFor } from '../../render/deskPass';
 import { computeLight } from '../../render/light';
 import { useStore } from '../../state/store';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
+import { onLanded, withoutFlying } from '../flying';
 import { deskScene } from '../scene';
 import { getPileUp, handFollows, onPileUp, startDesk } from '../session';
 import type { Desk, DeskPainter, DeskScene, DeskView } from '../types';
@@ -142,6 +143,7 @@ export function DeskLayer() {
       else show = between(m.from, r.scene, m.kind, t, m.reduced);
     }
     r.shown = show;
+    show = withoutFlying(show, r.desk?.events);
     if (r.motion) r.raf ||= requestAnimationFrame(() => ((r.raf = 0), paint.current()));
     if (!show.scraps.length && !r.painter) return;
     const v = viewNow();
@@ -149,6 +151,8 @@ export function DeskLayer() {
     r.painter ??= new DeskPaint2D(el, pictureSource(() => paint.current()));
     r.painter.paint(show, r.motion || draft ? { ...v, draft: true } : v);
   };
+
+  useEffect(() => onLanded(() => paint.current()), []);
 
   // a new scene: work out how to get there
   useLayoutEffect(() => {

@@ -17,12 +17,15 @@ import { layerScaleXY } from '../engine/layerGeometry';
 import { GLITTER_INKS } from '../glitter/model';
 import { hashSeed } from '../util/random';
 import { ripsInHalf } from '../fx/tear';
+import { pieceFootprint } from '../model/peelMarks';
 import { decideDiscard } from './discard';
 import { emptyDesk, nextNo, settle } from './log';
 import { cutKey, describePiece, isPaperPiece, type OutlineSource, type PieceDesc } from './piece';
+import { pileFor, pileRadius, sourceKey } from './piles';
+import { cardBounds } from './scene';
 import { distToCard } from './shapes';
 import { deskSkills } from './skill';
-import { DESK_UNIT_MM, type Desk, type DeskEvent } from './types';
+import { DESK_UNIT_MM, type Desk, type DeskEvent, type PileSpot } from './types';
 
 export interface RecordContext {
   /** The newest build of a layer (its outline before this edit). */
@@ -63,11 +66,34 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
   let discarded = 0;
   const { tidiness } = deskSkills(prev);
 
-  const add = (body: EventBody, ...what: (string | number)[]): void => {
+  const add = (body: EventBody, from: { p: Project; l: Layer } | null, ...what: (string | number)[]): void => {
     const n = nextNo(desk);
+    const pile = from ? { pile: pileOf(from.p, from.l) } : {};
     // (the seed is made of what was done, so doing something else after an undo leaves other scraps)
-    const e = { id: `s${n}`, sd: hashSeed(prev.id, n, body.k, ...what), ...body } as DeskEvent;
+    const e = { id: `s${n}`, sd: hashSeed(prev.id, n, body.k, ...what), ...pile, ...body } as DeskEvent;
     desk = { ...desk, events: [...desk.events, e] };
+  };
+  const keyOf = (p: Project, l: Layer): string => sourceKey(l, isPaperPiece(l) ? resolveLook(p, l).paper.type : 'printer');
+  /** The pile for the scraps of a layer: its own (a peeled piece lies by its offcuts), else that of its source. */
+  const pileOf = (p: Project, l: Layer): PileSpot => {
+    const own = desk.events.find((e) => e.pile && 'of' in e && e.of === l.id);
+    if (own) return { ...own.pile! };
+    const card = cardBounds(next);
+    const mm = 25.4 / Math.max(1, p.canvas.dpi);
+    const size = pieceFootprint(l, p.canvas.dpi);
+    const x = l.transform.x * mm, y = l.transform.y * mm;
+    return pileFor(desk.events, keyOf(p, l), [card.hand === 'left' ? card.w - x : x, y],
+      pileRadius(size ? Math.max(size.w, size.h) * mm : 20, tidiness), card, hashSeed(p.id, l.id));
+  };
+  /** A piece still in the hand got another colour of paper: its offcuts go to that colour's pile. */
+  const repile = (l: Layer): void => {
+    const mine = (e: DeskEvent): boolean => !!e.pile && 'of' in e && e.of === l.id;
+    const had = desk.events.find(mine)?.pile;
+    if (!had || had.k === keyOf(next, l)) return;
+    const all = desk.events;
+    desk = { ...desk, events: all.filter((e) => !mine(e)) };
+    const pile = pileOf(next, l);
+    desk = { ...desk, events: all.map((e) => (mine(e) ? { ...e, pile: { ...pile } } : e)) };
   };
   const descs = new Map<ID, PieceDesc | null>();
   const describeOld = (l: Layer): PieceDesc | null => {
@@ -101,15 +127,15 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
       skill: tidiness, glued: look.glue.type !== 'none' && prev.editMode !== 'dry-fit', thicknessMm: look.paper.thicknessMm ?? getPaperType(d.paper.t).thicknessMm,
       mood: ctx.mood ?? 0, sticker: !!l.sticker && !l.sticker.liner, parts: d.out.length, seed: hashSeed(prev.id, n, 'how', l.id, l.seed),
     });
-    add({ k: 'discard', of: l.id, how: how.how, tool: d.tool, paper: d.paper, out: d.out, ...(how.far ? { far: how.far } : {}) }, l.id, l.seed, how.how);
+    add({ k: 'discard', of: l.id, how: how.how, tool: d.tool, paper: d.paper, out: d.out, ...(how.far ? { far: how.far } : {}) }, { p: prev, l }, l.id, l.seed, how.how);
     discarded++;
   };
   /** A piece was cut (or a sticker peeled off its backing). */
   const open = (l: Layer): void => {
     if (!isPaperPiece(l)) return;
     if (l.sticker) {
-      if (!l.sticker.liner) add({ k: 'liner', of: l.id }, l.id, l.seed);
-    } else add({ k: 'cut', of: l.id }, l.id, cutKey(l), resolveLook(next, l).cut.seed);
+      if (!l.sticker.liner) add({ k: 'liner', of: l.id }, { p: next, l }, l.id, l.seed);
+    } else add({ k: 'cut', of: l.id }, { p: next, l }, l.id, cutKey(l), resolveLook(next, l).cut.seed);
     cut.push(l.id);
   };
 
@@ -119,7 +145,7 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
     freeze(l);
     if (ctx.hold) continue;
     if (isPaperPiece(l)) discard(l);
-    else if (l.kind === 'tape') add({ k: 'tape', of: l.id, what: 'wad', tape: l.tape, c: l.color, w: l.widthMm, l: l.lengthMm }, l.id, l.seed);
+    else if (l.kind === 'tape') add({ k: 'tape', of: l.id, what: 'wad', tape: l.tape, c: l.color, w: l.widthMm, l: l.lengthMm }, { p: prev, l }, l.id, l.seed);
   }
 
   let gluing: { glue: GlueTypeId; of: ID } | null = null;
@@ -136,10 +162,11 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
         continue;
       }
       if (ctx.held) continue;
-      if (l.kind === 'tape') add({ k: 'tape', of: l.id, what: 'end', tape: l.tape, c: l.color, w: l.widthMm, l: l.lengthMm }, l.id, l.seed);
+      if (l.kind === 'tape') add({ k: 'tape', of: l.id, what: 'end', tape: l.tape, c: l.color, w: l.widthMm, l: l.lengthMm }, { p: next, l }, l.id, l.seed);
       open(l);
     } else if (isPaperPiece(l) && isPaperPiece(was)) {
       // 3. what was cut again, or became a sticker
+      if (ctx.inHand?.has(l.id)) repile(l);
       const sticker = !!l.sticker && !l.sticker.liner, wasSticker = !!was.sticker && !was.sticker.liner;
       if (sticker !== wasSticker) {
         if (sticker && !was.sticker) freeze(was);
@@ -156,7 +183,7 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
       const old = was && was.kind === 'glue' ? was.strokes.length : 0;
       if (l.strokes.length > old) {
         const discs = runOff(next, l, l.strokes.slice(old));
-        if (discs.length) add({ k: 'film', glue: l.glue === 'none' ? 'glue-stick' : l.glue, discs }, l.id, old);
+        if (discs.length) add({ k: 'film', glue: l.glue === 'none' ? 'glue-stick' : l.glue, discs }, null, l.id, old);
       }
     } else if (isPaperPiece(l) && next.editMode !== 'dry-fit' && !gluing) {
       const glue = resolveLook(next, l).glue.type;
@@ -168,11 +195,11 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
       const a = l.actions[l.actions.length - 1];
       if (a && lost > 0 && l.actions.length > (old?.actions.length ?? 0)) {
         // (a pour spills every way; the seed picks where most of it went)
-        add({ k: 'specks', c: inkHex(a.k === 'pour' ? a.ink : l.inks[0]), n: Math.min(400, Math.max(1, Math.round(lost))), dir: a.k === 'blow' ? a.dirDeg : hashSeed(a.seed, 'way') % 360 }, l.id, a.seed);
+        add({ k: 'specks', c: inkHex(a.k === 'pour' ? a.ink : l.inks[0]), n: Math.min(400, Math.max(1, Math.round(lost))), dir: a.k === 'blow' ? a.dirDeg : hashSeed(a.seed, 'way') % 360 }, null, l.id, a.seed);
       }
     }
   }
-  if (gluing) add({ k: 'film', glue: gluing.glue, drip: true }, gluing.of);
+  if (gluing) add({ k: 'film', glue: gluing.glue, drip: true }, null, gluing.of);
 
   if (desk === (next.desk ?? desk) && !desk.events.length) return same;
   const settled = settle(desk);

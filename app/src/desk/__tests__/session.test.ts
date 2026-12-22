@@ -56,7 +56,7 @@ describe('DOC-185 / DOC-188 the desk fills as you work', () => {
   });
   it('a cut stores no outline while its piece is on the card, and keeps it when the piece goes', () => {
     const a = add();
-    expect(desk()!.events[0]).toEqual({ id: 's1', sd: expect.any(Number), k: 'cut', of: a });
+    expect(desk()!.events[0]).toEqual({ id: 's1', sd: expect.any(Number), k: 'cut', of: a, pile: expect.anything() });
     const before = scene().scraps.map((s) => [s.key, s.x, s.y]);
     st().removeLayers([a]);
     const e = desk()!.events[0];
