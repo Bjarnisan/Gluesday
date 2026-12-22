@@ -26,7 +26,7 @@ async function renderCard(id: StoryId, t: number, scale: number): Promise<ImageB
   const input = internals.renderInput(projectAt(card, story, t));
   const aged = age(card, story, t, f, input, (l) => engine.builder.latest(l) ?? null);
   const bmp = await createImageBitmap(aged.background);
-  const px = internals.renderer.renderToPixels({ ...aged.input, plainCard: true, backgroundImage: bmp, project: { ...aged.input.project, background: { ...aged.input.project.background, color: '#ffffff' } } }, scale);
+  const px = internals.renderer.renderToPixels(Object.assign({ ...aged.input, backgroundImage: bmp, project: { ...aged.input.project, background: { ...aged.input.project.background, color: '#ffffff' } } }, { plainCard: true }), scale);
   const img = new ImageData(new Uint8ClampedArray(px.data.buffer as ArrayBuffer), px.width, px.height);
   const out = await createImageBitmap(img);
   internals.renderer.gc(new Set());
