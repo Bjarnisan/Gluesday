@@ -18,6 +18,8 @@ export interface Footprint {
   spread?: number;
   /** Left out rather than put where the things do not gather. */
   only?: boolean;
+  /** A tool: a picture shows a good part of it or does not have it at all (a cap alone is an unknown tube). */
+  tool?: boolean;
   /** A point of it, in its own frame, that the picture must show: the point of a pencil. */
   face?: [number, number];
 }
@@ -29,7 +31,7 @@ export interface Ground {
   /** How far a shadow goes over the table for every mm of height. */
   shadow: [number, number];
   /** Where a point of the table shows in the picture, -1..1 both ways inside it. */
-  seen: (x: number, y: number) => [number, number];
+  seen: (x: number, y: number, up: number) => [number, number];
   /** Which of the two is under a circle: 1 = the mat, -1 = the wood, 0 = over the mat's edge. */
   under: (x: number, y: number, r: number) => number;
   /** The things gather where this is true: one or two sides of the card. */
@@ -50,6 +52,18 @@ const GAP = 7;
 const TRIES = 900;
 
 export const fromCard = (x: number, y: number, w: number, h: number): number => Math.hypot(Math.max(0, -x, x - w), Math.max(0, -y, y - h));
+
+/** Shows some of itself in this view, but less than a good third. `high`: how high it stands. */
+export function sliver(cover: readonly [number, number, number][], high: number, seen: (x: number, y: number, up: number) => [number, number]): boolean {
+  const within = (x: number, y: number, up: number, edge: number): boolean => seen(x, y, up).every((v) => Math.abs(v) < edge);
+  let inside = 0, any = false;
+  for (const [x, y, r] of cover) {
+    if (within(x, y, high / 2, 0.97)) inside++;
+    // (the edge of a wide or tall thing may show while the line through its middle does not)
+    for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) any ||= within(x + a, y + b, 0, 1) || within(x + a, y + b, high, 1);
+  }
+  return any && inside < 0.34 * cover.length;
+}
 
 /** A place for each, in this order; null = there is none. */
 export function place(rnd: () => number, things: readonly Footprint[], g: Ground): (Pose | null)[] {
@@ -76,11 +90,12 @@ export function place(rnd: () => number, things: readonly Footprint[], g: Ground
         }
         side = under;
         near += d / cover.length;
-        const [a, b] = g.seen(px, py);
+        // (what stands high shows higher up in the picture)
+        const [a, b] = g.seen(px, py, t.high / 2);
         if (Math.abs(a) < 0.97 && Math.abs(b) < 0.97) shown += 1 / cover.length;
       }
       if (t.only && g.favour && !g.favour(x, y)) continue;
-      if (t.face && g.seen(x + c * t.face[0] - s * t.face[1], y + s * t.face[0] + c * t.face[1]).some((a) => Math.abs(a) > 0.93)) continue;
+      if (t.face && g.seen(x + c * t.face[0] - s * t.face[1], y + s * t.face[0] + c * t.face[1], t.high / 2).some((a) => Math.abs(a) > 0.93)) continue;
       if (!ok || shown < t.show[0] - 1e-6 || shown > t.show[2] + 1e-6) continue;
       const score = -Math.abs(shown - t.show[1]) - 0.004 * near + 0.25 * taste - (g.favour && !g.favour(x, y) ? 3 : 0);
       if (score > top) {

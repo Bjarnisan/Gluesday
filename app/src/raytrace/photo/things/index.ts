@@ -12,10 +12,10 @@ import { mulberry32 } from '../../../util/random';
 import type { RtCamera, RtMaterial, RtScene, V3 } from '../../scene';
 import { ANGLES, aim } from '../camera';
 import { crumbs, scrap, shaving, thread, type Bit, type CutEdge } from './bits';
-import { crayon, glueBottle, glueStick, needle, scissors } from './tools';
+import { brushed, crayon, glueBottle, glueStick, needle, scissors } from './tools';
 import { linear, stuff, type Body } from './mesh';
 import { FLAT, pencil, woodTexture } from './pencil';
-import { place, type Footprint, type Ground, type Pose } from './place';
+import { place, sliver, type Footprint, type Ground, type Pose } from './place';
 
 /** The table's top under the card (table.ts GAP_MM). */
 const TABLE = -0.05;
@@ -28,6 +28,8 @@ export interface ThingsAt {
   /** The way from the card to the main lamp (any length); none = straight above. */
   lamp?: V3;
   mat: WorkMat | null;
+  /** Which camera choice this picture is of (ANGLES); none = the first. */
+  angle?: string;
 }
 
 /** What the card is made of and how: its colours and shapes, and which tools it took. */
@@ -77,10 +79,10 @@ export function cardFacts(p: Project): CardFacts {
 }
 
 /** Where a point of the table shows in the first ready picture: the things are placed for that one and stay there for the others. */
-export function seenFrom(camera: RtCamera, z: number): (x: number, y: number) => [number, number] {
+export function seenFrom(camera: RtCamera, z: number): (x: number, y: number, up?: number) => [number, number] {
   const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  return (x, y) => {
-    const d = [x - camera.eye[0], y - camera.eye[1], z - camera.eye[2]], deep = Math.max(1e-6, dot(d, camera.forward));
+  return (x, y, up = 0) => {
+    const d = [x - camera.eye[0], y - camera.eye[1], z + up - camera.eye[2]], deep = Math.max(1e-6, dot(d, camera.forward));
     return [dot(d, camera.right) / dot(camera.right, camera.right) / deep, dot(d, camera.down) / dot(camera.down, camera.down) / deep];
   };
 }
@@ -95,10 +97,11 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
   const rnd = mulberry32(Math.floor(hash01(project.id, 'things') * 2 ** 31));
   const wood = rt.textures.push(woodTexture(rnd)) - 1;
   const lamp = at.lamp ?? [0, 0, 1], up = Math.max(0.25 * Math.hypot(...lamp), lamp[2]) || 1;
+  const view = (a: (typeof ANGLES)[number]) => seenFrom(aim(a, w, h, at.top, w > h ? 4 / 3 : 3 / 4, lamp[0]), TABLE);
   const ground: Ground = {
     w, h,
     shadow: [-lamp[0] / up, -lamp[1] / up],
-    seen: seenFrom(aim(ANGLES[0], w, h, at.top, w > h ? 4 / 3 : 3 / 4, lamp[0]), TABLE),
+    seen: view(ANGLES[0]),
     under: (x, y, r) => {
       if (!mat) return -1;
       const d = matSdf({ mat }, { x, y });
@@ -111,6 +114,7 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
   const favour = (x: number, y: number): boolean => y < 0 || (left ? x < 0 : x > w);
   const facts = cardFacts(project);
   const out: Pose[] = [];
+  const other = ANGLES.slice(1).find((a) => a.id === at.angle), own = other && view(other);
   /** `on`: what they may lie on top of; `up`: how high above the table they are put. */
   const lay = (things: Thing[], on: readonly Pose[] = [], up = 0): (Pose | null)[] => {
     const poses = place(rnd, things.map((t) => ({ ...t.foot, cover: [...t.foot.cover] })), {
@@ -122,6 +126,8 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
     poses.forEach((p, i) => {
       if (!p) return;
       out.push(p);
+      // (the other cameras see other parts of the table: a tool one of them would show only a sliver of is left out of its picture)
+      if (own && things[i].foot.tool && sliver(p.cover, things[i].foot.high, own)) return;
       rt.meshes.push(...things[i].body.put(rt.materials, p.x, p.y, TABLE + up - (mat && !p.mat ? mat.thick : 0), p.turn));
     });
     return poses;
@@ -137,11 +143,11 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
     body: tool.body,
     foot: {
       cover: Array.from({ length: along + 1 }, (_, i): [number, number, number] => [(tool.length * i) / along, 0, FLAT + 1]),
-      high: 2 * FLAT, face: [tool.length - 4, 0], show: [0.3, 0.7, 0.92], turn: 0, give: Math.PI,
+      high: 2 * FLAT, tool: true, face: [tool.length - 4, 0], show: [0.45, 0.7, 0.92], turn: 0, give: Math.PI,
     },
   }]);
-  if (facts.scissors) one(scissors(rnd), free([0.3, 0.52, 0.75]));
-  if (facts.glueStick || facts.glueBottle) one(facts.glueStick ? glueStick(rnd) : glueBottle(rnd), free([0.3, 0.65, 1]));
+  if (facts.scissors) one(scissors(rnd, rt.textures.push(brushed(rnd)) - 1), { ...free([0.45, 0.65, 0.85]), tool: true, face: [0, 0] });
+  if (facts.glueStick || facts.glueBottle) one(facts.glueStick ? glueStick(rnd) : glueBottle(rnd), { ...free([0.6, 0.65, 1]), tool: true });
   // offcuts of the papers this card is made of: their grain and thickness, in its colours, in a small heap
   const paper = rt.materials.find((m) => m.paper && !m.film && !m.flakeMm && !m.coat && !(m.metal && m.metal > 0));
   const like = (colour: string): RtMaterial => {
@@ -164,7 +170,7 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
       return { body: bit.body, foot: { cover: bit.cover, high: bit.high, ...free([0.5, 1, 1]), by: tip } };
     }));
   }
-  if (facts.drawn) one(crayon(rnd, linear(facts.colours[0])), free([0.45, 0.8, 1]));
+  if (facts.drawn) one(crayon(rnd, linear(facts.colours[0])), { ...free([0.6, 0.8, 1]), tool: true });
   const colour = linear(facts.thread ?? facts.colours[Math.floor(rnd() * facts.colours.length)]);
   if (facts.sewn) {
     // (one thing: the thread runs through the eye of the needle)

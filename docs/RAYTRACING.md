@@ -427,7 +427,8 @@ Not done yet: duct and electrical tape are as in the live picture.
 of it. A used pencil, its shavings, offcuts with the edge a shape of this card left, sometimes a thread; scissors if the card was cut with
 them, a glue stick or bottle if glued with one, a crayon if drawn on, a needle if sewn. All made in code, placed from the card's seed,
 never on the card and never where their shadow (from the main lamp) reaches it. No new shader code; off gives the same photo byte for
-byte. Placement is decided for the first ready picture, so other pictures may see less of a thing.
+byte. Places are chosen for "On the table" and kept; a tool that another choice would show only a sliver of is left out of that picture,
+and "Only the card" has none.
 
 ## If we want a Python tracer as well
 
