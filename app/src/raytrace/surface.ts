@@ -222,7 +222,15 @@ fn surfaceAt(m: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b: 
       metal = m.metal;
       alpha = min(1.0, sqrt(0.05 * 0.05 + q.rest + f.rest));
     }
-  } else { s.ac = m.coat.y; }
+  } else {
+    s.ac = m.coat.y;
+    if (m.extra.x > 0.0 && b == 0u) {   // flakes in glue
+      let f = flakes(p.xy, m.extra.x, select(P.view.z, 2.0 * length(P.camRight) * dist, P.tilted > 0.5) / f32(P.size.x), m.fleck.w);
+      ns = normalize(nOut - vec3f(f.tilt, 0.0)); nd = normalize(nOut - vec3f(f.tilt * 0.3, 0.0));
+      col = min(col * (0.4 + 1.6 * f.bright * f.bright) * (1.0 - 0.8 * f.dark), vec3f(0.97));
+      alpha = min(1.0, sqrt(0.05 * 0.05 + f.rest));
+    }
+  }
   // the other side of the sheet at this point
   var other = col;
   if (m.behind.w > -1.5) {

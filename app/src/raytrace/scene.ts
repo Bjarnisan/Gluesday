@@ -51,6 +51,17 @@ export interface RtMaterial {
   coat?: RtCoat;
   /** Size of the glitter flakes, mm; 0 or none = no glitter. */
   flakeMm?: number;
+  /** Below 1: see-through stuff (glue with a body). `color` shows by this share, the rest is what lies below; light is not bent. */
+  opacity?: number;
+  /** See-through stuff that is clearer where it is thin. The mesh's uv is then (thickness mm, 0). */
+  body?: {
+    /** Absorbed per mm, in and out. */
+    absorb: V3;
+    /** Share of `color` that shows: of the thinnest film, and what a thick bead adds. */
+    veil: [number, number];
+    /** How much a steep flank darkens what is seen through it. */
+    flank: number;
+  };
   /** The colour on the other side of a see-through sheet, at the same uv: light that crosses it is dimmed by the darker of the two. */
   behind?: { color: V3; texture?: number };
 }

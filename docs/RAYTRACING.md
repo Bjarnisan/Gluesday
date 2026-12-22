@@ -147,7 +147,8 @@ owner's 15 % limit on uneven light and needs the owner's decision.
 
 ## What is missing in the mode
 
-- **Glue, tape and glitter are pictures, not shapes.** The app's own passes paint them, and the tracer lays them on the card as
+- **Flat glue, tape and glitter are pictures, not shapes.** (Hot glue, thick white glue and glitter glue are real shapes: tinted by
+  their thickness, with a shine; they do not bend the light behind them.) The app's own passes paint the pictures, and the tracer lays them on the card as
   see-through films. They cast and receive shadows, but the highlights in them are painted for the card's light: they do not move
   when the card is tilted, and glue ridges throw no shadow.
 - Clear tape and glue look slightly yellow-brown on dark paper.

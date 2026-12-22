@@ -5,6 +5,7 @@
  * Axes: scene3d has y up, the tracer the card canvas's y down, so y changes sign here and nowhere else.
  */
 import { ambientAt, type Scene3D, type Sheet3D } from '../three/scene3d';
+import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
 import { paintedTriangles, type RtFilm } from './films';
 import { sheetMaterials } from './materials';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
@@ -58,6 +59,12 @@ const down = (a: Float32Array): Float32Array => {
   return o;
 };
 const v3 = (a: readonly number[], flipY = false): V3 => [a[0], flipY ? -a[1] : a[1], a[2]];
+
+/** Clear glue: the numbers the 3D paper mode uses (three/render/solidLook.ts CLEAR; that file needs three.js, this one must not). */
+const CLEAR: Partial<Record<GlueMesh['look'], RtMaterial['body']>> = {
+  hot: { absorb: [0.012, 0.052, 0.19], veil: [0.015, 0.1], flank: 0.42 },
+  pva: { absorb: [0.01, 0.03, 0.09], veil: [0, 0.02], flank: 0.36 },
+};
 
 /** Meshes are converted once per Mesh3D object (scene3d keeps the object while the sheet does not change). */
 const meshes = new WeakMap<object, RtMesh[]>();
@@ -141,8 +148,11 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back }, { ...ms[2], material: wall });
   }
   for (const s of sc.solids) {
-    materials.push({ color: v3(s.color), transmit: 0, thicknessMm: 0.3, roughness: Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2, tooth: 0 });
-    out.push({ positions: down(s.mesh.position), normals: down(s.mesh.normal), indices: s.mesh.index, material: materials.length - 1 });
+    const glue = isGlueMesh(s.mesh) ? s.mesh : null;
+    const body = glue ? CLEAR[glue.look] : undefined;
+    const flakes = glue?.look === 'glitter' ? { flakeMm: 0.2, metal: 0.6 } : {};
+    materials.push({ ...flakes, body, opacity: (body ? 1 : s.opacity) * (glue?.opacity ?? 1), color: v3(s.color), transmit: 0, thicknessMm: 0.3, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2, tooth: 0 });
+    out.push({ positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? Float32Array.from({ length: (glue.glue.length / 4) * 2 }, (_, i) => (i & 1 ? 0 : glue.glue[i * 2])) : undefined, indices: s.mesh.index, material: materials.length - 1 });
   }
 
   const rigLights: RtRigLight[] = sc.lights

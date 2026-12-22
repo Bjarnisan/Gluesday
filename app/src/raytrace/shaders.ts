@@ -51,7 +51,8 @@ struct Attr { n0: vec3f, u0: f32, n1: vec3f, v0: f32, n2: vec3f, u1: f32, v1: f3
 struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32, rough: f32, f0: f32, tooth: f32, metal: f32, net: f32, paper: f32,
   fibre: vec4f, relief: vec4f, form: vec4f, incl: vec4f, fleck: vec4f,
   ink: vec4f, sheet: vec4f, coat: vec4f, extra: vec4f,
-  behind: vec4f, behindUv: vec4f };   // (a film: fibre = crop, relief.x = 1 on its underside)
+  behind: vec4f, behindUv: vec4f };   // (a film: fibre = crop, relief.x = 1 on its underside; a see-through solid: relief.y = opacity,
+                                             // relief.zw = veil, form = absorbed per mm and flank, uv.x = thickness)
 /**
  * kind 0: rectangle, u and v half extents, physical falloff. kind 1: a disc lamp of the card's light rig, dir towards it
  * from the card centre, u = (radius, D^2 + a^2, a^2), v = (tau, dir.z, 0), rad = what a white flat sheet at the card centre
@@ -98,9 +99,21 @@ fn rand2() -> vec2f {
 }
 
 // ---- geometry ----
+fn ramp(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+/** See-through solid at a point: own colour that shows, what gets through, its normal (the glue of the 3D paper mode, solidLook.ts). */
+struct Clear { own: vec3f, T: vec3f, n: vec3f, veil: f32, steep: f32 };
+fn clearAt(i: u32, u: f32, v: f32) -> Clear {
+  let A = attrs[i]; let m = &scn.mats[tris[i].mat & MAT_IX]; let w = 1.0 - u - v;
+  let n = normalize(A.n0 * w + A.n1 * u + A.n2 * v); let t = max(0.0, A.u0 * w + A.u1 * u + A.u2 * v);
+  let slope = length(n.xy) / max(abs(n.z), 0.05); let steep = (*m).form.w * ramp(0.1, 1.3, slope);
+  let veil = (*m).relief.z + (*m).relief.w * (1.0 - exp(-t / 1.1));
+  let T = exp(-(*m).form.xyz * t * (1.0 + 0.5 * min(slope, 2.0))) * (1.0 - steep) * (1.0 - veil);
+  return Clear((*m).color * veil * (*m).relief.y, mix(vec3f(1.0), T, (*m).relief.y), n, veil, steep);
+}
 /** Colour (times opacity) and opacity of a film where a ray meets its triangle. */
 fn filmAt(i: u32, u: f32, v: f32) -> vec4f {
   let A = attrs[i]; let m = &scn.mats[tris[i].mat & MAT_IX];
+  if ((*m).relief.y > 0.0) { let c = clearAt(i, u, v); return vec4f(c.own, (*m).relief.y * (1.0 - (1.0 - c.veil) * (1.0 - 0.5 * c.steep))); }
   let q = (vec2f(A.u0, A.v0) * (1.0 - u - v) + vec2f(A.u1, A.v1) * u + vec2f(A.u2, A.v2) * v - (*m).fibre.xy) / (*m).fibre.zw;
   if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return vec4f(0.0); }
   return textureSampleLevel(atlas, samp, (*m).uv.xy + q * (*m).uv.zw, (*m).layer, 0.0);
@@ -227,7 +240,19 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       for (var f = 0u; h.tri != NONE; f++) {
         let F = tris[h.tri]; if ((F.mat & FILM) == 0u) { break; }
         let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c.a; let big = max(c.r, max(c.g, c.b));
-        if (scn.mats[F.mat & MAT_IX].relief.x > 0.5) { thr *= clear; }
+        let body = &scn.mats[F.mat & MAT_IX];
+        if ((*body).relief.x > 0.5) { thr *= clear; }
+        else if ((*body).relief.y > 0.0) {
+          // see-through solid: its faint own colour and the shine of its skin, or what lies below. From below it only dims
+          let k = clearAt(h.tri, h.u, h.v);
+          if (k.n.z < 0.0) { thr *= clear; }
+          else {
+            let F0 = (*body).f0; let shine = schlick(vec3f(F0), clamp(-dot(k.n, d), 0.0, 1.0)).x;
+            let q = select(clamp(c.a + 4.0 * shine, 0.2, 0.8), 1.0, f > 14u);
+            if (rand2().x < q) { thr /= q; paint = k.own; break; }
+            thr *= k.T * (1.0 - shine) / (1.0 - q);
+          }
+        }
         else {
           let q = select(big / max(1e-6, big + 0.8 * clear), 1.0, clear < 0.004 || f > 14u);
           var hit = q >= 1.0;

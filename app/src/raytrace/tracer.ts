@@ -151,7 +151,7 @@ export class RayTracer {
     if (scene.lights.length + (scene.rigLights?.length ?? 0) > MAX_LIGHTS) throw new Error(`At most ${MAX_LIGHTS} lamps`);
     this.sceneRes.forEach((r) => r.destroy());
     this.sceneRes = [];
-    const flags = scene.materials.map((m) => (m.film ? FILM_BIT + (m.film.shadow ? FILM_SHADE_BIT : 0) : 0));
+    const flags = scene.materials.map((m) => (m.film ? FILM_BIT + (m.film.shadow ? FILM_SHADE_BIT : 0) : m.body || (m.opacity ?? 1) < 1 ? FILM_BIT + FILM_SHADE_BIT : 0));
     const flat = flatten(scene);
     const t1 = performance.now();
     const bvh = buildBvh(flat.verts, flat.count);
@@ -273,6 +273,8 @@ export class RayTracer {
       if (p) scn.set([p.fibre.tileMm, p.fibre.slope, p.fibre.diffuse, p.fibre.cv, p.tooth.tileMm, p.tooth.slope, p.tooth.diffuse, p.crumple.slope,
         p.form.tileMm, p.form.mottleCv, p.form.blotchCv, p.form.glossMottle, p.lightFibres, p.darkFlecks, 0, p.crumple.tileMm, ...p.fleckTint, p.seed], o + 16);
       if (m.film) scn.set([...m.film.crop, m.film.under ? 1 : 0], o + 16);
+      else if (m.body) scn.set([m.opacity ?? 1, ...m.body.veil, ...m.body.absorb, m.body.flank], o + 21);
+      else if ((m.opacity ?? 1) < 1) scn.set([1, m.opacity!], o + 21);
       const i = m.print, c = m.coat;
       if (i) scn.set([i.absorption, i.floor, i.cellMm, i.dotGain, ...i.sheet, { ink: 1, photocopy: 2, screen: 3 }[i.kind]], o + 36);
       if (c) scn.set([c.sigmaUm, c.alpha, c.peelSlope, c.peelTileMm], o + 44);

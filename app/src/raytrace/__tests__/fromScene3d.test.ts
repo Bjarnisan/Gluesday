@@ -1,7 +1,7 @@
 /** The card's 3D scene as the tracer gets it: right way up, right colours, right light. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
-import type { ShapeLayer } from '../../model/types';
+import { createGlueLayer, createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
+import type { GlueTypeId, ShapeLayer, Vec2 } from '../../model/types';
 import { SceneBuilder, ambientAt, type Scene3D } from '../../three/scene3d';
 import { fromScene3D, roomRadiance } from '../fromScene3d';
 import { doubled, mipChain } from '../paper';
@@ -64,6 +64,21 @@ describe('fromScene3D', () => {
     }
     // opaque things have no need of it
     expect(rt.materials.filter((m) => m.transmit === 0).every((m) => !m.behind)).toBe(true);
+  });
+
+  it('keeps glue with a body see-through', async () => {
+    const { engine } = await import('../../engine/Engine');
+    const at = (glue: GlueTypeId, y: number) => ({ ...createGlueLayer(p), id: glue, glue, strokes: [{ points: [[60, y], [120, y + 8], [200, y]] as Vec2[], widthMm: 4 }] });
+    const p = createProject({ dpi: 100 });
+    p.layers = [at('hot-glue', 100), at('pva', 200), at('glitter-glue', 300)];
+    const scene = new SceneBuilder().build(engine.renderInput(p));
+    const t = fromScene3D(scene, { ground: { color: [0.3, 0.3, 0.3] }, view: { x: 0, y: 0, width: 10, height: 10 }, seed: 1 });
+    const of = (id: string) => t.meshes[t.meshes.length - scene.solids.length + scene.solids.findIndex((x) => x.layerId === id && !x.id.endsWith('hair'))];
+    for (const id of ['hot-glue', 'pva']) {
+      expect(t.materials[of(id).material].body!.veil[1]).toBeLessThan(0.2);
+      expect(Math.max(...of(id).uvs!)).toBeGreaterThan(0.2); // the thickness, mm
+    }
+    expect(t.materials[of('glitter-glue').material]).toMatchObject({ opacity: 1, flakeMm: 0.2 });
   });
 
   it('sends from the room what a flat sheet receives in the app', () => {

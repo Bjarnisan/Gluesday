@@ -27,10 +27,18 @@ try {
       const materials = [{ color: [PAPER, PAPER, PAPER], transmit: 0, thicknessMm: 0.2, roughness: 0.6, f0: 0, tooth: 0 }];
       const meshes = [flat(0, 1, 0)], textures = [];
       let want = PAPER;
-      films.forEach(([rgb, a, shadow], k) => {
+      films.forEach(([rgb, a, shadow, solid], k) => {
+        if (solid) {
+          // a slab of see-through stuff: light passes it on the way down and on the way up
+          const m = { color: [rgb, rgb, rgb], transmit: 0, thicknessMm: 0.3, roughness: 0.2, f0: 0, tooth: 0, opacity: a }, i = materials.push(m) - 1;
+          meshes.push(flat(0.1 * (k + 1), 1, i), flat(0.1 * (k + 1) - 0.05, -1, i));
+          want = rgb * a + want * (1 - a) ** 2;
+          return;
+        }
         const px = [enc(rgb), enc(rgb), enc(rgb), Math.round(a * 255)];
+        const tex = textures.length;
         textures.push({ width: 8, height: 8, data: Uint8Array.from({ length: 256 }, (_, n) => px[n & 3]) });
-        const film = { crop: [0, 0, 1, 1], shadow }, m = { color: [1, 1, 1], texture: k, transmit: 0, thicknessMm: 0.1, roughness: 0.6, f0: 0, tooth: 0, film };
+        const film = { crop: [0, 0, 1, 1], shadow }, m = { color: [1, 1, 1], texture: tex, transmit: 0, thicknessMm: 0.1, roughness: 0.6, f0: 0, tooth: 0, film };
         meshes.push(flat(0.1 * (k + 1), 1, materials.push(m) - 1));
         if (shadow) meshes.push(flat(0.1 * (k + 1) - 0.05, -1, materials.push({ ...m, film: { ...film, under: true } }) - 1));
         const T = 1 - px[3] / 255;
@@ -51,6 +59,9 @@ try {
       'opaque tape': [[0.4, 1, true]],
       'gloss brighter than its opacity': [[0.35, 0.05, false]],
       'dark film': [[0.01, 0.7, true]],
+      'clear solid glue': [[0.7, 0.1, false, true]],
+      'cloudy solid glue': [[0.3, 0.6, false, true]],
+      'solid glue on tape': [[0.3, 0.5, true], [0.7, 0.15, false, true]],
       'glue under tape under glitter': [[0.2, 0.3, false], [0.3, 0.5, true], [0.1, 0.2, false]],
     })) out.push([`${name}, ${lamp ? 'lamp' : 'room'}`, ...(await run(films, lamp))]);
     return out;
