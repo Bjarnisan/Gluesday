@@ -11,6 +11,7 @@ import { tablePlacement } from '../../render/tablePlace';
 import { SURFACE_KIND } from '../../three/render/table';
 import type { RtCamera, RtMaterial, RtMesh, RtScene, RtTexture } from '../scene';
 import { FLAT } from '../skin';
+import { breathe } from './heavy';
 import { WOOD } from './wood';
 
 const VS = `#version 300 es
@@ -65,10 +66,14 @@ export function footprint(cam: RtCamera, mid: [number, number], most: number): n
   return Math.min(most, far);
 }
 
+const isWood = (project: Project): boolean => (SURFACE_KIND[project.background.surface] ?? 1) === 1;
+/** Name and sources of the program that paints this card's table: seconds of work for some drivers, so it is asked for early. */
+export const tableProgram = (project: Project): [name: string, vs: string, fs: string] => (isWood(project) ? ['raytrace-photo-wood', VS, FS(true)] : ['raytrace-photo-table', VS, FS(false)]);
+
 /** `rings`: half the side of each square round the middle of the card, mm, and its pixels, from the inner to the outer one. */
-export function paintTable(kit: GLKit, noise: WebGLTexture, project: Project, rings: { half: number; px: number }[]): Patch[] {
+export async function paintTable(kit: GLKit, noise: WebGLTexture, project: Project, rings: { half: number; px: number }[]): Promise<Patch[]> {
   const { gl } = kit, dpmm = project.canvas.dpi / 25.4, w = project.canvas.widthPx / dpmm, h = project.canvas.heightPx / dpmm;
-  const surface = project.background.surface, wood = (SURFACE_KIND[surface] ?? 1) === 1, { turn } = tablePlacement(project.id, w, h);
+  const surface = project.background.surface, wood = isWood(project), { turn } = tablePlacement(project.id, w, h);
   const paint = (rect: Rect, px: number, what: number): RtTexture => {
     const t = kit.target(px, px, [{ internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE }]);
     try {
@@ -76,7 +81,7 @@ export function paintTable(kit: GLKit, noise: WebGLTexture, project: Project, ri
       for (const c of [gl.BLEND, gl.SCISSOR_TEST, gl.DEPTH_TEST, gl.CULL_FACE]) gl.disable(c);
       gl.colorMask(true, true, true, true);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-      const p = kit.program(wood ? 'raytrace-photo-wood' : 'raytrace-photo-table', VS, FS(wood)).use().tex('u_noise', noise)
+      const p = kit.program(...tableProgram(project)).use().tex('u_noise', noise)
         .f('u_rect', ...rect).f('u_turn', ...turn).f('u_mid', w / 2, h / 2).f('u_shine', ...(SHINE[surface] ?? [1, 1])).f('u_pix', rect[2] / px)
         .i('u_what', what);
       if (!wood) p.i('u_kind', SURFACE_KIND[surface]);
@@ -90,10 +95,14 @@ export function paintTable(kit: GLKit, noise: WebGLTexture, project: Project, ri
       t.dispose();
     }
   };
-  return rings.map(({ half, px }) => {
-    const rect: Rect = [w / 2 - half, h / 2 - half, 2 * half, 2 * half];
-    return { rect, colour: paint(rect, px, 0), skin: paint(rect, px, 1) };
-  });
+  const out: Patch[] = [];
+  for (const { half, px } of rings) {
+    const rect: Rect = [w / 2 - half, h / 2 - half, 2 * half, 2 * half], colour = paint(rect, px, 0);
+    await breathe();
+    out.push({ rect, colour, skin: paint(rect, px, 1) });
+    await breathe();
+  }
+  return out;
 }
 
 /** The table's top is this far under the lowest point of the card's back (mm). The card bows by itself (shape/life.ts), so its edges stand higher. */

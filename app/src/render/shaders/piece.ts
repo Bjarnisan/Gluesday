@@ -11,6 +11,7 @@
  * Output: premultiplied colour (sRGB-encoded). Single output on purpose: the height is drawn by
  * HEIGHT_FS (see there why).
  */
+import { SHEET_CORNER } from './sheet';
 import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
 import { FILM_CONTACT } from '../../sticker/filmContact';
@@ -36,7 +37,7 @@ void main() {
 }`;
 
 /** Canvas-px card outline helpers (shared with nothing else, kept here for the piece program). */
-const CARD_SDF = /* glsl */ `
+const CARD_SDF = /* glsl */ `${SHEET_CORNER}
 /** How far (mm) the card's cut edge lies inside its nominal rectangle. All tools share 3 noise taps. */
 float cardDisp(vec2 c, vec2 d, int tool) {
   if (tool == 8 || tool == 4) return 0.0;
@@ -63,7 +64,7 @@ float cardSdfAt(vec2 t, vec2 sizePx, int tool, bool cut) {
   float r = 0.1; // mm: a guillotine leaves sharp corners
   vec2 dr = d + r;
   float sd = -(length(max(dr, 0.0)) + min(max(dr.x, dr.y), 0.0) - r);
-  return cut ? sd - cardDisp(c, d, tool) : sd;
+  return cut ? sd - cardDisp(c, d, tool) - cornerIn(t) : sd;
 }
 /** Outward normal of the card rectangle at canvas px t. */
 vec2 cardNormal(vec2 t, vec2 sizePx) {
@@ -957,6 +958,7 @@ uniform float u_liftMm;
 uniform float u_thick;
 uniform sampler2D u_fields;
 uniform vec4 u_clip;          // card w, h (canvas px), on: pieces are trimmed at the card edge
+${SHEET_CORNER}
 void main() {
   float mmPerTex = u_pieceScale / u_pxPerMm;
   float pixMm = 1.0 / (u_scale * u_pxPerMm);
@@ -965,7 +967,7 @@ void main() {
   float a = clamp(F.r * mmPerTex / pixMm + 0.5, 0.0, 1.0);
   if (u_clip.z > 0.5) {
     vec2 c = min(v_canvas, u_clip.xy - v_canvas) / u_pxPerMm;
-    a *= clamp(min(c.x, c.y) / pixMm + 0.5, 0.0, 1.0);
+    a *= clamp((min(c.x, c.y) - cornerIn(v_canvas)) / pixMm + 0.5, 0.0, 1.0);
   }
   if (a < 0.002) discard;
   float flap = clamp(F.g, 0.0, 1.0);

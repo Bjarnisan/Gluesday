@@ -39,6 +39,8 @@ export interface PhotoJob {
   quality: QualityId;
   /** Small pictures of the ready angles, as they come. */
   previews: Record<string, PixelImage>;
+  /** What stands in for them until then: the card as the program draws it, seen from there (sketch.ts). */
+  sketches: Record<string, PixelImage>;
   /** The photo, or as much of it as there is. */
   picture: PixelImage | null;
   progress: { share: number; leftMs: number | null };
@@ -48,7 +50,7 @@ export interface PhotoJob {
   speed: number | null;
 }
 
-export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, quality: 'good', previews: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, speed: null }));
+export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, quality: 'good', previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, speed: null }));
 const set = usePhoto.setState, get = usePhoto.getState;
 
 let card: Project | null = null;
@@ -85,7 +87,8 @@ export async function openPhoto(project: Project): Promise<void> {
 async function layOut(project: Project): Promise<void> {
   closeStudio();
   card = structuredClone(project);
-  set({ phase: 'opening', previews: {}, picture: null, note: null });
+  set({ phase: 'opening', previews: {}, sketches: {}, picture: null, note: null });
+  void sketchAll(card);
   try {
     const { openStudio } = await import('./session');
     const s = await openStudio(card);
@@ -95,6 +98,21 @@ async function layOut(project: Project): Promise<void> {
     void lookAround();
   } catch (e) {
     set({ phase: 'failed', note: message(e) });
+  }
+}
+
+/** The frame is never empty: something to look at while the light is worked out. */
+async function sketchAll(p: Project): Promise<void> {
+  try {
+    const { flatCard, sketch } = await import('./sketch'), flat = await flatCard(p, 700), first = get().angle;
+    for (const a of [...ANGLES].sort((x, y) => Number(y.id === first) - Number(x.id === first))) {
+      if (card !== p) return;
+      const px = sketch(p, flat, a, pictureSize(a, ...cardMm(p), PREVIEW.long));
+      set((o) => ({ sketches: { ...o.sketches, [a.id]: px } }));
+      await new Promise((res) => setTimeout(res, 0));
+    }
+  } catch {
+    /* the frame says in words what is going on */
   }
 }
 
@@ -219,10 +237,10 @@ export function leavePhoto(): void {
     return;
   }
   closeStudio();
-  if (phase !== 'done' && phase !== 'opening') set({ phase: 'closed', previews: {}, picture: null });
+  if (phase !== 'done' && phase !== 'opening') set({ phase: 'closed', previews: {}, sketches: {}, picture: null });
 }
 
 /** The finished picture was dealt with: the next time starts fresh. */
 export function putAway(): void {
-  if (get().phase === 'done') set({ phase: 'closed', previews: {}, picture: null, note: null });
+  if (get().phase === 'done') set({ phase: 'closed', previews: {}, sketches: {}, picture: null, note: null });
 }

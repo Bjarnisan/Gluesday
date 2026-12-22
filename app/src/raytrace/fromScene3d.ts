@@ -10,6 +10,7 @@ import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
 import { hardSkin, isSoft, softSkin } from './craft';
 import { flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { sheetMaterials } from './materials';
+import { DRIED, WET, domed } from './matter/bead';
 import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
 import { finish } from '../util/steps';
@@ -203,11 +204,13 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     const material: RtMaterial = { color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow } };
     // (the painted relief of tape and glue is in their colour already)
     if (film.skin) material.skin = { texture: tex(film.skin), relief: ink ? 'own' : o.tape?.has(s.layerId ?? '') ? 'tape' : 'painted', metal: s.layerId && o.tape?.get(s.layerId) === 'duct' ? DUCT_METAL : 0 };
+    // (dye takes from the light what it takes from a sheet of this colour: inkFilm)
+    if (ink && photo) Object.assign(material, film.skin ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
     if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
     if (!ink && s.layerId && o.glitter?.has(s.layerId)) {
       const [x0, , x1] = s.material.decal!.rect;
       material.skin = { texture: tex(flakeSkin(film.tex, cw * (x1 - x0))), relief: 'painted' };
-      material.metal = LOOSE_METAL;
+      material.metal = LOOSE_METAL; material.matter = 'glitter';
     }
     const shifted = (by: (i: number) => number): Float32Array => front.positions.map((v, i) => v + by(i));
     out.push({ ...front, uvs, positions: step ? shifted((i) => (i % 3 === 2 ? step * FILM_STEP : 0)) : front.positions, indices, material: materials.push(material) - 1 });
@@ -291,7 +294,11 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     const base = { transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2 };
     materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: s.roughness > DULL_GLUE ? undefined : glueMatter(glue.look) }) });
     // (what a point of glue needs to know: glueUvs)
-    out.push({ positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 });
+    const body: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 };
+    const is = photo && glue ? materials[body.material].matter : undefined;
+    const bead = is === 'glue-dry' || is === 'glue-wet' || is === 'glue-glitter' ? domed(body, glue!.topCount, is === 'glue-dry' ? DRIED : WET) : body;
+    // (the uv of glitter glue has no thickness to raise)
+    out.push(is === 'glue-glitter' ? { ...bead, uvs: body.uvs } : bead);
   }
 
   const rigLights: RtRigLight[] = sc.lights

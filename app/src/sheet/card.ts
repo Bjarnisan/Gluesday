@@ -2,20 +2,20 @@
 import { getPaperType } from '../model/papers';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import type { PaperType, PaperTypeId, Project } from '../model/types';
-import { bakeSheetMap, bendOf, rimOf, sheetAtRest, sheetKey, type SheetAtRest, type SheetForm, type SheetMap, type SheetSpec } from './sheet';
+import { bakeSheetMap, bendOf, liftedCorner, rimOf, sheetAtRest, sheetKey, type LiftedCorner, type SheetAtRest, type SheetForm, type SheetMap, type SheetSpec } from './sheet';
 
 /** Set by eye beside real sheets (references 08, 14, 16, 17). A paper without a row gets one from its stiffness and cockle. */
 const FORMS: Partial<Record<PaperTypeId, SheetForm>> = {
   // stiff: one clean bend, a corner, hardly a wave
-  cardstock: { bow: 2.8, corner: 2.8, cornerRun: 58, most: 4.6, waves: 0.5, cockle: 0.012, cockleMm: 11, cloud: 0.003, cloudMm: 16 },
+  cardstock: { bow: 4.4, corner: 4.4, cornerRun: 58, most: 6.5, hold: 0.7, waves: 0.6, waveMm: 54, cockle: 0.012, cockleMm: 11, cloud: 0.003, cloudMm: 16 },
   // office paper: soft, takes up damp; never quite down at the edges
-  printer: { bow: 2.2, corner: 3.6, cornerRun: 54, most: 5.2, waves: 0.75, cockle: 0.02, cockleMm: 13, cloud: 0.003, cloudMm: 12 },
+  printer: { bow: 3.6, corner: 5, cornerRun: 54, most: 7, hold: 0.6, waves: 0.65, waveMm: 41, cockle: 0.02, cockleMm: 13, cloud: 0.003, cloudMm: 12 },
 };
 
 export function sheetForm(p: PaperType): SheetForm {
   const soft = 1 - p.stiffness;
   return FORMS[p.id] ?? {
-    bow: 2.2 + 0.4 * soft, corner: 2.4 + 1.6 * soft, cornerRun: 60 - 12 * soft, most: 4.5 + soft, waves: 0.36 + 0.3 * soft, cockle: 0.008 + 0.022 * p.cockle, cockleMm: 12, cloud: 0.003, cloudMm: 14,
+    bow: 3.6 + 0.6 * soft, corner: 2.4 + 1.6 * soft, cornerRun: 60 - 12 * soft, most: 4.5 + soft, hold: 0.26 + 0.06 * soft, waves: 0.42 + 0.3 * soft, waveMm: 56 - 22 * soft, cockle: 0.008 + 0.022 * p.cockle, cockleMm: 12, cloud: 0.003, cloudMm: 14,
   };
 }
 
@@ -38,6 +38,8 @@ export interface CardSheet {
   sheet: SheetAtRest;
   /** Height of its edge (sheet.ts rimOf). */
   rim: number[];
+  /** Its outline where a corner stands up (sheet.ts liftedCorner). */
+  corner: LiftedCorner;
   /** As a picture for the GPU; made when first asked for. */
   map(): SheetMap;
 }
@@ -52,5 +54,5 @@ export function cardSheet(p: Project, underLid = false): CardSheet | null {
   if (last?.key === key) return last;
   const sheet = sheetAtRest(s);
   let map: SheetMap | null = null;
-  return (last = { key, sheet, rim: rimOf(sheet), map: () => (map ??= bakeSheetMap(sheet)) });
+  return (last = { key, sheet, rim: rimOf(sheet), corner: liftedCorner(sheet), map: () => (map ??= bakeSheetMap(sheet)) });
 }

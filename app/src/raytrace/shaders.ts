@@ -26,7 +26,7 @@ export const PARAMS_BYTES = 224;
 export const LIGHT_FLOATS = 20;
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { BODY_BINDINGS, BODY_BOUNCE, BODY_START, BODY_STEP, BODY_WGSL, COLOUR_EDGE } from './matter/body';
-import { CLEAR_MEET } from './matter/clear';
+import { CLEAR_DIMS, CLEAR_MEET } from './matter/clear';
 import { PHOTO_CAMERA, PHOTO_SKY, PHOTO_WGSL } from './photo/wgsl';
 import type { Quality } from './quality';
 import { SURFACE_WGSL } from './surface';
@@ -133,7 +133,7 @@ fn clearAt(i: u32, u: f32, v: f32) -> Clear {
 /** Colour (times opacity) and opacity of a film where a ray meets its triangle. */
 fn filmAt(i: u32, u: f32, v: f32) -> vec4f {
   let A = attrs[i]; let m = &scn.mats[tris[i].mat & MAT_IX];
-  if ((*m).relief.x > 1.5) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * 0.55 * ramp(0.0, 0.1, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)); }
+${photo(CLEAR_DIMS)}  if ((*m).relief.x > 1.5) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * 0.55 * ramp(0.0, 0.1, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)); }
   if ((*m).relief.y > 0.0) { let c = clearAt(i, u, v); return vec4f(c.own, (*m).relief.y * (1.0 - (1.0 - c.veil) * (1.0 - 0.5 * c.steep))); }
   let q = (vec2f(A.u0, A.v0) * (1.0 - u - v) + vec2f(A.u1, A.v1) * u + vec2f(A.u2, A.v2) * v - (*m).fibre.xy) / (*m).fibre.zw;
   if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return vec4f(0.0); }
@@ -270,9 +270,12 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     var soft = false;            // a photo print: its broad reflection takes in less of a bright window than a mirror would
     var mirrored = vec3f(0.0);   // share of the ray that left a sharp reflection: it sees the room as a mirror does
     for (var b = 0u; b <= P.bounces; b++) {
-      var h = traceRay(o, d, 0.0, 1e29, false, NONE);
+      var h = Hit(0.0, NONE, 0.0, 0.0);
 ${photo(BODY_START)}      var paint = vec3f(-1.0);
-      for (var f = 0u; h.tri != NONE; f++) {
+      for (var f = 0u; ; f++) {
+        // the same ray again, from here on: no new start, so nothing that touches the film can be missed
+        // (one place that searches, not three: the driver copies the search into each, and compiling takes seconds)
+        h = traceRay(o, d, h.t, 1e29, false, h.tri); if (h.tri == NONE) { break; }
         let F = tris[h.tri]; if ((F.mat & FILM) == 0u) { break; }
 ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c.a; let big = max(c.r, max(c.g, c.b));
         let body = &scn.mats[F.mat & MAT_IX];
@@ -315,8 +318,6 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
           if (hit) { let over = max(1.0, big / 0.97); thr *= over / q; paint = c.rgb / over; break; }
           thr *= clear * (1.0 - shine) / (1.0 - q);
         }
-        // the same ray again, from here on: no new start, so nothing that touches the film can be missed
-        h = traceRay(o, d, h.t, 1e29, false, h.tri);
       }
       if (b > 0u) {
         let l = lampHit(o, d, h.t);

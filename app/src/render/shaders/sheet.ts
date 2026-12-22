@@ -6,6 +6,15 @@
 import { HEADER } from './common';
 import { CREASE_VS } from './crease';
 
+/** How far (mm) the outline of the card lies inside its rectangle where a corner stands up (sheet/sheet.ts liftedCorner), at canvas px c. */
+export const SHEET_CORNER = /* glsl */ `
+uniform vec4 u_corner;        // the corner x, y; how far it is felt (canvas px); depth mm (0: a flat card)
+float cornerIn(vec2 c) {
+  float k = max(1.0 - length(c - u_corner.xy) / max(u_corner.z, 1.0), 0.0);
+  return u_corner.w * k * k;
+}
+`;
+
 export const SHEET_VS = CREASE_VS;
 
 export const SHEET_FS = /* glsl */ `${HEADER}
@@ -16,10 +25,13 @@ uniform sampler2D u_hread;    // height mm so far; g, b = share of the two shado
 uniform vec2 u_size;          // card, canvas px
 uniform float u_pxPerMm;
 uniform float u_cardH;        // mm: the bare card
+uniform float u_gain;         // how much of the light on the bend is seen
+uniform vec2 u_even;          // its steady change from side to side that is left out (sheetDraw.ts sheetLight)
 uniform vec4 u_lPos[4];
 uniform vec4 u_lCol[4];
 uniform vec4 u_lFall[4];
 uniform vec3 u_sh[9];
+${SHEET_CORNER}
 vec3 room(vec3 n) {
   vec3 e = u_sh[0] + u_sh[1] * n.y + u_sh[2] * n.z + u_sh[3] * n.x + u_sh[4] * (n.x * n.y) + u_sh[5] * (n.y * n.z)
     + u_sh[6] * (3.0 * n.z * n.z - 1.0) + u_sh[7] * (n.x * n.z) + u_sh[8] * (n.x * n.x - n.y * n.y);
@@ -45,10 +57,11 @@ void main() {
     flatL += e;
     lit += e * max(dot(N, L), 0.0) / max(L.z, 0.05);
   }
-  // (a soft room nearly hides so gentle a slope; a real one, lit from one side, does not: as the waves of a wet card, creaseDraw.ts)
-  vec3 k = 1.0 + (lit / max(flatL, vec3(1e-3)) - 1.0) * 1.5;
+  vec3 k = 1.0 + (lit / max(flatL, vec3(1e-3)) - 1.0) * u_gain - dot(v_px / u_size - 0.5, u_even) * with;
   // the clouds of the pulp: only where the card itself is seen; thicker pulp is a trace warmer
   k *= 1.0 + m.w * vec3(0.8, 1.0, 1.35) * (1.0 - smoothstep(0.02, 0.05, z.r - u_cardH));
+  // the table that shows where a corner stands up is not the card
+  if (u_corner.w > 0.0) { vec2 e = min(v_px, u_size - v_px); k = mix(vec3(1.0), k, step(cornerIn(v_px) * u_pxPerMm, min(e.x, e.y))); }
   // (blended as 2 x this x what is there: it can brighten)
   o_color = vec4(0.5 * pow(max(k, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
 }`;

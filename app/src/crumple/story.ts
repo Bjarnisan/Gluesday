@@ -46,6 +46,8 @@ export interface StoryInput {
   step?: number;
   /** 0 plain card .. 1 a glued piece on it, at card mm. */
   solid(x: number, y: number): number;
+  /** 0 bare paper .. 1 something to look at that will stay on (absent = solid). The ball likes to lie with that upwards. */
+  sight?(x: number, y: number): number;
 }
 export interface StoryResult {
   sheet: Sheet;
@@ -91,10 +93,14 @@ const PALM = 52;
 
 /** Radius of the finished ball (mm). */
 export const ballRadius = (w: number, h: number): number => 29.5 * Math.sqrt((w * h) / (127 * 177.8));
+/** How long it lies there before it is taken up again, s. */
+const LIES_S = 1.45;
 /** What must be in view for the throw, mm from the middle of the card to each side, for a 5 x 7 inch card. */
 export const THROW_MM = { x: 186, y: 130 };
 /** The eye above the desk: EYE_MM of edge.ts (importing that would bring the maps of the renderer into the worker). */
 export const EYE = 620;
+/** A large card is thrown higher and farther, so it is watched from higher up. */
+export const eyeOver = (w: number, h: number): number => EYE * Math.max(1, Math.sqrt((w * h) / (127 * 177.8)));
 
 interface Plate { n: V3; at: number }
 /** The inside of a closing hand: flat plates all round, each a little further in or out than its neighbours. */
@@ -136,8 +142,24 @@ const lowest = (x: ArrayLike<number>): number => {
   return low;
 };
 
-export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell: StoryNews = {}): StoryResult {
+/** All of it at once. */
+export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell: StoryNews = {}, hurry: () => boolean = () => false): StoryResult {
+  const it = storyOf(input, emit, tell, hurry);
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+}
+
+/**
+ * The same in small pieces, so that whoever runs it can listen in between. As soon as `hurry` says so nobody is looking any more: no
+ * more frames, no throw, and longer steps to the same end.
+ */
+export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell: StoryNews, hurry: () => boolean): Generator<void, StoryResult> {
   const { w, h, seed } = input;
+  const sight = input.sight ?? input.solid;
+  /** The next of `n` steps after `s`. */
+  const next = (s: number, n: number, stride: number): number => (s >= n ? n + 1 : Math.min(n, s + (hurry() ? stride : 1)));
   const big = Math.sqrt((w * h) / (127 * 177.8));
   const sheet = makeSheet(w, h, input.step ?? stepFor(w, h), seed);
   const cloth = new Cloth(sheet, input.solid, seed + 1);
@@ -151,7 +173,7 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   let time = 0;
   const away = (side: number): Hand => ({ x: side * 260 * big, y: -170 * big, z: 60 * big, turn: side * 0.6, curl: 0.2, on: 0 });
   const hands: [Hand, Hand] = [away(-1), away(1)];
-  const snap = (phase: Phase, pos: ArrayLike<number> = cloth.x) => emit({ phase, time, pos: Float32Array.from(pos), hands: [{ ...hands[0] }, { ...hands[1] }] });
+  const snap = (phase: Phase, pos: ArrayLike<number> = cloth.x) => hurry() || emit({ phase, time, pos: Float32Array.from(pos), hands: [{ ...hands[0] }, { ...hands[1] }] });
   /** A hand on its way from where it is to `to`; call the result with 0..1. */
   const moving = (k: 0 | 1, to: Partial<Hand>) => {
     const from = { ...hands[k] };
@@ -242,19 +264,20 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     }
     for (let i = 2; i < m; i += 3) x[i] = Math.max(0, x[i] - pull);
   };
-  PARTS.forEach((part, index) => {
+  for (const [index, part] of PARTS.entries()) {
     const from = room, low = up;
     const each = Math.max(5, Math.round(part.steps / Math.max(1, part.seconds * 50)));
     const closing = !part.turn && part.to[0] < from[0];
     let before = 0;
     let turn: [V3, number] | null = part.turn === 'roll' ? null : part.turn ?? null;
     if (part.turn === 'roll') {
-      const seen = views(sheet, input.solid, cloth.x);
+      const seen = views(sheet, sight, cloth.x);
       const first = rnd() * 7;
       const ways = Array.from({ length: 8 }, (_, i): [V3, number] => [[Math.cos(first + i * 0.7854), Math.sin(first + i * 0.7854), 0.45], 1.35 + 0.3 * rnd()]);
       turn = ways.map((way) => ({ way, worth: seen(qAxis(way[0], way[1])) })).reduce((p, q) => (q.worth > p.worth ? q : p)).way;
     }
-    for (let s = 1; s <= part.steps; s++) {
+    for (let s = 1; s <= part.steps; s = next(s, part.steps, part.turn ? 4 : 2.6)) {
+      yield;
       const u = s / part.steps;
       // (a press starts hard and dies away against the paper; opening and turning start and end softly)
       const q = closing ? 1 - (1 - u) ** 1.7 : ease(u);
@@ -291,21 +314,23 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
       marks.presses.push(time);
       tell.pressed?.(sheet, Float32Array.from(cloth.peak), index === PARTS.length - 1);
     }
-  });
+  }
   const peak = Float64Array.from(cloth.peak);
 
   // ---- the throw: a short swing back, forward, and out of the hand
   const inHand = middle(cloth.x);
   const back: V3 = [-122 * big, -62 * big, 88 * big], out: V3 = [-88 * big, -44 * big, 112 * big];
   const { body } = bodyOf(cloth.x);
-  const { flight, launch } = bestThrow(cloth, sheet, body, out, big, rnd, input.solid);
+  const thrown = hurry() ? null : yield* bestThrow(cloth, sheet, body, out, big, eyeOver(w, h), rnd, sight);
+  const flight: Flight = thrown?.flight ?? { poses: [{ p: out, q: [0, 0, 0, 1] }], hits: [], seconds: 0 };
+  const launch: Launch = thrown?.launch ?? { v: [0, 0, 0], w: [0, 0, 0], turn: [0, 0, 0, 1] };
   const SWING = 0.3, FORWARD = 0.1;
   const swingTurn = launch.turn;
   marks.release = time + SWING + FORWARD;
   marks.hits = flight.hits.map((x) => marks.release + x.t);
   marks.still = marks.release + flight.seconds;
-  marks.taken = marks.still + 1.12;
-  tell.marks?.(marks);
+  marks.taken = marks.still + LIES_S;
+  if (thrown) tell.marks?.(marks);
   const rigid = Float64Array.from(cloth.x, (v, i) => v - inHand[i % 3]);
   const posed = (shape: ArrayLike<number>, q: Quat, p: V3, touching: boolean): Float32Array => {
     const o = new Float32Array(m), r = qMat(q);
@@ -318,7 +343,7 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   const cupped = (p: V3, turn = 0.45): Hand => ({ ...byTips(p[0] - 12 * big, p[1] + 20 * big, Math.max(12 * big, p[2] - 6 * big), turn, 0.8) });
   {
     const leave = moving(0, away(-1));
-    const steps = Math.round((SWING + FORWARD) * 60);
+    const steps = thrown ? Math.round((SWING + FORWARD) * 60) : 0;
     const own = moving(1, cupped(inHand));
     for (let f = 1; f <= steps; f++) {
       const t = (f / steps) * (SWING + FORWARD);
@@ -344,7 +369,7 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   // ---- it flies, bounces, rolls; and as nothing presses on it any more, it opens a little by itself, a fold at a time
   const kept = (p: number, share: number) => Math.sign(p) * Math.max(0, Math.abs(p) - DEAD * share) * (1 - (1 - KEEP) * share);
   const PATCHES = 16;
-  const patch = Array.from({ length: PATCHES }, () => ({ x: (rnd() - 0.5) * w, y: (rnd() - 0.5) * h, at: rnd() ** 1.4 * 1.55, by: 0.3 + 0.5 * rnd() }));
+  const patch = Array.from({ length: PATCHES }, () => ({ x: (rnd() - 0.5) * w, y: (rnd() - 0.5) * h, at: rnd() ** 1.7 - 0.12, by: 0.45 + 0.45 * rnd(), rock: (0.03 + 0.05 * rnd()) * (rnd() < 0.5 ? -1 : 1), way: rnd() * Math.PI }));
   const patchOf = new Uint8Array(peak.length);
   for (let k = 0; k < peak.length; k++) {
     const e = bend[k * 4 + 2];
@@ -356,11 +381,11 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   }
   const eased = new Float32Array(PATCHES);
   /** (a ball that nobody holds is looser than its folds alone would have it) */
-  const SLACK = 0.5;
-  /** `t`: since it was let go, s. */
+  const SLACK = 0.62;
+  /** `t`: since it lies still, s (it is let go before that: then < 0). */
   const relax = (t: number) => {
     // each part of it slips open in a jerk of its own; under the jerks all of it creeps
-    patch.forEach((p, i) => (eased[i] = 0.2 * ease(t / 1.7) + p.by * ease((t - p.at) / 0.08)));
+    patch.forEach((p, i) => (eased[i] = 0.1 * ease((t + flight.seconds) / 1) + 0.12 * ease(t / LIES_S) + p.by * ease((t - p.at) / 0.07)));
     for (let k = 0; k < peak.length; k++) cloth.rest[k] = kept(peak[k], eased[patchOf[k]]) * (1 - SLACK * eased[patchOf[k]]);
   };
   const LOOSE = { plastic: 0, contact: 0.8, keep: 0.8, iters: 6, max: 1.2 * big };
@@ -368,9 +393,10 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   {
     const follow = moving(1, { x: hands[1].x + 46 * big, y: hands[1].y + 34 * big, z: 96 * big });
     let gone: ((u: number) => void) | null = null;
-    flight.poses.forEach((pose, f) => {
-      if (!f) return;
-      relax(f / 60);
+    for (const [f, pose] of flight.poses.entries()) {
+      if (!f || hurry()) continue;
+      yield;
+      relax(f / 60 - flight.seconds);
       // (it hardly shows in the air; when it lies there it does)
       for (let k = 0; k < (f < 24 ? 1 : 2); k++) cloth.step(() => {}, LOOSE);
       const c = middle(cloth.x);
@@ -380,7 +406,7 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
       else (gone ??= moving(1, { ...away(1), x: 150 * big, y: -260 * big }))(Math.min(1, (f - 7) / 22));
       last = { p: pose.p, q: pose.q };
       snap('throw', posed(shape, last.q, pose.p, pose.p[2] < R * 1.02 && f > flight.poses.length * 0.75));
-    });
+    }
     turned = qMul(last.q, turned);
     const c = middle(cloth.x);
     cloth.carry(qMat(last.q), c, last.p);
@@ -395,15 +421,24 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     }
   };
   // ---- it lies there and stirs; after a moment a hand comes for it
-  const HAND_FROM = 0.72, HAND_FOR = 0.4;
+  const HAND_FROM = LIES_S - 0.4, HAND_FOR = 0.4;
   {
     const frames = Math.round((marks.taken - marks.still) * 60);
-    const t0 = flight.seconds;
     let reach: ((u: number) => void) | null = null;
     hands[1] = { ...away(1), x: 290 * big, y: -190 * big, turn: 0.7 };
-    for (let f = 1; f <= frames; f++) {
-      relax(t0 + f / 60);
-      for (let k = 0; k < 3; k++) cloth.step((x) => table(x, 0.012), { ...LOOSE, keep: 0.7 });
+    for (let f = 1; f <= frames && !hurry(); f++) {
+      yield;
+      relax(f / 60);
+      // (every jerk pushes it over a little: it rocks on what it lies on)
+      for (const p of patch) {
+        const a = ease((f / 60 - p.at) / 0.1) - ease(((f - 1) / 60 - p.at) / 0.1), b2 = ease((f / 60 - p.at - 0.1) / 0.16) - ease(((f - 1) / 60 - p.at - 0.1) / 0.16);
+        const by = p.rock * (a - 0.7 * b2);
+        if (!by) continue;
+        const c = middle(cloth.x), foot: V3 = [c[0], c[1], 0], q = qAxis([Math.cos(p.way), Math.sin(p.way), 0], by);
+        turned = qMul(q, turned);
+        cloth.carry(qMat(q), foot, foot);
+      }
+      for (let k = 0; k < 5; k++) cloth.step((x) => table(x, 0.012), { ...LOOSE, keep: 0.76 });
       time = marks.still + f / 60;
       if (f / 60 > HAND_FROM) {
         const c = middle(cloth.x);
@@ -425,7 +460,8 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
       return v;
     });
     const fingers = grip(rnd, 14);
-    for (let s = 1; s <= 24; s++) {
+    if (hurry()) relax(LIES_S);
+    for (let s = 1; s <= 24 && !hurry(); s++) {
       const t = 1.04 - 0.16 * ease(s / 24);
       cloth.step(squeezed([ext[0] * t, ext[1] * t, ext[2] * 1.05], c, fingers, 1, 0.012), LOOSE);
       if (s % 4 === 0) (time += 1 / 60), snap('lie');
@@ -437,7 +473,7 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     const to: V3 = [0, 0, middle(there)[2] + HELD_UP];
     const second = moving(0, { x: -96 * big, y: -48 * big, z: 60 * big, turn: -0.9, curl: 0.5, on: 1 });
     const frames = Math.round(FETCH * 60);
-    for (let f = 1; f <= frames; f++) {
+    for (let f = 1; f <= frames && !hurry(); f++) {
       const u = ease(f / frames);
       const p: V3 = [mix(from[0], to[0], u), mix(from[1], to[1], u), mix(from[2], to[2], u) + 190 * big * u * (1 - u)];
       time += 1 / 60;
@@ -509,10 +545,11 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   marks.open = time;
   let handed = -1;
   let grab: [(u: number) => void, (u: number) => void] | null = null;
-  for (let s = 1; s <= OP; s++) {
+  for (let s = 1, c = 1; s <= OP; s = next(s, OP, 3), c++) {
+    yield;
     const t = s / OP;
     const share = 0.72 * ease(t * 1.6);
-    if (s % 4 === 1) setRest((k) => Math.max(share, eased[patchOf[k]]), 1, (k) => 1 - SLACK * eased[patchOf[k]] * (1 - ease(t * 2)));
+    if (c % 4 === 1) setRest((k) => Math.max(share, eased[patchOf[k]]), 1, (k) => 1 - SLACK * eased[patchOf[k]] * (1 - ease(t * 2)));
     const late = ease((t - 0.45) / 0.25);
     const pinching = ease((t - 0.3) / 0.2) * ease((1 - t) / 0.12) * 0.3;
     const g = PULLS.findIndex((p) => t <= p.to + (p.to < 1 ? 0.02 : 1));
@@ -535,7 +572,7 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
       },
       { plastic: pinching > 0.05 ? 0.2 : 0, contact: t < 0.4 ? 0.35 : 0, keep: 0.86, iters: 6, max: 1.6 * big },
     );
-    if (s % 5 === 0) {
+    if (s % 5 === 0 && !hurry()) {
       time += (OPEN_S * 5) / OP;
       // the hands: with the paper where they hold it, and across to the next hold in between
       const tips = (k: 0 | 1): Hand => {
@@ -570,11 +607,12 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   marks.smooth = time;
   const palmAt = (px: number, py: number, down: number, turn: number): Hand => ({ x: px, y: py, z: 7 + 58 * (1 - down), turn, curl: 0, on: 1 });
   const aside = moving(0, { x: -190 * big, y: -210 * big, z: 70 * big, on: 0 });
-  STROKES.forEach(([x0, y0, x1, y1, turn], stroke) => {
+  for (const [stroke, [x0, y0, x1, y1, turn]] of STROKES.entries()) {
     const sx = w / 127, sy = h / 177.8;
     // (over to where the stroke begins)
     const over = moving(1, palmAt(x0 * sx, y0 * sy, 0, turn));
-    for (let f = 1; f <= 12; f++) {
+    for (let f = 1; f <= 12; f = next(f, 12, 3)) {
+      yield;
       for (let q = 0; q < 2; q++)
         cloth.step((x) => {
           for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) x[i * 3 + c] += (mat[i * 2 + c] - x[i * 3 + c]) * hold[i];
@@ -585,13 +623,14 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
       if (!stroke) aside(f / 12);
       snap('smooth');
     }
-    for (let s = 1; s <= SM; s++) {
+    for (let s = 1, c = 1; s <= SM; s = next(s, SM, 3), c++) {
+      yield;
       const u = s / SM;
       const px = mix(x0, x1, ease(u)) * sx, py = mix(y0, y1, ease(u)) * sy;
       const down = ease(u * 6) * ease((1 - u) * 6);
       const reach = PALM * big;
-      if (s % 8 === 1) unpleat();
-      if (s % 4 === 1) {
+      if (c % 8 === 1) unpleat();
+      if (c % 4 === 1) {
         for (let k = 0; k < peak.length; k++) {
           const e = bend[k * 4 + 2];
           const dx = (cloth.x[e * 3] - px) / reach, dy = (cloth.x[e * 3 + 1] - py) / reach;
@@ -621,11 +660,12 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
         snap('smooth');
       }
     }
-  });
+  }
   // ---- settle under its own weight
   setRest((k) => settleShare(k, 1), 0.85);
   const leave = moving(1, { ...away(1), z: 90 * big });
-  for (let s = 1; s <= 160; s++) {
+  for (let s = 1; s <= 160; s = next(s, 160, 3)) {
+    yield;
     cloth.step(
       (x) => {
         for (let i = 0; i < n; i++) {
@@ -654,12 +694,13 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
 interface Launch { v: V3; w: V3; turn: Quat }
 
 /** Of a few dozen throws the one that ends well in view, soon, and with something of the card's front to see. */
-function bestThrow(cloth: Cloth, sheet: Sheet, body: ReturnType<typeof bodyOf>['body'], from: V3, big: number, rnd: () => number, solid: StoryInput['solid']): { flight: Flight; launch: Launch } {
-  const seen = views(sheet, solid, cloth.x);
+function* bestThrow(cloth: Cloth, sheet: Sheet, body: ReturnType<typeof bodyOf>['body'], from: V3, big: number, eye: number, rnd: () => number, sight: StoryInput['solid']): Generator<void, { flight: Flight; launch: Launch }> {
+  const seen = views(sheet, sight, cloth.x);
   let best: { flight: Flight; launch: Launch } | null = null;
   let top = -Infinity;
   const now = seen([0, 0, 0, 1]);
-  for (let k = 0; k < 170; k++) {
+  for (let k = 0; k < 260; k++) {
+    if (k % 8 === 7) yield;
     const seconds = (0.3 + 0.05 * rnd()) * Math.sqrt(big);
     const v = aim(from, [mix(52, 92, rnd()) * big, mix(2, 34, rnd()) * big], body.reach * 0.9, seconds);
     const spin = 5 + 11 * rnd(), skew = (rnd() - 0.5) * 1.1;
@@ -673,16 +714,18 @@ function bestThrow(cloth: Cloth, sheet: Sheet, body: ReturnType<typeof bodyOf>['
     // how far past the edge of the view it comes on its way (what is higher looks farther out)
     let out = 0;
     for (const { p } of flight.poses) {
-      const near = 1 / (1 - p[2] / EYE);
+      const near = 1 / (1 - p[2] / eye);
       out = Math.max(out, (Math.abs(p[0]) + body.reach) * near / big - THROW_MM.x, (Math.abs(p[1]) + body.reach) * near / big - THROW_MM.y);
     }
+    // (and it grows where it lies)
+    out = Math.max(out, x + (1.2 * body.reach) / big - THROW_MM.x, Math.abs(y) + (1.2 * body.reach) / big - THROW_MM.y);
     if (best && (out > 0 || x < 60)) continue;
     const shows = seen(end.q);
     const good = 4 * shows + seen(flight.poses[Math.min(flight.poses.length - 1, 26)].q)
       - 0.03 * Math.max(0, Math.abs(x - 122) - 18) - 0.03 * Math.max(0, Math.abs(y - 26) - 30)
       // (it must end where one can see it)
       - 0.2 * Math.max(0, out + 4)
-      - 1.2 * Math.max(0, flight.seconds - 1.25) - (flight.hits.length < 2 ? 0.4 : 0);
+      - 1.2 * Math.max(0, flight.seconds / Math.max(1, Math.sqrt(big)) - 1.25) - (flight.hits.length < 2 ? 0.4 : 0);
     if (good > top) (top = good), (best = { flight, launch: { v, w, turn } });
     // (as much to see as there was in the hand: good enough)
     if (k > 30 && shows > now * 0.9) break;
@@ -691,7 +734,7 @@ function bestThrow(cloth: Cloth, sheet: Sheet, body: ReturnType<typeof bodyOf>['
 }
 
 /** How much one sees from above of the printed side when the paper `x` is turned by a `q`: pieces count for more than bare paper. */
-function views({ mat, tris }: Sheet, solid: StoryInput['solid'], x: ArrayLike<number>): (q: Quat) => number {
+function views({ mat, tris }: Sheet, sight: StoryInput['solid'], x: ArrayLike<number>): (q: Quat) => number {
   const c = middle(x);
   let far = 1;
   for (let i = 0; i < x.length; i += 3) far = Math.max(far, Math.hypot(x[i] - c[0], x[i + 1] - c[1], x[i + 2] - c[2]));
@@ -708,7 +751,7 @@ function views({ mat, tris }: Sheet, solid: StoryInput['solid'], x: ArrayLike<nu
       if (X < 0 || Y < 0 || X >= N || Y >= N || z <= top[Y * N + X]) continue;
       top[Y * N + X] = z;
       const up = r[6] * (u[1] * v[2] - u[2] * v[1]) + r[7] * (u[2] * v[0] - u[0] * v[2]) + r[8] * (u[0] * v[1] - u[1] * v[0]);
-      worth[Y * N + X] = up > 0 ? 0.5 + solid(mat[i * 2], mat[i * 2 + 1]) : 0;
+      worth[Y * N + X] = up > 0 ? 0.4 + sight(mat[i * 2], mat[i * 2 + 1]) : 0;
     }
     let sum = 0, count = 0;
     worth.forEach((x, i) => top[i] > -Infinity && ((sum += x), count++));

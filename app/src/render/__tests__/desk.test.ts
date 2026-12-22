@@ -207,7 +207,7 @@ describe('desk program: structure contract', () => {
 
   it('writes the alpha-0 early-out under the card and nothing else besides the single colour output', () => {
     const text = stripGlslComments(src);
-    expect(text).toMatch(/if \(dCard < -2\.0 \* pix\) \{ o_color = vec4\(0\.0\); return; \}/);
+    expect(text).toMatch(/if \(dCard < -2\.0 \* pix - 0\.9\) \{ o_color = vec4\(0\.0\); return; \}/);
     expect(text.match(/\bo_color\s*=/g)?.length).toBe(2);
   });
 
