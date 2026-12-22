@@ -4,7 +4,7 @@
  */
 import { SR } from '../sound/dsp';
 import { master, place, silence, type Stereo } from '../sound/mix';
-import { cents, contour, medianPitch, noteHz, retune, tuneBase } from './pitch';
+import { bend, cents, contour, medianPitch, noteHz, recordedBase, retune, softEnds, tuneBase } from './pitch';
 import { seconds, type Timing } from './score';
 
 export type ComputerAnimal = 'dog' | 'cat';
@@ -158,7 +158,11 @@ export function pop(): Float32Array {
 }
 
 /** Who sings: a made-up animal, or barks cut from a recording (48 kHz, each on its own, with its note or 0). */
-export type Singer = { kind: 'computer'; animal: ComputerAnimal } | { kind: 'barks'; barks: { x: Float32Array; hz: number }[] };
+export type Singer =
+  /** `scale`: higher for a small pet. `standIn`: recordings were meant to sing and could not be read. */
+  | { kind: 'computer'; animal: ComputerAnimal; scale?: number; standIn?: boolean }
+  /** `centre` (Hz) is set for the recordings that come with the program; the person's own barks have none. */
+  | { kind: 'barks'; barks: { x: Float32Array; hz: number }[]; centre?: number };
 
 export interface SungNote {
   /** The note asked for, Hz. */
@@ -173,7 +177,13 @@ export interface SungNote {
 /** Every note of the song, ready to be placed. */
 export function sing(t: Timing, who: Singer): SungNote[] {
   const semis = t.notes.map((n) => n.semi);
-  const base = who.kind === 'computer' ? (who.animal === 'cat' ? 523.25 : 261.63) : tuneBase(semis, who.barks.map((b) => b.hz));
+  const centre = who.kind === 'barks' ? who.centre : undefined;
+  const base =
+    who.kind === 'computer'
+      ? (who.animal === 'cat' ? 523.25 : 261.63) * (who.scale ?? 1)
+      : centre
+        ? recordedBase(semis, who.barks.map((b) => b.hz), centre)
+        : tuneBase(semis, who.barks.map((b) => b.hz));
   let last = -1;
   return t.notes.map((n, i) => {
     const hz = noteHz(base, n.semi);
@@ -181,10 +191,32 @@ export function sing(t: Timing, who: Singer): SungNote[] {
     const at = seconds(n.start);
     if (who.kind === 'computer') return { hz, at, bark: 0, x: voice(who.animal, hz, dur, 100 + i, n.frames >= 13) };
     // the bark that has to move the least, but not the same one twice running when another is nearly as good
-    const far = (b: number): number => (who.barks[b].hz ? Math.abs(cents(who.barks[b].hz, hz)) : 2000) + (b === last ? 150 : 0);
+    const far = (b: number): number => {
+      const own = who.barks[b].hz;
+      // (out of reach counts far more than saying the same one twice)
+      if (centre) return bend(own, hz) + (bend(own, hz) > 1 ? 10 : 0) + (b === last ? 0.25 : 0);
+      return (own ? Math.abs(cents(own, hz)) : 2000) + (b === last ? 150 : 0);
+    };
     const bark = who.barks.map((_, b) => b).sort((a, b) => far(a) - far(b))[0];
     last = bark;
-    return { hz, at, bark, x: retune(who.barks[bark].x, hz, dur) };
+    if (!centre) return { hz, at, bark, x: retune(who.barks[bark].x, hz, dur) };
+    const one = retune(who.barks[bark].x, hz, dur, 0.85, who.barks[bark].hz);
+    // a bark is short: on a long note the animal gives it twice
+    const want = Math.round(dur * SR), again = Math.max(Math.round(want * 0.5), one.length + Math.round(0.06 * SR));
+    if (one.length >= want * 0.55 || again + one.length * 0.6 > want) return { hz, at, bark, x: one };
+    const x = new Float32Array(Math.min(want, again + one.length));
+    x.set(one);
+    x.set(one.subarray(0, x.length - again), again);
+    return { hz, at, bark, x: softEnds(x, 0, 12) };
+  });
+}
+
+/** Whether the voice is to be heard during picture f (of a 12 a second film). */
+export function sounding(notes: readonly SungNote[], f: number): boolean {
+  return notes.some((n) => {
+    const from = Math.max(0, Math.round((seconds(f) - n.at) * SR)), to = Math.min(n.x.length, Math.round((seconds(f + 1) - n.at) * SR));
+    for (let i = from; i < to; i++) if (Math.abs(n.x[i]) > 0.04) return true;
+    return false;
   });
 }
 

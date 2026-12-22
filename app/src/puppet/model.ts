@@ -3,6 +3,7 @@
  * reads it. `v` is the version seam. Pure.
  */
 import type { Face, P } from './face';
+import type { PetSize } from './recordings';
 import { TUNES, type TuneId } from './score';
 
 export interface PuppetSettings {
@@ -11,7 +12,10 @@ export interface PuppetSettings {
   layerId: string;
   face: Face;
   tune: TuneId;
-  voice: 'dog' | 'cat' | 'mine';
+  /** A recorded dog or cat, the voice the computer makes, or the person's own pet. */
+  voice: 'dog' | 'cat' | 'computer' | 'mine';
+  /** A small pet sings high, a big one low. */
+  size: PetSize;
   /** Words that jump, added in the film only. '' = the card's own lettering. */
   words: string;
   /** Glued-on paper eyes that can look down. */
@@ -25,7 +29,7 @@ export interface PuppetSettings {
   mine?: { assetId: string; clips: { from: number; len: number; hz: number }[]; used: number[] };
 }
 
-export const defaultSettings = (layerId: string, face: Face): PuppetSettings => ({ v: 1, layerId, face, tune: 'jingle', voice: 'dog', words: '', eyes: true, eyeSize: 1, tongue: false, falls: null });
+export const defaultSettings = (layerId: string, face: Face): PuppetSettings => ({ v: 1, layerId, face, tune: 'jingle', voice: 'dog', size: 'middle', words: '', eyes: true, eyeSize: 1, tongue: false, falls: null });
 
 const point = (v: unknown): P | null => (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n)) ? [Math.min(1, Math.max(0, v[0])), Math.min(1, Math.max(0, v[1]))] : null);
 
@@ -38,7 +42,8 @@ export function normalizePuppet(json: unknown, assets: Record<string, unknown>):
   if (pts.some(([, p]) => !p)) return null;
   const out = defaultSettings(j.layerId, Object.fromEntries(pts) as unknown as Face);
   if (typeof j.tune === 'string' && j.tune in TUNES) out.tune = j.tune as TuneId;
-  if (j.voice === 'cat' || j.voice === 'mine') out.voice = j.voice;
+  if (j.voice === 'cat' || j.voice === 'computer' || j.voice === 'mine') out.voice = j.voice;
+  if (j.size === 'small' || j.size === 'big') out.size = j.size;
   if (typeof j.words === 'string') out.words = j.words.slice(0, 40);
   if (typeof j.eyes === 'boolean') out.eyes = j.eyes;
   if (typeof j.tongue === 'boolean') out.tongue = j.tongue;
