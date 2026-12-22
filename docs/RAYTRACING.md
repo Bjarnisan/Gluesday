@@ -290,7 +290,21 @@ What the eye decided, against real photos: how flat each paper is pressed, how u
 Getting ready takes 10 to 18 s the first time (compiling the shader is most of it, the fibre mats about 4 s). A sample costs about 1.5 to 3
 times a live one.
 
-Not done yet: foil, glitter, tape, glue and drawn strokes are as in the live picture.
+**Glue and tape** (`clear.ts`, words `glue-dry`, `glue-wet`, `glue-hot`, `tape-clear`, `tape-masking`, `tape-washi`):
+
+- A ray is mirrored by the skin or goes in, bent, and loses colour by the way it has inside. Milk, crepe paper and print in it scatter
+  light back, on the way in and on the way out. A glue body says how thick it is (uv.x, mm) and how far its outline is (uv.y, mm).
+- Paper that is wetted throws light against the skin from below, and more than half of it comes back down. That is why paper under dried
+  glue or well pressed tape is darker and deeper in colour. Tape more than 0.1 mm off the paper has air under it, and stays pale.
+- Masking tape has its crepe as real relief (`crepe()`), not as painted light. For a photo the app's picture of a tape is painted as if
+  the lamp hung straight above; the photo's own light does the rest.
+- **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk.
+- **Colours**: a neighbouring fibre stops some light, which then takes on the dye twice. The dye is made paler by just that much
+  (`STOPPED`), so that dyed and printed paper is as rich as in the live picture.
+
+Glossy photo paper keeps the coating it has in the live picture; the photo's own room gives it a window to mirror.
+
+Not done yet: glitter, foil's own matter, duct and electrical tape and drawn strokes are as in the live picture.
 
 ## If we want a Python tracer as well
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { RtMaterial } from '../scene';
-import { traceWgsl } from '../shaders';
+import { denoiseWgsl, traceWgsl } from '../shaders';
 import { MATS, MAT_SLOPE, fibreMat, matTexels } from './fibres';
-import { MATTER, MATTER_FLOATS, matterOf, matterRows, photoMaterial } from './table';
+import { CLEAR, MATTER, MATTER_FLOATS, glueMatter, matterOf, matterRows, photoMaterial, tapeMatter } from './table';
 import { COLOURS, DEPTHS, absorptionTable, depthAt, sheetOf, walks } from './walk';
 
 describe('light inside a sheet', () => {
@@ -86,8 +86,25 @@ describe('which matter a body has', () => {
     for (const m of Object.values(MATTER)) expect(m.relief).toBeGreaterThan(0);
   });
 
+  it('glue and tape have a word of their own; duct tape and glitter glue keep the look the app paints', () => {
+    expect(['pva', 'milk', 'hot', 'glitter', 'thread'].map(glueMatter)).toEqual(['glue-dry', 'glue-wet', 'glue-hot', undefined, undefined]);
+    expect(['clear', 'masking', 'washi', 'duct', 'electrical', undefined].map(tapeMatter)).toEqual(['tape-clear', 'tape-masking', 'tape-washi', undefined, undefined, undefined]);
+  });
+
+  it('clear matter: a kind of its own in the table, wet white glue hides the paper, dried glue does not', () => {
+    const base = { color: [1, 1, 1], transmit: 0, thicknessMm: 0.1 } as unknown as RtMaterial;
+    const rows = matterRows([{ ...base, matter: 'glue-dry' }, { ...base, matter: 'tape-masking' }], ['coarse', 'fine']);
+    expect([rows[0], rows[MATTER_FLOATS]]).toEqual([2, 3]);
+    for (const m of Object.values(CLEAR)) expect(m.ior).toBeGreaterThan(1.3);
+    const hides = (id: 'glue-dry' | 'glue-wet', mm: number): number => 1 - Math.exp(-CLEAR[id].milk * mm);
+    expect(hides('glue-dry', 1.5)).toBeLessThan(0.05);
+    expect(hides('glue-wet', 0.4)).toBeGreaterThan(0.95);
+  });
+
   it('is in the photo shader only', () => {
+    expect(denoiseWgsl('photo')).toContain('log(alb(i))');
+    expect(denoiseWgsl('live')).not.toContain('log(');
     expect(traceWgsl('photo')).toContain('bodyWalk(');
-    for (const word of ['bodyWalk', 'matTex', 'fibresLet', 'struct Matter']) expect(traceWgsl('live')).not.toContain(word);
+    for (const word of ['bodyWalk', 'matTex', 'fibresLet', 'struct Matter', 'meetClear', 'leaveClear']) expect(traceWgsl('live')).not.toContain(word);
   });
 });
