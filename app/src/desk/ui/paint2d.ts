@@ -307,10 +307,13 @@ export class DeskPaint2D implements DeskPainter {
     // nothing is ever painted on the card (or on the photograph of it)
     const c = { x0: 0, y0: 0, x1: scene.card.w, y1: scene.card.h };
     const o = v.keepOut ? { x0: Math.min(c.x0, v.keepOut.x0), y0: Math.min(c.y0, v.keepOut.y0), x1: Math.max(c.x1, v.keepOut.x1), y1: Math.max(c.y1, v.keepOut.y1) } : c;
-    g.beginPath();
-    g.rect(0, 0, W, H);
-    g.rect(ox + o.x0 * k, oy + o.y0 * k, (o.x1 - o.x0) * k, (o.y1 - o.y0) * k);
-    g.clip('evenodd');
+    // (except a scrap in somebody's hand, on its way onto the card)
+    if (!v.overCard) {
+      g.beginPath();
+      g.rect(0, 0, W, H);
+      g.rect(ox + o.x0 * k, oy + o.y0 * k, (o.x1 - o.x0) * k, (o.y1 - o.y0) * k);
+      g.clip('evenodd');
+    }
     for (const s of scene.scraps) {
       if (s.alpha !== undefined && s.alpha <= 0.004) continue;
       g.globalAlpha = s.alpha ?? 1;
