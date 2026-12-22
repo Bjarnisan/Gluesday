@@ -48,6 +48,8 @@ Already neutral: the name Gluesday, the default style `cutglue` and its palette,
 
 ## 4. Religious and cultural occasions
 
+Sources: the Wikipedia and Pacon pages were opened. The others were read only as search-result summaries; open them before quoting. None of this replaces a reader who celebrates the occasion.
+
 **Eid.** Fitting: crescent, star, lanterns, flowers, leaves, geometric shapes; "Eid Mubarak" serves both Eids ([EBSCO](https://ebsco.com/research-starters/communication-and-mass-media/eid-mubarak)). Avoid by default: people and animals, since Islamic art commonly avoids living beings, though practice varies widely ([Wikipedia](https://en.wikipedia.org/wiki/Aniconism_in_Islam)); Quran verses or the name of God, because cards get thrown away ([Darul Iftaa Birmingham](https://daruliftabirmingham.co.uk/home/?p=2068), one institution's view). Do not generate Arabic lettering automatically: the fonts are Latin and broken Arabic is worse than none. Some Muslims do not send cards at all; that needs no handling.
 
 **Diwali.** Fitting: oil lamps, flowers, leaves, rangoli-like rings of petals ([symbols](https://www.shantitravel.com/en/blog/6-symbols-of-the-diwali-festival-to-brighten-your-trip-to-india)). Avoid by default: images of Ganesh, Lakshmi or other deities, and the Om sign, on a card that will be discarded. The Hindu American Foundation asks makers not to put [sacred images on disposable or lowly goods](https://www.hinduamerican.org/?p=2408) (read through a search summary, not the page itself; cards are not named there).
