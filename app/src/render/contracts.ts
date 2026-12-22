@@ -220,7 +220,8 @@ export interface GluePassApi {
    * (auto tape pieces for 'tape-corners', glitter-glue beads, hot-glue blobs over the edge).
    */
   drawPieceOverlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer): void;
-  drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer): void;
+  /** `pressedTop`: no paper under the strip stands above this height (mm; tapePress.ts). */
+  drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer, pressedTop?: number): void;
   drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer): void;
   /** After all layers: the soft rise of the pieces that lie on hot glue. */
   drawGlueDomes?(ctx: PassContext): void;

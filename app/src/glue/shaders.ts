@@ -127,6 +127,7 @@ uniform mat3 u_mm2t;       // tape mm -> target px
 uniform vec2 u_targetSize;
 uniform vec3 u_grid;       // x0, y0 (tape mm of texel corner 0,0), cell mm
 uniform vec2 u_half;       // supported footprint half extents (mm)
+uniform float u_top;       // the paper is pressed down to this height (mm; render/tapePress.ts)
 out vec4 o;
 void main() {
   vec2 q = u_grid.xy + gl_FragCoord.xy * u_grid.z;
@@ -137,6 +138,7 @@ void main() {
       vec2 tp = (u_mm2t * vec3(s, 1.0)).xy;
       h = max(h, texture(u_height, tp / u_targetSize).r);
     }
+  h = min(h, u_top);
   bool sup = abs(q.x) < u_half.x && abs(q.y) < u_half.y;
   o = vec4(h, sup ? h : -1000.0, gl_FragCoord.xy);
 }`;
@@ -698,6 +700,7 @@ uniform vec4 u_fold;         // an end folded onto itself (tapeLook.endFold): li
 uniform float u_press;       // slope of the uneven pressure: low-frequency stretch and bunching of the film (skill; 0 = pressed flat)
 uniform vec4 u_bubble[3];
 uniform float u_porosity, u_aging, u_hasHeight, u_opacity;
+uniform float u_top;       // the paper under the strip is pressed down to this height (mm)
 uniform sampler2D u_tent;    // tent field (see TENT_*): r = surface mm, g = tape mm
 uniform float u_tentOn;      // 1 = use the tent field, 0 = small local ring (flat pieces)
 uniform vec3 u_tentGrid;     // x0, y0 (mm), cell (mm)
@@ -1013,7 +1016,7 @@ void main() {
   bool tent = u_hasHeight > 0.5 && u_tentOn > 0.5;
   if (u_hasHeight > 0.5) {
     vec4 hb0 = texture(u_height, uvT);
-    hU = hb0.r;
+    hU = min(hb0.r, u_top);
     keyLeft = hb0.g;
     if (tent) {
       // tape height from the tent field (smooth, drapes over big steps at a limited slope)
