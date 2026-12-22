@@ -290,6 +290,8 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (typeof v === 'number' && Number.isFinite(v)) glue.pressing = Math.min(1, Math.max(0, v));
     else delete glue.pressing;
   }
+  if (glue && glue.wet !== undefined && glue.wet !== true) delete glue.wet;
+  if (l.wet !== undefined && !(layer.kind === 'glue' && l.wet === true)) delete l.wet;
   const paper = isObj(l.look) && isObj((l.look as Record<string, unknown>).paper) ? ((l.look as Record<string, unknown>).paper as Record<string, unknown>) : undefined;
   if (paper && paper.inkBleed !== undefined) {
     const v = paper.inkBleed;

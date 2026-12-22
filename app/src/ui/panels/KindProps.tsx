@@ -442,6 +442,20 @@ export function GlueProps(props: { layer: GlueLayer }) {
           useToolPrefs.getState().set({ glueType: v });
         }}
       />
+      {(layer.glue === 'pva' || layer.glue === 'glitter-glue') && (
+        <Setting level="more">
+        <ChoiceChips
+          ariaLabel="Wet or dried"
+          value={layer.wet ? 'wet' : 'dry'}
+          columns={2}
+          options={[
+            { value: 'dry', label: 'Dried', hint: 'Set hard: clear and low' },
+            { value: 'wet', label: 'Still wet', hint: 'Just squeezed out: white, shiny and raised' },
+          ]}
+          onChange={(v) => edit(layer, (l) => void (v === 'wet' ? (l.wet = true) : delete l.wet), 'Wet or dried glue')}
+        />
+        </Setting>
+      )}
       <p className="pp-desc">
         {layer.strokes.length} stroke{layer.strokes.length === 1 ? '' : 's'}. Paint with the glue brush (G) to add more.
       </p>

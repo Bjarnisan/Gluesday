@@ -57,6 +57,8 @@ function stringCount(hand: BeadHand, plain: number, sd: number): number {
 }
 
 interface StrokeParam {
+  /** still wet: a full dome instead of the dried, sunk one */
+  wet?: boolean;
   pts: [number, number][];
   /** Distance (mm) to the polyline, arc length s and signed offset t of the nearest point, per cell. */
   best: Float32Array;
@@ -114,7 +116,10 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
     }
     const t = Math.min(1, av / Math.max(w, 1e-3));
     const hBead = Math.sqrt(1 - t * t) * Math.min(1, w / 1.5 + 0.25);
-    const h = lerp(hFilm, hBead, beadness) * cov * (walk ? walk.thick[j] * (1 - 0.3 * walk.groove[j] * Math.exp(-((av / Math.max(w, 0.2)) ** 2) * 12)) : 1);
+    // dried, the bead has sunk to a thin middle with a low raised rim on both sides; wet, it is still a full dome
+    const rim = Math.exp(-(((w - 0.35 - av) / 0.28) ** 2)) * Math.min(1, w);
+    const hDry = P.wet ? hBead : hBead * 0.45 + 0.3 * rim;
+    const h = lerp(hFilm, hDry, beadness) * cov * (walk ? walk.thick[j] * (1 - 0.3 * walk.groove[j] * Math.exp(-((av / Math.max(w, 0.2)) ** 2) * 12)) : 1);
     cov *= lerp(sFilm, 1, beadness);
     if (cov > f.surf[k]) f.surf[k] = cov;
     if (h > f.height[k]) f.height[k] = h;
@@ -186,7 +191,7 @@ function farField(f: GlueField, best: Float32Array, S: Float32Array, T: Float32A
  * @param skill the LADDER value of the hand that laid it (model/skill.ts; default Weekend crafter = the plain look). Include it
  *   in any cache key.
  */
-export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: number, seed: number, mess = 0.5, skill = 0.5): StrokeMap | null {
+export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: number, seed: number, mess = 0.5, skill = 0.5, wet = false): StrokeMap | null {
   if (type === 'none' || type === 'tape-corners' || !stroke.points.length) return null;
   const M = Math.max(0, Math.min(1, Number.isFinite(mess) ? mess : 0.5));
   const rng = new Rng(hashSeed(seed, 'glue-stroke', type));
@@ -210,10 +215,32 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
       if (walk) ptsMm = walk.pts;
     }
   }
+  // still wet: where the bottle lifted it pulled a thread after it, thinning to a point
+  let pull: [number, number, number][] | null = null;
+  if (wet && (type === 'pva' || type === 'glitter-glue')) {
+    const r = new Rng(hashSeed(seed, 'pull'));
+    const end = ptsMm[ptsMm.length - 1];
+    let from = ptsMm[0];
+    for (let i = ptsMm.length - 2; i >= 0; i--) if (Math.hypot(end[0] - ptsMm[i][0], end[1] - ptsMm[i][1]) > 2) { from = ptsMm[i]; break; }
+    let a = Math.hypot(end[0] - from[0], end[1] - from[1]) > 0.5 ? Math.atan2(end[1] - from[1], end[0] - from[0]) : r.range(0, Math.PI * 2);
+    // (a dab's thread is short against the dab; a line has already thinned where it ends)
+    const single = from === ptsMm[0] && Math.hypot(end[0] - from[0], end[1] - from[1]) <= 2;
+    const len = halfW * dot * r.range(0.8, 2) + (single ? 1.5 : 3);
+    const root = halfW * dot * (single ? 0.7 : 0.42);
+    const bend = r.range(-0.9, 0.9);
+    let x = end[0], y = end[1];
+    pull = [];
+    for (let i = 0; i <= 14; i++) {
+      pull.push([x, y, root * (1 - i / 14) ** 1.6 + 0.14]);
+      x += (Math.cos(a) * len) / 14;
+      y += (Math.sin(a) * len) / 14;
+      a += bend / 14;
+    }
+  }
   // spray: the mist reaches a few mm past the wet band (more when sprayed sloppily)
   const mistMm = type === 'spray' ? lerp(2, 7, M) : 0;
   halfW *= dot;
-  const margin = halfW + (type === 'hot-glue' ? 20 : type === 'spray' ? Math.max(6, halfW * 1.2 + mistMm * 3) : walk || dot > 1 ? 4 + halfW : 4);
+  const margin = halfW + (type === 'hot-glue' ? 20 : type === 'spray' ? Math.max(6, halfW * 1.2 + mistMm * 3) : (walk || dot > 1 ? 4 + halfW : 4) + (pull ? halfW * 3 + 5 : 0));
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const [x, y] of ptsMm) {
     minX = Math.min(minX, x); minY = Math.min(minY, y);
@@ -304,7 +331,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
       break;
     }
     case 'pva': {
-      paintPvaStroke(f, rng, { pts, best, S, T, n, halfW, total, sd, hand, walk });
+      paintPvaStroke(f, rng, { pts, best, S, T, n, halfW, total, sd, hand, walk, wet });
       // coils and second passes of an unsteady hand
       for (const chain of walk?.extra ?? []) {
         const r = halfW * 0.6;
@@ -440,6 +467,19 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
       }
       break;
     }
+  }
+  for (let i = 1; i < (pull?.length ?? 0); i++) {
+    const [ax, ay, ar] = [pull![i - 1][0] - minX, pull![i - 1][1] - minY, pull![i - 1][2]];
+    const [bx, by, br] = [pull![i][0] - minX, pull![i][1] - minY, pull![i][2]];
+    const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1e-9;
+    f.box(Math.min(ax, bx) - ar - 0.3, Math.min(ay, by) - ar - 0.3, Math.max(ax, bx) + ar + 0.3, Math.max(ay, by) + ar + 0.3, (k, x, y) => {
+      const u = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / l2));
+      const d = Math.hypot(x - ax - vx * u, y - ay - vy * u) / lerp(ar, br, u);
+      if (d >= 1) return;
+      f.surf[k] = Math.max(f.surf[k], smoothstep(1, 0.7, d));
+      f.height[k] = Math.max(f.height[k], Math.min(0.75, lerp(ar, br, u) / 1.6) * Math.sqrt(1 - d * d));
+      if (type === 'glitter-glue') f.glit[k] = Math.max(f.glit[k], smoothstep(1, 0.7, d));
+    });
   }
   // (hot glue codes a distance in G: it keeps clear of the border itself, see hotGlue.finishHot)
   if (type !== 'hot-glue') f.fadeBorder(1);

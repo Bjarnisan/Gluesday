@@ -127,6 +127,8 @@ export interface GlueParams {
    * defaultPressing); an explicit value equal to that default changes nothing.
    */
   pressing?: number;
+  /** White and glitter glue still wet: opaque and glossy. Absent = dried (the default at every skill level). */
+  wet?: boolean;
 }
 
 export interface PieceLook {
@@ -330,6 +332,8 @@ export interface GlueLayer extends LayerBase {
   kind: 'glue';
   glue: GlueTypeId;
   strokes: GlueStroke[];
+  /** Still wet (white and glitter glue): absent = dried. */
+  wet?: boolean;
   /** The hand that squeezed the beads: the skill ladder value, version seam. Absent = the project's default skill (glue/strokeHand.ts). */
   laid?: { v: 1; skill: number };
 }

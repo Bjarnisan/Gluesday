@@ -241,6 +241,7 @@ uniform float u_aging;
 uniform vec3 u_glitter;        // sRGB
 uniform float u_holo;
 uniform float u_opacity;
+uniform float u_wet;           // white and glitter glue still wet (opaque, glossy) instead of dried
 out vec4 o;
 ${G_COMMON}
 ${G_LIGHT}
@@ -434,8 +435,10 @@ void main() {
   // the film soaks into / sits on the card like varnish: the card under it looks darker and richer
   // (the main cue of dried clear glue on coloured or dark card)
   float wet = film * (0.35 + 0.65 * u_porosity);
-  col = satur(Cr, 1.0 + 0.45 * wet) * (1.0 - 0.2 * wet);
-  col *= mix(vec3(1.0), vec3(0.97, 0.93, 0.80), clamp(h0 / 0.8, 0.0, 1.0) * (0.25 + 0.9 * u_aging));
+  // the glue switches off part of the scattering in the fibres (docs/DROPLETS.md: rho' = rho (1-k) / (1-k rho))
+  float soak = 0.2 * clamp(film * 1.3 + bc, 0.0, 1.0) * (0.55 + 0.45 * u_porosity);
+  col = Cr * (1.0 - soak) / (1.0 - soak * Cr) * (1.0 - 0.06 * wet);
+  col *= mix(vec3(1.0), vec3(0.97, 0.93, 0.80), clamp(h0 / 0.8, 0.0, 1.0) * (0.06 + 0.9 * u_aging));
 #if GT == 2
   // dried school glue is clear: only thick beads (> ~0.3 mm) stay faintly milky; A marks white
   // wisps where it was smeared thin (strokes). Scattering adds light whatever the card colour,
@@ -471,6 +474,21 @@ void main() {
   vec3 envF = envL(R, 0.25, 1.0) - roomL(R) * mix(0.6, 0.2, tilt);
   float gF = film * (1.0 - 0.5 * u_porosity) * (1.0 - bc);
   col = col * (1.0 - F * max(bc, gF)) + F * (envB * bc + envF * gF);
+  float cover = max(bc, u_wet > 0.5 ? ss(0.3, 0.75, film) : ss(0.03, 0.22, film));
+  if (u_wet > 0.5) {
+    // still wet: opaque white past 0.1 mm, a bluish translucent feather at the very edge, a hard glint and the window
+    float body = cover * (1.0 - exp(-max(h0, 0.05) * 30.0));
+    vec3 milk = toLin(mix(vec3(0.80, 0.84, 0.90), vec3(0.93, 0.93, 0.915), ss(0.05, 0.35, h0))) * diffuseL(N) * (1.0 - 0.45 * ss(0.03, 0.6, 1.0 - nt.z) - 0.14 * dot(-nt.xy, ldir) * -1.0);
+    vec3 glint = F * (specL(R, 0.03, 16.0) + specL(R, 0.14, 2.5) + roomL(R) * 0.35);
+#if GT == 2
+    col = mix(col, milk + glint, body);
+#else
+    col = mix(col, milk, 0.4 * body) + glint * body;
+#endif
+  } else {
+    // dried: both flanks of the low rim read a little darker than the card, whichever way the lamp is
+    col *= 1.0 - 0.13 * tilt * cover;
+  }
   col *= 1.0 - 0.25 * sh;
 #elif GT == 3
   // ---------------- rubber cement: honey-coloured rubbery film + rolled crumbs
