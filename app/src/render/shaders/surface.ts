@@ -45,14 +45,14 @@ void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out f
     float rVis = 1.0 - smoothstep(0.2, 0.55, pixMm / spacing);
     lw = mix(rw * 0.3, lw, rVis);
     // fine streaks along the grain (follow the warped rings)
-    vec2 gs = vec2(g.x * 0.03, (g.y + warp) * 1.6);
-    float streak = fbmLod(gs, pixMm * 1.6, 4);
+    float gy = g.y + warp;
+    float streak = fbmLod(vec2(g.x * 0.03, gy * 1.6), pixMm * 1.6, 4);
     // broad soft bands a few rings wide (what reads from afar), fading in and out along the board
     float band = fbm3(vec2(g.x * 0.0035 + 2.0, rc * 0.22 + bh.x * 5.0));
     float figure = fbm3(g * vec2(0.003, 0.012) + 7.0);
     // open pores: dark dashes along the grain, 3 to 15 mm long and 0.15 to 0.4 mm wide, crowded along the year rings;
     // still there at normal zoom (what makes wood read as wood, not as a drawing)
-    float poreN = vnoise(vec2(g.x * 0.13 + (g.y + warp) * 1.0, (g.y + warp) * 2.9) + 11.0);
+    float poreN = vnoise(vec2(g.x * 0.13 + gy, gy * 2.9) + 11.0);
     float pores = mix(0.22, smoothstep(0.56 - pixMm, 0.86 + pixMm, poreN), 1.0 - smoothstep(0.1, 0.4, pixMm)) * (0.3 + 0.9 * smoothstep(0.35, 0.65, band + 0.3 * (figure - 0.5)));
     // pale lacquered oak: a muted honey-beige, not orange
     vec3 earlyC = vec3(0.8, 0.68, 0.515);
@@ -63,13 +63,12 @@ void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out f
     // boards differ a little in tone
     c *= vec3(1.0) + (ph.w - 0.5) * vec3(0.13, 0.16, 0.2) + (bh.w - 0.5) * 0.08;
     // seams between boards and butt joints (tight, slightly darkened, eased edges)
-    float sw = 0.18;
-    float seam = smoothstep(0.0, sw + pixMm, py) * smoothstep(0.0, sw + pixMm, pw - py);
-    seam *= smoothstep(0.0, sw + pixMm, jx) * smoothstep(0.0, sw + pixMm, jl - jx);
+    vec4 sm = smoothstep(0.0, 0.18 + pixMm, vec4(py, pw - py, jx, jl - jx));
+    float seam = sm.x * sm.y * sm.z * sm.w;
     float ease = (1.0 - smoothstep(0.0, 0.9 + pixMm, min(py, pw - py))) * 0.12;
     c *= mix(0.35, 1.0, seam) * (1.0 - ease);
     alb = toLin(c);
-    float bev = (1.0 - smoothstep(0.0, 0.9, py)) - (1.0 - smoothstep(0.0, 0.9, pw - py));
+    float bev = smoothstep(0.0, 0.9, pw - py) - smoothstep(0.0, 0.9, py);
     // raised grain (latewood stands a hair proud of the lacquer)
     grad = vec2(0.0, (streak - 0.5) * 0.02 - bev * 0.07 + (lw - 0.3) * 0.012 * rVis);
     gloss = 0.32;
