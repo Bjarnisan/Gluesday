@@ -10,7 +10,7 @@ about 1.5x between runs.
 3D paper. It is our own path tracer in WebGPU compute shaders (`app/src/raytrace/`).
 
 - First traced picture about 1 s after an edit, finished 2.5-4 s after it (demo card, 1.1 million pixel view).
-- A 1500 x 2100 px export at 256 samples takes about 8 s, one of 3000 x 4200 px about 34 s. Noise is then below one step of 255.
+- A 1500 x 2100 px export at 256 samples takes 7-8 s, one of 3000 x 4200 px about 30 s. Noise is then below one step of 255.
 - As fast as the two professional tracers we tried on the RTX hardware, and the same picture: within 0.3 % of Mitsuba 3
   on a test scene, and hard to tell apart by eye on two real cards.
 
@@ -67,12 +67,13 @@ difference from that program's own 1024-sample picture, in steps of 255. "Filter
 | Finished (256 samples) after an edit | 2.4-2.8 s |
 | First traced picture after choosing the mode | 4-5.5 s |
 
-Again on 22 December with 12 bounces, more kinds of layer and the processor at 100 % from other programs (median of 5, development
-server): choosing the mode 7.2 s to the first traced picture and 10.2 s to the finished one, an edit 1.1 s and 3.9 s, an export of
-1500 x 2100 px 8.3 s and of 3000 x 4200 px 33.6 s. Until the first traced picture Standard's own is shown.
+Again on 22 December with 12 bounces and more kinds of layer, the processor 1-99 % busy with other programs, mostly above 60 % (median of 5,
+development server): choosing the mode 4.3 s to the first traced picture and 6.6 s to the finished one, an edit 0.8 s and 3.0 s, an export
+of 1500 x 2100 px 6.7 s and of 3000 x 4200 px 27 s. With the processor at 100 % it was 7.2, 10.2, 1.1, 3.9, 8.3 and 34 s. Until the first
+traced picture Standard's own is shown.
 
-The mode is loaded when it is chosen. Standard starts with the same files as before (1 kB more), 3D paper with 3 kB more; both start
-as fast as without it (built app, 7 starts each in turns: median 2.4 s and 2.7 s without, 4.2 s and 4.8 s without).
+The mode is loaded when it is chosen. Standard loads as much as before, 3D paper 2 kB more, and both start as fast as without it (built
+app, 5 starts each in turns, median: Standard 1.9 s with and 1.8 s without, 3D paper 3.6 s with and without).
 
 ### Is it right?
 
