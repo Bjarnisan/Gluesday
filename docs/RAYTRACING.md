@@ -373,7 +373,10 @@ what 3D paper shows at that moment, as far open as the card was drawn; from a pa
   (`photo/wgsl.ts`, A CARD THAT STANDS). A frame is 12 numbers per material (`RtMaterial.leaf`), behind the materials in `scn`. The need
   `leaf` keeps all of it out of the shader for a flat card: its photo is the same to the last byte.
 - **Put down.** `putDown` finds the plane the card rests on, so a crease that is a little askew makes the card lean. It stands up to
-  0.09 rad more or less open than asked, by the card's id. A test checks that both panels touch the table.
+  0.09 rad more or less open than asked, by the card's id. A test checks that both panels touch the table. The front
+  is turned to the lamp, the back page is left in half shade (`FROM_LAMP`).
+- **A crumpled card's fold** goes where the creases that cross it push it: at the fold both panels are moved by one and the same way (`pushed`),
+  worked out from how high each side's creases stand there. The creases come to 7 mm from it; in 3D paper they fade out over 20.
 - **The fold.** Where ink or a coloured face went round it, a thin broken line of bare board shows (`foldLine`).
 - **Exposure** follows the front, but the other panel may not burn out (`exposed`).
 - **Things on the table** keep clear of where the card really is and of what it hides from the camera (`covered` in `photo/things/index.ts`);

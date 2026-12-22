@@ -4,6 +4,7 @@ import { PAGE_IDS, type FoldKind, type PageId } from '../../../model/pages';
 import { foldCard, pageProject } from '../../../model/pages';
 import { createProject } from '../../../model/factory';
 import type { Scene3D } from '../../../three/scene3d';
+import { bookSize, crumpleOf, onPage, panelSpan } from '../../../ui/pages/card3d/book';
 import { bookFrom } from '../../../ui/pages/card3d/folded';
 import { aim, anglesOf, shotSize, STANDING } from '../../photo/camera';
 import { addThings, covered } from '../../photo/things';
@@ -89,6 +90,29 @@ describe('a folded card in a photo', () => {
     expect(front.count + wall.count).toBe(m.index.length);
     expect(Math.max(...[0, 1, 2].map((k) => m.index[m.index.length - 1 - k]))).toBeLessThan(m.position.length / 3);
     expect(panel(b, 'inside-left').groups[2].count).toBe(0);
+  });
+  it('the fold of a crumpled card wanders with its creases, and its two panels still meet in it', () => {
+    for (const fold of ['side', 'top'] as const) for (const pose of ['standing', 'open', 'closed'] as const) {
+      const { card, project } = folded(fold), b = card.book, wave = (a: number) => (x: number, y: number): number => 2.5 + Math.sin(x / 9 + a) * Math.cos(y / 7 - a) + 0.6 * Math.sin(y / 2.5);
+      const still = (): [number, number] => [0.8, -0.6], all = <T>(f: (i: number) => T): Pages<T> => ({ front: f(0), 'inside-left': f(1), 'inside-right': f(2), back: f(3) });
+      const crumple = crumpleOf(b, all(wave), all(() => still), 7, b.crease), at = stand(project, { ...card, book: { ...b, crumple } }, { pose }, LAMP), { Hc } = bookSize(b);
+      const line: V3[] = [];
+      for (let y = 0; y >= -Hc; y -= 1) {
+        const [p, q, inside] = (['front', 'back', 'inside-left'] as const).map((page) => {
+          const [x, py] = onPage(b, page)(panelSpan(b, page).edgeX(y), y), v: V3 = [0, 0, 0];
+          at.place[page](x, -py, b.t + crumple.ground[page](x, py), 0, 0, 1, v, [0, 0, 0]);
+          return v;
+        });
+        expect(Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), `${fold} ${pose} ${y}`).toBeLessThan(0.15);
+        expect(Math.hypot(p[0] - inside[0], p[1] - inside[1], p[2] - inside[2]), `${fold} ${pose} ${y} inside`).toBeLessThan(b.t + 0.15);
+        line.push(p);
+      }
+      // (how far it leaves the straight line between its ends)
+      const [s, e] = [line[0], line[line.length - 1]], l = Math.hypot(e[0] - s[0], e[1] - s[1], e[2] - s[2]), d = [0, 1, 2].map((k) => (e[k] - s[k]) / l);
+      const off = line.map((p) => { const v = [0, 1, 2].map((k) => p[k] - s[k]), a = v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; return Math.sqrt(Math.max(0, v[0] ** 2 + v[1] ** 2 + v[2] ** 2 - a * a)); });
+      if (pose !== 'closed') expect(Math.max(...off), `${fold} ${pose}`).toBeGreaterThan(0.6);
+      expect(Math.max(...off), `${fold} ${pose}`).toBeLessThan(6);
+    }
   });
   it('is the same card each time, stands as far open as it was drawn, and never over the horizon', () => {
     const { card, project } = folded('side'), a = stand(project, card, { pose: 'standing' }, LAMP), b = stand(project, card, { pose: 'standing' }, LAMP);
