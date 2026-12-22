@@ -13,6 +13,7 @@ import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
 import { layoutOf, renderedCapture } from '../../render/capture/caps';
 import { finishGains } from '../../render/capture/uniforms';
+import { LOG2_MAX, LOG2_MIN, LUT_SIZE, buildToneLut, type ToneLut } from '../../render/capture/toneLut';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
 import { SceneBuilder, hexLinear, type Scene3D } from '../scene3d';
 import { SampledLights, sample2, type Bounds2 } from './lighting';
@@ -39,14 +40,25 @@ uniform float u_aroundH;
 uniform float u_h;
 uniform float u_flip;
 uniform vec3 u_gain;
+uniform sampler2D u_lut;
+uniform vec3 u_toneZero;
+uniform float u_toneOn;
 layout(location=0) out vec4 o_color;
 layout(location=1) out vec4 o_height;
+vec3 enc(vec3 v) { return mix(v * 12.92, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v)); }
+/** The clean look's own tone curve (capture/toneLut.ts), for the tilted view: straight down the capture stage applies it. */
+vec3 tone(vec3 x) {
+  const float N = ${LUT_SIZE}.0, LO = float(${LOG2_MIN}), SPAN = float(${LOG2_MAX - LOG2_MIN});
+  vec3 t = (0.5 + (N - 1.0) * clamp((log2(max(x, vec3(1e-12))) - LO) / SPAN, 0.0, 1.0)) / N;
+  vec3 e = enc(max(vec3(texture(u_lut, vec2(t.r, 0.5)).r, texture(u_lut, vec2(t.g, 0.5)).g, texture(u_lut, vec2(t.b, 0.5)).b), vec3(0.0)));
+  return mix(mix(u_toneZero, e, clamp(enc(x) / enc(vec3(exp2(LO))), 0.0, 1.0)), e, step(vec3(exp2(LO)), x));
+}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   if (u_flip > 0.5) p.y = int(u_h) - 1 - p.y;
   vec4 c = texelFetch(u_sum, p, 0);
   vec3 v = max(c.rgb + u_around * (1.0 - c.a), vec3(0.0)) * u_gain;
-  o_color = vec4(mix(v * 12.92, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v)), 1.0);
+  o_color = vec4(u_toneOn > 0.5 ? tone(v) : enc(v), 1.0);
   vec4 z = texelFetch(u_z, p, 0);
   o_height = vec4(z.a > 0.5 ? z.r : u_aroundH, 0.0, 0.0, 1.0);
 }`;
@@ -82,6 +94,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   });
   private blend: { mat: THREE.ShaderMaterial; quad: THREE.Mesh; scene: THREE.Scene; cam: THREE.OrthographicCamera };
   private env3: THREE.ExternalTexture | null = null;
+  private lut: { tex: WebGLTexture; key: string } | null = null;
   private sums: Sum[] = [];
   private clock = 0;
   private scene: { key: unknown[]; scene: Scene3D; epoch: number } | null = null;
@@ -293,7 +306,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
 
   /** The average into the bound framebuffer. */
-  private resolve(s: Sum, around: readonly number[], aroundH: number, flip: boolean, gain: readonly number[] = [1, 1, 1]): void {
+  private resolve(s: Sum, around: readonly number[], aroundH: number, flip: boolean, look?: { gain: readonly number[]; lut: ToneLut }): void {
     const raw = (t: THREE.Texture) => (this.three.properties.get(t) as { __webglTexture: WebGLTexture }).__webglTexture;
     const gl = this.kit.gl;
     gl.disable(gl.DEPTH_TEST);
@@ -301,7 +314,15 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
     gl.colorMask(true, true, true, true);
+    if (look && this.lut?.key !== look.lut.key) {
+      if (this.lut) gl.deleteTexture(this.lut.tex);
+      this.lut = { tex: this.kit.floatTexture(LUT_SIZE, 1, look.lut.data, gl.LINEAR), key: look.lut.key };
+    }
+    const gain = look?.gain ?? [1, 1, 1], zero = look?.lut.zero ?? [0, 0, 0];
     this.kit.program('three-resolve', RESOLVE_VS, RESOLVE_FS).use()
+      .tex('u_lut', this.lut?.tex ?? raw(s.z.texture))
+      .f('u_toneOn', look ? 1 : 0)
+      .f('u_toneZero', zero[0], zero[1], zero[2])
       .tex('u_sum', raw(s.mean.texture))
       .tex('u_z', raw(s.z.texture))
       .f('u_around', around[0], around[1], around[2])
@@ -406,9 +427,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     if (opts.interacting) this.pending = null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
-    // (the capture look is a picture from straight above; of it only the white balance and the mood grade are kept here)
+    // (the capture look is a picture from straight above: here it is always the clean one, with its white balance, mood and tone)
     const { wb, grade } = finishGains(renderedCapture(project), { ...light.rig!, lightDir: [light.dir[0], light.dir[1], light.dir[2]] });
-    this.resolve(sum, [0.045, 0.04, 0.035], 0, false, wb.map((v, i) => v * grade[i]));
+    this.resolve(sum, [0.045, 0.04, 0.035], 0, false, { gain: wb, lut: buildToneLut('clean', grade) });
   }
 
   // ------------------------------------------------------------------ memory
@@ -426,6 +447,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.decals.dispose();
     this.table.dispose();
     this.lights.dispose();
+    if (this.lut) this.kit.gl.deleteTexture(this.lut.tex);
     for (const s of this.sums.splice(0)) {
       s.mean.dispose();
       s.z.dispose();

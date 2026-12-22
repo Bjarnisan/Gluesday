@@ -7,8 +7,8 @@ import { createProject, createShapeLayer, createTapeLayer } from '../../../model
 import type { Project, ShapeKind, ShapeLayer } from '../../../model/types';
 import type { RenderInput } from '../../../render/contracts';
 import { SceneBuilder, ambientAt, buildScene3D, irradianceAt, type Mesh3D, type Scene3D, type Sheet3D } from '..';
-import { triangulateSheet } from '../triangulate';
-import { bendRadiusMm, drape, makeGrid } from '../heightfield';
+import { dropNeedles, triangulateSheet } from '../triangulate';
+import { bendRadiusMm, drape, makeGrid, soften } from '../heightfield';
 
 type EngineModule = typeof import('../../../engine/Engine');
 let E: EngineModule;
@@ -159,7 +159,19 @@ describe('sheets', { timeout: 60000 }, () => {
     const rl = input.layers[0];
     const ppm = input.project.canvas.dpi / 25.4;
     const m = rl.layerMatrix;
-    const world = rl.built!.pieces[0].rings.flat().map(([x, y]) => [(m[0] * x + m[3] * y + m[6]) / ppm, -(m[1] * x + m[4] * y + m[7]) / ppm]);
+    // all of it, but for needles: points where the outline goes out and comes back to the same place (thinner than 0.04 mm)
+    const world = rl.built!.pieces[0].rings.flatMap((r) => {
+      const q = r.map(([x, y]) => [(m[0] * x + m[3] * y + m[6]) / ppm, -(m[1] * x + m[4] * y + m[7]) / ppm]);
+      const at = (i: number) => q[(i + q.length) % q.length];
+      const toSeg = (p: number[], a: number[], b: number[]) => {
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const t = Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
+      };
+      const kept = q.filter((p, i) => !(toSeg(at(i - 1), p, at(i + 1)) < 0.04 || toSeg(at(i + 1), p, at(i - 1)) < 0.04) || Math.hypot(at(i - 1)[0] - p[0], at(i - 1)[1] - p[1]) < 0.05);
+      expect(q.length - kept.length, 'needles').toBeLessThan(6);
+      return kept;
+    });
     const w = s.mesh.groups[2];
     const p = s.mesh.position;
     /** Worst distance of the outline from one rim of the wall (offsets of its two corners in the index list). */
@@ -272,6 +284,33 @@ describe('parts', () => {
     }
     expect(area).toBeCloseTo(400 - 64, 3);
     expect(worst).toBeGreaterThan(12);
+  });
+
+  it('needles and slits thinner than paper can hold are taken out, real points stay', () => {
+    const plate = [[0, 0], [10, 0], [10, 10], [5.01, 10], [5, 12], [4.99, 10], [0, 10], [0, 5.01], [3, 5], [0, 4.99]] as [number, number][];
+    expect(dropNeedles(plate).some(([x, y]) => y > 10.001 || (x > 0.001 && y > 1 && y < 9))).toBe(false);
+    const star = [[0, 0], [10, 1], [0, 2]] as [number, number][];
+    expect(dropNeedles(star)).toEqual(star);
+    const sharp = [[0, 0], [10, 0.5], [0, 1], [-5, 0.5]] as [number, number][];
+    expect(dropNeedles(sharp)).toEqual(sharp);
+  });
+
+  it('a lifted edge keeps its height but bends gently, and nothing leaks in from beside the paper', () => {
+    const g = makeGrid(0, 0, 40, 8, 0);
+    const a = new Float32Array(g.z.length);
+    for (let j = 0; j < g.h; j++)
+      for (let i = 0; i < g.w; i++) {
+        const x = i * g.cell;
+        if (x > 30) g.z[j * g.w + i] = -1e9; // no paper here
+        a[j * g.w + i] = x > 28 ? 3 : 0;
+      }
+    soften(a, g, 4);
+    const row = Array.from({ length: Math.floor(30 / g.cell) }, (_, i) => a[5 * g.w + i]);
+    const steepest = Math.max(...row.slice(1).map((v, i) => Math.abs(v - row[i]) / g.cell));
+    expect(steepest).toBeLessThan(1);
+    expect(row[row.length - 1]).toBeGreaterThan(1.5);
+    expect(Math.max(...row)).toBeLessThanOrEqual(3.0001);
+    expect(row[20]).toBe(0);
   });
 
   it('stiff card bridges a step further than tissue, neither dips into it', () => {

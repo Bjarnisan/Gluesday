@@ -23,7 +23,7 @@ import { cameraFor, resolvePrintMode } from '../../render/Renderer';
 import { hash01 } from '../../render/util';
 import { thicknessFor } from '../../render/thickness';
 import { hashSeed } from '../../util/random';
-import { bendRadiusMm, drape, makeGrid, sampleGrid, stamp, supportUnder, type Grid } from './heightfield';
+import { bendRadiusMm, drape, makeGrid, sampleGrid, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { cleanRings, clipRing, triangulateSheet, type Tri2D } from './triangulate';
 import type { AreaLight3D, Decal, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
 
@@ -362,13 +362,20 @@ export class SceneBuilder {
     const b = drape(support, raised ? 4000 : bendRadiusMm(spec.stiffness), spec.spacing * 0.5);
     // paper is never quite flat: a slow wave, and a hair of air under loosely glued parts
     const wave = raised ? 0.05 : spec.wave + 0.45 * raise;
+    const lift = spec.lift ? new Float32Array(b.z.length) : null;
     for (let j = 0; j < b.h; j++)
       for (let i = 0; i < b.w; i++) {
         const X = b.x0 + i * b.cell, Y = b.y0 + j * b.cell;
         const [u, v] = toSheet(F, X, Y);
         const w = wave > 0 ? Math.max(0, 0.5 + 0.6 * fbm2D(u, v, spec.waveSeed, spec.waveLength, 2)) : 0;
-        b.z[j * b.w + i] += wave * w + (spec.lift ? spec.lift(u, v) : 0) + (raised ? raise : 0);
+        if (lift) lift[j * b.w + i] = spec.lift!(u, v);
+        b.z[j * b.w + i] += wave * w + (raised ? raise : 0);
       }
+    // (a loose edge bows up over some millimetres, tissue less, card more)
+    if (lift) {
+      soften(lift, support, 2.4 + 4 * spec.stiffness);
+      for (let i = 0; i < lift.length; i++) b.z[i] += lift[i];
+    }
     const mesh = sheetMesh(tri, spec, b);
     const top: Grid = { ...b, z: new Float32Array(b.z.length) };
     for (let j = 0; j < b.h; j++)
@@ -445,7 +452,8 @@ export class SceneBuilder {
     const liftMm = LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness));
     const field = (ch: number, u: number, v: number) => fieldAt(piece, ch, u / F.sx, -v / F.sy);
     const bends = {
-      stiffness: paper.stiffness, wave: 0.03 + 0.1 * paper.cockle, waveLength: 22 + 26 * paper.stiffness, waveSeed: hashSeed(piece.seed, piece.key, 'warp'), raster: true, decal: null,
+      // (a hand-glued piece is never flat: its tone drifts, ref 08 kids-cutout-collage-flowers)
+      stiffness: paper.stiffness, wave: 0.1 + 0.16 * paper.cockle, waveLength: 22 + 26 * paper.stiffness, waveSeed: hashSeed(piece.seed, piece.key, 'warp'), raster: true, decal: null,
       // a blade or a tear never leaves a square wall: scissors squeeze it, about a third of the thickness
       bevel: torn ? 0 : Math.min(0.1, 0.45 * thick),
     };
@@ -630,6 +638,25 @@ function worldBox(s: SheetSpec): { x0: number; y0: number; x1: number; y1: numbe
   return x1 > x0 ? { x0, y0, x1, y1 } : null;
 }
 
+/** Mean colour (linear) of the opaque part of a piece's picture. */
+const meanCache = new WeakMap<BuiltPiece, RGB3>();
+function meanColor(p: BuiltPiece): RGB3 {
+  let v = meanCache.get(p);
+  if (!v) {
+    const d = p.albedo.data;
+    const s = [0, 0, 0];
+    let n = 0;
+    const step = 4 * Math.max(1, Math.floor(d.length / 4 / 20000));
+    for (let i = 0; i < d.length; i += step) {
+      if (d[i + 3] < 200) continue;
+      for (let c = 0; c < 3; c++) s[c] += srgbToLinear(d[i + c] / 255);
+      n++;
+    }
+    meanCache.set(p, (v = n ? [s[0] / n, s[1] / n, s[2] / n] : [0.8, 0.8, 0.8]));
+  }
+  return v;
+}
+
 function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: Frame): SheetMaterial {
   const { look, paper } = piece;
   const lay = rl.layer;
@@ -638,12 +665,14 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
   const fill = print === 'silhouette' && paper.dyedThrough && !lay.look.paper?.tint && lay.kind === 'shape' && lay.fill.kind === 'color' ? lay.fill.color : null;
   const own = fill ?? look.paper.tint;
   const face = hexLinear(own ?? paper.baseColor);
+  // a letter in one colour on dyed-through paper is cut from paper of that colour: so are its edge and its back
+  const dyed = lay.kind === 'text' && paper.dyedThrough && print === 'none' ? meanColor(piece) : face;
   const thick = spec.thickness(100);
   const T = getPaperSurface(paper.id).sss.T;
   return {
     paper, thicknessMm: thick, faceColor: face,
-    coreColor: paper.dyedThrough ? face : hexLinear(paper.coreColor),
-    backColor: paper.dyedThrough ? face : hexLinear(paper.backColor),
+    coreColor: paper.dyedThrough ? dyed : hexLinear(paper.coreColor),
+    backColor: paper.dyedThrough ? dyed : hexLinear(paper.backColor),
     albedo: piece.albedo,
     picture: null,
     fields: { width: piece.width, height: piece.height, data: piece.fields },
