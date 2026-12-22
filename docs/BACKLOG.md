@@ -78,8 +78,8 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 | Skill, still open (found while updating the documents) | Lettering scatter does not follow skill in the full program, fingerprints fade with skill, stickers get no laying slip (`laySlip.ts` unused), nothing reads the kit. Do it together with paper and glue quality, after light and paper are merged |
 | Architecture and skill documents | Updated in `team/bug-groups` 0c94db0. Next there: two missing tests, one helper for off-screen engines, dead code out |
 | Dull knife and punch, accidental slits | `team/edge-sim` c90c484, accepted, merge after the running test. Next there: hole-punch dots become round, the Q in Kinder Wobble, checks that measure the wrong thing as a separate commit |
-| Version ready for main | `team/ready` = a5d54a8: 4667 passed, 2 failed, both wait for the owner's answer about ten buttons in the tool strip (`q-craft-tool`) |
-| Next version on top of it | `team/integrate` 2259692: folded card b8f54c0, film 7bb2db0, glue 251fe67, clean-up 8237d06, no freeze on a clear sticker de71684. Full test running |
+| Version ready for main | `team/ready` = 2259692: 4707 passed, 2 failed, both wait for the owner's answer about ten buttons in the tool strip (`q-craft-tool`) |
+| Next version on top of it | `team/integrate` 2b6bd92: light, paper and wood 2520372. Full test running. Then watercolour |
 | Wild: pop-up card | `exp/popup` 26a75f5, on the review site as a question (`x-popup`). Nobody has built the printed sheet yet |
 | Wild: shake the card | `exp/shake`, started: badly glued things fall off |
 | Several photos on a quick card | Later: a third layout, so that Another one gives more than two |
