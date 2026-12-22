@@ -107,7 +107,7 @@ export interface CraftSpec {
   len?: number;
   /** A seam round a piece (no knots hang out at corners), its holes alone, or its reverse. */
   seam?: boolean;
-  show?: 'holes' | 'back';
+  show?: 'holes' | 'back' | 'backHoles';
   /** Button: the colour of the thread it is sewn on with. */
   sewn?: string;
   /** Eyes: the way "down" lies in the sprite (radians), for the loose pupils. */
@@ -126,6 +126,14 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
     if (layer.word) spec.len = WORD_STITCH_MM;
   } else if (layer.path?.length) spec.path = layer.path.map(([x, y]) => [x * buildScale, y * buildScale]);
   if (layer.craft === 'button' && layer.sewn) spec.sewn = layer.sewn;
+  if (layer.reverse) {
+    if (layer.craft === 'thread') spec.show = 'back';
+    else if (layer.craft === 'button' && layer.sewn) {
+      // behind a button: the thread from hole to hole, and the knot
+      const d = layer.sizeMm * 0.16 * (project.canvas.dpi / 25.4) * buildScale;
+      return { ...spec, kind: 'thread', sizeMm: 0.6, color: layer.sewn, strokes: [[[-d, -d], [d, d]], [[d, -d], [-d, d]]], stitch: 'back', room: 8, show: 'back', sewn: undefined };
+    }
+  }
   if (layer.craft === 'eyes') {
     // (in steps of 15 degrees: turning a pair of eyes builds it again now and then, so the pupils still hang down)
     const step = Math.PI / 12;

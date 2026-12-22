@@ -9,7 +9,7 @@ import { seamLines, sew, SEAM_INSET_MM, SEAM_ROOM_MM, SEAM_THREAD, SEAM_THREAD_M
  * The sprite of a sewn piece's thread (\`holes\`: only the holes, the thread is gone), from the built pieces' cut outlines.
  * \`ppm\` = build px per mm. null when there is nothing to sew round.
  */
-export function seamSpec(look: PieceLook, seed: number, pieces: readonly BuiltPiece[], ppm: number, holes: boolean): CraftSpec | null {
+export function seamSpec(look: PieceLook, seed: number, pieces: readonly BuiltPiece[], ppm: number, holes: boolean, reverse = false): CraftSpec | null {
   const lines: Vec2[][] = [];
   for (const p of pieces) {
     if (p.ink) continue;
@@ -29,7 +29,7 @@ export function seamSpec(look: PieceLook, seed: number, pieces: readonly BuiltPi
     stitch: look.glue.stitch ?? 'running',
     room: SEAM_ROOM_MM,
     seam: true,
-    ...(holes ? { show: 'holes' as const } : {}),
+    ...(holes ? { show: reverse ? ('backHoles' as const) : ('holes' as const) } : reverse ? { show: 'back' as const } : {}),
   };
 }
 

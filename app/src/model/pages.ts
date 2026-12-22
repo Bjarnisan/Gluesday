@@ -12,6 +12,7 @@ import { getPaperType } from './papers';
 import type { GroupSet } from './groups';
 import type { BurnMap } from './burn';
 import { creaseView } from '../crumple/record';
+import { backLayers } from '../craftbox/backSide';
 import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
 
 export type PageId = 'front' | 'inside-left' | 'inside-right' | 'back';
@@ -140,6 +141,9 @@ export function pageProject(p: Project, page: PageId): Project {
   const next = { ...switchPage(p, page) };
   if (p.crease) next.crease = { ...p.crease, view: creaseView(p.crease, page, p.opening.fold) };
   delete next.opening;
+  // (a page on its own still shows the back of what is sewn through it)
+  const behind = backLayers({ ...next, opening: switchPage(p, page).opening });
+  if (behind.length) next.sewnBack = behind;
   return next;
 }
 

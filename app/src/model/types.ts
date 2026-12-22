@@ -198,6 +198,8 @@ export interface LayerBase {
   gluedAt?: number;
   /** It was sewn once and the thread is cut: the needle holes stay in it (model/sewn.ts). */
   pricked?: true;
+  /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
+  reverse?: true;
   kind: LayerKind;
   name: string;
   visible: boolean;
@@ -1040,6 +1042,8 @@ export interface HandSheet {
 
 export interface Project {
   /** File format id: 'gluesday' is written; 'xmascard' = files/autosaves from before the rename (still read). */
+  /** Render only (a page of a folded card on its own): the backs of what is sewn through it. Never saved. */
+  sewnBack?: Layer[];
   format: 'gluesday' | 'xmascard';
   version: 1;
   id: ID;

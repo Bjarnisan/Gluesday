@@ -23,8 +23,8 @@ export interface ThreadSpec {
   /** How big the smallest thing that must stay readable is (mm). */
   room: number;
   seam?: boolean;
-  /** 'holes': the thread was taken out. 'back': what the reverse of the paper shows, mirrored. */
-  show?: 'front' | 'holes' | 'back';
+  /** 'holes': the thread was taken out. 'back': what the reverse of the paper shows, mirrored ('backHoles': thread out). */
+  show?: 'front' | 'holes' | 'back' | 'backHoles';
 }
 
 const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -218,11 +218,12 @@ function paintTape(cv: Canvas, tp: Sewing['tapes'][number], seed: number): void 
 /** The sprite of one piece of sewing. */
 export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   const sewing = sewingOf(spec, ppm);
-  const back = spec.show === 'back';
+  const back = spec.show === 'back' || spec.show === 'backHoles';
+  const bare = spec.show === 'holes' || spec.show === 'backHoles';
   const mirror = <T extends Thread>(t: T): Thread => ({ ...t, pts: t.pts.map(([x, y, z]) => [-x, y, z] as [number, number, number]) });
-  const runs: Thread[] = spec.show === 'holes' ? [] : back ? sewing.back.map(mirror) : [...sewing.stitches, ...sewing.extras];
+  const runs: Thread[] = bare ? [] : back ? sewing.back.map(mirror) : [...sewing.stitches, ...sewing.extras];
   const holes = sewing.holes.map((h) => (back ? { ...h, x: -h.x, ...(h.to ? { to: [-h.to[0], h.to[1]] as [number, number] } : {}) } : h));
-  const tapes = back ? sewing.tapes.map((t) => ({ ...t, x: -t.x, angle: -t.angle })) : [];
+  const tapes = back && !bare ? sewing.tapes.map((t) => ({ ...t, x: -t.x, angle: -t.angle })) : [];
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const grow = (x: number, y: number, m: number) => {
     x0 = Math.min(x0, x - m), y0 = Math.min(y0, y - m), x1 = Math.max(x1, x + m), y1 = Math.max(y1, y + m);

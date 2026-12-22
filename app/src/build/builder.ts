@@ -607,12 +607,13 @@ export class LayerBuilder {
     let seam: import('../craftbox/sprites').Sprite | undefined;
     if (look.glue.type === 'stitched' || layer.pricked) {
       const { seamSpec } = await import('../craftbox/sewn');
-      const spec = seamSpec(look, layer.seed, pieces, canvasPxPerMm * buildScale, look.glue.type !== 'stitched');
+      const spec = seamSpec(look, layer.seed, pieces, canvasPxPerMm * buildScale, look.glue.type !== 'stitched', layer.reverse);
       if (spec) seam = (await buildCraft(spec, canvasPxPerMm * buildScale, factor, pool, signal, preview ? 1 : 0)).sprite;
     }
     const t3 = nowMs();
     Object.assign(timing, { path: stats.path, piecesMs: t3 - t2, workerMs: stats.workerMs, totalMs: t3 - t0, pieces: pieces.length });
-    return { layerId: layer.id, buildScale, pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
+    // (seen from behind there is no piece, only its thread)
+    return { layerId: layer.id, buildScale, pieces: layer.reverse ? [] : pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
   }
 }
 
