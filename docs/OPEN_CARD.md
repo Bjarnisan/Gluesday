@@ -62,7 +62,7 @@ leaves room for it. A single card shows nothing new.
 
 "Save every page" in the strip gives one zip: a PNG per page and the open spread (the two inside pages side by side, or
 one above the other, with the fold). The fold is a soft valley in one sheet (`ui/pages/foldLine.ts`): the side
-facing the lamp a little lighter, the other darker, a broken line of worn fibres at the bottom, more crooked for
+facing the lamp a little lighter, the other darker, a broken line of worn fibres at the bottom, straight at every level, and clumsier for
 young hands. The Export dialog stays as it is and exports the open page. Anything else that
 needs a page calls `pageProject(project, page)`, which returns an ordinary single card.
 
@@ -74,7 +74,7 @@ which panel.
 
 ## Known limits of this version
 
-- A crooked fold shows in the open spread only (off centre, askew, wavy). The spread's outer edges stay a rectangle:
+- A crooked fold shows in the open spread only (off centre, askew, unevenly pressed; always a straight line). The spread's outer edges stay a rectangle:
   closed edges that do not meet need the opening view.
 - The thumbnail of a saved file shows the page that was open.
 - The saved undo history grows faster on a card where you turn pages often.
