@@ -7,9 +7,9 @@ import { bakeSheetMap, bendOf, liftedCorner, rimOf, sheetAtRest, sheetKey, type 
 /** Set by eye beside real sheets (references 08, 14, 16, 17). A paper without a row gets one from its stiffness and cockle. */
 const FORMS: Partial<Record<PaperTypeId, SheetForm>> = {
   // stiff: one clean bend, a corner, hardly a wave
-  cardstock: { bow: 4.4, corner: 4.4, cornerRun: 58, most: 6.5, hold: 0.45, waves: 0.42, waveMm: 54, cockle: 0.012, cockleMm: 11, cloud: 0.003, cloudMm: 16 },
+  cardstock: { bow: 4.4, corner: 4.4, cornerRun: 58, most: 6.5, hold: 0.7, waves: 0.6, waveMm: 54, cockle: 0.012, cockleMm: 11, cloud: 0.003, cloudMm: 16 },
   // office paper: soft, takes up damp; never quite down at the edges
-  printer: { bow: 3.6, corner: 5, cornerRun: 54, most: 7, hold: 0.4, waves: 0.5, waveMm: 41, cockle: 0.02, cockleMm: 13, cloud: 0.003, cloudMm: 12 },
+  printer: { bow: 3.6, corner: 5, cornerRun: 54, most: 7, hold: 0.6, waves: 0.65, waveMm: 41, cockle: 0.02, cockleMm: 13, cloud: 0.003, cloudMm: 12 },
 };
 
 export function sheetForm(p: PaperType): SheetForm {
