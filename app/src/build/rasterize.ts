@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Rasterises a cut into GPU-ready textures. OWNER: geometry/cut agent.
  *
  *  rect    = bounds(rings, flaps, slits) + pad (room for shadows, fibres, glue smears; at least
@@ -190,7 +190,7 @@ function stampTornLine(front: readonly Ring[], fields: Float32Array, w: number, 
   }
 }
 
-/** B = -1 around the stretches of a tear where the back skin is missing (before the slits and creases: theirs wins). */
+/** B = -1 (soft towards the rim of each disc) around the stretches of a tear where the back skin is missing (before the slits and creases: theirs wins). */
 function stampThin(thin: readonly number[], fields: Float32Array, w: number, h: number, ox: number, oy: number): void {
   for (let j = 0; j + 2 < thin.length; j += 3) {
     const cx = thin[j] - ox - 0.5, cy = thin[j + 1] - oy - 0.5, r = thin[j + 2], r2 = r * r;
@@ -198,7 +198,10 @@ function stampThin(thin: readonly number[], fields: Float32Array, w: number, h: 
     const x0 = Math.max(0, Math.ceil(cx - r)), x1 = Math.min(w - 1, Math.floor(cx + r));
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
-        if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r2) fields[(y * w + x) * 4 + 2] = -1;
+        const d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+        if (d2 >= r2) continue;
+        const v = Math.max(-1, (Math.sqrt(d2) / r - 1) / 0.45), k = (y * w + x) * 4 + 2;
+        if (v < fields[k]) fields[k] = v;
       }
     }
   }
@@ -416,7 +419,11 @@ function stampSlit(pts: Vec2[], widthPx: number, F: Float32Array, w: number, h: 
         const cut = (ds - hw) * SLIT_STEEP;
         if (F[k] > 0 && cut < F[k]) F[k] = cut;
         const g = Math.exp(-(ds * ds) / (2 * sig * sig)) * (1 - 0.5 * along);
-        if (g > F[k + 2]) F[k + 2] = g;
+        if (g > F[k + 2] && (F[k + 2] >= 0 || g > 0.12)) {
+          // (its faint far tail must not wipe the -1 of a thin torn edge; the groove itself has no pale core there: skin all over)
+          if (F[k + 2] < 0) F[k + 1] = TORN_LINE_MAX - TORN_LINE_BIAS;
+          F[k + 2] = g;
+        }
       }
     acc += segL;
   }
@@ -468,7 +475,11 @@ function stampCrease(a: Vec2, b: Vec2, strength: number, widthPx: number, F: Flo
       tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
       const px = ax + tt * dx - cx, py = ay + tt * dy - cy;
       const g = strength * Math.exp(-(px * px + py * py) * inv);
-      if (g > F[k + 2]) F[k + 2] = g;
+      if (g > F[k + 2] && (F[k + 2] >= 0 || g > 0.12)) {
+          // (its faint far tail must not wipe the -1 of a thin torn edge; the groove itself has no pale core there: skin all over)
+          if (F[k + 2] < 0) F[k + 1] = TORN_LINE_MAX - TORN_LINE_BIAS;
+          F[k + 2] = g;
+        }
     }
 }
 

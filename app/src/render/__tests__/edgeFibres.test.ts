@@ -1052,7 +1052,7 @@ describe('hair colour (section 3.5)', () => {
     expect(w[0]).toBeGreaterThan(0.9);
     const k = edgeFibreColourLin('kraft', 'torn');
     const kraftCore = [0xc4, 0x9a, 0x6a].map((v) => Math.pow(v / 255, 2.2));
-    k.forEach((c, i) => expect(c).toBeCloseTo(kraftCore[i] + (0.9 - kraftCore[i]) * 0.3, 9));
+    k.forEach((c, i) => expect(c).toBeCloseTo(kraftCore[i] + (0.9 - kraftCore[i]) * 0.1, 9));
     for (const paper of PAPERS) for (const c of edgeFibreColourLin(paper, 'torn')) {
       expect(c).toBeGreaterThanOrEqual(0);
       expect(c).toBeLessThanOrEqual(1);

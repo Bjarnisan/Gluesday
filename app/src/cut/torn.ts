@@ -140,8 +140,10 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
   const F = (v: Level7) => row(k, 'F', v);
   // the band: its mean width (a 2 mm strip can't show a 1.5 mm white band on both sides) and the side of the piece where the
   // front skin is pulled back
-  // (dyed-through paper has no white core: only a slightly paler, narrow fibrous rim)
-  const coreMm = Math.min(paper.tearCoreMm * F(TORN.core), 0.25 * (ctx.featureMm ?? Infinity)) * (paper.dyedThrough ? 0.5 : 1);
+  // (a sheet that shows its own dye and no print has no white core: only a slightly paler, narrow fibrous rim here and there)
+  const pm = ctx.look.paper.printMode === 'auto' ? paper.defaultPrint : ctx.look.paper.printMode;
+  const dyed = pm === 'none' || pm === 'posterize' || pm === 'silhouette';
+  const coreMm = Math.min(paper.tearCoreMm * F(TORN.core), 0.25 * (ctx.featureMm ?? Infinity)) * (dyed ? 0.5 : 1);
   const side = 2 * Math.PI * mulberry32(hashSeed(ctx.seed, 'torn-side'))();
   const skipMm = TORN.skipMm * ps * (0.65 + 0.35 * fibre) * Math.min(1.5, rf / roughFactor(0.2)); // (1 at the default Roughness)
   const size = ctx.sizeMm ?? 100;
@@ -361,7 +363,7 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     if (M(TORN.chunkPer100) > 0) bite(M(TORN.chunkPer100) / 100, [3, 7.5], [dMax / 4, dMax * 0.6], 'chunk');
     // the second line: how far behind the outline the printed skin ends, and the tongues of core that stick out
     const ratio = info.L / Math.max(1, acc);
-    const { gap, tongue, back } = coreGap({
+    const { gap, tongue, back, swapMm } = coreGap({
       seed: hashSeed(seed, 'core'),
       n: info.n,
       ds: fine / mm,
@@ -370,6 +372,7 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
       pulls: kinks.map((kb) => Math.min(info.n - 1, Math.max(0, Math.round((kb * ratio) / fine)))),
       normal: (i) => info.nrm[i],
       side,
+      dyed,
       // (measured only up to 2 x probe: from there on the width limits nothing)
       widthMm: (i) => Wd[i] / mm + 20 * smooth01((Wd[i] / (2 * probe) - 0.75) / 0.25),
       ragged: raggedAt,
@@ -394,10 +397,11 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     // where the back skin is the missing one: discs that cover the strip between the two lines (and the fibres beyond it)
     let last = -1e9;
     for (let i = 0; i < info.n; i++) {
-      if (!back[i] || (i - last) * fine < 0.12 * mm) continue;
+      // (wide, because the front line may run further back than `gap` where it was untangled; never past a swap)
+      const r = Math.min(gap[i] / 2 + 2, 0.15 + swapMm[i]) * mm;
+      if (!back[i] || (i - last) * fine < Math.max(0.12 * mm, 0.12 * r)) continue;
       last = i;
-      const g = gap[i] * mm;
-      thin.push((pts[i][0] + inner[i][0]) / 2, (pts[i][1] + inner[i][1]) / 2, g / 2 + Math.min(1.3 * mm, 0.1 * mm + 2.4 * g));
+      thin.push((pts[i][0] + inner[i][0]) / 2, (pts[i][1] + inner[i][1]) / 2, r);
     }
 
     // over-tears: short slits running into the paper at some pull boundaries (clumsy tearers)

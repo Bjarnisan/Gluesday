@@ -166,7 +166,7 @@ describe('the second line of a tear', () => {
       const thin = tornCut([rect(60, 40)], ctxOf('printer', { seed })).thin!;
       expect(thin.length % 3).toBe(0);
       for (let i = 0; i < thin.length; i += 3) {
-        expect(thin[i + 2]).toBeLessThan(2.5 * MM);
+        expect(thin[i + 2]).toBeLessThan(3.5 * MM);
         seen++;
       }
     }

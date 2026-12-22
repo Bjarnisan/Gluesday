@@ -420,12 +420,13 @@ float bandAA(float e, float w, float pix) { return clamp((w - e) / pix + 0.5, 0.
  * piece, huge for wide pieces) so narrow pieces and letter strokes never turn entirely white / black.
  * frontE: a tear's second line (cut/tornLine.ts): signed distance (mm, + inside) to where the printed front skin ends, 1e3 when
  * the outline has none (the card's own torn edge): then the band width is guessed from noise.
+ * dyed: 1 = the sheet is dyed through: its core has the sheet's own colour, so no line and no step may mark where the skin ends.
  * wallT: tan of the view angle onto this wall (0 = seen from straight above or facing away from the camera).
  * Modifies colour (linear), coverage alpha, height gradient/height; returns bevel (outward normal tilt), sheen and lip: the
  * share of this pixel's paper that is cut WALL (the crushed lip + the projected wall, sub-pixel on most papers). The
  * piece shader LIGHTS it (R-08); it is never mixed into the albedo, so it cannot glow on the shadow side.
  */
-void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, vec3 coreLin, float bandMax, float frontE, float wallT,
+void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, vec3 coreLin, float bandMax, float frontE, float dyed, float wallT,
              inout vec3 col, inout float alpha, inout vec2 grad, inout float hgt, out float bevel, out float sheen, out float lip) {
   float sk = 1.0 - u_skill;
   float aaW = pixMm * 0.5;
@@ -465,9 +466,9 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
     // (the guessed band fades out over its margin; a real second line needs only the thin last fibres)
     bool two = frontE < 1e2;
     float feather = mix(two ? 0.82 : 0.55, 1.0, smoothstep(0.0, (two ? 0.08 : 0.25) * u_tearCore + aaW, e));
-    vec3 coreTex = coreLin * (0.9 + 0.16 * tooth);
+    vec3 coreTex = coreLin * mix(0.9 + 0.16 * tooth, 0.94 + 0.12 * tooth, dyed);
     // the top layer ends with a tiny step: soft shadow line on the band side
-    float stepSh = exp(-pow((ej - bw) / max(0.06, pixMm), 2.0)) * 0.14 * smoothstep(0.08, 0.3, bw);
+    float stepSh = exp(-pow((ej - bw) / max(0.06, pixMm), 2.0)) * 0.14 * smoothstep(0.08, 0.3, bw) * (1.0 - 0.85 * dyed);
     col = mix(col, coreTex, band);
     col *= 1.0 - stepSh * band;
     alpha *= feather;

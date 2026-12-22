@@ -319,6 +319,8 @@ export const EF_ASH_LIN = 0.3;
 
 /** Paper length multiplier `sc` (section 5.1): construction 0.7, parchment 0.8, the rest 1. */
 export const EDGE_FIBRE_LENGTH_SC: Readonly<Partial<Record<PaperTypeId, number>>> = { construction: 0.7, parchment: 0.8 };
+/** Watercolour paper is made of long cotton fibres: a tear pulls longer ones out (the long class only). */
+export const EDGE_FIBRE_TEAR_LENGTH: Readonly<Partial<Record<PaperTypeId, number>>> = { watercolor: 1.35 };
 /** Cardboard's ply fuzz raises the long cap on tears (mm). */
 export const EDGE_FIBRE_TEAR_CAP_BONUS: Readonly<Partial<Record<PaperTypeId, number>>> = { cardboard: 0.6 };
 /** Newsprint is mechanical wood pulp, hardly bonded: a tear pulls out more long fibres than from office paper. */
@@ -436,7 +438,7 @@ export function resolveEdgeFibres(tool: EdgeFibreTool, paper: PaperTypeId, sharp
       C,
       p: Math.min(1, want / nL),
       n: nL,
-      lenMed: row.L.med(pt.tearFiberMm) * lenK,
+      lenMed: Math.min(cap, row.L.med(pt.tearFiberMm) * lenK * (rough ? EDGE_FIBRE_TEAR_LENGTH[paper] ?? 1 : 1)),
       lenMin: 0,
       lenMax: cap,
       bend: EF_BEND_L,
@@ -476,6 +478,8 @@ export function resolveEdgeFibres(tool: EdgeFibreTool, paper: PaperTypeId, sharp
 /** Reach (mm) of the hairs of a tool on a paper at a setting: 0 when nothing grows; never above EF_REACH_MAX_MM. */
 export const edgeFibreReachMm = (tool: EdgeFibreTool, paper: PaperTypeId, sharpness: number, setting: number): number =>
   resolveEdgeFibres(tool, paper, sharpness, setting).reachMm;
+/** How far a dyed-through sheet's hairs are lifted toward white: less on a tear, where they would add up to a pale outline. */
+export const EF_DYED_LIFT = { torn: 0.1, cut: 0.3 } as const;
 
 /** The hair colour (linear RGB, before the rig's flat light): the sheet's core, lifted toward white for dyed-through sheets (3.5). */
 export function edgeFibreColourLin(paper: PaperTypeId, tool: EdgeFibreTool): [number, number, number] {
@@ -486,7 +490,7 @@ export function edgeFibreColourLin(paper: PaperTypeId, tool: EdgeFibreTool): [nu
     return [0, 2, 4].map((i) => Math.pow(parseInt(v.slice(i, i + 2), 16) / 255, 2.2)) as [number, number, number];
   };
   const core = lin(pt.coreColor);
-  if (pt.dyedThrough) return core.map((c) => c + (0.9 - c) * 0.3) as [number, number, number];
+  if (pt.dyedThrough) return core.map((c) => c + (0.9 - c) * (tool === 'torn' ? EF_DYED_LIFT.torn : EF_DYED_LIFT.cut)) as [number, number, number];
   return core.map((c) => Math.min(1, c * 0.96)) as [number, number, number];
 }
 
