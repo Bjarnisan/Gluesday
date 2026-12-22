@@ -1,5 +1,5 @@
 /**
- * Occasion recipes and paper-cut motifs (research: docs/research/OCCASIONS.md). DATA ONLY, not wired into the app.
+ * Occasion recipes and paper-cut motifs (research: docs/research/OCCASIONS.md). Data only.
  * Colours marked "measured" are median pixel values from real photos of paper stacks; photos have their own light and
  * white balance, so treat them as close, not exact. Motif outlines are in a 100 x 100 box, y down.
  */

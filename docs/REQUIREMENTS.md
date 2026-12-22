@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 128 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 262 | 38 | 224 |
+| DOC | 134 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 268 | 39 | 229 |
 | UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **475** | **370** | **14** | **263** | **66** | **2** | **50** | **31** | **1271** | **270** | **1001** |
+| **Total** | **481** | **370** | **14** | **263** | **66** | **2** | **50** | **31** | **1277** | **271** | **1006** |
 
 ### Gaps (Not started)
 
@@ -7308,6 +7308,48 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Cut several sheets and look at where their scraps lie.
 - Evidence: Running on team/desk-groups. See DOC-185 to DOC-206.
 
+**DOC-262 · A film of how the card was made** — *Met* · deduced
+
+- A stop-motion film (12 pictures a second) replays the undo history: pieces are cut, glued, carried and pressed by a hand's shadow. Deleted and hidden pieces are not in it unless mistakes are turned on.
+- Source: the making-of film experiment (docs/BACKLOG.md), from the owner's "Wild experiments" direction.
+- Check: Make a film of a card; the last picture is the finished card.
+- Evidence: `app/src/film/{film,plan}.ts`; `app/src/film/__tests__/film.test.ts`.
+
+**DOC-263 · Letters are placed quickly one by one** — *Met* · user
+
+- Cut-out lettering is put down letter by letter, faster and faster (a word of nine in about 1.5 s, never over 2.5 s), each with its own shadow and turn, glue only once it lies. Holes left in the sheet show the table.
+- Source: U077.
+- Check: Watch the lettering part of a film.
+- Evidence: `rowPlan` and its tests in `app/src/film/__tests__/film.test.ts` ("rows of letters").
+
+**DOC-264 · Every kind of thing arrives in its own way, and none is missing** — *Met* · deduced
+
+- Handwriting and drawing appear stroke by stroke in the order made, with the hand at the tip; yarn is laid along its line; buttons, eyes and cotton are set down by hand; stickers come off a sheet and are pressed on; glitter is sprinkled; anything without a motion of its own is carried in whole. When a card needs more than the longest film, the less important steps are quicker. With mistakes on, removed writing, yarn and glitter are brushed away along their line, and changed handwritten words are rubbed out and written again.
+- Source: deduced from U077 and the kinds of thing on the card. A film that drops a piece, or lets it pop in, does not show how the card was made.
+- Check: `node tests/film/everyKind.mjs <url> <folder>` in a browser: every layer can be seen in the last picture of its page.
+- Evidence: `motionOf` in `app/src/film/plan.ts`; `film.test.ts` ("every kind of layer"); `app/tests/film/everyKind.mjs`.
+
+**DOC-265 · A card with several pages shows each page and ends on the front** — *Met* · deduced
+
+- Each page that has something on it is made in turn, in the order they were begun, and the front comes last. Between pages the card opens or closes over its fold, and the offcuts already on the table stay there.
+- Source: deduced from DOC-249 (all four pages can be designed).
+- Check: Make a film of a folded card with things inside and on the back.
+- Evidence: `filmScript` in `app/src/film/plan.ts`; `film.test.ts` ("films every page of a card"); `app/tests/film/everyKind.mjs`.
+
+**DOC-266 · The film is offered where a card is sent** — *Met* · deduced
+
+- The Export dialog offers the film with a list of steps to leave out, progress, cancel and a preview.
+- Source: deduced from DOC-262: a film nobody can make from the app is not a feature.
+- Check: `node tests/ui/export-film.mjs --out <folder> --base <url>`: the film is made and plays in the dialog.
+- Evidence: `app/src/film/ui/SendFilm.tsx`; `app/tests/ui/export-film.mjs`.
+
+**DOC-267 · The film is as long as the card needs and small enough to send** — *Met* · deduced
+
+- A small card's film is short; a busy card's grows up to 40 s so that writing, stickers and craft things get their full motion. The dialog says how long it will be. A long film gets fewer bits per second, to stay under about 16 MB.
+- Source: deduced from DOC-264 and from message apps refusing larger files.
+- Check: Make a film of a busy card with every kind of thing and look at its length and size.
+- Evidence: `filmScript` and `filmSeconds` in `app/src/film/plan.ts`; `videoSink` in `app/src/film/sink.ts`; `film.test.ts` ("gets longer with the card").
+
 ### Superseded in DOC
 
 - **DOC-097 · Refuse moves likely to tear** (deduced) — superseded by DOC-096. Was: Moving, rotating or flipping a stuck piece is refused with a message when more than 60 % of its bonded area would tear through; delete, replace, reglue and restack stay allowed. Source: mark design §2.9 refusal; mark design open questions Q8.
@@ -7673,7 +7715,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - File > Print, Ctrl+P and the minimal version go through the same code; the menu opens Save or send on Print at home.
 - Evidence: `app/src/ui/menus/printCard.ts`, `app/src/quick/output.ts`, `app/tests/ui/export-pages.mjs`.
 
-**DOC-262 · The folded card opens, closes and stands in 3D paper** — *Partly met* · user
+**DOC-268 · The folded card opens, closes and stands in 3D paper** — *Partly met* · user
 
 - In the 3D paper mode a folded card can be seen Closed, Open and Standing and its outer edge dragged; a page in the strip turns to that page and editing goes on flat; Escape goes back. No other new control.
 - Source: the owner's yes to the card with four pages and the 3D paper.
@@ -10563,3 +10605,9 @@ Carried by: RND-165, RND-166, RND-167, RND-168, RND-169, RND-170, PAP-56, GLU-12
 > All four pages at once
 
 Carried by: DOC-249 to DOC-254. The question was what a card that opens should let one design (front, inside left, inside right, back).
+
+### U077 · 22 Dec 2026 (time not recorded) · typed
+
+> Can you place the letters quickly one by one?
+
+Carried by: DOC-263 (and DOC-264). Said about the making-of film.

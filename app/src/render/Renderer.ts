@@ -17,7 +17,7 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
-import { getPaperSurface, getPaperType, thinPaperSeeThrough } from '../model/papers';
+import { getPaperSurface, getPaperType, thinPaperSeeThrough, toothOf } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { paperGrainAngle } from './paperGrainAngle';
 import { InkPass } from './inkPass';
@@ -31,6 +31,7 @@ import { EF_REACH_MAX_MM, edgeFibresOn, edgeFibresStrength, packEdgeFibreUniform
 import { bladeLip, bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
 import { LIT_FS, TABLE_FS, TABLE_LIT_FS, TABLE_VS } from './shaders/surface';
+import { CARD_LIFT_MM, tablePlacement } from './tablePlace';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
 import { isWorkingView } from '../engine/workingView';
@@ -525,13 +526,42 @@ export class Renderer {
 
   /**
    * The piece program for one draw: the lean one (the first-frame program) unless the sheet needs a feature it leaves out (print
-   * modes 3-7, a printed back side, glitter sparkle, a transmitting sheet), then the full one. The full program is normally already
-   * compiled by the background prefetch; if not, kit.program() waits for / does its compile now.
+   * modes 3-7, a printed back side, glitter sparkle, a transmitting sheet, clear film), then the full one (piecePathNeedsFull).
+   * The full program is normally already compiled by the background prefetch. If it is not: with deferFullPiece (the app) the
+   * lean one draws the sheet for now, without the feature, and the compile runs in the background (pieceWait says when to draw
+   * again; nothing on the main thread ever waits for it); without (tests, harness) kit.program() compiles it now.
    */
   protected pieceFor(paper: PaperType, print: Exclude<PrintModeId, 'auto'>, transmit: boolean, lean: Program, clear = false): Program {
     if (!LEAN_PIECE) return lean;
     const need = piecePathNeedsFull({ printId: PRINT_ID[print], backPrint: getPaperSurface(paper.id).backPrint, sparkle: paper.sparkle ?? 0, transmit, clear });
-    return need ? this.kit.program(...PIECE_FULL) : lean;
+    if (!need) return lean;
+    if (!this.deferFullPiece || this.kit.isReady(...PIECE_FULL)) return this.kit.program(...PIECE_FULL);
+    if (this.fullPieceFailed) return lean;
+    this.missedFullPiece = true;
+    this.fullPieceWait ??= this.kit.programAsync(...PIECE_FULL).then(
+      () => {
+        this.fullPieceWait = null;
+        this.invalidate();
+      },
+      (e: unknown) => {
+        this.fullPieceWait = null;
+        this.fullPieceFailed = true;
+        if (!this.kit.gl.isContextLost()) console.error('[renderer] full piece program', e);
+      },
+    );
+    return lean;
+  }
+
+  /** Draw with the lean piece program while the full one compiles, instead of waiting for it (the Engine sets this). */
+  deferFullPiece = false;
+  /** Set by a draw that used the lean program in the full one's place (an export then waits and draws again). */
+  missedFullPiece = false;
+  private fullPieceWait: Promise<void> | null = null;
+  private fullPieceFailed = false;
+
+  /** The compile that draws are waiting for, or null. It resolves when the next frame will have the feature. */
+  pieceWait(): Promise<void> | null {
+    return this.fullPieceWait;
   }
 
   /** Starts the full piece program's compile in the driver's worker threads (non-blocking), a little after the first frame. */
@@ -1642,7 +1672,7 @@ export class Renderer {
       .f('u_surfH', hT, hF, hK, hC)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
       .f('u_surfA', surf.albedo[0] * ts, surf.albedo[1] * ts, surf.albedo[2] * ts, surf.albedo[3] * ts)
-      .f('u_surfA2', surf.toothAlbedo * ts, surf.whiteFormation * ts, surf.glossMottle, surf.peel)
+      .f('u_surfA2', toothOf(surf, baseLum) * ts, surf.whiteFormation * ts, surf.glossMottle, surf.peel)
       .f('u_formMm', surf.formMm)
       .f('u_grainV', tex.grain[0], tex.grain[1])
       .f('u_pattern', pat ? PATTERN_ID[pat.kind] : 0, pat?.pitchMm ?? 1, (pat?.slope ?? 0) * rs)
@@ -1767,6 +1797,7 @@ export class Renderer {
 
     // ---- table
     if (showTable) {
+      const place = tablePlacement(project.id, W / pxPerMm, H / pxPerMm);
       const tp = this.prog('render-table');
       tp.use()
         .tex('u_noise', this.noise)
@@ -1776,7 +1807,10 @@ export class Renderer {
         .f('u_cardSize', W, H)
         .f('u_pxPerMm', pxPerMm)
         .f('u_scale', scale)
-        .f('u_cardH', cardThick + 1.2)
+        .f('u_turn', ...place.turn)
+        .f('u_lift', ...place.lift)
+        .f('u_wave', ...place.wave)
+        .f('u_cardH', cardThick + CARD_LIFT_MM.rest)
         .f('u_shadowStr', castShadowStrength(style.shadowStrength));
       this.setLight(tp, light, cam);
       this.setShadowSlots(tp, rig);
@@ -1791,7 +1825,9 @@ export class Renderer {
         .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
         .f('u_cardSize', W, H)
         .f('u_pxPerMm', pxPerMm)
-        .f('u_cardH', cardThick + 1.2)
+        .f('u_lift', ...place.lift)
+        .f('u_wave', ...place.wave)
+        .f('u_cardH', cardThick + CARD_LIFT_MM.rest)
         .f('u_shadowStr', castShadowStrength(style.shadowStrength));
       tl.i('u_nS', rig.shadow.n).f4v('u_sPos', rig.shadow.pos).f4v('u_sPar', rig.shadow.par);
       kit.drawQuad();

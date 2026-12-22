@@ -16,8 +16,8 @@
  *    (LETTERING_LIMITS from ladder 0.4; looser for the two child levels: letteringLimitsAt);
  *  - no randomness: the only "random" outputs are hashes of a caller's seed (makerTraits, pieceState).
  *
- * NOT WIRED IN: nothing imports this module yet. The tables in cut/, glue/, glitter/ and sticker/ stay the source of
- * what is drawn until the lead schedules the change list of docs/SKILL_MODEL.md section E.
+ * Only some jobs read it so far (placing, glue amount, hot glue ends, tape pinches, peeling, the quick card); the other
+ * tables in cut/, glue/, glitter/ and sticker/ are their own. docs/SKILL_MODEL.md says what is still open.
  *
  * Every number is tagged in the document as measured, cited, derived or estimated. Pure; imports only ./skill.
  */
