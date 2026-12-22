@@ -134,12 +134,12 @@ export default function AdventDialog() {
     if (!d) return;
     const to: [number, number] = [((d.box[0] + d.box[2]) / 2 + dx) / W, ((d.box[1] + d.box[3]) / 2 + dy) / H];
     const box = movedBox(d.box, to, W, H);
-    if (doors.some((q) => q.day !== n && overlap(box, q.box) > 1)) {
-      setError('Another door is there.');
-      return;
-    }
     setError(null);
-    editAdvent((s) => void (s.at[n] = [(box[0] + box[2]) / 2 / W, (box[1] + box[3]) / 2 / H]), 'Move a door');
+    editAdvent((s) => {
+      // a door that was dragged there before gives way; the layout finds it (and any other in the way) a free place
+      for (const q of doors) if (q.day !== n && overlap(box, q.box) > 0) delete s.at[q.day];
+      s.at[n] = [(box[0] + box[2]) / 2 / W, (box[1] + box[3]) / 2 / H];
+    }, 'Move a door');
   };
   const up = () => {
     if (drag && Math.hypot(drag.dx, drag.dy) > 1.5) moveDoor(drag.day, drag.dx, drag.dy);

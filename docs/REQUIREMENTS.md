@@ -7909,7 +7909,9 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Save or send > Send to someone > An advent calendar: one press saves one web page file. "Choose what is behind the doors…" shows the card with its doors and all doors as a small sheet; each door takes a photo, a few words, a piece of the card, or stays a surprise of the program's that can be shuffled. A door can be dragged elsewhere. Kept in the project (`advent`, version 1), with undo.
 - It counts down to Christmas Eve or any day, with 7, 12 or 24 doors. When several doors would be open at once the dialog says so and offers next year or fewer doors from today.
 - A door not yet due rattles, somebody looks out, and it can be peeked behind by holding it down, which leaves the PEEKED tape. The dialog says that a curious person can find a way to see everything, and that photos and words are inside the file.
-- Doors keep off lettering, windows and faces (the singing pet's marked face, else a guess).
+- Doors keep off lettering, windows and faces (the singing pet's marked face, else a guess); they may lie on a flat paper cut-out. They are spread over the card and never overlap: a dragged door stays, and those in its way move. 24 doors is the default, offered all year (coordinator's decision, the owner can change it).
+- On a phone, a tap on a door smaller than a finger first brings the card closer (doors at least 44 px), a drag slides it, "Whole card" goes back.
+- A photo is redrawn before it goes into the file: no camera data or position (tried with a made JPEG that had both).
 - The page works by touch and keyboard, keeps still with reduced motion, draws nothing when nothing moves, remembers opened doors where the browser lets it, and asks nothing of the internet.
 - Source: the owner: "Yes, and I choose what is behind the doors".
 - Evidence: `app/src/advent/`, `model/advent.ts`, tests `advent/__tests__/layout.test.ts`; tried in headless Edge, the receiver's page also at phone size with touch. Not tried: a real phone, Safari, Firefox, a screen reader.

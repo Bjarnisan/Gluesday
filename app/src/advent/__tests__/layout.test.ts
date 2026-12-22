@@ -4,6 +4,7 @@ import { createProject } from '../../model/factory';
 import { packProject, unpackProject } from '../../project/zip';
 import { autoFill } from '../content';
 import { layoutDoors, overlap, type Box } from '../layout';
+import { plainPiece } from '../plan';
 import { wrapLines } from '../slips';
 
 const clear: Box[] = [[10, 8, 117, 40], [45, 48, 82, 95]];
@@ -24,12 +25,36 @@ describe('advent doors', () => {
       }
     }
   });
-  it('moves a dragged door, keeps it on the card, and leaves the others alone', () => {
+  const apart = (plan: { box: Box }[]) => plan.every((d, i) => plan.every((q, j) => i === j || overlap(d.box, q.box) === 0));
+  const middle = (b: Box) => [(b[0] + b[2]) / 2 / 127, (b[1] + b[3]) / 2 / 178] as const;
+  it('lays the others out around a dragged door, and moves only those in its way', () => {
     const before = layoutDoors(127, 178, o);
-    const after = layoutDoors(127, 178, { ...o, moved: { '3': [2, 0.5] } });
-    expect(after[2].box[2]).toBeLessThanOrEqual(127);
-    expect(after[2].box).not.toEqual(before[2].box);
-    expect(after.filter((_, i) => i !== 2).map((d) => d.box)).toEqual(before.filter((_, i) => i !== 2).map((d) => d.box));
+    const after = layoutDoors(127, 178, { ...o, moved: { '3': middle(before[10].box) } });
+    expect(apart(after)).toBe(true);
+    expect(middle(after[2].box)[0]).toBeCloseTo(middle(before[10].box)[0], 1);
+    expect(after[10].box).not.toEqual(before[10].box);
+    const shifted = after.filter((d, i) => i !== 2 && d.box.join() !== before[i].box.join());
+    expect(shifted.length).toBeLessThanOrEqual(3);
+    const off = layoutDoors(127, 178, { ...o, moved: { '3': [2, 0.5] } });
+    expect(off[2].box[2]).toBeLessThanOrEqual(127);
+  });
+  it('never overlaps doors, with several dragged onto one spot, at 24, 12, 7 and 24 again', () => {
+    const moved = { '1': [0.5, 0.5], '2': [0.5, 0.5], '7': [0.52, 0.51], '12': [0.1, 0.9], '24': [0.5, 0.45] } as const;
+    for (const skill of [0, 0.6]) {
+      const first = layoutDoors(127, 178, { ...o, skill, moved });
+      for (const doors of [24, 12, 7]) {
+        const plan = layoutDoors(127, 178, { ...o, skill, doors, moved });
+        expect(plan).toHaveLength(doors);
+        expect(apart(plan)).toBe(true);
+      }
+      expect(layoutDoors(127, 178, { ...o, skill, moved })).toEqual(first);
+    }
+  });
+  it('spreads the doors over the whole card', () => {
+    for (const doors of [12, 24]) {
+      const plan = layoutDoors(127, 178, { ...o, keepClear: [], doors });
+      for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) expect(plan.some((d) => middle(d.box)[0] > x / 2 && middle(d.box)[0] < (x + 1) / 2 && middle(d.box)[1] > y / 2 && middle(d.box)[1] < (y + 1) / 2)).toBe(true);
+    }
   });
   it('at Daycare two doors share a number and one opens the wrong way', () => {
     const plan = layoutDoors(127, 178, { ...o, skill: 0, seed: 5 });
@@ -74,6 +99,19 @@ describe('what the program puts behind the doors', () => {
   it('wraps words and breaks a word too long for the slip', () => {
     expect(wrapLines('one two three', 7, (s) => s.length)).toEqual(['one two', 'three']);
     expect(wrapLines('abcdefghij', 4, (s) => s.length)).toEqual(['abcd', 'efgh', 'ij']);
+  });
+});
+
+describe('a plain piece', () => {
+  // 100 pixels: these colours inside the cut, `outside` of them cut away
+  const picture = (colours: [number, number, number][], outside: number) =>
+    new Uint8ClampedArray([...Array.from({ length: 100 - outside }, (_, i) => [...colours[i % colours.length], 255]).flat(), ...new Array<number>(outside * 4).fill(0)]);
+  it('is a cut-out of one colour, not a whole photograph and not a cut-out of many', () => {
+    expect(plainPiece(picture([[40, 120, 60]], 40))).toBe(true);
+    expect(plainPiece(picture([[40, 120, 60]], 0))).toBe(false);
+    expect(plainPiece(picture([[40, 120, 60], [200, 150, 90], [20, 20, 20]], 40))).toBe(false);
+    // one colour with the grain of a photograph
+    expect(plainPiece(picture([[100, 100, 100], [112, 108, 104]], 40))).toBe(false);
   });
 });
 
