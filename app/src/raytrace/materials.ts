@@ -14,7 +14,7 @@ const TAPE_T: Record<string, number> = { masking: 0.4, washi: 0.45, clear: 0.85,
 const enc = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)));
 
 /** How much of a foil is mirror, and how much deeper its crumples are drawn than in the 3D paper mode. */
-const FOIL_METAL = 0.7, FOIL_CRUMPLE = 3;
+const FOIL_METAL = 0.5, FOIL_CRUMPLE = 4;
 /** Glitter chips are partly mirror: the paper type's own metallic share. */
 const GLITTER_METAL = 0.6;
 
