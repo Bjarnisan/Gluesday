@@ -17,7 +17,7 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
-import { formationOf, getPaperSurface, getPaperType, paleness, sheetTransmittance, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
+import { formationOf, getPaperSurface, getPaperType, paleFibresOf, paleness, sheetTransmittance, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { candleCode } from '../candle/load';
 import { STEADY, type Flame } from '../candle/flame';
@@ -1946,7 +1946,7 @@ export class Renderer {
       .f('u_envTap', gloss >= 0.3 || (paper.metallic ?? 0) > 0 || (paper.sparkle ?? 0) > 0 ? 1 : 0)
       .f('u_surfH', hT, hF, hK, hC)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
-      .f('u_surfA', form * ts, surf.albedo[1] * ts, surf.albedo[2] * ts, surf.albedo[3] * ts)
+      .f('u_surfA', form * ts, paleFibresOf(surf, pale) * ts, surf.albedo[2] * ts, surf.albedo[3] * ts)
       .f('u_surfA2', toothOf(surf, pale) * ts, (surf.whiteFormation + (0.35 * form - surf.whiteFormation) * plain) * ts, surf.glossMottle, surf.peel)
       .f('u_mottle', 1 - 0.7 * plain, light * light * (3 - 2 * light) * (1 - plain) - 0.42 * plain)
       .f('u_formMm', surf.formMm)
