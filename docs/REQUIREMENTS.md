@@ -10973,3 +10973,9 @@ Carried by: GLU-155.
 > I want another agent to try to simulate blowing glitter blowing. It should try to simulate glitters differences in stickiness to different surfaces and how turbulent blowing is and how the wind moves across the card
 
 Carried by: GLU-156.
+
+### U087 · 22 Dec 2026 (time not recorded)
+
+> Can you get another agent to look into it we should refactor the code base so it's easier to work with?
+
+Carried by: docs/BACKLOG.md (an investigation first; rows follow if the owner says yes).
