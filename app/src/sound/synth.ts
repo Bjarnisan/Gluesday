@@ -1,11 +1,11 @@
 /**
- * EXPERIMENT (sound of paper): every sound of the card, made from noise, filters, ringing modes and grains. No recordings.
+ * Every sound of the card, made from noise, filters, ringing modes and grains. No recordings.
  * Pure and deterministic: the same seed gives the same samples. Skill is the card's ladder (0 Daycare .. 1 God-like).
  */
 import { add, buffer, burst, clamp, fade, filter, lerp, mode, noise, peakOf, rand, shape, SR, type Rand } from './dsp';
 import { momentaryMax } from './loudness';
 
-export type SoundKind = 'snip' | 'tear' | 'peel' | 'squeeze' | 'press' | 'glitter' | 'button' | 'tapePull' | 'tapeRip' | 'pencil' | 'crayon' | 'felt' | 'paper' | 'tap' | 'giggle';
+export type SoundKind = 'snip' | 'tear' | 'peel' | 'squeeze' | 'press' | 'glitter' | 'button' | 'tapePull' | 'tapeRip' | 'pencil' | 'crayon' | 'felt' | 'paper';
 
 export interface SoundParams {
   seed: number;
@@ -20,14 +20,14 @@ export interface SoundParams {
   close?: boolean;
   /** Press: there is glue under the piece. */
   wet?: boolean;
-  /** Tap: pitch, Hz. */
-  hz?: number;
+  /** Snips: which of the three scissors (SNIP_VOICES). */
+  voice?: SnipVoice;
 }
 
 /** Loudest 400 ms of each sound on its own (LUFS), and the peak no sound goes over (about -2 dBFS). */
 const LEVEL: Record<SoundKind, number> = {
   snip: -22, tear: -21, peel: -29, squeeze: -27, press: -24, glitter: -28, button: -22, tapePull: -23, tapeRip: -21,
-  pencil: -28, crayon: -26, felt: -31, paper: -25, tap: -21, giggle: -24,
+  pencil: -28, crayon: -26, felt: -31, paper: -25,
 };
 export const PEAK = 0.8;
 
@@ -60,7 +60,7 @@ function clack(out: Float32Array, at: number, amp: number, r: Rand): void {
   burst(out, at, 0.0012, amp * 1.2, r);
 }
 
-function snip(p: SoundParams, r: Rand): Float32Array {
+function crispSnip(p: SoundParams, r: Rand): Float32Array {
   const s = clamp(p.skill ?? 0.5), blunt = 1 - clamp(s / 0.75), th = thickness(p);
   const dur = clamp(p.dur ?? (p.mm ?? 12) / lerp(60, 140, s), 0.06, 0.9);
   const close = p.close ?? s < 0.7;
@@ -91,6 +91,47 @@ function snip(p: SoundParams, r: Rand): Float32Array {
   }
   if (close) clack(out, dur, 0.24 - 0.1 * smooth, r);
   return out;
+}
+
+/**
+ * Three scissors to choose from. A: a short dry crunch and a light click. B: two steel blades sliding past each other
+ * (a rising metallic "shhk"), a firm double click where they meet. C: blunt children's scissors, mostly paper fibres.
+ */
+export type SnipVoice = 'A' | 'B' | 'C';
+export const SNIP_VOICES: Record<SnipVoice, string> = { A: 'short crunch', B: 'steel blades sliding', C: 'soft, mostly paper' };
+/** Used in the films until the owner has chosen another. */
+export const SNIP_VOICE: SnipVoice = 'B';
+
+function slidingSnip(p: SoundParams, r: Rand): Float32Array {
+  const s = clamp(p.skill ?? 0.5), th = thickness(p), dur = clamp(p.dur ?? (p.mm ?? 12) / lerp(60, 140, s), 0.09, 0.9);
+  const out = buffer(dur + 0.07);
+  const g = grains(dur, r, 0.35 + th, 1.3);
+  // where the blades cross moves out towards the tips: the sound climbs
+  const rise = (t: number): number => 2600 + 3800 * (t / dur) - 700 * th;
+  const slide = add(filter(g, 'bp', rise, 2.2), filter(g, 'hp', 4200), 0, 0.3);
+  // the steel rings while it is rubbed
+  for (const [hz, a] of [[3420, 0.9], [5230, 0.7], [7810, 0.4]]) add(slide, filter(g, 'bp', hz * (0.98 + 0.04 * r()), 28), 0, a);
+  shape(slide, (t) => Math.min(1, t / 0.006) * (0.35 + 0.65 * (t / dur)) * clamp((dur - t) / 0.008));
+  add(out, slide);
+  add(out, shape(filter(filter(g, 'bp', 1100, 1.2), 'lp', 3000), (t) => clamp((dur - t) / 0.01)), 0, 0.3 + th);
+  clack(out, dur, 0.42, r);
+  clack(out, dur + 0.011, 0.2, r);
+  return out;
+}
+
+function softSnip(p: SoundParams, r: Rand): Float32Array {
+  const th = thickness(p), dur = clamp(p.dur ?? (p.mm ?? 12) / 80, 0.08, 0.9);
+  const out = buffer(dur + 0.04);
+  add(out, filter(cracks(dur, 1100, th + 0.2, r, 1), 'lp', 3600));
+  // the plastic rivet and handles: a dull knock
+  mode(out, dur, 620, 0.009, 0.25);
+  add(out, shape(filter(noise(0.02, r), 'lp', 1500), (t) => Math.min(1, t / 0.002) * Math.exp(-t / 0.004)), dur, 0.5);
+  return out;
+}
+
+function snip(p: SoundParams, r: Rand): Float32Array {
+  const v = p.voice ?? SNIP_VOICE;
+  return v === 'A' ? crispSnip(p, r) : v === 'B' ? slidingSnip(p, r) : softSnip(p, r);
 }
 
 /** Fibres breaking: many tiny cracks, faster when the tear is faster, in stick and slip. */
@@ -249,39 +290,8 @@ function paper(p: SoundParams, r: Rand): Float32Array {
   return out;
 }
 
-/** A finger on a piece: a small cardboard drum. Real paper has less pitch than this: it is the card playing a tune. */
-function tap(p: SoundParams, r: Rand): Float32Array {
-  const hz = p.hz ?? 520;
-  const out = buffer(0.42);
-  mode(out, 0, hz, 0.075, 1);
-  mode(out, 0, hz * 2.76, 0.022, 0.35);
-  mode(out, 0, hz * 5.4, 0.008, 0.15);
-  add(out, shape(filter(noise(0.03, r), 'bp', Math.min(6000, hz * 5), 0.8), (t) => Math.min(1, t / 0.001) * Math.exp(-t / 0.005)), 0, 0.8);
-  return out;
-}
-
-/** "Hi-hi-hi-hi": a voice-like buzz through two mouth resonances. A cartoon, not a child. */
-function giggle(p: SoundParams, r: Rand): Float32Array {
-  const out = buffer(0.95);
-  let at = 0;
-  for (let k = 0; k < 6; k++) {
-    const len = 0.075 + 0.02 * r(), f0 = 470 - 22 * k + 40 * r();
-    const src = buffer(len);
-    let ph = 0;
-    for (let i = 0; i < src.length; i++) {
-      const t = i / SR;
-      ph = (ph + (f0 * (1.15 - (0.3 * t) / len)) / SR) % 1;
-      src[i] = (ph < 0.6 ? Math.sin((Math.PI * ph) / 0.6) ** 2 : 0) - 0.3 + (r() - 0.5) * (t < 0.022 ? 0.9 : 0.08);
-    }
-    const v = add(add(filter(src, 'bp', 820, 5), filter(src, 'bp', 2500, 8), 0, 0.8), filter(src, 'bp', 3600, 8), 0, 0.3);
-    add(out, shape(v, (t) => Math.sin(Math.PI * clamp(t / len)) ** 0.8), at, 1 - k * 0.09);
-    at += len + 0.04 + 0.02 * r() + k * 0.004;
-  }
-  return out;
-}
-
 const MAKE: Record<SoundKind, (p: SoundParams, r: Rand) => Float32Array> = {
-  snip, tear, squeeze, press, glitter, button, tapePull, tapeRip, paper, tap, giggle,
+  snip, tear, squeeze, press, glitter, button, tapePull, tapeRip, paper,
   peel: (p, r) => shape(cracks(clamp(p.dur ?? 0.35, 0.08, 2), 260, 0, r, 0.6), () => 1),
   pencil: (p, r) => scratch('pencil', p, r),
   crayon: (p, r) => scratch('crayon', p, r),

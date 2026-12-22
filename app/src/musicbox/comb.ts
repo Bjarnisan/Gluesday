@@ -1,10 +1,11 @@
 /**
- * EXPERIMENT (music box card). The sound: a steel tooth as a clamped-free beam (modal synthesis), paper noise and
- * ratchet clicks, mixed with Web Audio. No sound files.
+ * The music box's sound: a steel tooth as a clamped-free beam (modal synthesis), the paper dragging through and the
+ * crank's ratchet. No sound files. Pure.
  */
-import { ROW_HZ, rng, type Material, type Pluck } from './tune';
+import { add, buffer, burst, fade, filter, rand, SR } from '../sound/dsp';
+import { master, place, silence, type Stereo } from '../sound/mix';
+import { ROW_HZ, rng, type Hole, type Material } from './tune';
 
-export const SR = 48000;
 /** Clamped-free Euler-Bernoulli beam: f_n / f_1. Tip weights of a real comb shift these a little. */
 export const BEAM = [1, 6.267, 17.55];
 const COLOUR: Record<Material, { p2: number; p3: number; tick: number; ring: number }> = {
@@ -17,7 +18,7 @@ const COLOUR: Record<Material, { p2: number; p3: number; tick: number; ring: num
 export const t60 = (hz: number): number => 2.8 * (523.25 / hz) ** 0.7;
 
 export function toothSamples(row: number, material: Material, buzz: number, seed = 1): Float32Array {
-  const f = ROW_HZ[row], c = COLOUR[material], T = t60(f) * c.ring * (1 - 0.45 * buzz), r = rng(seed * 977 + row);
+  const f = ROW_HZ[row], c = COLOUR[material], T = t60(f) * c.ring * (1 - 0.45 * buzz), r = rng(seed * 977 + row + 1);
   const out = new Float32Array(Math.ceil(SR * Math.min(2.6, T)));
   // [frequency, amplitude, T60]; the fundamental as two planes of vibration a fraction of a hertz apart (slow shimmer)
   const modes = [
@@ -38,7 +39,7 @@ export function toothSamples(row: number, material: Material, buzz: number, seed
   let prev = 0;
   for (let i = 0; i < 160; i++) {
     const n = r() * 2 - 1;
-    out[i] += (n - prev) * c.tick * Math.exp(-i / 40);
+    out[i] += (n - prev) * c.tick * Math.exp(-i / 40) * Math.min(1, i / 8);
     prev = n;
   }
   // a torn hole lets the tooth rattle against fibres
@@ -48,108 +49,48 @@ export function toothSamples(row: number, material: Material, buzz: number, seed
       out[i] += (r() * 2 - 1) * gate * buzz * 0.22 * (1 - i / (SR * 0.09));
     }
   }
-  return out;
+  // a card is a poor sounding board: little below 300 Hz
+  return fade(filter(out, 'hp', 280), 0.3, 30);
 }
 
-export interface Comb {
-  pluck(p: Pick<Pluck, 'row' | 'vel' | 'material' | 'buzz'>, when: number): void;
-  click(when: number, gain: number): void;
-  /** Paper dragging over the guide, 0 = still, 1 = normal cranking. */
-  rustle: GainNode;
+export interface Strike {
+  /** Seconds. */
+  at: number;
+  hole: Hole;
 }
 
-/** The instrument on any audio context (live or offline). */
-export function comb(ctx: BaseAudioContext): Comb {
-  const master = ctx.createGain();
-  master.gain.value = 0.26;
-  master.connect(ctx.destination);
-  // a card is a poor sounding board: little below 300 Hz, a couple of broad bumps
-  const filter = (type: BiquadFilterType, hz: number, q: number, db = 0): BiquadFilterNode => {
-    const n = ctx.createBiquadFilter();
-    n.type = type;
-    n.frequency.value = hz;
-    n.Q.value = q;
-    n.gain.value = db;
-    return n;
-  };
-  const body = filter('highpass', 280, 0.7), b1 = filter('peaking', 950, 1.8, 4), b2 = filter('peaking', 2500, 2.5, 3);
-  body.connect(b1).connect(b2).connect(master);
-
-  const buffer = (data: Float32Array): AudioBuffer => {
-    const b = ctx.createBuffer(1, data.length, SR);
-    b.getChannelData(0).set(data);
-    return b;
-  };
-  const cache = new Map<string, AudioBuffer>();
-  const ringing: (GainNode | undefined)[] = [];
-
-  const noise = rng(31);
-  const hiss = new Float32Array(SR * 2);
-  let low = 0;
-  for (let i = 0; i < hiss.length; i++) {
-    low += 0.45 * (noise() * 2 - 1 - low);
-    // grain of the paper: slow random swelling
-    hiss[i] = low * (0.7 + 0.3 * Math.sin(i / 310) * Math.sin(i / 97));
+/** The whole film's sound. `speed` is the strip's, 1 = normal cranking, every 10 ms. */
+export function playBox(strikes: readonly Strike[], speed: readonly number[], seconds: number): Stereo {
+  const track = silence(seconds);
+  // one voice per tooth: the next pluck of a tooth stops its old ring
+  const byRow = new Map<number, Strike[]>();
+  for (const s of strikes) byRow.set(s.hole.row, [...(byRow.get(s.hole.row) ?? []), s]);
+  for (const [row, list] of byRow) {
+    list.sort((a, b) => a.at - b.at);
+    list.forEach((s, i) => {
+      const h = s.hole, buzz = Math.round(Math.max(0, h.ragged - 0.2) * 4) / 4;
+      let x = toothSamples(row, h.material, buzz);
+      const next = list[i + 1];
+      if (next) x = fade(x.slice(0, Math.max(1, Math.round((next.at - s.at) * SR))), 0, 6);
+      place(track, x, s.at, (row - 7) / 20, 0.26 * h.vel);
+    });
   }
-  const src = ctx.createBufferSource();
-  src.buffer = buffer(hiss);
-  src.loop = true;
-  const rustle = ctx.createGain();
-  rustle.gain.value = 0;
-  const bp = filter('bandpass', 3600, 0.6), level = ctx.createGain();
-  level.gain.value = 0.05;
-  src.connect(bp).connect(rustle).connect(level).connect(master);
-  src.start();
-
-  const tick = new Float32Array(600);
-  for (let i = 0; i < tick.length; i++) tick[i] = ((noise() * 2 - 1) * 0.6 + Math.sin((2 * Math.PI * 1800 * i) / SR)) * Math.exp(-i / 70);
-  const tickBuffer = buffer(tick);
-
-  return {
-    rustle,
-    pluck(p, when) {
-      const buzz = Math.round(p.buzz * 4) / 4;
-      const key = `${p.row}:${p.material}:${buzz}`;
-      let b = cache.get(key);
-      if (!b) cache.set(key, (b = buffer(toothSamples(p.row, p.material, buzz))));
-      // the same tooth again: the lifter touches it first and stops the old ring
-      const old = ringing[p.row];
-      old?.gain.setTargetAtTime(0, Math.max(0, when - 0.006), 0.004);
-      const s = ctx.createBufferSource();
-      s.buffer = b;
-      const g = ctx.createGain();
-      g.gain.value = p.vel;
-      s.connect(g).connect(body);
-      s.start(when);
-      ringing[p.row] = g;
-    },
-    click(when, gain) {
-      const s = ctx.createBufferSource();
-      s.buffer = tickBuffer;
-      const g = ctx.createGain();
-      g.gain.value = gain;
-      s.connect(g).connect(master);
-      s.start(when);
-    },
-  };
-}
-
-/** 16 bit mono WAV. */
-export function wav(data: Float32Array, rate = SR): Uint8Array {
-  const out = new DataView(new ArrayBuffer(44 + data.length * 2));
-  const text = (at: number, s: string): void => [...s].forEach((c, i) => out.setUint8(at + i, c.charCodeAt(0)));
-  text(0, 'RIFF');
-  out.setUint32(4, 36 + data.length * 2, true);
-  text(8, 'WAVEfmt ');
-  out.setUint32(16, 16, true);
-  out.setUint16(20, 1, true);
-  out.setUint16(22, 1, true);
-  out.setUint32(24, rate, true);
-  out.setUint32(28, rate * 2, true);
-  out.setUint16(32, 2, true);
-  out.setUint16(34, 16, true);
-  text(36, 'data');
-  out.setUint32(40, data.length * 2, true);
-  data.forEach((v, i) => out.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, v)) * 32767), true));
-  return new Uint8Array(out.buffer);
+  // paper over the guide, and the ratchet on the crank
+  const r = rand(31);
+  const hiss = buffer(seconds);
+  for (let i = 0; i < hiss.length; i++) hiss[i] = (r() * 2 - 1) * (speed[Math.floor(i / 480)] ?? 0);
+  const paper = filter(filter(hiss, 'bp', 3600, 0.6), 'lp', 6500);
+  const bed = buffer(seconds);
+  add(bed, paper, 0, 0.006);
+  let gone = 0;
+  speed.forEach((v, i) => {
+    gone += v * 0.01;
+    // a tooth of the ratchet every 0.15 s of cranking
+    if (gone >= 0.15) {
+      gone -= 0.15;
+      burst(bed, i * 0.01, 0.0012, 0.035, r);
+    }
+  });
+  place(track, bed, 0, 0, 1);
+  return master(track);
 }

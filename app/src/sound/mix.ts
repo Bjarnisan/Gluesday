@@ -1,5 +1,6 @@
-/** EXPERIMENT (sound of paper): sounds with a time and a place, mixed to stereo. Pure. */
-import { clamp, SR } from './dsp';
+/** Sounds with a time and a place, mixed to stereo and brought to one loudness. Pure. */
+import { clamp, fade, SR } from './dsp';
+import { integrated } from './loudness';
 import { synth, type SoundKind, type SoundParams } from './synth';
 
 export interface SoundEvent {
@@ -12,25 +13,50 @@ export interface SoundEvent {
   p: SoundParams;
 }
 
+export type Stereo = [Float32Array, Float32Array];
+
 /** Equal power. */
 export const panGains = (pan: number): [number, number] => {
   const a = ((clamp(pan, -1, 1) + 1) * Math.PI) / 4;
   return [Math.cos(a), Math.sin(a)];
 };
 
-/** The mix never passes this (about -2.5 dBFS: room for what a lossy codec adds). */
-export const CEILING = 0.75;
+/** The mix never passes this (about -3.7 dBFS: AAC puts up to 2 dB back on a sharp click). */
+export const CEILING = 0.65;
+/** Gated integrated loudness of every film: a film of making and a music box sound equally loud. */
+export const FILM_LUFS = -20;
 
-export function mix(events: readonly SoundEvent[], seconds: number): [Float32Array, Float32Array] {
+export function silence(seconds: number): Stereo {
   const n = Math.ceil(seconds * SR);
-  const L = new Float32Array(n), R = new Float32Array(n);
-  for (const e of events) {
-    const x = synth(e.kind, e.p), [l, r] = panGains(e.pan), g = e.gain ?? 1;
-    const at = Math.max(0, Math.round(e.t * SR));
-    for (let i = 0; i < x.length && at + i < n; i++) (L[at + i] += x[i] * l * g), (R[at + i] += x[i] * r * g);
+  return [new Float32Array(n), new Float32Array(n)];
+}
+
+/** Adds a mono sound at `t` seconds. */
+export function place([L, R]: Stereo, x: Float32Array, t: number, pan = 0, gain = 1): void {
+  const [l, r] = panGains(pan), at = Math.max(0, Math.round(t * SR));
+  for (let i = 0; i < x.length && at + i < L.length; i++) (L[at + i] += x[i] * l * gain), (R[at + i] += x[i] * r * gain);
+}
+
+/** The finished track: at the films' loudness, under the ceiling, faded out where the film ends. */
+export function master(track: Stereo): Stereo {
+  const [L, R] = track;
+  // (twice: what the limiter takes off the loud moments is put back on the whole)
+  for (let pass = 0; pass < 3; pass++) {
+    const now = integrated(L, R);
+    if (!Number.isFinite(now)) break;
+    const g = 10 ** (clamp(FILM_LUFS - now, -24, 18) / 20);
+    for (let i = 0; i < L.length; i++) (L[i] *= g), (R[i] *= g);
+    limit(L, R);
   }
-  limit(L, R);
-  return [L, R];
+  fade(L, 2, 20);
+  fade(R, 2, 20);
+  return track;
+}
+
+export function mix(events: readonly SoundEvent[], seconds: number): Stereo {
+  const track = silence(seconds);
+  for (const e of events) place(track, synth(e.kind, e.p), e.t, e.pan, e.gain ?? 1);
+  return master(track);
 }
 
 /** A look-ahead limiter: the gain is already down when a loud moment arrives, and comes back over 80 ms. */

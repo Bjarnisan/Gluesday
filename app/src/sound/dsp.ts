@@ -1,4 +1,4 @@
-/** EXPERIMENT (sound of paper): the few signal tools everything here is built from. Pure, deterministic. */
+/** the few signal tools everything here is built from. Pure, deterministic. */
 export const SR = 48000;
 
 export type Rand = () => number;

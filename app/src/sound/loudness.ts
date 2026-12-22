@@ -1,4 +1,4 @@
-/** EXPERIMENT (sound of paper): loudness as ITU-R BS.1770 measures it (K weighting, 400 ms blocks), at 48 kHz. Pure. */
+/** loudness as ITU-R BS.1770 measures it (K weighting, 400 ms blocks), at 48 kHz. Pure. */
 import { SR } from './dsp';
 
 function iir(x: Float32Array, b: readonly number[], a: readonly number[]): Float32Array {
