@@ -4,9 +4,9 @@
  *
  * Axes: scene3d has y up, the tracer the card canvas's y down, so y changes sign here and nowhere else.
  */
-import { ambientAt, type Scene3D, type Sheet3D } from '../three/scene3d';
+import { ambientAt, type Ink3D, type Scene3D, type Sheet3D } from '../three/scene3d';
 import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
-import { paintedTriangles, type RtFilm } from './films';
+import { inkFilm, paintedTriangles, type RtFilm } from './films';
 import { sheetMaterials } from './materials';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
@@ -20,6 +20,8 @@ export interface AdapterOptions {
   seed: number;
   /** Which tape a tape layer is (the scene does not say). */
   tape?: ReadonlyMap<string, string>;
+  /** Glue layers that are still wet (the scene does not say): white glue is then milk-white, and dries clear. */
+  wet?: ReadonlySet<string>;
   /** The painted tape, glue and glitter by sheet id (films.ts). Without it tape is a plain strip, glue and glitter are left out. */
   films?: ReadonlyMap<string, RtFilm>;
 }
@@ -66,6 +68,9 @@ const CLEAR: Partial<Record<GlueMesh['look'], RtMaterial['body']>> = {
   pva: { absorb: [0.01, 0.03, 0.09], veil: [0, 0.02], flank: 0.36 },
 };
 
+const WET: RtMaterial['body'] = { absorb: [0, 0, 0], veil: [0.6, 0.4], flank: 0 };
+const WET_COLOR: V3 = [0.94, 0.94, 0.92];
+
 /** Meshes are converted once per Mesh3D object (scene3d keeps the object while the sheet does not change). */
 const meshes = new WeakMap<object, RtMesh[]>();
 function sheetMeshes(s: Sheet3D): RtMesh[] {
@@ -76,6 +81,17 @@ function sheetMeshes(s: Sheet3D): RtMesh[] {
     meshes.set(s.mesh, v);
   }
   return v;
+}
+
+/** Where the front of a sheet lies in the picture of what is written on it. */
+function inkUvs(s: Sheet3D, q: Ink3D): Float32Array {
+  const p = s.mesh.position, [a, b, c, d, e, f] = q.toUv, o = new Float32Array((p.length / 3) * 2);
+  for (let i = 0; i < o.length; i += 2) {
+    const x = p[1.5 * i], y = p[1.5 * i + 1];
+    o[i] = a * x + c * y + e;
+    o[i + 1] = b * x + d * y + f;
+  }
+  return o;
 }
 
 export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
@@ -107,27 +123,45 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
 
   const placed: { box: [number, number, number, number]; step: number }[] = [];
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
-  const addFilm = (s: Sheet3D, film: RtFilm): void => {
-    const [x0, y0, x1, y1] = s.material.decal!.rect, [cx, cy, cw, ch] = film.crop;
-    const box: [number, number, number, number] = [x0 + cx * (x1 - x0), y0 + cy * (y1 - y0), x0 + (cx + cw) * (x1 - x0), y0 + (cy + ch) * (y1 - y0)];
-    let step = 0;
-    if (s.kind === 'film') {
+  const addFilm = (s: Sheet3D, film: RtFilm, ink?: Ink3D): void => {
+    const [cx, cy, cw, ch] = film.crop, front = sheetMeshes(s)[0], uvs = ink ? inkUvs(s, ink) : front.uvs!;
+    const g = s.mesh.groups[0], indices = paintedTriangles(film, uvs, s.mesh.index, g.start, g.count);
+    if (!indices.length) return;
+    let box: [number, number, number, number];
+    if (ink) {
+      box = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const i of indices) for (let c = 0; c < 2; c++) { const v = front.positions[3 * i + c]; box[c] = Math.min(box[c], v); box[c + 2] = Math.max(box[c + 2], v); }
+    } else {
+      const [x0, y0, x1, y1] = s.material.decal!.rect;
+      box = [x0 + cx * (x1 - x0), y0 + cy * (y1 - y0), x0 + (cx + cw) * (x1 - x0), y0 + (cy + ch) * (y1 - y0)];
+    }
+    let step = ink ? 1 : 0;
+    if (ink || s.kind === 'film') {
       for (const p of placed) if (p.box[0] < box[2] && box[0] < p.box[2] && p.box[1] < box[3] && box[1] < p.box[3]) step = Math.max(step, p.step + 1);
       step = Math.min(step, FILM_STEPS);
       placed.push({ box, step });
     }
-    const g = s.mesh.groups[0], indices = paintedTriangles(film, s.mesh.uv, s.mesh.index, g.start, g.count);
-    if (!indices.length) return;
-    const front = sheetMeshes(s)[0], thicknessMm = s.material.thicknessMm;
-    const material: RtMaterial = { color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow: s.castsShadow } };
+    const thicknessMm = s.material.thicknessMm, shadow = !ink && s.castsShadow;
+    const material: RtMaterial = { color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow } };
     const shifted = (by: (i: number) => number): Float32Array => front.positions.map((v, i) => v + by(i));
-    out.push({ ...front, positions: step ? shifted((i) => (i % 3 === 2 ? step * FILM_STEP : 0)) : front.positions, indices, material: materials.push(material) - 1 });
-    if (!s.castsShadow) return;
+    out.push({ ...front, uvs, positions: step ? shifted((i) => (i % 3 === 2 ? step * FILM_STEP : 0)) : front.positions, indices, material: materials.push(material) - 1 });
+    if (!shadow) return;
     materials.push({ ...material, film: { crop: film.crop, shadow: true, under: true } });
     out.push({ ...front, positions: shifted((i) => -0.5 * thicknessMm * front.normals[i]), normals: front.normals.map((v) => -v), indices, material: materials.length - 1 });
   };
 
-  for (const s of sc.sheets) {
+  /** Ink on the sheets below number `n`, in the order it was written. */
+  const inks = [...sc.inks].sort((a, b) => a.above - b.above);
+  let inked = 0;
+  const addInks = (n: number): void => {
+    for (; inked < inks.length && inks[inked].above <= n; inked++) {
+      const q = inks[inked], s = sc.sheets.find((x) => x.id === q.sheet), film = s && inkFilm(q);
+      if (film) addFilm(s, film, q);
+    }
+  };
+
+  for (const [n, s] of sc.sheets.entries()) {
+    addInks(n);
     const m = s.material;
     if (o.films && m.decal) {
       const film = o.films.get(s.id);
@@ -147,11 +181,13 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
     out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back }, { ...ms[2], material: wall });
   }
+  addInks(Infinity);
   for (const s of sc.solids) {
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;
-    const body = glue ? CLEAR[glue.look] : undefined;
+    const wet = glue?.look === 'pva' && !!s.layerId && !!o.wet?.has(s.layerId);
+    const body = wet ? WET : glue ? CLEAR[glue.look] : undefined;
     const flakes = glue?.look === 'glitter' ? { flakeMm: 0.2, metal: 0.6 } : {};
-    materials.push({ ...flakes, body, opacity: (body ? 1 : s.opacity) * (glue?.opacity ?? 1), color: v3(s.color), transmit: 0, thicknessMm: 0.3, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2, tooth: 0 });
+    materials.push({ ...flakes, body, opacity: (body ? 1 : s.opacity) * (glue?.opacity ?? 1), color: wet ? WET_COLOR : v3(s.color), transmit: 0, thicknessMm: 0.3, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2, tooth: 0 });
     out.push({ positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? Float32Array.from({ length: (glue.glue.length / 4) * 2 }, (_, i) => (i & 1 ? 0 : glue.glue[i * 2])) : undefined, indices: s.mesh.index, material: materials.length - 1 });
   }
 

@@ -1,11 +1,13 @@
 /**
- * Tape, glue and glitter for the tracer. The 3D paper mode's DecalPainter paints each one once with the app's own passes; here
+ * Tape, glue, glitter, ink and everything without a shape of its own for the tracer. The 3D paper mode's DecalPainter paints each one once with the app's own passes; here
  * the picture is read back, cut to the part that is painted, and kept as long as the painter keeps it.
  */
 import type { GluePassApi } from '../render/contracts';
 import type { GLKit } from '../render/glkit';
 import { DecalPainter, type DecalSource } from '../three/render/decals';
-import type { Scene3D } from '../three/scene3d';
+import { FlatPainter } from '../three/render/flat';
+import { toSrgb } from '../three/render/mixing';
+import { srgbToLinear, type Ink3D, type Scene3D } from '../three/scene3d';
 import type { RtTexture } from './scene';
 
 /** A painted film: sRGB-encoded colour already multiplied by its opacity (alpha, linear). */
@@ -51,6 +53,47 @@ export function cutFilm(data: Uint8Array, width: number, height: number): RtFilm
   return { tex: { width: w, height: h, data: new Uint8Array(out.buffer) }, crop: [x0 / width, y0 / height, w / width, h / height], cells };
 }
 
+const inkFilms = new WeakMap<object, { key: string; film: RtFilm | null }>();
+/**
+ * Handwriting and drawing as a film. The app lays ink over paper in sRGB, the tracer in linear light: the coverage is worked out for the
+ * mean colour of the sheet (three/render/mixing.ts gmCover). Felt-tip filters the paper: what it takes from a sheet of that colour. Relief
+ * and shine of crayon and paint are left out.
+ */
+export function inkFilm(q: Ink3D): RtFilm | null {
+  const { piece } = q, key = [q.opacity, ...q.under].join('|');
+  const old = inkFilms.get(piece);
+  if (old?.key === key) return old.film;
+  const { data } = piece.albedo, n = piece.width * piece.height, out = new Uint8Array(n * 4);
+  const under = q.under.map(toSrgb), felt = piece.ink!.multiply;
+  for (let i = 0; i < 4 * n; i += 4) {
+    let A = 0;
+    const lin = [0, 0, 0];
+    if (felt) {
+      const T = [0, 1, 2].map((c) => 1 + (Math.pow(data[i + c] / 255, 2.2) - 1) * q.opacity), rest = Math.min(...T);
+      A = 1 - rest;
+      for (let c = 0; c < 3; c++) lin[c] = q.under[c] * (T[c] - rest);
+    } else if (data[i + 3] > 0) {
+      const a = (data[i + 3] / 255) * q.opacity;
+      let sum = 0, of = 0;
+      for (let c = 0; c < 3; c++) {
+        const ink = Math.min(1, data[i + c] / data[i + 3]), d = ink - under[c], w = d * d + 1e-4;
+        lin[c] = srgbToLinear(ink);
+        const far = Math.abs(d) >= 0.02 ? (srgbToLinear(under[c] + d * a) - q.under[c]) / (lin[c] - q.under[c]) : a;
+        sum += far * w;
+        of += w;
+      }
+      A = Math.min(1, Math.max(0, sum / of));
+      for (let c = 0; c < 3; c++) lin[c] *= A;
+    }
+    if (A < 0.004) continue;
+    for (let c = 0; c < 3; c++) out[i + c] = Math.round(255 * toSrgb(lin[c]));
+    out[i + 3] = Math.round(255 * A);
+  }
+  const film = cutFilm(out, piece.width, piece.height);
+  inkFilms.set(piece, { key, film });
+  return film;
+}
+
 /** The triangles (index triples from `start`, `count` indices) that have paint on them. */
 export function paintedTriangles(film: RtFilm, uv: Float32Array, index: Uint32Array, start: number, count: number): Uint32Array {
   const N = FILM_CELLS, out = new Uint32Array(count);
@@ -87,12 +130,15 @@ void main() { ivec2 s = textureSize(u_pic, 0); o = vec4(s.x & 255, s.x >> 8, s.y
 
 export class FilmReader {
   private painter: DecalPainter;
+  private flats: FlatPainter;
   private made = new Map<string, { key: string; film: RtFilm | null }>();
   /** Pictures read back so far (tests, docs). */
   reads = 0;
 
-  constructor(private kit: GLKit, glue: GluePassApi) {
+  /** `draw`, `free`: the standard renderer's picture of a scene (three/render/flat.ts). */
+  constructor(private kit: GLKit, glue: GluePassApi, ...standard: ConstructorParameters<typeof FlatPainter> extends [GLKit, ...infer R] ? R : never) {
     this.painter = new DecalPainter(kit, glue);
+    this.flats = new FlatPainter(kit, ...standard);
   }
 
   /** The painted films by sheet id; one with nothing on it is left out. The same film object = the same picture. */
@@ -102,6 +148,7 @@ export class FilmReader {
     // strip: clear tape turns grey on dark paper. As a film it is painted in the real light, with the pass's faint shadow at lifted ends.
     const sheets = scene.sheets.map((s) => (s.kind === 'tape' ? { ...s, kind: 'film' as const } : s));
     const decals = this.painter.sync({ ...scene, sheets }, src, pxPerMm);
+    this.flats.sync(scene, src.input, pxPerMm, decals);
     for (const [id, d] of decals) {
       let e = this.made.get(id);
       if (!e || e.key !== d.key) this.made.set(id, (e = { key: d.key, film: this.read(d.tex) }));
@@ -140,6 +187,7 @@ export class FilmReader {
 
   dispose(): void {
     this.painter.dispose();
+    this.flats.dispose();
     this.made.clear();
   }
 }

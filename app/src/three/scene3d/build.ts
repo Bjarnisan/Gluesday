@@ -12,10 +12,11 @@ import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
 import { pointInRing, type Ring } from '../../geometry/polygon';
 import { framingOf, pictureRect } from '../../model/cardFraming';
+import { craftTopMm } from '../../craftbox/model';
 import { getPaperSurface, getPaperType } from '../../model/papers';
-import type { RGB3 } from '../../model/types';
+import type { LayerKind, RGB3 } from '../../model/types';
 import type { LightInfo, RenderInput, RenderLayer, RigGpu } from '../../render/contracts';
-import { mat3Mul, mat3Translate, type Mat3 } from '../../render/glkit';
+import { mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../../render/glkit';
 import { computeLight } from '../../render/light';
 import { paperGrainAngle } from '../../render/paperGrainAngle';
 import { layoutOf } from '../../render/capture/caps';
@@ -27,7 +28,7 @@ import { bendRadiusMm, drape, GAP_MM, makeGrid, sampleGrid, soften, stamp, suppo
 import { glueSolids, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { prisms, type Block } from './solids';
 import { cleanRings, clipRing, triangulateSheet, type Tri2D } from './triangulate';
-import type { AreaLight3D, Decal, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
+import type { AreaLight3D, Decal, Ink3D, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
 
 /** Height (mm) of a fully lifted corner (fields.A = 1), as the standard renderer lights it. */
 const LIFT_MM = 3;
@@ -37,6 +38,10 @@ const OUTLINE_EPS_MM = 0.015;
 const RAISED_MM = 1;
 /** Glue smears and glitter: a film on the paper. */
 const FILM_MM = 0.02;
+/** Vinyl of a clear sticker. */
+const STICKER_MM = 0.08;
+/** Kinds of layers with a shape of their own here; every other one is laid down as a flat picture (flatSpec). */
+const SHAPED: ReadonlySet<string> = new Set<LayerKind>(['image', 'text', 'shape', 'tape', 'glue', 'glitter']);
 const TAPE_MM: Record<string, number> = { clear: 0.05, masking: 0.13, washi: 0.08, duct: 0.25, electrical: 0.15 };
 
 export const srgbToLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
@@ -296,10 +301,17 @@ export class SceneBuilder {
     /** World boxes of what is placed, for "what lies under this piece" in the mesh keys. */
     const placed: { x0: number; y0: number; x1: number; y1: number; version: string }[] = [];
     let topMm = cardThick;
+    const inks: Ink3D[] = [];
 
     for (const rl of input.layers) {
       if ((rl.layer.opacity ?? 1) <= 0.001) continue;
-      for (const piece of rl.built ? rl.built.pieces : [null]) {
+      const shaped = SHAPED.has(rl.layer.kind);
+      for (const piece of rl.built && shaped ? rl.built.pieces : [null]) {
+        if (piece?.ink) {
+          // (what was drawn on a piece goes with that piece: below, when all sheets are there)
+          if (!piece.ink.on) inks.push(...inkOn(rl, piece, mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), ppm, sheets, sheets.length));
+          continue;
+        }
         const m = piece ? mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)) : rl.layerMatrix;
         const F = frameOf(m, ppm);
         if (!(F.sx > 0) || !(F.sy > 0)) continue;
@@ -316,7 +328,7 @@ export class SceneBuilder {
           return made;
         };
         const squeezed = piece ? glue('under') : [];
-        for (const spec of piece ? this.specs(rl, piece, F, W, H) : this.filmSpecs(rl, F, W, H, ppm)) {
+        for (const spec of piece ? this.specs(rl, piece, F, W, H) : shaped ? this.filmSpecs(rl, F, W, H, ppm) : this.flatSpec(rl, F, W, H)) {
           if (spec.decal && isSolidGlue(rl, piece, spec.decal.what)) continue;
           const box = worldBox(spec);
           if (!box || box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H) continue;
@@ -348,6 +360,19 @@ export class SceneBuilder {
         placed.push(...raiseGround(ground, [...squeezed, ...glue(piece ? 'over' : 'layer')]));
       }
     }
+    for (const rl of input.layers) {
+      if ((rl.layer.opacity ?? 1) <= 0.001) continue;
+      for (const piece of rl.built?.pieces ?? []) {
+        const on = piece.ink?.on;
+        const host = on && input.layers.find((q) => q.layer.id === on.id);
+        if (!on || !host?.built) continue;
+        const own = sheets.filter((q) => q.layerId === on.id);
+        // (Renderer.ts drawnOn: its base matrix is the host layer's, without the build scale)
+        const base = mat3Mul(mat3Mul(host.layerMatrix, mat3Scale(host.built.buildScale, host.built.buildScale)), Float32Array.from(on.m));
+        const m = mat3Mul(mat3Mul(base, mat3Scale(1 / rl.built!.buildScale, 1 / rl.built!.buildScale)), mat3Translate(piece.x, piece.y));
+        if (own.length) inks.push(...inkOn(rl, piece, m, ppm, own, sheets.lastIndexOf(own[own.length - 1]) + 1));
+      }
+    }
     for (const s of solids) for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];
     for (const map of [this.tris, this.meshes] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
 
@@ -356,10 +381,10 @@ export class SceneBuilder {
     const cam = cameraFor(project);
     this.stats.ms = typeof performance === 'undefined' ? 0 : performance.now() - t0;
     return {
-      version: String(hashSeed(...sheets.map((s) => `${s.id}:${s.meshVersion}:${s.materialVersion}`), ...solids.map((s) => `${s.id}:${s.meshVersion}`), rigKey(rig))),
+      version: String(hashSeed(...sheets.map((s) => `${s.id}:${s.meshVersion}:${s.materialVersion}`), ...solids.map((s) => `${s.id}:${s.meshVersion}`), ...inks.map((q) => [q.id, q.above, q.piece.version, ...q.toUv, q.opacity, ...q.under].join(':')), rigKey(rig))),
       widthMm: W, heightMm: H, cardThicknessMm: cardThick, topMm,
       table: layoutOf(project).surround === 'table',
-      sheets, solids,
+      sheets, solids, inks,
       lights: areaLights(rig, W, H, cardThick),
       ambientSh: rig.sh.slice(),
       rig,
@@ -512,6 +537,17 @@ export class SceneBuilder {
       const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
       return Math.min(d, X, W - X, -Y, H + Y);
     };
+    if (look.paper.clearFilm) {
+      // see-through film, ink and air bubbles under it: a picture on a real sheet with the outline of the sticker
+      const spec: SheetSpec = {
+        ...base, id, kind: 'paper', rings, outlineKey: shape, edge, thickness: () => STICKER_MM, stiffness: 0.12, wave: 0.02, bevel: 0,
+        decal: { what: 'flat', rect: [0, 0, 1, 1], opacity: rl.layer.opacity ?? 1 },
+      };
+      const b = worldBox(spec);
+      if (!b) return [];
+      spec.decal!.rect = [b.x0 - 0.5, -b.y1 - 0.5, b.x1 + 0.5, -b.y0 + 0.5];
+      return [spec];
+    }
     const foam = look.glue.type === 'foam-pads' && !!piece.glue;
     const under = piece.glue && !foam && shows(piece, 1) ? this.film(rl, piece, F, W, H, 'under') : null;
     if (under) out.push(under);
@@ -555,6 +591,22 @@ export class SceneBuilder {
       stiffness: 0, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: 0,
       decal: { what, rect, opacity },
     };
+  }
+
+  /** The flat picture of a layer without a shape of its own: a craft thing's sprite and the shadow it throws, else the whole card. */
+  private flatSpec(rl: RenderLayer, F: Frame, W: number, H: number): SheetSpec[] {
+    if (!rl.built) return [];
+    const c = rl.built.craft;
+    let r: [number, number, number, number] = [0, 0, W, H];
+    if (c) {
+      const q = [[c.x0, c.y0], [c.x0 + c.w, c.y0], [c.x0, c.y0 + c.h], [c.x0 + c.w, c.y0 + c.h]].map(([x, y]) => [F.a * x * F.sx - F.c * y * F.sy + F.e, -(F.b * x * F.sx - F.d * y * F.sy + F.f)]);
+      const l = rl.layer;
+      const m = l.kind === 'craft' ? 2.5 * craftTopMm(l.craft, l.sizeMm) * Math.abs(l.transform.scale) : 10;
+      const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]);
+      r = [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m];
+    }
+    const s = this.box(rl.layer.id, rl.layer.id, r, W, H, 'flat', rl.layer.opacity ?? 1);
+    return s ? [s] : [];
   }
 
   private film(rl: RenderLayer, piece: BuiltPiece, F: Frame, W: number, H: number, what: 'under' | 'over'): SheetSpec | null {
@@ -625,6 +677,29 @@ export function cardBow(id: string, W: number, H: number, stiffness: number): (x
     // (edges up or middle up; the twist adds 0 .. mm / 4)
     return mm * ((up ? p * p : 1 - p * p) + twist * (u * v + (twist > 0 ? 0.5 : -0.5)));
   };
+}
+
+/** An ink piece on each of `sheets` it reaches. `m`: its texels -> canvas px. */
+function inkOn(rl: RenderLayer, piece: BuiltPiece, m: Mat3, pxPerMm: number, sheets: readonly Sheet3D[], above: number): Ink3D[] {
+  const t = mat3Invert(m);
+  if (!t.every(Number.isFinite) || !(piece.width > 0) || !(piece.height > 0)) return [];
+  const u = pxPerMm / piece.width, v = pxPerMm / piece.height;
+  const toUv: Ink3D['toUv'] = [t[0] * u, t[1] * v, -t[3] * u, -t[4] * v, t[6] / piece.width, t[7] / piece.height];
+  const id = `${rl.layer.id}/${piece.key}`;
+  return sheets
+    .filter((s) => !s.material.decal && s.kind !== 'tape' && reaches(s.mesh, toUv))
+    .map((s) => ({ id: `${id}@${s.id}`, layerId: rl.layer.id, sheet: s.id, above, piece, toUv, opacity: rl.layer.opacity ?? 1, under: s.piece ? meanColor(s.piece) : s.material.picture ? [0.2, 0.2, 0.2] : s.material.faceColor }));
+}
+
+/** Does any of the sheet lie under the picture (by boxes in the picture's own frame)? */
+function reaches(m: Mesh3D, [a, b, c, d, e, f]: Ink3D['toUv']): boolean {
+  let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+  const p = m.position;
+  for (let k = 0; k < p.length; k += 3) {
+    const u = a * p[k] + c * p[k + 1] + e, v = b * p[k] + d * p[k + 1] + f;
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+  }
+  return u1 > 0 && u0 < 1 && v1 > 0 && v0 < 1;
 }
 
 const EMPTY_MESH: Mesh3D = {
@@ -759,11 +834,12 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
 /** Without the app's own painting: the tape's colour, or a colourless film. */
 function filmMaterial(rl: RenderLayer, spec: SheetSpec): SheetMaterial {
   const l = rl.layer;
+  const sticker = spec.piece?.look.paper.clearFilm ? spec.piece.look.paper : null;
   const face: RGB3 = l.kind === 'tape' ? hexLinear(l.color) : [0.9, 0.9, 0.88];
   return {
     paper: getPaperType('printer'), thicknessMm: spec.thickness(0), faceColor: face, coreColor: face, backColor: face,
     albedo: null, picture: null, fields: null, mmPerTexel: 1, decal: spec.decal, backUp: false, cut: 'clean', tornBandMm: 0,
-    translucency: 0, gloss: l.kind === 'tape' && l.tape !== 'masking' && l.tape !== 'washi' ? 0.6 : 0.1, metallic: 0, seed: hashSeed(l.id),
+    translucency: 0, gloss: sticker ? sticker.gloss ?? 0.6 : l.kind === 'tape' && l.tape !== 'masking' && l.tape !== 'washi' ? 0.6 : 0.1, metallic: 0, seed: hashSeed(l.id),
   };
 }
 

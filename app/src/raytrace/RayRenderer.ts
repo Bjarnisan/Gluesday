@@ -111,7 +111,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   constructor(private host: RenderModeHost) {
     super(host.kit, createGluePass(host.kit));
-    this.films = new FilmReader(this.kit, this.glue);
+    this.films = new FilmReader(this.kit, this.glue, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f));
     RayTracer.create().then(
       (t) => {
         if (this.gone) return t.dispose();
@@ -293,7 +293,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.held = { sheets: scene, films, pxPerMm: Math.max(pxPerMm, old?.pxPerMm ?? 0) };
     if (kept) t.setView(view, w, h, j.camera);
     else {
-      const rt = fromScene3D(scene, { view, films, seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
+      const rt = fromScene3D(scene, { view, films, seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), wet: new Set(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'glue' && l.wet ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
       const t3 = performance.now();
       if (sameSheets && rt.materials.length === t.materialCount) {
         t.setLook(rt);
@@ -307,7 +307,20 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     await new Promise((res) => setTimeout(res, 0));
   }
 
-  /** Tape, glue and glitter as the app's own passes paint them, at least as sharp as the picture. */
+  /** The standard renderer's own picture of a scene, for what has no shape in 3D (three/render/flat.ts). */
+  private standardScene(input: RenderInput, reg: Region): Frame {
+    const { ambient, envFrame, clip, cardScissor, stats } = this, kept = { ...stats };
+    const f = this.makeFrame(reg.w, reg.h);
+    try {
+      super.drawScene(input, reg, f);
+    } finally {
+      Object.assign(this, { ambient, envFrame, clip, cardScissor });
+      Object.assign(stats, kept);
+    }
+    return f;
+  }
+
+  /** Tape, glue, glitter and what has no shape, as the app paints them, at least as sharp as the picture. */
   private paintFilms(scene: Scene3D, input: RenderInput, pxPerMm: number): Map<string, RtFilm> {
     const { project } = input;
     const { light, cam } = this.sceneLight(input, scene.cardThicknessMm);

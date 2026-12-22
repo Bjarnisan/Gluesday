@@ -24,6 +24,9 @@ Keep it as a mode of its own beside Standard. It is not ready to replace it: see
    - Shadow maps are projected onto the card plane, so 0.1 mm paper casts its shadow without a gap.
    - Light through thin paper is scattered. A thin sheet casts a full shadow, and what lies under it is lit by its glow: each pass looks up in one direction and asks a small map which sheet is there and how much it lets through. A thin sheet with the lamp behind it glows too.
 4. **Films** (`render/decals.ts`). Tape, glue-stick smears and glitter are painted by the app's own passes and laid over the sheets.
+   - **Fallback** (`render/flat.ts`): whatever has no shape in 3D yet is drawn alone by the Standard renderer on a black and on a white card; the two pictures give its colour and how much shows through, and that picture is laid on the card. A kind of layer this renderer has never heard of gets it by itself, so nothing vanishes. The relief shading and the thing's own shadow are baked in.
+   - **Ink** (`render/inks.ts`): handwriting and drawing are drawn on the very triangles of the sheet they are on, so they bend and tilt with it. A line across several sheets is on each of them. Felt-tip filters the paper; crayon, pencil and paint are lit, with relief.
+   - `scene3d/__tests__/everyKind.test.ts` checks every kind on one card (`harness/scenes/everyKind.ts`).
 5. **Frame** (`render/ThreeRenderer.ts`). Extends the standard `Renderer` and replaces only the scene passes. Zoom, pan, borders, capture looks and tiled export are inherited. The straight-down view is orthographic, so overlays and clicking match exactly.
 
 ## Parity with Standard
@@ -37,6 +40,10 @@ Keep it as a mode of its own beside Standard. It is not ready to replace it: see
 | Foam pads, hot glue, white glue, glitter glue | yes, as solids; paper and tape laid on glue later bend over it. No air bubbles, no bending of the picture under the glue |
 | Tape | flat film; the crinkled, folded ends are weaker than in Standard |
 | Glue-stick smears, loose glitter | film painted by the app |
+| Handwriting and drawing | yes, on the sheet, with relief |
+| Stickers | white: as a sheet of its own. Clear: flat picture |
+| Buttons, eyes, cotton, yarn | flat picture (fallback); no thickness when tilted |
+| Wet glue | drawn as dried: clear instead of white |
 | Foil | yes, with sharp facets. It has no really dark spots (real crinkled foil: 7 % of it is nearly black), because the reflected room is bright |
 | Creases | drawn, not in the geometry |
 | Corrugated card | flat; no flutes at the edge |

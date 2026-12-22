@@ -147,6 +147,10 @@ owner's 15 % limit on uneven light and needs the owner's decision.
 
 ## What is missing in the mode
 
+No kind of layer is left out. `everyKind.test.ts` checks that each one reaches the tracer, `scripts/raytrace-kinds.mjs` that it shows
+in the picture. What has no shape in the shared 3D scene (buttons, eyes, cotton, yarn, clear stickers, any new kind) is a flat picture
+made by Standard, with its shadow painted in. Handwriting and drawing lie on the paper and bend with it, without relief or shine.
+
 - **Flat glue, tape and glitter are pictures, not shapes.** (Hot glue, thick white glue and glitter glue are real shapes: tinted by
   their thickness, with a shine; they do not bend the light behind them.) The app's own passes paint the pictures, and the tracer lays them on the card as
   see-through films. They cast and receive shadows, but the highlights in them are painted for the card's light: they do not move
