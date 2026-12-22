@@ -120,6 +120,30 @@ export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
   return { width: W, height: H, data, ...(s.off ? { rim: bakeRim(s, s.off) } : {}) };
 }
 
+/**
+ * The fold lines alone, for the film (show/stage.ts), as bytes: slope x and slope y of the fine ridges (128 = none, `LINES_SLOPE` at
+ * either end), distance to a crack (0 = `-LINES_CRACK_MM` .. 255 = as far the other way). First row = top of the card.
+ */
+export const LINES_SLOPE = 0.6;
+export const LINES_CRACK_MM = 0.6;
+export function bakeLines(s: CreaseSheet, pxPerMm: number): { width: number; height: number; data: Uint8Array } {
+  const W = Math.max(8, Math.round(s.w * pxPerMm)), H = Math.max(8, Math.round(s.h * pxPerMm));
+  const lines = creaseLines(s);
+  const f = new Float32Array(W * H * 4);
+  for (let i = 3; i < f.length; i += 4) f[i] = NO_CRACK_MM;
+  ridges(s, lines, f, W, H, W / s.w, H / s.h);
+  cracks(s, lines, f, W, H, W / s.w, H / s.h);
+  const data = new Uint8Array(W * H * 4);
+  const byte = (v: number) => Math.round(Math.min(1, Math.max(-1, v)) * 127 + 128);
+  for (let i = 0; i < f.length; i += 4) {
+    data[i] = byte(f[i] / LINES_SLOPE);
+    data[i + 1] = byte(f[i + 1] / LINES_SLOPE);
+    data[i + 2] = byte(f[i + 3] / LINES_CRACK_MM);
+    data[i + 3] = 255;
+  }
+  return { width: W, height: H, data };
+}
+
 function bakeRim(s: CreaseSheet, off: Float32Array): CreaseRim {
   const W = Math.max(2, Math.round(s.w * RIM_PX_PER_MM) + 1), H = Math.max(2, Math.round(s.h * RIM_PX_PER_MM) + 1);
   const X = (i: number) => (s.mat[i * 2] / s.w + 0.5) * (W - 1), Y = (i: number) => (0.5 - s.mat[i * 2 + 1] / s.h) * (H - 1);

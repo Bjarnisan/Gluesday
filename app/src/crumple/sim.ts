@@ -383,6 +383,19 @@ export class Cloth {
     }
   }
 
+  /** Moves the whole sheet as it is: turned by `m` (row by row) about `from`, which comes to lie at `to`. */
+  carry(m: readonly number[], from: readonly number[], to: readonly number[]): void {
+    const { x, vel } = this;
+    for (let i = 0; i < x.length; i += 3) {
+      const a = x[i] - from[0], b = x[i + 1] - from[1], c = x[i + 2] - from[2];
+      const u = vel[i], v = vel[i + 1], w = vel[i + 2];
+      for (let k = 0; k < 3; k++) {
+        x[i + k] = m[k * 3] * a + m[k * 3 + 1] * b + m[k * 3 + 2] * c + to[k];
+        vel[i + k] = m[k * 3] * u + m[k * 3 + 1] * v + m[k * 3 + 2] * w;
+      }
+    }
+  }
+
   /** Stops every point where it is. */
   still(): void {
     this.vel.fill(0);
