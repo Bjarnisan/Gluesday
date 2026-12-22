@@ -244,5 +244,7 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   tapes.forEach((t, i) => paintTape(cv, t, spec.seed + i));
   cv.bot.set(bot);
   cv.normals(0, 0.8);
-  return cv.sprite(true);
+  const out = cv.sprite(true);
+  if (holes.length) out.holes = Float32Array.from(holes.flatMap((h) => [h.x * ppm, h.y * ppm]));
+  return out;
 }

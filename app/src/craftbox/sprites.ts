@@ -23,6 +23,8 @@ export interface Sprite {
   ext: Uint8Array;
   /** true: it follows the height under each pixel (yarn drapes over paper edges). */
   drape: boolean;
+  /** Needle holes through the paper, x, y pairs in the sprite's px space (build px): a candle shines through them. */
+  holes?: Float32Array;
 }
 
 type Rgb = [number, number, number];

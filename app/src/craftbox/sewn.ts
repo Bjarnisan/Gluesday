@@ -37,8 +37,10 @@ export function seamSpec(look: PieceLook, seed: number, pieces: readonly BuiltPi
 export function prickPlan(lines: readonly (readonly (readonly [number, number])[])[], stitch: StitchKind, skill: number, seed: number, word: boolean, seam: boolean): { lines: Vec2[][]; holes: Vec2[] } {
   const own = lines.map((l) => l.map(([x, y]): Vec2 => [x, y]));
   const len = word ? WORD_STITCH_MM : STITCH_MM;
-  const holes = sew({ stitch, lines: own, skill, seed: seed >>> 0, len, room: seam ? SEAM_ROOM_MM : word ? WORD_CAP_MM : 40, r: SEAM_THREAD_MM / 2, ...(seam ? { seam: true } : {}) }).holes;
-  return { lines: own, holes: holes.map((h): Vec2 => [h.x, h.y]) };
+  const made = sew({ stitch, lines: own, skill, seed: seed >>> 0, len, room: seam ? SEAM_ROOM_MM : word ? WORD_CAP_MM : 40, r: SEAM_THREAD_MM / 2, ...(seam ? { seam: true } : {}) });
+  // (crosses are drawn leg by leg: the line they were planned along says nothing about where the thread goes)
+  const way = stitch === 'cross' ? made.stitches.map((t): Vec2[] => [t.a, t.b]) : own;
+  return { lines: way, holes: made.holes.map((h): Vec2 => [h.x, h.y]) };
 }
 
 /** Thread through the card itself: a sewn line or word, or a button that is sewn on. */
