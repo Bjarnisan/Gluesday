@@ -17,7 +17,7 @@ import type { CaptureSettings } from '../model/types';
 import type { LightInfo } from './contracts';
 import { GRAIN_CAL, captureUniforms, type CaptureUniforms } from './capture/uniforms';
 import type { ToneCurve, ToneParams } from './capture/toneLut';
-import { DESK_CAPTURE_OFF, DESK_WORK_LIGHT, deskUniforms, type DeskCapture, type DeskLight, type DeskUniformValue } from './shaders/desk';
+import { DESK_CAPTURE_OFF, DESK_CARD_REST_MM, DESK_WORK_LIGHT, deskUniforms, type DeskCapture, type DeskLight, type DeskUniformValue } from './shaders/desk';
 import { workSurfaceForCanvas, type WorkSurface } from './workSurface';
 
 /** What the old fixed desk reached on a flat surface facing the light: 0.82 dim x about 1.03 lit (keeps the picture's overall brightness). */
@@ -212,6 +212,8 @@ export interface DeskFrameArgs {
   light: DeskLight;
   /** The capture finishing (deskCaptureFor); absent = the plain desk. */
   capture?: DeskCapture;
+  /** How high the edge of the card stands (sheet/sheet.ts rimOf), when it is the card's own edge that lies on the desk. */
+  rim?: readonly number[];
 }
 
 /**
@@ -221,7 +223,8 @@ export interface DeskFrameArgs {
  */
 export function deskFrameUniforms(a: DeskFrameArgs): Record<string, DeskUniformValue> {
   const k = a.canvas.dpi / 25.4;
-  const u = deskUniforms(a.spec, { zoom: a.zoom, dpr: a.dpr, panX: a.panX, panY: a.panY, pxPerMm: k, vpW: a.vpW, vpH: a.vpH }, a.light, undefined, undefined, a.capture);
+  const u = deskUniforms(a.spec, { zoom: a.zoom, dpr: a.dpr, panX: a.panX, panY: a.panY, pxPerMm: k, vpW: a.vpW, vpH: a.vpH }, a.light, undefined, a.rim ? DESK_CARD_REST_MM : undefined, a.capture);
+  if (a.rim) for (let i = 0; i < 4; i++) u[`u_rim${i}`] = a.rim.slice(4 * i, 4 * i + 4);
   if (!a.tableInRender) {
     const fr = a.frameRect;
     u.u_cardRect = [fr[0] / k, fr[1] / k, fr[2] / k, fr[3] / k];

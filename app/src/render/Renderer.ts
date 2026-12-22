@@ -34,7 +34,7 @@ import { EF_REACH_MAX_MM, edgeFibresOn, edgeFibresStrength, packEdgeFibreUniform
 import { bladeLip, bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
 import { LIT_FS, TABLE_FS, TABLE_LIT_FS, TABLE_VS } from './shaders/surface';
-import { CARD_LIFT_MM, tablePlacement } from './tablePlace';
+import { CARD_REST_MM, tablePlacement } from './tablePlace';
 import { tapePressedTop } from './tapePress';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
@@ -83,6 +83,9 @@ import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
 import { EdgeWarp, wavyEdge } from './edgeWarp';
 import { SpillCardPass } from './spillCard';
 import { spillRelief } from '../spill/relief';
+import { cardSheet, type CardSheet } from '../sheet/card';
+import { SheetPass, setRim } from './sheetDraw';
+import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { hasSpill } from '../model/spill';
 import { creaseEpoch } from '../crumple/maps';
 
@@ -108,6 +111,7 @@ export const RENDER_PROGRAMS: readonly [string, string, string][] = [
   ['render-height', PIECE_VS, HEIGHT_FS],
   ['render-table-lit', TABLE_VS, TABLE_LIT_FS],
   ['render-lit', SHADOW_VS, LIT_FS],
+  ['render-sheet', SHEET_VS, SHEET_FS],
   ['render-paper-bake', FULLSCREEN_VS, BAKE_FS],
   ['render-paper2-bake', FULLSCREEN_VS, PAPER2_BAKE_FS],
   ['render-wear-bake', FULLSCREEN_VS, WEAR_BAKE_FS],
@@ -327,6 +331,7 @@ export class Renderer {
   /** The creases of a crumpled card (render/creaseDraw.ts); null until a card has any. */
   private creases: CreasePass | null = null;
   private edgeWarp: EdgeWarp | null = null;
+  private sheetPass: SheetPass | null = null;
   /** Per-piece handling-mark uniforms (BuiltPiece objects are replaced on rebuild: never stale). */
   protected impCache = new WeakMap<BuiltPiece, { k: string; u: ImperfUniforms }>();
   /** Pending warmUp() (null: never started). */
@@ -1338,6 +1343,7 @@ export class Renderer {
       const u = deskFrameUniforms({
         spec, zoom: view.zoom, panX, panY, dpr: view.dpr, vpW: W, vpH: H, canvas: project.canvas,
         frameRect: fr as [number, number, number, number], tableInRender: showTable, light: deskLightFor(li), capture,
+        rim: fr[0] === 0 && fr[1] === 0 && fr[2] === project.canvas.widthPx && fr[3] === project.canvas.heightPx ? this.sheetOf(project)?.rim : undefined,
       });
       // (a rectangle turned inside out lies infinitely far away from everything: no hole, no shadow; its middle stays, for the lamp)
       if (this.cardAway || wavy) {
@@ -1654,6 +1660,8 @@ export class Renderer {
     this.burnPass = null;
     this.creases?.rest();
     this.creases = null;
+    this.sheetPass?.rest();
+    this.sheetPass = null;
     this.edgeWarp?.rest();
     this.edgeWarp = null;
     if (this.osdTex) gl.deleteTexture(this.osdTex.tex);
@@ -1684,7 +1692,7 @@ export class Renderer {
     const k: unknown[] = [
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', layoutOf(p).frameRect.join(','),
-      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels, p.burn, p.spill, input.underImage,
+      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels, p.burn, p.spill, input.underImage, p.pieceDefaults?.skill,
     ];
     if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);
     for (const rl of input.layers) {
@@ -1698,6 +1706,10 @@ export class Renderer {
       for (const rl of c.behind) k.push(rl.layer, rl.built, ...rl.layerMatrix);
     }
     return k;
+  }
+
+  private sheetOf(project: Project): CardSheet | null {
+    return cardSheet(project, renderedCapture(project).mode === 'scanner');
   }
 
   /** What draws the creases of a crumpled card, called before each layer and after the last; null for every other card. */
@@ -2020,14 +2032,16 @@ export class Renderer {
     }
     f.acc.bindDrawBuffers([true, false]);
 
+    // the shape of the card's own sheet (sheet/card.ts): the light on it, below, and the shadow its edge throws
+    const sheet = this.sheetOf(project);
     // ---- table (also under a hole burnt through the card: without a table in the picture, the cutting mat lies there)
     const burntThrough = hasHoles(project.burn);
     const keepAround = !!project.crease && wavyEdge(project)?.in === 'scene';
     if (showTable || burntThrough) {
       const place = tablePlacement(project.id, W / pxPerMm, H / pxPerMm);
       const tp = this.prog('render-table');
-      tp.use()
-        .tex('u_noise', this.noise)
+      setRim(tp.use(), sheet);
+      tp.tex('u_noise', this.noise)
         .mat3('u_view', view)
         .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
         .i('u_surface', SURFACE_ID[showTable ? bgp.surface : 'cutting-mat'] ?? 1)
@@ -2035,9 +2049,7 @@ export class Renderer {
         .f('u_pxPerMm', pxPerMm)
         .f('u_scale', scale)
         .f('u_turn', ...place.turn)
-        .f('u_lift', ...place.lift)
-        .f('u_wave', ...place.wave)
-        .f('u_cardH', cardThick + CARD_LIFT_MM.rest)
+        .f('u_cardH', cardThick + CARD_REST_MM)
         .f('u_shadowStr', castShadowStrength(style.shadowStrength));
       this.setLight(tp, light, cam);
       this.setShadowSlots(tp, rig);
@@ -2054,14 +2066,12 @@ export class Renderer {
       gl.viewport(0, 0, f.w, f.h);
       gl.colorMask(false, true, true, false);
       const tl = this.prog('render-table-lit');
-      tl.use()
-        .mat3('u_view', view)
+      setRim(tl.use(), sheet);
+      tl.mat3('u_view', view)
         .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
         .f('u_cardSize', W, H)
         .f('u_pxPerMm', pxPerMm)
-        .f('u_lift', ...place.lift)
-        .f('u_wave', ...place.wave)
-        .f('u_cardH', cardThick + CARD_LIFT_MM.rest)
+        .f('u_cardH', cardThick + CARD_REST_MM)
         .f('u_shadowStr', castShadowStrength(style.shadowStrength));
       tl.i('u_nS', rig.shadow.n).f4v('u_sPos', rig.shadow.pos).f4v('u_sPar', rig.shadow.par);
       kit.drawQuad();
@@ -2336,6 +2346,15 @@ export class Renderer {
       }
     }
     creases?.(input.layers.length);
+    if (sheet) {
+      restore();
+      this.cardScissor();
+      this.copyHeight(f, null);
+      this.cardScissor();
+      (this.sheetPass ??= new SheetPass(kit)).draw(this.prog('render-sheet'), sheet, {
+        view, widthPx: W, heightPx: H, pxPerMm, cardH: cardThick, heights: f.hread.textures[0], setRig: (p) => this.setRig(p, rig),
+      });
+    }
     try {
       restore();
       this.cardScissor();

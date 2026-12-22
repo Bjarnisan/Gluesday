@@ -1,6 +1,6 @@
-/** The card on its table (docs/research/REALISM_GAPS.md G3): turned, no seam along an edge, lifted at a corner or two. */
+/** The card on its table (docs/research/REALISM_GAPS.md G3): turned, no seam along an edge. How it lifts: sheet/__tests__/sheet.test.ts. */
 import { describe, expect, it } from 'vitest';
-import { CARD_LIFT_MM, PLANK_MM, SEAM_CLEAR_MM, TURN_DEG, seamDistance, tablePlacement, toTable } from '../tablePlace';
+import { PLANK_MM, SEAM_CLEAR_MM, TURN_DEG, seamDistance, tablePlacement, toTable } from '../tablePlace';
 import { TABLE_FS, TABLE_LIT_FS } from '../shaders/surface';
 
 const CARDS = [[127, 178], [178, 127], [105, 148], [148, 148], [100, 210]] as const;
@@ -32,16 +32,8 @@ describe('table placement', () => {
     expect(tablePlacement('a', 127, 178)).not.toEqual(tablePlacement('b', 127, 178));
   });
 
-  it('lifts one or two corners, one of them fully', () => {
-    for (const id of ids) {
-      const up = tablePlacement(id, 127, 178).lift.filter((x) => x > 0);
-      expect(up.length === 1 || up.length === 2).toBe(true);
-      expect(Math.max(...up)).toBeCloseTo(CARD_LIFT_MM.corner - CARD_LIFT_MM.rest, 9);
-    }
-  });
-
   it('the wood has the plank width the seams are kept clear of, and both table passes share the shadow', () => {
     expect(TABLE_FS).toContain(`float pw = ${PLANK_MM.toFixed(1)};`);
-    for (const fs of [TABLE_FS, TABLE_LIT_FS]) expect(fs).toContain('dot(u_lift, exp(-d * d))');
+    for (const fs of [TABLE_FS, TABLE_LIT_FS]) expect(fs).toContain('u_cardH + sheetRim(');
   });
 });
