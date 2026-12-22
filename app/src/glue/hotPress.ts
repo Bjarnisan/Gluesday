@@ -182,10 +182,10 @@ export function stepProfile(pts: readonly (readonly [number, number])[], below: 
       if (d < -3.5 || d > 3 + 3 * recover) continue;
       if (rise > 0) {
         // a small heap pushed up just before the step, then pressed lower and wider on top
-        const heap = Math.exp(-(((d + 1.2) / 0.8) ** 2));
-        const squash = smoothstep(-0.4, 0.6, d) * Math.exp(-Math.max(0, d - 2) / (recover * 0.6));
-        P.thick[j] *= (1 + 0.4 * size * heap) * (1 - 0.5 * size * squash);
-        P.widen[j] *= (1 + 0.22 * size * heap) * (1 + 0.55 * size * squash);
+        const heap = Math.exp(-(((d + 1.7) / 1.0) ** 2));
+        const squash = smoothstep(-0.7, 0.7, d) * Math.exp(-Math.max(0, d - 2) / (recover * 0.6));
+        P.thick[j] *= (1 + 0.6 * size * heap) * (1 - 0.5 * size * squash);
+        P.widen[j] *= (1 + 0.3 * size * heap) * (1 + 0.55 * size * squash);
         P.groove[j] = Math.max(P.groove[j], size * squash);
         P.calm[j] = Math.max(P.calm[j], Math.min(1, 2 * size) * Math.max(heap, squash));
       } else {
@@ -205,5 +205,9 @@ export function stepProfile(pts: readonly (readonly [number, number])[], below: 
     P.base[i] = base;
   }
   soften(P.base, 3);
+  // the glue is soft: nothing changes at a knife edge
+  soften(P.widen, 2);
+  soften(P.thick, 2);
+  soften(P.groove, 2);
   return P;
 }
