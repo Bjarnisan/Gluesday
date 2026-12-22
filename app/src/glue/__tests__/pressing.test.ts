@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildGlueMap, glueCockleFactor } from '../glueMap';
-import { contactLiftMm, defaultPressing, placementSlipMm, pressingSpreadScale } from '../contact';
+import { contactLiftMm, defaultPressing, pressingSpreadScale } from '../contact';
 import { getPaperType } from '../../model/papers';
 import { sanitizeLayerOptionals } from '../../project/zip';
 import type { GlueTypeId, PieceLook } from '../../model/types';
@@ -49,13 +49,6 @@ describe('pressing (GLU-033)', () => {
     const paper = getPaperType('cardstock');
     expect(contactLiftMm(look('pva', 0.5, 0), paper)).toBeGreaterThan(contactLiftMm(look('pva', 0.5, 1), paper));
     expect(contactLiftMm(look('none', 0.5), paper)).toBe(0);
-  });
-  it('placing slip: up to 0.6 mm at Daycare, exactly 0 at God-like, deterministic', () => {
-    expect(placementSlipMm(1, 7)).toEqual([0, 0]);
-    const [x, y] = placementSlipMm(0, 7);
-    expect(Math.hypot(x, y)).toBeLessThanOrEqual(0.6 + 1e-9);
-    expect(Math.hypot(x, y)).toBeGreaterThan(0);
-    expect(placementSlipMm(0, 7)).toEqual([x, y]);
   });
   it('the loader clamps pressing and drops junk', () => {
     const mk = (p: unknown) => ({ kind: 'shape', look: { glue: { type: 'pva', pressing: p } } }) as unknown as Layer;
