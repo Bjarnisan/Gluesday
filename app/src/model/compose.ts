@@ -18,6 +18,10 @@ export interface Piece {
   main?: boolean;
   /** Has an up and a down (a tree, not a dot): only the youngest stick it any way round. */
   hasUp?: boolean;
+  /** Times the recipe's size for an accent: keeps a card's own big and small apart. */
+  size?: number;
+  /** Lies under the main thing in the gluing order, so it must not be placed over it. */
+  below?: boolean;
   /** Locked pieces are obstacles and are returned exactly as given. */
   locked?: { x: number; y: number; w: number; h: number; rot: number };
 }
@@ -52,7 +56,11 @@ export interface ComposeInput {
   card: Card;
   pieces: readonly Piece[];
   words?: string;
+  /** Lettering that is already cut (a card being arranged): placed as whole blocks in the words' place, stacked in the order given. */
+  blocks?: readonly Block[];
 }
+
+export interface Block { id: string; w: number; h: number }
 
 type Rect = { x: number; y: number; w: number; h: number };
 
@@ -149,11 +157,13 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
   const photo = pieces.find((p) => p.kind === 'photo');
   const hero = photo ?? pieces.find((p) => p.kind === 'shape' && p.main);
   const text = input.words?.trim() ?? '';
-  const textOnly = !hero && text !== '';
+  const blocks = input.blocks ?? [];
+  const lettered = text !== '' || blocks.length > 0;
+  const textOnly = !hero && lettered;
   let focalBox = slotsOf('focal')[0];
   let wordBox = slotsOf('greeting')[0];
   if (textOnly) wordBox = toMm(variant.textOnly, card, mirrored);
-  if (!text && focalBox && wordBox) {
+  if (!lettered && focalBox && wordBox) {
     // no words: the main thing grows down over their place
     const top = Math.min(focalBox.y - focalBox.h / 2, wordBox.y - wordBox.h / 2);
     const bottom = Math.max(focalBox.y + focalBox.h / 2, wordBox.y + wordBox.h / 2);
@@ -210,7 +220,7 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
     const border = [3.2, 1.5];
     const outer = mats.length >= 2 ? (level === 'master' || level === 'god' ? 5.5 : 6) : mats.length ? (child ? 6 : 3.2) : 0;
     const box = { ...focalBox, w: focalBox.w - 2 * outer, h: focalBox.h - 2 * outer };
-    if (child && text) { box.y -= box.h * 0.05; box.h *= 0.9; }
+    if (child && lettered) { box.y -= box.h * 0.05; box.h *= 0.9; }
     focal = put(hero, box, scale, { scatter: level === 'daycare' ? 0.6 : 0.4, tilt: false });
     focal.rot = level === 'daycare' ? gauss() * 0.2 : level === 'kindergarten' ? gauss() * 0.07 : 0;
     // mats: outermost first; a child's are uneven
@@ -229,6 +239,9 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
   let words = text && wordBox ? layWords(text, level, wordBox, card, seed) : [];
   if (recipe.id === 'bands' && textOnly && !child && words.length) words = bandWords(words[0], placed, pieces, card, S);
   const wordRects = words.map((w) => extent({ x: w.x, y: w.y, w: w.w, h: w.h, rot: w.rot }));
+  const lettering = blocks.length && wordBox ? layBlocks(blocks, level, wordBox, card, seed) : [];
+  wordRects.push(...lettering.map(extent));
+  placed.push(...lettering);
 
   // --- the accents ---
   const fillers = free.filter((p) => p.kind === 'shape' && p !== hero);
@@ -278,7 +291,7 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
       const a = r() * 2 * Math.PI, far = level === 'daycare' ? 1.1 : 1.35;
       box = { ...box, x: box.x + Math.cos(a) * box.w * far, y: box.y + Math.abs(Math.sin(a)) * box.h * far, w: box.w * 0.8, h: box.h * 0.8 };
     }
-    let scale = between(st.sizeFactor[0], st.sizeFactor[1]);
+    let scale = between(st.sizeFactor[0], st.sizeFactor[1]) * (p.size ?? 1);
     if (child) scale *= many ? 0.8 : 1.1;
     if (isMaster(level)) scale *= LOPSIDED.has(recipe.id) ? [1, 0.65, 0.45][i % 3] : SYMMETRIC.has(recipe.id) ? (i < 2 ? 1.1 : i < 4 ? 0.8 : 0.65) : 1;
     const b = { ...box, x: box.x + (card.w / 2 - box.x) * st.centrePull * r() * 1.4, y: box.y + (card.h / 2 - box.y) * st.centrePull * r() };
@@ -296,7 +309,8 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
     const solids: Rect[] = [...fixed.map(extent)];
     for (const q of accents) {
       inside(q, card, margin);
-      separate(q, card, margin, st.minGap * S, wordRects, solids, focal ? extent(focal) : undefined);
+      const under = focal && pieces.find((p) => p.id === q.id)?.below;
+      separate(q, card, margin, st.minGap * S, under && focal ? [...wordRects, extent(focal)] : wordRects, solids, focal && !under ? extent(focal) : undefined);
       solids.push(extent(q));
     }
   } else {
@@ -316,6 +330,28 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
   const low = placed.filter((q) => under.has(q.id));
   const rest = placed.filter((q) => !under.has(q.id));
   return { orientation, mirrored, placed: [...low, ...rest], words };
+}
+
+/** Stacks ready-cut lettering in the words' place at one common scale; a child's is off square and uneven in size. */
+function layBlocks(blocks: readonly Block[], level: LevelId, box: Rect, card: Card, seed: number): Placed[] {
+  const st = LEVEL_STYLE[level];
+  const S = Math.min(card.w, card.h) / 100;
+  const r = rngFor(seed + 31);
+  const jag = level === 'daycare' ? 1 : level === 'kindergarten' ? 0.45 : 0;
+  const wide = Math.max(...blocks.map((b) => b.w)), tall = blocks.reduce((h, b) => h + b.h * 1.15, 0);
+  // the lettering keeps the size it was cut at unless the card asks otherwise: the recipe's place may make it larger,
+  // but only makes it smaller when it would not fit on the card
+  const inSlot = Math.min(box.w / wide, box.h / tall);
+  let k = Math.max(Math.min(inSlot, 1.4), Math.min(1, (0.86 * card.w) / wide, (box.h * 1.5) / tall));
+  if (jag) k *= 1 + (r() - 0.4) * 0.45 * jag;
+  const total = blocks.reduce((h, b) => h + b.h * k * 1.15, 0);
+  let y = box.y - total / 2;
+  return blocks.map((b) => {
+    const q: Placed = { id: b.id, x: box.x + (r() - 0.5) * 12 * S * jag, y: y + (b.h * k * 1.15) / 2, w: b.w * k, h: b.h * k, rot: (r() - 0.5) * 0.24 * jag };
+    y += b.h * k * 1.15;
+    inside(q, card, Math.max(2, st.margin) * S);
+    return q;
+  });
 }
 
 /** One small piece of the fine work: ank 0 is the largest, in the middle of the swag. */
