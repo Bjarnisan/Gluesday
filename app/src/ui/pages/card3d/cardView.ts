@@ -140,7 +140,7 @@ const provider = (v: Live): ScenePose => ({
     v.seen = { target, widthMm: posed.scene.widthMm, heightMm: posed.scene.heightMm, edge: posed.edge };
     // (the first picture can be long in coming: the grip is drawn when it is there, not when it was asked for)
     queueMicrotask(() => listeners.forEach((f) => f()));
-    return { ...posed.scene, camera: { ...posed.scene.camera, target }, flatGlow: false as const };
+    return { ...posed.scene, camera: { ...posed.scene.camera, target } };
   },
 });
 
