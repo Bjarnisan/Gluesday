@@ -13,7 +13,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -38,7 +38,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -63,7 +63,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -88,7 +88,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -113,7 +113,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -138,7 +138,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -163,7 +163,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -188,7 +188,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -213,7 +213,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -238,7 +238,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -263,7 +263,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -288,7 +288,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -313,7 +313,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -338,7 +338,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -363,7 +363,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -388,7 +388,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -413,7 +413,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -438,7 +438,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -463,7 +463,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -488,7 +488,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -513,7 +513,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -538,7 +538,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -563,7 +563,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -588,7 +588,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -613,7 +613,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -638,7 +638,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -663,7 +663,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -688,7 +688,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -713,7 +713,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -738,7 +738,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -763,7 +763,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -788,7 +788,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -813,7 +813,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -838,7 +838,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -863,7 +863,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -888,7 +888,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -913,7 +913,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -938,7 +938,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -963,7 +963,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -988,7 +988,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -1013,7 +1013,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -1038,7 +1038,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -1063,7 +1063,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -1088,7 +1088,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -1113,7 +1113,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -1138,7 +1138,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -1163,7 +1163,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -1188,7 +1188,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -1213,7 +1213,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -1238,7 +1238,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -1263,7 +1263,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.03,
    "aging": 0.05
   },
@@ -1288,7 +1288,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.03,
    "aging": 0.05
   },
@@ -1313,7 +1313,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.03,
    "aging": 0.05
   },
@@ -1338,7 +1338,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.03,
    "aging": 0.05
   },
@@ -1363,7 +1363,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.05
   },
@@ -1388,7 +1388,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1413,7 +1413,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1438,7 +1438,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1463,7 +1463,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1488,7 +1488,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.1
   },
@@ -1513,7 +1513,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1538,7 +1538,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1563,7 +1563,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1588,7 +1588,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1613,7 +1613,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.1
   },
@@ -1638,7 +1638,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1663,7 +1663,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1688,7 +1688,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1713,7 +1713,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1738,7 +1738,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.1
   },
@@ -1763,7 +1763,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1788,7 +1788,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1813,7 +1813,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1838,7 +1838,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.05,
    "aging": 0.1
   },
@@ -1863,7 +1863,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.1
   },
@@ -1888,7 +1888,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -1913,7 +1913,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -1938,7 +1938,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -1963,7 +1963,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -1988,7 +1988,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -2013,7 +2013,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2038,7 +2038,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2063,7 +2063,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2088,7 +2088,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2113,7 +2113,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -2138,7 +2138,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2163,7 +2163,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2188,7 +2188,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2213,7 +2213,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2238,7 +2238,7 @@
    "type": "construction",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -2263,7 +2263,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2288,7 +2288,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2313,7 +2313,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2338,7 +2338,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2363,7 +2363,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -2388,7 +2388,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2413,7 +2413,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2438,7 +2438,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2463,7 +2463,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.28,
    "aging": 0
   },
@@ -2488,7 +2488,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -3138,7 +3138,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3163,7 +3163,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3188,7 +3188,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3213,7 +3213,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3238,7 +3238,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.45
   },
@@ -3263,7 +3263,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3288,7 +3288,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3313,7 +3313,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3338,7 +3338,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3363,7 +3363,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.45
   },
@@ -3388,7 +3388,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3413,7 +3413,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3438,7 +3438,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3463,7 +3463,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3488,7 +3488,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.45
   },
@@ -3513,7 +3513,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3538,7 +3538,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3563,7 +3563,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3588,7 +3588,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3613,7 +3613,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.45
   },
@@ -3638,7 +3638,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3663,7 +3663,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3688,7 +3688,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3713,7 +3713,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.08,
    "aging": 0.45
   },
@@ -3738,7 +3738,7 @@
    "type": "matte-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.45
   },
@@ -3763,7 +3763,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -3788,7 +3788,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -3813,7 +3813,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -3838,7 +3838,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -3863,7 +3863,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.25
   },
@@ -3888,7 +3888,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -3913,7 +3913,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -3938,7 +3938,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -3963,7 +3963,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -3988,7 +3988,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.25
   },
@@ -4013,7 +4013,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -4038,7 +4038,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -4063,7 +4063,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -4088,7 +4088,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -4113,7 +4113,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.25
   },
@@ -4138,7 +4138,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -4163,7 +4163,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -4188,7 +4188,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -4213,7 +4213,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -4238,7 +4238,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.25
   },
@@ -4263,7 +4263,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -4288,7 +4288,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -4313,7 +4313,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -4338,7 +4338,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0,
    "aging": 0.25
   },
@@ -4363,7 +4363,7 @@
    "type": "glossy-photo",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.25
   },
@@ -4388,7 +4388,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4413,7 +4413,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4438,7 +4438,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4463,7 +4463,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4488,7 +4488,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.5
   },
@@ -4513,7 +4513,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4538,7 +4538,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4563,7 +4563,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4588,7 +4588,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4613,7 +4613,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.5
   },
@@ -4638,7 +4638,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.1,
    "aging": 0.35
   },
@@ -4663,7 +4663,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.1,
    "aging": 0.35
   },
@@ -4688,7 +4688,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.1,
    "aging": 0.35
   },
@@ -4713,7 +4713,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.1,
    "aging": 0.35
   },
@@ -4738,7 +4738,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.35
   },
@@ -4763,7 +4763,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4788,7 +4788,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4813,7 +4813,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4838,7 +4838,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4863,7 +4863,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.5
   },
@@ -4888,7 +4888,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4913,7 +4913,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4938,7 +4938,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4963,7 +4963,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.15,
    "aging": 0.5
   },
@@ -4988,7 +4988,7 @@
    "type": "parchment",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.5
   },
@@ -5013,7 +5013,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5038,7 +5038,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5063,7 +5063,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5088,7 +5088,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5113,7 +5113,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.12
   },
@@ -5138,7 +5138,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5163,7 +5163,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5188,7 +5188,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5213,7 +5213,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5238,7 +5238,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.12
   },
@@ -5263,7 +5263,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5288,7 +5288,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5313,7 +5313,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5338,7 +5338,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5363,7 +5363,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.12
   },
@@ -5388,7 +5388,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5413,7 +5413,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5438,7 +5438,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5463,7 +5463,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5488,7 +5488,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.12
   },
@@ -5513,7 +5513,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5538,7 +5538,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5563,7 +5563,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5588,7 +5588,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0.12
   },
@@ -5613,7 +5613,7 @@
    "type": "watercolor",
    "tint": null,
    "printMode": "auto",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0.12
   },
@@ -5638,7 +5638,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -5663,7 +5663,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -5688,7 +5688,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -5713,7 +5713,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -5738,7 +5738,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -5763,7 +5763,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -5788,7 +5788,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -5813,7 +5813,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -5838,7 +5838,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -5863,7 +5863,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -5888,7 +5888,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -5913,7 +5913,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -5938,7 +5938,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -5963,7 +5963,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -5988,7 +5988,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -6013,7 +6013,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -6038,7 +6038,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -6063,7 +6063,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -6088,7 +6088,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -6113,7 +6113,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -6138,7 +6138,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -6163,7 +6163,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -6188,7 +6188,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -6213,7 +6213,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.02,
    "aging": 0
   },
@@ -6238,7 +6238,7 @@
    "type": "construction",
    "tint": "#141312",
    "printMode": "silhouette",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -6263,7 +6263,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6288,7 +6288,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6313,7 +6313,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6338,7 +6338,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6363,7 +6363,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -6388,7 +6388,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6413,7 +6413,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6438,7 +6438,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6463,7 +6463,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6488,7 +6488,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -6513,7 +6513,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6538,7 +6538,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6563,7 +6563,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6588,7 +6588,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6613,7 +6613,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -6638,7 +6638,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6663,7 +6663,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6688,7 +6688,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6713,7 +6713,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6738,7 +6738,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -6763,7 +6763,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6788,7 +6788,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6813,7 +6813,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6838,7 +6838,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.35,
    "aging": 0
   },
@@ -6863,7 +6863,7 @@
    "type": "tissue",
    "tint": "#f7f3ec",
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -6888,7 +6888,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -6913,7 +6913,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -6938,7 +6938,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -6963,7 +6963,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -6988,7 +6988,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -7013,7 +7013,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7038,7 +7038,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7063,7 +7063,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7088,7 +7088,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7113,7 +7113,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -7138,7 +7138,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7163,7 +7163,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7188,7 +7188,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7213,7 +7213,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7238,7 +7238,7 @@
    "type": "cardstock",
    "tint": null,
    "printMode": "none",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -7263,7 +7263,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7288,7 +7288,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7313,7 +7313,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7338,7 +7338,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7363,7 +7363,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
@@ -7388,7 +7388,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7413,7 +7413,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7438,7 +7438,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7463,7 +7463,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.06,
    "aging": 0
   },
@@ -7488,7 +7488,7 @@
    "type": "printer",
    "tint": null,
    "printMode": "inkjet",
-   "halftoneLpi": 85,
+   "halftoneLpi": 150,
    "wrinkle": 0.7,
    "aging": 0
   },
