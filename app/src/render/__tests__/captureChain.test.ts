@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { INSTANT_LO, LOG2_MAX, LOG2_MIN, NO_TONE_PARAMS, PUSH_BLACK, WHITE_EXPOSURE, buildToneLut, lutLookup, shoulder, toneEncoded, toneLinear, type ToneParams } from '../capture/toneLut';
-import { BW_WEIGHTS, CAMERA_NOISE_SD, FILM_CHROMA, FILM_GRAIN_TOE, FILM_STOCKS, GRAIN_CAL, INSTANT_MOTTLE, captureUniforms, glowWeights, lightLeaks, type CaptureFrameInfo } from '../capture/uniforms';
+import { BW_WEIGHTS, CAMERA_NOISE_SD, FILM_CHROMA, FILM_GRAIN_TOE, FILM_STOCKS, GRAIN_CAL, INSTANT_MOTTLE, PHONE_NOISE, captureUniforms, glowWeights, lightLeaks, type CaptureFrameInfo } from '../capture/uniforms';
 import { GLOW_NEAR, GLOW_WIDE, HALATION_AMOUNT, HALATION_TINT, captureReachMm, glowAmounts, phoneNr } from '../capture/plan';
 import { ATLAS_H, ATLAS_W, CELL_W, GLYPHS, glyphAtlas, glyphCodes } from '../capture/glyphs';
 import { DEFAULT_CAPTURE, FILM_STOCK_PRESETS, LEGACY_PHOTO, LEGACY_SCAN_NOISE_BASE, captureFor, captureFromLegacy, grainScale } from '../../model/capture';
@@ -60,6 +60,14 @@ describe('tone LUT', () => {
       expect(enc(lutLookup(lut, x, 2))).toBeCloseTo(0.95 * enc(lutLookup(ref, x, 2)), 6);
     }
     expect(LOG2_MAX - LOG2_MIN).toBe(17);
+  });
+});
+
+describe('phone noise', () => {
+  it('has less colour than brightness and small grains: no coloured clouds (REALISM_GAPS.md G6)', () => {
+    expect(Math.max(...PHONE_NOISE.chroma)).toBeLessThanOrEqual(0.6);
+    expect(PHONE_NOISE.texelsPer1920).toBeGreaterThanOrEqual(0.7);
+    expect(PHONE_NOISE.perLowLight).toBeCloseTo(6.5 / 255, 9);
   });
 });
 
