@@ -28,6 +28,9 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 | "I want you to spin up a fable agent to really think about and define how skill level should effect how things are done. For example you don't need a high skill level before you're able to lay down tape straight. I'm sure other things should be equally adjusted. While at it it should also better define how exactly the faults occure" (owner, 22 Dec) | `docs/SKILL_MODEL.md` written on `team/skill-model`; wired task by task on the branches above |
 | "I want you to set another agent to work on and research how to make the GUI more understandable" (owner, 22 Dec) | `team/gui-clarity` (contains `team/ui-fixes`: photo start in three places, Loose no longer stored as a choice, one honest stuck-down wording, long text breaks into lines, small-window fixes) |
 | "and I want a different agent to work on a spec for how to make a minimum version where I want as little choice as possible. Just good defaults depending on theme and skill level picked" (owner, 22 Dec) | Spec only, `team/minimal-spec`; the owner comments before anything is built |
+| Deleting pieces: "I want the pieces sometimes to rip a bit and sometimes to rip in half where a second peel is done as well. The animaiton needs to be quick to not be anoying. 1 second normally. 1.5 seconds if it rips" (owner, 22 Dec) | `team/delete-rip`. DOC-140..184 |
+| Shadows: "the letters on the left image look wrong. I think you're doing something wrong with the outline. It shouldn't cause a double shadow since neither the letter, nor the white outline lets though a lot of light. The new shadow overall are really good though" (owner, 22 Dec) | `team/realism-light`: one lamp is blocked once, stacked pieces share one shadow. Includes the yellow ghost of the second lamp. RND-065 |
+| Wet white glue next to dried: "Yes, as a choice" (owner, 22 Dec) | `team/glue`, after the new glue light |
 | Desk scraps: "this is really cool. Can they group a bit depending on source? Still overlapping though" (owner, 22 Dec) | `team/desk-groups`. DOC-185..206 |
 | "the water color needs work to be more realistic. The lines are too sharp and the colors should be more muted and blend into each other a bit. Look at some references" (owner, 21 Dec) | `team/watercolour` d2f0b19: clean washes, softer colours. Judge again on a card once the new paper is merged. PAP-58..62 |
 
@@ -54,7 +57,6 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 
 | Item | Notes / row IDs |
 |---|---|
-| Second lamp leaves a yellow shadow above raised letters | Seen 22 Dec with the new light |
 | Linear light, high-zoom detail, third dimension of contact shadows for very thin paper | RND-065..067, RND-075, RND-136 |
 | Newspaper prints photos too dark | Check after the realism merge |
 | Export while "Show original" is held must export the edited photo | CLR-24, S |
@@ -107,7 +109,7 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 
 | Item | Notes / row IDs |
 |---|---|
-| Delete animations, desk scraps, Simple interface with limits per panel, controls of cut paper, interface that follows skill (cloud agents; "Start cloud agents", "Yes, merge what passes") | Merged and pushed 22 Dec. UI-01..40, UI-79..93, DOC-140..206. Tab limit 6 and tool limit 9 raised by the owner in the cloud session |
+| Delete animations, desk scraps, Simple interface with limits per panel, controls of cut paper (approved by the owner 22 Dec), interface that follows skill (cloud agents; "Start cloud agents", "Yes, merge what passes") | Merged and pushed 22 Dec. UI-01..40, UI-79..93, DOC-140..206. Tab limit 6 and tool limit 9 raised by the owner in the cloud session |
 | Camera looks ("amazing. I love it"), photo colour, press bubbles, redo steps in the file ("I want to add the forward history to the save file.") | Approved on the review site 22 Dec. RND-095/096, CLR, GLU-141, DOC-062 |
 | Scissor lettering stays readable from Weekend crafter up | `lettering.test.ts` |
 | Failing edge-shadow, tape and fibre gates: look at the images first ("do that", owner) | Three tests were broken and are fixed; see Waiting for the rest |
@@ -125,7 +127,6 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 
 | Decision | Exact question | Source rows |
 |---|---|---|
-| Wet white glue | On the review site: "Should white glue also come in a wet version?" | GLU |
 | Edge-shadow gates (ask once the realism merge is judged) | `edgeao/profile` G6 and G7 measure the old pale shadow foot; accept the new, darker shadow and set the limits to it? Retire the one-time proofs `fibres/identity-off` and `edgeao/identity-tape-off`? | gates, RND-065 |
 
 ## Blocked
