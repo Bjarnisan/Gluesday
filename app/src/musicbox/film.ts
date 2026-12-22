@@ -23,6 +23,8 @@ import { compose, cranking, punch, when, type Hole, type Material, type Piece } 
 
 export interface MusicBoxOptions {
   project: Project;
+  /** The side the strip runs in from, where the comb then sits. Left out: where the card has least on it. */
+  from?: 'left' | 'right';
   /** Default on. */
   sound?: boolean;
   signal?: AbortSignal;
@@ -140,35 +142,59 @@ async function photograph(eng: Engine, project: Project, id: PageId): Promise<Sh
   return { id, project: p, pieces, boxed, busy };
 }
 
+const sizeOf = ({ widthPx: cw, heightPx: ch }: Project['canvas']) => (side: Side) => {
+  const k = Math.min(AREA[side].w / cw, AREA[side].h / ch);
+  return { k, w: Math.round(cw * k), h: Math.round(ch * k) };
+};
+
+/** The pages that play, in the order a card is read: front, inside, back. An empty page inside is not turned to. */
+async function survey(eng: Engine, project: Project, stop: () => void, each?: (done: number) => void): Promise<Shot[]> {
+  const ids: PageId[] = project.opening ? [...PAGE_IDS] : ['front'];
+  const shots: Shot[] = [];
+  for (const [i, id] of ids.entries()) {
+    stop();
+    const shot = await photograph(eng, project, id);
+    if (shot.pieces.length || id === 'front') shots.push(shot);
+    each?.((i + 1) / ids.length);
+  }
+  return shots;
+}
+
+/** An engine of its own for the length of `use`, so the card on screen is not touched. */
+async function withEngine<T>(use: (eng: Engine) => Promise<T>): Promise<T> {
+  const EngineCtor = liveEngine.constructor as new (opts: { viewport?: boolean }) => Engine;
+  const eng = new EngineCtor({ viewport: false });
+  const glCanvas = document.createElement('canvas');
+  try {
+    eng.attach(glCanvas);
+    return await use(eng);
+  } finally {
+    eng.releaseGpu();
+    eng.detach();
+    glCanvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+}
+
+/** Where the box goes when nobody chooses: what the dialog shows as picked. */
+export function pickSide(project: Project, signal?: AbortSignal): Promise<Side> {
+  return withEngine(async (eng) => {
+    const shots = await survey(eng, project, () => signal?.throwIfAborted());
+    return bestSpot(shots.map((s) => s.busy), sizeOf(shots[0].project.canvas)).side;
+  });
+}
+
 export async function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> {
   const t0 = performance.now();
   const stop = (): void => {
     if (o.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
   };
   const project = o.project;
-  // front first, then inside, then the back: the order a card is read in
-  const ids: PageId[] = project.opening ? [...PAGE_IDS] : ['front'];
-  const EngineCtor = liveEngine.constructor as new (opts: { viewport?: boolean }) => Engine;
-  const eng = new EngineCtor({ viewport: false });
-  const glCanvas = document.createElement('canvas');
   const pages: Page[] = [];
   let sink: Awaited<ReturnType<typeof videoSink>> | null = null;
-  try {
-    eng.attach(glCanvas);
-    const shots: Shot[] = [];
-    for (const id of ids) {
-      stop();
-      const shot = await photograph(eng, project, id);
-      // an empty page inside is not turned to
-      if (shot.pieces.length || id === 'front') shots.push(shot);
-      o.onProgress?.((0.08 * (ids.indexOf(id) + 1)) / ids.length);
-    }
-    const { widthPx: cw, heightPx: ch } = shots[0].project.canvas;
-    const size = (side: Side) => {
-      const k = Math.min(AREA[side].w / cw, AREA[side].h / ch);
-      return { k, w: Math.round(cw * k), h: Math.round(ch * k) };
-    };
-    const spot = bestSpot(shots.map((s) => s.busy), size);
+  return withEngine(async (eng) => {
+    const shots = await survey(eng, project, stop, (done) => o.onProgress?.(0.08 * done));
+    const size = sizeOf(shots[0].project.canvas);
+    const spot = bestSpot(shots.map((s) => s.busy), size, o.from);
     const card = size(spot.side);
     // the card a little to one side, so the strip can be seen coming in (and going out at the far side)
     const spare = W - card.w;
@@ -317,11 +343,8 @@ export async function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> 
       ...video, frames, seconds: frames / FPS, ms: performance.now() - t0, skill, spot, pieces: pages.reduce((m, p) => m + p.pieces.length, 0),
       notes: strikes.map((k) => ({ at: k.at, row: k.hole.row, wrong: k.hole.wrong })),
     };
-  } finally {
+  }).finally(() => {
     sink?.close();
     for (const p of pages) p.img.close();
-    eng.releaseGpu();
-    eng.detach();
-    glCanvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
-  }
+  });
 }

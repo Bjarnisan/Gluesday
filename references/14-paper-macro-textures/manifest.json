@@ -778,5 +778,41 @@
         "author":  "タバコはマーダー",
         "capture":  "photo",
         "realism_use":  "ground-truth"
+    },
+    {
+        "file":  "white-paper__fingerprint-macro-raking__flickr.jpg",
+        "subtopic":  "white-paper",
+        "title":  "2022 (365 challenge) - Week 10 (Macro) - Day 7 - (b) fingerprint on white paper",
+        "description":  "Macro of uncoated white paper with one inked fingerprint, black and white, low light from one side. The print is about 370 px wide; a fingertip print is about 15 mm, so roughly 0.04 mm/px and 41 mm across (est., medium confidence: the only close sample of white paper here with a known object in frame). Even pebble without clear direction, a few dark specks, one hair, one bright pit, slow light fall-off over the sheet. Luminance is not calibrated.",
+        "source_page":  "https://www.flickr.com/photos/31518985@N04/51932294486/",
+        "image_url":  "https://live.staticflickr.com/65535/51932294486_6e23a02f86_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "ambabheg",
+        "capture":  "photo",
+        "realism_use":  "ground-truth"
+    },
+    {
+        "file":  "watercolour-paper__cold-press-soft-side-light__itch.png",
+        "subtopic":  "watercolour-paper",
+        "title":  "Paper Textures (cover picture)",
+        "description":  "Photo of bare watercolour paper in soft light from one side: rounded cells and valleys, dim grey exposure, slow fall-off. No scale object. Cover picture of a set of six; the set itself was not fetched.",
+        "source_page":  "https://screwylightbulb.itch.io/paper-textures",
+        "image_url":  "https://img.itch.zone/aW1nLzg4MTg0MzYucG5n/original/WX6G7w.png",
+        "license":  "CC0",
+        "author":  "Screwy Lightbulb",
+        "capture":  "photo",
+        "realism_use":  "ground-truth"
+    },
+    {
+        "file":  "coloured-paper__stacked-dyed-sheets-edge-on__flickr.jpg",
+        "subtopic":  "coloured-paper",
+        "title":  "Coloured Paper 1",
+        "description":  "Shelf of dyed paper stacks seen from the front: strong clean colours, slight sag, thin dark gaps between sheets. Shows colour and stack edges, not a surface. No scale object.",
+        "source_page":  "https://www.flickr.com/photos/hisgett/3859559393/",
+        "image_url":  "https://live.staticflickr.com/3520/3859559393_800fb8e66e_b.jpg",
+        "license":  "CC BY 2.0",
+        "author":  "Tony Hisgett",
+        "capture":  "photo",
+        "realism_use":  "ground-truth"
     }
 ]

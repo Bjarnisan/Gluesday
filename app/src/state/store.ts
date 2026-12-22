@@ -43,6 +43,7 @@ export type DialogId =
   | 'export'
   | 'advent' // what is behind the calendar's doors (advent/ui/AdventDialog)
   | 'popup'
+  | 'take-photo' // the card on its table, ray traced through a lens (raytrace/photo)
   | 'open-project'
   | 'about'
   | 'references'

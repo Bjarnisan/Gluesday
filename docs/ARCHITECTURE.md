@@ -383,6 +383,16 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   `pricked` on the piece.
 - **Guard.** `craftbox/__tests__/stitches.test.ts`.
 
+### Pin holes
+
+- **What.** `craft: 'pins'` layers keep their holes (x, y, radius), made once by `craftbox/pins.ts` as the hand's skill had it.
+  A pierced piece keeps its share in `punctures`, by the pins layer that made them; `punctureLayers` turns that into layers
+  that exist only for drawing. `pinSprite.ts` stamps the holes, `ui/viewport/pinTool.ts` is the needle on the card,
+  `candle/flat.ts` `paintShine` lights them (and those of sewn things).
+- **Keep.** Holes in the card are drawn under every piece; a card without pins takes none of these paths. Shine is the
+  lighter of two, never their sum, so that close holes do not read as an open window.
+- **Guard.** `craftbox/__tests__/pins.test.ts`.
+
 ### Glitter and stickers
 
 - **Glitter.** A `glitter` layer is a deposit poured on glue and blown (`glitter/model.ts`, `actions.ts`; the
@@ -426,8 +436,10 @@ Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*
   the edge (26 mm in) is drawn there, the middle stays dot for dot. Never outside the flat card. Standard paints the card flat as
   always and then moves the finished picture (`render/edgeWarp.ts`: in the scene when a table is around the card, when the picture is
   laid on the desk otherwise); the 3D modes move the points of their sheets (`three/scene3d/build.ts`). Straight by `straightEdge`:
-  print, cut-out kit, the two inside pages in one picture, moving parts, the standing card. A file without a table: see-through beyond
+  print, cut-out kit, the two inside pages in one picture, moving parts, the advent calendar. A file without a table: see-through beyond
   the edge if it was asked for with `cutOut` (PNG, envelope, thumbnails, films), else straight. `crease.edge` is never stored.
+  The 3D card view (closed, open, standing) makes its own four faces: `ui/pages/card3d/book.ts crumpleOf` gives them the creases and
+  the outline, running out to nothing at the fold. The outline drawn round a picked piece follows too (`viewport/geometry.ts followEdge`).
   Without creases nothing of this runs or is compiled.
 
 ### Glue, wet and dried
@@ -569,6 +581,9 @@ layer). A worker that fails to start, crashes or cannot read a message makes its
   sound file or microphone recording and tune them; `sound.ts` is the computer-made voices; `film.ts` draws the film and
   writes it through `film/sink.ts`. Recordings that come with the program go in `recordings.ts` with their licence and
   credit (`ui/SoundCredits.tsx` shows them in About); the cut pieces are in `app/public/sounds/`, are fetched only when a pet sings, and the computer voice stands in if they cannot be read. **Guard:** `puppet/__tests__/`.
+- **Scissors in films** (`sound/scissors.ts`): one real CC0 recording of the blades, cut into short snips and slow closings
+  (`app/public/sounds/scissors-*.wav`), with the paper made by the computer on top (`sound/synth.ts`). A snip's time is
+  the moment the blades meet. If the pieces cannot be read, the paper alone is heard. **Guard:** `sound/__tests__/scissors.test.ts`.
 - **Quick card** (`quick/`, design `docs/MINIMAL_VERSION.md`): occasion, skill, words and photo give a finished card.
   `composeCard.ts` is a pure function (same input, same project to the last seed); `QuickApp.tsx` the screens;
   `entry.ts` which of the two apps opens (`?demo` and `?dialog` links open the full one). **Guard:**

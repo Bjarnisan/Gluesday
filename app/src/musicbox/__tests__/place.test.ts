@@ -22,6 +22,17 @@ describe('where the music box is fitted', () => {
     expect(bestSpot([card((x, y) => y < 0.65 && (x > 0.6 || x < 0.4))], size).side).toBe('bottom');
   });
 
+  it('keeps to the side that was chosen, at its emptiest place', () => {
+    const map = card((x, y) => x > 0.6 && y < 0.5);
+    const s = bestSpot([map], size, 'right');
+    expect(s.side).toBe('right');
+    expect(s.at).toBeGreaterThan(0.6);
+    expect(bestSpot([card(() => false)], size, 'left').side).toBe('left');
+    // left alone, the choice of that same side lands in the same place
+    const own = bestSpot([map], size);
+    expect(bestSpot([map], size, own.side)).toEqual(own);
+  });
+
   it('keeps off what one of several pages has there', () => {
     expect(bestSpot([card(() => false), card((x) => x > 0.6)], size).side).toBe('left');
   });

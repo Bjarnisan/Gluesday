@@ -1,0 +1,193 @@
+/**
+ * Where the light of a photo comes from. The Light tab says which lamps there are, from which side they shine, how warm and how strong
+ * (RigGpu); here each becomes a thing with a size, at a distance, in a room: a window with panes, a lamp shade, a flame. So light falls
+ * off over the table and shadows are sharp where things touch, without a number for either.
+ *
+ * UNITS. As everywhere in the tracer: a white sheet at the middle of the card, under all of the light, shows about 1.
+ */
+import { AUTHOR_KEY_AZ } from '../../model/sceneData';
+import type { LightKind } from '../../model/types';
+import type { RigGpu } from '../../render/contracts';
+import { lampsFromRig, type EnvLamp } from '../../render/environment';
+import { luminance, type RtLight, type RtRigLight, type V3 } from '../scene';
+
+/** The room picture is drawn from in this many cells each way. */
+export const SKY_CELLS = 128;
+/** Share of the light on the card that comes from the room itself. Little, beside a window: that is what makes one side of
+ * everything darker. (The live picture has about a half.) */
+export const ROOM_SHARE = 0.13;
+/** How a lamp's rectangle glows (RtLight.shape, glow()). */
+export const SHAPE = { plain: 0, window: 1, round: 2 } as const;
+
+/** Lamps stand on or near the table, mm: closest and furthest, and how large they are for the softness that was set. */
+const PLACE: Record<LightKind | 'flash', { near: number; far: number; size: number; tall: number; shape: number }> = {
+  window: { near: 480, far: 1500, size: 0.62, tall: 1.35, shape: SHAPE.window },
+  softbox: { near: 800, far: 1400, size: 0.7, tall: 1, shape: SHAPE.plain },
+  lamp: { near: 450, far: 750, size: 0.55, tall: 0.8, shape: SHAPE.round },
+  sun: { near: 1e6, far: 1e6, size: 1, tall: 1, shape: SHAPE.plain },
+  candle: { near: 300, far: 450, size: 0.6, tall: 2.2, shape: SHAPE.round },
+  fairy: { near: 900, far: 1300, size: 0.8, tall: 1.4, shape: SHAPE.round },
+  fire: { near: 1200, far: 1800, size: 0.7, tall: 0.6, shape: SHAPE.round },
+  flash: { near: 300, far: 600, size: 1, tall: 1, shape: SHAPE.plain },
+};
+
+/** As glow() in wgsl.ts, luminance only. */
+export function glow(shape: number, a: number, b: number): number {
+  if (shape === SHAPE.round) return a * a + b * b > 1 ? 0 : 1 - 0.35 * (a * a + b * b);
+  if (shape === SHAPE.window) {
+    const cell = (x: number, n: number): number => {
+      const f = ((x * 0.5 + 0.5) * n) % 1;
+      return Math.min(f, 1 - f) / n;
+    };
+    if (Math.min(cell(a, 2), cell(b, 3) * 1.2) < 0.018) return 0.03;
+    const t = Math.min(1, Math.max(0, (b + 0.75) / 1.1)), s = t * t * (3 - 2 * t);
+    return 0.564 + (0.995 - 0.564) * s;
+  }
+  return 1;
+}
+
+/** What a flat white sheet at p shows of a lamp of radiance 1. */
+export function flatOf(l: Pick<RtLight, 'center' | 'u' | 'v' | 'dir' | 'shape'>, p: V3): number {
+  const N = 48, area = 4 * Math.hypot(...l.u) * Math.hypot(...l.v);
+  let e = 0;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const a = ((i + 0.5) / N) * 2 - 1, b = ((j + 0.5) / N) * 2 - 1;
+    const d = [0, 1, 2].map((k) => l.center[k] + l.u[k] * a + l.v[k] * b - p[k]);
+    const r2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
+    e += (glow(l.shape ?? 0, a, b) * Math.max(0, d[2]) * Math.max(0, -(d[0] * l.dir[0] + d[1] * l.dir[1] + d[2] * l.dir[2]))) / (r2 * r2);
+  }
+  return (e * area) / (N * N) / Math.PI;
+}
+
+/** A window or a lamp is seldom above the table: what is set higher than 33 degrees comes down, more the higher it is. */
+export const lowered = (elDeg: number): number => (elDeg <= 33 ? elDeg : 33 + (elDeg - 33) * 0.25);
+
+const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
+
+export interface Placed {
+  lamps: RtLight[];
+  suns: RtRigLight[];
+  /** The main lamp as the rig has it. */
+  key: EnvLamp | null;
+  /** What a white sheet at the middle of the card shows of all of them. */
+  white: number;
+}
+
+/** The rig's lamps as things round the table. `mid` = the middle of the card's face, mm. */
+export function placeLamps(rig: RigGpu, mid: V3): Placed {
+  const lamps: RtLight[] = [], suns: RtRigLight[] = [];
+  const seen = lampsFromRig(rig, mid);
+  // an old card has one lamp without a kind, at no distance: it lies by a window
+  if (rig.classic && seen[0]) seen[0] = { ...seen[0], kind: 'window', half: Math.max(seen[0].half, 0.35) };
+  let white = 0;
+  seen.forEach((l, i) => {
+    // a second "window" is the light that comes back from the room on the other side: a wall, and the room here gives part of it itself
+    const wall = i > 0 && l.kind === 'window';
+    const flat = [0, 1, 2].map((c) => rig.col[4 * i + c] * (wall ? 0.35 : 1)) as V3; // what a white sheet shows of it
+    if (luminance(flat) < 1e-4) return;
+    white += luminance(flat);
+    if (l.kind === 'sun') {
+      suns.push({ position: null, direction: l.dir, color: flat, radius: Math.sin(0.0047), falloff: null });
+      return;
+    }
+    const k = PLACE[l.kind], az = Math.atan2(l.dir[1], l.dir[0]), set = (Math.asin(clamp(l.dir[2], 0.05, 1)) * 180) / Math.PI;
+    const el = ((l.kind === 'flash' ? set : lowered(set)) * Math.PI) / 180;
+    const p = rig.pos.subarray(4 * i, 4 * i + 4);
+    const far = p[3] > 0.5 ? Math.hypot(p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]) : 1e9;
+    const D = clamp(far, wall ? 1200 : k.near, k.far), to: V3 = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
+    const r = D * Math.tan(clamp(l.half, 0.012, 0.6)) * k.size;
+    const right: V3 = [-Math.sin(az), Math.cos(az), 0];
+    // a window stands upright in its wall, a lamp looks at the card
+    const upright = l.kind === 'window' || l.kind === 'fire';
+    const dir: V3 = upright ? [-Math.cos(az), -Math.sin(az), 0] : [-to[0], -to[1], -to[2]];
+    const up: V3 = upright ? [0, 0, 1] : [-Math.sin(el) * Math.cos(az), -Math.sin(el) * Math.sin(az), Math.cos(el)];
+    // (a window that would reach below the table is cut off there)
+    const tall = upright ? Math.min(r * k.tall, to[2] * D - 40) : r * k.tall;
+    const lamp: RtLight = { center: [mid[0] + to[0] * D, mid[1] + to[1] * D, mid[2] + to[2] * D], u: right.map((x) => x * r) as V3, v: up.map((x) => x * tall) as V3, dir, radiance: [0, 0, 0], shape: wall ? SHAPE.plain : k.shape };
+    const g = Math.max(1e-9, flatOf(lamp, mid));
+    lamp.radiance = flat.map((x) => x / g) as V3;
+    lamps.push(lamp);
+  });
+  return { lamps, suns, key: seen[0] ?? null, white };
+}
+
+/** How much of a lamp's own colour a camera leaves in the picture when it balances the white by itself: candlelight stays warm. */
+const KEPT = 0.3;
+
+/** rgb to multiply the picture with (its brightness stays): 1, 1, 1 when the camera took no colour away. */
+export function keptWarmth(rig: Pick<RigGpu, 'col' | 'emit' | 'classic'>): V3 {
+  if (rig.classic) return [1, 1, 1];
+  const own = [rig.emit[0], rig.emit[1], rig.emit[2]] as V3, seen = [rig.col[0], rig.col[1], rig.col[2]] as V3;
+  const a = luminance(own), b = luminance(seen);
+  if (a < 1e-5 || b < 1e-5) return [1, 1, 1];
+  const t = own.map((x, c) => clamp(((x / a) * b) / Math.max(1e-5, seen[c]), 0.1, 4) ** KEPT) as V3, l = luminance(t);
+  return t.map((x) => x / l) as V3;
+}
+
+/** How far the room is turned so that its window side is where the main lamp is. */
+export const roomYaw = (rig: RigGpu, key: EnvLamp | null): number => (rig.envOn > 0.5 || !key ? rig.envYawRad : Math.atan2(-key.dir[1], key.dir[0]) - (AUTHOR_KEY_AZ * Math.PI) / 180);
+
+/** The room round the table as a light source. */
+export interface Sky {
+  size: number;
+  /** Radiance, hemi-octahedral, 4 floats a texel. */
+  data: Float32Array<ArrayBuffer>;
+  /** SKY_CELLS x SKY_CELLS x (keep, other cell, chance, 0). */
+  table: Float32Array<ArrayBuffer>;
+}
+
+/** What a flat white sheet shows of a room picture: rgb. */
+export function skyFlat(px: Float32Array, size: number): V3 {
+  const up: V3 = [0, 0, 0];
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const sx = ((i + 0.5) / size) * 2 - 1, sy = ((j + 0.5) / size) * 2 - 1;
+    const x = (sx + sy) / 2, y = (sx - sy) / 2, z = 1 - Math.abs(x) - Math.abs(y), l = Math.hypot(x, y, z);
+    const w = (2 / (size * size * l ** 3)) * (z / l) / Math.PI; // solid angle of the texel, times the cosine, over pi
+    for (let c = 0; c < 3; c++) up[c] += px[(j * size + i) * 4 + c] * w;
+  }
+  return up;
+}
+
+/** The room scaled so that it gives `share` of all the light on the card, and the table to draw directions from. */
+export function makeSky(px: Float32Array, size: number, lampWhite: number, share = ROOM_SHARE): Sky {
+  const k = ((share / (1 - share)) * lampWhite) / Math.max(1e-6, luminance(skyFlat(px, size)));
+  const data = new Float32Array(px.length);
+  for (let i = 0; i < px.length; i++) data[i] = i % 4 === 3 ? 1 : px[i] * k;
+  return { size, data, table: aliasTable(data, size) };
+}
+
+/** Walker's alias table over the cells, by the light each sends (and a little of everything, so nothing is missed). */
+export function aliasTable(data: Float32Array, size: number): Float32Array<ArrayBuffer> {
+  const N = SKY_CELLS, n = N * N, s = size / N, p = new Float64Array(n);
+  let sum = 0;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let v = 0;
+    for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
+      const o = ((y * s + j) * size + x * s + i) * 4;
+      v += luminance([data[o], data[o + 1], data[o + 2]]);
+    }
+    const sx = ((x + 0.5) / N) * 2 - 1, sy = ((y + 0.5) / N) * 2 - 1, a = (sx + sy) / 2, b = (sx - sy) / 2;
+    sum += p[y * N + x] = v / Math.hypot(a, b, 1 - Math.abs(a) - Math.abs(b)) ** 3;
+  }
+  const mean = sum / n || 1;
+  sum = 0;
+  for (let i = 0; i < n; i++) sum += p[i] += 0.1 * mean;
+  const out = new Float32Array(n * 4), small: number[] = [], large: number[] = [], q = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    out[4 * i + 2] = p[i] / sum;
+    q[i] = (p[i] / sum) * n;
+    (q[i] < 1 ? small : large).push(i);
+  }
+  while (small.length && large.length) {
+    const a = small.pop()!, b = large[large.length - 1];
+    out[4 * a] = q[a];
+    out[4 * a + 1] = b;
+    q[b] -= 1 - q[a];
+    if (q[b] < 1) small.push(large.pop()!);
+  }
+  for (const i of [...small, ...large]) {
+    out[4 * i] = 1;
+    out[4 * i + 1] = i;
+  }
+  return out;
+}

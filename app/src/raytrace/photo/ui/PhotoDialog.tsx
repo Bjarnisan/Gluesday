@@ -1,0 +1,176 @@
+/**
+ * Take a photo: the card on its table, as a camera would see it. Choose where the camera is (the first one is good), press the
+ * button, watch it get sharper. The work itself is in ../job.ts, so this window can be closed meanwhile. Loaded when it is opened.
+ */
+import { useEffect, useRef, useState } from 'react';
+import type { PixelImage } from '../../../engine/renderModes';
+import { download, fmtBytes, safeName } from '../../../export/run';
+import { useStore } from '../../../state/store';
+import { Button, ChoiceChips, Dialog, DialogCloseButton, Spinner, StickyNote } from '../../../ui/kit';
+import { LevelScope } from '../../../ui/level/LevelScope';
+import { Setting } from '../../../ui/level/Setting';
+import { ANGLES } from '../camera';
+import { aboutTime, another, chooseAngle, chooseQuality, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
+import './photo.css';
+
+function Picture(props: { px: PixelImage; label: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    c.width = props.px.width;
+    c.height = props.px.height;
+    c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(props.px.data), props.px.width, props.px.height), 0, 0);
+  }, [props.px]);
+  return <canvas ref={ref} role="img" aria-label={props.label} />;
+}
+
+async function toBlob(px: PixelImage, type: 'image/jpeg' | 'image/png'): Promise<Blob> {
+  const c = new OffscreenCanvas(px.width, px.height);
+  c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
+  return c.convertToBlob({ type, quality: 0.95 });
+}
+
+/** At 250 dots to the inch, which nobody sees any more. */
+const inPrint = (px: PixelImage): string => [px.width, px.height].map((n) => Math.round((n / 250) * 2.54)).join(' × ');
+
+export default function PhotoDialog() {
+  const close = useStore((s) => s.closeDialog);
+  const job = usePhoto();
+  const [saved, setSaved] = useState<string | null>(null);
+  const kept = useRef(false);
+  useEffect(() => {
+    void openPhoto(useStore.getState().project);
+    return () => {
+      leavePhoto();
+      if (kept.current) putAway();
+    };
+  }, []);
+
+  const { phase, picture, previews } = job;
+  const taking = phase === 'taking', done = phase === 'done';
+  const angle = ANGLES.find((a) => a.id === job.angle)!;
+  const shown = picture ?? previews[job.angle] ?? null;
+  const time = guessMs(job.quality, job.speed);
+
+  const name = () => `${safeName(useStore.getState().project.name)} photo`;
+  const save = async () => {
+    const blob = await toBlob(picture!, 'image/jpeg'), url = URL.createObjectURL(blob), file = `${name()}.jpg`;
+    download(url, file);
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    kept.current = true;
+    setSaved(`Saved ${file} (${picture!.width} × ${picture!.height}, ${fmtBytes(blob.size)}) to your downloads.`);
+  };
+  const copy = async () => {
+    try {
+      // (asked for inside the click; the picture follows)
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': toBlob(picture!, 'image/png') })]);
+      kept.current = true;
+      setSaved('Copied. Paste it into a message or an e-mail.');
+    } catch {
+      setSaved('This browser does not let me copy the photo. Save it instead.');
+    }
+  };
+
+  return (
+    <Dialog
+      title="Take a photo"
+      icon="camera"
+      onClose={close}
+      width={920}
+      footer={
+        taking ? (
+          <>
+            <Button variant="plain" onClick={giveUp}>
+              Cancel
+            </Button>
+            <Button variant="primary" size="lg" onClick={stopAndKeep} disabled={!picture} title="Ends here and keeps the photo as sharp as it is now">
+              Stop and keep it
+            </Button>
+          </>
+        ) : done ? (
+          <>
+            <Button
+              variant="plain"
+              onClick={() => {
+                setSaved(null);
+                kept.current = false;
+                another(useStore.getState().project);
+              }}
+            >
+              Take another
+            </Button>
+            <Button onClick={() => void copy()}>Copy photo</Button>
+            <Button variant="primary" size="lg" icon="download" onClick={() => void save()}>
+              Save photo
+            </Button>
+          </>
+        ) : (
+          <>
+            <DialogCloseButton variant="plain">Close</DialogCloseButton>
+            <Button variant="primary" size="lg" onClick={() => void takePhoto()} disabled={phase !== 'ready'}>
+              Take the photo
+            </Button>
+          </>
+        )
+      }
+    >
+      <LevelScope id="dialog:photo" title="Take a photo" level="simple" chip="none">
+        <div className="photo">
+          <div className="photo-view">
+            {shown ? <Picture px={shown} label={done ? 'Your photo' : taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : 'Laying your card on the table…'} />}
+          </div>
+          <div className="photo-side">
+            {phase === 'failed' ? (
+              <p className="pk-dlg-error" role="alert">
+                No photo this time: {job.note}
+              </p>
+            ) : taking ? (
+              <div role="status">
+                <h3 className="pk-exp-question">{picture ? 'It gets sharper as you watch' : 'Opening the shutter…'}</h3>
+                <div className="photo-bar" role="progressbar" aria-label="How far the photo is" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(job.progress.share * 100)}>
+                  <span style={{ width: `${(100 * job.progress.share).toFixed(1)}%` }} />
+                </div>
+                <p className="photo-left">{job.progress.leftMs != null ? `${aboutTime(job.progress.leftMs)} to go`.replace(/^./, (c) => c.toUpperCase()) : 'Working out how long it takes…'}</p>
+                <p className="pk-dlg-hint">You can close this window and go on with your card: the photo keeps developing, and changes you make now are not in it. Leave this browser tab open. In a hidden tab it goes on too, but it can be slower.</p>
+              </div>
+            ) : done ? (
+              <>
+                <h3 className="pk-exp-question">Here it is</h3>
+                <p className="pk-dlg-hint">{job.note ?? `${picture!.width} × ${picture!.height} dots: a print stays sharp up to about ${inPrint(picture!)} cm.`}</p>
+                {saved && (
+                  <StickyNote seed="photo-saved" color="#d9f2c4">
+                    <span role="status">{saved}</span>
+                  </StickyNote>
+                )}
+              </>
+            ) : (
+              <>
+                <Setting level="simple">
+                  <div className="pk-field-label pk-np-label">Where is the camera?</div>
+                  <div className="photo-angles" role="radiogroup" aria-label="Where is the camera?">
+                    {ANGLES.map((a) => (
+                      <button key={a.id} type="button" role="radio" aria-checked={a.id === job.angle} className={`photo-angle ${a.id === job.angle ? 'is-active' : ''}`} onClick={() => chooseAngle(a.id)} title={a.about}>
+                        <span className="photo-thumb">{previews[a.id] && <Picture px={previews[a.id]} label="" />}</span>
+                        <span>{a.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="pk-dlg-hint">{angle.about}.</p>
+                </Setting>
+                <Setting level="simple">
+                  <div className="pk-field-label pk-np-label">How good?</div>
+                  <ChoiceChips<QualityId> ariaLabel="How good?" value={job.quality} onChange={chooseQuality} columns={3} options={QUALITIES.map((q) => ({ value: q.id, label: q.name, hint: `${q.long} dots along the long side` }))} />
+                  <p className="pk-dlg-hint" role="status">
+                    {time ? `Takes ${aboutTime(time)} on this computer. The light is followed ray by ray, so better means longer.` : 'Working out how long it takes on this computer…'}
+                  </p>
+                </Setting>
+                <p className="pk-dlg-hint">The light and the table are the ones of your card. Change them in the Light tab.</p>
+              </>
+            )}
+          </div>
+        </div>
+      </LevelScope>
+    </Dialog>
+  );
+}

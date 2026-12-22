@@ -22,9 +22,12 @@
  */
 
 /** Bytes of the uniform block. */
-export const PARAMS_BYTES = 192;
+export const PARAMS_BYTES = 224;
 export const LIGHT_FLOATS = 20;
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
+import { PHOTO_CAMERA, PHOTO_SKY, PHOTO_WGSL } from './photo/wgsl';
+import { BODY_BINDINGS, BODY_BOUNCE, BODY_STEP, BODY_WGSL } from './matter/body';
+import type { Quality } from './quality';
 import { SURFACE_WGSL } from './surface';
 
 export const MATERIAL_FLOATS = 60;
@@ -41,11 +44,16 @@ struct Params {
   spp: u32, bounces: u32, lightCount: u32, flags: u32,
   farZ: f32, lightPowerSum: f32, clampL: f32, rowCount: u32,
   eye: vec3f, tilted: f32, camFwd: vec3f, c0: f32, camRight: vec3f, c1: f32, camDown: vec3f, c2: f32,
+  lens: vec4f, focus: vec4f,   // photo: x = radius of the lens opening; the plane that is sharp (normal, distance from 0)
 };
 @group(0) @binding(0) var<uniform> P: Params;
 `;
 
-export const TRACE_WGSL = /* wgsl */ `${COMMON}
+/** The tracer's kernel. What only a photo needs is left out of the live one altogether. */
+export function traceWgsl(quality: Quality): string {
+  const photo = (wgsl: string): string => (quality === 'photo' ? wgsl : '');
+  const v = quality === 'photo' ? 'var' : 'let'; // (in a photo light comes out of the paper somewhere else than it went in)
+  return /* wgsl */ `${COMMON}
 struct Node { min0: vec3f, ref0: u32, max0: vec3f, n0: u32, min1: vec3f, ref1: u32, max1: vec3f, n1: u32 };
 struct Tri { v0: vec3f, mat: u32, e1: vec3f, pad1: f32, e2: vec3f, pad2: f32 };
 struct Attr { n0: vec3f, u0: f32, n1: vec3f, v0: f32, n2: vec3f, u1: f32, v1: f32, u2: f32, v2: f32, pad: f32 };
@@ -59,7 +67,7 @@ struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32,
  * from the card centre, u = (radius, D^2 + a^2, a^2), v = (tau, dir.z, 0), rad = what a white flat sheet at the card centre
  * shows (render/light.ts falloff, tempered by tau). kind 2: the same at infinity, u.x = sine of its half-angle.
  */
-struct Light { center: vec3f, power: f32, u: vec3f, area: f32, v: vec3f, kind: f32, dir: vec3f, p1: f32, rad: vec3f, p2: f32 };
+struct Light { center: vec3f, power: f32, u: vec3f, area: f32, v: vec3f, kind: f32, dir: vec3f, p1: f32, rad: vec3f, p2: f32 };   // (p1: shape of a lamp of a photo)
 struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, mats: array<Mat> };
 
 @group(0) @binding(1) var<storage, read> nodes: array<Node>;
@@ -74,7 +82,7 @@ struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, mats: a
 @group(0) @binding(9) var paperTex: texture_2d_array<f32>;   // fibre, tooth, formation, crumple (three/material/textures.ts)
 @group(0) @binding(10) var paperSamp: sampler;
 @group(0) @binding(11) var roomTex: texture_2d<f32>;   // what mirrors see (room.ts)
-
+${photo(BODY_BINDINGS)}
 const PI = 3.14159265358979;
 const F_SH = 1u;       // the room is 9 spherical harmonics (scn.sh) instead of the simple gradient
 const F_WHITE = 2u;    // debug: every material white and opaque
@@ -231,12 +239,13 @@ fn lampHit(o: vec3f, d: vec3f, tmax: f32) -> vec4f {
     if (t <= 0.0 || t >= best) { continue; }
     let q = o + d * t - L.center;
     if (abs(dot(q, L.u)) > dot(L.u, L.u) || abs(dot(q, L.v)) > dot(L.v, L.v)) { continue; }
-    best = t; r = vec4f(L.rad, (L.power / P.lightPowerSum) * t * t / (L.area * -c));
+    var rad = L.rad;${photo(` let g = glow(L.p1, dot(q, L.u) / dot(L.u, L.u), dot(q, L.v) / dot(L.v, L.v)); if (g.x < 0.0) { continue; } rad *= g;`)}
+    best = t; r = vec4f(rad, (L.power / P.lightPowerSum) * t * t / (L.area * -c));
   }
   return r;
 }
-
-${SURFACE_WGSL}
+${photo(PHOTO_WGSL)}
+${SURFACE_WGSL}${photo(BODY_WGSL)}
 fn tent(x: f32) -> f32 { return select(1.0 - sqrt(2.0 - 2.0 * x), sqrt(2.0 * x) - 1.0, x < 0.5); }
 
 @compute @workgroup_size(8, 8)
@@ -253,7 +262,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     var o = vec3f(xy, P.farZ); var d = vec3f(0.0, 0.0, -1.0);
     if (P.tilted > 0.5) {
       let q = (xy - P.view.xy) / P.view.zw * 2.0 - 1.0;
-      o = P.eye; d = normalize(P.camFwd + P.camRight * q.x + P.camDown * q.y);
+      o = P.eye; d = normalize(P.camFwd + P.camRight * q.x + P.camDown * q.y);${photo(PHOTO_CAMERA)}
     } else if (P.camHeight > 0.0) { o = vec3f(P.view.xy + P.view.zw * 0.5, P.camHeight); d = normalize(vec3f(xy, 0.0) - o); }
     var thr = vec3f(1.0); var L = vec3f(0.0); var pdfPrev = 0.0;
     var away = vec3f(0.0);       // how far a mirror seen from the camera above the card looks past straight up
@@ -316,21 +325,22 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       if (h.tri == NONE) {
         var sky = envL(d);
         if (mirrored.x + mirrored.y + mirrored.z > 0.0) { var r = roomL(normalize(d + away)); if (soft) { r *= /*SOFT_A*/ 1.22 / (1.0 + r / /*SOFT_B*/ 30.0); } sky = mix(sky, r, mirrored); }
+        ${photo('sky = skyL(d); if (b > 0u) { let ps = skyPdf(d); sky *= pdfPrev * pdfPrev / (pdfPrev * pdfPrev + ps * ps); }')}
         L += min(thr * sky, vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
       let T = tris[h.tri]; let A = attrs[h.tri]; var m = scn.mats[T.mat & MAT_IX];
       if (paint.x >= 0.0) { m.color = paint; m.layer = -1; }
       let w0 = 1.0 - h.u - h.v;
-      let p = T.v0 + T.e1 * h.u + T.e2 * h.v;
+      ${v} p = T.v0 + T.e1 * h.u + T.e2 * h.v;
       let nOut = normalize(A.n0 * w0 + A.n1 * h.u + A.n2 * h.v);
-      let ng = normalize(cross(T.e1, T.e2));   // outward: upload turns every triangle the right way round
+      ${v} ng = normalize(cross(T.e1, T.e2));   // outward: upload turns every triangle the right way round
       let uv = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
       let wo = -d; let look = surfaceAt(m, p, uv, nOut, ng, wo, b, h.t);
-      let s = look.s; let ns = s.n; let col = look.col;
+      ${v} s = look.s; let ns = s.n; let col = look.col;
       if (b == 0u && P.tilted < 0.5 && P.c2 > 0.0) { away = vec3f((p.xy - vec2f(P.c0, P.c1)) / P.c2 * select(1.0, /*PRINT_CURL*/ 1.12, m.extra.w > 0.0), 0.0); soft = m.extra.w > 0.0; }
       if (b == 0u) { sA += vec4f(col * thr, p.z); sN += vec4f(ns, 0.0); }
 
-      let up = p - ng * min(P.sink, m.thickness * 0.5); let down = p - ng * (m.thickness * 0.5);
-
+      ${v} up = p - ng * min(P.sink, m.thickness * 0.5); ${v} down = p - ng * (m.thickness * 0.5);
+${photo(BODY_STEP)}
       if (P.lightCount > 0u) {
         let c = rand2(); let u = rand2();
         let pick = pickLight(c.x); let Lt = scn.lights[u32(pick.x)];
@@ -356,31 +366,33 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
         if ((P.flags & F_ROOM) != 0u && !area) { f = max(vec3f(0.0), f - gMirror); }
         if (area) {
           let cl = -dot(wi, Lt.dir);
-          if (cl > 0.0) { let pl = pick.y * r2 / (Lt.area * cl); gain = Lt.rad * (pl / (pl * pl + pb * pb)); }
+          if (cl > 0.0) { let pl = pick.y * r2 / (Lt.area * cl); gain = Lt.rad * (pl / (pl * pl + pb * pb))${photo(' * max(vec3f(0.0), glow(Lt.p1, 2.0 * u.x - 1.0, 2.0 * u.y - 1.0))')}; }
         }
         if (max(f.x, max(f.y, f.z)) > 0.0 && gain.x + gain.y + gain.z > 0.0) {
-          if (traceRay(org, wi, 0.0, r * 0.99999, true, NONE).tri == NONE) { L += min(thr * f * gain * open, vec3f(P.clampL)); }
+          if (traceRay(org, wi, 0.0, r * 0.99999, true, NONE).tri == NONE${photo(' && fibresLet(p, wi, ng)')}) { L += min(thr * f * gain * open, vec3f(P.clampL)); }
         }
       }
+${photo(PHOTO_SKY)}
       if (b == P.bounces) { break; }
-      let wi = sampleSurf(s, wo);
+      ${v} wi = sampleSurf(s, wo);
       var pb = 0.0; let f = evalSurf(s, wo, wi, &pb);
       if (pb <= 1e-8) { break; }
       thr *= f / pb; pdfPrev = pb;
       mirrored = vec3f(0.0);
       if ((P.flags & F_ROOM) != 0u) { mirrored = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9))); }
-      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, thr.z)), 0.05, 1.0); if (rand2().x >= q) { break; } thr /= q; }
+${photo(BODY_BOUNCE)}      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, thr.z)), 0.05, 1.0); if (rand2().x >= q) { break; } thr /= q; }
       o = select(down, up, dot(wi, ng) > 0.0); d = wi;
     }
     L *= P.exposure;
     if (!(L.x + L.y + L.z < 1e6)) { L = vec3f(0.0); }
     let y = dot(L, vec3f(0.2126, 0.7152, 0.0722));
-    sum += vec4f(L, y * y);
+    ${photo('sN.w += 1.0; ')}sum += vec4f(L, y * y);
   }
   if (P.sampleStart == 0u) { acc[id] = sum; aux[id * 2u] = sA; aux[id * 2u + 1u] = sN; }
   else { acc[id] += sum; aux[id * 2u] += sA; aux[id * 2u + 1u] += sN; }
 }
 `;
+}
 
 /**
  * Edge-stopping a-trous wavelet filter (the spatial half of SVGF, Schied 2017) on light divided by paper colour, so

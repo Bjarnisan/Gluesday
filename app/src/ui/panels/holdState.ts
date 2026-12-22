@@ -51,6 +51,7 @@ export function pieceHold(project: Pick<Project, 'styleId' | 'pieceDefaults' | '
   if (layer.kind === 'tape') return { kind: 'tape-strip', short: 'Tape', text: 'Tape strip', tip: 'A strip of tape. It holds the pieces it covers until you move it or lift it.' };
   if (layer.kind === 'glue') return { kind: 'smear', short: 'Smear', text: `Glue: ${getGlueType(layer.glue).name}`, tip: 'A glue smear you painted. It is for looks: a loose piece on it can still move until you fix it in place.' };
   if (layer.kind === 'glitter') return { kind: 'glitter', short: 'Glitter', text: 'Glitter', tip: 'Glitter held by the glue it sits on.' };
+  if (layer.kind === 'craft' && layer.craft === 'pins') return { kind: 'glued', short: 'Pricked', text: 'Pricked', tip: 'Holes through the paper. They stay where they were made.' };
   if (layer.kind === 'craft')
     return layer.craft === 'thread' || layer.sewn
       ? { kind: 'glued', short: 'Sewn', text: 'Sewn on', tip: `Sewn through the card. ${moveNote(storedMode(project)).long}` }

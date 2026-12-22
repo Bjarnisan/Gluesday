@@ -20,8 +20,15 @@ import { mat3Mul, mat3Translate } from '../render/glkit';
 import { SceneBuilder, type Scene3D } from '../three/scene3d';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, type AdapterOptions } from './fromScene3d';
+import { aim, type PhotoAngle } from './photo/camera';
+import { keptWarmth, makeSky, ROOM_SHARE, placeLamps, roomYaw } from './photo/light';
+import { footprint, layTable, paintTable } from './photo/table';
+import { develop, type PhotoHooks } from './photo/take';
+import { environmentDef } from '../render/environmentDefs';
 import { RoomBaker } from './room';
-import type { RtCamera, RtScene, RtTexture } from './scene';
+import { luminance, type RtCamera, type RtScene, type RtTexture, type V3 } from './scene';
+import type { Quality } from './quality';
+import { LIFE } from './shape/life';
 import { RayTracer } from './tracer';
 
 /** Samples per pixel of a settled viewport picture, a kept export and a small preview. */
@@ -74,6 +81,8 @@ interface Job {
   /** Canvas px rect, or a tilted camera. */
   rect: Box;
   camera?: RtCamera;
+  /** Absent: live. */
+  quality?: Quality;
   w: number;
   h: number;
 }
@@ -85,13 +94,15 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private surface: OffscreenCanvas | null = null;
   private gpu: GPUCanvasContext | null = null;
   private builder = new SceneBuilder();
+  /** The sheets of a final picture (shape/): a set of their own, so that the view keeps its. */
+  private photoBuilder = new SceneBuilder();
   private job: Job | null = null;
   /** The job the tracer holds, and the picture made from it. */
   private traced: { job: Job; scene: unknown[] } | null = null;
   private films: FilmReader;
   private rooms: RoomBaker;
   /** The sheets the tracer holds, the films painted for them, and how sharp those are (px per mm). */
-  private held: { sheets: Scene3D; films: Map<string, RtFilm>; pxPerMm: number } | null = null;
+  private held: { sheets: Scene3D; films: Map<string, RtFilm>; pxPerMm: number; quality: Quality } | null = null;
   private pic: { pic: Pic; job: Job; samples: number } | null = null;
   /** Pictures of an export under way: they replace the viewport's. */
   private exportPics: Pic[] | null = null;
@@ -293,9 +304,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // how many pixels a mm of the card gets
     const c = j.camera;
     const pxPerMm = c ? (w * Math.max(1e-3, -c.forward[2])) / (2 * Math.hypot(...c.right) * Math.max(1, c.eye[2])) : w / view.width;
-    const old = this.traced && same(this.traced.scene, j.scene) && t.stats ? this.held : null;
+    const quality = j.quality ?? 'live';
+    const old = this.traced && same(this.traced.scene, j.scene) && t.stats && this.held?.quality === quality ? this.held : null;
     const t0 = performance.now();
-    const scene = old?.sheets ?? this.builder.build(j.input, { light: j.light });
+    const scene = old?.sheets ?? (quality === 'photo' ? this.photoBuilder.build(j.input, { light: j.light, photo: LIFE }) : this.builder.build(j.input, { light: j.light }));
     const t1 = performance.now();
     // (a closer look at the same card wants sharper films; one from further away keeps them. An export has its own sharpness:
     // the file must not depend on how close the user has looked)
@@ -317,10 +329,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const t2 = performance.now();
     const sameSheets = !!old && films.size === old.films.size && [...films.keys()].every((id) => old.films.has(id));
     const kept = sameSheets && [...films].every(([id, f]) => old.films.get(id) === f);
-    this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0) };
+    this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0), quality };
     if (kept) t.setView(view, w, h, j.camera);
     else {
-      const rt = fromScene3D(scene, { view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
+      const rt = fromScene3D(scene, { quality, ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: this.groundOf(j.input) });
       const t3 = performance.now();
       if (sameSheets && rt.materials.length === t.materialCount) {
         t.setLook(rt);
@@ -332,6 +344,48 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.traced = { job: j, scene: j.scene };
     // (compiling and uploads happen on the graphics card's own time: let the page breathe first)
     await new Promise((res) => setTimeout(res, 0));
+  }
+
+  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'tape' | 'glitter' | 'cardPicture'> {
+    return { seed: hashSeed(input.project.id, 'raytrace'), tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
+  }
+
+  // ------------------------------------------------------------------ a photo (photo/)
+  /**
+   * The card on its table, in a room, through a lens (RND-178). Minutes of work with a tracer of its own: ask it of a renderer that is
+   * not on screen (photo/session.ts).
+   */
+  private photoTracer: Promise<RayTracer> | null = null;
+
+  async photo(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number }, on?: PhotoHooks): Promise<PixelImage> {
+    const { project } = input, { width, height, samples } = size;
+    const scene = this.photoBuilder.build(input, { light: this.lightOf(input), photo: LIFE });
+    const w = scene.widthMm, h = scene.heightMm, top = scene.cardThicknessMm;
+    const lamps = placeLamps(scene.rig, [w / 2, h / 2, top]);
+    const camera = aim(angle, w, h, top, width / height, lamps.key?.dir[0]);
+    const pxPerMm = width / (2 * Math.hypot(...camera.right) * Math.hypot(camera.eye[0] - camera.lens!.at[0], camera.eye[1] - camera.lens!.at[1], camera.eye[2] - top));
+    let films = this.paintFilms(scene, input, pxPerMm);
+    for (let tries = 0; this.missedFullPiece && tries < 3; tries++) {
+      await this.pieceWait();
+      this.missedFullPiece = false;
+      films = this.paintFilms(scene, input, pxPerMm);
+    }
+    const rt = fromScene3D(scene, { quality: 'photo', ...this.adapt(scene, input), view: { x: 0, y: 0, width: w, height: h }, films, ground: { color: [0.5, 0.5, 0.5] } });
+    const warm = keptWarmth(scene.rig);
+    for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
+    for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;
+    const room = this.rooms.bare(project, scene.rig, roomYaw(scene.rig, lamps.key), environmentDef('daylight-window')!);
+    // (the table as sharp as the picture needs it: a square under the card, one to the edges of the picture, one for what lies beyond)
+    const near = 0.5 * Math.max(w, h) + 45, seen = Math.max(near + 20, footprint(camera, [w / 2, h / 2], 900) + 5);
+    for (let i = 0; i < room.data.length; i++) if (i % 4 < 3) room.data[i] *= warm[i % 4];
+    layTable(rt, paintTable(this.kit, this.noise, project, [{ half: near, px: 3900 }, { half: seen, px: 3900 }, { half: 1500, px: 1000 }]));
+    // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
+    const sky = makeSky(room.data, room.size, lamps.white);
+    const white = lamps.white / (1 - ROOM_SHARE);
+    this.photoTracer ??= RayTracer.create('photo');
+    const tracer = await this.photoTracer.catch((e: unknown) => ((this.photoTracer = null), Promise.reject(e)));
+    if (tracer.lost) return (this.photoTracer = null), Promise.reject(new Error('The graphics card is busy with something else. Try once more.'));
+    return develop(tracer, { ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera }, width, height, samples, on);
   }
 
   /** The standard renderer's own picture of a scene, for what has no shape in 3D (three/render/flat.ts). */
@@ -533,6 +587,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (this.pic) this.kit.gl.deleteTexture(this.pic.pic.tex);
     this.pic = null;
     this.tracer?.dispose();
+    void this.photoTracer?.then((t) => t.dispose(), () => undefined);
     this.tracer = null;
     this.films.dispose();
     super.dispose();
