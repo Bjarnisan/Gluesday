@@ -132,8 +132,8 @@ export function catItems(b: Body, p: Pose, at: Place): Item[] {
     
     put('sit', 0, 0, 0, 2.6);
     put('bib', 0, 0, 0, 0.5);
-    for (let i = 0; i < 3; i++) put(`stripeB${i}`, -38 - i * 5, -sh * 0.66 + i * 20, -1.3, 0.4);
     put('haunch', -30, -38, 0, 1.6);
+    for (let i = 0; i < 3; i++) put(`stripeB${i}`, -48 + i * 17, -78 + Math.abs(i - 1) * 3, (1 - i) * 0.3, 0.4);
     const front = (i: number, x: number) => {
       const a = i === 1 ? -1.6 * p.swat : 0;
       put(`leg${i}`, x, -b.legLen - 4, a, 1.6);
