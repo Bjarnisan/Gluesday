@@ -3994,6 +3994,22 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Two hot-glue strokes on separate glue layers, crossing: one bead with no seam; change the skybox or room and the glue's glints and tint follow it.
 - Evidence: Environment reflection exists in code: `app/src/glue/hotGlueShader.ts:24-27, 99` (u_envOn, envSample, roomL), seen: no. Cross-layer merge: not checked here, no evidence yet (the backlog says the merge works only inside one layer). Row added in the 21 Dec ledger audit (docs/REQUIREMENTS_AUDIT_21DEC.md).
 
+**GLU-155 · Glue flows like real glue** — *In progress* (owner: exp/glue-bead, exp/glue-film, exp/glue-thread, exp/glue-stick, exp/glue-wet) · user
+
+- The flow of hot glue is simulated, with help from research on 3D printers. The gun is held by a hand, so it is unsteady, and the trigger controls the flow. Glue stick and other glues are simulated too.
+- Deduced: several approaches on one test bench (`app/src/glue/sim/bench.ts`), first alone, then again after comparing notes; the flow follows the trigger with a delay; skill works through the hand and the trigger; same card, same result; quick enough to use while drawing.
+- Source: 22 Dec, U085.
+- Check: each approach beside real photos of glue and beside today's glue, at the same size.
+- Evidence so far: none.
+
+**GLU-156 · Blown glitter moves like glitter in a real breath** — *In progress* (owner: exp/glitter-blow) · user
+
+- Glitter sticks differently to different surfaces, a breath is turbulent, and the wind moves across the card.
+- Deduced: flakes hold by glue, paper roughness, static and flake size; the wind slows near the sheet, goes round and over what stands up, and comes in gusts; held glitter on glue stays (GLU-077 and the rows after it still hold).
+- Source: 22 Dec, U086.
+- Check: films beside today's blow; what is left on each surface against published measurements.
+- Evidence so far: none.
+
 **GLU-150 · Hot glue is pressed and stretched over steps** — *In progress* (owner: team/glue) · user
 
 - Where hot glue goes up onto something taller it is squished (nearer the gun); going down it is slightly stretched; a piece laid on glue squishes it.
@@ -5274,7 +5290,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: 22 Dec, U084. Measured first: over areas of 4 mm and up our card varies by 0.3-0.6 % (0.13 % in a ray traced photo), real sheets in photos by roughly 1-3 %, bowing and camera included (docs/research/PAPER_SAMPLES.md).
 - Check: a bare card beside a real blank sheet, same crop.
 - Deduced: Evenness all the way to the right also evens out the light on the bend (lead decision, 22 Dec; built in bbbca24, 0.3 % left).
-- Evidence so far: `app/src/sheet/` and its tests (white card and copy paper in Standard); photos bend in `app/src/raytrace/shape/`. One corner lifts and the outline and shadows follow it; a thumb fold and low ridges give 0.56-1.00 % over 4-20 mm in Standard; light across a default card is at most 20 % (limit 25 %). tests/zoom seams.mjs passes: the one pixel lay outside the visible picture and was already 1 level off. 3D paper lies on the same sheet, folding cards bend very gently; glue, ink and glitter end at the lifted corner (`cornerKeep.test.ts`); copy paper lifts under 5 mm. Open: cut pieces are still flat; pop-up cards are flat in 3D; full Evenness does not take the light off the bend in 3D paper; other papers not tuned; the photo shows only 0.30-0.52 % over 4-20 mm.
+- Evidence so far: `app/src/sheet/` and its tests (white card and copy paper in Standard); photos bend in `app/src/raytrace/shape/`. One corner lifts and the outline and shadows follow it; a thumb fold and low ridges give 0.56-1.00 % over 4-20 mm in Standard; light across a default card is at most 20 % (limit 25 %). tests/zoom seams.mjs passes: the one pixel lay outside the visible picture and was already 1 level off. 3D paper lies on the same sheet, folding cards bend very gently; glue, ink and glitter end at the lifted corner (`cornerKeep.test.ts`); copy paper lifts under 5 mm. Cut pieces have soft clouds in the colour and a bend that fits their size, and the dark line on their lit edge is gone (`app/src/build/pieceColour.ts`, `imperfections.test.ts`); kraft, coloured, construction and watercolour paper are tuned beside real samples (`app/src/model/papers.ts`, `paperSurfaces.test.ts`). Open: cut letters still look completely even close up; kraft in Standard looks a little like leather; pop-up cards are flat in 3D; full Evenness does not take the light off the bend in 3D paper; the photo shows only 0.30-0.52 % over 4-20 mm.
 
 **RND-180 · Things on the desk lie on the desk when the view is tilted** — *Built* (owner: team/three-desk) · deduced
 
@@ -5287,7 +5303,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The final picture in Ray traced may take ten minutes or more. Paper has thickness, fibres and bends; tape and glue are real bodies; light comes from a believable room and falls on a card lying on a real table, seen through a camera. The view while you work stays fast.
 - Source: U083.
 - Check: Side by side with real photos of handmade cards at the same size, a fresh viewer cannot quickly say which is the computer picture.
-- Evidence so far (light, camera, table): View > Take a photo…; `app/src/raytrace/photo/__tests__/photo.test.ts`, `app/scripts/photo-ui.mjs`, docs/RAYTRACING.md "Taking a photo". A blank white card shows its bow and surface under the low window. Still short of the real macro photo: details of 0.1 mm have about a fifth of its light and dark. Light over a bare white card, lamps and bend together: 24, 21, 10 and 24 % on the four measured cards (limit 25 %); its brightest part 240 to 246 of 255 ("Whiter, like the photo"). Materials: dried glue shows by its shine, glitter glue is red from the side, torn bands are felted, tape has straight sides, white card keeps a fine tooth because the noise filter follows the slope of the paper (`app/src/raytrace/matter/` and its `matter.test.ts`, `app/src/raytrace/shape/`, the filter in `shaders.ts`; error against 1500 samples 0.91 % on white card). First picture in about 12 s (median), 9-18 s. Known faults: oak looks painted close up, cotton like whipped cream, clear tape and glue grainy, short freezes. Not yet judged by a fresh viewer.
+- Evidence so far (light, camera, table): View > Take a photo…; `app/src/raytrace/photo/__tests__/photo.test.ts`, `app/scripts/photo-ui.mjs`, docs/RAYTRACING.md "Taking a photo". A blank white card shows its bow and surface under the low window. Still short of the real macro photo: details of 0.1 mm have about a fifth of its light and dark. Light over a bare white card, lamps and bend together: 24, 21, 10 and 24 % on the four measured cards (limit 25 %); its brightest part 240 to 246 of 255 ("Whiter, like the photo"). Materials: dried glue shows by its shine, glitter glue is red from the side, torn bands are felted, tape has straight sides, white card keeps a fine tooth because the noise filter follows the slope of the paper (`app/src/raytrace/matter/` and its `matter.test.ts`, `app/src/raytrace/shape/`, the filter in `shaders.ts`; error against 1500 samples 0.91 % on white card). First picture in about 12 s (median), 9-18 s. The table is measured oak (b33981e). Crumpled cards have sharp folds, poured glitter lies on the glue, burnt edges are charred and clear tape is clean (a7eca0b; `app/src/raytrace/shape/creases.ts`, `onGlue.ts`, `shapeOn.test.ts`). A tour of every kind of card found these faults: folding cards, pop-ups, open doors and advent calendars come out as one flat sheet without a word; hot glue and dried white glue look like beige paint; foil and glitter paper too dark; no gloss on photo paper and stickers; newspaper loses its lines; cotton looks sandy; the snowflake is too thick. Not yet judged by a fresh viewer.
 
 ### Superseded in RND
 
@@ -10943,3 +10959,23 @@ Carried by: RND-178.
 > Work on making a plain piece of paper as realistic as possible. Find samples of different types of paper
 
 Carried by: RND-179.
+
+### U085 · 22 Dec 2026 (time not recorded)
+
+> Can you set a few fable agents to work on simulating the hot glue flow? It should be some useful stuff with fdm printer research since they are both pushing out plastic. I want to try a few different approaches and see if we're able to improve. Remember the glue gun is held by hand so is unstable and the holder uses the trigger to control out flow.
+
+> Set some agents to try to simulate glue stick and such as well. After they've finished their first try they can compare notes and try to improve and learn from each other
+
+Carried by: GLU-155.
+
+### U086 · 22 Dec 2026 (time not recorded)
+
+> I want another agent to try to simulate blowing glitter blowing. It should try to simulate glitters differences in stickiness to different surfaces and how turbulent blowing is and how the wind moves across the card
+
+Carried by: GLU-156.
+
+### U087 · 22 Dec 2026 (time not recorded)
+
+> Can you get another agent to look into it we should refactor the code base so it's easier to work with?
+
+Carried by: docs/BACKLOG.md (an investigation first; rows follow if the owner says yes).

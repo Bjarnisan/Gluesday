@@ -30,9 +30,11 @@ import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { takeTracer, tracerFor } from './photo/ready';
 import { keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw } from './photo/light';
 import { tapePrograms } from './photo/programs';
-import { footprint, layTable, paintTable, tableProgram, tiles } from './photo/table';
+import { footprint, layTable, onMat, paintTable, tablePrograms, tiles } from './photo/table';
 import { develop, type PhotoHooks } from './photo/take';
 import { environmentDef } from '../render/environmentDefs';
+import { surfaceForView } from '../render/deskPass';
+import type { WorkSurface } from '../render/workSurface';
 import { RoomBaker } from './room';
 import { luminance, type RtCamera, type RtScene, type RtTexture, type V3 } from './scene';
 import type { Quality } from './quality';
@@ -372,12 +374,15 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private staged: { key: unknown[]; view: RtScene['view'] } | null = null;
 
   /** What a photo of this card needs from the driver, asked for before anything else (it takes seconds and runs beside the page). */
-  photoSoon(project: Project, warm: Promise<void>, needs: ReadonlySet<Need> = needsOfCard(project)): void {
+  photoSoon(project: Project, warm: Promise<void>, needs: ReadonlySet<Need> = needsOfCard(project), desk?: WorkSurface): void {
     this.photoWarm = warm;
+    this.photoDesk = desk;
     this.photoTracer ??= takeTracer(needs);
-    for (const p of [tableProgram(project), ...tapePrograms(project)]) this.kit.programAsync(...p).catch(() => undefined); // (told at the draw)
+    for (const p of [...tablePrograms(project), ...tapePrograms(project)]) this.kit.programAsync(...p).catch(() => undefined); // (told at the draw)
   }
 
+  /** The mat of the straight-down view. */
+  private photoDesk?: WorkSurface;
   /** The app's own programs are compiled. */
   private photoWarm: Promise<void> = Promise.resolve();
 
@@ -414,7 +419,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;
       const room = this.rooms.bare(input.project, scene.rig, roomYaw(scene.rig, lamps.key), environmentDef('daylight-window')!);
       for (let i = 0; i < room.data.length; i++) if (i % 4 < 3) room.data[i] *= warm[i % 4] * lamps.roomTint[i % 4];
-      layTable(rt, await paintTable(this.kit, this.noise, input.project, tiles(all.map((x) => ({ camera: x.camera, tall: height })), [w / 2, h / 2], seen)));
+      const mat = onMat(input.project) ? surfaceForView(this.photoDesk, input.project.canvas).mat : null;
+      layTable(rt, await paintTable(this.kit, this.noise, input.project, tiles(all.map((x) => ({ camera: x.camera, tall: height })), [w / 2, h / 2], seen, mat), mat), mat);
       await rest();
       const sky = makeSky(room.data, room.size, lamps.white);
       // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
@@ -454,7 +460,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   /** Its painted films, one after the other (the painter keeps them too). */
   private async photoFilms(scene: Scene3D, input: RenderInput, pxPerMm: number, rest: () => Promise<void>): Promise<Map<string, RtFilm>> {
-    await Promise.all([this.photoWarm, ...[tableProgram(input.project), ...tapePrograms(input.project)].map((p) => this.kit.programAsync(...p))]);
+    await Promise.all([this.photoWarm, ...[...tablePrograms(input.project), ...tapePrograms(input.project)].map((p) => this.kit.programAsync(...p))]);
     await rest();
     for (const [i, s] of scene.sheets.entries()) {
       if (!s.material.decal) continue;
