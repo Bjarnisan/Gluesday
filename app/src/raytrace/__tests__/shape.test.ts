@@ -154,13 +154,15 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
   });
 
   it('lay a piece on a bent card as closely as on a flat one', async () => {
-    const i = await input(0.5), rises: number[] = [];
-    for (const slope of [0, 0.06]) {
-      // (a card that only leans, and paper without a life of its own: what is left is how the piece is laid down)
-      const sc = new SceneBuilder().build(i, { photo: { ...LIFE, piece: () => () => 0, bow: (p, W, H) => ({ ...LIFE.bow(p, W, H), key: `lean${slope}`, z: (x) => slope * x }) } });
-      rises.push(Math.max(...gaps(sc, sc.sheets.find((s) => s.layerId === 'a' && s.kind === 'paper')!, [sc.sheets[0]])));
+    const i = await input(0.5), rises: number[][] = [];
+    for (const bend of [0, 0.0012]) {
+      // (paper without a life of its own: what is left is how the piece is laid down)
+      const sc = new SceneBuilder().build(i, { photo: { ...LIFE, piece: () => () => 0, bow: (p, W, H) => ({ ...LIFE.bow(p, W, H), key: `bend${bend}`, z: (x) => bend * x * x }) } });
+      rises.push(gaps(sc, sc.sheets.find((s) => s.layerId === 'a' && s.kind === 'paper')!, [sc.sheets[0]]).sort((a, b) => b - a));
     }
-    expect(rises[1]).toBeLessThan(rises[0] + 0.05);
+    // (the highest twentieth: its tips)
+    const tips = rises.map((g) => mean(g.slice(0, Math.ceil(g.length / 20))));
+    expect(tips[1]).toBeLessThan(tips[0] + 0.03);
   });
 
   it('glue letters down: each touches the card, no two alike, flatter with skill', async () => {
