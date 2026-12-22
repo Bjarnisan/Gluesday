@@ -17,7 +17,7 @@ const motifIcon = (k: MotifKind): ShapeIconDef => ({ d: MOTIFS[k].d.replace(/-?[
 const MOTIF_NAMES: Record<MotifKind, string> = {
   balloon: 'Balloon', cake: 'Cake', flower: 'Flower', leaf: 'Leaf', egg: 'Egg', rabbit: 'Rabbit', pumpkin: 'Pumpkin', bat: 'Bat',
   sun: 'Sun', cloud: 'Cloud', house: 'House', bird: 'Bird', boat: 'Boat', 'star-hole': 'Star ring', crescent: 'Crescent',
-  lantern: 'Lantern', present: 'Parcel', diya: 'Oil lamp', mortarboard: 'Grad cap', dreidel: 'Dreidel', hanukkiah: 'Hanukkiah',
+  lantern: 'Lantern', diya: 'Oil lamp', mortarboard: 'Grad cap', dreidel: 'Dreidel', hanukkiah: 'Hanukkiah',
 };
 const MOTIF_KINDS = Object.keys(MOTIF_NAMES) as MotifKind[];
 
@@ -63,7 +63,7 @@ export const SHAPE_COMMON: ShapeKind[] = ['star', 'heart', 'circle', 'rect', 'fl
 
 /** The rest, by occasion: one group shows at a time. */
 export const SHAPE_GROUPS: { id: string; label: string; kinds: ShapeKind[] }[] = [
-  { id: 'party', label: 'Birthday & party', kinds: ['balloon', 'cake', 'gift', 'present', 'mortarboard'] },
+  { id: 'party', label: 'Birthday & party', kinds: ['balloon', 'cake', 'gift', 'mortarboard'] },
   { id: 'christmas', label: 'Christmas', kinds: ['tree', 'snowflake', 'ornament', 'stocking', 'bell', 'candy-cane'] },
   { id: 'spring', label: 'Easter & spring', kinds: ['egg', 'rabbit', 'bird'] },
   { id: 'night', label: 'Halloween & night', kinds: ['pumpkin', 'bat', 'moon', 'star-hole'] },

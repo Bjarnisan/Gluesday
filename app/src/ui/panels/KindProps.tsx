@@ -74,7 +74,7 @@ function FontPreview(props: { font: CutoutFont; colors: string[] }) {
     previewQueue = previewQueue.then(async () => {
       if (!alive) return;
       try {
-        const c = await renderFontPreview(props.font.id, 'Noel', { height: 40, colors: props.colors });
+        const c = await renderFontPreview(props.font.id, 'Hello', { height: 40, colors: props.colors });
         const u = c.toDataURL();
         previewCache.set(key, u);
         if (alive) setUrl(u);
@@ -86,7 +86,7 @@ function FontPreview(props: { font: CutoutFont; colors: string[] }) {
       alive = false;
     };
   }, [key]);
-  return url ? <img className="pp-font-img" src={url} alt="" draggable={false} /> : <span className="pp-font-ph">Noel</span>;
+  return url ? <img className="pp-font-img" src={url} alt="" draggable={false} /> : <span className="pp-font-ph">Hello</span>;
 }
 
 function FontPicker(props: { project: Project; layer: TextLayer }) {

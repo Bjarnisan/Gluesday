@@ -25,7 +25,7 @@ import { NotepadMenu, type MenuItem } from '../menus/NotepadMenu';
 import { GROUP_WORDS, groupMenuItems, groupMenuState } from '../menus/groupMenu';
 import { openCuttingMat } from '../ai/actions';
 import { addLettering, deleteSelection, duplicateSelection, editLayers, exactDuplicateSelection, KIND_LABEL, nextPaperColor, recutLayers, restackSelection } from '../panels/layerOps';
-import { pickedBoxCentre } from '../panels/groupBox';
+import { atPickedCentre } from '../panels/groupBox';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { SHAPE_NAMES } from '../panels/shapeIcons';
 import { deskItems } from '../../desk/ui/actions';
@@ -244,7 +244,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
       tall: units.length === 1,
       label: units.length === 1 ? GROUP_MENU.flipGroup : 'Flip (mirror)',
       disabled: !unlocked.length,
-      action: () => void flipPicked(pickedBoxCentre(st().project, st().selection)?.[0] ?? null),
+      action: () => atPickedCentre((c) => flipPicked(c?.[0] ?? null)),
     });
   } else {
     const flippable = layers.filter((l) => l.kind !== 'glue' && l.kind !== 'glitter' && !gi.locked(l));

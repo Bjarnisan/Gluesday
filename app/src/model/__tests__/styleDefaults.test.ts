@@ -332,7 +332,7 @@ describe('the skill seam: never rewrite an edit (G13)', () => {
 describe('lettering colours (G19)', () => {
   /** Palettes at HEAD e5443d1: the ORDER is never changed (thumbnails, the style gallery and tape pick by index). */
   const HEAD_PALETTES: Record<Exclude<StyleId, 'cutglue'>, string[]> = {
-    diorama: ['#e8413f', '#34964f', '#e8b23a', '#f4efe2', '#8fb8e8', '#c0c6cc'],
+    diorama: ['#f26b5b', '#f4a23a', '#f2d33c', '#f4efe2', '#4fbfae', '#e98fc4'],
     cartoon: ['#d62828', '#2a9d3c', '#f4d35e', '#ffffff', '#3a86ff', '#8d5524', '#f2c9a0', '#1b1b1b'],
     kindergarten: ['#e63946', '#ffb703', '#219ebc', '#8ac926', '#ff70a6', '#ffffff'],
     zine: ['#111111', '#d00000', '#f5f5f0', '#ffd400', '#e0e0e0', '#ff4fa3'],
@@ -351,7 +351,7 @@ describe('lettering colours (G19)', () => {
   it('three colours that read on the card, every >= 3 colour first (design B.5 values)', () => {
     expect(Object.fromEntries(STYLE_IDS.map((id) => [id, letteringPalette(getStyle(id))]))).toEqual({
       cutglue: ['#c8102e', '#1f7a4d', '#1d4e89'],
-      diorama: ['#e8413f', '#34964f', '#e8b23a'],
+      diorama: ['#f26b5b', '#f4a23a', '#f2d33c'],
       cartoon: ['#1b1b1b', '#d62828', '#ffffff'],
       kindergarten: ['#ffb703', '#8ac926', '#ffffff'],
       zine: ['#111111', '#d00000', '#ff4fa3'],

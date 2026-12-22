@@ -354,7 +354,7 @@ function layBlocks(blocks: readonly Block[], level: LevelId, box: Rect, card: Ca
   });
 }
 
-/** One small piece of the fine work: ank 0 is the largest, in the middle of the swag. */
+/** One small piece of the fine work: rank 0 is the largest, in the middle of the swag. */
 export interface Fine { x: number; y: number; size: number; rot: number; rank: number }
 
 /**

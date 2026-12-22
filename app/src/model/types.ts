@@ -306,7 +306,7 @@ export type ShapeKind =
 
 export type MotifKind =
   | 'balloon' | 'cake' | 'flower' | 'leaf' | 'egg' | 'rabbit' | 'pumpkin' | 'bat' | 'sun' | 'cloud' | 'house'
-  | 'bird' | 'boat' | 'star-hole' | 'crescent' | 'lantern' | 'present' | 'diya' | 'mortarboard' | 'dreidel' | 'hanukkiah';
+  | 'bird' | 'boat' | 'star-hole' | 'crescent' | 'lantern' | 'diya' | 'mortarboard' | 'dreidel' | 'hanukkiah';
 
 /** A shape cut from (usually unprinted) coloured paper: South Park style building blocks. */
 export interface ShapeLayer extends LayerBase {
@@ -457,6 +457,7 @@ export type EnvironmentId =
   | 'plain'
   | 'studio'
   | 'daylight-window'
+  | 'warm-evening'
   | 'christmas-evening'
   | 'fireside'
   | 'kitchen-morning'
@@ -468,6 +469,7 @@ export type FairyPalette = 'warm' | 'multi' | 'cool';
 
 /** Preset ids (data in model/sceneData.ts). Stored as string in SceneRig.presetId; unknown ids load as null. */
 export type ScenePresetId =
+  | 'warm-evening'
   | 'christmas-evening'
   | 'cosy-fireside'
   | 'candlelight'

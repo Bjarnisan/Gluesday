@@ -15,7 +15,9 @@ import { confirmBox, toast } from '../ui/project/overlays';
 import { anotherColour, anotherOne, anotherShape, change, changeOccasion, greetingLang, partOf, replaceCard, setAskFirst, startCard, takeOff, withoutPlaces, wordsFor } from './actions';
 import type { QuickPhoto } from './composeCard';
 import { openInFull, setStartView, useQuickEntry } from './entry';
-import { MOST_LETTERS, photoOf, quickOf } from './meta';
+import { MOST_LETTERS, photoOf, photoOnPaper, quickOf } from './meta';
+import { FIXED } from './motifs';
+import { splitWords } from './noteText';
 import { keepCard, printCard, savePicture } from './output';
 import { takePhoto } from './photo';
 import { QuickStage, type StageApi } from './QuickStage';
@@ -208,6 +210,7 @@ function Quick() {
   };
   const off = (role: string): void => {
     if (role === 'photo') act.noPhoto();
+    else if (role === 'note') void change({ words: splitWords(q?.words ?? '').head }, 'No note');
     else if (role.startsWith('words')) void change({ words: '' }, 'No words');
     else takeOff(role);
     setPicked(null);
@@ -357,13 +360,15 @@ function Words(props: { project: Project; lang: GreetingLang; setLang: (l: Greet
     if (lang !== q.lang) void change({ lang, words: wordsFor(q.words, q.theme, q.theme, q.lang) }, 'Greeting');
   };
   const value = typed ?? shown;
+  const noted = q.parts.some((p) => p.role === 'note');
+  const hint = value.length >= MOST_LETTERS ? T.wordsFull : noted ? (splitWords(shown).head ? T.wordsNote : T.wordsAllNote) : T.wordsHint;
   return (
     <div className="q-field">
       <label htmlFor="q-words">{T.words}</label>
-      <textarea id="q-words" ref={props.ref} rows={Math.min(5, Math.max(1, value.split('\n').length))} value={value} maxLength={MOST_LETTERS} aria-describedby="q-words-hint" spellCheck={false}
+      <textarea id="q-words" ref={props.ref} rows={Math.min(3, value.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 40)), 0))} value={value} maxLength={MOST_LETTERS} aria-describedby="q-words-hint" spellCheck={false}
         onChange={(e) => type(e.target.value)} onBlur={commit} />
       <div className="q-hint">
-        <span id="q-words-hint">{T.wordsHint}</span>
+        <span id="q-words-hint" role="status">{hint}</span>
         {q.words === undefined && (
           <span className="q-lang" role="group" aria-label={T.greetings}>
             {(['en', 'nb'] as const).map((l) => <button key={l} type="button" aria-pressed={q.lang === l} lang={l} onClick={() => speak(l)}>{T.languages[l]}</button>)}
@@ -378,6 +383,7 @@ interface Act { choose: () => void; write: () => void; noPhoto: () => void; whol
 
 function Photo(props: { project: Project; busy: boolean; act: Act }) {
   const photo = photoOf(props.project);
+  const paper = photo ? photoOnPaper(props.project) : 'fine';
   return (
     <div className="q-field" role="group" aria-labelledby="q-photo">
       <span className="q-label" id="q-photo">{T.photo}</span>
@@ -393,7 +399,7 @@ function Photo(props: { project: Project; busy: boolean; act: Act }) {
       ) : (
         <button type="button" className="q-drop" onClick={props.act.choose} aria-busy={props.busy}>{props.busy ? T.photoBusy : T.photoDrop}</button>
       )}
-      <div className="q-hint" role="status">{photo ? (props.busy ? T.photoBusy : '') : T.photoFine}</div>
+      <div className="q-hint" role="status">{photo ? (props.busy ? T.photoBusy : paper === 'fine' ? '' : <strong>{paper === 'soft' ? T.photoSoft : T.photoBlurred}</strong>) : T.photoFine}</div>
     </div>
   );
 }
@@ -446,9 +452,11 @@ function Actions(props: { role: string; project: Project; act: Act; off: (role: 
     <div className="q-actions" role="group" aria-label={part.label}>
       {role === 'photo'
         ? [b(T.photoAnother, act.choose), ...(photo?.cutout ? [b(photo.whole ? T.photoCut : T.photoWhole, act.whole)] : []), b(T.takeOff, () => props.off(role))]
+        : role === 'note'
+          ? [b(T.write, act.write)]
         : role.startsWith('words')
           ? [b(T.write, act.write), b(T.letters, () => void change({ letters: (q.letters ?? 0) + 1 }, T.letters)), b(T.colours, () => void change({ ink: (q.ink ?? 0) + 1 }, T.colours))]
-          : [b(T.shape, () => void anotherShape(role)), b(T.colour, () => void anotherColour(role)), b(T.takeOff, () => props.off(role))]}
+          : [b(T.shape, () => void anotherShape(role)), ...(FIXED[part.shape ?? ''] ? [] : [b(T.colour, () => void anotherColour(role))]), b(T.takeOff, () => props.off(role))]}
       <StickyNote>{T.dragHint}</StickyNote>
     </div>
   );
