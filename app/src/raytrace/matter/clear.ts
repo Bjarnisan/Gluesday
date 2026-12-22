@@ -14,9 +14,16 @@ var<private> over: Over;
 var<private> skinN: vec3f;
 var<private> skinA: f32;
 var<private> skinHit: u32;
-/** For the first skin a pixel meets: chances spread evenly over its samples, so that mirror and bed get their true shares at once. */
-var<private> even: vec3f;
-fn evenRand(k: u32) -> f32 { if (over.on == 0u && even.x >= 0.0) { return even[k]; } return walkRand(); }
+/**
+ * For the first skin a pixel meets: one number spread evenly over its samples decides all that happens there, what is left of it after one
+ * choice the next, so that mirror, milk and bed get their true shares at once. (A number for each choice left clear tape grainy: the shares
+ * are in the colour the noise filter puts back at the end, so it cannot take that noise out.)
+ */
+var<private> even: f32;
+fn chance(p: f32) -> bool {
+  if (over.on != 0u || even < 0.0) { return walkRand() < p; }
+  let yes = even < p; even = clamp(select((even - p) / max(1e-6, 1.0 - p), even / max(1e-6, p), yes), 0.0, 0.999999); return yes;
+}
 fn fresnel(c: f32, eta: f32) -> f32 {   // eta: index of the side the ray is on over that of the other
   let s2 = eta * eta * (1.0 - c * c); if (s2 >= 1.0) { return 1.0; }
   let t = sqrt(1.0 - s2); let a = (eta * c - t) / (eta * c + t); let b = (c - eta * t) / (c + eta * t); return 0.5 * (a * a + b * b);
@@ -113,7 +120,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     milk = clamp(milk * (1.0 + 0.42 * high * (1.3 - milk)), 0.0, 1.0); there = select(0.0, 1.0, milk > 0.004);
     n = normalize(n - vec3f(f.slope * (1.0 - 0.6 * milk), 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
   }/*!*/
-  if (there <= 0.0 || evenRand(0u) >= there) { return 0u; }
+  if (there <= 0.0 || (there < 1.0 && !chance(there))) { return 0u; }
 /*?crepe*/  if (M.pad1 > 0.0) {
     // (its own wrinkles, in the strip's direction)
     let g = (*m).extra.y; let cs = vec2f(cos(g), sin(g)); let at = (*o + *d * h.t).xy; let p = vec2f(dot(at, cs), dot(at, vec2f(-cs.y, cs.x)));
@@ -142,7 +149,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   let F = select(fresnel(c, 1.0 / ior), schlick(vec3f(f0), c).x, film);
   let q = clamp(5.0 * F, 0.1, 0.85);
   skinN = n; skinA = select(alpha, max(alpha, k0A), M.kind == 5.0);
-  if (evenRand(1u) < q) { *thr *= F / q; return 2u; }
+  if (chance(q)) { *thr *= F / q; return 2u; }
   *thr *= (1.0 - F) / (1.0 - q);
 /*?chips*/  if (gel) {
     // light is bent on its way in, mirrored by a chip and bent again on its way out; from a steep chip it does not get out at once, but goes from chip to chip until it does: that is the colour between the sparks
@@ -157,7 +164,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     }
   }/*!*/
   // (milk is lit through and through: it shades softer than its skin bends)
-  if (evenRand(2u) < milk) { *thr *= own; if (!film) { skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), 0.45)); } return 3u; }
+  if (chance(milk)) { *thr *= own; if (!film) { skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), 0.45)); } return 3u; }
   // in: bent towards the normal, and spread by what is in it
   let eta = 1.0 / ior; let ct = sqrt(1.0 - eta * eta * (1.0 - c * c));
   var t = eta * *d + (eta * c - ct) * n;

@@ -70,6 +70,7 @@ export function withoutPaintedHairs(film: RtFilm, widthMm: number): RtFilm {
   };
   run((k) => data[4 * k + 3] > top / 2, row, W, H, 1, W);
   run((k) => row[k] === 1, inner, H, W, W, 1);
+  onlyWhole(inner, W, H);
   const out = new Uint8Array(data.length), skin = film.skin && Uint8Array.from(film.skin.data);
   const from = new Int32Array(W * H).fill(-1), cover = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -96,6 +97,27 @@ export function withoutPaintedHairs(film: RtFilm, widthMm: number): RtFilm {
   const made = { ...film, tex: { ...film.tex, data: out }, ...(skin ? { skin: { ...film.skin!, data: skin } } : {}) };
   bald.set(film.tex, made);
   return made;
+}
+
+/** Takes out what hangs on nothing: a thread painted at a torn end is thin here and thick there, and its thick places stayed behind as crumbs. */
+function onlyWhole(on: Uint8Array, W: number, H: number): void {
+  const of = new Int32Array(W * H), stack: number[] = [], size = [0];
+  for (let i = 0; i < on.length; i++) {
+    if (!on[i] || of[i]) continue;
+    const id = size.length;
+    let n = 0;
+    of[i] = id;
+    stack.push(i);
+    while (stack.length) {
+      const k = stack.pop()!, x = k % W;
+      n++;
+      for (const q of [x > 0 ? k - 1 : -1, x < W - 1 ? k + 1 : -1, k - W, k + W]) if (q >= 0 && q < on.length && on[q] && !of[q]) { of[q] = id; stack.push(q); }
+    }
+    size.push(n);
+  }
+  // (a strip may lie in two large parts, with something else over its middle)
+  const least = 0.02 * Math.max(...size);
+  for (let i = 0; i < on.length; i++) if (on[i] && size[of[i]] < least) on[i] = 0;
 }
 
 /** Where a strip ends: half of how opaque its body is, 0..255 (a faint strip has a faint rim). */

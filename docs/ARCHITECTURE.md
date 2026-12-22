@@ -438,12 +438,15 @@ Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*
   of the picture upwards (`survey.ts sight`: print, and pieces that will probably stay on) is taken. The eye of the film rises with the
   size of the card (`eyeOver`), as the throw does.
 - **The film** (`show/`): `run.ts` plays the frames on their own clock, `stage.ts` draws them on a small WebGL canvas over the view, with
-  the engine's picture of the card on the sheet and the hands as shadows only (pale and without an edge, dark only under finger tips that touch, gone past the wrist); the real card is
+  the engine's picture of the card on the sheet and the hands as shadows only (pale and without an edge at a distance, clearly dark where palm and fingers close round the paper, gone past the wrist); the real card is
   lifted off the desk meanwhile (`engine.liftCard`). Over the last 1.5 s every point moves to where the card will be drawn (`edge.ts`) and
   the film's light gives way to a picture of the finished card, so the last frame is that card (`Finish`); the start does the same
   the other way round when the card was crumpled before. `bits.ts`: when a loose piece comes off (at the press that tore it, or a bounce) and how it flutters down to
-  where `desk/record.ts` puts it. The view leans back for the throw (`ui.zoom`, `panX`, `panY`) and is put back in every case. If the
-  throw is not worked out yet the hands go on kneading. *Skip* goes to the end as soon as the shortened calculation is done; *Stop* and Esc
+  where `desk/record.ts` puts it. The view leans back for the throw (`ui.zoom`, `panX`, `panY`) and is put back in every case. The film's
+  time (`clock.ts`) goes at most 0.05 s on per picture, so a page that stalls delays the film and never skips any of it. Whenever there is
+  nothing more to play yet the hands go on kneading; at the end the palm strokes once more until the picture of the card is there. Work on the
+  main thread is done in pieces between two pictures, the programs that draw creases are compiled before the film starts
+  (`engine.creasesSoon`), and the lifted card is not drawn again behind it. *Skip* goes to the end as soon as the shortened calculation is done; *Stop* and Esc
   leave the card as it was.
 - **Record** (`record.ts`): `project.crease` (version 1) names up to three sheets, stored as assets of kind `crease` (`format.ts`,
   about 75 KB each), how much relief is left (`relief`, never under 0.24), and where each piece lay at the time. A card that was never
