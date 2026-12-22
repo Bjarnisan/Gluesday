@@ -63,12 +63,12 @@ describe('GRP-01 the API exists and the layer model is untouched', () => {
     expect(MAX_GROUP_DEPTH).toBe(1);
   });
 
-  it('adds no layer kind of its own: the six kinds of the file reader stay the six kinds of the type (glitter is the sixth)', () => {
-    const kinds: Layer['kind'][] = ['image', 'text', 'shape', 'tape', 'glue', 'glitter'];
+  it('adds no layer kind of its own: the kinds of the file reader stay the kinds of the type (glitter is the sixth, the craft box the seventh)', () => {
+    const kinds: Layer['kind'][] = ['image', 'text', 'shape', 'tape', 'glue', 'glitter', 'craft'];
     expect([...CARD_LAYER_KINDS].sort()).toEqual([...kinds].sort());
-    // (a seventh kind would make this assignment a type error)
+    // (an eighth kind would make this assignment a type error)
     const check: Record<Layer['kind'], true> = { image: true, text: true, shape: true, tape: true, glue: true, glitter: true, craft: true };
-    expect(Object.keys(check).length).toBe(6);
+    expect(Object.keys(check).length).toBe(7);
   });
 
   it('the group files import nothing from state/ or ui/', async () => {

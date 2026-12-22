@@ -87,6 +87,7 @@ uniform vec4 u_sPar[1];
 uniform vec3 u_sTint[1];
 uniform float u_strength;
 uniform float u_contact;      // 1 on the first slot
+uniform float u_fluff;        // 1: cotton wool, which needs a wide faint shade to read on white card
 uniform vec3 u_clip;
 ${RELIEF}
 void main() {
@@ -116,6 +117,17 @@ void main() {
       ao += textureLod(u_ext, uv, 1.5).b * smoothstep(0.1, 1.6, g.x) * (1.0 - smoothstep(0.3, 2.0, g.y)) * step(hr, base + g.x * u_hScale);
     }
     ao = ao / 8.0 * 0.75;
+  }
+  if (u_contact > 0.5 && u_fluff > 0.5) {
+    // (white wool on white card shows by the soft grey it leaves round its foot, a little lower than itself)
+    float around = 0.0;
+    for (int k = 0; k < 10; k++) {
+      float a = float(k) * 2.39996 + jit * 6.283;
+      vec2 uv = spriteUv(v_canvas + (vec2(cos(a), sin(a)) * (k < 5 ? 0.9 : 2.4) + vec2(0.0, -0.7)) * u_pxPerMm);
+      if (outside(uv)) continue;
+      around += smoothstep(0.1, 1.6, textureLod(u_geo, uv, 3.0).x);
+    }
+    ao = max(ao, around / 10.0 * 0.34);
   }
   if (u_clip.z > 0.5 && (v_canvas.x < 0.0 || v_canvas.y < 0.0 || v_canvas.x > u_clip.x || v_canvas.y > u_clip.y)) discard;
   vec3 f = vec3(1.0) - u_sTint[0] * min(s * 1.15, 1.0) * u_strength - (vec3(1.0) - u_sTint[0]) * ao;
@@ -306,7 +318,7 @@ export class CraftPass {
       const p = kit.program('craft-shadow', VS, SHADOW_FS).use();
       relief(p).f('u_clip', d.clip[0], d.clip[1], d.clip[2]);
       for (let k = 0; k < Math.min(2, sh.n); k++) {
-        p.f4v('u_sPos', sh.pos.subarray(4 * k, 4 * k + 4)).f4v('u_sPar', sh.par.subarray(4 * k, 4 * k + 4)).f3v('u_sTint', sh.tint.subarray(3 * k, 3 * k + 3)).f('u_contact', k === 0 ? 1 : 0).f('u_strength', d.strength * layer.opacity * (k === 0 ? 1 : 0.4));
+        p.f4v('u_sPos', sh.pos.subarray(4 * k, 4 * k + 4)).f4v('u_sPar', sh.par.subarray(4 * k, 4 * k + 4)).f3v('u_sTint', sh.tint.subarray(3 * k, 3 * k + 3)).f('u_contact', k === 0 ? 1 : 0).f('u_fluff', layer.craft === 'cotton' ? 1 : 0).f('u_strength', d.strength * layer.opacity * (k === 0 ? 1 : 0.4));
         quads(p, e.far);
       }
     }

@@ -158,6 +158,12 @@ export function hitCraft(project: Project, layer: CraftLayer, pxPerMm: number, x
     return path.some((p, i) => near(p[0], p[1], (path[i + 1] ?? p)[0], (path[i + 1] ?? p)[1], r));
   }
   const S = layer.sizeMm * pxPerMm;
-  if (layer.craft === 'eyes') return eyePair(layer.sizeMm, craftSkill(project, layer), layer.seed >>> 0).some((e) => Math.hypot(x - e.x * pxPerMm, y - e.y * pxPerMm) <= e.r * pxPerMm + tol);
+  if (layer.craft === 'eyes') {
+    // the pair is one thing: the little gap between the two eyes is part of it (an eye that fell off is on its own)
+    const [a, b] = eyePair(layer.sizeMm, craftSkill(project, layer), layer.seed >>> 0);
+    const at = (e: typeof a) => [e.x * pxPerMm, e.y * pxPerMm] as const;
+    if (b.fell) return [a, b].some((e) => near(...at(e), ...at(e), e.r * pxPerMm + tol));
+    return near(...at(a), ...at(b), Math.min(a.r, b.r) * pxPerMm + tol) || [a, b].some((e) => near(...at(e), ...at(e), e.r * pxPerMm + tol));
+  }
   return Math.hypot(x, y) <= S * (layer.craft === 'button' ? 0.5 : 0.45) + tol;
 }
