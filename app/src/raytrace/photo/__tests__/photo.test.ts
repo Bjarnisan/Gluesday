@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { presetLighting } from '../../../model/scene';
 import { createProject } from '../../../model/factory';
 import { computeLight } from '../../../render/light';
-import { luminance, type RtCamera, type V3 } from '../../scene';
+import { luminance, type RtCamera, type RtScene, type V3 } from '../../scene';
 import { PARAMS_BYTES, traceWgsl } from '../../shaders';
 import { aim, ANGLES } from '../camera';
 import { aboutTime, guessMs, pictureSize } from '../job';
 import { aliasTable, FALL_OFF, fallOff, flatOf, glow, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, SKY_CELLS, skyFlat } from '../light';
-import { footprint } from '../table';
+import { footprint, layTable, tiles, type Patch } from '../table';
 import { PHOTO_PRESENT_WGSL } from '../wgsl';
 
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -45,6 +45,25 @@ describe('the camera', () => {
   });
   it('the table reaches the corners of the picture', () => {
     const c = aim(ANGLES[0], 148, 210, 0.3, 0.75), r = footprint(c, [74, 105], 900);
+    // cut into tiles that cover all of it once, each at least as fine as the picture shows it, in as much memory as is fair
+    for (const a of ANGLES) {
+      const camera = aim(a, 148, 210, 0.3, 0.75), half = footprint(camera, [74, 105], 900) + 5, t = tiles([{ camera, tall: 3000 }], [74, 105], half);
+      expect(t.reduce((s, x) => s + x.rect[2] * x.rect[3], 0)).toBeCloseTo((2 * half) ** 2, 0);
+      expect(t.reduce((s, x) => s + x.px ** 2, 0)).toBeLessThan(31e6);
+      expect(t.length).toBeLessThan(120);
+      for (const [u, v] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9], [0, 0.95]]) {
+        const d = [0, 1, 2].map((k) => camera.forward[k] + u * camera.right[k] + v * camera.down[k]), k = -camera.eye[2] / d[2], x = camera.eye[0] + d[0] * k, y = camera.eye[1] + d[1] * k;
+        const at = t.find((q) => x >= q.rect[0] && y >= q.rect[1] && x < q.rect[0] + q.rect[2] && y < q.rect[1] + q.rect[3])!;
+        expect(at.px / at.rect[2]).toBeGreaterThan(3000 / (2 * Math.hypot(...camera.down) * k)); // (k: how deep the point lies)
+      }
+    }
+    // the coarse table lies whole under them, and a tile shows just its own part of what was painted
+    const tex = { width: 1, height: 1, data: new Uint8Array(4) }, patch = (tile: Patch['rect'], e: number): Patch => ({ colour: tex, skin: tex, tile, rect: [tile[0] - e, tile[1] - e, tile[2] + 2 * e, tile[3] + 2 * e] });
+    const rt = { textures: [], materials: [{}], meshes: [{}] } as unknown as RtScene;
+    layTable(rt, [patch([-100, -100, 200, 200], 0), patch([0, 0, 10, 10], 1)]);
+    expect(rt.meshes[0].positions[2]).toBeLessThan(rt.meshes[1].positions[2]);
+    expect(rt.meshes[1].uvs![0]).toBeCloseTo(1 / 12);
+    expect(rt.meshes.map((m) => m.material)).toEqual([0, 1]);
     expect(r).toBeGreaterThan(105);
     expect(r).toBeLessThan(900);
   });

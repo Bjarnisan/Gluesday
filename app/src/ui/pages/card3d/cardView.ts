@@ -14,7 +14,7 @@ import type { Project } from '../../../model/types';
 import type { LightInfo, RenderInput } from '../../../render/contracts';
 import { useRenderMode } from '../../../state/renderMode';
 import { useStore } from '../../../state/store';
-import { SceneBuilder, type Scene3D } from '../../../three/scene3d';
+import { SceneBuilder, type Mesh3D, type Scene3D } from '../../../three/scene3d';
 import { smoothed } from '../../../three/scene3d/heightfield';
 import { panelSheet } from '../../../sheet/card';
 import type { OrbitView, ScenePose } from '../../../engine/renderModes';
@@ -66,7 +66,7 @@ interface Live {
   /** Made at the first draw, when the light is known. */
   made: { book: Book; flat: Flat; lightKey: string; shut: number; wide: number; turn: Turn; standYaw: number } | null;
   /** The last picture's frame: what the grip is drawn from. */
-  seen: { target: V3; widthMm: number; heightMm: number; edge: V3[] } | null;
+  seen: { target: V3; widthMm: number; heightMm: number; edge: V3[]; card: Mesh3D[]; desk: readonly [number, number] } | null;
 }
 
 /** The page that is open as a flat card has it (the book bends it): made again when it has changed. */
@@ -155,7 +155,16 @@ function make(v: Live, open: Scene3D, input: RenderInput, light: LightInfo): Non
   return { book, flat, lightKey: lightKeyOf(light), shut, wide, turn: { angle: want - faces, pivot }, standYaw: ((want * 180) / Math.PI + 90 - 25) % 360 };
 }
 
+/** Where the page that was being edited lies in the closed (or open) card: what lies on the desk stays where it was beside it. */
+export function deskCorner(p: Pick<Project, 'opening' | 'canvas'>): [number, number] {
+  if (!p.opening || p.opening.open === 'inside-left') return [0, 0];
+  return p.opening.fold === 'side' ? [(p.canvas.widthPx / p.canvas.dpi) * 25.4, 0] : [0, (-p.canvas.heightPx / p.canvas.dpi) * 25.4];
+}
+
 const provider = (v: Live): ScenePose => ({
+  get desk() {
+    return deskCorner(v.project);
+  },
   get key() {
     return `card|${v.n}`;
   },
@@ -170,7 +179,7 @@ const provider = (v: Live): ScenePose => ({
     const [x, y, z] = posed.scene.camera.target;
     const up = smooth(v.stand), by = ABOVE_STRIP * posed.scene.heightMm;
     const target: V3 = [x, y - by * (1 - up), z - by * up];
-    v.seen = { target, widthMm: posed.scene.widthMm, heightMm: posed.scene.heightMm, edge: posed.edge };
+    v.seen = { target, widthMm: posed.scene.widthMm, heightMm: posed.scene.heightMm, edge: posed.edge, card: posed.scene.sheets.filter((s) => s.kind === 'card').map((s) => s.mesh), desk: deskCorner(v.project) };
     // (the first picture can be long in coming: the grip is drawn when it is there, not when it was asked for)
     queueMicrotask(() => listeners.forEach((f) => f()));
     return { ...posed.scene, camera: { ...posed.scene.camera, target } };

@@ -17,9 +17,10 @@ export interface PhotoStudio {
   close(): void;
 }
 
-/** Cuts and glues the copy once; any number of photos can then be taken of it, one after the other. */
-export async function openStudio(project: Project): Promise<PhotoStudio> {
-  tracerSoon(needsOfCard(project)); // (the driver builds the shader meanwhile)
+/** Cuts and glues the copy once; any number of photos can then be taken of it, one after the other. `needs`: a guess at what the shader
+ *  must know; a wrong one costs time, never a part of the picture. */
+export async function openStudio(project: Project, needs = needsOfCard(project)): Promise<PhotoStudio> {
+  tracerSoon(needs); // (the driver builds the shader meanwhile)
   const off = createOffscreenEngine(true);
   try {
     off.engine.setProject(project);
@@ -27,7 +28,7 @@ export async function openStudio(project: Project): Promise<PhotoStudio> {
     const { mode, error } = off.engine.getModeStatus();
     if (mode !== 'raytrace') throw new Error(error ?? 'Ray tracing could not start here.');
     const studio = renderer as RayRenderer;
-    studio.photoSoon(project, off.engine.whenWarm());
+    studio.photoSoon(project, off.engine.whenWarm(), needs);
     return { take: (angle, size, on) => studio.photo(input, angle, size, on), close: () => off.dispose() };
   } catch (e) {
     off.dispose();

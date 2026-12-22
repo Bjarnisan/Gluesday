@@ -1,6 +1,6 @@
 /**
  * The tracer of a photo, made ahead: the driver needs seconds for its shader the first time, and they can start before the window is open.
- * One is kept at most; whoever takes it disposes of it. Loaded when a photo is near.
+ * One is kept at most; whoever takes it disposes of it. (Starting when the pointer rests on the menu row was tried: 5 against 5 openings showed no clear gain.)
  */
 import { RayTracer } from '../tracer';
 import type { Need } from './needs';
@@ -26,6 +26,16 @@ export function takeTracer(needs: ReadonlySet<Need>): { needs: ReadonlySet<Need>
   clearTimeout(timer);
   kept = null;
   return { needs: has, tracer };
+}
+
+/**
+ * The tracer for finished sheets that need `needs`: the one at hand if its shader knows all of it. If the guess was short, that one is
+ * put away and one is built that knows both (rare; the driver starts once more).
+ */
+export function tracerFor<T extends { needs: ReadonlySet<Need>; tracer: Promise<{ dispose(): void }> }>(had: T | null, needs: ReadonlySet<Need>, take: (needs: ReadonlySet<Need>) => T): T {
+  if (had && covers(had.needs, needs)) return had;
+  void had?.tracer.then((t) => t.dispose(), () => undefined);
+  return take(new Set([...(had?.needs ?? []), ...needs]));
 }
 
 function drop(): void {

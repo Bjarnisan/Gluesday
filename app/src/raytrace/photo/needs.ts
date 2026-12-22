@@ -51,6 +51,9 @@ export function needsOf(materials: readonly RtMaterial[]): Set<Need> {
   return out;
 }
 
+/** What a shader built for `has` could not show of these materials. Not empty = it must not draw them (tracer.ts setScene). */
+export const missing = (has: ReadonlySet<Need>, materials: readonly RtMaterial[]): Need[] => [...needsOf(materials)].filter((n) => !has.has(n));
+
 /** By paper, print, glue layer and tape, as the project file calls them. */
 const WORDS: Partial<Record<string, Need[]>> = {
   foil: ['foil'], glitter: ['chips'], 'glossy-photo': ['coat'], 'matte-photo': ['coat'], magazine: ['coat', 'dots'], newspaper: ['dots'], wrapping: ['coat', 'dots'], vellum: ['coat'],
