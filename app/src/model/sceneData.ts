@@ -185,8 +185,9 @@ export const SCENE_PRESET_DATA: ScenePresetData[] = [
     ambient: 0.2, environmentId: 'candles', reflection: 1, unevenness: 1, grade: 0.7, photographer: true, fairyPalette: 'warm',
     camera: { mode: 'photo', vignette: 0.4, grain: 0.18 }, surface: 'wood' },
   { id: 'daylight-window', name: 'Daylight window', description: 'Soft daylight from a big window, white walls.',
-    main: { kind: 'window', kelvin: 6000, azimuthDeg: 165, elevationDeg: 35, distanceMm: 1800, intensity: 1.0, softness: 0.85 },
-    fills: [F('f_bounce', 'window', 5200, 340, 30, 2500, 0.2, 1.0)],
+    // 1.2 m: a card near the window, so the light falls off visibly over it; the bounce is the warm room (REALISM_GAPS.md G1, brief 2)
+    main: { kind: 'window', kelvin: 6000, azimuthDeg: 165, elevationDeg: 35, distanceMm: 1200, intensity: 1.0, softness: 0.85 },
+    fills: [F('f_bounce', 'window', 4000, 340, 30, 900, 0.3, 1.0)],
     ambient: 0.45, environmentId: 'daylight-window', reflection: 1, unevenness: 0.7, grade: 0.1, photographer: true, fairyPalette: 'warm',
     camera: { mode: 'photo', vignette: 0.15, grain: 0.08 }, surface: 'linen' },
   { id: 'snowy-day', name: 'Snowy day', description: 'Cold snow light, a warm lamp opposite.',
@@ -228,7 +229,7 @@ export const PRESET_RIG_CONSTANTS = {
  */
 export const STYLE_SCENES: Record<string, { preset: ScenePresetId; az: number; el: number; int: number; soft: number; amb: number; grade: number; unevenness?: number }> = {
   // Cut & Glue (the default style): natural, even daylight
-  cutglue:      { preset: 'daylight-window',   az: 120, el: 55, int: 1,    soft: 0.8,  amb: 0.5,  grade: 0, unevenness: 0.5 },
+  cutglue:      { preset: 'daylight-window',   az: 120, el: 55, int: 1,    soft: 0.8,  amb: 0.5,  grade: 0, unevenness: 1 },
   diorama:     { preset: 'christmas-evening', az: 125, el: 45, int: 1,    soft: 0.5,  amb: 0.35, grade: 0.5 },
   cartoon:      { preset: 'studio',            az: 115, el: 68, int: 0.95, soft: 0.75, amb: 0.55, grade: 0, unevenness: 0.2 },
   kindergarten: { preset: 'kitchen-table',     az: 110, el: 55, int: 1,    soft: 0.6,  amb: 0.45, grade: 0 },
