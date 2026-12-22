@@ -21,9 +21,11 @@ export interface Props {
   bottle: Prop;
   /** A roll of tape of this colour, its middle at (0, 0). */
   roll: (colour: string) => Prop;
+  /** Every prop by name, also the `extra` ones asked for. */
+  all: Record<string, Prop>;
 }
 
-interface Part {
+export interface Part {
   pts: Vec2[];
   colour: string;
   paper: PaperTypeId;
@@ -59,11 +61,11 @@ const GROUPS: Record<string, Part[]> = {
   ],
 };
 
-export async function makeProps(eng: Engine, like: Project, tapeColours: readonly string[], res: number): Promise<Props> {
+export async function makeProps(eng: Engine, like: Project, tapeColours: readonly string[], res: number, extra: Record<string, Part[]> = {}): Promise<Props> {
   // a sheet of its own, one film px per canvas px, photographed like the card
   const SIZE = 1000;
   const sheet = createProject({ name: 'props', styleId: like.styleId, sizeMm: { w: (SIZE * 25.4) / like.canvas.dpi, h: (SIZE * 25.4) / like.canvas.dpi } });
-  const groups: Record<string, Part[]> = { ...GROUPS };
+  const groups: Record<string, Part[]> = { ...GROUPS, ...extra };
   for (const c of new Set(tapeColours)) groups[`roll${c}`] = [{ pts: ring(0, 0, 54, 54, 27, 27), colour: c, paper: 'kraft' }, { pts: ring(0, 0, 29, 29, 22, 22), colour: '#a98a62', paper: 'cardstock' }];
 
   const names = Object.keys(groups);
@@ -113,7 +115,7 @@ export async function makeProps(eng: Engine, like: Project, tapeColours: readonl
     photo.close();
     out[name] = { img, ox: SIZE / 2 - x0, oy: SIZE / 2 - y0, w, h };
   }
-  return { scissors: [out.scissorsA, out.scissorsB], bottle: out.bottle, roll: (c) => out[`roll${c}`] };
+  return { scissors: [out.scissorsA, out.scissorsB], bottle: out.bottle, roll: (c) => out[`roll${c}`], all: out };
 }
 
 /**

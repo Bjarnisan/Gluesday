@@ -7,6 +7,7 @@ import { getAssetBitmap } from '../assets/assetStore';
 import { unpackStroke } from '../build/drawing';
 import { layWrite } from '../build/inkRun';
 import { writeJob } from '../build/written';
+import type { Cue, FilmSound } from '../sound/filmSound';
 import { deskScene, placedRings } from '../desk/scene';
 import type { DeskScene, PlacedScrap } from '../desk/types';
 import { deskViewOf } from '../desk/ui/DeskLayer';
@@ -31,6 +32,8 @@ export interface FilmOptions extends ScriptOptions {
   onProgress?: (done: number) => void;
   onPose?: (canvas: HTMLCanvasElement, index: number, label: string) => void;
   format?: 'auto' | 'webm';
+  /** EXPERIMENT (sound of paper): told what happens in each picture, so that it can be heard. */
+  sound?: FilmSound;
 }
 export interface FilmResult extends Video {
   frames: number;
@@ -367,6 +370,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     };
 
     let frames = 0;
+    const cue = (c: Cue): void => o.sound?.cue({ ...c, frame: frames });
     let planned = INTRO_POSES + END_POSES + parts.reduce((n, part) => n + part.beats.reduce((m, b) => m + poseCost(b, part.layer(b.ids[0])), PAGE_HOLD + 3), 0);
     const emit = async (label: string): Promise<void> => {
       stop();
@@ -488,7 +492,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     };
 
     /** The outline cut as far as `t` (0..1) of its whole length, with the scissors at the end of the cut. */
-    const cutting = (s: Sprite, dx: number, dy: number, t: number): void => {
+    const cutting = (s: Sprite, dx: number, dy: number, t: number, open?: number, torn = false): void => {
       const lens = s.rings.map((r) => r.reduce((n, p, i) => n + Math.hypot(p[0] - r[(i + 1) % r.length][0], p[1] - r[(i + 1) % r.length][1]), 0));
       let left = lens.reduce((a, b) => a + b, 0) * t;
       let tip: [number, number, number] | null = null;
@@ -510,7 +514,8 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         g.stroke();
       }
       g.restore();
-      if (tip && t < 1) scissors(tip[0], tip[1], tip[2], 0.07 + 0.2 * rnd());
+      if (tip && torn) finger(tip[0], tip[1]);
+      else if (tip && t < 1) scissors(tip[0], tip[1], tip[2], open ?? 0.07 + 0.2 * rnd());
     };
 
     const gluing = (s: Sprite, amount: number, bottle: boolean): void => {
@@ -529,6 +534,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       }
       g.restore();
       const end = line[line.length - 1];
+      if (bottle) cue({ kind: 'squeeze', key: 'glue', x: end[0] });
       if (bottle) prop(props.bottle, end[0], end[1], 0.7, 0.9, 14);
     };
 
@@ -616,6 +622,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     /** The piece with its top left corner peeled back as far as `t`; gives back where the fingers hold it. */
     const peeled = (s: Sprite, t: number): Pt => {
       const p = peelFold(s.w, s.h, t);
+      cue({ kind: 'peel', key: 'peel', x: s.cx });
       const clip = (): void => {
         trace(g, [p.keep]);
         g.clip();
@@ -694,6 +701,8 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         for (let f = 0; f < plan.lead; f++) {
           pose(before, before);
           sheet(s, layer, b, f ? 0 : Math.sign(b.dx) * 200, false, sticker);
+          if (!f) cue({ kind: 'paper', x: s.cx + b.dx });
+          else if (!sticker) cue({ kind: 'snip', x: s.cx + b.dx, mm: 14, frames: 1, close: true });
           if (f && !sticker) cutting(s, b.dx, b.dy, f / plan.lead + 0.1);
           await emit(r.label);
         }
@@ -715,6 +724,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           if (at < 0 || f >= done[i]) return;
           const s = u.s, turn = turns[i];
           const askew = i === crooked ? 0.22 * Math.sign(turn) : 0;
+          if (at === LAND) cue({ kind: 'press', x: s.cx, ring: s.rings[0] });
           if (at < LAND) {
             const [way, lift, rot] = ([[0.42, 34, 1], [0.07, 17, 0.8], [0, 3, 0.5]] as const)[at];
             const off = at === 2 && askew ? 1 : 0;
@@ -857,6 +867,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         pg.drawImage(top.img, 0, 0);
         pg.globalCompositeOperation = 'destination-in';
         pg.drawImage(mask, 0, 0);
+        cue({ kind: flecks ? 'glitter' : tracing, key: label, x: tip[0] });
         pose(desk ?? base, base);
         g.drawImage(part, cardX, cardY, cardW, cardH);
         if (flecks) {
@@ -873,6 +884,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       }
     };
 
+    let tracing: Cue['kind'] = 'peel';
     /** The line a yarn or a poured glitter follows. */
     const waysOf = (layer: Layer, on: Photo, s: Sprite | null): Way[] => {
       const mine = on.ways.get(layer.id);
@@ -903,6 +915,8 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     const playTrace = async (beat: Beat, layer: Layer): Promise<void> => {
       const id = layer.id;
       const label = `${motionOf(layer)} ${nameOf(layer)}`;
+      const tool = layer.kind === 'text' ? layer.written?.tool : undefined;
+      tracing = tool === 'crayon' ? 'crayon' : tool === 'pencil' ? 'pencil' : layer.kind === 'text' ? 'felt' : 'peel';
       const strokes = motionOf(layer) === 'strokes';
       if (strokes) shown.set(id, beat.from ?? 0);
       if (strokes && !beat.from) present.delete(id);
@@ -941,6 +955,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         }
         for (let i = 0; i < 2; i++) {
           pose(after, after);
+          if (!i) cue({ kind: layer.kind === 'craft' && layer.craft === 'button' ? 'button' : 'press', x: s.cx, ring: s.rings[0] });
           finger(s.cx + s.w * 0.15, s.cy + s.h * 0.2);
           await emit(label);
         }
@@ -1031,6 +1046,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         for (const u of [0.475, 0.825]) {
           const p = pressPose(u);
           pose(after, after);
+          if (u < 0.5) cue({ kind: 'press', x: s.cx, wet: layer.kind !== 'tape', ring: s.rings[0] });
           finger(s.x + s.w * p.at[0], s.y + s.h * p.at[1]);
           await emit(label);
         }
@@ -1087,6 +1103,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         for (const t of [0.06, 0.4, 0.72, 1]) {
           const [x, y] = end(t);
           pose(before, before);
+          cue({ kind: 'tapePull', key: 'tape', x: x });
           strip(t);
           prop(roll, x + c * 54 * size, y + n * 54 * size, t * 5, size, 12);
           await emit(label);
@@ -1095,6 +1112,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         pose(before, before);
         strip(1);
         prop(roll, x + c * 130, y + n * 130 - 30, 6, size, 34);
+        cue({ kind: 'tapeRip', x });
         await emit(label);
         await press();
         return;
@@ -1106,6 +1124,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       for (const slide of quick ? [0] : [260 * from, 60 * from]) {
         pose(before, before);
         sheet(s, layer, b, slide, false, sticker);
+        if (slide) cue({ kind: 'paper', key: 'sheet', x: s.cx + b.dx });
         await emit(label);
       }
       if (sticker) {
@@ -1117,10 +1136,13 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           await emit(label);
         }
       } else {
-        for (const t of [0.2, 0.46, 0.73, 0.96]) {
+        const cut = resolveLook(final, layer).cut;
+        const steps = o.sound?.cutSteps(s.rings, mm / k, { skill: cut.skill, paper: resolveLook(final, layer).paper.type, seed: layer.seed, tool: cut.tool, x: s.cx + b.dx, key: layer.name });
+        for (const step of steps ?? [0.2, 0.46, 0.73, 0.96].map((t) => ({ t, open: undefined, cue: undefined }))) {
           pose(before, before);
           sheet(s, layer, b, 0, false);
-          cutting(s, b.dx, b.dy, t);
+          cutting(s, b.dx, b.dy, step.t, step.open, !!steps && cut.tool === 'torn');
+          if (step.cue) cue(step.cue);
           await emit(label);
         }
       }
@@ -1346,6 +1368,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         for (const u of [0.05, 0.45, 0.8, 1, 1, 1]) {
           const q = 1 - easeInOut(u);
           pose(first, first, 560 * q, 260 * q);
+          if (u === 0.8) cue({ kind: 'paper', x: W / 2, thick: 0.3 });
           await emit('the card');
         }
       } else {
