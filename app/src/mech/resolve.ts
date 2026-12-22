@@ -8,7 +8,7 @@
 import { pointInRings } from '../geometry/polygon';
 import { groupIndex } from '../model/groups';
 import type { ID, Layer, MechKind, Project, Vec2 } from '../model/types';
-import { apply, frameToLocal, gain, hingeMm, inv, layerToCard, mul, scaling, shift, type Mat } from './frames';
+import { STRING_MM, apply, frameToLocal, gain, hingeMm, inv, layerToCard, mul, scaling, shift, type Mat } from './frames';
 import { FOOT_MM, STOP_MM, type Box } from './make';
 import { MAIN_PART, MECH_NAMES, STILL_PARTS } from './tag';
 
@@ -212,7 +212,7 @@ function read(l: Layer, own: (id: ID, part: string) => Layer | undefined, beadOf
   const bead = beadOf(t.id);
   parts.set('string', frame);
   const [x, y] = apply(M, box ? [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] : [0, 0]);
-  return { ...base, frame, len, wid: 0, travel: 11, hold: bead ? apply(inv(frame), [bead.transform.x, bead.transform.y]) : [0, 0], parts, reach: { x, y, r: (Math.max(len, 20) + 60) * k } };
+  return { ...base, frame, len, wid: 0, travel: STRING_MM, hold: bead ? apply(inv(frame), [bead.transform.x, bead.transform.y]) : [0, 0], parts, reach: { x, y, r: (Math.max(len, 20) + 60) * k } };
 }
 
 /** Pieces lying in the same direction from the pin are one picture. */

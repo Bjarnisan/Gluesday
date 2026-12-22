@@ -6,7 +6,7 @@
  * its own height and slope, so paper that is lifted curls, comes nearer to the eye and throws a wider shadow.
  */
 import type { MechKind, Vec2 } from '../model/types';
-import { apply, gain, inv, mul, shift, turn, type Mat } from './frames';
+import { LIMB_TURN, apply, gain, inv, mul, shift, turn, type Mat } from './frames';
 import { Motion } from './physics';
 
 export interface PartConfig {
@@ -302,7 +302,7 @@ export class Player {
     const [side] = apply(inv(m.frame), [base[4], base[5]]);
     const flips = (base[0] * base[3] - base[1] * base[2]) * (m.frame[0] * m.frame[3] - m.frame[1] * m.frame[2]) < 0;
     const dir = side < 0 !== flips ? 1 : -1;
-    const reach = part.startsWith('arm') ? 1.95 : 0.95;
+    const reach = part.startsWith('arm') ? LIMB_TURN.arm : LIMB_TURN.leg;
     const bow = clamp(s.v, -8, 8) * 0.35 * (0.4 + loose);
     return {
       m: mul(base, turn(dir * s.a * reach)),

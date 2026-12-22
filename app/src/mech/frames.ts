@@ -32,6 +32,10 @@ export function layerToCard(l: Layer): Mat {
   return [c * sx, s * sx, -s * t.scale, c * t.scale, t.x, t.y];
 }
 
+/** How far the string turns an arm and a leg, radians, and how far it is pulled, mm. */
+export const LIMB_TURN = { arm: 1.95, leg: 0.95 };
+export const STRING_MM = 11;
+
 /** Width of the strip a door of this length (mm) is glued down by. */
 export const hingeMm = (len: number): number => Math.min(5, len * 0.14);
 

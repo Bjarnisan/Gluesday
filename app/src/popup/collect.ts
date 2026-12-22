@@ -8,6 +8,7 @@ import { blankCard } from '../export/bare';
 import { cardSizeMm, defaultOptions, exportProject } from '../export/choices';
 import { onEngine } from '../export/engineFor';
 import { shoot } from '../export/shot';
+import { MECH_NAMES, fixings } from '../mech/tag';
 import { groupIndex } from '../model/groups';
 import { openPage, pageContent, pageProject, type PageId } from '../model/pages';
 import { styleDefaultOf } from '../model/pieceDefaults';
@@ -117,7 +118,8 @@ async function read(engine: Engine, project: Project): Promise<Read> {
       x: p.x, y: p.y, w: p.width, h: p.height,
     }));
     pieces.set(layer.id, placed);
-    names.set(layer.id, layer.name);
+    // (the lowest piece gives a thing its name: a jumping jack is not called "Left leg")
+    names.set(layer.id, layer.moves && !layer.moves.on ? MECH_NAMES[layer.moves.kind] : layer.name);
     members.push({ layerId: layer.id, z, group: groups.ancestors(layer.id).at(-1), rings: placed.flatMap((p) => p.rings) });
     mark(layer, placed.flatMap((p) => p.rings).flat());
   });
@@ -226,7 +228,9 @@ export function movedLayers(units: readonly Unit[], s: Solution): Map<string, nu
 /** The wall (the card without what stands and without the words that moved) and the floor (plain card, with those words). */
 export async function faces(parts: CardParts, standing: ReadonlySet<string>, moved: ReadonlyMap<string, number>): Promise<Pick<PopupArt, 'wall' | 'floor'>> {
   const seen = groupIndex(parts.plain);
-  const rest: Project = { ...parts.plain, layers: parts.plain.layers.filter((l) => seen.visible(l) && !standing.has(l.id) && !moved.has(l.id)) };
+  // (the pins, eyes and string of a jumping jack that stands are not left behind on the wall)
+  const pins = fixings(parts.plain.layers, standing);
+  const rest: Project = { ...parts.plain, layers: parts.plain.layers.filter((l) => seen.visible(l) && !standing.has(l.id) && !pins.has(l.id) && !moved.has(l.id)) };
   delete rest.groups;
   delete rest.peels;
   const wall = await shot(rest);

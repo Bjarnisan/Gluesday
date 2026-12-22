@@ -20,13 +20,22 @@ export interface BuildGuide {
   blocks: { title: string; steps: string[] }[];
   /** What it takes besides scissors and glue. */
   needs: string[];
+  /** For the picture of the finished card: pieces behind a cover or in a pocket carry no number there, the steps name them ... */
+  inside: ID[];
+  /** ... and what holds them is numbered where it shows, canvas px. */
+  spots: Map<ID, Vec2>;
 }
+
+/** "a", "a and b", "a, b and c". */
+export const words = (all: readonly string[]): string => (all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`);
 
 /** `nums`: the numbers a layer's pieces have on the sheets, as words ("4" or "4 and 5"). */
 export function buildGuide(p: Project, geo: Geo, r: Resolved, nums: (id: ID) => string): BuildGuide {
   const marks: BuildMark[] = [];
   let pins = 0;
   let strings = false;
+  const inside: ID[] = [];
+  const spots = new Map<ID, Vec2>();
   const byId = new Map(p.layers.map((l) => [l.id, l]));
   const local = (l: Layer, q: Vec2): Vec2 => apply(inv(layerToCard(l)), q);
   const blocks = r.mechs.map((m) => {
@@ -34,8 +43,13 @@ export function buildGuide(p: Project, geo: Geo, r: Resolved, nums: (id: ID) => 
     const own = (part: string) => on(part).find((l) => l.moves && !l.moves.on);
     const no = (l: Layer | undefined): string => (l && nums(l.id)) || '';
     const riders = (part: string, main: Layer | undefined): string => {
-      const all = on(part).filter((l) => l !== main).map((l) => nums(l.id)).filter(Boolean);
-      return all.length ? all.join(', ') : '';
+      const all = on(part).filter((l) => l !== main && nums(l.id)).map((l) => `${nums(l.id)} (${l.name.trim().slice(0, 24) || 'piece'})`);
+      return words(all);
+    };
+    /** What lies on `main` cannot be seen; `main` itself shows at the place where it is pulled. */
+    const hides = (part: string, main: Layer): void => {
+      inside.push(...on(part).filter((l) => l !== main).map((l) => l.id));
+      spots.set(main.id, apply(m.frame, m.hold));
     };
     const steps: string[] = [];
     if (m.kind === 'flap') {
@@ -49,6 +63,7 @@ export function buildGuide(p: Project, geo: Geo, r: Resolved, nums: (id: ID) => 
     if (m.kind === 'pullup') {
       const strip = own('slider')!;
       const extra = riders('slider', strip);
+      if (!m.up) hides('slider', strip);
       steps.push(`Glue ${no(strip)} on stiff card and cut it out: it is the part that is pulled.`);
       if (extra) steps.push(`Glue ${extra} on it, above the wide foot.`);
       steps.push(`Put glue on the back of ${no(own('pocket'))}: 3 mm along both sides and along the bottom, and nowhere else.`);
@@ -79,6 +94,7 @@ export function buildGuide(p: Project, geo: Geo, r: Resolved, nums: (id: ID) => 
       const cover = own('cover');
       pinThrough(m.frame, [disc, ...on('cover')]);
       const extra = riders('disc', disc);
+      if (cover) hides('disc', disc);
       steps.push(`Glue ${no(disc)} on stiff card and cut it out.`);
       if (extra) steps.push(`Glue ${extra} on it, in a ring, the feet towards the middle.`);
       steps.push('Make a hole at every cross, a little wider than the pin, and one in the card behind them.');
@@ -87,7 +103,7 @@ export function buildGuide(p: Project, geo: Geo, r: Resolved, nums: (id: ID) => 
     }
     return { title: m.name, steps };
   });
-  return { marks, blocks, needs: [...(pins ? [pins > 1 ? `${pins} split pins` : 'a split pin'] : []), ...(strings ? ['thin string with a bead'] : [])] };
+  return { marks, blocks, inside, spots, needs: [...(pins ? [pins > 1 ? `${pins} split pins` : 'a split pin'] : []), ...(strings ? ['thin string with a bead'] : [])] };
 
   /** A cross on each of these pieces that lies under the pin. */
   function pinThrough(f: Mat, pieces: readonly Layer[]): void {

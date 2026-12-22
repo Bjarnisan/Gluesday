@@ -17,7 +17,8 @@ import { SLIP_SD_LIMIT, taskSkill } from '../model/skillTasks';
 import type { GroupSet } from '../model/groups';
 import type { ID, Layer, MechKind, MoveTag, Project, ShapeLayer, Vec2 } from '../model/types';
 import { Rng, newId, randomSeed } from '../util/random';
-import { frameToLocal, hingeMm, type Side } from './frames';
+import { apply, frameToLocal, hingeMm, inv, layerToCard, type Side } from './frames';
+import { EDGE_MM, fitOn, spill, sweptBox } from './room';
 import { MECH_NAMES } from './tag';
 
 export interface Box {
@@ -41,9 +42,12 @@ export interface MakeArgs {
   skill: number;
   /** A door over the picked pieces, or the picked piece itself as the door. */
   own?: boolean;
+  /** The picked pieces are glued for keeps: they stay exactly where they are. */
+  fixed?: boolean;
 }
 
-export type Made = { ok: true; layers: Layer[]; groups: GroupSet | undefined; ids: ID[]; id: ID; label: string } | { ok: false; reason: string };
+/** `note`: what somebody should know about it (made smaller, or a door that opens past the edge). */
+export type Made = { ok: true; layers: Layer[]; groups: GroupSet | undefined; ids: ID[]; id: ID; label: string; note?: string } | { ok: false; reason: string };
 
 /** Below this skill it is held together with tape. */
 const TAPED_BELOW = 0.2;
@@ -146,12 +150,38 @@ export function makeMechanism(p: Project, a: MakeArgs): Made {
   const box = b && { x0: b.x0 / k, y0: b.y0 / k, x1: b.x1 / k, y1: b.y1 / k };
   const at: Vec2 = a.at ? [a.at[0] / k, a.at[1] / k] : [W / 2, H / 2];
   const rng = new Rng(randomSeed());
-  const plan = { flap, pullup, jack, wheel }[a.kind]();
+  const edge = EDGE_MM + (1 - a.skill) * (a.kind === 'pullup' ? 2.2 : 1);
+  /** Arms and legs shorter than they would like to be. */
+  let trim = 1;
+  const build = { flap, pullup, jack, wheel }[a.kind];
+  let plan = build();
   if (typeof plan === 'string') return { ok: false, reason: plan };
+  let block = pile(plan);
+  let note: string | undefined;
+  const room = () => sweptBox(block, id, k, outline);
+
+  if (a.kind === 'flap' && picked.length) {
+    // (it has to stay over its picture, wherever that is)
+    if (over(room()) > 3 * k) note = 'There is little card beside it, so the open door reaches past the edge.';
+  } else {
+    // arms and legs give way before the body does
+    while (a.kind === 'jack' && picked.length && trim > 0.4) {
+      const b = room();
+      if (a.fixed ? over(b) < k : fitOn(b, p.canvas.widthPx, p.canvas.heightPx, edge * k).f === 1) break;
+      trim -= 0.1;
+      plan = build() as Plan;
+      block = pile(plan);
+    }
+    if (a.fixed) {
+      if (over(room()) > k) return { ok: false, reason: 'There is no room for arms and legs to swing here, and the piece is glued for keeps. Choose Stuck down first.' };
+    } else {
+      const { f, cx, cy, dx, dy } = fitOn(room(), p.canvas.widthPx, p.canvas.heightPx, edge * k);
+      if (f < 1 || dx || dy) block = block.map((l) => ({ ...l, transform: { ...l.transform, scale: l.transform.scale * f, x: cx + (l.transform.x - cx) * f + dx, y: cy + (l.transform.y - cy) * f + dy } }) as Layer);
+      if (f < 0.99) note = `It is ${picked.length ? 'smaller now, picture and all' : 'smaller than usual'}, so that it fits on the card with room to move.`;
+    }
+  }
 
   const taken = new Set(plan.takes ? picked.map((l) => l.id) : []);
-  const mine = plan.takes ? picked.map((l) => plan.moved?.get(l.id)?.(l) ?? l) : [];
-  const block = [...plan.under, ...mine, ...plan.over];
   const top = plan.takes && picked.length ? p.layers.findIndex((l) => l.id === picked[picked.length - 1].id) : p.layers.length - 1;
   const layers = [...p.layers.slice(0, top + 1).filter((l) => !taken.has(l.id)), ...block, ...p.layers.slice(top + 1).filter((l) => !taken.has(l.id))];
   let groups = p.groups;
@@ -163,7 +193,38 @@ export function makeMechanism(p: Project, a: MakeArgs): Made {
     const held = new Set(Object.values(parent));
     groups = { v: 1, list: list.filter((g) => held.has(g.id)), parent };
   }
-  return { ok: true, layers: relinearise(layers, groups), groups, ids: block.map((l) => l.id), id, label: plan.label };
+  return { ok: true, layers: relinearise(layers, groups), groups, ids: block.map((l) => l.id), id, label: plan.label, ...(note ? { note } : {}) };
+
+  function over(b: Box): number {
+    return spill(b, p.canvas.widthPx, p.canvas.heightPx, edge * k);
+  }
+
+  function pile(q: Plan): Layer[] {
+    return [...q.under, ...(q.takes ? picked.map((l) => q.moved?.get(l.id)?.(l) ?? l) : []), ...q.over];
+  }
+
+  /** The edge of a piece where it lies now, canvas px: a made one as drawn, a picked one as the box round it. */
+  function outline(l: Layer): Vec2[] {
+    const m = layerToCard(l);
+    const was = picked.find((q) => q.id === l.id);
+    const b = was && a.boxOf(was.id);
+    if (was && b) {
+      const back = inv(layerToCard(was));
+      return ([[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]] as Vec2[]).map((q) => apply(m, apply(back, q)));
+    }
+    const box = (w: number, h: number): Vec2[] => [[-w, -h], [w, -h], [w, h], [-w, h]];
+    if (l.kind === 'shape') return (l.points ?? box(l.width / 2, l.height / 2)).map((q) => apply(m, q));
+    if (l.kind === 'tape') return box((l.lengthMm * k) / 2, (l.widthMm * k) / 2).map((q) => apply(m, q));
+    if (l.kind === 'craft') return (l.path ?? circlePts(0, 0, (l.sizeMm * k) / 2, 12)).map((q) => apply(m, q));
+    return [];
+  }
+
+  /** The edge a door hangs from: the first one from which it opens over the card. */
+  function bestSide(sides: readonly Side[], slack: number, door: (side: Side) => Layer): Side {
+    const all = sides.map((s) => over(sweptBox([door(s)], id, k, outline)));
+    const least = Math.min(...all);
+    return sides[all.findIndex((v) => v <= least + slack * k)];
+  }
 
   function tag(part: string, extra: Partial<MoveTag> = {}): MoveTag {
     return { v: 1, id, kind: a.kind, part, ...extra };
@@ -184,27 +245,42 @@ export function makeMechanism(p: Project, a: MakeArgs): Made {
     if (a.own) {
       const one = picked.length === 1 ? picked[0] : null;
       if (!one || !box) return 'Pick one piece to open like a door.';
-      const mirrored = !!one.transform.flipX;
-      return { under: [], over: [], takes: true, label: 'Open it like a door', moved: new Map([[one.id, (l: Layer) => ({ ...l, moves: tag('door', { side: mirrored ? 'right' : 'left', box: localBox(l, a.boxOf(l.id)!) }) }) as Layer]]) };
+      const sheet = localBox(one, a.boxOf(one.id)!);
+      const door = (side: Side) => ({ ...one, moves: tag('door', { side, box: sheet }) }) as Layer;
+      const side = bestSide(one.transform.flipX ? ['right', 'left', 'top', 'bottom'] : ['left', 'right', 'top', 'bottom'], 1, door);
+      return { under: [], over: [], takes: true, label: 'Open it like a door', moved: new Map([[one.id, () => door(side)]]) };
     }
     const r = box ? { x0: box.x0 - DOOR_MARGIN, y0: box.y0 - DOOR_MARGIN, x1: box.x1 + DOOR_MARGIN, y1: box.y1 + DOOR_MARGIN } : { x0: at[0] - 19, y0: at[1] - 23, x1: at[0] + 19, y1: at[1] + 23 };
     if (r.x1 - r.x0 < 16) [r.x0, r.x1] = [(r.x0 + r.x1) / 2 - 8, (r.x0 + r.x1) / 2 + 8];
     if (r.y1 - r.y0 < 16) [r.y0, r.y1] = [(r.y0 + r.y1) / 2 - 8, (r.y0 + r.y1) / 2 + 8];
-    // it hangs on the left, unless there is more card to glue it to on the right
-    const side: Side = r.x0 < 5 && W - r.x1 > r.x0 ? 'right' : 'left';
-    if (box) {
-      const glue = hingeMm(r.x1 - r.x0);
-      if (side === 'left') r.x0 -= glue;
-      else r.x1 += glue;
-    }
-    const w = r.x1 - r.x0;
-    const h = r.y1 - r.y0;
-    const c: Vec2 = [((r.x0 + r.x1) / 2) * k, ((r.y0 + r.y1) / 2) * k];
-    const door = sheet(p, 'Door', a.color(0), [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], c, k, tag('door', { side, box: boxTag(-w / 2, -h / 2, w / 2, h / 2, k) }));
-    shapeDoor(door, side, k);
-    const hx = side === 'left' ? r.x0 : r.x1;
-    const over: Layer[] = [door, ...tape(hx, r.y0 + h * 0.24, 0, 15, 'still'), ...tape(hx, r.y0 + h * 0.8, 0, 13, 'still')];
-    slip(over, c, a.skill, k, rng);
+    // the sheet with the strip it is glued by, for each edge it could hang from
+    const sheetFor = (side: Side): Box => {
+      const q = { ...r };
+      if (!box) return q;
+      const glue = hingeMm(side === 'left' || side === 'right' ? r.x1 - r.x0 : r.y1 - r.y0);
+      if (side === 'left') q.x0 -= glue;
+      if (side === 'right') q.x1 += glue;
+      if (side === 'top') q.y0 -= glue;
+      if (side === 'bottom') q.y1 += glue;
+      return q;
+    };
+    const make = (side: Side): ShapeLayer => {
+      const q = sheetFor(side);
+      const w = q.x1 - q.x0;
+      const h = q.y1 - q.y0;
+      const door = sheet(p, 'Door', a.color(0), [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], [((q.x0 + q.x1) / 2) * k, ((q.y0 + q.y1) / 2) * k], k, tag('door', { side, box: boxTag(-w / 2, -h / 2, w / 2, h / 2, k) }));
+      shapeDoor(door, side, k);
+      return door;
+    };
+    // it hangs on the left as long as it can; a new one without a picture may as well move over a little
+    const side = box ? bestSide(['left', 'right', 'top', 'bottom'], 1, make) : bestSide(['left', 'right'], 8, make);
+    const door = make(side);
+    const q = sheetFor(side);
+    const strips = [[0.24, 15], [0.8, 13]].flatMap(([f, len]) =>
+      side === 'left' || side === 'right' ? tape(side === 'left' ? q.x0 : q.x1, q.y0 + (q.y1 - q.y0) * f, 0, len, 'still') : tape(q.x0 + (q.x1 - q.x0) * f, side === 'top' ? q.y0 : q.y1, 90, len, 'still'),
+    );
+    const over: Layer[] = [door, ...strips];
+    slip(over, [door.transform.x, door.transform.y], a.skill, k, rng);
     return { under: [], over, takes: false, label: 'Add a door' };
   }
 
@@ -213,12 +289,9 @@ export function makeMechanism(p: Project, a: MakeArgs): Made {
     const fh = box ? box.y1 - box.y0 : 30;
     const pw = Math.max(26, fw + 10);
     const ph = fh + FOOT_MM + STOP_MM + 10;
-    if (pw > W - 2) return 'That is too wide to pull out of a pocket on this card. Make it narrower first.';
-    if (ph + LIP_MM > H - 2) return 'That is too tall to hide in a pocket on this card. Make it smaller first.';
-    // held up, the figure stands about where it is now; the pocket goes under it, as far as the card has room
-    let mouth = box ? box.y1 + 2 : at[1] + 2;
-    mouth = Math.max(LIP_MM + 1, Math.min(mouth, H - 2 - ph));
-    const cx = Math.max(pw / 2 + 1, Math.min(W - pw / 2 - 1, box ? (box.x0 + box.x1) / 2 : at[0]));
+    // held up, the figure stands about where it is now, and the pocket goes under it
+    const mouth = box ? box.y1 + 2 : at[1] + 2;
+    const cx = box ? (box.x0 + box.x1) / 2 : at[0];
     const o: Vec2 = [cx * k, mouth * k];
     const sw = Math.max(13, Math.min(30, fw * 0.5)) / 2;
     const foot = pw / 2 - 4;
@@ -257,8 +330,8 @@ export function makeMechanism(p: Project, a: MakeArgs): Made {
     const bh = own ? box.y1 - box.y0 : 48;
     if (own && Math.min(bw, bh) < 14) return 'That is too small for arms and legs on pins. Pick something bigger.';
     const cx = own ? (box.x0 + box.x1) / 2 : at[0];
-    const top = own ? box.y0 : Math.max(4, at[1] - 40);
-    const s = own ? Math.max(0.6, Math.min(1.7, bh / 48)) : 1;
+    const top = own ? box.y0 : at[1] - 40;
+    const s = own ? Math.max(0.6, Math.min(1.7, bh / 48) * trim) : 1;
     const c: Vec2 = [cx * k, (top + bh / 2) * k];
     const body: Layer[] = [];
     if (!own) {
@@ -290,7 +363,7 @@ export function makeMechanism(p: Project, a: MakeArgs): Made {
     }
     // the string comes down between the legs, with a bead to pull
     const y0 = top + bh * 0.5;
-    const y1 = Math.min(H - 5, top + bh + 26 * s);
+    const y1 = top + bh + 26 * s;
     const cord = createCraftLayer('yarn', cx * k, ((y0 + y1) / 2) * k, { yarn: 'cord', sizeMm: 1.1, color: '#e9dfc8', name: 'String', path: [[0, (-(y1 - y0) / 2) * k], [0.5 * k, 0], [0, ((y1 - y0) / 2) * k]] });
     cord.moves = tag('string');
     const bead = createCraftLayer('button', cx * k, y1 * k, { sizeMm: 7, color: '#c23b33', name: 'Bead' });
@@ -312,8 +385,7 @@ export function makeMechanism(p: Project, a: MakeArgs): Made {
     const R = Math.min(26, W * 0.36, H * 0.3);
     const win = R * 0.34;
     const rad = R - win - 3.2;
-    const cx = Math.max(R + 4, Math.min(W - R - 6, at[0]));
-    const cy = Math.max(R + 4, Math.min(H - R - 4, at[1]));
+    const [cx, cy] = at;
     const o: Vec2 = [cx * k, cy * k];
     const disc = sheet(p, 'Wheel', '#f3ead2', Array.from({ length: 72 }, (_, i): Vec2 => {
       const q = ((i + 0.5) / 72) * 2 * PI;

@@ -63,6 +63,7 @@ export async function addMechanism(kind: MechKind, opts: { at?: Vec2; own?: bool
     color: (n) => (n === 0 ? first : (others[(n - 1) % others.length] ?? '#e0a526')),
     skill: effectiveDefault(project, 'skill'),
     own: opts.own,
+    fixed: storedMode(project) === 'keeps',
   });
   if (!made.ok) {
     say(made.reason);
@@ -71,7 +72,7 @@ export async function addMechanism(kind: MechKind, opts: { at?: Vec2; own?: bool
   commit(made.layers, made.groups, made.label);
   st().setUi({ tool: 'select', rightTab: 'layers' });
   st().select(made.ids);
-  say(FIRST_WORDS[kind]);
+  say(made.note ? `${FIRST_WORDS[kind].split('. ')[0]}. ${made.note}` : FIRST_WORDS[kind]);
   // it shows by itself what it can do
   useMech.getState().play(made.id);
   return made.id;

@@ -17,3 +17,12 @@
   max-height: 170px;
   box-shadow: 0 3px 8px #0005;
 }
+/* on a small screen the button below stays in view */
+@media (max-height: 780px) {
+  .env-preview {
+    min-height: 100px;
+  }
+  .env-preview img {
+    max-height: 110px;
+  }
+}
