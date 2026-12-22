@@ -189,6 +189,14 @@ export function craftRings(project: Project, layer: CraftLayer, pxPerMm: number)
   return [circle(0, 0, S * 0.45)];
 }
 
+/** What is drawn round a picked thing: a sewn word (many short strokes) gets one simple box round all of it. */
+export function craftSelectionRings(project: Project, layer: CraftLayer, pxPerMm: number): Vec2[][] {
+  if (layer.craft !== 'thread' || !layer.word) return craftRings(project, layer, pxPerMm);
+  const b = craftLocalBox(project, layer, pxPerMm);
+  const c = 1.5 * pxPerMm;
+  return [[[b.x0 + c, b.y0], [b.x1 - c, b.y0], [b.x1, b.y0 + c], [b.x1, b.y1 - c], [b.x1 - c, b.y1], [b.x0 + c, b.y1], [b.x0, b.y1 - c], [b.x0, b.y0 + c]]];
+}
+
 /** Box of a craft layer in its own coordinates. */
 export function craftLocalBox(project: Project, layer: CraftLayer, pxPerMm: number): LocalBox {
   if (layer.craft === 'thread') {
