@@ -11,7 +11,7 @@ import { PIECE_DEFAULT_LOOK, type PieceDefaultField } from '../../model/pieceDef
 import { followState, setFollow, type FollowState } from '../../state/pieceDefaults';
 import { useStore } from '../../state/store';
 import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
-import { PAPER_TYPES, getPaperType } from '../../model/papers';
+import { HANDMADE_PAPER, PAPER_TYPES, getPaperType } from '../../model/papers';
 import { GLUE_TYPES, getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
 import { defaultPressing } from '../../glue/contact';
@@ -22,7 +22,9 @@ import { customNowStatus, defaultValueName, followAgainStatus, isNoopPick, type 
 import { FollowRow } from './FollowRow';
 import { Setting } from '../level/Setting';
 import { effectiveLook, recutLayers, resetLook, setLook } from './layerOps';
-import { glueSwatch, paperSwatch } from './swatches';
+import { glueSwatch, paperSwatch, sheetSwatch } from './swatches';
+import { cutFrom, throwAway, UNDRESS } from '../../papermill/actions';
+import { sheetLabel, sheetsOf } from '../../papermill/sheets';
 import { DOT_PITCH_MAX_MM, DOT_PITCH_MIN_MM, DOT_STEP_MM, dotLpiForPitch, dotPitchText, dotSliderValue, pct, pctText } from './format';
 
 /** The skill ladder's stops under the Skill slider: the full level names (never the short chip text). */
@@ -62,6 +64,7 @@ const PAPER_SHORT: Record<PaperTypeId, string> = {
   cardboard: 'Cardboard',
   tissue: 'Tissue',
   watercolor: 'Watercolour',
+  handmade: 'Handmade',
   foil: 'Foil',
   glitter: 'Glitter',
   vellum: 'Vellum',
@@ -376,13 +379,24 @@ export function PaperSection(props: Props) {
       )}
       <Setting level="simple" changed={ovr('type')}>
       <div className="pp-sub">{L('Printed on', 'type')}</div>
-      <ChoiceChips<PaperTypeId>
-        value={mixed('type') ? ('' as PaperTypeId) : look.type}
+      <ChoiceChips<string>
+        value={mixed('type') || mixed('sheetId') ? '' : look.sheet ? `sheet:${look.sheet.id}` : look.type}
         columns={3}
-        options={PAPER_TYPES.map((p) => ({ value: p.id, label: PAPER_SHORT[p.id], swatch: paperSwatch(p.id), hint: `${p.name}: ${p.description}` }))}
-        onChange={(v) => set({ type: v })}
+        options={[
+          ...PAPER_TYPES.map((p) => ({ value: p.id as string, label: PAPER_SHORT[p.id], swatch: paperSwatch(p.id), hint: `${p.name}: ${p.description}` })),
+          // your own sheets, made from the desk's scraps
+          ...sheetsOf(project).map((h) => ({ value: `sheet:${h.id}`, label: sheetLabel(h).replace('Handmade', 'Own'), swatch: sheetSwatch(h), hint: `${sheetLabel(h)} paper: ${HANDMADE_PAPER.description}` })),
+        ]}
+        onChange={(v) => (v.startsWith('sheet:') ? cutFrom(v.slice(6), ids) : set({ type: v as PaperTypeId, ...(layers.some((l) => l.look.paper?.sheetId) ? UNDRESS : {}) }))}
       />
       <p className="pp-desc">{mixed('type') ? 'The selected pieces are on different papers: pick one for all of them.' : pt.description}</p>
+      {look.sheet && !mixed('sheetId') && (
+        <div className="pp-actions">
+          <Button size="sm" variant="plain" icon="trash" onClick={() => throwAway(look.sheet!.id)} title="Remove this sheet; what was cut from it goes back on ordinary paper">
+            Throw this sheet away
+          </Button>
+        </div>
+      )}
       </Setting>
       {inkBleedSliderShown(hasPrint, look.type) && (
         <Setting level="more" changed={ovr('inkBleed')}>

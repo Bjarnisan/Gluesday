@@ -34,6 +34,7 @@ export type ToolId =
 export type DialogId =
   | null
   | 'new-project'
+  | 'years' // View > Your card in fifty years (a view only)
   | 'cutting-mat' // AI selection + cut workspace for an image
   | 'snowflake' // fold, snip, unfold (snowflake/SnowflakeDialog)
   | 'generate' // local AI asset generation
@@ -41,7 +42,8 @@ export type DialogId =
   | 'popup'
   | 'open-project'
   | 'about'
-  | 'references';
+  | 'references'
+  | 'drawing'; // a photo of a drawing into paper pieces (src/drawing)
 
 export interface UiState {
   theme: string; // UI theme id (see ui/theme)

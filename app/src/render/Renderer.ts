@@ -17,7 +17,7 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
-import { getPaperSurface, getPaperType, thinPaperSeeThrough, toothOf } from '../model/papers';
+import { getPaperSurface, getPaperType, sheetTransmittance, thinPaperSeeThrough, toothOf } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { paperGrainAngle } from './paperGrainAngle';
 import { InkPass } from './inkPass';
@@ -32,6 +32,7 @@ import { bladeLip, bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
 import { LIT_FS, TABLE_FS, TABLE_LIT_FS, TABLE_VS } from './shaders/surface';
 import { CARD_LIFT_MM, tablePlacement } from './tablePlace';
+import { tapePressedTop } from './tapePress';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
 import { isWorkingView } from '../engine/workingView';
@@ -256,9 +257,8 @@ function sceneMaxH(input: RenderInput, cardThick: number): number {
  * opaque) and blurs it (T >= 0.25).
  */
 function sheetOptics(paper: PaperType, pp: PaperParams, print: Exclude<PrintModeId, 'auto'>) {
-  const s = Renderer.debugFlags.noSss ? { T: 0, ellMm: 0, wrap: 0, edgeGlow: 0 } : getPaperSurface(paper.id).sss;
-  const thick = pp.thicknessMm ?? paper.thicknessMm;
-  const T = s.T > 0 ? 1 / (1 + (1 / s.T - 1) * (thick / paper.thicknessMm)) : 0;
+  const s = Renderer.debugFlags.noSss ? { ellMm: 0, wrap: 0, edgeGlow: 0 } : getPaperSurface(paper.id).sss;
+  const T = Renderer.debugFlags.noSss ? 0 : sheetTransmittance(paper, pp.thicknessMm);
   const dyed = print === 'none' || print === 'posterize' || print === 'silhouette';
   const pKM = Math.min(12, 0.6 + 0.45 * (1 / Math.max(T, 0.02) - 1));
   return { T, p: dyed ? Math.min(2.5, pKM) : pKM, dyed, transmit: T >= TRANSMIT_MIN_T, blur: T >= 0.25, ellMm: s.ellMm, wrap: s.wrap, edgeGlow: s.edgeGlow };
@@ -1860,7 +1860,8 @@ export class Renderer {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       const img = this.bgTexture(input.backgroundImage);
       let print = resolvePrintMode(bgp.paper, cardPaper);
-      if (!img) print = 'none';
+      // (a card of handmade paper: the sheet lies on it as it is, nothing was printed)
+      if (!img || (!bgp.imageAssetId && bgp.paper.sheetId)) print = 'none';
       else if (print === 'none') print = 'photo';
       const cp = this.pieceFor(cardPaper, print, false, pieceProg);
       let imgMap: [number, number, number, number] = [0, 0, 1, 1];
@@ -2034,7 +2035,7 @@ export class Renderer {
         try {
           restore();
           if (layer.kind === 'tape') {
-            this.glue.drawTapeLayer(ctx, layer, rl);
+            this.glue.drawTapeLayer(ctx, layer, rl, tapePressedTop(input.layers, rl, cardThick, pxPerMm));
             // the strip is a new, fully lit surface (clear tape is not: the shadows below show through it)
             if (layer.tape !== 'clear' && (layer.opacity ?? 1) > 0.5) this.markLit(f, view, rl, layer.lengthMm * pxPerMm, layer.widthMm * pxPerMm);
           } else if (layer.kind === 'glitter') {
@@ -2375,7 +2376,7 @@ export class Renderer {
     const { project, style } = ctx;
     const pxPerMm = ctx.pxPerMm;
     // shadow coverage border: wide enough for the penumbra of a piece ~40 mm above what it shades
-    const tex = this.cache.get(piece, Math.min(320, Math.ceil(12 * pxPerMm)));
+    const tex = this.cache.get(piece, Math.min(320, Math.ceil(12 * pxPerMm)), (2.4 + 4 * piece.paper.stiffness) * pxPerMm * (rl.built?.buildScale ?? 1)); // (bend: as in 3D paper)
     const m = mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y));
     const gpu: PieceGpu = { albedo: tex.albedo, fields: tex.fields, glue: tex.glue, matrix: m, width: piece.width, height: piece.height };
     const look = piece.look;
@@ -2425,6 +2426,7 @@ export class Renderer {
     // 2. shadow (one per shadow slot; translucent casters let their filtered light through: casterT)
     const softMul = castShadowSoftTrim(style.shadowSoftness);
     const maxDh = top + LIFT_MM;
+    const liftMm = LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)); // (as the piece itself is drawn, below)
     const strength = castShadowStrength(style.shadowStrength, opacity);
     // the edge shadow (docs/EDGE_OCCLUSION.md): its own setting, independent of the cast shadow's strength
     const edgeK = this.edgeStrength(project) * opacity;
@@ -2484,7 +2486,8 @@ export class Renderer {
         .f('u_pieceScale', ps)
         .f('u_pxPerMm', pxPerMm)
         .f('u_casterH', top)
-        .f('u_liftMm', LIFT_MM)
+        .f('u_liftMm', liftMm)
+        .f('u_liftTop', 1.01 * liftMm * tex.liftTop)
         .f('u_strength', strength)
         .f('u_softMul', softMul)
         .f('u_edgeK', edgeK)
@@ -2596,7 +2599,7 @@ export class Renderer {
       .f('u_padShow', tex.glue ? foamPadShow(look, paper) : 0)
       .f('u_hotShow', tex.glue ? hotGlueShow(look, paper) : 0)
       .f('u_feather', tex.glue ? inkFeatherShow(look, paper) : 0)
-      .f('u_ageTint', tex.glue ? adhesiveAgeTint(look) : 0)
+      .f('u_ageTint', tex.glue ? adhesiveAgeTint(look, paper) : 0)
       .f('u_bubble', tex.glue ? pressBubbleShow(look) : 0)
       .f('u_foilWarp', tex.glue ? hotGlueFoilWarp(look, paper) : 0)
       .f('u_gCurl', tex.glue ? glitterGlueCurl(look, paper) : 0)

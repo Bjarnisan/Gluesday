@@ -3,6 +3,8 @@
  * Uses the procedural test photos so it never depends on files. OWNER: panels/viewport agent.
  * `&ids=fixed` (screenshot baselines): the card gets deterministic ids, seeds and placement, so the
  * same URL renders the same pixels every time (render keys hash the project and layer ids).
+ * Without it the project's id is new each time, but the pieces still get the same seeds and ids: the same cut edges,
+ * so that whatever is worked out from them (the pop-up card) comes out the same on every load.
  */
 import { useStore } from '../../state/store';
 import { newGroupId, nextGroupName } from '../../model/groups';
@@ -49,6 +51,9 @@ export async function loadDemoProject(styleId?: string, opts: { fixedIds?: boole
     const [orn, tree] = await Promise.all([ornamentPhoto(), treePhoto()]);
     for (const a of [orn.image, orn.mask, tree.image, tree.mask]) p.assets[a.id] = a;
 
+    // (from here to the last piece nothing waits, so nothing else draws from the seeded source)
+    if (!opts.fixedIds) setSeededRandom(hashSeed('demo', p.styleId));
+
     const moon = createShapeLayer(p, 'moon', '#f4d35e');
     moon.name = 'Moon';
     moon.transform = { ...moon.transform, x: W * 0.22, y: H * 0.13, scale: 0.45, rotation: -0.25 };
@@ -92,6 +97,10 @@ export async function loadDemoProject(styleId?: string, opts: { fixedIds?: boole
     if (opts.fixedIds) {
       p.id = 'p_demo';
       p.layers.forEach((l, i) => (l.id = `l${i}`));
+    } else {
+      setSeededRandom(null);
+      // (the layer ids are pinned too: a photo's piece takes its paper, and so its edge, from the id)
+      p.layers.forEach((l, i) => (l.id = `l_demo${i}`));
     }
     if (opts.groups ?? groupsRequested()) wrapDemoInGroup(p);
 
@@ -100,7 +109,7 @@ export async function loadDemoProject(styleId?: string, opts: { fixedIds?: boole
     s.setUi({ status: 'Demo card loaded — click a piece to edit it', tool: 'select' });
     void engine.whenIdle();
   } finally {
-    if (opts.fixedIds) setSeededRandom(null);
+    setSeededRandom(null);
     useStore.getState().setUi({ busy: null });
   }
 }

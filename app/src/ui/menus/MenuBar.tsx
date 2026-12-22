@@ -21,9 +21,11 @@ import { useMenuUi } from './menuStore';
 import * as A from './actions';
 import { ARRANGE_HINT, arrangeCard, canArrange } from '../../state/arrange';
 import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP } from '../../state/mode';
+import { capital } from '../../util/capital';
 import { useRenderMode } from '../../state/renderMode';
 import { cardMode } from '../panels/holdState';
 import { startCardFromPhoto } from '../dialogs/photoStart';
+import { startDrawing } from '../../drawing/start';
 import { useToolPrefs } from '../panels/toolPrefs';
 import { requestEditMode } from './ModeSwitch';
 import { tidyItems, wholeDeskItem } from '../../desk/ui/actions';
@@ -37,6 +39,8 @@ import { T as QUICK_TEXT } from '../../quick/text';
 import './menus.css';
 import { motionMenuItems } from './motionItems';
 import { useMotionSettings } from '../../fx/settings';
+import { catMenuItems } from './catItems';
+import { useCat } from '../../cat/choice';
 
 /** Top menus; `code` is the Alt+letter mnemonic (by key position, so it works on any layout). */
 const MENUS = [
@@ -71,6 +75,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const desk = useStore((s) => s.project.desk);
   const opening = useStore((s) => s.project.opening);
   const motion = useMotionSettings();
+  const cat = useCat();
   const { level } = useInterfaceLevel();
   const appLook = useAppLookMenuItem();
   switch (id) {
@@ -79,6 +84,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'new', label: 'New card…', icon: 'file', accel: 'Ctrl+Alt+N', action: A.newProject },
         { id: 'quick', label: QUICK_TEXT.menu, icon: 'magic', action: () => void openQuick(), hint: QUICK_TEXT.menuHint },
         { id: 'newphoto', label: 'New card from my own photo…', icon: 'image', action: () => void startCardFromPhoto(), hint: 'A new card the shape of your photo, with the photo printed on it. You can crop it.' },
+        { id: 'drawing', label: 'Turn a drawing into paper…', icon: 'scissors', action: () => void startDrawing(), hint: 'A photo or scan of a drawing becomes paper pieces on this card' },
         { id: 'open', label: 'Open…', icon: 'open', accel: 'Ctrl+O', action: A.openProjectDialog, hint: 'Open a card saved in the projects folder' },
         { id: 'sep1', label: '', separator: true },
         { id: 'save', label: 'Save', icon: 'save', accel: 'Ctrl+S', action: () => void A.save(), hint: 'Keeps the card with all photos, cut-outs and references' },
@@ -92,7 +98,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'sticker', label: 'Add sticker', icon: 'shape', action: () => void A.addSticker(), hint: 'A die-cut sticker with a white border (Add > Sticker)' },
         { id: 'snowflake', label: 'Fold a snowflake…', icon: 'scissors', action: () => openSnowflake(), hint: 'Fold a sheet, snip it with the scissors and open it out' },
         { id: 'export', label: 'Save or send…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage, hint: 'A picture, a PDF or a film: to keep, send, post or print' },
-        { id: 'print', label: 'Print…', icon: 'file', accel: 'Ctrl+P', action: A.print, hint: 'Print the card on your own printer: flat, folded or as a cut-out kit' },
+        { id: 'print', label: 'Print…', icon: 'file', accel: 'Ctrl+P', action: A.print, hint: 'Print the card on your own printer: flat, folded, pop-up or as a cut-out kit' },
       ];
     case 'edit': {
       // (the labels are shown as the steps wrote them: "Undo Group 2 pieces", "Undo Hide group “Sleigh”": no lower-casing, which
@@ -119,11 +125,11 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         ...foldItems({ opening }),
         { id: 'sep4', label: '', separator: true },
         // the same choice as the status-bar chip (DOC-092); only the open menu reads the card
-        { id: 'modeh', label: 'Editing — switch any time', heading: true },
+        { id: 'modeh', label: 'Moving a stuck piece: switch any time', heading: true },
         ...EDIT_MODES.map(
           (m): MenuItem => ({
             id: `mode-${m}`,
-            label: EDIT_MODE_NAME[m],
+            label: capital(EDIT_MODE_NAME[m]),
             description: EDIT_MODE_TIP[m],
             compact: true,
             radio: true,
@@ -189,6 +195,9 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'zout', label: 'Zoom out', icon: 'zoom-out', accel: 'Ctrl+−', action: () => A.zoomBy(0.8) },
         { id: 'z100', label: 'Actual pixels (100%)', icon: 'image', accel: 'Ctrl+1', action: A.zoomActual },
         { id: 'zprint', label: 'Print size', icon: 'file', action: A.zoomPrintSize, hint: 'About the size the card will be printed' },
+        { id: 'sep-years', label: '', separator: true },
+        { id: 'years', label: 'Your card in fifty years…', action: () => useStore.getState().openDialog('years'), hint: 'See how your card would age. The card itself is not changed.' },
+        ...catMenuItems(cat),
       ];
     case 'help':
       return [

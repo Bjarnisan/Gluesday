@@ -84,6 +84,10 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the making-of film: below Master (.75 on the ladder) one letter is laid crooked and nudged; writeJob takes the ladder
   // like build/written.ts does
   'film/film.ts': /resolveLook\(final, first\)\.cut\.skill < 0\.75;|writeJob\(p, l, resolveLook\(p, l\)\.cut\.skill, perMm\)/,
+  // the films' sound and the music box's wrong notes: both are tables over the ladder itself (the card's middle skill)
+  'sound/filmSound.ts': /resolveLook\(p, l\)\.cut\.skill\)\.sort/,
+  // fifty years: how fast it ages and how long it holds are tables with one entry per ladder level (timemachine/model.ts knots)
+  'timemachine/maps.ts': /skill: look\.cut\.skill, fix:/,
   // whether it tears on its way off: tearOdds takes the ladder value (God-like never)
   'fx/tear.ts': /skill:\s*look\.cut\.skill\s*,/,
   // the 3D sheet's thickness: thicknessFor takes the ladder value (render/thickness.ts, beyondPhysicsScale)

@@ -151,7 +151,7 @@ export class RayTracer {
     if (scene.lights.length + (scene.rigLights?.length ?? 0) > MAX_LIGHTS) throw new Error(`At most ${MAX_LIGHTS} lamps`);
     this.sceneRes.forEach((r) => r.destroy());
     this.sceneRes = [];
-    const flags = scene.materials.map((m) => (m.film ? FILM_BIT + (m.film.shadow ? FILM_SHADE_BIT : 0) : m.body || (m.opacity ?? 1) < 1 ? FILM_BIT + FILM_SHADE_BIT : 0));
+    const flags = scene.materials.map((m) => (m.film ? FILM_BIT + (m.film.shadow ? FILM_SHADE_BIT : 0) : m.body || m.gel || (m.opacity ?? 1) < 1 ? FILM_BIT + FILM_SHADE_BIT : 0));
     const flat = flatten(scene);
     const t1 = performance.now();
     const bvh = buildBvh(flat.verts, flat.count);
@@ -272,17 +272,27 @@ export class RayTracer {
       const p = m.paper;
       if (p) scn.set([p.fibre.tileMm, p.fibre.slope, p.fibre.diffuse, p.fibre.cv, p.tooth.tileMm, p.tooth.slope, p.tooth.diffuse, p.crumple.slope,
         p.form.tileMm, p.form.mottleCv, p.form.blotchCv, p.form.glossMottle, p.lightFibres, p.darkFlecks, 0, p.crumple.tileMm, ...p.fleckTint, p.seed], o + 16);
-      if (m.film) scn.set([...m.film.crop, m.film.under ? 1 : 0], o + 16);
-      else if (m.body) scn.set([m.opacity ?? 1, ...m.body.veil, ...m.body.absorb, m.body.flank], o + 21);
+      if (m.film) scn.set([...m.film.crop, m.film.under ? 1 : 0, 0, m.film.loose ?? 0], o + 16);
+      else if (m.body) {
+        scn.set([m.opacity ?? 1, ...m.body.veil, ...m.body.absorb, m.body.flank], o + 21);
+        scn.set([m.body.wet, m.body.rim, m.body.soft], o + 28);
+      } else if (m.gel) {
+        scn.set([...m.gel.origin, m.gel.seed, m.gel.wet ? 1 : 0, 2, m.opacity ?? 1], o + 16);
+      }
       else if ((m.opacity ?? 1) < 1) scn.set([1, m.opacity!], o + 21);
       const i = m.print, c = m.coat;
       if (i) scn.set([i.absorption, i.floor, i.cellMm, i.dotGain, ...i.sheet, { ink: 1, photocopy: 2, screen: 3 }[i.kind]], o + 36);
       if (c) scn.set([c.sigmaUm, c.alpha, c.peelSlope, c.peelTileMm], o + 44);
-      scn.set([m.flakeMm ?? 0, p?.cavity ?? 0], o + 48);
+      scn.set([m.flakeMm ?? 0, p?.cavity ?? 0, m.dome ?? 0, 0], o + 48);
       // (behind.w: -2 = the same as this side, -1 = a plain colour, else the page of its picture)
       const h = m.behind, ht = h?.texture;
       scn.set(h ? [...h.color, ht === undefined ? -1 : slots[ht].page] : [0, 0, 0, -2], o + 52);
-      if (ht !== undefined) scn.set([slots[ht].x / PAGE, slots[ht].y / PAGE, scene.textures[ht].width / PAGE, scene.textures[ht].height / PAGE], o + 56);
+      const at = (i: number): number[] => [slots[i].x / PAGE, slots[i].y / PAGE, scene.textures[i].width / PAGE, scene.textures[i].height / PAGE];
+      if (ht !== undefined) scn.set(at(ht), o + 56);
+      if (m.skin) { // (fleck.y: 0 = none)
+        scn.set([m.skin.round ?? 0, { painted: 1, own: 2, whole: 3, soft: 4 }[m.skin.relief], slots[m.skin.texture].page, m.skin.metal ?? 0], o + 32);
+        scn.set(at(m.skin.texture), o + 56);
+      }
     });
 
     const bytes = scn.byteLength + pages * PAGE * PAGE * 4;

@@ -50,7 +50,8 @@ export type PaperTypeId =
   | 'glitter'
   | 'vellum'
   | 'wrapping'
-  | 'parchment';
+  | 'parchment'
+  | 'handmade'; // a sheet made from the desk's scraps (Project.sheets, papermill/)
 
 export type GlueTypeId =
   | 'none'
@@ -96,6 +97,10 @@ export interface CutParams {
 
 export interface PaperParams {
   type: PaperTypeId;
+  /** Handmade paper only: which of the card's own sheets (Project.sheets). */
+  sheetId?: ID;
+  /** Never stored: the recipe of that sheet, put here when the look is resolved (model/look.ts). */
+  sheet?: HandSheet;
   /** Paper colour override (for solid/unprinted pieces, or tinting the paper base). null = paper default. */
   tint: RGB | null;
   printMode: PrintModeId;
@@ -111,7 +116,7 @@ export interface PaperParams {
   showThrough?: number;
   /** 0..1 how alike the sheets and spots of this paper are (model/materials.ts: cheap stock varies in thickness, colour and how it takes ink); undefined = 1. */
   evenness?: number;
-  /** 0..1 how badly a home printer printed the picture on it (build/homePrint.ts: bands, an empty ink, inks beside each other); from the maker's skill (model/materials.ts), undefined = 0. */
+  /** 0..1 how badly a home printer printed the picture on it (build/homePrint.ts: bands, pale ink, inks beside each other); from the maker's skill (model/materials.ts), undefined = 0. */
   printFaults?: number;
   /** Watercolour paper only (slider Water): how much water it is painted with, 0..1 (0 = a crisp print, undefined / 0.5 = the designed look, 1 = twice as much). */
   inkBleed?: number;
@@ -348,6 +353,15 @@ export interface TapeLayer extends LayerBase {
    * Absent = the plain look (automatic strips, older cards). See glue/tapeSkill.ts.
    */
   laid?: { v: 1 | 2; skill: number };
+  /** What it holds where it lies (model/tapeHold.ts), written when laid or moved. Absent = holds nothing. */
+  holds?: TapeHolds;
+}
+
+/** The pieces a strip of tape holds, and whether it also reaches the card (then they do not slide). */
+export interface TapeHolds {
+  v: 1;
+  ids: ID[];
+  card: boolean;
 }
 
 export interface GlueStroke {
@@ -945,6 +959,23 @@ export interface PeelMark {
   outline?: Vec2[][];
   /** A mark on the piece beneath: only what also lies inside this outline (same axes). */
   within?: Vec2[][];
+  /** A whole strip of tape was pulled off: it lay along the mark's x axis, w long and h wide (not a corner of a piece). */
+  along?: true;
+}
+
+/** One sheet of handmade paper: the recipe only, its pixels are made again from it (papermill/maps.ts). */
+export interface HandSheet {
+  id: ID;
+  seed: number;
+  /** How even the maker's sheet came out: the skill ladder value when it was made. */
+  skill: number;
+  /** The colour of the pulp. */
+  ground: RGB;
+  /** Bits that did not dissolve: their colours and how many there are of each (the shares add up to 1). */
+  flecks: { c: RGB; share: number }[];
+  /** Where it lies on the desk: its middle, card mm. */
+  x: number;
+  y: number;
 }
 
 export interface Project {
@@ -966,6 +997,8 @@ export interface Project {
   groups?: GroupSet;
   /** A card that opens (model/pages.ts): the other pages of the folded sheet. Absent = a single card. */
   opening?: Opening;
+  /** Sheets of handmade paper made from the desk's scraps. Absent = none. */
+  sheets?: { v: 1; list: HandSheet[] };
   /**
    * Pop-up card (popup/): the person's own choices of what stands, by layer id (popup/units.ts Unit.id). Absent, or a
    * piece not named = the program chooses. `v` is the version seam.
