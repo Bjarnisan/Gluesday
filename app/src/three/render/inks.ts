@@ -31,16 +31,24 @@ export function inkTextures(p: BuiltPiece): InkTextures {
 
 const uvMatrix = ([a, b, c, d, e, f]: Ink3D['toUv']) => new THREE.Matrix3().set(a, c, e, b, d, f, 0, 0, 1);
 
-/** `lit`: the material wants the lamps (litBy). */
-export function inkMaterial(q: Ink3D, t: InkTextures): { material: THREE.Material; lit: boolean } {
+/** `lit`: the material wants the lamps (litBy). `moved`: the mesh says where its points were (Mesh3D.inkXY). */
+const PLACE = /* glsl */ `uniform mat3 ikUv; varying vec2 vIk;
+#ifdef INK_XY
+attribute vec2 aInkXY;
+#else
+#define aInkXY position.xy
+#endif`;
+
+export function inkMaterial(q: Ink3D, t: InkTextures, moved: boolean): { material: THREE.Material; lit: boolean } {
   const uniforms = { ikInk: { value: t.ink }, ikMap: { value: t.map }, ikUv: { value: uvMatrix(q.toUv) }, ikOp: { value: q.opacity } };
   if (q.piece.ink!.multiply)
     return {
       lit: false,
       material: new THREE.ShaderMaterial({
-        ...NEARER, uniforms,
+        ...NEARER, uniforms, defines: moved ? { INK_XY: '' } : {},
         blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-        vertexShader: 'uniform mat3 ikUv; varying vec2 vIk; void main() { vIk = (ikUv * vec3(position.xy, 1.0)).xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        vertexShader: `${PLACE}
+void main() { vIk = (ikUv * vec3(aInkXY, 1.0)).xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `varying vec2 vIk; uniform sampler2D ikInk; uniform float ikOp;
 void main() {
   if (any(lessThan(vIk, vec2(0.0))) || any(greaterThan(vIk, vec2(1.0)))) discard;
@@ -49,11 +57,12 @@ void main() {
       }),
     };
   const m = new THREE.MeshPhysicalMaterial({ ...NEARER, roughness: 0.9, specularIntensity: 0.6 });
+  if (moved) m.defines = { ...m.defines, INK_XY: '' };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, { ikUnder: { value: new THREE.Vector3(...q.under.map(toSrgb)) } });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform mat3 ikUv; varying vec2 vIk;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIk = (ikUv * vec3(position.xy, 1.0)).xy;');
+      .replace('#include <common>', `#include <common>\n${PLACE}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIk = (ikUv * vec3(aInkXY, 1.0)).xy;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vIk; uniform sampler2D ikInk, ikMap; uniform mat3 ikUv; uniform float ikOp; uniform vec3 ikUnder;\n' + SRGB_MIX)
       .replace('#include <color_fragment>', /* glsl */ `
@@ -61,7 +70,7 @@ if (any(lessThan(vIk, vec2(0.0))) || any(greaterThan(vIk, vec2(1.0)))) discard;
 vec4 ikC = texture2D(ikInk, vIk);
 if (ikC.a < 0.004) discard;
 vec3 ikRgb = min(ikC.rgb / ikC.a, vec3(1.0));
-diffuseColor = vec4(gmLin(ikRgb), gmCover(ikRgb, ikUnder, ikC.a * ikOp));`)
+diffuseColor = gmOver(ikRgb, ikUnder, ikC.a * ikOp);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(0.95, 0.38, texture2D(ikMap, vIk).g);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>

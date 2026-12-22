@@ -59,13 +59,15 @@ vec3 gdThrough(vec3 P, vec3 N) {
 /** What a glossy sheet mirrors: the app's baked room, or its plain grey one. World direction, y up. */
 vec3 gdRoomAt(vec3 R, float rough) {
   vec3 C = vec3(R.x, -R.y, R.z);
-  float s = 0.6 * (0.02 + rough * 0.45);
+  // a gloss mirrors the room; the lobe of a matte surface is as wide as its facets lean, or a lamp shows as a pale patch on it
+  float wide = 1.1 * rough * rough;
+  float s = max(0.6 * (0.02 + rough * 0.45), wide);
   if (gdEnvOn > 0.5) return gdEnvM * envSample(C, s);
   float blur = 0.03 + rough * 0.45;
   float up = smoothstep(-0.25, 1.0, C.z);
   float cam = smoothstep(cos(0.32 + blur), cos(max(0.32 - blur, 0.0) * 0.6), C.z);
   vec3 W = normalize(vec3(gdKey.y, gdKey.x, 0.9));
-  float win = smoothstep(cos(0.5 + blur), cos(max(0.5 - blur, 0.0)), dot(C, W)) * gdKey.w;
+  float win = smoothstep(cos(0.5 + blur), cos(max(0.5 - blur, 0.0)), dot(C, W)) * gdKey.w / (1.0 + 4.0 * rough * rough * rough * rough);
   return gdRoom.rgb * (up * (0.22 + 0.5 * gdRoom.w) * (1.0 - 0.5 * cam) + win * 0.35 * gdRoom.w);
 }
 `;
@@ -75,6 +77,9 @@ const LOOP = /* glsl */ `
 // the sheet itself, without the relief of its fibres: what light can reach it at all
 vec3 gdNw = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
 float gdSky = 0.0;
+// The colour of a matte thing is what one sees of it in even light, the reflection off its surface included: take that out of what
+// scatters below the surface, or every colour is paler than it was chosen. (A gloss is seen apart from the colour.)
+material.diffuseContribution = max(material.diffuseContribution - (1.0 - metalnessFactor) * smoothstep(0.15, 0.4, material.roughness) * 0.6 * material.specularColor, vec3(0.0));
 vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open; what bounces into full shadow
 {
   vec2 gdo = gdW.xy - gdOcc.xy;

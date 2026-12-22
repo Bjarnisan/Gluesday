@@ -3,6 +3,7 @@
  *   torn   four cards: a printed heart, a printed magazine strip, small torn letters, black card (white core on black)
  *          only=heart,strip,letter,black   skill=<ladder>   seed=<n>   paper=<id for the heart>   efib=<0..2>   coloured=1 (adds
  *          construction paper, whose core is dyed: it must show no white band)
+ *          only=lip (never in the default set): a star cut with the craft knife and punched dots: the lip of a dull blade
  *          only=border (never in the default set): printed pictures cut with scissors at a margin of m=<mm, 1>: the uneven paper border
  *          under=pattern (the card is covered with dark and light stripes and type, to judge what shows through a thin strip)
  * Use scale=1 for normal size (300 dpi) and scale=2 for 200 %.
@@ -114,6 +115,21 @@ export const scenes: Record<string, SceneFn> = {
         l.look.cut = { ...l.look.cut!, tool: 'scissors', marginMm: parseFloat(q.get('m') ?? '1') };
       });
       out.push({ label: 'paper border', project: p });
+    }
+    if (only.includes('lip')) {
+      const p = card('lip', 64, 34, '#e9e3d3');
+      const s = createShapeLayer(p, 'star', '#b3202a');
+      s.width = s.height = mm(26);
+      put(p, s, (q.get('paper') as PaperTypeId) ?? 'cardstock', 'inkjet', 0.26);
+      s.look.cut = { ...s.look.cut!, tool: 'knife', skill };
+      const t = createTextLayer(p, 'A');
+      t.fontId = 'punch-dots';
+      t.sizeMm = 24;
+      t.palette = ['#1f4d8f'];
+      t.backing = 'none';
+      put(p, t, (q.get('paper') as PaperTypeId) ?? 'cardstock', 'inkjet', 0.74);
+      t.look.cut = { ...t.look.cut!, tool: 'scissors', skill };
+      out.push({ label: 'knife and punch', project: p });
     }
     if (want('letter')) {
       const p = card('letter', 60, 30, '#e9e3d3');

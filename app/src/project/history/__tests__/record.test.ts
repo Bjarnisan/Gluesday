@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createImageLayer } from '../../../model/factory';
 import type { Project } from '../../../model/types';
 import { normalizeProject } from '../../zip';
 import { deepEqualJson } from '../diff';
-import { RESTORE_TIME_BUDGET_MS, type AutosaveHistoryV1, type HistoryEntryV2 } from '../format';
+import { type AutosaveHistoryV1, type HistoryEntryV2 } from '../format';
 import { encodeRecordHistory, recordHistoryCacheStats, restoreRecordHistory, summarizeRecordHistory } from '../record';
 import { meta, ordinaryEdits, Sim, smallCard, type AnyObj } from './helpers';
 
@@ -25,24 +25,20 @@ const sameEntries = (got: HistoryEntryV2<Project>[], want: HistoryEntryV2<Projec
   }
 };
 
-// restoring gives up after RESTORE_TIME_BUDGET_MS of real time: on a busy computer one pause was enough to fail these tests
-let clock = 0;
-beforeEach(() => {
-  clock = 0;
-  vi.spyOn(performance, 'now').mockImplementation(() => clock);
-});
-afterEach(() => void vi.restoreAllMocks());
-
 describe('record codec: a computer that stands still for a moment', () => {
-  it('gives the card itself, without the steps, and says so', () => {
+  it('no step is lost', () => {
     const sim = edited();
     const enc = encodeRecordHistory(sim.project, sim.past, sim.future, { assetSize: size });
     const rec = structuredClone({ project: sim.project, history: enc.history });
-    let reads = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => (reads++ ? RESTORE_TIME_BUDGET_MS + 1 : 0));
+    // every look at the clock is another ten minutes later
+    let clock = 0;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 600_000));
     const r = restoreRecordHistory(rec, 0, { isRegistered: all });
-    expect(r.problems).toEqual(['undo step 1: restoring took too long, older steps left out', 'redo step 1: restoring took too long, older steps left out']);
-    expect(deepEqualJson(r.project, normalizeProject(structuredClone(sim.project)))).toBe(true);
+    spy.mockRestore();
+    expect(r.problems).toEqual([]);
+    expect(r.left).toEqual({ undo: 0, redo: 0, reason: null });
+    sameEntries(r.past, sim.past);
+    sameEntries(r.future, sim.future);
   });
 });
 

@@ -15,6 +15,8 @@ export interface VideoSink {
 }
 
 const BITRATE = 6_000_000;
+/** Message apps refuse large files (about 16 MB): a long film gets fewer bits per second. */
+const BYTES = 13_000_000;
 const CHOICES = [
   { ext: 'mp4', codec: 'avc1.4d0028' },
   { ext: 'mp4', codec: 'avc1.42e028' },
@@ -22,13 +24,14 @@ const CHOICES = [
   { ext: 'webm', codec: 'vp8' },
 ] as const;
 
-export async function videoSink(width: number, height: number, fps: number, want: 'auto' | 'webm' = 'auto'): Promise<VideoSink> {
+export async function videoSink(width: number, height: number, fps: number, want: 'auto' | 'webm' = 'auto', seconds = 0): Promise<VideoSink> {
   if (typeof VideoEncoder === 'undefined') throw new Error('This browser cannot make videos. Try an up to date Edge or Chrome.');
+  const bitrate = seconds > 0 ? Math.min(BITRATE, Math.round((BYTES * 8) / seconds)) : BITRATE;
   let pick: (typeof CHOICES)[number] | null = null;
   let config: VideoEncoderConfig | null = null;
   for (const c of CHOICES) {
     if (want === 'webm' && c.ext !== 'webm') continue;
-    const cfg: VideoEncoderConfig = { codec: c.codec, width, height, bitrate: BITRATE, framerate: fps, ...(c.ext === 'mp4' ? { avc: { format: 'avc' as const } } : {}) };
+    const cfg: VideoEncoderConfig = { codec: c.codec, width, height, bitrate, framerate: fps, ...(c.ext === 'mp4' ? { avc: { format: 'avc' as const } } : {}) };
     if ((await VideoEncoder.isConfigSupported(cfg).catch(() => null))?.supported) {
       pick = c;
       config = cfg;
