@@ -35,6 +35,9 @@ uniform vec4 u_lCol[RIG_N];
 uniform vec4 u_lFall[RIG_N];
 uniform vec3 u_sh[9];
 uniform vec3 u_mapMm;         // map width, height in mm; mm per texel
+uniform sampler2D u_burn;     // r = scorched, g = burnt through (burn/charTex.ts)
+uniform vec4 u_burnRect;      // its place on the card, canvas px; width 0 = nothing burnt
+uniform float u_holeH;        // mm: up to this height there is only the card, so a burnt spot is a real hole
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -52,6 +55,11 @@ void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec4 z = texelFetch(u_hread, at, 0);
   if (u_masked > 0.5 && abs(z.r - texelFetch(u_before, at, 0).r) < 0.01) discard;
+  // paper that burnt away takes no creases (a piece stuck over the hole lies higher and keeps them)
+  float hole = 0.0;
+  vec2 b = (v_px - u_burnRect.xy) / max(u_burnRect.zw, vec2(1.0));
+  if (u_burnRect.z > 0.0 && z.r <= u_holeH && b == clamp(b, 0.0, 1.0)) hole = clamp((textureLod(u_burn, b, 0.0).g - 0.38) * 4.0, 0.0, 1.0);
+  if (hole > 0.99) discard;
   vec4 m = textureLod(u_map, uv, 0.0);
   vec2 g = (m.x * u_turn.xy + m.y * u_turn.zw) * u_up;
   vec3 N = normalize(vec3(-g, 1.0));
@@ -85,10 +93,10 @@ void main() {
   float crack = u_crack * smoothstep(0.5 * w + 0.03, -0.5 * w - 0.03, d);
   if (u_pass < 0.5) {
     vec3 k = lit / max(flatL, vec3(1e-3));
-    o_color = vec4(pow(k, vec3(1.0 / 2.2)), 1.0);
+    o_color = vec4(mix(pow(k, vec3(1.0 / 2.2)), vec3(1.0), hole), 1.0);
   } else {
     if (crack < 0.004) discard;
     vec3 core = vec3(0.86, 0.82, 0.74) * (0.88 + 0.2 * noise(mm * 11.0));
-    o_color = vec4(pow(core * lit, vec3(1.0 / 2.2)) * crack, 0.0);
+    o_color = vec4(pow(core * lit, vec3(1.0 / 2.2)) * crack * (1.0 - hole), 0.0);
   }
 }`;

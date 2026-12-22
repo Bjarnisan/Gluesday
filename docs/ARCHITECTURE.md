@@ -849,8 +849,14 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
 - **One press = one undo step**, written when the fire is out. Escape or Ctrl+Z while it burns leaves nothing.
 - **Skill is the hand** (`burn/hand.ts`): shake, lag, how long it holds on, how far the fire gets from the flame.
   God-like burns exactly where it points.
-- The fire goes out by itself when 42 % of the card is gone. In a development build `window.gluesdayBurnSpeed` runs the
-  fire that many times faster (to try the stop).
+- The fire goes out by itself when 42 % of the card shows as a hole (counted where the picture cuts it, `HOLE_F`);
+  "Burn the edges" keeps to the same limit. In a development build `window.gluesdayBurnSpeed` runs the fire that many
+  times faster (to try the stop).
+- **With other things**: creases are left out where the card is gone (`render/shaders/crease.ts`), and the ball of
+  "Crumple the card" is see-through there (`crumple/show/holes.ts`). By candlelight a hole is as open as a window
+  without tissue and brown paper lets less through (`candle/pass.ts`). A moving part takes its holes with it
+  (`mech/burnt.ts`); one whose pin, fold or pocket edge is gone stands still, and a pin or button with no paper round it
+  drops off (`burn/grid.ts`).
 
 ## 8. Project files, history and compatibility
 

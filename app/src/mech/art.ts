@@ -13,6 +13,7 @@ import { candleLit, isOfTheCard } from '../model/candle';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import type { ID, Layer, Project, Vec2 } from '../model/types';
+import { punchPart } from './burnt';
 import { apply, gain, inv, mul, scaling, type Mat } from './frames';
 import type { Box } from './make';
 import type { PartConfig, PlayerConfig } from './player';
@@ -249,6 +250,7 @@ async function paint(project: Project, o: ArtOptions): Promise<Art | null> {
       g.globalCompositeOperation = 'source-in';
       g.setTransform(...mul(m, scaling(1 / s)));
       g.drawImage(img, 0, 0);
+      punchPart(g, ids.flatMap((id) => byId.get(id) ?? []), m);
       return { canvas: c, box: [x, y, w, h] };
     }
   });

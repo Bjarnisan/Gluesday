@@ -8,6 +8,7 @@
 import { pointInRings } from '../geometry/polygon';
 import { groupIndex } from '../model/groups';
 import type { ID, Layer, MechKind, Project, Vec2 } from '../model/types';
+import { edgeHolds, pinBurnt } from './burnt';
 import { STRING_MM, apply, frameToLocal, gain, hingeMm, inv, layerToCard, mul, scaling, shift, type Mat } from './frames';
 import { FOOT_MM, STOP_MM, type Box } from './make';
 import { MAIN_PART, MECH_NAMES, STILL_PARTS } from './tag';
@@ -91,7 +92,7 @@ export function resolveMechanisms(p: Project, geo: Geo): Resolved {
   for (const l of layers) {
     const t = l.moves;
     if (!t || t.on || t.part !== MAIN_PART[t.kind] || byId.has(t.id)) continue;
-    const m = read(l, own, (id) => layers.find((q) => q.moves?.id === id && !q.moves.on && q.moves.part === 'string' && !!q.moves.at), k, geo);
+    const m = read(p, l, own, (id) => layers.find((q) => q.moves?.id === id && !q.moves.on && q.moves.part === 'string' && !!q.moves.at), k, geo);
     if (!m) continue;
     mechs.push(m);
     byId.set(m.id, m);
@@ -133,7 +134,7 @@ export const rides = (r: Resolved, id: ID): boolean => {
   return !!c && !STILL_PARTS.includes(c.part);
 };
 
-function read(l: Layer, own: (id: ID, part: string) => Layer | undefined, beadOf: (id: ID) => Layer | undefined, k: number, geo: Geo): Mech | null {
+function read(p: Project, l: Layer, own: (id: ID, part: string) => Layer | undefined, beadOf: (id: ID) => Layer | undefined, k: number, geo: Geo): Mech | null {
   const t = l.moves!;
   const M = layerToCard(l);
   const box = t.box ?? null;
@@ -149,6 +150,8 @@ function read(l: Layer, own: (id: ID, part: string) => Layer | undefined, beadOf
     const wid = (flat ? box[3] - box[1] : box[2] - box[0]) / k;
     const hold: Vec2 = t.at ? apply(inv(local), t.at) : [len * 0.94, 0];
     const [x, y] = apply(frame, [0, 0]);
+    // the fold burnt through: the door lies where it is
+    if (!edgeHolds(p, [l], Array.from({ length: 24 }, (_, i) => apply(frame, [0.4, ((i + 0.5) / 24 - 0.5) * wid])))) return null;
     return { ...base, frame, len, wid, hold, parts: new Map([['door', frame]]), reach: { x, y, r: Math.hypot(len + 6, wid / 2) * gain(frame) * 1.12 } };
   }
   if (t.kind === 'pullup') {
@@ -163,6 +166,10 @@ function read(l: Layer, own: (id: ID, part: string) => Layer | undefined, beadOf
     const len = (box[3] - box[1]) / k;
     const travel = Math.max(0, foot[1] + up - FOOT_MM - STOP_MM);
     const [x, y] = apply(frame, [0, 0]);
+    // the pocket is what holds the strip: without its glued sides and bottom the strip just lies there
+    const half = (box[2] - box[0]) / k / 2 - 1;
+    const rim = [0.15, 0.35, 0.55, 0.75, 0.95].flatMap((t): Vec2[] => [apply(frame, [-half, t * len]), apply(frame, [half, t * len]), apply(frame, [(t - 0.55) * 2 * half, len - 1])]);
+    if (!edgeHolds(p, [l], rim, 0.6)) return null;
     return { ...base, frame, len, wid: (box[2] - box[0]) / k, travel, up, hold: [lip[0], lip[1] + up], parts: new Map([['slider', frame]]), reach: { x, y, r: (len + travel + 20) * gain(frame) } };
   }
   if (t.kind === 'wheel') {
@@ -171,6 +178,7 @@ function read(l: Layer, own: (id: ID, part: string) => Layer | undefined, beadOf
     const len = (box[2] - box[0]) / 2 / k;
     const [x, y] = apply(frame, [0, 0]);
     const s = gain(frame);
+    if (pinBurnt(p, [l, own(t.id, 'cover')], [x, y], 4 * s)) return null;
     // the finger goes where the wheel sticks out furthest from under its cover
     const cover = own(t.id, 'cover');
     const cr = cover ? geo.rings(cover.id) : null;
@@ -202,6 +210,8 @@ function read(l: Layer, own: (id: ID, part: string) => Layer | undefined, beadOf
     const q = own(t.id, part);
     if (!q?.moves?.at) continue;
     const f = mul(layerToCard(q), mul(shift(q.moves.at[0], q.moves.at[1]), scaling(k)));
+    // (the pin goes through the limb and the body: burnt out of either, the limb hangs on nothing and stays put)
+    if (pinBurnt(p, [l, q], apply(f, [0, 0]), 4 * k)) continue;
     parts.set(part, f);
     if (q.moves.box) len = Math.max(len, ((q.moves.box[3] - q.moves.at[1]) / k) * (gain(f) / k));
   }

@@ -712,7 +712,7 @@ export class Renderer {
     const c = input.candle;
     const code = c ? candleCode() : null;
     if (c && code) {
-      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p) });
+      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic) : null });
       this.candlePass.after(input, c, reg, f, info.lightDir, this.flame);
       f.flame = this.flame;
     }
@@ -1618,6 +1618,7 @@ export class Renderer {
       project, view, pxPerMm,
       heights: f.hread.textures[0],
       size: [f.w, f.h],
+      cardH: project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm,
       setRig: (p) => this.setRig(p, rig),
       copyHeights: (to) => this.copyHeight(f, null, to),
     };

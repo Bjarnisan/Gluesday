@@ -93,6 +93,20 @@ void main() {
   o = vec4(vec3(turned * (1.0 - 0.45 * (1.0 - exp(-bend / 0.12))) * (1.0 + 0.5 * crack)), 1.0);
 }`;
 
+/** What fire left on the card, in the light that comes through (burn/): pass 0 multiplies the brown rim in, pass 1 opens the
+ *  holes wide, as wide as a window with nothing behind it. */
+export const BURN_FS = /* glsl */ `${HEADER}
+in vec2 v_canvas;
+out vec4 o;
+uniform sampler2D u_burn;    // the card's burn as the day picture has it (render/burnCard.ts): rgb = how brown, a = hole
+uniform vec2 u_card;
+uniform float u_pass;
+void main() {
+  vec4 m = texture(u_burn, v_canvas / u_card);
+  // (light goes through brown paper and is taken twice over on the way: far darker than it looks by day)
+  o = u_pass < 0.5 ? vec4(pow(m.rgb, vec3(2.6)), 1.0) : vec4(m.a);
+}`;
+
 /** Ink: a felt tip colours the light, crayon and paint stop most of it. */
 export const INK_FS = /* glsl */ `${HEADER}
 ${COLOR}

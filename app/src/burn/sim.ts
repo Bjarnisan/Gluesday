@@ -12,6 +12,8 @@ export const LEVELS = 4;
 export const MAT = { none: 0, card: 1, paper: 2, construction: 3, tissue: 4, foil: 5, tape: 6, plastic: 7 } as const;
 /** The whole card must never burn up: the fire goes out by itself while this much of it is still there. */
 export const MOST = 0.42;
+/** Below this much fuel a spot is drawn as a hole (grid.ts goneAt; build/burnPiece.ts cuts at the same place). */
+export const HOLE_F = 0.5;
 /** Never burns; heat only darkens and softens it (kitchen foil, buttons, eyes). */
 export const incombustible = (mat: number): boolean => mat === MAT.foil || mat === MAT.plastic;
 
@@ -208,10 +210,10 @@ export class Sim {
     this.y1 = nx1 < 0 ? -1 : Math.min(h - 1, ny1 + 2);
   }
 
-  /** How much of the card itself is burnt right through, 0..1. */
+  /** How much of the card itself shows as a hole, 0..1: what the eye would count, not only the fuel used up. */
   cardGone(): number {
     let n = 0;
-    for (let i = 0; i < this.w * this.h; i++) if (this.f[0][i] <= 0) n++;
+    for (let i = 0; i < this.w * this.h; i++) if (this.f[0][i] < HOLE_F) n++;
     return n / (this.w * this.h);
   }
 
