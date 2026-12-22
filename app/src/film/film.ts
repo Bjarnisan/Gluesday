@@ -1194,7 +1194,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       // the sheet goes away (its offcuts stay on the desk), glue goes on where the piece will lie
       look(s.cx + b.dx * 0.2, s.cy + b.dy * 0.2, big(s));
       // (a sewn piece gets no glue)
-      const dry = sticker || look.glue.type === 'stitched';
+      const dry = sticker || resolveLook(final, layer).glue.type === 'stitched';
       if (!dry)
         for (const amount of [0.45, 1]) {
           pose(after, before);
