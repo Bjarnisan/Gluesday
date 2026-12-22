@@ -7444,10 +7444,10 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-270 · The pet in the picture sings, with real recorded barks** — *Partly met* · user
 
-- "Your pet sings" in Save or send makes a film from the card without changing it: scissors cut the mouth, a split pin holds the jaw, the pet barks a tune, a letter jumps for every note and the jaw falls off (not at God-like). The person's own pet can be used from a sound file or the microphone. Not met: no recordings of real animals come with the program; its dog and cat voices are computer-made until the owner approves recordings that are free to use.
+- "Your pet sings" in Save or send makes a film from the card without changing it: scissors cut the mouth, a split pin holds the jaw, the pet barks a tune, a letter jumps for every note and the jaw falls off (not at God-like). The dog and cat voices are six public domain (CC0) recordings the owner approved, cut into single barks and meows (about 180 KB, fetched only when a pet sings), a small pet singing with the high ones and a big one with the low ones; other animals, or a file that cannot be read, get the computer-made voice; the person's own pet can be used from a sound file or the microphone. Not met: nobody has listened to it yet.
 - Source: U078.
 - Check: Make the film from a photo of a dog; listen to it.
-- Evidence: `app/src/puppet/` and `app/src/puppet/__tests__/puppet.test.ts`; films checked by eye in a headless browser. Nobody has listened to the sound, and no real bark or microphone has been tried.
+- Evidence: `app/src/puppet/`, `app/public/sounds/SOURCES.md` and `app/src/puppet/__tests__/` (pitch, loudness, full scale and joins measured); films checked by eye in a headless browser. Nobody has listened to the sound, and no real microphone has been tried.
 
 **DOC-262 · A film of how the card was made** — *Met* · deduced
 

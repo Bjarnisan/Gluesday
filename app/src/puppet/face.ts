@@ -92,7 +92,8 @@ function openMouth(data: Uint8ClampedArray, lum: Float32Array, on: Uint8Array, w
       const i = y * w + x, dn = down(x, y);
       if (!on[i] || dn < d * 0.5 || dn > d * 1.8 || Math.abs(along(x, y)) > d * 0.8) continue;
       if (isPink(data, i)) kind[i] = 2;
-      else if (lum[i] < 60) kind[i] = 1;
+      // the inside of the mouth: black, or a dim red that is not bright enough to count as tongue
+      else if (lum[i] < 60 || (lum[i] < 115 && data[i * 4] - data[i * 4 + 1] > 20 && data[i * 4 + 2] > data[i * 4 + 1] - 8)) kind[i] = 1;
     }
   const seen = new Uint8Array(w * h);
   let best: { pink: number; top: number; lip: number; bottom: number; half: number } | null = null;
@@ -171,7 +172,8 @@ export function suggestFace(pic: Picture, box: Box, keep?: Uint8Array): { face: 
         if (down < d * 0.35 || down > d * 1.25 || Math.abs(along) > d * 0.3) continue;
         const score =
           (Math.sqrt(a.score * b.score) + n.score * 0.7) *
-          alike *
+          // (the sizes of the spots come in steps: two eyes of one face are often found a step apart)
+          Math.sqrt(alike) *
           (1 + 6 * Math.min(tongue, 0.2)) *
           (1 - Math.abs(along) / d) *
           (1 - Math.abs(dy) / dx) *
