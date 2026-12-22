@@ -9,9 +9,9 @@ import type { RenderInput, RenderLayer } from '../../render/contracts';
 import type { GLKit } from '../../render/glkit';
 import type { Frame, Region } from '../../render/Renderer';
 import { getPaperType } from '../../model/papers';
-import { hexLinear, type Scene3D, type Sheet3D } from '../scene3d';
+import type { Scene3D, Sheet3D } from '../scene3d';
 import type { Decal3D } from './decals';
-import { SRGB_MIX, toSrgb } from './mixing';
+import { cardLinear, SRGB_MIX, toSrgb } from './mixing';
 
 /** Painted resolutions (px per mm) and the longest side: four whole scenes are drawn for one picture. */
 const LEVELS = [6, 12, 16];
@@ -38,8 +38,8 @@ void main() {
   float a = 1.0 - min(t.r, min(t.g, t.b));
   if (a < 0.004) { o = vec4(0.0); return; }
   vec3 own = clamp((w - (1.0 - a) * W) / a, vec3(0.0), vec3(1.2));
-  float A = gmCover(own, u_card * W, a);
-  o = vec4(gmLin(own) / max(gmLin(W), vec3(0.05)) * A, u_split > 0.5 ? 1.0 - sqrt(1.0 - A) : A);
+  vec4 c = gmOver(own, u_card * W, a);
+  o = vec4(c.rgb / max(gmLin(W), vec3(0.05)) * c.a, u_split > 0.5 ? 1.0 - sqrt(1.0 - c.a) : c.a);
 }`;
 
 export class FlatPainter {
@@ -117,7 +117,7 @@ export class FlatPainter {
     const p = kit.program('three-flat', VS, FS).use();
     ['u_black', 'u_white', 'u_noneB', 'u_noneW'].forEach((n, i) => p.tex(n, frames[i].acc.textures[0]));
     p.f('u_split', s.castsShadow ? 1 : 0);
-    const c = input.backgroundImage ? [0.5, 0.5, 0.5] : hexLinear(project.background.color).map(toSrgb);
+    const c = cardLinear(input).map(toSrgb);
     p.f('u_card', c[0], c[1], c[2]);
     kit.drawQuad();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

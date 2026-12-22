@@ -321,11 +321,18 @@ export function sanitizeLayerOptionals(layer: Layer): void {
 const LAYER_KINDS = new Set(['image', 'text', 'shape', 'tape', 'glue', 'glitter', 'craft']);
 
 /**
+ * Pieces already read, by the raw piece: the steps of a card's history share most of their pieces, so reading them again for
+ * every step was nearly all of the time it took to open a card. A piece is taken from here only when everything else its
+ * reading depends on (style, card size, and the pictures for the two kinds that look at them) is the same.
+ */
+export type LayerMemo = WeakMap<object, { style: string; w: number; h: number; assets: unknown; layer: Layer }>;
+
+/**
  * Validates an untrusted project.json value and fills anything missing with defaults, so
  * older/partial files still open. Throws ProjectFileError if it is not a card project at all
  * or comes from a newer, incompatible version.
  */
-export function normalizeProject(json: unknown, warnings: string[] = []): Project {
+export function normalizeProject(json: unknown, warnings: string[] = [], read?: LayerMemo): Project {
   if (!isObj(json)) throw new ProjectFileError('project.json does not contain a card project.');
   if (json.format !== undefined && !PROJECT_FORMATS.includes(json.format as string)) throw new ProjectFileError(`Unknown file format "${String(json.format)}".`);
   const version = num(json.version, 1);
@@ -411,7 +418,14 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
       continue;
     }
     let id = str(raw.id, '');
-    if (!id || seen.has(id)) id = newId('l_');
+    const before = id && !seen.has(id) ? read?.get(raw) : undefined;
+    if (before && before.style === def.styleId && before.w === p.canvas.widthPx && before.h === p.canvas.heightPx && (before.assets === json.assets || (raw.kind !== 'image' && raw.kind !== 'glitter'))) {
+      seen.add(id);
+      p.layers.push(before.layer);
+      continue;
+    }
+    const own = !!id && !seen.has(id);
+    if (!own) id = newId('l_');
     seen.add(id);
     const t = isObj(raw.transform) ? raw.transform : {};
     const layer = {
@@ -442,7 +456,9 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
     if (layer.kind === 'shape' && !Object.prototype.hasOwnProperty.call(SHAPE_KINDS, layer.shape)) layer.shape = 'gift';
     // glitter: clamped on the ASSEMBLED layer (the spread above lets the raw fields override kindDefaults), after
     // p.assets is filled, so a deposit the file does not describe is dropped
-    p.layers.push(layer.kind === 'glitter' ? normalizeGlitterLayer(layer, p.assets) : layer);
+    const done = layer.kind === 'glitter' ? normalizeGlitterLayer(layer, p.assets) : layer;
+    if (own) read?.set(raw, { style: def.styleId, w: p.canvas.widthPx, h: p.canvas.heightPx, assets: json.assets, layer: done });
+    p.layers.push(done);
   }
 
   // layer groups: never trusted. A damaged set loads repaired (and a warning); no `groups` in the file = none in the project.
@@ -459,7 +475,7 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
   const peels = normalizePeels(json.peels);
   if (peels) p.peels = peels;
   // scraps on the desk (desk/log.ts, DOC-201): never trusted; nothing valid leaves the key off
-  if (isObj(json.opening)) p.opening = readOpening(p, json, json.opening, warnings);
+  if (isObj(json.opening)) p.opening = readOpening(p, json, json.opening, warnings, read);
   const desk = normalizeDesk(json.desk, new Set(allLayers(p).map((l) => l.id)));
   if (desk) p.desk = desk;
   // dry-fit moves kept with the card (DOC-089): never trusted; none valid leaves the key off
@@ -478,7 +494,7 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
  * The other pages of a card that opens. Each parked page is read by the same rules as a single card, by reading a card
  * that has that page's pieces. A newer version is refused: half reading it would lose pages at the next save.
  */
-function readOpening(p: Project, json: Record<string, unknown>, raw: Record<string, unknown>, warnings: string[]): Opening {
+function readOpening(p: Project, json: Record<string, unknown>, raw: Record<string, unknown>, warnings: string[], read?: LayerMemo): Opening {
   if (num(raw.v, 0) > OPENING_VERSION) throw new ProjectFileError('This card was folded by a newer version of Gluesday.');
   const open = PAGE_IDS.includes(raw.open as PageId) ? (raw.open as PageId) : 'front';
   const parked: Opening['parked'] = {};
@@ -489,7 +505,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     if (id === open || !isObj(page)) continue;
     const face = isObj(page.face) ? page.face : {};
     const bg = { ...(isObj(json.background) ? json.background : {}), imageAssetId: null, imageZoom: undefined, imageOffset: undefined, ...face };
-    const one = normalizeProject({ ...json, opening: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, background: bg }, warnings);
+    const one = normalizeProject({ ...json, opening: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, background: bg }, warnings, read);
     const content: PageContent = {
       face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) },
       layers: one.layers.map((l) => (taken.has(l.id) ? { ...l, id: newId('l_') } : l)),

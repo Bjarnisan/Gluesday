@@ -44,7 +44,8 @@ const code = (line: string): string => (/^\s*(\*|\/\*\*?)/.test(line) ? '' : lin
  */
 const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the handling marks take the ladder value and convert inside imperfections() (checked below)
-  'render/Renderer.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // the lip of a dull knife or punch: bladeLip looks the blade up by ladder level (cut/scale.ts)
+  'render/Renderer.ts': /skill:\s*look\.cut\.skill\s*,|bladeLip\('punch', look\.cut\.skill\) : look\.cut\.tool === 'knife' \? bladeLip\('knife', look\.cut\.skill\)/,
   // clear film: how well the sticker was rubbed down is a plain 0..1 of the ladder (sticker/filmContact.ts)
   'build/stickerSource.ts': /filmSkill: src\.look\.cut\.skill/,
   // the cutting mat compares and copies ladder with ladder

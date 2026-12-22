@@ -5,7 +5,7 @@ import { normalizeProject } from '../../project/zip';
 import { useStore } from '../../state/store';
 import { anotherColour, anotherOne, anotherShape, change, changeOccasion, greetingLang, partOf, placePart, setAskFirst, startCard, takeOff, wordsFor } from '../actions';
 import { startView } from '../entry';
-import { inputOf, isAsMade, photoOnPaper, quickOf } from '../meta';
+import { inputOf, isAsMade, photoOnPaper, photosOf, quickOf } from '../meta';
 import { trustedBox } from '../photo';
 import { LEVEL_NAMES } from '../text';
 import { QUICK_THEMES } from '../themes';
@@ -110,7 +110,7 @@ describe('choices', () => {
 
   it('says how a small photo looks on paper, at the size it has now', () => {
     const asset = { id: 'a1', kind: 'source' as const, name: 'cat', mime: 'image/jpeg', createdAt: 0 };
-    const at = (width: number, height: number): string => { startCard({ theme: 'birthday', skill: 'weekend', photo: { asset: { ...asset, width, height } } }); return photoOnPaper(card()); };
+    const at = (width: number, height: number): string => { startCard({ theme: 'birthday', skill: 'weekend', photos: [{ asset: { ...asset, width, height } }] }); return photoOnPaper(card()); };
     expect(at(1600, 2000)).toBe('fine');
     expect(at(120, 160)).toBe('blurred');
     placePart('photo', [60, 80], 0.3);
@@ -153,6 +153,27 @@ describe('choices', () => {
   });
 });
 
+describe('several photos', () => {
+  const asset = (id: string, width: number, height: number) => ({ asset: { id, kind: 'source' as const, name: id, mime: 'image/jpeg', createdAt: 0, width, height } });
+  it('each can be moved, taken off and saved; a poor one is told about', async () => {
+    for (const skill of LEVELS) for (const n of [2, 3]) {
+      startCard({ theme: 'thank-you', skill, photos: [asset('a', 1600, 2000), asset('b', 1600, 1200), asset('c', 1200, 1600)].slice(0, n) });
+      expect(isAsMade(card()), `${skill} ${n}`).toBe(true);
+      expect(photoOnPaper(card())).toBe('fine');
+      placePart('photo1', [50, 90], 0.8);
+      expect(isAsMade(card())).toBe(true);
+      expect(isAsMade(normalizeProject(JSON.parse(JSON.stringify(card()))))).toBe(true);
+      await change({ words: 'Hei' }, 'Words');
+      expect(card().layers.find((l) => l.id === partOf(card(), 'photo1')!.ids.at(-1))!.kind).toBe('image');
+    }
+    startCard({ theme: 'thank-you', skill: 'weekend', photos: [asset('a', 1600, 2000), asset('b', 60, 80)] });
+    expect(photoOnPaper(card())).toBe('blurred');
+    await change({ photos: photosOf(card()).slice(0, 1) }, 'No photo');
+    expect(partOf(card(), 'photo1')).toBeUndefined();
+    expect(photoOnPaper(card())).toBe('fine');
+  });
+});
+
 describe('in a file', () => {
   it('survives saving and opening', async () => {
     await change({ words: 'Til Åse', letters: 1, ink: 2, set: 1 }, 'x');
@@ -166,11 +187,14 @@ describe('in a file', () => {
     expect(quickOf({ quick: { v: 2, theme: 'birthday', skill: 'weekend' } })).toBeNull();
     expect(quickOf({ quick: { v: 1, theme: 'nope', skill: 'weekend' } })).toBeNull();
     expect(quickOf({ quick: { v: 1, theme: 'birthday', skill: 'constructor' } })).toBeNull();
-    const odd = quickOf({ quick: { v: 1, theme: 'birthday', skill: 'god', take: -4, set: 1e9, edits: { hero: { shape: 'x', size: NaN, at: ['a', 1] }, __proto__: { off: true }, zz: { off: true } }, parts: [null, { role: 'hero', label: 'H', ids: [1, 'a'] }], photo: { asset: 7 } } })!;
+    const odd = quickOf({ quick: { v: 1, theme: 'birthday', skill: 'god', take: -4, set: 1e9, edits: { hero: { shape: 'x', size: NaN, at: ['a', 1] }, __proto__: { off: true }, zz: { off: true } }, parts: [null, { role: 'hero', label: 'H', ids: [1, 'a'] }], photos: [{ asset: 7 }, null, 'x', { asset: 'a4' }] } })!;
     expect(odd.take).toBe(0);
     expect(odd.edits).toBeUndefined();
     expect(odd.parts).toEqual([{ role: 'hero', label: 'H', ids: ['a'] }]);
-    expect(odd.photo).toBeUndefined();
+    expect(odd.photos).toBeUndefined();
+    const many = quickOf({ quick: { v: 1, theme: 'birthday', skill: 'god', parts: [], photos: Array.from({ length: 50 }, (_, i) => ({ asset: `a${i}` })), edits: { photo2: { size: 2 }, photo9: { size: 2 } } } })!;
+    expect(many.photos).toHaveLength(3);
+    expect(Object.keys(many.edits!)).toEqual(['photo2']);
     expect(inputOf({ ...card(), quick: { v: 9 } })).toBeNull();
   });
 });
