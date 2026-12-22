@@ -14,6 +14,7 @@ import { glueCockleFactor } from '../../glue/glueMap';
 import type { PhotoShape } from '../../three/scene3d/photo';
 import { cardSheet } from '../../sheet/card';
 import { bentTip, cardOutline, wearOf } from './outline';
+import { foldsOf } from './creases';
 import { tearOf } from './tear';
 import { hashSeed, mulberry32 } from '../../util/random';
 
@@ -97,13 +98,15 @@ const PEEL = 0.075, CURL_MM = 48;
 const HIGHEST_MM = 1.1;
 
 export const LIFE: PhotoShape = {
-  key: 'life10',
+  key: 'life11',
   cellMm: 0.2,
   // (the one sheet of all render modes; it takes the place of the scene's own small bow)
   bow(project, W, H) {
     const s = cardSheet(project), wear = s ? wearOf(project) : 0, tip = bentTip(project.id, W, H, wear);
     return { key: `${s?.key ?? 'flat'}|${wear}`, z: s ? (x, y) => s.sheet.height(x, -y) + tip(x, -y) : () => 0, outline: cardOutline(project.id, W, H, wear) };
   },
+  folds: foldsOf,
+  foldMm: 0.32,
   rimMm: 0.22,
   rim: (skill, d) => 1 - (0.12 + 0.12 * Math.min(1, messOf(skill))) * Math.max(0, 1 - d / 0.22),
   tear: tearOf,
