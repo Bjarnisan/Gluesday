@@ -95,8 +95,8 @@ function inkUvs(s: Sheet3D, q: Ink3D): Float32Array {
 /** What of glue differs from any other solid. */
 function glueMaterial(g: GlueMesh, color: V3, opacity: number): Partial<RtMaterial> {
   const body = CLEAR_GLUE[g.look];
-  // (what is seen in a flat film is the dim room round the camera, which the traced room does not have: the card is dimmed instead)
-  if (body) return { body: { ...body, wet: body.wet + 0.1 * (1 - body.room), rim: body.rim * 1.5 }, opacity: g.opacity };
+  // (what is seen in a flat film is the dim room round the camera, which the traced room does not have: the card is dimmed instead: 0.18, so that dried white glue changes it as much as in Standard and 3D paper)
+  if (body) return { body: { ...body, wet: body.wet + 0.18 * (1 - body.room), rim: body.rim * 1.5 }, opacity: g.opacity };
   if (g.look === 'milk') return { opacity: opacity * g.opacity, color: color.map((c) => c * MILK_GLUE.tone) as V3, dome: MILK_GLUE.slope };
   if (g.look !== 'glitter') return { opacity: opacity * g.opacity };
   const G = GLITTER_GLUE, wet = !!g.wet;
