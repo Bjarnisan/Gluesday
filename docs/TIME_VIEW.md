@@ -42,6 +42,9 @@ pieces that have let go after fifty years, first version -> now:
 | God-like | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 -> 0 |
 
 Letters gone at Weekend crafter: fridge 64 % -> 16 %, shoebox 35 % -> 3 %, wallet 88 % -> 26 %, coffee ring 50 % -> 10 %.
+The halving is of all the cards together. A card made mostly of large shapes drops less: the busy card went from
+25 to 17 of 34 pieces on the fridge and from 27 to 18 in a wallet; a birthday card from 11 to 5 of 25 and 14 to 6.
+
 In the first version a Weekend crafter's card lost more than a Kindergarten one, because the younger styles use white
 glue and the others a glue stick; the two now hold closer to each other, so the order is that of the skill levels.
 
