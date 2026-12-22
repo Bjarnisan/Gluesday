@@ -89,6 +89,7 @@ describe('View menu', () => {
       'App look',
       'Animate removing pieces', // DOC-163
       'Lively paper', // DOC-161
+      'Show hands', // UI-123
       '—',
       'Standard',
       '3D paper',

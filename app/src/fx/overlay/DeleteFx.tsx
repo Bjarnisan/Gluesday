@@ -7,7 +7,8 @@ import { useStore } from '../../state/store';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
 import { installArrivals } from '../arriveDirector';
 import { installDirector } from '../director';
-import { Arrivals } from './arrivals';
+import { Arrivals, readyHands } from './arrivals';
+import { useHands } from '../../hands/settings';
 import { Mood } from '../mood';
 import { watchMood } from '../moodWatch';
 import { engineHost } from './host';
@@ -43,8 +44,12 @@ function PlaceFx() {
     if (!canvas?.getContext('2d')) return;
     const stage = new Arrivals(canvas, engineHost(() => canvas.parentElement?.querySelector<HTMLCanvasElement>('.viewport-canvas') ?? null));
     const off = installArrivals(useStore, stage, () => prefersReducedMotion() || !!useRenderMode.getState().orbit); // (they are drawn for straight down)
+    // (the hands are there before the first piece is, if they are wanted)
+    readyHands();
+    const offHands = useHands.subscribe(readyHands);
     return () => {
       off();
+      offHands();
       stage.finish();
     };
   }, []);
