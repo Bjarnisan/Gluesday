@@ -529,7 +529,7 @@ values above are a selection. To print the whole table, call `taskSkill(level, t
 | 5 | Wet-glue looks follow the task curves | Done for wetness, curl, warp and smear; bubbles still follow the research index and end at Master; `glueEvenness` in `glue/contact.ts` is still a straight line |
 | 6 | Regrip kinks and tags rare at Weekend crafter and above | Done (`cut/snips.ts`) |
 | 7 | Fingerprints as a rare, full-size accident | **Open**: `render/imperfections.ts` still fades them with skill |
-| 8 | A laid piece is nudged and turned | Done (`state/placeByHand.ts`); `placementSlipMm` in `contact.ts` is left over |
+| 8 | A laid piece is nudged and turned | Done (`state/placeByHand.ts`) |
 | 9 | Make the ruler explicit for the knife | **Open** |
 | 10 | The kit (ruler, dispenser, bone folder) | **Open**: `kitFor` exists, nothing reads it |
 

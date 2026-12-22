@@ -5,7 +5,6 @@
  */
 import type { GlueTypeId, PaperType, PieceLook } from '../model/types';
 import { beyondHumanScale } from '../model/skill';
-import { hashSeed } from '../util/random';
 import { GLUE_WETNESS } from './glueMap';
 
 const clamp01 = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
@@ -102,18 +101,4 @@ export function contactLiftMm(look: PieceLook, paper: Pick<PaperType, 'stiffness
   const gap = airGapFraction(type, paper, skill, look.glue.pressing);
   const limp = 1 - 0.6 * clamp01(paper.stiffness);
   return gap * (0.2 + 1.8 * clamp01(lift)) * limp;
-}
-
-/**
- * Placing slip (SKL-42 'placing'): how far (mm) a piece lands off where it was meant to, deterministic from the seed.
- * Up to ~0.6 mm at Daycare, falling with skill, exactly 0 at God-like (beyondHumanScale). Nothing applies it yet: no
- * glue-side hook moves a piece against its glue (the piece position is state/, which this stage must not touch).
- */
-export function placementSlipMm(skill: number, seed: number): [number, number] {
-  const k = 0.6 * (1 - clamp01(skill)) * beyondHumanScale(skill);
-  if (!(k > 0)) return [0, 0];
-  const h = hashSeed(seed, 'placing');
-  const a = ((h & 0xffff) / 0xffff) * Math.PI * 2;
-  const r = (0.4 + 0.6 * (((h >>> 16) & 0xffff) / 0xffff)) * k;
-  return [Math.cos(a) * r, Math.sin(a) * r];
 }

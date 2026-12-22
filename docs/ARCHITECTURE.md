@@ -374,7 +374,7 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   clear (`glue/shaders.ts`, `u_wet`; the control is in `ui/panels/LookSections.tsx` and `KindProps.tsx`).
 - **Apart from that**, `model/glueCure.ts` sets how long a glue takes to set, which decides how much a lifted piece
   tears (peel marks).
-- **Guard.** No unit test sets `wet`; `model/__tests__/glueCure.test.ts` guards the curing.
+- **Guard.** `glue/__tests__/stillWet.test.ts` (look and file); `model/__tests__/glueCure.test.ts` guards the curing.
 
 ---
 
@@ -489,8 +489,8 @@ layer). A worker that fails to start, crashes or cannot read a message makes its
   `kit.ts` and `kitDraw.ts` the cut-out kit; `bare.ts` with `shot.ts` leaves a white card's paper bare in print.
 - **Second engine.** The engine on screen has only the open page's pieces cut. `export/engineFor.ts` `onEngine(copy,
   fn)` gives the live engine when the copy has the same pieces, else one spare off-screen engine
-  (`new Engine({ viewport: false })`), one job at a time, in the user's render mode; `releaseSpare()` frees it. Three
-  other places make their own off-screen engine: the film, "Save every page" and the History preview.
+  (`new Engine({ viewport: false })`), one job at a time, in the user's render mode; `releaseSpare()` frees it. "Save every page" and the History preview (and page thumbnails) make their own the same way
+  (`engine/offscreen.ts`: create, follow the render mode, dispose); the film makes its own.
 - **Film** (`film/`): the making of the card as stop motion, encoded in the browser. `plan.ts` (pure) reads the undo
   history; `film.ts` photographs the states; `sink.ts`, `mp4.ts`, `webm.ts` write the video; `ui/SendFilm.tsx`.
   **Keep:** the film shows nothing that is no longer on the card's way to the finished one (see the head of `plan.ts`).
@@ -502,7 +502,7 @@ layer). A worker that fails to start, crashes or cannot read a message makes its
 - **Keep, for every export.** Exports never draw the desk, never use a preview build and never change the card. The
   same card exported twice on a GPU can differ by one level in a few values; compare pictures over several takes
   (`app/tests/ui/groupsCanvas.mjs`).
-- **Guard.** `export/__tests__/`, `app/tests/ui/export*.mjs`. No unit test covers `engineFor.ts`.
+- **Guard.** `export/__tests__/`, `app/tests/ui/export*.mjs`. Guard for the engines: `export/__tests__/engineFor.test.ts`.
 
 ### Scene passes
 
@@ -977,7 +977,6 @@ Code with tests that the running app does not use. Do not count on it showing in
 | Zoom detail pass (`render-detail`) | `render/shaders/detail.ts`, `render/detailParams.ts` |
 | Sticker laying slip | `sticker/laySlip.ts` |
 | Paper bending geometry | `model/paperBend.ts` |
-| Light dial | `ui/panels/LightDial.tsx` |
 
 ---
 
