@@ -86,6 +86,35 @@ export function tuneBase(semis: readonly number[], barkHz: readonly number[]): n
   return 2 ** (hz[hz.length >> 1] - mid / 12);
 }
 
+/** How far a recording of a real animal may be moved, in cents: further up it turns into a cartoon, further down is only a bigger animal. */
+export const BEND_UP = 400, BEND_DOWN = 600;
+/** How much of what is allowed it takes to bring `own` to `want`: over 1 is too much. */
+export const bend = (own: number, want: number): number => {
+  const c = cents(want, own);
+  return c > 0 ? c / BEND_UP : -c / BEND_DOWN;
+};
+
+/**
+ * The pitch of the tune's C for recorded voices: every note must be within reach of one of them; among the keys that do
+ * that, the one whose middle is nearest `centre` (higher for a small pet).
+ */
+export function recordedBase(semis: readonly number[], own: readonly number[], centre: number): number {
+  const mid = (Math.min(...semis) + Math.max(...semis)) / 2;
+  let best = centre, score = Infinity;
+  for (let c = -1800; c <= 1800; c += 20) {
+    const base = centre * 2 ** (c / 1200 - mid / 12);
+    let worst = 0, sum = 0;
+    for (const semi of semis) {
+      const need = Math.min(...own.map((h) => bend(h, noteHz(base, semi))));
+      worst = Math.max(worst, need);
+      sum += need;
+    }
+    const s = Math.max(0, worst - 1) * 100 + (0.2 * sum) / semis.length + Math.abs(c) / 1200;
+    if (s < score) (score = s), (best = base);
+  }
+  return best;
+}
+
 /** Catmull-Rom: the value at a place between samples. */
 function at(x: Float32Array, p: number): number {
   const i = Math.floor(p), t = p - i;
@@ -142,9 +171,11 @@ export function softEnds(x: Float32Array, inMs = 3, outMs = 12): Float32Array {
  * inside the bark, so that the note can be heard; at 1 it would sound like an organ. A note longer than the bark draws it
  * out, at most twice as long (more sounds like a machine), and the rest is silent.
  */
-export function retune(x: Float32Array, hz: number, dur: number, flatten = 0.6): Float32Array {
+export function retune(x: Float32Array, hz: number, dur: number, flatten = 0.6, known = 0): Float32Array {
   const c = contour(x);
-  const own = medianPitch(c).hz;
+  // a note that is already known (the recordings that come along) is trusted, and the move is then held within bounds
+  const own = known || medianPitch(c).hz;
+  const held = (rate: number): number => (known ? Math.min(2 ** (BEND_UP / 1200), Math.max(2 ** (-BEND_DOWN / 1200), rate)) : rate);
   if (!own) return softEnds(x.slice(0, Math.round(dur * SR)));
   // the pitch through time, gaps filled and jumps of an octave folded back
   let prev = own;
@@ -165,7 +196,7 @@ export function retune(x: Float32Array, hz: number, dur: number, flatten = 0.6):
     for (let p = 0; p < x.length - 1; ) {
       out.push(at(x, p));
       const i = Math.min(smooth.length - 1, Math.floor(p / SR / c.hop));
-      p += (hz / own) * (own / (smooth[i] ?? own)) ** flat;
+      p += held((hz / own) * (own / (smooth[i] ?? own)) ** flat);
     }
     return Float32Array.from(out);
   };

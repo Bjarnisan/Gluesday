@@ -372,6 +372,17 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
 - **Keep.** A sprite is keyed by what the thing is (`craftSpec`), never by where it lies, so a move builds nothing.
 - **Guard.** `craftbox/__tests__/craftbox.test.ts`.
 
+### Needle and thread
+
+- **What.** Sewn lines and words are craft box things (`craft: 'thread'`); a sewn piece is held by `glue.type: 'stitched'`; a
+  button may be sewn on (`sewn`: the thread colour). `craftbox/stitches.ts` plans holes and thread (pure), `thread.ts`
+  paints them, `holes.ts` paints any pierced hole, `sewn.ts` makes a piece's seam and the marks, `seamLayer.ts` lays the
+  seam as its own sprite after the piece (so all three renderers draw it), `backSide.ts` shows the reverse on the inside
+  page of a card that opens. `fx/overlay/needle.ts` is the needle, on screen and in films.
+- **Keep.** A card without thread takes none of these paths. A cut thread leaves holes: a peel mark (`holes`) on the card and
+  `pricked` on the piece.
+- **Guard.** `craftbox/__tests__/stitches.test.ts`.
+
 ### Glitter and stickers
 
 - **Glitter.** A `glitter` layer is a deposit poured on glue and blown (`glitter/model.ts`, `actions.ts`; the
@@ -550,7 +561,7 @@ layer). A worker that fails to start, crashes or cannot read a message makes its
   guesses eyes and mouth (no model, often wrong, the person drags the points); `barks.ts` and `pitch.ts` find barks in a
   sound file or microphone recording and tune them; `sound.ts` is the computer-made voices; `film.ts` draws the film and
   writes it through `film/sink.ts`. Recordings that come with the program go in `recordings.ts` with their licence and
-  credit (`ui/SoundCredits.tsx` shows them in About); there are none yet. **Guard:** `puppet/__tests__/`.
+  credit (`ui/SoundCredits.tsx` shows them in About); the cut pieces are in `app/public/sounds/`, are fetched only when a pet sings, and the computer voice stands in if they cannot be read. **Guard:** `puppet/__tests__/`.
 - **Quick card** (`quick/`, design `docs/MINIMAL_VERSION.md`): occasion, skill, words and photo give a finished card.
   `composeCard.ts` is a pure function (same input, same project to the last seed); `QuickApp.tsx` the screens;
   `entry.ts` which of the two apps opens (`?demo` and `?dialog` links open the full one). **Guard:**
@@ -1145,6 +1156,15 @@ A second visitor to the desk, off unless switched on (View > Little sibling). Lo
 - **Where**: `places.ts` keeps off every visible piece, tape, glue and poured path; a plain shape over 55 % of the card counts as paper; a picture used as the card's paper means it adds nothing.
 - **The hand** (`hand.ts`) is construction paper cut by the app as the cat is (`cat/sprites.ts`), on its own canvas that takes no pointer input and is in no export.
 - **3D paper and Ray traced**: the hand comes, the piece appears when it arrives. Not while the card is tilted.
+
+## The toy theatre (`app/src/theatre`)
+
+The things on the card act a little play, watched or filmed (DOC-283). Loaded only when asked for: `ui/ShowDialog` (File > Put on a show) and `ui/SendShow` (Save or send > A show) are lazy; `model/show.ts` (the saved cast) is the only part loaded with the app.
+
+- **Reading the card** (`parts.ts`): an off-screen Standard engine renders one picture of the whole card, and one more for each player that something else lies over; each is cut along its outline. `cast.ts` (pure) decides what is stuck onto what and suggests the parts.
+- **The play** (`play.ts`, pure and seeded from the card): tracks of key poses for every piece. A move asked for while the last one runs waits its turn. `motion.ts` measures speed picture by picture for the tests.
+- **The stage** (`stage.ts`, `gl.ts`, `geometry.ts`): its own small WebGL2 renderer (three shadow maps, several samples a picture). The backdrop is lit evenly (a row of small lights would print each flat on it several times); a near-white card gets a sky of paper strips under it.
+- **Show and film** (`show.ts`, `sound.ts`): the film uses `film/sink.ts` and `sound/mix.ts`.
 
 ## Paper snowflakes (`app/src/snowflake`)
 

@@ -73,10 +73,12 @@ struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, mats: a
 
 @group(0) @binding(9) var paperTex: texture_2d_array<f32>;   // fibre, tooth, formation, crumple (three/material/textures.ts)
 @group(0) @binding(10) var paperSamp: sampler;
+@group(0) @binding(11) var roomTex: texture_2d<f32>;   // what mirrors see (room.ts)
 
 const PI = 3.14159265358979;
 const F_SH = 1u;       // the room is 9 spherical harmonics (scn.sh) instead of the simple gradient
 const F_WHITE = 2u;    // debug: every material white and opaque
+const F_ROOM = 4u;     // sharp reflections see roomTex (with its lamps in it) instead of the smooth room
 const NONE = 0xffffffffu;
 const FILM = 0x80000000u;   // Tri.mat: the material is a painted film
 const FILM_SHADE = 0x40000000u;   // ... which casts a shadow
@@ -204,6 +206,13 @@ fn envL(d: vec3f) -> vec3f {
       + (*s)[6].rgb * (3.0 * d.z * d.z - 1.0) + (*s)[7].rgb * d.x * d.z + (*s)[8].rgb * (d.x * d.x - d.y * d.y));
   }
   return mix(P.envHorizon, P.envZenith, max(0.0, d.z)) + P.envSide * max(0.0, dot(d, P.envSideDir)); }
+/** The room as a mirror sees it: hemi-octahedral, as render/shaders/environment.ts; below the horizon the table's dim light. */
+fn roomL(d: vec3f) -> vec3f {
+  let z = max(d.z, 0.0) + 1e-5;
+  let p = d.xy / (abs(d.x) + abs(d.y) + z);
+  let e = textureSampleLevel(roomTex, samp, vec2f(p.x + p.y, p.x - p.y) * 0.5 + 0.5, 0.0).rgb;
+  return mix(envL(d), e, smoothstep(-0.15, 0.02, d.z));
+}
 fn pickLight(r: f32) -> vec2f { // index, probability
   var x = r * P.lightPowerSum;
   for (var i = 0u; i < P.lightCount; i++) { let p = scn.lights[i].power; if (x < p || i + 1u == P.lightCount) { return vec2f(f32(i), p / P.lightPowerSum); } x -= p; }
@@ -245,6 +254,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       o = P.eye; d = normalize(P.camFwd + P.camRight * q.x + P.camDown * q.y);
     } else if (P.camHeight > 0.0) { o = vec3f(P.view.xy + P.view.zw * 0.5, P.camHeight); d = normalize(vec3f(xy, 0.0) - o); }
     var thr = vec3f(1.0); var L = vec3f(0.0); var pdfPrev = 0.0;
+    var mirrored = vec3f(0.0);   // share of the ray that left a sharp reflection: it sees the room as a mirror does
     for (var b = 0u; b <= P.bounces; b++) {
       var h = traceRay(o, d, 0.0, 1e29, false, NONE);
       var paint = vec3f(-1.0);
@@ -299,7 +309,10 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
         if (l.w > 0.0) { let w = pdfPrev * pdfPrev / (pdfPrev * pdfPrev + l.w * l.w); L += min(thr * l.rgb * w, vec3f(P.clampL)); }
         if (l.w > 0.0) { break; }
       }
-      if (h.tri == NONE) { L += min(thr * envL(d), vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
+      if (h.tri == NONE) {
+        var sky = envL(d);
+        if (mirrored.x + mirrored.y + mirrored.z > 0.0) { sky = mix(sky, roomL(d), mirrored); }
+        L += min(thr * sky, vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
       let T = tris[h.tri]; let A = attrs[h.tri]; var m = scn.mats[T.mat & MAT_IX];
       if (paint.x >= 0.0) { m.color = paint; m.layer = -1; }
       let w0 = 1.0 - h.u - h.v;
@@ -333,7 +346,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
         let org = select(down, up, dot(target_ - p, ng) > 0.0);
         let dv = target_ - org; let r2 = dot(dv, dv); let r = sqrt(r2); let wi = dv / r;
         var pb = 0.0;
-        let f = evalSurf(s, wo, wi, &pb);
+        var f = evalSurf(s, wo, wi, &pb);
+        // (the room picture has the lamps in it: a sharp reflection finds them by itself)
+        if ((P.flags & F_ROOM) != 0u && !area) { f = max(vec3f(0.0), f - gMirror); }
         if (area) {
           let cl = -dot(wi, Lt.dir);
           if (cl > 0.0) { let pl = pick.y * r2 / (Lt.area * cl); gain = Lt.rad * (pl / (pl * pl + pb * pb)); }
@@ -347,6 +362,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       var pb = 0.0; let f = evalSurf(s, wo, wi, &pb);
       if (pb <= 1e-8) { break; }
       thr *= f / pb; pdfPrev = pb;
+      mirrored = vec3f(0.0);
+      if ((P.flags & F_ROOM) != 0u) { mirrored = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9))); }
       if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, thr.z)), 0.05, 1.0); if (rand2().x >= q) { break; } thr /= q; }
       o = select(down, up, dot(wi, ng) > 0.0); d = wi;
     }

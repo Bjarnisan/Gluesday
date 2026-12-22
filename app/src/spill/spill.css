@@ -1,0 +1,76 @@
+/* The mug, the liquid and the towel over the viewport (spill/SpillLayer.tsx). */
+.spill-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 6;
+}
+.spill-layer.spill-holding {
+  pointer-events: auto;
+  cursor: none;
+  touch-action: none;
+}
+.spill-layer .spill-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.spill-hit {
+  position: absolute;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+}
+/* the same slip of paper as the match's (burn/burn.css) */
+.spill-bar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-0.4deg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 6px 8px 6px 16px;
+  background: var(--ui-note, #fff6a8);
+  color: var(--ui-note-ink, var(--ui-ink, #2b2119));
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 4px 10px rgba(0, 0, 0, 0.3);
+  font-size: 15px;
+  line-height: 1.35;
+  pointer-events: auto;
+  cursor: default;
+}
+.spill-bar button {
+  appearance: none;
+  flex: none;
+  min-height: 32px;
+  margin: 0;
+  padding: 4px 14px;
+  border: 0;
+  background: var(--ui-panel, #e9dcc3);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.spill-bar button:hover:enabled {
+  filter: brightness(1.06);
+}
+.spill-bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.spill-bar button[aria-pressed='true'] {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+.spill-bar button:focus-visible {
+  outline: 2px solid var(--ui-focus, #1a5fb4);
+}

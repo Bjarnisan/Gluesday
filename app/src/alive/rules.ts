@@ -188,7 +188,7 @@ export function cast(stage: Stage): Player[] {
       return best;
     };
     const stringsAt = (dirs: Pt[], max: number): void => {
-      if (a.glue === 'none' || a.glue === 'tape-corners' || a.glue === 'foam-pads') return; // nothing to draw out
+      if (a.glue === 'none' || a.glue === 'tape-corners' || a.glue === 'foam-pads' || a.glue === 'stitched') return; // nothing to draw out
       player.strings = dirs.map(([x, y], i) => {
         const [u, v] = corner(x, y);
         return { u: u * 0.94, v: v * 0.94, max: max * (0.75 + 0.5 * rnd(seed + i)) };

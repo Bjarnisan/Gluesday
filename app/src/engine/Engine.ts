@@ -13,6 +13,8 @@ import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
 import { craftLocalBox, craftRings, hitCraft } from '../craftbox/model';
+import { seamLayer } from '../craftbox/seamLayer';
+import { backLayers } from '../craftbox/backSide';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { exportSize } from '../render/capture/caps';
@@ -608,7 +610,7 @@ export class Engine {
     await this.whenIdle();
     await Promise.all(projects.flatMap((p) => {
       const gi = groupIndex(p);
-      return p.layers.filter((l) => gi.visible(l)).map((l) => this.builder.ensure(p, l));
+      return [...p.layers.filter((l) => gi.visible(l)), ...backLayers(p)].map((l) => this.builder.ensure(p, l));
     }));
     return Promise.all(projects.map(async (p) => {
       const input = this.renderInput(this.renderOn ? p : workingView(p));
@@ -625,10 +627,12 @@ export class Engine {
   setProject(p: Project): void {
     if (p === this.project) return;
     this.project = p;
-    const ids = new Set(p.layers.map((l) => l.id));
+    const behind = backLayers(p);
+    const ids = new Set([...p.layers, ...behind].map((l) => l.id));
     this.builder.prune(ids);
     const gi = groupIndex(p); // (a piece hidden by its group is not built either)
     for (const l of p.layers) if (gi.visible(l)) void this.builder.ensure(p, l);
+    for (const l of behind) void this.builder.ensure(p, l);
     // a card that has glitter on it compiles the flake program ahead of its first draw (a card without glitter never does)
     if (!this.glitterWanted && p.layers.some((l) => l.kind === 'glitter')) this.primeGlitter();
     if (needsCandle(p) && !candleCode()) void loadCandle().then(() => this.requestRender());
@@ -707,6 +711,14 @@ export class Engine {
     const gi = groupIndex(project);
     const windows: CandleInput['windows'] = [];
     const behind: RenderLayer[] = [];
+    // (the back of what is sewn through from the page behind lies under everything on this one)
+    for (const layer of backLayers(project)) {
+      const built = this.builder.latest(layer.id);
+      if (!built) continue;
+      const rl: RenderLayer = { layer, built, baseHeightMm: 0, elevationMm: 0, layerMatrix: layerMatrix(layer, built) };
+      if (layer.kind === 'craft') layers.push(rl);
+      else if (built.seam) layers.push(seamLayer(rl));
+    }
     for (const layer of project.layers) {
       if (!gi.visible(layer)) continue;
       const built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
@@ -737,6 +749,7 @@ export class Engine {
       const rl: RenderLayer = { layer, built, baseHeightMm: base, elevationMm, layerMatrix: m };
       if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
       else layers.push(rl);
+      if (built?.seam) layers.push(seamLayer(rl));
     }
     const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
     // a hole through a folded card: the page behind shows (burn/underPage.ts, loaded only then)
@@ -1095,7 +1108,7 @@ export class Engine {
       const face = p.background.imageAssetId;
       if (face && this.bgImage?.id !== face) await getAssetBitmap(face).then((bmp) => void (this.bgImage = { id: face, bmp }), () => {});
       const gi = groupIndex(p);
-      await Promise.all(p.layers.filter((l) => gi.visible(l)).map((l) => this.builder.ensure(p, l)));
+      await Promise.all([...p.layers.filter((l) => gi.visible(l)), ...backLayers(p)].map((l) => this.builder.ensure(p, l)));
       // glitter deposits: start the decode of any visible one that is not in memory (after an Undo, a Redo or a reopen it may
       // have been evicted, and the draw only ASKS for a decode), then wait for every decode in flight, so a frame drawn after
       // this (an export) never meets a layer whose flakes are not ready: the draw skips such a layer and the frame is final

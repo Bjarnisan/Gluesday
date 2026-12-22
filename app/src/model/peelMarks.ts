@@ -10,12 +10,13 @@
  *    leaves small marks, a Master at most a faint scar (PVA no longer tears fibres), God-like (1) nothing at all.
  *  - Paper decides how much fibre tears: fuzzy soft pulp tears most, coated or stiff stock least.
  */
-import type { GlueTypeId, ID, Layer, PaperType, PeelKind, PeelMark, Project, Vec2 } from './types';
+import type { GlueTypeId, ID, Layer, PaperType, PeelKind, PeelMark, Project, StitchKind, Vec2 } from './types';
 import { GLUE_TYPES } from './glues';
 import { peelDamage, peelStrength } from './glueCure';
 import { hashSeed, mulberry32 } from '../util/random';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { estimateLines } from './textWrap';
+import { seamLines, sew, SEAM_INSET_MM, SEAM_ROOM_MM, SEAM_THREAD_MM, STITCH_MM } from '../craftbox/stitches';
 
 /** DOC-132: a card keeps at most this many peel marks (the faintest go first). */
 export const PEEL_MAX = 1000;
@@ -94,6 +95,8 @@ export interface PeelArgs {
   glue: GlueTypeId;
   /** Ladder skill 0..1 of the piece (its effective look.cut.skill). */
   skill: number;
+  /** The stitch of a sewn piece. */
+  stitch?: StitchKind;
   paper: Pick<PaperType, 'edgeFuzz' | 'stiffness'>;
   footprint: PeelFootprint;
   /** Layer seed; with the layer id and the event number it makes the marks deterministic (DOC-131). */
@@ -115,7 +118,22 @@ const BASE: Record<GlueTypeId, { kind: PeelKind; strength: number } | null> = {
   'hot-glue': { kind: 'residue', strength: 0.85 },
   'foam-pads': { kind: 'scar', strength: 0.15 },
   'tape-corners': { kind: 'scar', strength: 0.4 },
+  stitched: { kind: 'holes', strength: 1 },
 };
+
+/** Most needle holes one mark keeps. */
+export const HOLE_POINTS = 600;
+
+/**
+ * The needle holes something sewn leaves in the card when its thread is cut: `points` are mm from the centre in the
+ * thing's own axes. Holes are not a mistake, so even God-like leaves them.
+ */
+export function holeMark(a: { layerId: ID; x: number; y: number; rotation: number; points: readonly Vec2[]; skill: number; seed: number }): PeelMark | null {
+  if (!a.points.length) return null;
+  const points = a.points.slice(0, HOLE_POINTS).map(([x, y]): Vec2 => [r3(x), r3(y)]);
+  const w = 2 * Math.max(...points.map((p) => Math.abs(p[0]))) + 2, h = 2 * Math.max(...points.map((p) => Math.abs(p[1]))) + 2;
+  return { x: r3(a.x), y: r3(a.y), rotation: r3(a.rotation), w: r3(w), h: r3(h), kind: 'holes', strength: 1, seed: a.seed >>> 0, glue: 'stitched', layerId: a.layerId, skill: r3(clamp01(a.skill)), points };
+}
 
 /**
  * The marks left when a piece held by `glue` is lifted from where `footprint` says. [] for Loose. Deterministic.
@@ -125,6 +143,14 @@ export function peelMarksFor(a: PeelArgs): PeelMark[] {
   const base = BASE[a.glue];
   if (!base) return [];
   const skill = clamp01(a.skill);
+  if (a.glue === 'stitched') {
+    const f = a.footprint;
+    const hw = f.w / 2, hh = f.h / 2;
+    const outline = f.outline ?? [[[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]] as Vec2[]];
+    const sewn = sew({ stitch: a.stitch ?? 'running', lines: seamLines(outline, SEAM_INSET_MM), skill, seed: a.seed >>> 0, len: STITCH_MM, room: SEAM_ROOM_MM, r: SEAM_THREAD_MM / 2, seam: true });
+    const mark = holeMark({ layerId: a.layerId, x: f.x, y: f.y, rotation: f.rotation, points: sewn.holes.map((o): Vec2 => [o.x, o.y]), skill, seed: hashSeed(a.seed, a.layerId, 'holes', a.event ?? 0) });
+    return mark ? [mark] : [];
+  }
   // how much goes wrong on this peel (tidy.peel): glue left behind for a residue, torn paper for tears and scars
   const clumsy = peelDamage(skill, base.kind === 'residue' ? 'residue' : 'skinnedPaper');
   if (clumsy <= 0) return []; // God-like: no mistakes
@@ -297,6 +323,8 @@ export function beneathMarks(marks: readonly PeelMark[], beneathId: ID, beneath:
   const b = boundsOf(beneath.x, beneath.y, beneath.rotation, beneath.w, beneath.h);
   const out: PeelMark[] = [];
   marks.forEach((m, i) => {
+    // (needle holes go through both, at the same places)
+    if (m.kind === 'holes') return;
     const a = boundsOf(m.x, m.y, m.rotation, m.w, m.h);
     const x0 = Math.max(a.x0, b.x0), x1 = Math.min(a.x1, b.x1), y0 = Math.max(a.y0, b.y0), y1 = Math.min(a.y1, b.y1);
     if (!(x1 > x0) || !(y1 > y0) || (x1 - x0) * (y1 - y0) < BENEATH_MIN_AREA) return;
@@ -344,7 +372,7 @@ export function capPeels(list: PeelMark[]): PeelMark[] {
   return list.filter((_, i) => keep.has(i));
 }
 
-const KINDS: ReadonlySet<string> = new Set(['fibre-tear', 'residue', 'scar']);
+const KINDS: ReadonlySet<string> = new Set(['fibre-tear', 'residue', 'scar', 'holes']);
 const GLUE_IDS: ReadonlySet<string> = new Set(GLUE_TYPES.map((g) => g.id));
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -379,6 +407,7 @@ export function normalizePeels(raw: unknown): PeelMark[] | undefined {
       ...(e.along === true ? { along: true as const } : {}),
       ...ringsField('outline', e.outline),
       ...ringsField('within', e.within),
+      ...(Array.isArray(e.points) ? { points: (e.points as unknown[]).filter((p): p is Vec2 => Array.isArray(p) && fin(p[0]) && fin(p[1])).slice(0, HOLE_POINTS) } : {}),
     });
   }
   return out.length ? capPeels(out) : undefined;

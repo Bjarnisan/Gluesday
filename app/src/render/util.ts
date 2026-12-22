@@ -51,6 +51,7 @@ export const PRINT_ID: Record<Exclude<PrintModeId, 'auto'>, number> = {
  * absorption in the renderer). Only visible on transmitting sheets (T >= 0.18).
  */
 export const GLUE_TRANSLUCENCY: Record<GlueTypeId, number> = {
+  stitched: 0,
   none: 0,
   'glue-stick': 0.25,
   pva: 0.6,
