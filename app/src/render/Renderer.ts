@@ -771,6 +771,9 @@ export class Renderer {
   }
 
   // ---- a crumpled card: its wavy outline (render/edgeWarp.ts)
+  creasesSoon(): Promise<unknown> {
+    return Promise.all([CreasePass.soon(this.kit), EdgeWarp.soon(this.kit)]);
+  }
   private edges(): EdgeWarp {
     return (this.edgeWarp ??= new EdgeWarp(this.kit, this.floatTargets));
   }
