@@ -73,7 +73,7 @@ void main(){
     vec3 through = T.rgb * texture(u_g, uv + (uv-u_flame)*0.075).rgb * candleCol * E * u_expo;
     through += vec3(1.0,0.62,0.26) * leak * E * 0.55;
     // the camera's halation round the bright openings, and their warm spill on the front of the card
-    through += bl.rgb * candleCol * E * u_expo * 0.10 + day * bl.rgb * candleCol * E * u_expo * 0.35;
+    through += bl.rgb * candleCol * E * u_expo * 0.10 + day * bl.rgb * candleCol * E * min(u_expo, 2.5) * 0.35;
     vec3 lit = front + through * (1.0 - 0.8*u_lamp);
     vec3 glowCol = vec3(0.10, 0.75, 0.30);
     float speck = 0.8 + 0.4*vn(q/3.0);
