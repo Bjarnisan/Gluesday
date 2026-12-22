@@ -47,7 +47,7 @@ describe('fromScene3D', () => {
 
   it('gives tape a see-through sheet and paper its own numbers', () => {
     const tape = rt.materials.filter((m) => m.transmit === 0.4);
-    expect(tape).toHaveLength(1);
+    expect(tape).toHaveLength(3); // front, back, wall
     expect(rt.materials.filter((m) => m.paper).length).toBeGreaterThan(2);
     // everything but the table is a colour as it looks, sheen included
     expect(rt.materials.slice(1).every((m) => m.netColor)).toBe(true);
