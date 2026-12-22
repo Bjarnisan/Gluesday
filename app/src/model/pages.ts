@@ -1,0 +1,181 @@
+/**
+ * A card that opens: four pages on one folded sheet (docs/OPEN_CARD.md). Pure: no store, no DOM.
+ *
+ * `project.layers` / `groups` / `peels` and the face part of `project.background` are always the OPEN page. The other pages
+ * wait in `project.opening.parked`. So everything that edits or renders a card works on the open page without knowing about
+ * pages, and an undo step (a snapshot of the project) holds all of them.
+ */
+import { produce } from 'immer';
+import { groupIndex } from './groups';
+import { applyDeleteGroups, applyPaste, clipboardFor, planPaste, type LayerCloner } from './groupsOps';
+import { getPaperType } from './papers';
+import type { GroupSet } from './groups';
+import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
+
+export type PageId = 'front' | 'inside-left' | 'inside-right' | 'back';
+export type FoldKind = 'side' | 'top';
+export const PAGE_IDS: readonly PageId[] = ['front', 'inside-left', 'inside-right', 'back'];
+export const OPENING_VERSION = 1;
+
+/** What a face of the sheet has of its own; paper, edge and table belong to the card. */
+export interface PageFace {
+  color: RGB;
+  imageAssetId: ID | null;
+  imageZoom?: number;
+  imageOffset?: Background['imageOffset'];
+}
+
+export interface PageContent {
+  face: PageFace;
+  layers: Layer[];
+  groups?: GroupSet;
+  peels?: PeelMark[];
+}
+
+export interface Opening {
+  v: typeof OPENING_VERSION;
+  fold: FoldKind;
+  open: PageId;
+  /** Every page that has something of its own, except the open one. */
+  parked: Partial<Record<PageId, PageContent>>;
+}
+
+/**
+ * Which pages lie beside each other on the two sides of the sheet, first = left (side fold) or upper (top fold), and which
+ * are turned half round there. In a top fold the back lies above the front with its top at the fold, so that it reads
+ * upright on the standing card. A page is always edited, pictured and saved on its own the right way up: only what puts
+ * pages on the sheet turns it (the printed card, the 3D card).
+ */
+export const SHEET: Record<FoldKind, { outside: [PageId, PageId]; inside: [PageId, PageId]; turned: readonly PageId[] }> = {
+  side: { outside: ['back', 'front'], inside: ['inside-left', 'inside-right'], turned: [] },
+  top: { outside: ['back', 'front'], inside: ['inside-left', 'inside-right'], turned: ['back'] },
+};
+
+/** The edge of each page that lies on the fold (the hinge of the 3D opening view). */
+export const HINGE_EDGE: Record<FoldKind, Record<PageId, 'left' | 'right' | 'top' | 'bottom'>> = {
+  side: { front: 'left', 'inside-left': 'right', 'inside-right': 'left', back: 'right' },
+  top: { front: 'top', 'inside-left': 'bottom', 'inside-right': 'top', back: 'top' },
+};
+
+export function pageLabel(page: PageId, fold: FoldKind): string {
+  if (page === 'front') return 'Front';
+  if (page === 'back') return 'Back';
+  if (fold === 'top') return page === 'inside-left' ? 'Inside top' : 'Inside bottom';
+  return page === 'inside-left' ? 'Inside left' : 'Inside right';
+}
+
+export const openPage = (p: Pick<Project, 'opening'>): PageId => p.opening?.open ?? 'front';
+
+function faceOf(bg: Background): PageFace {
+  const f: PageFace = { color: bg.color, imageAssetId: bg.imageAssetId };
+  if (bg.imageZoom !== undefined) f.imageZoom = bg.imageZoom;
+  if (bg.imageOffset !== undefined) f.imageOffset = bg.imageOffset;
+  return f;
+}
+
+export function withFace(bg: Background, face: PageFace): Background {
+  const next = { ...bg };
+  delete next.imageZoom;
+  delete next.imageOffset;
+  return { ...next, ...face };
+}
+
+/** A face nothing has been done to: the paper's own colour (dyed-through paper has the card's colour on both sides). */
+function freshFace(p: Project): PageFace {
+  const paper = p.background.paper;
+  const type = getPaperType(paper.type);
+  const front = openPage(p) === 'front' ? p.background.color : (p.opening?.parked.front?.face.color ?? p.background.color);
+  return { color: type.dyedThrough ? front : (paper.tint ?? type.baseColor), imageAssetId: null };
+}
+
+function openContent(p: Project): PageContent {
+  const c: PageContent = { face: faceOf(p.background), layers: p.layers };
+  if (p.groups) c.groups = p.groups;
+  if (p.peels) c.peels = p.peels;
+  return c;
+}
+
+/** The content of any page; a page not yet used is blank. */
+export function pageContent(p: Project, page: PageId): PageContent {
+  if (page === openPage(p)) return openContent(p);
+  return p.opening?.parked[page] ?? { face: freshFace(p), layers: [] };
+}
+
+function isUnused(p: Project, c: PageContent): boolean {
+  const fresh = freshFace(p);
+  return !c.layers.length && !c.peels && !c.face.imageAssetId && c.face.color === fresh.color;
+}
+
+function withOpenContent(p: Project, c: PageContent, opening: Opening): Project {
+  const next: Project = { ...p, layers: c.layers, background: withFace(p.background, c.face), opening };
+  delete next.groups;
+  delete next.peels;
+  if (c.groups) next.groups = c.groups;
+  if (c.peels) next.peels = c.peels;
+  return next;
+}
+
+/** The same card turned to `page`. The same object when there is nothing to turn. */
+export function switchPage(p: Project, page: PageId): Project {
+  const o = p.opening;
+  if (!o || page === o.open) return p;
+  const target = pageContent(p, page);
+  const current = openContent(p);
+  const parked = { ...o.parked };
+  delete parked[page];
+  // (the front is always kept: its colour is what a dyed-through card's other faces take)
+  if (o.open === 'front' || !isUnused(p, current)) parked[o.open] = current;
+  return withOpenContent(p, target, { ...o, open: page, parked });
+}
+
+/** One page as an ordinary single card: what export, the spread and the 3D view render. */
+export function pageProject(p: Project, page: PageId): Project {
+  if (!p.opening) return p;
+  const next = { ...switchPage(p, page) };
+  delete next.opening;
+  return next;
+}
+
+/** The pieces of every page. */
+export function allLayers(p: Pick<Project, 'layers' | 'opening'>): Layer[] {
+  if (!p.opening) return p.layers;
+  return [...p.layers, ...Object.values(p.opening.parked).flatMap((c) => c.layers)];
+}
+
+/** Fold the card (or change how it is folded). */
+export function foldCard(p: Project, fold: FoldKind): Project {
+  if (p.opening) return p.opening.fold === fold ? p : { ...p, opening: { ...p.opening, fold } };
+  return { ...p, opening: { v: OPENING_VERSION, fold, open: 'front', parked: {} } };
+}
+
+/** A single card again: the front stays, the other pages go. */
+export function flattenCard(p: Project): Project {
+  return pageProject(p, 'front');
+}
+
+/**
+ * The pieces `ids` of the open page put on `target`, on top of what is there and in the same place; a group that goes
+ * whole stays a group. `cloner` = copy (new pieces, the originals stay); without it they move (locked pieces stay).
+ */
+export function sendToPage(p: Project, ids: readonly ID[], target: PageId, cloner?: LayerCloner): { project: Project; ids: ID[] } {
+  const none = { project: p, ids: [] as ID[] };
+  if (!p.opening || target === p.opening.open) return none;
+  const gi = groupIndex(p);
+  const clip = clipboardFor(p, ids);
+  if (!cloner) clip.layers = clip.layers.filter((l) => !gi.locked(l));
+  if (!clip.layers.length) return none;
+  const there = switchPage(p, target);
+  const plan = planPaste(there, clip, cloner ?? ((l) => l));
+  if (!plan.ok) return none;
+  // (the pieces are the same ones or their twins, so a group keeps its name)
+  for (const g of plan.groups) g.group.name = clip.groups?.list.find((x) => x.id === g.from)?.name ?? g.group.name;
+  let refused = false;
+  const pasted = produce(there, (d) => {
+    refused = !applyPaste(d, plan).ok;
+  });
+  if (refused) return none;
+  const sent = plan.layers.map((x) => x.layer.id);
+  const src = cloner ? p : produce(p, (d) => void applyDeleteGroups(d, clip.layers.map((l) => l.id)));
+  const opening = src.opening!;
+  return { project: { ...src, opening: { ...opening, parked: { ...opening.parked, [target]: openContent(pasted) } } }, ids: sent };
+}

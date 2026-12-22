@@ -18,6 +18,8 @@ export interface DiscardArgs {
   /** How many separate paper pieces (letters). */
   parts: number;
   seed: number;
+  /** It tears through as it comes off (fx/tear.ts decides; absent = this file's own odds). */
+  torn?: boolean;
 }
 
 const BALL = [[0, 0.5], [0.25, 0.34], [0.5, 0.12], [0.75, 0.03], [1, 0]] as const;
@@ -37,12 +39,13 @@ export function decideDiscard(a: DiscardArgs): { how: DiscardManner; far?: numbe
   const rnd = mulberry32(a.seed);
   const { ball, ripped } = discardChances(a);
   const u = rnd();
+  if (a.torn && a.parts === 1) return { how: 'ripped' };
   if (u < ball) {
     const far = Math.round(clamp01(a.mood) * (0.5 + 0.5 * rnd()) * 100) / 100;
     return far > 0 ? { how: 'ball', far } : { how: 'ball' };
   }
   if (a.parts > 1) return { how: 'scattered' };
-  return { how: u < ball + ripped ? 'ripped' : 'aside' };
+  return { how: u < ball + ripped && a.torn !== false ? 'ripped' : 'aside' };
 }
 
 /** Deletes and undos inside this window count towards the mood. */

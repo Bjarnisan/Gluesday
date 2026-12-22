@@ -1,0 +1,317 @@
+/** Scene3D -> three.js objects: one mesh per sheet (front, back, wall materials) and its shadow caster, kept while nothing changes. */
+import * as THREE from 'three';
+import type { Scene3D, Sheet3D } from '../scene3d';
+import { disposePaperTextures, type PaperPbr } from '../material';
+import { paperMaterialsForSheet } from '../material/fromSheet';
+import type { Decal3D } from './decals';
+import { litBy } from './litMaterial';
+import { casterFor, glowFor, type FaceColour, type Look } from './look';
+import { inkMaterial, inkTextures, type InkTextures } from './inks';
+import { solidGeometry, solidLook } from './solidLook';
+import type { LightUniforms } from './lighting';
+
+interface Entry {
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>;
+  shadow: THREE.Mesh<THREE.BufferGeometry, THREE.Material> | null;
+  /** In the map of what glows from behind; papers only. */
+  glow?: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  meshVersion: string;
+  key: string;
+  look: Look;
+  bytes: number;
+}
+
+function geometryOf(s: Sheet3D): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const m = s.mesh;
+  g.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2));
+  g.setAttribute('aPaperMm', new THREE.BufferAttribute(m.paperMm, 2));
+  g.setAttribute('aEdgeMm', new THREE.BufferAttribute(m.edgeMm, 1));
+  if (m.inkXY) g.setAttribute('aInkXY', new THREE.BufferAttribute(m.inkXY, 2));
+  if (m.onLeaf) g.setAttribute('aLeaf', new THREE.BufferAttribute(m.onLeaf, 4));
+  g.setIndex(new THREE.BufferAttribute(m.index, 1));
+  m.groups.forEach((q, i) => g.addGroup(q.start, q.count, i));
+  return g;
+}
+
+/** Tape, glue or glitter: the painted film, lit. Its colour is stored premultiplied, so it is added to what shows through. */
+function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
+  const t = new THREE.ExternalTexture(film.tex);
+  const m = new THREE.MeshPhysicalMaterial({
+    map: t, transparent: true, depthWrite: false, roughness: 0.55, specularIntensity: 0,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    // (films in the same place lie at the same height: the later one wins)
+    polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4,
+  });
+  // a clear sticker is vinyl: the room and the lamps shine on it, bare film and ink alike
+  if (s.piece?.look.paper.clearFilm) {
+    m.clearcoat = Math.min(1, 0.35 + s.material.gloss);
+    m.clearcoatRoughness = 0.45 - 0.35 * s.material.gloss;
+  }
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `if (diffuseColor.a < 0.002) discard;${m.clearcoat ? '\ndiffuseColor.rgb = max(diffuseColor.rgb - 0.04 * diffuseColor.a, 0.0); // (its flat picture has the sheen of the standard renderer in it)' : ''}`).replace('#include <premultiplied_alpha_fragment>', '');
+  };
+  m.customProgramCacheKey = () => `gluesday-film-2-${m.clearcoat > 0}`;
+  const none = new THREE.MeshPhysicalMaterial({ visible: false });
+  return {
+    materials: [m, none, none],
+    caster: s.castsShadow ? casterFor(pass, t) : null,
+    dispose: () => [m, none].forEach((o) => o.dispose()),
+  };
+}
+
+function paperLook(s: Sheet3D, pass: { value: number }): Look {
+  const p = paperMaterialsForSheet(s, { envDiffuse: false });
+  for (const m of [p.front, p.back]) m.defines = { ...m.defines, GD_GAIN: '1.05' };
+  return { materials: [p.front, p.back, p.wall], caster: casterFor(pass, null, p.front.userData.paperUniforms as FaceColour), through: throughOf(p.front), dispose: () => p.dispose() };
+}
+
+/** Light through an unprinted sheet: the same line as in the material's shader (glsl.ts pTrans). */
+export function throughOf(front: THREE.Material): THREE.Color | undefined {
+  const p = front.userData.paperPbr as PaperPbr;
+  if (p.transmittance < 0.03) return undefined;
+  const c = (front.userData.paperUniforms.pSheetCol.value as THREE.Color).toArray();
+  return new THREE.Color().fromArray(c.map((v) => p.transmittance * Math.min(1, Math.max(0, v / 0.9)) ** p.dyePower));
+}
+
+export class SheetSet {
+  readonly group = new THREE.Group();
+  /** The shadow casters, a scene of their own. */
+  readonly casters = new THREE.Scene();
+  /** The papers again, with what each lets through. */
+  private readonly glows = new THREE.Scene();
+  private readonly blocks: THREE.ShaderMaterial;
+  /** What the painted films look like, for what is drawn from their coverage. */
+  filmKey = '';
+  private readonly pass = { value: 0 };
+  /** All in one flat stack (Scene3D.flatGlow). */
+  private flat = true;
+  private entries = new Map<string, Entry>();
+  private inks = new Map<string, { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>; material: THREE.Material; version: string; key: string }>();
+  /** By piece version: writing across several sheets is one picture. */
+  private inkTex = new Map<string, InkTextures>();
+  private readonly nothing = new THREE.MeshBasicMaterial({ visible: false });
+
+  constructor(private u: LightUniforms) {
+    this.blocks = glowFor(new THREE.Color(0, 0, 0), u.gdLeaves);
+    this.casters.matrixWorldAutoUpdate = this.glows.matrixWorldAutoUpdate = false;
+  }
+
+  /** Returns true when something changed. */
+  sync(scene: Scene3D, films: Map<string, Decal3D>): boolean {
+    let changed = this.flat !== (scene.flatGlow !== false);
+    this.flat = scene.flatGlow !== false;
+    this.filmKey = [...films.values()].map((f) => f.key).join();
+    const seen = new Set<string>();
+    scene.sheets.forEach((sheet, order) => {
+      const film = films.get(sheet.id);
+      if (sheet.material.decal && !film) return;
+      seen.add(sheet.id);
+      const key = film ? film.key : sheet.materialVersion;
+      let e = this.entries.get(sheet.id);
+      if (!e || e.key !== key || e.meshVersion !== sheet.meshVersion) {
+        changed = true;
+        const geometry = e && e.meshVersion === sheet.meshVersion ? e.mesh.geometry : geometryOf(sheet);
+        const look = e && e.key === key ? e.look : film ? filmLook(sheet, film, this.pass) : paperLook(sheet, this.pass);
+        if (e) {
+          this.group.remove(e.mesh);
+          if (e.shadow) this.casters.remove(e.shadow);
+          this.dropGlow(e);
+          if (e.mesh.geometry !== geometry) e.mesh.geometry.dispose();
+          if (e.look !== look) this.freeLook(e.look);
+        }
+        const mesh: Entry['mesh'] = new THREE.Mesh(geometry, look.materials.map((m) => litBy(m, this.u)));
+        const shadow = look.caster ? new THREE.Mesh(geometry, look.caster) : null;
+        const glow = film ? undefined : new THREE.Mesh(geometry, look.through ? glowFor(look.through, this.u.gdLeaves) : this.blocks);
+        for (const o of [mesh, shadow, glow]) {
+          if (!o) continue;
+          o.frustumCulled = false;
+          o.matrixAutoUpdate = false;
+        }
+        // (a camera of layer k + 1 sees leaf k only: ring.ts, lighting.ts)
+        const leaf = sheet.mesh.onLeaf?.[2] ?? 0;
+        for (const o of [shadow, glow]) if (o && leaf) o.layers.enable(leaf);
+        mesh.userData.film = !!film;
+        this.group.add(mesh);
+        if (shadow) this.casters.add(shadow);
+        if (glow) this.glows.add(glow);
+        e = { mesh, shadow, glow, look, key, meshVersion: sheet.meshVersion, bytes: (sheet.material.albedo?.data.byteLength ?? 0) * 1.33 };
+        this.entries.set(sheet.id, e);
+      }
+      e.mesh.renderOrder = order;
+      // (light goes through a thin sheet: less of an edge shadow)
+      (e.shadow?.material as THREE.ShaderMaterial | undefined)?.uniforms.gdTop.value.set(order + 1, 1 - sheet.material.translucency * (sheet.kind === 'tape' ? 0 : 1));
+    });
+    for (const s of scene.solids) {
+      seen.add(s.id);
+      const old = this.entries.get(s.id);
+      const order = (s.above ?? scene.sheets.length) - 0.5;
+      if (old) old.mesh.renderOrder = order;
+      if (old?.meshVersion === s.meshVersion) continue;
+      changed = true;
+      if (old) this.drop(s.id, old);
+      const geometry = solidGeometry(s), look = solidLook(s, this.pass);
+      const mesh: Entry['mesh'] = new THREE.Mesh(geometry, look.materials.map((m) => litBy(m, this.u)));
+      const shadow = new THREE.Mesh(geometry, look.caster!);
+      for (const o of [mesh, shadow]) {
+        o.frustumCulled = false;
+        o.matrixAutoUpdate = false;
+      }
+      mesh.renderOrder = order;
+      // (fibres take no part in the height picture, as the films)
+      if (s.skin?.part === 'fuzz') mesh.userData.film = true;
+      this.group.add(mesh);
+      this.casters.add(shadow);
+      this.entries.set(s.id, { mesh, shadow, look, key: '', meshVersion: s.meshVersion, bytes: 0 });
+    }
+    for (const [id, e] of this.entries)
+      if (!seen.has(id)) {
+        this.drop(id, e);
+        changed = true;
+      }
+    return this.syncInks(scene) || changed;
+  }
+
+  private syncInks(scene: Scene3D): boolean {
+    let changed = false;
+    const seen = new Set<string>();
+    scene.inks.forEach((q, i) => {
+      const host = this.entries.get(q.sheet);
+      if (!host) return;
+      seen.add(q.id);
+      const { version } = q.piece;
+      const moved = host.mesh.geometry.hasAttribute('aInkXY');
+      const key = [version, ...q.toUv, q.opacity, ...q.under, moved].join('|');
+      let e = this.inks.get(q.id);
+      if (e?.key !== key) {
+        changed = true;
+        if (e) this.dropInk(q.id, e);
+        let t = this.inkTex.get(version);
+        if (!t) this.inkTex.set(version, (t = inkTextures(q.piece)));
+        const { material, lit } = inkMaterial(q, t, moved);
+        if (lit) litBy(material as THREE.MeshPhysicalMaterial, this.u);
+        const mesh = new THREE.Mesh(host.mesh.geometry, [material, this.nothing, this.nothing]);
+        mesh.frustumCulled = false;
+        mesh.matrixAutoUpdate = false;
+        // (no part in the height picture, as the films)
+        mesh.userData.film = true;
+        this.group.add(mesh);
+        this.inks.set(q.id, (e = { mesh, material, version, key }));
+      }
+      if (e.mesh.geometry !== host.mesh.geometry) {
+        e.mesh.geometry = host.mesh.geometry;
+        changed = true;
+      }
+      // after its sheet and before the next one; later strokes over earlier ones
+      e.mesh.renderOrder = q.above - 0.4 + (0.3 * i) / scene.inks.length;
+    });
+    for (const [id, e] of this.inks)
+      if (!seen.has(id)) {
+        this.dropInk(id, e);
+        changed = true;
+      }
+    const used = new Set([...this.inks.values()].map((e) => e.version));
+    for (const [v, t] of this.inkTex)
+      if (!used.has(v)) {
+        t.ink.dispose();
+        t.map.dispose();
+        this.inkTex.delete(v);
+      }
+    return changed;
+  }
+
+  private dropInk(id: string, e: { mesh: THREE.Object3D; material: THREE.Material }): void {
+    this.group.remove(e.mesh);
+    e.material.dispose();
+    this.inks.delete(id);
+  }
+
+  /** The sheets alone, writing their height and place in the stack (ring.ts). */
+  asTops = (draw: (s: THREE.Scene) => void): void => {
+    const code = this.u.gdLeaves.value > 0 ? -2 : -1;
+    const all = [...this.entries.values()].filter((e) => e.shadow);
+    const pass = this.pass.value;
+    const set = (on: boolean) => {
+      for (const { shadow } of all) {
+        const m = shadow!.material as THREE.ShaderMaterial;
+        if (m.uniforms.gdTop) {
+          m.colorWrite = on;
+          m.side = on ? THREE.DoubleSide : THREE.BackSide;
+        } else shadow!.visible = !on;
+      }
+      this.pass.value = on ? code : pass;
+    };
+    set(true);
+    draw(this.casters);
+    set(false);
+  };
+
+  /** Before the shadow maps of pass `n`. */
+  startPass(n: number): void {
+    this.pass.value = n;
+  }
+
+  /** The sheets with what they let through, for the glow map; null when nothing here lets light through. */
+  get glowing(): THREE.Scene | null {
+    if (!this.flat) return null;
+    for (const e of this.entries.values()) if (e.look.through) return this.glows;
+    return null;
+  }
+
+  private dropGlow(e: Entry): void {
+    if (!e.glow) return;
+    this.glows.remove(e.glow);
+    if (e.glow.material !== this.blocks) e.glow.material.dispose();
+  }
+
+  /**
+   * The slanted cut of the card itself. Where the picture ends at the card's edge it would be a thin dark frame: there the card's colour
+   * goes on to the border instead.
+   */
+  showCardEdge(on: boolean): void {
+    const wall = this.entries.get('card')?.mesh.material[2];
+    if (wall) wall.visible = on;
+  }
+
+  /** Films take no part in the height picture. */
+  showFilms(on: boolean): void {
+    for (const e of this.entries.values()) if (e.mesh.userData.film) e.mesh.visible = on;
+    for (const e of this.inks.values()) e.mesh.visible = on;
+  }
+
+  get bytes(): number {
+    let n = 0;
+    for (const t of this.inkTex.values()) n += 2 * 1.33 * t.ink.image.data!.byteLength;
+    for (const e of this.entries.values()) {
+      n += e.bytes + (e.mesh.geometry.index?.array.byteLength ?? 0);
+      for (const a of Object.values(e.mesh.geometry.attributes)) n += (a as THREE.BufferAttribute).array.byteLength;
+    }
+    return n;
+  }
+
+  private freeLook(l: Look): void {
+    l.dispose();
+    l.caster?.dispose();
+  }
+
+  private drop(id: string, e: Entry): void {
+    this.group.remove(e.mesh);
+    if (e.shadow) this.casters.remove(e.shadow);
+    this.dropGlow(e);
+    e.mesh.geometry.dispose();
+    this.freeLook(e.look);
+    this.entries.delete(id);
+  }
+
+  dispose(): void {
+    for (const [id, e] of [...this.inks]) this.dropInk(id, e);
+    for (const t of this.inkTex.values()) [t.ink, t.map].forEach((q) => q.dispose());
+    this.inkTex.clear();
+    this.nothing.dispose();
+    for (const [id, e] of [...this.entries]) this.drop(id, e);
+    this.blocks.dispose();
+    disposePaperTextures();
+  }
+}

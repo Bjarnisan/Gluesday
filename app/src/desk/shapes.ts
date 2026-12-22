@@ -135,11 +135,9 @@ export function cutScraps(ev: Pick<DeskEvent, 'id' | 'sd'>, src: CutSource, skil
 }
 
 /** The stretches of a half that are not the old outline of the piece: the rip. Rings are turned so that none starts inside one. */
-function ripSpans(half: Ring[], piece: Ring[]): NonNullable<ScrapShape['rip']> {
-  const old = new Set(piece.flat().map((p) => `${p[0]},${p[1]}`));
+function ripSpans(half: Ring[], mine: (p: Vec2) => boolean): NonNullable<ScrapShape['rip']> {
   const out: NonNullable<ScrapShape['rip']> = [];
   half.forEach((r, ring) => {
-    const mine = (p: Vec2): boolean => old.has(`${p[0]},${p[1]}`);
     const first = r.findIndex(mine);
     if (first > 0) r.push(...r.splice(0, first)); // (now it starts on the old outline)
     let from = -1;
@@ -155,20 +153,49 @@ function ripSpans(half: Ring[], piece: Ring[]): NonNullable<ScrapShape['rip']> {
   return out;
 }
 
+/** The points of a piece that was never torn here: those of its old outline. */
+const keptFrom = (piece: Ring[]): ((p: Vec2) => boolean) => {
+  const old = new Set(piece.flat().map((p) => `${p[0]},${p[1]}`));
+  return (p) => old.has(`${p[0]},${p[1]}`);
+};
+
+/** Away from a stored torn edge (the outline was traced anew there, so "near" is within a grid cell or so). */
+const awayFrom = (torn: number[]): ((p: Vec2) => boolean) => {
+  const line: Vec2[] = [];
+  for (let i = 0; i + 1 < torn.length; i += 2) line.push([torn[i] * DESK_UNIT_MM, torn[i + 1] * DESK_UNIT_MM]);
+  return ([x, y]) => line.every((b, i) => {
+    const a = line[i - 1] ?? b;
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t) > 0.7;
+  });
+};
+
 /** A deleted piece on the desk. */
 export function discardScraps(ev: DiscardEvent): ScrapShape[] {
+  return shapesOf(ev).map((s) => (s.kind === 'piece' || s.kind === 'half' || s.kind === 'letter' ? { ...s, shot: s.key } : s));
+}
+
+function shapesOf(ev: DiscardEvent): ScrapShape[] {
   const pieces = unpackOutline(ev.out);
   if (!pieces.length) return [];
   const total = pieces.reduce((s, p) => s + paperArea(p), 0);
   const far = ev.far ? { far: ev.far } : {};
+  // (what it carries whichever way it lies: the mirroring and what was drawn on it)
+  const flip = { ...(ev.flip ? { flip: true } : {}), ...(ev.ink ? { ink: ev.ink } : {}) };
   if (ev.how === 'ball') return finish(ev, ev.paper, ev.tool, [{ kind: 'ball', rings: [ballRing(total, thicknessOf(ev.paper.t), ev.sd)], span: 'none', side: 'piece' }], () => far);
   // a sticker folds onto itself, sticky side in: a wad much smaller than a paper ball
   if (ev.how === 'wad') return finish(ev, ev.paper, ev.tool, [{ kind: 'wad', rings: [ballRing(total * 0.45, 0.1, ev.sd)], span: 'none', side: 'piece' }]);
+  // torn on its way off: the outlines are already what came off, only the torn edge is left to mark
+  if (ev.torn && (ev.how === 'aside' || ev.how === 'ripped')) {
+    const kind: ScrapKind = ev.how === 'ripped' ? 'half' : 'piece';
+    return finish(ev, ev.paper, ev.tool, pieces.map((rings, part): Raw => ({ kind, rings, span: 'all', side: 'piece', part })), (r) => ({ rip: ripSpans(r.rings, awayFrom(ev.torn!)), ...flip }));
+  }
   if (ev.how === 'ripped') {
     const raw = pieces.flatMap((p, part) => ripPiece(p, hashSeed(ev.sd, 'rip', part)).map((rings): Raw => ({ kind: 'half', rings, span: 'all', side: 'piece', part })));
-    return finish(ev, ev.paper, ev.tool, raw, (r) => ({ rip: ripSpans(r.rings, pieces[r.part ?? 0]) }));
+    return finish(ev, ev.paper, ev.tool, raw, (r) => ({ rip: ripSpans(r.rings, keptFrom(pieces[r.part ?? 0])), ...flip }));
   }
-  return finish(ev, ev.paper, ev.tool, pieces.map((rings, part): Raw => ({ kind: ev.how === 'scattered' ? 'letter' : 'piece', rings, span: 'all', side: 'piece', part })));
+  return finish(ev, ev.paper, ev.tool, pieces.map((rings, part): Raw => ({ kind: ev.how === 'scattered' ? 'letter' : 'piece', rings, span: 'all', side: 'piece', part })), () => flip);
 }
 
 /** The backing a sticker left: a die-cut one a little bigger than the sticker, or a corner of the sheet with a gap (kiss-cut). */

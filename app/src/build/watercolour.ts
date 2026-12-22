@@ -1,78 +1,17 @@
 /**
- * Watercolour print (owner, 21 Dec: "the water color needs work to be more realistic. The lines are too sharp and the colors
- * should be more muted and blend into each other a bit"). A picture printed on absorbent cotton watercolour paper does not
- * sit on the surface: the pigment soaks into the tooth, bleeds a fraction of a millimetre sideways, neighbouring colours
- * run together, the colours come out lighter and greyer than the screen (paper white shows through), pigment pools just
- * inside dark edges and settles into the hollows of the paper (granulation).
+ * Watercolour on absorbent cotton paper (owner, 21 Dec: "the water color needs work to be more realistic. The lines are
+ * too sharp and the colors should be more muted and blend into each other a bit"; references/29-watercolour).
  *
- * CPU, deterministic (seeded by the sheet), skill independent (a material behaviour), and applied ONLY where
- * PAPER_INK_BLEED has a row (the 'watercolor' paper): every other paper never calls this, so its pixels are untouched.
- * Works on the RGBA picture tile before the cut mask is applied; alpha is left alone.
+ * A picture is painted from white paper with the photo as the model (build/watercolourPaint.ts). A plain painted colour (a
+ * shape, a letter) is one wash: its density drifts slowly over centimetres, the pigment settles in the tooth and dries in a rim
+ * along the outline, and in one place something happened: a backrun, or paint that gathered on one side.
+ *
+ * CPU, deterministic (seeded by the sheet, in piece coordinates), applied ONLY where PAPER_INK_BLEED has a row (the
+ * 'watercolor' paper). Works on the RGBA tile before the cut mask; alpha is left alone.
  */
 import type { InkBleed } from '../model/papers';
-
-/** Box radius (px) of two box passes that approximate a gaussian of standard deviation sigma (px). */
-export function boxRadiusFor(sigma: number): number {
-  return Math.max(0, Math.round(Math.sqrt(1.5 * sigma * sigma + 0.25) - 0.5));
-}
-
-/** In-place separable box blur of the RGB channels, radius r (clamped edges), running sums: O(n) for any r. */
-function boxBlur(d: Uint8ClampedArray, tmp: Uint8ClampedArray, w: number, h: number, r: number): void {
-  if (r < 1) return;
-  const inv = 1 / (2 * r + 1);
-  for (let y = 0; y < h; y++) {
-    const row = y * w * 4;
-    for (let c = 0; c < 3; c++) {
-      let s = 0;
-      for (let k = -r; k <= r; k++) s += d[row + Math.min(w - 1, Math.max(0, k)) * 4 + c];
-      for (let x = 0; x < w; x++) {
-        tmp[row + x * 4 + c] = s * inv + 0.5;
-        const xa = Math.min(w - 1, x + r + 1), xb = Math.max(0, x - r);
-        s += d[row + xa * 4 + c] - d[row + xb * 4 + c];
-      }
-    }
-  }
-  const stride = w * 4;
-  for (let x = 0; x < w; x++) {
-    for (let c = 0; c < 3; c++) {
-      const col = x * 4 + c;
-      let s = 0;
-      for (let k = -r; k <= r; k++) s += tmp[Math.min(h - 1, Math.max(0, k)) * stride + col];
-      for (let y = 0; y < h; y++) {
-        d[y * stride + col] = s * inv + 0.5;
-        const ya = Math.min(h - 1, y + r + 1), yb = Math.max(0, y - r);
-        s += tmp[ya * stride + col] - tmp[yb * stride + col];
-      }
-    }
-  }
-}
-
-/** Two box passes = a close-enough gaussian. */
-function gaussBlur(d: Uint8ClampedArray, tmp: Uint8ClampedArray, w: number, h: number, sigmaPx: number): void {
-  const r = boxRadiusFor(sigmaPx);
-  boxBlur(d, tmp, w, h, r);
-  boxBlur(d, tmp, w, h, r);
-}
-
-/** Integer lattice hash -> [0,1). */
-function lattice(ix: number, iy: number, seed: number): number {
-  let h = (Math.imul(ix, 0x27d4eb2d) ^ Math.imul(iy, 0x165667b1) ^ Math.imul(seed | 0, 0x9e3779b1)) | 0;
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/** Smooth value noise, cell size 1, in [0,1). */
-function valueNoise(x: number, y: number, seed: number): number {
-  const ix = Math.floor(x), iy = Math.floor(y);
-  const fx = x - ix, fy = y - iy;
-  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-  const a = lattice(ix, iy, seed), b = lattice(ix + 1, iy, seed), c = lattice(ix, iy + 1, seed), e = lattice(ix + 1, iy + 1, seed);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + e) * u * v;
-}
-
-/** Paper-white skip threshold on the tooth value (0..1): higher = rarer; tuned for about 0.4 % coverage at skips 0.02. */
-const SKIP_THRESHOLD = 0.87;
+import { backrun, dryRim, lattice, smooth, valueNoise } from './watercolourNoise';
+import { paintPicture } from './watercolourPaint';
 
 /**
  * The slider value look.paper.inkBleed -> the multiplier of the designed amount: undefined / not a number = 1 (the designed
@@ -82,155 +21,141 @@ export function inkBleedScale(ink: number | undefined): number {
   return ink === undefined || !Number.isFinite(ink) ? 1 : 2 * Math.min(1, Math.max(0, ink));
 }
 
-/** Whether the Ink bleed slider is offered: a picture in the selection and the watercolour paper. */
+/** Whether its slider (Water) is offered: a picture in the selection and the watercolour paper. */
 export function inkBleedSliderShown(hasPrint: boolean, paperType: string): boolean {
   return hasPrint && paperType === 'watercolor';
 }
 
-/** ln of a channel value as a transmittance (1..255 -> ln(v/255)); the geometric mean of two inks = transparent glazing. */
-const LN = new Float32Array(256);
-for (let v = 0; v < 256; v++) LN[v] = Math.log(Math.max(v, 1) / 255);
+/**
+ * Whether the cut piece is a plain rectangle (a whole picture). Only then may the wash run out towards the corners: on a
+ * die-cut shape that would bleach whatever part of the subject reaches into them.
+ */
+export function isRectangularPiece(mask: { width: number; height: number; data: ArrayLike<number> }): boolean {
+  const N = 48;
+  let inside = 0, x0 = N, x1 = -1, y0 = N, y1 = -1;
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      if (mask.data[Math.floor(((j + 0.5) * mask.height) / N) * mask.width + Math.floor(((i + 0.5) * mask.width) / N)] < 128) continue;
+      inside++;
+      if (i < x0) x0 = i;
+      if (i > x1) x1 = i;
+      if (j < y0) y0 = j;
+      if (j > y1) y1 = j;
+    }
+  }
+  return inside > 0 && inside >= 0.95 * (x1 - x0 + 1) * (y1 - y0 + 1);
+}
 
-function smooth(e0: number, e1: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
-  return t * t * (3 - 2 * t);
+/** Distance (mm) of the places of a grid (step px) in the tile to the outline of the shape; 0 outside it. */
+function insideMm(mask: { width: number; height: number; data: ArrayLike<number> }, ox: number, oy: number, gw: number, gh: number, step: number, pxPerMm: number): Float32Array {
+  const d = new Float32Array(gw * gh).fill(1e6), a = step / pxPerMm, b = a * Math.SQRT2;
+  const on = (i: number, j: number): boolean => {
+    const x = Math.round((i + 0.5) * step) + ox, y = Math.round((j + 0.5) * step) + oy;
+    return x >= 0 && y >= 0 && x < mask.width && y < mask.height && mask.data[y * mask.width + x] >= 128;
+  };
+  const at = (i: number, j: number): number => (i < 0 || j < 0 || i >= gw || j >= gh ? 0 : d[j * gw + i]);
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) d[j * gw + i] = on(i, j) ? Math.min(at(i - 1, j) + a, at(i, j - 1) + a, at(i - 1, j - 1) + b, at(i + 1, j - 1) + b) : 0;
+  for (let j = gh - 1; j >= 0; j--) for (let i = gw - 1; i >= 0; i--) {
+    const k = j * gw + i;
+    if (d[k] > 0) d[k] = Math.min(d[k], at(i + 1, j) + a, at(i, j + 1) + a, at(i + 1, j + 1) + b, at(i - 1, j + 1) + b);
+  }
+  return d;
+}
+
+/** One flat colour as a wash: transparent over the paper colour, slowly drifting, a little heavier in the paper's hollows. */
+function plainWash(data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, pxPerMm: number, seed: number, paperRgb: [number, number, number], p: InkBleed, skill: number, mask: WatercolourOptions['mask']): void {
+  const a = p.amount, k0 = 1 - Math.min(0.5, p.lift * a), gran = p.granulation * a;
+  const ln = (v: number, paper: number): number => Math.min(0, Math.log(Math.max(v, 10) / paper));
+  // slow drift on a coarse grid anchored to the piece frame
+  const step = Math.max(2, Math.round(0.22 * pxPerMm)), x0 = Math.floor(ox / step), y0 = Math.floor(oy / step);
+  const gw = Math.ceil(w / step) + 3, gh = Math.ceil(h / step) + 3, drift = new Float32Array(gw * gh);
+  for (let j = 0; j < gh; j++) {
+    const my = ((y0 + j) * step) / pxPerMm;
+    for (let i = 0; i < gw; i++) {
+      const mx = ((x0 + i) * step) / pxPerMm;
+      const g = valueNoise(mx / 19, my / 19, seed ^ 0x510e527f) * 0.7 + valueNoise(mx / 8, my / 8, seed ^ 0x1f83d9ab) * 0.3;
+      drift[j * gw + i] = 1 + (g - 0.5) * 2 * p.gradient * a;
+    }
+  }
+  // rim and the one accident: they need to know where the shape ends
+  const s = Math.max(1, Math.round(0.12 * pxPerMm)), dw = Math.ceil(w / s) + 1, dh = Math.ceil(h / s) + 1;
+  const dist = mask ? insideMm(mask, ox, oy, dw, dh, s, pxPerMm) : null;
+  const gone = new Float32Array(dist ? drift.length : 0).fill(1);
+  if (dist) {
+    let room = 0;
+    for (const v of dist) if (v > room) room = v;
+    // a God-like hand has no backruns, and a letter has no room for one
+    let bx = 0, by = 0, br = 0;
+    if (skill < 0.95 && room > 3.5) {
+      for (let t = 0; t < 80 && br === 0; t++) {
+        const i = Math.floor(lattice(t, 1, seed ^ 0x3956c25b) * dw), j = Math.floor(lattice(t, 2, seed ^ 0x3956c25b) * dh), v = dist[j * dw + i];
+        if (v < 0.5 * room) continue;
+        bx = ((i + 0.5) * s + ox) / pxPerMm;
+        by = ((j + 0.5) * s + oy) / pxPerMm;
+        br = Math.min(9, Math.max(2.5, 0.8 * v));
+      }
+    }
+    // the sheet lay a little askew: the wash gathered on one side
+    const dir = lattice(3, 7, seed) * Math.PI * 2, cx = mask!.width / 2 / pxPerMm, cy = mask!.height / 2 / pxPerMm, len = Math.max(4, Math.hypot(cx, cy));
+    const lean = (br > 0 ? 0.12 : 0.24) * a;
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+      const mx = ((x0 + i) * step) / pxPerMm, my = ((y0 + j) * step) / pxPerMm;
+      const side = ((mx - cx) * Math.cos(dir) + (my - cy) * Math.sin(dir)) / len;
+      gone[j * gw + i] = (1 + lean * (2 * smooth(-0.8, 0.8, side) - 1)) * (br > 0 ? 1 + (backrun(mx - bx, my - by, br, seed ^ 0x51) - 1) * Math.min(1.3, a) : 1);
+    }
+  }
+  const rimK = p.edgeDark * a;
+  const tooth = Math.max(1, 0.2 * pxPerMm), tooth3 = tooth * 3.1;
+  for (let y = 0; y < h; y++) {
+    const gy = (y + oy) / step - y0, j = Math.floor(gy), fy = gy - j;
+    for (let x = 0; x < w; x++) {
+      const gx = (x + ox) / step - x0, i = Math.floor(gx), fx = gx - i, c = j * gw + i;
+      const px = x + ox, py = y + oy;
+      const nz = gran > 0 ? valueNoise(px / tooth, py / tooth, seed) * 0.65 + valueNoise(px / tooth3, py / tooth3, seed ^ 0x5bd1e995) * 0.35 : 0.5;
+      const top = drift[c] + (drift[c + 1] - drift[c]) * fx, bot = drift[c + gw] + (drift[c + gw + 1] - drift[c + gw]) * fx;
+      let more = 1;
+      if (dist) {
+        const g0 = gone[c] + (gone[c + 1] - gone[c]) * fx, g1 = gone[c + gw] + (gone[c + gw + 1] - gone[c + gw]) * fx;
+        more = g0 + (g1 - g0) * fy;
+        const u = Math.max(0, x / s - 0.5), v = Math.max(0, y / s - 0.5), i0 = Math.floor(u), j0 = Math.floor(v), q = j0 * dw + i0;
+        const d0 = dist[q] + (dist[q + 1] - dist[q]) * (u - i0), d1 = dist[q + dw] + (dist[q + dw + 1] - dist[q + dw]) * (u - i0);
+        const d = d0 + (d1 - d0) * (v - j0);
+        if (d < 6) {
+          // it dried unevenly: strong along one stretch, hardly there along another
+          const n = valueNoise(px / (7 * pxPerMm), py / (7 * pxPerMm), seed ^ 0x2545f491), wob = 0.22 * (valueNoise(px / (0.9 * pxPerMm), py / (0.9 * pxPerMm), seed ^ 0x77) - 0.5);
+          more *= 1 + rimK * (0.25 + 0.75 * smooth(0.25, 0.6, n)) * dryRim(Math.max(0, d + wob - 0.1), p.edgeMm);
+        }
+      }
+      const k = Math.max(0, k0 * more * (top + (bot - top) * fy) * (1 + gran * (1 - 2 * nz)));
+      const o = (y * w + x) * 4;
+      for (let ch = 0; ch < 3; ch++) data[o + ch] = paperRgb[ch] * Math.exp(k * ln(data[o + ch], paperRgb[ch]));
+    }
+  }
+}
+
+export interface WatercolourOptions {
+  /** ladder skill of the hand that painted it (default: the middle) */
+  skill?: number;
+  /** the tile is one flat colour (a painted shape or letter): no picture to paint */
+  uniform?: boolean;
+  /** where the picture is in the piece frame: a rectangle, or the subject it is cut out along; leave out = the whole tile */
+  mask?: { width: number; height: number; data: ArrayLike<number> };
+  /** a whole picture: where its subject is (frame of `mask`), if a finder looked at it */
+  subject?: { width: number; height: number; data: ArrayLike<number> };
 }
 
 /**
- * The printed picture as it ends up in watercolour paper. data = RGBA of the w x h tile whose top-left is (ox, oy) in the
- * piece frame (so the paper tooth and the blooms line up between tiles), px/mm of that tile, the sheet's seed and its colour.
- * grainAngle (radians, optional): the paper's machine direction; the wet bleed runs a little further along it.
- *
- * What it models (references/29-watercolour/NOTES.md): a gaussian blur only looks out of focus, so the edge is built from
- * wet-paint behaviour instead:
- *  - wet edge: pigment spreads OUT of a dark shape into the lighter neighbour (soft feather there) while the dark side stays
- *    defined, and a thin pooled rim just inside the dark edge comes out darker;
- *  - transparent mixing: the diffused neighbour colour is combined multiplicatively (geometric mean), so overlaps darken
- *    instead of greying;
- *  - blooms: slow density variation inside flat colour plus a few hard-edged back-run blooms with a darker rim;
- *  - paper-white skips where the tooth is high, granulation in the hollows, muting toward a warm grey.
+ * The picture or colour of a tile as it ends up on watercolour paper. data = RGBA of the w x h tile whose top-left is (ox, oy)
+ * in the piece frame, px/mm of that tile, the sheet's seed and its colour.
  */
-export function applyWatercolourPrint(data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, pxPerMm: number, seed: number, paperRgb: [number, number, number], p: InkBleed, grainAngle?: number): void {
-  const n = w * h;
-  if (n === 0 || !(p.amount > 0)) return;
-  const a = p.amount;
-  const tmp = new Uint8ClampedArray(data.length);
-  const orig = data.slice();
-  // soft = outer feather; mid = the rim scale; wash = colours running into their neighbours (low frequency)
-  const soft = data.slice();
-  const sigSoft = p.edgeMm * a * pxPerMm;
-  const sigMid = Math.sqrt(sigSoft * sigSoft + (0.1 * a * pxPerMm) ** 2);
-  const sigWash = p.washMm * a * pxPerMm;
-  if (sigSoft >= 0.4) gaussBlur(soft, tmp, w, h, sigSoft);
-  const mid = soft.slice();
-  if (sigMid > sigSoft + 0.3) gaussBlur(mid, tmp, w, h, Math.sqrt(sigMid * sigMid - sigSoft * sigSoft));
-  const wash = mid.slice();
-  if (sigWash >= 0.6) gaussBlur(wash, tmp, w, h, Math.max(Math.sqrt(Math.max(sigWash * sigWash - sigMid * sigMid, 0)), 0.6));
-  const out = data; // result goes to data (orig, soft, mid, wash are separate buffers)
-
-  const toothCell = Math.max(3, 0.16 * pxPerMm); // tooth peaks and valleys ~0.1 mm
-  const grainCell = Math.max(1, 0.16 * pxPerMm);
-  const bloomCell = Math.max(2, 2.2 * pxPerMm), bloomCell2 = bloomCell * 2.7;
-  const gMul = p.granulation * a;
-  const mute = Math.min(0.9, p.mute * a), lift = Math.min(0.6, p.lift * a), mixW = Math.min(0.9, p.wash * a);
-  const rim = Math.min(0.45, p.edgeDark * a * 1.0);
-  const skipP = p.skips * a, bloomAmt = p.bloom * a;
-  const [pr, pg, pb] = paperRgb;
-  // bleed runs further along the grain: a short line average along it (taps in px), only when the grain is known
-  const hasGrain = grainAngle !== undefined && Number.isFinite(grainAngle) && sigSoft >= 0.4;
-  const gdx = hasGrain ? Math.cos(grainAngle as number) : 0, gdy = hasGrain ? Math.sin(grainAngle as number) : 0;
-  const reach = Math.max(1, 0.18 * a * pxPerMm);
-  const lineMix = hasGrain ? Math.min(0.6, p.aniso * a) : 0;
-
-  // paper-white skip map: the highest spots of the SAME tooth the granulation uses (so they line up with the grain), rare
-  // (about 0.4 % of the picture), clumped, soft-edged by a 3 x 3 box pass so a skip never reads as a white dust speck
-  let skipMask: Float32Array = new Float32Array(0);
-  if (skipP > 0) {
-    skipMask = new Float32Array(n);
-    const thr = SKIP_THRESHOLD - 3 * (skipP - 0.02); // more skips (slider up) lowers the threshold
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const px = x + ox, py = y + oy;
-        const v = valueNoise(px / grainCell, py / grainCell, seed) * 0.65 + valueNoise(px / (grainCell * 3.1), py / (grainCell * 3.1), seed ^ 0x5bd1e995) * 0.35;
-        const clump = valueNoise(px / (toothCell * 4), py / (toothCell * 4), seed ^ 0x846ca68b);
-        skipMask[y * w + x] = smooth(thr, thr + 0.07, v) * smooth(0.3, 0.7, clump);
-      }
-    }
-    const t2 = new Float32Array(n);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) t2[y * w + x] = (skipMask[y * w + Math.max(0, x - 1)] + skipMask[y * w + x] + skipMask[y * w + Math.min(w - 1, x + 1)]) / 3;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) skipMask[y * w + x] = (t2[Math.max(0, y - 1) * w + x] + t2[y * w + x] + t2[Math.min(h - 1, y + 1) * w + x]) / 3;
+export function applyWatercolourPrint(data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, pxPerMm: number, seed: number, paperRgb: [number, number, number], p: InkBleed, o: WatercolourOptions = {}): void {
+  if (w * h === 0 || !(p.amount > 0)) return;
+  if (o.uniform) {
+    plainWash(data, w, h, ox, oy, pxPerMm, seed, paperRgb, p, o.skill ?? 0.5, o.mask);
+    return;
   }
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      const oR = orig[i], oG = orig[i + 1], oB = orig[i + 2];
-      let sR = soft[i], sG = soft[i + 1], sB = soft[i + 2];
-      if (lineMix > 0) {
-        let lr = sR, lg = sG, lb = sB;
-        for (const t of [-1, -0.5, 0.5, 1]) {
-          const xx = Math.min(w - 1, Math.max(0, Math.round(x + gdx * reach * t))), yy = Math.min(h - 1, Math.max(0, Math.round(y + gdy * reach * t)));
-          const j = (yy * w + xx) * 4;
-          lr += soft[j]; lg += soft[j + 1]; lb += soft[j + 2];
-        }
-        sR += (lr / 5 - sR) * lineMix; sG += (lg / 5 - sG) * lineMix; sB += (lb / 5 - sB) * lineMix;
-      }
-      // wet edge: dark pigment spreads into its lighter neighbour (full feather), the dark side itself keeps most of its edge
-      const lumO = 0.3 * oR + 0.59 * oG + 0.11 * oB;
-      const lumS = 0.3 * sR + 0.59 * sG + 0.11 * sB;
-      const k0 = lumS < lumO ? 1 : 0.35;
-      let r = oR + (sR - oR) * k0, g = oG + (sG - oG) * k0, b = oB + (sB - oB) * k0;
-      const lum1 = 0.3 * r + 0.59 * g + 0.11 * b;
-      // pooled rim: just inside a dark edge the pigment is denser than the local mean
-      const lumM = 0.3 * mid[i] + 0.59 * mid[i + 1] + 0.11 * mid[i + 2];
-      const dd = lumM - lum1;
-      if (dd > 0) {
-        const kk = 1 - rim * Math.min(1, (dd / (lumM + 12)) * 3.2);
-        r *= kk; g *= kk; b *= kk;
-      }
-      // transparent mixing: the diffused neighbour colour multiplies in (geometric mean) instead of averaging
-      if (mixW > 0) {
-        const wr = wash[i], wg = wash[i + 1], wb = wash[i + 2];
-        r = Math.exp((1 - mixW) * Math.log(Math.max(r, 1) / 255) + mixW * LN[wr | 0]) * 255;
-        g = Math.exp((1 - mixW) * Math.log(Math.max(g, 1) / 255) + mixW * LN[wg | 0]) * 255;
-        b = Math.exp((1 - mixW) * Math.log(Math.max(b, 1) / 255) + mixW * LN[wb | 0]) * 255;
-      }
-      // how much pigment there is here (0 = paper white .. 1 = dense)
-      const lum = 0.3 * r + 0.59 * g + 0.11 * b;
-      const dens = Math.min(1, Math.max(0, (255 - Math.min(r, g, b)) / 200));
-      const px = x + ox, py = y + oy;
-      // blooms: slow density variation inside colour, and a few hard-edged back-run blooms (lighter inside, dark rim)
-      if (bloomAmt > 0 && dens > 0.02) {
-        const n1 = valueNoise(px / bloomCell, py / bloomCell, seed ^ 0x2545f491);
-        const n2 = valueNoise(px / bloomCell2, py / bloomCell2, seed ^ 0x68e31da4);
-        const nn = n1 * 0.6 + n2 * 0.4;
-        let d = (nn - 0.5) * 2 * bloomAmt; // +-8 % pigment density
-        const wob = valueNoise(px / (bloomCell * 0.22), py / (bloomCell * 0.22), seed ^ 0x1b873593) - 0.5; // scalloped, cauliflower edge
-        const e = nn + wob * 0.11 - 0.6;
-        const edge = smooth(-0.02, 0.0, e) * (1 - smooth(0.0, 0.022, e)); // thin dark rim at the front
-        const inside = smooth(0.0, 0.05, e);
-        d += (-0.55 * inside + 0.9 * edge) * bloomAmt * Math.min(1, dens * 2);
-        r = pr - (pr - r) * (1 + d); g = pg - (pg - g) * (1 + d); b = pb - (pb - b) * (1 + d);
-      }
-      // granulation: pigment collects in the hollows of the tooth; shows most in the dense (dark) colours
-      const nz = valueNoise(px / grainCell, py / grainCell, seed) * 0.65 + valueNoise(px / (grainCell * 3.1), py / (grainCell * 3.1), seed ^ 0x5bd1e995) * 0.35;
-      const gf = 1 + gMul * (0.5 - nz) * 2 * (0.35 + 0.65 * (1 - lum / 255));
-      r *= gf; g *= gf; b *= gf;
-      // paper-white skips: pigment misses the high spots of the tooth, mostly in saturated colour
-      if (skipP > 0 && dens > 0.12) {
-        // soft everywhere (0.22); only inside very saturated colour a few get harder (up to 0.5)
-        const sat = smooth(0.55, 0.85, dens);
-        const sk = (0.22 + 0.28 * sat) * Math.min(1, skipMask[y * w + x] * 2) * Math.min(1, (dens - 0.12) * 2.2);
-        if (sk > 0) {
-          r += (pr - r) * sk; g += (pg - g) * sk; b += (pb - b) * sk;
-        }
-      }
-      // muted: chroma toward a warm grey of the same lightness...
-      const l2 = 0.3 * r + 0.59 * g + 0.11 * b;
-      r += (l2 * 1.02 - r) * mute; g += (l2 * 0.99 - g) * mute; b += (l2 * 0.93 - b) * mute;
-      // ...and lighter: the paper's white shows through the thin pigment (blacks lift)
-      r += (pr - r) * lift; g += (pg - g) * lift; b += (pb - b) * lift;
-      out[i] = r; out[i + 1] = g; out[i + 2] = b;
-    }
-  }
+  // the first stretch of the Water slider leads from the print to the painting
+  const t = smooth(0, 0.3, p.amount), print = t < 1 ? data.slice() : null;
+  paintPicture({ data, w, h, ox, oy, pxPerMm, seed, paperRgb, p, skill: o.skill ?? 0.5, mask: o.mask, subject: o.subject, whole: !o.mask || isRectangularPiece(o.mask) });
+  if (print) for (let i = 0; i < data.length; i++) data[i] = print[i] + (data[i] - print[i]) * t;
 }
-

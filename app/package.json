@@ -49,10 +49,12 @@
     "@fontsource/staatliches": "^5.3.1",
     "@fontsource/stardos-stencil": "^5.3.1",
     "@fontsource/ultra": "^5.3.1",
+    "@types/three": "0.188.0",
     "fflate": "^0.8.4",
     "immer": "^11.2.15",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "three": "0.188.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

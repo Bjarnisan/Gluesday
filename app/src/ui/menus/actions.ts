@@ -5,6 +5,7 @@
  * and reports to the status bar.
  */
 import { useStore } from '../../state/store';
+import { openExportOn } from '../../export/opening';
 import { groupIndex } from '../../model/groups';
 import { applyProjectStyle as sharedApplyProjectStyle } from '../../project/styleSwitch';
 import { useMenuUi } from './menuStore';
@@ -18,8 +19,12 @@ import * as layerOps from '../panels/layerOps';
 import * as view from '../viewport/viewActions';
 import { useToolPrefs } from '../panels/toolPrefs';
 import type { MenuItem } from './NotepadMenu';
+import { renderModeList, type RenderModeId } from '../../engine/renderModes';
+import { ORBIT_START, useRenderMode } from '../../state/renderMode';
 import { createShapeLayer } from '../../model/factory';
+import { resolveLook } from '../../model/look';
 import { DEFAULT_STICKER } from '../../model/sticker';
+import { laidTransform } from '../../sticker/laySlip';
 
 const st = () => useStore.getState();
 
@@ -151,25 +156,33 @@ export async function pastePhotoFromClipboard() {
   }
 }
 
-/** Add > Sticker: a new die-cut sticker (a paper shape with the default sticker look), selected and ready to move. */
+/**
+ * Add > Sticker: a new die-cut sticker (a paper shape with the default sticker look), selected and ready to move. It is laid by
+ * hand, so it lands a little turned and off (sticker/laySlip.ts); on a dry-fit card it is only tried in place: exact until it is
+ * fixed (state/pieceDefaults.ts fixInPlace).
+ */
 export function addSticker(at?: [number, number]): string {
   const s = useStore.getState();
   const l = createShapeLayer(s.project, 'star', layerOps.nextPaperColor());
   l.width = l.height = Math.round(s.project.canvas.widthPx * 0.22);
-  l.transform = { ...l.transform, x: at ? at[0] : s.project.canvas.widthPx / 2, y: at ? at[1] : s.project.canvas.heightPx / 2 };
+  l.transform = { ...l.transform, x: at ? at[0] : s.project.canvas.widthPx / 2, y: at ? at[1] : s.project.canvas.heightPx / 2, rotation: 0 };
   l.sticker = { ...DEFAULT_STICKER };
+  const look = resolveLook(s.project, l);
+  if (look.glue.type !== 'none') l.transform = laidTransform(l.transform, l.id, look.cut.skill, s.project.canvas.dpi);
   s.addLayer(l);
   setStatus('Sticker added: change its look in the panel on the right');
   return l.id;
 }
 
 export function exportImage() {
+  openExportOn(null);
   st().openDialog('export');
 }
 
-/** Print the card itself (Ctrl+P would otherwise print the whole program window). */
-export async function print() {
-  await (await import('./printCard')).printCard();
+/** File > Print (Ctrl+P): the Save or send dialog, opened on printing at home. */
+export function print(): void {
+  openExportOn('home');
+  st().openDialog('export');
 }
 
 // ---------------------------------------------------------------------------
@@ -332,6 +345,44 @@ export function handCursorsMenuItem(on: boolean): MenuItem {
 }
 
 // ---------------------------------------------------------------------------
+// Renderer (engine/renderModes.ts): how the card is drawn. No undo step, never part of the card.
+// ---------------------------------------------------------------------------
+export function setRenderMode(id: RenderModeId): void {
+  useRenderMode.getState().choose(id);
+}
+
+export function toggleTilt(): void {
+  const s = useRenderMode.getState();
+  s.setOrbit(s.orbit ? null : { ...ORBIT_START });
+}
+
+/** The renderer choice of the View menu: one radio item per registered mode, then the tilted view of the 3D ones. */
+export function rendererMenuItems(m: { wanted: RenderModeId; canOrbit: boolean; tilted: boolean; problems: Partial<Record<RenderModeId, string>> }): MenuItem[] {
+  return [
+    { id: 'rendererh', label: 'Renderer: how the card is drawn', heading: true },
+    ...renderModeList().map(
+      (d): MenuItem => ({
+        id: `renderer-${d.id}`,
+        label: d.label,
+        description: m.problems[d.id],
+        hint: d.hint,
+        radio: true,
+        checked: d.id === m.wanted,
+        action: () => setRenderMode(d.id),
+      }),
+    ),
+    {
+      id: 'tilt',
+      label: 'Tilt the card',
+      checked: m.tilted,
+      disabled: !m.canOrbit,
+      action: toggleTilt,
+      hint: m.canOrbit ? 'Drag to look at the card from the side. Esc goes back to straight down.' : 'Only the 3D renderers can tilt the card.',
+    },
+  ];
+}
+
+// ---------------------------------------------------------------------------
 // AI / Help
 // ---------------------------------------------------------------------------
 export async function cutOutPhoto() {
@@ -432,7 +483,7 @@ export function handleAccelerator(e: KeyboardEvent): boolean {
       return act(exportImage);
     case 'p':
       if (e.shiftKey) return false;
-      return act(() => void print());
+      return act(print);
     case 'i':
       if (e.shiftKey) return false;
       return act(() => void importPhotos());

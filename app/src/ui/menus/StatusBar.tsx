@@ -23,14 +23,19 @@ import { useToolPrefs } from '../panels/toolPrefs';
 import { getGlueType } from '../../model/glues';
 import { storedMode } from '../../state/mode';
 import { ModeSwitch } from './ModeSwitch';
+import { useEngineStatus } from '../viewport/EngineStatus';
 import { installStatusFeedback } from './statusFeedback';
 import './menus.css';
+
+const FINISHING_TEXT = 'Getting the paper effects ready…';
 
 export function StatusBar() {
   const theme = useUiTheme();
   useEffect(installStatusFeedback, []);
   const status = useStore((s) => s.ui.status);
   const busy = useStore((s) => s.ui.busy);
+  // a paper effect still on its way (Engine status): said in place of the last message, which comes back after
+  const finishing = useEngineStatus().finishing === true;
   const styleId = useStore((s) => s.project.styleId);
   const layers = useStore((s) => s.project.layers.length);
   // what is picked, counted as a person sees it: a whole group is one thing (`Snowman (group of 4) picked`), not four
@@ -75,8 +80,8 @@ export function StatusBar() {
         ) : (
           <>
             <Icon name="pin" className="pk-status-pin" />
-            <span className="pk-status-text" title={status}>
-              {status}
+            <span className="pk-status-text" title={finishing ? FINISHING_TEXT : status}>
+              {finishing ? FINISHING_TEXT : status}
             </span>
           </>
         )}

@@ -1,0 +1,240 @@
+# Ray tracing the card
+
+Can Gluesday render the card with ray tracing, what does it bring, and what does it cost? Measured 21-22 December 2026 on the
+development PC (Windows 11, RTX 3080 10 GB, Ryzen 5 3600), while other programs used the same graphics card: times vary by
+about 1.5x between runs.
+
+## Answer
+
+**Yes, in the browser, with nothing to install.** "Ray traced" is a third choice in the render mode switch, beside Standard and
+3D paper. It is our own path tracer in WebGPU compute shaders (`app/src/raytrace/`).
+
+- First traced picture about 1 s after an edit, finished 2.5-4 s after it (demo card, 1.1 million pixel view).
+- A 1500 x 2100 px export at 256 samples takes 7-8 s, one of 3000 x 4200 px about 30 s. Noise is then below one step of 255.
+- As fast as the two professional tracers we tried on the RTX hardware, and the same picture: within 0.3 % of Mitsuba 3
+  on a test scene, and hard to tell apart by eye on two real cards.
+
+**Use it for:** the final picture, and as the reference when tuning the two fast renderers.
+**Not for live editing:** 3D paper now has nearly the same shadows and draws at once (see "Against the reference").
+**It does not cure flat light.** That comes from the lamps and the tone curve all modes share (see "Flat light on white card").
+
+## Options compared
+
+| Option | Runs in | Licence | Install | Hardware ray tracing | Thin paper that lets light through | Verdict |
+|---|---|---|---|---|---|---|
+| **Own WebGPU tracer** | browser | ours | 62 kB of script | no (browsers do not offer it) | yes, built for it | **Chosen** |
+| three-gpu-pathtracer 0.0.31 | browser, WebGPU only | MIT | three, three-mesh-bvh | no | glass-like thin walls and solid subsurface; we found no diffuse thin sheet | Not measured. Its own README calls the WebGPU version not yet stable |
+| Mitsuba 3.9.1 | Python | BSD | 213 MB (43 MB download) | yes, OptiX | with a small material of our own | Best reference tool for developers |
+| Blender Cycles (bpy 5.3.1) | Python 3.13 only | GPL-3.0 | 820 MB (340 MB download) | yes, OptiX | translucent mix, close to ours | Works, not worth its cost |
+
+WebGPU has no ray tracing in its standard. The request (gpuweb issue 535) is open, and two proposals from October 2026 are still
+under discussion. If they are accepted, the tracer's own search tree could be replaced by the hardware's, with the rest kept.
+
+All four work offline. None is a spectral render here: Mitsuba can do that, but the app's colours are sRGB to begin with.
+
+## Measurements
+
+Same hand-made scene everywhere (86,000 triangles: curled page, tissue, stacked card, letters), 1500 x 2100 px. Noise = RMS
+difference from that program's own 1024-sample picture, in steps of 255. "Filtered" = with a denoiser.
+
+| Samples | Own tracer: time | noise | filtered | Mitsuba: time | noise | filtered | Cycles: time | noise | filtered (OptiX) |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0.11 s | 20.4 | 20.4 | - | - | - | 0.54 s | 48.4 | 3.46 |
+| 4 | 0.18 s | 7.3 | 2.5 | - | - | - | 1.2 s | 12.0 | 1.75 |
+| 16 | 0.5-0.9 s | 3.3 | 1.3 | 1.3 s | 7.6 | 5.3 | 2.7 s | 4.4 | 0.97 |
+| 64 | 1.6 s | 1.5 | 0.9 | 2.7 s | 3.7 | 2.8 | 4.5 s | 1.9 | 0.69 |
+| 256 | 6-9 s | 0.75 | 0.7 | 10 s | 1.7 | 1.3 | 13.7 s | 1.0 | 0.55 |
+| 1024 | 27-37 s | - | - | 41 s | - | - | 79 s | - | - |
+
+- **Recognisable** at 4 samples, **clean to the eye** at 64 filtered, **finished** at 256.
+- The numbers compare whole programs, not only ray speed: Cycles' times include writing the picture file, and each program mixes
+  its samples differently.
+- **Start-up:** own tracer about 2.5-3 s on first use (paper textures 1.2 s, shaders 1.4 s), then nothing. Mitsuba 1.3-6 s to
+  import plus 1.5 s per scene. Cycles 16 s to import, 1.8 s per scene, 7.7 s for its first picture.
+- **Intel's denoiser** in Cycles added about 22 s per picture and was no better than OptiX's.
+- **Graphics memory, own tracer:** demo card 71 MB for the scene and 55 MB for the view; a 1500 x 2100 picture needs 151 MB plus
+  101 MB while filtering. Peak memory of Mitsuba and Cycles was not measured.
+
+### In the app (demo card, 27,000 triangles)
+
+| Step | Time |
+|---|---|
+| Card to 3D sheets (`three/scene3d`) | 120-370 ms |
+| Converting for the tracer | 30-110 ms |
+| Search tree and upload | 180-490 ms |
+| First traced picture after an edit | 0.9-1.0 s (of which 0.22 s waits for the next edit) |
+| First traced picture after a zoom (sheets are kept) | 0.4 s |
+| Finished (256 samples) after an edit | 2.4-2.8 s |
+| First traced picture after choosing the mode | 4-5.5 s |
+
+Again on 22 December with 12 bounces and more kinds of layer, the processor 1-99 % busy with other programs, mostly above 60 % (median of 5,
+development server): choosing the mode 4.3 s to the first traced picture and 6.6 s to the finished one, an edit 0.8 s and 3.0 s, an export
+of 1500 x 2100 px 6.7 s and of 3000 x 4200 px 27 s. With the processor at 100 % it was 7.2, 10.2, 1.1, 3.9, 8.3 and 34 s. Until the first
+traced picture Standard's own is shown.
+
+The mode is loaded when it is chosen. Standard loads as much as before, 3D paper 2 kB more, and both start as fast as without it (built
+app, 5 starts each in turns, median: Standard 1.9 s with and 1.8 s without, 3D paper 3.6 s with and without).
+
+### Is it right?
+
+**Test scene.** Our picture and Mitsuba's, both at 1024 samples: mean brightness 0.6063 and 0.6036, median difference per
+30 x 30 px block 0.31 %. The largest differences (about 5 %) are at the thin lines where two sheets meet. Against Cycles the
+median is 0.57 %; its paper material is a close stand-in, not the same formula.
+
+### Against the reference
+
+Two real cards, each rendered by all three modes and by Mitsuba (1024 samples, 92-105 s). "Hard" = the example card in low light
+from the left, pieces glued loosely, tissue paper. Numbers are colour differences (CIELAB, mean of 30 x 30 px blocks, glue and tape
+left out); below about 1 is not visible, 5 is plain to see. `scripts/raytrace-ref.mjs` repeats all of it.
+
+| Picture | Example: mean | in shadows (median) | Hard: mean | in shadows (median) |
+|---|---|---|---|---|
+| Our tracer, same basic paper, no camera curve | 0.14 | 0.8 | 0.12 | 0.3 |
+| Ray traced, exported | 1.02 | 3.3 | 1.42 | 4.4 |
+| 3D paper, exported | 1.00 | 2.6 | 1.40 | 3.8 |
+| Standard, exported | 1.24 | 6.5 | 2.38 | 8.8 |
+
+- All four were first brought to the reference's white level. The first row compares like with like: the light is right.
+- The first row was 0.30 and 0.32 (shadows 1.1 and 1.0) before two changes, measured together. Ink now tints light whichever side it
+  comes from: the darker of the two faces counts, as in the reference. And light is followed for 12 bounces instead of 6: thin
+  sheets that touch pass light back and forth, and 6 lost up to 5-12 % in the darkest spots. The price is about 20-40 % more time.
+- One choice of ours remains: a lamp gives a flat sheet 1.1 % less than its stated strength.
+- `scripts/raytrace-ink.mjs` checks light through a printed sheet against sums done by hand (within 0.4 % + 1 %).
+- Much of what is left in the three export rows is the camera curve and paper detail, which the reference does not have. They
+  rank the modes; they are not the tracer's error.
+- **3D paper is as close to the reference as Ray traced is, by these numbers.** By eye it differs where light goes *through* paper:
+  the tissue moon is clearly too dark in it, and right in Ray traced.
+- **Standard is about twice as far off in the shadows.**
+- The reference draws no tape, glue or print detail; tape and glue are left out of the numbers.
+
+## What looks better, honestly
+
+Same card, light from low on the left, pieces glued loosely. Compared with real photos (`references/`,
+22 foam-raised card with mats and cut-outs, 16 stacked prints in hard sun).
+
+**Clearly better than Standard**
+- **Shadows belong to the paper.** Standard draws one shadow copy of a piece, shifted by one distance. It floats beside flat parts
+  and is too short at lifted corners. Traced shadows start as a thin dark line where the paper is glued and grow wider and softer
+  where it lifts, as in the photos. This is the biggest single gain.
+- Pieces shade each other and the light bounces between them, without tuning.
+- Tape and tissue let the real thing below show through, darker where they lie on dark paper.
+- The card can be tilted, with the same light.
+
+**About the same**
+- A flat, well-glued card in soft window light. There is little shadow to improve, and most people would not see the difference.
+
+**Still behind Standard**
+- Wrinkles from wet glue and creases in tape that lies over an edge are weaker or missing: the shared 3D scene has no such shapes.
+- Foil has fewer creases, and glitter paper is darker.
+- Curved thin paper can show small flat facets close up (the scene's triangles are about 1 mm).
+
+Some of what Standard has more of is not realism. Its pale scratches on dyed letters are listed as a fault in
+`docs/research/REALISM_GAPS.md`; the traced letters do not have them.
+
+### Flat light on white card
+
+The realism review found that white card is too even: about 4 % brightness range over the sheet, against 13-30 % in three real
+photos. We measured 15 patches of plain white card on the example card (range = (brightest - darkest) / brightest):
+
+| Set-up | Light on the paper (traced) | Ray traced, exported | 3D paper | Standard |
+|---|---|---|---|---|
+| Today's light | 2.4 % | 2.7 % | 4.7 % | 2.9 % |
+| Window at 1200 mm, warm bounce near (the review's brief 2) | 8.7 % | 4.5 % | - | 5.0 % |
+| Window at 600 mm, full natural falloff (test only) | 25.8 % | 11.3 % | - | - |
+
+**Ray tracing alone changes nothing here.** It computes the light it is given, and today's window is so far away that there is
+hardly any falloff to compute. With a near window the light has the range of real photos, but the tone curve then hides about half
+of it. Both causes are shared by all modes, so fixing the lamps and the curve helps all three at once. The 600 mm row goes past the
+owner's 15 % limit on uneven light and needs the owner's decision.
+
+## What ray tracing cannot fix
+
+- Wrong shapes: cut lines, tears, curls and glue ridges come from the geometry. More detail there helps every 3D mode.
+- Paper colour and texture: these come from the material's numbers, not from the light.
+- The camera look (film, scanner, phone) is a separate step afterwards. It already works on traced pictures.
+
+## What is missing in the mode
+
+No kind of layer is left out. `everyKind.test.ts` checks that each one reaches the tracer, `scripts/raytrace-kinds.mjs` that it shows
+in the picture. What has no shape in the shared 3D scene (clear stickers, the marks of lifted pieces, any new kind) is a flat picture
+made by Standard, with its shadow painted in. Buttons, eyes, yarn and wool have their real shape (`craft.ts`); their finest relief, and the
+way a clear dome bends the light over an eye, are left out. Handwriting and drawing lie on the paper and bend with it, without relief or shine.
+
+- **Flat glue, tape and glitter are pictures, not shapes.** (Hot glue, thick white glue and glitter glue are real shapes: tinted by
+  their thickness, with a shine; they do not bend the light behind them.) The app's own passes paint the pictures, and the tracer lays them on the card as
+  see-through films. They cast and receive shadows, but the highlights in them are painted for the card's light: they do not move
+  when the card is tilted, and glue ridges throw no shadow.
+- Clear tape and glue look slightly yellow-brown on dark paper.
+- Cotton wool looks harder than it is: no light goes round inside it.
+- Not tested: films in the tilted view, duct and electrical tape.
+- On a folded corner the print on its hidden side does not tint the light that comes through.
+- The thin ghost of the back print, and paler paper at grazing angles.
+- The halftone cell size is one value for all pieces.
+- The table is Standard's own picture of it, laid flat: it receives shadows but has no relief.
+- Views over 4.5 million pixels are traced smaller and scaled up. Exports are always full size.
+
+## How it works
+
+- `mode.ts` tells the switch whether WebGPU is there, and why not if it is missing. `RayRenderer.ts` extends the standard Renderer:
+  Standard's picture shows at once, and the traced one replaces it as it improves. An edit starts it again, a zoom reuses the
+  sheets. An export is always traced to the end, also when it is asked for while the view is still
+  being refined. One that cannot be traced fails with a message; it never silently becomes a Standard picture.
+- `fromScene3d.ts` turns the shared 3D scene into the tracer's. `paper.ts` takes the 3D paper mode's own numbers and textures,
+  `materials.ts` and `surface.ts` add ink, toner, halftone, coating, foil and flakes, `films.ts` adds tape, glue and glitter.
+- Folds show the piece's own colour when the paper is dyed through, and the white back when it is printed.
+- `tracer.ts` and `shaders.ts` trace in short slices (about 28 ms), so the page stays usable. The random numbers are seeded: the
+  same card gives the same picture on the same machine, but for a step or two of 255 in about a hundred pixels (the samples are
+  summed in batches as large as the time allows).
+- Checks: `scripts/raytrace-modes.mjs` drives the switch like a user, `scripts/raytrace-app.mjs` renders and exports the app's
+  card, `scripts/raytrace-lab.mjs` measures speed and noise, `scripts/raytrace-ref.mjs` compares all modes with Mitsuba.
+
+### Paper is thinner than usual ray tracing expects
+
+Tracers usually start a bounced ray slightly above the surface, so it does not hit that surface again. Sheets of 0.1 mm that touch
+make this fail: the ray may start on the far side of the neighbour, and light leaks in. Starting with no offset left visibly more
+noise (2.2 against 1.5 steps after filtering).
+
+We do the reverse. Every face counts only from outside, and a bounced ray starts 0.015 mm **inside** its own sheet. It cannot hit its
+own face, but still meets a neighbour that touches or dips in slightly. This also removed the hard shadow edge that coarse curved
+meshes usually show. A depth of 0.05 mm made contact shadows of thin sheets too wide; 0.015 and 0.004 mm are nearly equal
+(0.31 % and 0.30 % from Mitsuba), and 0.015 tolerates more overlap. No leaks were seen on the demo card.
+
+## If we want a Python tracer as well
+
+**Mitsuba, for developers.** `pip install mitsuba numpy pillow` in a separate environment, never in the app's `backend\.venv`. It
+works with the app's Python 3.12. The CPU variant also needs LLVM, which is not on this machine; the graphics card variant needs
+an NVIDIA card. Its licence allows shipping.
+
+**Cycles, not recommended.**
+- *Licence.* The `bpy` package is GPL-3.0. Shipping it with Gluesday, or shipping our own script that imports it, would put that
+  combined work under the GPL: source available, same licence, for everyone who gets it. The public repo makes the source part easy,
+  but the licence choice for the combined part would no longer be ours. Calling a Blender the user installed themselves, as a separate
+  program with files in and out, is generally treated as separate works. This is a developer's reading, not legal advice.
+  For this reason the Cycles test script is not in the repo.
+- *Second Python.* `bpy` 5.3.1 needs exactly Python 3.13, and the app uses 3.12. It would need a second interpreter (38 MB) and
+  environment (782 MB), its own update path, and a separate process with a 16 s start.
+- *Gain.* None that we could see over the browser tracer.
+
+## Recommendation
+
+1. **Keep all three modes.** 3D paper for looking while you edit, **Ray traced for the final picture**, labelled as slower.
+2. **Fix the light and the tone curve first** (briefs 1 and 2 in `REALISM_GAPS.md`). That is the largest visible gain left, and it
+   reaches every mode. Ray tracing is not a substitute for it.
+3. **Use Ray traced to tune 3D paper**, starting with light through tissue and other thin paper.
+4. **Do not build a Python route.** Keep the Mitsuba script as a cross-check for developers.
+
+If 3D paper gets light through paper right, the visible gain of Ray traced over it becomes small. It is then still worth keeping as
+the yardstick, but not worth much more work.
+
+| Next step | Effort | Why |
+|---|---|---|
+| Near window and a gentler tone curve | small | flat white card is what gives the picture away most |
+| Glue ridges and tape creases as shapes in `scene3d` | medium | helps both 3D modes; team/three has begun with glue |
+| Light through thin paper in 3D paper | small to medium | its largest remaining error |
+| Finer triangles where paper bends | small | removes the facets |
+
+**Risks**
+- WebGPU is needed. Current Edge and Chrome on Windows have it; Firefox, Safari and other graphics cards were not tested. The mode
+  says so when it cannot run.
+- A slow graphics card has only been guarded against (short slices), not tried.
+- The mode extends Standard's `Renderer`, so large changes there can break it. `scripts/raytrace-modes.mjs` is the quick check.

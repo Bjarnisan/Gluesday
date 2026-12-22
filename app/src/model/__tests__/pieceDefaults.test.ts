@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { GLUE_TYPES } from '../glues';
 import { resolveLook } from '../look';
+import { applyMaterials } from '../materials';
 import {
   DEFAULT_FOLLOWING_KINDS,
   PIECE_DEFAULT_FIELDS,
@@ -183,14 +184,18 @@ describe('precedence of skill and glue type: piece > project default > font > st
     expect(resolveLook({ styleId: 'kindergarten', pieceDefaults: { glueType: 'none' } }, shape).glue.type).toBe('none');
   });
 
-  it('only skill and glue type change; everything else of the look is exactly the style\'s', () => {
+  it('only skill and glue type change, and with the skill the grade of paper and glue; everything else is exactly the style\'s', () => {
     for (const s of STYLES) {
       for (const kind of DEFAULT_FOLLOWING_KINDS) {
         const base = resolveLook({ styleId: s.id }, { kind, seed: SEED, look: {} });
         const withPd = resolveLook({ styleId: s.id, pieceDefaults: { skill: 0.33, glueType: 'hot-glue' } }, { kind, seed: SEED, look: {} });
         expect({ ...withPd.cut, skill: 0 }).toEqual({ ...base.cut, skill: 0 });
-        expect(withPd.paper).toEqual(base.paper);
-        expect({ ...withPd.glue, type: 'x' }).toEqual({ ...base.glue, type: 'x' });
+        const graded = applyMaterials(base, 0.33, base.cut.skill);
+        expect(withPd.paper).toEqual(graded.paper);
+        expect({ ...withPd.glue, type: 'x' }).toEqual({ ...graded.glue, type: 'x' });
+        const glueOnly = resolveLook({ styleId: s.id, pieceDefaults: { glueType: 'hot-glue' } }, { kind, seed: SEED, look: {} });
+        expect(glueOnly.paper).toEqual(base.paper);
+        expect({ ...glueOnly.glue, type: 'x' }).toEqual({ ...base.glue, type: 'x' });
       }
     }
   });

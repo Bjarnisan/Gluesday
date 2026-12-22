@@ -1,0 +1,220 @@
+/**
+ * The second line of a tear (references/research/EDGE_SIMULATION.md). A sheet of paper does not part along one line: the
+ * front skin and the back skin tear along two lines and the sheet splits into layers between them. The kept piece shows its
+ * pale core in the gap. torn.ts makes the outline (the outermost skin); this file makes how far BEHIND it the printed skin ends.
+ *
+ * Measured on two real photos (EDGE_SIMULATION.md A2): the lines share their large shape (r .90-.99) and hardly their fine
+ * detail (r -.04-.25); the gap varies with SD / mean .46-.59 and swells and pinches over 1 to 3 band widths.
+ *
+ * Everything here is periodic in arc length (the ring closes without a seam) and deterministic for a seed.
+ */
+import { LoopFbm } from '../geometry/noise';
+import { mulberry32 } from '../util/random';
+
+/** Mean spacing (mm) and relaxation length (mm) of the sideways skips of a tear: a clump of fibres comes out at once. */
+const SKIP_EVERY_MM = 0.25;
+const SKIP_RELAX_MM = 1.1;
+
+/**
+ * Fine fibre skips along a ring of n samples `ds` apart (mm): Laplace-distributed jumps (fat tails) that relax back. SD about
+ * 2.1 x `meanMm`. The recursion is run up over the end of the ring first, so it closes.
+ */
+export function fibreSkips(seed: number, n: number, ds: number, meanMm: number): Float64Array {
+  const out = new Float64Array(n);
+  if (!(meanMm > 0) || n < 2) return out;
+  const r = mulberry32(seed);
+  const p = Math.min(1, ds / SKIP_EVERY_MM);
+  const kick = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    if (r() < p) {
+      const u = r();
+      kick[i] = (r() < 0.5 ? 1 : -1) * Math.min(4, -Math.log(1 - u * 0.999)) * meanMm;
+    }
+  }
+  const k = Math.exp(-ds / SKIP_RELAX_MM);
+  let y = 0;
+  for (let i = Math.max(0, n - Math.ceil((6 * SKIP_RELAX_MM) / ds)); i < n; i++) y = y * k + kick[i];
+  for (let i = 0; i < n; i++) out[i] = y = y * k + kick[i];
+  return out;
+}
+
+/** Two passes (forward, backward) of a periodic exponential filter of length `ell` samples. */
+function relaxLoop(v: Float64Array, ell: number): void {
+  const n = v.length;
+  const a = 1 - Math.exp(-1 / Math.max(1e-6, ell));
+  const lap = Math.min(n, Math.ceil(5 * ell));
+  let y = v[(n - lap) % n];
+  for (let i = n - lap; i < n; i++) y += (v[i] - y) * a;
+  for (let i = 0; i < n; i++) v[i] = y += (v[i] - y) * a;
+  y = v[(lap - 1) % n];
+  for (let i = lap - 1; i >= 0; i--) y += (v[i] - y) * a;
+  for (let i = n - 1; i >= 0; i--) v[i] = y += (v[i] - y) * a;
+}
+
+/** Share of the length of a tear where the BACK skin came away instead of the front one, on average. */
+export const BACK_SHARE = 1 / 3;
+/** One back-side stretch per this much tear (mm); a ring much shorter is of one kind all the way round. */
+const BACK_CYCLE_MM = 95;
+/** The two skins meet where front and back swap: the gap closes over this distance (mm) on either side. */
+const SWAP_MM = 1.7;
+
+/**
+ * Which skin is missing along the ring (owner 22 Dec: "it shouldn't always be front side ripping off. Sometimes it's the back
+ * side"). `back` 1 = the front skin runs to the outline and the back is gone: print to the very edge, a thinner strip.
+ * Long stretches of one kind that swap where the hand takes a new grip (the nearest pull boundary); `open` falls to 0 at each swap;
+ * `swapMm` is the distance along the tear to the nearest one (at most 3 mm).
+ */
+export function tornKinds(seed: number, n: number, ds: number, pulls: readonly number[]): { back: Uint8Array; open: Float64Array; swapMm: Float64Array } {
+  const back = new Uint8Array(n), open = new Float64Array(n).fill(1), swapMm = new Float64Array(n).fill(3);
+  const r = mulberry32((seed ^ 0x6a09e667) >>> 0);
+  const L = n * ds;
+  const count = Math.floor(L / BACK_CYCLE_MM + r());
+  if (L < 0.5 * BACK_CYCLE_MM || count < 1) {
+    if (r() < BACK_SHARE) back.fill(1);
+    return { back, open, swapMm };
+  }
+  const snap = (at: number) => {
+    let best = at, d = 5 / ds;
+    for (const p of pulls) {
+      const e = Math.abs(((p - at + 1.5 * n) % n) - 0.5 * n);
+      if (e < d) { d = e; best = p; }
+    }
+    return ((Math.round(best) % n) + n) % n;
+  };
+  const off = r() * n, cell = n / count;
+  for (let q = 0; q < count; q++) {
+    const at = off + (q + 0.35 * r()) * cell, len = cell * BACK_SHARE * (0.55 + 0.9 * r());
+    const a = snap(at % n), b = snap((at + len) % n);
+    const m = (b - a + n) % n;
+    // (both ends snapped to the same pull, or past each other: keep the unsnapped length)
+    const k = m < 0.4 * len || m > 1.8 * len ? Math.round(len) : m;
+    for (let i = 0; i < k; i++) back[(a + i) % n] = 1;
+    const w = Math.ceil(3 / ds);
+    for (const c of [a, a + k]) {
+      for (let i = -w; i <= w; i++) {
+        const x = Math.min(1, Math.abs(i * ds) / SWAP_MM), z = (((c + i) % n) + n) % n;
+        open[z] = Math.min(open[z], x * x * (3 - 2 * x));
+        swapMm[z] = Math.min(swapMm[z], Math.abs(i * ds));
+      }
+    }
+  }
+  return { back, open, swapMm };
+}
+
+export interface CoreGapInput {
+  seed: number;
+  /** Ring samples and their spacing (mm). */
+  n: number;
+  ds: number;
+  /** Mean width of a fully open band (mm). */
+  coreMm: number;
+  /** Size of the fine fibre skips (mm, mean). */
+  skipMm: number;
+  /** Pull boundaries: sample index where each pull starts, ascending (at least one). */
+  pulls: readonly number[];
+  /** Outward normal at a sample. */
+  normal: (i: number) => readonly [number, number];
+  /** The side (radians) the hand pulls the front skin back on: one per piece. */
+  side: number;
+  /** Local width of the paper (mm) at a sample: the band takes at most BAND_WIDTH_SHARE of it. */
+  widthMm: (i: number) => number;
+  /** Dyed-through sheet: loose fibres show only where the skin really came away; elsewhere there is no rim at all. */
+  dyed?: boolean;
+  /** Raggedness of the fine detail at a sample (raggedness() by grain direction); absent = 1. */
+  ragged?: (i: number) => number;
+}
+
+/** Largest share of the local paper width the pale band may take on one side (letters stay readable). */
+export const BAND_WIDTH_SHARE = 0.13;
+/** Share of `coreMm` a pull keeps when the front skin was NOT pulled back: a thin, broken, hairy line, never nothing. */
+export const CLOSED_PULL = 0.25;
+
+export interface CoreGap {
+  /** Distance (mm) from the outline inwards to the end of the printed skin, per sample (>= 0). */
+  gap: Float64Array;
+  /** 1 where the back skin is the missing one (tornKinds): the gap is then a thinner strip, not a pale band. */
+  back: Uint8Array;
+  /** Distance (mm) along the tear to the nearest swap of front and back, at most 3. */
+  swapMm: Float64Array;
+  /** Core tongues that stick OUT of the outline (mm, per sample, >= 0): add to the outline and to the gap. */
+  tongue: Float64Array;
+}
+
+/** The gap between the two skins along a ring. */
+export function coreGap(o: CoreGapInput): CoreGap {
+  const { n, ds, coreMm: c } = o;
+  const gap = new Float64Array(n), tongue = new Float64Array(n);
+  if (!(c > 0) || n < 8) return { gap, tongue, back: new Uint8Array(n), swapMm: new Float64Array(n).fill(3) };
+  const { back, open, swapMm } = tornKinds(o.seed, n, ds, o.pulls);
+  const L = n * ds;
+  const r = mulberry32((o.seed ^ 0x5f356495) >>> 0);
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - r() * 0.999999)) * Math.cos(2 * Math.PI * r());
+  // 1. each pull is tilted towards or away from the viewer: open (wide band) or closed (a thin line)
+  const sx = Math.cos(o.side), sy = Math.sin(o.side);
+  const m = Math.max(1, o.pulls.length);
+  for (let j = 0; j < m; j++) {
+    const a = o.pulls[j] ?? 0, b = j + 1 < m ? o.pulls[j + 1] : (o.pulls[0] ?? 0) + n;
+    const mid = o.normal(Math.floor((a + b) / 2) % n);
+    // (where the back came away the hand pulls the other way)
+    const bk = back[Math.floor((a + b) / 2) % n] === 1;
+    const lean = (mid[0] * sx + mid[1] * sy) * (bk ? -1 : 1) + 0.22 + 0.45 * gauss();
+    // (a thread of thinner paper cannot be seen: a back-side stretch is at least half open)
+    const t = Math.min(1, Math.max(bk ? 0.5 : 0, (lean + 0.45) / 0.9));
+    const shut = o.dyed && !bk ? 0 : CLOSED_PULL, u = o.dyed && !bk ? Math.max(0, (t - 0.35) / 0.65) : t;
+    const w = (shut + (0.78 - shut) * u * u * (3 - 2 * u)) * (bk ? 1.4 : 1);
+    for (let i = a; i < b; i++) gap[i % n] = w * c;
+  }
+  relaxLoop(gap, (0.9 * c) / ds);
+  // 2. the ply bond varies: the split zone swells and pinches over 1 to 3 band widths. 3. the front skin has its own fibres
+  const bond = new LoopFbm((o.seed ^ 0x1f83d9ab) >>> 0, L, { wavelength: Math.max(1.2, 3.4 * c), minWavelength: Math.max(0.25, 0.4 * c), hurst: 0.45 });
+  const own = fibreSkips((o.seed ^ 0x2b3e6c1f) >>> 0, n, ds, o.skipMm);
+  const floor = o.dyed ? 1e-6 : Math.min(0.07, 0.06 * c + 0.01);
+  for (let i = 0; i < n; i++) {
+    // (a closed pull varies less in mm but more in proportion: it breaks up, it does not swell)
+    let v = gap[i] * Math.exp(0.6 * bond.at(i * ds) - 0.08) + own[i] * (o.ragged ? o.ragged(i) : 1) * Math.min(1, 0.45 + gap[i] / c);
+    // soft floor: thin and broken, hardly ever gone
+    v = v > floor ? v : floor * Math.max(0, 1 + 0.35 * (v / floor - 1));
+    gap[i] = v;
+  }
+  // 4. tongues and spikes: a strip of the front skin that came away with the other half (core runs into the print), and
+  //    a tongue of core that stayed on this piece (sticks out)
+  const add = (to: Float64Array, per: number, hw: [number, number], len: [number, number], pow: number) => {
+    const count = Math.floor(L / per + r());
+    for (let q = 0; q < count; q++) {
+      const at = Math.floor(r() * n), h = hw[0] + r() * (hw[1] - hw[0]), u = r();
+      const d = Math.min(len[0] + u * u * (len[1] - len[0]), 0.3 * o.widthMm(at));
+      const skew = 0.6 + 0.8 * r();
+      const k = Math.ceil((h * 1.5) / ds);
+      for (let i = -k; i <= k; i++) {
+        const x = Math.abs(i * ds) / (h * (i < 0 ? skew : 2 - skew));
+        if (x < 1) {
+          const z = (((at + i) % n) + n) % n;
+          to[z] = Math.max(to[z], d * Math.pow(1 - x, pow));
+        }
+      }
+    }
+  };
+  const spike = new Float64Array(n);
+  add(spike, 70, [0.14, 0.42], [0.5 * c, 1.8 * c], 1.35);
+  add(tongue, 55, [0.2, 0.6], [0.25 * c, 0.9 * c], 1.15);
+  for (let i = 0; i < n; i++) {
+    const cap = BAND_WIDTH_SHARE * o.widthMm(i);
+    tongue[i] = Math.min(tongue[i], 0.5 * cap);
+    // (soft cap: a band pressed against its limit keeps its shape instead of going flat)
+    // (and a bulge stops near 1.7 x the core width: the sheet does not peel for millimetres)
+    const v = 1.7 * c * Math.tanh(gap[i] / (1.7 * c)) + spike[i];
+    gap[i] = v < 0.6 * cap ? v : cap * (1 - 0.4 * Math.exp(-(v / Math.max(1e-6, cap) - 0.6) / 0.4));
+    gap[i] = (gap[i] + tongue[i]) * open[i];
+  }
+  return { gap, tongue, back, swapMm };
+}
+
+/**
+ * How ragged the fine edge is by direction (mean about 1): `across` = |sin| of the angle between the edge and the grain, `ratio` =
+ * PaperGrain.tearRatio. Fibres that lie across the tear are pulled out whole, fibres along it part cleanly; across : along =
+ * sqrt(ratio), 1.6 : 1 on newspaper and 1.1 : 1 on office paper.
+ */
+export function raggedness(across: number, ratio: number): number {
+  const R = Math.sqrt(Math.max(1, ratio));
+  return (2 * (1 + (R - 1) * across)) / (1 + R);
+}

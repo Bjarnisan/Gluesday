@@ -8,7 +8,8 @@ import type { CutResult, FillSpec, PieceSource } from '../types';
 import { cutPiece } from '../../cut';
 import { drawFillBase, pieceRect, rasterizeFields, rasterizeFinish, rasterizePiece, type RasterStage } from '../rasterize';
 import { getPaperType } from '../../model/papers';
-import { resampleMask, type MaskBytes } from '../maskResample';
+import { DeferredMask, resampleMask, type MaskBytes } from '../maskResample';
+import { buildSprite } from '../../craftbox/sprites';
 import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, type FromWorker, type ToWorker, type WireSource } from './protocol';
 
 /** Cuts kept between the 'cut' and 'raster' phases (oldest dropped beyond this). */
@@ -41,9 +42,16 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       if (!m) throw new Error(`piece worker: mask ${w.maskSpec.maskId} was not sent`);
       mask = { width: w.mask.width, height: w.mask.height, data: resampleMask(m, w.maskSpec.crop, w.mask.width, w.mask.height) };
     }
+    let subject: PieceSource['subject'];
+    if (w.subject) {
+      const m = masks.get(w.subject.maskId);
+      if (!m) throw new Error(`piece worker: mask ${w.subject.maskId} was not sent`);
+      subject = new DeferredMask(w.mask.width, w.mask.height, { mask: m, crop: w.subject.crop });
+    }
     return {
       key: w.key,
       mask,
+      subject,
       outline: w.outline,
       originX: w.originX,
       originY: w.originY,
@@ -79,6 +87,12 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       case 'drop':
         held.delete(m.cutId);
         return;
+      case 'craft': {
+        const t0 = now();
+        const sprite = buildSprite(m.spec, m.pxPerMm, m.fine);
+        post({ type: 'craft', id: m.id, sprite, ms: now() - t0 }, [sprite.alb.buffer, sprite.nrm.buffer, sprite.geo.buffer, sprite.ext.buffer] as ArrayBuffer[]);
+        return;
+      }
       case 'build': {
         const t0 = now();
         const src = await toSource(m.src);
@@ -128,7 +142,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
         const t0 = now();
         const src = await toSource(m.src);
         const { rect } = m;
-        const albedo = drawFillBase(src, getPaperType(src.look.paper.type), rect.w, rect.h, rect.ox, rect.oy, m.pxPerMm);
+        const albedo = drawFillBase(src, getPaperType(src.look.paper.type), rect.w, rect.h, rect.ox, rect.oy);
         post({ type: 'fill', id: m.id, albedo, ms: now() - t0 }, [albedo.buffer as ArrayBuffer]);
         return;
       }
@@ -139,7 +153,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   return (m: ToWorker) => {
     chain = chain.then(() =>
       handle(m).catch((e) => {
-        const id = m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' ? m.id : -1;
+        const id = m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' ? m.id : -1;
         post({ type: 'error', id, message: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) });
       }),
     );

@@ -1,0 +1,342 @@
+/**
+ * The folded card in the 3D paper mode: Closed, Open or Standing, the outer edge to drag, and a way to each page. Nothing
+ * here is kept with the card: it is a way of looking at it. Editing stays flat; leaving the view brings it back.
+ */
+import { create } from 'zustand';
+import { engine } from '../../../engine/Engine';
+import { openPage, PAGE_IDS, pageProject, type PageId } from '../../../model/pages';
+import { getPaperType } from '../../../model/papers';
+import { styleDefaultOf } from '../../../model/pieceDefaults';
+import type { Project } from '../../../model/types';
+import type { LightInfo, RenderInput } from '../../../render/contracts';
+import { useRenderMode } from '../../../state/renderMode';
+import { useStore } from '../../../state/store';
+import { SceneBuilder, type Scene3D } from '../../../three/scene3d';
+import { cardBow } from '../../../three/scene3d/build';
+import type { OrbitView, ScenePose } from '../../../engine/renderModes';
+import { foldShape } from '../foldLine';
+import { showPage } from '../pageOps';
+import { edgeIn, FACE_MID, poseBook,restAngle, type Book, type Pose, type Turn, type V3 } from './book';
+import { swingStep, trail, type Swing } from './motion';
+
+export type CardPose = 'closed' | 'open' | 'standing';
+
+/** What the control shows; null: not looking at the card (flat editing, or a plain tilt). */
+export const useCardView = create<{ pose: CardPose | null }>(() => ({ pose: null }));
+
+interface Eye { yaw: number; tilt: number; zoom: number }
+
+const LOOK: Record<CardPose, Eye> = {
+  closed: { yaw: -18, tilt: 36, zoom: 1.2 },
+  open: { yaw: -6, tilt: 24, zoom: 1.08 },
+  standing: { yaw: -20, tilt: 70, zoom: 1.05 },
+};
+/** The page strip lies over the bottom of the view: the eye aims below the card, so that it shows above the strip. */
+const ABOVE_STRIP = 0.13;
+/** Straight down on one page, as it is edited. */
+const FLAT: Eye = { yaw: 0, tilt: 0, zoom: 1.3 };
+const MOVE_S = 0.9;
+const SPRING = [0.11, 0.035] as const; // the crease's spring back, Daycare to God-like
+/** How far a standing card can be drawn together and apart and still stand (nominal angle). */
+const STANDS = { side: [0.55, 2.6], top: [0.5, 2.3] } as const;
+
+interface Live {
+  project: Project;
+  inputs: Record<PageId, RenderInput>;
+  swing: Swing;
+  stand: number;
+  flip: number;
+  /** Where the motor takes the panel (nominal), and the hand on the edge. */
+  target: number;
+  hand: number | null;
+  standTo: number;
+  flipTo: number;
+  /** The eye on its way: from, to, how far (0..1); null: the person's to turn. */
+  eye: { from: Eye; to: Eye | null; k: number } | null;
+  /** A page was asked for: go there once it has arrived. */
+  page: PageId | null;
+  /** The pose's number; 0: nothing drawn yet. */
+  n: number;
+  raf: number;
+  last: number;
+  /** Made at the first draw, when the light is known. */
+  made: { book: Book; lightKey: string; shut: number; wide: number; turn: Turn; standYaw: number } | null;
+  /** The last picture's frame: what the grip is drawn from. */
+  seen: { target: V3; widthMm: number; heightMm: number; edge: V3[] } | null;
+}
+
+let live: Live | null = null;
+/** Numbers every pose ever given to the renderer: a key is never used twice. */
+let stamp = 0;
+let token = 0;
+const listeners = new Set<() => void>();
+let unwatch: (() => void) | null = null;
+
+/** Called after every move: the grip follows. */
+export function onCardMove(f: () => void): () => void {
+  listeners.add(f);
+  return () => void listeners.delete(f);
+}
+
+const smooth = (k: number) => k * k * (3 - 2 * k);
+const lightKeyOf = (l: LightInfo) => JSON.stringify([l.dir, l.rig?.envOn]);
+const nominalTarget = (pose: CardPose, fold: 'side' | 'top') => (pose === 'closed' ? 0 : pose === 'open' ? Math.PI : fold === 'side' ? 1.75 : 1.3);
+
+const poseOf = (v: Live): Pose => {
+  const m = v.made!;
+  const theta = m.shut + ((m.wide - m.shut) * v.swing.theta) / Math.PI;
+  return { theta, lag: v.stand > 0.02 ? 0 : trail(v.swing), stand: smooth(v.stand), flip: smooth(v.flip) };
+};
+
+/** The book and how it stands to the lamp, from the four page scenes. */
+function make(v: Live, open: Scene3D, light: LightInfo): NonNullable<Live['made']> {
+  const front = v.inputs.front.project;
+  const paper = getPaperType(front.background.paper.type);
+  const fold = v.project.opening!.fold;
+  const t = front.background.paper.thicknessMm ?? paper.thicknessMm;
+  const W = (front.canvas.widthPx / front.canvas.dpi) * 25.4;
+  const H = (front.canvas.heightPx / front.canvas.dpi) * 25.4;
+  const shownPage = openPage(v.project);
+  const builder = new SceneBuilder();
+  const pages = {} as Record<PageId, Scene3D>;
+  for (const page of PAGE_IDS) pages[page] = page === shownPage ? open : builder.build(v.inputs[page], { light });
+  // the same crease the flat spread draws; `at` is measured across the middle of the sheet, towards the resting page
+  const shape = foldShape(front);
+  const slope = (shape.at(60) - shape.at(-60)) / 120;
+  const crease = { off: shape.at(0), skew: Math.atan(fold === 'side' ? -slope : slope) };
+  const book: Book = { fold, W, H, t, pages, bow: cardBow(front.id, W, H, paper.stiffness), crease };
+  const skill = v.project.pieceDefaults?.skill ?? styleDefaultOf(v.project.styleId, 'skill');
+  const spring = SPRING[0] + (SPRING[1] - SPRING[0]) * skill;
+  const shut = restAngle(book, spring), wide = Math.PI - spring * 0.8;
+
+  // standing, the front is turned towards the lamp (a little aside, so that it has a shaded side)
+  const theta = shut + ((wide - shut) * nominalTarget('standing', fold)) / Math.PI;
+  const stood = poseBook(book, { theta, lag: 0, stand: 1, flip: 0 }, 'measure');
+  const face = stood.scene.sheets.find((s) => s.id === 'card-front')!.mesh.normal;
+  const mid = 3 * FACE_MID;
+  const faces = Math.atan2(face[mid + 1], face[mid]);
+  const pivot: [number, number] = [(stood.min[0] + stood.max[0]) / 2, (stood.min[1] + stood.max[1]) / 2];
+  const lamp = stood.scene.lights.find((l) => l.position)?.position;
+  const lampAt = lamp ? Math.atan2(lamp[1] - pivot[1], lamp[0] - pivot[0]) : (3 * Math.PI) / 4;
+  const want = lampAt + 0.5;
+  return { book, lightKey: lightKeyOf(light), shut, wide, turn: { angle: want - faces, pivot }, standYaw: ((want * 180) / Math.PI + 90 - 25) % 360 };
+}
+
+const provider = (v: Live): ScenePose => ({
+  get key() {
+    return `card|${v.n}`;
+  },
+  get layers() {
+    const shown = openPage(v.project);
+    return PAGE_IDS.filter((p) => p !== shown).flatMap((p) => v.inputs[p].layers);
+  },
+  apply(scene, _input, light) {
+    if (!v.made || v.made.lightKey !== lightKeyOf(light)) v.made = make(v, scene, light);
+    else v.made.book.pages[openPage(v.project)] = scene;
+    const posed = poseBook(v.made.book, poseOf(v), this.key, v.made.turn);
+    const [x, y, z] = posed.scene.camera.target;
+    const up = smooth(v.stand), by = ABOVE_STRIP * posed.scene.heightMm;
+    const target: V3 = [x, y - by * (1 - up), z - by * up];
+    v.seen = { target, widthMm: posed.scene.widthMm, heightMm: posed.scene.heightMm, edge: posed.edge };
+    // (the first picture can be long in coming: the grip is drawn when it is there, not when it was asked for)
+    queueMicrotask(() => listeners.forEach((f) => f()));
+    return { ...posed.scene, camera: { ...posed.scene.camera, target } };
+  },
+});
+
+/** Where the outer edge is while the hand is at `theta` (nominal), for the drag. */
+export function edgeAt(theta: number): V3[] | null {
+  const v = live;
+  if (!v?.made) return null;
+  return edgeIn(v.made.book, { ...poseOf(v), theta: v.made.shut + ((v.made.wide - v.made.shut) * theta) / Math.PI, lag: 0 }, v.made.turn);
+}
+export const seenNow = () => live?.seen ?? null;
+export const thetaNow = () => live?.swing.theta ?? 0;
+/** The outer edge can be taken hold of: the card lies, or stands; not while it is on the way between. */
+export const holdable = () => !!live && live.flip < 0.05 && (live.stand < 0.05 || (live.stand > 0.95 && live.standTo === 1));
+
+function orbitNow(): OrbitView | null {
+  return useRenderMode.getState().orbit;
+}
+
+function eyeTarget(v: Live, pose: CardPose): Eye {
+  return pose === 'standing' && v.made ? { ...LOOK.standing, yaw: v.made.standYaw } : LOOK[pose];
+}
+
+function tick(now: number): void {
+  const v = live;
+  if (!v) return;
+  const dt = Math.min(0.05, Math.max(0.001, (now - v.last) / 1000));
+  v.last = now;
+  const before = [v.swing.theta, v.stand, v.flip];
+  swingStep(v.swing, dt, v.hand ?? v.target);
+  const toward = (a: number, b: number) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), dt / MOVE_S);
+  v.stand = toward(v.stand, v.standTo);
+  v.flip = toward(v.flip, v.flipTo);
+  let turning = false;
+  if (v.eye) {
+    // (standing: the lamp's side is known only once the card has been drawn)
+    const pose = useCardView.getState().pose;
+    const to = v.eye.to ?? (pose ? eyeTarget(v, pose) : FLAT);
+    v.eye.k = Math.min(1, v.eye.k + dt / MOVE_S);
+    const k = smooth(v.eye.k);
+    const around = ((to.yaw - v.eye.from.yaw + 540) % 360) - 180;
+    // (a card that opens upwards is twice as tall open: a step back)
+    const back = v.project.opening!.fold === 'top' && pose === 'open' ? 0.78 : 1;
+    useRenderMode.getState().setOrbit({ yawDeg: v.eye.from.yaw + around * k, tiltDeg: v.eye.from.tilt + (to.tilt - v.eye.from.tilt) * k, zoom: v.eye.from.zoom + (to.zoom * back - v.eye.from.zoom) * k });
+    turning = true;
+    if (v.eye.k >= 1) v.eye = null;
+  }
+  const moving = turning || v.hand !== null || Math.abs(v.swing.speed) > 0.02 || v.swing.theta !== before[0] && Math.abs(v.swing.theta - before[0]) > 2e-4 || v.stand !== before[1] || v.flip !== before[2];
+  if (moving || v.n === 0) {
+    v.n = ++stamp;
+    engine.setInteracting(true);
+    engine.requestRender();
+    listeners.forEach((f) => f());
+    v.raf = requestAnimationFrame(tick);
+    return;
+  }
+  // at rest: one more picture in full, and the light is finished
+  v.raf = 0;
+  engine.setInteracting(false);
+  listeners.forEach((f) => f());
+  if (v.page) {
+    const page = v.page;
+    leaveCardView();
+    showPage(page);
+  }
+}
+
+function run(): void {
+  const v = live;
+  if (!v || v.raf) return;
+  v.last = performance.now();
+  v.raf = requestAnimationFrame(tick);
+}
+
+function eyeFrom(to: Eye | null): void {
+  const v = live!;
+  const o = orbitNow();
+  v.eye = { from: o ? { yaw: o.yawDeg, tilt: o.tiltDeg, zoom: o.zoom } : FLAT, to, k: 0 };
+}
+
+const inputsOf = async (project: Project): Promise<Record<PageId, RenderInput>> => {
+  const list = await engine.renderInputs(PAGE_IDS.map((page) => pageProject(project, page)));
+  return Object.fromEntries(PAGE_IDS.map((page, i) => [page, list[i]])) as Record<PageId, RenderInput>;
+};
+
+/** Where the card is seen from when the view opens: flat on the page being edited. */
+const startOf = (page: PageId) => ({ theta: page === 'inside-left' || page === 'inside-right' ? Math.PI : 0, flip: page === 'back' ? 1 : 0 });
+
+/** Look at the card closed, open or standing. */
+export async function showCard(pose: CardPose): Promise<void> {
+  const project = useStore.getState().project;
+  if (!project.opening) return;
+  useCardView.setState({ pose });
+  if (!live) {
+    const mine = ++token;
+    useStore.getState().setUi({ status: 'Folding the card up…' });
+    const inputs = await inputsOf(project);
+    if (mine !== token || useStore.getState().project !== project || useCardView.getState().pose === null) return;
+    const start = startOf(openPage(project));
+    live = { project, inputs, swing: { theta: start.theta, speed: 0 }, stand: 0, flip: start.flip, target: start.theta, hand: null, standTo: 0, flipTo: start.flip, eye: null, page: null, n: 0, raf: 0, last: 0, made: null, seen: null };
+    if (!orbitNow()) useRenderMode.getState().setOrbit({ yawDeg: 0, tiltDeg: 0, zoom: FLAT.zoom });
+    engine.setScenePose(provider(live));
+    watch();
+  }
+  const now = useCardView.getState().pose!;
+  const v = live;
+  v.page = null;
+  v.hand = null;
+  v.target = nominalTarget(now, v.project.opening!.fold);
+  v.standTo = now === 'standing' ? 1 : 0;
+  v.flipTo = 0;
+  eyeFrom(now === 'standing' ? null : LOOK[now]);
+  useStore.getState().setUi({ status: now === 'closed' ? 'The card, closed' : now === 'open' ? 'The card, open' : 'The card, standing' });
+  run();
+}
+
+/** From the page strip while the card is looked at: the card goes to that page, then editing goes on flat. */
+export function goToPage(page: PageId): void {
+  const v = live;
+  if (!v) {
+    leaveCardView();
+    showPage(page);
+    return;
+  }
+  const to = startOf(page);
+  useCardView.setState({ pose: to.theta ? 'open' : 'closed' });
+  v.page = page;
+  v.target = to.theta;
+  v.hand = null;
+  v.standTo = 0;
+  v.flipTo = to.flip;
+  eyeFrom(FLAT);
+  run();
+}
+
+/** The hand on the outer edge: nominal angle, or null: let go. Lying it falls to the nearer side; standing it stays. */
+export function holdEdge(theta: number | null): void {
+  const v = live;
+  if (!v) return;
+  v.page = null;
+  v.eye = null;
+  if (v.standTo === 1) {
+    const [least, most] = STANDS[v.project.opening!.fold];
+    const to = Math.min(most, Math.max(least, theta ?? v.swing.theta + 0.08 * v.swing.speed));
+    v.hand = theta === null ? null : to;
+    v.target = to;
+  } else if (theta === null) {
+    const open = v.swing.theta + 0.12 * v.swing.speed > Math.PI / 2;
+    v.target = open ? Math.PI : 0;
+    useCardView.setState({ pose: open ? 'open' : 'closed' });
+    v.hand = null;
+  } else {
+    v.standTo = 0;
+    v.flipTo = 0;
+    v.hand = Math.min(Math.PI, Math.max(0, theta));
+  }
+  run();
+}
+
+/** Back to the flat view in which the card is edited. */
+export function leaveCardView(): void {
+  token++;
+  const had = live !== null || useCardView.getState().pose !== null;
+  if (live?.raf) cancelAnimationFrame(live.raf);
+  live = null;
+  unwatch?.();
+  unwatch = null;
+  if (!had) return;
+  useCardView.setState({ pose: null });
+  engine.setScenePose(null);
+  engine.setInteracting(false);
+  if (orbitNow()) useRenderMode.getState().setOrbit(null);
+  listeners.forEach((f) => f());
+}
+
+/** Anything else that changes what is shown ends the view; a change of the card itself folds it up anew. */
+function watch(): void {
+  const offMode = useRenderMode.subscribe((s) => {
+    if (!s.orbit || s.status.mode !== 'three') leaveCardView();
+  });
+  const offProject = useStore.subscribe((s) => {
+    const v = live;
+    if (!v || s.project === v.project) return;
+    if (!s.project.opening || s.project.id !== v.project.id) return leaveCardView();
+    const project = s.project;
+    const mine = ++token;
+    void inputsOf(project).then((inputs) => {
+      if (mine !== token || live !== v) return;
+      v.project = project;
+      v.inputs = inputs;
+      v.made = null;
+      v.n = ++stamp;
+      engine.requestRender();
+    });
+  });
+  unwatch = () => {
+    offMode();
+    offProject();
+  };
+}

@@ -259,7 +259,8 @@ function OverlayImpl(props: OverlayProps) {
         {outlinePath(o, 'vp-sel-line')}
       </g>,
     );
-    if (selection.length === 1 && !o.open && !members.has(id)) {
+    // (no scissors on handwriting: nothing is cut)
+    if (selection.length === 1 && !o.open && !members.has(id) && !(l.kind === 'text' && l.written)) {
       const toScreen = (x: number, y: number): Vec2 => S(mat3Apply(o.m, x, y));
       const spot = scissorsSpot(o, toScreen);
       if (spot) snip = <Scissors at={[spot.at[0], spot.at[1] - 1]} angle={spot.angle} scale={0.85} />;

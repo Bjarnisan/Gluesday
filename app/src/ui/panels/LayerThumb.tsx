@@ -51,7 +51,8 @@ function drawBuilt(built: BuiltLayer, dpr: number, wide: boolean): HTMLCanvasEle
     const { width: w, height: h } = p.albedo;
     if (!w || !h) continue;
     // downsample big pieces while masking (thumb only needs a few px per texel)
-    const step = Math.max(1, Math.floor(1 / Math.max(1e-3, k) / 2));
+    // (handwriting is thin lines: sampled in full, or strokes drop out)
+    const step = p.ink ? Math.max(1, Math.min(3, Math.floor(1 / Math.max(1e-3, k) / 4))) : Math.max(1, Math.floor(1 / Math.max(1e-3, k) / 2));
     const sw = Math.ceil(w / step), sh = Math.ceil(h / step);
     const img = new ImageData(sw, sh);
     const src = p.albedo.data;
@@ -61,6 +62,14 @@ function drawBuilt(built: BuiltLayer, dpr: number, wide: boolean): HTMLCanvasEle
       for (let x = 0; x < sw; x++, j += 4) {
         const xx = Math.min(w - 1, x * step);
         const i = yy * w + xx;
+        if (p.ink) {
+          // ink: premultiplied colour, or for felt-tip what it lets through over white
+          const a = src[i * 4 + 3];
+          if (!a) continue;
+          for (let c = 0; c < 3; c++) img.data[j + c] = p.ink.multiply ? 255 - ((255 - src[i * 4 + c]) * 255) / a : (src[i * 4 + c] * 255) / a;
+          img.data[j + 3] = a;
+          continue;
+        }
         const d = f[i * 4];
         if (d <= 0) continue;
         img.data[j] = src[i * 4];
@@ -209,6 +218,13 @@ function ThumbImpl(props: { layer: Layer; dpi: number }) {
   }
   if (l.kind === 'glue') return <GlueThumb layer={l} dpi={props.dpi} />;
   if (l.kind === 'glitter') return <GlitterThumb layer={l} />;
+  if (l.kind === 'craft') {
+    return (
+      <span className="lp-thumb">
+        <Icon name={l.craft} size={26} />
+      </span>
+    );
+  }
   return (
     <span className="lp-thumb">
       <PieceThumb layerId={l.id} wide={l.kind === 'text'} aspect={l.transform.aspect} />

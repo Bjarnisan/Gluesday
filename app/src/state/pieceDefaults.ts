@@ -9,6 +9,7 @@
  * ignored by every function here.
  */
 import { useStore, continueLastStep } from './store';
+import { withDefaults } from '../fonts/common';
 import { getFont } from '../fonts/registry';
 import { getGlueType } from '../model/glues';
 import { resolveLook } from '../model/look';
@@ -17,10 +18,10 @@ import {
   followsPieceDefaults,
   normalizePieceDefaults,
   styleDefaultOf,
-  withoutDefaultedFields,
   type PieceDefaultField,
 } from '../model/pieceDefaults';
 import { skillName } from '../model/skill';
+import { laidTransform } from '../sticker/laySlip';
 import type { CutParams, GlueParams, GlueTypeId, ID, Layer, PieceLook, Project } from '../model/types';
 
 const st = () => useStore.getState();
@@ -96,18 +97,7 @@ const stored = (l: Layer, section: LookSection, field: string): unknown => (l.lo
 /** The look the builder really uses for a layer (resolveLook plus the lettering font's suggestion, as the panel shows). */
 function effectiveLookOf(project: Project, layer: Layer): PieceLook {
   const look = resolveLook(project, layer);
-  if (layer.kind !== 'text') return look;
-  const fl = withoutDefaultedFields(getFont(layer.fontId).look, project.pieceDefaults);
-  if (!fl) return look;
-  const out: PieceLook = { cut: { ...look.cut }, paper: { ...look.paper }, glue: { ...look.glue } };
-  for (const sec of ['cut', 'paper', 'glue'] as const) {
-    const d = fl[sec] as Record<string, unknown> | undefined;
-    if (!d) continue;
-    const lo = (layer.look[sec] ?? {}) as Record<string, unknown>;
-    const o = out[sec] as unknown as Record<string, unknown>;
-    for (const k of Object.keys(d)) if (lo[k] === undefined && d[k] !== undefined) o[k] = d[k];
-  }
-  return out;
+  return layer.kind === 'text' ? withDefaults(look, getFont(layer.fontId).look, layer.look, project.pieceDefaults) : look;
 }
 
 /**
@@ -167,14 +157,21 @@ export function setFollow<S extends LookSection>(ids: readonly ID[], section: S,
 /**
  * "Fix in place": the pieces `ids` that are Loose are stuck down with what a piece follows: the owner's default glue, else
  * the style's own for their kind (so they change with the style). Only when that would leave them Loose do they get a glue
- * of their own (the style's, else a plain glue stick). Already stuck pieces are left alone. One undo step. Returns how many
- * pieces were fixed.
+ * of their own (the style's, else a plain glue stick). Already stuck pieces are left alone. A sticker slips a little as it is
+ * laid (sticker/laySlip.ts; God-like not at all). One undo step. Returns how many pieces were fixed.
  */
 export function fixInPlace(ids: readonly ID[]): number {
   const project = st().project;
   const targets = project.layers.filter((l) => ids.includes(l.id) && followsPieceDefaults(l.kind) && effectiveLookOf(project, l).glue.type === 'none');
   if (!targets.length) return 0;
   const now = Date.now();
+  // where each sticker ends up (the place is in the key: laying it again is a new slip, not the same one once more)
+  const laid = new Map<ID, Layer['transform']>();
+  for (const l of targets) {
+    if (!('sticker' in l) || !l.sticker) continue;
+    const { x, y } = l.transform;
+    laid.set(l.id, laidTransform(l.transform, `${l.id}@${Math.round(x)},${Math.round(y)}`, effectiveLookOf(project, l).cut.skill, project.canvas.dpi));
+  }
   // the glue of its own a piece needs (undefined: it follows)
   const fix = new Map<ID, GlueTypeId | undefined>();
   for (const l of targets) {
@@ -187,6 +184,7 @@ export function fixInPlace(ids: readonly ID[]): number {
       for (const l of d.layers) {
         if (!fix.has(l.id)) continue;
         l.gluedAt = now;
+        l.transform = laid.get(l.id) ?? l.transform;
         clearStored(l as unknown as { look: Record<string, unknown> }, 'glue', 'type');
         const t = fix.get(l.id);
         if (t !== undefined) (((l.look as Record<string, unknown>).glue ??= {}) as Record<string, unknown>).type = t;

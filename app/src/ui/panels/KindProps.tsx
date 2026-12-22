@@ -10,6 +10,7 @@ import { Button, ChoiceChips, ColorSwatch, Slider, TextArea, CHRISTMAS_SWATCHES 
 import { FONTS, getFont, type CutoutFont } from '../../fonts/registry';
 import { autoBackingFor } from '../../fonts/backings';
 import { EM } from '../../fonts/layout';
+import { handWonkiness } from '../../fonts/setByHand';
 import { renderFontPreview } from '../../fonts/preview';
 import { getStyle } from '../../model/styles';
 import { getGlueType } from '../../model/glues';
@@ -22,7 +23,7 @@ import { measureLettering, measureNow, type LetteringSize } from '../../fonts/me
 import { mmToPx, pxToMm } from '../../model/units';
 import { openCuttingMat } from '../ai/actions';
 import { getAssetMeta } from '../../assets/assetStore';
-import { NumField, Row, Section } from './controls';
+import { NumField, ovrLabel, Row, Section } from './controls';
 import { Setting } from '../level/Setting';
 import { PhotoColourSection } from './PhotoColourSection';
 import { editLayers,effectiveLook, fontOverride } from './layerOps';
@@ -32,6 +33,7 @@ import { ShapePicker } from './ShapePicker';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { LetterColors } from './LetterColors';
+import { DrawingSection, TextModeChips, WrittenControls } from './WrittenProps';
 import { mm, mult, pct } from './format';
 
 function edit<L extends Layer>(layer: L, recipe: (l: Draft<L>) => void, label: string, coalesce?: string) {
@@ -73,7 +75,7 @@ function FontPreview(props: { font: CutoutFont; colors: string[] }) {
     previewQueue = previewQueue.then(async () => {
       if (!alive) return;
       try {
-        const c = await renderFontPreview(props.font.id, 'Noel', { height: 40, colors: props.colors });
+        const c = await renderFontPreview(props.font.id, 'Hello', { height: 40, colors: props.colors });
         const u = c.toDataURL();
         previewCache.set(key, u);
         if (alive) setUrl(u);
@@ -85,7 +87,7 @@ function FontPreview(props: { font: CutoutFont; colors: string[] }) {
       alive = false;
     };
   }, [key]);
-  return url ? <img className="pp-font-img" src={url} alt="" draggable={false} /> : <span className="pp-font-ph">Noel</span>;
+  return url ? <img className="pp-font-img" src={url} alt="" draggable={false} /> : <span className="pp-font-ph">Hello</span>;
 }
 
 function FontPicker(props: { project: Project; layer: TextLayer }) {
@@ -105,7 +107,6 @@ function FontPicker(props: { project: Project; layer: TextLayer }) {
       layer,
       (l) => {
         l.fontId = f.id;
-        if (f.defaults?.jitter !== undefined) l.jitter = f.defaults.jitter;
         if (f.defaults?.backing) l.backing = 'font';
         const setOvr = (sec: 'cut' | 'paper', key: string, v: unknown) => {
           const cur = { ...((l.look[sec] as Record<string, unknown> | undefined) ?? {}) };
@@ -229,6 +230,8 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
 
   // order (plan 1.7): the text box first (the beginner's primary input), then measured impact: Letter height above
   // the (tall) font grid, the font, Line spacing, Letter spacing, Align (only with several lines), Wonkiness
+  if (layer.written?.strokes) return <DrawingSection layer={layer} />;
+
   return (
     <>
       <Section title="Lettering" id="text" level="simple" className="pp-text">
@@ -242,6 +245,10 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
           </p>
         )}
         </Setting>
+        <Setting level="simple">
+        <TextModeChips layer={layer} />
+        </Setting>
+        {layer.written ? <WrittenControls project={project} layer={layer} swatches={style.palette} /> : (<>
         <Setting level="simple">
         <Slider label="Letter height" fx="letterHeight" value={layer.sizeMm} min={3} max={80} step={0.5} format={mm} hint="Cap height of the letters on the card" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Letter size', 'size')} />
         </Setting>
@@ -276,12 +283,14 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
           </Setting>
         )}
         <Setting level="more">
-        <Slider label="Wonkiness" fx="wonkiness" value={layer.jitter} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} format={pct} valueText={(v) => `${Math.round(v * 100)} percent wonky`} hint="Random rotation, baseline and size per letter" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
+        <Slider label={ovrLabel('Wonkiness', layer.jitter !== undefined, () => edit(layer, (l) => void delete l.jitter, 'Wonkiness follows skill'), 'Set on this lettering — click to let the skill level decide again')} fx="wonkiness" value={layer.jitter ?? handWonkiness(effectiveLook(project, layer).cut.skill)} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} format={pct} valueText={(v) => `${Math.round(v * 100)} percent wonky`} hint={layer.jitter === undefined ? 'Turn, height and size of each letter. The skill level decides until you move it' : 'Turn, height and size of each letter'} onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
         </Setting>
+        </>)}
       </Section>
 
-      <LetterColors project={project} layer={layer} />
+      {!layer.written && <LetterColors project={project} layer={layer} />}
 
+      {!layer.written && (
       <Section title="Backing" id="text-backing" level="simple" collapsible className="pp-text-backing">
         <Setting level="more">
         <div className="pp-sub">Behind each letter</div>
@@ -310,6 +319,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
           </Setting>
         )}
       </Section>
+      )}
     </>
   );
 }
@@ -467,6 +477,20 @@ export function GlueProps(props: { layer: GlueLayer }) {
           useToolPrefs.getState().set({ glueType: v });
         }}
       />
+      {(layer.glue === 'pva' || layer.glue === 'glitter-glue') && (
+        <Setting level="more">
+        <ChoiceChips
+          ariaLabel="Wet or dried"
+          value={layer.wet ? 'wet' : 'dry'}
+          columns={2}
+          options={[
+            { value: 'dry', label: 'Dried', hint: 'Set hard: clear and low' },
+            { value: 'wet', label: 'Still wet', hint: 'Just squeezed out: white, shiny and raised' },
+          ]}
+          onChange={(v) => edit(layer, (l) => void (v === 'wet' ? (l.wet = true) : delete l.wet), 'Wet or dried glue')}
+        />
+        </Setting>
+      )}
       <p className="pp-desc">
         {layer.strokes.length} stroke{layer.strokes.length === 1 ? '' : 's'}. Paint with the glue brush (G) to add more.
       </p>

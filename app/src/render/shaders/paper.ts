@@ -36,7 +36,7 @@ uniform int u_backPrint;        // 0 none, 1 text, 2 magazine
 uniform int u_print;            // see render/util.ts PRINT_ID
 uniform float u_lpi, u_wrinkle, u_aging;
 uniform int u_tool;             // see render/util.ts TOOL_ID
-uniform float u_skill, u_cutRough;
+uniform float u_skill, u_cutRough, u_lip;   // u_lip: roll-over of a dull knife or punch, 0..1 (cut/scale.ts bladeLip)
 `;
 
 export const LIGHT_UNIFORMS = /* glsl */ `
@@ -58,7 +58,7 @@ const float FIBD_MEAN = 0.015;
 // low-pass), h: height, fibL / fibD: light / dark inclusions, tooth: felted fibre bundles 0..1,
 // cell: cold-press cells, q: grain-space mm (x along the machine direction), cav: how deep the point lies in its surroundings
 // (height below the mean of ~4 pixels, over that width: + valley, - ridge)
-struct PSurf { vec2 g; vec2 gd; float h; float fibL; float fibD; float tooth; float cell; vec2 q; float cav; };
+struct PSurf { vec2 g; vec2 gd; float h; float fibL; float fibD; float tooth; float cell; vec2 q; vec2 wq; float cav; };
 
 float surfH(vec4 t) { return dot(t - vec4(0.5, 0.0, 0.0, 0.5), u_surfH); }
 float surfHd(vec4 t) { return dot(t - vec4(0.5, 0.0, 0.0, 0.5), u_surfHd); }
@@ -66,15 +66,25 @@ float surfHd(vec4 t) { return dot(t - vec4(0.5, 0.0, 0.0, 0.5), u_surfHd); }
 vec2 grainQ(vec2 v) { return vec2(dot(v, u_grainV), dot(v, vec2(-u_grainV.y, u_grainV.x))); }
 vec2 grainToPmm(vec2 v) { return v.x * u_grainV + v.y * vec2(-u_grainV.y, u_grainV.x); }
 
+/**
+ * A slow wander of the sheet's textures (-0.5..0.5 per axis, over ~7 flocs): u_paperTex2 at 7.1 x its tile, longer than a card.
+ * paperSurf and paperForm shift their taps by it, so no tile repeats across a card (one tap for both).
+ */
+vec2 sheetWarp(vec2 q) {
+  // (read at half its flocs, so it bends the texture by a few percent and never smears it)
+  return textureLod(u_paperTex2, q / (u_formMm * 57.0) + vec2(0.31, 0.77), 6.0).rg - 0.5;
+}
+
 PSurf paperSurf(vec2 pmm, float pixMm) {
   PSurf s;
   vec2 q = grainQ(pmm);
   s.q = q;
+  s.wq = sheetWarp(q);
   float tile = u_fibScale * 48.0;
   float tile2 = tile * 0.77;
   mat2 R2 = mat2(0.9945, 0.1045, -0.1045, 0.9945);   // 6 deg: both taps keep the fibres along the grain
-  vec2 uv1 = q / tile;
-  vec2 uv2 = R2 * q / tile2 + vec2(0.31, 0.57);
+  vec2 uv1 = q / tile + s.wq * 0.3;
+  vec2 uv2 = R2 * q / tile2 + vec2(0.31, 0.57) - s.wq.yx * 0.3;
   float d = max(pixMm, tile / 1024.0);
   vec2 g1 = vec2(pixMm / tile, 0.0), g1y = vec2(0.0, pixMm / tile);
   vec2 g2 = vec2(pixMm / tile2, 0.0), g2y = vec2(0.0, pixMm / tile2);
@@ -109,7 +119,7 @@ PSurf paperSurf(vec2 pmm, float pixMm) {
  * peel: coating slope (unit RMS per component, piece-mm frame), peelVis: resolved fraction of the peel.
  */
 struct PForm { float f; float m; vec2 peel; float peelVis; };
-PForm paperForm(vec2 q, float pixMm) {
+PForm paperForm(vec2 q, vec2 wq, float pixMm) {
   PForm r;
   float tile = u_formMm * 8.0;
   float tile2 = tile * 0.61;
@@ -117,9 +127,7 @@ PForm paperForm(vec2 q, float pixMm) {
   vec4 B = textureGrad(u_paperTex2, R6 * q / tile2 + vec2(0.43, 0.19), vec2(pixMm / tile2, 0.0), vec2(0.0, pixMm / tile2));
   // the main tap is domain-warped by the same texture 3.7x larger (flocs ~15 mm apart, displaced
   // ~+-3 mm): its 8 x formMm lattice no longer repeats across a card (critic paper-H)
-  float gw = max(pixMm, u_formMm) / (tile * 3.7);   // (a floc of the warp field: smooth)
-  vec2 wq = textureGrad(u_paperTex2, q / (tile * 3.7) + vec2(0.31, 0.77), vec2(gw, 0.0), vec2(0.0, gw)).rg;
-  vec4 A = textureGrad(u_paperTex2, q / tile + (wq - 0.5) * 0.55, vec2(pixMm / tile, 0.0), vec2(0.0, pixMm / tile));
+  vec4 A = textureGrad(u_paperTex2, q / tile + wq * 0.55, vec2(pixMm / tile, 0.0), vec2(0.0, pixMm / tile));
   // two independent fields: re-normalise the blend to the baked contrast
   r.f = 0.5 + ((A.r - 0.5) * 0.62 + (B.r - 0.5) * 0.38) * 1.375;
   r.m = A.g * 0.65 + B.g * 0.35;
@@ -420,12 +428,15 @@ float bandAA(float e, float w, float pix) { return clamp((w - e) / pix + 0.5, 0.
  * e: signed distance to the cut (mm, + inside). nOut: outward edge normal (paper space).
  * bandMax: widest torn core band / burned char allowed here (mm; ~0.25 x the local half-width of the
  * piece, huge for wide pieces) so narrow pieces and letter strokes never turn entirely white / black.
+ * frontE: a tear's second line (cut/tornLine.ts): signed distance (mm, + inside) to where the printed front skin ends, 1e3 when
+ * the outline has none (the card's own torn edge): then the band width is guessed from noise.
+ * dyed: 1 = the sheet is dyed through: its core has the sheet's own colour, so no line and no step may mark where the skin ends.
  * wallT: tan of the view angle onto this wall (0 = seen from straight above or facing away from the camera).
  * Modifies colour (linear), coverage alpha, height gradient/height; returns bevel (outward normal tilt), sheen and lip: the
  * share of this pixel's paper that is cut WALL (the crushed lip + the projected wall, sub-pixel on most papers). The
  * piece shader LIGHTS it (R-08); it is never mixed into the albedo, so it cannot glow on the shadow side.
  */
-void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, vec3 coreLin, float bandMax, float wallT,
+void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, vec3 coreLin, float bandMax, float frontE, float dyed, float wallT,
              inout vec3 col, inout float alpha, inout vec2 grad, inout float hgt, out float bevel, out float sheen, out float lip) {
   float sk = 1.0 - u_skill;
   float aaW = pixMm * 0.5;
@@ -454,16 +465,26 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
               + fz * 0.3 * u_tearCore * jVis;
     float ej = e + jit;
     float band = 1.0 - smoothstep(bw - 0.04 - aaW, bw + 0.04 + aaW, ej);
-    float feather = mix(0.55, 1.0, smoothstep(0.0, 0.25 * u_tearCore + aaW, e));
-    vec3 coreTex = coreLin * (0.9 + 0.16 * tooth);
+    if (frontE < 1e2) {
+      // two lines: the skin ends at frontE = 0. Exact share of the pixel's paper that is core: 1 - skin cover / paper cover (a
+      // band thinner than a pixel dims instead of breaking up or glowing). Only fibre-size jitter is added here
+      bw = max(e - frontE, 0.0);
+      ej = frontE + ((nC.g - 0.5) * 0.09 + fz * 0.08) * jVis * smoothstep(0.0, 0.12, bw);
+      band = clamp(1.0 - clamp(ej / pixMm + 0.5, 0.0, 1.0) / max(alpha, 0.02), 0.0, 1.0);
+      ej += bw;
+    }
+    // (the guessed band fades out over its margin; a real second line needs only the thin last fibres)
+    bool two = frontE < 1e2;
+    float feather = mix(two ? 0.82 : 0.55, 1.0, smoothstep(0.0, (two ? 0.08 : 0.25) * u_tearCore + aaW, e));
+    vec3 coreTex = coreLin * mix(0.9 + 0.16 * tooth, 0.94 + 0.12 * tooth, dyed);
     // the top layer ends with a tiny step: soft shadow line on the band side
-    float stepSh = exp(-pow((ej - bw) / max(0.06, pixMm), 2.0)) * 0.14 * smoothstep(0.08, 0.3, bw);
+    float stepSh = exp(-pow((ej - bw) / max(0.06, pixMm), 2.0)) * 0.14 * smoothstep(0.08, 0.3, bw) * (1.0 - 0.85 * dyed);
     col = mix(col, coreTex, band);
     col *= 1.0 - stepSh * band;
     alpha *= feather;
     // exposed core is slightly lower and rough
     hgt -= band * u_thick * 0.3;
-    bevel = (1.0 - smoothstep(0.0, bevW, e)) * 0.25;
+    bevel = (1.0 - smoothstep(0.0, bevW, e)) * (two ? 0.12 : 0.25);
     return;
   }
   if (tool == 3) {
@@ -537,6 +558,14 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
   float bw = (tool == 1 ? 0.012 + 0.02 * sk : (0.03 + 0.09 * sk + 0.05 * u_cutRough) * (0.45 + 1.1 * n1)) + u_thick * wallT;
   lip = clamp((min(bw, e + aaW) - max(e - aaW, 0.0)) / (pixMm * max(alpha, 0.1)), 0.0, 1.0);
   bevel = lip * 0.3;
+  if (u_lip > 0.0) {
+    // a dull knife or punch pushed the top face down before it cut through: the face bends over the last .1 to .3 mm. In a pixel
+    // wider than that the bend is spread out and weaker by the same share, so its light is right at every zoom
+    float w = clamp(1.5 * u_thick, 0.1, 0.3), wp = max(w, pixMm);
+    float t = clamp(1.0 - e / wp, 0.0, 1.0) * u_lip * (0.75 + 0.5 * n1);
+    bevel += 0.9 * t * w / wp;
+    hgt -= 0.4 * u_thick * t * t * w / wp;
+  }
 }
 
 // Edge fibres (docs/EDGE_FIBRES.md): the analytic hair field edgeHairs and the rim roughness edgeRim. It REPLACES the old

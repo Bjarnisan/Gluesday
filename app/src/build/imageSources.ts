@@ -5,6 +5,7 @@ import { adjustKey, applyAdjust } from '../color/adjust';
 import { conditionFor, type ConditionId } from '../color/media';
 import { getAssetBitmap, getMaskData } from '../assets/assetStore';
 import { DeferredMask, resampleMask } from './maskResample';
+import { getInkBleed } from '../model/papers';
 import { hashSeed } from '../util/random';
 import { hash01 } from '../render/util';
 import { grainAngleFor } from '../model/grain';
@@ -65,10 +66,15 @@ export async function imageSources(layer: ImageLayer, ctx: SourceContext): Promi
     ? new DeferredMask(w, h, { mask: await getMaskData(layer.maskAssetId), crop })
     : { width: w, height: h, data: resampleMask(null, crop, w, h) };
 
+  // a whole picture on watercolour paper is painted around its subject
+  const ps = !layer.maskAssetId && layer.paintSubject?.of === layer.sourceAssetId && getInkBleed(ctx.look.paper.type) ? layer.paintSubject : null;
+  const found = ps ? await getMaskData(ps.mask).catch(() => null) : null;
+
   return [
     {
       key: 'main',
       mask,
+      subject: found ? new DeferredMask(w, h, { mask: found, crop }) : undefined,
       originX: -w / 2,
       originY: -h / 2,
       // Draw the WHOLE source image so the margin outside the crop shows real photo content.

@@ -414,6 +414,18 @@ describe('every slider reads like its title (UI-96)', () => {
     expect(endsOf(s)).toEqual(['Neat', 'Ransom note']);
     expect(pctOf(s)).toBeCloseTo(0.75, 5);
     expect(s).toContain('aria-valuetext="75 percent wonky"');
+    expect(s).toContain('Follow the style again');
+  });
+
+  it('Wonkiness follows skill until it is moved: the thumb shows what the hand does, without the changed mark', () => {
+    const L = setup();
+    const at = (skill: number) => {
+      useStore.getState().updateProject((d) => void (d.pieceDefaults = { skill }));
+      return sliderOf(sectionOf(render([L.txt.id]), 'pp-text'), 'Wonkiness');
+    };
+    expect(pctOf(at(0.5))).toBeCloseTo(0.367, 2);
+    expect(pctOf(at(1))).toBe(0);
+    expect(at(0.5)).not.toContain('Follow the style again');
   });
 
   it('Dot size: right = bigger dots; the thumb and the number are the dot pitch in mm (25.4 / lines per inch)', () => {

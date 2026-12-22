@@ -79,6 +79,13 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   const t0 = now();
   const cut = src.look.cut;
   const tool: CutToolId = cut.tool;
+  // a punch does the shape for you: the outline as it is, at every level (the lip of a dull punch is the renderer's)
+  if (cut.punched && src.outline?.length) {
+    const out = emptyCut();
+    out.rings = src.outline.filter((r) => r.length >= 3).map((r) => r.map((p) => [p[0], p[1]] as Vec2));
+    if (cutDebugOn) lastCutDebug.subject = src.outline;
+    return out;
+  }
   // look.cut.skill is a LADDER value (model/skill.ts: Daycare 0 .. Master paper artist .75 .. God-like 1), converted
   // once here: r = research index (what the research-calibrated tables take, = ctx.skill), human / physics = the
   // God-like ramps (no mistakes, slightly beyond the tool's physical limits)
@@ -132,6 +139,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
       grainAngle,
       anisotropy,
       grainPullMm: pullMm || undefined,
+      rough,
       paper: src.look.paper.type,
     });
     lineRings = plan ? plan.rings.map((R) => R.pts) : [];
@@ -311,7 +319,9 @@ function dropCrossingHoles(res: CutResult, pxPerMm: number): void {
   );
   const bad = new Set<number>();
   for (const c of cr) if (!c.self && signedArea(rings[c.ri]) < 0) bad.add(c.ri);
-  if (bad.size) res.rings = rings.filter((_r, i) => !bad.has(i));
+  if (!bad.size) return;
+  res.rings = rings.filter((_r, i) => !bad.has(i));
+  if (res.front) res.front = res.front.filter((_r, i) => !bad.has(i));
 }
 
 type RingTool = (ring: Ring, ctx: ToolContext) => { ring: Ring; slits: CutResult['slits']; creases?: CutResult['creases'] };

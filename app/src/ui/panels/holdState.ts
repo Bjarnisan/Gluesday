@@ -3,7 +3,8 @@
  *
  * Two things, kept apart in every sentence (docs/REQUIREMENTS.md DOC-079..DOC-139):
  *   - what HOLDS a piece: its "Stuck down with" glue (look.glue.type, from the style / the card's piece defaults / its own
- *     override). 'none' = Loose (nothing holds it), 'tape-corners' = Taped, 'foam-pads' = Foam pads, anything else = Glued;
+ *     override). 'none' = Loose (nothing holds it), 'tape-corners' = Taped, 'foam-pads' = Foam pads, anything else = Glued
+ *     ("Glue" in Dry fit: it has glue on, but nothing is stuck yet);
  *   - what MOVING it does: the card's mode (state/mode.ts). Dry fit leaves no mark, Stuck down leaves peel marks (also when
  *     the card never chose a mode: state/peel.ts), For keeps refuses the move. A Loose piece always moves freely.
  * This file is the one place that turns that into words, so the Layers list, the selected-piece panel and the status bar
@@ -28,7 +29,7 @@ export interface Hold {
 }
 
 /** A cut piece (picture, lettering, shape): the things that are stuck down. */
-export const isStickable = (l: Layer): boolean => l.kind === 'image' || l.kind === 'text' || l.kind === 'shape';
+export const isStickable = (l: Layer): boolean => l.kind === 'image' || (l.kind === 'text' && !l.written) || l.kind === 'shape';
 
 /** What moving a held piece does in the card's mode: the sentence (tooltips) and the few words (the panel line). */
 export function moveNote(editMode: EditMode | undefined): { long: string; short: string } {
@@ -41,12 +42,15 @@ export function pieceHold(project: Pick<Project, 'styleId' | 'pieceDefaults' | '
   if (layer.kind === 'tape') return { kind: 'tape-strip', short: 'Tape', text: 'Tape strip', tip: 'A strip of tape lying on the card. It is for looks: a loose piece under it can still move until you fix it in place.' };
   if (layer.kind === 'glue') return { kind: 'smear', short: 'Smear', text: `Glue: ${getGlueType(layer.glue).name}`, tip: 'A glue smear you painted. It is for looks: a loose piece on it can still move until you fix it in place.' };
   if (layer.kind === 'glitter') return { kind: 'glitter', short: 'Glitter', text: 'Glitter', tip: 'Glitter held by the glue it sits on.' };
+  if (layer.kind === 'craft') return { kind: 'glued', short: 'Glued', text: 'Glued on', tip: 'Stuck on with craft glue.' };
   const id = effectiveLook(project, layer).glue.type;
   const def = getGlueType(id);
   if (id === 'none') return { kind: 'loose', short: 'Loose', text: 'Loose', tip: 'Nothing holds this piece, it is just laid on the card: it moves freely and leaves no mark.' };
   const move = moveNote(storedMode(project)).long;
   if (id === 'tape-corners') return { kind: 'taped', short: 'Taped', text: 'Taped', tip: `Held by tape across the edges. ${move}` };
   if (id === 'foam-pads') return { kind: 'foam', short: 'Foam', text: 'Foam pads', tip: `Held on foam pads, raised a little. ${move}` };
+  // "Glued" beside "Dry fit" reads as two opposite answers
+  if (storedMode(project) === 'dry-fit') return { kind: 'glued', short: 'Glue', text: `Glue: ${def.name}`, tip: `Has ${def.name.toLowerCase()} on it. Change it under "Stuck down with". ${move}` };
   return { kind: 'glued', short: 'Glued', text: `Glued: ${def.name}`, tip: `Held by ${def.name.toLowerCase()}. Change it under "Stuck down with". ${move}` };
 }
 
@@ -74,7 +78,7 @@ export function cardMode(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'l
   // a mode the card was switched to (state/mode.ts) wins over the derived one; the chip still counts what is held
   if (chosen) {
     const held = pieces.length - loose;
-    const count = held === 0 ? (chosen === 'dry-fit' ? 'nothing stuck, pieces move freely' : 'nothing held yet') : loose === 0 ? 'every piece held' : `${held} of ${pieces.length} held`;
+    const count = held === 0 ? (chosen === 'dry-fit' ? 'nothing stuck, pieces move freely' : 'nothing held yet') : chosen === 'dry-fit' ? 'pieces move freely' : loose === 0 ? 'every piece held' : `${held} of ${pieces.length} held`;
     return { id: chosen, text: `${EDIT_MODE_NAME[chosen]}: ${count}`, tip: `${EDIT_MODE_TIP[chosen]} ${EXPLAIN}` };
   }
   if (pieces.length === 0 || loose === pieces.length) return { id: 'dry-fit', text: 'Dry fit: nothing stuck, pieces move freely', tip: `Dry fit: nothing is stuck, pieces move freely. ${EXPLAIN}` };

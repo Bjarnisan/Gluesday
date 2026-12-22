@@ -80,6 +80,15 @@ describe('imperfections', () => {
     expect(Math.abs(sum / n - 1)).toBeLessThanOrEqual(0.003);
   });
 
+  it('uneven paper: sheets match less and take ink in patches; paper that says nothing is even (SKL-46, PAP-43)', () => {
+    const paper = (evenness?: number) => ({ ...input({}, 'printer').paperParams, evenness });
+    const at = (sheet: number, evenness?: number) => imperfections(input({ sheetKey: `sheet-${sheet}`, print: 'inkjet', paperParams: paper(evenness) }, 'printer'));
+    expect(at(1, 1)).toEqual(at(1));
+    expect(at(1, 0.4).imp2[2]).toBeGreaterThan(2 * at(1).imp2[2]);
+    const spread = (e: number) => Array.from({ length: 200 }, (_, s) => Math.abs(luma(at(s, e).dyeMul) - 1)).reduce((a, b) => a + b);
+    expect(spread(0.4)).toBeGreaterThan(1.3 * spread(1));
+  });
+
   it('pieces of one sheet share the dye lot (within +-0.5 %)', () => {
     const a = imperfections(input({ pieceKey: '1:a' }));
     const b = imperfections(input({ pieceKey: '2:b' }));
@@ -157,9 +166,22 @@ describe('imperfections', () => {
       expect(god.dyeMul).toEqual(master.dyeMul);
     }
     expect(bendsMaster).toBeGreaterThan(5);
-    // <= Master: the scale is exactly 1, nothing changes
-    const a = imperfections(input({ skill: 0.75, handling: 0.8 }));
-    expect(a.imp[2]).toBeCloseTo(0.8 * getPaperImperfFinger('construction') * 0.4, 12);
+  });
+
+  it('finger marks fade with skill as sticky fingers do: many at Daycare, few from Weekend crafter, none at God-like', () => {
+    for (const kind of ['shape', 'card'] as const) {
+      // (the card's own edge is always cut well: whose hands touched it is asked apart)
+      const at = (s: number) => imperfections(input({ kind, skill: kind === 'card' ? 0.6 : s, maker: s, handling: 0.8 })).imp[2];
+      const [d, k, w, m, g] = [0, 0.25, 0.5, 0.75, 1].map(at);
+      expect(d).toBeCloseTo(0.8 * getPaperImperfFinger('construction') * (kind === 'card' ? 0.5 : 1), 12);
+      expect(k).toBeLessThan(d);
+      expect(w).toBeLessThan(k / 4);
+      expect(m).toBeLessThan(w);
+      expect(m).toBeGreaterThan(0);
+      expect(g).toBe(0);
+    }
+    // more handling is still more prints at every level that leaves any
+    expect(imperfections(input({ skill: 0.5, handling: 1 })).imp[2]).toBeGreaterThan(imperfections(input({ skill: 0.5, handling: 0.35 })).imp[2]);
   });
 
   it('rubbed patches: nothing to see on a handled card (0.35), clear on a well-loved one (critic L11)', () => {

@@ -1,6 +1,6 @@
 /**
  * Light model for clear, milky and opaque drops and films of glue on paper, from a height map, in one pass.
- * NOT WIRED IN: nothing imports this file yet (see DROP_LIGHT_ENABLED). Physics, sources and the per-glue table:
+ * Used by the hot glue (glue/hotGlueShader.ts, HOT_DROP_LIGHT). Physics, sources and the per-glue table:
  * docs/DROPLETS.md. Prototype that uses the same GLSL text: references/prototypes/droplets/ (keep the two in step).
  *
  * What it does that the glue shaders do not: the key lamp is focused by the glue's surface (a bright patch under the crest
@@ -10,10 +10,9 @@
  * To use it in a glue program: define `float dlH(vec2 pMm)` (thickness in mm; with the 0.25 mm glue map use
  * min(H, D * tan(contact angle)) so the edge is sharp) and `vec3 dlPaper(vec2 pMm)` (linear backdrop colour divided by the
  * flat light level), include DROP_LIGHT, then call dlShade(p, V, e, mat, light, shadow) with e >= 0.5 mm for the 0.25 mm
- * map. Frame: x right, y down, z up, mm. Cost, measured in the prototype on the same height map against today's hot-glue
- * lighting: about 2.1 times per covered pixel (0.20 against 0.095 ms per megapixel, RTX 3080, 22 Dec).
+ * map. Frame: x right, y down, z up, mm. Cost, measured in the prototype on the same height map against the rim-line
+ * hot-glue lighting it replaced: about 2.1 times per covered pixel (0.20 against 0.095 ms per megapixel, RTX 3080, 22 Dec).
  */
-export const DROP_LIGHT_ENABLED = false;
 
 /** Material numbers per glue (docs/DROPLETS.md section 5; most are estimates, tagged there). Lengths in mm. */
 export interface DropMaterial {
@@ -103,15 +102,19 @@ float dlKeyGain(vec2 pc, float hGuess, float e, DlMat m, DlLight lt, out float h
 vec3 dlMirror(vec3 R, float rough, DlLight lt) {
   float a = lt.lampR + rough * 1.2;
   float c = dot(R, lt.L);
-  float disc = smoothstep(cos(a * 1.25), cos(a * 0.75), c);
-  float lampRad = lt.key / max(a * a * lt.L.z, 1e-3);   // radiance of the lamp over the radiance of white paper
+  // (the glint clips to white long before the disc is full, so its visible edge is a small part of the soft edge: where the
+  // reflected ray turns fast, as on a steep flank, the soft edge is widened over several pixels or it ends in stair steps)
+  float cw = min(fwidth(c), 0.04);
+  // (a wide soft edge, so that the image of the lamp fades at both ends instead of stopping)
+  float disc = smoothstep(cos(a * 1.5) - cw, cos(a * 0.5) + cw, c);
+  float lampRad = min(lt.key / max(a * a * lt.L.z, 1e-3), 40.0);   // radiance of the lamp over the radiance of white paper
   // the room: brighter ceiling, a dim floor of walls, and one window (a broad bright patch to one side)
   float up = smoothstep(-0.2, 0.9, R.z);
   vec3 wdir = normalize(vec3(-0.75, 0.25, 0.6));
   float win = smoothstep(0.80 - rough, 0.93 + rough * 0.2, dot(R, wdir));
   // straight up is the camera and whoever holds it: darker, so a flat film seen from above mirrors little
   float self = 1.0 - 0.7 * smoothstep(0.90, 0.985, R.z);
-  float room = lt.amb * (0.25 + 1.1 * up * self) + lt.amb * 3.5 * win;
+  float room = lt.amb * (0.25 + 1.1 * up * self) + lt.amb * 2.8 * win;
   return vec3(lampRad * disc + room);
 }
 
@@ -169,9 +172,16 @@ DlOut dlShade(vec2 p, vec3 V, float e, DlMat m, DlLight lt, float shadow) {
   body = body * clear + scatL * (1.0 - clear) * (1.0 - f0);
 
   // 6. the lamp and the room mirrored in the surface
-  vec3 R = reflect(-V, N);
+  // (the mirror image reads the slope over a little more of the surface: a ripple finer than that breaks the glint into a
+  // thread and a sliver of dark that no pixel grid can draw smoothly)
+  float hm, lm; vec2 gm;
+  dlStencil(p, e * 1.6, hm, gm, lm);
+  vec3 R = reflect(-V, normalize(vec3(-gm, 1.0)));
   float F = dlFres(nv, f0);
-  o.col = body + F * dlMirror(R, m.rough, lt);
+  // (a soft shoulder: the glint comes up to white gradually instead of clipping with a hard outline)
+  vec3 shine = F * dlMirror(R, m.rough, lt);
+  vec3 over = max(shine - 0.35, vec3(0.0));
+  o.col = body + min(shine, vec3(0.35)) + over / (1.0 + over / 0.65);
   return o;
 }
 `;

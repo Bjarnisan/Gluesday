@@ -1,0 +1,332 @@
+/**
+ * Height fields of glue -> closed meshes standing on the paper: a top that follows the glue, a bottom that follows what it lies on, both
+ * over the same triangles, meeting in the outline. Threads are thin tubes.
+ */
+import type { HotStringPath } from '../../glue/hotStringMap';
+import { BODY_MM, fieldAt, type HeightField } from './glueField';
+import type { Solid3D } from './types';
+
+/** Air under the glue, mm: less than paper has (heightfield.ts GAP_MM), so glue reaching under a sheet stays below it. */
+const LIFT_MM = 0.012;
+
+/** What the renderer needs to know of a glue solid beyond its shape (render/solidLook.ts). */
+export interface GlueMesh {
+  position: Float32Array;
+  normal: Float32Array;
+  index: Uint32Array;
+  /** milk: white glue that is still wet, opaque. */
+  look: 'hot' | 'pva' | 'milk' | 'glitter' | 'thread';
+  /** Glitter glue still wet: its flakes lie in milk. */
+  wet?: boolean;
+  /** Indices of the part seen from above; the rest is the underside. */
+  topCount: number;
+  /** Per vertex: thickness mm, distance to the outline mm, haze or density of flakes 0..1, slope of the top (tangent). */
+  glue: Float32Array;
+  /** Opacity of the layer. */
+  opacity: number;
+  seed: number;
+  /** World point the glue hangs on: its flakes move with it. */
+  origin: [number, number];
+}
+export const isGlueMesh = (m: Solid3D['mesh']): m is GlueMesh => 'look' in m;
+
+/** Layer units -> world: (x, y) -> (a x + c y + e, b x + d y + f). */
+export type Affine = readonly [number, number, number, number, number, number];
+export type Ground = (X: number, Y: number) => number;
+
+/** The glue on a lattice of its own, flat: everything but what it lies on. */
+export interface Plan {
+  nx: number;
+  ny: number;
+  /** Node spacing, mm. */
+  s: number;
+  /** World position per node. */
+  xy: Float32Array;
+  /** As in HeightField, but ending where the glue is cut off too (at the paper it was squeezed out from, at the edge of the card). */
+  d: Float32Array;
+  z: Float32Array;
+  /** The same before the cut. It is shaded as this, so a cut does not look like a rim. */
+  d0: Float32Array;
+  z0: Float32Array;
+  extra: Float32Array;
+  /** Nodes that matter: inside or next to the inside. */
+  near: Uint8Array;
+  /** World directions of the lattice axes. */
+  ex: [number, number];
+  ey: [number, number];
+  /** Nodes inside. */
+  cells: number;
+}
+
+export interface PlanOptions {
+  at: Affine;
+  /** The card, mm. */
+  W: number;
+  H: number;
+  spacingMm: number;
+  /** More cells than this: a wider lattice. */
+  maxCells: number;
+  /** Extra limit of the outline at a layer point, mm (+ = glue may be here). */
+  limit?: (x: number, y: number) => number;
+}
+
+export function planGlue(f: HeightField, o: PlanOptions): Plan | null {
+  const [a, b, c, d, e, g] = o.at;
+  const lx = Math.hypot(a, b), ly = Math.hypot(c, d);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, n = 0;
+  for (let j = 0, k = 0; j < f.h; j++)
+    for (let i = 0; i < f.w; i++, k++) {
+      if (f.d[k] <= 0) continue;
+      n++;
+      x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, j); y1 = Math.max(y1, j);
+    }
+  if (!n) return null;
+  const s = Math.max(o.spacingMm, Math.sqrt((n * f.step * f.step * lx * ly) / o.maxCells));
+  const du = s / lx, dv = s / ly;
+  // (the lattice hangs on the layer's own origin: the same glue has the same mesh wherever its map begins)
+  const i0 = Math.floor((f.x0 + x0 * f.step) / du) - 2, j0 = Math.floor((f.y0 + y0 * f.step) / dv) - 2;
+  const nx = Math.ceil((f.x0 + x1 * f.step) / du) + 3 - i0, ny = Math.ceil((f.y0 + y1 * f.step) / dv) + 3 - j0;
+  const N = nx * ny;
+  const p: Plan = {
+    nx, ny, s, xy: new Float32Array(2 * N), d: new Float32Array(N), z: new Float32Array(N), d0: new Float32Array(N), z0: new Float32Array(N), extra: new Float32Array(N), near: new Uint8Array(N),
+    ex: [a / lx, b / lx], ey: [c / ly, d / ly], cells: 0,
+  };
+  const tiny = 0.06 * s;
+  for (let j = 0, k = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++, k++) {
+      const x = (i0 + i) * du, y = (j0 + j) * dv;
+      const X = a * x + c * y + e, Y = b * x + d * y + g;
+      p.xy[2 * k] = X;
+      p.xy[2 * k + 1] = Y;
+      const own = fieldAt(f, f.d, x, y, -1);
+      // the card's edge cuts what hangs over it
+      let D = Math.min(own, X - 0.02, o.W - X - 0.02, -Y - 0.02, o.H + Y - 0.02);
+      if (o.limit && D > -s) D = Math.min(D, o.limit(x, y));
+      const cut = D < own - 1e-6;
+      // (never a crossing right at a node: no needles)
+      if (Math.abs(D) < tiny) D = D < 0 ? -tiny : tiny;
+      p.d[k] = D;
+      let z = fieldAt(f, f.z, x, y, -1);
+      // a rounded edge also where the glue was cut off, and never thinner than a film
+      const round = (q: number) => Math.min(Math.max(z, 0.02 + 0.2 * Math.min(q, 0.1)), Math.sqrt(1.6 * q));
+      p.d0[k] = cut ? own : D;
+      p.z0[k] = p.d0[k] > 0 ? round(p.d0[k]) : Math.min(0, z);
+      // (the wall at a cut is steep: 5 times the distance)
+      p.z[k] = D > 0 ? Math.min(p.z0[k], cut ? 5 * D : Infinity) : 0;
+      p.extra[k] = fieldAt(f, f.extra, x, y, 0);
+      if (D > 0) p.cells++;
+    }
+  dropFilms(p);
+  for (let j = 1; j < ny - 1; j++)
+    for (let i = 1; i < nx - 1; i++) {
+      const k = j * nx + i;
+      if (p.d[k] <= 0) continue;
+      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) p.near[k + v * nx + u] = 1;
+    }
+  return p.cells ? p : null;
+}
+
+/** Crumbs of film (a trace of glue with no body, less than 40 mm2) are not worth a solid. */
+function dropFilms(p: Plan): void {
+  const seen = new Uint8Array(p.d.length);
+  const few = 40 / (p.s * p.s);
+  for (let k0 = 0; k0 < p.d.length; k0++) {
+    if (seen[k0] || p.d[k0] <= 0) continue;
+    const part = [k0];
+    seen[k0] = 1;
+    let top = 0;
+    for (let q = 0; q < part.length; q++) {
+      const k = part[q];
+      top = Math.max(top, p.z[k]);
+      for (const n of [k - 1, k + 1, k - p.nx, k + p.nx])
+        if (!seen[n] && p.d[n] > 0) {
+          seen[n] = 1;
+          part.push(n);
+        }
+    }
+    if (top >= BODY_MM || part.length > few) continue;
+    p.cells -= part.length;
+    for (const k of part) p.d[k] = -0.06 * p.s;
+  }
+}
+
+/** Height of what lies under each node that matters: the highest within half a cell, so the glue never cuts into an edge of paper. */
+export function groundUnder(p: Plan, ground: Ground): Float32Array {
+  const g = new Float32Array(p.d.length);
+  const r = 0.5 * p.s;
+  for (let k = 0; k < g.length; k++) {
+    if (!p.near[k]) continue;
+    const X = p.xy[2 * k], Y = p.xy[2 * k + 1];
+    g[k] = Math.max(ground(X, Y), ground(X - r, Y), ground(X + r, Y), ground(X, Y - r), ground(X, Y + r));
+  }
+  return g;
+}
+
+/** What the top of the glue follows: it was liquid, so it levels out over a step of paper instead of copying it. */
+function filled(p: Plan, g: Float32Array): Float32Array {
+  const a = g.slice();
+  soften(p, a, 12, () => true);
+  return a;
+}
+
+/** Means over the neighbours that matter, `times` times, at the nodes `which` says. */
+function soften(p: Plan, a: Float32Array, times: number, which: (k: number) => boolean): void {
+  for (let n = 0; n < times; n++) {
+    const b = a.slice();
+    for (let k = p.nx; k < a.length - p.nx; k++) {
+      if (!p.near[k] || !which(k)) continue;
+      let s = 2 * a[k], w = 2;
+      for (const q of [k - 1, k + 1, k - p.nx, k + p.nx])
+        if (p.near[q]) {
+          s += a[q];
+          w++;
+        }
+      b[k] = s / w;
+    }
+    a.set(b);
+  }
+}
+
+export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet'>): GlueMesh | null {
+  const { nx, ny, d } = p;
+  const soft = filled(p, g);
+  // top: where the glue ends above; face: the surface it is shaded as
+  const top = new Float32Array(d.length), face = new Float32Array(d.length);
+  for (let k = 0; k < top.length; k++) {
+    if (!p.near[k]) continue;
+    const level = g[k] + (soft[k] - g[k]) * Math.min(1, Math.max(0, p.d0[k] / 1.2));
+    face[k] = Math.max(level + p.z0[k], g[k] + 0.5 * p.z0[k]);
+  }
+  soften(p, face, 2, (k) => p.d0[k] > 1.5 * p.s);
+  for (let k = 0; k < top.length; k++) if (p.near[k]) top[k] = Math.max(face[k] - p.z0[k] + p.z[k], g[k] + 0.25 * p.z[k] + 0.005);
+  // slope of the top along the lattice
+  const gx = new Float32Array(d.length), gy = new Float32Array(d.length);
+  for (let j = 1; j < ny - 1; j++)
+    for (let i = 1; i < nx - 1; i++) {
+      const k = j * nx + i;
+      if (!p.near[k]) continue;
+      const diff = (q: number) => {
+        const l = p.near[k - q], r = p.near[k + q];
+        return ((r ? face[k + q] : face[k]) - (l ? face[k - q] : face[k])) / (p.s * Math.max(1, l + r));
+      };
+      gx[k] = diff(1);
+      gy[k] = diff(nx);
+    }
+  const pos: number[] = [], nor: number[] = [], glue: number[] = [], low: number[] = [], tri: number[] = [];
+  const add = (X: number, Y: number, zt: number, zb: number, sx: number, sy: number, t: number, D: number, e: number): number => {
+    const n = low.length;
+    const u = sx * p.ex[0] + sy * p.ey[0], v = sx * p.ex[1] + sy * p.ey[1];
+    const l = 1 / Math.hypot(u, v, 1);
+    pos.push(X, Y, zt);
+    nor.push(-u * l, -v * l, l);
+    glue.push(t, D, e, Math.hypot(u, v));
+    low.push(zb);
+    return n;
+  };
+  const nodes = new Int32Array(d.length).fill(-1), across = new Int32Array(d.length).fill(-1), down = new Int32Array(d.length).fill(-1);
+  const node = (k: number) => {
+    if (nodes[k] < 0) nodes[k] = add(p.xy[2 * k], p.xy[2 * k + 1], top[k] + LIFT_MM, g[k] + LIFT_MM, gx[k], gy[k], top[k] - g[k], p.d0[k], p.extra[k]);
+    return nodes[k];
+  };
+  /** The outline between node k and its neighbour k + q. */
+  const cut = (k: number, q: number) => {
+    const map = q === 1 ? across : down;
+    if (map[k] >= 0) return map[k];
+    const o = k + q, t = d[k] / (d[k] - d[o]);
+    const mix = (a: Float32Array) => a[k] + (a[o] - a[k]) * t;
+    const z = mix(g) + LIFT_MM;
+    const X = p.xy[2 * k] + (p.xy[2 * o] - p.xy[2 * k]) * t, Y = p.xy[2 * k + 1] + (p.xy[2 * o + 1] - p.xy[2 * k + 1]) * t;
+    return (map[k] = add(X, Y, z, z, mix(gx), mix(gy), Math.max(0, mix(p.z0)), Math.max(0, mix(p.d0)), mix(p.extra)));
+  };
+  const flip = p.ex[0] * p.ey[1] - p.ex[1] * p.ey[0] < 0;
+  const poly: number[] = [];
+  for (let j = 0; j < ny - 1; j++)
+    for (let i = 0; i < nx - 1; i++) {
+      const k = j * nx + i;
+      const c = [k, k + 1, k + nx + 1, k + nx];
+      if (!c.some((q) => d[q] > 0)) continue;
+      poly.length = 0;
+      for (let q = 0; q < 4; q++) {
+        const u = c[q], v = c[(q + 1) & 3];
+        if (d[u] > 0) poly.push(node(u));
+        if (d[u] > 0 !== d[v] > 0) poly.push(cut(Math.min(u, v), Math.abs(u - v)));
+      }
+      // (across the flatter diagonal, so a crest stays a crest)
+      const turn = poly.length === 4 && Math.abs(top[c[0]] - top[c[2]]) > Math.abs(top[c[1]] - top[c[3]]) ? 1 : 0;
+      const at = (q: number) => poly[(q + turn) % poly.length];
+      for (let q = 1; q + 1 < poly.length; q++) tri.push(at(0), at(flip ? q + 1 : q), at(flip ? q : q + 1));
+    }
+  if (!tri.length) return null;
+  const n = low.length, m = tri.length;
+  const position = new Float32Array(6 * n), normal = new Float32Array(6 * n), attr = new Float32Array(8 * n), index = new Uint32Array(2 * m);
+  position.set(pos);
+  position.set(pos, 3 * n);
+  normal.set(nor);
+  attr.set(glue);
+  attr.set(glue, 4 * n);
+  for (let i = 0; i < n; i++) {
+    position[3 * (n + i) + 2] = low[i];
+    normal[3 * (n + i) + 2] = -1;
+  }
+  index.set(tri);
+  for (let t = 0; t < m; t += 3) {
+    index[m + t] = n + tri[t];
+    index[m + t + 1] = n + tri[t + 2];
+    index[m + t + 2] = n + tri[t + 1];
+  }
+  return { ...info, position, normal, index, topCount: m, glue: attr };
+}
+
+const SIDES = 4;
+
+/** Hairs of glue as thin closed tubes lying on the card; the long ones bow up a little between the points where they stick. */
+export function meshThreads(paths: readonly HotStringPath[], at: Affine, W: number, H: number, ground: Ground, info: Pick<GlueMesh, 'opacity' | 'seed' | 'origin'>): GlueMesh | null {
+  const [a, b, c, d, e, f] = at;
+  const position: number[] = [], normal: number[] = [], index: number[] = [], glue: number[] = [];
+  const lay = (run: [number, number][], r: number, phase: number) => {
+    const n = run.length;
+    if (n < 3) return;
+    const base = position.length / 3;
+    const bow = 0.35 * Math.min(1, n / 14);
+    run.forEach(([X, Y], i) => {
+      const p = run[Math.max(0, i - 1)], q = run[Math.min(n - 1, i + 1)];
+      // on top of the highest thing within a step, so no segment dips into the paper between its ends
+      let low = ground(X, Y);
+      for (const o of [p, q]) for (const t of [0.33, 0.66, 1]) low = Math.max(low, ground(X + (o[0] - X) * t, Y + (o[1] - Y) * t));
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      const nx = -(q[1] - p[1]) / l, ny = (q[0] - p[0]) / l;
+      const u = i / (n - 1);
+      const z = low + LIFT_MM + r * 1.05 + bow * Math.sin(Math.PI * u) ** 2 * (0.55 + 0.45 * Math.sin(9 * u + phase));
+      for (let k = 0; k < SIDES; k++) {
+        const w = (2 * Math.PI * k) / SIDES, cs = Math.cos(w), sn = Math.sin(w);
+        position.push(X + r * cs * nx, Y + r * cs * ny, z + r * sn);
+        normal.push(cs * nx, cs * ny, sn);
+        glue.push(2 * r, r, 1, 0);
+      }
+      if (!i) return;
+      const A = base + (i - 1) * SIDES;
+      for (let k = 0; k < SIDES; k++) {
+        const k2 = (k + 1) % SIDES;
+        index.push(A + k, A + SIDES + k2, A + SIDES + k, A + k, A + k2, A + SIDES + k2);
+      }
+    });
+    const E = base + (n - 1) * SIDES;
+    for (let k = 1; k + 1 < SIDES; k++) index.push(base, base + k + 1, base + k, E, E + k, E + k + 1);
+  };
+  paths.forEach((path, pi) => {
+    // (a hair thinner than this is lost between the pixels)
+    const r = 0.5 * Math.max(0.13, path.widthMm);
+    let run: [number, number][] = [];
+    for (const [x, y] of path.pts) {
+      const X = a * x + c * y + e, Y = b * x + d * y + f;
+      if (X > 2 * r && Y < -2 * r && X < W - 2 * r && Y > 2 * r - H) run.push([X, Y]);
+      else {
+        lay(run, r, 2.4 * pi);
+        run = [];
+      }
+    }
+    lay(run, r, 2.4 * pi);
+  });
+  if (!index.length) return null;
+  return { ...info, look: 'thread', position: Float32Array.from(position), normal: Float32Array.from(normal), index: Uint32Array.from(index), topCount: index.length, glue: Float32Array.from(glue) };
+}

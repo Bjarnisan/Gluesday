@@ -10,6 +10,7 @@
 import type { GroupSet } from './groups'; // (type only: groups.ts imports these types back)
 import type { StickerAttr } from './sticker';
 import type { Desk } from '../desk/types';
+import type { Opening } from './pages'; // (type only: pages.ts imports these types back)
 
 export type ID = string;
 /** CSS hex colour '#rrggbb'. */
@@ -88,6 +89,8 @@ export interface CutParams {
   roughness: number;
   /** Changing the seed ("re-cut") produces a new random but deterministic cut. */
   seed: number;
+  /** Build-time only (never saved): stamped out with a paper punch (Hole-Punch Dots), so the outline is exact at every level. */
+  punched?: boolean;
 }
 
 export interface PaperParams {
@@ -105,13 +108,19 @@ export interface PaperParams {
   thicknessMm?: number;
   gloss?: number;
   showThrough?: number;
-  /** Watercolour paper only: how far a printed picture bleeds into the paper, 0..1 (0 = crisp, undefined / 0.5 = the designed look, 1 = twice as much). */
+  /** 0..1 how alike the sheets and spots of this paper are (model/materials.ts: cheap stock varies in thickness, colour and how it takes ink); undefined = 1. */
+  evenness?: number;
+  /** Watercolour paper only (slider Water): how much water it is painted with, 0..1 (0 = a crisp print, undefined / 0.5 = the designed look, 1 = twice as much). */
   inkBleed?: number;
+  /** EXPERIMENT (exp/crayon): hand-drawn crayon / felt-tip / pencil / paint strokes (build/marks). */
+  marks?: import('../build/marks/types').Marks;
   /**
    * Build-time only (never saved): the piece is a sticker on clear film. The albedo alpha then carries the printed-ink coverage
    * (the film is see-through where there is no ink), and the shader's u_clear turns that into the piece's own alpha.
    */
   clearFilm?: boolean;
+  /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
+  filmSkill?: number;
 }
 
 export interface GlueParams {
@@ -127,6 +136,8 @@ export interface GlueParams {
    * defaultPressing); an explicit value equal to that default changes nothing.
    */
   pressing?: number;
+  /** White and glitter glue still wet: opaque and glossy. Absent = dried (the default at every skill level). */
+  wet?: boolean;
 }
 
 export interface PieceLook {
@@ -164,7 +175,7 @@ export interface Transform {
   flipX: boolean;
 }
 
-export type LayerKind = 'image' | 'text' | 'shape' | 'tape' | 'glue' | 'glitter';
+export type LayerKind = 'image' | 'text' | 'shape' | 'tape' | 'glue' | 'glitter' | 'craft';
 
 export interface LayerBase {
   id: ID;
@@ -238,6 +249,8 @@ export interface ImageLayer extends LayerBase {
   sourceAssetId: ID;
   /** Greyscale mask asset (white = keep), same pixel size as the source. null = whole crop rectangle. */
   maskAssetId: ID | null;
+  /** Whole pictures on watercolour paper: the subject the painter works from (ai/paintSubject.ts), a mask of picture `of`. Not a cut. */
+  paintSubject?: { of: ID; mask: ID };
   /** Region of the source used (source px). */
   crop: CropRect;
   /** Canvas px per source px at transform.scale = 1. */
@@ -270,10 +283,12 @@ export interface TextLayer extends LayerBase {
   palette: RGB[];
   /** Per-character overrides by index into `text` (used in 'custom' mode; null = palette colour). */
   letterColors: (RGB | null)[];
-  /** 0..1 rotation / baseline / size randomness per letter. */
-  jitter: number;
+  /** Wonkiness 0..1: rotation / baseline / size randomness per letter. Absent = as straight as the piece's skill sets letters (fonts/setByHand.ts). */
+  jitter?: number;
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
+  /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
+  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[] };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
 }
@@ -297,7 +312,7 @@ export type ShapeKind =
 
 export type MotifKind =
   | 'balloon' | 'cake' | 'flower' | 'leaf' | 'egg' | 'rabbit' | 'pumpkin' | 'bat' | 'sun' | 'cloud' | 'house'
-  | 'bird' | 'boat' | 'star-hole' | 'crescent' | 'lantern' | 'present' | 'diya' | 'mortarboard' | 'dreidel' | 'hanukkiah';
+  | 'bird' | 'boat' | 'star-hole' | 'crescent' | 'lantern' | 'diya' | 'mortarboard' | 'dreidel' | 'hanukkiah';
 
 /** A shape cut from (usually unprinted) coloured paper: South Park style building blocks. */
 export interface ShapeLayer extends LayerBase {
@@ -341,6 +356,10 @@ export interface GlueLayer extends LayerBase {
   kind: 'glue';
   glue: GlueTypeId;
   strokes: GlueStroke[];
+  /** Still wet (white and glitter glue): absent = dried. */
+  wet?: boolean;
+  /** The hand that squeezed the beads: the skill ladder value, version seam. Absent = the project's default skill (glue/strokeHand.ts). */
+  laid?: { v: 1; skill: number };
 }
 
 /** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */
@@ -386,7 +405,24 @@ export interface GlitterLayer extends LayerBase {
   stats: { held: number; stray: number; seam: number; offCard: number };
 }
 
-export type Layer = ImageLayer | TextLayer | ShapeLayer | TapeLayer | GlueLayer | GlitterLayer;
+/** What is in the craft box: things glued on that are not paper (src/craftbox). */
+export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn';
+
+export interface CraftLayer extends LayerBase {
+  kind: 'craft';
+  /** Layer version. */
+  v: 1;
+  craft: CraftKind;
+  /** mm at scale 1: button and eye diameter, yarn thickness, width of the cotton tuft. */
+  sizeMm: number;
+  color: string;
+  /** Yarn only: twisted cord, or soft knitting wool. */
+  yarn?: 'cord' | 'wool';
+  /** Drawn line (yarn, drawn cotton) in layer-local canvas px around the transform's x / y. */
+  path?: Vec2[];
+}
+
+export type Layer = ImageLayer | TextLayer | ShapeLayer | TapeLayer | GlueLayer | GlitterLayer | CraftLayer;
 
 // ---------------------------------------------------------------------------
 // Project
@@ -427,6 +463,7 @@ export type EnvironmentId =
   | 'plain'
   | 'studio'
   | 'daylight-window'
+  | 'warm-evening'
   | 'christmas-evening'
   | 'fireside'
   | 'kitchen-morning'
@@ -438,6 +475,7 @@ export type FairyPalette = 'warm' | 'multi' | 'cool';
 
 /** Preset ids (data in model/sceneData.ts). Stored as string in SceneRig.presetId; unknown ids load as null. */
 export type ScenePresetId =
+  | 'warm-evening'
   | 'christmas-evening'
   | 'cosy-fireside'
   | 'candlelight'
@@ -921,12 +959,19 @@ export interface Project {
   layers: Layer[];
   /** Layer groups: a sidecar over `layers` (model/groups.ts). Absent = no groups; never an empty set. */
   groups?: GroupSet;
+  /** A card that opens (model/pages.ts): the other pages of the folded sheet. Absent = a single card. */
+  opening?: Opening;
+  /**
+   * Pop-up card (popup/): the person's own choices of what stands, by layer id (popup/units.ts Unit.id). Absent, or a
+   * piece not named = the program chooses. `v` is the version seam.
+   */
+  popup?: { v: 1; stand: Record<ID, boolean> };
   /**
    * Card-wide piece defaults (skill, attachment). Absent or empty = use the style; an empty set is never written
    * (project/zip.ts normalizeProject removes it, state/pieceDefaults.ts removes the last field's key).
    */
   pieceDefaults?: PieceDefaults;
-  /** Peel marks left by lifted glued pieces (model/peelMarks.ts). Absent = none; never an empty list. Not rendered yet. */
+  /** Peel marks left by lifted glued pieces (model/peelMarks.ts). Absent = none; never an empty list. */
   peels?: PeelMark[];
   /** Dry-fit moves kept with the card (DOC-089): where loose pieces sat when a move began. Capped at 200; absent = none. */
   dryFitMoves?: { layerId: ID; footprint: { x: number; y: number; rotation: number; w: number; h: number } }[];
@@ -934,6 +979,8 @@ export interface Project {
   editMode?: 'dry-fit' | 'stuck' | 'keeps';
   /** Scraps on the desk around the card: a seeded event log (desk/types.ts). Absent = clean desk, default settings. */
   desk?: Desk;
+  /** What the quick card was made from (quick/composeCard.ts QuickMeta). Absent = not a quick card. The full app keeps it and never reads it. */
+  quick?: { v: number };
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

@@ -1,0 +1,59 @@
+/** What the card lies on: the app's own procedural surfaces (render/shaders/surface.ts) on a real plane at z = 0, lit like the paper. */
+import * as THREE from 'three';
+import { COLOR, NOISE, VORONOI } from '../../render/shaders/common';
+import { SURFACES } from '../../render/shaders/surface';
+import type { TablePlacement } from '../../render/tablePlace';
+import { litBy } from './litMaterial';
+import type { LightUniforms } from './lighting';
+
+export const SURFACE_KIND: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2, linen: 3, 'kraft-desk': 4, felt: 5 };
+
+export class Table {
+  readonly mesh: THREE.Mesh;
+  private kind = { value: 1 };
+  private noise = { value: null as THREE.Texture | null };
+  /** How the card lies on it (render/tablePlace.ts), and the card's middle (mm, y down). */
+  private turn = { value: new THREE.Vector4(1, 0, 0, 0) };
+  private mid = { value: new THREE.Vector2() };
+
+  constructor(u: LightUniforms) {
+    const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.8 });
+    m.onBeforeCompile = (s) => {
+      s.uniforms.u_noise = this.noise;
+      s.uniforms.gdKind = this.kind;
+      s.uniforms.gdTurn = this.turn;
+      s.uniforms.gdMid = this.mid;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 gdMm;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngdMm = vec2(position.x, -position.y);');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', `#include <common>\nvarying vec2 gdMm;\nuniform int gdKind;\nuniform vec4 gdTurn;\nuniform vec2 gdMid;\n${COLOR}\n${NOISE}\n${VORONOI}\n${SURFACES}\nfloat gdGloss = 0.0;\nfloat gdRough = 0.8;\nvec2 gdGrad = vec2(0.0);`)
+        .replace('#include <color_fragment>', 'float gdPix = max(length(dFdx(gdMm)), length(dFdy(gdMm)));\nmat2 gdT = mat2(gdTurn.x, gdTurn.y, -gdTurn.y, gdTurn.x);\nsurface(gdKind, gdT * (gdMm - gdMid) + gdMid + gdTurn.zw, gdPix, diffuseColor.rgb, gdGrad, gdGloss, gdRough);\ngdGrad = gdGrad * gdT;')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gdRough, 0.1, 1.0);')
+        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(-gdGrad.x, gdGrad.y, 1.0, 0.0)).xyz);')
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= gdGloss;\nmaterial.specularColorBlended *= gdGloss;\nmaterial.specularF90 *= gdGloss;');
+    };
+    m.customProgramCacheKey = () => 'gluesday-table-2';
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), litBy(m, u));
+    this.mesh.frustumCulled = false;
+    this.mesh.matrixAutoUpdate = false;
+    this.mesh.visible = false;
+  }
+
+  /** `reach`: mm of table around the card. */
+  set(o: { surface: string; noise: THREE.Texture; widthMm: number; heightMm: number; reach: number; turn: TablePlacement['turn'] } | null): void {
+    this.mesh.visible = !!o;
+    if (!o) return;
+    this.kind.value = SURFACE_KIND[o.surface] ?? 1;
+    this.noise.value = o.noise;
+    this.turn.value.set(...o.turn);
+    this.mid.value.set(o.widthMm / 2, o.heightMm / 2);
+    const p = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const x0 = -o.reach, x1 = o.widthMm + o.reach, y0 = -o.heightMm - o.reach, y1 = o.reach;
+    [[x0, y1], [x1, y1], [x0, y0], [x1, y0]].forEach(([x, y], i) => p.setXYZ(i, x, y, 0));
+    p.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+  }
+}

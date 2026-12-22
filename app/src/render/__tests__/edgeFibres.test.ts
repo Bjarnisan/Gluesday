@@ -42,6 +42,7 @@ import {
   efCapsule,
   efBand,
   efGrain,
+  efGrainK,
   efKeyX,
   efKeyY,
   efLean,
@@ -204,7 +205,7 @@ describe('F1 tables: every paper and tool has a row, reach and cell rules hold',
       return { s: r.S ? (r.S.p * r.S.n) / r.S.C : 0 };
     };
     // 22 Dec, fitted to a real tear: longer and stronger fuzz than before (12.75 and 9 per mm of 0.1 mm fuzz), 0.86 x 3 / 0.256
-    expect(dens('torn').s).toBeCloseTo(10.08, 2);
+    expect(dens('torn').s).toBeCloseTo(12.59, 2); // denser and shorter than deckle: both edges of the core band carry it
     expect(dens('deckle').s).toBeCloseTo(10.08, 2);
     expect(dens('scissors').s).toBeCloseTo(7.5, 5); // F1 calibration: 0.6 x 2 / 0.16 (cell 0.16, median 0.08: the design's 0.03 to 0.14 mm fuzz was below the resolved floor)
     expect(dens('pinking').s).toBeCloseTo((0.7 / 0.6) * dens('scissors').s, 5);
@@ -896,11 +897,14 @@ describe('properties of the hair field (seeded random)', () => {
     expect(src).not.toMatch(/canvas|origin|tile|frame/i);
   });
 
-  it('across the grain the fringe of a grained paper is longer (newsprint x1.5 at 90 degrees), none on a flat paper', () => {
+  it('across the grain the fringe is longer: a tear by the fringe factor of the paper, a blade x1.5 on a grained paper only', () => {
     expect(efGrain(1, 0, 1, 0, 1)).toBe(1); // edge along the grain
-    expect(efGrain(0, 1, 1, 0, 1)).toBe(1.5); // edge across the grain
-    expect(efGrain(0, 1, 1, 0, 0.5)).toBe(1); // printer (anisotropy 0.5): no rule
-    expect(efGrain(0, 1, 1, 0, 0.8)).toBe(1.5); // kraft is at the threshold
+    expect(efGrain(0, 1, 1, 0, efGrainK('torn', 'newspaper'))).toBe(2); // edge across the grain
+    expect(efGrain(0, 1, 1, 0, efGrainK('torn', 'printer'))).toBeCloseTo(1.2, 12);
+    expect(efGrainK('torn', 'foil')).toBe(0);
+    expect(efGrainK('scissors', 'printer')).toBe(0); // anisotropy 0.5: no rule
+    expect(efGrainK('scissors', 'kraft')).toBe(0.5); // at the threshold
+    expect(q('torn', 'newspaper').grainK).toBe(1);
     const a = edgeHairsAt([20, 20], [1, 0], q('torn', 'newspaper'), 2, 1.5);
     const b = edgeHairsAt([20, 20], [1, 0], q('torn', 'newspaper'), 2, 1);
     expect(a.map((h) => h.id)).toEqual(b.map((h) => h.id));
@@ -1045,7 +1049,7 @@ describe('hair colour (section 3.5)', () => {
     expect(w[0]).toBeGreaterThan(0.9);
     const k = edgeFibreColourLin('kraft', 'torn');
     const kraftCore = [0xc4, 0x9a, 0x6a].map((v) => Math.pow(v / 255, 2.2));
-    k.forEach((c, i) => expect(c).toBeCloseTo(kraftCore[i] + (0.9 - kraftCore[i]) * 0.3, 9));
+    k.forEach((c, i) => expect(c).toBeCloseTo(kraftCore[i] + (0.9 - kraftCore[i]) * 0.1, 9));
     for (const paper of PAPERS) for (const c of edgeFibreColourLin(paper, 'torn')) {
       expect(c).toBeGreaterThanOrEqual(0);
       expect(c).toBeLessThanOrEqual(1);

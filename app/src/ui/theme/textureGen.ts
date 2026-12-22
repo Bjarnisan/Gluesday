@@ -220,7 +220,7 @@ async function paperOverlay(kind: PaperTexKind): Promise<Blob> {
       ctx.fillStyle = '#000';
       ctx.globalAlpha = 0.045;
       ctx.font = '7px serif';
-      const words = 'merry christmas snow sleigh holly ivy gift star tree ribbon carol candle reindeer cookie mitten bells joy peace noel wreath garland frost cocoa'.split(' ');
+      const words = 'weekend market garden recipe ribbon paper letters music school summer theatre library bicycle flowers bakery weather puzzle river picnic coffee'.split(' ');
       for (let col = 0; col < 2; col++) {
         for (let line = 0; line < 30; line++) {
           let x = col * 128 + 4;

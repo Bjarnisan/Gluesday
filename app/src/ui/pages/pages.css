@@ -1,0 +1,18 @@
+/* The page strip of a card that opens (PageStrip.tsx). Between the desk broom (bottom left) and the view controls (bottom right);
+   where it would run under the controls it stands above them (--pages-lift, measured in PageStrip.tsx). */
+.page-strip {
+  position: absolute; left: 112px; bottom: calc(12px + var(--pages-lift, 0px)); z-index: 5; display: flex; align-items: flex-end; flex-wrap: wrap; gap: 6px;
+  max-width: calc(100% - 126px); padding: 5px 6px; background: var(--ui-panel, #e9dcc3); box-shadow: var(--ui-shadow);
+  border-radius: var(--ui-radius, 2px); cursor: default;
+}
+.page-strip button {
+  font: 14px var(--ui-font, sans-serif); color: var(--ui-ink, #2b2119); background: transparent; border: 2px solid transparent;
+  border-radius: var(--ui-radius, 2px); cursor: pointer;
+}
+.page-strip-page { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 76px; padding: 4px 4px 2px; }
+.page-strip-page canvas { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.page-strip button[aria-current='page'] { border-color: var(--ui-ink, #2b2119); background: var(--ui-note, #fff6a8); color: var(--ui-note-ink, #2b2119); }
+.page-strip-save { align-self: stretch; padding: 0 10px; text-decoration: underline; }
+.page-strip button:disabled { cursor: progress; opacity: 0.6; }
+/* (the desk's own note stands above the broom, right where the strip is: it goes above the strip instead) */
+.viewport:has(.page-strip) .desk-note { bottom: calc(var(--pages-height, 92px) + var(--pages-lift, 0px) + 12px); }

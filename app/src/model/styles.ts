@@ -53,11 +53,13 @@ function styleFinish(id: string, f: Pick<Finish, 'mode' | 'vignette' | 'grain' |
  * OWNER: project/IO agent.
  */
 /**
- * Christmas colours for the diorama's navy card (#1d3557): every colour reads on it with a
- * luminance contrast >= 3 (bright berry red 3.1, holly green 3.3, gold 6.4, cream 10.8, ice blue
- * 6.0, tinsel silver 7.2). The old deep red / dark green / blue / maroon (1.2-1.9) vanished on navy.
+ * Bright papers for the diorama's navy card (#1d3557), for any occasion: every colour reads on it with a luminance
+ * contrast of at least 3.
  */
-const XMAS = ['#e8413f', '#34964f', '#e8b23a', '#f4efe2', '#8fb8e8', '#c0c6cc'];
+const ON_NAVY = ['#f26b5b', '#f4a23a', '#f2d33c', '#f4efe2', '#4fbfae', '#e98fc4'];
+
+/** The default Cut & Glue card's paper (sheet and colour). Neutral white (owner, 22 Dec: "Whiter, like the photo"; was the cream #f6f3ec). */
+export const CARD_WHITE = '#f5f5f5';
 
 export const STYLES: ProjectStyle[] = [
   {
@@ -86,7 +88,7 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.45,
     // about +-1.7 degrees: placed by hand
     placementJitter: 0.03,
-    background: { paper: { type: 'cardstock', tint: '#f6f3ec', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#f6f3ec', edge: 'clean', surface: 'wood' },
+    background: { paper: { type: 'cardstock', tint: CARD_WHITE, printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: CARD_WHITE, edge: 'clean', surface: 'wood' },
     lighting: styleLighting('cutglue'),
     finish: styleFinish('cutglue', { mode: 'photo', vignette: 0.12, grain: 0.08, showSurface: false }),
     fontId: 'snip-block',
@@ -115,8 +117,8 @@ export const STYLES: ProjectStyle[] = [
     lighting: styleLighting('diorama'),
     finish: styleFinish('diorama', { mode: 'photo', vignette: 0.3, grain: 0.12, showSurface: false }),
     fontId: 'puffy-layered',
-    palette: XMAS,
-    uiTheme: 'holiday',
+    palette: ON_NAVY,
+    uiTheme: 'midnight',
   },
   {
     // South-Park-like cut-out cartoon: 4-6 flat colours per figure, construction paper with
@@ -255,7 +257,7 @@ export const STYLES: ProjectStyle[] = [
     finish: styleFinish('victorian', { mode: 'photo', vignette: 0.3, grain: 0.1, showSurface: false }),
     fontId: 'folded-ribbon',
     palette: ['#7a1c22', '#c9a227', '#1f4d2e', '#f2e6cc', '#3b2a4f', '#b8860b'],
-    uiTheme: 'holiday',
+    uiTheme: 'kraft',
   },
   {
     // Burned-edge kraft and parchment, twine-and-tape feel, low warm candle light.
@@ -369,7 +371,9 @@ export const STYLES: ProjectStyle[] = [
     shadowStrength: 0.35,
     shadowSoftness: 0.5,
     placementJitter: 0.05,
-    background: { paper: { type: 'watercolor', tint: '#f8f5ee', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#f8f5ee', edge: 'clean', surface: 'none' },
+    // this card is scanned, and a scan clips whatever is brighter than SCAN_WHITE (render/capture/toneLut.ts): the sheet stays just
+    // below it, or its tooth is lost
+    background: { paper: { type: 'watercolor', tint: '#ece8de', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#ece8de', edge: 'clean', surface: 'none' },
     lighting: styleLighting('tissue'),
     finish: styleFinish('tissue', { mode: 'scan', vignette: 0.04, grain: 0.1, showSurface: false }),
     fontId: 'torn-strip',

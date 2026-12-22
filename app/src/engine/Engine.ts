@@ -10,7 +10,8 @@
  */
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
-import { LayerBuilder, isPieceLayer } from '../build/builder';
+import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
+import { craftLocalBox, craftRings, hitCraft } from '../craftbox/model';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { exportSize } from '../render/capture/caps';
@@ -28,6 +29,7 @@ import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBo
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { workingView } from './workingView';
+import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type OrbitShot, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
 import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type ViewMode } from '../render/viewRegion';
 
 /**
@@ -70,6 +72,8 @@ export interface EngineStatus {
   building: number;
   /** Duration of the last finished layer build (ms). */
   lastBuildMs?: number;
+  /** Something in the picture is drawn without its paper effect while the full piece program compiles. */
+  finishing?: boolean;
 }
 
 /** Glue strokes are hit within half their (scaled) width + this (canvas mm). */
@@ -83,7 +87,10 @@ const SETTLE_MS = 150;
 /** Look animation: re-presents per second = 1000 / this (20 fps). */
 const LOOK_TICK_MS = 50;
 
-type WarmableRenderer = Renderer & { warmUp?: () => Promise<void> };
+/** Said when another renderer than the standard one lost its graphics card. */
+export const CONTEXT_FALLBACK_TEXT = 'The graphics card was reset, so your card is drawn with the Standard renderer again.';
+
+type WarmableRenderer = EngineRenderer;
 
 export class Engine {
   /** Harness switches: boxStacking = the pre-R2 layer stacking by world bounding boxes (A/B renders only). */
@@ -95,7 +102,17 @@ export class Engine {
   private canvas: HTMLCanvasElement | null = null;
   private gl: WebGL2RenderingContext | null = null;
   private kit: GLKit | null = null;
-  private renderer: Renderer | null = null;
+  private renderer: EngineRenderer | null = null;
+  private scenePose: ScenePose | null = null;
+  /** The render mode that draws (engine/renderModes.ts), the one being loaded, and why the last switch did not happen. */
+  private mode: RenderModeId = DEFAULT_RENDER_MODE;
+  private pendingMode: RenderModeId | null = null;
+  private modeError: string | null = null;
+  private modeToken = 0;
+  /** While the WebGL context is lost: the mode that drew (or was being loaded) when it went. */
+  private lostIn: RenderModeId | null = null;
+  private modeListeners = new Set<(s: RenderModeStatus) => void>();
+  private lastModeStatus = '';
   private capturePrefetch = false;
   /** The glitter tool was used on this engine: a re-attached renderer (lost context) primes the glitter program again. */
   private glitterWanted = false;
@@ -131,6 +148,8 @@ export class Engine {
   private warming = false;
   private warmPromise: Promise<void> | null = null;
   private warmToken = 0;
+  /** Releases whoever waits for the warm-up of a renderer that is being dropped (its programs never finish). */
+  private endWarmUp: (() => void) | null = null;
   private lastStatus: EngineStatus = { warming: false, building: 0 };
   /** Pointers currently down anywhere in the window (slider / handle drags: builder burst previews; see listenPointers). */
   private pointersDown = new Set<number>();
@@ -174,15 +193,189 @@ export class Engine {
     if (!gl) throw new Error('WebGL2 is not available');
     this.canvas = canvas;
     this.gl = gl;
+    canvas.addEventListener?.('webglcontextlost', this.onContextLost);
+    canvas.addEventListener?.('webglcontextrestored', this.onContextRestored);
     this.kit = new GLKit(gl);
+    // a mode picked before the canvas was there (?renderer=, the remembered choice): the standard renderer is never built for it
+    const want = this.pendingMode;
+    this.pendingMode = null;
+    if (want && want !== DEFAULT_RENDER_MODE) {
+      this.builder.warm();
+      this.listenPointers();
+      this.warming = true;
+      this.emitStatus();
+      void this.setRenderMode(want); // it cannot run here: the standard renderer takes over
+      return;
+    }
+    this.mode = DEFAULT_RENDER_MODE;
     this.renderer = new Renderer(this.kit, createGluePass(this.kit));
     // piece workers load their modules while the shaders compile
     this.builder.warm();
     this.listenPointers();
-    this.startWarmUp(this.renderer as WarmableRenderer);
-    if (this.capturePrefetch) this.renderer.prefetchCapturePrograms();
+    this.startRenderer(this.renderer);
+  }
+
+  /**
+   * The graphics card was reset (driver update, sleep, too much memory): everything on it is gone, the canvas and its context object are not.
+   * The browser gives the context back only when asked to; until then nothing is drawn. If it stays away, diag/install.ts tells the user.
+   */
+  private readonly onContextLost = (e: Event): void => {
+    e.preventDefault();
+    if (this.lostIn) return;
+    this.lostIn = this.pendingMode ?? this.mode;
+    this.modeToken++; // (a mode still being loaded would start on a dead context)
+    this.pendingMode = null;
+    this.fence = null;
+    this.dropRenderer();
+    this.emitStatus();
+  };
+
+  /** Starts again with the standard renderer, which needs the least: a heavier one may be why the card gave up. */
+  private readonly onContextRestored = (): void => {
+    const was = this.lostIn;
+    this.lostIn = null;
+    if (!was || !this.gl) return;
+    this.modeError = was === DEFAULT_RENDER_MODE ? null : CONTEXT_FALLBACK_TEXT;
+    this.startStandard();
+  };
+
+  private startRenderer(r: EngineRenderer): void {
+    r.deferFullPiece = true;
+    this.startWarmUp(r as WarmableRenderer);
+    if (this.capturePrefetch) r.prefetchCapturePrograms();
     if (this.glitterWanted) this.primeGlitter();
     this.requestRender();
+  }
+
+  // ---- render modes ----------------------------------------------------------------------------
+
+  /** Stops and frees the renderer that draws now, with its shader programs; the canvas and its context stay. */
+  private dropRenderer(): void {
+    if (this.settleTimer) clearTimeout(this.settleTimer);
+    this.settleTimer = 0;
+    if (this.lookTimer) clearTimeout(this.lookTimer);
+    this.lookTimer = 0;
+    if (this.gl && this.fence) this.gl.deleteSync(this.fence);
+    this.fence = null;
+    this.gpuBusy = 0;
+    this.lastFrameZoom = null;
+    this.lastFramePan = null;
+    this.lastResult = null;
+    this.cancelWarmUp();
+    this.warming = false;
+    this.renderer?.dispose();
+    this.renderer = null;
+    this.kit?.dispose();
+    this.kit = null;
+  }
+
+  private startStandard(): void {
+    if (!this.gl) return;
+    this.dropRenderer();
+    this.kit = new GLKit(this.gl);
+    this.renderer = new Renderer(this.kit, createGluePass(this.kit));
+    this.mode = DEFAULT_RENDER_MODE;
+    this.startRenderer(this.renderer);
+    this.emitStatus();
+    this.emitMode();
+  }
+
+  getRenderMode(): RenderModeId {
+    return this.mode;
+  }
+
+  /**
+   * Draws the same card with another renderer from now on (also exports). The old one keeps drawing until the new one is loaded and
+   * says it can run here; then its GPU memory is freed. The project, the piece builds, the view and the selection are not
+   * touched. The latest call wins. Before attach() it only notes the mode to start in.
+   */
+  async setRenderMode(id: RenderModeId): Promise<Availability> {
+    const token = ++this.modeToken;
+    this.modeError = null;
+    if (!this.canvas || !this.gl) {
+      this.pendingMode = id;
+      this.emitMode();
+      return { ok: true };
+    }
+    if (this.lostIn) {
+      this.modeError = 'The graphics card is being reset. Try again in a moment.';
+      this.emitMode();
+      return { ok: false, reason: this.modeError };
+    }
+    if (id === this.mode && this.renderer) {
+      this.pendingMode = null;
+      this.emitMode();
+      return { ok: true };
+    }
+    if (id === DEFAULT_RENDER_MODE) {
+      this.pendingMode = null;
+      this.startStandard();
+      return { ok: true };
+    }
+    this.pendingMode = id;
+    this.emitMode();
+    const canvas = this.canvas;
+    const gl = this.gl;
+    const fail = (reason: string): Availability => {
+      if (token === this.modeToken) {
+        this.pendingMode = null;
+        this.modeError = reason;
+        if (!this.renderer) this.startStandard();
+        this.emitMode();
+      }
+      return { ok: false, reason };
+    };
+    let mod: RenderModeModule;
+    let can: Availability;
+    try {
+      const def = renderModeDef(id);
+      if (!def) return fail('This renderer is not part of this version.');
+      mod = await def.load();
+      can = await mod.availability(gl);
+    } catch (e) {
+      console.error(`render mode ${id} failed to load`, e);
+      return fail('This renderer could not be loaded.');
+    }
+    if (token !== this.modeToken || this.canvas !== canvas) return { ok: false, reason: 'Another renderer was chosen meanwhile.' };
+    if (!can.ok) return fail(can.reason);
+    this.dropRenderer();
+    this.kit = new GLKit(gl);
+    try {
+      this.renderer = mod.create({ canvas, gl, kit: this.kit, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode() });
+    } catch (e) {
+      console.error(`render mode ${id} failed to start`, e);
+      this.renderer = null;
+      return fail('This renderer could not start here.');
+    }
+    this.mode = id;
+    this.pendingMode = null;
+    if (this.scenePose) this.setScenePose(this.scenePose);
+    this.startRenderer(this.renderer);
+    this.emitStatus();
+    this.emitMode();
+    return { ok: true };
+  }
+
+  getModeStatus(): RenderModeStatus {
+    return { mode: this.mode, pending: this.pendingMode, error: this.modeError, progress: this.modeProgress(), canOrbit: !!this.renderer?.renderOrbit };
+  }
+
+  onModeStatus(cb: (s: RenderModeStatus) => void): () => void {
+    this.modeListeners.add(cb);
+    return () => void this.modeListeners.delete(cb);
+  }
+
+  private modeProgress(): RenderProgress | null {
+    return this.renderer?.progress?.() ?? null;
+  }
+
+  private emitMode(): void {
+    if (!this.modeListeners.size) return;
+    const s = this.getModeStatus();
+    const k = JSON.stringify(s);
+    if (k === this.lastModeStatus) return;
+    this.lastModeStatus = k;
+    this.modeListeners.forEach((f) => f(s));
   }
 
   /**
@@ -251,17 +444,24 @@ export class Engine {
     this.unlistenPointers = null;
     this.pointersDown.clear();
     this.builder.setGesture(null);
-    this.warmToken++;
+    this.cancelWarmUp();
     if (this.warming) {
       this.warming = false;
       this.emitStatus();
     }
-    this.warmPromise = null;
     if (this.gl && this.fence) this.gl.deleteSync(this.fence);
     this.fence = null;
     this.lastFrameZoom = null;
     this.renderer?.dispose();
     this.renderer = null;
+    this.kit?.dispose();
+    this.modeToken++;
+    this.canvas?.removeEventListener?.('webglcontextlost', this.onContextLost);
+    this.canvas?.removeEventListener?.('webglcontextrestored', this.onContextRestored);
+    this.lostIn = null;
+    // (the same mode starts again on the next attach)
+    if (!this.pendingMode && this.mode !== DEFAULT_RENDER_MODE) this.pendingMode = this.mode;
+    this.mode = DEFAULT_RENDER_MODE;
     this.kit = null;
     this.gl = null;
     this.canvas = null;
@@ -271,7 +471,7 @@ export class Engine {
 
   getStatus(): EngineStatus {
     const b = this.builder.getStatus();
-    return { warming: this.warming, building: b.building, lastBuildMs: b.lastBuildMs };
+    return { warming: this.warming, building: b.building, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() ? { finishing: true } : {}) };
   }
 
   onStatus(cb: (s: EngineStatus) => void): () => void {
@@ -287,7 +487,7 @@ export class Engine {
   private emitStatus(): void {
     const s = this.getStatus();
     const l = this.lastStatus;
-    if (s.warming === l.warming && s.building === l.building && s.lastBuildMs === l.lastBuildMs) return;
+    if (s.warming === l.warming && s.building === l.building && s.lastBuildMs === l.lastBuildMs && s.finishing === l.finishing) return;
     this.lastStatus = s;
     this.statusListeners.forEach((f) => f(s));
   }
@@ -309,6 +509,12 @@ export class Engine {
         res();
       }, WARM_TIMEOUT_MS);
     });
+    const cancelled = new Promise<void>((res) => {
+      this.endWarmUp = () => {
+        if (timer) clearTimeout(timer);
+        res();
+      };
+    });
     let warm: Promise<void>;
     try {
       warm = Promise.resolve(r.warmUp());
@@ -316,7 +522,7 @@ export class Engine {
       warm = Promise.reject(e);
     }
     const settled = warm.catch((e) => console.warn('renderer warm-up failed', e));
-    this.warmPromise = Promise.race([settled, timeout]).then(() => {
+    this.warmPromise = Promise.race([settled, timeout, cancelled]).then(() => {
       if (timer) clearTimeout(timer);
       if (token !== this.warmToken) return;
       this.warming = false;
@@ -328,6 +534,14 @@ export class Engine {
     void settled.then(() => {
       if (timedOut && token === this.warmToken) this.requestRender();
     });
+  }
+
+  /** The renderer that warms up is going away: no timer, no late frame, and nobody keeps waiting for it. */
+  private cancelWarmUp(): void {
+    this.warmToken++;
+    this.endWarmUp?.();
+    this.endWarmUp = null;
+    this.warmPromise = null;
   }
 
   // ---- view / project --------------------------------------------------------------------------
@@ -350,6 +564,30 @@ export class Engine {
   primeGlitter(): void {
     this.glitterWanted = true;
     void this.renderer?.primeGlitter().then(() => this.requestRender());
+  }
+
+  /**
+   * How the 3D paper mode shows the sheet: posed (a folded card held in three dimensions, ui/pages/card3d), or as built.
+   * Kept across a change of renderer; a renderer without poses ignores it.
+   */
+  setScenePose(pose: ScenePose | null): void {
+    this.scenePose = pose;
+    if (this.renderer?.renderOrbit) (this.renderer as { pose?: ScenePose }).pose = pose ?? undefined;
+    this.requestRender();
+  }
+
+  /** Render inputs for cards that are not on screen (the other pages of a folded card), their pieces built. */
+  async renderInputs(projects: Project[]): Promise<RenderInput[]> {
+    await this.whenIdle();
+    await Promise.all(projects.flatMap((p) => {
+      const gi = groupIndex(p);
+      return p.layers.filter((l) => gi.visible(l)).map((l) => this.builder.ensure(p, l));
+    }));
+    return Promise.all(projects.map(async (p) => {
+      const input = this.renderInput(this.renderOn ? p : workingView(p));
+      const id = p.background.imageAssetId;
+      return { ...input, backgroundImage: id ? await getAssetBitmap(id).catch(() => null) : null };
+    }));
   }
 
   setInteracting(on: boolean): void {
@@ -420,11 +658,12 @@ export class Engine {
     const gi = groupIndex(project);
     for (const layer of project.layers) {
       if (!gi.visible(layer)) continue;
-      const built = isPieceLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
-      if (isPieceLayer(layer) && !built) continue;
+      const built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
+      if (isBuiltLayer(layer) && !built) continue;
       const m = layerMatrix(layer, built);
-      const box = built ? worldBox(built, m) : null;
-      const fp = built ? this.footprints(built, m) : null;
+      // (a craft thing rests on the height under it, which the renderer reads itself: it takes no part in the stacking)
+      const box = built && !built.craft ? worldBox(built, m) : null;
+      const fp = built && !built.craft ? this.footprints(built, m) : null;
       let base = 0;
       if (box && fp)
         for (const b of placed) {
@@ -493,6 +732,18 @@ export class Engine {
     const panMoved = !zoomMoved && this.lastFramePan !== null && (this.view.panX !== this.lastFramePan[0] || this.view.panY !== this.lastFramePan[1]);
     this.lastFramePan = [this.view.panX, this.view.panY];
     const S = viewScale(this.view.zoom, dpr);
+    // the tilted view of a 3D mode draws itself onto the canvas; the straight-down path below never runs for it
+    if (this.view.orbit && this.renderer.renderOrbit) {
+      try {
+        this.lastResult = null;
+        this.renderer.renderOrbit(input, this.view, { interacting: this.interacting });
+        this.afterModeFrame();
+      } catch (e) {
+        console.error('render failed', e);
+      }
+      this.listeners.forEach((f) => f());
+      return;
+    }
     try {
       if (isViewScale(S) && this.renderer.ready) {
         // [W2] S = zoom x dpr above 1: the view frame, the visible region at S (design 3.2). Pan and wheel never set
@@ -514,13 +765,30 @@ export class Engine {
       // GPU memory hygiene
       const keep = new Set<string>();
       for (const rl of input.layers) rl.built?.pieces.forEach((p) => keep.add(p.version));
+      for (const rl of input.layers) if (rl.built?.craft) keep.add(rl.built.version);
       this.renderer.gc(keep);
       this.scheduleSettle();
       this.scheduleLookTick(input);
+      this.afterModeFrame();
     } catch (e) {
       console.error('render failed', e);
     }
     this.listeners.forEach((f) => f());
+  }
+
+  /** The compile whose end already has a frame asked for (Renderer.pieceWait). */
+  private pieceWaited: Promise<void> | null = null;
+
+  /** A progressive mode asks for its next frame here; the standard renderer has neither member. */
+  private afterModeFrame(): void {
+    this.emitStatus();
+    const wait = this.renderer?.pieceWait?.();
+    if (wait && wait !== this.pieceWaited) {
+      this.pieceWaited = wait;
+      void wait.then(() => this.requestRender());
+    }
+    if (this.renderer?.wantsFrame?.()) this.requestRender();
+    if (this.renderer?.progress) this.emitMode();
   }
 
   /**
@@ -569,7 +837,7 @@ export class Engine {
    * drawn by the whole-frame path (S <= 1). { S, tileX, tileY, width, height, data }: RGBA8, row 0 = the region's top row.
    */
   readViewRegion(): { S: number; tileX: number; tileY: number; width: number; height: number; data: Uint8Array } | null {
-    return this.renderer?.readViewRegion() ?? null;
+    return this.renderer?.readViewRegion?.() ?? null;
   }
 
   // ---- hit testing / geometry ------------------------------------------------------------------
@@ -594,6 +862,11 @@ export class Engine {
         const [lx, ly] = mat3Apply(mat3Invert(layerMatrix(l, null)), x, y);
         // stroke widths scale with the layer; the extra tolerance is in canvas mm
         if (hitGlueStrokes(l.strokes, lx, ly, pxmm, GLUE_HIT_TOL_MM / Math.max(1e-3, Math.abs(l.transform.scale)))) return l.id;
+        continue;
+      }
+      if (l.kind === 'craft') {
+        const [lx, ly] = mat3Apply(mat3Invert(layerMatrix(l, null)), x, y);
+        if (hitCraft(p, l, pxmm, lx, ly)) return l.id;
         continue;
       }
       const built = this.builder.latest(l.id);
@@ -622,6 +895,10 @@ export class Engine {
       const k = pxPerMm(p.canvas.dpi);
       return l.strokes.map((s) => strokeOutline(s.points, (s.widthMm * k) / 2).map(([x, y]) => mat3Apply(m, x, y))).filter((r) => r.length > 2);
     }
+    if (l.kind === 'craft') {
+      const m = layerMatrix(l, null);
+      return craftRings(p, l, pxPerMm(p.canvas.dpi)).map((r) => r.map(([x, y]) => mat3Apply(m, x, y)));
+    }
     const built = this.builder.latest(l.id);
     if (!built) return [];
     const m = layerMatrix(l, built);
@@ -643,6 +920,10 @@ export class Engine {
       const m = layerMatrix(l, null);
       return ptsBox(boxCorners(b).map(([x, y]) => mat3Apply(m, x, y)));
     }
+    if (l.kind === 'craft') {
+      const m = layerMatrix(l, null);
+      return ptsBox(boxCorners(craftLocalBox(p, l, pxPerMm(p.canvas.dpi))).map(([x, y]) => mat3Apply(m, x, y)));
+    }
     const built = this.builder.latest(l.id);
     if (!built) return null;
     return worldBox(built, layerMatrix(l, built));
@@ -653,6 +934,9 @@ export class Engine {
     for (let guard = 0; guard < 100; guard++) {
       const p = this.project;
       if (!p) return;
+      // the card's printed picture too (an export just after a page turn or a load must not come out blank)
+      const face = p.background.imageAssetId;
+      if (face && this.bgImage?.id !== face) await getAssetBitmap(face).then((bmp) => void (this.bgImage = { id: face, bmp }), () => {});
       const gi = groupIndex(p);
       await Promise.all(p.layers.filter((l) => gi.visible(l)).map((l) => this.builder.ensure(p, l)));
       // glitter deposits: start the decode of any visible one that is not in memory (after an Undo, a Redo or a reopen it may
@@ -675,22 +959,79 @@ export class Engine {
    * exportSize(project, scale) = outputSize(captureLayout(...), scale): the frame, table margin included.
    * Always the full render of the project, whatever the Render view switch says (exports, the Export dialog preview
    * and saved-file thumbnails: a toggle never changes exported pixels).
+   * Straight down, unless the caller asks for the `tilted` picture and the mode can make one (same size either way).
    */
-  async exportPng(scale = 1): Promise<Blob> {
+  async exportPng(scale = 1, quality: ExportQuality = 'final', as?: Project, tilted?: OrbitShot | null): Promise<Blob> {
+    // (again while the renderer changes under us: the file must come from the one the user sees now, with its programs ready)
+    for (let tries = 0; tries < 20; tries++) {
+      await this.modeSettled();
+      if (this.lostIn) throw new Error('The graphics card is being reset. Try again in a moment.');
+      if (!this.renderer || !this.project) throw new Error('engine not attached');
+      await this.whenWarm();
+      await this.whenIdle();
+      if (!this.pendingMode && !this.warming) break;
+    }
     if (!this.renderer || !this.project) throw new Error('engine not attached');
-    await this.whenWarm();
-    await this.whenIdle();
-    if (!this.renderer || !this.project) throw new Error('engine not attached');
-    const want = exportSize(this.project, scale);
-    const px = this.renderer.renderToPixels(this.renderInput(this.project), scale);
-    if (px.width !== want.w || px.height !== want.h) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
+    // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
+    const project = as ?? this.project;
+    const want = exportSize(project, scale);
+    let input = this.renderInput(project);
+    const draw = async () => {
+      const r = this.renderer!;
+      r.missedFullPiece = false;
+      // a file is always the flat card, also while the folded card is being looked at
+      const posed = this.scenePose ? (r as { pose?: ScenePose }) : null;
+      if (posed) posed.pose = undefined;
+      try {
+        const px = tilted && r.orbitToPixels ? r.orbitToPixels(input, tilted, want.w, want.h, quality) : r.renderToPixelsAsync ? await r.renderToPixelsAsync(input, scale, quality) : r.renderToPixels(input, scale, quality);
+        return { r, px };
+      } finally {
+        if (posed) posed.pose = this.scenePose ?? undefined;
+      }
+    };
+    let { r, px } = await draw();
+    // an export never leaves a feature out: wait (without blocking) for the program the frame missed, then draw again
+    for (let tries = 0; r.missedFullPiece && tries < 3; tries++) {
+      while (this.renderer === r && r.pieceWait?.()) await new Promise((res) => setTimeout(res, 100));
+      if (!this.renderer || !this.project) throw new Error('engine not attached');
+      input = this.renderInput(project);
+      ({ r, px } = await draw());
+    }
+    if (!tilted && (px.width !== want.w || px.height !== want.h)) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
     const c = new OffscreenCanvas(px.width, px.height);
     const ctx = c.getContext('2d')!;
     const img = ctx.createImageData(px.width, px.height);
     img.data.set(px.data);
     ctx.putImageData(img, 0, 0);
     this.requestRender();
+    if (tilted && (px.width !== want.w || px.height !== want.h)) {
+      // (more pixels than a tilted picture is drawn with)
+      const big = new OffscreenCanvas(want.w, want.h);
+      const g = big.getContext('2d')!;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(c, 0, 0, want.w, want.h);
+      return big.convertToBlob({ type: 'image/png' });
+    }
     return c.convertToBlob({ type: 'image/png' });
+  }
+
+  /** The tilted view on screen, when there is one and it can be saved as a picture (not of the folded card: a file is always the flat one). */
+  tiltedShot(): OrbitShot | null {
+    if (this.scenePose) return null;
+    const { orbit, viewportW, viewportH } = this.view;
+    return orbit && this.renderer?.orbitToPixels && viewportW > 0 && viewportH > 0 ? { ...orbit, aspect: viewportW / viewportH } : null;
+  }
+
+  /** Waits for a renderer that is still being loaded (an export right after a switch uses the mode the user chose). */
+  private async modeSettled(): Promise<void> {
+    if (!this.pendingMode || !this.canvas) return;
+    await new Promise<void>((res) => {
+      const off = this.onModeStatus((s) => {
+        if (s.pending) return;
+        off();
+        res();
+      });
+    });
   }
 
   getView(): ViewState {

@@ -107,7 +107,7 @@ export function normalizeMix(raw: unknown, firstInk: string): { ink: string; sha
 }
 export const DEFAULT_GLITTER_INK = GLITTER_INKS[0].id;
 
-/** Asset id of a deposit: 'gd' + 16 hex digits (two FNV-1a passes over the bytes, glitter/deposit/asset.ts). */
+/** Asset id of a deposit: 'gd' + 16 hex digits (two FNV-1a passes over the bytes, glitter/deposit/hash.ts). */
 export const DEPOSIT_ID_RE = /^gd[0-9a-f]{16}$/;
 export const GLITTER_MIME = 'application/x-gluesday-glitter';
 export const GLITTER_ASSET_NAME = 'glitter.glitter';

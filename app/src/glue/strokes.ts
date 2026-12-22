@@ -5,9 +5,12 @@
 import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
-import { hotStrings, paintHotStroke } from './hotGlue';
+import { addCrossingPools, hotStrings, paintHotStroke } from './hotGlue';
+import { pressField, stepProfile, type PressInput, type StepProfile } from './hotPress';
+import { handDot, handPath, type HandPath } from './handPath';
 import { clamp01, fbm2, lerp, noise1, noise2, smoothstep } from './noise';
 import { stampFoamPad } from './painters';
+import { beadHand, pressureFactor, type BeadHand } from './strokeHand';
 import { edt } from './sdf';
 
 export interface StrokeMap {
@@ -39,11 +42,23 @@ function resample(pts: [number, number][], step: number): [number, number][] {
   }
   const last = pts[pts.length - 1];
   const pl = out[out.length - 1];
-  if (Math.hypot(last[0] - pl[0], last[1] - pl[1]) > step * 0.2) out.push([last[0], last[1]]);
+  // (out.length < 2: a dab, or a stroke shorter than that: it must keep one segment or nothing is drawn)
+  if (out.length < 2 || Math.hypot(last[0] - pl[0], last[1] - pl[1]) > step * 0.2) out.push([last[0], last[1]]);
   return out;
 }
 
+/**
+ * Strings dragged off the end of a hot-glue bead: the plain draw (0..2) plus a clumsy hand's extra strays (their own hash of
+ * the stroke seed: the plain strings keep their draws); none at all for a flawless hand.
+ */
+function stringCount(hand: BeadHand, plain: number, sd: number): number {
+  if (hand.perfect) return 0;
+  return plain + (hand.stray > 0 ? Math.floor(hand.stray + new Rng(hashSeed(sd, 'bead-stray')).float()) : 0);
+}
+
 interface StrokeParam {
+  /** still wet: a full dome instead of the dried, sunk one */
+  wet?: boolean;
   pts: [number, number][];
   /** Distance (mm) to the polyline, arc length s and signed offset t of the nearest point, per cell. */
   best: Float32Array;
@@ -53,6 +68,10 @@ interface StrokeParam {
   halfW: number;
   total: number;
   sd: number;
+  /** The hand that squeezed it (default Weekend crafter: the plain look). */
+  hand?: BeadHand;
+  /** What that hand did along the line (handPath.ts). */
+  walk?: HandPath | null;
 }
 
 /**
@@ -65,36 +84,71 @@ interface StrokeParam {
  */
 function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
   const { best, S, T, n, halfW, total, sd } = P;
-  const beadness = smoothstep(6, 3.5, halfW * 2);
+  const hand = P.hand ?? beadHand(0.5);
+  // (a small dab is a bead: there was no stroke to brush it out; a wide one stays a flat patch)
+  const dab = total < halfW;
+  const beadness = dab ? smoothstep(10, 7, halfW * 2) : smoothstep(6, 3.5, halfW * 2);
   const tail = Math.min(total * 0.35, rng.range(4, 8));
+  // where the two ends are and which way the brush went there (x, y, unit direction)
+  const endAt = (a: [number, number], rest: [number, number][], back: boolean): [number, number, number, number] => {
+    const b = rest.find((p) => Math.hypot(p[0] - a[0], p[1] - a[1]) > 1.5) ?? rest[rest.length - 1];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, sg = back ? 1 : -1;
+    return [a[0], a[1], (sg * (b[0] - a[0])) / l, (sg * (b[1] - a[1])) / l];
+  };
+  const ends = [endAt(P.pts[0], P.pts, true), endAt(P.pts[P.pts.length - 1], [...P.pts].reverse(), false)];
   for (let k = 0; k < n; k++) {
-    if (best[k] > halfW * 1.35 + 1) continue;
+    const walk = P.walk;
+    if (best[k] > halfW * (walk ? 2.4 : 1.9) + 1) continue; // (a dab with its start blob reaches 1.75 halfW: a tighter bound cuts it along the cells)
     const s = S[k], lv = T[k];
+    const j = walk ? Math.max(0, Math.min(walk.widen.length - 1, Math.round(s / walk.ds))) : 0;
     // bottle line: lumpy width, a blob where the nozzle touched down, thinner tail
-    const startBlob = 1 + 0.35 * Math.exp(-s / 1.5) * beadness;
-    const tailT = clamp01((total - s) / Math.min(4, total * 0.3));
-    const wob = 2 * (noise1(s * 0.22, sd) - 0.5) * lerp(0.1, 0.25, beadness) + 2 * (noise1(s * 0.9, sd + 7) - 0.5) * 0.04 * (1 - beadness);
-    const w = halfW * (1 + wob) * startBlob * lerp(1, 0.5 + 0.5 * tailT, beadness);
-    const av = Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3);
-    if (av > w + 0.2) continue;
+    const startBlob = 1 + 0.35 * hand.start * Math.exp(-s / 1.5) * beadness;
+    const tailT = total < halfW ? 1 : clamp01((total - s) / Math.min(4, total * 0.3));
+    const wob = (2 * (noise1(s * 0.22, sd) - 0.5) * lerp(0.1, 0.25, beadness) + 2 * (noise1(s * 0.9, sd + 7) - 0.5) * 0.04 * (1 - beadness)) * hand.wobble;
+    const rag = hand.rag > 0 && tailT < 1 ? 1 + hand.rag * 2 * (noise1(s * 1.3, sd + 31) - 0.5) * (1 - tailT) * beadness : 1;
+    // (behind the first point there is no arc length for the wobble to run on, so a wide blob's cap would be a compass
+    // circle: it gets its own unevenness from the place on the card, and a weaker rim)
+    const cap = (1 - smoothstep(0, halfW * 1.2, Math.min(s, total - s))) * (1 - beadness) * (dab ? 0 : 1);
+    const lobe = cap > 0 ? (noise2(f.X(k % f.w) * 0.42, f.Y((k / f.w) | 0) * 0.42, sd + 40) - 0.5) * 0.55 * cap * hand.wobble : 0;
+    // (a puddle of wet glue is never a compass circle: a few slow bays round it, from the place on the card)
+    const bay = P.wet && dab && !hand.perfect ? (noise2(f.X(k % f.w) * 0.3, f.Y((k / f.w) | 0) * 0.3, sd + 41) - 0.5) * 0.1 : 0;
+    const w = halfW * (1 + wob + lobe + bay) * startBlob * lerp(1, 0.5 + 0.5 * tailT, beadness) * rag * pressureFactor(hand, noise1(s * 0.11, sd + 21)) * (walk ? walk.widen[j] : 1);
+    const av = dab ? best[k] : Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3 * hand.wobble * smoothstep(0, 2, Math.min(s, total - s)));
+    if (av > w + (P.wet ? 0.5 : 0.2)) continue;
     // coverage edge in mm (not relative to the width): a wide smear still has a crisp edge
-    let cov = smoothstep(w + 0.12, w - 0.28, av);
+    // (still wet the outline is drawn where this crosses a half, and it is crisp: a straight ramp over about four cells,
+    // because a short S curve sampled on the cells comes out as a scalloped edge, like a bottle cap)
+    let cov = P.wet ? clamp01(0.5 + (w - 0.08 - av) / 0.9) : smoothstep(w + 0.12, w - 0.28, av);
     if (cov <= 0) continue;
     // brushed film: bristle tracks along the stroke, a meniscus rim, a dry-brush tail that breaks up
-    const streak = 0.6 * noise2(lv * 1.6 + 11, s * 0.04, sd) + 0.4 * noise2(lv * 4.1 - 7, s * 0.09, sd + 1);
+    // beyond an end `lv` is the distance to the end point, and bristle tracks by it would be rings: there the tracks run
+    // on in the direction the brush was going
+    let across = lv, along = s;
+    if (!dab && (s < 0.05 || total - s < 0.05)) {
+      const [ex, ey, ux, uy] = s < 0.05 ? ends[0] : ends[1];
+      const px = f.X(k % f.w) - ex, py = f.Y((k / f.w) | 0) - ey;
+      across = px * -uy + py * ux;
+      along = s + px * ux + py * uy;
+    }
+    const streak = 0.6 * noise2(across * 1.6 + 11, along * 0.04, sd) + 0.4 * noise2(across * 2.9 - 7, along * 0.09, sd + 1);
     // (brush ridges ~0.1 mm high: their slopes swing the reflection of the lamp in and out: streaky gloss)
-    let hFilm = 0.09 + 0.14 * streak + 0.24 * Math.exp(-(((w - 0.38 - av) / 0.3) ** 2));
+    let hFilm = 0.09 + 0.14 * streak + 0.24 * (1 - 0.6 * cap) * Math.exp(-(((w - 0.38 - av) / (0.3 + 0.3 * cap)) ** 2));
     let sFilm = 0.6 + 0.4 * streak;
-    const q = (s - (total - tail)) / tail;
-    if (q > 0 && beadness < 1) {
-      const drop = smoothstep(0.25, 0.75, streak) < q * 0.95 ? 0.12 : 1;
+    const q = total < halfW ? 0 : Math.min(1, (along - (total - tail)) / tail);
+    if (q > 0 && beadness < 1 && !hand.perfect) {
+      // (each track thins out along its own length; a hard cut would leave loose islands with corners)
+      const drop = 1 - 0.9 * smoothstep(q * 0.95 + 0.12, q * 0.95 - 0.12, smoothstep(0.25, 0.75, streak));
       hFilm *= (1 - 0.55 * q) * drop;
-      sFilm *= drop;
+      sFilm *= drop * (1 - 0.6 * smoothstep(0.45, 1, q)); // (and ever thinner towards where the brush left the paper)
     }
     const t = Math.min(1, av / Math.max(w, 1e-3));
     const hBead = Math.sqrt(1 - t * t) * Math.min(1, w / 1.5 + 0.25);
-    const h = lerp(hFilm, hBead, beadness) * cov;
-    cov *= lerp(sFilm, 1, beadness);
+    // dried, the bead has sunk to a thin middle with a low raised rim on both sides; wet, it is still a full dome
+    const rim = Math.exp(-(((w - 0.35 - av) / 0.28) ** 2)) * Math.min(1, w);
+    const hDry = P.wet ? hBead : hBead * 0.45 + 0.3 * rim;
+    const h = lerp(hFilm, hDry, beadness) * cov * (walk ? walk.thick[j] * (1 - 0.3 * walk.groove[j] * Math.exp(-((av / Math.max(w, 0.2)) ** 2) * 12)) : 1);
+    // (nothing brushed a dab: no bristle gaps in it)
+    if (!dab) cov *= lerp(sFilm, 1, beadness);
     if (cov > f.surf[k]) f.surf[k] = cov;
     if (h > f.height[k]) f.height[k] = h;
     if (beadness < 1) {
@@ -108,7 +162,8 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
   }
   // microbubbles trapped in the film: little domes on top of it
   const area = total * halfW * 2;
-  const nB = Math.min(80, Math.round(area / lerp(22, 60, beadness)));
+  // (no trapped air under a flawless hand)
+  const nB = hand.perfect ? 0 : Math.min(80, Math.round(area / lerp(22, 60, beadness)));
   for (let i = 0, placed = 0; i < nB * 6 && placed < nB; i++) {
     const k0 = Math.floor(rng.float() * n);
     if (best[k0] > halfW * 0.8 || f.surf[k0] < 0.3) continue;
@@ -161,18 +216,72 @@ function farField(f: GlueField, best: Float32Array, S: Float32Array, T: Float32A
 /**
  * @param mess 0..1 (the layer's resolved look.glue.mess; default 0.5): lumps / crumbs / overspray
  *   mist around the stroke. Include it in any cache key.
+ * @param skill the LADDER value of the hand that laid it (model/skill.ts; default Weekend crafter = the plain look). Include it
+ *   in any cache key.
  */
-export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: number, seed: number, mess = 0.5): StrokeMap | null {
+export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: number, seed: number, mess = 0.5, skill = 0.5, wet = false): StrokeMap | null {
   if (type === 'none' || type === 'tape-corners' || !stroke.points.length) return null;
   const M = Math.max(0, Math.min(1, Number.isFinite(mess) ? mess : 0.5));
   const rng = new Rng(hashSeed(seed, 'glue-stroke', type));
-  const halfW = Math.max(0.3, stroke.widthMm / 2);
+  let halfW = Math.max(0.3, stroke.widthMm / 2);
   // stroke polyline in mm (layer px / pxPerMm); single points become a tiny dab
   let ptsMm = stroke.points.map(([x, y]) => [x / pxPerMm, y / pxPerMm] as [number, number]);
   if (ptsMm.length === 1) ptsMm = [ptsMm[0], [ptsMm[0][0] + 0.01, ptsMm[0][1]]];
+  // white glue from a bottle is in the same hand as the hot-glue gun (handPath.ts)
+  let walk: HandPath | null = null;
+  let dot = 1;
+  if (type === 'pva') {
+    const hs = hashSeed(seed, Math.round(ptsMm[0][0] * 4), Math.round(ptsMm[0][1] * 4), 'hand');
+    let len = 0;
+    for (let i = 1; i < ptsMm.length; i++) len += Math.hypot(ptsMm[i][0] - ptsMm[i - 1][0], ptsMm[i][1] - ptsMm[i - 1][1]);
+    if (len < stroke.widthMm / 2) {
+      const d = handDot(skill, hs);
+      dot = d.size;
+      ptsMm = ptsMm.map(([x, y]) => [x + d.dx, y + d.dy] as [number, number]);
+    } else {
+      walk = handPath(ptsMm, skill, hs);
+      if (walk) ptsMm = walk.pts;
+    }
+  }
+  // still wet: where the bottle lifted it pulled a thread after it, thinning to a point
+  let pull: [number, number, number][] | null = null;
+  /** A dab's tip: base, bend and point (mm), base radius (mm), height (of the map's full height). */
+  let tip: number[] | null = null;
+  if (wet && (type === 'pva' || type === 'glitter-glue')) {
+    const r = new Rng(hashSeed(seed, 'pull'));
+    const end = ptsMm[ptsMm.length - 1];
+    let from = ptsMm[0];
+    for (let i = ptsMm.length - 2; i >= 0; i--) if (Math.hypot(end[0] - ptsMm[i][0], end[1] - ptsMm[i][1]) > 2) { from = ptsMm[i]; break; }
+    let a = Math.hypot(end[0] - from[0], end[1] - from[1]) > 0.5 ? Math.atan2(end[1] - from[1], end[0] - from[0]) : r.range(0, Math.PI * 2);
+    // (a dab's thread is short against the dab; a line has already thinned where it ends)
+    const single = from === ptsMm[0] && Math.hypot(end[0] - from[0], end[1] - from[1]) <= 2;
+    // (a dab keeps no thread on the card, only a tip on top of it, below)
+    const len = single ? 0 : halfW * dot * r.range(0.5, 1.3) + 1.5;
+    const root = halfW * dot * 0.42;
+    if (single) {
+      // how stiff this squeeze came out: runny glue lies down flat, thick glue keeps the small tip the nozzle drew up.
+      // Glitter glue is the thicker of the two; a big puddle is the runnier.
+      const stiff = r.float() * (type === 'glitter-glue' ? 1.4 : 1) * (halfW * dot > 3.2 ? 0.7 : 1);
+      if (stiff > 0.3) {
+        const R = halfW * dot, off = R * r.range(0.05, 0.25), lean = R * r.range(0.45, 0.75), turn = r.range(-1, 1);
+        const bx = end[0] - Math.cos(a) * off, by = end[1] - Math.sin(a) * off;
+        tip = [bx, by, bx + Math.cos(a) * lean * 0.6, by + Math.sin(a) * lean * 0.6, bx + Math.cos(a + turn) * lean, by + Math.sin(a + turn) * lean, Math.max(0.6, R * 0.4), 0.4 + 0.25 * Math.min(1, stiff - 0.3)];
+      }
+    }
+    const bend = r.range(0.6, 2.2) * (r.float() < 0.5 ? -1 : 1);
+    let x = end[0], y = end[1];
+    pull = [];
+    for (let i = 0; i <= 14 && len > 0; i++) {
+      pull.push([x, y, root * (1 - i / 14) ** 1.6 + 0.14]);
+      x += (Math.cos(a) * len) / 14;
+      y += (Math.sin(a) * len) / 14;
+      a += bend / 14;
+    }
+  }
   // spray: the mist reaches a few mm past the wet band (more when sprayed sloppily)
   const mistMm = type === 'spray' ? lerp(2, 7, M) : 0;
-  const margin = halfW + (type === 'hot-glue' ? 20 : type === 'spray' ? Math.max(6, halfW * 1.2 + mistMm * 3) : 4);
+  halfW *= dot;
+  const margin = halfW + (type === 'hot-glue' ? 20 : type === 'spray' ? Math.max(6, halfW * 1.2 + mistMm * 3) : (walk || dot > 1 ? 4 + halfW : 4) + (pull ? halfW * 3 + 5 : 0));
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const [x, y] of ptsMm) {
     minX = Math.min(minX, x); minY = Math.min(minY, y);
@@ -194,7 +303,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   // exact nearest-segment search only near the stroke (each resampled 0.8 mm segment scans a box of
   // +-reach): the spray mist further out is filled in by farField (a box of +-margin per segment
   // made spray strokes ~10x slower: 0.1-1.2 s on the main thread per stroke)
-  const reach = halfW * (type === 'hot-glue' ? 1.9 : 1) + 2.5;
+  const reach = halfW * (type === 'hot-glue' ? 1.9 : walk ? 2.2 : 1) + 2.5;
   let cum = 0;
   for (let i = 1; i < pts.length; i++) {
     const [ax, ay] = pts[i - 1];
@@ -221,6 +330,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   const total = Math.max(cum, 0.01);
   if (type === 'spray') farField(f, best, S, T, reach);
   const sd = rng.int(0, 1 << 30);
+  const hand = beadHand(skill);
   switch (type) {
     case 'glue-stick': {
       const tail = Math.min(total * 0.4, rng.range(3, 8));
@@ -228,23 +338,29 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
         if (best[k] > halfW + 0.5) continue;
         const s = S[k], lv = T[k];
         const av = Math.abs(lv);
-        const half = halfW * (1 + 0.03 * (noise1(s * 0.35, sd) - 0.5));
+        // uneven pressure of a clumsy hand: a swath that swells and pinches (1 at Weekend crafter and above)
+        const press = pressureFactor(hand, noise1(s * 0.11, sd + 21));
+        const q = total < halfW ? 0 : (s - (total - tail)) / tail;
+        let half = halfW * (1 + 0.03 * hand.wobble * (noise1(s * 0.35, sd) - 0.5)) * (1 + 0.6 * (press - 1));
+        if (hand.rag > 0 && q > 0) half *= 1 + hand.rag * 1.4 * (noise1(s * 1.1, sd + 31) - 0.5) * Math.min(1, q);
         const e = smoothstep(half, half - Math.min(0.45, half * 0.3), av);
         if (e <= 0) continue;
         const ridge = Math.exp(-(((half - 0.7 - av) / 0.45) ** 2)) * 0.35;
         const st = 0.62 * noise2(lv * 1.5 + 11, s * 0.035, sd) + 0.38 * noise2(lv * 4.2 - 7, s * 0.07, sd + 1);
         let d = 0.8 * e * (0.3 + 0.85 * smoothstep(0.22, 0.62, st)) * (1 + ridge);
-        d *= 1 + 0.5 * Math.exp(-s / 1.6);
-        const q = (s - (total - tail)) / tail;
+        d *= 1 + 0.5 * hand.start * Math.exp(-s / 1.6);
+        // where the stick barely touched there is little glue (thin spots), where it was mashed down a fat patch
+        if (press !== 1) d *= press < 1 ? press * press : press;
         if (q > 0) {
           d *= smoothstep(1.05, 0.55, q);
-          if (st < q * 0.85) d *= 0.12;
+          // the dry end breaks up into patches; a flawless hand lifts off in one clean fade
+          if (!hand.perfect && st < q * 0.85 * (1 + 0.4 * hand.rag)) d *= 0.12;
         }
         f.surf[k] = clamp01(d);
       }
       // the odd small crumb ("glue booger") rolled off the stick, left at the side of the swath or
       // where it lifted off; small (0.4-1 mm) and rare, always attached to the smear
-      const nL = Math.floor(M * (0.4 + total / 45) + rng.float());
+      const nL = hand.perfect ? 0 : Math.floor(M * (0.4 + total / 45) + rng.float());
       for (let i = 0, placed = 0; i < nL * 30 && placed < nL; i++) {
         const k = Math.floor(rng.float() * n);
         const atEnd = S[k] > total - 1.5;
@@ -256,14 +372,29 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
       break;
     }
     case 'pva': {
-      paintPvaStroke(f, rng, { pts, best, S, T, n, halfW, total, sd });
+      paintPvaStroke(f, rng, { pts, best, S, T, n, halfW, total, sd, hand, walk, wet });
+      // coils and second passes of an unsteady hand
+      for (const chain of walk?.extra ?? []) {
+        const r = halfW * 0.6;
+        for (let i = 1; i < chain.length; i++) {
+          const [ax, ay] = [chain[i - 1][0] - minX, chain[i - 1][1] - minY], [bx, by] = [chain[i][0] - minX, chain[i][1] - minY];
+          const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1e-9;
+          f.box(Math.min(ax, bx) - r - 0.3, Math.min(ay, by) - r - 0.3, Math.max(ax, bx) + r + 0.3, Math.max(ay, by) + r + 0.3, (k, x, y) => {
+            const u = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / l2));
+            const d = Math.hypot(x - ax - vx * u, y - ay - vy * u) / r;
+            if (d >= 1) return;
+            f.surf[k] = Math.max(f.surf[k], smoothstep(1, 0.7, d));
+            f.height[k] = Math.max(f.height[k], 0.65 * Math.sqrt(1 - d * d));
+          });
+        }
+      }
       break;
     }
     case 'hot-glue': {
       // a smooth rope with a nozzle blob at the start and a pointed tail (hotGlue.ts), and a hair or
       // two trailing from the end
-      paintHotStroke(f, { best, S, total, halfW, seed: sd });
-      const nStr = rng.int(0, 2);
+      paintHotStroke(f, { best, S, total, halfW, seed: sd, hand, pts, T });
+      const nStr = stringCount(hand, rng.int(0, 2), sd);
       const [ex, ey] = pts[pts.length - 1];
       const starts: [number, number, number][] = [];
       for (let i = 0; i < nStr; i++) starts.push([ex, ey, rng.range(0, Math.PI * 2)]);
@@ -279,9 +410,9 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
         const s = S[k], lv = T[k];
         // a blob where the nozzle first touched down, a thinner tail where it lifted off
         const startBlob = 1 + 0.35 * Math.exp(-s / 1.5);
-        const tailT = clamp01((total - s) / Math.min(4, total * 0.3));
+        const tailT = total < halfW ? 1 : clamp01((total - s) / Math.min(4, total * 0.3));
         const w = halfW * (1 - lumpy + 2 * lumpy * noise1(s * 0.22, sd)) * startBlob * (0.5 + 0.5 * tailT);
-        const av = Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3);
+        const av = total < halfW ? best[k] : Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3 * smoothstep(0, 2, Math.min(s, total - s)));
         if (av < w) {
           const t = av / w;
           const prof = Math.sqrt(1 - t * t);
@@ -378,6 +509,35 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
       break;
     }
   }
+  for (let i = 1; i < (pull?.length ?? 0); i++) {
+    const [ax, ay, ar] = [pull![i - 1][0] - minX, pull![i - 1][1] - minY, pull![i - 1][2]];
+    const [bx, by, br] = [pull![i][0] - minX, pull![i][1] - minY, pull![i][2]];
+    const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1e-9;
+    f.box(Math.min(ax, bx) - ar - 0.3, Math.min(ay, by) - ar - 0.3, Math.max(ax, bx) + ar + 0.3, Math.max(ay, by) + ar + 0.3, (k, x, y) => {
+      const u = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / l2));
+      const d = Math.hypot(x - ax - vx * u, y - ay - vy * u) / lerp(ar, br, u);
+      if (d >= 1) return;
+      f.surf[k] = Math.max(f.surf[k], smoothstep(1, 0.7, d));
+      f.height[k] = Math.max(f.height[k], Math.min(0.4, lerp(ar, br, u) / 2.4) * Math.sqrt(1 - d * d));
+      if (type === 'glitter-glue') f.glit[k] = Math.max(f.glit[k], smoothstep(1, 0.7, d));
+    });
+  }
+  if (tip) {
+    // a little horn leaning over: two tapering pieces added on top of the dome
+    const [x0, y0, x1, y1, x2, y2, R, lift] = tip;
+    const part = [[x0, y0, x1, y1, R, R * 0.55, lift, lift * 0.75], [x1, y1, x2, y2, R * 0.55, 0.2, lift * 0.75, 0.12]];
+    const add = new Float32Array(f.height.length);
+    for (const [px, py, qx, qy, r0, r1, h0, h1] of part) {
+      const ax = px - minX, ay = py - minY, vx = qx - px, vy = qy - py, l2 = vx * vx + vy * vy || 1e-9;
+      f.box(Math.min(ax, ax + vx) - r0, Math.min(ay, ay + vy) - r0, Math.max(ax, ax + vx) + r0, Math.max(ay, ay + vy) + r0, (k, x, y) => {
+        const u = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / l2));
+        const d = Math.hypot(x - ax - vx * u, y - ay - vy * u) / lerp(r0, r1, u);
+        if (d < 1) add[k] = Math.max(add[k], lerp(h0, h1, u) * (1 - d * d) ** 2);
+      });
+    }
+    // (a wet dome is already at the map's full height: the glue in the tip comes out of the dome, which sits lower)
+    for (let k = 0; k < add.length; k++) f.height[k] = f.height[k] * (1 - lift) + add[k];
+  }
   // (hot glue codes a distance in G: it keeps clear of the border itself, see hotGlue.finishHot)
   if (type !== 'hot-glue') f.fadeBorder(1);
   return {
@@ -390,13 +550,105 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   };
 }
 
+export type HotMap = StrokeMap & {
+  dome?: Uint8ClampedArray;
+  /** The hairs drawn into the map, as lines in source px (3D makes real threads of them). */
+  hairs: { pts: [number, number][]; widthMm: number }[];
+};
+
+/** Three box blurs of radius r cells (close to a Gaussian), zero outside. */
+function blurred(h: Float32Array, w: number, rows: number, r: number): Float32Array {
+  let src = h;
+  const tmp = new Float32Array(h.length);
+  const pre = new Float64Array(Math.max(w, rows) + 1);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < w; x++) pre[x + 1] = pre[x] + src[y * w + x];
+      for (let x = 0; x < w; x++) tmp[y * w + x] = (pre[Math.min(w, x + r + 1)] - pre[Math.max(0, x - r)]) / (2 * r + 1);
+    }
+    const out = new Float32Array(h.length);
+    for (let x = 0; x < w; x++) {
+      for (let y = 0; y < rows; y++) pre[y + 1] = pre[y] + tmp[y * w + x];
+      for (let y = 0; y < rows; y++) out[y * w + x] = (pre[Math.min(rows, y + r + 1)] - pre[Math.max(0, y - r)]) / (2 * r + 1);
+    }
+    src = out;
+  }
+  return src;
+}
+
+/** The blurred height goes to R. */
+function domeMap(h: Float32Array, w: number, rows: number, r: number): Uint8ClampedArray {
+  const src = blurred(h, w, rows, r);
+  const data = new Uint8ClampedArray(h.length * 4);
+  for (let k = 0; k < h.length; k++) {
+    data[k * 4] = src[k] * 255;
+    data[k * 4 + 3] = 255;
+  }
+  return data;
+}
+
+/** The points where two polylines cross. */
+function crossingsOf(a: [number, number][], b: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 1; i < a.length; i++) {
+    const [px, py] = a[i - 1], rx = a[i][0] - px, ry = a[i][1] - py;
+    for (let j = 1; j < b.length; j++) {
+      const [qx, qy] = b[j - 1], sx = b[j][0] - qx, sy = b[j][1] - qy;
+      const d = rx * sy - ry * sx;
+      if (Math.abs(d) < 1e-9) continue;
+      const t = ((qx - px) * sy - (qy - py) * sx) / d;
+      const u = ((qx - px) * ry - (qy - py) * rx) / d;
+      if (t >= 0 && t < 1 && u >= 0 && u < 1) out.push([px + rx * t, py + ry * t]);
+    }
+  }
+  return out;
+}
+
+/** The hand's factors and the steps' along one bead, as one profile. */
+function withHand(step: StepProfile | null, walk: HandPath | null, total: number): StepProfile | null {
+  if (!walk) return step;
+  const ds = 0.25, m = Math.max(2, Math.ceil(total / ds) + 1);
+  const P: StepProfile = { ds, widen: new Float32Array(m), thick: new Float32Array(m), groove: new Float32Array(m), calm: new Float32Array(m), base: new Float32Array(m) };
+  for (let i = 0; i < m; i++) {
+    const w = Math.min(walk.widen.length - 1, i), s = step ? Math.min(step.widen.length - 1, i) : -1;
+    P.widen[i] = bounded(walk.widen[w] * (s >= 0 ? step!.widen[s] : 1));
+    P.thick[i] = bounded(walk.thick[w] * (s >= 0 ? step!.thick[s] : 1));
+    P.groove[i] = Math.max(walk.groove[w], s >= 0 ? step!.groove[s] : 0);
+    if (s >= 0) { P.calm[i] = step!.calm[s]; P.base[i] = step!.base[s]; }
+  }
+  return P;
+}
+
+/** Soft ceiling for a width or thickness factor: unchanged up to 1.4, never past 1.9. */
+const bounded = (v: number): number => (v <= 1.4 ? v : 1.4 + 0.5 * Math.tanh((v - 1.4) / 0.5));
+
 /**
- * All the hot-glue strokes of one layer in ONE map. Hot glue is a single liquid: where a bead crosses or touches an
+ * Surface tension, once, when all the beads of the map are down: the outline and the thickness relax over about half a
+ * millimetre, so there is no slice left over from the sweep, no spike and no corner sharper than a molten bead can hold.
+ * A thin tail is left its width (it has set before it could draw back).
+ */
+function relaxHot(f: GlueField, sigmaMm: number): void {
+  const n = f.w * f.h;
+  const r = Math.max(1, Math.round(sigmaMm / f.mm));
+  // the outline relaxes fully, the dome only enough to lose the ripples: a flattened dome reads milky, not wet
+  const d = blurred(f.surf, f.w, f.h, r), h = blurred(f.height, f.w, f.h, Math.min(r, 2));
+  // (0.5 = the outline; 0.57 = 0.14 mm inside it)
+  for (let k = 0; k < n; k++) {
+    f.surf[k] = f.surf[k] > 0.5 && d[k] < 0.57 ? Math.max(d[k], Math.min(f.surf[k], 0.57)) : d[k];
+    f.height[k] = h[k];
+  }
+}
+
+/** A bead in a hot map that may hold the beads of several layers (hotMerge.ts): its own layer's seed, index and hand. */
+export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number };
+
+/**
+ * All the hot-glue strokes of one layer (or of several melted layers) in ONE map. Hot glue is a single liquid: where a bead crosses or touches an
  * older one the outlines and thicknesses melt together (hotGlue.finishHot merge), which separate per-stroke maps drawn
  * one over the other cannot do (they show as two beads lying on each other, with a dark band where they cross).
  * Each stroke keeps the look it has alone (same per-stroke seed, same shape code).
  */
-export function buildHotLayerMap(list: readonly GlueStroke[], pxPerMm: number, layerSeed: number): StrokeMap | null {
+export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill = 0.5, press?: PressInput): HotMap | null {
   const items = list.filter((s) => s.points.length);
   if (!items.length) return null;
   const mm = items.map((s) => {
@@ -404,20 +656,29 @@ export function buildHotLayerMap(list: readonly GlueStroke[], pxPerMm: number, l
     if (p.length === 1) p = [p[0], [p[0][0] + 0.01, p[0][1]]];
     return p;
   });
-  const margin = Math.max(...items.map((s) => Math.max(0.3, s.widthMm / 2))) + 20;
+  const margin = Math.max(...items.map((s) => Math.max(0.3, s.widthMm / 2))) + 22;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of mm) for (const [x, y] of p) { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); }
   minX -= margin; minY -= margin; maxX += margin; maxY += margin;
   const f = new GlueField({ width: Math.ceil((maxX - minX) * pxPerMm), height: Math.ceil((maxY - minY) * pxPerMm), pxPerMm, maxCells: 600_000, cellMm: 0.22 });
   f.setNoShape();
   const n = f.w * f.h;
+  const flat = pressField(f, press, minX, minY, layerSeed);
+  const laid: { pts: [number, number][]; halfW: number }[] = [];
+  const crossings: { x: number; y: number; halfW: number }[] = [];
   items.forEach((stroke, si) => {
-    const rng = new Rng(hashSeed(hashSeed(layerSeed, si), 'glue-stroke', 'hot-glue'));
+    const hand = beadHand(stroke.skill ?? skill);
+    const rng = new Rng(hashSeed(hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si), 'glue-stroke', 'hot-glue'));
     const halfW = Math.max(0.3, stroke.widthMm / 2);
-    const pts = resample(mm[si].map(([x, y]) => [x - minX, y - minY] as [number, number]), 0.8);
+    // where the nozzle really went (handPath.ts); the drawn points stay what the handles edit
+    const hs = stroke.skill ?? skill;
+    const drawn = mm[si].map(([x, y]) => [x - minX, y - minY] as [number, number]);
+    const walk = handPath(drawn, hs, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'hand'));
+    const pts = resample(walk ? walk.pts : drawn, walk ? 0.6 : 0.8);
     const best = new Float32Array(n).fill(1e9);
     const S = new Float32Array(n);
-    const reach = halfW * 1.9 + 2.5;
+    const T = new Float32Array(n);
+    const reach = halfW * (flat || press?.below.length || walk ? 3.4 : 1.9) + 2.5;
     let cum = 0;
     for (let i = 1; i < pts.length; i++) {
       const [ax, ay] = pts[i - 1];
@@ -431,18 +692,37 @@ export function buildHotLayerMap(list: readonly GlueStroke[], pxPerMm: number, l
         let t = px * ux + py * uy;
         t = t < 0 ? 0 : t > L ? L : t;
         const d = Math.hypot(px - ux * t, py - uy * t);
-        if (d < best[k]) { best[k] = d; S[k] = c0 + t; }
+        if (d < best[k]) { best[k] = d; S[k] = c0 + t; T[k] = (px - ux * t) * -uy + (py - uy * t) * ux >= 0 ? d : -d; }
       });
       cum += L;
     }
     const total = Math.max(cum, 0.01);
     const sd = rng.int(0, 1 << 30);
-    paintHotStroke(f, { best, S, total, halfW, seed: sd });
-    const nStr = rng.int(0, 2);
-    const [ex, ey] = pts[pts.length - 1];
-    const starts: [number, number, number][] = [];
-    for (let i = 0; i < nStr; i++) starts.push([ex, ey, rng.range(0, Math.PI * 2)]);
-    hotStrings(f, rng, { count: nStr, starts, lenScale: 0.6, margin: 1 });
+    const step = withHand(stepProfile(pts, press?.below ?? [], minX, minY, hs), walk, total);
+    paintHotStroke(f, { best, S, total, halfW, seed: sd, hand, pts, T, press: flat, step, extra: walk?.extra });
+    for (const o of laid)
+      for (const c of crossingsOf(o.pts, pts)) {
+        const w = Math.min(o.halfW, halfW);
+        if (!crossings.some((q) => Math.hypot(q.x - c[0], q.y - c[1]) < w * 2)) crossings.push({ x: c[0], y: c[1], halfW: w });
+      }
+    laid.push({ pts, halfW });
   });
-  return { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm };
+  addCrossingPools(f, crossings, layerSeed);
+  relaxHot(f, 0.55 + 0.35 * (1 - skill));
+  const out: HotMap = { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm,
+    hairs: f.stamps.flatMap((s) => (s.kind === 'hotstring' ? [{ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + minX) * pxPerMm, (y + minY) * pxPerMm] as [number, number]) }] : [])),
+  };
+  // the soft dome a covering piece makes over the glue under it: the thickness there, blurred out over a couple of mm
+  if (flat && press?.above.length) {
+    const h = new Float32Array(n);
+    let any = false;
+    for (let k = 0; k < n; k++)
+      if (flat.under[k] > 0 && out.data[k * 4 + 1] > 128) {
+        h[k] = (out.data[k * 4 + 2] / 255) * flat.under[k];
+        any = true;
+      }
+    if (any) out.dome = domeMap(h, f.w, f.h, Math.max(1, Math.round(1.1 / f.mm)));
+  }
+
+  return out;
 }

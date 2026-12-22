@@ -40,6 +40,7 @@ import {
   type PackedAsset,
 } from './zip';
 import { DEFAULT_PROJECT_NAME } from '../model/factory';
+import { allLayers } from '../model/pages';
 import { isHeic, isImageFile, isProjectFile, photoName, preparePhoto } from './photos';
 import { checkpoint, markAutosaveClean } from './autosave';
 import { askText, confirmBox, toast } from '../ui/project/overlays';
@@ -396,7 +397,7 @@ export async function downloadProjectFile(): Promise<void> {
 /** If the current card has unsaved changes, asks whether to throw them away. */
 export async function confirmDiscardChanges(action = 'open another card'): Promise<boolean> {
   const st = useStore.getState();
-  if (!st.dirty || (st.project.layers.length === 0 && Object.keys(st.project.assets).length === 0)) return true;
+  if (!st.dirty || (allLayers(st.project).length === 0 && Object.keys(st.project.assets).length === 0)) return true;
   return confirmBox({
     title: 'Unsaved changes',
     message: `“${st.project.name}” has changes that are not saved. Do you want to ${action} anyway? (The last autosave is kept until you save.)`,
@@ -432,7 +433,7 @@ export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: str
   clearAssets();
   for (const [id, a] of up.assets) registerAsset(up.project.assets[id], new Blob([a.bytes as Uint8Array<ArrayBuffer>], { type: a.mime }));
   // the saved undo history: never blocks opening (readFileHistory does not throw; problems only shorten it)
-  const hist = readFileHistory(up.raw, up.project, { renamedFrom, isRegistered: (id) => hasAsset(id), now: () => performance.now() });
+  const hist = readFileHistory(up.raw, up.project, { renamedFrom, isRegistered: (id) => hasAsset(id) });
   for (const x of hist.extraAssets) registerAsset(x.meta as unknown as AssetMeta, new Blob([x.bytes as Uint8Array<ArrayBuffer>], { type: x.mime }));
   const shifted = shiftHistoryClamped<Project>(hist.past, hist.future, up.project, offset ?? 0);
   const st = useStore.getState();

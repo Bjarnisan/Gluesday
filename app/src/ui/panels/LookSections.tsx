@@ -386,7 +386,7 @@ export function PaperSection(props: Props) {
       </Setting>
       {inkBleedSliderShown(hasPrint, look.type) && (
         <Setting level="more" changed={ovr('inkBleed')}>
-        <Slider label={L('Ink bleed', 'inkBleed')} fx="colourBleed" value={look.inkBleed ?? 0.5} min={0} max={1} step={0.01} ends={['Crisp', 'Bleeding']} {...fmt('inkBleed', pct, pctText)} hint="How far the printed colours soak into the watercolour paper: to the right the edges run and the colours mix more" onChange={(v) => set({ inkBleed: v }, 'inkBleed')} />
+        <Slider label={L('Water', 'inkBleed')} fx="colourBleed" value={look.inkBleed ?? 0.5} min={0} max={1} step={0.01} ends={['Dry', 'Wet']} {...fmt('inkBleed', pct, pctText)} hint="How much water the picture is painted with: to the right the colours run and mix more, all the way to the left it stays a crisp print" onChange={(v) => set({ inkBleed: v }, 'inkBleed')} />
         </Setting>
       )}
       <Setting level="more" changed={ovr('aging')}>
@@ -443,6 +443,21 @@ export function GlueSection(props: Props) {
         <p className="pp-desc">{mixed('type') ? 'The selected pieces are stuck down with different glues: pick one for all of them.' : getGlueType(look.type).description}</p>
       </div>
       </Setting>
+      {(look.type === 'pva' || look.type === 'glitter-glue') && (
+        <Setting level="more" changed={ovr('wet')}>
+        <div className="pp-sub">{L('Wet or dried', 'wet')}</div>
+        <ChoiceChips
+          ariaLabel="Wet or dried"
+          value={mixed('wet') ? '' : look.wet ? 'wet' : 'dry'}
+          columns={2}
+          options={[
+            { value: 'dry', label: 'Dried', hint: 'Set hard: clear and low' },
+            { value: 'wet', label: 'Still wet', hint: 'Just squeezed out: white, shiny and raised' },
+          ]}
+          onChange={(v) => set({ wet: v === 'wet' ? true : undefined })}
+        />
+        </Setting>
+      )}
       {!loose && (
         <Setting level="more" changed={ovr('mess')}>
         <Slider

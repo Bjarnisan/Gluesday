@@ -38,7 +38,7 @@ function save(o: Partial<FileEncodeOptions> = {}): Uint8Array {
 /** What io.ts openProjectBytes does. */
 function open(bytes: Uint8Array): Project {
   const up = unpackProject(bytes);
-  const h = readFileHistory(up.raw, up.project, { renamedFrom: null, isRegistered: () => true, now: () => 0 });
+  const h = readFileHistory(up.raw, up.project, { renamedFrom: null, isRegistered: () => true });
   useStore.getState().installHistory(up.project, { past: h.past, future: h.future }, { savedName: 'x', left: h.left });
   return up.project;
 }

@@ -1,0 +1,187 @@
+/**
+ * Render modes: the ways one and the same card can be drawn, swappable while the app runs (View > Renderer, `?renderer=<id>`).
+ *
+ *   standard  the WebGL2 paper compositor (render/Renderer.ts): the default, always there, loaded with the app
+ *   three     real 3D paper drawn with three.js (three/mode.ts)
+ *   raytrace  the same 3D card, ray traced (registered by the ray-tracing module)
+ *
+ * A mode is ONE object with the members the Engine calls (EngineRenderer). It is loaded on first use (dynamic import: a mode
+ * nobody picks costs nothing), says whether it can run here, and gets the canvas, its WebGL2 context and a fresh GLKit. The
+ * document, the piece builds, hit testing, zoom, pan, selection and undo belong to the store and the Engine, so a switch
+ * cannot touch them. The choice is remembered per browser (state/renderMode.ts), never in the card file.
+ *
+ * TO ADD A MODE: `registerRenderMode({ id, label, hint, load: () => import('./my/mode') })`, whose module exports
+ * `availability()` and `create(host)` (RenderModeModule). An id is registered once; a later registration replaces it.
+ * This file must stay free of imports with side effects or weight (it is loaded in standard mode).
+ */
+import type { GLKit } from '../render/glkit';
+import type { LightInfo, RenderInput, RenderLayer } from '../render/contracts';
+import type { Scene3D } from '../three/scene3d/types';
+import type { RenderResult, ViewState } from '../render/Renderer';
+
+export type RenderModeId = 'standard' | 'three' | 'raytrace';
+export const DEFAULT_RENDER_MODE: RenderModeId = 'standard';
+
+export interface PixelImage {
+  width: number;
+  height: number;
+  /** RGBA8, row 0 = the top row. */
+  data: Uint8Array;
+}
+
+/** What a progressive mode shows about its refinement. */
+export interface RenderProgress {
+  /** 0..1; 1 = finished. */
+  value: number;
+  /** Plain words, e.g. "24 of 64 passes". */
+  label?: string;
+}
+
+/** Tilted look at the card. Absent in ViewState = straight down, which matches the editing overlays pixel for pixel. */
+export interface OrbitView {
+  /** Turn round the card's own vertical axis (degrees). */
+  yawDeg: number;
+  /** Tilt away from straight down (degrees, 0..80). */
+  tiltDeg: number;
+  /** Magnification; 1 = the card fits the window. */
+  zoom: number;
+}
+
+/** A tilted view to save as a picture. */
+export interface OrbitShot extends OrbitView {
+  /** Width over height of the window it is seen in: with the zoom that says how much of the card shows. */
+  aspect: number;
+}
+
+/** 'preview': a small picture for a dialog or a file thumbnail (be quick). 'final': the file the user keeps. */
+export type ExportQuality = 'preview' | 'final';
+
+/** The members of a renderer the Engine uses. render/Renderer.ts satisfies it as it is. */
+/** A way of posing the built scene (the folded card): the 3D paper mode calls it, every other renderer ignores it. */
+export interface ScenePose {
+  /** Changes with every move. */
+  readonly key: string;
+  /** Layers that are not on the open page, for what is painted from them. */
+  readonly layers?: RenderLayer[];
+  apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D;
+}
+
+export interface EngineRenderer {
+  readonly ready: boolean;
+  /** Prepare without blocking; no frame is asked for before it settles. */
+  warmUp?(): Promise<void>;
+  /** The whole frame at `scale` (at most 1). */
+  render(input: RenderInput, scale: number): RenderResult;
+  /** The visible region at zoom x dpr above 1. */
+  renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult;
+  /** Puts the last result on the canvas. */
+  present(result: RenderResult, view: ViewState, input: RenderInput): void;
+  /** Export pixels, exportSize(project, scale) large. */
+  renderToPixels(input: RenderInput, scale: number, quality?: ExportQuality): PixelImage;
+  /** When present, exports use this instead: for slow renders and for pictures made by the local backend. */
+  renderToPixelsAsync?(input: RenderInput, scale: number, quality: ExportQuality): Promise<PixelImage>;
+  settle(): boolean;
+  gc(keep: Set<string>): void;
+  prefetchCapturePrograms(): void;
+  primeGlitter(): Promise<void>;
+  lookAnimates?(input: RenderInput): boolean;
+  readViewRegion?(): { S: number; tileX: number; tileY: number; width: number; height: number; data: Uint8Array } | null;
+  /** render/Renderer.ts pieceFor: draw without a feature while its program compiles, never wait for it on the main thread. */
+  deferFullPiece?: boolean;
+  missedFullPiece?: boolean;
+  pieceWait?(): Promise<void> | null;
+  pieceStandIn?(): boolean;
+  /** Progressive modes: true = draw another frame of the same scene (asked after every present). A mode whose picture arrives
+   *  later (backend) returns false and calls host.requestRender() when it does. */
+  wantsFrame?(): boolean;
+  /** Progressive modes: how far the picture is; null = nothing to report. host.progressChanged() re-reads it between frames. */
+  progress?(): RenderProgress | null;
+  /** Draws the tilted view straight onto the canvas (ViewState.orbit is set). Absent = the mode has no tilted view. */
+  renderOrbit?(input: RenderInput, view: ViewState, opts: { interacting: boolean }): void;
+  /** The tilted view as a picture of w x h px (its shape need not be the window's: all of the card that shows there is in it). */
+  orbitToPixels?(input: RenderInput, shot: OrbitShot, w: number, h: number, quality: ExportQuality): PixelImage;
+  /** Frees every GPU object, listener and timer of the mode. The GL context and the kit's programs are the Engine's. */
+  dispose(): void;
+}
+
+/** What a mode gets from the Engine. The canvas and the context are shared by all modes in turn (a canvas has only one). */
+export interface RenderModeHost {
+  canvas: HTMLCanvasElement;
+  gl: WebGL2RenderingContext;
+  kit: GLKit;
+  requestRender(): void;
+  progressChanged(): void;
+}
+
+export type Availability = { ok: true } | { ok: false; reason: string };
+
+export interface RenderModeModule {
+  /** Can it run here and now? `reason` is shown to the user: plain words. Asked on every switch. */
+  availability(gl: WebGL2RenderingContext): Availability | Promise<Availability>;
+  create(host: RenderModeHost): EngineRenderer;
+}
+
+export interface RenderModeDef {
+  id: RenderModeId;
+  /** View menu. */
+  label: string;
+  hint: string;
+  load(): Promise<RenderModeModule>;
+}
+
+const ORDER: readonly RenderModeId[] = ['standard', 'three', 'raytrace'];
+const modes = new Map<RenderModeId, RenderModeDef>();
+const listeners = new Set<() => void>();
+
+export function registerRenderMode(def: RenderModeDef): void {
+  modes.set(def.id, def);
+  listeners.forEach((f) => f());
+}
+
+export function renderModeDef(id: RenderModeId): RenderModeDef | undefined {
+  return modes.get(id);
+}
+
+/** Registered modes in menu order. */
+export function renderModeList(): RenderModeDef[] {
+  return ORDER.map((id) => modes.get(id)).filter((d): d is RenderModeDef => !!d);
+}
+
+export function onRenderModesChanged(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
+export function isRenderModeId(v: unknown): v is RenderModeId {
+  return typeof v === 'string' && (ORDER as readonly string[]).includes(v);
+}
+
+/** What the Engine says about its mode. `mode` draws now; `pending` is being loaded; `error` = why the last switch did not happen. */
+export interface RenderModeStatus {
+  mode: RenderModeId;
+  pending: RenderModeId | null;
+  error: string | null;
+  progress: RenderProgress | null;
+  /** The mode has a tilted view. */
+  canOrbit: boolean;
+}
+
+// ---- the built-in modes. 'standard' is constructed by the Engine itself, synchronously, exactly as before there were modes.
+registerRenderMode({
+  id: 'standard',
+  label: 'Standard',
+  hint: 'The quick paper renderer. Every effect works here.',
+  load: () => Promise.reject(new Error('the standard renderer is built into the Engine')),
+});
+registerRenderMode({
+  id: 'three',
+  label: '3D paper',
+  hint: 'Every piece is a real sheet with thickness, and shadows come from its shape. You can tilt the card.',
+  load: () => import('../three/mode'),
+});
+registerRenderMode({
+  id: 'raytrace',
+  label: 'Ray traced',
+  hint: 'The 3D card with traced light. Slow, for finished pictures.',
+  load: () => import('../raytrace/mode'),
+});

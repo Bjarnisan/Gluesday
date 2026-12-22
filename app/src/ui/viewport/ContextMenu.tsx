@@ -10,6 +10,7 @@
  * Menus never follow the Simple / All level (docs/SIMPLE_INTERFACE.md section 10).
  * OWNER: panels/viewport agent.
  */
+import { foldItems, pageSendItems } from '../pages/pageMenu';
 import { placeByHand } from '../../state/placeByHand';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useExit } from '../kit/useExit';
@@ -24,7 +25,7 @@ import { NotepadMenu, type MenuItem } from '../menus/NotepadMenu';
 import { GROUP_WORDS, groupMenuItems, groupMenuState } from '../menus/groupMenu';
 import { openCuttingMat } from '../ai/actions';
 import { addLettering, deleteSelection, duplicateSelection, editLayers, exactDuplicateSelection, KIND_LABEL, nextPaperColor, recutLayers, restackSelection } from '../panels/layerOps';
-import { pickedBoxCentre } from '../panels/groupBox';
+import { atPickedCentre } from '../panels/groupBox';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { SHAPE_NAMES } from '../panels/shapeIcons';
 import { deskItems } from '../../desk/ui/actions';
@@ -217,6 +218,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
     { id: 'bottom', label: 'Send to back', icon: 'down', accel: 'Shift+[', action: () => restackSelection('bottom') },
     { id: 's3', label: '', separator: true },
   );
+  items.push(...pageSendItems(project, unlocked.length > 0));
 
   // --- groups: Group / Ungroup, take out, the two picks (nothing here on a flat card with one piece picked) ---------------
   // Group, Ungroup (with their icons), `Put in a group` (a submenu of the groups, nearest first) and `Take out of “Snowman”` come from
@@ -242,7 +244,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
       tall: units.length === 1,
       label: units.length === 1 ? GROUP_MENU.flipGroup : 'Flip (mirror)',
       disabled: !unlocked.length,
-      action: () => void flipPicked(pickedBoxCentre(st().project, st().selection)?.[0] ?? null),
+      action: () => atPickedCentre((c) => flipPicked(c?.[0] ?? null)),
     });
   } else {
     const flippable = layers.filter((l) => l.kind !== 'glue' && l.kind !== 'glitter' && !gi.locked(l));
@@ -348,6 +350,8 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
     { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: () => zoomToFit() },
     { id: 'cutlines', label: 'Show cut lines', checked: s.ui.showCutLines, action: () => st().setUi({ showCutLines: !st().ui.showCutLines }) },
     renderViewMenuItem(s.ui.renderOn),
+    { id: 's-fold', label: '', separator: true },
+    ...foldItems(project),
   );
   // pieces that are not on the card: hidden by their own eye or by a group above them. One step shows them all: the pieces'
   // own eyes and the eyes of the groups that hide them (a group's eye never touches what was hidden by hand)

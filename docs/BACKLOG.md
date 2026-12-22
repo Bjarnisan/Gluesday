@@ -77,8 +77,8 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 | Skill, still open (found while updating the documents) | Lettering scatter does not follow skill in the full program, fingerprints fade with skill, stickers get no laying slip (`laySlip.ts` unused), nothing reads the kit. Do it together with paper and glue quality, after light and paper are merged |
 | Architecture and skill documents | Updated in `team/bug-groups` 0c94db0. Next there: two missing tests, one helper for off-screen engines, dead code out |
 | Dull knife and punch, accidental slits | `team/edge-sim` c90c484, accepted, merge after the running test. Next there: hole-punch dots become round, the Q in Kinder Wobble, checks that measure the wrong thing as a separate commit |
-| Version ready for main | `team/ready` = 5a77f26: everything so far, with 3D, ray tracing, skill deciding materials and the 25 % light. Full test: 4906 passed, 3 failed. Two wait for the owner's answer about ten buttons in the tool strip (`q-craft-tool`). The third is the glue speed test, which fails when the computer is busy; the code from before does the same, and that glue code is unchanged |
-| Next version on top of it | `team/integrate` = 5a77f26 for now. In progress: cat, drawing to paper, candle, pop-up, fifty years, tape that holds and clearer names, better ray tracing, low-light shadow in Standard, flawless letters at God-like |
+| Version ready for main | Merged into `main` 22 Dec from `team/ready` 9481428. Full test: 4917 passed, 1 failed: a time limit in `cut.test.ts` that fails when the computer is busy (that code is unchanged since the test before, where it passed) |
+| Next version on top of it | `team/integrate`: skill round 3, then what the owner said yes to on 22 Dec (cat, drawing to paper, candle, pop-up round 2, fifty years, tape that holds, film sound, envelope), better ray tracing, low-light shadow, white border |
 | Wild: pop-up card | `exp/popup` 26a75f5, on the review site as a question (`x-popup`). Nobody has built the printed sheet yet |
 | Wild: shake the card | `exp/shake` eb93b37, on the review site as a question (`x-shake`): fun only, or real damage |
 | Several photos on a quick card | Later: a third layout, so that Another one gives more than two |
@@ -156,7 +156,7 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 
 | Item | Notes / row IDs |
 |---|---|
-| Connect paper and glue quality to skill ("Yes, connect it", owner, 22 Dec) | Started on `team/skill-connect`, together with lettering placement, sticker slip, the kit and fingerprints: `applyMaterials` into `resolveLook` with the task difficulties of `skillTasks.ts`; `evenness` and `tack` need a reader; then judge images and re-record identity. SKL-46..49, PAP-43..46 |
+| Connect paper and glue quality to skill ("Yes, connect it", owner, 22 Dec) | Done and approved ("good" on the site): paper and glue grade, lettering, sticker slip, ruler, dispenser, bone folder, fingerprints. Left: cloudy sheets (PAP-43), the rest of the kit (SKL-73) |
 | Print resolution and paper thickness by skill, God-like exact in every task | SKL-42 |
 | Grain: turn on the cut pull for scissors and knife (built, off), grain in curl | PAP-34..40 |
 | Widen the Roughness slider | SKL-70 |

@@ -14,6 +14,7 @@ import { useStore } from '../state/store';
 import { getStyle, letteringRestylePatch } from '../model/styles';
 import { resolveLook } from '../model/look';
 import type { Project, TextLayer } from '../model/types';
+import { allLayers } from '../model/pages';
 
 let installed = false;
 
@@ -22,7 +23,7 @@ const MIN_FIT = 0.55;
 const MAX_FIT = 1.45;
 
 function needsPatch(p: Project, from: string, to: string): boolean {
-  return p.layers.some((l) => l.kind === 'text' && !!letteringRestylePatch(l, from, to));
+  return allLayers(p).some((l) => l.kind === 'text' && !!letteringRestylePatch(l, from, to));
 }
 
 /** Approximate block width of a text layer in canvas px (font layout, no pieces). Null if unknown. */
@@ -60,9 +61,9 @@ async function keepWidths(before: Project, after: Project, pairs: { old: TextLay
       for (const { now } of pairs) {
         const size = sizes.get(now.id);
         // only if the user has not touched (or undone) the layer meanwhile
-        const cur = st.project.layers.find((l) => l.id === now.id);
+        const cur = allLayers(st.project).find((l) => l.id === now.id);
         if (size == null || cur !== now) continue;
-        const l = d.layers.find((x) => x.id === now.id);
+        const l = allLayers(d).find((x) => x.id === now.id);
         if (l && l.kind === 'text') {
           l.sizeMm = size;
           n++;
@@ -87,7 +88,7 @@ export async function restyleLettering(from: string, before?: Project): Promise<
   let n = 0;
   st.updateProject(
     (d) => {
-      for (const l of d.layers) {
+      for (const l of allLayers(d)) {
         if (l.kind !== 'text') continue;
         const patch = letteringRestylePatch(l, from, to);
         if (!patch) continue;
@@ -105,8 +106,8 @@ export async function restyleLettering(from: string, before?: Project): Promise<
     const after = useStore.getState().project;
     const pairs: { old: TextLayer; now: TextLayer }[] = [];
     for (const id of refonted) {
-      const old = before.layers.find((l) => l.id === id);
-      const now = after.layers.find((l) => l.id === id);
+      const old = allLayers(before).find((l) => l.id === id);
+      const now = allLayers(after).find((l) => l.id === id);
       if (old?.kind === 'text' && now?.kind === 'text') pairs.push({ old, now });
     }
     await keepWidths(before, after, pairs);

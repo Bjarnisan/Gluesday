@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Rasterises a cut into GPU-ready textures. OWNER: geometry/cut agent.
  *
  *  rect    = bounds(rings, flaps, slits) + pad (room for shadows, fibres, glue smears; at least
@@ -19,6 +19,8 @@ import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
 import { applyWatercolourPrint, inkBleedScale } from './watercolour';
+import { stampCornerLifts } from './cornerLift';
+import { applyMarks } from './marks/media';
 import { buildGlueMap, glueOutsetMm, type GlueMapArgs } from '../glue/glueMap';
 import { bounds, pointInRing } from '../geometry/polygon';
 import { rasterizeInside, boxBlur } from '../geometry/raster';
@@ -116,6 +118,11 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   signedDistance(cut.rings, w, h, ox, oy, rect.pad, fields, 4);
   lap('sdf');
 
+  // ---- the second line of a tear (G below 0; torn pieces have no flaps). Before the slits: their lips have no core band
+  if (cut.front?.length && !cut.flaps.length) {
+    stampTornLine(cut.front, fields, w, h, ox, oy);
+    if (cut.thin) stampThin(cut.thin, fields, w, h, ox, oy);
+  }
   // ---- slits: subtract thin capsules, darken (B)
   for (const s of cut.slits) stampSlit(s.points, s.widthPx, fields, w, h, ox, oy, mm);
   // ---- flaps (G) unioned into R
@@ -172,6 +179,36 @@ export function rasterizeFinish(st: RasterStage, albedoBase?: Uint8ClampedArray)
     version,
   };
 }
+/** Offset of the torn front line in the G field (shaders/piece.ts TORN_LINE_BIAS is the same number): keeps G below 0. */
+export const TORN_LINE_BIAS = 24;
+const TORN_LINE_MIN = -7, TORN_LINE_MAX = 23;
+
+/** G = signed distance to the end of the printed skin (never outside the outline), clamped and biased below 0. */
+function stampTornLine(front: readonly Ring[], fields: Float32Array, w: number, h: number, ox: number, oy: number): void {
+  const d = signedDistance(front, w, h, ox, oy, TORN_LINE_MAX);
+  for (let i = 0, k = 0; i < d.length; i++, k += 4) {
+    const v = Math.min(d[i], fields[k]);
+    fields[k + 1] = (v < TORN_LINE_MIN ? TORN_LINE_MIN : v > TORN_LINE_MAX ? TORN_LINE_MAX : v) - TORN_LINE_BIAS;
+  }
+}
+
+/** B = -1 (soft towards the rim of each disc) around the stretches of a tear where the back skin is missing (before the slits and creases: theirs wins). */
+function stampThin(thin: readonly number[], fields: Float32Array, w: number, h: number, ox: number, oy: number): void {
+  for (let j = 0; j + 2 < thin.length; j += 3) {
+    const cx = thin[j] - ox - 0.5, cy = thin[j + 1] - oy - 0.5, r = thin[j + 2], r2 = r * r;
+    const y0 = Math.max(0, Math.ceil(cy - r)), y1 = Math.min(h - 1, Math.floor(cy + r));
+    const x0 = Math.max(0, Math.ceil(cx - r)), x1 = Math.min(w - 1, Math.floor(cx + r));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+        if (d2 >= r2) continue;
+        const v = Math.max(-1, (Math.sqrt(d2) / r - 1) / 0.45), k = (y * w + x) * 4 + 2;
+        if (v < fields[k]) fields[k] = v;
+      }
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Signed distance
 // ---------------------------------------------------------------------------
@@ -384,7 +421,11 @@ function stampSlit(pts: Vec2[], widthPx: number, F: Float32Array, w: number, h: 
         const cut = (ds - hw) * SLIT_STEEP;
         if (F[k] > 0 && cut < F[k]) F[k] = cut;
         const g = Math.exp(-(ds * ds) / (2 * sig * sig)) * (1 - 0.5 * along);
-        if (g > F[k + 2]) F[k + 2] = g;
+        if (g > F[k + 2] && (F[k + 2] >= 0 || g > 0.12)) {
+          // (its faint far tail must not wipe the -1 of a thin torn edge; the groove itself has no pale core there: skin all over)
+          if (F[k + 2] < 0) F[k + 1] = TORN_LINE_MAX - TORN_LINE_BIAS;
+          F[k + 2] = g;
+        }
       }
     acc += segL;
   }
@@ -436,7 +477,11 @@ function stampCrease(a: Vec2, b: Vec2, strength: number, widthPx: number, F: Flo
       tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
       const px = ax + tt * dx - cx, py = ay + tt * dy - cy;
       const g = strength * Math.exp(-(px * px + py * py) * inv);
-      if (g > F[k + 2]) F[k + 2] = g;
+      if (g > F[k + 2] && (F[k + 2] >= 0 || g > 0.12)) {
+          // (its faint far tail must not wipe the -1 of a thin torn edge; the groove itself has no pale core there: skin all over)
+          if (F[k + 2] < 0) F[k + 1] = TORN_LINE_MAX - TORN_LINE_BIAS;
+          F[k + 2] = g;
+        }
     }
 }
 
@@ -580,6 +625,7 @@ function computeLift(
       }
     }
   }
+  stampCornerLifts(F, glue, w, h, ox, oy, mm, look, paper, seed, cut.rings); // (all its inputs are in contentVersion already)
   // dog-ear flaps never lie flat: they rise towards their tip
   if (hasFlaps) {
     for (const f of cut.flaps) {
@@ -621,7 +667,13 @@ function hexRgb(hex: string): [number, number, number] {
 function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, base?: Uint8ClampedArray, pxPerMm?: number): Uint8ClampedArray {
   const look = src.look;
   const paperColor = look.paper.tint ?? paper.baseColor;
-  const data = base ?? drawFillBase(src, paper, w, h, ox, oy, pxPerMm);
+  const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
+  if (pxPerMm && typeof OffscreenCanvas !== 'undefined') {
+    paintOnWatercolour(src, paper, data, w, h, ox, oy, pxPerMm);
+    // drawn over the print or the painting, so not in drawFillBase either: the painter would repaint the strokes
+    const marks = src.look.paper.marks;
+    if (marks) applyMarks(data, w, h, ox + src.originX, oy + src.originY, pxPerMm, paper, src.paperSeed ?? src.seed, src.key, src.grainAngle ?? 0, marks);
+  }
   // margin fill + alpha = subject mask
   const mode = look.cut.marginFill;
   const mcol = mode === 'white' ? whiteFor(paper) : mode === 'paper' ? hexRgb(paperColor) : null;
@@ -668,8 +720,26 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   return data;
 }
 
+/**
+ * Pictures and colours on absorbent paper are painted (build/watercolour.ts); papers without a row there stay untouched. Runs
+ * here and not in drawFillBase because the painter needs the cut-out mask, which the split build does not send along.
+ */
+function paintOnWatercolour(src: PieceSource, paper: PaperType, data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, pxPerMm: number): void {
+  const bleed = getInkBleed(paper.id);
+  const look = src.look.paper, mode = look.printMode;
+  // look.paper.inkBleed: undefined / 0.5 = the designed look, 0 = crisp (untouched), 1 = twice as much water
+  const ink = inkBleedScale(look.inkBleed);
+  if (!bleed || !(ink > 0) || look.clearFilm === true || mode === 'none' || mode === 'silhouette') return;
+  applyWatercolourPrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, hexRgb(look.tint ?? paper.baseColor), { ...bleed, amount: bleed.amount * ink }, {
+    skill: src.look.cut.skill,
+    uniform: src.fill.kind === 'color',
+    mask: src.mask,
+    subject: src.subject,
+  });
+}
+
 /** The piece's fill (picture / colour / printed) drawn over its texture rect, RGBA, before margin fill + alpha. */
-export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, pxPerMm?: number): Uint8ClampedArray {
+export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number): Uint8ClampedArray {
   const paperColor = src.look.paper.tint ?? paper.baseColor;
   let data: Uint8ClampedArray;
   const f = src.fill;
@@ -695,16 +765,6 @@ export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: n
       ctx.restore();
     }
     data = ctx.getImageData(0, 0, w, h).data;
-    // pictures soak into absorbent watercolour paper (build/watercolour.ts); no row for any other paper = untouched
-    const bleed = getInkBleed(paper.id);
-    const pm = src.look.paper.printMode;
-    // look.paper.inkBleed: undefined / 0.5 = the designed look, 0 = crisp (untouched), 1 = twice as much
-    const ink = src.look.paper.inkBleed;
-    const inkScale = inkBleedScale(ink);
-    if (bleed && inkScale > 0 && pxPerMm && !clearFilm && (f.kind === 'image' || f.kind === 'printed') && pm !== 'none' && pm !== 'silhouette') {
-      const [pr, pg, pb] = hexRgb(paperColor);
-      applyWatercolourPrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, [pr, pg, pb], { ...bleed, amount: bleed.amount * inkScale }, src.grainAngle);
-    }
     if (clearFilm && f.kind === 'printed') {
       // under-ink colour = the film's own colour: rgb = film + (ink - film) x coverage; the alpha stays the coverage
       const [fr, fg, fb] = hexRgb(f.paperColor);
@@ -756,6 +816,8 @@ function contentVersion(src: PieceSource, cut: CutResult, w: number, h: number, 
   for (const s of cut.slits) for (const p of s.points) words.push(q(p[0]), q(p[1]), q(s.widthPx));
   for (const c of cut.creases) words.push(q(c.a[0]), q(c.a[1]), q(c.b[0]), q(c.b[1]), q(c.strength));
   for (const f of cut.flaps) for (const p of f) words.push(q(p[0]), q(p[1]));
+  for (const f of cut.front ?? []) for (const p of f) words.push(q(p[0]), q(p[1]));
+  for (const v of cut.thin ?? []) words.push(q(v));
   for (let i = 0; i < words.length; i++) hh = Math.imul(hh ^ words[i], 16777619);
   hh = hashWords(albedo, hh, 1);
   if (glue) hh = hashWords(glue, hh, 5);

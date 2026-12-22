@@ -185,7 +185,36 @@ export function ripToShare(a: { rings: readonly (readonly Pt[])[]; from: Pt; sha
   return shift(path, Math.cos(pull) * m, Math.sin(pull) * m);
 }
 
-export const leftShare = (rings: readonly (readonly Pt[])[], path: readonly Pt[]): number => {
+/**
+ * The torn edge of a small bite around `at` (a tip or corner of the outline): a ragged ring that takes at most `share` of the
+ * area, so only what is near that point. It runs so that the bit is on its left, like the side of any other tear.
+ */
+export function biteAt(a: { rings: readonly (readonly Pt[])[]; at: Pt; share: number; paper: RipPathArgs['paper']; seed: number }): Pt[] {
+  const rng = mulberry32(hashSeed(a.seed, 'bite'));
+  const N = 72;
+  const phase = [rng() * 7, rng() * 7];
+  const fibre = Math.min(2, a.paper.tearFibreMm);
+  const shape = Array.from({ length: N }, (_, i) => {
+    const t = -(i / N) * 2 * Math.PI;
+    return { t, wave: 1 + 0.14 * Math.sin(3 * t + phase[0]) + 0.08 * Math.sin(7 * t + phase[1]), jag: (rng() - 0.5) * 0.45 * fibre };
+  });
+  const ring = (r: number): Pt[] => shape.map((s): Pt => {
+    const d = Math.max(0.1, r * s.wave + s.jag);
+    return [a.at[0] + Math.cos(s.t) * d, a.at[1] + Math.sin(s.t) * d];
+  });
+  // the ring is a star around `at`: each sample falls inside from one radius on, so the share is read off those radii
+  const from = areaSamples(a.rings, 48)
+    .map(([x, y]) => {
+      const turn = ((-Math.atan2(y - a.at[1], x - a.at[0]) / (2 * Math.PI)) % 1 + 1) % 1;
+      const s = shape[Math.round(turn * N) % N];
+      return (Math.hypot(x - a.at[0], y - a.at[1]) - s.jag) / s.wave;
+    })
+    .sort((p, q) => p - q);
+  const path = ring(Math.max(1, from[Math.floor(a.share * from.length)] ?? 1));
+  return [...path, path[0]];
+}
+
+export const leftShare =(rings: readonly (readonly Pt[])[], path: readonly Pt[]): number => {
   const pts = areaSamples(rings);
   return pts.length ? pts.filter(leftOf(path)).length / pts.length : 0;
 };

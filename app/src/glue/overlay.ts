@@ -6,9 +6,11 @@
 import type { BuiltPiece } from '../build/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
-import { lobeTail, renderHot, type HotLobe, type HotTail } from './hotGlue';
+import { climbLobes, meltTogether, renderHot } from './hotGlue';
+import { hotEncodeD } from './hotGlueCodec';
 import { lerp, noise1 } from './noise';
 import { countOf, messCountScale } from './painters';
+import { hotOverdose } from './hotEnds';
 
 export interface OverlayMap {
   data: Uint8ClampedArray;
@@ -113,39 +115,15 @@ export function buildOverlayMap(piece: BuiltPiece, pxPerMm: number): OverlayMap 
       }
     }
   } else {
-    // hot glue that climbed over the edge: rounded blobs centred on it (some with a nozzle tail)
-    const nBlobs = countOf(rng, (M * rng.range(1, 5) + (M > 0.3 ? 1 : 0)) * cnt);
+    // hot glue that climbed over the edge: only its part on the paper (and a hair beyond the cut); the rest is one
+    // mass with the squeeze-out beside the piece, painted there from the same blobs (hotGlue.climbLobes)
     const ringsMm = rings.map((r) => r.map(([x, y]) => [x / pxPerMm, y / pxPerMm] as [number, number]));
-    const lobes: HotLobe[] = [];
-    const tails: HotTail[] = [];
-    for (let b = 0; b < nBlobs; b++) {
-      const { ring, start } = pick();
-      const n = ring.length;
-      if (n < 4) continue;
-      const [x, y] = ring[start];
-      const p0 = ring[(start - 2 + n) % n], p1 = ring[(start + 2) % n];
-      const tl = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
-      let nx = -(p1[1] - p0[1]) / tl, ny = (p1[0] - p0[0]) / tl;
-      // outward = away from the paper (even-odd test a little way along the normal)
-      if (pointInRings(ringsMm, x / pxPerMm + nx * 0.4, y / pxPerMm + ny * 0.4)) {
-        nx = -nx;
-        ny = -ny;
-      }
-      const r = rng.range(1.4, 3.2) * lerp(0.85, 1.15, A);
-      const off = r * rng.range(-0.2, 0.35);
-      const L: HotLobe = {
-        x: x / pxPerMm + nx * off,
-        y: y / pxPerMm + ny * off,
-        a: r * rng.range(1, 1.5),
-        b: r,
-        ang: Math.atan2(ny, nx) + Math.PI / 2 + rng.gauss() * 0.3,
-        T: Math.min(2, Math.max(0.55, r * rng.range(0.4, 0.7))),
-      };
-      lobes.push(L);
-      if (rng.chance(0.35)) tails.push(lobeTail(rng, L, Math.atan2(ny, nx) + rng.gauss(), 1).tail);
-    }
-    if (lobes.length) {
-      renderHot(f, { lobes, tails, seed: rng.int(0, 1 << 30), wobble: 0.35, tuck: false });
+    const climbed = climbLobes(ringsMm, { seed: hashSeed(piece.seed, 'glue', type), mess: M, amount: A, over: hotOverdose(piece.look.cut?.skill ?? 0.5) });
+    if (climbed.lobes.length) {
+      f.setShape(piece.rings, piece.x, piece.y);
+      renderHot(f, { lobes: climbed.lobes, tails: climbed.tails, seed: rng.int(0, 1 << 30), wobble: 0.35, tuck: false });
+      meltTogether(f, 0.45);
+      for (let k = 0; k < f.surf.length; k++) if (f.surf[k] > 0) f.surf[k] = Math.min(f.surf[k], hotEncodeD(f.sd[k] + 0.25));
       painted = true;
     }
   }

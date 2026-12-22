@@ -285,7 +285,6 @@ export function createTextLayer(p: Project, text?: string, opts: { balance?: boo
     // colours that read on the style's card (letteringPalette), not simply the first three
     palette: letteringPalette(style),
     letterColors: [],
-    jitter: 0.4,
     backing: 'font',
     backingColor: null,
   };

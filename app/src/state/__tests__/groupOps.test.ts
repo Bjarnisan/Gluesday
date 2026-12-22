@@ -701,6 +701,33 @@ describe('Flip', () => {
     }
   });
 
+  // the canvas measures the line from the drawn outlines, and a piece just scaled is redrawn with a new cut a moment later
+  it('twice returns the originals even when the line measured the second time is another one', () => {
+    open(['a', ['G', 'b', 'c'], 'd']);
+    st().select(['b', 'c']);
+    const xs = () => st().project.layers.map((l) => l.transform.x);
+    const was = xs();
+    flipPicked(759.87);
+    flipPicked(754.78);
+    xs().forEach((x, i) => expect(x).toBeCloseTo(was[i], 9));
+    // and again, after undo and redo of the two
+    flipPicked(759.87);
+    st().undo();
+    st().redo();
+    flipPicked(700);
+    xs().forEach((x, i) => expect(x).toBeCloseTo(was[i], 9));
+  });
+
+  it('a group that was changed after a flip mirrors about the line measured now', () => {
+    open(['a', ['G', 'b', 'c'], 'd']);
+    st().select(['b', 'c']);
+    flipPicked(200);
+    st().updateLayer('b', (l) => void (l.transform.x += 10));
+    const x = st().project.layers[1].transform.x;
+    flipPicked(500);
+    expect(st().project.layers[1].transform.x).toBeCloseTo(1000 - x, 9);
+  });
+
   it('several loose pieces: "Flip 3 pieces"', () => {
     open(['a', 'b', 'c', 'd']);
     st().select(['a', 'b', 'c']);

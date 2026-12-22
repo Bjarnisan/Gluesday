@@ -121,12 +121,12 @@ describe('Cut & Glue is the default style (G4)', () => {
       shape: { paper: { type: 'cardstock', printMode: 'none' }, cut: { marginMm: 0 } },
     });
     expect([s.depthScale, s.defaultElevationMm, s.shadowStrength, s.shadowSoftness, s.placementJitter]).toEqual([0.25, 0.15, 0.5, 0.45, 0.03]);
-    expect(s.background).toEqual({ paper: { type: 'cardstock', tint: '#f6f3ec', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#f6f3ec', edge: 'clean', surface: 'wood' });
+    expect(s.background).toEqual({ paper: { type: 'cardstock', tint: '#f5f5f5', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#f5f5f5', edge: 'clean', surface: 'wood' });
     expect([s.fontId, s.uiTheme]).toEqual(['snip-block', 'kraft']);
     expect(s.palette).toEqual(['#c8102e', '#1f7a4d', '#1d4e89', '#e07b00', '#1b1b1b', '#e86a92']);
     for (const c of s.palette) expect(colourContrast(c, s.background.color!), c).toBeGreaterThanOrEqual(2.7);
-    // scene: even daylight, neutral grade, calm paper, a sharp camera
-    expect(STYLE_SCENES.cutglue).toEqual({ preset: 'daylight-window', az: 120, el: 55, int: 1, soft: 0.8, amb: 0.5, grade: 0, unevenness: 0.5 });
+    // scene: daylight from a near window (falls off over the card up to the cap), neutral grade, calm paper, a sharp camera
+    expect(STYLE_SCENES.cutglue).toEqual({ preset: 'daylight-window', az: 120, el: 55, int: 1, soft: 0.8, amb: 0.5, grade: 0, unevenness: 1 });
     expect(LEGACY_STYLE_LIGHTING.cutglue).toEqual({ azimuthDeg: 120, elevationDeg: 55, intensity: 1, ambient: 0.5, warmth: 0, softness: 0.8 });
     expect(STYLE_FINISH_EXTRA.cutglue).toEqual([0.8, 0.25, 1, 1]);
     expect(LEGACY_STYLE_FINISH.cutglue).toEqual({ mode: 'photo', vignette: 0.12, grain: 0.08, showSurface: false });
@@ -332,7 +332,7 @@ describe('the skill seam: never rewrite an edit (G13)', () => {
 describe('lettering colours (G19)', () => {
   /** Palettes at HEAD e5443d1: the ORDER is never changed (thumbnails, the style gallery and tape pick by index). */
   const HEAD_PALETTES: Record<Exclude<StyleId, 'cutglue'>, string[]> = {
-    diorama: ['#e8413f', '#34964f', '#e8b23a', '#f4efe2', '#8fb8e8', '#c0c6cc'],
+    diorama: ['#f26b5b', '#f4a23a', '#f2d33c', '#f4efe2', '#4fbfae', '#e98fc4'],
     cartoon: ['#d62828', '#2a9d3c', '#f4d35e', '#ffffff', '#3a86ff', '#8d5524', '#f2c9a0', '#1b1b1b'],
     kindergarten: ['#e63946', '#ffb703', '#219ebc', '#8ac926', '#ff70a6', '#ffffff'],
     zine: ['#111111', '#d00000', '#f5f5f0', '#ffd400', '#e0e0e0', '#ff4fa3'],
@@ -351,7 +351,7 @@ describe('lettering colours (G19)', () => {
   it('three colours that read on the card, every >= 3 colour first (design B.5 values)', () => {
     expect(Object.fromEntries(STYLE_IDS.map((id) => [id, letteringPalette(getStyle(id))]))).toEqual({
       cutglue: ['#c8102e', '#1f7a4d', '#1d4e89'],
-      diorama: ['#e8413f', '#34964f', '#e8b23a'],
+      diorama: ['#f26b5b', '#f4a23a', '#f2d33c'],
       cartoon: ['#1b1b1b', '#d62828', '#ffffff'],
       kindergarten: ['#ffb703', '#8ac926', '#ffffff'],
       zine: ['#111111', '#d00000', '#ff4fa3'],

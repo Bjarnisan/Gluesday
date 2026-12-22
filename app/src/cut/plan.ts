@@ -27,7 +27,7 @@ import { marchingSquares } from '../geometry/contour';
 import { lap, now } from './context';
 import { D_CUTOUT_TRACED, decideHoles, findHoles, PointHash, refineHoleField, sampleLocal, scissorsAutoHoleMm, slitTargets, type HoleDecision, type LocalField, type SubjectHole } from './holePlan';
 import { sampleGrid, scissorsRegion, type ScissorsPrepared, type WorkGrid } from './region';
-import { arcSeed, atLevel, grossHalfBandMm, hash32, hashU01, minFeatureMm, skillRow, type Level7 } from './scale';
+import { arcSeed, atLevel, grossHalfBandMm, hash32, hashU01, minFeatureMm, roughFactor, skillRow, type Level7 } from './scale';
 import { PK_CHORD, PK_FLAT, PK_MITRE, PK_RUN, PK_SHOULDER, PK_V, type HolePlan, type PlanRing, type ScissorsPlan } from './planTypes';
 
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
@@ -533,6 +533,10 @@ interface StageCtx {
   /** Ladder value and beyond-human scale h (margin variation). */
   ladder: number;
   human: number;
+  /** Letters keep an even border (PieceSource.lettering). */
+  lettering: boolean;
+  /** look.cut.roughness 0..1. */
+  rough: number;
   /** The subject's stroke width (mm). */
   strokeMm: number;
 }
@@ -624,6 +628,9 @@ interface CornerFit {
   i1: number;
   /** Intersection of the plan's own runs before i0 and after i1. */
   X: Vec2;
+  /** Where the offset of the corner itself lies, and how far X may be from it (px). */
+  E: Vec2;
+  tolPx: number;
   /** Directions of those runs. */
   d1: Vec2;
   d2: Vec2;
@@ -717,7 +724,9 @@ function fitCorner(w: WRing, hash: PointHash, c: Corner, job: RingJob, ctx: Stag
   if (sign * turn < 20 * RAD) return null;
   const X = lineX(P(i0), d1, P(i1), d2);
   if (!X || X.t < -sp || X.s > sp) return null;
-  return { i0, i1, X: X.x, d1, d2, turn };
+  // where the offset of the corner itself lies
+  const e = bl > 1e-6 ? (dirS * Math.abs(mPx)) / (sharp ? Math.sin(half) : 1) : 0;
+  return { i0, i1, X: X.x, E: [c.c[0] + bx * e, c.c[1] + by * e], tolPx: 0.4 * mm + rcPx * (1 / Math.cos(Math.min(th, 160 * RAD) / 2) - 1), d1, d2, turn };
 }
 
 /** Step 2: convex corners -> one mitre (MITRE) or a flat at D_max (two FLATs). */
@@ -1181,8 +1190,12 @@ function vStage(w: WRing, job: RingJob, ctx: StageCtx): WRing {
     if (c.turn > -25 * RAD) continue;
     const fit = fitCorner(w, hash, c, job, ctx);
     if (!fit) continue;
-    const { i0, i1, X } = fit;
+    const { i0, i1 } = fit;
     if (!spanFree(used, i0, i1)) continue;
+    // in a narrow wedge the two runs are nearly parallel and cross far beyond the corner (the counter of a Q, between the wall and
+    // the tail, ran out through the stroke): the point stays at the corner
+    const far = Math.hypot(fit.X[0] - fit.E[0], fit.X[1] - fit.E[1]), kX = far > fit.tolPx && Math.abs(fit.turn) > 120 * RAD ? fit.tolPx / far : 1;
+    const X: Vec2 = kX < 1 ? [fit.E[0] + (fit.X[0] - fit.E[0]) * kX, fit.E[1] + (fit.X[1] - fit.E[1]) * kX] : fit.X;
     let skip = false, bottom = false;
     for (let i = i0; i <= i1; i++) {
       const k = w.kind[wrap(i, n)];
@@ -1296,22 +1309,82 @@ function childCuts(w: WRing, ctx: StageCtx, seed: number): WRing {
   return { ...w, pts };
 }
 
+/** Slow unevenness of the paper border: sigma as a share of the margin, by level (kind J). */
+export const BORDER_SLOW: Level7 = [0.6, 0.6, 0.6, 0.53, 0.45, 0.2, 0.05];
+/** The Roughness setting at which BORDER_SLOW holds (the default style's); above it the border gets more uneven, below it less. */
+export const BORDER_ROUGH = 0.12;
+/** The border stays within these multiples of the margin. */
+export const BORDER_MIN = 0.2, BORDER_MAX = 2.2;
+
+/**
+ * The slow part of the border error (docs/research/REALISM_GAPS.md G5): people leave a wide border here and hardly any there.
+ * Smooth noise with irregular knots 7.5 to 20 mm apart (wavelength 15 to 40 mm). Returns the shift (mm, + outwards) per vertex,
+ * limited so that the border stays within BORDER_MIN .. BORDER_MAX x margin (measured to the subject) and so that the two sides
+ * of a notch never meet; the limits themselves change gently along the line, so no kink appears where one takes hold.
+ */
+function slowBorder(pts: readonly Vec2[], A: ArrayLike<number>, nrmOut: (i: number) => Vec2, job: RingJob, sigma: number, mm: number, seed: number): Float64Array {
+  const n = pts.length, m = job.marginMm, L = A[n] / mm;
+  const s = hash32(seed, 0x51b7);
+  const at: number[] = [0];
+  for (let k = 0; at[k] < L && k < 400; k++) at.push(at[k] + 7.5 + 12.5 * hashU01(s, 2 * k));
+  let nk = at.length - 1;
+  if (nk < 3) {
+    nk = 3;
+    at.length = 0;
+    for (let k = 0; k <= 3; k++) at.push(k);
+  }
+  const sc = L / at[nk];
+  const val = (k: number) => {
+    const u = hashU01(s, 1000 + 2 * (k % nk)), v = hashU01(s, 1001 + 2 * (k % nk));
+    return clamp(Math.sqrt(-2 * Math.log(1 - 0.9999 * u)) * Math.cos(2 * Math.PI * v), -2.2, 2.2);
+  };
+  const lo = new Float64Array(n), hi = new Float64Array(n), out = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], nv = nrmOut(i);
+    const b = job.floorAt(p[0], p[1]);
+    lo[i] = Math.min(0, BORDER_MIN * m - b);
+    let free = 0;
+    for (let d = 0.4; d <= BORDER_MAX * m + 0.8; d += 0.4) {
+      if (job.floorAt(p[0] + nv[0] * d * mm, p[1] + nv[1] * d * mm) < b + 0.7 * d) break;
+      free = d;
+    }
+    hi[i] = Math.max(0, Math.min(BORDER_MAX * m - b, free - 0.6));
+  }
+  const ds = L / n;
+  for (let q = 0; q < 2 * n; q++) {
+    const i = q % n, j = (i + 1) % n, a = n - 1 - i, b = (a + 1) % n;
+    hi[j] = Math.min(hi[j], hi[i] + 0.35 * ds);
+    lo[j] = Math.max(lo[j], lo[i] - 0.35 * ds);
+    hi[a] = Math.min(hi[a], hi[b] + 0.35 * ds);
+    lo[a] = Math.max(lo[a], lo[b] - 0.35 * ds);
+  }
+  for (let i = 0, k = 0; i < n; i++) {
+    const x = A[i] / mm / sc;
+    while (k + 1 < nk && at[k + 1] <= x) k++;
+    const f = clamp01((x - at[k]) / (at[k + 1] - at[k])), t = f * f * (3 - 2 * f);
+    out[i] = clamp((val(k) * (1 - t) + val(k + 1) * t) * sigma * m * 1.2, lo[i], hi[i]);
+  }
+  return out;
+}
+
 /**
  * Blind-judge F3: nobody holds a margin constant. Below Master the planned margin wanders by a smooth error
  * (value noise, knots every ~5 mm, sigma .3 / .3 / .3 / .25 / .18 / .18 / .15 mm over the plan levels, x h, x m / .5
  * up to m = .5), never more than .3 m or .4 mm, along the plan normal; corners, V points, chords and lettering (m < .5)
- * stay on the plan. Outer rings only; the floor is re-annotated after.
+ * stay on the plan. Outer rings only; the floor is re-annotated after. The slow part (slowBorder) moves every vertex,
+ * corners too, or they would stick out of a border that narrows beside them; a Master has only a trace of it.
  */
 function marginWander(w: WRing, job: RingJob, ctx: StageCtx, seed: number): WRing {
   const m = job.marginMm;
   const h = clamp01(ctx.human);
-  if (job.hole || !(m >= 0.5) || h <= 0 || ctx.ladder >= 0.75) return w;
+  if (job.hole || !(m >= 0.5) || h <= 0) return w;
   const n = w.pts.length;
   if (n < 12) return w;
   const mm = ctx.pxPerMm;
-  const sigma = atLevel(ctx.ladder, [0.3, 0.3, 0.3, 0.25, 0.18, 0.18, 0.15]) * h * clamp01(m / 0.5);
+  const sigma = ctx.ladder >= 0.75 ? 0 : atLevel(ctx.ladder, [0.3, 0.3, 0.3, 0.25, 0.18, 0.18, 0.15]) * h * clamp01(m / 0.5);
   const cap = Math.min(0.3 * m, 0.4);
-  if (!(sigma > 0.005)) return w;
+  const slow = ctx.lettering ? 0 : skillRow('J', ctx.ladder, BORDER_SLOW) * h * Math.sqrt(roughFactor(ctx.rough) / roughFactor(BORDER_ROUGH));
+  if (!(sigma > 0.005) && !(slow > 0.005)) return w;
   const A = arcs(w.pts);
   const knot = 5 * mm;
   const s = hash32(seed, 0x3a26);
@@ -1327,7 +1400,31 @@ function marginWander(w: WRing, job: RingJob, ctx: StageCtx, seed: number): WRin
     return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l];
   };
   const sgn = nrm(ix)[0] >= 0 ? 1 : -1;
-  const pts: Vec2[] = w.pts.map((q) => [q[0], q[1]] as Vec2);
+  let pts: Vec2[] = w.pts.map((q) => [q[0], q[1]] as Vec2);
+  if (slow > 0.005) {
+    const v = slowBorder(w.pts, A, (i) => { const q = nrm(i); return [sgn * q[0], sgn * q[1]]; }, job, slow, mm, seed);
+    // (where the moved line would cross itself or another ring, or come nearer to the picture than the least border, it moves
+    // less, in the end not at all)
+    const least = w.pts.map((q) => Math.min(0.9 * BORDER_MIN * m, job.floorAt(q[0], q[1]) - 0.01));
+    const win = Math.max(1, Math.round((3 * n * mm) / A[n]));
+    for (let tries = 0; tries < 7; tries++) {
+      const moved = w.pts.map((q, i) => { const nv = nrm(i); return [q[0] + sgn * nv[0] * v[i] * mm, q[1] + sgn * nv[1] * v[i] * mm] as Vec2; });
+      const own = new SegGrid([moved], Math.max(2, 2 * mm));
+      const bad: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const a = moved[i], b = moved[(i + 1) % n];
+        if (own.crosses(a, b, (_r, q) => q === i || q === (i + 1) % n || q === (i + n - 1) % n) || (ctx.others && ctx.others.crosses(a, b, (r) => r === ctx.jobIndex)) || job.floorAt(a[0], a[1]) < least[i]) bad.push(i);
+      }
+      if (!bad.length) { pts = moved; break; }
+      const keep = new Float64Array(n).fill(1);
+      for (const i of bad) for (let d = -win; d <= win; d++) {
+        const j = wrap(i + d, n), x = Math.abs(d) / win;
+        keep[j] = Math.min(keep[j], (tries < 4 ? 0.5 : 0) + (tries < 4 ? 0.5 : 1) * x * x * (3 - 2 * x));
+      }
+      for (let i = 0; i < n; i++) v[i] *= keep[i];
+    }
+  }
+  if (!(sigma > 0.005)) return { ...w, pts };
   for (let i = 0; i < n; i++) {
     const kd = w.kind[i];
     if (kd !== PK_RUN && kd !== PK_SHOULDER) continue;
@@ -1342,7 +1439,10 @@ function marginWander(w: WRing, job: RingJob, ctx: StageCtx, seed: number): WRin
     const t = f * f * (3 - 2 * f);
     const v = clamp((val(i0) * (1 - t) + val(i0 + 1) * t) * sigma * 1.7, -cap, cap);
     const nv = nrm(i);
-    pts[i] = [pts[i][0] + sgn * nv[0] * v * mm, pts[i][1] + sgn * nv[1] * v * mm];
+    const q: Vec2 = [pts[i][0] + sgn * nv[0] * v * mm, pts[i][1] + sgn * nv[1] * v * mm];
+    // (on a border that is already narrow the quick error may not go below the least one)
+    if (slow > 0.005 && v < 0 && job.floorAt(q[0], q[1]) < BORDER_MIN * m) continue;
+    pts[i] = q;
   }
   return { ...w, pts };
 }
@@ -1392,6 +1492,8 @@ export interface PlanScissorsOptions {
   anisotropy: number;
   /** Sideways pull toward the grain, mm (model/grain.ts grainPullMm); absent or 0 = none. */
   grainPullMm?: number;
+  /** look.cut.roughness 0..1 (how uneven the paper border is); absent = BORDER_ROUGH. */
+  rough?: number;
   paper: PaperTypeId | string;
 }
 
@@ -1622,7 +1724,7 @@ export function planScissors(src: PieceSource, pxPerMm: number, o: PlanScissorsO
   const rings: PlanRing[] = [];
   order.forEach((ji, rank) => {
     const job = jobs[ji];
-    const ctx: StageCtx = { pxPerMm: mm, p: P, spPx: spPx, cellPx, seed: o.seed, grainAngle: ga, anisotropy: o.anisotropy, pieceCentroid: pieceC, sizeMm, others, jobIndex: ji, lookSeed: o.lookSeed >>> 0, ladder: o.ladder, human: o.human, strokeMm: o.featureMm };
+    const ctx: StageCtx = { pxPerMm: mm, p: P, spPx: spPx, cellPx, seed: o.seed, grainAngle: ga, anisotropy: o.anisotropy, pieceCentroid: pieceC, sizeMm, others, jobIndex: ji, lookSeed: o.lookSeed >>> 0, lettering: src.lettering === true, rough: o.rough ?? BORDER_ROUGH, ladder: o.ladder, human: o.human, strokeMm: o.featureMm };
     rings.push(planRing(job, ctx, rank, o.seed >>> 0));
   });
   tt = lap(tt, 'p.polygon');

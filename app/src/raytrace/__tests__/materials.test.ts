@@ -1,0 +1,78 @@
+/** What the tracer's shader is told about each paper: print, coating, glitter and foil. */
+import { describe, expect, it } from 'vitest';
+import { getPaperType } from '../../model/papers';
+import type { PaperTypeId, PrintModeId } from '../../model/types';
+import { coherentFraction, paperPbr } from '../../three/material/params';
+import type { Sheet3D } from '../../three/scene3d';
+import { printOf, sheetMaterials } from '../materials';
+
+type Print = Exclude<PrintModeId, 'auto'>;
+
+/** A flat piece of one paper with a 2 x 1 picture: one inked black texel, one bare. */
+function sheet(id: PaperTypeId, printMode: Print | 'auto' = 'auto', backUp = false): Sheet3D {
+  const paper = getPaperType(id);
+  const face = [0.6, 0.05, 0.05];
+  const data = new Uint8ClampedArray([0, 0, 0, 255, 203, 63, 63, 0]);
+  return {
+    kind: 'piece', layerId: 'l', materialVersion: `${id}|${printMode}`,
+    piece: { look: { paper: { type: id, printMode } } },
+    material: {
+      paper, seed: 7, gloss: paper.gloss, thicknessMm: paper.thicknessMm, faceColor: face, backColor: face, coreColor: face, backUp,
+      albedo: { width: 2, height: 1, data }, fields: null, mmPerTexel: 0.1, tornBandMm: 0,
+    },
+  } as unknown as Sheet3D;
+}
+
+describe('print', () => {
+  it('tells the shader how the face is printed, with the numbers of the 3D paper mode', () => {
+    const kinds: Partial<Record<Print, string>> = { inkjet: 'ink', photo: 'ink', photocopy: 'photocopy', halftone: 'screen', riso: 'screen', newsprint: 'screen' };
+    for (const [mode, kind] of Object.entries(kinds) as [Print, string][]) {
+      const look = sheetMaterials(sheet('printer', mode), {});
+      const p = paperPbr(getPaperType('printer'), 'front', { print: mode });
+      expect(look.front.print).toMatchObject({ kind, absorption: p.inkAbsorption, floor: p.inkFloor, dotGain: p.dotGain, sheet: [0.6, 0.05, 0.05] });
+      expect(look.front.print!.cellMm).toBeCloseTo(25.4 / p.lpi);
+      expect(look.back.print).toBeUndefined();
+      expect(look.wall.print).toBeUndefined();
+    }
+  });
+
+  it('leaves unprinted, silhouette and turned-over pieces plain', () => {
+    expect(sheetMaterials(sheet('construction', 'none'), {}).front.print).toBeUndefined();
+    expect(sheetMaterials(sheet('cardstock', 'silhouette'), {}).front.print).toBeUndefined();
+    expect(sheetMaterials(sheet('cardstock', 'inkjet', true), {}).front.print).toBeUndefined();
+    expect(printOf(paperPbr(getPaperType('foil')), [1, 1, 1])).toBeUndefined();
+  });
+
+  it('keeps bare paper at its own colour in the baked picture', () => {
+    const face = sheetMaterials(sheet('printer', 'inkjet'), {}).face!;
+    expect(Array.from(face.data.slice(4, 7))).toEqual([203, 63, 63]);
+    expect(face.data[0]).toBeGreaterThan(0); // black ink is never quite black
+  });
+});
+
+describe('coating, glitter and foil', () => {
+  it('gives coated paper a second lobe and leaves its sheen out of the colour only where 3D paper does', () => {
+    for (const id of ['glossy-photo', 'magazine', 'wrapping', 'matte-photo', 'vellum'] as PaperTypeId[]) {
+      const m = sheetMaterials(sheet(id), {}).front;
+      const p = paperPbr(getPaperType(id));
+      expect(m.coat!.sigmaUm).toBe(p.coatSigmaUm);
+      expect(m.coat!.alpha).toBeCloseTo(p.coatRoughness ** 2);
+      expect(m.roughness).toBeCloseTo(p.roughness ** 2);
+      expect(m.netColor).toBe(p.coatSigmaUm >= 0.3);
+    }
+    expect(sheetMaterials(sheet('cardstock'), {}).front.coat).toBeUndefined();
+    // a mirror straight down on a photo, next to none on a magazine page (the shader has the same law)
+    expect(coherentFraction(0.03, 1)).toBeGreaterThan(0.5);
+    expect(coherentFraction(0.18, 1)).toBeLessThan(0.001);
+  });
+
+  it('gives glitter card flakes and foil a mirror with some diffuse light left', () => {
+    const g = sheetMaterials(sheet('glitter'), {});
+    expect(g.front.flakeMm).toBeGreaterThan(0);
+    expect(g.back.flakeMm).toBeFalsy();
+    const f = sheetMaterials(sheet('foil'), {}).front;
+    expect(f.metal).toBeGreaterThan(0.3);
+    expect(f.metal).toBeLessThan(1);
+    expect(f.paper!.crumple.slope).toBeGreaterThan(paperPbr(getPaperType('foil')).crumpleSlope);
+  });
+});

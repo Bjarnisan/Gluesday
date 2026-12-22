@@ -1,6 +1,6 @@
 /**
- * Card layouts as data, for a later "Arrange for me" / "Surprise me" button and the minimal version.
- * Reasons and sources: docs/research/COMPOSITION.md. NOT wired in; nothing imports this yet.
+ * Card layouts as data, for Arrange (model/arrange.ts) and the quick card (quick/).
+ * Reasons and sources: docs/research/COMPOSITION.md.
  * Every number is a starting estimate unless the document says otherwise.
  */
 

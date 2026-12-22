@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DROP_LIGHT, DROP_LIGHT_ENABLED, DROP_MATERIALS } from '../shaders/dropLight';
+import { DROP_LIGHT, DROP_MATERIALS } from '../shaders/dropLight';
 
-describe('drop light model (unwired)', () => {
-  it('is off and exposes the shading entry points', () => {
-    expect(DROP_LIGHT_ENABLED).toBe(false);
+describe('drop light model', () => {
+  it('exposes the shading entry points', () => {
     for (const fn of ['dlStencil', 'dlKeyGain', 'dlMirror', 'dlShade']) expect(DROP_LIGHT).toContain(fn + '(');
   });
 

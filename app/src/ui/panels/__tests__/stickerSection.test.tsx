@@ -33,6 +33,8 @@ import type { InterfaceLevel } from '../../level/levels';
 import { createProject, createShapeLayer } from '../../../model/factory';
 import type { ShapeLayer } from '../../../model/types';
 import { DEFAULT_STICKER } from '../../../model/sticker';
+import { fixInPlace } from '../../../state/pieceDefaults';
+import { slipLimits } from '../../../sticker/laySlip';
 import { StickerSection, setSticker } from '../StickerSection';
 
 const st = () => useStore.getState();
@@ -89,6 +91,42 @@ describe('Sticker section', () => {
     expect(l.sticker).toEqual(DEFAULT_STICKER);
     expect(st().selection).toEqual([id]);
     expect(st().past.at(-1)?.label).toMatch(/^Add /);
+  });
+
+  it('a new sticker lands a little crooked, by skill, and is exact at God-like', async () => {
+    const { addSticker } = await import('../../menus/actions');
+    const { dpi } = st().project.canvas;
+    const off = (skill: number) => {
+      st().updateProject((d) => void (d.pieceDefaults = { skill }));
+      return Array.from({ length: 30 }, () => {
+        const id = addSticker([500, 600]);
+        const t = st().project.layers.find((x) => x.id === id)!.transform;
+        return { mm: Math.max(Math.abs(t.x - 500), Math.abs(t.y - 600)) * (25.4 / dpi), deg: Math.abs((t.rotation * 180) / Math.PI) };
+      });
+    };
+    for (const v of off(1)) expect(v).toEqual({ mm: 0, deg: 0 });
+    const worst = [0, 0.5, 0.75].map((s) => {
+      const v = off(s);
+      for (const o of v) {
+        expect(o.mm).toBeLessThanOrEqual(slipLimits(s).positionMm + 1e-9);
+        expect(o.deg).toBeLessThanOrEqual(slipLimits(s).angleDeg + 1e-9);
+      }
+      return v.reduce((a, o) => a + o.deg, 0);
+    });
+    expect(worst[0]).toBeGreaterThan(worst[1]!);
+    expect(worst[1]).toBeGreaterThan(worst[2]!);
+  });
+
+  it('on a dry-fit card a sticker is only tried in place: it slips when it is fixed, in the same undo step', async () => {
+    const { addSticker } = await import('../../menus/actions');
+    st().updateProject((d) => void (d.pieceDefaults = { skill: 0, dryStart: true }));
+    const id = addSticker([500, 600]);
+    const t = () => st().project.layers.find((x) => x.id === id)!.transform;
+    expect(t()).toMatchObject({ x: 500, y: 600, rotation: 0 });
+    expect(fixInPlace([id])).toBe(1);
+    expect(t().rotation).not.toBe(0);
+    st().undo();
+    expect(t()).toMatchObject({ x: 500, y: 600, rotation: 0 });
   });
 
   it('removing it deletes the key (the layer is byte-identical to one without a sticker)', () => {
