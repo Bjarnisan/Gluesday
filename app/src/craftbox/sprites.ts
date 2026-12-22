@@ -43,6 +43,9 @@ function rng(seed: number): () => number {
   };
 }
 
+/** The random numbers of one feature (the k-th hair of stretch s): they do not depend on what was drawn before it. */
+const own = (seed: number, s: number, k: number) => rng((Math.imul(seed + 1, 73856093) ^ Math.imul(s + 1, 19349663) ^ Math.imul(k + 1, 83492791)) >>> 0);
+
 /** Value noise in [-1, 1]. */
 function noise(x: number, y: number, seed: number): number {
   const xi = Math.floor(x);
@@ -222,7 +225,8 @@ function bleed(col: Float32Array, a: Float32Array, w: number, h: number): void {
 /** A thin anti-aliased stroke through points (canvas-local px). */
 function stroke(cv: Canvas, pts: number[], fullWidth: number, paint: (i: number, cov: number, t: number, across: number) => void): void {
   const width = fullWidth * cv.fine;
-  const half = width / 2;
+  // (coarse grid: a strand thinner than a px is drawn a px wide and as much fainter, so it lays down its whole area)
+  const half = (cv.fine < 1 ? Math.max(width, 1) : width) / 2;
   const segs = pts.length / 2 - 1;
   for (let s = 0; s < segs; s++) {
     const ax = pts[2 * s], ay = pts[2 * s + 1], bx = pts[2 * s + 2], by = pts[2 * s + 3];
@@ -268,9 +272,11 @@ function glueSquish(cv: Canvas, cx: number, cy: number, R: number, slop: number,
   for (let y = 0; y < cv.h; y++)
     for (let x = 0; x < cv.w; x++) {
       let f = 0;
-      // (a ragged, uneven puddle, not a row of discs)
-      const u = x + 0.5 + noise(x / (R * 0.22), y / (R * 0.22), seed + 3) * R * 0.11;
-      const v = y + 0.5 + noise(x / (R * 0.22), y / (R * 0.22), seed + 4) * R * 0.11;
+      // (a ragged, uneven puddle, not a row of discs; the noise is looked up around the thing, never from the sprite's
+      // corner, which is rounded differently at each size)
+      const gx = (x + 0.5 - cx) / (R * 0.22), gy = (y + 0.5 - cy) / (R * 0.22);
+      const u = x + 0.5 + noise(gx, gy, seed + 3) * R * 0.11;
+      const v = y + 0.5 + noise(gx, gy, seed + 4) * R * 0.11;
       for (const [lx, ly, lr] of lobes) {
         const q = ((u - lx) ** 2 + (v - ly) ** 2) / (lr * lr * 2.6);
         if (q < 1) f += (1 - q) ** 2;
@@ -494,13 +500,17 @@ function eyes(it: CraftSpec, ppm: number): Sprite {
 
 /* ------------------------------------------------------------------ yarn */
 
-/** Catmull-Rom through the drawn points, sampled every `step` px. */
-function resample(path: [number, number][], step: number): [number, number][] {
+/**
+ * Catmull-Rom through the drawn points, sampled every `step` mm. All in mm, so that every build size has exactly the
+ * same points: what is placed on them must not move between the coarse look and the full build.
+ */
+function resample(pathPx: [number, number][], ppm: number, step: number): [number, number][] {
+  const path = pathPx.map(([x, y]) => [x / ppm, y / ppm] as [number, number]);
   const dense: [number, number][] = [];
   const P = (i: number) => path[clamp(i, 0, path.length - 1)];
   for (let s = 0; s < path.length - 1; s++) {
     const [a, b, c, d] = [P(s - 1), P(s), P(s + 1), P(s + 2)];
-    const n = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1])));
+    const n = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) * 12));
     for (let k = 0; k < n; k++) {
       const t = k / n;
       dense.push([0, 1].map((j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - 3 * c[j] + d[j] - a[j]) * t * t * t)) as [number, number]);
@@ -514,10 +524,10 @@ function resample(path: [number, number][], step: number): [number, number][] {
     const [ax, ay] = dense[i - 1];
     const dx = dense[i][0] - ax, dy = dense[i][1] - ay;
     const d = Math.sqrt(dx * dx + dy * dy);
-    for (; d > 0 && next <= done + d; next += step) out.push([ax + (dx * (next - done)) / d, ay + (dy * (next - done)) / d]);
+    for (; d > 0 && next <= done + d + 1e-7; next += step) out.push([ax + (dx * (next - done)) / d, ay + (dy * (next - done)) / d]);
     done += d;
   }
-  return out;
+  return out.map(([x, y]) => [x * ppm, y * ppm] as [number, number]);
 }
 
 /** 'cord': a tight hard twist. 'wool': soft knitting yarn, plump loose plies in a haze of fine fibres. */
@@ -527,7 +537,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number): Sprite {
   const slop = 1 - it.skill;
   const rand = rng(it.seed);
   const r = (it.sizeMm / 2) * ppm * (soft ? 1.18 : 1);
-  const line = resample(path, 0.5 * ppm);
+  const line = resample(path, ppm, 0.5);
   // how far the hand wandered off the drawn line
   const laid = line.map((p, i) => {
     const q = line[Math.min(line.length - 1, i + 1)], o = line[Math.max(0, i - 1)];
@@ -595,9 +605,9 @@ function yarn(it: CraftSpec, ppm: number, fine: number): Sprite {
         const across = sm - ang * slant, along = sm + ang * slant;
         const fibre = soft
           ? noise(along * 1.1, across * 7 + noise(along, across, it.seed + 21) * 2, it.seed + 8) * 0.7 + noise(along * 2.3, across * 13, it.seed + 9) * 0.45
-          : noise(across * 0.9, along * 9, it.seed + 8) * 0.5 + noise(x / 1.7, y / 1.7, it.seed + 9) * 0.3;
+          : noise(across * 0.9, along * 9, it.seed + 8) * 0.5 + noise((x0 + x + 0.5) / (0.14 * ppm), (y0 + y + 0.5) / (0.14 * ppm), it.seed + 9) * 0.3;
         // a soft yarn has no hard outline: its edge breaks up into fibres
-        const fuzz = soft ? (noise(x / (0.22 * ppm), y / (0.22 * ppm), it.seed + 15) * 0.2 + fibre * 0.12) * rr : 0;
+        const fuzz = soft ? (noise((x0 + x + 0.5) / (0.22 * ppm), (y0 + y + 0.5) / (0.22 * ppm), it.seed + 15) * 0.2 + fibre * 0.12) * rr : 0;
         const cov = soft ? clamp((reff + fuzz - d) / (0.28 * rr) + 0.45) : clamp(reff - d + 0.5);
         if (cov <= 0) continue;
         const i = y * cv.w + x;
@@ -657,7 +667,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number): Sprite {
       curve((u) => at(Math.cos(2 * Math.PI * u) * r * 0.75, Math.sin(2 * Math.PI * u) * r * 0.9), it.sizeMm * 3, it.sizeMm * 0.7, 0.85);
     }
   // the halo of loose fibres, and the frayed ends
-  const hair = (px: number, py: number, dir: number, lenMm: number, h: number, alpha: number, wide: number, curl = 1.1) => {
+  const hair = (rand: () => number, px: number, py: number, dir: number, lenMm: number, h: number, alpha: number, wide: number, curl = 1.1) => {
     const pts = [px, py];
     let a = dir;
     for (let k = 0; k < 7; k++) {
@@ -681,18 +691,21 @@ function yarn(it: CraftSpec, ppm: number, fine: number): Sprite {
   const perSample = soft ? 17 : 9;
   for (let s = 0; s < laid.length - 1; s++) {
     for (let k = 0; k < perSample; k++) {
+      const rand = own(it.seed, s, k);
       const t = rand();
       const dx = laid[s + 1][0] - laid[s][0], dy = laid[s + 1][1] - laid[s][1];
       const dir = Math.atan2(dy, dx) + (rand() < 0.5 ? 1 : -1) * (0.3 + rand() * 1.2);
       const px = laid[s][0] - x0 + dx * t + Math.cos(dir) * r * 0.75, py = laid[s][1] - y0 + dy * t + Math.sin(dir) * r * 0.75;
       const len = soft ? 0.3 + rand() ** 3 * 2.4 : 0.35 + rand() ** 3 * 1.6;
-      hair(px, py, dir, len, liftAt(s * 0.5) + (r / ppm) * (0.5 + rand()), soft ? 0.14 + rand() * 0.34 : 0.25 + rand() * 0.45, soft ? 0.5 + rand() * 0.6 : 0.6 + rand() * 0.5, soft ? 1.7 : 1.1);
+      hair(rand, px, py, dir, len, liftAt(s * 0.5) + (r / ppm) * (0.5 + rand()), soft ? 0.14 + rand() * 0.34 : 0.25 + rand() * 0.45, soft ? 0.5 + rand() * 0.6 : 0.6 + rand() * 0.5, soft ? 1.7 : 1.1);
     }
   }
   for (const [end, prev] of bows ? [] : ([[laid[0], laid[Math.min(3, laid.length - 1)]], [laid[laid.length - 1], laid[Math.max(0, laid.length - 4)]]] as const)) {
     const dir = Math.atan2(end[1] - prev[1], end[0] - prev[0]);
-    for (let k = 0; k < (soft ? 22 : 9) + slop * 14; k++)
-      hair(end[0] - x0 + (rand() - 0.5) * r, end[1] - y0 + (rand() - 0.5) * r, dir + (rand() - 0.5) * (0.7 + slop * 1.4), 0.8 + rand() * (1.4 + slop * 3), (r / ppm) * (0.5 + rand()), soft ? 0.55 : 0.75, 0.9 + (rand() * r * 0.14) / fine);
+    for (let k = 0; k < (soft ? 22 : 9) + slop * 14; k++) {
+      const rand = own(it.seed + 1, end === laid[0] ? 0 : 1, k);
+      hair(rand, end[0] - x0 + (rand() - 0.5) * r, end[1] - y0 + (rand() - 0.5) * r, dir + (rand() - 0.5) * (0.7 + slop * 1.4), 0.8 + rand() * (1.4 + slop * 3), (r / ppm) * (0.5 + rand()), soft ? 0.55 : 0.75, 0.9 + (rand() * r * 0.14) / fine);
+    }
   }
   return cv.sprite(true);
 }
@@ -707,7 +720,7 @@ function cotton(it: CraftSpec, ppm: number, fine: number): Sprite {
   const puffs: { x: number; y: number; r: number; h: number }[] = [];
   const at = (x: number, y: number, rr: number) => puffs.push({ x, y, r: rr, h: Math.min(8, rr * (0.7 + rand() * 0.55)) });
   if (it.path && it.path.length > 1) {
-    const line = resample(it.path, W * 0.2 * ppm);
+    const line = resample(it.path, ppm, W * 0.2);
     line.forEach((p, i) => {
       const end = 0.65 + 0.35 * Math.sin((Math.PI * (i + 0.5)) / line.length);
       at(p[0] / ppm + (rand() - 0.5) * W * (0.1 + 0.3 * slop), p[1] / ppm + (rand() - 0.5) * W * (0.1 + 0.35 * slop), W * 0.22 * end * (1 + (rand() - 0.5) * (0.4 + slop)));
@@ -765,7 +778,7 @@ function cotton(it: CraftSpec, ppm: number, fine: number): Sprite {
   // the dense heart: thinner outwards and in patches, so the card shows through like through real wool
   for (let i = 0; i < cv.n; i++) {
     if (body[i] <= 0) continue;
-    const x = i % cv.w, y = (i / cv.w) | 0;
+    const x = x0 + (i % cv.w) + 0.5, y = y0 + ((i / cv.w) | 0) + 0.5;
     const patch = noise(x / ppm / 3.4, y / ppm / 3.4, it.seed + 6) * 0.7 + noise(x / ppm / 1.2, y / ppm / 1.2, it.seed + 16) * 0.3;
     const a = clamp(Math.pow(body[i], 1.15) * (1.34 + 0.08 * patch));
     const m = 0.02 * noise(x / ppm / 0.5, y / ppm / 0.5, it.seed + 7);

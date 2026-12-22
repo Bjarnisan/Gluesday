@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 123 | 62 | 2 | 64 | 2 | 0 | 0 | 1 | 254 | 35 | 219 |
+| DOC | 122 | 63 | 2 | 64 | 2 | 0 | 0 | 1 | 254 | 35 | 219 |
 | UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **470** | **366** | **15** | **263** | **66** | **2** | **50** | **31** | **1263** | **267** | **996** |
+| **Total** | **469** | **367** | **15** | **263** | **66** | **2** | **50** | **31** | **1263** | **267** | **996** |
 
 ### Gaps (Not started)
 
@@ -7617,14 +7617,15 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Changing the style recolours and restyles all pages in one undo step. Colour and printed picture are per page; paper, size, light, camera and skill are per card. (Default decided by the lead; the owner can change it.)
 - Evidence: `app/src/project/styleSwitch.ts`, `styleFollow.ts`; test "a style is the card's".
 
-**DOC-252 · Folding is offered for a new card** — *Met* · deduced
+**DOC-252 · Folding is offered for a new card** — *Partly met* · deduced
 
-- The New card dialog has a small choice: single card (default), folded at the side, folded upwards. (Default decided by the lead.)
-- Evidence: `app/src/ui/dialogs/NewProjectDialog.tsx`.
+- A new card starts as a single card and is folded afterwards: Edit menu or the card's own menu, "Fold the card" (menus are the same in Simple and All settings).
+- Missing: a choice in the New card dialog. A tenth control there breaks the dialog's Simple budget (at most half of All once All has 10 controls, and Simple has 8), so it needs the owner's say.
+- Evidence: `app/src/ui/pages/pageMenu.ts`.
 
 **DOC-253 · The fold of the open spread looks like one scored sheet** — *Partly met* · deduced
 
-- A soft valley a few mm to each side, the side facing the lamp lighter and the other darker, with a thin broken line of worn fibres; never one even line. Daycare folds off centre and askew, Master square.
+- A soft valley a few mm to each side, the side facing the lamp lighter and the other darker, with a thin broken line of worn fibres; never one even line. The fold is a straight line at every level (wander under 0.3 mm: a wavy one reads as a tear). Daycare folds off centre and askew, presses it unevenly and often leaves a failed second crease with a small buckle; Kindergarten slightly askew with one soft stretch; Master square.
 - Source: `docs/research/PAPER_BENDING.md` 3.2 and 5; the owner's complaint about creases drawn as one even line.
 - Evidence: `app/src/ui/pages/foldLine.ts`. Missing: not seen by the owner; no 3D opening view; no crack on dark printed card.
 
