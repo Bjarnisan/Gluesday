@@ -277,7 +277,9 @@ times a live one.
 - **Colours**: a neighbouring fibre stops some light, which then takes on the dye twice. The dye is made paler by just that much
   (`STOPPED`), so that dyed and printed paper is as rich as in the live picture.
 
-Not done yet: glitter, foil's own matter, glossy film, duct and electrical tape and drawn strokes are as in the live picture.
+Glossy photo paper keeps the coating it has in the live picture; the photo's own room gives it a window to mirror.
+
+Not done yet: glitter, foil's own matter, duct and electrical tape and drawn strokes are as in the live picture.
 
 ### Paper as a body, in photo quality (`raytrace/shape/`)
 
