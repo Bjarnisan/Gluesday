@@ -5,6 +5,7 @@ import { STYLES } from '../../model/styles';
 import { openReferenceLibrary } from '../references/ReferenceLibrary';
 import { LEVEL_KEY, LEVEL_KEY_HELP } from '../level/wording';
 import './dialogs.css';
+import { SoundCredits } from '../../puppet/ui/SoundCredits';
 
 const styleList = (() => {
   const names = STYLES.map((s) => s.name);
@@ -88,6 +89,7 @@ export function AboutDialog() {
         <b>Simple and All settings:</b> the panels start out simple, with the settings that change the card most. A “more settings” button opens the rest of a section, and the All settings switch at the top shows
         everything. Nothing is lost when a setting is hidden: it keeps its value and still shapes the card.
       </p>
+      <SoundCredits />
       <div className="pk-about-bottom">
         <div className="pk-about-keys">
           <div className="pk-field-label">Keyboard</div>
