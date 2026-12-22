@@ -27,8 +27,8 @@ fn walkRand() -> f32 { wr = wr * 747796405u + 2891336453u; let w = ((wr >> ((wr 
 /** The fibres at a point of the card: slope, tone of the top fibre, height mm. */
 struct Fibre { slope: vec2f, tone: f32, h: f32 };
 const TONE_SD = 0.42;   // of matTap's tone
-const SHINE_SEEN = 0.8;
-const STOPPED = 0.27;    // times the root of the relief: share of the light that a neighbouring fibre stops, and colours once more   // of the fibres' own reflectance, what comes back on average between fibres that shade each other
+const SHINE_SEEN = 0.8;  // of the fibres' own reflectance, what comes back on average between fibres that shade each other
+const STOPPED = 0.27;    // times the root of the relief: share of the light that a neighbouring fibre stops, and colours once more
 const MAT_TURN = mat2x2f(0.8290376, 0.5591929, -0.5591929, 0.8290376);
 fn matTap(M: Matter, p: vec2f, lod: f32) -> Fibre {
   // two mats of unlike size laid over each other: the tile does not show
@@ -170,6 +170,7 @@ export const COLOUR_EDGE = /* wgsl */ `    if (k != i) { w *= exp(-5.0 * max(0.0
 
 /** In main(), at the start of every stretch of the path. */
 export const BODY_START = /* wgsl */ `      over.on = 0u; skinHit = 0u; wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
+      even = vec3f(-1.0); if (b == 0u) { let at = hash(pixSeed + 77u); even = fract(vec3f(f32(at & 1023u), f32((at >> 10u) & 1023u), f32((at >> 20u) & 1023u)) / 1024.0 + f32(sampleIx) * vec3f(0.8191725, 0.6710436, 0.5497005)); }
 `;
 
 /** In main(), after the surface is known: chooses between outside and inside, and moves the point to where the light comes out. */
@@ -178,6 +179,8 @@ export const BODY_STEP = /* wgsl */ `
       let ix = T.mat & MAT_IX;
       // (tape that stands off the paper: air in between)
       if (over.on == 1u && over.film && dot(over.p - p, over.ng) > over.deep + 0.1) { over.on = 2u; }
+      // (the noise filter goes by the top of a clear body, whatever each ray does there: else it takes the two for noise)
+      if (b == 0u && skinHit != 0u) { sN += vec4f(skinN - ns, 0.0); } else if (b == 0u && over.on != 0u) { sN += vec4f(over.n - ns, 0.0); }
       if (skinHit != 0u) {
         s.n = skinN; s.nd = skinN; s.ng = ng; s.k = 0.0; s.pT = 0.0; s.T = vec3f(0.0); s.wc = 0.0;
         if (skinHit == 2u) { s.R = vec3f(0.0); s.m = 1.0; s.F0 = vec3f(1.0); s.a = skinA; s.pS = 1.0; s.w = sharpness(skinA); }
@@ -196,7 +199,7 @@ export const BODY_STEP = /* wgsl */ `
           if (abs(ng.z) > 0.5) { s.n = normalize(s.n - vec3f(f.slope * sign(ng.z), 0.0)); }
           if (s.k <= 0.0) { s.a = M.gloss; s.F0 = vec3f(M.f0); }
           // (what the noise filter knows of the paper: its shine is part of the colour, and fibres are no noise)
-          if (b == 0u) { sA += vec4f(thr * M.f0, 0.0); sN += vec4f(s.n - ns, 0.0); }
+          if (b == 0u && over.on == 0u) { sA += vec4f(thr * M.f0, 0.0); sN += vec4f(s.n - ns, 0.0); }
         }
         if (over.on == 1u) { s.m = 0.0; s.k = 0.0; }   // (wetted: no skin of its own)
         let shineF = s.m * schlick(s.F0, clamp(dot(wo, s.n), 0.0, 1.0)) + s.k * schlick(vec3f(s.fc), clamp(dot(wo, s.nc), 0.0, 1.0)); let shine = max(shineF.x, max(shineF.y, shineF.z));
@@ -219,7 +222,8 @@ export const BODY_STEP = /* wgsl */ `
           if (over.on != 0u && !e.back && e.mat == ix) {
             // out of the skin of what lies on it
             let beside = vec3f((e.p - over.p).xy, 0.0); up = over.p + select(vec3f(0.0), beside, length(beside) < 3.0);
-            fibreH = 1.0; s.n = over.n; s.nd = over.n;
+            // (clear glue does not shade its bed: that lies flat below and gets its light through it. Tape scatters, and does)
+            fibreH = 1.0; s.n = select(e.ng, over.n, over.film); s.nd = s.n;
           }
         }
       }

@@ -10,6 +10,7 @@ import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
 import { hardSkin, isSoft, softSkin } from './craft';
 import { flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { sheetMaterials } from './materials';
+import { DRIED, WET, domed } from './matter/bead';
 import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
 import { edgeBody } from './shape/edges';
@@ -279,7 +280,9 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const base = { transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2 };
     materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: s.roughness > DULL_GLUE ? undefined : glueMatter(glue.look) }) });
     // (what a point of glue needs to know: glueUvs)
-    out.push({ positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 });
+    const body: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 };
+    const is = photo && glue ? materials[body.material].matter : undefined;
+    out.push(is === 'glue-dry' || is === 'glue-wet' ? domed(body, glue!.topCount, is === 'glue-wet' ? WET : DRIED) : body);
   }
 
   const rigLights: RtRigLight[] = sc.lights

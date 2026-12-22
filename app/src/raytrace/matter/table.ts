@@ -27,7 +27,7 @@ export interface ClearMatter {
   ior: number;
   /** Lost per mm, by colour. */
   eat: [number, number, number];
-  /** Scattering stuff in it, per mm (clear only; a film's picture says it). */
+  /** clear: scattering stuff in it, per mm. film: share of its colour that is stain in clear paper, not something that covers. */
   milk: number;
   /** GGX alpha of its skin. */
   rough: number;
@@ -46,13 +46,13 @@ export type MatterId = PaperId | ClearId;
 
 export const CLEAR: Record<ClearId, ClearMatter> = {
   /** White glue dried: clear, with a trace of milk where it is thick. */
-  'glue-dry': { kind: 'clear', ior: 1.47, eat: [0.01, 0.018, 0.045], milk: 0.012, rough: 0.05, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
+  'glue-dry': { kind: 'clear', ior: 1.47, eat: [0.01, 0.018, 0.045], milk: 0.012, rough: 0.03, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
   'glue-wet': { kind: 'clear', ior: 1.4, eat: [0.005, 0.006, 0.01], milk: 14, rough: 0.03, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
   'glue-hot': { kind: 'clear', ior: 1.49, eat: [0.012, 0.03, 0.09], milk: 0.025, rough: 0.05, touch: 0.85, relief: 0, spread: 0.03, thick: 0, crepe: 0 },
   'tape-clear': { kind: 'film', ior: 1.49, eat: [0.1, 0.15, 0.5], milk: 0, rough: 0.035, touch: 0.6, relief: 1, spread: 0, thick: 0.05, crepe: 0 },
   /** Creped paper soaked in gum: it scatters, so nothing below is sharp, and no skin throws light back. */
   'tape-masking': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0, rough: 0.36, touch: 0, relief: 0, spread: 0.9, thick: 0.13, crepe: 1 },
-  'tape-washi': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0, rough: 0.34, touch: 0, relief: 1, spread: 0.6, thick: 0.08, crepe: 0.05 },
+  'tape-washi': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0.6, rough: 0.34, touch: 0, relief: 1, spread: 0.35, thick: 0.08, crepe: 0.05 },
 };
 const isClear = (m: MatterId): m is ClearId => m in CLEAR;
 /** Of a layer of tape. Duct and electrical tape: only their surface is known. */

@@ -14,6 +14,9 @@ var<private> over: Over;
 var<private> skinN: vec3f;
 var<private> skinA: f32;
 var<private> skinHit: u32;
+/** For the first skin a pixel meets: chances spread evenly over its samples, so that mirror and bed get their true shares at once. */
+var<private> even: vec3f;
+fn evenRand(k: u32) -> f32 { if (over.on == 0u && even.x >= 0.0) { return even[k]; } return walkRand(); }
 fn fresnel(c: f32, eta: f32) -> f32 {   // eta: index of the side the ray is on over that of the other
   let s2 = eta * eta * (1.0 - c * c); if (s2 >= 1.0) { return 1.0; }
   let t = sqrt(1.0 - s2); let a = (eta * c - t) / (eta * c + t); let b = (c - eta * t) / (c + eta * t); return 0.5 * (a * a + b * b);
@@ -38,7 +41,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   let ng = normalize(cross(tris[i].e1, tris[i].e2)); let nOut = normalize(A.n0 * w + A.n1 * h.u + A.n2 * h.v);
   let uv = vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
   // (for clear matter the row reads: kind, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness)
-  let ior = M.depth; let eat = vec3f(M.relief, M.dye, M.gloss);
+  let ior = M.depth; var eat = vec3f(M.relief, M.dye, M.gloss);
   if (ng.z < 0.0) { return 0u; }   // the underside: light from the paper is dealt with from above
   var n = nOut; let alpha = M.mat; var deep = M.sd; var milk = 0.0; var own = (*m).color; var there = 1.0; var f0 = 0.04;
   let film = M.kind > 2.5;
@@ -52,7 +55,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     let k = skinAt(*m, q, nOut); n = normalize(mix(nOut, k.n, M.seed)); if (n.z < 0.05) { n = nOut; }
     milk = c.a; own = c.rgb / max(c.a, 1e-3); f0 = k.f0; there = select(0.0, 1.0, c.a > 0.004 || k.f0 > 0.002);
   }
-  if (there <= 0.0 || walkRand() >= there) { return 0u; }
+  if (there <= 0.0 || evenRand(0u) >= there) { return 0u; }
   if (M.pad1 > 0.0) {
     // (its own wrinkles, in the strip's direction)
     let g = (*m).extra.y; let cs = vec2f(cos(g), sin(g)); let at = (*o + *d * h.t).xy; let p = vec2f(dot(at, cs), dot(at, vec2f(-cs.y, cs.x)));
@@ -62,13 +65,23 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     let fold = 1.0 + 3.0 * (z - 0.03); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(1.3 - 6.0 * z, 0.8, 1.3)));
   }
   own = min(own, vec3f(0.97));
-  let wo = -*d; let c = clamp(dot(wo, n), 0.02, 1.0);
+  if (film && M.free > 0.0) {
+    // stained thin paper: much of the light goes through the colour to what is below and back, so that shows, tinted, and white below
+    // gives the colour of the tape. (2.85: how often the thickness is passed there and back, see below and leaveClear)
+    eat -= log(mix(vec3f(1.0), max(own, vec3f(0.01)), milk)) / (2.85 * deep); milk *= 1.0 - M.free;
+  }
+  // (at the skyline a smooth normal may look away from the eye: turn it back until it just does not)
+  let wo = -*d; let side = dot(wo, n); if (side < 0.06) { n = normalize(n + wo * (0.08 - side)); }
+  // (and what it mirrors must not lie inside the body)
+  let r0 = reflect(*d, n); let low = dot(r0, ng); if (low < 0.02) { n = normalize(wo + normalize(r0 + ng * (0.03 - low))); }
+  let c = clamp(dot(wo, n), 0.02, 1.0);
   let F = select(fresnel(c, 1.0 / ior), schlick(vec3f(f0), c).x, film);
   let q = clamp(5.0 * F, 0.1, 0.85);
   skinN = n; skinA = alpha;
-  if (walkRand() < q) { *thr *= F / q; return 2u; }
+  if (evenRand(1u) < q) { *thr *= F / q; return 2u; }
   *thr *= (1.0 - F) / (1.0 - q);
-  if (walkRand() < milk) { *thr *= own; return 3u; }
+  // (milk is lit through and through: it shades softer than its skin bends)
+  if (evenRand(2u) < milk) { *thr *= own; if (!film) { skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), 0.45)); } return 3u; }
   // in: bent towards the normal, and spread by what is in it
   let eta = 1.0 / ior; let ct = sqrt(1.0 - eta * eta * (1.0 - c * c));
   var t = eta * *d + (eta * c - ct) * n;
