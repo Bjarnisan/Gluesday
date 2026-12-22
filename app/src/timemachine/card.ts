@@ -131,10 +131,10 @@ export async function buildCard(): Promise<Card> {
   const hw = 0.56 * W, hh = 0.09 * H;
   for (let i = 0; i <= 24; i++) {
     const u = i / 24;
-    hill.push({ x: -hw + 2 * hw * u, y: -hh * (0.55 + 0.45 * Math.sin(u * 7.5 + 0.4)) });
+    hill.push([-hw + 2 * hw * u, -hh * (0.55 + 0.45 * Math.sin(u * 7.5 + 0.4))]);
   }
-  hill.push({ x: hw, y: hh }, { x: -hw, y: hh });
-  add('snow', shape('polygon', '#eef0ee', 0.5, 0.93, (2 * hw) / W, (2 * hh) / W, 0, 'construction', 'pva', hill), 'white');
+  hill.push([hw, hh], [-hw, hh]);
+  add('snow', shape('polygon', '#eef0ee', 0.5, 0.93, (2 * hw) / W, (2 * hh) / W, 0, 'cardstock', 'glue-stick', hill), 'white');
 
   const image = async (key: 'news' | 'photo' | 'label', asset: Awaited<ReturnType<typeof label>>, frac: number, x: number, y: number, rot: number, paper: PaperTypeId, glue: string, m: Material) => {
     p.assets[asset.id] = asset;

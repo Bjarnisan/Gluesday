@@ -1779,7 +1779,7 @@ export class Renderer {
       const img = this.bgTexture(input.backgroundImage);
       let print = resolvePrintMode(bgp.paper, cardPaper);
       if (!img) print = 'none';
-      else if (print === 'none') print = 'photo';
+      else if (print === 'none' && !(input as { plainCard?: boolean }).plainCard) print = 'photo'; // exp/timemachine: the aged card face is the paper itself
       const cp = this.pieceFor(cardPaper, print, false, pieceProg);
       let imgMap: [number, number, number, number] = [0, 0, 1, 1];
       if (img) {

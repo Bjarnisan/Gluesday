@@ -15,7 +15,7 @@ import type { Event, Story } from './stories';
 
 // ---- where every piece is at year t ------------------------------------------------------------
 
-const FALL_YEARS = 1.3;
+const FALL_YEARS = 2.2;
 const SLIP_YEARS = 0.7;
 
 function moved(card: Card, l: Layer, e: Event, u: number): Layer {
@@ -77,7 +77,7 @@ function stampOf(card: Card, layer: Layer, built: BuiltLayer | null): Stamp {
     const hl = (layer.lengthMm * pxmm) / 2, hw = (layer.widthMm * pxmm) / 2;
     rings.push([[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([x, y]) => mat3Apply(m, x, y) as [number, number]));
   } else if (built) {
-    for (const p of built.pieces) for (const r of p.rings) rings.push(r.map((v) => mat3Apply(m, v.x, v.y) as [number, number]));
+    for (const p of built.pieces) for (const r of p.rings) rings.push(r.map((v) => mat3Apply(m, v[0], v[1]) as [number, number]));
   }
   const pad = Math.ceil(5 * pxmm);
   const { widthPx: W, heightPx: H } = card.project.canvas;
@@ -135,6 +135,7 @@ export interface Fields {
   blotch: Float32Array;
   mid: Float32Array;
   grain: Float32Array;
+  oil: Float32Array;
   foxAt: Float32Array;
   foxA: Float32Array;
   coffee: Float32Array;
@@ -147,7 +148,7 @@ export const FOLDS = { x: 0.515, y: 0.49 };
 export function makeFields(card: Card, story: Story): Fields {
   const { widthPx: W, heightPx: H, dpi } = card.project.canvas;
   const pxmm = dpi / 25.4;
-  const blotch = noiseField(W, H, 18 * pxmm, 11), mid = noiseField(W, H, 2.6 * pxmm, 12), grain = noiseField(W, H, 1.7, 13);
+  const blotch = noiseField(W, H, 18 * pxmm, 11), mid = noiseField(W, H, 2.6 * pxmm, 12), grain = noiseField(W, H, 1.7, 13), oil = noiseField(W, H, 14 * pxmm, 14);
   const foxAt = new Float32Array(W * H).fill(99), foxA = new Float32Array(W * H), coffee = new Float32Array(W * H), rust = new Float32Array(W * H);
   const r = mulberry(story.id.length * 977 + 3);
   // foxing: clusters of small brown dots, each with the year it shows up
@@ -185,7 +186,11 @@ export function makeFields(card: Card, story: Story): Fields {
     cup(W * 0.62, H * 0.66, 25 * pxmm, 0.3, 0.72, 0.5);
     for (let k = 0; k < 28; k++) {
       const x = W * (0.45 + r() * 0.55), y = H * (0.5 + r() * 0.45), R = (0.3 + r() * r() * 2.2) * pxmm;
-      cup(x, y, R + 0.3 * pxmm, 0, 1, 0.8);
+      for (let py = Math.max(0, (y - R - 2) | 0); py < Math.min(H, y + R + 2); py++)
+        for (let px = Math.max(0, (x - R - 2) | 0); px < Math.min(W, x + R + 2); px++) {
+          const i = py * W + px, d = Math.hypot(px - x, py - y) / R + (mid[i] - 0.5) * 0.35;
+          coffee[i] = Math.max(coffee[i], smooth(1.1, 0.85, d) * (0.3 + 0.45 * smooth(0.55, 0.95, d)));
+        }
     }
   }
   if (story.id === 'shoebox') {
@@ -193,11 +198,12 @@ export function makeFields(card: Card, story: Story): Fields {
     const g = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!;
     g.filter = `blur(${0.7 * pxmm}px)`;
     g.lineWidth = 2.2 * pxmm;
+    g.translate(-1.4 * pxmm, 1.2 * pxmm);
     g.stroke(clipPath(W, pxmm));
     const d = g.getImageData(0, 0, W, H).data;
     for (let i = 0; i < W * H; i++) rust[i] = (d[i * 4 + 3] / 255) * (0.4 + 0.9 * mid[i]);
   }
-  return { W, H, pxmm, blotch, mid, grain, foxAt, foxA, coffee, rust };
+  return { W, H, pxmm, blotch, mid, grain, oil, foxAt, foxA, coffee, rust };
 }
 
 /** A paper clip over the top edge (canvas px). */
@@ -215,7 +221,7 @@ export function clipPath(W: number, pxmm: number): Path2D {
   return p;
 }
 
-export const MAGNET = { x: 0.53, y: 0.045, rMm: 8.5 };
+export const MAGNET = { x: 0.69, y: 0.045, rMm: 10 };
 
 // ---- ageing one surface -------------------------------------------------------------------------
 
@@ -239,12 +245,13 @@ function ageImage(
 ) {
   const [ox, oy, ax, ay, bx, by] = map;
   const { W, H, pxmm, blotch, mid, grain } = f;
+  const oil = f.oil;
   const construction = material === 'construction' || material === 'white';
   const yellowT = 1 - Math.exp((-t * story.yellow) / 24);
   const coffee = story.coffeeAt ? smooth(story.coffeeAt - 0.4, story.coffeeAt + 0.4, t) : 0;
   const wearT = story.wear * (1 - Math.exp(-t / 16));
   const foldT = story.folds ? smooth(0.3, 1.2, t) * (0.45 + 0.55 * (1 - Math.exp(-t / 14))) : 0;
-  const oilT = story.oil * (1 - Math.exp(-t / 20));
+  const oilT = 0.7 * story.oil * (1 - Math.exp(-t / 20));
   for (let v = 0; v < h; v++) {
     for (let u = 0; u < w; u++) {
       const k = v * w + u, q = k * 4;
@@ -264,9 +271,9 @@ function ageImage(
         // dyed-through school paper: fugitive dyes go to the colour of the pulp; green loses its yellow first
         const green = g > r && g > b;
         const blue = b > r && b > g;
-        const fr = 0.8 * (1 - Math.exp(-D / 11));
-        const fg = 0.8 * (1 - Math.exp(-(D * (blue ? 1.2 : 1)) / 11));
-        const fb = 0.8 * (1 - Math.exp(-(D * (green ? 2.6 : 1)) / 11));
+        const fr = 0.86 * (1 - Math.exp(-D / 19));
+        const fg = 0.86 * (1 - Math.exp(-(D * (blue ? 1.2 : 1)) / 19));
+        const fb = 0.86 * (1 - Math.exp(-(D * (green ? 2.6 : 1)) / 19));
         r += (PULP[0] - r) * fr;
         g += (PULP[1] - g) * fg;
         b += (PULP[2] - b) * fb;
@@ -316,7 +323,8 @@ function ageImage(
         const rs = m.residue[i];
         if (rs > 0) {
           // the dried swirl of a glue stick
-          const s = rs * smooth(0.35, 0.75, mid[(Math.round(i * 1.0) + W * 5 + 9) % (W * H)] * 0.6 + bl * 0.4);
+          const swirl = smooth(0.72, 0.96, 1 - Math.abs(Math.sin(mi * 15 + bl * 11)));
+          const s = rs * (0.12 + 0.55 * swirl * smooth(0.3, 0.6, oil[i]));
           r *= 1 - 0.07 * s; g *= 1 - 0.2 * s; b *= 1 - 0.46 * s;
         }
         if (f.foxA[i] > 0 && t > f.foxAt[i]) {
@@ -333,7 +341,7 @@ function ageImage(
           r *= 1 - 0.3 * s; g *= 1 - 0.6 * s; b *= 1 - 0.82 * s;
         }
         if (oilT > 0) {
-          const s = oilT * smooth(0.42, 0.85, blotch[(i + W * 37 + 211) % (W * H)]);
+          const s = oilT * smooth(0.42, 0.85, f.oil[i]);
           r *= 1 - 0.18 * s; g *= 1 - 0.27 * s; b *= 1 - 0.4 * s;
         }
       }
@@ -450,6 +458,7 @@ export function age(card: Card, story: Story, t: number, f: Fields, input: Rende
       stamp(m.stain, W, orig_, orig_.a, amber * (fallAt <= t ? 1 : 0.55));
       stamp(m.stain, W, orig_, orig_.halo, amber * 0.5);
     } else if (moveAt <= t && orig.kind !== 'text') {
+      if (story.id === 'shoebox' && material === 'newsprint') stamp(m.stain, W, orig_, orig_.a, 0.42);
       stamp(m.residue, W, orig_, orig_.a, smooth(moveAt, moveAt + 2, t));
     }
   }

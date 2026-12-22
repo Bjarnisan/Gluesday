@@ -13,7 +13,7 @@ export function backdrop(id: StoryId | 'new', w: number, h: number): OffscreenCa
   c = new OffscreenCanvas(w, h);
   const g = c.getContext('2d')!;
   const img = g.createImageData(w, h);
-  const big = noiseField(w, h, 190, 31), mid = noiseField(w, h, 9, 32), fine = noiseField(w, h, 1.6, 33);
+  const big = noiseField(w, h, 190, 31), mid = noiseField(w, h, 9, 32), fine = noiseField(w, h, 1.6, 33), peb = noiseField(w, h, 4.3, 35);
   const streak = noiseField(w, 2200, 70, 34);
   for (let y = 0, i = 0; y < h; y++)
     for (let x = 0; x < w; x++, i++) {
@@ -26,8 +26,8 @@ export function backdrop(id: StoryId | 'new', w: number, h: number): OffscreenCa
         const v = (mid[i] - 0.5) * 22 + (fine[i] - 0.5) * 20 + (big[i] - 0.5) * 26;
         r = 120 + v; gr = 94 + v * 0.9; b = 66 + v * 0.7;
       } else if (id === 'wallet') {
-        const pebble = Math.abs(mid[i] - 0.5) * 52 + (fine[i] - 0.5) * 8 + (big[i] - 0.5) * 20;
-        r = 50 + pebble; gr = 32 + pebble * 0.75; b = 24 + pebble * 0.6;
+        const pebble = (peb[i] - 0.5) * 17 + (mid[i] - 0.5) * 13 + (fine[i] - 0.5) * 10 + (big[i] - 0.5) * 30;
+        r = 64 + pebble; gr = 42 + pebble * 0.75; b = 30 + pebble * 0.6;
       } else {
         const s = streak[Math.min(2199, Math.round(y * 9 + big[i] * 60) % 2200) * w + Math.round(x * 0.12)];
         const v = (s - 0.5) * 56 + (mid[i] - 0.5) * 8 + (fine[i] - 0.5) * 9;
@@ -45,7 +45,7 @@ export function backdrop(id: StoryId | 'new', w: number, h: number): OffscreenCa
  * Draws the card with its own worn outline and its hardware. (x, y, w) is where the card goes; `pxmm` is output px per mm,
  * `cardW` the card canvas width.
  */
-export function drawCard(g: OffscreenCanvasRenderingContext2D, card: ImageBitmap, x: number, y: number, pxmm: number, story: Story, t: number, cardPxmm: number) {
+export function drawCard(g: OffscreenCanvasRenderingContext2D, card: ImageBitmap, x: number, y: number, pxmm: number, story: Story, t: number, cardPxmm: number, magnetOff = 0) {
   const w = card.width, h = card.height;
   const wear = story.wear * (1 - Math.exp(-t / 14));
   const rad = (0.6 + 6.5 * wear + 1.6 * smooth(5, 50, t)) * pxmm;
@@ -87,13 +87,14 @@ export function drawCard(g: OffscreenCanvasRenderingContext2D, card: ImageBitmap
   g.stroke(path);
   g.restore();
 
-  if (story.id === 'fridge') {
-    const cx = x + MAGNET.x * w, cy = y + MAGNET.y * h, R = MAGNET.rMm * pxmm;
+  if (story.id === 'fridge' && magnetOff < 1) {
+    const lift = smooth(0, 1, magnetOff);
+    const cx = x + MAGNET.x * w + lift * lift * 70 * pxmm, cy = y + MAGNET.y * h - lift * lift * 25 * pxmm, R = MAGNET.rMm * pxmm * (1 + 0.25 * lift);
     g.save();
     g.shadowColor = 'rgba(20,10,5,0.55)';
     g.shadowBlur = 3 * pxmm;
-    g.shadowOffsetX = 2 * pxmm;
-    g.shadowOffsetY = 3 * pxmm;
+    g.shadowOffsetX = (2 + 6 * lift) * pxmm;
+    g.shadowOffsetY = (3 + 9 * lift) * pxmm;
     const gr = g.createRadialGradient(cx - R * 0.4, cy - R * 0.45, R * 0.1, cx, cy, R);
     gr.addColorStop(0, '#6fa8e8');
     gr.addColorStop(0.45, '#24599e');
@@ -142,7 +143,7 @@ export function captionAt(story: Story, t: number): string {
 export const yearsLabel = (t: number) => (t < 0.08 ? 'just made' : t < 1 ? `${Math.max(1, Math.round(t * 12))} months` : Math.floor(t) === 1 ? '1 year' : `${Math.floor(t)} years`);
 
 /** The time slider and the words beside the card. */
-export function drawPanel(g: OffscreenCanvasRenderingContext2D, x: number, w: number, h: number, story: Story, t: number) {
+export function drawPanel(g: OffscreenCanvasRenderingContext2D, x: number, w: number, h: number, story: Story, t: number, caption?: string) {
   const light = story.id === 'fridge' || story.id === 'coffee' || story.id === 'shoebox';
   const ink = light ? '#2c2723' : '#f1e6d2';
   // a paper luggage tag carries the words, so they read on every surface
@@ -169,7 +170,7 @@ export function drawPanel(g: OffscreenCanvasRenderingContext2D, x: number, w: nu
   g.fillText(yearsLabel(t), cx, h / 2 - 25, w - 30);
   g.font = '38px "Caveat"';
   g.fillStyle = '#8c3a2b';
-  g.fillText(captionAt(story, t), cx, h / 2 + 45, w - 40);
+  g.fillText(caption ?? captionAt(story, t), cx, h / 2 + 45, w - 40);
   const x0 = x + 44, x1 = x + w - 44, y = h / 2 + 120;
   g.strokeStyle = '#6b6258';
   g.lineWidth = 3;

@@ -26,7 +26,7 @@ async function renderCard(id: StoryId, t: number, scale: number): Promise<ImageB
   const input = internals.renderInput(projectAt(card, story, t));
   const aged = age(card, story, t, f, input, (l) => engine.builder.latest(l) ?? null);
   const bmp = await createImageBitmap(aged.background);
-  const px = internals.renderer.renderToPixels({ ...aged.input, backgroundImage: bmp }, scale);
+  const px = internals.renderer.renderToPixels({ ...aged.input, plainCard: true, backgroundImage: bmp, project: { ...aged.input.project, background: { ...aged.input.project.background, color: '#ffffff' } } }, scale);
   const img = new ImageData(new Uint8ClampedArray(px.data.buffer as ArrayBuffer), px.width, px.height);
   const out = await createImageBitmap(img);
   internals.renderer.gc(new Set());
@@ -35,7 +35,7 @@ async function renderCard(id: StoryId, t: number, scale: number): Promise<ImageB
 }
 
 /** One film / slider frame: backdrop, card, tag with year and slider. */
-async function frame(id: StoryId, t: number, c: OffscreenCanvas) {
+async function frame(id: StoryId, t: number, c: OffscreenCanvas, magnetOff = 0) {
   const g = c.getContext('2d')!;
   const story = STORIES[id];
   const H = c.height, cardH = Math.round(H * 0.92);
@@ -43,9 +43,9 @@ async function frame(id: StoryId, t: number, c: OffscreenCanvas) {
   g.drawImage(backdrop(id, c.width, H), 0, 0);
   const pxmm = bmp.height / 177.8;
   const x = Math.round(c.width * 0.07), y = Math.round((H - bmp.height) / 2);
-  drawCard(g, bmp, x, y, pxmm, story, t, card.project.canvas.dpi / 25.4);
+  drawCard(g, bmp, x, y, pxmm, story, t, card.project.canvas.dpi / 25.4, magnetOff);
   const px = x + bmp.width + Math.round(c.width * 0.05);
-  drawPanel(g, px, c.width - px - Math.round(c.width * 0.035), H, story, t);
+  drawPanel(g, px, c.width - px - Math.round(c.width * 0.035), H, story, t, magnetOff > 0.6 ? 'until someone takes it down' : undefined);
   bmp.close();
 }
 
@@ -58,7 +58,7 @@ const b64 = async (blob: Blob) =>
 
 async function film(id: StoryId, fps = 15) {
   const c = new OffscreenCanvas(1280, 960);
-  const hold0 = Math.round(1.1 * fps), sweep = Math.round(9 * fps), hold1 = Math.round(2.8 * fps);
+  const hold0 = Math.round(1.1 * fps), sweep = Math.round(9 * fps), hold1 = Math.round((id === 'fridge' ? 3.9 : 2.5) * fps);
   const chunks: Chunk[] = [];
   let failed: unknown;
   const enc = new VideoEncoder({
@@ -73,7 +73,9 @@ async function film(id: StoryId, fps = 15) {
   const total = hold0 + sweep + hold1;
   for (let n = 0; n < total; n++) {
     const u = Math.min(1, Math.max(0, (n - hold0) / (sweep - 1)));
-    if (n <= hold0 || n < hold0 + sweep) await frame(id, 50 * Math.pow(u, 1.25), c);
+    // the fridge film ends with the magnet coming off: the only place the red is still new
+    const off = id === 'fridge' ? (n - hold0 - sweep - 1.1 * fps) / (0.8 * fps) : 0;
+    if (n <= hold0 || n < hold0 + sweep || (off > 0 && off < 1.15)) await frame(id, 50 * Math.pow(u, 1.25), c, Math.min(1, Math.max(0, off)));
     const vf = new VideoFrame(c, { timestamp: Math.round((n * 1e6) / fps) });
     enc.encode(vf, { keyFrame: n % (fps * 2) === 0 });
     vf.close();
@@ -103,13 +105,13 @@ async function lives(ids: StoryId[], t: number) {
     const x0 = k * (cw + gap);
     g.drawImage(backdrop(year ? id : 'new', cw + gap, c.height), x0, 0);
     const bmp = await renderCard(id, year, 1);
-    drawCard(g, bmp, x0 + gap / 2, top, bmp.height / 177.8, year ? STORIES[id] : { ...STORIES.coffee, wear: 0 }, year, card.project.canvas.dpi / 25.4);
+    drawCard(g, bmp, x0 + gap / 2, top, bmp.height / 177.8, year ? STORIES[id] : { ...STORIES.coffee, wear: 0 }, year, card.project.canvas.dpi / 25.4, 1);
     g.fillStyle = '#f3ecdb';
-    g.fillRect(x0 + 130, ch + top + 30, cw + gap - 260, 74);
+    g.fillRect(x0 + 50, ch + top + 30, cw + gap - 100, 74);
     g.fillStyle = '#2c2723';
     g.textAlign = 'center';
     g.font = '700 46px "Caveat"';
-    g.fillText(year ? `${STORIES[id].title}, ${yearsLabel(year)}` : 'just made', x0 + (cw + gap) / 2, ch + top + 82, cw - 200);
+    g.fillText(year ? `${STORIES[id].title}, ${yearsLabel(year)}` : 'just made', x0 + (cw + gap) / 2, ch + top + 82, cw - 60);
     bmp.close();
   }
   return b64(await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 }));
@@ -121,6 +123,7 @@ async function main() {
   gl.style.cssText = 'position:absolute;left:-10000px';
   document.body.appendChild(gl);
   engine.attach(gl);
+  await Promise.all(['34px "Caveat"', '700 100px "Caveat"'].map((f) => document.fonts.load(f)));
   await document.fonts.ready;
   await engine.whenWarm();
   setSeededRandom(4242);
