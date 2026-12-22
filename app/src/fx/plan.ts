@@ -9,15 +9,18 @@ import { hashSeed, mulberry32 } from '../util/random';
 import { crumpleMesh, type CrumpleMesh } from './crumple';
 import type { DeskPiece } from './events';
 import { paperFx, type PaperFx } from './paperFx';
-import { restOf, type Rest } from './rest';
+import { CLEAR_MM, restOf, type Rest } from './rest';
+import { ownCorner, tornPath } from './torn';
 import { areaSamples, crackSteps, FAR_MM, inRings, ringBounds, ripToShare, sidePolygon, type CrackStep } from './rip';
-import { timelineFor, type Timeline } from './timing';
+import { fitTimeline, timelineFor, type Timeline } from './timing';
 import { clamp, type Corner, type FxKind, type Outcome, type Pt } from './types';
 
 /** One side of a tear. */
 export interface Side {
   path: Pt[];
   left: boolean;
+  /** The path is a closed ring around a small bite: left is the bit inside it, else all the rest. */
+  bite?: boolean;
 }
 export interface PartPlan {
   /** Which sides of which tears this part is (none = the whole piece). */
@@ -48,6 +51,10 @@ export interface PiecePlan {
   /** What stays glued to the card. */
   scrap: { sides: Side[]; outline: Pt[][]; centre: Pt; radiusMm: number } | null;
   parts: PartPlan[];
+  /** See PlanArgs.tint. */
+  tint?: string;
+  /** The desk has a place for every part: the picture ends there. */
+  toDesk?: boolean;
 }
 
 export interface PlanArgs {
@@ -63,6 +70,15 @@ export interface PlanArgs {
   /** Grain on the card, radians. */
   grainAngle: number;
   card: { wMm: number; hMm: number };
+  /** The longest this piece may take, ms. */
+  maxMs?: number;
+  /** Where the desk has put its scraps of this piece (absent, or too few: the plan's own places). */
+  lies?: Rest[];
+  /** The layer's own seed and mirroring: with them the tear is the one the desk records (torn.ts). */
+  tearSeed?: number;
+  flipX?: boolean;
+  /** The colour the sheet is, when it is one plain colour: what a dyed sheet's back shows. */
+  tint?: string;
 }
 
 /** A corner of the piece's own (turned) box. */
@@ -83,8 +99,9 @@ export function clipOutline(rings: Pt[][], sides: readonly Side[]): Pt[][] {
   const local = (r: Pt[]): Pt[] => r.map(([x, y]) => [(x - x0) / cell, (y - y0) / cell]);
   const cov = rasterizeCoverage(rings.map(local), w, h);
   for (const s of sides) {
-    const c2 = rasterizeCoverage([local(sidePolygon(s.path, 4 * (w + h) * cell, s.left))], w, h);
-    for (let i = 0; i < cov.length; i++) cov[i] = Math.min(cov[i], c2[i]);
+    const c2 = rasterizeCoverage([local(s.bite ? s.path : sidePolygon(s.path, 4 * (w + h) * cell, s.left))], w, h);
+    const outside = s.bite && !s.left;
+    for (let i = 0; i < cov.length; i++) cov[i] = Math.min(cov[i], outside ? 1 - c2[i] : c2[i]);
   }
   return marchingSquares(cov, w, h, 0.5)
     .map((r) => rdp(r, 0.4).map(([x, y]): Pt => [x0 + x * cell, y0 + y * cell]))
@@ -112,7 +129,7 @@ export function planPiece(args: PlanArgs): PiecePlan {
   const diagMm = Math.hypot(w, h);
   const { at: centre, share } = centreOf(a.rings);
   const areaMm2 = Math.max(1, w * h * share);
-  const time = timelineFor(o, diagMm, a.kind);
+  const time = fitTimeline(timelineFor(o, diagMm, a.kind), a.maxMs ?? Infinity);
   const rng = mulberry32(hashSeed(o.seed, 'plan'));
   const start = cornerPoint(a.rings, a.rotation, o.corner);
   const pull = Math.atan2(centre[1] - start[1], centre[0] - start[0]) + (rng() - 0.5) * 0.35;
@@ -123,15 +140,20 @@ export function planPiece(args: PlanArgs): PiecePlan {
   let tear: PiecePlan['tear'] = null;
   let scrap: PiecePlan['scrap'] = null;
   const uShare = 0.36 + 0.28 * rng();
-  if (o.removal === 'rip' || o.disposal === 'tear-up') {
-    const path = tearAt(a.rings, start, o.scrap > 0 ? o.scrap : uShare, o.seed);
+  const inHalf = o.removal === 'rip' && o.parts > 1;
+  if (inHalf || (o.removal === 'rip' && o.scrap > 0) || o.disposal === 'tear-up') {
+    // (a piece torn in half tears across its long side, as it lies on the desk afterwards)
+    // a small rip is a bite out of the corner that holds; anything else is a tear right across
+    const bitten = o.scrap > 0 && !inHalf;
+    const path = o.removal === 'rip' ? ripOff(a, o, paper, bitten) : tearAt(a.rings, start, uShare, o.seed);
     const [L, R] = halves(path);
+    if (bitten) L.bite = R.bite = true;
     const inside = path.filter((p) => inRings(a.rings, p[0], p[1])).length;
     const step = path.length > 1 ? Math.hypot(path[path.length >> 1][0] - path[(path.length >> 1) - 1][0], path[path.length >> 1][1] - path[(path.length >> 1) - 1][1]) : 1;
     const lengthMm = clamp(inside * step, 2, 2 * diagMm);
     const [fromMs, toMs] = o.removal === 'rip' ? [0, time.removeMs] : [time.removeMs, time.removeMs + (time.totalMs - time.removeMs) * 0.42];
     tear = { path, lengthMm, crack: crackSteps({ lengthMm, ms: toMs - fromMs, tempo: o.tempo, seed: o.seed }), fromMs, toMs };
-    if (o.scrap > 0) {
+    if (bitten) {
       const outline = clipOutline(a.rings, [L]);
       const c = centreOf(outline).at;
       scrap = { sides: [L], outline, centre: c, radiusMm: radiusAround(outline, c) };
@@ -166,10 +188,36 @@ export function planPiece(args: PlanArgs): PiecePlan {
       return { sides, outline, centre: at, radiusMm, rest: restOf(o, at, radiusMm, a.card, i), mesh };
     })
     .filter((p): p is PartPlan => !!p);
-  return { id: a.id, layerId: a.layerId, kind: a.kind, outcome: o, paper, rings: a.rings, centre, areaMm2, diagMm, time, start, pull, tear, scrap, parts };
+  // the two halves land beside each other
+  if (inHalf && parts.length > 1) parts[1].rest = besideRest(parts[0], parts[1], a.card);
+  const lies = a.lies;
+  if (lies && lies.length >= parts.length) parts.forEach((p, i) => (p.rest = lies[i]));
+  return { id: a.id, layerId: a.layerId, kind: a.kind, outcome: o, paper, rings: a.rings, centre, areaMm2, diagMm, time, start, pull, tear, scrap, parts, tint: a.tint, toDesk: !!lies && lies.length >= parts.length };
 }
 
-/** The desk's side of a plan: every part as it will lie, and the scrap that stays. Nothing for Cut or wiped glue. */
+/** The tear at the card: torn.ts in the piece's own frame, turned (and mirrored) back onto the card. */
+function ripOff(a: PlanArgs, o: Outcome, paper: PaperFx, bitten: boolean): Pt[] {
+  const c = Math.cos(a.rotation), s = Math.sin(a.rotation), m = a.flipX ? -1 : 1;
+  const own = a.rings.map((r) => r.map(([x, y]): Pt => [(x * c + y * s) * m, -x * s + y * c]));
+  const g = a.grainAngle - a.rotation;
+  const path = tornPath({ rings: own, corner: ownCorner(o.corner, !!a.flipX), bite: bitten ? o.scrap : 0, grainAngle: a.flipX ? Math.PI - g : g, paper, seed: a.tearSeed ?? o.seed });
+  const back = path.map(([x, y]): Pt => [x * m * c - y * s, x * m * s + y * c]);
+  return a.flipX ? back.reverse() : back; // (mirroring swaps left and right)
+}
+
+/** Where the second half lies: next to the first one, along the card's edge, just as clear of the card. */
+function besideRest(first: PartPlan, second: PartPlan, card: { wMm: number; hMm: number }): Rest {
+  const [x, y] = first.rest.at;
+  const beside = x < 0 || x > card.wMm;
+  const step = 0.8 * (first.radiusMm + second.radiusMm) + 2;
+  const out = second.radiusMm + CLEAR_MM + 6;
+  const at: Pt = beside
+    ? [x < 0 ? Math.min(x, -out) : Math.max(x, card.wMm + out), y + (y > card.hMm / 2 ? -step : step)]
+    : [x + (x > card.wMm / 2 ? -step : step), y < 0 ? Math.min(y, -out) : Math.max(y, card.hMm + out)];
+  return { at, turn: first.rest.turn * -0.6 };
+}
+
+/** The desk's side of a plan: every part as it will lie (a corner left behind goes with its piece). Nothing for Cut or wiped glue. */
 export function deskPieces(p: PiecePlan, stepId: string, paper: PaperTypeId): DeskPiece[] {
   if (p.outcome.disposal === 'hand' || p.outcome.disposal === 'gone') return [];
   const { tempo: _tempo, ...outcome } = p.outcome;
@@ -184,7 +232,6 @@ export function deskPieces(p: PiecePlan, stepId: string, paper: PaperTypeId): De
     turn: q.rest.turn,
     sizeMm: 2 * q.radiusMm,
   }));
-  if (p.scrap) out.push({ ...common, id: `${stepId}/${p.id}/scrap`, form: 'scrap', outline: around(p.scrap.outline, p.scrap.centre), at: p.scrap.centre, turn: 0, sizeMm: 2 * p.scrap.radiusMm });
   return out;
 }
 export { FAR_MM };

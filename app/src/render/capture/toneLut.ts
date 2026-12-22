@@ -22,7 +22,7 @@ export const LOG2_MIN = -14;
 export const LOG2_MAX = 3;
 
 /**
- * 'clean' = today's tone shoulder; 'camera' = today's photo S-curve + lifted blacks + shoulder; 'scanner' = the scan
+ * 'clean' = the white shoulder only; 'camera' = today's photo S-curve + lifted blacks + the white shoulder; 'scanner' = the scan
  * levels + shoulder (old files, photocopy); 'scanClip' = a colour scan's levels clipping paper white (R3); [A5] 'film' = a stock's print curve (ToneParams); 'instant' = the instant print; [A6] 'phone' =
  * the phone's tone mapping (lifted shadows, bright shoulder).
  */
@@ -59,7 +59,16 @@ const enc = (x: number) => Math.pow(Math.max(x, 0), 1 / 2.2);
 const dec = (e: number) => Math.pow(Math.max(e, 0), 2.2);
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
-/** FINISH_FS tone(): gentle filmic shoulder on encoded values above 0.86 (asymptote 1.0). */
+/**
+ * Clean, camera and phone: the shoulder starts above white card, so the shading ON white paper stays (docs/research/REALISM_GAPS.md
+ * G1: the old one below took more than half of it: a white card varied 4 % from corner to corner, real photos 13 to 30 %).
+ * WHITE_EXPOSURE goes with it (linear, before the curve; captureUniforms): white card keeps the brightness it had, Y about 0.78.
+ */
+export const WHITE_KNEE = 0.9;
+export const WHITE_EXPOSURE = 0.92;
+export const whiteShoulder = (e: number): number => shoulderFrom(e, WHITE_KNEE);
+
+/** FINISH_FS tone(), kept by the scanner and the film stocks: filmic shoulder on encoded values above 0.86 (asymptote 1.0). */
 export function shoulder(e: number): number {
   const x = Math.max(e, 0);
   return x < 0.86 ? x : 0.86 + (1 - Math.exp(-(x - 0.86) * 4)) * 0.14;
@@ -99,7 +108,7 @@ export function toneEncoded(curve: ToneCurve, e: number, ch: 0 | 1 | 2 = 1, p: T
     // slight S curve (stopped at 1.5: the cubic turns negative above it) + lifted blacks, then the shoulder
     const cs = Math.min(e, 1.5);
     const s = e + (cs * cs * (3 - 2 * cs) - e) * 0.18;
-    return shoulder(s * 0.975 + 0.012);
+    return whiteShoulder(s * 0.975 + 0.012);
   }
   // scanner white / black point (clips paper white); the saturation 0.96 is render-capture's u_satEnc
   if (curve === 'scanner') return shoulder((e - 0.015) / (0.955 - 0.015));
@@ -112,9 +121,9 @@ export function toneEncoded(curve: ToneCurve, e: number, ch: 0 | 1 | 2 = 1, p: T
     // local tone mapping lifts the shadows (e (1 - e)^2 bump), a gentle S, a bright shoulder
     const x = Math.max(e, 0);
     const l = x < 1 ? x + p.lift * x * (1 - x) * (1 - x) : x;
-    return shoulder(p.black + (1 - p.black) * sCurve(l, p.s));
+    return whiteShoulder(p.black + (1 - p.black) * sCurve(l, p.s));
   }
-  return shoulder(e);
+  return whiteShoulder(e);
 }
 
 /** [A5] Film print curve: push contrast, S-curve, black level, cross-process, shoulder, push / fade lifts. */

@@ -8,6 +8,8 @@ import { useStore } from '../../state/store';
 import { isTypingTarget } from '../viewport/shortcuts';
 import { showPage, turnPage } from './pageOps';
 import { usePageThumbs } from './pageThumbs';
+import { CardViewControl } from './card3d/CardViewControl';
+import { goToPage, useCardView } from './card3d/cardView';
 import { savePages } from './savePages';
 import './pages.css';
 
@@ -57,7 +59,7 @@ export function PageStrip() {
   return (
     <nav className="page-strip" aria-label="Pages of the card" onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
       {PAGE_IDS.map((page) => (
-        <button key={page} type="button" className="page-strip-page" aria-current={page === open ? 'page' : undefined} onClick={() => showPage(page)}>
+        <button key={page} type="button" className="page-strip-page" aria-current={page === open ? 'page' : undefined} onClick={() => (useCardView.getState().pose ? goToPage(page) : showPage(page))}>
           <Thumb project={project} page={page} picture={pictures[page]} />
           <span>{pageLabel(page, fold)}</span>
         </button>
@@ -74,6 +76,7 @@ export function PageStrip() {
       >
         {saving ? 'Saving…' : 'Save every page'}
       </button>
+      <CardViewControl />
     </nav>
   );
 }

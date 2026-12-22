@@ -131,7 +131,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
    */
   pose?: { key: string; layers?: RenderLayer[]; apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D };
   /** Passes wanted now, and whether they may be spread over frames. */
-  private want: { passes: number; spread: boolean } = { passes: PASSES.view, spread: true };
+  private want: { passes: number; spread: boolean; first?: number } = { passes: PASSES.view, spread: true };
   private pending: { n: number; of: number } | null = null;
   /** Timing of the last picture (ms of main thread) and what it drew (docs, tests). */
   readonly info3 = { sceneMs: 0, passMs: 0, passes: 0, triangles: 0, bytes: 0 };
@@ -303,7 +303,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     }
     s.used = ++this.clock;
     const goal = this.want.passes;
-    const run = this.want.spread ? Math.min(goal - s.n, s.n === 0 ? FIRST : STEP) : goal - s.n;
+    const run = this.want.spread ? Math.min(goal - s.n, s.n === 0 ? this.want.first ?? FIRST : STEP) : goal - s.n;
     if (run > 0) {
       const t0 = performance.now();
       t3.resetState();
@@ -471,6 +471,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const cardThick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
     this.want = { passes: PASSES.view, spread: true };
     this.pending = null;
+    // (a card that is opening is another scene in every frame: one pass each, or it stutters)
+    if (opts.interacting && this.pose) this.want.first = 1;
     const { light, cam } = this.sceneLight(input, cardThick);
     const scene = this.sceneFor(input, light, cam, 12);
     // (without a table of its own the card lies on the work mat, as in the straight-down view)

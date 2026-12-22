@@ -10,6 +10,7 @@ import { mat3Mul, mat3Scale, mat3Translate } from '../../render/glkit';
 import type { BuiltPiece } from '../../build/types';
 import { glitterEpoch } from '../../glitter/deposit/cache';
 import type { Scene3D, Sheet3D } from '../scene3d';
+import { cardLinear } from './mixing';
 
 /** Painted resolutions (px per mm); 24 is a 600 dpi print. */
 const LEVELS = [6, 12, 24, 40];
@@ -18,23 +19,26 @@ const MAX_SIDE = 4096;
 const VS = `#version 300 es
 layout(location=0) in vec2 a_unit;
 void main() { gl_Position = vec4(a_unit * 2.0 - 1.0, 0.0, 1.0); }`;
-/** out = under * T + own, solved from the two backdrops; stored premultiplied and linear. */
+/**
+ * out = under * T + own, solved from the two backdrops; stored premultiplied and linear. A coloured film takes more of one colour than of
+ * another, which a single opacity cannot say: T is what all three let through, and the rest goes into its own colour, right on this card.
+ */
 const FS = `#version 300 es
 precision highp float;
 uniform sampler2D u_black;
 uniform sampler2D u_white;
 uniform float u_split;
+uniform vec3 u_card;
 layout(location=0) out vec4 o;
 vec3 lin(vec3 v) { v = max(v, vec3(0.0)); return mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v)); }
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec3 b = lin(texelFetch(u_black, p, 0).rgb), w = lin(texelFetch(u_white, p, 0).rgb);
-  float T = clamp(dot(w - b, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-  // (coloured film: what the single opacity cannot say goes into its own colour, for a white sheet below)
-  vec3 own = max(w - T, vec3(0.0));
+  vec3 t = clamp(w - b, 0.0, 1.0);
+  float T = min(t.r, min(t.g, t.b));
   // T is the way through and back. A film that casts a shadow dims what is below it once by that: it may only take the other half
   float once = u_split > 0.5 ? sqrt(T) : T;
-  o = T > 0.996 ? vec4(0.0) : vec4(mix(b, own, T), 1.0 - once);
+  o = T > 0.996 ? vec4(0.0) : vec4(b + (t - T) * u_card, 1.0 - once);
 }`;
 
 export interface Decal3D {
@@ -75,6 +79,7 @@ export class DecalPainter {
     const out = new Map<string, Decal3D>();
     const want = LEVELS.find((l) => l >= pxPerMm * 0.9) ?? LEVELS[LEVELS.length - 1];
     const { light } = src;
+    const card = cardLinear(src.input);
     const lightKey = [...light.dir, light.intensity, light.ambient, light.softness].map((v) => v.toFixed(3)).join();
     for (const s of scene.sheets) {
       const d = s.material.decal;
@@ -84,7 +89,7 @@ export class DecalPainter {
       if (!rl || (d.what !== 'layer' && !piece)) continue;
       const [x0, y0, x1, y1] = d.rect;
       const ppm = Math.min(want, MAX_SIDE / Math.max(x1 - x0, y1 - y0));
-      const key = [this.id(rl.layer), piece?.version ?? '', this.id(rl.built), Array.from(rl.layerMatrix).join(), d.rect.join(), ppm, lightKey, src.fibreK, this.id(src.env?.tex), rl.layer.kind === 'glitter' ? glitterEpoch() : 0].join('|');
+      const key = [this.id(rl.layer), piece?.version ?? '', this.id(rl.built), Array.from(rl.layerMatrix).join(), d.rect.join(), ppm, card.join(), lightKey, src.fibreK, this.id(src.env?.tex), rl.layer.kind === 'glitter' ? glitterEpoch() : 0].join('|');
       let e = this.made.get(s.id);
       if (!e || e.key !== key) {
         if (e) this.free(e);
@@ -147,7 +152,7 @@ export class DecalPainter {
     gl.viewport(0, 0, w, h);
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
-    kit.program('three-decal', VS, FS).use().tex('u_black', over[0].textures[0]).tex('u_white', over[1].textures[0]).f('u_split', s.castsShadow ? 1 : 0);
+    kit.program('three-decal', VS, FS).use().tex('u_black', over[0].textures[0]).tex('u_white', over[1].textures[0]).f('u_split', s.castsShadow ? 1 : 0).f('u_card', ...cardLinear(src.input));
     kit.drawQuad();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     for (const t of over) t.dispose();

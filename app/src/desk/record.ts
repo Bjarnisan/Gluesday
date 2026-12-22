@@ -16,6 +16,15 @@ import { getPaperType } from '../model/papers';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { GLITTER_INKS } from '../glitter/model';
 import { hashSeed } from '../util/random';
+import { tearOf, type Tear } from '../fx/tear';
+import { ownCorner, tornPath } from '../fx/torn';
+import { paperFx } from '../fx/paperFx';
+import { clipOutline } from '../fx/plan';
+import type { Pt } from '../fx/types';
+import { grainAngleFor } from '../model/grain';
+import { unpackStroke } from '../build/drawing';
+import { groupIndex } from '../model/groups';
+import { compactOutline, packRing, unpackOutline } from './geometry';
 import { pieceFootprint } from '../model/peelMarks';
 import { decideDiscard } from './discard';
 import { emptyDesk, nextNo, settle } from './log';
@@ -24,7 +33,7 @@ import { pileFor, pileRadius, sourceKey } from './piles';
 import { cardBounds } from './scene';
 import { distToCard } from './shapes';
 import { deskSkills } from './skill';
-import { DESK_UNIT_MM, type Desk, type DeskEvent, type PileSpot } from './types';
+import { DESK_MAX_INK, DESK_MAX_INK_POINTS, DESK_UNIT_MM, type Desk, type DeskInk, type DeskEvent, type DeskOutline, type PileSpot } from './types';
 
 export interface RecordContext {
   /** The newest build of a layer (its outline before this edit). */
@@ -53,6 +62,73 @@ type EventBody = DeskEvent extends infer E ? (E extends DeskEvent ? Omit<E, 'id'
 
 /** Longest film kept from one brush stroke (discs). */
 const MAX_FILM_DISCS = 120;
+
+/** What comes off a piece that tears, and its torn edge (fx/torn.ts, as the animation cuts it). */
+function tornOff(l: Layer, d: PieceDesc, tear: Tear): { out: DeskOutline; torn?: number[] } {
+  const rings = unpackOutline(d.out)[0] as Pt[][];
+  const flip = !!l.transform.flipX;
+  const g = grainAngleFor(l);
+  const bite = tear.kind === 'small' ? Math.round(tear.share * 1000) / 1000 : 0;
+  const path = tornPath({ rings, corner: ownCorner(tear.corner, flip), bite, grainAngle: flip ? Math.PI - g : g, paper: paperFx(d.paper.t), seed: l.seed });
+  const sides = bite ? [{ path, left: false, bite: true }] : [{ path, left: false }, { path, left: true }];
+  const out = sides.flatMap((s) => compactOutline(clipOutline(rings, [s])));
+  return out.length ? { out, torn: packRing(path) } : { out: d.out };
+}
+
+/** The runs of a line that are not under any of these outlines (per piece its rings, flat, tenths of a mm). */
+function bare(points: number[][], above: number[][][]): number[][][] {
+  if (!above.length) return points.length ? [points] : [];
+  const covered = ([u, v]: number[]): boolean =>
+    above.some((rings) => {
+      let inside = false;
+      for (const r of rings)
+        for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
+          if (r[i + 1] > v * 10 !== r[j + 1] > v * 10 && u * 10 < ((r[j] - r[i]) * (v * 10 - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside;
+      return inside;
+    });
+  const runs: number[][][] = [[]];
+  points.forEach((b, i) => {
+    const a = points[Math.max(0, i - 1)];
+    // (a mouse line has long straight steps: walk them)
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5));
+    for (let k = 1; k <= n; k++) {
+      const q = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
+      if (covered(q)) runs.push([]);
+      else runs[runs.length - 1].push(q);
+    }
+  });
+  return runs.filter((r) => r.length);
+}
+
+/** The lines drawn on a piece that is leaving (ui/viewport/DrawSurface ties them to it), in its own frame. */
+function inkOn(p: Project, l: Extract<Layer, { kind: 'image' | 'text' | 'shape' }>): DeskInk[] {
+  const perMm = p.canvas.dpi / 25.4;
+  const [sx, sy] = layerScaleXY(l.transform);
+  const out: DeskInk[] = [];
+  const groups = groupIndex(p);
+  for (const d of p.layers) {
+    if (d.kind !== 'text' || !d.written?.strokes || !groups.visible(d)) continue;
+    for (const s of d.written.strokes) {
+      const on = s.on?.find((h) => h.id === l.id);
+      if (!on) continue;
+      const [a, b, , c, e, , x0, y0] = on.m;
+      const { points, widthMm, color, tool } = unpackStroke(s);
+      const w = (widthMm * Math.sqrt(Math.abs(a * e - b * c) * sx * sy)) / DESK_UNIT_MM;
+      // (what lay on a piece above this one went onto that one; `on` is topmost first)
+      for (const run of bare(points, s.on!.slice(0, s.on!.indexOf(on)).map((h) => h.r))) {
+        const step = Math.ceil(run.length / DESK_MAX_INK_POINTS);
+        const q = run
+          .filter((_, i) => i % step === 0 || i === run.length - 1)
+          .flatMap(([u, v]) => {
+            const x = u * perMm, y = v * perMm;
+            return [(a * x + c * y + x0) * (sx / perMm), (b * x + e * y + y0) * (sy / perMm)].map((mm) => Math.round(mm / DESK_UNIT_MM));
+          });
+        out.push({ t: tool, c: color, w: Math.max(1, Math.round(w)), p: q });
+      }
+    }
+  }
+  return out.slice(-DESK_MAX_INK);
+}
 
 export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}): Recorded {
   const same: Recorded = { project: next, cut: [], discarded: 0 };
@@ -117,15 +193,22 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
     };
   };
   const discard = (l: Layer): void => {
-    const d = describeOld(l);
-    if (!d || !isPaperPiece(l)) return;
+    if (!isPaperPiece(l)) return;
+    // (the piece itself leaves, at the size it has now: the size it was cut at only says what was trimmed off)
+    const d = describePiece(prev, { ...l, cutScale: undefined }, ctx.outlineOf?.(l.id));
+    if (!d) return;
     const look = resolveLook(prev, l);
+    const ink = inkOn(prev, l);
     const n = nextNo(desk);
+    const tear = tearOf(prev, l, next.updatedAt);
     const how = decideDiscard({
+      torn: tear?.kind === 'half',
       skill: tidiness, glued: look.glue.type !== 'none' && prev.editMode !== 'dry-fit', thicknessMm: look.paper.thicknessMm ?? getPaperType(d.paper.t).thicknessMm,
       mood: ctx.mood ?? 0, sticker: !!l.sticker && !l.sticker.liner, parts: d.out.length, seed: hashSeed(prev.id, n, 'how', l.id, l.seed),
     });
-    add({ k: 'discard', of: l.id, how: how.how, tool: d.tool, paper: d.paper, out: d.out, ...(how.far ? { far: how.far } : {}) }, { p: prev, l }, l.id, l.seed, how.how);
+    // (the same shape the animation ends with: a small rip leaves the bite behind, a tear in half gives these two)
+    const fits = tear && l.kind !== 'text' && d.out.length === 1 && how.how === (tear.kind === 'half' ? 'ripped' : 'aside');
+    add({ k: 'discard', of: l.id, how: how.how, tool: d.tool, paper: d.paper, ...(fits ? tornOff(l, d, tear) : { out: d.out }), ...(how.far ? { far: how.far } : {}), ...(l.transform.flipX ? { flip: true as const } : {}), ...(ink.length ? { ink } : {}) }, { p: prev, l }, l.id, l.seed, how.how);
     discarded++;
   };
   /** A piece was cut (or a sticker peeled off its backing). */

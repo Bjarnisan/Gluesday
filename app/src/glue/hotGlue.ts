@@ -17,10 +17,11 @@
  * The map codes them in G and B (hotGlueCodec.ts); the GT == 6 shader (hotGlueShader.ts) decodes them.
  * Pure functions over typed arrays (no DOM): safe in a Web Worker. Everything is seeded.
  */
-import type { Rng } from '../util/random';
+import { hashSeed, Rng } from '../util/random';
 import type { GlueField } from './field';
 import { HOT_DR, HOT_HEIGHT_MM, hotDecodeD, hotEncodeD, hotProfile } from './hotGlueCodec';
-import { clamp01, hash1, noise1, noise2, smoothstep } from './noise';
+import { clamp01, hash1, lerp, noise1, noise2, smoothstep } from './noise';
+import { countOf, messCountScale } from './painters';
 import { beadEnds, endKind, endWidth, hotHand, nozzleDimple } from './hotEnds';
 import type { PressField, StepProfile } from './hotPress';
 import { beadHand, pressureFactor, type BeadHand } from './strokeHand';
@@ -361,6 +362,101 @@ export function renderHot(f: GlueField, s: HotShapes): void {
   for (const t of s.tails) addTail(f, acc, t);
   if (s.band) addBand(f, acc, s.band);
   finishHot(f, acc, { tuck: s.tuck ?? false });
+}
+
+/**
+ * The blobs of a glued piece that rose over its cut edge. One source for both maps: the mass beside the piece
+ * (painters.paintHotGlue, merged with the rest of the squeeze-out) and the part lying on the paper (overlay.ts),
+ * so the two are one piece of glue. `rings` in mm over the piece's texture rect.
+ */
+export function climbLobes(
+  rings: readonly (readonly [number, number][])[],
+  o: { seed: number; mess: number; amount: number; over: number },
+): { lobes: HotLobe[]; tails: HotTail[] } {
+  const lobes: HotLobe[] = [];
+  const tails: HotTail[] = [];
+  const total = rings.reduce((s, r) => s + r.length, 0);
+  if (!total) return { lobes, tails };
+  const rng = new Rng(hashSeed(o.seed, 'glue-climb'));
+  let area2 = 0;
+  for (const r of rings) for (let i = 0; i < r.length; i++) {
+    const a = r[i], b = r[(i + 1) % r.length];
+    area2 += a[0] * b[1] - b[0] * a[1];
+  }
+  const inside = (x: number, y: number): boolean => {
+    let c = false;
+    for (const r of rings) if (pointInRing(x, y, r as [number, number][])) c = !c;
+    return c;
+  };
+  const n0 = countOf(rng, (o.mess * rng.range(1, 5) + (o.mess > 0.3 ? 1 : 0)) * messCountScale(Math.abs(area2) / 2) * Math.max(0, o.over - 0.6));
+  for (let b = 0; b < n0; b++) {
+    // ring weighted by vertex count, then a random start vertex
+    let start = rng.int(0, total - 1), ring = rings[0];
+    for (const r of rings) {
+      if (start < r.length) {
+        ring = r;
+        break;
+      }
+      start -= r.length;
+    }
+    const n = ring.length;
+    if (n < 4) continue;
+    const [x, y] = ring[start];
+    const p0 = ring[(start - 2 + n) % n], p1 = ring[(start + 2) % n];
+    const tl = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+    let nx = -(p1[1] - p0[1]) / tl, ny = (p1[0] - p0[0]) / tl;
+    // outward = away from the paper (even-odd test a little way along the normal)
+    if (inside(x + nx * 0.4, y + ny * 0.4)) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const r = rng.range(1.1, 2.4) * lerp(0.85, 1.15, o.amount);
+    const off = r * rng.range(0.1, 0.45);
+    const L: HotLobe = {
+      x: x + nx * off,
+      y: y + ny * off,
+      a: r * rng.range(1.3, 2.6),
+      b: r * rng.range(0.6, 0.9),
+      ang: Math.atan2(ny, nx) + Math.PI / 2 + rng.gauss() * 0.3,
+      T: Math.min(2, Math.max(0.55, r * rng.range(0.4, 0.7))),
+    };
+    lobes.push(L);
+    if (rng.chance(0.35)) tails.push(lobeTail(rng, L, Math.atan2(ny, nx) + rng.gauss(), 1).tail);
+  }
+  return { lobes, tails };
+}
+
+/**
+ * Surface tension over a finished hot map: beads that touch end in one outline and one skin, with a waist where they
+ * met, instead of a heap of separate domes.
+ */
+export function meltTogether(f: GlueField, rMm: number): void {
+  const w = f.w, h = f.h, n = w * h;
+  const r = Math.max(1, Math.round(rMm / f.mm));
+  const soft = (src: Float32Array): Float32Array => {
+    let a = src;
+    for (let pass = 0; pass < 2; pass++) {
+      const t = new Float32Array(n), out = new Float32Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let s = 0;
+        for (let i = -r; i <= r; i++) s += a[y * w + Math.min(w - 1, Math.max(0, x + i))];
+        t[y * w + x] = s / (2 * r + 1);
+      }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let s = 0;
+        for (let i = -r; i <= r; i++) s += t[Math.min(h - 1, Math.max(0, y + i)) * w + x];
+        out[y * w + x] = s / (2 * r + 1);
+      }
+      a = out;
+    }
+    return a;
+  };
+  const d = soft(f.surf), ht = soft(f.height);
+  for (let k = 0; k < n; k++) {
+    // (0.5 = the outline, 0.57 = 0.14 mm inside it: a fine hair or tail tip must not be averaged away)
+    f.surf[k] = f.surf[k] > 0.5 && d[k] < 0.57 ? Math.max(d[k], Math.min(f.surf[k], 0.57)) : d[k];
+    f.height[k] = ht[k];
+  }
 }
 
 /** Tail pointing along `dir` (radians) from the rim of a lobe; returns the tip (x, y, heading). */

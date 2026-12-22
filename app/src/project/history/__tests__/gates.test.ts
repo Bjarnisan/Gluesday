@@ -91,7 +91,7 @@ describe.skipIf(!ON)('history gates (node)', () => {
       const bytes = zipWithHistory(sim.project, cardAssets(sim.project), e);
       const up = unpackProject(bytes);
       const raw = makeRaw(bytes);
-      const t = time(() => readFileHistory(raw, up.project, { renamedFrom: null, isRegistered: () => true, now: () => performance.now() }), 5);
+      const t = time(() => readFileHistory(raw, up.project, { renamedFrom: null, isRegistered: () => true }), 5);
       expect(t.r.problems).toEqual([]);
       out[n] = { past: t.r.past.length, future: t.r.future.length, firstMs: t.first, medianMs: t.median, gateMs: n === 50 ? GATES.openRestoreMaxMs50Heavy : GATES.openRestoreMaxMs150Heavy };
       expect.soft(t.median).toBeLessThanOrEqual(n === 50 ? GATES.openRestoreMaxMs50Heavy : GATES.openRestoreMaxMs150Heavy);
@@ -114,7 +114,7 @@ describe.skipIf(!ON)('history gates (node)', () => {
       return near;
     }, 3);
     const needs = time(() => norm.r.map((s) => neededAssetIds(s, (p) => [...referencedAssetIds(p as Project)])), 3);
-    const base = { normalize: (r: unknown, w: string[]) => normalizeProject(r, w), pin: (r: unknown) => pinRawSnapshot(r, main.id, CARD_LAYER_KINDS), newStepId: () => 'h_x', now: () => performance.now() };
+    const base = { normalize: (r: unknown, w: string[]) => normalizeProject(r, w), pin: (r: unknown) => pinRawSnapshot(r, main.id, CARD_LAYER_KINDS), newStepId: () => 'h_x' };
     const parsed = JSON.parse(text) as { undo: unknown[]; redo: unknown[] };
     const whole = time(() => restoreHistory(rawBase, main, parsed.undo, parsed.redo, base), 3);
     const noReshareNorm = time(() => restoreHistory(rawBase, main, parsed.undo, parsed.redo, { ...base, normalize: (r) => r as Project }), 3);
@@ -122,8 +122,8 @@ describe.skipIf(!ON)('history gates (node)', () => {
     const bytes = zipWithHistory(sim.project, cardAssets(sim.project), e);
     const raw = makeRaw(bytes);
     const up = unpackProject(bytes);
-    const rf = time(() => readFileHistory(raw, up.project, { renamedFrom: null, isRegistered: () => true, now: () => performance.now() }), 3);
-    const rfMain = time(() => readFileHistory(raw, main, { renamedFrom: null, isRegistered: () => true, now: () => performance.now() }), 3);
+    const rf = time(() => readFileHistory(raw, up.project, { renamedFrom: null, isRegistered: () => true }), 3);
+    const rfMain = time(() => readFileHistory(raw, main, { renamedFrom: null, isRegistered: () => true }), 3);
     report('G4 breakdown', { steps: dec.r.states.length, parseMs: parse.median, applyMs: dec.median, normalizeMs: norm.median, reshareMs: rsh.median, pictureNeedsMs: needs.median, restoreHistoryMs: whole.median, restoreHistoryIdentityNormalizeMs: noReshareNorm.median, withCheckMs: withCheck.median, readFileHistoryMs: rf.median, readFileHistoryOwnMainMs: rfMain.median });
   });
 

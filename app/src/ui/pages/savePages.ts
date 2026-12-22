@@ -4,7 +4,7 @@
  */
 import { zipSync } from 'fflate';
 import { drawFold } from './foldLine';
-import { Engine, engine } from '../../engine/Engine';
+import { createOffscreenEngine } from '../../engine/offscreen';
 import { captureFor, resolveCapture, withCapture } from '../../model/capture';
 import { PAGE_IDS, pageLabel, pageProject, SHEET } from '../../model/pages';
 import type { Project } from '../../model/types';
@@ -23,12 +23,9 @@ const fileName = (s: string) => s.toLowerCase().replace(/ /g, '-');
 /** The files of the zip, in order. */
 export async function renderPages(project: Project, onStage: (text: string) => void = () => {}): Promise<Record<string, Uint8Array>> {
   const opening = project.opening!;
-  const eng = new Engine({ viewport: false });
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 16;
-  eng.attach(canvas);
-  // (drawn the way the user sees the card)
-  if (eng.getRenderMode() !== engine.getRenderMode()) await eng.setRenderMode(engine.getRenderMode());
+  const off = createOffscreenEngine();
+  const eng = off.engine;
+  await off.follow();
   const render = async (p: Project): Promise<Blob> => {
     eng.setProject(p);
     const png = await eng.exportPng(1);
@@ -55,8 +52,7 @@ export async function renderPages(project: Project, onStage: (text: string) => v
     halves.forEach((h) => h.close());
     await add('5-open.png', await c.convertToBlob({ type: 'image/png' }));
   } finally {
-    eng.detach();
-    eng.builder.prune(new Set());
+    off.dispose();
   }
   return files;
 }

@@ -132,7 +132,7 @@ vec3 flakeLit(vec3 nb, vec3 nf, vec3 V, vec4 k, vec2 lc) {
     on = tune * tune; on *= on;
     fire = rb * on * u_Lcol * u_int * (u_flat > 0.5 ? 0.35 : 0.8);
   }
-  vec3 spark = (gc * gc * gl + vec3(0.18, 0.16, 0.14) * gl * gl * gl * gl) * u_Lcol * u_int;
+  vec3 spark = (gc * gc * gc * gl + vec3(0.18, 0.16, 0.14) * gl * gl * gl * gl) * u_Lcol * u_int;
   float spread = u_flat > 0.5 ? 0.6 + 0.5 * k.y : 0.24 + 0.85 * k.y * k.y + 1.8 * k.y * k.y * k.y * k.y * k.y * k.y;      // brightness of the flake against the room
   vec3 lit = u_flat > 0.5 ? diffuseL(vec3(0.0, 0.0, 1.0)) * 0.9 : diffuseL(nb) * 0.55 + roomL(reflect(-V, nb)) * 0.9;
   if (u_holo > 0.5) spread = 0.2 + 0.95 * spread;
@@ -146,7 +146,7 @@ vec3 flakeLit(vec3 nb, vec3 nf, vec3 V, vec4 k, vec2 lc) {
   // about half of them burn in the ink's own colour; the others have the white on one side of the flake and the colour on
   // the other (a flat white hexagon reads as paper)
   float core = ss(-0.5, 0.7, dot(lc, q.zx * 2.0 - 1.0));
-  float pale = step(0.65, fract(q.y * 13.7 + k.x * 5.1));
+  float pale = step(0.78, fract(q.y * 13.7 + k.x * 5.1));
   vec3 flash = mix(gc * (1.5 + 0.5 * q.y) + 0.02, vec3(1.0, 0.98, 0.94), pale * (0.1 + 0.75 * core));
   return mix(c, flash, clamp(hotK, 0.0, 1.0));
 }
@@ -162,6 +162,8 @@ void main() {
   vec4 k = vec4(0.5);                           // the winning flake's random numbers
   vec2 lc = vec2(0.0);                          // the winning flake's local coordinates (rim at about 1)
   int sv = 1;                                   // the winning slot's state byte
+  float edgeOn = 0.0;                           // the winning flake stands on its edge: its random number (0 = it does not)
+  float star = 0.0;                             // the thin arms of a glint
   vec2 dm = vec2(u_dim);
   float dens = (q.x < 0.0 || q.y < 0.0 || q.x >= dm.x || q.y >= dm.y) ? 0.0 : textureLod(u_lat, q / dm, stat ? log2(1.0 / max(spx, 0.02)) : 1.5).g;
   if (!stat) {
@@ -183,28 +185,47 @@ void main() {
         float a = h.w * 1.0472;
         float ca = cos(a), sa = sin(a);
         float sq = fract(h.y * 29.7 + h.x * 7.3);
-        float fs = 1.0 + 0.35 * sq * sq + 1.5 * step(0.93, sq);    // tilted flakes look foreshortened; a few stand almost on edge
+        float upr = step(0.975, sq) * step(float((v >> 2) & 7), 1.5) * float((v & 1) == 0 || sq > 0.985);   // standing on edge: a few, more of them loose
+        float fs = mix(1.0 + 0.35 * sq * sq, 6.5, upr);        // tilted flakes look foreshortened; a standing one is a sliver
+        size *= 1.0 + 0.25 * upr;
         vec2 rr = vec2(ca * d.x + sa * d.y, (-sa * d.x + ca * d.y) * fs);        float c = clamp((size - hexD(rr)) * u_tpmm + 0.5, 0.0, 1.0);
         cov = max(cov, c);
         float cs = clamp((size - hexD(rr + vec2(ca * away.x + sa * away.y, (-sa * away.x + ca * away.y) * fs) * (-0.2 * u_pitch))) * u_tpmm + 0.5, 0.0, 1.0);
         shd = max(shd, cs);                     // the flake's hard-edged shadow: a copy of it pushed away from the lamp
-        float score = c > 0.55 ? 1.0 + fract(h.x * 17.31 + h.y * 5.77) : c;
-        if (score > best && c > 0.0) { best = score; bh = h; sv = v; lc = rr / size; }
+        float score = c > 0.55 ? 1.0 + fract(h.x * 17.31 + h.y * 5.77) + upr : c;
+        // a very bright glint: which flakes catch the lamp follows the lamp's direction; thin arms, no bloom
+        float g1 = step(0.993, fract(h.x * 91.7 + h.y * 53.3 + dot(u_L.xy, h.zw - 0.5) * 2.5)) * (1.0 - u_flat);
+        if (g1 > 0.0) {
+          vec2 ad = abs(d), arm = sqrt(max(1.0 - ad / (size * 1.55), 0.0));
+          vec2 line = clamp(1.0 - ad.yx * u_tpmm, 0.0, 1.0);
+          star = max(star, max(line.x * arm.x, line.y * arm.y));
+          star = max(star, c * (1.0 - ss(0.3, 0.55, hexD(rr) / size)));   // a small hard core, the rest of the flake keeps its colour
+        }
+        if (score > best && c > 0.0) { best = score; bh = h; sv = v; lc = rr / size; edgeOn = upr * (0.01 + fract(h.z * 31.7 + h.w * 11.3)); }
       }
     }
     // inside a dense bed, flakes lie under the top ones: a second, half offset lattice of dimmer flakes (one is tested,
     // the nearest), and only the crevices left between those are a hard-edged dark fill, never a soft one
     gap = 0.9 * step(0.9, dens);
-    if (dens > 0.45) {
-      vec2 cu = floor(q + 0.5);
-      uint hu = g_uh(g_cu(cu + u_salt + 517.0));
-      under = vec4(float(hu & 255u), float((hu >> 8) & 255u), float((hu >> 16) & 255u), float(hu >> 24)) * (1.0 / 255.0);
-      vec2 d = v_mm - (cu + (under.xy - 0.5) * 0.08) * u_pitch;
-      float a = under.z * 1.0472;
-      float ca = cos(a), sa = sin(a);
-      ucov = clamp((0.49 * u_pitch - hexD(vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y))) * u_tpmm + 0.5, 0.0, 1.0);
+    if (dens > 0.45 && cov < 0.999) {
+      // the four nearest of the flakes underneath, each moved, turned and sized at random (a regular second lattice shows
+      // as rows and columns): the one lying on top where they overlap is drawn
+      vec2 uc0 = floor(q);
+      float top = -1.0;
+      for (int n = 0; n < 4; n++) {
+        vec2 cu = uc0 + vec2(float(n & 1), float(n >> 1));
+        uint hu = g_uh(g_cu(cu + u_salt + 517.0));
+        vec4 h = vec4(float(hu & 255u), float((hu >> 8) & 255u), float((hu >> 16) & 255u), float(hu >> 24)) * (1.0 / 255.0);
+        vec2 d = v_mm - (cu + (h.xy - 0.5) * 0.75) * u_pitch;
+        float a = h.z * 1.0472;
+        float ca = cos(a), sa = sin(a);
+        float c = clamp(((0.44 + 0.18 * fract(h.w * 7.7)) * u_pitch - hexD(vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y))) * u_tpmm + 0.5, 0.0, 1.0);
+        float z = c * (1.0 + fract(h.x * 13.7 + h.y * 3.1));   // (not by h.w: that is its brightness)
+        if (z > top) { top = z; under = h; }
+        ucov = max(ucov, c);
+      }
     }
-    if (best < 0.0 && shd < 0.004 && gap < 0.004 && ucov < 0.004) discard;
+    if (best < 0.0 && shd < 0.004 && gap < 0.004 && ucov < 0.004 && star < 0.004) discard;
     k = fract(bh.wxyz * vec4(37.7, 91.1, 53.3, 29.9) + bh.yzwx * vec4(7.3, 13.1, 3.7, 17.3));
   } else {
     // slots smaller than a pixel: the presence channel (G) is mip-mapped, so one lookup is the density under the pixel
@@ -218,18 +239,24 @@ void main() {
   vec3 nb = stat ? vec3(0.0, 0.0, 1.0) : nf;     // the statistical path averages the body over many flat flakes
   vec3 V = normalize(u_cam - vec3(v_mm, 0.0));
   vec3 cF = flakeLit(nb, nf, V, k, lc);
+  // on edge: the thin side of the foil, either catching the lamp along its whole length or nearly black
+  if (edgeOn > 0.0) cF = edgeOn > 0.6 ? mix(u_glint * (0.6 + 0.8 * edgeOn), vec3(1.0), (0.05 + 0.35 * ss(0.7, 0.0, abs(lc.x))) * u_chunk) * u_Lcol : u_body * (0.1 + 0.6 * edgeOn);
   vec3 dl = diffuseL(vec3(0.0, 0.0, 1.0));
   vec3 cG = u_body * dl * (stat ? 0.26 : 0.07);
   if (ucov > 0.0) {
     vec3 uc = flakeTone(u_body, under.yxw, 1.0);
     if (u_holo > 0.5) uc = mix(uc, spectrum(under.w + dot(u_L + V, vec3(under.x - 0.5, under.y - 0.5, 0.0)) * 1.9) * 0.8, 0.45);
-    cG = mix(cG, uc * dl * (0.08 + 0.9 * under.w * under.w), ucov);
+    cG = mix(cG, satur(uc, 1.2) * dl * (0.075 + 0.75 * under.w * under.w * under.w), ucov);
   }
   float gA = max(gap, ucov) * (1.0 - cov);
   float sA = 0.5 * shd * (1.0 - cov) * (1.0 - gA);   // the shadow darkens what is below; it adds no colour
   float A = cov + gA + sA;
-  if (A < 0.004) discard;
+  if (A < 0.004 && star < 0.004) discard;
   float cA = cov + gA;
-  o = vec4(toSrgb((cF * cov + cG * gA) / max(cA, 1e-3)) * cA, A) * clamp(u_opacity, 0.0, 1.0);
+  vec4 col = vec4(toSrgb((cF * cov + cG * gA) / max(cA, 1e-3)) * cA, A);
+  // the glint over whatever is there: nearly white, the ink's colour left in it
+  float sg = clamp(star * 1.1, 0.0, 1.0);
+  col = mix(col, vec4(mix(vec3(1.0, 0.98, 0.93), toSrgb(u_glint / max(max(u_glint.r, u_glint.g), max(u_glint.b, 1e-3))), 0.9 - 0.45 * u_chunk), 1.0), sg);
+  o = col * clamp(u_opacity, 0.0, 1.0);
 }
 `;

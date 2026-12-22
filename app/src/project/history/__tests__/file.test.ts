@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { unzipSync, zipSync, strToU8 } from 'fflate';
 import { produce } from 'immer';
 import { createImageLayer, createTextLayer } from '../../../model/factory';
@@ -26,12 +26,12 @@ function opts(doc: Project, o: Partial<FileEncodeOptions> = {}): FileEncodeOptio
 }
 
 /** What io.ts openProjectBytes will do: unpack, register the card's own pictures, read the history. */
-function open(bytes: Uint8Array, o: { renamedFrom?: string | null; registered?: Set<string>; now?: () => number; main?: Project } = {}) {
+function open(bytes: Uint8Array, o: { renamedFrom?: string | null; registered?: Set<string>; main?: Project } = {}) {
   const up = unpackProject(bytes);
   const raw = makeRaw(bytes);
   const registered = o.registered ?? new Set(up.assets.keys());
   const main = o.main ?? up.project;
-  const res = readFileHistory(raw, main, { renamedFrom: o.renamedFrom ?? null, isRegistered: (id) => registered.has(id), now: o.now ?? (() => performance.now()) });
+  const res = readFileHistory(raw, main, { renamedFrom: o.renamedFrom ?? null, isRegistered: (id) => registered.has(id) });
   return { up, raw, res, main };
 }
 
@@ -374,12 +374,12 @@ describe('file codec: limits', () => {
     const raw = makeRaw(bytes);
     expect(raw.skipped).toEqual(['history.json']);
     const up = unpackProject(bytes);
-    const r = readFileHistory(raw, up.project, { renamedFrom: null, isRegistered: () => true, now: () => 0 });
+    const r = readFileHistory(raw, up.project, { renamedFrom: null, isRegistered: () => true });
     expect(r.problems).toEqual(['the saved history is too big to read']);
     expect(r.past).toEqual([]);
     expect(peekFileHistory(raw)).toBeNull();
     const inflated: UnpackedRaw = { ...raw, skipped: [], entry: (path) => (path === 'history.json' ? huge : raw.entry(path)) };
-    expect(readFileHistory(inflated, up.project, { renamedFrom: null, isRegistered: () => true, now: () => 0 }).problems).toEqual(['the saved history is too big to read']);
+    expect(readFileHistory(inflated, up.project, { renamedFrom: null, isRegistered: () => true }).problems).toEqual(['the saved history is too big to read']);
   });
 
   it('a 20,000-deep unknown field: readFileHistory returns without throwing', () => {
@@ -400,14 +400,16 @@ describe('file codec: limits', () => {
     expect(Array.isArray((r as unknown as ReturnType<typeof open>).res.past)).toBe(true);
   });
 
-  it('the time budget truncates (fake clock)', () => {
-    const sim = edited(20, 0);
-    const enc = encodeFileHistory(sim.project, sim.past, [], opts(sim.project));
+  it('a computer that is busy for hours loses no step', () => {
+    const sim = edited(20, 2);
+    const enc = encodeFileHistory(sim.project, sim.past, sim.future, opts(sim.project));
     let t = 0;
-    const { res } = open(zipWithHistory(sim.project, cardAssets(sim.project), enc), { now: () => (t += 400) });
-    // t0 = 400; steps start at 800, 1200, 1600 (ok), then 2000 - 400 > 1500
-    expect(res.past.length).toBe(3);
-    expect(res.left).toEqual({ undo: sim.past.length - 3, redo: 0, reason: 'time' });
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => (t += 3_600_000));
+    const { res } = open(zipWithHistory(sim.project, cardAssets(sim.project), enc));
+    spy.mockRestore();
+    expect(res.problems).toEqual([]);
+    expect([res.past.length, res.future.length]).toEqual([sim.past.length, sim.future.length]);
+    expect(res.left).toEqual({ undo: 0, redo: 0, reason: null });
   });
 });
 
