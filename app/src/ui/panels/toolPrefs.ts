@@ -4,7 +4,7 @@
  * OWNER: panels/viewport agent.
  */
 import { create } from 'zustand';
-import type { GlueTypeId, RGB, TapeKind } from '../../model/types';
+import type { CraftKind, GlueTypeId, RGB, TapeKind } from '../../model/types';
 import { DEFAULT_GLITTER_INK, GLITTER_AMOUNT_DEFAULT, GLITTER_STREAM_DEFAULT_MM, MIX_SHARE_OFF, type GlitterSize, type GlitterStrength } from '../../glitter/model';
 import type { GlitterStep } from '../../glitter/text';
 
@@ -38,6 +38,11 @@ export interface ToolPrefs {
   glitterStep: GlitterStep;
   /** One pour or blow runs at a time: what is running now (null = idle). */
   glitterBusy: 'pour' | 'blow' | null;
+  /** The craft box tool: the thing in hand, and the size, colour and kind of yarn last used. */
+  craftKind: CraftKind;
+  craftSizes: Partial<Record<CraftKind, number>>;
+  craftColors: Partial<Record<CraftKind, RGB>>;
+  craftYarn: 'cord' | 'wool';
   set(patch: Partial<Omit<ToolPrefs, 'set'>>): void;
 }
 
@@ -47,6 +52,10 @@ export const useToolPrefs = create<ToolPrefs>((set) => ({
   tapeColor: null,
   focusTextReq: 0,
   renamingId: null,
+  craftKind: 'button',
+  craftSizes: {},
+  craftColors: {},
+  craftYarn: 'wool',
   handCursors: true,
   glitterInk: DEFAULT_GLITTER_INK,
   glitterSize: 'fine',
