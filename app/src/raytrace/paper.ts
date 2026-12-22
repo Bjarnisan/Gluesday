@@ -25,9 +25,14 @@ export function doubled(a: Uint8Array<ArrayBuffer>, n: number): Uint8Array<Array
 }
 
 let made: Uint8Array<ArrayBuffer>[][] | null = null;
+export const makePaperLevels = (): Uint8Array<ArrayBuffer>[][] => [fibreData(1024), toothData(1024), formData(1024), doubled(crumpleData(512), 512), facetData(1024)].map((d) => mipChain(d, 1024));
 /** Fibre, tooth, formation, crumple, foil facets: 1024 px each, with their mip levels. Made once per page. */
 export function paperLevels(): Uint8Array<ArrayBuffer>[][] {
-  return (made ??= [fibreData(1024), toothData(1024), formData(1024), doubled(crumpleData(512), 512), facetData(1024)].map((d) => mipChain(d, 1024)));
+  return (made ??= makePaperLevels());
+}
+/** The same, made by a worker (photo/heavy.ts). */
+export async function paperLevelsFrom(make: () => Promise<Uint8Array<ArrayBuffer>[][]>): Promise<void> {
+  if (!made) made = await make();
 }
 
 export function paperDetailOf(p: PaperPbr, seed: number): RtPaper {

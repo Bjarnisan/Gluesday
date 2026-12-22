@@ -27,6 +27,8 @@ export interface GlueSite {
   /** The whole card: the default skill, and what a bead of hot glue touches. Absent = a middling hand and nothing else there. */
   input?: Pick<RenderInput, 'project' | 'style' | 'layers'>;
   what: Decal['what'];
+  /** A final picture (SceneOptions.photo). */
+  photo?: boolean;
   rl: RenderLayer;
   /** null for a layer of its own. */
   piece: BuiltPiece | null;
@@ -54,6 +56,10 @@ const EDGE_MM = 0.41;
 const TUCK_MM = 0.02;
 
 const LOOK: Partial<Record<GlueTypeId, GlueMesh['look']>> = { 'hot-glue': 'hot', pva: 'pva', 'glitter-glue': 'glitter' };
+/** A final picture: nodes so close that a slanted rim has no steps, and as many cells as that takes. */
+const FINE_MM = 0.2, FINE_CELLS = 24000;
+/** Brushed out thin, glue sinks into the paper and dries dull with a broad sheen, by eye; a bead stays glossy. */
+const SMEAR_ROUGH = 0.68;
 /** What the glue is made of: scattering colour (linear), roughness, opacity of a thick part. */
 const STUFF: Record<GlueMesh['look'], { color: RGB3; roughness: number; opacity: number }> = {
   hot: { color: [0.89, 0.83, 0.65], roughness: 0.17, opacity: 0.15 },
@@ -78,10 +84,12 @@ function hasBody(p: BuiltPiece): boolean {
 }
 
 /** Is this glue made here? Then the flat painted film (render/decals.ts) of the same glue is left out. */
-export function isSolidGlue(rl: RenderLayer, piece: BuiltPiece | null, what: Decal['what']): boolean {
+export function isSolidGlue(rl: RenderLayer, piece: BuiltPiece | null, what: Decal['what'], photo = false): boolean {
   if (!piece) {
     const l = rl.layer;
     if (what !== 'layer' || l.kind !== 'glue' || !l.strokes.length) return false;
+    // (white glue brushed out wide is a body there too: painted, it keeps its painted shadow whatever light it lies in)
+    if (photo && l.glue === 'pva') return true;
     return l.glue === 'hot-glue' || l.glue === 'glitter-glue' || (l.glue === 'pva' && l.strokes.some((s) => s.widthMm <= BEAD_LINE_MM));
   }
   const type = piece.look.glue.type;
@@ -135,6 +143,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
   const wet = piece ? !!piece.look.glue.wet : l.kind === 'glue' && !!l.wet;
   const look = type === 'pva' && wet ? 'milk' : LOOK[type];
   if (!look) return [];
+  const smeared = !!site.photo && !wet && !piece && type === 'pva' && l.kind === 'glue' && !l.strokes.some((s) => s.widthMm <= BEAD_LINE_MM);
   const [e, f] = site.toWorld(0, 0), [ax, ay] = site.toWorld(1, 0), [bx, by] = site.toWorld(0, 1);
   const at: Affine = [ax - e, ay - f, bx - e, by - f, e, f];
   // canvas px per mm: outlines and heights are made at the size they were drawn, as the painted ones are
@@ -144,7 +153,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
   const owner: object = piece ?? (l.kind === 'glue' ? l.strokes : l);
   let slots = made.get(owner);
   if (!slots) made.set(owner, (slots = new Map()));
-  const slot = `${l.id}|${what}`;
+  const slot = `${l.id}|${what}${site.photo ? '|photo' : ''}`;
   let m = slots.get(slot);
   const maker = !piece && l.kind === 'glue' ? handOf(site, l, ppm) : undefined;
   if (maker === null) return [];
@@ -170,7 +179,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     // squeezed-out glue ends just inside the edge of the paper that is going to lie on it
     const limit = piece && what === 'under' ? (x: number, y: number) => TUCK_MM - edgeOf(piece, x, y) * site.mmPer : undefined;
     const areas = m.fields.map((q) => q.d.reduce((n, v) => n + (v > 0 ? 1 : 0), 0) * q.step * q.step), all = areas.reduce((x, y) => x + y, 0);
-    m.plans = m.fields.map((q, i) => planGlue(q, { at, W, H, spacingMm: SPACING_MM[type] ?? 0.5, maxCells: Math.max(100, (MAX_CELLS * areas[i]) / all), limit }));
+    m.plans = m.fields.map((q, i) => planGlue(q, { at, W, H, spacingMm: site.photo ? FINE_MM : SPACING_MM[type] ?? 0.5, maxCells: Math.max(100, ((site.photo ? FINE_CELLS : MAX_CELLS) * areas[i]) / all), limit, fine: site.photo }));
     m.planKey = planKey;
     m.meshKey = m.siteKey = '';
   }
@@ -193,7 +202,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     const seed = hashSeed(piece ? piece.seed : l.seed, 'glue3d') % 1000;
     const solid = (id: string, mesh: GlueMesh): Solid3D => ({
       id: `${l.id}${piece ? `/${piece.key}` : ''}#${what}-${id}`, layerId: l.id, kind: 'glue', mesh, meshVersion: version,
-      ...STUFF[mesh.look], ...(look === 'glitter' ? { color: glitterRgb(l.seed) } : {}), ior: 1.49,
+      ...STUFF[mesh.look], ...(smeared ? { roughness: SMEAR_ROUGH } : {}), ...(look === 'glitter' ? { color: glitterRgb(l.seed) } : {}), ior: 1.49,
     });
     m.solids = m.plans.flatMap((p, i) => {
       const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f] });

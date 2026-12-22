@@ -42,6 +42,7 @@
  */
 import { COLOR, HEADER } from './common';
 import { noiseH } from './noiseH';
+import { SHEET_RIM } from './sheet';
 import {
   MAT_ANGLE_DEG,
   MAT_BEVEL_MM,
@@ -66,6 +67,8 @@ export const DESK_PROGRAM = 'render-desk';
 export const DESK_SIDE_MM = 1.0;
 /** Height of the card's shadow caster above the mat: paper thickness plus the small lift of a card that is never perfectly flat (mm). */
 export const DESK_CARD_HEIGHT_MM = 1.2;
+/** The same where a bent sheet (sheet/sheet.ts) touches the mat; its rim adds to it. */
+export const DESK_CARD_REST_MM = 0.45;
 /** Radius of the protractor arc from the print origin (mm); fits inside the smallest (A4, 220 mm) mat. */
 export const DESK_ARC_MM = 120;
 /** The edge ramp of every anti-aliased edge, in device pixels (one pixel plus a little, so that sub-pixel features stay band-limited). */
@@ -146,6 +149,10 @@ export const DESK_UNIFORMS: readonly { readonly name: string; readonly type: 'fl
   { name: 'u_originLo', type: 'vec2' },
   { name: 'u_cardRect', type: 'vec4' },
   { name: 'u_cardH', type: 'float' },
+  { name: 'u_rim0', type: 'vec4' },
+  { name: 'u_rim1', type: 'vec4' },
+  { name: 'u_rim2', type: 'vec4' },
+  { name: 'u_rim3', type: 'vec4' },
   { name: 'u_matRect', type: 'vec4' },
   { name: 'u_matPar', type: 'vec4' },
   { name: 'u_matOrigin', type: 'vec2' },
@@ -175,6 +182,7 @@ uniform vec2 u_originHi;    // device px (y from the top) of the canvas origin: 
 uniform vec2 u_originLo;    // ... and the remainder, so the sum is exact to double precision before it is rounded once
 uniform vec4 u_cardRect;    // card x0, y0, x1, y1 (canvas mm)
 uniform float u_cardH;      // card shadow caster height above the mat (mm)
+${SHEET_RIM}
 uniform vec4 u_matRect;     // mat x0, y0, x1, y1 (canvas mm)
 uniform vec4 u_matPar;      // corner radius, thickness, fine line width, bold line width (mm)
 uniform vec2 u_matOrigin;   // canvas mm of the mat's lower-left corner (print origin)
@@ -322,7 +330,8 @@ void main() {
   // ---- early-out under the card interior (the card composite covers it)
   vec2 cCard = 0.5 * (u_cardRect.xy + u_cardRect.zw), hCard = 0.5 * (u_cardRect.zw - u_cardRect.xy);
   float dCard = sdRBox(pc - cCard, hCard, 0.0);
-  if (dCard < -2.0 * pix) { o_color = vec4(0.0); return; }
+  // (0.9 mm: a corner that stands up draws the card's outline in by less, sheet/sheet.ts)
+  if (dCard < -2.0 * pix - 0.9) { o_color = vec4(0.0); return; }
 
   // ---- the mat's outline
   vec2 mC = 0.5 * (u_matRect.xy + u_matRect.zw), mH = 0.5 * (u_matRect.zw - u_matRect.xy);
@@ -409,7 +418,7 @@ void main() {
   vec2 sC0 = useMat ? cCard : mC;
   vec2 sH0 = useMat ? hCard : mH;
   float sR0 = useMat ? 0.0 : mR;
-  float sHt = useMat ? u_cardH : u_matPar.y;
+  float sHt = useMat ? u_cardH + sheetRim(clamp((pc - u_cardRect.xy) / (u_cardRect.zw - u_cardRect.xy), 0.0, 1.0)) : u_matPar.y;
   float dcast = deskRectSd(pc + slope * sHt, sC0, sH0, sR0);
   vec2 occ = deskShadow(useMat ? dCard : dm, dcast, sHt, 0.12, useMat ? 2.5 : 9.0, useMat ? 0.22 : 0.22, pix);
 
@@ -701,6 +710,10 @@ export function deskUniforms(spec: WorkSurface, view: DeskView, light: DeskLight
     u_originLo: [lx, ly],
     u_cardRect: [c.x, c.y, c.x + c.w, c.y + c.h],
     u_cardH: cardHeightMm,
+    u_rim0: [0, 0, 0, 0],
+    u_rim1: [0, 0, 0, 0],
+    u_rim2: [0, 0, 0, 0],
+    u_rim3: [0, 0, 0, 0],
     u_matRect: [m.x, m.y, m.x + m.w, m.y + m.h],
     u_matPar: [m.radius, m.thick, m.lineMm, m.boldMm],
     u_matOrigin: [m.origin.x, m.origin.y],

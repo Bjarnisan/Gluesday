@@ -7,15 +7,17 @@
  *   while (t.samples < 256) await t.step(30);
  *   const px = await t.readPixels(true);
  */
-import { buildBvh } from './bvh';
-import { gutterFor, packAtlas, withGutter } from './atlas';
-import { flatten, flatWhite, luminance, type FlatScene, type RtCamera, type RtScene } from './scene';
-import { paperLevels } from './paper';
+import { gutterFor, packAtlas, withGutter, type AtlasSlot } from './atlas';
+import { packSheets, type PackedSheets } from './pack';
+import { flatWhite, luminance, type RtCamera, type RtMaterial, type RtScene, type RtTexture } from './scene';
+import { paperLevels, paperLevelsFrom } from './paper';
+import { breathe, heavy } from './photo/heavy';
 import { PHOTO_PRESENT_WGSL } from './photo/wgsl';
-import { PhotoMatter } from './matter/photoMatter';
+import { matsFrom, PhotoMatter } from './matter/photoMatter';
 import { photoMaterial } from './matter/table';
+import { NEEDS, type Need } from './photo/needs';
 import type { Quality } from './quality';
-import { DENOISE_WGSL, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
+import { denoiseWgsl, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
 
 export interface TraceOptions {
   bounces: number;
@@ -25,6 +27,17 @@ export interface TraceOptions {
   white: boolean;
 }
 export const DEFAULT_TRACE: TraceOptions = { bounces: 12, sinkMm: 0.015, white: false };
+
+/** Bits that go with the material number of a triangle, by material (pack.ts). */
+export const sheetFlags = (materials: readonly RtMaterial[]): number[] =>
+  materials.map((m) => (m.film ? FILM_BIT + (m.film.shadow ? FILM_SHADE_BIT : 0) : m.body || m.gel || (m.opacity ?? 1) < 1 ? FILM_BIT + FILM_SHADE_BIT : 0));
+
+/** Pictures that are on the graphics card already (RayTracer.pictures). */
+export interface Pictures {
+  atlas: GPUTexture;
+  slots: AtlasSlot[];
+  pages: number;
+}
 
 export interface UploadStats {
   triangles: number;
@@ -53,22 +66,6 @@ export function half(v: number): number {
   F32[0] = Math.min(65504, v);
   const e = (U32[0] >>> 23) - 112;
   return e <= 0 ? 0 : (e << 10) | ((U32[0] >>> 13) & 1023);
-}
-
-/** Turns every triangle so that cross(b - a, c - a) points the way its vertex normals do: faces are one-sided. */
-function turnOutward(f: FlatScene): void {
-  const swap = (a: Float32Array, i: number, j: number, n: number): void => { for (let c = 0; c < n; c++) { const t = a[i + c]; a[i + c] = a[j + c]; a[j + c] = t; } };
-  const v = f.verts, n = f.normals;
-  for (let t = 0; t < f.count; t++) {
-    const o = t * 9;
-    const ax = v[o + 3] - v[o], ay = v[o + 4] - v[o + 1], az = v[o + 5] - v[o + 2];
-    const bx = v[o + 6] - v[o], by = v[o + 7] - v[o + 1], bz = v[o + 8] - v[o + 2];
-    const d = (ay * bz - az * by) * (n[o] + n[o + 3] + n[o + 6]) + (az * bx - ax * bz) * (n[o + 1] + n[o + 4] + n[o + 7]) + (ax * by - ay * bx) * (n[o + 2] + n[o + 5] + n[o + 8]);
-    if (d >= 0) continue;
-    swap(v, o + 3, o + 6, 3);
-    swap(n, o + 3, o + 6, 3);
-    swap(f.uvs, t * 6 + 2, t * 6 + 4, 2);
-  }
 }
 
 /** Null when WebGPU works here, else the reason in plain words. */
@@ -139,7 +136,8 @@ export class RayTracer {
     });
   }
 
-  static async create(quality: Quality = 'live'): Promise<RayTracer> {
+  /** `needs`: what the photo's shader must know (photo/needs.ts); a card that needs more is another tracer. */
+  static async create(quality: Quality = 'live', needs: ReadonlySet<Need> = new Set(NEEDS)): Promise<RayTracer> {
     const problem = await webgpuProblem();
     if (problem) throw new RayTraceUnavailable(problem);
     const adapter = (await navigator.gpu.requestAdapter())!;
@@ -147,79 +145,53 @@ export class RayTracer {
     const device = await adapter.requestDevice({
       requiredLimits: { maxStorageBufferBindingSize: Math.min(L.maxStorageBufferBindingSize, 1 << 30), maxBufferSize: Math.min(L.maxBufferSize, 1 << 30) },
     });
+    // (a photo's textures are seconds of work: beside the page, while the driver builds the shaders)
+    const textures = quality === 'photo' ? Promise.all([matsFrom((n) => heavy('mat', { n }), breathe), paperLevelsFrom(() => heavy('paper', {}))]) : null;
     const mod = async (code: string, label: string): Promise<GPUShaderModule> => {
       const m = device.createShaderModule({ code, label });
       const bad = (await m.getCompilationInfo()).messages.filter((x) => x.type === 'error');
       if (bad.length) throw new Error(`${label}: ${bad.map((x) => `${x.lineNum}:${x.linePos} ${x.message}`).join('\n')}`);
       return m;
     };
-    const [t, d, p] = await Promise.all([mod(traceWgsl(quality), 'trace'), mod(DENOISE_WGSL, 'denoise'), mod(quality === 'photo' ? PHOTO_PRESENT_WGSL : PRESENT_WGSL, 'present')]);
+    const [t, d, p] = await Promise.all([mod(traceWgsl(quality, needs), 'trace'), mod(denoiseWgsl(quality), 'denoise'), mod(quality === 'photo' ? PHOTO_PRESENT_WGSL : PRESENT_WGSL, 'present')]);
     const [tp, dp, pp] = await Promise.all([
       device.createComputePipelineAsync({ layout: 'auto', compute: { module: t, entryPoint: 'main' } }),
       device.createComputePipelineAsync({ layout: 'auto', compute: { module: d, entryPoint: 'main' } }),
       device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: p, entryPoint: 'vs' }, fragment: { module: p, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] }, primitive: { topology: 'triangle-list' } }),
     ]);
+    await textures;
     const i = adapter.info;
     return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), quality);
   }
 
-  /** Uploads the scene and restarts. */
-  setScene(scene: RtScene, width: number, height: number, opts: Partial<TraceOptions> = {}): UploadStats {
+  /** Uploads the scene and restarts. `ready`: what of it was made beforehand, off the main thread or bit by bit. */
+  setScene(scene: RtScene, width: number, height: number, opts: Partial<TraceOptions> = {}, ready: { sheets?: PackedSheets; pictures?: Pictures } = {}): UploadStats {
     const dev = this.device;
     const t0 = performance.now();
     if (scene.lights.length + (scene.rigLights?.length ?? 0) > MAX_LIGHTS) throw new Error(`At most ${MAX_LIGHTS} lamps`);
     this.sceneRes.forEach((r) => r.destroy());
     this.sceneRes = [];
-    const flags = scene.materials.map((m) => (m.film ? FILM_BIT + (m.film.shadow ? FILM_SHADE_BIT : 0) : m.body || m.gel || (m.opacity ?? 1) < 1 ? FILM_BIT + FILM_SHADE_BIT : 0));
-    const flat = flatten(scene);
-    const t1 = performance.now();
-    const bvh = buildBvh(flat.verts, flat.count);
-    const t2 = performance.now();
-
-    turnOutward(flat);
-    const tris = new Float32Array(Math.max(1, flat.count) * 12);
-    const triU = new Uint32Array(tris.buffer);
-    const attrs = new Float32Array(Math.max(1, flat.count) * 16);
-    for (let i = 0; i < flat.count; i++) {
-      const s = bvh.order[i];
-      const v = s * 9, o = i * 12, a = i * 16, q = s * 6;
-      for (let c = 0; c < 3; c++) {
-        tris[o + c] = flat.verts[v + c];
-        tris[o + 4 + c] = flat.verts[v + 3 + c] - flat.verts[v + c];
-        tris[o + 8 + c] = flat.verts[v + 6 + c] - flat.verts[v + c];
-        attrs[a + c] = flat.normals[v + c];
-        attrs[a + 4 + c] = flat.normals[v + 3 + c];
-        attrs[a + 8 + c] = flat.normals[v + 6 + c];
-      }
-      triU[o + 3] = flat.material[s] + flags[flat.material[s]];
-      attrs[a + 3] = flat.uvs[q];
-      attrs[a + 7] = flat.uvs[q + 1];
-      attrs[a + 11] = flat.uvs[q + 2];
-      attrs[a + 12] = flat.uvs[q + 3];
-      attrs[a + 13] = flat.uvs[q + 4];
-      attrs[a + 14] = flat.uvs[q + 5];
-    }
+    const p = ready.sheets ?? packSheets(scene.meshes, sheetFlags(scene.materials));
 
     const store = (data: ArrayBuffer | Float32Array<ArrayBuffer>): GPUBuffer => {
       const b = this.store(data);
       this.sceneRes.push(b);
       return b;
     };
-    const look = this.lookOf(scene);
+    const look = this.lookOf(scene, ready.pictures);
     this.lookRes.forEach((r) => r.destroy());
     this.lookRes = [look.scn, look.atlas, look.room];
     if (this.quality === 'photo' && !scene.sky) throw new Error('A photo needs a room (scene.sky)');
     this.lookBytes = look.bytes;
-    this.bufs = { nodes: store(bvh.nodes), tris: store(tris), attrs: store(attrs), scn: look.scn, atlas: look.atlas, room: look.room, sky: scene.sky && this.quality === 'photo' ? store(scene.sky.table) : null };
+    this.bufs = { nodes: store(p.nodes), tris: store(p.tris), attrs: store(p.attrs), scn: look.scn, atlas: look.atlas, room: look.room, sky: scene.sky && this.quality === 'photo' ? store(scene.sky.table) : null };
     this.scene = scene;
-    this.topMm = 1;
-    for (let i = 2; i < flat.verts.length; i += 3) if (flat.verts[i] > this.topMm) this.topMm = flat.verts[i];
+    this.topMm = p.topMm;
     this.exposure = scene.exposure ?? 1 / Math.max(1e-9, luminance(flatWhite(scene, [scene.view.x + scene.view.width / 2, scene.view.y + scene.view.height / 2, 0])));
     this.opts = { ...DEFAULT_TRACE, ...opts };
     this.resize(width, height);
     this.stats = {
-      triangles: flat.count, nodes: bvh.nodeCount, bvhDepth: bvh.depth, flattenMs: t1 - t0, bvhMs: t2 - t1, textureMs: look.textureMs, totalMs: performance.now() - t0,
-      atlasPages: look.pages, sceneBytes: bvh.nodes.byteLength + tris.byteLength + attrs.byteLength + look.bytes, imageBytes: width * height * 48,
+      triangles: p.count, nodes: p.nodeCount, bvhDepth: p.depth, flattenMs: p.flattenMs, bvhMs: p.bvhMs, textureMs: look.textureMs, totalMs: performance.now() - t0,
+      atlasPages: look.pages, sceneBytes: p.nodes.byteLength + p.tris.byteLength + p.attrs.byteLength + look.bytes, imageBytes: width * height * 48,
     };
     return this.stats;
   }
@@ -250,16 +222,28 @@ export class RayTracer {
     return b;
   }
 
+  /** Brings pictures to the graphics card, one a step, for a caller that lets the page breathe in between. */
+  *pictures(textures: RtTexture[]): Generator<void, Pictures> {
+    const { slots, pages } = packAtlas(textures, PAGE);
+    const atlas = this.device.createTexture({ size: [PAGE, textures.length ? PAGE : 1, Math.max(1, pages)].map((x, k) => (k === 0 && !textures.length ? 1 : x)), format: 'rgba8unorm-srgb', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    for (const [k, t] of textures.entries()) {
+      const gx = gutterFor(t.width, PAGE), gy = gutterFor(t.height, PAGE), w = t.width + 2 * gx, h = t.height + 2 * gy;
+      this.device.queue.writeTexture({ texture: atlas, origin: [slots[k].x - gx, slots[k].y - gy, slots[k].page] }, withGutter(t, gx, gy), { bytesPerRow: w * 4 }, [w, h]);
+      yield;
+    }
+    return { atlas, slots, pages };
+  }
+
   /** Lamps, room, materials and their pictures, uploaded. */
-  private lookOf(scene: RtScene): { scn: GPUBuffer; atlas: GPUTexture; room: GPUTexture; pages: number; bytes: number; textureMs: number } {
+  private lookOf(scene: RtScene, ready?: Pictures): { scn: GPUBuffer; atlas: GPUTexture; room: GPUTexture; pages: number; bytes: number; textureMs: number } {
     const dev = this.device;
     const t3 = performance.now();
-    const { slots, pages } = packAtlas(scene.textures, PAGE);
-    const atlas = dev.createTexture({ size: [PAGE, scene.textures.length ? PAGE : 1, Math.max(1, pages)].map((x, k) => (k === 0 && !scene.textures.length ? 1 : x)), format: 'rgba8unorm-srgb', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    scene.textures.forEach((t, k) => {
-      const gx = gutterFor(t.width, PAGE), gy = gutterFor(t.height, PAGE), w = t.width + 2 * gx, h = t.height + 2 * gy;
-      dev.queue.writeTexture({ texture: atlas, origin: [slots[k].x - gx, slots[k].y - gy, slots[k].page] }, withGutter(t, gx, gy), { bytesPerRow: w * 4 }, [w, h]);
-    });
+    let made = ready;
+    for (const todo = this.pictures(scene.textures); !made; ) {
+      const r = todo.next();
+      if (r.done) made = r.value;
+    }
+    const { atlas, slots, pages } = made;
     const t4 = performance.now();
 
     const seen = this.quality === 'photo' ? scene.sky : scene.room; // (what mirrors see, or the whole room as a light)
@@ -311,7 +295,7 @@ export class RayTracer {
       const i = m.print, c = m.coat;
       if (i) scn.set([i.absorption, i.floor, i.cellMm, i.dotGain, ...i.sheet, { ink: 1, photocopy: 2, screen: 3 }[i.kind]], o + 36);
       if (c) scn.set([c.sigmaUm, c.alpha, c.peelSlope, c.peelTileMm], o + 44);
-      scn.set([m.flakeMm ?? 0, p?.cavity ?? 0, m.dome ?? 0, c?.waveSlope ?? 0], o + 48);
+      scn.set([m.flakeMm ?? 0, p?.cavity ?? m.grain ?? 0, m.dome ?? 0, c?.waveSlope ?? 0], o + 48);
       // (behind.w: -2 = the same as this side, -1 = a plain colour, else the page of its picture)
       const h = m.behind, ht = h?.texture;
       scn.set(h ? [...h.color, ht === undefined ? -1 : slots[ht].page] : [0, 0, 0, -2], o + 52);
@@ -328,8 +312,12 @@ export class RayTracer {
   }
 
   private lightPower = 0;
+  /** Photo: how much light the camera takes in; 1 = white paper is nearly the white of the picture. */
+  bright = 1;
   /** Photo: how much darker the corners of the picture are (the lens), 0..1. */
   corner = 0;
+  /** Photo: how much of a phone's camera shows, 0..1: a little grain where it is dark, its sharpening. */
+  sensor = 0;
   private topMm = 1;
 
   /** Same sheets, another part of the card (or another camera) or size. Restarts. */
@@ -392,11 +380,11 @@ export class RayTracer {
     const f = new Float32Array(buf), u = new Uint32Array(buf);
     u.set([W, H, this.row, this.samples], 0);
     f.set([s.view.x, s.view.y, s.view.width, s.view.height], 4);
-    f.set([...s.env.zenith, s.cameraHeightMm, ...s.env.horizon, this.exposure], 8);
+    f.set([...s.env.zenith, s.cameraHeightMm, ...s.env.horizon, this.exposure * this.bright], 8);
     f.set([...(s.env.side?.radiance ?? [0, 0, 0]), o.sinkMm, ...(s.env.side?.dir ?? [0, 0, 1])], 16);
     u.set([s.seed >>> 0, this.spp, o.bounces, s.lights.length + (s.rigLights?.length ?? 0), (s.env.sh ? 1 : 0) | (o.white ? 2 : 0) | (s.room && this.quality === 'live' ? 4 : 0)], 23);
     // (a photo has no use for the one path in a million that finds a flame in a mirror by chance)
-    f.set([this.topMm + 10, this.lightPower, (this.quality === 'photo' ? 25 : 1e6) / this.exposure], 28);
+    f.set([this.topMm + 10, this.lightPower, (this.quality === 'photo' ? 25 : 1e6) / this.exposure], 28); // (not `bright`: the same rays, however much of them the camera takes in)
     u[31] = rows;
     if (s.camera) f.set([...s.camera.eye, 1, ...s.camera.forward, 0, ...s.camera.right, 0, ...s.camera.down, 0], 32);
     else if (s.room) [f[39], f[43], f[47]] = s.room.eye;
@@ -461,10 +449,10 @@ export class RayTracer {
 
   private draw(enc: GPUCommandEncoder, view: GPUTextureView, denoised: boolean): void {
     const src = denoised ? this.denoise(enc, this.samples) : this.img!.acc;
-    const ub = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+    const ub = this.device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
     const m = ub.getMappedRange();
     new Uint32Array(m).set([this.width, this.height]);
-    if (this.quality === 'photo') new Float32Array(m).set([this.corner, denoised ? 1 : 0], 2);
+    if (this.quality === 'photo') new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521], 2);
     else new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
     ub.unmap();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });

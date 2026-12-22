@@ -379,7 +379,7 @@ export const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
  * Scene key = every project field except `finish` (by identity) + finishSceneKey(f) + captureSceneKey(...).
  */
 export function finishSceneKey(f: Finish): string {
-  return `${f.showSurface}|${f.paperTexture ?? 1}|${f.handling ?? 0}|${f.edgeOcclusion ?? 1}|${f.edgeFibres ?? 1}`;
+  return `${f.showSurface}|${f.paperTexture ?? 1}|${f.handling ?? 0}|${f.edgeOcclusion ?? 1}|${f.edgeFibres ?? 1}${f.pressed ? '|pressed' : ''}`;
 }
 
 export const STAMP_CORNERS = ['bottom-right', 'bottom-left', 'top-right', 'top-left'] as const;

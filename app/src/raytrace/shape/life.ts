@@ -1,5 +1,5 @@
 /**
- * The life in a sheet of paper, for the final picture: how a card bows, how the parts of a piece that no glue holds curl up, how wet
+ * The life in a sheet of paper, for the final picture: how the parts of a piece that no glue holds curl up, how wet
  * glue cockles it and how the scissors leave its rim wavy. The scene builder (three/scene3d/build.ts, SceneOptions.photo) adds these
  * heights to the shape a piece takes on what lies under it, so everything that is laid on it later follows.
  *
@@ -11,8 +11,9 @@
 import type { BuiltPiece } from '../../build/types';
 import { fbm2D } from '../../geometry/noise';
 import { glueCockleFactor } from '../../glue/glueMap';
-import type { Project } from '../../model/types';
 import type { PhotoShape } from '../../three/scene3d/photo';
+import { cardSheet } from '../../sheet/card';
+import { bentTip, cardOutline, wearOf } from './outline';
 import { hashSeed, mulberry32 } from '../../util/random';
 
 /** By level: Daycare, Kindergarten, Weekend crafter, Master, God-like. God-like is laid by a perfect hand, but it is still paper. */
@@ -95,18 +96,12 @@ const PEEL = 0.075, CURL_MM = 48;
 const HIGHEST_MM = 1.1;
 
 export const LIFE: PhotoShape = {
-  key: 'life4',
+  key: 'life9',
   cellMm: 0.2,
-  bow(project: Project, W, H, stiffness, base) {
-    const k = 0.6 + 0.4 * messOf(0.5), seed = hashSeed(project.id, 'bow2'), R = 0.5 * Math.hypot(W, H);
-    // one long bend across the grain more, corners that do not agree, and slow swells of some centimetres
-    const turn = Math.PI * (0.5 * (W < H ? 0 : 1) + 0.12 * (unit(project.id, 'bow-turn') - 0.5)), c = Math.cos(turn), s = Math.sin(turn);
-    const mm = k * (0.9 + 0.5 * (1 - stiffness)), up = unit(project.id, 'bow-side') < 0.6;
-    return (x, y) => {
-      const u = ((x - W / 2) * c + (y + H / 2) * s) / R;
-      const p = Math.min(1, u * u * 2.2);
-      return base(x, y) + mm * (up ? p : 1 - p) + 0.5 * k * (0.5 + 0.5 * fbm2D(x, y, seed, 78, 2));
-    };
+  // (the one sheet of all render modes; it takes the place of the scene's own small bow)
+  bow(project, W, H) {
+    const s = cardSheet(project), wear = s ? wearOf(project) : 0, tip = bentTip(project.id, W, H, wear);
+    return { key: `${s?.key ?? 'flat'}|${wear}`, z: s ? (x, y) => s.sheet.height(x, -y) + tip(x, -y) : () => 0, outline: cardOutline(project.id, W, H, wear) };
   },
   rimMm: 0.22,
   rim: (skill, d) => 1 - (0.12 + 0.12 * Math.min(1, messOf(skill))) * Math.max(0, 1 - d / 0.22),
@@ -136,11 +131,15 @@ export const LIFE: PhotoShape = {
     const c = coarseOf(p, mm), seed = hashSeed(p.seed, p.key, 'life'), soft = 1 - paper.stiffness;
     // (a small piece is stiff for its size: a glued letter lies nearly flat, ref 06 ransom-letters)
     const big = 0.35 + 0.65 * smooth(8, 50, Math.min(p.width, p.height) * mm);
-    const loose = (0.55 + 0.9 * look.glue.lift) * messy * big;
+    // no two are stuck down alike: most letters lie nearly flat, some do not, and here and there one corner stands up
+    const small = 1 - smooth(14, 45, Math.min(p.width, p.height) * mm), luck = unit(p.seed, p.key, 'luck'), corner = unit(p.seed, p.key, 'corner');
+    const loose = (0.55 + 0.9 * look.glue.lift) * messy * big * (1 - small * (0.75 - 0.9 * luck ** 2));
+    const pops = foam || corner > 0.28 * Math.min(1.6, messy) ? 0 : small * messy * (0.25 + 0.4 * luck), way = Math.PI * (0.25 + 0.5 * Math.floor(4 * unit(p.seed, p.key, 'way'))) + 0.5 * (luck - 0.5);
+    const W = p.width * mm, H = p.height * mm, pc = Math.cos(way), ps = Math.sin(way), tip = (Math.abs(pc) * W + Math.abs(ps) * H) / 2;
     const curl = (1 / CURL_MM) * (0.5 + 0.9 * soft);
     // wet glue: ridges along the grain, narrower in thin paper
     const wet = Math.min(1, 1.4 * glueCockleFactor(look, paper)), ridge = 7 + 7 * paper.stiffness;
-    const swell = foam ? 0.05 : (0.16 + 0.3 * soft) * big * (0.25 + 0.75 * messy), long = 15 + 20 * paper.stiffness;
+    const wide = smooth(35, 100, Math.min(p.width, p.height) * mm), swell = foam ? 0.05 : (0.16 + 0.3 * soft) * big * (1 + 1.6 * wide) * (0.25 + 0.75 * messy), long = (15 + 20 * paper.stiffness) * (1 + 0.7 * wide);
     const gc = Math.cos(grain), gs = Math.sin(grain);
     const blade = look.cut.tool === 'knife' || look.cut.tool === 'laser' || look.cut.punched ? 0.3 : look.cut.tool === 'torn' ? 0.8 : 1;
     return (u, v, edgeMm) => {
@@ -152,6 +151,7 @@ export const LIFE: PhotoShape = {
       z /= 1 + z / HIGHEST_MM;
       // no hand smooths a sheet down everywhere: soft swells some centimetres long, shorter and higher in thin paper
       z += swell * Math.max(0, 0.5 + 0.62 * fbm2D(u, v, seed ^ 0x1f7, long, 2));
+      if (pops > 0) z += pops * smooth(0.35, 1.05, ((u - W / 2) * pc + (v + H / 2) * ps) / tip) ** 1.4;
       if (wet > 0.01) {
         const a = u * gc + v * gs, b = -u * gs + v * gc;
         z += 0.4 * wet * messy ** 0.5 * (0.35 + 0.65 * Math.min(1, bond * 1.5)) * Math.max(0, 0.5 + 0.75 * fbm2D(a / 2.8, b, seed ^ 0x3c1, ridge, 2));

@@ -190,7 +190,7 @@ export class Engine {
    * `viewport: false` = an offscreen engine (the History hover preview): it never draws viewport frames (requestRender is a
    * no-op), only exportPng(). The live engine is `new Engine()` and behaves exactly as before.
    */
-  constructor(private readonly opts: { viewport?: boolean; aside?: boolean } = {}) {
+  constructor(private readonly opts: { viewport?: boolean; aside?: boolean; photo?: boolean } = {}) {
     // peel marks take the shape of the piece that was lifted: its cut outline, in the piece's own axes (model/peelMarks.ts)
     // (`aside`: a second view of a copy of the card, e.g. the pop-up's picture; the card on screen keeps its own hooks)
     if (opts.viewport !== false && !opts.aside)
@@ -370,7 +370,7 @@ export class Engine {
     this.dropRenderer();
     this.kit = new GLKit(gl);
     try {
-      this.renderer = mod.create({ canvas, gl, kit: this.kit, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode() });
+      this.renderer = mod.create({ canvas, gl, kit: this.kit, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode(), photo: this.opts.photo });
     } catch (e) {
       console.error(`render mode ${id} failed to start`, e);
       this.renderer = null;
@@ -693,9 +693,16 @@ export class Engine {
   /** The card is in the air (crumple/show): the viewport shows the bare desk where it lay. Exports are not touched. */
   liftCard(up: boolean): void {
     this.lifted = up;
+    this.liftedAs = up ? this.project : null;
     this.requestRender();
   }
   private lifted = false;
+  /** (as long as it is this one, nobody sees the card: it is not drawn again behind what covers it) */
+  private liftedAs: Project | null = null;
+  /** Resolves (soon, and always) when the programs that draw creases are there, compiled beside the page. */
+  async creasesSoon(): Promise<void> {
+    await Promise.race([this.renderer?.creasesSoon?.().catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
+  }
 
   requestRender(): void {
     if (this.raf || this.opts.viewport === false) return;
@@ -924,6 +931,14 @@ export class Engine {
       return;
     }
     try {
+      const unseen = this.lifted && this.liftedAs === this.project && !!this.lastResult;
+      if (unseen) {
+        this.renderer.cardAway = true;
+        this.renderer.present(this.lastResult!, this.view, input);
+        if (gl) this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        this.listeners.forEach((f) => f());
+        return;
+      }
       if (isViewScale(S) && this.renderer.ready) {
         // [W2] S = zoom x dpr above 1: the view frame, the visible region at S (design 3.2). Pan and wheel never set
         // `interacting` (Z10); a drag renders at S unless the GPU falls behind; a zoom step renders a 1/8-octave draft and
@@ -1160,8 +1175,8 @@ export class Engine {
   }
 
   /** The same frame as exportPng, ready to use as a picture: no PNG is written and read back. */
-  async exportBitmap(scale: number, as?: Project): Promise<ImageBitmap> {
-    return (await this.exportCanvas(scale, 'final', as)).transferToImageBitmap();
+  async exportBitmap(scale: number, as?: Project, quality: ExportQuality = 'final'): Promise<ImageBitmap> {
+    return (await this.exportCanvas(scale, quality, as)).transferToImageBitmap();
   }
 
   private async exportCanvas(scale: number, quality: ExportQuality, as?: Project, tilted?: OrbitShot | null, edit?: (input: RenderInput) => RenderInput): Promise<OffscreenCanvas> {
@@ -1178,6 +1193,8 @@ export class Engine {
     // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
     // (a crumpled card without a table: a straight edge, unless the file may be see-through, render/edgeWarp.ts)
     const project = tilted ? as ?? this.project : forFile(as ?? this.project);
+    // (whenIdle waited for what the card on screen needs; a copy with the candle lit may be the first to need it)
+    if (needsCandle(project)) await loadCandle();
     const want = exportSize(project, scale);
     // (edit: the time view leaves single pieces out of the picture, src/timemachine/maps.ts)
     const made = (): RenderInput => (edit ? edit(this.renderInput(project)) : this.renderInput(project));
@@ -1224,10 +1241,11 @@ export class Engine {
     return c;
   }
 
-  /** For what draws a card with this engine's renderer in a way of its own (raytrace/photo): the renderer and what to draw, once all is ready. */
-  async readyToDraw(project: Project): Promise<{ renderer: EngineRenderer; input: RenderInput }> {
+  /** For what draws a card with this engine's renderer in a way of its own (raytrace/photo): the renderer and what to draw, once all is ready.
+   * `warm` = false: as soon as the card is cut and glued; its programs may still be compiling (whenWarm). */
+  async readyToDraw(project: Project, warm = true): Promise<{ renderer: EngineRenderer; input: RenderInput }> {
     await this.modeSettled();
-    await this.whenWarm();
+    if (warm) await this.whenWarm();
     await this.whenIdle();
     if (!this.renderer) throw new Error('engine not attached');
     return { renderer: this.renderer, input: this.renderInput(project) };

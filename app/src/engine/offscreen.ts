@@ -12,11 +12,12 @@ export interface OffscreenEngine {
   dispose(): void;
 }
 
-/** Throws without WebGL2. */
-export function createOffscreenEngine(): OffscreenEngine {
-  const off = new Engine({ viewport: false });
+/** Throws without WebGL2. `photo`: only for raytrace/photo. */
+export function createOffscreenEngine(photo = false): OffscreenEngine {
+  const off = new Engine({ viewport: false, photo });
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 16;
+  if (photo) void off.setRenderMode('raytrace'); // (before the canvas is there: the standard renderer is not started for nothing)
   off.attach(canvas);
   return {
     engine: off,
@@ -26,6 +27,8 @@ export function createOffscreenEngine(): OffscreenEngine {
     dispose() {
       off.detach();
       off.builder.prune(new Set());
+      // (left to the garbage collector it would stop the page for seconds while the graphics card is busy with the next photo)
+      if (photo) canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };
 }

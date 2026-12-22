@@ -132,7 +132,8 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
     spec.stitch = layer.stitch ?? 'back';
     spec.room = layer.word ? WORD_CAP_MM : 40;
     if (layer.word) spec.len = WORD_STITCH_MM;
-  } else if (layer.craft === 'pins') spec.holes = (layer.holes ?? []).map((v) => Math.round(v * buildScale * 100) / 100);
+  } else if (layer.craft === 'pins') // (the far side of the leaf sees them left for right; where they were pricked is the layer's own transform)
+    spec.holes = (layer.holes ?? []).map((v, i) => Math.round(v * buildScale * (layer.reverse && i % 3 === 0 ? -100 : 100)) / 100);
   else if (layer.path?.length) spec.path = layer.path.map(([x, y]) => [x * buildScale, y * buildScale]);
   if (layer.craft === 'button' && layer.sewn) spec.sewn = layer.sewn;
   if (layer.reverse) {

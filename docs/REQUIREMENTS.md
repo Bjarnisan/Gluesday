@@ -5248,6 +5248,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 **RND-175 · A candle behind the card** — *Met* (owner: team/lantern) · user
 
 - A candle can be lit behind the card. The room goes dark, the light comes through the paper as much as that paper really lets through, and it flickers calmly. The default card and light are unchanged while it is out.
+- The flame moves a few mm as it flickers, so the light on the card sways with it and each pin hole brightens and dims a little out of step with its neighbours. The flame is a tall narrow body: brightest to the sides, a little less upwards, and the wax shades a broad soft part towards the bottom, with no shape of a candle stick. Whiter near the flame, more orange further out and through more paper, redder when it dips. All small; with reduced motion it stands still in the middle. (Owner, 22 Dec: "Candle light should move slightly in position as the flame flickers"; what "dependent on direction" means was decided for them.)
 - Source: U080, U081.
 - Check: Light tab, "Candle behind the card". Compare the default card with the candle out against the version before. By candlelight: a crumpled card, a door over a window, a jumping jack, a snowflake.
 - Evidence: `app/src/candle/`, `app/src/model/candle.ts`; `app/src/candle/__tests__/candle.test.ts`.
@@ -5272,13 +5273,15 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Deduced: one shared description of the sheet at rest for Standard, 3D paper and Ray traced; every cut piece is a piece of its own sheet; print and the cut-out kit stay flat; no blur, no added grey noise; the default card still reads as clean and white.
 - Source: 22 Dec, U084. Measured first: over areas of 4 mm and up our card varies by 0.3-0.6 % (0.13 % in a ray traced photo), real sheets in photos by roughly 1-3 %, bowing and camera included (docs/research/PAPER_SAMPLES.md).
 - Check: a bare card beside a real blank sheet, same crop.
+- Deduced: Evenness all the way to the right also evens out the light on the bend (lead decision, 22 Dec; built in bbbca24, 0.3 % left).
+- Evidence so far: `app/src/sheet/` and its tests (white card and copy paper in Standard); photos bend in `app/src/raytrace/shape/`. One corner lifts and the outline and shadows follow it; a thumb fold and low ridges give 0.56-1.00 % over 4-20 mm in Standard; light across a default card is at most 20 % (limit 25 %). tests/zoom seams.mjs passes: the one pixel lay outside the visible picture and was already 1 level off. 3D paper lies on the same sheet, folding cards bend very gently; glue, ink and glitter end at the lifted corner (`cornerKeep.test.ts`); copy paper lifts under 5 mm. Open: cut pieces are still flat; pop-up cards are flat in 3D; full Evenness does not take the light off the bend in 3D paper; other papers not tuned; the photo shows only 0.30-0.52 % over 4-20 mm.
 
 **RND-178 · A ray traced final picture that passes for a photo** — *In progress* (owner: team/ray-photo, team/ray-matter, team/ray-shape) · user
 
 - The final picture in Ray traced may take ten minutes or more. Paper has thickness, fibres and bends; tape and glue are real bodies; light comes from a believable room and falls on a card lying on a real table, seen through a camera. The view while you work stays fast.
 - Source: U083.
 - Check: Side by side with real photos of handmade cards at the same size, a fresh viewer cannot quickly say which is the computer picture.
-- Evidence so far (light, camera, table): View > Take a photo…; `app/src/raytrace/photo/__tests__/photo.test.ts`, `app/scripts/photo-ui.mjs`, docs/RAYTRACING.md "Taking a photo". Not yet judged by a fresh viewer.
+- Evidence so far (light, camera, table): View > Take a photo…; `app/src/raytrace/photo/__tests__/photo.test.ts`, `app/scripts/photo-ui.mjs`, docs/RAYTRACING.md "Taking a photo". A blank white card shows its bow and surface under the low window. Still short of the real macro photo: details of 0.1 mm have about a fifth of its light and dark. Light over a bare white card, lamps and bend together: 24, 21, 10 and 24 % on the four measured cards (limit 25 %); its brightest part 240 to 246 of 255 ("Whiter, like the photo"). Not yet judged by a fresh viewer.
 
 ### Superseded in RND
 
@@ -7900,10 +7903,10 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - The user's own card is squeezed into a ball, thrown, picked up and smoothed; the film is the real calculation, not a prepared one. The creases are saved with the card and show on screen, in export and in print. What comes loose follows the real glue. One undo brings the card back, and it can be stopped at any time.
 - The outline stays wavy and the corners bent on the desk, in all three renderers, in saved pictures, films and the envelope. In print and in the cut-out kit it is straight, so that it fits the paper.
-- Source: 22 Dec. The owner's answers: to the crumple experiment "Yes, with the ball and the throw"; about the edges "Yes on the screen, straight in print".
+- Source: 22 Dec. The owner's answers: to the crumple experiment "Yes, with the ball and the throw"; about the edges "Yes on the screen, straight in print". About the film: "The physics look very off. It doesn't need to be fully realistic, but it needs to be a bit better than this".
 - Check: Edit > Crumple the card…; `app/src/crumple/__tests__`.
-- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`, `render/edgeWarp.ts`, `crumple/__tests__/edge.test.ts`, `ui/pages/card3d/__tests__/crumpled.test.ts`.
-- Missing: the edge is still straight in a JPEG or a post without a table, in the two inside pages as one picture, in VHS and CRT looks without a table, in the advent calendar, while a match is held or parts move, at the start of a second crumple, and on cards crumpled before 22 Dec. The handles round a picked piece, and where a click finds it, are at the flat place (a few mm off at the corners). White cracks are missing in 3D paper and Ray traced, and in Standard they show white over burnt paper and cocoa that came later. Letters shift 2 to 3 dots while the film fades out. Shadows under raised edges are stronger in Standard than in the 3D modes. Not tried: a real printer, a touch screen.
+- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`, `render/edgeWarp.ts`, `crumple/__tests__/edge.test.ts`, `crumple/__tests__/film.test.ts` (gravity, bounces, no jumps, pieces), `crumple/__tests__/clock.test.ts` (the throw is always shown whole, nothing waits standing still), `ui/pages/card3d/__tests__/crumpled.test.ts`.
+- Missing: the edge is still straight in a JPEG or a post without a table, in the two inside pages as one picture, in VHS and CRT looks without a table, in the advent calendar, while a match is held or parts move, and on cards crumpled before 22 Dec. The handles round a picked piece, and where a click finds it, are at the flat place (a few mm off at the corners). White cracks are missing in 3D paper and Ray traced, and in Standard they show white over burnt paper and cocoa that came later. Shadows under raised edges are stronger in Standard than in the 3D modes. The hands in the film are only shadows. The ball prefers to lie with the picture up, but a roll can still leave little of it to see. Skip takes longer than 3 s on a busy machine. On a machine that is full the film can still hang for a moment (it goes on where it was). Not tried: a real printer, a real touch screen (only an emulated one).
 
 **DOC-274 · Cards with parts that move, from ready-made mechanisms** — *Partly met* · user
 
@@ -7924,11 +7927,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-284 · Pictures made of pin holes that shine by candlelight** — *Partly met* · user
 
 - Craft box > Pin holes: drag to prick a line, click for one hole, click a piece to prick round it (a little outside its edge, or through it), or type a word and click. Size of the needle (Pin, Needle, Awl), then how close together. No ready-made patterns.
-- By day each hole is a small dark point in a raised rim (pricked from the back), so the picture is faint. With the candle each hole is a point of light with its own size and a soft glow, brighter near the flame, and it flickers. The first holes offer "Light the candle to see it".
+- By day each hole is a small dark point in a raised rim (pricked from the back), so the picture is faint. With the candle each hole is a point of light with its own size and a soft glow, brighter near the flame, and it flickers. The first holes offer "Light the candle to see it". "The candle burning" film of such a card starts by day and then lights up. A pin picture may be dragged to a better spot (decided, the owner may overrule).
+- With a card that was burnt, stained, crumpled, folded or put in the envelope the holes go with their paper; a moving part takes its own.
 - The pin goes through everything glued there: a moved piece takes its holes, the card keeps its own; a hole later glued over goes dark. Skill: Daycare uneven with torn holes and strays, God-like perfectly even. The holes are saved (version 1) and undone like any change. The cut-out kit prints dots to prick; the making-of film shows the needle.
 - Source: 22 Dec. The owner's answer: "Yes, with a needle tool". "You draw freely, or prick around one of your pieces."
 - Check: `app/src/craftbox/__tests__/pins.test.ts`; prick a tree and a word, light the candle.
-- Evidence: `app/src/craftbox/` (pins, pinSprite), `candle/flat.ts`, `ui/viewport/pinTool.ts`; tried in headless Edge. Missing: nothing pricked in real paper to compare; holes in a piece on a moving part were not tried.
+- Evidence: `app/src/craftbox/` (pins, pinSprite), `candle/flat.ts`, `ui/viewport/pinTool.ts`; tried in headless Edge, also burnt, with cocoa, crumpled, on the back of a folded card, on a door that moves and in the envelope picture. Missing: nothing pricked in real paper to compare; the folded card in 3D paper was not looked at.
 
 **DOC-276 · The user burns their own card with a match** — *Met* · user
 

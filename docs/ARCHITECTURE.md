@@ -235,6 +235,7 @@ brief lists; many files name their owning role in an `OWNER:` note.
 | Craft box, glitter, stickers | `app/src/craftbox/**`, `app/src/glitter/**`, `app/src/model/sticker*.ts`, `app/src/sticker/**` (section 4) |
 | Parts that move | `app/src/mech/**` (docs/MECHANISMS.md) |
 | Desk and hand motion | `app/src/desk/**` (scraps beside the card), `app/src/motion/handMotion.ts` |
+| How a plain sheet lies | `app/src/sheet/**`, `app/src/render/sheetDraw.ts` (section 7.1) |
 | Crumpling the card | `app/src/crumple/**`, `app/src/render/creaseDraw.ts` (section 4) |
 | Rendering | `app/src/render/`: `Renderer.ts`, `light.ts`, `environment.ts`, `environmentDefs.ts`, `imperfections.ts`, `resources.ts`, `frameLru.ts`, `glkit.ts`, `contracts.ts`, `util.ts`, `shaders/*`, `capture/*` |
 | Projects | `app/src/project/`: `io.ts`, `zip.ts`, `autosave.ts`, `idb.ts`, `lifecycle.ts`, `styleSwitch.ts`, `styleFollow.ts`, `moodboard.ts`, `photos.ts`, `history/*` |
@@ -391,6 +392,13 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   `candle/flat.ts` `paintShine` lights them (and those of sewn things).
 - **Keep.** Holes in the card are drawn under every piece; a card without pins takes none of these paths. Shine is the
   lighter of two, never their sum, so that close holes do not read as an open window.
+- **With the rest of the card.** A spot under a pin picture is the card's: the holes take no part in the fire's grid (so
+  no spill lies "on" them), burn where the card burns, and are drawn left for right on the back of the leaf of a card that
+  opens. The layers made for pierced pieces carry the piece's burn and stain. Pins cannot be part of a mechanism; a part
+  that moves takes the holes it was pricked with.
+- **The flame** (`candle/flame.ts`) is a place as well as a brightness. The light pass moves its source with it; where a
+  hole is (noted in the alpha of the light filter) each one also changes by itself. A still screen and every still
+  picture use `STEADY`, the middle.
 - **Guard.** `craftbox/__tests__/pins.test.ts`.
 
 ### Glitter and stickers
@@ -417,10 +425,29 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
 Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*, *Put the loose pieces back*. All of it is in
 `app/src/crumple/` and is loaded when it is used.
 
-- **Calculation** (`sim.ts`, `story.ts`, in `worker.ts`): a thin sheet of about 3 mm triangles with hinges that stay bent, pressed
-  into a ball by a closing sphere, opened and smoothed. It sends its frames while it works; those frames are the film. About 5 to 6 s
-  of processor time for a 5 x 7 in card. The film (`show/`) has its own small WebGL canvas over the view, with the engine's picture
-  of the card on the sheet; meanwhile the real card is lifted off the desk (`engine.liftCard`).
+- **Calculation** (`sim.ts`, `story.ts`, in `worker.ts`): a thin sheet of about 3 mm triangles with hinges that stay bent. One sheet
+  from the first grip to the last frame, in mm and seconds with the desk at z = 0: four presses between two hands with a turn and a
+  small spring back between, the throw, a slow relax where it lies, a hand that fetches it, three pulls at the corners, two strokes
+  of the palm. It sends its frames while it works; those frames are the film. About 8 s of processor time for a 5 x 7 in card.
+  `storyOf` is a generator, so the worker can listen in between: after *Skip* (`hurry`) and with reduced motion it sends no more
+  frames, leaves the throw out and takes longer steps to the same kind of card (about 1.5 s; the paper ends some 10 % flatter).
+- **A head start** (`show/run.ts getReady`): the calculation begins when the pointer or the focus is on the menu item, or when the
+  question about loose pieces opens. It is dropped after 20 s, or as soon as the card is another one.
+- **The throw** (`throw.ts`): the ball as a stiff lumpy body under real gravity; what touches the desk are its own points. It keeps
+  0.52 of its speed (27 % of the height) in a bounce. Up to 260 launches are tried from the seed; the one that ends in view with most
+  of the picture upwards (`survey.ts sight`: print, and pieces that will probably stay on) is taken. The eye of the film rises with the
+  size of the card (`eyeOver`), as the throw does.
+- **The film** (`show/`): `run.ts` plays the frames on their own clock, `stage.ts` draws them on a small WebGL canvas over the view, with
+  the engine's picture of the card on the sheet and the hands as shadows only (pale and without an edge at a distance, clearly dark where palm and fingers close round the paper, gone past the wrist); the real card is
+  lifted off the desk meanwhile (`engine.liftCard`). Over the last 1.5 s every point moves to where the card will be drawn (`edge.ts`) and
+  the film's light gives way to a picture of the finished card, so the last frame is that card (`Finish`); the start does the same
+  the other way round when the card was crumpled before. `bits.ts`: when a loose piece comes off (at the press that tore it, or a bounce) and how it flutters down to
+  where `desk/record.ts` puts it. The view leans back for the throw (`ui.zoom`, `panX`, `panY`) and is put back in every case. The film's
+  time (`clock.ts`) goes at most 0.05 s on per picture, so a page that stalls delays the film and never skips any of it. Whenever there is
+  nothing more to play yet the hands go on kneading; at the end the palm strokes once more until the picture of the card is there. Work on the
+  main thread is done in pieces between two pictures, the programs that draw creases are compiled before the film starts
+  (`engine.creasesSoon`), and the lifted card is not drawn again behind it. *Skip* goes to the end as soon as the shortened calculation is done; *Stop* and Esc
+  leave the card as it was.
 - **Record** (`record.ts`): `project.crease` (version 1) names up to three sheets, stored as assets of kind `crease` (`format.ts`,
   about 75 KB each), how much relief is left (`relief`, never under 0.24), and where each piece lay at the time. A card that was never
   crumpled has no such key.
@@ -604,6 +631,7 @@ the render scale (`app/src/render/contracts.ts` has the details):
   buffer), a height copy, then the piece overlay (tape corners, glitter-glue beads, hot-glue blobs);
 - tape layers and glue-brush layers (`glue/gluePass.ts`);
 - craft box layers (`craftbox/`, section 4) and glitter layers (`glitter/render/`);
+- the shape of the card's own sheet (below);
 - the capture stage (7.3), then `present()`: the desk (it follows the UI theme when the card's own table is not shown),
   the card's drop shadow and the finished image with pan and zoom.
 
@@ -612,6 +640,25 @@ in highlights) and height (mm above the table, read by shadows). Passes that onl
 attachment (`target.bindDrawBuffers([true, false])`). Paper micro-structure, formation, wear and crumple textures are
 baked on the GPU (`render/resources.ts`, `render/imperfections.ts`) instead of being computed per pixel in the piece
 shader. While the user drags, the engine renders at a lower resolution (`engine.setInteracting`).
+
+**The sheet at rest** (`app/src/sheet/`, RND-179). A card on a table is not flat. `sheetAtRest` is the one description of how it lies, pure and
+seeded by the project id: one bend about the grain (straight across: paper does not stretch), a corner or two that lift, one or two shallow
+folds that run in from an edge where a thumb held it, long low ridges, cockle on thin paper, all resting on the table, plus the clouds of the pulp (a tone, at most 1 %). It gives height, slope and tone at any mm. `card.ts` has the numbers per
+paper and `cardSheet(project)`, which is null when the card lies dead flat: `handling` 0, a crumpled card (it has its own shape), or
+`finish.pressed` (set by `export/shot.ts` when the picture is ink for a printer or a cut-out kit). Skill makes it flatter or more bent,
+never quite flat; a scanner lid presses it to a quarter.
+
+`render-sheet` (`render/sheetDraw.ts`) draws it as one quad over the finished card: the light on the bent sheet divided by the light on a
+flat one, with the same lamps and room, so everything glued down follows and what stands on foam does not. The map (1 texel per mm) is
+baked once per sheet. The shadow on the table and on the desk reads the height of the card's edge at 16 points (`rimOf`, `sheetRim`). The outline draws back by up
+to 0.8 mm at the corner that stands highest (`liftedCorner`, `SHEET_CORNER`: in the card's own cut edge with a table in the picture, in the
+card composite without one); full Evenness makes it straight again. Pieces that hang over, their heights and their shadows end at the
+same outline. Glue, ink, glitter and the marks on the card are cut at the plain rectangle, and what they leave outside the lifted outline is put back (`render/cornerKeep.ts`). `sheetLight` decides how much of the bend's light is seen: none at full Evenness, and otherwise so much of its
+steady change from side to side that lamp and bend together stay between 10 and 14 % (a lamp that changes more by itself keeps its own).
+3D paper lays its card mesh on the same sheet (`scene3d/build.ts`; `cardSheet().key` is part of every mesh key), and glued paper, tape and glue
+follow the bend: each lies as close as on a flat card (`everyKind.test.ts`). Ray traced does the same through `raytrace/shape/life.ts`, with a worn
+tip on top. `SceneOptions.flat` leaves the card flat for whoever bends it afterwards: the pop-up (still flat) and the folded card, whose panels
+bend by `panelSheet` (long bends only, growing from the fold; the panel underneath half as much, `card3d/book.ts` `bentOf`).
 
 ### 7.2 The light rig and the room
 
@@ -622,7 +669,7 @@ from the top; `elevationDeg`), strength, softness and the amount of room light. 
 - the main light's kind, colour temperature (Kelvin) and distance;
 - up to 3 fill lights (`FillLight`: kind, on / off, 1800 to 10000 K, strength, softness, direction, distance 300 to
   8000 mm or infinitely far; at most one fill casts a real shadow), so at most 4 lights;
-- evenness (the flat white card varies by at most 12 % x `unevenness`), the room (`environmentId`, its rotation or
+- evenness (the flat white card varies by at most 12 % x `unevenness`; the light on the bend of the sheet, 7.1, follows the same setting), the room (`environmentId`, its rotation or
   "follow the main light"), reflection strength, the room's tree lights and their palette, the photographer;
 - the Mood: white balance (auto, or a camera Kelvin), the grade (-0.5 frosty .. 0 neutral .. 0.5 "Christmas warm" ..
   1 very warm) and exposure (+-1 stop).

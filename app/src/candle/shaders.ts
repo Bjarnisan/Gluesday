@@ -261,6 +261,7 @@ uniform float u_pxPerMm;
 uniform vec4 u_flame;       // canvas px; brightness; lean of the tip (mm)
 uniform float u_mip;        // mip whose texel is about 1.5 mm
 uniform float u_expo;       // how much longer the camera looks at a card that lets little through (pass.ts nightExposure)
+uniform vec3 u_waver;       // how far the flame stands from its resting place (mm), and how high it burns (1 = steady)
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec4 d4 = texelFetch(u_day, p, 0);
@@ -276,7 +277,29 @@ void main() {
   float r = 0.5 * u_card.x / u_pxPerMm;
   float d2 = dot(q, q) / (r * r);
   float E = u_flame.z * (0.28 + 0.82 * pow(1.0 / (1.0 + d2), 1.5) + 0.55 * exp(-d2 * 9.0));
+  // a flame is a tall narrow body: brightest to the sides, a little less straight up, and below it the wax and its pool
+  // take a broad soft share (no edge, no shape of a candle). How far down that reaches follows how high the flame stands.
+  float tall = 0.5 * max(u_card.y - u_flame.y, 0.2 * u_card.y) / u_pxPerMm;
+  float down = q.y / length(vec3(q, tall));
+  E *= (1.0 - 0.34 * smoothstep(0.15, 0.95, down)) * (1.0 - 0.1 * smoothstep(0.55, 1.0, -down));
+  // every hole looks at the flame from its own side: as the flame moves, one brightens while its neighbour dims, and the
+  // spot of light in it shifts a hair
+  float hole = 1.0 - texelFetch(u_T, p, 0).a;
+  vec2 mm = c / u_pxPerMm;
+  vec2 way = vec2(sin(1.9 * mm.x + 1.1 * mm.y), sin(1.6 * mm.y - 0.9 * mm.x + 2.0));
+  if (u_waver.x != 0.0 || u_waver.y != 0.0) {
+    vec2 step_ = vec2(u_waver.x, -u_waver.y) * 0.14 * u_pxPerMm / u_map.zw / vec2(textureSize(u_T, 0));
+    float moved = 1.0 - textureLod(u_T, (vec2(p) + 0.5) / vec2(textureSize(u_T, 0)) - step_, 0.0).a;
+    T = max(T + moved * moved - hole * hole, T * 0.5);
+    hole = max(hole, moved);
+  }
   vec3 L = T * E * 7.0 * WARM;
+  L *= 1.0 + min(2.0 * hole, 1.0) * 0.085 * dot(way, u_waver.xy);
+  // whiter close to the flame, more orange further out and where there is more paper in the way; a low flame burns redder
+  float near_ = exp(-d2 * 5.0);
+  float thick = 1.0 - smoothstep(0.01, 0.09, T.r);
+  float low = clamp(1.0 - u_waver.z, 0.0, 0.2);
+  L *= vec3(1.0, 1.0 + 0.09 * near_ - 0.05 * min(d2, 1.5) - 0.06 * thick - 0.6 * low, 1.0 + 0.28 * near_ - 0.1 * min(d2, 1.5) - 0.12 * thick - 1.3 * low);
   // the longer look at a thick card; what is bright already (a window) holds its colour, as a phone does at night
   float longer = 1.0 + (u_expo - 1.0) * exp(-L.r * L.r); // (rises all the way: no tone turns round)
   // (light that wandered a long way through thick paper comes out warmer: the fibres take the blue first)
@@ -294,7 +317,9 @@ void main() {
     body *= smoothstep(0.0, 0.06, y) * (1.0 - smoothstep(0.93, 1.0, y));
     // the air behind the card: bright round the flame, amber further away
     vec3 air = vec3(1.7, 0.62, 0.12) * T * u_flame.z * (0.85 + 1.2 * exp(-dot(q, q) / 420.0));
-    L = mix(L, air + vec3(3.4, 2.6, 1.3) * body * u_flame.z * mix(1.0, 0.45, smoothstep(0.7, 0.95, y)), open);
+    // (the breath of blue at the very foot of a flame)
+    vec3 fire = mix(vec3(3.4, 2.6, 1.3), vec3(0.9, 1.3, 2.6), smoothstep(0.84, 0.99, y));
+    L = mix(L, air + fire * body * u_flame.z * mix(1.0, 0.45, smoothstep(0.7, 0.95, y)), open);
   }
   // round every opening a little of it catches the paper, and the front is not quite dark
   vec2 px = 1.0 / vec2(textureSize(u_T, 0)), uv = gl_FragCoord.xy * px;

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { RtMaterial } from '../scene';
-import { traceWgsl } from '../shaders';
+import { tornBand } from '../materials';
+import type { RtMaterial, RtMesh, V3 } from '../scene';
+import { denoiseWgsl, traceWgsl } from '../shaders';
+import { DRIED, domed } from './bead';
 import { MATS, MAT_SLOPE, fibreMat, matTexels } from './fibres';
-import { MATTER, MATTER_FLOATS, matterOf, matterRows, photoMaterial } from './table';
+import { CLEAR, MATTER, MATTER_FLOATS, glueMatter, matterOf, matterRows, photoMaterial, tapeMatter } from './table';
 import { COLOURS, DEPTHS, absorptionTable, depthAt, sheetOf, walks } from './walk';
 
 describe('light inside a sheet', () => {
@@ -86,8 +88,77 @@ describe('which matter a body has', () => {
     for (const m of Object.values(MATTER)) expect(m.relief).toBeGreaterThan(0);
   });
 
+  it('glue and tape have a word of their own; duct tape keeps the look the app paints', () => {
+    expect(['pva', 'milk', 'hot', 'glitter', 'thread'].map(glueMatter)).toEqual(['glue-dry', 'glue-wet', 'glue-hot', 'glue-glitter', undefined]);
+    expect(['clear', 'masking', 'washi', 'duct', 'electrical', undefined].map(tapeMatter)).toEqual(['tape-clear', 'tape-masking', 'tape-washi', undefined, undefined, undefined]);
+  });
+
+  it('clear matter: a kind of its own in the table, wet white glue hides the paper, dried glue does not', () => {
+    const base = { color: [1, 1, 1], transmit: 0, thicknessMm: 0.1 } as unknown as RtMaterial;
+    const rows = matterRows([{ ...base, matter: 'glue-dry' }, { ...base, matter: 'tape-masking' }], ['coarse', 'fine']);
+    expect([rows[0], rows[MATTER_FLOATS]]).toEqual([2, 3]);
+    // (what light goes into bends it; dye in the paper and loose flakes are no bodies)
+    for (const m of Object.values(CLEAR)) if (m.kind !== 'dye' && m.kind !== 'chips') expect(m.ior).toBeGreaterThan(1.3);
+    const hides = (id: 'glue-dry' | 'glue-wet', mm: number): number => 1 - Math.exp(-CLEAR[id].milk * mm);
+    expect(hides('glue-dry', 1.5)).toBeLessThan(0.05);
+    expect(hides('glue-wet', 0.4)).toBeGreaterThan(0.95);
+  });
+
+  it('what is drawn or strewn on paper has a kind of its own', () => {
+    const base = { color: [1, 1, 1], transmit: 0, thicknessMm: 0.1 } as unknown as RtMaterial;
+    const rows = matterRows((['ink-felt', 'ink-wax', 'glitter', 'glue-glitter'] as const).map((matter) => ({ ...base, matter })), ['coarse', 'fine']);
+    expect([0, 1, 2, 3].map((i) => rows[i * MATTER_FLOATS])).toEqual([4, 5, 6, 7]);
+  });
+
   it('is in the photo shader only', () => {
+    expect(denoiseWgsl('photo')).toContain('log(alb(i))');
+    expect(denoiseWgsl('live')).not.toContain('log(');
     expect(traceWgsl('photo')).toContain('bodyWalk(');
-    for (const word of ['bodyWalk', 'matTex', 'fibresLet', 'struct Matter']) expect(traceWgsl('live')).not.toContain(word);
+    for (const word of ['bodyWalk', 'matTex', 'fibresLet', 'struct Matter', 'meetClear', 'leaveClear', 'chipAt', 'foilSlope']) expect(traceWgsl('live')).not.toContain(word);
+  });
+});
+
+describe('a bead of white glue', () => {
+  /** A flat round body, 0.3 mm high, radius 2 mm. */
+  const disc = (): RtMesh => {
+    const rings = 12, around = 36, P = [0, 0, 0.3], N = [0, 0, 1], U = [0.3, 2], I: number[] = [];
+    for (let r = 1; r <= rings; r++) for (let a = 0; a < around; a++) {
+      const d = (2 * r) / rings, w = (2 * Math.PI * a) / around;
+      P.push(d * Math.cos(w), d * Math.sin(w), 0.3); N.push(0, 0, 1); U.push(0.3, 2 - d);
+      const at = (R: number, A: number): number => (R === 0 ? 0 : 1 + (R - 1) * around + (A % around));
+      if (r > 1) I.push(at(r - 1, a), at(r, a), at(r, a + 1), at(r - 1, a), at(r, a + 1), at(r - 1, a + 1));
+      else I.push(0, at(1, a), at(1, a + 1));
+    }
+    return { positions: new Float32Array(P), normals: new Float32Array(N), uvs: new Float32Array(U), indices: new Uint32Array(I), material: 0 };
+  };
+  it('bulges: highest in the middle, falling all the way to an outline that stays where it was', () => {
+    const flat = disc(), m = domed(flat, flat.indices.length, DRIED);
+    const z = (ring: number): number => m.positions[3 * (ring === 0 ? 0 : 1 + (ring - 1) * 36) + 2];
+    for (let r = 1; r <= 12; r++) expect(z(r)).toBeLessThan(z(r - 1));
+    expect(z(12)).toBeCloseTo(0.3, 3);
+    expect(z(0) - z(12)).toBeGreaterThan(0.3);
+    expect(z(0) - z(12)).toBeLessThanOrEqual(DRIED.highest + 1e-6);
+    expect(m.normals[2]).toBeGreaterThan(0.99);
+    expect(m.normals[3 * (1 + 10 * 36)]).toBeGreaterThan(0.2);
+  });
+});
+
+describe('the bare band along a tear', () => {
+  const red: V3 = [0.4, 0.05, 0.05], white: V3 = [0.8, 0.8, 0.8];
+  const at = (e: number, front: number, back: number, dyed: boolean): { c: V3; bare: number } => { const c: V3 = [...red]; return { bare: tornBand(c, white, e, front, back, dyed), c }; };
+  it('printed paper shows its core past the end of the skin, and its print before it', () => {
+    expect(at(1, 0.5, 0, false)).toEqual({ c: red, bare: 0 });
+    const out = at(0.3, -0.5, 0, false);
+    expect(out.bare).toBe(1);
+    out.c.forEach((v, i) => expect(v).toBeCloseTo(white[i], 6));
+  });
+  it('where the back came away the print runs to the edge', () => {
+    for (const dyed of [true, false]) expect(at(0.1, -0.5, 1, dyed)).toEqual({ c: red, bare: 0 });
+  });
+  it('dyed paper is only a little paler, most at the outline', () => {
+    const rim = at(0, -0.6, 0, true).c, inside = at(0.4, -0.2, 0, true).c;
+    expect(rim[1]).toBeGreaterThan(inside[1]);
+    expect(inside[1]).toBeGreaterThan(red[1]);
+    expect(rim[0] - rim[1]).toBeGreaterThan(0.8 * (red[0] - red[1]) - 0.05);
   });
 });

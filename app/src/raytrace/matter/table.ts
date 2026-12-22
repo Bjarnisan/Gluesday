@@ -20,9 +20,53 @@ export interface PaperMatter {
   gloss: number;
   f0: number;
 }
-export type MatterId = 'woolly' | 'plain' | 'card' | 'cotton' | 'pulp' | 'coated';
+/** Glue and tape: what lets light through. */
+export interface ClearMatter {
+  /** clear: a body that says how thick it is (uv.x mm, uv.y mm to its outline). film: a strip with the app's picture on it. */
+  kind: 'clear' | 'film' | 'dye' | 'wax' | 'chips' | 'gel';
+  ior: number;
+  /** Lost per mm, by colour. */
+  eat: [number, number, number];
+  /** clear: scattering stuff in it, per mm. film: share of its colour that is stain in clear paper, not something that covers. */
+  milk: number;
+  /** GGX alpha of its skin. */
+  rough: number;
+  /** Share of it that touches what is below; the rest has air under it. */
+  touch: number;
+  /** Film: how much of the painted relief is real, how far it spreads what is seen through it (slope), how thick it is, mm. */
+  relief: number;
+  spread: number;
+  thick: number;
+  /** Film: how high its own crepe wrinkles are; 0 = it has none. */
+  crepe: number;
+}
+export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'pulp' | 'coated';
+export type ClearId = 'glue-dry' | 'glue-wet' | 'glue-hot' | 'tape-clear' | 'tape-masking' | 'tape-washi' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter';
+export type MatterId = PaperId | ClearId;
 
-export const MATTER: Record<MatterId, PaperMatter> = {
+export const CLEAR: Record<ClearId, ClearMatter> = {
+  /** White glue dried: clear, with a trace of milk where it is thick. */
+  'glue-dry': { kind: 'clear', ior: 1.47, eat: [0.01, 0.018, 0.045], milk: 0.012, rough: 0.03, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
+  'glue-wet': { kind: 'clear', ior: 1.4, eat: [0.005, 0.006, 0.01], milk: 14, rough: 0.03, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
+  'glue-hot': { kind: 'clear', ior: 1.49, eat: [0.012, 0.03, 0.09], milk: 0.025, rough: 0.05, touch: 0.85, relief: 0, spread: 0.03, thick: 0, crepe: 0 },
+  'tape-clear': { kind: 'film', ior: 1.49, eat: [0.1, 0.15, 0.5], milk: 0, rough: 0.035, touch: 0.6, relief: 1, spread: 0, thick: 0.05, crepe: 0 },
+  /** Creped paper soaked in gum: it scatters, so nothing below is sharp, and no skin throws light back. */
+  'tape-masking': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0, rough: 0.36, touch: 0, relief: 0, spread: 0.9, thick: 0.13, crepe: 1 },
+  'tape-washi': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0.6, rough: 0.34, touch: 0, relief: 1, spread: 0.35, thick: 0.08, crepe: 0.05 },
+  /** Drawn on the paper. Felt tip soaks in. Crayon, pencil and paint lie on top (their picture and skin say how thick and how shiny). */
+  'ink-felt': { kind: 'dye', ior: 1, eat: [0, 0, 0], milk: 0, rough: 1, touch: 0, relief: 0, spread: 0, thick: 0.01, crepe: 0 },
+  'ink-wax': { kind: 'wax', ior: 1.45, eat: [0, 0, 0], milk: 0, rough: 0.2, touch: 0, relief: 1, spread: 0, thick: 0.02, crepe: 0 },
+  /** Poured glitter (thick: how wide a flake is), and flakes in clear glue. */
+  glitter: { kind: 'chips', ior: 1, eat: [0, 0, 0], milk: 0, rough: 0, touch: 0, relief: 0, spread: 0, thick: 0.36, crepe: 0 },
+  'glue-glitter': { kind: 'gel', ior: 1.47, eat: [0.05, 0.05, 0.05], milk: 0.05, rough: 0.05, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
+};
+const isClear = (m: MatterId): m is ClearId => m in CLEAR;
+/** Of a layer of tape. Duct and electrical tape: only their surface is known. */
+export const tapeMatter = (tape: string | undefined): ClearId | undefined => (tape === 'clear' || tape === 'masking' || tape === 'washi' ? `tape-${tape}` : undefined);
+/** Of a body of glue (three/scene3d/glueMesh.ts GlueMesh.look). */
+export const glueMatter = (look: string): ClearId | undefined => (look === 'pva' ? 'glue-dry' : look === 'milk' ? 'glue-wet' : look === 'hot' ? 'glue-hot' : look === 'glitter' ? 'glue-glitter' : undefined);
+
+export const MATTER: Record<PaperId, PaperMatter> = {
   /** Construction paper: long, barely pressed, unevenly dyed groundwood. */
   woolly: { kind: 'paper', mat: 'coarse', relief: 0.36, dye: 0.6, freeMm: 0.022, gloss: 0.34, f0: 0.015 },
   /** Printer paper: short fibres, chalk between them, pressed smooth. */
@@ -37,12 +81,12 @@ export const MATTER: Record<MatterId, PaperMatter> = {
   coated: { kind: 'paper', mat: 'fine', relief: 0.05, dye: 0, freeMm: 0.014, gloss: 0.3, f0: 0.04 },
 };
 
-const PAPERS: Partial<Record<string, MatterId>> = {
+const PAPERS: Partial<Record<string, PaperId>> = {
   construction: 'woolly', printer: 'plain', tissue: 'plain', cardstock: 'card', watercolor: 'cotton', handmade: 'cotton', parchment: 'cotton',
   kraft: 'pulp', cardboard: 'pulp', newspaper: 'pulp', 'glossy-photo': 'coated', 'matte-photo': 'coated', magazine: 'coated', wrapping: 'coated', vellum: 'coated',
 };
 /** Of a sheet of this paper type. Undefined: not paper to the eye (foil, glitter). A cut edge and a bare back are always paper. */
-export function matterOf(paper: string, side: 'front' | 'back' | 'wall'): MatterId | undefined {
+export function matterOf(paper: string, side: 'front' | 'back' | 'wall'): PaperId | undefined {
   const m = PAPERS[paper];
   if (side !== 'front') return m === undefined || m === 'coated' ? 'plain' : m;
   return m;
@@ -50,12 +94,18 @@ export function matterOf(paper: string, side: 'front' | 'back' | 'wall'): Matter
 
 /** Floats per material in the photo shader's own table (body.ts Matter). */
 export const MATTER_FLOATS = 12;
-/** One row per material: kind, optical depth, free way mm, layer of the mat; relief, dye, gloss, f0; offset of the mat, wall, spread of its heights, unused. */
+/** One row per material: kind, optical depth, free way mm, layer of the mat; relief, dye, gloss, f0; offset of the mat, wall, spread of its heights, unused.
+ *  Clear matter: kind 2 to 7, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness, crepe. */
 export function matterRows(materials: readonly RtMaterial[], layers: readonly PaperMatter['mat'][]): Float32Array<ArrayBuffer> {
   const out = new Float32Array(Math.max(1, materials.length) * MATTER_FLOATS);
   materials.forEach((m, k) => {
-    const q = m.matter && MATTER[m.matter];
-    if (!q) return;
+    if (!m.matter) return;
+    if (isClear(m.matter)) {
+      const c = CLEAR[m.matter];
+      out.set([{ clear: 2, film: 3, dye: 4, wax: 5, chips: 6, gel: 7 }[c.kind], c.ior, c.milk, c.rough, ...c.eat, c.touch, c.relief, c.spread, c.thick, c.crepe], k * MATTER_FLOATS);
+      return;
+    }
+    const q = MATTER[m.matter];
     // what a white sheet lets through fixes how many times light is turned inside it (two-stream: T = 1 / (1 + 3/4 depth))
     const depth = m.transmit > 0.01 ? Math.min(24, Math.max(0.6, (1 / m.transmit - 1) / 0.75)) : 24;
     const free = m.transmit > 0.01 ? m.thicknessMm / depth : q.freeMm;

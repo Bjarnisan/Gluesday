@@ -34,6 +34,23 @@ export function sampleGrid(g: Grid, x: number, y: number): number {
   return (g.z[k] * (1 - u) + g.z[k + 1] * u) * (1 - v) + (g.z[k + g.w] * (1 - u) + g.z[k + g.w + 1] * u) * v;
 }
 
+/**
+ * `f` read off samples `step` mm apart, as a smooth curve through them (Catmull-Rom): its slopes have no steps, so a bend shows no
+ * facets. For a slow shape that is asked for at very many places.
+ */
+export function smoothed(f: (x: number, y: number) => number, x0: number, y0: number, x1: number, y1: number, step: number): (x: number, y: number) => number {
+  const g = makeGrid(x0 - step, y0 - step, x1 + 2 * step, y1 + 2 * step, 0, step), { z, w } = g;
+  for (let j = 0; j < g.h; j++) for (let i = 0; i < w; i++) z[j * w + i] = f(g.x0 + i * step, g.y0 + j * step);
+  return (x, y) => {
+    const fx = Math.min(g.w - 2.001, Math.max(1, (x - g.x0) / step)), fy = Math.min(g.h - 2.001, Math.max(1, (y - g.y0) / step));
+    const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+    const a = u * (-0.5 + u * (1 - 0.5 * u)), b = 1 + u * u * (1.5 * u - 2.5), c = u * (0.5 + u * (2 - 1.5 * u)), d = 0.5 * u * u * (u - 1);
+    const row = (k: number) => a * z[k - 1] + b * z[k] + c * z[k + 1] + d * z[k + 2];
+    const k = j * w + i;
+    return v * (-0.5 + v * (1 - 0.5 * v)) * row(k - w) + (1 + v * v * (1.5 * v - 2.5)) * row(k) + v * (0.5 + v * (2 - 1.5 * v)) * row(k + w) + 0.5 * v * v * (v - 1) * row(k + 2 * w);
+  };
+}
+
 /** Runs `f(line, n)` over every row, then every column. */
 function lines(a: Float32Array, w: number, h: number, f: (line: Float32Array, n: number) => void): void {
   const row = new Float32Array(Math.max(w, h));

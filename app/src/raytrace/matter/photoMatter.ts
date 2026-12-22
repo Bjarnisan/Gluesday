@@ -9,6 +9,15 @@ const SIDE = 2048;
 const LAYERS = ['coarse', 'fine'] as const;
 let mats: Uint8Array<ArrayBuffer>[][] | null = null;
 let table: Float32Array<ArrayBuffer> | null = null;
+/** Mat number n with its levels: seconds of work. */
+export const matLevels = (n: number): Uint8Array<ArrayBuffer>[] => mipChain(matTexels(SIDE, MATS[LAYERS[n]], 101 + n), SIDE);
+/** The same mats, made by workers (photo/heavy.ts) before the first PhotoMatter. */
+export async function matsFrom(make: (n: number) => Promise<Uint8Array<ArrayBuffer>[]>, rest: () => Promise<void>): Promise<void> {
+  if (!mats) mats = await Promise.all(LAYERS.map((_, n) => make(n)));
+  await rest();
+  table ??= absorptionTable();
+  await rest();
+}
 
 export class PhotoMatter {
   private readonly mat: GPUTexture;
@@ -16,7 +25,7 @@ export class PhotoMatter {
   private rows: GPUBuffer | null = null;
 
   constructor(private readonly device: GPUDevice) {
-    mats ??= LAYERS.map((id, i) => mipChain(matTexels(SIDE, MATS[id], 101 + i), SIDE));
+    mats ??= LAYERS.map((_, n) => matLevels(n));
     table ??= absorptionTable();
     const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
     this.mat = device.createTexture({ size: [SIDE, SIDE, LAYERS.length], mipLevelCount: mats[0].length, format: 'rgba8unorm', usage });

@@ -131,6 +131,9 @@ const everything = () =>
   );
 
 // (real piece builds: seconds on a busy machine)
+/** Heights over the table are read here: the card's own bend would be in them (everyKind.test.ts has the bent card). */
+const ON_FLAT = { flat: true };
+
 describe('glue solids', { timeout: 60000 }, () => {
   it('are closed, face outwards, stay on the card and above it, with sane normals', async () => {
     const scene = buildScene3D(await everything());
@@ -188,7 +191,7 @@ describe('glue solids', { timeout: 60000 }, () => {
   it('are as high as the app says and lie where the line was drawn', async () => {
     const high: Record<string, number> = {};
     for (const [type, w] of [['hot-glue', 5], ['pva', 3], ['glitter-glue', 3]] as const) {
-      const scene = buildScene3D(await inputFor([], [{ glue: type, strokes: [{ widthMm: w, points: wave(20, 60, 60, 0) }] }]));
+      const scene = buildScene3D(await inputFor([], [{ glue: type, strokes: [{ widthMm: w, points: wave(20, 60, 60, 0) }] }]), ON_FLAT);
       const b = sizeOf(glueOf(scene)[0]);
       high[type] = b.z1 - scene.cardThicknessMm;
       expect(b.x0, type).toBeGreaterThan(20 - w);
@@ -268,11 +271,11 @@ describe('glue solids', { timeout: 60000 }, () => {
     let project!: Project;
     const input = await inputFor([{ x: 0.3, y: 0.7, glue: 'none' }, { x: 0.7, y: 0.8, glue: 'hot-glue' }], [{ glue: 'hot-glue', strokes: [{ widthMm: 4, points: wave(20, 40, 60) }] }], (p) => (project = p));
     const builder = new SceneBuilder();
-    const first = glueOf(builder.build(input));
+    const first = glueOf(builder.build(input, ON_FLAT));
     const before = { ...glueStats };
     const moved = (x: number, y: number) => {
       const p = { ...project, layers: project.layers.map((l, i) => (i ? l : { ...l, transform: { ...l.transform, x: x * project.canvas.widthPx, y: y * project.canvas.heightPx } })) } as Project;
-      return glueOf(builder.build(E.engine.renderInput(p)));
+      return glueOf(builder.build(E.engine.renderInput(p), ON_FLAT));
     };
     const same = moved(0.25, 0.65);
     expect(same.length).toBe(first.length);
@@ -308,7 +311,7 @@ describe('what is put down after the glue', { timeout: 60000 }, () => {
         const t = createTapeLayer(p, 0.5 * p.canvas.widthPx, 0.5 * p.canvas.heightPx);
         t.lengthMm = 40;
         p.layers.push(t);
-      }));
+      }), ON_FLAT);
       const at = scene.sheets.findIndex((s) => s.kind === 'tape');
       let top = 0;
       for (let k = 2; k < scene.sheets[at].mesh.position.length; k += 3) top = Math.max(top, scene.sheets[at].mesh.position[k]);
