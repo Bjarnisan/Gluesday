@@ -1,5 +1,6 @@
 import type { Layer, Project } from '../model/types';
-import { makerTraits, SLIP_SD_LIMIT, taskSkill } from '../model/skillTasks';
+import { makerOf } from '../model/maker';
+import { SLIP_SD_LIMIT, taskSkill } from '../model/skillTasks';
 import { hashSeed, Rng } from '../util/random';
 import { effectiveDefault } from './pieceDefaults';
 
@@ -25,7 +26,7 @@ export function placeByHand<T extends Layer>(layer: T, project: Project): T {
   const axisSd = (posSdMm.value / Math.SQRT2) * (project.canvas.dpi / 25.4);
   const t = layer.transform;
   // (the habit part turns every piece of one card the same way)
-  const turn = makerTraits(hashSeed(project.styleId, project.canvas.widthPx)).turnSign * rotSdDeg.habit + rotSdDeg.chance * gauss();
+  const turn = makerOf(project).turnSign * rotSdDeg.habit + rotSdDeg.chance * gauss();
   layer.transform = { ...t, x: t.x + axisSd * gauss(), y: t.y + axisSd * gauss(), rotation: (turn * Math.PI) / 180 };
   return layer;
 }

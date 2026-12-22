@@ -58,7 +58,9 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'ui/panels/WrittenProps.tsx': /const skill = effectiveLook\(project, layer\)\.cut\.skill;/,
   'ui/viewport/DrawSurface.tsx': /const skill = resolveLook\(p, layer, getStyle\(p\.styleId\)\)\.cut\.skill;/,
   // mirrored letters are a matter of the ladder level (none from Weekend crafter up)
-  'fonts/layout.ts': /mirrorChance\(env\.ctx\.look\.cut\.skill\)/,
+  // and setting letters in a line is a task of the skill model, on the ladder
+  'fonts/layout.ts': /mirrorChance\(env\.ctx\.look\.cut\.skill\)|handSetting\(env\.ctx\.look\.cut\.skill,/,
+  'ui/panels/KindProps.tsx': /handWonkiness\(effectiveLook\(project, layer\)\.cut\.skill\)/,
   // punched dots: skillRow (cut/scale.ts) takes the ladder value: where the dots sit, a dot over the edge of the sheet
   'fonts/punch.ts': /pieceLook\(env\)\.cut\.skill : 0\.5;|skillRow\('M', look\.cut\.skill, BITTEN\)/,
   // wet glue: wetSkillMult takes the ladder value (Daycare 0 .. God-like 1) and maps it to 1.5x .. 0.5x
@@ -83,7 +85,7 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the dull blade's lip and the drawn line round the template: the same calls as render/Renderer.ts above
   'three/scene3d/build.ts': /thicknessFor\(paper, look\.cut\.skill,|bladeLip\('(punch|knife)', cut\.skill\)|skill:\s*look\.cut\.skill\s*,/,
   // the grade of paper and glue: the materials table has one entry per ladder level (model/materials.ts)
-  'model/look.ts': /applyMaterials\(look, look\.cut\.skill, styleSkill,/,
+  'model/look.ts': /const styleSkill = look\.cut\.skill;|applyMaterials\(look, look\.cut\.skill, styleSkill,/,
   // the piece defaults only show, compare and store ladder values (the style's own skill for display; skip a no-op)
   'model/pieceDefaults.ts': /(\?\? s\.look\.cut\.skill;|d\.skill !== look\.cut\.skill)/,
 };

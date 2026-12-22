@@ -283,8 +283,8 @@ export interface TextLayer extends LayerBase {
   palette: RGB[];
   /** Per-character overrides by index into `text` (used in 'custom' mode; null = palette colour). */
   letterColors: (RGB | null)[];
-  /** 0..1 rotation / baseline / size randomness per letter. */
-  jitter: number;
+  /** Wonkiness 0..1: rotation / baseline / size randomness per letter. Absent = as straight as the piece's skill sets letters (fonts/setByHand.ts). */
+  jitter?: number;
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */

@@ -39,7 +39,7 @@ export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults'>;
 export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt'> & { sticker?: unknown }, style?: ProjectStyle): PieceLook {
   const s = style ?? getStyle(project.styleId);
   let look = mergeLook(s.look, s.lookByKind?.[layer.kind]); // 1, 2
-  const { skill: styleSkill } = look.cut;
+  const styleSkill = look.cut.skill;
   const follows = followsPieceDefaults(layer.kind);
   if (follows) look = applyPieceDefaults(look, project.pieceDefaults, layer.gluedAt !== undefined); // 3
   look = mergeLook(look, layer.look); // 4
