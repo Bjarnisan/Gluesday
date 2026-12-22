@@ -2,8 +2,11 @@
  * Hole-Punch Dots: letters laid out with confetti dots from a paper punch, on a 5 x 5 grid
  * pencilled on the card first (that is how crafters keep dot letters readable). Every letter is a
  * hand-tuned 5 x 5 dot pattern; the punch size grows with the letter (one dot ~ 0.15 of the cap
- * height: ~1 mm dots at 6.5 mm caps, a standard 6 mm punch at ~40 mm). Dots are placed by hand,
- * so each sits a little off its grid point.
+ * height: ~1 mm dots at 6.5 mm caps, a standard 6 mm punch at ~40 mm).
+ *
+ * The punch makes the shape, so a dot is round and clean at every level (look.cut.punched; laser, fire, tearing and the
+ * patterned blades cut the dots their own way when someone picks them). The level shows in the hand: how far each dot sits from its
+ * grid point (DOT_OFF), a dot punched over the edge of the sheet now and then (BITTEN), and the lip of a dull punch (cut/scale.ts).
  *
  * Dots share pieces (a few per letter instead of ~13), but only dots far apart, so neighbouring
  * dots never weld into bead chains (the cut tools bridge narrow gaps). An exact outline keeps its
@@ -13,9 +16,10 @@
  */
 import type { PieceSource, Ring } from '../build/types';
 import type { CutToolId, Vec2 } from '../model/types';
+import { type Level7, skillRow } from '../cut/scale';
 import { hashSeed, Rng } from '../util/random';
-import { type GlyphBox, type PlacedGlyph, paperThicknessMm, pieceFromRings, pieceLook, smallPieceGlue } from './common';
-import { applyMat, circleRing } from './geom';
+import { type GlyphBox, type LetterEnv, type PlacedGlyph, paperThicknessMm, pieceFromRings, pieceLook, smallPieceGlue } from './common';
+import { applyMat, circleRing, clipHalfPlane } from './geom';
 import { profileFromPoints, type FontImpl } from './layout';
 
 /** Rows 0..4 = cap top .. baseline; row 5 = below the baseline, row -1 = accent row. */
@@ -155,6 +159,18 @@ const SIDE_BEARING = 0.07;
 const X_PITCH = 0.9;
 const SMALL = 0.78;
 
+/**
+ * How far a dot is glued from its grid point: SD along each axis as a share of the grid pitch, at most DOT_OFF_MM (big dots are
+ * placed as well as a hand can, not worse and worse). Dots may touch or lie over each other below Weekend crafter.
+ */
+const DOT_OFF: Level7 = [0.22, 0.185, 0.145, 0.1, 0.06, 0.04, 0.025];
+const DOT_OFF_MM: Level7 = [1.6, 1.35, 1.1, 0.8, 0.5, 0.3, 0.15];
+/** Share of the dots punched over the edge of the sheet: a straight side where the paper ended. */
+const BITTEN: Level7 = [0.04, 0.025, 0.012, 0.004, 0, 0, 0];
+
+/** The tools that stand for a paper punch in this font. */
+export const isPunch = (tool: CutToolId): boolean => tool === 'scissors' || tool === 'knife';
+
 interface PunchData {
   /** Dot centres in glyph space (cap units). */
   centres: Vec2[];
@@ -171,7 +187,7 @@ function patternKey(ch: string): { key: string; lower: boolean } {
   return up.length === 1 || up === ch ? { key: up, lower: ch !== up } : { key: ch, lower: true };
 }
 
-function punchGlyph(ch: string, seed: number): GlyphBox | null {
+function punchGlyph(ch: string, env: LetterEnv | undefined, seed: number): GlyphBox | null {
   const { key, lower } = patternKey(ch);
   const pat = dotPattern(key);
   if (!pat) return null;
@@ -179,10 +195,12 @@ function punchGlyph(ch: string, seed: number): GlyphBox | null {
   const p = PITCH * k;
   const d = p * DOT;
   const rng = new Rng(hashSeed(seed, 'punch-grid'));
-  // placed by hand on a pencilled grid: a little off, never touching
-  const j = (p - d) * 0.32;
-  const jx = (p * X_PITCH - d) * 0.22;
-  const centres = pat.dots.map(([c, r]) => [SIDE_BEARING + d / 2 + c * p * X_PITCH + rng.range(-jx, jx), -d / 2 - (4 - r) * p + rng.range(-j, j)] as Vec2);
+  // placed by hand on a pencilled grid
+  const skill = env?.ctx?.look ? pieceLook(env).cut.skill : 0.5;
+  const capMm = env && env.capPx > 0 && env.pxPerMm > 0 ? env.capPx / env.pxPerMm : 12;
+  const sd = Math.min(skillRow('J', skill, DOT_OFF) * p, skillRow('J', skill, DOT_OFF_MM) / capMm);
+  const off = () => sd * Math.max(-2, Math.min(2, rng.gauss()));
+  const centres = pat.dots.map(([c, r]) => [SIDE_BEARING + d / 2 + c * p * X_PITCH + off(), -d / 2 - (4 - r) * p + off()] as Vec2);
   const r = d / 2;
   let x0 = Infinity,
     y0 = Infinity,
@@ -241,7 +259,7 @@ export function makePunchFont(): FontImpl {
     spaceWidth: 0.42,
     opticalGap: 0.11,
     jitter: { rot: 0.6 },
-    glyph: (ch, _env, seed) => punchGlyph(ch, seed),
+    glyph: (ch, env, seed) => punchGlyph(ch, env, seed),
     defaultBacking: 'none',
     letterPolys: (g) => {
       const { centres, rPx } = placedDots(g);
@@ -256,7 +274,17 @@ export function makePunchFont(): FontImpl {
       for (const g of glyphs) {
         const { centres, rPx } = placedDots(g);
         const diaMm = (2 * rPx) / env.pxPerMm;
-        const look = smallPieceGlue(pieceLook(env), diaMm);
+        let look = smallPieceGlue(pieceLook(env), diaMm);
+        const punched = isPunch(look.cut.tool);
+        const bitten = punched ? skillRow('M', look.cut.skill, BITTEN) : 0;
+        if (punched) look = { ...look, cut: { ...look.cut, tool: 'knife', punched: true, roughness: 0 } };
+        // the sheet ended under the punch: the dot has a straight side
+        const punch = (c: Vec2, i: number): Ring => {
+          const ring = dotRing(c, rPx), b = new Rng(hashSeed(g.cutSeed, 'bitten', i));
+          if (!(b.float() < bitten)) return ring;
+          const a = b.range(0, 2 * Math.PI), nx = Math.cos(a), ny = Math.sin(a);
+          return clipHalfPlane(ring, -nx, -ny, nx * c[0] + ny * c[1] + rPx * (1 - 2 * b.range(0.14, 0.4)));
+        };
         const th = paperThicknessMm(look);
         const rng = new Rng(hashSeed(g.seed, 'stray'));
         const byColor = new Map<string, Vec2[]>();
@@ -279,7 +307,7 @@ export function makePunchFont(): FontImpl {
           groups.forEach((gr, gi) => {
             const onTop = gr.some((c) => laid.some((o) => Math.hypot(o[0] - c[0], o[1] - c[1]) < 2 * rPx * 0.98));
             laid.push(...gr);
-            const p = pieceFromRings(`g${g.index}.${tag}${gi}`, gr.map((c) => dotRing(c, rPx)), { kind: 'color', color: col }, look, {
+            const p = pieceFromRings(`g${g.index}.${tag}${gi}`, gr.map((c) => punch(c, centres.indexOf(c))), { kind: 'color', color: col }, look, {
               seed: hashSeed(g.cutSeed, tag, gi),
               elevationMm: onTop ? th : 0,
               marginMm: 0,
