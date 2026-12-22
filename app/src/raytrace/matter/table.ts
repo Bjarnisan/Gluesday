@@ -15,7 +15,8 @@ export interface PaperMatter {
   dye: number;
   /** Mean way of light between two fibres, mm, in a sheet nothing is known about (no transmittance). */
   freeMm: number;
-  /** GGX alpha of a single fibre's own surface, and its reflectance: under 0.04, since much of what one fibre mirrors goes into the next. */
+  /** GGX alpha of a single fibre's own surface, and its reflectance: well under the 0.04 of cellulose, since most of what one
+   *  fibre mirrors goes into the next (photos of deeply dyed card keep 0.01 to 0.02 in their darkest channel). */
   gloss: number;
   f0: number;
 }
@@ -23,15 +24,15 @@ export type MatterId = 'woolly' | 'plain' | 'card' | 'cotton' | 'pulp' | 'coated
 
 export const MATTER: Record<MatterId, PaperMatter> = {
   /** Construction paper: long, barely pressed, unevenly dyed groundwood. */
-  woolly: { kind: 'paper', mat: 'coarse', relief: 0.36, dye: 0.6, freeMm: 0.022, gloss: 0.34, f0: 0.026 },
+  woolly: { kind: 'paper', mat: 'coarse', relief: 0.36, dye: 0.6, freeMm: 0.022, gloss: 0.34, f0: 0.015 },
   /** Printer paper: short fibres, chalk between them, pressed smooth. */
-  plain: { kind: 'paper', mat: 'fine', relief: 0.24, dye: 0.05, freeMm: 0.018, gloss: 0.36, f0: 0.028 },
+  plain: { kind: 'paper', mat: 'fine', relief: 0.24, dye: 0.05, freeMm: 0.018, gloss: 0.36, f0: 0.019 },
   /** Card: the same, denser. */
-  card: { kind: 'paper', mat: 'fine', relief: 0.2, dye: 0.07, freeMm: 0.018, gloss: 0.34, f0: 0.028 },
+  card: { kind: 'paper', mat: 'fine', relief: 0.2, dye: 0.07, freeMm: 0.018, gloss: 0.34, f0: 0.017 },
   /** Watercolour and handmade paper. */
-  cotton: { kind: 'paper', mat: 'coarse', relief: 0.42, dye: 0.06, freeMm: 0.024, gloss: 0.4, f0: 0.026 },
+  cotton: { kind: 'paper', mat: 'coarse', relief: 0.42, dye: 0.06, freeMm: 0.024, gloss: 0.4, f0: 0.016 },
   /** Kraft, cardboard, newsprint: undyed wood, every fibre its own brown. */
-  pulp: { kind: 'paper', mat: 'coarse', relief: 0.45, dye: 0.2, freeMm: 0.022, gloss: 0.36, f0: 0.028 },
+  pulp: { kind: 'paper', mat: 'coarse', relief: 0.45, dye: 0.2, freeMm: 0.022, gloss: 0.36, f0: 0.018 },
   /** Under a coating: chalk, no fibres to see. */
   coated: { kind: 'paper', mat: 'fine', relief: 0.05, dye: 0, freeMm: 0.014, gloss: 0.3, f0: 0.04 },
 };

@@ -171,6 +171,8 @@ export const BODY_STEP = /* wgsl */ `
           let f = matTap(M, p.xy, 0.0); fibreH = f.h;
           if (abs(ng.z) > 0.5) { s.n = normalize(s.n - vec3f(f.slope * sign(ng.z), 0.0)); }
           if (s.k <= 0.0) { s.a = M.gloss; s.F0 = vec3f(M.f0); }
+          // (what the noise filter knows of the paper: its shine is part of the colour, and fibres are no noise)
+          if (b == 0u) { sA += vec4f(thr * M.f0, 0.0); sN += vec4f(s.n - ns, 0.0); }
         }
         let shineF = s.m * schlick(s.F0, clamp(dot(wo, s.n), 0.0, 1.0)) + s.k * schlick(vec3f(s.fc), clamp(dot(wo, s.nc), 0.0, 1.0)); let shine = max(shineF.x, max(shineF.y, shineF.z));
         let go = clamp(2.0 * shine, 0.08, 0.8);
