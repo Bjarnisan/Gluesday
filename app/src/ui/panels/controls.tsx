@@ -168,9 +168,9 @@ export interface SectionProps {
   defaultCollapsed?: boolean;
   /**
    * Simple / All settings (docs/SIMPLE_INTERFACE.md): `simple` is shown at both levels, `all` is not shown in Simple at all.
-   * ROLLOUT-OPTIONAL: while surfaces are swept this may be missing; the section then hides nothing and is noted once (level/warn.ts).
+   * Required: a section that lost it at run time hides nothing and is noted once (level/warn.ts).
    */
-  level?: SectionLevel;
+  level: SectionLevel;
   /** What the "more" chip counts, as a plural ('settings' default, 'tools', 'options'). */
   noun?: string;
   /** A short plain list under the chip's count (dialogs). */
@@ -206,12 +206,18 @@ export function Section(props: SectionProps) {
 
 function SectionFrame(props: SectionProps) {
   const key = `pp-collapsed:${props.id ?? String(props.title)}`;
-  const [collapsed, setCollapsed] = useState(() => storedCollapse(key) ?? !!props.defaultCollapsed);
+  const [folded, setCollapsed] = useState(() => storedCollapse(key) ?? !!props.defaultCollapsed);
   // the same section stays mounted when the style (or piece) changes what it should start as: follow it while the user
   // has not folded or opened it themselves
   useEffect(() => {
     if (storedCollapse(key) === null) setCollapsed(!!props.defaultCollapsed);
   }, [key, props.defaultCollapsed]);
+  // the level kit (inert, and so all of this a no-op, for a section with no declared level)
+  const scope = useScopeInfo();
+  const declared = !!scope && !scope.inert;
+  // Simple: this section is its header plus the chip, or was opened from the footnote and has a button to put it away: no caret
+  const chipOnly = declared && (scope.chipOnly || scope.opened);
+  const collapsed = folded && !(declared && scope.opened);
   const toggle = () => {
     setCollapsed(!collapsed);
     try {
@@ -220,10 +226,6 @@ function SectionFrame(props: SectionProps) {
       /* ignore */
     }
   };
-  // the level kit (inert, and so all of this a no-op, for a section with no declared level)
-  const scope = useScopeInfo();
-  const declared = !!scope && !scope.inert;
-  const chipOnly = declared && scope.chipOnly; // Simple: this section is its header plus the chip, no caret
   const hiddenChanged = declared ? scope.summary.hiddenChanged : 0;
   const note = resetNote(hiddenChanged);
   const resetHint = props.resetHint ?? 'Forget the changes made on this piece and follow the project style again';
@@ -235,6 +237,8 @@ function SectionFrame(props: SectionProps) {
           ▾
         </span>
         {props.title}
+        {/* a folded section shows neither its chip nor its reset button: say here that something in it was changed */}
+        {declared && collapsed && props.canReset && typeof props.title === 'string' ? <span className="lv-fold-note"> (changed)</span> : null}
       </button>
     ) : (
       props.title
@@ -242,7 +246,7 @@ function SectionFrame(props: SectionProps) {
   const body = collapsed ? null : props.children;
   // a collapsed section mounts no children, so it shows no chip; the body and the chip keep their own slots so the chip
   // appearing never remounts the controls
-  const chip = declared && !collapsed && (props.chip ?? 'auto') === 'auto' ? <MoreSettings /> : null;
+  const chip = declared && !collapsed && ((props.chip ?? 'auto') === 'auto' || scope.opened) ? <MoreSettings /> : null;
   return (
     <Panel
       title={title}

@@ -1839,7 +1839,8 @@ export function executeRing(o: ExecOpts): ExecRing {
       if (addSplice(u, u + len, inner)) ev('tornStretch', u + len / 2);
     }
   }
-  if (p.lipPer100 > 0) {
+  // (a lip folded over a thin letter stroke reads as a bite out of the letter: pictures and shapes only)
+  if (p.lipPer100 > 0 && !lettering) {
     const sL = hash32(o.seed, S_LIP);
     const cells = Math.ceil(P / 50);
     for (let c = 0; c < cells; c++) {

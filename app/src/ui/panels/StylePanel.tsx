@@ -20,6 +20,7 @@ import { Button, ColorSwatch, Select, Slider, CHRISTMAS_SWATCHES } from '../kit'
 import { Section } from './controls';
 import { Setting } from '../level/Setting';
 import { LevelRoot } from '../level/LevelRoot';
+import { CardPictureFraming } from './CardPictureFraming';
 import { CardPictureRow } from './CardPictureRow';
 import { EveryPieceSection } from './EveryPiece';
 import { pct, pctText } from './format';
@@ -118,6 +119,8 @@ function BackgroundSection(props: { project: Project }) {
   const { project } = props;
   const bg = project.background;
   const style = getStyle(project.styleId);
+  // the style's own card: what each setting below is compared with
+  const own = styleBackground(bg, project.styleId);
   const set = (recipe: (b: Draft<Background>) => void, label: string, key?: string) => edit((d) => recipe(d.background), label, key ? `bg-${key}` : undefined);
   const images = Object.values(project.assets).filter((a) => a.kind === 'source' || a.kind === 'generated');
   const swatches = [...new Set([...style.palette, '#1d3557', '#7fb3d5', '#2f6d3f', '#e3ddcf', '#b58a5a', '#ecd9b0', '#111111', ...CHRISTMAS_SWATCHES])];
@@ -163,6 +166,7 @@ function BackgroundSection(props: { project: Project }) {
         />
       </div>
       </Setting>
+      {/* one value, one Setting: the list of the card's pictures, choosing a file, taking it off */}
       <Setting level="simple">
       <Select
         label="Picture printed on the card"
@@ -171,9 +175,13 @@ function BackgroundSection(props: { project: Project }) {
         onChange={(v) => void setCardBackground(v || null)}
         hint="A picture printed full-bleed on the card itself (dark or coloured card is swapped for white card so the print shows)"
       />
-      </Setting>
       <CardPictureRow project={project} />
-      <Setting level="simple">
+      </Setting>
+      {/* where the picture sits and how far it is zoomed (owner answer card-picture-move) */}
+      {bg.imageAssetId && <CardPictureFraming project={project} />}
+      {/* the paper itself is one chip away at Simple: the style already chose one that suits it, while the colour and a picture
+          of your own are what people come here for */}
+      <Setting level="more" changed={bg.paper.type !== own.paper.type}>
       <Select<PaperTypeId>
         label="Card paper"
         value={bg.paper.type}
@@ -190,14 +198,14 @@ function BackgroundSection(props: { project: Project }) {
       />
       </Setting>
       {/* Age is a plain amount (more to the right) */}
-      <Setting level="more">
+      <Setting level="more" changed={bg.paper.aging !== own.paper.aging}>
       <Slider label="Age" fx="age" value={bg.paper.aging} min={0} max={1} step={0.01} ends={['New', 'Old']} format={pct} valueText={pctText} hint="Yellowing, fading and wear" onChange={(v) => set((b) => void (b.paper.aging = v), 'Card age', 'aging')} />
       </Setting>
       {/* right = more crumpled, like the title says (UI-96) */}
-      <Setting level="more">
+      <Setting level="more" changed={bg.paper.wrinkle !== own.paper.wrinkle}>
       <Slider label="Wrinkles" fx="wrinkles" value={bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} format={pct} valueText={pctText} hint="Crumples and handling creases" onChange={(v) => set((b) => void (b.paper.wrinkle = v), 'Card wrinkles', 'wrinkle')} />
       </Setting>
-      <Setting level="more">
+      <Setting level="more" changed={bg.edge !== own.edge}>
       <Select<CutToolId | 'clean'>
         label="Card edge"
         value={bg.edge}
@@ -214,7 +222,7 @@ function BackgroundSection(props: { project: Project }) {
 /** Pointer to the Render tab, where lighting / finish / the table moved. */
 function RenderTabLink() {
   return (
-    <div className="pp-ovr-note sp-render-link">
+    <div className="pp-ovr-note sp-render-link" data-level-chrome="link">
       <span>Light, room and camera are in the Render tab</span>
       <Button size="sm" icon="light" onClick={() => st().setUi({ rightTab: 'scene' })} title="Open the Render tab: lights, room, mood, camera, table and paper look">
         Render

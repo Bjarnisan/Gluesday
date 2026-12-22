@@ -4,12 +4,17 @@
  * 1 stays white and every step in between stays distinct and in order.
  *
  * `black` is the medium's black as LINEAR light (0 = ideal black, 0.02 = a 2 % reflective black). 0 returns the data untouched,
- * so the default output is bit-identical. The per-medium values themselves are NOT here: they need verified measurements
- * (print-adjust design §1.1), so nothing in the pipeline calls this yet.
+ * so the default output is bit-identical. The per-medium values are in color/media.ts (from PRINT_COLOUR.md), which uses
+ * `blackPointL` to limit what an adjustment changes; the byte tables below are the whole-picture form.
  */
 import { srgbToLinear, linearToSrgb } from './adjust';
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+/** The same compensation on a grey's Oklab lightness (its cube is the linear luminance): 0 -> the medium's black, 1 -> 1. */
+export function blackPointL(L: number, black: number): number {
+  return Math.cbrt(black + (1 - black) * L * L * L);
+}
 
 /** Byte -> byte table for one channel. */
 export function blackPointLut(black: number): Uint8Array {

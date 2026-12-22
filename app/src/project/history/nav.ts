@@ -6,11 +6,13 @@
  * (open or restore at an offset, before anything renders) and the crash note's step picker.
  * Depends on nothing but the history types.
  */
-import type { CleanMark, HistoryEntryV2, HistoryLeftOut, HistoryRow, HistoryTarget, StepMeta } from './format';
+import type { CleanMark, HistoryEntryV2, HistoryLeftOut, HistoryRow, HistoryTarget, RedoStep, StepMeta } from './format';
 
 /** The clean rule: the state AND the redo list equal what was saved / opened (null mark = unknown = not clean). */
-export function isCleanState<P>(project: P, future: readonly StepMeta[], clean: CleanMark<P> | null): boolean {
-  return !!clean && project === clean.project && (future[0]?.id ?? null) === clean.futureHead;
+export function isCleanState<P>(project: P, future: readonly RedoStep<P>[], clean: CleanMark<P> | null): boolean {
+  if (!clean || project !== clean.project) return false;
+  const redo = clean.redo;
+  return !redo || (future.length === redo.length && future.every((e, i) => e.id === redo[i].id && e.project === redo[i].project));
 }
 
 /** Offset of a target from the current state, or null if the step is not in the history. pastIds oldest first, futureIds nearest first. */
