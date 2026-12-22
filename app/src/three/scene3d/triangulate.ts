@@ -299,9 +299,9 @@ class Mesher {
 
 /**
  * Meshes `rings` (even-odd, cleaned by cleanRings, y up) with edges of about `spacing` mm. `inner(x, y)`: distance to the outline
- * in mm (+ inside); lattice points closer than 0.45 spacing to it are left out. null when nothing is left to mesh.
+ * in mm (+ inside); `rim`: a row of points this far in from the outline; lattice points closer than 0.45 spacing to it are left out. null when nothing is left to mesh.
  */
-export function triangulateSheet(rings: readonly Ring[], spacing: number, inner: (x: number, y: number) => number): Tri2D | null {
+export function triangulateSheet(rings: readonly Ring[], spacing: number, inner: (x: number, y: number) => number, rim = 0): Tri2D | null {
   if (!rings.length) return null;
   const depth = nestingDepths(rings);
   const xy: number[] = [];
@@ -323,7 +323,19 @@ export function triangulateSheet(rings: readonly Ring[], spacing: number, inner:
   }
   const m = new Mesher(xy, tris);
   if (!m.v.length) return null;
-  m.splitOutline(spacing);
+  m.splitOutline(rim ? Math.min(spacing, 2.5 * rim) : spacing);
+  if (rim) {
+    // a row of points just inside the outline, for a rim that is not as thick as the sheet
+    const { boundary: b, xy: q } = m.finish(), nx = new Float64Array(q.length / 2), ny = new Float64Array(q.length / 2);
+    for (let k = 0; k < b.length; k += 2) {
+      const dx = q[2 * b[k + 1]] - q[2 * b[k]], dy = q[2 * b[k + 1] + 1] - q[2 * b[k] + 1], l = Math.hypot(dx, dy) || 1;
+      for (const i of [b[k], b[k + 1]]) { nx[i] -= dy / l; ny[i] += dx / l; }
+    }
+    for (let k = 0; k < b.length; k += 2) {
+      const i = b[k], l = Math.hypot(nx[i], ny[i]), x = q[2 * i] + (nx[i] / l) * rim, y = q[2 * i + 1] + (ny[i] / l) * rim;
+      if (l > 0.3 && inner(x, y) > 0.55 * rim) m.insert(x, y);
+    }
+  }
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const r of rings) for (const [x, y] of r) {
     x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);

@@ -1,0 +1,155 @@
+/**
+ * The cut edge of a sheet as a body (final picture only). The scene gives a smooth slanted wall; here it gets what a blade or a tear
+ * leaves: a side that bulges and is uneven, a burr along the rim, and loose fibres as real hairs with a shadow of their own.
+ *
+ * WATERTIGHT: the new side starts and ends exactly on the rims of the two faces, and only ever stands OUTWARDS from the old one.
+ */
+import { fbm2D } from '../../geometry/noise';
+import { mulberry32 } from '../../util/random';
+import type { RtMesh } from '../scene';
+
+export interface EdgeLook {
+  /** mm: how far the side bulges in the middle, how uneven it is, how high the burr stands over the face. */
+  bulge: number;
+  rough: number;
+  burr: number;
+  /** Loose fibres per mm of edge, their mean and greatest length, half their width, mm. */
+  hairs: number;
+  hairMm: number;
+  hairMax: number;
+  hairR: number;
+  /** Fibres also grow this far in from the edge (a torn band), mm. */
+  band: number;
+  seed: number;
+}
+
+/** Along the edge and through the sheet. */
+const STEP_MM = 0.07;
+const ROWS = [0, 0.12, 0.35, 0.62, 0.86, 1];
+
+/** Triangles being gathered. */
+export class Soup {
+  p: number[] = [];
+  n: number[] = [];
+  t: number[] = [];
+  i: number[] = [];
+  vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, u = 0, v = 0): number {
+    const l = Math.hypot(nx, ny, nz) || 1;
+    this.p.push(x, y, z);
+    this.n.push(nx / l, ny / l, nz / l);
+    this.t.push(u, v);
+    return this.p.length / 3 - 1;
+  }
+  mesh(): RtMesh {
+    return { positions: new Float32Array(this.p), normals: new Float32Array(this.n), uvs: new Float32Array(this.t), indices: new Uint32Array(this.i), material: 0 };
+  }
+}
+
+/** One bent fibre, three-sided, pointed at its end. */
+export function hair(s: Soup, x: number, y: number, z: number, dx: number, dy: number, long: number, r: number, rnd: () => number): void {
+  const parts = Math.max(2, Math.min(7, Math.ceil(long / 0.12))), step = long / parts, bend = ((rnd() - 0.5) * 1.5) / parts;
+  let rise = (rnd() - 0.45) * 0.35, wob = 0, last = -1;
+  for (let i = 0; i <= parts; i++) {
+    const w = r * (i === parts ? 0.35 : 1), first = s.p.length / 3;
+    for (let k = 0; k < 3; k++) {
+      const a = (k * 2 * Math.PI) / 3 + 0.5, side = Math.cos(a), up = Math.sin(a);
+      s.vert(x - dy * side * w, y + dx * side * w, z + up * w, -dy * side, dx * side, up);
+    }
+    if (last >= 0) for (let k = 0; k < 3; k++) {
+      const n = (k + 1) % 3;
+      s.i.push(last + k, last + n, first + n, last + k, first + n, first + k);
+    }
+    last = first;
+    wob = 0.6 * wob + (rnd() - 0.5) * 0.7;
+    const t = bend + wob * 0.6, c = Math.cos(t), q = Math.sin(t), ex = dx * c - dy * q;
+    dy = dx * q + dy * c;
+    dx = ex;
+    x += dx * step;
+    y += dy * step;
+    z += rise * step;
+    rise *= 0.8;
+  }
+}
+
+/** `frays`: edges facing this way have fibres. `wall`: 4 vertices per outline edge (three/scene3d/build.ts sheetMesh): top a, bottom a, bottom b, top b, normals outward. */
+export function edgeBody(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: number) => boolean = () => true): { side: RtMesh; hairs: RtMesh | null } {
+  const { positions: P, normals: N, uvs: T, indices } = wall;
+  const side = new Soup(), hairs = new Soup(), rnd = mulberry32(o.seed);
+  const firsts: number[] = [];
+  for (let k = 0; k < indices.length; k += 6) firsts.push(Math.min(indices[k], indices[k + 1], indices[k + 2]));
+  // where two edges meet at an angle nothing may stand out, or the corner would gape
+  const at = new Map<string, number[]>();
+  const name = (v: number): string => `${P[3 * v]},${P[3 * v + 1]},${P[3 * v + 2]}`;
+  for (const q of firsts) for (const v of [q, q + 3]) {
+    const l = at.get(name(v));
+    if (l) l.push(v);
+    else at.set(name(v), [v]);
+  }
+  const sharp = (v: number): boolean => {
+    const l = at.get(name(v))!;
+    return l.length !== 2 || N[3 * l[0]] * N[3 * l[1]] + N[3 * l[0] + 1] * N[3 * l[1] + 1] + N[3 * l[0] + 2] * N[3 * l[1] + 2] < 0.995;
+  };
+  const rows = ROWS.length;
+  let owed = rnd();
+  for (const q of firsts) {
+    const a = 3 * q, b = 3 * (q + 1), c = 3 * (q + 2), d = 3 * (q + 3);
+    const len = Math.hypot(P[c] - P[b], P[c + 1] - P[b + 1]);
+    if (!(len > 1e-6)) continue;
+    const s0 = sharp(q), s1 = sharp(q + 3);
+    const mix = (i: number, j: number, k: number, f: number): number => P[i + k] + (P[j + k] - P[i + k]) * f;
+    /** Place f along, s through; out: position, direction outwards. */
+    const where = (f: number, s: number, out: number[]): void => {
+      const x = mix(b, c, 0, f), y = mix(b, c, 1, f);
+      let nx = N[a] + (N[d] - N[a]) * f, ny = N[a + 1] + (N[d + 1] - N[a + 1]) * f;
+      const nl = Math.hypot(nx, ny) || 1;
+      nx /= nl;
+      ny /= nl;
+      let k = 1;
+      if (s0) k = Math.min(k, (f * len) / 0.12);
+      if (s1) k = Math.min(k, ((1 - f) * len) / 0.12);
+      k = Math.max(0, k);
+      const round = Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, s)))));
+      const big = fbm2D(x, y, o.seed, 1.1, 2), small = fbm2D(x + 0.31 * s, y - 0.23 * s, o.seed ^ 0x51, 0.24, 2);
+      const e = k * round * Math.max(0, o.bulge + o.rough * (0.7 * big + 0.75 * small + 0.25));
+      const up = k * o.burr * Math.max(0, 0.35 + big + 0.4 * small) * Math.max(0, 1 - Math.abs(s - 0.12) / 0.14) * (s > 0 ? 1 : 0);
+      out[0] = mix(a, d, 0, f) * (1 - s) + x * s + nx * e;
+      out[1] = mix(a, d, 1, f) * (1 - s) + y * s + ny * e;
+      out[2] = mix(a, d, 2, f) * (1 - s) + mix(b, c, 2, f) * s + up;
+      out[3] = nx;
+      out[4] = ny;
+    };
+    const cols = Math.max(1, Math.ceil(len / STEP_MM)), first = side.p.length / 3, h = 0.02 / len;
+    const turned = (P[d + 1] - P[a + 1]) * (P[b + 2] - P[a + 2]) * N[a] - (P[d] - P[a]) * (P[b + 2] - P[a + 2]) * N[a + 1] < 0;
+    const m = [0, 0, 0, 0, 0], l0 = m.slice(), l1 = m.slice(), u0 = m.slice(), u1 = m.slice();
+    for (let i = 0; i <= cols; i++) for (let r = 0; r < rows; r++) {
+      const f = i / cols, s = ROWS[r];
+      where(f, s, m);
+      where(f - h, s, l0);
+      where(f + h, s, l1);
+      where(f, Math.max(0, s - 0.06), u0);
+      where(f, Math.min(1, s + 0.06), u1);
+      const tx = l1[0] - l0[0], ty = l1[1] - l0[1], tz = l1[2] - l0[2], vx = u1[0] - u0[0], vy = u1[1] - u0[1], vz = u1[2] - u0[2];
+      let nx = ty * vz - tz * vy, ny = tz * vx - tx * vz, nz = tx * vy - ty * vx;
+      // (one turn for the whole edge: the inner flank of a burr looks back over the face)
+      if (turned) {
+        nx = -nx;
+        ny = -ny;
+        nz = -nz;
+      }
+      side.vert(m[0], m[1], m[2], nx, ny, nz, T ? T[2 * q] : 0, T ? T[2 * q + 1] : 0);
+    }
+    for (let i = 0; i < cols; i++) for (let r = 0; r < rows - 1; r++) {
+      const v = first + i * rows + r;
+      side.i.push(v, v + 1, v + rows + 1, v, v + rows + 1, v + rows);
+    }
+    // the fibres
+    if (!frays(N[a], N[a + 1])) continue;
+    for (owed += len * o.hairs; owed >= 1; owed--) {
+      where(rnd(), 0.1 + 0.7 * rnd(), m);
+      const back = o.band * rnd() ** 2, long = Math.min(o.hairMax, -Math.log(1 - 0.999 * rnd()) * o.hairMm), turn = (rnd() - 0.5) * 2.6;
+      const ca = Math.cos(turn), sa = Math.sin(turn);
+      hair(hairs, m[0] - m[3] * back, m[1] - m[4] * back, m[2] + (back > 0 ? 0.006 : 0), m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, o.hairR * (0.7 + 0.6 * rnd()), rnd);
+    }
+  }
+  return { side: side.mesh(), hairs: hairs.i.length ? hairs.mesh() : null };
+}
