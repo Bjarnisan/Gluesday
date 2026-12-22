@@ -8,12 +8,14 @@ import { deskScene, placedRings } from '../desk/scene';
 import type { DeskScene, PlacedScrap } from '../desk/types';
 import { deskViewOf } from '../desk/ui/DeskLayer';
 import { DeskPaint2D } from '../desk/ui/paint2d';
-import { engine as liveEngine, type Engine } from '../engine/Engine';
+import { engine as liveEngine, layerMatrix, type Engine } from '../engine/Engine';
 import { captureFor, withCapture } from '../model/capture';
+import { resolveLook } from '../model/look';
 import type { ID, Layer, Project } from '../model/types';
 import { carryPose, easeInOut, glueZigzag, liftShadow, liftView, lineUpTo, peelFold, pressPose, seeded, type Pt } from '../motion/handMotion';
 import { layoutOf } from '../render/capture/caps';
-import { END_POSES, FPS, filmScript, INTRO_POSES, poseCost, type Beat, type ScriptOptions } from './plan';
+import { mat3Apply } from '../render/glkit';
+import { END_POSES, FPS, filmScript, inLetters, INTRO_POSES, LAND, poseCost, rowPlan, type Beat, type ScriptOptions } from './plan';
 import { handShadow, makeProps, type Prop } from './props';
 import { videoSink, type Video } from './sink';
 
@@ -41,8 +43,21 @@ type Ctx = CanvasRenderingContext2D;
 interface Photo {
   img: ImageBitmap;
   outlines: Map<ID, Pt[][]>;
+  /** Lettering: every letter's paper (glyph and backing), in reading order. */
+  letters: Map<ID, Letter[]>;
   scene: DeskScene;
   project: Project;
+}
+interface Letter {
+  key: string;
+  /** Outline of each paper the letter is made of, film px. */
+  parts: Pt[][][];
+}
+/** One thing of a row: a letter, or a whole piece. */
+interface Unit {
+  id: ID;
+  key: string | null;
+  s: Sprite;
 }
 interface Sprite {
   img: HTMLCanvasElement;
@@ -67,6 +82,9 @@ interface Bench {
   w: number;
   h: number;
 }
+
+/** Letters come as 'g3' with, for some styles, a backing 'chip3': together they are one piece of paper. */
+const letterKey = (key: string): string => /\d+$/.exec(key)?.[0] ?? key;
 
 const canvasOf = (w: number, h: number): [HTMLCanvasElement, Ctx] => {
   const c = document.createElement('canvas');
@@ -121,6 +139,17 @@ function averageColour(img: HTMLCanvasElement): string {
   let r = 0, gg = 0, b = 0, n = 0;
   for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) (r += d[i]), (gg += d[i + 1]), (b += d[i + 2]), n++;
   return n ? `rgb(${Math.round(r / n)},${Math.round(gg / n)},${Math.round(b / n)})` : 'rgb(230,224,210)';
+}
+
+/** Mean difference of two pictures, 0..255. */
+function differ(a: HTMLCanvasElement, b: HTMLCanvasElement): number {
+  const small = (c: HTMLCanvasElement): Uint8ClampedArray => {
+    const [, g] = canvasOf(16, 16);
+    g.drawImage(c, 0, 0, 16, 16);
+    return g.getImageData(0, 0, 16, 16).data;
+  };
+  const x = small(a), y = small(b);
+  return x.reduce((n, v, i) => n + Math.abs(v - y[i]), 0) / x.length;
 }
 
 /** No scrap hangs over the edge of the picture, and no offcut shows the printed picture (it may show what was cut away). */
@@ -180,20 +209,52 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     // ---- the card at one point of the story ------------------------------------------------------------------------------
     const present = new Set<ID>(script.startWith), unmoved = new Set<ID>(script.movers), binned = new Set<ID>();
     const photos = new Map<string, Photo>();
-    const photo = async (on: ReadonlySet<ID> = present): Promise<Photo> => {
+    const stale = new Set<ID>(script.rewrites);
+    /** `only`: of these lettering layers, just the letters named are on the card yet. */
+    const photo = async (on: ReadonlySet<ID> = present, only?: ReadonlyMap<ID, ReadonlySet<string>>): Promise<Photo> => {
       stop();
-      const key = [[...on], [...unmoved].filter((id) => on.has(id)), [...binned]].map((a) => a.sort().join()).join('|');
+      const key = [[...on], [...unmoved].filter((id) => on.has(id)), [...binned], [...stale].filter((id) => on.has(id)), [...(only ?? [])].map(([id, keep]) => `${id}:${[...keep].sort()}`)].map((a) => a.sort().join()).join('|');
       const hit = photos.get(key);
       if (hit) return (photos.delete(key), photos.set(key, hit), hit);
-      const p: Project = { ...script.state(on, unmoved, binned), finish: lens };
+      const p: Project = { ...script.state(on, unmoved, binned, stale), finish: lens };
       eng.setProject(p);
-      const whole = await createImageBitmap(await eng.exportPng(k * RES));
+      if (only) {
+        // built whole first, then photographed with only those letters: their places, shadows and glue are the final ones
+        await eng.whenIdle();
+        const built = eng.builder.latest.bind(eng.builder);
+        eng.builder.latest = (id) => {
+          const b = built(id), keep = only.get(id);
+          return b && keep ? { ...b, pieces: b.pieces.filter((pc) => keep.has(letterKey(pc.key))) } : b;
+        };
+      }
+      let png: Blob;
+      try {
+        png = await eng.exportPng(k * RES);
+      } finally {
+        if (only) delete (eng.builder as { latest?: unknown }).latest; // the class's own again
+      }
+      const whole = await createImageBitmap(png);
       const f = layoutOf(p).frameRect;
       const img = await createImageBitmap(whole, Math.max(0, Math.round(-f[0] * k * RES)), Math.max(0, Math.round(-f[1] * k * RES)), Math.round(cardW * RES), Math.round(cardH * RES));
       whole.close();
       const outlines = new Map<ID, Pt[][]>(p.layers.map((l) => [l.id, eng.outlines(l.id).map((r) => r.map(([x, y]): Pt => [cardX + x * k, cardY + y * k]))]));
       const scene = tidyScene(deskScene(p, (l) => eng.builder.latest(l.id)), cardX, cardY, cardW, k / mm);
-      const made = { img, outlines, scene, project: p };
+      const letters = new Map<ID, Letter[]>();
+      for (const l of p.layers) {
+        const built = inLetters(l) ? eng.builder.latest(l.id) : undefined;
+        if (!built) continue;
+        const m = layerMatrix(l, built);
+        const by = new Map<string, Pt[][][]>();
+        for (const pc of built.pieces) {
+          const rings = pc.rings.map((r) => r.map(([x, y]): Pt => {
+            const [px, py] = mat3Apply(m, x, y);
+            return [cardX + px * k, cardY + py * k];
+          }));
+          by.set(letterKey(pc.key), [...(by.get(letterKey(pc.key)) ?? []), rings]);
+        }
+        letters.set(l.id, [...by].sort((a, b) => Number(a[0]) - Number(b[0])).map(([key, parts]) => ({ key, parts })));
+      }
+      const made = { img, outlines, letters, scene, project: p };
       photos.set(key, made);
       if (photos.size > 10) {
         const oldest = photos.keys().next().value!;
@@ -294,22 +355,37 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         const u = cardX + x0 / RES, v = cardY + y0 / RES, s = cardX + x1 / RES, t = cardY + y1 / RES;
         rings = [[[u, v], [s, v], [s, t], [u, t]]];
       }
+      return cutOut(on, rings, [rings], 'nonzero', mask);
+    };
+
+    /** The part of a photograph inside the outlines (each of `parts` on its own, so a letter on a backing stays whole). */
+    const cutOut = (on: Photo, rings: Pt[][], parts: Pt[][][], rule: CanvasFillRule, mask: HTMLCanvasElement | null = null): Sprite => {
       const xs = rings.flatMap((r) => r.map((p) => p[0])), ys = rings.flatMap((r) => r.map((p) => p[1]));
       const x = Math.floor(Math.min(...xs)) - 4, y = Math.floor(Math.min(...ys)) - 4;
       const w = Math.ceil(Math.max(...xs)) + 4 - x, h = Math.ceil(Math.max(...ys)) + 4 - y;
       const [c, cg] = canvasOf(w * RES, h * RES);
       cg.setTransform(RES, 0, 0, RES, -x * RES, -y * RES);
       if (mask) cg.drawImage(mask, cardX, cardY, cardW, cardH);
-      else {
-        trace(cg, rings);
-        cg.fill('nonzero');
-        cg.lineWidth = 3;
-        cg.lineJoin = 'round';
-        cg.stroke();
-      }
+      else
+        for (const part of parts) {
+          trace(cg, part);
+          cg.fill(rule);
+          cg.lineWidth = 3;
+          cg.lineJoin = 'round';
+          cg.stroke();
+        }
       cg.globalCompositeOperation = 'source-in';
       cg.drawImage(on.img, cardX, cardY, cardW, cardH);
       return { img: c, x, y, w, h, rings, cx: x + w / 2, cy: y + h / 2, colour: averageColour(c) };
+    };
+
+    /** A layer as the things of a row: its letters, or the whole piece. */
+    const unitsOf = async (id: ID, on: Photo): Promise<Unit[]> => {
+      const word = on.letters.get(id);
+      if (word?.length) return word.map((l) => ({ id, key: l.key, s: cutOut(on, l.parts.flat(), l.parts, 'evenodd') }));
+      // (tape, glue and glitter are found by what the card looks like without them)
+      const s = spriteOf(id, on, on.outlines.get(id)?.length ? on : await photo(new Set([...present].filter((x) => x !== id))));
+      return s ? [{ id, key: null, s }] : [];
     };
 
     /** A piece held above the table. */
@@ -429,7 +505,16 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       shade('rgba(20,8,0,0.45)', 8, 3, 5);
       g.drawImage(c, x, y, b.w, b.h);
       g.restore();
-      if (hole) return;
+      if (hole) {
+        // the cut edge, so an empty hole does not read as faint print
+        g.save();
+        g.strokeStyle = 'rgba(50,35,20,0.45)';
+        g.lineWidth = 1;
+        trace(g, s.rings, b.dx + slide, b.dy);
+        g.stroke();
+        g.restore();
+        return;
+      }
       g.drawImage(s.img, s.x + b.dx + slide, s.y + b.dy, s.w, s.h);
       if (sticker) return;
       g.save();
@@ -449,6 +534,12 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       return { dx: bx - s.cx, dy: by - s.cy, w, h };
     };
     const big = (s: Sprite): number => Math.max(s.w, s.h);
+    /** The sheet must not lie on the spot its letters go to. */
+    const clearOf = (s: Sprite, b: Bench): Bench => {
+      if (Math.abs(b.dx) >= (b.w + s.w) / 2 || Math.abs(b.dy) >= (b.h + s.h) / 2) return b;
+      const above = s.y - b.h / 2 - 8;
+      return { ...b, dy: (above > b.h / 2 ? above : s.y + s.h + b.h / 2 + 8) - s.cy };
+    };
 
     /** The piece with its top left corner peeled back as far as `t`; gives back where the fingers hold it. */
     const peeled = (s: Sprite, t: number): Pt => {
@@ -477,6 +568,166 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       return [s.x + p.corner[0], s.y + p.corner[1]];
     };
 
+    // ---- rows: letters (and pieces that came in one step) one after another ------------------------------------------------
+    /** The card with what has landed so far. */
+    const landed = (units: readonly Unit[], down: (u: Unit) => boolean): Promise<Photo> => {
+      const on = new Set(present);
+      const only = new Map<ID, Set<string>>();
+      for (const id of new Set(units.map((u) => u.id))) {
+        const of = units.filter((u) => u.id === id);
+        const there = of.filter(down);
+        if (!there.length) on.delete(id);
+        else if (there.length < of.length) only.set(id, new Set(there.flatMap((u) => u.key ?? [])));
+      }
+      return photo(on, only.size ? only : undefined);
+    };
+    /** A small thing on the sheet or in the air, always with its own shadow. */
+    const loose = (s: Sprite, dx: number, dy: number, lift: number, rot: number): void => held(s, dx, dy, Math.max(1.5, lift), rot);
+
+    interface RowOf {
+      label: string;
+      /** The card when all have landed (its desk is shown meanwhile). */
+      after: Photo;
+      /** Where the pieces come from, as an offset from their spots. */
+      from: { dx: number; dy: number };
+      quick: boolean;
+      /** The sheet the letters are cut from, lying at `from`. */
+      sheetOf?: { s: Sprite; layer: Layer; b: Bench };
+      /** Pieces that are on the card already and stay. */
+      kept?: readonly Unit[];
+    }
+
+    /**
+     * The hand takes one piece after the other, faster and faster: it drops onto its spot with a slight turn and only then
+     * shows its glue. A hand that is not a master's puts one of them down crooked and nudges it straight.
+     */
+    const layRow = async (units: readonly Unit[], r: RowOf): Promise<void> => {
+      if (!units.length) return;
+      const plan = rowPlan(units.length, r.quick, !!r.sheetOf);
+      const first = script.layer(units[0].id);
+      const rnd = seeded(first.seed * 31 + units.length);
+      const turns = units.map(() => (rnd() < 0.5 ? -1 : 1) * (0.07 + rnd() * 0.11));
+      const last = plan.frames - 1;
+      const clumsy = resolveLook(final, first).cut.skill < 0.75;
+      const able = units.map((_, i) => i).filter((i) => i > 0 && i < 6 && plan.starts[i] + LAND + 2 <= last);
+      const crooked = clumsy && able.length ? able[Math.floor(rnd() * able.length)] : -1;
+      const done = units.map((_, i) => plan.starts[i] + LAND + (i === crooked ? 2 : 0));
+      const kept = r.kept ?? [];
+      const sheetOf = r.sheetOf;
+      const sticker = !!sheetOf && !!(sheetOf.layer as { sticker?: unknown }).sticker;
+
+      if (sheetOf) {
+        const { s, layer, b } = sheetOf;
+        const before = await landed([...kept, ...units], (u) => kept.includes(u));
+        for (let f = 0; f < plan.lead; f++) {
+          pose(before, before);
+          sheet(s, layer, b, f ? 0 : Math.sign(b.dx) * 200, false, sticker);
+          if (f && !sticker) cutting(s, b.dx, b.dy, f / plan.lead + 0.1);
+          await emit(r.label);
+        }
+      }
+
+      for (let f = 0; f <= last; f++) {
+        const card = await landed([...kept, ...units], (u) => kept.includes(u) || f >= done[units.indexOf(u)]);
+        pose(r.after, card);
+        if (sheetOf) {
+          // the letters still to be taken lie on their sheet, which is pulled away when it is empty
+          const gone = f - plan.starts[units.length - 1];
+          if (gone <= 2) sheet(sheetOf.s, sheetOf.layer, sheetOf.b, Math.max(0, gone) * 150 * Math.sign(sheetOf.b.dx), true, sticker);
+          units.forEach((u, i) => void (f < plan.starts[i] && loose(u.s, r.from.dx, r.from.dy, 0, 0)));
+        }
+        let hand: [Sprite, number, number, number] | null = null;
+        let nudge: Sprite | null = null;
+        units.forEach((u, i) => {
+          const at = f - plan.starts[i];
+          if (at < 0 || f >= done[i]) return;
+          const s = u.s, turn = turns[i];
+          const askew = i === crooked ? 0.22 * Math.sign(turn) : 0;
+          if (at < LAND) {
+            const [way, lift, rot] = ([[0.42, 34, 1], [0.07, 17, 0.8], [0, 3, 0.5]] as const)[at];
+            const off = at === 2 && askew ? 1 : 0;
+            const dx = r.from.dx * way + 6 * off, dy = r.from.dy * way + 4 * off;
+            loose(s, dx, dy, lift, turn * rot + askew);
+            hand = [s, dx, dy, lift];
+          } else {
+            // lies crooked; a picture later a finger pushes it round
+            const half = at === LAND ? 1 : 0.4;
+            loose(s, 6 * half, 4 * half, 1.5, (turn * 0.5 + askew) * half);
+            if (at === LAND + 1) nudge = s;
+          }
+        });
+        const push = nudge as Sprite | null, take = hand as [Sprite, number, number, number] | null;
+        if (push) finger(push.cx + push.w * 0.3, push.cy + push.h * 0.2);
+        else if (take) pinch(...take);
+        await emit(r.label);
+      }
+    };
+
+    /** The words change: what is different is picked up (or all of it swept away), the new letters are laid. */
+    const playRetext = async (beat: Beat): Promise<void> => {
+      const id = beat.ids[0];
+      const label = `change the words of ${script.layer(id).name || 'the lettering'}`;
+      const before = await photo();
+      const old = await unitsOf(id, before);
+      stale.delete(id);
+      const after = await photo();
+      const now = await unitsOf(id, after);
+      // the same paper letter, where it was or pushed along a little (centred words move when one letter is wider)
+      const same = (o: Unit, n: Unit): boolean => Math.abs(o.s.w - n.s.w) <= 2 && Math.abs(o.s.h - n.s.h) <= 2 && Math.abs(o.s.y - n.s.y) <= 2 && Math.abs(o.s.x - n.s.x) <= n.s.w * 0.9 && differ(o.s.img, n.s.img) < 14;
+      const was = new Map<Unit, Unit>(); // letter that stays -> what it was
+      const used = new Set<Unit>();
+      for (const n of now) {
+        const o = old.find((q) => !used.has(q) && same(q, n));
+        if (o) (was.set(n, o), used.add(o));
+      }
+      const kept = now.filter((n) => was.has(n));
+      const out = old.filter((o) => !used.has(o));
+      const added = now.filter((n) => !was.has(n));
+      const side = benchRight ? 1 : -1;
+      const all = [...old, ...now];
+      if (!all.length) return;
+      const xs = all.map((u) => u.s.cx);
+      look((Math.min(...xs) + Math.max(...xs)) / 2, all[0].s.cy, cardH);
+      if (out.length) {
+        stale.add(id);
+        // a few letters are picked up one by one; with nothing to keep, one sweep of the hand takes the whole word
+        const sweep = !kept.length;
+        const takes = sweep ? out.map(() => 1) : rowPlan(out.length, true).starts.map((v) => v + 1);
+        const last = takes[takes.length - 1] + 3;
+        for (let f = 0; f <= last; f++) {
+          const card = await landed(old, (u) => f < takes[out.indexOf(u)] || !out.includes(u));
+          pose(before, card);
+          let hand: (() => void) | null = f ? null : () => finger(out[0].s.cx, out[0].s.cy + 6);
+          out.forEach((u, i) => {
+            const at = f - takes[i];
+            if (at < 0 || at > 2) return;
+            const s = u.s;
+            const [far, lift] = sweep ? ([[0.08, 5], [0.35, 9], [0.8, 12]] as const)[at] : ([[0.01, 12], [0.1, 30], [0.45, 38]] as const)[at];
+            const dx = side * cardW * far, dy = sweep ? far * (20 + (i % 3) * 34) : far * 120;
+            loose(s, dx, dy, lift, side * far * (sweep ? 1.6 + (i % 4) * 0.5 : 0.8));
+            if (!sweep) hand = () => pinch(s, dx, dy, lift);
+            else if (i === 0) hand = () => finger(s.cx + dx - side * 26, s.cy + dy);
+          });
+          (hand as (() => void) | null)?.();
+          await emit(label);
+        }
+        stale.delete(id);
+      }
+      // the letters that stay are pushed to their new places
+      const shifted = kept.filter((n) => Math.abs(was.get(n)!.s.x - n.s.x) > 1.5);
+      if (shifted.length) {
+        const card = await landed(now, (u) => kept.includes(u) && !shifted.includes(u));
+        for (const left of [0.6, 0.15]) {
+          pose(before, card);
+          for (const n of shifted) held(n.s, (was.get(n)!.s.x - n.s.x) * left, 0, 1.5, 0);
+          const n = shifted[0];
+          finger(n.s.cx + (was.get(n)!.s.x - n.s.x) * left, n.s.cy + n.s.h * 0.3);
+          await emit(label);
+        }
+      }
+      await layRow(added, { label, after, from: { dx: side * cardW * 0.45, dy: 60 }, quick: false, kept });
+    };
+
     // ---- the beats ---------------------------------------------------------------------------------------------------------
     const playAdd = async (beat: Beat): Promise<void> => {
       const layer = script.layer(beat.ids[0]);
@@ -484,6 +735,22 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       const before = await photo();
       for (const id of beat.ids) present.add(id);
       const after = await photo();
+      const from = benchRight ? 1 : -1;
+      // lettering arrives letter by letter; so do pieces that came in one step and get the full treatment
+      if (inLetters(layer) || (beat.ids.length > 1 && beat.style === 'full')) {
+        const units: Unit[] = [];
+        for (const id of beat.ids) units.push(...(await unitsOf(id, after)));
+        const whole = beat.ids.length === 1 ? spriteOf(beat.ids[0], after, before) : null;
+        if (beat.style === 'full' && whole) {
+          const b = clearOf(whole, benchFor(whole));
+          look(whole.cx + b.dx * 0.3, whole.cy + b.dy * 0.3, big(whole));
+          await layRow(units, { label, after, from: b, quick: false, sheetOf: { s: whole, layer, b } });
+        } else {
+          look(W / 2, H / 2, cardH);
+          await layRow(units, { label, after, from: { dx: from * cardW * 0.45, dy: 60 }, quick: beat.style === 'short' });
+        }
+        return;
+      }
       const sprites = beat.ids.flatMap((id) => spriteOf(id, after, before) ?? []);
       const s = sprites[0];
       if (!s) {
@@ -491,7 +758,6 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         await emit(label);
         return;
       }
-      const from = benchRight ? 1 : -1;
       if (beat.style === 'short') {
         look(W / 2, H / 2, cardH);
         const off = { dx: from * cardW * 0.8, dy: 40 };
@@ -731,10 +997,12 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     for (const beat of script.beats) {
       if (beat.kind === 'add') await playAdd(beat);
       else if (beat.kind === 'remove') await playRemove(beat);
+      else if (beat.kind === 'retext') await playRetext(beat);
       else await playMove(beat);
     }
     // the finished card stays, seen whole (with whatever was left out of the story but is on the card)
     for (const it of script.items) if (!it.mistake) for (const id of it.ids) present.add(id);
+    stale.clear();
     const last = await photo();
     aim = wide;
     planned = frames + END_POSES;
