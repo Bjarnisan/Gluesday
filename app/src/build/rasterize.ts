@@ -18,7 +18,7 @@
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
-import { applyWatercolourPrint, inkBleedScale, isRectangularPiece } from './watercolour';
+import { applyWatercolourPrint, inkBleedScale } from './watercolour';
 import { buildGlueMap, glueOutsetMm, type GlueMapArgs } from '../glue/glueMap';
 import { bounds, pointInRing } from '../geometry/polygon';
 import { rasterizeInside, boxBlur } from '../geometry/raster';
@@ -621,7 +621,8 @@ function hexRgb(hex: string): [number, number, number] {
 function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, base?: Uint8ClampedArray, pxPerMm?: number): Uint8ClampedArray {
   const look = src.look;
   const paperColor = look.paper.tint ?? paper.baseColor;
-  const data = base ?? drawFillBase(src, paper, w, h, ox, oy, pxPerMm);
+  const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
+  if (pxPerMm && typeof OffscreenCanvas !== 'undefined') paintOnWatercolour(src, paper, data, w, h, ox, oy, pxPerMm);
   // margin fill + alpha = subject mask
   const mode = look.cut.marginFill;
   const mcol = mode === 'white' ? whiteFor(paper) : mode === 'paper' ? hexRgb(paperColor) : null;
@@ -668,8 +669,25 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   return data;
 }
 
+/**
+ * Pictures and colours on absorbent paper are painted (build/watercolour.ts); papers without a row there stay untouched. Runs
+ * here and not in drawFillBase because the painter needs the cut-out mask, which the split build does not send along.
+ */
+function paintOnWatercolour(src: PieceSource, paper: PaperType, data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, pxPerMm: number): void {
+  const bleed = getInkBleed(paper.id);
+  const look = src.look.paper, mode = look.printMode;
+  // look.paper.inkBleed: undefined / 0.5 = the designed look, 0 = crisp (untouched), 1 = twice as much water
+  const ink = inkBleedScale(look.inkBleed);
+  if (!bleed || !(ink > 0) || look.clearFilm === true || mode === 'none' || mode === 'silhouette') return;
+  applyWatercolourPrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, hexRgb(look.tint ?? paper.baseColor), { ...bleed, amount: bleed.amount * ink }, {
+    skill: src.look.cut.skill,
+    uniform: src.fill.kind === 'color',
+    mask: src.mask,
+  });
+}
+
 /** The piece's fill (picture / colour / printed) drawn over its texture rect, RGBA, before margin fill + alpha. */
-export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, pxPerMm?: number): Uint8ClampedArray {
+export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number): Uint8ClampedArray {
   const paperColor = src.look.paper.tint ?? paper.baseColor;
   let data: Uint8ClampedArray;
   const f = src.fill;
@@ -695,16 +713,6 @@ export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: n
       ctx.restore();
     }
     data = ctx.getImageData(0, 0, w, h).data;
-    // pictures and painted colours soak into absorbent watercolour paper (build/watercolour.ts); no row = untouched
-    const bleed = getInkBleed(paper.id);
-    const pm = src.look.paper.printMode;
-    // look.paper.inkBleed: undefined / 0.5 = the designed look, 0 = crisp (untouched), 1 = twice as much
-    const ink = src.look.paper.inkBleed;
-    const inkScale = inkBleedScale(ink);
-    if (bleed && inkScale > 0 && pxPerMm && !clearFilm && pm !== 'none' && pm !== 'silhouette') {
-      const [pr, pg, pb] = hexRgb(paperColor);
-      applyWatercolourPrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, [pr, pg, pb], { ...bleed, amount: bleed.amount * inkScale, fade: isRectangularPiece(src.mask) ? bleed.fade : 0 }, src.grainAngle, f.kind === 'color');
-    }
     if (clearFilm && f.kind === 'printed') {
       // under-ink colour = the film's own colour: rgb = film + (ink - film) x coverage; the alpha stays the coverage
       const [fr, fg, fb] = hexRgb(f.paperColor);

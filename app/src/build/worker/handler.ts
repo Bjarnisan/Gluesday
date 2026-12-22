@@ -128,7 +128,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
         const t0 = now();
         const src = await toSource(m.src);
         const { rect } = m;
-        const albedo = drawFillBase(src, getPaperType(src.look.paper.type), rect.w, rect.h, rect.ox, rect.oy, m.pxPerMm);
+        const albedo = drawFillBase(src, getPaperType(src.look.paper.type), rect.w, rect.h, rect.ox, rect.oy);
         post({ type: 'fill', id: m.id, albedo, ms: now() - t0 }, [albedo.buffer as ArrayBuffer]);
         return;
       }

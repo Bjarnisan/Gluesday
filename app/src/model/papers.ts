@@ -290,30 +290,24 @@ export const PAPER_IMPERFECTIONS: Record<PaperTypeId, PaperImperf> = {
   parchment:      IMP(0.4,  0,   0.4, 0.4, 1.0, 0.5, 0.5),
 };
 /**
- * How paint or a printed picture behaves on an absorbent sheet (build/watercolour.ts; owner, 21 Dec: "the water color needs
- * work to be more realistic. The lines are too sharp and the colors should be more muted and blend into each other a bit").
- * Only papers with a row here are touched. A material behaviour: independent of skill.
+ * How paint behaves on an absorbent sheet (build/watercolour.ts, build/watercolourPaint.ts; owner, 21 Dec: "the water color
+ * needs work to be more realistic. The lines are too sharp and the colors should be more muted and blend into each other a
+ * bit"). Only papers with a row here are touched. What the hand does with it (number of colours, control of the water) follows
+ * the skill of the piece.
  */
 export interface InkBleed {
-  /** overall strength, 1 = the values below, 0 = off */ amount: number;
+  /** amount of water, 1 = the values below, 0 = off */ amount: number;
   /** how far a dry edge wanders (mm): crisp, but not straight */ warpMm: number;
-  /** detail smaller than this melts into flat washes (guided filter radius, mm) */ smoothMm: number;
-  /** texture weaker than this many levels is flattened */ flatten: number;
-  /** tones settling into soft wash layers (0..1) */ layers: number;
-  /** width of the drying rim (gaussian sigma, mm) */ edgeMm: number;
+  /** width of the drying rim (mm) */ edgeMm: number;
   /** extra pigment density in the rim (fraction) */ edgeDark: number;
-  /** reach of wet-into-wet bleeding (sigma, mm) */ washMm: number;
   /** slow drift of pigment density across a wash (+- fraction) */ gradient: number;
-  /** how far the darks are raised (levels added to black) */ key: number;
-  /** how far the wash runs out into bare paper at the corners (0..1) */ fade: number;
-  /** chroma removed (0..1) */ mute: number;
-  /** pigment thinned so the paper shines through (0..1) */ lift: number;
+  /** how far a whole picture stays away from the edge of its sheet (0..1) */ fade: number;
+  /** a plain colour is thinned so the paper shines through (0..1) */ lift: number;
   /** pigment settling into the paper tooth (+- fraction) */ granulation: number;
   /** how much the end of a wash breaks up on the tooth (dry brush, 0..1) */ dryBrush: number;
-  /** wet bleed along the paper grain, when known (0..1) */ aniso: number;
 }
 export const PAPER_INK_BLEED: Partial<Record<PaperTypeId, InkBleed>> = {
-  watercolor: { amount: 1, warpMm: 0.4, smoothMm: 0.9, flatten: 20, layers: 0.55, edgeMm: 0.25, edgeDark: 0.9, washMm: 1, gradient: 0.22, key: 44, fade: 0.85, mute: 0, lift: 0.08, granulation: 0.1, dryBrush: 1, aniso: 0.6 },
+  watercolor: { amount: 1, warpMm: 0.4, edgeMm: 0.25, edgeDark: 0.9, gradient: 0.22, fade: 1, lift: 0.08, granulation: 0.1, dryBrush: 1 },
 };
 export function getInkBleed(id: PaperTypeId): InkBleed | undefined {
   return PAPER_INK_BLEED[id];

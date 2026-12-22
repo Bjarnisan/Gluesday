@@ -247,7 +247,7 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
     if (aborted) throw new BuildCancelledError();
     const src = sources[i];
     let albedoBase: Uint8ClampedArray | undefined = base;
-    if (src.fill.kind === 'printed') albedoBase = drawFillBase(src, paperOf(src), k.rect.w, k.rect.h, k.rect.ox, k.rect.oy, o.pxPerMm);
+    if (src.fill.kind === 'printed') albedoBase = drawFillBase(src, paperOf(src), k.rect.w, k.rect.h, k.rect.ox, k.rect.oy);
     checkAbort(o.signal);
     if (aborted) throw new BuildCancelledError();
     const t = pool.submit((id) => ({ type: 'raster', id, cutId: k.cutId, albedoBase, group }), {
