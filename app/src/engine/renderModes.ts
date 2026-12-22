@@ -70,6 +70,10 @@ export interface EngineRenderer {
   primeGlitter(): Promise<void>;
   lookAnimates?(input: RenderInput): boolean;
   readViewRegion?(): { S: number; tileX: number; tileY: number; width: number; height: number; data: Uint8Array } | null;
+  /** render/Renderer.ts pieceFor: draw without a feature while its program compiles, never wait for it on the main thread. */
+  deferFullPiece?: boolean;
+  missedFullPiece?: boolean;
+  pieceWait?(): Promise<void> | null;
   /** Progressive modes: true = draw another frame of the same scene (asked after every present). A mode whose picture arrives
    *  later (backend) returns false and calls host.requestRender() when it does. */
   wantsFrame?(): boolean;

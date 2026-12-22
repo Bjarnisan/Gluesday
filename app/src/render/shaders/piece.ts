@@ -343,6 +343,9 @@ void main() {
       float cell = 25.4 / clamp(u_lpi, 20.0, news ? 85.0 : 175.0);   // (a newspaper press cannot hold a finer screen)
       // (physical dot gain only; the optical share comes from the light spread in inkT)
       T = screenT(riso, i1, i2, i3, img, pmm, cell, news ? 0.3 : 0.28 + 0.2 * u_inkAbs, news ? max(u_inkAbs, 0.75) : u_inkAbs, pixMm);
+#else
+    } else {
+      T = img;   // print modes 3-7: a plain print until the full program is ready (Renderer.pieceFor)
 #endif
     }
     // ink density drifts a little across a printed sheet (+-1-4 % on dense ink, ~13 mm patches)
