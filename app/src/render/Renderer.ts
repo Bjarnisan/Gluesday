@@ -45,6 +45,8 @@ import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook, resolveCapture } from '../model/capture';
 import { glitterEpoch } from '../glitter/deposit/cache';
+import { CraftPass } from '../craftbox/craftPass';
+import { craftTopMm } from '../craftbox/model';
 import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
 import type { CaptureSettings } from '../model/types';
 import { layoutOf, renderedCapture } from './capture/caps';
@@ -236,6 +238,7 @@ const SCANNER_VOID_MM = 60;
 /** Highest paper surface (mm above the table) of a scene: the scanner glass, the camera's 'front' focus. */
 function sceneMaxH(input: RenderInput, cardThick: number): number {
   let maxH = cardThick;
+  for (const { layer: l, baseHeightMm } of input.layers) if (l.kind === 'craft') maxH = Math.max(maxH, cardThick + baseHeightMm + 0.6 + craftTopMm(l.craft, l.sizeMm) * Math.abs(l.transform.scale));
   for (const rl of input.layers) if (rl.built) for (const p of rl.built.pieces) maxH = Math.max(maxH, cardThick + rl.baseHeightMm + rl.elevationMm + p.elevationMm + p.paper.thicknessMm);
   return maxH;
 }
@@ -271,6 +274,7 @@ function captureSeed(project: Project, c: CaptureSettings): number {
 }
 
 export class Renderer {
+  private craftPass: CraftPass | null = null;
   /**
    * Debug switches (harness): noSss = sheet optics off (T, diffusion, wrap, edge glow 0) for classic-parity checks;
    * maxTile = export tile size limit in target px (0 = default 4096; harness `tile=`: seam checks);
@@ -1433,11 +1437,14 @@ export class Renderer {
   /** Free textures of piece versions not in `keep`. */
   gc(keep: Set<string>): void {
     this.cache.gc(keep);
+    this.craftPass?.gc(keep);
   }
 
   dispose(): void {
     const gl = this.kit.gl;
     this.cache.dispose();
+    this.craftPass?.dispose();
+    this.craftPass = null;
     for (const f of this.frames) this.disposeFrame(f);
     this.frames = [];
     if (this.viewTimer) clearTimeout(this.viewTimer);
@@ -1937,6 +1944,33 @@ export class Renderer {
         } catch (e) {
           console.error('glue pass failed', e);
         }
+        restore();
+        this.copyHeight(f, null);
+        continue;
+      }
+      // craft box (no paper): a sprite with its own shadow and height (craftbox/craftPass.ts)
+      if (layer.kind === 'craft') {
+        restore();
+        this.cardScissor();
+        this.copyHeight(f, null);
+        (this.craftPass ??= new CraftPass(kit)).draw(rl, {
+          view,
+          pxPerMm,
+          rigShadow: rig.shadow,
+          strength: clamp(style.shadowStrength, 0, 2),
+          clip: [this.clip[0], this.clip[1], this.clip[2]],
+          target: { w: reg.w, h: reg.h, cx0: reg.cx0, cy0: reg.cy0, scale: reg.scale },
+          hread: f.hread.textures[0],
+          accDraw: restore,
+          heightBind: () => {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
+            gl.viewport(0, 0, f.w, f.h);
+          },
+          setLight: (p) => {
+            this.setLight(p, light, cam);
+            p.f('u_envTap', layer.craft === 'button' || layer.craft === 'eyes' ? 1 : 0);
+          },
+        });
         restore();
         this.copyHeight(f, null);
         continue;

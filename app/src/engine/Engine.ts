@@ -10,7 +10,8 @@
  */
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
-import { LayerBuilder, isPieceLayer } from '../build/builder';
+import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
+import { craftLocalBox, craftRings, hitCraft } from '../craftbox/model';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { exportSize } from '../render/capture/caps';
@@ -420,11 +421,12 @@ export class Engine {
     const gi = groupIndex(project);
     for (const layer of project.layers) {
       if (!gi.visible(layer)) continue;
-      const built = isPieceLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
-      if (isPieceLayer(layer) && !built) continue;
+      const built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
+      if (isBuiltLayer(layer) && !built) continue;
       const m = layerMatrix(layer, built);
-      const box = built ? worldBox(built, m) : null;
-      const fp = built ? this.footprints(built, m) : null;
+      // (a craft thing rests on the height under it, which the renderer reads itself: it takes no part in the stacking)
+      const box = built && !built.craft ? worldBox(built, m) : null;
+      const fp = built && !built.craft ? this.footprints(built, m) : null;
       let base = 0;
       if (box && fp)
         for (const b of placed) {
@@ -514,6 +516,7 @@ export class Engine {
       // GPU memory hygiene
       const keep = new Set<string>();
       for (const rl of input.layers) rl.built?.pieces.forEach((p) => keep.add(p.version));
+      for (const rl of input.layers) if (rl.built?.craft) keep.add(rl.built.version);
       this.renderer.gc(keep);
       this.scheduleSettle();
       this.scheduleLookTick(input);
@@ -596,6 +599,11 @@ export class Engine {
         if (hitGlueStrokes(l.strokes, lx, ly, pxmm, GLUE_HIT_TOL_MM / Math.max(1e-3, Math.abs(l.transform.scale)))) return l.id;
         continue;
       }
+      if (l.kind === 'craft') {
+        const [lx, ly] = mat3Apply(mat3Invert(layerMatrix(l, null)), x, y);
+        if (hitCraft(p, l, pxmm, lx, ly)) return l.id;
+        continue;
+      }
       const built = this.builder.latest(l.id);
       if (!built) continue;
       const inv = mat3Invert(layerMatrix(l, built));
@@ -622,6 +630,10 @@ export class Engine {
       const k = pxPerMm(p.canvas.dpi);
       return l.strokes.map((s) => strokeOutline(s.points, (s.widthMm * k) / 2).map(([x, y]) => mat3Apply(m, x, y))).filter((r) => r.length > 2);
     }
+    if (l.kind === 'craft') {
+      const m = layerMatrix(l, null);
+      return craftRings(p, l, pxPerMm(p.canvas.dpi)).map((r) => r.map(([x, y]) => mat3Apply(m, x, y)));
+    }
     const built = this.builder.latest(l.id);
     if (!built) return [];
     const m = layerMatrix(l, built);
@@ -642,6 +654,10 @@ export class Engine {
       if (!b) return null;
       const m = layerMatrix(l, null);
       return ptsBox(boxCorners(b).map(([x, y]) => mat3Apply(m, x, y)));
+    }
+    if (l.kind === 'craft') {
+      const m = layerMatrix(l, null);
+      return ptsBox(boxCorners(craftLocalBox(p, l, pxPerMm(p.canvas.dpi))).map(([x, y]) => mat3Apply(m, x, y)));
     }
     const built = this.builder.latest(l.id);
     if (!built) return null;

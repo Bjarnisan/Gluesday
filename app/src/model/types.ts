@@ -166,7 +166,7 @@ export interface Transform {
   flipX: boolean;
 }
 
-export type LayerKind = 'image' | 'text' | 'shape' | 'tape' | 'glue' | 'glitter';
+export type LayerKind = 'image' | 'text' | 'shape' | 'tape' | 'glue' | 'glitter' | 'craft';
 
 export interface LayerBase {
   id: ID;
@@ -390,7 +390,24 @@ export interface GlitterLayer extends LayerBase {
   stats: { held: number; stray: number; seam: number; offCard: number };
 }
 
-export type Layer = ImageLayer | TextLayer | ShapeLayer | TapeLayer | GlueLayer | GlitterLayer;
+/** What is in the craft box: things glued on that are not paper (src/craftbox). */
+export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn';
+
+export interface CraftLayer extends LayerBase {
+  kind: 'craft';
+  /** Layer version. */
+  v: 1;
+  craft: CraftKind;
+  /** mm at scale 1: button and eye diameter, yarn thickness, width of the cotton tuft. */
+  sizeMm: number;
+  color: string;
+  /** Yarn only: twisted cord, or soft knitting wool. */
+  yarn?: 'cord' | 'wool';
+  /** Drawn line (yarn, drawn cotton) in layer-local canvas px around the transform's x / y. */
+  path?: Vec2[];
+}
+
+export type Layer = ImageLayer | TextLayer | ShapeLayer | TapeLayer | GlueLayer | GlitterLayer | CraftLayer;
 
 // ---------------------------------------------------------------------------
 // Project

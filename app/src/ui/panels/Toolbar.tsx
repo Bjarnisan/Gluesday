@@ -22,6 +22,7 @@ import { Setting } from '../level/Setting';
 import { GlitterFlyout } from '../../glitter/ui/GlitterFlyout';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { mm } from './format';
+import { CraftFlyout } from '../../craftbox/ui';
 import './panels.css';
 
 const TOOLS: { id: ToolId; icon: IconName; label: string; key: string }[] = [
@@ -33,6 +34,7 @@ const TOOLS: { id: ToolId; icon: IconName; label: string; key: string }[] = [
   { id: 'tape', icon: 'tape', label: 'Tape', key: 'P' },
   { id: 'glue', icon: 'glue', label: 'Glue smear brush', key: 'G' },
   { id: 'glitter', icon: 'glitter', label: 'Glitter: glue, pour, blow', key: 'J' },
+  { id: 'craft', icon: 'craftbox', label: 'Craft box', key: 'C' },
 ];
 
 /**
@@ -174,6 +176,7 @@ const FLYOUTS: Partial<Record<ToolId, { title: string; body: () => ReactNode; cl
   tape: { title: 'Tape', body: () => <TapeFlyout /> },
   glue: { title: 'Glue brush', body: () => <GlueFlyout /> },
   text: { title: 'Letters', body: () => <TextFlyout /> },
+  craft: { title: 'Craft box', body: () => <CraftFlyout />, reservePx: 460 },
   glitter: { title: GLITTER_TEXT.title, body: () => <GlitterFlyout />, className: 'gl-wide', reservePx: 560 },
 };
 

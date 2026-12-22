@@ -218,6 +218,13 @@ function ThumbImpl(props: { layer: Layer; dpi: number }) {
   }
   if (l.kind === 'glue') return <GlueThumb layer={l} dpi={props.dpi} />;
   if (l.kind === 'glitter') return <GlitterThumb layer={l} />;
+  if (l.kind === 'craft') {
+    return (
+      <span className="lp-thumb">
+        <Icon name={l.craft} size={26} />
+      </span>
+    );
+  }
   return (
     <span className="lp-thumb">
       <PieceThumb layerId={l.id} wide={l.kind === 'text'} aspect={l.transform.aspect} />
