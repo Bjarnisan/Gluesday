@@ -1501,15 +1501,17 @@ async function gateG17(browser) {
     await page.keyboard.press('Escape');
     await sleep(500);
     // --- Export at Simple: open the chip, choose the big picture, close the chip again: the choice still counts
-    const exp = page.locator('.pk-dialog[aria-label="Export image"]');
-    await page.locator('.pk-quick').getByRole('button', { name: /^Export/ }).click();
+    const exp = page.locator('.pk-dialog[aria-label="Save or send"]');
+    await page.locator('.pk-quick').getByRole('button', { name: /^Save or send/ }).click();
     await exp.waitFor();
+    await sleep(600);
+    await exp.getByRole('button', { name: /^Just the picture/ }).click();
     await sleep(600);
     const chip = exp.locator('[data-level-chip]');
     await chip.click();
-    await exp.locator('.pk-chip, [role="radio"]').filter({ hasText: '2×' }).first().click();
+    await exp.locator('.pk-chip, [role="radio"]').filter({ hasText: 'Extra sharp' }).first().click();
     await chip.click();
-    check(G, 'Export: the size is hidden again behind the chip', (await exp.locator('.pk-chip, [role="radio"]').filter({ hasText: '2×' }).count()) === 0);
+    check(G, 'Export: the size is hidden again behind the chip', (await exp.locator('.pk-chip, [role="radio"]').filter({ hasText: 'Extra sharp' }).count()) === 0);
     const line = (await exp.locator('.lv-recap').textContent()) ?? '';
     const px = /(\d+) × (\d+) px/.exec(line)?.slice(1).map(Number) ?? null;
     check(G, `Export: the line under the chip tells the chosen size ("${line}")`, px?.[0] === 3000, line);

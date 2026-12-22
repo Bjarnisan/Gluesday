@@ -883,7 +883,7 @@ export class Engine {
    * Always the full render of the project, whatever the Render view switch says (exports, the Export dialog preview
    * and saved-file thumbnails: a toggle never changes exported pixels).
    */
-  async exportPng(scale = 1, quality: ExportQuality = 'final'): Promise<Blob> {
+  async exportPng(scale = 1, quality: ExportQuality = 'final', as?: Project): Promise<Blob> {
     // (again while the renderer changes under us: the file must come from the one the user sees now, with its programs ready)
     for (let tries = 0; tries < 20; tries++) {
       await this.modeSettled();
@@ -893,8 +893,10 @@ export class Engine {
       if (!this.pendingMode && !this.warming) break;
     }
     if (!this.renderer || !this.project) throw new Error('engine not attached');
-    const want = exportSize(this.project, scale);
-    const input = this.renderInput(this.project);
+    // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
+    const project = as ?? this.project;
+    const want = exportSize(project, scale);
+    const input = this.renderInput(project);
     const px = this.renderer.renderToPixelsAsync ? await this.renderer.renderToPixelsAsync(input, scale, quality) : this.renderer.renderToPixels(input, scale, quality);
     if (px.width !== want.w || px.height !== want.h) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
     const c = new OffscreenCanvas(px.width, px.height);
