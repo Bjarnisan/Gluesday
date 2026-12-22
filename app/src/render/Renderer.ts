@@ -526,7 +526,10 @@ export class Renderer {
   /** Starts the full piece program's compile in the driver's worker threads (non-blocking), a little after the first frame. */
   private prefetchFullPiece(): void {
     if (!LEAN_PIECE || this.kit.gl.isContextLost() || this.kit.isReady(...PIECE_FULL)) return;
-    this.kit.programAsync(...PIECE_FULL).catch((e: unknown) => console.error('[renderer] full piece program', e));
+    this.kit.programAsync(...PIECE_FULL).catch((e: unknown) => {
+      // (a throw-away renderer, the making-of film's, may give its context back while this is still compiling)
+      if (!this.kit.gl.isContextLost()) console.error('[renderer] full piece program', e);
+    });
   }
 
   private prog(name: string): Program {

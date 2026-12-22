@@ -405,8 +405,8 @@ async function firstCard(browser, size) {
     check(`${tag} save: ${card ? card.suggestedFilename() : 'no file'} holds the lettering`, inside.includes('HELLO'));
 
     // 8. export: the button in the bar, the dialog, the picture
-    await page.locator('.pk-menubar').getByRole('button', { name: /^Export/ }).first().click();
-    const exp = page.locator('.pk-dialog[aria-label="Export image"]');
+    await page.locator('.pk-menubar').getByRole('button', { name: /^Save or send/ }).first().click();
+    const exp = page.locator('.pk-dialog[aria-label="Save or send"]');
     await exp.waitFor({ timeout: 20000 });
     await sleep(800);
     await dialogCount(page, tag, 'Export', BUDGET['dialog:export']);

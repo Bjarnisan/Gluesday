@@ -58,7 +58,7 @@ try {
     for (const id of ids.slice(0, 2)) window.__store.getState().updateProject((d) => void (d.layers.find((l) => l.id === id).transform.x += 40), { label: 'Move' });
   });
 
-  const dialog = page.locator('.pk-dialog[aria-label="Export image"]');
+  const dialog = page.locator('.pk-dialog[aria-label="Save or send"]');
   const focused = () =>
     page.evaluate(() => {
       const e = document.activeElement;

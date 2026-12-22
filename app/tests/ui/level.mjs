@@ -1501,8 +1501,8 @@ async function gateG17(browser) {
     await page.keyboard.press('Escape');
     await sleep(500);
     // --- Export at Simple: open the chip, choose the big picture, close the chip again: the choice still counts
-    const exp = page.locator('.pk-dialog[aria-label="Export image"]');
-    await page.locator('.pk-quick').getByRole('button', { name: /^Export/ }).click();
+    const exp = page.locator('.pk-dialog[aria-label="Save or send"]');
+    await page.locator('.pk-quick').getByRole('button', { name: /^Save or send/ }).click();
     await exp.waitFor();
     await sleep(600);
     await exp.getByRole('button', { name: /^Just the picture/ }).click();

@@ -8,11 +8,15 @@ import type { ExportFinish } from '../model/captureLayout';
 import type { Project } from '../model/types';
 import { CANVAS_PRESETS, MM_PER_INCH, mmToPx, pxToMm } from '../model/units';
 import { exportSize, renderedCapture } from '../render/capture/caps';
+import { BLEED_MM, SHEETS, type SheetId } from './fold';
+import { envelopeText, paperPlan, type PaperPlan } from './paperPlan';
 
 export type ExportChoice = 'send' | 'post' | 'home' | 'photo' | 'shop' | 'picture';
 export type ExportFormat = 'png' | 'jpeg' | 'pdf';
 export type PostShape = '4:5' | '1:1' | '3:4' | '9:16';
 export type PhotoPaper = '10x15' | '13x18';
+/** How a printed card is made: one flat piece, or folded once. */
+export type Make = 'flat' | 'folded';
 
 export interface ExportOptions {
   format: ExportFormat;
@@ -28,6 +32,15 @@ export interface ExportOptions {
   small: boolean;
   shape: PostShape;
   paper: PhotoPaper;
+  /** Home and print shop. */
+  make: Make;
+  /** The paper in the home printer. */
+  sheet: SheetId;
+  /** Folded cards: words printed inside; empty = blank inside. */
+  message: string;
+  /** Print shop. */
+  bleed: boolean;
+  marks: boolean;
 }
 
 export const CHOICES: readonly { id: ExportChoice; title: string; about: string }[] = [
@@ -42,7 +55,9 @@ export const CHOICES: readonly { id: ExportChoice; title: string; about: string 
 export const isPrint = (c: ExportChoice): boolean => c === 'home' || c === 'photo' || c === 'shop';
 
 /** The formats that make sense for a choice, the default first. */
-export function formatsFor(c: ExportChoice): ExportFormat[] {
+export function formatsFor(c: ExportChoice, make: Make = 'flat'): ExportFormat[] {
+  // a folded card is pages with marks on them
+  if (make === 'folded' && (c === 'home' || c === 'shop')) return ['pdf'];
   if (c === 'home' || c === 'shop') return ['pdf', 'png', 'jpeg'];
   if (c === 'picture') return ['png', 'jpeg', 'pdf'];
   return ['jpeg', 'png'];
@@ -81,6 +96,11 @@ export function sizeText(wMm: number, hMm: number): string {
   return `${Math.round(wMm)} × ${Math.round(hMm)} mm (${(wMm / MM_PER_INCH).toFixed(1)} × ${(hMm / MM_PER_INCH).toFixed(1)} in)`;
 }
 
+/** US Letter where that is what printers hold, else A4. */
+export function defaultSheet(language = typeof navigator === 'undefined' ? '' : navigator.language): SheetId {
+  return /^(en|es)-(US|CA|MX)$/i.test(language) || /^fr-CA$/i.test(language) ? 'letter' : 'a4';
+}
+
 export function defaultOptions(choice: ExportChoice, project: Project): ExportOptions {
   const [w, h] = cardSizeMm(project.canvas);
   const print = isPrint(choice);
@@ -93,6 +113,11 @@ export function defaultOptions(choice: ExportChoice, project: Project): ExportOp
     small: true,
     shape: h > w ? '4:5' : '1:1',
     paper: Math.max(w, h) <= PHOTO_PAPERS['10x15'].longMm + 0.5 ? '10x15' : '13x18',
+    make: 'flat',
+    sheet: defaultSheet(),
+    message: '',
+    bleed: true,
+    marks: true,
   };
 }
 
@@ -146,6 +171,8 @@ export interface ExportPlan {
   heightMm: number;
   /** Photo prints: the card on the paper, and what part of its true size that is (1 = true size). */
   card: { widthMm: number; heightMm: number; of: number } | null;
+  /** Folded cards and print-shop files: what goes where on the page(s). */
+  paper: PaperPlan | null;
 }
 
 export function planExport(project: Project, choice: ExportChoice, options: ExportOptions): ExportPlan {
@@ -161,7 +188,7 @@ export function planExport(project: Project, choice: ExportChoice, options: Expo
     const heightMm = flat ? cardH : pxToMm(base.h, cardDpi);
     const width = over.width ?? size.w;
     const height = over.height ?? size.h;
-    return { choice, options, project: p, renderScale, width, height, place: null, dpi: (width / widthMm) * MM_PER_INCH, widthMm, heightMm, card: null, ...over };
+    return { choice, options, project: p, renderScale, width, height, place: null, dpi: (width / widthMm) * MM_PER_INCH, widthMm, heightMm, card: null, paper: null, ...over };
   };
 
   if (choice === 'photo') {
@@ -181,6 +208,21 @@ export function planExport(project: Project, choice: ExportChoice, options: Expo
       place: { x: Math.round((width - size.w) / 2), y: Math.round((height - size.h) / 2), w: size.w, h: size.h },
       card: { widthMm: pxToMm(base.w, cardDpi) * of, heightMm: pxToMm(base.h, cardDpi) * of, of },
     });
+  }
+
+  const folded = (choice === 'home' || choice === 'shop') && options.make === 'folded';
+  if (folded || (choice === 'shop' && (options.bleed || options.marks))) {
+    const paper = paperPlan(cardW, cardH, { folded, sheet: choice === 'home' ? options.sheet : null, bleed: options.bleed, marks: options.marks, message: options.message });
+    // the front at 300 dpi (or 600) at the size it is printed, which is smaller when the card had to shrink to fit
+    const renderScale = Math.min(MAX_SCALE, mmToPx(paper.front.w, PHOTO_DPI * options.detail) / base.w);
+    const size = exportSize(p, renderScale);
+    const dpi = (size.w / paper.front.w) * MM_PER_INCH;
+    // a PDF holds the pages; a picture file (print shop, flat) holds the front and its bleed only
+    const b = paper.bleedMm;
+    const pdf = options.format === 'pdf';
+    const extra = pdf ? 0 : 2 * Math.round((size.w / paper.front.w) * b);
+    const file = pdf ? { widthMm: paper.pageW, heightMm: paper.pageH } : { widthMm: paper.front.w + 2 * b, heightMm: paper.front.h + 2 * b };
+    return done(renderScale, { width: size.w + extra, height: size.h + extra, dpi, ...file, paper });
   }
 
   if (choice === 'post') {
@@ -212,12 +254,28 @@ export function describePlan(project: Project, plan: ExportPlan): string {
     const c = plan.card!;
     out.push(`A photo print of ${PHOTO_PAPERS[o.paper].name}. The whole card is on it, ${sizeText(c.widthMm, c.heightMm)}${c.of < 0.995 ? `, ${Math.round(c.of * 100)}% of its real size` : ''}, with a white border.`);
     out.push('Ask the shop not to enlarge or fill. The dashed line shows how much they may trim.');
+  } else if ((choice === 'home' || choice === 'shop') && plan.paper?.layout) {
+    const { layout, front, message } = plan.paper;
+    const small = layout.scale < 0.995 ? `, ${Math.round(layout.scale * 100)}% of the card’s size so that it fits` : '';
+    out.push(`A folded card, ${sizeText(front.w, front.h)} when closed${small}.`);
+    if (choice === 'home') {
+      out.push(message ? `Two pages for one sheet of ${SHEETS[o.sheet].name}: print on both sides and choose “flip on ${layout.flip} edge”.` : `One sheet of ${SHEETS[o.sheet].name}, blank inside.`);
+      out.push('In the print window choose “Actual size”. Cut at the corner marks, then fold at the dashed marks.');
+    } else {
+      out.push(`${message ? 'Outside and inside pages' : 'The outside, blank inside'}${o.bleed ? `, with ${BLEED_MM} mm extra around it (“bleed”)` : ''}${o.marks ? ' and cutting and fold marks' : ''}. Tell the shop it is folded.`);
+    }
+    out.push(envelopeText(front.w, front.h));
   } else if (choice === 'home') {
     out.push(`A ${FORMAT_NAME[o.format]} of exactly ${sizeText(plan.widthMm, plan.heightMm)}. ${table}`);
     out.push('In the print window choose “Actual size”, not “Fit to page”. Then cut along the edge of the card.');
+    out.push(envelopeText(plan.widthMm, plan.heightMm));
   } else if (choice === 'shop') {
-    out.push(`A ${FORMAT_NAME[o.format]} of exactly ${sizeText(plan.widthMm, plan.heightMm)}. ${table}`);
-    out.push('It has no extra margin for cutting (“bleed”) and no cutting marks. Ask the shop if they need them.');
+    const [w, h] = cardSizeMm(plan.project.canvas);
+    const marks = o.marks && o.format === 'pdf';
+    out.push(`A ${FORMAT_NAME[o.format]} for a card of exactly ${sizeText(w, h)}. ${table}`);
+    if (o.bleed) out.push(`It runs ${BLEED_MM} mm past the edges (“bleed”)${marks ? ' and has cutting marks' : ''}, as print shops ask.`);
+    else out.push(marks ? 'It has cutting marks but no “bleed”.' : 'It has no “bleed” and no cutting marks. Ask the shop if they need them.');
+    out.push(envelopeText(w, h));
   } else if (choice === 'post') {
     out.push(`A picture for a post, ${plan.width} × ${plan.height} dots. ${table} Nothing of the card is cut off.`);
   } else {

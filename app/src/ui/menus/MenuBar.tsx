@@ -75,7 +75,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'import', label: 'Import photos…', icon: 'image', accel: 'Ctrl+I', action: () => void A.importPhotos() },
         // there is no Add menu: Add sticker sits with the other things that bring something onto the card (same at every level)
         { id: 'sticker', label: 'Add sticker', icon: 'shape', action: () => void A.addSticker(), hint: 'A die-cut sticker with a white border (Add > Sticker)' },
-        { id: 'export', label: 'Export image…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage },
+        { id: 'export', label: 'Save or send…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage },
       ];
     case 'edit': {
       // (the labels are shown as the steps wrote them: "Undo Group 2 pieces", "Undo Hide group “Sleigh”": no lower-casing, which
@@ -441,7 +441,7 @@ export function MenuBar() {
         <IconButton icon="undo" label="Undo (Ctrl+Z)" size="sm" onClick={A.undo} disabled={!canUndo} />
         <IconButton icon="redo" label="Redo (Ctrl+Y)" size="sm" onClick={A.redo} disabled={!canRedo} />
         <IconButton icon="save" label="Save (Ctrl+S)" size="sm" onClick={() => void A.save()} />
-        <IconButton icon="export" label="Export image (Ctrl+E)" size="sm" onClick={A.exportImage} />
+        <IconButton icon="export" label="Save or send (Ctrl+E)" size="sm" onClick={A.exportImage} />
       </div>
       {local === 'ai-status' && createPortal(<AiStatusDialog />, document.body)}
     </div>

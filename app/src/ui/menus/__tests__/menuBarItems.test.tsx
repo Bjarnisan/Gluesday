@@ -200,7 +200,7 @@ describe('the "All settings" switch in the menu bar', () => {
     expect(html.indexOf('pk-projname')).toBeLessThan(quick);
     expect(quick).toBeGreaterThan(-1);
     expect(at).toBeGreaterThan(quick);
-    const rest = ['Undo (Ctrl+Z)', 'Redo (Ctrl+Y)', 'Save (Ctrl+S)', 'Export image (Ctrl+E)'].map((n) => html.indexOf(`aria-label="${n}"`));
+    const rest = ['Undo (Ctrl+Z)', 'Redo (Ctrl+Y)', 'Save (Ctrl+S)', 'Save or send (Ctrl+E)'].map((n) => html.indexOf(`aria-label="${n}"`));
     expect(rest.every((i) => i > at)).toBe(true);
     expect([...rest].sort((a, b) => a - b)).toEqual(rest);
     // exactly one switch in the whole bar

@@ -109,7 +109,7 @@ try {
       return JSON.stringify([s.project, s.past?.length, s.future?.length, s.dirty]);
     });
   const before = await snapshot();
-  const dialog = page.locator('.pk-dialog[aria-label="Export image"]');
+  const dialog = page.locator('.pk-dialog[aria-label="Save or send"]');
   const open = async () => {
     await page.keyboard.press('Control+e');
     await dialog.waitFor();
@@ -167,7 +167,10 @@ try {
       writeFileSync(join(OUT, `${id}-inside-the-pdf.jpg`), p.jpeg);
       const j = readJpeg(p.jpeg);
       info = { type: 'PDF', px: `${p.w}x${p.h}`, pageMm: p.mm.map((v) => v.toFixed(2)).join(' x '), pagePt: p.pt.join(' x '), dpi: (p.w / p.mm[0]) * 25.4 };
-      check(`${id}: PDF page ${info.pageMm} mm is the card (127 x 177.8), picture ${info.px}`, Math.abs(p.mm[0] - 127) < 0.05 && Math.abs(p.mm[1] - 177.8) < 0.05 && j.w === 1500 && j.h === 2100 && p.w === 1500, { p: { ...p, jpeg: j } });
+      // at home the page is the card; for a print shop it has 3 mm of bleed and the cutting marks around it
+      const [wantW, wantH] = id === 'shop' ? [143, 193.8] : [127, 177.8];
+      const [dotsW, dotsH] = id === 'shop' ? [1570, 2170] : [1500, 2100];
+      check(`${id}: PDF page ${info.pageMm} mm (want ${wantW} x ${wantH}), picture ${info.px}`, Math.abs(p.mm[0] - wantW) < 0.05 && Math.abs(p.mm[1] - wantH) < 0.05 && Math.abs(j.w - dotsW) <= 2 && Math.abs(j.h - dotsH) <= 2 && p.w === j.w, { p: { ...p, jpeg: j } });
     } else {
       const r = ext === 'png' ? readPng(f.bytes) : readJpeg(f.bytes);
       info = { type: ext.toUpperCase(), px: `${r.w}x${r.h}`, dpi: r.dpi, mm: r.dpi ? `${((r.w / r.dpi) * 25.4).toFixed(1)} x ${((r.h / r.dpi) * 25.4).toFixed(1)}` : null };

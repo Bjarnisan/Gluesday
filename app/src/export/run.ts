@@ -1,6 +1,7 @@
 /** The browser side of an export: render the plan, put the picture together, encode it, hand it over. */
 import { FORMAT_EXT, type ExportPlan } from './choices';
 import { setJpegDpi, setPngDpi } from './imageMeta';
+import { paperPdf, paperPreview, withBleed } from './paperDraw';
 import { makePdf } from './pdf';
 
 export interface MadeFile {
@@ -49,7 +50,19 @@ async function encode(src: OffscreenCanvas | Blob, type: 'image/png' | 'image/jp
   return bytes(await src.convertToBlob({ type, quality }));
 }
 
+/** The rendered front of a paper plan (folded card, print-shop file). */
+async function front(plan: ExportPlan, shrink: number): Promise<ImageBitmap> {
+  const { engine } = await import('../engine/Engine');
+  return createImageBitmap(await engine.exportPng(plan.renderScale * shrink, plan.project));
+}
+
 export async function previewBlob(plan: ExportPlan, longPx: number): Promise<Blob> {
+  if (plan.paper) {
+    const bmp = await front(plan, Math.min(1, longPx / Math.max(plan.width, plan.height)));
+    const page = await paperPreview(plan.paper, bmp, bmp.width, bmp.height, longPx);
+    bmp.close();
+    return page.convertToBlob({ type: 'image/png' });
+  }
   const src = await picture(plan, false, Math.min(1, longPx / Math.max(plan.width, plan.height)));
   return src instanceof Blob ? src : src.convertToBlob({ type: 'image/png' });
 }
@@ -57,7 +70,15 @@ export async function previewBlob(plan: ExportPlan, longPx: number): Promise<Blo
 export async function makeFile(plan: ExportPlan, name: string): Promise<MadeFile> {
   const { format, quality } = plan.options;
   let out: Uint8Array<ArrayBuffer>;
-  if (format === 'png') {
+  if (plan.paper) {
+    const bmp = await front(plan, 1);
+    if (format === 'pdf') out = await paperPdf(plan.paper, bmp, bmp.width, bmp.height, quality);
+    else {
+      const grown = withBleed(bmp, bmp.width, bmp.height, plan.paper);
+      out = format === 'png' ? setPngDpi(await encode(grown, 'image/png'), plan.dpi) : setJpegDpi(await encode(grown, 'image/jpeg', quality), plan.dpi);
+    }
+    bmp.close();
+  } else if (format === 'png') {
     out = setPngDpi(await encode(await picture(plan, false, 1), 'image/png'), plan.dpi);
   } else {
     const jpeg = setJpegDpi(await encode(await picture(plan, true, 1), 'image/jpeg', quality), plan.dpi);

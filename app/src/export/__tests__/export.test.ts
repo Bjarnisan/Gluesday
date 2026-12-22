@@ -7,7 +7,7 @@ import { layoutOf } from '../../render/capture/caps';
 import type { Project } from '../../model/types';
 import { jpegDpi, pngChunks, pngDpi, pxPerMetre, setJpegDpi, setPngDpi } from '../imageMeta';
 import { makePdf } from '../pdf';
-import { CHOICES, PHOTO_TRIM_MM, cardSizeMm, defaultOptions, describePlan, exportProject, planExport, sizeText, type ExportChoice, type ExportOptions, type PostShape } from '../choices';
+import { CHOICES, PHOTO_TRIM_MM, cardSizeMm, defaultOptions, describePlan, exportProject, formatsFor, planExport,sizeText, type ExportChoice, type ExportOptions, type PostShape } from '../choices';
 
 const crc32 = (b: Uint8Array) => {
   let c = 0xffffffff;
@@ -109,15 +109,37 @@ describe('What is it for?', () => {
   it('home and print shop: a PDF of the card at its true size', () => {
     for (const id of PRESETS) {
       const p = card(id);
+      const [w, h] = cardSizeMm(p.canvas);
       for (const c of ['home', 'shop'] as const) {
         const q = plan(p, c);
         expect(q.options.format).toBe('pdf');
-        expect([q.widthMm, q.heightMm]).toEqual(cardSizeMm(p.canvas));
-        expect([q.width, q.height]).toEqual([p.canvas.widthPx, p.canvas.heightPx]);
+        // home: the page is the card. Shop: the card is the trim box, on a page with room for bleed and marks
+        if (c === 'home') expect([q.widthMm, q.heightMm]).toEqual([w, h]);
+        else {
+          expect(q.paper!.trim).toEqual({ x: 8, y: 8, w, h });
+          expect(q.paper!.bleed).toEqual({ x: 5, y: 5, w: w + 6, h: h + 6 });
+          expect([q.widthMm, q.heightMm]).toEqual([w + 16, h + 16]);
+        }
+        expect(Math.abs(q.width - p.canvas.widthPx)).toBeLessThanOrEqual(1);
+        expect(Math.abs(q.height - p.canvas.heightPx)).toBeLessThanOrEqual(1);
         expect(q.dpi).toBeCloseTo(300, 0);
         expect(plan(p, c, { detail: 2 }).dpi).toBeCloseTo(600, 0);
       }
     }
+  });
+  it('folded cards are pages with marks: PDF only, the message on the second one', () => {
+    const p = card(PRESETS[0]);
+    const [w, h] = cardSizeMm(p.canvas);
+    for (const c of ['home', 'shop'] as const) {
+      expect(formatsFor(c, 'folded')).toEqual(['pdf']);
+      const blank = plan(p, c, { make: 'folded', format: 'pdf', message: '   ' });
+      expect(blank.paper!.message).toBeNull();
+      const said = plan(p, c, { make: 'folded', format: 'pdf', message: 'Hello' });
+      expect(said.paper!.message).toMatchObject({ text: 'Hello' });
+      expect(said.paper!.front.w / said.paper!.front.h).toBeCloseTo(w / h, 6);
+      expect(describePlan(p, said)).toContain('envelope');
+    }
+    expect(describePlan(p, plan(p, 'home', { make: 'folded', format: 'pdf', message: 'Hello' }))).toContain('flip on short edge');
   });
   it('photo prints are exactly the paper, the whole card inside a border wider than the lab trims, never enlarged', () => {
     for (const id of PRESETS)

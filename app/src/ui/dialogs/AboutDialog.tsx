@@ -17,7 +17,7 @@ const STEPS: { icon: IconName; title: string; text: string }[] = [
   { icon: 'text', title: 'Add letters & shapes', text: 'Use the tool strip on the left for cut-out lettering (every letter its own colour), paper shapes, freehand cuts, tape and glue smears.' },
   { icon: 'glue', title: 'Make it messy', text: 'Turn the skill slider down for wobbly early-years cuts, add more glue for smears and lifted corners, pick the paper: cardstock, glossy, magazine, newspaper…' },
   { icon: 'magic', title: 'Need more bits?', text: 'AI → Make a picture with AI… makes stars, ornaments or anything else on this computer, ready to print and cut.' },
-  { icon: 'export', title: 'Save & export', text: 'Ctrl+S keeps the project (with all photos and reference pictures). Ctrl+E exports a print-ready image.' },
+  { icon: 'export', title: 'Save & send', text: 'Ctrl+S keeps the project (with all photos and reference pictures). Ctrl+E makes a picture, a PDF or a film to send or print.' },
 ];
 
 const KEYS: [string, string][] = [
@@ -26,7 +26,7 @@ const KEYS: [string, string][] = [
   ['Ctrl+S', 'Save'],
   ['Ctrl+Shift+S', 'Save as'],
   ['Ctrl+I', 'Import photos'],
-  ['Ctrl+E', 'Export image'],
+  ['Ctrl+E', 'Save or send'],
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
   ['Ctrl+0 / Ctrl+1', 'Fit card / actual pixels'],
   ['Ctrl++ / Ctrl+−', 'Zoom in / out'],

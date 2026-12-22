@@ -4,10 +4,11 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { CHOICES, FORMAT_NAME, PHOTO_PAPERS, PHOTO_TRIM_MM, POST_SHAPES, defaultOptions, describePlan, exportRecap, formatsFor, isPrint, planExport, type ExportChoice, type ExportFormat, type ExportOptions, type PhotoPaper, type PostShape } from '../../export/choices';
+import { CHOICES, FORMAT_NAME, PHOTO_PAPERS, PHOTO_TRIM_MM, POST_SHAPES, defaultOptions, describePlan, exportRecap, formatsFor, isPrint, planExport, type ExportChoice, type ExportFormat, type ExportOptions, type Make, type PhotoPaper, type PostShape } from '../../export/choices';
+import { SHEETS, type SheetId } from '../../export/fold';
 import { canCopy, canShare, copyPicture, download, fmtBytes, makeFile, previewBlob, safeName, shareFile, type MadeFile } from '../../export/run';
 import { SendFilm } from '../../film/ui/SendFilm';
-import { Button, ChoiceChips, Dialog, DialogCloseButton, Field, Slider, Spinner, StickyNote, TextInput, Toggle } from '../kit';
+import { Button, ChoiceChips, Dialog, DialogCloseButton, Field, Slider, Spinner, StickyNote, TextArea, TextInput, Toggle } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import './dialogs.css';
@@ -33,6 +34,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const urls = useRef<string[]>([]);
+  const shownFor = useRef<ExportChoice | null>(null);
   const made = useRef<{ key: string; file: MadeFile } | null>(null);
 
   const options: ExportOptions | null = choice ? { ...defaultOptions(choice, project), ...changed } : null;
@@ -54,13 +56,18 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   }, [settingsKey]);
 
   // small preview of the file that will come out
-  const previewKey = JSON.stringify([choice, options?.table, options?.look, options?.detail, options?.small, options?.shape, options?.paper]);
+  const previewKey = JSON.stringify([choice, options && { ...options, quality: 0 }]);
   useEffect(() => {
     if (!plan) return;
     let alive = true;
-    setPreview(null);
+    // while words are typed the old preview stays; another choice starts from nothing
+    const typing = shownFor.current === choice;
+    shownFor.current = choice;
+    if (!typing) setPreview(null);
     (async () => {
       try {
+        await new Promise((r) => setTimeout(r, typing ? 300 : 0));
+        if (!alive) return;
         const blob = await previewBlob(plan, 420);
         if (!alive) return;
         const u = URL.createObjectURL(blob);
@@ -140,7 +147,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
 
   return (
     <Dialog
-      title="Export image"
+      title="Save or send"
       icon="export"
       onClose={close}
       width={760}
@@ -223,7 +230,29 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                   <ChoiceChips<PhotoPaper> ariaLabel="Print size" value={options.paper} onChange={(paper) => set({ paper })} columns={2} options={(Object.keys(PHOTO_PAPERS) as PhotoPaper[]).map((v) => ({ value: v, label: PHOTO_PAPERS[v].name, hint: `${PHOTO_PAPERS[v].shortMm} × ${PHOTO_PAPERS[v].longMm} mm` }))} />
                 </Setting>
               )}
-              {(canCopy() || share) && (
+              {(choice === 'home' || choice === 'shop') && (
+                <Setting level="simple">
+                  <div className="pk-field-label pk-np-label">How is the card made?</div>
+                  <ChoiceChips<Make>
+                    ariaLabel="How is the card made?"
+                    value={options.make}
+                    onChange={(make) => set({ make, format: formatsFor(choice, make)[0] })}
+                    columns={2}
+                    options={[
+                      { value: 'flat', label: 'Flat card', hint: 'One piece, printed on one side' },
+                      { value: 'folded', label: 'Folded card', hint: 'Folds once, like a greeting card' },
+                    ]}
+                  />
+                </Setting>
+              )}
+              {(choice === 'home' || choice === 'shop') && options.make === 'folded' && (
+                <Setting level="simple">
+                  <Field label="Message inside (or leave it blank)">
+                    <TextArea value={options.message} onChange={(v) => set({ message: v.slice(0, 500) })} rows={3} placeholder="Merry Christmas! Love from all of us." />
+                  </Field>
+                </Setting>
+              )}
+              {!isPrint(choice) && (canCopy() || share) && (
                 <Setting level="simple">
                   <div className="pk-exp-pass">
                     <span className="pk-dlg-hint">Or without a file:</span>
@@ -242,7 +271,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
               )}
               <Setting level="more">
                 <div className="pk-field-label pk-np-label">File type</div>
-                <ChoiceChips<ExportFormat> ariaLabel="File type" value={options.format} onChange={(format) => set({ format })} columns={formatsFor(choice).length} options={formatsFor(choice).map((v) => ({ value: v, label: FORMAT_NAME[v], hint: FORMAT_HINT[v] }))} />
+                <ChoiceChips<ExportFormat> ariaLabel="File type" value={options.format} onChange={(format) => set({ format })} columns={formatsFor(choice, options.make).length} options={formatsFor(choice, options.make).map((v) => ({ value: v, label: FORMAT_NAME[v], hint: FORMAT_HINT[v] }))} />
               </Setting>
               <Setting level="more">
                 <Slider label="JPEG quality" fx="jpeg" value={options.quality} min={0.6} max={1} step={0.01} onChange={(quality) => set({ quality })} format={(v) => `${Math.round(v * 100)}%`} ends={['Smaller file', 'Sharper']} disabled={options.format === 'png'} hint={options.format === 'png' ? 'Only for JPEG: a PNG keeps everything' : undefined} />
@@ -256,6 +285,22 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                 <Setting level="more">
                   <div className="pk-field-label pk-np-label">Size</div>
                   <ChoiceChips<'1' | '2'> ariaLabel="Size" value={options.detail === 2 ? '2' : '1'} onChange={(v) => set({ detail: v === '2' ? 2 : 1 })} columns={2} options={[{ value: '1', label: `Normal · ${project.canvas.dpi} dpi` }, { value: '2', label: `Extra sharp · ${project.canvas.dpi * 2} dpi`, hint: 'Four times the dots, slower' }]} />
+                </Setting>
+              )}
+              {choice === 'home' && options.make === 'folded' && (
+                <Setting level="more">
+                  <div className="pk-field-label pk-np-label">Paper in the printer</div>
+                  <ChoiceChips<SheetId> ariaLabel="Paper in the printer" value={options.sheet} onChange={(sheet) => set({ sheet })} columns={2} options={(Object.keys(SHEETS) as SheetId[]).map((v) => ({ value: v, label: SHEETS[v].name }))} />
+                </Setting>
+              )}
+              {choice === 'shop' && (
+                <Setting level="more">
+                  <Toggle label="Extra around the edges (bleed)" hint="3 mm past the cut, so that no white sliver shows" checked={options.bleed} onChange={(bleed) => set({ bleed })} />
+                </Setting>
+              )}
+              {choice === 'shop' && (
+                <Setting level="more">
+                  <Toggle label="Cutting marks" checked={options.marks} onChange={(marks) => set({ marks })} />
                 </Setting>
               )}
               {!isPrint(choice) && (
