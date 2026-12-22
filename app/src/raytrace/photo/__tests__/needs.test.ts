@@ -50,6 +50,7 @@ describe('what a card needs of the shader', () => {
       clear: { ...sheet, matter: 'glue-dry' }, crepe: { ...sheet, matter: 'tape-masking' }, marks: { ...sheet, matter: 'ink-wax' }, chips: { ...sheet, matter: 'glitter' },
       foil: { ...sheet, paper, metal: 0.9 }, coat: { ...sheet, paper, coat: { sigmaUm: 0.2, alpha: 0.1, peelSlope: 0, peelTileMm: 1 } },
       dots: { ...sheet, paper, print: { kind: 'screen' } as RtMaterial['print'] }, solid: { ...sheet, opacity: 0.5 }, wool: { ...sheet, matter: 'wool' },
+      leaf: { ...sheet, leaf: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] },
     };
     // every guess there can be, against every single thing on the card and all of them at once
     for (let bits = 0; bits < 1 << NEEDS.length; bits++) for (const on of [...NEEDS.map((n) => [sheet, every[n]]), Object.values(every)]) {
@@ -71,5 +72,6 @@ describe('what a card needs of the shader', () => {
     p.background.paper = { ...p.background.paper, type: 'foil' };
     p.layers = [{ kind: 'tape', tape: 'masking', visible: true }, { kind: 'glitter', visible: true }, { kind: 'glue', glue: 'pva', visible: false }] as unknown as Layer[];
     expect(needsOfCard(p)).toEqual(set('foil', 'clear', 'crepe', 'chips'));
+    expect(needsOfCard(p, true)).toEqual(set('foil', 'clear', 'crepe', 'chips', 'leaf'));
   });
 });

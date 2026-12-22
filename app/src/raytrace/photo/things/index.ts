@@ -5,17 +5,18 @@
  */
 import { hash01 } from '../../../render/util';
 import { matSdf, type WorkMat } from '../../../render/workSurface';
+import { groupIndex } from '../../../model/groups';
 import { resolveLook } from '../../../model/look';
 import type { Project } from '../../../model/types';
 import { pxPerMm } from '../../../model/units';
 import { mulberry32 } from '../../../util/random';
 import type { RtCamera, RtMaterial, RtScene, V3 } from '../../scene';
-import { ANGLES, aim } from '../camera';
+import { ANGLES, aim, STANDING, type Body as CardBody, type PhotoAngle } from '../camera';
 import { crumbs, scrap, shaving, thread, type Bit, type CutEdge } from './bits';
 import { brushed, crayon, glueBottle, glueStick, needle, scissors } from './tools';
 import { linear, stuff, type Body } from './mesh';
 import { FLAT, pencil, woodTexture } from './pencil';
-import { place, sliver, type Footprint, type Ground, type Pose } from './place';
+import { fromOutline, outline, place, sliver, type Footprint, type Ground, type Pose } from './place';
 
 /** The table's top under the card (table.ts GAP_MM). */
 const TABLE = -0.05;
@@ -28,8 +29,10 @@ export interface ThingsAt {
   /** The way from the card to the main lamp (any length); none = straight above. */
   lamp?: V3;
   mat: WorkMat | null;
-  /** Which camera choice this picture is of (ANGLES); none = the first. */
+  /** Which camera choice this picture is of (ANGLES, or STANDING for a card that stands); none = the first. */
   angle?: string;
+  /** A card that is not one sheet lying there (shape/standing.ts): its points, and the first ready picture of it. */
+  stands?: { body: CardBody; angle: PhotoAngle; aspect: number };
 }
 
 /** What the card is made of and how: its colours and shapes, and which tools it took. */
@@ -50,8 +53,9 @@ export interface CardFacts {
 export function cardFacts(p: Project): CardFacts {
   const count = new Map<string, number>(), cut = new Map<string, CutEdge>();
   const f: CardFacts = { colours: [], cuts: [], scissors: false, glueStick: false, glueBottle: false, drawn: false, sewn: false };
+  const groups = groupIndex(p);
   for (const l of p.layers) {
-    if (l.visible === false) continue;
+    if (!groups.visible(l)) continue;
     if (l.kind === 'craft') {
       f.sewn ||= l.craft === 'thread' || !!l.sewn;
       continue;
@@ -87,6 +91,14 @@ export function seenFrom(camera: RtCamera, z: number): (x: number, y: number, up
   };
 }
 
+/** Where a card that stands or lies open is on the table, with what it hides from the camera: a thing there would be under it or not seen. */
+export function covered(points: readonly V3[], eye: V3): [number, number][] {
+  return outline(points.flatMap((p): [number, number][] => {
+    const k = (eye[2] - TABLE) / (eye[2] - p[2]);
+    return p[2] < 0.8 * eye[2] ? [[p[0], p[1]], [eye[0] + (p[0] - eye[0]) * k, eye[1] + (p[1] - eye[1]) * k]] : [[p[0], p[1]]];
+  }));
+}
+
 interface Thing {
   body: Body;
   foot: Footprint;
@@ -97,11 +109,22 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
   const rnd = mulberry32(Math.floor(hash01(project.id, 'things') * 2 ** 31));
   const wood = rt.textures.push(woodTexture(rnd)) - 1;
   const lamp = at.lamp ?? [0, 0, 1], up = Math.max(0.25 * Math.hypot(...lamp), lamp[2]) || 1;
-  const view = (a: (typeof ANGLES)[number]) => seenFrom(aim(a, w, h, at.top, w > h ? 4 / 3 : 3 / 4, lamp[0]), TABLE);
+  const { stands } = at;
+  // (a card that stands has its own camera choices, aimed with its body; the first is the one they are placed for)
+  const angles = stands?.body.yaw === undefined ? ANGLES : STANDING, first0 = stands ? stands.angle : ANGLES[0];
+  const eyeOf = (a: PhotoAngle): RtCamera => aim(a, w, h, at.top, stands ? stands.aspect : w > h ? 4 / 3 : 3 / 4, lamp[0], stands?.body);
+  const camera = eyeOf(first0), over = stands && covered(stands.body.points, camera.eye);
+  // the near side: beyond the card's edge towards the camera. Only small, light things lie there (and a pencil along the edge).
+  const foot: readonly (readonly number[])[] = stands?.body.points ?? [[0, 0], [w, 0], [0, h], [w, h]];
+  const mid = [0, 1].map((k) => foot.reduce((s, p) => s + p[k], 0) / foot.length);
+  const far = Math.hypot(camera.eye[0] - mid[0], camera.eye[1] - mid[1]) || 1, toward = [(camera.eye[0] - mid[0]) / far, (camera.eye[1] - mid[1]) / far];
+  const ahead = (x: number, y: number): number => (x - mid[0]) * toward[0] + (y - mid[1]) * toward[1], edge = Math.max(...foot.map((p) => ahead(p[0], p[1])));
   const ground: Ground = {
+    front: { is: (x, y) => ahead(x, y) > edge, along: Math.atan2(toward[0], -toward[1]) },
     w, h,
+    from: over && ((x, y) => fromOutline(over, x, y)),
     shadow: [-lamp[0] / up, -lamp[1] / up],
-    seen: view(ANGLES[0]),
+    seen: seenFrom(camera, TABLE),
     under: (x, y, r) => {
       if (!mat) return -1;
       const d = matSdf({ mat }, { x, y });
@@ -114,7 +137,11 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
   const favour = (x: number, y: number): boolean => y < 0 || (left ? x < 0 : x > w);
   const facts = cardFacts(project);
   const out: Pose[] = [];
-  const other = ANGLES.slice(1).find((a) => a.id === at.angle), own = other && view(other);
+  // (another camera choice: what is in its picture, and not behind a card that stands)
+  const other = angles.slice(1).find((a) => a.id === at.angle), own = other && ((a: PhotoAngle) => {
+    const its = eyeOf(a), seen = seenFrom(its, TABLE), hidden = stands && covered(stands.body.points, its.eye);
+    return (x: number, y: number, up?: number): [number, number] => (hidden && fromOutline(hidden, x, y) === 0 ? [9, 9] : seen(x, y, up));
+  })(other);
   /** `on`: what they may lie on top of; `up`: how high above the table they are put. */
   const lay = (things: Thing[], on: readonly Pose[] = [], up = 0): (Pose | null)[] => {
     const poses = place(rnd, things.map((t) => ({ ...t.foot, cover: [...t.foot.cover] })), {
@@ -127,7 +154,7 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
       if (!p) return;
       out.push(p);
       // (the other cameras see other parts of the table: a tool one of them would show only a sliver of is left out of its picture)
-      if (own && things[i].foot.tool && sliver(p.cover, things[i].foot.high, own)) return;
+      if (own && things[i].foot.tool && sliver(p.cover, things[i].foot.high, own, ground.shadow)) return;
       rt.meshes.push(...things[i].body.put(rt.materials, p.x, p.y, TABLE + up - (mat && !p.mat ? mat.thick : 0), p.turn));
     });
     return poses;
@@ -143,16 +170,16 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
     body: tool.body,
     foot: {
       cover: Array.from({ length: along + 1 }, (_, i): [number, number, number] => [(tool.length * i) / along, 0, FLAT + 1]),
-      high: 2 * FLAT, tool: true, face: [tool.length - 4, 0], show: [0.45, 0.7, 0.92], turn: 0, give: Math.PI,
+      high: 2 * FLAT, tool: true, front: 'along', face: [tool.length - 4, 0], show: [0.45, 0.7, 0.92], turn: 0, give: Math.PI,
     },
   }]);
-  if (facts.scissors) one(scissors(rnd, rt.textures.push(brushed(rnd)) - 1), { ...free([0.45, 0.65, 0.85]), tool: true, face: [0, 0] });
-  if (facts.glueStick || facts.glueBottle) one(facts.glueStick ? glueStick(rnd) : glueBottle(rnd), { ...free([0.6, 0.65, 1]), tool: true });
+  if (facts.scissors) one(scissors(rnd, rt.textures.push(brushed(rnd)) - 1), { ...free([0.45, 0.65, 0.85]), tool: true, front: 'never', face: [0, 0] });
+  if (facts.glueStick || facts.glueBottle) one(facts.glueStick ? glueStick(rnd) : glueBottle(rnd), { ...free([0.6, 0.65, 1]), tool: true, front: 'never' });
   // offcuts of the papers this card is made of: their grain and thickness, in its colours, in a small heap
   const paper = rt.materials.find((m) => m.paper && !m.film && !m.flakeMm && !m.coat && !(m.metal && m.metal > 0));
   const like = (colour: string): RtMaterial => {
     const color = linear(colour);
-    return paper ? { ...paper, color, texture: undefined, skin: undefined, behind: undefined, print: undefined } : stuff(color, 0.5, 0.04, { thicknessMm: 0.25 });
+    return paper ? { ...paper, color, texture: undefined, skin: undefined, behind: undefined, print: undefined, leaf: undefined } : stuff(color, 0.5, 0.04, { thicknessMm: 0.25 });
   };
   const many = 2 + (rnd() < 0.6 ? 1 : 0), heap: Pose[] = [];
   for (let i = 0; i < many; i++) {
@@ -170,7 +197,7 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
       return { body: bit.body, foot: { cover: bit.cover, high: bit.high, ...free([0.5, 1, 1]), by: tip } };
     }));
   }
-  if (facts.drawn) one(crayon(rnd, linear(facts.colours[0])), { ...free([0.6, 0.8, 1]), tool: true });
+  if (facts.drawn) one(crayon(rnd, linear(facts.colours[0])), { ...free([0.6, 0.8, 1]), tool: true, front: 'never' });
   const colour = linear(facts.thread ?? facts.colours[Math.floor(rnd() * facts.colours.length)]);
   if (facts.sewn) {
     // (one thing: the thread runs through the eye of the needle)

@@ -196,6 +196,9 @@ void main() {
     // (the two gradient taps come below the early discard: the enlarged quad of the edge fibres costs one tap away from edges)
     F = textureLod(u_fields, v_tex / u_texSize, lodF);
   }
+  // a second line in G (below 0) says this stretch is torn, whatever cut the rest of the piece (a torn half fetched back
+  // from the desk: build/keptPiece.ts)
+  torn = torn || (!card && F.g < -0.5);
   float e = F.r * mmPerTex;
   // B < 0: the edge of a tear where the BACK skin is the missing one (build/rasterize.ts stampThin)
   float tornBack = clamp(-F.b, 0.0, 1.0);
@@ -748,7 +751,7 @@ void main() {
     looseLin = mix(col, mix(dull, vec3(1.0), 0.09), k);
   }
   if (efEdge && u_efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, u_efB.x);
-  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, frontE, dyedLook ? 1.0 : 0.0, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
+  if (!card || edgeOn) cutEdge(torn ? 2 : u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, frontE, dyedLook ? 1.0 : 0.0, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
   // the closed slit itself, fading towards its tip with B: a cut is a dark hairline (the shadow between
   // the lips); an over-tear shows its fibrous light core with the dark hairline in the middle
   float slitL = slitC * smoothstep(0.45, 0.9, F.b);

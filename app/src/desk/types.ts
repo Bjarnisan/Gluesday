@@ -9,7 +9,7 @@
  * Never stored: pixels, placed scraps, and the outline of a piece that is still on the card (the card itself has it).
  */
 import type { MarkTool } from '../build/marks/types';
-import type { CutToolId, GlueTypeId, ID, PaperTypeId, RGB, TapeKind, Vec2 } from '../model/types';
+import type { CutToolId, GlueTypeId, ID, Layer, PaperTypeId, RGB, TapeKind, Vec2 } from '../model/types';
 
 /** Version of the `desk` block. A block from a newer version is left out on open (project/zip.ts), the card still opens. */
 export const DESK_VERSION = 1;
@@ -36,6 +36,8 @@ export interface DeskPaper {
   c?: RGB | RGB[];
   /** The photo printed on it: asset id, crop in source px, and the printed size in mm (centred on the piece's frame). */
   pic?: { a: ID; crop: [number, number, number, number]; w: number; h: number };
+  /** It shows its own colour and no print: a tear has only a barely paler rim (absent = only on a dyed sheet). */
+  own?: true;
   /** Grain angle in the piece's frame, radians (absent = 0). */
   g?: number;
 }
@@ -98,6 +100,10 @@ export interface DiscardEvent extends EventBase {
   flip?: true;
   /** Thrown with some feeling: 0..1 further than usual (absent = 0). */
   far?: number;
+  /** The layer as it was, so that it can be fetched back (desk/putBack.ts). Absent (an older file) = it stays here. */
+  src?: Layer;
+  /** The scraps of this event that have been fetched back already (ScrapShape.key). */
+  taken?: string[];
 }
 
 /** Tape: the torn-off end left when a strip was laid, or the wad a removed strip was rolled into. */
@@ -220,6 +226,8 @@ export interface ScrapShape {
   shot?: string;
   /** Drawn mirrored, face and all (a piece that was mirrored on the card). */
   flip?: boolean;
+  /** Fetched back to the card: not there any more (the others of its event lie where they lay). */
+  gone?: true;
   /** Thrown further than usual, 0..1. */
   far?: number;
   seed: number;
@@ -274,6 +282,8 @@ export interface DeskView {
   light: { dir: readonly [number, number, number]; rgb: readonly [number, number, number] };
   /** Card mm rectangle that is not painted on (the photographed picture, unless scraps belong in it); null = only the card. */
   keepOut: { x0: number; y0: number; x1: number; y1: number } | null;
+  /** Paint on the card too (the scrap in somebody's hand). */
+  overCard?: boolean;
   /** Something is moving (a zoom, a tidy-up): a quick picture will do, a full one follows when it rests. */
   draft?: boolean;
 }

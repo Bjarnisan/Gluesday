@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { mk } from '../../../model/__tests__/groupsKit';
 import { createProject, createShapeLayer } from '../../../model/factory';
 import type { Project } from '../../../model/types';
 import type { RtScene } from '../../scene';
@@ -66,6 +67,17 @@ describe('things on the table', { timeout: 60000 }, () => {
     expect(shown / IDS.length).toBeLessThan(0.98);
   });
 
+  it('leaves out what is hidden with its group', () => {
+    const base = createProject(), heart = createShapeLayer(base, 'heart', '#b3202a');
+    const card = (visible: boolean): Project => {
+      const p = mk([['G', 'a']], { groups: { G: { visible } } });
+      return { ...base, groups: p.groups, layers: [{ ...heart, id: p.layers[0].id }] };
+    };
+    expect(cardFacts(card(true)).colours).toEqual(['#b3202a']);
+    expect(cardFacts(card(false)).colours).not.toContain('#b3202a');
+    expect(cardFacts(card(false)).scissors).toBe(false);
+  });
+
   it('brings the tools this card took, and no others', () => {
     const p = createProject();
     expect(cardFacts(p)).toMatchObject({ colours: [p.background.color], scissors: false, glueStick: false, drawn: false, sewn: false });
@@ -78,6 +90,24 @@ describe('things on the table', { timeout: 60000 }, () => {
     expect(sewn).toMatchObject({ scissors: false, glueStick: false, sewn: true });
   });
 
+  it('puts no large tool between the card and the camera', () => {
+    const near: number[][] = [];
+    for (const id of IDS) {
+      const p = createProject(), rt = scene();
+      const poses = addThings(rt, { ...p, id, layers: [createShapeLayer(p, 'heart', '#b3202a')] }, at);
+      // (tools: scissors and glue, and the pencil, which may lie along the edge)
+      for (const q of poses) if (q.tool) {
+        const x = q.cover.reduce((a, c) => a + c[0], 0) / q.cover.length, y = q.cover.reduce((a, c) => a + c[1], 0) / q.cover.length;
+        if (y > at.h + 10) near.push([x, y, Math.abs(Math.sin(q.turn)), q.high]);
+      }
+    }
+    // (only the pencil, which is low, and lying along)
+    for (const [, , across, high] of near) {
+      expect(high).toBeLessThan(10);
+      expect(across).toBeLessThan(0.5);
+    }
+  });
+
   it('knows a sliver of a tool from a tool and from none', () => {
     // (a picture that ends at x = 100 both ways)
     const seen = (x: number, y: number): [number, number] => [x / 100, y / 100];
@@ -86,6 +116,8 @@ describe('things on the table', { timeout: 60000 }, () => {
     expect(sliver(stick(90), 26, seen)).toBe(true); // one end only
     expect(sliver(stick(108), 26, seen)).toBe(true); // only its side reaches in
     expect(sliver(stick(130), 26, seen)).toBe(false); // not there
+    expect(sliver([[115.5, 118, 25]], 8, seen)).toBe(true); // a wide loop, only just over a corner
+    expect(sliver(stick(130), 26, seen, [-1, 0])).toBe(true); // not there, but its shadow is
   });
 
   it('keeps the rules with every tool there is', () => {

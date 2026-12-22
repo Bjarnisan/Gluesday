@@ -44,7 +44,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 44 | 76 | 1 | 30 | 21 | 0 | 0 | 6 | 178 | 41 | 137 |
+| CUT | 45 | 76 | 1 | 30 | 21 | 0 | 0 | 6 | 179 | 42 | 137 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 1 | 8 | 74 | 15 | 59 |
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 63 | 13 | 50 |
 | GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
@@ -56,7 +56,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **507** | **381** | **15** | **261** | **63** | **2** | **50** | **31** | **1310** | **296** | **1014** |
+| **Total** | **508** | **381** | **15** | **261** | **63** | **2** | **50** | **31** | **1311** | **297** | **1014** |
 
 ### Gaps (Not started)
 
@@ -1583,14 +1583,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Correlation of band width with convex curvature on harness tears ≥0.3.
 - Evidence: build order D15 C7 -> cut-scale-grain W2, edges W4 (design notes, not in repo). Missing: Band width following convexity.
 - Note: r ≥ 0.3 is [E]. The convexity rule comes from PAPER_MECHANICS change 7 and is not named in the D15 row; make sure the role picks it up.
-- Note: 22 Dec: the research on real tears (`references/research/EDGE_SIMULATION.md`) supports this only weakly: one of four measured stretches was clearly wider on bulges than two unrelated lines would give. The band in `app/src/cut/tornLine.ts` therefore follows the side the hand pulls to, not the convexity. Treat r ≥ 0.3 as likely, not proven.
+- Note: 22 Dec: the research on real tears (`references/research/EDGE_SIMULATION.md`) supports this only weakly: one of four measured stretches was clearly wider on bulges than two unrelated lines would give. The band in `app/src/cut/tornLine.ts` therefore follows the side the hand pulls to, not the convexity. Treat r ≥ 0.3 as likely, not proven. Since CUT-179 the band is also up to half as wide again where the tear turns, most on a bulge; the correlation is not measured.
 
 **CUT-132 · White band width per paper** — *Partly met* (owner: build order) · deduced
 
 - Torn white-band width per paper: copy paper 0.3-1.5 mm, coated magazine 0.5-2 mm and brilliant white, cardstock 1-3 mm with visible ply steps, uncoated newsprint 0.5-2 mm grey-white and translucent (back print faintly visible), RC photo paper 0.2-1 mm and clean.
 - Source: Deduced from `references/03-torn-edges/NOTES.md` §1.1, §1.5, §1.6, §1.9: Calibration facts from real photos; the generator must honour them for each paper type.
 - Check: Measure band width on harness tears per paper against the 03 ground-truth photos.
-- Evidence: `app/src/cut/torn.ts` coreMm = paper.tearCoreMm x TORN.core by level, at most a quarter of the narrowest feature, half on dyed-through paper, varied along the tear by `app/src/cut/tornLine.ts` coreGap; `app/src/model/papers.ts` tearCoreMm per paper. Missing: Cardstock ply steps and the translucent grey-white newsprint band; no role names them (closest: C7, edges W4).
+- Evidence: `app/src/cut/torn.ts` coreMm = paper.tearCoreMm x TORN.core by level, at most a quarter of the narrowest feature, half on dyed-through paper, varied along the tear by `app/src/cut/tornLine.ts` coreGap, open stretches about twice as wide since CUT-179; `app/src/model/papers.ts` tearCoreMm per paper. Missing: Cardstock ply steps and the translucent grey-white newsprint band; no role names them (closest: C7, edges W4).
 - Note: Estimates from photos; tune on ground truth.
 
 **CUT-133 · Torn core is always matte** — *Planned* (owner: build order: W4 edges) · deduced
@@ -1932,6 +1932,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: U080.
 - Check: Freehand cut, "Window", draw a loop.
 - Evidence: `app/src/candle/tissue.ts`; `candle.test.ts` ("the scrap of tissue behind a window").
+
+**CUT-179 · A wider white strip along a torn edge** — *Met* (owner: team/wide-tear) · user
+
+- The pale strip along a torn edge is wide in places (up to about 3 mm on large pieces of printer paper) and nearly gone a few centimetres further, in every way of showing the card. It is broader where the tear runs across the fibres and where it changes direction. A small piece gets a strip that fits its size, so letters stay easy to read. Skill makes it neater, but it is how paper tears and no mistake, so it is there at every level.
+- Source: 22 Dec. Asked on the review site "Should the white strip along a torn edge be wider?", after pictures in Standard, 3D paper and Ray traced: "Yes, wider everywhere" (owner).
+- Check: On a torn sheet of 80 mm the widest places are over 1.6 and under 3.3 mm and a tenth of the edge has under 0.2 mm; the mean falls from Kindergarten over Weekend crafter to Master; a letter stroke of 4.5 mm gains less than 0.12 mm; Standard, 3D paper, Ray traced and its photo draw the same strip.
+- Evidence: `app/src/cut/tornLine.ts` coreGap (`wide`, `across`, `turn`, WIDE_MAX_MM), `app/src/cut/torn.ts` TORN.wide and lostRuns, `app/src/build/rasterize.ts` stampTornLine, `app/src/build/burnPiece.ts` STRIP_BURNS, `app/src/raytrace/materials.ts` faceTexture. Tests: `tornLine.test.ts` "wide in places and nearly gone in others", "a wide band is broader across the fibres", "a barb the hand made keeps its print", "a wide band runs out where the back skin takes over", "fire takes the strip where it burns", "is carried in the G field below 0"; `materials.test.ts` "draws the torn band where the second line says". Mean width round the 80 mm tree, 4 seeds, before and after: Daycare 0.62 and 0.87 mm, Kindergarten 0.57 and 0.86, Weekend crafter 0.46 and 0.75, Master 0.41 and 0.64, God-like 0.45 and 0.68; one place in a hundred is wider than 2.3 mm at Weekend crafter (1.2 before).
+- Note: These are the pieces. A card whose own edge is torn is torn only in Standard, with a guessed narrow strip; in 3D paper and Ray traced it is a plain rectangle. At Daycare a curl of the paper of about 1 mm can still be bare all through.
 
 ### Superseded in CUT
 
@@ -5303,7 +5311,9 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The final picture in Ray traced may take ten minutes or more. Paper has thickness, fibres and bends; tape and glue are real bodies; light comes from a believable room and falls on a card lying on a real table, seen through a camera. The view while you work stays fast.
 - Source: U083.
 - Check: Side by side with real photos of handmade cards at the same size, a fresh viewer cannot quickly say which is the computer picture.
-- Evidence so far (light, camera, table): View > Take a photo…; `app/src/raytrace/photo/__tests__/photo.test.ts`, `app/scripts/photo-ui.mjs`, docs/RAYTRACING.md "Taking a photo". A blank white card shows its bow and surface under the low window. Still short of the real macro photo: details of 0.1 mm have about a fifth of its light and dark. Light over a bare white card, lamps and bend together: 24, 21, 10 and 24 % on the four measured cards (limit 25 %); its brightest part 240 to 246 of 255 ("Whiter, like the photo"). Materials: dried glue shows by its shine, glitter glue is red from the side, torn bands are felted, tape has straight sides, white card keeps a fine tooth because the noise filter follows the slope of the paper (`app/src/raytrace/matter/` and its `matter.test.ts`, `app/src/raytrace/shape/`, the filter in `shaders.ts`; error against 1500 samples 0.91 % on white card). First picture in about 12 s (median), 9-18 s. The table is measured oak (b33981e). Crumpled cards have sharp folds, poured glitter lies on the glue, burnt edges are charred and clear tape is clean (a7eca0b; `app/src/raytrace/shape/creases.ts`, `onGlue.ts`, `shapeOn.test.ts`). A tour of every kind of card found these faults: folding cards, pop-ups, open doors and advent calendars come out as one flat sheet without a word; hot glue and dried white glue look like beige paint; foil and glitter paper too dark; no gloss on photo paper and stickers; newspaper loses its lines; cotton looks sandy; the snowflake is too thick. Not yet judged by a fresh viewer.
+- Evidence so far (light, camera, table): View > Take a photo…; `app/src/raytrace/photo/__tests__/photo.test.ts`, `app/scripts/photo-ui.mjs`, docs/RAYTRACING.md "Taking a photo". A blank white card shows its bow and surface under the low window. Still short of the real macro photo: details of 0.1 mm have about a fifth of its light and dark. Light over a bare white card, lamps and bend together: 24, 21, 10 and 24 % on the four measured cards (limit 25 %); its brightest part 240 to 246 of 255 ("Whiter, like the photo"). Materials: dried glue shows by its shine, glitter glue is red from the side, torn bands are felted, tape has straight sides, white card keeps a fine tooth because the noise filter follows the slope of the paper (`app/src/raytrace/matter/` and its `matter.test.ts`, `app/src/raytrace/shape/`, the filter in `shaders.ts`; error against 1500 samples 0.91 % on white card). First picture in about 12 s (median), 9-18 s. The table is measured oak (b33981e). Crumpled cards have sharp folds, poured glitter lies on the glue, burnt edges are charred and clear tape is clean (a7eca0b; `app/src/raytrace/shape/creases.ts`, `onGlue.ts`, `shapeOn.test.ts`). A tour of every kind of card found these faults: folding cards, pop-ups, open doors and advent calendars come out as one flat sheet without a word; hot glue and dried white glue look like beige paint; foil and glitter paper too dark; no gloss on photo paper and stickers; newspaper loses its lines; cotton looks sandy; the snowflake is too thick. Not yet judged by a fresh viewer. Torn edges: the photo shows the wider strip of CUT-179, and the view while you work now draws the same strip (before, it guessed an even one all round).
+- Owner's answers, 22 Dec: the table looks used, evening photos are a little darker, one side of a card may be up to 30 % darker in photos (25 % elsewhere), glitter paper lies between a deep colour and bright white sparks, saved pictures show the A3 mat. Built: used tables, evenings, felt, linen and kraft (f9f0ed7e). Being built: glitter paper, the mat in saved pictures.
+- Folding cards (4f059a8c): the photo window asks "How is the card?" and photographs the card standing, open or closed; `app/src/raytrace/shape/standing.ts`, docs/RAYTRACING.md "A card that folds". Open: doors, pop-ups and advent calendars still come out flat and the window says so; the fold of a crumpled card is too straight.
 - Things on the table (team/photo-things): a switch, off unless asked for, lays a pencil, offcuts, scissors, glue and the like round the card; `app/src/raytrace/photo/__tests__/things.test.ts`, docs/RAYTRACING.md "Taking a photo".
 
 ### Superseded in RND
@@ -7467,6 +7477,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: G11 UI tests.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/desk/`, DeskLayer and DeskBroom mounted in `Viewport.tsx`; tests `desk/__tests__/{controls,motion,place,session,shapes}`. 
 
+**DOC-285 · Fetch a thrown-away piece back** — *Partly met* (owner: team/desk-scraps) · user
+
+- "Should you be able to pick up pieces from the desk and use them again?" "Yes, as it lies there" ("Like a real desk. Torn stays torn").
+- A deleted piece is dragged from the desk back onto the card and glued down as it lay: turned as it lay, only the torn half or letter that was taken, a crumpled ball flattened with its creases. One undo step. Also from the broom and the desk's right-click menu ("Put back on the card: …"). Escape or letting go off the card leaves it.
+- The torn edge is the same on the desk and on the card: a pale core on a printed piece, hardly any rim on a piece that shows only its own colour (as the program's own tear cut draws it).
+- Check: `desk/__tests__/putBack.test.ts`; headless browser at 1440 (Daycare) and 1024 (Master), desk and card side by side.
+- Missing: not by dragging in 3D paper and Ray traced; offcuts, tape wads and backings cannot be taken; a half or a letter comes back without the pen lines drawn on the piece; creases are drawn on the piece, not simulated like the card's; pieces thrown away before this cannot be taken; the dents of pieces that lay on top are not kept; in the tilted views a fetched half shows no core along its tear.
+
 **DOC-206 · 'Scraps in the picture' toggle** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Scraps are not in exports or captured photos by default; a per-card 'Scraps in the picture' toggle (Render tab, Camera > Table) turns the table on and widens the card framing margin so nearby scraps are in shot; surrounds without a table never show scraps.
@@ -8529,8 +8547,9 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - One switch shows hands cut out of card in the animations: crumpling first, then everything else a hand does.
 - Deduced: off at first; one shared set of hands for the whole program, cut at the card's skill level; they never catch the pointer or hide what must be clicked; none with less motion.
 - Source: review site, 22 Dec: "Make it an option. Will have to add hand for all the other stuff as well then".
+- Owner, 22 Dec: placing a piece with hands on takes about 1 second ("A little faster, about 1 second"; it was 1.6).
 - Check: a film of each animation with the switch on; pictures unchanged with it off.
-- Evidence so far: three example films (3143fb19).
+- Evidence so far: three example films (3143fb19). Steps 1 and 2 of 5 (branch team/hands): the switch and the card colour in the View menu, the crumple film, and laying, dropping, sticking, taping and moving pieces. Which hand does what, or why none: docs/HANDS.md. Tests: app/src/hands/__tests__, app/src/fx/__tests__/placeHands.test.ts. Open: steps 3 (tools), 4 (deleting), 5 (receiver pages and films).
 
 ### Superseded in UI
 

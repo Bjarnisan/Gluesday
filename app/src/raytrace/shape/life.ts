@@ -110,6 +110,8 @@ export const LIFE: PhotoShape = {
   rimMm: 0.22,
   rim: (skill, d) => 1 - (0.12 + 0.12 * Math.min(1, messOf(skill))) * Math.max(0, 1 - d / 0.22),
   tear: tearOf,
+  // (office paper: twelve layers of 0.3 mm card go into no pair of scissors)
+  snow: { thicknessMm: 0.11, stiffness: 0.25, lift: 0.4 },
   tape(l) {
     const seed = hashSeed(l.seed, 'tape-life'), rnd = mulberry32(seed), messy = messOf(l.laid?.skill ?? 0.5), half = l.lengthMm / 2, wide = l.widthMm / 2;
     // a hand lays a strip with a few pinched wrinkles across it and some trapped air; its ends do not lie down quite

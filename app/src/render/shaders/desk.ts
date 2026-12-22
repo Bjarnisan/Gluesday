@@ -10,7 +10,7 @@
  *          mm size; laminate: stone-like printed mottle, speckle, soft sheen; bench: satin enamel with orange peel, specks, scratches
  *   mat    rounded box (radius 8 mm, thickness 3 mm): bevel band, rim line, side face, cast shadow and AO on the table,
  *          the printed 10 mm / 50 mm grid (lines 0.30 / 0.55 mm), 5 mm dashed half lines, 1 mm ticks and cm numerals in a
- *          12 mm strip along the top and left edges (seven-segment capsules, 4 mm high), 30 / 45 / 60 degree rays and a
+ *          12 mm strip along the top and left edges (4 mm high, of arcs and straight strokes), 30 / 45 / 60 degree rays and a
  *          protractor arc, rubber micro grain, healed scars, ragged ink edges
  *   card   the card shadow on the mat (the SAME millimetre shadow model as the mat shadow, DESK_SHADOW below, which the
  *          photographed table of W7 shares) and an early-out under the card interior (alpha 0: the card composite
@@ -81,6 +81,29 @@ export const DESK_CARD_REST_MM = 0.45;
 export const DESK_EDGE_PX = 1.3;
 /** Table kind index in the shader. */
 export const DESK_TABLE_KIND_INDEX: Readonly<Record<TableKind, number>> = { wood: 0, laminate: 1, bench: 2 };
+
+/** Half the height and width of a digit, measured in the middle of its stroke (mm). */
+const DH = (MAT_DIGIT_MM - MAT_DIGIT_STROKE_MM) / 2, DW = (0.575 * MAT_DIGIT_MM - MAT_DIGIT_STROKE_MM) / 2;
+interface Digit {
+  /** Upper and lower bowl: middle, half width, half height; then the corner cut out of it: beyond `x` on that side, below (upper bowl) or above (lower bowl) `y`. */
+  up?: [mid: number, w: number, h: number, side?: 1 | -1, x?: number, y?: number];
+  low?: [mid: number, w: number, h: number, side?: 1 | -1, x?: number, y?: number];
+  /** Straight strokes from point to point, at most four points. */
+  line?: [x: number, y: number][];
+}
+/** 0 to 8, in halves of the digit's width (x) and height (y); a 9 is a 6 upside down. */
+const DIGIT_SHAPES: Digit[] = [
+  { up: [0, 1, 1] },
+  { line: [[-0.5, 0.62], [0.15, 1], [0.15, -1]] },
+  { up: [1 - DW / DH, 1, DW / DH, -1, -0.788, 1 - DW / DH], line: [[0.788, 1 - (1.616 * DW) / DH], [-1, -1], [1, -1]] },
+  { up: [0.55, 0.88, 0.45, -1, 0.1, 0.6], low: [-0.45, 1, 0.55, -1, 0.1, -0.6] },
+  { line: [[1, -0.42], [-1, -0.42], [0.35, 1], [0.35, -1]] },
+  { low: [-0.39, 1, 0.61, -1, 0.6, -0.62], line: [[0.8, 1], [-0.7, 1], [-0.72, 0.1]] },
+  { up: [0, 1, 1, 1, 0, 0.58], low: [-0.39, 1, 0.61] },
+  { line: [[-1, 1], [1, 1], [-0.2, -1]] },
+  { up: [0.55, 0.88, 0.45], low: [-0.45, 1, 0.55] },
+];
+const FAR = 99;
 
 /** GLSL float literal (never an integer, never exponent form). */
 function gf(x: number): string {
@@ -219,9 +242,23 @@ vec3 gLc;  // key irradiance at this pixel: the key colour with a very gentle fa
 `;
 
 const TICK_TO = `vec3(${MAT_TICK_TO_MM.map(gf).join(', ')})`;
+/** DIGIT_SHAPES as constants of the shader, mm. */
+const DIGITS = ((): string => {
+  const table = (name: string, row: (d: Digit) => number[]): string => `const vec4 ${name}[${DIGIT_SHAPES.length}] = vec4[](${DIGIT_SHAPES.map((d) => `vec4(${row(d).map(gf).join(', ')})`).join(', ')});`;
+  const both = (d: Digit, of: (b: NonNullable<Digit['up']>) => number, none: number): number[] => [d.up, d.low].map((b) => (b ? of(b) : none));
+  const line = (d: Digit, of: (p: [number, number]) => number): number[] => [0, 1, 2, 3].map((i) => (d.line ? of(d.line[Math.min(i, d.line.length - 1)]) : FAR));
+  return [
+    table('D_HALF', (d) => [...both(d, (b) => b[1] * DW, 1), ...both(d, (b) => b[2] * DH, 1)]),
+    table('D_MID', (d) => [...both(d, (b) => b[0] * DH, FAR), ...both(d, (b) => b[3] ?? 1, 1)]),
+    table('D_CUT', (d) => [...both(d, (b) => (b[4] ?? FAR) * DW, FAR), (d.up?.[5] ?? 0) * DH, (d.low?.[5] ?? 0) * DH]),
+    table('D_X', (d) => line(d, (p) => p[0] * DW)),
+    table('D_Y', (d) => line(d, (p) => p[1] * DH)),
+  ].join('\n');
+})();
+
 /**
  * The mat's print by itself, for whoever draws the same mat in another way (a photo of the card). MAT_PRINT_FUNCS needs deskConstants()
- * and noiseH(['sdDigit']); MAT_INK are the lines of main that work out `ink` (0..1) from mp (mat-local mm, y up), pix and e (mm per pixel, the edge
+ * and nothing else; MAT_INK are the lines of main that work out `ink` (0..1) from mp (mat-local mm, y up), pix and e (mm per pixel, the edge
  * ramp), G.x (the rubber's grain, -1..1), u_matRect and u_matPar.
  */
 export const MAT_PRINT_FUNCS = `float stp(float x, float edge, float e) { return smoothstep(edge - 0.5 * e, edge + 0.5 * e, x); }
@@ -266,7 +303,8 @@ vec3 sdRBoxG(vec2 p, vec2 hb, float r) {
 // in the ruler strips where the grid is not drawn, the ticks: half lines x, y; dashes along y, x).
 float printInk(vec2 q, float pix, float e, float lw, float bw, vec4 b) {
   vec4 a = gridCov4(q.xyxy, vec4(K_GRID, K_GRID, K_BOLD, K_BOLD), vec4(lw, lw, bw, bw), pix, e, vec4(K_BOLD / K_GRID, K_BOLD / K_GRID, 0.0, 0.0));   // fine x, y; bold x, y
-  float keep = (1.0 - 0.8 * a.x) * (1.0 - 0.8 * a.y) * (1.0 - 0.95 * a.z) * (1.0 - 0.95 * a.w) * (1.0 - 0.35 * b.x * b.z) * (1.0 - 0.35 * b.y * b.w);
+  float half_ = mix(0.33, 0.2, smoothstep(0.06, 0.2, pix));   // the half lines step back from further away, or every square looks full
+  float keep = (1.0 - 0.8 * a.x) * (1.0 - 0.8 * a.y) * (1.0 - 0.95 * a.z) * (1.0 - 0.95 * a.w) * (1.0 - half_ * b.x * b.z) * (1.0 - half_ * b.y * b.w);
   float we = eFor(0.8 * lw, pix, e);
   float w8 = 0.8 * lw;
   vec3 dr = abs(q.x * K_RAYY - q.y * K_RAYX);
@@ -274,6 +312,21 @@ float printInk(vec2 q, float pix, float e, float lw, float bw, vec4 b) {
   vec3 ray = 1.0 - 0.5 * step(0.0, q.x * K_RAYX + q.y * K_RAYY) * cr;
   float arc = 1.0 - 0.55 * step(0.0, q.x) * step(0.0, q.y) * lineCov1(abs(length(q) - K_ARC), w8, we);
   return 1.0 - keep * ray.x * ray.y * ray.z * arc;
+}
+// The digits of the ruler: arcs and straight strokes, as they are printed on such mats (DIGITS). p from the middle of the digit, y up.
+// Signed distance to the edge of the ink, negative inside. (Numbers from a table, one piece of code for all ten: it has to build fast.)
+${DIGITS}
+float sdDigit(vec2 p, int n) {
+  if (n == 9) { p = -p; n = 6; }   // a 6 upside down
+  vec4 half_ = D_HALF[n], mid = D_MID[n], cut = D_CUT[n], x = D_X[n], y = D_Y[n];
+  // two bowls: rounded boxes, the upper and the lower one, each open where a corner is cut out of it
+  vec2 r = min(half_.xy, half_.zw), qx = abs(p.x) - half_.xy + r, qy = abs(p.y - mid.xy) - half_.zw + r, mx = max(qx, 0.0), my = max(qy, 0.0);
+  vec2 bowl = max(abs(sqrt(mx * mx + my * my) + min(max(qx, qy), 0.0) - r), min(mid.zw * p.x - cut.xy, vec2(cut.z - p.y, p.y - cut.w)));
+  // three strokes, one after the other
+  vec3 ex = x.yzw - x.xyz, ey = y.yzw - y.xyz, px = p.x - x.xyz, py = p.y - y.xyz, k = clamp((px * ex + py * ey) / max(ex * ex + ey * ey, 1e-6), 0.0, 1.0);
+  px -= k * ex; py -= k * ey;
+  vec3 bar = sqrt(px * px + py * py);
+  return min(min(bowl.x, bowl.y), min(bar.x, min(bar.y, bar.z))) - 0.5 * K_STROKE;
 }
 `;
 export const MAT_INK = `    float matW = u_matRect.z - u_matRect.x, matHt = u_matRect.w - u_matRect.y;
@@ -286,7 +339,7 @@ export const MAT_INK = `    float matW = u_matRect.z - u_matRect.x, matHt = u_ma
     float along = topStrip ? mp.x : mp.y;
     float tdist = topStrip ? matHt - mp.y : mp.x;
     // one gridCov4 for both: in a strip the ticks (1, 5, 10 mm), elsewhere the half lines and the dashes
-    vec4 bc = gridCov4(strip ? vec4(along) : vec4(q - K_HALF, q.yx), strip ? vec4(K_TICK, K_HALF, K_GRID, 1.0) : vec4(K_GRID, K_GRID, ${gf(MAT_DASH_MM.period)}, ${gf(MAT_DASH_MM.period)}),
+    vec4 bc = gridCov4(strip ? vec4(along) : vec4(q - K_HALF, q.yx - K_HALF), strip ? vec4(K_TICK, K_HALF, K_GRID, 1.0) : vec4(K_GRID, K_GRID, ${gf(MAT_DASH_MM.period)}, ${gf(MAT_DASH_MM.period)}),
                        strip ? vec4(${MAT_TICK_LINE_MM.map(gf).join(', ')}, 0.0) : vec4(${gf(MAT_HALF_LINE_MM)}, ${gf(MAT_HALF_LINE_MM)}, ${gf(MAT_DASH_MM.on)}, ${gf(MAT_DASH_MM.on)}), pix, e, strip ? vec4(K_HALF / K_TICK, K_GRID / K_HALF, 0.0, 0.0) : vec4(0.0));
     float ink = printInk(q, pix, e, u_matPar.z, u_matPar.w, bc) * inGrid;
     float tk = 0.0, num = 0.0;
@@ -302,7 +355,7 @@ export const MAT_INK = `    float matW = u_matRect.z - u_matRect.x, matHt = u_ma
         float dc = -${gf(MAT_DIGIT_STEP_MM / 2)} * float(cnt) + (float(slot) + 0.5) * ${gf(MAT_DIGIT_STEP_MM)};
         int pw = cnt - 1 - slot;
         int dv = pw == 2 ? 100 : (pw == 1 ? 10 : 1);
-        float dd = sdDigit(vec2(loc.x - dc, loc.y), (n / dv) % 10, 0.5 * (K_DIGIT - K_STROKE), K_STROKE);   // outer height = K_DIGIT
+        float dd = sdDigit(vec2(loc.x - dc, loc.y), (n / dv) % 10);   // outer height = K_DIGIT
         float lim = topStrip ? matW - 6.0 : matHt - K_BAND - 5.0;
         bool valid = n >= 1 && float(n) * K_GRID < lim && slot >= 0 && slot < cnt;
         num = valid ? smoothstep(0.5 * e, -0.5 * e, dd) * numVis : 0.0;
@@ -610,7 +663,7 @@ export function buildDeskFs(opts: { probe?: boolean } = {}): string {
 layout(location=0) out vec4 o_color;
 ${DESK_UNIFORM_BLOCK}
 ${COLOR}
-${noiseH(['bandFbm4', 'specks', 'vis', 'sdRBox', 'sdDigit'])}
+${noiseH(['bandFbm4', 'specks', 'vis', 'sdRBox'])}
 ${deskConstants()}
 ${DESK_SHADOW}
 ${DESK_VARS}
