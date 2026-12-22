@@ -125,3 +125,9 @@ Nothing below has been downloaded or looked at. Sizes and licences are as the pa
 | 15 | "(365 challenge) Week 10, fingerprint on white paper", ambabheg | CC BY 2.0 per Openverse; 1024 x 683; ? | [page](https://www.flickr.com/photos/31518985@N04/51932294486) | White paper macro; the one close-up candidate |
 
 Commons search was refusing requests ("too busy"), so Commons was searched by category only. A later pass may find more.
+
+## Fetched on 22 December
+
+The owner said yes to the pictures needed. In `references/14-paper-macro-textures` (pictures stay out of git): 6 and 15 from their Flickr pages at 1024 px, and a CC0 watercolour paper photo from itch.io. Number 15 fills the close-up gap for white paper: the fingerprint gives a scale of about 0.04 mm/px. Number 6 turned out to be stacks on a shelf, useful for colour only.
+
+Not fetched: Wikimedia Commons answered "too many requests" (4, 5, 7 to 10; try again later, slowly). Unsplash and StockSnap refuse automated visits (1 to 3, 13, 14).
