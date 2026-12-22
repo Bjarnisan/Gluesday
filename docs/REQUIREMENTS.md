@@ -7677,7 +7677,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - In the 3D paper mode a folded card can be seen Closed, Open and Standing and its outer edge dragged; a page in the strip turns to that page and editing goes on flat; Escape goes back. No other new control.
 - Source: the owner's yes to the card with four pages and the 3D paper.
-- Evidence: `app/src/ui/pages/card3d`. Missing: ink drawings on turned pages, light through paper, 30 pictures a second while moving (about 18 measured on a busy machine).
+- Evidence: `app/src/ui/pages/card3d` and its tests (every kind of layer on every turned page, both folds); drawing and handwriting seen on all four pages of both folds in the app. Missing: light through paper, 30 pictures a second while moving (median 45 ms, about 22 a second, at 99–100 % processor load; not measured on a quiet machine).
 
 ## User interface (UI)
 

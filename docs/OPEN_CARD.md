@@ -75,8 +75,16 @@ front can be dragged. A page in the strip turns the card to that page and editin
 `cardView.ts` moves it and hands it to the renderer through `ThreeRenderer.pose`, `project.ts` places the grip. Nothing
 is stored with the card. The crease, its skew and how far the card closes follow the skill. Exports are always flat.
 
-Not yet: light through paper on the folded sheet (off), ink drawings on turned pages, dragging the edge of a standing
-card.
+Drawing and handwriting stay on their own page's leaf, and every kind of layer is tested on every turned page of both
+folds (`card3d/__tests__/everyKindPosed.test.ts`). While the card moves a picture gets one light pass (hard shadow
+edges); it softens when it stops.
+
+Not yet: light through paper on the folded sheet (off), relief of crayon and paint lit for the turned page (it is lit as
+if the page lay flat), dragging the edge of a standing card.
+
+Open question: in a top fold each page reads upright on the unfolded sheet, so the back reads upside down on the card
+standing as a tent, seen from behind.
+
 ## Known limits of this version
 
 - A crooked fold shows in the open spread only (off centre, askew, unevenly pressed; always a straight line). The spread's outer edges stay a rectangle:
