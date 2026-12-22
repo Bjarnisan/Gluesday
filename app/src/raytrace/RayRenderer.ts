@@ -653,7 +653,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (l.surround !== 'table' && !holed) return { color: l.surround === 'scanner-lid' ? [0.75, 0.75, 0.73] : l.surround === 'none' ? [0.3, 0.27, 0.24] : [0.01, 0.01, 0.01] };
     // (and a crumpled card has drawn its edges in: the table lies under all of it)
     const seen = holed || !!project.crease;
-    const key = [project.canvas, project.background, project.lighting, project.finish, !!project.crease];
+    const key = [project.canvas, project.background, project.lighting, project.finish, !!project.crease, input.workSurface];
     const rect = [...l.frameRect] as Box;
     const dpmm = project.canvas.dpi / 25.4;
     const mm: Box = [rect[0] / dpmm, rect[1] / dpmm, (rect[2] - rect[0]) / dpmm, (rect[3] - rect[1]) / dpmm];

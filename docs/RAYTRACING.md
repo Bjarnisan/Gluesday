@@ -326,7 +326,7 @@ with the processor almost fully taken by other programs; they have not been repe
   card lies on it and which colours it has in this look, and the print is the text of `shaders/desk.ts` itself (`MAT_PRINT_FUNCS`, `MAT_INK`),
   so lines and digits are where one sees them while working. It is a body: 3 mm thick, rounded corners and edge, on the oak, which lies turned
   under it as `tablePlacement` says. A photo adds the fine grain of moulded plastic (0.2-0.5 mm, 3 to 5 % light and dark, as measured on a real
-  mat), a dull shine, and ink that is thin in the pits. Standard's files and their endless mat (`surface()` kind 2) are not touched.
+  mat), a dull shine, and ink that is thin in the pits.
 - **The job** (`job.ts`) lives outside the window, on an engine of its own (`session.ts`) with a copy of the card. The window can be
   closed; the photo goes on. *Stop and keep it* ends it early, *Cancel* drops it. If the graphics card fails, the last picture is kept.
 - **Nothing stands still while it gets ready.** The frame shows the card at once, as the program draws it but seen from the camera
