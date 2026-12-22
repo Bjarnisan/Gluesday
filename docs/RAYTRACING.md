@@ -134,7 +134,7 @@ Same card, light from low on the left, pieces glued loosely. Compared with real 
 
 **Still behind Standard**
 - Wrinkles from wet glue and creases in tape that lies over an edge are weaker or missing: the shared 3D scene has no such shapes.
-- Foil creases are soft and rounded, not the flat sharp-edged facets of real foil and of Standard.
+- Glitter card is darker than in Standard in the dim rooms (studio, fireside, candles, flatbed scanner).
 - Curved thin paper can show small flat facets close up (the scene's triangles are about 1 mm).
 
 Some of what Standard has more of is not realism. Its pale scratches on dyed letters are listed as a fault in
@@ -164,6 +164,11 @@ a room (256 x 256, `room.ts`), baked by Standard's own environment code when the
 a window where the key lamp is, a ceiling lamp, walls, a floor and two dark things. Only the sharp part of a surface's mirror
 reflection looks into it (roughness under 0.15 fully, over 0.4 not at all), and only bounces that left a mirror do. Matte paper and
 the white card are unchanged. Lamps are still sampled directly, so the room adds the window frame and walls round their highlights.
+
+Straight down, the rays are parallel, but the room is looked up as a mirror seen from Standard's camera above the card would
+(`away` in `shaders.ts`). Three things are matched by eye to Standard and are not physics: a photo print takes in a little less of a
+bright window than a mirror (`soft`), some chips of glitter card are turned to the main lamp and whitened (`GLINT_SHARE`), and
+glitter glue keeps less of its painted colour (`GEL_DEEP`, `GEL_TINT`). Foil uses the facet field of 3D paper and Standard.
 
 ## What ray tracing cannot fix
 

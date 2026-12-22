@@ -3,6 +3,7 @@
  * and `surfaceAt`, which puts them together at a hit. `Mat`, `P`, the textures and rand2() come from shaders.ts.
  */
 import { MOMENT_RANGE, SLOPE_RANGE } from '../three/material/noise';
+import { TOOTH_CELLS } from '../three/material/textures';
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { FLAT } from './skin';
 
@@ -36,7 +37,9 @@ fn paperDetail(m: Mat, p: vec2f, px: f32) -> Detail {
   d.slope = vec4f(sF * m.fibre.y + sT2 * m.relief.y, sF * (m.fibre.y * m.fibre.z) + sT2 * (m.relief.y * m.relief.z));
   d.rest = m.fibre.y * m.fibre.y * pRest(tF, sF) + m.relief.y * m.relief.y * 0.5 * (pRest(tT, sT) + pRest(tU, sU));
   if (m.relief.w > 0.0) {
-    let tC = pTap(q, m.incl.w, 3, px); let tD = pTap(R * q, m.incl.w * 1.37, 3, px); let c1 = pSlope(tC); let c2 = pSlope(tD);
+    // (foil: the flat facets and pointed creases of the 3D paper and Standard modes)
+    let ly = select(3, 4, m.metal > 0.5 && m.extra.x == 0.0);
+    let tC = pTap(q, m.incl.w, ly, px); let tD = pTap(R * q, m.incl.w * 1.37, ly, px); let c1 = pSlope(tC); let c2 = pSlope(tD);
     let c = (c1 * 0.8 + (c2 * R) * 0.6) * m.relief.w;
     d.crumple = c; d.slope += vec4f(c, c); d.rest += m.relief.w * m.relief.w * (0.64 * pRest(tC, c1) + 0.36 * pRest(tD, c2));
   }
@@ -101,14 +104,15 @@ fn hash4(p: vec2f) -> vec4f {
   return fract((q.xxyz + q.yzzw) * q.zywx);
 }
 /** A layer of tilted mirror chips: their normal tilt, how dark the gaps, how bright the chip, and the spread left unresolved. */
-struct Flakes { tilt: vec2f, dark: f32, bright: f32, rest: f32 };
+struct Flakes { tilt: vec2f, dark: f32, bright: f32, rest: f32, glint: f32 };
 const FLAKE_TILT = 0.42;
+const GLINT_SHARE = 0.035;   // chips of glitter card that happen to face the main lamp: the near-white points
 fn flakes(mm: vec2f, size: f32, px: f32, seed: f32) -> Flakes {
   // a cell is never smaller than about 1.5 px: it then stands for many chips, whose spread moves into the roughness
   let lod = max(log2(px * 1.5 / size), 0.0);
   let l0 = floor(lod);
   let R = mat2x2f(0.8, 0.6, -0.6, 0.8);
-  var r = Flakes(vec2f(0.0), 0.0, 0.0, 0.0);
+  var r = Flakes(vec2f(0.0), 0.0, 0.0, 0.0, 0.0);
   for (var i = 0; i < 2; i++) {
     let w = select(lod - l0, 1.0 - (lod - l0), i == 0);
     if (w <= 0.0) { continue; }
@@ -130,6 +134,7 @@ fn flakes(mm: vec2f, size: f32, px: f32, seed: f32) -> Flakes {
     r.rest += w * FLAKE_TILT * FLAKE_TILT * (1.0 - 1.0 / (n * n));
     r.dark += w * mix(0.2, smoothstep(0.2, 0.5, best), 1.0 / n);
     r.bright += w * mix(0.5, h.z, 1.0 / n);
+    r.glint += w * step(1.0 - GLINT_SHARE, h.w) / n;
   }
   return r;
 }
@@ -250,13 +255,23 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
     if (m.coat.x > 0.0) {
       // orange peel of the coating, and the sheet's crumples
       let tP = pTap(p.xy + fract(m.fleck.w * vec2f(3.71, 9.17)) * 53.0, m.coat.w, 1, px); let sP = pSlope(tP);
-      nc = normalize(nOut - vec3f(sP * m.coat.z + q.crumple, 0.0));
+      // (the slight curl of a photo print, as wide as in the 3D paper mode)
+      let wave = pSlope(pTap(p.xy + 31.0, ${TOOTH_CELLS * 18}.0, 1, px)) * m.extra.w * 0.3;
+      nc = normalize(nOut - vec3f(sP * m.coat.z + q.crumple + wave, 0.0));
       s.ac = sqrt(m.coat.y * m.coat.y + m.coat.z * m.coat.z * pRest(tP, sP));
     }
     if (m.extra.x > 0.0) {
       let f = flakes(p.xy, m.extra.x, px, m.fleck.w);
       ns = normalize(nOut - vec3f(f.tilt, 0.0)); nd = normalize(nOut - vec3f(f.tilt * 0.3, 0.0));
-      col = min(mix(col, vec3f(dot(col, vec3f(0.2126, 0.7152, 0.0722))), 0.1) * (0.75 + 0.5 * f.bright) * (1.0 - 0.55 * f.dark), vec3f(0.97));
+      // (no greying: in a bright window a greyed red chip mirrors pink)
+      col = min(col * (0.75 + 0.5 * f.bright) * (1.0 - 0.55 * f.dark), vec3f(0.97));
+      if (f.glint > 0.0 && P.lightCount > 0u) {
+        let lamp = scn.lights[0];
+        let to = select(lamp.dir, normalize(lamp.center - p), lamp.kind < 1.5);
+        ns = normalize(mix(ns, normalize(to + wo + vec3f(0.15 * f.tilt, 0.0)), f.glint));
+        nd = normalize(mix(nd, nOut, f.glint));
+        col = mix(col, vec3f(0.9), f.glint);
+      }
       metal = m.metal;
       alpha = min(1.0, sqrt(0.05 * 0.05 + q.rest + f.rest));
     }
@@ -267,6 +282,8 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
         // a skin: relief, and how much it mirrors (films have cut their uv already)
         let k = skinAt(m, select(uv, (uv - m.fibre.xy) / m.fibre.zw, m.fibre.z > 0.0), nOut);
         ns = k.n; nd = select(nOut, k.n, m.fleck.y > 1.5); m.f0 = k.f0; alpha = k.alpha;
+        // (tape is creped and never quite flat on the paper: it does not show the window's panes as a clean mirror would)
+        if (m.fleck.y > 1.1 && m.fleck.y < 1.3) { sharp = 0.2; }
         nd = normalize(mix(nd, vec3f(0.0, 0.0, 1.0), m.fleck.x));
         // (light comes through wool: its walls away from the lamp are not dark)
         if (m.fleck.x > 0.0) { side = normalize(mix(ng, vec3f(0.0, 0.0, 1.0), 0.9)); }
@@ -276,7 +293,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
         ns = normalize(nOut + k.mirror * vec3f((k.h.xy - 0.5) * ${GG.tilt}, 0.0)); nd = ns;
         s.m = 1.0; s.k = 1.0; s.fc = select(GEL_SHEEN, 0.04, m.fibre.w > 0.5); s.ac = 0.25; coatK = -1.0;
         // a flake that mirrors a lamp is nearly white (1.5 and 0.2: matched by eye to 3D paper)
-        s.F0 = min(vec3f(1.0), 1.5 * metal * k.cover * mix(col, vec3f(1.0), 0.2 * k.mirror)); metal = 0.0; col *= 1.0 - m.metal;
+        s.F0 = min(vec3f(1.0), 1.1 * metal * k.cover * col); metal = 0.0; col *= 1.0 - m.metal;
         sharp = 1.0;
       } else if (m.relief.y > 0.0) {
         // clear glue: round the sharp glint a broad soft one, and light that goes round inside
@@ -310,9 +327,13 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
   if (coatK < 0.0) { coatK = s.k; } else { s.m = 1.0 - coatK; }
   if (m.relief.x < 1.5 || b > 0u || m.paper > 0.5) { s.F0 = mix(vec3f(m.f0), col, metal); if (m.paper < 0.5 && b == 0u) { s.F0 += m.fleck.w * col; } }
   s.R *= 1.0 - metal; s.T *= 1.0 - metal;
+  // (the clear lacquer over the dye: where a facet mirrors the lamp the glint is nearly white, not only red)
+  if (b == 0u && m.paper > 0.5 && m.metal > 0.5 && m.extra.x == 0.0) { s.F0 = mix(s.F0, vec3f(1.0), 0.012); }
   // (from the roughness of the stuff itself: the spread of facets too fine to see does not make foil matte)
   if (sharp < 0.0) { sharp = select(sharpness(select(alpha, m.rough, m.paper > 0.5)), 1.0, m.metal > 0.0); }
   s.w = sharp; s.wc = sharpness(s.ac);
+  // (a photo print is not optically flat: its reflection of the window is broad and soft)
+  if (m.extra.w > 0.0) { s.ac = max(s.ac, /*PRINT_HAZE*/ 0.02); }
   s.n = ns; s.nd = nd; s.ng = side; s.nc = nc; s.a = max(0.02, alpha); s.ac = max(0.02, s.ac); s.k = coatK;
   let lr = max(s.R.x, max(s.R.y, s.R.z)); let lt = max(s.T.x, max(s.T.y, s.T.z));
   let cosv = clamp(dot(wo, ns), 0.0, 1.0);

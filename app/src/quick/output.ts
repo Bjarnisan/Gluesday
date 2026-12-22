@@ -1,6 +1,7 @@
 /** The two ways out of the quick card: a picture, or paper. The screens call these two functions and nothing else. */
 import { refreshAiStatus } from '../ai/status';
 import { engine } from '../engine/Engine';
+import { cutOut } from '../crumple/record';
 import type { Project } from '../model/types';
 import { listBackendProjects, saveProjectAs } from '../project/io';
 import { sanitizeProjectName } from '../project/zip';
@@ -9,11 +10,12 @@ import { useStore } from '../state/store';
 const fileName = (s: string): string => s.trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').slice(0, 60) || 'card';
 
 /** The whole card at print size (300 dpi). */
-const picture = (): Promise<Blob> => engine.exportPng(1);
+/** (A crumpled card without a table: see-through beyond its wavy edge.) */
+const picture = (p: Project): Promise<Blob> => (p.crease ? engine.exportPng(1, 'final', cutOut(p)) : engine.exportPng(1));
 
 /** Saves the card to the Downloads folder; returns the file name. */
 export async function savePicture(project: Project): Promise<string> {
-  const url = URL.createObjectURL(await picture());
+  const url = URL.createObjectURL(await picture(project));
   const a = document.createElement('a');
   a.href = url;
   a.download = `${fileName(project.name)}.png`;

@@ -18,6 +18,7 @@ import { backLayers } from '../craftbox/backSide';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { exportSize } from '../render/capture/caps';
+import { forFile } from '../render/edgeWarp';
 import { createGluePass } from '../glue/gluePass';
 import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
 import { FLAME_FPS, STEADY, flameAt, flameMoves, type Flame } from '../candle/flame';
@@ -1163,7 +1164,8 @@ export class Engine {
     }
     if (!this.renderer || !this.project) throw new Error('engine not attached');
     // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
-    const project = as ?? this.project;
+    // (a crumpled card without a table: a straight edge, unless the file may be see-through, render/edgeWarp.ts)
+    const project = tilted ? as ?? this.project : forFile(as ?? this.project);
     const want = exportSize(project, scale);
     // (edit: the time view leaves single pieces out of the picture, src/timemachine/maps.ts)
     const made = (): RenderInput => (edit ? edit(this.renderInput(project)) : this.renderInput(project));

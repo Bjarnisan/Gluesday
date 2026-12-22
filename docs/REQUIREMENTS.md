@@ -7891,9 +7891,10 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-273 · The card can be crumpled into a ball, thrown and smoothed out again** — *Met* · user
 
 - The user's own card is squeezed into a ball, thrown, picked up and smoothed; the film is the real calculation, not a prepared one. The creases are saved with the card and show on screen, in export and in print. What comes loose follows the real glue. One undo brings the card back, and it can be stopped at any time.
-- Source: 22 Dec. The owner's answer to the crumple experiment: "Yes, with the ball and the throw".
+- The outline stays wavy and the corners bent on the desk, in all three renderers, in saved pictures, films and the envelope. In print and in the cut-out kit it is straight, so that it fits the paper.
+- Source: 22 Dec. The owner's answers: to the crumple experiment "Yes, with the ball and the throw"; about the edges "Yes on the screen, straight in print".
 - Check: Edit > Crumple the card…; `app/src/crumple/__tests__`.
-- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`. Open: the outline stays straight in Standard.
+- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`, `render/edgeWarp.ts`, `crumple/__tests__/edge.test.ts`.
 
 **DOC-274 · Cards with parts that move, from ready-made mechanisms** — *Partly met* · user
 
@@ -7923,7 +7924,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - The owner saw the experiment and answered "Yes, as a real part of the card": the stain is saved and is there in pictures, films and what you send; the wet cocoa and the towel are made better.
 - Deduced: stored per card, per piece and per page with a version and a check on load; one undo step; every renderer shows it; a slid piece takes its part and leaves a clean patch; waves as relief; "Spill cocoa" beside "Hold a match", by keyboard too; skill follows the card; a card without a stain is unchanged.
-- Evidence: `app/src/spill`, `app/src/model/spill.ts`, `app/src/spill/__tests__`, `docs/experiments/SPILL.md`; used headless in Edge. Partly: films, the envelope player and a card that opens in 3D were not looked at one by one.
+- Evidence: `app/src/spill`, `app/src/model/spill.ts`, `app/src/spill/__tests__`, `docs/experiments/SPILL.md`; used headless in Edge. Round 2: the stain runs right up to every piece (spill/wick.ts), a printed white card keeps it, felt tip blooms. Looked at headless: home print, envelope opened, making-of film frame, fifty years picture, folded card, glitter and tape, then crumple, then burn. In fifty years the cocoa stays brown on a coloured piece while its ink fades; a piece the wet glue slid leaves no torn mark. Partly: candle film, music box and a folded card in 3D paper were not looked at.
 
 **DOC-282 · An advent calendar made from the card, with the user's own things behind the doors** — *Met* · user
 
@@ -7945,7 +7946,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Hands stay out of the picture except where a mishap needs one, and then it is a paper glove on a paper sleeve.
 - Nothing of it is loaded before a show is asked for. The card is only read, in every renderer.
 - Source: the owner: "Yes, to watch and to send as a film"; "you choose who the hero is, and save the show as a film; the hands are made better or kept out of the picture."
-- Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers. Not tried: a phone, a touch screen, a card that opens, a very large card.
+- Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers; also a card that opens (the show is made from its front), 41 pieces, cancelling a film halfway, sound off, a changed cast saved and reopened, Simple and All settings. A figure that turns round shows the back of its own paper with the stick taped on. Not tried: a phone, a touch screen.
 
 ## User interface (UI)
 
