@@ -1172,8 +1172,11 @@ function hotPress(ctx: PassContext, layer: GlueLayer, beads: readonly HotStroke[
       if (!g || !boxesOverlap(g.box, box)) return;
       const rings = g.rings.map((r) => r.map(([x, y]) => [x / ctx.pxPerMm, y / ctx.pxPerMm] as [number, number]));
       const pressing = effectivePressing(piece.look);
-      (i > at ? input.above : input.below).push({ rings, pressing });
-      key += `${i > at ? 'a' : 'b'}${built.version}.${n}.${pressing.toFixed(2)}.${Array.from(toLocal, (v) => Math.round(v * 100)).join(',')};`;
+      // (a piece on foam pads stands about 1.5 mm higher than its paper)
+      const foam = piece.look.glue.type === 'foam-pads' ? 1.5 : 0;
+      const mm = other.elevationMm + piece.elevationMm + foam + (piece.look.paper.thicknessMm ?? piece.paper.thicknessMm);
+      (i > at ? input.above : input.below).push({ rings, pressing, mm });
+      key += `${i > at ? 'a' : 'b'}${built.version}.${n}.${pressing.toFixed(2)}.${mm.toFixed(2)}.${Array.from(toLocal, (v) => Math.round(v * 100)).join(',')};`;
     });
   });
   return { input, key };

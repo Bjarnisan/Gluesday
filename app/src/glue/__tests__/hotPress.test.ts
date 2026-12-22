@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GlueField } from '../field';
 import { endKind } from '../hotEnds';
-import { pressField } from '../hotPress';
+import { pressField, stepProfile } from '../hotPress';
 import { beadHand } from '../strokeHand';
 import { buildHotLayerMap } from '../strokes';
 
@@ -70,11 +70,37 @@ describe('paper on and under hot glue', () => {
     expect(widthAt(hard, 35)).toBeGreaterThan(widthAt(soft, 35));
   });
 
-  it('glue laid on a piece keeps its shape and rides up over it', () => {
+  // the bead runs from x = 10 to 55 mm, the piece stands from 25 to 45 mm
+  const path: [number, number][] = [[10, 20], [55, 20]];
+  const profile = (mm: number, skill = 0.5) => stepProfile(path, [{ ...piece, mm }], 0, 0, skill)!;
+  const at = (xMm: number) => Math.round((xMm - 10) / 0.25);
+
+  it('going up a step squishes the bead lower and wider, going down stretches it thinner and narrower', () => {
+    const p = profile(2);
+    expect(p.widen[at(26)]).toBeGreaterThan(1.3);
+    expect(p.thick[at(26)]).toBeLessThan(0.8);
+    expect(p.widen[at(46)]).toBeLessThan(0.75);
+    expect(p.thick[at(46)]).toBeLessThan(1);
+    // untouched before the step, and recovering after it
+    expect(p.widen[at(18)]).toBeCloseTo(1, 5);
+    expect(p.widen[at(40)]).toBeLessThan(p.widen[at(27)]);
+    // it hangs over the edge before it comes down
+    expect(p.base[at(45.5)]).toBeGreaterThan(0.5);
+    expect(p.base[at(54)]).toBe(0);
+  });
+
+  it('the effect grows with the step and a better hand recovers sooner', () => {
+    expect(profile(0.2).widen[at(26)]).toBeLessThan(1.15);
+    expect(profile(2).widen[at(26)]).toBeGreaterThan(profile(0.2).widen[at(26)]);
+    expect(profile(2, 0.75).widen[at(33)]).toBeLessThan(profile(2, 0).widen[at(33)]);
+  });
+
+  it('glue laid on a piece is wider just after the up step, makes no dome, and is unchanged before it', () => {
     const plain = buildHotLayerMap([bead], PPM, 3)!;
-    const onTop = buildHotLayerMap([bead], PPM, 3, 0.5, { above: [], below: [piece] })!;
-    expect(widthAt(onTop, 35)).toBe(widthAt(plain, 35));
-    expect(heightAt(onTop, 35)).toBeGreaterThan(heightAt(plain, 35));
+    const onTop = buildHotLayerMap([bead], PPM, 3, 0.5, { above: [], below: [{ ...piece, mm: 2 }] })!;
+    expect(widthAt(onTop, 27)).toBeGreaterThan(widthAt(plain, 27));
+    expect(widthAt(onTop, 47)).toBeLessThan(widthAt(plain, 47));
+    expect(widthAt(onTop, 18)).toBe(widthAt(plain, 18));
     expect(onTop.dome).toBeUndefined();
   });
 });

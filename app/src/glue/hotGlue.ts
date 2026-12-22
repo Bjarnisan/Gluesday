@@ -22,7 +22,7 @@ import type { GlueField } from './field';
 import { HOT_DR, HOT_HEIGHT_MM, hotDecodeD, hotEncodeD, hotProfile } from './hotGlueCodec';
 import { clamp01, hash1, noise1, noise2, smoothstep } from './noise';
 import { beadEnds, endKind, endWidth, hotHand, nozzleDimple } from './hotEnds';
-import type { PressField } from './hotPress';
+import type { PressField, StepProfile } from './hotPress';
 import { beadHand, pressureFactor, type BeadHand } from './strokeHand';
 
 const NEG = -1e3;
@@ -435,8 +435,10 @@ export interface HotStrokeParam {
   pts?: readonly (readonly [number, number])[];
   /** Signed offset (mm) of each cell from the centre line: given, the ridge wanders from side to side. */
   T?: Float32Array;
-  /** Pieces lying on or under this glue (hotPress.ts). */
+  /** Pieces lying on this glue (hotPress.ts). */
   press?: PressField | null;
+  /** The steps of the pieces under this bead, along it (hotPress.stepProfile). */
+  step?: StepProfile | null;
 }
 
 /**
@@ -457,15 +459,17 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
     return;
   }
   const rt = Math.max(halfW * 1.7, 1) + 1.2;
-  const { pts, T, press: flat } = P;
+  const { pts, T, press: flat, step } = P;
   const kind = pts && total >= halfW * 3 ? endKind(hand, seed) : null;
   const ridge = hotHand(hand.skill);
   const pullMm = 15 + 25 * hash1(130, seed);
   const thinOnly: BeadHand = { ...hand, blob: 0 };
   for (let k = 0; k < best.length; k++) {
-    const widen = flat ? flat.widen[k] : 1;
-    if (best[k] > rt * 1.4 * widen) continue;
+    let widen = flat ? flat.widen[k] : 1;
+    if (best[k] > rt * 1.4 * Math.max(1, widen) * (step ? 1.8 : 1)) continue;
     const s = S[k];
+    const at = step ? Math.max(0, Math.min(step.widen.length - 1, Math.round(s / step.ds))) : 0;
+    if (step) widen *= step.widen[at];
     // (with a centre line the start pool is its own lopsided lumps, not a swelling of the rope)
     const startBlob = pts ? 1 : 1 + 0.4 * hand.start * Math.exp(-(s * s) / 4);
     const tailT = clamp01((total - s) / tailLen);
@@ -497,7 +501,12 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
     const swell = 1 + ridge.ridgeCv * (1.1 * pull + 1.2 * (noise1(s / 4, seed + 47) - 0.5)) + 0.05 * (noise2(s * 0.7, u * 1.6, seed + 49) - 0.5);
     const round = flat ? flat.round[k] : 1;
     // (base below the thickness the map can code, so that the swells are not clipped flat)
-    const h = Tm * 0.8 * Math.min(1, 0.35 + (w / widen / Math.max(halfW, 0.3)) * 0.65) * Math.max(0.25, swell) * (1 - q * q) * round + (flat ? flat.lift[k] : 0);
+    let h = Tm * 0.8 * Math.min(1, 0.35 + (w / widen / Math.max(halfW, 0.3)) * 0.65) * Math.max(0.25, swell) * (1 - q * q) * round;
+    if (step) {
+      // squashed or stretched by the step, with the nozzle's furrow; riding the paper's height (compressed: the map codes 2.4 mm)
+      h *= step.thick[at] * (1 - 0.3 * step.groove[at] * Math.exp(-u * u * 12));
+      h += Math.min(0.3, 0.12 * step.base[at]);
+    }
     put(acc, k, d, Math.min(HOT_HEIGHT_MM * 0.95, h));
   }
   if (hand.blob > 0) addPressureBlobs(f, acc, P, hand.blob, Tm);

@@ -6,7 +6,7 @@ import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
 import { addCrossingPools, hotStrings, paintHotStroke } from './hotGlue';
-import { pressField, type PressInput } from './hotPress';
+import { pressField, stepProfile, type PressInput } from './hotPress';
 import { clamp01, fbm2, lerp, noise1, noise2, smoothstep } from './noise';
 import { stampFoamPad } from './painters';
 import { beadHand, pressureFactor, type BeadHand } from './strokeHand';
@@ -495,7 +495,7 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     const best = new Float32Array(n).fill(1e9);
     const S = new Float32Array(n);
     const T = new Float32Array(n);
-    const reach = halfW * (flat ? 3.4 : 1.9) + 2.5;
+    const reach = halfW * (flat || press?.below.length ? 3.4 : 1.9) + 2.5;
     let cum = 0;
     for (let i = 1; i < pts.length; i++) {
       const [ax, ay] = pts[i - 1];
@@ -515,7 +515,8 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     }
     const total = Math.max(cum, 0.01);
     const sd = rng.int(0, 1 << 30);
-    paintHotStroke(f, { best, S, total, halfW, seed: sd, hand, pts, T, press: flat });
+    const step = stepProfile(pts, press?.below ?? [], minX, minY, stroke.skill ?? skill);
+    paintHotStroke(f, { best, S, total, halfW, seed: sd, hand, pts, T, press: flat, step });
     for (const o of laid)
       for (const c of crossingsOf(o.pts, pts)) {
         const w = Math.min(o.halfW, halfW);

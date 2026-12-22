@@ -5,7 +5,11 @@
  * The result is a per-cell table the bead painter reads (hotGlue.paintHotStroke):
  *  - above: a piece lies ON this glue. Under it the bead spreads wide and thin; along the paper edge it bulges out, unevenly,
  *    where it was squeezed. Pressing harder squeezes more.
- *  - below: the glue lies ON a piece. It keeps its shape and rides the paper's thickness up, so the edge shows as a step.
+ *  - below: the glue lies ON a piece. The nozzle travels at about one height while the surface under it changes (owner,
+ *    22 Dec): going UP a step the gap shrinks, so the bead is pressed lower and wider, with a small bulge just before the step
+ *    and a faint nozzle groove; going DOWN the gap grows, so the bead is stretched thinner and narrower and hangs over the edge
+ *    as a short sagging bridge; either way it recovers over a few millimetres as the hand finds the new height, sooner for a
+ *    better hand (stepProfile). The volume along the bead stays about the same.
  *
  * Pure and DOM-free.
  */
@@ -17,6 +21,8 @@ import { edt } from './sdf';
 export interface PressPiece {
   rings: [number, number][][];
   pressing: number;
+  /** How high its top stands above the card (mm): the step a bead crossing it meets. Default 0.3. */
+  mm?: number;
 }
 
 export interface PressInput {
@@ -29,8 +35,6 @@ export interface PressField {
   widen: Float32Array;
   /** 1 = the bead as squeezed; 0 = fully flattened under a piece. */
   round: Float32Array;
-  /** Extra height (mm): the paper under glue laid on top. */
-  lift: Float32Array;
   /** 1 under a piece (for the dome the piece makes over the glue), with a soft edge. */
   under: Float32Array;
 }
@@ -71,7 +75,7 @@ function signedDistance(f: GlueField, rings: [number, number][][]): Float32Array
 export function pressField(f: GlueField, input: PressInput | undefined, ox: number, oy: number, seed: number): PressField | null {
   if (!input || (!input.above.length && !input.below.length)) return null;
   const n = f.w * f.h;
-  const P: PressField = { widen: new Float32Array(n).fill(1), round: new Float32Array(n).fill(1), lift: new Float32Array(n), under: new Float32Array(n) };
+  const P: PressField = { widen: new Float32Array(n).fill(1), round: new Float32Array(n).fill(1), under: new Float32Array(n) };
   const shift = (rings: [number, number][][]) => rings.map((r) => r.map(([x, y]) => [x - ox, y - oy] as [number, number]));
   for (const piece of input.above) {
     const sd = signedDistance(f, shift(piece.rings));
@@ -93,9 +97,106 @@ export function pressField(f: GlueField, input: PressInput | undefined, ox: numb
       }
     }
   }
-  for (const piece of input.below) {
-    const sd = signedDistance(f, shift(piece.rings));
-    for (let k = 0; k < n; k++) if (sd[k] > -2.6) P.lift[k] = Math.max(P.lift[k], 0.28 * smoothstep(-2.6, 0.5, sd[k]));
+  return P;
+}
+
+/** Step (mm) at which the gap under the nozzle changes the bead as much as it will. */
+const STEP_FULL_MM = 1.5;
+/** Arc length (mm) over which the hand finds the new height, at Daycare, Kindergarten, Weekend crafter, Master, God-like. */
+const RECOVER_MM = [12, 10, 7, 4, 2.5] as const;
+
+export interface StepProfile {
+  /** Sample spacing along the bead (mm). */
+  ds: number;
+  /** Factors on the bead's half width and thickness, per sample. */
+  widen: Float32Array;
+  thick: Float32Array;
+  /** 0..1: the furrow the nozzle drags into a bead it is squashing. */
+  groove: Float32Array;
+  /** How high (mm) the underside of the bead is above the card: the paper under it, or the sagging bridge after an edge. */
+  base: Float32Array;
+}
+
+const inRings = (rings: [number, number][][], x: number, y: number): boolean => {
+  let c = false;
+  for (const r of rings)
+    for (let i = 0, p = r.length - 1; i < r.length; p = i++) {
+      const [xa, ya] = r[p], [xb, yb] = r[i];
+      if (ya > y !== yb > y && x < xa + ((y - ya) * (xb - xa)) / (yb - ya)) c = !c;
+    }
+  return c;
+};
+
+/** Three box blurs of radius `r` samples (close to a Gaussian), ends held. */
+function soften(a: Float32Array, r: number): void {
+  const n = a.length, src = new Float32Array(n);
+  for (let pass = 0; pass < 3; pass++) {
+    src.set(a);
+    let sum = 0;
+    for (let k = -r; k <= r; k++) sum += src[Math.max(0, Math.min(n - 1, k))];
+    for (let i = 0; i < n; i++) {
+      a[i] = sum / (2 * r + 1);
+      sum += src[Math.min(n - 1, i + r + 1)] - src[Math.max(0, i - r)];
+    }
   }
+}
+
+/**
+ * What the steps under one bead do to it, along its centre line. `pts` are in the field's millimetres, `ox, oy` the field's
+ * origin in the rings' millimetres. null when the bead meets no piece.
+ */
+export function stepProfile(pts: readonly (readonly [number, number])[], below: readonly PressPiece[], ox: number, oy: number, skill: number): StepProfile | null {
+  if (!below.length || pts.length < 2) return null;
+  const ds = 0.25;
+  const ground: number[] = [];
+  let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+    const L = Math.hypot(bx - ax, by - ay);
+    for (let s = carry; s < L; s += ds) {
+      const x = ax + ((bx - ax) * s) / L + ox, y = ay + ((by - ay) * s) / L + oy;
+      let h = 0;
+      for (const p of below) if (inRings(p.rings, x, y)) h = Math.max(h, p.mm ?? 0.3);
+      ground.push(h);
+    }
+    carry = L > 0 ? (carry + Math.ceil(Math.max(0, L - carry) / ds) * ds - L) : carry;
+  }
+  const n = ground.length;
+  if (!ground.some((h) => h > 0)) return null;
+  const q = Math.max(0, Math.min(1, skill)) * 4, i0 = Math.min(3, Math.floor(q));
+  const recover = RECOVER_MM[i0] + (RECOVER_MM[i0 + 1] - RECOVER_MM[i0]) * (q - i0);
+  const P: StepProfile = { ds, widen: new Float32Array(n), thick: new Float32Array(n), groove: new Float32Array(n), base: new Float32Array(n) };
+  // the height the nozzle is tracking: the ground it has got used to
+  let nozzle = ground[0];
+  let base = ground[0];
+  for (let i = 0; i < n; i++) {
+    const h = ground[i];
+    nozzle += (h - nozzle) * (1 - Math.exp(-ds / recover));
+    // > 0: the gap has shrunk (up), < 0: it has grown (down)
+    const k = Math.max(-1, Math.min(1, (h - nozzle) / STEP_FULL_MM));
+    const up = Math.max(0, k), down = Math.max(0, -k);
+    P.widen[i] = (1 + 0.55 * up) * (1 - 0.38 * down);
+    P.thick[i] = (1 - 0.46 * up) * (1 - 0.18 * down);
+    P.groove[i] = Math.min(1, 1.6 * up);
+    // the underside: on the paper going up; after an edge it sags down from the lip over a length that grows with the drop
+    base = h >= base ? h : Math.max(h, base - (ds * Math.max(0.2, base - h)) / (0.8 + 0.9 * (base - h)) - ds * 0.05);
+    P.base[i] = base;
+  }
+  // the little bulge that piles up just before a step up
+  for (let i = 1; i < n; i++) {
+    const rise = ground[i] - ground[i - 1];
+    if (rise <= 0) continue;
+    const size = Math.min(1, rise / STEP_FULL_MM);
+    for (let j = Math.max(0, i - 14); j < Math.min(n, i + 2); j++) {
+      const d = ((j - (i - 6)) * ds) / 0.9;
+      P.widen[j] *= 1 + 0.32 * size * Math.exp(-d * d);
+      P.thick[j] *= 1 + 0.22 * size * Math.exp(-d * d);
+    }
+  }
+  // the glue is soft: nothing changes at a knife edge
+  soften(P.widen, 3);
+  soften(P.thick, 5);
+  soften(P.groove, 3);
+  soften(P.base, 5);
   return P;
 }
