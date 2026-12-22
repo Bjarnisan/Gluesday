@@ -4,12 +4,12 @@
 
 /* ---------------------------------------------------------------- toolbar */
 .tb { position: relative; }
-.tb-slot { position: relative; display: flex; }
-.tb-key {
-  position: absolute; right: -3px; bottom: -3px; min-width: 13px; height: 13px; padding: 0 2px; box-sizing: border-box;
-  font: 10px/13px var(--ui-font-mono, monospace); text-align: center; color: var(--ui-note-ink, #2b2119); /* the note's own ink: light ink (Midnight) vanishes on it */
-  background: var(--ui-note, #fff6a8); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); pointer-events: none; transform: rotate(4deg);
-}
+.tb-slot { position: relative; display: flex; flex-direction: column; align-items: center; align-self: stretch; }
+/* the word under each tool: in rem, so it follows the browser's text size; hidden (no-words) when it cannot fit */
+.toolbar.tb { width: auto; min-width: max(56px, 4rem); gap: 3px; padding: 6px 3px; }
+.tb-word { font-size: 0.75rem; line-height: 1.15; white-space: nowrap; color: var(--ui-board-ink); cursor: pointer; }
+.toolbar.tb.no-words { width: 56px; min-width: 0; gap: 6px; padding: 8px 0; }
+.toolbar.no-words .tb-word { display: none; }
 .tb-flyout { position: absolute; left: calc(100% + 6px); top: -6px; width: 252px; z-index: 30; }
 .tb-flyout > .pk-panel { margin: 0; transform: rotate(-0.4deg); }
 .tb-flyout .pk-panel-title { font-size: 16px; }

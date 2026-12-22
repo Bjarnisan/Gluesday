@@ -20,6 +20,7 @@ import { useMenuUi } from './menuStore';
 import * as A from './actions';
 import { ARRANGE_HINT, arrangeCard, canArrange } from '../../state/arrange';
 import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP } from '../../state/mode';
+import { capital } from '../../util/capital';
 import { useRenderMode } from '../../state/renderMode';
 import { cardMode } from '../panels/holdState';
 import { startCardFromPhoto } from '../dialogs/photoStart';
@@ -123,11 +124,11 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         ...foldItems({ opening }),
         { id: 'sep4', label: '', separator: true },
         // the same choice as the status-bar chip (DOC-092); only the open menu reads the card
-        { id: 'modeh', label: 'Editing — switch any time', heading: true },
+        { id: 'modeh', label: 'Moving a stuck piece: switch any time', heading: true },
         ...EDIT_MODES.map(
           (m): MenuItem => ({
             id: `mode-${m}`,
-            label: EDIT_MODE_NAME[m],
+            label: capital(EDIT_MODE_NAME[m]),
             description: EDIT_MODE_TIP[m],
             compact: true,
             radio: true,
