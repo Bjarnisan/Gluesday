@@ -1,0 +1,121 @@
+/**
+ * When the paper cat comes. This is all of the cat that loads with the app: one sleeping timeout and a few passive listeners.
+ * The cat itself (./visit and what it needs) is loaded the first time it visits.
+ */
+import type { Visit, VisitOptions } from './visit';
+
+/** Never in the first minutes: the first visit is 4 to 7 minutes after the start. */
+export const FIRST_MS: [number, number] = [4 * 60_000, 7 * 60_000];
+/** At most every ten minutes, counted from the moment the last visit ended. */
+export const AGAIN_MS: [number, number] = [10 * 60_000, 20 * 60_000];
+/** Hands must have been still this long. */
+export const QUIET_MS = 8_000;
+export const RETRY_MS = 20_000;
+
+export type CallResult = 'came' | 'no-room' | 'busy' | 'here';
+
+export interface DoorDeps {
+  now(): number;
+  random(): number;
+  welcome(): boolean;
+  reducedMotion(): boolean;
+  /** Something is going on that the cat must not walk into (`invited`: the person asked for it from a menu). */
+  busy(invited: boolean): boolean;
+  /** When the last visit ended (kept on this computer, so that a reload does not bring it back sooner). */
+  lastVisit: { get(): number; set(t: number): void };
+  visit(o: VisitOptions): Promise<Visit | null>;
+}
+
+export function createDoor(deps: DoorDeps) {
+  const start = deps.now();
+  const between = ([a, b]: [number, number]): number => a + (b - a) * deps.random();
+  const firstAt = start + between(FIRST_MS);
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let here: Visit | null = null;
+  let coming = false;
+  let disposed = false;
+  let inputAt = start;
+  let hands = 0;
+
+  const clear = (): void => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  };
+  const wait = (ms: number): void => {
+    clear();
+    timer = setTimeout(() => void due(), Math.max(0, ms));
+  };
+  /** Sets the one timeout for the next visit of its own accord; none at all when it is not to come. */
+  function arm(): void {
+    clear();
+    if (disposed || here || coming || !deps.welcome() || deps.reducedMotion()) return;
+    const last = deps.lastVisit.get();
+    const at = last ? Math.max(firstAt, last + between(AGAIN_MS)) : firstAt;
+    wait(at - deps.now());
+  }
+
+  async function come(invited: boolean): Promise<CallResult> {
+    if (here) return 'here';
+    if (coming) return 'here';
+    coming = true;
+    clear();
+    const asked = inputAt;
+    let v: Visit | null = null;
+    try {
+      v = await deps.visit({
+        reducedMotion: deps.reducedMotion(),
+        // while the cat was being cut out: did the person go back to work, or open something?
+        stillWanted: () => !disposed && (invited || (deps.welcome() && inputAt === asked && !hands)) && !deps.busy(invited),
+        onGone: () => {
+          here = null;
+          deps.lastVisit.set(deps.now());
+          arm();
+        },
+      });
+    } catch (e) {
+      console.warn('paper cat', e);
+    }
+    coming = false;
+    if (v) {
+      here = v;
+      return 'came';
+    }
+    if (!disposed && deps.welcome() && !deps.reducedMotion()) wait(RETRY_MS);
+    return 'no-room';
+  }
+
+  async function due(): Promise<void> {
+    timer = null;
+    if (disposed || !deps.welcome() || deps.reducedMotion()) return;
+    if (hands || deps.now() - inputAt < QUIET_MS || deps.busy(false)) return wait(RETRY_MS);
+    await come(false);
+  }
+
+  return {
+    arm,
+    /** From the menu: now, whether or not it has been told to stay away. */
+    callNow: (): Promise<CallResult> => (deps.busy(true) ? Promise.resolve('busy') : come(true)),
+    /** Told to stay away (or the choice changed): the cat that is here goes, and no more are timed. */
+    sendAway(): void {
+      clear();
+      here?.leave();
+    },
+    input(): void {
+      inputAt = deps.now();
+    },
+    /** A button or a finger went down (true) or all came up (false): no cat during a drag. */
+    held(on: boolean): void {
+      hands = on ? 1 : 0;
+      inputAt = deps.now();
+    },
+    visiting: (): boolean => !!here,
+    timed: (): boolean => timer !== null,
+    dispose(): void {
+      disposed = true;
+      clear();
+      here?.vanish();
+    },
+  };
+}
+
+export type Door = ReturnType<typeof createDoor>;

@@ -1,8 +1,10 @@
 /**
- * EXPERIMENT (paper cat): every cat piece is made by the app itself (cut, paper grain, white core, light), once, on a
+ * The paper cat: every cat piece is made by the app itself (cut, paper grain, white core, light), once, on a
  * sheet; each is then lifted off the sheet along its own cut outline and kept as a sprite.
  */
-import { Engine, layerMatrix } from '../engine/Engine';
+import { layerMatrix } from '../engine/Engine';
+import { createOffscreenEngine } from '../engine/offscreen';
+import type { Engine } from '../engine/Engine';
 import { createProject, createShapeLayer } from '../model/factory';
 import { DEFAULT_CAPTURE } from '../model/capture';
 import { mat3Apply } from '../render/glkit';
@@ -17,26 +19,10 @@ export interface Sprite {
 }
 export type Sprites = Map<string, Sprite>;
 
-let own: Engine | null = null;
-/** A second engine on a hidden canvas: the card on screen and its undo history are never touched. */
-export async function studio(): Promise<Engine> {
-  if (!own) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 16;
-    c.style.cssText = 'position:fixed;left:-10000px;width:16px;height:16px';
-    document.body.appendChild(c);
-    own = new Engine();
-    own.attach(c);
-  }
-  await document.fonts.ready;
-  await own.whenWarm();
-  return own;
-}
-
 export const DPI = 150;
 const MM = 25.4 / DPI;
 
-export function blankCard(widthPx: number, heightPx: number): Project {
+function blankCard(widthPx: number, heightPx: number): Project {
   const p = createProject({ sizeMm: { w: widthPx * MM, h: heightPx * MM }, dpi: DPI });
   p.finish = {
     ...p.finish, mode: 'clean', showSurface: false, vignette: 0, grain: 0, handling: 0,
@@ -45,7 +31,7 @@ export function blankCard(widthPx: number, heightPx: number): Project {
   return p;
 }
 
-export function partLayer(p: Project, d: PartDef, x: number, y: number, skill: number, seed: number): ShapeLayer {
+function partLayer(p: Project, d: PartDef, x: number, y: number, skill: number, seed: number): ShapeLayer {
   const l = createShapeLayer(p, 'polygon', d.color);
   l.points = d.pts;
   const xs = d.pts.map((q) => q[0]), ys = d.pts.map((q) => q[1]);
@@ -56,7 +42,7 @@ export function partLayer(p: Project, d: PartDef, x: number, y: number, skill: n
   const cutSkill = d.cut === 'hand' ? skill : d.cut === 'small' ? Math.max(0.45, skill) : 1;
   l.look = {
     cut: { tool: d.cut === 'fine' ? 'laser' : 'scissors', skill: cutSkill, marginMm: 0, roughness: 0, seed },
-    paper: { type: d.paper ?? (skill < 0.4 ? 'construction' : 'cardstock'), tint: d.paper ? d.color : null, printMode: 'none', wrinkle: 0, aging: 0 },
+    paper: { type: skill < 0.4 ? 'construction' : 'cardstock', tint: null, printMode: 'none', wrinkle: 0, aging: 0 },
     glue: { type: 'glue-stick', amount: 0.3, mess: 0, lift: 0 },
   };
   return l;
@@ -64,7 +50,18 @@ export function partLayer(p: Project, d: PartDef, x: number, y: number, skill: n
 
 /** Renders the parts on sheets and cuts them out as sprites. */
 export async function makeSprites(parts: PartDef[], skill: number): Promise<Sprites> {
-  const engine = await studio();
+  // an engine of its own: the card on screen and its undo history are never touched; freed again when the pieces are cut
+  const off = createOffscreenEngine();
+  try {
+    return await cut(off.engine, parts, skill);
+  } finally {
+    off.dispose();
+  }
+}
+
+async function cut(engine: Engine, parts: PartDef[], skill: number): Promise<Sprites> {
+  await document.fonts.ready;
+  await engine.whenWarm();
   const W = 1800, GAP = 36;
   const p = blankCard(W, 1400);
   p.background = { ...p.background, color: '#777777' };

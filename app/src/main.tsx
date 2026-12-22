@@ -10,9 +10,6 @@ import { getLogger, stackOf } from './diag/log';
 import { AppErrorBoundary, isSelfLoggingBoundary } from './ui/diag/ErrorBoundary';
 import { showBareCrashPage } from './ui/diag/CrashScreen';
 
-// EXPERIMENT (paper cat): only behind ?cat (src/cat/live.ts)
-if (/[?&]cat\b/.test(location.search) || localStorage.getItem('gluesdayCat') === 'on') void import('./cat/live').then((m) => m.startCat());
-
 installDiagnostics(); // idempotent: ./diag/boot already ran it
 
 createRoot(document.getElementById('root')!, {

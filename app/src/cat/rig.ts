@@ -1,4 +1,4 @@
-/** EXPERIMENT (paper cat): a pose -> which pieces go where, and how they are laid down with their shadows. */
+/** The paper cat: a pose -> which pieces go where, and how they are laid down with their shadows. */
 import type { Body } from './shapes';
 import type { Sprites } from './sprites';
 
@@ -128,22 +128,23 @@ export function catItems(b: Body, p: Pose, at: Place): Item[] {
     // the batting paw comes round in front of the face
     if (p.swat) leg(1, L * 0.62, 0, 3.5, true);
   } else if (p.name === 'sit') {
-    const sh = 142 + 10 * g;
-    
+    const sh = 142 + 10 * g, kx = (62 - 9 * g + 4 * c) / 58, ky = sh / 148;
     put('sit', 0, 0, 0, 2.6);
     put('bib', 0, 0, 0, 0.5);
-    put('haunch', -30, -38, 0, 1.6);
-    for (let i = 0; i < 3; i++) put(`stripeB${i}`, -48 + i * 17, -78 + Math.abs(i - 1) * 3, (1 - i) * 0.3, 0.4);
-    const front = (i: number, x: number) => {
-      const a = i === 1 ? -1.6 * p.swat : 0;
-      put(`leg${i}`, x, -b.legLen - 4, a, 1.6);
-      put(`paw${i}`, x, -b.legLen - 4, a, 0.7);
-    };
-    // the tail laid round the feet
-    tail(-58, -10, 0.14, -0.11, 0.02, 1.4);
-    front(2, 12);
-    front(1, 42);
-    put('paw0', -32, -b.legLen * (1 + 0.14 * c), 0, 1);
+    put('haunch', 0, 0, 0, 1.3);
+    for (let i = 0; i < 3; i++) put(`stripeS${i}`, 0, 0, 0, 0.3);
+    put('foot', 0, 0, 0, 0.9);
+    for (let i = 0; i < 2; i++) {
+      // the front paw that bats turns at the shoulder
+      const a = i === 1 ? -1.2 * Math.abs(p.swat) : 0;
+      const sx = 30 * kx, sy = -86 * ky;
+      const dx = a ? sx - (sx * Math.cos(a) - sy * Math.sin(a)) : 0, dy = a ? sy - (sx * Math.sin(a) + sy * Math.cos(a)) : 0;
+      put(`fore${i}`, dx, dy, a, 1.4);
+      put(`foreP${i}`, dx, dy, a, 0.6);
+    }
+    put('curl', 0, 0, 0, 1.3);
+    for (let i = 0; i < 2; i++) put(`band${i}`, 0, 0, 0, 0.25);
+    put('curlTip', 62 * kx, -2 * ky, -0.22 * Math.max(0, Math.sin(p.t * 2.3)) * Math.max(0, Math.sin(p.t * 0.7)), 1.5);
     head(8, -sh - b.headR * 0.42 + Math.sin(p.t * 2) * 1.5, p.tilt);
   } else {
     const breath = 1 + Math.sin(p.t * 2.2) * 0.035;
@@ -177,3 +178,4 @@ export function drawItems(g: CanvasRenderingContext2D | OffscreenCanvasRendering
     g.restore();
   }
 }
+

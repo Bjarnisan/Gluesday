@@ -1,5 +1,5 @@
 /**
- * EXPERIMENT (paper cat): the cut pieces of the cat as polygons, designed per skill level. Pure.
+ * The paper cat: the cut pieces of the cat as polygons, designed per skill level. Pure.
  * Units are canvas px of the sprite sheet (150 dpi: 100 px = 17 mm). Every polygon is relative to the joint it turns on.
  */
 export type Pt = [number, number];
@@ -10,7 +10,6 @@ export interface PartDef {
   pts: Pt[];
   /** 'hand' = cut with the card's scissors at the card's skill; 'fine' = small thing, kept as drawn. */
   cut: 'hand' | 'small' | 'fine';
-  paper?: 'glitter';
 }
 
 export const COL = {
@@ -181,14 +180,47 @@ export function catParts(s: number): PartDef[] {
     add(`tail${i}`, i === b.tailSegs - 1 ? COL.cream : i % 2 ? COL.dark : COL.fur, h(90 + i, capsule(b.tailLen, 0, wa, wb), 0.5), 'small');
   }
 
-  // sitting body (origin = the ground under it)
-  const sw = 62 - 9 * g + 4 * c, sh = 142 + 10 * g;
-  add('sit', COL.fur, h(7, [
-    [-8, -sh], [sw * 0.45, -sh * 0.92], [sw * 0.62, -sh * 0.55], [sw * 0.72, -sh * 0.18], [sw * 0.6, -2], [-sw * 0.2, 0],
-    [-sw, -6], [-sw * 1.12, -sh * 0.28], [-sw * 0.8, -sh * 0.58], [-sw * 0.45, -sh * 0.9],
-  ], 1.3));
-  add('bib', COL.cream, h(8, [[0, -sh * 0.8], [sw * 0.45, -sh * 0.68], [sw * 0.4, -sh * 0.38], [sw * 0.1, -sh * 0.22], [-sw * 0.12, -sh * 0.45], [-sw * 0.3, -sh * 0.7]], 1));
-  add('haunch', COL.fur, h(9, oval(0, 0, 46 - 6 * g, 42 - 3 * g, 9, -0.3)));
+  // sitting (every piece's origin = the ground under the cat, facing right): a pear of a body, one round thigh with a hind
+  // foot poking out in front of it, two slim front legs close together, a chest ruff, and the tail wrapped round the feet
+  const kx = (62 - 9 * g + 4 * c) / 58, ky = (142 + 10 * g) / 148;
+  const at = (ctrl: Pt[]): Pt[] => ctrl.map(([x, y]): Pt => [x * kx, y * ky]);
+  add('sit', COL.fur, h(7, at([
+    [-16, -152], [14, -150], [34, -124], [44, -88], [40, -44], [34, -8], [0, -2], [-46, -2], [-70, -20], [-72, -50], [-58, -82], [-38, -108], [-28, -134],
+  ]), 1));
+  add('bib', COL.cream, spline(at([[-16, -134], [10, -142], [33, -122], [34, -100], [26, -78], [20, -90], [13, -62], [5, -84], [-6, -68], [-8, -92], [-20, -108]]), st.clumsy > 0.75 ? 1 : 3), 'small');
+  add('haunch', COL.fur, h(9, at([[-44, -84], [-18, -74], [-2, -48], [-4, -22], [-22, -4], [-52, -2], [-76, -18], [-80, -46], [-68, -72]]), 0.8));
+  add('foot', COL.cream, h(12, oval(-20 * kx, -8, 21 - 3 * g, 10 - g, 9), 0.5), 'small');
+  // the tabby marks run in from the back, shortest last
+  [[-78, -52, 0.12, 28], [-73, -31, -0.3, 24], [-68, -71, 0.55, 22]].forEach(([x, y, a, len], i) => {
+    const turn = (p: Pt): Pt => [x * kx + p[0] * Math.cos(a) - p[1] * Math.sin(a), y * ky + p[0] * Math.sin(a) + p[1] * Math.cos(a)];
+    add(`stripeS${i}`, COL.dark, h(120 + i, [[0, -7], [len * 0.5, -5], [len, 0], [len * 0.5, 3], [0, 6]], 0.3).map(turn), 'small');
+  });
+  for (let i = 0; i < 2; i++) {
+    const fx = (i ? 30 : 4) * kx;
+    const w = (i ? 1 : 0.94) * (1 - 0.1 * g);
+    add(`fore${i}`, COL.fur, h(130 + i, [[-8, -6], [-9, -44], [-14, -84], [-7, -100], [7, -98], [13, -80], [9, -42], [9, -6], [0, -2]].map(([x, y]): Pt => [fx + x * w * (1 + 0.15 * c), y * ky]), 0.5));
+    add(`foreP${i}`, COL.cream, h(140 + i, oval(fx + 2, -7, 15 - 2 * g + 2 * c, 9 - g, 9), 0.5), 'small');
+  }
+  // one long curl of tail round the feet (two pieces so that the tip can flick)
+  const curl: Pt[] = [[-66, -30], [-65, -4], [-36, 13], [6, 16], [42, 10], [62, -2]];
+  const ribbon = (line: Pt[], wide: (t: number) => number): Pt[] => {
+    const up: Pt[] = [], down: Pt[] = [];
+    line.forEach(([x, y], i) => {
+      const [ax, ay] = line[Math.max(0, i - 1)], [bx, by] = line[Math.min(line.length - 1, i + 1)];
+      const len = Math.hypot(bx - ax, by - ay) || 1, w = wide(i / (line.length - 1)) / 2;
+      up.push([x - ((by - ay) / len) * w, y + ((bx - ax) / len) * w]);
+      down.push([x + ((by - ay) / len) * w, y - ((bx - ax) / len) * w]);
+    });
+    return [...up, ...down.reverse()];
+  };
+  const thick = 1 - 0.18 * g + 0.1 * c;
+  add('curl', COL.fur, h(150, ribbon(at(curl), (t) => (26 - 8 * t) * thick), 0.35), 'small');
+  // (the tip starts where the curl ends; its own origin is that joint)
+  add('curlTip', COL.cream, h(151, ribbon([[-4, 1], [10, -5], [19, -15], [23, -27]], (t) => (19 - 7 * t) * thick), 0.3), 'small');
+  for (const [i, x, y, a] of [[0, -48, 7.5, 0.55], [1, 14, 16, -0.07]] as const) {
+    const cos = Math.cos(a), sin = Math.sin(a), half = 11.5 * thick;
+    add(`band${i}`, COL.dark, ([[-5, -half], [5, -half], [3, half], [-3, half]] as Pt[]).map(([px, py]): Pt => [x * kx + px * cos - py * sin, y * ky + px * sin + py * cos]), 'small');
+  }
 
   // lying loaf (origin = the ground under it)
   add('loaf', COL.fur, h(11, [
@@ -200,35 +232,13 @@ export function catParts(s: number): PartDef[] {
   return out;
 }
 
-/** Things on the desk that are not the cat. */
+/** Things on the desk that are not the cat. (The paper ball is drawn by ball.ts.) */
 export function propParts(): PartDef[] {
   const st = styleOf(0.5);
   const h = (seed: number, ctrl: Pt[], amp = 1) => hand(st, seed, ctrl, amp);
-  const r = rand(7);
-  const ragged = (rx: number, ry: number, n: number): Pt[] => Array.from({ length: n }, (_, i): Pt => {
-    const a = (i / n) * Math.PI * 2, k = 1 + r() * 0.14;
-    return [Math.cos(a) * rx * k, Math.sin(a) * ry * k];
-  });
-  const out: PartDef[] = [{ id: 'ball', color: COL.white, pts: ragged(34, 32, 13), cut: 'fine' }];
-  const facet = ['#d9d4c8', '#fffdf6', '#c9c3b4', '#eeeae0', '#dfdacd'];
-  const tri: Pt[][] = [
-    [[-28, -8], [-4, -26], [2, 2]], [[-4, -28], [24, -16], [2, 2]], [[2, 2], [28, -6], [20, 22]], [[2, 2], [18, 24], [-14, 26]], [[-28, -6], [2, 2], [-18, 22]],
-  ];
-  tri.forEach((pts, i) => out.push({ id: `facet${i}`, color: facet[i], pts, cut: 'fine' }));
-  const scraps: [string, Pt[]][] = [
-    ['#b3202a', [[-40, -10], [10, -26], [46, 4], [-6, 18]]],
-    ['#22774a', [[-30, -20], [34, -8], [2, 28]]],
-    ['#3567b0', [[-44, -6], [36, -16], [40, 2], [-38, 14]]],
-    ['#e2b23c', [[-18, -18], [22, -12], [12, 20], [-22, 10]]],
-    ['#f4e4c4', [[-36, 0], [-6, -22], [32, -4], [8, 16]]],
-  ];
-  scraps.forEach(([color, pts], i) => out.push({ id: `scrap${i}`, color, pts, cut: 'fine' }));
+  const out: PartDef[] = [];
   out.push({ id: 'heart', color: '#d23a4c', pts: spline([[0, 16], [-18, -2], [-14, -18], [0, -9], [14, -18], [18, -2]], 8), cut: 'fine' });
   out.push({ id: 'zed', color: '#f4efe2', pts: [[-14, -16], [14, -16], [14, -9], [-3, 9], [14, 9], [14, 16], [-14, 16], [-14, 9], [3, -9], [-14, -9]], cut: 'fine' });
-  // one paw print: a pad and four toes of glitter paper
-  out.push({ id: 'pad', color: COL.gold, pts: h(100, [[0, -4], [13, 3], [11, 14], [0, 11], [-11, 14], [-13, 3]], 0.3), cut: 'fine', paper: 'glitter' });
-  [[-17, -6], [-7, -16], [7, -16], [17, -6]].forEach(([x, y], i) => out.push({ id: `toe${i}`, color: COL.gold, pts: spline(oval(0, 0, 5.5, 7, 8, x * 0.02), 4), cut: 'fine', paper: 'glitter' }));
-  out.push({ id: 'spill', color: COL.gold, pts: h(101, [[-62, -10], [-30, -34], [14, -26], [56, -36], [70, -2], [40, 18], [52, 34], [4, 30], [-28, 40], [-48, 14]], 1), cut: 'fine', paper: 'glitter' });
   return out;
 }
 
