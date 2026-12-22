@@ -23,7 +23,7 @@ import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
 import { aim, ANGLES, type PhotoAngle } from './photo/camera';
 import { breathe, givenUp, heavy } from './photo/heavy';
-import { keptWarmth, makeSky, placeLamps, roomYaw } from './photo/light';
+import { keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw } from './photo/light';
 import { tapePrograms } from './photo/programs';
 import { footprint, layTable, paintTable, tableProgram } from './photo/table';
 import { develop, type PhotoHooks } from './photo/take';
@@ -408,12 +408,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
       for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;
       const room = this.rooms.bare(input.project, scene.rig, roomYaw(scene.rig, lamps.key), environmentDef('daylight-window')!);
-      for (let i = 0; i < room.data.length; i++) if (i % 4 < 3) room.data[i] *= warm[i % 4];
+      for (let i = 0; i < room.data.length; i++) if (i % 4 < 3) room.data[i] *= warm[i % 4] * lamps.roomTint[i % 4];
       layTable(rt, await paintTable(this.kit, this.noise, input.project, [{ half: near, px: sharp }, { half: seen, px: sharp }, { half: 1500, px: 1000 }]));
       await rest();
-      const sky = makeSky(room.data, room.size, lamps.white, lamps.room);
+      const sky = makeSky(room.data, room.size, lamps.white);
       // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
-      const white = lamps.white / (1 - lamps.room);
+      const white = lamps.white / (1 - ROOM_SHARE);
       const sheets = await heavy('sheets', { meshes: rt.meshes, flags: sheetFlags(rt.materials) }, on?.signal);
       const t = await tracer(), todo = t.pictures(rt.textures);
       const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)

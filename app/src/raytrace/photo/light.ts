@@ -16,8 +16,10 @@ export const SKY_CELLS = 128;
 /** Share of the light on the card that comes from the room itself. Little, beside a window: that is what makes one side of
  * everything darker. (The live picture has about a half.) */
 export const ROOM_SHARE = 0.13;
-/** The same beside a window: it stands further off, and lights the walls too. */
-export const ROOM_SHARE_WINDOW = 0.22;
+/** By day the light through the window is a little warm and what comes back from the room a little cool: shadows on white paper are
+ * bluish. (Colours only: as bright as without.) */
+const tint = (c: V3): V3 => c.map((x) => x / luminance(c)) as V3;
+export const WINDOW_TINT = tint([1.036, 1, 0.932]), ROOM_TINT = tint([0.905, 1, 1.173]);
 /** How a lamp's rectangle glows (RtLight.shape, glow()). */
 export const SHAPE = { plain: 0, window: 1, round: 2 } as const;
 
@@ -26,13 +28,13 @@ export const SHAPE = { plain: 0, window: 1, round: 2 } as const;
  * for "one side of the picture is darker": the window stands as far away as it takes, whatever its height. How the card bends comes on
  * top of it. EVEN: lamps and bend together stay under 25 % on a bare white card. STRONG: a window right beside the card.
  */
-export const FALL_OFF_EVEN = 0.1, FALL_OFF_STRONG = 0.4;
+export const FALL_OFF_EVEN = 0.15, FALL_OFF_STRONG = 0.4;
 /** The one that holds. (Not STRONG unless the owner says that a photo may go over 25 %.) */
 export const FALL_OFF: number = FALL_OFF_EVEN;
 
 /** Lamps stand on or near the table, mm: closest and furthest, and how large they are for the softness that was set. */
 const PLACE: Record<LightKind | 'flash', { near: number; far: number; size: number; tall: number; shape: number }> = {
-  window: { near: 480, far: 1500, size: 0.62, tall: 1.35, shape: SHAPE.window }, // (near: see FALL_OFF)
+  window: { near: 480, far: 1500, size: 0.36, tall: 1.35, shape: SHAPE.window }, // (near: see FALL_OFF)
   softbox: { near: 800, far: 1400, size: 0.7, tall: 1, shape: SHAPE.plain },
   lamp: { near: 450, far: 750, size: 0.55, tall: 0.8, shape: SHAPE.round },
   sun: { near: 1e6, far: 1e6, size: 1, tall: 1, shape: SHAPE.plain },
@@ -74,10 +76,10 @@ export function flatOf(l: Pick<RtLight, 'center' | 'u' | 'v' | 'dir' | 'shape'>,
 export const lowered = (elDeg: number): number => (elDeg <= 33 ? elDeg : 33 + (elDeg - 33) * 0.25);
 
 /**
- * A window shines along the table: about 30 degrees. From higher up a white sheet is an even white; lower down every bend of it counts
- * so much more that one side of the card goes dark (at 22 degrees a bare card had 33 % from its bend and lamps, the limit is 25).
+ * A window shines along the table: about 26 degrees. From higher up a white sheet is an even white; lower down every bend of it counts
+ * so much more that one side of the card goes dark (lamps and bend together: at most 25 %).
  */
-export const windowHeight = (elDeg: number): number => (elDeg <= 27 ? elDeg : 27 + (elDeg - 27) * 0.1);
+export const windowHeight = (elDeg: number): number => (elDeg <= 23 ? elDeg : 23 + (elDeg - 23) * 0.1);
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
@@ -88,8 +90,8 @@ export interface Placed {
   key: EnvLamp | null;
   /** What a white sheet at the middle of the card shows of all of them. */
   white: number;
-  /** Share of all the light that comes from the room itself. */
-  room: number;
+  /** Colour of the light that comes from the room itself. */
+  roomTint: V3;
 }
 
 /** The share of its light that is lost over 150 mm of table round `mid`, going away from it. */
@@ -105,6 +107,7 @@ export function placeLamps(rig: RigGpu, mid: V3): Placed {
   // an old card has one lamp without a kind, at no distance: it lies by a window
   if (rig.classic && seen[0]) seen[0] = { ...seen[0], kind: 'window', half: Math.max(seen[0].half, 0.35) };
   let white = 0;
+  const day = seen[0]?.kind === 'window';
   seen.forEach((l, i) => {
     // a second "window" is the light that comes back from the room on the other side: a wall, and the room here gives part of it itself
     const wall = i > 0 && l.kind === 'window';
@@ -135,10 +138,12 @@ export function placeLamps(rig: RigGpu, mid: V3): Placed {
     if (l.kind === 'window' && !wall) for (let a = near, b = 4000, n = 0; n < 10; n++) fallOff(at((near = (a + b) / 2)), mid) > FALL_OFF ? (a = near) : (b = near);
     const lamp = at(clamp(far, near, Math.max(near, k.far)));
     const g = Math.max(1e-9, flatOf(lamp, mid));
-    lamp.radiance = flat.map((x) => x / g) as V3;
+    lamp.radiance = flat.map((x, c) => (x / g) * (l.kind === 'window' && day ? (wall ? ROOM_TINT : WINDOW_TINT)[c] : 1)) as V3;
+    const own = luminance(lamp.radiance) / luminance(flat.map((x) => x / g) as V3); // (a lamp that has a colour already: as bright as it was)
+    lamp.radiance = lamp.radiance.map((x) => x / own) as V3;
     lamps.push(lamp);
   });
-  return { lamps, suns, key: seen[0] ?? null, white, room: seen[0]?.kind === 'window' ? ROOM_SHARE_WINDOW : ROOM_SHARE };
+  return { lamps, suns, key: seen[0] ?? null, white, roomTint: day ? ROOM_TINT : [1, 1, 1] };
 }
 
 /** How much of a lamp's own colour a camera leaves in the picture when it balances the white by itself: candlelight stays warm. */
