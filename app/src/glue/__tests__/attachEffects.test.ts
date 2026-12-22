@@ -63,14 +63,17 @@ describe('how the way a piece is stuck down changes the piece', () => {
     expect(hotGlueFoilWarp(look('pva', 0.5), foil)).toBe(0);
     expect(hotGlueFoilWarp(look('hot-glue', 0.5), foil)).toBeGreaterThan(hotGlueFoilWarp(look('hot-glue', 0.5), { ...foil, stiffness: 1 }));
   });
-  it('glitter glue curls thin paper: more with more glue, less with stiff paper, none at God-like or other glues', () => {
+  it('glitter glue curls thin paper: more with more glue, less with stiff paper or a better hand, none from other glues', () => {
     const n = getPaperType('printer');
     const at = (amount: number, skill = 0.5, p = n): number =>
       glitterGlueCurl({ glue: { type: 'glitter-glue', amount, mess: 0.2, lift: 0 }, cut: { skill } } as unknown as PieceLook, p);
     expect(at(1)).toBeGreaterThan(at(0.4));
     expect(at(1)).toBeLessThanOrEqual(0.6);
     expect(at(1)).toBeGreaterThan(at(1, 0.5, getPaperType('cardstock')));
-    expect(at(1, 1)).toBe(0);
+    // drying shrinks the glue whoever laid it: a perfect hand still curls, less
+    expect(at(1, 1)).toBeGreaterThan(0);
+    expect(at(1, 1)).toBeLessThan(at(1, 0.5));
+    expect(at(1, 0)).toBeGreaterThanOrEqual(at(1, 0.5));
     expect(glitterGlueCurl(look('pva', 0), n)).toBe(0);
   });
   it('big thin sheets bow between glue points: more when big, thin, wet; none when small, stiff or foam/tape', () => {
