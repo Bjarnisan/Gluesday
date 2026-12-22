@@ -37,6 +37,7 @@ import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
 import { ViewControls } from './ViewControls';
+import { PageStrip } from '../pages/PageStrip';
 import { DeskLayer } from '../../desk/ui/DeskLayer';
 import { DeskBroom } from '../../desk/ui/DeskBroom';
 import { EngineStatusOverlay } from './EngineStatus';
@@ -1058,7 +1059,8 @@ export function Viewport() {
           {hud.text}
         </div>
       )}
-      {project.layers.length === 0 && !project.background.imageAssetId && !active && !menu && <EmptyState />}
+      {project.layers.length === 0 && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && <EmptyState />}
+      <PageStrip />
       <ViewControls />
       <DeskBroom />
       <EngineStatusOverlay />

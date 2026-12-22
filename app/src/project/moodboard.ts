@@ -2,6 +2,7 @@
  * Project mood board: reference pictures saved with the project (project.referenceAssetIds,
  * assets of kind 'reference'). Pictures come from the research library or the user's own files.
  */
+import { allLayers } from '../model/pages';
 import type { AssetMeta, AssetSource, ID } from '../model/types';
 import { useStore } from '../state/store';
 import { putAsset } from '../assets/assetStore';
@@ -91,10 +92,11 @@ export function removeFromMoodBoard(id: ID): void {
   useStore.getState().updateProject(
     (d) => {
       d.referenceAssetIds = d.referenceAssetIds.filter((x) => x !== id);
-      const usedByLayer = d.layers.some(
+      const usedByLayer = allLayers(d).some(
         (l) => (l.kind === 'image' && (l.sourceAssetId === id || l.maskAssetId === id)) || (l.kind === 'shape' && l.fill.kind === 'image' && l.fill.assetId === id),
       );
-      if (!usedByLayer && d.background.imageAssetId !== id && d.assets[id]?.kind === 'reference') delete d.assets[id];
+      const onFace = d.background.imageAssetId === id || Object.values(d.opening?.parked ?? {}).some((page) => page.face.imageAssetId === id);
+      if (!usedByLayer && !onFace && d.assets[id]?.kind === 'reference') delete d.assets[id];
     },
     { label: 'Unpin reference' },
   );

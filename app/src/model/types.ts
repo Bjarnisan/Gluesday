@@ -10,6 +10,7 @@
 import type { GroupSet } from './groups'; // (type only: groups.ts imports these types back)
 import type { StickerAttr } from './sticker';
 import type { Desk } from '../desk/types';
+import type { Opening } from './pages'; // (type only: pages.ts imports these types back)
 
 export type ID = string;
 /** CSS hex colour '#rrggbb'. */
@@ -904,6 +905,8 @@ export interface Project {
   layers: Layer[];
   /** Layer groups: a sidecar over `layers` (model/groups.ts). Absent = no groups; never an empty set. */
   groups?: GroupSet;
+  /** A card that opens (model/pages.ts): the other pages of the folded sheet. Absent = a single card. */
+  opening?: Opening;
   /**
    * Card-wide piece defaults (skill, attachment). Absent or empty = use the style; an empty set is never written
    * (project/zip.ts normalizeProject removes it, state/pieceDefaults.ts removes the last field's key).

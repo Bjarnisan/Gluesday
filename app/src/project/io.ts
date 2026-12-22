@@ -40,6 +40,7 @@ import {
   type PackedAsset,
 } from './zip';
 import { DEFAULT_PROJECT_NAME } from '../model/factory';
+import { allLayers } from '../model/pages';
 import { isHeic, isImageFile, isProjectFile, photoName, preparePhoto } from './photos';
 import { checkpoint, markAutosaveClean } from './autosave';
 import { askText, confirmBox, toast } from '../ui/project/overlays';
@@ -396,7 +397,7 @@ export async function downloadProjectFile(): Promise<void> {
 /** If the current card has unsaved changes, asks whether to throw them away. */
 export async function confirmDiscardChanges(action = 'open another card'): Promise<boolean> {
   const st = useStore.getState();
-  if (!st.dirty || (st.project.layers.length === 0 && Object.keys(st.project.assets).length === 0)) return true;
+  if (!st.dirty || (allLayers(st.project).length === 0 && Object.keys(st.project.assets).length === 0)) return true;
   return confirmBox({
     title: 'Unsaved changes',
     message: `“${st.project.name}” has changes that are not saved. Do you want to ${action} anyway? (The last autosave is kept until you save.)`,
