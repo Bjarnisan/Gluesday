@@ -193,6 +193,64 @@ describe('render modes', () => {
     expect(made.standard[0].renderToPixels).not.toHaveBeenCalled();
   });
 
+  it('a tilted picture is asked for only when the caller wants one and the mode can make it; the size is the export size', async () => {
+    const three = fake('three', { orbit: true });
+    const e = new E.Engine();
+    e.attach(canvas());
+    e.setProject(structuredClone(useStore.getState().project));
+    const sizes: [number, number][] = [];
+    vi.stubGlobal('OffscreenCanvas', class {
+      constructor(w: number, h: number) {
+        sizes.push([w, h]);
+      }
+      getContext = () => ({ createImageData: () => ({ data: new Uint8Array(4) }), putImageData: () => {}, drawImage: () => {} });
+      convertToBlob = async () => new Blob(['x']);
+    });
+    await e.setRenderMode('three');
+    e.setView({ orbit: { yawDeg: 10, tiltDeg: 40, zoom: 1 }, viewportW: 300, viewportH: 200 });
+    expect(e.tiltedShot()).toBeNull(); // (this mode has no such picture)
+    const orbitToPixels = vi.fn(() => ({ width: 1, height: 1, data: new Uint8Array(4) }));
+    Object.assign(three.made[0], { orbitToPixels });
+    const shot = e.tiltedShot()!;
+    expect(shot).toEqual({ yawDeg: 10, tiltDeg: 40, zoom: 1, aspect: 1.5 });
+    await e.exportPng(1);
+    expect(orbitToPixels).not.toHaveBeenCalled();
+    expect(three.made[0].renderToPixels).toHaveBeenCalledTimes(1);
+    sizes.length = 0;
+    await e.exportPng(1, 'final', undefined, shot);
+    expect(three.made[0].renderToPixels).toHaveBeenCalledTimes(1);
+    const [, , w, h] = orbitToPixels.mock.calls[0] as unknown as [unknown, unknown, number, number];
+    // (a smaller picture is brought up to the size asked for)
+    expect(sizes).toEqual([[1, 1], [w, h]]);
+  });
+
+  it('a lost graphics context: nothing is drawn or saved until it is back, then Standard starts and says why', async () => {
+    const three = fake('three', { orbit: true });
+    const on: Record<string, (e: Event) => void> = {};
+    const c = Object.assign(canvas(), { addEventListener: (t: string, f: (e: Event) => void) => void (on[t] = f), removeEventListener: (t: string) => void delete on[t] });
+    const e = new E.Engine();
+    e.attach(c);
+    e.setProject(structuredClone(useStore.getState().project));
+    await e.setRenderMode('three');
+    const preventDefault = vi.fn();
+    on.webglcontextlost({ preventDefault } as unknown as Event);
+    expect(preventDefault).toHaveBeenCalled(); // or the browser never gives it back
+    expect(three.made[0].disposed).toBe(1);
+    await expect(e.exportPng(1)).rejects.toThrow('being reset');
+    expect((await e.setRenderMode('three')).ok).toBe(false);
+    const before = made.standard.length;
+    on.webglcontextrestored({} as Event);
+    expect(made.standard).toHaveLength(before + 1);
+    expect(e.getModeStatus()).toMatchObject({ mode: 'standard', pending: null, error: E.CONTEXT_FALLBACK_TEXT });
+    // lost in Standard: it just starts again
+    on.webglcontextlost({ preventDefault } as unknown as Event);
+    on.webglcontextrestored({} as Event);
+    expect(made.standard).toHaveLength(before + 2);
+    expect(e.getModeStatus()).toMatchObject({ mode: 'standard', error: null });
+    e.detach();
+    expect(on).toEqual({});
+  });
+
   it('the real three mode is loaded lazily', () => {
     expect(String(renderModeDef('three')!.load)).toContain('import');
   });

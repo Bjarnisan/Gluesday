@@ -2,9 +2,22 @@
 import { describe, expect, it } from 'vitest';
 import { CAPTURE_MODES } from '../../../model/types';
 import { captureDefaults } from '../../../model/defaultsSkill';
-import { tiltedCapture } from '../ThreeRenderer';
+import { frameHalf, tiltedCapture } from '../ThreeRenderer';
 
 const base = captureDefaults(0.5);
+
+describe('frameHalf', () => {
+  it('holds all of the card that shows in the window, whatever the shape of the picture', () => {
+    for (const window of [0.6, 1, 1.8]) for (const aspect of [0.56, 0.75, 1, 1.5]) for (const card of [[0.1, 0.15], [0.3, 0.2], [2, 2]] as [number, number][]) {
+      const h = frameHalf(card, 0.25, window, aspect);
+      const seen = [Math.min(card[0], 0.25 * window), Math.min(card[1], 0.25)];
+      expect(h * aspect).toBeGreaterThanOrEqual(seen[0] - 1e-9);
+      expect(h).toBeGreaterThanOrEqual(seen[1] - 1e-9);
+      // and no more than it must: one side fits exactly
+      expect(Math.min(h * aspect - seen[0], h - seen[1])).toBeLessThan(1e-9);
+    }
+  });
+});
 
 describe('tiltedCapture', () => {
   it('keeps the camera looks and clean as they are', () => {
