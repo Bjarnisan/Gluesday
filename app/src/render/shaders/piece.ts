@@ -539,15 +539,9 @@ void main() {
       // a glue blob or the lanes of a glue stick (the 4 mm patch map drew both: a contour map, a washboard)
       float wc = textureLod(u_glue, uv, wl + 1.8).r;
       float amp = u_wet * 0.8;
-      vec3 ch;
-      if (u_efS2.z > 0.0) {
-        // grained paper (u_efS2.z = anisotropy): ridges run ACROSS the grain (glue/glueMap.ts glueCockleRidgeAngle):
-        // the buckle field is elongated along its own x, so feed it the grain frame turned a quarter, gradient turned back
-        ch = cockleHD(vec2(-ps.q.y, ps.q.x), u_wet);
-        ch.yz = vec2(ch.z, -ch.y);
-      } else {
-        ch = cockleHD(ps.q, u_wet);
-      }
+      // ridges run ALONG the grain (glue/glueMap.ts glueCockleRidgeAngle): the sheet swells across its fibres, is held, and
+      // buckles under that squeeze. ps.q is in the grain frame and the buckle field is elongated along its own x
+      vec3 ch = cockleHD(ps.q, u_wet);
       ch.yz = grainToPmm(ch.yz);
       // buckles are gentle: their slope is capped at ~6 deg (critic regress-F3)
       vec2 cg = ch.yz * (wc * amp);

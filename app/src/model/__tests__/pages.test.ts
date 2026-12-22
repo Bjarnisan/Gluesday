@@ -4,6 +4,9 @@ import { normalizeProject, referencedAssetIds } from '../../project/zip';
 import { useStore } from '../../state/store';
 import { showPage, sendSelection, fold, makeSingle } from '../../ui/pages/pageOps';
 import { createProject, createShapeLayer } from '../factory';
+import { applyProjectStyle } from '../../project/styleSwitch';
+import { getStyle } from '../styles';
+import { fibreShade, foldShape, valleyShade } from '../../ui/pages/foldLine';
 import { allLayers, flattenCard, foldCard, openPage, pageContent, pageProject, switchPage } from '../pages';
 import type { Project } from '../types';
 
@@ -66,6 +69,37 @@ describe('a card that opens', () => {
     const p = JSON.parse(JSON.stringify(foldCard(card(), 'side')));
     p.opening.v = 2;
     expect(() => normalizeProject(p)).toThrow(/newer version/);
+  });
+});
+
+describe('the fold of the open spread', () => {
+  const at = (skill: number) => foldShape({ ...card(), id: 'p_fold', pieceDefaults: { skill } });
+
+  it('young hands fold off centre and askew, the best hands square', () => {
+    const off = (skill: number) => Math.abs(at(skill).at(0));
+    const askew = (skill: number) => Math.abs(at(skill).at(80) - at(skill).at(-80));
+    expect(off(0)).toBeGreaterThan(5);
+    expect(askew(0)).toBeGreaterThan(8);
+    expect(off(0.75)).toBeLessThan(0.6);
+    expect(askew(0.75)).toBeLessThan(1.2);
+    expect(Math.abs(at(1).at(70))).toBe(0);
+  });
+
+  it('is a soft valley: the side facing the lamp lighter, the other darker, fading out within a few mm', () => {
+    // (lamp +1: the lamp stands on the d > 0 side, so the d < 0 panel faces it)
+    expect(valleyShade(-3, 1)).toBeGreaterThan(0);
+    expect(valleyShade(3, 1)).toBeLessThan(-0.04);
+    expect(Math.abs(valleyShade(20, 1))).toBeLessThan(0.002);
+  });
+
+  it('the worn line is broken and uneven, not one stripe', () => {
+    const shape = at(0.5);
+    const along = Array.from({ length: 1500 }, (_, i) => fibreShade(0, i * 0.1, shape));
+    const bare = along.filter((v) => v === 0).length / along.length;
+    expect(bare).toBeGreaterThan(0.1);
+    expect(bare).toBeLessThan(0.8);
+    expect(new Set(along).size).toBeGreaterThan(200);
+    expect(Math.max(...along.map(Math.abs))).toBeLessThan(0.15);
   });
 });
 
@@ -140,6 +174,22 @@ describe('pages in the store', () => {
     sendSelection('back', false);
     expect(st().project.groups).toBeUndefined();
     expect(pageContent(st().project, 'back').groups?.list.map((g) => g.name)).toEqual(['Sleigh']);
+  });
+
+  it('a style is the card\'s: every page takes it, in one undo step', () => {
+    fold('side');
+    showPage('back');
+    st().addLayer(star(st().project, 'behind'));
+    showPage('front');
+    const before = st().project;
+    const other = ['rustic', 'silhouette', 'victorian', 'matisse'].find((id) => getStyle(id).id !== before.styleId && getStyle(id).background.color !== before.background.color)!;
+    const steps = st().past.length;
+    applyProjectStyle(other);
+    expect(st().past.length).toBe(steps + 1);
+    for (const page of ['inside-left', 'inside-right', 'back'] as const) expect(pageContent(st().project, page).face.color).toBe(st().project.background.color);
+    expect(pageContent(st().project, 'back').layers).toHaveLength(1);
+    st().undo();
+    expect(st().project.opening).toEqual(before.opening);
   });
 
   it('a single card again: the front stays', async () => {

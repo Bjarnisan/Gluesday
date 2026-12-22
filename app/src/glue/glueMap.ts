@@ -135,7 +135,7 @@ export function glueCockleFactor(look: PieceLook, paper: PaperType): number {
 }
 
 /**
- * Direction the wet-glue cockle ridges run (radians, wrapped to (-pi/2, pi/2]): across the paper grain. Absent or zero
+ * Direction the wet-glue cockle ridges run (radians, wrapped to (-pi/2, pi/2]): along the paper grain. Absent or zero
  * strength gives the ridge angle of a grain at 0. For the shader to pick up once it has a ridge-angle uniform (none yet:
  * u_wet is a scalar), and for any CPU consumer of the cockle direction.
  */
