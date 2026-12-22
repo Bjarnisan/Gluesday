@@ -47,6 +47,7 @@ import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { requestTextFocus, tapeKindDef, useToolPrefs } from '../panels/toolPrefs';
 import { addLettering, duplicateSelection, nextPaperColor } from '../panels/layerOps';
 import { DrawSurface } from './DrawSurface';
+import { WritingSketch } from './WritingSketch';
 import { pourGlitter } from '../../glitter/actions';
 import { GLITTER_INKS } from '../../glitter/model';
 import { dwellAmount, dwellEnd, dwellMove, pointsToMm, startDwell, type Dwell } from '../../glitter/pourPath';
@@ -1055,6 +1056,7 @@ export function Viewport() {
         guides={guides}
         showTag={tool === 'select' && !active}
       />
+      <WritingSketch />
       <DrawSurface />
       {hud && (
         <div className="vp-hud" style={{ left: hud.x + 16, top: hud.y + 18 }}>

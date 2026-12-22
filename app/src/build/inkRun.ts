@@ -54,7 +54,8 @@ function render(box: InkResult['box'], pxPerMm: number, paper: PaperTypeId, seed
   return { ...renderInk(width, height, x, y, pxPerMm, getPaperType(paper), seed, strokes), x, y, width, height, box };
 }
 
-export function runInk(j: InkJob): InkResult {
+/** `onLaid` gets a written message's strokes as soon as they are laid out, before the slow drawing. */
+export function runInk(j: InkJob, onLaid?: (strokes: MarkStroke[]) => void): InkResult {
   if ('stroke' in j) {
     const st = unpackStroke(j.stroke);
     // room for the tip, a brush's rag and a child's wobble
@@ -75,5 +76,6 @@ export function runInk(j: InkJob): InkResult {
   const dx = inside(text.box[0], text.box[2], (MARGIN - cx) / scale, (cardW - MARGIN - cx) / scale);
   const dy = inside(text.box[1], text.box[3], (MARGIN - cy) / scale, (cardH - MARGIN - cy) / scale);
   const strokes = text.strokes.map((s) => ({ ...s, points: s.points.map(([x, y, ...p]) => [x + dx, y + dy, ...p]) }));
+  onLaid?.(strokes);
   return render([(text.box[0] + dx) * pxPerMm, (text.box[1] + dy) * pxPerMm, (text.box[2] + dx) * pxPerMm, (text.box[3] + dy) * pxPerMm], pxPerMm, j.paper, j.write.seed, strokes);
 }
