@@ -1,12 +1,12 @@
 /** When the paper cat comes: not early, not often, not into anything, not at all when told to stay away. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AGAIN_MS, createDoor, FIRST_MS, QUIET_MS, RETRY_MS, type DoorDeps } from '../door';
+import { AGAIN_MS, createDoor, FIRST_MS, IDLE_MS, PREPARE_LEAD_MS, QUIET_MS, RETRY_MS, type DoorDeps } from '../door';
 import type { VisitOptions } from '../visit';
 
 const MIN = 60_000;
 
 function house(over: Partial<DoorDeps> = {}) {
-  const home = { welcome: true, calm: false, busy: false, last: 0, visits: [] as number[], options: [] as VisitOptions[], left: 0 };
+  const home = { welcome: true, calm: false, busy: false, last: 0, visits: [] as number[], options: [] as VisitOptions[], left: 0, prepared: [] as number[], quiet: (() => true) as () => boolean };
   const start = Date.now();
   const door = createDoor({
     now: () => Date.now(),
@@ -19,6 +19,10 @@ function house(over: Partial<DoorDeps> = {}) {
       home.visits.push(Date.now() - start);
       home.options.push(o);
       return { leave: () => (home.left++, o.onGone()), vanish: () => o.onGone() };
+    },
+    prepare: async (quiet) => {
+      home.prepared.push(Date.now() - start);
+      home.quiet = quiet;
     },
     ...over,
   });
@@ -118,6 +122,30 @@ describe('the paper cat at the door', () => {
     await pass(10);
     door.input();
     expect(home.options[0].stillWanted()).toBe(false);
+  });
+
+  it('cuts its pieces ahead of the visit, and only while the hands are still', async () => {
+    const { home, door } = house();
+    await pass(FIRST_MS[0] - PREPARE_LEAD_MS - 1);
+    expect(home.prepared).toHaveLength(0);
+    await pass(1);
+    expect(home.prepared).toEqual([FIRST_MS[0] - PREPARE_LEAD_MS]);
+    expect(home.visits).toHaveLength(0);
+    door.input();
+    expect(home.quiet()).toBe(false);
+    await pass(IDLE_MS);
+    expect(home.quiet()).toBe(true);
+    door.held(true);
+    await pass(IDLE_MS);
+    expect(home.quiet()).toBe(false);
+  });
+
+  it('cuts nothing when it is to stay away', async () => {
+    const { home, door } = house();
+    home.welcome = false;
+    door.sendAway();
+    await pass(60 * MIN);
+    expect(home.prepared).toHaveLength(0);
   });
 
   it('while it is here nothing else is timed', async () => {

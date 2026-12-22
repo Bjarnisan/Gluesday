@@ -6,7 +6,7 @@ import { hexLinear, srgbToLinear } from '../scene3d';
 export const toSrgb = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 
 /** What films are assumed to lie on: the colour of the card (a middle grey for a picture), linear. */
-export const cardLinear = (input: RenderInput): RGB3 => (input.backgroundImage ? [0.21, 0.21, 0.21] : hexLinear(input.project.background.color));
+export const cardLinear = (input: RenderInput): RGB3 => (input.backgroundImage && input.project.background.imageAssetId ? [0.21, 0.21, 0.21] : hexLinear(input.project.background.color));
 
 /**
  * SRGB_MIX's gmOver on this side: colour TIMES coverage (linear) into `out`, the coverage is returned, for ink c (sRGB) of coverage a over

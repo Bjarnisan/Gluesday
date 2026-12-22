@@ -8,7 +8,9 @@ import type { Background, CutToolId, PaperTypeId, Project } from '../../model/ty
 import { useStore } from '../../state/store';
 import { STYLES, getStyle } from '../../model/styles';
 import { styleBackground } from '../../model/factory';
-import { PAPER_TYPES, getPaperType } from '../../model/papers';
+import { HANDMADE_PAPER, PAPER_TYPES, getPaperType } from '../../model/papers';
+import { cardFrom, cardOffSheet } from '../../papermill/actions';
+import { sheetLabel, sheetsOf } from '../../papermill/sheets';
 import { CUT_TOOLS } from '../../model/cutTools';
 import { captureSurround } from '../../model/captureLayout';
 import { resolveCapture } from '../../model/capture';
@@ -182,19 +184,22 @@ function BackgroundSection(props: { project: Project }) {
       {/* the paper itself is one chip away at Simple: the style already chose one that suits it, while the colour and a picture
           of your own are what people come here for */}
       <Setting level="more" changed={bg.paper.type !== own.paper.type}>
-      <Select<PaperTypeId>
+      <Select<string>
         label="Card paper"
-        value={bg.paper.type}
-        options={PAPER_TYPES.map((p) => ({ value: p.id, label: p.name, hint: p.description }))}
-        onChange={(v) =>
-          set(
-            (b) => {
-              b.paper.type = v;
-              if (getPaperType(v).dyedThrough && !b.paper.tint) b.color = getPaperType(v).baseColor;
-            },
-            'Card paper',
-          )
-        }
+        value={bg.paper.sheetId ? `sheet:${bg.paper.sheetId}` : bg.paper.type}
+        options={[
+          ...PAPER_TYPES.map((p) => ({ value: p.id as string, label: p.name, hint: p.description })),
+          ...sheetsOf(project).map((h) => ({ value: `sheet:${h.id}`, label: `Your own: ${sheetLabel(h).toLowerCase()}`, hint: HANDMADE_PAPER.description })),
+        ]}
+        onChange={(v) => {
+          if (v.startsWith('sheet:')) return cardFrom(v.slice(6));
+          edit((d) => {
+            cardOffSheet(d);
+            const b = d.background;
+            b.paper.type = v as PaperTypeId;
+            if (getPaperType(b.paper.type).dyedThrough && !b.paper.tint) b.color = getPaperType(b.paper.type).baseColor;
+          }, 'Card paper');
+        }}
       />
       </Setting>
       {/* Age is a plain amount (more to the right) */}
@@ -211,10 +216,10 @@ function BackgroundSection(props: { project: Project }) {
         value={bg.edge}
         options={[{ value: 'clean', label: 'Clean (straight trimmed)' }, ...CUT_TOOLS.map((t) => ({ value: t.id, label: t.name, hint: t.description }))]}
         onChange={(v) => set((b) => void (b.edge = v), 'Card edge')}
-        hint={edgeShows ? 'How the card itself was cut' : 'Shows only when the card lies on the table or the scanner bed (Render tab › Camera)'}
+        hint={edgeShows ? 'How the card itself was cut' : 'Shows only when the card lies on the table or the scanner bed (Light tab › Camera and table)'}
       />
       </Setting>
-      {!edgeShows && bg.edge !== 'clean' && <p className="pp-desc sp-edge-note">Not visible now: the picture is just the card. Turn on the table in the Render tab to see the edge.</p>}
+      {!edgeShows && bg.edge !== 'clean' && <p className="pp-desc sp-edge-note">Not visible now: the picture is just the card. Turn on the table in the Light tab to see the edge.</p>}
     </Section>
   );
 }
@@ -223,9 +228,9 @@ function BackgroundSection(props: { project: Project }) {
 function RenderTabLink() {
   return (
     <div className="pp-ovr-note sp-render-link" data-level-chrome="link">
-      <span>Light, room and camera are in the Render tab</span>
-      <Button size="sm" icon="light" onClick={() => st().setUi({ rightTab: 'scene' })} title="Open the Render tab: lights, room, mood, camera, table and paper look">
-        Render
+      <span>Light, camera and table are in the Light tab</span>
+      <Button size="sm" icon="light" onClick={() => st().setUi({ rightTab: 'scene' })} title="Open the Light tab: lamps, room, mood, camera, table and paper look">
+        Light
       </Button>
     </div>
   );

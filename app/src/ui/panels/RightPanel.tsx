@@ -201,7 +201,7 @@ export function RightPanel() {
           tabs={[
             { id: 'layers', label: 'Layers', icon: 'layers', title: 'Layers and the selected piece' },
             { id: 'style', label: 'Style', icon: 'palette', title: 'Project style and the card' },
-            { id: 'scene', label: 'Render', icon: 'light', title: 'Render environment: lights, room, mood, camera and table' },
+            { id: 'scene', label: 'Light', icon: 'light', title: 'Light, camera and table: lamps, room, mood, the camera and what the card lies on' },
             { id: 'assets', label: 'Assets', icon: 'image', title: 'Pictures: import and AI' },
             { id: 'references', label: 'Refs', icon: 'book', title: 'Reference photos of real paper' },
             { id: 'history', label: 'History', icon: 'undo', title: 'Every step you made: click one to go there' },

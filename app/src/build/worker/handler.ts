@@ -63,6 +63,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       seed: w.seed,
       paperSeed: w.paperSeed,
       grainAngle: w.grainAngle,
+      folds: w.folds,
     };
   }
 

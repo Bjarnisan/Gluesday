@@ -14,7 +14,8 @@
  * buffer) the caster point is q = p + L.xy/L.z * (hc - hr), with a per-pixel direction for finite
  * lights: the piece coverage around q, blurred by a penumbra that grows with the height difference,
  * removes that light's share per channel (u_sTint: coloured shadows). Translucent casters let their
- * filtered light through (casterT). Lifted parts (fields.A) cast from higher up. The edge shadow
+ * filtered light through (casterT). Where the paper lifts (fields.A) the ray to the lamp is followed up to the height at which it
+ * meets the sheet, so the shadow starts at the edge that lies down and runs out under the edge that stands up. The edge shadow
  * (render/edgeOcclusion.ts, docs/EDGE_OCCLUSION.md) darkens the AMBIENT share around the outline
  * (first pass only; it replaces the old contact-shadow AO).
  */
@@ -38,7 +39,7 @@ void main() {
 export const SHADOW_FS = /* glsl */ `${HEADER}
 in vec2 v_canvas;
 out vec4 o;
-uniform sampler2D u_cov;      // RG8 mipmapped: R coverage, G lift
+uniform sampler2D u_cov;      // RG8 mipmapped: R coverage, G lift (render/shadowMap.ts)
 uniform sampler2D u_height;   // height buffer (mm), read copy
 uniform vec2 u_targetSize;
 uniform mat3 u_toTex;         // canvas px -> piece texel
@@ -47,6 +48,7 @@ uniform float u_pieceScale;   // canvas px per texel
 uniform float u_pxPerMm;
 uniform float u_casterH;      // mm, top of the (unlifted) piece
 uniform float u_liftMm;
+uniform float u_liftTop;      // mm, just over the highest lifted part of this piece (0 = it lies flat)
 uniform vec4 u_sPos[1];       // this pass's shadow slot: light position mm (w 1) or direction (w 0)
 uniform vec4 u_sPar[1];       // x: penumbra slope (tangent of the source's half-angle); y: softness for the edge ring (eoSoft)
 uniform vec3 u_sTint[1];      // per-channel fraction of that light a full shadow removes
@@ -94,9 +96,9 @@ float covAt(vec2 canvasP, float radiusPx) {
   }
   return s / 13.0;
 }
-float liftAt(vec2 canvasP) {
-  vec2 t = (u_toTex * vec3(canvasP, 1.0)).xy;
-  return textureLod(u_cov, covUv(t), 2.0).g;
+/** Coverage, and how far (mm) the paper there stands up (beside the piece: as far as its edge does). */
+vec2 sheetAt(vec2 canvasP) {
+  return textureLod(u_cov, covUv((u_toTex * vec3(canvasP, 1.0)).xy), 2.0).rg * vec2(1.0, u_liftMm);
 }
 
 /** Canvas-px shift of the caster point per mm of height gap, towards light k, for a receiver at (pmm, hr). */
@@ -127,7 +129,16 @@ void main() {
   // one shadow slot per draw (slot 0; the renderer draws a 2nd slot as a 2nd multiplicative pass
   // with its light in slot 0 and no AO: one call site of the 13-tap filter, compile cost)
   vec2 d = sDir(0, pmm, hr);
-  float lift = u_liftMm > 0.0 ? liftAt(v_canvas + d * dh) * u_liftMm : 0.0;
+  vec2 a = sheetAt(v_canvas + d * dh);                   // y: how far the ray is under the sheet, from its lowest height upwards
+  float lift = 0.0, step0 = a.y, best = -1.0, dr = u_liftTop / 8.0;   // lift: where the ray meets the sheet; step0: the lift here
+  if (u_liftTop > 0.0) for (float r = 1.0; r < 8.5; r++) {
+    vec2 b = sheetAt(v_canvas + d * (dh + r * dr));
+    b.y -= r * dr;
+    // from under the sheet to over it; where that happens twice the crossing on the paper counts
+    float t = a.y / (a.y - b.y), c = mix(a.x, b.x, t);
+    if (a.y >= 0.0 && b.y < 0.0 && c > best) { best = c; lift = (r - 1.0 + t) * dr; }
+    a = b;
+  }
   float dh2 = dh + lift;
   vec2 q = v_canvas + d * dh2;
   float pen = (0.04 + dh2 * u_sPar[0].x * u_softMul) * u_pxPerMm;
@@ -144,7 +155,7 @@ void main() {
   // over what lies under it, one disc-filtered coverage tap whose centre leans toward the key (slot 0 only: u_edgeK 0 after)
   float ao = 0.0;
   if (u_edgeK > 0.0) {
-    float eoH = dh2;                                      // step height, lift included
+    float eoH = dh + step0;                                      // step height, lift included
     vec2 eoTau = d / u_pxPerMm;                           // the key's horizontal reach per mm of height (0 overhead)
     float eoShift = eoShiftMm(eoH, eoSoft(u_sPar[0].y), length(eoTau));
     float eoC = covAt(v_canvas + eoDir(eoTau) * (eoShift * u_pxPerMm), eoR(eoH) * u_pxPerMm);
@@ -155,9 +166,7 @@ void main() {
   ao *= clipFade(v_canvas, 1e-3);
   vec2 t0 = (u_toTex * vec3(v_canvas, 1.0)).xy;
   if (u_transmit > 0.5) {                                // a sheet lying on its backing filters light, it casts no own shadow there
-    vec2 c0 = textureLod(u_cov, covUv(t0), 0.0).rg;
-    float gapR = max(dh - u_thick, 0.0) + c0.y * u_liftMm;
-    float own = c0.x * (1.0 - smoothstep(0.1, 1.2, gapR));
+    float own = covTap(t0, 0.0) * (1.0 - smoothstep(0.1, 1.2, max(dh - u_thick, 0.0) + step0));
     s *= 1.0 - own; ao *= 1.0 - own;
   }
   ao *= 1.0 - u_Tw;                                  // ambient light passes through a translucent sheet

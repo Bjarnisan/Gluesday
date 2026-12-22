@@ -13,6 +13,7 @@ import type { PeelMark, Project } from '../model/types';
 import { isCut } from '../fx/intent';
 import { tearOf } from '../fx/tear';
 import { reportTug, storedMode } from './mode';
+import { holdByTape, layTape, tapeMarksOfEdit } from './tapeRule';
 import { recordLooseMoves } from './moveRecorder';
 
 /**
@@ -87,9 +88,11 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false, no
 
 /** `next` with the marks of the edit added (the same object when it leaves none). */
 export function withPeels(prev: Project, next: Project, continuing = false): Project {
+  next = holdByTape(prev, next); // taped pieces stay, or take their tape along (state/tapeRule.ts)
   next = lockForKeeps(prev, next);
+  next = layTape(prev, next);
   recordLooseMoves(prev, next, continuing); // loose pieces' moves, for 'as if glued all along' (state/moveRecorder.ts)
-  const add = peelsOfEdit(prev, next, continuing);
+  const add = [...peelsOfEdit(prev, next, continuing), ...tapeMarksOfEdit(prev, next, continuing)];
   if (!add.length) return next;
   return { ...next, peels: capPeels([...(next.peels ?? []), ...add]) };
 }
