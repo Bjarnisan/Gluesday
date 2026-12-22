@@ -16,6 +16,7 @@ import { isSnipped, openSnowflake } from '../../snowflake/ops';
 import { placeByHand } from '../../state/placeByHand';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useBurn } from '../../burn/session';
+import { SPILL_ON } from '../../spill/switch';
 import { commitRecuts, holdCut, scaleStartOf, type ScaleStart } from './recutEdit';
 import { continueLastStep, markHistory, rewindTo, useStore, type AppState, type HistoryMark } from '../../state/store';
 import { engine, layerMatrix } from '../../engine/Engine';
@@ -134,6 +135,7 @@ type Gesture =
 
 /** The match and the fire are loaded when one is first held. */
 const BurnLayer = lazy(() => import('../../burn/BurnLayer'));
+const SpillLayer = lazy(() => import('../../spill/SpillLayer'));
 
 let gestureSeq = 0;
 let demoLoaded = false;
@@ -1209,6 +1211,7 @@ export function Viewport() {
           <BurnLayer />
         </Suspense>
       )}
+      {SPILL_ON && (<Suspense fallback={null}><SpillLayer /></Suspense>)}
       <PageStrip />
       <ViewControls />
       <BehindNote />
