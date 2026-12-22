@@ -49,14 +49,14 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 63 | 13 | 50 |
 | GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
 | CLR | 6 | 12 | 0 | 13 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 86 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 177 | 44 | 133 |
+| RND | 86 | 64 | 2 | 8 | 14 | 0 | 1 | 3 | 178 | 45 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
 | DOC | 141 | 71 | 1 | 64 | 2 | 0 | 0 | 1 | 280 | 51 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **508** | **379** | **13** | **261** | **63** | **2** | **50** | **31** | **1307** | **293** | **1014** |
+| **Total** | **508** | **379** | **14** | **261** | **63** | **2** | **50** | **31** | **1308** | **294** | **1014** |
 
 ### Gaps (Not started)
 
@@ -5265,6 +5265,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: deduced from U080 and the foam pad fix.
 - Check: One definition in the code.
 - Evidence: `candle.test.ts` ("has one number for what a sheet lets through"); `app/src/glue/__tests__`.
+
+**RND-178 · A ray traced final picture that passes for a photo** — *In progress* (owner: team/ray-photo, team/ray-matter, team/ray-shape) · user
+
+- The final picture in Ray traced may take ten minutes or more. Paper has thickness, fibres and bends; tape and glue are real bodies; light comes from a believable room and falls on a card lying on a real table, seen through a camera. The view while you work stays fast.
+- Source: U083.
+- Check: Side by side with real photos of handmade cards at the same size, a fresh viewer cannot quickly say which is the computer picture.
 
 ### Superseded in RND
 
@@ -10894,3 +10900,9 @@ Carried by: RND-175, RND-176. Said about the experiment where one blows on the c
 > Yes, to watch and to send as a film
 
 Carried by: DOC-283. The owner's answer to the toy theatre experiment.
+
+### U083 · 22 Dec 2026 (time not recorded)
+
+> Can you work on making the ray tracing way more realistic? I'm fine with it taking 10+ minutes to render the card
+
+Carried by: RND-178.
