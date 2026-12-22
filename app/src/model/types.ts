@@ -917,6 +917,8 @@ export interface Project {
   editMode?: 'dry-fit' | 'stuck' | 'keeps';
   /** Scraps on the desk around the card: a seeded event log (desk/types.ts). Absent = clean desk, default settings. */
   desk?: Desk;
+  /** EXPERIMENT (craft box): things that are not paper, glued on. */
+  craft?: import('../craftbox/model').CraftItem[];
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */
