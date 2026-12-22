@@ -24,6 +24,7 @@ Keep it as a mode of its own beside Standard. It is not ready to replace it: see
    - Shadow maps are projected onto the card plane, so 0.1 mm paper casts its shadow without a gap.
    - Light through thin paper is scattered. A thin sheet casts a full shadow, and what lies under it is lit by its glow: each pass looks up in one direction and asks a small map which sheet is there and how much it lets through. A thin sheet with the lamp behind it glows too.
    - The **Edge shadow** setting (`render/ring.ts`) works as in Standard, with the same laws: real light gives 0.1 mm paper a shadow no wider than itself, which no picture can show. One map per picture says what lies on top where, seen from straight above.
+   - Light that a piece blocks at its foot comes back in part off that piece, so the edge shadow and the sky's own shadow there turn towards its colour. The map carries the colour of what lies on top; with the Edge shadow at 0 there is none of this.
    - On a folded card (closed, open, standing) both of these are worked out page by page, as the page lies flat: every point knows its page and where it was on it (`Mesh3D.onLeaf`, `Scene3D.leaves`), and each page has a tile in the maps. Turning a page changes only the side its light comes from. Light through paper stays on its own page: a page of thin paper throws a full shadow on the next one and on the table.
 4. **Films** (`render/decals.ts`). Tape, glue-stick smears and glitter are painted by the app's own passes and laid over the sheets.
    - **Fallback** (`render/flat.ts`): whatever has no shape in 3D yet is drawn alone by the Standard renderer on a black and on a white card; the two pictures give its colour and how much shows through, and that picture is laid on the card. A kind of layer this renderer has never heard of gets it by itself, so nothing vanishes. The relief shading and the thing's own shadow are baked in.
@@ -66,7 +67,7 @@ A colour is what one sees of a thing in even light. Three causes made colours pa
 | Capture looks, tilted | camera, film (also instant, black and white), phone, VHS and clean. Scanner, CRT, old compact camera and computer graphics show as clean. No depth of field, dust or VHS movement |
 | Table | yes |
 | Peel marks on the card | yes, flat |
-| Edge shadow setting | yes, also on a card that stands. It does not take the colour of the piece beside it, as in Standard: next to a yellow piece it is grey, not warm |
+| Edge shadow setting | yes, also on a card that stands. It takes colour from the piece beside it with Standard's own share; beside a yellow piece it is still a little less warm, because the true shadow of the lamps lies under it |
 | Dull knife and punch, drawn template line | yes |
 | Export, tiled | yes, no seams (at most 9 of 255 between two tilings, mean 0.001). While the card is tilted the Export dialog offers "Tilted, as on screen" (not for print; drawn at up to 9 million pixels, enlarged above that). The folded card seen open or standing is always saved flat |
 | Lost graphics context | the card is drawn with Standard again and the status line says so; 3D can be chosen again |
@@ -99,4 +100,4 @@ The lamps have real positions, and this renderer reads them, their falloff and t
 ## Next
 
 - Torn edges as two crack lines (`CutResult.front`, `team/edge-sim`): the front and back outline of the sheet, instead of today's evenly thinned edge.
-- The colour of a piece in the shadow at its foot (Standard has it), creases as geometry, and a darker corner in the reflected room for foil.
+- A page of thin paper that throws a lighter, tinted shadow on the next page and on the table (needs a map of its own: how each page is lit from behind, seen from the other pages), creases as geometry, and a darker corner in the reflected room for foil.

@@ -5,7 +5,7 @@ import { disposePaperTextures, type PaperPbr } from '../material';
 import { paperMaterialsForSheet } from '../material/fromSheet';
 import type { Decal3D } from './decals';
 import { litBy } from './litMaterial';
-import { casterFor, glowFor, type Look } from './look';
+import { casterFor, glowFor, type FaceColour, type Look } from './look';
 import { inkMaterial, inkTextures, type InkTextures } from './inks';
 import { solidGeometry, solidLook } from './solidLook';
 import type { LightUniforms } from './lighting';
@@ -65,7 +65,7 @@ function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
 function paperLook(s: Sheet3D, pass: { value: number }): Look {
   const p = paperMaterialsForSheet(s, { envDiffuse: false });
   for (const m of [p.front, p.back]) m.defines = { ...m.defines, GD_GAIN: '1.05' };
-  return { materials: [p.front, p.back, p.wall], caster: casterFor(pass, null), through: throughOf(p.front), dispose: () => p.dispose() };
+  return { materials: [p.front, p.back, p.wall], caster: casterFor(pass, null, p.front.userData.paperUniforms as FaceColour), through: throughOf(p.front), dispose: () => p.dispose() };
 }
 
 /** Light through an unprinted sheet: the same line as in the material's shader (glsl.ts pTrans). */
