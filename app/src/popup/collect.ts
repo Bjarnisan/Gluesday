@@ -1,6 +1,7 @@
 /**
- * From the person's card to the pop-up: the cut outlines of the page being looked at, the pieces as printed, and the
- * card's face without what stands. The card itself is not changed.
+ * From the person's card to the pop-up: the cut outlines of the page it is made from (the inside of a folded card), the
+ * pieces as printed, the card's face without what stands, what on it must not be crossed, and the outside. The card
+ * itself is not changed.
  */
 import { layerMatrix, type Engine } from '../engine/Engine';
 import { blankCard } from '../export/bare';
@@ -8,11 +9,13 @@ import { cardSizeMm, defaultOptions, exportProject } from '../export/choices';
 import { onEngine } from '../export/engineFor';
 import { shoot } from '../export/shot';
 import { groupIndex } from '../model/groups';
+import { openPage, pageContent, pageProject, type PageId } from '../model/pages';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import type { BuiltPiece } from '../build/types';
 import type { Project } from '../model/types';
-import { mat3Apply } from '../render/glkit';
-import type { PopupArt, UnitArt } from './preview';
+import { mat3Apply, type Mat3 } from '../render/glkit';
+import type { PopupArt, UnitArt } from './draw';
+import { solve, stripKey, type Keep, type Solution } from './solver';
 import { unitsOf, type Member, type Ring, type Unit } from './units';
 
 /** Picture dots per millimetre of the pieces: 300 to the inch. */
@@ -31,13 +34,21 @@ interface Placed {
 }
 
 export interface CardParts {
-  /** The card as printed: the page being looked at, under even light. */
+  /** The card as printed: the page the pop-up is made from, under even light. */
   plain: Project;
+  /** The same page with the card's own light, for the 3D picture. */
+  view: Project;
+  /** Which page of a folded card that is. */
+  page?: PageId;
+  /** The front and back pages of a folded card, when they have something of their own: they go on the outside. */
+  cover?: { front?: Project; back?: Project };
   W: number;
   H: number;
   members: Member[];
   pieces: Map<string, Placed[]>;
   names: Map<string, string>;
+  /** What is on the wall that strips should not cross; `layer`: which thing it belongs to. */
+  keep: (Omit<Keep, 'owner'> & { layer: string })[];
   /** Things that are not cut paper and stay flat (tape, glitter, buttons, handwriting). */
   extras: boolean;
   /** 0 (very young) .. 1. */
@@ -53,18 +64,44 @@ function picture(p: BuiltPiece): OffscreenCanvas {
   return c;
 }
 
-async function read(engine: Engine, project: Project): Promise<Omit<CardParts, 'plain' | 'W' | 'H' | 'skill'>> {
+type Read = Pick<CardParts, 'members' | 'pieces' | 'names' | 'extras' | 'keep'>;
+
+async function read(engine: Engine, project: Project): Promise<Read> {
   await engine.whenIdle();
   const groups = groupIndex(project);
   const ppm = project.canvas.dpi / 25.4;
+  const H = project.canvas.heightPx / ppm;
+  const cardMm2 = (project.canvas.widthPx / ppm) * H;
   const members: Member[] = [];
   const pieces = new Map<string, Placed[]>();
   const names = new Map<string, string>();
+  const keep: Read['keep'] = [];
   let extras = false;
+  /** A box round what a layer shows, as the wall sees it. Words and faces are never crossed; very big pictures are scenery. */
+  const mark = (layer: Project['layers'][number], points: [number, number][]) => {
+    if (!points.length) return;
+    const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const photo = layer.kind === 'image' && (x1 - x0) * (y1 - y0) < 0.4 * cardMm2;
+    const strong = layer.kind === 'text' || photo || (layer.kind === 'craft' && layer.craft === 'eyes');
+    keep.push({ layer: layer.id, x0, x1, v0: H - y1, v1: H - y0, strong });
+  };
+  /** The corners of boxes in a layer's own build px, in card mm. */
+  const corners = (m: Mat3, boxes: { x: number; y: number; w: number; h: number }[]): [number, number][] =>
+    boxes.flatMap(({ x, y, w, h }) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]).map(([x, y]) => {
+      const [a, b] = mat3Apply(m, x, y);
+      return [a / ppm, b / ppm];
+    });
   project.layers.forEach((layer, z) => {
     if (!groups.visible(layer)) return;
-    if (layer.kind !== 'image' && layer.kind !== 'text' && layer.kind !== 'shape') return void (extras = true);
-    if (layer.kind === 'text' && layer.written) return void (extras = true);
+    const written = layer.kind === 'text' && !!layer.written;
+    if (written || (layer.kind !== 'image' && layer.kind !== 'text' && layer.kind !== 'shape')) {
+      extras = true;
+      const made = engine.builder.latest(layer.id);
+      if (made?.craft) mark(layer, corners(layerMatrix(layer, made), [{ x: made.craft.x0, y: made.craft.y0, w: made.craft.w, h: made.craft.h }]));
+      else if (made && written) mark(layer, corners(layerMatrix(layer, made), made.pieces.map((p) => ({ x: p.x, y: p.y, w: p.width, h: p.height }))));
+      return;
+    }
     const built = engine.builder.latest(layer.id);
     if (!built) throw new Error('A piece is still being cut. Try again in a moment.');
     const matrix = layerMatrix(layer, built);
@@ -82,22 +119,58 @@ async function read(engine: Engine, project: Project): Promise<Omit<CardParts, '
     pieces.set(layer.id, placed);
     names.set(layer.id, layer.name);
     members.push({ layerId: layer.id, z, group: groups.ancestors(layer.id).at(-1), rings: placed.flatMap((p) => p.rings) });
+    mark(layer, placed.flatMap((p) => p.rings).flat());
   });
-  return { members, pieces, names, extras };
+  return { members, pieces, names, extras, keep };
 }
+
+/** The page of a folded card the pieces come from: the inside one being looked at, else the fuller inside page. */
+function source(project: Project): PageId | undefined {
+  if (!project.opening) return;
+  const count = (p: PageId) => pageContent(project, p).layers.length;
+  const open = openPage(project);
+  const inside: PageId[] = ['inside-right', 'inside-left'];
+  if (inside.includes(open) && count(open)) return open;
+  const best = [...inside].sort((a, b) => count(b) - count(a))[0];
+  return count(best) ? best : open;
+}
+
+/** A card page as an ordinary single card. */
+function single(project: Project, page: PageId | undefined): Project {
+  const out = { ...(page ? pageProject(project, page) : project) };
+  delete out.opening;
+  // (a dab of glue shows where a piece was stuck; lifted to stand, the piece is not stuck there)
+  out.layers = out.layers.filter((l) => l.kind !== 'glue');
+  return out;
+}
+
+const plainly = (p: Project): Project => exportProject(p, 'home', { ...defaultOptions('home', p), table: false, look: 'plain' });
 
 export async function cardParts(project: Project): Promise<CardParts> {
   await document.fonts?.ready;
-  // (the page being looked at, as an ordinary single card)
-  const single = { ...project };
-  delete single.opening;
-  const plain = exportProject(single, 'home', { ...defaultOptions('home', single), table: false, look: 'plain' });
+  const page = source(project);
+  const view = single(project, page);
+  const plain = plainly(view);
   const [W, H] = cardSizeMm(plain.canvas);
   const skill = project.pieceDefaults?.skill ?? styleDefaultOf(project.styleId, 'skill');
-  return { ...(await onEngine(plain, (e) => read(e, plain))), plain, W, H, skill };
+  let cover: CardParts['cover'];
+  if (page === 'inside-left' || page === 'inside-right') {
+    const outer = (p: PageId) => (pageContent(project, p).layers.length ? plainly(single(project, p)) : undefined);
+    const front = outer('front');
+    if (front) cover = { front, back: outer('back') };
+  }
+  return { ...(await onEngine(plain, (e) => read(e, plain))), plain, view, page, cover, W, H, skill };
 }
 
 export const unitsFor = (parts: CardParts, want: Readonly<Record<string, boolean>>): Unit[] => unitsOf(parts.members, parts.W * parts.H, want);
+
+/** The pieces, and where they stand. */
+export function solveCard(parts: CardParts, want: Readonly<Record<string, boolean>>): { units: Unit[]; solution: Solution } {
+  const units = unitsFor(parts, want);
+  const owner = new Map(units.flatMap((u) => u.members.map((m) => [m, u.id] as const)));
+  const keep = parts.keep.map((k) => ({ ...k, owner: owner.get(k.layer) ?? k.layer }));
+  return { units, solution: solve(units.map((u) => u.piece), parts.W, parts.H, keep) };
+}
 
 /** One thing as it is cut out: every outline first, the pictures over them, so only the outer line is left to cut along. */
 export function unitArt(parts: CardParts, unit: Unit): UnitArt {
@@ -115,6 +188,7 @@ export function unitArt(parts: CardParts, unit: Unit): UnitArt {
     }
   };
   card();
+  // (the line to cut along)
   g.strokeStyle = '#333333';
   g.lineWidth = 0.6;
   g.lineJoin = 'round';
@@ -140,13 +214,37 @@ export function unitArt(parts: CardParts, unit: Unit): UnitArt {
   return { img, dark };
 }
 
+const shot = async (p: Project) => createImageBitmap(await shoot(p, 1, true));
+
 /** The wall (the card without what stands) and the floor (the plain card). */
 export async function faces(parts: CardParts, standing: ReadonlySet<string>): Promise<Pick<PopupArt, 'wall' | 'floor'>> {
   const seen = groupIndex(parts.plain);
   const rest: Project = { ...parts.plain, layers: parts.plain.layers.filter((l) => seen.visible(l) && !standing.has(l.id)) };
   delete rest.groups;
   delete rest.peels;
-  const shot = async (p: Project) => createImageBitmap(await shoot(p, 1, true));
   const wall = await shot(rest);
   return { wall, floor: await shot(blankCard(parts.plain)) };
+}
+
+/** The front and back pages as printed. */
+export async function covers(parts: CardParts): Promise<PopupArt['cover']> {
+  const { cover } = parts;
+  if (!cover) return;
+  return { front: cover.front && (await shot(cover.front)), back: cover.back && (await shot(cover.back)) };
+}
+
+/** Each strip takes the colour of what is behind it, so that it is hardly seen. */
+export function stripColors(wall: CanvasImageSource & { width: number; height: number }, s: Solution): Map<string, [number, number, number]> {
+  const out = new Map<string, [number, number, number]>();
+  const g = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!;
+  const k = wall.width / s.W;
+  for (const l of s.layers)
+    l.struts.forEach((t, i) => {
+      // the wall behind it, as the eye sees it: from its height down
+      const h = Math.min(t.b, Math.max(8, 0.6 * (l.a - t.pBack)));
+      g.drawImage(wall, t.x0 * k, (s.D - t.b) * k, (t.x1 - t.x0) * k, h * k, 0, 0, 1, 1);
+      const [r, gr, b] = g.getImageData(0, 0, 1, 1).data;
+      out.set(stripKey(l.piece.id, i), [r, gr, b]);
+    });
+  return out;
 }

@@ -51,6 +51,20 @@ export interface PieceIn {
   want?: boolean;
 }
 
+/**
+ * Something printed on the back wall that a strip should not cross: x from the card's left side, v up from the fold.
+ * strong: words or a face, never covered. Else decoration, covered only when there is no other place.
+ */
+export interface Keep {
+  /** The piece it is cut out with: when that one stands, this is not on the wall any more. */
+  owner: string;
+  x0: number;
+  x1: number;
+  v0: number;
+  v1: number;
+  strong: boolean;
+}
+
 export interface Strut {
   x0: number;
   x1: number;
@@ -70,9 +84,11 @@ export interface Layer {
   post: Rect | null;
   /** Spans (x from the piece's middle) folded back and glued to the floor. */
   tabs: [number, number][];
+  /** A strip crosses some decoration on the wall: there was no other place for it. */
+  covers?: boolean;
 }
 
-export type Why = 'you' | 'loose' | 'small' | 'wide' | 'background' | 'sky' | 'tall' | 'room' | 'strut' | 'foot' | 'enough';
+export type Why = 'you' | 'loose' | 'small' | 'wide' | 'background' | 'sky' | 'tall' | 'room' | 'strut' | 'words' | 'foot' | 'enough';
 
 export const WHY: Record<Why, string> = {
   you: 'You chose to keep it flat.',
@@ -84,6 +100,7 @@ export const WHY: Record<Why, string> = {
   tall: 'It is too tall: with the card shut it would stick out.',
   room: 'There is no depth left for it between the pieces that stand.',
   strut: 'There is no spot on it for the paper strip that holds it up.',
+  words: 'Its paper strip would have to cross words or a face on the back wall.',
   foot: 'Its bottom is too thin or split to stand on.',
   enough: `${AUTO_MOST} pieces already stand; more would be fiddly to build.`,
 };
@@ -126,14 +143,34 @@ function feet(p: PieceIn): { tabs: [number, number][]; post: Rect | null } | nul
 
 const xOverlap = (a: PieceIn, b: PieceIn) => Math.abs(a.cx - b.cx) < (a.w + b.w) / 2 + 3;
 
+/** The name of a piece's i-th strip, where its colour is looked up. */
+export const stripKey = (piece: string, i: number): string => `${piece} ${i}`;
+
+/**
+ * How much of the wall a strip hides, seen from in front and above: what its glue area covers, and what lies under it
+ * on the way to the piece (about 0.6 mm of wall per mm of depth). 0 nothing, 1 decoration, 2 words or a face.
+ */
+export function hides(keep: readonly Keep[], t: Strut, a: number): 0 | 1 | 2 {
+  const low = t.b - Math.max(0.6 * a, t.back ? 0 : STRUT_TAB) - 1;
+  const high = t.b - 0.6 * t.pBack + 1;
+  let out: 0 | 1 | 2 = 0;
+  for (const k of keep) {
+    if (k.x1 <= t.x0 - 1 || k.x0 >= t.x1 + 1 || k.v1 <= low || k.v0 >= high) continue;
+    if (k.strong) return 2;
+    out = 1;
+  }
+  return out;
+}
+
 /** A strip at card x `x` from layer `l`, as high as it can go without cutting through anything. */
-function strutAt(l: Layer, behind: readonly Layer[], x: number, half: number): Strut | null {
+function strutAt(l: Layer, behind: readonly Layer[], x: number, half: number, allowed: (t: Strut) => boolean): Strut | null {
   const p = l.piece;
   const paper = [...p.rects, ...(l.post ? [l.post] : [])];
   const xs = [x - half, x - half / 2, x, x + half / 2, x + half];
   // an end tab hangs STRUT_TAB below the strip's height: all of it needs paper under it
   const held = (rects: readonly Rect[], cx: number, b: number) => xs.every((X) => [0.5, STRUT_TAB / 2, STRUT_TAB - 0.5].every((d) => solidAt(rects, X - cx, b - d)));
-  for (const f of [0.78, 0.68, 0.58, 0.48, 0.38, 0.28, 0.2]) {
+  let high: Strut | null = null;
+  for (const f of [0.78, 0.73, 0.68, 0.63, 0.58, 0.53, 0.48, 0.43, 0.38, 0.33, 0.28, 0.2, 0.84, 0.9]) {
     const b = Math.max(STRUT_TAB + 2, f * p.h);
     if (b > p.h || !held(paper, p.cx, b)) continue;
     let out: Strut | null = { x0: x - half, x1: x + half, b, back: null, pBack: 0 };
@@ -150,15 +187,20 @@ function strutAt(l: Layer, behind: readonly Layer[], x: number, half: number): S
     // nor along another strip at the same height
     const s = out;
     if (behind.some((q) => q.struts.some((t) => t.x1 > s.x0 - 1 && t.x0 < s.x1 + 1 && Math.abs(t.b - s.b) < 2 && q.a > s.pBack + 0.01))) continue;
-    return s;
+    if (!allowed(s)) continue;
+    // as high as it holds well, and better still where the piece itself hides it from someone looking down on the card
+    high ??= s;
+    const seen = b + 0.6 * (l.a - s.pBack);
+    if (b >= 0.45 * p.h && xs.every((X) => solidAt(paper, X - p.cx, seen))) return s;
   }
-  return null;
+  return high;
 }
 
 /** Lays out exactly these pieces, or says which one cannot be placed and why. */
-function layOut(pieces: readonly PieceIn[], D: number): { layers: Layer[] } | { fail: Why } {
+function layOut(pieces: readonly PieceIn[], D: number, keep: readonly Keep[]): { layers: Layer[] } | { fail: Why } {
   // back to front: what lies on top in the picture stands in front; otherwise what is higher in the picture stands behind
   const ids = new Set(pieces.map((p) => p.id));
+  const wall = keep.filter((k) => !ids.has(k.owner));
   const left = [...pieces].sort((a, b) => a.bottom - b.bottom || a.z - b.z);
   const order: PieceIn[] = [];
   const placed = new Set<string>();
@@ -179,7 +221,8 @@ function layOut(pieces: readonly PieceIn[], D: number): { layers: Layer[] } | { 
     let lo = least;
     for (let j = 0; j < i; j++) if (xOverlap(order[j], p)) lo = Math.max(lo, depth[j] + GAP);
     if (lo > most[i] + 1e-9) return { fail: 'room' };
-    const wish = least + (p.bottom / D) * (0.55 * D - least);
+    // short strips, and every piece at a depth of its own: 25 mm at the back to 45 mm at the front
+    const wish = order.length < 2 ? 35 : 25 + (20 * i) / (order.length - 1);
     depth.push(Math.max(lo, Math.min(most[i], wish)));
   }
   const byDepth = order.map((p, i) => ({ p, a: depth[i] })).sort((x, y) => x.a - y.a);
@@ -188,22 +231,28 @@ function layOut(pieces: readonly PieceIn[], D: number): { layers: Layer[] } | { 
     if (!f) return { fail: 'foot' };
     const l: Layer = { piece: p, a, struts: [], ...f };
     const half = Math.max(4, Math.min(6, 0.07 * p.w));
-    const first = (set: number[]) => {
-      let best: Strut | null = null;
-      for (const k of set) {
-        const s = strutAt(l, layers, p.cx + k * p.w, half);
-        // the one nearer the middle unless another can be clearly higher
-        if (s && (!best || s.b > best.b + 0.08 * p.h)) best = s;
-      }
-      return best;
+    const place = (worst: number): Strut[] => {
+      const allowed = (t: Strut) => hides(wall, t, a) <= worst;
+      const first = (set: number[]) => {
+        let best: Strut | null = null;
+        for (const k of set) {
+          const s = strutAt(l, layers, p.cx + k * p.w, half, allowed);
+          // the one nearer the middle unless another can be clearly higher
+          if (s && (!best || s.b > best.b + 0.08 * p.h)) best = s;
+        }
+        return best;
+      };
+      // a wide piece gets a strip on each side; else one, as near the middle as it can
+      const two = p.w >= 70 ? [first([-0.32, -0.4, -0.22]), first([0.32, 0.4, 0.22])] : [];
+      if (two.length && two[0] && two[1] && two[1].x0 > two[0].x1 + 2 && Math.min(two[0].b, two[1].b) >= 0.4 * p.h) return [two[0], two[1]];
+      const one = first([0, -0.07, 0.07, -0.14, 0.14, -0.2, 0.2, -0.27, 0.27, -0.32, 0.32, -0.36, 0.36, -0.42, 0.42]);
+      return one ? [one] : [];
     };
-    // a wide piece gets a strip on each side; else one, as near the middle as it can
-    const two = p.w >= 70 ? [first([-0.32, -0.4, -0.22]), first([0.32, 0.4, 0.22])] : [];
-    if (two.length && two[0] && two[1] && two[1].x0 > two[0].x1 + 2 && Math.min(two[0].b, two[1].b) >= 0.4 * p.h) l.struts.push(two[0], two[1]);
-    else {
-      const one = first([0, -0.14, 0.14, -0.27, 0.27, -0.36, 0.36]);
-      if (!one) return { fail: 'strut' };
-      l.struts.push(one);
+    l.struts = place(0);
+    if (!l.struts.length) {
+      l.struts = place(1);
+      if (l.struts.length) l.covers = true;
+      else return { fail: place(2).length ? 'words' : 'strut' };
     }
     layers.push(l);
   }
@@ -223,7 +272,7 @@ export function never(p: PieceIn, W: number, D: number): Why | null {
  * Chooses which pieces stand, where and how high. The person's own choices come first, then the largest pieces; one that
  * cannot be fitted with those already chosen stays flat, with the reason.
  */
-export function solve(pieces: readonly PieceIn[], W: number, D: number): Solution {
+export function solve(pieces: readonly PieceIn[], W: number, D: number, keep: readonly Keep[] = []): Solution {
   const flat: Solution['flat'] = [];
   const candidates: PieceIn[] = [];
   for (const p of pieces) {
@@ -243,7 +292,7 @@ export function solve(pieces: readonly PieceIn[], W: number, D: number): Solutio
       flat.push({ id: p.id, why: 'enough' });
       continue;
     }
-    const r = layOut([...chosen, moved], D);
+    const r = layOut([...chosen, moved], D, keep);
     if ('fail' in r) flat.push({ id: p.id, why: r.fail });
     else {
       chosen = [...chosen, moved];

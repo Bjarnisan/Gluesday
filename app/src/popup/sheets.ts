@@ -4,7 +4,7 @@
  * maker's skill: what is printed can always be built.
  */
 import { SHEETS, SHEET_MARGIN_MM, type SheetId } from '../export/fold';
-import { STRUT_TAB, TAB, type Layer, type Solution } from './solver';
+import { stripKey, STRUT_TAB, TAB, type Layer, type Solution } from './solver';
 
 /** The tab that joins the two halves of a card too long for one sheet. */
 export const HINGE_TAB = 12;
@@ -26,6 +26,10 @@ export type Op =
   | { t: 'art'; unit: string; x: number; y: number; k: number }
   /** The piece seen from behind, grey, to show where glue goes on its back. */
   | { t: 'back'; unit: string; x: number; y: number; k: number }
+  /** A strip's colour, under its marks. */
+  | { t: 'fill'; x: number; y: number; w: number; h: number; color: readonly number[] }
+  /** The front or back page of the card, on the outside of the pop-up; `upsideDown`: turned half round. */
+  | { t: 'cover'; side: 'front' | 'back'; x: number; y: number; w: number; h: number; upsideDown: boolean }
   /** The finished card, standing open: a picture for the guide. */
   | { t: 'view'; x: number; y: number; w: number; h: number };
 
@@ -43,6 +47,15 @@ export interface Group {
 export interface Page {
   title: string;
   groups: Group[];
+  /** Printed afterwards, on the back of another page. */
+  outside?: boolean;
+}
+
+export interface SheetLooks {
+  /** The colour of each strip (scene.ts stripKey). */
+  colors?: ReadonlyMap<string, readonly number[]>;
+  /** The card has a front page (and a back page) of its own to print on the outside. */
+  cover?: { front?: boolean; back?: boolean };
 }
 
 /** The room a group takes on its sheet. */
@@ -127,7 +140,7 @@ export function legend(x: number, y: number): Op[] {
   return out;
 }
 
-export function planSheets(s: Solution, names: ReadonlyMap<string, string>, sheet: SheetId): SheetPlan {
+export function planSheets(s: Solution, names: ReadonlyMap<string, string>, sheet: SheetId, looks: SheetLooks = {}): SheetPlan {
   const { shortMm, longMm } = SHEETS[sheet];
   const aw = shortMm - 2 * SHEET_MARGIN_MM;
   const ah = longMm - 2 * SHEET_MARGIN_MM - HEAD_MM;
@@ -264,9 +277,11 @@ export function planSheets(s: Solution, names: ReadonlyMap<string, string>, shee
     }
     l.struts.forEach((t, i) => {
       const width = (t.x1 - t.x0) * k, tab = STRUT_TAB * k, span = (l.a - t.pBack) * k;
+      const color = looks.colors?.get(stripKey(id, i));
       items.push({
         name: `${id} strip ${i}`, w: Math.max(width + 12, 18), h: 2 * tab + span + 5.5,
         ops: [
+          ...(color ? [{ t: 'fill' as const, x: 0, y: 0, w: width, h: 2 * tab + span, color }] : []),
           { t: 'glue', x: 0, y: 0, w: width, h: tab, n: num(t.back ? 'onPiece' : 'wall', li, i) },
           { t: 'glue', x: 0, y: tab + span, w: width, h: tab, n: num('strip', li, i) },
           ...rectLines(0, 0, width, 2 * tab + span),
@@ -333,5 +348,43 @@ export function planSheets(s: Solution, names: ReadonlyMap<string, string>, shee
       ...(picture > 30 ? [{ name: 'view', x: left, y: top + line + 40, w: aw, h: picture, turned: false, ops: [{ t: 'view', x: 0, y: 0, w: aw, h: picture } as Op] }] : []),
     ],
   };
-  return { pages: [guidePage, ...cardPages, ...partPages], joints: js, scale: k, halves, steps };
+  // ---- the outside: the same places, seen from the back of the card's sheets
+  const outsidePages: Page[] = [];
+  if (looks.cover?.front) {
+    cardPages.forEach((p, pi) => {
+      const groups = p.groups.map((g): Group => {
+        const ops: Op[] = [];
+        const add = (side: 'front' | 'back', y: number, h: number) => {
+          if (looks.cover![side]) ops.push({ t: 'cover', side, x: 0, y, w: g.w, h, upsideDown: (side === 'front') !== g.turned });
+        };
+        if (g.name === 'card') {
+          add('front', 0, D * k);
+          add('back', D * k, D * k);
+        } else if (g.name === 'wall') add('front', 0, g.h);
+        else add('back', HINGE_TAB, g.h - HINGE_TAB);
+        // (turning the sheet over like a page changes left and right)
+        return { ...g, name: `${g.name} outside`, x: shortMm - g.x - footprint(g).w, ops };
+      });
+      // (a half with nothing behind it is not fed through again)
+      const printed = groups.filter((g) => g.ops.length);
+      if (printed.length) outsidePages.push({ title: `Outside: on the back of page ${pi + 2}`, groups: printed, outside: true });
+    });
+    const first = cardPages.length + partPages.length + 2;
+    const which = outsidePages.length > 1 ? `pages ${first} to ${first + outsidePages.length - 1}, each on its own sheet,` : `page ${first}`;
+    const say = `The outside: print the other pages first. Put the card sheet back, turned over left to right like the page of a book (its top stays at the top), and print ${which} on its back. Try it on plain paper first.`;
+    steps.push(say);
+    for (const [i, words] of wrap(say, STEP_CHARS).entries()) {
+      guide.push({ t: 'text', x: i ? 4 : 0, y: line, s: words, size: 3.3, bold: true });
+      line += 5;
+    }
+    const [text, marks, view] = guidePage.groups;
+    text.h = line;
+    marks.y = top + line + 10;
+    if (view) {
+      view.y = top + line + 40;
+      view.h = Math.min(view.h, ah - line - 42);
+      view.ops = [{ t: 'view', x: 0, y: 0, w: aw, h: view.h }];
+    }
+  }
+  return { pages: [guidePage, ...cardPages, ...partPages, ...outsidePages], joints: js, scale: k, halves, steps };
 }

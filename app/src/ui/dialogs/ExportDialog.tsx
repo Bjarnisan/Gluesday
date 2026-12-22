@@ -287,6 +287,11 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                       ...(choice === 'home' ? [{ value: 'kit' as const, label: 'Cut-out kit', hint: 'The pieces on their own, to cut out and glue' }] : []),
                     ]}
                   />
+                  {choice === 'home' && (
+                    <Button variant="plain" onClick={() => useStore.getState().openDialog('popup')}>
+                      Or print it as a pop-up card…
+                    </Button>
+                  )}
                 </Setting>
               )}
               {(choice === 'home' || choice === 'shop') && options.make === 'folded' && !plan.paper?.others.some((f) => f.page === 1 && !f.blank) && (

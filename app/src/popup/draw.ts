@@ -3,9 +3,25 @@ import { SHEETS, type SheetId } from '../export/fold';
 import { setJpegDpi } from '../export/imageMeta';
 import type { PdfSheet } from '../export/pdf';
 import { mmToPx } from '../model/units';
-import { drawPopup, type PopupArt } from './preview';
 import { CHECK_MM, type Group, type LineKind, type Op, type Page, type SheetPlan } from './sheets';
 import type { Solution } from './solver';
+
+export interface UnitArt {
+  /** The piece as printed, clear outside its outline. */
+  img: CanvasImageSource & { width: number; height: number };
+  /** The same silhouette in one flat colour, for its back. */
+  dark: CanvasImageSource & { width: number; height: number };
+}
+
+export interface PopupArt {
+  /** The card's face without the standing pieces. */
+  wall: CanvasImageSource & { width: number; height: number };
+  /** The plain card. */
+  floor: CanvasImageSource & { width: number; height: number };
+  units: Map<string, UnitArt>;
+  /** The front and back pages of a folded card. */
+  cover?: { front?: CanvasImageSource; back?: CanvasImageSource };
+}
 
 export const PRINT_DPI = 300;
 const FONT = "'Segoe UI', Arial, sans-serif";
@@ -66,18 +82,24 @@ function glue(g: Ctx, x: number, y: number, w: number, h: number, n: number): vo
 export interface Drawing {
   solution: Solution;
   art: PopupArt;
+  /** A picture of the finished card, for the guide (when the 3D picture can be made). */
+  view?: CanvasImageSource & { width: number; height: number };
 }
 
 /** One op, in millimetres. */
 function drawOp(g: Ctx, o: Op, d: Drawing): void {
   if (o.t === 'line') {
     const s = STYLE[o.kind];
-    g.strokeStyle = s.color;
-    g.lineWidth = 0.3;
-    g.setLineDash(s.dash);
     g.beginPath();
     g.moveTo(o.x1, o.y1);
     g.lineTo(o.x2, o.y2);
+    // (a white rim keeps the line readable on a dark face or strip)
+    g.strokeStyle = 'rgba(255,255,255,0.85)';
+    g.lineWidth = 0.7;
+    g.stroke();
+    g.strokeStyle = s.color;
+    g.lineWidth = 0.3;
+    g.setLineDash(s.dash);
     g.stroke();
     g.setLineDash([]);
   } else if (o.t === 'glue') glue(g, o.x, o.y, o.w, o.h, o.n);
@@ -97,10 +119,20 @@ function drawOp(g: Ctx, o: Op, d: Drawing): void {
       g.drawImage(u.dark, 0, 0, w, h);
       g.restore();
     }
-  } else {
-    const c = new OffscreenCanvas(Math.round(o.w * 8), Math.round(o.h * 8));
-    drawPopup(c.getContext('2d')!, c.width, c.height, d.solution, d.art, { theta: Math.PI / 2 });
-    g.drawImage(c, o.x, o.y, o.w, o.h);
+  } else if (o.t === 'fill') {
+    g.fillStyle = 'rgb(' + o.color.join(',') + ')';
+    g.fillRect(o.x, o.y, o.w, o.h);
+  } else if (o.t === 'cover') {
+    const image = d.art.cover?.[o.side];
+    if (!image) return;
+    g.save();
+    g.translate(o.x + o.w / 2, o.y + o.h / 2);
+    if (o.upsideDown) g.rotate(Math.PI);
+    g.drawImage(image, -o.w / 2, -o.h / 2, o.w, o.h);
+    g.restore();
+  } else if (d.view) {
+    const k = Math.min(o.w / d.view.width, o.h / d.view.height);
+    g.drawImage(d.view, o.x + (o.w - d.view.width * k) / 2, o.y, d.view.width * k, d.view.height * k);
   }
 }
 
@@ -111,8 +143,9 @@ function drawGroup(g: Ctx, group: Group, d: Drawing): void {
     g.rotate(Math.PI / 2);
   } else g.translate(group.x, group.y);
   // the card's faces first: the lines and marks lie on them
-  for (const o of group.ops) if (o.t === 'face') drawOp(g, o, d);
-  for (const o of group.ops) if (o.t !== 'face') drawOp(g, o, d);
+  const under = (o: Op) => o.t === 'face' || o.t === 'fill' || o.t === 'cover';
+  for (const o of group.ops) if (under(o)) drawOp(g, o, d);
+  for (const o of group.ops) if (!under(o)) drawOp(g, o, d);
   g.restore();
 }
 

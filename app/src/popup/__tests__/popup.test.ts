@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { footprint, HEAD_MM, HINGE_TAB, planSheets, type Op } from '../sheets';
-import { GAP, MARGIN, point, quads, solidAt, solve, STRUT_TAB, TAB, type Quad, type Solution, type V3 } from '../solver';
+import { GAP, hides, MARGIN, point, quads, solidAt, solve, stripKey, STRUT_TAB, TAB, type Keep, type Quad, type Solution, type V3 } from '../solver';
 import { unitsOf, type Member, type Ring } from '../units';
 import { SHEETS, SHEET_MARGIN_MM, type SheetId } from '../../export/fold';
 
@@ -167,6 +167,44 @@ describe('pop-up solver', () => {
     expect(why({ tall: true }).tall).toBe('tall');
   });
 
+  it(`${CARDS} random cards with words and decoration on the wall: no strip on words, decoration only with a note`, () => {
+    let covered = 0, clear = 0, refused = 0;
+    for (let seed = 1; seed <= CARDS; seed++) {
+      const c = card(seed), r = random(seed + 9000);
+      const keep: Keep[] = Array.from({ length: 1 + Math.floor(r() * 5) }, (_, i) => {
+        const w = 15 + r() * c.W * 0.7, h = 6 + r() * 25, x0 = r() * (c.W - w), v0 = r() * (c.D - h);
+        return { owner: 'wall', x0, x1: x0 + w, v0, v1: v0 + h, strong: i % 2 === 0 };
+      });
+      const s = solve(unitsOf(c.members, c.W * c.D).map((u) => u.piece), c.W, c.D, keep);
+      check(s, [30, 90]);
+      for (const l of s.layers) {
+        for (const t of l.struts) expect(hides(keep, t, l.a)).toBeLessThan(2);
+        const onDecoration = l.struts.some((t) => hides(keep, t, l.a) === 1);
+        expect(!!l.covers).toBe(onDecoration);
+        if (onDecoration) covered++;
+        else clear++;
+      }
+      refused += s.flat.filter((f) => f.why === 'words').length;
+    }
+    expect(clear).toBeGreaterThan(covered);
+    expect(covered).toBeGreaterThan(0);
+    expect(refused).toBeGreaterThan(0);
+  });
+
+  it('words that go up with a piece are no longer in the way', () => {
+    const c = card(1);
+    const keep: Keep[] = [{ owner: 'p0', x0: 0, x1: c.W, v0: 0, v1: c.D, strong: true }];
+    const pieces = unitsOf([{ layerId: 'p0', z: 0, rings: [box(30, 150, 40, 60)] }], 127 * 178).map((u) => u.piece);
+    expect(solve(pieces, 127, 178, keep).layers.length).toBe(1);
+    expect(solve(pieces, 127, 178, [{ ...keep[0], owner: 'title' }]).flat).toEqual([{ id: 'p0', why: 'words' }]);
+  });
+
+  it('short strips, each piece at its own depth', () => {
+    const members: Member[] = [0, 1, 2].map((i) => ({ layerId: `p${i}`, z: i, rings: [box(8 + 42 * i, 130 + 12 * i, 30, 40)] }));
+    const s = solve(unitsOf(members, 127 * 178).map((u) => u.piece), 127, 178);
+    expect(s.layers.map((l) => l.a)).toEqual([25, 35, 45]);
+  });
+
   it('a piece on a piece stands with it', () => {
     const u = unitsOf([{ layerId: 'bauble', z: 0, rings: [circle(60, 100, 20)] }, { layerId: 'spot', z: 1, rings: [circle(60, 100, 6)] }, { layerId: 'other', z: 2, rings: [box(100, 100, 20, 20)] }], 127 * 178);
     expect(u.map((x) => x.members)).toEqual([['bauble', 'spot'], ['other']]);
@@ -224,6 +262,31 @@ describe('pop-up sheets', () => {
         }
       }
     expect(checked).toBeGreaterThan(40);
+  });
+
+  it('the outside lands behind the inside, and strips carry their colour', () => {
+    for (const [W, D, sheet] of [[105, 120, 'a4'], [127, 178, 'a4'], [127, 178, 'letter'], [148, 105, 'letter']] as const) {
+      const members: Member[] = [{ layerId: 'p', z: 0, rings: [box(20, D - 20, 40, 45)] }];
+      const s = solve(unitsOf(members, W * D).map((u) => u.piece), W, D);
+      const colors = new Map([[stripKey('p', 0), [1, 2, 3]]]);
+      const plan = planSheets(s, new Map(), sheet, { colors, cover: { front: true, back: true } });
+      const inside = plan.pages.filter((p) => !p.outside).slice(1).flatMap((p) => p.groups).filter((g) => ['card', 'wall', 'floor'].includes(g.name));
+      const outside = plan.pages.filter((p) => p.outside).flatMap((p) => p.groups);
+      expect(outside.map((g) => g.name)).toEqual(inside.map((g) => `${g.name} outside`));
+      // the sheet turned over like a page: left and right change places, top stays top
+      outside.forEach((g, i) => {
+        const a = footprint(inside[i]), b = footprint(g);
+        expect(b.x).toBeCloseTo(SHEETS[sheet].shortMm - a.x - a.w, 6);
+        expect([b.y, b.w, b.h]).toEqual([a.y, a.w, a.h]);
+      });
+      const sides = outside.flatMap((g) => g.ops).map((o) => (o.t === 'cover' ? o.side : o.t));
+      expect(sides.sort()).toEqual(['back', 'front']);
+      expect(plan.pages.findIndex((p) => p.outside)).toBe(plan.pages.length - plan.pages.filter((p) => p.outside).length);
+      expect(plan.pages.flatMap((p) => p.groups).find((g) => g.name === 'p strip 0')!.ops[0]).toMatchObject({ t: 'fill', color: [1, 2, 3] });
+      expect(plan.steps.at(-1)).toContain('print page');
+      // a card of one page: nothing on the outside
+      expect(planSheets(s, new Map(), sheet).pages.some((p) => p.outside)).toBe(false);
+    }
   });
 
   it('the fold at point() is the drawing: the wall strip and the piece meet at every opening', () => {

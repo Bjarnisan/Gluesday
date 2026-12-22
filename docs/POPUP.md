@@ -1,7 +1,9 @@
 # The pop-up card
 
-Edit > Pop-up card (also in the menu on the bare card). The page being looked at becomes the back wall of a card that
-opens to a right angle; some of its pieces stand on a floor page in front of it and fold flat when the card shuts.
+Edit > Pop-up card, the menu on the bare card, and a button on the home printing page (File > Print). The card opens to a
+right angle: the page it is made from is the back wall, and some of its pieces stand on a floor page in front of it and
+fold flat when the card shuts. A folded card gives its inside (the inside page being looked at, else the fuller one); its
+front and back pages go on the outside. A one-page card has nothing on the outside.
 
 ## The one mechanism
 
@@ -15,9 +17,20 @@ foot is too thin gets a card post behind it.
 - A piece lying mostly on another, or overlapping one of its group, stands with it.
 - Flat: loose bits (cut-out lettering), too small, wider than the card, too tall, high up in the picture (sky), very large
   (background), no depth left, no spot for a strip or a foot, or more than six already standing. Each gets one sentence.
-- Lower in the picture stands nearer the front; what lies on top stands in front of what it covers.
+- Depth: 25 mm for the backmost to 45 mm for the frontmost, each its own, deeper only where pieces behind one another ask.
+- Strips and their glue areas never cross words or faces on the wall (lettering, handwriting, pictures that are not
+  card-sized, stuck-on eyes). Other decoration is crossed only when nothing else folds, and the dialog says so. A piece
+  whose strip could only cross words stays flat. A picture counts as a face: the program cannot tell.
+- A strip is printed, and shown, in the colour of the wall behind it.
 - The person may turn any piece off or on (`project.popup`, undoable). On overrides sky, background and the limit of six,
   never the geometry.
+
+## The picture (`popup/scene.ts`, `ui/popup/PopupView.tsx`)
+
+The 3D paper renderer, on a canvas of its own inside the dialog: the card's own paper, lamps and shadows, the pieces built
+as the app builds them and moved where the solver puts them. It does not change the renderer chosen for the card. A
+computer that cannot run 3D paper gets a sentence instead of the picture; choosing pieces and printing still work, and the
+guide page then has no picture of the finished card.
 
 ## Sheets (`popup/sheets.ts`, `popup/draw.ts`)
 
@@ -25,11 +38,16 @@ One page of steps, then the card (in two halves joined by a 12 mm tab when it is
 True size; the whole card is made smaller only when a page cannot go on the paper. Cut = solid, mountain fold = dash-dot,
 valley fold = dashed, glue = hatched with a number that is on both faces. A 10 cm line on every sheet.
 
+The outside pages come last and are printed by their own button, on the back of the card sheets: the sheet is turned over
+left to right like the page of a book. They are mirrored for that.
+
 The maker's skill never changes the sheets. At Daycare the on-screen card shows one piece glued to the wrong page.
+
+Glue drawn on the card is left out: the piece it was under now stands.
 
 ## Not done
 
-- Nothing has been built in paper yet.
-- V-folds, the printed outside of the card, and the pop-up in the 3D paper and ray traced views (the dialog draws it itself,
-  the same in every mode).
-- The four-page card: only the page being looked at is used.
+- Nothing has been built or printed on paper; the turning guide for the outside is untried on a printer.
+- V-folds.
+- The floor page is plain: the other inside page of a folded card is not used.
+- The ray traced view does not show the pop-up (the dialog always uses 3D paper).
