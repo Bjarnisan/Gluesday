@@ -1,0 +1,79 @@
+/**
+ * What of the photo shader a card needs. The driver takes many seconds to build all of it the first time, and most cards have no foil,
+ * no glitter and no crayon on them: what they have not is left out of the shader's text.
+ *
+ * In the text such a part stands between marks: slash-star ?foil star-slash ... slash-star ! star-slash. A mark names one need.
+ */
+import { resolveLook } from '../../model/look';
+import type { Project } from '../../model/types';
+import { CLEAR, type ClearId } from '../matter/table';
+import type { RtMaterial } from '../scene';
+
+export const NEEDS = [
+  'clear', // glue and tape with a body
+  'crepe', // masking and washi tape
+  'marks', // felt tip, crayon, pencil, paint on the paper
+  'chips', // glitter: card, poured, in glue
+  'foil',
+  'coat', // glossy papers
+  'dots', // printed as dots
+  'solid', // see-through bodies no matter is known for: glue brushed out dull
+] as const;
+export type Need = (typeof NEEDS)[number];
+
+/** The shader's text with only the parts asked for, and without the marks. */
+export function only(wgsl: string, needs: ReadonlySet<Need>): string {
+  // (the innermost first: a part may hold others)
+  const part = /\/\*\?(\w+)\*\/((?:(?!\/\*\?)[\s\S])*?)\/\*!\*\//g;
+  for (let was = ''; was !== wgsl; ) wgsl = (was = wgsl).replace(part, (_, need: Need, text: string) => (needs.has(need) ? text : ''));
+  return wgsl;
+}
+
+/** What these materials need, to the letter. */
+export function needsOf(materials: readonly RtMaterial[]): Set<Need> {
+  const out = new Set<Need>();
+  for (const m of materials) {
+    const clear = m.matter && m.matter in CLEAR ? CLEAR[m.matter as ClearId] : null;
+    if (clear) {
+      out.add('clear');
+      if (clear.crepe > 0) out.add('crepe');
+      if (clear.kind === 'dye' || clear.kind === 'wax') out.add('marks');
+      if (clear.kind === 'chips' || clear.kind === 'gel') out.add('chips');
+    } else if (m.body || m.gel || (m.opacity ?? 1) < 1) out.add('solid');
+    if (m.paper && m.flakeMm) out.add('chips');
+    else if (m.paper && (m.metal ?? 0) > 0) out.add('foil');
+    if (m.coat) out.add('coat');
+    if (m.print?.kind === 'screen') out.add('dots');
+  }
+  return out;
+}
+
+/** By paper, print, glue layer and tape, as the project file calls them. */
+const WORDS: Partial<Record<string, Need[]>> = {
+  foil: ['foil'], glitter: ['chips'], 'glossy-photo': ['coat'], 'matte-photo': ['coat'], magazine: ['coat', 'dots'], newspaper: ['dots'], wrapping: ['coat', 'dots'], vellum: ['coat'],
+  halftone: ['dots'], newsprint: ['dots'], riso: ['dots'],
+  pva: ['clear', 'solid'], 'hot-glue': ['clear'], 'glitter-glue': ['clear', 'chips'],
+  masking: ['clear', 'crepe'], washi: ['clear', 'crepe'],
+};
+
+/**
+ * A guess from the card's own words, before anything is cut or glued, so that the driver can start at once. What the finished sheets
+ * turn out to need besides is added then (RayRenderer.ts).
+ */
+export function needsOfCard(p: Project): Set<Need> {
+  const out = new Set<Need>(), add = (...x: (Need[] | undefined)[]): void => x.forEach((l) => l?.forEach((n) => out.add(n)));
+  add(WORDS[p.background.paper.type]);
+  for (const l of p.layers) {
+    if (!l.visible) continue;
+    if (l.kind === 'tape') add(l.tape === 'duct' || l.tape === 'electrical' ? [] : ['clear'], WORDS[l.tape]);
+    else if (l.kind === 'glue') add(WORDS[l.glue]);
+    else if (l.kind === 'glitter') add(['clear', 'chips']);
+    else if (l.kind !== 'craft') {
+      const { paper, glue } = resolveLook(p, l);
+      // (what a piece is stuck down with shows as a smear, which any photo knows; but hot glue draws threads)
+      add(WORDS[paper.type], WORDS[paper.printMode], glue.type === 'hot-glue' ? ['clear', 'solid'] : []);
+      if (l.kind === 'text' && l.written) add(['clear', 'marks']);
+    }
+  }
+  return out;
+}
