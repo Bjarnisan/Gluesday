@@ -91,6 +91,9 @@ export const MATERIALS: readonly MaterialRow[] = [
   row('vellum', 60, 30, 0.8, 1),
   row('wrapping', 25, 30, 0.6, 1.3),
   row('parchment', 100, 80, 0.45, 0.9),
+  row('recycled', 60, 20, 0.7, 1),
+  row('crepe', 7, 25, 0.6, 1.6), // (dyed like tissue: fades at once)
+  row('washi', 150, 300, 0.3, 0.8), // (mulberry bark, hardly any lignin: keeps for centuries)
   // tape: the carrier and its glue
   row('tape-clear', 0, 10, 0.85, 0.8),
   row('tape-masking', 40, 8, 0.85, 1),
