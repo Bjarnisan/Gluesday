@@ -52,6 +52,14 @@ export const scenes: Record<string, SceneFn> = {
       return { label: tool, project: p };
     });
   },
+  'writing-long'() {
+    const long = 'Dear Grandma, merry Christmas! Thank you for the warm socks, I wear them every day, even in bed. We have a tree now and I made the star myself. Mum says you can come on Sunday and then we will bake gingerbread. Love from Ole ♥';
+    return [0, 2, 4].map((i) => {
+      const p = card(`writing_long_${i}`, 100, 100);
+      write(p, long, 'felt', '#1c3f94', 7, 50, 80, i / 4);
+      return { label: NAMES[i], project: p };
+    });
+  },
   'writing-chart'(q) {
     const tool = (q.get('tool') ?? 'felt') as MarkTool;
     const p = card('writing_chart', 140, 150);

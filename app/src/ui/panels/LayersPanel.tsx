@@ -184,9 +184,11 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
           if (commit && value.trim() && value !== l.name) editLayers([l.id], (d) => void (d.name = value.trim()), 'Rename');
         }}
       />
+      {!(l.kind === 'text' && l.written) && (
       <span className={`lp-hold lp-hold-${hold.kind}`} title={hold.tip}>
         {hold.short}
       </span>
+      )}
       {tug > TUG_BADGE_RISK && (
         <span className="lp-tug" data-testid="tug-badge" title="Peels off, may tear: thin paper and strong glue">
           may tear

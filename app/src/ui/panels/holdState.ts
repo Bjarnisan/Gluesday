@@ -26,7 +26,7 @@ export interface Hold {
 }
 
 /** A cut piece (picture, lettering, shape): the things that are stuck down. */
-export const isStickable = (l: Layer): boolean => l.kind === 'image' || l.kind === 'text' || l.kind === 'shape';
+export const isStickable = (l: Layer): boolean => l.kind === 'image' || (l.kind === 'text' && !l.written) || l.kind === 'shape';
 
 const MOVE_NOTE = 'Moving it is free either way for now: peel marks are not built yet.';
 

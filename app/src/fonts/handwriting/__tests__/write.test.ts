@@ -47,6 +47,28 @@ describe('handwriting', () => {
     expect(long.box[2] - long.box[0]).toBeLessThan(145);
   });
 
+  it('stays on the card: more lines first, then a child crams smaller letters at the end', () => {
+    const text = 'We wish you a very merry Christmas and a happy new year, dear Grandma and Grandpa. '.repeat(4);
+    for (const skill of [0, 0.25, 0.5, 0.75, 1]) {
+      const w = writeText({ ...opts(text, skill), maxHeightMm: 140 });
+      expect(w.box[3] - w.box[1]).toBeLessThanOrEqual(140);
+      expect(w.lines.join('')).toBe(typed(text));
+      const [last, first] = w.squeeze;
+      if (skill === 0) expect(last).toBeLessThan(first);
+      if (skill >= 0.75) expect(last).toBe(first);
+    }
+    // a short message is not squeezed
+    expect(writeText({ ...opts('Hei', 0), maxHeightMm: 140 }).squeeze).toEqual([1, 1]);
+  });
+
+  it('writes calligraphy from Master upwards: a broad nib and joined letters', () => {
+    const at = (skill: number) => writeText(opts('minimum', skill)).strokes;
+    expect(at(0.5).some((s) => s.nib)).toBe(false);
+    expect(at(0.75).every((s) => s.clean !== true)).toBe(true);
+    expect(at(0.75).some((s) => s.nib)).toBe(true);
+    expect(at(1).every((s) => s.clean)).toBe(true);
+  });
+
   it('is the same every time, and steadier with skill', () => {
     expect(writeText(opts('Hei på deg', 0.25))).toEqual(writeText(opts('Hei på deg', 0.25)));
     expect(writeText(opts('Hei', 0)).box[3] - writeText(opts('Hei', 0)).box[1]).toBeGreaterThan(writeText(opts('Hei', 1)).box[3] - writeText(opts('Hei', 1)).box[1]);

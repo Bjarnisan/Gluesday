@@ -47,7 +47,8 @@ const hexLin = (hex: string): [number, number, number] => {
 /** 2D value noise in mm space, 0..1. */
 function noise2(seed: number): (x: number, y: number) => number {
   const r = mulberry32(seed >>> 0);
-  const v = Float32Array.from({ length: 4096 }, () => r());
+  const v = new Float32Array(4096);
+  for (let i = 0; i < 4096; i++) v[i] = r();
   const at = (i: number, j: number) => v[(Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & 4095];
   return (x, y) => {
     const i = Math.floor(x), j = Math.floor(y);
@@ -75,7 +76,7 @@ interface Foot {
 }
 
 /** Stamps the tip along the path. warp() displaces the sampled pixel (ragged / wicking edges). */
-function footprint(c: Ctx, path: Sample[], radiusMm: number, soft: number, pressureWidth: number, warp: ((x: number, y: number) => [number, number]) | null): Foot | null {
+function footprint(c: Ctx, path: Sample[], radiusMm: number, soft: number, pressureWidth: number, warp: ((x: number, y: number) => [number, number]) | null, nib = 0): Foot | null {
   const R = radiusMm * c.pxmm;
   const pad = R + 1.5 * c.pxmm;
   let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity;
@@ -92,25 +93,35 @@ function footprint(c: Ctx, path: Sample[], radiusMm: number, soft: number, press
   const n = w * h;
   const f: Foot = { x0, y0, w, h, cur: new Float32Array(n), prs: new Float32Array(n), prev: new Float32Array(n), across: new Float32Array(n), arc: new Float32Array(n).fill(-1e9) };
   const off = new Float32Array(n * 2);
+  let maxOff = 0; // how far the warp actually pushes: the stamp need not reach further
   if (warp) {
     for (let j = 0; j < h; j++)
       for (let i = 0; i < w; i++) {
         const [dx, dy] = warp((i + x0 + c.ox) / c.pxmm, (j + y0 + c.oy) / c.pxmm);
         off[(j * w + i) * 2] = dx * c.pxmm;
         off[(j * w + i) * 2 + 1] = dy * c.pxmm;
+        const far = Math.abs(dx) > Math.abs(dy) ? Math.abs(dx) : Math.abs(dy);
+        if (far * c.pxmm > maxOff) maxOff = far * c.pxmm;
       }
   }
-  for (const s of path) {
-    const r = R * (1 - pressureWidth + pressureWidth * s.p);
+  for (let q = 0; q < path.length; q++) {
+    const s = path[q];
+    // a broad tip: full width across the nib's edge (35 degrees), a hairline along it
+    const broad = nib ? 1 - nib + nib * (0.819 * s.ty + 0.574 * s.tx) ** 2 : 1;
+    const r = Math.max(0.12 * c.pxmm, R * (1 - pressureWidth + pressureWidth * s.p) * broad);
     const cx = s.x * c.pxmm - c.ox - x0 - 0.5, cy = s.y * c.pxmm - c.oy - y0 - 0.5;
-    const reach = r + 1 + (warp ? 0.6 * c.pxmm : 0);
+    // a fat tip need not be stamped at every sample (samples lie about 1.4 px apart)
+    if (r > 4 && q % 2 === 1 && q < path.length - 1) continue;
+    const reach = r + 1 + maxOff * 1.42;
+    const out2 = (r + 0.6) * (r + 0.6);
     const lo = Math.max(0, Math.floor(cy - reach)), hi = Math.min(h - 1, Math.ceil(cy + reach));
     for (let j = lo; j <= hi; j++) {
       for (let i = Math.max(0, Math.floor(cx - reach)), e = Math.min(w - 1, Math.ceil(cx + reach)); i <= e; i++) {
         const k = j * w + i;
         const dx = i + off[k * 2] - cx, dy = j + off[k * 2 + 1] - cy;
-        const d = Math.hypot(dx, dy);
-        const cov = 1 - smooth(r * (1 - soft) - 0.6, r + 0.6, d);
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= out2) continue;
+        const cov = 1 - smooth(r * (1 - soft) - 0.6, r + 0.6, Math.sqrt(d2));
         if (cov <= 0) continue;
         if (s.s - f.arc[k] > radiusMm * 4) {
           f.prev[k] += f.cur[k];
@@ -146,7 +157,7 @@ function over(c: Ctx, k: number, col: [number, number, number], a: number, mul =
 
 function crayon(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const edge = noise2(seed + 1);
-  const f = footprint(c, path, st.widthMm / 2, 0.3, 0.3, (x, y) => [(edge(x * 2.3, y * 2.3) - 0.5) * 0.45, (edge(y * 2.3 + 40, x * 2.3) - 0.5) * 0.45]);
+  const f = footprint(c, path, st.widthMm / 2, 0.3, 0.3, (x, y) => [(edge(x * 2.3, y * 2.3) - 0.5) * 0.45, (edge(y * 2.3 + 40, x * 2.3) - 0.5) * 0.45], st.nib);
   if (!f) return;
   const col = hexLin(st.color);
   const fine = noise2(seed + 2), clump = noise2(seed + 3), facet = noise1(seed + 4), drag = noise1(seed + 5);
@@ -201,7 +212,7 @@ function crayon(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
 
 function pencil(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const edge = noise2(seed + 1);
-  const f = footprint(c, path, st.widthMm / 2, 0.75, 0.35, (x, y) => [(edge(x * 4, y * 4) - 0.5) * 0.15, (edge(y * 4 + 9, x * 4) - 0.5) * 0.15]);
+  const f = footprint(c, path, st.widthMm / 2, 0.75, 0.35, (x, y) => [(edge(x * 4, y * 4) - 0.5) * 0.15, (edge(y * 4 + 9, x * 4) - 0.5) * 0.15], st.nib);
   if (!f) return;
   const col = hexLin(st.color);
   const fine = noise2(seed + 2), lanes = noise1(seed + 4);
@@ -220,10 +231,10 @@ function pencil(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
 function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const wick = noise2(seed + 1);
   const reach = 0.04 + 0.42 * Math.max(0, c.absorb - 0.3);
-  const f = footprint(c, path, st.widthMm / 2, 0.08 + 0.3 * c.absorb, 0.1, (x, y) => [
+  const f = footprint(c, path, st.widthMm / 2, 0.08 + 0.3 * c.absorb, 0.1, st.clean ? null : (x, y) => [
     (wick(x * 3.1, y * 3.1) - 0.5) * reach + (wick(x * 9, y * 9 + 5) - 0.5) * reach * 0.8,
     (wick(y * 3.1 + 60, x * 3.1) - 0.5) * reach + (wick(y * 9 + 30, x * 9) - 0.5) * reach * 0.8,
-  ]);
+  ], st.nib);
   if (!f) return;
   const col = hexLin(st.color);
   const od = col.map((v) => -Math.log(Math.max(0.012, v))); // optical density of one pass
@@ -236,7 +247,7 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
     const under = Math.min(1, f.prev[fk]);
     let d = Math.max(f.cur[fk], under) * (0.88 + 0.1 * lanes(u * 4.2 + 3 + s / 40) + 0.05 * lanes(s / 3 + 90));
     d += 0.3 * Math.min(f.cur[fk], under);                               // overlap soaks in more
-    d += f.cur[fk] * (0.14 * pool(x, y, first) + 0.24 * pool(x, y, last)); // the tip rests at both ends
+    if (!st.clean) d += f.cur[fk] * (0.14 * pool(x, y, first) + 0.24 * pool(x, y, last)); // the tip rests at both ends
     d += f.cur[fk] * 0.1 * smooth(0.55, 0.95, Math.abs(u));            // the meniscus leaves a darker rim
     // ink soaks unevenly: fibres drink more, the sheet's tooth shows as a mottle
     d *= 1 + c.absorb * (0.5 * (c.fib[k] - 0.1) + 0.35 * (0.5 - c.hgt[k]) + 0.3 * (blot(x * 1.8, y * 1.8) - 0.5));
@@ -248,7 +259,7 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
     // the sheet is already full where ink was laid before: an overlap is only somewhat darker
     const had = c.ink[k];
     c.ink[k] = had + d;
-    d *= 1 - 0.65 * Math.min(1, had);
+    d *= 1 - (st.clean ? 0.97 : 0.65) * Math.min(1, had); // (a flawless hand shows no joins)
     for (let q = 0; q < 3; q++) c.img[k * 3 + q] *= Math.exp(-od[q] * d);
     c.shine[k] *= 1 - 0.5 * f.cur[fk];
   });
@@ -257,7 +268,7 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
 function poster(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const edge = noise2(seed + 1);
   const rag = 0.7 * Math.min(1, st.widthMm / 4.5); // a small brush has a finer edge
-  const f = footprint(c, path, st.widthMm / 2, 0.12, 0.35, (x, y) => [(edge(x * 1.1, y * 1.1) - 0.5) * rag, (edge(y * 1.1 + 4, x * 1.1) - 0.5) * rag]);
+  const f = footprint(c, path, st.widthMm / 2, 0.12, 0.35, st.clean ? null : (x, y) => [(edge(x * 1.1, y * 1.1) - 0.5) * rag, (edge(y * 1.1 + 4, x * 1.1) - 0.5) * rag], st.nib);
   if (!f) return;
   const col = hexLin(st.color);
   const hair = noise1(seed + 4), grain = noise2(seed + 2), tone = noise2(seed + 3);

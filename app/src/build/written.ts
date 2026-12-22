@@ -1,14 +1,13 @@
 /**
- * A text layer written by hand: its strokes (fonts/handwriting) run through the drawing media (build/marks)
- * into one transparent "ink" piece. No cutting, no glue.
+ * A text layer written by hand: its strokes (fonts/handwriting) run through the drawing media (build/marks, in a
+ * worker) into one transparent "ink" piece. No cutting, no glue. The writing always stays on the card.
  */
-import { writeText } from '../fonts/handwriting/write';
 import { resolveLook } from '../model/look';
 import { getPaperType } from '../model/papers';
 import { getStyle } from '../model/styles';
 import type { PaperTypeId, Project, TextLayer } from '../model/types';
 import { hashSeed } from '../util/random';
-import { renderInk } from './marks/media';
+import { inkOffThread } from './inkClient';
 import type { BuiltPiece, SourceContext } from './types';
 
 /** The sheet the writing lands on: a paper shape under the middle of the text, else the card. */
@@ -24,42 +23,55 @@ export function paperUnder(project: Project, layer: TextLayer): PaperTypeId {
   return paper;
 }
 
-export function buildWritten(project: Project, layer: TextLayer, ctx: SourceContext, pxPerMm: number, hash: string | number): BuiltPiece {
+/** What the pixels of a written layer depend on besides the layer and its look (the builder's cache key). */
+export function writtenKey(project: Project, layer: TextLayer): unknown[] {
+  const step = (2 * project.canvas.dpi) / 25.4; // the writing is nudged back onto the card: re-placed every 2 mm moved
+  const { x, y, scale } = layer.transform;
+  return [project.canvas.widthPx, project.canvas.heightPx, project.id, paperUnder(project, layer), scale, Math.round(x / step), Math.round(y / step)];
+}
+
+export async function buildWritten(project: Project, layer: TextLayer, ctx: SourceContext, pxPerMm: number, hash: string | number): Promise<BuiltPiece> {
   const look = ctx.look;
-  const palette = layer.palette.length ? layer.palette : ['#222222'];
-  const canvasMm = project.canvas.widthPx / (project.canvas.dpi / 25.4);
-  const text = writeText({
-    text: layer.text,
-    tool: layer.written!.tool,
-    sizeMm: layer.sizeMm,
-    skill: look.cut.skill,
-    handSeed: hashSeed(0, project.id, 'hand'),
-    seed: layer.seed,
-    maxWidthMm: (canvasMm * 0.9) / Math.max(0.05, layer.transform.scale),
-    align: layer.align,
-    letterSpacing: layer.letterSpacing,
-    lineSpacing: layer.lineSpacing,
-    wonkiness: layer.jitter,
-    colorOf: (n) => layer.letterColors[n] ?? (layer.colorMode === 'single' ? palette[0] : palette[n % palette.length]),
+  const perMm = project.canvas.dpi / 25.4;
+  const paper = paperUnder(project, layer);
+  const ink = await inkOffThread({
+    write: {
+      text: layer.text,
+      tool: layer.written!.tool,
+      sizeMm: layer.sizeMm,
+      skill: look.cut.skill,
+      handSeed: hashSeed(0, project.id, 'hand'),
+      seed: layer.seed,
+      align: layer.align,
+      letterSpacing: layer.letterSpacing,
+      lineSpacing: layer.lineSpacing,
+      wonkiness: layer.jitter,
+    },
+    palette: layer.palette,
+    letterColors: layer.letterColors,
+    single: layer.colorMode === 'single',
+    cardW: project.canvas.widthPx / perMm,
+    cardH: project.canvas.heightPx / perMm,
+    cx: layer.transform.x / perMm,
+    cy: layer.transform.y / perMm,
+    scale: Math.max(0.05, layer.transform.scale),
+    pxPerMm,
+    paper,
   });
-  const [x0, y0, x1, y1] = text.box;
-  const ox = Math.floor(x0 * pxPerMm), oy = Math.floor(y0 * pxPerMm);
-  const w = Math.max(4, Math.ceil(x1 * pxPerMm) - ox), h = Math.max(4, Math.ceil(y1 * pxPerMm) - oy);
-  const paper = getPaperType(paperUnder(project, layer));
-  const ink = renderInk(w, h, ox, oy, pxPerMm, paper, layer.seed, text.strokes);
-  const a = x0 * pxPerMm, b = y0 * pxPerMm, c = x1 * pxPerMm, d = y1 * pxPerMm;
+  const [a, b, c, d] = ink.box;
+  const { width, height } = ink;
   return {
     key: 'ink',
-    x: ox,
-    y: oy,
-    width: w,
-    height: h,
+    x: ink.x,
+    y: ink.y,
+    width,
+    height,
     pad: 0,
-    albedo: { width: w, height: h, data: ink.rgba },
-    fields: new Float32Array(w * h * 4),
+    albedo: { width, height, data: ink.rgba },
+    fields: new Float32Array(width * height * 4),
     glue: null,
     look,
-    paper,
+    paper: getPaperType(paper),
     elevationMm: 0,
     rings: [[[a, b], [c, b], [c, d], [a, d]]],
     seed: layer.seed,

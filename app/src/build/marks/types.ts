@@ -13,6 +13,10 @@ export interface MarkStroke {
   /** Size of the hand's wobble (1 = a free drawing; letters use cap height / 15, 0 = perfectly steady). */
   shake?: number;
   seed?: number;
+  /** Broad calligraphy tip held at 35 degrees: 0 = round tip, towards 1 = thinner along the nib. */
+  nib?: number;
+  /** A flawless line: no ragged edge. */
+  clean?: boolean;
 }
 
 export interface Marks {
