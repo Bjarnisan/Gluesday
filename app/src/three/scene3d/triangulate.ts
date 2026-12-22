@@ -6,6 +6,7 @@
  * Coordinates are snapped to a 1/10000 mm lattice: the orientation tests are then exact in doubles. Pure and deterministic.
  */
 import { Earcut } from 'three/src/extras/Earcut.js';
+import { finish } from '../../util/steps';
 import { dedupe, nestingDepths, pointInRing, rdp, removeSelfIntersections, signedArea, type Ring } from '../../geometry/polygon';
 
 const Q = 1e4;
@@ -299,9 +300,12 @@ class Mesher {
 
 /**
  * Meshes `rings` (even-odd, cleaned by cleanRings, y up) with edges of about `spacing` mm. `inner(x, y)`: distance to the outline
- * in mm (+ inside); `rim`: a row of points this far in from the outline; lattice points closer than 0.45 spacing to it are left out. null when nothing is left to mesh.
+ * in mm (+ inside); `rim`: a row of points this far in from the outline; lattice points closer than 0.45 spacing to it are left out. `fine`: where the lattice is that much finer. null when nothing is left to mesh.
  */
-export function triangulateSheet(rings: readonly Ring[], spacing: number, inner: (x: number, y: number) => number, rim = 0): Tri2D | null {
+export const triangulateSheet = (...a: Parameters<typeof triangulateSteps>): Tri2D | null => finish(triangulateSteps(...a));
+
+/** triangulateSheet() in small parts. */
+export function* triangulateSteps(rings: readonly Ring[], spacing: number, inner: (x: number, y: number) => number, rim = 0, fine?: { mm: number; at: (x: number, y: number) => boolean }): Generator<void, Tri2D | null> {
   if (!rings.length) return null;
   const depth = nestingDepths(rings);
   const xy: number[] = [];
@@ -323,7 +327,7 @@ export function triangulateSheet(rings: readonly Ring[], spacing: number, inner:
   }
   const m = new Mesher(xy, tris);
   if (!m.v.length) return null;
-  m.splitOutline(rim ? Math.min(spacing, 2.5 * rim) : spacing);
+  m.splitOutline(Math.min(spacing, rim ? 2.5 * rim : Infinity, fine ? 2 * fine.mm : Infinity));
   if (rim) {
     // a row of points just inside the outline, for a rim that is not as thick as the sheet
     const { boundary: b, xy: q } = m.finish(), nx = new Float64Array(q.length / 2), ny = new Float64Array(q.length / 2);
@@ -340,13 +344,24 @@ export function triangulateSheet(rings: readonly Ring[], spacing: number, inner:
   for (const r of rings) for (const [x, y] of r) {
     x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
   }
+  if (fine) {
+    // (before the wide lattice, while the walk from point to point is short; to and fro for the same reason)
+    const step = fine.mm, n = Math.ceil((x1 - x0) / step);
+    yield;
+    for (let y = y0 + step * 0.4, r = 0, seen = 0; y < y1; y += step * 0.866, r++) for (let i = 0; i < n; i++) {
+      if (++seen % 20000 === 0) yield;
+      const k = r % 2 ? n - 1 - i : i, x = x0 + step * (k + (r % 2 ? 0.27 : 0.77)), yy = y + (x - x0) * 0.013;
+      if (fine.at(x, yy) && inner(x, yy) > 0.4 * step) m.insert(x, yy);
+    }
+  }
+  if (fine) yield;
   const dy = spacing * 0.866;
   let row = 0;
   for (let y = y0 + dy * 0.5; y < y1; y += dy, row++) {
     // (slanted a little, so no lattice point falls on a straight horizontal or vertical cut's diagonal)
     for (let x = x0 + spacing * (row % 2 ? 0.27 : 0.77); x < x1; x += spacing) {
       const yy = y + (x - x0) * 0.013;
-      if (inner(x, yy) > 0.45 * spacing) m.insert(x, yy);
+      if (inner(x, yy) > 0.45 * spacing && !fine?.at(x, yy)) m.insert(x, yy);
     }
   }
   return m.finish();

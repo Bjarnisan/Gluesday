@@ -65,6 +65,8 @@ export interface ScenePose {
   /** Layers that are not on the open page, for what is painted from them. */
   readonly layers?: RenderLayer[];
   apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D;
+  /** Where the corner of the card that is edited lies in the posed scene (world x, y): the desk goes with it. Absent = (0, 0). */
+  readonly desk?: readonly [number, number];
 }
 
 export interface EngineRenderer {
@@ -96,6 +98,8 @@ export interface EngineRenderer {
   missedFullPiece?: boolean;
   pieceWait?(): Promise<void> | null;
   pieceStandIn?(): boolean;
+  /** The card is about to be crumpled: compile what draws its creases, without holding up the page. */
+  creasesSoon?(): Promise<unknown>;
   /** Progressive modes: true = draw another frame of the same scene (asked after every present). A mode whose picture arrives
    *  later (backend) returns false and calls host.requestRender() when it does. */
   wantsFrame?(): boolean;

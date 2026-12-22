@@ -4,6 +4,7 @@
  *
  * In the text such a part stands between marks: slash-star ?foil star-slash ... slash-star ! star-slash. A mark names one need.
  */
+import { groupIndex } from '../../model/groups';
 import { resolveLook } from '../../model/look';
 import type { Project } from '../../model/types';
 import { CLEAR, type ClearId } from '../matter/table';
@@ -17,7 +18,7 @@ export const NEEDS = [
   'foil',
   'coat', // glossy papers
   'dots', // printed as dots
-  'solid', // see-through bodies no matter is known for: glue brushed out dull
+  'solid', // see-through bodies no matter is known for: threads of hot glue
 ] as const;
 export type Need = (typeof NEEDS)[number];
 
@@ -55,7 +56,7 @@ export const missing = (has: ReadonlySet<Need>, materials: readonly RtMaterial[]
 const WORDS: Partial<Record<string, Need[]>> = {
   foil: ['foil'], glitter: ['chips'], 'glossy-photo': ['coat'], 'matte-photo': ['coat'], magazine: ['coat', 'dots'], newspaper: ['dots'], wrapping: ['coat', 'dots'], vellum: ['coat'],
   halftone: ['dots'], newsprint: ['dots'], riso: ['dots'],
-  pva: ['clear', 'solid'], 'hot-glue': ['clear'], 'glitter-glue': ['clear', 'chips'],
+  pva: ['clear'], 'hot-glue': ['clear'], 'glitter-glue': ['clear', 'chips'],
   masking: ['clear', 'crepe'], washi: ['clear', 'crepe'],
 };
 
@@ -66,8 +67,9 @@ const WORDS: Partial<Record<string, Need[]>> = {
 export function needsOfCard(p: Project): Set<Need> {
   const out = new Set<Need>(), add = (...x: (Need[] | undefined)[]): void => x.forEach((l) => l?.forEach((n) => out.add(n)));
   add(WORDS[p.background.paper.type]);
+  const groups = groupIndex(p);
   for (const l of p.layers) {
-    if (!l.visible) continue;
+    if (!groups.visible(l)) continue;
     if (l.kind === 'tape') add(l.tape === 'duct' || l.tape === 'electrical' ? [] : ['clear'], WORDS[l.tape]);
     else if (l.kind === 'glue') add(WORDS[l.glue]);
     else if (l.kind === 'glitter') add(['clear', 'chips']);

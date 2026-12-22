@@ -43,12 +43,12 @@ describe('a sheet at rest', () => {
     }
   });
 
-  it('lifts somewhere along its edge by 1 to 7 mm, and lies close somewhere else', () => {
+  it('lifts somewhere along its edge by 1 to 7 mm (copy paper by at most 5: things are glued on it), and lies close somewhere else', () => {
     for (const id of ids) for (const paper of ['cardstock', 'printer'] as const) {
       const rim = rimOf(at(card(id, paper)));
       expect(rim).toHaveLength(4 * RIM_POINTS);
       expect(Math.max(...rim), `${id} ${paper}`).toBeGreaterThan(1);
-      expect(Math.max(...rim), `${id} ${paper}`).toBeLessThan(7);
+      expect(Math.max(...rim), `${id} ${paper}`).toBeLessThan(paper === 'printer' ? 5 : 7);
       expect(Math.min(...rim), `${id} ${paper}`).toBeLessThan(0.8);
     }
   });

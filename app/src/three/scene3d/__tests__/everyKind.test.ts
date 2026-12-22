@@ -4,6 +4,7 @@ import { everyKind, KINDS } from '../../../harness/scenes/everyKind';
 import type { GlueLayer } from '../../../model/types';
 import type { RenderInput } from '../../../render/contracts';
 import { effectiveDefault } from '../../../state/pieceDefaults';
+import { cardSheet } from '../../../sheet/card';
 import { buildScene3D, type Scene3D } from '..';
 import type { GlueMesh } from '../glueMesh';
 
@@ -74,6 +75,23 @@ describe('every kind of thing in 3D', () => {
     expect(s.sheets[2].meshVersion).toBe(scene.sheets[1].meshVersion);
     expect(s.version).not.toBe(scene.version);
   });
+  it('on a card that is bent every thing lies as close as on a flat one', () => {
+    const lies = cardSheet(input.project)!.sheet, flat = buildScene3D(input, { flat: true });
+    const off: Record<string, number> = {};
+    const all = (s: Scene3D) => [...s.sheets.slice(1), ...s.solids];
+    expect(Math.max(...[0, 1].flatMap((i) => [0, 1].map((j) => lies.height(i * lies.w, j * lies.h))))).toBeGreaterThan(1.5);
+    all(scene).forEach((q, i) => {
+      const a = q.mesh.position, b = all(flat)[i].mesh.position;
+      expect([q.id, a.length]).toEqual([all(flat)[i].id, b.length]);
+      let most = 0;
+      for (let k = 0; k < a.length; k += 3) if (a[k] >= 0 && a[k] <= lies.w && a[k + 1] <= 0 && -a[k + 1] <= lies.h) most = Math.max(most, Math.abs(a[k + 2] - lies.height(a[k], -a[k + 1]) - b[k + 2]));
+      off[q.id] = +most.toFixed(3);
+    });
+    console.log(JSON.stringify(off));
+    // (a button does not bend: it stands on what is highest under it)
+    for (const [id, mm] of Object.entries(off)) expect(mm, id).toBeLessThan(/^craft.*body/.test(id) ? 0.4 : 0.05);
+  });
+
   describe('craft box things have real thickness', () => {
     const body = (s: Scene3D, id: string) => s.solids.find((q) => q.id === `${id}#body`)!;
     const range = (p: Float32Array, k: number) => {

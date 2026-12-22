@@ -32,6 +32,11 @@ Keep it as a mode of its own beside Standard. It is not ready to replace it: see
    - **Marks of lifted pieces** (`flat.ts paintPeels`): the difference between the real card with and without them, as a film on the card.
    - `scene3d/__tests__/everyKind.test.ts` checks every kind on one card (`harness/scenes/everyKind.ts`).
 5. **Frame** (`render/ThreeRenderer.ts`). Extends the standard `Renderer` and replaces only the scene passes. Zoom, pan, borders, capture looks and tiled export are inherited. The straight-down view is orthographic, so overlays and clicking match exactly.
+6. **Desk** (`desk/top.ts`, `render/desk.ts`, `raytrace/desk.ts`). Straight down, scraps and handmade sheets are painted over the viewport. In the tilted view they are handed to the renderer (`ViewState.desk`) and lie on its table at the same place, in 3D paper and in the live ray traced view.
+   - All that is flat is one painted picture on the table, with its shadows. Balls and wads are bodies. Their contact shadow is painted in 3D paper (the shadow maps are for the card) and traced in the ray tracer.
+   - A click on a handmade sheet opens its menu where the sheet is seen, unless the card hides that spot; dragging still turns the view.
+   - A folded card brings the desk along. A page that opens over a ball presses it, and a ball with no room left is not drawn.
+   - Pictures printed on scraps are decoded a second time for this. Drawing the shared ones on a canvas that is read back changes how the browser samples them afterwards, and with it the straight-down view.
 
 ### Colours
 
@@ -66,6 +71,7 @@ A colour is what one sees of a thing in even light. Three causes made colours pa
 | Capture looks, straight down | yes, inherited |
 | Capture looks, tilted | camera, film (also instant, black and white), phone, VHS and clean. Scanner, CRT, old compact camera and computer graphics show as clean. No depth of field, dust or VHS movement |
 | Table | yes |
+| Scraps, balls and handmade sheets on the desk | yes, also tilted and with a folded card. The card's own shadow falls on them only within 20 mm of the card. Not in exported pictures |
 | Peel marks on the card | yes, flat |
 | Edge shadow setting | yes, also on a card that stands. It takes colour from the piece beside it with Standard's own share; beside a yellow piece it is still a little less warm, because the true shadow of the lamps lies under it |
 | Dull knife and punch, drawn template line | yes |
