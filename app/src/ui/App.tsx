@@ -32,6 +32,9 @@ import './app.css';
 
 // DEV crash tests (__gluesdayDiag.crash('render' | 'region')): the probe is loaded lazily from
 // diag/devCrash and only in a DEV build, so a production build has no probe code at all
+// the drawing window (and the reading of drawings) is loaded when it is first opened
+const DrawingDialog = lazy(() => import('./dialogs/DrawingDialog').then((m) => ({ default: m.DrawingDialog })));
+
 const DevProbe = import.meta.env.DEV ? lazy(() => import('../diag/devCrash')) : null;
 
 // the quick card (docs/MINIMAL_VERSION.md): the other way in, loaded when it is shown
@@ -70,6 +73,12 @@ function DialogSwitch({ dialog }: { dialog: DialogId }) {
       return <OpenProjectDialog />;
     case 'references':
       return <ReferenceLibraryDialog />;
+    case 'drawing':
+      return (
+        <Suspense fallback={null}>
+          <DrawingDialog />
+        </Suspense>
+      );
     default:
       return null;
   }

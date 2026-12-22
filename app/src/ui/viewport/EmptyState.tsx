@@ -5,6 +5,7 @@ import { openCuttingMat, openGenerate } from '../ai/actions';
 import { addLettering } from '../panels/layerOps';
 import { setTool } from './shortcuts';
 import { startCardFromPhoto } from '../dialogs/photoStart';
+import { startDrawing } from '../../drawing/start';
 
 export const EmptyState = memo(function EmptyState() {
   const addText = () => void addLettering();
@@ -23,6 +24,9 @@ export const EmptyState = memo(function EmptyState() {
           </Button>
           <Button icon="image" onClick={() => void startCardFromPhoto()} title="A new card the shape of your photo, with the photo printed on it. You can crop it.">
             Start from my own photo…
+          </Button>
+          <Button icon="image" onClick={() => void startDrawing()} title="A photo or scan of a drawing (a child's, say) becomes real paper pieces you can move and change.">
+            Turn a drawing into paper…
           </Button>
           <Button icon="text" onClick={addText}>
             Add lettering

@@ -24,6 +24,7 @@ import { capital } from '../../util/capital';
 import { useRenderMode } from '../../state/renderMode';
 import { cardMode } from '../panels/holdState';
 import { startCardFromPhoto } from '../dialogs/photoStart';
+import { startDrawing } from '../../drawing/start';
 import { useToolPrefs } from '../panels/toolPrefs';
 import { requestEditMode } from './ModeSwitch';
 import { tidyItems, wholeDeskItem } from '../../desk/ui/actions';
@@ -82,6 +83,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'new', label: 'New card…', icon: 'file', accel: 'Ctrl+Alt+N', action: A.newProject },
         { id: 'quick', label: QUICK_TEXT.menu, icon: 'magic', action: () => void openQuick(), hint: QUICK_TEXT.menuHint },
         { id: 'newphoto', label: 'New card from my own photo…', icon: 'image', action: () => void startCardFromPhoto(), hint: 'A new card the shape of your photo, with the photo printed on it. You can crop it.' },
+        { id: 'drawing', label: 'Turn a drawing into paper…', icon: 'scissors', action: () => void startDrawing(), hint: 'A photo or scan of a drawing becomes paper pieces on this card' },
         { id: 'open', label: 'Open…', icon: 'open', accel: 'Ctrl+O', action: A.openProjectDialog, hint: 'Open a card saved in the projects folder' },
         { id: 'sep1', label: '', separator: true },
         { id: 'save', label: 'Save', icon: 'save', accel: 'Ctrl+S', action: () => void A.save(), hint: 'Keeps the card with all photos, cut-outs and references' },
