@@ -103,7 +103,10 @@ const clampTo = (v: number, lo: number, hi: number): number => Math.min(hi, Math
 /** One event, rebuilt from its known fields; null when anything it needs is missing or wrong. */
 function readEvent(e: unknown): DeskEvent | null {
   if (!isObj(e) || typeof e.id !== 'string' || !/^s[1-9]\d{0,8}$/.test(e.id) || !fin(e.sd)) return null;
-  const base = { id: e.id, sd: e.sd >>> 0 };
+  const p = e.pile;
+  const pile = isObj(p) && typeof p.k === 'string' && p.k && p.k.length <= 200 && whole(p.x) && whole(p.y) && whole(p.r) && p.r > 0
+    ? { pile: { k: p.k, x: p.x, y: p.y, r: p.r } } : {};
+  const base = { id: e.id, sd: e.sd >>> 0, ...pile };
   const of = typeof e.of === 'string' && e.of ? e.of : null;
   switch (e.k) {
     case 'cut': {

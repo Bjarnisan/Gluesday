@@ -44,6 +44,16 @@ interface EventBase {
   id: string;
   /** Seed of everything random about this event (made from the action itself, DOC-201). */
   sd: number;
+  /** The pile this lands in (desk/piles.ts). Films and specks lie where they fell and have none. */
+  pile?: PileSpot;
+}
+
+/** A pile: what it is made of, its middle (card mm, right-hand frame) and how far it reaches, all in DESK_UNIT_MM. */
+export interface PileSpot {
+  k: string;
+  x: number;
+  y: number;
+  r: number;
 }
 
 /** A piece was cut out. While `of` is on the card and not cut again the outline is read from the card; `was` freezes it. */
@@ -188,6 +198,8 @@ export interface ScrapShape {
   /** Thrown further than usual, 0..1. */
   far?: number;
   seed: number;
+  /** The pile of its event, mm. */
+  pile?: { x: number; y: number };
 }
 
 /** A scrap on the desk. */
