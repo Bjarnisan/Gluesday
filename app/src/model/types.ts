@@ -1,3 +1,4 @@
+import type { BurnMap } from './burn';
 /**
  * Core document model for a card project. Everything here is plain, serialisable JSON
  * (the project file is project.json + binary assets in a zip). Runtime-only data
@@ -209,6 +210,8 @@ export interface LayerBase {
    * written before it existed). model/grain.ts grainAngleFor adds the layer's rotation, flip and quarter turn. No UI yet (PAP-40).
    */
   grainAngle?: number;
+  /** What fire left on it (model/burn.ts), in its own coordinates: it goes where the layer goes. */
+  burn?: BurnMap;
 }
 
 export interface CropRect {
@@ -975,6 +978,8 @@ export interface Project {
   pieceDefaults?: PieceDefaults;
   /** Peel marks left by lifted glued pieces (model/peelMarks.ts). Absent = none; never an empty list. */
   peels?: PeelMark[];
+  /** What fire left on the card itself (model/burn.ts, canvas px). Absent = never burnt. */
+  burn?: BurnMap;
   /** Dry-fit moves kept with the card (DOC-089): where loose pieces sat when a move began. Capped at 200; absent = none. */
   dryFitMoves?: { layerId: ID; footprint: { x: number; y: number; rotation: number; w: number; h: number } }[];
   /** Editing mode (state/mode.ts): 'dry-fit' | 'stuck' | 'keeps'. Absent = derived from the pieces' glue as before. */

@@ -10,6 +10,7 @@ import { groupIndex } from './groups';
 import { applyDeleteGroups, applyPaste, clipboardFor, planPaste, type LayerCloner } from './groupsOps';
 import { getPaperType } from './papers';
 import type { GroupSet } from './groups';
+import type { BurnMap } from './burn';
 import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
 
 export type PageId = 'front' | 'inside-left' | 'inside-right' | 'back';
@@ -30,6 +31,7 @@ export interface PageContent {
   layers: Layer[];
   groups?: GroupSet;
   peels?: PeelMark[];
+  burn?: BurnMap;
 }
 
 export interface Opening {
@@ -92,6 +94,7 @@ function openContent(p: Project): PageContent {
   const c: PageContent = { face: faceOf(p.background), layers: p.layers };
   if (p.groups) c.groups = p.groups;
   if (p.peels) c.peels = p.peels;
+  if (p.burn) c.burn = p.burn;
   return c;
 }
 
@@ -103,15 +106,17 @@ export function pageContent(p: Project, page: PageId): PageContent {
 
 function isUnused(p: Project, c: PageContent): boolean {
   const fresh = freshFace(p);
-  return !c.layers.length && !c.peels && !c.face.imageAssetId && c.face.color === fresh.color;
+  return !c.layers.length && !c.peels && !c.burn && !c.face.imageAssetId && c.face.color === fresh.color;
 }
 
 function withOpenContent(p: Project, c: PageContent, opening: Opening): Project {
   const next: Project = { ...p, layers: c.layers, background: withFace(p.background, c.face), opening };
   delete next.groups;
   delete next.peels;
+  delete next.burn;
   if (c.groups) next.groups = c.groups;
   if (c.peels) next.peels = c.peels;
+  if (c.burn) next.burn = c.burn;
   return next;
 }
 

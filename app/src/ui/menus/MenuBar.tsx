@@ -37,6 +37,7 @@ import './menus.css';
 import { motionMenuItems } from './motionItems';
 import { useMotionSettings } from '../../fx/settings';
 import { catMenuItems } from './catItems';
+import { BURN_TEXT, burnEdges, holdMatch } from '../../burn/session';
 import { useCat } from '../../cat/choice';
 
 /** Top menus; `code` is the Alt+letter mnemonic (by key position, so it works on any layout). */
@@ -115,6 +116,9 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'none', label: 'Select none', icon: 'close', accel: 'Esc', action: A.selectNone, disabled: selCount === 0 },
         { id: 'sep-desk', label: '', separator: true },
         { id: 'arrange', label: 'Arrange the card', icon: 'select', action: () => void arrangeCard(), disabled: !card || !canArrange(card), hint: ARRANGE_HINT },
+        { id: 'sep-fire', label: '', separator: true },
+        { id: 'match', label: BURN_TEXT.match, action: holdMatch, hint: BURN_TEXT.matchHint },
+        { id: 'burnedges', label: BURN_TEXT.edges, action: () => void burnEdges(), hint: BURN_TEXT.edgesHint },
         ...tidyItems({ desk }),
         { id: 'sep-fold', label: '', separator: true },
         ...foldItems({ opening }),

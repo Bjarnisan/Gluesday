@@ -23,6 +23,7 @@ import { deepMembers, groupIndex, selectionUnits, type GroupIndex } from '../../
 import { flipPicked, labelName, setUnitsLocked, setUnitsVisible } from '../../state/groupOps';
 import { NotepadMenu, type MenuItem } from '../menus/NotepadMenu';
 import { GROUP_WORDS, groupMenuItems, groupMenuState } from '../menus/groupMenu';
+import { BURN_TEXT, holdMatch } from '../../burn/session';
 import { openCuttingMat } from '../ai/actions';
 import { addLettering, deleteSelection, duplicateSelection, editLayers, exactDuplicateSelection, KIND_LABEL, nextPaperColor, recutLayers, restackSelection } from '../panels/layerOps';
 import { atPickedCentre } from '../panels/groupBox';
@@ -335,6 +336,7 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
     },
     { id: 'photo', label: 'Cut out a photo…', icon: 'scissors', action: () => openCuttingMat({}) },
     { id: 'sticker', label: 'Add a sticker here', icon: 'shape', action: () => void addSticker(at) },
+    { id: 'match', label: BURN_TEXT.match, hint: BURN_TEXT.matchHint, action: holdMatch },
     { id: 's1', label: '', separator: true },
     {
       id: 'all',

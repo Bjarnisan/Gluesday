@@ -12,6 +12,7 @@ import type { LightInfo, RenderInput, RenderLayer } from '../../render/contracts
 import type { CaptureSettings } from '../../model/types';
 import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
+import { hasHoles } from '../../model/burn';
 import { layoutOf, renderedCapture } from '../../render/capture/caps';
 import { edgeOcclusionSoft } from '../../render/edgeOcclusion';
 import { tablePlacement } from '../../render/tablePlace';
@@ -185,7 +186,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const cardThick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
     this.stats.sceneRenders++;
     const { light, cam } = this.sceneLight(input, cardThick);
-    const onTable = layoutOf(project).surround === 'table';
+    // (through a hole burnt in the card one sees the table it lies on)
+    const onTable = layoutOf(project).surround === 'table' || hasHoles(project.burn);
     const scene = this.sceneFor(input, light, cam, reg.w / ((reg.cx1 - reg.cx0) * (25.4 / project.canvas.dpi)));
     this.setTable(scene, project, onTable ? project.background.surface : null, 200);
     this.sheets.showCardEdge(onTable);
@@ -534,7 +536,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const { light, cam } = this.sceneLight(input, cardThick);
     const scene = this.sceneFor(input, light, cam, pxPerMm);
     // (without a table of its own the card lies on the work mat, as in the straight-down view)
-    this.setTable(scene, project, layoutOf(project).surround === 'table' ? project.background.surface : 'cutting-mat', 900);
+    this.setTable(scene, project, layoutOf(project).surround === 'table' || hasHoles(project.burn) ? project.background.surface : 'cutting-mat', 900);
     this.sheets.showCardEdge(true);
     const { yawDeg, tiltDeg, zoom } = orbit;
     const c = this.eye;

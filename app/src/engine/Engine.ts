@@ -679,7 +679,18 @@ export class Engine {
       layers.push({ layer, built, baseHeightMm: base, elevationMm, layerMatrix: m });
     }
     const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
-    return { project, style, layers, backgroundImage: bgImage };
+    // a hole through a folded card: the page behind shows (burn/underPage.ts, loaded only then)
+    let underImage: ImageBitmap | null = null;
+    if (project.opening && project.burn) {
+      if (this.under) underImage = this.under.underImage(project, () => this.requestRender());
+      else void this.loadUnder().then(() => this.requestRender());
+    }
+    return { project, style, layers, backgroundImage: bgImage, underImage };
+  }
+
+  private under: typeof import('../burn/underPage') | null = null;
+  private async loadUnder(): Promise<typeof import('../burn/underPage')> {
+    return (this.under ??= await import('../burn/underPage'));
   }
 
   private footprints(built: BuiltLayer, m: Mat3): Footprint[] {
@@ -951,6 +962,11 @@ export class Engine {
         if (blob) void startDecode(l.depositId, blob);
       }
       await whenGlitterReady();
+      if (p.opening && p.burn) {
+        const under = await this.loadUnder();
+        under.underImage(p, () => this.requestRender());
+        await under.underReady();
+      }
       if (this.project === p) return;
     }
   }

@@ -13,7 +13,8 @@
  *  - drag & drop or paste photos -> import + cutting mat
  */
 import { placeByHand } from '../../state/placeByHand';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useBurn } from '../../burn/session';
 import { commitRecuts, holdCut, scaleStartOf, type ScaleStart } from './recutEdit';
 import { continueLastStep, markHistory, rewindTo, useStore, type AppState, type HistoryMark } from '../../state/store';
 import { engine, layerMatrix } from '../../engine/Engine';
@@ -121,6 +122,9 @@ type Gesture =
   /** The glitter pour: the drag in canvas px, how long the pointer rested (holding still pours more), the colour and stream width for the preview. */
   | { kind: 'pour'; points: Vec2[]; dwell: Dwell; color: string; widthPx: number };
 
+/** The match and the fire are loaded when one is first held. */
+const BurnLayer = lazy(() => import('../../burn/BurnLayer'));
+
 let gestureSeq = 0;
 let demoLoaded = false;
 
@@ -172,6 +176,7 @@ export function Viewport() {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const project = useStore((s) => s.project);
+  const matchOut = useBurn((s) => s.on);
   const selection = useStore((s) => s.selection);
   const zoom = useStore((s) => s.ui.zoom);
   const panX = useStore((s) => s.ui.panX);
@@ -1143,6 +1148,11 @@ export function Viewport() {
       {/* (not while a drawing tool is in hand: the note would lie over the spot to draw on and swallow the click) */}
       {project.layers.length === 0 && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && (tool === 'select' || tool === 'pan') && <EmptyState />}
       <OrbitLayer />
+      {matchOut && (
+        <Suspense fallback={null}>
+          <BurnLayer />
+        </Suspense>
+      )}
       <PageStrip />
       <ViewControls />
       <DeskBroom />

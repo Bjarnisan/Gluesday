@@ -73,6 +73,8 @@ import { beyondHumanScale, ladderToResearch } from '../model/skill';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels } from './peelDraw';
+import { BurnCardPass } from './burnCard';
+import { hasHoles } from '../model/burn';
 
 /** The card's own edge and handling skill, a LADDER value (model/skill.ts): .475 = research .7, the pre-ladder look. */
 const CARD_EDGE_SKILL = 0.475;
@@ -303,6 +305,7 @@ export class Renderer {
   protected wearTexture: WebGLTexture | null = null;
   /** Baked peel marks of the card (render/peelBake.ts), by key of project.peels + card size; null key = none. */
   protected peelTex: { key: string; tex: WebGLTexture } | null = null;
+  private burnPass: BurnCardPass | null = null;
   /** Per-piece handling-mark uniforms (BuiltPiece objects are replaced on rebuild: never stale). */
   protected impCache = new WeakMap<BuiltPiece, { k: string; u: ImperfUniforms }>();
   /** Pending warmUp() (null: never started). */
@@ -1508,6 +1511,8 @@ export class Renderer {
     if (this.wearTexture) gl.deleteTexture(this.wearTexture);
     if (this.peelTex) gl.deleteTexture(this.peelTex.tex);
     this.peelTex = null;
+    this.burnPass?.dispose();
+    this.burnPass = null;
     if (this.osdTex) gl.deleteTexture(this.osdTex.tex);
     this.osdTex = null;
     this.paperTexture = null;
@@ -1536,7 +1541,7 @@ export class Renderer {
     const k: unknown[] = [
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', layoutOf(p).frameRect.join(','),
-      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels,
+      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels, p.burn, input.underImage,
     ];
     for (const rl of input.layers) {
       k.push(rl.layer, rl.built, rl.baseHeightMm, rl.elevationMm);
@@ -1806,8 +1811,9 @@ export class Renderer {
     }
     f.acc.bindDrawBuffers([true, false]);
 
-    // ---- table
-    if (showTable) {
+    // ---- table (also under a hole burnt through the card, whatever the picture shows around it)
+    const burntThrough = hasHoles(project.burn);
+    if (showTable || burntThrough) {
       const place = tablePlacement(project.id, W / pxPerMm, H / pxPerMm);
       const tp = this.prog('render-table');
       tp.use()
@@ -1857,6 +1863,7 @@ export class Renderer {
     {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (burntThrough) (this.burnPass ??= new BurnCardPass(kit)).keepUnder(f.acc);
       const img = this.bgTexture(input.backgroundImage);
       let print = resolvePrintMode(bgp.paper, cardPaper);
       if (!img) print = 'none';
@@ -1960,6 +1967,17 @@ export class Renderer {
         width: W, height: H, pxPerMm, view, base: img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc,
         core: hexToRgb(cardPaper.coreColor), dyedThrough: cardPaper.dyedThrough, light: light.dir, image: img ? img.tex : null, imgMap,
       }, dummy);
+      // what fire left on the card (render/burnCard.ts)
+      if (project.burn) {
+        try {
+          (this.burnPass ??= new BurnCardPass(kit)).draw(project.burn, {
+            view, widthPx: W, heightPx: H, pxPerMm, foil: !!cardPaper.metallic, light: light.dir, inside: input.underImage ?? null,
+          });
+        } catch (e) {
+          console.error('burn marks failed', e);
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        }
+      }
     }
     this.copyHeight(f, null);
 

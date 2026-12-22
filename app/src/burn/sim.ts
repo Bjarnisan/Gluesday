@@ -1,6 +1,6 @@
 ﻿/**
- * Fire on a card as a grid simulation: one temperature field for the glued stack, fuel and char per level.
- * Pure (no DOM), so it can be tuned in node. Cell size CELL mm.
+ * Fire on a card as a grid simulation: one temperature field for the glued stack, fuel and char per level
+ * (level 0 = the card, then what is stacked on it). Pure (no DOM), so it can be tested in node.
  *
  *   heat: conduction + loss to air + the flame + the heat of what burns
  *   pyrolysis: above the material's browning temperature paper chars (c 0..1)
@@ -8,7 +8,7 @@
  */
 import { fbm } from './noise';
 
-export const CELL = 0.5;
+export const LEVELS = 4;
 export const MAT = { none: 0, card: 1, paper: 2, construction: 3, tissue: 4, foil: 5, tape: 6 } as const;
 
 interface Fuel {
@@ -18,15 +18,15 @@ interface Fuel {
   /** burns this fraction of itself per second */ rb: number;
   /** heat given per unit of fuel burnt */ q: number;
 }
-const FUEL: Record<number, Fuel | null> = {
-  0: null,
-  1: { tp: 0.3, rp: 2.0, ti: 0.86, rb: 0.95, q: 0.65 }, // thick card: slow
-  2: { tp: 0.22, rp: 5, ti: 0.48, rb: 2.6, q: 0.55 }, // paper
-  3: { tp: 0.23, rp: 4.2, ti: 0.5, rb: 2.0, q: 0.7 }, // construction paper
-  4: { tp: 0.13, rp: 22, ti: 0.24, rb: 14, q: 0.16 }, // tissue: at once
-  5: null, // foil does not burn
-  6: { tp: 0.45, rp: 1.2, ti: 0.85, rb: 0.8, q: 0.3 }, // tape mostly shrinks, drawn by the shader
-};
+const FUEL: (Fuel | null)[] = [
+  null,
+  { tp: 0.3, rp: 2.0, ti: 0.86, rb: 0.95, q: 0.65 }, // thick card: slow
+  { tp: 0.22, rp: 5, ti: 0.48, rb: 2.6, q: 0.55 }, // paper
+  { tp: 0.23, rp: 4.2, ti: 0.5, rb: 2.0, q: 0.7 }, // construction paper
+  { tp: 0.13, rp: 22, ti: 0.24, rb: 14, q: 0.16 }, // tissue: at once
+  null, // foil does not burn
+  { tp: 0.45, rp: 1.2, ti: 0.85, rb: 0.8, q: 0.3 }, // tape mostly shrinks
+];
 
 export interface Flame {
   x: number; // mm
@@ -38,33 +38,43 @@ export interface Flame {
 export class Sim {
   readonly T: Float32Array;
   readonly Tmax: Float32Array;
-  readonly stain: Float32Array;
   readonly melt: Float32Array;
+  readonly mat: Uint8Array[] = [];
+  /** how fast this spot burns for its thickness (1 = the reference sheet) */
+  readonly rate: Float32Array[] = [];
   readonly c: Float32Array[] = [];
   readonly f: Float32Array[] = [];
   readonly ember: Float32Array[] = [];
+  /** 1 = may catch fire (a steady hand keeps the fire where it pointed) */
+  readonly allow: Uint8Array;
+  /** Card cells that have burnt right through. */
+  goneCells = 0;
+  /** Something is burning right now. */
+  burning = false;
   private readonly next: Float32Array;
   private readonly heat: Float32Array;
   private readonly grain: Float32Array;
   private readonly tough: Float32Array;
-  readonly w: number;
-  readonly h: number;
-  readonly mat: Uint8Array[];
+  /** The box of cells that are warm: only there is anything to do. */
+  private x0 = 1e9;
+  private y0 = 1e9;
+  private x1 = -1;
+  private y1 = -1;
 
-  constructor(w: number, h: number, mat: Uint8Array[], seed = 7) {
-    this.w = w;
-    this.h = h;
-    this.mat = mat;
+  /** @param cell side of one cell, mm */
+  constructor(readonly w: number, readonly h: number, readonly cell: number, seed = 7) {
     const n = w * h;
     this.T = new Float32Array(n);
     this.next = new Float32Array(n);
     this.heat = new Float32Array(n);
     this.Tmax = new Float32Array(n);
-    this.stain = new Float32Array(n);
     this.melt = new Float32Array(n);
     this.grain = new Float32Array(n);
     this.tough = new Float32Array(n);
-    for (let l = 0; l < mat.length; l++) {
+    this.allow = new Uint8Array(n);
+    for (let l = 0; l < LEVELS; l++) {
+      this.mat.push(new Uint8Array(n));
+      this.rate.push(new Float32Array(n).fill(1));
       this.c.push(new Float32Array(n));
       this.f.push(new Float32Array(n).fill(1));
       this.ember.push(new Float32Array(n));
@@ -72,23 +82,34 @@ export class Sim {
     // paper is never even: thin spots, clumps, sizing. This is what makes the bites uneven.
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
-        const i = y * w + x, mx = x * CELL, my = y * CELL;
+        const i = y * w + x, mx = x * cell, my = y * cell;
         this.grain[i] = 0.25 + 1.5 * fbm(mx / 2.2, my / 2.2, seed);
         this.tough[i] = 0.55 + 0.9 * fbm(mx / 7, my / 7, seed + 9);
       }
   }
 
+  /** Lets the cells within `r` mm of a point burn (all of them for r = Infinity). */
+  permit(x: number, y: number, r: number): void {
+    const { w, h, cell, allow } = this;
+    if (!Number.isFinite(r)) return void allow.fill(1);
+    const cx = x / cell, cy = y / cell, rc = r / cell;
+    for (let j = Math.max(0, Math.floor(cy - rc)); j <= Math.min(h - 1, Math.ceil(cy + rc)); j++)
+      for (let i = Math.max(0, Math.floor(cx - rc)); i <= Math.min(w - 1, Math.ceil(cx + rc)); i++)
+        if ((i - cx) ** 2 + (j - cy) ** 2 <= rc * rc) allow[j * w + i] = 1;
+  }
+
   private covered(l: number, i: number): boolean {
-    for (let k = l + 1; k < this.mat.length; k++) if (this.mat[k][i] && this.mat[k][i] !== MAT.tape && this.f[k][i] > 0) return true;
+    for (let k = l + 1; k < LEVELS; k++) if (this.mat[k][i] && this.mat[k][i] !== MAT.tape && this.f[k][i] > 0) return true;
     return false;
   }
 
   private atEdge(l: number, x: number, y: number): boolean {
     if (l !== 0) return false;
     const { w, h } = this;
-    for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
-      const xx = x + dx, yy = y + dy;
-      if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+    const d = Math.round(1 / this.cell);
+    for (let k = 0; k < 4; k++) {
+      const xx = x + (k === 0 ? d : k === 1 ? -d : 0), yy = y + (k === 2 ? d : k === 3 ? -d : 0);
+      if (xx < 0 || yy < 0 || xx >= w || yy >= h) return true;
       const j = yy * w + xx;
       if (!this.mat[0][j] || this.f[0][j] <= 0) return true;
     }
@@ -96,47 +117,61 @@ export class Sim {
   }
 
   private present(i: number): boolean {
-    for (let l = 0; l < this.mat.length; l++) if (this.mat[l][i] && this.f[l][i] > 0) return true;
+    for (let l = 0; l < LEVELS; l++) if (this.mat[l][i] && this.f[l][i] > 0) return true;
     return false;
   }
 
-  /** `wind` > 0: somebody is blowing. */
+  /** `wind` > 0: somebody is blowing (or the flame is being put out). */
   step(dt: number, flames: Flame[], wind = 0): void {
-    const { w, h, T, next, heat } = this;
-    heat.fill(0);
+    const { w, h, T, next, heat, cell } = this;
     for (const fl of flames) {
-      const r = Math.ceil((fl.radius * 3) / CELL), cx = Math.round(fl.x / CELL), cy = Math.round(fl.y / CELL);
+      const r = Math.ceil((fl.radius * 3) / cell), cx = Math.round(fl.x / cell), cy = Math.round(fl.y / cell);
+      this.x0 = Math.max(0, Math.min(this.x0, cx - r));
+      this.y0 = Math.max(0, Math.min(this.y0, cy - r));
+      this.x1 = Math.min(w - 1, Math.max(this.x1, cx + r));
+      this.y1 = Math.min(h - 1, Math.max(this.y1, cy + r));
+    }
+    this.burning = false;
+    const bx0 = this.x0, by0 = this.y0, bx1 = this.x1, by1 = this.y1;
+    if (bx1 < bx0 || by1 < by0) return;
+    for (let y = by0; y <= by1; y++) heat.fill(0, y * w + bx0, y * w + bx1 + 1);
+    for (const fl of flames) {
+      const r = Math.ceil((fl.radius * 3) / cell), cx = Math.round(fl.x / cell), cy = Math.round(fl.y / cell);
       for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y++)
         for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x++) {
-          const dx = x * CELL - fl.x, dy = y * CELL - fl.y;
+          const dx = x * cell - fl.x, dy = y * cell - fl.y;
           const r2 = (dx * dx + dy * dy) / (fl.radius * fl.radius);
           if (r2 < 9) heat[y * w + x] += fl.power * (Math.exp(-r2 / 2) - 0.011);
         }
     }
-    const D = 3.2 / (CELL * CELL); // mm2/s
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
+    const D = 3.2 / (cell * cell); // mm2/s
+    let nx0 = 1e9, ny0 = 1e9, nx1 = -1, ny1 = -1;
+    for (let y = by0; y <= by1; y++)
+      for (let x = bx0; x <= bx1; x++) {
         const i = y * w + x;
         const t = T[i];
         const lap = (x > 0 ? T[i - 1] : t) + (x < w - 1 ? T[i + 1] : t) + (y > 0 ? T[i - w] : t) + (y < h - 1 ? T[i + w] : t) - 4 * t;
         const has = this.present(i);
         let q = 0;
-        for (let l = 0; l < this.mat.length; l++) {
+        for (let l = 0; l < LEVELS; l++) {
           this.ember[l][i] *= 1 - 3.5 * dt;
           const fu = FUEL[this.mat[l][i]];
-          if (!fu || this.f[l][i] <= 0) continue;
+          if (!fu || this.f[l][i] <= 0 || t < 0.1) continue;
           const tp = fu.tp * (0.8 + 0.2 * this.tough[i]);
           // no air under a piece glued on top; a free edge has air from two sides and catches first
           const covered = this.covered(l, i);
           const edge = !covered && this.atEdge(l, x, y);
           // the glue a piece was stuck with keeps shielding the card after the piece has burnt off it
           const glued = l === 0 && !!this.mat[1][i] && this.mat[1][i] !== MAT.foil;
-          if (t > tp) this.c[l][i] = Math.min(1, this.c[l][i] + (t - tp) * fu.rp * this.grain[i] * dt * (covered || glued ? 0.1 : edge ? 1.6 : 1));
-          if (!covered && this.c[l][i] > 0.55 && t > fu.ti * this.tough[i] * (edge ? 0.68 : glued ? 1.8 : 1) && wind < 2) {
-            const burn = Math.min(this.f[l][i], fu.rb * this.grain[i] * Math.min(1.6, t / fu.ti) * dt);
+          const k = this.rate[l][i];
+          if (t > tp) this.c[l][i] = Math.min(1, this.c[l][i] + (t - tp) * fu.rp * k * this.grain[i] * dt * (covered || glued ? 0.1 : edge ? 1.6 : 1));
+          if (this.allow[i] && !covered && this.c[l][i] > 0.55 && t > fu.ti * this.tough[i] * (edge ? 0.68 : glued ? 1.8 : 1) && wind < 2) {
+            const burn = Math.min(this.f[l][i], fu.rb * k * this.grain[i] * Math.min(1.6, t / fu.ti) * dt);
             this.f[l][i] -= burn;
+            if (l === 0 && this.f[l][i] <= 0) this.goneCells++;
             q += burn * fu.q;
             this.ember[l][i] = Math.min(1, this.ember[l][i] + burn * 14 + 0.12);
+            this.burning = true;
           }
         }
         const loss = (has ? 1.5 : 7) + wind * (1.5 + 2 * (i % 3));
@@ -145,34 +180,36 @@ export class Sim {
         next[i] = v;
         if (v > this.Tmax[i]) this.Tmax[i] = v;
         if (v > 0.13) this.melt[i] = Math.min(1, this.melt[i] + (v - 0.13) * 5 * dt);
-      }
-    T.set(next);
-  }
-
-  /** Smoke rises (towards the top of the picture) from what burns or chars, and leaves a brown bloom. */
-  smoke(dt: number, time: number): void {
-    const { w, h, stain } = this;
-    for (let y = 0; y < h; y += 1)
-      for (let x = 0; x < w; x += 1) {
-        const i = y * w + x;
-        const src = this.T[i] - 0.34;
-        if (src <= 0 || !this.present(i)) continue;
-        for (let k = 3; k <= 21; k += 3) {
-          const xx = Math.round(x + (fbm(y / 14 + time, k / 9, 3) - 0.5) * k * 1.1), yy = y - k;
-          if (xx < 0 || yy < 0 || xx >= w) continue;
-          stain[yy * w + xx] = Math.min(1, stain[yy * w + xx] + src * dt * 0.09 * (1 - k / 24));
+        if (v > 0.02) {
+          if (x < nx0) nx0 = x;
+          if (x > nx1) nx1 = x;
+          if (y < ny0) ny0 = y;
+          if (y > ny1) ny1 = y;
         }
       }
+    for (let y = by0; y <= by1; y++) T.set(next.subarray(y * w + bx0, y * w + bx1 + 1), y * w + bx0);
+    // the box grows by a cell or two a step, which is faster than heat travels
+    this.x0 = nx1 < 0 ? 1e9 : Math.max(0, nx0 - 2);
+    this.y0 = nx1 < 0 ? 1e9 : Math.max(0, ny0 - 2);
+    this.x1 = nx1 < 0 ? -1 : Math.min(w - 1, nx1 + 2);
+    this.y1 = nx1 < 0 ? -1 : Math.min(h - 1, ny1 + 2);
   }
 
   gone(l: number, i: number): boolean {
     return this.mat[l][i] !== 0 && this.f[l][i] <= 0;
   }
 
+  /** How brown a spot is, 0..1: what stays on the card (the live view and the saved picture both read it). */
+  scorch(l: number, i: number): number {
+    const t = this.Tmax[i];
+    if (this.mat[l][i] === MAT.foil) return Math.min(1, Math.max(0, (t - 0.12) * 1.3));
+    return Math.min(1, Math.max(0, this.c[l][i] * 0.85, (t - 0.16) * 0.9));
+  }
+
   /** Distance (mm) from every cell to the nearest hole of level `l`, capped. */
   holeDistance(l: number, out: Float32Array): void {
     const { w, h } = this;
-    const far = 40, a = CELL, d = CELL * 1.414;
+    const far = 40, a = this.cell, d = a * 1.414;
     for (let i = 0; i < w * h; i++) out[i] = this.gone(l, i) ? 0 : far;
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {

@@ -25,6 +25,7 @@ import { legacyStyleFinish } from '../model/captureStyles';
 import { DEFAULT_STYLE_ID } from '../model/styleIds';
 import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { normalizePeels } from '../model/peelMarks';
+import { normalizeBurn } from '../model/burn';
 import { normalizeDesk } from '../desk/log';
 import { normalizeDryFitMoves, recordedMoves, setRecordedMoves } from '../state/moveRecorder';
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
@@ -286,6 +287,11 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     else delete l.paintSubject;
   }
   delete l.photoAdjustBypass; // "Show original" is never a saved state
+  if (l.burn !== undefined) {
+    const b = normalizeBurn(l.burn);
+    if (b) l.burn = b;
+    else delete l.burn;
+  }
   if (l.photoAdjust !== undefined) {
     const n = layer.kind === 'image' && isObj(l.photoAdjust) ? normalizeAdjust(l.photoAdjust as PhotoAdjust) : undefined;
     if (n) l.photoAdjust = n;
@@ -474,6 +480,9 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   // peel marks (model/peelMarks.ts): never trusted; none valid leaves the key off
   const peels = normalizePeels(json.peels);
   if (peels) p.peels = peels;
+  // what fire left on the card (model/burn.ts)
+  const burn = normalizeBurn(json.burn);
+  if (burn) p.burn = burn;
   // scraps on the desk (desk/log.ts, DOC-201): never trusted; nothing valid leaves the key off
   if (isObj(json.opening)) p.opening = readOpening(p, json, json.opening, warnings, read);
   // pop-up choices: never trusted; none valid, or a newer version, leaves the key off (the program chooses again)
@@ -511,7 +520,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     if (id === open || !isObj(page)) continue;
     const face = isObj(page.face) ? page.face : {};
     const bg = { ...(isObj(json.background) ? json.background : {}), imageAssetId: null, imageZoom: undefined, imageOffset: undefined, ...face };
-    const one = normalizeProject({ ...json, opening: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, background: bg }, warnings, read);
+    const one = normalizeProject({ ...json, opening: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, burn: page.burn, background: bg }, warnings, read);
     const content: PageContent = {
       face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) },
       layers: one.layers.map((l) => (taken.has(l.id) ? { ...l, id: newId('l_') } : l)),
@@ -519,6 +528,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     for (const l of content.layers) taken.add(l.id);
     if (one.groups) content.groups = one.groups;
     if (one.peels) content.peels = one.peels;
+    if (one.burn) content.burn = one.burn;
     parked[id] = content;
   }
   return { v: OPENING_VERSION, fold: raw.fold === 'top' ? 'top' : 'side', open, parked };

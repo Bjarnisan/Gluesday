@@ -738,6 +738,25 @@ need to change for them.
 
 ---
 
+### Fire (the match, and "Burn the edges")
+
+The user holds a match over their own card (Edit menu or a right-click on the empty card: `burn/session.ts`, which is
+all of it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while the match is out.
+
+- **What burns** is stored per thing, in its own coordinates (`model/burn.ts`, a small versioned map of scorch, gone
+  and melt): `Project.burn` for the card, `LayerBase.burn` for a layer. So a burn moves with its piece.
+- **How it looks afterwards**: `build/burnPiece.ts` turns holes into the piece's real outline (every renderer, the
+  export, the print and hit testing see them) and browns and curls the surface; `render/burnCard.ts` does the card.
+  A card with a hole shows the table under it in all three renderers; a card that opens shows the inside page
+  (`burn/underPage.ts`, Standard renderer only) and gets the mirrored burn on the other face of the sheet.
+- **While it burns**: `burn/sim.ts` (grid, pure) holds up to four stacked levels, each of the real paper's kind and
+  thickness (`burn/grid.ts`); `burn/view.ts` draws the card from one picture per level, so a hole shows what really is
+  underneath. The flame never flashes; with reduced motion it stands still.
+- **One press = one undo step**, written when the fire is out. Escape or Ctrl+Z while it burns leaves nothing.
+- **Skill is the hand** (`burn/hand.ts`): shake, lag, how long it holds on, how far the fire gets from the flame.
+  God-like burns exactly where it points.
+- The fire goes out by itself when 42 % of the card is gone.
+
 ## 8. Project files, history and compatibility
 
 ### The `.gluesday` file
