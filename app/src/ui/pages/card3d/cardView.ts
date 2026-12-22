@@ -5,26 +5,22 @@
 import { create } from 'zustand';
 import { engine } from '../../../engine/Engine';
 import { openPage, PAGE_IDS, pageProject, type PageId } from '../../../model/pages';
-import { creaseEdge } from '../../../crumple/edge';
-import { creaseHeights } from '../../../crumple/heights';
 import { straightEdge } from '../../../crumple/record';
-import { getPaperType } from '../../../model/papers';
-import { styleDefaultOf } from '../../../model/pieceDefaults';
 import type { Project } from '../../../model/types';
 import type { LightInfo, RenderInput } from '../../../render/contracts';
+import { getPaperType } from '../../../model/papers';
 import { useRenderMode } from '../../../state/renderMode';
 import { useStore } from '../../../state/store';
 import { SceneBuilder, type Mesh3D, type Scene3D } from '../../../three/scene3d';
-import { smoothed } from '../../../three/scene3d/heightfield';
 import { panelSheet } from '../../../sheet/card';
 import type { OrbitView, ScenePose } from '../../../engine/renderModes';
 import type { Eye as SeenFrom } from './project';
-import { foldShape } from '../foldLine';
 import { showPage } from '../pageOps';
-import { bentOf, crumpleOf, edgeIn, faceMid, poseBook, restAngle, type Book, type Pose, type Turn, type V3 } from './book';
+import { edgeIn, faceMid, poseBook, type Book, type Pose, type Turn, type V3 } from './book';
+import { bookFrom, nominalTarget, opened, reachOf, STANDS, type CardPose } from './folded';
 import { swingStep, trail, type Swing } from './motion';
 
-export type CardPose = 'closed' | 'open' | 'standing';
+export type { CardPose };
 
 /** What the control shows; null: not looking at the card (flat editing, or a plain tilt). */
 export const useCardView = create<{ pose: CardPose | null }>(() => ({ pose: null }));
@@ -41,9 +37,6 @@ const ABOVE_STRIP = 0.13;
 /** Straight down on one page, as it is edited. */
 const FLAT: Eye = { yaw: 0, tilt: 0, zoom: 1.3 };
 const MOVE_S = 0.9;
-const SPRING = [0.11, 0.035] as const; // the crease's spring back, Daycare to God-like
-/** How far a standing card can be drawn together and apart and still stand (nominal angle). */
-const STANDS = { side: [0.55, 2.6], top: [0.5, 2.3] } as const;
 
 interface Live {
   project: Project;
@@ -92,59 +85,27 @@ export function onCardMove(f: () => void): () => void {
 
 const smooth = (k: number) => k * k * (3 - 2 * k);
 const lightKeyOf = (l: LightInfo) => JSON.stringify([l.dir, l.rig?.envOn]);
-const nominalTarget = (pose: CardPose, fold: 'side' | 'top') => (pose === 'closed' ? 0 : pose === 'open' ? Math.PI : fold === 'side' ? 1.75 : 1.3);
 
 const poseOf = (v: Live): Pose => {
   const m = v.made!;
-  const theta = m.shut + ((m.wide - m.shut) * v.swing.theta) / Math.PI;
+  const theta = opened(m, v.swing.theta);
   return { theta, lag: v.stand > 0.02 ? 0 : trail(v.swing), stand: smooth(v.stand), flip: smooth(v.flip) };
 };
-
-/** The creases of the four pages; undefined for a smooth card, and while they are being read. */
-function crumpled(v: Live, fold: 'side' | 'top', W: number, H: number): Book['crumple'] {
-  const heights = PAGE_IDS.map((page) => creaseHeights(v.inputs[page].project));
-  if (!heights.some((h) => h)) return undefined;
-  const by = <T>(f: (page: PageId, i: number) => T) => Object.fromEntries(PAGE_IDS.map((page, i) => [page, f(page, i)])) as Record<PageId, T>;
-  return crumpleOf(
-    { fold, W, H },
-    by((_, i) => {
-      const h = heights[i];
-      return h ? (x: number, y: number) => h.at(x, -y) : () => 0;
-    }),
-    by((page) => {
-      const e = creaseEdge(v.inputs[page].project);
-      return (x: number, y: number): [number, number] => {
-        const [dx, dy] = e ? e.shift(x, -y) : [0, 0];
-        return [dx, -dy];
-      };
-    }),
-  );
-}
 
 /** The book and how it stands to the lamp, from the four page scenes. */
 function make(v: Live, open: Scene3D, input: RenderInput, light: LightInfo): NonNullable<Live['made']> {
   const front = v.inputs.front.project;
-  const paper = getPaperType(front.background.paper.type);
   const fold = v.project.opening!.fold;
-  const t = front.background.paper.thicknessMm ?? paper.thicknessMm;
-  const W = (front.canvas.widthPx / front.canvas.dpi) * 25.4;
-  const H = (front.canvas.heightPx / front.canvas.dpi) * 25.4;
   const shownPage = openPage(v.project);
   const builder = new SceneBuilder();
   const pages = {} as Record<PageId, Scene3D>;
   const sheet = panelSheet(front), flat: Flat = { builder: new SceneBuilder(), of: '', scene: null };
   for (const page of PAGE_IDS) pages[page] = page === shownPage ? (sheet ? flattened(flat, open, input, light) : open) : builder.build({ ...v.inputs[page], project: straightEdge(v.inputs[page].project) }, { light, flat: true });
-  // the same crease the flat spread draws; `at` is measured across the middle of the sheet, towards the resting page
-  const shape = foldShape(front);
-  const slope = (shape.at(60) - shape.at(-60)) / 120;
-  const crease = { off: shape.at(0), skew: Math.atan(fold === 'side' ? -slope : slope) };
-  const book: Book = { fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(v, fold, W, H) };
-  const skill = v.project.pieceDefaults?.skill ?? styleDefaultOf(v.project.styleId, 'skill');
-  const spring = SPRING[0] + (SPRING[1] - SPRING[0]) * skill;
-  const shut = restAngle(book, spring), wide = Math.PI - spring * 0.8;
+  const of = Object.fromEntries(PAGE_IDS.map((page) => [page, v.inputs[page].project])) as Record<PageId, Project>;
+  const book = bookFrom(of, fold, pages, sheet), { shut, wide } = reachOf(v.project, book);
 
   // standing, the front is turned towards the lamp (a little aside, so that it has a shaded side)
-  const theta = shut + ((wide - shut) * nominalTarget('standing', fold)) / Math.PI;
+  const theta = opened({ shut, wide }, nominalTarget('standing', fold));
   const stood = poseBook(book, { theta, lag: 0, stand: 1, flip: 0 }, 'measure');
   const face = stood.scene.sheets.find((s) => s.id === 'card-front')!.mesh.normal;
   const mid = 3 * faceMid(book);
@@ -191,7 +152,7 @@ const provider = (v: Live): ScenePose => ({
 export function edgeAt(theta: number): V3[] | null {
   const v = live;
   if (!v?.made) return null;
-  return edgeIn(v.made.book, { ...poseOf(v), theta: v.made.shut + ((v.made.wide - v.made.shut) * theta) / Math.PI, lag: 0 }, v.made.turn);
+  return edgeIn(v.made.book, { ...poseOf(v), theta: opened(v.made, theta), lag: 0 }, v.made.turn);
 }
 export const seenNow = () => live?.seen ?? null;
 /** The eye of the tilted view on this card in a viewport of this size; null: straight down. */

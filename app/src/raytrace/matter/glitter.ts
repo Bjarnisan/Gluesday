@@ -41,7 +41,7 @@ const CARD_GLOW = 0.68;
 fn chipMirrors(dye: vec3f, c: f32, deep: f32) -> vec3f { let skin = schlick(vec3f(0.04), c).x; return (skin + (1.0 - skin) * (1.0 - skin) * schlick(min(dye, vec3f(0.92)), c)) * pow(0.72, deep); }
 /** How far one mm on the card is in the uv of a triangle (its two columns). */
 fn uvPerMm(i: u32) -> mat2x2f {
-  let T = tris[i]; let A = attrs[i]; let det = T.e1.x * T.e2.y - T.e2.x * T.e1.y; if (abs(det) < 1e-9) { return mat2x2f(0.0, 0.0, 0.0, 0.0); }
+  let T = /*?leaf*/triIn(/*!*/tris[i]/*?leaf*/)/*!*/; let A = attrs[i]; let det = T.e1.x * T.e2.y - T.e2.x * T.e1.y; if (abs(det) < 1e-9) { return mat2x2f(0.0, 0.0, 0.0, 0.0); }
   let g1 = vec2f(A.u1 - A.u0, A.v1 - A.v0) / det; let g2 = vec2f(A.u2 - A.u0, A.v2 - A.v0) / det;
   return mat2x2f(g1 * T.e2.y - g2 * T.e1.y, g2 * T.e1.x - g1 * T.e2.x);
 }
