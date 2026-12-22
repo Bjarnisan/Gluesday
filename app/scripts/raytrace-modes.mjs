@@ -65,6 +65,7 @@ try {
 
   const again = await open();
   await traced(again, (e) => e.setRenderMode('raytrace'));
+  check('(the traced card is a different picture)', (await shot(again)) !== std);
   await again.evaluate(() => window.__engine.setRenderMode('standard'));
   await again.evaluate(() => window.__engine.whenWarm());
   await again.waitForTimeout(1500);
