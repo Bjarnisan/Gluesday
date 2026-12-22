@@ -249,27 +249,32 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   each way). It keeps the rims of both faces exactly and only stands outwards, so nothing gapes. `look.ts` holds the numbers per tool.
 - `tear.ts` is the torn edge as a shape. It asks nothing new: the piece's fields already hold both lines of a tear (`cut/tornLine.ts`), and
   Standard draws its pale band from them, so a tear is as wide and on the same side in every mode. Between the lines the sheet has split:
-  a small step where the printed skin ends, then rough plies down to a thin rim, on a mesh of 0.1 mm, with shreds lying across it. Where the
+  a small step where the printed skin ends, then a gentle slope of felt: bumps of about 0.15 mm on a mesh of 0.07 mm, and some 150 short
+  fibres per mm² lying across it (`edges.ts` `felt`), with a fuzz of finer ones along the rim. Bigger lumps looked like crumbled plaster, a steep
+  slope like a bevel. `look.ts` `feltColour` keeps the hue: light takes on the dye at every fibre it meets, and yellow turned orange. Where the
   BACK skin came away the print runs to the outline; that paper is missing from below, so the face stays up and there is air under it
   (taken off the top, stars and letters looked like clay). Heights by eye; the colour of the band is `materials.ts`.
 - White glue brushed out on the card is a thin body too, from the same height maps as the beads (`three/scene3d/glue.ts`). Painted, it
   brought hard dark lines along its rim that no lamp in the photo made.
 - `film.ts` traces the outline of the painted tape and gives it a side as thick as the tape. The loose fibres painted along the edge are
-  taken off first, from the colour and from the gloss: from close by they were flat white teeth.
+  taken off first, from the colour and from the gloss: from close by they were flat white teeth. The soft rim of the picture is kept, the traced
+  side is evened out, and the face ends exactly where the side stands (`rimOf`, read by `meetClear` in `matter/clear.ts`): each of the three
+  alone left a fine regular saw along the straight side.
 - The burr's inner flank looks back over the face. Its normals must follow the winding, not "outwards": faces are one-sided, so a wrong
   one is a hole, seen as broken white lines along the cut.
 - `scripts/raytrace-shape.mjs` shoots close-ups in either quality under a low lamp.
 
-Graphics memory while a photo of 1400 x 1050 is taken (every buffer and texture together, highest at once):
+Measured while a photo of 1400 x 1050 is taken, on a shared machine (memory: every buffer and texture together, highest at once; search
+tree: the worker's own time):
 
-| Card | Triangles | Memory |
-|---|---|---|
-| Demo card (7 layers) | 448,000 (live 35,000) | 632 MB |
-| Birthday example (13 layers) | 577,000 | 651 MB |
-| Demo card, everything torn | 1,134,000, half of it loose fibres | 722 MB |
-| Demo card three times over, a third torn, wet glue (21 layers) | 1,689,000 | 802 MB |
- The search tree is still built in script on the
-page: 2-3 s for the first, 9 s for the second, during which the page stands still.
+| Card | Triangles | Memory | Search tree |
+|---|---|---|---|
+| Demo card (7 layers) | 443,000 (live 35,000) | 630 MB | 2.1 s |
+| Birthday example (13 layers) | 575,000 | 650 MB | 2.0 s |
+| Demo card, everything torn | 1,537,000, more than half of it loose fibres | 773 MB | 4.9 s |
+| Demo card three times over, a third torn, wet glue (21 layers) | 2,092,000 | 853 MB | 12 s |
+
+The search tree is built by a worker (`photo/heavy.ts`): the page goes on meanwhile.
 
 ## Taking a photo (`raytrace/photo/`)
 

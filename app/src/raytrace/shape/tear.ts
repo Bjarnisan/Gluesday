@@ -56,7 +56,7 @@ export function tearOf(field: (ch: number, u: number, v: number) => number, mm: 
       const edge = field(0, u, v), b = bandAt(edge, second, field(2, u, v), mm);
       const e = Math.max(0, edge * mm);
       // felt: bumps no wider than a few fibres, hardly anything larger
-      const felt = 0.05 * fbm2D(u, v, seed, 0.9, 2) + 0.13 * fbm2D(u, v, seed ^ 0x35, 0.15, 2);
+      const felt = 0.02 * fbm2D(u, v, seed, 0.9, 2) + 0.055 * fbm2D(u, v, seed ^ 0x35, 0.15, 2);
       const skin = smooth(-0.07, 0.03, b.front);
       const open = Math.min(0.93, Math.max(0.1, wedge(b.gap, e) + felt * smooth(0.03, 0.2, b.gap)));
       const shown = open + (1 - open) * skin;
