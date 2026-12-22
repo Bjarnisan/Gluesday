@@ -7885,9 +7885,10 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-273 · The card can be crumpled into a ball, thrown and smoothed out again** — *Met* · user
 
 - The user's own card is squeezed into a ball, thrown, picked up and smoothed; the film is the real calculation, not a prepared one. The creases are saved with the card and show on screen, in export and in print. What comes loose follows the real glue. One undo brings the card back, and it can be stopped at any time.
-- Source: 22 Dec. The owner's answer to the crumple experiment: "Yes, with the ball and the throw".
+- The outline stays wavy and the corners bent on the desk, in all three renderers, in saved pictures, films and the envelope. In print and in the cut-out kit it is straight, so that it fits the paper.
+- Source: 22 Dec. The owner's answers: to the crumple experiment "Yes, with the ball and the throw"; about the edges "Yes on the screen, straight in print".
 - Check: Edit > Crumple the card…; `app/src/crumple/__tests__`.
-- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`. Open: the outline stays straight in Standard.
+- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`, `render/edgeWarp.ts`, `crumple/__tests__/edge.test.ts`.
 
 **DOC-274 · Cards with parts that move, from ready-made mechanisms** — *Partly met* · user
 
