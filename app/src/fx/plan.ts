@@ -79,6 +79,8 @@ export interface PlanArgs {
   flipX?: boolean;
   /** The torn edge the desk has recorded, own frame (torn.ts): used as it is. */
   torn?: Pt[];
+  /** Where that frame's origin (the layer's) lies on the card, mm. */
+  origin?: Pt;
   /** The colour the sheet is, when it is one plain colour: what a dyed sheet's back shows. */
   tint?: string;
 }
@@ -204,7 +206,10 @@ function ripOff(a: PlanArgs, o: Outcome, paper: PaperFx, bitten: boolean): Pt[] 
   const g = a.grainAngle - a.rotation;
   const path = a.torn ?? tornPath({ rings: own, corner: ownCorner(o.corner, !!a.flipX), bite: bitten ? o.scrap : 0, grainAngle: a.flipX ? Math.PI - g : g, paper, seed: a.tearSeed ?? o.seed });
   const back = path.map(([x, y]): Pt => [x * m * c - y * s, x * m * s + y * c]);
-  return a.flipX ? back.reverse() : back; // (mirroring swaps left and right)
+  // (a recorded edge is measured from the layer's origin, not from the card's)
+  const [ox, oy] = (a.torn && a.origin) || [0, 0];
+  const at = back.map(([x, y]): Pt => [x + ox, y + oy]);
+  return a.flipX ? at.reverse() : at; // (mirroring swaps left and right)
 }
 
 /** Where the second half lies: next to the first one, along the card's edge, just as clear of the card. */
