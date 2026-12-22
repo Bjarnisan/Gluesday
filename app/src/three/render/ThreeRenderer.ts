@@ -191,7 +191,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       c.updateMatrixWorld();
       return c;
     };
-    const sum = this.accumulate(scene, [reg.cx0, reg.cy0, reg.cx1, reg.cy1].map((v) => v.toFixed(3)).join(), reg.w, reg.h, aim, shadowBounds(b, scene));
+    // An export fits the shadow maps to the whole frame, not to the tile: every tile then reads the same maps (no seam where a shadow
+    // crosses a tile edge), and the file does not depend on the tile size. The viewport fits them to what it shows (sharper zoomed in).
+    const [fx0, fy0, fx1, fy1] = layoutOf(project).frameRect;
+    const seen: Bounds2 = this.want.spread ? b : { x0: fx0 * k, x1: fx1 * k, y0: -fy1 * k, y1: -fy0 * k };
+    const sum = this.accumulate(scene, [reg.cx0, reg.cy0, reg.cx1, reg.cy1].map((v) => v.toFixed(3)).join(), reg.w, reg.h, aim, shadowBounds(seen, scene));
     const around = this.surround(input, scene.topMm, cardThick);
     f.acc.bind();
     f.acc.bindDrawBuffers([true, true]);
@@ -322,8 +326,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
 
   private newSum(w: number, h: number): Sum {
-    // (two views at most: the whole card and the zoomed region; an older one makes room)
-    while (this.sums.length >= 2) {
+    // (two views at most: the whole card and the zoomed region; an older one makes room. An export needs one at a time)
+    while (this.sums.length >= (this.want.spread ? 2 : 1)) {
       this.sums.sort((a, b) => a.used - b.used);
       const o = this.sums.shift()!;
       o.mean.dispose();
@@ -411,12 +415,18 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     } finally {
       this.want = keep;
       this.pending = pending;
-      // (export tiles are big: free their sums at once)
-      for (const s of this.sums.splice(0)) {
-        s.mean.dispose();
-        s.z.dispose();
-      }
+      // (export tiles are big: free their targets at once)
+      this.freeTargets();
     }
+  }
+
+  private freeTargets(): void {
+    for (const s of this.sums.splice(0)) {
+      s.mean.dispose();
+      s.z.dispose();
+    }
+    this.one?.dispose();
+    this.one = null;
   }
 
   // ------------------------------------------------------------------ tilted view
@@ -481,11 +491,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.table.dispose();
     this.lights.dispose();
     if (this.lut) this.kit.gl.deleteTexture(this.lut.tex);
-    for (const s of this.sums.splice(0)) {
-      s.mean.dispose();
-      s.z.dispose();
-    }
-    this.one?.dispose();
+    this.freeTargets();
     this.heightMat.dispose();
     this.blend.mat.dispose();
     this.blend.quad.geometry.dispose();
