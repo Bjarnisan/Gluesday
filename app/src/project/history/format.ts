@@ -367,11 +367,17 @@ export type CrashNoteChoiceV2 =
 // APIs per role (interfaces; the implementations live in the app)
 // ===========================================================================
 
-/** The state that equals the saved / opened file: the project identity AND the redo head. */
+/** One redo step as far as the clean rule cares: which step, and the card it leads to. */
+export interface RedoStep<P> {
+  id?: string;
+  project: P;
+}
+
+/** The state that equals the saved / opened file: the project identity AND the whole redo list. */
 export interface CleanMark<P> {
   project: P;
-  /** future[0].id when the file was saved / opened (null = no redo steps). */
-  futureHead: string | null;
+  /** The redo list (nearest first) when the file was saved / opened. null = the file keeps no redo steps: not compared. */
+  redo: readonly RedoStep<P>[] | null;
 }
 
 /** state/store.ts (role H2). P = Project. */

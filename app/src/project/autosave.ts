@@ -287,6 +287,8 @@ export function describeAutosaveError(e: unknown): string {
 let timer: ReturnType<typeof setInterval> | null = null;
 let lastProject: Project | null = null;
 let lastClean = true;
+/** The redo list of the last write: Undo can come back to a written card with other redo steps. */
+let lastFuture: readonly unknown[] | null = null;
 let writing: Promise<boolean> | null = null;
 let restoring = false;
 let started = false;
@@ -343,7 +345,7 @@ function recordContent(st: ReturnType<typeof useStore.getState>, project: Projec
 /** Whether the current project has changes that are not yet in IndexedDB. */
 export function hasUnautosavedChanges(): boolean {
   const st = useStore.getState();
-  return st.dirty && st.project !== lastProject;
+  return st.dirty && (st.project !== lastProject || st.future !== lastFuture);
 }
 
 /** Time of the last successful autosave of this session (null: none yet). */
@@ -475,7 +477,7 @@ export function autosaveNow(force = false): Promise<boolean> {
       const st = useStore.getState();
       const project = st.project;
       const clean = !st.dirty;
-      if (!force && project === lastProject && clean === lastClean) return false;
+      if (!force && project === lastProject && clean === lastClean && st.future === lastFuture) return false;
       const t0 = performance.now();
       const { ids, history } = recordContent(st, project, clean);
       const prepMs = performance.now() - t0;
@@ -530,6 +532,7 @@ export function autosaveNow(force = false): Promise<boolean> {
       lastWritten = rec;
       lastProject = project;
       lastClean = clean;
+      lastFuture = st.future;
       lastAutosaveAt = now;
       const blockMs = prepMs + mainThreadMs;
       lastWriteStats = { mainThreadMs: blockMs, totalMs, at: now, bytesHint: Object.keys(putBlobs).length };
@@ -568,7 +571,7 @@ function writeOnHide(): void {
     const st = useStore.getState();
     const project = st.project;
     const clean = !st.dirty;
-    if (project === lastProject && clean === lastClean) return;
+    if (project === lastProject && clean === lastClean && st.future === lastFuture) return;
     const { ids, history } = recordContent(st, project, clean);
     const known = knownBlobs ?? new Set<string>();
     const now = Date.now();
@@ -596,6 +599,7 @@ function writeOnHide(): void {
     lastWritten = rec;
     lastProject = project;
     lastClean = clean;
+    lastFuture = st.future;
     lastAutosaveAt = now;
     updateSession({ project: { name: project.name, layers: project.layers.length, savedName: st.savedName, dirty: !clean }, lastAutosaveAt: now });
     log.debug('autosave', `autosave written while closing: ${project.layers.length} pieces, ${pictures} new picture(s)`);
@@ -876,6 +880,7 @@ export async function restoreRecoveryNow(which: 'recovery' | 'recovery-prev' = '
     lastRotationAt = now;
     lastProject = back.project;
     lastClean = false;
+    lastFuture = useStore.getState().future;
     lastAutosaveAt = now;
     restoredProjectId = back.project.id;
     updateSession({ restoredAt: now, project: { name: back.project.name, layers: back.project.layers.length, savedName: rec.savedName, dirty: true }, lastAutosaveAt: now });
