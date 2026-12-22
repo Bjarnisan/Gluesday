@@ -166,9 +166,22 @@ describe('imperfections', () => {
       expect(god.dyeMul).toEqual(master.dyeMul);
     }
     expect(bendsMaster).toBeGreaterThan(5);
-    // <= Master: the scale is exactly 1, nothing changes
-    const a = imperfections(input({ skill: 0.75, handling: 0.8 }));
-    expect(a.imp[2]).toBeCloseTo(0.8 * getPaperImperfFinger('construction') * 0.4, 12);
+  });
+
+  it('finger marks fade with skill as sticky fingers do: many at Daycare, few from Weekend crafter, none at God-like', () => {
+    for (const kind of ['shape', 'card'] as const) {
+      // (the card's own edge is always cut well: whose hands touched it is asked apart)
+      const at = (s: number) => imperfections(input({ kind, skill: kind === 'card' ? 0.6 : s, maker: s, handling: 0.8 })).imp[2];
+      const [d, k, w, m, g] = [0, 0.25, 0.5, 0.75, 1].map(at);
+      expect(d).toBeCloseTo(0.8 * getPaperImperfFinger('construction') * (kind === 'card' ? 0.5 : 1), 12);
+      expect(k).toBeLessThan(d);
+      expect(w).toBeLessThan(k / 4);
+      expect(m).toBeLessThan(w);
+      expect(m).toBeGreaterThan(0);
+      expect(g).toBe(0);
+    }
+    // more handling is still more prints at every level that leaves any
+    expect(imperfections(input({ skill: 0.5, handling: 1 })).imp[2]).toBeGreaterThan(imperfections(input({ skill: 0.5, handling: 0.35 })).imp[2]);
   });
 
   it('rubbed patches: nothing to see on a handled card (0.35), clear on a well-loved one (critic L11)', () => {

@@ -8,6 +8,7 @@
 import type { LayerKind, PaperParams, PaperType, PrintModeId } from '../model/types';
 import { getPaperImperf } from '../model/papers';
 import { beyondHumanScale, ladderToResearch } from '../model/skill';
+import { taskSkill } from '../model/skillTasks';
 import type { Program } from './glkit';
 import { clamp, hash01 } from './util';
 
@@ -41,6 +42,7 @@ export interface ImperfInput {
   paper: PaperType;
   paperParams: PaperParams; // look.paper: type + tint key the dye lot, evenness how much sheets and spots differ
   skill: number; // look.cut.skill: a LADDER value (model/skill.ts), converted to the research index below
+  maker?: number; // the ladder value of whose hands touched it, when that is not `skill` (the card: its edge is always cut well)
   glueAmount: number; // look.glue.amount; 0 for none / foam pads / tape corners (held at points)
   print: Exclude<PrintModeId, 'auto'>; // resolved print mode
   kind: LayerKind | 'card';
@@ -48,6 +50,12 @@ export interface ImperfInput {
   pieceKey: string; // `${piece.seed}:${piece.key}`
   sizeMm: [number, number]; // outline bbox in mm (piece texture minus the pad)
   scan: boolean; // flatbed: the lid presses the work flat
+}
+
+/** How often a hand of this ladder value leaves a print, against Daycare (1): the sticky fingers of the `tidy.hands` task. */
+export function printRate(ladder: number): number {
+  const rate = (s: number) => taskSkill(s, 'tidy.hands').faults.fingerprint.rate;
+  return rate(ladder) / rate(0);
 }
 
 export function imperfections(i: ImperfInput): ImperfUniforms {
@@ -59,7 +67,7 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
   // Cut & Glue default (Weekend crafter .5 = research .75)
   const k = ladderToResearch(i.skill);
   const kid = 1 - k;
-  // hand-made marks (finger prints, pencil traces, handling bends) x beyondHumanScale: exactly 1 up to Master paper
+  // hand-made marks (pencil traces, handling bends) x beyondHumanScale: exactly 1 up to Master paper
   // artist (output unchanged), 0 at God-like (a hand that makes no mistakes leaves no marks). Dust, scratches, dents,
   // bow and dye lot are the paper's and the room's, not the hand's, so they stay.
   const human = beyondHumanScale(i.skill);
@@ -71,7 +79,7 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
   // specks (~1 per 1000 mm^2 on the card, critic paper-G), a well-loved one (1) collects many
   const dust = Math.pow(h, 1.8) * P.dust * 0.8;
   const scratch = h * P.scratch;
-  const finger = h * P.finger * (card ? 0.5 : 0.4 + 0.6 * kid) * human;
+  const finger = h * P.finger * (card ? 0.5 : 1) * printRate(i.maker ?? i.skill);
   const dent = Math.min(1, 2.5 * h * P.dent);
   // rubbed patches come with real wear: none to see on a handled card (0.35: under 1 % luminance on a
   // dark dyed card; they read as brown foxing spots under warm light, critic L11), nor on a kindergarten

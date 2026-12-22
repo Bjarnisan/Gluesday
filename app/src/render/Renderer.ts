@@ -70,6 +70,7 @@ import {
   VIEW_PAN_MIN_SLACK, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, type ViewRegion,
 } from './viewRegion';
 import { beyondHumanScale, ladderToResearch } from '../model/skill';
+import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels } from './peelDraw';
 
@@ -1931,6 +1932,7 @@ export class Renderer {
         paper: cardPaper,
         paperParams: bgp.paper,
         skill: CARD_EDGE_SKILL,
+        maker: project.pieceDefaults?.skill ?? styleDefaultOf(project.styleId, 'skill'),
         glueAmount: 1,
         print,
         kind: 'card',

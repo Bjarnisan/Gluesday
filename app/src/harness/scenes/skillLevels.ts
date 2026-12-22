@@ -2,7 +2,8 @@
  * The same card made by a hand of each skill level: only the card-wide skill differs, so whatever changes in the picture is
  * the skill's.
  *   skill-levels   a photo cut-out, a big rectangle cut with a knife and stuck down with white glue, a star, a sticker, a strip
- *                  of tape and lettering. Params: skills=0,0.25 (subset), style=<id>, text=, font=<id>, glue=<id>, tape=<kind>.
+ *                  of tape and lettering. Params: skills=0,0.25 (subset), style=<id>, text=, font=<id>, glue=<id>, tape=<kind>,
+ *                  handling=<0..1>.
  *   node scripts/shot.mjs "scene=skill-levels&scale=0.3&cols=5" out.png
  */
 import type { SceneFn } from '../main';
@@ -17,6 +18,8 @@ async function levelCard(params: URLSearchParams, skill: number): Promise<Projec
   const p = createProject({ styleId: params.get('style') ?? 'cutglue', name: 'Levels' });
   p.id = 'scene_levels';
   p.pieceDefaults = { skill };
+  const handling = params.get('handling');
+  if (handling) p.finish.handling = Number(handling);
   const glue = params.get('glue');
   if (glue) p.pieceDefaults.glueType = glue as GlueTypeId;
   const { widthPx: W, heightPx: H } = p.canvas;
