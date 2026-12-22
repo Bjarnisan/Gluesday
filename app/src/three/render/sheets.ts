@@ -148,6 +148,15 @@ export class SheetSet {
     for (const [id, e] of this.entries) if (e.shadow && e.look.open) e.shadow.visible = !openIn(n, e.look.open, id);
   }
 
+  /**
+   * The slanted cut of the card itself. Where the picture ends at the card's edge it would be a thin dark frame: there the card's colour
+   * goes on to the border instead.
+   */
+  showCardEdge(on: boolean): void {
+    const wall = this.entries.get('card')?.mesh.material[2];
+    if (wall) wall.visible = on;
+  }
+
   /** Films take no part in the height picture. */
   showFilms(on: boolean): void {
     for (const e of this.entries.values()) if (e.mesh.userData.film) e.mesh.visible = on;

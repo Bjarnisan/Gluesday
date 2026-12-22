@@ -168,6 +168,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const onTable = layoutOf(project).surround === 'table';
     const scene = this.sceneFor(input, light, cam, reg.w / ((reg.cx1 - reg.cx0) * (25.4 / project.canvas.dpi)));
     this.setTable(scene, onTable ? project.background.surface : null, 200);
+    this.sheets.showCardEdge(onTable);
     const k = 25.4 / project.canvas.dpi;
     const b: Bounds2 = { x0: reg.cx0 * k, x1: reg.cx1 * k, y0: -reg.cy1 * k, y1: -reg.cy0 * k };
     const c = this.ortho;
@@ -443,6 +444,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const scene = this.sceneFor(input, light, cam, 12);
     // (without a table of its own the card lies on the work mat, as in the straight-down view)
     this.setTable(scene, layoutOf(project).surround === 'table' ? project.background.surface : 'cutting-mat', 900);
+    this.sheets.showCardEdge(true);
     const { yawDeg, tiltDeg, zoom } = view.orbit;
     const c = this.eye;
     const yaw = (yawDeg * Math.PI) / 180, tilt = (tiltDeg * Math.PI) / 180;
