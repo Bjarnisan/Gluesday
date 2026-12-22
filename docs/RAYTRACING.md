@@ -338,7 +338,14 @@ with the processor almost fully taken by other programs; they have not been repe
 - The same card gives the same bytes: samples are summed in fixed batches.
 - Checks: `photo.test.ts`, `needs.test.ts`, `heavy.test.ts`, `scripts/photo-ui.mjs` (the whole way as a first-time user), `scripts/raytrace-photo.mjs` (one picture).
 
-Not done yet: adaptive sampling, an own closer look for mat, felt, linen and kraft, a hidden-tab measurement, remembering the angle in the card.
+- **Felt, linen, kraft** (`cloth.ts`, `kraft.ts`): the colours of `surface()`, seen from a chair. Felt: nine layers of short curled hairs over soft
+  tufts, a few loose light ones on top. Linen: the program's 0.55 mm plain weave with threads that are thick and thin, not quite straight, and slubs;
+  where a thread is finer than the picture can show it fades to faint stripes, so nothing shimmers. Kraft: a sheet that lay folded, was crushed once
+  and smoothed by hand: folds, fields that lean a degree or two, long fibres, splinters of bark. Unevenness by size (rms of the light, at
+  0.4-0.8 / 0.8-1.6 / 1.6-3.2 mm; scale of the photos estimated): felt 4.5 / 4.1 / 3.0 % (red felt in a photo 2.9 / 2.9 / 1.8, a rough green one
+  15 / 9.5 / 5.6), linen 8.5 / 2.6 / 1.7 (7.4 / 3.3 / 1.8), kraft 2.3 / 1.8 / 1.3 (1.9 / 1.5 / 1.2). They carry no marks of use of their own.
+
+Not done yet: adaptive sampling, a hidden-tab measurement, remembering the angle in the card.
 ### Photo quality: paper as a body
 
 Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing of it. All of it is in `raytrace/matter/`.

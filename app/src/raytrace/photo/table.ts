@@ -1,5 +1,5 @@
 /**
- * The program's own tables (render/shaders/surface.ts; the wooden one with a closer look, wood.ts) as something the tracer can lay the
+ * The program's own tables (render/shaders/surface.ts; each with a closer look: wood.ts, cloth.ts, kraft.ts) as something the tracer can lay the
  * card on: their colour and, beside it, how the surface leans, shines and how smooth it is at every point. Painted once by the
  * graphics card in square tiles, each as sharp as the picture shows it: a pore of oak is no wider than one or two pixels.
  * "Cutting mat" is the mat of the straight-down view (render/workSurface.ts), a real thing with an edge, lying on the wooden table.
@@ -14,7 +14,9 @@ import { MAT_BEVEL_MM, matSdf, type WorkMat } from '../../render/workSurface';
 import { cutToOutline, matEdge, matOutline } from '../mat';
 import type { RtCamera, RtMaterial, RtMesh, RtScene, RtTexture, V3 } from '../scene';
 import { FLAT } from '../skin';
+import { FELT, LINEN } from './cloth';
 import { breathe, painted } from './heavy';
+import { KRAFT } from './kraft';
 import { MAT, matUniforms } from './matLook';
 import { LIVED_IN, wearUniforms } from './wear';
 import { WOOD } from './wood';
@@ -23,7 +25,13 @@ const VS = `#version 300 es
 layout(location=0) in vec2 a_unit;
 out vec2 v_uv;
 void main() { v_uv = a_unit; gl_Position = vec4(a_unit * 2.0 - 1.0, 0.0, 1.0); }`;
-type Look = 'wood' | 'mat' | 'other';
+type Look = 'wood' | 'mat' | 'linen' | 'kraft' | 'felt' | 'other';
+/** Each look: its text, and how it is called. (`other`: the plain backdrop, as everywhere in the program.) */
+const LOOKS: Record<Look, [glsl: string, call: string]> = {
+  wood: [WOOD, 'photoWood(p, pc, '], mat: [MAT, 'photoMat(p, '], linen: [LINEN, 'photoLinen(p, '], kraft: [KRAFT, 'photoKraft(p, '], felt: [FELT, 'photoFelt(p, '], other: [SURFACES, 'surface(u_kind, p, '],
+};
+/** By the number of the surface (three/render/table.ts SURFACE_KIND); what is not there is `other`. */
+const BY_KIND: Partial<Record<number, Look>> = { 1: 'wood', 3: 'linen', 4: 'kraft', 5: 'felt' };
 const FS = (look: Look): string => /* glsl */ `${HEADER}
 in vec2 v_uv;
 out vec4 o;
@@ -39,12 +47,12 @@ ${NOISE}
 ${VORONOI}
 /** A place on the canvas (mm) -> on the table. */
 vec2 laid(vec2 q) { return mat2(u_turn.x, u_turn.y, -u_turn.y, u_turn.x) * (q - u_mid) + u_mid + u_turn.zw; }
-${{ wood: WOOD, mat: MAT, other: SURFACES }[look]}
+${LOOKS[look][0]}
 void main() {
   mat2 turn = mat2(u_turn.x, u_turn.y, -u_turn.y, u_turn.x);
   vec3 alb; vec2 grad; float gloss, rough;
   vec2 pc = u_rect.xy + v_uv * u_rect.zw, p = laid(pc);
-  ${{ wood: 'photoWood(p, pc, ', mat: 'photoMat(p, ', other: 'surface(u_kind, p, ' }[look]}u_pix, alb, grad, gloss, rough);
+  ${LOOKS[look][1]}u_pix, alb, grad, gloss, rough);
   if (u_what == 0) { o = vec4(toSrgb(alb), 1.0); return; }
   gloss = min(1.0, gloss); rough = min(1.0, rough);
   vec2 n = -(grad * turn) / sqrt(1.0 + dot(grad, grad));
@@ -118,7 +126,7 @@ const dot3 = (a: readonly number[], b: readonly number[]): number => a[0] * b[0]
 
 export const onMat = (project: Project): boolean => project.background.surface === 'cutting-mat';
 const program = (look: Look): [name: string, vs: string, fs: string] => [`raytrace-photo-${look}`, VS, FS(look)];
-const looks = (project: Project): Look[] => (onMat(project) ? ['wood', 'mat'] : [(SURFACE_KIND[project.background.surface] ?? 1) === 1 ? 'wood' : 'other']);
+const looks = (project: Project): Look[] => (onMat(project) ? ['wood', 'mat'] : [BY_KIND[SURFACE_KIND[project.background.surface] ?? 1] ?? 'other']);
 /** Name and sources of the programs that paint this card's table: seconds of work for some drivers, so they are asked for early. */
 export const tablePrograms = (project: Project): [name: string, vs: string, fs: string][] => looks(project).map(program);
 
@@ -138,7 +146,7 @@ export async function paintTable(kit: GLKit, noise: WebGLTexture, project: Proje
         .f('u_rect', ...rect).f('u_turn', ...(look === 'mat' ? [1, 0, 0, 0] : turn)).f('u_mid', w / 2, h / 2).f('u_pix', rect[2] / px)
         .i('u_what', what);
       if (look === 'other') p.i('u_kind', SURFACE_KIND[project.background.surface]);
-      else for (const [name, ...value] of [['u_lived', LIVED_IN.on] as const, ...wearUniforms(project.id, w, h)]) p.f(name, ...value);
+      if (look === 'wood' || look === 'mat') for (const [name, ...value] of [['u_lived', LIVED_IN.on] as const, ...wearUniforms(project.id, w, h)]) p.f(name, ...value);
       if (look === 'mat') for (const [name, ...value] of matUniforms(mat!)) p.f(name, ...value);
       kit.drawQuad();
       await painted(gl);
