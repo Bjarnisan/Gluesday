@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 135 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 269 | 40 | 229 |
+| DOC | 135 | 67 | 1 | 64 | 2 | 0 | 0 | 1 | 270 | 41 | 229 |
 | UI | 55 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 119 | 36 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **497** | **374** | **13** | **261** | **63** | **2** | **50** | **31** | **1291** | **279** | **1012** |
+| **Total** | **497** | **375** | **13** | **261** | **63** | **2** | **50** | **31** | **1292** | **280** | **1012** |
 
 ### Gaps (Not started)
 
@@ -7826,6 +7826,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - In the 3D paper mode a folded card can be seen Closed, Open and Standing and its outer edge dragged; a page in the strip turns to that page and editing goes on flat; Escape goes back. No other new control.
 - Source: the owner's yes to the card with four pages and the 3D paper.
 - Evidence: `app/src/ui/pages/card3d` and its tests (every kind of layer on every turned page, both folds); drawing and handwriting seen on all four pages of both folds in the app. Missing: light through paper, 30 pictures a second while moving (median 45 ms, about 22 a second, at 99–100 % processor load; not measured on a quiet machine).
+
+**DOC-270 · A drawing becomes a card of real paper pieces** — *Partly met* · user
+
+- A photo or scan of a drawing (a child's, say) becomes pieces of paper on the user's own card: coloured areas cut from paper, lines as strips, each piece movable and changeable like any other; they arrive as one group named Drawing, in one undo step.
+- Source: the owner's words were "Yes, build it".
+- Evidence: `app/src/drawing`, `ui/dialogs/DrawingDialog.tsx`, `drawing/__tests__/vectorize.test.ts`. Missing: only tried on pictures made by a program, never on a real photo of a real drawing.
 
 ## User interface (UI)
 
