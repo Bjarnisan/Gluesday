@@ -85,9 +85,9 @@ interface StrokeParam {
 function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
   const { best, S, T, n, halfW, total, sd } = P;
   const hand = P.hand ?? beadHand(0.5);
-  // (a dab is a bead whatever its size: there was no stroke to brush it out)
+  // (a small dab is a bead: there was no stroke to brush it out; a wide one stays a flat patch)
   const dab = total < halfW;
-  const beadness = dab ? 1 : smoothstep(6, 3.5, halfW * 2);
+  const beadness = dab ? smoothstep(10, 7, halfW * 2) : smoothstep(6, 3.5, halfW * 2);
   const tail = Math.min(total * 0.35, rng.range(4, 8));
   for (let k = 0; k < n; k++) {
     const walk = P.walk;
