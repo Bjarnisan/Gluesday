@@ -4,7 +4,7 @@
  *
  * WORLD: millimetres, RIGHT-HANDED. x = right, y = towards the top edge of the card (world y = -canvas y), z = up, out of the
  * card towards the camera. Table = plane z = 0; the card lies on it, its top-left corner at (0, 0), so the card spans
- * x 0..W, y -H..0 and its face is at z = card thickness.
+ * x 0..W, y -H..0 and its face is at z = card thickness (up to a millimetre more where the card bows).
  *
  * MESHES: closed and indexed, no degenerate triangles; counter-clockwise seen from outside (cross(b-a, c-a) points out).
  * Vertices are split between the parts of a sheet (sharp paper edge), but their POSITIONS coincide exactly, so the solid is
