@@ -346,6 +346,30 @@ with the processor almost fully taken by other programs; they have not been repe
 - Checks: `photo.test.ts`, `needs.test.ts`, `heavy.test.ts`, `scripts/photo-ui.mjs` (the whole way as a first-time user), `scripts/raytrace-photo.mjs` (one picture).
 
 Not done yet: adaptive sampling, an own closer look for mat, felt, linen and kraft, a hidden-tab measurement, remembering the angle in the card.
+### A card that folds (`raytrace/shape/standing.ts`)
+
+A folding card is photographed standing, lying open or shut. The photo window asks "How is the card?" for such a card only. It starts with
+what 3D paper shows at that moment, as far open as the card was drawn; from a page view it starts with standing.
+
+- **One description.** Where every spot of every page is comes from 3D paper's book (`ui/pages/card3d/book.ts`; `folded.ts` holds what
+  both share: spring, reach, creases, the bend of the board). `Book.fine` makes the round of the fold in steps of 0.04 mm.
+- **Made flat, then bent.** Each page is built lying flat, with all that knows "up" as z (edges, glue, wool, tape), and then its points
+  are moved. A panel is one board with a page on either side: two faces, one cut edge, no seam; light passes both pages.
+- **In the shader** the search for hits stays in the world. At a hit everything is worked out in the page's own frame
+  (`photo/wgsl.ts`, A CARD THAT STANDS). A frame is 12 numbers per material (`RtMaterial.leaf`), behind the materials in `scn`. The need
+  `leaf` keeps all of it out of the shader for a flat card: its photo is the same to the last byte.
+- **Put down.** `putDown` finds the plane the card rests on, so a crease that is a little askew makes the card lean. It stands up to
+  0.09 rad more or less open than asked, by the card's id. A test checks that both panels touch the table.
+- **The fold.** Where ink or a coloured face went round it, a thin broken line of bare board shows (`foldLine`).
+- **Exposure** follows the front, but the other panel may not burn out (`exposed`).
+
+Not yet: doors and other moving parts (photographed shut, also when somebody works behind one), pop-ups (lying), the doors of an advent
+calendar. The window says so in a sentence (`notYet` in `photo/job.ts`). There is no quick sketch of a standing card: the frame shows a
+spinner until the first small picture.
+
+Known in 3D paper, not changed: `carry()` in `book.ts` sets a tent upright exactly only at a right angle; at others its back edge hangs over
+the table. The photo corrects this for itself (`askew` in `stand`).
+
 ### Photo quality: paper as a body
 
 Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing of it. All of it is in `raytrace/matter/`.

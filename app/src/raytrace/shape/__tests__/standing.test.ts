@@ -1,0 +1,88 @@
+/** A folded card in a photo: it stands on the table on its own edges, and what is worked out on a flat page fits the page that stands. */
+import { describe, expect, it } from 'vitest';
+import { PAGE_IDS, type FoldKind, type PageId } from '../../../model/pages';
+import { foldCard, pageProject } from '../../../model/pages';
+import { createProject } from '../../../model/factory';
+import type { Scene3D } from '../../../three/scene3d';
+import { bookFrom } from '../../../ui/pages/card3d/folded';
+import { aim, anglesOf, shotSize, STANDING } from '../../photo/camera';
+import type { V3 } from '../../scene';
+import { leafAt, panel, putDown, stand, type FoldedCard, type Pages } from '../standing';
+
+const TABLE = -0.049;
+const LAMP = Math.atan2(-0.4, -0.6);
+function folded(fold: FoldKind): { card: FoldedCard; project: ReturnType<typeof createProject> } {
+  const made = createProject({ styleId: 'cutglue' });
+  made.id = 'stands';
+  const project = foldCard(made, fold);
+  const of = Object.fromEntries(PAGE_IDS.map((p) => [p, pageProject(project, p)])) as Record<PageId, typeof project>;
+  const scenes = Object.fromEntries(PAGE_IDS.map((p) => [p, { sheets: [], solids: [] }])) as unknown as Pages<Scene3D>;
+  return { project, card: { book: { ...bookFrom(of, fold, scenes, null), fine: true }, scenes, inputs: {} as FoldedCard['inputs'] } };
+}
+const point = (f: (x: number, y: number, z: number, nx: number, ny: number, nz: number, p: V3, n: V3) => void, x: number, y: number, z: number): V3 => {
+  const p: V3 = [0, 0, 0];
+  f(x, y, z, 0, 0, 1, p, [0, 0, 0]);
+  return p;
+};
+
+describe('a folded card in a photo', () => {
+  it('a stiff thing comes to rest on the plane under it', () => {
+    const [r, d, u, shift] = putDown([[0, 0, 5], [10, 0, 6], [0, 10, 5], [10, 10, 6], [5, 5, 40]]);
+    const z = (p: V3): number => u[0] * p[0] + u[1] * p[1] + u[2] * p[2] + shift[2];
+    for (const p of [[0, 0, 5], [10, 0, 6], [0, 10, 5], [10, 10, 6]] as V3[]) expect(z(p)).toBeCloseTo(0, 2);
+    for (const a of [r, d, u]) expect(Math.hypot(...a)).toBeCloseTo(1, 6);
+  });
+
+  for (const fold of ['side', 'top'] as const) for (const pose of ['standing', 'open', 'closed'] as const) {
+    it(`${fold} fold, ${pose}: touches the table, nothing goes through it, all of it is in the picture`, () => {
+      const { card, project } = folded(fold), at = stand(project, card, { pose }, LAMP), { W, H, t } = card.book;
+      let low = Infinity;
+      const lows: Partial<Record<PageId, number>> = {};
+      for (const page of PAGE_IDS) {
+        const m = panel(card.book, page), P = m.position;
+        for (let i = 0; i < P.length; i += 3) {
+          const z = point(at.place[page], P[i], -P[i + 1], P[i + 2])[2];
+          low = Math.min(low, z);
+          lows[page] = Math.min(lows[page] ?? Infinity, z);
+        }
+      }
+      expect(low).toBeGreaterThan(TABLE - 0.03);
+      expect(low).toBeLessThan(TABLE + 0.03);
+      if (pose === 'standing') {
+        // (both panels stand on the table, not only one)
+        expect(lows.front!).toBeLessThan(TABLE + 0.35);
+        expect(lows.back!).toBeLessThan(TABLE + 0.35);
+        expect(at.top).toBeGreaterThan(0.6 * Math.min(W, H));
+      } else expect(at.top).toBeLessThan(0.35 * W);
+      for (const a of anglesOf({ pose })) {
+        if (a.at) continue;
+        const [w, h] = shotSize(project, { pose }), aspect = w > h ? 4 / 3 : 3 / 4, c = aim(a, at.w, at.h, at.face[2], aspect, -0.6, { points: at.points, face: at.face, wide: W, yaw: at.yaw });
+        for (const p of at.points) {
+          const v = p.map((x, k) => x - c.eye[k]), on = (e: V3): number => v[0] * e[0] + v[1] * e[1] + v[2] * e[2], z = on(c.forward);
+          expect(z).toBeGreaterThan(0);
+          for (const e of [c.right, c.down] as V3[]) expect(Math.abs(on(e) / (e[0] ** 2 + e[1] ** 2 + e[2] ** 2) / z), `${a.name}`).toBeLessThan(1 + 1e-6);
+        }
+      }
+      expect(t).toBeGreaterThan(0);
+    });
+  }
+
+  it('the page as it lies and as it stands are one: there and back', () => {
+    const { card, project } = folded('side'), at = stand(project, card, { pose: 'standing' }, LAMP), { W, H, t } = card.book;
+    for (const page of PAGE_IDS) {
+      const m = leafAt(at.place[page], W / 2, H / 2, t);
+      for (const [x, y, z] of [[W / 2, H / 2, t], [W * 0.8, H * 0.2, t], [W * 0.7, H * 0.6, t + 1]]) {
+        const q = point(at.place[page], x, y, z), back = [0, 4, 8].map((o) => m[o] * q[0] + m[o + 1] * q[1] + m[o + 2] * q[2] + m[o + 3]);
+        [x, y, z].forEach((v, k) => expect(back[k], `${page} ${k}`).toBeCloseTo(v, 1));
+      }
+    }
+  });
+
+  it('is the same card each time, stands as far open as it was drawn, and never over the horizon', () => {
+    const { card, project } = folded('side'), a = stand(project, card, { pose: 'standing' }, LAMP), b = stand(project, card, { pose: 'standing' }, LAMP);
+    expect(a.points).toEqual(b.points);
+    const far = (angle: number): number => { const s = stand(project, card, { pose: 'standing', angle }, LAMP); return Math.hypot(...point(s.place.front, card.book.W, 50, 0.3).map((v, k) => v - point(s.place.back, 0, 50, 0.3)[k])); };
+    expect(far(2.4)).toBeGreaterThan(far(1.2) + 30);
+    for (const s of STANDING) expect(s.tilt + 0.5 * s.view).toBeLessThan(85);
+  });
+});

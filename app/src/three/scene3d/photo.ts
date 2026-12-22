@@ -38,6 +38,9 @@ export interface PhotoShape {
   rim(skill: number, edgeMm: number): number;
   /** The torn edge of a piece. `field`: a channel of its fields at sheet mm; `mm`: per texel. */
   tear(field: (ch: number, u: number, v: number) => number, mm: number, seed: number): Tear;
+  /** A snowflake that was folded in twelve and cut (snowflake/): paper that can be folded so is this thick at most, and this stiff; its
+   *  creases stand up by this share once it is glued down. */
+  snow: { thicknessMm: number; stiffness: number; lift: number };
   /** Height of a strip of tape over what carries it: u along it, v across, mm. */
   tape(l: TapeLayer): (u: number, v: number, edgeMm: number) => number;
   /** Height (mm, never below 0) a piece rises over what carries it, at sheet mm (u right, v up) and its distance to the outline. */
