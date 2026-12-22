@@ -37,7 +37,43 @@ function homography(from: P[], to: P[]): number[] {
   return [...m.map((r, i) => r[8] / r[i]), 1];
 }
 
+/**
+ * The colour of the paper when it is a coloured sheet: the middle of the picture is mostly one clearly coloured tone.
+ * Null for white paper, and for a photograph (no one tone fills its middle).
+ */
+function paperTone(data: Uint8ClampedArray, W: number, H: number): number[] | null {
+  const ch: number[][] = [[], [], []];
+  for (let y = H >> 2; y < (3 * H) >> 2; y += 5)
+    for (let x = W >> 2; x < (3 * W) >> 2; x += 5) for (let c = 0; c < 3; c++) ch[c].push(data[(y * W + x) * 4 + c]);
+  const mid = ch.map((a) => [...a].sort((p, q) => p - q)[a.length >> 1]);
+  const mx = Math.max(...mid);
+  if (mx < 60 || (mx - Math.min(...mid)) / mx < 0.14) return null;
+  let near = 0;
+  for (let i = 0; i < ch[0].length; i++) if (chromaGap(ch[0][i], ch[1][i], ch[2][i], mid) < 0.04) near++;
+  return near > ch[0].length * 0.6 ? mid : null;
+}
+
+/** How different two colours are when their brightness is set aside. */
+function chromaGap(r: number, g: number, b: number, of: number[]): number {
+  const s = r + g + b || 1, t = of[0] + of[1] + of[2] || 1;
+  return Math.hypot(r / s - of[0] / t, g / s - of[1] / t, b / s - of[2] / t);
+}
+
+/** Coloured paper read as if it were white: each channel is measured against the paper's own tone. */
+function whitened(sheet: Sheet, tone: number[] | null): Sheet {
+  if (!tone) return sheet;
+  const mx = Math.max(...tone);
+  const data = new Uint8ClampedArray(sheet.data);
+  for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) data[i + c] = sheet.data[i + c] * (mx / Math.max(1, tone[c]));
+  return { ...sheet, data };
+}
+
 export function findSheet(data: Uint8ClampedArray, W: number, H: number): Sheet {
+  const tone = paperTone(data, W, H);
+  return whitened(cutSheet(data, W, H, tone), tone);
+}
+
+function cutSheet(data: Uint8ClampedArray, W: number, H: number, tone: number[] | null): Sheet {
   const whole: Sheet = { data, w: W, h: H, found: false };
   // the sheet: the largest light, nearly colourless area (holes, which are the drawing, do not matter for corners)
   const bright = new Uint8Array(W * H);
@@ -48,7 +84,7 @@ export function findSheet(data: Uint8ClampedArray, W: number, H: number): Sheet 
   for (let i = 0; i < W * H; i++) {
     const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-    bright[i] = mx > paper * 0.3 && (mx - mn) / Math.max(1, mx) < 0.2 ? 1 : 0;
+    bright[i] = mx > paper * 0.3 && (tone ? chromaGap(r, g, b, tone) < 0.05 : (mx - mn) / Math.max(1, mx) < 0.2) ? 1 : 0;
   }
   const big = components(bright, W, H, (W * H) / 8).sort((a, b) => b.px.length - a.px.length)[0];
   if (!big) return whole;

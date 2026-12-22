@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { vectorize, type Drawing, type Pt } from '../vectorize';
 import { chosen, openPaths, strip, toPieces, DEFAULT_CHOICES } from '../toPieces';
 import { createProject } from '../../model/factory';
+import { useStore } from '../../state/store';
+import { addDrawing } from '../addToCard';
 
 // Every picture here is made by the program, not drawn by a child and not photographed.
 const W = 700, H = 500;
@@ -46,12 +48,15 @@ const read = (data: Uint8ClampedArray): Drawing => {
   return r.drawing;
 };
 
+/** What is cut when shapes are filled (the default). */
+const filled = (d: Drawing) => d.items.filter((i) => i.only !== 'lines');
+
 describe('a drawing becomes pieces', () => {
   it('keeps all five legs', () => {
     const legs = [240, 300, 360, 420, 480].map((x) => ({ pts: [[x, 270], [x + 8, 400]] as Pt[], rgb: ORANGE }));
     const d = read(sheet([{ pts: ring(360, 200, 180, 90), rgb: ORANGE }, ...legs]));
-    expect(d.items.filter((i) => i.kind === 'fill')).toHaveLength(1);
-    expect(d.items.filter((i) => i.kind === 'line')).toHaveLength(5);
+    expect(filled(d).filter((i) => i.kind === 'fill')).toHaveLength(1);
+    expect(filled(d).filter((i) => i.kind === 'line')).toHaveLength(5);
   });
 
   it('keeps the fingers on a hand', () => {
@@ -84,7 +89,7 @@ describe('a drawing becomes pieces', () => {
     const shadow = (x: number, y: number) => (1 - (0.3 * x) / W) * (Math.hypot(x, y - H) < 330 ? 0.6 : 1);
     for (const lined of [false, true]) {
       const d = read(sheet(strokes, shadow, lined));
-      expect(d.items.map((i) => i.ink).sort()).toEqual(['blue', 'orange']);
+      expect(filled(d).map((i) => i.ink).sort()).toEqual(['blue', 'orange']);
     }
   });
 
@@ -110,16 +115,48 @@ describe('the pieces on the card', () => {
   ]));
   const project = (skill: number) => ({ ...createProject({ name: 't', styleId: 'cutglue' }), pieceDefaults: { skill } });
 
+  it('arrive as one group named Drawing, in one undo step', () => {
+    useStore.getState().setProject(createProject({ name: 't', styleId: 'cutglue' }), { resetHistory: true });
+    const n = addDrawing(drawing, DEFAULT_CHOICES);
+    const now = useStore.getState();
+    expect(now.project.layers).toHaveLength(n);
+    expect(now.project.groups?.list.map((g) => g.name)).toEqual(['Drawing']);
+    expect(now.selection).toHaveLength(n);
+    now.undo();
+    expect(useStore.getState().project.layers).toHaveLength(0);
+    expect(useStore.getState().project.groups?.list ?? []).toHaveLength(0);
+  });
+
+  it('never gives a small piece the paper it lies on, and black stays black', () => {
+    const shape = (ink: 'green' | 'red' | 'blue' | 'orange' | 'black', color: string, x: number, r: number) => ({
+      kind: 'fill' as const, ink, color, width: 8, area: 4 * r * r, group: x, z: 1,
+      pts: [[x - r, 100 - r], [x + r, 100 - r], [x + r, 100 + r], [x - r, 100 + r]] as Pt[],
+    });
+    // a red apple on a green tree (its own red near that green), a black hub, and three large pieces for the three sheets
+    const items = [shape('green', '#207030', 100, 90), shape('blue', '#2040a0', 400, 80), shape('orange', '#e08020', 600, 70), shape('red', '#386030', 100, 10), shape('black', '#34323a', 120, 6)];
+    const out = chosen({ w: 700, h: 500, items, dropped: 0 }, { ...DEFAULT_CHOICES, colours: 3 });
+    expect(out[3].color).not.toBe(out[0].color);
+    expect(out[4].color).toBe('#34323a');
+  });
+
+  it('can leave outlines as their lines instead of filled shapes', () => {
+    const d = read(sheet([{ pts: ring(300, 250, 150, 110), rgb: ORANGE }]));
+    expect(chosen(d, DEFAULT_CHOICES).map((c) => c.item.kind)).toEqual(['fill']);
+    const lines = chosen(d, { ...DEFAULT_CHOICES, fill: false });
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((c) => c.item.kind === 'line')).toBe(true);
+  });
+
   it('can use fewer colours of paper', () => {
     expect(new Set(chosen(drawing, DEFAULT_CHOICES).map((c) => c.color)).size).toBeGreaterThan(3);
     // (black and white are always there, besides the three)
-    expect(new Set(chosen(drawing, { colours: 3, penLines: true }).filter((c) => c.item.ink !== 'black' && c.item.ink !== 'white').map((c) => c.color)).size).toBeLessThanOrEqual(3);
+    expect(new Set(chosen(drawing, { ...DEFAULT_CHOICES, colours: 3 }).filter((c) => c.item.ink !== 'black' && c.item.ink !== 'white').map((c) => c.color)).size).toBeLessThanOrEqual(3);
   });
 
   it('are ordinary paper shapes that fit the card and leave skill and glue to the card', () => {
     const p = project(0.5);
     const layers = toPieces(p, drawing, DEFAULT_CHOICES);
-    expect(layers.length).toBe(drawing.items.length);
+    expect(layers.length).toBe(chosen(drawing, DEFAULT_CHOICES).length);
     for (const l of layers) {
       expect(l.kind).toBe('shape');
       expect(l.look.cut?.skill).toBeUndefined();

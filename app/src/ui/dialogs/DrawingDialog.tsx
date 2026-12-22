@@ -1,5 +1,5 @@
 /**
- * "Turn a drawing into paper" (src/drawing): the photo and what it will be in paper, side by side, two plain choices,
+ * "Turn a drawing into paper" (src/drawing): the photo and what it will be in paper, side by side, a few plain choices,
  * then "Put it on the card". Nothing changes on the card until then; closing stops the work.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -167,6 +167,21 @@ export function DrawingDialog() {
                       { value: 'drop', label: 'Leave them out' },
                     ]}
                     onChange={(v) => setChoices({ ...choices, penLines: v === 'keep' })}
+                  />
+                </div>
+              </Setting>
+              <Setting level="simple">
+                <div>
+                  <div className="pk-field-label">Fill the shapes</div>
+                  <ChoiceChips
+                    ariaLabel="Fill the shapes"
+                    value={choices.fill ? 'yes' : 'lines'}
+                    columns={2}
+                    options={[
+                      { value: 'yes', label: 'Yes' },
+                      { value: 'lines', label: 'Only the lines' },
+                    ]}
+                    onChange={(v) => setChoices({ ...choices, fill: v === 'yes' })}
                   />
                 </div>
               </Setting>

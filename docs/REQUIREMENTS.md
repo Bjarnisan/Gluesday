@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 136 | 67 | 1 | 64 | 2 | 0 | 0 | 1 | 271 | 42 | 229 |
+| DOC | 136 | 68 | 1 | 64 | 2 | 0 | 0 | 1 | 272 | 43 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **499** | **375** | **13** | **261** | **63** | **2** | **50** | **31** | **1294** | **282** | **1012** |
+| **Total** | **499** | **376** | **13** | **261** | **63** | **2** | **50** | **31** | **1295** | **283** | **1012** |
 
 ### Gaps (Not started)
 
@@ -7840,6 +7840,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: U079.
 - Check: Shapes flyout, "Snip one"; `app/src/snowflake/__tests__`.
 - Evidence: `app/src/snowflake/geometry.ts` (cut and unfold), `surprise.ts`, `SnowflakeDialog.tsx`; `geometry.test.ts` ("two notches that meet make it fall apart").
+
+**DOC-272 · A drawing becomes a card of real paper pieces** — *Partly met* · user
+
+- A photo or scan of a drawing (a child's, say) becomes pieces of paper on the user's own card: coloured areas cut from paper, lines as strips, each piece movable and changeable like any other; they arrive as one group named Drawing, in one undo step.
+- Source: the owner's words were "Yes, build it".
+- Evidence: `app/src/drawing`, `ui/dialogs/DrawingDialog.tsx`, `drawing/__tests__/vectorize.test.ts`. Missing: only tried on pictures made by a program, never on a real photo of a real drawing.
 
 ## User interface (UI)
 

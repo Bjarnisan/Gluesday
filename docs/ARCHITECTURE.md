@@ -351,7 +351,9 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
 
 - **What.** A photo or scan of a drawing becomes ordinary `polygon` shape layers on the person's own card (`app/src/drawing/`,
   window `ui/dialogs/DrawingDialog.tsx`; File menu, right-click menu, the note on an empty card). Coloured areas are
-  pieces, lines are strips, a black or pencil outline stays a strip on top of the colour inside it.
+  pieces, lines are strips, a black or pencil outline stays a strip on top of the colour inside it. An outline that is
+  not coloured in is a filled shape, or (choice "Only the lines") its strips. The pieces arrive as one group, "Drawing".
+  With fewer colours, a small piece never takes the paper of what it lies on.
 - **How.** In a worker (`drawing.worker.ts`, cancel = terminate), pure: `sheet.ts` finds the sheet and flattens a
   crooked shot; `ink.ts` divides out uneven light, removes ruled lines and sorts pixels by pen; `vectorize.ts` makes
   outlines; `toPieces.ts` makes the layers. No AI, no network, and the photo is not stored in the card.
