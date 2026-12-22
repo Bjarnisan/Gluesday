@@ -8,6 +8,7 @@
  */
 import type { Vec2 } from '../model/types';
 import { hashSeed, mulberry32 } from '../util/random';
+import { PILE_SPREAD_MM } from './piles';
 import { faceDownChance, spreadOf, stackChance } from './skill';
 import type { CardBounds } from './shapes';
 import type { ScrapKind, ScrapShape } from './types';
@@ -72,7 +73,21 @@ export function placeScrap(s: ScrapShape, tidiness: number, card: CardBounds, ti
   let rot: number, x: number, y: number;
   let ext: [number, number];
 
-  if (STACKS.has(s.kind) && (tidied || u < stackChance(tidiness))) {
+  if (s.pile && !tidied) {
+    // loose on the pile of its source, overlapping at all sorts of angles; now and then one strays
+    const thrown = THROWN.has(s.kind);
+    if (thrown) rot = u * 7;
+    else if (STACKS.has(s.kind)) rot = turn * Math.min(0.9, 0.11 * spread) + (spread < 2 ? 0 : (v - 0.5) * 0.6);
+    else rot = (spread < 2 ? Math.round(u * 2) * Math.PI : u * 2 * Math.PI) + turn * 0.35 * Math.min(spread, 2);
+    ext = halfExtent(s.rings, rot);
+    const stray = rnd() < 0.12 * (1 - tidiness) ? 2.4 : 1;
+    const gx = gaussOf(rnd), gy = gaussOf(rnd);
+    const wide = (PILE_SPREAD_MM * spread * stray * (STACKS.has(s.kind) ? 0.5 : 1)) / Math.max(1, Math.hypot(gx, gy) / 1.8);
+    // (thrown in a temper: a little past the pile)
+    const fling = thrown ? 30 * (s.far ?? 0) : 0;
+    x = s.pile.x + gx * wide + (s.pile.x < card.w / 2 ? -fling : fling);
+    y = s.pile.y + gy * wide;
+  } else if (STACKS.has(s.kind) && (tidied || u < stackChance(tidiness))) {
     // the pile: squared up at the top corner on the side of the other hand
     rot = turn * 0.012 * spread;
     ext = halfExtent(s.rings, rot);
