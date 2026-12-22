@@ -303,6 +303,18 @@ html[data-theme='midnight'] .pk-unsaved {
 .pk-menu-item.is-tall {
   min-height: 44px;
 }
+/* a low window: closer rows, so that the long sheets (View, Edit) end above its lower edge (the sheet cannot scroll) */
+@media (max-height: 820px) {
+  .pk-dropdown .pk-menu-item:not(.is-tall):not(.has-desc) {
+    min-height: 25px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .pk-dropdown .pk-menu-sep {
+    margin-top: 3px;
+    margin-bottom: 3px;
+  }
+}
 .pk-menu-item.has-desc {
   padding-top: 5px;
   padding-bottom: 6px;

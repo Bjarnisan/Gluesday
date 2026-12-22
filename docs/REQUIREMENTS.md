@@ -8347,6 +8347,16 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: `app/tests/ui/cat.mjs` in the real app; `app/src/cat/__tests__/`.
 - Evidence: `app/src/cat/`; tests `door.test.ts`, `seat.test.ts`, `gait.test.ts`, `app/tests/ui/cat.mjs`; commit 0f368ea.
 
+**UI-122 · A little sibling helps, but only when you pause** — *Met* (owner: team/sibling) · user
+
+- Off unless switched on (View > Little sibling). It comes only after the person has been still for 25 s (no pointer, keys, dialog, menu, drag, typing, drawing or pouring), waits minutes between visits and until you have done something again, and is never there with the paper cat. Moving sends the hand away at once; a thing is then wholly added or not at all; its hand takes no click.
+- A child's arm cut from paper. One or two small things a visit, always at Daycare settings: a sun, a heart sticker, a present, a copy of your piece, a star beside it, a puddle of glue with purple glitter, borrowing a piece and giving it back, and "ME" when proud. Ordinary pieces, one undo step each, in a group "From your little sibling", only where there is room (never on photos, words, pieces, tape, glue or poured glitter).
+- Its glitter and glue are layers of their own; your pour or glue stroke never joins them, and taking its things off leaves yours.
+- A note offers Keep it, Take it off and Not now; the menu's "Take off what it made" works later too. Reduced motion: the hand does not travel.
+- Source: 22 Dec. The owner's answer to the little-sibling experiment: "Yes, but only when I pause".
+- Check: `app/src/sibling/__tests__/`; used in the running app in a headless browser.
+- Evidence: `app/src/sibling/`; tests `mind.test.ts`, `things.test.ts`; branch team/sibling.
+
 ### Superseded in UI
 
 - **UI-50 · Flipped sliders renamed to neatness** (deduced) — superseded by UI-49. Was: Flipped messy-to-neat sliders get new names describing neatness. Source: work log 8 §3 (commit 18d768e). Note: Superseded by U043 ('I prefered the name wonkeyness'): names kept, only direction flipped (commit 91908a1).

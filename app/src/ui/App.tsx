@@ -28,6 +28,7 @@ import { DialogHostContext, useDialogHost } from './kit/useDialogHost';
 import { useQuickEntry } from '../quick/entry';
 import { QuickNote } from '../quick/QuickLink';
 import { installCat } from '../cat/install';
+import { installSibling } from '../sibling/install';
 import './app.css';
 
 // DEV crash tests (__gluesdayDiag.crash('render' | 'region')): the probe is loaded lazily from
@@ -49,6 +50,8 @@ function ProjectLifecycle() {
   useEffect(() => startPaintSubjects(), []);
   // the paper cat: only its door loads now (one sleeping timeout); the cat itself when it first visits
   useEffect(() => installCat(), []);
+  // the little sibling: off unless switched on, and then only its door
+  useEffect(() => installSibling(), []);
   return null;
 }
 

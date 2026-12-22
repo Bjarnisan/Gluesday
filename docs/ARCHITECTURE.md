@@ -1042,6 +1042,17 @@ Code with tests that the running app does not use. Do not count on it showing in
   names).
 - **Requirements**: cite the IDs a change touches; the ledger is updated with the change ([section 12](#12-the-requirements-ledger)).
 
+## The little sibling (`app/src/sibling`)
+
+A second visitor to the desk, off unless switched on (View > Little sibling). Loaded with the app: `choice.ts` (the switch, the note's state, taking off), `install.ts` and `SiblingNote.tsx`. It uses the paper cat's door (`cat/door.ts`) with its own `DoorTimes`; while off there is no door and no listener on the door. `visit.ts` and the rest load on the first visit.
+
+- **When**: still for 25 s, nothing open, typed, drawn or poured, no cat (each visitor's `busy` looks for the other's canvas), and something done since its last visit. Pointer, key, wheel, drag, a change to the card or a moved view ends a visit.
+- **Shown, then added**: on the way a thing is only shown (`engine.setProject` with a card that has it, Standard view only); one `updateProject` adds it on arrival. Borrowing your piece is only ever shown, so it cannot be saved moved.
+- **Its things** are ordinary layers with `sibling: 1` and Daycare looks, in one group. `pourTarget` and the glue tool skip them, so your glitter and glue stay in layers of your own. Its pour runs through `pourGlitter({ own })`, which leaves your tool settings, selection and busy flag alone and drops the result if you have moved.
+- **Where**: `places.ts` keeps off every visible piece, tape, glue and poured path; a plain shape over 55 % of the card counts as paper; a picture used as the card's paper means it adds nothing.
+- **The hand** (`hand.ts`) is construction paper cut by the app as the cat is (`cat/sprites.ts`), on its own canvas that takes no pointer input and is in no export.
+- **3D paper and Ray traced**: the hand comes, the piece appears when it arrives. Not while the card is tilted.
+
 ## Paper snowflakes (`app/src/snowflake`)
 
 A sheet folded to a 30 degree wedge, snipped, and opened out. A piece on the card is a shape layer with `snow` (versioned recipe: sheet size, seed, skill, the snips as cut, and which part this is). `geometry.ts` is pure and seeded: the snips are made once in wedge coordinates, `unfold` samples the sheet back through the twelve reflections (plus each layer's slip, which is zero on a fold) and every part that is no longer joined is its own outline. A line that goes right across the packet on its own is a trim (the offcut is binned); paper freed because snips meet is kept as pieces. `source.ts` hands the outline to the normal piece build with `punched` (the cut is already made) and `folds` (the creases: lift and groove, stamped by `rasterize.ts`). `SnowflakeDialog.tsx` is the snipping table, loaded on first use. Ways in: the Shapes flyout, the File menu, right-click on the card; a snipped piece opens again by double-click. Not done: the lace shadow from a lamp behind (needs renderer work).

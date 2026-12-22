@@ -25,7 +25,8 @@ export function installCat(): () => void {
     random: Math.random,
     welcome: () => useCat.getState().welcome,
     reducedMotion: prefersReducedMotion,
-    busy: (invited) => blocked() || (!invited && !!useMenuUi.getState().openMenu),
+    // (never at the same time as the little sibling's hand)
+    busy: (invited) => blocked() || !!document.querySelector('[data-testid="sibling-hand"]') || (!invited && !!useMenuUi.getState().openMenu),
     lastVisit: {
       get: () => {
         try {

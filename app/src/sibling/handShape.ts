@@ -1,13 +1,10 @@
 /**
  * The paper hand's outlines, in mm, around its grip point (0, 0); +y runs up the arm. A union of round-ended strokes, traced.
- * Only the bake scene uses this; the app draws the baked sprites (public/sibling/).
+ * These are the pattern the app cuts the arm from (./hand.ts).
  */
 import { chaikin, marchingSquares, rdp, signedArea } from '../geometry';
 
 export type HandPose = 'open' | 'pinch' | 'point';
-
-/** The bake card (mm) and where the grip point sits on it. */
-export const HAND_CARD = { w: 90, h: 250, ax: 45, ay: 14 };
 
 /** x0, y0, x1, y1, radius */
 type Cap = [number, number, number, number, number];

@@ -215,6 +215,8 @@ export interface LayerBase {
    * written before it existed). model/grain.ts grainAngleFor adds the layer's rotation, flip and quarter turn. No UI yet (PAP-40).
    */
   grainAngle?: number;
+  /** Added by the little sibling (src/sibling). The value is the version. Taking its things off removes exactly these. */
+  sibling?: 1;
 }
 
 export interface CropRect {
