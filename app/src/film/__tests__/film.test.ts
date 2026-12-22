@@ -1,31 +1,65 @@
 import { describe, expect, it } from 'vitest';
 import type { Project } from '../../model/types';
-import { filmSteps } from '../steps';
+import { writeMp4 } from '../mp4';
+import { END_POSES, FPS, filmScript, INTRO_POSES, poseCost } from '../plan';
 import { writeWebm } from '../webm';
 
-const layer = (id: string, x = 0) => ({ id, kind: 'shape', name: id, transform: { x, y: 0 } });
-const card = (...layers: ReturnType<typeof layer>[]) => ({ layers, background: {} }) as unknown as Project;
+const layer = (id: string, x = 500, more: object = {}) => ({ id, kind: 'shape', name: id, visible: true, transform: { x, y: 0, rotation: 0, scale: 1 }, ...more });
+const card = (layers: ReturnType<typeof layer>[], more: object = {}) => ({ id: 'p', canvas: { widthPx: 1000, heightPx: 1400 }, layers, ...more }) as unknown as Project;
+const ev = (id: string, k: string, of: string, more: object = {}) => ({ id, sd: 1, k, of, ...more });
+const kinds = (s: ReturnType<typeof filmScript>) => s.beats.map((b) => `${b.kind} ${b.ids.join('+')}`);
 
-describe('film steps', () => {
-  it('reads adds, moves, removes and changes from the history, and drops steps that show nothing', () => {
-    const a = layer('a'), b = layer('b');
-    const states = [card(), card(a), card(a, b), card(a, layer('b', 5)), card(a, layer('b', 5)), card(a)];
-    expect(filmSteps(states).map((s) => s.kind)).toEqual(['add', 'add', 'move', 'remove']);
+describe('film script', () => {
+  const a = layer('a'), photo = layer('photo'), b = layer('b', 100), b2 = layer('b'), hidden = layer('h', 0, { visible: false });
+  const desk = { v: 1, events: [ev('s1', 'cut', 'a'), ev('s2', 'cut', 'photo', { was: {} }), ev('s3', 'discard', 'photo'), ev('s4', 'cut', 'b'), ev('s5', 'cut', 'b', { was: {} })] };
+  const history = [card([]), card([a]), card([a, photo]), card([a]), card([a, b]), card([a, b2]), card([a, b2, hidden], { desk, peels: [{}] })];
+
+  it('leaves deleted and hidden pieces, their scraps and marks out unless mistakes are on', () => {
+    const s = filmScript(history);
+    expect(kinds(s)).toEqual(['add a', 'add b', 'move b']);
+    const full = s.state(new Set(['a', 'b', 'h']), new Set(), new Set());
+    expect(full.layers.map((l) => l.id)).toEqual(['a', 'b']);
+    expect(full.peels).toBeUndefined();
+    expect(full.desk?.events.map((e) => e.id)).toEqual(['s1', 's4']);
+    expect(s.items.map((i) => i.key)).toEqual(['a', 'b']);
   });
-  it('splits one step that adds several pieces, ending on the real state', () => {
-    const last = card(layer('a'), layer('b'));
-    const steps = filmSteps([card(), last]);
-    expect(steps).toHaveLength(2);
-    expect(steps[1].after).toBe(last);
+  it('shows a deleted piece coming and going with mistakes on, and can leave it out again', () => {
+    const s = filmScript(history, { mistakes: true });
+    expect(kinds(s)).toEqual(['add a', 'add photo', 'remove photo', 'add b', 'move b']);
+    expect(s.items.find((i) => i.mistake)?.label).toBe('photo (deleted)');
+    expect(s.state(new Set(['a', 'photo']), new Set(), new Set()).layers.map((l) => l.id)).toEqual(['a', 'photo']);
+    expect(kinds(filmScript(history, { mistakes: true, leftOut: new Set(['photo']) }))).toEqual(['add a', 'add b', 'move b']);
+  });
+  it('puts a piece that is left out on the card from the start', () => {
+    const s = filmScript(history, { leftOut: new Set(['a']) });
+    expect(s.startWith).toEqual(['a']);
+    expect(kinds(s)).toEqual(['add b', 'move b']);
+  });
+  it('squeezes a long history into the time asked for', () => {
+    const many = Array.from({ length: 60 }, (_, i) => layer(`l${i}`));
+    const s = filmScript([card([]), ...many.map((_, i) => card(many.slice(0, i + 1)))]);
+    const poses = s.beats.reduce((n, x) => n + poseCost(x, s.layer(x.ids[0])), INTRO_POSES + END_POSES);
+    expect(poses).toBeLessThanOrEqual(21 * FPS);
+    expect(s.beats.flatMap((x) => x.ids).sort()).toEqual(many.map((l) => l.id).sort());
   });
 });
 
-describe('webm writer', () => {
+const hex = (b: Uint8Array): string => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+describe('video writers', () => {
   it('writes an EBML header and one cluster per key frame', () => {
     const chunk = (t: number, key: boolean) => ({ data: new Uint8Array([1, 2, 3]), timeMs: t, key });
     const out = writeWebm([chunk(0, true), chunk(100, false), chunk(200, true)], { width: 16, height: 16, codec: 'V_VP9', durationMs: 300 });
     expect([...out.slice(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
-    const hex = [...out].map((b) => b.toString(16).padStart(2, '0')).join('');
-    expect(hex.split('1f43b675').length - 1).toBe(2);
+    expect(hex(out).split('1f43b675').length - 1).toBe(2);
+  });
+  it('writes an MP4 whose chunk offset points at the first sample', () => {
+    const data = new Uint8Array([9, 8, 7, 6]);
+    const out = writeMp4([{ data, frame: 0, key: true }, { data, frame: 1, key: false }], { width: 16, height: 16, fps: 10, avcC: new Uint8Array([1, 0x4d, 0, 0x28]) });
+    const view = new DataView(out.buffer);
+    const at = hex(out).indexOf('7374636f') / 2; // 'stco'
+    const dataAt = view.getUint32(at + 12);
+    expect([...out.slice(dataAt, dataAt + 4)]).toEqual([9, 8, 7, 6]);
+    expect(hex(out).indexOf('6d6f6f76')).toBeLessThan(hex(out).indexOf('6d646174')); // index before data
   });
 });

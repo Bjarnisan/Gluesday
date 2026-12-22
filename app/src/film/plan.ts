@@ -59,11 +59,11 @@ export const poseCost = (beat: Pick<Beat, 'kind' | 'style'>, first: Layer): numb
   if (beat.kind === 'move') return 7;
   if (beat.kind === 'remove') return beat.style === 'full' ? 13 : 8;
   if (beat.style === 'short') return 5;
-  if (first.kind === 'glue') return 7;
-  if (first.kind === 'glitter') return 7;
-  if (first.kind === 'tape') return 10;
-  if ((first.kind === 'image' || first.kind === 'text' || first.kind === 'shape') && first.sticker) return 10;
-  return 15;
+  if (first.kind === 'glue') return 9;
+  if (first.kind === 'glitter') return 9;
+  if (first.kind === 'tape') return 12;
+  if ((first.kind === 'image' || first.kind === 'text' || first.kind === 'shape') && first.sticker) return 12;
+  return 17;
 };
 
 const rank = (l: Layer): number => (l.kind === 'text' ? 6 : l.kind === 'image' ? 5 : l.kind === 'shape' ? 4 : l.kind === 'tape' ? 3 : 2) * 10 + Math.min(9, Math.abs(l.transform.scale) * 3);
