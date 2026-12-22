@@ -3,12 +3,14 @@
  *   torn   four cards: a printed heart, a printed magazine strip, small torn letters, black card (white core on black)
  *          only=heart,strip,letter,black   skill=<ladder>   seed=<n>   paper=<id for the heart>   efib=<0..2>   coloured=1 (adds
  *          construction paper, whose core is dyed: it must show no white band)
+ *          only=border (never in the default set): printed pictures cut with scissors at a margin of m=<mm, 1>: the uneven paper border
  *          under=pattern (the card is covered with dark and light stripes and type, to judge what shows through a thin strip)
  * Use scale=1 for normal size (300 dpi) and scale=2 for 200 %.
  */
 import type { SceneFn } from '../main';
 import { createImageLayer, createProject, createShapeLayer, createTextLayer } from '../../model/factory';
 import { putAsset } from '../../assets/assetStore';
+import { ornamentPhoto, treePhoto } from '../testImages';
 import type { Layer, PaperTypeId, PrintModeId, Project } from '../../model/types';
 
 const mm = (v: number) => Math.round((v * 300) / 25.4);
@@ -100,6 +102,18 @@ export const scenes: Record<string, SceneFn> = {
       // (with a pattern under it: torn a little inside the print, so that every pale spot is torn core and not unprinted margin)
       if (q.get('under')) l.look.cut!.marginMm = -1.5;
       out.push({ label: 'printed strip', project: p });
+    }
+    if (only.includes('border')) {
+      const p = card('border', 130, 72, '#55705f');
+      const subjects = [await treePhoto(), await ornamentPhoto()];
+      subjects.forEach((a, i) => {
+        p.assets[a.image.id] = a.image;
+        p.assets[a.mask.id] = a.mask;
+        const l = createImageLayer(p, { sourceAssetId: a.image.id, maskAssetId: a.mask.id, crop: { x: 0, y: 0, w: 900, h: 900 }, fitFraction: i ? 0.4 : 0.5 });
+        put(p, l, 'printer', 'inkjet', i ? 0.75 : 0.28);
+        l.look.cut = { ...l.look.cut!, tool: 'scissors', marginMm: parseFloat(q.get('m') ?? '1') };
+      });
+      out.push({ label: 'paper border', project: p });
     }
     if (want('letter')) {
       const p = card('letter', 60, 30, '#e9e3d3');
