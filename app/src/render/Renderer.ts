@@ -2357,7 +2357,8 @@ export class Renderer {
     // below them, filtered by the sheet + print and (T >= 0.25) diffused: they read a copy of the
     // colour target (one texel around the piece when unblurred)
     const transmit = so.transmit;
-    if (transmit) {
+    const clearFilm = look.paper.clearFilm === true;   // lights what is seen through it, so it reads the copy too
+    if (transmit || clearFilm) {
       const b = tbox(so.blur ? Math.ceil(FROST_MAX_MM * pxPerMm * reg.scale) + 2 : 2);
       if (b[2] > b[0] && b[3] > b[1]) this.copyColor(f, b);
     }
@@ -2374,7 +2375,7 @@ export class Renderer {
     const dummy = this.cache.dummyTex();
     prog
       .use()
-      .tex('u_below', transmit ? this.colorRead(f).textures[0] : dummy)
+      .tex('u_below', transmit || clearFilm ? this.colorRead(f).textures[0] : dummy)
       .tex('u_hread', f.hread.textures[0])
       .f('u_transmit', transmit ? 1 : 0)
       .f('u_clear', look.paper.clearFilm ? 1 : 0)

@@ -790,9 +790,10 @@ void main() {
   // keeps this fraction of the framebuffer below (no read copy, no blur, no apron); exactly x 1.0 when 0
   float aOut = clamp(alpha * u_opacity * (1.0 - u_legacyTr * 0.82 * (1.0 - flap * 0.5)) * (1.0 - u_seeThru), 0.0, 1.0);
   float aFull = aOut;
+  float glint = 0.0;
   vec4 film = vec4(0.12, 0.0, 0.0, 0.0);   // clear film: strength without ink, deeper colour, relief light and shade (sticker/filmContact.ts)
 #ifndef PIECE_LEAN
-  if (u_clear > 0.0) film = filmContact(v_canvas / u_pxPerMm, pixMm);
+  if (u_clear > 0.0) film = filmContact(v_canvas / u_pxPerMm, pixMm, glint);
 #endif
   if (u_clear > 0.0) aOut *= mix(film.x, 1.0, A.a);   // clear film: the BASE colour is opaque where inked; highlights are added back below
 #ifndef PIECE_LEAN
@@ -822,8 +823,16 @@ void main() {
   if (aOut < 0.002 && max(hiAdd.r, max(hiAdd.g, hiAdd.b)) < 0.002) discard;
   vec3 srgb = toSrgb(lit);
   // (alpha without colour darkens what is below: the deeper colour where the film is wetted out)
-  // (the film's ridges and pockets catch light and cast shade over ink and clear alike)
-  o_color = vec4(srgb * aOut + hiAdd + vec3(film.z * aFull), aOut + (u_clear > 0.0 ? (film.y * (1.0 - A.a) + film.w) * aFull * (1.0 - aOut) : 0.0));
+  vec3 ink = srgb * aOut;
+  float cover = aOut;
+  // clear film: its bends and pockets brighten or darken what is seen through it (ink or the paper below), keeping its
+  // colour; only a glint where a bend mirrors the lamp is white
+  if (u_clear > 0.0) {
+    vec3 seen = ink + textureLod(u_below, gl_FragCoord.xy / u_targetSize, 0.0).rgb * (1.0 - aOut);
+    ink = ink * (1.0 - film.w * aFull) + (seen * film.z + vec3(glint)) * aFull;
+    cover += (film.y * (1.0 - A.a) + film.w) * aFull * (1.0 - aOut);
+  }
+  o_color = vec4(ink + hiAdd, cover);
 }`;
 
 /** The FULL program: every feature (all print modes, back-side print, glitter sparkle, transmitting sheets). */

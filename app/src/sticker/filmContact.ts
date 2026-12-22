@@ -31,12 +31,21 @@ float filmH(vec2 d) {
   vec4 s = textureLod(u_hread, (gl_FragCoord.xy + d * u_pxPerMm * u_scale) / u_targetSize, 0.0);
   return s.r / max(s.a, 1e-3);
 }
+/** Smooth value noise, 0..1, one cell per unit. */
+float filmNoise(vec2 v) {
+  vec2 i = floor(v), t = fract(v);
+  t = t * t * (3.0 - 2.0 * t);
+  vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)), dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43.758545);
+  return mix(mix(h.x, h.y, t.x), mix(h.z, h.w, t.x), t.y);
+}
 vec4 filmRand(float i) { return fract(sin(vec4(1.0, 2.0, 3.0, 4.0) * (i * 17.31 + u_filmK * 43.7)) * 437.585); }
 /**
  * x: film strength where there is no ink (0 clear .. 1 white), y: how much deeper the colour below looks,
- * z: light the film's relief catches (added), w: its shade (darkens). z and w lie over ink too.
+ * z: how much brighter the bent film makes what is seen through it (a factor, so it keeps that colour), w: how much
+ * darker. glint: the near-white reflection where a bend happens to mirror the lamp. z, w and glint lie over ink too.
  */
-vec4 filmContact(vec2 p, float pixMm) {
+vec4 filmContact(vec2 p, float pixMm, out float glint) {
+  glint = 0.0;
   float s = u_filmG.z;
   vec2 v = p + u_filmU.xy;
   vec2 q = vec2(dot(v, u_filmG.xy), dot(v, vec2(-u_filmG.y, u_filmG.x)));
@@ -74,6 +83,8 @@ vec4 filmContact(vec2 p, float pixMm) {
   film += 0.13 * (1.0 - rubbed) * (1.0 - s);
 
   vec2 ld = normalize(u_L.xy + vec2(1e-4));
+  vec3 lamp = normalize(u_L);
+  vec3 halfway = normalize(lamp + vec3(0.0, 0.0, 1.0));
   float light = 0.0;
   float shade = 0.0;
   // unstuck pockets (careless hands only): always the same places, the level sets how many and how large
@@ -97,41 +108,81 @@ vec4 filmContact(vec2 p, float pixMm) {
       float cl = (1.0 - smoothstep(0.82, 1.04, dist)) * loose;
       if (cl <= 0.0) continue;
       film = mix(film, max(film, 0.5 + 0.06 * (1.0 - c) * u_filmU.w), cl);
-      // a low dome: its rim facing the lamp catches it, the far rim is in its own shade
-      float rim = 4.0 * cl * (1.0 - cl);
+      // a low dome over the pocket: only its shine changes, softly, brightest where it faces the lamp, and in broken patches
+      float wide_ = smoothstep(0.35, 0.95, dist) * (1.0 - smoothstep(0.95, 1.35, dist)) * loose;
       float face = dot(d / max(length(d), 1e-3), ld);
-      light = max(light, rim * max(face, 0.0) * 0.24);
-      shade = max(shade, rim * max(-face, 0.0) * 0.3);
-      if (i == 0 && s < 0.12) {
+      float patchy = smoothstep(0.38, 0.72, filmNoise(q / 2.4 + 9.0 * r.xy));
+      light = max(light, wide_ * pow(max(face, 0.0), 2.0) * patchy * 0.17 + cl * max(face * min(dist, 1.0), 0.0) * 0.05);
+      shade = max(shade, wide_ * pow(max(-face, 0.0), 2.0) * patchy * 0.12 + cl * max(-face * min(dist, 1.0), 0.0) * 0.04);      if (i == 0 && s < 0.12) {
         // a crease across the middle pocket: a sharp fold, lit on one flank, dark on the other
         float dl = dot(d, vec2(-ax.y, ax.x)) + (floc - 0.5) * 0.3;
         float along = 1.0 - smoothstep(0.7, 1.5, abs(dot(d, ax)) / rad);
         float w = max(0.22, pixMm);
-        light = max(light, 0.17 * along * exp(-dl * dl / (w * w)));
+        float broken = filmNoise(q / 1.6 + 5.0);
+        light = max(light, 0.3 * along * exp(-dl * dl / (w * w)) * smoothstep(0.3, 0.7, broken));
+        glint = max(glint, 0.3 * along * exp(-dl * dl / (w * w * 0.25)) * smoothstep(0.55, 0.72, broken));
         shade = max(shade, 0.2 * along * exp(-(dl - 2.0 * w) * (dl - 2.0 * w) / (w * w)));
       }
     }
   }
 
-  // the edge of a piece under the film: the film drapes over it
-  float e = max(0.2 + u_filmG.w, pixMm);
-  float here = filmH(vec2(0.0));
-  float xm = filmH(vec2(-e, 0.0)), xp = filmH(vec2(e, 0.0)), ym = filmH(vec2(0.0, -e)), yp = filmH(vec2(0.0, e));
-  float up = max(max(xm, xp), max(ym, yp)) - here;   // the step above this pixel: we are on its low side
-  float down = here - min(min(xm, xp), min(ym, yp)); // the step below it: we are on its crest
-  vec2 g = vec2(xp - xm, yp - ym);
-  float face = dot(-g / max(length(g), 1e-4), ld);
-  float crest = smoothstep(0.015, 0.22, down);
-  float foot = smoothstep(0.015, 0.22, up);
-  light = max(light, crest * (0.17 + 0.14 * face));
-  shade = max(shade, foot * (0.4 - 0.12 * face));
+  // the edge of a piece under the film: the film drapes over it. It is stiffer than the edge is straight, so the step is
+  // read through a disc of taps about a millimetre wide: one smooth line, whatever wobbles the edge or its glue have
+  // how tightly it spans the step varies along the edge, and with the hand: loose film spans wide and soft
+  float tight = filmNoise(q / 4.5);
+  float R = max((1.05 + 0.6 * (1.0 - s) + 4.0 * u_filmG.w) * (0.85 + 0.45 * smoothstep(0.35, 0.65, tight)), 4.0 * pixMm);
+  // Everything below is a weighted SUM of heights, never a minimum or a maximum, so it cannot jump from pixel to pixel
+  float mean = 0.0;
+  vec2 g = vec2(0.0);
+  for (int i = 0; i < 32; i++) {
+    float t = float(i) * 2.399963;
+    vec2 o_ = vec2(cos(t), sin(t)) * sqrt((float(i) + 0.5) / 32.0);
+    float h_ = filmH(o_ * R);
+    mean += h_ / 32.0;
+    g += h_ * o_;
+  }
+  vec2 dn = -g / max(length(g), 1e-4);              // downhill
+  float w = (0.22 + 0.12 * (1.0 - s)) * R;
+  // the slope of the draped film: the height smoothed long along the edge (a stiff film follows no small kink or bead of
+  // glue) and differentiated across it, at the bend, at the low lip before it (+1.5 w) and at its foot (-1.3 w)
+  vec3 d3 = vec3(0.0), norm3 = vec3(0.0);
+  if (length(g) > 0.05) {
+    vec2 along_ = vec2(-dn.y, dn.x);
+    float sg = 0.75 * w, step_ = 8.5 * w / 12.0;
+    for (int j = 0; j < 7; j++) {
+      float a_ = float(j) - 3.0;
+      float wt = 1.0 - abs(a_) / 4.0;
+      for (int i = 0; i < 12; i++) {
+        float o_ = -4.25 * w + (float(i) + (float(j) + 0.5) / 7.0) * step_;
+        vec3 u = (vec3(o_) - vec3(0.0, 1.5 * w, -1.3 * w)) / sg;
+        vec3 k_ = -u * exp(-0.5 * u * u) * wt;
+        float h_ = filmH(along_ * a_ * 0.75 + dn * o_);
+        d3 += k_ * h_;
+        norm3 += max(k_, 0.0);
+      }
+    }
+    d3 = clamp(d3 / max(norm3, vec3(1e-4)) / 0.18, 0.0, 1.0);   // 1: a step of a thick paper, or more
+  }
+  // the bend has no colour of its own: tilt the film across the step and light that
+  float vary = filmNoise(q / 2.2 + 17.0);
+  // (rubbed flat by a hand that misses nothing, it is the same all the way: a clean, thin change of tone)
+  float even_ = smoothstep(0.75, 1.0, s);
+  float amp = mix(0.12 + 0.8 * smoothstep(0.28, 0.72, vary), 0.34, even_);
+  float slope = amp * (d3.x - 0.75 * d3.y);        // the lip's one flank faces the lamp on any edge
+  vec3 N = normalize(vec3(dn * slope, 1.0));
+  float dif = dot(N, lamp) - lamp.z;
+  light = max(light, max(dif, 0.0) * 1.2);
+  shade = max(shade, max(-dif, 0.0) * 0.95);
+  // and the air under the foot of the bend greys what lies there a little
+  shade = max(shade, d3.z * (0.03 + 0.09 * vary));
+  float shine = filmNoise(q / 1.3 + 41.0);
+  glint = max(glint, smoothstep(0.02, 0.1, abs(slope)) * pow(max(dot(N, halfway), 0.0), 90.0) * smoothstep(0.46, 0.66, shine) * (0.55 - 0.4 * even_));
   // trapped air along the low side, past the foot of the ridge
-  float wide = (0.14 + 1.0 * pow(1.0 - s, 1.4)) * (0.5 + floc);
-  float top = max(max(filmH(vec2(-wide, 0.0)), filmH(vec2(wide, 0.0))), max(filmH(vec2(0.0, -wide)), filmH(vec2(0.0, wide))));
-  top = max(top, max(max(filmH(vec2(wide * 0.6)), filmH(vec2(-wide * 0.6))), max(filmH(vec2(wide * 0.6, -wide * 0.6)), filmH(vec2(-wide * 0.6, wide * 0.6)))));
-  float air = smoothstep(0.02, 0.12, top - here) * (1.0 - foot);
-  film = mix(film, max(film, 0.46 - 0.3 * s), air);
-  return vec4(film, 0.08 * c * u_filmU.w, light, shade);
+  float wide = R + (0.1 + 0.9 * pow(1.0 - s, 1.4)) * (0.5 + floc);
+  float top = 0.0;
+  for (int i = 0; i < 5; i++) top += filmH(-dn * wide * (0.5 + 0.125 * float(i))) / 5.0;   // uphill: an average, no hard bands
+  float air = smoothstep(0.02, 0.1, top - mean) * (1.0 - d3.x);
+  film = mix(film, max(film, 0.46 - 0.3 * s), air);  return vec4(film, 0.08 * c * u_filmU.w, light, shade);
 }
 `;
 
