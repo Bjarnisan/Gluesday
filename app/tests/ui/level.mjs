@@ -3,10 +3,10 @@
  * End-to-end checks of the Simple / All settings option in the real app (headless Edge).
  * Design: docs/SIMPLE_INTERFACE.md (section 12 "Tests and gates", amendments A6, A7, A8, A15).
  *
- *   node tests/ui/level.mjs [--headed] [--only G1,G7,G10,G11,G12,G15] [--shots <dir>] [--base http://localhost:5173]
+ *   node tests/ui/level.mjs [--headed] [--only G1,G7,G9] [--shots <dir>] [--base http://localhost:5173] [--browser <msedge|chrome|path>]
  *
  * Run it from app/. Needs the Vite dev server on http://localhost:5173 (it uses the dev hooks window.__store,
- * window.__engine and window.__projectIO). Every check prints PASS, FAIL or SKIP; the exit code is 1 on any FAIL.
+ * window.__engine and window.__projectIO). Every check prints PASS or FAIL; the exit code is 1 on any FAIL.
  * Each gate opens its own fresh browser context, so a gate that fails never leaks state into the next one. The Vite HMR
  * websocket is cut (other work edits files while this runs and a full reload would wipe the page mid-test); AI calls
  * answer 503 and writes to /api/projects are refused (nothing reaches the GPU or the card library).
@@ -28,14 +28,31 @@
  *   G15 seams: ?level=all and ?level=simple work and are session-only (never stored); ?ids=fixed does not imply All
  *       (amendment A6: product code never looks at it, the audit kit passes the level explicitly).
  *
- * Gates that need the panels to declare levels (G2, G3, G4, G6, G8, G9, G13, G14, G17, G18, G19, and the panel parts of
- * G10, G11 and G12) are written below as clearly named functions that are SKIPPED with a printed reason. Each one lists
- * what it must assert; the lane that lands the surfaces turns its function into a real check. Nothing in them is half
- * working: they only print the skip.
+ *   G2  the live panels keep their row budgets for every kind of piece, at most one chip per section, no caret on a section
+ *       that holds nothing but its chip.
+ *   G4  with All settings on there is no chip and no footnote, and every control of every panel belongs to a declared Setting,
+ *       to a section header or to the list and tab chrome.
+ *   G6  a toggle never changes the card while hidden settings (a `more` one, an `all` one, a whole hidden section) hold
+ *       changed values, with Render view on and off.
+ *   G8  the order at Simple is the order at All settings minus what is hidden.
+ *   G9  hidden but changed: the chip counts it, a changed `all` setting joins it, the reset hint names it, a changed hidden
+ *       section is marked in the footnote and its name opens it; nothing pops up; Reset clears the count.
+ *   G10b, G11b, G12b  the panel parts of G10, G11 and G12: first control on screen and scroll kept, focus repair and sizes,
+ *       the chip's look and contrast per theme.
+ *   G13 the Simple set does not depend on the skill, and style, theme and Render view never change the level.
+ *   G14 every menu command and every context-menu row is there at both levels.
+ *   G17 values set at All settings reach the Generate request and the exported file after switching to Simple (the AI helper
+ *       is played by this script: no GPU, nothing leaves the machine).
+ *   G18 a locked row shows its lock, a hidden tool of the cutting mat in use shows its button, the Warmth note's link opens the chip.
+ *   G19 the footnote's words, its links and its button.
+ *   G20 Height at Simple follows the style, never the skill.
+ *
+ * Not here: G3 is tests/ui/firstcard.mjs, G5 is levelCoverage.test.tsx (with the ceilings of the dialogs), G16 is about briefs.
+ * --browser runs another Chromium than Microsoft Edge (a path or a channel name), for machines without Edge.
  */
 import { chromium } from 'playwright-core';
 import { strFromU8, unzipSync } from 'fflate';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -61,15 +78,14 @@ const LEVEL_TEXT = /gluesday\.ui\.level|interfaceLevel|InterfaceLevel|"level"\s*
 const BACKGROUND_KEYS = /^gluesday\.(probe|sessions|log\..+)$/;
 
 const watchdog = setTimeout(() => {
-  console.log('  FAIL watchdog: the run took longer than 12 minutes');
+  console.log('  FAIL watchdog: the run took longer than 40 minutes');
   process.exit(1);
-}, 12 * 60 * 1000);
+}, 40 * 60 * 1000);
 watchdog.unref();
 
 // ------------------------------------------------------------------------------------------------ reporting
 let failures = 0;
 let passes = 0;
-let skips = 0;
 const pass = (g, name) => {
   passes++;
   console.log(`  PASS ${g} ${name}`);
@@ -86,10 +102,6 @@ const check = (g, name, cond, detail) => {
 };
 const info = (g, text) => console.log(`  info ${g} ${text}`);
 const warn = (g, text) => console.log(`  WARN ${g} ${text}`);
-const skip = (g, name, why) => {
-  skips++;
-  console.log(`  SKIP ${g} ${name}\n       ${why}`);
-};
 
 // ------------------------------------------------------------------------------------------------ page scripts
 // (init scripts run before the app in every page; they take no outside variables)
@@ -952,7 +964,7 @@ async function gateG20(browser) {
     });
     check(G, 'the Height section has a real size on screen', !!top && top.h > 30 && top.w > 100, JSON.stringify(top));
     // order: Paper, Cut, Position, Glue, Height (the top-down order of the sections)
-    const order = await page.evaluate(() => [...document.querySelectorAll('.rp-body .pp > section.pp-section')].map((s) => [...s.classList].find((c) => /^pp-(paper|cut|transform|glue|height)$/.test(c))).filter(Boolean));
+    const order = await page.evaluate(() => [...document.querySelectorAll('.rp-body section.pp-section')].map((s) => [...s.classList].find((c) => /^pp-(paper|cut|transform|glue|height)$/.test(c))).filter(Boolean));
     check(G, 'the sections keep their order with Height last', JSON.stringify(order) === JSON.stringify(['pp-paper', 'pp-cut', 'pp-transform', 'pp-glue', 'pp-height']), JSON.stringify(order));
     // the slider works with a real drag-free key press: one step up changes the height, one undo step
     const before = await page.evaluate(() => ({ e: window.__store.getState().project.layers.find((l) => l.id === 'l3').elevationMm, past: window.__store.getState().past.length }));
@@ -991,85 +1003,596 @@ async function gateG20(browser) {
   }
 }
 
-// ------------------------------------------------------------------------------------------------ skipped gates
-// Written down now, switched on by the lane that lands the surfaces (every panel, flyout and dialog declares its levels).
-// Each prints one SKIP line with its reason and does nothing else.
-const WAIT = 'needs the panels to declare levels (the surface lanes C to G of docs/SIMPLE_INTERFACE.md amendment A1)';
+// ------------------------------------------------------------------------------------------------ the panels
+const TABS = { layers: 'Layers', style: 'Style', scene: 'Render', assets: 'Assets', references: 'Refs' };
+/** Opens a tab of the right panel. */
+async function openTab(page, tab) {
+  await page.locator('.rp-tabs').getByRole('tab', { name: TABS[tab] }).click();
+  await frames(page, 4);
+}
+/** The demo card in a fresh page, its pieces by kind (a photo, a lettering, ...). */
+async function openDemo(browser, size = {}, query = 'demo=1&ids=fixed') {
+  const ctx = await newContext(browser, size);
+  const page = await openApp(ctx, query, { demo: true });
+  const ids = await page.evaluate(() => Object.fromEntries([...window.__store.getState().project.layers].reverse().map((l) => [l.kind, l.id])));
+  return { ctx, page, ids };
+}
+const pick = async (page, ...ids) => {
+  await page.evaluate((ids) => {
+    window.__store.getState().setUi({ rightTab: 'layers' });
+    window.__store.getState().select(ids);
+  }, ids);
+  await frames(page, 4);
+};
+/** Turns All settings on or off with the switch. */
+async function goTo(page, want) {
+  if ((await levelOf(page)) !== want) await page.locator(SWITCH).click();
+  const ok = await waitLevel(page, want);
+  await frames(page, 4);
+  return ok;
+}
+/**
+ * What the right panel shows, top to bottom: every Setting (its section, its declared level, the words of its first label),
+ * every chip and every section header.
+ */
+const PANEL = () => {
+  const root = document.querySelector('.rp-body');
+  const vis = (e) => {
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const words = (e) => {
+    const c = e.querySelector('.pk-field-label, .pp-sub, label, [aria-label], button, textarea, input');
+    return ((c?.getAttribute('aria-label') || c?.textContent || e.textContent || '').replace(/\s+/g, ' ').trim() || c?.tagName || '').slice(0, 40);
+  };
+  const settings = [...root.querySelectorAll('.lv-setting')].filter((e) => !e.parentElement.closest('.lv-setting') && [...e.querySelectorAll('*')].some(vis));
+  const stops = [...root.querySelectorAll('button, input, select, textarea, a[href], [role="switch"], [role="slider"], [tabindex="0"]')].filter((e) => vis(e) && e.tabIndex >= 0);
+  return {
+    settings: settings.map((e) => ({ level: e.getAttribute('data-level'), scope: e.getAttribute('data-level-scope'), changed: e.getAttribute('data-changed') === 'true', name: words(e) })),
+    chips: [...root.querySelectorAll('[data-level-chip]')].filter(vis).map((e) => ({ scope: e.getAttribute('data-level-chip'), text: e.textContent.replace(/\s+/g, ' ').trim(), name: e.getAttribute('aria-label'), open: e.getAttribute('aria-expanded') === 'true', h: e.getBoundingClientRect().height })),
+    sections: [...root.querySelectorAll('section.pp-section')].filter(vis).map((e) => ({ cls: [...e.classList].filter((c) => !/^(pp-section|pk-panel|is-|pk-)/.test(c)).join(' '), title: (e.querySelector('h1, h2, h3, .pk-panel-title')?.textContent ?? '').replace('▾', '').trim(), caret: !!e.querySelector('.pp-caret'), folded: e.classList.contains('is-collapsed'), settings: e.querySelectorAll('.lv-setting').length })),
+    footnote: root.querySelector('.lv-footnote-text')?.textContent ?? null,
+    // Tab stops that are in no Setting, no chip or footnote, no section header or its reset, no list row: they have no level
+    loose: stops.filter((e) => !e.closest('.lv-setting, [data-level-chrome], .lp, .lp-tree, .lp-row, .pp-section-head, .pk-panel-head, .rp-split, .rp-layers')).map((e) => (e.getAttribute('aria-label') || e.textContent || e.className).trim().slice(0, 40)),
+  };
+};
+const look = (page) => page.evaluate(PANEL);
+/** Runs fn for every panel state a person meets: each kind of piece on the Layers tab, then the other tabs. */
+const STATES = [
+  ['props:image', 'Photo piece', (p, ids) => pick(p, ids.image)],
+  ['props:text', 'Lettering', (p, ids) => pick(p, ids.text)],
+  ['props:shape', 'Paper shape', (p, ids) => pick(p, ids.shape)],
+  ['props:tape', 'Tape', (p, ids) => pick(p, ids.tape)],
+  ['props:glue', 'Glue smear', (p, ids) => pick(p, ids.glue)],
+  ['props:multi', 'Several pieces', (p, ids) => pick(p, ids.image, ids.text)],
+  ['style', 'Style tab', (p) => openTab(p, 'style')],
+  ['render', 'Render tab', (p) => openTab(p, 'scene')],
+  ['assets', 'Assets tab', (p) => openTab(p, 'assets')],
+  ['refs', 'Refs tab', (p) => openTab(p, 'references')],
+];
+/** The row ceilings of level/budgets.ts (levelCoverage.test.tsx is the gate on that list; this is the same number live). */
+const CEILING = { 'props:image': 12, 'props:text': 14, 'props:shape': 8, 'props:tape': 6, 'props:glue': 4, 'props:multi': 10, style: 7, render: 12, assets: 7, refs: 4 };
+/** Settings of the shown panel without the Layers list above it. */
+const propsOnly = (p) => p.settings.filter((s) => s.scope !== 'layers:tree');
 
-/** G2 ceilings: the budgets.ts targets per surface; at most 50 percent of All's count on every surface with 10 or more controls; at most one chip per scope; chip-only sections have no caret. */
-function gateG2_ceilings() {
-  skip('G2', 'ceilings per surface (the budgets list, at most 50 percent of All, one chip per scope, no caret on chip-only sections)', WAIT);
-}
-/** G3 first-card journey (design section 8, its own script tests/ui/firstcard.mjs): the whole list at 1440x900 and 1024x700 in Simple, and the run fails if it ever needs the switch. */
-function gateG3_firstCardJourney() {
-  skip('G3', 'the first-card journey completes in Simple without the switch (tests/ui/firstcard.mjs)', WAIT);
-}
-/** G4 All unchanged: with All on, the control inventory equals the baseline (651 controls matched on surface, label and control type) except the switch, the footnote and the chips; every control reports simple, more, all or chrome, never null. */
-function gateG4_allUnchanged() {
-  skip('G4', 'All settings shows exactly the audited inventory, every control with a level', WAIT);
-}
-/** G6 switching never changes the card: captureCard before and after a toggle is identical (diff 0.00), Render view on and off, with a hidden `more` setting (Wrinkles), a hidden `all` setting and a hidden `all` Section (Height) deliberately changed. (G7 already holds the plain toggle.) */
-function gateG6_cardUnchangedWithHiddenValues() {
-  skip('G6', 'a toggle never changes the card while hidden settings hold changed values', WAIT);
-}
-/** G8 order preserved at both levels: Properties (kind section, Paper, Cut, Position, Glue, Height) and Render (Presets, Mood, Camera, Lights, Paper, Room): Simple's order is All's order minus the hidden rows. */
-function gateG8_orderPreserved() {
-  skip('G8', 'the order of sections and settings is the same at both levels', WAIT);
-}
-/** G9 hidden but changed: the chip reads "N more settings, 1 changed" with a matching accessible name; a changed `all` setting shows in the peek; the Section reset hint names the hidden changed count; no toast or dialog; reset clears the count. (Amendment A2: only piece looks have per-field baselines.) */
-function gateG9_hiddenButChanged() {
-  skip('G9', 'a hidden changed setting is counted on its chip, shown in the peek and named by the reset hint', WAIT);
-}
-/** G13 independence: the Simple set is identical for the five skill names; style, theme, App look, Motion and Render view never change the level and the level never changes them. */
-function gateG13_independence() {
-  skip('G13', 'Simple is the same set for all five skill names; style, theme, Render view and motion are independent of the level', WAIT);
-}
-/** G14 menus complete: every menu bar command (56) and every context-menu row is present at both levels. */
-function gateG14_menusComplete() {
-  skip('G14', 'every menu command and context-menu row is present at both levels', WAIT);
-}
-/** G17 hidden values reach the result: values set in All still reach the Generate request, the export file and the cut after switching to Simple. */
-function gateG17_hiddenValuesReachTheResult() {
-  skip('G17', 'values set in All settings still reach the Generate request, the export and the cut after switching to Simple', WAIT);
-}
-/** G18 state escapes: a locked layer row shows its lock in Simple; an active hidden tool shows its button and options; the Warmth link opens the Mood peek. */
-function gateG18_stateEscapes() {
-  skip('G18', 'a locked row, an active hidden tool and the Warmth link keep hidden state visible', WAIT);
-}
-/** G19 footnote: strings exactly as in section 3 ("Not shown here: Glue and Height.", "A few more settings are only in All settings.", both, and the button "Show all settings"); absent when nothing is hidden. */
-function gateG19_footnote() {
-  skip('G19', 'the panel footnote says exactly what is hidden, and is absent when nothing is', WAIT);
-}
-/** G10 (panel part): the first control of the first Simple section is visible without scrolling in Properties for every kind and in Style and Render at 1024x700; the scroll offset is kept within 2 px; a toggle takes at most 100 ms to the next frame. */
-function gateG10_panelStability() {
-  skip('G10', 'panels keep their first control and scroll position across a toggle, in 100 ms', WAIT);
-}
-/** G11 (panel part, amendment A15): when the focused control disappears (switching to Simple) the focus moves to the section chip, the selected tab or the switch, never the page body; sizes of chips and the footnote button are at least 44 px; names contain the visible words. */
-function gateG11_panelFocusRepair() {
-  skip('G11', 'focus repair when the focused control disappears; chip and footnote button sizes and names', WAIT);
-}
-/** G12 (chip part): one screenshot per theme of a chip, its text at least 4.5:1. */
-function gateG12_chipLooks() {
-  skip('G12', 'one screenshot of the "more settings" chip per theme, text contrast at least 4.5:1', WAIT);
-}
-
-/** How many controls the live panels already mark with a level (to tell when the skipped gates are due). */
-async function probeSurfaces(browser) {
-  const ctx = await newContext(browser, { width: 1440, height: 900 });
+async function gateG2(browser) {
+  const G = 'G2';
+  const { ctx, page, ids } = await openDemo(browser);
   try {
-    const page = await openApp(ctx, 'demo=1&ids=fixed&level=all', { demo: true });
-    await page.evaluate(() => window.__store.getState().select(['l3']));
-    const counts = {};
-    for (const tab of ['layers', 'style', 'scene', 'assets', 'references']) {
-      await page.evaluate((t) => window.__store.getState().setUi({ rightTab: t }), tab);
-      await frames(page, 4);
-      counts[tab] = await page.evaluate(() => ({ levels: document.querySelectorAll('.rp-body [data-level]').length, roots: document.querySelectorAll('.rp-body [data-level-root]').length }));
+    for (const [id, name, go] of STATES) {
+      await go(page, ids);
+      const p = await look(page);
+      const rows = propsOnly(p);
+      check(G, `${name}: ${rows.length} settings at Simple (ceiling ${CEILING[id]})`, rows.length <= CEILING[id], rows.map((r) => r.name).join(' | '));
+      const scopes = p.chips.map((c) => c.scope);
+      check(G, `${name}: at most one chip per section (${scopes.join(', ') || 'none'})`, new Set(scopes).size === scopes.length, scopes.join(', '));
+      const bare = p.sections.filter((s) => s.settings === 0 && s.caret && !s.folded);
+      check(G, `${name}: no fold arrow on a section with only its chip`, bare.length === 0, JSON.stringify(bare));
     }
-    const total = Object.values(counts).reduce((a, c) => a + c.levels, 0);
-    const roots = Object.values(counts).reduce((a, c) => a + c.roots, 0);
-    info('surfaces', `${total} control(s) with a level and ${roots} panel root(s) in the live right panel at All settings (${Object.entries(counts).map(([k, c]) => `${k} ${c.levels}`).join(', ')})${total === 0 ? ': nothing declares levels yet, so the skipped gates stay skipped' : ': panels have started to declare levels, the skipped gates are coming due'}`);
-  } catch (e) {
-    info('surfaces', `could not probe: ${String(e.message).split('\n')[0]}`);
+    check(G, 'no page errors', page.__errors.length === 0, page.__errors.join('\n'));
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function gateG4(browser) {
+  const G = 'G4';
+  const { ctx, page, ids } = await openDemo(browser);
+  try {
+    check(G, 'the switch went to All settings', await goTo(page, 'all'));
+    for (const [, name, go] of STATES) {
+      await go(page, ids);
+      const p = await look(page);
+      check(G, `${name}: All settings has no chip and no footnote (${propsOnly(p).length} settings)`, p.chips.length === 0 && p.footnote === null, JSON.stringify({ chips: p.chips, footnote: p.footnote }));
+      check(G, `${name}: every Setting says its level`, p.settings.every((s) => /^(simple|more|all)$/.test(s.level)), JSON.stringify(p.settings.filter((s) => !/^(simple|more|all)$/.test(s.level))));
+      // (More… of the Camera section is the fold of the camera controls, which another part of the program owns)
+      const loose = p.loose.filter((x) => !/^▾?\s*More…$/.test(x));
+      check(G, `${name}: no control without a level`, loose.length === 0, loose.join(' | '));
+    }
+  } finally {
+    await ctx.close();
+  }
+}
+
+/** Changes that Simple hides on a photo piece: Wrinkles (`more`) and the Height section (`all` on a flat style). */
+const HIDE_CHANGES = (id) =>
+  window.__store.getState().updateProject((d) => {
+    const l = d.layers.find((x) => x.id === id);
+    l.look = { ...l.look, paper: { ...(l.look?.paper ?? {}), wrinkle: 0.9 } };
+    l.elevationMm = 6;
+  });
+/** Edge shadow in Render, Paper: a setting of the All settings view only, moved with the keyboard. */
+async function changeEdgeShadow(page) {
+  const was = await levelOf(page);
+  await goTo(page, 'all');
+  await openTab(page, 'scene');
+  await page.locator('.rp-body').getByRole('slider', { name: /^Edge shadow/ }).focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+  await goTo(page, was);
+}
+
+async function gateG6(browser) {
+  const G = 'G6';
+  const { ctx, page, ids } = await openDemo(browser);
+  try {
+    await pick(page, ids.image);
+    await page.evaluate(HIDE_CHANGES, ids.image);
+    await changeEdgeShadow(page);
+    await pick(page, ids.image);
+    for (const on of [true, false]) {
+      await page.evaluate((v) => window.__store.getState().setUi({ renderPreview: v }), on);
+      await page.evaluate(IDLE, { quietMs: 500, timeout: 120000 }).catch(() => false);
+      const same = (await page.evaluate(() => window.__store.getState().ui.renderPreview)) === on;
+      await page.evaluate(GRAB, 'n0');
+      await sleep(300);
+      await page.evaluate(GRAB, 'n1');
+      const noise = await page.evaluate(PXDIFF, ['n0', 'n1']);
+      for (const want of ['all', 'simple']) {
+        await goTo(page, want);
+        await page.evaluate(IDLE, { quietMs: 500, timeout: 120000 }).catch(() => false);
+        await page.evaluate(GRAB, 'after');
+        const d = await page.evaluate(PXDIFF, ['n1', 'after']);
+        check(G, `Render view ${on ? 'on' : 'off'}, to ${want === 'all' ? 'All settings' : 'Simple'}: the card's pixels stay the same (mean difference ${d ? d.mean.toFixed(3) : '?'})`, same && !!d && d.mean <= (noise?.mean ?? 0) + 0.01 && d.changed < 0.001, JSON.stringify({ same, d, noise }));
+      }
+    }
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function gateG8(browser) {
+  const G = 'G8';
+  const { ctx, page, ids } = await openDemo(browser);
+  try {
+    const seen = {};
+    for (const want of ['simple', 'all']) {
+      await goTo(page, want);
+      for (const [id, , go] of STATES) {
+        await go(page, ids);
+        const p = await look(page);
+        (seen[id] ??= {})[want] = { sections: p.sections.map((s) => s.title.replace(/\s*\(changed\)$/, '')), rows: propsOnly(p).map((r) => `${r.scope ?? ''}/${r.name}`) };
+      }
+    }
+    // a row of Simple may come later in All, never earlier than the row before it
+    const isSub = (small, big) => {
+      let i = 0;
+      for (const x of big) if (x === small[i]) i++;
+      return i === small.length;
+    };
+    for (const [id, name] of STATES) {
+      const { simple, all } = seen[id];
+      check(G, `${name}: sections in the same order (${simple.sections.join(', ') || 'none'})`, isSub(simple.sections, all.sections), JSON.stringify({ simple: simple.sections, all: all.sections }));
+      check(G, `${name}: settings in the same order (${simple.rows.length} of ${all.rows.length})`, isSub(simple.rows, all.rows), JSON.stringify({ simple: simple.rows, all: all.rows }));
+    }
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function gateG9(browser) {
+  const G = 'G9';
+  const { ctx, page, ids } = await openDemo(browser);
+  try {
+    await page.evaluate(() => window.__store.getState().updateProject((d) => void (d.styleId = 'cutglue')));
+    await pick(page, ids.image);
+    const chip = async (scope) => (await look(page)).chips.find((c) => c.scope === scope);
+    const resetHint = () => page.evaluate(() => document.querySelector('.rp-body .pp-paper button[title*="style"]')?.title ?? '');
+    const before = await chip('paper');
+    check(G, `Paper's chip before a change: "${before?.text}"`, !!before && !/changed/.test(before.name), JSON.stringify(before));
+    const popups = () => page.evaluate(() => document.querySelectorAll('.pk-dialog, .pk-toast').length);
+    const quiet = await popups();
+    await page.evaluate(HIDE_CHANGES, ids.image);
+    await frames(page, 4);
+    const after = await chip('paper');
+    check(G, `one hidden change is counted: "${after?.text}"`, /^\d+ more settings, 1 changed/.test(after?.text ?? '') && /1 of them changed from the style/.test(after?.name ?? ''), JSON.stringify(after));
+    const hint = await resetHint();
+    check(G, 'the reset hint names what Simple hides', /This also resets 1 changed setting that Simple does not show\./.test(hint), hint);
+    let p = await look(page);
+    check(G, `the hidden, changed Height section is marked in the footnote ("${p.footnote}")`, /Height \(changed\)/.test(p.footnote ?? ''), p.footnote);
+    check(G, 'nothing popped up about it', (await popups()) === quiet);
+    // the chip opens the changed row in place
+    await page.locator('[data-level-chip="paper"]').click();
+    await frames(page, 4);
+    p = await look(page);
+    const row = p.settings.find((s) => /Wrinkles/.test(s.name));
+    check(G, 'a click on the chip shows the changed setting', !!row && row.changed, JSON.stringify(p.settings.map((s) => s.name)));
+    await page.locator('[data-level-chip="paper"]').click();
+    // the footnote's link opens the hidden section in place, still at Simple
+    await page.locator('.lv-footnote [data-level-open="height"]').click();
+    await frames(page, 6);
+    const opened = await page.evaluate(() => ({ slider: !!document.querySelector('.rp-body .pp-height input[type=range]'), focusIn: !!document.activeElement?.closest?.('.pp-height') }));
+    check(G, 'a click on "Height" in the footnote opens the section there and moves the focus into it', opened.slider && opened.focusIn && (await levelOf(page)) === 'simple', JSON.stringify(opened));
+    await page.locator('.rp-body .pp-height').getByRole('button', { name: 'Hide Height' }).click();
+    await frames(page, 6);
+    const hidden = await page.evaluate(() => ({ section: !!document.querySelector('.rp-body .pp-height'), back: document.activeElement?.getAttribute('data-level-open') }));
+    check(G, '"Hide Height" puts it away and the focus goes back to its name', !hidden.section && hidden.back === 'height', JSON.stringify(hidden));
+    // reset clears the count
+    await page.locator('.rp-body .pp-paper').getByRole('button', { name: /Reset/ }).first().click();
+    await frames(page, 4);
+    const cleared = await chip('paper');
+    check(G, `Reset clears the count: "${cleared?.text}"`, !!cleared && !/changed/.test(cleared.name), JSON.stringify(cleared));
+    // an `all` setting that was changed is found from Simple too: Render, Paper, Edge shadow
+    await changeEdgeShadow(page);
+    p = await look(page);
+    const via = p.chips.find((c) => c.scope === 'scene-paper');
+    const inNote = /Paper \(changed\)/.test(p.footnote ?? '');
+    const asRow = p.settings.some((s) => /Edge shadow/.test(s.name) && s.changed);
+    check(G, `Render: the changed Edge shadow (an All setting) is noted at Simple (${asRow ? 'shown as a row' : via ? `chip "${via.text}"` : p.footnote})`, asRow || /changed|differs/.test(via?.name ?? '') || inNote, JSON.stringify({ chips: p.chips, footnote: p.footnote }));
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function gateG10b(browser) {
+  const G = 'G10b';
+  const { ctx, page, ids } = await openDemo(browser, { width: 1024, height: 700 });
+  try {
+    const firstSeen = () =>
+      page.evaluate(() => {
+        const root = document.querySelector('.rp-body');
+        const pane = [document.querySelector('.rp-props')].find((e) => e?.getBoundingClientRect().height > 0) ?? root;
+        const e = [...pane.querySelectorAll('.lv-setting :is(button, input, select, textarea)')].find((x) => x.getBoundingClientRect().height > 0);
+        if (!e) return null;
+        const r = e.getBoundingClientRect();
+        const box = pane.getBoundingClientRect();
+        return { top: Math.round(r.top), bottom: Math.round(r.bottom), limit: Math.round(Math.min(box.bottom, window.innerHeight)) };
+      });
+    for (const [id, name, go] of STATES) {
+      if (id === 'refs' || id === 'assets') continue;
+      await go(page, ids);
+      const f = await firstSeen();
+      check(G, `${name} at 1024x700: the first control is on screen without scrolling`, !!f && f.top < f.limit - 20, JSON.stringify(f));
+    }
+    // the scroll position and the time of a toggle, in the longest panel
+    await openTab(page, 'scene');
+    const at = () =>
+      page.evaluate(() => {
+        const body = [...document.querySelectorAll('.rp-body, .rp-body *')].find((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 40);
+        const base = body.getBoundingClientRect().top;
+        const s = [...body.querySelectorAll('section.pp-section')].find((e) => e.getBoundingClientRect().bottom > base + 1);
+        return { title: s?.querySelector('h1, h2, h3, .pk-panel-title')?.textContent?.trim(), top: s ? s.getBoundingClientRect().top - base : null };
+      });
+    await page.evaluate(() => {
+      const body = [...document.querySelectorAll('.rp-body, .rp-body *')].find((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 40);
+      body.scrollTop = 160;
+    });
+    await frames(page, 3);
+    const a = await at();
+    await page.keyboard.press('m');
+    await waitLevel(page, 'all');
+    await frames(page, 3);
+    const b = await at();
+    check(G, `to All settings: the section at the top stays where it was ("${a.title}", moved ${Math.abs(a.top - b.top).toFixed(1)} px)`, a.title === b.title && Math.abs(a.top - b.top) <= 2, JSON.stringify({ a, b }));
+    const ms = await page.evaluate(
+      (sel) =>
+        new Promise((res) => {
+          const t = performance.now();
+          document.querySelector(sel).click();
+          requestAnimationFrame(() => setTimeout(() => res(performance.now() - t), 0));
+        }),
+      SWITCH,
+    );
+    if (ms > 100) warn(G, `a toggle took ${Math.round(ms)} ms to the next frame (the aim is 100 ms on a real graphics card)`);
+    else pass(G, `a toggle takes ${Math.round(ms)} ms to the next frame (aim 100 ms)`);
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function gateG11b(browser) {
+  const G = 'G11b';
+  const { ctx, page, ids } = await openDemo(browser);
+  try {
+    await pick(page, ids.image);
+    const p = await look(page);
+    check(G, `every chip is at least 44 px high (${p.chips.map((c) => Math.round(c.h)).join(', ')})`, p.chips.length > 0 && p.chips.every((c) => c.h >= 43.5), JSON.stringify(p.chips));
+    check(G, "a chip's spoken name holds its visible count", p.chips.every((c) => c.name.toLowerCase().includes(/^\d+ more \w+/.exec(c.text)?.[0] ?? '?')), JSON.stringify(p.chips.map((c) => [c.text, c.name])));
+    const btn = await page.locator('.lv-footnote').getByRole('button', { name: 'Show all settings' }).boundingBox();
+    check(G, `"Show all settings" is at least 44 px high (${btn ? Math.round(btn.height) : '?'})`, !!btn && btn.height >= 43.5);
+    // the focused setting disappears: focus goes to its section's chip
+    await goTo(page, 'all');
+    await page.locator('.rp-body .pp-paper').getByRole('slider', { name: /^Wrinkles/ }).focus();
+    await page.keyboard.press('m');
+    await waitLevel(page, 'simple');
+    await frames(page, 3);
+    let where = await page.evaluate(() => document.activeElement?.getAttribute('data-level-chip') ?? document.activeElement?.className ?? null);
+    check(G, `Wrinkles had the focus when it was hidden: the focus is on Paper's chip`, where === 'paper', String(where));
+    // the chip opens with the keyboard and keeps the focus
+    await page.keyboard.press('Enter');
+    await frames(page, 3);
+    const open = await page.evaluate(() => ({ chip: document.activeElement?.getAttribute('data-level-chip'), open: document.activeElement?.getAttribute('aria-expanded') }));
+    check(G, 'Enter opens the chip and the focus stays on it', open.chip === 'paper' && open.open === 'true', JSON.stringify(open));
+    // from the chip to All: the focus goes into what the chip was hiding
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('m');
+    await waitLevel(page, 'all');
+    await frames(page, 3);
+    where = await page.evaluate(() => !!document.activeElement?.closest('.pp-paper .lv-setting'));
+    check(G, 'All settings while the chip had the focus: the focus is on a setting of Paper', where === true);
+    // the footnote button disappears with its footnote
+    await goTo(page, 'simple');
+    await page.locator('.lv-footnote').getByRole('button', { name: 'Show all settings' }).click();
+    await waitLevel(page, 'all');
+    await frames(page, 3);
+    check(G, '"Show all settings" shows them and never drops the focus on the page body', !(await activeInfo(page)).isBody && (await levelOf(page)) === 'all');
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function gateG12b(browser) {
+  const G = 'G12b';
+  mkdirSync(SHOTS, { recursive: true });
+  const { ctx, page, ids } = await openDemo(browser, { dpr: 2 });
+  try {
+    await pick(page, ids.image);
+    for (const theme of THEMES) {
+      await page.evaluate((t) => window.__store.getState().setUi({ theme: t }), theme);
+      await page.waitForFunction((t) => document.documentElement.dataset.theme === t, theme);
+      await page.waitForFunction(() => document.documentElement.dataset.textures === 'ready', null, { timeout: 20000 }).catch(() => {});
+      await page.mouse.move(700, 450);
+      const chip = page.locator('[data-level-chip="paper"]');
+      await chip.scrollIntoViewIfNeeded();
+      await sleep(400);
+      await chip.screenshot({ path: join(SHOTS, `chip-${theme}.png`) });
+      const low = [];
+      const ratios = [];
+      for (const sel of ['.lv-more-main', '.lv-more-sub']) {
+        const el = chip.locator(sel);
+        if (!(await el.count())) continue;
+        const ink = await page.evaluate(RGB_OF, await el.evaluate((e) => getComputedStyle(e).color));
+        const h = await page.addStyleTag({ content: `[data-level-chip] ${sel}{color:transparent !important}` });
+        await sleep(60);
+        const box = await el.boundingBox();
+        const png = await page.screenshot({ clip: box });
+        await h.evaluate((e) => e.remove());
+        const c = await page.evaluate(CONTRAST, { b64: png.toString('base64'), ink });
+        ratios.push(c.p5.toFixed(1));
+        if (c.p5 < 4.5) low.push(`${sel} ${c.p5.toFixed(2)}:1`);
+      }
+      check(G, `${theme}: the chip's words are at least 4.5:1 (${ratios.join(', ')})`, ratios.length > 0 && low.length === 0, low.join(', '));
+    }
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function gateG13(browser) {
+  const G = 'G13';
+  const { ctx, page, ids } = await openDemo(browser);
+  try {
+    const sets = [];
+    for (const skill of [0.05, 0.3, 0.5, 0.75, 0.97]) {
+      await page.evaluate((s) => window.__store.getState().updateProject((d) => void d.layers.forEach((l) => (l.look = { ...l.look, cut: { ...(l.look?.cut ?? {}), skill: s } }))), skill);
+      await pick(page, ids.image);
+      sets.push(propsOnly(await look(page)).map((s) => `${s.scope}/${s.name}`).join('|'));
+    }
+    check(G, 'the settings of a photo piece at Simple are the same for five skills, from beginner to expert', new Set(sets).size === 1, [...new Set(sets)].join('\n'));
+    for (const [what, fn] of [
+      ['another style', () => window.__store.getState().updateProject((d) => void (d.styleId = 'diorama'))],
+      ['another app look', () => window.__store.getState().setUi({ theme: 'midnight' })],
+      ['Render view off', () => window.__store.getState().setUi({ renderPreview: false })],
+    ]) {
+      await page.evaluate(fn);
+      await frames(page, 4);
+      check(G, `${what}: still Simple`, (await levelOf(page)) === 'simple');
+    }
+    const ui = () => page.evaluate(() => JSON.stringify([window.__store.getState().ui.theme, window.__store.getState().ui.renderPreview, window.__store.getState().project.styleId]));
+    const a = await ui();
+    await goTo(page, 'all');
+    check(G, 'All settings changes neither the app look, Render view nor the style', (await ui()) === a, `${a} -> ${await ui()}`);
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function gateG14(browser) {
+  const G = 'G14';
+  const { ctx, page, ids } = await openDemo(browser);
+  try {
+    // (while the renderer warms up its note lies over the card and takes the right-click)
+    await page.locator('.vp-warm').waitFor({ state: 'detached', timeout: 180000 });
+    const rowsOf = () => page.evaluate(() => [...document.querySelectorAll('[role="menu"]:not([data-state="closing"]) :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"])')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
+    const all = {};
+    for (const want of ['simple', 'all']) {
+      await goTo(page, want);
+      const got = {};
+      for (const m of ['File', 'Edit', 'Style', 'AI', 'View', 'Help']) {
+        await page.locator('.pk-topmenu', { hasText: m }).first().click();
+        await page.locator('[role="menu"]').first().waitFor();
+        await sleep(250);
+        got[m] = await rowsOf();
+        await page.keyboard.press('Escape');
+        await sleep(300);
+      }
+      await pick(page, ids.text);
+      const at = await page.evaluate((id) => {
+        const s = window.__store.getState();
+        const r = document.querySelector('.viewport').getBoundingClientRect();
+        const t = s.project.layers.find((l) => l.id === id).transform;
+        return { x: r.left + s.ui.panX + t.x * s.ui.zoom, y: r.top + s.ui.panY + t.y * s.ui.zoom };
+      }, ids.text);
+      await page.mouse.click(at.x, at.y, { button: 'right' });
+      await page.locator('[role="menu"]').first().waitFor();
+      await sleep(400);
+      got['right-click'] = await rowsOf();
+      await page.keyboard.press('Escape');
+      await sleep(300);
+      all[want] = got;
+    }
+    for (const m of Object.keys(all.simple)) check(G, `${m} menu: the same ${all.simple[m].length} rows at both levels`, all.simple[m].length > 0 && JSON.stringify(all.simple[m]) === JSON.stringify(all.all[m]), JSON.stringify({ simple: all.simple[m], all: all.all[m] }));
+  } finally {
+    await ctx.close();
+  }
+}
+
+/** An AI helper made of answers: it says it is there and keeps what it is asked. */
+async function playAiHelper(ctx, asked) {
+  const model = (name) => ({ available: true, loaded: true, name });
+  await ctx.route(/\/api\/health(\/|\?|$)/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, device: 'test', gpu: null, warmup: { done: true }, models: { segment: { ...model('test'), text: true }, matting: model('test'), generate: model('test') } }) }));
+  await ctx.route(/\/api\/generate(\/|\?|$)/, (r) => {
+    asked.push(r.request().postDataJSON());
+    return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'played by the level e2e' }) });
+  });
+}
+
+async function gateG17(browser) {
+  const G = 'G17';
+  const ctx = await newContext(browser);
+  const asked = [];
+  await playAiHelper(ctx, asked);
+  try {
+    const page = await openApp(ctx, 'demo=1&ids=fixed', { demo: true });
+    // --- Make a picture: values set at All settings, sent from Simple
+    await goTo(page, 'all');
+    const menu = async (m, item) => {
+      await page.locator('.pk-topmenu', { hasText: m }).first().click();
+      await page.getByRole('menuitem', { name: item }).first().click();
+    };
+    await menu('AI', /^Make a picture/);
+    const gen = page.locator('.pk-dialog').last();
+    await gen.getByRole('textbox').first().fill('a red ball');
+    const make = gen.getByRole('button', { name: /^Make / });
+    await page.waitForFunction(() => [...document.querySelectorAll('.pk-dialog button')].some((b) => /^Make /.test(b.textContent.trim()) && !b.disabled), null, { timeout: 30000 });
+    await gen.getByText('Wide', { exact: true }).click();
+    await gen.getByRole('textbox', { name: 'Things to avoid' }).fill('snow');
+    const many = gen.getByRole('slider', { name: /How many/ });
+    await many.focus();
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+    // (the switch and the M key are out of reach under a dialog: close it, switch, open it again; the dialog keeps its values)
+    await page.keyboard.press('Escape');
+    await gen.waitFor({ state: 'detached' });
+    await goTo(page, 'simple');
+    await menu('AI', /^Make a picture/);
+    await gen.getByRole('textbox').first().fill('a red ball');
+    const n = await page.evaluate(() => {
+      const root = document.querySelector('.pk-dialog');
+      const vis = (e) => e.getBoundingClientRect().height > 0;
+      return [...root.querySelectorAll('.lv-setting')].filter((e) => !e.parentElement.closest('.lv-setting') && [...e.querySelectorAll('*')].some(vis)).length + [...root.querySelectorAll('button, input, select, textarea')].filter((e) => !e.closest('.lv-setting') && e.tabIndex >= 0 && vis(e)).length;
+    });
+    check(G, `Make a picture with the AI helper there: ${n} controls at Simple (ceiling 9)`, n <= 9);
+    const recap = (await gen.locator('.lv-recap').allTextContents()).join(' ');
+    check(G, `the line under its chip tells the hidden values ("${recap}")`, /wide/i.test(recap) && /snow|avoid/i.test(recap), recap);
+    await make.click();
+    for (let i = 0; i < 40 && !asked.length; i++) await sleep(250);
+    const q = asked[0] ?? {};
+    check(G, `the request from Simple carries them (${q.width}x${q.height}, avoid "${q.negative ?? q.negative_prompt ?? ''}", count ${q.count ?? q.num_images ?? q.n})`, q.width > q.height && JSON.stringify(q).includes('snow') && JSON.stringify(q).includes('red ball') && (q.count ?? q.num_images ?? q.n) === 4, JSON.stringify(q).slice(0, 600));
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await sleep(500);
+    // --- Export at Simple: open the chip, choose the big picture, close the chip again: the choice still counts
+    const exp = page.locator('.pk-dialog[aria-label="Export image"]');
+    await page.locator('.pk-quick').getByRole('button', { name: /^Export/ }).click();
+    await exp.waitFor();
+    await sleep(600);
+    const chip = exp.locator('[data-level-chip]');
+    await chip.click();
+    await exp.locator('.pk-chip, [role="radio"]').filter({ hasText: '2×' }).first().click();
+    await chip.click();
+    check(G, 'Export: the size is hidden again behind the chip', (await exp.locator('.pk-chip, [role="radio"]').filter({ hasText: '2×' }).count()) === 0);
+    const line = (await exp.locator('.lv-recap').textContent()) ?? '';
+    const px = /(\d+) × (\d+) px/.exec(line)?.slice(1).map(Number) ?? null;
+    check(G, `Export: the line under the chip tells the chosen size ("${line}")`, px?.[0] === 3000, line);
+    const dl = page.waitForEvent('download', { timeout: 400000 });
+    await exp.getByRole('button', { name: /^Export (PNG|JPEG)/ }).click();
+    const file = readFileSync(await (await dl).path());
+    const got = file[0] === 0x89 ? [file.readUInt32BE(16), file.readUInt32BE(20)] : null;
+    check(G, `the exported file has the chosen size (${got?.join('x')})`, !!px && !!got && got[0] === px[0] && got[1] === px[1], JSON.stringify({ px, got }));
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function gateG18(browser) {
+  const G = 'G18';
+  const { ctx, page, ids } = await openDemo(browser);
+  try {
+    await pick(page, ids.text);
+    const lock = (id) => page.evaluate((id) => !!document.querySelector(`.lp-row[data-node-id="${id}"] button[aria-label*="ock" i]`), id);
+    check(G, 'an unlocked row has no lock button at Simple', !(await lock(ids.text)));
+    await page.evaluate((id) => window.__store.getState().updateProject((d) => void (d.layers.find((l) => l.id === id).locked = true)), ids.text);
+    await frames(page, 4);
+    check(G, 'a locked row shows its lock at Simple, so it can be opened', await lock(ids.text));
+    // --- Render: Warmth is decided by the device: the note's link opens the hidden cause
+    await openTab(page, 'scene');
+    await goTo(page, 'all');
+    const device = page.locator('#sc-wb').locator('.pk-chip, [role="radio"], button').filter({ hasText: 'Device' }).first();
+    const canDevice = await device.isEnabled().catch(() => false);
+    if (canDevice) await device.click();
+    else info(G, 'White balance "Device" is not on offer with this look, so the Warmth note has nothing to say');
+    await goTo(page, 'simple');
+    const link = page.locator('[data-level-peek-link="scene-mood"]');
+    if (await link.count()) {
+      await link.first().click();
+      await frames(page, 4);
+      check(G, "the Warmth note's link opens White balance", await page.locator('#sc-wb').isVisible());
+    } else {
+      const shown = await page.locator('#sc-wb').isVisible().catch(() => false);
+      check(G, 'White balance is on screen by itself (the only extra setting of Mood is shown as a row), so no link is needed', shown);
+    }
+    // --- the cutting mat: a hidden tool in use shows its button
+    await page.evaluate(() => window.__store.getState().select([]));
+    await page.locator('.pk-topmenu', { hasText: 'Edit' }).first().waitFor();
+    await pick(page, ids.image);
+    await page.locator('.rp-props').locator('button[title*="on the cutting mat"]').first().click();
+    const mat = page.locator('.pk-dialog.cm-dialog');
+    await mat.locator('.cm-tools').waitFor();
+    await sleep(800);
+    const wand = mat.locator('.cm-tools').getByRole('button', { name: /^Magic wand/ });
+    check(G, 'the magic wand is not in the tool strip at Simple', (await wand.count()) === 0);
+    await page.keyboard.press('w');
+    await sleep(300);
+    check(G, 'its key W picks it, and then its button is there', (await wand.count()) === 1);
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function gateG19(browser) {
+  const G = 'G19';
+  const { ctx, page, ids } = await openDemo(browser);
+  try {
+    await page.evaluate(() => window.__store.getState().updateProject((d) => void (d.styleId = 'cutglue')));
+    const FORM = /^(A few more settings are only in All settings\.|Not shown here: [^.]+?(, and a few more settings)?\.)$/;
+    for (const [, name, go] of STATES) {
+      await go(page, ids);
+      const p = await look(page);
+      if (p.footnote === null) {
+        await goTo(page, 'all');
+        const more = await look(page);
+        await goTo(page, 'simple');
+        const same = propsOnly(more).length === propsOnly(p).length + p.chips.length * 0;
+        const byChip = p.chips.reduce((n, c) => n + Number(/^(\d+)/.exec(c.text)?.[1] ?? 0), 0);
+        check(G, `${name}: no footnote, and every hidden setting is behind a chip (${propsOnly(p).length} + ${byChip} of ${propsOnly(more).length})`, same || propsOnly(p).length + byChip === propsOnly(more).length);
+      } else check(G, `${name}: "${p.footnote}"`, FORM.test(p.footnote), p.footnote);
+    }
+    await pick(page, ids.image);
+    const names = await page.locator('.lv-footnote [data-level-open]').allTextContents();
+    check(G, `the names in the footnote are buttons (${names.join(', ')})`, names.length > 0);
+    await page.locator('.lv-footnote').getByRole('button', { name: 'Show all settings' }).click();
+    check(G, '"Show all settings" turns the switch on', await waitLevel(page, 'all'));
+    await frames(page, 3);
+    check(G, 'and the footnote is gone', (await page.locator('.rp-body .lv-footnote').count()) === 0);
   } finally {
     await ctx.close();
   }
@@ -1078,19 +1601,35 @@ async function probeSurfaces(browser) {
 // ------------------------------------------------------------------------------------------------ run
 const GATES = [
   ['G1', gateG1],
+  ['G2', gateG2],
+  ['G4', gateG4],
+  ['G6', gateG6],
   ['G7', gateG7],
+  ['G8', gateG8],
+  ['G9', gateG9],
   ['G10', gateG10],
+  ['G10b', gateG10b],
   ['G11', gateG11],
+  ['G11b', gateG11b],
   ['G12', gateG12],
+  ['G12b', gateG12b],
+  ['G13', gateG13],
+  ['G14', gateG14],
   ['G15', gateG15],
+  ['G17', gateG17],
+  ['G18', gateG18],
+  ['G19', gateG19],
   ['G20', gateG20],
 ];
-const SKIPPED = [gateG2_ceilings, gateG3_firstCardJourney, gateG4_allUnchanged, gateG6_cardUnchangedWithHiddenValues, gateG8_orderPreserved, gateG9_hiddenButChanged, gateG10_panelStability, gateG11_panelFocusRepair, gateG12_chipLooks, gateG13_independence, gateG14_menusComplete, gateG17_hiddenValuesReachTheResult, gateG18_stateEscapes, gateG19_footnote];
 
-const browser = await chromium.launch({ channel: 'msedge', headless: !HEADED, args: ['--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-unsafe-swiftshader'] });
+// Microsoft Edge by default; --browser takes a channel name or the path of another Chromium
+const BROWSER = flag('browser') && flag('browser') !== true ? String(flag('browser')) : 'msedge';
+const byPath = /[\\/]/.test(BROWSER);
+const angle = process.platform === 'win32' ? 'd3d11' : 'swiftshader';
+const browser = await chromium.launch({ ...(byPath ? { executablePath: BROWSER } : { channel: BROWSER }), headless: !HEADED, args: ['--ignore-gpu-blocklist', `--use-angle=${angle}`, '--enable-unsafe-swiftshader'] });
 try {
   for (const [id, run] of GATES) {
-    if (ONLY && !ONLY.includes(id)) continue;
+    if (ONLY && !ONLY.includes(id.toUpperCase())) continue;
     console.log(`${id}`);
     const t0 = Date.now();
     try {
@@ -1100,13 +1639,10 @@ try {
     }
     console.log(`  (${id} took ${Math.round((Date.now() - t0) / 1000)} s)`);
   }
-  console.log('Gates that wait for the panels to declare levels');
-  for (const f of SKIPPED) if (!ONLY || ONLY.includes(f.name.match(/^gate(G\d+)/)[1])) f();
-  if (!ONLY) await probeSurfaces(browser);
 } catch (e) {
   fail('run', 'the run crashed', e.stack || e);
 } finally {
   await browser.close().catch(() => {});
 }
-console.log(`\n${failures ? `${failures} FAILURE(S)` : 'all level checks passed'}: ${passes} passed, ${failures} failed, ${skips} skipped. Screenshots: ${SHOTS}`);
+console.log(`\n${failures ? `${failures} FAILURE(S)` : 'all level checks passed'}: ${passes} passed, ${failures} failed. Screenshots: ${SHOTS}`);
 process.exit(failures ? 1 : 0);

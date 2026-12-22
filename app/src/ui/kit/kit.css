@@ -1,7 +1,8 @@
 /*
  * Paper-craft UI kit. Colours/fonts/textures come from CSS variables set by ui/theme/ThemeProvider.
  * Rules of the house: text is never rotated (except cut-out headings), never clipped and never
- * filtered; paper is drawn in ::before / .pk-sheet layers behind it.
+ * filtered; paper is drawn in ::before / .pk-sheet layers behind it. This file lays the controls out;
+ * their paper (cut, edge, shadow, lift, press, focus) is in paper.css.
  */
 :root {
   --ui-bg: #3b3129;
@@ -108,7 +109,7 @@
   position: absolute;
   z-index: 3;
   pointer-events: none;
-  transform: translate(-50%, -50%) rotate(var(--tape-rot));
+  transform: translate(-50%, -50%) rotate(calc(var(--tape-rot, 0deg) + var(--tape-jit, 0deg) * var(--pk-tape-mess)));
   filter: drop-shadow(0 0.6px 0.6px rgba(0, 0, 0, 0.22));
 }
 .pk-tape-face {
@@ -216,7 +217,7 @@
 :root {
   --pk-motion-in: 180ms;
   --pk-motion-out: 140ms;
-  --pk-motion-press: 80ms;
+  --pk-motion-press: 60ms;
   --pk-motion-ease: cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
@@ -242,52 +243,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  filter: var(--ui-chip-shadow);
-  transition: transform 0.12s ease, filter 0.12s ease;
   -webkit-tap-highlight-color: transparent;
-}
-.pk-btn::before,
-.pk-iconbtn::before,
-.pk-chip::before,
-.pk-tab::before,
-.pk-dialog-close::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  clip-path: var(--chip-clip);
-  background-color: var(--chip-paper);
-  background-image: var(--chip-light), var(--tex-chip);
-  background-size: 100% 100%, 256px 256px;
-  transform: rotate(var(--chip-rot, 0deg));
-}
-.pk-btn:hover:not(:disabled),
-.pk-iconbtn:hover:not(:disabled),
-.pk-chip:hover,
-.pk-tab:hover,
-.pk-color-btn:hover,
-.pk-dialog-close:hover {
-  transform: translateY(-1.5px);
-  filter: var(--ui-chip-shadow-hover);
-}
-.pk-btn:active:not(:disabled),
-.pk-iconbtn:active:not(:disabled),
-.pk-chip:active,
-.pk-tab:active,
-.pk-color-btn:active,
-.pk-dialog-close:active {
-  transform: translateY(0.5px);
-  filter: var(--ui-chip-shadow-press);
-  transition-duration: 0.04s;
-}
-.pk-btn:focus-visible,
-.pk-iconbtn:focus-visible,
-.pk-chip:focus-visible,
-.pk-tab:focus-visible,
-.pk-color-btn:focus-visible,
-.pk-dialog-close:focus-visible {
-  outline: 2px dashed var(--ui-focus);
-  outline-offset: 3px;
 }
 .pk-btn.is-active,
 .pk-iconbtn.is-active,
@@ -299,7 +255,6 @@
 .pk-iconbtn:disabled {
   opacity: 0.5;
   cursor: default;
-  filter: var(--ui-chip-shadow-press);
 }
 
 /* buttons */
@@ -325,42 +280,16 @@
   color: #fff6ee;
 }
 .pk-btn-plain {
-  /* no paper of its own: written straight onto whatever it sits on */
+  /* a thin see-through slip (paper.css) in the ink of whatever it sits on */
   color: var(--ui-ink);
-  filter: none;
   padding-left: 8px;
   padding-right: 8px;
-}
-.pk-btn-plain::before {
-  clip-path: none;
-  background: transparent;
-  transform: none;
-}
-.pk-btn-plain:hover:not(:disabled) {
-  filter: none;
-  transform: none;
-}
-.pk-btn-plain:hover:not(:disabled)::before {
-  /* highlighter swipe */
-  background: var(--ui-highlight);
-  clip-path: polygon(2px 22%, 98% 14%, 100% 82%, 1px 90%);
-}
-.pk-btn-plain.is-active::before {
-  background: var(--ui-highlight);
-  clip-path: polygon(2px 22%, 98% 14%, 100% 82%, 1px 90%);
 }
 .pk-btn-plain.is-active {
   color: inherit;
 }
 .pk-btn-tape {
-  filter: drop-shadow(0 0.6px 0.6px rgba(0, 0, 0, 0.25));
-  color: var(--ui-ink);
-}
-.pk-btn-tape::before {
-  clip-path: var(--tape-clip);
-  background-color: var(--ui-tape);
-  background-image: var(--tex-tape), linear-gradient(180deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0) 40%, rgba(0, 0, 0, 0.05));
-  background-size: 96px 48px, 100% 100%;
+  color: var(--pk-tape-ink, var(--ui-ink));
 }
 .pk-size-sm.pk-btn {
   font-size: 15px;
@@ -401,17 +330,6 @@
 }
 .pk-iconbtn-plain {
   color: var(--ui-ink);
-  filter: none;
-}
-.pk-iconbtn-plain::before {
-  background: transparent;
-}
-.pk-iconbtn-plain:hover:not(:disabled)::before,
-.pk-iconbtn-plain.is-active::before {
-  background: var(--ui-highlight);
-}
-.pk-iconbtn-plain:hover:not(:disabled) {
-  filter: none;
 }
 
 /* choice chips */
@@ -454,20 +372,6 @@ html[data-theme='newsprint'] .pk-chip {
   clip-path: var(--sw-clip);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
 }
-.pk-chip.is-active::after {
-  /* a little tick drawn on the chosen chip */
-  content: '';
-  position: absolute;
-  right: 3px;
-  top: 2px;
-  width: 13px;
-  height: 11px;
-  background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 11'%3E%3Cpath d='M1.5 6 L4.8 9.3 L11.8 1.4' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 11'%3E%3Cpath d='M1.5 6 L4.8 9.3 L11.8 1.4' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
-  opacity: 0.9;
-}
-
 /* tabs: index flags */
 .pk-tabs {
   display: flex;
@@ -480,14 +384,13 @@ html[data-theme='newsprint'] .pk-chip {
 .pk-tab {
   --chip-paper: color-mix(in srgb, var(--tab-paper) 42%, var(--ui-chip));
   color: var(--ui-chip-ink);
-  padding: 6px 13px 10px;
+  padding: 8px 13px;
   font-size: 16px;
-  transform: translateY(5px);
 }
 /* narrow tab rows (side panels, six flags in ~340 px): no icons, so every label fits on one row without being clipped */
 @container (max-width: 420px) {
   .pk-tab {
-    padding: 6px 7px 10px;
+    padding: 8px 7px;
     gap: 3px;
     font-size: 15px;
   }
@@ -495,42 +398,15 @@ html[data-theme='newsprint'] .pk-chip {
     display: none;
   }
 }
-.pk-tab:hover {
-  transform: translateY(2px);
-}
-.pk-tab:active {
-  transform: translateY(4px);
-}
 .pk-tab.is-active {
   --chip-paper: var(--tab-paper);
   color: var(--tab-ink);
-  transform: translateY(0);
   z-index: 2;
-  filter: var(--ui-chip-shadow-hover);
 }
 .pk-tab .pk-icon {
   width: 20px;
   height: 20px;
 }
-/* flag swap (UI-24/25): the old flag drops, the new one rises; transform + filter only, from the shared tokens.
-   No transition on first paint (the transition only runs when a state changes) and none under Less motion. */
-.pk-tab {
-  transition: transform var(--pk-motion-in) var(--pk-motion-ease), filter var(--pk-motion-in) var(--pk-motion-ease);
-}
-.pk-tab:not(.is-active) {
-  transition-duration: var(--pk-motion-out);
-}
-.pk-tab:active {
-  transition-duration: var(--pk-motion-press);
-}
-@media (prefers-reduced-motion: reduce) {
-  .pk-tab,
-  .pk-tab:not(.is-active),
-  .pk-tab:active {
-    transition: none;
-  }
-}
-
 /* ------------------------------------------------------------------ paper strips and tape tab (UI-01..04)
    Panel titles are a torn strip of chip paper glued on the sheet (1 px paper-edge shadow, per-theme colour from
    --ui-chip / --ui-chip-ink, contrast pinned by paperStrip.test.ts). The strip is drawn in ::before/::after with
@@ -589,7 +465,7 @@ html[data-theme='newsprint'] .pk-chip {
   margin-left: -15px;
   z-index: 1;
   pointer-events: none;
-  transform: rotate(-4deg);
+  transform: rotate(calc(-4deg * var(--pk-tape-mess)));
   background-color: var(--ui-tape);
   background-image: var(--tex-tape);
   background-size: 96px 48px;
@@ -634,17 +510,10 @@ html[data-theme='newsprint'] .pk-chip {
   padding: 6px 11px 7px;
   width: 100%;
   box-sizing: border-box;
-  clip-path: var(--chip-clip);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.2), inset 0 -2px 0 var(--ui-line);
-  outline: none;
 }
 .pk-input::placeholder {
   color: var(--ui-ink-soft);
   opacity: 0.8;
-}
-.pk-input:focus {
-  /* a pen line under the field + a faint outline, instead of a browser-blue rectangle */
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.2), inset 0 -3px 0 var(--ui-focus), inset 0 0 0 1px color-mix(in srgb, var(--ui-focus) 40%, transparent);
 }
 .pk-textarea {
   resize: vertical;
@@ -744,7 +613,6 @@ html[data-theme='newsprint'] .pk-chip {
 .pk-range-paper {
   position: absolute;
   inset: 0;
-  filter: drop-shadow(0 1px 0.5px rgba(0, 0, 0, 0.25));
   pointer-events: none;
 }
 .pk-range-strip {
@@ -753,10 +621,8 @@ html[data-theme='newsprint'] .pk-chip {
   right: 0;
   top: 8px;
   height: 8px;
-  clip-path: var(--strip-clip);
   background-color: var(--ui-input);
   background-image: var(--tex-notepad);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 .pk-range-fill {
   position: absolute;
@@ -764,7 +630,6 @@ html[data-theme='newsprint'] .pk-chip {
   top: 7px;
   height: 10px;
   width: calc(var(--pct) * (100% - 22px) + 11px);
-  clip-path: var(--fill-clip);
   background-color: var(--ui-accent);
   background-image: var(--chip-light), var(--tex-chip);
 }
@@ -904,25 +769,6 @@ html[data-theme='newsprint'] .pk-chip {
   height: 30px;
   padding: 0;
 }
-.pk-color-btn::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  clip-path: var(--chip-clip);
-  background: #fffdf7;
-  transform: rotate(var(--chip-rot));
-}
-.pk-color-btn::after {
-  content: '';
-  position: absolute;
-  inset: 4px 4px 7px 4px;
-  z-index: -1;
-  clip-path: var(--chip-clip);
-  background: var(--swatch);
-  transform: rotate(var(--chip-rot));
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
-}
 .pk-color-pop {
   position: fixed;
   z-index: 400;
@@ -943,22 +789,7 @@ html[data-theme='newsprint'] .pk-chip {
   border: 0;
   padding: 0;
   cursor: pointer;
-  background: var(--swatch);
-  clip-path: var(--chip-clip);
-  box-shadow: inset 0 -2px 3px rgba(0, 0, 0, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.35);
-  transition: transform 0.08s;
-}
-.pk-color-cell:hover {
-  transform: scale(1.14) rotate(-3deg);
-}
-.pk-color-cell.is-active {
-  box-shadow: inset 0 0 0 2px #fffdf7, inset 0 0 0 3.5px rgba(0, 0, 0, 0.55);
-}
-/* (the cell is clipped to its hand-cut outline, which would clip an outline: the ring is drawn inside it) */
-.pk-color-cell:focus-visible {
-  outline: none;
-  transform: scale(1.14) rotate(-3deg);
-  box-shadow: inset 0 0 0 2px #fffdf7, inset 0 0 0 4.5px var(--ui-focus);
+  background: none;
 }
 .pk-color-group {
   margin: 0 0 4px;
@@ -1109,19 +940,8 @@ html[data-theme='newsprint'] .pk-chip {
   font-size: 24px;
   line-height: 1.15;
   color: var(--ui-accent-ink);
-  filter: var(--ui-chip-shadow);
+  --chip-paper: var(--ui-accent);
   white-space: nowrap;
-}
-.pk-cutout-strip::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  clip-path: var(--chip-clip);
-  background-color: var(--ui-accent);
-  background-image: var(--chip-light), var(--tex-chip);
-  background-size: 100% 100%, 256px 256px;
-  transform: rotate(var(--chip-rot));
 }
 
 /* ------------------------------------------------------------------ misc */
@@ -1305,9 +1125,6 @@ html[data-theme='newsprint'] .pk-chip {
   .pk-dialog-backdrop[data-state='closing'] .pk-dialog {
     animation: none;
   }
-  .pk-psel-btn {
-    transition: none;
-  }
   .pk-psel-pop,
   .pk-psel-pop[data-state='closing'] {
     animation: none;
@@ -1355,26 +1172,7 @@ html[data-theme='newsprint'] .pk-chip {
   font-family: var(--ui-font);
   font-size: var(--ui-font-size);
   line-height: 1.15;
-  filter: var(--ui-chip-shadow);
-  transition: transform 0.12s ease, filter 0.12s ease;
-}
-.pk-psel-btn::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  clip-path: var(--chip-clip);
-  background-color: var(--ui-chip);
-  background-image: var(--chip-light), var(--tex-chip);
-  background-size: 100% 100%, 256px 256px;
-}
-.pk-psel-btn:hover:not(:disabled) {
-  transform: translateY(-1.5px);
-  filter: var(--ui-chip-shadow-hover);
-}
-.pk-psel-btn:focus-visible {
-  outline: 2px dashed var(--ui-focus);
-  outline-offset: 3px;
+  --chip-paper: var(--ui-chip);
 }
 .pk-psel-btn:disabled {
   opacity: 0.5;
@@ -1404,7 +1202,6 @@ html[data-theme='newsprint'] .pk-chip {
   background-color: var(--ui-chip);
   background-image: var(--chip-light), var(--tex-chip);
   background-size: 100% 100%, 256px 256px;
-  clip-path: var(--chip-clip);
 }
 .pk-psel-opt {
   display: flex;

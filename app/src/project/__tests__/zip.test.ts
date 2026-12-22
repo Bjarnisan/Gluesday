@@ -94,6 +94,7 @@ describe('optional layer fields in files (cutScale, photoAdjust, grainAngle)', (
     const L = (id: string) => json.layers.find((l: { id: string }) => l.id === id);
     L(img.id).cutScale = -2;
     L(shp.id).grainAngle = 'x';
+    L(img.id).photoAdjustBypass = true; // "Show original" left on when the file was written
     const n = normalizeProject(json, []);
     const gi = n.layers.find((l) => l.id === img.id) as typeof img;
     const gs = n.layers.find((l) => l.id === shp.id) as typeof shp;
@@ -101,6 +102,7 @@ describe('optional layer fields in files (cutScale, photoAdjust, grainAngle)', (
     expect(gi.cutScale).toBeUndefined();
     expect(gi.grainAngle).toBeCloseTo(Math.PI / 2, 9);
     expect(gi.photoAdjust).toEqual({ v: 1, brightness: 100 });
+    expect(gi.photoAdjustBypass).toBeUndefined();
     expect(gs.cutScale).toBe(1000);
     expect(gs.grainAngle).toBeUndefined();
     expect(gt.photoAdjust).toBeUndefined();

@@ -126,6 +126,18 @@ html[data-theme='midnight'] {
   --ic-edge: rgba(5, 8, 20, 0.7);
 }
 
+/* ---------------------------------------------------------------- paper edges per look (kit/paper.css has the defaults, kraft).
+   --pk-edge-tone is what the cut edge of a control's paper is mixed with: dark where the paper is light; on Midnight the paper is dark and
+   its lighter core shows instead. --pk-slip is the paper of the layer rows, --pk-tape-ink the words on a
+   tape button where the look's own ink does not read on its tape. */
+html[data-theme='construction'] { --pk-edge-tone: #3a2c12; --pk-cast: 0 20 10; }
+html[data-theme='newsprint'] { --pk-edge-tone: #1c1a16; --pk-edge-mix: 58%; --pk-cast: 0 0 0; }
+html[data-theme='holiday'] { --pk-edge-tone: #3a2110; --pk-tape-ink: #fffaf0; --pk-tape-paper: #a81f29; }
+html[data-theme='midnight'] {
+  --pk-edge-tone: #dbe6ff; --pk-edge-mix: 60%; --pk-cast: 0 0 0; --pk-halo: #0d1324; --pk-slip: #435179; --pk-tape-ink: #141b2e; --pk-vellum: rgba(190, 210, 255, 0.1);
+}
+html[data-theme='corkboard'] { --pk-edge-tone: #3a2008; --pk-cast: 40 20 5; }
+
 /* ===== Gluesday side boards: the tool strip and the right panel as card boards lying on the work surface  =====
    Cascade note: ui/theme/theme.css is loaded BEFORE kit.css, panels.css and app.css (checked in the real style order). A rule placed in
    theme.css that has the same specificity as a kit / panels rule therefore LOSES. Every rule below that has to beat a later file carries one
@@ -160,8 +172,9 @@ html[data-theme='midnight'] { --ui-board-thick: 2px; --ui-board-over: 8px; }
 .bar-sheet-l .pk-sheet-paper { filter: drop-shadow(1px 0 0 rgba(10, 5, 0, 0.6)) drop-shadow(3px 1px 2px rgba(10, 5, 0, 0.4)) drop-shadow(7px 4px 8px rgba(10, 5, 0, 0.45)); }
 .bar-sheet-r .pk-sheet-paper { filter: drop-shadow(-1px 0 0 rgba(10, 5, 0, 0.6)) drop-shadow(0 1px 3px rgba(10, 5, 0, 0.45)) drop-shadow(0 4px 8px rgba(10, 5, 0, 0.42)); }
 
-/* ---- marks drawn straight on the board (not on a panel): focus rings and the layer-list fold grip use the board ink.
+/* ---- marks drawn straight on the board (not on a panel): the help mark's focus ring and the layer-list fold grip use the board ink (kit controls
+   carry their own paper ring behind the stitches, kit/paper.css).
    .tb-help:focus-visible and .rp-split-grip are styled in panels.css (loaded after theme.css), hence the extra class. ---- */
-.toolbar .tb-slot > .pk-iconbtn:focus-visible, .toolbar .tb-help:focus-visible, .rightpanel .rp-tabs .pk-tab:focus-visible { outline-color: var(--ui-board-ink); }
+.toolbar .tb-help:focus-visible { outline-color: var(--ui-board-ink); }
 .rightpanel .rp-split .rp-split-grip { background: repeating-linear-gradient(90deg, var(--ui-board-ink) 0 4px, transparent 4px 7px); box-shadow: none; }
 .rightpanel .rp-split:focus-visible .rp-split-grip { box-shadow: 0 0 0 2px var(--ui-board-ink); }

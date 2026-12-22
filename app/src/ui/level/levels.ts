@@ -54,7 +54,7 @@ export function isShown(tier: ControlLevel, level: InterfaceLevel, peeked: boole
   return level === 'all' || tier === 'simple' || (tier === 'more' && peeked);
 }
 
-/** Whether a section declared at `declared` has any frame at all at this interface level. */
-export function isSectionShown(declared: SectionLevel, level: InterfaceLevel): boolean {
-  return level === 'all' || declared === 'simple';
+/** Whether a section declared at `declared` has any frame at all at this interface level (`opened`: its link in the panel footnote was used). */
+export function isSectionShown(declared: SectionLevel, level: InterfaceLevel, opened = false): boolean {
+  return level === 'all' || declared === 'simple' || opened;
 }

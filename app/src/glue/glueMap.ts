@@ -44,7 +44,7 @@
  */
 import type { CutResult, Ring } from '../build/types';
 import type { GlueParams, GlueTypeId, PaperType, PieceLook } from '../model/types';
-import { beyondHumanScale } from '../model/skill';
+import { beyondHumanScale, ladderToResearch } from '../model/skill';
 import { cockleRidgeAngle } from '../model/grain';
 import { hashSeed } from '../util/random';
 import { pressingSpreadScale, pressingWetScale } from './contact';
@@ -180,14 +180,15 @@ export function inkFeatherShow(look: PieceLook, paper: PaperType): number {
 }
 
 /**
- * Pressing paper onto wet glue traps a few small air blisters (0 = none: dry adhesives, and a God-like hand that presses
- * perfectly flat). Scales with how wet the glue is, how much was spread and how clumsy the press; capped at 0.9 (gain raised in look check round 2).
+ * Pressing paper onto really wet glue (PVA, glitter glue; never the nearly dry glue stick) leaves a few low air blisters and
+ * creases: the share of 15 mm cells that hold one. Most at Daycare (at most 0.3), about a quarter of that at Weekend crafter,
+ * none from Master paper artist up (a practised hand rubs the air out).
  */
 export function pressBubbleShow(look: PieceLook): number {
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
-  if (wet < 0.3) return 0;
-  const clumsy = beyondHumanScale(look.cut.skill) * (1 - Math.min(1, Math.max(0, look.cut.skill)) * 0.6);
-  return Math.min(0.9, wet * (0.4 + 0.6 * look.glue.amount) * clumsy * 1.25);
+  if (wet < 0.7) return 0;
+  const clumsy = 1 - ladderToResearch(look.cut.skill); // 1 Daycare, 0.25 Weekend crafter, 0 from Master up
+  return 0.3 * wet * (0.4 + 0.6 * look.glue.amount) * clumsy;
 }
 
 /**

@@ -7,7 +7,7 @@
  * (structured clone). Plus: picture invariants, privacy of the default, structural sharing (G6),
  * and a second generation (open -> edit -> save -> open).
  */
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { useStore, type HistoryEntry } from '../../../state/store';
 import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../../model/factory';
@@ -22,9 +22,23 @@ import { normalizeProject, unpackProject, type PackedAsset } from '../../zip';
 import { countDistinct, deepEqualJson } from '../diff';
 import { GATES, type FileEncodeOptions, type HistoryEntryV2 } from '../format';
 import { encodeFileHistory, peekFileHistory, projectNeeds, readFileHistory } from '../file';
-import { encodeRecordHistory, restoreRecordHistory, summarizeRecordHistory } from '../record';
+import { encodeRecordHistory, restoreRecordHistory as restoreRecordHistoryNow, summarizeRecordHistory } from '../record';
 import { shiftHistory } from '../nav';
 import { deepFreeze, fakeBytes, jsonClone, makeRaw, zipWithHistory } from './helpers';
+
+/**
+ * These tests are about WHAT is restored. With the real clock a busy computer runs into the 1.5 s restore budget and leaves
+ * older steps out, which is right in the app and noise here. The budget has its own fake-clock tests (file, restore, hostile).
+ */
+const FIXED_CLOCK = (): number => 0;
+const restoreRecordHistory: typeof restoreRecordHistoryNow = (...a) => {
+  const spy = vi.spyOn(performance, 'now').mockReturnValue(0);
+  try {
+    return restoreRecordHistoryNow(...a);
+  } finally {
+    spy.mockRestore();
+  }
+};
 
 const st = () => useStore.getState();
 
@@ -303,7 +317,7 @@ function saveAndOpen(doc: Project, past: HistoryEntryV2<Project>[], future: Hist
   const up = unpackProject(bytes);
   const raw = makeRaw(bytes);
   const registered = new Set(up.assets.keys());
-  const res = readFileHistory(raw, up.project, { renamedFrom: null, isRegistered: (id) => registered.has(id), now: () => performance.now() });
+  const res = readFileHistory(raw, up.project, { renamedFrom: null, isRegistered: (id) => registered.has(id), now: FIXED_CLOCK });
   for (const a of res.extraAssets) registered.add(a.meta.id);
   return { enc, bytes, up, raw, res, registered, opts };
 }
@@ -514,7 +528,7 @@ describe('h1-verify: trimming at the byte, step and picture caps (random caps, m
         // the reader keeps exactly what the writer kept
         const up = unpackProject(bytes);
         const reg = new Set(up.assets.keys());
-        const res = readFileHistory(makeRaw(bytes), up.project, { renamedFrom: null, isRegistered: (id) => reg.has(id), now: () => performance.now() });
+        const res = readFileHistory(makeRaw(bytes), up.project, { renamedFrom: null, isRegistered: (id) => reg.has(id), now: FIXED_CLOCK });
         if (res.past.length !== enc.kept.undo || res.future.length !== enc.kept.redo) problems.push(`${tag}: reader kept ${res.past.length}+${res.future.length}, writer ${enc.kept.undo}+${enc.kept.redo}: ${res.problems[0]}`);
         if (res.left.undo !== enc.left.undo || res.left.redo !== enc.left.redo) problems.push(`${tag}: reader left ${JSON.stringify(res.left)} vs writer ${JSON.stringify(enc.left)}`);
       }
@@ -532,7 +546,7 @@ describe('h1-verify: frozen inputs (the store freezes; normalizeProject shares)'
     const main = deepFreeze(up.project);
     const before = JSON.stringify(main);
     const reg = new Set(up.assets.keys());
-    const res = readFileHistory(makeRaw(bytes), main, { renamedFrom: null, isRegistered: (id) => reg.has(id), now: () => performance.now() });
+    const res = readFileHistory(makeRaw(bytes), main, { renamedFrom: null, isRegistered: (id) => reg.has(id), now: FIXED_CLOCK });
     expect(res.problems).toEqual([]);
     expect(res.past.length).toBe(enc.kept.undo);
     expect(JSON.stringify(main)).toBe(before);
