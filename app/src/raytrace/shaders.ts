@@ -338,7 +338,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
       if (h.tri == NONE) {
         var sky = envL(d);
         if (mirrored.x + mirrored.y + mirrored.z > 0.0) { var r = roomL(normalize(d + away)); if (soft) { r *= /*SOFT_A*/ 1.22 / (1.0 + r / /*SOFT_B*/ 30.0); } sky = mix(sky, r, mirrored); }
-        ${photo('sky = skyL(d); if (b > 0u) { let ps = skyPdf(d); sky *= pdfPrev * pdfPrev / (pdfPrev * pdfPrev + ps * ps); }')}
+        ${photo('sky = skyL(d); if (b > 0u) { let ps = skyPdf(d); sky *= pdfPrev * pdfPrev / (pdfPrev * pdfPrev + ps * ps); sky += gleam * gleamL(d); }')}
         ${plain(`if (b == 0u && P.tilted > 0.5) { sky = ${ROUND_IT} / P.exposure; }`)}
         L += min(thr * sky, vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
       let T = tris[h.tri]; let A = attrs[h.tri]; var m = scn.mats[T.mat & MAT_IX];
@@ -352,7 +352,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
       ${v} s = look.s; let ns = s.n; let col = look.col;
       if (b == 0u && P.tilted < 0.5 && P.c2 > 0.0) { away = vec3f((p.xy - vec2f(P.c0, P.c1)) / P.c2 * select(1.0, /*PRINT_CURL*/ 1.12, m.extra.w > 0.0), 0.0); soft = m.extra.w > 0.0; }
       ${plain(FADES)}
-      if (b == 0u) { sA += vec4f(col * thr, p.z); sN += vec4f(ns, 0.0); }
+      if (b == 0u) { sA += vec4f(col * thr${photo(' / fair')}, p.z); sN += vec4f(ns, 0.0); }
 
       ${v} up = p - ng * min(P.sink, m.thickness * 0.5); ${v} down = p - ng * (m.thickness * 0.5);
 ${photo(BODY_STEP)}

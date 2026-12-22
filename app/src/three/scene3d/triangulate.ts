@@ -348,10 +348,12 @@ export function* triangulateSteps(rings: readonly Ring[], spacing: number, inner
     // (before the wide lattice, while the walk from point to point is short; to and fro for the same reason)
     const step = fine.mm, n = Math.ceil((x1 - x0) / step);
     yield;
-    for (let y = y0 + step * 0.4, r = 0, seen = 0; y < y1; y += step * 0.866, r++) for (let i = 0; i < n; i++) {
+    for (let y = y0 + step * 0.4, r = 0, seen = 0, laid = 0; y < y1; y += step * 0.866, r++) for (let i = 0; i < n; i++) {
       if (++seen % 20000 === 0) yield;
       const k = r % 2 ? n - 1 - i : i, x = x0 + step * (k + (r % 2 ? 0.27 : 0.77)), yy = y + (x - x0) * 0.013;
-      if (fine.at(x, yy) && inner(x, yy) > 0.4 * step) m.insert(x, yy);
+      if (!(fine.at(x, yy) && inner(x, yy) > 0.4 * step)) continue;
+      m.insert(x, yy);
+      if (++laid % 4000 === 0) yield;
     }
   }
   if (fine) yield;

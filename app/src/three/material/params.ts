@@ -4,7 +4,7 @@
  * Sources: references/research/RENDER_REALISM.md (R-05, R-09, R-13, R-16, R-18).
  */
 import type { PaperType, PrintModeId } from '../../model/types';
-import { getPaperSurface, sheetTransmittance, toothOf } from '../../model/papers';
+import { formationOf, getPaperSurface, paleFibresOf, sheetTransmittance, toothOf } from '../../model/papers';
 import { dyePowerOf, transmissionCv } from '../../model/transmission';
 
 export type PaperSide = 'front' | 'back' | 'wall';
@@ -77,7 +77,7 @@ export interface PaperPbr {
 }
 
 /** Undyed wood pulp is visibly uneven: CV of formation and of single fibres (photos: kraft strip 3 %, box liner 4.5 %, newsprint). */
-const RAW_PULP: Partial<Record<string, [number, number]>> = { kraft: [0.018, 0.03], cardboard: [0.02, 0.03], newspaper: [0.009, 0.05], parchment: [0.012, 0.02] };
+const RAW_PULP: Partial<Record<string, [number, number]>> = { kraft: [0.026, 0.045], cardboard: [0.02, 0.03], newspaper: [0.009, 0.05], parchment: [0.012, 0.02] };
 
 const COAT_SIGMA_UM: Partial<Record<string, number>> = {
   'glossy-photo': 0.03,
@@ -105,8 +105,8 @@ const SMOOTH_TOOTH: Partial<Record<string, number>> = { cardstock: 0.08, printer
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
-/** `baseLum`: linear luminance of the sheet's own colour (deep colours show the fibres more). */
-export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { thicknessMm?: number; print?: Exclude<PrintModeId, 'auto'>; lpi?: number; wrinkle?: number; baseLum?: number } = {}): PaperPbr {
+/** `pale`: how light the sheet's own colour is (papers.ts paleness): deep colours show the fibres and the clouds more. */
+export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { thicknessMm?: number; print?: Exclude<PrintModeId, 'auto'>; lpi?: number; wrinkle?: number; pale?: number } = {}): PaperPbr {
   const s = getPaperSurface(paper.id);
   const thick = opts.thicknessMm ?? paper.thicknessMm;
   const coatedFront = COAT_SIGMA_UM[paper.id] !== undefined || (paper.metallic ?? 0) > 0;
@@ -158,10 +158,10 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     formMm: s.formMm,
     mottleCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[0] ?? (
       // (real dyed paper: 0.5-0.8 %; the root keeps the calmer papers of the table apart without going flat)
-      clamp(0.003 + 0.012 * Math.sqrt(s.albedo[0]), 0.003, 0.008)),
+      clamp(0.003 + 0.012 * Math.sqrt(s.albedo[0]), 0.003, 0.008) * (opts.pale === undefined ? 1 : formationOf(s, opts.pale) / Math.max(s.albedo[0], 1e-6))),
     blotchCv: plain ? 0 : 0.15 * s.albedo[3],
-    fibreCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[1] ?? clamp(0.045 * (opts.baseLum === undefined ? s.toothAlbedo : toothOf(s, opts.baseLum)), 0, 0.018),
-    lightFibres: plain ? 0 : s.albedo[1],
+    fibreCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[1] ?? clamp(0.045 * (opts.pale === undefined ? s.toothAlbedo : toothOf(s, opts.pale)), 0, 0.018),
+    lightFibres: plain ? 0 : opts.pale === undefined ? s.albedo[1] : paleFibresOf(s, opts.pale),
     darkFlecks: plain ? 0 : 2 * s.albedo[2],
     fleckTint: s.fleckTint,
     grazing: metal > 0 || isGlitter ? 0 : clamp(0.55 + 0.5 * (s.sss.T / 0.2), 0.55, 1) * (gloss > 0.4 ? 0.5 : 1),

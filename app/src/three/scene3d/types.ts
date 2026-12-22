@@ -101,12 +101,16 @@ export interface SheetMaterial {
   /** 0 matte .. 1 mirror coating; metallic 0..1. */
   gloss: number;
   metallic: number;
+  /** Fire has eaten into it: a side that is not on the card's own outline is charred. */
+  charred?: boolean;
   decal: Decal | null;
   /** Offsets of procedural texture, so two sheets never show the same patch. */
   seed: number;
 }
 
 export interface Sheet3D {
+  /** (final picture) It was on the card when that was crumpled: its print has cracked where Scene3D.cracks says. */
+  cracked?: boolean;
   /** Stable: 'card', '<layerId>/<pieceKey>', with '#flap0' etc. */
   id: string;
   layerId: string | null;
@@ -226,6 +230,8 @@ export interface Leaf3D {
 }
 
 export interface Scene3D {
+  /** (final picture) Where print broke in the folds of a crumpled card, over the whole card (RGBA8, colour times coverage). */
+  cracks?: { width: number; height: number; data: Uint8Array };
   /** Changes when anything in the scene does. */
   version: string;
   /** Card width, height, mm; thickness of the card sheet. */

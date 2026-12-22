@@ -18,6 +18,7 @@ export const NEEDS = [
   'foil',
   'coat', // glossy papers
   'dots', // printed as dots
+  'wool', // cotton wool
   'solid', // see-through bodies no matter is known for: threads of hot glue
 ] as const;
 export type Need = (typeof NEEDS)[number];
@@ -39,6 +40,7 @@ export function needsOf(materials: readonly RtMaterial[]): Set<Need> {
       out.add('clear');
       if (clear.crepe > 0) out.add('crepe');
       if (clear.kind === 'dye' || clear.kind === 'wax') out.add('marks');
+      if (clear.kind === 'wool') out.add('wool');
       if (clear.kind === 'chips' || clear.kind === 'gel') out.add('chips');
     } else if (m.body || m.gel || (m.opacity ?? 1) < 1) out.add('solid');
     if (m.paper && m.flakeMm) out.add('chips');
@@ -73,7 +75,8 @@ export function needsOfCard(p: Project): Set<Need> {
     if (l.kind === 'tape') add(l.tape === 'duct' || l.tape === 'electrical' ? [] : ['clear'], WORDS[l.tape]);
     else if (l.kind === 'glue') add(WORDS[l.glue]);
     else if (l.kind === 'glitter') add(['clear', 'chips']);
-    else if (l.kind !== 'craft') {
+    else if (l.kind === 'craft') add(l.craft === 'cotton' ? ['clear', 'wool'] : []);
+    else {
       const { paper, glue } = resolveLook(p, l);
       // (what a piece is stuck down with shows as a smear, which any photo knows; but hot glue draws threads)
       add(WORDS[paper.type], WORDS[paper.printMode], glue.type === 'hot-glue' ? ['clear', 'solid'] : []);
