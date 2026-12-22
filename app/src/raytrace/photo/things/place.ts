@@ -26,6 +26,8 @@ export interface Ground {
   /** The card takes 0..w by 0..h. */
   w: number;
   h: number;
+  /** How far a point is from the card and from what it hides; none = from its box, a sheet that lies there. */
+  from?: (x: number, y: number) => number;
   /** How far a shadow goes over the table for every mm of height. */
   shadow: [number, number];
   /** Where a point of the table shows in the picture, -1..1 both ways inside it. */
@@ -51,9 +53,35 @@ const TRIES = 900;
 
 export const fromCard = (x: number, y: number, w: number, h: number): number => Math.hypot(Math.max(0, -x, x - w), Math.max(0, -y, y - h));
 
+/** The outline round points of the table (corners in turn). */
+export function outline(points: readonly (readonly [number, number])[]): [number, number][] {
+  const p = points.map(([x, y]): [number, number] => [x, y]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (from: [number, number][]): [number, number][] => {
+    const out: [number, number][] = [];
+    for (const q of from) {
+      while (out.length > 1 && (out[out.length - 1][0] - out[out.length - 2][0]) * (q[1] - out[out.length - 2][1]) - (out[out.length - 1][1] - out[out.length - 2][1]) * (q[0] - out[out.length - 2][0]) <= 0) out.pop();
+      out.push(q);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(p), ...half([...p].reverse())];
+}
+
+/** How far a point is from such an outline; 0 = inside. */
+export function fromOutline(o: readonly [number, number][], x: number, y: number): number {
+  let inside = true, best = Infinity;
+  for (let i = 0; i < o.length; i++) {
+    const [ax, ay] = o[i], [bx, by] = o[(i + 1) % o.length], ex = bx - ax, ey = by - ay;
+    if (ex * (y - ay) - ey * (x - ax) < 0) inside = false;
+    const t = Math.min(1, Math.max(0, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey || 1)));
+    best = Math.min(best, Math.hypot(x - ax - t * ex, y - ay - t * ey));
+  }
+  return inside ? 0 : best;
+}
+
 /** A place for each, in this order; null = there is none. */
 export function place(rnd: () => number, things: readonly Footprint[], g: Ground): (Pose | null)[] {
-  const taken: [number, number, number][] = [];
+  const taken: [number, number, number][] = [], from = g.from ?? ((x: number, y: number) => fromCard(x, y, g.w, g.h));
   return things.map((t) => {
     let best: Pose | null = null, top = -Infinity;
     for (let i = 0; i < TRIES; i++) {
@@ -67,9 +95,9 @@ export function place(rnd: () => number, things: readonly Footprint[], g: Ground
       const gap = Math.max(GAP, 0.6 * t.high);
       let ok = true, shown = 0, near = 0, side = 0;
       for (const [px, py, r] of cover) {
-        const d = fromCard(px, py, g.w, g.h);
+        const d = from(px, py);
         const under = g.under(px, py, r);
-        if (d < r + gap || [0.5, 1].some((k) => fromCard(px + g.shadow[0] * t.high * k, py + g.shadow[1] * t.high * k, g.w, g.h) < r + 3) || !under || (side && under !== side)
+        if (d < r + gap || [0.5, 1].some((k) => from(px + g.shadow[0] * t.high * k, py + g.shadow[1] * t.high * k) < r + 3) || !under || (side && under !== side)
           || taken.some((q) => Math.hypot(q[0] - px, q[1] - py) < q[2] + r + 1)) {
           ok = false;
           break;
