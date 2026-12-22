@@ -15,6 +15,8 @@ import type { Vec2 } from '../model/types';
 
 /** A burnt edge is brown in the middle of the sheet too: no white core shows. */
 const CHAR_CORE = '#2a1a10';
+/** The pale strip of a torn edge (G below 0, build/rasterize.ts) is gone where the paper is this brown, or this near (mm) to a hole. */
+const STRIP_BURNS = 0.3, STRIP_NEAR_MM = 1.5;
 
 /** fbm as 0..1 (the app's is -1..1), like the noise of the fire and of the live view. */
 const noise01 = (x: number, y: number, seed: number, wavelength: number, octaves: number): number =>
@@ -177,7 +179,7 @@ export function burnPieces(pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] {
     const fields = new Float32Array(p.fields);
     const glue = p.glue ? new Uint8ClampedArray(p.glue) : null;
     const ink = p.ink ? { ...p.ink, map: new Uint8ClampedArray(p.ink.map) } : undefined;
-    let paperLeft = false, holeInPaper = false;
+    let paperLeft = false, holeInPaper = false, torn = false;
     for (let j = 0; j < h; j++)
       for (let i = 0; i < w; i++) {
         const k = j * w + i, q = 4 * k;
@@ -221,6 +223,11 @@ export function burnPieces(pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] {
           // ragged in the same places, and a thread of it must not be left hanging over the hole
           if (glue && fields[q] <= 0 && f.dist[k] < 1.6) glue[q + 1] = glue[q + 2] = 0;
         }
+        if (fields[q + 1] < -0.5) {
+          // the strip shows the colour of the core, which knows nothing of the fire: there the scorched face goes on to the edge
+          torn = true;
+          if (f.s[k] > STRIP_BURNS || f.dist[k] < STRIP_NEAR_MM) fields[q + 1] = -1;
+        }
         if (fields[q] > 0) paperLeft = true;
         colour(albedo, q, f, k, w, h, i, j, mx, my, !!p.paper.metallic);
       }
@@ -240,7 +247,8 @@ export function burnPieces(pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] {
       glue,
       ink,
       rings,
-      paper: holeInPaper && !p.paper.dyedThrough ? { ...p.paper, coreColor: CHAR_CORE } : p.paper,
+      // (a charred core would blacken the strip of a torn edge all the way round, far from the fire)
+      paper: holeInPaper && !torn && !p.paper.dyedThrough ? { ...p.paper, coreColor: CHAR_CORE } : p.paper,
       version: `${p.version}:${o.tag}`,
     });
   }
