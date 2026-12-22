@@ -7904,6 +7904,16 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: the owner: "Yes, as a match I hold myself".
 - Evidence: `app/src/burn/`, `model/burn.ts`, `build/burnPiece.ts`, tests `burn/__tests__/burn.test.ts`; tried in a headless browser in all three renderers. Not tried: a real printer, a touch screen.
 
+**DOC-283 · The things on the card put on a show in a toy theatre, to watch and to send as a film** — *Met* · user
+
+- File > Put on a show: a cast list with a picture of each piece (the hero, also acts, scenery, stays out), suggested by the program; one press starts. Save or send > Send to someone > A show: the film, MP4 (WebM where the browser cannot), with the craft sounds and one switch for them. The show is silent in the program.
+- You choose who the hero is. The choice is kept in the card (`show`, version 1) and undone like any change. What is stuck onto a figure (eyes, buttons, stickers, hand lettering, tape) travels with it; a group plays as one.
+- Skill is the stagehand: two or three mishaps at Daycare, different from card to card, none at Master and God-like. Fourteen troubles and fifteen mishaps. After the bow the curtain shuts and the greeting is the last thing seen in front of it; a card with no words ends on "THE END", one with no figure has a short show.
+- Hands stay out of the picture except where a mishap needs one, and then it is a paper glove on a paper sleeve.
+- Nothing of it is loaded before a show is asked for. The card is only read, in every renderer.
+- Source: the owner: "Yes, to watch and to send as a film"; "you choose who the hero is, and save the show as a film; the hands are made better or kept out of the picture."
+- Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers. Not tried: a phone, a touch screen, a card that opens, a very large card.
+
 ## User interface (UI)
 
 The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 116 requirements (52 met, 35 partly met, 3 in progress, 11 designed, 8 standing rules, 7 superseded).
@@ -10851,3 +10861,9 @@ Carried by: RND-175, RND-177, CUT-178, DOC-275. The question was whether the can
 > I really liked the effect of the candle giving of light
 
 Carried by: RND-175, RND-176. Said about the experiment where one blows on the card. Blowing itself got a No.
+
+### U082 · 22 Dec 2026 (time not recorded)
+
+> Yes, to watch and to send as a film
+
+Carried by: DOC-283. The owner's answer to the toy theatre experiment.

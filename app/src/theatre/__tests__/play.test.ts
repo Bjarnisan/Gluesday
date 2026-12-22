@@ -66,6 +66,7 @@ describe('the little play', () => {
         expect(p.duration, name).toBeLessThan(writePlay(full, skill).duration + 2);
       }
     expect(writePlay(poor['words only'], 1).duration).toBeLessThan(11);
+    expect(writePlay(poor['one figure only'], 1).duration).toBeLessThan(13);
   });
   it('lets the person pick the hero, whatever it is', () => {
     const picked = full.map((t) => (t.id === 't' ? { ...t, lead: true } : t));

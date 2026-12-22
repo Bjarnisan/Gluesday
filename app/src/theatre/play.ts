@@ -212,7 +212,9 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
   const own = open.filter((k) => !['jump', 'sneeze', 'sleepy', 'rain', 'parcel', 'lifted'].includes(k));
   const pool = [...open, ...own, ...own];
   const picked = pool[Math.floor(rnd() * pool.length)];
-  const trouble: Trouble | 'none' = hero ? (force.trouble && can[force.trouble] ? force.trouble : picked) : 'none';
+  // (one piece alone: a short show, a hop and a bow)
+  const solo = things.filter((t) => t.role !== 'letter').length <= 1;
+  const trouble: Trouble | 'none' = hero && !(solo && !force.trouble) ? (force.trouble && can[force.trouble] ? force.trouble : picked) : 'none';
 
   const needs: Record<Mishap, boolean> = {
     sticks: true, upside: !!hero, treeFalls: !!scenery.length && trouble !== 'wind', snap: letters.length > 1, faceplant: !!hero, slips: true,
@@ -514,6 +516,11 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
     move(f.id, t + 3.4, t + 4.1, { x: friendMark, z: -58 }, { walk: true });
     lines.push(`The ${nice(f.name)} gives chase.`);
     t += 4.2;
+  } else if (hero) {
+    hop(H.id, t, 34);
+    hop(H.id, t + 0.5, 20);
+    lines.push(`The ${nice(H.name)} is pleased to be here.`);
+    t += 1.1;
   } else {
     // nobody to act: the scenery has its own small dance
     for (const [i, s] of scenery.entries()) for (let k = 0; k < 4; k++) move(s.id, t + i * 0.15 + k * 0.45, t + 0.45 + i * 0.15 + k * 0.45, { roll: k === 3 ? 0 : (k % 2 ? -1 : 1) * 0.14 });
