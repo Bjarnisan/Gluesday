@@ -2,12 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import { PAGE_IDS, type FoldKind, type PageId } from '../../../model/pages';
 import { foldCard, pageProject } from '../../../model/pages';
-import { createProject } from '../../../model/factory';
+import { createProject, createShapeLayer } from '../../../model/factory';
 import type { Scene3D } from '../../../three/scene3d';
 import { bookFrom } from '../../../ui/pages/card3d/folded';
 import { aim, anglesOf, shotSize, STANDING } from '../../photo/camera';
-import { addThings, covered } from '../../photo/things';
-import { fromOutline, outline } from '../../photo/things/place';
+import { addThings, covered, seenFrom } from '../../photo/things';
+import { fromOutline, outline, sliver } from '../../photo/things/place';
 import type { RtScene, V3 } from '../../scene';
 import { leafAt, panel, putDown, stand, type FoldedCard, type Pages } from '../standing';
 
@@ -119,5 +119,29 @@ describe('a folded card in a photo', () => {
       expect(behind).toBe(0);
     }
     expect(laid / 12).toBeGreaterThan(4); // (there is room for them)
+  });
+
+  it('in another view than the first, a standing card shows no tool as a sliver', { timeout: 60000 }, () => {
+    let shown = 0, left = 0;
+    for (const id of ['p_1', 'p_2', 'p_3', 'p_4', 'p_5', 'p_6']) for (const other of STANDING.slice(1)) {
+      const { card, project } = folded('side'), at = stand(project, card, { pose: 'standing' }, LAMP), lamp: V3 = [-900, -100, 380];
+      const body = { points: at.points, face: at.face, wide: card.book.W, yaw: at.yaw }, [sw, sh] = shotSize(project, { pose: 'standing' }), aspect = sw > sh ? 4 / 3 : 3 / 4;
+      const rt: RtScene = { meshes: [], materials: [], textures: [], lights: [], env: { zenith: [1, 1, 1], horizon: [1, 1, 1] }, view: { x: 0, y: 0, width: at.w, height: at.h }, cameraHeightMm: 0, seed: 1 };
+      const heart = createShapeLayer(project, 'heart', '#b3202a');
+      const poses = addThings(rt, { ...project, id, layers: [heart] }, { w: at.w, h: at.h, top: at.face[2], mat: null, lamp, angle: other.id, stands: { body, angle: STANDING[0], aspect } });
+      const c = aim(other, at.w, at.h, at.face[2], aspect, lamp[0], body), seen = seenFrom(c, TABLE), hidden = covered(at.points, c.eye);
+      const sees = (x: number, y: number, up: number): [number, number] => (fromOutline(hidden, x, y) === 0 ? [9, 9] : seen(x, y, up));
+      // (the tools: pencil, scissors, glue stick; one is drawn if anything lies inside its circles)
+      for (const q of poses.filter((p) => p.tool)) {
+        const drawn = rt.meshes.some((m) => m.positions.some((x, i) => i % 3 === 0 && q.cover.some(([a, b, r]) => Math.hypot(x - a, m.positions[i + 1] - b) < 0.8 * r)));
+        if (!drawn) left++;
+        else {
+          shown++;
+          expect(sliver(q.cover, q.high, sees), `${id} ${other.name}`).toBe(false);
+        }
+      }
+    }
+    console.log('tools in the other views: drawn', shown, 'left out', left);
+    expect(shown).toBeGreaterThan(6);
   });
 });

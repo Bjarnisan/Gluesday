@@ -5,7 +5,7 @@ import type { Project } from '../../../model/types';
 import type { RtScene } from '../../scene';
 import { ANGLES, aim } from '../camera';
 import { addThings, cardFacts, seenFrom } from '../things';
-import { fromCard } from '../things/place';
+import { fromCard, sliver } from '../things/place';
 
 const scene = (): RtScene => ({ meshes: [], materials: [], textures: [], lights: [], env: { zenith: [1, 1, 1], horizon: [1, 1, 1] }, view: { x: 0, y: 0, width: 127, height: 178 }, cameraHeightMm: 0, seed: 1 });
 // (a window low on the left)
@@ -88,6 +88,36 @@ describe('things on the table', { timeout: 60000 }, () => {
     expect(made.cuts[0].size).toBeGreaterThan(10);
     const sewn = cardFacts({ ...p, layers: [{ ...heart, look: { glue: { type: 'stitched' }, cut: { tool: 'knife' } } }] });
     expect(sewn).toMatchObject({ scissors: false, glueStick: false, sewn: true });
+  });
+
+  it('puts no large tool between the card and the camera', () => {
+    const near: number[][] = [];
+    for (const id of IDS) {
+      const p = createProject(), rt = scene();
+      const poses = addThings(rt, { ...p, id, layers: [createShapeLayer(p, 'heart', '#b3202a')] }, at);
+      // (tools: scissors and glue, and the pencil, which may lie along the edge)
+      for (const q of poses) if (q.tool) {
+        const x = q.cover.reduce((a, c) => a + c[0], 0) / q.cover.length, y = q.cover.reduce((a, c) => a + c[1], 0) / q.cover.length;
+        if (y > at.h + 10) near.push([x, y, Math.abs(Math.sin(q.turn)), q.high]);
+      }
+    }
+    // (only the pencil, which is low, and lying along)
+    for (const [, , across, high] of near) {
+      expect(high).toBeLessThan(10);
+      expect(across).toBeLessThan(0.5);
+    }
+  });
+
+  it('knows a sliver of a tool from a tool and from none', () => {
+    // (a picture that ends at x = 100 both ways)
+    const seen = (x: number, y: number): [number, number] => [x / 100, y / 100];
+    const stick = (from: number): [number, number, number][] => Array.from({ length: 6 }, (_, i) => [from + 20 * i, 0, 13]);
+    expect(sliver(stick(0), 26, seen)).toBe(false); // well in
+    expect(sliver(stick(90), 26, seen)).toBe(true); // one end only
+    expect(sliver(stick(108), 26, seen)).toBe(true); // only its side reaches in
+    expect(sliver(stick(130), 26, seen)).toBe(false); // not there
+    expect(sliver([[115.5, 118, 25]], 8, seen)).toBe(true); // a wide loop, only just over a corner
+    expect(sliver(stick(130), 26, seen, [-1, 0])).toBe(true); // not there, but its shadow is
   });
 
   it('keeps the rules with every tool there is', () => {
