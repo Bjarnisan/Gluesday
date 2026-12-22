@@ -22,11 +22,12 @@
  */
 
 /** Bytes of the uniform block. */
-export const PARAMS_BYTES = 192;
+export const PARAMS_BYTES = 224;
 export const LIGHT_FLOATS = 20;
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { BODY_BINDINGS, BODY_BOUNCE, BODY_START, BODY_STEP, BODY_WGSL, COLOUR_EDGE } from './matter/body';
 import { CLEAR_MEET } from './matter/clear';
+import { PHOTO_CAMERA, PHOTO_SKY, PHOTO_WGSL } from './photo/wgsl';
 import type { Quality } from './quality';
 import { SURFACE_WGSL } from './surface';
 
@@ -44,6 +45,7 @@ struct Params {
   spp: u32, bounces: u32, lightCount: u32, flags: u32,
   farZ: f32, lightPowerSum: f32, clampL: f32, rowCount: u32,
   eye: vec3f, tilted: f32, camFwd: vec3f, c0: f32, camRight: vec3f, c1: f32, camDown: vec3f, c2: f32,
+  lens: vec4f, focus: vec4f,   // photo: x = radius of the lens opening; the plane that is sharp (normal, distance from 0)
 };
 @group(0) @binding(0) var<uniform> P: Params;
 `;
@@ -66,7 +68,7 @@ struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32,
  * from the card centre, u = (radius, D^2 + a^2, a^2), v = (tau, dir.z, 0), rad = what a white flat sheet at the card centre
  * shows (render/light.ts falloff, tempered by tau). kind 2: the same at infinity, u.x = sine of its half-angle.
  */
-struct Light { center: vec3f, power: f32, u: vec3f, area: f32, v: vec3f, kind: f32, dir: vec3f, p1: f32, rad: vec3f, p2: f32 };
+struct Light { center: vec3f, power: f32, u: vec3f, area: f32, v: vec3f, kind: f32, dir: vec3f, p1: f32, rad: vec3f, p2: f32 };   // (p1: shape of a lamp of a photo)
 struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, mats: array<Mat> };
 
 @group(0) @binding(1) var<storage, read> nodes: array<Node>;
@@ -238,11 +240,12 @@ fn lampHit(o: vec3f, d: vec3f, tmax: f32) -> vec4f {
     if (t <= 0.0 || t >= best) { continue; }
     let q = o + d * t - L.center;
     if (abs(dot(q, L.u)) > dot(L.u, L.u) || abs(dot(q, L.v)) > dot(L.v, L.v)) { continue; }
-    best = t; r = vec4f(L.rad, (L.power / P.lightPowerSum) * t * t / (L.area * -c));
+    var rad = L.rad;${photo(` let g = glow(L.p1, dot(q, L.u) / dot(L.u, L.u), dot(q, L.v) / dot(L.v, L.v)); if (g.x < 0.0) { continue; } rad *= g;`)}
+    best = t; r = vec4f(rad, (L.power / P.lightPowerSum) * t * t / (L.area * -c));
   }
   return r;
 }
-
+${photo(PHOTO_WGSL)}
 ${SURFACE_WGSL}${photo(BODY_WGSL)}
 fn tent(x: f32) -> f32 { return select(1.0 - sqrt(2.0 - 2.0 * x), sqrt(2.0 * x) - 1.0, x < 0.5); }
 
@@ -260,7 +263,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     var o = vec3f(xy, P.farZ); var d = vec3f(0.0, 0.0, -1.0);
     if (P.tilted > 0.5) {
       let q = (xy - P.view.xy) / P.view.zw * 2.0 - 1.0;
-      o = P.eye; d = normalize(P.camFwd + P.camRight * q.x + P.camDown * q.y);
+      o = P.eye; d = normalize(P.camFwd + P.camRight * q.x + P.camDown * q.y);${photo(PHOTO_CAMERA)}
     } else if (P.camHeight > 0.0) { o = vec3f(P.view.xy + P.view.zw * 0.5, P.camHeight); d = normalize(vec3f(xy, 0.0) - o); }
     var thr = vec3f(1.0); var L = vec3f(0.0); var pdfPrev = 0.0;
     var away = vec3f(0.0);       // how far a mirror seen from the camera above the card looks past straight up
@@ -323,6 +326,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
       if (h.tri == NONE) {
         var sky = envL(d);
         if (mirrored.x + mirrored.y + mirrored.z > 0.0) { var r = roomL(normalize(d + away)); if (soft) { r *= /*SOFT_A*/ 1.22 / (1.0 + r / /*SOFT_B*/ 30.0); } sky = mix(sky, r, mirrored); }
+        ${photo('sky = skyL(d); if (b > 0u) { let ps = skyPdf(d); sky *= pdfPrev * pdfPrev / (pdfPrev * pdfPrev + ps * ps); }')}
         L += min(thr * sky, vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
       let T = tris[h.tri]; let A = attrs[h.tri]; var m = scn.mats[T.mat & MAT_IX];
       if (paint.x >= 0.0) { m.color = paint; m.layer = -1; }
@@ -363,12 +367,13 @@ ${photo(BODY_STEP)}
         if ((P.flags & F_ROOM) != 0u && !area) { f = max(vec3f(0.0), f - gMirror); }
         if (area) {
           let cl = -dot(wi, Lt.dir);
-          if (cl > 0.0) { let pl = pick.y * r2 / (Lt.area * cl); gain = Lt.rad * (pl / (pl * pl + pb * pb)); }
+          if (cl > 0.0) { let pl = pick.y * r2 / (Lt.area * cl); gain = Lt.rad * (pl / (pl * pl + pb * pb))${photo(' * max(vec3f(0.0), glow(Lt.p1, 2.0 * u.x - 1.0, 2.0 * u.y - 1.0))')}; }
         }
         if (max(f.x, max(f.y, f.z)) > 0.0 && gain.x + gain.y + gain.z > 0.0) {
           if (traceRay(org, wi, 0.0, r * 0.99999, true, NONE).tri == NONE${photo(' && fibresLet(p, wi, ng)')}) { L += min(thr * f * gain * open, vec3f(P.clampL)); }
         }
       }
+${photo(PHOTO_SKY)}
       if (b == P.bounces) { break; }
       ${v} wi = sampleSurf(s, wo);
       var pb = 0.0; let f = evalSurf(s, wo, wi, &pb);
@@ -382,7 +387,7 @@ ${photo(BODY_BOUNCE)}      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, th
     L *= P.exposure;
     if (!(L.x + L.y + L.z < 1e6)) { L = vec3f(0.0); }
     let y = dot(L, vec3f(0.2126, 0.7152, 0.0722));
-    sum += vec4f(L, y * y);
+    ${photo('sN.w += 1.0; ')}sum += vec4f(L, y * y);
   }
   if (P.sampleStart == 0u) { acc[id] = sum; aux[id * 2u] = sA; aux[id * 2u + 1u] = sN; }
   else { acc[id] += sum; aux[id * 2u] += sA; aux[id * 2u + 1u] += sN; }

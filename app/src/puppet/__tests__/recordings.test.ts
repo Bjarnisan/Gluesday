@@ -21,7 +21,7 @@ const off = (got: number, want: number): number => {
 describe('the recordings that come with the program', () => {
   const clips = RECORDINGS.flatMap((r) => r.clips);
   it('are all there, all listed, small, and hold nothing but sound', () => {
-    expect(readdirSync('public/sounds').filter((f) => f.endsWith('.wav')).sort()).toEqual(clips.map((c) => c.file).sort());
+    expect(readdirSync('public/sounds').filter((f) => f.endsWith('.wav') && !f.startsWith('scissors-')).sort()).toEqual(clips.map((c) => c.file).sort());
     expect(existsSync('public/sounds/SOURCES.md')).toBe(true);
     let total = 0;
     for (const c of clips) {

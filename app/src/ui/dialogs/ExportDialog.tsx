@@ -274,6 +274,13 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                   <TextInput value={name} onChange={setName} onEnter={() => void doExport()} maxLength={100} autoFocus={!home} ariaLabel="File name" />
                 </Field>
               </Setting>
+              {!isPrint(choice) && (
+                <Setting level="simple">
+                  <Button variant="plain" onClick={() => useStore.getState().openDialog('take-photo')} title="Your card on its table, lit and photographed like a real one">
+                    Or take a photo of it on the table…
+                  </Button>
+                </Setting>
+              )}
               {project.opening && (choice === 'send' || choice === 'post' || choice === 'picture') && (
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">Which pages?</div>

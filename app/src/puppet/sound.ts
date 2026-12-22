@@ -4,6 +4,8 @@
  */
 import { SR } from '../sound/dsp';
 import { master, place, silence, type Stereo } from '../sound/mix';
+import { inTurn, type Blades } from '../sound/scissors';
+import { snipLead, synth, type SoundParams } from '../sound/synth';
 import { bend, cents, contour, medianPitch, noteHz, recordedBase, retune, softEnds, tuneBase } from './pitch';
 import { seconds, type Timing } from './score';
 
@@ -95,19 +97,6 @@ export function voice(animal: ComputerAnimal, f0: number, dur: number, seed = 1,
     out[i] = (body * rough + low * 0.12 + burst) * amp;
   }
   return deClick(normal(out));
-}
-
-/** Two blades passing: a dry crunch, then the ring of the steel. */
-export function snip(seed = 3): Float32Array {
-  const s = new Float32Array(Math.round(0.17 * SR));
-  const rnd = rng(seed), hi = formant();
-  for (let i = 0; i < s.length; i++) {
-    const t = i / SR;
-    const crunch = hi(rnd() * 2 - 1, 3800, 0.9) * (Math.exp(-t / 0.018) * Math.min(1, t / 0.004) + (t > 0.07 ? 1.5 * Math.exp(-(t - 0.07) / 0.006) : 0));
-    const ring = t > 0.07 ? (Math.sin(2 * Math.PI * 5230 * t) + 0.6 * Math.sin(2 * Math.PI * 7410 * t)) * 0.18 * Math.exp(-(t - 0.07) / 0.022) : 0;
-    s[i] = crunch + ring;
-  }
-  return deClick(normal(s));
 }
 
 /** Card against card. */
@@ -227,10 +216,15 @@ export interface Noise {
 }
 
 /** The noises of the hands and the paper, at their pictures. */
-export function noises(t: Timing): Noise[] {
+export function noises(t: Timing, blades?: Blades): Noise[] {
   const list: Noise[] = [];
   const add = (frame: number, gain: number, x: Float32Array): void => void list.push({ at: seconds(frame), gain, x });
-  t.snips.forEach((f, i) => add(f, 0.4, snip(3 + i)));
+  // the same scissors as in the other films; the blades meet at the picture that shows them shut
+  const next = inTurn(3);
+  t.snips.forEach((f, i) => {
+    const p: SoundParams = { seed: 3 + i, blade: blades && next(blades.short) };
+    list.push({ at: seconds(f) - snipLead(p), gain: 0.4, x: normal(synth('snip', p)) });
+  });
   add(t.pinIn, 0.45, clack(41));
   t.notes.forEach((n, i) => {
     if (n.start + n.frames < t.snap && n.frames < 13) add(n.start + n.frames - (n.frames <= 4 ? 1 : 2), 0.12, clack(20 + i));
@@ -244,7 +238,7 @@ export function noises(t: Timing): Noise[] {
 }
 
 /** The finished track of the film, and what was measured on it. */
-export function soundTrack(t: Timing, who: Singer): { track: Stereo; voice: Float32Array; notes: SungNote[] } {
+export function soundTrack(t: Timing, who: Singer, blades?: Blades): { track: Stereo; voice: Float32Array; notes: SungNote[] } {
   const notes = sing(t, who);
   const track = silence(seconds(t.end));
   for (const n of notes) {
@@ -258,7 +252,7 @@ export function soundTrack(t: Timing, who: Singer): { track: Stereo; voice: Floa
     place(track, x, n.at, 0, 0.7);
   }
   const voiceStem = track[0].slice();
-  for (const e of noises(t)) place(track, e.x, e.at, 0, e.gain * 0.7);
+  for (const e of noises(t, blades)) place(track, e.x, e.at, 0, e.gain * 0.7);
   return { track: master(track), voice: voiceStem, notes };
 }
 

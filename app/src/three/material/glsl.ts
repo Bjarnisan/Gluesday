@@ -10,6 +10,7 @@
  * (needs aEdgeMm), P_NO_ENV_DIFFUSE.
  */
 import { ShaderChunk } from 'three';
+import { FOIL_PATCH_GLSL, FOIL_PATCH_MM } from './noise';
 import { CRUMPLE_CELLS, FACET_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS } from './textures';
 import { MOMENT_RANGE, SLOPE_RANGE } from './noise';
 
@@ -75,6 +76,9 @@ uniform float pBehindSrgb;
 #ifdef P_CRUMPLE
 uniform sampler2D pCrumpleTex;
 uniform vec2 pCrumple;     // tile mm, slope
+#endif
+#ifdef P_FOIL
+${FOIL_PATCH_GLSL}
 #endif
 #ifdef P_WAVE
 uniform vec2 pWave;        // tile mm, slope
@@ -204,10 +208,23 @@ const FRAG_SURFACE = /* glsl */ `
   vec2 sSpec = sF * pFibre.y + sT2 * pTooth.y;
   vec2 sDiff = sF * ( pFibre.y * pFibre.z ) + sT2 * ( pTooth.y * pTooth.z );
   #ifdef P_CRUMPLE
-    vec4 tC = texture2D( pCrumpleTex, mm / pCrumple.x + pOffset.yz );
-    vec4 tD = texture2D( pCrumpleTex, R * mm / ( pCrumple.x * 1.37 ) + pOffset.wz );
+    #ifdef P_FOIL
+      vec4 fP = foilPatch( mm / ${FOIL_PATCH_MM.toFixed(1)} );
+      mat2 fM = mat2( fP.x, fP.y, - fP.y, fP.x );
+      vec2 fm = fM * mm + fP.zw * pCrumple.x * 4.0;                      // where this patch lies in the field, mm
+      vec2 fx = fM * dFdx( mm ) / pCrumple.x, fy = fM * dFdy( mm ) / pCrumple.x;
+      vec4 tC = textureGrad( pCrumpleTex, fm / pCrumple.x + pOffset.yz, fx, fy );
+      vec4 tD = textureGrad( pCrumpleTex, R * fm / ( pCrumple.x * 1.37 ) + pOffset.wz, R * fx / 1.37, R * fy / 1.37 );
+    #else
+      vec2 fm = mm;
+      vec4 tC = texture2D( pCrumpleTex, mm / pCrumple.x + pOffset.yz );
+      vec4 tD = texture2D( pCrumpleTex, R * mm / ( pCrumple.x * 1.37 ) + pOffset.wz );
+    #endif
     vec2 sC1 = pSlope( tC ), sC2 = pSlope( tD );
     vec2 sC = sC1 * 0.8 + ( sC2 * R ) * 0.6;
+    #ifdef P_FOIL
+      sC = sC * fM;                                                      // the slopes turn back with the patch
+    #endif
     sSpec += sC * pCrumple.y;
     sDiff += sC * pCrumple.y;
     a2 += pCrumple.y * pCrumple.y * ( 0.64 * pRest( tC, sC1 ) + 0.36 * pRest( tD, sC2 ) );
@@ -333,7 +350,7 @@ const FRAG_SURFACE = /* glsl */ `
     #if defined( P_CRUMPLE ) && ( defined( P_INK ) || defined( P_SCREEN ) )
       // the print cracks off the sharpest ridges
       float RD = max( 0.2, px );
-      #define P_BEND( ax ) ( pSlope( texture2D( pCrumpleTex, ( mm + RD * ax ) / pCrumple.x + pOffset.yz ) ) - pSlope( texture2D( pCrumpleTex, ( mm - RD * ax ) / pCrumple.x + pOffset.yz ) ) )
+      #define P_BEND( ax ) ( pSlope( texture2D( pCrumpleTex, ( fm + RD * ax ) / pCrumple.x + pOffset.yz ) ) - pSlope( texture2D( pCrumpleTex, ( fm - RD * ax ) / pCrumple.x + pOffset.yz ) ) )
       float bend = - ( P_BEND( vec2( 1.0, 0.0 ) ).x + P_BEND( vec2( 0.0, 1.0 ) ).y ) / ( 2.0 * RD );
       col = mix( col, pCoreCol, min( pWear.x * pWear.x, 0.65 ) * smoothstep( 1.8, 3.4, bend + 0.35 * hF + 0.35 * hT ) );
     #endif
