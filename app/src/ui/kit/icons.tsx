@@ -90,7 +90,9 @@ export type IconName =
   | 'flap'
   | 'pullup'
   | 'jack'
-  | 'wheel';
+  | 'wheel'
+  // the toy theatre (theatre/)
+  | 'theatre';
 
 /** Paper colours (resolved through CSS variables --ic-<name>). */
 type C = 'red' | 'green' | 'gold' | 'paper' | 'white' | 'ink' | 'metal' | 'blue' | 'brown' | 'orange' | 'pink' | 'tape' | 'sky' | 'skin' | 'dark';
@@ -634,6 +636,15 @@ function build(): Record<IconName, Part[]> {
       { d: circle(12, 7.4, 3.5, 12), c: 'paper' },
       { d: star(12, 7.4, 2.6, 1.1, 5, -90, 0.04), c: 'green' },
       { d: circle(12, 13.6, 1.2, 9), c: 'metal' },
+    ],
+    // the toy theatre (added last, same reason): a gold-edged front with red curtains tied back over a small stage
+    theatre: [
+      { d: poly([[2.4, 5.4], [12, 2.2], [21.6, 5.4], [21.4, 21.6], [2.6, 21.6]], 0.08), c: 'blue' },
+      { d: poly(rect(5, 7.6, 14, 11.4), 0.05), c: 'dark' },
+      { d: poly([[5, 7.6], [10.8, 7.6], [9, 12.4], [6.8, 14.4], [8, 19], [5, 19]], 0.06), c: 'red' },
+      { d: poly([[19, 7.6], [13.2, 7.6], [15, 12.4], [17.2, 14.4], [16, 19], [19, 19]], 0.06), c: 'red' },
+      { d: star(12, 5, 2, 0.85, 5, -90, 0.04), c: 'gold' },
+      { d: poly(rect(3.6, 19.2, 16.8, 1.6), 0.03), c: 'gold' },
     ],
   };
 }

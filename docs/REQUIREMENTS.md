@@ -7928,7 +7928,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Hands stay out of the picture except where a mishap needs one, and then it is a paper glove on a paper sleeve.
 - Nothing of it is loaded before a show is asked for. The card is only read, in every renderer.
 - Source: the owner: "Yes, to watch and to send as a film"; "you choose who the hero is, and save the show as a film; the hands are made better or kept out of the picture."
-- Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers. Not tried: a phone, a touch screen, a card that opens, a very large card.
+- Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers; also a card that opens (the show is made from its front), 41 pieces, cancelling a film halfway, sound off, a changed cast saved and reopened, Simple and All settings. A figure that turns round shows the back of its own paper with the stick taped on. Not tried: a phone, a touch screen.
 
 ## User interface (UI)
 
