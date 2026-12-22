@@ -5,6 +5,7 @@
  * Axes: scene3d has y up, the tracer the card canvas's y down, so y changes sign here and nowhere else.
  */
 import { ambientAt, type Scene3D, type Sheet3D } from '../three/scene3d';
+import { paintedTriangles, type RtFilm } from './films';
 import { sheetMaterials } from './materials';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
@@ -18,7 +19,13 @@ export interface AdapterOptions {
   seed: number;
   /** Which tape a tape layer is (the scene does not say). */
   tape?: ReadonlyMap<string, string>;
+  /** The painted tape, glue and glitter by sheet id (films.ts). Without it tape is a plain strip, glue and glitter are left out. */
+  films?: ReadonlyMap<string, RtFilm>;
 }
+
+/** Films in one place lie at the same height: each is raised this much over the one below it, mm, at most so many times. */
+const FILM_STEP = 0.004;
+const FILM_STEPS = 5;
 
 /**
  * The app's ambient light is stored as what a surface RECEIVES per direction (irradiance / pi, 9 coefficients). A tracer
@@ -91,9 +98,36 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
   }
   out.push({ positions: new Float32Array(gp), normals: new Float32Array(gn), uvs: new Float32Array(gt), indices: new Uint32Array(gi), material: 0 });
 
+  const placed: { box: [number, number, number, number]; step: number }[] = [];
+  /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
+  const addFilm = (s: Sheet3D, film: RtFilm): void => {
+    const [x0, y0, x1, y1] = s.material.decal!.rect, [cx, cy, cw, ch] = film.crop;
+    const box: [number, number, number, number] = [x0 + cx * (x1 - x0), y0 + cy * (y1 - y0), x0 + (cx + cw) * (x1 - x0), y0 + (cy + ch) * (y1 - y0)];
+    let step = 0;
+    if (s.kind === 'film') {
+      for (const p of placed) if (p.box[0] < box[2] && box[0] < p.box[2] && p.box[1] < box[3] && box[1] < p.box[3]) step = Math.max(step, p.step + 1);
+      step = Math.min(step, FILM_STEPS);
+      placed.push({ box, step });
+    }
+    const g = s.mesh.groups[0], indices = paintedTriangles(film, s.mesh.uv, s.mesh.index, g.start, g.count);
+    if (!indices.length) return;
+    const front = sheetMeshes(s)[0], thicknessMm = s.material.thicknessMm;
+    const material: RtMaterial = { color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow: s.castsShadow } };
+    const shifted = (by: (i: number) => number): Float32Array => front.positions.map((v, i) => v + by(i));
+    out.push({ ...front, positions: step ? shifted((i) => (i % 3 === 2 ? step * FILM_STEP : 0)) : front.positions, indices, material: materials.push(material) - 1 });
+    if (!s.castsShadow) return;
+    materials.push({ ...material, film: { crop: film.crop, shadow: true, under: true } });
+    out.push({ ...front, positions: shifted((i) => -0.5 * thicknessMm * front.normals[i]), normals: front.normals.map((v) => -v), indices, material: materials.length - 1 });
+  };
+
   for (const s of sc.sheets) {
     const m = s.material;
-    if (s.kind === 'film') continue; // glue and glitter are painted by the app's own passes, which the tracer has not got
+    if (o.films && m.decal) {
+      const film = o.films.get(s.id);
+      if (film) addFilm(s, film);
+      continue;
+    }
+    if (s.kind === 'film') continue;
     const look = sheetMaterials(s, o);
     const face = look.face;
     const add = (x: RtMaterial): number => materials.push(x) - 1;

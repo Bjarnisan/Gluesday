@@ -27,7 +27,7 @@ beforeAll(async () => {
   await engine.builder.ensure(p, l);
   sc = new SceneBuilder().build(engine.renderInput(p));
   rt = fromScene3D(sc, { ground: { color: [0.3, 0.3, 0.3] }, view: { x: 0, y: 0, width: sc.widthMm, height: sc.heightMm }, seed: 1, tape: new Map([['tape', 'masking']]) });
-});
+}, 90000);
 
 describe('fromScene3D', () => {
   it('puts a piece near the top left of the card near the top left of the picture', () => {

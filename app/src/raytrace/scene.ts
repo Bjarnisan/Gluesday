@@ -14,7 +14,7 @@ export type V3 = [number, number, number];
 export interface RtTexture {
   width: number;
   height: number;
-  /** sRGB-encoded RGBA8; alpha is ignored. */
+  /** sRGB-encoded RGBA8; alpha counts only on a film (colour multiplied by it). */
   data: Uint8Array | Uint8ClampedArray;
 }
 
@@ -38,6 +38,15 @@ export interface RtMaterial {
   /** The colour is what a flat sheet LOOKS like, sheen included (as the app's colours are): the tracer takes the sheen out. */
   netColor?: boolean;
   paper?: RtPaper;
+  /** The texture is a painted film: where it is clear a ray goes on, and what the paint lets through it dims by 1 - alpha. */
+  film?: {
+    /** The part of the uv the texture covers (x, y, width, height); outside it the film is clear. */
+    crop: [number, number, number, number];
+    /** False: rays towards a lamp pass as if it were not there. */
+    shadow: boolean;
+    /** The side that is never looked at: it only dims the light that goes up through the film. */
+    under?: boolean;
+  };
 }
 
 export interface RtMesh {

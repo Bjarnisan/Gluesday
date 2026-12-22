@@ -1,0 +1,142 @@
+/**
+ * Tape, glue and glitter for the tracer. The 3D paper mode's DecalPainter paints each one once with the app's own passes; here
+ * the picture is read back, cut to the part that is painted, and kept as long as the painter keeps it.
+ */
+import type { GluePassApi } from '../render/contracts';
+import type { GLKit } from '../render/glkit';
+import { DecalPainter, type DecalSource } from '../three/render/decals';
+import type { Scene3D } from '../three/scene3d';
+import type { RtTexture } from './scene';
+
+/** A painted film: sRGB-encoded colour already multiplied by its opacity (alpha, linear). */
+export interface RtFilm {
+  tex: RtTexture;
+  /** The part of the sheet's uv the picture covers: x, y, width, height. Outside it there is nothing. */
+  crop: [number, number, number, number];
+  /** Which cells of an N x N grid over the whole uv have paint in or beside them. */
+  cells: Uint8Array;
+}
+export const FILM_CELLS = 128;
+
+/** Cuts the picture to what is painted. Null = nothing is. */
+export function cutFilm(data: Uint8Array, width: number, height: number): RtFilm | null {
+  const px = new Uint32Array(data.buffer, data.byteOffset, width * height);
+  const N = FILM_CELLS;
+  const hit = new Uint8Array(N * N);
+  const col = Uint8Array.from({ length: width }, (_, x) => Math.floor(((x + 0.5) * N) / width));
+  let x0 = width, x1 = -1, y0 = height, y1 = -1;
+  for (let y = 0; y < height; y++) {
+    const row = Math.floor(((y + 0.5) * N) / height) * N;
+    let any = false;
+    for (let x = 0, i = y * width; x < width; x++, i++) {
+      if (px[i] === 0) continue;
+      any = true;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      hit[row + col[x]] = 1;
+    }
+    if (any) { y1 = y; if (y < y0) y0 = y; }
+  }
+  if (x1 < 0) return null;
+  // one clear texel all round, so that the paint ends softly and not at the cut
+  x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(width - 1, x1 + 1); y1 = Math.min(height - 1, y1 + 1);
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  const out = new Uint32Array(w * h);
+  for (let y = 0; y < h; y++) out.set(px.subarray((y0 + y) * width + x0, (y0 + y) * width + x0 + w), y * w);
+  const cells = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (!hit[y * N + x]) continue;
+    for (let j = Math.max(0, y - 1); j <= Math.min(N - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(N - 1, x + 1); i++) cells[j * N + i] = 1;
+  }
+  return { tex: { width: w, height: h, data: new Uint8Array(out.buffer) }, crop: [x0 / width, y0 / height, w / width, h / height], cells };
+}
+
+/** The triangles (index triples from `start`, `count` indices) that have paint on them. */
+export function paintedTriangles(film: RtFilm, uv: Float32Array, index: Uint32Array, start: number, count: number): Uint32Array {
+  const N = FILM_CELLS, out = new Uint32Array(count);
+  const cell = (v: number): number => Math.min(N - 1, Math.max(0, Math.floor(v * N)));
+  let n = 0;
+  for (let i = start; i < start + count; i += 3) {
+    const a = 2 * index[i], b = 2 * index[i + 1], c = 2 * index[i + 2];
+    const x0 = cell(Math.min(uv[a], uv[b], uv[c])), x1 = cell(Math.max(uv[a], uv[b], uv[c]));
+    const y0 = cell(Math.min(uv[a + 1], uv[b + 1], uv[c + 1])), y1 = cell(Math.max(uv[a + 1], uv[b + 1], uv[c + 1]));
+    let any = false;
+    for (let y = y0; y <= y1 && !any; y++) for (let x = x0; x <= x1 && !any; x++) any = film.cells[y * N + x] === 1;
+    if (any) { out[n++] = index[i]; out[n++] = index[i + 1]; out[n++] = index[i + 2]; }
+  }
+  return out.slice(0, n);
+}
+
+const VS = `#version 300 es
+layout(location=0) in vec2 a_unit;
+void main() { gl_Position = vec4(a_unit * 2.0 - 1.0, 0.0, 1.0); }`;
+const ENCODE_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_pic;
+layout(location=0) out vec4 o;
+void main() {
+  vec4 t = clamp(texelFetch(u_pic, ivec2(gl_FragCoord.xy), 0), 0.0, 1.0);
+  o = vec4(mix(t.rgb * 12.92, 1.055 * pow(max(t.rgb, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, t.rgb)), t.a);
+}`;
+/** The painter does not say how large its pictures are; the texture does. */
+const SIZE_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_pic;
+layout(location=0) out vec4 o;
+void main() { ivec2 s = textureSize(u_pic, 0); o = vec4(s.x & 255, s.x >> 8, s.y & 255, s.y >> 8) / 255.0; }`;
+
+export class FilmReader {
+  private painter: DecalPainter;
+  private made = new Map<string, { key: string; film: RtFilm | null }>();
+  /** Pictures read back so far (tests, docs). */
+  reads = 0;
+
+  constructor(private kit: GLKit, glue: GluePassApi) {
+    this.painter = new DecalPainter(kit, glue);
+  }
+
+  /** The painted films by sheet id; one with nothing on it is left out. The same film object = the same picture. */
+  sync(scene: Scene3D, src: DecalSource, pxPerMm: number): Map<string, RtFilm> {
+    const out = new Map<string, RtFilm>();
+    const decals = this.painter.sync(scene, src, pxPerMm);
+    for (const [id, d] of decals) {
+      let e = this.made.get(id);
+      if (!e || e.key !== d.key) this.made.set(id, (e = { key: d.key, film: this.read(d.tex) }));
+      if (e.film) out.set(id, e.film);
+    }
+    for (const id of this.made.keys()) if (!decals.has(id)) this.made.delete(id);
+    return out;
+  }
+
+  private read(tex: WebGLTexture): RtFilm | null {
+    this.reads++;
+    const size = this.draw('raytrace-film-size', SIZE_FS, tex, 1, 1);
+    const w = size[0] + 256 * size[1], h = size[2] + 256 * size[3];
+    return cutFilm(this.draw('raytrace-film', ENCODE_FS, tex, w, h), w, h);
+  }
+
+  private draw(name: string, fs: string, tex: WebGLTexture, w: number, h: number): Uint8Array {
+    const { kit } = this, { gl } = kit;
+    const t = kit.target(w, h, [{ internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.NEAREST }]);
+    const out = new Uint8Array(w * h * 4);
+    try {
+      t.bind();
+      for (const c of [gl.BLEND, gl.SCISSOR_TEST, gl.DEPTH_TEST, gl.CULL_FACE]) gl.disable(c);
+      gl.colorMask(true, true, true, true);
+      kit.program(name, VS, fs).use().tex('u_pic', tex);
+      kit.drawQuad();
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      t.dispose();
+    }
+    return out;
+  }
+
+  dispose(): void {
+    this.painter.dispose();
+    this.made.clear();
+  }
+}

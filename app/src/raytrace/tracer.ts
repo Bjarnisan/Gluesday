@@ -8,7 +8,7 @@
  *   const px = await t.readPixels(true);
  */
 import { buildBvh } from './bvh';
-import { GUTTER, packAtlas, withGutter } from './atlas';
+import { gutterFor, packAtlas, withGutter } from './atlas';
 import { flatten, flatWhite, luminance, type FlatScene, type RtCamera, type RtScene } from './scene';
 import { paperLevels } from './paper';
 import { DENOISE_WGSL, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, TRACE_WGSL } from './shaders';
@@ -40,6 +40,8 @@ export class RayTraceUnavailable extends Error {}
 const PAGE = 4096;
 /** Where the materials start in the scene buffer: after the lamps and the 9 room coefficients. */
 const MATS_AT = MAX_LIGHTS * LIGHT_FLOATS + 9 * 4;
+/** Bits of a triangle's material number (FILM and FILM_SHADE in shaders.ts). */
+const FILM_BIT = 0x80000000, FILM_SHADE_BIT = 0x40000000;
 
 /** Turns every triangle so that cross(b - a, c - a) points the way its vertex normals do: faces are one-sided. */
 function turnOutward(f: FlatScene): void {
@@ -79,6 +81,8 @@ export class RayTracer {
   private scene: RtScene | null = null;
   private exposure = 1;
   private sceneRes: { destroy(): void }[] = [];
+  private lookRes: { destroy(): void }[] = [];
+  private lookBytes = 0;
   private imageRes: GPUBuffer[] = [];
   private bufs: { nodes: GPUBuffer; tris: GPUBuffer; attrs: GPUBuffer; scn: GPUBuffer; atlas: GPUTexture } | null = null;
   private img: { acc: GPUBuffer; aux: GPUBuffer; a: GPUBuffer | null; b: GPUBuffer | null } | null = null;
@@ -147,6 +151,7 @@ export class RayTracer {
     if (scene.lights.length + (scene.rigLights?.length ?? 0) > MAX_LIGHTS) throw new Error(`At most ${MAX_LIGHTS} lamps`);
     this.sceneRes.forEach((r) => r.destroy());
     this.sceneRes = [];
+    const flags = scene.materials.map((m) => (m.film ? FILM_BIT + (m.film.shadow ? FILM_SHADE_BIT : 0) : 0));
     const flat = flatten(scene);
     const t1 = performance.now();
     const bvh = buildBvh(flat.verts, flat.count);
@@ -167,7 +172,7 @@ export class RayTracer {
         attrs[a + 4 + c] = flat.normals[v + 3 + c];
         attrs[a + 8 + c] = flat.normals[v + 6 + c];
       }
-      triU[o + 3] = flat.material[s];
+      triU[o + 3] = flat.material[s] + flags[flat.material[s]];
       attrs[a + 3] = flat.uvs[q];
       attrs[a + 7] = flat.uvs[q + 1];
       attrs[a + 11] = flat.uvs[q + 2];
@@ -176,12 +181,63 @@ export class RayTracer {
       attrs[a + 14] = flat.uvs[q + 5];
     }
 
+    const store = (data: ArrayBuffer | Float32Array<ArrayBuffer>): GPUBuffer => {
+      const b = this.store(data);
+      this.sceneRes.push(b);
+      return b;
+    };
+    const look = this.lookOf(scene);
+    this.lookRes.forEach((r) => r.destroy());
+    this.lookRes = [look.scn, look.atlas];
+    this.lookBytes = look.bytes;
+    this.bufs = { nodes: store(bvh.nodes), tris: store(tris), attrs: store(attrs), scn: look.scn, atlas: look.atlas };
+    this.scene = scene;
+    this.topMm = 1;
+    for (let i = 2; i < flat.verts.length; i += 3) if (flat.verts[i] > this.topMm) this.topMm = flat.verts[i];
+    this.exposure = scene.exposure ?? 1 / Math.max(1e-9, luminance(flatWhite(scene, [scene.view.x + scene.view.width / 2, scene.view.y + scene.view.height / 2, 0])));
+    this.opts = { ...DEFAULT_TRACE, ...opts };
+    this.resize(width, height);
+    this.stats = {
+      triangles: flat.count, nodes: bvh.nodeCount, bvhDepth: bvh.depth, flattenMs: t1 - t0, bvhMs: t2 - t1, textureMs: look.textureMs, totalMs: performance.now() - t0,
+      atlasPages: look.pages, sceneBytes: bvh.nodes.byteLength + tris.byteLength + attrs.byteLength + look.bytes, imageBytes: width * height * 48,
+    };
+    return this.stats;
+  }
+
+  /** The same sheets with other pictures on them (sharper films after a zoom). Follow with setView. */
+  setLook(scene: Pick<RtScene, 'materials' | 'textures'>): void {
+    if (!this.scene || !this.bufs || !this.stats) throw new Error('setScene first');
+    if (scene.materials.length !== this.materialCount) throw new Error('setLook: other sheets');
+    this.scene = { ...this.scene, materials: scene.materials, textures: scene.textures };
+    const look = this.lookOf(this.scene);
+    this.stats.sceneBytes += look.bytes - this.lookBytes;
+    this.lookBytes = look.bytes;
+    this.stats.atlasPages = look.pages;
+    this.bufs.scn = look.scn;
+    this.bufs.atlas = look.atlas;
+    this.lookRes.forEach((r) => r.destroy());
+    this.lookRes = [look.scn, look.atlas];
+  }
+
+  get materialCount(): number {
+    return this.scene?.materials.length ?? 0;
+  }
+
+  private store(data: ArrayBuffer | Float32Array<ArrayBuffer>): GPUBuffer {
+    const b = this.device.createBuffer({ size: Math.max(64, data.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.device.queue.writeBuffer(b, 0, data);
+    return b;
+  }
+
+  /** Lamps, room, materials and their pictures, uploaded. */
+  private lookOf(scene: RtScene): { scn: GPUBuffer; atlas: GPUTexture; pages: number; bytes: number; textureMs: number } {
+    const dev = this.device;
     const t3 = performance.now();
     const { slots, pages } = packAtlas(scene.textures, PAGE);
     const atlas = dev.createTexture({ size: [PAGE, scene.textures.length ? PAGE : 1, Math.max(1, pages)].map((x, k) => (k === 0 && !scene.textures.length ? 1 : x)), format: 'rgba8unorm-srgb', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     scene.textures.forEach((t, k) => {
-      const w = t.width + 2 * GUTTER, h = t.height + 2 * GUTTER;
-      dev.queue.writeTexture({ texture: atlas, origin: [slots[k].x - GUTTER, slots[k].y - GUTTER, slots[k].page] }, withGutter(t), { bytesPerRow: w * 4 }, [w, h]);
+      const gx = gutterFor(t.width, PAGE), gy = gutterFor(t.height, PAGE), w = t.width + 2 * gx, h = t.height + 2 * gy;
+      dev.queue.writeTexture({ texture: atlas, origin: [slots[k].x - gx, slots[k].y - gy, slots[k].page] }, withGutter(t, gx, gy), { bytesPerRow: w * 4 }, [w, h]);
     });
     const t4 = performance.now();
 
@@ -216,28 +272,11 @@ export class RayTracer {
       const p = m.paper;
       if (p) scn.set([p.fibre.tileMm, p.fibre.slope, p.fibre.diffuse, p.fibre.cv, p.tooth.tileMm, p.tooth.slope, p.tooth.diffuse, p.crumple.slope,
         p.form.tileMm, p.form.mottleCv, p.form.blotchCv, p.form.glossMottle, p.lightFibres, p.darkFlecks, 0, p.crumple.tileMm, ...p.fleckTint, p.seed], o + 16);
+      if (m.film) scn.set([...m.film.crop, m.film.under ? 1 : 0], o + 16);
     });
 
-    const store = (data: ArrayBuffer | Float32Array<ArrayBuffer>): GPUBuffer => {
-      const b = dev.createBuffer({ size: Math.max(64, data.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-      dev.queue.writeBuffer(b, 0, data);
-      this.sceneRes.push(b);
-      return b;
-    };
-    this.bufs = { nodes: store(bvh.nodes), tris: store(tris), attrs: store(attrs), scn: store(scn), atlas };
-    this.sceneRes.push(atlas);
-    this.scene = scene;
-    this.topMm = 1;
-    for (let i = 2; i < flat.verts.length; i += 3) if (flat.verts[i] > this.topMm) this.topMm = flat.verts[i];
-    this.exposure = scene.exposure ?? 1 / Math.max(1e-9, luminance(flatWhite(scene, [scene.view.x + scene.view.width / 2, scene.view.y + scene.view.height / 2, 0])));
-    this.opts = { ...DEFAULT_TRACE, ...opts };
-    this.resize(width, height);
-    const imageBytes = width * height * 48;
-    this.stats = {
-      triangles: flat.count, nodes: bvh.nodeCount, bvhDepth: bvh.depth, flattenMs: t1 - t0, bvhMs: t2 - t1, textureMs: t4 - t3, totalMs: performance.now() - t0,
-      atlasPages: pages, sceneBytes: bvh.nodes.byteLength + tris.byteLength + attrs.byteLength + scn.byteLength + pages * PAGE * PAGE * 4, imageBytes,
-    };
-    return this.stats;
+    const bytes = scn.byteLength + pages * PAGE * PAGE * 4;
+    return { scn: this.store(scn), atlas, pages, bytes, textureMs: t4 - t3 };
   }
 
   private lightPower = 0;
@@ -413,6 +452,7 @@ export class RayTracer {
   dispose(): void {
     this.epoch++;
     this.sceneRes.forEach((r) => r.destroy());
+    this.lookRes.forEach((r) => r.destroy());
     this.imageRes.forEach((b) => b.destroy());
     this.params.destroy();
     this.device.destroy();

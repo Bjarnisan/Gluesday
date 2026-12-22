@@ -13,6 +13,12 @@
  * `sink` mm under the face (half the sheet at most), leaves it unseen and still meets a neighbour that touches or
  * dips in by up to `sink`. Light going through starts in the middle of the sheet for the same reason. This also ends
  * the shadow-terminator facets on curved sheets: a sheet cannot shade itself through its own back.
+ *
+ * FILMS (tape, glue, glitter) are one painted face. At a hit the ray either meets the paint or goes on below it, by chance, each
+ * weighted so that the mean is paint + (1 - alpha) x what lies below; paint brighter than its alpha (gloss) is drawn more often for
+ * it. A ray to a lamp is dimmed by 1 - alpha instead, or not at all by a film that casts no shadow. A film that does has a second
+ * face, turned down, just under the first: it dims whatever comes up through it. The search for the nearest hit knows nothing of
+ * all this, so cards without films cost what they did.
  */
 
 /** Bytes of the uniform block. */
@@ -43,7 +49,7 @@ struct Node { min0: vec3f, ref0: u32, max0: vec3f, n0: u32, min1: vec3f, ref1: u
 struct Tri { v0: vec3f, mat: u32, e1: vec3f, pad1: f32, e2: vec3f, pad2: f32 };
 struct Attr { n0: vec3f, u0: f32, n1: vec3f, v0: f32, n2: vec3f, u1: f32, v1: f32, u2: f32, v2: f32, pad: f32 };
 struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32, rough: f32, f0: f32, tooth: f32, metal: f32, net: f32, paper: f32,
-  fibre: vec4f, relief: vec4f, form: vec4f, incl: vec4f, fleck: vec4f };
+  fibre: vec4f, relief: vec4f, form: vec4f, incl: vec4f, fleck: vec4f };   // (a film: fibre = crop, relief.x = 1 on its underside)
 /**
  * kind 0: rectangle, u and v half extents, physical falloff. kind 1: a disc lamp of the card's light rig, dir towards it
  * from the card centre, u = (radius, D^2 + a^2, a^2), v = (tau, dir.z, 0), rad = what a white flat sheet at the card centre
@@ -67,6 +73,10 @@ struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, mats: a
 const PI = 3.14159265358979;
 const F_SH = 1u;       // the room is 9 spherical harmonics (scn.sh) instead of the simple gradient
 const F_WHITE = 2u;    // debug: every material white and opaque
+const NONE = 0xffffffffu;
+const FILM = 0x80000000u;   // Tri.mat: the material is a painted film
+const FILM_SHADE = 0x40000000u;   // ... which casts a shadow
+const MAT_IX = 0x3fffffffu;
 
 // ---- random numbers: Owen-scrambled Sobol pairs, padded per dimension (Burley 2020) ----
 fn hash(x0: u32) -> u32 { var x = x0; x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }
@@ -86,6 +96,15 @@ fn rand2() -> vec2f {
 }
 
 // ---- geometry ----
+/** Colour (times opacity) and opacity of a film where a ray meets its triangle. */
+fn filmAt(i: u32, u: f32, v: f32) -> vec4f {
+  let A = attrs[i]; let m = &scn.mats[tris[i].mat & MAT_IX];
+  let q = (vec2f(A.u0, A.v0) * (1.0 - u - v) + vec2f(A.u1, A.v1) * u + vec2f(A.u2, A.v2) * v - (*m).fibre.xy) / (*m).fibre.zw;
+  if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return vec4f(0.0); }
+  return textureSampleLevel(atlas, samp, (*m).uv.xy + q * (*m).uv.zw, (*m).layer, 0.0);
+}
+/** Share of the light the films on the way let through; set by traceRay(any). */
+var<private> open: f32;
 struct Hit { t: f32, tri: u32, u: f32, v: f32 };
 fn boxHit(lo: vec3f, hi: vec3f, o: vec3f, inv: vec3f, tmax: f32) -> f32 {
   let a = (lo - o) * inv; let b = (hi - o) * inv;
@@ -94,8 +113,10 @@ fn boxHit(lo: vec3f, hi: vec3f, o: vec3f, inv: vec3f, tmax: f32) -> f32 {
   let t1 = min(min(mx.x, mx.y), mx.z) * 1.0000005;
   return select(1e30, t0, t0 <= t1 && t0 < tmax);
 }
-fn traceRay(o: vec3f, d: vec3f, tmax: f32, any: bool) -> Hit {
-  var h = Hit(tmax, 0xffffffffu, 0.0, 0.0);
+/** The nearest face between tmin and tmax, neither included; with any = true the first one found, and films only dim (see open). */
+fn traceRay(o: vec3f, d: vec3f, tmin: f32, tmax: f32, any: bool) -> Hit {
+  var h = Hit(tmax, NONE, 0.0, 0.0);
+  open = 1.0;
   let sd = select(vec3f(1e-12), d, abs(d) > vec3f(1e-12));
   let inv = 1.0 / sd;
   var stack: array<u32, 48>;
@@ -123,7 +144,16 @@ fn traceRay(o: vec3f, d: vec3f, tmax: f32, any: bool) -> Hit {
         let v = dot(d, q) * k;
         if (v < 0.0 || u + v > 1.0) { continue; }
         let t = dot(e2, q) * k;
-        if (t > 0.0 && t < h.t) { h = Hit(t, i, u, v); if (any) { return h; } }
+        if (t > tmin && t < h.t) {
+          if (any) {
+            let f = tris[i].mat;
+            if ((f & FILM) != 0u) {
+              if ((f & FILM_SHADE) != 0u) { open *= 1.0 - filmAt(i, u, v).a; }
+              continue;
+            }
+          }
+          h = Hit(t, i, u, v); if (any) { return h; }
+        }
       }
       if (s == 0u) { t0 = 1e30; } else { t1 = 1e30; }
     }
@@ -190,14 +220,30 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     } else if (P.camHeight > 0.0) { o = vec3f(P.view.xy + P.view.zw * 0.5, P.camHeight); d = normalize(vec3f(xy, 0.0) - o); }
     var thr = vec3f(1.0); var L = vec3f(0.0); var pdfPrev = 0.0;
     for (var b = 0u; b <= P.bounces; b++) {
-      let h = traceRay(o, d, 1e29, false);
+      var h = traceRay(o, d, 0.0, 1e29, false);
+      var paint = vec3f(-1.0);
+      for (var f = 0u; h.tri != NONE; f++) {
+        let F = tris[h.tri]; if ((F.mat & FILM) == 0u) { break; }
+        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c.a; let big = max(c.r, max(c.g, c.b));
+        if (scn.mats[F.mat & MAT_IX].relief.x > 0.5) { thr *= clear; }
+        else {
+          let q = select(big / max(1e-6, big + 0.8 * clear), 1.0, clear < 0.004 || f > 14u);
+          var hit = q >= 1.0;
+          if (q > 0.0 && q < 1.0) { hit = rand2().x < q; }
+          if (hit) { thr *= big / (0.97 * q); paint = c.rgb * (0.97 / max(big, 1e-6)); break; }
+          thr *= clear / (1.0 - q);
+        }
+        // the same ray again, from here on: no new start, so nothing that touches the film can be missed
+        h = traceRay(o, d, h.t, 1e29, false);
+      }
       if (b > 0u) {
         let l = lampHit(o, d, h.t);
         if (l.w > 0.0) { let w = pdfPrev * pdfPrev / (pdfPrev * pdfPrev + l.w * l.w); L += min(thr * l.rgb * w, vec3f(P.clampL)); }
         if (l.w > 0.0) { break; }
       }
-      if (h.tri == 0xffffffffu) { L += min(thr * envL(d), vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
-      let T = tris[h.tri]; let A = attrs[h.tri]; let m = scn.mats[T.mat];
+      if (h.tri == NONE) { L += min(thr * envL(d), vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
+      let T = tris[h.tri]; let A = attrs[h.tri]; var m = scn.mats[T.mat & MAT_IX];
+      if (paint.x >= 0.0) { m.color = paint; m.layer = -1; }
       let w0 = 1.0 - h.u - h.v;
       let p = T.v0 + T.e1 * h.u + T.e2 * h.v;
       let nOut = normalize(A.n0 * w0 + A.n1 * h.u + A.n2 * h.v);
@@ -205,7 +251,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       let uv = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
       let wo = -d; let look = surfaceAt(m, p, uv, nOut, ng, wo, b, h.t);
       let s = look.s; let ns = s.n; let col = look.col;
-      if (b == 0u) { sA += vec4f(col, p.z); sN += vec4f(ns, 0.0); }
+      if (b == 0u) { sA += vec4f(col * thr, p.z); sN += vec4f(ns, 0.0); }
 
       let up = p - ng * min(P.sink, m.thickness * 0.5); let down = p - ng * (m.thickness * 0.5);
 
@@ -235,7 +281,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
           if (cl > 0.0) { let pl = pick.y * r2 / (Lt.area * cl); gain = Lt.rad * (pl / (pl * pl + pb * pb)); }
         }
         if (max(f.x, max(f.y, f.z)) > 0.0 && gain.x + gain.y + gain.z > 0.0) {
-          if (traceRay(org, wi, r * 0.99999, true).tri == 0xffffffffu) { L += min(thr * f * gain, vec3f(P.clampL)); }
+          if (traceRay(org, wi, 0.0, r * 0.99999, true).tri == NONE) { L += min(thr * f * gain * open, vec3f(P.clampL)); }
         }
       }
       if (b == P.bounces) { break; }

@@ -5,7 +5,8 @@
  *
  * Until the first traced picture of a changed card is there, the standard picture shows, so editing never waits.
  *
- * LIMITS: glue, glitter and halftone screens are only in the standard renderer so far (docs/RAYTRACING.md).
+ * Tape, glue and glitter are painted by the app's own passes and lie on the card as see-through films (films.ts).
+ * LIMITS: halftone screens and some print effects are only in the standard renderer so far (docs/RAYTRACING.md).
  */
 import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../engine/renderModes';
 import { createGluePass } from '../glue/gluePass';
@@ -14,7 +15,9 @@ import { hashSeed } from '../util/random';
 import type { LightInfo, RenderInput } from '../render/contracts';
 import { exportSize, layoutOf } from '../render/capture/caps';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../render/Renderer';
-import { SceneBuilder } from '../three/scene3d';
+import { mat3Mul, mat3Translate } from '../render/glkit';
+import { SceneBuilder, type Scene3D } from '../three/scene3d';
+import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, type AdapterOptions } from './fromScene3d';
 import type { RtCamera, RtScene, RtTexture } from './scene';
 import { RayTracer } from './tracer';
@@ -83,6 +86,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private job: Job | null = null;
   /** The job the tracer holds, and the picture made from it. */
   private traced: { job: Job; scene: unknown[] } | null = null;
+  private films: FilmReader;
+  /** The sheets the tracer holds, the films painted for them, and how sharp those are (px per mm). */
+  private held: { sheets: Scene3D; films: Map<string, RtFilm>; pxPerMm: number } | null = null;
   private pic: { pic: Pic; job: Job; samples: number } | null = null;
   /** Pictures of an export under way: they replace the viewport's. */
   private exportPics: Pic[] | null = null;
@@ -101,10 +107,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private ground: { key: unknown[]; tex: RtTexture; rect: Box } | null = null;
   private cardPic: { image: ImageBitmap; tex: RtTexture } | null = null;
   /** Times of the last traced scene (docs, tests). */
-  readonly infoRt = { sceneMs: 0, adaptMs: 0, uploadMs: 0, startMs: 0, wallMs: 0, publishMs: 0, triangles: 0, samples: 0, traceMs: 0, sceneBytes: 0, imageBytes: 0, firstMs: 0 };
+  readonly infoRt = { sceneMs: 0, filmMs: 0, filmReads: 0, adaptMs: 0, uploadMs: 0, startMs: 0, wallMs: 0, publishMs: 0, triangles: 0, samples: 0, traceMs: 0, sceneBytes: 0, imageBytes: 0, firstMs: 0 };
 
   constructor(private host: RenderModeHost) {
     super(host.kit, createGluePass(host.kit));
+    this.films = new FilmReader(this.kit, this.glue);
     RayTracer.create().then(
       (t) => {
         if (this.gone) return t.dispose();
@@ -271,19 +278,48 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const r = tile?.rect ?? j.rect;
     const w = tile?.w ?? j.w, h = tile?.h ?? j.h;
     const view: RtScene['view'] = { x: r[0] / dpmm, y: r[1] / dpmm, width: (r[2] - r[0]) / dpmm, height: (r[3] - r[1]) / dpmm };
-    if (this.traced && same(this.traced.scene, j.scene) && t.stats) t.setView(view, w, h, j.camera);
+    // how many pixels a mm of the card gets
+    const c = j.camera;
+    const pxPerMm = c ? (w * Math.max(1e-3, -c.forward[2])) / (2 * Math.hypot(...c.right) * Math.max(1, c.eye[2])) : w / view.width;
+    const old = this.traced && same(this.traced.scene, j.scene) && t.stats ? this.held : null;
+    const t0 = performance.now();
+    const scene = old?.sheets ?? this.builder.build(j.input, { light: j.light });
+    const t1 = performance.now();
+    // (a closer look at the same card wants sharper films; one from further away keeps them)
+    const films = old && pxPerMm <= old.pxPerMm ? old.films : this.paintFilms(scene, j.input, pxPerMm);
+    const t2 = performance.now();
+    const sameSheets = !!old && films.size === old.films.size && [...films.keys()].every((id) => old.films.has(id));
+    const kept = sameSheets && [...films].every(([id, f]) => old.films.get(id) === f);
+    this.held = { sheets: scene, films, pxPerMm: Math.max(pxPerMm, old?.pxPerMm ?? 0) };
+    if (kept) t.setView(view, w, h, j.camera);
     else {
-      const t0 = performance.now();
-      const scene = this.builder.build(j.input, { light: j.light });
-      const t1 = performance.now();
-      const rt = fromScene3D(scene, { view, seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
-      const t2 = performance.now();
-      const s = t.setScene({ ...rt, camera: j.camera }, w, h);
-      Object.assign(this.infoRt, { sceneMs: t1 - t0, adaptMs: t2 - t1, uploadMs: performance.now() - t2, triangles: s.triangles, sceneBytes: s.sceneBytes, imageBytes: s.imageBytes });
+      const rt = fromScene3D(scene, { view, films, seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
+      const t3 = performance.now();
+      if (sameSheets && rt.materials.length === t.materialCount) {
+        t.setLook(rt);
+        t.setView(view, w, h, j.camera);
+      } else t.setScene({ ...rt, camera: j.camera }, w, h);
+      const s = t.stats!;
+      Object.assign(this.infoRt, { sceneMs: t1 - t0, filmMs: t2 - t1, filmReads: this.films.reads, adaptMs: t3 - t2, uploadMs: performance.now() - t3, triangles: s.triangles, sceneBytes: s.sceneBytes, imageBytes: s.imageBytes });
     }
     this.traced = { job: j, scene: j.scene };
     // (compiling and uploads happen on the graphics card's own time: let the page breathe first)
     await new Promise((res) => setTimeout(res, 0));
+  }
+
+  /** Tape, glue and glitter as the app's own passes paint them, at least as sharp as the picture. */
+  private paintFilms(scene: Scene3D, input: RenderInput, pxPerMm: number): Map<string, RtFilm> {
+    const { project } = input;
+    const { light, cam } = this.sceneLight(input, scene.cardThicknessMm);
+    const room = light.rig!.envOn > 0.5 ? this.envFrame : null;
+    return this.films.sync(scene, {
+      input, light, camera: cam, noise: this.noise, fibreK: this.fibreStrength(project),
+      env: room ? { tex: room.tex, floor: room.floor, m: light.rig!.envM } : undefined,
+      gpu: (rl, piece) => {
+        const t = this.cache.get(piece, Math.min(320, Math.ceil((12 * project.canvas.dpi) / 25.4)));
+        return { albedo: t.albedo, fields: t.fields, glue: t.glue, matrix: mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), width: piece.width, height: piece.height };
+      },
+    }, pxPerMm);
   }
 
   /** The tracer's picture as a WebGL texture. */
@@ -454,6 +490,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.pic = null;
     this.tracer?.dispose();
     this.tracer = null;
+    this.films.dispose();
     super.dispose();
   }
 }
