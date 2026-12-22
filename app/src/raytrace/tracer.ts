@@ -11,7 +11,9 @@ import { buildBvh } from './bvh';
 import { gutterFor, packAtlas, withGutter } from './atlas';
 import { flatten, flatWhite, luminance, type FlatScene, type RtCamera, type RtScene } from './scene';
 import { paperLevels } from './paper';
-import { DENOISE_WGSL, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, TRACE_WGSL } from './shaders';
+import { PHOTO_PRESENT_WGSL } from './photo/wgsl';
+import type { Quality } from './quality';
+import { DENOISE_WGSL, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
 
 export interface TraceOptions {
   bounces: number;
@@ -93,7 +95,7 @@ export class RayTracer {
   private lookBytes = 0;
   private room: GPUTexture | null = null;
   private imageRes: GPUBuffer[] = [];
-  private bufs: { nodes: GPUBuffer; tris: GPUBuffer; attrs: GPUBuffer; scn: GPUBuffer; atlas: GPUTexture; room: GPUTexture } | null = null;
+  private bufs: { nodes: GPUBuffer; tris: GPUBuffer; attrs: GPUBuffer; scn: GPUBuffer; atlas: GPUTexture; room: GPUTexture; sky: GPUBuffer | null } | null = null;
   private img: { acc: GPUBuffer; aux: GPUBuffer; a: GPUBuffer | null; b: GPUBuffer | null } | null = null;
   private bind: GPUBindGroup | null = null;
   private readonly params: GPUBuffer;
@@ -113,6 +115,7 @@ export class RayTracer {
     private readonly denoisePipe: GPUComputePipeline,
     private readonly presentPipe: GPURenderPipeline,
     private readonly sampler: GPUSampler,
+    readonly quality: Quality,
   ) {
     this.params = device.createBuffer({ size: PARAMS_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.paperSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
@@ -129,7 +132,7 @@ export class RayTracer {
     });
   }
 
-  static async create(): Promise<RayTracer> {
+  static async create(quality: Quality = 'live'): Promise<RayTracer> {
     const problem = await webgpuProblem();
     if (problem) throw new RayTraceUnavailable(problem);
     const adapter = (await navigator.gpu.requestAdapter())!;
@@ -143,14 +146,14 @@ export class RayTracer {
       if (bad.length) throw new Error(`${label}: ${bad.map((x) => `${x.lineNum}:${x.linePos} ${x.message}`).join('\n')}`);
       return m;
     };
-    const [t, d, p] = await Promise.all([mod(TRACE_WGSL, 'trace'), mod(DENOISE_WGSL, 'denoise'), mod(PRESENT_WGSL, 'present')]);
+    const [t, d, p] = await Promise.all([mod(traceWgsl(quality), 'trace'), mod(DENOISE_WGSL, 'denoise'), mod(quality === 'photo' ? PHOTO_PRESENT_WGSL : PRESENT_WGSL, 'present')]);
     const [tp, dp, pp] = await Promise.all([
       device.createComputePipelineAsync({ layout: 'auto', compute: { module: t, entryPoint: 'main' } }),
       device.createComputePipelineAsync({ layout: 'auto', compute: { module: d, entryPoint: 'main' } }),
       device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: p, entryPoint: 'vs' }, fragment: { module: p, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] }, primitive: { topology: 'triangle-list' } }),
     ]);
     const i = adapter.info;
-    return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }));
+    return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), quality);
   }
 
   /** Uploads the scene and restarts. */
@@ -198,8 +201,9 @@ export class RayTracer {
     const look = this.lookOf(scene);
     this.lookRes.forEach((r) => r.destroy());
     this.lookRes = [look.scn, look.atlas, look.room];
+    if (this.quality === 'photo' && !scene.sky) throw new Error('A photo needs a room (scene.sky)');
     this.lookBytes = look.bytes;
-    this.bufs = { nodes: store(bvh.nodes), tris: store(tris), attrs: store(attrs), scn: look.scn, atlas: look.atlas, room: look.room };
+    this.bufs = { nodes: store(bvh.nodes), tris: store(tris), attrs: store(attrs), scn: look.scn, atlas: look.atlas, room: look.room, sky: scene.sky && this.quality === 'photo' ? store(scene.sky.table) : null };
     this.scene = scene;
     this.topMm = 1;
     for (let i = 2; i < flat.verts.length; i += 3) if (flat.verts[i] > this.topMm) this.topMm = flat.verts[i];
@@ -251,9 +255,10 @@ export class RayTracer {
     });
     const t4 = performance.now();
 
-    const side = scene.room?.size ?? 1;
+    const seen = this.quality === 'photo' ? scene.sky : scene.room; // (what mirrors see, or the whole room as a light)
+    const side = seen?.size ?? 1;
     const room = dev.createTexture({ size: [side, side], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    if (scene.room) dev.queue.writeTexture({ texture: room }, Uint16Array.from(scene.room.data, half), { bytesPerRow: side * 8 }, [side, side]);
+    if (seen) dev.queue.writeTexture({ texture: room }, Uint16Array.from(seen.data, half), { bytesPerRow: side * 8 }, [side, side]);
 
     const scn = new Float32Array(MATS_AT + scene.materials.length * MATERIAL_FLOATS);
     const scnI = new Int32Array(scn.buffer);
@@ -270,7 +275,7 @@ export class RayTracer {
       const area = 4 * Math.hypot(...l.u) * Math.hypot(...l.v);
       const w = Math.max(1e-9, luminance(flatWhite({ lights: [l], env: { zenith: [0, 0, 0], horizon: [0, 0, 0] } }, [scene.view.x + scene.view.width / 2, scene.view.y + scene.view.height / 2, 0])));
       power += w;
-      scn.set([...l.center, w, ...l.u, area, ...l.v, 0, ...l.dir, 0, ...l.radiance, 0], o);
+      scn.set([...l.center, w, ...l.u, area, ...l.v, 0, ...l.dir, l.shape ?? 0, ...l.radiance, 0], o);
     });
     this.lightPower = power;
     scene.materials.forEach((m, k) => {
@@ -314,6 +319,8 @@ export class RayTracer {
   }
 
   private lightPower = 0;
+  /** Photo: how much darker the corners of the picture are (the lens), 0..1. */
+  corner = 0;
   private topMm = 1;
 
   /** Same sheets, another part of the card (or another camera) or size. Restarts. */
@@ -338,7 +345,7 @@ export class RayTracer {
     const b = this.bufs, r = (buffer: GPUBuffer): GPUBufferBinding => ({ buffer });
     this.bind = this.device.createBindGroup({
       layout: this.tracePipe.getBindGroupLayout(0),
-      entries: [r(this.params), r(b.nodes), r(b.tris), r(b.attrs), r(b.scn), r(this.img.acc), r(this.img.aux), b.atlas.createView({ dimension: '2d-array' }), this.sampler, this.paper.createView({ dimension: '2d-array' }), this.paperSampler, b.room.createView()].map((resource, binding) => ({ binding, resource })),
+      entries: [r(this.params), r(b.nodes), r(b.tris), r(b.attrs), r(b.scn), r(this.img.acc), r(this.img.aux), b.atlas.createView({ dimension: '2d-array' }), this.sampler, this.paper.createView({ dimension: '2d-array' }), this.paperSampler, b.room.createView(), ...(b.sky ? [r(b.sky)] : [])].map((resource, binding) => ({ binding, resource })),
     });
     this.restart();
   }
@@ -372,10 +379,13 @@ export class RayTracer {
     f.set([s.view.x, s.view.y, s.view.width, s.view.height], 4);
     f.set([...s.env.zenith, s.cameraHeightMm, ...s.env.horizon, this.exposure], 8);
     f.set([...(s.env.side?.radiance ?? [0, 0, 0]), o.sinkMm, ...(s.env.side?.dir ?? [0, 0, 1])], 16);
-    u.set([s.seed >>> 0, this.spp, o.bounces, s.lights.length + (s.rigLights?.length ?? 0), (s.env.sh ? 1 : 0) | (o.white ? 2 : 0) | (s.room ? 4 : 0)], 23);
-    f.set([this.topMm + 10, this.lightPower, 1e6 / this.exposure], 28);
+    u.set([s.seed >>> 0, this.spp, o.bounces, s.lights.length + (s.rigLights?.length ?? 0), (s.env.sh ? 1 : 0) | (o.white ? 2 : 0) | (s.room && this.quality === 'live' ? 4 : 0)], 23);
+    // (a photo has no use for the one path in a million that finds a flame in a mirror by chance)
+    f.set([this.topMm + 10, this.lightPower, (this.quality === 'photo' ? 25 : 1e6) / this.exposure], 28);
     u[31] = rows;
     if (s.camera) f.set([...s.camera.eye, 1, ...s.camera.forward, 0, ...s.camera.right, 0, ...s.camera.down, 0], 32);
+    const lens = s.camera?.lens;
+    if (lens) f.set([lens.radius, 0, 0, 0, ...lens.normal, lens.normal[0] * lens.at[0] + lens.normal[1] * lens.at[1] + lens.normal[2] * lens.at[2]], 48);
     this.device.queue.writeBuffer(this.params, 0, buf);
     const enc = this.device.createCommandEncoder();
     const pass = enc.beginComputePass();
@@ -438,11 +448,12 @@ export class RayTracer {
     const ub = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
     const m = ub.getMappedRange();
     new Uint32Array(m).set([this.width, this.height]);
-    new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
+    if (this.quality === 'photo') new Float32Array(m).set([this.corner, denoised ? 1 : 0], 2);
+    else new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
     ub.unmap();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
     pass.setPipeline(this.presentPipe);
-    pass.setBindGroup(0, this.device.createBindGroup({ layout: this.presentPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: src } }] }));
+    pass.setBindGroup(0, this.device.createBindGroup({ layout: this.presentPipe.getBindGroupLayout(0), entries: [ub, src, ...(this.quality === 'photo' ? [this.img!.aux] : [])].map((buffer, binding) => ({ binding, resource: { buffer } })) }));
     pass.draw(3);
     pass.end();
   }

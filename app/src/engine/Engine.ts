@@ -1210,6 +1210,15 @@ export class Engine {
     return c;
   }
 
+  /** For what draws a card with this engine's renderer in a way of its own (raytrace/photo): the renderer and what to draw, once all is ready. */
+  async readyToDraw(project: Project): Promise<{ renderer: EngineRenderer; input: RenderInput }> {
+    await this.modeSettled();
+    await this.whenWarm();
+    await this.whenIdle();
+    if (!this.renderer) throw new Error('engine not attached');
+    return { renderer: this.renderer, input: this.renderInput(project) };
+  }
+
   /** The tilted view on screen, when there is one and it can be saved as a picture (not of the folded card: a file is always the flat one). */
   tiltedShot(): OrbitShot | null {
     if (this.scenePose) return null;

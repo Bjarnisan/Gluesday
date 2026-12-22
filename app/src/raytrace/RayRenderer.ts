@@ -20,8 +20,13 @@ import { mat3Mul, mat3Translate } from '../render/glkit';
 import { SceneBuilder, type Scene3D } from '../three/scene3d';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, type AdapterOptions } from './fromScene3d';
+import { aim, type PhotoAngle } from './photo/camera';
+import { makeSky, ROOM_SHARE, placeLamps, roomYaw } from './photo/light';
+import { footprint, layTable, paintTable } from './photo/table';
+import { develop, type PhotoHooks } from './photo/take';
+import { environmentDef } from '../render/environmentDefs';
 import { RoomBaker } from './room';
-import type { RtCamera, RtScene, RtTexture } from './scene';
+import { luminance, type RtCamera, type RtScene, type RtTexture } from './scene';
 import { RayTracer } from './tracer';
 
 /** Samples per pixel of a settled viewport picture, a kept export and a small preview. */
@@ -312,7 +317,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0) };
     if (kept) t.setView(view, w, h, j.camera);
     else {
-      const rt = fromScene3D(scene, { view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
+      const rt = fromScene3D(scene, { ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: this.groundOf(j.input) });
       const t3 = performance.now();
       if (sameSheets && rt.materials.length === t.materialCount) {
         t.setLook(rt);
@@ -324,6 +329,39 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.traced = { job: j, scene: j.scene };
     // (compiling and uploads happen on the graphics card's own time: let the page breathe first)
     await new Promise((res) => setTimeout(res, 0));
+  }
+
+  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'tape' | 'glitter' | 'cardPicture'> {
+    return { seed: hashSeed(input.project.id, 'raytrace'), tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
+  }
+
+  // ------------------------------------------------------------------ a photo (photo/)
+  /**
+   * The card on its table, in a room, through a lens (RND-178). Minutes of work with a tracer of its own: ask it of a renderer that is
+   * not on screen (photo/session.ts).
+   */
+  async photo(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number }, on?: PhotoHooks): Promise<PixelImage> {
+    const { project } = input, { width, height, samples } = size;
+    const scene = this.builder.build(input, { light: this.lightOf(input) });
+    const w = scene.widthMm, h = scene.heightMm, top = scene.cardThicknessMm;
+    const lamps = placeLamps(scene.rig, [w / 2, h / 2, top]);
+    const camera = aim(angle, w, h, top, width / height, lamps.key?.dir[0]);
+    const pxPerMm = width / (2 * Math.hypot(...camera.right) * Math.hypot(camera.eye[0] - camera.lens!.at[0], camera.eye[1] - camera.lens!.at[1], camera.eye[2] - top));
+    let films = this.paintFilms(scene, input, pxPerMm);
+    for (let tries = 0; this.missedFullPiece && tries < 3; tries++) {
+      await this.pieceWait();
+      this.missedFullPiece = false;
+      films = this.paintFilms(scene, input, pxPerMm);
+    }
+    const rt = fromScene3D(scene, { ...this.adapt(scene, input), view: { x: 0, y: 0, width: w, height: h }, films, ground: { color: [0.5, 0.5, 0.5] } });
+    const room = this.rooms.bare(project, scene.rig, roomYaw(scene.rig, lamps.key), environmentDef('daylight-window')!);
+    // (the table as sharp as the picture needs it: a square under the card, one to the edges of the picture, one for what lies beyond)
+    const near = 0.5 * Math.max(w, h) + 45, seen = Math.max(near + 20, footprint(camera, [w / 2, h / 2], 900) + 5);
+    layTable(rt, paintTable(this.kit, this.noise, project, [{ half: near, px: 3900 }, { half: seen, px: 3900 }, { half: 1500, px: 1000 }]));
+    // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
+    const sky = makeSky(room.data, room.size, lamps.white);
+    const white = lamps.white / (1 - ROOM_SHARE);
+    return develop({ ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.96 / Math.max(1e-6, white), camera }, width, height, samples, on);
   }
 
   /** The standard renderer's own picture of a scene, for what has no shape in 3D (three/render/flat.ts). */

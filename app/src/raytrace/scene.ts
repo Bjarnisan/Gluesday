@@ -9,6 +9,8 @@
  * Light that enters one face and is not reflected or absorbed leaves the OTHER face diffusely (RtMaterial.transmit),
  * which the tracer does by moving the ray through the sheet: the inside of the sheet is never traced.
  */
+import type { Sky } from './photo/light';
+
 export type V3 = [number, number, number];
 
 export interface RtTexture {
@@ -135,6 +137,8 @@ export interface RtLight {
   /** Unit vector the lamp faces. */
   dir: V3;
   radiance: V3;
+  /** Photo quality: how the rectangle glows (photo/light.ts SHAPE). */
+  shape?: number;
 }
 
 /** A lamp of the card's light rig (three/scene3d AreaLight3D, in canvas axes): the app's own even falloff, soft by its size. */
@@ -187,6 +191,8 @@ export interface RtCamera {
   forward: V3;
   right: V3;
   down: V3;
+  /** Photo quality: radius of the lens opening, mm, and the plane that is sharp (a point of it and its normal). */
+  lens?: { radius: number; at: V3; normal: V3 };
 }
 
 export interface RtScene {
@@ -198,6 +204,8 @@ export interface RtScene {
   env: RtEnv;
   /** Sharp reflections see this instead of `env`; diffuse light and matte paper do not. */
   room?: RtRoom;
+  /** Photo quality: the room as a light source, instead of `env` and `room` (photo/light.ts). */
+  sky?: Sky;
   /** Fixed output gain; without it a flat white sheet in the middle of the view shows as white. */
   exposure?: number;
   /** What the straight-down picture shows, mm. */
