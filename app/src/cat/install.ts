@@ -47,6 +47,7 @@ export function installCat(): () => void {
       },
     },
     visit: (o) => import('./visit').then((m) => m.visit(o)),
+    prepare: (quiet) => import('./visit').then((m) => m.prepare(quiet)),
   });
   door = mine;
 

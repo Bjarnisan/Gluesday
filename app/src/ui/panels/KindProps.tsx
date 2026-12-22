@@ -2,6 +2,8 @@
  * Kind-specific properties: lettering, paper shapes, tape, glue-brush layers, photo cut-outs.
  * OWNER: panels/viewport agent.
  */
+import { stripSheet } from '../../papermill/actions';
+import { openSnowflake } from '../../snowflake/ops';
 import { useEffect, useRef, useState } from 'react';
 import type { Draft } from 'immer';
 import type { GlueLayer, ImageLayer, Layer, Project, ShapeLayer, TapeKind, TapeLayer, TextLayer } from '../../model/types';
@@ -36,8 +38,18 @@ import { LetterColors } from './LetterColors';
 import { DrawingSection, TextModeChips, WrittenControls } from './WrittenProps';
 import { mm, mult, pct } from './format';
 
+/** What gives a piece its colour. Picking one takes a piece off a handmade sheet: coloured paper has no colour of the sheet's. */
+const colourOf = (l: object): string => {
+  const c = l as { fill?: unknown; palette?: unknown; letterColors?: unknown; colorMode?: unknown; backingColor?: unknown };
+  return JSON.stringify([c.fill, c.palette, c.letterColors, c.colorMode, c.backingColor]);
+};
 function edit<L extends Layer>(layer: L, recipe: (l: Draft<L>) => void, label: string, coalesce?: string) {
-  editLayers([layer.id], (l) => recipe(l as Draft<L>), label, coalesce);
+  editLayers([layer.id], (l) => {
+    const sheet = l.look.paper?.sheetId;
+    const before = sheet ? colourOf(l) : '';
+    recipe(l as Draft<L>);
+    if (sheet && colourOf(l) !== before) stripSheet(l);
+  }, label, coalesce);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -349,10 +361,15 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
   // factors of the shape's own width / height on the card (Transform.aspect: width = scale * aspect)
   const sc = Math.max(0.01, layer.transform.scale);
   const scx = sc * (layer.transform.aspect ?? 1);
-  const color = layer.fill.kind === 'color' ? layer.fill.color : '#cccccc';
+  // (a piece cut from a handmade sheet shows the sheet's colour; picking one puts it back on coloured paper)
+  const sheet = project.sheets?.list.find((h) => h.id === layer.look.paper?.sheetId);
+  const color = sheet?.ground ?? (layer.fill.kind === 'color' ? layer.fill.color : '#cccccc');
   return (
     <Section title="Paper shape" id="shape" level="simple" className="pp-shape">
       <Setting level="simple">
+      {layer.snow ? (
+        <Button icon="scissors" onClick={() => openSnowflake(layer.id)}>Snip it again</Button>
+      ) : (
       <ShapePicker
         value={layer.shape}
         render={(k) => (
@@ -363,6 +380,7 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
         gridClass="pp-shapes"
         before={layer.shape === 'polygon' ? ['polygon'] : []}
       />
+      )}
       </Setting>
       <Setting level="simple">
       <div className="pp-frow pp-tint">
