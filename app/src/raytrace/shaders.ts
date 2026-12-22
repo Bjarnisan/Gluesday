@@ -25,8 +25,9 @@
 export const PARAMS_BYTES = 224;
 export const LIGHT_FLOATS = 20;
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
+import { BODY_BINDINGS, BODY_BOUNCE, BODY_START, BODY_STEP, BODY_WGSL, COLOUR_EDGE } from './matter/body';
+import { CLEAR_MEET } from './matter/clear';
 import { PHOTO_CAMERA, PHOTO_SKY, PHOTO_WGSL } from './photo/wgsl';
-import { BODY_BINDINGS, BODY_BOUNCE, BODY_STEP, BODY_WGSL } from './matter/body';
 import type { Quality } from './quality';
 import { SURFACE_WGSL } from './surface';
 
@@ -270,10 +271,10 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     var mirrored = vec3f(0.0);   // share of the ray that left a sharp reflection: it sees the room as a mirror does
     for (var b = 0u; b <= P.bounces; b++) {
       var h = traceRay(o, d, 0.0, 1e29, false, NONE);
-      var paint = vec3f(-1.0);
+${photo(BODY_START)}      var paint = vec3f(-1.0);
       for (var f = 0u; h.tri != NONE; f++) {
         let F = tris[h.tri]; if ((F.mat & FILM) == 0u) { break; }
-        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c.a; let big = max(c.r, max(c.g, c.b));
+${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c.a; let big = max(c.r, max(c.g, c.b));
         let body = &scn.mats[F.mat & MAT_IX];
         if ((*body).relief.x > 1.5) {
           // flakes in gel: a flake or the gel's shine, or the card between them
@@ -398,7 +399,7 @@ ${photo(BODY_BOUNCE)}      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, th
  * Edge-stopping a-trous wavelet filter (the spatial half of SVGF, Schied 2017) on light divided by paper colour, so
  * print stays sharp. It smooths only as far as the measured noise of the pixel allows: a finished image passes through.
  */
-export const DENOISE_WGSL = /* wgsl */ `
+export const denoiseWgsl = (quality: Quality): string => /* wgsl */ `
 struct D { size: vec2u, step: u32, samples: f32, first: u32, sigmaL: f32, zMm: f32, last: u32 };
 @group(0) @binding(0) var<uniform> D0: D;
 @group(0) @binding(1) var<storage, read> acc: array<vec4f>;
@@ -431,8 +432,8 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     let q = vec2i(g.xy) + vec2i(x, y) * i32(D0.step); if (any(q < vec2i(0)) || any(q >= vec2i(D0.size))) { continue; }
     let k = u32(q.y) * D0.size.x + u32(q.x); let s = load(k);
     let nq = normalize(aux[k * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let zq = aux[k * 2u].w / D0.samples;
-    let w = K[abs(x)] * K[abs(y)] * exp(-abs(lum(s.rgb) - l0) / sl - abs(zq - z) / D0.zMm) * pow(max(0.0, dot(n, nq)), 64.0);
-    sum += vec4f(s.rgb * w, s.w * w * w); ws += w;
+    ${quality === 'photo' ? 'var' : 'let'} w = K[abs(x)] * K[abs(y)] * exp(-abs(lum(s.rgb) - l0) / sl - abs(zq - z) / D0.zMm) * pow(max(0.0, dot(n, nq)), 64.0);
+${quality === 'photo' ? COLOUR_EDGE : ''}    sum += vec4f(s.rgb * w, s.w * w * w); ws += w;
   } }
   var r = vec4f(sum.rgb / ws, sum.w / (ws * ws));
   if (D0.last != 0u) { r = vec4f(r.rgb * alb(i), 1.0); }

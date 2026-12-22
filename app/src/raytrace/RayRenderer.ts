@@ -315,7 +315,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (!films) {
       const missed = this.missedFullPiece;
       this.missedFullPiece = false;
-      films = this.paintFilms(scene, j.input, pxPerMm);
+      films = this.paintFilms(scene, j.input, pxPerMm, quality);
       // a clear sticker was painted without its shine, its program is still compiling: wait for it (Standard's picture shows)
       const wait = this.missedFullPiece ? this.pieceWait() : null;
       this.missedFullPiece = missed;
@@ -323,7 +323,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         await wait;
         // (an export has taken the tracer meanwhile, or the card has changed: work() comes back to the view)
         if (this.gone || (!tile && (this.exporting || this.job !== j))) return;
-        films = this.paintFilms(scene, j.input, pxPerMm);
+        films = this.paintFilms(scene, j.input, pxPerMm, quality);
       }
     }
     const t2 = performance.now();
@@ -346,8 +346,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     await new Promise((res) => setTimeout(res, 0));
   }
 
-  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'tape' | 'glitter' | 'cardPicture'> {
-    return { seed: hashSeed(input.project.id, 'raytrace'), tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
+  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'tape' | 'tapeTurn' | 'glitter' | 'cardPicture'> {
+    return { seed: hashSeed(input.project.id, 'raytrace'), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
+      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
   }
 
   // ------------------------------------------------------------------ a photo (photo/)
@@ -364,11 +365,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const lamps = placeLamps(scene.rig, [w / 2, h / 2, top]);
     const camera = aim(angle, w, h, top, width / height, lamps.key?.dir[0]);
     const pxPerMm = width / (2 * Math.hypot(...camera.right) * Math.hypot(camera.eye[0] - camera.lens!.at[0], camera.eye[1] - camera.lens!.at[1], camera.eye[2] - top));
-    let films = this.paintFilms(scene, input, pxPerMm);
+    let films = this.paintFilms(scene, input, pxPerMm, 'photo');
     for (let tries = 0; this.missedFullPiece && tries < 3; tries++) {
       await this.pieceWait();
       this.missedFullPiece = false;
-      films = this.paintFilms(scene, input, pxPerMm);
+      films = this.paintFilms(scene, input, pxPerMm, 'photo');
     }
     const rt = fromScene3D(scene, { quality: 'photo', ...this.adapt(scene, input), view: { x: 0, y: 0, width: w, height: h }, films, ground: { color: [0.5, 0.5, 0.5] } });
     const warm = keptWarmth(scene.rig);
@@ -402,9 +403,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   /** Tape, glue, glitter and what has no shape, as the app paints them, at least as sharp as the picture. */
-  private paintFilms(scene: Scene3D, input: RenderInput, pxPerMm: number): Map<string, RtFilm> {
+  private paintFilms(scene: Scene3D, input: RenderInput, pxPerMm: number, quality: Quality = 'live'): Map<string, RtFilm> {
     const { project } = input;
-    const { light, cam } = this.sceneLight(input, scene.cardThicknessMm);
+    const { light: real, cam } = this.sceneLight(input, scene.cardThicknessMm);
+    // (in a photo the relief is lit by the photo's own light: it is painted as if the lamp hung straight above)
+    const light = quality === 'photo' ? { ...real, dir: [0, 0, 1] as [number, number, number], intensity: real.intensity * real.dir[2] } : real;
     const room = light.rig!.envOn > 0.5 ? this.envFrame : null;
     return this.films.sync(scene, {
       input, light, camera: cam, noise: this.noise, fibreK: this.fibreStrength(project),

@@ -5273,6 +5273,8 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Deduced: one shared description of the sheet at rest for Standard, 3D paper and Ray traced; every cut piece is a piece of its own sheet; print and the cut-out kit stay flat; no blur, no added grey noise; the default card still reads as clean and white.
 - Source: 22 Dec, U084. Measured first: over areas of 4 mm and up our card varies by 0.3-0.6 % (0.13 % in a ray traced photo), real sheets in photos by roughly 1-3 %, bowing and camera included (docs/research/PAPER_SAMPLES.md).
 - Check: a bare card beside a real blank sheet, same crop.
+- Deduced: Evenness all the way to the right also evens out the light on the bend (lead decision, 22 Dec; not built yet).
+- Evidence so far: `app/src/sheet/` and its tests (white card and copy paper in Standard); photos bend in `app/src/raytrace/shape/`. Open: from normal distance the sheet still reads as a flat rectangle; 3D paper has its own bow; other papers not tuned; tests/zoom seams.mjs has one new failure to explain.
 
 **RND-178 · A ray traced final picture that passes for a photo** — *In progress* (owner: team/ray-photo, team/ray-matter, team/ray-shape) · user
 
