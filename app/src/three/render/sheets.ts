@@ -29,6 +29,7 @@ function geometryOf(s: Sheet3D): THREE.BufferGeometry {
   g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2));
   g.setAttribute('aPaperMm', new THREE.BufferAttribute(m.paperMm, 2));
   g.setAttribute('aEdgeMm', new THREE.BufferAttribute(m.edgeMm, 1));
+  if (m.inkXY) g.setAttribute('aInkXY', new THREE.BufferAttribute(m.inkXY, 2));
   g.setIndex(new THREE.BufferAttribute(m.index, 1));
   m.groups.forEach((q, i) => g.addGroup(q.start, q.count, i));
   return g;
@@ -49,9 +50,9 @@ function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
     m.clearcoatRoughness = 0.45 - 0.35 * s.material.gloss;
   }
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', 'if (diffuseColor.a < 0.002) discard;').replace('#include <premultiplied_alpha_fragment>', '');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `if (diffuseColor.a < 0.002) discard;${m.clearcoat ? '\ndiffuseColor.rgb = max(diffuseColor.rgb - 0.04 * diffuseColor.a, 0.0); // (its flat picture has the sheen of the standard renderer in it)' : ''}`).replace('#include <premultiplied_alpha_fragment>', '');
   };
-  m.customProgramCacheKey = () => 'gluesday-film-1';
+  m.customProgramCacheKey = () => `gluesday-film-2-${m.clearcoat > 0}`;
   const none = new THREE.MeshPhysicalMaterial({ visible: false });
   return {
     materials: [m, none, none],
@@ -168,14 +169,15 @@ export class SheetSet {
       if (!host) return;
       seen.add(q.id);
       const { version } = q.piece;
-      const key = [version, ...q.toUv, q.opacity].join('|');
+      const moved = host.mesh.geometry.hasAttribute('aInkXY');
+      const key = [version, ...q.toUv, q.opacity, ...q.under, moved].join('|');
       let e = this.inks.get(q.id);
       if (e?.key !== key) {
         changed = true;
         if (e) this.dropInk(q.id, e);
         let t = this.inkTex.get(version);
         if (!t) this.inkTex.set(version, (t = inkTextures(q.piece)));
-        const { material, lit } = inkMaterial(q, t);
+        const { material, lit } = inkMaterial(q, t, moved);
         if (lit) litBy(material as THREE.MeshPhysicalMaterial, this.u);
         const mesh = new THREE.Mesh(host.mesh.geometry, [material, this.nothing, this.nothing]);
         mesh.frustumCulled = false;

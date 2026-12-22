@@ -1,8 +1,11 @@
 /** No kind of layer may vanish in 3D: each one on the card with everything becomes a sheet, a solid, a film or ink, where it is. */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { everyKind, KINDS } from '../../../harness/scenes/everyKind';
+import type { GlueLayer } from '../../../model/types';
 import type { RenderInput } from '../../../render/contracts';
+import { effectiveDefault } from '../../../state/pieceDefaults';
 import { buildScene3D, type Scene3D } from '..';
+import type { GlueMesh } from '../glueMesh';
 
 // (the grain of the paper under the pens is baked on a canvas, which node has none of)
 vi.mock('../../../build/marks/tooth', () => ({ toothSampler: () => (x: number, y: number, o: { tooth: number }) => void (o.tooth = Math.sin(40 * x) * Math.cos(40 * y)) }));
@@ -71,6 +74,30 @@ describe('every kind of thing in 3D', () => {
     const [a, b] = [u(scene, /^host/), u(moved, /^host/)];
     expect((a[4] - b[4]) / a[0]).toBeCloseTo(59 / (300 / 25.4), 2);
     expect(u(moved, /^card/)).toEqual(u(scene, /^card/));
+  });
+
+  it('one sees whether white glue is wet or dried, and wet glue is the higher', () => {
+    const glue = (id: string) => scene.solids.find((q) => q.layerId === id)!;
+    const look = (id: string) => (glue(id).mesh as { look?: string }).look;
+    const top = (id: string) => (glue(id).mesh as GlueMesh).glue.reduce((m, v, k) => (k % 4 ? m : Math.max(m, v)), 0); // (its thickness)
+    expect([look('glue-pva'), look('glue-wet')]).toEqual(['pva', 'milk']);
+    expect(top('glue-wet')).toBeGreaterThan(1.3 * top('glue-pva'));
+  });
+
+  it('hot glue has a hair where the painted one has', async () => {
+    const { buildHotLayerMap } = await import('../../../glue/strokes');
+    const rl = input.layers.find((l) => l.layer.id === 'glue-hot')!;
+    const l = rl.layer as GlueLayer;
+    let hairs = 0;
+    for (let seed = 1; seed < 16; seed++) {
+      const layer = { ...l, seed, strokes: [...l.strokes] };
+      const project = { ...input.project, layers: [layer] };
+      const s = buildScene3D({ ...input, project, layers: [{ ...rl, layer }] });
+      const drawn = buildHotLayerMap(l.strokes, input.project.canvas.dpi / 25.4, seed, effectiveDefault(project, 'skill'))!.hairs.length;
+      hairs += drawn;
+      expect(s.solids.filter((q) => (q.mesh as { look?: string }).look === 'thread').length, `seed ${seed}`).toBe(drawn ? 1 : 0);
+    }
+    expect(hairs).toBeGreaterThan(0);
   });
 
   it('the picture on a sheet is where the standard renderer draws it', () => {

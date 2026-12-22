@@ -1159,7 +1159,7 @@ export function createGluePass(kit: GLKit): GluePass {
  * The pieces above and below a hot-glue layer (in the draw order) that its beads reach, as rings in the layer's local mm.
  * `key` changes when any of them moves or is pressed differently.
  */
-function hotPress(ctx: PassContext, layer: GlueLayer, beads: readonly HotStroke[], rl: RenderLayer): { input: PressInput; key: string } {
+export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'>, layer: GlueLayer, beads: readonly HotStroke[], rl: RenderLayer): { input: PressInput; key: string } {
   const input: PressInput = { above: [], below: [] };
   const at = ctx.layers?.indexOf(rl) ?? -1;
   if (at < 0) return { input, key: '' };
@@ -1214,7 +1214,7 @@ void main() {
  * Mess of a glue brush layer: its look override, else the project style's (0.5 if unknown).
  * Quantised to 0.05: dragging the mess slider rebuilds each stroke map at most 20 times.
  */
-function glueLayerMess(ctx: PassContext, layer: GlueLayer): number {
+export function glueLayerMess(ctx: Pick<PassContext, 'project' | 'style'>, layer: GlueLayer): number {
   try {
     const m = resolveLook(ctx.project, layer, ctx.style)?.glue?.mess;
     return typeof m === 'number' && Number.isFinite(m) ? Math.round(Math.max(0, Math.min(1, m)) * 20) / 20 : 0.5;

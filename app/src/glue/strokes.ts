@@ -496,7 +496,11 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   };
 }
 
-export type HotMap = StrokeMap & { dome?: Uint8ClampedArray };
+export type HotMap = StrokeMap & {
+  dome?: Uint8ClampedArray;
+  /** The hairs drawn into the map, as lines in source px (3D makes real threads of them). */
+  hairs: { pts: [number, number][]; widthMm: number }[];
+};
 
 /** Three box blurs of radius r cells (close to a Gaussian), zero outside. */
 function blurred(h: Float32Array, w: number, rows: number, r: number): Float32Array {
@@ -651,7 +655,9 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   });
   addCrossingPools(f, crossings, layerSeed);
   relaxHot(f, 0.55 + 0.35 * (1 - skill));
-  const out: HotMap = { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm };
+  const out: HotMap = { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm,
+    hairs: f.stamps.flatMap((s) => (s.kind === 'hotstring' ? [{ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + minX) * pxPerMm, (y + minY) * pxPerMm] as [number, number]) }] : [])),
+  };
   // the soft dome a covering piece makes over the glue under it: the thickness there, blurred out over a couple of mm
   if (flat && press?.above.length) {
     const h = new Float32Array(n);

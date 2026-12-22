@@ -6,15 +6,14 @@
  * over several texels, smoothed a little: what surface tension does to the real thing.
  */
 import type { BuiltPiece } from '../../build/types';
-import type { FineStamp, GlueField as PaintField } from '../../glue/field';
 import { glueHeightMm } from '../../glue/glueMap';
-import { hotStrings } from '../../glue/hotGlue';
 import { hotDecodeD } from '../../glue/hotGlueCodec';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
 import { buildOverlayMap } from '../../glue/overlay';
-import { buildHotLayerMap, buildStrokeMap } from '../../glue/strokes';
+import type { PressInput } from '../../glue/hotPress';
+import { buildHotLayerMap, buildStrokeMap, type HotStroke } from '../../glue/strokes';
 import type { GlueLayer, GlueStroke, GlueTypeId } from '../../model/types';
-import { Rng, hashSeed } from '../../util/random';
+import { hashSeed } from '../../util/random';
 
 /** Node (i, j) sits at layer unit (x0 + i step, y0 + j step). */
 export interface HeightField {
@@ -71,12 +70,15 @@ function shrink(m: RawMap, ch: number, f: number, w: number, h: number): Float32
   return out;
 }
 
+/** Wet glue has not slumped yet (gluePass.ts u_hmm). */
+const WET_HEIGHT = 1.7;
+
 /** `mm`: millimetres per layer unit. null when there is no glue with a height in the map. */
-export function heightField(m: RawMap, type: GlueTypeId, mm: number): HeightField | null {
+export function heightField(m: RawMap, type: GlueTypeId, mm: number, wet = false): HeightField | null {
   const f = Math.max(1, Math.round(NODE_MM / (m.cell * mm)));
   const w = Math.ceil(m.w / f), h = Math.ceil(m.h / f);
   const step = m.cell * f, stepMm = step * mm;
-  const top = glueHeightMm(type);
+  const top = glueHeightMm(type) * (wet ? WET_HEIGHT : 1);
   const g = shrink(m, 1, f, w, h), z = shrink(m, 2, f, w, h);
   const extra = type === 'hot-glue' ? new Float32Array(w * h) : shrink(m, 3, f, w, h);
   const d = new Float32Array(w * h);
@@ -88,7 +90,8 @@ export function heightField(m: RawMap, type: GlueTypeId, mm: number): HeightFiel
   } else {
     // where the glue is thicker than a smear or a fingerprint (dry, those are nothing to see); a blurred mask has a smooth outline,
     // whatever the cells of the map were
-    for (let k = 0; k < d.length; k++) d[k] = Math.min(1, Math.max(0, (z[k] * top + FILM_MM * g[k] - 0.035) / 0.03));
+    // (wet glue is opaque from the first film on: it ends where the painted one does, at half cover)
+    for (let k = 0; k < d.length; k++) d[k] = Math.min(1, Math.max(0, wet ? (g[k] - 0.5) / 0.6 + 0.5 : (z[k] * top + FILM_MM * g[k] - 0.035) / 0.03));
     const n = Math.max(1, Math.round(2 * (0.2 / stepMm) ** 2));
     smooth(d, w, h, n);
     // a step blurred by sigma has the slope 1 / (sigma sqrt(2 pi)); n passes: sigma = sqrt(n / 2) nodes
@@ -123,29 +126,41 @@ export function fieldAt(f: HeightField, a: Float32Array, x: number, y: number, b
 
 /** The glue under a piece's edge ('under') or over it ('over'), in texels of the piece. */
 export function pieceField(piece: BuiltPiece, what: 'under' | 'over', pxPerMm: number): HeightField | null {
-  const type = piece.look.glue.type;
-  if (what === 'under') return piece.glue ? heightField({ data: piece.glue, w: piece.width, h: piece.height, cell: 1, x0: 0, y0: 0 }, type, 1 / pxPerMm) : null;
+  const { type, wet } = piece.look.glue;
+  if (what === 'under') return piece.glue ? heightField({ data: piece.glue, w: piece.width, h: piece.height, cell: 1, x0: 0, y0: 0 }, type, 1 / pxPerMm, wet) : null;
   const o = buildOverlayMap(piece, pxPerMm);
-  return o ? heightField({ ...o, x0: 0, y0: 0 }, type, 1 / pxPerMm) : null;
+  return o ? heightField({ ...o, x0: 0, y0: 0 }, type, 1 / pxPerMm, wet) : null;
 }
 
 /** Fields of single strokes: one more line does not make the others again. */
 const strokeFields = new WeakMap<GlueStroke, { key: string; field: HeightField | null }>();
 
-/** The strokes of a glue layer: hot glue melts into one body, the gels keep one each (as gluePass.ts draws them). */
-export function layerFields(layer: GlueLayer, pxPerMm: number): HeightField[] {
-  if (layer.glue === 'hot-glue') {
-    const m = buildHotLayerMap(layer.strokes, pxPerMm, layer.seed);
-    const f = m && heightField(m, layer.glue, 1 / pxPerMm);
-    return f ? [f] : [];
-  }
+/** Who laid a layer of glue and what it met: what the standard renderer gives the same painters (gluePass.ts drawGlueLayer). */
+export interface GlueHand {
+  /** A LADDER value, passed on. */
+  skill: number;
+  mess: number;
+  /** Hot glue: the beads of all the layers that melt into this one, and the pieces that press it. */
+  beads?: readonly HotStroke[];
+  press?: PressInput;
+}
+
+/** Hot glue of a layer: one body, whatever number of beads (and layers) melted into it, and the hairs the nozzle left. */
+export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand): { fields: HeightField[]; hairs: HotStringPath[] } {
+  const m = buildHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press);
+  const f = m && heightField(m, layer.glue, 1 / pxPerMm);
+  return { fields: f ? [f] : [], hairs: m?.hairs ?? [] };
+}
+
+/** The gels keep a body per stroke. */
+export function layerFields(layer: GlueLayer, pxPerMm: number, h: GlueHand): HeightField[] {
+  const wet = !!layer.wet;
   return layer.strokes.flatMap((s, i) => {
-    const seed = hashSeed(layer.seed, i), key = `${layer.glue}|${pxPerMm}|${seed}`;
+    const seed = hashSeed(layer.seed, i), key = [layer.glue, pxPerMm, seed, h.mess, h.skill, wet].join('|');
     let hit = strokeFields.get(s);
     if (hit?.key !== key) {
-      // (mess changes only the glue stick, cement and spray strokes)
-      const m = buildStrokeMap(layer.glue, s, pxPerMm, seed);
-      hit = { key, field: m && heightField(m, layer.glue, 1 / pxPerMm) };
+      const m = buildStrokeMap(layer.glue, s, pxPerMm, seed, h.mess, h.skill, wet);
+      hit = { key, field: m && heightField(m, layer.glue, 1 / pxPerMm, wet) };
       strokeFields.set(s, hit);
     }
     return hit.field ? [hit.field] : [];
@@ -166,34 +181,4 @@ export function pieceStrings(piece: BuiltPiece, pxPerMm: number): HotStringPath[
     }
   const { skill } = piece.look.cut; // a LADDER value, passed on
   return inUnits(hotStringPaths({ seed: piece.seed, skill, mess: piece.look.glue.mess, rings, areaMm2: Math.abs(area2) / 2 }), pxPerMm, 0, 0);
-}
-
-/** The hairs trailing from the ends of drawn hot glue: strokes.ts buildHotLayerMap draws them from the same numbers. */
-export function layerStrings(strokes: readonly GlueStroke[], pxPerMm: number, layerSeed: number): HotStringPath[] {
-  const items = strokes.filter((s) => s.points.length);
-  if (!items.length) return [];
-  const mm = items.map((s) => {
-    const p = s.points.map(([x, y]) => [x / pxPerMm, y / pxPerMm] as [number, number]);
-    return p.length === 1 ? [p[0], [p[0][0] + 0.01, p[0][1]] as [number, number]] : p;
-  });
-  const margin = Math.max(...items.map((s) => Math.max(0.3, s.widthMm / 2))) + 20;
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const p of mm)
-    for (const [x, y] of p) {
-      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-    }
-  x0 -= margin; y0 -= margin; x1 += margin; y1 += margin;
-  const stamps: FineStamp[] = [];
-  // (all that hotStrings reads of a field is its size)
-  const room = { widthMm: Math.ceil((x1 - x0) * pxPerMm) / pxPerMm, heightMm: Math.ceil((y1 - y0) * pxPerMm) / pxPerMm, stamps } as unknown as PaintField;
-  mm.forEach((p, i) => {
-    const rng = new Rng(hashSeed(hashSeed(layerSeed, i), 'glue-stroke', 'hot-glue'));
-    rng.int(0, 1 << 30);
-    const n = rng.int(0, 2);
-    const [ex, ey] = p[p.length - 1];
-    const starts: [number, number, number][] = [];
-    for (let k = 0; k < n; k++) starts.push([ex - x0, ey - y0, rng.range(0, Math.PI * 2)]);
-    hotStrings(room, rng, { count: n, starts, lenScale: 0.6, margin: 1 });
-  });
-  return inUnits(stamps.flatMap((s) => (s.kind === 'hotstring' ? [{ pts: s.pts, widthMm: s.widthMm }] : [])), pxPerMm, x0, y0);
 }
