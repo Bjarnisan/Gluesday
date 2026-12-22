@@ -272,10 +272,12 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   const parts: QuickPart[] = [];
   /** The thing being made, and how many pieces of it are laid: seeds and ids depend on these only, so a change to one thing leaves the others alone. */
   let role = 'card', count = 0;
+  let mat: Layer[] = [];
   const begin = (r: string): void => { role = r; count = 0; };
   const made = (label: string, from: number, more: Partial<QuickPart> = {}): Layer[] => {
     const own = layers.slice(from);
-    if (own.length) parts.push({ role, label, ids: own.map((l) => l.id), ...more });
+    const under = role === 'hero' || role === 'photo' ? mat : [];
+    if (own.length) parts.push({ role, label, ids: [...under, ...own].map((l) => l.id), ...more });
     return own;
   };
   const look = (more: LookOverrides = {}): LookOverrides => ({
@@ -313,10 +315,12 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   const accentPaper = (c: Stock): LookOverrides => (!o.accent || child(skill) || !['amber', 'yellow', 'cream', 'white', 'red', 'sky', 'mint', 'pink', 'salmon'].includes(c) ? {} : { paper: { type: fine(skill) ? 'foil' : o.accent } });
 
   /** A whole thing: the shape, its backing at Master and up, and the small pieces glued on it. */
-  const heroColour = hero ? (edits.hero?.colour ?? colourFor(hero, theme, cardHex, take, 1.5)) : null;
-  const motif = (id: string, p: Placed, big: boolean, turn: number, under: string, chosen?: Stock): Stock => {
+  /** The paper a person chose, as long as it can be seen on the card it now lies on. */
+  const chosen = (of: string, on: string): Stock | undefined => { const c = edits[of]?.colour; return c && shows(STOCK[c], on, 1.2) ? c : undefined; };
+  const heroColour = hero ? (chosen('hero', cardHex) ?? colourFor(hero, theme, cardHex, take, 1.5)) : null;
+  const motif = (id: string, p: Placed, big: boolean, turn: number, under: string, own?: Stock): Stock => {
     const label = labelOf(id);
-    const c = chosen ?? (big ? heroColour : null) ?? colourFor(id, theme, under, turn, 1.35, heroColour && id !== hero ? STOCK[heroColour] : undefined);
+    const c = own ?? (big ? heroColour : null) ?? colourFor(id, theme, under, turn, 1.35, heroColour && id !== hero ? STOCK[heroColour] : undefined);
     const shiny = (id === 'app:star' || (p.accent === true && id === 'heart')) && !big ? accentPaper(c) : {};
     const first = layers.length;
     if (big && fine(skill) && motifRing(id)) {
@@ -382,10 +386,10 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   }
   /** Things that hang together, the main one first: they move as one when they lie on the words. */
   const units: Layer[][] = [];
-  let mat: Layer[] = [];
   for (const p of plan.placed) {
     const from = layers.length;
-    if (edits[p.id]?.off) continue;
+    // what lies on a mat goes with it
+    if (edits[p.id.startsWith('mat') ? 'hero' : p.id]?.off) continue;
     begin(p.id);
     let part: Partial<QuickPart> = {};
     if (p.id === 'ground') rect(p, 'Ground', STOCK[groundColour(theme, cardHex)]);
@@ -411,7 +415,7 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
       const i = Number(p.id.slice(5));
       if (!child(skill) && !clear(p, plan.placed, plan.words, card)) continue;
       const id = edits[p.id]?.shape ?? smallAt(i);
-      part = { shape: id, colour: motif(id, inPlace(p, id, smallAt(i)), false, i + take, onStrip(p, plan.placed) ? stripHex : cardHex, edits[p.id]?.colour) };
+      part = { shape: id, colour: motif(id, inPlace(p, id, smallAt(i)), false, i + take, onStrip(p, plan.placed) ? stripHex : cardHex, chosen(p.id, onStrip(p, plan.placed) ? stripHex : cardHex)) };
     }
     const own = p.id === 'hero' || p.id === 'photo' || p.id.startsWith('small') ? made(part.shape ? labelOf(part.shape) : 'Photo', from, part) : layers.slice(from);
     if (p.id.startsWith('mat')) mat = [...mat, ...own];
@@ -430,7 +434,7 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
       begin(`fine${i}`);
       const k = f.rank % kinds.length, id = e?.shape ?? kinds[k], a = motifAspect(id), from = layers.length;
       const p: Placed = { id: 'fine', x: f.x, y: f.y, w: a > 1 ? f.size : f.size * a, h: a > 1 ? f.size / a : f.size, rot: hasUp(id) ? 0 : f.rot };
-      const colour = motif(id, p, false, k + take, onStrip(p, plan.placed) ? stripHex : cardHex, e?.colour);
+      const colour = motif(id, p, false, k + take, onStrip(p, plan.placed) ? stripHex : cardHex, chosen(role, onStrip(p, plan.placed) ? stripHex : cardHex));
       made(labelOf(id), from, { shape: id, colour });
     });
   }

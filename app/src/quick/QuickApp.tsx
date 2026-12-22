@@ -269,10 +269,6 @@ function Quick() {
             first={q.take === 0 && q.words === undefined && !q.photo ? tile(q.theme, 'weekend', q.lang) : null}
             describe={T.describe(occasion.name, LEVEL_NAMES[q.skill], (q.words ?? q.greeting).replace(/\s+/g, ' '))}
           />
-          <div className="q-row">
-            <Button size="lg" onClick={() => void another()}>{T.another}</Button>
-            <Button size="lg" disabled={!canUndo} onClick={() => useStore.getState().undo()}>{T.undo}</Button>
-          </div>
         </section>
         <aside className="q-side">
           {picked && <Actions role={picked} project={project} act={act} off={off} />}
@@ -282,6 +278,10 @@ function Quick() {
             </div>
           )}
         </aside>
+        <div className="q-row">
+          <Button size="lg" onClick={() => void another()}>{T.another}</Button>
+          <Button size="lg" disabled={!canUndo} onClick={() => useStore.getState().undo()}>{T.undo}</Button>
+        </div>
         <section className="q-right">
           {saved ? (
             <Saved file={saved} print={() => void out('print')} again={() => { setFresh(true); setPicking(true); }} close={() => { setSaved(null); act.write(); }} />

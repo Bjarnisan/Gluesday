@@ -3,7 +3,7 @@
  * The quick card's screens in a real browser: the way through with the mouse, all of it again with the keyboard only, and
  * small windows. Takes pictures and checks what they should show.
  *
- *   node tests/quick/screens.mjs --out <folder> [--base http://localhost:5203] [--only mouse,keys,small]
+ *   node tests/quick/screens.mjs --out <folder> [--base http://localhost:5203] [--only mouse,keys,photo,small]
  *
  * The program's server is played here (a list of saved cards in memory), so nothing reaches a projects folder.
  */
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const args = process.argv.slice(2);
 const flag = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
 const BASE = flag('base', 'http://localhost:5203'), OUT = flag('out', '.');
-const ONLY = flag('only', 'mouse,keys,small').split(',');
+const ONLY = flag('only', 'mouse,keys,photo,small').split(',');
 const SAMPLES = join(dirname(fileURLToPath(import.meta.url)), '../../public/samples');
 mkdirSync(OUT, { recursive: true });
 let bad = 0;
@@ -257,7 +257,7 @@ try {
     await ready(page);
     check((await box(page, role)).w < b1.w * 0.9, 'minus makes it smaller');
     await press('Tab');
-    check(await now() === 'Another one' || await now() === 'Another shape', `Tab goes on from the card (${await now()})`);
+    check(await now() === 'Another shape', `Tab goes from the thing to its actions (${await now()})`);
     await tabTo('Another shape');
     await press('Enter');
     await ready(page);
@@ -283,8 +283,72 @@ try {
     await page.context().close();
   }
 
-  if (ONLY.includes('small')) {
-    console.log('--- small windows');
+  if (ONLY.includes('photo')) {
+    console.log('--- photos');
+    const page = await open({ width: 1280, height: 800 }, '?view=quick');
+    await page.waitForSelector('.q-tile');
+    // a pear on a plain wall, with the shade a real wall has
+    const pear = Buffer.from((await page.evaluate(async () => {
+      const c = new OffscreenCanvas(900, 1200), g = c.getContext('2d');
+      const wall = g.createLinearGradient(0, 0, 900, 1200); wall.addColorStop(0, '#e9e6df'); wall.addColorStop(1, '#e2dfd7'); g.fillStyle = wall; g.fillRect(0, 0, 900, 1200);
+      g.fillStyle = '#7d9a2c'; g.beginPath(); g.ellipse(450, 760, 250, 280, 0, 0, 7); g.ellipse(450, 480, 140, 200, 0, 0, 7); g.fill();
+      g.fillStyle = '#5a3a1c'; g.fillRect(435, 210, 28, 110);
+      const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      return btoa(Array.from(b, (x) => String.fromCharCode(x)).join(''));
+    })), 'base64');
+    /** Drops a file on the middle of the window, as a hand does. */
+    const drop = (name, type, data) => page.evaluate(({ name, type, data }) => {
+      const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(data), (x) => x.charCodeAt(0))], name, { type }));
+      const el = document.querySelector('.quick');
+      for (const k of ['dragover', 'drop']) el.dispatchEvent(new DragEvent(k, { bubbles: true, cancelable: true, dataTransfer: dt }));
+    }, { name, type, data: data.toString('base64') });
+    await drop('pear.png', 'image/png', pear);
+    await page.getByText('Your photo is ready').waitFor();
+    check(!(await page.evaluate(() => window.__projectIO.store.useStore.getState().ui.dialog)), 'a photo dropped on the first page waits there; no other window opens');
+    await page.getByRole('button', { name: 'Thank you' }).click();
+    await ready(page);
+    let p = (await card(page)).quick.photo;
+    check(!!p?.mask, 'a thing on a plain wall is cut out');
+    await shot(page, 'p1-cut-out');
+    let b = await box(page, 'photo');
+    await page.mouse.click(b.x + b.w / 2, b.y + b.h * 0.6);
+    await page.getByRole('button', { name: 'Whole photo' }).click();
+    await page.waitForFunction(() => window.__projectIO.store.useStore.getState().project.quick.photo.whole);
+    await ready(page);
+    await shot(page, 'p2-whole-photo');
+    b = await box(page, 'photo');
+    await page.mouse.move(b.x + b.w / 2, b.y + b.h / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.w / 2 + 25, b.y + b.h / 2 + 5, { steps: 5 });
+    await page.mouse.up();
+    await ready(page);
+    const c = await box(page, 'photo');
+    check(Math.abs(c.x - b.x - 25) < 2 && Math.abs(c.w - b.w) < 2, 'the photo moves with the paper it lies on');
+    await page.getByRole('button', { name: 'Cut out', exact: true }).click();
+    await page.waitForFunction(() => !window.__projectIO.store.useStore.getState().project.quick.photo.whole);
+    await ready(page);
+    await drop('letter.txt', 'text/plain', Buffer.from('hello'));
+    await page.getByText('That file is not a picture').waitFor();
+    check(!!(await card(page)).quick.photo, 'a file that is not a picture changes nothing, and is said so');
+    // the photo is taken off the card: the occasion's own shape comes back
+    await page.getByRole('button', { name: 'No photo' }).click();
+    await page.waitForFunction(() => !window.__projectIO.store.useStore.getState().project.quick.photo);
+    // no words at all
+    await page.locator('#q-words').fill('');
+    await page.waitForFunction(() => !window.__projectIO.store.useStore.getState().project.layers.some((l) => l.kind === 'text'));
+    await ready(page);
+    await shot(page, 'p3-no-words');
+    // quick typing while cards are being made: the last words win, and no letter is lost
+    await page.locator('#q-words').focus();
+    for (const part of ['Tusen', ' takk', ' for', ' hjelpen,', ' kjære', ' Bjørg']) { await page.keyboard.type(part, { delay: 30 }); await page.waitForTimeout(650); }
+    await page.waitForTimeout(700);
+    await ready(page);
+    check((await card(page)).words === 'TUSEN TAKK FOR HJELPEN, KJÆRE BJØRG' && (await page.locator('#q-words').inputValue()) === 'Tusen takk for hjelpen, kjære Bjørg', `typing goes on while the card is made (${(await card(page)).words})`);
+    await shot(page, 'p4-long-words');
+    await page.context().close();
+  }
+
+  if (ONLY.includes('small')) {    console.log('--- small windows');
     for (const [name, width, height, touch] of [['s1-laptop', 1280, 640, false], ['s2-tablet', 900, 1100, true], ['s3-half-screen', 720, 860, false], ['s4-phone', 390, 780, true]]) {
       const page = await open({ width, height }, '?view=quick', touch ? { hasTouch: true, isMobile: name === 's4-phone' } : {});
       await page.waitForSelector('.q-tile');
@@ -303,6 +367,8 @@ try {
       await page.waitForSelector('.q-actions');
       await shot(page, `${name}-piece`);
       await tidy(page, `${name} piece`);
+      const act = await page.evaluate(() => { const o = document.querySelector('.q-out').getBoundingClientRect(); return [...document.querySelectorAll('.q-actions .pk-btn')].every((b) => { const r = b.getBoundingClientRect(); return r.bottom <= innerHeight && (r.bottom <= o.top || r.right <= o.left); }); });
+      check(act, `${name}: the actions for a thing are in view`);
       await page.context().close();
     }
   }
