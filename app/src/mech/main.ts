@@ -82,7 +82,7 @@ async function film(): Promise<void> {
       };
       mech.step(hand, 1 / fps);
       let finger: [number, number] | null = null;
-      if (t > 0.3 && t < 2.15) finger = [455, 880 + hand.tab * TAB_TRAVEL];
+      if (t > 0.3 && t < 2.15) finger = [455, 850 + mech.pulled.tab * TAB_TRAVEL];
       else if (t > 2.15 && t < 4.75) {
         const b = stage.bead(mech);
         finger = [b[0], 804 + hand.string * STRING_TRAVEL];
@@ -94,7 +94,7 @@ async function film(): Promise<void> {
       const frame = new VideoFrame(out, { timestamp: (frames * 1e6) / fps, duration: 1e6 / fps });
       encoder.encode(frame, { keyFrame: frames % 40 === 0 });
       frame.close();
-      if ([0, 40, 57, 90, seconds * fps - 1].includes(f)) stills.push(out.toDataURL('image/png'));
+      if ([30, 40, 57, 78, seconds * fps - 1].includes(f)) stills.push(out.toDataURL('image/png'));
       frames++;
       // let the encoder and the page breathe
       await new Promise((r) => setTimeout(r, 0));
