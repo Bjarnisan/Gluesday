@@ -218,6 +218,8 @@ export interface LayerBase {
   grainAngle?: number;
   /** Glued behind the card (model/candle.ts): seen when the candle is lit. Absent = on the front. */
   behind?: true;
+  /** Added by the little sibling (src/sibling). The value is the version. Taking its things off removes exactly these. */
+  sibling?: 1;
 }
 
 export interface CropRect {

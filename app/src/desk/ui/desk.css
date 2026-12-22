@@ -1,7 +1,7 @@
 /* the desk around the card: scraps (a canvas nobody can click) and the brush that tidies them */
 .desk-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 /* only the candle behind the card is lit */
-[data-desk-night] :is(.desk-canvas, .pm-sheet canvas, [data-testid='paper-cat']) { filter: brightness(0.3) sepia(0.4); }
+[data-desk-night] :is(.desk-canvas, .pm-sheet canvas, [data-testid='paper-cat'], [data-testid='sibling-hand']) { filter: brightness(0.3) sepia(0.4); }
 
 .desk-broom {
   position: absolute; left: 14px; bottom: 12px; z-index: 5; display: flex; align-items: stretch;

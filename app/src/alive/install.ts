@@ -38,6 +38,8 @@ const notBefore = {
 function busy(invited: boolean): boolean {
   // (the cat's list: a dialog, a save, an export or a print being made, the card turned in space, the window hidden)
   if (blocked() || useQuickEntry.getState().view !== 'full') return true;
+  // (never while the little sibling's hand is over the card)
+  if (document.querySelector('[data-testid="sibling-hand"]')) return true;
   if (invited) return false;
   return !!useMenuUi.getState().openMenu || typing() || useRenderMode.getState().status.mode !== 'standard' || catVisiting();
 }
