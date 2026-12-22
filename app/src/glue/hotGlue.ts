@@ -439,6 +439,8 @@ export interface HotStrokeParam {
   press?: PressField | null;
   /** The steps of the pieces under this bead, along it (hotPress.stepProfile). */
   step?: StepProfile | null;
+  /** Coils and second passes beside the bead (handPath.ts), field mm from the drawn points' origin. */
+  extra?: [number, number][][];
 }
 
 /**
@@ -509,6 +511,9 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
     put(acc, k, d, Math.min(HOT_HEIGHT_MM * 0.95, h));
   }
   if (hand.blob > 0) addPressureBlobs(f, acc, P, hand.blob, Tm);
+  for (const chain of P.extra ?? [])
+    for (let i = 1; i < chain.length; i++)
+      addTail(f, acc, { x0: chain[i - 1][0], y0: chain[i - 1][1], x1: chain[i][0], y1: chain[i][1], r0: halfW * 0.55, r1: halfW * 0.52, T: Tm * 0.55 });
   if (pts) {
     const ends = beadEnds(f, pts, halfW, total, Tm, hand, seed);
     for (const L of ends.lobes) addLobe(f, acc, L);

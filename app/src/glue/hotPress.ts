@@ -184,7 +184,7 @@ export function stepProfile(pts: readonly (readonly [number, number])[], below: 
         // a small heap pushed up just before the step, then pressed lower and wider on top
         const heap = Math.exp(-(((d + 1.7) / 1.0) ** 2));
         const squash = smoothstep(-0.7, 0.7, d) * Math.exp(-Math.max(0, d - 2) / (recover * 0.6));
-        P.thick[j] *= (1 + 0.6 * size * heap) * (1 - 0.5 * size * squash);
+        P.thick[j] *= (1 + (0.6 + 1.1 * Math.max(0, 1 - 2.5 * skill)) * size * heap) * (1 - 0.5 * size * squash);
         P.widen[j] *= (1 + 0.3 * size * heap) * (1 + 0.55 * size * squash);
         P.groove[j] = Math.max(P.groove[j], size * squash);
         P.calm[j] = Math.max(P.calm[j], Math.min(1, 2 * size) * Math.max(heap, squash));

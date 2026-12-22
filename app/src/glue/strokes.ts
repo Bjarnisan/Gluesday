@@ -6,7 +6,8 @@ import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
 import { addCrossingPools, hotStrings, paintHotStroke } from './hotGlue';
-import { pressField, stepProfile, type PressInput } from './hotPress';
+import { pressField, stepProfile, type PressInput, type StepProfile } from './hotPress';
+import { handDot, handPath, type HandPath } from './handPath';
 import { clamp01, fbm2, lerp, noise1, noise2, smoothstep } from './noise';
 import { stampFoamPad } from './painters';
 import { beadHand, pressureFactor, type BeadHand } from './strokeHand';
@@ -67,6 +68,8 @@ interface StrokeParam {
   sd: number;
   /** The hand that squeezed it (default Weekend crafter: the plain look). */
   hand?: BeadHand;
+  /** What that hand did along the line (handPath.ts). */
+  walk?: HandPath | null;
 }
 
 /**
@@ -83,14 +86,16 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
   const beadness = smoothstep(6, 3.5, halfW * 2);
   const tail = Math.min(total * 0.35, rng.range(4, 8));
   for (let k = 0; k < n; k++) {
-    if (best[k] > halfW * 1.35 + 1) continue;
+    const walk = P.walk;
+    if (best[k] > halfW * (walk ? 2.4 : 1.35) + 1) continue;
     const s = S[k], lv = T[k];
+    const j = walk ? Math.max(0, Math.min(walk.widen.length - 1, Math.round(s / walk.ds))) : 0;
     // bottle line: lumpy width, a blob where the nozzle touched down, thinner tail
     const startBlob = 1 + 0.35 * hand.start * Math.exp(-s / 1.5) * beadness;
     const tailT = total < halfW ? 1 : clamp01((total - s) / Math.min(4, total * 0.3));
     const wob = (2 * (noise1(s * 0.22, sd) - 0.5) * lerp(0.1, 0.25, beadness) + 2 * (noise1(s * 0.9, sd + 7) - 0.5) * 0.04 * (1 - beadness)) * hand.wobble;
     const rag = hand.rag > 0 && tailT < 1 ? 1 + hand.rag * 2 * (noise1(s * 1.3, sd + 31) - 0.5) * (1 - tailT) * beadness : 1;
-    const w = halfW * (1 + wob) * startBlob * lerp(1, 0.5 + 0.5 * tailT, beadness) * rag * pressureFactor(hand, noise1(s * 0.11, sd + 21)) ;
+    const w = halfW * (1 + wob) * startBlob * lerp(1, 0.5 + 0.5 * tailT, beadness) * rag * pressureFactor(hand, noise1(s * 0.11, sd + 21)) * (walk ? walk.widen[j] : 1);
     const av = Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3 * hand.wobble);
     if (av > w + 0.2) continue;
     // coverage edge in mm (not relative to the width): a wide smear still has a crisp edge
@@ -109,7 +114,7 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
     }
     const t = Math.min(1, av / Math.max(w, 1e-3));
     const hBead = Math.sqrt(1 - t * t) * Math.min(1, w / 1.5 + 0.25);
-    const h = lerp(hFilm, hBead, beadness) * cov;
+    const h = lerp(hFilm, hBead, beadness) * cov * (walk ? walk.thick[j] * (1 - 0.3 * walk.groove[j] * Math.exp(-((av / Math.max(w, 0.2)) ** 2) * 12)) : 1);
     cov *= lerp(sFilm, 1, beadness);
     if (cov > f.surf[k]) f.surf[k] = cov;
     if (h > f.height[k]) f.height[k] = h;
@@ -185,13 +190,30 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   if (type === 'none' || type === 'tape-corners' || !stroke.points.length) return null;
   const M = Math.max(0, Math.min(1, Number.isFinite(mess) ? mess : 0.5));
   const rng = new Rng(hashSeed(seed, 'glue-stroke', type));
-  const halfW = Math.max(0.3, stroke.widthMm / 2);
+  let halfW = Math.max(0.3, stroke.widthMm / 2);
   // stroke polyline in mm (layer px / pxPerMm); single points become a tiny dab
   let ptsMm = stroke.points.map(([x, y]) => [x / pxPerMm, y / pxPerMm] as [number, number]);
   if (ptsMm.length === 1) ptsMm = [ptsMm[0], [ptsMm[0][0] + 0.01, ptsMm[0][1]]];
+  // white glue from a bottle is in the same hand as the hot-glue gun (handPath.ts)
+  let walk: HandPath | null = null;
+  let dot = 1;
+  if (type === 'pva') {
+    const hs = hashSeed(seed, Math.round(ptsMm[0][0] * 4), Math.round(ptsMm[0][1] * 4), 'hand');
+    let len = 0;
+    for (let i = 1; i < ptsMm.length; i++) len += Math.hypot(ptsMm[i][0] - ptsMm[i - 1][0], ptsMm[i][1] - ptsMm[i - 1][1]);
+    if (len < stroke.widthMm / 2) {
+      const d = handDot(skill, hs);
+      dot = d.size;
+      ptsMm = ptsMm.map(([x, y]) => [x + d.dx, y + d.dy] as [number, number]);
+    } else {
+      walk = handPath(ptsMm, skill, hs);
+      if (walk) ptsMm = walk.pts;
+    }
+  }
   // spray: the mist reaches a few mm past the wet band (more when sprayed sloppily)
   const mistMm = type === 'spray' ? lerp(2, 7, M) : 0;
-  const margin = halfW + (type === 'hot-glue' ? 20 : type === 'spray' ? Math.max(6, halfW * 1.2 + mistMm * 3) : 4);
+  halfW *= dot;
+  const margin = halfW + (type === 'hot-glue' ? 20 : type === 'spray' ? Math.max(6, halfW * 1.2 + mistMm * 3) : walk || dot > 1 ? 4 + halfW : 4);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const [x, y] of ptsMm) {
     minX = Math.min(minX, x); minY = Math.min(minY, y);
@@ -213,7 +235,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   // exact nearest-segment search only near the stroke (each resampled 0.8 mm segment scans a box of
   // +-reach): the spray mist further out is filled in by farField (a box of +-margin per segment
   // made spray strokes ~10x slower: 0.1-1.2 s on the main thread per stroke)
-  const reach = halfW * (type === 'hot-glue' ? 1.9 : 1) + 2.5;
+  const reach = halfW * (type === 'hot-glue' ? 1.9 : walk ? 2.2 : 1) + 2.5;
   let cum = 0;
   for (let i = 1; i < pts.length; i++) {
     const [ax, ay] = pts[i - 1];
@@ -282,7 +304,22 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
       break;
     }
     case 'pva': {
-      paintPvaStroke(f, rng, { pts, best, S, T, n, halfW, total, sd, hand });
+      paintPvaStroke(f, rng, { pts, best, S, T, n, halfW, total, sd, hand, walk });
+      // coils and second passes of an unsteady hand
+      for (const chain of walk?.extra ?? []) {
+        const r = halfW * 0.6;
+        for (let i = 1; i < chain.length; i++) {
+          const [ax, ay] = [chain[i - 1][0] - minX, chain[i - 1][1] - minY], [bx, by] = [chain[i][0] - minX, chain[i][1] - minY];
+          const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1e-9;
+          f.box(Math.min(ax, bx) - r - 0.3, Math.min(ay, by) - r - 0.3, Math.max(ax, bx) + r + 0.3, Math.max(ay, by) + r + 0.3, (k, x, y) => {
+            const u = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / l2));
+            const d = Math.hypot(x - ax - vx * u, y - ay - vy * u) / r;
+            if (d >= 1) return;
+            f.surf[k] = Math.max(f.surf[k], smoothstep(1, 0.7, d));
+            f.height[k] = Math.max(f.height[k], 0.65 * Math.sqrt(1 - d * d));
+          });
+        }
+      }
       break;
     }
     case 'hot-glue': {
@@ -460,6 +497,21 @@ function crossingsOf(a: [number, number][], b: [number, number][]): [number, num
   return out;
 }
 
+/** The hand's factors and the steps' along one bead, as one profile. */
+function withHand(step: StepProfile | null, walk: HandPath | null, total: number): StepProfile | null {
+  if (!walk) return step;
+  const ds = 0.25, m = Math.max(2, Math.ceil(total / ds) + 1);
+  const P: StepProfile = { ds, widen: new Float32Array(m), thick: new Float32Array(m), groove: new Float32Array(m), calm: new Float32Array(m), base: new Float32Array(m) };
+  for (let i = 0; i < m; i++) {
+    const w = Math.min(walk.widen.length - 1, i), s = step ? Math.min(step.widen.length - 1, i) : -1;
+    P.widen[i] = walk.widen[w] * (s >= 0 ? step!.widen[s] : 1);
+    P.thick[i] = walk.thick[w] * (s >= 0 ? step!.thick[s] : 1);
+    P.groove[i] = Math.max(walk.groove[w], s >= 0 ? step!.groove[s] : 0);
+    if (s >= 0) { P.calm[i] = step!.calm[s]; P.base[i] = step!.base[s]; }
+  }
+  return P;
+}
+
 /** A bead in a hot map that may hold the beads of several layers (hotMerge.ts): its own layer's seed, index and hand. */
 export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number };
 
@@ -491,11 +543,15 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     const hand = beadHand(stroke.skill ?? skill);
     const rng = new Rng(hashSeed(hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si), 'glue-stroke', 'hot-glue'));
     const halfW = Math.max(0.3, stroke.widthMm / 2);
-    const pts = resample(mm[si].map(([x, y]) => [x - minX, y - minY] as [number, number]), 0.8);
+    // where the nozzle really went (handPath.ts); the drawn points stay what the handles edit
+    const hs = stroke.skill ?? skill;
+    const drawn = mm[si].map(([x, y]) => [x - minX, y - minY] as [number, number]);
+    const walk = handPath(drawn, hs, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'hand'));
+    const pts = resample(walk ? walk.pts : drawn, walk ? 0.6 : 0.8);
     const best = new Float32Array(n).fill(1e9);
     const S = new Float32Array(n);
     const T = new Float32Array(n);
-    const reach = halfW * (flat || press?.below.length ? 3.4 : 1.9) + 2.5;
+    const reach = halfW * (flat || press?.below.length || walk ? 3.4 : 1.9) + 2.5;
     let cum = 0;
     for (let i = 1; i < pts.length; i++) {
       const [ax, ay] = pts[i - 1];
@@ -515,8 +571,8 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     }
     const total = Math.max(cum, 0.01);
     const sd = rng.int(0, 1 << 30);
-    const step = stepProfile(pts, press?.below ?? [], minX, minY, stroke.skill ?? skill);
-    paintHotStroke(f, { best, S, total, halfW, seed: sd, hand, pts, T, press: flat, step });
+    const step = withHand(stepProfile(pts, press?.below ?? [], minX, minY, hs), walk, total);
+    paintHotStroke(f, { best, S, total, halfW, seed: sd, hand, pts, T, press: flat, step, extra: walk?.extra });
     for (const o of laid)
       for (const c of crossingsOf(o.pts, pts)) {
         const w = Math.min(o.halfW, halfW);
