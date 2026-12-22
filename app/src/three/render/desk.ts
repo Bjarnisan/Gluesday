@@ -43,7 +43,11 @@ export class DeskThings {
   private paperOf(color: V3): THREE.Material {
     const key = color.join();
     let m = this.paper.get(key);
-    if (!m) this.paper.set(key, (m = litBy(new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(...color, THREE.LinearSRGBColorSpace), roughness: 0.75, specularIntensity: 0.4 }), this.u)));
+    if (!m) {
+      const paper = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(...color, THREE.LinearSRGBColorSpace), roughness: 0.75, specularIntensity: 0.4 });
+      paper.defines = { ...paper.defines, GD_EVEN: '' };
+      this.paper.set(key, (m = litBy(paper, this.u)));
+    }
     return m;
   }
 
@@ -104,6 +108,7 @@ function layFlat(desk: DeskTop, at: readonly [number, number], u: LightUniforms,
     map, transparent: true, depthWrite: false, roughness: 0.8, specularIntensity: 0,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   });
+  m.defines = { ...m.defines, GD_EVEN: '' };
   add(g, litBy(m, u), -3);
   drop.push(() => m.dispose());
 }

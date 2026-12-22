@@ -147,8 +147,13 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
     vec4 lp = gdPos[i];
     vec3 d = lp.xyz - gdW * lp.w;
     vec3 L = normalize(d);
+    #ifdef GD_EVEN
+    // (beside the card: the light of the middle of the card everywhere, as the desk is painted straight down)
+    vec3 E = gdCol[i];
+    #else
     vec3 E = gdCol[i] * (gdDim * GD_GAIN);
     if (gdFall[i].w > 0.0) E *= pow(max(L.z, 1e-3) * gdFall[i].z * gdFall[i].x / (dot(d, d) + gdFall[i].y), gdFall[i].w);
+    #endif
     float lit = dot(gdNw, L) > 0.0 ? gdLit(i, gdW, gdNw) : 0.0;
     #ifdef P_THIN
     // a thin sheet that leans away from the light is lit from behind and glows: what matters is whether its other side is in the light
