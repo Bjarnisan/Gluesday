@@ -56,8 +56,9 @@ const float FIBD_MEAN = 0.015;
 
 // g: relief slope (specular + diffuse), gd: relief slope that diffuse light sees (lateral transport
 // low-pass), h: height, fibL / fibD: light / dark inclusions, tooth: felted fibre bundles 0..1,
-// cell: cold-press cells, q: grain-space mm (x along the machine direction)
-struct PSurf { vec2 g; vec2 gd; float h; float fibL; float fibD; float tooth; float cell; vec2 q; };
+// cell: cold-press cells, q: grain-space mm (x along the machine direction), cav: how deep the point lies in its surroundings
+// (height below the mean of ~4 pixels, over that width: + valley, - ridge)
+struct PSurf { vec2 g; vec2 gd; float h; float fibL; float fibD; float tooth; float cell; vec2 q; float cav; };
 
 float surfH(vec4 t) { return dot(t - vec4(0.5, 0.0, 0.0, 0.5), u_surfH); }
 float surfHd(vec4 t) { return dot(t - vec4(0.5, 0.0, 0.0, 0.5), u_surfHd); }
@@ -92,6 +93,7 @@ PSurf paperSurf(vec2 pmm, float pixMm) {
   float dx = surfHd(ax) + surfHd(bx) * 0.8;
   float dy = surfHd(ay) + surfHd(by) * 0.8;
   s.gd = grainToPmm(vec2(dx - d0, dy - d0) / d);     // relief that diffuse light sees (lateral transport low-pass)
+  s.cav = (surfHd(textureGrad(u_paperTex, uv1, g1 * 4.0, g1y * 4.0)) - surfHd(a0)) / (2.0 * d);
   s.fibL = clamp(max(a0.g, b0.g * 0.85), 0.0, 1.0);
   s.fibD = clamp(max(a0.b, b0.b * 0.85), 0.0, 1.0);
   s.tooth = clamp((a0.r + b0.r - 1.0) * 1.4 + 0.5, 0.0, 1.0);

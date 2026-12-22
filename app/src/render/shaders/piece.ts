@@ -371,13 +371,16 @@ void main() {
   if (u_surfA.w > 0.0) col *= 1.0 - smoothstep(0.45, 0.68, pf.m) * u_surfA.w * vec3(0.8, 1.0, 1.3);
   // (d) cold-press cavities: a touch darker under any light (inter-reflection), +-2.4% max
   col *= 1.0 + (ps.cell - 0.5) * min(u_surfH.w, 0.05);
+  // (e) cavities of the tooth: soft light reaches the bottom of a pore less than its rim, so the relief stays readable where no
+  //     lamp rakes it (PAP-12); a few tenths of a percent on smooth stock, never more than 3 %
+  col *= 1.0 - clamp(ps.cav * 0.5, -0.03, 0.03) * u_amb;
 
   // ---------------- printed back side: show-through, and on folded-back flaps ----------------
   vec3 backT = vec3(1.0);
 #ifndef PIECE_LEAN
   if (u_backPrint > 0 && (u_showThr > 0.001 || flap > 0.001)) {
-    // seen through the sheet the print is scattered over ~0.4 mm; on a folded-back flap it is sharp
-    backT = backPrintT(pmm, max(pixMm, mix(0.4, 0.05, flap)), u_backPrint);
+    // seen through the sheet the print spreads by about the sheet's thickness (PAP-24); on a folded-back flap it is sharp
+    backT = backPrintT(pmm, max(pixMm, mix(2.5 * u_thick, 0.05, flap)), u_backPrint);
     col *= mix(vec3(1.0), backT, u_showThr * (1.0 - flap));
   }
 #endif
@@ -804,7 +807,7 @@ void main() {
     vec4 hbr = textureLod(u_hread, fuv, 0.0);
     float gap = clamp(u_baseH + F.a * u_liftMm - hbr.r / max(hbr.a, 1e-3), 0.0, 20.0);
     float gT = smoothstep(0.1, 1.2, gap);
-    float rpx = min(u_frostMax, 0.15 + 1.2 * u_thick + u_sssMm + 0.3 * gap) * u_pxPerMm * u_scale;
+    float rpx = min(u_frostMax, 1.2 * u_thick + 0.3 * gap) * u_pxPerMm * u_scale;
     vec3 below;
     if (u_Tw < 0.25 || rpx < 1.25) {
       below = toLin(textureLod(u_below, fuv, 0.0).rgb);

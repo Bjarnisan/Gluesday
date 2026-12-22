@@ -201,7 +201,7 @@ const SSS = (T: number, ellMm: number, wrap: number, edgeGlow: number): PaperSss
 
 export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
   cardstock:      SURF({ formMm: 4, albedo: [0.05, 0.05, 0.15, 0], toothAlbedo: 0.08, whiteFormation: 0.02, glossMottle: 0.05, bump: [0.08, 0.012, 0.004, 0], fibreTint: [1, 1, 0.98], fleckTint: [0.55, 0.53, 0.5], sss: SSS(0.04, 0.1, 0.1, 0.12) }),
-  construction:   SURF({ formMm: 4, tone: 1.006, albedo: [0.045, 0.03, 0.35, 0], toothAlbedo: 0.12, whiteFormation: 0, bump: [0.12, 0.025, 0.01, 0], fleckTint: [0.45, 0.42, 0.4], sss: SSS(0.08, 0.1, 0.15, 0.12) }),
+  construction:   SURF({ formMm: 4, tone: 1.006, albedo: [0.036, 0.03, 0.35, 0], toothAlbedo: 0.12, whiteFormation: 0, bump: [0.12, 0.025, 0.01, 0], fleckTint: [0.45, 0.42, 0.4], sss: SSS(0.08, 0.1, 0.15, 0.12) }),
   printer:        SURF({ formMm: 3, albedo: [0.07, 0.07, 0.08, 0], toothAlbedo: 0.14, whiteFormation: 0.09, bump: [0.055, 0.01, 0, 0], sss: SSS(0.14, 0.07, 0.12, 0.06) }),
   // (formMm 2: the coating's orange peel is a 0.5-2 mm ripple in the reflection, critic paper-K. At formMm 3
   // the 2-6 mm part (SD 2.4 levels in the studio key's highlight) read as soft blotches; now 1.3, while the
