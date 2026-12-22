@@ -642,7 +642,8 @@ never quite flat; a scanner lid presses it to a quarter.
 flat one, with the same lamps and room, so everything glued down follows and what stands on foam does not. The map (1 texel per mm) is
 baked once per sheet. The shadow on the table and on the desk reads the height of the card's edge at 16 points (`rimOf`, `sheetRim`). The outline draws back by up
 to 0.8 mm at the corner that stands highest (`liftedCorner`, `SHEET_CORNER`: in the card's own cut edge with a table in the picture, in the
-card composite without one). `sheetLight` decides how much of the bend's light is seen: none at full Evenness, and otherwise so much of its
+card composite without one); full Evenness makes it straight again. Pieces that hang over, their heights and their shadows end at the
+same outline. Glue, ink, glitter and craft-box things are still cut at the plain rectangle. `sheetLight` decides how much of the bend's light is seen: none at full Evenness, and otherwise so much of its
 steady change from side to side that lamp and bend together stay between 10 and 14 % (a lamp that changes more by itself keeps its own).
 3D paper and Ray traced still have a bow of their own (`cardBow`, `raytrace/shape/life.ts`).
 
