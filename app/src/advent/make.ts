@@ -1,44 +1,50 @@
 /**
- * "An advent calendar": one press. The card is drawn by the program's own renderer: as it is, by candlelight, with the numbers on,
- * and a second sheet of what waits behind the doors. The page only ever gets those pictures and measures.
+ * "An advent calendar": the card is drawn by the program's own renderer: as it is, by candlelight, with the numbers on, and a
+ * second sheet of what waits behind the doors. The page only ever gets those pictures and measures.
+ *
+ * Always drawn by the Standard renderer, on an engine of its own: 3D paper and Ray traced change nothing here (a ray traced
+ * calendar would take far too long).
  */
-import { createOffscreenEngine } from '../engine/offscreen';
-import type { Engine } from '../engine/Engine';
-import { layerMatrix } from '../engine/Engine';
+import { getAssetBitmap } from '../assets/assetStore';
 import { createCraftLayer } from '../craftbox/model';
-import { createImageLayer, createShapeLayer, createTextLayer } from '../model/factory';
+import { createOffscreenEngine } from '../engine/offscreen';
+import { engine, layerMatrix, type Engine } from '../engine/Engine';
+import { adventOf, doorDay, isChristmas, targetDay, todayDay, type AdventSettings, type Behind, type Day } from '../model/advent';
 import { captureFor, withCapture } from '../model/capture';
-import { DEFAULT_STICKER } from '../model/sticker';
-import { resolveLook } from '../model/look';
 import { TISSUES } from '../model/candle';
+import { createImageLayer, createShapeLayer, createTextLayer } from '../model/factory';
+import { DEFAULT_STICKER } from '../model/sticker';
 import type { ImageLayer, Layer, Project, ShapeKind, Vec2 } from '../model/types';
 import { mat3Apply } from '../render/glkit';
+import { unfold } from '../snowflake/geometry';
 import { newRecipe } from '../snowflake/ops';
 import { surpriseSnips } from '../snowflake/surprise';
-import { unfold } from '../snowflake/geometry';
-import { layoutDoors, rng, type Box, type DoorPlan } from './layout';
-import { ADVENT_FILE, buildAdventPage, type PageData, type PageDoor } from './page';
-import { JOKES, MERRY, PEEK, PEEKED, REFUSALS, drawSlip, loadHand, ordinal } from './slips';
+import { autoFill, type Auto } from './content';
+import { rng, type Box, type DoorPlan } from './layout';
+import { buildAdventPage, pageName, type PageData, type PageDoor } from './page';
+import { canGoBehind } from './pieces';
+import { keepClear, outlineBox, planDoors, skillOf } from './plan';
+import { PEEK, PEEKED, REFUSALS, drawSlip, loadHand } from './slips';
 
 export interface AdventOptions {
-  /** Fixed for a repeatable calendar (films, tests). */
-  seed?: number;
-  /** The December it is for; default: this year's, or next year's after the 25th. */
-  year?: number;
+  /** The day it is made (tests, films); default: now. */
+  today?: Day;
   onStage?(words: string): void;
 }
 
 export interface Advent {
   blob: Blob;
   file: string;
-  /** For looking at while working. */
   doors: DoorPlan[];
+  /** Characters of the page taken by each kind of thing. */
   parts: Record<string, number>;
 }
 
-/** Picture px per canvas px. */
-const FRONT = 0.72;
+/** Picture px per canvas px; the card is drawn about this many px wide or tall. */
+const FRONT_LONG = 1500;
 const CELL = 0.9;
+/** Long side of a lifted-out photo. */
+const BIG = 900;
 
 async function address(c: OffscreenCanvas, type: 'image/jpeg' | 'image/webp', quality: number): Promise<string> {
   const blob = await c.convertToBlob({ type, quality });
@@ -70,12 +76,6 @@ function rings(e: Engine, l: Layer): Vec2[][] {
   return built.pieces.flatMap((pc) => pc.rings.map((ring) => ring.map(([x, y]) => mat3Apply(m, x, y) as Vec2)));
 }
 
-function bbox(rs: readonly Vec2[][]): Box | null {
-  let b: Box | null = null;
-  for (const r of rs) for (const [x, y] of r) b = b ? [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)] : [x, y, x, y];
-  return b;
-}
-
 /** The part of a sheet's picture inside `box` (canvas px), sheet drawn at `scale`. */
 function crop(sheet: OffscreenCanvas, box: Box, scale: number): OffscreenCanvas {
   const c = new OffscreenCanvas(Math.max(1, Math.round((box[2] - box[0]) * scale)), Math.max(1, Math.round((box[3] - box[1]) * scale)));
@@ -86,9 +86,10 @@ function crop(sheet: OffscreenCanvas, box: Box, scale: number): OffscreenCanvas 
 /** Cut along the outlines of layers out of a sheet's picture. */
 function cutOut(e: Engine, sheet: OffscreenCanvas, layers: readonly Layer[], scale: number, grow = 0): { canvas: OffscreenCanvas; box: Box } {
   const all = layers.flatMap((l) => rings(e, l));
-  const b = bbox(all)!;
+  let b: Box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const r of all) for (const [x, y] of r) b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)];
   const box: Box = [b[0] - 2 - grow, b[1] - 2 - grow, b[2] + 2 + grow, b[3] + 2 + grow];
-  const c = new OffscreenCanvas(Math.round((box[2] - box[0]) * scale), Math.round((box[3] - box[1]) * scale));
+  const c = new OffscreenCanvas(Math.max(1, Math.round((box[2] - box[0]) * scale)), Math.max(1, Math.round((box[3] - box[1]) * scale)));
   const g = c.getContext('2d')!;
   g.setTransform(scale, 0, 0, scale, -box[0] * scale, -box[1] * scale);
   g.beginPath();
@@ -108,34 +109,23 @@ function cutOut(e: Engine, sheet: OffscreenCanvas, layers: readonly Layer[], sca
   return { canvas: c, box };
 }
 
-/** Faces and words: what no door line should cross. mm. */
-function keepClear(e: Engine, p: Project, k: number): Box[] {
-  const out: Box[] = [];
-  for (const l of p.layers) {
-    if (!l.visible || (l.kind !== 'text' && l.kind !== 'image')) continue;
-    const b = bbox(rings(e, l));
-    if (!b) continue;
-    const [x0, y0, x1, y1] = b.map((v) => v / k);
-    // lettering: all of it. A picture: where a face usually is, the upper middle
-    if (l.kind === 'text') out.push([x0 - 1, y0 - 1, x1 + 1, y1 + 1]);
-    else out.push([x0 + (x1 - x0) * 0.2, y0 + (y1 - y0) * 0.02, x1 - (x1 - x0) * 0.2, y0 + (y1 - y0) * 0.45]);
-  }
-  return out;
-}
-
 const NUMBER_PAPERS: [string, string][] = [['#b8312f', '#fbf3df'], ['#f6ecd4', '#1f5b3c'], ['#1f5b3c', '#fbf3df'], ['#f2c14e', '#5a1d1b']];
 
 function numberLayers(p: Project, doors: DoorPlan[], k: number, seed: number): { disc: Layer; text: Layer }[] {
   return doors.map((d, i) => {
-    const r = rng(seed + i * 77);
-    const big = d.day === 24;
+    const r = rng(seed + d.day * 77);
+    const big = d.day === doors.length;
     const side = Math.min(d.box[2] - d.box[0], d.box[3] - d.box[1]);
-    const dia = big ? side * 0.6 : side * 0.6;
+    const dia = side * 0.6;
     const [paper, ink] = big ? NUMBER_PAPERS[3] : NUMBER_PAPERS[i % 3];
     const disc = createShapeLayer(p, 'circle', paper);
+    disc.id = `advent_disc_${d.day}`;
+    disc.seed = (seed + d.day * 13) >>> 0;
     disc.width = disc.height = Math.round(dia * k);
     disc.transform = { ...disc.transform, x: d.at[0] * k, y: d.at[1] * k, rotation: r() * 6, scale: 1 };
     const text = createTextLayer(p, String(d.label), { balance: false });
+    text.id = `advent_number_${d.day}`;
+    text.seed = (seed + d.day * 29) >>> 0;
     text.sizeMm = dia * 0.46;
     text.letterSpacing = 0.02;
     text.colorMode = 'single';
@@ -143,101 +133,153 @@ function numberLayers(p: Project, doors: DoorPlan[], k: number, seed: number): {
     text.letterColors = [];
     text.backing = 'none';
     text.jitter = undefined;
+    delete text.wrap;
     text.transform = { ...text.transform, x: d.at[0] * k, y: d.at[1] * k, rotation: d.tilt, scale: 1 };
     return { disc, text };
   });
 }
 
-type Kind = 'flake' | 'ornament' | 'sticker' | 'piece' | 'photo' | 'joke' | 'candle';
-/** Behind which door there is what; by day (1..23). */
-const PLAN: Kind[] = ['flake', 'joke', 'sticker', 'candle', 'piece', 'ornament', 'joke', 'photo', 'flake', 'candle', 'sticker', 'joke', 'ornament', 'piece', 'candle', 'flake', 'joke', 'photo', 'sticker', 'candle', 'ornament', 'joke', 'flake'];
 const PAPERS = ['#27496d', '#8e2f2a', '#2f5d46', '#e8d9b5', '#3b3358'];
-
-function rect(p: Project, color: string, cx: number, cy: number, w: number, h: number): Layer {
-  const l = createShapeLayer(p, 'rect', color);
-  l.width = Math.round(w);
-  l.height = Math.round(h);
-  l.transform = { ...l.transform, x: cx, y: cy, rotation: 0 };
-  l.look = { cut: { skill: 1 } };
-  return l;
-}
+const CREAM = '#e8d9b5';
 
 function shaped(p: Project, shape: ShapeKind, color: string, cx: number, cy: number, w: number, h: number, turn = 0): Layer & { kind: 'shape' } {
   const l = createShapeLayer(p, shape, color);
-  l.width = Math.round(w);
-  l.height = Math.round(h);
+  l.width = Math.max(4, Math.round(w));
+  l.height = Math.max(4, Math.round(h));
   l.transform = { ...l.transform, x: cx, y: cy, rotation: turn };
   return l;
 }
 
-/** A small print of part of one of the card's pictures. `zoom`: share of the picture's crop that is used. */
-function print(p: Project, from: ImageLayer, cx: number, cy: number, w: number, h: number, at: [number, number], zoom: number, turn: number, cutOutline: boolean): Layer {
+/** The sheet of colour a door's inside is glued on. */
+function under(p: Project, color: string, cx: number, cy: number, w: number, h: number): Layer {
+  const l = shaped(p, 'rect', color, cx, cy, w, h);
+  l.look = { cut: { skill: 1 } };
+  return l;
+}
+
+/** A print of part of a picture, `w` x `h` canvas px. `at`, `zoom`: which part of the crop. */
+function print(p: Project, from: Pick<ImageLayer, 'sourceAssetId' | 'maskAssetId' | 'crop'>, cx: number, cy: number, w: number, h: number, at: [number, number], zoom: number, turn: number, cutOutline: boolean): Layer {
   const c = from.crop;
-  const cw = c.w * zoom;
-  const ch = Math.min(c.h, cw * (h / w));
+  let cw = c.w * zoom;
+  let ch = cw * (h / w);
+  if (ch > c.h) [cw, ch] = [c.h * (w / h), c.h];
   const l = createImageLayer(p, { sourceAssetId: from.sourceAssetId, maskAssetId: cutOutline ? from.maskAssetId : null, crop: { x: c.x + (c.w - cw) * at[0], y: c.y + (c.h - ch) * at[1], w: cw, h: ch } });
   l.sourceScale = Math.min(w / cw, h / ch);
   l.transform = { ...l.transform, x: cx, y: cy, rotation: turn };
   return l;
 }
 
-/** What waits behind the doors, as two sheets (by day and by candlelight) plus the doors that get a written scrap. */
-function inside(p: Project, doors: DoorPlan[], k: number, seed: number): { day: Project; lit: Project; jokes: Map<number, string> } {
+/** What a door holds in the end: the owner's choice while it still exists, else the program's. */
+function choiceFor(p: Project, b: Behind | undefined): Behind | undefined {
+  if (b?.kind === 'photo' && !p.assets[b.assetId]?.width) return undefined;
+  if (b?.kind === 'piece' && !p.layers.some((l) => l.id === b.layerId && canGoBehind(l))) return undefined;
+  return b;
+}
+
+interface Inside {
+  day: Project;
+  lit: Project;
+  doors: { kind: PageDoor['kind']; words?: string; photo?: string }[];
+}
+
+/** What waits behind the doors, as two sheets (by day and by candlelight). `card`: the engine that has the card's own pieces. */
+function inside(card: Engine, p: Project, doors: DoorPlan[], k: number, s: AdventSettings, feast: boolean): Inside {
   const day: Layer[] = [];
   const lit: Layer[] = [];
-  const jokes = new Map<number, string>();
-  const photos = p.layers.filter((l): l is ImageLayer => l.kind === 'image' && l.visible);
-  let joke = 0;
-  let n = 0;
+  const photos = p.layers.filter((l): l is ImageLayer => l.kind === 'image' && l.visible && !l.behind);
+  const auto = autoFill({ seed: s.seed, doors: doors.length, feast, pictures: photos.length > 0, shuffled: (n) => (s.behind[n]?.kind === 'auto' ? (s.behind[n] as { shuffle: number }).shuffle : 0) });
+  const out: Inside['doors'] = [];
   for (const d of doors) {
-    const r = rng(seed + d.day * 131);
+    const r = rng(s.seed + d.day * 131);
     const [x0, y0, x1, y1] = d.box.map((v) => v * k);
     const [cx, cy, w, h] = [(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0];
-    const s = Math.min(w, h);
-    let kind: Kind = d.day === 24 ? 'candle' : PLAN[d.day - 1];
-    if ((kind === 'photo' || kind === 'piece') && !photos.length) kind = 'ornament';
-    const under = (color: string, into: Layer[] = day) => into.push(rect(p, color, cx, cy, w + 3 * k, h + 3 * k));
-    n++;
-    if (kind === 'candle') {
-      under(d.day === 24 ? '#1e2f52' : PAPERS[n % 3], lit);
-      const hole = d.day === 24 ? shaped(p, 'rect', '#000000', cx, cy + h * 0.02, w * 0.8, h * 0.84) : shaped(p, n % 2 ? 'circle' : 'heart', '#000000', cx, cy, s * 0.76, s * 0.76);
-      hole.window = { v: 1, tissue: d.day === 24 ? TISSUES[0] : TISSUES[(d.day % 3) * 2] };
+    const side = Math.min(w, h);
+    const last = d.day === doors.length;
+    const sheet = (color: string, into: Layer[] = day) => into.push(under(p, color, cx, cy, w + 3 * k, h + 3 * k));
+    const mine = choiceFor(p, s.behind[d.day]);
+    if (mine?.kind === 'words') {
+      sheet(CREAM);
+      out.push({ kind: 'words', words: mine.text });
+      continue;
+    }
+    if (mine?.kind === 'photo') {
+      const meta = p.assets[mine.assetId];
+      const turn = (r() - 0.5) * 0.14;
+      sheet(PAPERS[(d.day * 3) % 3]);
+      day.push(shaped(p, 'rect', '#fbfaf4', cx, cy, w * 0.9, h * 0.9, turn));
+      day.push(print(p, { sourceAssetId: mine.assetId, maskAssetId: null, crop: { x: 0, y: 0, w: meta.width!, h: meta.height! } }, cx, cy - h * 0.025, w * 0.8, h * 0.74, [0.5, 0.3], 1, turn, false));
+      out.push({ kind: 'photo', photo: mine.assetId });
+      continue;
+    }
+    if (mine?.kind === 'piece') {
+      const from = p.layers.find((l) => l.id === mine.layerId)!;
+      sheet(CREAM);
+      const b = outlineBox(card, p, from.id);
+      if (b) {
+        const fit = Math.min((w * 0.84) / (b[2] - b[0]), (h * 0.84) / (b[3] - b[1]));
+        const t = from.transform;
+        const copy = structuredClone(from) as Layer;
+        copy.id = `advent_piece_${d.day}`;
+        // the middle of the piece goes to the middle of the door
+        copy.transform = { ...t, scale: t.scale * fit, x: cx + (t.x - (b[0] + b[2]) / 2) * fit, y: cy + (t.y - (b[1] + b[3]) / 2) * fit };
+        delete copy.moves;
+        day.push(copy);
+      }
+      out.push({ kind: 'thing' });
+      continue;
+    }
+    const a: Auto = auto[d.day - 1];
+    if (a.kind === 'candle') {
+      sheet(last ? '#1e2f52' : PAPERS[d.day % 3], lit);
+      const hole = last ? shaped(p, 'rect', '#000000', cx, cy + h * 0.02, w * 0.8, h * 0.84) : shaped(p, a.variant % 2 ? 'circle' : 'heart', '#000000', cx, cy, side * 0.76, side * 0.76);
+      hole.window = { v: 1, tissue: last ? TISSUES[0] : TISSUES[(a.variant % 3) * 2] };
       lit.push(hole);
       // something that stands behind the tissue paper
-      const behind = d.day === 24 ? [shaped(p, 'tree', '#14361f', cx, cy + h * 0.1, w * 0.56, h * 0.62), shaped(p, 'star', '#14361f', cx, cy - h * 0.29, s * 0.2, s * 0.2)] : [shaped(p, n % 3 === 0 ? 'heart' : n % 3 === 1 ? 'tree' : 'star', '#3a1a10', cx, cy + s * 0.05, s * 0.36, s * 0.4)];
+      const shapes: ShapeKind[] = ['heart', feast ? 'tree' : 'star', 'star', feast ? 'bell' : 'heart'];
+      const behind = last
+        ? feast
+          ? [shaped(p, 'tree', '#14361f', cx, cy + h * 0.1, w * 0.56, h * 0.62), shaped(p, 'star', '#14361f', cx, cy - h * 0.29, side * 0.2, side * 0.2)]
+          : [shaped(p, 'heart', '#4a1220', cx, cy + h * 0.02, w * 0.5, h * 0.46), shaped(p, 'star', '#4a1220', cx, cy - h * 0.3, side * 0.2, side * 0.2)]
+        : [shaped(p, shapes[a.variant % 4], '#3a1a10', cx, cy + side * 0.05, side * 0.36, side * 0.4)];
       for (const b of behind) {
         b.behind = true;
         lit.push(b);
       }
+      out.push({ kind: 'candle' });
       continue;
     }
-    const paper = kind === 'joke' || kind === 'photo' ? '#e8d9b5' : PAPERS[(d.day * 3) % PAPERS.length];
-    under(paper);
-    const light = paper === '#e8d9b5';
-    if (kind === 'joke') jokes.set(d.day, JOKES[joke++ % JOKES.length]);
-    else if (kind === 'flake') {
-      const recipe = { ...newRecipe(p), seed: (seed + d.day * 991) >>> 0, sizeMm: (s / k) * 0.9, skill: 0.85, id: `advent_${d.day}` };
+    const paper = a.kind === 'joke' || a.kind === 'photo' ? CREAM : PAPERS[a.variant % PAPERS.length];
+    sheet(paper);
+    const light = paper === CREAM;
+    if (a.kind === 'joke') {
+      out.push({ kind: 'joke', words: a.joke });
+      continue;
+    }
+    out.push({ kind: 'thing' });
+    if (a.kind === 'flake') {
+      const recipe = { ...newRecipe(p), seed: (s.seed + a.variant) >>> 0, sizeMm: (side / k) * 0.9, skill: 0.85, id: `advent_${d.day}` };
       recipe.snips = surpriseSnips(recipe.seed, recipe.sizeMm, 0.85);
-      const parts = unfold(recipe).parts;
-      if (parts.length) {
-        const part = parts[0];
-        const f = shaped(p, 'snowflake', light ? '#4a79b0' : '#f8f6ef', cx, cy, Math.max(4, (part.x1 - part.x0) * k), Math.max(4, (part.y1 - part.y0) * k), (r() - 0.5) * 0.5);
+      const part = unfold(recipe).parts[0];
+      if (part) {
+        const f = shaped(p, 'snowflake', light ? '#4a79b0' : '#f8f6ef', cx, cy, (part.x1 - part.x0) * k, (part.y1 - part.y0) * k, (r() - 0.5) * 0.5);
         f.snow = { ...recipe, part: 0, at: [(part.x0 + part.x1) / 2, (part.y0 + part.y1) / 2] };
         day.push(f);
-      } else day.push(shaped(p, 'star', '#f8f6ef', cx, cy, s * 0.7, s * 0.7));
-    } else if (kind === 'ornament') {
-      const color = d.day % 2 ? '#d9a93a' : '#c8403a';
-      day.push(shaped(p, 'rect', '#cfc7b4', cx, cy - s * 0.25, s * 0.16, s * 0.14));
-      day.push(shaped(p, 'circle', color, cx, cy + s * 0.08, s * 0.62, s * 0.62));
-      day.push(shaped(p, 'star', '#fbf3df', cx + s * 0.02, cy + s * 0.08, s * 0.3, s * 0.3, r() - 0.5));
-    } else if (kind === 'sticker') {
-      const f = shaped(p, d.day % 2 ? 'heart' : 'star', d.day % 2 ? '#d8454b' : '#f2c14e', cx, cy, s * 0.66, s * 0.66, (r() - 0.5) * 0.6);
+      } else day.push(shaped(p, 'star', '#f8f6ef', cx, cy, side * 0.7, side * 0.7));
+    } else if (a.kind === 'ornament') {
+      const color = a.variant % 2 ? '#d9a93a' : '#c8403a';
+      day.push(shaped(p, 'rect', '#cfc7b4', cx, cy - side * 0.25, side * 0.16, side * 0.14));
+      day.push(shaped(p, 'circle', color, cx, cy + side * 0.08, side * 0.62, side * 0.62));
+      day.push(shaped(p, 'star', '#fbf3df', cx + side * 0.02, cy + side * 0.08, side * 0.3, side * 0.3, r() - 0.5));
+    } else if (a.kind === 'sticker') {
+      const shapes: ShapeKind[] = feast ? ['heart', 'star', 'bell', 'stocking'] : ['heart', 'star'];
+      const colors = ['#d8454b', '#f2c14e', '#4a9b6e', '#4f7fc4'];
+      const f = shaped(p, shapes[a.variant % shapes.length], colors[(a.variant >> 2) % colors.length], cx, cy, side * 0.66, side * 0.66, (r() - 0.5) * 0.6);
       f.sticker = { ...DEFAULT_STICKER };
       day.push(f);
     } else {
       // a piece from the card, cut a second time; or one of the pictures as a little print
-      const from = photos[d.day % photos.length];
-      if (kind === 'piece') day.push(print(p, from, cx, cy, w * 0.86, h * 0.86, [0.5, 0.1], 0.62, (r() - 0.5) * 0.2, true));
+      const from = photos[a.variant % photos.length];
+      if (a.kind === 'piece') day.push(print(p, from, cx, cy, w * 0.86, h * 0.86, [0.5, 0.1], 0.62, (r() - 0.5) * 0.2, true));
       else {
         const turn = (r() - 0.5) * 0.22;
         day.push(shaped(p, 'rect', '#fbfaf4', cx, cy, w * 0.84, h * 0.82, turn));
@@ -246,130 +288,164 @@ function inside(p: Project, doors: DoorPlan[], k: number, seed: number): { day: 
     }
   }
   const base = clean(p);
+  const bare: Project = { ...base, groups: undefined, burn: undefined, crease: undefined, peels: undefined, opening: undefined };
   const background = { ...base.background, imageAssetId: null, color: '#d9c49a', paper: { ...base.background.paper, type: 'kraft' as const, tint: null } };
-  return { day: { ...base, background, layers: day, candle: undefined }, lit: { ...base, background, layers: lit, candle: { v: 1, on: true, light: 0.62 } }, jokes };
+  return { day: { ...bare, background, layers: day, candle: undefined }, lit: { ...bare, background, layers: lit, candle: { v: 1, on: true, light: 0.62 } }, doors: out };
+}
+
+/** "17th", or "28 November" when that is not in the month of the day itself. */
+export function dayWords(d: Day, target: Day): string {
+  const n = d[2];
+  if (d[1] === target[1] && d[0] === target[0]) return `the ${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+  return `${n} ${new Date(Date.UTC(d[0], d[1] - 1, n)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })}`;
 }
 
 export async function makeAdvent(project: Project, o: AdventOptions = {}): Promise<Advent> {
   const page = await import('virtual:advent-page');
   await loadHand();
-  const now = new Date();
-  const year = o.year ?? now.getFullYear() + (now.getMonth() === 11 && now.getDate() > 25 ? 1 : 0);
-  const seed = o.seed ?? crypto.getRandomValues(new Uint32Array(1))[0];
+  await engine.whenIdle();
+  const s = adventOf(project);
+  const target = targetDay(s, o.today ?? todayDay());
+  const feast = isChristmas(target);
   const off = createOffscreenEngine();
   try {
-    await off.follow();
     const e = off.engine;
+    // the card as it is printed: front face, whole, no candle
     const p = clean({ ...project, candle: undefined });
     const k = p.canvas.dpi / 25.4;
     const [wmm, hmm] = [p.canvas.widthPx / k, p.canvas.heightPx / k];
+    const FRONT = Math.min(0.9, FRONT_LONG / Math.max(p.canvas.widthPx, p.canvas.heightPx));
     o.onStage?.('Ruling the doors…');
     const front = await draw(e, p, FRONT);
-    const look = p.layers[0] ? resolveLook(p, p.layers[0]).cut.skill : 0.5;
-    const skill = project.pieceDefaults?.skill ?? look ?? 0.5;
-    const doors = layoutDoors(wmm, hmm, keepClear(e, p, k), skill, seed);
+    const doors = planDoors(p, s, await keepClear(p, e));
+    const n = doors.length;
 
     o.onStage?.('Lighting the candle…');
     const evening = await draw(e, { ...p, candle: { v: 1, on: true, light: 0.55 } }, FRONT);
 
-    o.onStage?.('Cutting out the numbers…');
-    const nums = numberLayers(p, doors, k, seed);
-    const numbered: Project = { ...p, layers: [...p.layers, ...nums.flatMap((n) => [n.disc, n.text])] };
-    const sheet = await draw(e, numbered, FRONT);
-    const numbers = nums.map((n) => cutOut(e, sheet, [n.disc, n.text], FRONT, 2));
-
     o.onStage?.('Hiding the surprises…');
-    const ins = inside(p, doors, k, seed);
+    // (before the numbers: a piece of the card is measured while the engine still has the card's pieces)
+    await draw(e, p, 0.1);
+    const ins = inside(e, p, doors, k, s, feast);
     const daySheet = await draw(e, ins.day, CELL);
     const litSheet = await draw(e, ins.lit, CELL);
 
-    // the wooden table's stand-in: a sheet of brown paper; and a pair of eyes from the craft box, and one flake of snow
-    const table = await draw(e, { ...p, layers: [], canvas: { ...p.canvas, widthPx: 2200, heightPx: 1500 }, background: { ...p.background, imageAssetId: null, color: '#6f4f33', edge: 'clean', paper: { ...p.background.paper, type: 'kraft', tint: null, wrinkle: 0.25 } } }, 0.6);
+    o.onStage?.('Cutting out the numbers…');
+    const nums = numberLayers(p, doors, k, s.seed);
+    const numbered: Project = { ...p, layers: [...p.layers, ...nums.flatMap((x) => [x.disc, x.text])] };
+    const sheet = await draw(e, numbered, FRONT);
+    const numbers = nums.map((x) => cutOut(e, sheet, [x.disc, x.text], FRONT, 2));
+
+    // brown paper for the table, the back of the card's own paper, eyes from the craft box, and what falls on the day
+    const table = await draw(e, { ...p, groups: undefined, layers: [], canvas: { ...p.canvas, widthPx: 2200, heightPx: 1500 }, background: { ...p.background, imageAssetId: null, color: '#6f4f33', edge: 'clean', paper: { ...p.background.paper, type: 'kraft', tint: null, wrinkle: 0.25 } } }, 0.6);
+    const printed = !!p.background.imageAssetId;
+    const back = await draw(e, { ...p, groups: undefined, layers: [], canvas: { ...p.canvas, widthPx: 700, heightPx: 700 }, background: { ...p.background, imageAssetId: null, color: printed ? '#f6f2e8' : p.background.color, edge: 'clean' } }, 0.6);
+    const small: Project = { ...p, groups: undefined, canvas: { ...p.canvas, widthPx: 900, heightPx: 600 }, background: { ...p.background, imageAssetId: null, color: '#14100e' }, layers: [] };
     const eyes = createCraftLayer('eyes', 450, 300, { sizeMm: 11, seed: 100 });
     eyes.look = { cut: { skill: 1 } };
-    const small: Project = { ...p, canvas: { ...p.canvas, widthPx: 900, heightPx: 600 }, background: { ...p.background, imageAssetId: null, color: '#14100e' }, layers: [eyes] };
-    const eyesSheet = await draw(e, small, 1);
-    const eyesPic = cutOut(e, eyesSheet, [eyes], 1);
-    const flakeRecipe = { ...newRecipe(p), seed: 5151, sizeMm: 60, skill: 0.9, id: 'advent_snow' };
-    flakeRecipe.snips = surpriseSnips(5151, 60, 0.9);
-    const fp = unfold(flakeRecipe).parts[0];
-    const flake = shaped(p, 'snowflake', '#fbfaf6', 450, 300, (fp.x1 - fp.x0) * k, (fp.y1 - fp.y0) * k);
-    flake.snow = { ...flakeRecipe, part: 0, at: [(fp.x0 + fp.x1) / 2, (fp.y0 + fp.y1) / 2] };
-    flake.transform = { ...flake.transform, x: 450, y: 450 };
-    const flakeProject: Project = { ...small, canvas: { ...p.canvas, widthPx: 900, heightPx: 900 }, layers: [flake] };
-    const flakeSheet = await draw(e, flakeProject, 0.5);
-    const flakePic = cutOut(e, flakeSheet, [flake], 0.5);
+    const eyesPic = cutOut(e, await draw(e, { ...small, layers: [eyes] }, 1), [eyes], 1);
+    const falling: OffscreenCanvas[] = [];
+    for (let i = 0; i < 5; i++) {
+      let bit: Layer;
+      if (feast) {
+        const recipe = { ...newRecipe(p), seed: 5151 + i * 977, sizeMm: 55, skill: 0.9, id: `advent_snow_${i}` };
+        recipe.snips = surpriseSnips(recipe.seed, 55, 0.9);
+        const part = unfold(recipe).parts[0];
+        const flake = shaped(p, 'snowflake', '#fbfaf6', 450, 450, (part.x1 - part.x0) * k, (part.y1 - part.y0) * k);
+        flake.snow = { ...recipe, part: 0, at: [(part.x0 + part.x1) / 2, (part.y0 + part.y1) / 2] };
+        bit = flake;
+      } else bit = shaped(p, (['star', 'heart', 'circle', 'rect', 'circle'] as const)[i], ['#f2c14e', '#d8454b', '#4a9b6e', '#4f7fc4', '#e98bb0'][i], 450, 450, 300, i === 3 ? 180 : 300);
+      const at = await draw(e, { ...small, canvas: { ...p.canvas, widthPx: 900, heightPx: 900 }, layers: [bit] }, 0.3);
+      falling.push(cutOut(e, at, [bit], 0.3).canvas);
+    }
 
     o.onStage?.('Packing it up…');
     const pics: string[] = [];
     const parts: Record<string, number> = {};
     const add = async (what: string, c: OffscreenCanvas, type: 'image/jpeg' | 'image/webp', q: number): Promise<number> => {
-      const s = await address(c, type, q);
-      parts[what] = (parts[what] ?? 0) + s.length;
-      pics.push(s);
+      const a = await address(c, type, q);
+      parts[what] = (parts[what] ?? 0) + a.length;
+      pics.push(a);
       return pics.length - 1;
     };
-    const slip = async (text: string, w: number, h: number, s: number, paper?: string, ink?: string): Promise<number> => {
-      const c = new OffscreenCanvas(w + 24, h + 24);
-      drawSlip(c.getContext('2d')!, text, c.width / 2, c.height / 2, w, h, s, { paper, ink });
-      return add('scraps', c, 'image/webp', 0.86);
+    const slip = async (text: string, w: number, h: number, seed: number, paper?: string, ink?: string, what = 'scraps'): Promise<number> => {
+      const c = new OffscreenCanvas(w + 20, h + 20);
+      drawSlip(c.getContext('2d')!, text, c.width / 2, c.height / 2, w, h, seed, { paper, ink });
+      return add(what, c, 'image/webp', 0.82);
     };
 
     const pageDoors: PageDoor[] = [];
-    for (let i = 0; i < doors.length; i++) {
+    for (let i = 0; i < n; i++) {
       const d = doors[i];
       const boxPx = d.box.map((v) => v * k) as Box;
-      const kind = d.day === 24 || PLAN[d.day - 1] === 'candle' ? 'candle' : ins.jokes.has(d.day) ? 'joke' : 'thing';
-      const cell = crop(kind === 'candle' ? litSheet : daySheet, boxPx, CELL);
-      const joke = ins.jokes.get(d.day);
-      if (joke) {
-        const g = cell.getContext('2d')!;
-        drawSlip(g, joke, cell.width / 2, cell.height / 2, cell.width * 0.9, cell.height * 0.84, seed + d.day, {});
+      const what = ins.doors[i];
+      const cell = crop(what.kind === 'candle' ? litSheet : daySheet, boxPx, CELL);
+      let big: number | undefined;
+      if (what.words !== undefined) {
+        drawSlip(cell.getContext('2d')!, what.words, cell.width / 2, cell.height / 2, cell.width * 0.9, cell.height * 0.86, s.seed + d.day, {});
+        big = await slip(what.words, 640, 440, s.seed + d.day, undefined, undefined, 'words');
+      } else if (what.photo) {
+        // the whole photo, drawn afresh: nothing of the file it came from (place, date, camera) goes along
+        const bmp = await getAssetBitmap(what.photo);
+        const f = Math.min(1, BIG / Math.max(bmp.width, bmp.height));
+        const c = new OffscreenCanvas(Math.max(1, Math.round(bmp.width * f)), Math.max(1, Math.round(bmp.height * f)));
+        const g = c.getContext('2d')!;
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, c.width, c.height);
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(bmp, 0, 0, c.width, c.height);
+        big = await add('photos', c, 'image/jpeg', 0.84);
       }
+      const say = what.words ?? (what.photo ? 'A photo.' : what.kind === 'candle' ? 'A window with candlelight.' : 'A small surprise.');
       pageDoors.push({
         day: d.day,
         label: d.label,
         hinge: d.hinge,
         poly: d.poly,
         num: { pic: await add('numbers', numbers[i].canvas, 'image/webp', 0.9), box: numbers[i].box.map((v) => Math.round((v / k) * 100) / 100) as Box },
-        cell: { pic: await add('cells', cell, 'image/webp', 0.86), box: d.box },
-        kind,
+        cell: { pic: await add(what.photo ? 'photos' : 'cells', cell, 'image/webp', 0.86), box: d.box },
+        kind: what.kind,
+        ...(big === undefined ? {} : { big }),
+        say: btoa(String.fromCharCode(...new TextEncoder().encode(say))),
       });
     }
     const data: PageData = {
       v: 1,
       w: wmm,
       h: hmm,
-      skill,
-      year,
-      id: seed.toString(36),
+      skill: skillOf(project),
+      date: target,
+      feast,
+      id: crypto.getRandomValues(new Uint32Array(1))[0].toString(36),
       doors: pageDoors,
       front: await add('card', front, 'image/jpeg', 0.86),
       evening: await add('card by candlelight', evening, 'image/jpeg', 0.82),
       table: await add('table', table, 'image/jpeg', 0.7),
+      back: await add('paper back', back, 'image/jpeg', 0.8),
       eyes: await add('eyes', eyesPic.canvas, 'image/webp', 0.9),
-      flake: await add('snow', flakePic.canvas, 'image/webp', 0.9),
+      falling: [],
       until: [],
       refusals: [],
       peek: 0,
       peeked: 0,
-      merry: 0,
+      greeting: 0,
       pics,
     };
-    for (let day = 1; day <= 24; day++) data.until.push(await slip(`Not until the ${ordinal(day)}!`, 360, 110, day));
-    for (let i = 0; i < REFUSALS.length; i++) data.refusals.push(await slip(REFUSALS[i], 360, 110, 40 + i));
-    data.peek = await slip(PEEK, 380, 150, 61, '#f6e58d');
-    data.peeked = await slip(PEEKED, 260, 80, 62, '#e9dcb4', '#9c2720');
-    data.merry = await slip(MERRY, 560, 140, 63, '#f7f0dd', '#9c2720');
+    for (const c of falling) data.falling.push(await add('falling', c, 'image/webp', 0.85));
+    for (let i = 1; i <= n; i++) data.until.push(await slip(`Not until ${dayWords(doorDay(target, n, i), target)}!`, 270, 82, i));
+    for (let i = 0; i < REFUSALS.length; i++) data.refusals.push(await slip(REFUSALS[i], 270, 82, 40 + i));
+    data.peek = await slip(PEEK, 300, 118, 61, '#f6e58d');
+    data.peeked = await slip(PEEKED, 200, 62, 62, '#e9dcb4', '#9c2720');
+    data.greeting = await slip(feast ? 'Merry Christmas!' : 'Today is the day!', 480, 118, 63, '#f7f0dd', '#9c2720');
 
     // for a reader that runs no scripts: the card with its numbers
-    const stillC = new OffscreenCanvas(Math.round(sheet.width * 0.7), Math.round(sheet.height * 0.7));
+    const stillC = new OffscreenCanvas(Math.round(sheet.width * 0.6), Math.round(sheet.height * 0.6));
     stillC.getContext('2d')!.drawImage(sheet, 0, 0, stillC.width, stillC.height);
-    const still = await address(stillC, 'image/jpeg', 0.8);
+    const still = await address(stillC, 'image/jpeg', 0.75);
     parts['picture without scripts'] = still.length;
     const html = buildAdventPage(data, still, page);
     parts['script and style'] = page.script.length + page.style.length;
-    return { blob: new Blob([html], { type: 'text/html' }), file: ADVENT_FILE, doors, parts };
+    return { blob: new Blob([html], { type: 'text/html' }), file: pageName(feast), doors, parts };
   } finally {
     off.dispose();
   }

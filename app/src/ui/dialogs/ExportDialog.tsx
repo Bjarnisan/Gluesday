@@ -15,8 +15,7 @@ import { SendFilm, type FilmKind } from '../../film/ui/SendFilm';
 import { ENVELOPE_ABOUT, ENVELOPE_MAIL, SendEnvelope } from '../../envelope/ui/SendEnvelope';
 import { MOVING_ABOUT, SendMoving } from '../../mech/send/SendMoving';
 import { hasMechanism } from '../../mech/tag';
-import { adventOn } from '../../advent/flag';
-import { SendAdvent } from '../../advent/ui/SendAdvent';
+import { ADVENT_ABOUT, SendAdvent } from '../../advent/ui/SendAdvent';
 import { Button, ChoiceChips, Dialog, DialogCloseButton, Field, Slider, Spinner, StickyNote, TextArea, TextInput, Toggle } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
@@ -234,7 +233,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                     />
                   )}
                 </div>
-                <p className="pk-dlg-hint pk-exp-what">{film ? 'The film is made on this computer and stays here until you send it.' : envelope ? ENVELOPE_ABOUT : moving ? MOVING_ABOUT : advent ? 'One web page file. They open one door a day, by their own clock. It holds pictures of your card and what is behind the doors, nothing else.' : describePlan(project, plan)}</p>
+                <p className="pk-dlg-hint pk-exp-what">{film ? 'The film is made on this computer and stays here until you send it.' : envelope ? ENVELOPE_ABOUT : moving ? MOVING_ABOUT : advent ? ADVENT_ABOUT : describePlan(project, plan)}</p>
                 {envelope && <p className="pk-dlg-hint pk-exp-what">{ENVELOPE_MAIL}</p>}
               </div>
             </div>
@@ -243,7 +242,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
               {choice === 'send' && (
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">What to send</div>
-                  <ChoiceChips<'picture' | FilmKind | 'envelope' | 'sings' | 'moving' | 'advent'> ariaLabel="What to send" value={what} onChange={setWhat} columns={2} options={[{ value: 'picture', label: 'A picture' }, ...(candleLit(project) ? [{ value: 'candle' as const, label: 'The candle burning', hint: 'A film of your card in the dark with the candle flickering behind it' }] : []), { value: 'making', label: 'A film of making it', hint: 'A short stop-motion film of your card being made' }, { value: 'box', label: 'A music box', hint: 'A film in which your card plays itself as a tune' }, { value: 'sings', label: 'Your pet sings', hint: 'A film: the pet in a picture on your card barks or meows a song' }, { value: 'envelope', label: 'In an envelope they tear open', hint: 'A web page file: your card arrives as post' }, ...(moves ? [{ value: 'moving' as const, label: 'A card they can move', hint: 'A web page file: they move the parts themselves' }] : []), ...(adventOn() ? [{ value: 'advent' as const, label: 'An advent calendar', hint: 'A web page file: one door a day until the 24th' }] : [])]} />
+                  <ChoiceChips<'picture' | FilmKind | 'envelope' | 'sings' | 'moving' | 'advent'> ariaLabel="What to send" value={what} onChange={setWhat} columns={2} options={[{ value: 'picture', label: 'A picture' }, ...(candleLit(project) ? [{ value: 'candle' as const, label: 'The candle burning', hint: 'A film of your card in the dark with the candle flickering behind it' }] : []), { value: 'making', label: 'A film of making it', hint: 'A short stop-motion film of your card being made' }, { value: 'box', label: 'A music box', hint: 'A film in which your card plays itself as a tune' }, { value: 'sings', label: 'Your pet sings', hint: 'A film: the pet in a picture on your card barks or meows a song' }, { value: 'envelope', label: 'In an envelope they tear open', hint: 'A web page file: your card arrives as post' }, ...(moves ? [{ value: 'moving' as const, label: 'A card they can move', hint: 'A web page file: they move the parts themselves' }] : []), { value: 'advent' as const, label: 'An advent calendar', hint: 'A web page file: they open one door a day' }]} />
                 </Setting>
               )}
               {own ? (
