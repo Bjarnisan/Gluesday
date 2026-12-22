@@ -114,7 +114,7 @@ export function readCast(items: readonly Item[], W: number, H: number): Read {
       const share = shared(a.cells, b.cells) / b.cells.size;
       const small = b.cells.size < 0.75 * a.cells.size;
       let stuck = false;
-      if (b.it.kind === 'tape') stuck = share >= 0.25;
+      if (b.it.kind === 'tape') stuck = share >= 0.1;
       else if (b.it.kind === 'glitter') stuck = share >= 0.5;
       // (eyes glued on askew still belong to the face they are on)
       else if (b.it.kind === 'craft') stuck = b.it.craft !== 'yarn' && (share >= 0.3 || (b.it.craft === 'eyes' && a.cells.has(middle(b.box))));

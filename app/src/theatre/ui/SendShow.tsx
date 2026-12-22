@@ -80,7 +80,7 @@ export default function SendShow() {
   return (
     <section className="film-send" aria-label="A show">
       <h3 className="pk-field-label">A show</h3>
-      <p className="pk-dlg-hint">The things on your card act a little play in a toy theatre, about half a minute long.</p>
+      <p className="pk-dlg-hint">The things on your card act a little play in a toy theatre, about twenty seconds long.</p>
       <Toggle label="Sound" checked={heard} onChange={setSound} disabled={busy || support === 'silent'} hint="Curtain, cardboard footsteps and confetti, in the film only. The program itself stays quiet." />
       {support === 'silent' && <p className="pk-dlg-hint">This browser cannot put sound in a film that phones can play, so the film will be silent. An up to date Edge or Chrome on Windows or a Mac can.</p>}
       {support === 'webm' && heard && <p className="pk-dlg-hint">This browser cannot make an MP4. The film with sound will be a WebM file, which many iPhones will not play.</p>}
