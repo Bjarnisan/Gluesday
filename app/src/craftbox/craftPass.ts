@@ -176,7 +176,7 @@ void main() {
   if (pale > 0.0) lit = mix(lit, alb * (dot(lit, vec3(0.2126, 0.7152, 0.0722)) / max(dot(alb, vec3(0.2126, 0.7152, 0.0722)), 1e-3)), 0.6 * pale);
   if (u_wool > 0.5) {
     // wool never goes as dark as a solid would, and its shade is grey, not the blue of the sky's fill
-    lit = max(lit, alb * rg.eflat * 0.62);
+    lit = alb * rg.eflat * 0.68 + lit * 0.42;
     vec3 lw = vec3(0.2126, 0.7152, 0.0722);
     lit = mix(lit, alb * (dot(lit, lw) / max(dot(alb, lw), 1e-3)), 0.75);
   }

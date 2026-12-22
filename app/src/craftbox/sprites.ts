@@ -246,18 +246,19 @@ function stroke(cv: Canvas, pts: number[], width: number, paint: (i: number, cov
  * Craft glue that squeezed out: a few beads running together on ONE side of the thing (never a ring round it),
  * domed and glossy so the lamps catch them. A careful hand shows none.
  */
-function glueSquish(cv: Canvas, cx: number, cy: number, R: number, slop: number, seed: number): void {
+function glueSquish(cv: Canvas, cx: number, cy: number, R: number, slop: number, seed: number, spot = false): void {
   // (nothing shows from a Weekend crafter's hand upwards)
   if (slop < 0.36) return;
   const much = (slop - 0.36) / 0.64;
   const rand = rng(seed);
   const way = rand() * 6.283;
   const lobes: [number, number, number][] = [];
-  const n = 2 + Math.round(much * 4 * (0.5 + rand()));
+  const n = spot ? 6 : 2 + Math.round(much * 4 * (0.5 + rand()));
   for (let k = 0; k < n; k++) {
     const a = way + (rand() - 0.5) * 1.7;
-    const d = R * (0.84 + rand() * 0.28 * much);
-    lobes.push([cx + Math.cos(a) * d, cy + Math.sin(a) * d, R * (0.13 + rand() * 0.24) * (0.55 + much * 0.7)]);
+    // (a spot: where the thing was pressed down before it dropped off)
+    const d = spot ? R * rand() * 0.5 : R * (0.84 + rand() * 0.28 * much);
+    lobes.push([cx + Math.cos(spot ? rand() * 6.283 : a) * d, cy + Math.sin(spot ? rand() * 6.283 : a) * d, spot ? R * (0.28 + rand() * 0.24) : R * (0.13 + rand() * 0.24) * (0.55 + much * 0.7)]);
   }
   const relief = new Float32Array(cv.n);
   const cover = new Float32Array(cv.n);
@@ -369,7 +370,11 @@ function button(it: CraftSpec, ppm: number): Sprite {
     if (!body[i]) [cv.nx[i], cv.ny[i], cv.nz[i], cv.sx[i], cv.sy[i]] = keep.map((k) => k[i]);
 
   // sewing thread through the holes (a button from the sewing box)
-  const thread: Rgb = rand() < 0.6 || colour[0] + colour[1] + colour[2] > 2.2 ? [0.2, 0.19, 0.22] : [0.94, 0.91, 0.83];
+  const neat = slop <= 0.15;
+  const light = colour[0] + colour[1] + colour[2] > 2.2;
+  const drawn = rand() < 0.6 || light ? ([0.2, 0.19, 0.22] as Rgb) : ([0.94, 0.91, 0.83] as Rgb);
+  // matching thread: the button's own colour, a shade apart so the stitch still reads
+  const thread: Rgb = neat ? (colour.map((v) => v * (light ? 0.74 : 0.62)) as Rgb) : drawn;
   const lift = tilt + T * 0.6 + gap;
   const sew = (ax: number, ay: number, bx: number, by: number, bow: number, h0: number, h1: number) => {
     const dx = bx - ax, dy = by - ay;
@@ -392,10 +397,10 @@ function button(it: CraftSpec, ppm: number): Sprite {
       cv.sy[i] = cv.ny[i];
     });
   };
-  const pairs = slop > 0.55 && rand() < 0.6 ? ([[0, 2]] as const) : ([[0, 1], [3, 2]] as const);
+  const pairs = neat ? ([[0, 2], [1, 3]] as const) : slop > 0.55 && rand() < 0.6 ? ([[0, 2]] as const) : ([[0, 1], [3, 2]] as const);
   for (const [a, b] of pairs)
     for (let strand = 0; strand < 2; strand++)
-      sew(holes[a][0], holes[a][1], holes[b][0], holes[b][1], (strand - 0.5) * (0.32 + slop * 0.9) * ppm, lift, lift);
+      sew(holes[a][0], holes[a][1], holes[b][0], holes[b][1], (strand - 0.5) * (neat ? 0.46 : 0.32 + slop * 0.9) * ppm, lift, lift);
   // the ends a careless hand did not trim
   if (slop > 0.5)
     for (let k = 0; k < 2; k++) {
@@ -418,11 +423,13 @@ function eyes(it: CraftSpec, ppm: number): Sprite {
   const cv = new Canvas(-reach, -reach, reach * 2, reach * 2, ppm);
   // the loose pupils: resting the same way when made with care, anywhere when not
   const gravity = (it.down ?? Math.PI / 2) - 0.5;
-  const looks = [-1, 1].map((side) => gravity + (slop < 0.3 ? (rand() - 0.5) * 0.25 : side * slop * (0.9 + rand() * 1.6)));
+  // (a master turns both pupils exactly the same way)
+  const looks = [-1, 1].map((side) => gravity + (slop <= 0.15 ? 0 : slop < 0.3 ? (rand() - 0.5) * 0.25 : side * slop * (0.9 + rand() * 1.6)));
   const stacks = pair.map((p, k) => {
     const cx = reach + p.x * ppm, cy = reach + p.y * ppm;
     const rr = p.r * ppm;
-    glueSquish(cv, cx, cy, rr, slop, it.seed + 7 * k + 3);
+    if (p.fell) glueSquish(cv, reach + p.fell.x * ppm, reach + p.fell.y * ppm, rr, slop, it.seed + 77, true);
+    else glueSquish(cv, cx, cy, rr, slop, it.seed + 7 * k + 3);
     return { cx, cy, rr, look: looks[k] };
   });
   for (const e of stacks) {
@@ -517,7 +524,7 @@ function yarn(it: CraftSpec, ppm: number): Sprite {
     return [p[0] - (dy / l) * w, p[1] + (dx / l) * w] as [number, number];
   });
   const xs = laid.map((p) => p[0]), ys = laid.map((p) => p[1]);
-  const pad = Math.ceil(r * 3 + 5 * ppm);
+  const pad = Math.ceil(r * 3 + 5 * ppm + (slop <= 0.15 ? it.sizeMm * 3.4 * ppm : 0));
   const x0 = Math.floor(Math.min(...xs)) - pad, y0 = Math.floor(Math.min(...ys)) - pad;
   const cv = new Canvas(x0, y0, Math.ceil(Math.max(...xs)) + pad - x0, Math.ceil(Math.max(...ys)) + pad - y0, ppm);
   const colour = hexRgb(it.color);
@@ -534,8 +541,9 @@ function yarn(it: CraftSpec, ppm: number): Sprite {
   const zbuf = new Float32Array(cv.n).fill(-1);
   const pitch = it.sizeMm * (soft ? 2.5 : 1.4); // one ply ridge per this many mm
   const slant = it.sizeMm * (soft ? 1.0 : 0.62);
-  for (let s = 0; s < laid.length - 1; s++) {
-    const ax = laid[s][0] - x0, ay = laid[s][1] - y0, bx = laid[s + 1][0] - x0, by = laid[s + 1][1] - y0;
+  const strand = (pts: [number, number][], ox: number, oy: number, total: number, liftOf: (s: number) => number, thin: number) => {
+  for (let s = 0; s < pts.length - 1; s++) {
+    const ax = pts[s][0] - ox, ay = pts[s][1] - oy, bx = pts[s + 1][0] - ox, by = pts[s + 1][1] - oy;
     const dx = bx - ax, dy = by - ay;
     const len = Math.hypot(dx, dy) || 1;
     const tx = dx / len, ty = dy / len;
@@ -548,7 +556,7 @@ function yarn(it: CraftSpec, ppm: number): Sprite {
         const sm = (s + t) * 0.5; // mm along the strand
         const side = px * ty - py * tx > 0 ? 1 : -1;
         const endThin = 0.7 + 0.3 * smooth(0, 3, Math.min(sm, total - sm));
-        const rr = r * (1 + (soft ? 0.14 * noise(sm / 2.6, 0.5, it.seed + 3) + 0.06 * noise(sm / 0.9, 1.5, it.seed + 13) : 0.1 * noise(sm / 1.7, 0.5, it.seed + 3))) * endThin;
+        const rr = r * (1 + (soft ? 0.14 * noise(sm / 2.6, 0.5, it.seed + 3) + 0.06 * noise(sm / 0.9, 1.5, it.seed + 13) : 0.1 * noise(sm / 1.7, 0.5, it.seed + 3))) * endThin * thin;
         const v = (d * side) / rr;
         // the plies bulge past the round outline, so it scallops
         const ang = Math.asin(clamp(v, -1, 1));
@@ -567,7 +575,7 @@ function yarn(it: CraftSpec, ppm: number): Sprite {
         const i = y * cv.w + x;
         const q = clamp(d / reff);
         const round = Math.sqrt(1 - q * q);
-        const lift = liftAt(sm);
+        const lift = liftOf(sm);
         const h = lift + (rr / ppm) * (0.85 + round * (0.75 + (soft ? 0.18 : 0.35) * Math.pow(ridge, 0.5)));
         const z = h + cov * 0.001;
         if (z <= zbuf[i] && cv.a[i] > 0.9) continue;
@@ -598,6 +606,28 @@ function yarn(it: CraftSpec, ppm: number): Sprite {
         cv.sy[i] = ny * k;
       }
   }
+  };
+  strand(laid, x0, y0, total, liftAt, 1);
+  // a master ties each end off in a small bow
+  const bows = slop <= 0.15 && total > 25;
+  if (bows)
+    for (const [end, prev] of [[laid[0], laid[Math.min(6, laid.length - 1)]], [laid[laid.length - 1], laid[Math.max(0, laid.length - 7)]]] as const) {
+      const d = Math.hypot(end[0] - prev[0], end[1] - prev[1]) || 1;
+      const dx = (end[0] - prev[0]) / d, dy = (end[1] - prev[1]) / d;
+      const ex = end[0] - x0, ey = end[1] - y0;
+      const L = it.sizeMm * 2.3 * ppm;
+      const at = (along: number, across: number): [number, number] => [ex + dx * along - dy * across, ey + dy * along + dx * across];
+      const curve = (f: (u: number) => [number, number], lenMm: number, high: number, thin: number) => {
+        const n = Math.max(8, Math.round(lenMm / 0.5));
+        strand(Array.from({ length: n + 1 }, (_, i) => f(i / n)), 0, 0, n * 0.5, () => high, thin);
+      };
+      for (const side of [-1, 1]) {
+        curve((u) => at(L * 0.45 * Math.sin(2 * Math.PI * u) * side, side * L * Math.sin(Math.PI * u)), it.sizeMm * 6, it.sizeMm * 0.35, 0.72);
+        curve((u) => at(L * (0.25 + 0.95 * u), side * L * (0.15 + 0.55 * u * u)), it.sizeMm * 3, 0.1, 0.62);
+      }
+      // the knot in the middle
+      curve((u) => at(Math.cos(2 * Math.PI * u) * r * 0.75, Math.sin(2 * Math.PI * u) * r * 0.9), it.sizeMm * 3, it.sizeMm * 0.7, 0.85);
+    }
   // the halo of loose fibres, and the frayed ends
   const hair = (px: number, py: number, dir: number, lenMm: number, h: number, alpha: number, wide: number, curl = 1.1) => {
     const pts = [px, py];
@@ -631,7 +661,7 @@ function yarn(it: CraftSpec, ppm: number): Sprite {
       hair(px, py, dir, len, liftAt(s * 0.5) + (r / ppm) * (0.5 + rand()), soft ? 0.14 + rand() * 0.34 : 0.25 + rand() * 0.45, soft ? 0.5 + rand() * 0.6 : 0.6 + rand() * 0.5, soft ? 1.7 : 1.1);
     }
   }
-  for (const [end, prev] of [[laid[0], laid[Math.min(3, laid.length - 1)]], [laid[laid.length - 1], laid[Math.max(0, laid.length - 4)]]] as const) {
+  for (const [end, prev] of bows ? [] : ([[laid[0], laid[Math.min(3, laid.length - 1)]], [laid[laid.length - 1], laid[Math.max(0, laid.length - 4)]]] as const)) {
     const dir = Math.atan2(end[1] - prev[1], end[0] - prev[0]);
     for (let k = 0; k < (soft ? 22 : 9) + slop * 14; k++)
       hair(end[0] - x0 + (rand() - 0.5) * r, end[1] - y0 + (rand() - 0.5) * r, dir + (rand() - 0.5) * (0.7 + slop * 1.4), 0.8 + rand() * (1.4 + slop * 3), (r / ppm) * (0.5 + rand()), soft ? 0.55 : 0.75, 0.9 + rand() * r * 0.14);
@@ -660,6 +690,16 @@ function cotton(it: CraftSpec, ppm: number): Sprite {
       const a = (k / 8) * 6.283 + rand() * 0.8;
       const d = W * (0.19 + rand() * (0.1 + 0.16 * slop));
       at(Math.cos(a) * d, Math.sin(a) * d * 0.75, W * (0.12 + rand() * (0.08 + 0.06 * slop)));
+    }
+  }
+  // at Daycare tufts end up stuck where they should not be
+  if (slop > 0.84) {
+    const main = puffs.length;
+    for (let k = 0; k < 3; k++) {
+      const from = puffs[Math.floor(rand() * main)];
+      const a = rand() * 6.283;
+      const d = W * (0.55 + rand() * 0.4);
+      at(from.x + Math.cos(a) * d, from.y - Math.abs(Math.sin(a)) * d * (k ? 1 : -1), W * (0.055 + rand() * 0.06));
     }
   }
   const stray = 9 + slop * 5;
@@ -696,9 +736,9 @@ function cotton(it: CraftSpec, ppm: number): Sprite {
     if (body[i] <= 0) continue;
     const x = i % cv.w, y = (i / cv.w) | 0;
     const patch = noise(x / ppm / 3.4, y / ppm / 3.4, it.seed + 6) * 0.7 + noise(x / ppm / 1.2, y / ppm / 1.2, it.seed + 16) * 0.3;
-    const a = clamp(Math.pow(body[i], 1.2) * (1.22 + 0.16 * patch));
+    const a = clamp(Math.pow(body[i], 1.15) * (1.34 + 0.08 * patch));
     const m = 0.02 * noise(x / ppm / 0.5, y / ppm / 0.5, it.seed + 7);
-    cv.put(i, a, [0.918 + m, 0.914 + m, 0.904 + m], vol[i] * 0.9, { gloss: 0, rough: 0.9, occ: 0.95, wrap: 1, op: 0.62 });
+    cv.put(i, a, [0.975 + m, 0.972 + m, 0.965 + m], vol[i] * 0.9, { gloss: 0, rough: 0.9, occ: 0.98, wrap: 1, op: 0.78 });
   }
   // fibres, from the bottom of the wool to its top: they are what makes it read as wool
   const area = puffs.reduce((s, p) => s + p.r * p.r * Math.PI, 0);
@@ -721,7 +761,7 @@ function cotton(it: CraftSpec, ppm: number): Sprite {
       pts.push(x, y);
     }
     // dull strands lie between bright ones
-    const tone = (rand() < 0.22 ? 0.85 : 0.92) + 0.05 * layer + rand() * 0.05;
+    const tone = (rand() < 0.2 ? 0.92 : 0.96) + 0.03 * layer + rand() * 0.02;
     const col: Rgb = [tone, tone * 0.995, tone * 0.98];
     const alpha = escape ? 0.26 + rand() * 0.3 : 0.13 + rand() * 0.2;
     stroke(cv, pts, escape ? 0.55 : 0.55 + rand() * 0.8, (i, cov) => {
@@ -753,7 +793,8 @@ function cotton(it: CraftSpec, ppm: number): Sprite {
   const smoothVol = boxBlur(boxBlur(vol, cv.w, cv.h, soft), cv.w, cv.h, soft);
   cv.normals(1, 1.55, smoothVol);
   // crevices between puffs, and the side away from the lamps, sit in the wool's own shade
-  const broad = boxBlur(boxBlur(vol, cv.w, cv.h, 16), cv.w, cv.h, 16);
+  const wide = Math.max(4, Math.round(2.6 * ppm));
+  const broad = boxBlur(boxBlur(vol, cv.w, cv.h, wide), cv.w, cv.h, wide);
   const off = Math.round(1.6 * ppm);
   for (let y = 0; y < cv.h; y++)
     for (let x = 0; x < cv.w; x++) {
@@ -762,7 +803,7 @@ function cotton(it: CraftSpec, ppm: number): Sprite {
       // (the card's main light comes from the upper left)
       const up = smoothVol[clamp(y - off, 0, cv.h - 1) * cv.w + clamp(x - off, 0, cv.w - 1)];
       const behind = clamp((up - smoothVol[i]) / 2.2);
-      cv.occ[i] = clamp(cv.occ[i] * (1 - 0.3 * crevice - 0.22 * behind) + 0.06 * clamp((vol[i] - broad[i]) / 1.4));
+      cv.occ[i] = clamp(cv.occ[i] * (1 - 0.16 * crevice - 0.15 * behind) + 0.06 * clamp((vol[i] - broad[i]) / 1.4));
       cv.bot[i] = 0;
     }
   return cv.sprite(false);

@@ -91,7 +91,7 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
 }
 
 /** Where the two eyes of a pair sit and how big they are (mm, around the layer's origin). */
-export function eyePair(sizeMm: number, skill: number, seed: number): { x: number; y: number; r: number }[] {
+export function eyePair(sizeMm: number, skill: number, seed: number): { x: number; y: number; r: number; fell?: { x: number; y: number } }[] {
   let s = (seed * 2654435761) >>> 0 || 1;
   const rand = () => {
     s = (s + 0x6d2b79f5) >>> 0;
@@ -102,15 +102,23 @@ export function eyePair(sizeMm: number, skill: number, seed: number): { x: numbe
   };
   const slop = 1 - skill;
   const R = sizeMm / 2;
-  const a = (rand() - 0.5) * 0.5 * slop;
+  // a master's pair is exactly level and evenly spaced
+  const neat = slop <= 0.15;
+  const a = neat ? 0 : (rand() - 0.5) * 0.5 * slop;
   const dist = R * (2.25 + rand() * 1.1 * slop);
-  const off = (rand() - 0.5) * 1.6 * R * slop;
-  const second = 1 + (rand() - 0.5) * 0.22 * slop;
-  return [-1, 1].map((side, k) => ({
+  const off = neat ? 0 : (rand() - 0.5) * 1.6 * R * slop;
+  const second = neat ? 1 : 1 + (rand() - 0.5) * 0.22 * slop;
+  const pair = [-1, 1].map((side, k) => ({
     x: (Math.cos(a) * side * dist) / 2 - (Math.sin(a) * side * off) / 2,
     y: (Math.sin(a) * side * dist) / 2 + (Math.cos(a) * side * off) / 2,
     r: R * (k ? second : 1),
   }));
+  // at Daycare one eye often drops off before the glue holds: it lies below, its glue spot stays
+  if (slop > 0.84 && seed % 10 < 7) {
+    const e = pair[1];
+    return [pair[0], { x: e.x + R * (0.4 + rand() * 1.2), y: e.y + R * (2.6 + rand() * 1.2), r: e.r, fell: { x: e.x, y: e.y } }];
+  }
+  return pair;
 }
 
 const circle = (cx: number, cy: number, r: number, n = 32): Vec2[] => Array.from({ length: n }, (_, i) => [cx + Math.cos((i / n) * 2 * Math.PI) * r, cy + Math.sin((i / n) * 2 * Math.PI) * r]);

@@ -20,7 +20,7 @@ import { useMenuUi } from '../menus/menuStore';
 import { LEVEL_KEY } from '../level/wording';
 import { blowGlitter } from '../../glitter/actions';
 
-const TOOL_KEYS: Record<string, ToolId> = { v: 'select', h: 'pan', t: 'text', s: 'shape', l: 'lasso', p: 'tape', g: 'glue', j: 'glitter' };
+const TOOL_KEYS: Record<string, ToolId> = { v: 'select', h: 'pan', t: 'text', s: 'shape', l: 'lasso', p: 'tape', g: 'glue', j: 'glitter', c: 'craft' };
 
 export const TOOL_HINTS: Record<ToolId, string> = {
   // (section 8 of docs/LAYER_GROUPS.md, with Alt where the first text said Ctrl: amendment G6)
@@ -32,6 +32,7 @@ export const TOOL_HINTS: Record<ToolId, string> = {
   tape: 'Tape: drag from one end of the strip to the other.',
   glue: 'Glue brush: paint glue smears. Brush size and glue type are in the flyout.',
   glitter: 'Glitter: paint glue, pour glitter on it, then blow the loose glitter off towards the top (press B).',
+  craft: 'Craft box: click to stick on a button or eyes, drag to lay yarn or cotton wool. Pick the thing in the flyout.',
 };
 
 /** Typing into a text field: no single-key shortcuts. */
