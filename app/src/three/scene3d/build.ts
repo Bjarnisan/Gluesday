@@ -24,7 +24,7 @@ import { hash01 } from '../../render/util';
 import { thicknessFor } from '../../render/thickness';
 import { hashSeed } from '../../util/random';
 import { bendRadiusMm, drape, GAP_MM, makeGrid, sampleGrid, soften, stamp, supportUnder, type Grid } from './heightfield';
-import { glueSolids, isSolidGlue, type GlueSite } from './glue';
+import { glueSolids, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { prisms, type Block } from './solids';
 import { cleanRings, clipRing, triangulateSheet, type Tri2D } from './triangulate';
 import type { AreaLight3D, Decal, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
@@ -303,8 +303,8 @@ export class SceneBuilder {
         const m = piece ? mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)) : rl.layerMatrix;
         const F = frameOf(m, ppm);
         if (!(F.sx > 0) || !(F.sy > 0)) continue;
-        const glue = (what: Decal['what']) => {
-          if (!isSolidGlue(rl, piece, what)) return;
+        const glue = (what: Decal['what']): Solid3D[] => {
+          if (!isSolidGlue(rl, piece, what)) return [];
           const made = glueSolids({
             what, rl, piece, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H,
             toWorld: (x, y) => [F.a * x * F.sx - F.c * y * F.sy + F.e, F.b * x * F.sx - F.d * y * F.sy + F.f],
@@ -313,8 +313,9 @@ export class SceneBuilder {
           } satisfies GlueSite);
           // (made between two sheets: over all before it, under all after it)
           solids.push(...made.map((s) => ({ ...s, above: sheets.length })));
+          return made;
         };
-        if (piece) glue('under');
+        const squeezed = piece ? glue('under') : [];
         for (const spec of piece ? this.specs(rl, piece, F, W, H) : this.filmSpecs(rl, F, W, H, ppm)) {
           if (spec.decal && isSolidGlue(rl, piece, spec.decal.what)) continue;
           const box = worldBox(spec);
@@ -343,7 +344,8 @@ export class SceneBuilder {
           });
           if (hit.value.pads) solids.push({ id: `${spec.id}#foam`, layerId: rl.layer.id, kind: 'foam', above: sheets.length - 1, mesh: hit.value.pads, meshVersion: version, color: [0.86, 0.86, 0.83], roughness: 0.95, opacity: 1, ior: 1.45 });
         }
-        glue(piece ? 'over' : 'layer');
+        // what comes later lies on the glue (but glue squeezed out from under a piece does not lift that piece)
+        placed.push(...raiseGround(ground, [...squeezed, ...glue(piece ? 'over' : 'layer')]));
       }
     }
     for (const s of solids) for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];

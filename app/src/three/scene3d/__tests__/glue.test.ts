@@ -3,7 +3,7 @@
  * time, and not made again while other things move.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createProject, createShapeLayer } from '../../../model/factory';
+import { createProject, createShapeLayer, createTapeLayer } from '../../../model/factory';
 import type { GlueLayer, GlueStroke, GlueTypeId, Project, ShapeKind, ShapeLayer } from '../../../model/types';
 import type { RenderInput } from '../../../render/contracts';
 import { SceneBuilder, buildScene3D, type Mesh3D, type Scene3D, type Sheet3D, type Solid3D } from '..';
@@ -298,5 +298,27 @@ describe('glue solids', { timeout: 60000 }, () => {
     expect(full.mesh.index.length / 3).toBeLessThan(25000);
     const all = glueOf(buildScene3D(await everything())).reduce((n, s) => n + s.mesh.index.length / 3, 0);
     expect(all).toBeLessThan(60000);
+  });
+});
+
+describe('what is put down after the glue', { timeout: 60000 }, () => {
+  it('tape over a line of hot glue goes over it and is drawn after it', async () => {
+    const tape = async (lines: Lines[]) => {
+      const scene = buildScene3D(await inputFor([], lines, (p) => {
+        const t = createTapeLayer(p, 0.5 * p.canvas.widthPx, 0.5 * p.canvas.heightPx);
+        t.lengthMm = 40;
+        p.layers.push(t);
+      }));
+      const at = scene.sheets.findIndex((s) => s.kind === 'tape');
+      let top = 0;
+      for (let k = 2; k < scene.sheets[at].mesh.position.length; k += 3) top = Math.max(top, scene.sheets[at].mesh.position[k]);
+      return { top, at, glue: glueOf(scene), scene };
+    };
+    const flat = await tape([]);
+    const over = await tape([{ glue: 'hot-glue', strokes: [{ widthMm: 4, points: wave(35, 88.9, 57, 0) }] }]);
+    expect(over.glue.length).toBeGreaterThan(0);
+    expect(over.top).toBeGreaterThan(flat.top + 0.8);
+    expect(over.scene.topMm).toBeGreaterThanOrEqual(over.top);
+    for (const g of over.glue) expect(g.above).toBeLessThanOrEqual(over.at);
   });
 });
