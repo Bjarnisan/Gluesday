@@ -10,8 +10,8 @@ export interface PhotoShape {
   key: string;
   /** Lattice of the ground, mm. */
   cellMm: number;
-  /** The card's own height over the table at world x, y; `base`: the usual one. */
-  bow(project: Project, W: number, H: number, stiffness: number, base: (x: number, y: number) => number): (x: number, y: number) => number;
+  /** The card's own height over the table at world x, y, and what it depends on. */
+  bow(project: Project): { key: string; z(x: number, y: number): number };
   /** Thickness of a cut sheet at so far from its edge, as a share: the blades squeeze the rim. `rimMm`: that wide. */
   rimMm: number;
   rim(skill: number, edgeMm: number): number;

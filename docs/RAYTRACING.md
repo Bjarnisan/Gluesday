@@ -231,9 +231,10 @@ meshes usually show. A depth of 0.05 mm made contact shadows of thin sheets too 
 Live quality is untouched: its meshes are the same to the last bit. With quality `photo` a scene builder of its own gets
 `SceneOptions.photo` (`three/scene3d/photo.ts`), and `fromScene3D` gets `quality: 'photo'`.
 
-- `rest.ts` is the bare sheet on the table: plain data (`SheetRest`: one long bend, two corners off the table, faint waves strongest at
-  the edges) and one height function. All with straight rulings, as paper bends; round bumps look like dented plastic. The slow light of
-  real white card is small (6-14 % from side to side, 0.5-2.4 % over 20 mm and more): the lifted edge with its shadow does most of it.
+- The bare card lies as `sheet/card.ts` says: one sheet for all render modes. In photo quality its height takes the place of the scene's own
+  small bow (`life.ts` `bow`), it is never added to it. A crumpled card has its own shape and gets none.
+- `SceneBuilder.buildSteps()` and `fromScene3DSteps()` do the same work in small parts, so that the page can answer in between (longest
+  part measured on the demo card with a busy machine: 0.18 s).
 - `life.ts` gives the glued sheets their height: loose parts that curl up from where the glue map says
   they are held, cockling along the grain where glue was wet, a rim that waves from the scissors. Tape has pinched wrinkles, trapped air
   and ends that do not lie down, and holds down what it goes over. Small pieces lie flatter, each a little differently, and every glued piece sinks

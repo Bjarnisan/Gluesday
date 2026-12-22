@@ -11,7 +11,7 @@ import { edgeBody } from '../shape/edges';
 import { heightsOf } from '../shape/film';
 import { edgeLookOf } from '../shape/look';
 import { LIFE } from '../shape/life';
-import { restHeight, restOf } from '../shape/rest';
+import { cardSheet } from '../../sheet/card';
 
 let E: typeof import('../../engine/Engine');
 beforeAll(async () => {
@@ -111,28 +111,22 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
     expect(rise[1]).toBeLessThan(0.7);
   });
 
-  it('lay a bare sheet down so that it touches the table, bends gently and has a corner off it', () => {
-    for (const [W, H, stiffness] of [[127, 177.8, 0.7], [297, 210, 0.3], [40, 40, 0.7]]) for (let seed = 1; seed <= 20; seed++) {
-      const z = restHeight(restOf(seed, W, H, stiffness), W, H), again = restHeight(restOf(seed, W, H, stiffness), W, H);
-      let low = Infinity, high = 0, steep = 0, same = true;
-      // (to the very edges: that is where a sheet with its middle up stands)
-      const n = Math.ceil(W / 1.5), m = Math.ceil(H / 1.5);
-      for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
-        const x = (i / n) * W, y = (j / m) * H, h = z(x, y);
-        same &&= again(x, y) === h;
-        low = Math.min(low, h);
-        high = Math.max(high, h);
-        steep = Math.max(steep, Math.hypot(z(x + 0.5, y) - h, z(x, y + 0.5) - h) * 2);
+  it('bend the card as the one sheet of all modes says, once, and again when the hand changes', async () => {
+    const p = createProject({ dpi: 100 });
+    p.id = 'bare';
+    const b = new SceneBuilder(), of = (skill: number): Scene3D => ((p.pieceDefaults = { skill }), b.build(E.engine.renderInput({ ...p }), { photo: LIFE }));
+    const tops: number[] = [];
+    for (const skill of [0.5, 1]) {
+      const sc = of(skill), s = cardSheet({ ...p })!.sheet, g = sc.sheets[0].mesh.groups[0], v = sc.sheets[0].mesh.position;
+      let off = 0, top = 0;
+      for (const k of sc.sheets[0].mesh.index.subarray(g.start, g.start + g.count)) {
+        off = Math.max(off, Math.abs(v[3 * k + 2] - sc.cardThicknessMm - s.height(v[3 * k], -v[3 * k + 1])));
+        top = Math.max(top, v[3 * k + 2]);
       }
-      expect(same).toBe(true);
-      expect(low).toBeGreaterThanOrEqual(0);
-      expect(low).toBeLessThan(0.05);
-      // (a card seen to be bent, not a scroll: a guard, not a measured limit)
-      expect(high).toBeLessThan(13);
-      expect(steep).toBeLessThan(0.5);
-      if (W === 127) expect(high).toBeGreaterThan(2);
-      if (W === 40) expect(high).toBeLessThan(2);
+      expect(off).toBeLessThan(0.1);
+      tops.push(top);
     }
+    expect(tops[1]).toBeLessThan(tops[0]);
   });
 
   it('glue letters down: each touches the card, no two alike, flatter with skill', async () => {

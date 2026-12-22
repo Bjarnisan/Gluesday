@@ -349,9 +349,9 @@ export class SceneBuilder {
     const cardThick = project.background.paper.thicknessMm ?? cardPaper.thicknessMm;
     // (a card that was crumpled: the real creased sheet, and everything on it follows)
     const crease = (this.crease = creaseHeights(project));
-    const photo = (this.photo = opts.photo ?? null);
+    const lies = opts.photo?.bow(project), photo = (this.photo = opts.photo ? { ...opts.photo, key: `${opts.photo.key}|${lies!.key}` } : null);
     this.strips = photo ? stripsOf(input, ppm) : [];
-    const bowed = cardBow(project.id, W, H, cardPaper.stiffness), flat = photo ? photo.bow(project, W, H, cardPaper.stiffness, bowed) : bowed;
+    const flat = lies?.z ?? cardBow(project.id, W, H, cardPaper.stiffness);
     const bow = crease ? (x: number, y: number) => flat(x, y) + crease.at(x, -y) : flat;
     const ground = makeGrid(-2, -H - 2, W + 2, 2, 0, photo?.cellMm);
     const inCard = (x: number, y: number) => x >= -1e-6 && x <= W + 1e-6 && y <= 1e-6 && y >= -H - 1e-6;
