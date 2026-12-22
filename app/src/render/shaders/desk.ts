@@ -1,7 +1,7 @@
 /**
  * render-desk: the world pass of the editing view, a finite self-healing cutting mat on an infinite table
- * (design docs/ZOOM_TEXTURES.md 3.7; amendments Z8, Z13 Q4/Q8/Q15, Z14, Z16). Lane N3. NOT registered in the
- * renderer yet (wave Z2, W1): the sources compile in a private WebGL2 context (tests/zoom/desk-harness.mjs).
+ * (design docs/ZOOM_TEXTURES.md 3.7; amendments Z8, Z13 Q4/Q8/Q15, Z14, Z16). Lane N3. Registered by the renderer
+ * (render/Renderer.ts, render/deskPass.ts); tests/zoom/desk-harness.mjs compiles it in a private WebGL2 context.
  *
  * WHAT IT DRAWS, per DEVICE pixel, analytically, in physical millimetres (nothing is baked, nothing is sampled):
  *   table  infinite, three kinds (wood planks, laminate, painted bench), own rings / pores / speckle / sheen. Wood (follow-up F1 of W1):
@@ -665,7 +665,7 @@ export const DESK_CAPTURE_OFF: Readonly<DeskCapture> = {
 };
 
 /**
- * The work light of the editing view, used until the rig light of the project is wired in (W1): about 55 degrees of
+ * The work light of the editing view when there is no rig light to take (render/deskPass.ts deskLightFor): about 55 degrees of
  * elevation from the upper left, a flat surface facing it gets 0.62 x 0.819 + 0.34 = 0.85 (the old fixed desk level).
  */
 export const DESK_WORK_LIGHT: Readonly<DeskLight> = {

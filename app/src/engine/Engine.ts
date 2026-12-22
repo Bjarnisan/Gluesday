@@ -29,7 +29,7 @@ import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBo
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { workingView } from './workingView';
-import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress } from './renderModes';
+import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
 import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type ViewMode } from '../render/viewRegion';
 
 /**
@@ -98,6 +98,7 @@ export class Engine {
   private gl: WebGL2RenderingContext | null = null;
   private kit: GLKit | null = null;
   private renderer: EngineRenderer | null = null;
+  private scenePose: ScenePose | null = null;
   /** The render mode that draws (engine/renderModes.ts), the one being loaded, and why the last switch did not happen. */
   private mode: RenderModeId = DEFAULT_RENDER_MODE;
   private pendingMode: RenderModeId | null = null;
@@ -206,6 +207,7 @@ export class Engine {
   }
 
   private startRenderer(r: EngineRenderer): void {
+    r.deferFullPiece = true;
     this.startWarmUp(r as WarmableRenderer);
     if (this.capturePrefetch) r.prefetchCapturePrograms();
     if (this.glitterWanted) this.primeGlitter();
@@ -309,6 +311,7 @@ export class Engine {
     }
     this.mode = id;
     this.pendingMode = null;
+    if (this.scenePose) this.setScenePose(this.scenePose);
     this.startRenderer(this.renderer);
     this.emitStatus();
     this.emitMode();
@@ -522,6 +525,30 @@ export class Engine {
     void this.renderer?.primeGlitter().then(() => this.requestRender());
   }
 
+  /**
+   * How the 3D paper mode shows the sheet: posed (a folded card held in three dimensions, ui/pages/card3d), or as built.
+   * Kept across a change of renderer; a renderer without poses ignores it.
+   */
+  setScenePose(pose: ScenePose | null): void {
+    this.scenePose = pose;
+    if (this.renderer?.renderOrbit) (this.renderer as { pose?: ScenePose }).pose = pose ?? undefined;
+    this.requestRender();
+  }
+
+  /** Render inputs for cards that are not on screen (the other pages of a folded card), their pieces built. */
+  async renderInputs(projects: Project[]): Promise<RenderInput[]> {
+    await this.whenIdle();
+    await Promise.all(projects.flatMap((p) => {
+      const gi = groupIndex(p);
+      return p.layers.filter((l) => gi.visible(l)).map((l) => this.builder.ensure(p, l));
+    }));
+    return Promise.all(projects.map(async (p) => {
+      const input = this.renderInput(this.renderOn ? p : workingView(p));
+      const id = p.background.imageAssetId;
+      return { ...input, backgroundImage: id ? await getAssetBitmap(id).catch(() => null) : null };
+    }));
+  }
+
   setInteracting(on: boolean): void {
     this.interacting = on;
     if (!on) this.requestRender();
@@ -708,8 +735,16 @@ export class Engine {
     this.listeners.forEach((f) => f());
   }
 
+  /** The compile whose end already has a frame asked for (Renderer.pieceWait). */
+  private pieceWaited: Promise<void> | null = null;
+
   /** A progressive mode asks for its next frame here; the standard renderer has neither member. */
   private afterModeFrame(): void {
+    const wait = this.renderer?.pieceWait?.();
+    if (wait && wait !== this.pieceWaited) {
+      this.pieceWaited = wait;
+      void wait.then(() => this.requestRender());
+    }
     if (this.renderer?.wantsFrame?.()) this.requestRender();
     if (this.renderer?.progress) this.emitMode();
   }
@@ -896,8 +931,28 @@ export class Engine {
     // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
     const project = as ?? this.project;
     const want = exportSize(project, scale);
-    const input = this.renderInput(project);
-    const px = this.renderer.renderToPixelsAsync ? await this.renderer.renderToPixelsAsync(input, scale, quality) : this.renderer.renderToPixels(input, scale, quality);
+    let input = this.renderInput(project);
+    const draw = async () => {
+      const r = this.renderer!;
+      r.missedFullPiece = false;
+      // a file is always the flat card, also while the folded card is being looked at
+      const posed = this.scenePose ? (r as { pose?: ScenePose }) : null;
+      if (posed) posed.pose = undefined;
+      try {
+        const px = r.renderToPixelsAsync ? await r.renderToPixelsAsync(input, scale, quality) : r.renderToPixels(input, scale, quality);
+        return { r, px };
+      } finally {
+        if (posed) posed.pose = this.scenePose ?? undefined;
+      }
+    };
+    let { r, px } = await draw();
+    // an export never leaves a feature out: wait (without blocking) for the program the frame missed, then draw again
+    for (let tries = 0; r.missedFullPiece && tries < 3; tries++) {
+      while (this.renderer === r && r.pieceWait?.()) await new Promise((res) => setTimeout(res, 100));
+      if (!this.renderer || !this.project) throw new Error('engine not attached');
+      input = this.renderInput(project);
+      ({ r, px } = await draw());
+    }
     if (px.width !== want.w || px.height !== want.h) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
     const c = new OffscreenCanvas(px.width, px.height);
     const ctx = c.getContext('2d')!;

@@ -526,13 +526,42 @@ export class Renderer {
 
   /**
    * The piece program for one draw: the lean one (the first-frame program) unless the sheet needs a feature it leaves out (print
-   * modes 3-7, a printed back side, glitter sparkle, a transmitting sheet), then the full one. The full program is normally already
-   * compiled by the background prefetch; if not, kit.program() waits for / does its compile now.
+   * modes 3-7, a printed back side, glitter sparkle, a transmitting sheet, clear film), then the full one (piecePathNeedsFull).
+   * The full program is normally already compiled by the background prefetch. If it is not: with deferFullPiece (the app) the
+   * lean one draws the sheet for now, without the feature, and the compile runs in the background (pieceWait says when to draw
+   * again; nothing on the main thread ever waits for it); without (tests, harness) kit.program() compiles it now.
    */
   protected pieceFor(paper: PaperType, print: Exclude<PrintModeId, 'auto'>, transmit: boolean, lean: Program, clear = false): Program {
     if (!LEAN_PIECE) return lean;
     const need = piecePathNeedsFull({ printId: PRINT_ID[print], backPrint: getPaperSurface(paper.id).backPrint, sparkle: paper.sparkle ?? 0, transmit, clear });
-    return need ? this.kit.program(...PIECE_FULL) : lean;
+    if (!need) return lean;
+    if (!this.deferFullPiece || this.kit.isReady(...PIECE_FULL)) return this.kit.program(...PIECE_FULL);
+    if (this.fullPieceFailed) return lean;
+    this.missedFullPiece = true;
+    this.fullPieceWait ??= this.kit.programAsync(...PIECE_FULL).then(
+      () => {
+        this.fullPieceWait = null;
+        this.invalidate();
+      },
+      (e: unknown) => {
+        this.fullPieceWait = null;
+        this.fullPieceFailed = true;
+        if (!this.kit.gl.isContextLost()) console.error('[renderer] full piece program', e);
+      },
+    );
+    return lean;
+  }
+
+  /** Draw with the lean piece program while the full one compiles, instead of waiting for it (the Engine sets this). */
+  deferFullPiece = false;
+  /** Set by a draw that used the lean program in the full one's place (an export then waits and draws again). */
+  missedFullPiece = false;
+  private fullPieceWait: Promise<void> | null = null;
+  private fullPieceFailed = false;
+
+  /** The compile that draws are waiting for, or null. It resolves when the next frame will have the feature. */
+  pieceWait(): Promise<void> | null {
+    return this.fullPieceWait;
   }
 
   /** Starts the full piece program's compile in the driver's worker threads (non-blocking), a little after the first frame. */

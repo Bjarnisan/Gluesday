@@ -8,9 +8,11 @@ import { GLUE_TYPES } from '../model/glues';
 import { PAPER_TYPES } from '../model/papers';
 import type { CutToolId, GlueTypeId, PaperTypeId, TapeKind } from '../model/types';
 import {
-  AUTO_TIDY_KEEP, DESK_MAX_EVENTS, DESK_MAX_PIECES, DESK_MAX_RINGS, DESK_MAX_RING_POINTS, DESK_VERSION,
-  type Desk, type DeskEvent, type DeskOutline, type DeskPaper, type DeskRing, type DiscardManner,
+  AUTO_TIDY_KEEP, DESK_MAX_EVENTS, DESK_MAX_INK, DESK_MAX_INK_POINTS, DESK_MAX_PIECES, DESK_MAX_RINGS, DESK_MAX_RING_POINTS, DESK_VERSION,
+  type Desk, type DeskEvent, type DeskInk, type DeskOutline, type DeskPaper, type DeskRing, type DiscardManner,
 } from './types';
+
+const PENS: ReadonlySet<unknown> = new Set(['felt', 'crayon', 'pencil', 'poster']);
 
 export const emptyDesk = (): Desk => ({ v: 1, events: [] });
 
@@ -100,6 +102,13 @@ function readPaper(v: unknown): DeskPaper | null {
 
 const clampTo = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
+function readInk(v: unknown): DeskInk[] {
+  if (!isObj(v) || !PENS.has(v.t) || typeof v.c !== 'string' || !HEX.test(v.c) || !fin(v.w) || !(v.w > 0 && v.w < 1e4)) return [];
+  const p = v.p;
+  if (!Array.isArray(p) || p.length < 2 || p.length % 2 || p.length > 2 * DESK_MAX_INK_POINTS + 2 || !p.every(whole)) return [];
+  return [{ t: v.t as DeskInk['t'], c: v.c, w: v.w, p: (p as number[]).slice() }];
+}
+
 /** One event, rebuilt from its known fields; null when anything it needs is missing or wrong. */
 function readEvent(e: unknown): DeskEvent | null {
   if (!isObj(e) || typeof e.id !== 'string' || !/^s[1-9]\d{0,8}$/.test(e.id) || !fin(e.sd)) return null;
@@ -120,7 +129,9 @@ function readEvent(e: unknown): DeskEvent | null {
     case 'discard': {
       const out = readOutline(e.out), paper = readPaper(e.paper);
       if (!of || !out || !paper || !TOOLS.has(e.tool) || !MANNERS.has(e.how)) return null;
-      return { ...base, k: 'discard', of, how: e.how as DiscardManner, tool: e.tool as CutToolId, paper, out, ...(fin(e.far) && e.far > 0 ? { far: Math.min(1, e.far) } : {}) };
+      const torn = Array.isArray(e.torn) && e.torn.length >= 4 && e.torn.length % 2 === 0 && e.torn.length <= 1200 && e.torn.every(whole) ? { torn: (e.torn as number[]).slice() } : {};
+      const ink = Array.isArray(e.ink) ? e.ink.slice(0, DESK_MAX_INK).flatMap(readInk) : [];
+      return { ...base, k: 'discard', of, how: e.how as DiscardManner, tool: e.tool as CutToolId, paper, out, ...torn, ...(ink.length ? { ink } : {}), ...(e.flip === true ? { flip: true as const } : {}), ...(fin(e.far) && e.far > 0 ? { far: Math.min(1, e.far) } : {}) };
     }
     case 'tape':
       if (!of || (e.what !== 'end' && e.what !== 'wad') || !TAPES.has(e.tape) || typeof e.c !== 'string' || !HEX.test(e.c) || !fin(e.w) || !fin(e.l)) return null;

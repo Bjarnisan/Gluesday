@@ -10,6 +10,9 @@ const FONT = "'Patrick Hand', 'Segoe Print', cursive";
 /** The rendered faces of a card: the front, and its other pages where the plan has them. */
 export type Faces = Partial<Record<Face, ImageBitmap>> & { front: ImageBitmap };
 
+/** A panel's cut edges as its picture has them: one printed upside down has them upside down too. */
+const cutOfPicture = ({ turned, cut }: { turned: boolean; cut: Edges }): Edges => (turned ? { left: cut.right, right: cut.left, top: cut.bottom, bottom: cut.top } : cut);
+
 /** A face's picture with its bleed mirrored on. */
 export function withBleed(img: ImageBitmap, p: PaperPlan, cut: Edges = p.cut): OffscreenCanvas {
   const b = p.bleedMm ? Math.round((img.width / p.front.w) * p.bleedMm) : 0;
@@ -104,9 +107,7 @@ export async function paperSheets(p: PaperPlan, faces: Faces, quality: number): 
   await add(0, withBleed(faces.front, p), bledBox(p));
   for (const f of p.others) {
     const img = faces[f.face];
-    // (a picture that is printed upside down has its bleed edges upside down too)
-    const cut = f.turned ? { left: f.cut.right, right: f.cut.left, top: f.cut.bottom, bottom: f.cut.top } : f.cut;
-    if (img) await add(f.page, withBleed(img, p, cut), bledBox(p, f), f.turned);
+    if (img) await add(f.page, withBleed(img, p, cutOfPicture(f)), bledBox(p, f), f.turned);
   }
   if (p.message) await add(1, await messagePicture(p.message.text, p.message.box, dpi, faces.insideRight), p.message.box);
   const sheet = (pics: PdfSheet['pictures'], lines: PdfSheet['lines']): PdfSheet => ({ widthMm: p.pageW, heightMm: p.pageH, pictures: pics, lines, trim: p.trim, bleed: p.bleed });
@@ -142,7 +143,7 @@ export async function paperPreview(p: PaperPlan, faces: Faces, longPx: number): 
   const face = (page: 0 | 1) => {
     for (const f of p.others) {
       const img = faces[f.face];
-      if (f.page === page && img) draw(withBleed(img, p, f.cut), bledBox(p, f), f.turned);
+      if (f.page === page && img) draw(withBleed(img, p, cutOfPicture(f)), bledBox(p, f), f.turned);
     }
   };
   const line = (x1: number, y1: number, x2: number, y2: number, dash: number[]) => {

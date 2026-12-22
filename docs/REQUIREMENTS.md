@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 128 | 65 | 1 | 64 | 2 | 0 | 0 | 1 | 261 | 37 | 224 |
+| DOC | 134 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 268 | 39 | 229 |
 | UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **475** | **369** | **14** | **263** | **66** | **2** | **50** | **31** | **1270** | **269** | **1001** |
+| **Total** | **481** | **370** | **14** | **263** | **66** | **2** | **50** | **31** | **1277** | **271** | **1006** |
 
 ### Gaps (Not started)
 
@@ -6780,6 +6780,9 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-140 · Rips can leave a glued scrap** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
+- **Changed by the owner, 22 Dec** (pieces "sometimes rip a bit and sometimes rip in half where a second peel is done"): a small rip is a bite at the far corner (5 to 7 % of the piece) that stays stuck while the piece leaves with a torn edge, and is taken by a second short pull; a rip in half takes a second peel and lands as two scraps. The desk keeps what came off: the bitten outline or the two halves with their torn edge (fx/torn.ts, shared with the animation), the halves beside each other and turned opposite ways (desk/torn.test.ts). Pen writing and drawing is ink: it goes with the paper it lies on and leaves no scrap of its own. About 1 in 4 small and 1 in 8 in half for a glued ordinary piece; never for loose pieces, removable or fresh glue, or God-like (fx/tear.ts, tear.test.ts). No scrap is left glued on the card. A removal that tears also leaves one fibre-tear peel mark where it tore (model/peelMarks.ts tornMark, state/peel.ts). Of several pieces deleted together the 4 largest move and the rest fade.
+- 22 Dec, landing: the desk scrap starts as the last frame of the delete (side, size, mirroring, place, turn, outline, pen lines drawn on the piece), swapped in one frame with no cross-fade (desk/torn.test.ts; headless stills). Not yet on the scrap: the layered torn edge of cut/tornLine.ts and the piece's embossed detail.
+
 - In glued modes a rip can leave a scrap glued on the card (5-45 % of the piece's area); the scrap then is a mark: it stays in every glued mode, and the scrap that flies off, the hole in the piece and the marks on the card always agree (one shared 'stayed on the card' test).
 - Source: Deduced from U016 (18 Dec); U019 (18 Dec); UI motion design §1.4.1, §1.9: Delete animation and peel marks must tell the same story.
 - Check: G-D6 scrap share within 7 points of sf; visual check that scrap and hole match.
@@ -6821,6 +6824,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-145 · Delete outcome probabilities** — *Met* (owner: build order: L1-L3, UI design) · deduced
 
+- Changed 22 Dec (DOC-140): a calm Weekend crafter, printer paper and glue stick is now about 60 % neat, not 86 %. When the desk has recorded the delete, the animation takes the manner and the place from it.
+
 - Delete outcome probabilities combine paper and glue, glue state, skill/care, tidiness, editing mode, pace, frustration and a seed, using the formulas in the motion contract.
 - Source: Deduced from U019 (18 Dec); U021 (18 Dec); UI motion design §1.3: The user asked for randomness plus pace and frustration effects on top of physical behaviour.
 - Check: Sampled table matches the contract (e.g. calm Weekend crafter, printer paper, glue stick: 86 % neat).
@@ -6828,6 +6833,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Note: Undo and For keeps parts must agree with the mark design.
 
 **DOC-146 · Tissue rips; card rarely crumples** — *Met* (owner: build order: L1-L3, UI design) · deduced
+
+- Changed 22 Dec (DOC-140): tissue still rips at least 90 % of the time, except God-like (never); "leaves a scrap at least 70 %" no longer applies.
 
 - Glued tissue rips at least 90 % of the time and leaves a scrap at least 70 %; cardstock crumples at most 30 % even when wild and bends rather than peels.
 - Source: Deduced from U019 (18 Dec); UI motion design §1.6, gate G-D3: Paper character drives the delete.
@@ -6916,6 +6923,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Note: Undo and For keeps parts must agree with the mark design.
 
 **DOC-157 · Calm deletes neat; frantic ones messy** — *Met* (owner: build order: L1-L3, UI design) · deduced
+
+- Changed 22 Dec (DOC-140): rips count against "neat", so the 80 % now applies to loose pieces and to the disposal of pieces that do not rip.
 
 - A calm Weekend crafter's deletes are neat (lift/peel/bend then aside) at least 80 % of the time, the chance of a neat delete never rises with pace or frustration, and a fast, frustrated user gets messy deletes at least 50 % of the time.
 - Source: Deduced from U021 (18 Dec); UI motion design §5 gate G-D2: Testable form of 'both should increase chance of ripping, crumbling'.
@@ -7037,6 +7046,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-172 · Delete animation timing** — *Met* (owner: build order: L1-L3, UI design) · deduced
 
+- Changed by the owner, 22 Dec: a delete is over within 1 s, also for several pieces; 1.5 s if it rips. One piece moves at most 850 ms (1250 ms in half), a later delete hurries earlier ones to 150 ms.
+
 - A deleted piece is off the card within about 250-400 ms; whole delete animations last 160-950 ms, undo of a delete plays backwards in ≤ 400 ms, and reduced motion gives one fade of ≤ 100 ms.
 - Source: Deduced from U019 (18 Dec); UI motion design §1.7, gate G-D8: Quick and never blocking.
 - Check: G-D8 timeline totals.
@@ -7100,6 +7111,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Note: Undo and For keeps parts must agree with the mark design.
 
 **DOC-180 · Deleting letters, tape and glue** — *Met* (owner: build order: L1-L3, UI design) · deduced
+
+- Changed 22 Dec (DOC-140): tape and stickers (DOC-184) may rarely (4 %) leave a torn bit that follows.
 
 - Deleted lettering animates per letter (up to 10 per layer), small letters bend, and crumples become flicks; tape peels and wads into a sticky lump and never rips at the card; glue strokes wipe away; hidden and locked layers do not animate.
 - Source: Deduced from U019 (18 Dec); UI motion design §1.11: Special kinds need sensible behaviour.
@@ -7305,6 +7318,48 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: 22 Dec. "this is really cool. Can they group a bit depending on source? Still overlapping though" (owner; docs/BACKLOG.md).
 - Check: Cut several sheets and look at where their scraps lie.
 - Evidence: Running on team/desk-groups. See DOC-185 to DOC-206.
+
+**DOC-262 · A film of how the card was made** — *Met* · deduced
+
+- A stop-motion film (12 pictures a second) replays the undo history: pieces are cut, glued, carried and pressed by a hand's shadow. Deleted and hidden pieces are not in it unless mistakes are turned on.
+- Source: the making-of film experiment (docs/BACKLOG.md), from the owner's "Wild experiments" direction.
+- Check: Make a film of a card; the last picture is the finished card.
+- Evidence: `app/src/film/{film,plan}.ts`; `app/src/film/__tests__/film.test.ts`.
+
+**DOC-263 · Letters are placed quickly one by one** — *Met* · user
+
+- Cut-out lettering is put down letter by letter, faster and faster (a word of nine in about 1.5 s, never over 2.5 s), each with its own shadow and turn, glue only once it lies. Holes left in the sheet show the table.
+- Source: U077.
+- Check: Watch the lettering part of a film.
+- Evidence: `rowPlan` and its tests in `app/src/film/__tests__/film.test.ts` ("rows of letters").
+
+**DOC-264 · Every kind of thing arrives in its own way, and none is missing** — *Met* · deduced
+
+- Handwriting and drawing appear stroke by stroke in the order made, with the hand at the tip; yarn is laid along its line; buttons, eyes and cotton are set down by hand; stickers come off a sheet and are pressed on; glitter is sprinkled; anything without a motion of its own is carried in whole. When a card needs more than the longest film, the less important steps are quicker. With mistakes on, removed writing, yarn and glitter are brushed away along their line, and changed handwritten words are rubbed out and written again.
+- Source: deduced from U077 and the kinds of thing on the card. A film that drops a piece, or lets it pop in, does not show how the card was made.
+- Check: `node tests/film/everyKind.mjs <url> <folder>` in a browser: every layer can be seen in the last picture of its page.
+- Evidence: `motionOf` in `app/src/film/plan.ts`; `film.test.ts` ("every kind of layer"); `app/tests/film/everyKind.mjs`.
+
+**DOC-265 · A card with several pages shows each page and ends on the front** — *Met* · deduced
+
+- Each page that has something on it is made in turn, in the order they were begun, and the front comes last. Between pages the card opens or closes over its fold, and the offcuts already on the table stay there.
+- Source: deduced from DOC-249 (all four pages can be designed).
+- Check: Make a film of a folded card with things inside and on the back.
+- Evidence: `filmScript` in `app/src/film/plan.ts`; `film.test.ts` ("films every page of a card"); `app/tests/film/everyKind.mjs`.
+
+**DOC-266 · The film is offered where a card is sent** — *Met* · deduced
+
+- The Export dialog offers the film with a list of steps to leave out, progress, cancel and a preview.
+- Source: deduced from DOC-262: a film nobody can make from the app is not a feature.
+- Check: `node tests/ui/export-film.mjs --out <folder> --base <url>`: the film is made and plays in the dialog.
+- Evidence: `app/src/film/ui/SendFilm.tsx`; `app/tests/ui/export-film.mjs`.
+
+**DOC-267 · The film is as long as the card needs and small enough to send** — *Met* · deduced
+
+- A small card's film is short; a busy card's grows up to 40 s so that writing, stickers and craft things get their full motion. The dialog says how long it will be. A long film gets fewer bits per second, to stay under about 16 MB.
+- Source: deduced from DOC-264 and from message apps refusing larger files.
+- Check: Make a film of a busy card with every kind of thing and look at its length and size.
+- Evidence: `filmScript` and `filmSeconds` in `app/src/film/plan.ts`; `videoSink` in `app/src/film/sink.ts`; `film.test.ts` ("gets longer with the card").
 
 ### Superseded in DOC
 
@@ -7627,7 +7682,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - A soft valley a few mm to each side, the side facing the lamp lighter and the other darker, with a thin broken line of worn fibres; never one even line. The fold is a straight line at every level (wander under 0.3 mm: a wavy one reads as a tear). Daycare folds off centre and askew, presses it unevenly and often leaves a failed second crease with a small buckle; Kindergarten slightly askew with one soft stretch; Master square.
 - Source: `docs/research/PAPER_BENDING.md` 3.2 and 5; the owner's complaint about creases drawn as one even line.
-- Evidence: `app/src/ui/pages/foldLine.ts`. Missing: not seen by the owner; no 3D opening view; no crack on dark printed card.
+- Evidence: `app/src/ui/pages/foldLine.ts`. Missing: not seen by the owner; no crack on dark printed card.
 
 **DOC-254 · Print a folded card** — *Partly met* · user
 
@@ -7670,6 +7725,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - File > Print, Ctrl+P and the minimal version go through the same code; the menu opens Save or send on Print at home.
 - Evidence: `app/src/ui/menus/printCard.ts`, `app/src/quick/output.ts`, `app/tests/ui/export-pages.mjs`.
+
+**DOC-268 · The folded card opens, closes and stands in 3D paper** — *Partly met* · user
+
+- In the 3D paper mode a folded card can be seen Closed, Open and Standing and its outer edge dragged; a page in the strip turns to that page and editing goes on flat; Escape goes back. No other new control.
+- Source: the owner's yes to the card with four pages and the 3D paper.
+- Evidence: `app/src/ui/pages/card3d` and its tests (every kind of layer on every turned page, both folds); drawing and handwriting seen on all four pages of both folds in the app. Missing: light through paper, 30 pictures a second while moving (median 45 ms, about 22 a second, at 99–100 % processor load; not measured on a quiet machine).
 
 ## User interface (UI)
 
@@ -10555,3 +10616,9 @@ Carried by: RND-165, RND-166, RND-167, RND-168, RND-169, RND-170, PAP-56, GLU-12
 > All four pages at once
 
 Carried by: DOC-249 to DOC-254. The question was what a card that opens should let one design (front, inside left, inside right, back).
+
+### U077 · 22 Dec 2026 (time not recorded) · typed
+
+> Can you place the letters quickly one by one?
+
+Carried by: DOC-263 (and DOC-264). Said about the making-of film.

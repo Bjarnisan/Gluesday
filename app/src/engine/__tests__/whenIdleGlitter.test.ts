@@ -7,9 +7,9 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createProject } from '../../model/factory';
 import type { Project } from '../../model/types';
-import { createGlitterLayer, GLITTER_MIME } from '../../glitter/model';
-import { addLattice, emptyDeposit } from '../../glitter/deposit/format';
-import { encodeDepositAsset } from '../../glitter/deposit/asset';
+import { createGlitterLayer, depositMeta, GLITTER_MIME } from '../../glitter/model';
+import { addLattice, emptyDeposit, encodeDeposit } from '../../glitter/deposit/format';
+import { depositIdOf } from '../../glitter/deposit/hash';
 import { depositCache, isBadDeposit, resetGlitterRegistry, whenGlitterReady } from '../../glitter/deposit/cache';
 import { registerAsset } from '../../assets/assetStore';
 
@@ -29,16 +29,19 @@ beforeEach(() => resetGlitterRegistry());
 function cardWithDeposit(opts: { visible?: boolean; bytes?: Uint8Array } = {}): { p: Project; id: string } {
   const d = emptyDeposit(50, 50);
   addLattice(d, 'gold:fine', 'gold', 0.5).data[3] = 1;
-  const enc = encodeDepositAsset(d);
-  const bytes = opts.bytes ?? enc.bytes;
+  // (named and registered the way a pour does it, glitter/actions.ts)
+  const good = encodeDeposit(d);
+  const id = depositIdOf(good);
+  const meta = depositMeta(id);
+  const bytes = opts.bytes ?? good;
   const p = createProject({ dpi: 60 });
   const l = createGlitterLayer(p);
-  l.depositId = enc.id;
+  l.depositId = id;
   l.visible = opts.visible ?? true;
   p.layers = [l];
-  p.assets = { [enc.id]: enc.meta };
-  registerAsset(enc.meta, new Blob([bytes.slice().buffer as ArrayBuffer], { type: GLITTER_MIME }));
-  return { p, id: enc.id };
+  p.assets = { [id]: meta };
+  registerAsset(meta, new Blob([bytes.slice().buffer as ArrayBuffer], { type: GLITTER_MIME }));
+  return { p, id };
 }
 
 describe('Engine.whenIdle and glitter deposits', () => {

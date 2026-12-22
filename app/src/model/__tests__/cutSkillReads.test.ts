@@ -54,7 +54,7 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // lifted corners: model/skillTasks.ts taskSkill takes the ladder value
   'build/cornerLift.ts': /taskSkill\(look\.cut\.skill, 'glue\.stick'\)/,
   // handwriting and drawing: the hand (fonts/handwriting, build/marks) is calibrated on the ladder itself
-  'build/written.ts': /skill:\s*look\.cut\.skill\s*,/,
+  'build/written.ts': /writeJob\(project, layer, look\.cut\.skill, pxPerMm\)/,
   'ui/panels/WrittenProps.tsx': /const skill = effectiveLook\(project, layer\)\.cut\.skill;/,
   'ui/viewport/DrawSurface.tsx': /const skill = resolveLook\(p, layer, getStyle\(p\.styleId\)\)\.cut\.skill;/,
   // mirrored letters are a matter of the ladder level (none from Weekend crafter up)
@@ -72,8 +72,11 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the craft box: the ladder value sets how neatly a thing is glued and sewn (craftbox/model craftSkill)
   'craftbox/model.ts': /return layer\.look\.cut\?\.skill \?\?/,
   'fx/director.ts': /skill:\s*look\.cut\.skill\s*,/,
-  // the making-of film: below Master (.75 on the ladder) one letter is laid crooked and nudged
-  'film/film.ts': /resolveLook\(final, first\)\.cut\.skill < 0\.75;/,
+  // the making-of film: below Master (.75 on the ladder) one letter is laid crooked and nudged; writeJob takes the ladder
+  // like build/written.ts does
+  'film/film.ts': /resolveLook\(final, first\)\.cut\.skill < 0\.75;|writeJob\(p, l, resolveLook\(p, l\)\.cut\.skill, perMm\)/,
+  // whether it tears on its way off: tearOdds takes the ladder value (God-like never)
+  'fx/tear.ts': /skill:\s*look\.cut\.skill\s*,/,
   // the 3D sheet's thickness: thicknessFor takes the ladder value (render/thickness.ts, beyondPhysicsScale)
   'three/scene3d/build.ts': /thicknessFor\(paper, look\.cut\.skill,/,
   // the piece defaults only show, compare and store ladder values (the style's own skill for display; skip a no-op)

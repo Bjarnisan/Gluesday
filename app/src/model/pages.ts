@@ -40,16 +40,21 @@ export interface Opening {
   parked: Partial<Record<PageId, PageContent>>;
 }
 
-/** Which pages lie beside each other on the two sides of the sheet, first = left (side fold) or upper (top fold). */
-export const SHEET: Record<FoldKind, { outside: [PageId, PageId]; inside: [PageId, PageId] }> = {
-  side: { outside: ['back', 'front'], inside: ['inside-left', 'inside-right'] },
-  top: { outside: ['back', 'front'], inside: ['inside-left', 'inside-right'] },
+/**
+ * Which pages lie beside each other on the two sides of the sheet, first = left (side fold) or upper (top fold), and which
+ * are turned half round there. In a top fold the back lies above the front with its top at the fold, so that it reads
+ * upright on the standing card. A page is always edited, pictured and saved on its own the right way up: only what puts
+ * pages on the sheet turns it (the printed card, the 3D card).
+ */
+export const SHEET: Record<FoldKind, { outside: [PageId, PageId]; inside: [PageId, PageId]; turned: readonly PageId[] }> = {
+  side: { outside: ['back', 'front'], inside: ['inside-left', 'inside-right'], turned: [] },
+  top: { outside: ['back', 'front'], inside: ['inside-left', 'inside-right'], turned: ['back'] },
 };
 
 /** The edge of each page that lies on the fold (the hinge of the 3D opening view). */
 export const HINGE_EDGE: Record<FoldKind, Record<PageId, 'left' | 'right' | 'top' | 'bottom'>> = {
   side: { front: 'left', 'inside-left': 'right', 'inside-right': 'left', back: 'right' },
-  top: { front: 'top', 'inside-left': 'bottom', 'inside-right': 'top', back: 'bottom' },
+  top: { front: 'top', 'inside-left': 'bottom', 'inside-right': 'top', back: 'top' },
 };
 
 export function pageLabel(page: PageId, fold: FoldKind): string {

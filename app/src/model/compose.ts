@@ -1,6 +1,6 @@
 /**
  * Arrange a card: where each piece goes, by recipe and skill level (docs/research/COMPOSITION.md sections 3 to 7).
- * Pure and seeded. NOT wired into the app. It decides where the maker MEANT to put things; the hand's slip and turn
+ * Pure and seeded; used by the quick card (quick/composeCard.ts) and Arrange (model/arrange.ts). It decides where the maker MEANT to put things; the hand's slip and turn
  * (skillTasks place.piece) are added afterwards by the caller.
  */
 import { LEVEL_STYLE, type Box, type LevelId, type Orientation, type Recipe } from './compositionRecipes';
