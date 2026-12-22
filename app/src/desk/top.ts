@@ -6,6 +6,7 @@
  * Card millimetres, y DOWN, as everything of the desk. The straight-down view does not use any of this (ui/paint2d.ts).
  */
 import { hashSeed, mulberry32 } from '../util/random';
+import { matSdf, type WorkSurface } from '../render/workSurface';
 import { placedRings } from './scene';
 import type { DeskScene, PlacedScrap } from './types';
 
@@ -29,8 +30,8 @@ export interface DeskTop {
   /** What lies flat: sRGB of colour x coverage, coverage; first row on top. Its shadows are in it. */
   flat: { width: number; height: number; data: Uint8Array; rect: Box } | null;
   bodies: DeskBody[];
-  /** What the bodies stand on, for a contact shadow: middle, radius, height, mm. */
-  feet: { x: number; y: number; r: number; h: number }[];
+  /** What the bodies stand on, for a contact shadow: middle, radius, height, mm; `z`: how high that is (beside the mat: under 0). */
+  feet: { x: number; y: number; r: number; h: number; z?: number }[];
 }
 
 /** What has a body; all else lies flat. */
@@ -222,6 +223,31 @@ export function pressed({ bodies, feet }: Pick<DeskTop, 'bodies' | 'feet'>, room
     }).filter((b) => b.index.length),
   };
 }
+
+// ---- on the mat and beside it ---------------------------------------------------------------------------------------------------
+
+type Mat = Pick<WorkSurface, 'mat'>;
+
+/** What lies beside the mat lies on the table, the thickness of the mat lower. */
+export function besideMat(desk: DeskTop, mat: Mat | null | undefined): DeskTop {
+  if (!mat) return desk;
+  const low = desk.feet.map((f) => matSdf(mat, f) > 0);
+  if (!low.includes(true)) return desk;
+  return {
+    ...desk,
+    feet: desk.feet.map((f, i) => (low[i] ? { ...f, z: -mat.mat.thick } : f)),
+    bodies: desk.bodies.map((b) => ({ ...b, position: b.position.map((v, i) => (i % 3 === 2 && low[b.foot[(i - 2) / 3]] ? v - mat.mat.thick : v)) })),
+  };
+}
+
+/** The lines (x or y) at which a flat picture steps down from the mat, between `a` and `b`. */
+export const matLines = (mat: Mat | null | undefined, axis: 'x' | 'y', a: number, b: number): number[] => {
+  if (!mat) return [];
+  const m = mat.mat, at = axis === 'x' ? [m.x, m.x + m.w] : [m.y, m.y + m.h];
+  return at.filter((v) => v > a && v < b);
+};
+/** How high the desk is at a point: 0 on the mat. */
+export const deskHeight = (mat: Mat | null | undefined, x: number, y: number): number => (mat && matSdf(mat, { x, y }) > 0 ? -mat.mat.thick : 0);
 
 // ---- a sheet of handmade paper ----------------------------------------------------------------------------------------------
 

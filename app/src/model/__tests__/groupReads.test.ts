@@ -27,6 +27,7 @@ const SANCTIONED: Record<string, string> = {
   'three/render/litMaterial.ts': 'not a piece: the light record of a Three.js shader',
   'three/render/sheets.ts': 'not a piece: Three.js meshes and materials',
   'three/render/table.ts': 'not a piece: the Three.js mesh of the table',
+  'three/render/workDesk.ts': 'not a piece: the Three.js group of the cutting mat and its table',
 };
 
 /** Files still to be routed through the group index. Empty on purpose. */

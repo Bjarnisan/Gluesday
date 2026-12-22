@@ -4,22 +4,31 @@
  */
 import { createOffscreenEngine } from '../../engine/offscreen';
 import type { PixelImage } from '../../engine/renderModes';
+import { PAGE_IDS, pageProject, type PageId } from '../../model/pages';
 import type { Project } from '../../model/types';
+import type { RenderInput } from '../../render/contracts';
+import type { WorkSurface } from '../../render/workSurface';
 import type { RayRenderer } from '../RayRenderer';
+import type { CardShot } from '../shape/standing';
 import type { PhotoAngle } from './camera';
 import { needsOfCard } from './needs';
 import { tracerSoon } from './ready';
 import type { PhotoHooks } from './take';
 
 export interface PhotoStudio {
-  take(angle: PhotoAngle, size: { width: number; height: number; samples: number }, on?: PhotoHooks): Promise<PixelImage>;
+  take(angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean }, on?: PhotoHooks): Promise<PixelImage>;
+  /** The next photos are of the card standing or lying so (a card that folds only). */
+  pose(shot: CardShot): void;
   /** Gives the memory back. */
   close(): void;
 }
 
 /** Cuts and glues the copy once; any number of photos can then be taken of it, one after the other. `needs`: a guess at what the shader
- *  must know; a wrong one costs time, never a part of the picture. */
-export async function openStudio(project: Project, needs = needsOfCard(project)): Promise<PhotoStudio> {
+ *  must know; a wrong one costs time, never a part of the picture. `desk`: the mat the card lies on in the straight-down view.
+ *  `shot`: a folding card is photographed folded, so; without it the page that is open lies there as one sheet. */
+export async function openStudio(project: Project, needs?: ReturnType<typeof needsOfCard>, desk?: WorkSurface, shot?: CardShot | null): Promise<PhotoStudio> {
+  const pages = shot && project.opening ? PAGE_IDS.map((page) => pageProject(project, page)) : null;
+  needs ??= pages ? new Set(pages.flatMap((p) => [...needsOfCard(p, true)])) : needsOfCard(project);
   tracerSoon(needs); // (the driver builds the shader meanwhile)
   const off = createOffscreenEngine(true);
   try {
@@ -28,8 +37,10 @@ export async function openStudio(project: Project, needs = needsOfCard(project))
     const { mode, error } = off.engine.getModeStatus();
     if (mode !== 'raytrace') throw new Error(error ?? 'Ray tracing could not start here.');
     const studio = renderer as RayRenderer;
-    studio.photoSoon(project, off.engine.whenWarm(), needs);
-    return { take: (angle, size, on) => studio.photo(input, angle, size, on), close: () => off.dispose() };
+    const inputs = pages && (await off.engine.renderInputs(pages));
+    const folded = inputs && { project, shot: shot!, pages: Object.fromEntries(PAGE_IDS.map((page, i) => [page, inputs[i]])) as Record<PageId, RenderInput> };
+    studio.photoSoon(project, off.engine.whenWarm(), needs, desk, folded ?? undefined);
+    return { take: (angle, size, on) => studio.photo(input, angle, size, on), pose: (to) => studio.photoPose(to), close: () => off.dispose() };
   } catch (e) {
     off.dispose();
     throw e;

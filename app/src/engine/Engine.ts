@@ -181,6 +181,11 @@ export class Engine {
   private pointersDown = new Set<number>();
   private unlistenPointers: (() => void) | null = null;
   /** Called after every frame (overlays redraw). */
+  /** The picture on screen shows what was asked for last (a slow renderer shows the one from before for a while). */
+  pictureIsCurrent(): boolean {
+    return this.renderer?.current?.() ?? true;
+  }
+
   onFrame(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -1255,7 +1260,7 @@ export class Engine {
   tiltedShot(): OrbitShot | null {
     if (this.scenePose) return null;
     const { orbit, viewportW, viewportH } = this.view;
-    return orbit && this.renderer?.orbitToPixels && viewportW > 0 && viewportH > 0 ? { ...orbit, aspect: viewportW / viewportH } : null;
+    return orbit && this.renderer?.orbitToPixels && viewportW > 0 && viewportH > 0 ? { yawDeg: orbit.yawDeg, tiltDeg: orbit.tiltDeg, zoom: orbit.zoom, aspect: viewportW / viewportH } : null;
   }
 
   /** Waits for a renderer that is still being loaded (an export right after a switch uses the mode the user chose). */

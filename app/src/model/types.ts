@@ -236,6 +236,8 @@ export interface LayerBase {
   burn?: BurnMap;
   /** What spilt cocoa left on it (model/spill.ts), in its own coordinates. Absent = clean. */
   spill?: SpillMap;
+  /** It was thrown away and fetched back from the desk (model/fromDesk.ts): torn, one part only, or crumpled. */
+  fromDesk?: import('./fromDesk').FromDesk;
   /** Glued behind the card (model/candle.ts): seen when the candle is lit. Absent = on the front. */
   behind?: true;
   /** Added by the little sibling (src/sibling). The value is the version. Taking its things off removes exactly these. */

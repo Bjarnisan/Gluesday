@@ -5,6 +5,7 @@
  *
  * It decides nothing about what lies where; a WebGL pass in the renderer can take its place behind the same interface.
  */
+import { dyedRim } from '../../cut/tornLine';
 import { getPaperType } from '../../model/papers';
 import type { GlueTypeId, ID, RGB, TapeKind } from '../../model/types';
 import { hashSeed, mulberry32 } from '../../util/random';
@@ -307,10 +308,13 @@ export class DeskPaint2D implements DeskPainter {
     // nothing is ever painted on the card (or on the photograph of it)
     const c = { x0: 0, y0: 0, x1: scene.card.w, y1: scene.card.h };
     const o = v.keepOut ? { x0: Math.min(c.x0, v.keepOut.x0), y0: Math.min(c.y0, v.keepOut.y0), x1: Math.max(c.x1, v.keepOut.x1), y1: Math.max(c.y1, v.keepOut.y1) } : c;
-    g.beginPath();
-    g.rect(0, 0, W, H);
-    g.rect(ox + o.x0 * k, oy + o.y0 * k, (o.x1 - o.x0) * k, (o.y1 - o.y0) * k);
-    g.clip('evenodd');
+    // (except a scrap in somebody's hand, on its way onto the card)
+    if (!v.overCard) {
+      g.beginPath();
+      g.rect(0, 0, W, H);
+      g.rect(ox + o.x0 * k, oy + o.y0 * k, (o.x1 - o.x0) * k, (o.y1 - o.y0) * k);
+      g.clip('evenodd');
+    }
     for (const s of scene.scraps) {
       if (s.alpha !== undefined && s.alpha <= 0.004) continue;
       g.globalAlpha = s.alpha ?? 1;
@@ -458,8 +462,10 @@ export class DeskPaint2D implements DeskPainter {
     };
     /** The bare lip of a tear: on one face only. */
     const lip = (which: 'cut' | 'rip', top: boolean): void => {
-      const w = t.tearCoreMm * (top ? 1 : 0.28);
-      const core = t.dyedThrough ? mix(colour, '#ffffff', 0.24) : t.coreColor;
+      // (as wide as on the card; a piece in its own colour has the same narrow, barely paler rim as there)
+      const own = s.paper.own || (t.dyedThrough && !s.paper.pic);
+      const w = t.tearCoreMm * (top ? 1 : 0.28) * (own ? 0.35 : 0.55);
+      const core = own ? `#${dyedRim(rgbOf(colour).map((v) => v * 255) as [number, number, number]).map((v) => v.toString(16).padStart(2, '0')).join('')}` : t.coreColor;
       strip(which, w * 1.2, lit(core, rgb, 0.93), 0.5);
       strip(which, w * 0.75, lit(core, rgb, 1.03), 0.9);
     };

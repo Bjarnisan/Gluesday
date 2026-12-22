@@ -4,6 +4,7 @@
  * print. Canvas 2D only; nothing here touches the WebGL renderer.
  */
 import type { BuiltPiece } from '../../build/types';
+import { dyedRim } from '../../cut/tornLine';
 import { getPaperType } from '../../model/papers';
 import { mulberry32, hashSeed } from '../../util/random';
 import { thinRings, type PartPlan, type PiecePlan, type Side } from '../plan';
@@ -72,8 +73,11 @@ export interface PrintSource {
 
 const MAX_PX = 6_000_000;
 
-/** The piece alone: the shot inside its outline, and its own print where something lay on top or it was off screen. */
-export function spriteOf(shot: Canvas, view: View, rings: Pt[][], covers: Path2D | null, print: PrintSource | null): Sprite {
+/**
+ * The piece alone: the shot inside its outline, and its own print where something lay on top or it was off screen.
+ * `printed`: from the print alone, if there is one (a tilted shot is coarse, and shows the sides of the paper).
+ */
+export function spriteOf(shot: Canvas, view: View, rings: Pt[][], covers: Path2D | null, print: PrintSource | null, printed = false): Sprite {
   const b = ringBounds(rings);
   let x0 = Math.floor(b.x0 * view.k + view.ox) - 1, y0 = Math.floor(b.y0 * view.k + view.oy) - 1;
   let w = Math.ceil(b.x1 * view.k + view.ox) + 1 - x0, h = Math.ceil(b.y1 * view.k + view.oy) + 1 - y0;
@@ -89,7 +93,7 @@ export function spriteOf(shot: Canvas, view: View, rings: Pt[][], covers: Path2D
   const outside = x0 < 0 || y0 < 0 || x0 + w > shot.width || y0 + h > shot.height;
   const mm = (): void => x.setTransform(view.k, 0, 0, view.k, view.ox - x0, view.oy - y0);
   const outline = ringsPath(rings);
-  if (print && (covers || outside)) {
+  if (print && (covers || outside || printed)) {
     mm();
     x.save();
     x.clip(outline, 'evenodd');
@@ -107,6 +111,7 @@ export function spriteOf(shot: Canvas, view: View, rings: Pt[][], covers: Path2D
     }
     x.restore();
     matchTone(x, c, shot, view, x0, y0, thinRings(rings), covers);
+    if (printed) return { canvas: c, k: view.k, x: (x0 - view.ox) / view.k, y: (y0 - view.oy) / view.k };
   }
   // the shot goes on top, wherever nothing covered the piece
   const [s, sx] = newCanvas(w, h);
@@ -179,13 +184,12 @@ export function fitLine(pts: readonly (readonly [number, number])[]): { slope: n
 /** The colour inside the paper: its white core, or for dyed-through paper the dye itself, a little paler where it tore. */
 function innerColour(sprite: Sprite, plan: PiecePlan): string {
   const p = getPaperType(plan.paper.id);
-  if (!p.dyedThrough || (plan.kind !== 'paper' && plan.kind !== 'letter')) return p.coreColor;
+  if (!(plan.own || p.dyedThrough) || (plan.kind !== 'paper' && plan.kind !== 'letter')) return p.coreColor;
   if (sprite.inner) return sprite.inner;
   const [, x] = newCanvas(1, 1);
   x.drawImage(sprite.canvas, 0, 0, 1, 1);
   const [r, g, b, a] = x.getImageData(0, 0, 1, 1).data;
-  const pale = (v: number): number => Math.round(v + (255 - v) * 0.28);
-  return (sprite.inner = a ? `rgb(${pale(r)}, ${pale(g)}, ${pale(b)})` : p.coreColor);
+  return (sprite.inner = a ? `rgb(${dyedRim([r, g, b]).join(', ')})` : p.coreColor);
 }
 
 /** The torn edge of one side of a tear: the inside of the paper, with a little fluff. */
@@ -199,7 +203,7 @@ function drawRim(x: Ctx, plan: PiecePlan, side: Side, seed: number, core: string
   const inner: Pt[] = side.path.map(([px, py], i) => {
     const a = side.path[Math.max(0, i - 1)], b = side.path[Math.min(n - 1, i + 1)];
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const w = Math.max(1, plan.paper.tearCoreMm) * wide * (0.45 + 0.9 * rng());
+    const w = Math.max(1, plan.paper.tearCoreMm) * wide * (0.45 + 0.9 * rng()) * (plan.own ? 0.35 : 0.55);
     return [px - ((b[1] - a[1]) / l) * s * w, py + ((b[0] - a[0]) / l) * s * w];
   });
   x.save();

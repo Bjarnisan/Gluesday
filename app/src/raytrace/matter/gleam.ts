@@ -1,0 +1,44 @@
+﻿/**
+ * What shiny things mirror in a photo besides the lamps (photo quality). The room of a photo is a soft haze that gives an eighth of the light, and
+ * a lamp is hundreds of times brighter: with nothing in between, foil was black but for the facets that faced the lamp, and glue, tape and
+ * stickers shone nowhere else. A real room by day has more windows further on, a ceiling that is lit from the first, and a lamp over the table.
+ * By night there is what its own lamps light: the wall behind them, and the ceiling above. Nothing there is brighter than the lamps.
+ * Only the sharp part of a mirror's reflection sees it (as the room of the live picture, room.ts), so paper, shadows and colours stay as they are.
+ */
+export const GLEAM_WGSL = /* wgsl */ `
+/** How much of the last bounce was a sharp mirror's. */
+var<private> gleam: vec3f;
+// (radiance; a white card shows about 0.7)
+const GLEAM_WINDOW = 4.5;
+const GLEAM_CEILING = 0.42;
+const GLEAM_LAMP = 6.0;
+const GLEAM_ROOF = 1700.0;    // mm from the table to the ceiling
+fn gleamL(o: vec3f, d: vec3f) -> vec3f {
+  if (gleam.x + gleam.y + gleam.z <= 0.0 || P.lightCount == 0u || d.z <= 0.0) { return vec3f(0.0); }
+  let Lt = scn.lights[0]; var L = vec3f(0.0);
+  if (Lt.p1 == 1.0) {   // (by day: photo/light.ts SHAPE)
+    let a = -normalize(Lt.dir.xy); let x = dot(d.xy, a); let y = dot(d.xy, vec2f(-a.y, a.x));   // x: towards the window
+    // the ceiling, brightest near the window
+    L = vec3f(0.97, 1.0, 1.03) * GLEAM_CEILING * smoothstep(0.45, 0.8, d.z) * (0.65 + 0.35 * x);
+    // the lamp over the table: what lies flat mirrors it to a camera that looks down steeply
+    let l = normalize(vec3f(0.42, 0.30, 1.0)); let off = length(vec3f(x, y, d.z) - l); L += vec3f(1.02, 1.0, 0.95) * GLEAM_LAMP * (1.0 - smoothstep(0.066, 0.074, off)) * (1.0 - 70.0 * off * off);
+    // three narrow windows side by side in the same wall, and three behind. (One wide one lay over a whole piece of glossy paper, as an even veil: a mirrored window is known by its edge)
+    for (var k = 0; k < 2; k++) {
+      let turn = select(0.80, -1.75, k == 1); let c = cos(turn); let s = sin(turn); let ahead = x * c + y * s; if (ahead <= 0.05) { continue; }
+      let q = vec2f((y * c - x * s) / ahead, (d.z / ahead - 0.86) / 0.3); let row = clamp(round(q.x / 0.17), -1.0, 1.0); let e = vec2f(abs(q.x - 0.17 * row) / 0.045, abs(q.y));
+      if (max(e.x, e.y) < 1.0) { L += select(vec3f(0.94, 1.0, 1.07), vec3f(0.05), abs(e.y - 0.34) < 0.03) * GLEAM_WINDOW * select(1.0, 0.6, k == 1); }
+    }
+    return L;
+  }
+  for (var k = 0u; k < P.lightCount; k++) {
+    let Q = scn.lights[k]; if (Q.kind > 0.5 || Q.p1 != 2.0) { continue; }
+    // what it gives a white card, in its own colour
+    let way = Q.center - o; let far = length(way); let to = way / far; let size = length(Q.u); let own = Q.rad * Q.area * max(0.0, -dot(Q.dir, to)) * max(0.0, to.z) / (PI * far * far);
+    // the wall behind it (a hearth: all of its stones)
+    L += own * 1.5 * exp((dot(d, to) - 1.0) * select(14.0, 6.0, size > 60.0));
+    // the ceiling: a lamp shade throws a round pool on it, a flame a soft glow
+    let r = length(d.xy / d.z - way.xy / GLEAM_ROOF); L += own * select(0.5 * exp(-r * r), 1.7 * (1.0 - smoothstep(0.40, 0.45, r)) * exp(-r * r), size > 15.0 && size < 60.0);
+  }
+  return L;
+}
+`;

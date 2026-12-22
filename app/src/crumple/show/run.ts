@@ -19,11 +19,13 @@ import type { DeskScene, PlacedScrap } from '../../desk/types';
 import { engine } from '../../engine/Engine';
 import { workingView } from '../../engine/workingView';
 import { candleOut } from '../../model/candle';
+import { handsWanted, useHands } from '../../hands/settings';
 import { getPaperType } from '../../model/papers';
 import type { ID, Project } from '../../model/types';
 import { computeLight } from '../../render/light';
 import { hexToRgb } from '../../render/util';
 import { letGo } from '../../state/letGo';
+import { effectiveDefault } from '../../state/pieceDefaults';
 import { useRenderMode } from '../../state/renderMode';
 import { endCoalesce, useStore } from '../../state/store';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
@@ -41,6 +43,7 @@ import { keyParts, pieceKey, surveyCard, type Survey } from '../survey';
 import type { HurryJob, StoryJob, StoryMessage } from '../worker';
 import { flutter, planOff, whenOff, type Flutter } from './bits';
 import { FilmClock } from './clock';
+import type { FilmHands } from './hands';
 import { punchHoles } from './holes';
 import { between, Stage, type StageView, type V3 } from './stage';
 
@@ -312,6 +315,7 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
   const clock = new FilmClock();
   let now = 0, idle = 0, at = 0, shown = false, folded = false, lined = false;
   let loose: Loose | null = null, asked = false, sorted = false;
+  const cutouts = await cutHands(stage, project, big);
   // (crumpled before: it starts with the outline it has)
   const was = placesOf(project, story, survey);
   let last = performance.now();
@@ -338,7 +342,7 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
       now = clock.now;
       // (the picture of the card that stays is not there yet: the palm goes over it once more)
       if (idle || (bytes && !end && now >= ready - 1e-3)) idle += dt;
-      const more = idle ? oneMoreStroke(idle, w, h) : null;
+      const more = idle && cutouts ? oneMoreStroke(idle, w, h) : null;
       if (idle && !more) idle = 0;
       if (!skipped() && bytes && end && now >= over - 1e-3 && !more) break;
       if (skipped()) {
@@ -367,7 +371,8 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
       if (was && now < WAS_S) settle(pose.pos, was, 1 - ease((now - PULLED_S) / (WAS_S - PULLED_S)), eyeOver(w, h));
       const turned = end?.plan ? ease((now - end.from) / TURNS_S) : 0;
       if (turned) settle(pose.pos, end!.plan!, turned, eyeOver(w, h));
-      stage.draw({ ...pose, ...(more && { hands: more }), bits, now: loose ? now : 0, after: turned }, v);
+      const hands = cutouts?.at({ phase: a.phase, time: more ? ready + idle : seen, pos: pose.pos, hands: more ?? pose.hands, marks, again: !!more });
+      stage.draw({ pos: pose.pos, hands, bits, now: loose ? now : 0, after: turned }, v);
       // (it comes up over the real card, which goes when the paper starts to move: its shadow with it)
       stage.canvas.style.opacity = String(clamp(now / 0.2));
       if (!shown && now >= PULLED_S) {
@@ -380,9 +385,23 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
     if (plan) settle(pos, plan, 1, eyeOver(w, h));
     lean(1);
     (loose as Loose | null)?.fly(1e8, pos, view());
-    stage.draw({ pos, hands: null, now: loose ? 1e8 : 0, after: plan ? 1 : 0 }, view());
+    stage.draw({ pos, now: loose ? 1e8 : 0, after: plan ? 1 : 0 }, view());
   } finally {
     lean(1);
+  }
+}
+
+/** View > Show hands. If they cannot be made the film goes without them. */
+async function cutHands(stage: Stage, project: Project, big: number): Promise<FilmHands | null> {
+  if (!handsWanted()) return null;
+  try {
+    const { FilmHands } = await import('./hands');
+    const h = new FilmHands(project, effectiveDefault(project, 'skill'), useHands.getState().card, big, !!project.desk?.left);
+    stage.setHands(h.pictures.map((q) => q.picture));
+    return h;
+  } catch (e) {
+    console.warn('crumple: no hands', e);
+    return null;
   }
 }
 

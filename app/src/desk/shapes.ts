@@ -173,7 +173,7 @@ const awayFrom = (torn: number[]): ((p: Vec2) => boolean) => {
 
 /** A deleted piece on the desk. */
 export function discardScraps(ev: DiscardEvent): ScrapShape[] {
-  return shapesOf(ev).map((s) => (s.kind === 'piece' || s.kind === 'half' || s.kind === 'letter' ? { ...s, shot: s.key } : s));
+  return shapesOf(ev).map((s) => ({ ...s, ...(s.kind === 'piece' || s.kind === 'half' || s.kind === 'letter' ? { shot: s.key } : {}), ...(ev.taken?.includes(s.key) ? { gone: true as const } : {}) }));
 }
 
 function shapesOf(ev: DiscardEvent): ScrapShape[] {

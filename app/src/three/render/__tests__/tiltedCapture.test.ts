@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { CAPTURE_MODES } from '../../../model/types';
 import { captureDefaults } from '../../../model/defaultsSkill';
-import { frameHalf, tiltedCapture } from '../ThreeRenderer';
+import { frameHalf } from '../ThreeRenderer';
+import { tiltedCapture } from '../../../render/tiltedLook';
 
 const base = captureDefaults(0.5);
 

@@ -5,7 +5,11 @@
  * of wide vessels every spring; cut open lengthwise they are the fine dark dashes, crowded along each ring. Sizes are real ones: a
  * vessel is 0.05-0.2 mm wide, so the table is painted at the scale of the picture (table.ts `tiles`) and nothing here is widened to show.
  */
+
+import { WEAR_WOOD } from './wear';
+
 export const WOOD = /* glsl */ `
+${WEAR_WOOD}
 /** Value noise that never repeats (vnoise comes round after 256 cells: a few centimetres of fibres). */
 float grain(vec2 p) {
   vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
@@ -45,7 +49,7 @@ float scratch(vec2 p, float cell, float seed, float pix) {
   float t = dot(q, d), y = dot(q, vec2(-d.y, d.x)) + 0.004 * t * t * (h.w - 0.5);
   return covers(y, 0.02, max(pix, 0.04)) * (1.0 - smoothstep(0.6, 1.0, abs(t) / l)) * h.w;
 }
-void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float gloss, out float rough) {
+void photoWood(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad, out float gloss, out float rough) {
   // ---- the boards, as in surface()
   float pw = 150.0;
   float plank = floor(pmm.y / pw);
@@ -111,7 +115,6 @@ void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float glo
   vec4 sm = smoothstep(0.0, 0.16 + pixMm, vec4(py, pw - py, jx, jl - jx));
   float seam = sm.x * sm.y * sm.z * sm.w;
   c *= mix(0.22, 1.0, seam);
-  alb = toLin(c);
   // lacquer lies thin: it sinks into the vessels and swells with the summer wood
   float round_ = smoothstep(0.0, 0.8, pw - py) - smoothstep(0.0, 0.8, py);
   grad = vec2(0.0, (e1 * 0.09 + e2 * 0.05) * seeP + fine * 0.02 - round_ * 0.12 + broad * 0.012);
@@ -121,5 +124,7 @@ void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float glo
   float worn = scratch(pmm, 71.0, 2.0, pixMm) + scratch(pmm + 31.0, 43.0, 8.0, pixMm);
   gloss = 0.50 * (1.0 - 0.75 * pores) * (1.0 + 0.08 * fleck) * (1.0 - 0.3 * worn) * mix(0.3, 1.0, seam);
   rough = 0.40 + 0.08 * (cloud + 0.5) - 0.05 * summer + 0.2 * pores + 0.12 * worn;
+  if (u_lived > 0.5) livedIn(pmm, pc, vec4(py, pw - py, jx, jl - jx), plank, pixMm, c, grad, gloss, rough);
+  alb = toLin(c);
 }
 `;

@@ -384,7 +384,7 @@ export class SceneBuilder {
     const cardPaper = getPaperType(project.background.paper.type);
     const cardThick = project.background.paper.thicknessMm ?? cardPaper.thicknessMm;
     // (a card that was crumpled: the real creased sheet, and everything on it follows)
-    const lies = opts.photo?.bow(project, W, H), photo = (this.photo = opts.photo ? { ...opts.photo, key: `${opts.photo.key}|${lies!.key}` } : null);
+    const own = opts.photo?.bow(project, W, H), lies = own && opts.flat ? { ...own, key: 'flat', z: () => 0 } : own, photo = (this.photo = opts.photo ? { ...opts.photo, key: `${opts.photo.key}|${lies!.key}` } : null);
     const folds = photo ? yield* this.inParts(photo.folds(project)) : null;
     const crease = (this.crease = photo ? folds : creaseHeights(project));
     this.strips = photo ? stripsOf(input, ppm) : [];
@@ -746,7 +746,8 @@ export class SceneBuilder {
   private specs(rl: RenderLayer, piece: BuiltPiece, F: Frame, W: number, H: number): SheetSpec[] {
     const paper = piece.paper;
     const look = piece.look;
-    const thick = thicknessFor(paper, look.cut.skill, piece.seed, look.paper.thicknessMm ?? paper.thicknessMm);
+    const snow = rl.layer.kind === 'shape' && rl.layer.snow && look.paper.thicknessMm === undefined ? this.photo?.snow : undefined, full = look.paper.thicknessMm ?? paper.thicknessMm;
+    const thick = thicknessFor(paper, look.cut.skill, piece.seed, snow ? Math.min(snow.thicknessMm, full) : full);
     const torn = look.cut.tool === 'torn';
     const band = torn ? tornBand(paper) : 0;
     // torn paper thins out towards the edge: fibres pull out of the sheet instead of ending in a wall
@@ -760,13 +761,13 @@ export class SceneBuilder {
     // (the standard renderer's angle, in this y-up frame)
     const lid = rl.layer.id;
     const grain = -paperGrainAngle(piece, (hash01(lid, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(lid, piece.key, 'gw') - 0.5) * 0.07);
-    const liftMm = LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness));
+    const liftMm = LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)) * (snow?.lift ?? 1);
     const field = (ch: number, u: number, v: number) => fieldAt(piece, ch, u / F.sx, -v / F.sy);
     // how far it leaves the flat goes with its size: a letter hardly, a big tree a little
     const own = 0.4 + 0.9 * smooth(14, 40, Math.max(piece.width - 2 * piece.pad, piece.height - 2 * piece.pad) * mm);
     const bends = {
       // (a hand-glued piece is never flat: its tone drifts, ref 08 kids-cutout-collage-flowers)
-      stiffness: paper.stiffness, wave: (0.1 + 0.16 * paper.cockle) * own, waveLength: (22 + 26 * paper.stiffness) * 0.7, waveSeed: hashSeed(piece.seed, piece.key, 'warp'), raster: true, decal: null,
+      stiffness: snow ? Math.min(snow.stiffness, paper.stiffness) : paper.stiffness, wave: (0.1 + 0.16 * paper.cockle) * own, waveLength: (22 + 26 * paper.stiffness) * 0.7, waveSeed: hashSeed(piece.seed, piece.key, 'warp'), raster: true, decal: null,
       // a blade or a tear never leaves a square wall: scissors squeeze it, about a third of the thickness
       bevel: torn ? 0 : Math.min(0.1, 0.45 * thick),
     };
@@ -800,7 +801,9 @@ export class SceneBuilder {
     // (a flap's own rise belongs to the flap, not to the paper it was folded from)
     const flaps = hasFlap(piece);
     const lift = (u: number, v: number) => liftMm * Math.max(0, field(3, u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1);
-    const life = this.photo?.piece(piece, { mm, skill: look.cut.skill, grain, spacing });
+    const loose = this.photo?.piece(piece, { mm, skill: look.cut.skill, grain, spacing });
+    // (paper lace has no broad parts that could swell)
+    const life = loose && snow ? (u: number, v: number, e: number) => snow.lift * loose(u, v, e) : loose;
     let pads: Ring[] | undefined;
     if (foam) {
       // the glue map has each pad: the part under the paper in R, what sticks out in G

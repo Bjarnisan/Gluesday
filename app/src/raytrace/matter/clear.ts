@@ -62,11 +62,14 @@ fn cockle(p: vec2f) -> vec2f {
   let e = 0.1; var h = vec3f(0.0); for (var k = 0; k < 3; k++) { let q = p + vec2f(select(0.0, e, k == 1), select(0.0, e, k == 2)); h[k] = 6.0 * vnoise(q * 0.16 + 21.0) + 1.6 * vnoise(q * 0.42 + 5.0); }
   return (h.yz - h.x) / e;
 }
+const LOOSE_GLOW = 0.5;   // share of the light on strewn flakes that goes on from flake to flake
+const CLEAR_VEIL = 0.2;
+const CLEAR_WAVES = 0.06;   // their slope
 var<private> cockled: f32;   // how much, under the clear body just passed
 /** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
 fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, thr: ptr<function, vec3f>) -> u32 {
   let ix = tris[i].mat & MAT_IX; let M = matter[ix]; let A = attrs[i]; let w = 1.0 - h.u - h.v; let m = &scn.mats[ix];
-  let ng = normalize(cross(tris[i].e1, tris[i].e2)); let nOut = normalize(A.n0 * w + A.n1 * h.u + A.n2 * h.v);
+  let ng = normalize(/*?leaf*/inDir(/*!*/cross(tris[i].e1, tris[i].e2)/*?leaf*/)/*!*/); let nOut = normalize(/*?leaf*/inDir(/*!*/A.n0 * w + A.n1 * h.u + A.n2 * h.v/*?leaf*/)/*!*/);
   let uv = vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
   // (for clear matter the row reads: kind, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness)
   let ior = M.depth; var eat = vec3f(M.relief, M.dye, M.gloss);
@@ -80,8 +83,10 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     let c = textureSampleLevel(atlas, samp, (*m).uv.xy + clamp(q + J * (k.mid - mm), vec2f(0.0), vec2f(1.0)) * (*m).uv.zw, (*m).layer, 0.0);
     var bent = normalize(nOut - vec3f(k.lean, 0.0)); if (dot(bent, -*d) < 0.05) { bent = nOut; }
     // (the picture is painted with its shade in it: a dark flake there is one that mirrors nothing, not one of dark metal)
-    var dye = c.rgb / max(c.a, 1e-3); let most = max(dye.x, max(dye.y, dye.z)); dye *= clamp(0.8 / max(most, 0.01), 1.0, 3.0);
-    if (walkRand() < CHIP_GLOW) { *thr *= 0.85 * min(dye, vec3f(0.92)); skinN = nOut; return 3u; }
+    var dye = c.rgb / max(c.a, 1e-3); let most = max(dye.x, max(dye.y, dye.z)); dye *= clamp(0.92 / max(most, 0.01), 1.0, 5.0);
+    // (strewn flakes lie every way, on top of each other: whichever side the light is, many send it on. With as few as in glue, gold was brown against the light)
+    // (each flake gets its own share of that: one lies open, the next in the shade of its neighbours)
+    if (walkRand() < LOOSE_GLOW) { *thr *= mix(0.35, 1.0, hash4(floor(k.mid * 40.0)).x) * pow(0.75, k.deep) * min(dye, vec3f(0.92)); skinN = nOut; return 3u; }
     *thr *= chipMirrors(dye, clamp(dot(bent, -*d), 0.0, 1.0), k.deep); skinN = bent; skinA = CHIP_ROUGH; return 2u;
   }/*!*/
   let gel = M.kind == 7.0; let wet = gel && (*m).fibre.w > 0.5;
@@ -93,6 +98,8 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     // (the mesh of glitter glue says how far the outline is and how close the flakes lie)
     if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 1.1 * log(max(own, vec3f(0.03))); }
     milk = 1.0 - exp(-select(M.free, 6.0, wet) * deep);
+    // (hot glue: clear where it runs out thin, milky and a little yellow where it is thick. Its milk is lit from all sides, also from the paper below)
+    if (!gel && M.wall > 0.0) { milk *= ramp(0.0, 1.6, deep); own = mix(own, vec3f(0.96, 0.93, 0.83), 0.8); }
     cockled = 0.0;
     if (!gel && M.seed > 0.0) {
       // a smear: its skin lies on the waves of the card and on the fibres
@@ -109,6 +116,8 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     milk = c.a; own = c.rgb / max(c.a, 1e-3); f0 = k.f0; k0A = k.alpha; there = select(0.0, 1.0, c.a > 0.004 || k.f0 > 0.002);
     // (a tape ends where its side stands, not a texel further on: that was a pale stepped line along it)
     if (M.kind < 3.5 && c.a < (*m).color.x) { return 0u; }
+    // (clear tape: the picture's veil stands for its shine too, which is real here; it never lies quite flat, so it mirrors a window in streaks)
+    if (M.kind < 3.5 && M.free == 0.0 && M.wall == 0.0) { milk *= CLEAR_VEIL; n = normalize(n - vec3f(CLEAR_WAVES * cockle(0.55 * (*o + *d * h.t).xy), 0.0)); if (n.z < 0.05) { n = nOut; } }
   }
 /*?marks*/  if (M.kind > 3.5 && film) {
     // drawn on: the fibres of the paper decide how it takes (fine ones, whatever the sheet)
@@ -169,7 +178,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     }
   }/*!*/
   // (milk is lit through and through: it shades softer than its skin bends)
-  if (chance(milk)) { *thr *= own; if (!film) { skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), 0.45)); } return 3u; }
+  if (chance(milk)) { *thr *= own; if (!film) { skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), select(0.45, 0.75, !gel && M.wall > 0.0))); } return 3u; }
   // in: bent towards the normal, and spread by what is in it
   let eta = 1.0 / ior; let ct = sqrt(1.0 - eta * eta * (1.0 - c * c));
   var t = eta * *d + (eta * c - ct) * n;
@@ -193,7 +202,7 @@ export const CLEAR_MEET = /* wgsl */ `
 /*?clear*/        if (matter[F.mat & MAT_IX].kind > 1.5) {
           let does = meetClear(h.tri, h, &o, &d, &thr);
           if (does > 1u) { skinHit = does; paint = vec3f(0.5); break; }
-          if (does == 1u) { h.t = 1e-5; h.tri = NONE; }   // (bent: a new ray from here)
+          if (does == 1u) { h.t = 1e-5; h.tri = NONE;/*?leaf*/ oW = outPos(o); dW = outDir(d);/*!*/ }   // (bent: a new ray from here)
           continue;
         }/*!*/
 `;
