@@ -11,6 +11,7 @@ paper slip. What is spilt is dried and becomes part of the card.
 | `spill/sim.ts` | The liquid on a grid: film flow with momentum and a pinning threshold, uptake, creep, dye, drying, towel. |
 | `spill/card.ts`, `view.ts`, `mug.ts`, `table.ts` | The user's card as ground, the live wet picture, the mug, the hand's side of it. |
 | `spill/keep.ts` | The dried marks become `project.spill` and `layer.spill`, and slid pieces move: one undo step. |
+| `spill/wick.ts` | The gap under a paper edge: the stain touches every piece it reaches, all the way round. |
 | `model/spill.ts` | The stored map (`v: 1`, checked on load), in the thing's own coordinates, so it goes where the thing goes. |
 | `build/spillPiece.ts`, `render/spillCard.ts`, `spill/look.ts` | The stain on built pieces and on the card. |
 | `spill/relief.ts` | The waves as a height map: lit in the flat view, built into the sheets of 3D paper and ray traced. |
@@ -34,4 +35,4 @@ References were cited from memory and not looked up.
 
 ## Not done
 
-Handwriting and glitter do not move when their glue gives way. Lifted corners are only shown while wet.
+Handwriting and glitter do not move when their glue gives way. Lifted corners are only shown while wet. In the fifty years picture, the stain on a coloured piece ages like that piece's ink.
