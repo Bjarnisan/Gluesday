@@ -25,6 +25,17 @@ async function open(init) {
   return page;
 }
 const shot = async (page) => createHash('sha256').update(await page.locator('canvas').first().screenshot()).digest('hex');
+/**
+ * The full-size export, exactly. (Not the view: Standard's own view of a freshly opened card comes out in one of two ways, about 700
+ * pixels at the tape and one step of 255 elsewhere, with no mode switch involved. Its export is the same every time.)
+ */
+const exported = async (page) => createHash('sha256').update(await page.evaluate(async () => {
+  const bmp = await createImageBitmap(await window.__engine.exportPng(1));
+  const c = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
+  c.drawImage(bmp, 0, 0);
+  const h = await crypto.subtle.digest('SHA-256', c.getImageData(0, 0, bmp.width, bmp.height).data);
+  return Array.from(new Uint8Array(h)).join();
+})).digest('hex');
 /** Waits for a traced picture made after now: ms until the first one, ms until it is finished. */
 const traced = (page, act) => page.evaluate(async (act) => {
   const e = window.__engine, t0 = performance.now();
@@ -44,7 +55,7 @@ const traced = (page, act) => page.evaluate(async (act) => {
 try {
   const page = await open();
   await page.waitForTimeout(500);
-  const std = await shot(page);
+  const std = await shot(page), stdFile = await exported(page);
   let r = await traced(page, (e) => e.setRenderMode('raytrace'));
   check('switch to ray traced', r.done > 0, JSON.stringify(r));
   if (out) await page.screenshot({ path: join(out, 'modes-traced.png') });
@@ -66,10 +77,11 @@ try {
   const again = await open();
   await traced(again, (e) => e.setRenderMode('raytrace'));
   check('(the traced card is a different picture)', (await shot(again)) !== std);
+  check('(its export too)', (await exported(again)) !== stdFile);
   await again.evaluate(() => window.__engine.setRenderMode('standard'));
   await again.evaluate(() => window.__engine.whenWarm());
   await again.waitForTimeout(1500);
-  check('Standard is the same picture afterwards', (await shot(again)) === std);
+  check('Standard exports the same picture afterwards', (await exported(again)) === stdFile);
   await again.close();
 
   const none = await open(() => Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined }));
