@@ -1,20 +1,14 @@
 /** Scene3D -> three.js objects: one mesh per sheet (front, back, wall materials) and its shadow caster, kept while nothing changes. */
 import * as THREE from 'three';
-import type { Scene3D, Sheet3D, Solid3D } from '../scene3d';
+import type { Scene3D, Sheet3D } from '../scene3d';
 import { disposePaperTextures, type PaperPbr } from '../material';
 import { paperMaterialsForSheet } from '../material/fromSheet';
 import type { Decal3D } from './decals';
 import { hash01 } from '../../render/util';
 import { litBy } from './litMaterial';
+import { casterFor, type Look } from './look';
+import { solidGeometry, solidLook } from './solidLook';
 import type { LightUniforms } from './lighting';
-
-interface Look {
-  materials: THREE.MeshPhysicalMaterial[];
-  caster: THREE.ShaderMaterial | null;
-  /** Share of the light the whole sheet lets through (tissue, vellum, thin print paper). */
-  open?: number;
-  dispose(): void;
-}
 
 interface Entry {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>;
@@ -36,30 +30,6 @@ function geometryOf(s: Sheet3D): THREE.BufferGeometry {
   g.setIndex(new THREE.BufferAttribute(m.index, 1));
   m.groups.forEach((q, i) => g.addGroup(q.start, q.count, i));
   return g;
-}
-
-/**
- * Casts the shadow of a sheet. A painted film lets light through where it is thin: so many texels of the map stay open there. They
- * change from pass to pass, so the average is a shadow of the film's density.
- */
-function casterFor(pass: { value: number }, film: THREE.Texture | null): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    colorWrite: false,
-    defines: film ? { GD_FILM: '' } : {},
-    uniforms: { gdPass: pass, gdFilm: { value: film } },
-    vertexShader: 'varying vec2 vUvT; void main() { vUvT = uv; gl_Position = projectionMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec2 vUvT; uniform float gdPass; uniform sampler2D gdFilm;
-void main() {
-#ifdef GD_FILM
-  float t = 1.0 - texture2D(gdFilm, vUvT).a;
-  // (golden-ratio steps: after any number of passes each texel was open for its share of them)
-  float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))) + 0.61803399 * gdPass);
-  if (n < t) discard;
-#endif
-  gl_FragColor = vec4(1.0);
-}`,
-  });
 }
 
 /** Tape, glue or glitter: the painted film, lit. Its colour is stored premultiplied, so it is added to what shows through. */
@@ -87,20 +57,6 @@ function paperLook(s: Sheet3D, pass: { value: number }): Look {
   const p = paperMaterialsForSheet(s, { envDiffuse: false });
   const T = (p.front.userData.paperPbr as PaperPbr).transmittance;
   return { materials: [p.front, p.back, p.wall], caster: casterFor(pass, null), open: T >= 0.03 ? T : 0, dispose: () => p.dispose() };
-}
-
-function solidLook(s: Solid3D, pass: { value: number }): Look {
-  const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(...s.color, THREE.LinearSRGBColorSpace), roughness: s.roughness, ior: s.ior });
-  return { materials: [m], caster: casterFor(pass, null), dispose: () => m.dispose() };
-}
-
-function solidGeometry(s: Solid3D): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(s.mesh.position, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(s.mesh.normal, 3));
-  g.setIndex(new THREE.BufferAttribute(s.mesh.index, 1));
-  g.addGroup(0, s.mesh.index.length, 0);
-  return g;
 }
 
 /** Golden-ratio steps from a start of the sheet's own: any run of passes has its share of open ones, and two sheets differ. */

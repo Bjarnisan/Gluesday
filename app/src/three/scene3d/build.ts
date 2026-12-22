@@ -24,6 +24,7 @@ import { hash01 } from '../../render/util';
 import { thicknessFor } from '../../render/thickness';
 import { hashSeed } from '../../util/random';
 import { bendRadiusMm, drape, GAP_MM, makeGrid, sampleGrid, soften, stamp, supportUnder, type Grid } from './heightfield';
+import { glueSolids, isSolidGlue, type GlueSite } from './glue';
 import { prisms, type Block } from './solids';
 import { cleanRings, clipRing, triangulateSheet, type Tri2D } from './triangulate';
 import type { AreaLight3D, Decal, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
@@ -302,7 +303,18 @@ export class SceneBuilder {
         const m = piece ? mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)) : rl.layerMatrix;
         const F = frameOf(m, ppm);
         if (!(F.sx > 0) || !(F.sy > 0)) continue;
+        const glue = (what: Decal['what']) => {
+          if (!isSolidGlue(rl, piece, what)) return;
+          solids.push(...glueSolids({
+            what, rl, piece, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H,
+            toWorld: (x, y) => [F.a * x * F.sx - F.c * y * F.sy + F.e, F.b * x * F.sx - F.d * y * F.sy + F.f],
+            ground: (X, Y) => sampleGrid(ground, X, Y),
+            version: String(hashSeed(F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy, cardThick, project.id, W, H, ...placed.map((p) => p.version))),
+          } satisfies GlueSite));
+        };
+        if (piece) glue('under');
         for (const spec of piece ? this.specs(rl, piece, F, W, H) : this.filmSpecs(rl, F, W, H, ppm)) {
+          if (spec.decal && isSolidGlue(rl, piece, spec.decal.what)) continue;
           const box = worldBox(spec);
           if (!box || box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H) continue;
           const under = placed.filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
@@ -329,6 +341,7 @@ export class SceneBuilder {
           });
           if (hit.value.pads) solids.push({ id: `${spec.id}#foam`, layerId: rl.layer.id, kind: 'foam', mesh: hit.value.pads, meshVersion: version, color: [0.86, 0.86, 0.83], roughness: 0.95, opacity: 1, ior: 1.45 });
         }
+        glue(piece ? 'over' : 'layer');
       }
     }
     for (const map of [this.tris, this.meshes] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
@@ -338,7 +351,7 @@ export class SceneBuilder {
     const cam = cameraFor(project);
     this.stats.ms = typeof performance === 'undefined' ? 0 : performance.now() - t0;
     return {
-      version: String(hashSeed(...sheets.map((s) => `${s.id}:${s.meshVersion}:${s.materialVersion}`), solids.length, rigKey(rig))),
+      version: String(hashSeed(...sheets.map((s) => `${s.id}:${s.meshVersion}:${s.materialVersion}`), ...solids.map((s) => `${s.id}:${s.meshVersion}`), rigKey(rig))),
       widthMm: W, heightMm: H, cardThicknessMm: cardThick, topMm,
       table: layoutOf(project).surround === 'table',
       sheets, solids,
