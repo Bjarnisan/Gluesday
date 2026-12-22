@@ -29,7 +29,6 @@ import { useQuickEntry } from '../quick/entry';
 import { QuickNote } from '../quick/QuickLink';
 import { installCat } from '../cat/install';
 import { installAlive } from '../alive/install';
-import { installTheatre } from '../theatre/install';
 import { installSibling } from '../sibling/install';
 import './app.css';
 
@@ -44,6 +43,8 @@ const DevProbe = import.meta.env.DEV ? lazy(() => import('../diag/devCrash')) : 
 // the pop-up card (popup/): loaded when it is asked for
 const PopupDialog = lazy(() => import('./popup/PopupDialog'));
 const SnowflakeDialog = lazy(() => import('../snowflake/SnowflakeDialog'));
+// the toy theatre (theatre/): nothing of it is loaded until a show is asked for
+const ShowDialog = lazy(() => import('../theatre/ui/ShowDialog'));
 const QuickApp = lazy(() => import('../quick/QuickApp').then((m) => ({ default: m.QuickApp })));
 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
@@ -54,8 +55,6 @@ function ProjectLifecycle() {
   useEffect(() => installCat(), []);
   // the card that comes alive when left alone: the same, one timeout until then
   useEffect(() => installAlive(), []);
-  // experiment: the toy theatre, only with ?theatre=1
-  useEffect(() => installTheatre(), []);
   // the little sibling: off unless switched on, and then only its door
   useEffect(() => installSibling(), []);
   return null;
@@ -80,6 +79,12 @@ function DialogSwitch({ dialog }: { dialog: DialogId }) {
       return (
         <Suspense fallback={null}>
           <PopupDialog />
+        </Suspense>
+      );
+    case 'show':
+      return (
+        <Suspense fallback={null}>
+          <ShowDialog />
         </Suspense>
       );
     case 'about':

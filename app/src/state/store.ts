@@ -35,6 +35,7 @@ export type ToolId =
 export type DialogId =
   | null
   | 'new-project'
+  | 'show' // File > Put on a show: who plays (theatre/)
   | 'years' // View > Your card in fifty years (a view only)
   | 'cutting-mat' // AI selection + cut workspace for an image
   | 'snowflake' // fold, snip, unfold (snowflake/SnowflakeDialog)

@@ -51,7 +51,7 @@ export interface Mesh {
   count: number;
 }
 
-export const KIND = { paper: 0, cardboard: 1, crepe: 2, wood: 3, skin: 4, flame: 5, thread: 6 } as const;
+export const KIND = { paper: 0, cardboard: 1, crepe: 2, wood: 3, flame: 5, thread: 6, backdrop: 7 } as const;
 
 export interface Item {
   mesh: Mesh;
@@ -110,15 +110,22 @@ float shadow(sampler2DShadow m, mat4 M, float bias){
 void main(){
   vec3 albedo = uColor;
   if (uUseTex) { vec4 t = texture(uTex, vUv); if (t.a < 0.5) discard; albedo = t.rgb * uColor; }
-  if (uKind == 5) { o = vec4(albedo * uGlow, uAlpha); return; }
   vec3 V = normalize(uEye - vW);
+  if (uKind == 5) {
+    // a flame: blue at the wick, orange, then nearly white, and thin towards its edge
+    float h = vUv.y;
+    vec3 f = mix(vec3(0.12,0.2,0.7), albedo, smoothstep(0.02, 0.26, h));
+    f = mix(f, vec3(1.0,0.86,0.55), smoothstep(0.2, 0.45, h) * (1.0 - smoothstep(0.55, 0.95, h)) * vUv.x);
+    float rim = pow(abs(dot(normalize(vN), V)), 1.6);
+    o = vec4(f * uGlow, uAlpha * rim * (1.0 - smoothstep(0.7, 1.0, h))); return;
+  }
   vec3 N = normalize(vN); if (dot(N,V) < 0.0) N = -N;
   float amp = 0.10, freq = 1.3, mottle = 0.10;
   vec3 q = vO;
   if (uKind == 1) { amp = 0.16; freq = 1.0; mottle = 0.22; }
   if (uKind == 2) { amp = 0.34; freq = 0.5; mottle = 0.12; q = vO * vec3(2.6, 0.45, 2.6); }
   if (uKind == 3) { amp = 0.06; freq = 0.3; mottle = 0.45; q = vec3(vW.x*0.05, vW.y, vW.z*1.1); }
-  if (uKind == 4) { amp = 0.05; freq = 0.45; mottle = 0.12; }
+  if (uKind == 7) { amp = 0.03; mottle = 0.025; }
   if (uKind != 6) {
     float n0 = noise(q*freq);
     vec3 g = vec3(noise(q*freq+vec3(0.6,0,0)), noise(q*freq+vec3(0,0.6,0)), noise(q*freq+vec3(0,0,0.6))) - n0;
@@ -128,12 +135,14 @@ void main(){
     if (uKind == 1) albedo *= 1.0 - 0.3*step(0.83, noise(q*vec3(2.3,0.5,2.3)));
     if (uKind == 3) albedo *= 0.8 + 0.4*noise(vec3(vW.x*0.006, vW.z*0.09, 3.0));
   }
-  float wrap = uKind == 4 ? 0.35 : (uKind == 2 ? 0.2 : 0.0);
+  float wrap = uKind == 2 ? 0.2 : 0.0;
   vec3 toLamp = normalize(uLampPos - vW);
   vec3 toFoot = uFootPos - vW; float d = length(toFoot); toFoot /= d;
   float lamp = max((dot(N,toLamp)+wrap)/(1.0+wrap), 0.0) * shadow(uLampMap, uLamp, 0.0016);
-  float foot = max((dot(N,toFoot)+wrap)/(1.0+wrap), 0.0) * shadow(uFootMap, uFoot, 0.0012) / (1.0 + (d*d)/(115.0*115.0));
-  float sky = max(dot(N,uSkyDir), 0.0) * shadow(uSkyMap, uSky, 0.003);
+  // (the backdrop is lit evenly by the small lights: a row of them would print each flat on it several times over)
+  bool calm = uKind == 7;
+  float foot = max((dot(N,toFoot)+wrap)/(1.0+wrap), 0.0) * (calm ? 0.8 : mix(1.0, shadow(uFootMap, uFoot, 0.0012), 0.8)) / (1.0 + (d*d)/(115.0*115.0));
+  float sky = calm ? 0.62 : max(dot(N,uSkyDir), 0.0) * shadow(uSkyMap, uSky, 0.003);
   vec3 c = albedo * (uLampCol*lamp + uFootCol*foot + uSkyCol*sky + vec3(0.014,0.016,0.026));
   if (uKind == 6) c = albedo * (uLampCol*0.5 + uFootCol*0.25);
   o = vec4(c, uAlpha);

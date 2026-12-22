@@ -1,15 +1,38 @@
-/** Puts the show on: reads the card, writes the play, then either plays it over the app or records it as a film. */
-import { writeWebm, type Chunk } from '../film/webm';
+/** Puts the show on: reads the card, casts it, writes the play, then either plays it over the app or films it. */
+import { videoSink, type Video } from '../film/sink';
+import type { ShowChoice } from '../model/show';
 import type { Project } from '../model/types';
+import { mix } from '../sound/mix';
 import { Renderer } from './gl';
-import { readParts } from './parts';
-import { writePlay } from './play';
+import { readCard, stageParts, type Card } from './parts';
+import { writePlay, type Force } from './play';
+import { soundEvents } from './sound';
 import { buildShow } from './stage';
 
-export async function prepare(project: Project, canvas: HTMLCanvasElement, opts: { skill?: number; maps?: number } = {}) {
-  const parts = await readParts(project);
+const read = new WeakMap<Project, Promise<Card>>();
+
+/** The card taken apart, once per state of the card (the cast list, the show and the film share it). */
+export function cardOf(project: Project): Promise<Card> {
+  // (who plays does not change what the pieces look like)
+  let got = read.get(project);
+  if (!got) {
+    got = readCard(project);
+    read.set(project, got);
+    got.catch(() => read.delete(project));
+  }
+  return got;
+}
+
+export interface Options {
+  skill?: number;
+  maps?: number;
+  force?: Force;
+}
+
+export async function prepare(project: Project, canvas: HTMLCanvasElement, choice: ShowChoice | undefined = project.show, opts: Options = {}) {
+  const parts = stageParts(await cardOf(project), choice);
   const skill = opts.skill ?? parts.skill;
-  const play = writePlay(parts.cuts.map((c) => c.thing), skill, parts.seed);
+  const play = writePlay(parts.cuts.map((c) => c.thing), skill, parts.seed, opts.force);
   const renderer = new Renderer(canvas, opts.maps ?? 1024);
   const show = buildShow(renderer, parts, play);
   const draw = (t: number, samples: number, look = 0): void => {
@@ -17,99 +40,133 @@ export async function prepare(project: Project, canvas: HTMLCanvasElement, opts:
     const { items, lights } = show.frame(t, cam.eye);
     renderer.render(items, cam, lights, samples, (Math.round(t * 24) % 97) * 1.37);
   };
-  return { play, draw, dispose: () => renderer.dispose(), renderer };
+  return { play, skill, draw, dispose: () => renderer.dispose(), renderer };
 }
 
-/** The whole show as a WebM, drawn frame by frame (slower than it plays). */
-export async function recordShow(project: Project, o: { skill?: number; width?: number; height?: number; fps?: number; samples?: number; bitrate?: number } = {}): Promise<{ bytes: Uint8Array; lines: string[]; mistakes: string[] }> {
-  const width = o.width ?? 1280, height = o.height ?? 720, fps = o.fps ?? 24;
+export interface Film extends Video {
+  seconds: number;
+}
+
+export interface RecordOptions extends Options {
+  sound: boolean;
+  signal?: AbortSignal;
+  onProgress?: (p: number) => void;
+  want?: 'auto' | 'webm';
+  samples?: number;
+  /** How the file is kept small: the sink is told the film is this many times longer. */
+  lean?: number;
+}
+
+/** The whole show as a film, drawn picture by picture (slower than it plays). */
+export async function recordShow(project: Project, choice: ShowChoice | undefined, o: RecordOptions): Promise<Film> {
+  const width = 1280, height = 720, fps = 24;
+  const stop = (): void => {
+    if (o.signal?.aborted) throw new DOMException('cancelled', 'AbortError');
+  };
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const s = await prepare(project, canvas, { skill: o.skill, maps: 2048 });
-  const chunks: Chunk[] = [];
-  let failed: Error | null = null;
-  const encoder = new VideoEncoder({
-    output: (c) => {
-      const data = new Uint8Array(c.byteLength);
-      c.copyTo(data);
-      chunks.push({ data, timeMs: c.timestamp / 1000, key: c.type === 'key' });
-    },
-    error: (e) => (failed = e),
-  });
-  encoder.configure({ codec: 'vp09.00.31.08', width, height, bitrate: o.bitrate ?? 3_600_000, framerate: fps });
-  const frames = Math.round(s.play.duration * fps);
-  for (let i = 0; i < frames && !failed; i++) {
-    s.draw(i / fps, o.samples ?? 16);
-    s.renderer.gl.finish();
-    const frame = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / fps), duration: Math.round(1e6 / fps) });
-    encoder.encode(frame, { keyFrame: i % (fps * 2) === 0 });
-    frame.close();
-    // (let the page breathe and the encoder catch up)
-    while (encoder.encodeQueueSize > 4) await new Promise((r) => setTimeout(r, 5));
-    if (i % 4 === 0) await new Promise((r) => setTimeout(r, 0));
-    if (i % 48 === 0) console.log(`theatre: frame ${i} of ${frames}`);
+  const s = await prepare(project, canvas, choice, { ...o, maps: 2048 });
+  try {
+    stop();
+    const seconds = s.play.duration;
+    const sink = await videoSink(width, height, fps, o.want ?? 'auto', seconds * (o.lean ?? 1), o.sound);
+    try {
+      const frames = Math.round(seconds * fps);
+      for (let i = 0; i < frames; i++) {
+        stop();
+        s.draw(i / fps, o.samples ?? 14);
+        s.renderer.gl.finish();
+        await sink.add(canvas);
+        // (let the page breathe)
+        if (i % 3 === 0) {
+          o.onProgress?.((i / frames) * 0.97);
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+      const audio = o.sound ? mix(soundEvents(s.play, s.skill), seconds) : undefined;
+      stop();
+      return { ...(await sink.finish(audio)), seconds };
+    } finally {
+      sink.close();
+    }
+  } finally {
+    s.dispose();
   }
-  await encoder.flush();
-  encoder.close();
-  s.dispose();
-  if (failed) throw failed;
-  return { bytes: writeWebm(chunks, { width, height, codec: 'V_VP9', durationMs: s.play.duration * 1000 }), lines: s.play.lines, mistakes: s.play.mistakes };
 }
 
-const button = (label: string): HTMLButtonElement => {
+const button = (label: string, primary = false): HTMLButtonElement => {
   const b = document.createElement('button');
+  b.type = 'button';
   b.textContent = label;
-  b.style.cssText = 'font:600 15px system-ui;padding:8px 20px;border-radius:4px;border:0;background:#efe7d8;color:#2b2118;box-shadow:0 3px 0 #8a7a5c;cursor:pointer';
+  b.style.cssText = `font:600 15px system-ui;padding:8px 20px;border-radius:4px;border:0;background:${primary ? '#f1c65a' : '#efe7d8'};color:#2b2118;box-shadow:0 3px 0 #8a7a5c;cursor:pointer`;
   return b;
 };
 
-/** The show over the app, with the hall dark round it. The card is only read. */
-export async function putOnShow(project: Project): Promise<void> {
+export interface Hall {
+  onChange?: () => void;
+  onFilm?: () => void;
+}
+
+/** The show over the app, with the hall dark round it. The card is only read. Silent: the film has the sound. */
+export async function putOnShow(project: Project, hallDoes: Hall = {}, opts: Options = {}): Promise<void> {
   const hall = document.createElement('div');
   hall.dataset.testid = 'theatre';
   hall.setAttribute('role', 'dialog');
-  hall.setAttribute('aria-label', 'Toy theatre');
-  hall.style.cssText = 'position:fixed;inset:0;z-index:100;background:#0b0809;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px';
+  hall.setAttribute('aria-modal', 'true');
+  hall.setAttribute('aria-label', 'The show');
+  hall.style.cssText = 'position:fixed;inset:0;z-index:2000;background:#0b0809;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px';
   const canvas = document.createElement('canvas');
-  const wide = Math.min(window.innerWidth - 24, (window.innerHeight - 90) * (16 / 9));
+  const wide = Math.max(240, Math.min(window.innerWidth - 24, (window.innerHeight - 100) * (16 / 9)));
   canvas.style.cssText = `width:${wide}px;height:${(wide * 9) / 16}px`;
   canvas.width = Math.min(1280, Math.round(wide * Math.min(1.5, window.devicePixelRatio || 1)));
   canvas.height = Math.round((canvas.width * 9) / 16);
   const note = document.createElement('div');
+  note.setAttribute('role', 'status');
   note.style.cssText = 'color:#efe7d8;font:15px system-ui';
   note.textContent = 'Building the theatre…';
   const bar = document.createElement('div');
-  bar.style.cssText = 'display:flex;gap:10px';
-  const again = button('Again'), close = button('Close');
-  bar.append(again, close);
+  bar.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;justify-content:center';
+  const again = button('Again'), change = button('Change who plays'), film = button('Save as a film', true), close = button('Close');
+  bar.append(again, ...(hallDoes.onChange ? [change] : []), ...(hallDoes.onFilm ? [film] : []), close);
   hall.append(canvas, note, bar);
+  const before = document.activeElement as HTMLElement | null;
   document.body.append(hall);
 
   let gone = false, raf = 0, look = 0;
   let dispose = (): void => {};
   const leave = (): void => {
+    if (gone) return;
     gone = true;
     cancelAnimationFrame(raf);
     window.removeEventListener('keydown', key, true);
     dispose();
     hall.remove();
+    before?.focus?.();
   };
   const key = (e: KeyboardEvent): void => {
     // (nothing typed here may reach the card behind)
     e.stopPropagation();
     if (e.key === 'Escape') leave();
+    if (e.key === 'Tab') {
+      const all = [...bar.querySelectorAll('button')];
+      const i = all.indexOf(document.activeElement as HTMLButtonElement);
+      e.preventDefault();
+      all[(i + (e.shiftKey ? all.length - 1 : 1)) % all.length].focus();
+    }
   };
   window.addEventListener('keydown', key, true);
   close.onclick = leave;
+  change.onclick = () => (leave(), hallDoes.onChange?.());
+  film.onclick = () => (leave(), hallDoes.onFilm?.());
   close.focus();
   canvas.onpointermove = (e) => (look = (e.offsetX / canvas.clientWidth - 0.5) * 0.7);
   canvas.onpointerleave = () => (look = 0);
 
   try {
-    const s = await prepare(project, canvas);
-    dispose = s.dispose;
+    const s = await prepare(project, canvas, project.show, opts);
     if (gone) return s.dispose();
+    dispose = s.dispose;
     note.textContent = 'Move the mouse to look round the stage.';
     let began = performance.now(), eased = 0, samples = 6, still = false;
     again.onclick = () => ((began = performance.now()), (still = false));
@@ -131,6 +188,6 @@ export async function putOnShow(project: Project): Promise<void> {
     };
     tick();
   } catch (e) {
-    note.textContent = e instanceof Error ? e.message : String(e);
+    note.textContent = `The show could not start: ${e instanceof Error ? e.message : String(e)}`;
   }
 }
