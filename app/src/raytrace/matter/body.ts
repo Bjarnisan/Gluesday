@@ -114,10 +114,10 @@ fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
 /** Does a ray that leaves here towards w get past the higher fibres round it? */
 fn fibresLet(p: vec3f, w: vec3f, ng: vec3f) -> bool {
 /*?clear*/  if (bed.w > 0.0) {
-    // (from the skin of clear glue it still has to get down to its bed: a sheet that stands in the glue is in the way. The glue bends light steeper,
-    //  so the shadow beside an edge is narrower there than on bare card. Without this it broke off where the glue began, and what was left looked like stains)
-    let up = dot(w, ng); let side = (w - ng * up) / 1.48; let t = side + ng * sqrt(max(0.05, 1.0 - dot(side, side)));
-    if (up > 0.0 && solidBelow(bed.xyz, t, bed.w / dot(t, ng)).tri != NONE) { return false; }
+    // (from the skin of clear glue it still has to get down to its bed: a sheet that stands in or beside the glue is in the way. Without this the shadow
+    //  along an edge broke off where the glue began, and what was left on bare card looked like stains. Straight, not bent as glue would: with the true,
+    //  narrower shadow the bare spots still stood out)
+    if (dot(w, ng) > 0.0 && solidBelow(bed.xyz, w, max(4.0, bed.w)).tri != NONE) { return false; }
   }/*!*/
   return fibreH > 0.5 || fibres.kind < 0.5 || fibresOpen(fibres, p.xy, fibreH, w, ng); }
 fn absorption(depth: f32, col: vec3f) -> vec3f {
@@ -350,7 +350,7 @@ export const BODY_STEP = /* wgsl */ `
       }
 `;
 /** In main(), before the next ray starts: light stopped between the fibres is scattered once more there. */
-export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9))); gleamRoof = select(1.0, 0.1, skinHit == 2u);
+export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9))); gleamRoof = select(1.0, 0.1, skinHit == 2u); gleamWave = skinHit == 0u && s.m < 0.5;
       if (!fibresLet(p, wi, ng)) {
         thr *= max(col, vec3f(0.02)); wi = cosineDir(rand2(), ng); mirrored = vec3f(0.0); gleam = vec3f(0.0);
       }

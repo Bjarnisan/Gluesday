@@ -442,7 +442,7 @@ A piece without a print is a sheet dyed in its own colour: its clouds, pale spec
 (`paleness`, `gainOf`, `specksOf`), as in 3D paper. It varies in how light it is, never in hue.
 
 Hot glue is clear where it is thinner than 0.6 mm and milky, yellowish white where it is thick (`HOT_CLEAR`). By candlelight and at the fireside a small flame
-lights a tall streak on the wall above it (`GLEAM_STREAK` in `gleam.ts`); glossy paper mirrors that.
+lights a tall streak on the wall above it (`GLEAM_STREAK` in `gleam.ts`); glossy paper mirrors that, drawn wide since it is never quite even (`gleamWave`).
 
 Light that leaves the paper under clear glue starts from the skin of the glue. It must first get past any sheet that stands in it (`bed` in `body.ts`):
 without that the shadow beside an edge broke off where glue covered it, and what was left on bare card looked like stains.

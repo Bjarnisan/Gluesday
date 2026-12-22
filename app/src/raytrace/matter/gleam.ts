@@ -10,11 +10,14 @@ export const GLEAM_WGSL = /* wgsl */ `
 var<private> gleam: vec3f;
 /** The share of the ceiling it sees. (Glue mirrors 4 %: a bright ceiling, the same all over a bead, gave deep red twice the green it has, a grey veil.) */
 var<private> gleamRoof: f32;
+/** Glossy paper and stickers: never quite even, so what they mirror is drawn wide, sideways most. */
+var<private> gleamWave: bool;
 // (radiance; a white card shows about 0.7)
 const GLEAM_WINDOW = 4.5;
 const GLEAM_CEILING = 0.42;
 const GLEAM_LAMP = 6.0;
 const GLEAM_STREAK = 7.0;     // times what the flame gives a white card
+const GLEAM_HEARTH = 4.0;
 const GLEAM_ROOF = 1700.0;    // mm from the table to the ceiling
 fn gleamL(o: vec3f, d: vec3f) -> vec3f {
   if (gleam.x + gleam.y + gleam.z <= 0.0 || P.lightCount == 0u || d.z <= 0.0) { return vec3f(0.0); }
@@ -40,7 +43,9 @@ fn gleamL(o: vec3f, d: vec3f) -> vec3f {
     // the wall behind it (a hearth: all of its stones)
     L += own * 1.5 * exp((dot(d, to) - 1.0) * select(14.0, 6.0, size > 60.0));
     // a flame lights the wall right above it in a tall streak: that is what the waves of glossy paper catch of a candle, which itself stands too low
-    if (size < 15.0) { let across = 1.0 - dot(normalize(d.xy + vec2f(1e-5)), normalize(way.xy + vec2f(1e-5))); L += own * GLEAM_STREAK * exp(-across * 32.0) * smoothstep(0.2, 0.45, d.z) * (1.0 - smoothstep(0.72, 0.93, d.z)); }
+    if (size < 15.0) { let across = 1.0 - dot(normalize(d.xy + vec2f(1e-5)), normalize(way.xy + vec2f(1e-5))); L += own * GLEAM_STREAK * exp(-across * select(32.0, 5.0, gleamWave)) * smoothstep(0.2, 0.45, d.z) * (1.0 - smoothstep(0.72, 0.93, d.z)); }
+    // (a hearth is wider and further off: a glow on that side)
+    if (gleamWave && size > 60.0) { L += own * GLEAM_HEARTH * exp((dot(normalize(d.xy + vec2f(1e-5)), normalize(way.xy)) - 1.0) * 2.5) * (1.0 - smoothstep(0.72, 0.93, d.z)); }
     // the ceiling: a lamp shade throws a round pool on it, a flame a soft glow
     let r = length(d.xy / d.z - way.xy / GLEAM_ROOF); L += own * gleamRoof * select(0.5 * exp(-r * r), 1.7 * (1.0 - smoothstep(0.40, 0.45, r)) * exp(-r * r), size > 15.0 && size < 60.0);
   }
