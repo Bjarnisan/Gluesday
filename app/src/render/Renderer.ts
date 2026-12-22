@@ -538,6 +538,7 @@ export class Renderer {
     if (!this.deferFullPiece || this.kit.isReady(...PIECE_FULL)) return this.kit.program(...PIECE_FULL);
     if (this.fullPieceFailed) return lean;
     this.missedFullPiece = true;
+    this.standInDrawn = true;
     this.fullPieceWait ??= this.kit.programAsync(...PIECE_FULL).then(
       () => {
         this.fullPieceWait = null;
@@ -558,6 +559,14 @@ export class Renderer {
   missedFullPiece = false;
   private fullPieceWait: Promise<void> | null = null;
   private fullPieceFailed = false;
+
+  /** The picture on screen holds a lean stand-in (cleared whenever the view's scene is drawn again). */
+  private standInDrawn = false;
+
+  /** True while something in the picture on screen is waiting for the full piece program. */
+  pieceStandIn(): boolean {
+    return this.standInDrawn && this.fullPieceWait !== null;
+  }
 
   /** The compile that draws are waiting for, or null. It resolves when the next frame will have the feature. */
   pieceWait(): Promise<void> | null {
@@ -747,6 +756,7 @@ export class Renderer {
         const sk = this.sceneKey(input, sq);
         let sceneRan = false;
         if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
+          this.standInDrawn = false;
           f.info = this.drawScene(input, reg, f);
           f.sceneKey = sk;
           f.capKey = null;
@@ -1025,6 +1035,7 @@ export class Renderer {
       const sk = this.viewSceneKey(input, r);
       let sceneRan = false;
       if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
+        this.standInDrawn = false;
         f.info = this.drawScene(input, r, f);
         f.sceneKey = sk;
         f.capKey = null;
@@ -2628,9 +2639,7 @@ export class Renderer {
     // across the piece texture), with a tiny per-piece wobble. pmm lives in the piece's texel space,
     // so the grain turns with the layer (the paper is cut first, then rotated when glued)
     const ga = paperGrainAngle(piece, (hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(rl.layer.id, piece.key, 'gw') - 0.5) * 0.07);
-    // (the dots of the Hole-Punch font come out of a punch, whatever tool cuts the other letters)
-    const punched = rl.layer.kind === 'text' && rl.layer.fontId === 'punch-dots' && (look.cut.tool === 'scissors' || look.cut.tool === 'knife');
-    const lip = look.paper.clearFilm ? 0 : punched ? bladeLip('punch', look.cut.skill) : look.cut.tool === 'knife' ? bladeLip('knife', look.cut.skill) : 0;
+    const lip = look.paper.clearFilm ? 0 : look.cut.punched ? bladeLip('punch', look.cut.skill) : look.cut.tool === 'knife' ? bladeLip('knife', look.cut.skill) : 0;
     this.setPaper(prog, paper, look.paper, { ...look.cut, lip }, base, print, {
       strength: project.finish.paperTexture ?? 1,
       grain: [Math.cos(ga), Math.sin(ga)],

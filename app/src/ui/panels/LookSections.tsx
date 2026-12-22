@@ -386,7 +386,7 @@ export function PaperSection(props: Props) {
       </Setting>
       {inkBleedSliderShown(hasPrint, look.type) && (
         <Setting level="more" changed={ovr('inkBleed')}>
-        <Slider label={L('Ink bleed', 'inkBleed')} fx="colourBleed" value={look.inkBleed ?? 0.5} min={0} max={1} step={0.01} ends={['Crisp', 'Bleeding']} {...fmt('inkBleed', pct, pctText)} hint="How far the printed colours soak into the watercolour paper: to the right the edges run and the colours mix more" onChange={(v) => set({ inkBleed: v }, 'inkBleed')} />
+        <Slider label={L('Water', 'inkBleed')} fx="colourBleed" value={look.inkBleed ?? 0.5} min={0} max={1} step={0.01} ends={['Dry', 'Wet']} {...fmt('inkBleed', pct, pctText)} hint="How much water the picture is painted with: to the right the colours run and mix more, all the way to the left it stays a crisp print" onChange={(v) => set({ inkBleed: v }, 'inkBleed')} />
         </Setting>
       )}
       <Setting level="more" changed={ovr('aging')}>

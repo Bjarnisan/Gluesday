@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { PageId } from '../../../../model/pages';
 import type { Scene3D } from '../../../../three/scene3d/types';
-import { bookSize, poseBook, type Book, type Pose } from '../book';
+import { bookSize, edgeIn, poseBook,type Book, type Pose } from '../book';
 import { swingStep, type Swing } from '../motion';
 import { eyeProjector, ORBIT_FOV } from '../project';
 
@@ -45,6 +45,17 @@ describe('the folded card, posed', () => {
     // a card opening upwards stands as a tent: the fold on top
     const tent = poseBook(book('top'), at({ theta: 1.3, stand: 1 }), 't');
     expect(tent.max[2]).toBeGreaterThan(100);
+  });
+
+  it('a hand finds the edge of a standing card where the card is drawn', () => {
+    for (const fold of ['side', 'top'] as const) {
+      const b = book(fold), turn = { angle: 0.7, pivot: [40, -60] as [number, number] };
+      for (const theta of [0.6, 1.4, 2.2]) {
+        const pose = at({ theta, stand: 1 });
+        const drawn = poseBook(b, pose, 's', turn).edge;
+        edgeIn(b, pose, turn).forEach((p, i) => p.forEach((v, k) => expect(Math.abs(v - drawn[i][k]), `${fold} ${theta}`).toBeLessThan(1)));
+      }
+    }
   });
 
   it('the outer edge goes from one side of the card to the other', () => {

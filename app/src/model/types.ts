@@ -89,6 +89,8 @@ export interface CutParams {
   roughness: number;
   /** Changing the seed ("re-cut") produces a new random but deterministic cut. */
   seed: number;
+  /** Build-time only (never saved): stamped out with a paper punch (Hole-Punch Dots), so the outline is exact at every level. */
+  punched?: boolean;
 }
 
 export interface PaperParams {
@@ -106,7 +108,7 @@ export interface PaperParams {
   thicknessMm?: number;
   gloss?: number;
   showThrough?: number;
-  /** Watercolour paper only: how far a printed picture bleeds into the paper, 0..1 (0 = crisp, undefined / 0.5 = the designed look, 1 = twice as much). */
+  /** Watercolour paper only (slider Water): how much water it is painted with, 0..1 (0 = a crisp print, undefined / 0.5 = the designed look, 1 = twice as much). */
   inkBleed?: number;
   /** EXPERIMENT (exp/crayon): hand-drawn crayon / felt-tip / pencil / paint strokes (build/marks). */
   marks?: import('../build/marks/types').Marks;
@@ -245,6 +247,8 @@ export interface ImageLayer extends LayerBase {
   sourceAssetId: ID;
   /** Greyscale mask asset (white = keep), same pixel size as the source. null = whole crop rectangle. */
   maskAssetId: ID | null;
+  /** Whole pictures on watercolour paper: the subject the painter works from (ai/paintSubject.ts), a mask of picture `of`. Not a cut. */
+  paintSubject?: { of: ID; mask: ID };
   /** Region of the source used (source px). */
   crop: CropRect;
   /** Canvas px per source px at transform.scale = 1. */

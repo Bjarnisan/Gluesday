@@ -6,6 +6,8 @@
  * `insideLeft` are there for the four-page card (their pages only need a picture).
  */
 
+import { SHEET, type PageId } from '../model/pages';
+
 export type SheetId = 'a4' | 'letter';
 export const SHEETS: Record<SheetId, { name: string; shortMm: number; longMm: number }> = {
   a4: { name: 'A4', shortMm: 210, longMm: 297 },
@@ -40,6 +42,8 @@ export interface Edges {
 }
 
 export type Face = 'front' | 'back' | 'insideLeft' | 'insideRight';
+
+const FACE_OF: Record<PageId, Face> = { front: 'front', back: 'back', 'inside-left': 'insideLeft', 'inside-right': 'insideRight' };
 
 export interface Panel {
   face: Face;
@@ -92,10 +96,11 @@ export function foldLayout(cardW: number, cardH: number, sheet: SheetId | null, 
   // the sheet turns around an axis parallel to the fold, so the inside comes out upright
   const flip = (fold === 'side') === sheetW > sheetH ? 'short' : 'long';
 
-  const panel = (face: Face, page: 0 | 1, second: boolean): Panel => {
+  // (where each page lies on the sheet, and which way up, is the page model's: SHEET)
+  const panel = (id: PageId, page: 0 | 1, second: boolean): Panel => {
     const box = fold === 'side' ? { x: flat.x + (second ? flat.w / 2 : 0), y: flat.y, w: flat.w / 2, h: flat.h } : { x: flat.x, y: flat.y + (second ? flat.h / 2 : 0), w: flat.w, h: flat.h / 2 };
     const cut = fold === 'side' ? { left: !second, right: second, top: true, bottom: true } : { left: true, right: true, top: !second, bottom: second };
-    return { face, page, box, turned: face === 'back' && fold === 'top', cut };
+    return { face: FACE_OF[id], page, box, turned: SHEET[fold].turned.includes(id), cut };
   };
   return {
     sheetW,
@@ -104,7 +109,7 @@ export function foldLayout(cardW: number, cardH: number, sheet: SheetId | null, 
     flat,
     fold,
     flip,
-    panels: [panel('back', 0, false), panel('front', 0, true), panel('insideLeft', 1, false), panel('insideRight', 1, true)],
+    panels: [...SHEET[fold].outside.map((id, i) => panel(id, 0, i === 1)), ...SHEET[fold].inside.map((id, i) => panel(id, 1, i === 1))],
   };
 }
 

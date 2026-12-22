@@ -30,16 +30,17 @@ export function casterFor(pass: { value: number }, film: THREE.Texture | null): 
     side: THREE.BackSide,
     colorWrite: false,
     defines: film ? { GD_FILM: '' } : {},
-    uniforms: { gdPass: pass, gdFilm: { value: film } },
-    vertexShader: 'varying vec2 vUvT; void main() { vUvT = uv; gl_Position = projectionMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec2 vUvT; uniform float gdPass; uniform sampler2D gdFilm;
+    // (gdTop: place in the stack and how much of an edge shadow it makes, for ring.ts, which draws the casters with colour; pass below 0)
+    uniforms: { gdPass: pass, gdFilm: { value: film }, gdTop: { value: new THREE.Vector2(0, 0) } },
+    vertexShader: 'varying vec2 vUvT; varying float vZ; void main() { vUvT = uv; vZ = position.z; gl_Position = projectionMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vUvT; varying float vZ; uniform vec2 gdTop; uniform float gdPass; uniform sampler2D gdFilm;
 void main() {
 #ifdef GD_FILM
   float t = 1.0 - texture2D(gdFilm, vUvT).a;
   // (golden-ratio steps: any run of passes spreads its thresholds evenly)
-  if (fract(0.5 + 0.61803399 * gdPass) < t) discard;
+  if (gdPass < 0.0 ? t > 0.95 : fract(0.5 + 0.61803399 * gdPass) < t) discard;
 #endif
-  gl_FragColor = vec4(1.0);
+  gl_FragColor = vec4(vZ, gdTop, 1.0);
 }`,
   });
 }

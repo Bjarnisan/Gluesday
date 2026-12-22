@@ -93,6 +93,8 @@ export interface WireSource {
   mask: Raster;
   /** Image layers: the worker resamples the mask itself (maskResample.ts) from a cached 'mask' resource. */
   maskSpec?: { maskId: number; crop: MaskCrop };
+  /** PieceSource.subject, resampled in the worker like maskSpec. */
+  subject?: { maskId: number; crop: MaskCrop };
   outline?: Ring[];
   originX: number;
   originY: number;

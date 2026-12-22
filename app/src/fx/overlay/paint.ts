@@ -11,6 +11,7 @@ import { addAngles, droopAngles, foldAngleDeg, foldRestDeg, peelAngles, poseFrom
 import { crackAt, gapAt, inRings, ringBounds } from '../rip';
 import { posedTime } from '../timing';
 import { clamp, clamp01, lerp, smooth, type Pt } from '../types';
+import { drawPick, type CraftPlay } from './pickOff';
 import { makeBar, makePart, newCanvas, type Bar, type Canvas, type Ctx, type PartPicture, type Sprite, type View } from './sprites';
 
 /** Where the light comes from (the card's main light), and the viewer: straight above the card's centre. */
@@ -32,13 +33,18 @@ export class Pictures {
   private bars = new Map<string, Bar>();
   private parts = new Map<number, PartPicture>();
   private balls = new Map<number, { canvas: Canvas; k: number; mm: number }>();
+  private left: PartPicture | null = null;
   constructor(readonly sprite: Sprite, readonly plan: PiecePlan) {}
-  bar(which: 'pull' | 'whole' | 'left' | 'right'): Bar {
+  /** `pull`: what comes off first. `second`: the half that is left, peeled from the other end. The rest: the sides of a tear. */
+  bar(which: 'pull' | 'second' | 'whole' | 'left' | 'right'): Bar {
     let b = this.bars.get(which);
     if (!b) {
       const p = this.plan;
-      if (which === 'pull') b = makeBar(this.sprite, p, p.pull, []);
-      else {
+      if (which === 'pull' || which === 'second') {
+        // (a piece torn up in the hand still comes off the card whole)
+        const part = which === 'second' ? p.parts[1] : p.outcome.disposal === 'tear-up' ? null : p.parts[0];
+        b = makeBar(this.sprite, p, p.pull + (which === 'second' ? Math.PI : 0), part?.sides ?? [], part?.outline);
+      } else {
         const path = p.tear!.path;
         const along = Math.atan2(path[path.length - 1][1] - path[0][1], path[path.length - 1][0] - path[0][0]);
         b = makeBar(this.sprite, p, along, which === 'whole' ? [] : [{ path, left: which === 'left' }]);
@@ -51,6 +57,11 @@ export class Pictures {
     let q = this.parts.get(i);
     if (!q) this.parts.set(i, (q = makePart(this.sprite, this.plan, this.plan.parts[i])));
     return q;
+  }
+  /** The corner that stays behind for a moment. */
+  scrap(): PartPicture {
+    const q = this.plan.scrap!;
+    return (this.left ??= makePart(this.sprite, this.plan, { ...this.plan.parts[0], sides: q.sides, outline: q.outline, centre: q.centre }));
   }
   ball(i: number, make: () => { canvas: Canvas; k: number; mm: number }): { canvas: Canvas; k: number; mm: number } {
     let q = this.balls.get(i);
@@ -70,6 +81,8 @@ export class Pictures {
 export const stripsFor = (L: number): number => clamp(2 * Math.round(L / 2.6), 10, 26);
 const SHADOW_RES = 1 / 6;
 const LIFT_MM = 9;
+/** The darkest a bent sheet gets, next to the same paper lying flat. */
+const ROOM_LIGHT = 0.72;
 
 interface WholePose {
   strips: Strip[];
@@ -85,14 +98,18 @@ export function removalAngles(p: PiecePlan, L: number, u: number): { angles: num
   const o = p.outcome;
   const N = stripsFor(L);
   if (u <= 0) return { angles: new Array<number>(N).fill(0), anchor: 0, z: 0 };
-  if (o.removal === 'peel') {
+  // (a piece that rips is always peeled: the curl shows where it has left the card, and the tear runs under it)
+  const how = o.removal === 'rip' ? 'peel' : o.removal;
+  if (how === 'peel') {
     const front = L * lerp(u, u * u, 0.45);
     const tight = p.kind === 'sticker' || p.kind === 'tape' ? 0.45 : 1;
-    const r = Math.min(p.paper.curlRadiusMm * tight, L * 0.42);
-    const most = lerp(2.5, 0.55, smooth((u - 0.5) / 0.5));
-    return { angles: peelAngles(N, L, front, r, most), anchor: front, z: 0 };
+    // (a tear is watched: the sheet rolls back tighter and a little off the card, so that it is plain where it has left)
+    const rips = o.removal === 'rip';
+    const r = rips ? Math.min(p.paper.curlRadiusMm * tight * 0.5, L * 0.22) : Math.min(p.paper.curlRadiusMm * tight, L * 0.42);
+    const most = lerp(rips ? 2.8 : 2.5, rips ? 1.4 : 0.55, smooth((u - 0.5) / 0.5));
+    return { angles: peelAngles(N, L, front, r, most), anchor: front, z: rips ? 4 * smooth(u * 2) : 0 };
   }
-  if (o.removal === 'bend') {
+  if (how === 'bend') {
     // it bends as one piece, then the far end lets go and it springs flat (or keeps a kink)
     const front = L * smooth(u / 0.72);
     const most = 0.8 * (1 - 0.35 * p.paper.stiffness);
@@ -108,6 +125,12 @@ export function removalAngles(p: PiecePlan, L: number, u: number): { angles: num
   return { angles: new Array<number>(N).fill(0), anchor: 0, z: LIFT_MM * smooth(u) };
 }
 
+/** What lies on top of a leaving piece covers it until it has come free, then not at all: no half-seen paper. */
+const under = (v: number): number => (v < 0.12 ? 1 : 0);
+
+/** Taken away by hand with no place on the desk to go to. */
+const inHand = (p: PiecePlan): boolean => p.outcome.disposal === 'hand' && !p.toDesk;
+
 const mid = (s: readonly Strip[]): { x: number; z: number } => {
   let x = 0, z = 0;
   for (const q of s) {
@@ -120,6 +143,8 @@ const mid = (s: readonly Strip[]): { x: number; z: number } => {
 export class Painter {
   private scratch: [Canvas, Ctx] = newCanvas(1, 1);
   private shadow: [Canvas, Ctx] = newCanvas(1, 1);
+  /** One strip at a time is shaded here, so that its shade never falls on the strips already drawn under it. */
+  private strip: [Canvas, Ctx] = newCanvas(1, 1);
   private scene!: Scene;
   private w = 0;
   private h = 0;
@@ -141,6 +166,11 @@ export class Painter {
     }
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.clearRect(0, 0, w, h);
+  }
+
+  /** A craft box thing on its way off (pickOff.ts). */
+  pick(play: CraftPlay, t: number, alpha: number): void {
+    drawPick(this.ctx, this.scene, play, t, alpha);
   }
 
   /** A picture lying still on the card. Drawn on whole pixels when the view has not changed since it was taken. */
@@ -287,20 +317,32 @@ export class Painter {
         if (back) {
           x.transform(-1, 0, 0, 1, 2 * xa + w, 0);
         }
+        const sa = -Math.sin(s.angle);
+        // (the lamp is never the only light: a side turned from it still gets the room's)
+        const rel = pass ? Math.max(ROOM_LIGHT, this.lit(sa * cs, sa * sn, Math.cos(s.angle))) * (back ? 0.93 : 1) : 1;
+        let img = back && pass ? b.back : b.front, from = src;
+        if (Math.abs(rel - 1) >= 0.015) [img, from] = [this.shaded(img, src, sw, rel), 0];
         x.globalAlpha = pass ? 1 : clamp01(z / 4);
-        x.drawImage(back && pass ? b.back : b.front, src, 0, sw, b.front.height, xa - e, v - b.W / 2, w + 2 * e, b.W);
+        x.drawImage(img, from, 0, sw, b.front.height, xa - e, v - b.W / 2, w + 2 * e, b.W);
         x.restore();
-        if (pass) {
-          const sa = -Math.sin(s.angle);
-          if (Painter.tone(x, this.lit(sa * cs, sa * sn, Math.cos(s.angle)) * (back ? 0.93 : 1))) {
-            x.globalCompositeOperation = 'source-atop';
-            x.fillRect(xa - e, v - b.W / 2, w + 2 * e, b.W);
-            x.globalCompositeOperation = 'source-over';
-          }
-          x.globalAlpha = 1;
-        }
+        x.globalAlpha = 1;
       }
     }
+  }
+
+  /** The slice `src`..`src + sw` of a bar's picture in the light `rel`, at the top left of the strip canvas. */
+  private shaded(img: Canvas, src: number, sw: number, rel: number): Canvas {
+    const w = Math.ceil(sw), h = img.height;
+    if (this.strip[0].width < w || this.strip[0].height < h) this.strip = newCanvas(Math.max(w, this.strip[0].width), Math.max(h, this.strip[0].height));
+    const [c, x] = this.strip;
+    x.globalCompositeOperation = 'source-over';
+    x.globalAlpha = 1;
+    x.clearRect(0, 0, c.width, c.height);
+    x.drawImage(img, src, 0, sw, h, 0, 0, sw, h);
+    Painter.tone(x, rel);
+    x.globalCompositeOperation = 'source-atop';
+    x.fillRect(0, 0, sw, h);
+    return c;
   }
 
   private flat(q: PartPicture, at: Pt, turn: number, z: number): void {
@@ -317,6 +359,7 @@ export class Painter {
     const m = part.mesh!;
     const pts = crumpleAt(m, k);
     const paper = getPaperType(plan.paper.id);
+    const reverse = paper.dyedThrough ? (plan.tint ?? paper.backColor) : paper.backColor;
     const solid = smooth((k - 0.35) / 0.35);
     const tris = m.triangles
       .map((t) => {
@@ -384,10 +427,10 @@ export class Painter {
       if (solid > 0 && inside > 1) {
         // a ball shows both sides of the paper, and no holes
         x.globalAlpha = solid;
-        x.fillStyle = back ? paper.backColor : paper.coreColor;
+        x.fillStyle = back ? reverse : paper.coreColor;
         x.fill();
       }
-      x.globalAlpha = back ? 0.12 + 0.88 * (1 - solid) : 1;
+      x.globalAlpha = back && !paper.dyedThrough ? 0.12 + 0.88 * (1 - solid) : 1;
       const iq = 1 / q.k;
       pattern.setTransform(new DOMMatrix([a11 * iq, a21 * iq, a12 * iq, a22 * iq, tx - (a11 * q.wMm) / 2 - (a12 * q.hMm) / 2, ty - (a21 * q.wMm) / 2 - (a22 * q.hMm) / 2]));
       x.fillStyle = pattern;
@@ -431,23 +474,23 @@ export class Painter {
     }
     const { removeMs, totalMs } = p.time;
     if (p.outcome.removal === 'wipe') return this.wipe(pics, clamp01(t / totalMs), alpha);
-    const v = clamp01((t - removeMs) / (totalMs - removeMs));
-    const td = posedTime(t, stepMs, t >= removeMs ? totalMs : removeMs);
-    const vd = clamp01((td - removeMs) / (totalMs - removeMs));
-    const cover = covers ? { path: covers, k: 1 - smooth(v / 0.35) } : null;
-    // it settles on the desk and hands over to it
-    const a = alpha * (p.outcome.disposal === 'hand' ? 1 - smooth((v - 0.1) / 0.9) : 1 - smooth((t - (totalMs - 80)) / 80));
+    // (with a corner left behind the piece is away before the second pull)
+    const main = totalMs - (p.time.pullMs ?? 0);
+    const v = clamp01((t - removeMs) / (main - removeMs));
+    const td = posedTime(t, stepMs, t >= removeMs ? main : removeMs);
+    const vd = clamp01((td - removeMs) / (main - removeMs));
+    const cover = covers ? { path: covers, k: under(v) } : null;
+    // paper does not fade: it lies on the desk until the desk's own scrap takes its place, in one frame (stage.ts). Only
+    // what a hand carries away, with nowhere to put it down, goes out of sight
+    const a = alpha * (inHand(p) ? 1 - smooth((v - 0.1) / 0.9) : 1);
 
     if (p.outcome.removal === 'rip') {
-      this.scrap(pics, t, alpha, covers);
-      if (t < removeMs) {
-        this.open(p, p.diagMm, p.centre, 12);
-        this.tearing(pics, crackAt(p.tear!.crack, td), 0, !!p.scrap, p.centre, 0);
-        this.close(alpha, cover);
-        return;
+      if (p.outcome.parts > 1 && p.parts.length > 1) return this.halves(pics, t, td, alpha, covers);
+      if (p.scrap) {
+        const front = this.tearFront(pics, td);
+        this.leftover(pics, t, alpha, covers, front);
+        if (front !== null) this.intact(pics, front, alpha, covers);
       }
-      this.parts(pics, v, vd, a, cover, 0);
-      return;
     }
     if (p.outcome.disposal === 'tear-up') {
       const f = clamp01((p.tear!.toMs - removeMs) / (totalMs - removeMs));
@@ -455,7 +498,7 @@ export class Painter {
         const flatten = 1 - smooth(vd / (f * 0.35));
         this.open(p, p.diagMm, p.centre, 14);
         if (flatten > 0.02) this.whole(pics, td, 0, 0, flatten);
-        else this.tearing(pics, crackAt(p.tear!.crack, td - p.tear!.fromMs), LIFT_MM, false, p.centre, 0);
+        else this.tearing(pics, crackAt(p.tear!.crack, td - p.tear!.fromMs), LIFT_MM);
         this.close(alpha, cover);
       } else this.parts(pics, (v - f) / (1 - f), (vd - f) / (1 - f), a, cover, LIFT_MM);
       return;
@@ -476,20 +519,73 @@ export class Painter {
   }
 
   private restPoint(p: PiecePlan, part: PartPlan, go: number): Pt {
-    if (p.outcome.disposal === 'hand') return part.centre;
+    if (inHand(p)) return part.centre;
     return [lerp(part.centre[0], part.rest.at[0], go), lerp(part.centre[1], part.rest.at[1], go)];
   }
 
-  /** The sheet in one piece: coming off (v = 0) and then on its way (`go` = share of the way). `bent` scales its bend. */
-  private whole(pics: Pictures, td: number, v: number, go: number, bent: number): void {
+  /** How far the sheet is off the card at `td`: a tearing one moves with its crack, in jumps and waits (DOC-158). */
+  private offShare(p: PiecePlan, td: number, ms: number): number {
+    const u = clamp01(td / ms);
+    if (p.outcome.removal !== 'rip' || !p.tear) return u;
+    // (the lift leads and the crack only catches it: one movement, not a line and then a piece that goes)
+    return clamp01(lerp(u, crackAt(p.tear.crack, td) / p.tear.lengthMm, 0.2));
+  }
+
+  /**
+   * A tear runs with the peel: up to where the lift has got (mm along the pulled bar, whole strips) the paper is in the
+   * air and torn; from there on it still lies whole on the card. null once the first part is free.
+   */
+  private tearFront(pics: Pictures, td: number): number | null {
     const p = pics.plan;
+    if (p.outcome.removal !== 'rip' || !p.tear || td >= p.time.removeMs || p.outcome.disposal === 'tear-up') return null;
     const b = pics.bar('pull');
+    const ds = b.L / stripsFor(b.L);
+    return Math.floor(Math.min(b.L, removalAngles(p, b.L, this.offShare(p, td, p.time.removeMs)).anchor) / ds + 1e-6) * ds;
+  }
+
+  /** Narrows the scratch to what is on one side of the lift: still on the card (`beyond`) or already off it. */
+  private clipAt(pics: Pictures, front: number, beyond: boolean): void {
+    const b = pics.bar('pull');
+    const x = this.scratch[1];
+    const { view } = this.scene;
+    const c = Math.cos(b.angle), s = Math.sin(b.angle);
+    const far = 20_000, to = beyond ? far : -far;
+    const at = (d: number, e: number): Pt => [b.o[0] + c * d - s * e, b.o[1] + s * d + c * e];
+    // (the two sides overlap by a device px or so: meeting edge to edge they would leave a hair of card showing)
+    front += (beyond ? -1.5 : 1.5) / view.k;
+    x.setTransform(view.k, 0, 0, view.k, view.ox, view.oy);
+    x.beginPath();
+    [at(front, -far), at(to, -far), at(to, far), at(front, far)].forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py)));
+    x.clip();
+  }
+
+  /** The paper the lift has not reached: whole, no crack in it. */
+  private intact(pics: Pictures, front: number, alpha: number, covers: Path2D | null): void {
+    const p = pics.plan;
+    const x = this.scratch[1];
+    this.open(p, p.diagMm, p.centre, 0);
+    x.save();
+    this.clipAt(pics, front, true);
+    this.still(pics.sprite, 1, x);
+    x.restore();
+    this.close(alpha, covers ? { path: covers, k: 1 } : null);
+  }
+
+  /**
+   * The sheet in one piece: coming off (v = 0) and then on its way (`go` = share of the way). `bent` scales its bend.
+   * A piece torn in half: each half in turn (`half`), with its own progress off the card (`u`).
+   */
+  private whole(pics: Pictures, td: number, v: number, go: number, bent: number, half?: { i: 0 | 1; u: number }): void {
+    const p = pics.plan;
+    const b = pics.bar(half?.i ? 'second' : 'pull');
     const { removeMs } = p.time;
-    const u = clamp01(td / removeMs);
+    const u = half ? half.u : this.offShare(p, td, removeMs);
     const N = stripsFor(b.L);
     const r = removalAngles(p, b.L, u);
     if (u < 1) {
-      this.bar(b, { strips: poseFromAngles(r.angles, b.L, r.anchor), o: b.o, angle: b.angle, z: r.z });
+      // (what the lift has not reached is drawn whole by `intact`, never torn)
+      const front = half?.i ? null : this.tearFront(pics, td);
+      this.bar(b, { strips: poseFromAngles(r.angles, b.L, r.anchor), o: b.o, angle: b.angle, z: r.z }, front === null ? undefined : (s) => (s.s0 < front - 1e-6 ? { v: 0, z: 0 } : null));
       return;
     }
     const o = p.outcome;
@@ -501,7 +597,7 @@ export class Painter {
     let z = lerp(Math.max(r.z, endMid.z), 0, smooth(v)) * bent + LIFT_MM * (1 - bent);
     if (o.disposal === 'aside') z += 14 * Math.sin(Math.PI * v);
     if (o.disposal === 'flick') z += 45 * Math.sin(Math.PI * v);
-    if (o.disposal === 'hand') z = lerp(z, 0, 0) + 70 * smooth(v);
+    if (inHand(p)) z += 70 * smooth(v);
     if (o.disposal === 'fold') {
       // the far half swings under, sticky side in, is pressed shut and opens a little again
       const shut = smooth(v / 0.32);
@@ -513,20 +609,24 @@ export class Painter {
     const low = Math.min(...strips.map((s) => Math.min(s.z0, s.z1)));
     for (const s of strips) { s.z0 -= low; s.z1 -= low; }
     const m = mid(strips);
-    const part = p.parts[0];
+    const part = p.parts[half?.i ?? 0];
     const c = Math.cos(b.angle), s = Math.sin(b.angle);
     // the middle of the sheet as it left the card, then along the way to its rest
     const from: Pt = [b.o[0] + c * endMid.x, b.o[1] + s * endMid.x];
     const flatMid: Pt = [b.o[0] + (c * b.L) / 2, b.o[1] + (s * b.L) / 2];
-    const k = o.disposal === 'hand' ? 0 : go;
+    const k = inHand(p) ? 0 : go;
     const settle = Math.max(1 - bent, k);
-    const at: Pt = [lerp(from[0], flatMid[0], settle) + (part.rest.at[0] - part.centre[0]) * k, lerp(from[1], flatMid[1], settle) + (part.rest.at[1] - part.centre[1]) * k];
-    const turn = b.angle + part.rest.turn * k;
+    // it turns about the piece's own middle (not the bar's), so that it ends exactly where the desk's scrap lies
+    const a = part.rest.turn * k;
+    const dx = flatMid[0] - part.centre[0], dy = flatMid[1] - part.centre[1];
+    const swing: Pt = [dx * Math.cos(a) - dy * Math.sin(a) - dx, dx * Math.sin(a) + dy * Math.cos(a) - dy];
+    const at: Pt = [lerp(from[0], flatMid[0], settle) + (part.rest.at[0] - part.centre[0]) * k + swing[0], lerp(from[1], flatMid[1], settle) + (part.rest.at[1] - part.centre[1]) * k + swing[1]];
+    const turn = b.angle + a;
     this.bar(b, { strips, o: [at[0] - Math.cos(turn) * m.x, at[1] - Math.sin(turn) * m.x], angle: turn, z });
   }
 
-  /** Two lips parting behind the crack tip. `held`: the left one is glued down. */
-  private tearing(pics: Pictures, tip: number, z: number, held: boolean, _at: Pt, _turn: number): void {
+  /** Two lips parting behind the crack tip: tearing up in the hand. */
+  private tearing(pics: Pictures, tip: number, z: number): void {
     const p = pics.plan;
     const whole = pics.bar('whole'), left = pics.bar('left'), right = pics.bar('right');
     const spread = clamp(p.diagMm * 0.12, 2, 9);
@@ -538,22 +638,61 @@ export class Painter {
     const at = tip <= 0 ? -1 : share >= 1 ? whole.L + 1 : lerp(first, last, share);
     const strips = poseFromAngles(new Array<number>(2 * stripsFor(whole.L)).fill(0), whole.L, 0);
     const pose = { strips, o: whole.o, angle: whole.angle, z };
-    if (held) this.bar(left, pose, (s) => (s.s0 < at ? { v: 0, z: 0 } : null));
-    else this.bar(left, pose, (s) => (s.s0 < at ? { v: -gapAt(at - s.s0, spread, whole.L) / 2, z: gapAt(at - s.s0, 2, whole.L) } : null));
+    this.bar(left, pose, (s) => (s.s0 < at ? { v: -gapAt(at - s.s0, spread, whole.L) / 2, z: gapAt(at - s.s0, 2, whole.L) } : null));
     this.bar(whole, pose, (s) => (s.s0 >= at ? { v: 0, z: 0 } : null));
-    this.bar(right, pose, (s) => (s.s0 < at ? { v: gapAt(at - s.s0, spread, whole.L) * (held ? 1 : 0.5), z: gapAt(at - s.s0, 8, whole.L) } : null));
+    this.bar(right, pose, (s) => (s.s0 < at ? { v: gapAt(at - s.s0, spread, whole.L) * 0.5, z: gapAt(at - s.s0, 8, whole.L) } : null));
   }
 
-  /** What stays glued down: it lies there (under whatever lay on it) and gives way to the marks at the very end. */
-  private scrap(pics: Pictures, t: number, alpha: number, covers: Path2D | null): void {
+  /**
+   * In half: the first part peels away while the tear runs, then a second quick peel takes the part that was left, and it
+   * goes to lie beside the first.
+   */
+  private halves(pics: Pictures, t: number, td: number, alpha: number, covers: Path2D | null): void {
     const p = pics.plan;
-    if (!p.scrap || t < p.time.removeMs) return;
-    const b = pics.bar('left');
-    this.open(p, p.diagMm, p.centre, 0);
-    const x = this.scratch[1];
-    this.put(x, 1, b.o, b.angle, 0, false);
-    x.drawImage(b.front, 0, -b.W / 2, b.L, b.W);
-    this.close(alpha * (1 - smooth((t - (p.time.totalMs - 120)) / 120)), covers ? { path: covers, k: 1 } : null);
+    const { removeMs, totalMs } = p.time;
+    const from2 = removeMs + 0.08 * totalMs, peel2 = 0.2 * totalMs;
+    const one = (i: 0 | 1, u: number, v: number): void => {
+      const go = smooth(v);
+      this.open(p, p.diagMm, this.restPoint(p, p.parts[i], go), 40);
+      this.whole(pics, td, v, go, 1, { i, u });
+      this.close(alpha, covers ? { path: covers, k: under(v) } : null);
+    };
+    // (the part that is left lies underneath while the first one is lifted over it; it shows only as far as the lift is)
+    const front = this.tearFront(pics, td);
+    if (front === null) one(1, clamp01((td - from2) / peel2), clamp01((t - from2 - peel2) / (totalMs - from2 - peel2)));
+    else {
+      const x = this.scratch[1];
+      this.open(p, p.diagMm, p.centre, 0);
+      x.save();
+      this.clipAt(pics, front, false);
+      this.flat(pics.part(1), p.parts[1].centre, 0, 0);
+      x.restore();
+      this.close(alpha, covers ? { path: covers, k: 1 } : null);
+      this.intact(pics, front, alpha, covers);
+    }
+    one(0, this.offShare(p, td, removeMs), clamp01((t - removeMs) / (0.3 * totalMs)));
+  }
+
+  /** The corner that stayed behind: it lies there while its piece leaves, then a second short pull takes it. */
+  private leftover(pics: Pictures, t: number, alpha: number, covers: Path2D | null, front: number | null): void {
+    const p = pics.plan;
+    const q = p.scrap!;
+    const { totalMs, pullMs = 0 } = p.time;
+    const from = totalMs - pullMs;
+    const v = clamp01((t - from) / pullMs);
+    // a tug where it lies (it gives a little), then off the way the hand pulls
+    const tug = smooth(v / 0.35), go = smooth((v - 0.35) / 0.65);
+    // (it is swept in under its own piece, which already lies there: the desk has no scrap of it to hand over to)
+    const to = p.parts[0].rest.at;
+    const off = 3 * tug;
+    const at: Pt = [lerp(q.centre[0] + Math.cos(p.pull) * off, to[0], go), lerp(q.centre[1] + Math.sin(p.pull) * off, to[1], go)];
+    const z = 2 * tug * (1 - go) + 6 * Math.sin(Math.PI * go);
+    this.open(p, p.diagMm, at, z);
+    this.scratch[1].save();
+    if (front !== null) this.clipAt(pics, front, false);
+    this.flat(pics.scrap(), at, 0.25 * tug + 0.5 * go, z);
+    this.scratch[1].restore();
+    this.close(alpha, covers ? { path: covers, k: under(v) } : null);
   }
 
   /** The parts of a torn piece, or a sheet being squeezed: `v` 0..1 from now to rest. */
@@ -567,7 +706,7 @@ export class Painter {
       const go = balls ? smooth((v - 0.42) / 0.58) : p.outcome.disposal === 'flick' ? 1 - (1 - v) * (1 - v) : smooth(v);
       // parts drift apart at once, before they are thrown
       const d = Math.hypot(part.centre[0] - p.centre[0], part.centre[1] - p.centre[1]) || 1;
-      const push = p.parts.length > 1 || p.scrap ? spread * (1 - go) * (1 + v) : 0;
+      const push = p.parts.length > 1 ? spread * (1 - go) * (1 + v) : 0;
       const at: Pt = [
         lerp(part.centre[0], part.rest.at[0], go) + ((part.centre[0] - p.centre[0]) / d) * push,
         lerp(part.centre[1], part.rest.at[1], go) + ((part.centre[1] - p.centre[1]) / d) * push,

@@ -11,12 +11,6 @@
 import { LoopFbm } from '../geometry/noise';
 import { mulberry32 } from '../util/random';
 
-/**
- * May a tear LEAVE the drawn line to run with the fibres (steps towards the grain)? Built, but off until the owner answers
- * (EDGE_SIMULATION.md, question 2). The fine raggedness by grain direction does not depend on it.
- */
-export const TEAR_LEAVES_LINE = false;
-
 /** Mean spacing (mm) and relaxation length (mm) of the sideways skips of a tear: a clump of fibres comes out at once. */
 const SKIP_EVERY_MM = 0.25;
 const SKIP_RELAX_MM = 1.1;
@@ -223,28 +217,4 @@ export function coreGap(o: CoreGapInput): CoreGap {
 export function raggedness(across: number, ratio: number): number {
   const R = Math.sqrt(Math.max(1, ratio));
   return (2 * (1 + (R - 1) * across)) / (1 + R);
-}
-
-/**
- * How far (radians, >= 0) a crack turns from its pull towards the grain. `alpha` = angle between the pull and the grain
- * (0..pi/2), `ratio` = tear resistance across / along the grain (PaperGrain.tearRatio). The crack takes the direction with the
- * most progress along the pull for the energy it costs, cos(turn) / (cos^2 + ratio sin^2); it starts at the pull and moves to the
- * NEAREST best direction (a local choice: Takei and co-authors 2013), not to the best one anywhere.
- */
-export function grainTurn(alpha: number, ratio: number): number {
-  if (!(ratio > 1) || !(alpha > 0)) return 0;
-  const score = (t: number) => {
-    const s = Math.sin(alpha - t) ** 2;
-    return Math.cos(t) / (1 + (ratio - 1) * s);
-  };
-  let t = 0;
-  let best = score(0);
-  const h = 0.02;
-  while (t + h <= alpha) {
-    const v = score(t + h);
-    if (v <= best) break;
-    best = v;
-    t += h;
-  }
-  return t;
 }

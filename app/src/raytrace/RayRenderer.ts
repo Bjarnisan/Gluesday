@@ -111,7 +111,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   constructor(private host: RenderModeHost) {
     super(host.kit, createGluePass(host.kit));
-    this.films = new FilmReader(this.kit, this.glue, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f));
+    this.films = new FilmReader(this.kit, this.glue, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f), () => !!this.pieceWait());
     RayTracer.create().then(
       (t) => {
         if (this.gone) return t.dispose();

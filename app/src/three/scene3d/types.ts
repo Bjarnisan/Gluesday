@@ -67,6 +67,8 @@ export interface SheetMaterial {
   faceColor: RGB3;
   coreColor: RGB3;
   backColor: RGB3;
+  /** A piece of coloured paper, not a print: the cut shows the same colour. */
+  ownColour?: boolean;
   /**
    * Printed face: the raster the uv points into, RGBA8, sRGB, NOT premultiplied. ALPHA IS NOT OPACITY: 255 inside the printed
    * subject, 0 in the unprinted margin (rgb there = paper colour). null = use faceColor. Valid a little beyond the outline.
@@ -85,6 +87,10 @@ export interface SheetMaterial {
   /** Cut tool: 'torn' edges are thinned towards the outline in the geometry and show the core across `tornBandMm`. */
   cut: CutToolId | 'clean';
   tornBandMm: number;
+  /** 0..1: how far a dull knife or punch pushed the top face down along the cut (cut/scale.ts bladeLip). Absent = not at all. */
+  lip?: number;
+  /** The template line a child drew and did not quite cut along (render/imperfections.ts): a wandering line beside the cut. */
+  trace?: { widthMm: number; wanderMm: number; bias: number; marker: boolean } | null;
   /** 0 opaque .. 1: light that passes through (tissue, vellum, clear tape). */
   translucency: number;
   /** 0 matte .. 1 mirror coating; metallic 0..1. */
@@ -132,15 +138,51 @@ export interface Ink3D {
   under: RGB3;
 }
 
-/** Glue and foam: closed solids without paper structure. */
+/**
+ * The pictures on a craft box thing (button, eyes, yarn, cotton wool). All are width x height, RGBA8, first row on top, read with
+ * mesh.uv (0..1). Moving the thing changes neither them nor `version`.
+ */
+export interface Skin3D {
+  /** The same string = the same pictures. */
+  version: string;
+  /** 'body': the solid thing. 'fuzz': loose fibres and dried glue beside it, see-through (opacity = albedo alpha * (1 - surface b)). */
+  part: 'body' | 'fuzz';
+  width: number;
+  height: number;
+  /** Colour (sRGB, not premultiplied), coverage. An `airy` body is as see-through as its coverage says, every other body is opaque. */
+  albedo: Uint8Array;
+  /** Normal (x, y, z; 0.5 = 0) in the picture's own directions, y down (`turn`); how open the spot is to the light. */
+  normal: Uint8Array;
+  /** Normal x, y of the glossy surface (a clear dome over a flat eye); how dense its shadow is; how far light creeps round it. */
+  light: Uint8Array;
+  /** Gloss (above 0.95: seen through a clear dome; above 0.8: dried glue), roughness, 1 where the body is, height of the top / topMm. */
+  surface: Uint8Array;
+  /** World directions of the picture's x and y axes: x0, y0, x1, y1. */
+  turn: [number, number, number, number];
+  /** Size of the picture in the world, mm. */
+  sizeMm: [number, number];
+  /** How high the thing is, and its highest point above the table, mm. */
+  topMm: number;
+  topZ: number;
+  /** Made of fibres (yarn, wool): no hard outline. */
+  airy: boolean;
+  /** Cotton wool: half of its light goes round inside it. */
+  wool: boolean;
+  opacity: number;
+}
+
+/** Glue, foam and craft box things: closed solids without paper structure. */
 export interface Solid3D {
   id: string;
   layerId: string | null;
-  kind: 'foam' | 'glue' | 'bead';
+  kind: 'foam' | 'glue' | 'bead' | 'craft';
   /** How many sheets (Scene3D.sheets) lie below it: a renderer that draws see-through glue in order draws it after those. Set by the builder. */
   above?: number;
-  mesh: { position: Float32Array; normal: Float32Array; index: Uint32Array };
+  /** 'craft' only: uv of the skin; the first topCount indices are what is seen from above, the rest is the underside. */
+  mesh: { position: Float32Array; normal: Float32Array; index: Uint32Array; uv?: Float32Array; topCount?: number };
   meshVersion: string;
+  /** 'craft' only; `color` is then its mean colour. */
+  skin?: Skin3D;
   /** Linear RGB, roughness 0..1, opacity 0..1 (1 = opaque), index of refraction. */
   color: RGB3;
   roughness: number;

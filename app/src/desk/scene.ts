@@ -5,7 +5,7 @@
 import type { ID, Layer, Project } from '../model/types';
 import { clearZoneMm } from '../render/workSurface';
 import { describePiece, isPaperPiece, type BuiltOutline, type PieceDesc } from './piece';
-import { placeScrap } from './place';
+import { halfTurn, placeBeside, placeScrap } from './place';
 import { cutScraps, discardScraps, filmScraps, linerScraps, sheetOf, specksScraps, tapeScraps, type CardBounds } from './shapes';
 import { deskSkills, type DeskSkills } from './skill';
 import { isTidied } from './log';
@@ -101,7 +101,12 @@ export function deskScene(project: Project, outlines: SceneOutlines = () => unde
           scraps.push({ ...s, discs: keep, x: 0, y: 0, rot: 0, faceDown: false, z: z++, tidied });
         } else {
           const piled = e.pile ? { ...s, pile: { x: e.pile.x * DESK_UNIT_MM, y: e.pile.y * DESK_UNIT_MM } } : s;
-          scraps.push({ ...piled, ...placeScrap(piled, skills.tidiness, card, tidied), z: z++, tidied });
+          const at = placeScrap(piled, skills.tidiness, card, tidied);
+          const first = scraps[scraps.length - 1];
+          // the halves of one piece: side by side, not on each other
+          const pair = !tidied && s.kind === 'half' && first?.kind === 'half' && first.event === s.event;
+          if (pair) scraps.push({ ...piled, ...placeBeside(first, piled, at, card), z: z++, tidied });
+          else scraps.push({ ...piled, ...(s.kind === 'half' && !tidied ? { ...at, rot: halfTurn(s.seed, -1) } : at), z: z++, tidied });
         }
       }
     }
@@ -127,6 +132,6 @@ export function sceneBox(scene: DeskScene): { x0: number; y0: number; x1: number
 
 /** The outline of a scrap where it lies, card mm. */
 export function placedRings(s: PlacedScrap): [number, number][][] {
-  const c = Math.cos(s.rot), n = Math.sin(s.rot), m = s.faceDown ? -1 : 1;
+  const c = Math.cos(s.rot), n = Math.sin(s.rot), m = !!s.faceDown !== !!s.flip ? -1 : 1;
   return s.rings.map((r) => r.map(([x, y]) => [s.x + m * x * c - y * n, s.y + m * x * n + y * c]));
 }

@@ -371,7 +371,9 @@ export const STYLES: ProjectStyle[] = [
     shadowStrength: 0.35,
     shadowSoftness: 0.5,
     placementJitter: 0.05,
-    background: { paper: { type: 'watercolor', tint: '#f8f5ee', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#f8f5ee', edge: 'clean', surface: 'none' },
+    // this card is scanned, and a scan clips whatever is brighter than SCAN_WHITE (render/capture/toneLut.ts): the sheet stays just
+    // below it, or its tooth is lost
+    background: { paper: { type: 'watercolor', tint: '#ece8de', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#ece8de', edge: 'clean', surface: 'none' },
     lighting: styleLighting('tissue'),
     finish: styleFinish('tissue', { mode: 'scan', vignette: 0.04, grain: 0.1, showSurface: false }),
     fontId: 'torn-strip',

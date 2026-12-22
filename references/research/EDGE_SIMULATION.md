@@ -339,6 +339,7 @@ and use the two tips only below about 2 mm. That should repair the 1-10 mm expon
 1. **Should the white band appear on only some sides of a torn piece?** Real tears do that. *Recommended: yes. Default to
    "shows on most pulls", because the band is what people recognise as torn paper.*
 2. **May a tear leave the drawn line to follow the grain, at low skill?** *Recommended: yes for Daycare to Weekend crafter,
-   fading to none at God-like.*
+   fading to none at God-like.* **Closed 22 Dec:** built and compared; the difference was too
+   small to see, so it was removed.
 3. **Could someone tear a few printed sheets beside a ruler?** Eight tears (copy paper and card, along and across, towards
    and away) would replace most estimates here. *Recommended: yes, ten minutes of work; nothing waits for it.*

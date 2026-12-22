@@ -8,7 +8,8 @@
 import { getPaperType } from '../../model/papers';
 import type { GlueTypeId, ID, RGB, TapeKind } from '../../model/types';
 import { hashSeed, mulberry32 } from '../../util/random';
-import type { DeskPainter, DeskPaper, DeskScene, DeskView, PlacedScrap, ScrapKind, ScrapShape } from '../types';
+import { pictureOf } from '../pictures';
+import { DESK_UNIT_MM, type DeskPainter, DeskPaper, DeskScene, DeskView, PlacedScrap, ScrapKind, ScrapShape } from '../types';
 
 /** The picture of an asset, or null while it is loading or gone (the paper is drawn blank). */
 export type PictureSource = (id: ID) => CanvasImageSource | null;
@@ -245,7 +246,7 @@ export class DeskPaint2D implements DeskPainter {
    */
   private bySprite(s: PlacedScrap, p: Prepared, k: number, x: number, y: number, v: DeskView): boolean {
     if (typeof OffscreenCanvas === 'undefined') return false;
-    const pic = s.paper.pic ? this.picture(s.paper.pic.a) : null;
+    const pic = (s.shot ? pictureOf(s.shot)?.canvas : null) ?? (s.paper.pic ? this.picture(s.paper.pic.a) : null);
     const light = v.light.dir.join() + v.light.rgb.join();
     let sp = this.sprites.get(s.rings);
     if (sp && (sp.faceDown !== s.faceDown || sp.light !== light || sp.pic !== pic || (!v.draft && (sp.k !== k || Math.abs(sp.rot - s.rot) > 1e-4)) || k > sp.k * 2.5)) {
@@ -327,7 +328,7 @@ export class DeskPaint2D implements DeskPainter {
 
   /** Puts the pen in the scrap's own frame (mm), `dx`, `dy` device px away from its place. */
   private frame(s: PlacedScrap, k: number, x: number, y: number, dx = 0, dy = 0): void {
-    const c = Math.cos(s.rot) * k, n = Math.sin(s.rot) * k, m = s.faceDown ? -1 : 1;
+    const c = Math.cos(s.rot) * k, n = Math.sin(s.rot) * k, m = !!s.faceDown !== !!s.flip ? -1 : 1;
     this.g.setTransform(m * c, m * n, -n, c, x + dx, y + dy);
   }
 
@@ -353,6 +354,15 @@ export class DeskPaint2D implements DeskPainter {
     g.globalAlpha = alpha;
 
     if (s.kind === 'ball' || s.kind === 'wad') return this.ball(s, p, k, x, y, v, see);
+    const shot = s.shot && !s.faceDown ? pictureOf(s.shot) : undefined;
+    if (shot) {
+      // the last frame of its delete, as it was: turned by what the desk has turned it since
+      const turn = s.rot - shot.turn, c = Math.cos(turn) * k, n = Math.sin(turn) * k;
+      g.setTransform(c, n, -n, c, x, y);
+      g.drawImage(shot.canvas, -shot.wMm / 2, -shot.hMm / 2, shot.wMm, shot.hMm);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      return;
+    }
 
     const t = getPaperType(s.paper.t);
     const colour = s.kind === 'char' ? '#1d1712' : s.kind === 'ash' ? '#a39d95' : s.faceDown ? backColour(s.paper, s.part) : faceColour(s.paper, s.part);
@@ -406,8 +416,31 @@ export class DeskPaint2D implements DeskPainter {
         g.fill(p.body, 'evenodd');
       }
     }
+    if (s.ink) this.ink(s, p, k, rgb, alpha * see * (s.faceDown ? through : 1));
     if (big) this.sheen(s, p, k, x, y, v, s.tape ? 0.35 : s.kind === 'liner' ? 0.4 : s.faceDown ? 0.05 : t.gloss, alpha * see);
     g.globalAlpha = alpha;
+  }
+
+  /** What was drawn on the piece: felt-tip soaks in, the others lie on top. */
+  private ink(s: PlacedScrap, p: Prepared, k: number, rgb: C3, alpha: number): void {
+    const { g } = this;
+    g.save();
+    g.clip(p.body, 'evenodd');
+    g.lineCap = g.lineJoin = 'round';
+    for (const line of s.ink!) {
+      g.globalCompositeOperation = line.t === 'felt' ? 'multiply' : 'source-over';
+      g.globalAlpha = alpha * (line.t === 'pencil' ? 0.75 : 0.92);
+      g.strokeStyle = lit(line.c, rgb);
+      g.lineWidth = Math.max(line.w * DESK_UNIT_MM, 0.7 / k);
+      g.beginPath();
+      for (let i = 0; i < line.p.length; i += 2) {
+        const x = line.p[i] * DESK_UNIT_MM - s.off[0], y = line.p[i + 1] * DESK_UNIT_MM - s.off[1];
+        if (!i) g.moveTo(x, y);
+        g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+    g.restore();
   }
 
   /** The edge its tool left, in mm: drawn inside the paper (the caller clips). */
@@ -483,7 +516,7 @@ export class DeskPaint2D implements DeskPainter {
   private sheen(s: PlacedScrap, p: Prepared, k: number, x: number, y: number, v: DeskView, gloss: number, alpha: number): void {
     const { g } = this;
     const a = Math.atan2(v.light.dir[1], v.light.dir[0]) - s.rot;
-    const m = s.faceDown ? -1 : 1;
+    const m = !!s.faceDown !== !!s.flip ? -1 : 1;
     const dx = m * Math.cos(a) * p.r, dy = Math.sin(a) * p.r;
     const f = g.createLinearGradient(dx, dy, -dx, -dy);
     const at = 0.2 + 0.4 * ((hashSeed(s.seed, 'sheen') % 100) / 100);

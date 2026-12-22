@@ -29,7 +29,7 @@ import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBo
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { workingView } from './workingView';
-import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
+import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type OrbitShot, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
 import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type ViewMode } from '../render/viewRegion';
 
 /**
@@ -72,6 +72,8 @@ export interface EngineStatus {
   building: number;
   /** Duration of the last finished layer build (ms). */
   lastBuildMs?: number;
+  /** Something in the picture is drawn without its paper effect while the full piece program compiles. */
+  finishing?: boolean;
 }
 
 /** Glue strokes are hit within half their (scaled) width + this (canvas mm). */
@@ -84,6 +86,9 @@ const KEY_INPUT_MS = 500;
 const SETTLE_MS = 150;
 /** Look animation: re-presents per second = 1000 / this (20 fps). */
 const LOOK_TICK_MS = 50;
+
+/** Said when another renderer than the standard one lost its graphics card. */
+export const CONTEXT_FALLBACK_TEXT = 'The graphics card was reset, so your card is drawn with the Standard renderer again.';
 
 type WarmableRenderer = EngineRenderer;
 
@@ -104,6 +109,8 @@ export class Engine {
   private pendingMode: RenderModeId | null = null;
   private modeError: string | null = null;
   private modeToken = 0;
+  /** While the WebGL context is lost: the mode that drew (or was being loaded) when it went. */
+  private lostIn: RenderModeId | null = null;
   private modeListeners = new Set<(s: RenderModeStatus) => void>();
   private lastModeStatus = '';
   private capturePrefetch = false;
@@ -186,6 +193,8 @@ export class Engine {
     if (!gl) throw new Error('WebGL2 is not available');
     this.canvas = canvas;
     this.gl = gl;
+    canvas.addEventListener?.('webglcontextlost', this.onContextLost);
+    canvas.addEventListener?.('webglcontextrestored', this.onContextRestored);
     this.kit = new GLKit(gl);
     // a mode picked before the canvas was there (?renderer=, the remembered choice): the standard renderer is never built for it
     const want = this.pendingMode;
@@ -205,6 +214,30 @@ export class Engine {
     this.listenPointers();
     this.startRenderer(this.renderer);
   }
+
+  /**
+   * The graphics card was reset (driver update, sleep, too much memory): everything on it is gone, the canvas and its context object are not.
+   * The browser gives the context back only when asked to; until then nothing is drawn. If it stays away, diag/install.ts tells the user.
+   */
+  private readonly onContextLost = (e: Event): void => {
+    e.preventDefault();
+    if (this.lostIn) return;
+    this.lostIn = this.pendingMode ?? this.mode;
+    this.modeToken++; // (a mode still being loaded would start on a dead context)
+    this.pendingMode = null;
+    this.fence = null;
+    this.dropRenderer();
+    this.emitStatus();
+  };
+
+  /** Starts again with the standard renderer, which needs the least: a heavier one may be why the card gave up. */
+  private readonly onContextRestored = (): void => {
+    const was = this.lostIn;
+    this.lostIn = null;
+    if (!was || !this.gl) return;
+    this.modeError = was === DEFAULT_RENDER_MODE ? null : CONTEXT_FALLBACK_TEXT;
+    this.startStandard();
+  };
 
   private startRenderer(r: EngineRenderer): void {
     r.deferFullPiece = true;
@@ -263,6 +296,11 @@ export class Engine {
       this.pendingMode = id;
       this.emitMode();
       return { ok: true };
+    }
+    if (this.lostIn) {
+      this.modeError = 'The graphics card is being reset. Try again in a moment.';
+      this.emitMode();
+      return { ok: false, reason: this.modeError };
     }
     if (id === this.mode && this.renderer) {
       this.pendingMode = null;
@@ -418,6 +456,9 @@ export class Engine {
     this.renderer = null;
     this.kit?.dispose();
     this.modeToken++;
+    this.canvas?.removeEventListener?.('webglcontextlost', this.onContextLost);
+    this.canvas?.removeEventListener?.('webglcontextrestored', this.onContextRestored);
+    this.lostIn = null;
     // (the same mode starts again on the next attach)
     if (!this.pendingMode && this.mode !== DEFAULT_RENDER_MODE) this.pendingMode = this.mode;
     this.mode = DEFAULT_RENDER_MODE;
@@ -430,7 +471,7 @@ export class Engine {
 
   getStatus(): EngineStatus {
     const b = this.builder.getStatus();
-    return { warming: this.warming, building: b.building, lastBuildMs: b.lastBuildMs };
+    return { warming: this.warming, building: b.building, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() ? { finishing: true } : {}) };
   }
 
   onStatus(cb: (s: EngineStatus) => void): () => void {
@@ -446,7 +487,7 @@ export class Engine {
   private emitStatus(): void {
     const s = this.getStatus();
     const l = this.lastStatus;
-    if (s.warming === l.warming && s.building === l.building && s.lastBuildMs === l.lastBuildMs) return;
+    if (s.warming === l.warming && s.building === l.building && s.lastBuildMs === l.lastBuildMs && s.finishing === l.finishing) return;
     this.lastStatus = s;
     this.statusListeners.forEach((f) => f(s));
   }
@@ -740,6 +781,7 @@ export class Engine {
 
   /** A progressive mode asks for its next frame here; the standard renderer has neither member. */
   private afterModeFrame(): void {
+    this.emitStatus();
     const wait = this.renderer?.pieceWait?.();
     if (wait && wait !== this.pieceWaited) {
       this.pieceWaited = wait;
@@ -917,11 +959,13 @@ export class Engine {
    * exportSize(project, scale) = outputSize(captureLayout(...), scale): the frame, table margin included.
    * Always the full render of the project, whatever the Render view switch says (exports, the Export dialog preview
    * and saved-file thumbnails: a toggle never changes exported pixels).
+   * Straight down, unless the caller asks for the `tilted` picture and the mode can make one (same size either way).
    */
-  async exportPng(scale = 1, quality: ExportQuality = 'final', as?: Project): Promise<Blob> {
+  async exportPng(scale = 1, quality: ExportQuality = 'final', as?: Project, tilted?: OrbitShot | null): Promise<Blob> {
     // (again while the renderer changes under us: the file must come from the one the user sees now, with its programs ready)
     for (let tries = 0; tries < 20; tries++) {
       await this.modeSettled();
+      if (this.lostIn) throw new Error('The graphics card is being reset. Try again in a moment.');
       if (!this.renderer || !this.project) throw new Error('engine not attached');
       await this.whenWarm();
       await this.whenIdle();
@@ -939,7 +983,7 @@ export class Engine {
       const posed = this.scenePose ? (r as { pose?: ScenePose }) : null;
       if (posed) posed.pose = undefined;
       try {
-        const px = r.renderToPixelsAsync ? await r.renderToPixelsAsync(input, scale, quality) : r.renderToPixels(input, scale, quality);
+        const px = tilted && r.orbitToPixels ? r.orbitToPixels(input, tilted, want.w, want.h, quality) : r.renderToPixelsAsync ? await r.renderToPixelsAsync(input, scale, quality) : r.renderToPixels(input, scale, quality);
         return { r, px };
       } finally {
         if (posed) posed.pose = this.scenePose ?? undefined;
@@ -953,14 +997,29 @@ export class Engine {
       input = this.renderInput(project);
       ({ r, px } = await draw());
     }
-    if (px.width !== want.w || px.height !== want.h) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
+    if (!tilted && (px.width !== want.w || px.height !== want.h)) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
     const c = new OffscreenCanvas(px.width, px.height);
     const ctx = c.getContext('2d')!;
     const img = ctx.createImageData(px.width, px.height);
     img.data.set(px.data);
     ctx.putImageData(img, 0, 0);
     this.requestRender();
+    if (tilted && (px.width !== want.w || px.height !== want.h)) {
+      // (more pixels than a tilted picture is drawn with)
+      const big = new OffscreenCanvas(want.w, want.h);
+      const g = big.getContext('2d')!;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(c, 0, 0, want.w, want.h);
+      return big.convertToBlob({ type: 'image/png' });
+    }
     return c.convertToBlob({ type: 'image/png' });
+  }
+
+  /** The tilted view on screen, when there is one and it can be saved as a picture (not of the folded card: a file is always the flat one). */
+  tiltedShot(): OrbitShot | null {
+    if (this.scenePose) return null;
+    const { orbit, viewportW, viewportH } = this.view;
+    return orbit && this.renderer?.orbitToPixels && viewportW > 0 && viewportH > 0 ? { ...orbit, aspect: viewportW / viewportH } : null;
   }
 
   /** Waits for a renderer that is still being loaded (an export right after a switch uses the mode the user chose). */

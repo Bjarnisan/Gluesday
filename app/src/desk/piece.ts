@@ -27,7 +27,8 @@ export interface PieceDesc {
 }
 
 type PaperLayer = Extract<Layer, { kind: 'image' | 'text' | 'shape' }>;
-export const isPaperPiece = (l: Layer | undefined): l is PaperLayer => !!l && (l.kind === 'image' || l.kind === 'text' || l.kind === 'shape');
+// (writing and drawing done with a pen is ink, not cut paper: no offcuts, no scrap)
+export const isPaperPiece = (l: Layer | undefined): l is PaperLayer => !!l && (l.kind === 'image' || l.kind === 'shape' || (l.kind === 'text' && !l.written));
 
 const MM_PER_INCH = 25.4;
 const mmPerPx = (p: Pick<Project, 'canvas'>): number => MM_PER_INCH / Math.max(1, p.canvas.dpi);

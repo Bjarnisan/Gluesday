@@ -4,8 +4,9 @@
  *
  * Axes: scene3d has y up, the tracer the card canvas's y down, so y changes sign here and nowhere else.
  */
-import { ambientAt, type Ink3D, type Scene3D, type Sheet3D } from '../three/scene3d';
+import { ambientAt, type Ink3D, type Scene3D, type Sheet3D, type Skin3D, type Solid3D } from '../three/scene3d';
 import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
+import { hardSkin, isSoft, softSkin } from './craft';
 import { inkFilm, paintedTriangles, type RtFilm } from './films';
 import { sheetMaterials } from './materials';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
@@ -149,6 +150,26 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     out.push({ ...front, positions: shifted((i) => -0.5 * thicknessMm * front.normals[i]), normals: front.normals.map((v) => -v), indices, material: materials.length - 1 });
   };
 
+  const addCraft = (s: Solid3D, skin: Skin3D, uvs: Float32Array): void => {
+    const { index } = s.mesh, mesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs };
+    if (!isSoft(skin)) {
+      const k = hardSkin(skin);
+      materials.push({ color: [1, 1, 1], texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: Math.max(0.05, k.roughness) ** 2, f0: 0.04 * k.gloss, tooth: 0 });
+      out.push({ ...mesh, indices: index, material: materials.length - 1 });
+      return;
+    }
+    const film = softSkin(skin), top = s.mesh.topCount ?? index.length;
+    if (!film) return;
+    // seen from above; the underside only dims what comes up through it. Loose fibres are too thin for a shadow worth seeing
+    const shadow = skin.part === 'body';
+    for (const under of shadow ? [false, true] : [false]) {
+      const indices = paintedTriangles(film, uvs, index, under ? top : 0, under ? index.length - top : top);
+      if (!indices.length) continue;
+      materials.push({ color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow, under } });
+      out.push({ ...mesh, indices, material: materials.length - 1 });
+    }
+  };
+
   /** Ink on the sheets below number `n`, in the order it was written. */
   const inks = [...sc.inks].sort((a, b) => a.above - b.above);
   let inked = 0;
@@ -182,6 +203,10 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
   }
   addInks(Infinity);
   for (const s of sc.solids) {
+    if (s.skin && s.mesh.uv) {
+      addCraft(s, s.skin, s.mesh.uv);
+      continue;
+    }
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;
     const body = glue ? CLEAR[glue.look] : undefined; // (white glue still wet, 'milk', is no clear body: an opaque white thing)
     const inMilk = glue?.look === 'glitter' && !!glue.wet;
