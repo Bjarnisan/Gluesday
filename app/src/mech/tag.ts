@@ -60,6 +60,13 @@ export function normalizeMoveTag(raw: unknown): MoveTag | null {
 /** Did it only slide in its pocket (held up to work on, or put back)? It is not glued to the card, so it tears nothing. */
 export const slid = (l: Pick<Layer, 'moves'>, n: Pick<Layer, 'moves'> | undefined): boolean => !!n && (l.moves?.up ?? 0) !== (n.moves?.up ?? 0);
 
+/** The pins, eyes, string and tape of the mechanisms these pieces belong to: they go where the paper goes. */
+export function fixings(layers: readonly Layer[], pieces: Iterable<ID>): Set<ID> {
+  const ids = new Set(pieces);
+  const mechs = new Set(layers.flatMap((l) => (l.moves && !l.moves.on && ids.has(l.id) ? [l.moves.id] : [])));
+  return new Set(layers.filter((l) => (l.kind === 'craft' || l.kind === 'tape') && !!l.moves && mechs.has(l.moves.id)).map((l) => l.id));
+}
+
 export const hasMechanism = (layers: readonly Layer[]): boolean => layers.some((l) => l.moves !== undefined && !l.moves.on);
 
 /**

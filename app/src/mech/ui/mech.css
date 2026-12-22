@@ -60,6 +60,11 @@
   cursor: progress;
 }
 
+/* (the name slip of the picked thing would lie under the hand) */
+.viewport:has(.mech-canvas:not([hidden])) .vp-group-tag {
+  visibility: hidden;
+}
+
 /* while a door is off or a figure is held up: a paper note on the card that puts it back */
 .mech-back {
   position: absolute;

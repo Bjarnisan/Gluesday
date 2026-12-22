@@ -16,7 +16,7 @@ import { mmToPx, pxToMm } from '../model/units';
 import type { BuiltPiece } from '../build/types';
 import { SHEETS, SHEET_MARGIN_MM, type SheetId } from './fold';
 import { setJpegDpi } from './imageMeta';
-import { KIT_LABEL_MM, kitScale, packKit } from './kit';
+import { KIT_LABEL_MM, kitScale, packKit, placeNumbers } from './kit';
 import type { PdfSheet } from './pdf';
 
 const DPI = 300;
@@ -284,29 +284,37 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
   g.strokeStyle = '#999999';
   g.lineWidth = 2;
   g.strokeRect(px(left), px(top), px(picW), px(picH));
-  const taken: [number, number][] = [];
-  for (const p of pieces) {
-    let x = Math.min(picW - 3, Math.max(3, p.at[0] * k));
-    let y = Math.min(picH - 3, Math.max(3, p.at[1] * k));
-    // numbers that would lie on each other move aside
-    for (let tries = 0; tries < 24 && taken.some(([a, b]) => Math.hypot(a - x, b - y) < 5.8); tries++) {
-      x += 6 * Math.cos(tries * 2.4);
-      y += 6 * Math.sin(tries * 2.4);
-    }
-    taken.push([x, y]);
-    badge(g, p.n, px(left + x), px(top + y));
-  }
+  // (what lies behind a cover or in a pocket is named on the page about the moving parts, not here)
+  const shown = pieces.filter((p) => !moving?.inside.includes(p.layer));
+  const dpi = project.canvas.dpi;
+  placeNumbers(shown.map((p) => {
+    const spot = moving?.spots.get(p.layer);
+    return spot ? [pxToMm(spot[0], dpi) * k, pxToMm(spot[1], dpi) * k] : [p.at[0] * k, p.at[1] * k];
+  }), picW, picH).forEach(([x, y], i) => badge(g, shown[i].n, px(left + x), px(top + y)));
   let line = top + picH + 6;
   const size = `${Math.round(cw * scale)} × ${Math.round(ch * scale)} mm`;
+  const all = ['scissors', 'a glue stick', ...extras];
   const words = [
     'Cut the pieces out along the thin lines. Glue them on in number order, 1 first.',
-    ...(moving ? ['Not the parts that move: how they are put together is on the next sheet.'] : []),
+    ...(moving ? [`Not the parts that move: how they are put together is on the next sheet.${moving.inside.length ? ' It also names the pieces hidden behind them.' : ''}`] : []),
     printFace ? `The card itself: cut out the last sheet (${size}).` : `The card itself: white card stock, ${size}.`,
-    `You also need: scissors, a glue stick${extras.length ? `, ${extras.join(' and ')}` : ''}.`,
+    `You also need: ${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}.`,
     ...(scale < 0.995 ? [`Everything is ${Math.round(scale * 100)}% of its real size, so that it fits this paper.`] : []),
   ];
+  const widest = px(s.shortMm - 2 * SHEET_MARGIN_MM);
   for (const w of words) {
-    label(g, w, px(s.shortMm / 2), px(line));
+    // (a long list goes on in a second line)
+    let row = '';
+    for (const word of w.split(' ')) {
+      const next = row ? `${row} ${word}` : word;
+      g.font = `${px(3.6)}px ${FONT}`;
+      if (row && g.measureText(next).width > widest) {
+        label(g, row, px(s.shortMm / 2), px(line));
+        line += 5.5;
+        row = word;
+      } else row = next;
+    }
+    label(g, row, px(s.shortMm / 2), px(line));
     line += 5.5;
   }
   // the pieces by name, in two columns, as far as the sheet goes

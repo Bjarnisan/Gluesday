@@ -3,7 +3,7 @@ import { buildGuide } from '../build';
 import { apply, inv, layerToCard } from '../frames';
 import type { PlayerConfig } from '../player';
 import { MOVING_FILE, bareConfig, buildMovingPage, contentSecurityPolicy } from '../send/page';
-import { card, geoFor, piece, put, read } from './helpers';
+import { boxOf, card, geoFor, piece, put, read } from './helpers';
 
 const PIC = 'data:image/webp;base64,AAAA';
 const JPG = 'data:image/jpeg;base64,BBBB';
@@ -107,6 +107,16 @@ describe('building it for real', () => {
     const k = c.canvas.dpi / 25.4;
     const p = { ...c, layers: [...c.layers, piece(c, 'Star', 600 / k, 700 / k, 6, 6)] };
     const g = buildGuide(p, geoFor(p), read(p), (id) => String(p.layers.findIndex((l) => l.id === id) + 1));
-    expect(g.blocks[0].steps[1]).toBe('Glue 2 on the door.');
+    expect(g.blocks[0].steps[1]).toBe('Glue 2 (Star) on the door.');
+  });
+  it('gives a wheel one number where it shows, and names its pictures in the steps', () => {
+    const { p, g } = guide('wheel');
+    const by = (name: string) => p.layers.find((l) => l.name === name)!;
+    expect(g.inside).toEqual(['Star', 'Tree', 'Heart', 'Snowflake', 'Ornament'].map((n) => by(n).id));
+    expect(g.inside).not.toContain(by('Wheel').id);
+    expect(g.blocks[0].steps[1]).toBe('Glue 2 (Star), 3 (Tree), 4 (Heart), 5 (Snowflake) and 6 (Ornament) on it, in a ring, the feet towards the middle.');
+    // below the cover, where the finger goes
+    const cover = boxOf(p, by('Cover with a window').id)!;
+    expect(g.spots.get(by('Wheel').id)![1]).toBeGreaterThan(cover.y1);
   });
 });

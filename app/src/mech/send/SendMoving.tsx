@@ -8,9 +8,9 @@ import { Button, Spinner, StickyNote } from '../../ui/kit';
 
 const fmtBytes = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 
-/** Said in the dialog, under the card. */
+/** Said in the dialog, under the card; the second one under the button, so that nothing has to be scrolled. */
 export const MOVING_ABOUT = 'They open the door, pull the strip or turn the wheel themselves, with a mouse, a finger or the keyboard. You get one web page file that works without internet. It holds pictures of this side of your card, nothing else.';
-export const MOVING_MAIL = 'Many e-mail programs and phones do not open such a file directly: it may have to be saved first and opened in a web browser. If that is too much to ask, send a picture instead.';
+const MOVING_MAIL = 'Many e-mail programs and phones do not open such a file directly: it may have to be saved first and opened in a web browser. If that is too much to ask, send a picture instead.';
 
 export function SendMoving() {
   const project = useStore((s) => s.project);
@@ -57,6 +57,7 @@ export function SendMoving() {
         </StickyNote>
       )}
       {error && <p className="pk-dlg-error">Export failed: {error}</p>}
+      <p className="pk-dlg-hint">{MOVING_MAIL}</p>
     </div>
   );
 }

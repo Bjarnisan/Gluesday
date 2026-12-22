@@ -2,6 +2,7 @@
  * The pop-up card as a scene for the 3D paper renderer: the card's own paper and light, the pieces built as the app
  * builds them, laid where the solver puts them at any opening. Nothing is drawn here; the sheets of paper are only moved.
  */
+import { fixings } from '../mech/tag';
 import { getPaperType } from '../model/papers';
 import type { LightInfo, RenderInput } from '../render/contracts';
 import { SceneBuilder, type Scene3D, type Sheet3D, type Solid3D } from '../three/scene3d';
@@ -73,7 +74,9 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
     const level = (b: number): Frame => ({ o: at(0, b), ex: [1, 0, 0], ey: [0, 1, 0], n: [0, 0, 1] });
 
     const standing = new Set(units.filter((u) => s.layers.some((l) => l.piece.id === u.id)).flatMap((u) => u.members));
-    const rest = build(`wall ${[...standing].join()} / ${[...plan.moved.keys()].join()}`, wallBuilder, input, light, (id) => !standing.has(id) && !plan.moved.has(id));
+    // (pins, eyes and string of a jumping jack stand with it)
+    const pins = fixings(project.layers, standing);
+    const rest = build(`wall ${[...standing].join()} / ${[...plan.moved.keys()].join()}`, wallBuilder, input, light, (id) => !standing.has(id) && !pins.has(id) && !plan.moved.has(id));
     const onWall = (x: number, y: number, z: number): V3 => [x, y + H, flatZ(x, y, z)];
     const moved = (q: Sheet3D, f: Frame, how: (x: number, y: number, z: number) => V3, id = q.id, turn?: (x: number, y: number, z: number) => V3): Sheet3D => ({
       ...q, id, mesh: place(q.mesh, f, how, turn), meshVersion: `${version}|${id}`,
@@ -120,7 +123,9 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
       const u = units.find((q) => q.id === l.piece.id)!;
       let builder = builders.get(u.id);
       if (!builder) builders.set(u.id, (builder = new SceneBuilder()));
-      const own = build(`piece ${u.members.join()}`, builder, input, light, (id) => u.members.includes(id)).sheets.slice(1);
+      const fixed = pins.size ? fixings(project.layers, u.members) : pins;
+      const unit = build(`piece ${u.members.join()}`, builder, input, light, (id) => u.members.includes(id) || fixed.has(id));
+      const own = unit.sheets.slice(1);
       const mid = (u.box.x0 + u.box.x1) / 2;
       const up = (y: number) => y + u.box.y1;
       const slipped = plan.wrong === u.id;
@@ -129,7 +134,9 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
         for (const q of own) sheets.push(moved(q, wall, (x, y, z) => [l.piece.cx - (x - mid), top - up(y), flatZ(x, y, z) + 0.6], `${q.id}|up`, (x, y, z) => [-x, -y, z]));
         continue;
       }
-      for (const q of own) sheets.push(moved(q, layer(l.a), (x, y, z) => [l.piece.cx + x - mid, up(y), flatZ(x, y, z)]));
+      const stands = (x: number, y: number, z: number): V3 => [l.piece.cx + x - mid, up(y), flatZ(x, y, z)];
+      for (const q of own) sheets.push(moved(q, layer(l.a), stands));
+      if (fixed.size) for (const q of unit.solids) solids.push({ ...q, mesh: { ...q.mesh, ...placedSolid(q, layer(l.a), stands) }, meshVersion: `${version}|${q.id}` });
       const color = art.colors.get(stripKey(u.id, 0));
       l.tabs.forEach(([a, b], i) => stock(`${u.id} tab ${i}`, floor, slab(l.piece.cx + a, l.piece.cx + b, -l.a, -l.a + TAB, 0.02, 0.6 * t), color));
       if (l.post) stock(`${u.id} post`, layer(l.a), slab(l.piece.cx + l.post.x0, l.piece.cx + l.post.x1, 0, l.post.v1, -t, -0.02));

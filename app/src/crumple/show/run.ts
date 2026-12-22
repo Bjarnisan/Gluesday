@@ -30,6 +30,7 @@ import { toast } from '../../ui/project/overlays';
 import { zoomToFit } from '../../ui/viewport/viewActions';
 import { newId, randomSeed } from '../../util/random';
 import { applyCrumple, creaseMeta, outcomeOf, type Outcome } from '../apply';
+import { keepPinned } from '../../mech/pinned';
 import { bendField, loosen, type Fate } from '../loosen';
 import { startBake } from '../maps';
 import { CREASE_MIME } from '../record';
@@ -185,7 +186,7 @@ function follow(worker: Worker, survey: Survey, seed: number, project: Project):
   worker.onmessage = ({ data: m }: MessageEvent<StoryMessage>) => {
     if (m.is === 'sheet') s.sheet = m;
     else if (m.is === 'frame') s[m.frame.phase].push(m.frame);
-    else if (m.is === 'ball') s.fates = loosen(survey.pieces, bendField({ w: survey.w, h: survey.h, mat: s.sheet!.mat, bend: m.bend, peak: m.peak }), seed ^ project.layers.length);
+    else if (m.is === 'ball') s.fates = keepPinned(project.layers, loosen(survey.pieces, bendField({ w: survey.w, h: survey.h, mat: s.sheet!.mat, bend: m.bend, peak: m.peak }), seed ^ project.layers.length));
     else s.bytes = m.bytes;
   };
   worker.onerror = (e) => (s.failed = new Error(e.message || 'the crumple worker stopped'));

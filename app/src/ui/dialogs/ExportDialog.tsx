@@ -13,7 +13,7 @@ import { canCopy, canShare, copyPicture, download, fmtBytes, makeFile, previewBl
 import { candleLit } from '../../model/candle';
 import { SendFilm, type FilmKind } from '../../film/ui/SendFilm';
 import { ENVELOPE_ABOUT, ENVELOPE_MAIL, SendEnvelope } from '../../envelope/ui/SendEnvelope';
-import { MOVING_ABOUT, MOVING_MAIL, SendMoving } from '../../mech/send/SendMoving';
+import { MOVING_ABOUT, SendMoving } from '../../mech/send/SendMoving';
 import { hasMechanism } from '../../mech/tag';
 import { Button, ChoiceChips, Dialog, DialogCloseButton, Field, Slider, Spinner, StickyNote, TextArea, TextInput, Toggle } from '../kit';
 import { LevelScope } from '../level/LevelScope';
@@ -233,7 +233,6 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                 </div>
                 <p className="pk-dlg-hint pk-exp-what">{film ? 'The film is made on this computer and stays here until you send it.' : envelope ? ENVELOPE_ABOUT : moving ? MOVING_ABOUT : describePlan(project, plan)}</p>
                 {envelope && <p className="pk-dlg-hint pk-exp-what">{ENVELOPE_MAIL}</p>}
-                {moving && <p className="pk-dlg-hint pk-exp-what">{MOVING_MAIL}</p>}
               </div>
             </div>
             <div className="pk-export-form">

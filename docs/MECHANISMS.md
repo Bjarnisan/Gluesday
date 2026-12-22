@@ -12,6 +12,8 @@ traced. Without a tag on the card nothing of `mech/` but `tag.ts`, `menu.ts` and
 | file | does |
 | --- | --- |
 | `make.ts` | lays the pieces, with real measures: hinge strip, stops, foot, lip, pins, toothed edge |
+| `room.ts` | how much of the card a mechanism needs, its swing included; `make.ts` moves and, if need be, shrinks it until it fits |
+| `pinned.ts` | a crumpled card: what is held by a pin or a pocket stays with it, whatever its glue does |
 | `resolve.ts` | reads the mechanisms from the card: what rides on what, how far it goes, what paper could not do |
 | `physics.ts` | how a part follows the hand: friction, the jam at Daycare, what it does when it is let go |
 | `player.ts` | draws the moving card on a 2D canvas from finished pictures (also in the receiver's page) |
@@ -46,8 +48,18 @@ by hash. In it: pictures from a canvas, measures, the script. Not in it: names, 
 Print at home > Cut-out kit prints the parts with fold lines, crosses for the pins and rings for the string, and a page of
 steps (`export/kitDraw.ts`).
 
+Its first page numbers the wheel and its cover, not what is stuck on the wheel; the steps name those pieces. Numbers never
+lie on each other (`placeNumbers` in `export/kit.ts`).
+
+## With other things
+
+- Crumpled: the creases are in the pictures of the parts, so they go with the part, on the back of a door too.
+- Pop-up card: a mechanism stands up as one thing, with its pins and eyes, and does not move.
+- A card that opens: each page has its own.
+
 ## Limits
 
+- A door over a picture wider than half the card opens past the edge of the card, and says so.
 - Ray traced: the pictures of the moving parts come from the Standard renderer (a traced one takes too long).
 - In the tilted 3D view the handles are hidden: the card is flat only from above.
 - One page of a four-page card at a time.

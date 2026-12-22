@@ -7,6 +7,7 @@ import { defaultSheet } from '../../export/choices';
 import { SHEETS, type SheetId } from '../../export/fold';
 import { makePdfDoc } from '../../export/pdf';
 import { download, safeName } from '../../export/run';
+import { hasMechanism } from '../../mech/tag';
 import { pageLabel } from '../../model/pages';
 import { cardParts, covers, faces, movedLayers, solveCard, stripColors, unitArt, type CardParts } from '../../popup/collect';
 import { drawPages, pdfSheets, type PopupArt, type UnitArt } from '../../popup/draw';
@@ -181,14 +182,17 @@ export default function PopupDialog() {
                   const layer = up.find((l) => l.piece.id === u.id);
                   const why = made!.solution.flat.find((f) => f.id === u.id)?.why;
                   const name = names(u.id);
+                  const own = parts!.view.layers.find((l) => l.id === u.members[0])?.moves?.id;
+                  const more = u.members.slice(1).filter((id) => !own || parts!.view.layers.find((l) => l.id === id)?.moves?.id !== own).length;
                   return (
                     <li key={u.id}>
-                      <Toggle label={u.members.length > 1 ? `${name} (with ${u.members.length - 1} on it)` : name} checked={!!layer} disabled={!layer && !!never(u.piece, parts!.W, parts!.H)} onChange={(v) => set(u.id, v, name)} />
+                      <Toggle label={more ? `${name} (with ${more} on it)` : name} checked={!!layer} disabled={!layer && !!never(u.piece, parts!.W, parts!.H)} onChange={(v) => set(u.id, v, name)} />
                       <span className="popup-why">{layer ? `Stands ${Math.round(layer.piece.h)} mm tall, ${Math.round(layer.a)} mm in front of the wall.` : made!.solution.moved.some((m) => m.id === u.id) ? 'It lies on the floor in front, where no standing piece hides it.' : why ? WHY[why] : ''}</span>
                     </li>
                   );
                 })}
               </ul>
+              {parts && hasMechanism(parts.view.layers) && <p className="pk-dlg-hint">Doors, strips and arms do not move on a pop-up card. They are printed as they lie now. Add their pins, eyes and string by hand.</p>}
               {parts?.extras && <p className="pk-dlg-hint">Tape, glitter, buttons and handwriting stay on the back wall. Add the real things by hand.</p>}
               {parts && (
                 <p className="pk-dlg-hint">

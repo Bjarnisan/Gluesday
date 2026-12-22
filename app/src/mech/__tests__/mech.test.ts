@@ -146,12 +146,12 @@ describe('dressing it with own pieces', () => {
     expect(m.problems).toEqual([]);
   });
 
-  it('says in plain words when a figure does not fit, and changes nothing', () => {
+  it('says in plain words when there is no room, and changes nothing', () => {
     const c = card();
-    const own = piece(c, 'Banner', 70, 90, 200, 10);
+    const own = piece(c, 'Banner', 8, 90, 16, 16);
     const p = { ...c, layers: [own] };
-    const made = makeMechanism(p, { kind: 'pullup', pick: [own.id], boxOf: (id) => boxOf(p, id), color: () => '#fff', skill: 1 });
-    expect(made).toEqual({ ok: false, reason: expect.stringContaining('too wide') });
+    const made = makeMechanism(p, { kind: 'jack', pick: [own.id], boxOf: (id) => boxOf(p, id), color: () => '#fff', skill: 1, fixed: true });
+    expect(made).toEqual({ ok: false, reason: expect.stringContaining('no room for arms and legs') });
   });
 });
 
@@ -176,9 +176,9 @@ describe('what real paper cannot do', () => {
     expect(words(p)).toBe('');
   });
   it('a piece stuck across the door', () => {
-    const p = put(card(), 'flap', { at: [600, 700] });
+    const p = put(card(), 'flap', { at: [760, 700] });
     const k = p.canvas.dpi / 25.4;
-    const bar = piece(p, 'Bar', 600 / k + 20, 700 / k - 8, 60, 5);
+    const bar = piece(p, 'Bar', 760 / k + 20, 700 / k - 8, 60, 5);
     expect(words({ ...p, layers: [...p.layers, bar] })).toMatch(/“Bar” is stuck across the door/);
   });
   it('a figure wider than its pocket, or too thick for it', () => {
