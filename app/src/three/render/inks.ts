@@ -79,9 +79,14 @@ roughnessFactor = mix(0.95, 0.38, texture2D(ikMap, vIk).g);`)
   vec2 e = 1.0 / vec2(textureSize(ikMap, 0));
   vec2 g = 0.5 * vec2(texture2D(ikMap, vIk + vec2(e.x, 0.0)).r - texture2D(ikMap, vIk - vec2(e.x, 0.0)).r,
                       texture2D(ikMap, vIk + vec2(0.0, e.y)).r - texture2D(ikMap, vIk - vec2(0.0, e.y)).r) / e * (1.5 * 0.26 * 1.3);
-  normal = normalize(normal - (viewMatrix * vec4(dot(g, ikUv[0].xy), dot(g, ikUv[1].xy), 0.0, 0.0)).xyz);
+  // the slope over the sheet as it lies now, taken from how the ink's coordinates run over the screen (Mikkelsen, as the
+  // paper's own relief does it): right on a sheet that is turned, bent or standing
+  vec3 p1 = dFdx(-vViewPosition), p2 = dFdy(-vViewPosition);
+  vec3 r1 = cross(p2, normal), r2 = cross(normal, p1);
+  float det = dot(p1, r1);
+  if (abs(det) > 1e-12) normal = normalize(normal - (r1 * dot(g, dFdx(vIk)) + r2 * dot(g, dFdy(vIk))) / det);
 }`);
   };
-  m.customProgramCacheKey = () => 'gluesday-ink-1';
+  m.customProgramCacheKey = () => 'gluesday-ink-2';
   return { material: m, lit: true };
 }

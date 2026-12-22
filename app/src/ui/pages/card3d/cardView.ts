@@ -16,7 +16,7 @@ import { cardBow } from '../../../three/scene3d/build';
 import type { OrbitView, ScenePose } from '../../../engine/renderModes';
 import { foldShape } from '../foldLine';
 import { showPage } from '../pageOps';
-import { FACE_MID, freeEdge, poseBook, restAngle, type Book, type Pose, type Turn, type V3 } from './book';
+import { edgeIn, FACE_MID, poseBook,restAngle, type Book, type Pose, type Turn, type V3 } from './book';
 import { swingStep, trail, type Swing } from './motion';
 
 export type CardPose = 'closed' | 'open' | 'standing';
@@ -37,6 +37,8 @@ const ABOVE_STRIP = 0.13;
 const FLAT: Eye = { yaw: 0, tilt: 0, zoom: 1.3 };
 const MOVE_S = 0.9;
 const SPRING = [0.11, 0.035] as const; // the crease's spring back, Daycare to God-like
+/** How far a standing card can be drawn together and apart and still stand (nominal angle). */
+const STANDS = { side: [0.55, 2.6], top: [0.5, 2.3] } as const;
 
 interface Live {
   project: Project;
@@ -146,11 +148,12 @@ const provider = (v: Live): ScenePose => ({
 export function edgeAt(theta: number): V3[] | null {
   const v = live;
   if (!v?.made) return null;
-  return freeEdge(v.made.book, { ...poseOf(v), theta: v.made.shut + ((v.made.wide - v.made.shut) * theta) / Math.PI, lag: 0 });
+  return edgeIn(v.made.book, { ...poseOf(v), theta: v.made.shut + ((v.made.wide - v.made.shut) * theta) / Math.PI, lag: 0 }, v.made.turn);
 }
 export const seenNow = () => live?.seen ?? null;
 export const thetaNow = () => live?.swing.theta ?? 0;
-export const lyingNow = () => !!live && live.stand < 0.05 && live.flip < 0.05;
+/** The outer edge can be taken hold of: the card lies, or stands; not while it is on the way between. */
+export const holdable = () => !!live && live.flip < 0.05 && (live.stand < 0.05 || (live.stand > 0.95 && live.standTo === 1));
 
 function orbitNow(): OrbitView | null {
   return useRenderMode.getState().orbit;
@@ -272,13 +275,18 @@ export function goToPage(page: PageId): void {
   run();
 }
 
-/** The hand on the outer edge: nominal angle, or null: let go, and it falls to the nearer side. */
+/** The hand on the outer edge: nominal angle, or null: let go. Lying it falls to the nearer side; standing it stays. */
 export function holdEdge(theta: number | null): void {
   const v = live;
   if (!v) return;
   v.page = null;
   v.eye = null;
-  if (theta === null) {
+  if (v.standTo === 1) {
+    const [least, most] = STANDS[v.project.opening!.fold];
+    const to = Math.min(most, Math.max(least, theta ?? v.swing.theta + 0.08 * v.swing.speed));
+    v.hand = theta === null ? null : to;
+    v.target = to;
+  } else if (theta === null) {
     const open = v.swing.theta + 0.12 * v.swing.speed > Math.PI / 2;
     v.target = open ? Math.PI : 0;
     useCardView.setState({ pose: open ? 'open' : 'closed' });
