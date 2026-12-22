@@ -333,6 +333,10 @@ html[data-theme='newsprint'] .pk-size-card {
   text-align: center;
   margin: 2px 0 14px;
 }
+.pk-about-levels {
+  max-width: 68ch;
+  margin: 12px auto 0;
+}
 .pk-about-hero p {
   margin: 12px 0 0;
   font-size: calc(var(--ui-font-size) + 1px);

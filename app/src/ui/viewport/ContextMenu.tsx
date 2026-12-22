@@ -27,6 +27,7 @@ import { addLettering, deleteSelection, duplicateSelection, editLayers, exactDup
 import { pickedBoxCentre } from '../panels/groupBox';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { SHAPE_NAMES } from '../panels/shapeIcons';
+import { deskItems } from '../../desk/ui/actions';
 import { copySelection, hasClipboard, pastePieces, setTool } from './shortcuts';
 import { hitTestAll } from './geometry';
 import { zoomToFit } from './viewActions';
@@ -296,7 +297,9 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
   const s = st();
   const gi = groupIndex(project);
   const shape = (s.ui.shapeKind as ShapeKind) || 'star';
-  const items: MenuItem[] = [{ id: 'head', heading: true, label: 'The card' }];
+  // beside the card: the desk's own commands first
+  const beside = at[0] < 0 || at[1] < 0 || at[0] > project.canvas.widthPx || at[1] > project.canvas.heightPx;
+  const items: MenuItem[] = [...(beside ? [...deskItems(project), { id: 'desk-end', label: '', separator: true }] : []), { id: 'head', heading: true, label: 'The card' }];
   if (hasClipboard()) items.push({ id: 'paste', label: 'Paste here', icon: 'duplicate', accel: 'Ctrl+V', action: () => pastePieces(at) });
   const pickable = (l: Layer) => gi.visible(l) && !gi.locked(l);
   items.push(

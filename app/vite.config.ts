@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { craftCursorCss } from './src/ui/craft/cursorWords.ts';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -48,7 +49,7 @@ function buildInfo(): { version: string; time: string; git: string } {
 // Python AI/project backend on 127.0.0.1:8765. Production: `npm run build` emits dist/,
 // which the backend serves directly.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), craftCursorCss()],
   define: {
     __GLUESDAY_BUILD__: JSON.stringify(buildInfo()),
   },

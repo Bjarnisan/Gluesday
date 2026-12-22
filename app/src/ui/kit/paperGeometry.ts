@@ -145,7 +145,7 @@ function profile(kind: EdgeKind, seed: number, L: number, amp: number): Profile 
         // scissor stop-notch: a tiny V where the blades closed and restarted
         if (!knife && t < L - 8 && hash32(seed, k * 31) < 0.35) {
           ts.push(t + 1.2, t + 2.6);
-          ds.push(ds[ds.length - 1] + 0.9 + hash32(seed, k) * 0.8, ds[ds.length - 1] * 0.6);
+          ds.push(ds[ds.length - 1] + 0.9 + hash32(seed, k) * 0.7, ds[ds.length - 1] * 0.6);
           t += 2.6;
         }
         k++;
@@ -284,45 +284,49 @@ export function sheetOutline(w: number, h: number, seed: number, edges: EdgeSet,
 
 /**
  * Size-agnostic hand-cut chip polygon: irregular quadrilateral with a facet per edge.
- * `amp` is the max inward corner offset in px.
+ * `amp` is the max inward corner offset in px (scaled by --pk-rough, at most 2.5 times and 5 px).
  */
 export function chipPolygon(seed: number, amp = 2.2, facets = true): string {
   const r = (i: number) => hash32(seed, i);
-  const a = (i: number) => (r(i) * amp).toFixed(1);
+  const cap = Math.min(5, amp * 2.5).toFixed(1);
+  const px = (v: number) => (v < 0.05 ? '0px' : `min(${cap}px,${v.toFixed(1)}px*var(--pk-rough,1))`);
+  const a = (i: number) => px(r(i) * amp);
+  const f = (i: number) => px(r(i) * amp * 0.6);
   const pct = (i: number) => (25 + r(i) * 50).toFixed(0);
   const pts: string[] = [];
   // top-left
-  pts.push(`${a(1)}px ${a(2)}px`);
-  if (facets) pts.push(`${pct(3)}% ${(r(4) * amp * 0.6).toFixed(1)}px`);
+  pts.push(`${a(1)} ${a(2)}`);
+  if (facets) pts.push(`${pct(3)}% ${f(4)}`);
   // top-right
-  pts.push(`calc(100% - ${a(5)}px) ${a(6)}px`);
-  if (facets) pts.push(`calc(100% - ${(r(7) * amp * 0.6).toFixed(1)}px) ${pct(8)}%`);
+  pts.push(`calc(100% - ${a(5)}) ${a(6)}`);
+  if (facets) pts.push(`calc(100% - ${f(7)}) ${pct(8)}%`);
   // bottom-right
-  pts.push(`calc(100% - ${a(9)}px) calc(100% - ${a(10)}px)`);
-  if (facets) pts.push(`${pct(11)}% calc(100% - ${(r(12) * amp * 0.6).toFixed(1)}px)`);
+  pts.push(`calc(100% - ${a(9)}) calc(100% - ${a(10)})`);
+  if (facets) pts.push(`${pct(11)}% calc(100% - ${f(12)})`);
   // bottom-left
-  pts.push(`${a(13)}px calc(100% - ${a(14)}px)`);
-  if (facets) pts.push(`${(r(15) * amp * 0.6).toFixed(1)}px ${pct(16)}%`);
+  pts.push(`${a(13)} calc(100% - ${a(14)})`);
+  if (facets) pts.push(`${f(15)} ${pct(16)}%`);
   return `polygon(${pts.join(',')})`;
 }
 
-/** Strip of tape: straight long sides, torn/zig-zag short ends (size agnostic). */
+/** Strip of tape: straight long sides, torn/zig-zag short ends (size agnostic); --pk-tape-mess scales how ragged the ends are. */
 export function tapePolygon(seed: number, teeth = 5): string {
   const pts: string[] = [];
   const r = (i: number) => hash32(seed, i);
+  const ragged = (x: number) => `min(10px,${x.toFixed(1)}px*var(--pk-tape-mess,1))`;
   // left end: zig-zag going down
   const left: string[] = [];
   for (let i = 0; i <= teeth; i++) {
     const y = (i / teeth) * 100;
     const x = (i % 2 === 0 ? 0 : 2.2 + r(i) * 2.5) + r(i + 50) * 1.2;
-    left.push(`${x.toFixed(1)}px ${y.toFixed(1)}%`);
+    left.push(`${ragged(x)} ${y.toFixed(1)}%`);
   }
   // right end: zig-zag going up
   const right: string[] = [];
   for (let i = 0; i <= teeth; i++) {
     const y = 100 - (i / teeth) * 100;
     const x = (i % 2 === 0 ? 0 : 2.2 + r(i + 100) * 2.5) + r(i + 150) * 1.2;
-    right.push(`calc(100% - ${x.toFixed(1)}px) ${y.toFixed(1)}%`);
+    right.push(`calc(100% - ${ragged(x)}) ${y.toFixed(1)}%`);
   }
   // clockwise: down the right end (top -> bottom), then up the left end (bottom -> top)
   pts.push(...right.slice().reverse());

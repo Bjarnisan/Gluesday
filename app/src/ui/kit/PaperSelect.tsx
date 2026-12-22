@@ -6,13 +6,14 @@
  *    highlighted row and moves on, a letter jumps to the next row starting with what was typed (type-ahead, 700 ms).
  *  - The highlighted row is announced through aria-activedescendant (focus stays on the listbox).
  *  - Closing (pick, Esc, outside click) keeps the menu for the 140 ms exit (useExit); reduced motion closes at once.
- *  - Paper: chip paper + chip ink tokens, a hand-cut clip-path like .pk-btn, 44 px rows, kept inside the viewport.
+ *  - Paper: chip paper + chip ink tokens, a hand-cut outline and edge like .pk-btn (paper.css), 44 px rows, kept inside the viewport.
  *
- * Imports only ./paperGeometry, ./icons, ./useExit and the theme hook (never ./index), so the kit index can re-export it.
+ * Imports only ./paperGeometry, ./paperCraft, ./icons, ./useExit and the theme hook (never ./index), so the kit index can re-export it.
  */
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { chipPolygon, strHash } from './paperGeometry';
+import { strHash } from './paperGeometry';
+import { paperVars } from './paperCraft';
 import { Icon } from './icons';
 import { setClosing, useExit } from './useExit';
 import { useUiTheme } from '../theme/useUiTheme';
@@ -169,7 +170,8 @@ export function PaperSelect<T extends string>(props: {
     if (props.disabled || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      e.stopPropagation();
+      // (Alt+Down goes on to the menu bar: it must see that Alt was not tapped alone, or letting go of Alt opens the File menu)
+      if (!e.altKey) e.stopPropagation();
       openAt(picked);
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.stopPropagation(); // (a focused dropdown is a form control: its arrows must not nudge the selected piece)
@@ -183,10 +185,16 @@ export function PaperSelect<T extends string>(props: {
   };
   const onListKey = (e: React.KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey) return;
+    if (e.altKey && e.key === 'ArrowUp') {
+      // the other half of Alt+Down: take the highlighted row and close (not stopped, see onButtonKey)
+      e.preventDefault();
+      pick(hi);
+      return;
+    }
     const to = listboxTarget(e.key, hi, options.length);
     if (to !== null) {
       e.preventDefault();
-      e.stopPropagation(); // (arrows must not also nudge the selected piece on the card)
+      if (!e.altKey) e.stopPropagation(); // (arrows must not also nudge the selected piece on the card)
       setHi(to);
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -216,7 +224,7 @@ export function PaperSelect<T extends string>(props: {
         ref={btnRef}
         type="button"
         className="pk-psel-btn"
-        style={{ ['--chip-clip' as string]: chipPolygon(seed, theme.edges.chipAmp * 0.7) } as React.CSSProperties}
+        style={{ ...paperVars(seed, theme.edges.chipAmp * 0.7, 0) }}
         disabled={props.disabled}
         title={props.hint}
         aria-label={props.ariaLabel}
@@ -241,7 +249,7 @@ export function PaperSelect<T extends string>(props: {
             tabIndex={-1}
             aria-label={props.ariaLabel}
             aria-activedescendant={`${uid}-o${hi}`}
-            style={{ left: pos.left, top: pos.top, minWidth: pos.width, maxHeight: pos.maxHeight, ['--chip-clip' as string]: chipPolygon(seed + 7, theme.edges.chipAmp * 0.7, false) } as React.CSSProperties}
+            style={{ left: pos.left, top: pos.top, minWidth: pos.width, maxHeight: pos.maxHeight, ...paperVars(seed + 7, theme.edges.chipAmp * 0.7, 0) }}
             onKeyDown={onListKey}
             onBlur={(e) => {
               const to = e.relatedTarget as Node | null;

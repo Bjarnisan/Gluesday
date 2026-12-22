@@ -1,0 +1,194 @@
+/**
+ * The desk in the viewport: starts the recording (session.ts), turns the project into a scene, moves from one scene to the
+ * next and hands it to a DeskPainter. The canvas takes no pointer input and is hidden from assistive tech: the desk is
+ * decoration, its commands are in the broom, the menus and the right-click menu.
+ */
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { getAssetBitmap } from '../../assets/assetStore';
+import { engine } from '../../engine/Engine';
+import { workingView } from '../../engine/workingView';
+import type { ID, Layer, Project } from '../../model/types';
+import { layoutOf } from '../../render/capture/caps';
+import { deskLightFor } from '../../render/deskPass';
+import { computeLight } from '../../render/light';
+import { useStore } from '../../state/store';
+import { prefersReducedMotion } from '../../ui/kit/useExit';
+import { deskScene } from '../scene';
+import { getPileUp, handFollows, onPileUp, startDesk } from '../session';
+import type { Desk, DeskPainter, DeskScene, DeskView } from '../types';
+import { engineOutlines } from './actions';
+import { between, MOTION_MS, motionKind, REDUCED_MS, type MotionKind } from './motion';
+import { DeskPaint2D } from './paint2d';
+
+export const usePileUp = (): boolean => useSyncExternalStore(onPileUp, getPileUp, getPileUp);
+
+const pictures = new Map<ID, CanvasImageSource | null>();
+function pictureSource(redraw: () => void): (id: ID) => CanvasImageSource | null {
+  return (id) => {
+    const hit = pictures.get(id);
+    if (hit !== undefined) return hit;
+    pictures.set(id, null);
+    getAssetBitmap(id).then(
+      (b) => {
+        pictures.set(id, b);
+        if (pictures.size > 40) pictures.delete(pictures.keys().next().value!);
+        redraw();
+      },
+      () => setTimeout(() => pictures.delete(id), 3000), // (not in this card: blank paper; asked again later)
+    );
+    return null;
+  };
+}
+
+/** Same piece as far as its scraps go? Moving, turning and renaming do not count (a drag must not work out the desk again). */
+function sameCutLayer(a: Layer, b: Layer): boolean {
+  if (a === b) return true;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Layer>) {
+    if (k === 'name' || k === 'elevationMm' || k === 'locked' || k === 'transform') continue;
+    if (a[k] !== b[k]) return false;
+  }
+  return a.transform.scale === b.transform.scale && a.transform.aspect === b.transform.aspect;
+}
+export function sameForDesk(a: Project, b: Project): boolean {
+  if (a === b) return true;
+  if (a.id !== b.id || a.desk !== b.desk || a.canvas !== b.canvas || a.pieceDefaults !== b.pieceDefaults || a.styleId !== b.styleId || a.groups !== b.groups) return false;
+  if (a.layers === b.layers || !b.desk) return true;
+  const of = new Set(b.desk.events.flatMap((e) => ((e.k === 'cut' || e.k === 'liner') && !e.was ? [e.of] : [])));
+  const live = (p: Project): Layer[] => p.layers.filter((l) => of.has(l.id));
+  const x = live(a), y = live(b);
+  return x.length === y.length && x.every((l, i) => sameCutLayer(l, y[i]));
+}
+
+export function deskViewOf(project: Project, ui: { zoom: number; panX: number; panY: number }, size: { w: number; h: number }, dpr: number, renderOn: boolean): DeskView {
+  const seen = renderOn ? project : workingView(project);
+  const l = deskLightFor(computeLight(seen));
+  const mm = 25.4 / project.canvas.dpi;
+  const f = layoutOf(seen).frameRect;
+  return {
+    x: ui.panX, y: ui.panY, pxPerMm: ui.zoom / mm, width: size.w, height: size.h, dpr,
+    light: { dir: l.dir, rgb: [0, 1, 2].map((i) => l.col[i] * Math.max(0, l.dir[2]) + l.amb[i]) as [number, number, number] },
+    keepOut: { x0: f[0] * mm, y0: f[1] * mm, x1: f[2] * mm, y1: f[3] * mm },
+  };
+}
+
+interface Motion {
+  from: DeskScene;
+  kind: MotionKind;
+  start: number;
+  ms: number;
+  reduced: boolean;
+}
+
+export function DeskLayer() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const pile = usePileUp();
+  const project = useStore((s) => s.project);
+  const zoom = useStore((s) => s.ui.zoom), panX = useStore((s) => s.ui.panX), panY = useStore((s) => s.ui.panY);
+  const renderOn = useStore((s) => s.ui.renderOn);
+  const [tick, setTick] = useState(0);
+
+  // recording: on while the viewport is there
+  useEffect(() => {
+    const stop = startDesk({ outlineOf: (id) => engine.builder.latest(id), picked: () => useStore.getState().selection });
+    const off = useStore.subscribe((s, p) => void (s.selection !== p.selection && handFollows(s.selection)));
+    return () => {
+      off();
+      stop();
+    };
+  }, []);
+
+  const live = useRef(project);
+  if (!sameForDesk(live.current, project)) live.current = project;
+  const card = live.current;
+  const active = pile && !!card.desk?.events.length;
+  // outlines arrive with the builds
+  useEffect(() => {
+    if (!active) return;
+    let raf = 0;
+    const off = engine.builder.onBuilt(() => {
+      raf ||= requestAnimationFrame(() => {
+        raf = 0;
+        setTick((t) => t + 1);
+      });
+    });
+    return () => {
+      off();
+      cancelAnimationFrame(raf);
+    };
+  }, [active]);
+
+  const scene = useMemo(() => deskScene(pile ? card : { ...card, desk: undefined }, engineOutlines(card)), [card, pile, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0 }>({
+    painter: null, shown: null, scene, desk: undefined, card: '', motion: null, raf: 0, late: 0,
+  });
+
+  const viewNow = (): DeskView | null => {
+    const el = canvas.current?.parentElement;
+    if (!el) return null;
+    const s = useStore.getState();
+    return deskViewOf(s.project, s.ui, { w: el.clientWidth, h: el.clientHeight }, Math.min(3, window.devicePixelRatio || 1), s.ui.renderOn);
+  };
+  const paint = useRef((_draft?: boolean) => undefined as void);
+  paint.current = (draft = false) => {
+    const r = st.current;
+    const el = canvas.current;
+    if (!el) return;
+    const m = r.motion;
+    let show = r.scene;
+    if (m) {
+      const t = (performance.now() - m.start) / m.ms;
+      if (t >= 1) r.motion = null;
+      else show = between(m.from, r.scene, m.kind, t, m.reduced);
+    }
+    r.shown = show;
+    if (r.motion) r.raf ||= requestAnimationFrame(() => ((r.raf = 0), paint.current()));
+    if (!show.scraps.length && !r.painter) return;
+    const v = viewNow();
+    if (!v) return;
+    r.painter ??= new DeskPaint2D(el, pictureSource(() => paint.current()));
+    r.painter.paint(show, r.motion || draft ? { ...v, draft: true } : v);
+  };
+
+  // a new scene: work out how to get there
+  useLayoutEffect(() => {
+    const r = st.current;
+    const same = r.card === card.id;
+    const kind = same && r.shown ? motionKind(r.desk, card.desk) : 'snap';
+    const from = r.motion && kind === 'fader' ? r.shown! : r.scene; // (anything but the fader starts from the finished desk)
+    const reduced = prefersReducedMotion();
+    const still = kind === 'fader' && r.desk === card.desk && from.scraps.length === scene.scraps.length && scene.scraps.every((s, i) => s.key === from.scraps[i].key && s.x === from.scraps[i].x && s.y === from.scraps[i].y && s.rot === from.scraps[i].rot);
+    r.motion = kind === 'snap' || still || !MOTION_MS[kind] || (!from.scraps.length && !scene.scraps.length) ? null : { from, kind, start: performance.now(), ms: reduced ? REDUCED_MS : MOTION_MS[kind], reduced };
+    r.scene = scene;
+    r.desk = card.desk;
+    r.card = card.id;
+    paint.current();
+  }, [scene, card]);
+
+  // the view: a quick picture at once, in step with the card; the full one when it rests
+  const { canvas: cv, lighting, finish } = project;
+  useLayoutEffect(() => {
+    const r = st.current;
+    if (!r.painter) return;
+    clearTimeout(r.late || undefined);
+    paint.current(true);
+    r.late = setTimeout(() => paint.current(), 90);
+  }, [zoom, panX, panY, renderOn, cv, lighting, finish]);
+
+  useEffect(() => {
+    const r = st.current;
+    const box = canvas.current?.parentElement;
+    const ro = typeof ResizeObserver === 'undefined' || !box ? null : new ResizeObserver(() => r.painter && paint.current());
+    if (box) ro?.observe(box);
+    return () => {
+      ro?.disconnect();
+      cancelAnimationFrame(r.raf);
+      clearTimeout(r.late || undefined);
+      r.raf = 0;
+      r.painter?.dispose();
+      r.painter = null;
+    };
+  }, []);
+
+  return <canvas ref={canvas} className="desk-canvas" aria-hidden="true" data-testid="desk-canvas" />;
+}

@@ -48,12 +48,13 @@ export interface ChipWords {
  *    "3 more settings" plus the note "(differs from the style)" and no count of changed settings;
  *  - open: "Fewer settings" (name: "Show fewer settings in Paper").
  */
-export function chipWords(o: { count: number; changed?: number; differs?: boolean; open: boolean; noun?: string; title: string }): ChipWords {
+export function chipWords(o: { count: number; changed?: number; differs?: boolean; open: boolean; noun?: string; title: string; /** What a change is measured from. A dialog has no style to differ from: null. */ from?: string | null }): ChipWords {
   const noun = o.noun ?? 'settings';
   if (o.open) return { label: `Fewer ${noun}`, name: `Show fewer ${noun} in ${o.title}` };
   const base = moreCount(o.count, noun);
   const changed = o.changed ?? 0;
-  if (changed > 0) return { label: `${base}, ${changed} changed`, name: `Show ${base} in ${o.title}, ${changed} of them changed from the style` };
+  const from = o.from === null ? '' : ` from ${o.from ?? 'the style'}`;
+  if (changed > 0) return { label: `${base}, ${changed} changed`, name: `Show ${base} in ${o.title}, ${changed} of them changed${from}` };
   if (o.differs) return { label: base, note: '(differs from the style)', name: `Show ${base} in ${o.title} (differs from the style)` };
   return { label: base, name: `Show ${base} in ${o.title}` };
 }
@@ -64,9 +65,26 @@ export function joinNames(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
+/** The button at the end of a section that its footnote link opened: "Hide Height". */
+export function hideSectionWords(title: string): ChipWords {
+  return { label: `Hide ${title}`, name: `Hide ${title}` };
+}
+
+/** Tooltip of a section's name in the footnote. */
+export function openSectionHint(s: { title: string; changed: boolean }): string {
+  return s.changed ? `${s.title} was changed on this card. Show it here.` : `Show ${s.title} here.`;
+}
+
+export interface FootnoteSection {
+  title: string;
+  changed: boolean;
+  /** The scope to open when the name is clicked. Without one the name is plain text (nothing in it can be opened in place). */
+  opens?: string;
+}
+
 export interface FootnoteData {
   /** Sections not shown in Simple (declared `all`, or with nothing but `all` settings), in panel order. */
-  sections: readonly { title: string; changed: boolean }[];
+  sections: readonly FootnoteSection[];
   /** Whether some `all` settings (or settings with no chip to open) are hidden inside the shown sections. */
   settings: boolean;
 }
@@ -77,13 +95,29 @@ export interface FootnoteData {
  *  - only `all` settings hidden: "A few more settings are only in All settings.";
  *  - both: "Not shown here: Paper and Height, and a few more settings.";
  *  - nothing hidden: "" (no footnote).
+ *
+ * `footnoteParts` is the same sentence in pieces: every section name is its own piece, so it can be drawn as a link.
  */
+export function footnoteParts(d: FootnoteData): (string | FootnoteSection)[] {
+  const n = d.sections.length;
+  if (n === 0) return d.settings ? ['A few more settings are only in All settings.'] : [];
+  const out: (string | FootnoteSection)[] = ['Not shown here: '];
+  d.sections.forEach((s, i) => {
+    if (i > 0) out.push(i === n - 1 ? ' and ' : ', ');
+    out.push(s);
+  });
+  out.push(d.settings ? ', and a few more settings.' : '.');
+  return out;
+}
+
+export function footnoteName(s: FootnoteSection): string {
+  return s.changed ? `${s.title} (changed)` : s.title;
+}
+
 export function footnoteText(d: FootnoteData): string {
-  const names = d.sections.map((s) => (s.changed ? `${s.title} (changed)` : s.title));
-  if (names.length && d.settings) return `Not shown here: ${joinNames(names)}, and a few more settings.`;
-  if (names.length) return `Not shown here: ${joinNames(names)}.`;
-  if (d.settings) return 'A few more settings are only in All settings.';
-  return '';
+  return footnoteParts(d)
+    .map((p) => (typeof p === 'string' ? p : footnoteName(p)))
+    .join('');
 }
 
 /** Added to a section's "Reset to style" hint and name only while hidden changed settings exist (section 5). */

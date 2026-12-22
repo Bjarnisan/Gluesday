@@ -15,13 +15,14 @@
  * repair in a layout effect plus a microtask (so it sees the chips that the new commit adds from its own layout effects).
  * Neither runs under a `LevelOverride` (tests render once).
  */
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { Button } from '../kit';
 import { useLevel } from './levelStore';
+import { focusSoon } from './focusSoon';
 import { createRootStore, type RootStore } from './registry';
 import { RootContext } from './scopeContext';
 import { useInterfaceLevel, useLevelOverridden } from './useInterfaceLevel';
-import { footnoteText, SHOW_ALL_HINT, SHOW_ALL_LABEL } from './wording';
+import { footnoteName, footnoteParts, footnoteText, openSectionHint, SHOW_ALL_HINT, SHOW_ALL_LABEL, type FootnoteData } from './wording';
 import './level.css';
 
 export interface LevelRootProps {
@@ -43,22 +44,42 @@ export function LevelRoot(props: LevelRootProps) {
   const overridden = useLevelOverridden();
   const ref = useRef<HTMLDivElement>(null);
   useLevelRepair(ref, level, overridden);
-  const text = level === 'simple' ? footnoteText(foot) : '';
   return (
     <RootContext.Provider value={store}>
       <div ref={ref} className="lv-root" data-level-root={props.id}>
         {props.children}
-        {text ? <Footnote text={text} /> : null}
+        {level === 'simple' && footnoteText(foot) ? <Footnote data={foot} /> : null}
       </div>
     </RootContext.Provider>
   );
 }
 
-/** The footnote: what Simple does not show here, and the way to All settings. */
-export function Footnote(props: { text: string; onShowAll?: () => void }) {
+/**
+ * The footnote: what Simple does not show here, and the way to All settings. The name of a hidden section is a link that
+ * opens that section in its own place (for this session), so a changed one is never more than one click away.
+ */
+export function Footnote(props: { data: FootnoteData; onShowAll?: () => void; onOpen?: (scopeId: string) => void }) {
+  const open =
+    props.onOpen ??
+    ((id: string) => {
+      useLevel.getState().peek(id, true);
+      focusSoon(FOCUSABLE.split(', ').map((s) => `.lv-setting[data-level-scope="${id}"] ${s}`).join(', '));
+    });
   return (
     <div className="lv-footnote" data-level-chrome="footnote">
-      <p className="lv-footnote-text">{props.text}</p>
+      <p className="lv-footnote-text">
+        {footnoteParts(props.data).map((part, i) =>
+          typeof part === 'string' ? (
+            part
+          ) : part.opens ? (
+            <button key={i} type="button" className="lv-peek-link" data-level-open={part.opens} title={openSectionHint(part)} onClick={() => open(part.opens!)}>
+              {footnoteName(part)}
+            </button>
+          ) : (
+            <Fragment key={i}>{footnoteName(part)}</Fragment>
+          ),
+        )}
+      </p>
       <Button variant="chip" size="lg" className="lv-footnote-btn" title={SHOW_ALL_HINT} onClick={props.onShowAll ?? (() => useLevel.getState().setLevel('all', { announce: true }))}>
         {SHOW_ALL_LABEL}
       </Button>

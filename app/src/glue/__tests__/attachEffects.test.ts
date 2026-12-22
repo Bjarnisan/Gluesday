@@ -28,13 +28,14 @@ describe('how the way a piece is stuck down changes the piece', () => {
     expect(foamPadShow(look('glue-stick', 0.5), getPaperType('tissue'))).toBe(0);
     for (const id of ['cardstock', 'tissue', 'vellum', 'magazine'] as const) expect(foamPadShow(look('foam-pads', 0.5), getPaperType(id))).toBeLessThanOrEqual(0.4);
   });
-  it('press bubbles: only wet glue, none at God-like, more when clumsy, capped', () => {
-    for (const t of ['hot-glue', 'foam-pads', 'tape-corners', 'spray', 'rubber-cement']) expect(pressBubbleShow(look(t, 0))).toBe(0);
-    expect(pressBubbleShow(look('pva', 1))).toBe(0);
-    expect(pressBubbleShow(look('pva', 0))).toBeGreaterThan(pressBubbleShow(look('pva', 0.5)));
-    expect(pressBubbleShow(look('pva', 0.5))).toBeGreaterThan(pressBubbleShow(look('pva', 0.9)));
-    expect(pressBubbleShow(look('pva', 0))).toBeGreaterThan(pressBubbleShow(look('glue-stick', 0)));
-    expect(pressBubbleShow(look('pva', 0))).toBeLessThanOrEqual(0.9); // cap raised 0.6 -> 0.9 (look check round 2)
+  it('press bubbles: only really wet glue, few, rarer at Weekend crafter, none from Master up', () => {
+    for (const t of ['hot-glue', 'foam-pads', 'tape-corners', 'spray', 'rubber-cement', 'glue-stick']) expect(pressBubbleShow(look(t, 0))).toBe(0);
+    for (const s of [0.75, 0.9, 1]) expect(pressBubbleShow(look('pva', s))).toBe(0);
+    const day = pressBubbleShow(look('pva', 0));
+    const weekend = pressBubbleShow(look('pva', 0.5));
+    expect(day).toBeLessThanOrEqual(0.3);
+    expect(weekend).toBeGreaterThan(0);
+    expect(weekend).toBeLessThan(day * 0.4);
   });
   it('ink feathers only with wet glue on thin absorbent paper, small and capped', () => {
     const n = getPaperType('newspaper');

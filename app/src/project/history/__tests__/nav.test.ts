@@ -139,13 +139,18 @@ describe('originLabel (contract D8)', () => {
 describe('isCleanState (contract D9)', () => {
   it('the state AND the redo list as saved', () => {
     const sP = { n: 1 };
-    const fA: StepMeta[] = [{ id: 'f1', label: 'a', at: 1 }];
-    expect(isCleanState(sP, fA, { project: sP, futureHead: 'f1' })).toBe(true);
-    expect(isCleanState(sP, [{ id: 'new', label: 'b', at: 2 }], { project: sP, futureHead: 'f1' })).toBe(false);
-    expect(isCleanState(sP, [], { project: sP, futureHead: 'f1' })).toBe(false);
-    expect(isCleanState(sP, [], { project: sP, futureHead: null })).toBe(true);
+    const a = { id: 'f1', project: { n: 2 } };
+    const b = { id: 'f2', project: { n: 3 } };
+    const mark = { project: sP, redo: [a, b] };
+    expect(isCleanState(sP, [{ ...a }, { ...b }], mark)).toBe(true); // the steps, not the entry objects
+    expect(isCleanState(sP, [a], mark)).toBe(false);
+    expect(isCleanState(sP, [a, { id: 'new', project: b.project }], mark)).toBe(false); // same head, another tail
+    expect(isCleanState(sP, [{ id: 'f1', project: { n: 2 } }, b], mark)).toBe(false); // Redo would give another card
+    expect(isCleanState(sP, [], { project: sP, redo: [] })).toBe(true);
+    expect(isCleanState(sP, [a], { project: sP, redo: [] })).toBe(false);
+    expect(isCleanState(sP, [a], { project: sP, redo: null })).toBe(true); // the file keeps no redo steps
     expect(isCleanState(sP, [], null)).toBe(false);
-    expect(isCleanState({ n: 1 }, [], { project: sP, futureHead: null })).toBe(false);
+    expect(isCleanState({ n: 1 }, [], { project: sP, redo: null })).toBe(false);
   });
 });
 

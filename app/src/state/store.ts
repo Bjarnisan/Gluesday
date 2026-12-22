@@ -13,9 +13,11 @@ import { tugs } from './mode';
 import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 import { followGlitter } from '../glitter/follow';
 import { withPeels } from './peel';
+import { withDesk } from '../desk/session';
 import { newId } from '../util/random';
-import { offsetOf, shiftHistory } from '../project/history/nav';
-import type { HistoryEntryV2, HistoryLeftOut, HistoryTarget, LoadKind } from '../project/history/format';
+import { isCleanState, offsetOf, shiftHistory } from '../project/history/nav';
+import { getFileHistorySteps } from '../project/history/prefs';
+import type { CleanMark, HistoryEntryV2,HistoryLeftOut, HistoryTarget, LoadKind } from '../project/history/format';
 
 export type ToolId =
   | 'select' // move / rotate / scale pieces
@@ -99,7 +101,7 @@ export interface AppState {
 
   setProject(p: Project, opts?: { savedName?: string | null; resetHistory?: boolean; kind?: LoadKind; fileName?: string | null }): void;
   /** Opens a card together with the undo / redo steps read from its file. Same as setProject, then the steps. */
-  installHistory(p: Project, h: { past: HistoryEntry[]; future: HistoryEntry[] }, opts: { savedName: string | null; left?: HistoryLeftOut | null; kind?: LoadKind; fileName?: string | null; offset?: number }): void;
+  installHistory(p: Project, h: { past: HistoryEntry[]; future: HistoryEntry[] }, opts: { savedName: string | null; left?: HistoryLeftOut | null; kind?: LoadKind; fileName?: string | null; offset?: number; saved?: CleanMark<Project> }): void;
   /** n undos (offset < 0) or n redos (offset > 0) at once, like pressing Undo / Redo n times. False if out of range. */
   jumpBy(offset: number): boolean;
   /** Goes to the state before the oldest kept step ("origin") or right after a step. False if the step is unknown. */
@@ -119,7 +121,11 @@ export interface AppState {
   closeDialog(): void;
   undo(): void;
   redo(): void;
-  markSaved(name: string): void;
+  /**
+   * A file was written. `saved` is what went into it (default: the card as it is now); the card stays `dirty` when it
+   * has changed since. A null `name` keeps `savedName` (a downloaded file).
+   */
+  markSaved(name: string | null, saved?: CleanMark<Project>): void;
 }
 
 const MAX_HISTORY = 150;
@@ -142,12 +148,24 @@ export function endCoalesce(): void {
 }
 
 /**
- * The card as it was when it was last saved or opened (what `dirty` is measured against). Null when nothing on disk
- * matches the card (for example after a restore from autosave): then every state counts as changed.
- * The subscription below keeps it in step with `dirty`, so every way of saving, saving as, opening or starting a card
- * (setProject, markSaved, or a plain `dirty: false`) resets it, and Undo / Redo can tell when they are back on it.
+ * The card and redo list as they were last saved or opened (what `dirty` is measured against, see isCleanState). Null
+ * when nothing on disk matches the card (for example after a restore from autosave): then every state counts as changed.
+ * setProject, installHistory and markSaved set it; the subscription below covers a plain `dirty: false` / `dirty: true`.
  */
-let savedProject: Project | null = null;
+let savedMark: CleanMark<Project> | null = null;
+/** True while markSaved writes the store: it sets `savedMark` itself. */
+let marking = false;
+
+/** The mark for a card as it is now. With history keeping Off a file holds no redo steps, so they are not compared. */
+function markOf(project: Project, future: readonly HistoryEntry[]): CleanMark<Project> {
+  return { project, redo: !future.length && getFileHistorySteps() === 0 ? null : future };
+}
+
+/** The saved file is gone (deleted): nothing on disk matches the card, whatever Undo or Redo do. */
+export function forgetSaved(): void {
+  savedMark = null;
+  useStore.setState({ savedName: null, dirty: true });
+}
 
 /**
  * Renames the newest undo step and lets the next edit with the same `coalesce` key merge into it: a drag that
@@ -189,7 +207,7 @@ export function rewindTo(mark: HistoryMark): boolean {
     project: newest.project,
     past: mark.past, // (also gives back the oldest step when the new one pushed it off the end)
     future: mark.future,
-    dirty: newest.project !== savedProject,
+    dirty: !isCleanState(newest.project, mark.future, savedMark),
     selection: keepExisting(newest.selection ?? selection, newest.project),
   });
   return true;
@@ -260,9 +278,12 @@ export const useStore = create<AppState>((set, get) => ({
 
   setProject(p, opts) {
     const was = get().loaded;
+    const project = normalizeProjectGroups(p); // (an opened or recovered card never carries invalid groups; the same object when valid)
+    // a new card that was never saved has no file, so no redo list to differ from
+    savedMark = (opts?.kind ?? 'new') === 'new' && !opts?.savedName ? { project, redo: null } : markOf(project, []);
     set({
       loaded: { seq: was.seq + 1, at: Date.now(), kind: opts?.kind ?? 'new', fileName: opts?.fileName ?? null, offset: 0, steps: 0 },
-      project: normalizeProjectGroups(p), // (an opened or recovered card never carries invalid groups; the same object when valid)
+      project,
       savedName: opts?.savedName ?? null,
       dirty: false,
       selection: [],
@@ -276,7 +297,9 @@ export const useStore = create<AppState>((set, get) => ({
     lastCoalesce = null;
     get().setProject(p, { savedName: opts.savedName, kind: opts.kind ?? 'open', fileName: opts.fileName });
     const loaded = get().loaded;
-    set({ past: h.past.slice(-MAX_HISTORY), future: h.future.slice(0, MAX_HISTORY), historyLeft: opts.left ?? null, loaded: { ...loaded, offset: opts.offset ?? 0, steps: h.past.length + h.future.length } });
+    const future = h.future.slice(0, MAX_HISTORY);
+    savedMark = opts.saved ?? markOf(get().project, future);
+    set({ dirty: !isCleanState(get().project, future, savedMark), past: h.past.slice(-MAX_HISTORY), future, historyLeft: opts.left ?? null, loaded: { ...loaded, offset: opts.offset ?? 0, steps: h.past.length + h.future.length } });
   },
 
   jumpBy(offset) {
@@ -293,7 +316,7 @@ export const useStore = create<AppState>((set, get) => ({
       project: r.project,
       past: r.past.map(noSel),
       future: r.future.map(noSel),
-      dirty: r.project !== savedProject,
+      dirty: !isCleanState(r.project, r.future, savedMark),
       selection: keepExisting(sel ?? selection, r.project),
       ui: { ...get().ui, status: offset < 0 ? `Went back to before: ${label}` : `Went forward to: ${label}` },
     });
@@ -320,7 +343,8 @@ export const useStore = create<AppState>((set, get) => ({
     })));
     if (edited === prev) return;
     const tugsBefore = tugs();
-    const next = withPeels(prev, edited, !!coalesce);
+    // (withDesk: cuts and deletes leave their scraps on the desk in this same step; off until the app starts it)
+    const next = withDesk(prev, withPeels(prev, edited, !!coalesce));
     // (a move refused in For keeps changed nothing but updatedAt: no undo step, nothing to save)
     if (tugs() !== tugsBefore && sameIgnoringUpdatedAt(prev, next)) return;
     if (opts?.noHistory) {
@@ -405,11 +429,12 @@ export const useStore = create<AppState>((set, get) => ({
     const e = past[past.length - 1];
     if (!e) return;
     lastCoalesce = null;
+    const redoList = [{ project, label: e.label, selection, id: e.id, at: e.at }, ...future];
     set({
       project: e.project,
       past: past.slice(0, -1),
-      future: [{ project, label: e.label, selection, id: e.id, at: e.at }, ...future],
-      dirty: e.project !== savedProject,
+      future: redoList,
+      dirty: !isCleanState(e.project, redoList, savedMark),
       selection: keepExisting(e.selection ?? selection, e.project),
       ui: { ...ui, status: `Undid: ${e.label}` },
     });
@@ -423,23 +448,35 @@ export const useStore = create<AppState>((set, get) => ({
       project: e.project,
       future: future.slice(1),
       past: [...past, { project, label: e.label, selection, id: e.id, at: e.at }],
-      dirty: e.project !== savedProject,
+      dirty: !isCleanState(e.project, future.slice(1), savedMark),
       selection: keepExisting(e.selection ?? selection, e.project),
       ui: { ...ui, status: `Redid: ${e.label}` },
     });
   },
 
-  markSaved(name) {
-    set({ savedName: name, dirty: false });
+  markSaved(name, saved) {
+    const { project, future, savedName } = get();
+    savedMark = saved ?? markOf(project, future);
+    const clean = isCleanState(project, future, savedMark);
+    // the next drag is its own step: otherwise it would merge into the step before the save, and Undo would skip the saved card
+    if (clean) lastCoalesce = null;
+    marking = true;
+    try {
+      set({ savedName: name ?? savedName, dirty: !clean });
+    } finally {
+      marking = false;
+    }
   },
 }));
 
-// Keeps `savedProject` in step with `dirty`: a clean card is the saved card; a card that turns "changed" with the
-// same pieces (a restore from autosave, a deleted file, a save that the user edited during) matches nothing on disk.
-savedProject = useStore.getState().project;
+// Keeps `savedMark` in step with `dirty` when it is set directly: a card declared clean is the saved card; a card that
+// turns "changed" with the same pieces and redo list (a restore from autosave) matches nothing on disk.
+savedMark = { project: useStore.getState().project, redo: null };
 useStore.subscribe((s, prev) => {
-  if (!s.dirty) savedProject = s.project;
-  else if (!prev.dirty && s.project === prev.project) savedProject = null;
+  if (marking) return;
+  if (!s.dirty) {
+    if (!isCleanState(s.project, s.future, savedMark)) savedMark = markOf(s.project, s.future);
+  } else if (!prev.dirty && s.project === prev.project && s.future === prev.future) savedMark = null;
 });
 
 export const selectedLayers = (s: AppState): Layer[] => s.project.layers.filter((l) => s.selection.includes(l.id));

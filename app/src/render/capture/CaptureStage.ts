@@ -47,6 +47,13 @@ export const CAPTURE_DRAWN: ReadonlySet<string> = new Set([
   // [A5]
   'film.stock', 'film.grain', 'film.format', 'film.halation', 'film.fade', 'film.vignette', 'film.flash', 'film.push',
   'film.lightLeak', 'film.crossProcess', 'film.stamp', 'film.instant',
+  // composite looks (shaders/screenLook.ts). Left out, so the UI hides them: vhs.sharpening, vhs.tape, crt.signal,
+  // crt.refreshBand, retro.surround, render.light / depthOfField / focus, antique.border
+  'vhs.wear', 'vhs.colourBleed', 'vhs.tracking', 'vhs.stamp', 'vhs.system', 'vhs.stampCorner', 'vhs.stampScale', 'vhs.playOsd', 'vhs.recOsd', 'vhs.animate',
+  'crt.screen', 'crt.scanlines', 'crt.mask', 'crt.curvature', 'crt.glow', 'crt.reflections',
+  'retro.variant', 'retro.resolution', 'retro.palette', 'retro.dither', 'retro.ditherAmount', 'retro.outlines', 'retro.pixelShape', 'retro.light',
+  'render.variant', 'render.backdrop', 'render.backdropColour', 'render.cleanliness',
+  'antique.process', 'antique.toning', 'antique.age', 'antique.marks', 'antique.vignette', 'antique.sensitivity',
 ]);
 
 let programsReady = false;
@@ -391,6 +398,7 @@ export class OpticalCapture {
       .f('u_noise', ...u.noise)
       .f('u_nShape', ...u.nShape)
       .f('u_nOff', ...u.nOff)
+      .f('u_pg', ...u.pg)
       .f('u_dither', u.dither)
       .f('u_copy', u.copy[0], u.copy[1], u.copy[2], lin ? u.copy[3] : 0)
       .f('u_copyB', ...u.copyB);

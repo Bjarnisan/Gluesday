@@ -17,7 +17,7 @@ export interface ToolPrefs {
   tapeColor: RGB | null;
   /** Incremented to ask the text properties to focus (and select) their text field. */
   focusTextReq: number;
-  /** Hand-drawn scissors/knife/glue/hand pointers that follow the skill (SKL-60). Default on; Settings level 'all'. */
+  /** Hand-made pointers that follow the skill (SKL-60, SKL-68); off = the system's. Default on; ui/craft remembers it. */
   handCursors: boolean;
   /** Layer currently being renamed in the layer list (double-click). */
   renamingId: string | null;
