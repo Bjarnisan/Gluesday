@@ -35,6 +35,8 @@ import './app.css';
 const DevProbe = import.meta.env.DEV ? lazy(() => import('../diag/devCrash')) : null;
 
 // the quick card (docs/MINIMAL_VERSION.md): the other way in, loaded when it is shown
+// the pop-up card (popup/): loaded when it is asked for
+const PopupDialog = lazy(() => import('./popup/PopupDialog'));
 const QuickApp = lazy(() => import('../quick/QuickApp').then((m) => ({ default: m.QuickApp })));
 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
@@ -52,6 +54,12 @@ function DialogSwitch({ dialog }: { dialog: DialogId }) {
       return <NewProjectDialog />;
     case 'export':
       return <ExportDialog />;
+    case 'popup':
+      return (
+        <Suspense fallback={null}>
+          <PopupDialog />
+        </Suspense>
+      );
     case 'about':
       return <AboutDialog />;
     case 'cutting-mat':

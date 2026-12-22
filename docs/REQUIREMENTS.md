@@ -45,9 +45,9 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | CUT | 42 | 76 | 2 | 30 | 21 | 0 | 0 | 6 | 177 | 40 | 137 |
-| SKL | 15 | 19 | 1 | 23 | 4 | 0 | 1 | 8 | 71 | 15 | 56 |
-| PAP | 15 | 29 | 0 | 3 | 14 | 0 | 0 | 1 | 62 | 12 | 50 |
-| GLU | 24 | 47 | 4 | 68 | 5 | 0 | 0 | 0 | 148 | 48 | 100 |
+| SKL | 19 | 21 | 0 | 21 | 4 | 0 | 1 | 8 | 74 | 15 | 59 |
+| PAP | 15 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 62 | 12 | 50 |
+| GLU | 25 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 148 | 48 | 100 |
 | CLR | 6 | 12 | 0 | 13 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
@@ -56,7 +56,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **485** | **372** | **15** | **263** | **64** | **2** | **50** | **31** | **1282** | **273** | **1009** |
+| **Total** | **490** | **374** | **14** | **261** | **63** | **2** | **50** | **31** | **1285** | **273** | **1012** |
 
 ### Gaps (Not started)
 
@@ -157,8 +157,9 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **SKL-42** · God-like scales in the skill model (owner: realistic-cutting job): Nothing outside `skill.ts` uses the scales, so God-like cuts still make mistakes.
 - **SKL-44** · No skill gating of anything: the test is a static code pin, not a run of every tool at every level in every mode.
 - **SKL-45** · Standing no-gating test (owner: build order): See the row for what is still missing.
-- **SKL-46** · Skill sets material quality: NOT wired into `resolveLook` (it would shift every existing default render); the wave-1 model-mixer brief is not patched.
-- **SKL-48** · Skill sets glue grade and blade sharpness: Glue grade not designed. The tool-sharpness part is designed in the realistic-cutting final design (blunt safety scissors at Daycare to a fresh blade at Master paper artist, with one override point for the future Materials channel) but not built.
+- **SKL-46** · Skill sets material quality: magazine and newspaper prints follow skill only in how well their inks meet (PAP-45).
+- **SKL-47** · Material quality along the ladder: no print better than the clean one from Weekend crafter up.
+- **SKL-48** · Skill sets glue grade and blade sharpness: a poorly set-up laser does not follow skill.
 - **SKL-50** · UI looks more professional with skill (owner: build order: L1-L3, UI design): no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
 - **SKL-51** · UI craft follows the card's master skill (owner: build order: L1-L3, UI design): no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
 - **SKL-52** · UI craft can be pinned; no-card fallback (owner: build order: L1-L3, UI design): no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
@@ -170,7 +171,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **SKL-59** · Low-craft UI edges follow the grain (owner: build order: L1-L3, UI design): no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
 - **SKL-70** · The Roughness slider changes edges visibly (owner: owner decisions build, docs/DECISIONS.md): See the row for what is still missing.
 
-**Paper (PAP)**: 29 rows
+**Paper (PAP)**: 30 rows
 
 - **PAP-04** · Silhouette print mode: See the row for what is still missing.
 - **PAP-05** · Posterize in a perceptual colour space: See the row for what is still missing.
@@ -191,8 +192,9 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **PAP-39** · Texture follows the grain direction (owner: build order: paper-texture gates with render-realism-a): Formation elongation is 1.75:1, below the 2-3:1 target.
 - **PAP-40** · No grain control in the UI yet (owner: build order): The per-layer grain field does not exist yet (LayerBase in `app/src/model/types.ts:146-163` has none; only PieceSource.grainAngle in `app/src/build/types.ts:71`).
 - **PAP-42** · Real paper thickness drives effects (owner: build order): No bump through upper sheets (contact design §3, rc S1 W3).
-- **PAP-43** · Thickness uniformity depends on skill: No code: paper evenness does not depend on skill (`papers.ts` surfaces are fixed; `imperfections.ts` uses skill only for fingerprints, scuffs, traces and bends). Not designed in detail.
-- **PAP-44** · Paper quality within its type by skill: No code; not designed in detail.
+- **PAP-43** · Thickness uniformity depends on skill: cloudy formation and thin spots inside one sheet are not drawn; unevenness shows as ink mottle and as sheets that differ.
+- **PAP-44** · Paper quality within its type by skill: coating and gloss evenness, specks and squareness of stock edges.
+- **PAP-45** · Print quality depends on skill: no visible dots or dither by skill, and Master paper artist prints no better than Weekend crafter.
 - **PAP-51** · Plate misregistration values (owner: build order): Halftone/magazine have no misregistration at all.
 - **PAP-56** · Thin paper lets the dark card show through faintly (owner: owner decisions build, docs/DECISIONS.md): a look check in the running app and on export; the calibration of the 4 % cap against a real photo of thin paper over a dark card (none seen). Reverses the opaque default of OPEN_QUESTIONS Paper-Q4 for these three papers only.
 - **PAP-57** · The thin-paper see-through costs no extra pass and leaves opaque papers exact: a GPU timing and the identity baseline run for the thin papers (their output changes by at most 4 % over a dark card, by design).
@@ -241,7 +243,6 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **GLU-122** · Tape long edges are fuzzy; duct threads are white and bend (owner: owner decisions build, docs/DECISIONS.md): no recorded browser look at the hairs on a real strip, and the duct-white-bent colour rule is not confirmed against the shader; docs/OUTSTANDING.md still lists fibres-tape-edges as open.
 - **GLU-123** · Hot glue strings can be long (owner: owner decisions build, docs/DECISIONS.md): See the row for what is still missing.
 - **GLU-124** · Glitter follows the glue it sits on (owner: owner decisions build, docs/DECISIONS.md): See the row for what is still missing.
-- **GLU-127** · A laid sticker slips a little, more at low skill (owner: owner decisions build, docs/DECISIONS.md): See the row for what is still missing.
 - **GLU-128** · Glitter and sticker answers confirmed (owner: owner decisions build, docs/DECISIONS.md): The pour-again chip, ridges under paper, star glints and stickers are not built.
 - **GLU-134** · Glitter flakes vary in colour and a few flash white (owner: this session): See the row for what is still missing.
 - **GLU-135** · How well tape is laid and torn depends on the skill level (owner: this session): See the row for what is still missing.
@@ -2218,34 +2219,34 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Evidence: build order D6 noGating test from ui-mixer W3 as a standing gate (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
 - Note: The D6 wording '3 modes x 10 ladder stops' must become 5 stops. Replaces: build_plan D6 wording '3 modes × 10 ladder stops' (ladder is now 5 levels).
 
-**SKL-46 · Skill sets material quality** — *Partly met* (pure model + plain-words UI line; not yet read by the renderer, 20 Dec) · user
+**SKL-46 · Skill sets material quality** — *Partly met* · user
 
 - Skill level also sets the quality of the materials used.
 - Source: U049, 18 Dec. It sets the grade of the chosen material (paper, print, glue, blades), never swaps the chosen type.
 - Check: Moving skill changes material quality while the chosen paper type, glue and tool stay the same.
-- Evidence: build-order decisions 18, 20 (design notes, not in repo); render-defaults design C.6 (design notes, not in repo); print-adjust context routes material quality to a Materials channel (design notes, not in repo). Built 20 Dec: `app/src/model/materials.ts` (`materialsOf(ladderSkill)`, versioned MATERIALS_VERSION 1, derived not stored; `applyMaterials(look, skill, own)` never overrides an explicit field; tests `model/__tests__/materials.test.ts`); 'Materials:' line under the Every piece skill slider (`ui/panels/MaterialsNote.tsx`). Missing: NOT wired into `resolveLook` (it would shift every existing default render); the wave-1 model-mixer brief is not patched.
+- Evidence: Paper and glue wired 22 Dec: `model/look.ts` resolveLook ends with `applyMaterials` (`model/materials.ts`, MATERIALS_VERSION 2), so thickness, evenness, wrinkle, ageing and show-through of the paper and mess, amount and lift of the glue follow the piece's skill. It moves in steps from the level the style was designed for, so a style at its own skill is unchanged, and a value stored on the piece wins. Never changes the chosen paper, glue or tool; ready-made stickers keep their paper. Tests `model/__tests__/materials.test.ts`, `pieceDefaultsParity.test.ts`; pictures: harness scene `skill-levels`. Blades: `cut/scale.ts` bladeSharpnessFor. The unread `tack` value was removed: a piece that did not hold shows as lift and as a slide. Print 22 Dec: `printFaults` (PAP-45). Missing: a print of a higher grade than Weekend crafter's.
 - Note: The developer added a 'Materials' channel to the skill mixer.
 
-**SKL-47 · Material quality along the ladder** — *Designed* (first curves in code, linear in the ladder value, untuned by eye) · deduced
+**SKL-47 · Material quality along the ladder** — *Partly met* · deduced
 
 - Material quality along the ladder: Daycare = cheap, thin, uneven paper and a streaky home print; Weekend crafter = decent office or craft supplies; Master paper artist = archival, perfectly uniform stock and a pro print; God-like = flawless, slightly better than a real material allows.
 - Source: Deduced from U048 (18 Dec); U049 (18 Dec); build order: integration context ADDED REQUIREMENT materials: Anchors for tuning the Materials channel.
 - Check: Renders at the four anchors reviewed against this description.
-- Evidence: build-order decision 18 (design notes, not in repo); `materials.ts` MATERIALS_WORST (Daycare worst case, God-like exactly zero). Missing: renders at the anchors not reviewed.
+- Evidence: The five stops of `model/materials.ts` TABLE, rendered at all five levels at normal size and 200 % and reviewed 22 Dec (harness scene `skill-levels`): Daycare thin, cockled paper with lifted corners, glue smears and drops; Weekend crafter as the style was designed; Master paper artist and God-like flatter and cleaner. A streaky home print at Daycare since 22 Dec (PAP-45). Missing: a pro print that differs from Weekend crafter's.
 
-**SKL-48 · Skill sets glue grade and blade sharpness** — *Partly met* (blade sharpness existed; glue grade added as pure model only, 20 Dec) · deduced
+**SKL-48 · Skill sets glue grade and blade sharpness** — *Partly met* · deduced
 
 - Skill sets glue grade (cheap sticks that dry lumpy, lose tack or wrinkle thin paper at low skill; even, acid-free adhesive at high skill) and tool sharpness (blunt safety scissors or a dull blade with chewed or snagged edges at low skill; fresh sharp blades at high skill; a poorly set-up laser).
 - Source: Deduced from U049 (18 Dec); build order: integration context ADDED REQUIREMENT materials: Concrete list for glue and tool quality.
 - Check: Low-skill glue shows lumps/wrinkling; low-skill scissors show chewed edges.
-- Evidence: build-order decision 18 (design notes, not in repo); realistic-cutting brief: materials quality: blunt scissors, dull blade (design notes, not in repo). Missing: Glue grade not designed. The tool-sharpness part is designed in the realistic-cutting final design (blunt safety scissors at Daycare to a fresh blade at Master paper artist, with one override point for the future Materials channel) but not built.
+- Evidence: Glue 22 Dec: mess, amount and lift by skill through `applyMaterials` (Daycare: smears, drops, squeezed-out beads and wrinkled paper round white glue; from Weekend crafter an even film), see SKL-46. Blades: `cut/scale.ts` bladeSharpnessFor (chewed and snagged edges low down). Missing: a poorly set-up laser.
 
-**SKL-49 · Material-quality effects subtle, never blurry** — *Designed* (by construction: only existing parameters, no shader; not yet rendered) · deduced
+**SKL-49 · Material-quality effects subtle, never blurry** — *Met* · deduced
 
 - Material-quality effects are subtle at middle skill, never blurry, and feed the existing paper, print and glue models through parameters (existing uniforms) rather than new shaders where possible.
 - Source: Deduced from U039 (18 Dec); U049 (18 Dec); build order: integration context ADDED REQUIREMENT materials; build-order decision 18: Defaults must stay usable and render-piece is at its compile cap.
 - Check: Default renders at Weekend crafter reviewed; no new PIECE_FS program added for materials.
-- Evidence: build-order decision 18 (design notes, not in repo). Missing: No design.
+- Evidence: No shader or program was added: the grade only moves existing parameters (`model/materials.ts`), and `evenness` feeds the existing ink mottle and dye lot (`render/imperfections.ts`) and caliper spread (`render/thickness.ts`). At Weekend crafter every step is 0; the default card and five styles were compared before and after on 22 Dec, nothing blurred or got worse.
 
 **SKL-50 · UI looks more professional with skill** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -2377,12 +2378,33 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Check: View ▸ App look menu items; turning off shows system cursors.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). Hand cursors built from `ui/craft` and routed to stylesheets by the craftCursorCss plugin in `vite.config.ts`; `ui/craft/__tests__/cursors.test.ts` (sizes, weight, build time, monotonic, hotspot, contrast, source scan); `tests/ui/craft.mjs`. Replaces handCursor.ts and HandSprite.tsx, which are removed.
 
-**SKL-71 · Pieces and tape land slightly crooked by skill** — *In progress* (owner: team/craft, team/peel) · user
+**SKL-71 · Pieces and tape land slightly crooked by skill** — *Met* · user
+
+**SKL-72 · Lettering is set in a line the way the skill level would** — *Met* · deduced
+
+- Cut and glued lettering stands turned, high or low, unevenly spaced and on a line that climbs or sags by skill; readable from Weekend crafter up, clumsy but readable at Kindergarten, exact at God-like. A Wonkiness the user sets wins.
+- Source: Deduced from the owner's "Yes, connect it" (22 Dec) and the lettering limits of docs/SKILL_MODEL.md D.2: the quick card already did this, the full program used one fixed wonkiness at every level.
+- Check: The same words at the five levels; letters never overlap or swap from Weekend crafter up.
+- Evidence: `app/src/fonts/setByHand.ts` (task model `letteringPlacement`), read by `fonts/layout.ts` when the layer stores no `jitter`; the slider and its follow mark in `ui/panels/KindProps.tsx`. Tests `fonts/setByHand.test.ts`.
+
+**SKL-73 · The kit a maker has shows in the work** — *Partly met* · deduced
+
+- A ruler gives straight long knife cuts, a tape dispenser neat toothed ends, a bone folder a sharp fold. The kit never decides which tool may be used.
+- Source: Deduced from the owner's "Yes, connect it" (22 Dec); docs/SKILL_MODEL.md D.3 and E.1 rows 9 and 10.
+- Check: Long knife sides, clear tape ends and the fold of a card below and above the level where each tool arrives.
+- Evidence: `model/skillTasks.ts` kitUse: each piece goes over to the tool at a skill of its own within KIT_RANGE, so moving the slider never changes everything at once (22 Dec; test `skillTasks.test.ts`). Read by `cut/knife.ts` (.25 to .5: straight sides of 30 mm and more keep a quarter of the wander, `cut/strokes.ts` ruledStretches; test `cut/__tests__/ruler.test.ts`), `glue/tapeLook.ts` (.25 to .5; with it clear tape has the dispenser's teeth, square and never jagged; without, scissors; test `tapeSkill.test.ts`) and `ui/pages/foldLine.ts` (.5 to .7 a narrower valley with no soft stretch; test `model/__tests__/pages.test.ts`). Missing: cutting mat, tweezers, scissors blade length and glue nozzle have no reader.
+
+**SKL-74 · Fingerprints and smudges fade with skill** — *Met* · deduced
+
+- Fingerprints and glue smudges are common at Daycare, rare at Weekend crafter and gone at God-like; more Handling still means more of them.
+- Source: Deduced from the owner's "Yes, connect it" (22 Dec); docs/SKILL_MODEL.md E.1 row 7.
+- Check: The same card at the five levels with Handling at full.
+- Evidence: `render/imperfections.ts` printRate follows the `tidy.hands` task (1, .74, .09, .02, 0 of the Daycare rate) for pieces and for the card itself; each print keeps its size and strength. Smudges and prints in wet glue follow the glue mess (SKL-48). Test `render/__tests__/imperfections.test.ts`.
 
 - New pieces and tape land slightly crooked, more the lower the skill.
 - Source: 22 Dec. "Yes, pieces and tape" (owner; docs/BACKLOG.md).
 - Check: Add pieces and tape at Daycare and Master and compare angles.
-- Evidence: Running on team/craft and team/peel. See SKL-42.
+- Evidence: Pieces: `state/placeByHand.ts` (test `placeByHand.test.ts`: about 1 mm and 2 degrees at Weekend crafter, 3 mm and 8 degrees at Daycare, exact at God-like). Tape: `glue/tapePose.ts` (test `tapePose.test.ts`). Stickers: GLU-127. Lettering: SKL-72.
 
 ### Superseded in SKL
 
@@ -2727,27 +2749,27 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: `papers.ts` thickness per paper within these ranges; harness shows wall/bump changes with thickness.
 - Evidence: `app/src/model/papers.ts` thicknessMm (newspaper .07, magazine .07, printer .1, construction .22, cardstock .3, glossy photo .25: all in range); `app/src/render/shaders/paper.ts:418, 445, 509` (cut-wall bevel, torn core step, fold width from thickness); `app/src/render/Renderer.ts:170-174, 184-185` (stack height; transmittance scales with thickness); `app/src/engine/Engine.ts:364`. Missing: No bump through upper sheets (contact design §3, rc S1 W3); the burned-edge char step does not use thickness.
 
-**PAP-43 · Thickness uniformity depends on skill** — *Partly met* (thickness factor and `evenness` derived in `materials.ts`; no renderer reads evenness, 20 Dec) · user
+**PAP-43 · Thickness uniformity depends on skill** — *Partly met* · user
 
 - How uniform the paper's thickness is depends on skill.
 - Source: U049, 18 Dec. Cheap paper shows cloudy formation, thin spots and show-through.
 - Check: At Daycare the paper shows uneven formation and thickness; at Master paper artist and above it is uniform.
-- Evidence: build-order decisions 18 and 20: a 'Materials' channel in the maker mixer (W1 model-mixer amendment; not yet in the W1 brief) (design notes, not in repo); render-defaults final design §C.6: seam and print-path gate reserved, not built by that job (design notes, not in repo). Missing: No code: paper evenness does not depend on skill (`papers.ts` surfaces are fixed; `imperfections.ts` uses skill only for fingerprints, scuffs, traces and bends). Not designed in detail.
+- Evidence: Wired 22 Dec: `evenness` (.4 at Daycare, .7 at Kindergarten, 1 from Weekend crafter) from `model/materials.ts` widens the caliper spread from piece to piece (`render/thickness.ts` thicknessFor), the colour difference between sheets and the ink mottle (`render/imperfections.ts`), with tests for each. Missing: cloudy formation and thin spots inside one sheet; the Three.js view uses the even caliper.
 - Note: User requirement U049.
 
-**PAP-44 · Paper quality within its type by skill** — *Partly met* (thickness, wrinkle/curl, aging, show-through adds derived; coating, specks, squareness not) · deduced
+**PAP-44 · Paper quality within its type by skill** — *Partly met* · deduced
 
 - Skill sets paper quality inside the chosen paper type: thickness/density evenness (cloudy formation, thin spots, show-through at low skill), flatness (cockle, curl, waviness), coating and gloss evenness, squareness of stock edges, specks, colour evenness/brightness, and how much it yellows or fades.
 - Source: Deduced from U049 (18 Dec); build order: integration context ADDED REQUIREMENT materials; build-order decision 18: Concrete list of what 'quality of the materials' means for paper.
 - Check: Same paper type at Daycare vs Master: visible formation, flatness and colour differences.
-- Evidence: build-order decisions 18 and 20 (Materials channel) (design notes, not in repo); render-defaults final design §C.6 (design notes, not in repo). Missing: No code; not designed in detail.
+- Evidence: Wired 22 Dec through `applyMaterials` (SKL-46): thickness, wrinkle and curl, ageing, show-through and evenness follow skill inside the chosen paper type. Missing: coating and gloss evenness, specks, squareness of stock edges.
 
-**PAP-45 · Print quality depends on skill** — *Planned* (owner: build order) · user
+**PAP-45 · Print quality depends on skill** — *Partly met* · user
 
 - Print quality depends on skill.
 - Source: U049, 18 Dec. E.g. visible halftone or dither, banding, colour casts, misregistration at low skill.
 - Check: At Daycare the print shows home-printer defects; at Master paper artist it looks like a pro print.
-- Evidence: build-order decisions 18 and 20 (Materials channel) (design notes, not in repo); render-defaults final design §C.6: print-path gate G23 takes a skill parameter (design notes, not in repo). Missing: The print models have no skill input (`app/src/render/shaders/paper.ts:270-362`; `piece.ts:269-300`). Not designed in detail.
+- Evidence: build-order decisions 18 and 20 (Materials channel) (design notes, not in repo); render-defaults final design §C.6: print-path gate G23 takes a skill parameter (design notes, not in repo). Built 22 Dec: `build/homePrint.ts` puts a home printer's faults on inkjet and photo prints (a light band every 5 mm and a clogged nozzle, one ink running out, inks up to 0.24 mm beside each other, pale ink) and worn stripes on photocopies. The amount is `printFaults` in `model/materials.ts`: 1 at Daycare, 0.5 at Kindergarten, 0 from Weekend crafter up, counted from the style's own level. Bands checked against a photo with a ruler (references/09-print-halftone). Tests `build/__tests__/homePrint.test.ts`, `materials.test.ts`. Missing: no visible dots or dither by skill, and Master paper artist prints no better than Weekend crafter.
 - Note: The user's list ends in 'etc.': glue grade and blade sharpness are the developer's extension. User requirement U049.
 
 **PAP-46 · Print quality defects by skill** — *Planned* (owner: build order) · deduced
@@ -3828,12 +3850,12 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Warm-up program list no longer holds the glitter program; the first glitter draw compiles it; no hitch beyond the stated moment.
 - Evidence: Built 19 Dec (lane C): `glueProgramList()` no longer holds the glitter program; `glitterProgramEntry()` and `GluePass.primeGlitter()` (app/src/glue/gluePass.ts) compile it in parallel and prime it, called by `Engine.primeGlitter()` when the glitter flyout opens (tool chosen) and when a card that already has glitter is opened or attached. Tests: `src/glitter/__tests__/render.test.ts` (not in the warm list; primeGlitter is idempotent, one compile), `src/glue` warm-list tests. Headless `tests/ui/glitter.mjs` G12: a fresh card has no glitter program; choosing the tool compiles it (about 380 to 440 ms later, off the main thread); the first pour draws with it; the longest task during the first pour and draw is 77 to 80 ms (limit 250 ms); a saved card with glitter compiles it on open, before it is drawn. Related: NFR-148.
 
-**GLU-127 · A laid sticker slips a little, more at low skill** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
+**GLU-127 · A laid sticker slips a little, more at low skill** — *Met* · user
 
 - When a sticker is laid down it slips by a bounded amount (at most 8 degrees and 4 mm at Daycare), smaller at higher skill levels and none at God-like; moves while trying it in place stay exact.
 - Source: U071 (19 Dec, answered on the questions page), question sticker-laying-slip, answer "Small slip when laid" with the note: "So it depends on skill level".
 - Check: Sticker contract tests: the slip bound shrinks monotonically down the ladder and is 0 at God-like.
-- Evidence: The slip itself is built 19 Dec (lane C): `app/src/sticker/laySlip.ts` (`laySlip(id, skill)`, `laidTransform`), a pure function of the sticker id and the ladder value: angle SD 8, 5.66, 2, 0.7, 0 degrees and position SD 3, 2.12, 0.8, 0.4, 0 mm at the five levels (linear between), capped at 8 degrees and 4 mm (and 2.5 SD), God-like exactly zero. Tests `src/sticker/__tests__/laySlip.test.ts` (14: table, caps over 4000 ids at nine skills, monotone spread, centred, deterministic, God-like zero, and the laid transform as one undo step with exact undo and redo). docs/STICKERS_DESIGN.md S-Q4, S-Q18 and the lay table amended. Not met: stickers themselves (the Add sticker command, the lay gesture) are not built, so nothing calls `laidTransform` yet; the module is ready for the sticker-build job. Partly met.
+- Evidence: Table and caps: `app/src/sticker/laySlip.ts` (tests `sticker/__tests__/laySlip.test.ts`). Switched on 22 Dec: Add sticker (`ui/menus/actions.ts` addSticker) lays the sticker with `laidTransform`; on a dry-fit card it is exact until Fix in place, which slips it in the same undo step (`state/pieceDefaults.ts` fixInPlace). Moving a sticker and turning a placed piece into one stay exact. Tests in `ui/panels/__tests__/stickerSection.test.tsx`.
 
 **GLU-128 · Glitter and sticker answers confirmed** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 

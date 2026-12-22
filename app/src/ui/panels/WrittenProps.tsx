@@ -1,5 +1,6 @@
 /** "Write a message": the text layer's handwriting mode (fonts/handwriting), shown inside the text tool's panel. */
 import type { Draft } from 'immer';
+import { WRITTEN_WONKINESS } from '../../build/written';
 import type { MarkTool } from '../../build/marks/types';
 import { isOverridden } from '../../model/look';
 import { formatSkill, SKILL_LADDER } from '../../model/skill';
@@ -126,7 +127,7 @@ export function WrittenControls({ project, layer, swatches }: { project: Project
         />
       </Setting>
       <Setting level="more">
-        <Slider label="Wonkiness" fx="wonkiness" value={layer.jitter} min={0} max={1} step={0.01} format={pct} hint="How much the letters turn and jump (on top of the skill level)" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
+        <Slider label="Wonkiness" fx="wonkiness" value={layer.jitter ?? WRITTEN_WONKINESS} min={0} max={1} step={0.01} format={pct} hint="How much the letters turn and jump (on top of the skill level)" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
       </Setting>
     </>
   );

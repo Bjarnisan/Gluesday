@@ -32,6 +32,7 @@ interface Put {
   paper?: string;
   lift?: number;
   glue?: string;
+  seed?: number;
 }
 
 async function inputFor(puts: Put[], tweak?: (p: Project) => void): Promise<RenderInput> {
@@ -40,6 +41,8 @@ async function inputFor(puts: Put[], tweak?: (p: Project) => void): Promise<Rend
   p.layers = puts.map((q, i) => {
     const l = createShapeLayer(p, q.kind ?? 'star', '#c03028') as ShapeLayer;
     l.id = `layer-${i}`;
+    // (a new layer has a random seed, and its cut follows it)
+    l.seed = q.seed ?? 101 + i;
     l.transform = { ...l.transform, x: q.x * p.canvas.widthPx, y: q.y * p.canvas.heightPx, rotation: q.rotation ?? 0, scale: q.scale ?? 0.5, flipX: !!q.flipX };
     l.look = {
       ...l.look,
@@ -155,8 +158,9 @@ describe('sheets', { timeout: 60000 }, () => {
     expect(s.material.thicknessMm).toBeLessThan(0.32);
   });
 
-  it('match the piece outline to a few hundredths of a millimetre', async () => {
-    const input = await inputFor([{ x: 0.5, y: 0.5, rotation: 0.4 }]);
+  // (2 and 42: cuts with a needle; 37: a star point with a corner of the cut 0.15 mm from its tip)
+  it.each([1, 2, 3, 37, 42, 80])('match the piece outline to a few hundredths of a millimetre (seed %i)', async (seed) => {
+    const input = await inputFor([{ x: 0.5, y: 0.5, rotation: 0.4, seed }]);
     const s = solid(buildScene3D(input))[1];
     const rl = input.layers[0];
     const ppm = input.project.canvas.dpi / 25.4;
@@ -358,6 +362,8 @@ describe('parts', () => {
     expect(dropNeedles(star)).toEqual(star);
     const sharp = [[0, 0], [10, 0.5], [0, 1], [-5, 0.5]] as [number, number][];
     expect(dropNeedles(sharp)).toEqual(sharp);
+    const cornerByTheTip = [[66.2, -81.05], [67.121, -80.102], [67.164, -79.955], [67.138, -80.315], [67.2, -82]] as [number, number][];
+    expect(dropNeedles(cornerByTheTip)).toEqual(cornerByTheTip);
   });
 
   it('a lifted edge keeps its height but bends gently, and nothing leaks in from beside the paper', () => {

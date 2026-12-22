@@ -22,7 +22,9 @@ import type { MenuItem } from './NotepadMenu';
 import { renderModeList, type RenderModeId } from '../../engine/renderModes';
 import { ORBIT_START, useRenderMode } from '../../state/renderMode';
 import { createShapeLayer } from '../../model/factory';
+import { resolveLook } from '../../model/look';
 import { DEFAULT_STICKER } from '../../model/sticker';
+import { laidTransform } from '../../sticker/laySlip';
 
 const st = () => useStore.getState();
 
@@ -154,13 +156,19 @@ export async function pastePhotoFromClipboard() {
   }
 }
 
-/** Add > Sticker: a new die-cut sticker (a paper shape with the default sticker look), selected and ready to move. */
+/**
+ * Add > Sticker: a new die-cut sticker (a paper shape with the default sticker look), selected and ready to move. It is laid by
+ * hand, so it lands a little turned and off (sticker/laySlip.ts); on a dry-fit card it is only tried in place: exact until it is
+ * fixed (state/pieceDefaults.ts fixInPlace).
+ */
 export function addSticker(at?: [number, number]): string {
   const s = useStore.getState();
   const l = createShapeLayer(s.project, 'star', layerOps.nextPaperColor());
   l.width = l.height = Math.round(s.project.canvas.widthPx * 0.22);
-  l.transform = { ...l.transform, x: at ? at[0] : s.project.canvas.widthPx / 2, y: at ? at[1] : s.project.canvas.heightPx / 2 };
+  l.transform = { ...l.transform, x: at ? at[0] : s.project.canvas.widthPx / 2, y: at ? at[1] : s.project.canvas.heightPx / 2, rotation: 0 };
   l.sticker = { ...DEFAULT_STICKER };
+  const look = resolveLook(s.project, l);
+  if (look.glue.type !== 'none') l.transform = laidTransform(l.transform, l.id, look.cut.skill, s.project.canvas.dpi);
   s.addLayer(l);
   setStatus('Sticker added: change its look in the panel on the right');
   return l.id;

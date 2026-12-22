@@ -121,7 +121,7 @@ describe('Cut & Glue is the default style (G4)', () => {
       shape: { paper: { type: 'cardstock', printMode: 'none' }, cut: { marginMm: 0 } },
     });
     expect([s.depthScale, s.defaultElevationMm, s.shadowStrength, s.shadowSoftness, s.placementJitter]).toEqual([0.25, 0.15, 0.5, 0.45, 0.03]);
-    expect(s.background).toEqual({ paper: { type: 'cardstock', tint: '#f6f3ec', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#f6f3ec', edge: 'clean', surface: 'wood' });
+    expect(s.background).toEqual({ paper: { type: 'cardstock', tint: '#f5f5f5', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#f5f5f5', edge: 'clean', surface: 'wood' });
     expect([s.fontId, s.uiTheme]).toEqual(['snip-block', 'kraft']);
     expect(s.palette).toEqual(['#c8102e', '#1f7a4d', '#1d4e89', '#e07b00', '#1b1b1b', '#e86a92']);
     for (const c of s.palette) expect(colourContrast(c, s.background.color!), c).toBeGreaterThanOrEqual(2.7);
