@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { engine } from '../../engine/Engine';
-import { useRenderMode } from '../../state/renderMode';
+import { seesTilted, useRenderMode } from '../../state/renderMode';
 import { useStore } from '../../state/store';
 import type { Project, Vec2 } from '../../model/types';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
@@ -54,7 +54,7 @@ export default function MechLayer() {
   const panX = useStore((s) => s.ui.panX);
   const panY = useStore((s) => s.ui.panY);
   const tool = useStore((s) => s.ui.tool);
-  const tilted = useRenderMode((s) => !!s.orbit && s.status.canOrbit);
+  const tilted = useRenderMode(seesTilted);
   const show = useMech((s) => s.show);
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<{ player: Player; art: Art; layers: Project['layers']; candle: Project['candle']; burn: Project['burn']; spill: Project['spill'] } | null>(null);

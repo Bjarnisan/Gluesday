@@ -329,7 +329,7 @@ void main() {
     if (pm == 1) {
       T = satur(img, 1.06);
     } else if (pm == 2) {
-      T = inkjetT(img, pmm, ps.tooth, u_inkAbs, pixMm);
+      T = inkjetT(img, pmm, ps.tooth, pf.f, u_inkAbs, pixMm);
 #ifndef PIECE_LEAN
     } else if (pm == 5) {
       T = photocopyT(img, pmm, pixMm);
@@ -369,12 +369,21 @@ void main() {
   //     Kubelka-Munk: more fibre / dye per area scales K/S; a saturated dye channel moves ~d, a white
   //     one barely ((1-R)/(1+R)): the hue/saturation mottle of dyed paper and of ink on uncoated stock
   //     (a deep dye saturates the fibres: K/S swings less there, or navy mottles 5 x as much as yellow; R-05)
-  float dens = ((pf.f - 0.5) * 2.0 * u_surfA.x + (ps.tooth - 0.5) * 2.0 * u_surfA2.x) * (0.45 + 0.55 * smoothstep(0.0, 0.35, luma(col)));
+  // (dyed sheets and raw pulp: single fibres as well as bundles; two finer taps across each other, so that nothing looks combed)
+  float grain = ps.tooth - 0.5, fine = 0.0;
+  if (u_fine.y > 0.0) {
+    float ft = u_fibScale * 18.0;
+    vec2 fq = mat2(0.8, 0.6, -0.6, 0.8) * ps.q / ft + ps.wq * 0.3, gx = vec2(pixMm / ft, 0.0), gy = vec2(0.0, pixMm / ft);
+    fine = (textureGrad(u_paperTex, fq, gx, gy).r + textureGrad(u_paperTex, vec2(-fq.y, fq.x) * 1.13 + 0.37, gx, gy).r - 1.0) * 0.7071;
+    grain = mix(grain, fine * 3.0, u_fine.y);
+  }
+  float dens = ((pf.f - 0.5) * 2.0 * u_surfA.x + grain * 2.0 * u_surfA2.x) * (0.45 + 0.55 * smoothstep(0.0, 0.35, luma(col)));
   col = kmScale(col, exp(dens * u_mottle.x));
   // achromatic part for white / undyed sheets (flocs: a little more opaque, lighter), and the felted
   // tooth on light sheets, where KM barely moves a near-white: albedo, so a soft, high key cannot
   // flatten it (critic paper-A/B; mean-preserving)
-  col *= 1.0 + ((pf.f - 0.5) * 2.0 * u_surfA2.y + (ps.tooth - 0.5) * 0.6 * u_surfA2.x) * u_mottle.y;   // (a dyed sheet the other way: where there is more fibre it is darker, in one hue)
+  col *= 1.0 + ((pf.f - 0.5) * 2.0 * u_surfA2.y + grain * 0.6 * u_surfA2.x * u_mottle.z) * u_mottle.y;   // (a dyed sheet the other way: where there is more fibre it is darker, in one hue)
+  col *= u_mottle.w;
   // (b) inclusions, normalised so the sheet's average colour stays its base colour.
   //     Light: pale fibre hairs and undyed specks on top (they show the paper even over ink).
   //     Dark: dye-dense fibres, shives.
@@ -382,9 +391,12 @@ void main() {
   //     hairs scratched across dark ink (critic paper-L).
   vec3 lightC = min(mix(paperLin, vec3(1.0), 0.45) * u_fibTint, vec3(1.0));
   float fibK = u_surfA.y * luma(inkT);
+  // (undyed specks: small and round, 0.1 to 0.2 mm, at random)
+  float sp = 0.0;
+  if (u_fine.x > 0.0) { sp = max(0.0, vnoise(pmm / 0.11) * 0.5 + vnoise(mat2(0.8, 0.6, -0.6, 0.8) * pmm / 0.13 + 5.0) * 0.5 - 0.54); sp *= sp * (1.0 - smoothstep(0.1, 0.2, pixMm)); }
   float mL = fibK * FIBL_MEAN;
   col = max((col - mL * lightC) / (1.0 - mL), vec3(0.0));
-  col = mix(col, lightC, clamp(ps.fibL * fibK, 0.0, 1.0));
+  col = mix(col, lightC, clamp(ps.fibL * fibK + sp * 12.0 * u_fine.x, 0.0, 1.0));
   col *= mix(vec3(1.0), u_fleckTint, clamp(ps.fibD * u_surfA.z, 0.0, 1.0))
        / mix(vec3(1.0), u_fleckTint, u_surfA.z * FIBD_MEAN);
   // (c) large cloudy mottle (unbleached / recycled / handmade sheets; darkens, as before)

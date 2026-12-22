@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { tornBand } from '../materials';
 import type { RtMaterial, RtMesh, V3 } from '../scene';
 import { denoiseWgsl, traceWgsl } from '../shaders';
+import { backPage, pageInk } from './backPage';
 import { DRIED, brushedOut, domed } from './bead';
 import { MATS, MAT_SLOPE, fibreMat, matTexels } from './fibres';
 import { CLEAR, MATTER, MATTER_FLOATS, glueMatter, matterOf, matterRows, photoMaterial, tapeMatter } from './table';
@@ -229,6 +230,24 @@ describe('what shiny things mirror in a photo', () => {
     const photo = traceWgsl('photo');
     expect(photo).toContain('gleam = min(vec3f(1.0), gMirror');
     expect(photo.match(/gleamL\(/g)).toHaveLength(2); // (what it is, and one place that asks)
-    expect(photo).toContain('sky += gleam * gleamL(d)');
+    expect(photo).toContain('sky += gleam * gleamL(o, d)');
+  });
+});
+
+describe('the page on the back of a newspaper', () => {
+  const share = (f: (x: number, y: number) => number): number => { let n = 0, k = 0; for (let y = 0; y < 60; y += 0.2) for (let x = 0; x < 44; x += 0.1) (n += f(x, y)), k++; return n / k; };
+  it('shows through thin printed paper, and only there', () => {
+    const news = backPage({ id: 'newspaper', showThrough: 0.22 }, 0.07, 5)!;
+    expect(1 - share(news)).toBeGreaterThan(0.02);
+    expect(1 - share(news)).toBeLessThan(0.12);
+    for (let i = 0; i < 4000; i++) { const v = news(i * 0.013, i * 0.031); expect(v).toBeGreaterThanOrEqual(1 - 0.22 * 0.9 - 1e-6); expect(v).toBeLessThanOrEqual(1); }
+    expect(backPage({ id: 'printer', showThrough: 0.22 }, 0.1, 5)).toBeNull();
+    expect(backPage({ id: 'newspaper', showThrough: 0 }, 0.07, 5)).toBeNull();
+  });
+  it('is lines of marks with space between, the same every time', () => {
+    const line = (y: number): number => { let n = 0; for (let x = 0; x < 44; x += 0.05) n += pageInk(x, y, 0.1); return n; };
+    let empty = 0; for (let y = 0; y < 96; y += 0.2) if (line(y) === 0) empty++;
+    expect(empty / 480).toBeGreaterThan(0.15); // (the space between lines)
+    expect(line(4.5)).toBe(line(4.5));
   });
 });

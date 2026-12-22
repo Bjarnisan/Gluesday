@@ -16,6 +16,8 @@ import { ringBounds } from '../rip';
 import { HALF_MAX_MS, jerky, LAST_START_MS, LETTERS_MAX, poseMs, reverseMs, reverseTime, TOTAL_MAX_MS } from '../timing';
 import { clamp01, smooth, type Corner, type Pt } from '../types';
 import { grainAngleFor } from '../../model/grain';
+import type { Eye } from '../../ui/pages/card3d/project';
+import { cssOf, groundOf, laidFlat, riseOf, type Ground } from './ground';
 import { lightVector, Painter, Pictures } from './paint';
 import { dryRing, PICK_CAP_MS, pickMs, tuftSprite, type CraftPlay } from './pickOff';
 import { patchOf, ringsPath, spriteOf, takeShot, type Canvas, type PrintSource, type Sprite, type View } from './sprites';
@@ -31,7 +33,9 @@ export interface CardPiece {
 export interface StageHost {
   /** The engine's canvas (its last frame stays readable), or null while there is none. */
   source(): HTMLCanvasElement | null;
-  view(): { zoom: number; panX: number; panY: number; dpr: number };
+  view(): { zoom: number; panX: number; panY: number; dpr: number; viewportW?: number; viewportH?: number };
+  /** The tilted view: its eye, or that the folded card is held up (then nothing lies where it does on the page). Null: straight down. */
+  tilted?(): Eye | 'posed' | null;
   /** The pieces of a layer of `p` as they are built right now; [] when it is not built. */
   pieces(p: Project, layer: Layer): CardPiece[];
   /** Is this layer on the card right now (hidden and grouped pieces)? */
@@ -40,6 +44,8 @@ export interface StageHost {
   shown(): Project | null;
   built(ids: readonly ID[]): boolean;
   onFrame(fn: () => void): () => void;
+  /** The tilted picture on screen is still the one from before (ray traced). */
+  waits?(): boolean;
   liftedCorner?(layer: Layer): Corner | undefined;
   /** A sewn piece with the way the needle goes round it as its line. */
   seam?(p: Project, layer: Layer): CardPiece[];
@@ -55,6 +61,8 @@ const MOST_STEP_MS = 80;
 /** Never wait longer than this for the engine. */
 const ENGINE_WAIT_MS = 250;
 const BACK_WAIT_MS = 2500;
+/** Tilted, a slow renderer shows the card without the pieces, or their scraps, only after a while. */
+const SLOW_WAIT_MS = 1500;
 /** A new delete hurries the earlier ones along: what is left of them takes at most this long. */
 const HURRY_MS = 150;
 /** By the real clock a delete is over by then, leaving room in 1 s (1.5 s in half) for the edit itself. */
@@ -113,6 +121,8 @@ interface Leave {
   t0: number | null;
   /** Set by a later delete: from `at` on, when it was `t` ms along, it runs `rate` times as fast. */
   hurry?: { at: number; t: number; rate: number };
+  /** Tilted: landed, and lying there until the picture has the scraps: since when, and for how many frames. */
+  lies?: { at: number; frames: number };
 }
 interface Back {
   type: 'back';
@@ -136,6 +146,8 @@ export class OverlayStage implements Stage {
   /** The stage's own clock and when it was last read. */
   private clock = 0;
   private lastReal = 0;
+  /** The tilted view: the piece of table the canvas is. */
+  private ground: Ground | null = null;
   readonly liftedCorner?: Stage['liftedCorner'];
 
   constructor(private readonly canvas: Canvas, private readonly host: StageHost) {
@@ -145,6 +157,23 @@ export class OverlayStage implements Stage {
 
   get busy(): boolean {
     return this.jobs.length > 0;
+  }
+
+  /** How the canvas lies: 'posed' = nothing can be drawn now. The ground stays as big as it was while anything plays. */
+  private groundNow(p: Project): Ground | 'posed' | null {
+    const eye = this.host.tilted?.() ?? null;
+    if (!eye || eye === 'posed') return eye;
+    const mm = MM_IN / p.canvas.dpi;
+    return (this.ground = groundOf(eye, { w: p.canvas.widthPx * mm, h: p.canvas.heightPx * mm }, this.host.view().dpr, this.ground));
+  }
+  /** The last frame as seen straight down, and its view; null while there is none. (Its canvas is used again: copy what is kept.) */
+  private frameNow(p: Project): { src: HTMLCanvasElement; view: View; tilted?: boolean } | null {
+    const src = this.host.source(), g = this.groundNow(p);
+    if (!src || src.width <= 1 || g === 'posed') return null;
+    if (!g) return { src, view: this.viewOf(p.canvas.dpi) };
+    const { viewportW: w, viewportH: h } = this.host.view();
+    const flat = laidFlat(src, g, { w: w!, h: h! }, riseOf(p));
+    return flat && { src: flat, view: onGround(g), tilted: true };
   }
 
   private viewOf(dpi: number): View {
@@ -169,16 +198,16 @@ export class OverlayStage implements Stage {
   // ---- a delete ----------------------------------------------------------------------------------------------------------------
 
   leave(job: LeaveJob): void {
-    const src = this.host.source();
     const { prev, next } = job;
     const dpi = prev.canvas.dpi;
     const card = { wMm: (prev.canvas.widthPx * MM_IN) / dpi, hMm: (prev.canvas.heightPx * MM_IN) / dpi };
-    const view = this.viewOf(dpi);
+    const frame = this.frameNow(prev);
+    const view = frame?.view ?? this.viewOf(dpi);
     const seen = this.host.visible(prev);
     // everything the pictures need is taken now: the engine forgets removed pieces right after this
     const parts = new Map<ID, CardPiece[]>(job.items.map((i) => [i.layer.id, this.host.pieces(prev, i.layer)]));
     const pending = this.pendingPictures(parts);
-    const shot = src && src.width > 1 ? takeShot(src) : null;
+    const shot = frame && takeShot(frame.src);
     const crafts = (job.crafts ?? []).map((c) => ({ c, pieces: this.host.pieces(prev, c.layer) })).filter((x) => x.pieces.length);
     const rings = [...[...parts.values()].flat(), ...crafts.flatMap((x) => x.pieces)].flatMap((c) => c.rings);
     const show: Show = { stepId: job.stepId, plays: [], picks: [], rest: null, rings, ids: new Set([...parts.keys(), ...crafts.map((x) => x.c.layer.id)]), stepMs: poseMs(job.skill), totalMs: job.fadeMs ?? 0, fadeMs: job.fadeMs };
@@ -250,7 +279,7 @@ export class OverlayStage implements Stage {
         }
         const over = above.filter((a) => a.z > p.item.z && touches(a.rings, p.piece.rings));
         const all = over.flatMap((a) => a.rings), kept = over.filter((a) => a.stays).flatMap((a) => a.rings);
-        const sprite = pending.get(p.plan.id) ?? spriteOf(shot, view, p.piece.rings, all.length ? ringsPath(all) : null, p.piece.print);
+        const sprite = pending.get(p.plan.id) ?? spriteOf(shot, view, p.piece.rings, all.length ? ringsPath(all) : null, p.piece.print, frame?.tilted);
         play.pics = new Pictures(sprite, p.plan);
         if (p.keys && p.plan.toDesk) {
           const pics = play.pics;
@@ -299,11 +328,11 @@ export class OverlayStage implements Stage {
     if (!show || !show.rings.length) return this.start();
     // the engine never got round to drawing the card without them: nothing has to come back
     if (running && running.t0 === null) return this.start();
-    const src = this.host.source();
     const shown = this.host.shown();
-    const cover = src && src.width > 1 && shown ? patchOf(src, this.viewOf(shown.canvas.dpi), show.rings) : null;
+    const frame = shown && this.frameNow(shown);
+    const cover = frame ? patchOf(frame.src, frame.view, show.rings) : null;
     const fromMs = running ? Math.min(show.totalMs, this.along(running, now)) : show.totalMs;
-    const plain = job.fadeMs !== null || show.fadeMs !== null || !(show.plays.some((p) => p.pics) || show.picks.length);
+    const plain = this.host.tilted?.() === 'posed' || job.fadeMs !== null || show.fadeMs !== null || !(show.plays.some((p) => p.pics) || show.picks.length);
     show.stepMs = poseMs(job.skill);
     for (const p of show.plays) p.done = false;
     this.jobs.push({ type: 'back', show, cover, fromMs: plain ? 0 : fromMs, ms: plain ? 0 : reverseMs(fromMs), jerky: job.jerky, t0: now, readyAt: null, sawBuilt: false });
@@ -332,11 +361,13 @@ export class OverlayStage implements Stage {
     this.canvas.style.display = 'none';
     // an idle overlay holds no memory
     this.canvas.width = this.canvas.height = 1;
+    this.ground = null;
   }
 
   private engineDrew(): void {
     const now = this.tick();
     const shown = this.host.shown();
+    if (this.host.waits?.()) return;
     for (const j of this.jobs) {
       if (j.type === 'leave') {
         if (j.t0 === null && !j.prepare && shown !== j.prev && ![...j.show.ids].some((id) => shown?.layers.some((l) => l.id === id))) j.t0 = now;
@@ -383,17 +414,21 @@ export class OverlayStage implements Stage {
       j.seenReal = real;
       // (one ms over: now - (now - total) can round to a hair under total, and the job would never end)
       if (j.spentMs >= j.capMs) [j.t0, j.hurry] = [now - j.show.totalMs - 1, undefined];
-      if (j.t0 === null && now - j.bornAt > ENGINE_WAIT_MS) j.t0 = now;
+      if (j.t0 === null && now - j.bornAt > (this.host.waits?.() ? SLOW_WAIT_MS : ENGINE_WAIT_MS)) j.t0 = now;
       if (j.t0 !== null) this.land(j, this.along(j, now));
     }
     this.jobs = this.jobs.filter((j) => {
       if (j.type === 'back') return !this.backOver(j, now);
       if (j.t0 === null || this.along(j, now) < j.show.totalMs) return true;
+      if (this.stillLies(j, now)) return true;
       this.keep(j.show);
       return false;
     });
     if (!this.jobs.length) return;
-    const { width: w, height: h } = src;
+    const g = this.groundNow(project);
+    if (g === 'posed') return void (this.canvas.style.display = 'none');
+    const { w, h } = g ?? { w: src.width, h: src.height };
+    Object.assign(this.canvas.style, g ? { width: `${w}px`, height: `${h}px`, transformOrigin: '0 0', transform: cssOf(g) } : { width: '100%', height: '100%', transform: '' });
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
@@ -401,11 +436,19 @@ export class OverlayStage implements Stage {
     this.canvas.style.display = 'block';
     const dpi = project.canvas.dpi;
     this.painter.begin(w, h, {
-      view: this.viewOf(dpi),
+      view: g ? onGround(g) : this.viewOf(dpi),
       light: lightVector(project.lighting.azimuthDeg, project.lighting.elevationDeg),
-      centre: [(project.canvas.widthPx * MM_IN) / dpi / 2, (project.canvas.heightPx * MM_IN) / dpi / 2],
+      centre: g ? [g.eye.x, g.eye.y] : [(project.canvas.widthPx * MM_IN) / dpi / 2, (project.canvas.heightPx * MM_IN) / dpi / 2],
+      tilt: g ? { eyeMm: g.eye.z, rise: riseOf(project) } : undefined,
     });
     for (const j of this.jobs) j.type === 'leave' ? this.drawLeave(j, now) : this.drawBack(j, now);
+  }
+
+  /** Straight down the desk draws its scraps at once; the tilted picture has them only when it is drawn again. */
+  private stillLies(j: Leave, now: number): boolean {
+    if (j.show.fadeMs !== null || !this.ground) return false;
+    j.lies ??= { at: now, frames: 0 };
+    return ++j.lies.frames < 5 || (!!this.host.waits?.() && now - j.lies.at < SLOW_WAIT_MS);
   }
 
   private drawLeave(j: Leave, now: number): void {
@@ -420,8 +463,8 @@ export class OverlayStage implements Stage {
     if (show.fadeMs !== null) return;
     for (const c of show.picks) this.painter.pick(c, t, 1);
     if (show.rest) this.painter.still(show.rest, 1 - smooth(t / REST_MS));
-    // (a landed one is the desk's now: it has just been told, in this same frame)
-    for (const p of show.plays) if (p.pics && !(forwards && p.done)) this.painter.piece(p.pics, t - p.startMs, show.stepMs, p.covers);
+    // (a landed one is the desk's now: it has just been told, in this same frame; for a tilted picture see `stillLies`)
+    for (const p of show.plays) if (p.pics && !(forwards && p.done && !this.ground)) this.painter.piece(p.pics, t - p.startMs, show.stepMs, p.covers);
   }
 
   private backOver(j: Back, now: number): boolean {
@@ -455,6 +498,8 @@ export class OverlayStage implements Stage {
     while (this.kept.size > KEEP_STEPS || (this.kept.size > 1 && px() > KEEP_PX)) this.kept.delete(this.kept.keys().next().value as string);
   }
 }
+
+const onGround = (g: Ground): View => ({ k: g.k, ox: -g.x * g.k, oy: -g.y * g.k });
 
 function touches(a: Pt[][], b: Pt[][]): boolean {
   if (!a.length || !b.length) return false;

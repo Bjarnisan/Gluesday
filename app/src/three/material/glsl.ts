@@ -54,6 +54,7 @@ uniform vec4 pForm;        // tile mm, mottle CV, blotch CV, gloss mottle
 uniform vec4 pInclude;     // light fibres, dark flecks, grazing, specular comp
 uniform vec3 pFleckTint;
 uniform vec4 pCoat;        // sigma um, peel slope, peel tile mm, show-through
+uniform vec2 pShade;       // shade of this piece (x), undyed specks
 uniform vec3 pSheetCol;    // colour of the unprinted sheet (linear)
 #ifdef P_ALBEDO
 uniform sampler2D pAlbedo;
@@ -282,11 +283,13 @@ const FRAG_SURFACE = /* glsl */ `
     #endif
   #endif
   // dye follows the fibre mass: more fibre = darker AND more saturated, so the change is an exponent. White stays white.
-  float od = max( - log( max( pLuma( col ), 1e-3 ) ), 0.35 );
+  // (density of the channels that carry the light: a red sheet's light is all in its red, which is hardly dyed at all)
+  vec3 colD = max( col, vec3( 1e-3 ) );
+  float od = max( pLuma( - log( colD ) * colD ) / pLuma( colD ), 0.35 );
   float dye = ( pForm.y * form + pForm.z * blotch - pFibre.w * ( hF + 0.25 * hT ) ) / od;
   col = pow( max( col, vec3( 1e-4 ) ), vec3( clamp( 1.0 + dye, 0.5, 1.5 ) ) );
-  col = mix( col, pow( max( col, vec3( 1e-4 ) ), vec3( 0.75 ) ), tM.g * pInclude.x );
-  col *= mix( vec3( 1.0 ), pFleckTint, min( tM.b * pInclude.y, 1.0 ) );
+  col = mix( col, pow( max( col, vec3( 1e-4 ) ), vec3( 0.75 ) ), min( tM.g * pInclude.x + smoothstep( 0.6, 2.4, 0.7 * hF + 0.7 * hT ) * pShade.y, 1.0 ) );
+  col *= pShade.x * mix( vec3( 1.0 ), pFleckTint, min( tM.b * pInclude.y, 1.0 ) );
   #ifdef P_ALBEDO
     #if defined( P_INK ) || defined( P_SCREEN )
       // as in the flat renderer: the picture is what the ink lets through, on this sheet's own colour

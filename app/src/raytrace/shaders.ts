@@ -21,6 +21,8 @@
  * all this, so cards without films cost what they did.
  */
 
+import { FADE_MM } from '../three/render/workDesk';
+
 /** Bytes of the uniform block. */
 export const PARAMS_BYTES = 224;
 export const LIGHT_FLOATS = 20;
@@ -52,8 +54,16 @@ struct Params {
 `;
 
 /** The tracer's kernel. What only a photo needs is left out of the live one altogether, and what a card does not need out of its photo's. */
+/** The tilted view: the quiet dark round the table (as in 3D paper), and how the table goes over into it. */
+const ROUND_IT = 'vec3f(0.0468, 0.0395, 0.0331)';
+const FADES = `if (b == 0u && P.tilted > 0.5 && p.z < 1.0) {
+        let f = smoothstep(${FADE_MM[0].toFixed(1)}, ${FADE_MM[1].toFixed(1)}, length(p.xy - P.eye.xy + P.camFwd.xy * (P.eye.z / P.camFwd.z))) * (1.0 - smoothstep(0.93, 0.999, -normalize(P.camFwd.xyz).z));
+        L += thr * f * ${ROUND_IT} / P.exposure; thr *= 1.0 - f;
+      }`;
+
 export function traceWgsl(quality: Quality, needs: ReadonlySet<Need> = new Set(NEEDS)): string {
   const photo = (wgsl: string): string => (quality === 'photo' ? wgsl : '');
+  const plain = (wgsl: string): string => (quality === 'photo' ? '' : wgsl);
   const v = quality === 'photo' ? 'var' : 'let'; // (in a photo light comes out of the paper somewhere else than it went in)
   return only(/* wgsl */ `${COMMON}
 struct Node { min0: vec3f, ref0: u32, max0: vec3f, n0: u32, min1: vec3f, ref1: u32, max1: vec3f, n1: u32 };
@@ -328,7 +338,8 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
       if (h.tri == NONE) {
         var sky = envL(d);
         if (mirrored.x + mirrored.y + mirrored.z > 0.0) { var r = roomL(normalize(d + away)); if (soft) { r *= /*SOFT_A*/ 1.22 / (1.0 + r / /*SOFT_B*/ 30.0); } sky = mix(sky, r, mirrored); }
-        ${photo('sky = skyL(d); if (b > 0u) { let ps = skyPdf(d); sky *= pdfPrev * pdfPrev / (pdfPrev * pdfPrev + ps * ps); sky += gleam * gleamL(d); }')}
+        ${photo('sky = skyL(d); if (b > 0u) { let ps = skyPdf(d); sky *= pdfPrev * pdfPrev / (pdfPrev * pdfPrev + ps * ps); sky += gleam * gleamL(o, d); }')}
+        ${plain(`if (b == 0u && P.tilted > 0.5) { sky = ${ROUND_IT} / P.exposure; }`)}
         L += min(thr * sky, vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
       let T = tris[h.tri]; let A = attrs[h.tri]; var m = scn.mats[T.mat & MAT_IX];
       if (paint.x >= 0.0) { m.color = paint; m.layer = -1; }
@@ -340,6 +351,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
       let wo = -d; let look = surfaceAt(m, p, uv, nOut, ng, wo, b, h.t);
       ${v} s = look.s; let ns = s.n; let col = look.col;
       if (b == 0u && P.tilted < 0.5 && P.c2 > 0.0) { away = vec3f((p.xy - vec2f(P.c0, P.c1)) / P.c2 * select(1.0, /*PRINT_CURL*/ 1.12, m.extra.w > 0.0), 0.0); soft = m.extra.w > 0.0; }
+      ${plain(FADES)}
       if (b == 0u) { sA += vec4f(col * thr${photo(' / fair')}, p.z); sN += vec4f(ns, 0.0); }
 
       ${v} up = p - ng * min(P.sink, m.thickness * 0.5); ${v} down = p - ng * (m.thickness * 0.5);

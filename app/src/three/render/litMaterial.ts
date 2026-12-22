@@ -59,7 +59,8 @@ float gdLit(int i, vec3 P, vec3 N) {
   vec4 c = gdMat[i] * vec4(Q, 1.0);
   vec3 u = c.xyz / c.w * 0.5 + 0.5;
   if (any(lessThan(u.xy, vec2(0.0006))) || any(greaterThan(u.xy, vec2(0.9994)))) return 1.0;
-  return texture(gdShadow, vec3(gdTile[i].xy + u.xy * gdTile[i].zw, u.z));
+  // (the table beside the mat lies lower than the map reaches: a depth over 1 would count as covered)
+  return texture(gdShadow, vec3(gdTile[i].xy + u.xy * gdTile[i].zw, min(u.z, 1.0)));
 }
 ${TINT}
 /** Each page has a tile of the maps below. */
@@ -138,6 +139,8 @@ bool gdThinHere = true;
 #else
 bool gdThinHere = gdGlowing.a > 0.0;
 #endif
+// (GD_SHARE: a picture with its light painted in: only how much of the light reaches it is wanted, gdSeen of gdTotal)
+vec3 gdSeen = vec3(0.0), gdTotal = vec3(0.0);
 vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open (on a turned page: on the topmost sheet here); what bounces into full shadow
 {
   vec2 gdo = gdW.xy - gdOcc.xy;
@@ -147,8 +150,13 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
     vec4 lp = gdPos[i];
     vec3 d = lp.xyz - gdW * lp.w;
     vec3 L = normalize(d);
+    #if defined(GD_EVEN) || defined(GD_SHARE)
+    // (beside the card: the light of the middle of the card everywhere, as the desk is painted straight down)
+    vec3 E = gdCol[i];
+    #else
     vec3 E = gdCol[i] * (gdDim * GD_GAIN);
     if (gdFall[i].w > 0.0) E *= pow(max(L.z, 1e-3) * gdFall[i].z * gdFall[i].x / (dot(d, d) + gdFall[i].y), gdFall[i].w);
+    #endif
     float lit = dot(gdNw, L) > 0.0 ? gdLit(i, gdW, gdNw) : 0.0;
     #ifdef P_THIN
     // a thin sheet that leans away from the light is lit from behind and glows: what matters is whether its other side is in the light
@@ -166,6 +174,9 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
     if (sky) gdSky += lit / float(gdN - gdLamps);
     // (light off the neighbouring paper keeps crevices from going black)
     vec3 v = sky ? max(1.0 - (1.0 - lit) * (1.0 - gdBounce) * gdGone, 0.0) * gdRingLeft : vec3(lit);
+    gdSeen += v * E;
+    gdTotal += E;
+    #ifndef GD_SHARE
     IncidentLight dl;
     dl.direction = normalize((viewMatrix * vec4(L, 0.0)).xyz);
     dl.color = v * E * (PI / max(L.z, 0.05));
@@ -182,11 +193,13 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
       clearcoatSpecularDirect = keepCoat;
       #endif
     }
+    #endif
   }
   irradiance += PI * gdAll * gdGlowing.rgb;
   // light from below: off the card and the table
   irradiance += PI * gdBounce * (0.5 - 0.5 * gdNw.z) * gdDim;
 }
+#ifndef GD_SHARE
 {
   vec3 Vw = (vec4(geometryViewDir, 0.0) * viewMatrix).xyz;
   float gdOpen = mix(0.35, 1.0, gdSky);
@@ -198,6 +211,7 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
   clearcoatRadiance += gdCoat / (1.0 + 0.15 * smoothstep(0.05, 0.08, material.clearcoatRoughness) * gdCoat);
   #endif
 }
+#endif
 `;
 
 const seen = new WeakSet<THREE.Material>();

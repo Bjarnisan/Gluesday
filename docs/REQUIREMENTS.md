@@ -5290,13 +5290,13 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: 22 Dec, U084. Measured first: over areas of 4 mm and up our card varies by 0.3-0.6 % (0.13 % in a ray traced photo), real sheets in photos by roughly 1-3 %, bowing and camera included (docs/research/PAPER_SAMPLES.md).
 - Check: a bare card beside a real blank sheet, same crop.
 - Deduced: Evenness all the way to the right also evens out the light on the bend (lead decision, 22 Dec; built in bbbca24, 0.3 % left).
-- Evidence so far: `app/src/sheet/` and its tests (white card and copy paper in Standard); photos bend in `app/src/raytrace/shape/`. One corner lifts and the outline and shadows follow it; a thumb fold and low ridges give 0.56-1.00 % over 4-20 mm in Standard; light across a default card is at most 20 % (limit 25 %). tests/zoom seams.mjs passes: the one pixel lay outside the visible picture and was already 1 level off. 3D paper lies on the same sheet, folding cards bend very gently; glue, ink and glitter end at the lifted corner (`cornerKeep.test.ts`); copy paper lifts under 5 mm. Cut pieces have soft clouds in the colour and a bend that fits their size, and the dark line on their lit edge is gone (`app/src/build/pieceColour.ts`, `imperfections.test.ts`); kraft, coloured, construction and watercolour paper are tuned beside real samples (`app/src/model/papers.ts`, `paperSurfaces.test.ts`). Open: cut letters still look completely even close up; kraft in Standard looks a little like leather; pop-up cards are flat in 3D; full Evenness does not take the light off the bend in 3D paper; the photo shows only 0.30-0.52 % over 4-20 mm.
+- Evidence so far: `app/src/sheet/` and its tests (white card and copy paper in Standard); photos bend in `app/src/raytrace/shape/`. One corner lifts and the outline and shadows follow it; a thumb fold and low ridges give 0.56-1.00 % over 4-20 mm in Standard; light across a default card is at most 20 % (limit 25 %). tests/zoom seams.mjs passes: the one pixel lay outside the visible picture and was already 1 level off. Coloured letters, printed ink and kraft have visible paper structure since 3679df58 (blue letter 0.62 / 0.82 L* at 0.6-2 and 0.2-0.6 mm, was 0.17 / 0.18). Open: specks lean one way close up in Standard; letters calmer in 3D paper; pop-up sheets flat in 3D paper; the eight new papers. 3D paper lies on the same sheet, folding cards bend very gently; glue, ink and glitter end at the lifted corner (`cornerKeep.test.ts`); copy paper lifts under 5 mm. Cut pieces have soft clouds in the colour and a bend that fits their size, and the dark line on their lit edge is gone (`app/src/build/pieceColour.ts`, `imperfections.test.ts`); kraft, coloured, construction and watercolour paper are tuned beside real samples (`app/src/model/papers.ts`, `paperSurfaces.test.ts`). Open: cut letters still look completely even close up; kraft in Standard looks a little like leather; pop-up cards are flat in 3D; full Evenness does not take the light off the bend in 3D paper; the photo shows only 0.30-0.52 % over 4-20 mm.
 
 **RND-180 · Things on the desk lie on the desk when the view is tilted** — *Built* (owner: team/three-desk) · deduced
 
 - Scraps, balls, wads and handmade sheets keep their place on the table in the tilted view, in 3D paper and live Ray traced, with a contact shadow; the card hides what is behind it. Straight down is unchanged.
 - Source: found in review, 22 Dec.
-- Evidence: 40239a4; `app/src/desk/top.ts`, `app/src/desk/ui/useTiltedDesk.ts`, `app/src/three/render/desk.ts`, `app/src/desk/__tests__/top.test.ts`. Open: Ray traced shows a plain grey table when tilted; torn letters too dark on the mat in 3D paper; delete animations are still drawn flat on the screen.
+- Evidence: 40239a4; `app/src/desk/top.ts`, `app/src/desk/ui/useTiltedDesk.ts`, `app/src/three/render/desk.ts`, `app/src/desk/__tests__/top.test.ts`. Since 0251f539 both tilted views show the A3 cutting mat of the straight-down view (`app/src/render/workSurface.ts`) or the chosen table, scraps have the same light as straight down, delete animations run in the perspective of the table, and a standing card's shadow falls as far as it reaches (at most 250 mm). Open: a crumpled ball is larger and whiter in flight than when it lies; a slow turn at a steep angle has not been filmed; the pop-up dialog takes 16-17 s before the card stands.
 
 **RND-178 · A ray traced final picture that passes for a photo** — *In progress* (owner: team/ray-photo, team/ray-matter, team/ray-shape) · user
 
@@ -8530,6 +8530,14 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: `app/src/sibling/__tests__/`; used in the running app in a headless browser.
 - Evidence: `app/src/sibling/`; tests `mind.test.ts`, `things.test.ts`, `door.test.ts`; branch team/sibling.
 
+**UI-123 · Hands can be shown doing the work** — *In progress* (owner: team/hands) · user
+
+- One switch shows hands cut out of card in the animations: crumpling first, then everything else a hand does.
+- Deduced: off at first; one shared set of hands for the whole program, cut at the card's skill level; they never catch the pointer or hide what must be clicked; none with less motion.
+- Source: review site, 22 Dec: "Make it an option. Will have to add hand for all the other stuff as well then".
+- Check: a film of each animation with the switch on; pictures unchanged with it off.
+- Evidence so far: three example films (3143fb19).
+
 ### Superseded in UI
 
 - **UI-50 · Flipped sliders renamed to neatness** (deduced) — superseded by UI-49. Was: Flipped messy-to-neat sliders get new names describing neatness. Source: work log 8 §3 (commit 18d768e). Note: Superseded by U043 ('I prefered the name wonkeyness'): names kept, only direction flipped (commit 91908a1).
@@ -9948,6 +9956,14 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: build plan (design notes, not in repo) D23.
 - Note: Checked by compile ledger each wave.
 
+**NFR-152 · Opening, saving and sending cards is safe and private** — *In progress* (owner: team/safe-server, team/safe-files) · user
+
+- A card file from somebody else cannot call outside addresses or fill the memory; other websites cannot use the local server; photos lose their camera data; a card given to others holds only what the card shows.
+- Deduced: the owner's own saved card keeps its history and photos; the pages people send stay clean; what cannot be fixed is said plainly.
+- Source: 22 Dec, U088, after two security audits.
+- Check: each fix has a test, and somebody other than its builder has tried to get round it.
+- Evidence so far: none.
+
 **NFR-100 · WebGL context restored in place** — *Planned* (owner: build order: L8) · deduced
 
 - When the WebGL context is lost, the renderer restores it and redraws without a page reload.
@@ -10986,3 +11002,11 @@ Carried by: GLU-156.
 > Can you get another agent to look into it we should refactor the code base so it's easier to work with?
 
 Carried by: docs/BACKLOG.md (an investigation first; rows follow if the owner says yes).
+
+### U088 · 22 Dec 2026 (time not recorded)
+
+> Set one fable and one opus agent to do a security audit. Then check each other's work. Then give me a summary of which one did best etc
+
+> Fix så the findings
+
+Carried by: NFR-152.
