@@ -25,7 +25,7 @@ beforeAll(async () => {
   E.engine.builder.setWorkers(false);
   const p = await everyKind(false);
   for (const l of p.layers) await E.engine.builder.ensure(p, l);
-  flat = buildScene3D(E.engine.renderInput(p));
+  flat = buildScene3D(E.engine.renderInput(p), { flat: true });
   bare = { ...flat, sheets: [flat.sheets[0]], solids: [], inks: [] };
 }, 120_000);
 
@@ -38,7 +38,7 @@ const opened = (fold: FoldKind, page: PageId, x: number, y: number): [number, nu
 
 const posed = (fold: FoldKind, page: PageId, theta: number, stand = 0): Posed => {
   const pages = Object.fromEntries(PAGE_IDS.map((p) => [p, p === page ? flat : bare])) as Record<PageId, Scene3D>;
-  const book: Book = { fold, W, H, t, pages, bow: () => 0, crease: { off: 0, skew: 0 } };
+  const book: Book = { fold, W, H, t, pages, crease: { off: 0, skew: 0 } };
   return poseBook(book, { theta, lag: 0, stand, flip: 0 }, `k|${fold}|${page}|${theta}|${stand}`);
 };
 

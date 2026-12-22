@@ -645,7 +645,10 @@ to 0.8 mm at the corner that stands highest (`liftedCorner`, `SHEET_CORNER`: in 
 card composite without one); full Evenness makes it straight again. Pieces that hang over, their heights and their shadows end at the
 same outline. Glue, ink, glitter and craft-box things are still cut at the plain rectangle. `sheetLight` decides how much of the bend's light is seen: none at full Evenness, and otherwise so much of its
 steady change from side to side that lamp and bend together stay between 10 and 14 % (a lamp that changes more by itself keeps its own).
-3D paper and Ray traced still have a bow of their own (`cardBow`, `raytrace/shape/life.ts`).
+3D paper lays its card mesh on the same sheet (`scene3d/build.ts`; `cardSheet().key` is part of every mesh key), and glued paper, tape and glue
+follow the bend: each lies as close as on a flat card (`everyKind.test.ts`). Ray traced does the same through `raytrace/shape/life.ts`, with a worn
+tip on top. `SceneOptions.flat` leaves the card flat for whoever bends it afterwards: the pop-up (still flat) and the folded card, whose panels
+bend by `panelSheet` (long bends only, growing from the fold; the panel underneath half as much, `card3d/book.ts` `bentOf`).
 
 ### 7.2 The light rig and the room
 
