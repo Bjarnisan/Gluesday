@@ -263,24 +263,35 @@ page: 2-3 s for the first, 9 s for the second, during which the page stands stil
 `traceWgsl('photo')`. What only a photo needs is not in the live shader at all, and none of it is loaded before the window opens.
 
 - **Light** (`light.ts`). The lamps of the Light tab keep their side, colour and strength, and become things in a room: a window with
-  panes 0.5 to 1.5 m away, a round shade, a flame. A lamp set very high comes down a little. A white sheet at the middle of the card
+  panes, a round shade, a flame. A lamp set very high comes down a little, a window much more: it shines along the table at about
+  30 degrees (`windowHeight`), or a white card would show neither its bow nor its surface. How much darker the far side is stands in one
+  number, `FALL_OFF` (0.1 = 10 % less light over 150 mm); the window's distance follows from it, nearly 3 m. The bend of the card comes
+  on top: together at most 25 % on a bare white card (four measured: 24, 23, 12 and 23 %). `FALL_OFF_STRONG` is a window right beside the
+  card, not used. A white sheet at the middle of the card
   gets exactly what the Light tab says, so light falls off to one side by itself. The room (the same picture the mirrors see, without
-  the lamps) gives an eighth of the light. It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
+  the lamps) gives an eighth of the light, a fifth beside a window. It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
   When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight.
-- **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side that faces the
-  light. The lens opening follows from how much blur the furthest corner may have (0.07 % of the picture on the first angle).
+- **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
+  from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: white
+  paper comes out at about 200 to 225 of 255, as in photos of real white sheets, so there is room for light and dark on it. The lens opening follows from how much blur the furthest corner may have (0.07 % of the picture on the first angle).
   *Only the card* is straight down, cropped to the edges, without blur. The curve adds contrast round the middle and rolls off to white.
 - **Table** (`table.ts`, `wood.ts`). The program's own surfaces with relief and shine. Wood keeps its boards, joints and tones, and
   gets the grain of a sawn log: year rings as tilted cylinders, rows of open vessels.
 - **The job** (`job.ts`) lives outside the window, on an engine of its own (`session.ts`) with a copy of the card. The window can be
   closed; the photo goes on. *Stop and keep it* ends it early, *Cancel* drops it. If the graphics card fails, the last picture is kept.
+- **Nothing stands still while it gets ready.** The frame shows the card at once, as the program draws it but seen from the camera
+  (`sketch.ts`). The search tree, the fibre mats and the paper's textures are made by workers (`heavy.ts`, same bytes as on the page; the
+  page does it itself where no worker starts). Sheets are built in steps (`buildSteps`, `fromScene3DSteps`), films and textures go one by
+  one, with a pause every 40 ms (`breathe`). The shader compiles meanwhile; the first time ever that is most of the wait, later the browser
+  has it. A search for a hit is copied into every place of the shader that calls `traceRay`: do not add one lightly.
+- The small pictures of all angles share one scene; only the camera moves.
 - The same card gives the same bytes: samples are summed in fixed batches.
-- Checks: `photo.test.ts`, `scripts/photo-ui.mjs` (the whole way as a first-time user), `scripts/raytrace-photo.mjs` (one picture).
+- Checks: `photo.test.ts`, `heavy.test.ts`, `scripts/photo-ui.mjs` (the whole way as a first-time user), `scripts/raytrace-photo.mjs` (one picture).
 
 Not done yet: adaptive sampling, an own closer look for mat, felt, linen and kraft, a hidden-tab measurement, remembering the angle in the card.
 ### Photo quality: paper as a body
 
-Only in photo quality (`RayTracer.create('photo')`); the live shader is word for word what it was. All of it is in `raytrace/matter/`.
+Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing of it. All of it is in `raytrace/matter/`.
 
 - **Which matter a body has** is one word, `RtMaterial.matter`, and one small table, `table.ts`. Whoever makes a new body picks a word.
 - **Light walks inside the sheet** (`body.ts`). It goes in, is turned at every fibre and comes out beside the point it went in, on the back,

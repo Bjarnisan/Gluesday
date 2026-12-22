@@ -7,7 +7,7 @@ import { luminance, type RtCamera, type V3 } from '../../scene';
 import { PARAMS_BYTES, traceWgsl } from '../../shaders';
 import { aim, ANGLES } from '../camera';
 import { aboutTime, guessMs, pictureSize } from '../job';
-import { aliasTable, flatOf, glow, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, SKY_CELLS, skyFlat } from '../light';
+import { aliasTable, FALL_OFF, fallOff, flatOf, glow, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, SKY_CELLS, skyFlat } from '../light';
 import { footprint } from '../table';
 
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -38,9 +38,9 @@ describe('the camera', () => {
     expect(seen(c, [0, 0, 0.3]).map((x) => Math.round(x * 500) / 500)).toEqual([-1, -1]);
     expect(c.lens!.radius).toBe(0);
   });
-  it('stands on the side that faces the light', () => {
-    expect(aim(ANGLES[0], 148, 210, 0, 0.75, -1).eye[0]).toBeGreaterThan(74);
-    expect(aim(ANGLES[0], 148, 210, 0, 0.75, 1).eye[0]).toBeLessThan(74);
+  it('stands on the side the light comes from, never against it', () => {
+    expect(aim(ANGLES[0], 148, 210, 0, 0.75, -1).eye[0]).toBeLessThan(74);
+    expect(aim(ANGLES[0], 148, 210, 0, 0.75, 1).eye[0]).toBeGreaterThan(74);
   });
   it('the table reaches the corners of the picture', () => {
     const c = aim(ANGLES[0], 148, 210, 0.3, 0.75), r = footprint(c, [74, 105], 900);
@@ -62,6 +62,15 @@ describe('the lamps', () => {
     const near = flatOf(k, [74 + s * 74, 105, 0.3]), far = flatOf(k, [74 - s * 74, 105, 0.3]);
     expect(near / far).toBeGreaterThan(1.05);
     expect(near / far).toBeLessThan(2);
+  });
+  it('a window shines along the table, and no more light is lost over it than FALL_OFF says', () => {
+    for (const id of ['daylight-window', 'snowy-day']) {
+      const mid: V3 = [74, 105, 0.3], k = placeLamps(rigOf(id), mid).lamps[0], x = k.center.map((v, i) => v - mid[i]);
+      const el = (Math.atan2(x[2], Math.hypot(x[0], x[1])) * 180) / Math.PI;
+      expect(el).toBeGreaterThan(8);
+      expect(el).toBeLessThan(32);
+      expect(fallOff(k, mid)).toBeLessThan(FALL_OFF + 0.005);
+    }
   });
   it('a high lamp comes down, a low one stays', () => {
     expect(lowered(20)).toBe(20);

@@ -116,6 +116,8 @@ export interface RenderModeHost {
   kit: GLKit;
   requestRender(): void;
   progressChanged(): void;
+  /** Only photos are taken with it (raytrace/photo): nothing for a view has to be made. */
+  photo?: boolean;
 }
 
 export type Availability = { ok: true } | { ok: false; reason: string };
