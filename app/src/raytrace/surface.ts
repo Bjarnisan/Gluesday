@@ -49,7 +49,7 @@ fn paperDetail(m: Mat, p: vec2f, px: f32) -> Detail {
     // (foil: the flat facets and pointed creases of the 3D paper and Standard modes)
     let ly = select(3, 4, m.metal > 0.5 && m.extra.x == 0.0);
     var fM = mat2x2f(1.0, 0.0, 0.0, 1.0); var fq = q;
-    if (ly == 4) { let k = foilPatch(q / ${FOIL_PATCH_MM.toFixed(1)}); fM = mat2x2f(k.x, k.y, -k.y, k.x); fq = fM * q + k.zw * m.incl.w * 4.0; }
+    /*?foil*/if (ly == 4) { let k = foilPatch(q / ${FOIL_PATCH_MM.toFixed(1)}); fM = mat2x2f(k.x, k.y, -k.y, k.x); fq = fM * q + k.zw * m.incl.w * 4.0; }/*!*/
     let tC = pTap(fq, m.incl.w, ly, px); let tD = pTap(R * fq, m.incl.w * 1.37, ly, px); let c1 = pSlope(tC); let c2 = pSlope(tD);
     let c = ((c1 * 0.8 + (c2 * R) * 0.6) * fM) * m.relief.w;
     d.crumple = c; d.slope += vec4f(c, c); d.rest += m.relief.w * m.relief.w * (0.64 * pRest(tC, c1) + 0.36 * pRest(tD, c2));
@@ -101,8 +101,8 @@ fn printInPaper(m: Mat, col: vec3f, mm: vec2f, q: Detail, px: f32) -> vec3f {
   let lowest = m.ink.y;
   let was = clamp(col / max(m.sheet.rgb, vec3f(1e-3)), vec3f(max(lowest, 1e-3)), vec3f(1.0));
   var t = clamp((was - lowest) / (1.0 - lowest), vec3f(0.0), vec3f(1.0));
-  if (m.sheet.w > 2.5) { t = halftone(t, mm, px, m.ink); }
-  else if (m.sheet.w > 1.5) { t = vec3f(smoothstep(0.05, 0.4, dot(t, vec3f(0.2126, 0.7152, 0.0722)) + 0.02 * q.h.x)); }
+  /*?dots*/if (m.sheet.w > 2.5) { t = halftone(t, mm, px, m.ink); }
+  else/*!*/ if (m.sheet.w > 1.5) { t = vec3f(smoothstep(0.05, 0.4, dot(t, vec3f(0.2126, 0.7152, 0.0722)) + 0.02 * q.h.x)); }
   // hills and dense clumps take a little less ink, valleys a little more
   t = pow(max(t, vec3f(1e-4)), vec3f(1.0 - m.ink.x * (0.05 * q.h.x + 0.05 * q.h.y + 0.04 * q.form)));
   return col * (lowest + (1.0 - lowest) * t) / was;
@@ -263,15 +263,15 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
     // valleys are a little darker (the mean is 1, so the sheet as a whole is not); three/material darkens the room's light
     // fully and the lamps' half, together about this much
     cavity = 1.0 + 0.6 * (clamp(1.0 + m.extra.y * (min(0.7 * q.h.y + 0.4 * q.h.x, 0.6) + 0.1), 0.6, 1.05) - 1.0);
-    if (m.coat.x > 0.0) {
+/*?coat*/    if (m.coat.x > 0.0) {
       // orange peel of the coating, and the sheet's crumples
       let tP = pTap(p.xy + fract(m.fleck.w * vec2f(3.71, 9.17)) * 53.0, m.coat.w, 1, px); let sP = pSlope(tP);
       // (the slight curl of a photo print, as wide as in the 3D paper mode)
       let wave = pSlope(pTap(p.xy + 31.0, ${TOOTH_CELLS * 18}.0, 1, px)) * m.extra.w * 0.3;
       nc = normalize(nOut - vec3f(sP * m.coat.z + q.crumple + wave, 0.0));
       s.ac = sqrt(m.coat.y * m.coat.y + m.coat.z * m.coat.z * pRest(tP, sP));
-    }
-    if (m.extra.x > 0.0) {
+    }/*!*/
+/*?chips*/    if (m.extra.x > 0.0) {
       let f = flakes(p.xy, m.extra.x, px, m.fleck.w);
       ns = normalize(nOut - vec3f(f.tilt, 0.0)); nd = normalize(nOut - vec3f(f.tilt * 0.3, 0.0));
       // (no greying: in a bright window a greyed red chip mirrors pink)
@@ -285,7 +285,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
       }
       metal = m.metal;
       alpha = min(1.0, sqrt(0.05 * 0.05 + q.rest + f.rest));
-    }
+    }/*!*/
   } else {
     s.ac = m.coat.y;
     if (b == 0u) {
@@ -298,7 +298,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
         nd = normalize(mix(nd, vec3f(0.0, 0.0, 1.0), m.fleck.x));
         // (light comes through wool: its walls away from the lamp are not dark)
         if (m.fleck.x > 0.0) { side = normalize(mix(ng, vec3f(0.0, 0.0, 1.0), 0.9)); }
-      } else if (m.relief.x > 1.5) {
+      } else/*?chips*/ if (m.relief.x > 1.5) {
         // flakes under a glossy dome of gel, which has a broad pale sheen
         let k = gelAt(m, p, uv, nOut);
         ns = normalize(nOut + k.mirror * vec3f((k.h.xy - 0.5) * ${GG.tilt}, 0.0)); nd = ns;
@@ -306,7 +306,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
         // a flake that mirrors a lamp is nearly white (1.5 and 0.2: matched by eye to 3D paper)
         s.F0 = min(vec3f(1.0), 1.1 * metal * k.cover * col); metal = 0.0; col *= 1.0 - m.metal;
         sharp = 1.0;
-      } else if (m.relief.y > 0.0) {
+      } else/*!*/ if (m.relief.y > 0.0) {
         // clear glue: round the sharp glint a broad soft one, and light that goes round inside
         s.m = 1.0; s.k = m.incl.z; s.ac = 0.176; coatK = -1.0;
         nd = normalize(0.35 * nOut + vec3f(0.0, 0.0, 0.65));

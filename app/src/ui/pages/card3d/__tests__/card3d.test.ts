@@ -9,7 +9,7 @@ import { eyeProjector, ORBIT_FOV } from '../project';
 /** A page with nothing on it. */
 const page = { version: 'p', sheets: [{ id: 'card', material: { thicknessMm: 0.3 }, materialVersion: 'm' }], solids: [], lights: [], camera: { position: [0, 0, 500], target: [0, 0, 0] } } as unknown as Scene3D;
 const pages = { front: page, 'inside-left': page, 'inside-right': page, back: page } as Record<PageId, Scene3D>;
-const book = (fold: 'side' | 'top'): Book => ({ fold, W: 100, H: 140, t: 0.3, pages, bow: () => 0, crease: { off: 0, skew: 0 } });
+const book = (fold: 'side' | 'top'): Book => ({ fold, W: 100, H: 140, t: 0.3, pages, crease: { off: 0, skew: 0 } });
 const at = (p: Partial<Pose>): Pose => ({ theta: Math.PI, lag: 0, stand: 0, flip: 0, ...p });
 const shut = 0.08;
 
