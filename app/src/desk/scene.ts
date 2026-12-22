@@ -9,7 +9,7 @@ import { placeScrap } from './place';
 import { cutScraps, discardScraps, filmScraps, linerScraps, sheetOf, specksScraps, tapeScraps, type CardBounds } from './shapes';
 import { deskSkills, type DeskSkills } from './skill';
 import { isTidied } from './log';
-import type { DeskEvent, DeskScene, PlacedScrap, ScrapShape } from './types';
+import { DESK_UNIT_MM, type DeskEvent, type DeskScene, type PlacedScrap, type ScrapShape } from './types';
 
 /** The newest build of a layer; 'pending' while one is on its way (its scraps wait); undefined when none will come. */
 export type SceneOutlines = (layer: Layer) => BuiltOutline | 'pending' | undefined;
@@ -99,7 +99,10 @@ export function deskScene(project: Project, outlines: SceneOutlines = () => unde
           // glue films stay where they dried; some glitter always stays
           const keep = tidied && s.kind === 'specks' ? s.discs.slice(0, Math.ceil(s.discs.length * GLITTER_LEFT)) : s.discs;
           scraps.push({ ...s, discs: keep, x: 0, y: 0, rot: 0, faceDown: false, z: z++, tidied });
-        } else scraps.push({ ...s, ...placeScrap(s, skills.tidiness, card, tidied), z: z++, tidied });
+        } else {
+          const piled = e.pile ? { ...s, pile: { x: e.pile.x * DESK_UNIT_MM, y: e.pile.y * DESK_UNIT_MM } } : s;
+          scraps.push({ ...piled, ...placeScrap(piled, skills.tidiness, card, tidied), z: z++, tidied });
+        }
       }
     }
   }
