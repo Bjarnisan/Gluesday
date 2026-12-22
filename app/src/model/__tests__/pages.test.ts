@@ -120,6 +120,17 @@ describe('pages in the store', () => {
     expect([there.id, there.name, there.transform]).toEqual([copy, piece.name, piece.transform]);
   });
 
+  it('redo shows the page of the change, also when the page was turned before undoing', () => {
+    fold('side');
+    showPage('back');
+    st().addLayer(star(st().project, 'behind'));
+    showPage('inside-left');
+    st().undo();
+    expect([openPage(st().project), st().project.layers.length]).toEqual(['back', 0]);
+    st().redo();
+    expect([openPage(st().project), st().project.layers.length]).toEqual(['back', 1]);
+  });
+
   it('a whole group goes across as a group with its name', () => {
     st().addLayer(star(st().project, 'b'));
     const ids = st().project.layers.map((l) => l.id);

@@ -69,6 +69,8 @@ which panel.
 
 ## Known limits of this version
 
-- A change of style restyles lettering on the open page only. Looks that follow the style do change on every page.
+- A change of style restyles lettering and the face colour of the open page only. Looks that follow the style, and the
+  paper, change on every page.
+- The pictures in the page strip are the schematic ones of the History tab, not real renders.
 - The thumbnail of a saved file shows the page that was open.
 - The saved undo history grows faster on a card where you turn pages often.

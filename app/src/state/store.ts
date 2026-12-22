@@ -14,6 +14,7 @@ import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 import { followGlitter } from '../glitter/follow';
 import { withPeels } from './peel';
 import { withDesk } from '../desk/session';
+import { openPage, switchPage } from '../model/pages';
 import { newId } from '../util/random';
 import { isCleanState, offsetOf, shiftHistory } from '../project/history/nav';
 import { getFileHistorySteps } from '../project/history/prefs';
@@ -305,7 +306,8 @@ export const useStore = create<AppState>((set, get) => ({
   jumpBy(offset) {
     const { past, future, project, selection } = get();
     if (offset === 0) return true;
-    const r = shiftHistory(past as HistoryEntryV2<Project>[], future as HistoryEntryV2<Project>[], project, offset);
+    const back = offset < 0 ? past[past.length + offset]?.project : undefined;
+    const r = shiftHistory(past as HistoryEntryV2<Project>[], future as HistoryEntryV2<Project>[], back ? switchPage(project, openPage(back)) : project, offset);
     if (!r) return false;
     lastCoalesce = null;
     // the selection that went with the step now current: before the oldest undone step, or after the last redone one
@@ -429,7 +431,8 @@ export const useStore = create<AppState>((set, get) => ({
     const e = past[past.length - 1];
     if (!e) return;
     lastCoalesce = null;
-    const redoList = [{ project, label: e.label, selection, id: e.id, at: e.at }, ...future];
+    // (a card with pages: Redo must come back showing the page of the change, wherever the page was turned to since)
+    const redoList = [{ project: switchPage(project, openPage(e.project)), label: e.label, selection, id: e.id, at: e.at }, ...future];
     set({
       project: e.project,
       past: past.slice(0, -1),
